@@ -83,11 +83,20 @@ class GetUserController extends AdminBaseController
 	{
 		if ($hid != 0) {
 			$host = \App\Support\ThinkDbBridge::name("host")->field("uid")->where("id", $hid)->find();
-			$uid = $host["uid"];
+			$uid = $host["uid"] ?? 0;
 		}
+
+		// 超级管理员（id=1）不受销售员归属限制。
+		// initialize() 里显式跳过了 id=1 的 $this->str 填充（保持空数组），
+		// 但本方法原先没有对应的超管豁免，导致超管查看任意客户都被判为
+		// 「此销售员没有这个客户」(409)，前端收到 409 会跳回首页。
 		$sessionAdminId = session("ADMIN_ID");
+		if ((int) $sessionAdminId === 1) {
+			return true;
+		}
+
 		$cli = \App\Support\ThinkDbBridge::name("clients")->field("sale_id")->where("id", $uid)->find();
-		if (empty($cli["sale_id"])) {
+		if (empty($cli) || empty($cli["sale_id"])) {
 			return true;
 		}
 		$user = \App\Support\ThinkDbBridge::name("user")->field("is_sale,sale_is_use,only_mine,cat_ownerless")->where("id", $sessionAdminId)->find();

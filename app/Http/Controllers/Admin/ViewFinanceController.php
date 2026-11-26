@@ -6,8 +6,19 @@ class ViewFinanceController extends ViewAdminBaseController
 {
 	public function display($data)
 	{
-		$arr = preg_split("/\\//", $_SERVER["REDIRECT_URL"]);
-		return $this->view($arr[2], $data);
+		// display() 的入参可能来自 jsonrule()，其默认返回 JsonResponse 而非数组；
+		// 视图层需要原始数据，这里统一解包。
+		if ($data instanceof \Symfony\Component\HttpFoundation\JsonResponse) {
+			$data = $data->getData(true);
+		} elseif ($data instanceof \Symfony\Component\HttpFoundation\Response) {
+			$data = json_decode($data->getContent(), true) ?: [];
+		}
+		$data = is_array($data) ? $data : [];
+
+		// REDIRECT_URL 是 Apache 专有变量，nginx / 内置服务器下不存在；
+		// 统一交给 view() 按当前路由兜底推导模板名。
+		$arr = preg_split("/\\//", $_SERVER["REDIRECT_URL"] ?? "");
+		return $this->view($arr[2] ?? "", $data);
 	}
 	/**
 	 * 交易流水
@@ -18,13 +29,11 @@ class ViewFinanceController extends ViewAdminBaseController
 		$res = $account->searchPage();
 		$salelist = [["label" => "", "value" => ""]];
 		foreach ($res["salelist"] as $key => $cc) {
-			$salelist[$key + 1]["label"] = $cc["label"];
-			$salelist[$key + 1]["value"] = $cc["value"];
+			$salelist[] = ["label" => $cc["label"], "value" => $cc["value"]];
 		}
 		$gateway = [["label" => "", "value" => ""]];
 		foreach ($res["gateway"] as $key => $cc) {
-			$gateway[$key + 1]["label"] = $cc["title"];
-			$gateway[$key + 1]["value"] = $cc["name"];
+			$gateway[] = ["label" => $cc["title"], "value" => $cc["name"]];
 		}
 		$res = $account->create();
 		if ($res instanceof \Symfony\Component\HttpFoundation\JsonResponse) {
@@ -33,17 +42,14 @@ class ViewFinanceController extends ViewAdminBaseController
 		$res = is_array($res) ? $res : [];
 		$currencyList = [["label" => "", "value" => ""]];
 		foreach (($res["currency"] ?? []) as $key => $cc) {
-			$currencyList[$key + 1]["label"] = $cc["code"];
-			$currencyList[$key + 1]["value"] = $cc["id"];
+			$currencyList[] = ["label" => $cc["code"], "value" => $cc["id"]];
 		}
 		$order = controller("order");
 		$res = $order->getclients();
 		$clients = $res["data"];
 		$userlist = [["label" => "", "value" => "", "uid" => ""]];
 		foreach ($clients as $key => $cc) {
-			$userlist[$key + 1]["label"] = $cc["username"];
-			$userlist[$key + 1]["value"] = $cc["username"];
-			$userlist[$key + 1]["uid"] = $cc["id"];
+			$userlist[] = array_merge(["label" => $cc["username"], "value" => $cc["username"]], ["uid" => $cc["id"]]);
 		}
 		$result["navTabs"] = [["label" => "全部", "name" => ""], ["label" => "充值", "name" => "recharge"], ["label" => "产品", "name" => "host"], ["label" => "续费", "name" => "renew"]];
 		$result["titleList"] = ["客户名", "时间", "付款方式", "描述", "金额", "销售", "流水号", "类型", "操作"];
@@ -108,17 +114,14 @@ class ViewFinanceController extends ViewAdminBaseController
 		}
 		$gateway = [["label" => "", "value" => ""]];
 		foreach ($res["gateway"] as $key => $cc) {
-			$type[$key + 1]["label"] = $cc["title"];
-			$type[$key + 1]["value"] = $cc["name"];
+			$type[] = ["label" => $cc["title"], "value" => $cc["name"]];
 		}
 		$order = controller("order");
 		$res = $order->getclients();
 		$clients = $res["data"];
 		$list = [["label" => "", "value" => "", "uid" => ""]];
 		foreach ($clients as $key => $cc) {
-			$list[$key + 1]["label"] = $cc["username"];
-			$list[$key + 1]["value"] = $cc["username"];
-			$list[$key + 1]["uid"] = $cc["id"];
+			$list[] = array_merge(["label" => $cc["username"], "value" => $cc["username"]], ["uid" => $cc["id"]]);
 		}
 		$result["navTabs"] = [["label" => "全部", "name" => ""], ["label" => "充值", "name" => "recharge"], ["label" => "产品", "name" => "host"], ["label" => "续费", "name" => "renew"]];
 		$result["titleList"] = ["账单", "客服名", "账单生成日", "账单预期日", "总计", "付款方式", "销售", "状态", "账单类型", "操作"];

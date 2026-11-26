@@ -6,9 +6,20 @@ class ViewClientsController extends ViewAdminBaseController
 {
 	public function display($data)
 	{
-		$arr = preg_split("/\\//", $_SERVER["REDIRECT_URL"]);
-		$data["REDIRECT_URL"] = $arr[2];
-		return $this->view($arr[2], $data);
+		// display() 的入参可能来自 jsonrule()，其默认返回 JsonResponse 而非数组；
+		// 视图层需要原始数据，这里统一解包。
+		if ($data instanceof \Symfony\Component\HttpFoundation\JsonResponse) {
+			$data = $data->getData(true);
+		} elseif ($data instanceof \Symfony\Component\HttpFoundation\Response) {
+			$data = json_decode($data->getContent(), true) ?: [];
+		}
+		$data = is_array($data) ? $data : [];
+
+		// REDIRECT_URL 是 Apache 专有变量，nginx / 内置服务器下不存在；
+		// 统一交给 view() 按当前路由兜底推导模板名。
+		$arr = preg_split("/\\//", $_SERVER["REDIRECT_URL"] ?? "");
+		$data["REDIRECT_URL"] = $arr[2] ?? "";
+		return $this->view($arr[2] ?? "", $data);
 	}
 	/**
 	 * 客户列表
@@ -302,7 +313,7 @@ class ViewClientsController extends ViewAdminBaseController
 		}
 		$request->client_id = $param["uid"];
 		$UserManage = controller("UserManage");
-		$res = $UserManage->profile();
+		$res = $this->unwrap($UserManage->profile());
 		return $this->display($res);
 	}
 	/**
@@ -326,11 +337,11 @@ class ViewClientsController extends ViewAdminBaseController
 		$smsCountryRes = $common->getSmsCountry();
 		$result["sms_country"] = $smsCountryRes["sms_country"];
 		$UserManage = controller("UserManage");
-		$res = $UserManage->profile();
-		$custom = $res["custom"];
-		$custom_value = $res["custom_value"];
-		foreach ($custom as &$item) {
-			foreach ($custom_value as $val) {
+		$res = $this->unwrap($UserManage->profile());
+		$custom = $res["custom"] ?? [];
+		$custom_value = $res["custom_value"] ?? [];
+		foreach ((array) $custom as &$item) {
+			foreach ((array) $custom_value as $val) {
 				if ($val["id"] == $item["id"]) {
 					$item["value"] = $val["value"];
 					$item["cid"] = $val["id"];
@@ -387,14 +398,11 @@ class ViewClientsController extends ViewAdminBaseController
 		$searchPage = $invoice->searchPage();
 		$gateway = [["label" => "", "value" => ""]];
 		foreach ($searchPage["gateway"] as $key => $cc) {
-			$gateway[$key + 1]["label"] = $cc["title"];
-			$gateway[$key + 1]["value"] = $cc["name"];
+			$gateway[] = ["label" => $cc["title"], "value" => $cc["name"]];
 		}
 		$status = [["label" => "", "value" => ""]];
 		foreach ($searchPage["invoice_payment_status"] as $key => $cc) {
-			$status[$key + 1]["label"] = $cc["name"];
-			$status[$key + 1]["value"] = $key;
-			$status[$key + 1]["color"] = $cc["color"];
+			$status[] = array_merge(["label" => $cc["name"], "value" => $key], ["color" => $cc["color"]]);
 		}
 		$result["titleList"] = ["账单ID", "账单生成日", "账单预期日", "账单支付日", "总计", "支付方式", "状态", "账单类型", "操作"];
 		$result["btnText"] = "添加账单";

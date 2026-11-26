@@ -102,6 +102,15 @@ php artisan route:list 2>/dev/null \
     | sed 's|^admin/||' \
     | sort -u > "$ROUTES_FILE"
 
+# 过滤掉「用 GET 实现写操作」的危险路由：本脚本会把 {id} 替换成真实主键，
+# 这类路由一旦被探测就会真的删除/重置线上数据。
+DANGEROUS='delete|del_|_del/|/del$|remove|clear|reset|destruct|drop|truncate|logout|uninstall|kick'
+if grep -vE "$DANGEROUS" "$ROUTES_FILE" > "$ROUTES_FILE.tmp" 2>/dev/null; then
+    skipped=$(($(wc -l < "$ROUTES_FILE") - $(wc -l < "$ROUTES_FILE.tmp")))
+    mv "$ROUTES_FILE.tmp" "$ROUTES_FILE"
+    [ "$skipped" -gt 0 ] && warn "已跳过 $skipped 条高危路由（GET 实现写操作），避免污染数据"
+fi
+
 route_total=$(wc -l < "$ROUTES_FILE")
 [ "$route_total" -gt 0 ] || { err "未采集到任何后台 GET 路由"; exit 1; }
 ok "共 $route_total 条后台 GET 路由"

@@ -2016,6 +2016,10 @@ class UserManageController extends GetUserController
 		$company = \App\Support\ThinkDbBridge::name("certifi_company")->field("auth_user_id,auth_real_name,auth_card_type,auth_card_number,
             company_name,company_organ_code,
             status,img_one,img_two,img_three,auth_fail,certify_id,create_time,update_time")->where("auth_user_id", intval($params["client_id"]))->find();
+		// 该客户未提交企业认证时 find() 返回 null，PHP 8 下 array_map(null) 会致命错误
+		if (empty($company)) {
+			return jsonrule(["status" => 400, "msg" => "该客户暂无企业认证信息"]);
+		}
 		$company = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $company);

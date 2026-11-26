@@ -68,6 +68,13 @@ class ViewAdminBaseController extends BaseController
 	}
 	protected function view($tplName, $data = [], $config = [])
 	{
+		// 旧代码用 $_SERVER["REDIRECT_URL"] 推导模板名，但那是 Apache mod_rewrite
+		// 专有变量；nginx / PHP 内置服务器下不存在，会导致模板名为空、渲染出空白页
+		// （前端表现为跳回首页）。这里统一按当前请求路由兜底。
+		if (empty($tplName)) {
+			$tplName = $this->resolveTplName();
+		}
+
 		$view_tpl_file = view_tpl_file($tplName);
 		$tagDataArray = $this->viewOutData($view_tpl_file);
 		$lang = request()->languagesys;
@@ -102,4 +109,63 @@ class ViewAdminBaseController extends BaseController
 		$view->init("Think");
 		return $view->fetch($tplName, $data, $config);
 	}
+
+	/**
+	 * 按当前请求推导后台模板名。
+	 *
+	 * 优先级：REDIRECT_URL（Apache 环境保留原行为） > 当前路由 action。
+	 */
+	protected function resolveTplName(): string
+	{
+		$redirectUrl = $_SERVER["REDIRECT_URL"] ?? "";
+		if (!empty($redirectUrl)) {
+			$arr = preg_split("/\\//", (string) $redirectUrl);
+			if (!empty($arr[2])) {
+				return (string) $arr[2];
+			}
+		}
+
+		// nginx / built-in server：用路由信息还原
+		$action = request()->action();
+		if (!empty($action)) {
+			return (string) $action;
+		}
+
+		$path = trim((string) request()->path(), "/");
+		$prefix = trim((string) adminAddress(), "/");
+		if ($prefix !== "" && str_starts_with($path, $prefix)) {
+			$path = trim(substr($path, strlen($prefix)), "/");
+		}
+
+		return $path;
+	}
+
+
+	/**
+	 * 把内部调用返回的响应对象解包成数组。
+	 *
+	 * 后台 View* 控制器普遍以 controller("Xxx")->method() 的方式复用接口方法，
+	 * 而这些方法通过 jsonrule() 返回 Response 对象（不是数组）。旧代码在 Apache +
+	 * 特定配置下恰好拿到数组，迁移后必须显式解包，否则会 foreach(null) / 空页面。
+	 */
+	protected function unwrap($data): array
+	{
+		if ($data instanceof \Symfony\Component\HttpFoundation\JsonResponse) {
+			return (array) $data->getData(true);
+		}
+		if ($data instanceof \Symfony\Component\HttpFoundation\Response) {
+			return (array) (json_decode((string) $data->getContent(), true) ?: []);
+		}
+		return is_array($data) ? $data : [];
+	}
+
+	/**
+	 * 旧代码用 $key + 1 给列表补位，但下游数据常常是字符串键（如 renew/product），
+	 * 在 PHP 8 下 string + int 会抛 TypeError。这里统一追加而非按算术下标写入。
+	 */
+	protected function appendRow(array &$list, mixed $label, mixed $value, array $extra = []): void
+	{
+		$list[] = array_merge(["label" => $label, "value" => $value], $extra);
+	}
+
 }
