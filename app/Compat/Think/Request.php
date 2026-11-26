@@ -1,0 +1,216 @@
+<?php
+
+namespace think;
+
+use Illuminate\Http\Request as LaravelRequest;
+
+/**
+ * ThinkPHP 5.1 Request compatibility shim delegating to Laravel's current Request.
+ */
+#[\AllowDynamicProperties]
+class Request
+{
+    protected LaravelRequest $laravelRequest;
+
+    public function __construct(?LaravelRequest $request = null)
+    {
+        $this->laravelRequest = $request ?? request();
+    }
+
+    protected function req(): LaravelRequest
+    {
+        return app()->bound('request') ? request() : $this->laravelRequest;
+    }
+
+    public function param(string|array $name = '', mixed $default = null, string|array|null $filter = null): mixed
+    {
+        $req = $this->req();
+        if ($name === '' || $name === []) {
+            $data = array_merge($req->route()?->parameters() ?? [], $req->all());
+            return $this->applyFilter($data, $filter);
+        }
+        if (is_array($name)) {
+            $out = [];
+            foreach ($name as $key) {
+                $out[$key] = $req->input($key, $req->route($key, $default));
+            }
+            return $this->applyFilter($out, $filter);
+        }
+        $val = $req->input($name, $req->route($name, $default));
+        return $this->applyFilter($val, $filter);
+    }
+
+    public function get(string|array $name = '', mixed $default = null, string|array|null $filter = null): mixed
+    {
+        $req = $this->req();
+        if ($name === '') {
+            return $this->applyFilter($req->query(), $filter);
+        }
+        return $this->applyFilter($req->query($name, $default), $filter);
+    }
+
+    public function post(string|array $name = '', mixed $default = null, string|array|null $filter = null): mixed
+    {
+        $req = $this->req();
+        if ($name === '') {
+            return $this->applyFilter($req->post(), $filter);
+        }
+        return $this->applyFilter($req->post($name, $default), $filter);
+    }
+
+    public function put(string $name = '', mixed $default = null): mixed
+    {
+        return $this->param($name, $default);
+    }
+
+    public function delete(string $name = '', mixed $default = null): mixed
+    {
+        return $this->param($name, $default);
+    }
+
+    public function header(?string $name = null, mixed $default = null): mixed
+    {
+        return $this->req()->header($name, $default);
+    }
+
+    public function file(?string $name = null): mixed
+    {
+        return $this->req()->file($name);
+    }
+
+    public function isPost(): bool
+    {
+        return $this->req()->isMethod('POST');
+    }
+
+    public function isGet(): bool
+    {
+        return $this->req()->isMethod('GET');
+    }
+
+    public function isPut(): bool
+    {
+        return $this->req()->isMethod('PUT');
+    }
+
+    public function isDelete(): bool
+    {
+        return $this->req()->isMethod('DELETE');
+    }
+
+    public function isAjax(): bool
+    {
+        return $this->req()->ajax();
+    }
+
+    public function isMobile(): bool
+    {
+        $ua = (string) $this->req()->userAgent();
+        return (bool) preg_match('/Mobile|Android|iPhone|iPad/i', $ua);
+    }
+
+    public function method(bool $origin = false): string
+    {
+        return $this->req()->method();
+    }
+
+    public function ip(int $type = 0, bool $adv = true): string
+    {
+        return (string) $this->req()->ip();
+    }
+
+    public function time(bool $float = false): int|float
+    {
+        return $float ? microtime(true) : ($_SERVER['REQUEST_TIME'] ?? time());
+    }
+
+    public function remotePort(): int
+    {
+        return (int) ($this->req()->server('REMOTE_PORT') ?? 0);
+    }
+
+    public function domain(bool $port = false): string
+    {
+        return $port ? $this->req()->getSchemeAndHttpHost() : $this->req()->getScheme() . '://' . $this->req()->getHost();
+    }
+
+    public function host(bool $strict = false): string
+    {
+        return $strict ? $this->req()->getHost() : $this->req()->getHttpHost();
+    }
+
+    public function url(bool $complete = false): string
+    {
+        return $complete ? $this->req()->fullUrl() : $this->req()->getRequestUri();
+    }
+
+    public function baseUrl(bool $domain = false): string
+    {
+        return $domain ? $this->req()->url() : $this->req()->getPathInfo();
+    }
+
+    public function pathinfo(): string
+    {
+        return ltrim($this->req()->path(), '/');
+    }
+
+    public function module(): string
+    {
+        $path = trim($this->req()->path(), '/');
+        $adminPrefix = trim((string) config('zjmf.admin_prefix', 'admin'), '/');
+        if ($path === $adminPrefix || str_starts_with($path, $adminPrefix . '/')) {
+            return 'admin';
+        }
+        if (str_starts_with($path, 'openapi')) {
+            return 'openapi';
+        }
+        if (str_starts_with($path, 'api')) {
+            return 'api';
+        }
+        return 'home';
+    }
+
+    public function controller(): string
+    {
+        $action = $this->req()->route()?->getActionName() ?? '';
+        if (str_contains($action, '@')) {
+            $class = explode('@', $action)[0];
+            $short = class_basename($class);
+            return str_replace('Controller', '', $short);
+        }
+        return 'Index';
+    }
+
+    public function action(): string
+    {
+        $action = $this->req()->route()?->getActionName() ?? '';
+        return str_contains($action, '@') ? explode('@', $action)[1] : 'index';
+    }
+
+    public function __get(string $name): mixed
+    {
+        return $this->param($name);
+    }
+
+    public function __call(string $method, array $args): mixed
+    {
+        return $this->req()->{$method}(...$args);
+    }
+
+    protected function applyFilter(mixed $data, string|array|null $filter): mixed
+    {
+        if ($filter === null || $filter === '') {
+            return $data;
+        }
+        $filters = is_array($filter) ? $filter : explode(',', $filter);
+        if (is_array($data)) {
+            return array_map(fn ($v) => $this->applyFilter($v, $filters), $data);
+        }
+        foreach ($filters as $fn) {
+            if (is_string($fn) && function_exists($fn)) {
+                $data = $fn($data);
+            }
+        }
+        return $data;
+    }
+}

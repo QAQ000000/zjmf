@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Providers;
+
+use App\Jobs\AutoCreateJob;
+use App\Jobs\InvoicePaidJob;
+use App\Jobs\SendActivationMarketingJob;
+use App\Jobs\SendMailJob;
+use App\Jobs\SendSmsJob;
+use App\Services\PluginManager;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\ServiceProvider;
+
+class ZjmfServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->singleton(PluginManager::class, function () {
+            return new PluginManager(config('zjmf.paths.plugins'));
+        });
+
+        $this->registerLegacyAliases();
+        $this->registerPluginAutoloader();
+    }
+
+    protected function registerPluginAutoloader(): void
+    {
+        $pluginTypes = config('zjmf.plugin_types', ['gateways', 'addons', 'certification', 'sms', 'mail', 'oauth', 'servers', 'behavior']);
+        $pluginsRoot = rtrim((string) config('zjmf.paths.plugins', public_path('plugins')), '/\\');
+
+        spl_autoload_register(static function (string $class) use ($pluginTypes, $pluginsRoot): void {
+            $firstSep = strpos($class, '\\');
+            if ($firstSep === false) {
+                return;
+            }
+            $prefix = substr($class, 0, $firstSep);
+            if (!in_array($prefix, $pluginTypes, true)) {
+                return;
+            }
+            $file = $pluginsRoot . '/' . str_replace('\\', '/', $class) . '.php';
+            if (is_file($file)) {
+                require_once $file;
+            }
+        });
+    }
+
+    protected function registerLegacyAliases(): void
+    {
+        // Map app\common\logic\* -> App\Services\Logic\*
+        $logicDir = app_path('Services/Logic');
+        if (is_dir($logicDir)) {
+            foreach (glob($logicDir . '/*.php') ?: [] as $file) {
+                $name = basename($file, '.php');
+                $legacy = "app\\common\\logic\\{$name}";
+                $target = "App\\Services\\Logic\\{$name}";
+                if (!class_exists($legacy, false) && class_exists($target)) {
+                    class_alias($target, $legacy);
+                }
+            }
+        }
+
+        // Map app\common\model\*Model -> App\Models\*
+        $modelMap = [
+            'ClientsModel' => \App\Models\Client::class,
+            'CustomfieldsModel' => \App\Models\Customfield::class,
+            'DownloadsModel' => \App\Models\Download::class,
+            'DownloadcatModel' => \App\Models\Downloadcat::class,
+            'HostModel' => \App\Models\Host::class,
+            'ProductModel' => \App\Models\Product::class,
+            'PromoCodeModel' => \App\Models\PromoCode::class,
+            'SeniorConfModel' => \App\Models\SeniorConf::class,
+            'ServerModel' => \App\Models\Server::class,
+            'SystemLogModel' => \App\Models\SystemLog::class,
+            'TicketModel' => \App\Models\Ticket::class,
+        ];
+        foreach ($modelMap as $legacyShort => $target) {
+            $legacy = "app\\common\\model\\{$legacyShort}";
+            if (!class_exists($legacy, false) && class_exists($target)) {
+                class_alias($target, $legacy);
+            }
+        }
+    }
+
+    public function boot(): void
+    {
+        $this->installLegacyPhp8WarningGuard();
+        $this->registerRequestMacros();
+        $this->loadLegacyTopLevelConfigs();
+
+        // Laravel 13 Queue::route() centralizes per-job queue routing
+        if (method_exists(Queue::getFacadeRoot(), 'route')) {
+            Queue::route(AutoCreateJob::class, connection: config('queue.default'), queue: 'provision');
+            Queue::route(InvoicePaidJob::class, connection: config('queue.default'), queue: 'billing');
+            Queue::route(SendMailJob::class, connection: config('queue.default'), queue: 'mail');
+            Queue::route(SendSmsJob::class, connection: config('queue.default'), queue: 'sms');
+            Queue::route(SendActivationMarketingJob::class, connection: config('queue.default'), queue: 'SendActivationMarketing');
+        }
+    }
+
+    /**
+     * Legacy ThinkPHP 5.1 controllers frequently read optional keys like $param['page']
+     * or dynamic properties like request()->uid, which emit E_WARNING in PHP 8.4.
+     */
+    protected function installLegacyPhp8WarningGuard(): void
+    {
+        $prev = set_error_handler(function (int $errno, string $errstr, string $errfile, int $errline) use (&$prev): bool {
+            if ($errno === E_WARNING && (
+                str_starts_with($errstr, 'Undefined array key')
+                || str_starts_with($errstr, 'Undefined variable')
+                || str_starts_with($errstr, 'Undefined property')
+                || str_starts_with($errstr, 'Trying to access array offset on')
+                || str_starts_with($errstr, 'Uninitialized string offset')
+                || str_starts_with($errstr, 'Array to string conversion')
+            )) {
+                return true;
+            }
+            if (is_callable($prev)) {
+                return (bool) $prev($errno, $errstr, $errfile, $errline);
+            }
+            return false;
+        });
+    }
+
+    protected function registerRequestMacros(): void
+    {
+        \Illuminate\Http\Request::macro('param', fn (string|array $name = '', mixed $default = null, string|array|null $filter = null) => (new \think\Request($this))->param($name, $default, $filter));
+        \Illuminate\Http\Request::macro('module', fn () => (new \think\Request($this))->module());
+        \Illuminate\Http\Request::macro('controller', fn () => (new \think\Request($this))->controller());
+        \Illuminate\Http\Request::macro('action', fn () => (new \think\Request($this))->action());
+        \Illuminate\Http\Request::macro('domain', fn (bool $port = false) => (new \think\Request($this))->domain($port));
+        \Illuminate\Http\Request::macro('isPost', fn () => $this->isMethod('POST'));
+        \Illuminate\Http\Request::macro('isGet', fn () => $this->isMethod('GET'));
+        \Illuminate\Http\Request::macro('isAjax', fn () => $this->ajax());
+        \Illuminate\Http\Request::macro('setAction', fn (string $action) => $this);
+        \Illuminate\Http\Request::macro('setController', fn (string $controller) => $this);
+        \Illuminate\Http\Request::macro('setModule', fn (string $module) => $this);
+        \Illuminate\Http\Request::macro('rootUrl', fn () => '');
+
+        \Illuminate\Http\UploadedFile::macro('validate', fn (array $rules = []) => (new \think\ThinkUploadedFile($this))->validate($rules));
+        \Illuminate\Http\UploadedFile::macro('rule', fn (string|callable $rule) => (new \think\ThinkUploadedFile($this))->rule($rule));
+
+        \Illuminate\Http\Response::macro('getData', fn () => $this->getContent());
+        \Illuminate\Http\Response::macro('code', fn (int $code) => $this->setStatusCode($code));
+    }
+
+    protected function loadLegacyTopLevelConfigs(): void
+    {
+        $files = [
+            config_path('public.php'),
+            config_path('state.php'),
+            config_path('country.php'),
+            config_path('crypt.php'),
+            config_path('actionLog.php'),
+        ];
+        foreach (glob(resource_path('legacy_config/*.php')) ?: [] as $f) {
+            if (!in_array(basename($f), ['app.php', 'database.php', 'session.php', 'cache.php', 'queue.php', 'template.php'], true)) {
+                $files[] = $f;
+            }
+        }
+        $merged = [];
+        foreach ($files as $file) {
+            if (is_file($file)) {
+                $arr = include $file;
+                if (is_array($arr)) {
+                    foreach ($arr as $k => $v) {
+                        if (is_string($k) && !config()->has($k)) {
+                            $merged[$k] = $v;
+                        }
+                    }
+                }
+            }
+        }
+        if (!empty($merged)) {
+            config($merged);
+        }
+    }
+}

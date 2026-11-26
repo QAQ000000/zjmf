@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Support\ThinkDbBridge;
+use Closure;
+use Firebase\JWT\ExpiredException;
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
+use Firebase\JWT\SignatureInvalidException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Symfony\Component\HttpFoundation\Response;
+
+class Check
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (function_exists('sessionInit')) {
+            sessionInit();
+        }
+        $sessionAdminId = session('ADMIN_ID');
+
+        if (function_exists('configuration') && configuration('main_tenance_mode') == 1 && !$sessionAdminId) {
+            return response()->json([
+                'status' => 503,
+                'msg' => configuration('main_tenance_mode_message') ?? '维护中……',
+                'data' => configuration('main_tenance_mode_url') ?? '',
+            ], 503);
+        }
+
+        if ($request->isMethod('OPTIONS')) {
+            return response('', 204);
+        }
+
+        $res = $this->checkToken($request);
+        if (($res['status'] ?? 0) !== 1001) {
+            return response()->json($res);
+        }
+
+        $this->attachUserToRequest($request, $res);
+
+        $clientStatus = ThinkDbBridge::name('clients')->where('id', $res['id'])->value('status');
+        if ($res['id'] && $clientStatus != 1 && !$sessionAdminId) {
+            if (function_exists('userUnsetCookie')) {
+                userUnsetCookie();
+            }
+            if ($request->ajax() || $request->expectsJson()) {
+                return response()->json(['status' => 400, 'msg' => '该帐号已停用/关闭，请联系管理员处理']);
+            }
+            return redirect('/login?forceLogout=1');
+        }
+
+        if (function_exists('hook')) {
+            hook('user_action_log');
+        }
+
+        return $next($request);
+    }
+
+    protected function attachUserToRequest(Request $request, array $res): void
+    {
+        $request->attributes->set('uid', $res['id']);
+        $request->attributes->set('contactid', $res['contactid'] ?? 0);
+        $request->attributes->set('uname', $res['username']);
+        $request->attributes->set('is_api', (int) ($res['is_api'] ?? 0));
+
+        // Legacy controllers access $request->uid directly
+        $request->uid = $res['id'];
+        $request->contactid = $res['contactid'] ?? 0;
+        $request->uname = $res['username'];
+        $request->is_api = (int) ($res['is_api'] ?? 0);
+    }
+
+    public function checkToken(Request $request): array
+    {
+        $authHeader = (string) $request->header('authorization', '');
+        if (function_exists('userGetCookie')) {
+            $cookieJwt = userGetCookie();
+            if ($cookieJwt) {
+                $authHeader = 'JWT ' . $cookieJwt;
+            }
+        }
+
+        if ($authHeader === '') {
+            return ['status' => 405, 'msg' => '请登陆后再试'];
+        }
+
+        $parts = explode(' ', $authHeader);
+        $token = $parts[1] ?? $parts[0] ?? '';
+        if ($token === '' || $token === 'null' || count(explode('.', $token)) !== 3) {
+            return ['status' => 405, 'msg' => '请登陆后再试'];
+        }
+
+        $cachedUid = Cache::get('client_user_login_token_' . $token);
+        if (!$cachedUid) {
+            return ['status' => 405, 'msg' => '请登陆后再试'];
+        }
+
+        $decoded = $this->verifyJwt($token);
+        if (($decoded['status'] ?? 0) !== 1001) {
+            return $decoded;
+        }
+
+        $passUpdated = Cache::get('client_user_update_pass_' . $cachedUid);
+        if ($passUpdated && ($decoded['nbf'] ?? 0) < $passUpdated) {
+            return ['status' => 405, 'msg' => '密码已修改,请重新登陆'];
+        }
+
+        $ipCheck = function_exists('configuration') ? configuration('home_ip_check') : 0;
+        $clientIp = function_exists('get_client_ip') ? get_client_ip() : $request->ip();
+        if ($ipCheck == 1 && $clientIp !== ($decoded['ip'] ?? '')) {
+            return ['status' => 405, 'msg' => '登录失效,请重新登录'];
+        }
+
+        if ($cachedUid == $decoded['id']) {
+            return $decoded;
+        }
+
+        return ['status' => 405, 'msg' => '请登陆后再试'];
+    }
+
+    protected function verifyJwt(string $jwt): array
+    {
+        $key = (string) (config('zjmf.jwt_key') ?: config('jwtkey', 'op8FhjzGHRUaPsOXLdu24CmD90EJ3l00'));
+        if (strlen($key) < 32) {
+            $key = str_pad($key, 32, '0');
+        }
+        try {
+            $payload = (array) JWT::decode($jwt, new Key($key, 'HS256'));
+            $userinfo = isset($payload['userinfo']) ? (array) $payload['userinfo'] : [];
+            if (!empty($userinfo)) {
+                return [
+                    'status' => 1001,
+                    'msg' => 'Token验证通过',
+                    'id' => $userinfo['id'] ?? 0,
+                    'nbf' => $payload['nbf'] ?? 0,
+                    'ip' => $payload['ip'] ?? '',
+                    'contactid' => $userinfo['contactid'] ?? 0,
+                    'username' => $userinfo['username'] ?? '',
+                    'is_api' => $userinfo['is_api'] ?? 0,
+                ];
+            }
+            return ['status' => 1002, 'msg' => 'Token验证不通过,用户不存在'];
+        } catch (SignatureInvalidException) {
+            return ['status' => 1002, 'msg' => 'Token无效'];
+        } catch (ExpiredException) {
+            return ['status' => 405, 'msg' => '请重新登录'];
+        } catch (\Throwable $e) {
+            return ['status' => 405, 'msg' => $e->getMessage()];
+        }
+    }
+}

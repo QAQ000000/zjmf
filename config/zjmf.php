@@ -1,0 +1,20 @@
+<?php
+
+return [
+    'version' => '3.5.8',
+    'admin_prefix' => env('ADMIN_PATH', 'admin'),
+    'jwt_key' => env('ZJMF_JWT_KEY', 'op8FhjzGHRUaPsOXLdu24CmD90EJ3l'),
+    'aes' => [
+        'key' => env('ZJMF_AES_KEY', 'idcsmart.finance'),
+        'iv' => env('ZJMF_AES_IV', '9311019310287172'),
+    ],
+    'fee_type' => 'CNY',
+    'default_upload_size' => 2097152,
+    'default_upload_ext' => ['jpg', 'jpeg', 'png', 'gif'],
+    'plugin_types' => ['gateways', 'addons', 'certification', 'sms', 'mail', 'oauth', 'servers', 'behavior'],
+    'paths' => [
+        'plugins' => public_path('plugins'),
+        'themes' => public_path('themes'),
+        'uploads' => public_path('upload'),
+    ],
+];

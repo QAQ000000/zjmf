@@ -1,0 +1,71 @@
+<?php
+
+use App\Http\Middleware\AdminCheck;
+use App\Http\Middleware\ApiCheck;
+use App\Http\Middleware\AppCheck;
+use App\Http\Middleware\Check;
+use App\Http\Middleware\CrossDomain;
+use App\Http\Middleware\UserCheck;
+use App\Server\CustomException;
+use App\Server\MaintainException;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Support\Facades\Route;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+        then: function () {
+            Route::middleware(['web', 'cross.domain'])
+                ->group(base_path('routes/home.php'));
+
+            Route::middleware(['web', 'cross.domain', 'admin.check'])
+                ->prefix(config('zjmf.admin_prefix', 'admin'))
+                ->group(base_path('routes/admin.php'));
+
+            Route::middleware(['api', 'cross.domain'])
+                ->prefix('openapi')
+                ->group(base_path('routes/openapi.php'));
+        },
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        // Laravel 13 renamed VerifyCsrfToken -> PreventRequestForgery
+        // ZJMF SPA frontend & APIs use JWT/session auth without Blade CSRF tokens
+        $middleware->validateCsrfTokens(except: [
+            '*',
+        ]);
+
+        // Preserve empty strings ("") like ThinkPHP 5.1 so NOT NULL columns don't receive NULL
+        $middleware->remove(\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class);
+
+        $middleware->append(AppCheck::class);
+
+        $middleware->alias([
+            'admin.check'  => AdminCheck::class,
+            'api.check'    => ApiCheck::class,
+            'app.check'    => AppCheck::class,
+            'zjmf.check'   => Check::class,
+            'cross.domain' => CrossDomain::class,
+            'user.check'   => UserCheck::class,
+        ]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (MaintainException $e) {
+            return response()->view('errors.maintenance', [
+                'message' => $e->getMessage(),
+            ], 503);
+        });
+
+        $exceptions->render(function (CustomException $e) {
+            return response()->json([
+                'status' => $e->getCode() ?: 400,
+                'msg'    => $e->getMessage(),
+            ], 400);
+        });
+    })
+    ->create();

@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+class AdminCheck
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        if ($request->isMethod('OPTIONS')) {
+            return response('', 204);
+        }
+
+        $prefix = trim((string) config('zjmf.admin_prefix', 'admin'), '/');
+        $path = trim($request->path(), '/');
+        $publicPaths = [
+            "{$prefix}/login_page",
+            "{$prefix}/login",
+            "{$prefix}/get_verify_code",
+            "{$prefix}/second_verify_send",
+            "{$prefix}/verify",
+            "{$prefix}/agent/checktoken",
+        ];
+        if (in_array($path, $publicPaths, true)) {
+            return $next($request);
+        }
+
+        $sessionAdminId = function_exists('cmf_get_current_admin_id')
+            ? cmf_get_current_admin_id()
+            : session('ADMIN_ID');
+
+        if (!$sessionAdminId) {
+            return response()->json(['status' => 405, 'msg' => '您还没有登录']);
+        }
+
+        $request->attributes->set('admin_id', $sessionAdminId);
+
+        return $next($request);
+    }
+}
