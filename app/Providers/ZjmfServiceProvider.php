@@ -178,6 +178,10 @@ class ZjmfServiceProvider extends ServiceProvider
             if (is_file($file)) {
                 $arr = include $file;
                 if (is_array($arr)) {
+                    // Admin audit-log helpers use TP5's named lang.php config.
+                    if (basename($file) === 'lang.php' && !config()->has('lang')) {
+                        $merged['lang'] = $arr;
+                    }
                     foreach ($arr as $k => $v) {
                         if (is_string($k) && !config()->has($k)) {
                             $merged[$k] = $v;

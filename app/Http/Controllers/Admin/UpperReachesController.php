@@ -348,7 +348,7 @@ class UpperReachesController extends AdminBaseController
 			if (!checkip($data["in_ip"])) {
 				return jsonrule(["status" => 400, "msg" => "主ip地址不合法"]);
 			}
-			$exist = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("in_ip", $params["in_ip"])->find();
+			$exist = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("in_ip", $data["in_ip"])->find();
 			if (!empty($exist)) {
 				return jsons(["status" => 400, "msg" => "主ip地址已存在,不可重复添加"]);
 			}
@@ -360,7 +360,7 @@ class UpperReachesController extends AdminBaseController
 			if (empty($data["password"])) {
 				return jsonrule(["status" => 400, "msg" => "密码不能为空"]);
 			}
-			$ip = $params["ip"];
+			$ip = $params["ip"] ?? [];
 			$data["pid"] = !empty($params["pid"]) ? trim($params["pid"]) : "";
 			if (empty($data["pid"])) {
 				return jsonrule(["status" => 400, "msg" => "上游未选择"]);
@@ -403,7 +403,7 @@ class UpperReachesController extends AdminBaseController
 				if (empty($data["dcim_client_url"])) {
 					return jsonrule(["status" => 400, "msg" => "DCIM客户端地址不能为空"]);
 				}
-				if (!checkip($params["root"])) {
+				if (!checkip($params["root"] ?? "")) {
 					$data["dcim_client_id"] = !empty($params["dcim_client_id"]) ? intval($params["dcim_client_id"]) : 0;
 					if (empty($data["dcim_client_id"])) {
 						return jsonrule(["status" => 400, "msg" => "服务器ID不能为空"]);
@@ -421,10 +421,11 @@ class UpperReachesController extends AdminBaseController
 				}
 			}
 			$data["pz"] = !empty($params["pz"]) ? trim($params["pz"]) : "";
-			$data["total"] = !empty($params["total"]) ? trim($params["total"]) : "";
-			$data["paid_time"] = $params["paid_time"];
+			// TP5's request filters and typed bindings normalized empty numbers to zero.
+			$data["total"] = trim((string) ($params["total"] ?? "")) ?: 0;
+			$data["paid_time"] = (int) ($params["paid_time"] ?? 0);
 			$data["create_time"] = time();
-			$data["mark"] = $params["mark"] ?: "";
+			$data["mark"] = $params["mark"] ?? "";
 			$res = \App\Support\ThinkDbBridge::name("upper_reaches_res")->insertGetId($data);
 			if ($res) {
 				foreach ($ip as $key => $value) {
@@ -487,11 +488,15 @@ class UpperReachesController extends AdminBaseController
 		try {
 			$params = $this->request->param();
 			$id = !empty($params["id"]) ? trim($params["id"]) : "";
+			$res1 = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("id", $id)->find();
+			if (empty($res1)) {
+				return jsonrule(["status" => 400, "msg" => "没有此资源配置"]);
+			}
 			$data["in_ip"] = !empty($params["in_ip"]) ? trim($params["in_ip"]) : "";
 			if (!checkip($data["in_ip"])) {
 				return jsonrule(["status" => 400, "msg" => "主ip地址不合法"]);
 			}
-			$exist = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("in_ip", $params["in_ip"])->where("id", "<>", intval($params["id"]))->find();
+			$exist = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("in_ip", $data["in_ip"])->where("id", "<>", intval($id))->find();
 			if (!empty($exist)) {
 				return jsons(["status" => 400, "msg" => "主ip地址已存在,不可重复添加"]);
 			}
@@ -503,7 +508,7 @@ class UpperReachesController extends AdminBaseController
 			if (empty($data["password"])) {
 				return jsonrule(["status" => 400, "msg" => "密码不能为空"]);
 			}
-			$ip = $params["ip"];
+			$ip = $params["ip"] ?? [];
 			$data["pid"] = !empty($params["pid"]) ? trim($params["pid"]) : "";
 			if (empty($data["pid"])) {
 				return jsonrule(["status" => 400, "msg" => "上游未选择"]);
@@ -546,7 +551,7 @@ class UpperReachesController extends AdminBaseController
 				if (empty($data["dcim_client_url"])) {
 					return jsonrule(["status" => 400, "msg" => "DCIM客户端地址不能为空"]);
 				}
-				if (!checkip($params["root"])) {
+				if (!checkip($params["root"] ?? "")) {
 					$data["dcim_client_id"] = !empty($params["dcim_client_id"]) ? intval($params["dcim_client_id"]) : 0;
 					if (empty($data["dcim_client_id"])) {
 						return jsonrule(["status" => 400, "msg" => "服务器ID不能为空"]);
@@ -564,14 +569,13 @@ class UpperReachesController extends AdminBaseController
 				}
 			}
 			$data["pz"] = !empty($params["pz"]) ? trim($params["pz"]) : "";
-			$data["total"] = !empty($params["total"]) ? trim($params["total"]) : "";
-			$data["paid_time"] = $params["paid_time"];
+			$data["total"] = trim((string) ($params["total"] ?? "")) ?: 0;
+			$data["paid_time"] = (int) ($params["paid_time"] ?? 0);
 			$data["update_time"] = time();
-			$data["mark"] = $params["mark"] ?: "";
+			$data["mark"] = $params["mark"] ?? "";
 			$desc = "";
-			$res1 = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("id", $id)->find();
-			if ($res1["ip"] != $data["ip"]) {
-				$desc = "ip由“" . $res1["ip"] . "“改为”" . $data["ip"] . "”，";
+			if ($res1["in_ip"] != $data["in_ip"]) {
+				$desc = "ip由“" . $res1["in_ip"] . "“改为”" . $data["in_ip"] . "”，";
 			}
 			if ($res1["pid"] != $data["pid"]) {
 				$name1 = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $data["pid"])->value("name");
@@ -581,10 +585,10 @@ class UpperReachesController extends AdminBaseController
 			if ($res1["pz"] != $data["pz"]) {
 				$desc = "配置由“" . $res1["pz"] . "“改为”" . $data["pz"] . "”，";
 			}
-			if ($res1["root"] != $data["root"]) {
+			if (isset($data["root"]) && $res1["root"] != $data["root"]) {
 				$desc = "root由“" . $res1["root"] . "“改为”" . $data["root"] . "”，";
 			}
-			if ($res1["pwd"] != $data["pwd"]) {
+			if (isset($data["pwd"]) && $res1["pwd"] != $data["pwd"]) {
 				$desc = "密码有修改，";
 			}
 			if ($res1["total"] != $data["total"]) {
@@ -596,16 +600,16 @@ class UpperReachesController extends AdminBaseController
 			if ($res1["control_mode"] != $data["control_mode"]) {
 				$desc = "控制方式由“" . $res1["control_mode"] . "“改为”" . $data["control_mode"] . "”，";
 			}
-			if ($res1["ipmi"] != $data["ipmi"]) {
+			if (isset($data["ipmi"]) && $res1["ipmi"] != $data["ipmi"]) {
 				$desc = "IPMI IP由“" . $res1["ipmi"] . "“改为”" . $data["ipmi"] . "”，";
 			}
-			if ($res1["ipmi_version"] != $data["ipmi_version"]) {
+			if (isset($data["ipmi_version"]) && $res1["ipmi_version"] != $data["ipmi_version"]) {
 				$desc = "IPMI版本由“" . $res1["ipmi_version"] . "“改为”" . $data["ipmi_version"] . "”，";
 			}
-			if ($res1["dcim_client_url"] != $data["dcim_client_url"]) {
+			if (isset($data["dcim_client_url"]) && $res1["dcim_client_url"] != $data["dcim_client_url"]) {
 				$desc = "DCIM客户端地址由“" . $res1["dcim_client_url"] . "“改为”" . $data["dcim_client_url"] . "”，";
 			}
-			if ($res1["dcim_client_id"] != $data["dcim_client_id"]) {
+			if (isset($data["dcim_client_id"]) && $res1["dcim_client_id"] != $data["dcim_client_id"]) {
 				$desc = "服务器ID由“" . $res1["dcim_client_id"] . "“改为”" . $data["dcim_client_id"] . "”，";
 			}
 			if ($res1["mark"] != $data["mark"]) {
