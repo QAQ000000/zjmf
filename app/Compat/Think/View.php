@@ -48,7 +48,9 @@ class View
         $merged = array_merge($this->data, $vars);
         $tplFile = $this->resolveTemplatePath($template);
         if ($tplFile !== null) {
-            return $this->renderThinkTemplate($tplFile, $merged);
+            $options = array_merge($this->config, $config);
+            $autoInclude = $options['autoinclude'] ?? (defined('VIEW_TEMPLATE_WEBSITE') && VIEW_TEMPLATE_WEBSITE);
+            return $this->renderThinkTemplate($tplFile, $merged, autoInclude: (bool) $autoInclude);
         }
         if ($template !== '' && view()->exists($template)) {
             return view($template, $merged)->render();
@@ -107,7 +109,7 @@ class View
         return null;
     }
 
-    protected function renderThinkTemplate(string $filePath, array $vars, int $depth = 0, array $includeAttrs = []): string
+    protected function renderThinkTemplate(string $filePath, array $vars, int $depth = 0, array $includeAttrs = [], bool $autoInclude = false): string
     {
         if ($depth > 10 || !is_file($filePath)) {
             return '';
@@ -117,11 +119,32 @@ class View
             return '';
         }
 
+        $layoutVersion = '';
+        if ($autoInclude && $depth === 0 && !in_array(pathinfo($filePath, PATHINFO_FILENAME), ['header', 'footer'], true)) {
+            $parts = ['header' => '', 'footer' => ''];
+            foreach ($parts as $name => $_) {
+                // Explicit includes own their layout; nested partials never add one.
+                if (preg_match('/\{\s*include\s+file\s*=\s*["\'](?:[^"\']*\/)?' . $name . '(?:\.(?:tpl|html))?["\']/i', $raw)) {
+                    continue;
+                }
+                $suffix = defined('VIEW_TEMPLATE_SUFFIX') ? VIEW_TEMPLATE_SUFFIX : 'tpl';
+                $path = dirname($filePath) . '/' . $name . '.' . $suffix;
+                if (!is_file($path)) {
+                    $path = $this->resolveTemplatePath($name);
+                }
+                if ($path !== null && is_file($path)) {
+                    $parts[$name] = file_get_contents($path);
+                    $layoutVersion .= '|' . $path . '|' . filemtime($path);
+                }
+            }
+            $raw = $parts['header'] . $raw . $parts['footer'];
+        }
+
         $cacheDir = storage_path('framework/views');
         if (!is_dir($cacheDir)) {
             @mkdir($cacheDir, 0775, true);
         }
-        $compiledPath = $cacheDir . '/tp_' . md5('v7|' . $filePath . '|' . filemtime($filePath)) . '.php';
+        $compiledPath = $cacheDir . '/tp_' . md5('v8|' . $filePath . '|' . filemtime($filePath) . $layoutVersion) . '.php';
         if (!is_file($compiledPath)) {
             file_put_contents($compiledPath, $this->compileThinkTags($raw));
         }

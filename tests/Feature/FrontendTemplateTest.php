@@ -99,6 +99,36 @@ class FrontendTemplateTest extends TestCase
         ]));
     }
 
+    public function test_full_pages_load_layout_assets_once_and_partials_can_opt_out(): void
+    {
+        file_put_contents($this->fixtures . '/header.tpl', '<html><head>{include file="assets.tpl"}</head><body>');
+        file_put_contents($this->fixtures . '/assets.tpl', '<link rel="stylesheet" href="/app.css"><script src="/jquery.js"></script>');
+        file_put_contents($this->fixtures . '/footer.tpl', '<script src="/app.js"></script></body></html>');
+        file_put_contents($this->fixtures . '/content.tpl', '<main>{$name}</main>');
+        $parent = $this->fixtures . '/page.tpl';
+        file_put_contents($parent, '{include file="content.tpl"}');
+        $view = (new View())->engine(['autoinclude' => true]);
+
+        $html = $view->fetch($parent, ['name' => 'Alice']);
+        $this->assertSame(1, substr_count($html, '<html>'));
+        $this->assertStringContainsString('/app.css', $html);
+        $this->assertLessThan(strpos($html, '<main>'), strpos($html, '/jquery.js'));
+        $this->assertStringEndsWith('</body></html>', $html);
+        $this->assertStringContainsString('<main>Bob</main>', $view->fetch($parent, ['name' => 'Bob']));
+        $this->assertSame('<main>Carol</main>', $view->fetch($parent, ['name' => 'Carol'], ['autoinclude' => false]));
+    }
+
+    public function test_explicit_layout_includes_are_not_duplicated(): void
+    {
+        file_put_contents($this->fixtures . '/header.tpl', '<html><body>');
+        file_put_contents($this->fixtures . '/footer.tpl', '</body></html>');
+        $parent = $this->fixtures . '/page.tpl';
+        file_put_contents($parent, '{include file="header.tpl"}content{include file="footer.tpl"}');
+
+        $view = (new View())->engine(['view_path' => $this->fixtures]);
+        $this->assertSame('<html><body>content</body></html>', $view->fetch($parent, [], ['autoinclude' => true]));
+    }
+
     public function test_clientarea_initials_and_phone_mask_filters_render(): void
     {
         $file = $this->fixtures . '/profile.tpl';
