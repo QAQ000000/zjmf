@@ -118,11 +118,12 @@ class Validate
                     $this->{$method}();
                 }
             }
-            if (!empty($this->only)) {
-                $rulesToUse = array_intersect_key($rulesToUse, array_flip($this->only));
-            } elseif (isset($this->scene[$activeScene])) {
+            if (empty($this->only) && isset($this->scene[$activeScene])) {
                 $rulesToUse = array_intersect_key($rulesToUse, array_flip($this->scene[$activeScene]));
             }
+        }
+        if (!empty($this->only)) {
+            $rulesToUse = array_intersect_key($rulesToUse, array_flip($this->only));
         }
 
         $laravelRules = [];
@@ -207,6 +208,8 @@ class Validate
                 $out[] = 'email';
             } elseif ($part === 'url') {
                 $out[] = 'url';
+            } elseif ($part === 'array') {
+                $out[] = 'array';
             } elseif (str_starts_with($part, 'length:')) {
                 $range = substr($part, 7);
                 if (str_contains($range, ',')) {

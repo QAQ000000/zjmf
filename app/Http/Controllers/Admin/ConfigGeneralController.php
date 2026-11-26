@@ -400,7 +400,7 @@ class ConfigGeneralController extends AdminBaseController
 						$check_arr[$key] = $val;
 					}
 				}
-				if (!empty($check_arr) && !$this->validate->scene($check_arr)->check($param)) {
+				if (!empty($check_arr) && !$this->validate->only(array_keys($check_arr))->check($param)) {
 					return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
 				}
 				foreach ($param as $key => $value) {
