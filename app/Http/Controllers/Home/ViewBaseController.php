@@ -211,7 +211,7 @@ class ViewBaseController extends CommonController
 		$tagDataArray = $this->viewOutData($view_tpl_file);
 		$setting["Setting"] = $this->ViewModel->setting();
 		$User = controller("User");
-		$data["Userinfo"] = request()->uid ? $User->index(request()) : [];
+		$data["Userinfo"] = request()->uid ? $User->index(new \think\Request(request())) : [];
 		if (\request()->uid) {
 			$sale_info = \App\Support\ThinkDbBridge::name("user")->field("user_nickname")->find($data["Userinfo"]["user"]["sale_id"]);
 			$data["Userinfo"]["sale_name"] = $sale_info["user_nickname"] ?? "无";

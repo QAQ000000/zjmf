@@ -107,7 +107,7 @@ class View
         return null;
     }
 
-    protected function renderThinkTemplate(string $filePath, array $vars, int $depth = 0): string
+    protected function renderThinkTemplate(string $filePath, array $vars, int $depth = 0, array $includeAttrs = []): string
     {
         if ($depth > 10 || !is_file($filePath)) {
             return '';
@@ -117,9 +117,17 @@ class View
             return '';
         }
 
-        // Handle {include file="..." ... /} recursively
-        $raw = preg_replace_callback('/\{\s*include\s+file\s*=\s*["\']([^"\']+)["\']([^}]*)\/?\}/is', function ($m) use ($filePath, $vars, $depth) {
-            $incName = $m[1];
+        $cacheDir = storage_path('framework/views');
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0775, true);
+        }
+        $compiledPath = $cacheDir . '/tp_' . md5('v7|' . $filePath . '|' . filemtime($filePath)) . '.php';
+        if (!is_file($compiledPath)) {
+            file_put_contents($compiledPath, $this->compileThinkTags($raw));
+        }
+
+        // Includes must run with this render's variables, including foreach locals.
+        $__include = function (string $incName, array $vars, array $attrs) use ($filePath, $depth): string {
             $incPath = $this->resolveTemplatePath($incName);
             if ($incPath === null) {
                 $rel = dirname($filePath) . '/' . ltrim($incName, '/');
@@ -134,43 +142,35 @@ class View
                 return '';
             }
             $extraVars = $vars;
-            if (preg_match_all('/(\w+)\s*=\s*["\']([^"\']*)["\']/', $m[2], $attrs, PREG_SET_ORDER)) {
-                foreach ($attrs as $attr) {
-                    $k = $attr[1];
-                    $v = $attr[2];
-                    if (str_starts_with($v, '$')) {
-                        $varKey = substr($v, 1);
-                        $extraVars[$k] = $vars[$varKey] ?? '';
-                    } else {
-                        $extraVars[$k] = $v;
-                    }
-                }
+            $resolvedAttrs = [];
+            foreach ($attrs as $key => $value) {
+                $resolvedAttrs[$key] = str_starts_with($value, '$')
+                    ? data_get($vars, substr($value, 1), '')
+                    : $value;
+                $extraVars[$key] = $resolvedAttrs[$key];
             }
-            return $this->renderThinkTemplate($incPath, $extraVars, $depth + 1);
-        }, $raw);
-
-        $cacheDir = storage_path('framework/views');
-        if (!is_dir($cacheDir)) {
-            @mkdir($cacheDir, 0775, true);
-        }
-        $compiledPath = $cacheDir . '/tp_' . md5('v4|' . $filePath . '|' . filemtime($filePath)) . '.php';
-        if (!is_file($compiledPath)) {
-            $php = $this->compileThinkTags($raw);
-            file_put_contents($compiledPath, $php);
-        }
+            return $this->renderThinkTemplate($incPath, $extraVars, $depth + 1, $resolvedAttrs);
+        };
 
         $__vars = $vars;
-        $__render = static function (string $__path, array $__data): string {
+        $__render = static function (string $__path, array $__data, callable $__include, array $__includeAttrs): string {
             extract($__data, EXTR_SKIP);
             ob_start();
             try {
                 include $__path;
-            } catch (\Throwable) {
+            } catch (\Throwable $exception) {
+                ob_end_clean();
+                throw $exception;
             }
             return (string) ob_get_clean();
         };
 
-        return $__render($compiledPath, $__vars);
+        $output = $__render($compiledPath, $__vars, $__include, $includeAttrs);
+        $replacements = [];
+        foreach ($includeAttrs as $key => $value) {
+            $replacements['[' . $key . ']'] = (string) $value;
+        }
+        return strtr($output, $replacements);
     }
 
     protected function compileThinkTags(string $tpl): string
@@ -180,6 +180,15 @@ class View
             $key = '__TP_LITERAL_' . count($literals) . '__';
             $literals[$key] = $m[1];
             return $key;
+        }, $tpl);
+
+        $tpl = preg_replace_callback('/\{\s*include\s+file\s*=\s*["\']([^"\']+)["\']([^}]*)\/?\}/is', function ($match) {
+            $attrs = [];
+            preg_match_all('/(\w+)\s*=\s*["\']([^"\']*)["\']/', $match[2], $matches, PREG_SET_ORDER);
+            foreach ($matches as $attr) {
+                $attrs[$attr[1]] = $attr[2];
+            }
+            return '<?= $__include(' . var_export($match[1], true) . ', get_defined_vars(), ' . var_export($attrs, true) . ') ?>';
         }, $tpl);
 
         $tpl = preg_replace('/\{\/\/.*?\}/', '', $tpl);
@@ -200,11 +209,21 @@ class View
             }, $expr, -1, $count, PREG_OFFSET_CAPTURE);
         };
 
-        // {if condition="..."} or {if ...} or {if(...)}
-        $tpl = preg_replace_callback('/\{if\s+condition\s*=\s*["\']([^"\']+)["\']\s*\}/is', fn ($m) => '<?php if(' . $convertExpr(ltrim(trim($m[1]), ':')) . '): ?>', $tpl);
-        $tpl = preg_replace_callback('/\{if\b\s*([^}]+)\}/is', fn ($m) => '<?php if(' . $convertExpr(preg_replace('/^\s*:/', '', trim($m[1]))) . '): ?>', $tpl);
-        $tpl = preg_replace_callback('/\{elseif\s+condition\s*=\s*["\']([^"\']+)["\']\s*\/?\}/is', fn ($m) => '<?php elseif(' . $convertExpr(ltrim(trim($m[1]), ':')) . '): ?>', $tpl);
-        $tpl = preg_replace_callback('/\{elseif\b\s*([^}\/]+)\/?\}/is', fn ($m) => '<?php elseif(' . $convertExpr(preg_replace('/^\s*:/', '', trim($m[1]))) . '): ?>', $tpl);
+        $condition = static function (string $expr) use ($convertExpr): string {
+            $expr = rtrim(trim($expr), '/');
+            if (preg_match('/^condition\s*=\s*(["\'])(.*)\1$/s', $expr, $match)) {
+                $expr = $match[2];
+            }
+            // Legacy include attributes also occur in expressions, e.g. [positon]=='top'.
+            $expr = preg_replace_callback('/(["\'])\[([a-zA-Z_]\w*)\]\1|\[([a-zA-Z_]\w*)\]/', static function ($match) {
+                $key = $match[2] !== '' ? $match[2] : $match[3];
+                $fallback = $match[2] !== '' ? var_export('[' . $key . ']', true) : 'null';
+                return '($__includeAttrs[' . var_export($key, true) . '] ?? ' . $fallback . ')';
+            }, $expr);
+            return $convertExpr(ltrim($expr, ':'));
+        };
+        $tpl = preg_replace_callback('/\{if\b\s*([^}]+)\}/is', fn ($m) => '<?php if(' . $condition($m[1]) . '): ?>', $tpl);
+        $tpl = preg_replace_callback('/\{elseif\b\s*([^}]+)\}/is', fn ($m) => '<?php elseif(' . $condition($m[1]) . '): ?>', $tpl);
         $tpl = preg_replace('/\{else\s*\/?\}/is', '<?php else: ?>', $tpl);
         $tpl = preg_replace('/\{\/if\}/is', '<?php endif; ?>', $tpl);
 
@@ -237,6 +256,19 @@ class View
 
         // {:func(...)}
         $tpl = preg_replace_callback('/\{:([^}]+)\}/', fn ($m) => '<?= ' . $convertExpr($m[1]) . ' ?>', $tpl);
+
+        // Avatar initials and masked phone numbers in the clientarea templates.
+        $tpl = preg_replace_callback('/\{(\$[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)*)\|substr=(-?\d+)(?:,(-?\d+))?(\|upper)?\}/', function ($m) use ($convertExpr) {
+            $expr = 'substr((string)(' . $convertExpr($m[1]) . '), ' . $m[2];
+            if (isset($m[3]) && $m[3] !== '') {
+                $expr .= ', ' . $m[3];
+            }
+            $expr .= ')';
+            if (!empty($m[4])) {
+                $expr = 'strtoupper(' . $expr . ')';
+            }
+            return '<?= ' . $expr . ' ?>';
+        }, $tpl);
 
         // {$var} and {$var.key}
         $tpl = preg_replace_callback('/\{(\$[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)*)(?:\|raw)?\}/', function ($m) use ($convertExpr) {
