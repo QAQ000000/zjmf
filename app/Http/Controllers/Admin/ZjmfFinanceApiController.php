@@ -1297,7 +1297,7 @@ class ZjmfFinanceApiController extends GetUserController
 				$query->where("b.zjmf_api_id|b.upper_reaches_id", $params["id"]);
 			}
 		};
-		$count = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id")->leftJoin("products b", "a.productid = b.id")->leftJoin("clients c", "a.uid = c.id")->leftJoin("zjmf_finance_api d", "b.zjmf_api_id=d.id OR b.upper_reaches_id=d.id")->where($where)->count();
+		$count = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id")->leftJoin("products b", "a.productid = b.id")->leftJoin("clients c", "a.uid = c.id")->leftJoin("zjmf_finance_api d", "b.zjmf_api_id=d.id OR b.upper_reaches_id=d.id")->where($where)->distinct()->count("a.id");
 		$hosts = \App\Support\ThinkDbBridge::name("host")->field("a.id,b.name,a.dedicatedip,c.id as uid,c.username,c.companyname,a.domain,a.password,a.create_time,a.nextduedate,a.billingcycle,a.firstpaymentamount,a.dcimid,a.port,a.initiative_renew,a.assignedips,
             a.amount,a.domainstatus,a.notes,a.remark,b.pay_type,b.api_type,b.upstream_version,b.upstream_price_type,b.upstream_price_value,b.id as pid,a.promoid,c.sale_id,b.type,b.zjmf_api_id,b.upper_reaches_id,a.upstream_cost")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("clients c", "a.uid = c.id")->leftJoin("zjmf_finance_api d", "b.zjmf_api_id=d.id")->union(function (\think\db\Query $query) use($where) {
 			$query->field("a.id,b.name,a.dedicatedip,c.id as uid,c.username,c.companyname,a.domain,a.password,a.create_time,a.nextduedate,a.billingcycle,a.firstpaymentamount,a.dcimid,a.port,a.initiative_renew,a.assignedips,

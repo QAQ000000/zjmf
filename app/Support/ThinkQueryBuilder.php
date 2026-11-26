@@ -71,6 +71,61 @@ class ThinkQueryBuilder
         return $this->query;
     }
 
+    public function name(string $table): static
+    {
+        // Reuse the table/alias normalization without losing fields or filters.
+        $named = new self($table);
+        $this->table = $named->table;
+        $this->alias = $named->alias;
+        $this->query->from($named->query->from);
+        return $this;
+    }
+
+    public function union(mixed $union, bool $all = false): static
+    {
+        if (empty($union)) {
+            return $this;
+        }
+
+        // TP5 applies ORDER BY to the combined result, regardless of call order.
+        if (empty($this->query->unions)) {
+            $this->query->unionOrders = $this->query->orders;
+            $this->query->orders = null;
+            $this->query->setBindings($this->query->getRawBindings()['order'], 'unionOrder');
+            $this->query->setBindings([], 'order');
+        }
+
+        foreach (is_array($union) ? $union : [$union] as $branch) {
+            if ($branch instanceof Closure) {
+                $sub = new \think\db\Query($this->table, $this->query->newQuery()->from($this->table));
+                $branch($sub);
+                $sub->applyPagination();
+                $branch = $sub->getBuilder();
+            } elseif ($branch instanceof self) {
+                $branch->applyPagination();
+                $branch = $branch->getBuilder();
+            } elseif (is_string($branch)) {
+                $prefix = $this->query->getConnection()->getTablePrefix();
+                $sql = preg_replace_callback('/__([A-Z0-9_-]+)__/U',
+                    static fn ($match) => $prefix . strtolower($match[1]), $branch);
+                $branch = $this->query->newQuery()->fromRaw('(' . $sql . ') as tp_union')->select('*');
+            }
+            // Pass builders directly so Laravel retains each branch's bindings.
+            $this->query->union($branch, $all);
+        }
+
+        // TP5 stores one UNION type shared by all branches.
+        foreach (array_keys($this->query->unions) as $index) {
+            $this->query->unions[$index]['all'] = $all;
+        }
+        return $this;
+    }
+
+    public function unionAll(mixed $union): static
+    {
+        return $this->union($union, true);
+    }
+
     public function alias(string|array $alias): static
     {
         if (is_array($alias)) {
@@ -204,7 +259,7 @@ class ThinkQueryBuilder
                     if (is_array($v) && isset($v[0])) {
                         $this->applyWhere($k, $v[0], $v[1] ?? null);
                     } else {
-                        $this->query->where($this->wrapCol($k), '=', $v);
+                        $this->applyWhere($k, '=', $v);
                     }
                 }
             }
@@ -243,7 +298,7 @@ class ThinkQueryBuilder
                 return $this;
             }
             if ($condition === null && !in_array(strtolower((string) $op), ['null', 'not null', 'notnull'], true)) {
-                $this->query->where($this->wrapCol($field), '=', $op);
+                $this->applyWhere($field, '=', $op);
                 return $this;
             }
             $this->applyWhere($field, (string) $op, $condition);
@@ -272,7 +327,7 @@ class ThinkQueryBuilder
                         if (is_array($value) && isset($value[0])) {
                             $wrapper->applyWhere($key, (string) $value[0], $value[1] ?? null, 'or');
                         } else {
-                            $sub->orWhere($wrapper->wrapCol($key), '=', $value);
+                            $wrapper->applyWhere($key, '=', $value, 'or');
                         }
                     }
                 }
@@ -282,7 +337,7 @@ class ThinkQueryBuilder
 
         if (is_string($field)) {
             if ($condition === null) {
-                $this->query->orWhere($this->wrapCol($field), '=', $op);
+                $this->applyWhere($field, '=', $op, 'or');
             } else {
                 $this->applyWhere($field, (string) $op, $condition, 'or');
             }
