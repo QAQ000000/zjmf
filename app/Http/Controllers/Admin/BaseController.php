@@ -12,8 +12,9 @@ class BaseController extends \think\Controller
 	 */
 	public function __construct()
 	{
-		parent::__construct();
+		// The legacy admin base prepares its view before calling initialize() itself.
 		$this->app = app();
+		$this->request = new \think\Request();
 		if (!cmf_is_installed() && $this->request->module() != "api" && $this->request->controller() != "Install") {
 			if ($this->request->module() == (config("database.admin_application") ?: "admin")) {
 				echo json(["status" => 302, "msg" => "系统未安装"], 200);

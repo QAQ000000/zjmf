@@ -1071,9 +1071,12 @@ class PublicController extends BaseController
 			}
 			$data["captcha_length"] = configuration("captcha_length");
 			$data["captcha_combination"] = configuration("captcha_combination");
-			$captcha = new \think\captcha\Captcha();
+			$config = json_decode((string) configuration("captcha_configuration"), true) ?: [];
+			$captcha = new \think\captcha\Captcha($config);
 			if ($data["captcha_combination"] == 1) {
 				$captcha->__set("codeSet", "2345678");
+			} elseif ($data["captcha_combination"] == 2) {
+				$captcha->__set("codeSet", "2345678abcdefhijkmnpqrstuvwxyzABCDEFGHJKLMNPQRTUVWXY");
 			} elseif ($data["captcha_combination"] == 3) {
 				$captcha->__set("codeSet", "abcdefhijkmnpqrstuvwxyzABCDEFGHJKLMNPQRTUVWXY");
 			}

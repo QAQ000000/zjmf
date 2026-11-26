@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ApiLogUser;
+
 /**
  * @title 日志记录
  * @description 接口描述
@@ -56,7 +58,7 @@ class LogRecordController extends AdminBaseController
 				$query->where("create_time", "<=", $end_time);
 				$query->where("create_time", ">=", $start_time);
 			}
-			if (!empty($param["search_name"])) {
+			if (isset($param["search_name"]) && $param["search_name"] !== "") {
 				$search_name = $param["search_name"];
 				$query->where("user", "like", "%{$search_name}%");
 			}
@@ -168,7 +170,7 @@ class LogRecordController extends AdminBaseController
 				$query->where("create_time", "<=", $end_time);
 				$query->where("create_time", ">=", $start_time);
 			}
-			if (!empty($param["search_name"])) {
+			if (isset($param["search_name"]) && $param["search_name"] !== "") {
 				$search_name = $param["search_name"];
 				$query->where("user", "like", "%{$search_name}%");
 			}
@@ -236,7 +238,7 @@ class LogRecordController extends AdminBaseController
 				$query->where("create_time", "<=", $end_time);
 				$query->where("create_time", ">=", $start_time);
 			}
-			if (!empty($param["search_name"])) {
+			if (isset($param["search_name"]) && $param["search_name"] !== "") {
 				$search_name = $param["search_name"];
 				$query->where("user", "like", "%{$search_name}%");
 			}
@@ -345,7 +347,7 @@ class LogRecordController extends AdminBaseController
 				$query->where("create_time", "<=", $end_time);
 				$query->where("create_time", ">=", $start_time);
 			}
-			if (!empty($param["search_name"])) {
+			if (isset($param["search_name"]) && $param["search_name"] !== "") {
 				$search_name = $param["search_name"];
 				$query->where("user", "like", "%{$search_name}%");
 			}
@@ -401,7 +403,7 @@ class LogRecordController extends AdminBaseController
 				$query->where("logintime", "<=", $end_time);
 				$query->where("logintime", ">=", $start_time);
 			}
-			if (!empty($param["search_name"])) {
+			if (isset($param["search_name"]) && $param["search_name"] !== "") {
 				$search_name = $param["search_name"];
 				$query->where("admin_username", "like", "%{$search_name}%");
 			}
@@ -417,7 +419,7 @@ class LogRecordController extends AdminBaseController
 				$query->where("logintime", "<=", $end_time);
 				$query->where("logintime", ">=", $start_time);
 			}
-			if (!empty($param["search_name"])) {
+			if (isset($param["search_name"]) && $param["search_name"] !== "") {
 				$search_name = $param["search_name"];
 				$query->where("admin_username", "like", "%{$search_name}%");
 			}
@@ -876,7 +878,7 @@ class LogRecordController extends AdminBaseController
 		$param = $this->request->param();
 		$keywords = isset($param["keywords"]) ? trim($param["keywords"]) : "";
 		$time = isset($param["time"]) ? $param["time"] : 0;
-		$uid = isset($param["uid"]) ? intval($param["uid"]) : 0;
+		$uid = isset($param["uid"]) && $param["uid"] !== "" ? intval($param["uid"]) : null;
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
 		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "a.id";
@@ -885,7 +887,7 @@ class LogRecordController extends AdminBaseController
 			if (!empty($keywords)) {
 				$query->where("a.description|a.ip", "like", "%{$keywords}%");
 			}
-			if (!empty($uid)) {
+			if ($uid !== null) {
 				$query->where("a.uid", $uid);
 			}
 			if (!empty($time)) {
@@ -896,7 +898,9 @@ class LogRecordController extends AdminBaseController
 			}
 		};
 		$count = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->field("a.id,a.create_time,a.description,a.ip,b.username")->leftJoin("clients b", "a.uid = b.id")->where($where)->count();
-		$list = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->field("a.id,a.create_time,a.description,a.ip,b.username,a.port,a.uid")->leftJoin("clients b", "a.uid = b.id")->where($where)->withAttr("description", function ($value, $data) {
+		$list = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->field("a.id,a.create_time,a.description,a.ip,b.username,a.port,a.uid")->leftJoin("clients b", "a.uid = b.id")->where($where)->withAttr("username", static function ($value, $data) {
+			return ApiLogUser::label($data["uid"], $value);
+		})->withAttr("description", function ($value, $data) {
 			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
 			preg_match_all($pattern, $value, $matches);
 			$name = $matches["name"];
@@ -924,8 +928,9 @@ class LogRecordController extends AdminBaseController
 				return $value .= ":" . $data["port"];
 			}
 		})->order($orderby, $sorting)->page($page)->limit($limit)->select()->toArray();
-		$uids = \App\Support\ThinkDbBridge::name("api_resource_log")->field("uid")->distinct(true)->column("uid");
-		$user = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->whereIn("id", $uids)->select()->toArray();
+		$user = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->field("a.uid as id,b.username")->group("a.uid")->withAttr("username", static function ($value, $data) {
+			return ApiLogUser::label($data["id"], $value);
+		})->select()->toArray();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["count" => $count, "list" => $list, "user" => $user]]);
 	}
 	/**

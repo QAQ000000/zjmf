@@ -30,9 +30,14 @@ class Cache
         return LaravelCache::has($name);
     }
 
-    public static function clear(): bool
+    public static function clear(?string $tag = null): bool
     {
-        return LaravelCache::flush();
+        if ($tag === null || $tag === '') {
+            return LaravelCache::flush();
+        }
+        $cache = LaravelCache::store();
+        // ThinkPHP clear($tag) invalidates a tag, never the whole cache store.
+        return $cache->supportsTags() ? $cache->tags($tag)->flush() : $cache->forget($tag);
     }
 
     public static function inc(string $name, int $step = 1): int|bool

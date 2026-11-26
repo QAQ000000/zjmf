@@ -102,7 +102,8 @@ class Upgrade
 		foreach ($host_config as $v) {
 			$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $v["configid"])->find();
 			$option_type = $options["option_type"];
-			$name = array_pop(explode("|", $options["option_name"]));
+			$name_parts = explode("|", $options["option_name"]);
+			$name = array_pop($name_parts);
 			$value = $configoptions[$v["configid"]];
 			if (judgeQuantity($option_type)) {
 				if ($value != $v["qty"]) {
@@ -111,9 +112,11 @@ class Upgrade
 			} else {
 				if ($value != $v["optionid"]) {
 					$option_name_old = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $v["optionid"])->value("option_name");
-					$option_name_old = array_pop(explode("|", $option_name_old));
+					$old_name_parts = explode("|", $option_name_old);
+					$option_name_old = array_pop($old_name_parts);
 					$option_name_new = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $value)->value("option_name");
-					$option_name_new = array_pop(explode("|", $option_name_new));
+					$new_name_parts = explode("|", $option_name_new);
+					$option_name_new = array_pop($new_name_parts);
 					$texts .= $name . "由 " . $option_name_old . " 变更为" . $option_name_new . "、";
 				}
 			}

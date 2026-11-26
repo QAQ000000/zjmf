@@ -88,19 +88,44 @@ class Request
     public function post(string|array $name = '', mixed $default = null, string|array|null $filter = null): mixed
     {
         $req = $this->req();
+        $body = $req->request->all();
+        if ($body === [] && $req->isJson()) {
+            $body = $req->json()->all();
+        }
         if ($name === '') {
-            return $this->applyFilter($req->post(), $filter);
+            return $this->applyFilter($body, $filter);
         }
         if (is_array($name)) {
             $out = [];
             foreach ($name as $key) {
                 [$k, $type] = $this->extractKeyAndCast((string) $key);
-                $out[$k] = $this->castValue($req->post($k, $default), $type);
+                $out[$k] = $this->castValue($body[$k] ?? $default, $type);
             }
             return $this->applyFilter($out, $filter);
         }
         [$k, $type] = $this->extractKeyAndCast($name);
-        return $this->castValue($this->applyFilter($req->post($k, $default), $filter), $type);
+        return $this->castValue($this->applyFilter($body[$k] ?? $default, $filter), $type);
+    }
+
+    public function only(string|array $name, string $type = 'param'): array
+    {
+        $param = $this->{$type}();
+        $fields = is_string($name) ? explode(',', $name) : $name;
+        $items = [];
+        foreach ($fields as $key => $value) {
+            if (is_int($key)) {
+                $default = null;
+                $key = $value;
+            } else {
+                $default = $value;
+            }
+            if (isset($param[$key])) {
+                $items[$key] = $param[$key];
+            } elseif (isset($default)) {
+                $items[$key] = $default;
+            }
+        }
+        return $items;
     }
 
     public function put(string $name = '', mixed $default = null): mixed

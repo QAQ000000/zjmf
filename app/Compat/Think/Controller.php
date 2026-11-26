@@ -17,8 +17,10 @@ class Controller extends LaravelController
 
     public function __construct()
     {
+        $this->app = app();
         $this->request = new Request();
         $this->view = new View();
+        $this->initialize();
     }
 
     protected function initialize()

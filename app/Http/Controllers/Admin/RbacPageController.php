@@ -47,8 +47,8 @@ class RbacPageController extends AdminBaseController
 	 **/
 	public function addRolePage()
 	{
-		$auths = \App\Support\ThinkDbBridge::name("auth_rule")->field("id,pid,title")->where("status", 1)->select()->toArray();
-		$auths_tree = $this->listToTree($auths);
+		$auths = \App\Support\ThinkDbBridge::name("auth_rule")->field("id,pid,name,title")->where("status", 1)->select()->toArray();
+		$auths_tree = \App\Support\PermissionTree::forDisplay($this->listToTree($auths));
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "auths" => $auths_tree]);
 	}
 	/**
@@ -139,7 +139,7 @@ class RbacPageController extends AdminBaseController
 		$role = \App\Support\ThinkDbBridge::name("rolepage")->field("name,remark,status")->where("id", $id)->find();
 		$auth_role = \App\Support\ThinkDbBridge::name("authpage_access")->alias("a")->field("b.id,b.pid,b.is_display")->leftJoin("auth_rule b", "a.rule_name=b.name")->where("a.rolepage_id", $id)->where("b.is_display", "in", $is_display)->where("b.title", "like", "%" . $name . "%")->select()->toArray();
 		$auths = \App\Support\ThinkDbBridge::name("auth_rule")->field("id,pid,is_display,name,title")->where("is_display", "in", $is_display)->where("title", "like", "%" . $name . "%")->select()->toArray();
-		$auths_tree = $this->listToTree($auths);
+		$auths_tree = \App\Support\PermissionTree::forDisplay($this->listToTree($auths));
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "role" => $role, "auths" => $auths_tree, "auth_select" => array_column($auth_role, "id") ?: []]);
 	}
 	/**

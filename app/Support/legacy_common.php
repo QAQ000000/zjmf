@@ -349,23 +349,10 @@ function get_custom_lang($_path = "web", $theme_name = "", $display = "")
 }
 function app_lang($name = "")
 {
-	$install = CMF_ROOT . "data/install.lock";
-	$database = CMF_ROOT . "app/config/database.php";
-	if (!file_exists($install) || !file_exists($database)) {
-		return false;
-	}
-	$database = (include $database);
-	if (empty($database["admin_application"])) {
-		return false;
-	}
-	$url = $_SERVER["REQUEST_URI"];
-	if ($url) {
-		$arr = explode("/", $url);
-		$arr = array_filter($arr);
-	}
+	$admin_prefix = trim((string) config("zjmf.admin_prefix", "admin"), "/");
 	$get_lang = get_lang("all");
-	if ($arr[1] == $database["admin_application"] && count($arr) >= 2) {
-		$languagesys = htmlspecialchars($_GET["languagesys"]);
+	if (request()->is($admin_prefix, $admin_prefix . "/*")) {
+		$languagesys = request()->query("languagesys", "");
 		if ($languagesys == "US") {
 			$lang = "english";
 		} elseif ($languagesys == "HK") {
@@ -373,9 +360,11 @@ function app_lang($name = "")
 		} else {
 			$lang = "chinese";
 		}
-	} else {
-		\App\Support\ThinkDbBridge::init($database);
+	} elseif (request()->route() !== null) {
 		$lang = load_lang($get_lang);
+	} else {
+		// Legacy config files load before routing; do not query business tables at bootstrap.
+		$lang = think_cookie("lang") ?: "chinese";
 	}
 	if (empty($lang) || empty($get_lang[$lang])) {
 		$lang = "chinese";
@@ -1272,7 +1261,8 @@ function aesPasswordEncode($data)
 {
 	$key = md5("shundai");
 	$v = substr($key, 0, 8);
-	$result = openssl_encrypt($data, "DES-CBC", $key, OPENSSL_RAW_DATA, $v);
+	// Equal EDE3 keys reproduce legacy DES-CBC without OpenSSL's legacy provider.
+	$result = openssl_encrypt($data, "DES-EDE3-CBC", str_repeat($v, 3), OPENSSL_RAW_DATA, $v);
 	return base64_encode($result);
 }
 function aesPasswordDecode($data)
@@ -1280,7 +1270,7 @@ function aesPasswordDecode($data)
 	$data = base64_decode($data);
 	$key = md5("shundai");
 	$v = substr($key, 0, 8);
-	$result = openssl_decrypt($data, "DES-CBC", $key, OPENSSL_RAW_DATA, $v);
+	$result = openssl_decrypt($data, "DES-EDE3-CBC", str_repeat($v, 3), OPENSSL_RAW_DATA, $v);
 	return $result;
 }
 /**
@@ -6643,7 +6633,7 @@ function getOsSvg($os)
 }
 function getSystemHook()
 {
-	$systemHooks = config("app.shd_hooks");
+	$systemHooks = config("shd_hooks");
 	return $systemHooks;
 }
 function getClientareaThemes()

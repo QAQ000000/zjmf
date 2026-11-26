@@ -709,10 +709,10 @@ Route::post("upper/dcim_client/resintall_status", [App\Http\Controllers\Admin\Up
 Route::post("upper/dcim_client/get_os", [App\Http\Controllers\Admin\UpperReachesController::class, 'dcimClientGetOs']);
 Route::post("zjmf_finance_api", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'createApi']);
 Route::put("zjmf_finance_api", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'modifyApi']);
-Route::get("zjmf_finance_api/{id}", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'detail']);
-Route::delete("zjmf_finance_api/{id}", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'deleteApi']);
+Route::get("zjmf_finance_api/{id}", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'detail'])->whereNumber('id');
+Route::delete("zjmf_finance_api/{id}", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'deleteApi'])->whereNumber('id');
 Route::get("zjmf_finance_api", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'index']);
-Route::get("zjmf_finance_api/{id}/status", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'refreshStatus']);
+Route::get("zjmf_finance_api/{id}/status", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'refreshStatus'])->whereNumber('id');
 Route::get("zjmf_finance_api/summary", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'summary']);
 Route::post("zjmf_finance_api/reset", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'resetApiPwd']);
 Route::post("zjmf_finance_api/toggle", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'apiToggle']);
@@ -857,3 +857,226 @@ Route::get("system/check_auto_update", [App\Http\Controllers\Admin\SystemControl
 Route::get("system/authorize", [App\Http\Controllers\Admin\SystemController::class, 'getAuthorize']);
 Route::put("system/license", [App\Http\Controllers\Admin\SystemController::class, 'putLicense']);
 Route::get("system/data_migrate", [App\Http\Controllers\Admin\SystemController::class, 'getDataMigrate']);
+
+// Restored TP5 controller/resource contracts and explicit frontend request methods.
+
+// agent
+Route::get("agent/afterSaleDetail", [App\Http\Controllers\Admin\AgentController::class, 'getAfterSaleDetail']);
+Route::post("agent/aftersale", [App\Http\Controllers\Admin\AgentController::class, 'postAfterSale']);
+Route::get("agent/aftersaledetail", [App\Http\Controllers\Admin\AgentController::class, 'getAfterSaleDetail']);
+Route::get("agent/agentLogs", [App\Http\Controllers\Admin\AgentController::class, 'getAgentLogs']);
+Route::get("agent/agentlogs", [App\Http\Controllers\Admin\AgentController::class, 'getAgentLogs']);
+Route::get("agent/baseinfo", [App\Http\Controllers\Admin\AgentController::class, 'getBaseInfo']);
+Route::get("agent/consumption", [App\Http\Controllers\Admin\AgentController::class, 'getConsumption']);
+Route::post("agent/evaluation", [App\Http\Controllers\Admin\AgentController::class, 'postEvaluation']);
+Route::get("agent/host", [App\Http\Controllers\Admin\AgentController::class, 'getHost']);
+Route::get("agent/hostlists", [App\Http\Controllers\Admin\AgentController::class, 'getHostLists']);
+Route::get("agent/income", [App\Http\Controllers\Admin\AgentController::class, 'getIncome']);
+Route::get("agent/inspectiondetail", [App\Http\Controllers\Admin\AgentController::class, 'getInspectionDetail']);
+Route::get("agent/inspectionip", [App\Http\Controllers\Admin\AgentController::class, 'getInspectionIp']);
+Route::get("agent/inspectionlists", [App\Http\Controllers\Admin\AgentController::class, 'getInspectionLists']);
+Route::post("agent/linktoresource", [App\Http\Controllers\Admin\AgentController::class, 'postLinkToResource']);
+Route::get("agent/order", [App\Http\Controllers\Admin\AgentController::class, 'getOrder']);
+Route::get("agent/ordersearchpage", [App\Http\Controllers\Admin\AgentController::class, 'getOrderSearchPage']);
+Route::get("agent/products", [App\Http\Controllers\Admin\AgentController::class, 'getProducts']);
+Route::post("agent/refund", [App\Http\Controllers\Admin\AgentController::class, 'postRefund']);
+Route::get("agent/refundDetail", [App\Http\Controllers\Admin\AgentController::class, 'getRefundDetail']);
+Route::get("agent/refunddetail", [App\Http\Controllers\Admin\AgentController::class, 'getRefundDetail']);
+Route::get("agent/renew", [App\Http\Controllers\Admin\AgentController::class, 'getRenew']);
+Route::get("agent/resourceinfo", [App\Http\Controllers\Admin\AgentController::class, 'getResourceInfo']);
+Route::post("agent/resourceinfo", [App\Http\Controllers\Admin\AgentController::class, 'postResourceInfo']);
+Route::post("agent/resourceinspection", [App\Http\Controllers\Admin\AgentController::class, 'postResourceInspection']);
+Route::post("agent/resourceticketopen", [App\Http\Controllers\Admin\AgentController::class, 'postResourceTicketOpen']);
+Route::get("agent/runmaplists", [App\Http\Controllers\Admin\AgentController::class, 'getRunMapLists']);
+Route::get("agent/tickets", [App\Http\Controllers\Admin\AgentController::class, 'getTickets']);
+Route::get("agent/token", [App\Http\Controllers\Admin\AgentController::class, 'getToken']);
+Route::post("agent/unaftersale", [App\Http\Controllers\Admin\AgentController::class, 'postUnAfterSale']);
+Route::post("agent/upload", [App\Http\Controllers\Admin\AgentController::class, 'postUpload']);
+
+// announce
+Route::delete("announce/list", [App\Http\Controllers\Admin\AnnounceController::class, 'deleteList']);
+Route::get("announce/list", [App\Http\Controllers\Admin\AnnounceController::class, 'getList']);
+Route::get("announce/manage", [App\Http\Controllers\Admin\AnnounceController::class, 'getManage']);
+Route::post("announce/save", [App\Http\Controllers\Admin\AnnounceController::class, 'postSave']);
+
+// cancel_request
+Route::get("cancel_request/cancellist", [App\Http\Controllers\Admin\CancelRequestController::class, 'getCancelList']);
+Route::delete("cancel_request/list", [App\Http\Controllers\Admin\CancelRequestController::class, 'deleteList']);
+Route::get("cancel_request/list", [App\Http\Controllers\Admin\CancelRequestController::class, 'getList']);
+
+// client_contacts
+Route::delete("client_contacts/contact", [App\Http\Controllers\Admin\ClientsContactsController::class, 'deleteContact']);
+Route::get("client_contacts/page", [App\Http\Controllers\Admin\ClientsContactsController::class, 'getPage']);
+Route::post("client_contacts/save", [App\Http\Controllers\Admin\ClientsContactsController::class, 'postSave']);
+
+// client_group
+Route::get("client_group", [App\Http\Controllers\Admin\ClientGroupController::class, 'index']);
+Route::post("client_group", [App\Http\Controllers\Admin\ClientGroupController::class, 'save']);
+Route::delete("client_group/{id}", [App\Http\Controllers\Admin\ClientGroupController::class, 'delete'])->whereNumber('id');
+Route::get("client_group/{id}", [App\Http\Controllers\Admin\ClientGroupController::class, 'read'])->whereNumber('id');
+Route::put("client_group/{id}", [App\Http\Controllers\Admin\ClientGroupController::class, 'update'])->whereNumber('id');
+
+// clients_services
+Route::get("clients_services/applycreditpage", [App\Http\Controllers\Admin\ClientsServicesController::class, 'getApplyCreditPage']);
+Route::post("clients_services/batchrenew", [App\Http\Controllers\Admin\ClientsServicesController::class, 'postBatchRenew']);
+Route::post("clients_services/batchrenewpage", [App\Http\Controllers\Admin\ClientsServicesController::class, 'postBatchRenewPage']);
+Route::delete("clients_services/host", [App\Http\Controllers\Admin\ClientsServicesController::class, 'deleteHost']);
+Route::post("clients_services/info", [App\Http\Controllers\Admin\ClientsServicesController::class, 'postInfo']);
+Route::get("clients_services/productlist", [App\Http\Controllers\Admin\ClientsServicesController::class, 'getProductList']);
+Route::get("clients_services/refundpage", [App\Http\Controllers\Admin\ClientsServicesController::class, 'getRefundPage']);
+Route::post("clients_services/searchclient", [App\Http\Controllers\Admin\ClientsServicesController::class, 'postSearchClient']);
+Route::post("clients_services/transfer", [App\Http\Controllers\Admin\ClientsServicesController::class, 'postTransfer']);
+
+// config_general
+Route::post("config_general/affiliate", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postAffiliate']);
+Route::get("config_general/apiconfig", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getApiConfig']);
+Route::post("config_general/apiconfig", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postApiConfig']);
+Route::post("config_general/buyproduct", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postBuyProduct']);
+Route::get("config_general/buyproductpage", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getBuyProductPage']);
+Route::get("config_general/debugmodel", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getDebugModel']);
+Route::post("config_general/debugmodel", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postDebugModel']);
+Route::get("config_general/general", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getGeneral']);
+Route::post("config_general/general", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postGeneral']);
+Route::post("config_general/getConfig", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postGetConfig']);
+Route::post("config_general/getConfigOption", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postGetConfigOption']);
+Route::post("config_general/getconfig", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postGetConfig']);
+Route::post("config_general/getconfigoption", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postGetConfigOption']);
+Route::get("config_general/local", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getLocal']);
+Route::post("config_general/local", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postLocal']);
+Route::post("config_general/loginerrormax", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postLoginErrorMax']);
+Route::post("config_general/newGeneral", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postNewGeneral']);
+Route::post("config_general/newgeneral", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postNewGeneral']);
+Route::get("config_general/newloginpage", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getNewLoginPage']);
+Route::post("config_general/newloginpage", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postNewLoginPage']);
+Route::get("config_general/other", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getOther']);
+Route::post("config_general/other", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postOther']);
+Route::get("config_general/recharge", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getRecharge']);
+Route::post("config_general/recharge", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postRecharge']);
+Route::get("config_general/safe", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getSafe']);
+Route::post("config_general/safe", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postSafe']);
+Route::get("config_general/secondverify", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getSecondVerify']);
+Route::post("config_general/secondverify", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postSecondVerify']);
+Route::get("config_general/support", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getSupport']);
+Route::post("config_general/support", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postSupport']);
+
+// credit
+Route::get("credit", [App\Http\Controllers\Admin\CreditController::class, 'index']);
+Route::post("credit", [App\Http\Controllers\Admin\CreditController::class, 'save']);
+Route::delete("credit/{id}", [App\Http\Controllers\Admin\CreditController::class, 'delete'])->whereNumber('id');
+Route::get("credit/{id}", [App\Http\Controllers\Admin\CreditController::class, 'read'])->whereNumber('id');
+Route::put("credit/{id}", [App\Http\Controllers\Admin\CreditController::class, 'update'])->whereNumber('id');
+
+// downloads
+Route::post("downloads/addfile", [App\Http\Controllers\Admin\DownloadsController::class, 'postAddFile']);
+Route::post("downloads/adduserfile", [App\Http\Controllers\Admin\DownloadsController::class, 'postAddUserFile']);
+Route::delete("downloads/cat", [App\Http\Controllers\Admin\DownloadsController::class, 'deleteCat']);
+Route::post("downloads/create", [App\Http\Controllers\Admin\DownloadsController::class, 'postCreate']);
+Route::get("downloads/edit", [App\Http\Controllers\Admin\DownloadsController::class, 'getEdit']);
+Route::get("downloads/file", [App\Http\Controllers\Admin\DownloadsController::class, 'getFile']);
+Route::get("downloads/filepage", [App\Http\Controllers\Admin\DownloadsController::class, 'getFilePage']);
+Route::get("downloads/list", [App\Http\Controllers\Admin\DownloadsController::class, 'getList']);
+Route::post("downloads/saveuserfile", [App\Http\Controllers\Admin\DownloadsController::class, 'postSaveUserFile']);
+Route::post("downloads/update", [App\Http\Controllers\Admin\DownloadsController::class, 'postUpdate']);
+Route::post("downloads/updatesort", [App\Http\Controllers\Admin\DownloadsController::class, 'postUpdateSort']);
+Route::post("downloads/uploadfile", [App\Http\Controllers\Admin\DownloadsController::class, 'postUploadFile']);
+Route::post("downloads/uploaduserfile", [App\Http\Controllers\Admin\DownloadsController::class, 'postUploadUserFile']);
+Route::delete("downloads/userfile", [App\Http\Controllers\Admin\DownloadsController::class, 'deleteUserFile']);
+
+// host
+Route::get("host/list", [App\Http\Controllers\Admin\HostController::class, 'getList']);
+Route::get("host/timetype", [App\Http\Controllers\Admin\HostController::class, 'getTimetype']);
+
+// news
+Route::get("news/addCustomParam", [App\Http\Controllers\Admin\NewsController::class, 'getAddCustomParam']);
+Route::get("news/addcustomparam", [App\Http\Controllers\Admin\NewsController::class, 'getAddCustomParam']);
+Route::delete("news/cat", [App\Http\Controllers\Admin\NewsController::class, 'deleteCat']);
+Route::get("news/catdata", [App\Http\Controllers\Admin\NewsController::class, 'getCatData']);
+Route::get("news/catelist", [App\Http\Controllers\Admin\NewsController::class, 'getCateList']);
+Route::get("news/catspage", [App\Http\Controllers\Admin\NewsController::class, 'getCatsPage']);
+Route::get("news/checkalias", [App\Http\Controllers\Admin\NewsController::class, 'getCheckalias']);
+Route::delete("news/content", [App\Http\Controllers\Admin\NewsController::class, 'deleteContent']);
+Route::get("news/content", [App\Http\Controllers\Admin\NewsController::class, 'getContent']);
+Route::get("news/delCustomParam", [App\Http\Controllers\Admin\NewsController::class, 'getDelCustomParam']);
+Route::get("news/delcustomparam", [App\Http\Controllers\Admin\NewsController::class, 'getDelCustomParam']);
+Route::post("news/editcat", [App\Http\Controllers\Admin\NewsController::class, 'postEditCat']);
+Route::post("news/editcontent", [App\Http\Controllers\Admin\NewsController::class, 'postEditContent']);
+Route::get("news/getCustomParam", [App\Http\Controllers\Admin\NewsController::class, 'getGetCustomParam']);
+Route::get("news/getCustomUpdateVal", [App\Http\Controllers\Admin\NewsController::class, 'getGetCustomUpdateVal']);
+Route::get("news/getcustomparam", [App\Http\Controllers\Admin\NewsController::class, 'getGetCustomParam']);
+Route::get("news/getcustomupdateval", [App\Http\Controllers\Admin\NewsController::class, 'getGetCustomUpdateVal']);
+Route::get("news/list", [App\Http\Controllers\Admin\NewsController::class, 'getList']);
+Route::get("news/updateCustomParam", [App\Http\Controllers\Admin\NewsController::class, 'getUpdateCustomParam']);
+Route::get("news/updatecustomparam", [App\Http\Controllers\Admin\NewsController::class, 'getUpdateCustomParam']);
+
+// sale
+Route::post("sale/add_saleladder", [App\Http\Controllers\Admin\SaleController::class, 'addSaleLadder']);
+Route::post("sale/edit_adminlist", [App\Http\Controllers\Admin\SaleController::class, 'editAdminList']);
+Route::post("sale/edit_saleladder", [App\Http\Controllers\Admin\SaleController::class, 'editSaleLadder']);
+Route::get("sale/get_sale_enble", [App\Http\Controllers\Admin\SaleController::class, 'getSaleEnble']);
+Route::get("sale/get_timetype", [App\Http\Controllers\Admin\SaleController::class, 'getTimetype']);
+Route::post("sale/sale_enble", [App\Http\Controllers\Admin\SaleController::class, 'saleEnblePost']);
+
+// searchlist
+Route::post("searchlist", [App\Http\Controllers\Admin\SendMessageBatchController::class, 'searchList']);
+
+// send_message
+Route::post("send_message/emailpage", [App\Http\Controllers\Admin\SendMessageController::class, 'postEmailPage']);
+Route::post("send_message/sendemail", [App\Http\Controllers\Admin\SendMessageController::class, 'postSendEmail']);
+
+// system
+Route::get("system/autoupdate", [App\Http\Controllers\Admin\SystemController::class, 'getAutoUpdate']);
+Route::get("system/checkautoupdate", [App\Http\Controllers\Admin\SystemController::class, 'getCheckAutoUpdate']);
+Route::get("system/databaseinfo", [App\Http\Controllers\Admin\SystemController::class, 'getDatabaseInfo']);
+Route::get("system/datamigrate", [App\Http\Controllers\Admin\SystemController::class, 'getDataMigrate']);
+Route::post("system/downdatabackup", [App\Http\Controllers\Admin\SystemController::class, 'postDownDataBackup']);
+Route::get("system/lastversion", [App\Http\Controllers\Admin\SystemController::class, 'getLastVersion']);
+Route::post("system/optimizeTables", [App\Http\Controllers\Admin\SystemController::class, 'postOptimizeTables']);
+Route::post("system/optimizetables", [App\Http\Controllers\Admin\SystemController::class, 'postOptimizeTables']);
+Route::get("system/phpinfo", [App\Http\Controllers\Admin\SystemController::class, 'getPhpInfo']);
+Route::get("system/systemauthrulelanguage", [App\Http\Controllers\Admin\SystemController::class, 'getSystemAuthRuleLanguage']);
+Route::post("system/toggleversion", [App\Http\Controllers\Admin\SystemController::class, 'postToggleVersion']);
+Route::get("system/updatecontent", [App\Http\Controllers\Admin\SystemController::class, 'getUpdateContent']);
+
+// upgrade
+Route::get("upgrade/autoupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getAutoUpdate']);
+Route::get("upgrade/checkautoupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getCheckAutoUpdate']);
+Route::post("upgrade/checkupdatecopy", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getCheckUpdateCopy']);
+Route::post("upgrade/checkupdateunzip", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getCheckUpdateUnzip']);
+Route::get("upgrade/sqlupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getSqlUpdate']);
+Route::get("upgrade/version", [App\Http\Controllers\Api\UpgradeSystemController::class, 'sysVersion']);
+
+// upper
+Route::post("upper/addpost", [App\Http\Controllers\Admin\UpperReachesController::class, 'addPost']);
+Route::get("upper/addupperpage", [App\Http\Controllers\Admin\UpperReachesController::class, 'addUpperPage']);
+Route::post("upper/addupperpost", [App\Http\Controllers\Admin\UpperReachesController::class, 'addUpperPost']);
+Route::post("upper/del", [App\Http\Controllers\Admin\UpperReachesController::class, 'delup']);
+Route::post("upper/delupper", [App\Http\Controllers\Admin\UpperReachesController::class, 'delUpper']);
+Route::get("upper/editupperpage", [App\Http\Controllers\Admin\UpperReachesController::class, 'editUpperPage']);
+Route::post("upper/editupperpost", [App\Http\Controllers\Admin\UpperReachesController::class, 'editUpperPost']);
+Route::post("upper/edituppost", [App\Http\Controllers\Admin\UpperReachesController::class, 'editupPost']);
+Route::get("upper/index", [App\Http\Controllers\Admin\UpperReachesController::class, 'index']);
+Route::get("upper/upperindex", [App\Http\Controllers\Admin\UpperReachesController::class, 'upperIndex']);
+
+// user_level
+Route::delete("user_level/level", [App\Http\Controllers\Admin\UserLevelController::class, 'deleteLevel']);
+Route::post("user_level/level", [App\Http\Controllers\Admin\UserLevelController::class, 'postLevel']);
+Route::get("user_level/levelpage", [App\Http\Controllers\Admin\UserLevelController::class, 'getLevelPage']);
+Route::get("user_level/list", [App\Http\Controllers\Admin\UserLevelController::class, 'getList']);
+
+// user_remark
+Route::get("user_remark", [App\Http\Controllers\Admin\UserRemarkController::class, 'index']);
+Route::post("user_remark", [App\Http\Controllers\Admin\UserRemarkController::class, 'save']);
+Route::delete("user_remark/{id}", [App\Http\Controllers\Admin\UserRemarkController::class, 'delete'])->whereNumber('id');
+Route::get("user_remark/{id}", [App\Http\Controllers\Admin\UserRemarkController::class, 'read'])->whereNumber('id');
+Route::put("user_remark/{id}", [App\Http\Controllers\Admin\UserRemarkController::class, 'update'])->whereNumber('id');
+
+// voucher
+Route::delete("voucher/express", [App\Http\Controllers\Admin\VoucherController::class, 'deleteExpress']);
+Route::get("voucher/express", [App\Http\Controllers\Admin\VoucherController::class, 'getExpress']);
+Route::post("voucher/express", [App\Http\Controllers\Admin\VoucherController::class, 'postExpress']);
+Route::get("voucher/expresslist", [App\Http\Controllers\Admin\VoucherController::class, 'getExpressList']);
+Route::get("voucher/rate", [App\Http\Controllers\Admin\VoucherController::class, 'getRate']);
+Route::post("voucher/rate", [App\Http\Controllers\Admin\VoucherController::class, 'postRate']);
+Route::get("voucher/voucherdetail", [App\Http\Controllers\Admin\VoucherController::class, 'getVoucherDetail']);
+Route::get("voucher/voucherlist", [App\Http\Controllers\Admin\VoucherController::class, 'getVoucherList']);
+Route::post("voucher/voucherstatus", [App\Http\Controllers\Admin\VoucherController::class, 'postVoucherStatus']);

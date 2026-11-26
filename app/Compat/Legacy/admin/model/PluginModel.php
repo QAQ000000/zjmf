@@ -303,7 +303,7 @@ class PluginModel extends \think\Model
 		$class = cmf_get_plugin_class_shd($findPlugin["name"], $findPlugin["module"]);
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			$this->where("name", $findPlugin["name"])->delete();
+			$this->where("id", $id)->delete();
 			\App\Support\ThinkDbBridge::name("hook_plugin")->where("plugin", $findPlugin["name"])->delete();
 			\App\Support\ThinkDbBridge::name("nav")->where("plugin", $findPlugin["name"])->delete();
 			if (class_exists($class)) {
@@ -315,7 +315,7 @@ class PluginModel extends \think\Model
 				}
 			}
 			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
 			\App\Support\ThinkDbBridge::rollback();
 			return false;
 		}

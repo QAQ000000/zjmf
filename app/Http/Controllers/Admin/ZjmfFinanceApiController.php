@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ApiLogUser;
+
 /**
  * @title 魔方财务接口管理
  * @description 接口说明
@@ -1457,7 +1459,7 @@ class ZjmfFinanceApiController extends GetUserController
 		$order = !empty($param["order"]) ? trim($param["order"]) : "a.id";
 		$sort = !empty($param["sort"]) ? trim($param["sort"]) : "DESC";
 		$where = function (\think\db\Query $query) use($param) {
-			if (!empty($param["uid"])) {
+			if (isset($param["uid"]) && $param["uid"] !== "") {
 				$query->where("a.uid", $param["uid"]);
 			}
 			if (!empty($param["search_time"])) {
@@ -1475,7 +1477,9 @@ class ZjmfFinanceApiController extends GetUserController
 				$query->where("a.ip", "like", "%{$search_ip}%");
 			}
 		};
-		$logs = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->field("a.id,a.create_time,a.description,a.ip,b.username,a.port")->leftJoin("clients b", "a.uid = b.id")->where($where)->withAttr("description", function ($value, $data) {
+		$logs = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->field("a.id,a.uid,a.create_time,a.description,a.ip,b.username,a.port")->leftJoin("clients b", "a.uid = b.id")->where($where)->withAttr("username", static function ($value, $data) {
+			return ApiLogUser::label($data["uid"], $value);
+		})->withAttr("description", function ($value, $data) {
 			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
 			preg_match_all($pattern, $value, $matches);
 			$name = $matches["name"];
@@ -1544,7 +1548,9 @@ class ZjmfFinanceApiController extends GetUserController
 			}
 		})->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->where($where)->count();
-		$user_list = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->field("a.uid,b.username")->group("a.uid")->select()->toArray();
+		$user_list = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->field("a.uid,b.username")->group("a.uid")->withAttr("username", static function ($value, $data) {
+			return ApiLogUser::label($data["uid"], $value);
+		})->select()->toArray();
 		$data = ["logs" => $logs, "count" => $count, "user_list" => $user_list];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}

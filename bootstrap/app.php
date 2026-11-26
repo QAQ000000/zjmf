@@ -26,8 +26,14 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->group(base_path('routes/admin.php'));
 
             Route::middleware(['api', 'cross.domain'])
-                ->prefix('openapi')
-                ->group(base_path('routes/openapi.php'));
+                ->group(function () {
+                    Route::get('document', [App\Http\Controllers\OpenApi\DocumentController::class, 'index']);
+                    Route::get('openapi/document', [App\Http\Controllers\OpenApi\DocumentController::class, 'index']);
+
+                    foreach (['openapi', 'v1'] as $prefix) {
+                        Route::prefix($prefix)->group(base_path('routes/openapi.php'));
+                    }
+                });
 
             Route::middleware(['web', 'cross.domain'])
                 ->group(base_path('routes/home.php'));

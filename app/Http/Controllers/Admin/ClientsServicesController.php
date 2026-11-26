@@ -602,9 +602,7 @@ class ClientsServicesController extends GetUserController
 					$update_data["stream_info"] = json_encode($stream_info);
 					\App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->update($update_data);
 				} else {
-					$result["status"] = 400;
-					$result["msg"] = "保存失败,原因:" . $res["msg"];
-					return jsonrule($result);
+					return jsonrule(["status" => 400, "msg" => "保存失败,原因:" . $res["msg"]]);
 				}
 			}
 		}
@@ -747,7 +745,7 @@ class ClientsServicesController extends GetUserController
 		}
 		$os = \App\Support\ThinkDbBridge::name("host_config_options")->field("a.id,c.option_name")->alias("a")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")->where("a.relid", $hostid)->where("b.option_type", 5)->find();
 		if (!empty($os)) {
-			$os = explode("|", $os["option_name"])[1];
+			$os = explode("|", $os["option_name"])[0];
 			if (strpos($os, "^") !== false) {
 				$os_arr = explode("^", $os);
 				$udata["os"] = $os_arr[1] ?? "";

@@ -1,0 +1,131 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Admin\LogRecordController;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+use think\Request as ThinkRequest;
+
+class AdminTextLogUsernameFilterTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('array', config('cache.default'));
+        $this->assertSame('array', config('session.driver'));
+        $this->assertSame('sync', config('queue.default'));
+        $this->assertSame('array', config('mail.default'));
+        $this->createTables();
+        DB::table('user')->insert(['id' => 1]);
+        foreach (['0', '1', 'synthetic-user', 'System'] as $index => $username) {
+            DB::table('activity_log')->insert([
+                'id' => $index + 1, 'user' => $username,
+                'description' => 'Synthetic activity', 'ipaddr' => '192.0.2.1',
+            ]);
+        }
+        foreach (['0', '1', 'synthetic-admin'] as $index => $username) {
+            DB::table('admin_log')->insert([
+                'id' => $index + 1, 'admin_username' => $username,
+                'ipaddress' => '192.0.2.1',
+            ]);
+        }
+
+        // Keep the real actions and queries while omitting admin authentication hooks.
+        $controller = (new \ReflectionClass(LogRecordController::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(\think\Controller::class, 'request'))
+            ->setValue($controller, new ThinkRequest());
+        $this->app->instance(LogRecordController::class, $controller);
+        $this->withoutExceptionHandling();
+    }
+
+    public static function usernameFilters(): array
+    {
+        return [
+            'system log accepts username zero' => ['systemlog', '0', 1, ['0']],
+            'system log clearing the filter restores all users' => ['systemlog', '', 3, ['0']],
+            'admin log accepts username zero' => ['adminlog', '0', 1, ['0']],
+            'admin log clearing the filter restores all admins' => ['adminlog', '', 3, ['0']],
+            'cron log username zero excludes System rows' => ['cronsystemlog', '0', 0, []],
+            'cron log empty filter returns only System rows' => ['cronsystemlog', '', 1, ['System']],
+        ];
+    }
+
+    #[DataProvider('usernameFilters')]
+    public function test_text_log_username_filters_preserve_zero_and_dropdown_names(
+        string $action, string $filter, int $expectedCount, array $expectedUsers
+    ): void {
+        $url = '/admin/log_record/'.$action.'?'.http_build_query([
+            'search_name' => $filter, 'page' => 1, 'limit' => 1,
+            'orderby' => 'id', 'sorting' => 'asc',
+        ]);
+        $response = $this->getReadOnly($url)->assertOk()->assertJsonPath('status', 200);
+        $adminLog = $action === 'adminlog';
+        $response->assertJsonPath($adminLog ? 'count' : 'data.count', $expectedCount);
+        $rows = $response->json($adminLog ? 'data' : 'data.log_list');
+        $this->assertSame($expectedUsers, array_column($rows, $adminLog ? 'admin_username' : 'user'));
+
+        // Dropdowns contain all stored names, even when filtering or fetching one row.
+        $names = $response->json($adminLog ? 'user_list' : 'data.user_list');
+        $this->assertIsArray($names);
+        foreach ($names as $name) {
+            $this->assertIsString($name);
+        }
+        $this->assertEqualsCanonicalizing(
+            $adminLog ? ['0', '1', 'synthetic-admin'] : ['0', '1', 'synthetic-user', 'System'],
+            $names
+        );
+    }
+
+    private function getReadOnly(string $url): TestResponse
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            return $this->withSession(['ADMIN_ID' => 1])->getJson($url);
+        } finally {
+            $queries = DB::getQueryLog();
+            DB::disableQueryLog();
+            $this->assertNotEmpty($queries);
+            foreach ($queries as $query) {
+                $this->assertMatchesRegularExpression('/^select\b/i', ltrim($query['query']));
+            }
+        }
+    }
+
+    private function createTables(): void
+    {
+        Schema::create('user', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {
+                $table->integer($column)->default(0);
+            }
+        });
+        Schema::create('configuration', function (Blueprint $table) {
+            $table->string('setting');
+            $table->string('value');
+        });
+        Schema::create('activity_log', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->string('user');
+            $table->string('description');
+            $table->string('ipaddr');
+            foreach (['uid', 'create_time', 'port'] as $column) {
+                $table->integer($column)->default(0);
+            }
+        });
+        Schema::create('admin_log', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->string('admin_username');
+            $table->string('ipaddress');
+            $table->integer('logintime')->default(0);
+            $table->integer('port')->default(0);
+        });
+    }
+}

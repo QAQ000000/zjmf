@@ -2,7 +2,6 @@
 
 use Illuminate\Support\Facades\Route;
 
-Route::get("document", [App\Http\Controllers\OpenApi\DocumentController::class, 'index']);
 Route::middleware(['user.check'])->group(function () {
     Route::get("captcha", [App\Http\Controllers\OpenApi\PublicController::class, 'captcha']);
     Route::post("code", [App\Http\Controllers\OpenApi\PublicController::class, 'code']);
@@ -109,10 +108,10 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("hosts/{id}/module/status", [App\Http\Controllers\OpenApi\HostController::class, 'status']);
     Route::post("hosts/{id}/module/reinstall_buy", [App\Http\Controllers\OpenApi\HostController::class, 'reinstallBuy']);
     Route::get("tickets", [App\Http\Controllers\OpenApi\TicketController::class, 'getTickets']);
+    Route::get("tickets/page", [App\Http\Controllers\OpenApi\TicketController::class, 'getOpenTicketPage']);
     Route::get("tickets/{id}", [App\Http\Controllers\OpenApi\TicketController::class, 'ticketDetail']);
     Route::post("tickets", [App\Http\Controllers\OpenApi\TicketController::class, 'createTicket']);
     Route::post("tickets/{id}/reply", [App\Http\Controllers\OpenApi\TicketController::class, 'replyTicket']);
-    Route::get("tickets/page", [App\Http\Controllers\OpenApi\TicketController::class, 'getOpenTicketPage']);
     Route::delete("cart/clear", [App\Http\Controllers\OpenApi\CartController::class, 'cartClear']);
     Route::post("cart/checkout", [App\Http\Controllers\OpenApi\CartController::class, 'cartCheckout']);
     Route::post("pay", [App\Http\Controllers\OpenApi\PayController::class, 'pay']);

@@ -47,3 +47,8 @@ function start_pay($id, $payment)
 function start_certifi()
 {
 }
+
+function home_system_lang()
+{
+    return config("home_lang.zh-cn");
+}

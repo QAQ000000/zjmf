@@ -236,7 +236,7 @@ if (!function_exists('cmf_get_plugin_class')) {
     function cmf_get_plugin_class(string $name, string $type = 'addons'): string
     {
         $studly = str_replace(' ', '', ucwords(str_replace(['_', '-'], ' ', $name)));
-        return "\\{$type}\\{$name}\\{$studly}Plugin";
+        return '\\'.cmf_get_plugin_class_shd($studly, $type);
     }
 }
 
@@ -342,7 +342,16 @@ if (!function_exists('lang')) {
 if (!function_exists('captcha_check')) {
     function captcha_check(?string $value, string $id = ''): bool
     {
-        return !empty($value) && (new \think\captcha\Captcha())->check($value, $id);
+        if (empty($value)) {
+            return false;
+        }
+        $config = [];
+        if ($id !== '') {
+            // Named login/register challenges use the saved configuration when generated.
+            $saved = json_decode((string) configuration('captcha_configuration'), true);
+            $config = is_array($saved) ? $saved : [];
+        }
+        return (new \think\captcha\Captcha($config))->check($value, $id);
     }
 }
 

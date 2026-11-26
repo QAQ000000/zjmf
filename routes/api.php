@@ -10,7 +10,7 @@ Route::middleware(['api.check'])->group(function () {
 Route::post("host/sync", [App\Http\Controllers\Api\HostController::class, 'syncInfo']);
 Route::post("ticket_reply/sync", [App\Http\Controllers\Api\HostController::class, 'syncTicketReply']);
 Route::post("ticket_reply", [App\Http\Controllers\Api\HostController::class, 'replyTicket']);
-Route::match(['GET', 'POST'], "api/exec_module_func", [App\Http\Controllers\Api\HostController::class, 'execProvision']);
+Route::match(['GET', 'POST'], "exec_module_func", [App\Http\Controllers\Api\HostController::class, 'execProvision']);
 Route::get("install/version", [App\Http\Controllers\Api\InstallController::class, 'sysVersion']);
 Route::get("install/envmonitor", [App\Http\Controllers\Api\InstallController::class, 'envMonitor']);
 Route::post("install/dbmonitor", [App\Http\Controllers\Api\InstallController::class, 'dbMonitor']);

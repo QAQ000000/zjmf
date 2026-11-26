@@ -143,7 +143,7 @@ class PluginController extends AdminBaseController
 		if (!$info || !$plugin->checkInfo()) {
 			return jsonrule(["msg" => "插件信息缺失", "status" => 400]);
 		}
-		$info["module"] = $info["module"] ?: $module;
+		$info["module"] = ($info["module"] ?? "") ?: $module;
 		$installSuccess = $plugin->install();
 		if (!$installSuccess) {
 			return jsonrule(["msg" => "插件预安装失败", "status" => 400]);
@@ -158,18 +158,8 @@ class PluginController extends AdminBaseController
 		foreach ($methods as $methodKey => $method) {
 			$methods[$methodKey] = cmf_parse_name($method);
 		}
-		if ($type_dir == "mail") {
-			$mail_default_send = $this->request->param("mail_default_send", "", "trim");
-			if ($mail_default_send == 1) {
-				updateConfiguration("email_operator", strtolower($pluginName));
-			}
-		}
 		if ($type_dir == "sms") {
 			$sms_name = strtolower($pluginName);
-			$sms_default_send = $this->request->param("sms_default_send", "", "trim");
-			if ($sms_default_send == 1) {
-				updateConfiguration("sms_operator", $sms_name);
-			}
 			if (is_array($installSuccess) && count($installSuccess) > 0) {
 				$message_template_type = config("message_template_type");
 				$message_template_type = array_column($message_template_type, "id", "name");
@@ -241,6 +231,12 @@ class PluginController extends AdminBaseController
 		if (!$menuClientarea) {
 			return jsonrule(["msg" => "前台菜单插入失败,请卸载后重新安装", "status" => 400]);
 		}
+		if ($type_dir == "mail" && $this->request->param("mail_default_send", "", "trim") == 1) {
+			updateConfiguration("email_operator", strtolower($pluginName));
+		}
+		if ($type_dir == "sms" && $this->request->param("sms_default_send", "", "trim") == 1) {
+			updateConfiguration("sms_operator", strtolower($pluginName));
+		}
 		return jsonrule(["msg" => "安装成功", "status" => 200]);
 	}
 	/**
@@ -258,39 +254,50 @@ class PluginController extends AdminBaseController
 		$params = $this->request->param();
 		$id = intval($params["id"]);
 		$plugin = \App\Support\ThinkDbBridge::name("plugin")->where("id", $id)->field("name,module")->find();
-		if ($plugin["module"] == "sms") {
-			if (!empty($params["sms_default_send_name"])) {
-				updateConfiguration("smg_operator", $params["sms_default_send_name"]);
-			}
-			if ($params["sms_delete_template"] == 1) {
-				$sms_operator = strtolower($plugin["name"]);
-				$sms["config"] = pluginConfig(ucfirst($sms_operator), "sms");
-				$message_template = \App\Support\ThinkDbBridge::name("message_template")->where("sms_operator", $sms_operator)->field("template_id,range_type")->find();
-				foreach ($message_template as $smstemplate) {
-					$deleteCnTemplate = $smstemplate["range_type"] == 0 ? "deleteCnTemplate" : "deleteGlobalTemplate";
-					$sms["template_id"] = $smstemplate["template_id"];
-					zjmfhook(ucfirst($sms_operator), "sms", $sms, $deleteCnTemplate);
+		if (empty($plugin)) {
+			return jsonrule(["msg" => "插件不存在", "status" => 400]);
+		}
+		\App\Support\ThinkDbBridge::startTrans();
+		try {
+			if ($plugin["module"] == "sms") {
+				if (!empty($params["sms_default_send_name"])) {
+					updateConfiguration("sms_operator", strtolower($params["sms_default_send_name"]));
 				}
-				\App\Support\ThinkDbBridge::name("message_template")->where("sms_operator", strtolower($plugin["name"]))->delete();
-				\App\Support\ThinkDbBridge::name("message_template_link")->where("sms_operator", strtolower($plugin["name"]))->delete();
+				if ($params["sms_delete_template"] == 1) {
+					$sms_operator = strtolower($plugin["name"]);
+					$sms["config"] = pluginConfig(ucfirst($sms_operator), "sms");
+					$message_template = \App\Support\ThinkDbBridge::name("message_template")->where("sms_operator", $sms_operator)->field("template_id,range_type")->select();
+					foreach ($message_template as $smstemplate) {
+						$deleteCnTemplate = $smstemplate["range_type"] == 0 ? "deleteCnTemplate" : "deleteGlobalTemplate";
+						$sms["template_id"] = $smstemplate["template_id"];
+						zjmfhook(ucfirst($sms_operator), "sms", $sms, $deleteCnTemplate);
+					}
+					\App\Support\ThinkDbBridge::name("message_template")->where("sms_operator", strtolower($plugin["name"]))->delete();
+					\App\Support\ThinkDbBridge::name("message_template_link")->where("sms_operator", strtolower($plugin["name"]))->delete();
+				}
+			} elseif ($plugin["module"] == "automatic") {
+				$bot_lgc = new \app\common\logic\Bot();
+				$bot_lgc->to_botsys_uninstall_quitbot_all($plugin["name"]);
+			} elseif ($plugin["module"] == "mail") {
+				if (!empty($params["mail_default_send_name"])) {
+					updateConfiguration("email_operator", strtolower($params["mail_default_send_name"]));
+				}
 			}
-		} elseif ($plugin["module"] == "automatic") {
-			$bot_lgc = new \app\common\logic\Bot();
-			$bot_lgc->to_botsys_uninstall_quitbot_all($plugin["name"]);
-		} elseif ($plugin["module"] == "mail") {
-			if (!empty($params["mail_default_send_name"])) {
-				updateConfiguration("email_operator", strtolower($params["mail_default_send_name"]));
+			$result = $pluginModel->uninstall($id);
+			if ($result !== true) {
+				\App\Support\ThinkDbBridge::rollback();
+				return jsonrule(["msg" => "卸载失败", "status" => 400]);
 			}
-		}
-		$result = $pluginModel->uninstall($id);
-		if ($result !== true) {
+			if ($plugin["module"] === "gateways") {
+				$name = $plugin["name"];
+				$new = \App\Support\ThinkDbBridge::name("plugin")->where("id", intval($params["default"] ?? 0))->where("module", "gateways")->value("name");
+				$new = $new ?: "";
+				\App\Support\ThinkDbBridge::name("clients")->where("defaultgateway", $name)->update(["defaultgateway" => $new]);
+			}
+			\App\Support\ThinkDbBridge::commit();
+		} catch (\Throwable $e) {
+			\App\Support\ThinkDbBridge::rollback();
 			return jsonrule(["msg" => "卸载失败", "status" => 400]);
-		}
-		$name = \App\Support\ThinkDbBridge::name("plugin")->where("id", $id)->where("module", "gateways")->value("name");
-		$new = \App\Support\ThinkDbBridge::name("plugin")->where("id", intval($params["default"]))->where("module", "gateways")->value("name");
-		if (!is_null($name)) {
-			$new = $new ?: "";
-			\App\Support\ThinkDbBridge::name("clients")->where("defaultgateway", $name)->update(["defaultgateway" => $new]);
 		}
 		\think\facade\Cache::clear("init_hook_plugins");
 		\think\facade\Cache::clear("init_hook_plugins_system_hook_plugins");
@@ -326,31 +333,28 @@ class PluginController extends AdminBaseController
 			$pluginModel->save(["status" => $status], ["id" => $id]);
 			$hookPluginModel = new \app\admin\model\HookPluginModel();
 			$hookPluginModel->save(["status" => $status], ["plugin" => $pluginModel->name]);
-			$pluginModel->commit();
-			$arr = gateway_list("gateways", 0);
-			$arr = array_column($arr, "title", "name");
-			if ($status == 1) {
-				active_log(sprintf($this->lang["Plugin_admin_plToggle_open"], $arr[$pluginModel->name]));
-			} else {
-				active_log(sprintf($this->lang["Plugin_admin_plToggle_close"], $arr[$pluginModel->name]));
+			if (!$status) {
+				if ($pluginModel->module == "sms") {
+					updateConfiguration("sms_operator_global", strtolower($params["default"] ?? ""));
+					updateConfiguration("sms_operator", strtolower($params["default"] ?? ""));
+				}
+				if ($pluginModel->module == "mail") {
+					updateConfiguration("email_operator", strtolower($params["default"] ?? ""));
+				}
+				if ($pluginModel->module == "gateways") {
+					$new = \App\Support\ThinkDbBridge::name("plugin")->where("id", intval($params["default"] ?? 0))->where("module", "gateways")->value("name");
+					\App\Support\ThinkDbBridge::name("clients")->where("defaultgateway", $pluginModel->name)->update(["defaultgateway" => $new ?: ""]);
+				}
 			}
-		} catch (\Exception $e) {
+			if ($status == 1) {
+				active_log(sprintf($this->lang["Plugin_admin_plToggle_open"], $pluginModel->title));
+			} else {
+				active_log(sprintf($this->lang["Plugin_admin_plToggle_close"], $pluginModel->title));
+			}
+			$pluginModel->commit();
+		} catch (\Throwable $e) {
 			$pluginModel->rollback();
 			return jsonrule(["msg" => "操作失败", "status" => 400]);
-		}
-		if (!$status) {
-			if ($pluginModel->module == "sms") {
-				updateConfiguration("sms_operator_global", strtolower($params["default"]));
-				updateConfiguration("sms_operator", strtolower($params["default"]));
-			}
-			if ($pluginModel->module == "mail") {
-				updateConfiguration("email_operator", strtolower($params["default"]));
-			}
-		}
-		if ($this->request->param("disable")) {
-			$name = \App\Support\ThinkDbBridge::name("plugin")->where("id", $id)->value("name");
-			$new = \App\Support\ThinkDbBridge::name("plugin")->where("id", intval($params["default"]))->value("name");
-			\App\Support\ThinkDbBridge::name("clients")->where("defaultgateway", $name)->update(["defaultgateway" => $new]);
 		}
 		if ($this->request->param("disable")) {
 			if ($pluginModel->module == "certification") {

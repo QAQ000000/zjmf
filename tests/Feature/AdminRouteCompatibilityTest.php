@@ -1,0 +1,109 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Admin\ClientsServicesController;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+use think\Request as ThinkRequest;
+
+class AdminRouteCompatibilityTest extends TestCase
+{
+    public static function frontendRequests(): array
+    {
+        return require __DIR__.'/../Fixtures/admin_frontend_requests.php';
+    }
+
+    #[DataProvider('frontendRequests')]
+    public function test_frontend_requests_reach_the_expected_admin_action(string $verb, string $path, string $controller, string $action): void
+    {
+        // Exercise middleware and Laravel's controller dispatcher without running billing writes.
+        $instance = Mockery::mock($controller);
+        $instance->shouldReceive($action)->once()->andReturn(response()->json([
+            'status' => 200,
+            'action' => $action,
+        ]));
+        $this->app->instance($controller, $instance);
+
+        $this->withSession(['ADMIN_ID' => 1])
+            ->json($verb, '/admin/'.str_replace('{id}', '17', $path), ['hostid' => 41])
+            ->assertOk()
+            ->assertJson(['status' => 200, 'action' => $action]);
+    }
+
+    public function test_product_save_receives_the_legacy_request_and_posted_fields(): void
+    {
+        $instance = Mockery::mock(ClientsServicesController::class);
+        $instance->shouldReceive('postInfo')->once()->with(Mockery::on(
+            fn ($request) => $request instanceof ThinkRequest
+                && $request->isPost()
+                && $request->param('hostid/d') === 41
+                && $request->param('notes') === 'migration regression'
+        ))->andReturn(response()->json(['status' => 200]));
+        $this->app->instance(ClientsServicesController::class, $instance);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/clients_services/info', [
+            'hostid' => 41,
+            'notes' => 'migration regression',
+        ])->assertOk()->assertJson(['status' => 200]);
+    }
+
+    public function test_restored_admin_writes_still_require_login(): void
+    {
+        foreach ([
+            ['POST', '/admin/clients_services/info'],
+            ['DELETE', '/admin/clients_services/host'],
+            ['POST', '/admin/config_general/general'],
+            ['PUT', '/admin/client_group/17'],
+        ] as [$verb, $path]) {
+            $this->json($verb, $path)->assertOk()->assertJson([
+                'status' => 405,
+                'msg' => '您还没有登录',
+            ]);
+        }
+    }
+
+    public function test_product_save_returns_the_real_missing_host_business_error(): void
+    {
+        Schema::create('host', fn (Blueprint $table) => $table->increments('id'));
+        Schema::create('user', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('is_sale')->default(0);
+            $table->integer('sale_is_use')->default(0);
+            $table->integer('only_mine')->default(0);
+            $table->integer('all_sale')->default(0);
+        });
+        Schema::create('configuration', function (Blueprint $table) {
+            $table->string('setting');
+            $table->string('value');
+        });
+        DB::table('user')->insert(['id' => 1]);
+
+        // Keep the real action, while omitting constructor hooks unrelated to route dispatch.
+        $controller = (new \ReflectionClass(ClientsServicesController::class))->newInstanceWithoutConstructor();
+        $this->app->instance(ClientsServicesController::class, $controller);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/clients_services/info', [
+            'hostid' => 41,
+        ])->assertOk()->assertJson(['status' => 406, 'msg' => '产品未找到']);
+
+        $this->assertSame(0, DB::table('host')->count());
+    }
+
+    public function test_frontend_contracts_also_match_with_compiled_routes(): void
+    {
+        $router = $this->app['router'];
+        $routes = $router->getRoutes()->toCompiledRouteCollection($router, $this->app);
+
+        foreach (self::frontendRequests() as [$verb, $path, $controller, $action]) {
+            $route = $routes->match(Request::create('/admin/'.str_replace('{id}', '17', $path), $verb));
+            $this->assertSame($controller.'@'.$action, $route->getActionName(), $verb.' '.$path);
+            $this->assertContains('admin.check', $route->gatherMiddleware());
+        }
+    }
+}

@@ -46,7 +46,7 @@ class EmailTemplateController extends AdminBaseController
 					$data[$i]["action"] = $action;
 					if (!empty($module) && !empty($controller) && !empty($action)) {
 						$rule_name = "app\\" . $module . "\\controller\\" . $controller . "controller::" . $action;
-						$rule = db("auth_rule")->where("lower(name)=\"" . strtolower($rule_name) . "\"")->find();
+						$rule = db("auth_rule")->whereRaw("lower(name) = ?", [strtolower($rule_name)])->find();
 						if (empty($rule)) {
 							$idata = [];
 							$idata["name"] = $rule_name;

@@ -1,0 +1,263 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Admin\OrderController;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+use think\Request as ThinkRequest;
+
+class AdminOrderConfigurationLoadTest extends TestCase
+{
+    private const CYCLES = [
+        'free', 'onetime', 'hour', 'day', 'monthly', 'quarterly', 'semiannually',
+        'annually', 'biennially', 'triennially', 'fourly', 'fively', 'sixly',
+        'sevenly', 'eightly', 'ninely', 'tenly', 'ontrial',
+    ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('array', config('cache.default'));
+        $this->assertSame('array', config('session.driver'));
+        $this->assertSame('sync', config('queue.default'));
+        $this->assertSame('array', config('mail.default'));
+        $this->createTables();
+        DB::table('user')->insert(['id' => 1]);
+        DB::table('currencies')->insert([
+            'id' => 1, 'code' => 'CNY', 'prefix' => '￥', 'suffix' => '元', 'default' => 1,
+        ]);
+
+        // Omit only the admin authentication constructor. The nested Home Cart
+        // controller must be resolved and constructed normally by controller().
+        $controller = (new \ReflectionClass(OrderController::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(\think\Controller::class, 'request'))
+            ->setValue($controller, new ThinkRequest());
+        $this->app->instance(OrderController::class, $controller);
+        $this->withoutExceptionHandling();
+    }
+
+    public static function configurations(): array
+    {
+        return [
+            'ordinary priced option and custom field' => ['ordinary'],
+            'OS recognized by name with ordinary option type' => ['system'],
+            'datacenter and quantity options' => ['datacenter'],
+            'product without a configuration group' => ['empty'],
+        ];
+    }
+
+    #[DataProvider('configurations')]
+    public function test_product_configuration_loads_through_the_real_cart_controller(string $kind): void
+    {
+        $this->seedProduct('recurring', false, ['monthly' => 10]);
+        if ($kind !== 'empty') {
+            DB::table('product_config_groups')->insert(['id' => 21, 'name' => '配置组']);
+            DB::table('product_config_links')->insert(['pid' => 11, 'gid' => 21]);
+        }
+        if ($kind === 'ordinary') {
+            $this->seedOption(31, 1, 'memory|内存', 'memory|8 GB');
+            DB::table('customfields')->insert([
+                'id' => 51, 'type' => 'product', 'relid' => 11,
+                'fieldname' => '用途', 'fieldtype' => 'dropdown',
+                'fieldoptions' => '开发,测试', 'required' => 1,
+            ]);
+        } elseif ($kind === 'system') {
+            // A type-5-only fix must not satisfy this regression.
+            $this->seedOption(31, 1, 'system|操作系统', 'ubuntu|Ubuntu^22.04');
+        } elseif ($kind === 'datacenter') {
+            $this->seedOption(31, 12, 'location|机房', 'hongkong|CN^中国^香港');
+            $this->seedOption(32, 4, 'disk|磁盘容量', 'disk|GB');
+        }
+
+        $response = $this->getReadOnly('/admin/orders/set_config?pid=11')
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('product.id', 11)
+            ->assertJsonPath('product.name', '配置测试产品')
+            ->assertJsonPath('product.child.1.2.product_price', 10)
+            ->assertJsonPath('product.child.1.2.billingcycle', 'monthly');
+        $this->assertIsArray($response->json('option'));
+        $this->assertIsArray($response->json('custom_fields'));
+
+        if ($kind === 'empty') {
+            $response->assertExactJsonStructure([
+                'status', 'msg', 'product', 'option', 'custom_fields',
+                'identify', 'action', 'is_sale', 'per_page_limit',
+            ])->assertJsonPath('option', [])->assertJsonPath('custom_fields', []);
+        } elseif ($kind === 'ordinary') {
+            $response->assertJsonPath('option.0.option_type', 1)
+                ->assertJsonPath('option.0.option_name', '内存')
+                ->assertJsonPath('option.0.child.0.id', 131)
+                ->assertJsonPath('option.0.child.0.option_name', '8 GB')
+                ->assertJsonPath('option.0.child.0.child.1.monthly', 5)
+                ->assertJsonPath('custom_fields.0.dropdown_option', ['开发', '测试']);
+        } elseif ($kind === 'system') {
+            $response->assertJsonPath('option.0.option_type', 1)
+                ->assertJsonPath('option.0.option_name', '操作系统')
+                ->assertJsonPath('option.0.child.ubuntu.system', 'ubuntu')
+                ->assertJsonPath('option.0.child.ubuntu.child.0.id', 131)
+                ->assertJsonPath('option.0.child.ubuntu.child.0.version', '22.04')
+                ->assertJsonPath('option.0.child.ubuntu.child.0.child.1.monthly', 5);
+        } else {
+            $response->assertJsonCount(2, 'option')
+                ->assertJsonPath('option.0.option_type', 12)
+                ->assertJsonPath('option.0.child.中国.country_code', 'CN')
+                ->assertJsonPath('option.0.child.中国.area.0.area_zh', '香港')
+                ->assertJsonPath('option.1.option_type', 4)
+                ->assertJsonPath('option.1.qty_minimum', 1)
+                ->assertJsonPath('option.1.qty_maximum', 100)
+                ->assertJsonPath('option.1.child.0.id', 132);
+        }
+    }
+
+    public static function billingCycles(): array
+    {
+        return [
+            'free product' => ['free', false, [], ['free']],
+            'zero priced one time product' => ['onetime', false, ['onetime' => 0], ['onetime']],
+            'recurring excludes negative prices and includes zero' => [
+                'recurring', false, ['monthly' => 0, 'annually' => 120], ['monthly', 'annually'],
+            ],
+            'trial is appended to recurring periods' => [
+                'recurring', true, ['monthly' => 10], ['monthly', 'ontrial'],
+            ],
+        ];
+    }
+
+    #[DataProvider('billingCycles')]
+    public function test_payment_period_response_preserves_frontend_labels_and_values(
+        string $payType, bool $trial, array $prices, array $expectedCycles
+    ): void {
+        $this->seedProduct($payType, $trial, $prices);
+
+        $response = $this->getReadOnly('/admin/order/create_page?pid=11&flag=1')->assertOk();
+
+        $labels = [
+            'free' => '免费', 'onetime' => '一次性', 'monthly' => '月付',
+            'annually' => '年付', 'ontrial' => '试用',
+        ];
+        $this->assertSame(array_map(
+            fn (string $cycle) => ['value' => $cycle, 'label' => $labels[$cycle]],
+            $expectedCycles
+        ), $response->json('data.product.cycle'));
+    }
+
+    private function getReadOnly(string $url): TestResponse
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            return $this->withSession(['ADMIN_ID' => 1])->getJson($url);
+        } finally {
+            $queries = DB::getQueryLog();
+            DB::disableQueryLog();
+            $this->assertNotEmpty($queries);
+            foreach ($queries as $query) {
+                $this->assertMatchesRegularExpression('/^select\b/i', ltrim($query['query']));
+            }
+        }
+    }
+
+    private function seedProduct(string $payType = 'recurring', bool $trial = false, array $prices = []): void
+    {
+        DB::table('products')->insert([
+            'id' => 11, 'name' => '配置测试产品',
+            'pay_type' => json_encode(['pay_type' => $payType, 'pay_ontrial_status' => (int) $trial]),
+            'host' => json_encode(['rule' => 'test']), 'password' => '{}',
+        ]);
+        DB::table('pricing')->insert([
+            'type' => 'product', 'relid' => 11, 'currency' => 1,
+            ...$prices,
+        ]);
+    }
+
+    private function seedOption(int $id, int $type, string $name, string $subName): void
+    {
+        DB::table('product_config_options')->insert([
+            'id' => $id, 'gid' => 21, 'option_type' => $type, 'option_name' => $name,
+            'qty_minimum' => 1, 'qty_maximum' => 100,
+        ]);
+        DB::table('product_config_options_sub')->insert([
+            'id' => $id + 100, 'config_id' => $id, 'option_name' => $subName,
+        ]);
+        DB::table('pricing')->insert([
+            'type' => 'configoptions', 'relid' => $id + 100, 'currency' => 1, 'monthly' => 5,
+        ]);
+    }
+
+    private function createTables(): void
+    {
+        Schema::create('user', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {
+                $table->integer($column)->default(0);
+            }
+        });
+        Schema::create('configuration', function (Blueprint $table) {
+            $table->string('setting');
+            $table->string('value');
+        });
+        Schema::create('currencies', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            foreach (['code', 'prefix', 'suffix'] as $column) {
+                $table->string($column);
+            }
+            $table->integer('default');
+        });
+        Schema::create('products', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            foreach (['name', 'description', 'pay_type', 'host', 'password'] as $column) {
+                $table->text($column)->default('');
+            }
+            $table->integer('allow_qty')->default(1);
+        });
+        Schema::create('pricing', function (Blueprint $table) {
+            $table->string('type');
+            $table->integer('relid');
+            $table->integer('currency');
+            foreach (self::CYCLES as $column) {
+                $table->decimal($column, 10, 2)->default(-1);
+            }
+            $table->decimal('msetupfee', 10, 2)->default(0);
+        });
+        Schema::create('customfields', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->integer('relid');
+            foreach (['type', 'fieldname', 'description', 'fieldtype', 'fieldoptions', 'regexpr'] as $column) {
+                $table->text($column)->default('');
+            }
+            $table->integer('required')->default(0);
+            $table->integer('sortorder')->default(0);
+        });
+        Schema::create('product_config_groups', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->string('name');
+            $table->string('description')->default('');
+        });
+        Schema::create('product_config_links', function (Blueprint $table) {
+            $table->integer('pid');
+            $table->integer('gid');
+        });
+        Schema::create('product_config_options', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->integer('gid');
+            $table->integer('option_type');
+            $table->string('option_name');
+            foreach (['order', 'hidden', 'linkage_pid', 'qty_minimum', 'qty_maximum'] as $column) {
+                $table->integer($column)->default(0);
+            }
+        });
+        Schema::create('product_config_options_sub', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->integer('config_id');
+            $table->string('option_name');
+            $table->integer('sort_order')->default(0);
+        });
+    }
+}
