@@ -7121,9 +7121,26 @@ function putLicenseAfter()
  */
 function throwEditionError()
 {
+	// 授权检查已禁用：不再抛出免费版异常
+	return;
 	if (!getedition()) {
 		throw new Exception("免费版该功能不可用！");
 	}
+}
+/**
+ * 授权检查已禁用：专业版功能白名单恒为全部功能
+ * 原逻辑从授权串的 app 字段读取，授权无效时为空数组导致功能被拦截
+ */
+function getProSupportApps()
+{
+	return ["seniorConfig", "marketingPush", "InvoiceContract", "Oauth"];
+}
+/**
+ * 授权检查已禁用：判定某个专业版功能是否可用，恒为 true
+ */
+function hasProSupportApp($name)
+{
+	return in_array($name, getProSupportApps(), true);
 }
 function manualHostOld()
 {
