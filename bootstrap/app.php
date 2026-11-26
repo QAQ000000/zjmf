@@ -21,9 +21,6 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function () {
-            Route::middleware(['web', 'cross.domain'])
-                ->group(base_path('routes/home.php'));
-
             Route::middleware(['web', 'cross.domain', 'admin.check'])
                 ->prefix(config('zjmf.admin_prefix', 'admin'))
                 ->group(base_path('routes/admin.php'));
@@ -31,6 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['api', 'cross.domain'])
                 ->prefix('openapi')
                 ->group(base_path('routes/openapi.php'));
+
+            Route::middleware(['web', 'cross.domain'])
+                ->group(base_path('routes/home.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

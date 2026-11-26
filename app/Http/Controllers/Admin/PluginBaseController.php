@@ -13,7 +13,7 @@ class PluginBaseController extends BaseController
 	 * @var array $beforeActionList
 	 * @access protected
 	 */
-	protected $beforeActionList = [];
+	protected array $beforeActionList = [];
 	public $module = "addons";
 	/**
 	 * 构造函数

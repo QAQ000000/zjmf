@@ -20,6 +20,10 @@ class ThinkQueryBuilder
     protected array $withAttrs = [];
     protected array $pendingData = [];
     protected bool $fetchSql = false;
+    protected ?int $tpPage = null;
+    protected ?int $tpPageRows = null;
+    protected ?int $tpLimit = null;
+    protected ?int $tpOffset = null;
 
     public function __construct(string $table, ?Builder $query = null)
     {
@@ -467,6 +471,18 @@ class ThinkQueryBuilder
         return $this;
     }
 
+    public function orderField(string $field, array $values, string $order = 'ASC'): static
+    {
+        if (empty($values)) {
+            return $this;
+        }
+        $col = str_contains($field, '.') ? $field : "`{$field}`";
+        $placeholders = implode(', ', array_fill(0, count($values), '?'));
+        $dir = strtolower($order) === 'desc' ? 'desc' : 'asc';
+        $this->query->orderByRaw("FIELD({$col}, {$placeholders}) {$dir}", array_values($values));
+        return $this;
+    }
+
     public function group(string|array $group): static
     {
         if (is_array($group)) {
@@ -493,14 +509,16 @@ class ThinkQueryBuilder
     {
         if (is_string($offset) && str_contains($offset, ',')) {
             [$off, $len] = array_map('intval', explode(',', $offset, 2));
-            $this->query->offset($off)->limit($len);
+            $this->tpOffset = $off;
+            $this->tpLimit = $len;
             return $this;
         }
 
         if ($length !== null) {
-            $this->query->offset((int) $offset)->limit($length);
+            $this->tpOffset = (int) $offset;
+            $this->tpLimit = (int) $length;
         } else {
-            $this->query->limit((int) $offset);
+            $this->tpLimit = (int) $offset;
         }
 
         return $this;
@@ -511,12 +529,30 @@ class ThinkQueryBuilder
         $page ??= 1;
         if (is_string($page) && str_contains($page, ',')) {
             [$p, $rows] = array_map('intval', explode(',', $page, 2));
+            $this->tpPage = max(1, $p);
+            $this->tpPageRows = max(1, $rows);
         } else {
-            $p = max(1, (int) $page);
-            $rows = max(1, (int) ($listRows ?? 10));
+            $this->tpPage = max(1, (int) $page);
+            if ($listRows !== null) {
+                $this->tpPageRows = max(1, (int) $listRows);
+            }
         }
-        $this->query->offset(($p - 1) * $rows)->limit($rows);
         return $this;
+    }
+
+    protected function applyPagination(): void
+    {
+        if ($this->tpPage !== null) {
+            $rows = $this->tpPageRows ?? $this->tpLimit ?? 10;
+            $this->query->offset(($this->tpPage - 1) * $rows)->limit($rows);
+        } else {
+            if ($this->tpOffset !== null) {
+                $this->query->offset($this->tpOffset);
+            }
+            if ($this->tpLimit !== null) {
+                $this->query->limit($this->tpLimit);
+            }
+        }
     }
 
     public function lock(bool|string $lock = true): static
@@ -563,6 +599,7 @@ class ThinkQueryBuilder
         if ($id !== null) {
             $this->query->where('id', '=', $id);
         }
+        $this->applyPagination();
         if ($this->fetchSql) {
             return ['sql' => $this->query->toSql()];
         }
@@ -575,11 +612,20 @@ class ThinkQueryBuilder
 
     public function select(): ThinkCollection|string
     {
+        $this->applyPagination();
         if ($this->fetchSql) {
             return $this->query->toSql();
         }
         $rows = $this->query->get()->map(fn ($r) => $this->applyWithAttr((array) $r))->all();
         return new ThinkCollection($rows);
+    }
+
+    public function cursor(): \Generator
+    {
+        $this->applyPagination();
+        foreach ($this->query->cursor() as $row) {
+            yield $this->applyWithAttr((array) $row);
+        }
     }
 
     public function value(string $field, mixed $default = null): mixed
@@ -688,6 +734,11 @@ class ThinkQueryBuilder
     public function update(array $data = []): int
     {
         $payload = !empty($data) ? $data : $this->pendingData;
+        if (empty($this->query->wheres) && isset($payload['id'])) {
+            $pk = $payload['id'];
+            unset($payload['id']);
+            $this->query->where('id', '=', $pk);
+        }
         return $this->query->update($payload);
     }
 

@@ -5516,7 +5516,8 @@ function getRate($method)
 		return $exchangeRates;
 	}
 	if ($method == "json") {
-		$exchangeRates = (array) json_decode($rawFeed)->rates;
+		$decodedFeed = json_decode((string) $rawFeed);
+		$exchangeRates = ($decodedFeed && isset($decodedFeed->rates)) ? (array) $decodedFeed->rates : [];
 		return $exchangeRates;
 	}
 	exit;

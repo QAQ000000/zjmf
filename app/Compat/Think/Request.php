@@ -189,6 +189,20 @@ class Request
 
     public function __get(string $name): mixed
     {
+        $req = $this->req();
+        $trustedKeys = ['uid', 'contactid', 'uname', 'is_api', 'admin_id'];
+        if (in_array($name, $trustedKeys, true)) {
+            if ($req->attributes->has($name)) {
+                return $req->attributes->get($name);
+            }
+            return property_exists($req, $name) ? $req->{$name} : null;
+        }
+        if ($req->attributes->has($name)) {
+            return $req->attributes->get($name);
+        }
+        if (property_exists($req, $name)) {
+            return $req->{$name};
+        }
         return $this->param($name);
     }
 

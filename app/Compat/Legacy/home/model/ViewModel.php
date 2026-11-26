@@ -20,7 +20,7 @@ class ViewModel extends \think\Model
 		$themes_templates = !empty($themes_templates) ? $themes_templates : VIEW_TEMPLATE_DEFAULT;
 		$view_path = CMF_ROOT . "public/themes/" . $directory . "/" . $themes_templates . "/";
 		$yaml = view_tpl_yaml($view_path);
-		if (count($yaml) > 0 && !empty($yaml["config-parent-theme"])) {
+		if (is_array($yaml) && count($yaml) > 0 && !empty($yaml["config-parent-theme"])) {
 			$themes_templates = $yaml["config-parent-theme"];
 		}
 		$uid = !empty(request()->uid) ? request()->uid : "";
@@ -369,7 +369,7 @@ class ViewModel extends \think\Model
 	}
 	public function firstGroups($param, $tagDataVal)
 	{
-		if (count($tagDataVal) > 0 && is_array($tagDataVal)) {
+		if (is_array($tagDataVal) && count($tagDataVal) > 0) {
 			$in = " AND id IN (" . implode(",", $tagDataVal) . ")";
 		}
 		$productgroups = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id,name,hidden,order")->where("hidden=0" . $in)->order("order", "asc")->select();
@@ -382,7 +382,7 @@ class ViewModel extends \think\Model
 	}
 	public function secondGroups($param, $tagDataVal)
 	{
-		if (count($tagDataVal) > 0 && is_array($tagDataVal)) {
+		if (is_array($tagDataVal) && count($tagDataVal) > 0) {
 			$in = " AND id IN (" . implode(",", $tagDataVal) . ")";
 		}
 		$productgroups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name,headline,tagline,order,gid,order_frm_tpl,tpl_type")->where("hidden=0" . $in)->where("order_frm_tpl", "<>", "uuid")->order("order", "asc")->select();
@@ -398,7 +398,7 @@ class ViewModel extends \think\Model
 	}
 	public function productGroups($param, $tagDataVal)
 	{
-		if (count($tagDataVal) > 0 && is_array($tagDataVal)) {
+		if (is_array($tagDataVal) && count($tagDataVal) > 0) {
 			$in = " AND gid IN (" . implode(",", $tagDataVal) . ")";
 			return $this->product($params, $in);
 		}
@@ -419,7 +419,7 @@ class ViewModel extends \think\Model
 		if (!$currencyid) {
 			return jsons(["status" => 400, "msg" => lang("NO_THIS_CURRENCY")]);
 		}
-		if (count($tagDataVal) > 0 && is_array($tagDataVal)) {
+		if (is_array($tagDataVal) && count($tagDataVal) > 0) {
 			$in = " AND id IN (" . implode(",", $tagDataVal) . ")";
 		}
 		if (empty($in)) {

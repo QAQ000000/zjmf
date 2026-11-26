@@ -11,7 +11,14 @@ class CronCommand extends Command
 
     public function handle(): int
     {
-        $this->info('Executing zjmf:cron...');
+        if (!\Illuminate\Support\Facades\Schema::hasTable('configuration')) {
+            $this->warn('Skipped zjmf:cron: configuration table not found.');
+            return self::SUCCESS;
+        }
+        $cron = new \app\admin\command\Cron();
+        $input = new \think\console\Input();
+        $output = new \think\console\Output(fn (string $msg) => $this->line($msg));
+        $cron->execute($input, $output);
         return self::SUCCESS;
     }
 }
