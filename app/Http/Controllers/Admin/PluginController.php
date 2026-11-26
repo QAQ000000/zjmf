@@ -40,7 +40,8 @@ class PluginController extends AdminBaseController
 		$pluginModel = new \app\admin\model\PluginModel();
 		$plugins = $pluginModel->getList($moduleName, $lang);
 		$pluginsFilter = [];
-		foreach ($plugins as $k => $v) {
+		// getList() 在无插件/目录缺失时返回 false，PHP 8 下 foreach(false) 会致命错误
+		foreach ($plugins ?: [] as $k => $v) {
 			$pluginsFilter[] = $v;
 		}
 		return jsonrule(["data" => $pluginsFilter, "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
@@ -397,7 +398,7 @@ class PluginController extends AdminBaseController
 		if (empty($plugin)) {
 			return jsonrule(["status" => 400, "msg" => lang("插件未安装")]);
 		}
-		$plugin = $plugin->toArray();
+		$plugin = is_array($plugin) ? $plugin : $plugin->toArray();
 		$type_dir = $module;
 		$pluginClass = cmf_get_plugin_class_shd($plugin["name"], $type_dir);
 		if (!class_exists($pluginClass)) {
@@ -413,7 +414,8 @@ class PluginController extends AdminBaseController
 			}
 		}
 		$pluginConfigInDb = $plugin["config"];
-		$plugin["config"] = (include $pluginObj->getConfigFilePath());
+		$cfgPath = $pluginObj->getConfigFilePath();
+		$plugin["config"] = is_file($cfgPath) ? (include $cfgPath) : [];
 		if ($pluginConfigInDb) {
 			$pluginConfigInDb = json_decode($pluginConfigInDb, true);
 			foreach ($plugin["config"] as $key => $value) {
@@ -457,7 +459,7 @@ class PluginController extends AdminBaseController
 			if (!$plugin) {
 				return jsonrule(["status" => 400, "msg" => lang("插件未安装")]);
 			}
-			$plugin = $plugin->toArray();
+			$plugin = is_array($plugin) ? $plugin : $plugin->toArray();
 			$module = $this->request->param("module", "plugins", "trim");
 			$type_dir = $module;
 			$pluginClass = cmf_get_plugin_class_shd($plugin["name"], $type_dir);
@@ -473,7 +475,8 @@ class PluginController extends AdminBaseController
 					return jsonrule($res);
 				}
 			}
-			$plugin["config"] = (include $pluginObj->getConfigFilePath());
+			$cfgPath = $pluginObj->getConfigFilePath();
+			$plugin["config"] = is_file($cfgPath) ? (include $cfgPath) : [];
 			$rules = [];
 			$messages = [];
 			foreach ($plugin["config"] as $key => $value) {
@@ -639,4 +642,16 @@ class PluginController extends AdminBaseController
 		if (isset($app_version[$param["name"]])) {
 		}
 	}
+
+	/**
+	 * @title 默认网关设置
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function defaultGateway()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（默认网关设置）"]);
+	}
+
 }

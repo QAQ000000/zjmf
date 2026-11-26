@@ -13,10 +13,13 @@ class Provision
 	protected $options = ["text" => ["name", "placeholder", "description", "default", "type", "key"], "password" => ["name", "placeholder", "description", "default", "type", "key"], "yesno" => ["name", "description", "default", "type", "key"], "radio" => ["name", "description", "options", "default", "type", "key"], "dropdown" => ["name", "description", "options", "default", "type", "key"], "textarea" => ["name", "placeholder", "description", "default", "rows", "cols", "type", "key"]];
 	protected $other_params = [];
 	protected $max_option = 23;
-	private $dir = CMF_ROOT . "modules/servers/";
-	private $dir2 = WEB_ROOT . "plugins/servers/";
+	// 属性默认值不能调用函数，改为构造函数内初始化
+	private $dir;
+	private $dir2;
 	public function __construct()
 	{
+		$this->dir = plugin_root() . "servers/";
+		$this->dir2 = (defined("WEB_ROOT") ? WEB_ROOT : "/") . "plugins/servers/";
 		$this->getOriginModules();
 	}
 	public function __call($name, $arguments = [])

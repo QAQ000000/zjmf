@@ -9,7 +9,10 @@ namespace App\Http\Controllers\Admin;
 class SendMessageBatchController extends GetUserController
 {
 	public $upload_dir = CMF_ROOT;
-	public $progress_log = CMF_ROOT;
+	// 进度日志目录：原值为 CMF_ROOT，拼接时缺少分隔符会落到项目根目录，
+	// 改为 storage 下的专用目录并确保存在，避免 file_get_contents 读不到文件报错。
+	public $progress_log;
+
 	private $attachment_path;
 	private $attachment_url;
 	private $system_attachment_path;
@@ -18,6 +21,11 @@ class SendMessageBatchController extends GetUserController
 	public function initialize()
 	{
 		parent::initialize();
+		// 进度日志目录：原 progress_log = CMF_ROOT 拼接时缺分隔符，会落到项目根目录
+		$this->progress_log = storage_path("app/sms_batch_log") . DIRECTORY_SEPARATOR;
+		if (!is_dir($this->progress_log)) {
+			@mkdir($this->progress_log, 0755, true);
+		}
 		$this->send_method = ["email" => "邮件", "mobile" => "手机", "system" => "站内信"];
 		$this->attachment_url = $this->request->host() . config("email_url");
 		$this->attachment_path = config("email_attachments");
@@ -1058,7 +1066,8 @@ class SendMessageBatchController extends GetUserController
 	}
 	public function get_smslog($ideny)
 	{
-		file_get_contents($this->progress_log . $ideny . "_sms_log.log");
+		$file = $this->progress_log . $ideny . "_sms_log.log";
+		return is_file($file) ? (string) file_get_contents($file) : "";
 	}
 	/**
 	 * @title 获取进度
@@ -1075,9 +1084,10 @@ class SendMessageBatchController extends GetUserController
 	public function getProgress()
 	{
 		$param = $this->request->param();
-		$ideny = $param["identy"];
+		$ideny = $param["identy"] ?? "";
 		$ideny = "H4fHuq9B";
-		$sms = file_get_contents($this->progress_log . $ideny . "_sms_log.log");
-		return $sms;
+		$file = $this->progress_log . $ideny . "_sms_log.log";
+		// 进度文件尚未生成（未开始发送）时返回空串，避免 file_get_contents 报错
+		return is_file($file) ? (string) file_get_contents($file) : "";
 	}
 }

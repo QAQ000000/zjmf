@@ -15,9 +15,11 @@ class ViewModel extends \think\Model
 	}
 	public function setting()
 	{
-		$directory = VIEW_TEMPLATE_DIRECTORY !== "VIEW_TEMPLATE_DIRECTORY" ? VIEW_TEMPLATE_DIRECTORY : "";
+		// VIEW_TEMPLATE_DIRECTORY 由各入口控制器（如 ViewCartController）按需 define，
+		// 未定义时直接引用会抛 "Undefined constant"，这里统一按未定义处理。
+		$directory = defined("VIEW_TEMPLATE_DIRECTORY") ? VIEW_TEMPLATE_DIRECTORY : "";
 		$themes_templates = (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null);
-		$themes_templates = !empty($themes_templates) ? $themes_templates : VIEW_TEMPLATE_DEFAULT;
+		$themes_templates = !empty($themes_templates) ? $themes_templates : (defined("VIEW_TEMPLATE_DEFAULT") ? VIEW_TEMPLATE_DEFAULT : "default");
 		$view_path = CMF_ROOT . "public/themes/" . $directory . "/" . $themes_templates . "/";
 		$yaml = view_tpl_yaml($view_path);
 		if (is_array($yaml) && count($yaml) > 0 && !empty($yaml["config-parent-theme"])) {

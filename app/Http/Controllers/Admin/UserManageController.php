@@ -420,7 +420,7 @@ class UserManageController extends GetUserController
 				$class = "oauth\\{$plugin["name"]}\\{$plugin["name"]}";
 				$obj = new $class();
 				$meta = $obj->meta();
-				$oauth_img = CMF_ROOT . "modules/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
+				$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 				if (!file_exists($oauth_img)) {
 					$oauth_img = CMF_ROOT . "public/plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 				}
@@ -838,6 +838,10 @@ class UserManageController extends GetUserController
 		$client_customs = \App\Support\ThinkDbBridge::name("customfields")->alias("a")->field("a.id,b.value")->leftJoin("customfieldsvalues b", "a.id = b.fieldid")->where("a.type", "client")->where("b.relid", $clientId)->select()->toArray();
 		$profile = \App\Support\ThinkDbBridge::name("clients")->field("username,sex,profession,signature,companyname,country,province,address1,postcode,phone_code,phonenumber,email,currency,
             defaultgateway,notes,groupid,status,language,know_us,qq,sale_id,marketing_emails_opt_in,send_close")->where("id", $clientId)->find();
+		// 客户不存在时 find() 返回 null（PHP 8 下 array_map(null) 致命错误）
+		if (empty($profile)) {
+			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
+		}
 		$profileFilter = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $profile);

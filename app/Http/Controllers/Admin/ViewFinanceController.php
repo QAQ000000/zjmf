@@ -27,8 +27,12 @@ class ViewFinanceController extends ViewAdminBaseController
 			$gateway[$key + 1]["value"] = $cc["name"];
 		}
 		$res = $account->create();
+		if ($res instanceof \Symfony\Component\HttpFoundation\JsonResponse) {
+			$res = $res->getData(true);
+		}
+		$res = is_array($res) ? $res : [];
 		$currencyList = [["label" => "", "value" => ""]];
-		foreach ($res["currency"] as $key => $cc) {
+		foreach (($res["currency"] ?? []) as $key => $cc) {
 			$currencyList[$key + 1]["label"] = $cc["code"];
 			$currencyList[$key + 1]["value"] = $cc["id"];
 		}
@@ -83,15 +87,24 @@ class ViewFinanceController extends ViewAdminBaseController
 	{
 		$invoice = controller("invoice");
 		$res = $invoice->searchPage();
+
+		// searchPage() 走 jsonrule()，默认返回 Laravel JsonResponse（think\Response::create
+		// 实际代理到 response()->json），而非数组；视图层需要原始数据，这里取回。
+		if ($res instanceof \Symfony\Component\HttpFoundation\JsonResponse) {
+			$res = $res->getData(true);
+		} elseif ($res instanceof \Symfony\Component\HttpFoundation\Response) {
+			$res = json_decode($res->getContent(), true) ?: [];
+		}
+		$res = is_array($res) ? $res : [];
+
+		// 注意：type_arr 的键是字符串（renew/product/...），不能用 $key + 1 做下标
 		$type = [["label" => "", "value" => ""]];
-		foreach ($res["type_arr"] as $key => $cc) {
-			$type[$key + 1]["label"] = $cc;
-			$type[$key + 1]["value"] = $key;
+		foreach (($res["type_arr"] ?? []) as $key => $cc) {
+			$type[] = ["label" => (string) $cc, "value" => $key];
 		}
 		$salelist = [["label" => "", "value" => ""]];
-		foreach ($res["salelist"] as $key => $cc) {
-			$type[$key + 1]["label"] = $cc["label"];
-			$type[$key + 1]["value"] = $cc["value"];
+		foreach (($res["salelist"] ?? []) as $key => $cc) {
+			$type[] = ["label" => $cc["label"] ?? "", "value" => $cc["value"] ?? ""];
 		}
 		$gateway = [["label" => "", "value" => ""]];
 		foreach ($res["gateway"] as $key => $cc) {

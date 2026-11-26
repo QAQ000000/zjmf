@@ -1373,7 +1373,11 @@ class TicketController extends GetUserController
 		$limit = intval($params["limit"]);
 		$page = $page ?? config("page");
 		$limit = $limit ?? config("limit");
-		$order = in_array($params["order"], ["ticket_count", "ticket_star_sum", "ticket_star_1", "ticket_star_2", "ticket_star_3", "ticket_star_4", "ticket_star_5"]) ?? "ticket_count";
+		// 原写法 in_array(...) ?? "ticket_count" 恒为 bool，参数缺省时 $order 变成 false，
+		// 后续 array_column($admins, false) 抛 "Array sizes are inconsistent"。
+		$order = in_array($params["order"] ?? null, ["ticket_count", "ticket_star_sum", "ticket_star_1", "ticket_star_2", "ticket_star_3", "ticket_star_4", "ticket_star_5"], true)
+			? $params["order"]
+			: "ticket_count";
 		$sort = $params["sort"] ?? "desc";
 		$start = intval($params["start"]);
 		$end = intval($params["end"]);
@@ -1434,7 +1438,8 @@ class TicketController extends GetUserController
 		$admins = array_slice($admins, $limitStart, $limit);
 		$result["status"] = 200;
 		$result["msg"] = "工单统计数据获取成功";
-		$result["data"] = ["start" => $start, "end" => $end, "limit" => $limit, "page" => $page, "sum" => $count, "max_page" => ceil($count / $limit), "list" => $admins];
+		// $limit 可能为 0（参数缺省时 intval(null)=0），ceil($count / 0) 会 DivisionByZeroError
+		$result["data"] = ["start" => $start, "end" => $end, "limit" => $limit, "page" => $page, "sum" => $count, "max_page" => $limit > 0 ? (int) ceil($count / $limit) : 0, "list" => $admins];
 		return jsonrule($result);
 	}
 	/**

@@ -697,7 +697,7 @@ class PublicController extends BaseController
 			updateConfiguration("update_version_288", 1);
 		}
 		if (!configuration("update_version_296")) {
-			recurse_copy(CMF_ROOT . "modules/", CMF_ROOT . "public/plugins/");
+			recurse_copy(plugin_root(), CMF_ROOT . "public/plugins/");
 			rename(CMF_ROOT . "modules", CMF_ROOT . "modules_old");
 			setNavSenior();
 			addWebDefaultNav();

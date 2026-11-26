@@ -86,6 +86,10 @@ class Cart
 	public function getProductPricing($pid, $currencyid, $type = null)
 	{
 		$product = \App\Support\ThinkDbBridge::name("products")->field("id,name,description,pay_type,host,password,allow_qty")->where("id", $pid)->find();
+		// 商品不存在时 find() 返回 null，后续 json_decode 会级联报错，这里直接返回空数组
+		if (empty($product)) {
+			return [];
+		}
 		$product = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $product);

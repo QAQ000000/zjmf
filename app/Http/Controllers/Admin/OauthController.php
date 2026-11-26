@@ -30,7 +30,7 @@ class OauthController extends AdminBaseController
 	 */
 	public function listing()
 	{
-		$oauth = array_map("basename", glob(CMF_ROOT . "modules/{$this->modules}/*", GLOB_ONLYDIR));
+		$oauth = array_map("basename", glob(plugin_root() . "{$this->modules}/*", GLOB_ONLYDIR));
 		$oauth2 = array_map("basename", glob(WEB_ROOT . "plugins/{$this->modules}/*", GLOB_ONLYDIR));
 		$oauth = array_merge($oauth, $oauth2);
 		$plugins = [];
@@ -73,7 +73,7 @@ class OauthController extends AdminBaseController
 				$oauth_img = WEB_ROOT . "plugins/oauth/{$v["dirName"]}/{$v["url"]}";
 			}
 			if (in_array($v["dirName"], $oauth)) {
-				$oauth_img = CMF_ROOT . "modules/oauth/{$v["dirName"]}/{$v["url"]}";
+				$oauth_img = plugin_root() . "oauth/{$v["dirName"]}/{$v["url"]}";
 			}
 			if (stripos($oauth_img, ".svg") === false) {
 				$pluginsa[$i]["img"] = "<img width=30 height=30 src=\"" . base64EncodeImage($oauth_img) . "\" />";

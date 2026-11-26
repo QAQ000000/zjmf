@@ -358,9 +358,10 @@ class KnowledgeBaseController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$category = \App\Support\ThinkDbBridge::name("knowledge_base_cats")->where("id", $id)->find();
+		// find() 查不到时返回 null，PHP 8 下需先兜底
 		$category = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-		}, $category);
+		}, $category ?: []);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "category" => $category]);
 	}
 	/**

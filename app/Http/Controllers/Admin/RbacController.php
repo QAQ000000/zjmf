@@ -329,4 +329,28 @@ class RbacController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
 		}
 	}
+
+	/**
+	 * @title 角色授权页
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function ad_authorize()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（角色授权页）"]);
+	}
+
+
+	/**
+	 * @title 角色授权保存
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function ad_authorizePost()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（角色授权保存）"]);
+	}
+
 }

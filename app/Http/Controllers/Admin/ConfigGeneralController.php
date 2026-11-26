@@ -2452,4 +2452,76 @@ class ConfigGeneralController extends AdminBaseController
 		cache("shd_debug_model", intval($param["shd_debug_model"]), 86400);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
+
+	/**
+	 * @title 实名认证配置页
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function certifiIndex()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（实名认证配置页）"]);
+	}
+
+
+	/**
+	 * @title 实名认证配置保存
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function certifiIndexPost()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（实名认证配置保存）"]);
+	}
+
+
+	/**
+	 * @title 移动端配置页
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function mobileIndex()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（移动端配置页）"]);
+	}
+
+
+	/**
+	 * @title 移动端配置保存
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function mobileIndexPost()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（移动端配置保存）"]);
+	}
+
+
+	/**
+	 * @title 批量发送邮件
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function batchSendEmail()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（批量发送邮件）"]);
+	}
+
+
+	/**
+	 * @title Submail 短信发送
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function SubmailSendMessage()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（Submail 短信发送）"]);
+	}
+
 }

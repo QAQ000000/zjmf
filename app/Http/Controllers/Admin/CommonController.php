@@ -310,9 +310,10 @@ class CommonController extends GetUserController
 	public function getUpstreamTicketDepartmentList()
 	{
 		$param = $this->request->param();
-		$zjmf_api_id = $param["id"];
+		$zjmf_api_id = $param["id"] ?? [];
 		$token = [];
-		foreach ($zjmf_api_id as $v) {
+		// 参数缺省时 $param["id"] 为 null，PHP 8 下 foreach(null) 会致命错误
+		foreach ((array) $zjmf_api_id as $v) {
 			$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->field("hostname,username,password")->where("id", $v)->find();
 			$url = rtrim($api["hostname"], "/");
 			$login_url = $url . "/zjmf_api_login";

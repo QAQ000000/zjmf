@@ -270,7 +270,9 @@ class CurrencyController extends AdminBaseController
 			return $exchangeRates;
 		}
 		if ($method == "json") {
-			$exchangeRates = (array) json_decode($rawFeed)->rates;
+			// 汇率接口不可达时 json_decode 返回 null，直接访问 ->rates 会致命错误
+			$decoded = json_decode((string) $rawFeed);
+			$exchangeRates = ($decoded && isset($decoded->rates)) ? (array) $decoded->rates : [];
 			return $exchangeRates;
 		}
 		exit;

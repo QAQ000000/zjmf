@@ -400,8 +400,7 @@ Route::get("year_reports_chart", [App\Http\Controllers\Admin\ReportsController::
 Route::get("new_client", [App\Http\Controllers\Admin\ReportsController::class, 'getNewClientStatistics']);
 Route::get("forward_client", [App\Http\Controllers\Admin\ReportsController::class, 'rankForwardClient']);
 Route::get("product_income", [App\Http\Controllers\Admin\ReportsController::class, 'productIncome']);
-Route::get("servers_list", [App\Http\Controllers\Admin\ConfigServersController::class, 'serversList']);
-Route::get("servers_list", [App\Http\Controllers\Admin\ConfigServersController::class, 'serversList']);
+Route::get("servers_list", [App\Http\Controllers\Admin\ConfigServersController::class, 'serverList']);
 Route::get("product_list_page", [App\Http\Controllers\Admin\ProductController::class, 'getProuductlistPage']);
 Route::post("update_firstgroupsort", [App\Http\Controllers\Admin\ProductController::class, 'updateFirstGroupsort']);
 Route::post("update_groupsort", [App\Http\Controllers\Admin\ProductController::class, 'updateGroupsort']);

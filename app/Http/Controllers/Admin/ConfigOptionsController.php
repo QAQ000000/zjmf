@@ -173,9 +173,10 @@ class ConfigOptionsController extends AdminBaseController
 		$gid = intval($params["gid"]);
 		if ($gid) {
 			$groups = \App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->find();
+			// find() 查不到时返回 null，PHP 8 下需先兜底
 			$groupsfilter = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-			}, $groups);
+			}, $groups ?: []);
 			$pids = \App\Support\ThinkDbBridge::name("product_config_links")->field("pid")->where("gid", $gid)->select();
 			$prolink = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pg.name as pg_name,p.name as p_name,p.id as p_id,CONCAT(pg.name,\"：\",p.name) as link,pg.type")->leftJoin("product_groups pg", "p.gid = pg.id")->where($where)->select();
 			$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->where("linkage_pid", 0)->where("linkage_top_pid", 0)->select();

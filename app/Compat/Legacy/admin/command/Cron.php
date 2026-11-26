@@ -1545,7 +1545,7 @@ class Cron extends \think\console\Command
 	}
 	public function moduleCron($type = "FiveMinuteCron")
 	{
-		$dir = CMF_ROOT . "modules/servers/";
+		$dir = plugin_root() . "servers/";
 		$dir2 = CMF_ROOT . "public/plugins/servers/";
 		$module = \App\Support\ThinkDbBridge::name("servers")->where("server_type", "normal")->column("type");
 		$module = array_unique($module);

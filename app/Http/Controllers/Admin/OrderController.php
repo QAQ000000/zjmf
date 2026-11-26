@@ -1160,7 +1160,7 @@ class OrderController extends GetUserController
 		$currencyid = $defaultcurrency["id"];
 		$fields = (new \app\common\logic\Customfields())->getCartCustomField($pid, 1);
 		$product = (new \app\common\logic\Cart())->getProductPricing($pid, $currencyid);
-		$alloption = controller("app\\home\\controller\\CartController")->getOptions($pid, $currencyid, true);
+		$alloption = controller("home/Cart")->getOptions($pid, $currencyid, true);
 		return jsonrule(["status" => 200, "msg" => "请求成功", "product" => $product, "option" => $alloption, "custom_fields" => $fields]);
 	}
 	/**
@@ -2458,4 +2458,28 @@ class OrderController extends GetUserController
 		}
 		return $one_error;
 	}
+
+	/**
+	 * @title 订单金额汇总
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function getTotal()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（订单金额汇总）"]);
+	}
+
+
+	/**
+	 * @title 订单搜索
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function search()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（订单搜索）"]);
+	}
+
 }

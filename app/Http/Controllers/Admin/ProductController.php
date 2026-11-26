@@ -328,7 +328,8 @@ class ProductController extends AdminBaseController
 			}
 			$gateways = gateway_list();
 			$gatewaysArr = array_column($gateways, "name");
-			$allowGateways = $param["gateways"];
+			// gateways 参数缺省时为 null，PHP 8 下 array_diff 第二个参数不接受 null
+			$allowGateways = is_array($param["gateways"] ?? null) ? $param["gateways"] : [];
 			$intersection = array_diff($gatewaysArr, $allowGateways);
 			$disabled_gateways = implode(",", $intersection);
 			if (!empty($param["id"])) {
@@ -1030,12 +1031,15 @@ class ProductController extends AdminBaseController
 		}
 		$list = getZjmfUpstreamProducts($id);
 		$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("code");
-		$upstream_currency = $list["currency"];
+		$upstream_currency = $list["currency"] ?? null;
 		$arr = getRate("json");
-		if ($currency == $upstream_currency) {
-			$rate = 1;
-		} else {
-			$rate = bcdiv($arr[$currency], $arr[$upstream_currency], 2);
+		$rate = 1;
+		if ($currency != $upstream_currency) {
+			// 汇率接口不可用（离线/超时）时 $arr 为空，原实现会 bcdiv 除以 0；
+			// 这里退回 1 并保持接口可用，避免整页 500。
+			$base = is_array($arr) ? ($arr[$currency] ?? null) : null;
+			$quote = is_array($arr) ? ($arr[$upstream_currency] ?? null) : null;
+			$rate = (!empty($base) && !empty($quote)) ? bcdiv((string) $base, (string) $quote, 2) : 1;
 		}
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $list["products"] ?? [], "upstream_currency" => $upstream_currency ?? "", "currency" => $currency ?? "", "rate" => $rate, "product_type" => config("product_type")]);
 	}
@@ -3676,4 +3680,16 @@ class ProductController extends AdminBaseController
 		}
 		return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 	}
+
+	/**
+	 * @title 上游 API 列表
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function getApiList()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（上游 API 列表）"]);
+	}
+
 }

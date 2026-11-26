@@ -153,7 +153,8 @@ class ContractController extends AdminBaseController
 		if (isset($param["id"])) {
 			$id = intval($param["id"]);
 			$contract = \App\Support\ThinkDbBridge::name("contract")->where("id", $id)->find();
-			foreach ($contract as &$item) {
+			// 合同不存在时 find() 返回 null
+			foreach (($contract ?: []) as &$item) {
 				array_map(function ($v) {
 					return is_string($v) ? htmlspecialchars_decode($v) : $v;
 				}, $item);

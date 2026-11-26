@@ -335,7 +335,7 @@ class ReportsController extends AdminBaseController
 		if (!$paid) {
 			$num = \App\Support\ThinkDbBridge::name("orders")->where("delete_time", 0)->whereBetweenTime("create_time", $start_time, $end_time)->count();
 		} else {
-			$num = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("invoices nv o.invoiceid = nv.id")->where("delete_time", 0)->where("status", "Active")->whereBetweenTime("create_time", $start_time, $end_time)->count();
+			$num = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("invoices nv", "o.invoiceid = nv.id")->where("o.delete_time", 0)->where("nv.status", "Active")->whereBetweenTime("o.create_time", $start_time, $end_time)->count();
 		}
 		return $num;
 	}

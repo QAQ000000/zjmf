@@ -34,20 +34,20 @@ class OauthBindController extends CommonController
 		$list = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => "oauth", "status" => 1])->order("order", "asc")->select();
 		$clients_oauth = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["uid" => $request->uid])->select()->toArray();
 		$clients_oauth = array_column($clients_oauth, "oauth", "type");
-		$oauth = array_map("basename", glob(CMF_ROOT . "modules/{$this->modules}/*", GLOB_ONLYDIR));
+		$oauth = array_map("basename", glob(plugin_root() . "{$this->modules}/*", GLOB_ONLYDIR));
 		$oauth2 = array_map("basename", glob(WEB_ROOT . "plugins/{$this->modules}/*", GLOB_ONLYDIR));
 		foreach ($list as $k => $plugin) {
 			if (!$plugin["config"]) {
 				continue;
 			}
-			$file = CMF_ROOT . "modules/oauth/{$plugin["name"]}/{$plugin["url"]}";
+			$file = plugin_root() . "oauth/{$plugin["name"]}/{$plugin["url"]}";
 			$plugins[$k]["name"] = $plugin["title"];
 			$plugins[$k]["dirName"] = $plugin["name"];
 			$class = "{$this->modules}\\{$plugin["name"]}\\{$plugin["name"]}";
 			$obj = new $class();
 			$meta = $obj->meta();
 			if (in_array($plugin["name"], $oauth)) {
-				$oauth_img = CMF_ROOT . "modules/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
+				$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 			}
 			if (in_array($plugin["name"], $oauth2)) {
 				$oauth_img = WEB_ROOT . "plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";

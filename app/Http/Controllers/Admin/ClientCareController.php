@@ -236,9 +236,10 @@ class ClientCareController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$care = \App\Support\ThinkDbBridge::name("client_care")->where("id", $id)->find();
+		// find() 查不到时返回 null（PHP 8 下 array_map(null) 会致命错误），先兜底为数组
 		$care = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-		}, $care);
+		}, $care ?: []);
 		$method = isset($care["method"]) ? explode(",", $care["method"]) : "";
 		if ($care) {
 			$care["method"] = $method;

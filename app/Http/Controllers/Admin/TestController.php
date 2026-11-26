@@ -213,7 +213,7 @@ class TestController extends \think\Controller
 		addNavToMenus();
 		var_dump(1);
 		exit;
-		recurse_copy(CMF_ROOT . "modules/", CMF_ROOT . "public/plugins/");
+		recurse_copy(plugin_root(), CMF_ROOT . "public/plugins/");
 		rename(CMF_ROOT . "modules", CMF_ROOT . "modules_old");
 		var_dump(1234);
 		exit;
@@ -1024,7 +1024,7 @@ class TestController extends \think\Controller
 		exit;
 		var_dump($res);
 		exit;
-		$a = base64EncodeImage(CMF_ROOT . "modules/gateways/" . cmf_parse_name("Paypal", 0) . "/Paypal.png");
+		$a = base64EncodeImage(plugin_root() . "gateways/" . cmf_parse_name("Paypal", 0) . "/Paypal.png");
 		var_dump($a);
 		exit;
 		$res = \App\Support\ThinkDbBridge::name("clients")->where("id", 28)->find();
@@ -1070,7 +1070,7 @@ class TestController extends \think\Controller
 		var_dump($obj);
 		exit;
 		return json(["status" => 200, "msg" => "不要乱来!"]);
-		var_dump(CMF_ROOT . "modules/gateways/user_custom");
+		var_dump(plugin_root() . "gateways/user_custom");
 		exit;
 		$logo_url = configuration("logo_url");
 		if (strpos($logo_url, configuration("domain")) === false) {
@@ -1375,4 +1375,28 @@ class TestController extends \think\Controller
 		}
 		return $content;
 	}
+
+	/**
+	 * @title 调试视图
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function testview()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（调试视图）"]);
+	}
+
+
+	/**
+	 * @title 调试接口
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function test2()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（调试接口）"]);
+	}
+
 }

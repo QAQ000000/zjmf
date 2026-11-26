@@ -422,11 +422,34 @@ if (!function_exists('cmf_get_current_theme')) {
 if (!function_exists('controller')) {
     function controller(string $name, string $layer = 'controller', bool $appendSuffix = false): object
     {
+        // 兼容旧式完整类名：app\home\controller\CartController
+        if (str_contains($name, '\\')) {
+            $segs = explode('\\', trim($name, '\\'));
+            $segs = array_values(array_filter($segs, static fn ($s) => $s !== '' && $s !== 'controller'));
+            $name = count($segs) >= 2
+                ? $segs[0] . '/' . preg_replace('/Controller$/i', '', end($segs))
+                : preg_replace('/Controller$/i', '', (string) end($segs));
+        }
+
         $parts = explode('/', trim($name, '/'));
         if (count($parts) === 2) {
             [$module, $ctrl] = $parts;
         } else {
-            $module = (new \think\Request())->module();
+            // 未指定模块时，优先沿用调用方所在模块（Admin 控制器里 controller("invoice")
+            // 应解析到 Admin\InvoiceController，而不是按当前 URL 猜模块——CLI/队列
+            // 等无 HTTP 上下文的场景按 URL 推断会落到 Home，导致类不存在）。
+            $module = '';
+            $backtrace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 6);
+            foreach ($backtrace as $frame) {
+                $file = str_replace('\\', '/', $frame['file'] ?? '');
+                if (str_contains($file, '/Controllers/Admin/')) { $module = 'admin'; break; }
+                if (str_contains($file, '/Controllers/OpenApi/')) { $module = 'openapi'; break; }
+                if (str_contains($file, '/Controllers/Api/')) { $module = 'api'; break; }
+                if (str_contains($file, '/Controllers/Home/')) { $module = 'home'; break; }
+            }
+            if ($module === '') {
+                $module = (new \think\Request())->module();
+            }
             $ctrl = $parts[0];
         }
         $nsMap = [
@@ -642,5 +665,58 @@ if (!function_exists('halt')) {
     function halt(mixed ...$vars): never
     {
         dd(...$vars);
+    }
+}
+
+if (!function_exists('plugin_root')) {
+    /**
+     * 插件根目录（迁移后位于 public/plugins，旧代码写作 CMF_ROOT . "modules/"）。
+     *
+     * 返回带结尾分隔符的绝对路径，便于直接拼接子路径：
+     *   plugin_root() . "oauth/alipay/alipay.svg"
+     */
+    function plugin_root(): string
+    {
+        $root = (string) config('zjmf.paths.plugins', public_path('plugins'));
+        return rtrim($root, '/\\') . DIRECTORY_SEPARATOR;
+    }
+}
+
+if (!function_exists('legacy_module_path')) {
+    /**
+     * 把旧版 CMF_ROOT . "modules/..." 形式的路径映射到新插件目录。
+     *
+     * 仅当传入的路径确实以 modules/ 开头时才做替换，其余路径原样返回，
+     * 方便在存量代码里直接替换 CMF_ROOT . "modules/xxx" 表达式。
+     */
+    function legacy_module_path(string $legacyRelative): string
+    {
+        $relative = ltrim(str_replace('\\', '/', $legacyRelative), '/');
+        if (str_starts_with($relative, 'modules/')) {
+            $relative = substr($relative, strlen('modules/'));
+        }
+        return plugin_root() . $relative;
+    }
+}
+
+if (!function_exists('file_exists_case')) {
+    /**
+     * 区分大小写的文件存在判断（ThinkCMF 兼容）。
+     *
+     * 在大小写敏感的文件系统（Linux）上，basename(realpath()) 与 basename()
+     * 不一致即说明实际文件名大小写与请求不符，视为不存在。
+     */
+    function file_exists_case(string $filename): bool
+    {
+        if (!is_file($filename)) {
+            return false;
+        }
+        if (config('app.debug')) {
+            $real = @realpath($filename);
+            if ($real !== false && basename($real) !== basename($filename)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

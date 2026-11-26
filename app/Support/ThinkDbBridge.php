@@ -16,6 +16,12 @@ class ThinkDbBridge
 
     public static function table(string $table): ThinkQueryBuilder
     {
+        // buildSql() 返回的子查询形态：(select ... ) ，必须原样作为派生表使用，
+        // 不能走表名前缀拼接，否则会把整段 SQL 当成表名而报语法错误。
+        if (str_contains($table, '(')) {
+            return ThinkQueryBuilder::fromSubquery($table);
+        }
+
         $prefix = (string) config('database.connections.mysql.prefix', 'shd_');
         if ($prefix !== '' && str_starts_with($table, $prefix)) {
             $table = substr($table, strlen($prefix));

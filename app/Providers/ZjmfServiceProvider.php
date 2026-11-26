@@ -39,6 +39,10 @@ class ZjmfServiceProvider extends ServiceProvider
             }
             $file = $pluginsRoot . '/' . str_replace('\\', '/', $class) . '.php';
             if (is_file($file)) {
+                $head = @file_get_contents($file, false, null, 0, 256);
+                if (is_string($head) && (str_contains($head, 'ionCube') || str_contains($head, 'HR+'))) {
+                    return;
+                }
                 require_once $file;
             }
         });
@@ -61,8 +65,11 @@ class ZjmfServiceProvider extends ServiceProvider
 
         // Map app\common\model\*Model -> App\Models\*
         $modelMap = [
+            // 单复数两种写法在旧代码里都出现过（ClientsModel / ClientModel）
             'ClientsModel' => \App\Models\Client::class,
+            'ClientModel' => \App\Models\Client::class,
             'CustomfieldsModel' => \App\Models\Customfield::class,
+            'CustomfieldModel' => \App\Models\Customfield::class,
             'DownloadsModel' => \App\Models\Download::class,
             'DownloadcatModel' => \App\Models\Downloadcat::class,
             'DownloadcatsModel' => \App\Models\Downloadcat::class,
@@ -71,6 +78,7 @@ class ZjmfServiceProvider extends ServiceProvider
             'PromoCodeModel' => \App\Models\PromoCode::class,
             'SeniorConfModel' => \App\Models\SeniorConf::class,
             'ServerModel' => \App\Models\Server::class,
+            'ServersModel' => \App\Models\Server::class,
             'SystemLogModel' => \App\Models\SystemLog::class,
             'TicketModel' => \App\Models\Ticket::class,
         ];
@@ -78,6 +86,13 @@ class ZjmfServiceProvider extends ServiceProvider
             $legacy = "app\\common\\model\\{$legacyShort}";
             if (!class_exists($legacy, false) && class_exists($target)) {
                 class_alias($target, $legacy);
+            }
+            // 部分迁移后的代码引用了 App\Models\XxxModel 形式（多了 Model 后缀）
+            if (str_ends_with($legacyShort, 'Model')) {
+                $suffixed = 'App\\Models\\' . $legacyShort;
+                if (!class_exists($suffixed, false) && class_exists($target)) {
+                    class_alias($target, $suffixed);
+                }
             }
         }
     }

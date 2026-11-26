@@ -29,7 +29,7 @@ class OauthController extends CommonController
 	{
 		$plugins = [];
 		$list = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules, "status" => 1])->order("order", "asc")->select();
-		$oauth = array_map("basename", glob(CMF_ROOT . "modules/{$this->modules}/*", GLOB_ONLYDIR));
+		$oauth = array_map("basename", glob(plugin_root() . "{$this->modules}/*", GLOB_ONLYDIR));
 		$oauth2 = array_map("basename", glob(WEB_ROOT . "plugins/{$this->modules}/*", GLOB_ONLYDIR));
 		foreach ($list as $k => $plugin) {
 			if (!$plugin["config"]) {
@@ -42,7 +42,7 @@ class OauthController extends CommonController
 			$obj = new $class();
 			$meta = $obj->meta();
 			if (in_array($plugin["name"], $oauth)) {
-				$oauth_img = CMF_ROOT . "modules/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
+				$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 			}
 			if (in_array($plugin["name"], $oauth2)) {
 				$oauth_img = WEB_ROOT . "plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";

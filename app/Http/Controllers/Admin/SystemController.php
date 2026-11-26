@@ -144,7 +144,12 @@ class SystemController extends AdminBaseController
 		}
 		$upgrade_system_logic = new \app\common\logic\UpgradeSystem();
 		$last_version = $upgrade_system_logic->getLastVersion();
-		if ($last_version["status"] && $last_version["status"] == 400) {
+		// getLastVersion() 成功时返回版本号字符串，失败时返回 ['status'=>400,...] 数组，
+		// 原实现无条件下标访问，接口不可达时会 "Cannot access offset of type string on string"。
+		if (is_array($last_version) && ($last_version["status"] ?? 0) == 400) {
+			$last_version = "未检测到最新版本";
+			$last_version_check = "no_response";
+		} elseif (is_array($last_version)) {
 			$last_version = "未检测到最新版本";
 			$last_version_check = "no_response";
 		}

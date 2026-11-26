@@ -40,6 +40,32 @@ class ThinkQueryBuilder
         }
     }
 
+    /**
+     * 用一段已渲染好的子查询 SQL 构造查询，等价于 TP5 的 Db::table('(select ...) x')。
+     * buildSql() 的返回值正是这种形态，用于把子查询嵌进主查询。
+     */
+    public static function fromSubquery(string $sql): static
+    {
+        $sql = trim($sql);
+        // 去掉 buildSql 自带的最外层括号，Laravel 的 fromSub 会重新加
+        while (str_starts_with($sql, '(') && str_ends_with($sql, ')')) {
+            $sql = trim(substr($sql, 1, -1));
+        }
+
+        $instance = (new \ReflectionClass(static::class))->newInstanceWithoutConstructor();
+        $instance->table = '';
+        $instance->alias = null;
+        $instance->withAttrs = [];
+        $instance->pendingData = [];
+        $instance->fetchSql = false;
+        $instance->tpPage = null;
+        $instance->tpPageRows = null;
+        $instance->tpLimit = null;
+        $instance->tpOffset = null;
+        $instance->query = DB::table(DB::raw('(' . $sql . ')'));
+        return $instance;
+    }
+
     public function getBuilder(): Builder
     {
         return $this->query;
@@ -53,10 +79,30 @@ class ThinkQueryBuilder
             $aliasName = trim($alias);
         }
         $this->alias = $aliasName;
+
+        // 子查询表：from 已经是 DB::raw('(select ...)')，直接补别名，
+        // 不能再拼表名前缀，否则整段 SQL 会被当成表名。
+        if ($this->table === '') {
+            $this->query->from(DB::raw($this->currentFromSql() . ' as `' . $aliasName . '`'));
+            return $this;
+        }
+
         $prefix = DB::connection()->getTablePrefix();
         $rawTable = ($prefix !== '' && !str_starts_with($this->table, $prefix)) ? $prefix . $this->table : $this->table;
         $this->query->from(DB::raw("`{$rawTable}` as `{$aliasName}`"));
         return $this;
+    }
+
+    /**
+     * 取当前 from 子句的原始 SQL 片段（用于子查询补别名）。
+     */
+    protected function currentFromSql(): string
+    {
+        $from = $this->query->from;
+        if ($from instanceof \Illuminate\Database\Query\Expression) {
+            return (string) $from->getValue($this->query->getGrammar());
+        }
+        return (string) $from;
     }
 
     public function field(string|array|bool $field, bool $except = false): static
@@ -361,22 +407,78 @@ class ThinkQueryBuilder
         return $this;
     }
 
-    public function whereTime(string $field, string $op, mixed $range = null): static
+    public function whereTime(string $field, string|array $op, mixed $range = null): static
     {
+        // TP5 允许两种调用形态：
+        //   whereTime('create_time', 'today')            -> 单值，默认 >
+        //   whereTime('create_time', 'between', [s, e])  -> 区间
+        //   whereTime('create_time', [s, e])             -> 区间（省略 op）
+        if (is_array($op)) {
+            $range = $op;
+            $op = 'between';
+        }
+
+        $op = strtolower(trim($op));
+
+        if ($op === 'between' || $op === 'not between') {
+            $bounds = is_array($range) ? array_values($range) : [$range];
+            if (count($bounds) < 2) {
+                return $this;
+            }
+            $from = $this->normalizeTimeBound($bounds[0]);
+            $to = $this->normalizeTimeBound($bounds[1]);
+            $method = $op === 'between' ? 'whereBetween' : 'whereNotBetween';
+            $this->query->{$method}($this->wrapCol($field), [$from, $to]);
+            return $this;
+        }
+
         if ($range === null) {
             $range = $op;
-            $op = '>=';
+            $op = '>';
         }
-        $ts = match (strtolower((string) $range)) {
+
+        if (is_array($range)) {
+            // 兜底：区间但没给 between 关键字
+            $bounds = array_values($range);
+            if (count($bounds) >= 2) {
+                $this->query->whereBetween($this->wrapCol($field), [
+                    $this->normalizeTimeBound($bounds[0]),
+                    $this->normalizeTimeBound($bounds[1]),
+                ]);
+            }
+            return $this;
+        }
+
+        $op = match ($op) {
+            'gt', '>' => '>',
+            'egt', '>=', '>=' => '>=',
+            'lt', '<' => '<',
+            'elt', '<=', '<=' => '<=',
+            '=', 'eq' => '=',
+            default => $op,
+        };
+
+        $this->query->where($this->wrapCol($field), $op, $this->normalizeTimeBound($range));
+        return $this;
+    }
+
+    /**
+     * 把 TP5 的时间表达（today/yesterday/week/month/year/时间戳/日期串）归一化成时间戳。
+     */
+    protected function normalizeTimeBound(mixed $value): int
+    {
+        if (is_int($value) || (is_string($value) && ctype_digit($value))) {
+            return (int) $value;
+        }
+
+        return (int) match (strtolower((string) $value)) {
             'today', 'd' => strtotime('today'),
             'yesterday' => strtotime('yesterday'),
             'week', 'w' => strtotime('monday this week'),
             'month', 'm' => strtotime(date('Y-m-01')),
             'year', 'y' => strtotime(date('Y-01-01')),
-            default => is_numeric($range) ? (int) $range : strtotime((string) $range),
+            default => strtotime((string) $value) ?: 0,
         };
-        $this->query->where($this->wrapCol($field), $op, $ts);
-        return $this;
     }
 
     public function join(string|array $join, string $condition = '', string $type = 'INNER'): static
@@ -449,8 +551,13 @@ class ThinkQueryBuilder
         return $table;
     }
 
-    public function order(string|array $field, ?string $order = null): static
+    public function order(string|array|null $field, ?string $order = null): static
     {
+        // 旧版 ThinkPHP 允许 order(null) / order('')，视为不排序而非报错
+        if ($field === null || $field === '' || (is_array($field) && $field === [])) {
+            return $this;
+        }
+
         if (is_array($field)) {
             foreach ($field as $col => $dir) {
                 if (is_int($col)) {
@@ -522,6 +629,40 @@ class ThinkQueryBuilder
     {
         $this->query->distinct($distinct);
         return $this;
+    }
+
+    /**
+     * 旧版 TP5 的 setField()：直接更新单个字段（等价于 update + where）。
+     * 返回受影响行数，与 TP5 行为一致。
+     */
+    public function setField(string $field, mixed $value): int
+    {
+        return $this->query->update([$field => $value]);
+    }
+
+    /**
+     * 旧版 TP5 的 buildSql()：返回带绑定参数占位替换前的 SQL 片段，
+     * 常用于子查询拼接（如 whereExists / 原生 SQL 嵌入）。
+     * Laravel 的 Query\Builder 没有该方法，这里按 TP5 语义补上——
+     * 返回带反引号标识符、参数已内联的 SELECT 语句。
+     */
+    public function buildSql(): string
+    {
+        $sql = $this->query->toSql();
+        $bindings = $this->query->getBindings();
+
+        foreach ($bindings as $binding) {
+            $value = match (true) {
+                is_null($binding) => 'NULL',
+                is_bool($binding) => $binding ? '1' : '0',
+                is_int($binding), is_float($binding) => (string) $binding,
+                default => "'" . addslashes((string) $binding) . "'",
+            };
+            // 只替换第一个未转义的 ? 占位符
+            $sql = preg_replace('/\?/', $value, $sql, 1);
+        }
+
+        return '(' . $sql . ')';
     }
 
     public function limit(int|string $offset, ?int $length = null): static
@@ -649,6 +790,20 @@ class ThinkQueryBuilder
 
     public function value(string $field, mixed $default = null): mixed
     {
+        // 旧版高频写法：value('FROM_UNIXTIME(create_time,\'%Y\') as year')
+        // 这类裸 SQL 表达式交给 Laravel 的 value() 会被当成列名，这里改用 selectRaw。
+        if (str_contains($field, '(')) {
+            $alias = '_val';
+            if (preg_match('/\s+as\s+([`\w]+)\s*$/i', $field, $m)) {
+                $alias = trim($m[1], '`');
+                $expr = preg_replace('/\s+as\s+[`\w]+\s*$/i', '', $field);
+            } else {
+                $expr = $field;
+            }
+            $row = (array) $this->query->selectRaw($expr . ' as `' . $alias . '`')->first();
+            return $row[$alias] ?? $default;
+        }
+
         if (str_contains($field, '.')) {
             [$tbl, $col] = explode('.', $field, 2);
             $quoted = '`' . trim($tbl, '` ') . '`.`' . trim($col, '` ') . '`';
@@ -661,6 +816,22 @@ class ThinkQueryBuilder
 
     public function column(string|array $field, string $key = ''): array
     {
+        // 裸 SQL 表达式（FROM_UNIXTIME / CONCAT / IF 等）：交给 selectRaw 后取列
+        if (is_string($field) && str_contains($field, '(')) {
+            $alias = null;
+            $expr = $field;
+            if (preg_match('/\s+as\s+([`\w]+)\s*$/i', $field, $m)) {
+                $alias = trim($m[1], '`');
+                $expr = preg_replace('/\s+as\s+[`\w]+\s*$/i', '', $field);
+            }
+            $alias = $alias ?: '_expr';
+            $rows = $this->query->selectRaw($expr . ' as `' . $alias . '`')
+                ->get()
+                ->map(fn ($r) => (array) $r)
+                ->all();
+            return array_column($rows, $alias);
+        }
+
         if (is_string($field) && str_contains($field, ',')) {
             $cols = array_map('trim', explode(',', $field));
             $rows = $this->query->get($cols)->map(fn ($r) => (array) $r)->all();
@@ -697,6 +868,13 @@ class ThinkQueryBuilder
 
     public function count(string $field = '*'): int
     {
+        // TP5 在有 group 时，count() 返回「分组数」而不是做聚合计数。
+        // Laravel 的 count() 会生成 select count(*) ... group by，MySQL 会因为
+        // 聚合与分组并存而报错（且语义不符），这里按 TP5 语义单独处理。
+        if (!empty($this->query->groups)) {
+            return (int) $this->query->get()->count();
+        }
+
         return (int) $this->query->count($field === '*' ? '*' : $this->wrapCol($field));
     }
 

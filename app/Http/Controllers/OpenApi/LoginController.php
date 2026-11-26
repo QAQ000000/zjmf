@@ -108,7 +108,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 		if (\is_profession()) {
 			$plugins = [];
 			$list = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => "oauth", "status" => 1])->order("order", "asc")->select()->toArray();
-			$oauth = array_map("basename", glob(CMF_ROOT . "modules/oauth/*", GLOB_ONLYDIR));
+			$oauth = array_map("basename", glob(plugin_root() . "oauth/*", GLOB_ONLYDIR));
 			$oauth2 = array_map("basename", glob(WEB_ROOT . "plugins/oauth/*", GLOB_ONLYDIR));
 			foreach ($list as $k => $plugin) {
 				if (!$plugin["config"]) {
@@ -121,7 +121,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 				$obj = new $class();
 				$meta = $obj->meta();
 				if (in_array($plugin["name"], $oauth)) {
-					$oauth_img = CMF_ROOT . "modules/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
+					$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 				}
 				if (in_array($plugin["name"], $oauth2)) {
 					$oauth_img = WEB_ROOT . "plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";

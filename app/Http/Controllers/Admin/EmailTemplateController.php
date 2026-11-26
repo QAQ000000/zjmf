@@ -34,11 +34,12 @@ class EmailTemplateController extends AdminBaseController
 	{
 		$modules = ["admin"];
 		$i = 0;
+		$data = [];
 		foreach ($modules as $module) {
 			$all_controller = $this->getController($module);
-			foreach ($all_controller as $controller) {
+			foreach (($all_controller ?: []) as $controller) {
 				$all_action = $this->getAction($module, $controller);
-				foreach ($all_action as $action) {
+				foreach (($all_action ?: []) as $action) {
 					$controller = str_replace("Controller", "", $controller);
 					$data[$i]["module"] = $module;
 					$data[$i]["controller"] = $controller;
@@ -59,29 +60,40 @@ class EmailTemplateController extends AdminBaseController
 				}
 			}
 		}
-		echo "<pre>";
-		print_r($data);
-		echo "</pre>";
+		// 原实现直接 echo 输出，会提前发送响应导致 "headers already sent"，
+		// 且破坏统一 JSON 结构；改走标准响应。
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	private function getController($module)
 	{
 		if (empty($module)) {
 			return null;
 		}
-		$module_path = APP_PATH . "/" . $module . "/controller/";
+
+		// 迁移后控制器统一位于 app/Http/Controllers/{Module}/，
+		// 旧路径 app/{module}/controller/ 已不存在，需按新结构扫描。
+		$moduleMap = [
+			'admin'   => 'Admin',
+			'home'    => 'Home',
+			'api'     => 'Api',
+			'openapi' => 'OpenApi',
+		];
+		$dir = $moduleMap[strtolower((string) $module)] ?? \Illuminate\Support\Str::studly((string) $module);
+		$module_path = app_path("Http/Controllers/{$dir}");
+
 		if (!is_dir($module_path)) {
 			return null;
 		}
-		$module_path .= "/*.php";
-		$ary_files = glob($module_path);
+
+		$ary_files = glob($module_path . "/*.php") ?: [];
+		$files = [];
 		foreach ($ary_files as $file) {
 			if (is_dir($file)) {
 				continue;
-			} else {
-				$files[] = basename($file, ".php");
 			}
+			$files[] = basename($file, ".php");
 		}
-		return $files;
+		return $files ?: null;
 	}
 	protected function getAction($module, $controller)
 	{
@@ -89,7 +101,17 @@ class EmailTemplateController extends AdminBaseController
 			return null;
 		}
 		$customer_functions = [];
-		$file = APP_PATH . $module . "/controller/" . $controller . ".php";
+
+		// 与 getController() 保持一致：按迁移后的目录结构定位控制器文件
+		$moduleMap = [
+			'admin'   => 'Admin',
+			'home'    => 'Home',
+			'api'     => 'Api',
+			'openapi' => 'OpenApi',
+		];
+		$dir = $moduleMap[strtolower((string) $module)] ?? \Illuminate\Support\Str::studly((string) $module);
+		$file = app_path("Http/Controllers/{$dir}/" . basename($controller) . ".php");
+
 		if (file_exists($file)) {
 			$content = file_get_contents($file);
 			preg_match_all("/.*?public.*?function(.*?)\\(.*?\\)/i", $content, $matches);

@@ -406,4 +406,16 @@ class AccountController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => \lang("DELETE FAIL")]);
 		}
 	}
+
+	/**
+	 * @title 流水搜索
+	 * @description 该接口在源系统（ThinkPHP 5.1 版）中即无实现，属于上游死链。
+	 *              迁移时保留路由以保证前端调用不 404，此处返回明确提示而非 500。
+	 * @method 混合
+	 */
+	public function search()
+	{
+		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（流水搜索）"]);
+	}
+
 }

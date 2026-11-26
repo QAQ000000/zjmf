@@ -1069,8 +1069,8 @@ function gateway_list($module = "gateways", $status = 1)
 	$rows = \App\Support\ThinkDbBridge::name("plugin")->field("id,name,title,status,module,url,author_url")->where($where)->withAttr("url", function ($value, $data) {
 		return "upload/pay/" . $data["name"] . ".png";
 	})->withAttr("author_url", function ($value, $data) {
-		if (file_exists(CMF_ROOT . "modules/gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png")) {
-			return base64EncodeImage(CMF_ROOT . "modules/gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png");
+		if (file_exists(plugin_root() . "gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png")) {
+			return base64EncodeImage(plugin_root() . "gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png");
 		} else {
 			return base64EncodeImage(CMF_ROOT . "public/plugins/gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png");
 		}
@@ -5548,20 +5548,20 @@ function deleteUnusedFile()
 	if (file_exists(CMF_ROOT . "public/themes/clientarea/default/apps/appsinner.tpl")) {
 		@unlink(CMF_ROOT . "public/themes/clientarea/default/apps/appsinner.tpl");
 	}
-	if (file_exists(CMF_ROOT . "modules/addons/client_care")) {
-		deletedir(CMF_ROOT . "modules/addons/client_care");
+	if (file_exists(plugin_root() . "addons/client_care")) {
+		deletedir(plugin_root() . "addons/client_care");
 	}
-	if (file_exists(CMF_ROOT . "modules/servers/dcimapp")) {
-		deletedir(CMF_ROOT . "modules/servers/dcimapp");
+	if (file_exists(plugin_root() . "servers/dcimapp")) {
+		deletedir(plugin_root() . "servers/dcimapp");
 	}
-	if (file_exists(CMF_ROOT . "modules/servers/dcimauth")) {
-		deletedir(CMF_ROOT . "modules/servers/dcimauth");
+	if (file_exists(plugin_root() . "servers/dcimauth")) {
+		deletedir(plugin_root() . "servers/dcimauth");
 	}
-	if (file_exists(CMF_ROOT . "modules/servers/zjmfapp")) {
-		deletedir(CMF_ROOT . "modules/servers/zjmfapp");
+	if (file_exists(plugin_root() . "servers/zjmfapp")) {
+		deletedir(plugin_root() . "servers/zjmfapp");
 	}
-	if (file_exists(CMF_ROOT . "modules/servers/zjmfauth")) {
-		deletedir(CMF_ROOT . "modules/servers/zjmfauth");
+	if (file_exists(plugin_root() . "servers/zjmfauth")) {
+		deletedir(plugin_root() . "servers/zjmfauth");
 	}
 	if (file_exists(CMF_ROOT . "app/admin/controller/DcimAuthController.php")) {
 		@unlink(CMF_ROOT . "app/admin/controller/DcimAuthController.php");
@@ -7784,8 +7784,8 @@ function gateway_list_openapi($module = "gateways", $status = 1)
 	$rows = \App\Support\ThinkDbBridge::name("plugin")->field("id,name,title,url,author_url")->where($where)->withAttr("url", function ($value, $data) {
 		return "upload/pay/" . $data["name"] . ".png";
 	})->withAttr("author_url", function ($value, $data) {
-		if (file_exists(CMF_ROOT . "modules/gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png")) {
-			return base64encodeimage(CMF_ROOT . "modules/gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png");
+		if (file_exists(plugin_root() . "gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png")) {
+			return base64encodeimage(plugin_root() . "gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png");
 		} else {
 			return base64encodeimage(CMF_ROOT . "public/plugins/gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png");
 		}
