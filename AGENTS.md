@@ -32,6 +32,12 @@ This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, o
    - When running PHP CLI commands as `root` in local/server environments, ensure `storage/` and `bootstrap/cache/` remain writable by the web server user (`www:www`).
 6. **Legacy Code Integrity**: Avoid modifying `public/plugins/` vendor SDKs unless fixing a verified PHP 8.4 compatibility issue. Keep refactors minimal and scoped to the reported bug or compatibility layer.
 
+## Git Commit Workflow
+
+- 每轮修改完成并通过相应验证后，自动创建本地 Git 提交，无需用户再次要求或确认。
+- 只提交本轮任务相关改动，排除其他任务的改动、部署配置、密钥及调试产物。
+- 推送到远程仓库需用户明确要求。
+
 ## Verification
 
 - Run test suite: `php artisan test`
