@@ -1,7 +1,6 @@
 <?php
 
 use App\Services\PluginManager;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 
 if (!function_exists('cmf_remove_xss')) {
@@ -75,8 +74,11 @@ if (!function_exists('input')) {
 }
 
 if (!function_exists('json')) {
-    function json(mixed $data = [], int $code = 200, array $header = []): JsonResponse
+    function json(mixed $data = [], int $code = 200, array $header = []): mixed
     {
+        if (defined('VIEW_TEMPLATE_RETURN_ARRAY') && VIEW_TEMPLATE_RETURN_ARRAY === true) {
+            return $data;
+        }
         return response()->json($data, $code, $header);
     }
 }
