@@ -13,6 +13,7 @@
 
 ```dotenv
 APP_URL=http://your-domain
+APP_TIMEZONE=Asia/Shanghai
 ADMIN_PATH=admin
 
 DB_PREFIX=shd_
@@ -57,11 +58,28 @@ chmod -R 775 storage bootstrap/cache
 
 ## 5. 定时任务与队列进程
 
-- **系统定时任务**（每分钟调度）：
+- **系统定时任务**（每分钟调度，写入 `www` 用户的 crontab）：
   ```cron
-  * * * * * cd /www/wwwroot/mf/zjmf-laravel13 && php artisan schedule:run >> /dev/null 2>&1
+  * * * * * cd /www/wwwroot/mf/zjmf-laravel13 && /www/server/php/84/bin/php artisan schedule:run >> storage/logs/cron.log 2>&1
   ```
-  也可手动触发：`php artisan zjmf:cron`
+  `routes/console.php` 已注册 `zjmf:cron` 并配置防重叠执行。
+
+- **宝塔直接执行业务任务**：也可使用后台自动任务页给出的 `artisan zjmf:cron` 命令，周期设为**每 15 分钟**并开启宝塔的禁止重复执行。与上述 scheduler 方式选用一种。宝塔以 root 启动 Shell 时，应切换到 `www`：
+  ```bash
+  # 清理宝塔为当前任务生成的 .pl 状态标记，即使 PHP 失败也执行。
+  trap 'rm -f -- "$0.pl"' EXIT
+  /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:cron --no-interaction
+  task_status=$?
+  if [ "$task_status" -ne 0 ]; then
+      echo "ZJMF cron failed (exit $task_status)" >&2
+  fi
+  exit "$task_status"
+  ```
+  PHP 路径应使用站点对应的 PHP 8.4 CLI。迁移后根目录没有 `think` 文件，旧的 `php .../think cron` 和 `think queue:work --daemon` 命令均需替换。宝塔任务尾部的 `Successful` 可能无条件输出，需保留 PHP 的退出码并核对任务日志。
+
+  不能只安排每天执行一次：旧业务包含每小时、每半小时的工作，每日工作还要求在 `cron_day_start_time` 对应整点后的 15 分钟内进入；该小时按应用时区计算。
+
+  默认应用时区与旧版一致为 `Asia/Shanghai`，可用 `APP_TIMEZONE` 覆盖；避免任务日志和每日执行窗口相差八小时。调整时区后，常驻 Worker 需重启才能读取新配置。
 
 - **队列 Worker**（建议使用 Supervisor 常驻运行）：
   ```bash
@@ -70,4 +88,7 @@ chmod -R 775 storage bootstrap/cache
 
   # 主机自动开通队列（单次处理）
   php artisan zjmf:create
+
+  # 营销通知队列（保持旧版队列名，Laravel Worker 默认常驻）
+  php artisan queue:work --queue=SendActivationMarketing --memory=128 --tries=0
   ```

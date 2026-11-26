@@ -76,7 +76,7 @@ class Product
 	public function getDetailCache($pid)
 	{
 		$tmp = cache($this->detail_name . $pid);
-		return json_decode($tmp, true);
+		return json_decode($tmp ?? '', true);
 	}
 	public function updateInfoCache()
 	{
@@ -88,7 +88,7 @@ class Product
 	public function getInfoCache()
 	{
 		$tmp = cache($this->info_name);
-		return json_decode($tmp, true);
+		return json_decode($tmp ?? '', true);
 	}
 	public function deleteInfoCache()
 	{
@@ -107,11 +107,11 @@ class Product
 	}
 	public function getCurrencyRateCache()
 	{
-		$currency_arr = cache("shd_cron_currency_rate");
-		$currency_arr = json_decode($currency_arr, true);
+		$currency_arr = tp_cache("shd_cron_currency_rate");
+		$currency_arr = json_decode($currency_arr ?? '', true);
 		if (empty($currency_arr)) {
 			$currency_arr = getRate("json");
-			cache("shd_cron_currency_rate", json_encode($currency_arr), 86400);
+			tp_cache("shd_cron_currency_rate", json_encode($currency_arr), 86400);
 		}
 		return $currency_arr;
 	}
@@ -857,7 +857,7 @@ class Product
 	public function getListCache()
 	{
 		$list = cache($this->list_name);
-		return json_decode($list, true);
+		return json_decode($list ?? '', true);
 	}
 	public function deleteListCache()
 	{

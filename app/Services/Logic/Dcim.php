@@ -84,7 +84,7 @@ class Dcim
 	}
 	public function formatAccesshash($accesshash)
 	{
-		$accesshash = trim($accesshash);
+		$accesshash = trim($accesshash ?? '');
 		if (!empty($accesshash)) {
 			$accesshash = explode(":", trim($accesshash));
 			unset($accesshash[0]);

@@ -186,8 +186,12 @@ class ZjmfServiceProvider extends ServiceProvider
                 }
             }
         }
-        if (!empty($merged)) {
-            config($merged);
-        }
+        // Export Laravel CLI commands instead of the removed ThinkPHP entrypoint.
+        // PHP_BINDIR also selects the CLI binary when this is booted by PHP-FPM.
+        $console = escapeshellarg(PHP_BINDIR . '/php') . ' ' . escapeshellarg(base_path('artisan'));
+        $merged['cron_command'] = $console . ' zjmf:cron';
+        $merged['marking_cron_command'] = $console . ' queue:work --queue=SendActivationMarketing --memory=128 --tries=0';
+
+        config($merged);
     }
 }

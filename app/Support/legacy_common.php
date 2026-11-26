@@ -843,6 +843,9 @@ function j($data = "", $status = 400, $msg = "")
 }
 function getCurlRequest($url, $refer = "", $timeout = 15)
 {
+	if ($url === null || $url === "") {
+		return false;
+	}
 	$ssl = stripos($url, "https://") === 0 ? true : false;
 	$curlObj = curl_init();
 	$options = [CURLOPT_URL => $url, CURLOPT_RETURNTRANSFER => 1, CURLOPT_FOLLOWLOCATION => 1, CURLOPT_AUTOREFERER => 1, CURLOPT_USERAGENT => "Mozilla/5.0 (compatible; MSIE 5.01; Windows NT 5.0)", CURLOPT_TIMEOUT => $timeout, CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_0, CURLOPT_HTTPHEADER => ["Expect:"], CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4];
@@ -1262,12 +1265,12 @@ function aesPasswordEncode($data)
 	$key = md5("shundai");
 	$v = substr($key, 0, 8);
 	// Equal EDE3 keys reproduce legacy DES-CBC without OpenSSL's legacy provider.
-	$result = openssl_encrypt($data, "DES-EDE3-CBC", str_repeat($v, 3), OPENSSL_RAW_DATA, $v);
+	$result = openssl_encrypt($data ?? "", "DES-EDE3-CBC", str_repeat($v, 3), OPENSSL_RAW_DATA, $v);
 	return base64_encode($result);
 }
 function aesPasswordDecode($data)
 {
-	$data = base64_decode($data);
+	$data = base64_decode($data ?? "");
 	$key = md5("shundai");
 	$v = substr($key, 0, 8);
 	$result = openssl_decrypt($data, "DES-EDE3-CBC", str_repeat($v, 3), OPENSSL_RAW_DATA, $v);
@@ -5484,7 +5487,8 @@ function sendmsglimit($phone)
 }
 function getRate($method)
 {
-	$rawFeed = getcurlrequest(config("app.getRateUrl." . $method));
+	$url = config("app.getRateUrl." . $method) ?? config("getRateUrl." . $method);
+	$rawFeed = getcurlrequest($url);
 	if ($method == "xml") {
 		$rawFeed = explode("\n", $rawFeed);
 		$exchangeRates = [];
