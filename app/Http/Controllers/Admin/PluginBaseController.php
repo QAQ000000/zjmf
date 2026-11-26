@@ -23,7 +23,7 @@ class PluginBaseController extends BaseController
 	{
 		sessionInit();
 		$this->app = \think\Container::get("app");
-		$this->request = $this->app["request"];
+		$this->request = new \think\Request($this->app["request"]);
 		$this->getPlugin();
 		$this->view = $this->plugin->getView();
 		$siteInfo = cmf_get_site_info();

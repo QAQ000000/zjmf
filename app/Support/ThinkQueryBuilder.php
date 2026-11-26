@@ -169,6 +169,15 @@ class ThinkQueryBuilder
             if (trim($field) === '') {
                 return $this;
             }
+            if (is_array($op) && preg_match('/^[a-zA-Z_][a-zA-Z0-9_.|]*$/', $field)) {
+                // TP5 supports several comparisons on the same field.
+                foreach ([$op, $condition] as $comparison) {
+                    if (is_array($comparison)) {
+                        $this->applyWhere($field, (string) $comparison[0], $comparison[1] ?? null);
+                    }
+                }
+                return $this;
+            }
             if (is_array($op) && $condition === null) {
                 $sql = $field;
                 $bindings = [];
@@ -210,7 +219,17 @@ class ThinkQueryBuilder
         if (is_array($field)) {
             $this->query->orWhere(function (Builder $sub) use ($field) {
                 $wrapper = new static($this->table, $sub);
-                $wrapper->where($field);
+                foreach ($field as $key => $value) {
+                    if (is_int($key) && is_array($value)) {
+                        $wrapper->whereOr($value[0], $value[1] ?? '=', $value[2] ?? null);
+                    } elseif (is_string($key)) {
+                        if (is_array($value) && isset($value[0])) {
+                            $wrapper->applyWhere($key, (string) $value[0], $value[1] ?? null, 'or');
+                        } else {
+                            $sub->orWhere($wrapper->wrapCol($key), '=', $value);
+                        }
+                    }
+                }
             });
             return $this;
         }

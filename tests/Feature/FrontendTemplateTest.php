@@ -139,6 +139,90 @@ class FrontendTemplateTest extends TestCase
         ]));
     }
 
+    public function test_cached_templates_and_includes_read_the_current_request_context(): void
+    {
+        file_put_contents($this->fixtures . '/context.tpl', '{$Think.get.page}|{$Think.post.message}|{$Think.request.message}');
+        $file = $this->fixtures . '/page.tpl';
+        file_put_contents($file, '{include file="context.tpl"}');
+        $view = new View();
+
+        $this->app->instance('request', Request::create('/clientarea?page=2', 'POST', ['message' => 'first']));
+        $this->assertSame('2|first|first', $view->fetch($file));
+        $this->app->instance('request', Request::create('/clientarea?page=3', 'POST', ['message' => 'second']));
+        $this->assertSame('3|second|second', $view->fetch($file));
+    }
+
+    public function test_cart_fields_and_status_labels_support_dynamic_array_paths_and_ternaries(): void
+    {
+        $file = $this->fixtures . '/config.tpl';
+        file_put_contents($file, <<<'TPL'
+            <input value="{$CartConfig.config_options[$option.id]}" qty_stage="{$option.qty_stage == 0 ? 1 : $option.qty_stage}">|{$Lang['domainstatus_select_'.strtolower($list.domainstatus)]}|{$Register[login_register_custom_require_list][$custom.name]}|{$_fields[$list['id']]}|{$groups.second.0.id}|{$missing.key}
+            TPL);
+
+        $this->assertSame('<input value="4" qty_stage="1">|运行中|必填|自定义值|12|', (new View())->fetch($file, [
+            'CartConfig' => ['config_options' => [9 => 4]],
+            'option' => ['id' => 9, 'qty_stage' => 0],
+            'Lang' => ['domainstatus_select_active' => '运行中'],
+            'list' => ['id' => 7, 'domainstatus' => 'Active'],
+            'Register' => ['login_register_custom_require_list' => ['company' => '必填']],
+            'custom' => ['name' => 'company'],
+            '_fields' => [7 => '自定义值'],
+            'groups' => ['second' => [['id' => 12]]],
+        ]));
+    }
+
+    public function test_filters_handle_dates_defaults_counts_and_explicit_argument_positions(): void
+    {
+        $file = $this->fixtures . '/filters.tpl';
+        file_put_contents($file, <<<'TPL'
+            {$timestamp|date="Y-m-d H:i"}|{$formatted|date='Y-m-d'}|{$rows|count}|{$unsetRows|count}|{$empty|default="默认分组"}|{$zero|default="默认分组"}|{$label|strtolower}|{$label|substr=###,0,1|upper}|{$html|raw}|{$missingProfile.name|substr=0,1|upper}
+            TPL);
+
+        $this->assertSame('2026-01-02 03:04|2026-01-02|2|0|默认分组|0|ubuntu|U|<b>hello</b>|', (new View())->fetch($file, [
+            'timestamp' => strtotime('2026-01-02 03:04:00'),
+            'formatted' => '2026-01-02 03:04:00',
+            'rows' => ['a', 'b'],
+            'empty' => '',
+            'zero' => 0,
+            'label' => 'Ubuntu',
+            'html' => '<b>hello</b>',
+        ]));
+    }
+
+    public function test_logical_operators_and_quoted_literals_are_preserved_in_expressions(): void
+    {
+        $file = $this->fixtures . '/expressions.tpl';
+        file_put_contents($file, <<<'TPL'
+            {$Verified.certifi_message.type == 'certifi_person' || $Think.get.status == 'closed' ? $Lang.personal_certification : $Lang.enterprise_certification}|{$ViewTicket.feedback_request == '0'?none:flex}|{$enabled ? 'literal?none:flex|$user.name' : 'other'}|{$empty|default='a|b'}|{if isset($Register[login_register_custom_require_list][$custom.name])}required{/if}|{php}$literal = '{$untouched.value}'; echo $literal;{/php}|<script>toastr.error(`请输入${$(_this).attr('qty_stage')}的倍数`);</script>
+            TPL);
+        $this->app->instance('request', Request::create('/verified?status=closed'));
+
+        $this->assertSame('个人|none|literal?none:flex|$user.name|a|b|required|{$untouched.value}|<script>toastr.error(`请输入${$(_this).attr(\'qty_stage\')}的倍数`);</script>', (new View())->fetch($file, [
+            'Verified' => ['certifi_message' => ['type' => 'certifi_business']],
+            'Lang' => ['personal_certification' => '个人', 'enterprise_certification' => '企业'],
+            'ViewTicket' => ['feedback_request' => '0'],
+            'enabled' => true,
+            'empty' => null,
+            'Register' => ['login_register_custom_require_list' => ['company' => true]],
+            'custom' => ['name' => 'company'],
+        ]));
+    }
+
+    public function test_assignments_and_nullable_loops_support_nested_paths_and_iterators(): void
+    {
+        $file = $this->fixtures . '/loops.tpl';
+        file_put_contents($file, <<<'TPL'
+            {assign name="selected" value="1" /}{assign name="rows" value="$CartConfig.option" /}{$selected}|{foreach $missing as $row}unexpected{/foreach}{foreach $CartConfig.missing as $row}unexpected{/foreach}{foreach name="CartConfig.option" item="row" key="key"}{$key}:{$row.name};{/foreach}|{volist name="CartConfig.option" id="row"}{$row.name};{/volist}|{foreach $rows as $row}{$row.name};{/foreach}|{if($load_css='selected.css')}{$load_css}{/if}
+            TPL);
+
+        $this->assertSame('1|a:Linux;b:Windows;|Linux;Windows;|Linux;Windows;|selected.css', (new View())->fetch($file, [
+            'CartConfig' => ['option' => new \ArrayObject([
+                'a' => ['name' => 'Linux'],
+                'b' => ['name' => 'Windows'],
+            ])],
+        ]));
+    }
+
     public function test_template_errors_are_reported_without_leaking_an_output_buffer(): void
     {
         $file = $this->fixtures . '/broken.tpl';

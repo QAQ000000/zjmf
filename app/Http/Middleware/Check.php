@@ -120,6 +120,14 @@ class Check
         return ['status' => 405, 'msg' => '请登陆后再试'];
     }
 
+    public function checkTokenDownloads(array $headers): array
+    {
+        $downloadRequest = request()->duplicate();
+        $downloadRequest->headers->set('authorization', (string) ($headers['authorization'] ?? ''));
+
+        return $this->checkToken($downloadRequest);
+    }
+
     protected function verifyJwt(string $jwt): array
     {
         $key = (string) (config('zjmf.jwt_key') ?: config('jwtkey', 'op8FhjzGHRUaPsOXLdu24CmD90EJ3l00'));

@@ -682,7 +682,7 @@ class UserController extends CommonController
 		$mobile = $data["phone"];
 		$id = $this->request->uid;
 		$clientsModel = new \app\home\model\ClientsModel();
-		$res = $clientsModel->where("phonenumber", $data["phone"])->cache("bind_phone", 300)->find();
+		$res = $clientsModel->where("phonenumber", $data["phone"])->find();
 		if (!empty($res)) {
 			if ($res["id"] != $id) {
 				return jsons(["status" => 400, "msg" => "该手机号已被他人绑定，请检查"]);
@@ -1139,13 +1139,13 @@ class UserController extends CommonController
 		unset($data["code"]);
 		unset($data["captcha"]);
 		$clientsModel = new \app\home\model\ClientsModel();
-		$res = $clientsModel->cache("bind_email")->find($id);
+		$res = $clientsModel->where("id", $id)->find();
 		$msg = "绑定成功";
 		if ($res["email"]) {
 			$msg = "修改邮箱成功";
 		}
 		$data["id"] = $id;
-		$log = $clientsModel->cache("bind_email")->update($data);
+		$log = $clientsModel->where("id", $id)->update($data);
 		if (!$log) {
 			return json(["status" => 400, "msg" => "绑定出错啦"]);
 		}

@@ -53,14 +53,14 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("pay", [App\Http\Controllers\Home\ViewClientsController::class, 'pay']);
     Route::get("verify", [App\Http\Controllers\Home\ViewClientsController::class, 'verify']);
     Route::get("news", [App\Http\Controllers\Home\ViewClientsController::class, 'news']);
-    Route::get("newslist", [App\Http\Controllers\Home\ViewClientsController::class, 'newsList']);
+    Route::get("newslist", [App\Http\Controllers\Home\ViewClientsController::class, 'news']);
     Route::get("newsview", [App\Http\Controllers\Home\ViewClientsController::class, 'newsview']);
     Route::get("knowledgebase", [App\Http\Controllers\Home\ViewClientsController::class, 'knowledgebase']);
     Route::get("knowledgebase/{alias}", [App\Http\Controllers\Home\ViewClientsController::class, 'knowledgebase']);
-    Route::get("knowledgebaselist", [App\Http\Controllers\Home\ViewClientsController::class, 'knowledgebaselist']);
+    Route::get("knowledgebaselist", [App\Http\Controllers\Home\ViewClientsController::class, 'knowledgebase']);
     Route::get("knowledgebaseview", [App\Http\Controllers\Home\ViewClientsController::class, 'knowledgebaseview']);
     Route::get("downloads", [App\Http\Controllers\Home\ViewClientsController::class, 'downloads']);
-    Route::get("creditlimit", [App\Http\Controllers\Home\ViewClientsController::class, 'creditlimit']);
+    Route::get("creditlimit", [App\Http\Controllers\Home\ViewClientsController::class, 'credit']);
     Route::get("apimanage", [App\Http\Controllers\Home\ViewClientsController::class, 'apimanage']);
     Route::get("contracthost", [App\Http\Controllers\Home\ViewClientsController::class, 'contractHost']);
     Route::get("contract", [App\Http\Controllers\Home\ViewClientsController::class, 'contract']);

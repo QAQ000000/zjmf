@@ -46,6 +46,12 @@ class View
     public function fetch(string $template = '', array $vars = [], array $config = []): string
     {
         $merged = array_merge($this->data, $vars);
+        $request = request();
+        $merged['Think'] = [
+            'get' => $request->query(),
+            'post' => $request->post(),
+            'request' => (new Request($request))->param(),
+        ];
         $tplFile = $this->resolveTemplatePath($template);
         if ($tplFile !== null) {
             $options = array_merge($this->config, $config);
@@ -144,7 +150,7 @@ class View
         if (!is_dir($cacheDir)) {
             @mkdir($cacheDir, 0775, true);
         }
-        $compiledPath = $cacheDir . '/tp_' . md5('v8|' . $filePath . '|' . filemtime($filePath) . $layoutVersion) . '.php';
+        $compiledPath = $cacheDir . '/tp_' . md5('v9|' . $filePath . '|' . filemtime($filePath) . $layoutVersion) . '.php';
         if (!is_file($compiledPath)) {
             file_put_contents($compiledPath, $this->compileThinkTags($raw));
         }
@@ -196,6 +202,135 @@ class View
         return strtr($output, $replacements);
     }
 
+    /** Convert legacy dot paths while leaving quoted PHP strings untouched. */
+    protected function convertExpression(string $expr): string
+    {
+        $result = '';
+        $length = strlen($expr);
+        for ($i = 0; $i < $length;) {
+            if ($expr[$i] === '"' || $expr[$i] === "'") {
+                $quote = $expr[$i];
+                $start = $i++;
+                while ($i < $length) {
+                    if ($expr[$i] === '\\') {
+                        $i += 2;
+                    } elseif ($expr[$i++] === $quote) {
+                        break;
+                    }
+                }
+                $result .= substr($expr, $start, $i - $start);
+                continue;
+            }
+            if ($expr[$i] !== '$' || !preg_match('/\G\$[A-Za-z_]\w*/A', $expr, $match, 0, $i)) {
+                $result .= $expr[$i++];
+                continue;
+            }
+            $start = $i;
+            $access = $match[0];
+            $i += strlen($match[0]);
+            $hasPath = false;
+            while ($i < $length) {
+                if (preg_match('/\G\.([A-Za-z0-9_]+)/A', $expr, $part, 0, $i)) {
+                    $access .= '[' . var_export($part[1], true) . ']';
+                    $i += strlen($part[0]);
+                    $hasPath = true;
+                } elseif ($expr[$i] === '[') {
+                    $indexStart = ++$i;
+                    $depth = 1;
+                    $quote = null;
+                    while ($i < $length && $depth > 0) {
+                        $char = $expr[$i];
+                        if ($quote !== null) {
+                            if ($char === '\\') {
+                                $i += 2;
+                                continue;
+                            }
+                            if ($char === $quote) $quote = null;
+                        } elseif ($char === '"' || $char === "'") {
+                            $quote = $char;
+                        } elseif ($char === '[') {
+                            $depth++;
+                        } elseif ($char === ']') {
+                            $depth--;
+                        }
+                        $i++;
+                    }
+                    $index = substr($expr, $indexStart, $i - $indexStart - 1);
+                    // TP5 also accepts $row[unquoted_key].
+                    $access .= '[' . (preg_match('/^[A-Za-z_]\w*$/', trim($index))
+                        ? var_export(trim($index), true)
+                        : $this->convertExpression($index)) . ']';
+                    $hasPath = true;
+                } else {
+                    break;
+                }
+            }
+            $before = substr($expr, 0, $start);
+            $isSetCheck = preg_match('/\b(?:isset|empty|unset)\s*\([^)]*$/i', $before);
+            $result .= $hasPath && !$isSetCheck ? '(' . $access . ' ?? null)' : $access;
+        }
+        return $result;
+    }
+
+    /** Split filters only at top level; || and quoted separators are PHP data. */
+    protected function splitFilters(string $expr): array
+    {
+        $parts = [];
+        $start = 0;
+        $depth = 0;
+        $quote = null;
+        $length = strlen($expr);
+        for ($i = 0; $i < $length; $i++) {
+            $char = $expr[$i];
+            if ($quote !== null) {
+                if ($char === '\\') $i++;
+                elseif ($char === $quote) $quote = null;
+                continue;
+            }
+            if ($char === '"' || $char === "'") $quote = $char;
+            elseif ($char === '(' || $char === '[') $depth++;
+            elseif ($char === ')' || $char === ']') $depth--;
+            elseif ($char === '|' && $depth === 0 && ($expr[$i - 1] ?? '') !== '|' && ($expr[$i + 1] ?? '') !== '|') {
+                $parts[] = trim(substr($expr, $start, $i - $start));
+                $start = $i + 1;
+            }
+        }
+        $parts[] = trim(substr($expr, $start));
+        return $parts;
+    }
+
+    protected function compileOutputExpression(string $source): string
+    {
+        $parts = $this->splitFilters($source);
+        $expr = $this->convertExpression(array_shift($parts));
+        // Legacy templates use bare strings in CSS ternaries, e.g. ?none:flex.
+        $expr = preg_replace_callback(<<<'REGEX'
+            /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<=[?:])\s*([A-Za-z_]\w*)(?=\s*(?::|$))/s
+            REGEX, static function ($match) {
+                return !isset($match[1]) || in_array(strtolower($match[1]), ['true', 'false', 'null'], true) || defined($match[1])
+                    ? $match[0] : var_export($match[1], true);
+            }, $expr);
+        $expr = '(' . $expr . ' ?? null)';
+        foreach ($parts as $filter) {
+            if (!preg_match('/^([A-Za-z_]\w*)(?:\s*=\s*(.*))?$/s', $filter, $match)) {
+                throw new \InvalidArgumentException('Invalid template filter: ' . $filter);
+            }
+            $name = strtolower($match[1]);
+            $args = isset($match[2]) ? $this->convertExpression($match[2]) : '';
+            $argument = $name === 'substr' ? '(string)' . $expr : $expr;
+            $expr = match ($name) {
+                'raw' => $expr,
+                'upper' => 'strtoupper((string)' . $expr . ')',
+                'lower', 'strtolower' => 'strtolower((string)' . $expr . ')',
+                'date' => 'date(' . ($args !== '' ? $args : "'Y-m-d H:i:s'") . ', is_numeric(' . $expr . ') ? (int)' . $expr . ' : (int)strtotime((string)' . $expr . '))',
+                'default' => '(' . $expr . ' !== null && ' . $expr . " !== '' ? " . $expr . ' : ' . $args . ')',
+                'count' => '(is_countable(' . $expr . ') ? count(' . $expr . ') : count((array)' . $expr . '))',
+                default => $match[1] . '(' . (str_contains($args, '###') ? str_replace('###', $argument, $args) : $argument . ($args !== '' ? ', ' . $args : '')) . ')',
+            };
+        }
+        return $expr;
+    }
+
     protected function compileThinkTags(string $tpl): string
     {
         $literals = [];
@@ -215,22 +350,13 @@ class View
         }, $tpl);
 
         $tpl = preg_replace('/\{\/\/.*?\}/', '', $tpl);
-        $tpl = preg_replace('/\{php\}(.*?)\{\/php\}/is', '<?php $1 ?>', $tpl);
+        $tpl = preg_replace_callback('/\{php\}(.*?)\{\/php\}/is', function ($m) use (&$literals) {
+            $key = '__TP_LITERAL_' . count($literals) . '__';
+            $literals[$key] = '<?php ' . $m[1] . ' ?>';
+            return $key;
+        }, $tpl);
 
-        $convertExpr = static function (string $expr): string {
-            return preg_replace_callback('/\$([a-zA-Z_][a-zA-Z0-9_]*)((?:\.[a-zA-Z0-9_]+)+)/', function ($m) use ($expr) {
-                $parts = explode('.', ltrim($m[2][0], '.'));
-                $access = '$' . $m[1][0];
-                foreach ($parts as $p) {
-                    $access .= "['" . $p . "']";
-                }
-                $before = substr($expr, 0, $m[0][1]);
-                if (preg_match('/\b(?:isset|empty|unset)\s*\([^)]*$/i', $before)) {
-                    return $access;
-                }
-                return '(' . $access . ' ?? null)';
-            }, $expr, -1, $count, PREG_OFFSET_CAPTURE);
-        };
+        $convertExpr = fn (string $expr): string => $this->convertExpression($expr);
 
         $condition = static function (string $expr) use ($convertExpr): string {
             $expr = rtrim(trim($expr), '/');
@@ -238,7 +364,7 @@ class View
                 $expr = $match[2];
             }
             // Legacy include attributes also occur in expressions, e.g. [positon]=='top'.
-            $expr = preg_replace_callback('/(["\'])\[([a-zA-Z_]\w*)\]\1|\[([a-zA-Z_]\w*)\]/', static function ($match) {
+            $expr = preg_replace_callback('/(["\'])\[([a-zA-Z_]\w*)\]\1|(?<![\w$\]])\[([a-zA-Z_]\w*)\]/', static function ($match) {
                 $key = $match[2] !== '' ? $match[2] : $match[3];
                 $fallback = $match[2] !== '' ? var_export('[' . $key . ']', true) : 'null';
                 return '($__includeAttrs[' . var_export($key, true) . '] ?? ' . $fallback . ')';
@@ -250,54 +376,51 @@ class View
         $tpl = preg_replace('/\{else\s*\/?\}/is', '<?php else: ?>', $tpl);
         $tpl = preg_replace('/\{\/if\}/is', '<?php endif; ?>', $tpl);
 
+        $tpl = preg_replace_callback('/\{assign\b\s+([^}]+)\}/is', function ($m) use ($convertExpr) {
+            preg_match('/name\s*=\s*(["\'])(.*?)\1/s', $m[1], $name);
+            preg_match('/value\s*=\s*(["\'])(.*?)\1/s', $m[1], $value);
+            if (!isset($name[2], $value[2]) || !preg_match('/^[A-Za-z_]\w*$/', $name[2])) {
+                throw new \InvalidArgumentException('Invalid template assignment');
+            }
+            $expr = str_starts_with($value[2], '$') ? $convertExpr($value[2]) : var_export($value[2], true);
+            return '<?php $' . $name[2] . ' = ' . $expr . '; ?>';
+        }, $tpl);
+
         // {foreach $list as $k=>$v} or {foreach name="list" item="v" key="k"}
         $tpl = preg_replace_callback('/\{foreach\b\s*([^}]+)\}/is', function ($m) use ($convertExpr) {
             $inner = trim($m[1]);
             if (preg_match('/name\s*=\s*["\']([^"\']+)["\']/', $inner, $nm)) {
-                $arr = '$' . ltrim($nm[1], '$');
+                $arr = $convertExpr('$' . ltrim($nm[1], '$'));
                 $item = preg_match('/item\s*=\s*["\']([^"\']+)["\']/', $inner, $im) ? '$' . ltrim($im[1], '$') : '$vo';
                 $key = preg_match('/key\s*=\s*["\']([^"\']+)["\']/', $inner, $km) ? '$' . ltrim($km[1], '$') . ' => ' : '';
-                return "<?php foreach((array)({$arr} ?? []) as {$key}{$item}): ?>";
+                return "<?php foreach(({$arr} ?? []) as {$key}{$item}): ?>";
             }
             $inner = preg_replace('/^:/', '', $inner);
             if (substr_count($inner, ')') > substr_count($inner, '(') && str_ends_with($inner, ')')) {
                 $inner = substr($inner, 0, -1);
             }
-            return '<?php foreach(' . $convertExpr($inner) . '): ?>';
+            if (!preg_match('/^(.*?)\s+as\s+(.+)$/is', $inner, $parts)) {
+                throw new \InvalidArgumentException('Invalid template foreach: ' . $inner);
+            }
+            return '<?php foreach((' . $convertExpr($parts[1]) . ' ?? []) as ' . $parts[2] . '): ?>';
         }, $tpl);
         $tpl = preg_replace('/\{\/foreach\}/is', '<?php endforeach; ?>', $tpl);
 
         // {volist name="..." id="..."}
-        $tpl = preg_replace_callback('/\{volist\s+([^}]+)\}/is', function ($m) {
+        $tpl = preg_replace_callback('/\{volist\s+([^}]+)\}/is', function ($m) use ($convertExpr) {
             $inner = $m[1];
-            $name = preg_match('/name\s*=\s*["\']([^"\']+)["\']/', $inner, $nm) ? '$' . ltrim($nm[1], '$') : '[]';
+            $name = preg_match('/name\s*=\s*["\']([^"\']+)["\']/', $inner, $nm) ? $convertExpr('$' . ltrim($nm[1], '$')) : '[]';
             $id = preg_match('/id\s*=\s*["\']([^"\']+)["\']/', $inner, $im) ? '$' . ltrim($im[1], '$') : '$vo';
             $key = preg_match('/key\s*=\s*["\']([^"\']+)["\']/', $inner, $km) ? '$' . ltrim($km[1], '$') : '$key';
-            return "<?php foreach((array)({$name} ?? []) as {$key} => {$id}): ?>";
+            return "<?php foreach(({$name} ?? []) as {$key} => {$id}): ?>";
         }, $tpl);
         $tpl = preg_replace('/\{\/volist\}/is', '<?php endforeach; ?>', $tpl);
 
         // {:func(...)}
         $tpl = preg_replace_callback('/\{:([^}]+)\}/', fn ($m) => '<?= ' . $convertExpr($m[1]) . ' ?>', $tpl);
 
-        // Avatar initials and masked phone numbers in the clientarea templates.
-        $tpl = preg_replace_callback('/\{(\$[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)*)\|substr=(-?\d+)(?:,(-?\d+))?(\|upper)?\}/', function ($m) use ($convertExpr) {
-            $expr = 'substr((string)(' . $convertExpr($m[1]) . '), ' . $m[2];
-            if (isset($m[3]) && $m[3] !== '') {
-                $expr .= ', ' . $m[3];
-            }
-            $expr .= ')';
-            if (!empty($m[4])) {
-                $expr = 'strtoupper(' . $expr . ')';
-            }
-            return '<?= ' . $expr . ' ?>';
-        }, $tpl);
-
-        // {$var} and {$var.key}
-        $tpl = preg_replace_callback('/\{(\$[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)*)(?:\|raw)?\}/', function ($m) use ($convertExpr) {
-            $expr = $convertExpr($m[1]);
-            return '<?= ' . $expr . ' ?? "" ?>';
-        }, $tpl);
+        // Expressions, indexed values and chained TP5 filters.
+        $tpl = preg_replace_callback('/\{(\$[A-Za-z_][^{}]*)\}/', fn ($m) => '<?= ' . $this->compileOutputExpression($m[1]) . ' ?? "" ?>', $tpl);
 
         foreach ($literals as $k => $v) {
             $tpl = str_replace($k, $v, $tpl);

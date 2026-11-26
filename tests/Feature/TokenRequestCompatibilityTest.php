@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\Check;
+use App\Http\Controllers\Home\DownController;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -89,6 +90,7 @@ class TokenRequestCompatibilityTest extends TestCase
             $this->app->instance('request', $request);
             $input = $legacy ? new ThinkRequest($request) : $request;
             $this->assertSame(405, $check->checkToken($input)['status']);
+            $this->assertSame(405, $check->checkTokenDownloads([])['status']);
 
             $request->headers->set('Authorization', 'JWT ' . $valid);
             Cache::put('client_user_login_token_' . $valid, 7);
@@ -96,13 +98,57 @@ class TokenRequestCompatibilityTest extends TestCase
             $this->assertSame(1001, $result['status']);
             $this->assertSame(7, $result['id']);
             $this->assertSame('token-test', $result['username']);
+            $this->assertSame(7, $check->checkTokenDownloads(['authorization' => 'JWT ' . $valid])['id']);
 
             Cache::forget('client_user_login_token_' . $valid);
             $this->assertSame(405, $check->checkToken($input)['status']);
+            $this->assertSame(405, $check->checkTokenDownloads(['authorization' => 'JWT ' . $valid])['status']);
 
             $request->headers->set('Authorization', 'JWT ' . $invalid);
             Cache::put('client_user_login_token_' . $invalid, 7);
             $this->assertSame(1002, $check->checkToken($input)['status']);
+            $this->assertSame(1002, $check->checkTokenDownloads(['authorization' => 'JWT ' . $invalid])['status']);
         }
+    }
+
+    public function test_download_preview_keeps_public_files_available_and_requires_login_for_private_files(): void
+    {
+        Schema::create('configuration', function (Blueprint $table) {
+            $table->string('setting');
+            $table->string('value');
+        });
+        DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'token_test_cookie']);
+        Schema::create('downloads', function (Blueprint $table) {
+            $table->integer('id');
+            $table->integer('clientsonly');
+            $table->integer('productdownload');
+        });
+        DB::table('downloads')->insert([
+            ['id' => 1, 'clientsonly' => 0, 'productdownload' => 0],
+            ['id' => 2, 'clientsonly' => 1, 'productdownload' => 0],
+        ]);
+
+        foreach ([1 => 200, 2 => 406] as $id => $expectedStatus) {
+            $request = Request::create('/download/product_file', 'GET', ['id' => $id, 'type' => 1]);
+            $this->app->instance('request', $request);
+            $result = (new DownController())->productFile(new ThinkRequest($request));
+            $data = $result instanceof \Illuminate\Http\JsonResponse ? $result->getData(true) : $result;
+            $this->assertSame($expectedStatus, $data['status']);
+            if ($id === 2) {
+                $this->assertSame('请先登录再下载', $data['msg']);
+            }
+        }
+
+        config(['zjmf.jwt_key' => str_repeat('test', 8)]);
+        $token = JWT::encode([
+            'userinfo' => ['id' => 7, 'username' => 'download-test'],
+            'nbf' => time() - 10, 'exp' => time() + 600, 'ip' => '127.0.0.1',
+        ], config('zjmf.jwt_key'), 'HS256');
+        Cache::put('client_user_login_token_' . $token, 7);
+        $request = Request::create('/download/product_file', 'GET', ['id' => 2, 'type' => 1, 'jwt' => $token]);
+        $this->app->instance('request', $request);
+        $result = (new DownController())->productFile(new ThinkRequest($request));
+        $data = $result instanceof \Illuminate\Http\JsonResponse ? $result->getData(true) : $result;
+        $this->assertSame(200, $data['status']);
     }
 }

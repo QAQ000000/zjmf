@@ -845,8 +845,9 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function news(\think\Request $request)
 	{
-		if (trim($request->alias)) {
-			$model = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("alias", trim($request->alias))->find();
+		$alias = trim((string) $request->alias);
+		if ($alias !== "") {
+			$model = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("alias", $alias)->find();
 			$request->cate = $model ? $model["id"] : $request->cate;
 		}
 		$param = $request->param();
@@ -895,8 +896,9 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function knowledgebase(\think\Request $request)
 	{
-		if (trim($request->alias)) {
-			$model = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("alias", trim($request->alias))->find();
+		$alias = trim((string) $request->alias);
+		if ($alias !== "") {
+			$model = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("alias", $alias)->find();
 			$request->cate = $model ? $model["id"] : $request->cate;
 		}
 		$param = $request->param();
@@ -1483,7 +1485,7 @@ class ViewClientsController extends ViewBaseController
 		$request->page = $page;
 		$request->limit = $limit;
 		$request->orderby = $orderby;
-		$request->sort = $sort;
+		$request->sort = $sorting;
 		$CreditLimt = controller("CreditLimit");
 		$index = $CreditLimt->index();
 		$userInvoice = $CreditLimt->userInvoice();

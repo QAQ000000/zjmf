@@ -42,8 +42,8 @@ class PluginHomeBaseController extends \App\Http\Controllers\Admin\PluginBaseCon
 		}
 		$template = $tplName = "/clientarea" . $template;
 		$setting["Setting"] = $this->ViewModel->setting();
-		$User = new UserController();
-		$data["Userinfo"] = $User->index(request());
+		$User = controller("User");
+		$data["Userinfo"] = $User->index(new \think\Request(request()));
 		if (count($data["Userinfo"]["second_verify_action_home"]) > 0) {
 			$getSecondVerifyPage = $User->getSecondVerifyPage();
 			$data["AllowType"] = $getSecondVerifyPage["data"]["allow_type"];

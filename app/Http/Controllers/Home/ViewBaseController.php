@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Home;
 class ViewBaseController extends CommonController
 {
 	public $data = [];
+	public $ViewModel;
 	public function __construct()
 	{
 		sessionInit();
@@ -22,7 +23,7 @@ class ViewBaseController extends CommonController
 				}
 				header("location:" . configuration("main_tenance_mode_url"));
 			} else {
-				throw new \app\server\MaintainExctption([200, configuration("main_tenance_mode_message") ?: "维护中……"]);
+				throw new \App\Server\MaintainException(configuration("main_tenance_mode_message") ?: "维护中……", 503);
 			}
 			exit;
 		}
