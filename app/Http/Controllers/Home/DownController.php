@@ -27,7 +27,7 @@ class DownController extends CommonController
 			$header["authorization"] = "JWT " . $jwt;
 		}
 		$type = $request->type;
-		$check = new \app\http\middleware\Check();
+		$check = new \App\Http\Middleware\Check();
 		$res = $check->checkTokenDownloads($header);
 		if ($res["status"] < 1000) {
 			$uid = 0;
@@ -266,7 +266,7 @@ class DownController extends CommonController
 			$jwt = $request->jwt;
 			$header["authorization"] = "JWT " . $jwt;
 		}
-		$check = new \app\http\middleware\Check();
+		$check = new \App\Http\Middleware\Check();
 		$res = $check->checkTokenDownloads($header);
 		if ($res["status"] < 1000) {
 			$uid = 0;
@@ -305,7 +305,7 @@ class DownController extends CommonController
 			$jwt = $request->jwt;
 			$header["authorization"] = "JWT " . $jwt;
 		}
-		$check = new \app\http\middleware\Check();
+		$check = new \App\Http\Middleware\Check();
 		$res = $check->checkTokenDownloads($header);
 		if ($res["status"] < 1000) {
 			$uid = 0;
@@ -402,14 +402,14 @@ class DownController extends CommonController
 	{
 		$param = $request->param();
 		$cate_id = $param["cate_id"] ? intval($param["cate_id"]) : 0;
-		$check = new \app\http\middleware\Check();
+		$check = new \App\Http\Middleware\Check();
 		$res = $check->checkToken($request);
 		if ($res["status"] < 1000) {
 			$uid = 0;
 		} else {
 			$uid = $res["id"];
 		}
-		$returndata = [];
+		$returndata = ["downloads" => []];
 		$download_logic = new \app\common\logic\Download();
 		if ($cate_id == 0) {
 			$cats_data = $download_logic->getCatesDownload1(0);

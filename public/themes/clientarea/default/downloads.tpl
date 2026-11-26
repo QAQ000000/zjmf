@@ -46,7 +46,7 @@
 
         <div class="mt-4">
           <div class="d-flex flex-wrap">
-            <h5 class="font-size-14 mr-3">{$Lang['downloads_directory']}</h5>
+            <h5 class="font-size-14 mr-3">{$Lang.downloads_directory}</h5>
 
           </div>
           <hr class="mt-2">
@@ -55,9 +55,9 @@
             <table class="table table-centered table-nowrap table-hover mb-0">
               <thead>
                 <tr>
-                  <th scope="col">{$Lang['file_name']}</th>
-                  <th scope="col">{$Lang['upload_time']}</th>
-                  <th scope="col" colspan="2">{$Lang['amount_downloads']}</th>
+                  <th scope="col">{$Lang.file_name}</th>
+                  <th scope="col">{$Lang.upload_time}</th>
+                  <th scope="col" colspan="2">{$Lang.amount_downloads}</th>
                 </tr>
               </thead>
               <tbody>

@@ -72,7 +72,7 @@ class Check
         $request->is_api = (int) ($res['is_api'] ?? 0);
     }
 
-    public function checkToken(Request $request): array
+    public function checkToken(Request|\think\Request $request): array
     {
         $authHeader = (string) $request->header('authorization', '');
         if (function_exists('userGetCookie')) {

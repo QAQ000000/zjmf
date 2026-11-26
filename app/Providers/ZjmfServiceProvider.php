@@ -65,6 +65,7 @@ class ZjmfServiceProvider extends ServiceProvider
             'CustomfieldsModel' => \App\Models\Customfield::class,
             'DownloadsModel' => \App\Models\Download::class,
             'DownloadcatModel' => \App\Models\Downloadcat::class,
+            'DownloadcatsModel' => \App\Models\Downloadcat::class,
             'HostModel' => \App\Models\Host::class,
             'ProductModel' => \App\Models\Product::class,
             'PromoCodeModel' => \App\Models\PromoCode::class,

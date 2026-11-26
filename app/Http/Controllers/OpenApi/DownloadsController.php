@@ -18,7 +18,7 @@ class DownloadsController extends \cmf\controller\HomeBaseController
 			$header["authorization"] = "JWT " . $jwt;
 		}
 		$type = $request->type;
-		$check = new \app\http\middleware\Check();
+		$check = new \App\Http\Middleware\Check();
 		$res = $check->checkTokenDownloads($header);
 		if ($res["status"] < 1000) {
 			$uid = 0;
@@ -267,7 +267,7 @@ class DownloadsController extends \cmf\controller\HomeBaseController
 	{
 		$param = $request->param();
 		$cate_id = $param["cate_id"] ? intval($param["cate_id"]) : 0;
-		$check = new \app\http\middleware\Check();
+		$check = new \App\Http\Middleware\Check();
 		$res = $check->checkToken($request);
 		if ($res["status"] < 1000) {
 			$uid = 0;
