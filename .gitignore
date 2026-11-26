@@ -13,6 +13,7 @@
 !/storage/framework/sessions/.gitkeep
 /storage/framework/views/*
 !/storage/framework/views/.gitkeep
+/storage/backups/
 /bootstrap/cache/*.php
 !/bootstrap/cache/.gitignore
 /vendor

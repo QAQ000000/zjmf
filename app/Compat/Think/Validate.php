@@ -185,10 +185,7 @@ class Validate
 
     protected function convertRule(string|array $tpRule): array|string
     {
-        if (is_array($tpRule)) {
-            return $tpRule;
-        }
-        $parts = explode('|', $tpRule);
+        $parts = is_array($tpRule) ? $tpRule : explode('|', $tpRule);
         $out = [];
         $hasRequired = false;
         foreach ($parts as $part) {

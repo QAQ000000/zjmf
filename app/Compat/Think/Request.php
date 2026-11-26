@@ -22,6 +22,30 @@ class Request
         return app()->bound('request') ? request() : $this->laravelRequest;
     }
 
+    protected function extractKeyAndCast(string $name): array
+    {
+        if (str_contains($name, '/')) {
+            [$key, $type] = explode('/', $name, 2);
+            return [$key, strtolower($type)];
+        }
+        return [$name, null];
+    }
+
+    protected function castValue(mixed $val, ?string $type): mixed
+    {
+        if ($type === null) {
+            return $val;
+        }
+        return match ($type) {
+            'a' => is_array($val) ? $val : (empty($val) ? [] : (array) $val),
+            'd' => (int) $val,
+            'f' => (float) $val,
+            'b' => (bool) $val,
+            's' => (string) $val,
+            default => $val,
+        };
+    }
+
     public function param(string|array $name = '', mixed $default = null, string|array|null $filter = null): mixed
     {
         $req = $this->req();
@@ -32,12 +56,15 @@ class Request
         if (is_array($name)) {
             $out = [];
             foreach ($name as $key) {
-                $out[$key] = $req->input($key, $req->route($key, $default));
+                [$k, $type] = $this->extractKeyAndCast((string) $key);
+                $val = $req->input($k, $req->route($k, $default));
+                $out[$k] = $this->castValue($val, $type);
             }
             return $this->applyFilter($out, $filter);
         }
-        $val = $req->input($name, $req->route($name, $default));
-        return $this->applyFilter($val, $filter);
+        [$k, $type] = $this->extractKeyAndCast($name);
+        $val = $req->input($k, $req->route($k, $default));
+        return $this->castValue($this->applyFilter($val, $filter), $type);
     }
 
     public function get(string|array $name = '', mixed $default = null, string|array|null $filter = null): mixed
@@ -46,7 +73,16 @@ class Request
         if ($name === '') {
             return $this->applyFilter($req->query(), $filter);
         }
-        return $this->applyFilter($req->query($name, $default), $filter);
+        if (is_array($name)) {
+            $out = [];
+            foreach ($name as $key) {
+                [$k, $type] = $this->extractKeyAndCast((string) $key);
+                $out[$k] = $this->castValue($req->query($k, $default), $type);
+            }
+            return $this->applyFilter($out, $filter);
+        }
+        [$k, $type] = $this->extractKeyAndCast($name);
+        return $this->castValue($this->applyFilter($req->query($k, $default), $filter), $type);
     }
 
     public function post(string|array $name = '', mixed $default = null, string|array|null $filter = null): mixed
@@ -55,7 +91,16 @@ class Request
         if ($name === '') {
             return $this->applyFilter($req->post(), $filter);
         }
-        return $this->applyFilter($req->post($name, $default), $filter);
+        if (is_array($name)) {
+            $out = [];
+            foreach ($name as $key) {
+                [$k, $type] = $this->extractKeyAndCast((string) $key);
+                $out[$k] = $this->castValue($req->post($k, $default), $type);
+            }
+            return $this->applyFilter($out, $filter);
+        }
+        [$k, $type] = $this->extractKeyAndCast($name);
+        return $this->castValue($this->applyFilter($req->post($k, $default), $filter), $type);
     }
 
     public function put(string $name = '', mixed $default = null): mixed

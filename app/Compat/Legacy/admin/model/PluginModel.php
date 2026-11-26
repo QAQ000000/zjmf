@@ -26,7 +26,7 @@ class PluginModel extends \think\Model
 			return false;
 		}
 		if ($type == "gateways") {
-			$dirs_gateways1 = array_map("basename", glob(CMF_ROOT . "modules/{$type}/*", GLOB_ONLYDIR));
+			$dirs_gateways1 = array_map("basename", glob(plugin_root() . "{$type}/*", GLOB_ONLYDIR));
 			$dirs_gateways2 = array_map("basename", glob(WEB_ROOT . "plugins/{$type}/*", GLOB_ONLYDIR));
 			$dirs = array_merge($dirs_gateways1, $dirs_gateways2);
 		} else {
@@ -157,26 +157,26 @@ class PluginModel extends \think\Model
 			}
 		}
 		foreach ($plugins as $key => &$val) {
-			$val->update_btn = 0;
-			$val->update_disable = 1;
-			$val->app_id = 0;
-			$val->app_version = "";
-			$val->version = $val->version ?: "1.0.0";
+			$val["update_btn"] = 0;
+			$val["update_disable"] = 1;
+			$val["app_id"] = 0;
+			$val["app_version"] = "";
+			$val["version"] = ($val["version"] ?? "") ?: "1.0.0";
 			if (!isset($result_data[$key])) {
 				continue;
 			}
-			$val->app_version = $result_data[$key]["app_version"];
-			$val->version = $result_data[$key]["old_version"] ?: "1.0.0";
-			$val->app_id = $result_data[$key]["id"];
+			$val["app_version"] = $result_data[$key]["app_version"];
+			$val["version"] = ($result_data[$key]["old_version"] ?? "") ?: "1.0.0";
+			$val["app_id"] = $result_data[$key]["id"];
 			if (version_compare($result_data[$key]["app_version"], $result_data[$key]["old_version"], ">")) {
-				$val->update_btn = 1;
+				$val["update_btn"] = 1;
 			}
 			if ($result_data[$key]["nextduedate"] == 0) {
-				$val->update_disable = 0;
+				$val["update_disable"] = 0;
 				continue;
 			}
 			if ($result_data[$key]["nextduedate"] > time()) {
-				$val->update_disable = 0;
+				$val["update_disable"] = 0;
 			}
 		}
 		return $plugins;

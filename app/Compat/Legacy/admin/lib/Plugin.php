@@ -36,17 +36,17 @@ abstract class Plugin
 	 */
 	public function __construct()
 	{
-		define("VIEW_TEMPLATE_ADMIN_PLUGINS", true);
-		define("VIEW_TEMPLATE_SETTING_NAME", "admin_default_theme");
-		define("VIEW_TEMPLATE_DEFAULT", "default");
-		define("VIEW_TEMPLATE_SUFFIX", "tpl");
+		defined("VIEW_TEMPLATE_ADMIN_PLUGINS") || define("VIEW_TEMPLATE_ADMIN_PLUGINS", true);
+		defined("VIEW_TEMPLATE_SETTING_NAME") || define("VIEW_TEMPLATE_SETTING_NAME", "admin_default_theme");
+		defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", "default");
+		defined("VIEW_TEMPLATE_SUFFIX") || define("VIEW_TEMPLATE_SUFFIX", "tpl");
 		$request = request();
 		$engineConfig = \think\facade\Config::pull("template");
 		$this->name = $this->getName();
 		$nameCStyle = \think\Loader::parseName($this->name);
 		$module = explode("\\", get_class($this))[0] ?: "addons";
 		$module = $module . "/";
-		$this->pluginPath = CMF_ROOT . "modules/" . $module . $nameCStyle . "/";
+		$this->pluginPath = plugin_root() . "" . $module . $nameCStyle . "/";
 		if (!is_dir($this->pluginPath)) {
 			$this->pluginPath = WEB_ROOT . "plugins/" . $module . $nameCStyle . "/";
 		}

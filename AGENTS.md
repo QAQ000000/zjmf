@@ -1,0 +1,39 @@
+# AGENTS.md
+
+## Project Overview
+
+This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, originally built on ThinkPHP 5.1 / ThinkCMF 5.1, now running on **Laravel 13.44.1** and **PHP 8.4.21** with MySQL (`shd_` table prefix) and Redis.
+
+## Architecture & Compatibility Layers
+
+- **Controllers & Services**: Migrated under `app/Http/Controllers/{Admin,Home,OpenApi,Api}/` and `app/Services/Logic/`.
+- **Models**: Core Eloquent-compatible models live in `app/Models/`; legacy ThinkPHP models, validators, commands, and jobs live in `app/Compat/Legacy/` (mapped to `app\` in `composer.json`) and are aliased in `app/Providers/ZjmfServiceProvider.php`.
+- **ThinkPHP 5.1 Shims (`app/Compat/Think/`)**:
+  - `Request.php`: Wraps Laravel `Request`, supports `/a`, `/d`, `/f`, `/b`, `/s` type-cast modifiers, and reads trusted auth attributes (`uid`, `contactid`, `uname`, `is_api`, `admin_id`) strictly from `$request->attributes` / request properties (never from user input).
+  - `Controller.php`: Base controller compatibility (`assign`, `fetch`, `validate`, `redirect` via `HttpResponseException`). Note `App\Http\Controllers\Controller::error()` throws `HttpResponseException` to preserve ThinkPHP's abort-on-error semantics.
+  - `Model.php` & `app/Support/ThinkQueryBuilder.php`: Emulates ThinkPHP 5.1 query builder (`alias`, `field`, `where` closures, `leftJoin` with `__TABLE__`, `orderField`, `orderRaw`, `page`/`limit` order-independent pagination, `update(['id' => ...])` PK auto-targeting, `cursor()` yielding arrays, `Model::get()`, `Model::save($data, $where)`).
+  - `Validate.php`: Translates ThinkPHP rules (`require`, `number`, `integer`, `length:m,n`, `scene<Name>()`, `only()`, `remove()`, `{%LANG_KEY}`) to Laravel `Validator`.
+  - `View.php`: Compiles and caches ThinkPHP `.tpl` / `.html` themes under `public/themes/{clientarea,cart,web}/` into `storage/framework/views/tp_*.php`.
+  - `Queue.php`, `queue/Job.php`, `App\Jobs\LegacyThinkJob`: Adapts legacy `fire(\think\queue\Job $job, $data)` jobs for Laravel's queue worker.
+  - `console/{Command,Input,Output}.php`: Backs `artisan zjmf:cron` (`app\admin\command\Cron`) and `artisan zjmf:create`.
+- **Helpers & Config**:
+  - `app/Support/helpers.php`, `cmf_helpers.php`, `legacy_common.php`, `legacy_zjmf.php`, `legacy_admin_common.php`, `legacy_home_common.php`.
+  - `resources/legacy_config/*.php` loaded by `ZjmfServiceProvider::loadLegacyTopLevelConfigs()`.
+
+## Hard Constraints (Do Not Break)
+
+1. **Preserve Empty Strings**: `bootstrap/app.php` intentionally removes `ConvertEmptyStringsToNull` because `shd_*` tables use `NOT NULL DEFAULT ''` columns. Do not re-enable it.
+2. **Auth Middleware Boundaries**: `bootstrap/app.php` registers `routes/admin.php` (`admin.check`) and `routes/openapi.php` (`user.check` / `zjmf.check`) *before* `routes/home.php` (`user.check` / `zjmf.check`) so catch-all `{html}` routes cannot shadow API/admin routes. Never trust `uid` from GET/POST input for authentication.
+3. **Legacy Cookie Helper**: Laravel's `cookie()` returns a Symfony `Cookie` object. Legacy code expecting ThinkPHP cookie read/write semantics must use `think_cookie()` (defined in `app/Support/cmf_helpers.php`).
+4. **Language Dictionaries**: `lang()` and `\think\facade\Lang::get()` load `app/Compat/Legacy/{common,admin}/lang/zh-cn*.php` and `public/language/chinese.php`. Keep these paths intact.
+5. **PHP 8.4 & Plugin Compatibility**:
+   - `app/Providers/ZjmfServiceProvider.php` skips `require_once` on PHP 7.2 ionCube-encoded files under `public/plugins/` (e.g., 4 legacy addons) so `class_exists()` returns `false` instead of triggering a PHP 8.4 fatal error.
+   - Keep `PluginBaseController::$beforeActionList` typed as `array` to match `\think\Controller`.
+   - When running PHP CLI commands as `root` in local/server environments, ensure `storage/` and `bootstrap/cache/` remain writable by the web server user (`www:www`).
+6. **Legacy Code Integrity**: Avoid modifying `public/plugins/` vendor SDKs unless fixing a verified PHP 8.4 compatibility issue. Keep refactors minimal and scoped to the reported bug or compatibility layer.
+
+## Verification
+
+- Run test suite: `php artisan test`
+- Check routes: `php artisan route:list --except-vendor`
+- Run scheduled cron logic: `php artisan zjmf:cron`
