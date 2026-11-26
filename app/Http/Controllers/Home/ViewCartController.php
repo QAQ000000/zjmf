@@ -680,10 +680,10 @@ class ViewCartController extends ViewBaseController
 				break;
 			}
 		}
-		$monthPrice = $firstPrice / $arr[$firstCyle];
+		$monthPrice = $firstCyle === null ? null : $firstPrice / $arr[$firstCyle];
 		foreach ($list as $key => $val) {
 			$list[$key]["discount"] = 0;
-			if (isset($arr[$list[$key]["billingcycle"]])) {
+			if ($monthPrice !== null && isset($arr[$list[$key]["billingcycle"]])) {
 				$list[$key]["discount"] = $list[$key]["product_price"] / $arr[$list[$key]["billingcycle"]] < $monthPrice ? 1 : 0;
 			}
 			$list[$key]["is_checked"] = $list[$key]["is_checked"] ?? 0;

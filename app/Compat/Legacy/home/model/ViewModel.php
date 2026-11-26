@@ -16,7 +16,7 @@ class ViewModel extends \think\Model
 	public function setting()
 	{
 		$directory = VIEW_TEMPLATE_DIRECTORY !== "VIEW_TEMPLATE_DIRECTORY" ? VIEW_TEMPLATE_DIRECTORY : "";
-		$themes_templates = configuration(VIEW_TEMPLATE_SETTING_NAME);
+		$themes_templates = (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null);
 		$themes_templates = !empty($themes_templates) ? $themes_templates : VIEW_TEMPLATE_DEFAULT;
 		$view_path = CMF_ROOT . "public/themes/" . $directory . "/" . $themes_templates . "/";
 		$yaml = view_tpl_yaml($view_path);

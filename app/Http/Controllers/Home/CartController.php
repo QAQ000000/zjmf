@@ -1160,6 +1160,9 @@ class CartController extends CommonController
 		$pid = intval($data["pid"]);
 		$billingcycle = isset($data["billingcycle"]) ? $data["billingcycle"] : "";
 		$pro = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
+		if (!$pro) {
+			return jsons(["status" => 400, "msg" => "商品不存在"]);
+		}
 		if ($pro["hidden"] == 1 && $pro["api_type"] == "resource") {
 			return jsons(["status" => 400, "msg" => "商品不存在"]);
 		}

@@ -206,6 +206,22 @@ class Request
         return $this->param($name);
     }
 
+    public function __set(string $name, mixed $value): void
+    {
+        $req = $this->req();
+        if (in_array($name, ['uid', 'contactid', 'uname', 'is_api', 'admin_id'], true)) {
+            $req->attributes->set($name, $value);
+            return;
+        }
+        // Legacy controllers share parameters through independently wrapped requests.
+        $req->merge([$name => $value]);
+    }
+
+    public function __isset(string $name): bool
+    {
+        return $this->__get($name) !== null;
+    }
+
     public function __call(string $method, array $args): mixed
     {
         return $this->req()->{$method}(...$args);

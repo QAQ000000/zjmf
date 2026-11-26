@@ -390,7 +390,7 @@ function app_lang($name = "")
 function load_css($fileName)
 {
 	$setting = (new \app\home\model\ViewModel())->setting();
-	$theme_name = configuration(VIEW_TEMPLATE_SETTING_NAME) ?: VIEW_TEMPLATE_DEFAULT;
+	$theme_name = (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null) ?: VIEW_TEMPLATE_DEFAULT;
 	$path = "themes/clientarea/" . $theme_name . "/" . $fileName;
 	$pos_path = CMF_ROOT . "public/" . $path;
 	return file_exists($pos_path) ? $setting["web_url"] . "/" . $path : false;
@@ -474,7 +474,7 @@ function view_tpl_yaml($file)
 }
 function view_tpl_file($tpl_file)
 {
-	$tpl = configuration(VIEW_TEMPLATE_SETTING_NAME);
+	$tpl = (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null);
 	if (empty($tpl)) {
 		$tpl = VIEW_TEMPLATE_DEFAULT;
 	}
@@ -575,9 +575,9 @@ function view_tpl_replace($content, $tag, $templateName = "")
 						unset($_SESSION["view_tpl_debug_include"]);
 						$hn = "";
 						if (defined("VIEW_TEMPLATE_WEB") && VIEW_TEMPLATE_WEB === true) {
-							$hn = "<h1>当前调试模板debug标签所在文件地址:\"" . configuration(VIEW_TEMPLATE_SETTING_NAME) . "/" . $templateName . "." . VIEW_TEMPLATE_SUFFIX . "\" </h1><h2 style=\"background:green;\">模板可以输出的数据:" . $paramsData . " </h2>";
+							$hn = "<h1>当前调试模板debug标签所在文件地址:\"" . (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null) . "/" . $templateName . "." . VIEW_TEMPLATE_SUFFIX . "\" </h1><h2 style=\"background:green;\">模板可以输出的数据:" . $paramsData . " </h2>";
 						} else {
-							$hn = "<h1>当前调试模板debug标签所在文件地址:\"" . configuration(VIEW_TEMPLATE_SETTING_NAME) . "/" . $templateName . "." . VIEW_TEMPLATE_SUFFIX . "\" </h1>";
+							$hn = "<h1>当前调试模板debug标签所在文件地址:\"" . (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null) . "/" . $templateName . "." . VIEW_TEMPLATE_SUFFIX . "\" </h1>";
 						}
 						$debugHtml = "<!DOCTYPE html>
 <html lang=\"en\">

@@ -231,7 +231,7 @@ class ViewBaseController extends CommonController
 		$lang = get_lang("all");
 		$language = load_lang($lang);
 		include CMF_ROOT . "public/language/" . $language . ".php";
-		$theme_name = configuration(VIEW_TEMPLATE_SETTING_NAME) ?: "default";
+		$theme_name = (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null) ?: "default";
 		$custom_lang = get_custom_lang("clientarea", $theme_name, "all");
 		$lang = array_merge($lang, $custom_lang);
 		if (!empty($custom_lang)) {
@@ -258,7 +258,7 @@ class ViewBaseController extends CommonController
 		unset($post["token"]);
 		$data["Post"] = $post;
 		$data["Nav"] = (new \app\common\logic\Menu())->getNavs("client", $setting["Setting"]["web_url"], $language);
-		$themes_templates = configuration(VIEW_TEMPLATE_SETTING_NAME);
+		$themes_templates = (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null);
 		$themes_templates = !empty($themes_templates) ? $themes_templates : VIEW_TEMPLATE_DEFAULT;
 		$yaml = view_tpl_yaml(CMF_ROOT . "public/themes/cart/" . $themes_templates . "/");
 		$site = request()->query("site");
