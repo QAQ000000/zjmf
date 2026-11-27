@@ -96,17 +96,16 @@ class TicketController extends GetUserController
 			$result["msg"] = lang("您没有此部门权限");
 			return jsonrule($result);
 		}
-		$upload = new \app\common\logic\Upload();
-		foreach ($params["attachment"] as $v) {
-			$tmp = $upload->moveTo($v, config("ticket_attachments"));
-			if (isset($tmp["error"])) {
-				return jsonrule(["status" => 400, "msg" => $tmp["error"]]);
-			}
+		$upload = app(\App\Services\Logic\Upload::class);
+		$attachments = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
+		if (isset($attachments["error"])) {
+			return jsonrule(["status" => 400, "msg" => $attachments["error"]]);
 		}
+		$params["attachment"] = $attachments;
 		$admin = cmf_get_current_admin_id();
 		$admin_info = \App\Support\ThinkDbBridge::name("user")->field("id,user_login")->where("id", $admin)->find();
 		$data["dptid"] = $params["dptid"];
-		$data["attachment"] = implode(",", $params["attachment"]);
+		$data["attachment"] = implode(",", $attachments);
 		$data["create_time"] = time();
 		$data["title"] = $params["title"];
 		$data["content"] = model("Ticket")->parse($params["content"], ["name" => $params["name"], "email" => $params["email"]]);
@@ -379,20 +378,19 @@ class TicketController extends GetUserController
 			return jsonrule($result);
 		}
 		$admin = cmf_get_current_admin_id();
-		$upload = new \app\common\logic\Upload();
-		foreach ((array) ($params["attachment"] ?? []) as $v) {
-			$tmp = $upload->moveTo($v, config("ticket_attachments"));
-			if (isset($tmp["error"])) {
-				return jsonrule(["status" => 400, "msg" => $tmp["error"]]);
-			}
+		$upload = app(\App\Services\Logic\Upload::class);
+		$attachments = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
+		if (isset($attachments["error"])) {
+			return jsonrule(["status" => 400, "msg" => $attachments["error"]]);
 		}
+		$params["attachment"] = $attachments;
 		$admin_info = \App\Support\ThinkDbBridge::name("user")->field("user_login")->where("id", $admin)->find();
 		$data["tid"] = $id;
 		$data["admin_id"] = $admin;
 		$data["create_time"] = time();
 		$data["content"] = model("Ticket")->parse($params["content"], model("Ticket")->getUser());
 		$data["admin"] = $admin_info["user_login"] ?: "";
-		$data["attachment"] = !empty($params["attachment"]) && is_array($params["attachment"]) ? implode(",", $params["attachment"]) : "";
+		$data["attachment"] = implode(",", $attachments);
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["last_reply_time" => time(), "client_unread" => 1, "status" => 2, "handle" => $admin, "handle_time" => time()]);
@@ -670,7 +668,7 @@ class TicketController extends GetUserController
 	public function addNote()
 	{
 		$params = input("post.");
-		if (empty($params["content"]) || strlen($params) > 10000) {
+		if (empty($params["content"]) || strlen($params["content"]) > 10000) {
 			$result["status"] = 406;
 			$result["msg"] = lang("TICKET_NOTE_CONTENT_EMPTY");
 			return jsonrule($result);
@@ -687,16 +685,13 @@ class TicketController extends GetUserController
 			$result["msg"] = lang("ID_ERROR");
 			return jsonrule($result);
 		}
-		if (isset($params["attachment"][0])) {
-			$upload = new \app\common\logic\Upload();
-			foreach ($params["attachment"] as $v) {
-				$tmp = $upload->moveTo($v, config("ticket_attachments"));
-				if (isset($tmp["error"])) {
-					return jsonrule(["status" => 400, "msg" => $tmp["error"]]);
-				}
-			}
-			$data["attachment"] = implode(",", $params["attachment"]);
+		$upload = app(\App\Services\Logic\Upload::class);
+		$attachments = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
+		if (isset($attachments["error"])) {
+			return jsonrule(["status" => 400, "msg" => $attachments["error"]]);
 		}
+		$params["attachment"] = $attachments;
+		$data["attachment"] = implode(",", $attachments);
 		$admin = cmf_get_current_admin_id();
 		$admin_info = \App\Support\ThinkDbBridge::name("user")->field("user_login")->where("id", $admin)->find();
 		$data["tid"] = $id;
@@ -704,7 +699,6 @@ class TicketController extends GetUserController
 		$data["content"] = $params["content"];
 		$data["admin"] = $admin_info["user_login"] ?: "";
 		$r = \App\Support\ThinkDbBridge::name("ticket_note")->insert($data);
-		$t = \App\Support\ThinkDbBridge::name("ticket")->where("id", $info["ticketid"])->find();
 		if ($r) {
 			model("SystemLog")->log(lang("TICKET_NOTE_ADD_SUCCESS_LOG", [$info["tid"]]), "ticket", $id);
 			foreach ($params["attachment"] as $k => $v) {
@@ -713,7 +707,7 @@ class TicketController extends GetUserController
 			$hook_data = ["ticketid" => $id, "content" => html_entity_decode($data["content"], ENT_QUOTES), "attachment" => $params["attachment"] ?? [], "adminid" => $admin];
 			hook("ticket_add_note", $hook_data);
 		}
-		active_log(sprintf($this->lang["Ticket_admin_addNote"], $info["uid"], $id, $t["title"]), $info["uid"]);
+		active_log(sprintf($this->lang["Ticket_admin_addNote"], $info["uid"], $id, $info["title"]), $info["uid"]);
 		$result["status"] = 200;
 		$result["msg"] = lang("ADD SUCCESS");
 		return jsonrule($result);

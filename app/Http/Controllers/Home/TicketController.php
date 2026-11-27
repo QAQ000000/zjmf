@@ -229,17 +229,14 @@ class TicketController extends CommonController
 				$service = 0;
 			}
 		}
-		$data["attachment"] = "";
-		if (isset($params["attachment"][0])) {
-			$upload = new \app\common\logic\Upload();
-			$ret = $upload->moveTo($params["attachment"], config("ticket_attachments"));
-			if (isset($ret["error"])) {
-				$result["status"] = 406;
-				$result["msg"] = lang("UPLOAD FAIL");
-				return json($result);
-			}
-			$data["attachment"] = implode(",", $ret);
+		$upload = app(\App\Services\Logic\Upload::class);
+		$ret = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
+		if (isset($ret["error"])) {
+			$result["status"] = 406;
+			$result["msg"] = lang("UPLOAD FAIL");
+			return json($result);
 		}
+		$data["attachment"] = implode(",", $ret);
 		switch ($params["select"]) {
 			case "高":
 				$data["priority"] = "high";
@@ -538,8 +535,8 @@ class TicketController extends CommonController
 			$result["msg"] = "ID错误";
 			return json($result);
 		}
-		$upload = new \app\common\logic\Upload();
-		$ret = $upload->moveTo($params["attachment"], config("ticket_attachments"));
+		$upload = app(\App\Services\Logic\Upload::class);
+		$ret = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
 		if (isset($ret["error"])) {
 			$result["status"] = 406;
 			$result["msg"] = lang("UPLOAD FAIL");
@@ -549,7 +546,7 @@ class TicketController extends CommonController
 		$data["uid"] = intval($uid);
 		$data["create_time"] = time();
 		$data["content"] = $params["content"];
-		$data["attachment"] = implode(",", $ret) ?: "";
+		$data["attachment"] = implode(",", $ret);
 		$data["is_receive"] = isset($params["is_api"]) ? 1 : 0;
 		\App\Support\ThinkDbBridge::startTrans();
 		try {

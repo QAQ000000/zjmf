@@ -255,6 +255,32 @@ class Upload
 		return $re;
 	}
 	/**
+	 * 工单等多附件入口统一使用列表，保留 moveTo 的单文件返回契约。
+	 * @return array 成功返回文件名列表，失败返回 error。
+	 */
+	public function moveToList($files, $path): array
+	{
+		if ($files === null || $files === "") {
+			return [];
+		}
+		if (is_string($files)) {
+			$files = [$files];
+		}
+		if (!is_array($files)) {
+			return ["error" => "移动失败"];
+		}
+		$list = [];
+		foreach ($files as $file) {
+			if (!is_string($file)) {
+				return ["error" => "移动失败"];
+			}
+			if ($file !== "") {
+				$list[] = $file;
+			}
+		}
+		return $this->moveTo($list, $path);
+	}
+	/**
 	 * 时间 2020/4/27 15:42
 	 * @param string $file - 要移动的文件
 	 * @param string $path - 移动地址
@@ -275,6 +301,9 @@ class Upload
 			return $ret;
 		}
 		$file = htmlspecialchars_decode($file);
+		if (stripos($file, ".php") !== false || stripos($file, "/") !== false || stripos($file, "\\") !== false) {
+			return ["error" => "移动失败"];
+		}
 		$filepath = UPLOAD_DEFAULT . $file;
 		$newfile = $path . $file;
 		if (file_exists($newfile)) {

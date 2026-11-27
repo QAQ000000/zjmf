@@ -336,32 +336,28 @@ class ViewBaseController extends CommonController
 	}
 	public function ticketUploadImage()
 	{
-		if (empty($_FILES["attachments"]["name"][0])) {
-			return ["status" => 200];
+		$attachments = request()->file("attachments") ?? [];
+		$attachments = is_array($attachments) ? $attachments : [$attachments];
+		$attachments = array_filter($attachments, static function ($image) {
+			return $image !== null && $image->getError() !== UPLOAD_ERR_NO_FILE;
+		});
+		$result = ["status" => 200, "attachment" => []];
+		if (!$attachments) {
+			return $result;
 		}
-		$attachments = request()->file("attachments");
 		foreach ($attachments as $image) {
-			$str = explode(pathinfo($image->getInfo()["name"])["extension"], $image->getInfo()["name"])[0];
-			if (preg_match("/[ ',:;*?~`!@#\$%^&+=)(<>{}]|\\]|\\[|\\/|\\\\|\"|\\|/", substr($str, 0, strlen($str) - 1))) {
-				$resultCheck["status"] = 400;
-				$resultCheck["msg"] = "文件名只允许数字，字母，还有汉字";
+			$str = pathinfo($image->getInfo("name"), PATHINFO_FILENAME);
+			if (preg_match("/[ ',:;*?~`!@#\$%^&+=)(<>{}]|\\]|\\[|\\/|\\\\|\"|\\|/", $str)) {
+				return ["status" => 400, "msg" => "文件名只允许数字，字母，还有汉字"];
 			}
 		}
-		if ($resultCheck["status"] == 400) {
-			return $resultCheck;
-		}
-		$upload = new \app\common\logic\Upload();
+		$upload = app(\App\Services\Logic\Upload::class);
 		foreach ($attachments as $image) {
 			$resultUpload = $upload->uploadHandle($image);
-			if (!$resultUpload) {
-				$result = ["status" => 400, "msg" => lang("ERROR MESSAGE")];
+			if (!$resultUpload || $resultUpload["status"] !== 200) {
+				return ["status" => 400, "msg" => $resultUpload["msg"] ?? lang("ERROR MESSAGE")];
 			}
-			if ($resultUpload["status"] == 200) {
-				$result["status"] = 200;
-				$result["attachment"][] = $resultUpload["savename"];
-			} else {
-				$result = ["status" => 400, "msg" => $result["msg"]];
-			}
+			$result["attachment"][] = $resultUpload["savename"];
 		}
 		return $result;
 	}

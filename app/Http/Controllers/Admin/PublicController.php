@@ -41,7 +41,7 @@ class PublicController extends BaseController
 			exit("fail");
 		}
 		\think\facade\Cache::rm(md5(json_encode($data)));
-		$real_sign = sha1(implode($data));
+		$real_sign = legacyAsyncPayloadSign($data);
 		if ($real_sign != $sign) {
 			return json(["status" => 400, "msg" => "error"]);
 		}
@@ -54,7 +54,7 @@ class PublicController extends BaseController
 			$token = md5(microtime(true) . rand(10000, 99999) . $k);
 			\think\facade\Cache::set(md5(json_encode($send_data)), $token, 3600);
 			$data_v["token"] = $token;
-			$data_v["sign"] = sha1(implode($send_data));
+			$data_v["sign"] = legacyAsyncPayloadSign($send_data);
 			$v["data"] = json_encode($data_v);
 			$v["url"] = $url . $v["url"];
 			$ch = curl_init();
@@ -132,7 +132,7 @@ class PublicController extends BaseController
 			exit("fail");
 		}
 		\think\facade\Cache::rm(md5(json_encode($data)));
-		$real_sign = sha1(implode($data));
+		$real_sign = legacyAsyncPayloadSign($data);
 		if ($real_sign == $sign) {
 			$delay_time = $data["delay_time"];
 			if ($delay_time >= 100) {
@@ -203,7 +203,7 @@ class PublicController extends BaseController
 			exit("fail");
 		}
 		\think\facade\Cache::rm(md5(json_encode($data)));
-		$real_sign = sha1(implode($data));
+		$real_sign = legacyAsyncPayloadSign($data);
 		if ($real_sign == $sign) {
 			$delay_time = $data["delay_time"];
 			if ($delay_time >= 100) {
@@ -279,7 +279,7 @@ class PublicController extends BaseController
 			exit("fail");
 		}
 		\think\facade\Cache::rm(md5(json_encode($data)));
-		$real_sign = sha1(implode($data));
+		$real_sign = legacyAsyncPayloadSign($data);
 		if ($real_sign == $sign) {
 			$effective_data["title"] = $data["system_subject"];
 			$effective_data["attachment"] = $data["system_attachments"];
@@ -346,7 +346,7 @@ class PublicController extends BaseController
 			exit("fail");
 		}
 		\think\facade\Cache::rm(md5(json_encode($data)));
-		$real_sign = sha1(implode($data));
+		$real_sign = legacyAsyncPayloadSign($data);
 		if ($real_sign == $sign) {
 			$batch_num = 1;
 			$get = array_slice($data, 0, $batch_num);
@@ -406,7 +406,7 @@ class PublicController extends BaseController
 			exit("fail");
 		}
 		\think\facade\Cache::rm(md5(json_encode($data)));
-		$real_sign = sha1(implode($data));
+		$real_sign = legacyAsyncPayloadSign($data);
 		if ($real_sign == $sign) {
 			$batch_num = 1;
 			$get = array_slice($data, 0, $batch_num);
@@ -449,14 +449,14 @@ class PublicController extends BaseController
 			exit("fail");
 		}
 		\think\facade\Cache::rm(md5(json_encode($data)));
-		$real_sign = sha1(implode($data));
+		$real_sign = legacyAsyncPayloadSign($data);
 		if ($real_sign == $sign) {
 			$batch_num = 1;
 			$get = array_slice($data, 0, $batch_num);
 			$after = array_slice($data, $batch_num);
 			$data = $get[0]["data"];
 			$email_logic = new \app\common\logic\Email();
-			$email_logic->sendEmailBase($data["relid"], $data["name"], $data["type"], $data["sync"], $data["admin"], $data["cc"], $data["bcc"], $data["message"], $data["attachments"], $data["adminid"], $data["ip"]);
+			$email_logic->sendEmailBase($data["relid"], $data["name"], $data["type"] ?? "product", $data["sync"] ?? false, $data["admin"] ?? false, $data["cc"] ?? "", $data["bcc"] ?? "", $data["message"] ?? "", $data["attachments"] ?? "", $data["adminid"] ?? "", $data["ip"] ?? "");
 			sleep(1);
 			if ($after) {
 				asyncCurlMulti($after);

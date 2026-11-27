@@ -1468,26 +1468,34 @@ class ConfigGeneralController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$param = $this->request->param();
-			if (!$this->validate->scene("safe")->check($param)) {
+			if (!$this->validate->scene("other")->check($param)) {
 				return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
 			}
+			foreach (["clients_profoptional", "clients_profuneditable"] as $key) {
+				$param[$key] = $param[$key] ?? [];
+				if (!is_array($param[$key]) || !array_is_list($param[$key])) {
+					return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
+				}
+				foreach ($param[$key] as $field) {
+					if (!is_string($field)) {
+						return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
+					}
+				}
+			}
 			$allow = ["username", "companyname", "qq", "address1"];
+			$filter = [];
 			foreach ($param["clients_profoptional"] as $v) {
-				if (in_array($v, $allow)) {
+				if (in_array($v, $allow, true)) {
 					$filter[] = $v;
 				}
 			}
 			$clients_profoptional = implode(",", $filter);
 			$clients_profuneditable = implode(",", $param["clients_profuneditable"]);
-			$trim = array_map("trim", $param);
-			$param = array_map("htmlspecialchars", $trim);
 			updateConfiguration("clients_profoptional", $clients_profoptional);
 			updateConfiguration("clients_profuneditable", $clients_profuneditable);
-			updateConfiguration("show_cancel", $param["show_cancel"] ?: 0);
-			updateConfiguration("aff_report", $param["aff_report"] ?: 0);
-			updateConfiguration("display_errors", $param["display_errors"] ?: 0);
-			updateConfiguration("sql_error_reporting", $param["sql_error_reporting"] ?: 0);
-			updateConfiguration("hooks_debug_mode", $param["hooks_debug_mode"] ?: 0);
+			foreach (["show_cancel", "aff_report", "display_errors", "sql_error_reporting", "hooks_debug_mode"] as $key) {
+				updateConfiguration($key, (int) ($param[$key] ?? 0));
+			}
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 		}
 		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);

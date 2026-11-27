@@ -321,13 +321,12 @@ class HostController
 			$result["msg"] = lang("ID_ERROR");
 			return jsonrule($result);
 		}
-		$upload = new \app\common\logic\Upload();
-		foreach ($params["attachment"] as $v) {
-			$tmp = $upload->moveTo($v, config("ticket_attachments"));
-			if (isset($tmp["error"])) {
-				return jsonrule(["status" => 400, "msg" => $tmp["error"]]);
-			}
+		$upload = app(\App\Services\Logic\Upload::class);
+		$attachments = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
+		if (isset($attachments["error"])) {
+			return jsonrule(["status" => 400, "msg" => $attachments["error"]]);
 		}
+		$params["attachment"] = $attachments;
 		$admin = cmf_get_current_admin_id();
 		$admin_info = \App\Support\ThinkDbBridge::name("user")->field("user_login")->where("id", $admin)->find();
 		$data["tid"] = $id;
@@ -335,7 +334,7 @@ class HostController
 		$data["create_time"] = time();
 		$data["content"] = model("Ticket")->parse($params["content"], model("Ticket")->getUser());
 		$data["admin"] = $admin_info["user_login"] ?: "";
-		$data["attachment"] = implode(",", $params["attachment"]) ?? "";
+		$data["attachment"] = implode(",", $attachments);
 		$data["is_receive"] = 1;
 		$data["source"] = 1;
 		\App\Support\ThinkDbBridge::startTrans();
@@ -406,15 +405,13 @@ class HostController
 			$result["msg"] = lang("ID_ERROR");
 			return jsonrule($result);
 		}
-		$upload = new \app\common\logic\Upload();
-		$data["attachment"] = "";
-		foreach ($params["attachment"] as $v) {
-			$tmp = $upload->moveTo($v, config("ticket_attachments"));
-			if (isset($tmp["error"])) {
-				return jsonrule(["status" => 400, "msg" => $tmp["error"]]);
-			}
-			$data["attachment"] = implode(",", $tmp);
+		$upload = app(\App\Services\Logic\Upload::class);
+		$attachments = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
+		if (isset($attachments["error"])) {
+			return jsonrule(["status" => 400, "msg" => $attachments["error"]]);
 		}
+		$params["attachment"] = $attachments;
+		$data["attachment"] = implode(",", $attachments);
 		$data["tid"] = $id;
 		$data["admin_id"] = 1;
 		$data["create_time"] = time();
@@ -423,7 +420,7 @@ class HostController
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["last_reply_time" => time(), "client_unread" => 1, "status" => 2]);
-			$r = \App\Support\ThinkDbBridge::name("ticket_reply")->insert($data);
+			$r = \App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($data);
 			\App\Support\ThinkDbBridge::commit();
 			pushTicketReply($r);
 			$result["status"] = 200;

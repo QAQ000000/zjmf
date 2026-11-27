@@ -5736,6 +5736,16 @@ function getReceiveAdmin()
 	$arr = \App\Support\ThinkDbBridge::name("user")->field("id")->where("is_receive", 1)->where("id", ">", 1)->select()->toArray();
 	return $arr;
 }
+function legacyAsyncPayloadSign(array $data): string
+{
+	ksort($data);
+	foreach ($data as $value) {
+		if (is_array($value)) {
+			return sha1(json_encode($data, JSON_THROW_ON_ERROR));
+		}
+	}
+	return sha1(implode($data));
+}
 function asyncCurlMulti($data, $timeout = 5)
 {
 	if (!$data) {
@@ -5754,8 +5764,10 @@ function asyncCurlMulti($data, $timeout = 5)
 			unset($data[$k]);
 		}
 		if ($v["url"] == "async_sms") {
-			$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $v["uid"])->find();
-			if ($client["send_close"] && in_array($v["name"], [1, 2, 3, 4, 5, 6, 7, 13, 14, 15, 16, 17, 18, 19, 24, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 37, 39])) {
+			$uid = $v["data"]["uid"] ?? $v["uid"] ?? "";
+			$name = $v["data"]["name"] ?? $v["name"] ?? "";
+			$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
+			if (!empty($client["send_close"]) && in_array($name, [1, 2, 3, 4, 5, 6, 7, 13, 14, 15, 16, 17, 18, 19, 24, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 37, 39])) {
 			} else {
 				$_data_async_sms[$k] = $v;
 			}
@@ -5779,7 +5791,7 @@ function asyncCurlMulti($data, $timeout = 5)
 	}
 	ksort($data);
 	$send_data = $data;
-	$data["sign"] = sha1(implode($send_data));
+	$data["sign"] = legacyAsyncPayloadSign($send_data);
 	$token = md5(microtime(true) . rand(10000, 99999));
 	\think\facade\Cache::set(md5(json_encode($send_data)), $token, 3600);
 	$data["token"] = $token;

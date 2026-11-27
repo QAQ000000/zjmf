@@ -1,0 +1,115 @@
+<?php
+
+namespace Tests\Feature;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
+
+class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
+{
+    private const DISABLED_TRANSPORT = 'curl_init,curl_setopt,curl_exec,curl_errno,curl_error,curl_getinfo,curl_close,curl_multi_init,curl_multi_add_handle,curl_multi_exec,curl_multi_select,curl_multi_getcontent,curl_multi_remove_handle,curl_multi_close,sleep';
+
+    public function test_flat_payloads_keep_legacy_signatures_and_nested_payloads_cover_their_content(): void
+    {
+        $result = $this->runPipeline('signatures');
+        $this->assertSame($result['legacy'], $result['flat']);
+        $this->assertSame(sha1(''), $result['empty']);
+        $this->assertSame($result['nested'], $result['reordered']);
+        $this->assertNotSame($result['nested'], $result['changed']);
+    }
+
+    public static function workloads(): array
+    {
+        return [
+            'unaltered ticket email task' => ['mail', 'sendEmailBase'],
+            'nested SMS identity' => ['sms', 'sendSms'],
+            'legacy SMS wrapper identity' => ['sms_legacy', 'sendSms'],
+            'provisioning' => ['create', 'create'],
+            'batch email attachments' => ['batch_mail', 'sendEmailDiy'],
+            'batch SMS template' => ['batch_sms', 'sendSmsBefore'],
+            'flat system message' => ['system', null],
+        ];
+    }
+
+    #[DataProvider('workloads')]
+    public function test_real_sender_dispatcher_and_receiver_accept_the_same_signature(string $mode, ?string $effect): void
+    {
+        $result = $this->runPipeline($mode);
+        $this->assertSame('', $result['output']);
+        $this->assertCount(2, $result['requests']);
+        $this->assertCount(2, $result['visits']);
+        foreach ($result['visits'] as $visit) {
+            $this->assertTrue($visit['cached_before']);
+            $this->assertFalse($visit['cached_after']);
+            $this->assertNull($visit['response']);
+        }
+        if ($effect === null) {
+            $this->assertSame([], $result['effects']);
+            $this->assertCount(1, $result['system_messages']);
+            $this->assertSame(7, $result['system_messages'][0]['uid']);
+        } else {
+            $this->assertSame($effect, $result['effects'][0][0]);
+            $this->assertCount(1, $result['effects']);
+        }
+        if ($mode === 'mail') {
+            $this->assertSame([41, '工单已回复提醒', 'support', true, false, '', '', '', '', '', '127.0.0.1'], $result['effects'][0][1]);
+        }
+        if ($mode === 'batch_mail') {
+            $this->assertSame(['one.txt', 'two.txt'], $result['effects'][0][1][3]);
+        }
+    }
+
+    public function test_multiple_ticket_notifications_continue_through_the_real_resubmission_path(): void
+    {
+        $result = $this->runPipeline('mail_multiple');
+        $this->assertSame('', $result['output']);
+        $this->assertSame([41, 42], array_column(array_column($result['effects'], 1), 0));
+        $this->assertCount(4, $result['requests']);
+    }
+
+    public function test_sms_opt_out_uses_the_identity_inside_the_actual_task_payload(): void
+    {
+        $result = $this->runPipeline('sms_optout');
+        $this->assertSame('', $result['output']);
+        $this->assertSame([], $result['effects']);
+        $this->assertCount(1, $result['requests']);
+    }
+
+    public static function rejectedPayloads(): array
+    {
+        return [['tampered'], ['missing_token'], ['replay']];
+    }
+
+    #[DataProvider('rejectedPayloads')]
+    public function test_exact_payload_tokens_and_single_use_replay_checks_are_preserved(string $mode): void
+    {
+        $result = $this->runPipeline($mode);
+        $this->assertSame('fail', $result['output']);
+        $this->assertCount($mode === 'replay' ? 1 : 0, $result['effects']);
+    }
+
+    public function test_a_wrong_signature_with_an_existing_token_still_rejects_delivery(): void
+    {
+        $result = $this->runPipeline('invalid_sign');
+        $this->assertSame([], $result['effects']);
+        $this->assertSame(['status' => 400, 'msg' => 'error'], $result['visits'][0]['response']);
+        $this->assertFalse($result['visits'][0]['cached_after']);
+    }
+
+    private function runPipeline(string $mode): array
+    {
+        $process = new Process([
+            PHP_BINARY, '-d', 'disable_functions='.self::DISABLED_TRANSPORT,
+            dirname(__DIR__).'/Fixtures/legacy_async_pipeline.php', $mode,
+        ], dirname(__DIR__, 2), [
+            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+            'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array',
+        ]);
+        $process->setTimeout(20);
+        $process->run();
+        $this->assertTrue($process->isSuccessful(), $process->getErrorOutput().$process->getOutput());
+        $this->assertSame('', $process->getErrorOutput());
+        return json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+    }
+}

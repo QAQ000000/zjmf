@@ -980,8 +980,7 @@ class ViewClientsController extends ViewBaseController
 				$result = $Ticket->replyTicket($request);
 				if ($result["status"] == 200) {
 					$data["SuccessMsg"] = $result["msg"];
-					header("location:{$this->ViewModel->domain}/supporttickets");
-					exit;
+					return redirect("{$this->ViewModel->domain}/supporttickets");
 				} else {
 					$data["ErrorMsg"] = $result["msg"];
 				}
@@ -1006,8 +1005,7 @@ class ViewClientsController extends ViewBaseController
 				$result = $Ticket->createTicket($request);
 				if ($result["status"] == 200) {
 					$data["SuccessMsg"] = $result["msg"];
-					header("location:{$this->ViewModel->domain}/supporttickets");
-					exit;
+					return redirect("{$this->ViewModel->domain}/supporttickets");
 				} else {
 					$data["ErrorMsg"] = $result["msg"] ?: "上传附件格式不正确";
 				}
