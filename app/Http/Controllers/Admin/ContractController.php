@@ -150,16 +150,13 @@ class ContractController extends AdminBaseController
 		if (isset($param["id"])) {
 			$id = intval($param["id"]);
 			$contract = \App\Support\ThinkDbBridge::name("contract")->where("id", $id)->find();
-			// 合同不存在时 find() 返回 null
-			foreach (($contract ?: []) as &$item) {
-				array_map(function ($v) {
-					return is_string($v) ? htmlspecialchars_decode($v) : $v;
-				}, $item);
-			}
 			if (empty($contract)) {
 				return jsonrule(["status" => 400, "msg" => "合同不存在"]);
 			}
-			$contract["product_id"] = explode(",", $contract["product_id"]);
+			$contract = array_map(function ($value) {
+				return is_string($value) ? htmlspecialchars_decode($value) : $value;
+			}, $contract);
+			$contract["product_id"] = $contract["product_id"] === "" ? [] : explode(",", $contract["product_id"]);
 		}
 		if (empty($contract["inscribe_custom"])) {
 			$contract["represent"] = configuration("contract_institutions");
@@ -221,9 +218,10 @@ class ContractController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => "请选择强制签订类型"]);
 			}
 		}
+		$pids = is_array($param["pids"] ?? null) ? $param["pids"] : [];
 		if (empty($param["base"])) {
-			if (!empty($param["pids"]) && is_array($param["pids"])) {
-				foreach ($param["pids"] as $v) {
+			if (!empty($pids)) {
+				foreach ($pids as $v) {
 					$count = \App\Support\ThinkDbBridge::name("products")->where("id", $v)->count();
 					if ($count < 1) {
 						return jsonrule(["status" => 400, "msg" => "产品不存在"]);
@@ -233,7 +231,7 @@ class ContractController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => "此为非基础合同，需指定签订产品"]);
 			}
 		}
-		$param["product_id"] = implode(",", $param["pids"]) ?? "";
+		$param["product_id"] = implode(",", $pids);
 		unset($param["pids"]);
 		if (empty($param["inscribe_custom"])) {
 			$param["represent"] = configuration("contract_institutions");
@@ -303,20 +301,20 @@ class ContractController extends AdminBaseController
 			}, $contract);
 			$contract["signed"] = \App\Support\ThinkDbBridge::name("contract_pdf")->where("contract_id", $contract["id"])->whereIn("status", [1, 3, 4, 5])->count();
 			$contract["sign"] = \App\Support\ThinkDbBridge::name("contract_pdf")->where("contract_id", $contract["id"])->where("status", 2)->count();
-			$pids = explode(",", $contract["product_id"]);
+			$pids = $contract["product_id"] === "" ? [] : explode(",", $contract["product_id"]);
+			$productNames = [];
 			foreach ($pids as $pid) {
 				$product = \App\Support\ThinkDbBridge::name("products")->field("name")->where("id", $pid)->find();
+				if (empty($product)) {
+					continue;
+				}
 				$product = array_map(function ($v) {
 					return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 				}, $product);
 				$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/edit-product?id=" . $pid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $product["name"] . "</span></a>";
-				if (!isset(${$key})) {
-					${$key} = $url;
-				} else {
-					${$key} = ${$key} . "," . $url;
-				}
+				$productNames[] = $url;
 			}
-			$contract["product_name"] = ${$key};
+			$contract["product_name"] = implode(",", $productNames);
 			$contract["notes"] = $this->notes[$contract["notes"]];
 			unset($contract["product_id"]);
 			$contracts[$key] = $contract;
