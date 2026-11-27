@@ -59,7 +59,10 @@ class Download extends \think\Model
 	}
 	public static function seachFileHome($search = "", $uid = 0)
 	{
-		$downloads = \App\Support\ThinkDbBridge::name("downloads")->field("id,type,title,description,downloads")->where("title LIKE '%{$search}%'")->whereOr("description LIKE '%{$search}%'")->where(function ($query) use($uid) {
+		$search = (string) $search;
+		$downloads = \App\Support\ThinkDbBridge::name("downloads")->field("id,type,title,description,downloads")->where(function ($query) use($search) {
+			$query->where("title", "like", "%{$search}%")->whereOr("description", "like", "%{$search}%");
+		})->where(function ($query) use($uid) {
 			if (empty($uid)) {
 				$query->where("clientsonly", 0);
 			}

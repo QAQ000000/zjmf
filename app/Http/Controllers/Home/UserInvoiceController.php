@@ -45,26 +45,44 @@ class UserInvoiceController extends CommonController
 		$client_currency = getUserCurrency($uid);
 		$suffix = $client_currency["suffix"];
 		$data["currency"] = $client_currency;
-		$where = "1=1";
+		$matchedStatuses = [];
+		$matchedTypes = [];
 		if (isset($keywords[0])) {
-			$arr = [];
 			foreach (config("invoice_payment_status") as $k => $v) {
 				if (strpos($v["name"], $keywords) !== false) {
-					$arr[] = "`status` = \"" . $k . "\"";
+					$matchedStatuses[] = $k;
 				}
 			}
 			$tmp = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "升降级", "discount" => "客户折扣", "credit_limit" => "信用额"];
 			foreach ($tmp as $k => $v) {
 				if (strpos($v, $keywords) !== false) {
-					$arr[] = "`type` = \"" . $k . "\"";
+					$matchedTypes[] = $k;
 				}
 			}
 			unset($tmp);
-			$arr[] = "`id` like \"%" . $keywords . "%\"";
-			$arr[] = "`paid_time` like \"%" . $keywords . "%\"";
-			$arr[] = "`total` like \"%" . $keywords . "%\"";
-			$where = implode(" OR ", $arr);
 		}
+		$keywordFilter = function (\think\db\Query $query) use($keywords, $matchedStatuses, $matchedTypes) {
+			if (!isset($keywords[0])) {
+				return;
+			}
+			$started = false;
+			if (!empty($matchedStatuses)) {
+				$query->whereIn("status", $matchedStatuses);
+				$started = true;
+			}
+			if (!empty($matchedTypes)) {
+				$started ? $query->whereOr("type", "in", $matchedTypes) : $query->whereIn("type", $matchedTypes);
+				$started = true;
+			}
+			foreach (["id", "paid_time", "total"] as $col) {
+				if ($started) {
+					$query->whereOr($col, "like", "%{$keywords}%");
+				} else {
+					$query->where($col, "like", "%{$keywords}%");
+					$started = true;
+				}
+			}
+		};
 		$gateways = gateway_list();
 		$count = \App\Support\ThinkDbBridge::name("invoices")->field("id,paid_time,status,payment,subtotal as total,type as invoice_type,subtotal as sub,credit")->where("delete_time", 0)->where("is_delete", 0)->where("uid", $uid)->where(function (\think\db\Query $query) {
 			$query->where("type", "product")->whereOr("type", "upgrade");
@@ -72,7 +90,7 @@ class UserInvoiceController extends CommonController
 			if (!empty($status)) {
 				$query->where("status", $status);
 			}
-		})->whereRaw($where)->count();
+		})->where($keywordFilter)->count();
 		$data["count"] = $count;
 		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("id,paid_time,status,payment,subtotal as total,type as invoice_type,subtotal as sub,credit,use_credit_limit")->where("delete_time", 0)->where("is_delete", 0)->where("uid", $uid)->where(function (\think\db\Query $query) {
 			$query->where("type", "product")->whereOr("type", "upgrade");
@@ -80,7 +98,7 @@ class UserInvoiceController extends CommonController
 			if (!empty($status)) {
 				$query->where("status", $status);
 			}
-		})->whereRaw($where)->order($order, $sort)->order("id", "desc")->limit($limit)->page($page)->select()->toArray();
+		})->where($keywordFilter)->order($order, $sort)->order("id", "desc")->limit($limit)->page($page)->select()->toArray();
 		foreach ($invoices as $k => $invoice) {
 			if ($invoice["status"] == "Paid") {
 				if ($invoice["use_credit_limit"] == 1) {
@@ -320,7 +338,7 @@ class UserInvoiceController extends CommonController
 	 */
 	public function create()
 	{
-		$uid = input("uid");
+		$uid = intval(request()->uid);
 		$size = input("size/d") ?? config("page_size");
 		$page = input("page/d") ?? config("page_num");
 		$field = input("page", "", "htmlspecialchars");
@@ -363,7 +381,7 @@ class UserInvoiceController extends CommonController
 	 */
 	public function read($id)
 	{
-		$uid = input("uid/d");
+		$uid = intval(request()->uid);
 		$where = ["i.uid" => $uid, "i.id" => $id];
 		$row = db("invoices")->alias("i")->join("clients c", "c.id=i.uid")->field("i.id,i.uid,c.username,i.create_time,i.due_time,i.payment,i.credit,i.subtotal,i.status,i.payment,c.username,c.country,c.province,c.city")->where($where)->find();
 		if (empty($row)) {

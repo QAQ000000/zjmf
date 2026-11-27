@@ -43,7 +43,10 @@ class ConfigServersController extends AdminBaseController
 			$servers->where("gid", $data["gid"]);
 		}
 		if ($data["search"]) {
-			$servers->where("name LIKE '%{$data["search"]}%' OR hostname LIKE '%{$data["search"]}%'");
+			$search = $data["search"];
+			$servers->where(function (\think\db\Query $q) use($search) {
+				$q->where("name", "like", "%{$search}%")->whereOr("hostname", "like", "%{$search}%");
+			});
 		}
 		$count = $servers->count();
 		$servers = $servers->order("id", "desc")->page(max(1, $data["page"]), min(50, max(1, $data["limit"])))->select()->toArray();

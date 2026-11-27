@@ -119,11 +119,15 @@ class UserManageController extends GetUserController
 		}
 		$fun = function (\think\db\Query $query) use($data) {
 			if (!empty($data["username"])) {
-				$certifi_uid = \App\Support\ThinkDbBridge::name("certifi_log")->where("certifi_name", "like", "%" . trim($data["username"]) . "%")->where("status", 1)->column("uid");
+				$username = trim($data["username"]);
+				$certifi_uid = \App\Support\ThinkDbBridge::name("certifi_log")->where("certifi_name", "like", "%" . $username . "%")->where("status", 1)->column("uid");
 				if (empty($certifi_uid)) {
 					$certifi_uid = [0];
 				}
-				$query->where("cli.username like \"%" . trim($data["username"]) . "%\" or cli.id in (" . implode(",", array_unique($certifi_uid)) . ")");
+				$certifiIds = array_values(array_unique(array_map("intval", $certifi_uid)));
+				$query->where(function (\think\db\Query $q) use($username, $certifiIds) {
+					$q->where("cli.username", "like", "%{$username}%")->whereOr("cli.id", "in", $certifiIds);
+				});
 			}
 			if (!empty($data["companyname"])) {
 				$query->where("cli.companyname", "like", "%" . trim($data["companyname"]) . "%");
@@ -1739,7 +1743,10 @@ class UserManageController extends GetUserController
 		$list = \App\Support\ThinkDbBridge::name("certifi_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->field("a.*,b.username")->whereIn("a.id", $ids);
 		$param["keywords"] = trim($param["keywords"]);
 		if ($param["keywords"]) {
-			$list->where("username like \"%" . $param["keywords"] . "%\" or " . "certifi_name like \"%" . $param["keywords"] . "%\" or " . "idcard like \"%" . $param["keywords"] . "%\"");
+			$kw = $param["keywords"];
+			$list->where(function (\think\db\Query $q) use($kw) {
+				$q->where("username", "like", "%{$kw}%")->whereOr("certifi_name", "like", "%{$kw}%")->whereOr("idcard", "like", "%{$kw}%");
+			});
 		}
 		if (isset($param["type"]) && $param["type"] > 0) {
 			$list->where("a.type", $param["type"]);
@@ -2446,10 +2453,12 @@ class UserManageController extends GetUserController
 			}
 			if (isset($data["show"]) && !empty($data["show"])) {
 				$type = $data["show"];
-				if (isset($data["amount"]) && !empty($data["amount"])) {
-					$query->where("a.{$type}", $data["amount"]);
+				if (in_array($type, ["amount_in", "amount_out", "fees"], true)) {
+					if (isset($data["amount"]) && !empty($data["amount"])) {
+						$query->where("a.{$type}", $data["amount"]);
+					}
+					$query->where("a.{$type}", ">", 0);
 				}
-				$query->where("a.{$type}", ">", 0);
 			}
 			if (isset($data["amount"]) && !empty($data["amount"])) {
 				$query->where("a.amount_in", $data["amount"])->whereOr("a.amount_out", $data["amount"]);

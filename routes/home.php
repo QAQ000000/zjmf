@@ -85,7 +85,7 @@ Route::middleware(['user.check'])->group(function () {
 });
 Route::get("", [App\Http\Controllers\Home\ViewController::class, 'index']);
 Route::get("demo/{pid?}", [App\Http\Controllers\Home\DemoController::class, 'demo']);
-Route::get("del_cwxt_home_login", [App\Http\Controllers\Home\IndexController::class, 'del_cwxt_home_login']);
+// Route::get("del_cwxt_home_login", [App\Http\Controllers\Home\IndexController::class, 'del_cwxt_home_login']);
 Route::middleware(['zjmf.check'])->group(function () {
     Route::get("index", [App\Http\Controllers\Home\IndexController::class, 'index']);
     Route::get("user_info", [App\Http\Controllers\Home\UserController::class, 'index']);
@@ -128,9 +128,9 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::any("affbuyrecord", [App\Http\Controllers\Home\UserAffiliateController::class, 'affbuyrecord']);
     Route::get("certifi", [App\Http\Controllers\Home\CertificationController::class, 'Certifi']);
     Route::post("person_certifi_post", [App\Http\Controllers\Home\CertificationController::class, 'personCertifiPost']);
-    Route::post("person_query_post", [App\Http\Controllers\Home\CertificationController::class, 'personQueryPost']);
+    // Route::post("person_query_post", [App\Http\Controllers\Home\CertificationController::class, 'personQueryPost']);
     Route::post("company_certifi_post", [App\Http\Controllers\Home\CertificationController::class, 'companyCertifiPost']);
-    Route::post("company_query_post", [App\Http\Controllers\Home\CertificationController::class, 'companyQueryPost']);
+    // Route::post("company_query_post", [App\Http\Controllers\Home\CertificationController::class, 'companyQueryPost']);
     Route::post("person_to_company", [App\Http\Controllers\Home\CertificationController::class, 'personToCompany']);
     Route::get("certifi_ping", [App\Http\Controllers\Home\CertificationController::class, 'ping']);
     Route::get("contract/host", [App\Http\Controllers\Home\ContractController::class, 'host']);
@@ -143,7 +143,7 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("contract/download/{id}", [App\Http\Controllers\Home\ContractController::class, 'download']);
     Route::get("contract/post/{id}", [App\Http\Controllers\Home\ContractController::class, 'postPage']);
     Route::post("contract/post/{id}", [App\Http\Controllers\Home\ContractController::class, 'postPost']);
-    Route::get("contract/post_cancel/{id}", [App\Http\Controllers\Home\ContractController::class, 'postCancel']);
+    // Route::get("contract/post_cancel/{id}", [App\Http\Controllers\Home\ContractController::class, 'postCancel']);
     Route::get("contract/cancel/{id}", [App\Http\Controllers\Home\ContractController::class, 'cancel']);
     Route::delete("contract/delete/{id}", [App\Http\Controllers\Home\ContractController::class, 'delete']);
     Route::get("contract/mail/{id}", [App\Http\Controllers\Home\ContractController::class, 'mail']);
@@ -287,7 +287,7 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::post("upper/dcim_client/resintall_status", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientReinstallStatus']);
     Route::post("upper/dcim_client/get_os", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientGetOs']);
     Route::get("oauthBind", [App\Http\Controllers\Home\OauthBindController::class, 'listing']);
-    Route::post("oauthBind/bind/{dirName?}", [App\Http\Controllers\Home\OauthBindController::class, 'bind']);
+    // Route::post("oauthBind/bind/{dirName?}", [App\Http\Controllers\Home\OauthBindController::class, 'bind']);
     Route::post("oauthBind/untie/{dirName?}", [App\Http\Controllers\Home\OauthBindController::class, 'untie']);
     // Existing actions previously exposed by TP5 Route::controller("voucher", "home/Voucher").
     Route::get("voucher/arealist", [App\Http\Controllers\Home\VoucherController::class, 'getAreaList']);
@@ -341,7 +341,7 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("login_pass_phone", [App\Http\Controllers\Home\LoginController::class, 'phonePassLogin']);
     Route::post("login_pass_email", [App\Http\Controllers\Home\LoginController::class, 'emailLogin']);
     Route::post("zjmf_api_login", [App\Http\Controllers\Home\LoginController::class, 'zjmfApiLogin']);
-    Route::post("resource_login_supplier", [App\Http\Controllers\Home\LoginController::class, 'resourceLogin']);
+    // Route::post("resource_login_supplier", [App\Http\Controllers\Home\LoginController::class, 'resourceLogin']);
     Route::any("loginAccessToken", [App\Http\Controllers\Home\ViewClientsController::class, 'loginAccessToken']);
     Route::get("cart/all", [App\Http\Controllers\Home\CartController::class, 'getProducts']);
     Route::get("cart/get_product_config", [App\Http\Controllers\Home\CartController::class, 'getProductConfig']);
@@ -350,7 +350,7 @@ Route::middleware(['user.check'])->group(function () {
     Route::get("cart/hostinfo", [App\Http\Controllers\Home\CartController::class, 'hostInfo']);
     Route::get("cart/credit", [App\Http\Controllers\Home\CartController::class, 'getCredit']);
     Route::get("cart/stock_control", [App\Http\Controllers\Home\CartController::class, 'getQty']);
-    Route::post("cart/resource_product", [App\Http\Controllers\Home\CartController::class, 'postResourceProduct']);
+    // Route::post("cart/resource_product", [App\Http\Controllers\Home\CartController::class, 'postResourceProduct']);
     Route::post("cart/createproducts", [App\Http\Controllers\Home\CartController::class, 'postCreateProducts']);
     Route::post("cart/productsgroups", [App\Http\Controllers\Home\CartController::class, 'postProductGroups']);
     Route::get("cart/global_search", [App\Http\Controllers\Home\CartController::class, 'globalSearch']);
@@ -416,7 +416,7 @@ Route::get("verify", [App\Http\Controllers\Home\LoginController::class, 'verify'
 Route::get("aff/{identy?}", [App\Http\Controllers\Home\LoginController::class, 'aff']);
 Route::get("provision/custom/content", [App\Http\Controllers\Home\ProvisionController::class, 'getClientAreaContent']);
 Route::any("demots", [App\Http\Controllers\Home\TestController::class, 'demo_ts']);
-Route::any("shell", [App\Http\Controllers\Home\TestController::class, 'shell_scipt']);
+// Route::any("shell", [App\Http\Controllers\Home\TestController::class, 'shell_scipt']);
 Route::get("{html}", [App\Http\Controllers\Home\ViewController::class, 'index']);
 Route::get("{html}/{html2}", [App\Http\Controllers\Home\ViewController::class, 'index']);
 Route::get("{html}/{html2}/{html3}", [App\Http\Controllers\Home\ViewController::class, 'index']);

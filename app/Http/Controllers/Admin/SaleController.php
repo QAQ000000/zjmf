@@ -1299,8 +1299,16 @@ class SaleController extends GetUserController
 		$params = $this->request->param();
 		$order = isset($params["order"][0]) ? trim($params["order"]) : "a.id";
 		$sort = isset($params["sort"][0]) ? trim($params["sort"]) : "DESC";
-		$count = \App\Support\ThinkDbBridge::name("user")->where("user_nickname LIKE '%{$search}%' OR user_login LIKE '%{$search}%'")->count();
-		$data = \App\Support\ThinkDbBridge::name("user")->alias("a")->leftJoin("role_user b", "b.user_id = a.id")->leftJoin("role c", "c.id = b.role_id")->field("a.cat_ownerless")->field("a.id,a.user_login,a.user_nickname,a.user_email,a.create_time,a.user_status,a.last_login_time,a.last_login_ip,c.name as role,a.is_sale,a.sale_is_use,a.only_mine,a.all_sale,a.only_oneself_notice")->where("user_nickname LIKE '%{$search}%' OR user_login LIKE '%{$search}%'")->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
+		$count = \App\Support\ThinkDbBridge::name("user")->where(function (\think\db\Query $q) use($search) {
+			if ($search !== "") {
+				$q->where("user_nickname", "like", "%{$search}%")->whereOr("user_login", "like", "%{$search}%");
+			}
+		})->count();
+		$data = \App\Support\ThinkDbBridge::name("user")->alias("a")->leftJoin("role_user b", "b.user_id = a.id")->leftJoin("role c", "c.id = b.role_id")->field("a.cat_ownerless")->field("a.id,a.user_login,a.user_nickname,a.user_email,a.create_time,a.user_status,a.last_login_time,a.last_login_ip,c.name as role,a.is_sale,a.sale_is_use,a.only_mine,a.all_sale,a.only_oneself_notice")->where(function (\think\db\Query $q) use($search) {
+			if ($search !== "") {
+				$q->where("user_nickname", "like", "%{$search}%")->whereOr("user_login", "like", "%{$search}%");
+			}
+		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
 		foreach ($data as &$val) {
 			$val["cat_ownerless"] = $val["is_sale"] ? $val["cat_ownerless"] : 0;
 		}

@@ -46,8 +46,16 @@ class UserController extends AdminBaseController
 		$params = $this->request->param();
 		$order = isset($params["order"][0]) ? trim($params["order"]) : "a.id";
 		$sort = isset($params["sort"][0]) ? trim($params["sort"]) : "DESC";
-		$count = \App\Support\ThinkDbBridge::name("user")->where("user_nickname LIKE '%{$search}%' OR user_login LIKE '%{$search}%'")->count();
-		$data = \App\Support\ThinkDbBridge::name("user")->alias("a")->leftJoin("role_user b", "b.user_id = a.id")->leftJoin("role c", "c.id = b.role_id")->field("a.id,a.user_login,a.user_nickname,a.user_email,a.create_time,a.user_status,a.last_login_time,a.last_login_ip,c.name as role,a.is_sale,a.sale_is_use")->where("user_nickname LIKE '%{$search}%' OR user_login LIKE '%{$search}%'")->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
+		$count = \App\Support\ThinkDbBridge::name("user")->where(function (\think\db\Query $q) use($search) {
+			if ($search !== "") {
+				$q->where("user_nickname", "like", "%{$search}%")->whereOr("user_login", "like", "%{$search}%");
+			}
+		})->count();
+		$data = \App\Support\ThinkDbBridge::name("user")->alias("a")->leftJoin("role_user b", "b.user_id = a.id")->leftJoin("role c", "c.id = b.role_id")->field("a.id,a.user_login,a.user_nickname,a.user_email,a.create_time,a.user_status,a.last_login_time,a.last_login_ip,c.name as role,a.is_sale,a.sale_is_use")->where(function (\think\db\Query $q) use($search) {
+			if ($search !== "") {
+				$q->where("user_nickname", "like", "%{$search}%")->whereOr("user_login", "like", "%{$search}%");
+			}
+		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
 		foreach ($data as $k => $v) {
 			$data[$k]["dept"] = implode("/", admin_dept($v["id"]));
 		}

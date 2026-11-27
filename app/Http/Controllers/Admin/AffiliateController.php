@@ -56,7 +56,7 @@ class AffiliateController extends GetUserController
 			$order = "a.id";
 		}
 		$where = [];
-		$data = \App\Support\ThinkDbBridge::name("affiliates")->alias("a")->field("a.*,c.username,c.companyname")->join("clients c", "a.uid=c.id")->where($where)->where("c.username LIKE '%{$username}%'")->where(function (\think\db\Query $query) use($params) {
+		$data = \App\Support\ThinkDbBridge::name("affiliates")->alias("a")->field("a.*,c.username,c.companyname")->join("clients c", "a.uid=c.id")->where($where)->where("c.username", "like", "%{$username}%")->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["visitors"])) {
 				if (!empty($params["visitors_type"])) {
 					if ($params["visitors_type"] == 1) {
@@ -98,7 +98,7 @@ class AffiliateController extends GetUserController
 			$data->whereIn("c.id", $this->str);
 		}
 		$data = $data->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
-		$total = \App\Support\ThinkDbBridge::name("affiliates")->alias("a")->field("a.*,c.username")->join("clients c", "a.uid=c.id")->where($where)->where("c.username LIKE '%{$username}%'")->where(function (\think\db\Query $query) use($params) {
+		$total = \App\Support\ThinkDbBridge::name("affiliates")->alias("a")->field("a.*,c.username")->join("clients c", "a.uid=c.id")->where($where)->where("c.username", "like", "%{$username}%")->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["visitors"])) {
 				if (!empty($params["visitors_type"])) {
 					if ($params["visitors_type"] == 1) {
@@ -362,13 +362,13 @@ class AffiliateController extends GetUserController
 		$rows = \App\Support\ThinkDbBridge::name("affiliates_user")->alias("a")->join("clients c", "a.uid=c.id")->field("c.id,c.create_time,c.username,c.companyname,c.lastlogin")->where($where)->where("a.affid", $data["id"])->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["username"])) {
 				$search_desc = $params["username"];
-				$query->where("c.username LIKE '%{$search_desc}%'");
+				$query->where("c.username", "like", "%{$search_desc}%");
 			}
 		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
 		$total = \App\Support\ThinkDbBridge::name("affiliates_user")->alias("a")->join("clients c", "a.uid=c.id")->field("c.id,c.create_time,c.username,c.lastloginip")->where($where)->where("a.affid", $data["id"])->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["username"])) {
 				$search_desc = $params["username"];
-				$query->where("c.username LIKE '%{$search_desc}%'");
+				$query->where("c.username", "like", "%{$search_desc}%");
 			}
 		})->count();
 		foreach ($rows as $key => $value) {
@@ -416,7 +416,7 @@ class AffiliateController extends GetUserController
 		$rows = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->alias("a")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "a.admin_id=u.id")->field("a.id,a.num,a.type,a.create_time,a.status,a.reason,u.user_nickname,cu.suffix,c.companyname")->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["user_nickname"])) {
 				$search_desc = $params["user_nickname"];
-				$query->where("u.user_nickname LIKE '%{$search_desc}%'");
+				$query->where("u.user_nickname", "like", "%{$search_desc}%");
 			}
 			if (!empty($params["status"])) {
 				$search_desc = $params["status"];
@@ -426,7 +426,7 @@ class AffiliateController extends GetUserController
 		$total = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->alias("a")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "a.admin_id=u.id")->field("a.id,a.num,a.type,a.create_time,a.status,a.reason,u.user_nickname,cu.suffix")->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["user_nickname"])) {
 				$search_desc = $params["user_nickname"];
-				$query->where("u.user_nickname LIKE '%{$search_desc}%'");
+				$query->where("u.user_nickname", "like", "%{$search_desc}%");
 			}
 			if (!empty($param["status"])) {
 				$search_desc = $params["status"];
@@ -769,7 +769,7 @@ class AffiliateController extends GetUserController
 		$rows = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->alias("a")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "a.admin_id=u.id")->field("c.id as uid,a.id,a.num,a.type,a.create_time,a.status,a.reason,u.user_nickname,cu.suffix,c.username,c.companyname")->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["user_nickname"])) {
 				$search_desc = $params["user_nickname"];
-				$query->where("c.username LIKE '%{$search_desc}%'");
+				$query->where("c.username", "like", "%{$search_desc}%");
 			}
 			if (!empty($params["status"])) {
 				$search_desc = $params["status"];
@@ -783,7 +783,7 @@ class AffiliateController extends GetUserController
 		$total = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->alias("a")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "a.admin_id=u.id")->field("c.id as uid,a.id,a.num,a.type,a.create_time,a.status,a.reason,u.user_nickname,cu.suffix,c.username,c.companyname")->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["user_nickname"])) {
 				$search_desc = $params["user_nickname"];
-				$query->where("c.username LIKE '%{$search_desc}%'");
+				$query->where("c.username", "like", "%{$search_desc}%");
 			}
 			if (!empty($params["status"])) {
 				$search_desc = $params["status"];

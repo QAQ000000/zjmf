@@ -238,7 +238,9 @@ class UpperReachesController extends AdminBaseController
 				})->where(function (\think\db\Query $query) use($params) {
 					$keyword = $params["keyword"];
 					if (!empty($keyword)) {
-						$query->where("ur.name like '%" . $keyword . "%' or c.username like '%" . $keyword . "%' or p.name like '%" . $keyword . "%' or urr.ip like '%" . $keyword . "%' or urr.pz like '%" . $keyword . "%' or urr.total like '%" . $keyword . "%'");
+						$query->where(function (\think\db\Query $q) use($keyword) {
+							$q->where("ur.name", "like", "%{$keyword}%")->whereOr("c.username", "like", "%{$keyword}%")->whereOr("p.name", "like", "%{$keyword}%")->whereOr("urr.ip", "like", "%{$keyword}%")->whereOr("urr.pz", "like", "%{$keyword}%")->whereOr("urr.total", "like", "%{$keyword}%");
+						});
 					}
 				})->where($where)->order($order, $sort)->select()->toArray();
 			} else {
@@ -251,7 +253,9 @@ class UpperReachesController extends AdminBaseController
 				})->where(function (\think\db\Query $query) use($params) {
 					$keyword = $params["keyword"];
 					if (!empty($keyword)) {
-						$query->where("ur.name like '%" . $keyword . "%' or c.username like '%" . $keyword . "%' or p.name like '%" . $keyword . "%' or urr.ip like '%" . $keyword . "%' or urr.pz like '%" . $keyword . "%' or urr.total like '%" . $keyword . "%'");
+						$query->where(function (\think\db\Query $q) use($keyword) {
+							$q->where("ur.name", "like", "%{$keyword}%")->whereOr("c.username", "like", "%{$keyword}%")->whereOr("p.name", "like", "%{$keyword}%")->whereOr("urr.ip", "like", "%{$keyword}%")->whereOr("urr.pz", "like", "%{$keyword}%")->whereOr("urr.total", "like", "%{$keyword}%");
+						});
 					}
 				})->where($where)->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
 			}
@@ -264,7 +268,9 @@ class UpperReachesController extends AdminBaseController
 			})->where(function (\think\db\Query $query) use($params) {
 				$keyword = $params["keyword"];
 				if (!empty($keyword)) {
-					$query->where("ur.name like '%" . $keyword . "%' or c.username like '%" . $keyword . "%' or p.name like '%" . $keyword . "%' or urr.ip like '%" . $keyword . "%' or urr.pz like '%" . $keyword . "%' or urr.total like '%" . $keyword . "%'");
+					$query->where(function (\think\db\Query $q) use($keyword) {
+						$q->where("ur.name", "like", "%{$keyword}%")->whereOr("c.username", "like", "%{$keyword}%")->whereOr("p.name", "like", "%{$keyword}%")->whereOr("urr.ip", "like", "%{$keyword}%")->whereOr("urr.pz", "like", "%{$keyword}%")->whereOr("urr.total", "like", "%{$keyword}%");
+					});
 				}
 			})->where($where)->count();
 			foreach ($data as $k => $v) {

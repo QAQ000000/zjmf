@@ -2367,21 +2367,6 @@ class CartController extends CommonController
 					$product_rebate_price = bcmul($product_rebate_price, $percent);
 					$product_rebate_setupfee = bcmul($product_rebate_setupfee, $percent);
 				}
-				$param = $this->request->param();
-				if (isset($param["resource_percent_value"])) {
-					$resource_percent_value = $param["resource_percent_value"];
-					$price_setup = bcmul($price_setup, $resource_percent_value);
-					$price_cycle = bcmul($price_cycle, $resource_percent_value);
-					$product_base_sale = bcmul($product_base_sale, $resource_percent_value);
-					$config_base_sale_setupfee = bcmul($config_base_sale_setupfee, $resource_percent_value);
-					$product_base_sale_price = $product_base_sale - $config_base_sale_setupfee;
-					foreach ($configoptions_base_sale as &$m) {
-						$m["config_base_sale"] = bcmul($m["config_base_sale"], $resource_percent_value);
-						$m["config_base_sale_setupfee"] = bcmul($m["config_base_sale_setupfee"], $resource_percent_value);
-					}
-					$product_rebate_price = bcmul($product_rebate_price, $resource_percent_value);
-					$product_rebate_setupfee = bcmul($product_rebate_setupfee, $resource_percent_value);
-				}
 				$product_total_price = bcadd($price_setup, $price_cycle);
 				if ($product_total_price < 0) {
 					$product_total_price = 0;
@@ -2658,7 +2643,7 @@ class CartController extends CommonController
 				}
 			}
 			if ($is_downstream) {
-				$downstream_create = \App\Support\ThinkDbBridge::name("host")->whereLike("stream_info", "%" . $downstream_data["downstream_token"] . "%")->find();
+				$downstream_create = findDownstreamHostForUser($uid, $downstream_data);
 				if (!empty($downstream_create)) {
 					$result = [];
 					$result["status"] = 1001;
@@ -3459,7 +3444,7 @@ class CartController extends CommonController
 		if ($request->is_api == 1) {
 			$downstream_data = input("post.");
 			$is_downstream = (strpos($downstream_data["downstream_url"], "https://") === 0 || strpos($downstream_data["downstream_url"], "http://") === 0) && strlen($downstream_data["downstream_token"]) == 32 && is_numeric($downstream_data["downstream_id"]);
-			$downstream_create = \App\Support\ThinkDbBridge::name("host")->whereLike("stream_info", "%" . $downstream_data["downstream_token"] . "%")->find();
+			$downstream_create = $is_downstream ? findDownstreamHostForUser(intval($request->uid), $downstream_data) : null;
 			if (!empty($downstream_create)) {
 				$orders = \App\Support\ThinkDbBridge::name("orders")->field("status,invoiceid")->where("id", $downstream_create["orderid"])->find();
 				if (!empty($orders["invoiceid"])) {

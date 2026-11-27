@@ -344,7 +344,9 @@ class UserAffiliateController extends CommonController
 		$total = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.id as invoiceid,i.is_aff,i.aff_commmission_bates_type,i.aff_commission,i.aff_commmission_bates,i.status,i.create_time,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,cu.prefix,cu.suffix,i.aff_sure_time,i.aff_commission,i.aff_commmission_bates,i.aff_commmission_bates_type,i.is_aff")->where("i.delete_time", 0)->where("i.status", "in", "Paid,Refunded")->where("c.id", "in", $uids)->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["keywords"])) {
 				$search_desc = $param["keywords"];
-				$query->where("c.username like '%{$search_desc}%' OR i.subtotal like '%{$search_desc}%' OR i.create_time like '%{$search_desc}%'");
+				$query->where(function (\think\db\Query $q) use($search_desc) {
+					$q->where("c.username", "like", "%{$search_desc}%")->whereOr("i.subtotal", "like", "%{$search_desc}%")->whereOr("i.create_time", "like", "%{$search_desc}%");
+				});
 			}
 			if (!empty($param["type"])) {
 				$query->where("i.type", $param["type"]);
@@ -354,7 +356,9 @@ class UserAffiliateController extends CommonController
 		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.id as invoiceid,i.is_aff,i.aff_commmission_bates_type,i.aff_commission,i.aff_commmission_bates,i.status,i.create_time,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,cu.prefix,cu.suffix,i.aff_sure_time,i.aff_commission,i.aff_commmission_bates,i.aff_commmission_bates_type,i.is_aff")->where("i.delete_time", 0)->where("i.status", "in", "Paid,Refunded")->where("c.id", "in", $uids)->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["keywords"])) {
 				$search_desc = $param["keywords"];
-				$query->where("c.username like '%{$search_desc}%' OR i.subtotal like '%{$search_desc}%' OR i.create_time like '%{$search_desc}%'");
+				$query->where(function (\think\db\Query $q) use($search_desc) {
+					$q->where("c.username", "like", "%{$search_desc}%")->whereOr("i.subtotal", "like", "%{$search_desc}%")->whereOr("i.create_time", "like", "%{$search_desc}%");
+				});
 			}
 			if (!empty($param["type"])) {
 				$query->where("i.type", $param["type"]);
@@ -498,13 +502,13 @@ class UserAffiliateController extends CommonController
 		$rows = \App\Support\ThinkDbBridge::name("affiliates_user")->alias("a")->join("clients c", "a.uid=c.id")->field("c.id,c.create_time,c.username,c.companyname,c.lastlogin,c.email,c.phonenumber")->where("a.affid", $data["id"])->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["username"])) {
 				$search_desc = $params["username"];
-				$query->where("c.username LIKE '%{$search_desc}%'");
+				$query->where("c.username", "like", "%{$search_desc}%");
 			}
 		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
 		$total = \App\Support\ThinkDbBridge::name("affiliates_user")->alias("a")->join("clients c", "a.uid=c.id")->where("a.affid", $data["id"])->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["username"])) {
 				$search_desc = $params["username"];
-				$query->where("c.username LIKE '%{$search_desc}%'");
+				$query->where("c.username", "like", "%{$search_desc}%");
 			}
 		})->count();
 		$data = ["rows" => $rows, "total" => $total];

@@ -445,8 +445,16 @@ class DcimController extends AdminBaseController
 		if (!in_array($sort, ["asc", "desc"])) {
 			$sort = "asc";
 		}
-		$count = \App\Support\ThinkDbBridge::name("servers")->alias("a")->where("a.name LIKE '%{$search}%' OR a.hostname LIKE '%{$search}%'")->where("a.server_type", "dcim")->count();
-		$data = \App\Support\ThinkDbBridge::name("servers")->alias("a")->field("a.id,a.name,a.hostname,count(DISTINCT b.id) server_num,c.api_status,count(DISTINCT d.id) product_num")->leftJoin("host b", "b.serverid=a.id AND (b.domainstatus=\"Active\" OR b.domainstatus=\"Suspended\")")->leftJoin("dcim_servers c", "c.serverid=a.id")->leftJoin("products d", "a.gid=d.server_group")->where("a.name LIKE '%{$search}%' OR a.hostname LIKE '%{$search}%'")->where("a.server_type", "dcim")->group("a.id")->order($orderby, $sort)->page($page)->limit($limit)->select()->toArray();
+		$count = \App\Support\ThinkDbBridge::name("servers")->alias("a")->where(function (\think\db\Query $q) use($search) {
+			if ($search !== "") {
+				$q->where("a.name", "like", "%{$search}%")->whereOr("a.hostname", "like", "%{$search}%");
+			}
+		})->where("a.server_type", "dcim")->count();
+		$data = \App\Support\ThinkDbBridge::name("servers")->alias("a")->field("a.id,a.name,a.hostname,count(DISTINCT b.id) server_num,c.api_status,count(DISTINCT d.id) product_num")->leftJoin("host b", "b.serverid=a.id AND (b.domainstatus=\"Active\" OR b.domainstatus=\"Suspended\")")->leftJoin("dcim_servers c", "c.serverid=a.id")->leftJoin("products d", "a.gid=d.server_group")->where(function (\think\db\Query $q) use($search) {
+			if ($search !== "") {
+				$q->where("a.name", "like", "%{$search}%")->whereOr("a.hostname", "like", "%{$search}%");
+			}
+		})->where("a.server_type", "dcim")->group("a.id")->order($orderby, $sort)->page($page)->limit($limit)->select()->toArray();
 		$max_page = ceil($count / $limit);
 		foreach ($data as $k => $v) {
 			if ($v["server_num"] == 0 && $v["product_num"] == 0) {

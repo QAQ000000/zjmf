@@ -1778,8 +1778,8 @@ class ProductController extends AdminBaseController
 			}
 			$basedata["server_group"] = $param["server_group"];
 			if (!empty($basedata["server_group"]) && $basedata["server_group"] != $product["server_group"]) {
-				$server_data = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id=" . $basedata["server_group"])->find();
-				$server_data1 = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id=" . $product["server_group"])->find();
+				$server_data = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", intval($basedata["server_group"]))->find();
+				$server_data1 = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", intval($product["server_group"]))->find();
 				$dec .= "服务器组由“" . $server_data["name"] . "”改为“" . $server_data1["name"] . "”，";
 			}
 			$basedata["config_option1"] = $param["packageconfigoption"][1];
@@ -2525,8 +2525,8 @@ class ProductController extends AdminBaseController
 		}
 		$basedata["server_group"] = $param["server_group"];
 		if (!empty($basedata["server_group"]) && $basedata["server_group"] != $product["server_group"]) {
-			$server_data = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id=" . $basedata["server_group"])->find();
-			$server_data1 = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id=" . $product["server_group"])->find();
+			$server_data = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", intval($basedata["server_group"]))->find();
+			$server_data1 = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", intval($product["server_group"]))->find();
 			$dec .= "服务器组由“" . $server_data["name"] . "”改为“" . $server_data1["name"] . "”，";
 		}
 		$basedata["config_option1"] = $param["packageconfigoption"][1];

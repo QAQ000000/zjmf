@@ -144,7 +144,7 @@ class HostController extends CommonController
 		if (!empty($where_search_area)) {
 			$count = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->where($where)->where($where_search_area)->count();
 			$max_page = ceil($count / $page);
-			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,p.api_type,p.zjmf_api_id")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,h.dcim_area,b.os server_os,p.name as productname,b.area,b.auth,p.type as product_type,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->where($where_search_area)->withAttr("assignedips", function ($value) {
+			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,p.api_type,p.zjmf_api_id")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,b.os server_os,p.name as productname,p.type as product_type,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->where($where_search_area)->withAttr("assignedips", function ($value) {
 				if (!empty($value)) {
 					return explode(",", $value);
 				} else {
@@ -156,7 +156,7 @@ class HostController extends CommonController
 		} else {
 			$count = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->where($where)->count();
 			$max_page = ceil($count / $page);
-			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,p.api_type,p.zjmf_api_id")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,h.dcim_area,b.os server_os,p.name as productname,b.area,b.auth,p.type as product_type,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->withAttr("assignedips", function ($value) {
+			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,p.api_type,p.zjmf_api_id")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,b.os server_os,p.name as productname,p.type as product_type,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->withAttr("assignedips", function ($value) {
 				if (!empty($value)) {
 					return explode(",", $value);
 				} else {
@@ -222,25 +222,9 @@ class HostController extends CommonController
 			} else {
 				$data[$key]["price_desc"] = $currency["prefix"] . $val["amount"] . $currency["suffix"];
 			}
-			$data[$key]["auth"] = json_decode($val["auth"], true) ?: [];
 			$data[$key]["notes"] = html_entity_decode($val["notes"]);
 			unset($data[$key]["dcim_os"]);
 			unset($data[$key]["server_os"]);
-			if (!empty($val["dcim_area"])) {
-				$area = json_decode($val["area"], true);
-				foreach ($area as $k => $v) {
-					if ($v["id"] == $val["dcim_area"]) {
-						$data[$key]["area_code"] = $v["area"];
-						$data[$key]["area_name"] = $v["name"] ?? "";
-						break;
-					}
-				}
-			} else {
-				$data[$key]["area_code"] = "";
-				$data[$key]["area_name"] = "";
-			}
-			unset($data[$key]["area"]);
-			unset($data[$key]["dcim_area"]);
 		}
 		foreach ($data as $key => $val) {
 			$all_options = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $val["id"])->select()->toArray();
@@ -282,11 +266,6 @@ class HostController extends CommonController
 		$result["data"]["orderby"] = $orderby;
 		$result["data"]["sort"] = $sort;
 		$result["data"]["list"] = $data;
-		if ($type == "dcim") {
-			$result["data"]["area"] = get_all_dcim_area();
-		} else {
-			$result["data"]["area"] = [];
-		}
 		$domainstatus = config("public.domainstatus");
 		$result["data"]["domainstatus"] = $domainstatus;
 		return jsons($result);

@@ -631,6 +631,192 @@ class ProductController
         ]);
     }
 
+    public function getUpgradeProduct()
+    {
+        $param = request()->param();
+        $id = (int) ($param['id'] ?? 0);
+        $pids = \App\Support\ThinkDbBridge::name('product_upgrade_products')
+            ->where('product_id', $id)
+            ->column('upgrade_product_id') ?: [];
+        $filterproducts = \App\Support\ThinkDbBridge::name('products')
+            ->alias('p')
+            ->leftJoin('product_groups g', 'g.id=p.gid')
+            ->leftJoin('product_first_groups fg', 'fg.id=g.gid')
+            ->field('p.id,p.type,p.gid,p.name,p.description,p.pay_method,p.tax,p.order,p.pay_type,p.api_type,p.upstream_version,p.upstream_price_type,p.upstream_price_value,p.stock_control,p.qty')
+            ->whereIn('p.id', $pids)
+            ->whereIn('p.type', ['dcim', 'dcimcloud'])
+            ->where('p.hidden', 0)
+            ->where('g.hidden', 0)
+            ->where('fg.hidden', 0)
+            ->where('p.api_type', '<>', 'resource')
+            ->select()
+            ->toArray();
+        $currencyid = 1;
+        $uid = !empty(request()->uid) ? request()->uid : '';
+        $newfilterproducts = [];
+        $cycleMap = [
+            'hour' => ['hsetupfee', 'HOUR'],
+            'day' => ['dsetupfee', 'DAY'],
+            'monthly' => ['msetupfee', 'MONTHLY'],
+            'quarterly' => ['qsetupfee', 'QUARTERLY'],
+            'semiannually' => ['ssetupfee', 'SEMIANNUALLY'],
+            'annually' => ['asetupfee', 'ANNUALLY'],
+            'biennially' => ['bsetupfee', 'BIENNIALLY'],
+            'triennially' => ['tsetupfee', 'TRIENNIALLY'],
+            'fourly' => ['foursetupfee', 'FOURLY'],
+            'fively' => ['fivesetupfee', 'FIVELY'],
+            'sixly' => ['sixsetupfee', 'SIXLY'],
+            'sevenly' => ['sevensetupfee', 'SEVENLY'],
+            'eightly' => ['eightsetupfee', 'EIGHTLY'],
+            'ninely' => ['ninesetupfee', 'NINELY'],
+            'tenly' => ['tensetupfee', 'TENLY'],
+        ];
+        foreach ($filterproducts as $key => $v) {
+            if (!empty($v)) {
+                $paytype = (array) json_decode($v['pay_type']);
+                $configuredPayType = $paytype['pay_type'] ?? '';
+                $pricing = \App\Support\ThinkDbBridge::name('pricing')
+                    ->where('type', 'product')
+                    ->where('relid', $v['id'])
+                    ->where('currency', $currencyid)
+                    ->find();
+                if (!empty($paytype['pay_ontrial_status'])) {
+                    if (!empty($pricing) && $pricing['ontrial'] >= 0) {
+                        $v['product_price'] = $pricing['ontrial'];
+                        $v['setup_fee'] = $pricing['ontrialfee'];
+                        $v['billingcycle'] = 'ontrial';
+                        $v['billingcycle_zh'] = lang('ONTRIAL');
+                    } else {
+                        $v['product_price'] = 0;
+                        $v['setup_fee'] = 0;
+                        $v['billingcycle'] = '';
+                        $v['billingcycle_zh'] = lang('PRICE_NO_CONFIG');
+                    }
+                    $v['ontrial'] = 1;
+                    $v['ontrial_cycle'] = $paytype['pay_ontrial_cycle'] ?? 0;
+                    $v['ontrial_cycle_type'] = !empty($paytype['pay_ontrial_cycle_type'])
+                        ? $paytype['pay_ontrial_cycle_type']
+                        : 'day';
+                    $v['ontrial_price'] = $pricing['ontrial'] ?? 0;
+                    $v['ontrial_setup_fee'] = $pricing['ontrialfee'] ?? 0;
+                } else {
+                    $v['ontrial'] = 0;
+                }
+                if ($configuredPayType == 'free') {
+                    $v['product_price'] = 0;
+                    $v['setup_fee'] = 0;
+                    $v['billingcycle'] = 'free';
+                    $v['billingcycle_zh'] = lang('FREE');
+                } elseif ($configuredPayType == 'onetime') {
+                    if (!empty($pricing) && $pricing['onetime'] >= 0) {
+                        $v['product_price'] = $pricing['onetime'];
+                        $v['setup_fee'] = $pricing['osetupfee'];
+                        $v['billingcycle'] = 'onetime';
+                        $v['billingcycle_zh'] = lang('ONETIME');
+                    } else {
+                        $v['product_price'] = 0;
+                        $v['setup_fee'] = 0;
+                        $v['billingcycle'] = '';
+                        $v['billingcycle_zh'] = lang('PRICE_NO_CONFIG');
+                    }
+                } elseif (!empty($pricing) && $configuredPayType == 'recurring') {
+                    $matchedCycle = false;
+                    foreach ($cycleMap as $cycleKey => [$setupCol, $langKey]) {
+                        if (($pricing[$cycleKey] ?? -1) >= 0) {
+                            $v['product_price'] = $pricing[$cycleKey];
+                            $v['setup_fee'] = $pricing[$setupCol];
+                            $v['billingcycle'] = $cycleKey;
+                            $v['billingcycle_zh'] = lang($langKey);
+                            $matchedCycle = true;
+                            break;
+                        }
+                    }
+                    if (!$matchedCycle) {
+                        $v['product_price'] = 0;
+                        $v['setup_fee'] = 0;
+                        $v['billingcycle'] = '';
+                        $v['billingcycle_zh'] = lang('PRICE_CONFIG_ERROR');
+                    }
+                } else {
+                    $v['product_price'] = 0;
+                    $v['setup_fee'] = 0;
+                    $v['billingcycle'] = '';
+                    $v['billingcycle_zh'] = lang('PRICE_NO_CONFIG');
+                }
+                if ($configuredPayType == 'recurring'
+                    && !empty($pricing)
+                    && in_array($v['type'], array_keys(config('developer_app_product_type') ?: []))
+                    && $pricing['annually'] > 0
+                ) {
+                    $v['product_price'] = $pricing['annually'];
+                    $v['setup_fee'] = $pricing['asetupfee'];
+                    $v['billingcycle'] = 'annually';
+                    $v['billingcycle_zh'] = lang('ANNUALLY');
+                }
+                $v['product_price'] = bcadd((string) $v['setup_fee'], (string) $v['product_price'], 2);
+                $cart_logic = new \App\Services\Logic\Cart();
+                $rebate_total = 0;
+                $config_total = $cart_logic->getProductDefaultConfigPrice(
+                    $v['id'],
+                    $currencyid,
+                    $v['billingcycle'],
+                    $rebate_total
+                );
+                $rebate_total = bcadd($v['product_price'], (string) $rebate_total, 2);
+                $v['product_price'] = bcadd($v['product_price'], (string) $config_total, 2);
+                if ($v['api_type'] == 'zjmf_api'
+                    && $v['upstream_version'] > 0
+                    && $v['upstream_price_type'] == 'percent'
+                ) {
+                    $v['product_price'] = bcmul($v['product_price'], (string) ($v['upstream_price_value'] / 100), 2);
+                    if ($v['ontrial'] == 1) {
+                        $v['ontrial_price'] = bcmul((string) $v['ontrial_price'], (string) ($v['upstream_price_value'] / 100), 2);
+                        $v['ontrial_setup_fee'] = bcmul((string) $v['ontrial_setup_fee'], (string) ($v['upstream_price_value'] / 100), 2);
+                    }
+                    $rebate_total = bcmul($rebate_total, (string) ($v['upstream_price_value'] / 100), 2);
+                }
+                $flag = getSaleProductUser($v['id'], $uid);
+                $v['sale_price'] = $v['bates'] = 0;
+                $v['has_bates'] = 0;
+                if ($flag) {
+                    if ($flag['type'] == 1) {
+                        $bates = bcdiv((string) $flag['bates'], '100', 2);
+                        $rebate = bcmul($rebate_total, (string) (1 - $bates), 2) < 0
+                            ? 0
+                            : bcmul($rebate_total, (string) (1 - $bates), 2);
+                        $v['sale_price'] = bcsub($v['product_price'], (string) $rebate, 2) < 0
+                            ? 0
+                            : bcsub($v['product_price'], (string) $rebate, 2);
+                        $v['bates'] = bcmul($v['product_price'], (string) (1 - $bates), 2);
+                    } elseif ($flag['type'] == 2) {
+                        $bates = $flag['bates'];
+                        $rebate = $rebate_total < $bates ? $rebate_total : $bates;
+                        $v['sale_price'] = bcsub($v['product_price'], (string) $rebate, 2) < 0
+                            ? 0
+                            : bcsub($v['product_price'], (string) $rebate, 2);
+                        $v['bates'] = $bates;
+                    }
+                    $v['has_bates'] = 1;
+                }
+            }
+            $payType = json_decode($v['pay_type'], true)['pay_type'] ?? '';
+            $v['pay_type'] = $payType == 'recurring' ? 'recurring_prepayment' : $payType;
+            $v['price'] = $v['product_price'];
+            $v['cycle'] = $v['billingcycle_zh'];
+            unset($v['api_type'], $v['upstream_version'], $v['upstream_price_type'], $v['upstream_price_value']);
+            $newfilterproducts[$key] = $v;
+            if ($v['billingcycle'] == '') {
+                unset($newfilterproducts[$key]);
+            }
+        }
+        $newfilterproducts = array_values($newfilterproducts);
+        return json([
+            'status' => 200,
+            'msg' => '请求成功',
+            'data' => ['list' => $newfilterproducts],
+        ]);
+    }
+
     public function downloadResource(){
         $param = request()->param();
 

@@ -80,7 +80,7 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::delete("hosts/{id}/cancel", [App\Http\Controllers\OpenApi\HostController::class, 'deleteCancel']);
     Route::get("hosts/{id}/actions/upgradeconfig", [App\Http\Controllers\OpenApi\HostController::class, 'upgradeConfigPage']);
     Route::post("hosts/{id}/actions/upgradeconfig", [App\Http\Controllers\OpenApi\HostController::class, 'upgradeConfig']);
-    Route::get("hosts/{id}/actions/upgradeconfig/select", [App\Http\Controllers\OpenApi\HostController::class, 'upgradeConfigSelect']);
+    // Route::get("hosts/{id}/actions/upgradeconfig/select", [App\Http\Controllers\OpenApi\HostController::class, 'upgradeConfigSelect']);
     Route::post("hosts/{id}/actions/upgradeconfig/checkout", [App\Http\Controllers\OpenApi\HostController::class, 'upgradeConfigCheckout']);
     Route::put("hosts/{id}/actions/upgradeconfig/promo", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfigPromo']);
     Route::delete("hosts/{id}/actions/upgradeconfig/promo", [App\Http\Controllers\OpenApi\HostController::class, 'upgradeConfigPromoRemove']);

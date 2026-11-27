@@ -68,10 +68,12 @@ class AccountController extends GetUserController
 			}
 			if (isset($data["show"]) && !empty($data["show"])) {
 				$type = $data["show"];
-				if (isset($data["amount"]) && !empty($data["amount"])) {
-					$query->where("a.{$type}", $data["amount"]);
+				if (in_array($type, ["amount_in", "amount_out", "fees"], true)) {
+					if (isset($data["amount"]) && !empty($data["amount"])) {
+						$query->where("a.{$type}", $data["amount"]);
+					}
+					$query->where("a.{$type}", ">", 0);
 				}
-				$query->where("a.{$type}", ">", 0);
 			}
 			if (isset($data["amount"]) && !empty($data["amount"])) {
 				$query->where("a.amount_in", $data["amount"])->whereOr("a.amount_out", $data["amount"]);

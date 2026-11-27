@@ -596,6 +596,15 @@ class CartController extends \cmf\controller\HomeBaseController
 			$cart_data["products"] = $cart_products_filter;
 		}
 		if (!empty($pos_param["cart_data"])) {
+			if (!is_array($pos_param["cart_data"])) {
+				return json(["status" => 400, "msg" => "Cart product data is invalid"]);
+			}
+			$configoptions = $pos_param["cart_data"]["configoptions"] ?? [];
+			if (!is_array($configoptions)) {
+				return json(["status" => 400, "msg" => "Product configuration is invalid"]);
+			}
+			$shop = new \app\common\logic\Shop($uid);
+			$pos_param["cart_data"]["configoptions"] = $shop->configfilter(intval($pos_param["cart_data"]["pid"] ?? 0), $configoptions);
 			\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update(["cart_data" => "", "update_time" => time()]);
 			$cart_data = [];
 			$cart_data["products"][0] = $pos_param["cart_data"];
@@ -1048,21 +1057,6 @@ class CartController extends \cmf\controller\HomeBaseController
 					$product_rebate_price = bcmul($product_rebate_price, $percent);
 					$product_rebate_setupfee = bcmul($product_rebate_setupfee, $percent);
 				}
-				$param = $this->request->param();
-				if (isset($param["resource_percent_value"])) {
-					$resource_percent_value = $param["resource_percent_value"];
-					$price_setup = bcmul($price_setup, $resource_percent_value);
-					$price_cycle = bcmul($price_cycle, $resource_percent_value);
-					$product_base_sale = bcmul($product_base_sale, $resource_percent_value);
-					$config_base_sale_setupfee = bcmul($config_base_sale_setupfee, $resource_percent_value);
-					$product_base_sale_price = $product_base_sale - $config_base_sale_setupfee;
-					foreach ($configoptions_base_sale as &$m) {
-						$m["config_base_sale"] = bcmul($m["config_base_sale"], $resource_percent_value);
-						$m["config_base_sale_setupfee"] = bcmul($m["config_base_sale_setupfee"], $resource_percent_value);
-					}
-					$product_rebate_price = bcmul($product_rebate_price, $resource_percent_value);
-					$product_rebate_setupfee = bcmul($product_rebate_setupfee, $resource_percent_value);
-				}
 				$product_total_price = bcadd($price_setup, $price_cycle);
 				if ($product_total_price < 0) {
 					$product_total_price = 0;
@@ -1342,7 +1336,7 @@ class CartController extends \cmf\controller\HomeBaseController
 				}
 			}
 			if ($is_downstream) {
-				$downstream_create = \App\Support\ThinkDbBridge::name("host")->whereLike("stream_info", "%" . $downstream_data["downstream_token"] . "%")->find();
+				$downstream_create = findDownstreamHostForUser(intval(request()->uid), $downstream_data);
 				if (!empty($downstream_create)) {
 					$result = [];
 					$result["status"] = 1001;

@@ -707,8 +707,8 @@ class ClientsServicesController extends GetUserController
 			$oldserver = $host_data["serverid"];
 			$server = $param["serverid"];
 			if ($oldserver != $server) {
-				$server_data = \App\Support\ThinkDbBridge::name("servers")->field("name")->where("id={$server}")->find();
-				$server_data1 = \App\Support\ThinkDbBridge::name("servers")->field("name")->where("id={$oldserver}")->find();
+				$server_data = \App\Support\ThinkDbBridge::name("servers")->field("name")->where("id", intval($server))->find();
+				$server_data1 = \App\Support\ThinkDbBridge::name("servers")->field("name")->where("id", intval($oldserver))->find();
 				$log_desc .= "服务器由“" . $server_data1["name"] . "”更改为“" . $server_data["name"] . "”，";
 				$udata["serverid"] = $server;
 			}

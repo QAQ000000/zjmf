@@ -208,17 +208,13 @@ class InvoicesController extends \App\Http\Controllers\Home\CommonController
 		$data = [];
 		$credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
 		$currency_id = priorityCurrency($uid);
-		$where = "1=1";
+		$matchedGateways = [];
 		if (isset($keywords[0])) {
-			$arr = [];
 			foreach (gateway_list() as $v) {
 				if (strpos($v["title"], $keywords) !== false) {
-					$arr[] = "`gateway` = \"" . $v["name"] . "\"";
+					$matchedGateways[] = $v["name"];
 				}
 			}
-			$arr[] = "`a`.`trans_id` like \"%" . $keywords . "%\"";
-			$arr[] = "`a`.`amount_in` like \"%" . $keywords . "%\"";
-			$where = implode(" OR ", $arr);
 		}
 		$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("id", $currency_id)->find();
 		$data["currency"] = $currency;
@@ -243,7 +239,17 @@ class InvoicesController extends \App\Http\Controllers\Home\CommonController
 					return $v["title"];
 				}
 			}
-		})->whereRaw($where)->where("a.uid", $uid)->where("a.delete_time", 0)->limit($limit)->page($page)->order($order, $sort)->select()->toArray();
+		})->where(function (\think\db\Query $query) use($keywords, $matchedGateways) {
+			if (isset($keywords[0])) {
+				if (!empty($matchedGateways)) {
+					$query->whereIn("a.gateway", $matchedGateways);
+					$query->whereOr("a.trans_id", "like", "%{$keywords}%");
+				} else {
+					$query->where("a.trans_id", "like", "%{$keywords}%");
+				}
+				$query->whereOr("a.amount_in", "like", "%{$keywords}%");
+			}
+		})->where("a.uid", $uid)->where("a.delete_time", 0)->limit($limit)->page($page)->order($order, $sort)->select()->toArray();
 		$accounts_filter = [];
 		foreach ($accounts as $key => $account) {
 			if (!empty($account) && is_null($account["trans_id"])) {

@@ -134,8 +134,12 @@ class ContactsController extends CommonController
 				if (!empty($client_exists)) {
 					return json(["status" => 400, "msg" => lang("CONTACTS_EMAIL_IS_EXISTS")]);
 				}
+				$contact_exists = \App\Support\ThinkDbBridge::name("contacts")->where("id", $cid)->where("uid", $uid)->find();
+				if (empty($contact_exists)) {
+					return json(["status" => 400, "msg" => lang("CONTACTS_SON_USER_NOT_FOUND")]);
+				}
 				$udata["update_time"] = time();
-				\App\Support\ThinkDbBridge::name("contacts")->where("id", $cid)->update($udata);
+				\App\Support\ThinkDbBridge::name("contacts")->where("id", $cid)->where("uid", $uid)->update($udata);
 			} else {
 				$contact_exists = \App\Support\ThinkDbBridge::name("contacts")->where("email", $param["email"])->find();
 				$client_exists = \App\Support\ThinkDbBridge::name("clients")->where("email", $param["email"])->find();
