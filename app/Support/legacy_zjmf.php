@@ -431,8 +431,22 @@ function commonCurl($url, $data = [], $timeout = 30, $request = "POST", $header 
 		curl_setopt($curl, CURLOPT_HTTPHEADER, $header);
 	}
 	$content = curl_exec($curl);
+	// Some upstream gateways abort the initial TLS handshake. Retry TLS 1.2 only
+	// before any HTTP exchange, so an order or other POST cannot be submitted twice.
+	$elapsed = curl_getinfo($curl, CURLINFO_TOTAL_TIME);
+	if (curl_errno($curl) === CURLE_SSL_CONNECT_ERROR
+		&& curl_getinfo($curl, CURLINFO_HTTP_CODE) === 0
+		&& curl_getinfo($curl, CURLINFO_REDIRECT_COUNT) === 0
+		&& ($timeout <= 0 || $elapsed < $timeout)) {
+		if ($timeout > 0) {
+			curl_setopt($curl, CURLOPT_TIMEOUT_MS, max(1, (int) ceil(($timeout - $elapsed) * 1000)));
+		}
+		curl_setopt($curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2 | CURL_SSLVERSION_MAX_TLSv1_2);
+		$content = curl_exec($curl);
+	}
 	$error = curl_error($curl);
 	if (!empty($error)) {
+		curl_close($curl);
 		return ["status" => 400, "msg" => "CURL ERROR:" . $error];
 	}
 	$http_code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
