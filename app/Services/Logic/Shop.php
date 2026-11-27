@@ -24,7 +24,7 @@ class Shop
 		if (!empty($uid)) {
 			$data = \App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->find();
 			if (!empty($data)) {
-				$cart_data = json_decode($data["cart_data"], true);
+				$cart_data = json_decode($data["cart_data"] ?? "", true) ?? [];
 				if (!empty($shop_cookie_array)) {
 					if (!empty($shop_cookie_array["promo"])) {
 						$cart_data["promo"] = $shop_cookie_array["promo"];
