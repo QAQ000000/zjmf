@@ -136,7 +136,7 @@
         }
 
         $(function(){
-            var msg = '{$msg}'
+            var msg = {:json_encode($msg ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)};
             if(msg){
                 alert(msg)
                 window.close();
@@ -157,10 +157,10 @@
             bind: 60
         };
         const host = readQueryVariable('host', '');
-        //let port = readQueryVariable('port', '<?php echo $port; ?>');
+        // The connection URL already contains the console port.
         const path = 'websockify'; //readQueryVariable('path', 'websockify');
         
-        const password = '{$password}' //readQueryVariable('password', get_cookie("vnc_user") ? get_cookie("vnc_user") : getSearch() );
+        const password = {:json_encode($password ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)}; //readQueryVariable('password', get_cookie("vnc_user") ? get_cookie("vnc_user") : getSearch() );
         
         let url;
         // When this function is called we have
@@ -258,7 +258,7 @@
         status("Connecting");
 
         // Build the websocket URL used to connect
-        url = '{$url}'
+        url = {:json_encode($url ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)};
 
         // Creating a new RFB object will start a new connection
         rfb = new RFB(document.getElementById('screen'), url,

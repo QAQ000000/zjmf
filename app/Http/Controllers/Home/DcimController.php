@@ -53,7 +53,7 @@ class DcimController extends CommonController
 			} elseif ($action == "crackpass") {
 				$action = "crack_pass";
 			}
-			if ($is_certifi[$action] == 1 && !checkCertify(request()->uid)) {
+			if (($is_certifi[$action] ?? 0) == 1 && !checkCertify(request()->uid)) {
 				echo json_encode(["status" => 400, "msg" => lang("DCIM_CHECK_CERTIFY_ERROR")]);
 				exit;
 			}
@@ -909,8 +909,8 @@ class DcimController extends CommonController
 	public function novncPage()
 	{
 		$password = input("get.password");
-		$url = input("get.url");
-		$url = base64_decode(urldecode($url));
+		$url = input("get.url", "");
+		$url = base64_decode($url);
 		$host_token = input("get.host_token");
 		$type = input("get.type");
 		$data = ["url" => $url, "password" => $password, "host_token" => !empty($host_token) ? aesPasswordDecode($host_token) : "", "restart_vnc" => "", "id" => input("get.id", 0, "intval")];
@@ -922,7 +922,7 @@ class DcimController extends CommonController
 		if ($type == "dcim") {
 			$data["restart_vnc"] = "<div id=\"restart_vnc\">强制刷新vnc</div>";
 		}
-		return view("./vendor/dcim/novnc.html")->assign($data);
+		return $this->fetch(resource_path("views/home/dcim/novnc.html"), $data, ["autoinclude" => false]);
 	}
 	/**
 	 * @time 2020-05-19

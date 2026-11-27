@@ -1094,11 +1094,11 @@ class UpperReachesController extends AdminBaseController
 	public function dcimClientVncPage()
 	{
 		$password = input("get.password");
-		$url = input("get.url");
-		$url = base64_decode(urldecode($url));
+		$url = input("get.url", "");
+		$url = base64_decode($url);
 		$this->assign("url", $url);
 		$this->assign("password", $password);
-		return $this->fetch("./themes/default/home/dcim/novnc.html");
+		return $this->fetch(resource_path("views/home/dcim/novnc.html"), [], ["autoinclude" => false]);
 	}
 	/**
 	 * @title DCIM客户端重装系统

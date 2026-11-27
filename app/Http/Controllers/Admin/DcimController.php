@@ -1338,8 +1338,8 @@ class DcimController extends AdminBaseController
 	public function novncPage()
 	{
 		$password = input("get.password");
-		$url = input("get.url");
-		$url = base64_decode(urldecode($url));
+		$url = input("get.url", "");
+		$url = base64_decode($url);
 		$host_token = input("get.host_token");
 		$type = input("get.type");
 		$id = input("get.id", 0, "intval");
@@ -1357,7 +1357,7 @@ class DcimController extends AdminBaseController
 		} else {
 			$this->assign("restart_vnc", "");
 		}
-		return $this->fetch("./vendor/dcim/novnc.html");
+		return $this->fetch(resource_path("views/home/dcim/novnc.html"), [], ["autoinclude" => false]);
 	}
 	/**
 	 * @time 2020-05-26
