@@ -31,19 +31,27 @@ class Request
         return [$name, null];
     }
 
-    protected function castValue(mixed $val, ?string $type): mixed
+    protected function castValue(mixed $val, ?string $type, mixed $default = null): mixed
     {
-        if ($type === null) {
+        if ($type === null || $val === $default) {
             return $val;
         }
         return match ($type) {
-            'a' => is_array($val) ? $val : (empty($val) ? [] : (array) $val),
+            'a' => (array) $val,
             'd' => (int) $val,
             'f' => (float) $val,
             'b' => (bool) $val,
             's' => (string) $val,
             default => $val,
         };
+    }
+
+    protected function filterInput(mixed $value, ?string $type, mixed $default, string|array|null $filter): mixed
+    {
+        if ($value === null) {
+            return $default;
+        }
+        return $this->castValue($this->applyFilter($value, $filter), $type, $default);
     }
 
     public function param(string|array $name = '', mixed $default = null, string|array|null $filter = null): mixed
@@ -57,14 +65,14 @@ class Request
             $out = [];
             foreach ($name as $key) {
                 [$k, $type] = $this->extractKeyAndCast((string) $key);
-                $val = $req->input($k, $req->route($k, $default));
-                $out[$k] = $this->castValue($val, $type);
+                $val = $req->input($k, $req->route($k) ?? $default);
+                $out[$k] = $this->castValue($val, $type, $default);
             }
             return $this->applyFilter($out, $filter);
         }
         [$k, $type] = $this->extractKeyAndCast($name);
-        $val = $req->input($k, $req->route($k, $default));
-        return $this->castValue($this->applyFilter($val, $filter), $type);
+        $val = $req->input($k, $req->route($k) ?? $default);
+        return $this->filterInput($val, $type, $default, $filter);
     }
 
     public function get(string|array $name = '', mixed $default = null, string|array|null $filter = null): mixed
@@ -77,12 +85,12 @@ class Request
             $out = [];
             foreach ($name as $key) {
                 [$k, $type] = $this->extractKeyAndCast((string) $key);
-                $out[$k] = $this->castValue($req->query($k, $default), $type);
+                $out[$k] = $this->castValue($req->query($k, $default), $type, $default);
             }
             return $this->applyFilter($out, $filter);
         }
         [$k, $type] = $this->extractKeyAndCast($name);
-        return $this->castValue($this->applyFilter($req->query($k, $default), $filter), $type);
+        return $this->filterInput($req->query($k, $default), $type, $default, $filter);
     }
 
     public function post(string|array $name = '', mixed $default = null, string|array|null $filter = null): mixed
@@ -99,12 +107,30 @@ class Request
             $out = [];
             foreach ($name as $key) {
                 [$k, $type] = $this->extractKeyAndCast((string) $key);
-                $out[$k] = $this->castValue($body[$k] ?? $default, $type);
+                $out[$k] = $this->castValue($body[$k] ?? $default, $type, $default);
             }
             return $this->applyFilter($out, $filter);
         }
         [$k, $type] = $this->extractKeyAndCast($name);
-        return $this->castValue($this->applyFilter($body[$k] ?? $default, $filter), $type);
+        return $this->filterInput($body[$k] ?? $default, $type, $default, $filter);
+    }
+
+    public function has(string $name, string $type = 'param', bool $checkEmpty = false): bool
+    {
+        $req = $this->req();
+        $data = match ($type) {
+            'param', 'request', 'put', 'patch', 'delete' => $this->param(),
+            'get' => $this->get(),
+            'post' => $this->post(),
+            'file' => $req->allFiles(),
+            'cookie' => $req->cookies->all(),
+            'session' => session()->all(),
+            'header' => $req->headers->all(),
+            'route' => $req->route()?->parameters() ?? [],
+            default => [],
+        };
+        $value = data_get($data, $name);
+        return $value !== null && (!$checkEmpty || $value !== '');
     }
 
     public function only(string|array $name, string $type = 'param'): array

@@ -41,35 +41,35 @@ if (!function_exists('input')) {
     function input(string $key = '', mixed $default = null, string|array|null $filter = null): mixed
     {
         $req = request();
+        $legacy = new \think\Request($req);
+        $has = str_starts_with($key, '?');
+        if ($has) {
+            $key = substr($key, 1);
+        }
+        $scope = 'param';
+        $name = $key;
+        if (str_contains($key, '.')) {
+            [$candidate, $field] = explode('.', $key, 2);
+            if (in_array(strtolower($candidate), ['post', 'get', 'param', 'put', 'patch', 'delete', 'request', 'header', 'server', 'cookie', 'session'], true)) {
+                $scope = strtolower($candidate);
+                $name = $field;
+            }
+        }
+        if ($has) {
+            return $legacy->has($name, $scope, (bool) $default);
+        }
         if ($key === '') {
             return $req->all();
         }
-        if (str_contains($key, '.')) {
-            [$scope, $name] = explode('.', $key, 2);
-            $scopeLower = strtolower($scope);
-            if ($scopeLower === 'post') {
-                return $name === '' ? $req->post() : $req->post($name, $default);
-            }
-            if ($scopeLower === 'get') {
-                return $name === '' ? $req->query() : $req->query($name, $default);
-            }
-            if ($scopeLower === 'param' || $scopeLower === 'put' || $scopeLower === 'delete' || $scopeLower === 'request') {
-                return $name === '' ? $req->all() : $req->input($name, $req->route($name, $default));
-            }
-            if ($scopeLower === 'header') {
-                return $name === '' ? $req->header() : $req->header($name, $default);
-            }
-            if ($scopeLower === 'server') {
-                return $name === '' ? $req->server() : $req->server($name, $default);
-            }
-            if ($scopeLower === 'cookie') {
-                return $name === '' ? $req->cookie() : $req->cookie($name, $default);
-            }
-            if ($scopeLower === 'session') {
-                return $name === '' ? session()->all() : session($name, $default);
-            }
-        }
-        return $req->input($key, $req->route($key, $default));
+        return match ($scope) {
+            'post' => $legacy->post($name, $default, $filter),
+            'get' => $legacy->get($name, $default, $filter),
+            'header' => $name === '' ? $req->header() : $req->header($name, $default),
+            'server' => $name === '' ? $req->server() : $req->server($name, $default),
+            'cookie' => $name === '' ? $req->cookie() : $req->cookie($name, $default),
+            'session' => $name === '' ? session()->all() : session($name, $default),
+            default => $legacy->param($name, $default, $filter),
+        };
     }
 }
 
