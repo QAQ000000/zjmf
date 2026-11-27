@@ -305,6 +305,67 @@ class ContractSigningCompatibilityTest extends TestCase
         $this->assertSame([], glob($this->signDirectory.'*'));
     }
 
+    public function test_free_or_unbilled_host_without_invoice_items_can_open_and_sign_contract(): void
+    {
+        DB::table('products')->insert(['id' => 12, 'name' => 'Free Tier Host']);
+        DB::table('orders')->insert(['id' => 22, 'ordernum' => 'ORD-FREE-22']);
+        DB::table('host')->insert([
+            'id' => 301,
+            'uid' => 7,
+            'orderid' => 22,
+            'productid' => 12,
+            'amount' => '0.00',
+            'create_time' => time(),
+            'nextduedate' => 0,
+            'domainstatus' => 'Active',
+        ]);
+        DB::table('contract')->where('id', 11)->update(['base' => 0]);
+        DB::table('contract_pdf')->where('id', 71)->update(['host_id' => 301]);
+
+        $this->getJson('/contract/contract_page?id=71')
+            ->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('data.host.name', 'Free Tier Host')
+            ->assertJsonPath('data.host.ordernum', 'ORD-FREE-22')
+            ->assertJsonPath('data.host.description', '');
+
+        $this->submit('home', $this->signedPayload())
+            ->assertOk()
+            ->assertJsonPath('status', 200);
+
+        $row = DB::table('contract_pdf')->find(71);
+        $this->assertSame(1, $row->status);
+        $this->assertFileExists($this->pdfDirectory.$row->pdf_address);
+    }
+
+    public function test_contract_page_and_sign_reject_unowned_host_without_invoice_items(): void
+    {
+        DB::table('products')->insert(['id' => 13, 'name' => 'Other Client Host']);
+        DB::table('orders')->insert(['id' => 23, 'ordernum' => 'ORD-OTHER-23']);
+        DB::table('host')->insert([
+            'id' => 302,
+            'uid' => 8,
+            'orderid' => 23,
+            'productid' => 13,
+            'amount' => '10.00',
+            'create_time' => time(),
+            'nextduedate' => 0,
+            'domainstatus' => 'Active',
+        ]);
+        DB::table('contract')->where('id', 11)->update(['base' => 0]);
+        DB::table('contract_pdf')->where('id', 71)->update(['host_id' => 302]);
+
+        $this->getJson('/contract/contract_page?id=71')
+            ->assertOk()
+            ->assertJsonPath('status', 400);
+
+        $this->submit('home', $this->signedPayload())
+            ->assertOk()
+            ->assertJsonPath('status', 400);
+
+        $this->assertSame(2, DB::table('contract_pdf')->find(71)->status);
+    }
+
     private function submit(string $mode, array $payload): \Illuminate\Testing\TestResponse
     {
         if ($mode === 'admin') return $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/contract/contract_page/71', $payload);

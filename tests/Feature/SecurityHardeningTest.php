@@ -48,6 +48,121 @@ class SecurityHardeningTest extends TestCase
         $this->assertNotContains('resource_login_supplier', $uris);
     }
 
+    public function test_api_product_upgrade_product_route_dispatches_and_returns_upgrade_list(): void
+    {
+        $matched = Route::getRoutes()->match(Request::create('/api/product/upgrade_product', 'GET'));
+        $this->assertSame(
+            \App\Http\Controllers\Api\ProductController::class . '@getUpgradeProduct',
+            $matched->getActionName()
+        );
+
+        Schema::create('configuration', function (Blueprint $table) {
+            $table->string('setting');
+            $table->text('value');
+        });
+        Schema::create('product_first_groups', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('hidden')->default(0);
+        });
+        Schema::create('product_groups', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('gid')->default(1);
+            $table->integer('hidden')->default(0);
+        });
+        Schema::create('products', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('type')->default('dcimcloud');
+            $table->integer('gid')->default(1);
+            $table->string('name')->default('');
+            $table->string('description')->default('');
+            $table->string('pay_method')->default('prepayment');
+            $table->integer('tax')->default(0);
+            $table->integer('order')->default(0);
+            $table->string('pay_type')->default('');
+            $table->string('api_type')->default('normal');
+            $table->integer('upstream_version')->default(0);
+            $table->string('upstream_price_type')->default('');
+            $table->string('upstream_price_value')->default('0');
+            $table->integer('stock_control')->default(0);
+            $table->integer('qty')->default(0);
+            $table->integer('hidden')->default(0);
+        });
+        Schema::create('product_upgrade_products', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('product_id');
+            $table->integer('upgrade_product_id');
+        });
+        Schema::create('pricing', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('type')->default('product');
+            $table->integer('currency')->default(1);
+            $table->integer('relid');
+            $table->decimal('monthly', 10, 2)->default(-1);
+            $table->decimal('msetupfee', 10, 2)->default(0);
+        });
+        Schema::create('product_config_groups', function (Blueprint $table) {
+            $table->increments('id');
+        });
+        Schema::create('product_config_links', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('gid')->default(0);
+            $table->integer('pid')->default(0);
+        });
+        Schema::create('product_config_options', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('gid')->default(0);
+            $table->integer('option_type')->default(1);
+            $table->integer('qty_minimum')->default(0);
+            $table->integer('is_discount')->default(0);
+            $table->string('option_name')->default('');
+            $table->integer('is_rebate')->default(0);
+            $table->integer('hidden')->default(0);
+        });
+        Schema::create('user_product_bates', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('products')->default(0);
+            $table->integer('user')->default(0);
+            $table->integer('type')->default(1);
+            $table->decimal('bates', 10, 2)->default(0);
+        });
+        Schema::create('user_products', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('gid')->default(0);
+            $table->integer('pid')->default(0);
+        });
+        Schema::create('clients', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('groupid')->default(0);
+        });
+
+        DB::table('product_first_groups')->insert(['id' => 1, 'hidden' => 0]);
+        DB::table('product_groups')->insert(['id' => 1, 'gid' => 1, 'hidden' => 0]);
+        DB::table('products')->insert([
+            'id' => 11,
+            'type' => 'dcimcloud',
+            'gid' => 1,
+            'name' => 'Upgraded Cloud VM',
+            'pay_type' => json_encode(['pay_type' => 'recurring']),
+            'api_type' => 'normal',
+            'hidden' => 0,
+        ]);
+        DB::table('product_upgrade_products')->insert(['product_id' => 10, 'upgrade_product_id' => 11]);
+        DB::table('pricing')->insert([
+            'type' => 'product',
+            'currency' => 1,
+            'relid' => 11,
+            'monthly' => 120.00,
+            'msetupfee' => 0.00,
+        ]);
+
+        $this->getJson('/api/product/upgrade_product?id=10')
+            ->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('data.list.0.id', 11)
+            ->assertJsonPath('data.list.0.name', 'Upgraded Cloud VM')
+            ->assertJsonPath('data.list.0.price', '120.00');
+    }
+
     public function test_download_search_parameterizes_quotes_and_preserves_client_filter(): void
     {
         Schema::create('configuration', function (Blueprint $table) {

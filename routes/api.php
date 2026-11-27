@@ -37,6 +37,6 @@ Route::get("oauth/getUserInfo", [App\Http\Controllers\Api\OauthController::class
 Route::get("product/proinfo", [App\Http\Controllers\Api\ProductController::class, 'proInfo']);
 Route::get("product/prodetail", [App\Http\Controllers\Api\ProductController::class, 'proDetail']);
 Route::get("product/list", [App\Http\Controllers\Api\ProductController::class, 'proList']);
+Route::get("product/upgrade_product", [App\Http\Controllers\Api\ProductController::class, 'getUpgradeProduct']);
 Route::get("product/{id}", [App\Http\Controllers\Api\ProductController::class, 'detail']);
 Route::get("product/{id}/resource", [App\Http\Controllers\Api\ProductController::class, 'downloadResource']);
-Route::get("product/upgrade_product", [App\Http\Controllers\Api\ProductController::class, 'getUpgradeProduct']);

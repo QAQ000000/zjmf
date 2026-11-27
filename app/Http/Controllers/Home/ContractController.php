@@ -61,6 +61,26 @@ class ContractController extends CommonController
 			. '<tr><td>1</td><td>' . $orderNum . '</td><td>' . $name . '</td><td>' . $description . '</td><td>1</td><td>' . $amount . '</td><td>' . $nextDueDate . '</td><td>' . $amount . '</td></tr>'
 			. '</table>';
 	}
+	private function findOwnedContractHost(int $hid, int $uid): ?array
+	{
+		$host = \App\Support\ThinkDbBridge::name("host")
+			->alias("a")
+			->field("b.ordernum,d.name,a.amount,a.create_time,a.nextduedate")
+			->leftJoin("orders b", "a.orderid=b.id")
+			->leftJoin("products d", "a.productid=d.id")
+			->where("a.id", $hid)
+			->where("a.uid", $uid)
+			->find();
+		if (empty($host)) {
+			return null;
+		}
+		$host["description"] = \App\Support\ThinkDbBridge::name("invoice_items")
+			->where("rel_id", $hid)
+			->where("type", "host")
+			->value("description") ?? "";
+
+		return $host;
+	}
 	/**
 	 * @title 产品列表,可签订合同产品
 	 * @description 接口说明:产品列表,可签订合同产品
@@ -256,7 +276,7 @@ class ContractController extends CommonController
 		$hid = $contract_pdf["host_id"];
 		$contract_logic = new \app\common\logic\Contract();
 		if (!empty($hid)) {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.ordernum,d.name,c.description,a.amount,a.create_time,a.nextduedate")->leftJoin("orders b", "a.orderid=b.id")->leftJoin("products d", "a.productid=d.id")->leftJoin("invoice_items c", "a.id=c.rel_id")->where("c.type", "host")->where("a.id", $hid)->where("a.uid", $uid)->find();
+			$host = $this->findOwnedContractHost(intval($hid), intval($uid));
 			if (empty($host)) {
 				return jsons(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 			}
@@ -365,7 +385,7 @@ class ContractController extends CommonController
 		$hid = intval($contract_pdf["host_id"]);
 		$contract_logic = new \app\common\logic\Contract();
 		if ($hid > 0) {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.ordernum,d.name,c.description,a.amount,a.create_time,a.nextduedate")->leftJoin("orders b", "a.orderid=b.id")->leftJoin("products d", "a.productid=d.id")->leftJoin("invoice_items c", "a.id=c.rel_id")->where("c.type", "host")->where("a.id", $hid)->where("a.uid", $uid)->find();
+			$host = $this->findOwnedContractHost($hid, intval($uid));
 			if (empty($host)) {
 				return jsons(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 			}
