@@ -99,6 +99,10 @@ namespace {
         foreach (['title', 'attachment', 'content', 'obj'] as $field) $table->text($field);
     });
     $controller = (new \ReflectionClass(PublicController::class))->newInstanceWithoutConstructor();
+    // Omit unrelated legacy view/session initialization, while dispatching every
+    // callback through the actual HTTP kernel, routes and AdminCheck middleware.
+    $app->instance(PublicController::class, $controller);
+    $kernel = $app->make(\Illuminate\Contracts\Http\Kernel::class);
     $mode = $argv[1];
     ob_start();
     register_shutdown_function(function () {
@@ -119,6 +123,21 @@ namespace {
             'reordered' => legacyAsyncPayloadSign(array_reverse($nested, true)),
             'changed' => legacyAsyncPayloadSign(['a' => 7, 'z' => ['attachment' => ['other.png']]]),
         ];
+        exit;
+    }
+    if ($mode === 'admin_auth') {
+        $request = \Illuminate\Http\Request::create('/admin/getClient?admin_id=1&uid=1', 'GET');
+        $response = $kernel->handle($request);
+        AsyncPipeline::$result = ['auth_response' => json_decode($response->getContent(), true)];
+        exit;
+    }
+    if (str_starts_with($mode, 'invalid_token:')) {
+        $endpoint = substr($mode, strlen('invalid_token:'));
+        AsyncPipeline::$input = json_encode(['token' => 'invalid', 'sign' => str_repeat('0', 40)], JSON_THROW_ON_ERROR);
+        $request = \Illuminate\Http\Request::create('/admin/'.$endpoint, 'POST', [], [], [],
+            ['CONTENT_TYPE' => 'application/json'], AsyncPipeline::$input);
+        $response = $kernel->handle($request);
+        AsyncPipeline::$result = ['auth_response' => json_decode($response->getContent(), true)];
         exit;
     }
     $mail = ['relid' => 41, 'name' => '工单已回复提醒', 'type' => 'support', 'sync' => true, 'admin' => false, 'ip' => '127.0.0.1'];
@@ -142,9 +161,6 @@ namespace {
         default => [['url' => 'async', 'data' => $mail]],
     };
     asyncCurlMulti($tasks);
-    $methods = ['async_curl_multi' => 'asyncCurlMulti', 'async' => 'asyncEmail', 'async_sms' => 'asyncSms',
-        'async_create' => 'asyncCreateAccount', 'async_email_message' => 'asyncEmailMessage',
-        'async_sms_message' => 'asyncSmsMessage', 'async_system_message' => 'asyncSystemMessage'];
     for ($cursor = 0; isset(AsyncPipeline::$requests[$cursor]); $cursor++) {
         if ($cursor > 12) throw new \RuntimeException('Unexpected async recursion');
         $options = AsyncPipeline::$requests[$cursor];
@@ -160,7 +176,11 @@ namespace {
         $cacheKey = md5(json_encode($unsigned));
         $visit = ['endpoint' => $endpoint, 'cached_before' => Cache::get($cacheKey) === $payload['token']];
         AsyncPipeline::$input = json_encode($payload, JSON_THROW_ON_ERROR);
-        $response = $controller->{$methods[$endpoint]}();
+        $request = \Illuminate\Http\Request::create('/admin/'.$endpoint, 'POST', [], [], [],
+            ['CONTENT_TYPE' => 'application/json'], AsyncPipeline::$input);
+        $response = $kernel->handle($request);
+        $visit['middleware'] = $request->route()->gatherMiddleware();
+        $visit['http_status'] = $response->getStatusCode();
         $visit['cached_after'] = Cache::has($cacheKey);
         $visit['response'] = $response instanceof \Illuminate\Http\JsonResponse ? $response->getData(true) : null;
         AsyncPipeline::$visits[] = $visit;

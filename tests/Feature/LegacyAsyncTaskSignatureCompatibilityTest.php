@@ -40,6 +40,8 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
         $this->assertCount(2, $result['requests']);
         $this->assertCount(2, $result['visits']);
         foreach ($result['visits'] as $visit) {
+            $this->assertContains('admin.check', $visit['middleware']);
+            $this->assertSame(200, $visit['http_status']);
             $this->assertTrue($visit['cached_before']);
             $this->assertFalse($visit['cached_after']);
             $this->assertNull($visit['response']);
@@ -95,6 +97,32 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
         $this->assertSame([], $result['effects']);
         $this->assertSame(['status' => 400, 'msg' => 'error'], $result['visits'][0]['response']);
         $this->assertFalse($result['visits'][0]['cached_after']);
+    }
+
+    public function test_other_admin_routes_still_require_a_logged_in_admin(): void
+    {
+        $result = $this->runPipeline('admin_auth');
+        $this->assertSame(['status' => 405, 'msg' => '您还没有登录'], $result['auth_response']);
+        $this->assertSame([], $result['effects']);
+        $this->assertSame([], $result['requests']);
+    }
+
+    public static function asyncEndpoints(): array
+    {
+        return array_map(static fn (string $endpoint) => [$endpoint], [
+            'async', 'async_sms', 'async_create', 'async_curl_multi',
+            'async_sms_message', 'async_email_message', 'async_system_message',
+        ]);
+    }
+
+    #[DataProvider('asyncEndpoints')]
+    public function test_invalid_tokens_cannot_reach_any_async_business_action(string $endpoint): void
+    {
+        $result = $this->runPipeline('invalid_token:'.$endpoint);
+        $this->assertSame('fail', $result['output']);
+        $this->assertSame([], $result['effects']);
+        $this->assertSame([], $result['requests']);
+        $this->assertSame([], $result['system_messages']);
     }
 
     private function runPipeline(string $mode): array

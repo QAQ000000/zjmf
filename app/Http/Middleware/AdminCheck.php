@@ -24,7 +24,19 @@ class AdminCheck
             "{$prefix}/verify",
             "{$prefix}/agent/checktoken",
         ];
-        if (in_array($path, $publicPaths, true)) {
+        // These legacy callbacks authenticate their payload with a single-use
+        // cached token and signature in PublicController, without an admin session.
+        $asyncPaths = [
+            "{$prefix}/async",
+            "{$prefix}/async_sms",
+            "{$prefix}/async_create",
+            "{$prefix}/async_curl_multi",
+            "{$prefix}/async_sms_message",
+            "{$prefix}/async_email_message",
+            "{$prefix}/async_system_message",
+        ];
+        if (in_array($path, $publicPaths, true)
+            || ($request->isMethod('POST') && in_array($path, $asyncPaths, true))) {
             return $next($request);
         }
 

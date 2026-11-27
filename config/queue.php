@@ -7,7 +7,7 @@ return [
         'database' => [
             'driver' => 'database',
             'connection' => env('DB_QUEUE_CONNECTION'),
-            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'table' => env('DB_QUEUE_TABLE', 'laravel_jobs'),
             'queue' => env('DB_QUEUE', 'default'),
             'retry_after' => 120,
             'after_commit' => false,

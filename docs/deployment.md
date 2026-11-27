@@ -81,14 +81,34 @@ chmod -R 775 storage bootstrap/cache
 
   默认应用时区与旧版一致为 `Asia/Shanghai`，可用 `APP_TIMEZONE` 覆盖；避免任务日志和每日执行窗口相差八小时。调整时区后，常驻 Worker 需重启才能读取新配置。
 
-- **队列 Worker**（建议使用 Supervisor 常驻运行）：
+- **已有业务库的增量迁移**：部署前备份数据库，并核对待执行迁移及目标连接。历史初始化 SQL 位于 `database/legacy/mysql-schema.sql`，包含 `DROP TABLE`，只用于新建空库或隔离恢复，禁止向已有业务库导入。不要将它放回 `database/schema/`：Laravel 在尚无迁移记录时，会自动导入该目录下匹配连接名称的 schema 文件；即使指定 `migrate --path`，也不能阻止这一步。
+
+  只有确认当前部署已将历史 SQL 移出 Laravel 自动加载目录后，才可对已有业务库运行下面的增量迁移。先在隔离副本验证，再以 Web 用户执行。不要对已有业务库使用 `migrate:fresh`、`migrate:refresh` 或 `--schema-path` 指向历史初始化 SQL。
+
+- **Laravel 专用队列表与失败任务表**：两个迁移使用连接的 `DB_PREFIX`，默认实际表名为 `shd_laravel_jobs`、`shd_failed_jobs`。完成上述检查后，仅执行这两个精确迁移：
   ```bash
-  # 默认与通知队列（发票后处理、邮件、短信等）
-  php artisan queue:work --sleep=3 --tries=3
-
-  # 主机自动开通队列（单次处理）
-  php artisan zjmf:create
-
-  # 营销通知队列（保持旧版队列名，Laravel Worker 默认常驻）
-  php artisan queue:work --queue=SendActivationMarketing --memory=128 --tries=0
+  /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan migrate --path=database/migrations/2026_11_28_000001_create_failed_jobs_table.php --force
+  /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan migrate --path=database/migrations/2026_11_28_000002_create_laravel_jobs_table.php --force
   ```
+  数据库队列默认使用 `DB_QUEUE_TABLE=laravel_jobs`；若 `.env` 显式配置 `DB_QUEUE_TABLE=jobs`，仍会覆盖新默认值，必须在启动 Laravel Worker 前改为独立表。旧 ThinkPHP 的 `shd_jobs` 表归旧系统使用，其 payload 和 `reserved` 语义与 Laravel 不兼容，两个系统不能共用消费表，也不要直接搬运旧表 payload。若配置 `DB_QUEUE_CONNECTION` 指向其他连接，需核对队列表迁移执行的目标连接。`QUEUE_FAILED_DRIVER=database-uuids` 使用失败任务表记录达到重试上限的异常。回滚两个迁移会删除 Laravel 待处理任务和失败记录，回滚前需备份。
+
+- **队列 Worker**（建议使用 Supervisor 常驻运行）：旧兼容任务默认投递到 `default`；现代任务通过 `ZjmfServiceProvider` 分流到 `billing`、`provision`、`mail`、`sms`，营销任务使用 `SendActivationMarketing`。只监听 `default` 会遗漏其他队列。
+  ```bash
+  /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan queue:work --queue=default,billing,provision,mail,sms,SendActivationMarketing --sleep=3 --tries=3 --timeout=90 --memory=256
+  ```
+  此命令读取 `.env` 的 `QUEUE_CONNECTION`，可用于 `database` 或 `redis` 连接。Laravel 需要自己的 Worker 和独立队列表；继续运行的旧 ThinkPHP Worker 只能监听旧表，不可替代此进程。切换数据库队列表配置后，应重建已有配置缓存并重启本项目旧的 Laravel Worker，避免进程继续使用 `shd_jobs`；核对待处理记录由各自系统消费。Supervisor 中直接使用 PHP 命令，并指定 `user=www` 与项目目录：
+
+  ```ini
+  [program:zjmf-laravel13-queue]
+  directory=/www/wwwroot/mf/zjmf-laravel13
+  command=/www/server/php/84/bin/php artisan queue:work --queue=default,billing,provision,mail,sms,SendActivationMarketing --sleep=3 --tries=3 --timeout=90 --memory=256
+  user=www
+  autostart=true
+  autorestart=true
+  stopasgroup=true
+  killasgroup=true
+  stopwaitsecs=150
+  ```
+  `config/queue.php` 中 database、redis 的 `retry_after` 均为 120 秒，因此 Worker 使用 `--timeout=90`，确保超时小于任务重新可见时间，降低重复消费风险。若上游开通请求确实需要更长时间，应同时增大 `retry_after` 和 Worker 超时，始终保持 `timeout < retry_after`；Supervisor 的 `stopwaitsecs` 也应大于单个任务最长运行时间。
+
+  `zjmf:create` 目前仅单次消费历史 `autoCreate` 队列，不能替代 `provision` 或其他队列的常驻 Worker。发布代码后以 `www` 执行 `artisan queue:restart`，并由 Supervisor 拉起加载新代码的进程。可使用 `artisan queue:failed` 查看失败任务；确认失败原因并修复后，再针对指定任务执行 `artisan queue:retry <uuid>`。

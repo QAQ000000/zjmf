@@ -12,12 +12,20 @@ class CreateCommand extends Command
 
     public function handle(): int
     {
-        if (!\Illuminate\Support\Facades\Schema::hasTable('jobs')) {
-            $this->warn('Skipped zjmf:create: jobs table not found.');
+        $connection = config('queue.default');
+        $queueConfig = config('queue.connections.'.$connection, []);
+        if (($queueConfig['driver'] ?? null) === 'sync') {
+            $this->warn('Skipped zjmf:create: synchronous queues do not need a worker.');
+            return self::SUCCESS;
+        }
+        if (($queueConfig['driver'] ?? null) === 'database'
+            && !\Illuminate\Support\Facades\Schema::connection($queueConfig['connection'] ?? null)->hasTable($queueConfig['table'])) {
+            $this->warn('Skipped zjmf:create: configured queue table not found.');
             return self::SUCCESS;
         }
         $this->info('Processing autoCreate queue...');
         return Artisan::call('queue:work', [
+            'connection' => $connection,
             '--queue' => 'autoCreate',
             '--stop-when-empty' => true,
         ], $this->output);

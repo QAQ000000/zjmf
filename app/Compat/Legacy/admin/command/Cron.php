@@ -49,7 +49,7 @@ class Cron extends \think\console\Command
 	public function halfHourCronJob($config, $output)
 	{
 		$this_time = time();
-		if (($this_time - $config["last_halfhourcron_invocation_time"] ?? 0) < 1800) {
+		if ($this_time - (int) ($config["last_halfhourcron_invocation_time"] ?? 0) < 1800) {
 			return null;
 		}
 		updateConfiguration("last_halfhourcron_invocation_time", time());
@@ -1577,6 +1577,7 @@ class Cron extends \think\console\Command
 	private function getCronConfig()
 	{
 		$cron_config = config("cron_config");
+		$cron_config["last_halfhourcron_invocation_time"] ??= 0;
 		$keys = array_keys($cron_config);
 		$keys[] = "auto_pay_renew";
 		$config = getConfig($keys);
