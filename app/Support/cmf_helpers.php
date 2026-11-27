@@ -14,6 +14,7 @@ if (!function_exists('think_cookie')) {
         }
         if ($value === null) {
             unset($_COOKIE[$name]);
+            request()->cookies->remove($name);
             if (!headers_sent()) {
                 setcookie($name, '', time() - 3600, '/');
             }

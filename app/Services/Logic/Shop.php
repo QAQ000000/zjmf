@@ -16,7 +16,7 @@ class Shop
 	private function _init()
 	{
 		$uid = $this->uid;
-		$shop_cookie = cookie("shop_cookie");
+		$shop_cookie = think_cookie("shop_cookie");
 		$shop_cookie_array = [];
 		if (!empty($shop_cookie)) {
 			$shop_cookie_array = json_decode($shop_cookie, true);
@@ -54,7 +54,7 @@ class Shop
 				$idata["cart_data"] = json_encode($cart_data);
 				\App\Support\ThinkDbBridge::name("cart_session")->insert($idata);
 			}
-			cookie("shop_cookie", null);
+			think_cookie("shop_cookie", null);
 			$this->cart_data = $cart_data;
 			$this->save();
 		} else {
@@ -74,7 +74,7 @@ class Shop
 			$udata = ["cart_data" => $cart_data_json, "status" => $status, "expire_time" => strtotime("next year"), "update_time" => time()];
 			\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update($udata);
 		} else {
-			cookie("shop_cookie", $cart_data_json, 2592000);
+			think_cookie("shop_cookie", $cart_data_json, 2592000);
 		}
 	}
 	private function checkProductToArr($pid, $billingcycle, $serverid, $configoption, $customfield, $currencyid, $productqty, $os, $host, $password, $hostid)

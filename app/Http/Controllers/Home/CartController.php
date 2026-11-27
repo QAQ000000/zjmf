@@ -896,6 +896,8 @@ class CartController extends CommonController
 	public function index()
 	{
 		$params = $this->request->param();
+		$products = [];
+		$newfilterproducts = [];
 		$currencies = get_currency();
 		$currenciesfilter = [];
 		foreach ($currencies as $kk => $currencie) {
@@ -3358,6 +3360,9 @@ class CartController extends CommonController
 			} else {
 				$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
 			}
+		}
+		if (empty($currency)) {
+			return [];
 		}
 		$currency = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;

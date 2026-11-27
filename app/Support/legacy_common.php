@@ -1238,6 +1238,7 @@ function getUserCurrency($uid)
 function get_currency()
 {
 	$currencies = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->select()->toArray();
+	$filtercurrencies = [];
 	foreach ($currencies as $key => $currency) {
 		$filtercurrencies[$key] = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
