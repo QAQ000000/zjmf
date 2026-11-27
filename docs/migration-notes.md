@@ -14,16 +14,16 @@
 
 ## 2. 已知限制与不兼容项
 
-### 2.1 PHP 7.2 ionCube 加密插件（PHP 8.4 下不可运行）
+### 2.1 PHP 7.2 ionCube 加密插件（已移除）
 
-以下 4 个 `addons` 插件（共 19 个文件）在原版 3.5.8 中使用 PHP 7.2 ionCube 加密，PHP 8.4 的 ionCube Loader 不支持直接执行 PHP 7.2 编码文件：
+以下 4 个 `addons` 插件（共 19 个文件）在原版 3.5.8 中使用 PHP 7.2 ionCube 加密，PHP 8.4 的 ionCube Loader 不支持直接执行 PHP 7.2 编码文件，已从仓库中移除：
 
 - `public/plugins/addons/expired_auto_delete_bill/`
 - `public/plugins/addons/expired_ip_log/`
 - `public/plugins/addons/export_excel/`
 - `public/plugins/addons/product_divert/`
 
-[ZjmfServiceProvider.php](file:///www/wwwroot/mf/zjmf-laravel13/app/Providers/ZjmfServiceProvider.php) 在自动加载阶段会检测并跳过 `ionCube` / `HR+` 加密文件，使 `class_exists()` 安全返回 `false`，避免插件列表扫描或 Hook 分发引发 `Fatal error`。如需启用这 4 个插件，需替换为未加密源码或 PHP 8.2/8.3+ 编码版本。
+[ZjmfServiceProvider.php](file:///www/wwwroot/mf/zjmf-laravel13/app/Providers/ZjmfServiceProvider.php) 在自动加载阶段仍保留对 `ionCube` / `HR+` 加密文件的安全跳过保护，避免后续放入不兼容加密插件时引发 `Fatal error`。
 
 ### 2.2 已注释的历史遗留死路由
 
