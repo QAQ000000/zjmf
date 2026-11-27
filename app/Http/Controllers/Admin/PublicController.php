@@ -629,7 +629,7 @@ class PublicController extends BaseController
 			$email_logic = new \app\common\logic\Email();
 			$result = $email_logic->sendEmailCode($email, $code, true, $result["id"]);
 			if ($result) {
-				cache($action . "_admin_" . $email, $code, 300);
+				tp_cache($action . "_admin_" . $email, $code, 300);
 				\think\facade\Cache::set($action . "_" . $email . "_time_admin", $code, 60);
 				return jsons(["status" => 200, "msg" => lang("验证码发送成功")]);
 			} else {
@@ -873,10 +873,10 @@ class PublicController extends BaseController
 						if (empty($code)) {
 							return json(["status" => 400, "msg" => "验证码不能为空"]);
 						}
-						if (cache($action . "_admin_" . $email) != $code) {
+						if (tp_cache($action . "_admin_" . $email) != $code) {
 							return json(["status" => 400, "msg" => "验证码错误"]);
 						}
-						cache($action . "_admin_" . $email, null);
+						tp_cache($action . "_admin_" . $email, null);
 					}
 					$groups = \App\Support\ThinkDbBridge::name("RoleUser")->alias("a")->join("__ROLE__ b", "a.role_id =b.id")->where(["user_id" => $result["id"], "status" => 1])->value("role_id");
 					if ($result["id"] != 1 && (empty($groups) || empty($result["user_status"]))) {

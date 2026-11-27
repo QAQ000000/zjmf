@@ -197,11 +197,11 @@ class UserController extends CommonController
 			$action = "closed";
 			$mobile = $client["phonenumber"];
 			$email = $client["email"];
-			if ($code != cache($action . "_" . $mobile) && $code != cache($action . "_" . $email)) {
+			if ($code != tp_cache($action . "_" . $mobile) && $code != tp_cache($action . "_" . $email)) {
 				return jsons(["status" => 400, "msg" => "验证码错误"]);
 			} else {
-				cache($action . "_" . $mobile, null);
-				cache($action . "_" . $email, null);
+				tp_cache($action . "_" . $mobile, null);
+				tp_cache($action . "_" . $email, null);
 			}
 		}
 		$up = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->update(["second_verify" => $second_verify, "update_time" => time()]);
@@ -294,7 +294,7 @@ class UserController extends CommonController
 			$sms = new \app\common\logic\Sms();
 			$result = $sms->sendSms(8, $phone, $params, false, $client["id"]);
 			if ($result["status"] == 200) {
-				cache($action . "_" . $mobile, $code, 300);
+				tp_cache($action . "_" . $mobile, $code, 300);
 				\think\facade\Cache::set($action . "_" . $mobile . "_time", $code, 60);
 				return jsons(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 			} else {
@@ -312,7 +312,7 @@ class UserController extends CommonController
 				$email_logic = new \app\common\logic\Email();
 				$result = $email_logic->sendEmailCode($email, $code);
 				if ($result) {
-					cache($action . "_" . $email, $code, 300);
+					tp_cache($action . "_" . $email, $code, 300);
 					\think\facade\Cache::set($action . "_" . $email . "_time", $code, 60);
 					return jsons(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 				} else {
@@ -692,7 +692,7 @@ class UserController extends CommonController
 			}
 		}
 		$code = $data["code"];
-		$rel_code = cache("bind_phone" . $mobile);
+		$rel_code = tp_cache("bind_phone" . $mobile);
 		if (!isset($rel_code)) {
 			return json(["status" => 400, "msg" => "过期的验证"]);
 		}
@@ -779,7 +779,7 @@ class UserController extends CommonController
 			$result = $this->sendPhoneCode($phone_code, $tel, $prefix, $id);
 			return $result;
 		}
-		$status = cache("bind_change" . $id . "_status") ?? 0;
+		$status = tp_cache("bind_change" . $id . "_status") ?? 0;
 		if (!$status) {
 			return json(["status" => 400, "msg" => "绑定错误，请重新操作"]);
 		}
@@ -818,7 +818,7 @@ class UserController extends CommonController
 				$data = ["ip" => get_client_ip6(), "phone" => $phone, "time" => time()];
 				\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
 				\think\facade\Cache::set("bindtime" . $mobile, 1, 60);
-				cache($prefix . $mobile, $code, 300);
+				tp_cache($prefix . $mobile, $code, 300);
 				trace("new_phone_code:" . $code, "info");
 				return json(["status" => 200, "msg" => "验证码发送成功"]);
 			} else {
@@ -871,7 +871,7 @@ class UserController extends CommonController
 		if ($type == 2) {
 			$name = "new_phone";
 		}
-		$rel_code = cache($name . $id . "_" . $tel);
+		$rel_code = tp_cache($name . $id . "_" . $tel);
 		if (!isset($rel_code)) {
 			return json(["status" => 400, "msg" => "过期的验证"]);
 		}
@@ -917,7 +917,7 @@ class UserController extends CommonController
 		} else {
 			session()->forget("bind_phone_change");
 		}
-		cache("bind_change" . $id . "_status", true, 600);
+		tp_cache("bind_change" . $id . "_status", true, 600);
 		return json(["status" => 200, "msg" => "ok"]);
 	}
 	/**
@@ -1099,7 +1099,7 @@ class UserController extends CommonController
 			$result = $email_logic->sendEmailCode($email, $code, "bind email");
 			if ($result) {
 				\think\facade\Cache::set("bind_time" . $email, 1, 60);
-				cache("bind_email" . $email, $code, 600);
+				tp_cache("bind_email" . $email, $code, 600);
 				return json(["status" => 200, "msg" => "验证码发送成功"]);
 			} else {
 				$msg = lang("CODE_SEND_FAIL");
@@ -1132,7 +1132,7 @@ class UserController extends CommonController
 		}
 		$email = $data["email"];
 		$id = $request->uid;
-		$rel_code = cache("bind_email" . $email);
+		$rel_code = tp_cache("bind_email" . $email);
 		if ($rel_code != $data["code"]) {
 			return json(["status" => 400, "msg" => "验证码错误或已过期"]);
 		}
@@ -1209,7 +1209,7 @@ class UserController extends CommonController
 				$result = $email_logic->sendEmailCode($email, $code, "bind email");
 				if ($result) {
 					\think\facade\Cache::set("bindtime" . $email, 1, 60);
-					cache($name . $email, $code, 600);
+					tp_cache($name . $email, $code, 600);
 					return json(["status" => 200, "msg" => "验证码发送成功"]);
 				} else {
 					$msg = lang("CODE_SEND_FAIL");
@@ -1223,7 +1223,7 @@ class UserController extends CommonController
 				return json(["status" => 400, "msg" => "请勿频繁发送"]);
 			}
 		} else {
-			$status = cache("email_change_" . $id . "_status", true, 600);
+			$status = tp_cache("email_change_" . $id . "_status");
 			if (!$status) {
 				return json(["status" => 400, "msg" => " 过期的请求，请重新验证"]);
 			}
@@ -1238,7 +1238,7 @@ class UserController extends CommonController
 				$result = $email_logic->sendEmailCode($email, $code, "bind email");
 				if ($result) {
 					\think\facade\Cache::set("bindtime2" . $email, time(), 60);
-					cache($name . $email, $code, 600);
+					tp_cache($name . $email, $code, 600);
 					return json(["status" => 200, "msg" => "验证码发送成功"]);
 				} else {
 					$msg = lang("CODE_SEND_FAIL");
@@ -1278,12 +1278,12 @@ class UserController extends CommonController
 		$name = "ori_email_";
 		if ($type == 2) {
 			$name = "new_email_";
-			$status = cache("email_change_" . $id . "_status");
+			$status = tp_cache("email_change_" . $id . "_status");
 			if (!$status) {
 				return json(["status" => 400, "msg" => "过期的验证"]);
 			}
 		}
-		$rel_code = cache($name . $email);
+		$rel_code = tp_cache($name . $email);
 		if (!isset($rel_code)) {
 			return json(["status" => 400, "msg" => "过期的验证"]);
 		}
@@ -1296,7 +1296,7 @@ class UserController extends CommonController
 			$where = ["id" => $id];
 			$res = $User->save($data, $where);
 			if ($res) {
-				cache("email_change_" . $id . "_status", true, 600);
+				tp_cache("email_change_" . $id . "_status", true, 600);
 				active_logs(sprintf($this->lang["User_home_change_email_handle_success"], $email), $id);
 				active_logs(sprintf($this->lang["User_home_change_email_handle_success"], $email), $id, "", 2);
 				$email_logic = new \app\common\logic\Email();
@@ -1325,7 +1325,7 @@ class UserController extends CommonController
 		} else {
 			session()->forget("bind_email_change");
 		}
-		cache("email_change_" . $id . "_status", 600);
+		tp_cache("email_change_" . $id . "_status", true, 600);
 		return json(["status" => 200, "msg" => "ok"]);
 	}
 	/**
@@ -1524,7 +1524,7 @@ class UserController extends CommonController
 			if ($code <= 0) {
 				return json(["status" => 400, "msg" => "验证码不正确"]);
 			}
-			$tmp = \intval(cache("remind_" . $user["phone_code"] . "-" . $user["phonenumber"]));
+			$tmp = \intval(tp_cache("remind_" . $user["phone_code"] . "-" . $user["phonenumber"]));
 			if ($code !== $tmp) {
 				return json(["status" => 400, "msg" => "验证码不正确"]);
 			}
@@ -1581,7 +1581,7 @@ class UserController extends CommonController
 		if ($result["status"] == 200) {
 			$data = ["ip" => get_client_ip6(), "phone" => $phone, "time" => time()];
 			\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-			cache("remind_" . $mobile, $code, 300);
+			tp_cache("remind_" . $mobile, $code, 300);
 			\think\facade\Cache::set("remind_" . $mobile . "_time", $code, 60);
 			return json(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 		} else {
@@ -1621,7 +1621,7 @@ class UserController extends CommonController
 				$result = $email_logic->sendEmailCode($email, $code);
 				session("email_remind" . $email, time());
 				if ($result) {
-					cache("email_remind" . $email, $code, 600);
+					tp_cache("email_remind" . $email, $code, 600);
 					return json(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 				} else {
 					return json(["status" => 400, "msg" => lang("CODE_SEND_FAIL")]);
@@ -1660,7 +1660,7 @@ class UserController extends CommonController
 			if ($code <= 0) {
 				return json(["status" => 400, "msg" => "验证码不正确"]);
 			}
-			$tmp = \intval(cache("email_remind" . $user["email"]));
+			$tmp = \intval(tp_cache("email_remind" . $user["email"]));
 			if ($code !== $tmp) {
 				return json(["status" => 400, "msg" => "验证码不正确"]);
 			}

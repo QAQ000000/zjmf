@@ -5665,12 +5665,12 @@ function secondVerifyResultHome($action = "")
 		if (empty($code)) {
 			return ["status" => 400, "msg" => "请输入验证码"];
 		}
-		if ($code != cache($action . "_" . $mobile) && $code != cache($action . "_" . $email)) {
+		if ($code != tp_cache($action . "_" . $mobile) && $code != tp_cache($action . "_" . $email)) {
 			return ["status" => 400, "msg" => "验证码错误"];
 		}
 	}
-	cache($action . "_" . $mobile, null);
-	cache($action . "_" . $email, null);
+	tp_cache($action . "_" . $mobile, null);
+	tp_cache($action . "_" . $email, null);
 	return ["status" => 200];
 }
 function secondVerifyResultAdmin($action = "")
@@ -5683,11 +5683,11 @@ function secondVerifyResultAdmin($action = "")
 		if (empty($code)) {
 			return ["status" => 400, "msg" => "验证码不能为空"];
 		}
-		if (cache($action . "_admin_" . $email) != $code) {
+		if (tp_cache($action . "_admin_" . $email) != $code) {
 			return ["status" => 400, "msg" => "验证码错误"];
 		}
 	}
-	cache($action . "_admin_" . $email, null);
+	tp_cache($action . "_admin_" . $email, null);
 	return ["status" => 200];
 }
 function cancelRequest($hid)

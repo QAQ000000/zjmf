@@ -234,7 +234,7 @@ class OauthController extends CommonController
 			if (!\think\facade\Validate::isEmail($email)) {
 				return json(["status" => 400, "msg" => "请输入正确的邮箱"]);
 			}
-			$code = cache("registeremail" . $email);
+			$code = tp_cache("registeremail" . $email);
 			if (empty($code)) {
 				return json(["status" => 400, "msg" => "验证码已过期"]);
 			}
@@ -318,7 +318,7 @@ class OauthController extends CommonController
 			if (!cmf_check_mobile($phone)) {
 				return json(["status" => 400, "msg" => "请输入正确的手机号"]);
 			}
-			$code = cache("registertel" . $mobile);
+			$code = tp_cache("registertel" . $mobile);
 			if (empty($code)) {
 				return json(["status" => 400, "msg" => "验证码已过期"]);
 			}
@@ -410,7 +410,7 @@ class OauthController extends CommonController
 					$result = $email_logic->sendEmailCode($email, $code);
 					session("registertime" . $email, time());
 					if ($result) {
-						cache("registeremail" . $email, $code, 600);
+						tp_cache("registeremail" . $email, $code, 600);
 						return json(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 					} else {
 						return json(["status" => 400, "msg" => lang("CODE_SEND_FAIL")]);
@@ -505,7 +505,7 @@ class OauthController extends CommonController
 					if ($result["status"] == 200) {
 						$data = ["ip" => get_client_ip6(), "phone" => $phone, "time" => time()];
 						\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-						cache("registertel" . $mobile, $code, 300);
+						tp_cache("registertel" . $mobile, $code, 300);
 						\think\facade\Cache::set("registertime_" . $mobile . "_time", $code, 60);
 						return json(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 					} else {

@@ -30,13 +30,13 @@ class DcimController extends CommonController
 					echo json_encode(["status" => 400, "msg" => lang("DCIM_CODE_REQUIRE")]);
 					exit;
 				}
-				if ($code != cache($action . "_" . $mobile) && $code != cache($action . "_" . $email)) {
+				if ($code != tp_cache($action . "_" . $mobile) && $code != tp_cache($action . "_" . $email)) {
 					echo json_encode(["status" => 400, "msg" => "验证码错误"]);
 					exit;
 				}
 			}
-			cache($action . "_" . $mobile, null);
-			cache($action . "_" . $email, null);
+			tp_cache($action . "_" . $mobile, null);
+			tp_cache($action . "_" . $email, null);
 		}
 		if (request()->id) {
 			$is_certifi = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", request()->uid)->where("a.id", intval(request()->id))->value("c.is_certifi");

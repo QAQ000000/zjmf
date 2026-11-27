@@ -42,11 +42,11 @@ class ClientsModel extends \think\Model
 			$data = \App\Support\ThinkDbBridge::name("clients")->where("id", $userId)->find();
 			cmf_update_current_user($data);
 			if (!empty($user["phonenumber"])) {
-				cache("registertel" . $user["phonenumber"], null);
+				tp_cache("registertel" . $user["phonenumber"], null);
 				active_log_final(sprintf($this->lang["User_home_regist"], "手机", $user["phonenumber"]), $userId, 0, 0, 2);
 			}
 			if (!empty($user["email"])) {
-				cache("registeremail" . $user["email"], null);
+				tp_cache("registeremail" . $user["email"], null);
 				active_log_final(sprintf($this->lang["User_home_regist"], "邮箱", $user["email"]), $userId, 0, 0, 2);
 			}
 			$email = new \app\common\logic\Email();
@@ -97,12 +97,12 @@ class ClientsModel extends \think\Model
 					if (empty($code)) {
 						return jsons(["status" => 400, "msg" => "请输入验证码"]);
 					}
-					if ($code != cache($action . "_" . $mobile) && $code != cache($action . "_" . $email)) {
+					if ($code != tp_cache($action . "_" . $mobile) && $code != tp_cache($action . "_" . $email)) {
 						return json(["status" => 400, "msg" => "验证码错误"]);
 					}
 				}
-				cache($action . "_" . $mobile, null);
-				cache($action . "_" . $email, null);
+				tp_cache($action . "_" . $mobile, null);
+				tp_cache($action . "_" . $email, null);
 				session(["user" => is_array($result) ? $result : $result->toArray()]);
 				$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
 				$this->where("id", $result["id"])->update($data);
@@ -188,12 +188,12 @@ class ClientsModel extends \think\Model
 					if (empty($code)) {
 						return jsons(["status" => 400, "msg" => "请输入验证码"]);
 					}
-					if ($code != cache($action . "_" . $mobile) && $code != cache($action . "_" . $id)) {
+					if ($code != tp_cache($action . "_" . $mobile) && $code != tp_cache($action . "_" . $id)) {
 						return json(["status" => 400, "msg" => "验证码错误"]);
 					}
 				}
-				cache($action . "_" . $mobile, null);
-				cache($action . "_" . $id, null);
+				tp_cache($action . "_" . $mobile, null);
+				tp_cache($action . "_" . $id, null);
 				session(["user" => is_array($result) ? $result : $result->toArray()]);
 				$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
 				$this->where("id", $result["id"])->update($data);
@@ -280,12 +280,12 @@ class ClientsModel extends \think\Model
 					if (empty($code)) {
 						return jsons(["status" => 400, "msg" => "请输入验证码"]);
 					}
-					if ($code != cache($action . "_" . $mobile) && $code != cache($action . "_" . $email)) {
+					if ($code != tp_cache($action . "_" . $mobile) && $code != tp_cache($action . "_" . $email)) {
 						return json(["status" => 400, "msg" => "验证码错误"]);
 					}
 				}
-				cache($action . "_" . $mobile, null);
-				cache($action . "_" . $email, null);
+				tp_cache($action . "_" . $mobile, null);
+				tp_cache($action . "_" . $email, null);
 				session(["user" => is_array($result) ? $result : $result->toArray()]);
 				$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
 				$this->where("id", $result["id"])->update($data);
@@ -385,14 +385,14 @@ class ClientsModel extends \think\Model
 			if ($result["status"] != 1) {
 				return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
 			}
-			if (!cache("logintel" . $mobile)) {
+			if (!tp_cache("logintel" . $mobile)) {
 				return json(["status" => 400, "msg" => "验证码已过期"]);
 			}
-			if ($user["code"] == cache("logintel" . $mobile)) {
+			if ($user["code"] == tp_cache("logintel" . $mobile)) {
 				$data = ["lastlogin" => time(), "lastloginip" => get_client_ip(0, true)];
 				$this->where("id", $result["id"])->update($data);
 				session(["user" => is_array($result) ? $result : $result->toArray()]);
-				cache("logintel" . $mobile, null);
+				tp_cache("logintel" . $mobile, null);
 				$userinfo["id"] = $result["id"];
 				$userinfo["username"] = $result["username"];
 				$param["id"] = $result["id"];
@@ -427,7 +427,7 @@ class ClientsModel extends \think\Model
 				if (!empty($result)) {
 					$data = ["update_time" => time(), "password" => cmf_password($user["password"])];
 					\App\Support\ThinkDbBridge::name("clients")->where("phonenumber", $user["phonenumber"])->update($data);
-					cache("resettel" . $user["phonenumber"], null);
+					tp_cache("resettel" . $user["phonenumber"], null);
 					active_log_final(sprintf($this->lang["User_home_reset_pass"], "手机", $user["phonenumber"]), $result["id"], 0, 0, 2);
 					hook("client_reset_password", ["uid" => $result["id"], "password" => html_entity_decode($user["password"], ENT_QUOTES)]);
 					return json(["status" => 200, "msg" => "修改成功"]);
@@ -444,7 +444,7 @@ class ClientsModel extends \think\Model
 				if (!empty($result)) {
 					$data = ["update_time" => time(), "password" => cmf_password($user["password"])];
 					\App\Support\ThinkDbBridge::name("clients")->where("email", $user["email"])->update($data);
-					cache("resetemail" . $user["email"], null);
+					tp_cache("resetemail" . $user["email"], null);
 					active_log_final(sprintf($this->lang["User_home_reset_pass"], "邮箱", $user["email"]), $result["id"], 0, 0, 2);
 					hook("client_reset_password", ["uid" => $result["id"], "password" => html_entity_decode($user["password"], ENT_QUOTES)]);
 					return json(["status" => 200, "msg" => "修改成功"]);

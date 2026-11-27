@@ -21,7 +21,10 @@ function getCode (getCodeBtn, url, code_captcha) {
     formdata = { mk: mk, phone: $('#phoneInp').val(), phone_code: $('#phoneCodeSel').val(), captcha: $('#captcha_allow_login_code_captcha').val() }
   } else if (url == "login/second_verify_send") {
     var secondVerifyType = $("#secondVerifyType").val()
-    formdata = { action: "login", "username": $("input[name='" + secondVerifyType + "']").val(), "password": $("#" + secondVerifyType + " input[name='password']").val(), type: secondVerifyType }
+    var loginType = $("#secondVerifyModal").data("loginType")
+    var loginForm = $("#" + loginType + " form")
+    if (!loginForm.length) return false
+    formdata = { action: "login", "username": loginForm.find("input[name='" + loginType + "']").val(), "password": loginForm.find("input[name='password']").val(), type: secondVerifyType }
   } else if (url == "reset_phone_send") {
     formdata = { mk: mk, phone: $('#phoneInp').val(), phone_code: $('#phoneCodeSel').val(), captcha: $('#captcha_allow_phone_forgetpwd_captcha').val() }
   } else if (url == "reset_email_send") {
@@ -51,7 +54,9 @@ function getCode (getCodeBtn, url, code_captcha) {
 
     },
     error: function (e) {
-      toastr.error(res.msg)
+      clearInterval(timer)
+      $(getCodeBtn).text('获取验证码').removeAttr('disabled').removeData("disabled")
+      toastr.error(e.responseJSON && e.responseJSON.msg || '验证码发送失败，请重试')
       if (code_captcha) getVerify(code_captcha)
     }
   })
@@ -77,7 +82,7 @@ function setCutdown (getCodeBtn) {
 function loginBefore (loginType) {
   $.get("login/second_verify_page", { "username": $("input[name='" + loginType + "']").val(), "password": $("#" + loginType + " input[name='password']").val(), "captcha": $("#" + loginType + " input[name='captcha']").val() }, function (res) {
     if (res.status == 200) {
-      $('#secondVerifyModal').modal('show')
+      $('#secondVerifyModal').data("loginType", loginType).modal('show')
       var option = ''
       $.each(res.data.allow_type, function (i, v) {
         //if(loginType==v.name)
@@ -92,10 +97,15 @@ function loginBefore (loginType) {
 //二次验证提交数据
 $(function () {
   $('#secondVerifySubmit').on('click', function () {
-    $('#' + $("#secondVerifyType").val() + " form")
-      .append($('<input type="hidden" name="code" value="' + $("#secondVerifyCode").val() + '">'))
-      .append($('<input type="hidden" name="code_type" value="' + $("#secondVerifyType").val() + '">'))
-      .submit()
+    var loginType = $("#secondVerifyModal").data("loginType")
+    var loginForm = $("#" + loginType + " form")
+    if (!loginForm.length) return false
+    $.each({ code: $("#secondVerifyCode").val(), code_type: $("#secondVerifyType").val() }, function (name, value) {
+      var input = loginForm.find('input[name="' + name + '"]')
+      if (!input.length) input = $('<input>', { type: 'hidden', name: name }).appendTo(loginForm)
+      input.val(value).prop('disabled', false)
+    })
+    loginForm.submit()
   })
 })
 //收验证码和密码切换

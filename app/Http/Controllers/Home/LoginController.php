@@ -146,7 +146,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 				if ($result["status"] == 200) {
 					$data = ["ip" => get_client_ip6(), "phone" => $phone, "time" => time()];
 					\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-					cache("logintel" . $mobile, $code, 300);
+					tp_cache("logintel" . $mobile, $code, 300);
 					\think\facade\Cache::set("logintel_" . $mobile . "_time", $code, 60);
 					return jsons(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 				} else {
@@ -293,15 +293,15 @@ class LoginController extends \cmf\controller\HomeBaseController
 	public function checkCode($param)
 	{
 		$user = \App\Support\ThinkDbBridge::name("clients");
-		$code = $param["code"];
-		$code_type = $param["code_type"];
+		$code = $param["code"] ?? "";
+		$code_type = $param["code_type"] ?? "";
 		if (!$code && !$code_type) {
 			return ["status" => 200, "msg" => "不验证验证码"];
 		}
-		if ($param["code_type"] == "phone" || $param["phone"]) {
+		if (!empty($param["phone"])) {
 			$user = $user->where("phonenumber", $param["phone"]);
 		}
-		if ($param["code_type"] == "email" || $param["email"]) {
+		if (!empty($param["email"])) {
 			$user = $user->where("email", $param["email"]);
 		}
 		$user = $user->find();
@@ -309,10 +309,10 @@ class LoginController extends \cmf\controller\HomeBaseController
 			return ["status" => 400, "msg" => "账号不存在"];
 		}
 		$key = $code_type == "email" ? $user["email"] : $user["phonenumber"];
-		if (!cache("login_" . $key)) {
+		if (!tp_cache("login_" . $key)) {
 			return ["status" => 400, "msg" => "验证码已过期"];
 		}
-		if (cache("login_" . $key) != $code) {
+		if (tp_cache("login_" . $key) != $code) {
 			return ["status" => 400, "msg" => "验证码错误"];
 		}
 		return ["status" => 200, "msg" => "验证通过"];
@@ -633,9 +633,9 @@ class LoginController extends \cmf\controller\HomeBaseController
 		$username = $params["username"] ? trim($params["username"]) : "";
 		$password = $params["password"] ? trim($params["password"]) : "";
 		if (cmf_check_mobile($username)) {
-			$client = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber,email,password")->where("phonenumber", $username)->find();
+			$client = \App\Support\ThinkDbBridge::name("clients")->field("id,phone_code,phonenumber,email,password")->where("phonenumber", $username)->find();
 		} else {
-			$client = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber,email,password")->where("email", $username)->find();
+			$client = \App\Support\ThinkDbBridge::name("clients")->field("id,phone_code,phonenumber,email,password")->where("email", $username)->find();
 		}
 		if (empty($client)) {
 			return jsons(["status" => 400, "msg" => "发送失败"]);
@@ -683,7 +683,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$sms = new \app\common\logic\Sms();
 			$result = $sms->sendSms(8, $phone, $params, false, $client["id"]);
 			if ($result["status"] == 200) {
-				cache($action . "_" . $mobile, $code, 300);
+				tp_cache($action . "_" . $mobile, $code, 300);
 				\think\facade\Cache::set($action . "_" . $mobile . "_time", $code, 60);
 				return jsons(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 			} else {
@@ -698,7 +698,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 				$email_logic = new \app\common\logic\Email();
 				$result = $email_logic->sendEmailCode($email, $code);
 				if ($result) {
-					cache($action . "_" . $email, $code, 300);
+					tp_cache($action . "_" . $email, $code, 300);
 					\think\facade\Cache::set($action . "_" . $email . "_time", $code, 60);
 					return jsons(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 				} else {

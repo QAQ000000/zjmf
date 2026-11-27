@@ -106,7 +106,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 					if ($result["status"] == 200) {
 						$data = ["ip" => get_client_ip6(), "phone" => $phone, "time" => time()];
 						\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-						cache("registertel" . $mobile, $code, 300);
+						tp_cache("registertel" . $mobile, $code, 300);
 						\think\facade\Cache::set("registertime_" . $mobile . "_time", $code, 60);
 						return json(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 					} else {
@@ -171,7 +171,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 					$result = $email_logic->sendEmailCode($email, $code);
 					session("registertime" . $email, time());
 					if ($result) {
-						cache("registeremail" . $email, $code, 600);
+						tp_cache("registeremail" . $email, $code, 600);
 						return json(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 					} else {
 						return json(["status" => 400, "msg" => lang("CODE_SEND_FAIL")]);
@@ -265,7 +265,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 				} else {
 					$user["avatar"] = "用户头像2-" . $rand . ".jpg";
 				}
-				$code = cache("registertel" . $mobile);
+				$code = tp_cache("registertel" . $mobile);
 				if (empty($code)) {
 					return json(["status" => 400, "msg" => "验证码已过期"]);
 				}
@@ -352,7 +352,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			}
 			if (\think\facade\Validate::isEmail($email)) {
 				if (configuration("allow_email_register_code")) {
-					$code = cache("registeremail" . $email);
+					$code = tp_cache("registeremail" . $email);
 					if (empty($code)) {
 						return json(["status" => 400, "msg" => "验证码已过期"]);
 					}
@@ -447,7 +447,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 					if ($result["status"] == 200) {
 						$data = ["ip" => get_client_ip6(), "phone" => $phone, "time" => time()];
 						\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-						cache("resettel" . $mobile, $code, 300);
+						tp_cache("resettel" . $mobile, $code, 300);
 						\think\facade\Cache::set("resettime_" . $mobile . "_time", $code, 60);
 						return json(["status" => 200, "msg" => lang("CODE_SEND_SUCCESS")]);
 					} else {
@@ -506,7 +506,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 					$result = $email_logic->sendEmailCode($email, $code, "find password");
 					session("resettime" . $email, time());
 					if ($result) {
-						cache("resetemail" . $email, $code, 600);
+						tp_cache("resetemail" . $email, $code, 600);
 						return json(["status" => 200, "msg" => "验证码发送成功"]);
 					} else {
 						return json(["status" => 400, "msg" => "验证码发送失败"]);
@@ -566,7 +566,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 				$user["phone_code"] = $phone_code;
 				$user["phonenumber"] = $mobile;
 				$user["password"] = $data["password"];
-				$code = cache("resettel" . $mobile);
+				$code = tp_cache("resettel" . $mobile);
 				if (empty($code)) {
 					return json(["status" => 400, "msg" => "验证码已过期"]);
 				}
@@ -616,7 +616,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => lang("账号未注册，请先注册")]);
 			}
 			if (\think\facade\Validate::isEmail($email)) {
-				$code = cache("resetemail" . $email);
+				$code = tp_cache("resetemail" . $email);
 				if (empty($code)) {
 					return json(["status" => 400, "msg" => "验证码已过期"]);
 				}
