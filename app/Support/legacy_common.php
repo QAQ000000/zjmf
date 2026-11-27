@@ -1384,52 +1384,39 @@ function checkOtherUsed($idcard, $clientid)
 }
 function base64EncodeImage($image_file)
 {
+	// Upload configuration contains web paths; filesystem reads need public/.
+	if (is_string($image_file) && str_starts_with($image_file, "/upload/")) {
+		$image_file = public_path(ltrim($image_file, "/"));
+	}
 	if (empty($image_file) || !is_file($image_file)) {
 		return "";
 	}
-	$base64_image = null;
-	$image_info = getimagesize($image_file);
-	$image_data = fread(fopen($image_file, "r"), filesize($image_file));
-	if (!isset($image_data[0])) {
+	if (strtolower(pathinfo($image_file, PATHINFO_EXTENSION)) === "svg") {
+		return svgBase64EncodeImage($image_file);
+	}
+	$image_data = file_get_contents($image_file);
+	if ($image_data === false || $image_data === "") {
 		return "";
 	}
-	$base64_image = "data:" . $image_info["mime"] . ";base64," . chunk_split(base64_encode($image_data));
-	return $base64_image;
+	$image_info = @getimagesizefromstring($image_data);
+	if ($image_info === false) {
+		return "";
+	}
+	return "data:" . $image_info["mime"] . ";base64," . chunk_split(base64_encode($image_data));
 }
 function svgBase64EncodeImage($image_file)
 {
+	if (is_string($image_file) && str_starts_with($image_file, "/upload/")) {
+		$image_file = public_path(ltrim($image_file, "/"));
+	}
 	if (empty($image_file) || !is_file($image_file)) {
 		return "";
 	}
 	$svg = file_get_contents($image_file);
-	if (empty($svg)) {
+	if ($svg === false || !preg_match('/<svg\b/i', $svg)) {
 		return "";
 	}
-	$str = rawurlencode($svg);
-	$ret = "";
-	$len = strlen($str);
-	for ($i = 0; $i < $len; $i++) {
-		if ($str[$i] == "%" && $str[$i + 1] == "u") {
-			$val = hexdec(substr($str, $i + 2, 4));
-			if ($val < 127) {
-				$ret .= chr($val);
-			} elseif ($val < 2048) {
-				$ret .= chr(192 | $val >> 6) . chr(128 | $val & 63);
-			} else {
-				$ret .= chr(224 | $val >> 12) . chr(128 | $val >> 6 & 63) . chr(128 | $val & 63);
-			}
-			$i += 5;
-		} else {
-			if ($str[$i] == "%") {
-				$ret .= urldecode(substr($str, $i, 3));
-				$i += 2;
-			} else {
-				$ret .= $str[$i];
-			}
-		}
-	}
-	$base64_image = "data:image/svg+xml;base64," . base64_encode($ret);
-	return $base64_image;
+	return "data:image/svg+xml;base64," . base64_encode($svg);
 }
 function priorityCurrency($uid, $currency = "")
 {

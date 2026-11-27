@@ -3239,7 +3239,7 @@ class CartController extends CommonController
 										}
 										$os = strtolower(trim($os));
 										$version = explode("^", $original_name)[1] ? explode("^", $original_name)[1] : $original_name;
-										$icoName = implode("_", explode(" ", strtolower(trim($os))));
+										$icoName = getOsSvg($os) ?: 9;
 										${$subkey} = base64EncodeImage($this->osIco . $icoName . "." . $this->ext);
 										$suboption["version"] = $version;
 										unset($suboption["qty_minimum"]);
