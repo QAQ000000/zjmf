@@ -479,7 +479,8 @@ class Dcim
 		}
 		if ($res["status"] == "success") {
 			$data = $this->curl_get($res["url"]);
-			$name = array_pop(explode("/", $res["url"]));
+			$url_parts = explode("/", $res["url"]);
+			$name = array_pop($url_parts);
 			$save_path = UPLOAD_PATH . "common/default/" . $name;
 			file_put_contents($save_path, $data);
 			$result["status"] = 200;
@@ -549,7 +550,8 @@ class Dcim
 		}
 		if ($res["status"] == "success") {
 			$data = $this->curl_get($res["url"]);
-			$name = array_pop(explode("/", $res["url"]));
+			$url_parts = explode("/", $res["url"]);
+			$name = array_pop($url_parts);
 			$save_path = UPLOAD_PATH . "common/default/" . $name;
 			file_put_contents($save_path, $data);
 			$result["status"] = 200;

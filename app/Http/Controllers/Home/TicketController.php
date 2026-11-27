@@ -898,7 +898,8 @@ class TicketController extends CommonController
 			$result["msg"] = "文件不存在";
 			return json($result);
 		}
-		return download($file, end(explode("^", $filename)));
+		$filenameParts = explode("^", $filename);
+		return download($file, end($filenameParts));
 	}
 	protected function uploadAttachment()
 	{

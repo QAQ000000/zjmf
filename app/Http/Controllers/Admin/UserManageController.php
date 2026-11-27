@@ -2207,7 +2207,8 @@ class UserManageController extends GetUserController
 		$log = \App\Support\ThinkDbBridge::name("certifi_log")->where("id", $id)->find();
 		$pic = isset($log["pic"][0]) ? explode(",", $log["pic"]) : [];
 		if (isset($pic[$type][0])) {
-			return download($this->saveImage . $pic[$type], end(explode("^", $pic[$type])));
+			$filenameParts = explode("^", $pic[$type]);
+			return download($this->saveImage . $pic[$type], end($filenameParts));
 		}
 		$description = "下载客户认证图片 -  认证id:" . $params["id"] . "- 类型:" . $params["type"] . " - 成功";
 		active_log($description);

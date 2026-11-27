@@ -69,11 +69,13 @@ class SeniorConf
 		$describe = "";
 		$SeniorConfModel = new \app\common\model\SeniorConfModel();
 		$config = $SeniorConfModel->getProductConfOne($condition["config_id"]);
-		$config_name = array_pop(explode("|", $config["option_name"]));
+		$config_names = explode("|", $config["option_name"]);
+		$config_name = array_pop($config_names);
 		$sub_ids = array_keys($condition_info);
 		$sub_names = $SeniorConfModel->getProductUseConfSubNames($sub_ids);
 		array_walk($sub_names, function (&$sub_names_v) {
-			$sub_names_v = array_pop(explode("|", $sub_names_v));
+			$names = explode("|", $sub_names_v);
+			$sub_names_v = array_pop($names);
 		});
 		$sub_name = implode(",", $sub_names);
 		switch ($relation) {
