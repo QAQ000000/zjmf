@@ -2,6 +2,15 @@
 
 use Illuminate\Support\Facades\Route;
 
+// Payment providers must reach callbacks without a client login session.
+Route::any('gateway/{_plugin}/{_controller}/{_action}', [App\Http\Controllers\Home\GatewayController::class, 'index'])
+    ->where([
+        '_plugin' => '[A-Za-z][A-Za-z0-9_]*',
+        '_controller' => '[A-Za-z][A-Za-z0-9_]*',
+        '_action' => '[A-Za-z][A-Za-z0-9_]*',
+    ])
+    ->name('gateway.callback');
+
 Route::get("logout", [App\Http\Controllers\Home\ViewClientsController::class, 'logout']);
 Route::post("logout", [App\Http\Controllers\Home\ViewClientsController::class, 'logout']);
 Route::middleware(['user.check'])->group(function () {

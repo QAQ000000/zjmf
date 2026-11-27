@@ -50,6 +50,11 @@ class ZjmfServiceProvider extends ServiceProvider
 
     protected function registerLegacyAliases(): void
     {
+        // Gateway plugins instantiate the legacy payment handler directly.
+        if (!class_exists('app\\home\\controller\\OrderController', false)) {
+            class_alias(\App\Http\Controllers\Home\OrderController::class, 'app\\home\\controller\\OrderController');
+        }
+
         // Map app\common\logic\* -> App\Services\Logic\*
         $logicDir = app_path('Services/Logic');
         if (is_dir($logicDir)) {
