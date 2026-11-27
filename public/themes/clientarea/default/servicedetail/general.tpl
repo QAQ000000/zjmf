@@ -144,7 +144,7 @@
                 {if $Detail.module_button.console}
 
                 <div class="btn-group">
-                  {if ($Detail.module_button.console|count) == 1}
+                  {if count($Detail.module_button.console) == 1}
                   {foreach $Detail.module_button.console as $item}
                   <a class="btn btn-primary service_module_button d-flex align-items-center" href="javascript:void(0);"
                     onclick="service_module_button($(this), '{$Think.get.id}', '{$Detail.host_data.type}')"

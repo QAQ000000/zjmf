@@ -369,7 +369,7 @@
           {if $Detail.module_button.console && $Detail.host_data.domainstatus=="Active"}
 
           <div class="btn-group ml-2 mr-2 mt-2">
-            {if ($Detail.module_button.console|count) == 1}
+            {if count($Detail.module_button.console) == 1}
             {foreach $Detail.module_button.console as $item}
             <a class="btn btn-primary service_module_button d-flex align-items-center custom-button"
               href="javascript:void(0);"

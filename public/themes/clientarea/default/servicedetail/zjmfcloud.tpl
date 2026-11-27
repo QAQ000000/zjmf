@@ -622,7 +622,7 @@
                   <div class="custom-control custom-switch custom-switch-md mb-4 ml-2" dir="ltr">
                     <input type="checkbox" class="custom-control-input" id="automaticRenewal" 
                       onchange="automaticRenewal('{$Think.get.id}')" {if $Detail.host_data.initiative_renew !=0}checked
-                      {/if} {if $Detail.host_data.billingcycle ==ontrial}disabled
+                      {/if} {if $Detail.host_data.billingcycle == 'ontrial'}disabled
                       {/if} > <label class="custom-control-label" for="automaticRenewal"></label>
                   </div>
                   {if $Detail.host_data.billingcycle != 'free' && $Detail.host_data.billingcycle != 'onetime' &&
