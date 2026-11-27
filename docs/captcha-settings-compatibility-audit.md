@@ -1,5 +1,7 @@
 # 验证码设置保存与兼容排查
 
+后续前台并发登录排查发现 Laravel 会话整包保存会覆盖同时生成的验证码，存储现已改为按会话 ID、密钥和用途隔离的独立缓存；本页记录原设置修复过程，当前实现和并发验证见 [图形验证码并发排查](graphic-captcha-concurrency-audit.md)。
+
 ## 故障与旧版依据
 
 用户提供的异常发生于 `ConfigGeneralController::postregister_login_captcha()`：迁移后的 `think\captcha\Captcha` 没有 `getConfig()`，但专用保存接口、通用配置转换器和旧调试控制器均调用此方法。专用接口在调用前已逐项更新开关，因此原异常可能发生在部分开关已经保存之后。

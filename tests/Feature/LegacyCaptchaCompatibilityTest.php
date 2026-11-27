@@ -118,12 +118,7 @@ class LegacyCaptchaCompatibilityTest extends TestCase
     {
         $captcha = $this->plainCaptcha(['expire' => 1]);
         $captcha->entry('login');
-        foreach (session()->all() as $key => $challenge) {
-            if (is_array($challenge) && isset($challenge['verify_time'])) {
-                $challenge['verify_time'] = time() - 2;
-                session()->put($key, $challenge);
-            }
-        }
+        $this->travel(2)->seconds();
         $this->assertFalse($captcha->check('AAA', 'login'));
     }
 

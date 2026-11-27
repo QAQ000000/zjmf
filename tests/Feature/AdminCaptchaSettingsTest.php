@@ -248,24 +248,12 @@ class AdminCaptchaSettingsTest extends TestCase
         $code = $GLOBALS['code'];
         $this->assertIsString($code);
         $this->assertSame(6, strlen($code));
-        $challenges = array_filter(session()->all(), fn ($value) => is_array($value)
-            && isset($value['verify_code'], $value['verify_time']));
-        $this->assertCount(1, $challenges);
-        $sessionKey = array_key_first($challenges);
-        $challenge = $challenges[$sessionKey];
-
         $this->assertTrue(captcha_check($code, $purpose));
         $this->assertTrue(cmf_captcha_check(strtolower($code), $purpose));
         $this->assertTrue(captcha_check($code, $purpose));
-        $this->assertSame($challenge, session()->get($sessionKey), 'reset=false retains the challenge');
-
-        // Captcha uses time(), so modify the isolated session instead of sleeping
-        // or changing Carbon's clock, which does not affect this implementation.
-        $challenge['verify_time'] = time() - 2;
-        session()->put($sessionKey, $challenge);
+        $this->travel(2)->seconds();
         $this->assertFalse(captcha_check($code, $purpose));
         $this->assertFalse(cmf_captcha_check($code, $purpose));
-        $this->assertFalse(session()->has($sessionKey));
     }
 
     private function nestedCustomConfig(): array

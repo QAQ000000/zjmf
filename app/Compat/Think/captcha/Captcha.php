@@ -11,8 +11,10 @@
 
 namespace think\captcha;
 
+use Illuminate\Support\Facades\Cache;
+
 /**
- * Adapted from ZJMF's ThinkPHP captcha for Laravel sessions and PHP 8.4 GD.
+ * Adapted from ZJMF's ThinkPHP captcha for Laravel visitor sessions and PHP 8.4 GD.
  * The legacy configuration and rendering options are preserved.
  */
 
@@ -114,27 +116,38 @@ class Captcha
      */
     public function check(string $code, string $id = ''): bool
     {
-        $key = $this->authcode($this->seKey) . $id;
-        // 验证码不能为空
-        $secode = session()->get($key);
-        if (empty($code) || empty($secode)) {
+        if (empty($code)) {
             return false;
         }
-        // session 过期
-        if (time() - $secode['verify_time'] > $this->expire) {
-            session()->forget($key);
+
+        $key = $this->challengeKey($id);
+        return Cache::lock($key . ':lock', 5)->block(5, function () use ($key, $code): bool {
+            $secode = Cache::get($key);
+            if (empty($secode)) {
+                return false;
+            }
+            if (time() - $secode['verify_time'] > $this->expire) {
+                Cache::forget($key);
+                return false;
+            }
+            if (hash_equals($secode['verify_code'], $this->authcode(strtoupper($code)))) {
+                $this->reset && Cache::forget($key);
+                return true;
+            }
             return false;
-        }
-        if (hash_equals($secode['verify_code'], $this->authcode(strtoupper($code)))) {
-            $this->reset && session()->forget($key);
-            return true;
-        }
-        return false;
+        });
+    }
+
+    private function challengeKey(string $id): string
+    {
+        // Concurrent Laravel requests save whole session snapshots. Keep each
+        // challenge independent so another request cannot overwrite or revive it.
+        return 'legacy_captcha:' . hash('sha256', session()->getId() . '|' . $this->authcode($this->seKey) . '|' . $id);
     }
 
     /**
-     * 输出验证码并把验证码的值保存的session中
-     * 验证码保存到session的格式为： array('verify_code' => '验证码值', 'verify_time' => '验证码创建时间');
+     * 输出验证码并按访客会话和用途保存验证码
+     * 保存格式为：array('verify_code' => '验证码值', 'verify_time' => '验证码创建时间');
      * @access public
      * @param string $id 要生成验证码的标识
      * @return \think\Response
@@ -199,12 +212,15 @@ class Captcha
         }
 		$GLOBALS['code']=strtoupper(implode('', $code));
         // 保存验证码
-        $key                   = $this->authcode($this->seKey);
+        $key                   = $this->challengeKey($id);
         $code                  = $this->authcode(strtoupper(implode('', $code)));
         $secode                = [];
-        $secode['verify_code'] = $code; // 把校验码保存到session
+        $secode['verify_code'] = $code;
         $secode['verify_time'] = time(); // 验证码创建时间
-        session()->put($key . $id, $secode);
+        Cache::lock($key . ':lock', 5)->block(5, function () use ($key, $secode): void {
+            // Legacy expiry rejects only after expire seconds, at whole-second precision.
+            Cache::put($key, $secode, max(1, (int) $this->expire + 1));
+        });
 
         ob_start();
         // 输出图像

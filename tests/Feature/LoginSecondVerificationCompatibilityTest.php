@@ -128,6 +128,100 @@ class LoginSecondVerificationCompatibilityTest extends TestCase
         $this->assertSame([7], $this->verifiedAccounts);
     }
 
+    #[DataProvider('accountAndDeliveryTypes')]
+    public function test_graphic_captcha_survives_second_verification_and_is_consumed_only_by_login(
+        string $loginType, string $deliveryType
+    ): void {
+        $this->enableGraphicCaptcha();
+        $purpose = 'allow_login_'.$loginType.'_captcha';
+        $graphicCode = $this->generateGraphicCaptcha($purpose);
+
+        $this->getJson('/login/second_verify_page?'.http_build_query([
+            'username' => $this->account($loginType), 'password' => self::PASSWORD, 'captcha' => $graphicCode,
+        ]))->assertOk()->assertJsonPath('status', 200);
+        $this->assertGraphicCaptchaAvailable($graphicCode, $purpose);
+
+        $this->sendCode($loginType, $deliveryType)->assertJsonPath('status', 200);
+        $this->assertGraphicCaptchaAvailable($graphicCode, $purpose);
+        $input = $this->loginInput($loginType, $deliveryType, $this->deliveries[0]['code']);
+        $input['captcha'] = $graphicCode;
+        $this->postJson('/login_pass_'.$loginType, $input)
+            ->assertOk()->assertJson(['status' => 200, 'jwt' => 'synthetic-second-verify-token']);
+
+        $this->assertSame([7], $this->verifiedAccounts);
+        $this->assertFalse(captcha_check($graphicCode, $purpose));
+    }
+
+    public function test_wrong_graphic_captcha_does_not_consume_the_correct_challenge(): void
+    {
+        $this->enableGraphicCaptcha();
+        $purpose = 'allow_login_email_captcha';
+        $graphicCode = $this->generateGraphicCaptcha($purpose);
+        $this->sendCode('email', 'email')->assertJsonPath('status', 200);
+        $input = $this->loginInput('email', 'email', $this->deliveries[0]['code']);
+        $input['captcha'] = 'WRONG-CODE';
+
+        $this->postJson('/login_pass_email', $input)
+            ->assertJson(['status' => 400, 'msg' => '图形验证码有误']);
+        $this->assertSame([], $this->verifiedAccounts);
+        $this->assertGraphicCaptchaAvailable($graphicCode, $purpose);
+
+        $input['captcha'] = $graphicCode;
+        $this->postJson('/login_pass_email', $input)->assertJsonPath('status', 200);
+        $this->assertFalse(captcha_check($graphicCode, $purpose));
+    }
+
+    public function test_expired_graphic_captcha_rejects_an_unexpired_second_verification_code(): void
+    {
+        $this->enableGraphicCaptcha(1);
+        $graphicCode = $this->generateGraphicCaptcha('allow_login_email_captcha');
+        $this->sendCode('email', 'email')->assertJsonPath('status', 200);
+        $input = $this->loginInput('email', 'email', $this->deliveries[0]['code']);
+        $input['captcha'] = $graphicCode;
+        $this->travel(3)->seconds();
+
+        $this->postJson('/login_pass_email', $input)
+            ->assertJson(['status' => 400, 'msg' => '图形验证码有误']);
+
+        $this->assertSame([], $this->verifiedAccounts);
+        $this->assertTrue(Cache::has('login_'.self::EMAIL));
+    }
+
+    public function test_a_graphic_code_for_another_login_purpose_cannot_authorize_email_login(): void
+    {
+        $this->enableGraphicCaptcha();
+        $graphicCode = $this->generateGraphicCaptcha('allow_login_phone_captcha');
+        $this->sendCode('email', 'email')->assertJsonPath('status', 200);
+        $input = $this->loginInput('email', 'email', $this->deliveries[0]['code']);
+        $input['captcha'] = $graphicCode;
+
+        $this->postJson('/login_pass_email', $input)
+            ->assertJson(['status' => 400, 'msg' => '图形验证码有误']);
+
+        $this->assertSame([], $this->verifiedAccounts);
+        $this->assertGraphicCaptchaAvailable($graphicCode, 'allow_login_phone_captcha');
+    }
+
+    public function test_a_graphic_code_from_another_visitor_cannot_authorize_login(): void
+    {
+        $this->enableGraphicCaptcha();
+        $purpose = 'allow_login_email_captcha';
+        $graphicCode = $this->generateGraphicCaptcha($purpose);
+        $firstVisitor = session()->getId();
+        session()->flush();
+        $this->withCookie(config('session.cookie'), str_repeat('b', 40));
+        $this->sendCode('email', 'email')->assertJsonPath('status', 200);
+        $input = $this->loginInput('email', 'email', $this->deliveries[0]['code']);
+        $input['captcha'] = $graphicCode;
+
+        $this->postJson('/login_pass_email', $input)
+            ->assertJson(['status' => 400, 'msg' => '图形验证码有误']);
+
+        $this->assertSame([], $this->verifiedAccounts);
+        session()->setId($firstVisitor);
+        $this->assertGraphicCaptchaAvailable($graphicCode, $purpose);
+    }
+
     public static function deliveryTypes(): array
     {
         return [['email'], ['phone']];
@@ -255,6 +349,39 @@ class LoginSecondVerificationCompatibilityTest extends TestCase
         $request->attributes->set('uid', 7);
         $request->uid = 7;
         $this->app->instance('request', $request);
+    }
+
+    private function enableGraphicCaptcha(int $expire = 1800): void
+    {
+        DB::table('configuration')->whereIn('setting', [
+            'is_captcha', 'allow_login_email_captcha', 'allow_login_phone_captcha',
+        ])->update(['value' => '1']);
+        foreach ([
+            'captcha_length' => '4', 'captcha_combination' => '2',
+            'captcha_configuration' => json_encode([
+                'seKey' => 'synthetic-combined-login-captcha', 'expire' => $expire,
+                'reset' => true, 'fontttf' => '1.ttf', 'fontSize' => 20,
+                'imageW' => 240, 'imageH' => 70, 'useNoise' => false, 'useCurve' => false,
+            ], JSON_THROW_ON_ERROR),
+        ] as $setting => $value) {
+            DB::table('configuration')->insert(compact('setting', 'value'));
+        }
+    }
+
+    private function generateGraphicCaptcha(string $purpose): string
+    {
+        $response = $this->get('/verify?'.http_build_query(['name' => $purpose]))
+            ->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", $response->getContent());
+        $this->withCookie(config('session.cookie'), session()->getId())->withCredentials();
+        return $GLOBALS['code'];
+    }
+
+    private function assertGraphicCaptchaAvailable(string $code, string $purpose): void
+    {
+        $config = json_decode(configuration('captcha_configuration'), true);
+        $captcha = new \think\captcha\Captcha(array_replace($config, ['reset' => false]));
+        $this->assertTrue($captcha->check($code, $purpose));
     }
 
     private function account(string $type): string
