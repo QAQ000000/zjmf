@@ -89,32 +89,57 @@ class PluginController extends AdminBaseController
 	 */
 	public function plCopy()
 	{
-		$param = $this->request->param();
-		$name = $param["name"] ?? "UserCustom";
-		$pl = \App\Support\ThinkDbBridge::name("plugin")->where("name", "UserCustom")->find();
-		unset($pl["id"]);
-		$pl["create_time"] = time();
-		$id = \App\Support\ThinkDbBridge::name("plugin")->insertGetId($pl);
-		if ($id) {
-			$src = CMF_ROOT . "public/plugins/gateways/user_custom";
-			$dst = CMF_ROOT . "public/plugins/gateways/user_custom{$id}";
-			$res = recurse_copy($src, $dst);
-			if ($res["status"] == 200) {
-				$url = $dst . "/UserCustomPlugin.php";
-				$str = file_get_contents($url);
-				$str = str_replace(["user_custom", "UserCustom"], ["user_custom" . $id, "UserCustom" . $id], $str);
-				@unlink($url);
-				$re_url = $dst . "/UserCustom{$id}Plugin.php";
-				file_put_contents($re_url, $str);
-				@rename($dst . "/UserCustom.png", $dst . "/UserCustom{$id}.png");
-				\App\Support\ThinkDbBridge::name("plugin")->where("id", $id)->update(["name" => "UserCustom" . $id]);
-				return jsonrule(["status" => 200, "msg" => lang("DUPLICATE SUCCESS")]);
-			} else {
-				return jsonrule(["status" => 400, "msg" => lang("DUPLICATE FAIL")]);
-			}
-		} else {
+		$pl = \App\Support\ThinkDbBridge::name("plugin")->where("name", "UserCustom")->where("module", "gateways")->find();
+		$gateways = rtrim(config("zjmf.paths.plugins", public_path("plugins")), "/\\") . "/gateways";
+		$src = $gateways . "/user_custom";
+		if (empty($pl) || !is_file($src . "/UserCustomPlugin.php")) {
 			return jsonrule(["status" => 400, "msg" => lang("DUPLICATE FAIL")]);
 		}
+		if (!is_writable($gateways)) {
+			return jsonrule(["status" => 400, "msg" => "复制失败：支付插件目录不可写，请检查目录权限"]);
+		}
+		unset($pl["id"]);
+		$pl["create_time"] = time();
+		$createdDirectory = null;
+		\App\Support\ThinkDbBridge::startTrans();
+		try {
+			$id = \App\Support\ThinkDbBridge::name("plugin")->insertGetId($pl);
+			if (!$id) {
+				throw new \RuntimeException("Plugin record could not be created");
+			}
+			$dst = $gateways . "/user_custom{$id}";
+			if (file_exists($dst)) {
+				throw new \RuntimeException("Plugin copy directory already exists");
+			}
+			$createdDirectory = $dst;
+			$res = recurse_copy($src, $dst);
+			if ($res["status"] != 200) {
+				throw new \RuntimeException("Plugin files could not be copied");
+			}
+			$url = $dst . "/UserCustomPlugin.php";
+			$str = file_get_contents($url);
+			if ($str === false) {
+				throw new \RuntimeException("Plugin source could not be read");
+			}
+			$str = str_replace(["user_custom", "UserCustom"], ["user_custom" . $id, "UserCustom" . $id], $str);
+			$re_url = $dst . "/UserCustom{$id}Plugin.php";
+			if (file_put_contents($re_url, $str) === false || !unlink($url)) {
+				throw new \RuntimeException("Plugin class could not be renamed");
+			}
+			$icon = $dst . "/UserCustom.png";
+			if (is_file($icon) && !rename($icon, $dst . "/UserCustom{$id}.png")) {
+				throw new \RuntimeException("Plugin icon could not be renamed");
+			}
+			\App\Support\ThinkDbBridge::name("plugin")->where("id", $id)->update(["name" => "UserCustom" . $id]);
+			\App\Support\ThinkDbBridge::commit();
+		} catch (\Throwable $exception) {
+			\App\Support\ThinkDbBridge::rollback();
+			if ($createdDirectory !== null && is_dir($createdDirectory)) {
+				app(\Illuminate\Filesystem\Filesystem::class)->deleteDirectory($createdDirectory);
+			}
+			return jsonrule(["status" => 400, "msg" => lang("DUPLICATE FAIL")]);
+		}
+		return jsonrule(["status" => 200, "msg" => lang("DUPLICATE SUCCESS")]);
 	}
 	/**
 	 * @title 插件安装

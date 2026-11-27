@@ -3214,23 +3214,31 @@ function compareLicense()
 }
 function recurse_copy($src, $dst, $out = [])
 {
-	$dir = opendir($src);
-	@mkdir($dst, 511, true);
-	while (false !== ($file = readdir($dir))) {
-		if ($file != "." && $file != "..") {
-			if (is_dir($src . "/" . $file)) {
-				if (empty($out) || !in_array($file, $out)) {
-					recurse_copy($src . "/" . $file, $dst . "/" . $file);
-				}
-			} else {
-				$res = copy($src . "/" . $file, $dst . "/" . $file);
-				if (!$res) {
+	$dir = @opendir($src);
+	if ($dir === false) {
+		return ["status" => 400, "data" => $src];
+	}
+	try {
+		if (!is_dir($dst) && !@mkdir($dst, 511, true) && !is_dir($dst)) {
+			return ["status" => 400, "data" => $dst];
+		}
+		while (false !== ($file = readdir($dir))) {
+			if ($file != "." && $file != "..") {
+				if (is_dir($src . "/" . $file)) {
+					if (empty($out) || !in_array($file, $out)) {
+						$res = recurse_copy($src . "/" . $file, $dst . "/" . $file);
+						if ($res["status"] != 200) {
+							return $res;
+						}
+					}
+				} elseif (!@copy($src . "/" . $file, $dst . "/" . $file)) {
 					return ["status" => 400, "data" => $file];
 				}
 			}
 		}
+	} finally {
+		closedir($dir);
 	}
-	closedir($dir);
 	return ["status" => 200];
 }
 function recurse_chmod($src, $dirmod = 493, $filemod = 420)
