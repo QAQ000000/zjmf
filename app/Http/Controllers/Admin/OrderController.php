@@ -1204,7 +1204,7 @@ class OrderController extends GetUserController
 		$res = [];
 		$res["status"] = 200;
 		$res["msg"] = lang("SUCCESS MESSAGE");
-		$uid = intval($params["uid"]);
+		$uid = intval($params["uid"] ?? 0);
 		$client = \App\Support\ThinkDbBridge::name("clients")->field("credit")->where("id", $uid)->find();
 		if (!$client) {
 			return jsonrule(["status" => 400, "msg" => lang("用户不存在")]);
@@ -1217,14 +1217,14 @@ class OrderController extends GetUserController
 		$currency_client = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix,rate")->where("id", $currencyid)->find();
 		$res["currency"] = $currency_client;
 		$rate = 1;
-		$pids = $params["pid"];
-		$billingcycles = $params["billingcycle"];
-		$price_overrides = $params["price_override"];
-		$price_override_renews = $params["price_override_renew"];
-		$configoption = $params["configoption"];
-		$customfield = $params["customfield"];
-		$qtys = $params["qty"];
-		$promo_code = trim($params["code"]);
+		$pids = $params["pid"] ?? [];
+		// qs omits empty arrays and unfilled prices; keep the original product indexes.
+		$billingcycles = is_array($params["billingcycle"] ?? null) ? $params["billingcycle"] : [];
+		$price_overrides = is_array($params["price_override"] ?? null) ? $params["price_override"] : [];
+		$price_override_renews = is_array($params["price_override_renew"] ?? null) ? $params["price_override_renew"] : [];
+		$configoption = is_array($params["configoption"] ?? null) ? $params["configoption"] : [];
+		$qtys = is_array($params["qty"] ?? null) ? $params["qty"] : [];
+		$promo_code = trim((string) ($params["code"] ?? ""));
 		$billing_cycle = config("billing_cycle");
 		$total = $discount = $saleproduct = $subtotal = 0;
 		$promo = \App\Support\ThinkDbBridge::name("promo_code")->where("code", $promo_code)->find();
@@ -1233,32 +1233,25 @@ class OrderController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
 		}
 		foreach ($pids as $kp => $pid) {
-			$price_override = $price_overrides[$kp];
-			$price_override_renew = $price_override_renews[$kp];
+			$price_override = is_numeric($price_overrides[$kp] ?? null) ? $price_overrides[$kp] : null;
+			$price_override_renew = is_numeric($price_override_renews[$kp] ?? null) ? $price_override_renews[$kp] : null;
 			$products = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->select()->toArray();
 			if (empty($products)) {
 				return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
 			}
 			$current_product_price_total = 0;
-			$billingcycle = $billingcycles[$kp];
-			$qty = $qtys[$kp] ?: 1;
-			$customfield = $customfield[$kp];
-			$field_model = new \app\common\model\CustomfieldsModel();
-			$fields = (new \app\common\logic\Customfields())->getCartCustomField($pid, 1);
-			if ($field_model->check($fields, $customfield)["status"] == "success") {
-				foreach ($customfield as $key => $value) {
-					$field_model->updateCustomValue($key, $pid, $customfield, "product");
-				}
-			}
+			$billingcycle = $billingcycles[$kp] ?? "";
+			$qty = ($qtys[$kp] ?? 0) ?: 1;
+			// Custom fields are persisted against the new host ID in save(), not while quoting.
 			$all_option = $product_filter = [];
 			$format_zero = number_format(0, 2);
-			if (!in_array($billingcycle, array_keys($billing_cycle))) {
+			if (!is_string($billingcycle) || !array_key_exists($billingcycle, $billing_cycle)) {
 				return jsonrule(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
 			}
 			$setupfeecycle = $cart->changeCycleToupfee($billingcycle);
-			$product = \App\Support\ThinkDbBridge::name("products")->alias("a")->field("a.name,a.pay_type,b.*,a.api_type,a.upstream_version,a.upstream_price_type,a.upstream_price_value")->leftJoin("pricing b", "a.id = b.relid")->where("a.id", $pid)->where("b.type", "product")->where("b.currency", $currencyid)->find();
-			if ($product[$billingcycle] < 0) {
-				return jsonrule(["status" => 400, "msg" => "请配置产品'" . $product["name"] . "'在货币'" . $currency_client["code"] . "'下的价格"]);
+			$product = $billingcycle == "free" ? $products[0] : \App\Support\ThinkDbBridge::name("products")->alias("a")->field("a.name,a.pay_type,b.*,a.api_type,a.upstream_version,a.upstream_price_type,a.upstream_price_value")->leftJoin("pricing b", "a.id = b.relid")->where("a.id", $pid)->where("b.type", "product")->where("b.currency", $currencyid)->find();
+			if ($billingcycle != "free" && (!isset($product[$billingcycle]) || $product[$billingcycle] < 0)) {
+				return jsonrule(["status" => 400, "msg" => "请配置产品'" . $products[0]["name"] . "'在货币'" . $currency_client["code"] . "'下的价格"]);
 			}
 			$product_filter["name"] = $product["name"];
 			$product_filter["billingcycle"] = $billingcycle;
@@ -1279,9 +1272,10 @@ class OrderController extends GetUserController
 			$product_rebate_setupfee = $price_setup;
 			$edition = getEdition();
 			$configoptions_base_sale = [];
+			$config_base_sale_setupfee = 0;
 			foreach ($configoption as $k => $v) {
 				if ($k == $kp) {
-					foreach ($v as $kk => $vv) {
+					foreach (is_array($v) ? $v : [] as $kk => $vv) {
 						$option_types = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $kk)->field("option_type,is_discount")->find();
 						$option_type = $option_types["option_type"];
 						if ($option_type) {
@@ -1295,16 +1289,19 @@ class OrderController extends GetUserController
 									return jsonrule(["status" => 400, "msg" => lang("ERROR_OPERATE")]);
 								} else {
 									$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $option["id"])->find();
+									if ($billingcycle != "free" && !isset($pricing[$billingcycle])) {
+										return jsonrule(["status" => 400, "msg" => "请配置配置项'" . $option["suboption_name"] . "'在货币'" . $currency_client["code"] . "'下的价格"]);
+									}
 									$optionname = $option["option_name"];
-									$optionprice = $pricing[$billingcycle] <= 0 ? 0 : $pricing[$billingcycle];
-									$optionupfee = $pricing[$setupfeecycle] <= 0 ? 0 : $pricing[$setupfeecycle];
+									$optionprice = $billingcycle == "free" || $pricing[$billingcycle] <= 0 ? 0 : $pricing[$billingcycle];
+									$optionupfee = $billingcycle == "free" || $pricing[$setupfeecycle] <= 0 ? 0 : $pricing[$setupfeecycle];
 									if ($product["api_type"] == "zjmf_api" && $product["upstream_version"] > 0 && $product["upstream_price_type"] == "percent") {
 										$optionprice = bcmul($optionprice, $product["upstream_price_value"]) / 100;
 										$optionupfee = bcmul($optionupfee, $product["upstream_price_value"]) / 100;
 									}
 									$suboptionname = $option["suboption_name"];
-									$option_filter["option_name"] = explode("|", $optionname)[1] ? explode("|", $optionname)[1] : $optionname;
-									$option_filter["suboption_name"] = $suboptionname_deal = explode("|", $suboptionname)[1] ? explode("|", $suboptionname)[1] : $suboptionname;
+									$option_filter["option_name"] = (explode("|", $optionname)[1] ?? "") ?: $optionname;
+									$option_filter["suboption_name"] = $suboptionname_deal = (explode("|", $suboptionname)[1] ?? "") ?: $suboptionname;
 									if (in_array($suboptionname_deal, $this->allowSystem)) {
 										$option_filter["suboption_name"] = implode(" ", explode("^", $suboptionname_deal));
 									}
@@ -1325,21 +1322,24 @@ class OrderController extends GetUserController
 										$min = $option["qty_minimum"];
 										$max = $option["qty_maximum"];
 										if ($vv > 0 && $option["min"] <= $vv && $vv <= $option["max"] && $min <= $vv && $vv <= $max) {
-											$optionprice = $pricing[$billingcycle] <= 0 ? 0 : $pricing[$billingcycle] * $vv;
-											$optionupfee = $pricing[$setupfeecycle] <= 0 ? 0 : $pricing[$setupfeecycle];
+											if ($billingcycle != "free" && !isset($pricing[$billingcycle])) {
+												return jsonrule(["status" => 400, "msg" => "请配置配置项'" . $option["suboption_name"] . "'在货币'" . $currency_client["code"] . "'下的价格"]);
+											}
+											$optionprice = $billingcycle == "free" || $pricing[$billingcycle] <= 0 ? 0 : $pricing[$billingcycle] * $vv;
+											$optionupfee = $billingcycle == "free" || $pricing[$setupfeecycle] <= 0 ? 0 : $pricing[$setupfeecycle];
 											if ($product["api_type"] == "zjmf_api" && $product["upstream_version"] > 0 && $product["upstream_price_type"] == "percent") {
 												$optionprice = bcmul($optionprice, $product["upstream_price_value"]) / 100;
 												$optionupfee = bcmul($optionupfee, $product["upstream_price_value"]) / 100;
 											}
-											if (judgeQuantityStage($option_type)) {
+											if ($billingcycle != "free" && judgeQuantityStage($option_type)) {
 												$sum = quantityStagePrice($kk, $currencyid, $vv, $billingcycle);
 												$optionprice = $sum[0];
 												$optionupfee = $sum[1];
 											}
 											$suboptionname = $option["suboption_name"];
 											$optionname = $option["option_name"];
-											$option_filter["option_name"] = explode("|", $optionname)[1] ? explode("|", $optionname)[1] : $optionname;
-											$option_filter["suboption_name"] = explode("|", $suboptionname)[1] ? explode("|", $suboptionname)[1] : $suboptionname;
+											$option_filter["option_name"] = (explode("|", $optionname)[1] ?? "") ?: $optionname;
+											$option_filter["suboption_name"] = (explode("|", $suboptionname)[1] ?? "") ?: $suboptionname;
 											$option_filter["suboption_setup_fee"] = $optionupfee = is_numeric($price_override) && $price_override >= 0 ? $format_zero : bcsub($optionupfee, 0, 2) * $rate;
 											$option_filter["suboption_price"] = $optionprice = is_numeric($price_override) && $price_override >= 0 ? $format_zero : bcsub($optionprice, 0, 2) * $rate;
 											$option_filter["qty"] = $vv;
@@ -1384,7 +1384,7 @@ class OrderController extends GetUserController
 				$product_total_price = 0;
 			}
 			$flag = getSaleProductUser($pid, $uid);
-			if ($flag && $price_override <= 0) {
+			if ($flag && $price_override <= 0 && $product_total_price > 0) {
 				$config_total = 0;
 				$config_total_setupfee = 0;
 				$config_total_price = 0;
