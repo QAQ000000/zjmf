@@ -7813,8 +7813,8 @@ function gateway_list_openapi($module = "gateways", $status = 1)
 }
 function password_encrypt($password)
 {
-    $key = config("app.aes.key");
-    $iv = config("app.aes.iv");
+    $key = config("zjmf.aes.key");
+    $iv = config("zjmf.aes.iv");
     $data = openssl_encrypt($password, "AES-128-CBC", $key, OPENSSL_RAW_DATA, $iv);
     $data = base64_encode($data);
     return $data;
@@ -7828,8 +7828,8 @@ function password_decrypt($password)
     if (!in_array($use, $allow)) {
         return $password;
     }
-    $key = config("app.aes.key");
-    $iv = config("app.aes.iv");
+    $key = config("zjmf.aes.key");
+    $iv = config("zjmf.aes.iv");
     $encrypted = base64_decode($password);
     $plainText = openssl_decrypt($encrypted, "AES-128-CBC", $key, OPENSSL_RAW_DATA, $iv);
     return $plainText;

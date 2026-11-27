@@ -36,8 +36,8 @@ class LoginVerificationConsumptionTest extends TestCase
         $this->assertSame('array', config('mail.default'));
         config([
             'database.authcode' => 'synthetic-login-auth-code',
-            'app.aes.key' => 'synthetic-key-12',
-            'app.aes.iv' => 'synthetic-iv-123',
+            'zjmf.aes.key' => 'synthetic-key-12',
+            'zjmf.aes.iv' => 'synthetic-iv-123',
             'jwtkey' => self::JWT_KEY,
             'zjmf.jwt_key' => self::JWT_KEY,
         ]);
@@ -159,7 +159,6 @@ class LoginVerificationConsumptionTest extends TestCase
     private function login(string $login, string $code, string $password = self::PASSWORD): array
     {
         $model = new ClientsModel();
-        $model->lang = ['User_home_login' => '%s %s %s'];
         $user = ['password' => password_encrypt($password), 'code' => $code];
         if ($login === 'email') {
             return $model->emailVerify($user + ['email' => self::EMAIL])->getData(true);

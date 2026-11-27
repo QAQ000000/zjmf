@@ -7,17 +7,24 @@ const vm = require('node:vm');
 const script = process.env.LOGIN_SECOND_TEST_SCRIPT || path.resolve(__dirname,
     '../../public/themes/clientarea/default/assets/js/public.js');
 const source = fs.readFileSync(script, 'utf8');
+const template = fs.readFileSync(path.resolve(__dirname,
+    '../../public/themes/clientarea/default/login.tpl'), 'utf8');
+const cryptoSource = fs.readFileSync(path.resolve(__dirname,
+    '../../public/themes/clientarea/default/assets/js/crypto-js.min.js'), 'utf8');
+const submitHandlers = Object.fromEntries([...template.matchAll(
+    /<form\b[^>]*action="\/login\?action=(email|phone)"[^>]*onsubmit="([^"]*)"[^>]*>/g
+)].map(([, type, handler]) => [type, handler]));
 const tests = [], test = (name, run) => tests.push({name, run});
 
-function fixture() {
+function fixture(passwords = {}) {
     const nodes = new Map(), requests = [], pages = [], errors = [], successes = [], timers = new Map();
     let nextTimer = 0;
     const node = (attrs = {}) => ({attrs: {}, props: {}, data: {}, value: '', ...attrs});
     const forms = Object.fromEntries(['email', 'phone'].map(type => [type, node({
         inputs: [node({attrs: {name: type}, value: type === 'email' ? 'client@example.invalid' : '13800138000'}),
-            node({attrs: {name: 'password'}, value: type + '-password'}),
+            node({attrs: {name: 'password', id: type + 'PwdInp'}, value: passwords[type] ?? type + '-password'}),
             node({attrs: {name: 'captcha'}, value: type + '-picture'})],
-        submissions: [],
+        submissions: [], onsubmit: submitHandlers[type],
     })]));
     forms.phone.inputs.push(node({attrs: {name: 'code'}, props: {disabled: true}, value: 'old-sms-code'}));
     const named = (form, name) => form.inputs.filter(input => input.attrs.name === name);
@@ -70,9 +77,17 @@ function fixture() {
                 targets.forEach(form => { form.inputs.push(...children.targets); }); return this;
             },
             submit() {
-                targets.forEach(form => form.submissions.push(form.inputs.filter(input =>
-                    !input.props.disabled && input.attrs.disabled === undefined)
-                    .map(input => [input.attrs.name, input.value])));
+                // jQuery .submit() triggers the form's inline submit handler
+                // before the native submission serializes enabled fields.
+                targets.forEach(form => {
+                    sandbox.submittingForm = form;
+                    if (form.onsubmit && vm.runInContext(
+                        '(function () {' + form.onsubmit + '}).call(submittingForm)', sandbox
+                    ) === false) return;
+                    form.submissions.push(form.inputs.filter(input =>
+                        !input.props.disabled && input.attrs.disabled === undefined)
+                        .map(input => [input.attrs.name, input.value]));
+                });
                 return this;
             },
         };
@@ -97,10 +112,13 @@ function fixture() {
     $.get = (url, data, success) => { pages.push({url, data, success}); };
     const sandbox = vm.createContext({
         $, console,
+        document: {getElementById: id => Object.values(forms).flatMap(form => form.inputs)
+            .find(input => input.attrs.id === id)},
         toastr: {error: message => errors.push(message), success: message => successes.push(message)},
         setInterval(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
         clearInterval(id) { timers.delete(id); },
     });
+    vm.runInContext(cryptoSource, sandbox, {filename: 'crypto-js.min.js'});
     vm.runInContext(source, sandbox, {filename: script});
     const f = {sandbox, forms, requests, pages, errors, successes, timers,
         button: node(),
@@ -120,6 +138,10 @@ function fixture() {
     };
     return f;
 }
+
+test('both login forms provide their real password encryption submit handlers', () => {
+    assert.deepEqual(Object.keys(submitHandlers).sort(), ['email', 'phone']);
+});
 
 for (const login of ['email', 'phone']) {
     for (const delivery of ['email', 'phone']) {
@@ -147,6 +169,33 @@ for (const login of ['email', 'phone']) {
         assert.equal(f.forms[login].inputs.filter(input => input.attrs.name === 'code').length, 1);
         assert.equal(f.forms[login].inputs.filter(input => input.attrs.name === 'code_type').length, 1);
     });
+}
+
+for (const login of ['email', 'phone']) {
+    for (const password of ['abcdef', 'x'.repeat(15), 'x'.repeat(16), 'x'.repeat(32), '密码'.repeat(4)]) {
+        test(`${login} encrypts ${Buffer.byteLength(password)} UTF-8 password bytes only when submitting the real form`, () => {
+            const f = fixture({[login]: password});
+            f.open(login);
+            assert.equal(f.pages[0].data.password, password);
+            f.choose('email'); f.send();
+            assert.equal(f.requests[0].data.password, password);
+            f.confirm();
+            const encrypted = f.values(login, 'password');
+            assert.equal(encrypted.length, 1);
+            assert.notEqual(encrypted[0], password);
+            const bytes = Buffer.byteLength(password);
+            const cipherBytes = (Math.floor(bytes / 16) + 1) * 16;
+            assert.equal(Buffer.from(encrypted[0], 'base64').length, cipherBytes);
+            const crypto = require('node:crypto');
+            const decipher = crypto.createDecipheriv('aes-128-cbc',
+                Buffer.from('idcsmart.finance'),
+                Buffer.from('9311019310287172'));
+            assert.equal(Buffer.concat([
+                decipher.update(encrypted[0], 'base64'), decipher.final(),
+            ]).toString('utf8'), password);
+            if (bytes >= 16) assert.ok(encrypted[0].length > 32);
+        });
+    }
 }
 
 test('opening another login form updates the credentials independently of the delivery channel', () => {

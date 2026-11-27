@@ -255,8 +255,9 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if ($check_code["status"] == 400) {
 				return jsons($check_code);
 			}
-			$validate = new \think\Validate(["phone" => "require|length:4,11", "password" => "require|min:6|max:32"]);
-			$validate->message(["phone.require" => "手机号不能为空", "phone.length" => "手机长度为4-11位", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多32位"]);
+			// The default theme submits AES/Base64 here; match TP5's transport limit.
+			$validate = new \think\Validate(["phone" => "require|length:4,11", "password" => "require|min:6|max:255"]);
+			$validate->message(["phone.require" => "手机号不能为空", "phone.length" => "手机长度为4-11位", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多255位"]);
 			if (!$validate->check($data)) {
 				return jsons(["status" => 400, "msg" => "账号或密码错误"]);
 			}
@@ -331,8 +332,9 @@ class LoginController extends \cmf\controller\HomeBaseController
 	{
 		if ($this->request->isPost()) {
 			$data = $this->request->param();
-			$validate = new \think\Validate(["email" => "require", "password" => "require|min:6|max:32"]);
-			$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码不能为空", "password.min" => "密码至少6位", "password.max" => "密码最多32位"]);
+			// The default theme submits AES/Base64 here; match TP5's transport limit.
+			$validate = new \think\Validate(["email" => "require", "password" => "require|min:6|max:255"]);
+			$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码不能为空", "password.min" => "密码至少6位", "password.max" => "密码最多255位"]);
 			if (!$validate->check($data)) {
 				return jsons(["status" => 400, "msg" => $validate->getError()]);
 			}
@@ -345,7 +347,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 				if ($check_code["status"] == 400) {
 					return jsons($check_code);
 				}
-				$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多32位"]);
+				$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多255位"]);
 				if (!captcha_check($data["captcha"], "allow_login_email_captcha") && configuration("allow_login_email_captcha") == 1 && configuration("is_captcha") == 1) {
 					return json(["status" => 400, "msg" => "图形验证码有误"]);
 				}
@@ -356,7 +358,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 				if (!configuration("allow_id")) {
 					return jsons(["status" => 400, "msg" => lang("未开启ID登录功能")]);
 				}
-				$validate->message(["email.require" => "ID不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多32位"]);
+				$validate->message(["email.require" => "ID不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多255位"]);
 				if (!captcha_check($data["captcha"], "allow_login_email_captcha") && configuration("allow_login_email_captcha") == 1 && configuration("is_captcha") == 1) {
 					return json(["status" => 400, "msg" => "图形验证码有误"]);
 				}

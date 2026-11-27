@@ -13,9 +13,14 @@ class ClientsModel extends \think\Model
 	private $expire_2 = 1800;
 	private $disable_login_expire_1 = 600;
 	private $disable_login_expire_2 = 2592000;
+	public function __construct(array $attributes = [])
+	{
+		parent::__construct($attributes);
+		$this->initialize();
+	}
 	protected function initialize()
 	{
-		$this->lang = get_system_langs();
+		$this->lang = home_system_lang();
 	}
 	public function register($user, $type)
 	{

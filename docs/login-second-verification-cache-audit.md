@@ -1,5 +1,7 @@
 # 前台登录二次验证码过期排查
 
+后续“二次验证后密码错误”的密码传输和模型初始化修复见 [登录密码兼容排查](login-password-compatibility-audit.md)。
+
 后续“图形验证码＋二次验证”组合及并发会话问题的修复和验证见 [图形验证码并发排查](graphic-captcha-concurrency-audit.md)。
 
 ## 已确认原因及旧版依据
