@@ -99,6 +99,10 @@ class View
         if (!empty($this->config['view_path'])) {
             array_unshift($dirs, rtrim($this->config['view_path'], '/'));
         }
+        // TP5 cart includes can qualify a template from the shared themes root.
+        if (preg_match('#^cart/[^/]+/#', $tplClean)) {
+            array_unshift($dirs, public_path('themes'));
+        }
 
         foreach (array_unique($dirs) as $dir) {
             if ($hasExt) {
