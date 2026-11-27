@@ -815,7 +815,7 @@ class CartController extends \cmf\controller\HomeBaseController
 			}
 			if ($pay_type["pay_type"] == "free") {
 				$v["billingcycle"] = "free";
-				$product_item = ["uid" => $uid, "productid" => $v["pid"], "serverid" => $server["id"] ?? 0, "regdate" => time(), "payment" => $payment, "firstpaymentamount" => 0, "amount" => 0, "billingcycle" => $v["billingcycle"], "domainstatus" => "Pending", "create_time" => time(), "auto_terminate_reason" => "", "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"])[0] ?? 0, "os" => array_values($v["os"])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? "", "qty" => $qty, "percent_value" => $product["upstream_price_value"]];
+				$product_item = ["uid" => $uid, "productid" => $v["pid"], "serverid" => $server["id"] ?? 0, "regdate" => time(), "payment" => $payment, "firstpaymentamount" => 0, "amount" => 0, "billingcycle" => $v["billingcycle"], "domainstatus" => "Pending", "create_time" => time(), "auto_terminate_reason" => "", "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? "", "qty" => $qty, "percent_value" => $product["upstream_price_value"]];
 				$item_desc[] = $product["name"] . " (" . date("Y-m-d H", time()) . " - ) ";
 				foreach ($customfields as $ck => $cv) {
 					if (isset($v["customfield"][$cv["id"]])) {
@@ -881,7 +881,7 @@ class CartController extends \cmf\controller\HomeBaseController
 					return json($result);
 				}
 				$create_invoice = true;
-				$product_item = ["uid" => $uid, "productid" => $v["pid"], "serverid" => $server["id"] ?? 0, "regdate" => time(), "payment" => $payment, "billingcycle" => $v["billingcycle"], "nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "domainstatus" => "Pending", "create_time" => time(), "auto_terminate_reason" => "", "invoices_items" => [], "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"])[0] ?? 0, "os" => array_values($v["os"])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? "", "qty" => $qty, "percent_value" => $product["upstream_price_value"]];
+				$product_item = ["uid" => $uid, "productid" => $v["pid"], "serverid" => $server["id"] ?? 0, "regdate" => time(), "payment" => $payment, "billingcycle" => $v["billingcycle"], "nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "domainstatus" => "Pending", "create_time" => time(), "auto_terminate_reason" => "", "invoices_items" => [], "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? "", "qty" => $qty, "percent_value" => $product["upstream_price_value"]];
 				$next_time = getNextTime($v["billingcycle"], $pay_type["pay_" . $v["billingcycle"] . "_cycle"], 0, $pay_type["pay_ontrial_cycle_type"] ?: "day");
 				$item_desc = $item_desc_home = [];
 				if ($pay_type["pay_type"] == "onetime") {
