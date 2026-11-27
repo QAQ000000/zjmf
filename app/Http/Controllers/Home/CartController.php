@@ -2002,55 +2002,11 @@ class CartController extends CommonController
 			return jsons($result);
 		}
 		$product_items = [];
-		$promo_error = "";
 		$product_error = [];
 		$create_invoice = false;
-		if (!empty($cart_data["promo"]) && $checkout == 0) {
-			$promo = \App\Support\ThinkDbBridge::name("promo_code")->where("code", $cart_data["promo"])->find();
-			if (!empty($promo)) {
-				if ($promo["start_time"] > 0 && $promo["start_time"] > time()) {
-					$promo_error = "优惠码还未发放";
-					$promo = [];
-				}
-				if ($promo["max_times"] != 0 && $promo["used"] >= $promo["max_times"] || $promo["expiration_time"] > 0 && $promo["expiration_time"] <= time()) {
-					$promo_error = "优惠码已过期";
-					$promo = [];
-				}
-				$has_active_order = \App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->find();
-				if (!empty($promo["only_new_client"]) && !empty($has_active_order)) {
-					$promo_error = "优惠码只适用于新用户";
-					$promo = [];
-				}
-				$has_active_order = \App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->where("status", "Active")->find();
-				if (!empty($promo["only_old_client"]) && empty($has_active_order)) {
-					$promo_error = "优惠码只适用于老用户";
-					$promo = [];
-				}
-				if (!empty($promo["once_per_client"])) {
-					if (\App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->where("promo_code", $cart_data["promo"])->find()) {
-						$promo_error = "已使用过该优惠码";
-						$promo = [];
-					}
-				}
-				if (!empty($promo["requires"])) {
-					$need_pid = explode(",", $promo["requires"]);
-					$now_pid = array_column($cart_data["products"], "pid");
-					if (!empty($promo["requires_exist"])) {
-						$has_products = \App\Support\ThinkDbBridge::name("host")->field("productid")->where("uid", $uid)->where("domainstatus", "Active")->select()->toArray();
-						$has_products = array_column($has_products, "productid") ?: [];
-						$now_pid = array_merge($now_pid, $has_products);
-					}
-					$intersect = array_intersect($need_pid, $now_pid);
-					if (empty($intersect)) {
-						$promo_error = "不满足使用该优惠码条件";
-						$promo = [];
-					}
-				}
-				if (!empty($promo)) {
-					$promo["appliesto"] = explode(",", $promo["appliesto"]);
-				}
-			}
-		}
+		$pricingCalculator = app(\App\Services\Cart\CheckoutPricingCalculator::class);
+		$promo = $pricingCalculator->resolveCartPromo((int) $uid, $cart_data, (int) $checkout);
+		$one_time = false;
 		$currency_info = \App\Support\ThinkDbBridge::name("currencies")->field("id")->where("id", $user_info["currency"])->find();
 		if (empty($currency_info)) {
 			$currency_info = \App\Support\ThinkDbBridge::name("currencies")->field("id")->where("default", 1)->find();
@@ -2134,65 +2090,20 @@ class CartController extends CommonController
 			}
 			if ($pay_type["pay_type"] == "free") {
 				$v["billingcycle"] = "free";
-				$product_item = ["uid" => $uid, "productid" => $v["pid"], "serverid" => $server["id"] ?? 0, "regdate" => time(), "payment" => $payment, "firstpaymentamount" => 0, "amount" => 0, "billingcycle" => $v["billingcycle"], "domainstatus" => "Pending", "create_time" => time(), "auto_terminate_reason" => "", "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? "", "qty" => $qty, "percent_value" => $product["upstream_price_value"]];
-				$item_desc[] = $product["name"] . " (" . date("Y-m-d H", time()) . " - ) ";
-				foreach ($customfields as $ck => $cv) {
-					if (isset($v["customfield"][$cv["id"]])) {
-						$product_item["customfields"][] = ["fieldid" => $cv["id"], "value" => $v["customfield"][$cv["id"]]];
-					}
-				}
-				$developer_app = checkDeveloperApp($v["pid"]);
-				if (!empty($developer_app)) {
-					$host_custom = \App\Support\ThinkDbBridge::name("customfields")->field("id")->where("type", "product")->where("relid", $v["pid"])->where("fieldname", "hostid")->order("id", "asc")->find();
-					if (!empty($host_custom)) {
-						$app_custom = ["fieldid" => $host_custom["id"], "value" => $v["hostid"]];
-						$product_item["customfields"][] = $app_custom;
-					}
-					$auth_id = $v["hostid"];
-					$app_id = $v["pid"];
-				}
-				$config_price = $productModel->getConfigOptionsPrice($v["pid"], $currency, $product_price_type);
-				if (!empty($v["configoptions"])) {
-					foreach ($config_price as $kkk => $vvv) {
-						if (isset($v["configoptions"][$vvv["id"]])) {
-							if (judgeOs($vvv["option_type"])) {
-								$configoptions_logic = new \app\common\logic\ConfigOptions();
-								$os = $configoptions_logic->getOs($vvv["id"], $v["configoptions"][$vvv["id"]]);
-								$product_item["os"] = $os["os"] ?? "";
-								$product_item["os_url"] = $os["os_url"] ?? "";
-							}
-							if (judgeQuantity($vvv["option_type"])) {
-								if ($v["configoptions"][$vvv["id"]] < $vvv["qty_minimum"]) {
-									$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
-								}
-								if ($v["configoptions"][$vvv["id"]] > $vvv["qty_maximum"]) {
-									$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
-								}
-								$sub_id = 0;
-								foreach ($vvv["sub"] as $kkkk => $vvvv) {
-									if ($sub_id == 0) {
-										$sub_id = $kkkk;
-									}
-									if (strpos($vvvv["option_name"], "-") !== false) {
-										$range = explode("-", $vvvv["option_name"]);
-										if (is_numeric($range[0]) && is_numeric($range[1]) && $range[1] >= $v["configoptions"][$vvv["id"]] && $v["configoptions"][$vvv["id"]] >= $range[0]) {
-											$sub_id = $kkkk;
-											break;
-										}
-									}
-								}
-								if ($sub_id > 0) {
-									$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $sub_id, "qty" => $v["configoptions"][$vvv["id"]]];
-								}
-							} else {
-								if (isset($vvv["sub"][$v["configoptions"][$vvv["id"]]])) {
-									$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $v["configoptions"][$vvv["id"]], "qty" => 0];
-								}
-							}
-						}
-					}
-				}
-				$product_items[] = $product_item;
+				$product_items[] = $pricingCalculator->buildFreeProductItem(
+					$product,
+					$v,
+					$pay_type,
+					(int) $uid,
+					(int) $currency,
+					(string) $payment,
+					(int) ($server["id"] ?? 0),
+					$customfields,
+					$productModel,
+					$product_price_type ?? null,
+					$auth_id,
+					$app_id
+				);
 			} else {
 				if (is_numeric($product[$v["billingcycle"]]) && $product[$v["billingcycle"]] == -1) {
 					$result["status"] = 406;
@@ -2200,298 +2111,26 @@ class CartController extends CommonController
 					return jsons($result);
 				}
 				$create_invoice = true;
-				$product_item = ["uid" => $uid, "productid" => $v["pid"], "serverid" => $server["id"] ?? 0, "regdate" => time(), "payment" => $payment, "billingcycle" => $v["billingcycle"], "nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "domainstatus" => "Pending", "create_time" => time(), "auto_terminate_reason" => "", "invoices_items" => [], "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? "", "qty" => $qty, "percent_value" => $product["upstream_price_value"]];
-				$next_time = getNextTime($v["billingcycle"], $pay_type["pay_" . $v["billingcycle"] . "_cycle"], 0, $pay_type["pay_ontrial_cycle_type"] ?: "day");
-				$item_desc = $item_desc_home = [];
-				if ($pay_type["pay_type"] == "onetime") {
-					$item_desc[] = $item_desc_home[] = $product["name"];
-				} else {
-					$item_desc[] = $item_desc_home[] = $product["name"] . " (" . date("Y-m-d H", time()) . " - " . date("Y-m-d H", $next_time) . ") ";
-				}
-				foreach ($customfields as $ck => $cv) {
-					if (isset($v["customfield"][$cv["id"]])) {
-						$product_item["customfields"][] = ["fieldid" => $cv["id"], "value" => $v["customfield"][$cv["id"]]];
-					}
-				}
-				$developer_app = checkDeveloperApp($v["pid"]);
-				if (!empty($developer_app)) {
-					$host_custom = \App\Support\ThinkDbBridge::name("customfields")->field("id")->where("type", "product")->where("relid", $v["pid"])->where("fieldname", "hostid")->order("id", "asc")->find();
-					if (!empty($host_custom)) {
-						$app_custom = ["fieldid" => $host_custom["id"], "value" => $v["hostid"]];
-						$product_item["customfields"][] = $app_custom;
-					}
-					$auth_id = $v["hostid"];
-					$app_id = $v["pid"];
-				}
-				$price_setup = $product[$product_price_type[1]];
-				$price_cycle = $product[$product_price_type[0]];
-				if ($app_id > 0 && $auth_id > 0) {
-					$product = \App\Support\ThinkDbBridge::name("products")->field("id,professional_discount")->where("id", $app_id)->where("p_uid", ">", 0)->find();
-					$activity = \App\Support\ThinkDbBridge::name("app_activity_rel")->alias("a")->field("a.id,b.object,b.discount")->leftJoin("app_activity b", "b.id=a.activity_id")->where("b.start_time", "<=", time())->where("b.end_time", ">=", time())->where("a.pid", $app_id)->find();
-					$auth = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.config_option2")->leftJoin("products b", "b.id=a.productid")->where("a.id", $auth_id)->find();
-					if (!empty($auth) && $auth["config_option2"] == "professional") {
-						if (!empty($activity)) {
-							$price_cycle = in_array($activity["object"], [0, 1]) ? round($price_cycle * (100 - $activity["discount"]) / 100, 2) : $price_cycle;
-						}
-						$price_cycle = round($price_cycle * (100 - $product["professional_discount"]) / 100, 2);
-					} else {
-						if (!empty($activity)) {
-							$price_cycle = in_array($activity["object"], [0, 2]) ? round($price_cycle * (100 - $activity["discount"]) / 100, 2) : $price_cycle;
-						}
-					}
-				}
-				$product_base_sale = $product[$product_price_type[1]] + $product[$product_price_type[0]];
-				$product_base_sale_setupfee = $product[$product_price_type[1]];
-				$product_base_sale_price = $product[$product_price_type[0]];
-				$product_rebate_price = $product[$product_price_type[0]];
-				$product_rebate_setupfee = $product[$product_price_type[1]];
-				$edition = getEdition();
-				$config_price = $productModel->getConfigOptionsPrice($v["pid"], $currency, $product_price_type);
-				$configoptions_base_sale = [];
-				if (!empty($v["configoptions"])) {
-					foreach ($config_price as $kkk => $vvv) {
-						if (isset($v["configoptions"][$vvv["id"]])) {
-							if (judgeOs($vvv["option_type"])) {
-								$configoptions_logic = app("app\\common\\logic\\ConfigOptions");
-								$os = $configoptions_logic->getOs($vvv["id"], $v["configoptions"][$vvv["id"]]);
-								$product_item["os"] = $os["os"] ?? "";
-								$product_item["os_url"] = $os["os_url"] ?? "";
-							}
-							if (strpos($vvv["option_name"], "|") !== false) {
-								$item_desc_name = substr($vvv["option_name"], strpos($vvv["option_name"], "|"));
-							} else {
-								$item_desc_name = $vvv["option_name"];
-							}
-							if (judgeQuantity($vvv["option_type"])) {
-								if ($v["configoptions"][$vvv["id"]] < $vvv["qty_minimum"]) {
-									$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
-								}
-								if ($v["configoptions"][$vvv["id"]] > $vvv["qty_maximum"]) {
-									$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
-								}
-								$sub_price_setup = 0;
-								$sub_price_cycle = 0;
-								$config_base_sale = 0;
-								$config_base_sale_setupfee = 0;
-								$sub_id = 0;
-								foreach ($vvv["sub"] as $kkkk => $vvvv) {
-									if ($sub_price_setup === "") {
-										$sub_id = $kkkk;
-										$sub_price_setup = $vvvv["price_setup"];
-										$sub_price_cycle = $vvvv["price_cycle"];
-									}
-									if ($v["configoptions"][$vvv["id"]] >= $vvvv["qty_minimum"] && $v["configoptions"][$vvv["id"]] <= $vvvv["qty_maximum"]) {
-										$sub_price_setup = $vvvv["price_setup"];
-										$sub_price_cycle = $vvvv["price_cycle"];
-										$sub_id = $kkkk;
-										break;
-									}
-								}
-								if ($sub_id > 0) {
-									$item_desc_name .= ": " . $v["configoptions"][$vvv["id"]];
-									$sub_price_setup = $sub_price_setup < 0 ? 0 : $sub_price_setup;
-									$sub_price_cycle = $sub_price_cycle < 0 ? 0 : $sub_price_cycle;
-									if ($vvv["hidden"] != 1) {
-										if (judgeQuantityStage($vvv["option_type"])) {
-											$sum = quantityStagePrice($vvv["id"], $currency, $v["configoptions"][$vvv["id"]], $v["billingcycle"]);
-											$price_cycle = bcadd($price_cycle, $sum[0]);
-											$price_setup = bcadd($price_setup, $sum[1]);
-											$config_base_sale = $sum[0] + $sum[1];
-											$config_base_sale_setupfee = $sum[1];
-										} else {
-											if (intval($v["configoptions"][$vvv["id"]]) > 0) {
-												$price_setup = bcadd($price_setup, $sub_price_setup);
-											}
-											$price_cycle = bcadd($price_cycle, bcmul($sub_price_cycle, $v["configoptions"][$vvv["id"]]));
-											$config_base_sale = (intval($v["configoptions"][$vvv["id"]]) > 0 ? $sub_price_setup : 0) + bcmul($sub_price_cycle, $v["configoptions"][$vvv["id"]]);
-											$config_base_sale_setupfee = intval($v["configoptions"][$vvv["id"]]) > 0 ? $sub_price_setup : 0;
-										}
-									}
-									$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $sub_id, "qty" => $v["configoptions"][$vvv["id"]]];
-								}
-								$configoptions_base_sale[] = ["config_base_sale" => $config_base_sale, "config_base_sale_setupfee" => $config_base_sale_setupfee, "is_discount" => $vvv["is_discount"], "id" => $vvv["id"], "is_rebate" => $vvv["is_rebate"]];
-							} else {
-								$config_base_sale = 0;
-								$config_base_sale_setupfee = 0;
-								if (isset($vvv["sub"][$v["configoptions"][$vvv["id"]]])) {
-									if ($vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"] > 0 && $vvv["hidden"] != 1) {
-										$price_setup = bcadd($price_setup, $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"]);
-										$config_base_sale += $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"];
-										$config_base_sale_setupfee = $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"];
-									}
-									if ($vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"] > 0 && $vvv["hidden"] != 1) {
-										$price_cycle = bcadd($price_cycle, $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"]);
-										$config_base_sale += $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"];
-									}
-									if (strpos($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], "|") !== false) {
-										$item_desc_name .= ": " . substr($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], strpos($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], "|"));
-									} else {
-										$item_desc_name .= $vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"];
-									}
-									$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $v["configoptions"][$vvv["id"]], "qty" => judgeYesNo($vvv["option_type"]) ? 1 : 0];
-									$configoptions_base_sale[] = ["config_base_sale" => $config_base_sale, "config_base_sale_setupfee" => $config_base_sale_setupfee, "is_discount" => $vvv["is_discount"], "id" => $vvv["id"], "is_rebate" => $vvv["is_rebate"]];
-								}
-							}
-							$item_desc_name = str_replace("|", " ", $item_desc_name);
-							if (empty($vvv["hidden"])) {
-								$item_desc_home[] = $item_desc_name;
-							}
-							$item_desc[] = $item_desc_name;
-						}
-					}
-				}
-				if ($product["api_type"] == "zjmf_api" && $product["upstream_version"] > 0 && $product["upstream_price_type"] == "percent") {
-					$price_setup = bcmul($price_setup, $product["upstream_price_value"]) / 100;
-					$price_cycle = bcmul($price_cycle, $product["upstream_price_value"]) / 100;
-					$product_base_sale = bcmul($product_base_sale, $product["upstream_price_value"]) / 100;
-					$config_base_sale_setupfee = bcmul($config_base_sale_setupfee, $product["upstream_price_value"]) / 100;
-					$product_base_sale_price = $product_base_sale - $config_base_sale_setupfee;
-					foreach ($configoptions_base_sale as &$m) {
-						$m["config_base_sale"] = bcmul($m["config_base_sale"], $product["upstream_price_value"]) / 100;
-						$m["config_base_sale_setupfee"] = bcmul($m["config_base_sale_setupfee"], $product["upstream_price_value"]) / 100;
-					}
-					$product_rebate_price = bcmul($product_rebate_price, $product["upstream_price_value"]) / 100;
-					$product_rebate_setupfee = bcmul($product_rebate_setupfee, $product["upstream_price_value"]) / 100;
-				}
-				if ($product["api_type"] == "resource" && function_exists("resourceUserGradePercent")) {
-					$percent = resourceUserGradePercent($uid, $product["id"]) / 100;
-					$price_setup = bcmul($price_setup, $percent);
-					$price_cycle = bcmul($price_cycle, $percent);
-					$product_base_sale = bcmul($product_base_sale, $percent);
-					$config_base_sale_setupfee = bcmul($config_base_sale_setupfee, $percent);
-					$product_base_sale_price = $product_base_sale - $config_base_sale_setupfee;
-					foreach ($configoptions_base_sale as &$m) {
-						$m["config_base_sale"] = bcmul($m["config_base_sale"], $percent);
-						$m["config_base_sale_setupfee"] = bcmul($m["config_base_sale_setupfee"], $percent);
-					}
-					$product_rebate_price = bcmul($product_rebate_price, $percent);
-					$product_rebate_setupfee = bcmul($product_rebate_setupfee, $percent);
-				}
-				$product_total_price = bcadd($price_setup, $price_cycle);
-				if ($product_total_price < 0) {
-					$product_total_price = 0;
-				}
-				if ($price_setup > 0) {
-					$product_item["invoices_items"][] = ["uid" => $uid, "type" => "setup", "description" => "初装费", "description2" => "初装费", "amount" => $price_setup, "due_time" => $nextduedate, "payment" => $payment];
-				}
-				$product_item["invoices_items"][] = ["uid" => $uid, "type" => "host", "description" => implode("\n", $item_desc), "description2" => implode("\n", $item_desc_home) ?? "", "amount" => $price_cycle, "due_time" => $nextduedate, "payment" => $payment];
-				$flag = getSaleProductUser($v["pid"], $uid);
-				if ($flag) {
-					$config_total = 0;
-					$config_total_setupfee = 0;
-					$config_total_price = 0;
-					$userdiscount = 0;
-					if ($flag["type"] == 1) {
-						$bates = $flag["bates"];
-						$userdiscount += (1 - $bates / 100) * ($product_rebate_price + $product_rebate_setupfee);
-						foreach ($configoptions_base_sale as &$mm) {
-							if ($mm["is_rebate"] || !$edition) {
-								$userdiscount += (1 - $bates / 100) * $mm["config_base_sale"];
-								$mm["config_base_sale"] = bcmul($bates / 100, $mm["config_base_sale"]);
-								$mm["config_base_sale_setupfee"] = bcmul($bates / 100, $mm["config_base_sale_setupfee"]);
-							}
-							$config_total += $mm["config_base_sale"];
-							$config_total_setupfee += $mm["config_base_sale_setupfee"];
-							$config_total_price += $mm["config_base_sale"] - $mm["config_base_sale_setupfee"];
-						}
-						$product_base_sale = bcmul($bates / 100, $product_base_sale);
-						$product_base_sale_setupfee = bcmul($bates / 100, $product_base_sale_setupfee);
-						$product_base_sale_price = $product_base_sale - $product_base_sale_setupfee;
-					} elseif ($flag["type"] == 2) {
-						$bates = $flag["bates"];
-						$product_total_rebate_price = $product_total_price;
-						$product_base_sale = $product_base_sale / $product_total_price * ($product_total_price - $bates);
-						$product_base_sale_setupfee = $product_base_sale_setupfee / $product_total_price * ($product_total_price - $bates);
-						$product_base_sale_price = $product_base_sale - $product_base_sale_setupfee;
-						foreach ($configoptions_base_sale as &$mm) {
-							if ($mm["is_rebate"] || !$edition) {
-								$mm["config_base_sale"] = $mm["config_base_sale"] / $product_total_price * ($product_total_price - $bates);
-								$mm["config_base_sale_setupfee"] = $mm["config_base_sale_setupfee"] / $product_total_price * ($product_total_price - $bates);
-							} else {
-								$product_total_rebate_price = $product_total_rebate_price - $mm["config_base_sale"];
-							}
-							$config_total += $mm["config_base_sale"];
-							$config_total_setupfee += $mm["config_base_sale_setupfee"];
-							$config_total_price += $mm["config_base_sale"] - $mm["config_base_sale_setupfee"];
-						}
-						$userdiscount = $bates < $product_total_rebate_price ? $bates : $product_total_rebate_price;
-					}
-					$userdiscount = $userdiscount > 0 ? $userdiscount : 0;
-					$product_item["invoices_items"][] = ["uid" => $uid, "type" => "discount", "description" => "客戶折扣", "description2" => "客戶折扣", "amount" => "-" . $userdiscount, "due_time" => $nextduedate, "payment" => $payment];
-					$product_item["flag"] = 1;
-					$product_item["flag_cycle"] = $v["billingcycle"];
-					$product_total_price_sale = bcadd($product_base_sale, $config_total);
-					$product_total_price_sale_setupfee = bcadd($product_base_sale_setupfee, $config_total_setupfee);
-					$product_total_price_sale_price = bcadd($product_base_sale_price, $config_total_price);
-					$total = $total + $product_total_price_sale * $qty;
-				} else {
-					$product_item["flag"] = 0;
-					$product_item["flag_cycle"] = $v["billingcycle"];
-					$product_total_price_sale = $product_total_price;
-					$product_total_price_sale_setupfee = $price_setup;
-					$product_total_price_sale_price = $price_cycle;
-					$total = bcadd($total, $product_total_price * $qty);
-				}
-				if (!empty($promo) && $product_total_price_sale > 0) {
-					if ($flag && $promo["is_discount"] == 0) {
-						$product_item["promoid"] = 0;
-					} else {
-						if ((empty($promo["appliesto"][0]) || in_array($v["pid"], $promo["appliesto"])) && (empty($promo["cycles"]) || in_array($v["billingcycle"], explode(",", $promo["cycles"])))) {
-							if ($promo["type"] == "percent") {
-								$promo_value = $promo["value"] > 100 ? 100 : ($promo["value"] > 0 ? $promo["value"] : 0);
-								$discount_pricing = $discount_recurring = 0;
-								$discount_pricing += $product_base_sale * (1 - $promo_value / 100);
-								$discount_recurring += $product_base_sale_price * (1 - $promo_value / 100);
-								foreach ($configoptions_base_sale as $h) {
-									if ($h["is_discount"] == 1) {
-										$discount_pricing += $h["config_base_sale"] * (1 - $promo_value / 100);
-										$discount_recurring += ($h["config_base_sale"] - $h["config_base_sale_setupfee"]) * (1 - $promo_value / 100);
-									}
-								}
-								if ($promo["recurring"] > 0) {
-									$product_total_price_sale_price = bcsub($product_total_price_sale_price, $discount_recurring);
-								}
-							} elseif ($promo["type"] == "fixed") {
-								$discount_pricing = $product_total_price_sale < $promo["value"] ? $product_total_price_sale : $promo["value"];
-								if ($promo["recurring"] > 0) {
-									$product_total_price_sale_price = $product_total_price_sale_price - $promo["value"] > 0 ? bcsub($product_total_price_sale_price, $promo["value"]) : 0;
-								}
-							} elseif ($promo["type"] == "override") {
-								if ($product_total_price_sale < $promo["value"]) {
-									$discount_pricing = $product_total_price_sale;
-								} else {
-									$discount_pricing = $product_total_price_sale - $promo["value"];
-								}
-								if ($promo["recurring"] > 0) {
-									$product_total_price_sale_price = $product_total_price_sale < $promo["value"] ? $product_total_price_sale : $promo["value"];
-								}
-							} elseif ($promo["type"] == "free") {
-								$discount_pricing = $product_total_price_sale_setupfee;
-							} else {
-								$discount_pricing = 0;
-							}
-							$discount_pricing = $discount_pricing > 0 ? $discount_pricing : 0;
-							$product_total_price_sale = bcsub($product_total_price_sale, $discount_pricing, 2) > 0 ? bcsub($product_total_price_sale, $discount_pricing, 2) : 0;
-							if ($promo["one_time"] == 1) {
-								if (empty($one_time)) {
-									$qty = 1;
-									$total = bcsub($total, $discount_pricing * $qty);
-									$product_item["invoices_items"][] = ["uid" => $uid, "type" => "promo", "description" => promoCodeDesc($promo), "description2" => promoCodeDesc($promo) ?? "", "amount" => "-" . $discount_pricing, "due_time" => $nextduedate, "payment" => $payment, "one_time" => 1];
-									$one_time = true;
-								}
-							} else {
-								$total = bcsub($total, $discount_pricing * $qty);
-								$product_item["invoices_items"][] = ["uid" => $uid, "type" => "promo", "description" => promoCodeDesc($promo), "description2" => promoCodeDesc($promo) ?? "", "amount" => "-" . $discount_pricing, "due_time" => $nextduedate, "payment" => $payment];
-							}
-							$product_item["promoid"] = $promo["id"];
-						}
-					}
-				} else {
-					$product_item["promoid"] = 0;
-				}
-				$product_item["firstpaymentamount"] = $product_total_price_sale > 0 ? $product_total_price_sale : 0;
-				$product_item["amount"] = $product_total_price_sale_price > 0 ? $product_total_price_sale_price : 0;
-				$product_items[] = $product_item;
+				$product_items[] = $pricingCalculator->buildPaidProductItem(
+					$product,
+					$v,
+					$pay_type,
+					(int) $uid,
+					(int) $currency,
+					(string) $payment,
+					(int) ($server["id"] ?? 0),
+					(int) $nextduedate,
+					$customfields,
+					$productModel,
+					$product_price_type,
+					$promo,
+					$one_time,
+					$total,
+					$auth_id,
+					$app_id,
+					false,
+					true
+				);
 			}
 		}
 		if (!empty($product_error)) {

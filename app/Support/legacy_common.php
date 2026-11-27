@@ -1222,44 +1222,21 @@ function search_users($name)
  */
 function getUserCurrency($uid)
 {
-	$user_data = \App\Support\ThinkDbBridge::name("clients")->field("id,currency")->find($uid);
-	$currency_data = [];
-	if (!empty($user_data["currency"])) {
-		$currency_data = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("id", $user_data["currency"])->find();
-	}
-	if (empty($currency_data)) {
-		$currency_data = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("default", 1)->find();
-	}
-	return $currency_data;
+	return app(\App\Services\Logic\Currencies::class)->getUserCurrency((int) $uid);
 }
 /**
  * 获取所有货币
  */
 function get_currency()
 {
-	$currencies = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->select()->toArray();
-	$filtercurrencies = [];
-	foreach ($currencies as $key => $currency) {
-		$filtercurrencies[$key] = array_map(function ($v) {
-			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-		}, $currency);
-	}
-	return $filtercurrencies;
+	return app(\App\Services\Logic\Currencies::class)->getAllDecoded();
 }
 /**
  * 获取用户货币
  */
 function get_user_currency($invoice_id)
 {
-	$currencyId = db("invoices")->alias("i")->join("clients c", "c.id=i.uid")->where("i.id", $invoice_id)->value("i.currency");
-	$currency_data = [];
-	if (!empty($currencyId)) {
-		$currency_data = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currencyId)->find();
-	}
-	if (empty($currency_data)) {
-		$currency_data = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
-	}
-	return $currency_data;
+	return app(\App\Services\Logic\Currencies::class)->getInvoiceCurrency((int) $invoice_id);
 }
 function aesPasswordEncode($data)
 {
@@ -1421,27 +1398,14 @@ function svgBase64EncodeImage($image_file)
 }
 function priorityCurrency($uid, $currency = "")
 {
-	$exist = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currency)->find();
-	if (!empty($exist)) {
-		return $currency;
-	} else {
-		$currency_client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("currency");
-		$currency_default = db("currencies")->field("id")->where("default", 1)->value("id");
-		return $currency_client ?? $currency_default;
-	}
+	return app(\App\Services\Logic\Currencies::class)->priorityCurrency((int) $uid, $currency);
 }
 /**
  * 获取所有货币信息
  */
 function getCurrencies()
 {
-	$currencies = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->select();
-	foreach ($currencies as $key => $currency) {
-		$filtercurrencies[$key] = array_map(function ($v) {
-			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-		}, $currency);
-	}
-	return $filtercurrencies;
+	return app(\App\Services\Logic\Currencies::class)->getAllDecoded();
 }
 function base64DecodeImage($base64_image_content, $path)
 {
@@ -1572,14 +1536,7 @@ function now()
 }
 function getCurrencyRateByUid($uid)
 {
-	$default = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("rate");
-	$client = \App\Support\ThinkDbBridge::name("clients")->alias("a")->field("b.rate")->leftJoin("currencies b", "a.currency = b.id")->where("a.id", $uid)->find();
-	if ($client["rate"]) {
-		$rate = bcdiv($client["rate"], $default, 5);
-	} else {
-		$rate = 1;
-	}
-	return $rate;
+	return app(\App\Services\Logic\Currencies::class)->getRateByUid((int) $uid);
 }
 /**
  * 时间 2020/5/27 15:11
@@ -2077,12 +2034,7 @@ function credit_log($data)
  */
 function convert_currency($amount, $from, $to, $base_rate = "")
 {
-	if (!$base_rate) {
-		$base_rate = db("currencies")->where("id", $from)->value("rate") ?? 1;
-	}
-	$convertto_rate = db("currencies")->where("id", $to)->value("rate") ?? 1;
-	$convertto_amount = round($amount / $base_rate * $convertto_rate, 2);
-	return $convertto_amount;
+	return app(\App\Services\Logic\Currencies::class)->convertAmount($amount, $from, $to, $base_rate);
 }
 /**
  * 客户关怀：注册用户超过XX天未登录
@@ -2515,7 +2467,7 @@ function email_log($uid = "", $subject = "", $message = "", $to = "", $cc = "", 
 }
 function getDefaultCurrencyId()
 {
-	return \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
+	return app(\App\Services\Logic\Currencies::class)->getDefaultCurrencyId();
 }
 function batch_curl_post($data, $timeout = 30)
 {
