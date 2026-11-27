@@ -2,6 +2,8 @@
 
 基线 `877b09b`。核验页面：`/admin/#/revenue-ranking`、`/admin/#/annual-statistics`。
 
+本文保留当时的只读核验结果；随后获授权修复的年度边界、币种排名和加载收尾，见 [统计边界与币种排名修复](statistics-boundaries-and-currencies-fix.md)。
+
 ## 当前结论
 
 本机当前两个页面为空，是交易流水为空。并非先前的空响应修复隐藏了非空记录。

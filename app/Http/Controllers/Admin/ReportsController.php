@@ -97,15 +97,15 @@ class ReportsController extends AdminBaseController
 	{
 		$data["years"] = [];
 		$data["list"] = [];
-		$years = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("refund", 0)->distinct("year")->column("FROM_UNIXTIME(pay_time,'%Y') as year");
+		$years = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency_code)->distinct("year")->column("FROM_UNIXTIME(pay_time,'%Y') as year");
 		if ($years) {
 			$data["years"] = $years;
 			foreach ($years as $item) {
 				$list_temp["year"] = $item;
 				$list_temp["data"] = [];
-				$start_time = $item . "-01-01";
-				$end_time = $item . "-12-31";
-				$years_month_data = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency_code)->whereTime("pay_time", [$start_time, $end_time])->field("FROM_UNIXTIME(pay_time,'%c') as month")->field("sum(amount_in) as income")->field("sum(amount_out) as expenses")->field("sum(amount_in - amount_out) as last")->group("month")->order("month asc")->select()->toArray();
+				$start_time = strtotime($item . "-01-01");
+				$end_time = strtotime(((int) $item + 1) . "-01-01");
+				$years_month_data = \App\Support\ThinkDbBridge::name("accounts")->where("delete_time", 0)->where("currency", $currency_code)->where("pay_time", ">=", $start_time)->where("pay_time", "<", $end_time)->field("FROM_UNIXTIME(pay_time,'%c') as month")->field("sum(amount_in) as income")->field("sum(amount_out) as expenses")->field("sum(amount_in - amount_out) as last")->group("month")->order("month asc")->select()->toArray();
 				$years_months = array_column($years_month_data, "month");
 				$years_months_data = array_column($years_month_data, "last", "month");
 				for ($i = 1; $i <= 12; $i++) {
@@ -345,6 +345,9 @@ class ReportsController extends AdminBaseController
 	 * @author zhoufei
 	 * @url /admin/forward_client
 	 * @method GET
+	 * @param .name:currency type:string require:0 desc:币种代码，默认系统默认币种；不同币种独立排名
+	 * @return currencies:可选币种列表(code,prefix,suffix)
+	 * @return currency_code:当前排名币种
 	 * @return  data:统计数据列表@
 	 * @data  id:客户id
 	 * @data  client_name:客户名称
@@ -355,23 +358,44 @@ class ReportsController extends AdminBaseController
 	 */
 	public function rankForwardClient()
 	{
-		$data = [];
-		$clients = \App\Support\ThinkDbBridge::name("clients")->alias("c")->join("accounts a", "a.uid = c.id")->leftJoin("currencies cu", "cu.code = a.currency")->where("c.status", 1)->where("a.delete_time", 0)->field("c.id,c.username,c.companyname")->field("sum(`a`.`amount_in`) as income_sum, sum(a.amount_out) as  expense_sum,cu.prefix,cu.suffix")->order("expense_sum", "desc")->group("c.id")->select()->toArray();
-		if ($clients) {
+		$currencies = [];
+		$default_currency = "";
+		$configured_currencies = \App\Support\ThinkDbBridge::name("currencies")->field("code,prefix,suffix,default")->order("code", "asc")->select()->toArray();
+		foreach ($configured_currencies as $currency) {
+			$currencies[$currency["code"]] = ["code" => $currency["code"], "prefix" => $currency["prefix"], "suffix" => $currency["suffix"]];
+			if ((int) $currency["default"] === 1) {
+				$default_currency = $currency["code"];
+			}
+		}
+		// Keep historical currencies selectable even if their configuration was removed.
+		$account_currencies = \App\Support\ThinkDbBridge::name("clients")->alias("c")->join("accounts a", "a.uid = c.id")->where("c.status", 1)->where("a.delete_time", 0)->distinct(true)->order("a.currency", "asc")->column("a.currency");
+		foreach ($account_currencies as $code) {
+			if (!isset($currencies[$code])) {
+				$currencies[$code] = ["code" => $code, "prefix" => "", "suffix" => ""];
+			}
+		}
+		$currency_code = $this->request->get("currency", "");
+		if (!is_string($currency_code) || ($currency_code !== "" && !isset($currencies[$currency_code]))) {
+			return jsonrule(["status" => 400, "msg" => "请选择有效的币种", "data" => []]);
+		}
+		if ($currency_code === "") {
+			$currency_code = $default_currency !== "" ? $default_currency : ($account_currencies[0] ?? array_key_first($currencies) ?? "");
+		}
+		$clients = [];
+		if (isset($currencies[$currency_code])) {
+			// Filter before aggregation and ranking: no exchange rate is implied.
+			$clients = \App\Support\ThinkDbBridge::name("clients")->alias("c")->join("accounts a", "a.uid = c.id")->where("c.status", 1)->where("a.delete_time", 0)->where("a.currency", $currency_code)->field("c.id,c.username,c.companyname")->field("sum(a.amount_in) as income_sum,sum(a.amount_out) as expense_sum")->group("c.id,c.username,c.companyname")->select()->toArray();
 			foreach ($clients as &$client) {
 				$client["income_sum"] = round($client["income_sum"], 2);
 				$client["expense_sum"] = round($client["expense_sum"], 2);
 				$client["last"] = round($client["income_sum"] - $client["expense_sum"], 2);
+				$client["prefix"] = $currencies[$currency_code]["prefix"];
+				$client["suffix"] = $currencies[$currency_code]["suffix"];
 			}
-			array_multisort(array_column($clients, "last"), SORT_DESC, $clients);
-			foreach ($clients as $key => $item) {
-				if ($key >= 10) {
-					break;
-				}
-				$data[] = $item;
-			}
+			unset($client);
+			usort($clients, static fn ($a, $b) => ($b["last"] <=> $a["last"]) ?: ($a["id"] <=> $b["id"]));
 		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => array_slice($clients, 0, 10), "currencies" => array_values($currencies), "currency_code" => $currency_code]);
 	}
 	/**
 	 * @title 产品收入
