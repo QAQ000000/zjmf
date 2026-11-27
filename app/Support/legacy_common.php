@@ -7695,7 +7695,7 @@ function getUserAgent()
 function getOS()
 {
 	$os = "";
-	$Agent = $_SERVER["HTTP_USER_AGENT"];
+	$Agent = $_SERVER["HTTP_USER_AGENT"] ?? "";
 	if (preg_match("/win/i", $Agent) && strpos($Agent, "95")) {
 		$os = "Windows 95";
 	} elseif (preg_match("/win 9x/i", $Agent) && strpos($Agent, "4.90")) {
@@ -7738,7 +7738,7 @@ function getOS()
 		$os = "OSF1";
 	} elseif (preg_match("/IRIX/", $Agent)) {
 		$os = "IRIX";
-	} elseif (preg_match("/FreeBSD", $Agent)) {
+	} elseif (preg_match("/FreeBSD/", $Agent)) {
 		$os = "FreeBSD";
 	} elseif ($os == "") {
 		$os = "Unknown";

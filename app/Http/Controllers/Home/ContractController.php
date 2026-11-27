@@ -190,7 +190,7 @@ class ContractController extends CommonController
 		$uid = request()->uid;
 		$param = $this->request->param();
 		$id = intval($param["id"]);
-		$contract_pdf = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->find();
+		$contract_pdf = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->where("uid", $uid)->find();
 		if (empty($contract_pdf)) {
 			return jsons(["status" => 400, "msg" => "合同不存在"]);
 		}
@@ -252,8 +252,8 @@ class ContractController extends CommonController
 	{
 		$param = $this->request->param();
 		$id = intval($param["id"]);
-		$count = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->count();
-		if ($count < 1) {
+		$contract_pdf = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->where("uid", request()->uid)->find();
+		if (empty($contract_pdf)) {
 			return jsons(["status" => 400, "msg" => "合同不存在"]);
 		}
 		$str = trim($param["sign"]);
@@ -262,6 +262,10 @@ class ContractController extends CommonController
 			return jsons(["status" => 400, "msg" => "签名失败"]);
 		}
 		\App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->update(["sign_addr" => $img]);
+		$old_sign = $contract_pdf["sign_addr"] ?? "";
+		if ($old_sign !== "" && $old_sign !== $img && is_file(config("contract_sign") . $old_sign)) {
+			unlink(config("contract_sign") . $old_sign);
+		}
 		$data = ["addr" => config("contract_sign_get") . $img];
 		return jsons(["status" => 200, "msg" => "签名成功", "data" => $data]);
 	}
@@ -282,16 +286,23 @@ class ContractController extends CommonController
 		$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		$param = $this->request->param();
 		$id = intval($param["id"]);
-		$contract_pdf = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->find();
+		$contract_pdf = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->where("uid", $uid)->find();
 		if (empty($contract_pdf)) {
 			return jsons(["status" => 400, "msg" => "合同不存在"]);
 		}
+		$is_preview = ($param["type"] ?? "") === "I";
+		$img = $contract_pdf["sign_addr"] ?? "";
 		if (!empty($param["sign"])) {
 			$str = trim($param["sign"]);
 			$img = base64DecodeImage($str, config("contract_sign"));
 			if (!$img) {
 				return jsons(["status" => 400, "msg" => "签名失败"]);
 			}
+		}
+		$sign_image = config("contract_sign") . $img;
+		$has_signature = $img !== "" && is_file($sign_image);
+		if (!$is_preview && !$has_signature) {
+			return jsons(["status" => 400, "msg" => "签名失败"]);
 		}
 		$contract = \App\Support\ThinkDbBridge::name("contract")->where("id", $contract_pdf["contract_id"])->find();
 		$info["user"] = $client["username"];
@@ -307,7 +318,6 @@ class ContractController extends CommonController
 		}
 		$info["html_align"] = "";
 		$locator_image = config("contract") . configuration("contract_company_logo");
-		$sign_image = config("contract_sign") . $img;
 		$cover_image = config("contract") . configuration("contract_pdf_logo");
 		if (!is_file($locator_image)) {
 			return jsons(["status" => 400, "msg" => "系统合同印章暂未准备就绪，目前暂不支持签订！"]);
@@ -341,18 +351,35 @@ class ContractController extends CommonController
 		$locator_data["p"] = $location_page;
 		$locator_data["x"] = $image_user_w_h;
 		$locator_data["y"] = $location_y - $image_user_w_h - 5;
-		$pdf_logic->createSeal($sign_image, $image_user_w_h * 2, $image_user_w_h, $locator_data);
+		if ($has_signature) {
+			$pdf_logic->createSeal($sign_image, $image_user_w_h * 2, $image_user_w_h, $locator_data);
+		}
 		if (empty($contract["base"])) {
 			$pdfObj->AddPage();
 			$pdfObj->writeHTML(html_entity_decode($param["enclosure"]), true, false, true, false);
 		}
 		$pdfObj->Output($info["path"], "F");
-		unlink(config("contract_sign") . $contract_pdf["sign_addr"]);
-		unlink(config("contract") . $contract_pdf["pdf_address"]);
-		if ($param["type"] == "I") {
-			\App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->update(["pdf_address" => $pdf_address]);
-		} else {
-			$up = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->update(["sign_addr" => $img ?: "", "pdf_address" => $pdf_address, "status" => 1]);
+		$updates = ["pdf_address" => $pdf_address];
+		if (!$is_preview) {
+			$updates += ["sign_addr" => $img, "status" => 1];
+		}
+		$up = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->update($updates);
+		if (!$up) {
+			return jsons(["status" => 400, "msg" => "签订失败"]);
+		}
+		$retained_sign = $is_preview ? ($contract_pdf["sign_addr"] ?? "") : $img;
+		foreach ([
+			[config("contract_sign"), $contract_pdf["sign_addr"] ?? "", $retained_sign],
+			[config("contract"), $contract_pdf["pdf_address"] ?? "", $pdf_address],
+		] as [$directory, $old_file, $retained_file]) {
+			if ($old_file !== "" && $old_file !== $retained_file && is_file($directory . $old_file)) {
+				unlink($directory . $old_file);
+			}
+		}
+		if ($is_preview && $img !== $retained_sign && $has_signature) {
+			unlink($sign_image);
+		}
+		if (!$is_preview) {
 			if ($up) {
 				hook("after_sign_contract", ["id" => $id]);
 				$send = 0;

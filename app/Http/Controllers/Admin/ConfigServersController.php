@@ -268,17 +268,18 @@ class ConfigServersController extends AdminBaseController
 					return jsonrule(["status" => 400, "msg" => lang("服务器组不存在")]);
 				}
 			}
-			if (isset($params["noc"][0]) && is_string($params["noc"])) {
+			$noc = \App\Support\ThinkDbBridge::name("servers")->where("id", $serverid)->value("noc");
+			if (isset($params["noc"][0]) && is_string($params["noc"]) && $params["noc"] !== $noc) {
 				$upload = new \app\common\logic\Upload();
 				$avatar = $upload->moveTo($params["noc"], config("servers"));
 				if (isset($avatar["error"])) {
 					return jsonrule(["status" => 400, "msg" => $avatar["error"]]);
 				}
+				$params["noc"] = $avatar;
 			}
 			$data = array_map("trim", $params);
 			$data["password"] = aesPasswordEncode($data["password"]);
 			hook("server_edit", ["serverid" => $serverid]);
-			$noc = \App\Support\ThinkDbBridge::name("servers")->where("id", $serverid)->value("noc");
 			$nocall = \App\Support\ThinkDbBridge::name("servers")->where("id", $serverid)->find();
 			if (!empty($data["name"]) && $data["name"] != $nocall["name"]) {
 				$dec .= "名称由“" . $nocall["name"] . "”改为“" . $data["name"] . "”，";
@@ -331,7 +332,9 @@ class ConfigServersController extends AdminBaseController
 			}
 			$edit = \App\Support\ThinkDbBridge::name("servers")->where("id", $serverid)->where("server_type", "normal")->update($data);
 			if ($edit) {
-				unlink($this->imageaddress . $noc);
+				if (array_key_exists("noc", $data) && $noc !== "" && $data["noc"] !== $noc && is_file($this->imageaddress . $noc)) {
+					unlink($this->imageaddress . $noc);
+				}
 				if (empty($dec)) {
 					$dec .= "没有任何修改";
 				}
@@ -358,7 +361,10 @@ class ConfigServersController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => lang("此接口已被使用，不能删除")]);
 		} else {
 			$serverdelete = \App\Support\ThinkDbBridge::name("servers")->where("id", $id)->where("server_type", "normal")->find();
-			unlink($this->imageaddress . $serverdelete["noc"]);
+			$noc = $serverdelete["noc"] ?? "";
+			if ($noc !== "" && is_file($this->imageaddress . $noc)) {
+				unlink($this->imageaddress . $noc);
+			}
 			hook("server_delete", ["serverid" => $id]);
 			$result = \App\Support\ThinkDbBridge::name("servers")->where("id", $id)->where("server_type", "normal")->delete();
 			if ($result) {

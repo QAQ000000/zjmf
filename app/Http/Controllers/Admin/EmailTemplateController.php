@@ -11,7 +11,6 @@ class EmailTemplateController extends AdminBaseController
 	private $attachment_path = "";
 	private $attachment_url = "";
 	private $imagesave = "../public/upload/admin/emailattachments/";
-	private $getattachments = WEB_ROOT . "upload/admin/emailattachments/";
 	private $split = "^";
 	private $validate;
 	public function initialize()
@@ -382,10 +381,10 @@ class EmailTemplateController extends AdminBaseController
 		$custom = \App\Support\ThinkDbBridge::name("email_templates")->field("custom")->where("id", $id)->find();
 		if ($custom["custom"] != "0") {
 			$attach = \App\Support\ThinkDbBridge::name("email_templates")->field("attachments")->where("id", $id)->find();
-			if (!empty($attach)) {
-				$attachments = explode(",", $attach["attachments"]);
-				foreach ($attachments as $attachment) {
-					unlink($this->getattachments . $attachment);
+			$attachments = explode(",", (string) ($attach["attachments"] ?? ""));
+			foreach ($attachments as $attachment) {
+				if ($attachment !== "" && is_file($this->attachment_path . $attachment)) {
+					unlink($this->attachment_path . $attachment);
 				}
 			}
 			$delete = \App\Support\ThinkDbBridge::name("email_templates")->where("id", $id)->delete();
