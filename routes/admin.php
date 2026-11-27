@@ -682,6 +682,7 @@ Route::post("aff/productaffi_post", [App\Http\Controllers\Admin\AffiliateControl
 Route::post("aff/affiwithdraw_record", [App\Http\Controllers\Admin\AffiliateController::class, 'affiwithdrawrecord']);
 Route::post("aff/affiwithdrawsh", [App\Http\Controllers\Admin\AffiliateController::class, 'affiwithdrawsh']);
 Route::get("aff/gateway_list", [App\Http\Controllers\Admin\AffiliateController::class, 'gatewaylist']);
+Route::match(['GET', 'POST'], 'withdraw/withdraw', [App\Http\Controllers\Admin\WithdrawController::class, 'withdraw']);
 Route::post("dcimcloud/server", [App\Http\Controllers\Admin\DcimCloudController::class, 'addServer']);
 Route::put("dcimcloud/server", [App\Http\Controllers\Admin\DcimCloudController::class, 'editServer']);
 Route::get("dcimcloud/server/{id}", [App\Http\Controllers\Admin\DcimCloudController::class, 'serverDetail']);
