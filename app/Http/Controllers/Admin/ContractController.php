@@ -85,18 +85,15 @@ class ContractController extends AdminBaseController
 		if (intval($param["contract_number"]) < 8 || intval($param["contract_number"]) > 25) {
 			return jsonrule(["status" => 400, "msg" => "合同编号长度至少8位,至多25位"]);
 		}
-		$data = array_filter($param, function (&$value, $key) {
-			if (!array_key_exists($key, $this->_config)) {
-				return false;
-			}
+		$data = array_intersect_key($param, $this->_config);
+		foreach ($data as $key => $value) {
 			if (in_array($key, ["contract_postcode_fee"])) {
-				$value = floatval($value);
+				$data[$key] = floatval($value);
 			}
 			if (in_array($key, ["contract_open", "contract_limit_custom", "contract_limit", "contract_number"])) {
-				$value = intval($value);
+				$data[$key] = intval($value);
 			}
-			return true;
-		}, ARRAY_FILTER_USE_BOTH);
+		}
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			$description = "";
@@ -431,10 +428,7 @@ class ContractController extends AdminBaseController
 		if (!is_array($ids)) {
 			$ids = [$ids];
 		}
-		array_map(function (&$value) {
-			$value = intval($value);
-			return $value;
-		}, $ids);
+		$ids = array_map("intval", $ids);
 		\App\Support\ThinkDbBridge::name("contract_pdf")->whereIn("id", $ids)->update(["status" => 0]);
 		return jsonrule(["status" => 200, "msg" => lang("CONTRACT_MULTI_CANCEL_SUCCESS")]);
 	}
@@ -518,10 +512,7 @@ class ContractController extends AdminBaseController
 		if (!is_array($ids)) {
 			$ids = [$ids];
 		}
-		array_map(function (&$value) {
-			$value = intval($value);
-			return $value;
-		}, $ids);
+		$ids = array_map("intval", $ids);
 		\App\Support\ThinkDbBridge::name("contract_pdf")->whereIn("id", $ids)->update(["status" => 1]);
 		return jsonrule(["status" => 200, "msg" => lang("CONTRACT_MULTI_CHECK_SUCCESS")]);
 	}
@@ -543,10 +534,7 @@ class ContractController extends AdminBaseController
 		if (!is_array($ids)) {
 			$ids = [$ids];
 		}
-		array_map(function (&$value) {
-			$value = intval($value);
-			return $value;
-		}, $ids);
+		$ids = array_map("intval", $ids);
 		\App\Support\ThinkDbBridge::name("contract_pdf")->whereIn("id", $ids)->delete();
 		return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
 	}
