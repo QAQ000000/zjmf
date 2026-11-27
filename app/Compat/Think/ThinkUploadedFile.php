@@ -60,11 +60,15 @@ class ThinkUploadedFile
             mkdir($path, 0755, true);
         }
 
-        if (is_callable($this->namingRule)) {
-            $base = (string) ($this->namingRule)($this->file);
-            $targetName = $ext !== '' && !str_ends_with($base, '.' . $ext) ? "{$base}.{$ext}" : $base;
-        } elseif (is_string($savename) && $savename !== '') {
+        // TP5 only applies the naming rule when no explicit save name is supplied.
+        if ($savename === false || $savename === '') {
+            $targetName = $this->file->getClientOriginalName();
+        } elseif (is_string($savename)) {
             $targetName = $savename;
+        } elseif (is_callable($this->namingRule)) {
+            $targetName = is_string($this->namingRule)
+                ? (string) ($this->namingRule)()
+                : (string) ($this->namingRule)($this->file);
         } else {
             $dateDir = date('Ymd');
             $subDir = rtrim($path, '/\\') . DIRECTORY_SEPARATOR . $dateDir;
@@ -78,6 +82,9 @@ class ThinkUploadedFile
             return $this;
         }
 
+        if ($ext !== '' && !str_contains($targetName, '.')) {
+            $targetName .= '.' . $ext;
+        }
         $this->file->move($path, $targetName);
         $this->saveName = $targetName;
         $this->filename = basename($targetName);
@@ -104,8 +111,8 @@ class ThinkUploadedFile
         $info = [
             'name' => $this->file->getClientOriginalName(),
             'type' => $this->file->getClientMimeType(),
-            'size' => $this->file->getSize(),
+            'size' => $this->file->isValid() ? $this->file->getSize() : 0,
         ];
-        return $name !== null ? ($info[$name] ?? null) : $info;
+        return $name !== null && $name !== '' ? ($info[$name] ?? null) : $info;
     }
 }

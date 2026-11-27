@@ -154,6 +154,7 @@ class ZjmfServiceProvider extends ServiceProvider
 
         \Illuminate\Http\UploadedFile::macro('validate', fn (array $rules = []) => (new \think\ThinkUploadedFile($this))->validate($rules));
         \Illuminate\Http\UploadedFile::macro('rule', fn (string|callable $rule) => (new \think\ThinkUploadedFile($this))->rule($rule));
+        \Illuminate\Http\UploadedFile::macro('getInfo', fn (?string $name = null) => (new \think\ThinkUploadedFile($this))->getInfo($name));
 
         \Illuminate\Http\Response::macro('getData', fn () => $this->getContent());
         \Illuminate\Http\Response::macro('code', fn (int $code) => $this->setStatusCode($code));
