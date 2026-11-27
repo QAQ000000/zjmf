@@ -237,7 +237,7 @@ class CartController extends \cmf\controller\HomeBaseController
 	{
 		$param = $this->request->only(["product_id", "billingcycle", "configoption", "qty"]);
 		$billingcycle = $param["billingcycle"];
-		$configoption = $param["configoption"];
+		$configoption = $param["configoption"] ?? [];
 		$qty = isset($param["qty"]) ? intval($param["qty"]) : 1;
 		$pid = intval($param["product_id"]);
 		$product_filter = [];
@@ -368,8 +368,8 @@ class CartController extends \cmf\controller\HomeBaseController
 		}
 		$pid = $param["product_id"];
 		$billingcycle = $param["billingcycle"];
-		$configoption = $param["configoption"];
-		$customfield = $param["customfield"];
+		$configoption = $param["configoption"] ?? [];
+		$customfield = $param["customfield"] ?? [];
 		$currency = getUserCurrency($uid);
 		$currencyid = $currency["id"];
 		if (empty($billingcycle)) {
@@ -1569,7 +1569,7 @@ class CartController extends \cmf\controller\HomeBaseController
 	{
 		$param = $this->request->only(["pid", "billingcycle", "configoption", "customfield", "currencyid", "qty"]);
 		$billingcycle = $param["billingcycle"];
-		$configoption = $param["configoption"];
+		$configoption = $param["configoption"] ?? [];
 		$currencyid = isset($param["currencyid"]) ? $param["currencyid"] : "";
 		$qty = isset($param["qty"]) && intval($param["qty"]) > 0 ? intval($param["qty"]) : 1;
 		$pid = $param["pid"];
@@ -1947,8 +1947,8 @@ class CartController extends \cmf\controller\HomeBaseController
 		$pid = $param["pid"];
 		$billingcycle = $param["billingcycle"];
 		$serverid = $param["serverid"];
-		$configoption = $param["configoption"];
-		$customfield = $param["customfield"];
+		$configoption = $param["configoption"] ?? [];
+		$customfield = $param["customfield"] ?? [];
 		$currencyid = $param["currencyid"];
 		$checkout = intval($param["checkout"]);
 		if (empty($billingcycle)) {
@@ -2070,8 +2070,8 @@ class CartController extends \cmf\controller\HomeBaseController
 		$i = intval($param["position"]);
 		$billingcycle = $param["billingcycle"];
 		$serverid = $param["serverid"];
-		$configoption = $param["configoption"];
-		$customfield = $param["customfield"];
+		$configoption = $param["configoption"] ?? [];
+		$customfield = $param["customfield"] ?? [];
 		$currencyid = $param["currencyid"];
 		$qty = isset($param["qty"]) && intval($param["qty"]) ? intval($param["qty"]) : 1;
 		$os = isset($param["os"]) ? $param["os"] : [];

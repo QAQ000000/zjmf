@@ -1,0 +1,217 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Home\CartController;
+use App\Services\Logic\ConfigOptions;
+use App\Services\Logic\Shop;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Tests\TestCase;
+
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(false)]
+class CartConfigurationQuoteCompatibilityTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('array', config('cache.default'));
+        $this->assertSame('array', config('session.driver'));
+        define('VIEW_TEMPLATE_RETURN_ARRAY', true);
+        $this->app->instance('request', Request::create('/cart/get_total', 'POST'));
+
+        Schema::create('product_config_links', function (Blueprint $table) {
+            $table->integer('pid');
+            $table->integer('gid');
+        });
+        Schema::create('product_config_options', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->integer('gid');
+            $table->integer('option_type');
+            $table->string('option_name');
+            $table->string('unit')->default('');
+            foreach (['hidden', 'order', 'qty_minimum', 'qty_maximum', 'is_discount', 'is_rebate'] as $column) {
+                $table->integer($column)->default(0);
+            }
+        });
+        Schema::create('product_config_options_sub', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->integer('config_id');
+            $table->string('option_name');
+            foreach (['hidden', 'sort_order', 'qty_minimum', 'qty_maximum'] as $column) {
+                $table->integer($column)->default(0);
+            }
+        });
+        Schema::create('currencies', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->string('code');
+            $table->string('prefix');
+            $table->string('suffix');
+            $table->integer('default');
+        });
+        Schema::create('products', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            foreach (['name', 'pay_type', 'api_type', 'upstream_price_type'] as $column) {
+                $table->text($column)->default('');
+            }
+            foreach (['upstream_price_value', 'upstream_version', 'hidden', 'stock_control', 'qty'] as $column) {
+                $table->integer($column)->default(0);
+            }
+        });
+        Schema::create('pricing', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('type');
+            $table->integer('relid');
+            $table->integer('currency');
+            $table->decimal('monthly', 10, 2);
+            $table->decimal('msetupfee', 10, 2);
+        });
+        Schema::create('clients', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->integer('groupid');
+        });
+        Schema::create('user_products', function (Blueprint $table) {
+            $table->integer('pid');
+            $table->integer('gid');
+        });
+        Schema::create('user_product_bates', function (Blueprint $table) {
+            $table->integer('type');
+            $table->decimal('bates', 10, 2);
+            $table->integer('products');
+            $table->integer('user');
+        });
+        DB::table('currencies')->insert([
+            'id' => 1, 'code' => 'CNY', 'prefix' => '￥', 'suffix' => '元', 'default' => 1,
+        ]);
+        DB::table('products')->insert([
+            'id' => 11, 'name' => '合成报价测试产品',
+            'pay_type' => json_encode(['pay_type' => 'recurring', 'pay_monthly_cycle' => 1]),
+        ]);
+        DB::table('pricing')->insert([
+            'type' => 'product', 'relid' => 11, 'currency' => 1,
+            'monthly' => '10.25', 'msetupfee' => '2.25',
+        ]);
+    }
+
+    public function test_quote_filter_accepts_omitted_configuration_for_a_product_without_options(): void
+    {
+        $this->assertSame([], (new ConfigOptions())->filterConfigOptions(11, null));
+    }
+
+    public function test_direct_cart_filter_accepts_omitted_configuration_for_a_product_without_options(): void
+    {
+        $this->assertSame([], (new Shop(0))->configfilter(11, null));
+    }
+
+    public function test_quote_filter_does_not_add_unsubmitted_options_when_default_options_exist(): void
+    {
+        $this->seedOptions();
+        $filter = new ConfigOptions();
+
+        $this->assertSame([], $filter->filterConfigOptions(11, null));
+        $this->assertSame([], $filter->filterConfigOptions(11, []));
+        $this->assertSame([31 => '131'], $filter->filterConfigOptions(11, [31 => '131']));
+    }
+
+    public function test_direct_cart_filter_preserves_existing_defaults_for_omitted_configuration(): void
+    {
+        $this->seedOptions();
+        $filter = new Shop(0);
+
+        $expected = [31 => 131, 32 => '', 33 => 2];
+        $this->assertSame($expected, $filter->configfilter(11, []));
+        $this->assertSame($expected, $filter->configfilter(11, null));
+    }
+
+    public static function omittedConfigurations(): array
+    {
+        return [
+            'missing field' => [[]],
+            'null field' => [['configoption' => null]],
+            'empty array' => [['configoption' => []]],
+        ];
+    }
+
+    #[DataProvider('omittedConfigurations')]
+    public function test_real_home_quote_accepts_no_configuration_for_a_product_without_options(array $input): void
+    {
+        $quote = $this->quote($input);
+
+        $this->assertSame(200, $quote['status']);
+        $this->assertSame([], $quote['products']['child']);
+        $this->assertSame('10.25', $quote['products']['product_price']);
+        $this->assertSame('2.25', $quote['products']['product_setup_fee']);
+        $this->assertSame('12.50', $quote['products']['total']);
+        $this->assertSame('2.25', $quote['products']['setupfee_total']);
+    }
+
+    public function test_real_home_quote_keeps_valid_selected_option_prices_and_omits_other_options(): void
+    {
+        $this->seedOptions();
+
+        $quote = $this->quote(['configoption' => [31 => '131'], 'qty' => 2]);
+
+        $this->assertSame(200, $quote['status']);
+        $this->assertCount(1, $quote['products']['child']);
+        $option = $quote['products']['child'][0];
+        $this->assertSame('内存', $option['option_name']);
+        $this->assertSame('8 GB', $option['suboption_name']);
+        $this->assertSame('4.50', $option['suboption_price']);
+        $this->assertSame('1.25', $option['suboption_setup_fee']);
+        $this->assertSame('5.75', $option['suboption_price_total']);
+        $this->assertSame('36.50', $quote['products']['total']);
+        $this->assertSame('7.00', $quote['products']['setupfee_total']);
+        $this->assertSame('14.75', $quote['products']['signal_price']);
+        $this->assertSame('3.50', $quote['products']['signal_setupfee']);
+    }
+
+    private function quote(array $input): array
+    {
+        $request = Request::create('/cart/get_total', 'POST', array_replace([
+            'pid' => 11, 'billingcycle' => 'monthly', 'currencyid' => 1, 'qty' => 1,
+        ], $input));
+        $request->attributes->set('uid', 0);
+        $this->app->instance('request', $request);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            // Exercise the actual controller and pricing/filtering services.
+            return (new CartController())->getTotal();
+        } finally {
+            $queries = DB::getQueryLog();
+            DB::disableQueryLog();
+            $this->assertNotEmpty($queries);
+            foreach ($queries as $query) {
+                $this->assertMatchesRegularExpression('/^select\b/i', ltrim($query['query']));
+            }
+        }
+    }
+
+    private function seedOptions(): void
+    {
+        DB::table('product_config_links')->insert(['pid' => 11, 'gid' => 21]);
+        foreach ([31 => 1, 32 => 3, 33 => 4, 34 => 20] as $id => $type) {
+            DB::table('product_config_options')->insert([
+                'id' => $id, 'gid' => 21, 'option_type' => $type,
+                'option_name' => $id === 31 ? 'memory|内存' : 'unsubmitted|未提交配置',
+                'qty_minimum' => 2, 'qty_maximum' => 10,
+            ]);
+            DB::table('product_config_options_sub')->insert([
+                'id' => $id + 100, 'config_id' => $id,
+                'option_name' => $id === 31 ? 'memory|8 GB' : '未提交子项',
+            ]);
+            DB::table('pricing')->insert([
+                'type' => 'configoptions', 'relid' => $id + 100, 'currency' => 1,
+                'monthly' => $id === 31 ? '4.50' : '99.00', 'msetupfee' => '1.25',
+            ]);
+        }
+    }
+}

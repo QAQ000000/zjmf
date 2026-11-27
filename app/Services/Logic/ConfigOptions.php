@@ -19,6 +19,7 @@ class ConfigOptions
 	}
 	public function filterConfigOptions($pid, $configoptions)
 	{
+		$configoptions = $configoptions ?? [];
 		$allConfigArr = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.*")->leftJoin("product_config_links b", "b.gid=a.gid")->where("b.pid", $pid)->where("a.hidden", 0)->order("a.order", "asc")->select()->toArray();
 		$config_keys = array_keys($configoptions);
 		$configoptions_filter = [];

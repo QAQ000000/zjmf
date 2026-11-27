@@ -79,9 +79,22 @@ class Shop
 	}
 	private function checkProductToArr($pid, $billingcycle, $serverid, $configoption, $customfield, $currencyid, $productqty, $os, $host, $password, $hostid)
 	{
-		$addCartArr = [];
+		$addCartArr = ["configoptions" => [], "customfield" => []];
 		if (empty($pid)) {
 			return ["status" => "error", "msg" => "产品ID不存在"];
+		}
+		// Forms omit optional configuration maps when there are no submitted controls.
+		$configoption = $configoption ?? [];
+		$customfield = $customfield ?? [];
+		foreach (["CART_ADDTOSHOP_VERIFY_CONFIG_ARRAY" => $configoption, "CART_ADDTOSHOP_VERIFY_CUSTOM_ARRAY" => $customfield] as $message => $values) {
+			if (!is_array($values)) {
+				return ["status" => "error", "msg" => lang($message)];
+			}
+			foreach ($values as $value) {
+				if ($value !== null && !is_scalar($value)) {
+					return ["status" => "error", "msg" => lang($message)];
+				}
+			}
 		}
 		$product_data = \App\Support\ThinkDbBridge::name("products")->field("p.*")->alias("p")->leftJoin("product_groups g", "p.gid=g.id")->where("p.id", $pid)->find();
 		if (empty($product_data)) {
@@ -176,7 +189,7 @@ class Shop
 		}
 		if (!empty($customfield) && is_array($customfield)) {
 			foreach ($customfield as $k => $v) {
-				$v = htmlspecialchars_decode($v, ENT_QUOTES);
+				$v = htmlspecialchars_decode((string) $v, ENT_QUOTES);
 				if (in_array($k, $custom_id_arr)) {
 					$custom_data = $custom_cateid_arr[$k];
 					if ($custom_data["required"] == 1 && empty($v)) {
@@ -453,8 +466,8 @@ class Shop
 				$pid = $v["pid"];
 				$billingcycle = $v["billingcycle"];
 				$serverid = $v["serverid"];
-				$configoption = $v["configoptions"];
-				$customfield = $v["customfield"];
+				$configoption = $v["configoptions"] ?? [];
+				$customfield = $v["customfield"] ?? [];
 				$qty = $v["qty"] ?? 1;
 				$os = $v["os"] ?? [];
 				$host = $v["host"] ?? "";
@@ -506,7 +519,7 @@ class Shop
 				$cart_products["host"] = $res["data"]["host"] ?? "";
 				$cart_products["password"] = $res["data"]["password"] ?? "";
 				$cart_products["allow_qty"] = $res["data"]["allow_qty"] ?? 0;
-				$cart_products["os_name"] = array_values($v["os"])[0] ?? "";
+				$cart_products["os_name"] = array_values($os)[0] ?? "";
 				$cart_products["billingcycle"] = $billingcycle;
 				$cart_products["qty"] = $qty;
 				$cart_products["billingcycle_desc"] = config("billing_cycle_unit")[$billingcycle];
@@ -741,8 +754,8 @@ class Shop
 				$pid = $v["pid"];
 				$billingcycle = $v["billingcycle"];
 				$serverid = $v["serverid"];
-				$configoption = $v["configoptions"];
-				$customfield = $v["customfield"];
+				$configoption = $v["configoptions"] ?? [];
+				$customfield = $v["customfield"] ?? [];
 				$qty = $v["qty"] ?? 1;
 				$os = $v["os"] ?? [];
 				$host = $v["host"] ?? "";
@@ -794,7 +807,7 @@ class Shop
 				$cart_products["host"] = $res["data"]["host"] ?? "";
 				$cart_products["password"] = $res["data"]["password"] ?? "";
 				$cart_products["allow_qty"] = $res["data"]["allow_qty"] ?? 0;
-				$cart_products["os_name"] = array_values($v["os"])[0] ?? "";
+				$cart_products["os_name"] = array_values($os)[0] ?? "";
 				$cart_products["billingcycle"] = $billingcycle;
 				$cart_products["qty"] = $qty;
 				$cart_products["billingcycle_desc"] = config("billing_cycle_unit")[$billingcycle];
@@ -1395,6 +1408,7 @@ class Shop
 	}
 	public function configfilter($pid, $configoption)
 	{
+		$configoption = $configoption ?? [];
 		$allConfigArr = \App\Support\ThinkDbBridge::name("product_config_options")->alias("options")->field("options.*")->leftJoin("product_config_links links", "links.gid=options.gid")->where("links.pid", $pid)->select()->toArray();
 		$config_keys = array_keys($configoption);
 		$allConfigArrCateId = [];

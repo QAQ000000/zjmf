@@ -1374,7 +1374,7 @@ class CartController extends CommonController
 		if ($this->request->isPost() || VIEW_TEMPLATE_WEBSITE === true) {
 			$param = $this->request->only(["pid", "billingcycle", "configoption", "customfield", "currencyid", "qty"]);
 			$billingcycle = $param["billingcycle"];
-			$configoption = $param["configoption"];
+			$configoption = $param["configoption"] ?? [];
 			$currencyid = isset($param["currencyid"]) ? $param["currencyid"] : "";
 			$qty = isset($param["qty"]) && intval($param["qty"]) > 0 ? intval($param["qty"]) : 1;
 			$pid = $param["pid"];
@@ -2822,8 +2822,8 @@ class CartController extends CommonController
 			$pid = $param["pid"];
 			$billingcycle = $param["billingcycle"];
 			$serverid = $param["serverid"];
-			$configoption = $param["configoption"];
-			$customfield = $param["customfield"];
+			$configoption = $param["configoption"] ?? [];
+			$customfield = $param["customfield"] ?? [];
 			$currencyid = $param["currencyid"];
 			$checkout = intval($param["checkout"]);
 			if (empty($billingcycle)) {
@@ -3047,8 +3047,8 @@ class CartController extends CommonController
 			$i = \intval($param["i"]);
 			$billingcycle = $param["billingcycle"];
 			$serverid = $param["serverid"];
-			$configoption = $param["configoption"];
-			$customfield = $param["customfield"];
+			$configoption = $param["configoption"] ?? [];
+			$customfield = $param["customfield"] ?? [];
 			$currencyid = $param["currencyid"];
 			$qty = isset($param["qty"]) && intval($param["qty"]) ? intval($param["qty"]) : 1;
 			$os = isset($param["os"]) ? $param["os"] : [];
