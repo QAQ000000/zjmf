@@ -355,6 +355,7 @@ class ReportsController extends AdminBaseController
 	 */
 	public function rankForwardClient()
 	{
+		$data = [];
 		$clients = \App\Support\ThinkDbBridge::name("clients")->alias("c")->join("accounts a", "a.uid = c.id")->leftJoin("currencies cu", "cu.code = a.currency")->where("c.status", 1)->where("a.delete_time", 0)->field("c.id,c.username,c.companyname")->field("sum(`a`.`amount_in`) as income_sum, sum(a.amount_out) as  expense_sum,cu.prefix,cu.suffix")->order("expense_sum", "desc")->group("c.id")->select()->toArray();
 		if ($clients) {
 			foreach ($clients as &$client) {
@@ -363,7 +364,6 @@ class ReportsController extends AdminBaseController
 				$client["last"] = round($client["income_sum"] - $client["expense_sum"], 2);
 			}
 			array_multisort(array_column($clients, "last"), SORT_DESC, $clients);
-			$data = [];
 			foreach ($clients as $key => $item) {
 				if ($key >= 10) {
 					break;
