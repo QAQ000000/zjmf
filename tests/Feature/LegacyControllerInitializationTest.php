@@ -7,6 +7,7 @@ use App\Http\Controllers\Home\CertificationController;
 use App\Http\Controllers\Home\NewsController;
 use App\Http\Controllers\OpenApi\LoginController;
 use Illuminate\Http\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class LegacyControllerInitializationTest extends TestCase
@@ -83,5 +84,29 @@ class LegacyControllerInitializationTest extends TestCase
         $this->assertSame(home_system_lang(), $dictionary);
         $this->assertSame('使用%s : %s - User ID:%d 登录成功', $dictionary['User_home_login']);
         $this->assertNotEmpty($dictionary['User_home_reset_pass']);
+    }
+
+    public static function homeDictionaryConsumers(): array
+    {
+        return [
+            'withdrawal' => [\App\Http\Controllers\Home\UserAffiliateController::class, 'Aff_home_withdraw'],
+            'host remark' => [\App\Http\Controllers\Home\HostController::class, 'Host_home_postRemark'],
+            'ticket creation' => [\App\Http\Controllers\Home\TicketController::class, 'Ticket_home_createTicket'],
+            'profile save' => [\App\Http\Controllers\Home\UserController::class, 'User_home_update_userinfo_success'],
+            'cart with its own initializer' => [\App\Http\Controllers\Home\CartController::class, 'Cart_home_settle_success'],
+            'certification with its own initializer' => [CertificationController::class, 'Certification_home_personCertifiPost'],
+        ];
+    }
+
+    #[DataProvider('homeDictionaryConsumers')]
+    public function test_home_actions_receive_their_log_dictionary_before_they_run(string $class, string $key): void
+    {
+        $this->app->instance('request', Request::create('https://initialization.example.invalid/'));
+        $controller = new $class();
+
+        $this->assertIsArray($controller->lang);
+        $this->assertSame(home_system_lang(), $controller->lang);
+        $this->assertNotEmpty($controller->lang[$key]);
+        $this->assertArrayNotHasKey('Ur_admin_addupper', $controller->lang);
     }
 }

@@ -114,6 +114,7 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("activation", [App\Http\Controllers\Home\UserAffiliateController::class, 'activation']);
     Route::get("affindex", [App\Http\Controllers\Home\UserAffiliateController::class, 'affindex']);
     Route::get("useraffi_list", [App\Http\Controllers\Home\UserAffiliateController::class, 'useraffilist']);
+    Route::post("withdraw", [App\Http\Controllers\Home\UserAffiliateController::class, 'withdraw']);
     Route::any("withdrawrecord", [App\Http\Controllers\Home\UserAffiliateController::class, 'withdrawrecord']);
     Route::any("affbuyrecord", [App\Http\Controllers\Home\UserAffiliateController::class, 'affbuyrecord']);
     Route::get("certifi", [App\Http\Controllers\Home\CertificationController::class, 'Certifi']);
@@ -213,6 +214,7 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::post("contacts/save", [App\Http\Controllers\Home\ContactsController::class, 'save']);
     Route::delete("contacts/del", [App\Http\Controllers\Home\ContactsController::class, 'delete']);
     Route::get("user_logs", [App\Http\Controllers\Home\RecordLogController::class, 'getUserLogs']);
+    Route::get("user_logdcims", [App\Http\Controllers\Home\RecordLogController::class, 'getUserLogDcs']);
     Route::get("ticket/department", [App\Http\Controllers\Home\TicketController::class, 'getDepartmentList']);
     Route::get("ticket/get_custom", [App\Http\Controllers\Home\TicketController::class, 'getTicketCustom']);
     Route::get("ticket/ticket_page", [App\Http\Controllers\Home\TicketController::class, 'getOpenTicketPage']);

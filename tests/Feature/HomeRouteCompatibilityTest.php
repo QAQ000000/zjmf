@@ -54,6 +54,8 @@ class HomeRouteCompatibilityTest extends TestCase
         $this->prepareClient();
 
         foreach ([
+            ['POST', '/withdraw'],
+            ['GET', '/user_logdcims'],
             ['POST', '/host/remark'],
             ['DELETE', '/host/cate'],
             ['POST', '/host/renew'],
@@ -98,6 +100,15 @@ class HomeRouteCompatibilityTest extends TestCase
             $route = $routes->match(Request::create('/'.$path, $verb));
             $this->assertSame($controller.'@'.$action, $route->getActionName(), $verb.' '.$path);
             $this->assertContains($middleware, $route->getAction('middleware'));
+        }
+    }
+
+    public function test_get_withdraw_does_not_dispatch_a_financial_write(): void
+    {
+        $router = $this->app['router'];
+        foreach ([$router->getRoutes(), $router->getRoutes()->toCompiledRouteCollection($router, $this->app)] as $routes) {
+            $route = $routes->match(Request::create('/withdraw', 'GET'));
+            $this->assertNotSame(\App\Http\Controllers\Home\UserAffiliateController::class.'@withdraw', $route->getActionName());
         }
     }
 

@@ -164,7 +164,7 @@ class AffiliateController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "提现金额小于最低提现金额"]);
 			}
 			$data = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->find();
-			$balance = $data["balance"];
+			$balance = $data["balance"] ?? 0;
 			if ($balance <= 0 || $balance < $datas["num"]) {
 				return json(["status" => 400, "msg" => "Insufficient withdrawal balance"]);
 			}
@@ -186,9 +186,9 @@ class AffiliateController extends \cmf\controller\HomeBaseController
 					\App\Support\ThinkDbBridge::rollback();
 					return json(["status" => 400, "msg" => "Withdrawal failed"]);
 				}
-			} catch (\Exception $e) {
-				return json(["status" => 400, "msg" => $e->getMessage()]);
+			} catch (\Throwable $e) {
 				\App\Support\ThinkDbBridge::rollback();
+				return json(["status" => 400, "msg" => $e->getMessage()]);
 			}
 		}
 	}

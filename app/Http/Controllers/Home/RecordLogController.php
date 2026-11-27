@@ -36,13 +36,12 @@ class RecordLogController extends CommonController
 		$param = $request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sorting = $param["sorting"] ?? "DESC";
 		$fun = function (\think\db\Query $query) use($uid, $param) {
 			$query->where("uid", $uid);
 			$query->where("type", "neq", 1);
-			$query->where("usertype", "Client");
-			$query->whereOr("usertype", "Sub-Account");
+			$query->whereIn("usertype", ["Client", "Sub-Account"]);
 			if (!empty($param["search_time"])) {
 				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
 				$end_time = strtotime("+1 days", $start_time);
@@ -157,17 +156,23 @@ class RecordLogController extends CommonController
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$hostId = intval($param["id"] ?? $param["hid"] ?? 0);
+		if ($hostId <= 0) {
+			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$page = ($param["page"] ?? 1) >= 1 ? intval($param["page"] ?? 1) : 1;
+		$limit = ($param["limit"] ?? 20) >= 1 ? intval($param["limit"] ?? 20) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sorting = $param["sorting"] ?? "DESC";
-		$fun = function (\think\db\Query $query) use($uid, $param) {
+		$fun = function (\think\db\Query $query) use($uid, $hostId) {
 			$query->where("uid", $uid);
-			$query->where("activeid", $uid);
-			$query->where("usertype", "Client");
 			$query->where("type", 2);
-			$query->where("type_data_id", $param["id"]);
-			$query->whereOr("usertype", "Sub-Account");
+			$query->where("type_data_id", $hostId);
+			$query->where(function (\think\db\Query $actors) use($uid) {
+				$actors->where(function (\think\db\Query $client) use($uid) {
+					$client->where("usertype", "Client")->where("activeid", $uid);
+				})->whereOr("usertype", "Sub-Account");
+			});
 		};
 		$logs = \App\Support\ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description,uid,user,port")->where($fun)->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["keywords"])) {

@@ -35,15 +35,21 @@ function getModal (action, title, text, data, callback) {
 
     $('#customModal').modal('show')
     $('#customBody').html(content)
-    $(document).on('click', '#customSureBtn', function () {
+    $(document).off('click.zjmfCustomModal', '#customSureBtn').on('click.zjmfCustomModal', '#customSureBtn', function () {
+        let _this = $(this)
+        if (_this.data('zjmfCustomModalSubmitting')) return;
         if (data && !$('#customBody').find('form').eq(0).serialize()) {
             data = data;
         } else {
             data = $('#customBody').find('form').eq(0).serialize();
         }
 
-        let _this = $(this)
         let text = $(this).text()
+        _this.data('zjmfCustomModalSubmitting', true).prop('disabled', true);
+        let succeeded = false;
+        function release() {
+            _this.html(text).prop('disabled', false).removeData('zjmfCustomModalSubmitting');
+        }
         if ($(this).find('.bx-loader').length < 1) {
             $(this).prepend('<i class="bx bx-loader bx-spin font-size-16 align-middle mr-2"></i>')
         }
@@ -57,10 +63,12 @@ function getModal (action, title, text, data, callback) {
             },
             success: function (data) {
                 _this.html(text);
-                if (data.status == '200') {
+                if (data && data.status == '200') {
+                    succeeded = true;
                     toastr.success(data.msg);
                     //layer.closeAll();
                     setTimeout(function () {
+                        release();
                         if (action == 'modify_password') {
                             location.href = setting_web_url + 'login';
                         } else if (callback) {
@@ -71,11 +79,14 @@ function getModal (action, title, text, data, callback) {
                         }
                     }, 2000);
                 } else {
-                    toastr.error(data.msg);
+                    toastr.error(data && data.msg || '请求失败，请稍后重试');
                 }
             },
-            error: function () {
-                _this.html(text);
+            error: function (xhr) {
+                toastr.error(xhr && xhr.responseJSON && xhr.responseJSON.msg || '请求失败，请稍后重试');
+            },
+            complete: function () {
+                if (!succeeded) release();
             }
         });
     });

@@ -95,6 +95,6 @@
 		,Login_allow_second_verify = '{$Login.allow_second_verify}'
 		,Login_second_verify_action_home = {:json_encode($Login.second_verify_action_home)};
 </script>
-<script src="/themes/clientarea/default/assets/js/modal.js?v={$Ver}"></script>
+<script src="/themes/clientarea/default/assets/js/modal.js?v={$Ver}&amp;compat=35dab45b3d0a"></script>
 
 

@@ -199,7 +199,7 @@ class UserAffiliateController extends CommonController
 				return jsons(["status" => 400, "msg" => "提现金额小于最低提现金额"]);
 			}
 			$data = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->find();
-			$balance = $data["balance"];
+			$balance = $data["balance"] ?? 0;
 			if ($balance <= 0 || $balance < $datas["num"]) {
 				return jsons(["status" => 400, "msg" => "可以提现余额不足"]);
 			}
@@ -221,9 +221,9 @@ class UserAffiliateController extends CommonController
 					\App\Support\ThinkDbBridge::rollback();
 					return jsons(["status" => 400, "msg" => "提现失败"]);
 				}
-			} catch (\Exception $e) {
-				return jsons(["status" => 400, "msg" => $e->getMessage()]);
+			} catch (\Throwable $e) {
 				\App\Support\ThinkDbBridge::rollback();
+				return jsons(["status" => 400, "msg" => $e->getMessage()]);
 			}
 		}
 	}

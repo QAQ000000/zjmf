@@ -1,7 +1,9 @@
 <?php
 
-// HTTP method prefixes from the original TP5 Home controller routes.
+// Confirmed frontend calls and HTTP method prefixes from the TP5 Home routes.
 return [
+    'POST withdraw' => ['POST', 'withdraw', App\Http\Controllers\Home\UserAffiliateController::class, 'withdraw', 'zjmf.check'],
+    'GET user_logdcims' => ['GET', 'user_logdcims', App\Http\Controllers\Home\RecordLogController::class, 'getUserLogDcs', 'zjmf.check'],
     'GET host/upgradehost' => ['GET', 'host/upgradehost', App\Http\Controllers\Home\HostController::class, 'getUpgradeHost', 'zjmf.check'],
     'GET host/list' => ['GET', 'host/list', App\Http\Controllers\Home\HostController::class, 'getList', 'zjmf.check'],
     'POST host/remark' => ['POST', 'host/remark', App\Http\Controllers\Home\HostController::class, 'postRemark', 'zjmf.check'],

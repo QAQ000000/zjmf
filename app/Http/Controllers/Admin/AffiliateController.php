@@ -187,31 +187,35 @@ class AffiliateController extends GetUserController
 	public function useraffibalance()
 	{
 		if ($this->request->isPost()) {
-			$id = $this->request->uid;
+			$id = $this->request->param("uid/d", 0);
 			$param = $this->request->param();
-			if ($param["withdrawn"]) {
-				$data["withdrawn"] = isset($param["withdrawn"]) ? floatval($param["withdrawn"]) : 0;
+			$data = [];
+			if (isset($param["withdrawn"]) && $param["withdrawn"] !== "") {
+				$data["withdrawn"] = floatval($param["withdrawn"]);
 			}
-			if ($param["balance"]) {
-				$data["balance"] = isset($param["balance"]) ? intval($param["balance"]) : 0;
+			if (isset($param["balance"]) && $param["balance"] !== "") {
+				$data["balance"] = intval($param["balance"]);
 			}
 			$desc = "";
 			$spg = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->find();
-			if ($spg["withdrawn"] != $param["withdrawn"]) {
-				$desc .= " 已提现佣金" . $spg["withdrawn"] . "改为" . $param["withdrawn"];
+			if (empty($spg)) {
+				return jsonrule(["status" => 400, "msg" => lang("USER_NOT")]);
 			}
-			if ($spg["balance"] != $param["balance"]) {
-				$desc .= " 可提现佣金" . $spg["balance"] . "改为" . $param["balance"];
+			if (array_key_exists("withdrawn", $data) && $spg["withdrawn"] != $data["withdrawn"]) {
+				$desc .= " 已提现佣金" . $spg["withdrawn"] . "改为" . $data["withdrawn"];
+			}
+			if (array_key_exists("balance", $data) && $spg["balance"] != $data["balance"]) {
+				$desc .= " 可提现佣金" . $spg["balance"] . "改为" . $data["balance"];
 			}
 			if (!empty($data)) {
 				\App\Support\ThinkDbBridge::startTrans();
 				try {
 					\App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->update($data);
-					active_log_final(sprintf($this->lang["Aff_admin_useraffibalance"], $spg["id"], $desc), $param["uid"]);
+					active_log_final(sprintf($this->lang["Aff_admin_useraffibalance"], $spg["id"], $desc), $id);
 					\App\Support\ThinkDbBridge::commit();
-				} catch (\Exception $e) {
-					return jsons(["status" => 400, "msg" => $e->getMessage()]);
+				} catch (\Throwable $e) {
 					\App\Support\ThinkDbBridge::rollback();
+					return jsons(["status" => 400, "msg" => $e->getMessage()]);
 				}
 			}
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
@@ -845,9 +849,9 @@ class AffiliateController extends GetUserController
 						$desc .= " 已提现变化" . $affi["withdrawn"] . "改为" . bcadd($affi["withdrawn"], $aw["num"], 2);
 						active_log_final(sprintf($this->lang["Aff_admin_withdrawsh"], $param["id"], $aw["uid"], $desc), $aw["uid"]);
 						\App\Support\ThinkDbBridge::commit();
-					} catch (\Exception $e) {
-						return jsons(["status" => 400, "msg" => $e->getMessage()]);
+					} catch (\Throwable $e) {
 						\App\Support\ThinkDbBridge::rollback();
+						return jsons(["status" => 400, "msg" => $e->getMessage()]);
 					}
 				} elseif ($status == 3) {
 					$rows = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->where("id", $param["id"])->update(["status" => 3, "reason" => $param["reason"], "admin_id" => $sessionAdminId, "update_time" => time()]);
