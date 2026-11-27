@@ -43,7 +43,7 @@ class ReportsController extends AdminBaseController
 				$data[] = $data_temp;
 			}
 		}
-		$return_year_count = [];
+		$return_year_count = ["year_count" => [], "year_count_num" => 0];
 		foreach ($data as $d_item) {
 			if ($d_item["is_default_currency"] === 1) {
 				$return_year_count["year_count"] = $d_item["year_count"];
@@ -84,7 +84,7 @@ class ReportsController extends AdminBaseController
 				$data[] = $data_temp;
 			}
 		}
-		$return_year_count = [];
+		$return_year_count = ["all" => ["income" => 0, "expenses" => 0, "last" => 0, "currency_code" => "", "currency_prefix" => ""], "chart" => ["years" => [], "list" => []]];
 		foreach ($data as $d_item) {
 			if ($d_item["is_default_currency"] === 1) {
 				$return_year_count["all"] = $d_item["all"];

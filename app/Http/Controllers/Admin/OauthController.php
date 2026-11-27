@@ -35,7 +35,7 @@ class OauthController extends AdminBaseController
 		$oauth = array_merge($oauth, $oauth2);
 		$plugins = [];
 		if (empty($oauth)) {
-			return $plugins;
+			return jsonrule(["data" => [], "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 		}
 		$list = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules])->order("order", "asc")->select();
 		foreach ($list as $plugin) {
@@ -63,6 +63,7 @@ class OauthController extends AdminBaseController
 			$plugins[$pluginDir]["url"] = $meta["logo_url"];
 		}
 		$i = 0;
+		$pluginsa = [];
 		foreach ($plugins as $k => $v) {
 			if (!file_exists(WEB_ROOT . "plugins/oauth/{$v["dirName"]}")) {
 				unset($plugins[$k]);
@@ -84,6 +85,9 @@ class OauthController extends AdminBaseController
 			unset($plugins[$k]["url"]);
 			unset($plugins[$k]["logo_url"]);
 			unset($plugins[$k]["config"]);
+		}
+		if (empty($pluginsa)) {
+			return jsonrule(["data" => [], "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 		}
 		try {
 			$result_data = (new \app\admin\model\PluginModel())->getNewVersion();
@@ -173,6 +177,7 @@ class OauthController extends AdminBaseController
 	 */
 	public function config(\think\Request $request)
 	{
+		$plugins = [];
 		$pluginDbAll = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules])->select();
 		foreach ($pluginDbAll as $pluginDbk => $pluginDb) {
 			if ($pluginDb) {
@@ -196,7 +201,7 @@ class OauthController extends AdminBaseController
 				$plugins[$pluginDbk]["config"][$k]["desc"] = $v["desc"];
 			}
 		}
-		return jsonrule(["data" => $plugins, "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		return jsonrule(["data" => array_values($plugins), "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	/**
 	 * @title 保存三方登录接口参数

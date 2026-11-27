@@ -479,6 +479,7 @@ class ConfigMessageController extends AdminBaseController
 			$data["sms_operator_global"] = $sms_operator;
 		}
 		$sms_operator_cn1 = $this->sms_operator_cn1();
+		$sms_operator_cn = [];
 		foreach ($sms_operator_cn1 as $sms_type) {
 			$sms_type_name = array_column($sms_type["sms_type"], "name");
 			unset($sms_type["sms_type"]);
@@ -492,7 +493,7 @@ class ConfigMessageController extends AdminBaseController
 		}
 		$data["allowedSmsOperator"] = $sms_operator_cn;
 		if (empty($sms_operator)) {
-			$sms_operator = $sms_operator_cn[0]["label"];
+			$sms_operator = $sms_operator_cn[0]["label"] ?? "";
 		}
 		$select_temps = \App\Support\ThinkDbBridge::name("message_template_link")->where("sms_operator", $sms_operator)->where("range_type", $range_type)->select()->toArray();
 		$select_temps_filter = [];
@@ -621,6 +622,7 @@ class ConfigMessageController extends AdminBaseController
 			$select_temps_filter[$k] = $select_temp;
 		}
 		$templates = \App\Support\ThinkDbBridge::name("message_template")->field("id,title as temp")->where("sms_operator", $sms_operator)->where("range_type", $range_type)->select()->toArray();
+		$templatesfilter = [];
 		foreach ($templates as $key => $template) {
 			$templatesfilter[$key] = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;

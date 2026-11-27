@@ -48,6 +48,7 @@ class ReportController extends AdminBaseController
 		}
 		$this->return_array_param = 1;
 		$show_modules = $this->getSystemInfoModulesList();
+		$system["modules"] = [];
 		if ($show_modules) {
 			foreach ($show_modules as $item) {
 				if ($item["name"] && $item["desc"]) {
