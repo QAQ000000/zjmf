@@ -783,6 +783,9 @@ class Dcim
 				$result["msg"] = "产品为机柜租用，不支持该操作";
 			}
 		}
+		if (!$is_common && $result["status"] == 200 && !empty($result["data"]["url"])) {
+			$result["data"]["host_token"] = aesPasswordEncode(cmf_decrypt($product["password"]));
+		}
 		if ($this->is_admin && $result["status"] != 200) {
 			$result["msg"] = $this->log_prefix_error . $result["msg"];
 		}

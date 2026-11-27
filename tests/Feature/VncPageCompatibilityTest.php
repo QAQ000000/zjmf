@@ -86,6 +86,65 @@ class VncPageCompatibilityTest extends TestCase
         $this->assertSame(['url' => $url, 'password' => $password], $this->consoleArguments($html));
     }
 
+    public static function hostPasswordPages(): array
+    {
+        return [
+            'client console' => ['/dcim/novnc', false],
+            'admin console' => ['/admin/dcim/novnc', true],
+        ];
+    }
+
+    #[DataProvider('hostPasswordPages')]
+    public function test_console_buttons_paste_the_decrypted_host_password_without_breaking_the_script(string $path, bool $admin): void
+    {
+        $url = 'wss://console.example.invalid/websockify';
+        $hostPassword = 'Host\'"\\</script><script>unwanted()</script>&+';
+        $html = $this->page($path, $admin, $url, 'Synthetic-VNC-password', [
+            'host_token' => aesPasswordEncode($hostPassword), 'pass' => 'Untrusted-query-password',
+        ]);
+
+        $this->assertConsoleButton($html, 'paste', true);
+        $this->assertConsoleButton($html, 'pastePassword', true);
+        $this->assertStringNotContainsString('<script>unwanted()', $html);
+        $result = $this->consoleScriptResult($html, [
+            'click' => '#pastePassword',
+            'href' => 'http://synthetic.example.invalid'.$path.'?pass=Untrusted-query-password',
+        ]);
+
+        $this->assertSame(['url' => $url, 'password' => 'Synthetic-VNC-password'], $result['connection']);
+        $this->assertTypedText($hostPassword, $result['keys']);
+        $this->assertSame(1, $result['focusCount']);
+        $this->assertSame(0, $result['promptCount']);
+    }
+
+    #[DataProvider('pages')]
+    public function test_console_without_a_host_password_keeps_only_the_clipboard_button(string $path, bool $admin): void
+    {
+        // An encrypted empty password must not turn the password button back on.
+        foreach ([[], ['host_token' => aesPasswordEncode('')]] as $parameters) {
+            $html = $this->page($path, $admin, 'wss://console.example.invalid/websockify', 'Synthetic-password', $parameters);
+
+            $this->assertConsoleButton($html, 'paste', true);
+            $this->assertConsoleButton($html, 'pastePassword', false);
+        }
+    }
+
+    public function test_clipboard_button_sends_text_and_ignores_cancelled_or_empty_prompts(): void
+    {
+        $html = $this->page('/dcim/novnc', false, 'wss://console.example.invalid/websockify', 'Synthetic-password');
+        $this->assertConsoleButton($html, 'paste', true);
+
+        foreach (['Synthetic text !+"\\', null, ''] as $prompt) {
+            $result = $this->consoleScriptResult($html, ['click' => '#paste', 'prompt' => $prompt]);
+
+            $this->assertSame(1, $result['promptCount']);
+            $this->assertTypedText($prompt ?? '', $result['keys']);
+            if ($prompt === null || $prompt === '') {
+                $this->assertSame([], $result['keys']);
+            }
+        }
+    }
+
     #[DataProvider('pages')]
     public function test_base64_plus_characters_survive_the_http_query_decode(string $path, bool $admin): void
     {
@@ -261,7 +320,7 @@ class VncPageCompatibilityTest extends TestCase
         }
     }
 
-    private function page(string $path, bool $admin, string $url, string $password): string
+    private function page(string $path, bool $admin, string $url, string $password, array $parameters = []): string
     {
         if ($admin) {
             $this->withSession(['ADMIN_ID' => 1]);
@@ -269,13 +328,49 @@ class VncPageCompatibilityTest extends TestCase
         // The real URL producer percent-encodes Base64 before putting it in a query.
         return $this->get($path.'?'.http_build_query([
             'url' => base64_encode($url), 'password' => $password, 'id' => '71', 'type' => 'dcim',
-        ]))->assertOk()->getContent();
+        ] + $parameters))->assertOk()->getContent();
     }
 
     private function consoleArguments(string $html): array
     {
-        $process = new Process(['node', base_path('tests/Fixtures/vnc_page_script.cjs')]);
+        return $this->consoleScriptResult($html);
+    }
+
+    private function consoleScriptResult(string $html, array $options = []): array
+    {
+        $process = new Process([
+            'node', base_path('tests/Fixtures/vnc_page_script.cjs'), json_encode($options, JSON_THROW_ON_ERROR),
+        ]);
         $process->setInput($html)->mustRun();
         return json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function assertConsoleButton(string $html, string $id, bool $visible): void
+    {
+        $document = new \DOMDocument();
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $buttons = (new \DOMXPath($document))->query('//*[@id="'.$id.'"]');
+        $this->assertCount($visible ? 1 : 0, $buttons, 'Unexpected visibility for #'.$id);
+    }
+
+    private function assertTypedText(string $expected, array $keys): void
+    {
+        $pressed = [];
+        $released = [];
+        foreach ($keys as $key) {
+            // Shift is a modifier; all other events must match the text exactly,
+            // including the absence of an automatically appended Enter key.
+            if ($key['keysym'] === 0xffe1) {
+                continue;
+            }
+            if ($key['down']) {
+                $pressed[] = $key['keysym'];
+            } else {
+                $released[] = $key['keysym'];
+            }
+        }
+        $expectedKeysyms = array_map('ord', str_split($expected));
+        $this->assertSame($expectedKeysyms, $pressed);
+        $this->assertSame($expectedKeysyms, $released);
     }
 }

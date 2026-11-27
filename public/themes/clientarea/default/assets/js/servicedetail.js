@@ -887,7 +887,7 @@ function dcim_service_module_button (_this, id) {
               _this.removeData('submit')
               if (res.status == 200) {
                 //toastr.success(res.msg)
-                window.open(setting_web_url + "/dcim/novnc?password=" + res.data.password + "&url=" + res.data.url + '&id=' + id + '&type=dcim', '_blank', 'width=1280,height=680,menubar=no,toolbar=no');
+                window.open(setting_web_url + "/dcim/novnc?password=" + res.data.password + "&url=" + res.data.url + '&id=' + id + '&type=dcim&host_token=' + encodeURIComponent(res.data.host_token || ''), '_blank', 'width=1280,height=680,menubar=no,toolbar=no');
                 refreashPowerStatusCycle(id)
               } else {
                 toastr.error(res.msg)

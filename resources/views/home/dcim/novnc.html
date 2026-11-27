@@ -162,6 +162,8 @@
         
         const password = {:json_encode($password ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)}; //readQueryVariable('password', get_cookie("vnc_user") ? get_cookie("vnc_user") : getSearch() );
         
+        const hostPassword = {:json_encode((string) ($host_token ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)};
+
         let url;
         // When this function is called we have
         // successfully connected to a server
@@ -280,15 +282,18 @@
         })
 
         $('#paste').click(function(){
+            var text = prompt("输入要发送到控制台的文本,(这不会发送回车键)");
+            if (!text) {
+                return false;
+            }
             rfb.focus();
-            var t = prompt("输入要发送到控制台的文本,(这不会发送回车键)").split('');
-            paste(rfb, t);
+            paste(rfb, text.split(''));
             return false;
         })
 
         $('#pastePassword').click(function(){
             rfb.focus();
-            paste(rfb, readQueryVariable('pass', '').split(''));
+            paste(rfb, hostPassword.split(''));
         })
 
         $(document).on('click', '.confirm_post', function(){
@@ -355,8 +360,10 @@
     <div id="top_bar">
         <!-- <div id="restart_vnc">强制刷新vnc</div> -->
         <div id="status">Loading</div>
-        <!-- <div id="pastePassword">粘贴密码</div>
-        <div id="paste">剪切板</div> -->
+        {if !empty($host_token)}
+        <div id="pastePassword">粘贴密码</div>
+        {/if}
+        <div id="paste">剪切板</div>
         <div id="sendCtrlAltDelButton">Send CtrlAltDel</div>
     </div>
     <div id="screen">
