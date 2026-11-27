@@ -69,7 +69,9 @@ class View
         if ($template === '') {
             return null;
         }
-        if (is_file($template)) {
+        // TP5 resolves extensionless names such as /contract inside the theme.
+        // Only explicit filenames should be probed before resolving that name.
+        if (pathinfo($template, PATHINFO_EXTENSION) !== '' && is_file($template)) {
             return $template;
         }
 
