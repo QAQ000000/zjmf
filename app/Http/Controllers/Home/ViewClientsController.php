@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\ClientHostDetails;
+use App\Services\Logic\HostHeaderUpstream;
+
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "clientarea");
 defined("VIEW_TEMPLATE_WEBSITE") || define("VIEW_TEMPLATE_WEBSITE", true);
 defined("VIEW_TEMPLATE_RETURN_ARRAY") || define("VIEW_TEMPLATE_RETURN_ARRAY", true);
@@ -1651,16 +1654,34 @@ class ViewClientsController extends ViewBaseController
 	public function servicedetail(\think\Request $request)
 	{
 		$param = $request->param();
-		$request->host_id = $request->id;
-		$request->hostid = $request->id;
-		$action = $param["action"];
+		$hostId = ClientHostDetails::positiveId($param["id"] ?? null);
+		$uid = (int) $request->uid;
+		if (!ClientHostDetails::canView($request) || !ClientHostDetails::stillOwned($hostId, $uid)) {
+			return redirect("/service");
+		}
+		$request->host_id = $hostId;
+		$request->hostid = $hostId;
+		$request->tplcloud = true;
+		$action = $param["action"] ?? "";
+		$isNat = $action === "nat" && $request->isGet();
+		if ($isNat) {
+			$request->nat = true;
+		}
 		$Host = controller("Host");
+		$getHeader = $Host->getHeader($request);
+		if ($getHeader instanceof \Illuminate\Http\JsonResponse) {
+			$getHeader = $getHeader->getData(true);
+		}
+		if (($getHeader["status"] ?? 0) != 200) {
+			return redirect("/service");
+		}
+		$data = [];
 		$Upgrade = controller("Upgrade");
 		$RecordLog = controller("RecordLog");
-		$regdate = \App\Support\ThinkDbBridge::name("host")->where("id", $request->id)->value("regdate");
-		$tpl = (new \app\common\logic\Contract())->getHostContract($request->id);
+		$regdate = $getHeader["data"]["host_data"]["regdate"];
+		$tpl = (new \app\common\logic\Contract())->getHostContract($hostId);
 		if (!empty($tpl) && configuration("contract_open") == 1) {
-			$has_contract = \App\Support\ThinkDbBridge::name("contract_pdf")->where("host_id", $request->id)->where("contract_id", $tpl["id"])->order("id", "desc")->find();
+			$has_contract = \App\Support\ThinkDbBridge::name("contract_pdf")->where("host_id", $hostId)->where("contract_id", $tpl["id"])->order("id", "desc")->find();
 			if (!empty($has_contract)) {
 				$data["ForceContract"]["has_contract"] = true;
 			}
@@ -1674,14 +1695,10 @@ class ViewClientsController extends ViewBaseController
 				$data["ForceContract"]["regdated"] = false;
 			}
 		}
-		$request->tplcloud = true;
-		if ($action == "nat" && $request->isGet()) {
-			$request->nat = true;
-			$data["Detail"] = $Host->getHeader($request)["data"];
-			echo $this->view("servicedetail/nat", $data, ["autoinclude" => false]);
-			exit;
+		if ($isNat) {
+			$data["Detail"] = $getHeader["data"];
+			return $this->view("servicedetail/nat", $data, ["autoinclude" => false]);
 		}
-		$getHeader = $Host->getHeader($request);
 		if ($request->isPost()) {
 			if ($action == "cancel") {
 				$result = $Host->postCancel($request);
@@ -1818,13 +1835,15 @@ class ViewClientsController extends ViewBaseController
 				$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
 				$sort = $param["sort"] ?? "DESC";
 				$getHostRecharge = $Host->getHostRecharge();
+				if (($getHostRecharge["status"] ?? 0) != 200) {
+					return redirect("/service");
+				}
 				$data["HostRecharge"] = $getHostRecharge["data"]["invoices"];
 				$data["Currency"] = $getHostRecharge["data"]["currency"];
 				$data["Total"] = $getHostRecharge["data"]["count"];
 				$data["Pages"] = $this->ajaxPages($getHostRecharge["data"]["invoices"], $limit, $page, $getHostRecharge["data"]["count"]);
 				$data["Limit"] = $limit;
-				echo $this->view("servicedetail/servicedetail-billing", $data, ["autoinclude" => false]);
-				exit;
+				return $this->view("servicedetail/servicedetail-billing", $data, ["autoinclude" => false]);
 			} elseif ($action == "upgrade_page") {
 				$Host->request->hid = $request->id;
 				$upgradeProduct = $Upgrade->upgradeProduct();
@@ -1847,18 +1866,13 @@ class ViewClientsController extends ViewBaseController
 			} elseif ($action == "flowpacket") {
 				$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
 				$limit = 10;
-				$flowpacket = $getHeader["data"]["dcim"]["flowpacket"];
+				$flowpacket = HostHeaderUpstream::arraySection($getHeader["data"]["dcim"]["flowpacket"] ?? null);
 				$data["Flowpacket"] = array_slice($flowpacket, ($page - 1) * $limit, $limit);
 				$data["Total"] = count($flowpacket);
 				$data["Pages"] = $this->ajaxPages($data["Flowpacket"], $limit, $page, $data["Total"]);
 				$data["Limit"] = $limit;
-				echo $this->view("includes/orderflow", $data, ["autoinclude" => false]);
-				exit;
+				return $this->view("includes/orderflow", $data, ["autoinclude" => false]);
 			}
-		}
-		if ($getHeader["status"] != 200) {
-			header("Location: /service");
-			exit;
 		}
 		$getCancel = $Host->getCancel($request);
 		$Host->request->hostid = $request->id;
@@ -1924,359 +1938,133 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function pay(\think\Request $request)
 	{
-		$param = $request->param();
-		$action = $param["action"];
-		$Pay = controller("Pay");
-		$data = [];
-		if ($action == "recharge") {
-			$result = $Pay->recharge($request);
+		$action = $request->param("action");
+		$pay = controller("Pay");
+		if ($action === "recharge") {
+			$result = $pay->recharge();
 			if ($result["status"] == 200) {
-				$data["SuccessMsg"] = $result["msg"];
-				$invoiceid = $result["data"]["invoice_id"];
-				$request->invoiceid = $invoiceid;
-				$pay_data = $Pay->startPay($request);
-				if ($pay_data["status"] == 200) {
-					$data["Pay"] = $pay_data["data"];
-					$data["Action"] = "recharge";
-					echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-					exit;
-				} else {
-					if ($param["beforeCheck"]) {
-						return jsons($pay_data);
-					}
-					$data["ErrorMsg"] = $pay_data["msg"];
+				$request->invoiceid = $result["data"]["invoice_id"];
+				$request->flag = false;
+				$payment = $pay->startPay($request);
+				if ($payment["status"] == 200) {
+					return $this->renderPaymentFragment(["Action" => "recharge", "SuccessMsg" => $result["msg"], "Pay" => $payment["data"]]);
 				}
-			} else {
-				if ($param["beforeCheck"]) {
-					return jsons($result);
-				}
-				$data["ErrorMsg"] = $result["msg"];
+				$result = $payment;
 			}
-		} elseif ($action == "billing") {
-			$uid = $request->uid;
-			$invoiceid = $request->invoiceid;
-			$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->find();
-			if (empty($invoice["id"])) {
-				$data["ErrorMsg"] = "账单ID不存在!";
-				echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-				exit;
+			return $request->param("beforeCheck") ? jsons($result) : $this->renderPaymentFragment(["ErrorMsg" => $result["msg"]]);
+		}
+
+		if ($action !== "billing" || !$pay->canUseTemplateInvoice($request)) {
+			return $this->renderPaymentFragment(["ErrorMsg" => "账单未找到或不可支付"]);
+		}
+
+		$uid = (int) $request->uid;
+		$invoice = $pay->templateInvoice($uid, $request->param("invoiceid"));
+		if (!$invoice) {
+			return $this->renderPaymentFragment(["ErrorMsg" => "账单ID不存在!"]);
+		}
+
+		$invoiceId = (int) $invoice["id"];
+		$request->invoiceid = $invoiceId;
+		$request->id = $invoiceId;
+		$billing = controller("UserInvoice")->getInvoicesDetail();
+		if (($billing["status"] ?? 0) != 200) {
+			return $this->renderPaymentFragment(["ErrorMsg" => $billing["msg"] ?? "账单不存在"]);
+		}
+		$data = ["ViewBilling" => $billing["data"], "ReturnUrl" => $invoice["url"] ?: ""];
+		if ($invoice["status"] === "Paid") {
+			$data["Pay"] = ["PayStatus" => "Paid", "invoiceid" => $invoiceId];
+			return $this->renderPaymentFragment($data);
+		}
+		if (!$pay->isTemplateInvoicePayable($invoice)) {
+			$data["ErrorMsg"] = "账单未找到或不可支付";
+			return $this->renderPaymentFragment($data);
+		}
+
+		$choices = $pay->creditPageData($invoice, $uid);
+		$currency = $choices["currency"];
+		$recharge = $invoice["type"] === "recharge";
+		$data["Action"] = $recharge ? "recharge" : "billing";
+		$requestedLimit = $request->param("use_credit_limit");
+		$confirmed = in_array($request->param("pay"), [true, 1, "1", "true"], true);
+		$canUseLimit = false;
+		if (!in_array($invoice["type"], ["credit_limit", "recharge"], true)) {
+			$data["paymt"] = $pay->creditLimitPageData($invoice, $uid);
+			$canUseLimit = $invoice["use_credit_limit"] == 1 && $data["paymt"]["is_open_credit_limit"]
+				&& $invoice["subtotal"] <= $data["paymt"]["credit_limit_balance"];
+		}
+		if ($canUseLimit && ($requestedLimit === null || $requestedLimit == 1)) {
+			$data["Pay"] = [
+				"use_credit_limit" => 1, "invoiceid" => $invoiceId,
+				"credit_limit_balance" => $data["paymt"]["credit_limit_balance"],
+				"total" => $invoice["subtotal"],
+				"total_desc" => ($currency["prefix"] ?? "") . $invoice["subtotal"] . ($currency["suffix"] ?? ""),
+				"deduction" => $invoice["subtotal"],
+			];
+			if ($confirmed && $requestedLimit == 1) {
+				$this->applyTemplatePaymentResult($data, $pay->applyCreditLimit($request, true));
 			}
-			if ($invoice["type"] != "recharge") {
-				$user_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $invoice["uid"])->value("credit");
-				if ($user_credit > 0) {
-					if ($user_credit > 0 && $invoice["subtotal"] == $invoice["total"] && $param["use_credit"] == 1) {
-						$paid_invoice_credit = $user_credit + $invoice["credit"] + $invoice["subtotal"] - $invoice["total"];
-						$paid_invoice_total = bcsub($invoice["subtotal"], $paid_invoice_credit, 2);
-						$invoice["total"] = $paid_invoice_total;
-					} else {
-						if ($param["use_credit"] == 0 && isset($param["use_credit"])) {
-							$invoice["total"] = $invoice["subtotal"];
-						}
-					}
-				}
-				hook("check_divert_invoice", ["invoice_id" => $invoiceid]);
-				$newinvoiceid = $Pay->invoicesidCreateTmp($invoice);
-				try {
-					if (!empty($newinvoiceid) && $newinvoiceid != $invoiceid) {
-						\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->update(["invoice_id" => $newinvoiceid]);
-						\App\Support\ThinkDbBridge::name("orders")->where("invoiceid", $invoiceid)->update(["invoiceid" => $newinvoiceid]);
-						\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["id" => $newinvoiceid]);
-						hook("product_divert_upgrade", ["id" => $invoiceid, "new_id" => $newinvoiceid]);
-						$invoice["id"] = $newinvoiceid;
-						$invoiceid = $newinvoiceid;
-					}
-				} catch (\Exception $exception) {
-					$data["ErrorMsg"] = $exception->getMessage();
-				}
-				$request->invoiceid = $invoiceid;
-				if ($invoice["subtotal"] != $invoice["total"]) {
-					$invoice["total"] = $invoice["subtotal"];
-					\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["total" => $invoice["subtotal"]]);
-				}
-			}
-			$data["ReturnUrl"] = $invoice["url"] ?: "";
-			$request->id = $invoiceid;
-			$UserInvoice = controller("UserInvoice");
-			$getInvoicesDetail = $UserInvoice->getInvoicesDetail();
-			$data["ViewBilling"] = $getInvoicesDetail["data"];
-			if ("Paid" == $data["ViewBilling"]["detail"]["status"]) {
-				$data["Pay"]["PayStatus"] = "Paid";
-				echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-				exit;
-			}
-			if ($invoice["type"] == "recharge") {
-				$data["Action"] = "recharge";
-				$pay_data = $Pay->startPay($request);
-				if ($pay_data["status"] == 200) {
-					$data["Pay"] = $pay_data["data"];
-					echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-					exit;
-				} else {
-					$data["ErrorMsg"] = $pay_data["msg"];
-				}
-			} else {
-				$client = \App\Support\ThinkDbBridge::name("clients")->field("credit,credit_limit,is_open_credit_limit,currency")->where("id", $uid)->find();
-				$credit = $client["credit"];
-				$subtotal = $invoice["subtotal"];
-				$total = $invoice["total"];
-				if ($invoice["type"] != "credit_limit") {
-					$data["Action"] = "billing";
-					$client["is_open_credit_limit"] = configuration("credit_limit") == 1 ? $client["is_open_credit_limit"] : 0;
-					$client["amount_to_be_settled"] = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->sum("total");
-					$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $uid)->sum("total");
-					$client["credit_limit_used"] = round($client["amount_to_be_settled"] + $unpaid, 2);
-					$client["credit_limit_balance"] = round($client["credit_limit"] - $client["credit_limit_used"] > 0 ? $client["credit_limit"] - $client["credit_limit_used"] : 0, 2);
-					$paymt["is_open_credit_limit"] = $client["is_open_credit_limit"];
-					$paymt["credit_limit_balance"] = $client["credit_limit_balance"];
-					$paymt["subtotal"] = $subtotal;
-					$paymt["is_open_shd_credit_limit"] = configuration("shd_credit_limit");
-					$data["paymt"] = $paymt;
-					if (!empty($client["is_open_credit_limit"]) && $subtotal <= $client["credit_limit_balance"] && 1 == $invoice["use_credit_limit"]) {
-						if (!is_null($param["use_credit_limit"])) {
-							if ($param["use_credit_limit"] == 1) {
-								$data["Pay"]["use_credit_limit"] = 1;
-								$apply_limit_credit = $Pay->applyCreditLimit($request);
-								if ($apply_limit_credit["status"] == 1001) {
-									$data["Pay"]["PayStatus"] = "Paid";
-								} else {
-									$data["ErrorMsg"] = $apply_limit_credit["msg"];
-								}
-								echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-								exit;
-							}
-						} else {
-							$currency = \App\Support\ThinkDbBridge::name("currencies")->field("prefix,suffix")->where("id", $client["currency"])->find();
-							$data["Pay"]["use_credit_limit"] = 1;
-							$data["Pay"]["total"] = $subtotal;
-							$data["Pay"]["total_desc"] = $currency["prefix"] . $subtotal . $currency["suffix"];
-							$data["Pay"]["deduction"] = $subtotal;
-							$data["Pay"]["credit_limit_balance"] = $client["credit_limit_balance"];
-							$data["Pay"]["invoiceid"] = $invoiceid;
-							echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-							exit;
-						}
-					}
-				}
-				if ($subtotal == $total) {
-					if ($credit <= 0) {
-						$pay_data = $Pay->startPay($request);
-						if ($pay_data["status"] == 200) {
-							$Pay->invoicesidTmp($invoiceid, $invoiceid, $pay_data["data"]["total"]);
-							$data["Pay"] = $pay_data["data"];
-							echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-							exit;
-						} else {
-							$data["ErrorMsg"] = $pay_data["msg"];
-						}
-					} else {
-						$credit_page = $Pay->useCreditPage();
-						$credit_data = $credit_page["data"];
-						$data["Pay"]["gateway_list"] = $credit_data["gateway_list"];
-						$data["Pay"]["payment"] = $param["payment"] ?: $credit_data["payment"];
-						$data["Pay"]["total"] = $credit_data["total"];
-						$data["Pay"]["total_desc"] = $credit_data["currency"]["prefix"] . $credit_data["total"] . $credit_data["currency"]["suffix"];
-						$data["Pay"]["credit"] = $credit_data["credit"];
-						$data["Pay"]["invoiceid"] = $credit_data["invoiceid"];
-						$data["Pay"]["deduction"] = $credit_data["deduction"];
-						if ($subtotal <= $credit) {
-							if (!is_null($param["use_credit"])) {
-								if ($param["use_credit"] == 1) {
-									$data["Pay"]["use_credit"] = 1;
-									if ($param["pay"]) {
-										$apply_credit = $Pay->applyCredit($request);
-										if ($apply_credit["status"] == 1001) {
-											$data["Pay"]["PayStatus"] = "Paid";
-											$data["Pay"]["credit_enough"] = 1;
-											echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-											exit;
-										} else {
-											$data["ErrorMsg"] = $apply_credit["msg"];
-										}
-									} else {
-										$data["Pay"]["credit_enough"] = 1;
-										echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-										exit;
-									}
-								} else {
-									$pay_data = $Pay->startPay($request);
-									if ($pay_data["status"] == 200) {
-										$Pay->invoicesidTmp($invoiceid, $invoiceid, $pay_data["data"]["total"]);
-										$data["Pay"] = $pay_data["data"];
-										$data["Pay"]["deduction"] = "0.00";
-										$data["Pay"]["credit_enough"] = 1;
-										$data["Pay"]["use_credit"] = 0;
-										echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-										exit;
-									} else {
-										$data["ErrorMsg"] = $pay_data["msg"];
-									}
-								}
-							} else {
-								$data["Pay"]["use_credit"] = 1;
-								$data["Pay"]["credit_enough"] = 1;
-								echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-								exit;
-							}
-						} else {
-							if (!is_null($param["use_credit"])) {
-								$apply_credit = $Pay->applyCredit($request);
-								if ($apply_credit["status"] == 200) {
-									$pay_data = $Pay->startPay($request);
-									if ($pay_data["status"] == 200) {
-										$Pay->invoicesidTmp($invoiceid, $invoiceid, $pay_data["data"]["total"]);
-										$data["Pay"] = $pay_data["data"];
-										$data["Pay"]["deduction"] = $credit;
-										$data["Pay"]["credit_enough"] = 0;
-										if ($param["use_credit"] == 1) {
-											$data["Pay"]["use_credit"] = 1;
-										} else {
-											$data["Pay"]["use_credit"] = 0;
-										}
-										echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-										exit;
-									} else {
-										$data["ErrorMsg"] = $pay_data["msg"];
-									}
-								} else {
-									$data["ErrorMsg"] = $apply_credit["msg"];
-								}
-							} else {
-								$request->use_credit = 1;
-								$apply_credit = $Pay->applyCredit($request);
-								if ($apply_credit["status"] == 200) {
-									$pay_data = $Pay->startPay($request);
-									if ($pay_data["status"] == 200) {
-										$Pay->invoicesidTmp($invoiceid, $invoiceid, $pay_data["data"]["total"]);
-										$data["Pay"] = $pay_data["data"];
-										$data["Pay"]["deduction"] = $credit;
-										$data["Pay"]["use_credit"] = 1;
-										$data["Pay"]["credit_enough"] = 0;
-										echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-										exit;
-									} else {
-										$data["ErrorMsg"] = $pay_data["msg"];
-									}
-								} else {
-									$data["ErrorMsg"] = $apply_credit["msg"];
-								}
-							}
-						}
-					}
-				} else {
-					if ($credit <= 0) {
-						\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["total" => $subtotal]);
-						$pay_data = $Pay->startPay($request);
-						if ($pay_data["status"] == 200) {
-							$Pay->invoicesidTmp($invoiceid, $invoiceid, $pay_data["data"]["total"]);
-							$data["Pay"] = $pay_data["data"];
-							echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-							exit;
-						} else {
-							$data["ErrorMsg"] = $pay_data["msg"];
-						}
-					} else {
-						$credit_page = $Pay->useCreditPage();
-						$credit_data = $credit_page["data"];
-						$data["Pay"]["gateway_list"] = $credit_data["gateway_list"];
-						$data["Pay"]["payment"] = $param["payment"] ?: $credit_data["payment"];
-						$data["Pay"]["total"] = $credit_data["total"];
-						$data["Pay"]["total_desc"] = $credit_data["currency"]["prefix"] . $credit_data["total"] . $credit_data["currency"]["suffix"];
-						$data["Pay"]["credit"] = $credit_data["credit"];
-						$data["Pay"]["invoiceid"] = $credit_data["invoiceid"];
-						$data["Pay"]["deduction"] = $credit_data["deduction"];
-						if ($subtotal <= $credit) {
-							if (!is_null($param["use_credit"])) {
-								if ($param["use_credit"] == 1) {
-									\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["total" => 0]);
-									$data["Pay"]["use_credit"] = 1;
-									if ($param["pay"]) {
-										$apply_credit = $Pay->applyCredit($request);
-										if ($apply_credit["status"] == 1001) {
-											$data["Pay"]["PayStatus"] = "Paid";
-											$data["Pay"]["credit_enough"] = 1;
-											echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-											exit;
-										} else {
-											$data["ErrorMsg"] = $apply_credit["msg"];
-										}
-									} else {
-										echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-										exit;
-									}
-								} else {
-									\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["total" => $subtotal]);
-									$data["Pay"]["use_credit"] = 0;
-									$pay_data = $Pay->startPay($request);
-									$Pay->invoicesidTmp($invoiceid, $invoiceid, $pay_data["data"]["total"]);
-									$data["Pay"] = $pay_data["data"];
-									$data["Pay"]["deduction"] = "0.00";
-									$data["Pay"]["credit_enough"] = 1;
-									echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-									exit;
-								}
-							} else {
-								$data["Pay"]["use_credit"] = 1;
-								$data["Pay"]["credit_enough"] = 1;
-								\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["total" => 0]);
-								$data["Pay"]["total_desc"] = "￥" . $subtotal . "元";
-								echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-								exit;
-							}
-						} else {
-							if (!is_null($param["use_credit"])) {
-								\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["total" => $subtotal]);
-								$apply_credit = $Pay->applyCredit($request);
-								if ($apply_credit["status"] == 200) {
-									$pay_data = $Pay->startPay($request);
-									if ($pay_data["status"] == 200) {
-										$Pay->invoicesidTmp($invoiceid, $invoiceid, $pay_data["data"]["total"]);
-										$data["Pay"] = $pay_data["data"];
-										$data["Pay"]["credit_enough"] = 0;
-										if ($param["use_credit"] == 1) {
-											$data["Pay"]["deduction"] = $credit;
-											$data["Pay"]["use_credit"] = 1;
-										} else {
-											$data["Pay"]["deduction"] = "0.00";
-											$data["Pay"]["use_credit"] = 0;
-										}
-										echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-										exit;
-									} else {
-										$data["ErrorMsg"] = $pay_data["msg"];
-									}
-								} else {
-									$data["ErrorMsg"] = $apply_credit["msg"];
-								}
-							} else {
-								\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["total" => $subtotal - $credit]);
-								$pay_data = $Pay->startPay($request);
-								if ($pay_data["status"] == 200) {
-									$Pay->invoicesidTmp($invoiceid, $invoiceid, $pay_data["data"]["total"]);
-									$data["Pay"] = $pay_data["data"];
-									$data["Pay"]["deduction"] = $credit;
-									$data["Pay"]["use_credit"] = 1;
-									$data["Pay"]["credit_enough"] = 0;
-									echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-									exit;
-								} else {
-									$data["ErrorMsg"] = $pay_data["msg"];
-								}
-							}
-						}
-					}
+			return $this->renderPaymentFragment($data);
+		}
+		if ($confirmed && $requestedLimit == 1) {
+			$data["ErrorMsg"] = "当前账单不可使用信用额支付";
+			return $this->renderPaymentFragment($data);
+		}
+
+		$requestedBalance = $request->param("use_credit");
+		$useBalance = !$recharge && $choices["credit"] > 0 && ($requestedBalance === null || $requestedBalance == 1);
+		$amounts = $pay->templatePaymentAmounts($invoice, (string) $choices["credit"], $useBalance);
+		$creditEnough = $useBalance && bccomp($amounts["cash"], "0.00", 2) === 0;
+		$displayTotal = $creditEnough ? $invoice["subtotal"] : $amounts["cash"];
+		$gatewayNames = array_column($choices["gateway_list"], "name");
+		$requestedGateway = $request->param("payment");
+		$displayGateway = in_array($requestedGateway, $gatewayNames, true) ? $requestedGateway : $choices["payment"];
+		$gatewaySelected = !$creditEnough && !$recharge && in_array($requestedBalance, [0, 1, "0", "1"], true)
+			&& in_array($requestedGateway, $gatewayNames, true);
+		$data["Pay"] = [
+			"gateway_list" => $choices["gateway_list"],
+			"payment" => $displayGateway,
+			"invoiceid" => $invoiceId,
+			"total" => $displayTotal,
+			"total_desc" => ($currency["prefix"] ?? "") . $displayTotal . ($currency["suffix"] ?? ""),
+			"credit" => $choices["credit"],
+			"deduction" => $amounts["deduction"],
+			"use_credit" => (int) $useBalance,
+			"credit_enough" => (int) $creditEnough,
+			"pay" => true,
+		];
+		if (!$creditEnough && !$recharge) {
+			$data["Pay"]["pay_html"] = ["type" => "html", "data" => ""];
+		}
+		if ($confirmed || $gatewaySelected) {
+			$request->payment = $displayGateway;
+			$this->applyTemplatePaymentResult($data, $pay->confirmTemplatePayment($request, $invoiceId, $useBalance));
+			if ($request->invoiceid !== $invoiceId) {
+				$request->id = $request->invoiceid;
+				$currentBilling = controller("UserInvoice")->getInvoicesDetail();
+				if (($currentBilling["status"] ?? 0) == 200) {
+					$data["ViewBilling"] = $currentBilling["data"];
 				}
 			}
 		}
-		if (empty($request->use_credit) && empty($request->use_credit_limit)) {
-			if (empty($data["Pay"]["pay_html"]["type"])) {
-				$data["Pay"]["pay_html"]["type"] = "html";
-			}
-			if (empty($data["Pay"]["pay_html"]["data"])) {
-				$data["Pay"]["pay_html"]["data"] = $data["ErrorMsg"];
-			}
+		return $this->renderPaymentFragment($data);
+	}
+
+	private function applyTemplatePaymentResult(array &$data, array $result): void
+	{
+		if ($result["status"] == 1001) {
+			$data["Pay"]["PayStatus"] = "Paid";
+		} elseif ($result["status"] == 200) {
+			$data["Pay"] = array_replace($data["Pay"], $result["data"] ?? []);
+			$data["Pay"]["pay"] = false;
+		} else {
+			$data["ErrorMsg"] = $result["msg"] ?? "启动支付失败";
 		}
-		echo $this->view("includes/pay", $data, ["autoinclude" => false]);
-		exit;
+	}
+
+	private function renderPaymentFragment(array $data)
+	{
+		return response($this->view("includes/pay", $data, ["autoinclude" => false, "read_only_cart" => true]));
 	}
 	public function verify()
 	{

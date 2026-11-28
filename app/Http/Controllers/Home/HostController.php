@@ -2014,11 +2014,14 @@ class HostController extends CommonController
 	public function getHostRecharge()
 	{
 		$data = [];
-		$uid = request()->uid;
+		$uid = (int) $this->request->uid;
 		$params = $this->request->only(["limit", "page", "hostid"]);
-		$hostid = !empty($params["hostid"]) ? intval($params["hostid"]) : "";
+		$hostid = ClientHostDetails::positiveId($params["hostid"] ?? null);
 		if (!$hostid) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!ClientHostDetails::canView($this->request) || !ClientHostDetails::stillOwned($hostid, $uid)) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
@@ -2053,7 +2056,7 @@ class HostController extends CommonController
 				} else {
 					return "";
 				}
-			})->whereIn("f.relid", $ids)->whereIn("ii.type", ["host", "renew", "upgrade"])->where(function (\think\db\Query $query) use($ids) {
+			})->where("f.uid", $uid)->whereIn("f.relid", $ids)->whereIn("ii.type", ["host", "renew", "upgrade"])->where(function (\think\db\Query $query) use($ids) {
 				$query->where("f.description", "like", "%Credit Applied to Invoice #%");
 				foreach ($ids as $vv) {
 					$query->whereOr("f.description", "Credit Removed from Invoice #{$vv}");
@@ -2080,6 +2083,9 @@ class HostController extends CommonController
 		$data["count"] = $count;
 		$data["invoices"] = $accounts;
 		$data["currency"] = getUserCurrency($uid);
+		if (!ClientHostDetails::stillOwned($hostid, $uid)) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**

@@ -1,0 +1,444 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Home\ViewClientsController;
+use App\Services\PluginManager;
+use Firebase\JWT\JWT;
+use gateways\dpayment\DpaymentPlugin;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Tests\TestCase;
+
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(false)]
+class TemplatePaymentWorkflowTest extends TestCase
+{
+    private array $paymentHooks = [];
+    private bool $renderShippedTemplate = false;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->assertSame('sqlite', DB::connection()->getDriverName());
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        config(['app.key' => 'base64:'.base64_encode(str_repeat('z', 32))]);
+        Queue::fake();
+        $this->createTables();
+        DB::table('clients')->insert([
+            ['id' => 7, 'credit' => 25],
+            ['id' => 8, 'credit' => 10],
+        ]);
+        DB::table('currencies')->insert(['id' => 1, 'default' => 1, 'rate' => 1, 'prefix' => '$', 'suffix' => ' USD', 'code' => 'USD']);
+        DB::table('plugin')->insert(['name' => 'Dpayment', 'status' => 1, 'module' => 'gateways']);
+        foreach ([
+            'cookie_clientarea_nmae' => 'synthetic-payment-client',
+            'addfunds_enabled' => '1',
+            'addfunds_minimum' => '1',
+            'addfunds_maximum' => '100',
+            'addfunds_maximum_balance' => '1000',
+            'shd_process_paid_invoice' => '1',
+        ] as $setting => $value) {
+            DB::table('configuration')->insert(compact('setting', 'value'));
+        }
+        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturnUsing(function (string $hook, mixed $data): array {
+            if (in_array($hook, ['check_divert_invoice', 'product_divert_upgrade', 'invoice_paid'], true)) {
+                $this->paymentHooks[] = [$hook, $data, DB::transactionLevel()];
+            }
+            return [];
+        });
+        // Keep real controller actions and authorization. Render the template input as HTML for assertions.
+        $this->app->bind(ViewClientsController::class, fn () => new class($this->renderShippedTemplate) extends ViewClientsController {
+            public function __construct(private bool $renderShippedTemplate)
+            {
+                parent::__construct();
+            }
+
+            public function view($tplName, $data = [], $config = [])
+            {
+                if ($this->renderShippedTemplate) {
+                    return (new \think\View())->fetch($tplName, $data, $config);
+                }
+                return '<article data-template="'.e($tplName).'">'.e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)).'</article>';
+            }
+        });
+        $this->authenticate();
+    }
+
+    private function authenticate(int $contactId = 0): void
+    {
+        $key = 'synthetic-template-payment-signing-key';
+        config(['zjmf.jwt_key' => $key]);
+        $token = JWT::encode(['userinfo' => ['id' => 7, 'username' => 'Synthetic customer', 'contactid' => $contactId]], $key, 'HS256');
+        Cache::put('client_user_login_token_'.$token, 7, 300);
+        $this->withHeaders(['Authorization' => 'Bearer '.$token, 'X-Requested-With' => 'XMLHttpRequest']);
+    }
+
+    public static function unavailableInvoices(): array
+    {
+        return [
+            'another owner' => [['uid' => 8]],
+            'deleted by timestamp' => [['delete_time' => 101]],
+            'deleted by flag' => [['is_delete' => 1]],
+            'paid' => [['status' => 'Paid', 'payment_status' => 'Paid']],
+            'already paid in payment status' => [['payment_status' => 'Paid']],
+            'cancelled' => [['status' => 'Cancelled']],
+            'missing' => [null],
+        ];
+    }
+
+    #[DataProvider('unavailableInvoices')]
+    public function test_balance_quote_rejects_unavailable_invoices(?array $invoice): void
+    {
+        if ($invoice !== null) {
+            $this->seedInvoice($invoice);
+        }
+        $response = $this->getJson('/use_credit_page?invoiceid=71');
+        $response->assertOk()->assertJsonMissingPath('data.invoice_credit');
+        $this->assertEquals(406, $response->json('status'));
+    }
+
+    #[DataProvider('unavailableInvoices')]
+    public function test_billing_modal_leaves_unavailable_invoice_untouched(?array $invoice): void
+    {
+        if ($invoice !== null) {
+            $this->seedInvoice($invoice + ['total' => 50]);
+        }
+        $before = DB::table('invoices')->get()->all();
+        $this->billing(['pay' => 'true', 'uid' => 8])->assertOk()->assertSee('includes/pay');
+        $this->assertEquals($before, DB::table('invoices')->get()->all());
+        $this->assertSame([], $this->paymentHooks);
+        $this->assertSame([], DpaymentPlugin::$calls);
+        $this->assertDatabaseCount('invoicesid_tmp', 0);
+    }
+
+    public function test_billing_preview_keeps_projection_and_does_not_modify_payment_state(): void
+    {
+        $this->seedInvoice(['total' => 70]);
+        $this->seedMapping();
+        $this->billing()->assertOk()->assertSee('includes/pay')->assertSee('ViewBilling')->assertSee('ReturnUrl');
+        $this->assertSame([], DpaymentPlugin::$calls);
+        $this->assertSame([], $this->paymentHooks);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'total' => 70, 'suffix' => 0]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseCount('invoicesid_tmp', 2);
+    }
+
+    public function test_shipped_fragment_offers_confirmation_without_starting_a_gateway(): void
+    {
+        $this->seedInvoice();
+        $this->renderShippedTemplate = true;
+        $this->billing()->assertOk()->assertSee('立即支付')->assertSee('class="form-control select-pay"', false);
+        $this->assertSame([], DpaymentPlugin::$calls);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'total' => 100, 'suffix' => 0]);
+    }
+
+    public function test_contact_needs_active_invoice_permission_for_quote_and_modal(): void
+    {
+        $this->seedInvoice();
+        DB::table('contacts')->insert([
+            ['id' => 17, 'uid' => 7, 'status' => 1, 'permissions' => 'products'],
+            ['id' => 18, 'uid' => 7, 'status' => 1, 'permissions' => 'invoices'],
+        ]);
+        $this->authenticate(17);
+        $this->getJson('/use_credit_page?invoiceid=71')->assertOk()->assertJsonPath('status', 406);
+        $this->billing(['pay' => 'true'])->assertOk()->assertDontSee('ViewBilling');
+        $this->assertSame([], $this->paymentHooks);
+        $this->assertSame([], DpaymentPlugin::$calls);
+
+        $this->authenticate(18);
+        $this->getJson('/use_credit_page?invoiceid=71')->assertOk()->assertJsonPath('status', 200);
+        $this->billing()->assertOk()->assertSee('ViewBilling');
+    }
+
+    public function test_explicit_gateway_request_rolls_back_invoice_renumbering_on_link_failure(): void
+    {
+        $this->seedInvoice();
+        $this->seedMapping();
+        DB::statement("CREATE TRIGGER fail_invoice_move BEFORE UPDATE OF invoiceid ON orders BEGIN SELECT RAISE(ABORT, 'fixture order write failure'); END");
+
+        $this->billing(['pay' => 'true', 'use_credit' => 0])->assertOk()->assertSee('ErrorMsg');
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'total' => 100, 'suffix' => 0]);
+        $this->assertDatabaseHas('invoice_items', ['invoice_id' => 71]);
+        $this->assertDatabaseHas('orders', ['invoiceid' => 71]);
+        $this->assertDatabaseCount('invoicesid_tmp', 2);
+        $this->assertSame([], DpaymentPlugin::$calls);
+        $this->assertNotContains('product_divert_upgrade', array_column($this->paymentHooks, 0));
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_gateway_failure_rolls_back_amount_change_and_temporary_invoice_mapping(): void
+    {
+        $this->seedInvoice(['total' => 70]);
+        $this->seedMapping(75);
+        DpaymentPlugin::$fail = true;
+
+        $this->billing(['pay' => 'true', 'use_credit' => 1])->assertOk()->assertSee('Synthetic gateway failure');
+        $this->assertCount(1, DpaymentPlugin::$calls);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'total' => 70, 'suffix' => 0]);
+        $this->assertDatabaseHas('invoice_items', ['invoice_id' => 71]);
+        $this->assertDatabaseHas('orders', ['invoiceid' => 71]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
+        $this->assertDatabaseCount('invoicesid_tmp', 2);
+        $this->assertDatabaseCount('credit', 0);
+    }
+
+    public function test_gateway_success_commits_link_changes_and_the_selected_cash_amount(): void
+    {
+        $this->seedInvoice(['total' => 70]);
+        $this->seedMapping(75);
+        $this->billing(['pay' => 'true', 'use_credit' => 1])->assertOk()->assertSee('Synthetic gateway output');
+        $this->assertSame(72, DpaymentPlugin::$calls[0]['out_trade_no']);
+        $this->assertEquals(75, DpaymentPlugin::$calls[0]['total_fee']);
+        $this->assertDatabaseMissing('invoices', ['id' => 71]);
+        $this->assertDatabaseHas('invoices', ['id' => 72, 'total' => 75, 'suffix' => 1]);
+        $this->assertDatabaseHas('invoice_items', ['invoice_id' => 72]);
+        $this->assertDatabaseHas('orders', ['invoiceid' => 72]);
+        $this->assertSame(['product_divert_upgrade', ['id' => 71, 'new_id' => 72], 0], end($this->paymentHooks));
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
+
+        $this->billing(['invoiceid' => 72, 'pay' => 'true', 'use_credit' => 1])->assertOk()->assertSee('Synthetic gateway output');
+        $this->assertEquals([75, 75], array_column(DpaymentPlugin::$calls, 'total_fee'));
+        $this->assertDatabaseHas('invoices', ['id' => 72, 'total' => 75, 'suffix' => 2]);
+        $this->assertDatabaseCount('invoicesid_tmp', 2);
+    }
+
+    public function test_unchecking_balance_with_a_selected_gateway_starts_cash_payment_without_a_wallet_debit(): void
+    {
+        $this->seedInvoice(['subtotal' => 10, 'total' => 6]);
+        $this->renderShippedTemplate = true;
+        $this->billing(['use_credit' => 0, 'use_credit_limit' => 0])->assertOk()
+            ->assertSee('Synthetic gateway output')->assertDontSee('<button type="button" class="btn btn-primary  waves-effect pay-now"', false);
+        $this->assertCount(1, DpaymentPlugin::$calls);
+        $this->assertEquals(10, DpaymentPlugin::$calls[0]['total_fee']);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'total' => 10, 'status' => 'Unpaid']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
+        $this->assertDatabaseCount('credit', 0);
+    }
+
+    public function test_switch_preserves_the_invoice_reference_for_existing_accounting_records(): void
+    {
+        $this->seedInvoice(['total' => 70]);
+        $this->seedMapping(75);
+        DB::table('accounts')->insert(['uid' => 7, 'invoice_id' => 71, 'amount_in' => 10]);
+        $this->billing(['pay' => 'true', 'use_credit' => 1])->assertOk()->assertSee('Synthetic gateway output');
+        $this->assertSame(71, DpaymentPlugin::$calls[0]['out_trade_no']);
+        $this->assertEquals(65, DpaymentPlugin::$calls[0]['total_fee']);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'total' => 75]);
+        $this->assertDatabaseHas('accounts', ['invoice_id' => 71, 'amount_in' => 10]);
+    }
+
+    public function test_explicit_full_balance_payment_debits_once_and_notifies_after_commit(): void
+    {
+        $this->seedInvoice(['subtotal' => 10, 'total' => 7]);
+        $this->billing()->assertOk()->assertDontSee('PayStatus');
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'total' => 7]);
+        $this->billing(['pay' => 'true', 'use_credit' => 1])->assertOk()->assertSee('PayStatus');
+        $this->billing(['pay' => 'true', 'use_credit' => 1])->assertOk()->assertSee('PayStatus');
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'total' => 0, 'credit' => 10]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 15]);
+        $this->assertDatabaseCount('credit', 1);
+        $this->assertSame([['invoice_paid', ['invoice_id' => 71], 0]], $this->paymentHooks);
+        $this->assertSame([], DpaymentPlugin::$calls);
+    }
+
+    public function test_credit_limit_confirmation_discards_the_pending_wallet_selection_without_debiting(): void
+    {
+        $this->seedInvoice(['total' => 70, 'use_credit_limit' => 1]);
+        DB::table('configuration')->insert(['setting' => 'credit_limit', 'value' => '1']);
+        DB::table('clients')->where('id', 7)->update(['credit_limit' => 105, 'is_open_credit_limit' => 1]);
+        $this->billing(['use_credit_limit' => 1])->assertOk()->assertDontSee('PayStatus');
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'total' => 70]);
+        $this->billing(['use_credit_limit' => 1, 'pay' => 'true'])->assertOk()->assertSee('PayStatus');
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'total' => 100, 'credit' => 0]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertSame([['invoice_paid', ['invoice_id' => 71], 0]], $this->paymentHooks);
+        $this->assertSame([], DpaymentPlugin::$calls);
+    }
+
+    public function test_recharge_failure_rolls_back_existing_credit_and_returns_before_check_json(): void
+    {
+        $this->seedInvoice(['type' => 'recharge', 'credit' => 5]);
+        DB::statement("CREATE TRIGGER fail_recharge_item BEFORE INSERT ON invoice_items BEGIN SELECT RAISE(ABORT, 'fixture recharge line failure'); END");
+        $this->post('/pay?action=recharge', ['amount' => '10.00', 'payment' => 'Dpayment', 'beforeCheck' => 1])
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'is_delete' => 0, 'status' => 'Unpaid']);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseCount('invoice_items', 1);
+        $this->assertSame([], DpaymentPlugin::$calls);
+    }
+
+    public function test_recharge_success_with_before_check_still_returns_html(): void
+    {
+        $this->post('/pay?action=recharge', ['amount' => '10.00', 'payment' => 'Dpayment', 'beforeCheck' => 1])
+            ->assertOk()->assertSee('includes/pay')->assertSee('Synthetic gateway output');
+        $this->assertDatabaseHas('invoices', ['uid' => 7, 'type' => 'recharge', 'total' => 10, 'status' => 'Unpaid']);
+        $this->assertDatabaseHas('invoice_items', ['uid' => 7, 'type' => 'recharge', 'amount' => 10]);
+    }
+
+    private function billing(array $parameters = [])
+    {
+        return $this->post('/pay?action=billing', $parameters + ['invoiceid' => 71, 'payment' => 'Dpayment']);
+    }
+
+    private function seedInvoice(array $overrides = []): void
+    {
+        DB::table('invoices')->insert($overrides + ['id' => 71, 'uid' => 7, 'subtotal' => 100, 'total' => 100]);
+        DB::table('invoice_items')->insert(['invoice_id' => 71, 'uid' => $overrides['uid'] ?? 7, 'type' => 'product']);
+        DB::table('orders')->insert(['invoiceid' => 71, 'uid' => $overrides['uid'] ?? 7]);
+    }
+
+    private function seedMapping(int $amount = 100): void
+    {
+        DB::table('invoicesid_tmp')->insert([
+            ['original_invoicesid' => 71, 'old_invoicesid' => 71, 'new_invoicesid' => 71, 'total' => 70],
+            ['original_invoicesid' => 71, 'old_invoicesid' => 71, 'new_invoicesid' => 72, 'total' => $amount],
+        ]);
+    }
+
+    private function createTables(): void
+    {
+        Schema::create('options', fn (Blueprint $table) => $table->string('option_name'));
+        Schema::create('configuration', function (Blueprint $table): void {
+            $table->string('setting');
+            $table->string('value');
+        });
+        Schema::create('clients', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('status')->default(1);
+            $table->integer('currency')->default(1);
+            $table->integer('is_open_credit_limit')->default(0);
+            $table->decimal('credit_limit', 10, 2)->default(0);
+            $table->decimal('credit', 10, 2);
+            foreach (['username', 'defaultgateway', 'companyname', 'phonenumber'] as $field) {
+                $table->string($field)->default('');
+            }
+        });
+        Schema::create('currencies', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('default');
+            $table->decimal('rate', 10, 5);
+            foreach (['prefix', 'suffix', 'code'] as $field) {
+                $table->string($field);
+            }
+        });
+        Schema::create('plugin', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('module');
+            $table->integer('status');
+            $table->integer('order')->default(0);
+            foreach (['url', 'author_url', 'title'] as $field) {
+                $table->string($field)->default('');
+            }
+        });
+        Schema::create('invoices', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('uid');
+            $table->decimal('subtotal', 10, 2);
+            $table->decimal('total', 10, 2);
+            $table->decimal('credit', 10, 2)->default(0);
+            $table->string('status')->default('Unpaid');
+            $table->string('payment_status')->default('Unpaid');
+            $table->string('type')->default('product');
+            $table->string('payment')->default('Dpayment');
+            $table->string('url')->default('/service');
+            foreach (['delete_time', 'is_delete', 'suffix', 'create_time', 'due_time', 'paid_time', 'last_capture_attempt', 'invoice_id', 'use_credit_limit'] as $field) {
+                $table->integer($field)->default(0);
+            }
+        });
+        Schema::create('invoice_items', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('invoice_id');
+            $table->integer('uid')->default(0);
+            $table->integer('rel_id')->default(0);
+            $table->integer('due_time')->default(0);
+            $table->integer('delete_time')->default(0);
+            $table->decimal('amount', 10, 2)->default(0);
+            foreach (['type', 'description', 'description2'] as $field) {
+                $table->string($field)->default('');
+            }
+        });
+        Schema::create('invoicesid_tmp', function (Blueprint $table): void {
+            $table->id();
+            foreach (['original_invoicesid', 'old_invoicesid', 'new_invoicesid'] as $field) {
+                $table->integer($field);
+            }
+            $table->decimal('total', 10, 2);
+        });
+        Schema::create('accounts', function (Blueprint $table): void {
+            $table->id();
+            foreach (['uid', 'invoice_id', 'pay_time', 'delete_time'] as $field) {
+                $table->integer($field)->default(0);
+            }
+            foreach (['amount_in', 'amount_out', 'fees'] as $field) {
+                $table->decimal($field, 10, 2)->default(0);
+            }
+            foreach (['trans_id', 'gateway'] as $field) {
+                $table->string($field)->default('');
+            }
+        });
+        Schema::create('credit', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('create_time')->default(0);
+            $table->integer('relid')->default(0);
+            $table->integer('uid')->default(0);
+            $table->integer('aff_refund')->default(0);
+            $table->decimal('amount', 10, 2)->default(0);
+            $table->decimal('balance', 10, 2)->default(0);
+            $table->string('description')->default('');
+            $table->string('notes')->default('');
+        });
+        Schema::create('contacts', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('uid');
+            $table->integer('status');
+            $table->string('permissions');
+        });
+        Schema::create('orders', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('invoiceid');
+            $table->integer('uid');
+        });
+        Schema::create('menu_active', function (Blueprint $table): void {
+            $table->string('type');
+            $table->integer('menuid');
+        });
+        Schema::create('products', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('groupid')->default(0);
+            $table->string('name')->default('');
+        });
+        Schema::create('host', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('productid')->default(0);
+        });
+    }
+}
+
+namespace gateways\dpayment;
+
+class DpaymentPlugin
+{
+    public static bool $fail = false;
+    public static array $calls = [];
+
+    public function dpaymentHandle(array $request): array
+    {
+        self::$calls[] = $request;
+        if (self::$fail) {
+            throw new \RuntimeException('Synthetic gateway failure');
+        }
+        return ['type' => 'html', 'data' => 'Synthetic gateway output'];
+    }
+}

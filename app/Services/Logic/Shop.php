@@ -8,12 +8,12 @@ class Shop
 	const MIN_LEN = 6;
 	public $uid;
 	private $cart_data;
-	public function __construct($uid)
+	public function __construct($uid, bool $persist = true)
 	{
 		$this->uid = intval($uid);
-		$this->_init();
+		$this->_init($persist);
 	}
-	private function _init()
+	private function _init(bool $persist)
 	{
 		$uid = $this->uid;
 		$shop_cookie = think_cookie("shop_cookie");
@@ -52,11 +52,15 @@ class Shop
 					$cart_data["promo"] = $shop_cookie_array["promo"];
 				}
 				$idata["cart_data"] = json_encode($cart_data);
-				\App\Support\ThinkDbBridge::name("cart_session")->insert($idata);
+				if ($persist) {
+					\App\Support\ThinkDbBridge::name("cart_session")->insert($idata);
+				}
 			}
-			think_cookie("shop_cookie", null);
 			$this->cart_data = $cart_data;
-			$this->save();
+			if ($persist) {
+				think_cookie("shop_cookie", null);
+				$this->save();
+			}
 		} else {
 			if (!empty($shop_cookie_array)) {
 				$this->cart_data = $shop_cookie_array;

@@ -37,6 +37,21 @@ class Renew
 	{
 		return $this->pay_type;
 	}
+	public static function isBatchRenewalCycle(mixed $cycle): bool
+	{
+		return is_string($cycle) && isset(config("price_type", [])[$cycle], config("billing_cycle", [])[$cycle])
+			&& !in_array($cycle, ["onetime", "ontrial"], true);
+	}
+	public function resourceBatchPrice(int $hostId, string $cycle, int $flag): array
+	{
+		$price = $this->calculatedPrice($hostId, $cycle, 1, $flag);
+		$amount = $price["price_cycle"] ?? $price;
+
+		return [
+			"price_cycle" => $amount < 0 ? 0 : $amount,
+			"price_sale_cycle" => $price["price_sale_cycle"] ?? 0,
+		];
+	}
 	public function deleteRenewInvoice($hid)
 	{
 		$renew_invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("a.id")->leftJoin("invoice_items b", "a.id = b.invoice_id")->where("b.rel_id", $hid)->where("b.type", "renew")->where("a.status", "Unpaid")->select()->toArray();
@@ -111,7 +126,7 @@ class Renew
 				$pid = $host_data["productid"];
 				if ($host_data["api_type"] == "resource") {
 					$billingcycle = $billingcycle ?: $host_data["billingcycle"];
-					$amount1 = $this->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
+					$amount1 = $this->resourceBatchPrice($hid, $billingcycle, (int) $host_data["flag"]);
 					$amount = $amount1["price_cycle"];
 					$userdiscount = 0;
 				} else {
@@ -842,11 +857,15 @@ class Renew
 
 	public function unchangePrice($hid, $billingcycle, $currency_id)
 	{
-		$pid = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("productid");
-		if ($billingcycle == "free") {
+		if ($billingcycle === "free") {
 			return 0;
 		}
-		$price = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->value($billingcycle);
+		$priceColumn = is_string($billingcycle) ? (config("price_type", [])[$billingcycle][0] ?? null) : null;
+		if ($priceColumn === null) {
+			return -1;
+		}
+		$pid = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("productid");
+		$price = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->value($priceColumn);
 		return intval($price);
 	}
 }
