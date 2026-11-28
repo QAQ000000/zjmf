@@ -741,7 +741,6 @@ class PublicController extends BaseController
 		updateMessageLink();
 		changeProductCycle();
 		checkDefaultProductGroup();
-		fieldsUpdate();
 		updateConfiguration("last_license_time", time());
 		$url = request()->domain() . "/" . adminAddress() . "/plugins";
 		\App\Support\ThinkDbBridge::name("auth_rule")->where("id", 2041)->update(["url" => $url]);

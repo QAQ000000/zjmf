@@ -565,12 +565,23 @@ class CartController extends \cmf\controller\HomeBaseController
 	public function cartCheckout()
 	{
 		$uid = $this->request->uid;
+		$is_downstream = false;
+		if ($this->request->is_api == 1) {
+			$downstream_data = input("post.");
+			$url = $downstream_data["downstream_url"] ?? "";
+			$token = $downstream_data["downstream_token"] ?? "";
+			$is_downstream = is_string($url) && (str_starts_with($url, "https://") || str_starts_with($url, "http://"))
+				&& is_string($token) && strlen($token) === 32 && is_numeric($downstream_data["downstream_id"] ?? null);
+			if ($is_downstream && ($existing_host = findDownstreamHostForUser($uid, $downstream_data))) {
+				return json(["status" => 1001, "msg" => "Successful purchase", "data" => ["hostid" => [$existing_host["id"]]]]);
+			}
+		}
 		$payment = input("post.payment", "");
 		$checkout = input("post.checkout", 0);
 		$default_payment = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");
 		$user_info = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		$cart = \App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->find();
-		$cart_data = $remain_data = json_decode($cart["cart_data"], true);
+		$cart_data = $remain_data = json_decode($cart["cart_data"] ?? "", true);
 		$pos_param = $this->request->param();
 		$cart_products_filter = [];
 		if (isset($pos_param["position"]) && is_array($pos_param["position"]) && !empty($pos_param["position"])) {
@@ -595,7 +606,8 @@ class CartController extends \cmf\controller\HomeBaseController
 			}
 			$cart_data["products"] = $cart_products_filter;
 		}
-		if (!empty($pos_param["cart_data"])) {
+		$is_direct_purchase = !empty($pos_param["cart_data"]);
+		if ($is_direct_purchase) {
 			if (!is_array($pos_param["cart_data"])) {
 				return json(["status" => 400, "msg" => "Cart product data is invalid"]);
 			}
@@ -603,9 +615,9 @@ class CartController extends \cmf\controller\HomeBaseController
 			if (!is_array($configoptions)) {
 				return json(["status" => 400, "msg" => "Product configuration is invalid"]);
 			}
-			$shop = new \app\common\logic\Shop($uid);
-			$pos_param["cart_data"]["configoptions"] = $shop->configfilter(intval($pos_param["cart_data"]["pid"] ?? 0), $configoptions);
-			\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update(["cart_data" => "", "update_time" => time()]);
+			$pos_param["cart_data"]["configoptions"] = \app\common\logic\Shop::configfilter(
+				intval($pos_param["cart_data"]["pid"] ?? 0), $configoptions
+			);
 			$cart_data = [];
 			$cart_data["products"][0] = $pos_param["cart_data"];
 		}
@@ -733,7 +745,7 @@ class CartController extends \cmf\controller\HomeBaseController
 				$result["msg"] = "ID is Error";
 				return json($result);
 			}
-			if (!judgeOntrialNum($v["pid"], $uid, $qty, false, true) && $v["billingcycle"] == "ontrial") {
+			if ($v["billingcycle"] == "ontrial" && !judgeOntrialNum($v["pid"], $uid, $qty, false, true, includeCart: !$is_direct_purchase)) {
 				return json(["status" => 400, "msg" => "The product you purchased exceeds the trial quantity limit, please re-select this product cycle"]);
 			}
 			$pay_type = json_decode($product["pay_type"], true);
@@ -840,12 +852,17 @@ class CartController extends \cmf\controller\HomeBaseController
 		$create_after_order = [];
 		$create_after_pay = [];
 		$all_host = [];
-		if (request()->is_api == 1) {
-			$downstream_data = input("post.");
-			$is_downstream = (strpos($downstream_data["downstream_url"], "https://") === 0 || strpos($downstream_data["downstream_url"], "http://") === 0) && strlen($downstream_data["downstream_token"]) == 32 && is_numeric($downstream_data["downstream_id"]);
-		}
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
+			if ($is_downstream) {
+				// Serialize the check and insert for this client's downstream orders.
+				\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->lock(true)->find();
+				$existing_host = findDownstreamHostForUser($uid, $downstream_data);
+				if ($existing_host) {
+					\App\Support\ThinkDbBridge::rollback();
+					return json(["status" => 1001, "msg" => "Successful purchase", "data" => ["hostid" => [$existing_host["id"]]]]);
+				}
+			}
 			if (!empty($create_invoice)) {
 				$invoiceid = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoices_data);
 				if (empty($invoiceid)) {
@@ -944,7 +961,14 @@ class CartController extends \cmf\controller\HomeBaseController
 				}
 				\App\Support\ThinkDbBridge::name("products")->where("id", $v["productid"])->where("stock_control", 1)->setDec("qty", $qtys);
 			}
-			\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update(["cart_data" => $new_cart_data, "update_time" => time()]);
+			if ($is_direct_purchase && !$cart) {
+				\App\Support\ThinkDbBridge::name("cart_session")->insert([
+					"uid" => $uid, "status" => 1, "cart_data" => $new_cart_data,
+					"create_time" => time(), "update_time" => time(), "expire_time" => strtotime("next year"),
+				]);
+			} else {
+				\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update(["cart_data" => $new_cart_data, "update_time" => time()]);
+			}
 			if (!empty($promo)) {
 				\App\Support\ThinkDbBridge::name("promo_code")->where("id", $promo["id"])->setInc("used");
 			}
@@ -972,20 +996,12 @@ class CartController extends \cmf\controller\HomeBaseController
 				}
 			}
 			if ($is_downstream) {
-				$downstream_create = findDownstreamHostForUser(intval(request()->uid), $downstream_data);
-				if (!empty($downstream_create)) {
-					$result = [];
-					$result["status"] = 1001;
-					$result["msg"] = "Successful purchase";
-					$result["data"]["hostid"] = [$downstream_create["id"]];
-					return json($result);
-				} else {
-					$stream_info = [];
-					$stream_info["downstream_url"] = $downstream_data["downstream_url"];
-					$stream_info["downstream_token"] = $downstream_data["downstream_token"];
-					$stream_info["downstream_id"] = $downstream_data["downstream_id"];
-					\App\Support\ThinkDbBridge::name("host")->where("id", \intval($all_host[0]))->update(["stream_info" => json_encode($stream_info)]);
-				}
+				$stream_info = [
+					"downstream_url" => $downstream_data["downstream_url"],
+					"downstream_token" => $downstream_data["downstream_token"],
+					"downstream_id" => $downstream_data["downstream_id"],
+				];
+				\App\Support\ThinkDbBridge::name("host")->where("id", \intval($all_host[0]))->update(["stream_info" => json_encode($stream_info)]);
 			}
 			if ($invoiceid == 0) {
 				active_logs(sprintf($this->lang["Cart_home_settle_success1"], $orderid), $uid);
@@ -997,13 +1013,16 @@ class CartController extends \cmf\controller\HomeBaseController
 			\App\Support\ThinkDbBridge::commit();
 			$result["status"] = 200;
 			$result["msg"] = "Successful purchase";
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
 			$result["status"] = 400;
 			$result["msg"] = $e->getMessage();
 			\App\Support\ThinkDbBridge::rollback();
 		}
 		if ($result["status"] != 200) {
 			return json($result);
+		}
+		if ($is_direct_purchase) {
+			think_cookie("shop_cookie", null);
 		}
 		$curl_multi_data = [];
 		if ($subtotal != 0) {
@@ -1060,7 +1079,8 @@ class CartController extends \cmf\controller\HomeBaseController
 		hook("shopping_cart_settle", ["orderid" => $orderid, "total" => $total, "invoiceid" => \intval($invoiceid), "hostid" => array_column($hids, "hid")]);
 		if ($total == 0) {
 			if (!empty($invoiceid)) {
-				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["status" => "Paid", "paid_time" => time()]);
+				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)
+					->update(["status" => "Paid", "payment_status" => "Paid", "paid_time" => time()]);
 				$invoice_logic = new \app\common\logic\Invoices();
 				$invoice_logic->processPaidInvoice($invoiceid);
 			} else {

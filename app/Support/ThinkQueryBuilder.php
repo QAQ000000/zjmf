@@ -300,7 +300,11 @@ class ThinkQueryBuilder
                 return $this;
             }
             if ($op === null && $condition === null) {
-                $this->query->whereRaw($field);
+                if (func_num_args() === 1) {
+                    $this->query->whereRaw($field);
+                } else {
+                    $this->applyWhere($field, '=', null);
+                }
                 return $this;
             }
             if ($condition === null && !in_array(strtolower((string) $op), ['null', 'not null', 'notnull'], true)) {

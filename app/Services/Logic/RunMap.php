@@ -15,9 +15,8 @@ class RunMap
 	 */
 	public function saveMap($data, $status, $from_type, $active_type, $from_active = 3)
 	{
-		$jwt = userGetCookie();
-		$user_id = \think\facade\Cache::get("client_user_login_token_" . $jwt);
-		$admin_id = cmf_get_current_admin_id();
+		$user_id = $from_active == 2 ? \think\facade\Cache::get("client_user_login_token_" . userGetCookie()) : null;
+		$admin_id = $from_active == 1 ? cmf_get_current_admin_id() : null;
 		$host_id = $data["host_id"];
 		$description = $data["description"];
 		$host_uid = \App\Support\ThinkDbBridge::name("host")->where("id", $host_id)->value("uid");
@@ -47,24 +46,38 @@ class RunMap
 		$data_i["user_id"] = $host_user_data["id"];
 		$data_i["user"] = $host_user_data["username"];
 		$data_i["host_id"] = $host_id;
-		$data_i["description"] = $description;
+		$data_i["description"] = mb_substr($description, 0, 320);
 		$data_i["from_type"] = $from_type;
 		$data_i["active_user"] = $active_user;
 		$data_i["active_type"] = $active_type;
-		$data_i["active_type_param"] = json_encode($data["active_type_param"]);
+		$operationId = (int) ($data["paid_operation_id"] ?? 0);
+		$data_i["active_type_param"] = $operationId > 0
+			? json_encode(["paid_operation_id" => $operationId, "arguments" => $data["active_type_param"]], JSON_THROW_ON_ERROR)
+			: json_encode($data["active_type_param"]);
 		$data_i["status"] = $status ? 1 : 0;
 		$rm_model = new \app\admin\model\RunMapModel();
 		try {
-			$res = $rm_model->checkOnlyOne($data_i["host_id"], $data_i["active_type"]);
-			if ($res) {
+			$existing = $this->records($host_id, $active_type, $operationId)->value("id");
+			if (!$existing) {
 				$rm_model->add($data_i);
 			} else {
-				$rm_model->edit($data_i);
+				$rm_model->edit($data_i, $existing);
 			}
 		} catch (\Exception $e) {
 			return false;
 		}
 		return true;
+	}
+
+	public function records(int $hostId, int $type, int $operationId): \App\Support\ThinkQueryBuilder
+	{
+		$query = \App\Support\ThinkDbBridge::name("run_maping")->where("host_id", $hostId)->where("active_type", $type);
+		if ($operationId > 0) {
+			return $query->where("active_type_param", "like", '{"paid_operation_id":' . $operationId . ',%');
+		}
+		return $query->where(function (\think\db\Query $query) {
+			$query->whereNull("active_type_param")->whereOr("active_type_param", "not like", '{"paid_operation_id":%');
+		});
 	}
 	/**
 	 * @param int $cron_type  定时任务类型（此记录声明的定时任务类型）

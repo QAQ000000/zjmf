@@ -66,6 +66,21 @@ class RunMapController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => "未找到有效记录", "data" => []]);
 		}
 		$active_type_param = json_decode($res_data["active_type_param"], true);
+		$paidOperationId = (int) ($active_type_param["paid_operation_id"] ?? 0);
+		if ($paidOperationId > 0 && in_array((int) $res_data["active_type"], [5, 6], true)) {
+			$hostId = (int) $res_data["host_id"];
+			if ((int) $res_data["active_type"] === 5) {
+				$renew = new \App\Services\Logic\Renew();
+				$renew->is_admin = true;
+				$result = $renew->completePaidRenewal($paidOperationId, $hostId);
+			} else {
+				$result = (new \App\Services\Logic\Upgrade())->completePaidUpgrade($paidOperationId, $hostId, true);
+			}
+			if ($result["status"] == 200) {
+				$model_run_map->editStatus($ID, 1);
+			}
+			return jsonrule(["status" => $result["status"] == 200 ? 200 : 400, "msg" => $result["msg"], "data" => []]);
+		}
 		$host_logic = new \app\common\logic\Host();
 		$host_logic->is_admin = true;
 		switch ($res_data["active_type"]) {

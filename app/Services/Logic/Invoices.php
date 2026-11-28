@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use App\Support\ThinkDbBridge;
+
 class Invoices
 {
 	public $is_admin = false;
@@ -322,15 +324,14 @@ class Invoices
 	}
 	public function processPaidInvoiceFinal($invoiceid, $email = true)
 	{
-		dcim_callback($invoiceid);
-		$invoice_data = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->find();
-		$invoiceid = \intval($invoice_data["id"]);
-		$uid = $invoice_data["uid"];
-		$invoice_status = $invoice_data["status"];
-		$invoice_num = $invoice_data["invoice_num"];
-		if ($invoice_status != "Paid") {
+		$invoice_data = ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("delete_time", 0)->find();
+		if (!$invoice_data || $invoice_data["status"] !== "Paid") {
 			return false;
 		}
+		dcim_callback($invoiceid);
+		$invoiceid = \intval($invoice_data["id"]);
+		$uid = $invoice_data["uid"];
+		$invoice_num = $invoice_data["invoice_num"];
 		$udata = [];
 		if (!$invoice_num) {
 			$invoice_num = date("Ymd") . $uid . mt_rand(100000, 999999);
@@ -339,7 +340,8 @@ class Invoices
 		$udata["is_delete"] = 0;
 		\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update($udata);
 		hook("invoice_paid_before_email", ["invoiceid" => $invoiceid]);
-		$invoice_item_data = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("delete_time", 0)->select()->toArray();
+		$invoice_item_data = ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("delete_time", 0)->order("id")->select()->toArray();
+		$rechargeOccurrences = [];
 		$curl_multi_data = [];
 		foreach ($invoice_item_data as $key => $val) {
 			$item_id = $val["id"];
@@ -433,8 +435,9 @@ class Invoices
 				$Renew->is_admin = $this->is_admin;
 				$Renew->renewHandle($item_id);
 			} elseif ($type == "recharge") {
-				\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $amount);
-				credit_log(["uid" => $uid, "desc" => "Add Funds Invoice #" . $invoiceid, "amount" => $amount, "relid" => $invoiceid, "notes" => $invoice_data["notes"]]);
+				$rechargeKey = $uid . ':' . $amount;
+				$rechargeOccurrences[$rechargeKey] = ($rechargeOccurrences[$rechargeKey] ?? 0) + 1;
+				$this->postRecharge($invoiceid, $uid, $amount, $invoice_data["notes"], $rechargeOccurrences[$rechargeKey]);
 			} elseif ($type == "upgrade") {
 				$upgrade_logic = new Upgrade();
 				$upgrade_logic->doUpgrade($relid);
@@ -489,6 +492,30 @@ class Invoices
 		}
 		hook("invoice_paid", ["invoiceid" => $invoiceid]);
 		return true;
+	}
+
+	private function postRecharge(int $invoiceId, int $uid, string $amount, ?string $notes, int $occurrence): void
+	{
+		if (bccomp($amount, "0", 2) <= 0) {
+			return;
+		}
+		ThinkDbBridge::transaction(function () use ($invoiceId, $uid, $amount, $notes, $occurrence) {
+			$invoice = ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("delete_time", 0)->lock()->find();
+			if (!$invoice || $invoice["status"] !== "Paid") {
+				return;
+			}
+			$description = "Add Funds Invoice #" . $invoiceId;
+			// Count matching ledger rows to retain the meaning of historical credits and identical items.
+			$posted = ThinkDbBridge::name("credit")->where("uid", $uid)->where("relid", $invoiceId)
+				->where("description", $description)->where("amount", $amount)->count();
+			if ($posted >= $occurrence) {
+				return;
+			}
+			if (ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $amount) !== 1) {
+				throw new \RuntimeException("Recharge customer not found");
+			}
+			credit_log(["uid" => $uid, "desc" => $description, "amount" => $amount, "relid" => $invoiceId, "notes" => $notes]);
+		});
 	}
 	public function cancelInvoices($hid)
 	{

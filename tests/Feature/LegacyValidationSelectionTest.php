@@ -65,6 +65,43 @@ class LegacyValidationSelectionTest extends TestCase
         $this->assertFalse($validate->scene('profile')->check(['options' => []]));
     }
 
+    public function test_append_only_method_overrides_a_static_scene_and_validates_new_fields(): void
+    {
+        $validate = new class extends Validate {
+            protected $rule = ['name|Name' => 'require', 'options' => 'array'];
+            protected $scene = ['save' => ['options'], 'name' => ['name']];
+
+            public function sceneSave(): static
+            {
+                return $this->append('created_at', 'require|integer');
+            }
+        };
+
+        $this->assertFalse($validate->scene('save')->check(['name' => 'example']));
+        $this->assertFalse($validate->check(['created_at' => 'not a timestamp']));
+        $this->assertTrue($validate->check(['name' => 'example', 'created_at' => '1700000000']));
+        $this->assertTrue($validate->check(['name' => 'example'], [], 'name'));
+        $this->assertFalse($validate->check(['name' => 'example']));
+    }
+
+    public function test_float_and_numeric_bounds_keep_field_messages_and_string_lengths(): void
+    {
+        $validate = Validate::make([
+            'amount' => 'float|egt:fees|max:4',
+            'fees' => 'float|egt:0',
+            'taxrate' => 'float|egt:0|elt:1',
+        ], ['amount.egt' => 'Amount must cover the fees']);
+
+        $this->assertTrue($validate->check(['amount' => '25.5', 'fees' => '20', 'taxrate' => '1']));
+        $this->assertFalse($validate->check(['amount' => '25.55', 'fees' => '20']));
+        $this->assertFalse($validate->check(['amount' => '9.5', 'fees' => '10']));
+        $this->assertSame('Amount must cover the fees', $validate->getError());
+        $this->assertFalse($validate->check(['taxrate' => '-0.01']));
+        $this->assertFalse($validate->check(['taxrate' => '1.01']));
+        $this->assertFalse($validate->check(['taxrate' => 'not numeric']));
+        $this->assertTrue($validate->check(['taxrate' => '0']));
+    }
+
     private function sceneValidator(): Validate
     {
         return new class extends Validate {

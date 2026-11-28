@@ -19,7 +19,7 @@ class RunMapModel extends \think\Model
 		\App\Support\ThinkDbBridge::name("run_maping")->insert($data_i);
 		return true;
 	}
-	public function edit($data)
+	public function edit($data, $recordId = null)
 	{
 		$data_i["user_id"] = $data["user_id"];
 		$data_i["user"] = $data["user"];
@@ -29,7 +29,11 @@ class RunMapModel extends \think\Model
 		$data_i["active_type_param"] = $data["active_type_param"];
 		$data_i["status"] = $data["status"];
 		$data_i["last_execute_time"] = $data_i["create_time"] = time();
-		\App\Support\ThinkDbBridge::name("run_maping")->where("host_id", $data["host_id"])->where("active_type", $data["active_type"])->update($data_i);
+		$query = \App\Support\ThinkDbBridge::name("run_maping")->where("host_id", $data["host_id"])->where("active_type", $data["active_type"]);
+		if ($recordId !== null) {
+			$query->where("id", $recordId);
+		}
+		$query->update($data_i);
 		return true;
 	}
 	public function getAllPage($data, $page, $limit, $orderby, $sorting, $supplier_id = 0)

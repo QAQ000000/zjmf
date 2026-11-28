@@ -1,0 +1,293 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Admin\RunMapController;
+use App\Jobs\InvoicePaidJob;
+use App\Services\Logic\Host;
+use App\Services\Logic\Upgrade;
+use App\Services\PluginManager;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Mockery;
+use RuntimeException;
+use Tests\TestCase;
+
+class PaidInvoiceFulfillmentTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->assertSame('sqlite', DB::connection()->getDriverName());
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertSame('array', config('cache.default'));
+        $this->createTables();
+        DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'synthetic-fulfillment-user']);
+        DB::table('clients')->insert(['id' => 7, 'username' => 'Client', 'credit' => '10.00']);
+        DB::table('invoices')->insert(['id' => 71, 'uid' => 7, 'status' => 'Paid', 'invoice_num' => 'INV71']);
+        DB::table('products')->insert(['id' => 11, 'pay_type' => '{"pay_type":"recurring"}']);
+        DB::table('host')->insert(['id' => 51, 'uid' => 7, 'productid' => 11, 'nextduedate' => strtotime('2027-01-15 UTC')]);
+        DB::table('user')->insert(['id' => 1]);
+
+        $dispatcher = Mockery::mock(PluginManager::class);
+        $dispatcher->shouldReceive('hook')->andReturn([]);
+        $this->app->instance(PluginManager::class, $dispatcher);
+        $this->app->instance(RunMapController::class, (new \ReflectionClass(RunMapController::class))->newInstanceWithoutConstructor());
+    }
+
+    public function test_recharge_retries_after_a_later_failure_without_duplicating_any_identical_item(): void
+    {
+        DB::table('invoice_items')->insert([
+            ['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'type' => 'recharge', 'amount' => '5.25'],
+            ['id' => 2, 'invoice_id' => 71, 'uid' => 7, 'type' => 'recharge', 'amount' => '5.25'],
+        ]);
+        $hooks = Mockery::mock(PluginManager::class);
+        $hooks->shouldReceive('hook')->with('invoice_paid_before_email', Mockery::any())->andReturn([]);
+        $hooks->shouldReceive('hook')->with('invoice_paid', Mockery::any())
+            ->once()->andThrow(new RuntimeException('synthetic hook failure'));
+        $hooks->shouldReceive('hook')->with('invoice_paid', Mockery::any())->once()->andReturn([]);
+        $this->app->instance(PluginManager::class, $hooks);
+        $job = new InvoicePaidJob(['invoiceid' => 71, 'email' => false]);
+        try {
+            $job->handle();
+            $this->fail('Expected the synthetic hook failure after both credits.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('synthetic hook failure', $e->getMessage());
+        }
+
+        $job->handle();
+
+        $this->assertEquals(20.50, DB::table('clients')->where('id', 7)->value('credit'));
+        $this->assertEquals(10.50, DB::table('credit')->sum('amount'));
+        $this->assertSame(2, DB::table('credit')->count());
+    }
+
+    public function test_historical_recharge_ledger_counts_without_charging_the_same_item_again(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['credit' => '15.25']);
+        DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'type' => 'recharge', 'amount' => '5.25']);
+        DB::table('credit')->insert(['uid' => 7, 'relid' => 71, 'description' => 'Add Funds Invoice #71', 'amount' => '5.25']);
+
+        (new InvoicePaidJob(['invoiceid' => 71, 'email' => false]))->handle();
+
+        $this->assertEquals(15.25, DB::table('clients')->where('id', 7)->value('credit'));
+        $this->assertSame(1, DB::table('credit')->count());
+    }
+
+    public function test_failed_renewal_resumes_through_admin_without_extending_the_local_term_again(): void
+    {
+        DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'rel_id' => 51, 'type' => 'renew']);
+        DB::table('renew_cycle')->insert(['id' => 81, 'relid' => 1, 'new_cycle' => 'monthly', 'new_recurring_amount' => '12.00']);
+        $host = Mockery::mock(Host::class);
+        $host->shouldReceive('renew')->with(51)->once()->andReturn(['status' => 406, 'msg' => 'upstream pending']);
+        $host->shouldReceive('renew')->with(51)->once()->andReturn(['status' => 200, 'msg' => 'renewed']);
+        $this->app->instance(Host::class, $host);
+        $job = new InvoicePaidJob(['invoiceid' => 71, 'email' => false]);
+
+        $job->handle();
+        $expected = strtotime('2027-02-15 UTC');
+        $this->assertSame($expected, DB::table('host')->where('id', 51)->value('nextduedate'));
+        $this->assertSame('Y', DB::table('renew_cycle')->where('id', 81)->value('paid'));
+        $this->assertSame('Pending', DB::table('renew_cycle')->where('id', 81)->value('status'));
+        $operation = DB::table('run_maping')->sole();
+        $this->assertSame(0, $operation->status);
+        $this->assertSame(1, json_decode($operation->active_type_param, true)['paid_operation_id']);
+
+        $job->handle();
+        $this->assertSame($expected, DB::table('host')->where('id', 51)->value('nextduedate'));
+        $this->assertSame('Pending', DB::table('renew_cycle')->where('id', 81)->value('status'));
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/run_map/repeat_task', ['rm_id' => $operation->id])
+            ->assertOk()->assertJsonPath('status', 200);
+        $job->handle();
+
+        $this->assertSame($expected, DB::table('host')->where('id', 51)->value('nextduedate'));
+        $this->assertSame('Completed', DB::table('renew_cycle')->where('id', 81)->value('status'));
+        $this->assertSame(1, DB::table('run_maping')->sole()->status);
+    }
+
+    public function test_failed_config_upgrade_records_one_local_change_and_admin_retry_completes_it(): void
+    {
+        DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'rel_id' => 81, 'type' => 'upgrade']);
+        DB::table('orders')->insert(['id' => 61]);
+        DB::table('upgrades')->insert([
+            'id' => 81, 'order_id' => 61, 'uid' => 7, 'relid' => 51, 'type' => 'configoptions',
+            'original_value' => '91=>0', 'new_value' => '92', 'recurring_change' => '3.25',
+        ]);
+        DB::table('product_config_options')->insert(['id' => 91, 'option_type' => 1, 'option_name' => 'Plan']);
+        $host = Mockery::mock(Host::class);
+        $host->shouldReceive('changePackage')->with(51, [], 1, 0, 81)->once()->andReturn(['status' => 406, 'msg' => 'upstream pending']);
+        $host->shouldReceive('changePackage')->with(51, [], 1, 0, 81)->once()->andReturn(['status' => 200, 'msg' => 'upgraded']);
+        $this->app->instance(Host::class, $host);
+        $job = new InvoicePaidJob(['invoiceid' => 71, 'email' => false]);
+
+        $job->handle();
+        $this->assertEquals(3.25, DB::table('host')->where('id', 51)->value('amount'));
+        $this->assertSame('Y', DB::table('upgrades')->where('id', 81)->value('paid'));
+        $this->assertSame('Pending', DB::table('upgrades')->where('id', 81)->value('status'));
+        $operation = DB::table('run_maping')->sole();
+        $this->assertSame(0, $operation->status);
+
+        $job->handle();
+        $this->assertEquals(3.25, DB::table('host')->where('id', 51)->value('amount'));
+        $this->assertSame('Pending', DB::table('upgrades')->where('id', 81)->value('status'));
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/run_map/repeat_task', ['rm_id' => $operation->id])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertTrue((new Upgrade())->doUpgrade(81));
+        $job->handle();
+
+        $this->assertEquals(3.25, DB::table('host')->where('id', 51)->value('amount'));
+        $this->assertSame('Completed', DB::table('upgrades')->where('id', 81)->value('status'));
+        $this->assertSame(1, DB::table('run_maping')->sole()->status);
+    }
+
+    public function test_missing_and_unpaid_invoices_do_not_run_paid_effects(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Unpaid']);
+        DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'type' => 'recharge', 'amount' => '5.25']);
+        (new InvoicePaidJob(['invoiceid' => 71, 'email' => false]))->handle();
+        (new InvoicePaidJob(['invoiceid' => 72, 'email' => false]))->handle();
+        $this->assertSame(0, DB::table('credit')->count());
+    }
+
+    private function createTables(): void
+    {
+        Schema::create('configuration', function (Blueprint $table): void {
+            $table->string('setting');
+            $table->string('value');
+        });
+        Schema::create('user', function (Blueprint $table): void {
+            $table->id();
+            $table->string('user_login')->default('Administrator');
+            foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $field) {
+                $table->integer($field)->default(0);
+            }
+        });
+        Schema::create('admin_log', fn (Blueprint $table) => $table->string('sessionid'));
+        Schema::create('activity_log', function (Blueprint $table): void {
+            foreach (['create_time', 'uid', 'type', 'activeid', 'port', 'type_data_id'] as $field) {
+                $table->integer($field)->nullable();
+            }
+            foreach (['description', 'user', 'usertype', 'ipaddr'] as $field) {
+                $table->string($field)->default('');
+            }
+        });
+        Schema::create('dcim_buy_record', function (Blueprint $table): void {
+            $table->integer('invoiceid');
+            $table->integer('status');
+        });
+        Schema::create('clients', function (Blueprint $table): void {
+            $table->id();
+            $table->string('username');
+            $table->string('phonenumber')->default('');
+            $table->integer('groupid')->default(0);
+            $table->decimal('credit', 10, 2)->default(0);
+        });
+        Schema::create('credit', function (Blueprint $table): void {
+            $table->id();
+            foreach (['uid', 'relid', 'create_time', 'aff_refund'] as $field) {
+                $table->integer($field)->default(0);
+            }
+            $table->string('description')->default('');
+            $table->string('notes')->default('');
+            $table->decimal('amount', 10, 2);
+            $table->decimal('balance', 10, 2)->default(0);
+        });
+        Schema::create('invoices', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('uid');
+            $table->string('status');
+            $table->string('invoice_num')->default('');
+            $table->string('notes')->default('');
+            $table->integer('is_delete')->default(0);
+            $table->integer('delete_time')->default(0);
+        });
+        Schema::create('invoice_items', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('invoice_id');
+            $table->integer('uid');
+            $table->integer('rel_id')->default(0);
+            $table->string('type');
+            $table->decimal('amount', 10, 2)->default(0);
+            $table->integer('delete_time')->default(0);
+        });
+        Schema::create('orders', function (Blueprint $table): void {
+            $table->id();
+            $table->string('promo_code')->default('');
+        });
+        Schema::create('host', function (Blueprint $table): void {
+            $table->id();
+            foreach (['uid', 'productid', 'nextduedate', 'nextinvoicedate', 'update_time', 'port', 'flag', 'promoid'] as $field) {
+                $table->integer($field)->default(0);
+            }
+            $table->string('billingcycle')->default('monthly');
+            $table->string('domainstatus')->default('Active');
+            $table->string('dedicatedip')->default('');
+            $table->string('domain')->default('');
+            $table->decimal('amount', 10, 2)->default(0);
+        });
+        Schema::create('products', function (Blueprint $table): void {
+            $table->id();
+            foreach (['pay_type', 'api_type', 'name', 'upgrade_email'] as $field) {
+                $table->string($field)->default('');
+            }
+        });
+        Schema::create('renew_cycle', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('relid');
+            $table->string('new_cycle');
+            $table->decimal('new_recurring_amount', 10, 2);
+            $table->string('status')->default('Pending');
+            $table->string('paid')->default('N');
+            $table->integer('delete_time')->default(0);
+        });
+        Schema::create('upgrades', function (Blueprint $table): void {
+            $table->id();
+            foreach (['uid', 'relid', 'order_id', 'days_remaining'] as $field) {
+                $table->integer($field)->default(0);
+            }
+            foreach (['type', 'original_value', 'new_value'] as $field) {
+                $table->string($field)->default('');
+            }
+            $table->decimal('recurring_change', 10, 2)->default(0);
+            $table->string('status')->default('Pending');
+            $table->string('paid')->default('N');
+        });
+        Schema::create('host_config_options', function (Blueprint $table): void {
+            $table->integer('relid');
+            $table->integer('configid');
+            $table->integer('optionid');
+            $table->integer('qty')->default(0);
+        });
+        Schema::create('product_config_options', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('option_type');
+            $table->string('option_name');
+        });
+        Schema::create('user_products', function (Blueprint $table): void {
+            $table->integer('gid');
+            $table->integer('pid');
+        });
+        Schema::create('user_product_bates', function (Blueprint $table): void {
+            foreach (['type', 'bates', 'user', 'products'] as $field) {
+                $table->integer($field)->default(0);
+            }
+        });
+        Schema::create('plugin', function (Blueprint $table): void {
+            $table->string('module');
+            $table->string('name');
+            $table->integer('status');
+        });
+        Schema::create('run_maping', function (Blueprint $table): void {
+            $table->id();
+            foreach (['user_id', 'host_id', 'from_type', 'active_type', 'status', 'create_time', 'last_execute_time'] as $field) {
+                $table->integer($field);
+            }
+            foreach (['user', 'description', 'active_user', 'active_type_param'] as $field) {
+                $table->text($field)->nullable();
+            }
+        });
+    }
+}

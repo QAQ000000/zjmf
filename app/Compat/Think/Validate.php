@@ -4,6 +4,7 @@ namespace think;
 
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Validator as LaravelValidator;
 
 /**
  * ThinkPHP 5.1 Validate compatibility shim backed by Laravel Validator.
@@ -108,42 +109,45 @@ class Validate
 
     public function check(array $data, mixed $rules = [], string $scene = ''): bool
     {
-        $this->error = '';
-        $rulesToUse = !empty($rules) ? $rules : $this->rule;
-        $activeScene = $scene !== '' ? $scene : $this->currentScene;
-        if ($activeScene !== null) {
-            if ($scene !== '' && empty($this->only)) {
-                $method = 'scene' . Str::studly($activeScene);
-                if (method_exists($this, $method)) {
-                    $this->{$method}();
-                }
-            }
-            if (empty($this->only) && isset($this->scene[$activeScene])) {
-                $rulesToUse = array_intersect_key($rulesToUse, array_flip($this->scene[$activeScene]));
-            }
+        if ($scene !== '' && $scene !== $this->currentScene) {
+            $validator = clone $this;
+            $valid = $validator->scene($scene)->check($data, $rules);
+            $this->error = $validator->getError();
+            return $valid;
         }
-        if (!empty($this->only)) {
-            $rulesToUse = array_intersect_key($rulesToUse, array_flip($this->only));
+
+        $this->error = '';
+        $rulesToUse = [];
+        foreach ($rules ?: $this->rule as $field => $tpRule) {
+            $rulesToUse[explode('|', (string) $field, 2)[0]] = $tpRule;
+        }
+        foreach ($this->appendRule as $field => $_) {
+            $rulesToUse[$field] ??= [];
+        }
+
+        $selected = $this->only;
+        if ($selected === [] && isset($this->scene[$this->currentScene])
+            && !method_exists($this, 'scene' . Str::studly($this->currentScene))) {
+            $namedScene = $this->scene[$this->currentScene];
+            $selected = is_string($namedScene) ? explode(',', $namedScene) : $namedScene;
+        }
+        if ($selected !== []) {
+            $rulesToUse = array_intersect_key($rulesToUse, array_flip($selected));
         }
 
         $laravelRules = [];
-        foreach ($rulesToUse as $field => $tpRule) {
-            $fieldName = explode('|', (string) $field)[0];
-            if (isset($this->removeRule[$fieldName]) && $this->removeRule[$fieldName] === true) {
+        foreach ($rulesToUse as $fieldName => $tpRule) {
+            $removed = $this->removeRule[$fieldName] ?? [];
+            if ($removed === true) {
                 continue;
             }
-            if (is_string($tpRule)) {
-                $tokens = explode('|', $tpRule);
-                if (!empty($this->removeRule[$fieldName]) && is_array($this->removeRule[$fieldName])) {
-                    $rm = $this->removeRule[$fieldName];
-                    $tokens = array_values(array_filter($tokens, fn ($t) => !in_array($t, $rm, true) && !in_array(explode(':', $t, 2)[0], $rm, true)));
-                }
-                if (!empty($this->appendRule[$fieldName])) {
-                    $tokens = array_merge($tokens, $this->appendRule[$fieldName]);
-                }
-                $tpRule = implode('|', $tokens);
+            $tokens = is_array($tpRule) ? $tpRule : explode('|', $tpRule);
+            if ($removed !== []) {
+                $tokens = array_filter($tokens, fn ($token) => !in_array($token, $removed, true)
+                    && !in_array(explode(':', $token, 2)[0], $removed, true));
             }
-            $laravelRules[$fieldName] = $this->convertRule($tpRule);
+            $tokens = array_merge($tokens, $this->appendRule[$fieldName] ?? []);
+            $laravelRules[$fieldName] = $this->convertRule($tokens);
         }
 
         $messages = [];
@@ -157,11 +161,32 @@ class Validate
         }
 
         $validator = Validator::make($data, $laravelRules, $messages);
+        $validator->addExtensions([
+            'float' => static fn ($attribute, $value) => filter_var($value, FILTER_VALIDATE_FLOAT) !== false,
+            'egt' => static fn ($attribute, $value, $parameters, $instance) => self::numericLimit($value, $parameters, $instance, true),
+            'elt' => static fn ($attribute, $value, $parameters, $instance) => self::numericLimit($value, $parameters, $instance, false),
+        ]);
+        $validator->setFallbackMessages($validator->fallbackMessages + [
+            'float' => __('validation.numeric'),
+            'egt' => __('validation.gte.numeric'),
+            'elt' => __('validation.lte.numeric'),
+        ]);
+        $replaceLimit = static fn ($message, $attribute, $rule, $parameters) => str_replace(':value', $parameters[0] ?? '', $message);
+        $validator->addReplacers(['egt' => $replaceLimit, 'elt' => $replaceLimit]);
         if ($validator->fails()) {
             $this->error = $validator->errors()->first();
             return false;
         }
         return true;
+    }
+
+    private static function numericLimit(mixed $value, array $parameters, LaravelValidator $validator, bool $minimum): bool
+    {
+        $operand = $parameters[0] ?? '';
+        $limit = is_numeric($operand) ? $operand : (data_get($validator->getData(), $operand) ?? 0);
+
+        return is_numeric($value) && is_numeric($limit)
+            && ($minimum ? $value >= $limit : $value <= $limit);
     }
 
     public function getError(): string|array
@@ -216,6 +241,9 @@ class Validate
                 $out[] = 'url';
             } elseif ($part === 'array') {
                 $out[] = 'array';
+            } elseif ($part === 'float' || str_starts_with($part, 'egt:') || str_starts_with($part, 'elt:')) {
+                // Keep ThinkPHP's length rules independent of numeric comparisons.
+                $out[] = $part;
             } elseif (str_starts_with($part, 'length:')) {
                 $range = substr($part, 7);
                 if (str_contains($range, ',')) {

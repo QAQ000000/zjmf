@@ -15,6 +15,29 @@ use think\Request as ThinkRequest;
 
 class QueryCompatibilityTest extends TestCase
 {
+    public function test_explicit_null_and_raw_where_each_keep_their_fluent_semantics(): void
+    {
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        Schema::create('nullable_legacy_fields', function (Blueprint $table) {
+            $table->integer('id');
+            $table->string('value')->nullable();
+        });
+        DB::table('nullable_legacy_fields')->insert([
+            ['id' => 1, 'value' => null],
+            ['id' => 2, 'value' => ''],
+            ['id' => 3, 'value' => 'active'],
+        ]);
+
+        $query = ThinkDbBridge::name('nullable_legacy_fields')->alias('legacy');
+        $this->assertSame($query, $query->where('legacy.value', null));
+        $this->assertSame([1], $query->column('legacy.id'));
+        $this->assertSame([2, 3], ThinkDbBridge::name('nullable_legacy_fields')
+            ->where('id > 1')->order('id')->column('id'));
+        $this->assertSame([2], ThinkDbBridge::name('nullable_legacy_fields')
+            ->where('value', '')->column('id'));
+    }
+
     public function test_transfer_participant_array_matches_sender_or_receiver(): void
     {
         Schema::create('product_divert', function (Blueprint $table) {

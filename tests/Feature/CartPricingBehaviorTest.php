@@ -3,9 +3,15 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Home\CartController;
+use App\Http\Controllers\Home\OrderController;
 use App\Http\Controllers\OpenApi\CartController as OpenApiCartController;
+use App\Http\Controllers\OpenApi\PayController;
+use App\Http\LegacyRequest;
+use App\Jobs\LegacyThinkJob;
+use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -238,8 +244,11 @@ class CartPricingBehaviorTest extends TestCase
             ['pid' => 12, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
         ], 'ONETIME10');
 
-        $resp = $this->invokeSettle($channel, [0]);
-        $this->assertSame(200, $resp['status']);
+        $this->authenticateCustomer();
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $positionKey = $channel === 'home' ? 'pos' : 'position';
+        $this->postJson($path, [$positionKey => [0]])
+            ->assertOk()->assertJsonPath('status', 200);
         $invoice = (array) DB::table('invoices')->first();
         // 2 * 120 - 10 (one_time applied once!) = 230.00
         $this->assertSame('230.00', number_format((float) $invoice['total'], 2, '.', ''));
@@ -295,12 +304,198 @@ class CartPricingBehaviorTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
-    private function invokeSettle(string $channel, array $positions): array
+    #[DataProvider('channels')]
+    public function test_direct_purchase_updates_cart_only_after_successful_checkout(string $channel): void
+    {
+        $this->seedDiscountableConfigOption();
+        $cartItem = ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [31 => 131], 'customfield' => []];
+        $this->seedCart([$cartItem], 'UNCHANGED');
+        $guestCart = json_encode(['products' => [$cartItem], 'promo' => 'GUEST']);
+        $_COOKIE['shop_cookie'] = $guestCart;
+        DB::table('cart_session')->where('uid', 7)->update(['update_time' => 123]);
+        $originalCart = (array) DB::table('cart_session')->where('uid', 7)->first();
+        $errorStatus = $channel === 'home' ? 406 : 400;
+
+        $this->authenticateCustomer();
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $this->postJson($path, ['checkout' => 1, 'cart_data' => $cartItem, 'payment' => 'unavailable'])
+            ->assertOk()->assertJsonPath('status', $errorStatus);
+        $this->assertSame($originalCart, (array) DB::table('cart_session')->where('uid', 7)->first());
+        $this->assertSame($guestCart, $_COOKIE['shop_cookie']);
+
+        $duringWrites = $this->postJson($path, [
+            'checkout' => 1, 'cart_data' => array_replace($cartItem, ['qty' => 21]),
+        ])->assertOk()->assertJsonPath('status', $errorStatus);
+        $this->assertStringContainsString('Plan Alpha', $duringWrites->json('msg'));
+        $this->assertSame($originalCart, (array) DB::table('cart_session')->where('uid', 7)->first());
+        $this->assertSame($guestCart, $_COOKIE['shop_cookie']);
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame(0, DB::transactionLevel());
+
+        $this->postJson($path, ['checkout' => 1, 'cart_data' => $cartItem])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertSame(131, DB::table('host_config_options')->where('configid', 31)->value('optionid'));
+        $this->assertSame('', DB::table('cart_session')->where('uid', 7)->value('cart_data'));
+        $this->assertGreaterThan(123, DB::table('cart_session')->where('uid', 7)->value('update_time'));
+        $this->assertArrayNotHasKey('shop_cookie', $_COOKIE);
+    }
+
+    #[DataProvider('channels')]
+    public function test_first_direct_purchase_creates_cart_only_after_checkout_succeeds(string $channel): void
+    {
+        $purchase = [
+            'checkout' => 1,
+            'cart_data' => ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+        ];
+        $this->invokeSettle($channel, [], $purchase + ['payment' => 'unavailable']);
+        $this->assertDatabaseCount('cart_session', 0);
+
+        $result = $this->invokeSettle($channel, [], $purchase);
+        $this->assertSame(200, $result['status']);
+        $this->assertDatabaseHas('cart_session', ['uid' => 7, 'cart_data' => '', 'status' => 1]);
+    }
+
+    #[DataProvider('channels')]
+    public function test_direct_trial_checkout_ignores_saved_trials_but_enforces_existing_host_limit(string $channel): void
+    {
+        DB::table('products')->where('id', 11)->update(['pay_type' => json_encode([
+            'pay_type' => 'recurring', 'pay_ontrial_status' => 1, 'pay_ontrial_cycle' => 1,
+            'pay_ontrial_cycle_type' => 'day', 'pay_ontrial_num' => 1,
+        ])]);
+        DB::table('pricing')->where('relid', 11)->update(['ontrial' => '5.00']);
+        $trialItem = ['pid' => 11, 'qty' => 1, 'billingcycle' => 'ontrial', 'configoptions' => [], 'customfield' => []];
+        $this->seedCart([array_replace($trialItem, ['qty' => 2])]);
+        $this->assertSame(400, $this->invokeSettle($channel, [0])['status']);
+
+        $direct = ['checkout' => 1, 'cart_data' => $trialItem];
+        $this->assertSame(200, $this->invokeSettle($channel, [], $direct)['status']);
+        $this->assertDatabaseHas('host', ['uid' => 7, 'billingcycle' => 'ontrial']);
+
+        $this->seedCart([$trialItem]);
+        $originalCart = (array) DB::table('cart_session')->where('uid', 7)->first();
+        DB::table('host')->insert(['uid' => 7, 'productid' => 11, 'billingcycle' => 'ontrial']);
+        $this->assertSame(400, $this->invokeSettle($channel, [], $direct)['status']);
+        $this->assertSame($originalCart, (array) DB::table('cart_session')->where('uid', 7)->first());
+        $this->assertDatabaseCount('invoices', 1);
+    }
+
+    #[DataProvider('channels')]
+    public function test_downstream_retry_returns_original_host_without_another_order(string $channel): void
+    {
+        $this->registerDownstreamLookupFunctions();
+        DB::table('products')->where('id', 11)->update(['qty' => 1]);
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+        ]);
+        $downstream = [
+            'downstream_url' => 'https://fixture.example.invalid',
+            'downstream_token' => str_repeat('c', 32),
+            'downstream_id' => 84,
+        ];
+        $original = $this->invokeSettle($channel, [0], $downstream, isApi: true);
+        $this->assertSame(200, $original['status']);
+        $host = DB::table('host')->sole();
+        $this->assertSame([$host->id], $original['data']['hostid']);
+        $this->assertEquals($downstream, json_decode($host->stream_info, true));
+        $this->assertSame(0, DB::table('products')->where('id', 11)->value('qty'));
+        $cartAfterCheckout = (array) DB::table('cart_session')->where('uid', 7)->first();
+
+        $retry = $this->invokeSettle($channel, [], $downstream, isApi: true);
+        $this->assertSame(1001, $retry['status']);
+        $this->assertSame([$host->id], $retry['data']['hostid']);
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseCount('host', 1);
+        $this->assertSame((array) $host, (array) DB::table('host')->sole());
+        $this->assertSame($cartAfterCheckout, (array) DB::table('cart_session')->where('uid', 7)->first());
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    #[DataProvider('channels')]
+    public function test_downstream_checkout_rechecks_for_an_existing_host_before_writing(string $channel): void
+    {
+        $this->registerDownstreamLookupFunctions();
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+        ]);
+        $originalCart = (array) DB::table('cart_session')->where('uid', 7)->first();
+        $downstream = [
+            'downstream_url' => 'https://fixture.example.invalid',
+            'downstream_token' => str_repeat('d', 32),
+            'downstream_id' => 84,
+        ];
+
+        // Model another checkout becoming visible between the initial lookup and the transaction.
+        $initialLookupDone = false;
+        DB::listen(function ($query) use (&$initialLookupDone, $downstream): void {
+            if (!$initialLookupDone && str_contains($query->sql, 'JSON_UNQUOTE(')) {
+                $initialLookupDone = true;
+                DB::table('host')->insert(['id' => 31, 'uid' => 7, 'stream_info' => json_encode($downstream)]);
+            }
+        });
+
+        $response = $this->invokeSettle($channel, [0], $downstream, isApi: true);
+        $this->assertSame(1001, $response['status']);
+        $this->assertSame([31], $response['data']['hostid']);
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('host', 1);
+        $this->assertSame($originalCart, (array) DB::table('cart_session')->where('uid', 7)->first());
+        $this->assertSame(0, DB::transactionLevel());
+        Queue::assertNothingPushed();
+    }
+
+    #[DataProvider('channels')]
+    public function test_zero_cost_invoice_is_marked_paid_for_payment_status_queries(string $channel): void
+    {
+        DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+        DB::table('pricing')->where('relid', 11)->update(['monthly' => '0.00', 'msetupfee' => '0.00']);
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+        ]);
+
+        $response = $this->invokeSettle($channel, [0]);
+        $this->assertSame(1001, $response['status']);
+        $invoice = (array) DB::table('invoices')->sole();
+        $this->assertSame('Paid', $invoice['status']);
+        $this->assertSame('Paid', $invoice['payment_status']);
+        $this->assertNotSame(0, (int) $invoice['paid_time']);
+        Queue::assertPushed(LegacyThinkJob::class, 1);
+
+        $request = LegacyRequest::create('/invoice-status', 'GET', ['id' => $invoice['id']]);
+        $request->attributes->set('uid', 7);
+        $this->app->instance('request', $request);
+        $status = $channel === 'home' ? (new OrderController())->checkOrder() : (new PayController())->status();
+        $this->assertSame(1000, $status->getData(true)['status']);
+    }
+
+    private function registerDownstreamLookupFunctions(): void
+    {
+        $pdo = DB::connection()->getPdo();
+        $pdo->sqliteCreateFunction('IF', fn ($condition, $yes, $no) => $condition ? $yes : $no);
+        $pdo->sqliteCreateFunction('JSON_UNQUOTE', fn ($value) => $value);
+    }
+
+    private function authenticateCustomer(): void
+    {
+        config(['zjmf.jwt_key' => str_repeat('cart-checkout-test', 3)]);
+        $token = JWT::encode([
+            'userinfo' => ['id' => 7, 'username' => 'Pricing Client'],
+            'nbf' => time() - 10,
+            'exp' => time() + 600,
+        ], config('zjmf.jwt_key'), 'HS256');
+        Cache::put('client_user_login_token_'.$token, 7);
+        $this->withHeader('Authorization', 'JWT '.$token);
+    }
+
+    private function invokeSettle(string $channel, array $positions, array $inputs = [], bool $isApi = false): array
     {
         $positionKey = $channel === 'home' ? 'pos' : 'position';
-        $request = Request::create('/cart/settle', 'POST', [$positionKey => $positions, 'checkout' => 0]);
+        $request = Request::create('/cart/settle', 'POST', $inputs + [$positionKey => $positions, 'checkout' => 0]);
         $request->attributes->set('uid', 7);
-        $request->attributes->set('is_api', 0);
+        $request->attributes->set('is_api', (int) $isApi);
         $this->app->instance('request', $request);
         $controller = $channel === 'home' ? new CartController() : new OpenApiCartController();
         $response = $channel === 'home' ? $controller->settle(new ThinkRequest()) : $controller->cartCheckout();
@@ -343,12 +538,14 @@ class CartPricingBehaviorTest extends TestCase
 
     private function createTables(): void
     {
+        Schema::create('options', fn (Blueprint $table) => $table->increments('id'));
         Schema::create('configuration', function (Blueprint $table): void {
             $table->string('setting');
             $table->text('value');
         });
         Schema::create('clients', function (Blueprint $table): void {
             $table->integer('id')->primary();
+            $table->integer('status')->default(1);
             $table->integer('currency')->default(1);
             $table->integer('groupid')->default(0);
             foreach (['username', 'defaultgateway', 'phonenumber'] as $field) {
@@ -387,6 +584,8 @@ class CartPricingBehaviorTest extends TestCase
             $table->integer('currency');
             $table->decimal('monthly', 10, 2)->default(0);
             $table->decimal('msetupfee', 10, 2)->default(0);
+            $table->decimal('ontrial', 10, 2)->default(0);
+            $table->decimal('ontrialfee', 10, 2)->default(0);
         });
         Schema::create('customfields', function (Blueprint $table): void {
             $table->integer('id')->primary();
@@ -421,7 +620,7 @@ class CartPricingBehaviorTest extends TestCase
                 $table->integer($field)->default(0);
             }
             foreach (['payment', 'billingcycle', 'domainstatus', 'auto_terminate_reason', 'os',
-                'password', 'domain', 'flag_cycle'] as $field) {
+                'password', 'domain', 'flag_cycle', 'stream_info'] as $field) {
                 $table->text($field)->default('');
             }
             $table->decimal('firstpaymentamount', 10, 2)->default(0);
@@ -482,7 +681,7 @@ class CartPricingBehaviorTest extends TestCase
         });
         Schema::create('invoices', function (Blueprint $table): void {
             $table->increments('id');
-            foreach (['uid', 'create_time', 'due_time', 'paid_time', 'last_capture_attempt'] as $field) {
+            foreach (['uid', 'create_time', 'due_time', 'paid_time', 'last_capture_attempt', 'delete_time'] as $field) {
                 $table->integer($field)->default(0);
             }
             foreach (['subtotal', 'credit', 'tax', 'tax2', 'total', 'taxrate', 'taxrate2'] as $field) {
@@ -491,6 +690,7 @@ class CartPricingBehaviorTest extends TestCase
             foreach (['status', 'payment', 'notes', 'type', 'url'] as $field) {
                 $table->text($field)->default('');
             }
+            $table->text('payment_status')->default('');
         });
         Schema::create('orders', function (Blueprint $table): void {
             $table->increments('id');

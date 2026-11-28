@@ -1406,7 +1406,7 @@ class Shop
 		}
 		return ["status" => 200];
 	}
-	public function configfilter($pid, $configoption)
+	public static function configfilter($pid, $configoption)
 	{
 		$configoption = $configoption ?? [];
 		$allConfigArr = \App\Support\ThinkDbBridge::name("product_config_options")->alias("options")->field("options.*")->leftJoin("product_config_links links", "links.gid=options.gid")->where("links.pid", $pid)->select()->toArray();

@@ -714,7 +714,7 @@ class InvoiceController extends GetUserController
 	 */
 	public function addPay()
 	{
-		$params = \request()->only("id,pay_time,gateway,trans_id,amount,fees,email");
+		$params = \request()->only(["id", "pay_time", "gateway", "trans_id", "amount", "fees", "email"]);
 		$id = isset($params["id"]) ? intval($params["id"]) : "";
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);

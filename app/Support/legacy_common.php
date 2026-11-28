@@ -4658,7 +4658,7 @@ function getDiscounts($pid, $uid, $amount)
 	}
 	return $v;
 }
-function judgeOntrialNum($pid, $uid, $qty, $admin = false, $cart = false, $edit = -1)
+function judgeOntrialNum($pid, $uid, $qty, $admin = false, $cart = false, $edit = -1, $includeCart = true)
 {
 	if (!$pid) {
 		return false;
@@ -4674,9 +4674,9 @@ function judgeOntrialNum($pid, $uid, $qty, $admin = false, $cart = false, $edit 
 	}
 	$host_ontrial_count = \App\Support\ThinkDbBridge::name("host")->alias("a")->where("a.uid", $uid)->where("a.productid", $pid)->where("a.billingcycle", "ontrial")->where($whereMap)->count();
 	$host_ontrial_count = $host_ontrial_count ?? 0;
-	if (!$admin) {
+	if (!$admin && $includeCart) {
 		$cart_data = \App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->value("cart_data");
-		$cart_data = json_decode($cart_data, true);
+		$cart_data = json_decode($cart_data ?? "", true);
 		$products = $cart_data["products"] ?? [];
 		if ($edit >= 0) {
 			$products[intval($edit)]["qty"] = 0;
@@ -6256,98 +6256,6 @@ function changeProductCycle()
 		updateconfiguration("change_product_cycle_to_recurring", 1);
 	}
 	return true;
-}
-function fieldsUpdate()
-{
-	$db_in_config = config("database.connections.mysql");
-	$showTablesInfo = \App\Support\ThinkDbBridge::query("SHOW TABLE STATUS FROM `{$db_in_config["database"]}`");
-	$textArr = ["text" => "", "mediumtext" => "", "longtext" => "", "tinyblob" => "", "blob" => "", "mediumblob" => "", "longblob" => "", "binary" => "", "varbinary" => ""];
-	$tableArr = [];
-	$keyArr = [];
-	foreach ($showTablesInfo as $table) {
-		$table = array_change_key_case($table);
-		$table = $table["name"];
-		$numFieldsall = fieldsNumFields($table);
-		foreach ($numFieldsall as $field) {
-			$field = array_change_key_case($field);
-			if ($field["key"] == "PRI") {
-				$keyArr[$table] = $field["field"];
-			}
-			if ($field["default"] == "'") {
-				$tableArr[$table][] = $field["field"];
-				if ($field["comment"] == "'") {
-					$field["comment"] = "";
-				}
-				$field["comment"] = trim($field["comment"]);
-				if (isset($textArr[$field["type"]])) {
-					$alter = "ALTER TABLE `{$table}` MODIFY COLUMN `{$field["field"]}` {$field["type"]} COMMENT '{$field["comment"]}';\r\n";
-				} else {
-					$alter = "ALTER TABLE `{$table}` MODIFY COLUMN `{$field["field"]}` {$field["type"]} NOT NULL DEFAULT '' COMMENT '{$field["comment"]}';\r\n";
-				}
-				\App\Support\ThinkDbBridge::query($alter);
-			}
-		}
-	}
-	$data = [];
-	foreach ($tableArr as $table => $fieldArr) {
-		if (strpos($table, "_log") !== false) {
-			continue;
-		}
-		$or = "";
-		$fields = "";
-		$array2 = [];
-		foreach ($fieldArr as $field) {
-			$or .= "`{$field}`=\"'\" OR ";
-			$fields .= "`" . $field . "`,";
-		}
-		$or = trim($or, " OR ");
-		$fields = trim($fields, ",");
-		$sql = "SELECT `{$keyArr[$table]}`,{$fields} FROM `{$table}` where {$or}";
-		$result = \App\Support\ThinkDbBridge::query($sql);
-		foreach ($result as $key => $value) {
-			foreach ($value as $k => $v) {
-				if ($v == "'") {
-					$array2[$key][$k] = "";
-				} else {
-					$array2[$key][$k] = $v;
-				}
-			}
-		}
-		if (count($array2) > 0) {
-			fieldsBatchUpdate($table, array_merge([$keyArr[$table]], $fieldArr), $array2, $keyArr[$table]);
-		}
-	}
-	return "success";
-}
-function fieldsBatchUpdate($table, $arrayKey = [], $array2 = [], $fields = "id", $where = "")
-{
-	$when = "";
-	$in_id = "";
-	$ke = 0;
-	$where = !empty($where) ? " AND " . $where : "";
-	foreach ($arrayKey as $val) {
-		$keys[] = "`" . $val . "`";
-		$when .= "`{$val}`=CASE `{$fields}`";
-		foreach ($array2 as $k => $v) {
-			$when .= " WHEN '" . $v[$fields] . "' THEN '" . (get_magic_quotes_gpc() ? $v[$val] : addslashes($v[$val])) . "'";
-			if ($ke == 0) {
-				$in_id .= "'" . $v[$fields] . "',";
-			}
-		}
-		$when .= " END";
-		if ($ke + 1 < count($arrayKey)) {
-			$when .= ",";
-		}
-		$ke++;
-	}
-	$sql = "UPDATE `{$table}` SET " . $when . " WHERE " . $fields . " IN (" . trim($in_id, ",") . ") {$where}";
-	return \App\Support\ThinkDbBridge::execute($sql);
-}
-function fieldsNumFields($table_name)
-{
-	$field_default = ["tinyint" => 0, "smallint" => 0, "mediumint" => 0, "int" => 0, "integer" => 0, "bigint" => 0, "decimal" => 0, "float" => 0, "double" => 0, "real" => 0, "date" => "'0000-00-00'", "time" => "'00:00:00'", "datetime" => "'0000-00-00 00:00:00'", "timestamp" => "'00000000000000'", "year" => "'0000'", "char" => "''", "varchar" => "''", "tinytext" => ""];
-	$re = \App\Support\ThinkDbBridge::query("SHOW FULL COLUMNS FROM `{$table_name}`");
-	return $re;
 }
 function hook_add($tag, $fun)
 {
