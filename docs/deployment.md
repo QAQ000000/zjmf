@@ -85,13 +85,19 @@ chmod -R 775 storage bootstrap/cache
 
 - **全新空库安装与常规升级**：
   - 旧 ThinkPHP Web 安装程序（`/install.html`、`api/install/*`）及静态升级脚本（`public/upgrade/`）已移除，在线覆盖升级入口已禁用，避免覆写 Laravel 代码库。
-  - 全新空 MySQL 库初始化请使用 CLI 命令（自动导入 `database/legacy/mysql-schema.sql`、执行 Laravel 迁移、创建超管与站点配置并生成 `data/install.lock`）：
+  - 全新空 MySQL 库初始化请使用 CLI 命令。它会导入 `database/legacy/mysql-schema.sql`、执行 Laravel 迁移、创建超管与站点配置、补齐默认导航及历史数据标记，最后生成 `data/install.lock`。
     ```bash
     /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:install --admin=admin --password='YourStrongPassword' --site-name='Your Company' --domain='https://your-domain'
     ```
   - 如果当前表前缀下已有表，但缺少 `configuration` 或 `user`，安装命令会拒绝导入。请先恢复缺失表，或改用空库。即使指定 `--force` 也会执行这个检查。
   - `data/install.lock` 由安装命令生成，仅保存在部署目录。首次拉取移除跟踪的提交时，Git 会移除原先没有本地改动的锁文件。已有库通过当前表前缀下的 `option` 或 `options` 表继续识别为已安装。需要保留 CLI 防重装保护时，可由 Web 服务用户重新创建该锁文件。
-  - 后续版本升级统一通过 **Git 发布代码 + `composer install --no-dev --optimize-autoloader` + `php artisan migrate --force` + `php artisan queue:restart`** 完成。
+  - 从仍在管理员登录时执行历史修正的版本升级时，备份现有数据库。发布代码并运行 `php artisan migrate --force` 后，用 Web 服务用户执行一次下列命令，再重启队列。该命令按历史标记补齐数据库修正，可以重跑。启用旧版短信模板的部署可能通过现有短信插件同步验证码模板。
+
+    ```bash
+    /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:apply-legacy-login-updates
+    ```
+
+  - 后续常规升级通过 **Git 发布代码 + `composer install --no-dev --optimize-autoloader` + `php artisan migrate --force` + `php artisan queue:restart`** 完成。
 
 - **旧库单引号默认值修复**由 `zjmf:repair-legacy-fields` 执行。需要修复时，先在使用相同表前缀的 MySQL 数据库副本执行并核对结果。命令只处理当前连接、应用表前缀和默认值恰为一个单引号的列，保留列类型、空值属性、排序规则与注释。日志表仅修复列默认值，其余匹配列同时清理值恰为一个单引号的数据。管理员登录不再运行此维护操作。
 

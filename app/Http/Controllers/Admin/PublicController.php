@@ -570,16 +570,7 @@ class PublicController extends BaseController
 	 */
 	public function adPage()
 	{
-		if (!configuration("update_version_320")) {
-			emailSmtpInstall();
-			editEmailTplCompanName();
-			updateConfiguration("update_version_320", 1);
-		}
-		if (!configuration("update_version_330")) {
-			smsReplaceParam();
-			updateConfiguration("update_version_330", 1);
-		}
-		$data = ["second_verify_admin" => configuration("second_verify_admin") ?? 0, "second_verify_action_admin" => explode(",", configuration("second_verify_action_admin"))];
+		$data = ["second_verify_admin" => configuration("second_verify_admin") ?? 0, "second_verify_action_admin" => explode(",", (string) configuration("second_verify_action_admin"))];
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -654,97 +645,6 @@ class PublicController extends BaseController
 	 */
 	public function ad_login()
 	{
-		$version = getLastVersion();
-		$current_version = configuration("update_last_version");
-		if ($version) {
-			if (!version_compare($current_version, $version, ">=")) {
-				return upgradeHandle();
-			}
-			upgradeDel($current_version, $version);
-		}
-		sessionInit();
-		CompatibleOldVersionThree();
-		if (!configuration("update_version_233")) {
-			createMenus();
-			updateConfiguration("update_version_233", 1);
-		}
-		if (!configuration("update_version_241")) {
-			createMenus();
-			productMenu();
-			replaceEmailTpl();
-			updateSmsConfig();
-			updateConfiguration("update_version_241", 1);
-		}
-		if (!configuration("update_version_261")) {
-			addNavToMenus();
-			updateConfiguration("update_version_261", 1);
-		}
-		if (!configuration("update_version_266")) {
-			if ($_SERVER["HTTP_HOST"] != "43.250.185.156") {
-				\App\Support\ThinkDbBridge::name("plugin")->where("name", "DdosMonitor")->delete();
-				deleteDir(CMF_ROOT . "public/ddos");
-			}
-			serversTransfer();
-			updateConfiguration("update_version_266", 1);
-		}
-		if (!configuration("update_version_278")) {
-			manualHostOld();
-			updateConfiguration("update_version_278", 1);
-		}
-		systemInstallHandle();
-		if (!configuration("update_version_288")) {
-			updateConfigOptionUnit();
-			updateConfiguration("update_version_288", 1);
-		}
-		if (!configuration("update_version_296")) {
-			recurse_copy(plugin_root(), CMF_ROOT . "public/plugins/");
-			rename(CMF_ROOT . "modules", CMF_ROOT . "modules_old");
-			setNavSenior();
-			addWebDefaultNav();
-			addWebFootDefaultNav();
-			createWebDefaultMenu();
-			updateConfiguration("update_version_296", 1);
-		}
-		if (!configuration("update_version_306")) {
-			dropSslServer();
-			updateConfiguration("update_version_306", 1);
-		}
-		if (!configuration("update_version_323")) {
-			editEmailTplNullLink();
-			$dir_modules = CMF_ROOT . "modules";
-			$dir_modules_null = array_diff(scandir($dir_modules), ["..", "."]);
-			if (empty($dir_modules_null)) {
-				deleteDir($dir_modules);
-			}
-			updateConfiguration("update_version_323", 1);
-		}
-		if (!configuration("update_version_324")) {
-			$dir_mail_idcsmart = CMF_ROOT . "public/plugins/mail/idcsmart";
-			if (file_exists($dir_mail_idcsmart)) {
-				deleteDir($dir_mail_idcsmart);
-			}
-			updateConfiguration("update_version_324", 1);
-		}
-		if (!configuration("update_version_334")) {
-			$ProductDivertPlugin = CMF_ROOT . "public/plugins/addons/product_divert/ProductDivertPlugin.php";
-			if (file_exists($ProductDivertPlugin)) {
-				$ProductDivertPlugin2 = file_get_contents($ProductDivertPlugin);
-				if (strpos($ProductDivertPlugin2, "exit()") !== false) {
-					file_put_contents($ProductDivertPlugin, str_replace("exit()", "return ''", $ProductDivertPlugin2));
-				}
-			}
-			updateConfiguration("update_version_334", 1);
-		}
-		deleteUnusedFile();
-		updateAuth();
-		updateBates();
-		updateMessageLink();
-		changeProductCycle();
-		checkDefaultProductGroup();
-		updateConfiguration("last_license_time", time());
-		$url = request()->domain() . "/" . adminAddress() . "/plugins";
-		\App\Support\ThinkDbBridge::name("auth_rule")->where("id", 2041)->update(["url" => $url]);
-		\App\Support\ThinkDbBridge::name("auth_rule")->where("id", 2042)->update(["url" => $url]);
 		$data = ["data" => [], "status" => 400, "msg" => ""];
 		if (hook_one("admin_custom_login_open")) {
 			$data["msg"] = "您已经通过插件自定义后台登录";

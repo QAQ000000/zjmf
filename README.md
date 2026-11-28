@@ -14,6 +14,8 @@
 
 ## 常用命令
 
+在隔离的测试检出中，先用 `touch data/install.lock` 为全量测试准备已安装站点的运行状态。安装回归会单独验证缺少锁文件的路径。
+
 ```bash
 # 运行自动化测试
 php artisan test

@@ -6511,7 +6511,7 @@ function CompatibleOldVersionThree()
 {
 	if (!configuration("certification_compatible_old")) {
 		$data = [];
-		$certifi_select = configuration("certifi_select");
+		$certifi_select = (string) configuration("certifi_select");
 		$arr = explode(",", $certifi_select) ?: [];
 		if (in_array("three", $arr)) {
 			$certifi_three_type = configuration("certifi_three_type");
@@ -6536,6 +6536,7 @@ function CompatibleOldVersionThree()
 		if (!empty($data[0])) {
 			\App\Support\ThinkDbBridge::name("plugin")->insertAll($data);
 		}
+		$sms = [];
 		if (configuration("smsbao_account")) {
 			$sms["smsbao"] = ["title" => "短信宝", "description" => "短信宝", "help_url" => "http://www.smsbao.com/", "config" => ["user" => configuration("smsbao_account"), "pass" => configuration("smsbao_pwd"), "sign" => configuration("smsbao_mobile_signature")]];
 		}
@@ -6619,7 +6620,9 @@ function replaceEmailTpl($table_name = "email_tpl_replace")
 	try {
 		return \App\Support\ThinkDbBridge::transaction(function () use($table_name) {
 			$replace_model = \App\Support\ThinkDbBridge::name($table_name)->where("custom", 0)->select()->toArray();
-			$ratio_model = \App\Support\ThinkDbBridge::name("email_templates_ratio")->where("custom", 0)->select()->toArray();
+			$ratio_model = \Illuminate\Support\Facades\Schema::hasTable("email_templates_ratio")
+				? \App\Support\ThinkDbBridge::name("email_templates_ratio")->where("custom", 0)->select()->toArray()
+				: [];
 			$model = \App\Support\ThinkDbBridge::name("email_templates")->where("custom", 0)->select()->toArray();
 			$arr = ["replace_model", "ratio_model", "model"];
 			foreach ($arr as $val) {
@@ -6642,8 +6645,6 @@ function replaceEmailTpl($table_name = "email_tpl_replace")
 					}
 				}
 			}
-			\App\Support\ThinkDbBridge::query("DROP TABLE `shd_" . $table_name . "`");
-			\App\Support\ThinkDbBridge::query("DROP TABLE `shd_email_templates_ratio`");
 			return true;
 		});
 	} catch (Throwable $e) {
@@ -6783,7 +6784,7 @@ function serversTransfer()
 			}
 		});
 	} catch (Throwable $e) {
-		return null;
+		return false;
 	}
 }
 /**

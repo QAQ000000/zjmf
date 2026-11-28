@@ -79,7 +79,7 @@ class AdminUserModel extends \think\Model
 		$languagesys = \think\facade\Request::param("languagesys");
 		$now_language = $languagesys ?? $user_language;
 		foreach ($role as &$v) {
-			$language_map = json_decode($v["language_map"], 1);
+			$language_map = json_decode($v["language_map"] ?? "", true);
 			if (empty($language_map)) {
 				continue;
 			}

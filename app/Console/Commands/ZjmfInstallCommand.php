@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Logic\LegacyLoginUpdates;
 use App\Support\ThinkDbBridge;
 use Illuminate\Console\Command;
 use Illuminate\Database\Connection;
@@ -22,7 +23,7 @@ class ZjmfInstallCommand extends Command
 
     protected $description = 'Initialize an empty ZJMF database from the legacy baseline schema, run Laravel migrations, and create the super administrator';
 
-    public function handle(): int
+    public function handle(LegacyLoginUpdates $updates): int
     {
         $lockFile = base_path('data/install.lock');
         $force = (bool) $this->option('force');
@@ -62,12 +63,15 @@ class ZjmfInstallCommand extends Command
         $domain = rtrim(trim((string) ($this->option('domain') ?: config('app.url', ''))), '/');
         $adminPrefix = trim((string) config('zjmf.admin_prefix', 'admin'), '/') ?: 'admin';
 
-        DB::transaction(function () use ($adminLogin, $password, $adminEmail, $siteName, $domain, $adminPrefix): void {
+        DB::transaction(function () use ($adminLogin, $password, $adminEmail, $siteName, $domain, $adminPrefix, $updates): void {
             $now = time();
             $roleId = $this->ensureSuperAdminRole($now);
             $adminId = $this->ensureSuperAdminUser($adminLogin, $password, $adminEmail, $now);
             $this->ensureAdminAssignments($adminId, $roleId);
             $this->saveSiteConfiguration($siteName, $domain, $adminPrefix);
+            if (configuration('system_install_last')) {
+                $updates->apply();
+            }
         });
 
         $dataDir = dirname($lockFile);
