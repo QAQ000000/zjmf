@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Orders\AdminOrderLinePricing;
+use App\Services\Orders\AdminOrderWriter;
+
 /**
  * @title 后台订单管理
  */
@@ -1228,6 +1231,7 @@ class OrderController extends GetUserController
 	{
 		$params = $this->request->only(["pid", "billingcycle", "configoption", "price_override", "price_override_renew", "qty", "uid", "customfield", "code"]);
 		$cart = new \app\common\logic\Cart();
+		$line_pricing = new AdminOrderLinePricing();
 		$res = [];
 		$res["status"] = 200;
 		$res["msg"] = lang("SUCCESS MESSAGE");
@@ -1412,45 +1416,19 @@ class OrderController extends GetUserController
 				$product_total_price = 0;
 			}
 			$flag = getSaleProductUser($pid, $uid);
+			$product_prices = [
+				"total" => $product_base_sale,
+				"setup" => $product_base_sale_setupfee,
+				"recurring" => $product_base_sale_price,
+				"rebate" => $product_rebate_price + $product_rebate_setupfee,
+			];
 			if ($flag && $price_override <= 0 && $product_total_price > 0) {
-				$config_total = 0;
-				$config_total_setupfee = 0;
-				$config_total_price = 0;
-				$fixed_discount = null;
-				if ($flag["type"] == 1) {
-					$bates = $flag["bates"];
-					$product_base_sale = bcmul($bates / 100, $product_base_sale);
-					$product_base_sale_setupfee = bcmul($bates / 100, $product_base_sale_setupfee);
-					$product_base_sale_price = $product_base_sale - $product_base_sale_setupfee;
-					foreach ($configoptions_base_sale as &$mm) {
-						if ($mm["is_rebate"] || !$edition) {
-							$mm["config_base_sale"] = bcmul($bates / 100, $mm["config_base_sale"]);
-							$mm["config_base_sale_setupfee"] = bcmul($bates / 100, $mm["config_base_sale_setupfee"]);
-						}
-						$config_total += $mm["config_base_sale"];
-						$config_total_setupfee += $mm["config_base_sale_setupfee"];
-						$config_total_price += $mm["config_base_sale"] - $mm["config_base_sale_setupfee"];
-					}
-				} elseif ($flag["type"] == 2) {
-					[$fixed_discount, $remaining_fraction] = $this->fixedClientDiscount($flag["bates"], $product_total_price, $configoptions_base_sale, $edition);
-					$product_base_sale *= $remaining_fraction;
-					$product_base_sale_setupfee *= $remaining_fraction;
-					$product_base_sale_price = $product_base_sale - $product_base_sale_setupfee;
-					foreach ($configoptions_base_sale as &$mm) {
-						if ($mm["is_rebate"] || !$edition) {
-							$mm["config_base_sale"] *= $remaining_fraction;
-							$mm["config_base_sale_setupfee"] *= $remaining_fraction;
-						}
-						$config_total += $mm["config_base_sale"];
-						$config_total_setupfee += $mm["config_base_sale_setupfee"];
-						$config_total_price += $mm["config_base_sale"] - $mm["config_base_sale_setupfee"];
-					}
-				}
-				$product_total_price_sale = $fixed_discount === null
-					? bcadd($product_base_sale, $config_total)
-					: bcsub($product_total_price, $fixed_discount, 2);
-				$product_total_price_sale_setupfee = bcadd($product_base_sale_setupfee, $config_total_setupfee);
-				$product_total_price_sale_price = bcadd($product_base_sale_price, $config_total_price);
+				$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, $edition);
+				$product_prices = $sale["product"];
+				$configoptions_base_sale = $sale["options"];
+				$product_total_price_sale = $sale["total"];
+				$product_total_price_sale_setupfee = $sale["setup"];
+				$product_total_price_sale_price = $sale["recurring"];
 				$total = $total + $product_total_price_sale * $qty;
 			} else {
 				$product_total_price_sale = $product_total_price;
@@ -1464,35 +1442,11 @@ class OrderController extends GetUserController
 				$current_product_price_total += $product_total_price_sale_price * $rate;
 			}
 			if (!empty($promo) && $product_total_price_sale > 0 && $price_override <= 0 && !$one_time) {
-				$discount_recurring = 0;
-				if ($promo["type"] == "percent") {
-					$promo_value = $promo["value"] > 100 ? 100 : ($promo["value"] > 0 ? $promo["value"] : 0);
-					$discount_pricing = $discount_recurring = 0;
-					$discount_pricing += $product_base_sale * (1 - $promo_value / 100);
-					$discount_recurring += $product_base_sale_price * (1 - $promo_value / 100);
-					foreach ($configoptions_base_sale as $h) {
-						if ($h["is_discount"] == 1) {
-							$discount_pricing += $h["config_base_sale"] * (1 - $promo_value / 100);
-							$discount_recurring += ($h["config_base_sale"] - $h["config_base_sale_setupfee"]) * (1 - $promo_value / 100);
-						}
-					}
-				} elseif ($promo["type"] == "fixed") {
-					$discount_pricing = $product_total_price_sale < $promo["value"] ? $product_total_price_sale : $promo["value"];
-				} elseif ($promo["type"] == "override") {
-					if ($product_total_price_sale < $promo["value"]) {
-						$discount_pricing = $product_total_price_sale;
-					} else {
-						$discount_pricing = $product_total_price_sale - $promo["value"];
-					}
-				} elseif ($promo["type"] == "free") {
-					$discount_pricing = $product_total_price_sale_setupfee;
-				} else {
-					$discount_pricing = 0;
-				}
-				$discount_pricing = $this->discountAmount($discount_pricing, $product_total_price_sale);
+				$promotion = $line_pricing->promotionDiscount($promo, $product_total_price_sale, $product_total_price_sale_setupfee, $product_prices, $configoptions_base_sale);
+				$discount_pricing = $promotion["amount"];
 				if ($discount_pricing > 0) {
-					if ($discount_recurring > 0 && $promo["recurring"] > 0) {
-						$current_product_price_total = bcsub($current_product_price_total, $this->discountAmount($discount_recurring, $current_product_price_total), 2);
+					if ($promotion["recurring"] > 0 && $promo["recurring"] > 0) {
+						$current_product_price_total = $line_pricing->applyRecurringDiscount($current_product_price_total, $promotion["recurring"]);
 					}
 					$one_time = $promo["one_time"] == 1;
 					$line_discount = bcmul($discount_pricing, $one_time ? 1 : $qty, 2);
@@ -1513,24 +1467,6 @@ class OrderController extends GetUserController
 		return jsonrule($res);
 	}
 
-	private function discountAmount(int|float|string $amount, int|float|string $maximum): string
-	{
-		$limited = max(0, min($amount, $maximum));
-		return bcadd(is_float($limited) ? sprintf("%.10F", $limited) : $limited, 0, 2);
-	}
-
-	private function fixedClientDiscount(int|float|string $amount, string $total, array $options, bool $edition): array
-	{
-		$eligible = $total;
-		foreach ($options as $option) {
-			if ($edition && !$option["is_rebate"]) {
-				$eligible = bcsub($eligible, $option["config_base_sale"], 2);
-			}
-		}
-		$discount = $this->discountAmount($amount, $eligible);
-		$remaining_fraction = $eligible > 0 ? bcsub($eligible, $discount, 2) / $eligible : 1;
-		return [$discount, $remaining_fraction];
-	}
 	/**
 	 * @title 获取用户
 	 * @description 接口说明:获取用户
@@ -1607,6 +1543,7 @@ class OrderController extends GetUserController
 		$promo_used = 0;
 		$one_time = false;
 		$price_type = config("price_type");
+		$line_pricing = new AdminOrderLinePricing();
 		bcscale(2);
 		$all_product_pay_type = [];
 		foreach ($param["ops"] as $k => $v) {
@@ -1862,53 +1799,22 @@ class OrderController extends GetUserController
 				}
 				$product_item["invoices_items"][] = ["uid" => $uid, "type" => "host", "description" => implode("\n", $item_desc), "description2" => implode("\n", $item_desc_home) ?? "", "amount" => $is_interior_price ? $v["interior_price"] : $price_cycle, "due_time" => $nextduedate, "payment" => $payment];
 				$flag = getSaleProductUser($v["pid"], $uid);
+				$product_prices = [
+					"total" => $product_base_sale,
+					"setup" => $product_base_sale_setupfee,
+					"recurring" => $product_base_sale_price,
+					"rebate" => $product_rebate_price + $product_rebate_setupfee,
+				];
 				if ($flag && !$is_interior_price && $product_total_price > 0) {
-					$config_total = 0;
-					$config_total_setupfee = 0;
-					$config_total_price = 0;
-					$userdiscount = 0;
-					$fixed_discount = null;
-					if ($flag["type"] == 1) {
-						$bates = $flag["bates"];
-						$userdiscount += (1 - $bates / 100) * ($product_rebate_price + $product_rebate_setupfee);
-						foreach ($configoptions_base_sale as &$mm) {
-							if ($mm["is_rebate"] || !$edition) {
-								$userdiscount += (1 - $bates / 100) * $mm["config_base_sale"];
-								$mm["config_base_sale"] = bcmul($bates / 100, $mm["config_base_sale"]);
-								$mm["config_base_sale_setupfee"] = bcmul($bates / 100, $mm["config_base_sale_setupfee"]);
-							}
-							$config_total += $mm["config_base_sale"];
-							$config_total_setupfee += $mm["config_base_sale_setupfee"];
-							$config_total_price += $mm["config_base_sale"] - $mm["config_base_sale_setupfee"];
-						}
-						$product_base_sale = bcmul($bates / 100, $product_base_sale);
-						$product_base_sale_setupfee = bcmul($bates / 100, $product_base_sale_setupfee);
-						$product_base_sale_price = $product_base_sale - $product_base_sale_setupfee;
-					} elseif ($flag["type"] == 2) {
-						[$fixed_discount, $remaining_fraction] = $this->fixedClientDiscount($flag["bates"], $product_total_price, $configoptions_base_sale, $edition);
-						$userdiscount = $fixed_discount;
-						$product_base_sale *= $remaining_fraction;
-						$product_base_sale_setupfee *= $remaining_fraction;
-						$product_base_sale_price = $product_base_sale - $product_base_sale_setupfee;
-						foreach ($configoptions_base_sale as &$mm) {
-							if ($mm["is_rebate"] || !$edition) {
-								$mm["config_base_sale"] *= $remaining_fraction;
-								$mm["config_base_sale_setupfee"] *= $remaining_fraction;
-							}
-							$config_total += $mm["config_base_sale"];
-							$config_total_setupfee += $mm["config_base_sale_setupfee"];
-							$config_total_price += $mm["config_base_sale"] - $mm["config_base_sale_setupfee"];
-						}
-					}
-					$userdiscount = $userdiscount > 0 ? $userdiscount : 0;
-					$product_item["invoices_items"][] = ["uid" => $uid, "type" => "discount", "description" => "客戶折扣", "description2" => "客戶折扣", "amount" => "-" . $userdiscount, "due_time" => $nextduedate, "payment" => $payment];
+					$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, $edition);
+					$product_prices = $sale["product"];
+					$configoptions_base_sale = $sale["options"];
+					$product_item["invoices_items"][] = ["uid" => $uid, "type" => "discount", "description" => "客戶折扣", "description2" => "客戶折扣", "amount" => "-" . $sale["discount"], "due_time" => $nextduedate, "payment" => $payment];
 					$product_item["flag"] = 1;
 					$product_item["flag_cycle"] = $v["billingcycle"];
-					$product_total_price_sale = $fixed_discount === null
-						? bcadd($product_base_sale, $config_total)
-						: bcsub($product_total_price, $fixed_discount, 2);
-					$product_total_price_sale_setupfee = bcadd($product_base_sale_setupfee, $config_total_setupfee);
-					$product_total_price_sale_price = bcadd($product_base_sale_price, $config_total_price);
+					$product_total_price_sale = $sale["total"];
+					$product_total_price_sale_setupfee = $sale["setup"];
+					$product_total_price_sale_price = $sale["recurring"];
 					$total = $total + $product_total_price_sale * $qty;
 				} else {
 					if ($is_interior_price) {
@@ -1925,32 +1831,8 @@ class OrderController extends GetUserController
 				$product_item["promoid"] = 0;
 				$renewal_override = isset($v["interior_price_renew"]) && floatval($v["interior_price_renew"]) >= 0;
 				if (!empty($promo) && $product_total_price_sale > 0 && !$is_interior_price && !$one_time) {
-					$discount_recurring = 0;
-					if ($promo["type"] == "percent") {
-						$promo_value = $promo["value"] > 100 ? 100 : ($promo["value"] > 0 ? $promo["value"] : 0);
-						$discount_pricing = $discount_recurring = 0;
-						$discount_pricing += $product_base_sale * (1 - $promo_value / 100);
-						$discount_recurring += $product_base_sale_price * (1 - $promo_value / 100);
-						foreach ($configoptions_base_sale as $h) {
-							if ($h["is_discount"] == 1) {
-								$discount_pricing += $h["config_base_sale"] * (1 - $promo_value / 100);
-								$discount_recurring += ($h["config_base_sale"] - $h["config_base_sale_setupfee"]) * (1 - $promo_value / 100);
-							}
-						}
-					} elseif ($promo["type"] == "fixed") {
-						$discount_pricing = $product_total_price_sale < $promo["value"] ? $product_total_price_sale : $promo["value"];
-					} elseif ($promo["type"] == "override") {
-						if ($product_total_price_sale < $promo["value"]) {
-							$discount_pricing = $product_total_price_sale;
-						} else {
-							$discount_pricing = $product_total_price_sale - $promo["value"];
-						}
-					} elseif ($promo["type"] == "free") {
-						$discount_pricing = $product_total_price_sale_setupfee;
-					} else {
-						$discount_pricing = 0;
-					}
-					$discount_pricing = $this->discountAmount($discount_pricing, $product_total_price_sale);
+					$promotion = $line_pricing->promotionDiscount($promo, $product_total_price_sale, $product_total_price_sale_setupfee, $product_prices, $configoptions_base_sale);
+					$discount_pricing = $promotion["amount"];
 					if ($discount_pricing > 0) {
 						$one_time = $promo["one_time"] == 1;
 						$uses = $one_time ? 1 : $qty;
@@ -1966,8 +1848,8 @@ class OrderController extends GetUserController
 								"amount" => $renewal_override ? $v["interior_price_renew"] : max(0, $product_total_price_sale_price),
 							];
 						}
-						if ($discount_recurring > 0 && $promo["recurring"] > 0) {
-							$product_total_price_sale_price = bcsub($product_total_price_sale_price, $this->discountAmount($discount_recurring, $product_total_price_sale_price), 2);
+						if ($promotion["recurring"] > 0 && $promo["recurring"] > 0) {
+							$product_total_price_sale_price = $line_pricing->applyRecurringDiscount($product_total_price_sale_price, $promotion["recurring"]);
 						}
 						$product_item["invoices_items"][] = $promo_item;
 						$product_item["promoid"] = $promo["id"];
@@ -1999,149 +1881,37 @@ class OrderController extends GetUserController
 			$order_data["promo_type"] = $promo["type"];
 			$order_data["promo_value"] = $promo["value"];
 		}
-		$create_after_order = [];
-		$create_after_pay = [];
-		\App\Support\ThinkDbBridge::startTrans();
+		$payTypes = array_unique($all_product_pay_type);
+		$invoiceOption = $param["admingenerateinvoice"] ?? 0;
+		$generateInvoice = $invoiceOption && (count($payTypes) != 1 || !in_array("free", $payTypes));
+		$invoiceCredit = $generateInvoice
+			? (empty($param["use_credit"]) ? 0 : min($subtotal, max(0, $user_info["credit"])))
+			: null;
+		$promotion = $promo_used > 0 ? ["id" => (int) $promo["id"], "uses" => $promo_used] : null;
 		try {
-			$pay_type_count = array_unique($all_product_pay_type);
-			if (!empty($param["admingenerateinvoice"]) && (count($pay_type_count) != 1 || !in_array("free", $pay_type_count))) {
-				$credit = empty($param["use_credit"]) ? 0 : min($subtotal, max(0, $user_info["credit"]));
-				$total = bcsub($subtotal, $credit, 2);
-				$invoices_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $subtotal, "credit" => $credit, "tax" => 0, "tax2" => 0, "total" => $total, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $payment, "notes" => "", "type" => "product"];
-				if ($total == 0) {
-					$invoices_data["status"] = $invoices_data["payment_status"] = "Paid";
-					$invoices_data["paid_time"] = time();
-				}
-				$invoiceid = db("invoices")->insertGetId($invoices_data);
-				if (empty($invoiceid)) {
-					throw new \Exception("账单生成失败");
-				}
-				if ($credit > 0) {
-					$debited = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->where("credit", ">=", $credit)->setDec("credit", $credit);
-					if ($debited !== 1) {
-						throw new \RuntimeException("支付失败:余额不足");
-					}
-					credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $invoiceid, "amount" => $credit, "relid" => $invoiceid]);
-				}
-			} else {
-				$invoiceid = 0;
-			}
-			if (($param["adminorderconf"] ?? 0) == 1) {
-			}
-			$order_data["invoiceid"] = $invoiceid;
-			$orderid = \App\Support\ThinkDbBridge::name("orders")->insertGetId($order_data);
-			$hosts = [];
-			$all_host = [];
-			foreach ($product_items as $k => $v) {
-				if (($param["admingenerateinvoice"] ?? 0) == 1) {
-					$invoices_items = $v["invoices_items"];
-				} else {
-					$invoices_items = null;
-				}
-				$product_config = $v["product_config"];
-				$customfields_over = $v["customfields"];
-				$qtys = $v["qty"];
-				$one_time_promo_remainder = $v["one_time_promo_remainder"] ?? [];
-				unset($v["invoices_items"]);
-				unset($v["product_config"]);
-				unset($v["customfields"]);
-				unset($v["qty"]);
-				unset($v["one_time_promo_remainder"]);
-				$v["orderid"] = $orderid;
-				$r = db("products")->field("name,stock_control,qty,auto_setup")->where("id", $v["productid"])->find();
-				$pid = $v["productid"];
-				if (!$r) {
-					throw new \RuntimeException("产品不存在");
-				}
-				if ($reserveStock && !empty($r["stock_control"]) && db("products")->where("id", $pid)->where("stock_control", 1)
-					->where("qty", ">=", $qtys)->setDec("qty", $qtys) !== 1) {
-					throw new \RuntimeException("产品" . $r["name"] . "库存不足");
-				}
-				$rule = \App\Support\ThinkDbBridge::name("products")->field("host,password,type")->where("id", $pid)->find();
-				$current_rule = json_decode($rule["host"], true);
-				$host_rule = $current_rule["rule"];
-				$prefix = $current_rule["prefix"];
-				$host_show = $current_rule["show"];
-				$password_rule = json_decode($rule["password"], true);
-				unset($v["host"]);
-				unset($v["password"]);
-				for ($i = 0; $i < $qtys; $i++) {
-					if ($i === 1 && $one_time_promo_remainder) {
-						$v = array_replace($v, $one_time_promo_remainder);
-					}
-					if ($v["billingcycle"] == "onetime") {
-						$v["amount"] = 0;
-						$v["nextduedate"] = 0;
-					}
-					$v["domain"] = generateHostName($prefix, $host_rule, $host_show);
-					$v["password"] = cmf_encrypt(generateHostPassword($password_rule, $rule["type"]));
-					$hostid = db("host")->insertGetId($v);
-					$h = [];
-					$h["hid"] = $hostid;
-					$h["billingcycle"] = $v["billingcycle"];
-					$hosts[] = $h;
-					$all_host[] = $hostid;
-					if ($r["auto_setup"] == "order") {
-						$create_after_order[] = $hostid;
-					} elseif ($r["auto_setup"] == "payment") {
-						$create_after_pay[] = $hostid;
-					}
-					if (!empty($invoices_items)) {
-						foreach ($invoices_items as $kk => $vv) {
-							$invoices_items[$kk]["invoice_id"] = $invoiceid;
-							$invoices_items[$kk]["rel_id"] = $hostid;
-							if ($vv["one_time"] == 1) {
-								unset($vv["one_time"]);
-								$vv["invoice_id"] = $invoiceid;
-								$vv["rel_id"] = $hostid;
-								\App\Support\ThinkDbBridge::name("invoice_items")->insert($vv);
-								unset($invoices_items[$kk]);
-							}
-						}
-						db("invoice_items")->insertAll($invoices_items);
-					}
-					if (!empty($product_config)) {
-						foreach ($product_config as $kk => $vv) {
-							$product_config[$kk]["relid"] = $hostid;
-						}
-						\App\Support\ThinkDbBridge::name("host_config_options")->insertAll($product_config);
-					}
-					if (!empty($customfields_over)) {
-						foreach ($customfields_over as $kk => $vv) {
-							$customfields_over[$kk]["relid"] = $hostid;
-							$customfields_over[$kk]["create_time"] = time();
-						}
-						\App\Support\ThinkDbBridge::name("customfieldsvalues")->insertAll($customfields_over);
-					}
-				}
-			}
-			if ($promo_used > 0) {
-				db("promo_code")->where("id", $promo["id"])->setInc("used", $promo_used);
-			}
-			if (count($all_host) == 1) {
-				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["url" => "servicedetail?id=" . $all_host[0]]);
-			} else {
-				if (count($all_host) > 1) {
-					$menu = new \app\common\logic\Menu();
-					$fpid = \App\Support\ThinkDbBridge::name("host")->where("id", $all_host[0])->value("productid");
-					$url = $menu->proGetNavId(intval($fpid))["url"] ?: "";
-					\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["url" => $url]);
-				}
-			}
-			active_log(sprintf($this->lang["Order_admin_save_success"], $uid, $orderid), $uid);
-			active_log(sprintf($this->lang["Order_admin_save_success"], $uid, $orderid), $uid, "", 2);
-			\App\Support\ThinkDbBridge::commit();
-			$result["data"]["orderid"] = $orderid;
-			$result["status"] = 200;
-			$result["msg"] = lang("创建订单成功");
+			$created = (new AdminOrderWriter())->persist(
+				$order_data, $product_items, $reserveStock, $invoiceOption == 1, $invoiceCredit, $promotion,
+				function (int $orderId) use ($uid): void {
+					$log = sprintf($this->lang["Order_admin_save_success"], $uid, $orderId);
+					active_log($log, $uid);
+					active_log($log, $uid, "", 2);
+				},
+			);
 		} catch (\Throwable $e) {
-			$result["status"] = 400;
-			$result["msg"] = $e->getMessage();
-			\App\Support\ThinkDbBridge::rollback();
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
 		}
-		if ($result["status"] != 200) {
-			return jsonrule($result);
-		}
+
+		return $this->finishCreatedOrder($created, $product_items, $subtotal);
+	}
+
+	private function finishCreatedOrder(array $created, array $product_items, int|float|string $subtotal)
+	{
+		$result = ["data" => ["orderid" => $created["order_id"]], "status" => 200, "msg" => lang("创建订单成功")];
+		$hosts = $created["hosts"];
+		$create_after_order = $created["create_after_order"];
+		$create_after_pay = $created["create_after_payment"];
+		$invoiceid = $created["invoice_id"];
+		$total = $created["total_due"];
 		$curl_multi_data = [];
 		if ($subtotal != 0) {
 			foreach ($hosts as $h) {

@@ -175,6 +175,33 @@ namespace Tests\Feature {
             $this->assertOrderAmountsAgree($chargedPrice);
         }
 
+        public function test_admin_order_percentage_customer_and_coupon_discounts_stack_on_eligible_options(): void
+        {
+            $this->seedProduct('monthly');
+            DB::table('user_product_bates')->insert(['type' => 1, 'products' => 31, 'user' => 0, 'bates' => 90]);
+            DB::table('user_products')->insert(['gid' => 31, 'pid' => 11]);
+            DB::table('promo_code')->insert([
+                'id' => 1, 'code' => 'STACK80', 'type' => 'percent', 'value' => 80, 'recurring' => 1,
+            ]);
+            $this->seedSelectionOption(40, 5, true, true);
+            $items = [['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1, 'configoptions' => [31 => 131]]];
+
+            $quote = $this->quotePricing($items, 'STACK80');
+            $result = $this->savePricing($items, 'STACK80');
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertSame('155.00', $quote['subtotal']);
+            $this->assertSame('15.50', $quote['saleproducts']);
+            $this->assertSame('27.90', $quote['discount']);
+            $this->assertSame('111.60', $quote['total']);
+            $this->assertSame('100.80', $quote['products'][0]['product_price_total_recurring']);
+            $this->assertEquals('111.60', DB::table('host')->value('firstpaymentamount'));
+            $this->assertEquals('100.80', DB::table('host')->value('amount'));
+            $this->assertEquals(-15.50, DB::table('invoice_items')->where('type', 'discount')->value('amount'));
+            $this->assertEquals(-27.90, DB::table('invoice_items')->where('type', 'promo')->value('amount'));
+            $this->assertOrderAmountsAgree('111.60');
+        }
+
         public static function singleUsePromos(): array
         {
             return [
@@ -245,17 +272,7 @@ namespace Tests\Feature {
             DB::table('user_products')->insert(['gid' => 31, 'pid' => 11]);
             $item = ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1];
             if ($excludedOptionPrice > 0) {
-                DB::table('product_config_links')->insert(['pid' => 11, 'gid' => 21]);
-                DB::table('product_config_options')->insert([
-                    'id' => 31, 'gid' => 21, 'option_type' => 1, 'option_name' => 'memory|内存', 'is_rebate' => 0,
-                ]);
-                DB::table('product_config_options_sub')->insert([
-                    'id' => 131, 'config_id' => 31, 'option_name' => 'large|大内存',
-                ]);
-                DB::table('pricing')->insert([
-                    'type' => 'configoptions', 'relid' => 131, 'currency' => 1,
-                    'monthly' => $excludedOptionPrice, 'msetupfee' => 0,
-                ]);
+                $this->seedSelectionOption($excludedOptionPrice);
                 $item['configoptions'] = [31 => 131];
             }
             $quote = $this->quotePricing([$item]);
@@ -283,6 +300,47 @@ namespace Tests\Feature {
             $this->assertSame(['async', 'async', 'async_create'], array_column(OptionalOsOrderEffects::$requests, 'url'));
             $this->assertEquals(DB::table('host')->value('id'), OptionalOsOrderEffects::$requests[2]['data']['hid']);
             $this->assertTrue(OptionalOsOrderEffects::$requests[2]['data']['is_admin']);
+        }
+
+        public function test_admin_order_mixes_free_and_paid_hosts_and_links_to_their_menu(): void
+        {
+            $this->seedProduct('monthly', 0, 0);
+            DB::table('products')->where('id', 11)->update(['auto_setup' => 'payment']);
+            $free = (array) DB::table('products')->where('id', 11)->first();
+            $free['id'] = 12;
+            $free['pay_type'] = '{"pay_type":"free"}';
+            $free['auto_setup'] = 'order';
+            DB::table('products')->insert($free);
+            DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+
+            Schema::create('menus', function (Blueprint $table) {
+                $table->id();
+                $table->text('nav_list');
+            });
+            Schema::create('nav', function (Blueprint $table) {
+                $table->id();
+                $table->string('url');
+            });
+            DB::table('menu_active')->insert(['type' => 'client', 'menuid' => 1]);
+            DB::table('menus')->insert([
+                'id' => 1, 'nav_list' => json_encode([['id' => 1, 'nav_type' => 2, 'relid' => '12,11', 'order' => 1]]),
+            ]);
+            DB::table('nav')->insert(['id' => 1, 'url' => 'services/fixture']);
+
+            $result = $this->savePricing([
+                ['pid' => 12, 'billingcycle' => 'free', 'qty' => 1],
+                ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1],
+            ]);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertDatabaseHas('invoices', [
+                'status' => 'Paid', 'payment_status' => 'Paid', 'url' => 'services/fixture', 'total' => 0,
+            ]);
+            $this->assertSame(['free', 'monthly'], DB::table('host')->orderBy('id')->pluck('billingcycle')->all());
+            $this->assertSame([
+                ['url' => 'async_create', 'data' => ['hid' => 1, 'is_admin' => true]],
+            ], OptionalOsOrderEffects::$requests);
+            Queue::assertPushed(\App\Jobs\LegacyThinkJob::class, 1);
         }
 
         public static function balanceOrders(): array
@@ -331,6 +389,7 @@ namespace Tests\Feature {
             }
             $this->assertEquals(125, DB::table('clients')->where('id', 7)->value('credit'));
             $this->assertSame([], OptionalOsOrderEffects::$requests);
+            $this->assertSame([], OptionalOsOrderEffects::$logs);
             Queue::assertNothingPushed();
         }
 
@@ -562,6 +621,22 @@ namespace Tests\Feature {
             ]);
             DB::table('pricing')->insert([
                 'type' => 'product', 'relid' => 11, 'currency' => 1, 'monthly' => $price, 'msetupfee' => $setupFee,
+            ]);
+        }
+
+        private function seedSelectionOption(int $price, int $setupFee = 0, bool $rebate = false, bool $discount = false): void
+        {
+            DB::table('product_config_links')->insert(['pid' => 11, 'gid' => 21]);
+            DB::table('product_config_options')->insert([
+                'id' => 31, 'gid' => 21, 'option_type' => 1, 'option_name' => 'memory|内存',
+                'is_rebate' => (int) $rebate, 'is_discount' => (int) $discount,
+            ]);
+            DB::table('product_config_options_sub')->insert([
+                'id' => 131, 'config_id' => 31, 'option_name' => 'large|大内存',
+            ]);
+            DB::table('pricing')->insert([
+                'type' => 'configoptions', 'relid' => 131, 'currency' => 1,
+                'monthly' => $price, 'msetupfee' => $setupFee,
             ]);
         }
 

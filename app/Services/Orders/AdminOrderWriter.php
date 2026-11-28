@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Services\Orders;
+
+use App\Services\Logic\Menu;
+use App\Support\ThinkDbBridge;
+use Closure;
+use RuntimeException;
+
+final class AdminOrderWriter
+{
+    /**
+     * A null invoice credit means the order has no invoice.
+     *
+     * @param array{id: int, uses: int}|null $promotion
+     * @return array{
+     *     order_id: int, invoice_id: int, total_due: int|float|string,
+     *     hosts: list<array{hid: int, billingcycle: string}>,
+     *     create_after_order: list<int>, create_after_payment: list<int>
+     * }
+     */
+    public function persist(
+        array $order,
+        array $items,
+        bool $reserveStock,
+        bool $includeInvoiceItems,
+        int|float|string|null $invoiceCredit,
+        ?array $promotion,
+        Closure $recordOrder,
+    ): array {
+        return ThinkDbBridge::transaction(function () use (
+            $order, $items, $reserveStock, $includeInvoiceItems, $invoiceCredit, $promotion, $recordOrder,
+        ) {
+            $invoiceId = 0;
+            $totalDue = $order['amount'];
+            if ($invoiceCredit !== null) {
+                $totalDue = bcsub($order['amount'], $invoiceCredit, 2);
+                $invoiceId = $this->writeInvoice($order, $invoiceCredit, $totalDue);
+            }
+            $order['invoiceid'] = $invoiceId;
+            $orderId = ThinkDbBridge::name('orders')->insertGetId($order);
+
+            $hosts = [];
+            $createAfterOrder = [];
+            $createAfterPayment = [];
+            foreach ($items as $item) {
+                $invoiceItems = $includeInvoiceItems ? ($item['invoices_items'] ?? []) : [];
+                $configOptions = $item['product_config'];
+                $customFields = $item['customfields'];
+                $quantity = $item['qty'];
+                $remainingHostPrices = $item['one_time_promo_remainder'] ?? [];
+                unset(
+                    $item['invoices_items'], $item['product_config'], $item['customfields'], $item['qty'],
+                    $item['one_time_promo_remainder'], $item['host'], $item['password'],
+                );
+                $item['orderid'] = $orderId;
+
+                $productId = $item['productid'];
+                $product = ThinkDbBridge::name('products')
+                    ->field('name,stock_control,auto_setup,host,password,type')->where('id', $productId)->find();
+                if (!$product) {
+                    throw new RuntimeException('产品不存在');
+                }
+                if ($reserveStock && !empty($product['stock_control'])) {
+                    $reserved = ThinkDbBridge::name('products')->where('id', $productId)
+                        ->where('stock_control', 1)->where('qty', '>=', $quantity)->setDec('qty', $quantity);
+                    if ($reserved !== 1) {
+                        throw new RuntimeException('产品'.$product['name'].'库存不足');
+                    }
+                }
+                $hostRule = json_decode($product['host'], true);
+                $passwordRule = json_decode($product['password'], true);
+                for ($unit = 0; $unit < $quantity; $unit++) {
+                    if ($unit === 1 && $remainingHostPrices) {
+                        $item = array_replace($item, $remainingHostPrices);
+                    }
+                    if ($item['billingcycle'] == 'onetime') {
+                        $item['amount'] = 0;
+                        $item['nextduedate'] = 0;
+                    }
+                    $item['domain'] = generateHostName($hostRule['prefix'], $hostRule['rule'], $hostRule['show']);
+                    $item['password'] = cmf_encrypt(generateHostPassword($passwordRule, $product['type']));
+                    $hostId = ThinkDbBridge::name('host')->insertGetId($item);
+                    $hosts[] = ['hid' => $hostId, 'billingcycle' => $item['billingcycle']];
+                    if ($product['auto_setup'] == 'order') {
+                        $createAfterOrder[] = $hostId;
+                    } elseif ($product['auto_setup'] == 'payment') {
+                        $createAfterPayment[] = $hostId;
+                    }
+                    $this->writeHostChildren($invoiceId, $hostId, $invoiceItems, $configOptions, $customFields);
+                }
+            }
+
+            if ($promotion !== null) {
+                ThinkDbBridge::name('promo_code')->where('id', $promotion['id'])->setInc('used', $promotion['uses']);
+            }
+            $this->writeInvoiceUrl($invoiceId, $hosts);
+            $recordOrder($orderId);
+
+            return [
+                'order_id' => $orderId,
+                'invoice_id' => $invoiceId,
+                'total_due' => $totalDue,
+                'hosts' => $hosts,
+                'create_after_order' => $createAfterOrder,
+                'create_after_payment' => $createAfterPayment,
+            ];
+        });
+    }
+
+    private function writeInvoice(array $order, int|float|string $credit, string $totalDue): int
+    {
+        $uid = $order['uid'];
+        $data = [
+            'uid' => $uid, 'create_time' => time(), 'due_time' => time(), 'paid_time' => 0,
+            'last_capture_attempt' => 0, 'subtotal' => $order['amount'], 'credit' => $credit, 'tax' => 0,
+            'tax2' => 0, 'total' => $totalDue, 'taxrate' => 0, 'taxrate2' => 0, 'status' => 'Unpaid',
+            'payment' => $order['payment'], 'notes' => '', 'type' => 'product',
+        ];
+        if ($totalDue == 0) {
+            $data['status'] = $data['payment_status'] = 'Paid';
+            $data['paid_time'] = time();
+        }
+        $invoiceId = ThinkDbBridge::name('invoices')->insertGetId($data);
+        if (!$invoiceId) {
+            throw new RuntimeException('账单生成失败');
+        }
+        if ($credit > 0) {
+            $debited = ThinkDbBridge::name('clients')->where('id', $uid)->where('credit', '>=', $credit)->setDec('credit', $credit);
+            if ($debited !== 1) {
+                throw new RuntimeException('支付失败:余额不足');
+            }
+            credit_log(['uid' => $uid, 'desc' => 'Credit Applied to Invoice #'.$invoiceId, 'amount' => $credit, 'relid' => $invoiceId]);
+        }
+
+        return $invoiceId;
+    }
+
+    private function writeHostChildren(int $invoiceId, int $hostId, array &$invoiceItems, array $configOptions, array $customFields): void
+    {
+        foreach ($invoiceItems as $key => $line) {
+            $line['invoice_id'] = $invoiceId;
+            $line['rel_id'] = $hostId;
+            if (($line['one_time'] ?? 0) == 1) {
+                unset($line['one_time'], $invoiceItems[$key]);
+                ThinkDbBridge::name('invoice_items')->insert($line);
+            } else {
+                $invoiceItems[$key] = $line;
+            }
+        }
+        ThinkDbBridge::name('invoice_items')->insertAll($invoiceItems);
+
+        foreach ($configOptions as &$option) {
+            $option['relid'] = $hostId;
+        }
+        ThinkDbBridge::name('host_config_options')->insertAll($configOptions);
+
+        foreach ($customFields as &$field) {
+            $field['relid'] = $hostId;
+            $field['create_time'] = time();
+        }
+        ThinkDbBridge::name('customfieldsvalues')->insertAll($customFields);
+    }
+
+    private function writeInvoiceUrl(int $invoiceId, array $hosts): void
+    {
+        if (count($hosts) === 1) {
+            $url = 'servicedetail?id='.$hosts[0]['hid'];
+        } elseif (count($hosts) > 1) {
+            $productId = ThinkDbBridge::name('host')->where('id', $hosts[0]['hid'])->value('productid');
+            $navigation = (new Menu())->proGetNavId((int) $productId);
+            $url = ($navigation['url'] ?? '') ?: '';
+        } else {
+            return;
+        }
+        ThinkDbBridge::name('invoices')->where('id', $invoiceId)->update(['url' => $url]);
+    }
+}

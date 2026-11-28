@@ -58,30 +58,7 @@ class Upgrade
 	}
 	public function deleteUpgradeInvoices($hid)
 	{
-		$ids = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->leftJoin("invoice_items b", "a.id = b.invoice_id")->where("b.rel_id", $hid)->where("b.type", "renew")->where("a.status", "Unpaid")->where("a.delete_time", 0)->column("a.id");
-		if (!empty($ids)) {
-			\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $ids)->delete();
-			\App\Support\ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $ids)->where("type", "renew")->delete();
-		}
-		$upgrades = \App\Support\ThinkDbBridge::name("upgrades")->alias("a")->field("a.id,a.order_id,d.id as invoice_id,a.status,d.status as invoice_status,a.amount,a.uid")->leftJoin("host b", "a.relid = b.id")->leftJoin("orders c", "a.order_id = c.id")->leftJoin("invoices d", "c.invoiceid = d.id")->where("a.relid", $hid)->where("d.type", "upgrade")->select()->toArray();
-		foreach ($upgrades as $upgrade) {
-			if ($upgrade["status"] != "Completed" || $upgrade["invoice_status"] != "Paid") {
-				\App\Support\ThinkDbBridge::name("invoices")->where("id", $upgrade["invoice_id"])->delete();
-				\App\Support\ThinkDbBridge::name("orders")->where("id", $upgrade["order_id"])->delete();
-				\App\Support\ThinkDbBridge::name("upgrades")->where("id", $upgrade["id"])->delete();
-				\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $upgrade["invoice_id"])->where("rel_id", $upgrade["id"])->delete();
-			}
-			if ($upgrade["status"] != "Completed" && $upgrade["invoice_status"] == "Paid") {
-				if ($upgrade["amount"] > 0) {
-					\App\Support\ThinkDbBridge::name("clients")->where("id", $upgrade["uid"])->setInc("credit", $upgrade["amount"]);
-					credit_log(["uid" => $upgrade["uid"], "desc" => "升级失败,退款至余额", "amount" => $upgrade["amount"], "relid" => $upgrade["invoice_id"]]);
-				} else {
-					$amount = -$upgrade["amount"];
-					\App\Support\ThinkDbBridge::name("clients")->where("id", $upgrade["uid"])->setDec("credit", $amount);
-					credit_log(["uid" => $upgrade["uid"], "desc" => "降级失败,扣除所退余额", "amount" => $upgrade["amount"], "relid" => $upgrade["invoice_id"]]);
-				}
-			}
-		}
+		app(UpgradeOrderWriter::class)->deleteUpgradeInvoices($hid);
 	}
 	public function checkChange($hid, $configoptions)
 	{
@@ -456,7 +433,6 @@ class Upgrade
 			$payment = $gateways[0];
 		}
 		$data = [];
-		$desc = "";
 		$currency = (new Currencies())->getCurrencies("id,code,prefix,suffix", $currencyid)[0];
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("concat(pg.name, \"-\" , p.name) as name,p.name as pname,h.uid,h.regdate,h.billingcycle,h.flag,
             p.pay_type,h.firstpaymentamount,h.amount,h.domain,h.nextduedate,h.payment,p.id as pid,p.down_configoption_refund,p.api_type,p.upstream_price_type,p.upstream_price_value,p.upstream_pid")->leftJoin("products p", "h.productid = p.id")->leftJoin("product_groups pg", "pg.id = p.gid")->where("h.id", $hid)->find();
@@ -482,7 +458,7 @@ class Upgrade
 				$surplustime = 0;
 			}
 		}
-		$proration = "1";
+		$proration = null;
 		if ($billingcycle !== "free" && $billingcycle !== "onetime") {
 			$duration = $this->cycleToTime($billingcycle, $old_paytype["pay_{$billingcycle}_cycle"] ?? 0, $regdate, $old_paytype["pay_ontrial_cycle_type"] ?? "day");
 			if ($duration <= 0) {
@@ -501,6 +477,7 @@ class Upgrade
 		$diff_configoptions = array_keys(array_diff($configoptions, $base_configoptions));
 		$diff_configoptions_yes = array_keys($base_configoptions);
 		$configoptions = $this->filterDelConfigOptions($base_configoptions, $configoptions, $hid);
+		$calculator = app(UpgradeQuoteCalculator::class);
 		bcscale(20);
 		$alloption = [];
 		$diff_pricing = 0;
@@ -517,7 +494,6 @@ class Upgrade
 		foreach ($configoptions as $k => $v) {
 			$options1 = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $k)->find();
 			$option_type = $options1["option_type"];
-			$desc .= "-" . $options1["option_name"] . "-";
 			if (judgeQuantity($option_type)) {
 				$old_sub = \App\Support\ThinkDbBridge::name("host_config_options")->field("optionid,qty")->where("relid", $hid)->where("configid", $k)->find();
 				if (!empty($old_sub)) {
@@ -566,7 +542,9 @@ class Upgrade
 								$old_sub_pricing = $old_sub_pricing * $old_grade;
 								$new_sub_pricing_total = $new_sub_pricing_total * $grade;
 							}
-							$diff_sub = bcsub($new_sub_pricing_total, $old_sub_pricing, 20);
+							["recurring" => $diff_sub, "amount_due" => $diff_sub_surplustime] = $calculator->configurationDifference(
+								$old_sub_pricing, $new_sub_pricing_total, $proration, 20
+							);
 							$old_option_total += $old_sub_pricing;
 							$new_option_total += $new_sub_pricing_total;
 							$option_filter["old_sub_pricing"] = $old_sub_pricing;
@@ -574,12 +552,6 @@ class Upgrade
 							$option_filter["new_sub_pricing"] = $new_sub_pricing_total;
 							$option_filter["new_sub_pricing_base"] = $new_sub_pricing_total;
 							$option_filter["diff_sub"] = $diff_sub;
-							if ($billingcycle == "onetime" || $billingcycle == "free") {
-								$diff_sub_surplustime = $diff_sub;
-							} else {
-								$diff_sub_surplustime = bcmul($diff_sub, $proration);
-							}
-							$diff_sub_surplustime = bcsub($diff_sub_surplustime, 0, 2);
 							$suboption_name = $option["suboption_name"];
 							$option_name = $option["option_name"];
 							$option_filter["id"] = $option["oid"];
@@ -646,7 +618,9 @@ class Upgrade
 							$old_sub_pricing = $old_sub_pricing * $old_grade;
 							$new_sub_pricing = $new_sub_pricing * $grade;
 						}
-						$diff_sub = bcsub($new_sub_pricing, $old_sub_pricing, 2);
+						["recurring" => $diff_sub, "amount_due" => $diff_sub_surplustime] = $calculator->configurationDifference(
+							$old_sub_pricing, $new_sub_pricing, $proration, 2
+						);
 						$old_option_total += $old_sub_pricing;
 						$new_option_total += $new_sub_pricing;
 						$option["old_sub_pricing"] = $old_sub_pricing;
@@ -654,12 +628,6 @@ class Upgrade
 						$option["new_sub_pricing"] = $new_sub_pricing;
 						$option["new_sub_pricing_base"] = $new_sub_pricing;
 						$option["diff_sub"] = $diff_sub;
-						if ($billingcycle == "onetime" || $billingcycle == "free") {
-							$diff_sub_surplustime = $diff_sub;
-						} else {
-							$diff_sub_surplustime = bcmul($diff_sub, $proration);
-						}
-						$diff_sub_surplustime = bcsub($diff_sub_surplustime, 0, 2);
 						$suboption_name = $option["suboption_name"];
 						$suboption_name = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[1] : $suboption_name;
 						$option["suboption_name"] = $is_no ? "否" : (judgeYesNo($option_type) ? "是" : implode(" ", explode("^", $suboption_name)));
@@ -717,312 +685,87 @@ class Upgrade
 				}
 			}
 		}
-		$edition = getEdition();
 		$flag = getSaleProductUser($host["pid"], $uid);
-		$saleproducts = 0;
-		$optionSaleDiscounts = [];
-		if ($flag) {
-			foreach ($alloption as $km => $m) {
-				if (!$m["is_rebate"] && $edition) {
-					continue;
-				}
-				if (judgeQuantity($m["option_type"]) && intval($m["old_qty"]) != intval($m["qty"]) || !judgeQuantity($m["option_type"]) && $m["old_suboption_id"] != $m["suboption_id"]) {
-					if ($flag["type"] == 1) {
-						$bates = $flag["bates"] / 100;
-						if ($m["is_rebate"] || !$edition) {
-							$old_sub_pricing_sale = $m["old_sub_pricing"] * $bates;
-							$old_sub_pricing_sale_base = $m["old_sub_pricing_base"];
-							$new_sub_pricing_sale = $m["new_sub_pricing"] * $bates;
-							$new_sub_pricing_sale_base = $m["new_sub_pricing_base"];
-						} else {
-							$old_sub_pricing_sale = $m["old_sub_pricing_base"];
-							$old_sub_pricing_sale_base = $m["old_sub_pricing_base"];
-							$new_sub_pricing_sale_base = $m["new_sub_pricing_base"];
-							$new_sub_pricing_sale = 0;
-						}
-					} else {
-						if ($m["is_rebate"] || !$edition) {
-							$bates = $flag["bates"] > 0 ? $flag["bates"] : 0;
-							$old_sub_pricing_sale = 0;
-							$old_sub_pricing_sale_base = $m["old_sub_pricing_base"];
-							$new_sub_pricing_sale = 0;
-							$new_sub_pricing_sale_base = 0;
-							if ($new_option_total >= $bates && $old_option_total > $bates) {
-								$old_sub_pricing_sale = $m["old_sub_pricing"] - $bates * $m["old_sub_pricing"] / $old_option_total;
-							}
-							if ($new_option_total > $bates) {
-								$new_sub_pricing_sale = $m["new_sub_pricing"] - $bates * $m["new_sub_pricing"] / $new_option_total;
-								if ($old_option_total < $bates) {
-									$old_sub_pricing_sale_base = 0;
-									$new_sub_pricing_sale_base = $m["new_sub_pricing_base"] - $bates * $m["new_sub_pricing_base"] / $new_option_total;
-								} else {
-									$new_sub_pricing_sale_base = $m["new_sub_pricing_base"];
-								}
-							}
-						} else {
-							$old_sub_pricing_sale = $m["old_sub_pricing_base"];
-							$old_sub_pricing_sale_base = $m["old_sub_pricing_base"];
-							$new_sub_pricing_sale_base = $m["new_sub_pricing_base"];
-							$new_sub_pricing_sale = 0;
-						}
-					}
-					$diff_sub_sale = bcsub($new_sub_pricing_sale, $old_sub_pricing_sale, 2);
-					$diff_sub = $m["diff_sub"] ?? 0;
-					$diff = $diff_sub - $diff_sub_sale;
-					if ($billingcycle == "onetime" || $billingcycle == "free") {
-						$diff_sub_surplustime = $diff_sub_sale;
-					} else {
-						$diff_sub_surplustime = bcmul($diff_sub_sale, $proration);
-						$diff = bcmul($diff, $proration);
-					}
-					$saleproducts += $diff;
-					$optionSaleDiscounts[$km] = $diff;
-					$diff_sub_surplustime = bcsub($diff_sub_surplustime, 0, 2);
-					$alloption[$km]["diff_sub_pricing"] = $diff_sub_surplustime;
-					$alloption[$km]["old_sub_pricing"] = $old_sub_pricing_sale;
-					$alloption[$km]["old_sub_pricing_base"] = $old_sub_pricing_sale_base;
-					$alloption[$km]["new_sub_pricing"] = $new_sub_pricing_sale;
-					$alloption[$km]["new_sub_pricing_base"] = $new_sub_pricing_sale_base;
-					if (isset($m["upgrade_item"]["recurring_change"])) {
-						$alloption[$km]["upgrade_item"]["recurring_change"] = $diff_sub_sale;
-					}
-				}
+		$hostPromo = ThinkDbBridge::name("host")->alias("a")->field("b.code")
+			->leftJoin("promo_code b", "a.promoid = b.id")->where("a.id", $hid)->find();
+		$oldPromo = null;
+		if (!empty($hostPromo["code"])) {
+			$result = $this->checkUpgradePromo($hostPromo["code"], $hid, "", "", "option", true);
+			if ($result["status"] == 200) {
+				$oldPromo = $result["data"];
 			}
 		}
-		$diff_pricing = bcsub($diff_pricing, $saleproducts, 2);
-		$promoqualifies = $old_promoqualifies = false;
-		$total = $discount_total = 0;
-		$host_promo = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.code")->leftJoin("promo_code b", "a.promoid = b.id")->where("a.id", $hid)->find();
-		$old_promo = $host_promo["code"] ?: "";
-		if ($old_promo) {
-			$res1 = $this->checkUpgradePromo($old_promo, $hid, "", "", "option", true);
-			if ($res1["status"] == 200) {
-				$old_upgrade_value = $res1["data"]["value"];
-				$old_upgrade_value_type = $res1["data"]["type"];
-				$old_promo_data = $res1["data"];
-				$old_promoqualifies = true;
-				if (!empty($alloption)) {
-					foreach ($alloption as &$v6) {
-						if ($v6["is_discount"]) {
-							if (judgeQuantity($v6["option_type"]) && intval($v6["old_qty"]) != intval($v6["qty"]) || !judgeQuantity($v6["option_type"]) && $v6["old_suboption_id"] != $v6["suboption_id"]) {
-								if ($old_upgrade_value_type == "percent") {
-									$v6["old_sub_pricing"] = $v6["old_sub_pricing"] * $old_upgrade_value / 100;
-								} elseif ($old_upgrade_value_type == "fixed") {
-									$v6["old_sub_pricing"] = $v6["old_sub_pricing"] - $old_upgrade_value > 0 ? $v6["old_sub_pricing"] - $old_upgrade_value : 0;
-								}
-							}
-						}
-						if ($old_promo_data) {
-							if (isset($v6["upgrade_item"]["recurring_change"])) {
-								$v6["upgrade_item"]["recurring_change"] = bcsub($v6["new_sub_pricing"], $v6["old_sub_pricing"], 2);
-							}
-						}
-					}
-				}
-			}
-		}
+		$newPromo = null;
 		if ($promo_code) {
 			$result = $this->checkUpgradePromo($promo_code, $hid);
 			if ($result["status"] == 200 && in_array($result["data"]["type"], ["percent", "fixed"], true)) {
-				$promo = $result["data"];
-				$upgrade_value = $promo["value"] >= 100 ? 100 : ($promo["value"] > 0 ? $promo["value"] : 0);
-				$upgrade_value_type = $promo["type"];
-				$promoqualifies = true;
-				if (!empty($alloption)) {
-					foreach ($alloption as &$v7) {
-						if ($v7["is_discount"]) {
-							if (judgeQuantity($v7["option_type"]) && intval($v7["old_qty"]) != intval($v7["qty"]) || !judgeQuantity($v7["option_type"]) && $v7["old_suboption_id"] != $v7["suboption_id"]) {
-								if ($upgrade_value_type == "percent") {
-									$v7["new_promo_price"] = $v7["new_sub_pricing"] * (1 - $upgrade_value / 100);
-									$v7["new_sub_pricing"] = $v7["new_sub_pricing"] * $upgrade_value / 100;
-								} elseif ($upgrade_value_type == "fixed") {
-									$v7["new_promo_price"] = bcsub($v7["new_sub_pricing"], $upgrade_value) <= 0 ? $v7["new_sub_pricing"] : $upgrade_value;
-									$v7["new_sub_pricing"] = bcsub($v7["new_sub_pricing"], $upgrade_value) <= 0 ? 0 : bcsub($v7["new_sub_pricing"], $upgrade_value);
-								}
-							}
-						}
-						if ($promo && $promo["recurring"] == 1) {
-							if (isset($v7["upgrade_item"]["recurring_change"])) {
-								$v7["upgrade_item"]["recurring_change"] = bcsub($v7["new_sub_pricing"], $v7["old_sub_pricing"], 2);
-							}
-						}
-					}
-				}
+				$newPromo = $result["data"];
 			}
 		}
-		$invoiceAmountsBeforeDiscounts = [];
-		if ($promoqualifies || $old_promoqualifies) {
-			if (!empty($alloption)) {
-				foreach ($alloption as $k3 => $v3) {
-					$sub_discount = $v3["new_sub_pricing"] - $v3["old_sub_pricing"];
-					$promoDiscount = $v3["new_promo_price"] ?? "0";
-					if ($billingcycle !== "onetime" && $billingcycle !== "free") {
-						$promoDiscount = bcmul($promoDiscount, $proration);
-						$alloption[$k3]["new_promo_price"] = $promoDiscount;
-						$sub_discount = bcmul($sub_discount, $proration);
-					}
-					$total = bcadd($total, $sub_discount);
-					$discount_total = bcadd($discount_total, $promoDiscount);
-					if (!empty($v3["upgrade_item"])) {
-						$withPromoAddedBack = bcadd($sub_discount, $promoDiscount, 20);
-						$invoiceAmountsBeforeDiscounts[$k3] = bcadd($withPromoAddedBack, $optionSaleDiscounts[$k3] ?? "0", 2);
-					}
-					$res_is_discount = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $v3["oid"])->where("is_discount", 1)->value("id");
-					if ($res_is_discount) {
-						if (($promoqualifies || $old_promoqualifies) && !empty($v3["upgrade_item"])) {
-							$alloption[$k3]["upgrade_item"]["amountdue"] = $sub_discount;
-							$alloption[$k3]["upgrade_item"]["amount"] = $v3["suboption_price"] - $promoDiscount;
-							$alloption[$k3]["upgrade_item"]["item_discount"] = $promoDiscount;
-							$alloption[$k3]["upgrade_item"]["discount_description"] = $v3["option_name"] . lang("OPTIONS_UPGRADE_USE_PROMO") . ":" . $promo_code;
-						}
-					}
-				}
-			}
-		} else {
-			$total = $diff_pricing;
-		}
+		$quote = $calculator->calculateConfiguration(
+			$alloption, $diff_pricing, $old_option_total, $new_option_total, $flag, (bool) getEdition(),
+			$proration, $oldPromo, $newPromo
+		);
+
 		$alloption_filter = [];
-		$invoiceAmounts = [];
+		$changes = [];
 		$new_description = "配置项降级:";
-		foreach ($alloption as $kk => $vv) {
-			$vv["old_sub_pricing"] = bcsub($vv["old_sub_pricing"], 0, 2);
-			$vv["new_sub_pricing"] = bcsub($vv["new_sub_pricing"], 0, 2);
-			$vv["old_sub_pricing_base"] = bcsub($vv["old_sub_pricing_base"], 0, 2);
-			$vv["new_sub_pricing_base"] = bcsub($vv["new_sub_pricing_base"], 0, 2);
-			if (!empty($vv["upgrade_item"])) {
-				$vv["qty"] = $vv["qty"] . $vv["unit"];
-				$alloption_filter[] = $vv;
-				$invoiceAmounts[] = $invoiceAmountsBeforeDiscounts[$kk] ?? $vv["upgrade_item"]["amountdue"];
-				$new_description .= $vv["upgrade_item"]["upgrade_description"] . "\n";
+		foreach ($quote["options"] as $index => $option) {
+			if (empty($option["upgrade_item"])) {
+				continue;
 			}
+			foreach (["old_sub_pricing", "new_sub_pricing", "old_sub_pricing_base", "new_sub_pricing_base"] as $amountField) {
+				$option[$amountField] = bcsub($option[$amountField], 0, 2);
+			}
+			$option["qty"] = ($option["qty"] ?? "") . $option["unit"];
+			if (isset($option["upgrade_item"]["item_discount"])) {
+				$option["upgrade_item"]["discount_description"] = $option["option_name"] . lang("OPTIONS_UPGRADE_USE_PROMO") . ":" . $promo_code;
+			}
+			$alloption_filter[] = $option;
+			$changes[] = [
+				"item" => $option["upgrade_item"],
+				"invoice_amount" => $quote["invoice_amounts"][$index] ?? $option["upgrade_item"]["amountdue"],
+			];
+			$new_description .= $option["upgrade_item"]["upgrade_description"] . "\n";
 		}
 		$data["currency"] = $currency;
 		$data["name"] = $host["name"] . "(" . $host["domain"] . ")";
 		$data["payment"] = $host["payment"];
 		$data["flag"] = $host["flag"];
 		$data["gateway"] = gateway_list();
-		$invoiceSaleDiscount = bcsub("0", $saleproducts, 2);
-		$saleproducts = $saleproducts > 0 ? bcsub($saleproducts, 0, 2) : 0;
-		$data["saleproducts"] = $saleproducts;
-		$data["discount"] = bcsub($discount_total, 0, 2);
-		$subtotal = bcadd($diff_pricing, $saleproducts, 2);
-		$total = bcsub($total, 0, 2);
-		$data["subtotal"] = $subtotal;
-		$data["total"] = $total;
+		$data["saleproducts"] = $quote["saleproducts"];
+		$data["discount"] = $quote["discount"];
+		$data["subtotal"] = $quote["subtotal"];
+		$data["total"] = $total = $quote["total"];
 		$data["promo_code"] = $promo_code ?: "";
 		$data["configoptions"] = $configoptions;
 		$data["alloption"] = $alloption_filter;
 		$data["billingcycle"] = $billingcycle;
 		$data["billingcycle_zh"] = config("billing_cycle")[$billingcycle];
 		$data["has_renew"] = $this->renewInvoices($hid);
-		$desc .= "周期:" . $data["billingcycle_zh"];
 		if ($checkout) {
-			if (!$alloption_filter) {
+			if (!$changes) {
 				return ["status" => 400, "msg" => lang("请选择配置项")];
 			}
-			\App\Support\ThinkDbBridge::startTrans();
+			$writer = app(UpgradeOrderWriter::class);
 			try {
-				$this->deleteUpgradeInvoices($hid);
-				if ($promo_code && !$promoqualifies) {
-					$promo_code = "";
-				}
-				if ($promo_code && $promoqualifies) {
-					$upgradepromo = \App\Support\ThinkDbBridge::name("promo_code")->field("upgrade_config")->where("code", $promo_code)->find();
-					$upgradeconfig = unserialize($upgradepromo["upgrade_config"]);
-					$promotype = $upgradeconfig["upgrade_value_type"] ?? "";
-					$promovalue = $upgradeconfig["upgrade_value"] ?? "";
-					\App\Support\ThinkDbBridge::name("promo_code")->where("code", $promo_code)->setInc("used");
-				} else {
-					$promotype = "";
-					$promovalue = "";
-				}
-				$order_data = ["uid" => $uid, "ordernum" => cmf_get_order_sn(), "status" => "Pending", "create_time" => time(), "amount" => $total <= 0 ? 0 : $total, "promo_code" => $promo_code ?? "", "promo_type" => $promotype, "promo_value" => $promovalue, "payment" => $payment];
-				$invoice_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "subtotal" => $total <= 0 ? 0 : $total, "credit" => "", "total" => $total <= 0 ? 0 : $total, "status" => $total <= 0 ? "Paid" : "Unpaid", "payment" => $payment, "type" => "upgrade", "url" => "servicedetail?id=" . $hid];
-				if ($total > 0) {
-					$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice_data);
-				} else {
-					$invoice_id = 0;
-				}
-				$order_data["invoiceid"] = $invoice_id;
-				$orderid = \App\Support\ThinkDbBridge::name("orders")->insertGetId($order_data);
-				$upgrade_ids = [];
-				$invoice_items_data = [];
-				foreach ($alloption_filter as $kkk => $vvv) {
-					$upgrade_item_tmp = $vvv["upgrade_item"];
-					if (!empty($upgrade_item_tmp)) {
-						$upgrade_data = ["uid" => $uid, "order_id" => $orderid, "type" => "configoptions", "date" => time(), "relid" => $hid, "original_value" => $upgrade_item_tmp["original_value"], "new_value" => $upgrade_item_tmp["new_value"], "new_cycle" => "", "amount" => $upgrade_item_tmp["amountdue"], "credit_amount" => "", "days_remaining" => "", "total_days_in_cycle" => "", "new_recurring_amount" => "", "recurring_change" => $upgrade_item_tmp["recurring_change"], "status" => "Pending", "paid" => $invoice_id ? "N" : "Y", "description" => $host["name"] . "(" . $host["domain"] . ")" . "\n" . $upgrade_item_tmp["upgrade_description"]];
-						$upgrade_id = \App\Support\ThinkDbBridge::name("upgrades")->insertGetId($upgrade_data);
-						$upgrade_ids[] = $upgrade_id;
-						if ($invoice_id) {
-							$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "upgrade", "rel_id" => intval($upgrade_id), "description" => $upgrade_item_tmp["invoices_item_description"], "amount" => $invoiceAmounts[$kkk], "due_time" => time(), "payment" => $payment];
-							$promoAmount = bcsub("0", $upgrade_item_tmp["item_discount"] ?? "0", 2);
-							if (bccomp($promoAmount, "0", 2) < 0) {
-								$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "promo", "rel_id" => intval($upgrade_id), "description" => $upgrade_item_tmp["discount_description"] ?? "", "amount" => $promoAmount, "due_time" => time(), "payment" => $payment];
-							}
-						}
-					}
-				}
-				if ($invoice_items_data) {
-					if ($flag) {
-						$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "discount", "rel_id" => intval($upgrade_ids[0]), "description" => "客戶折扣", "amount" => $invoiceSaleDiscount, "due_time" => time(), "payment" => $payment];
-					}
-					$lineTotal = array_reduce($invoice_items_data, static fn (string $sum, array $item): string => bcadd($sum, $item["amount"], 2), "0.00");
-					// Keep the quoted total when cent truncation differs between a line and the aggregate.
-					$roundingRemainder = bcsub($total, $lineTotal, 2);
-					$invoice_items_data[0]["amount"] = bcadd($invoice_items_data[0]["amount"], $roundingRemainder, 2);
-					\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($invoice_items_data);
-				}
-				$str = "";
-				if ($total > 0) {
-					$str .= " 可配置项升级成功";
-				} else {
-					$str .= " 可配置项降级成功";
-				}
-				active_log_final(sprintf("%s#User ID:%d - #Host ID:%d", $str, $uid, $hid), $uid, 2, $hid);
-				\App\Support\ThinkDbBridge::commit();
-				$res = ["status" => 200, "msg" => "结算成功"];
+				$order = $writer->writeConfigurationOrder(
+					$hid, $uid, $payment, $total, (string) $promo_code, $newPromo !== null, $data["name"],
+					$changes, $flag ? $quote["invoice_sale_discount"] : null
+				);
 			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				$res = ["status" => 400, "msg" => lang("CHECKOUT FAIL") . $e->getMessage()];
+				return ["status" => 400, "msg" => lang("CHECKOUT FAIL") . $e->getMessage()];
 			}
-			if ($res["status"] != 200) {
-				return $res;
-			}
+
 			if ($total <= 0) {
-				$credit_refund = -$total;
-				if (configuration("upgrade_down_product_config") && $credit_refund > 0) {
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						$invoice_refund = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "subtotal" => $credit_refund, "credit" => "", "total" => $credit_refund, "status" => "Refunded", "payment" => $payment, "type" => "upgrade", "url" => "servicedetail?id=" . $hid];
-						$invoice_refund_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice_refund);
-						$account1 = ["uid" => $uid, "currency" => $currency, "gateway" => $payment, "create_time" => time(), "pay_time" => time(), "amount_in" => $credit_refund, "fees" => "", "amount_out" => 0, "rate" => 1, "trans_id" => "", "invoice_id" => $invoice_refund_id, "refund" => 0, "description" => "产品'{$product_name}'降级退款,充值至余额"];
-						$aid = \App\Support\ThinkDbBridge::name("accounts")->insertGetId($account1);
-						$account2 = ["uid" => $uid, "currency" => $currency, "gateway" => $payment, "create_time" => time(), "pay_time" => time(), "amount_in" => 0, "fees" => "", "amount_out" => $credit_refund, "rate" => 1, "trans_id" => "", "invoice_id" => $invoice_refund_id, "refund" => $aid, "description" => "产品'{$product_name}'降级退款"];
-						\App\Support\ThinkDbBridge::name("accounts")->insert($account2);
-						$invoice_refund_item = ["invoice_id" => $invoice_refund_id, "uid" => $uid, "type" => "upgrade", "rel_id" => 0, "description" => $new_description, "amount" => $credit_refund, "due_time" => time(), "payment" => $payment];
-						\App\Support\ThinkDbBridge::name("invoice_items")->insert($invoice_refund_item);
-						\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $credit_refund);
-						credit_log(["uid" => $uid, "desc" => $credit_refund > 0 ? "降级退款至余额" : "减少余额", "amount" => $credit_refund, "relid" => $invoice_id]);
-						\App\Support\ThinkDbBridge::commit();
-					} catch (\Exception $e) {
-						\App\Support\ThinkDbBridge::rollback();
-					}
-				} else {
-					$invoice_refund = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "subtotal" => 0, "credit" => "", "total" => 0, "status" => $total == 0 ? "Paid" : "Refunded", "payment" => $payment, "type" => "upgrade", "url" => "servicedetail?id=" . $hid];
-					$invoice_refund_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice_refund);
-					$invoice_refund_item = ["invoice_id" => $invoice_refund_id, "uid" => $uid, "type" => "upgrade", "rel_id" => 0, "description" => $new_description, "amount" => 0, "due_time" => time(), "payment" => $payment];
-					\App\Support\ThinkDbBridge::name("invoice_items")->insert($invoice_refund_item);
-				}
+				$writer->recordConfigurationDowngrade($hid, $uid, $payment, $total, $currency, $product_name, $new_description);
 				$completed = true;
-				foreach ($upgrade_ids as $upgrade_id) {
-					$completed = $this->doUpgrade($upgrade_id) && $completed;
+				foreach ($order["upgrade_ids"] as $upgradeId) {
+					$completed = $this->doUpgrade($upgradeId) && $completed;
 				}
-				return ["status" => 1001, "msg" => $completed ? lang("BUY SUCCESS") : "结算完成，模块升降级待确认", "data" => ["orderid" => $orderid]];
-			} else {
-				$response_data["invoiceid"] = $invoice_id;
-				$response_data["orderid"] = $orderid;
-				return ["status" => 200, "data" => $response_data];
+				return ["status" => 1001, "msg" => $completed ? lang("BUY SUCCESS") : "结算完成，模块升降级待确认", "data" => ["orderid" => $order["order_id"]]];
 			}
+			return ["status" => 200, "data" => ["invoiceid" => $order["invoice_id"], "orderid" => $order["order_id"]]];
 		}
 		return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data];
 	}
@@ -1554,7 +1297,6 @@ class Upgrade
 		if (!in_array($payment, $gateways)) {
 			$payment = $gateways[0];
 		}
-		$desc = "";
 		$re = $data = [];
 		$cart = new Cart();
 		$uid = request()->uid;
@@ -1587,9 +1329,6 @@ class Upgrade
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $new_product);
 		$new_product_name = $new_product["name"];
-		if ($old_host["pname"] != $new_product_name) {
-			$desc = " 产品" . $old_host["pname"] . "改为" . $new_product_name;
-		}
 		$new_paytype = json_decode($new_product["pay_type"] ?? "", true);
 		if (!is_array($new_paytype)) {
 			return ["status" => 400, "msg" => lang("INVALID_NEW_BILLING_CYCLE")];
@@ -1600,10 +1339,6 @@ class Upgrade
 		if (!$cart->validBillingCycle($new_billingcycle) || !$product_model->checkProductPrice($new_pid, $new_billingcycle, $currency_id)) {
 			return ["status" => 400, "msg" => lang("INVALID_NEW_BILLING_CYCLE")];
 		}
-		if ($old_host["billingcycle"] != $new_billingcycle) {
-			$cycle = config("billing_cycle");
-			$desc = " 周期" . $cycle[$old_host["billingcycle"]] . "改为" . $cycle[$new_billingcycle];
-		}
 		if (!in_array($new_pid, $this->allowUpgradeProducts($old_pid))) {
 			return ["status" => 400, "msg" => lang("PRODUCT_OUT_OF_OLD_PRODUCT_UPGRADE")];
 		}
@@ -1612,6 +1347,7 @@ class Upgrade
 		}
 		$oldRecurring = $old_billingcycle !== "onetime" && $old_billingcycle !== "free";
 		$newRecurring = $new_billingcycle !== "onetime" && $new_billingcycle !== "free";
+		$oldDuration = $newDuration = null;
 		if ($oldRecurring) {
 			$oldDuration = $this->cycleToTime($old_billingcycle, $old_paytype["pay_{$old_billingcycle}_cycle"] ?? 0, $old_start, $old_paytype["pay_ontrial_cycle_type"] ?? "day", $newRecurring);
 			if ($oldDuration <= 0) {
@@ -1685,151 +1421,59 @@ class Upgrade
 		} else {
 			$new_amount = $new_price + $config_amount;
 		}
-		if (!$oldRecurring) {
-			$amountdue = bcsub($new_amount, $old_amount, 20);
-			$difference = $new_amount;
-		} else {
-			$old_surplus_amount = bcdiv(bcmul($old_amount, $old_surplus_time, 20), $oldDuration, 20);
-			$new_surplus_amount = $newRecurring
-				? bcdiv(bcmul($new_amount, $old_surplus_time, 20), $newDuration, 20)
-				: $new_amount;
-			$amountdue = bcsub($new_surplus_amount, $old_surplus_amount, 20);
-			$difference = bcsub($new_amount, $old_amount, 20);
-		}
-		$saleproducts = bcsub($saleproducts, 0, 2);
-		$amountdue = bcsub($amountdue, 0, 2);
-		$amount_show = bcadd($amountdue, $saleproducts, 2);
-		$discount = 0;
-		$promoqualifies = false;
+		$calculator = new UpgradeQuoteCalculator();
+		["amount_due" => $amountdue, "recurring_change" => $difference] = $calculator->productDifference(
+			$old_amount, $new_amount, $old_surplus_time, $oldDuration, $newDuration
+		);
 		if (!$promo_code) {
 			$host_promo = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.code")->leftJoin("promo_code b", "a.promoid = b.id")->where("a.id", $hid)->find();
 			$promo_code = $host_promo["code"] ?: "";
 		}
-		if ($promo_code) {
-			$promo = $this->checkUpgradePromo($promo_code, $hid, $new_pid, $new_billingcycle, "product");
-			$value = $promo["data"]["value"];
-			$type = $promo["data"]["type"];
-			if ($amountdue > 0) {
-				if ($type == "percent") {
-					$discount = bcdiv(bcmul(bcsub(100, $value, 20), $amountdue, 20), 100, 20);
-				} elseif ($type == "fixed") {
-					$discount = $amountdue < $value ? $amountdue : $value;
-				} elseif ($type == "override") {
-					$discount = $amountdue < $value ? $amountdue : bcsub($amountdue, $value, 20);
-				} elseif ($type == "free") {
-					$discount = $amountdue;
-				}
-				$promoqualifies = true;
-			}
-		}
-		if ($amountdue < 0) {
-			$discount = 0;
-		} elseif ($discount > $amountdue) {
-			$discount = $amountdue;
-		}
-		$discount = bcsub($discount, 0, 2);
-		$amount_total = bcsub($amountdue, $discount, 2);
+		$promo = $promo_code ? $this->checkUpgradePromo($promo_code, $hid, $new_pid, $new_billingcycle, "product") : [];
+		$promoqualifies = $promo_code && $amountdue > 0;
+		[
+			"group_discount" => $saleproducts, "subtotal" => $amount_show,
+			"promo_discount" => $discount, "total" => $amount_total,
+		] = $calculator->productTotals($amountdue, $saleproducts, $promo["data"]["type"] ?? null, $promo["data"]["value"] ?? null);
 		if ($checkout) {
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$this->deleteUpgradeInvoices($hid);
-				if ($promo_code && !$promoqualifies) {
-					$promo_code = "";
+			$upgradeData = [
+				"original_value" => $old_pid, "new_value" => $new_pid, "new_cycle" => $new_billingcycle,
+				"amount" => $amountdue, "recurring_change" => $difference, "new_recurring_amount" => $new_amount,
+				"description" => $old_host["host"] . "=>" . $new_product_name . "\n" . $old_host["domain"],
+			];
+			$invoiceItems = [];
+			if ($amount_total > 0) {
+				$period = "(" . date("Y-m-d") . "-" . date("Y-m-d", $old_duetime) . ")";
+				$invoiceItems[] = [
+					"type" => "upgrade", "amount" => $amount_show,
+					"description" => lang("UPGRADE_OR_DOWNGRADE_PRODUCT") . ": " . $old_product_name . "\n"
+						. $old_product_name . "=>" . $new_product_name . " " . $period,
+				];
+				if ($flag) {
+					$invoiceItems[] = ["type" => "discount", "description" => "客戶折扣", "amount" => bcsub(0, $saleproducts, 2)];
 				}
-				if ($promo_code) {
-					$upgradepromo = \App\Support\ThinkDbBridge::name("promo_code")->field("upgrade_config,type,value")->where("code", $promo_code)->find();
-					$upgradeconfig = unserialize($upgradepromo["upgrade_config"]);
-					$promotype = $upgradeconfig["upgrade_value_type"] ?: $upgradepromo["type"];
-					$promovalue = $upgradeconfig["upgrade_value"] ?: $upgradepromo["value"];
-					\App\Support\ThinkDbBridge::name("promo_code")->where("code", $promo_code)->setInc("used");
-				} else {
-					$promotype = "";
-					$promovalue = "";
+				if ($discount > 0) {
+					$invoiceItems[] = [
+						"type" => "promo", "amount" => bcsub(0, $discount, 2),
+						"description" => lang("UPGRADE_OR_DOWNGRADE_PRODUCT_PROMO") . $promo_code,
+					];
 				}
-				$last_upgrade_invoice = \App\Support\ThinkDbBridge::name("invoices")->field("id,credit")->where("uid", $uid)->where("type", "upgrade")->where("status", "Unpaid")->order("id", "desc")->find();
-				if (isset($last_upgrade_invoice["credit"]) && $last_upgrade_invoice["credit"] > 0) {
-					$credit = $last_upgrade_invoice["credit"];
-					$last_upgrade_invoice_id = $last_upgrade_invoice["id"];
-					\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $credit);
-					credit_log(["uid" => $uid, "desc" => "Credit Removed from Invoice #" . $last_upgrade_invoice_id, "amount" => -$credit, "relid" => $last_upgrade_invoice_id]);
-				}
-				$amount_with_discount = $amount_total;
-				$amount_without_discount = $amountdue;
-				$order_data = ["uid" => $uid, "ordernum" => cmf_get_order_sn(), "create_time" => time(), "status" => "Pending", "promo_code" => $promo_code, "promo_type" => $promotype, "promo_value" => $promovalue, "payment" => $payment, "amount" => $amount_with_discount <= 0 ? 0 : $amount_with_discount];
-				$invoice_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "subtotal" => $amount_with_discount, "credit" => "", "total" => $amount_with_discount, "status" => "Unpaid", "payment" => $payment, "type" => "upgrade", "url" => "servicedetail?id=" . $hid];
-				if ($amount_with_discount > 0) {
-					$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice_data);
-				} else {
-					$invoice_id = 0;
-				}
-				$order_data["invoiceid"] = $invoice_id;
-				$order_id = \App\Support\ThinkDbBridge::name("orders")->insertGetId($order_data);
-				$upgrades = ["uid" => $uid, "type" => "product", "date" => time(), "relid" => $hid, "original_value" => $old_pid, "new_value" => $new_pid, "new_cycle" => $new_billingcycle, "amount" => $amount_without_discount, "recurring_change" => $difference, "order_id" => $order_id, "credit_amount" => "", "days_remaining" => "", "total_days_in_cycle" => "", "new_recurring_amount" => $new_amount, "status" => "Pending", "paid" => $amount_with_discount <= 0 ? "Y" : "N", "description" => $old_host["host"] . "=>" . $new_product_name . "\n" . $old_host["domain"]];
-				$upgrade_id = \App\Support\ThinkDbBridge::name("upgrades")->insertGetId($upgrades);
-				if ($invoice_id) {
-					$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "upgrade", "rel_id" => $upgrade_id, "description" => lang("UPGRADE_OR_DOWNGRADE_PRODUCT") . ": " . $old_product_name . "\n" . $old_product_name . "=>" . $new_product_name . " " . "(" . date("Y-m-d") . "-" . date("Y-m-d", $old_duetime) . ")", "amount" => $amount_show, "due_time" => time(), "payment" => $payment];
-					if ($flag) {
-						$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "discount", "rel_id" => $upgrade_id, "description" => "客戶折扣", "amount" => bcsub(0, $saleproducts, 2), "due_time" => time(), "payment" => $payment];
-					}
-					if ($discount > 0) {
-						$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "promo", "rel_id" => $upgrade_id, "description" => lang("UPGRADE_OR_DOWNGRADE_PRODUCT_PROMO") . $promo_code . "", "amount" => bcsub(0, $discount, 2), "due_time" => time(), "payment" => $payment];
-					}
-					\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($invoice_items_data);
-				}
-				$has = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("b.id,b.status,b.subtotal")->leftJoin("invoices b", "a.invoice_id=b.id")->where("a.type", "renew")->where("a.rel_id", $hid)->where("a.uid", $uid)->where("b.delete_time", 0)->where("a.delete_time", 0)->where("b.status", "Unpaid")->select()->toArray();
-				if (!empty($has[0])) {
-					$ids = array_column($has, "id");
-					\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $ids)->delete();
-					\App\Support\ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $ids)->delete();
-				}
-				$str = "";
-				if ($amountdue > 0) {
-					$str .= " 产品升降级成功";
-				} else {
-					$str .= " 产品升降级成功";
-				}
-				active_log_final(sprintf("%s#User ID:%d - #Host ID:%d", $str, $uid, $hid), $uid, 2, $hid);
-				\App\Support\ThinkDbBridge::commit();
-				$res = ["status" => 200, "msg" => "结算成功"];
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				$res = ["status" => 400, "msg" => lang("CHECK FAIL") . $e->getMessage()];
 			}
-			if ($res["status"] != 200) {
-				return $res;
+			$writer = new UpgradeOrderWriter();
+			$result = $writer->writeProductOrder($hid, $uid, $payment, $amount_total, $promo_code, $promoqualifies, $upgradeData, $invoiceItems);
+			if ($result["status"] != 200) {
+				return $result;
 			}
-			if ($amount_with_discount <= 0) {
-				$credit_refund = -$amountdue;
-				if (configuration("upgrade_down_product_config") && $credit_refund > 0) {
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						$invoice_refund = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "subtotal" => $credit_refund, "credit" => "", "total" => $credit_refund, "status" => "Refunded", "payment" => $payment, "type" => "upgrade", "url" => "servicedetail?id=" . $hid];
-						$invoice_refund_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice_refund);
-						$account1 = ["uid" => $uid, "currency" => $currency, "gateway" => $payment, "create_time" => time(), "pay_time" => time(), "amount_in" => $credit_refund, "fees" => "", "amount_out" => 0, "rate" => 1, "trans_id" => "", "invoice_id" => $invoice_refund_id, "refund" => 0, "description" => "产品'{$old_product_name}'降级退款,充值至余额"];
-						$aid = \App\Support\ThinkDbBridge::name("accounts")->insertGetId($account1);
-						$account2 = ["uid" => $uid, "currency" => $currency, "gateway" => $payment, "create_time" => time(), "pay_time" => time(), "amount_in" => 0, "fees" => "", "amount_out" => $credit_refund, "rate" => 1, "trans_id" => "", "invoice_id" => $invoice_refund_id, "refund" => $aid, "description" => "产品'{$old_product_name}'降级退款"];
-						\App\Support\ThinkDbBridge::name("accounts")->insert($account2);
-						$invoice_refund_item = ["invoice_id" => $invoice_refund_id, "uid" => $uid, "type" => "upgrade", "rel_id" => 0, "description" => "", "amount" => $credit_refund, "due_time" => time(), "payment" => $payment];
-						\App\Support\ThinkDbBridge::name("invoice_items")->insert($invoice_refund_item);
-						\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $credit_refund);
-						credit_log(["uid" => $uid, "desc" => "Upgrade/Downgrade Credit", "amount" => $credit_refund, "relid" => $upgrade_id]);
-						\App\Support\ThinkDbBridge::commit();
-					} catch (\Exception $e) {
-						\App\Support\ThinkDbBridge::rollback();
-					}
-				} else {
-					$invoice_refund = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "subtotal" => 0, "credit" => "", "total" => 0, "status" => "Refunded", "payment" => $payment, "type" => "upgrade", "url" => "servicedetail?id=" . $hid];
-					$invoice_refund_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice_refund);
-					$invoice_refund_item = ["invoice_id" => $invoice_refund_id, "uid" => $uid, "type" => "upgrade", "rel_id" => 0, "description" => "从{$old_product_name}降级至{$new_product_name}", "amount" => 0, "due_time" => time(), "payment" => $payment];
-					\App\Support\ThinkDbBridge::name("invoice_items")->insert($invoice_refund_item);
-				}
-				$completed = $this->doUpgrade($upgrade_id);
-				return ["status" => 1001, "msg" => $completed ? lang("BUY SUCCESS") : "结算完成，模块升降级待确认", "data" => ["orderid" => $order_id]];
-			} else {
-				$response["invoiceid"] = $invoice_id;
-				$response["orderid"] = $order_id;
-				return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $response];
+			if ($amount_total <= 0) {
+				$creditRefund = configuration("upgrade_down_product_config") ? -$amountdue : 0;
+				$writer->recordProductDowngrade($hid, $uid, $result["upgradeid"], $payment, $currency, $creditRefund, $old_product_name, $new_product_name);
+				$completed = $this->doUpgrade($result["upgradeid"]);
+				return ["status" => 1001, "msg" => $completed ? lang("BUY SUCCESS") : "结算完成，模块升降级待确认", "data" => ["orderid" => $result["orderid"]]];
 			}
+			return [
+				"status" => 200, "msg" => lang("SUCCESS MESSAGE"),
+				"data" => ["invoiceid" => $result["invoiceid"], "orderid" => $result["orderid"]],
+			];
 		}
 		$data["old_host"] = ["id" => $hid, "host" => $old_host["host"], "domain" => $old_host["domain"], "flag" => $old_host["flag"]];
 		$data["des"] = $new_product_name;

@@ -9,6 +9,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
 use Tests\TestCase;
 
 class ProductUpgradeCheckoutCompatibilityTest extends TestCase
@@ -148,13 +149,34 @@ class ProductUpgradeCheckoutCompatibilityTest extends TestCase
         $this->assertSame(80.0, (float) DB::table('invoice_items')->where('invoice_id', $invoiceId)->sum('amount'));
     }
 
-    private function quote(string $cycle, bool $checkout = false): array
+    public function test_no_charge_product_checkout_records_the_order_before_attempting_fulfillment(): void
+    {
+        DB::table('pricing')->where('relid', 20)->where('currency', 1)->update(['onetime' => '100.00']);
+        $upgrade = Mockery::mock(Upgrade::class)->makePartial();
+        $upgrade->shouldReceive('doUpgrade')->once()->andReturnUsing(function ($upgradeId) {
+            $this->assertSame(0, DB::connection()->transactionLevel());
+            $this->assertDatabaseHas('upgrades', ['id' => $upgradeId, 'paid' => 'Y', 'status' => 'Pending']);
+            $invoice = DB::table('invoices')->sole();
+            $this->assertSame('Refunded', $invoice->status);
+            $this->assertDatabaseHas('invoice_items', ['invoice_id' => $invoice->id, 'amount' => 0]);
+
+            return false;
+        });
+
+        $checkout = $this->quote('onetime', checkout: true, upgrade: $upgrade);
+
+        $this->assertSame(1001, $checkout['status']);
+        $this->assertSame('结算完成，模块升降级待确认', $checkout['msg']);
+        $this->assertDatabaseHas('orders', ['id' => $checkout['data']['orderid'], 'invoiceid' => 0, 'amount' => 0]);
+    }
+
+    private function quote(string $cycle, bool $checkout = false, ?Upgrade $upgrade = null): array
     {
         $request = LegacyRequest::create('/upgrade/upgrade_product_page', 'GET');
         $request->attributes->set('uid', 7);
         $this->app->instance('request', $request);
 
-        return (new Upgrade())->upgradeProductCommon(41, 20, $cycle, 1, '', 'balance', $checkout);
+        return ($upgrade ?? new Upgrade())->upgradeProductCommon(41, 20, $cycle, 1, '', 'balance', $checkout);
     }
 
     private function authenticateClient(): void
