@@ -425,8 +425,8 @@ class IndexController extends AdminBaseController
 				$query->where($v, "like", "%{$value}%");
 			}
 		})->where($where)->count();
-		$list = \App\Support\ThinkDbBridge::name("clients")->alias("cli")->field("LENGTH(substring_index(" . $key . ",'" . $value . "',1)) as order1,LENGTH(" . $key . ") as order2,cli.id,cli.id as url,cli.username,cli.sale_id,cg.group_colour,cli.companyname,cli.phonenumber,cli.email,cli.create_time,cli.qq,
-            cc.status as company_status,cp.status as person_status,wu.id as wechat_id,cli.lastlogin,cli.status as client_status,u.user_nickname")->leftJoin("certifi_company cc", "cc.auth_user_id = cli.id")->leftJoin("certifi_person cp", "cp.auth_user_id = cli.id")->leftJoin("wechat_user wu", "cli.wechat_id = wu.id")->leftJoin("client_groups cg", "cg.id = cli.groupid")->leftJoin("user u", "cli.sale_id=u.id")->where(function (\think\db\Query $query) use($param, $value) {
+		$list = \App\Support\ThinkDbBridge::name("clients")->alias("cli")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,cli.id,cli.id as url,cli.username,cli.sale_id,cg.group_colour,cli.companyname,cli.phonenumber,cli.email,cli.create_time,cli.qq,
+            cc.status as company_status,cp.status as person_status,wu.id as wechat_id,cli.lastlogin,cli.status as client_status,u.user_nickname", [is_array($value) ? implode(",", $value) : $value])->leftJoin("certifi_company cc", "cc.auth_user_id = cli.id")->leftJoin("certifi_person cp", "cp.auth_user_id = cli.id")->leftJoin("wechat_user wu", "cli.wechat_id = wu.id")->leftJoin("client_groups cg", "cg.id = cli.groupid")->leftJoin("user u", "cli.sale_id=u.id")->where(function (\think\db\Query $query) use($param, $value) {
 			foreach ($param as $v) {
 				$query->where($v, "like", "%{$value}%");
 			}
@@ -512,7 +512,7 @@ class IndexController extends AdminBaseController
 			$key = $key[0];
 			$where[] = [$key, "in", implode(",", $value)];
 		}
-		$host_list = \App\Support\ThinkDbBridge::name("host")->field("LENGTH(substring_index(" . $key . ",'" . $value . "',1)) as order1,LENGTH(" . $key . ") as order2,cr.type as crtype,cr.reason,h.id,h.initiative_renew,h.id as url,h.domain,h.uid,h.dedicatedip,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.assignedips,h.regdate,h.dedicatedip,h.amount,h.firstpaymentamount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid,u.user_nickname")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("user u", "c.sale_id=u.id")->leftJoin("cancel_requests cr", "cr.relid = h.id")->where($where)->where(function (\think\db\Query $query) use($param, $value) {
+		$host_list = \App\Support\ThinkDbBridge::name("host")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,cr.type as crtype,cr.reason,h.id,h.initiative_renew,h.id as url,h.domain,h.uid,h.dedicatedip,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.assignedips,h.regdate,h.dedicatedip,h.amount,h.firstpaymentamount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid,u.user_nickname", [is_array($value) ? implode(",", $value) : $value])->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("user u", "c.sale_id=u.id")->leftJoin("cancel_requests cr", "cr.relid = h.id")->where($where)->where(function (\think\db\Query $query) use($param, $value) {
 			foreach ($param as $v) {
 				$query->where($v, "like", "%{$value}%");
 			}
@@ -525,7 +525,7 @@ class IndexController extends AdminBaseController
 			$host_list->whereIn("c.id", $this->getUserCtol->str);
 		}
 		$host_list = $host_list->order("order1,order2")->order("h.create_time", "desc")->page($page)->limit($limit)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("host")->field("LENGTH(substring_index(" . $key . ",'" . $value . "',1)) as order1,LENGTH(" . $key . ") as order2,h.id,h.id as url,h.domain,h.uid,h.dedicatedip,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.assignedips,h.regdate,h.dedicatedip,h.amount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid,u.user_nickname")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("user u", "c.sale_id=u.id")->leftJoin("cancel_requests cr", "cr.relid = h.id");
+		$count = \App\Support\ThinkDbBridge::name("host")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,h.id,h.id as url,h.domain,h.uid,h.dedicatedip,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.assignedips,h.regdate,h.dedicatedip,h.amount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid,u.user_nickname", [is_array($value) ? implode(",", $value) : $value])->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("user u", "c.sale_id=u.id")->leftJoin("cancel_requests cr", "cr.relid = h.id");
 		if ($this->getUserCtol->user["id"] != 1 && $this->getUserCtol->user["is_sale"]) {
 			$count->whereIn("c.id", $this->getUserCtol->str);
 		}
@@ -630,7 +630,7 @@ class IndexController extends AdminBaseController
 			$where[] = [$key, "in", implode(",", $value)];
 		}
 		$gateways = gateway_list();
-		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->field("LENGTH(substring_index(" . $key . ",'" . $value . "',1)) as order1,LENGTH(" . $key . ") as order2,c.username,c.companyname,o.id,o.id as url,o.uid,c.sale_id,o.status,o.ordernum,i.status as i_status,i.subtotal as sub,i.credit,i.use_credit_limit,o.create_time,o.invoiceid,o.amount,o.amount as am,o.payment,cu.prefix,cu.suffix,u.user_nickname")->withAttr("payment", function ($value, $data) use($gateways) {
+		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,c.username,c.companyname,o.id,o.id as url,o.uid,c.sale_id,o.status,o.ordernum,i.status as i_status,i.subtotal as sub,i.credit,i.use_credit_limit,o.create_time,o.invoiceid,o.amount,o.amount as am,o.payment,cu.prefix,cu.suffix,u.user_nickname", [is_array($value) ? implode(",", $value) : $value])->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["i_status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
 					return "信用额";
@@ -773,7 +773,7 @@ class IndexController extends AdminBaseController
 		$gateways = gateway_list();
 		$invoice_payment_status = config("invoice_payment_status");
 		$sale = array_column(get_sale(), "user_nickname", "id");
-		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->field("LENGTH(substring_index(" . $key . ",'" . $value . "',1)) as order1,LENGTH(" . $key . ") as order2,c.username,i.id,i.id as url,i.uid,i.invoice_num,i.create_time,i.due_time,i.subtotal,i.subtotal as sub,i.total,cu.prefix,cu.suffix,i.status,i.payment,i.credit,i.type,i.use_credit_limit,c.sale_id,i.paid_time")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->withAttr("subtotal", function ($value, $data) {
+		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,c.username,i.id,i.id as url,i.uid,i.invoice_num,i.create_time,i.due_time,i.subtotal,i.subtotal as sub,i.total,cu.prefix,cu.suffix,i.status,i.payment,i.credit,i.type,i.use_credit_limit,c.sale_id,i.paid_time", [is_array($value) ? implode(",", $value) : $value])->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->withAttr("subtotal", function ($value, $data) {
 			return $data["prefix"] . $value . $data["suffix"];
 		})->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["status"] == "Paid") {
@@ -867,7 +867,7 @@ class IndexController extends AdminBaseController
 			$key = $key[0];
 			$where[] = [$key, "in", implode(",", $value)];
 		}
-		$data = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->field("LENGTH(substring_index(" . $key . ",'" . $value . "',1)) as order1,LENGTH(" . $key . ") as order2,a.id,a.id as url,a.tid,a.uid,a.title,a.name,a.status,a.create_time,t.color as statusColor,t.title as status_title,a.last_reply_time,b.user_login flag_admin,c.name department_name,d.username user_name")->leftJoin("user b", "a.flag=b.id")->leftJoin("ticket_department c", "a.dptid=c.id")->leftJoin("clients d", "a.uid=d.id")->leftJoin("ticket_status t", "a.status = t.id")->where(function (\think\db\Query $query) use($param, $value) {
+		$data = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,a.id,a.id as url,a.tid,a.uid,a.title,a.name,a.status,a.create_time,t.color as statusColor,t.title as status_title,a.last_reply_time,b.user_login flag_admin,c.name department_name,d.username user_name", [is_array($value) ? implode(",", $value) : $value])->leftJoin("user b", "a.flag=b.id")->leftJoin("ticket_department c", "a.dptid=c.id")->leftJoin("clients d", "a.uid=d.id")->leftJoin("ticket_status t", "a.status = t.id")->where(function (\think\db\Query $query) use($param, $value) {
 			foreach ($param as $v) {
 				$query->where($v, "like", "%{$value}%");
 			}
@@ -930,7 +930,7 @@ class IndexController extends AdminBaseController
 			$key = $key[0];
 			$where[] = [$key, "in", implode(",", $value)];
 		}
-		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->field("LENGTH(substring_index(" . $key . ",'" . $value . "',1)) as order1,LENGTH(" . $key . ") as order2,o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount as am")->where($where)->where(function (\think\db\Query $query) use($param, $value) {
+		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount as am", [is_array($value) ? implode(",", $value) : $value])->where($where)->where(function (\think\db\Query $query) use($param, $value) {
 			foreach ($param as $v) {
 				$query->where($v, "like", "%{$value}%");
 			}
@@ -939,7 +939,7 @@ class IndexController extends AdminBaseController
 			$rows->whereIn("c.id", $this->getUserCtol->str);
 		}
 		$rows = $rows->order("order1,order2")->order("o.create_time", "desc")->page($page)->limit($limit)->where("o.delete_time", 0)->select()->toArray();
-		$row1 = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->field("LENGTH(substring_index(" . $key . ",'" . $value . "',1)) as order1,LENGTH(" . $key . ") as order2,o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount")->where($where)->where("o.delete_time", 0)->where(function (\think\db\Query $query) use($param, $value) {
+		$row1 = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount", [is_array($value) ? implode(",", $value) : $value])->where($where)->where("o.delete_time", 0)->where(function (\think\db\Query $query) use($param, $value) {
 			foreach ($param as $v) {
 				$query->where($v, "like", "%{$value}%");
 			}

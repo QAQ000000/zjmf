@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Support\LogListSort;
+
 /**
  * @title 前台日志（所有日志接口）
  * @description 接口说明:包括所有前台的日志列表,展示给客户看的日志！
@@ -36,8 +38,7 @@ class RecordLogController extends CommonController
 		$param = $request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "ipaddr", "description", "uid", "user", "port"]);
 		$fun = function (\think\db\Query $query) use($uid, $param) {
 			$query->where("uid", $uid);
 			$query->where("type", "neq", 1);
@@ -119,7 +120,7 @@ class RecordLogController extends CommonController
 			} else {
 				return $value .= ":" . $data["port"];
 			}
-		})->order("{$orderby} {$sorting}")->order("create_time", "DESC")->page($page)->limit($limit)->select()->toArray();
+		})->order($orderby, $sorting)->order("create_time", "DESC")->page($page)->limit($limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("activity_log")->where($fun)->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["keywords"])) {
 				$search_desc = $param["keywords"];
@@ -162,8 +163,7 @@ class RecordLogController extends CommonController
 		}
 		$page = ($param["page"] ?? 1) >= 1 ? intval($param["page"] ?? 1) : 1;
 		$limit = ($param["limit"] ?? 20) >= 1 ? intval($param["limit"] ?? 20) : 20;
-		$orderby = strval($param["orderby"] ?? "") ?: "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "ipaddr", "description", "uid", "user", "port"]);
 		$fun = function (\think\db\Query $query) use($uid, $hostId) {
 			$query->where("uid", $uid);
 			$query->where("type", 2);
@@ -227,7 +227,7 @@ class RecordLogController extends CommonController
 			} else {
 				return $value .= ":" . $data["port"];
 			}
-		})->order("{$orderby} {$sorting}")->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
+		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("activity_log")->where($fun)->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["keywords"])) {
 				$search_desc = $param["keywords"];

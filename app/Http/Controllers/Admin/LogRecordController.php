@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Support\ApiLogUser;
+use App\Support\LogListSort;
 
 /**
  * @title 日志记录
@@ -48,8 +49,7 @@ class LogRecordController extends AdminBaseController
 		$param = $request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "ipaddr", "description", "new_desc", "uid", "user", "port"]);
 		$log_list = \App\Support\ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description as new_desc,uid,user,port")->where(function (\think\db\Query $query) use($param) {
 			$query->where("user", "neq", "System");
 			if (!empty($param["search_time"])) {
@@ -161,7 +161,7 @@ class LogRecordController extends AdminBaseController
 			} else {
 				return $value .= ":" . $data["port"];
 			}
-		})->order("{$orderby} {$sorting}")->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
+		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("activity_log")->where(function (\think\db\Query $query) use($param) {
 			$query->where("user", "neq", "System");
 			if (!empty($param["search_time"])) {
@@ -228,8 +228,7 @@ class LogRecordController extends AdminBaseController
 		$param = $request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "ipaddr", "description", "new_desc", "uid", "user", "port"]);
 		$log_list = \App\Support\ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description as new_desc,uid,user,port")->where(function (\think\db\Query $query) use($param) {
 			$query->where("user", "System");
 			if (!empty($param["search_time"])) {
@@ -338,7 +337,7 @@ class LogRecordController extends AdminBaseController
 			} else {
 				return $value .= ":" . $data["port"];
 			}
-		})->order("{$orderby} {$sorting}")->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
+		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("activity_log")->where(function (\think\db\Query $query) use($param) {
 			$query->where("user", "System");
 			if (!empty($param["search_time"])) {
@@ -394,8 +393,7 @@ class LogRecordController extends AdminBaseController
 		$param = $request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "admin_username", "logintime", "logouttime", "ipaddress", "lastvisit", "port"]);
 		$count = \App\Support\ThinkDbBridge::name("admin_log")->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["search_time"])) {
 				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
@@ -433,7 +431,7 @@ class LogRecordController extends AdminBaseController
 			} else {
 				return $value .= ":" . $data["port"];
 			}
-		})->order("{$orderby} {$sorting}")->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
+		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
 		$user_list = \App\Support\ThinkDbBridge::name("admin_log")->field("admin_username")->group("admin_username")->select()->toArray();
 		$user_list = array_column($user_list, "admin_username");
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "data" => $log_list, "user_list" => $user_list]);
@@ -466,8 +464,7 @@ class LogRecordController extends AdminBaseController
 		$param = $request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "message", "type", "uid"]);
 		$count = \App\Support\ThinkDbBridge::name("notify_log")->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["search_time"])) {
 				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
@@ -499,7 +496,7 @@ class LogRecordController extends AdminBaseController
 				$type = $param["type"];
 				$query->where("type", "like", "%{$type}%");
 			}
-		})->order("{$orderby} {$sorting}")->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
+		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
 		$type = ["email", "sms", "wechat"];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "data" => $log_list, "type" => $type]);
 	}
@@ -530,8 +527,7 @@ class LogRecordController extends AdminBaseController
 		$param = $this->request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "a.id", "uid" => "a.uid", "create_time" => "a.create_time", "to" => "a.to", "subject" => "a.subject", "username" => "b.username", "status" => "a.status", "fail_reason" => "a.fail_reason", "ip" => "a.ip", "port" => "a.port", "a.id", "a.uid", "a.create_time", "a.to", "a.subject", "b.username", "a.status", "a.fail_reason", "a.ip", "a.port"], "a.id");
 		$count = \App\Support\ThinkDbBridge::name("email_log")->alias("a")->field("a.id,a.to,a.create_time,a.subject,b.username,a.status,a.fail_reason,a.ip")->leftJoin("clients b", "b.id = a.uid")->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["uid"])) {
 				$query->where("uid", $param["uid"])->where("a.is_admin", 0);
@@ -575,7 +571,7 @@ class LogRecordController extends AdminBaseController
 			} else {
 				return $value .= ":" . $data["port"];
 			}
-		})->order("{$orderby} {$sorting}")->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
+		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
 		$email_lists_filter = [];
 		foreach ($email_lists as $key => $email_list) {
 			$email_lists_filter[$key] = $email_list;
@@ -647,8 +643,7 @@ class LogRecordController extends AdminBaseController
 		$param = $this->request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "a.id", "uid" => "a.uid", "create_time" => "a.create_time", "content" => "a.content", "fail_reason" => "a.fail_reason", "status" => "a.status", "phone" => "a.phone", "phone_code" => "a.phone_code", "username" => "b.username", "ip" => "a.ip", "port" => "a.port", "a.id", "a.uid", "a.create_time", "a.content", "a.fail_reason", "a.status", "a.phone", "a.phone_code", "b.username", "a.ip", "a.port"], "a.id");
 		$count = \App\Support\ThinkDbBridge::name("message_log")->alias("a")->field("a.id,a.uid,a.create_time,a.content,a.fail_reason,a.status,a.phone,a.phone_code,b.username,a.ip,a.port")->leftJoin("clients b", "b.id = a.uid")->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["uid"])) {
 				$query->where("uid", $param["uid"]);
@@ -692,7 +687,7 @@ class LogRecordController extends AdminBaseController
 			} else {
 				return $value .= ":" . $data["port"];
 			}
-		})->order("{$orderby} {$sorting}")->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
+		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
 		$email_lists_filter = [];
 		foreach ($email_lists as $key => $email_list) {
 			$email_lists_filter[$key] = $email_list;
@@ -728,8 +723,7 @@ class LogRecordController extends AdminBaseController
 		$uid = intval($param["uid"]);
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "a.id", "uid" => "a.uid", "create_time" => "a.create_time", "content" => "a.content", "fail_reason" => "a.fail_reason", "status" => "a.status", "phone" => "a.phone", "phone_code" => "a.phone_code", "username" => "b.username", "ip" => "a.ip", "port" => "a.port", "a.id", "a.uid", "a.create_time", "a.content", "a.fail_reason", "a.status", "a.phone", "a.phone_code", "b.username", "a.ip", "a.port"], "a.id");
 		$count = \App\Support\ThinkDbBridge::name("message_log")->alias("a")->field("a.id,a.uid,a.create_time,a.content,a.fail_reason,a.status,a.phone,a.phone_code,b.username,a.ip")->leftJoin("clients b", "b.id = a.uid")->where(function (\think\db\Query $query) use($uid, $param) {
 			$query->where("uid", $uid);
 			if (!empty($param["search_time"])) {
@@ -763,7 +757,7 @@ class LogRecordController extends AdminBaseController
 				$username = $param["username"];
 				$query->where("b.username", "like", "%{$username}%");
 			}
-		})->order("{$orderby} {$sorting}")->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
+		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
 		$email_lists_filter = [];
 		foreach ($email_lists as $key => $email_list) {
 			$email_lists_filter[$key] = $email_list;
@@ -791,8 +785,7 @@ class LogRecordController extends AdminBaseController
 		$param = $this->request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "sm.id", "uid" => "sm.uid", "create_time" => "sm.create_time", "read_time" => "sm.read_time", "title" => "sm.title", "content" => "sm.content", "type" => "sm.type", "username" => "c.username", "email" => "c.email", "phonenumber" => "c.phonenumber", "sm.id", "sm.uid", "sm.create_time", "sm.read_time", "sm.title", "sm.content", "sm.type", "c.username", "c.email", "c.phonenumber"], "sm.id");
 		$count = \App\Support\ThinkDbBridge::name("system_message")->alias("sm")->join("clients c", "c.id = sm.uid")->where(function (\think\db\Query $query) use($param) {
 			if (intval($param["uid"])) {
 				$query->where("sm.uid", intval($param["uid"]));
@@ -881,8 +874,7 @@ class LogRecordController extends AdminBaseController
 		$uid = isset($param["uid"]) && $param["uid"] !== "" ? intval($param["uid"]) : null;
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "a.id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "a.id", "uid" => "a.uid", "create_time" => "a.create_time", "description" => "a.description", "ip" => "a.ip", "port" => "a.port", "username" => "b.username", "a.id", "a.uid", "a.create_time", "a.description", "a.ip", "a.port", "b.username"], "a.id");
 		$where = function (\think\db\Query $query) use($keywords, $time, $uid) {
 			if (!empty($keywords)) {
 				$query->where("a.description|a.ip", "like", "%{$keywords}%");

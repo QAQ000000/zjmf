@@ -225,6 +225,12 @@ class ThinkQueryBuilder
         return $this;
     }
 
+    public function fieldRaw(string $sql, array $bindings = []): static
+    {
+        $this->query->selectRaw($sql, $bindings);
+        return $this;
+    }
+
     protected function wrapCol(string $col): mixed
     {
         $col = trim($col);
