@@ -83,6 +83,14 @@ chmod -R 775 storage bootstrap/cache
 
 - **已有业务库的增量迁移**：部署前备份数据库，并核对待执行迁移及目标连接。历史初始化 SQL 位于 `database/legacy/mysql-schema.sql`，包含 `DROP TABLE`，只用于新建空库或隔离恢复，禁止向已有业务库导入。不要将它放回 `database/schema/`：Laravel 在尚无迁移记录时，会自动导入该目录下匹配连接名称的 schema 文件；即使指定 `migrate --path`，也不能阻止这一步。
 
+- **全新空库安装与常规升级**：
+  - 旧 ThinkPHP Web 安装程序（`/install.html`、`api/install/*`）及静态升级脚本（`public/upgrade/`）已移除，在线覆盖升级入口已禁用，避免覆写 Laravel 代码库。
+  - 全新空 MySQL 库初始化请使用 CLI 命令（自动导入 `database/legacy/mysql-schema.sql`、执行 Laravel 迁移、创建超管与站点配置并生成 `data/install.lock`）：
+    ```bash
+    /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:install --admin=admin --password='YourStrongPassword' --site-name='Your Company' --domain='https://your-domain'
+    ```
+  - 后续版本升级统一通过 **Git 发布代码 + `composer install --no-dev --optimize-autoloader` + `php artisan migrate --force` + `php artisan queue:restart`** 完成。
+
 - **旧库单引号默认值修复**由 `zjmf:repair-legacy-fields` 执行。需要修复时，先在使用相同表前缀的 MySQL 数据库副本执行并核对结果。命令只处理当前连接、应用表前缀和默认值恰为一个单引号的列，保留列类型、空值属性、排序规则与注释。日志表仅修复列默认值，其余匹配列同时清理值恰为一个单引号的数据。管理员登录不再运行此维护操作。
 
   ```bash

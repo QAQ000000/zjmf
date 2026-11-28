@@ -29,23 +29,31 @@ if (!function_exists('think_cookie')) {
     }
 }
 
+if (!function_exists('cmf_option_table')) {
+    function cmf_option_table(): ?string
+    {
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('options')) {
+                return 'options';
+            }
+            if (\Illuminate\Support\Facades\Schema::hasTable('option')) {
+                return 'option';
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+        return null;
+    }
+}
+
 if (!function_exists('cmf_is_installed')) {
     function cmf_is_installed(): bool
     {
-        static $installed = null;
-        if ($installed !== null) {
-            return $installed;
-        }
         $lockFile = base_path('data/install.lock');
         if (file_exists($lockFile)) {
-            return $installed = true;
+            return true;
         }
-        // In Laravel, if DB is configured and shd_options exists, treat as installed
-        try {
-            return $installed = \Illuminate\Support\Facades\Schema::hasTable('options');
-        } catch (\Throwable) {
-            return $installed = false;
-        }
+        return cmf_option_table() !== null;
     }
 }
 
@@ -137,8 +145,9 @@ if (!function_exists('cmf_get_option')) {
         if (is_array($cached)) {
             return $cached;
         }
+        $table = cmf_option_table() ?? 'options';
         try {
-            $row = ThinkDbBridge::name('options')->where('option_name', $key)->find();
+            $row = ThinkDbBridge::name($table)->where('option_name', $key)->find();
         } catch (\Throwable) {
             return [];
         }
@@ -160,7 +169,8 @@ if (!function_exists('cmf_set_option')) {
         if ($key === '' || empty($data)) {
             return false;
         }
-        $existing = ThinkDbBridge::name('options')->where('option_name', $key)->find();
+        $table = cmf_option_table() ?? 'options';
+        $existing = ThinkDbBridge::name($table)->where('option_name', $key)->find();
         $optionValue = $data;
         if (!$replace && !empty($existing['option_value'])) {
             $old = json_decode($existing['option_value'], true);
@@ -170,9 +180,9 @@ if (!function_exists('cmf_set_option')) {
         }
         $json = json_encode($optionValue, JSON_UNESCAPED_UNICODE);
         if ($existing) {
-            ThinkDbBridge::name('options')->where('option_name', $key)->update(['option_value' => $json]);
+            ThinkDbBridge::name($table)->where('option_name', $key)->update(['option_value' => $json]);
         } else {
-            ThinkDbBridge::name('options')->insert(['option_name' => $key, 'option_value' => $json, 'autoload' => 1]);
+            ThinkDbBridge::name($table)->insert(['option_name' => $key, 'option_value' => $json, 'autoload' => 1]);
         }
         Cache::forget('cmf_options_' . $key);
         return true;

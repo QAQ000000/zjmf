@@ -15,11 +15,13 @@ class BaseController extends \think\Controller
 		// The legacy admin base prepares its view before calling initialize() itself.
 		$this->app = app();
 		$this->request = new \think\Request();
-		if (!cmf_is_installed() && $this->request->module() != "api" && $this->request->controller() != "Install") {
+		if (!cmf_is_installed() && $this->request->module() != "api") {
 			if ($this->request->module() == (config("database.admin_application") ?: "admin")) {
 				echo json(["status" => 302, "msg" => "系统未安装"], 200);
 			} else {
-				return redirect(cmf_get_root() . "/install.html");
+				throw new \Illuminate\Http\Exceptions\HttpResponseException(
+					response("System is not initialized. Please run php artisan zjmf:install.", 503)
+				);
 			}
 		}
 		$this->_initializeView();

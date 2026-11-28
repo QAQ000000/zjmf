@@ -11,17 +11,6 @@ Route::post("host/sync", [App\Http\Controllers\Api\HostController::class, 'syncI
 Route::post("ticket_reply/sync", [App\Http\Controllers\Api\HostController::class, 'syncTicketReply']);
 Route::post("ticket_reply", [App\Http\Controllers\Api\HostController::class, 'replyTicket']);
 Route::match(['GET', 'POST'], "exec_module_func", [App\Http\Controllers\Api\HostController::class, 'execProvision']);
-Route::get("install/version", [App\Http\Controllers\Api\InstallController::class, 'sysVersion']);
-Route::get("install/envmonitor", [App\Http\Controllers\Api\InstallController::class, 'envMonitor']);
-Route::post("install/dbmonitor", [App\Http\Controllers\Api\InstallController::class, 'dbMonitor']);
-Route::post("install/codemonitor", [App\Http\Controllers\Api\InstallController::class, 'codeMonitor']);
-Route::post("install/envsystem", [App\Http\Controllers\Api\InstallController::class, 'envSystem']);
-Route::post("install/installing", [App\Http\Controllers\Api\InstallController::class, 'install']);
-Route::post("install/setdbconfig", [App\Http\Controllers\Api\InstallController::class, 'setDbConfig']);
-Route::post("install/setsite", [App\Http\Controllers\Api\InstallController::class, 'setSite']);
-Route::post("install/installapphooks", [App\Http\Controllers\Api\InstallController::class, 'installAppHooks']);
-Route::post("install/installappuseractions", [App\Http\Controllers\Api\InstallController::class, 'installAppUserActions']);
-Route::post("install/steplast", [App\Http\Controllers\Api\InstallController::class, 'stepLast']);
 Route::prefix("upgrade")->middleware(['web', 'admin.check'])->group(function () {
     Route::get("version", [App\Http\Controllers\Api\UpgradeSystemController::class, 'sysVersion']);
     Route::get("autoupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getAutoUpdate']);

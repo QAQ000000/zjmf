@@ -291,132 +291,28 @@ hr {width: 600px; background-color: #cccccc; border: 0px; height: 1px; color: #0
 		return jsonrule(["status" => 200, "msg" => "版本切换成功"]);
 	}
 	/**
-	 * @title 更新系统
-	 * @description 更新系统:下载zip包，解压,执行sql语句,覆盖系统原文件
-	 * @author wyh
+	 * @title 更新系统（已禁用在线覆盖）
 	 * @url    admin/system/autoupdate
 	 * @method GET
-	 * @time   2020-06-02
 	 */
 	public function getAutoUpdate()
 	{
-		if (!extension_loaded("ionCube Loader")) {
-			return jsonrule(["status" => 400, "msg" => "请先安装ionCube扩展"]);
-		}
-		$zjmf_authorize = configuration("zjmf_authorize");
-		if (empty($zjmf_authorize)) {
-			\compareLicense();
-		}
-		if (time() > configuration("last_license_time") + 86400) {
-			\compareLicense();
-		}
-		$zjmf_authorize = configuration("zjmf_authorize");
-		if (empty($zjmf_authorize)) {
-			return jsonrule(["status" => 307, "msg" => "授权错误,请检查域名或ip"]);
-		} else {
-			$auth = \de_authorize($zjmf_authorize);
-			$ip = \de_systemip(configuration("authsystemip"));
-			if (time() > $auth["last_license_time"] + 604800 && time() > $auth["license_error_time"] + 60) {
-				\compareLicense();
-				$zjmf_authorize = configuration("zjmf_authorize");
-				$auth = \de_authorize($zjmf_authorize);
-				updateConfiguration("license_error_time", time());
-			}
-			if ($ip != $auth["ip"] && !empty($ip)) {
-				return jsonrule(["status" => 307, "msg" => "授权错误,请检查ip"]);
-			}
-			if (time() > $auth["last_license_time"] + 604800 || ltrim(str_replace("https://", "", str_replace("http://", "", $auth["domain"])), "www.") != ltrim(str_replace("https://", "", str_replace("http://", "", $_SERVER["HTTP_HOST"])), "www.") || $auth["installation_path"] != CMF_ROOT || $auth["license"] != configuration("system_license")) {
-				return jsonrule(["status" => 307, "msg" => "授权错误,请检查域名或ip"]);
-			}
-			if (!empty($auth["facetoken"])) {
-				return jsonrule(["status" => 307, "msg" => "您的授权已被暂停,请前往智简魔方会员中心检查授权状态"]);
-			}
-			if ($auth["status"] == "Suspend") {
-				return jsonrule(["status" => 307, "msg" => "您的授权已被暂停,请前往智简魔方会员中心检查授权状态"]);
-			}
-			if (!empty($auth["due_time"]) && $auth["due_time"] < time() && $auth["edition"] == 1) {
-				return jsonrule(["status" => 307, "msg" => "您的升级与支持服务已到期，无法升级"]);
-			}
-		}
-		ini_set("max_execution_time", 3600);
-		cache("upgrade_system_start", time(), 3600);
-		session_write_close();
-		if (!configuration("update_dcim_only_once")) {
-			$this->updateDcim();
-		}
-		updateConfiguration("update_dcim_only_once", 1);
-		$upgrade_system_logic = new \app\common\logic\UpgradeSystem();
-		$upgrade_system_logic->upload();
-		updateConfiguration("zjmf_system_version_type_last", configuration("system_version_type"));
-		$src = WEB_ROOT . "themes";
-		$dst = WEB_ROOT . "themes/web";
-		$out = ["cart", "clientarea", "web"];
-		$res = recurse_copy($src, $dst, $out);
-		if ($res["status"] == 200) {
-			deleteDir($src, $out);
-		}
-		\compareLicense();
+		return jsonrule([
+			"status" => 501,
+			"msg" => "当前为 Laravel 13 重构版本，已禁用官方在线覆盖升级，请使用 Git 发布代码并执行 php artisan migrate 升级",
+		]);
 	}
 	/**
-	 * @title 检测系统更新进度
-	 * @description 前端定时调用此接口,获取系统更新最新进度
-	 * @author wyh
+	 * @title 检测系统更新进度（已禁用在线覆盖）
 	 * @url    admin/system/checkautoupdate
 	 * @method GET
-	 * @time   2020-07-02
 	 */
 	public function getCheckAutoUpdate()
 	{
-		if (time() - cache("upgrade_system_start") > get_cfg_var("max_execution_time")) {
-			return jsonrule(["status" => 400, "msg" => "请求接口超时"]);
-		}
-		$upgrade_system_logic = new \app\common\logic\UpgradeSystem();
-		$upload_dir = $upgrade_system_logic->upload_dir;
-		$data = [];
-		$data["progress"] = "0%";
-		$data["msg"] = "检测根目录权限";
-		$data["status"] = 200;
-		if (!is_readable($upload_dir) || !shd_new_is_writeable($upload_dir)) {
-			$data["progress"] = "10%";
-			$data["msg"] = "根目录不可读/写";
-			$data["status"] = 400;
-		}
-		$progress_log = $upgrade_system_logic->progress_log;
-		$timeout = ["http" => ["timeout" => 10]];
-		$ctx = stream_context_create($timeout);
-		$handle = fopen($progress_log, "r", false, $ctx);
-		if (!$handle) {
-			return json(["status" => 400, "msg" => "升级失败"]);
-		}
-		$content = "";
-		while (!feof($handle)) {
-			$content .= fread($handle, 8080);
-		}
-		fclose($handle);
-		$arr = explode("\n", $content);
-		$fun = function ($value) {
-			if (empty($value)) {
-				return false;
-			} else {
-				return true;
-			}
-		};
-		$arr = array_filter($arr, $fun);
-		$last = array_pop($arr);
-		$data = json_decode($last, true);
-		if (($data["progress"] == "20%" || $data["progress"] == "50%") && $data["status"] == 200) {
-			$file_name = $data["file_name"];
-			$origin_size = $data["origin_size"];
-			$moment_size = filesize(CMF_ROOT . $file_name);
-			$moment_size = bcdiv($moment_size, 1048576, 2);
-			$data["progress"] = bcmul(0.2 + 0.3 * bcdiv($moment_size, $origin_size, 2), 100, 2) . "%";
-			$data["msg"] = $data["msg"] . ";已下载{$moment_size}MB";
-			unset($data["file_name"]);
-			unset($data["origin_size"]);
-		}
-		$upgrade_system_logic->updateUnzip();
-		$upgrade_system_logic->updateCopy();
-		return json($data);
+		return jsonrule([
+			"status" => 501,
+			"msg" => "当前为 Laravel 13 重构版本，已禁用官方在线覆盖升级，请使用 Git 发布代码并执行 php artisan migrate 升级",
+		]);
 	}
 	private function listTables()
 	{

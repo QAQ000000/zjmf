@@ -6917,10 +6917,7 @@ function getLastVersion()
 }
 function upgradeHandle()
 {
-	if (file_exists(CMF_ROOT . "/public/upgrade/upgrade.php")) {
-		return json(["status" => 1001, "msg" => "请先执行升级文件", "data" => ["url" => "/upgrade/install.php"]]);
-	}
-	return json(["status" => 1002, "msg" => "升级文件不存在，请重新下载安装包！"]);
+	return json(["status" => 501, "msg" => "当前版本已禁用在线覆盖升级，请使用 Git 发布与 php artisan migrate 升级"]);
 }
 function upgradeDel($current_version, $version)
 {

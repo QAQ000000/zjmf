@@ -15,16 +15,14 @@ class AppCheck
         }
 
         $path = trim($request->path(), '/');
-        $isApiOrInstall = str_starts_with($path, 'api/')
-            || str_starts_with($path, 'install')
-            || $path === 'up';
+        $isExempt = str_starts_with($path, 'api/') || $path === 'up';
 
-        if (!$isApiOrInstall && function_exists('cmf_is_installed') && !cmf_is_installed()) {
+        if (!$isExempt && function_exists('cmf_is_installed') && !cmf_is_installed()) {
             $adminPrefix = trim((string) config('zjmf.admin_prefix', 'admin'), '/');
             if ($path === $adminPrefix || str_starts_with($path, $adminPrefix . '/')) {
                 return response()->json(['status' => 302, 'msg' => '系统未安装'], 200);
             }
-            return redirect('/install.html');
+            return response('System is not initialized. Please configure .env and run php artisan zjmf:install.', 503);
         }
 
         return $next($request);
