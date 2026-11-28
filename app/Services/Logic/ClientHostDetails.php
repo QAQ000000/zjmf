@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Services\Logic;
+
+use App\Support\ThinkDbBridge;
+use think\Request;
+
+final class ClientHostDetails
+{
+    public const DETAILS = 'details';
+    public const HEADER = 'header';
+    public const DEDICATED = 'dedicated';
+
+    private const HOST_FIELDS = 'h.orderid,h.productid,h.serverid,h.regdate,h.domain,h.payment,'
+        .'h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,'
+        .'h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,'
+        .'h.auto_terminate_end_cycle,h.auto_terminate_reason,h.bwusage,h.bwlimit,h.os,h.remark,'
+        .'h.dcim_area,h.dcim_os,h.port,p.type,p.name as productname,p.pay_method as payment_type,'
+        .'p.config_options_upgrade,p.config_option1,g.name as groupname,o.ordernum,p.api_type';
+
+    private const MODULE_FIELDS = 'h.initiative_renew,p.groupid,h.promoid,p.id as pid,h.dcimid,'
+        .'p.zjmf_api_id,p.upstream_price_type,p.upstream_price_value,p.upper_reaches_id';
+
+    public static function positiveId(mixed $value): int
+    {
+        if (!is_int($value) && !is_string($value)) {
+            return 0;
+        }
+        return (int) filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    }
+
+    public static function canView(Request $request): bool
+    {
+        $uid = (int) $request->uid;
+        $contactId = (int) $request->contactid;
+        if ($uid <= 0) {
+            return false;
+        }
+        if ($contactId === 0) {
+            return true;
+        }
+
+        $permissions = ThinkDbBridge::name('contacts')->where('id', $contactId)->where('uid', $uid)
+            ->where('status', 1)->value('permissions');
+
+        return is_string($permissions) && in_array('products', array_map('trim', explode(',', $permissions)), true);
+    }
+
+    public static function stillOwned(int $hostId, int $uid): bool
+    {
+        return $hostId > 0 && $uid > 0
+            && ThinkDbBridge::name('host')->where('id', $hostId)->where('uid', $uid)->value('id') !== null;
+    }
+
+    public static function moduleHost(Request $request): ?array
+    {
+        $id = self::positiveId($request->param('host_id'));
+        if ($id <= 0 || !self::canView($request)) {
+            return null;
+        }
+
+        return ThinkDbBridge::name('host')->alias('h')
+            ->field('h.id,h.productid,h.serverid,h.dcimid,h.domainstatus,h.bwlimit,h.bwusage,h.dcim_os,h.dcim_area,'
+                .'p.api_type,p.type,p.zjmf_api_id,p.config_option1,p.upstream_price_type,p.upstream_price_value')
+            ->join('products p', 'p.id=h.productid')->where('h.id', $id)->where('h.uid', (int) $request->uid)->find();
+    }
+
+    public static function renewalHost(int $hostId, int $uid): ?array
+    {
+        return ThinkDbBridge::name('host')->alias('a')
+            ->field('a.initiative_renew,a.productid,a.uid,a.firstpaymentamount,a.amount,a.create_time,a.nextduedate,'
+                .'a.billingcycle,c.status,c.id,a.domainstatus,a.regdate,a.flag,a.promoid')
+            ->leftJoin('orders b', 'b.id=a.orderid')->leftJoin('invoices c', 'b.invoiceid=c.id')
+            ->where('a.id', $hostId)->where('a.uid', $uid)->find();
+    }
+
+    public function find(Request $request, int $hostId, string $view): ?array
+    {
+        if ($hostId <= 0 || !self::canView($request)) {
+            return null;
+        }
+        $fields = self::HOST_FIELDS;
+        if ($view !== self::DETAILS) {
+            $fields .= ','.self::MODULE_FIELDS;
+        }
+        if ($view === self::HEADER) {
+            $fields .= ',h.id,p.cancel_control,p.password as password_rule,o.create_time as ocreate_time,o.amount as order_amount';
+        }
+
+        return ThinkDbBridge::name('host')->alias('h')->field($fields)
+            ->leftJoin('products p', 'p.id=h.productid')
+            ->leftJoin('product_groups g', 'g.id=p.gid')
+            ->leftJoin('orders o', 'o.id=h.orderid')
+            ->where('h.id', $hostId)->where('h.uid', (int) $request->uid)->find();
+    }
+
+    public function display(array $host, ?array $currency, array $statuses): array
+    {
+        $reason = explode('-', (string) ($host['suspendreason'] ?? ''));
+        $host['suspendreason_type'] = ($reason[0] ?? '') ?: '';
+        $host['suspendreason'] = ($reason[1] ?? '') ?: '';
+        $host['assignedips'] = empty($host['assignedips']) ? [] : explode(',', $host['assignedips']);
+        $host['domainstatus_desc'] = $statuses[$host['domainstatus']] ?? null;
+        $host['password'] = cmf_decrypt((string) ($host['password'] ?? ''));
+        $prefix = $currency['prefix'] ?? '';
+        $suffix = $currency['suffix'] ?? '';
+        $host['firstpaymentamount_desc'] = $prefix.$host['firstpaymentamount'].$suffix;
+        $host['amount_desc'] = $prefix.$host['amount'].$suffix;
+        $host['billingcycle_desc'] = config('billing_cycle')[$host['billingcycle']] ?? null;
+        $host['ip_num'] = count($host['assignedips']);
+        $host['bwusage'] = round((float) ($host['bwusage'] ?? 0), 2);
+        $host['remark'] = html_entity_decode((string) ($host['remark'] ?? ''));
+
+        return $host;
+    }
+
+    public function configuration(array $host, int $hostId, ?array $currency): array
+    {
+        $configuration = (new ConfigOptions())->projectHostConfiguration(
+            $host['productid'], $hostId, $currency ?? [], $host['billingcycle'], false
+        );
+        $configuration['options'] = array_values($configuration['options']);
+
+        return $configuration;
+    }
+
+    public static function defaultUsername(int $hostId, ?int $configId, array $selections): string
+    {
+        $name = $selections[$configId]['name'] ?? null;
+        if ($name === null && $configId !== null) {
+            $name = ThinkDbBridge::name('host_config_options')->alias('a')
+                ->leftJoin('product_config_options_sub b', 'a.optionid=b.id')
+                ->where('a.relid', $hostId)->where('a.configid', $configId)->value('b.option_name');
+        }
+
+        return stripos((string) $name, 'win') !== false ? 'administrator' : 'root';
+    }
+
+    public function optionValues(int $hostId, array $selections): array
+    {
+        $stored = ThinkDbBridge::name('host_config_options')->where('relid', $hostId)->select()->toArray();
+        $values = [];
+        foreach ($stored as $option) {
+            $values[$option['configid']] = $option['qty'] ?: $option['optionid'];
+        }
+
+        return array_replace($values, array_map(static fn (array $selection) => $selection['value'], $selections));
+    }
+
+    public function customFields(int $productId, int $hostId, bool $showDetail = false): array
+    {
+        $fields = ThinkDbBridge::name('customfields')->field($showDetail ? 'id,fieldname,showdetail' : 'id,fieldname')
+            ->where('type', 'product')->where('relid', $productId)->where('adminonly', 0)->select()->toArray();
+        foreach ($fields as &$field) {
+            $field['value'] = ThinkDbBridge::name('customfieldsvalues')->where('fieldid', $field['id'])
+                ->where('relid', $hostId)->value('value') ?? '';
+        }
+
+        return $fields;
+    }
+
+    public function downloads(int $productId, string $domainStatus, bool $includeMetadata): array
+    {
+        $downloads = ThinkDbBridge::name('downloads')->alias('d')
+            ->field($includeMetadata ? 'd.*' : 'd.id,d.location,d.title,d.clientsonly,d.hidden,d.productdownload')
+            ->leftJoin('product_downloads p', 'p.download_id=d.id')->where('p.product_id', $productId)->select()->toArray();
+        foreach ($downloads as $key => $download) {
+            if ($download['productdownload'] == 1 && $domainStatus !== 'Active') {
+                unset($downloads[$key]);
+            } else {
+                $downloads[$key]['down_link'] = 'download/product_file?id='.$download['id'];
+            }
+        }
+
+        return $downloads;
+    }
+}

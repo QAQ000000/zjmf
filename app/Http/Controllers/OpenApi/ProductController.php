@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Logic\ClientHostDetails;
+
 /**
  * @title 产品管理
  * @description 接口说明
@@ -274,10 +276,9 @@ class ProductController extends \cmf\controller\HomeBaseController
 		$product["remark"] = html_entity_decode($product["remark"]);
 		$returndata["product"] = $product;
 		$productid = $product["productid"];
-		$config_options = [];
 		$config_logic = new \app\common\logic\ConfigOptions();
-		$config_options = $config_logic->showInfo($productid, $host_id, $currency, $product["billingcycle"], false);
-		$returndata["config_options"] = array_values($config_options);
+		$configuration = $config_logic->projectHostConfiguration($productid, $host_id, $currency ?? [], $product["billingcycle"], false);
+		$returndata["config_options"] = array_values($configuration["options"]);
 		$custom_field_data = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname")->where("type", "product")->where("relid", $productid)->where("adminonly", 0)->select()->toArray();
 		foreach ($custom_field_data as &$cv) {
 			$cv["value"] = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $cv["id"])->where("relid", $host_id)->value("value") ?? "";
@@ -304,13 +305,8 @@ class ProductController extends \cmf\controller\HomeBaseController
 		}
 		$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $product["productid"])->where("b.option_type", 5)->value("b.id");
 		$returndata["product"]["os_config_option_id"] = $os_config_option_id;
-		$os_info = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("b.option_name")->leftJoin("product_config_options_sub b", "a.optionid=b.id")->where("a.relid", $host_id)->where("a.configid", $os_config_option_id)->find();
 		if (empty($product["username"])) {
-			if (stripos($os_info["option_name"], "win") !== false) {
-				$returndata["product"]["username"] = "administrator";
-			} else {
-				$returndata["product"]["username"] = "root";
-			}
+			$returndata["product"]["username"] = ClientHostDetails::defaultUsername((int) $host_id, $os_config_option_id, $configuration["selections"]);
 		}
 		$userinfo = db("clients")->field("second_verify")->where("id", $uid)->find();
 		$returndata["second"]["second_verify"] = $userinfo["second_verify"];

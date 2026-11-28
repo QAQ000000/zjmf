@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\ClientHostDetails;
+use App\Services\Logic\ClientHostModuleDetails;
+use App\Services\Logic\HostHeaderUpstream;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,15 +28,22 @@ class HostController extends CommonController
 	}
 	public function getUpgradeHost()
 	{
-		$param = $this->request->param();
-		if (!is_array($param["ids"])) {
-			$ids = [$param["ids"]];
-		} else {
-			$ids = $param["ids"];
+		$orderAmount = 0;
+		if (ClientHostDetails::canView($this->request)) {
+			$requestedIds = $this->request->param("ids");
+			$ids = [];
+			foreach (is_array($requestedIds) ? $requestedIds : [$requestedIds] as $value) {
+				$id = ClientHostDetails::positiveId($value);
+				if ($id > 0) {
+					$ids[] = $id;
+				}
+			}
+			if ($ids) {
+				$orderAmount = \App\Support\ThinkDbBridge::name("orders")
+					->where("uid", (int) $this->request->uid)->whereIn("id", array_unique($ids))->sum("amount");
+			}
 		}
-		$order_amount = \App\Support\ThinkDbBridge::name("orders")->whereIn("id", $ids)->sum("amount");
-		$data = ["order_amount" => $order_amount];
-		return jsons(["status" => 200, "msg" => "请求成功", "data" => $data]);
+		return jsons(["status" => 200, "msg" => "请求成功", "data" => ["order_amount" => $orderAmount]]);
 	}
 	/**
 	 * @title 获取主机列表
@@ -474,97 +484,29 @@ class HostController extends CommonController
 	 */
 	public function getDetails(\think\Request $request)
 	{
-		$uid = $request->uid;
-		$host_id = $request->host_id;
-		if (empty($host_id)) {
-			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
-		}
-		$host_exists = \App\Support\ThinkDbBridge::name("host")->where("uid", $uid)->where("id", $host_id)->find();
-		if (empty($host_exists)) {
+		$uid = (int) $request->uid;
+		$host_id = ClientHostDetails::positiveId($request->host_id);
+		$details = new ClientHostDetails();
+		$host_data = $details->find($request, $host_id, ClientHostDetails::DETAILS);
+		if (!$host_data) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$returndata = [];
-		$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,h.productid,h.serverid,h.regdate,h.domain,h.payment,
-                h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,
-                h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,
-                h.auto_terminate_end_cycle,h.auto_terminate_reason,h.bwusage,h.bwlimit,h.os,h.remark,h.dcim_area,h.dcim_os,h.port,
-                p.type,p.name as productname,p.pay_method as payment_type,p.config_options_upgrade,p.config_option1,g.name as groupname,o.ordernum,p.api_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("product_groups g", "g.id=p.gid")->leftJoin("orders o", "o.id=h.orderid")->where("h.id", $host_id)->find();
 		$domainstatus_config = config("domainstatus");
 		$currency = getUserCurrency($uid);
-		$billing_cycle = config("billing_cycle");
-		$host_data["suspendreason_type"] = explode("-", $host_data["suspendreason"])[0] ? explode("-", $host_data["suspendreason"])[0] : "";
-		$host_data["suspendreason"] = explode("-", $host_data["suspendreason"])[1] ? explode("-", $host_data["suspendreason"])[1] : "";
-		$host_data["assignedips"] = !empty($host_data["assignedips"]) ? explode(",", $host_data["assignedips"]) : [];
-		$host_data["domainstatus_desc"] = $domainstatus_config[$host_data["domainstatus"]];
-		$host_data["password"] = cmf_decrypt($host_data["password"]);
-		$host_data["firstpaymentamount_desc"] = $currency["prefix"] . $host_data["firstpaymentamount"] . $currency["suffix"];
-		$host_data["amount_desc"] = $currency["prefix"] . $host_data["amount"] . $currency["suffix"];
-		$host_data["billingcycle_desc"] = $billing_cycle[$host_data["billingcycle"]];
-		$host_data["ip_num"] = count($host_data["assignedips"]);
-		$host_data["bwusage"] = round($host_data["bwusage"], 2);
-		$host_data["remark"] = html_entity_decode($host_data["remark"]);
+		$host_data = $details->display($host_data, $currency, $domainstatus_config);
 		$returndata["host_data"] = $host_data;
 		$productid = $host_data["productid"];
 		$domainstatus = $host_data["domainstatus"];
 		$returndata["server_data"] = "";
-		$provision_logic = new \app\common\logic\Provision();
-		$module_button = $provision_logic->clientButtonOutput($host_id);
-		$module_client_area = $provision_logic->clientArea($host_id);
-		$returndata["module_button"] = $module_button;
-		$returndata["module_client_area"] = $module_client_area;
+		$modules = new ClientHostModuleDetails();
+		$returndata += $modules->basic($host_id);
 		$returndata["hook_output"] = hook("client_product_details_output", ["host_id" => $host_id], false);
 		$returndata["currency"] = $currency;
-		$upgrade_products_data = \App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $productid)->select()->toArray();
-		if (!empty($upgrade_products_data)) {
-			$system_button["upgrade"] = ["name" => lang("UPGRADE_DOWNGRADE"), "func" => "upgrade"];
-			if ($domainstatus == "Active") {
-				$system_button["upgrade"]["disabled"] = false;
-			} else {
-				$system_button["upgrade"]["disabled"] = true;
-			}
-		}
-		if ($host_data["config_options_upgrade"] == 1) {
-			$system_button["upgrade_option"] = ["name" => lang("UPGRADE_DOWNGRADE_OPTIONS"), "func" => "upgrade_option"];
-			if ($domainstatus == "Active") {
-				$system_button["upgrade_option"]["disabled"] = false;
-			} else {
-				$system_button["upgrade_option"]["disabled"] = true;
-			}
-		}
-		if ($domainstatus == "Active" && $host_data["payment_type"] == "prepayment" && !in_array($host_data["billingcycle"], ["ontrial", "hour", "day"])) {
-			$system_button["product_transfer"] = ["name" => lang("PRODUCT_TRANSFER"), "func" => "product_transfer", "disabled" => false];
-		}
-		if (in_array($domainstatus, ["Active", "Suspended"])) {
-			if ($host_data["payment_type"] == "prepayment" && !in_array($host_data["billingcycle"], ["onetime", "free", "hour", "day"])) {
-				$system_button["renew_cycle"] = ["name" => lang("RENEW"), "func" => "renew_cycle", "disabled" => false];
-			} else {
-				if ($host_data["payment_type"] == "postpaid" || in_array($host_data["billingcycle"], ["hour", "day"])) {
-					$system_button["pay_cycle"] = ["name" => lang("PAYMENT_CURRENT_PERIOD"), "func" => "pay_cycle", "disabled" => false];
-				}
-			}
-		}
-		if (in_array($domainstatus, ["Pending", "Active", "Suspended"])) {
-			$system_button["request_cancel"] = ["name" => lang("UPGRADE_DOWNGRADE_OPTIONS"), "func" => "request_cancel", "disabled" => false];
-		}
-		$config_options = [];
-		$config_logic = new \app\common\logic\ConfigOptions();
-		$config_options = $config_logic->showInfo($productid, $host_id, $currency, $host_data["billingcycle"], false);
-		$returndata["config_options"] = array_values($config_options);
-		$custom_field_data = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname")->where("type", "product")->where("relid", $productid)->where("adminonly", 0)->select()->toArray();
-		foreach ($custom_field_data as &$cv) {
-			$cv["value"] = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $cv["id"])->where("relid", $host_id)->value("value") ?? "";
-		}
-		$returndata["custom_field_data"] = $custom_field_data ?? [];
-		$download_data = [];
-		$download_data = \App\Support\ThinkDbBridge::name("downloads")->field("d.id,d.location,d.title,d.clientsonly,d.hidden,d.productdownload")->alias("d")->leftJoin("product_downloads p", "p.download_id=d.id")->where("p.product_id", $productid)->select()->toArray();
-		foreach ($download_data as $key => $val) {
-			if ($val["productdownload"] == 1 && !in_array($domainstatus, ["Active"])) {
-				unset($download_data[$key]);
-				continue;
-			}
-			$download_data[$key]["down_link"] = "download/product_file?id=" . $val["id"];
-		}
-		$returndata["download_data"] = $download_data;
+		$configuration = $details->configuration($host_data, $host_id, $currency);
+		$returndata["config_options"] = $configuration["options"];
+		$returndata["custom_field_data"] = $details->customFields($productid, $host_id);
+		$returndata["download_data"] = $details->downloads($productid, $domainstatus, false);
 		$returndata["dcim"]["flowpacket"] = [];
 		$returndata["dcim"]["flow_packet_use_list"] = [];
 		if ($host_data["bwlimit"] > 0) {
@@ -591,7 +533,7 @@ class HostController extends CommonController
 			} elseif ($host_data["type"] == "dcimcloud") {
 				$returndata["host_data"]["show_traffic_usage"] = true;
 			} else {
-				$returndata["host_data"]["show_traffic_usage"] = $provision_logic->checkDefineUsage($host_id);
+				$returndata["host_data"]["show_traffic_usage"] = $modules->showsUsage($host_id);
 			}
 		} else {
 			$returndata["host_data"]["show_traffic_usage"] = false;
@@ -661,17 +603,15 @@ class HostController extends CommonController
 			}
 			$returndata["cloud_os"] = $cloud_os;
 			$returndata["cloud_os_group"] = $cloud_os_group;
-			$os_info = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("b.option_name")->leftJoin("product_config_options_sub b", "a.optionid=b.id")->where("a.relid", $host_id)->where("a.configid", $os_config_option_id)->find();
-			if (empty($host_data["username"])) {
-				if (stripos($os_info["option_name"], "win") !== false) {
-					$returndata["host_data"]["username"] = "administrator";
-				} else {
-					$returndata["host_data"]["username"] = "root";
-				}
+			if (empty($returndata["host_data"]["username"])) {
+				$returndata["host_data"]["username"] = $details->defaultUsername($host_id, $os_config_option_id, $configuration["selections"]);
 			}
 		}
 		$host_cancel = \App\Support\ThinkDbBridge::name("cancel_requests")->field("type,reason")->where("relid", $host_id)->find();
 		$returndata["host_cancel"] = $host_cancel ?? [];
+		if (!ClientHostDetails::stillOwned($host_id, $uid)) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
 		return jsons(["status" => 200, "data" => $returndata]);
 	}
 	/**
@@ -726,58 +666,37 @@ class HostController extends CommonController
 	 */
 	public function getProduct(\think\Request $request)
 	{
-		$uid = $request->uid;
-		$host_id = $request->host_id;
-		if (empty($host_id)) {
-			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
-		}
-		$host_exists = \App\Support\ThinkDbBridge::name("host")->where("uid", $uid)->where("id", $host_id)->find();
-		if (empty($host_exists)) {
+		$uid = (int) $request->uid;
+		$host_id = ClientHostDetails::positiveId($request->host_id);
+		if (!$host_id || !ClientHostDetails::canView($request)) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,h.id as host_id,h.uid,h.initiative_renew,h.productid,h.serverid,h.regdate,h.domain,h.payment,p.groupid,h.promoid,
                 h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,
                 h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,p.id as pid,
-                h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.dcim_area,h.dcim_os,h.port,p.type,p.name as productname,p.pay_method as payment_type,p.config_options_upgrade,p.api_type,p.zjmf_api_id,p.upper_reaches_id,p.upstream_price_type,p.upstream_price_value,g.name as groupname,o.ordernum")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("product_groups g", "g.id=p.gid")->leftJoin("orders o", "o.id=h.orderid")->where("h.id", $host_id)->find();
+                h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.dcim_area,h.dcim_os,h.port,p.type,p.name as productname,p.pay_method as payment_type,p.config_options_upgrade,p.api_type,p.zjmf_api_id,p.upper_reaches_id,p.upstream_price_type,p.upstream_price_value,g.name as groupname,o.ordernum")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("product_groups g", "g.id=p.gid")->leftJoin("orders o", "o.id=h.orderid")->where("h.id", $host_id)->where("h.uid", $uid)->find();
+		if (!$host_data) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
 		$grou = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $host_data["groupid"])->find();
 		$host_data["group"] = $grou;
 		$domainstatus_config = config("domainstatus");
 		$currency = getUserCurrency($uid);
-		$billing_cycle = config("billing_cycle");
-		$host_data["suspendreason_type"] = explode("-", $host_data["suspendreason"])[0] ? explode("-", $host_data["suspendreason"])[0] : "";
-		$host_data["suspendreason"] = explode("-", $host_data["suspendreason"])[1] ? explode("-", $host_data["suspendreason"])[1] : "";
-		$host_data["assignedips"] = !empty($host_data["assignedips"]) ? explode(",", $host_data["assignedips"]) : [];
-		$host_data["domainstatus_desc"] = $domainstatus_config[$host_data["domainstatus"]];
-		$host_data["password"] = cmf_decrypt($host_data["password"]);
-		$host_data["firstpaymentamount_desc"] = $currency["prefix"] . $host_data["firstpaymentamount"] . $currency["suffix"];
-		$host_data["amount_desc"] = $currency["prefix"] . $host_data["amount"] . $currency["suffix"];
-		$host_data["billingcycle_desc"] = $billing_cycle[$host_data["billingcycle"]];
-		$host_data["ip_num"] = count($host_data["assignedips"]);
-		$host_data["bwusage"] = round($host_data["bwusage"], 2);
-		$host_data["remark"] = html_entity_decode($host_data["remark"]);
+		$details = new ClientHostDetails();
+		$host_data = $details->display($host_data, $currency, $domainstatus_config);
 		$returndata["host_data"] = $host_data;
-		$productid = $host_data["productid"];
-		$config_options = [];
-		$config_logic = new \app\common\logic\ConfigOptions();
-		$config_options = $config_logic->showInfo($productid, $host_id, $currency, $host_data["billingcycle"], false);
-		$returndata["config_options"] = array_values($config_options);
-		$custom_field_data = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname")->where("type", "product")->where("relid", $productid)->where("adminonly", 0)->select()->toArray();
-		foreach ($custom_field_data as &$cv) {
-			$cv["value"] = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $cv["id"])->where("relid", $host_id)->value("value") ?? "";
-		}
-		$returndata["custom_field_data"] = $custom_field_data ?? [];
+		$configuration = $details->configuration($host_data, $host_id, $currency);
+		$returndata["config_options"] = $configuration["options"];
+		$returndata["custom_field_data"] = $details->customFields($host_data["productid"], $host_id);
 		$upstream_data = [];
 		if ($host_data["api_type"] == "zjmf_api") {
 			$returndata["host_data"]["serverid"] = $returndata["host_data"]["zjmf_api_id"];
-			$upstream_data = zjmfCurl($host_data["zjmf_api_id"], "/host/header", ["host_id" => $host_data["dcimid"]], 30, "GET");
-			if ($upstream_data["status"] == 200) {
-				$upstream_data = $upstream_data["data"];
-			} else {
-				$upstream_data = [];
+			$upstream_data = HostHeaderUpstream::zjmf($host_data);
+			if (!ClientHostDetails::stillOwned($host_id, $uid)) {
+				return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 			}
-			$returndata["dcim"]["flowpacket"] = $upstream_data["dcim"]["flowpacket"] ?: [];
-			$returndata["host_data"]["bwlimit"] = \intval($upstream_data["host_data"]["bwlimit"]);
-			$returndata["host_data"]["bwusage"] = \floatval($upstream_data["host_data"]["bwusage"]);
+			$returndata["dcim"]["flowpacket"] = HostHeaderUpstream::arraySection($upstream_data["dcim"]["flowpacket"] ?? null);
+			$returndata["host_data"] = array_replace($returndata["host_data"], HostHeaderUpstream::usage($upstream_data["host_data"] ?? []));
 		} elseif ($host_data["api_type"] == "manual") {
 			$upper_reaches = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $host_data["upper_reaches_id"])->find();
 			$returndata["manual"] = ["id" => $host_data["upper_reaches_id"], "name" => $upper_reaches["name"]];
@@ -787,18 +706,16 @@ class HostController extends CommonController
 		}
 		$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $host_data["productid"])->where("b.option_type", 5)->value("b.id");
 		$returndata["host_data"]["os_config_option_id"] = $os_config_option_id;
-		$os_info = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("b.option_name")->leftJoin("product_config_options_sub b", "a.optionid=b.id")->where("a.relid", $host_id)->where("a.configid", $os_config_option_id)->find();
-		if (empty($host_data["username"])) {
-			if (stripos($os_info["option_name"], "win") !== false) {
-				$returndata["host_data"]["username"] = "administrator";
-			} else {
-				$returndata["host_data"]["username"] = "root";
-			}
+		if (empty($returndata["host_data"]["username"])) {
+			$returndata["host_data"]["username"] = $details->defaultUsername($host_id, $os_config_option_id, $configuration["selections"]);
 		}
 		$userinfo = db("clients")->field("second_verify")->where("id", $uid)->find();
 		$returndata["second"]["second_verify"] = $userinfo["second_verify"];
 		$returndata["second"]["allow_second_verify"] = intval(configuration("second_verify_home"));
 		$returndata["second"]["second_verify_action_home"] = explode(",", configuration("second_verify_action_home"));
+		if (!ClientHostDetails::stillOwned($host_id, $uid)) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
 		return jsons(["status" => 200, "data" => $returndata]);
 	}
 	/**
@@ -915,46 +832,29 @@ class HostController extends CommonController
 	 * @url host/chart
 	 * @method GET
 	 * @param .name:host_id type:int require:1 default: other: desc:主机id
-	 * @param .name:api_type type:int require:1 default: other: desc:api类型
-	 * @param .name:domainstatus type:int require:1 default: other: desc:主机状态
-	 * @param .name:type type:int require:1 default: other: desc:类型
-	 * @param .name:zjmf_api_id type:int require:1 default: other: desc:zjmf_api_id
-	 * @param .name:dcimid type:int require:1 default: other: desc:dcimid
 	 * @return :基础数据@
 	 */
 	public function getChart(\think\Request $request)
 	{
-		$api_type = $request->api_type;
-		$domainstatus = $request->domainstatus;
-		$type = $request->type;
-		$zjmf_api_id = $request->zjmf_api_id;
-		$dcimid = $request->dcimid;
-		$host_id = $request->host_id;
-		if (empty($host_id)) {
+		$host = ClientHostDetails::moduleHost($request);
+		if (!$host) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$returndata["module_chart"] = [];
-		$upstream_data = [];
-		if ($api_type == "zjmf_api") {
-			$returndata["host_data"]["serverid"] = $returndata["host_data"]["zjmf_api_id"];
-			$upstream_data = zjmfCurl($zjmf_api_id, "/host/header", ["host_id" => $dcimid], 30, "GET");
-			if ($upstream_data["status"] == 200) {
-				$upstream_data = $upstream_data["data"];
-			} else {
-				$upstream_data = [];
+		$hostId = (int) $host["id"];
+		if ($host["api_type"] === "zjmf_api") {
+			$returndata["host_data"]["serverid"] = null;
+			$upstream = HostHeaderUpstream::zjmf($host);
+			$returndata["module_chart"] = ($upstream["module_chart"] ?? null) ?: [];
+		} elseif ($host["domainstatus"] === "Active") {
+			if ($host["type"] === "dcimcloud") {
+				$returndata["module_chart"] = (new \app\common\logic\DcimCloud())->chart($host["dcimid"], $hostId);
+			} elseif ($host["type"] !== "dcim") {
+				$returndata["module_chart"] = (new \app\common\logic\Provision())->chart($hostId);
 			}
-			$returndata["module_chart"] = $upstream_data["module_chart"] ?: [];
-		} else {
-			$provision_logic = new \app\common\logic\Provision();
-			if ($domainstatus == "Active") {
-				if ($type == "dcimcloud") {
-					$dcimcloud = new \app\common\logic\DcimCloud();
-					$returndata["module_chart"] = $dcimcloud->chart($dcimid, $host_id);
-				} elseif ($type == "dcim") {
-				} else {
-					$returndata["module_chart"] = $provision_logic->chart($host_id);
-				}
-			}
+		}
+		if (!ClientHostDetails::stillOwned($hostId, (int) $request->uid)) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		return jsons(["status" => 200, "data" => $returndata]);
 	}
@@ -964,41 +864,29 @@ class HostController extends CommonController
 	 * @author 萧十一郎
 	 * @url host/moudle
 	 * @method GET
-	 * @param .name:productid type:int require:1 default: other: desc:产品id
 	 * @param .name:host_id type:int require:1 default: other: desc:主机id
-	 * @param .name:api_type type:int require:1 default: other: desc:api类型
-	 * @param .name:domainstatus type:int require:1 default: other: desc:主机状态
-	 * @param .name:type type:int require:1 default: other: desc:类型
-	 * @param .name:zjmf_api_id type:int require:1 default: other: desc:zjmf_api_id
-	 * @param .name:dcimid type:int require:1 default: other: desc:dcimid
-	 * @param .name:bwlimit type:int require:1 default: other: desc:bwlimit
 	 * @return :基础数据@
 	 */
 	public function getMoudle(\think\Request $request)
 	{
-		$api_type = $request->api_type;
-		$domainstatus = $request->domainstatus;
-		$type = $request->type;
-		$zjmf_api_id = $request->zjmf_api_id;
-		$dcimid = $request->dcimid;
-		$host_id = $request->host_id;
-		$bwlimit = $request->bwlimit;
-		if (empty($host_id)) {
+		$host = ClientHostDetails::moduleHost($request);
+		if (!$host) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
-		$productid = $request->productid;
-		$domainstatus = $request->domainstatus;
-		if (empty($productid)) {
-			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
-		}
-		$download_data = [];
+		$host_id = (int) $host["id"];
+		$productid = (int) $host["productid"];
+		$api_type = $host["api_type"];
+		$domainstatus = $host["domainstatus"];
+		$type = $host["type"];
+		$dcimid = $host["dcimid"];
+		$bwlimit = $host["bwlimit"];
+		$config_option1 = $host["config_option1"];
 		$download_data = \App\Support\ThinkDbBridge::name("downloads")->field("*")->alias("d")->leftJoin("product_downloads p", "p.download_id=d.id")->where("p.product_id", $productid)->limit(1)->select()->toArray();
 		if (empty($download_data[0])) {
 			$returndata["download_data"] = false;
 		} else {
 			$returndata["download_data"] = true;
 		}
-		$config_option1 = \App\Support\ThinkDbBridge::name("products")->where("id", $productid)->value("config_option1");
 		$returndata["module_button"] = ["control" => [], "console" => []];
 		$returndata["module_client_area"] = [];
 		$returndata["module_chart"] = [];
@@ -1007,22 +895,17 @@ class HostController extends CommonController
 		$returndata["control_view"]["reinstall_random_port"] = false;
 		$upstream_data = [];
 		if ($api_type == "zjmf_api") {
-			$returndata["host_data"]["serverid"] = $returndata["host_data"]["zjmf_api_id"];
-			$upstream_data = zjmfCurl($zjmf_api_id, "/host/header", ["host_id" => $dcimid], 30, "GET");
-			if ($upstream_data["status"] == 200) {
-				$upstream_data = $upstream_data["data"];
-			} else {
-				$upstream_data = [];
-			}
-			$returndata["module_button"]["control"] = $upstream_data["module_button"]["control"] ?: [];
-			$returndata["module_button"]["console"] = $upstream_data["module_button"]["console"] ?: [];
-			$returndata["module_client_area"] = $upstream_data["module_client_area"] ?: [];
-			$returndata["module_chart"] = $upstream_data["module_chart"] ?: [];
-			$returndata["module_client_main_area"] = $upstream_data["module_client_main_area"] ?: [];
-			$returndata["dcimcloud"]["nat_acl"] = $upstream_data["dcimcloud"]["nat_acl"] ?: "";
-			$returndata["dcimcloud"]["nat_web"] = $upstream_data["dcimcloud"]["nat_web"] ?: "";
-			$returndata["control_view"]["module_power_status"] = \boolval($upstream_data["module_power_status"]);
-			$returndata["control_view"]["reinstall_random_port"] = \boolval($upstream_data["reinstall_random_port"]);
+			$returndata["host_data"]["serverid"] = null;
+			$upstream_data = HostHeaderUpstream::zjmf($host);
+			$returndata["module_button"]["control"] = ($upstream_data["module_button"]["control"] ?? null) ?: [];
+			$returndata["module_button"]["console"] = ($upstream_data["module_button"]["console"] ?? null) ?: [];
+			$returndata["module_client_area"] = ($upstream_data["module_client_area"] ?? null) ?: [];
+			$returndata["module_chart"] = ($upstream_data["module_chart"] ?? null) ?: [];
+			$returndata["module_client_main_area"] = ($upstream_data["module_client_main_area"] ?? null) ?: [];
+			$returndata["dcimcloud"]["nat_acl"] = ($upstream_data["dcimcloud"]["nat_acl"] ?? null) ?: "";
+			$returndata["dcimcloud"]["nat_web"] = ($upstream_data["dcimcloud"]["nat_web"] ?? null) ?: "";
+			$returndata["control_view"]["module_power_status"] = (bool) ($upstream_data["module_power_status"] ?? false);
+			$returndata["control_view"]["reinstall_random_port"] = (bool) ($upstream_data["reinstall_random_port"] ?? false);
 		} elseif ($api_type == "manual") {
 			$UpperReaches = new \app\common\logic\UpperReaches();
 			$returndata["control_view"]["module_power_status"] = $UpperReaches->modulePowerStatus($host_id);
@@ -1061,7 +944,7 @@ class HostController extends CommonController
 			}
 		}
 		if ($api_type == "zjmf_api") {
-			$returndata["control_view"]["show_traffic_usage"] = $upstream_data["host_data"]["show_traffic_usage"] ? true : false;
+			$returndata["control_view"]["show_traffic_usage"] = !empty($upstream_data["host_data"]["show_traffic_usage"]);
 		} elseif ($api_type == "manual") {
 			$returndata["control_view"]["show_traffic_usage"] = false;
 		} else {
@@ -1088,6 +971,9 @@ class HostController extends CommonController
 		} else {
 			$returndata["control_view"]["allow_upgrade_product"] = 0;
 		}
+		if (!ClientHostDetails::stillOwned($host_id, (int) $request->uid)) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
 		return jsons(["status" => 200, "data" => $returndata]);
 	}
 	/**
@@ -1096,53 +982,43 @@ class HostController extends CommonController
 	 * @author 萧十一郎
 	 * @url host/flowpacket
 	 * @method GET
-	 * @param .name:uid type:int require:1 default: other: desc:用户id
 	 * @param .name:host_id type:int require:1 default: other: desc:主机id
-	 * @param .name:productid type:int require:1 default: other: desc:产品id
-	 * @param .name:serverid type:int require:1 default: other: desc:服务器id
-	 * @param .name:api_type type:int require:1 default: other: desc:apitype
-	 * @param .name:upstream_price_type type:int require:1 default: other: desc:upstream_price_type
-	 * @param .name:zjmf_api_id type:int require:1 default: other: desc:zjmf_api_id
-	 * @param .name:dcimid type:int require:1 default: other: desc:dcimid
-	 * @param .name:upstream_price_value type:int require:1 default: other: desc:upstream_price_value
-	 * @param .name:type type:int require:1 default: other: desc:类型
-	 * @param .name:bwlimit type:int require:1 default: other: desc:bwlimit
-	 * @param .name:bwusage type:int require:1 default: other: desc:bwusage
 	 */
 	public function getFlowpacket(\think\Request $request)
 	{
-		$uid = $request->uid;
-		$host_id = $request->host_id;
-		$api_type = $request->api_type;
-		$upstream_price_type = $request->upstream_price_type;
-		$zjmf_api_id = $request->zjmf_api_id;
-		$dcimid = $request->dcimid;
-		$upstream_price_value = $request->upstream_price_value;
-		$type = $request->type;
-		$bwlimit = $request->bwlimit;
-		$bwusage = $request->bwusage;
-		$productid = $request->productid;
-		$serverid = $request->serverid;
-		if (empty($host_id)) {
+		$host = ClientHostDetails::moduleHost($request);
+		if (!$host) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
-		$config_option1 = \App\Support\ThinkDbBridge::name("products")->where("id", $productid)->value("config_option1");
+		$uid = (int) $request->uid;
+		$host_id = (int) $host["id"];
+		$api_type = $host["api_type"];
+		$upstream_price_type = $host["upstream_price_type"];
+		$upstream_price_value = (float) $host["upstream_price_value"];
+		$type = $host["type"];
+		$bwlimit = $host["bwlimit"];
+		$bwusage = $host["bwusage"];
+		$productid = (int) $host["productid"];
+		$serverid = $host["serverid"];
+		$config_option1 = $host["config_option1"];
 		$returndata["dcim"]["flowpacket"] = [];
 		$returndata["dcim"]["flow_packet_use_list"] = [];
 		if ($api_type == "zjmf_api") {
-			$upstream_data = zjmfCurl($zjmf_api_id, "/host/header", ["host_id" => $dcimid], 30, "GET");
-			if ($upstream_data["status"] == 200) {
-				$upstream_data = $upstream_data["data"];
-			} else {
-				$upstream_data = [];
-			}
-			$returndata["dcim"]["flowpacket"] = $upstream_data["dcim"]["flowpacket"] ?: [];
-			if ($upstream_price_type == "percent") {
-				foreach ($returndata["dcim"]["flowpacket"] as $k => $v) {
-					$returndata["dcim"]["flowpacket"][$k]["price"] = round($v["price"] * $upstream_price_value / 100, 2);
+			$upstream_data = HostHeaderUpstream::zjmf($host);
+			$packets = $upstream_data["dcim"]["flowpacket"] ?? [];
+			if (is_array($packets)) {
+				foreach ($packets as $key => $packet) {
+					if (!is_array($packet) || !is_numeric($packet["price"] ?? null)) {
+						continue;
+					}
+					if ($upstream_price_type === "percent") {
+						$packet["price"] = round($packet["price"] * $upstream_price_value / 100, 2);
+					}
+					$returndata["dcim"]["flowpacket"][$key] = $packet;
 				}
 			}
-			$returndata["dcim"]["flow_packet_use_list"] = $upstream_data["dcim"]["flow_packet_use_list"] ?: [];
+			$usage = $upstream_data["dcim"]["flow_packet_use_list"] ?? null;
+			$returndata["dcim"]["flow_packet_use_list"] = is_array($usage) ? $usage : [];
 			if ($type == "dcim" && $config_option1 != "bms") {
 				$returndata["dcim"]["auth"] = $upstream_data["dcim"]["auth"] ?? ["bmc" => "off", "crack_pass" => "off", "ikvm" => "off", "kvm" => "off", "novnc" => "off", "off" => "off", "on" => "off", "reboot" => "off", "reinstall" => "off", "rescue" => "off", "traffic" => "off"];
 				$returndata["dcim"]["svg"] = $upstream_data["dcim"]["svg"] ?? "";
@@ -1152,7 +1028,7 @@ class HostController extends CommonController
 			}
 		} else {
 			if ($bwlimit > 0) {
-				$flowpacket = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->field("id,name,capacity,price,sale_times,stock")->where("status", 1)->whereRaw("FIND_IN_SET('{$productid}', allow_products)")->select()->toArray();
+				$flowpacket = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->field("id,name,capacity,price,sale_times,stock")->where("status", 1)->whereRaw("FIND_IN_SET(?, allow_products)", [$productid])->select()->toArray();
 				if (!empty($flowpacket)) {
 					foreach ($flowpacket as $k => $v) {
 						$flowpacket[$k]["leave"] = 1;
@@ -1167,27 +1043,28 @@ class HostController extends CommonController
 			}
 			if ($type == "dcim" && $config_option1 != "bms") {
 				$server = \App\Support\ThinkDbBridge::name("servers")->alias("a")->field("b.*")->leftJoin("dcim_servers b", "a.id=b.serverid")->where("a.id", $serverid)->find();
-				$returndata["dcim"]["auth"] = json_decode($server["auth"], true);
+				$returndata["dcim"]["auth"] = json_decode((string) ($server["auth"] ?? ""), true);
 				if ($bwlimit > 0) {
-					$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $server["bill_type"], $bwusage, $bwlimit);
+					$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $server["bill_type"] ?? "", $bwusage, $bwlimit);
 				}
-				$os = json_decode($server["os"], true);
-				$returndata["dcim"]["os_group"] = $os["group"];
-				$returndata["dcim"]["os"] = $os["os"];
-				if (!empty($host_data["dcim_area"])) {
-					$area = json_decode($server["area"], true);
-					foreach ($area as $v) {
-						if ($v["id"] == $host_data["dcim_area"]) {
-							$returndata["dcim"]["area_code"] = $v["area"];
+				$os = json_decode((string) ($server["os"] ?? ""), true);
+				$osGroups = is_array($os["group"] ?? null) ? $os["group"] : null;
+				$operatingSystems = is_array($os["os"] ?? null) ? $os["os"] : null;
+				$returndata["dcim"]["os_group"] = $osGroups;
+				$returndata["dcim"]["os"] = $operatingSystems;
+				$returndata["dcim"]["area_code"] = "";
+				$returndata["dcim"]["area_name"] = "";
+				if (!empty($host["dcim_area"])) {
+					$area = json_decode((string) ($server["area"] ?? ""), true);
+					foreach (is_array($area) ? $area : [] as $v) {
+						if (($v["id"] ?? null) == $host["dcim_area"]) {
+							$returndata["dcim"]["area_code"] = $v["area"] ?? "";
 							$returndata["dcim"]["area_name"] = $v["name"] ?? "";
 							break;
 						}
 					}
-				} else {
-					$returndata["dcim"]["area_code"] = "";
-					$returndata["dcim"]["area_name"] = "";
 				}
-				$os_info = get_dcim_os_info($host_data["dcim_os"], $os["os"], $os["group"]);
+				$os_info = get_dcim_os_info($host["dcim_os"], $operatingSystems ?? [], $osGroups ?? []);
 				$returndata["host_data"]["os_ostype"] = $os_info["ostype"] ?? "";
 				$returndata["host_data"]["os_osname"] = $os_info["os_name"] ?? "";
 				$returndata["host_data"]["disk_num"] = 1;
@@ -1198,8 +1075,12 @@ class HostController extends CommonController
 				}
 			}
 		}
+		if (!ClientHostDetails::stillOwned($host_id, $uid)) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
 		return jsons(["status" => 200, "data" => $returndata]);
 	}
+
 	/**
 	 * @title 产品内页数据
 	 * @description 接口说明:
@@ -1301,30 +1182,33 @@ class HostController extends CommonController
 	 */
 	public function getHeader(\think\Request $request)
 	{
-		$uid = $request->uid;
-		if ($request->source == "API") {
-			$desc = "客户User ID:{$uid}在" . date("Y-m-d H:i:s") . "调取host/header接口,获取已购买产品信息";
-			apiResourceLog($uid, $desc);
-		}
-		$host_id = $request->host_id;
-		if (empty($host_id)) {
+		$uid = (int) $request->uid;
+		$host_id = ClientHostDetails::positiveId($request->host_id);
+		$details = new ClientHostDetails();
+		$host_data = $details->find($request, $host_id, ClientHostDetails::HEADER);
+		if (!$host_data) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
-		$host_exists = \App\Support\ThinkDbBridge::name("host")->where("uid", $uid)->where("id", $host_id)->find();
-		if (empty($host_exists)) {
-			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
-		}
+		$finish = static function (array $data) use ($request, $host_id, $uid) {
+			if (!ClientHostDetails::stillOwned($host_id, $uid)) {
+				return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+			}
+			if ($request->source == "API") {
+				$desc = "客户User ID:{$uid}在" . date("Y-m-d H:i:s") . "调取host/header接口,获取已购买产品信息";
+				apiResourceLog($uid, $desc);
+			}
+			return jsons(["status" => 200, "data" => $data]);
+		};
 		$returndata = [];
-		$host_data = \App\Support\ThinkDbBridge::name("host")->field("p.cancel_control")->field("o.create_time as ocreate_time,o.amount as order_amount")->field("h.id,h.orderid,h.initiative_renew,h.productid,h.serverid,h.regdate,h.domain,h.payment,p.groupid,h.promoid,
-                h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,
-                h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,p.id as pid,p.api_type,
-                h.auto_terminate_end_cycle,h.auto_terminate_reason,h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.dcim_area,h.dcim_os,h.port,p.type,p.name as productname,p.pay_method as payment_type,p.config_options_upgrade,p.api_type,p.zjmf_api_id,p.upstream_price_type,p.upstream_price_value,p.upper_reaches_id,p.config_option1,p.password password_rule,g.name as groupname,o.ordernum")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("product_groups g", "g.id=p.gid")->leftJoin("orders o", "o.id=h.orderid")->where("h.id", $host_id)->find();
 		if (!\is_profession()) {
 			$host_data["cancel_control"] = 1;
 		}
 		$grou = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $host_data["groupid"])->find();
 		$host_data["group"] = $grou;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.initiative_renew,a.productid,a.uid,a.firstpaymentamount,a.amount,a.create_time,a.nextduedate,a.billingcycle,a.productid,c.status,c.id,a.domainstatus,a.regdate,a.flag,a.promoid")->leftJoin("orders b", "b.id = a.orderid")->leftJoin("invoices c", "b.invoiceid = c.id")->where("a.id", $host_id)->find();
+		$host = ClientHostDetails::renewalHost($host_id, $uid);
+		if (!$host) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
 		if ($host["billingcycle"] != "onetime" && $host["billingcycle"] != "free" && $host["billingcycle"] != "hour" && $host["billingcycle"] != "day") {
 			if ($host["nextduedate"] - $host["regdate"] < 3600) {
 				if ($host["status"] == "Cancelled") {
@@ -1338,7 +1222,7 @@ class HostController extends CommonController
 		}
 		$host_data["status"] = $host["status"];
 		$host_data["invoice_id"] = $host["id"];
-		$host_data["password_rule"] = json_decode($host_data["password_rule"], true);
+		$host_data["password_rule"] = json_decode((string) ($host_data["password_rule"] ?? ""), true);
 		if ($host_data["type"] == "ssl") {
 			$domainstatus_config = config("sslDomainStatus");
 			$this->setSslConfig($host_data);
@@ -1346,15 +1230,16 @@ class HostController extends CommonController
 			$domainstatus_config = config("domainstatus");
 		}
 		$currency = getUserCurrency($uid);
-		$billing_cycle = config("billing_cycle");
 		$upgrade_logic = new \app\common\logic\Upgrade();
 		if ($upgrade_logic->judgeUpgradeConfig($host_id)) {
 			$this->request->hid = $host_id;
 			$upgradeConfig = (new UpgradeController())->index();
-			if (!is_array($upgradeConfig)) {
+			if ($upgradeConfig instanceof \Illuminate\Http\JsonResponse) {
+				$upgradeConfig = $upgradeConfig->getData(true);
+			} elseif (is_string($upgradeConfig)) {
 				$upgradeConfig = json_decode($upgradeConfig, true);
 			}
-			if (isset($upgradeConfig["data"]) && ($upgradeConfig["data"]["host_config_options"] || $upgradeConfig["data"]["host"])) {
+			if (!empty($upgradeConfig["data"]["host_config_options"]) || !empty($upgradeConfig["data"]["host"])) {
 				$host_data["allow_upgrade_config"] = 1;
 			} else {
 				$host_data["allow_upgrade_config"] = 0;
@@ -1369,17 +1254,7 @@ class HostController extends CommonController
 		}
 		$code = \App\Support\ThinkDbBridge::name("promo_code")->where("id", $host_data["promoid"])->value("code");
 		$host_data["promo_code"] = $code ?? "";
-		$host_data["suspendreason_type"] = explode("-", $host_data["suspendreason"])[0] ? explode("-", $host_data["suspendreason"])[0] : "";
-		$host_data["suspendreason"] = explode("-", $host_data["suspendreason"])[1] ? explode("-", $host_data["suspendreason"])[1] : "";
-		$host_data["assignedips"] = !empty($host_data["assignedips"]) ? explode(",", $host_data["assignedips"]) : [];
-		$host_data["domainstatus_desc"] = $domainstatus_config[$host_data["domainstatus"]];
-		$host_data["password"] = cmf_decrypt($host_data["password"]);
-		$host_data["firstpaymentamount_desc"] = $currency["prefix"] . $host_data["firstpaymentamount"] . $currency["suffix"];
-		$host_data["amount_desc"] = $currency["prefix"] . $host_data["amount"] . $currency["suffix"];
-		$host_data["billingcycle_desc"] = $billing_cycle[$host_data["billingcycle"]];
-		$host_data["ip_num"] = count($host_data["assignedips"]);
-		$host_data["bwusage"] = round($host_data["bwusage"], 2);
-		$host_data["remark"] = html_entity_decode($host_data["remark"]);
+		$host_data = $details->display($host_data, $currency, $domainstatus_config);
 		foreach (gateway_list() as $v) {
 			if ($v["name"] == $host_data["payment"]) {
 				$payment_zh = $v["title"];
@@ -1391,16 +1266,15 @@ class HostController extends CommonController
 		$productid = $host_data["productid"];
 		$domainstatus = $host_data["domainstatus"];
 		$returndata["server_data"] = "";
-		$custom_field_data = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname,showdetail")->where("type", "product")->where("relid", $productid)->where("adminonly", 0)->select()->toArray();
-		$reinstall_format_data_disk = false;
-		foreach ($custom_field_data as &$cv) {
-			if ($cv["fieldname"] == "port" || $cv["fieldname"] == "端口") {
+		$custom_field_data = $details->customFields($productid, $host_id, true);
+		$reinstall_random_port = $reinstall_format_data_disk = false;
+		foreach ($custom_field_data as $field) {
+			if (in_array($field["fieldname"], ["port", "端口"], true)) {
 				$reinstall_random_port = true;
 			}
-			if ($cv["fieldname"] == "format_data_disk" || $cv["fieldname"] == "格式化数据盘") {
+			if (in_array($field["fieldname"], ["format_data_disk", "格式化数据盘"], true)) {
 				$reinstall_format_data_disk = true;
 			}
-			$cv["value"] = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $cv["id"])->where("relid", $host_id)->value("value") ?? "";
 		}
 		$returndata["custom_field_data"] = $custom_field_data ?? [];
 		$returndata["module_button"] = ["control" => [], "console" => []];
@@ -1410,138 +1284,53 @@ class HostController extends CommonController
 		$returndata["module_power_status"] = false;
 		$returndata["reinstall_random_port"] = false;
 		$returndata["reinstall_format_data_disk"] = false;
+		$modules = new ClientHostModuleDetails();
 		$upstream_data = [];
 		if ($host_data["type"] != "ssl") {
-			if ($host_data["api_type"] == "zjmf_api") {
-				$returndata["host_data"]["serverid"] = $returndata["host_data"]["zjmf_api_id"];
-				$zjmf_api_params = ["host_id" => $host_data["dcimid"]];
-				if ($request->nat) {
-					$zjmf_api_params["nat"] = true;
-				}
-				$upstream_data = zjmfCurl($host_data["zjmf_api_id"], "/host/header", $zjmf_api_params, 30, "GET");
-				if ($upstream_data["status"] == 200) {
-					$upstream_data = $upstream_data["data"];
+			if ($host_data["api_type"] == "zjmf_api" || ($host_data["api_type"] == "resource" && function_exists("resourceCurl"))) {
+				$zjmf = $host_data["api_type"] == "zjmf_api";
+				$nat = $zjmf && (bool) $request->nat;
+				if ($zjmf) {
+					$returndata["host_data"]["serverid"] = $host_data["zjmf_api_id"];
+					$upstream_data = HostHeaderUpstream::zjmf($host_data, $nat);
 				} else {
-					$upstream_data = [];
+					$upstream_data = HostHeaderUpstream::read(static fn () => resourceCurl(
+						$host_data["productid"], "/host/header", ["host_id" => $host_data["dcimid"]], 30, "GET"
+					));
 				}
-				if (!$returndata["host_data"]["dedicatedip"] && $upstream_data["host_data"]["dedicatedip"]) {
-					$assignedIps = $upstream_data["host_data"]["assignedips"] ?? [];
-					$sync_info = ["dedicatedip" => $upstream_data["host_data"]["dedicatedip"], "assignedips" => implode(",", is_array($assignedIps) ? $assignedIps : []), "domain" => $upstream_data["host_data"]["domain"] ?? "", "username" => $upstream_data["host_data"]["username"] ?? "", "password" => cmf_encrypt($upstream_data["host_data"]["password"]), "port" => \intval($upstream_data["host_data"]["port"]), "os" => $upstream_data["host_data"]["os"]];
-					\App\Support\ThinkDbBridge::name("host")->where("id", $host_id)->update($sync_info);
-					$sync_info["assignedips"] = !empty($sync_info["assignedips"]) ? explode(",", $sync_info["assignedips"]) : [];
-					$sync_info["password"] = cmf_decrypt($sync_info["password"]);
-					$sync_info["ip_num"] = count($sync_info["assignedips"]);
-					$returndata["host_data"] = array_merge($returndata["host_data"], $sync_info);
+				if (!ClientHostDetails::stillOwned($host_id, $uid)) {
+					return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 				}
-				$filter = [];
-                if (!empty($upstream_data["module_client_area"])) {
-                    foreach ($upstream_data["module_client_area"] as $item) {
-                        if ($item["key"] != "security_groups") {
-                            $filter[] = $item;
-                        }
-                    }
-                }
-				$returndata["module_button"]["control"] = $upstream_data["module_button"]["control"] ?: [];
-				$returndata["module_button"]["console"] = $upstream_data["module_button"]["console"] ?: [];
-				$returndata["module_client_area"] = $filter;
-				$returndata["module_chart"] = $upstream_data["module_chart"] ?: [];
-				$returndata["module_client_main_area"] = $upstream_data["module_client_main_area"] ?: [];
-				$returndata["dcimcloud"]["nat_acl"] = $upstream_data["dcimcloud"]["nat_acl"] ?: "";
-				$returndata["dcimcloud"]["nat_web"] = $upstream_data["dcimcloud"]["nat_web"] ?: "";
-				$returndata["module_power_status"] = \boolval($upstream_data["module_power_status"]);
-				$returndata["reinstall_random_port"] = \boolval($upstream_data["reinstall_random_port"]);
-				$returndata["reinstall_format_data_disk"] = \boolval($upstream_data["reinstall_format_data_disk"]);
-				if ($zjmf_api_params["nat"]) {
-					return jsons(["status" => 200, "data" => $returndata]);
+				if (!$host_data["dedicatedip"]) {
+					$returndata["host_data"] = array_replace(
+						$returndata["host_data"],
+						HostHeaderUpstream::backfill(
+							(int) $host_id, (int) $uid, (int) $host_data["dcimid"], $upstream_data["host_data"] ?? []
+						)
+					);
+				}
+				$returndata = array_replace($returndata, HostHeaderUpstream::moduleSections($upstream_data, $zjmf));
+				if ($nat) {
+					return $finish($returndata);
 				}
 			} elseif ($host_data["api_type"] == "manual") {
-				$UpperReaches = new parent();
-				$returndata["module_power_status"] = $UpperReaches->modulePowerStatus($host_id);
-				$returndata["module_button"] = $UpperReaches->moduleClientButton($host_id);
-				$upper_reaches = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $host_data["upper_reaches_id"])->find();
-				$returndata["manual"] = ["id" => $host_data["upper_reaches_id"], "name" => $upper_reaches["name"]];
-				$upper_reaches_res = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("hid", $host_id)->find();
-				$returndata["host_data"]["upper_reaches_res"] = $upper_reaches_res["id"] ?? "";
-				$returndata["host_data"]["upper_reaches_control_mode"] = $upper_reaches_res["control_mode"] ?? "";
-			} elseif ($host_data["api_type"] == "resource") {
-				if (function_exists("resourceCurl")) {
-					$post_data = [];
-					$post_data["host_id"] = $host_data["dcimid"];
-					$upstream_data = resourceCurl($host_data["productid"], "/host/header", $post_data, 30, "GET");
-					if ($upstream_data["status"] == 200) {
-						$upstream_data = $upstream_data["data"];
-					} else {
-						$upstream_data = [];
-					}
-					if (!$returndata["host_data"]["dedicatedip"] && $upstream_data["host_data"]["dedicatedip"]) {
-						$assignedIps = $upstream_data["host_data"]["assignedips"] ?? [];
-						$sync_info = ["dedicatedip" => $upstream_data["host_data"]["dedicatedip"], "assignedips" => implode(",", is_array($assignedIps) ? $assignedIps : []), "domain" => $upstream_data["host_data"]["domain"] ?? "", "username" => $upstream_data["host_data"]["username"] ?? "", "password" => cmf_encrypt($upstream_data["host_data"]["password"]), "port" => \intval($upstream_data["host_data"]["port"]), "os" => $upstream_data["host_data"]["os"]];
-						\App\Support\ThinkDbBridge::name("host")->where("id", $host_id)->update($sync_info);
-						$sync_info["assignedips"] = !empty($sync_info["assignedips"]) ? explode(",", $sync_info["assignedips"]) : [];
-						$sync_info["password"] = cmf_decrypt($sync_info["password"]);
-						$sync_info["ip_num"] = count($sync_info["assignedips"]);
-						$returndata["host_data"] = array_merge($returndata["host_data"], $sync_info);
-					}
-					$returndata["module_button"]["control"] = $upstream_data["module_button"]["control"] ?: [];
-					$returndata["module_button"]["console"] = $upstream_data["module_button"]["console"] ?: [];
-					$returndata["module_client_area"] = $upstream_data["module_client_area"] ?: [];
-					$returndata["module_chart"] = $upstream_data["module_chart"] ?: [];
-					$returndata["module_client_main_area"] = $upstream_data["module_client_main_area"] ?: [];
-					$returndata["dcimcloud"]["nat_acl"] = $upstream_data["dcimcloud"]["nat_acl"] ?: "";
-					$returndata["dcimcloud"]["nat_web"] = $upstream_data["dcimcloud"]["nat_web"] ?: "";
-					$returndata["module_power_status"] = \boolval($upstream_data["module_power_status"]);
-					$returndata["reinstall_random_port"] = \boolval($upstream_data["reinstall_random_port"]);
-					$returndata["reinstall_format_data_disk"] = \boolval($upstream_data["reinstall_format_data_disk"]);
-				}
+				$returndata = $modules->manual($returndata, $host_id, $host_data);
 			} elseif ($host_data["api_type"] == "whmcs") {
 				$dcimid = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")->where("a.relid", $host_id)->where("b.type", "product")->where("b.relid", $host_data["pid"])->where("b.fieldname", "hostid")->value("value");
 				$returndata["host_data"]["dcimid"] = $dcimid;
-			} else {
-				$provision_logic = new \app\common\logic\Provision();
-				if ($host_data["domainstatus"] == "Active") {
-					if ($host_data["type"] == "dcimcloud") {
-						$dcimcloud = new \app\common\logic\DcimCloud();
-						$returndata["module_button"] = $dcimcloud->moduleClientButton($host_data["dcimid"]);
-						$returndata["module_client_area"] = $dcimcloud->moduleClientArea($host_id);
-						$returndata["module_chart"] = $dcimcloud->chart($host_data["dcimid"], $host_id);
-						$returndata["module_power_status"] = true;
-						$returndata["reinstall_random_port"] = $reinstall_random_port;
-						$returndata["reinstall_format_data_disk"] = $reinstall_format_data_disk;
-						if ($request->nat) {
-							$nat_info = $dcimcloud->getNatInfo($host_id);
-							$returndata["dcimcloud"]["nat_acl"] = $nat_info["nat_acl"] ?: "";
-							$returndata["dcimcloud"]["nat_web"] = $nat_info["nat_web"] ?: "";
-							return jsons(["status" => 200, "data" => $returndata]);
-						} else {
-							if (!$request->tplcloud) {
-								$nat_info = $dcimcloud->getNatInfo($host_id);
-								$returndata["dcimcloud"]["nat_acl"] = $nat_info["nat_acl"] ?: "";
-								$returndata["dcimcloud"]["nat_web"] = $nat_info["nat_web"] ?: "";
-							}
-						}
-					} elseif ($host_data["type"] == "dcim") {
-						if ($host_data["config_option1"] == "bms") {
-							$dcim = new \app\common\logic\Dcim();
-							$returndata["module_button"] = $dcim->moduleClientButton($host_data["dcimid"]);
-							$returndata["module_client_area"] = $dcim->moduleClientArea($host_id);
-							$returndata["module_power_status"] = true;
-						} else {
-							$returndata["module_power_status"] = true;
-						}
-					} else {
-						$module_button = $provision_logic->clientButtonOutput($host_id);
-						$module_client_area = $provision_logic->clientArea($host_id);
-						$returndata["module_button"] = $module_button;
-						$returndata["module_client_area"] = $module_client_area;
-						$returndata["module_chart"] = $provision_logic->chart($host_id);
-						$returndata["module_power_status"] = $provision_logic->checkDefineFunc($host_id, "Status");
-						$returndata["module_client_main_area"] = $provision_logic->clientAreaMainOutput($host_id);
+			} elseif ($host_data["api_type"] != "resource") {
+				$returndata = array_replace($returndata, $modules->activeLocal($host_id, $host_data, $request->nat || !$request->tplcloud));
+				if ($host_data["domainstatus"] === "Active" && $host_data["type"] === "dcimcloud") {
+					$returndata["reinstall_random_port"] = $reinstall_random_port;
+					$returndata["reinstall_format_data_disk"] = $reinstall_format_data_disk;
+					if ($request->nat) {
+						return $finish($returndata);
 					}
 				}
 			}
 		}
 		if ($host_data["api_type"] == "zjmf_api" || $host_data["api_type"] == "resource") {
-			$returndata["host_data"]["show_traffic_usage"] = $upstream_data["host_data"]["show_traffic_usage"] ? true : false;
+			$returndata["host_data"]["show_traffic_usage"] = (bool) ($upstream_data["host_data"]["show_traffic_usage"] ?? false);
 		} else {
 			if ($host_data["api_type"] == "manual") {
 				$returndata["host_data"]["show_traffic_usage"] = false;
@@ -1556,7 +1345,7 @@ class HostController extends CommonController
 					} elseif ($host_data["type"] == "dcimcloud") {
 						$returndata["host_data"]["show_traffic_usage"] = true;
 					} else {
-						$returndata["host_data"]["show_traffic_usage"] = $provision_logic->checkDefineUsage($host_id);
+						$returndata["host_data"]["show_traffic_usage"] = $host_data["api_type"] !== "whmcs" && $modules->showsUsage($host_id);
 					}
 				} else {
 					$returndata["host_data"]["show_traffic_usage"] = false;
@@ -1597,38 +1386,23 @@ class HostController extends CommonController
 		if (in_array($domainstatus, ["Pending", "Active", "Suspended"])) {
 			$system_button["request_cancel"] = ["name" => lang("UPGRADE_DOWNGRADE_OPTIONS"), "func" => "request_cancel", "disabled" => false];
 		}
-		$config_options = [];
-		$config_logic = new \app\common\logic\ConfigOptions();
-		$config_options = $config_logic->showInfo($productid, $host_id, $currency, $host_data["billingcycle"], false);
-		$returndata["config_options"] = array_values($config_options);
-		$download_data = [];
-		$download_data = \App\Support\ThinkDbBridge::name("downloads")->field("d.*")->alias("d")->leftJoin("product_downloads p", "p.download_id=d.id")->where("p.product_id", $productid)->select()->toArray();
-		foreach ($download_data as $key => $val) {
-			if ($val["productdownload"] == 1 && !in_array($domainstatus, ["Active"])) {
-				unset($download_data[$key]);
-				continue;
-			}
-			$download_data[$key]["down_link"] = "download/product_file?id=" . $val["id"];
-		}
-		$returndata["download_data"] = $download_data;
+		$configuration = $details->configuration($host_data, $host_id, $currency);
+		$returndata["config_options"] = $configuration["options"];
+		$returndata["download_data"] = $details->downloads($productid, $domainstatus, true);
 		$returndata["dcim"]["flowpacket"] = [];
 		$returndata["dcim"]["flow_packet_use_list"] = [];
 		if ($host_data["api_type"] == "zjmf_api") {
-			$returndata["dcim"]["flowpacket"] = $upstream_data["dcim"]["flowpacket"] ?: [];
-			$returndata["host_data"]["bwlimit"] = \intval($upstream_data["host_data"]["bwlimit"]);
-			$returndata["host_data"]["bwusage"] = \floatval($upstream_data["host_data"]["bwusage"]);
-			if ($host_data["upstream_price_type"] == "percent") {
-				foreach ($returndata["dcim"]["flowpacket"] as $k => $v) {
-					$returndata["dcim"]["flowpacket"][$k]["price"] = round($v["price"] * $host_data["upstream_price_value"] / 100, 2);
-				}
-			}
-			$returndata["dcim"]["flow_packet_use_list"] = $upstream_data["dcim"]["flow_packet_use_list"] ?: [];
+			$upstream_host = $upstream_data["host_data"] ?? [];
+			$upstream_dcim = $upstream_data["dcim"] ?? [];
+			$returndata["dcim"]["flowpacket"] = HostHeaderUpstream::flowPackets($upstream_dcim["flowpacket"] ?? null, $host_data);
+			$returndata["host_data"] = array_replace($returndata["host_data"], HostHeaderUpstream::usage($upstream_host));
+			$returndata["dcim"]["flow_packet_use_list"] = HostHeaderUpstream::arraySection($upstream_dcim["flow_packet_use_list"] ?? null);
 			if ($host_data["type"] == "dcim" && $host_data["config_option1"] != "bms") {
-				$returndata["dcim"]["auth"] = $upstream_data["dcim"]["auth"] ?? ["bmc" => "off", "crack_pass" => "off", "ikvm" => "off", "kvm" => "off", "novnc" => "off", "off" => "off", "on" => "off", "reboot" => "off", "reinstall" => "off", "rescue" => "off", "traffic" => "off"];
-				$returndata["dcim"]["svg"] = $upstream_data["dcim"]["svg"] ?? "";
-				$returndata["host_data"]["os_ostype"] = $upstream_data["host_data"]["os_ostype"] ?? "";
-				$returndata["host_data"]["os_osname"] = $upstream_data["host_data"]["os_osname"] ?? "";
-				$returndata["host_data"]["disk_num"] = $upstream_data["host_data"]["disk_num"] ?? 1;
+				$returndata["dcim"]["auth"] = is_array($upstream_dcim["auth"] ?? null) ? $upstream_dcim["auth"] : ["bmc" => "off", "crack_pass" => "off", "ikvm" => "off", "kvm" => "off", "novnc" => "off", "off" => "off", "on" => "off", "reboot" => "off", "reinstall" => "off", "rescue" => "off", "traffic" => "off"];
+				$returndata["dcim"]["svg"] = $upstream_dcim["svg"] ?? "";
+				$returndata["host_data"]["os_ostype"] = $upstream_host["os_ostype"] ?? "";
+				$returndata["host_data"]["os_osname"] = $upstream_host["os_osname"] ?? "";
+				$returndata["host_data"]["disk_num"] = $upstream_host["disk_num"] ?? 1;
 			}
 		} else {
 			if ($host_data["bwlimit"] > 0) {
@@ -1680,7 +1454,7 @@ class HostController extends CommonController
 				if ($host_data["bwlimit"] > 0) {
 					if ($host_data["type"] == "dcimcloud") {
 						$traffic_bill_type_config_options = (new \app\common\model\HostModel())->getConfigOption($host_id, "traffic_bill_type");
-						$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $traffic_bill_type_config_options["sub_option_arr"][0], $host_data["bwusage"], $host_data["bwlimit"]);
+						$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $traffic_bill_type_config_options["sub_option_arr"][0] ?? "", $host_data["bwusage"], $host_data["bwlimit"]);
 					} else {
 						$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, "", $host_data["bwusage"], $host_data["bwlimit"]);
 					}
@@ -1691,11 +1465,7 @@ class HostController extends CommonController
 		$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,option_name")->where("config_id", $os_config_option_id)->where("hidden", 0)->order("sort_order ASC")->order("id asc")->select()->toArray();
 		$cloud_os = [];
 		$cloud_os_group = [];
-		$configoption_res = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $host_id)->select()->toArray();
-		$configoption = [];
-		foreach ($configoption_res as $k => $v) {
-			$configoption[$v["configid"]] = $v["qty"] ?: $v["optionid"];
-		}
+		$configoption = $details->optionValues($host_id, $configuration["selections"]);
 		$senior = new \app\common\logic\SeniorConf();
 		$data_config_id = array_column($sub, "id");
 		$senior->aloneCheckConf($host_data["productid"], $configoption, $os_config_option_id, $data_config_id);
@@ -1759,13 +1529,8 @@ class HostController extends CommonController
 		}
 		$returndata["cloud_os"] = $cloud_os;
 		$returndata["cloud_os_group"] = $cloud_os_group;
-		$os_info = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("b.option_name")->leftJoin("product_config_options_sub b", "a.optionid=b.id")->where("a.relid", $host_id)->where("a.configid", $os_config_option_id)->find();
-		if (empty($host_data["username"])) {
-			if (stripos($os_info["option_name"], "win") !== false) {
-				$returndata["host_data"]["username"] = "administrator";
-			} else {
-				$returndata["host_data"]["username"] = "root";
-			}
+		if (empty($returndata["host_data"]["username"])) {
+			$returndata["host_data"]["username"] = $details->defaultUsername($host_id, $os_config_option_id, $configuration["selections"]);
 		}
 		$returndata["system_config"]["company_name"] = configuration("company_name");
 		$cancelist = \App\Support\ThinkDbBridge::name("cancel_reason")->field("reason")->select()->toArray();
@@ -1779,7 +1544,7 @@ class HostController extends CommonController
 		$returndata["second"]["allow_second_verify"] = intval(configuration("second_verify_home"));
 		$returndata["second"]["second_verify_action_home"] = explode(",", configuration("second_verify_action_home"));
 		$returndata["system_button"] = $system_button;
-		return jsons(["status" => 200, "data" => $returndata]);
+		return $finish($returndata);
 	}
 	public function setSslConfig(&$host_data)
 	{
@@ -2022,11 +1787,15 @@ class HostController extends CommonController
 	{
 		$data = [];
 		$params = $this->request->param();
-		$hid = $params["hostid"];
-		if (empty($hid)) {
+		$hid = ClientHostDetails::positiveId($params["hostid"] ?? null);
+		if ($hid <= 0) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.initiative_renew,a.productid,a.uid,a.firstpaymentamount,a.amount,a.create_time,a.nextduedate,a.billingcycle,a.productid,c.status,c.id,a.domainstatus,a.regdate,a.flag,a.promoid")->leftJoin("orders b", "b.id = a.orderid")->leftJoin("invoices c", "b.invoiceid = c.id")->where("a.id", $hid)->find();
+		$uid = (int) $this->request->uid;
+		if (!ClientHostDetails::canView($this->request)) {
+			return jsons(["status" => 400, "msg" => lang("产品不存在")]);
+		}
+		$host = ClientHostDetails::renewalHost($hid, $uid);
 		if (empty($host)) {
 			return jsons(["status" => 400, "msg" => lang("产品不存在")]);
 		}
@@ -2043,7 +1812,6 @@ class HostController extends CommonController
 		}
 		$host["billingcycle_zh"] = config("billing_cycle")[$host["billingcycle"]];
 		$data["host"] = $host;
-		$uid = $this->request->uid;
 		$currency_id = priorityCurrency($uid);
 		$currency = getUserCurrency($uid);
 		$data["currency"] = $currency;
@@ -2115,6 +1883,9 @@ class HostController extends CommonController
 		}
 		$data["cycle"] = $cycles;
 		$data["pay_type"] = $pay_type;
+		if (!ClientHostDetails::stillOwned($hid, $uid)) {
+			return jsons(["status" => 400, "msg" => lang("产品不存在")]);
+		}
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -2142,11 +1913,15 @@ class HostController extends CommonController
 	{
 		$data = [];
 		$params = $this->request->param();
-		$hid = $params["hostid"];
-		if (empty($hid)) {
+		$hid = ClientHostDetails::positiveId($params["hostid"] ?? null);
+		if ($hid <= 0) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.initiative_renew,a.productid,a.uid,a.firstpaymentamount,a.amount,a.create_time,a.nextduedate,a.billingcycle,a.productid,c.status,c.id,a.domainstatus,a.regdate,a.flag,a.promoid")->leftJoin("orders b", "b.id = a.orderid")->leftJoin("invoices c", "b.invoiceid = c.id")->where("a.id", $hid)->find();
+		$uid = (int) $this->request->uid;
+		if (!ClientHostDetails::canView($this->request)) {
+			return jsons(["status" => 400, "msg" => lang("产品不存在")]);
+		}
+		$host = ClientHostDetails::renewalHost($hid, $uid);
 		if (empty($host)) {
 			return jsons(["status" => 400, "msg" => lang("产品不存在")]);
 		}
@@ -2163,7 +1938,6 @@ class HostController extends CommonController
 		}
 		$host["billingcycle_zh"] = config("billing_cycle")[$host["billingcycle"]];
 		$host["flags"] = $host["flag"];
-		$uid = $this->request->uid;
 		$currency_id = priorityCurrency($uid);
 		$currency = getUserCurrency($uid);
 		$data["currency"] = $currency;
@@ -2204,7 +1978,10 @@ class HostController extends CommonController
 		$pay_type = \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->value("pay_type");
 		$pay_type = json_decode($pay_type, true);
 		$data["pay_type"] = $pay_type;
-		$data["hostid"] = $hid;
+		$data["hostid"] = $params["hostid"];
+		if (!ClientHostDetails::stillOwned($hid, $uid)) {
+			return jsons(["status" => 400, "msg" => lang("产品不存在")]);
+		}
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -3018,25 +2795,18 @@ class HostController extends CommonController
 	 */
 	public function getDedicatedServer(\think\Request $request)
 	{
-		$uid = $request->uid;
-		$host_id = $request->host_id;
-		if (empty($host_id)) {
-			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
-		}
-		$host_exists = \App\Support\ThinkDbBridge::name("host")->where("uid", $uid)->where("id", $host_id)->find();
-		if (empty($host_exists)) {
+		$uid = (int) $request->uid;
+		$host_id = ClientHostDetails::positiveId($request->host_id);
+		$details = new ClientHostDetails();
+		$host_data = $details->find($request, $host_id, ClientHostDetails::DEDICATED);
+		if (!$host_data) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$returndata = [];
-		$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,h.initiative_renew,h.productid,h.serverid,h.regdate,h.domain,h.payment,p.groupid,h.promoid,
-                h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,
-                h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,p.id as pid,
-                h.auto_terminate_end_cycle,h.auto_terminate_reason,h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.dcim_area,h.dcim_os,h.port,p.type,p.name as productname,p.pay_method as payment_type,p.config_options_upgrade,p.api_type,p.zjmf_api_id,p.upstream_price_type,p.upstream_price_value,p.upper_reaches_id,p.config_option1,g.name as groupname,o.ordernum,p.api_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("product_groups g", "g.id=p.gid")->leftJoin("orders o", "o.id=h.orderid")->where("h.id", $host_id)->find();
 		$grou = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $host_data["groupid"])->find();
 		$host_data["group"] = $grou;
 		$domainstatus_config = config("domainstatus");
 		$currency = getUserCurrency($uid);
-		$billing_cycle = config("billing_cycle");
 		$upgrade_logic = new \app\common\logic\Upgrade();
 		if ($upgrade_logic->judgeUpgradeConfig($host_id)) {
 			$host_data["allow_upgrade_config"] = 1;
@@ -3050,17 +2820,7 @@ class HostController extends CommonController
 		}
 		$code = \App\Support\ThinkDbBridge::name("promo_code")->where("id", $host_data["promoid"])->value("code");
 		$host_data["promo_code"] = $code ?? "";
-		$host_data["suspendreason_type"] = explode("-", $host_data["suspendreason"])[0] ? explode("-", $host_data["suspendreason"])[0] : "";
-		$host_data["suspendreason"] = explode("-", $host_data["suspendreason"])[1] ? explode("-", $host_data["suspendreason"])[1] : "";
-		$host_data["assignedips"] = !empty($host_data["assignedips"]) ? explode(",", $host_data["assignedips"]) : [];
-		$host_data["domainstatus_desc"] = $domainstatus_config[$host_data["domainstatus"]];
-		$host_data["password"] = cmf_decrypt($host_data["password"]);
-		$host_data["firstpaymentamount_desc"] = $currency["prefix"] . $host_data["firstpaymentamount"] . $currency["suffix"];
-		$host_data["amount_desc"] = $currency["prefix"] . $host_data["amount"] . $currency["suffix"];
-		$host_data["billingcycle_desc"] = $billing_cycle[$host_data["billingcycle"]];
-		$host_data["ip_num"] = count($host_data["assignedips"]);
-		$host_data["bwusage"] = round($host_data["bwusage"], 2);
-		$host_data["remark"] = html_entity_decode($host_data["remark"]);
+		$host_data = $details->display($host_data, $currency, $domainstatus_config);
 		foreach (gateway_list() as $v) {
 			if ($v["name"] == $host_data["payment"]) {
 				$payment_zh = $v["title"];
@@ -3077,68 +2837,27 @@ class HostController extends CommonController
 		$returndata["module_client_main_area"] = [];
 		$returndata["module_power_status"] = false;
 		$returndata["reinstall_random_port"] = false;
+		$modules = new ClientHostModuleDetails();
 		$upstream_data = [];
 		if ($host_data["api_type"] == "zjmf_api") {
 			$returndata["host_data"]["serverid"] = $returndata["host_data"]["zjmf_api_id"];
-			$upstream_data = zjmfCurl($host_data["zjmf_api_id"], "/host/header", ["host_id" => $host_data["dcimid"]], 30, "GET");
-			if ($upstream_data["status"] == 200) {
-				$upstream_data = $upstream_data["data"];
-			} else {
-				$upstream_data = [];
+			$upstream_data = HostHeaderUpstream::zjmf($host_data);
+			if (!ClientHostDetails::stillOwned($host_id, $uid)) {
+				return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 			}
-			$returndata["module_button"]["control"] = $upstream_data["module_button"]["control"] ?: [];
-			$returndata["module_button"]["console"] = $upstream_data["module_button"]["console"] ?: [];
-			$returndata["module_client_area"] = $upstream_data["module_client_area"] ?: [];
-			$returndata["module_chart"] = $upstream_data["module_chart"] ?: [];
-			$returndata["module_client_main_area"] = $upstream_data["module_client_main_area"] ?: [];
-			$returndata["dcimcloud"]["nat_acl"] = $upstream_data["dcimcloud"]["nat_acl"] ?: "";
-			$returndata["dcimcloud"]["nat_web"] = $upstream_data["dcimcloud"]["nat_web"] ?: "";
-			$returndata["module_power_status"] = \boolval($upstream_data["module_power_status"]);
-			$returndata["reinstall_random_port"] = \boolval($upstream_data["reinstall_random_port"]);
+			$moduleSections = HostHeaderUpstream::moduleSections($upstream_data);
+			unset($moduleSections["reinstall_format_data_disk"]);
+			$returndata = array_replace($returndata, $moduleSections);
 		} elseif ($host_data["api_type"] == "manual") {
-			$UpperReaches = new \app\common\logic\UpperReaches();
-			$returndata["module_power_status"] = $UpperReaches->modulePowerStatus($host_id);
-			$returndata["module_button"] = $UpperReaches->moduleClientButton($host_id);
-			$upper_reaches = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $host_data["upper_reaches_id"])->find();
-			$returndata["manual"] = ["id" => $host_data["upper_reaches_id"], "name" => $upper_reaches["name"]];
-			$upper_reaches_res = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("hid", $host_id)->find();
-			$returndata["host_data"]["upper_reaches_res"] = $upper_reaches_res["id"] ?? "";
-			$returndata["host_data"]["upper_reaches_control_mode"] = $upper_reaches_res["control_mode"] ?? "";
+			$returndata = $modules->manual($returndata, $host_id, $host_data);
 		} else {
-			$provision_logic = new \app\common\logic\Provision();
-			if ($host_data["domainstatus"] == "Active") {
-				if ($host_data["type"] == "dcimcloud") {
-					$dcimcloud = new \app\common\logic\DcimCloud();
-					$returndata["module_button"] = $dcimcloud->moduleClientButton($host_data["dcimid"]);
-					$returndata["module_client_area"] = $dcimcloud->moduleClientArea($host_id);
-					$returndata["module_chart"] = $dcimcloud->chart($host_data["dcimid"], $host_id);
-					$returndata["module_power_status"] = true;
-					$nat_info = $dcimcloud->getNatInfo($host_id);
-					$returndata["dcimcloud"]["nat_acl"] = $nat_info["nat_acl"] ?: "";
-					$returndata["dcimcloud"]["nat_web"] = $nat_info["nat_web"] ?: "";
-					$returndata["reinstall_random_port"] = $dcimcloud->supportReinstallRandomPort($host_id);
-				} elseif ($host_data["type"] == "dcim") {
-					if ($host_data["config_option1"] == "bms") {
-						$dcim = new \app\common\logic\Dcim();
-						$returndata["module_button"] = $dcim->moduleClientButton($host_data["dcimid"]);
-						$returndata["module_client_area"] = $dcim->moduleClientArea($host_id);
-						$returndata["module_power_status"] = true;
-					} else {
-						$returndata["module_power_status"] = true;
-					}
-				} else {
-					$module_button = $provision_logic->clientButtonOutput($host_id);
-					$module_client_area = $provision_logic->clientArea($host_id);
-					$returndata["module_button"] = $module_button;
-					$returndata["module_client_area"] = $module_client_area;
-					$returndata["module_chart"] = $provision_logic->chart($host_id);
-					$returndata["module_power_status"] = $provision_logic->checkDefineFunc($host_id, "Status");
-					$returndata["module_client_main_area"] = $provision_logic->clientAreaMainOutput($host_id);
-				}
+			$returndata = array_replace($returndata, $modules->activeLocal($host_id, $host_data, true));
+			if ($host_data["domainstatus"] === "Active" && $host_data["type"] === "dcimcloud") {
+				$returndata["reinstall_random_port"] = (new \App\Services\Logic\DcimCloud())->supportReinstallRandomPort($host_id);
 			}
 		}
 		if ($host_data["api_type"] == "zjmf_api") {
-			$returndata["host_data"]["show_traffic_usage"] = $upstream_data["host_data"]["show_traffic_usage"] ? true : false;
+			$returndata["host_data"]["show_traffic_usage"] = (bool) ($upstream_data["host_data"]["show_traffic_usage"] ?? false);
 		} elseif ($host_data["api_type"] == "manual") {
 			$returndata["host_data"]["show_traffic_usage"] = false;
 		} else {
@@ -3152,7 +2871,7 @@ class HostController extends CommonController
 				} elseif ($host_data["type"] == "dcimcloud") {
 					$returndata["host_data"]["show_traffic_usage"] = true;
 				} else {
-					$returndata["host_data"]["show_traffic_usage"] = $provision_logic->checkDefineUsage($host_id);
+					$returndata["host_data"]["show_traffic_usage"] = $modules->showsUsage($host_id);
 				}
 			} else {
 				$returndata["host_data"]["show_traffic_usage"] = false;
@@ -3160,69 +2879,16 @@ class HostController extends CommonController
 		}
 		$returndata["hook_output"] = hook("client_product_details_output", ["host_id" => $host_id]);
 		$returndata["currency"] = $currency;
-		$upgrade_products_data = \App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $productid)->select()->toArray();
-		if (!empty($upgrade_products_data)) {
-			$system_button["upgrade"] = ["name" => lang("UPGRADE_DOWNGRADE"), "func" => "upgrade"];
-			if ($domainstatus == "Active") {
-				$system_button["upgrade"]["disabled"] = false;
-			} else {
-				$system_button["upgrade"]["disabled"] = true;
-			}
-		}
-		if ($host_data["config_options_upgrade"] == 1) {
-			$system_button["upgrade_option"] = ["name" => lang("UPGRADE_DOWNGRADE_OPTIONS"), "func" => "upgrade_option"];
-			if ($domainstatus == "Active") {
-				$system_button["upgrade_option"]["disabled"] = false;
-			} else {
-				$system_button["upgrade_option"]["disabled"] = true;
-			}
-		}
-		if ($domainstatus == "Active" && $host_data["payment_type"] == "prepayment" && !in_array($host_data["billingcycle"], ["ontrial", "hour", "day"])) {
-			$system_button["product_transfer"] = ["name" => lang("PRODUCT_TRANSFER"), "func" => "product_transfer", "disabled" => false];
-		}
-		if (in_array($domainstatus, ["Active", "Suspended"])) {
-			if ($host_data["payment_type"] == "prepayment" && !in_array($host_data["billingcycle"], ["onetime", "free", "hour", "day"])) {
-				$system_button["renew_cycle"] = ["name" => lang("RENEW"), "func" => "renew_cycle", "disabled" => false];
-			} else {
-				if ($host_data["payment_type"] == "postpaid" || in_array($host_data["billingcycle"], ["hour", "day"])) {
-					$system_button["pay_cycle"] = ["name" => lang("PAYMENT_CURRENT_PERIOD"), "func" => "pay_cycle", "disabled" => false];
-				}
-			}
-		}
-		if (in_array($domainstatus, ["Pending", "Active", "Suspended"])) {
-			$system_button["request_cancel"] = ["name" => lang("UPGRADE_DOWNGRADE_OPTIONS"), "func" => "request_cancel", "disabled" => false];
-		}
-		$config_options = [];
-		$config_logic = new \app\common\logic\ConfigOptions();
-		$config_options = $config_logic->showInfo($productid, $host_id, $currency, $host_data["billingcycle"], false);
-		$returndata["config_options"] = array_values($config_options);
-		$custom_field_data = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname")->where("type", "product")->where("relid", $productid)->where("adminonly", 0)->select()->toArray();
-		foreach ($custom_field_data as &$cv) {
-			$cv["value"] = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $cv["id"])->where("relid", $host_id)->value("value") ?? "";
-		}
-		$returndata["custom_field_data"] = $custom_field_data ?? [];
-		$download_data = [];
-		$download_data = \App\Support\ThinkDbBridge::name("downloads")->field("d.*")->alias("d")->leftJoin("product_downloads p", "p.download_id=d.id")->where("p.product_id", $productid)->select()->toArray();
-		foreach ($download_data as $key => $val) {
-			if ($val["productdownload"] == 1 && !in_array($domainstatus, ["Active"])) {
-				unset($download_data[$key]);
-				continue;
-			}
-			$download_data[$key]["down_link"] = "download/product_file?id=" . $val["id"];
-		}
-		$returndata["download_data"] = $download_data;
+		$configuration = $details->configuration($host_data, $host_id, $currency);
+		$returndata["config_options"] = $configuration["options"];
+		$returndata["custom_field_data"] = $details->customFields($productid, $host_id);
+		$returndata["download_data"] = $details->downloads($productid, $domainstatus, true);
 		$returndata["dcim"]["flowpacket"] = [];
 		$returndata["dcim"]["flow_packet_use_list"] = [];
 		if ($host_data["api_type"] == "zjmf_api") {
-			$returndata["dcim"]["flowpacket"] = $upstream_data["dcim"]["flowpacket"] ?: [];
-			$returndata["host_data"]["bwlimit"] = \intval($upstream_data["host_data"]["bwlimit"]);
-			$returndata["host_data"]["bwusage"] = \floatval($upstream_data["host_data"]["bwusage"]);
-			if ($host_data["upstream_price_type"] == "percent") {
-				foreach ($returndata["dcim"]["flowpacket"] as $k => $v) {
-					$returndata["dcim"]["flowpacket"][$k]["price"] = round($v["price"] * $host_data["upstream_price_value"] / 100, 2);
-				}
-			}
-			$returndata["dcim"]["flow_packet_use_list"] = $upstream_data["dcim"]["flow_packet_use_list"] ?: [];
+			$returndata["dcim"]["flowpacket"] = HostHeaderUpstream::flowPackets($upstream_data["dcim"]["flowpacket"] ?? null, $host_data);
+			$returndata["host_data"] = array_replace($returndata["host_data"], HostHeaderUpstream::usage($upstream_data["host_data"] ?? []));
+			$returndata["dcim"]["flow_packet_use_list"] = HostHeaderUpstream::arraySection($upstream_data["dcim"]["flow_packet_use_list"] ?? null);
 			if ($host_data["type"] == "dcim" && $host_data["config_option1"] != "bms") {
 				$returndata["dcim"]["auth"] = $upstream_data["dcim"]["auth"] ?? ["bmc" => "off", "crack_pass" => "off", "ikvm" => "off", "kvm" => "off", "novnc" => "off", "off" => "off", "on" => "off", "reboot" => "off", "reinstall" => "off", "rescue" => "off", "traffic" => "off"];
 				$returndata["dcim"]["svg"] = $upstream_data["dcim"]["svg"] ?? "";
@@ -3282,11 +2948,7 @@ class HostController extends CommonController
 		$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,option_name")->where("config_id", $os_config_option_id)->where("hidden", 0)->order("sort_order ASC")->order("id asc")->select()->toArray();
 		$cloud_os = [];
 		$cloud_os_group = [];
-		$configoption_res = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $host_id)->select()->toArray();
-		$configoption = [];
-		foreach ($configoption_res as $k => $v) {
-			$configoption[$v["configid"]] = $v["qty"] ?: $v["optionid"];
-		}
+		$configoption = $details->optionValues($host_id, $configuration["selections"]);
 		$senior = new \app\common\logic\SeniorConf();
 		$data_config_id = array_column($sub, "id");
 		$senior->aloneCheckConf($host_data["productid"], $configoption, $os_config_option_id, $data_config_id);
@@ -3321,13 +2983,8 @@ class HostController extends CommonController
 		}
 		$returndata["cloud_os"] = $cloud_os;
 		$returndata["cloud_os_group"] = $cloud_os_group;
-		$os_info = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("b.option_name")->leftJoin("product_config_options_sub b", "a.optionid=b.id")->where("a.relid", $host_id)->where("a.configid", $os_config_option_id)->find();
-		if (empty($host_data["username"])) {
-			if (stripos($os_info["option_name"], "win") !== false) {
-				$returndata["host_data"]["username"] = "administrator";
-			} else {
-				$returndata["host_data"]["username"] = "root";
-			}
+		if (empty($returndata["host_data"]["username"])) {
+			$returndata["host_data"]["username"] = $details->defaultUsername($host_id, $os_config_option_id, $configuration["selections"]);
 		}
 		$returndata["system_config"]["company_name"] = configuration("company_name");
 		$returndata["host_data"]["os_config_option_id"] = $os_config_option_id;
@@ -3338,22 +2995,22 @@ class HostController extends CommonController
 		unset($returndata["host_data"]["zjmf_api_id"]);
 		unset($returndata["host_data"]["api_type"]);
 		$returndata["second_verify"] = configuration("second_verify") ?? 1;
-		$returndata["second_verify_action"] = explode(",", configuration("second_verify_action"));
-		$returndata["second_verify_action_type"] = explode(",", configuration("second_verify_action_type"));
+		$returndata["second_verify_action"] = explode(",", (string) configuration("second_verify_action"));
+		$returndata["second_verify_action_type"] = explode(",", (string) configuration("second_verify_action_type"));
+		if (!ClientHostDetails::stillOwned($host_id, $uid)) {
+			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
 		return jsons(["status" => 200, "data" => $returndata]);
 	}
 	public function getHostStatus(\think\Request $request)
 	{
 		try {
-			$param = $request->param();
-			if (!$param["hid"]) {
+			$id = ClientHostDetails::positiveId($request->param("hid"));
+			if ($id <= 0 || !ClientHostDetails::canView($request)) {
 				return jsons(["status" => 200, "msg" => "success", "data" => 0]);
 			}
-			$host = \App\Support\ThinkDbBridge::name("host")->where("id", $param["hid"])->find();
-			if (!$host) {
-				return jsons(["status" => 200, "msg" => "success", "data" => 0]);
-			}
-			return jsons(["status" => 200, "msg" => "success", "data" => $host["domainstatus"] == "Pending" ? 0 : 1]);
+			$status = \App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("uid", (int) $request->uid)->value("domainstatus");
+			return jsons(["status" => 200, "msg" => "success", "data" => $status === null || $status === "Pending" ? 0 : 1]);
 		} catch (\Throwable $e) {
 			return jsons(["status" => 400, "msg" => $e->getMessage(), "data" => 0]);
 		}

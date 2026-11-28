@@ -402,89 +402,82 @@ class ConfigOptions
 	 */
 	public function showInfo($pid, $host_id, $currency, $billingcycle, $show_price = true)
 	{
-		$currencyid = $currency["id"];
-		$prefix = $currency["prefix"];
-		$suffix = $currency["suffix"];
-		$config_show = [];
-		$pid = intval($pid);
-		$configgroups = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pcg.id,pcg.name,pcg.description")->join(["shd_product_config_links" => "pcl"], "pcl.pid = p.id")->join(["shd_product_config_groups" => "pcg"], "pcg.id = pcl.gid")->where("p.id", $pid)->select()->toArray();
-		$host_config = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $host_id)->order("configid")->column("configid");
-		$alloption = [];
-		foreach ($configgroups as $ckey => $configgroup) {
-			if (!empty($configgroup)) {
-				$gid = $configgroup["id"];
-				$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->where("hidden", 0)->select()->toArray();
-				foreach ($options as $okey => $option) {
-					if ($option["option_type"] == 20 && !in_array($option["id"], $host_config)) {
-						continue;
-					}
-					if (!empty($option)) {
-						$cid = $option["id"];
-						$host_config_data = \App\Support\ThinkDbBridge::name("host_config_options")->where("configid", $cid)->where("relid", $host_id)->find();
-						$suboptions = [];
-						if (!empty($host_config_data)) {
-							$host_optionid = $host_config_data["optionid"];
-							$host_config_id = $host_config_data["id"];
-							$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->where("id", $host_optionid)->find();
-						} else {
-							$host_config_data = ["relid" => $host_id, "configid" => $cid];
-							$host_config_id = \App\Support\ThinkDbBridge::name("host_config_options")->insertGetId($host_config_data);
-						}
-						if (empty($suboptions)) {
-							$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->where("hidden", 0)->find();
-							if (empty($suboptions)) {
-								continue;
-							}
-						}
-						$config_show[$cid]["id"] = $option["id"];
-						$config_show[$cid]["pid"] = $option["linkage_top_pid"];
-						$config_show[$cid]["option_type"] = $option["option_type"];
-						$config_show[$cid]["name"] = explode("|", $option["option_name"])[1] ? explode("|", $option["option_name"])[1] : $option["option_name"];
-						$config_show[$cid]["name_k"] = explode("|", $option["option_name"])[0] ? explode("|", $option["option_name"])[0] : $option["option_name"];
-						$suboptions_id = $suboptions["id"];
-						$host_config_data["optionid"] = $suboptions_id;
-						$price_data = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $suboptions_id)->find();
-						$now_price = $price_data[$billingcycle];
-						if ($option["option_type"] == 3) {
-							if ($host_config_data["qty"] == 1) {
-								$config_show[$cid]["sub_name"] = "是";
-								if (!empty($now_price) && $show_price) {
-									$config_show[$cid]["sub_name"] .= " " . $prefix . $now_price . $suffix;
-								}
-							} else {
-								$host_config_data["qty"] = 0;
-								$config_show[$cid]["sub_name"] = "否";
-							}
-						} else {
-							if (judgeQuantity($option["option_type"])) {
-								$qty_minimum = $option["qty_minimum"];
-								$config_show[$cid]["sub_name"] = $host_config_data["qty"] . $option["unit"];
-								if (!empty($now_price) && $show_price) {
-									$config_show[$cid]["sub_name"] .= " " . $prefix . $now_price . $suffix;
-								}
-							} else {
-								$config_show[$cid]["sub_name"] = explode("|", $suboptions["option_name"])[1] ? explode("|", $suboptions["option_name"])[1] : $suboptions["option_name"];
-								$pos = strpos($config_show[$cid]["sub_name"], "^");
-								if ($pos !== false) {
-									$sub_arr = explode("^", $config_show[$cid]["sub_name"]);
-									$config_show[$cid]["sub_name"] = $sub_arr[1];
-									if ($option["option_type"] == 5) {
-										$config_show[$cid]["os_group"] = $sub_arr[0];
-									} elseif ($option["option_type"] == 12) {
-										$config_show[$cid]["code"] = $sub_arr[0];
-									}
-								}
-								if (!empty($now_price) && $show_price) {
-									$config_show[$cid]["sub_name"] .= " " . $prefix . $now_price . $suffix;
-								}
-							}
-						}
-						\App\Support\ThinkDbBridge::name("host_config_options")->where("id", $host_config_id)->update($host_config_data);
+		return $this->projectHostConfiguration($pid, $host_id, $currency, $billingcycle, $show_price)["options"];
+	}
+
+	public function projectHostConfiguration($pid, $host_id, $currency, $billingcycle, $show_price = true): array
+	{
+		$configGroups = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pcg.id")
+			->join("product_config_links pcl", "pcl.pid = p.id")
+			->join("product_config_groups pcg", "pcg.id = pcl.gid")
+			->where("p.id", (int) $pid)->select()->toArray();
+		$configShow = [];
+		$selections = [];
+		foreach ($configGroups as $group) {
+			$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $group["id"])->where("hidden", 0)->select()->toArray();
+			foreach ($options as $option) {
+				$configId = $option["id"];
+				$type = $option["option_type"];
+				$selection = \App\Support\ThinkDbBridge::name("host_config_options")->where("configid", $configId)->where("relid", $host_id)->find();
+				if ($type == 20 && !$selection) {
+					continue;
+				}
+
+				$suboption = null;
+				if (isset($selection["optionid"])) {
+					$suboption = \App\Support\ThinkDbBridge::name("product_config_options_sub")
+						->where("config_id", $configId)->where("id", $selection["optionid"])->find();
+				}
+				$suboption ??= \App\Support\ThinkDbBridge::name("product_config_options_sub")
+					->where("config_id", $configId)->where("hidden", 0)->order("id")->find();
+				if (!$suboption) {
+					continue;
+				}
+
+				$name = explode("|", $option["option_name"]);
+				$row = [
+					"id" => $configId,
+					"pid" => $option["linkage_top_pid"],
+					"option_type" => $type,
+					"name" => ($name[1] ?? "") ?: $option["option_name"],
+					"name_k" => $name[0] ?: $option["option_name"],
+				];
+				$qty = $selection["qty"] ?? 0;
+				$includePrice = $show_price;
+				if (judgeYesNo($type)) {
+					$enabled = $qty == 1;
+					$qty = (int) $enabled;
+					$row["sub_name"] = $enabled ? "是" : "否";
+					$includePrice = $show_price && $enabled;
+				} elseif (judgeQuantity($type)) {
+					$row["sub_name"] = (is_numeric($qty) ? $qty : 0) . $option["unit"];
+				} else {
+					$subName = explode("|", $suboption["option_name"]);
+					$subName = ($subName[1] ?? "") ?: $suboption["option_name"];
+					$parts = explode("^", $subName);
+					$row["sub_name"] = $parts[1] ?? $subName;
+					if (isset($parts[1]) && judgeOs($type)) {
+						$row["os_group"] = $parts[0];
+					} elseif (isset($parts[1]) && judgeNoc($type)) {
+						$row["code"] = $parts[0];
 					}
 				}
+				if ($includePrice) {
+					$price = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")
+						->where("currency", $currency["id"] ?? 0)->where("relid", $suboption["id"])->find();
+					$amount = $price[$billingcycle] ?? null;
+					if (!empty($amount)) {
+						$row["sub_name"] .= " " . ($currency["prefix"] ?? "") . $amount . ($currency["suffix"] ?? "");
+					}
+				}
+				$configShow[$configId] = $row;
+				$selections[$configId] = [
+					"name" => $suboption["option_name"],
+					"value" => $qty ?: $suboption["id"],
+				];
 			}
 		}
-		return changeTwoArr(toTree($config_show));
+		return ["options" => changeTwoArr(toTree($configShow)), "selections" => $selections];
 	}
 	/**
 	 * @title 更新产品可配置选项后台

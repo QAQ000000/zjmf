@@ -39,7 +39,7 @@ class Host extends \think\Model
 			if (judgeQuantity($v["option_type"])) {
 				$value = $v["qty"];
 			} else {
-				if (strpos($v["sub_option"], "|") !== false) {
+				if (strpos((string) ($v["sub_option"] ?? ""), "|") !== false) {
 					$value = explode("|", $v["sub_option"])[0];
 				} else {
 					$value = $v["sub_option"];

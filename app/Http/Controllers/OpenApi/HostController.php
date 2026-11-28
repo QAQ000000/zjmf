@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Logic\ClientHostDetails;
 use app\common\logic\ClientActivityLog;
 
 /**
@@ -190,10 +191,9 @@ class HostController extends \cmf\controller\HomeBaseController
 		$host["remark"] = html_entity_decode($host["remark"]);
 		$returndata["host"] = $host;
 		$productid = $host["product_id"];
-		$config_options = [];
 		$config_logic = new \app\common\logic\ConfigOptions();
-		$config_options = $config_logic->showInfo($productid, $id, $currency, $host["billingcycle"], false);
-		$config_options = array_values($config_options);
+		$configuration = $config_logic->projectHostConfiguration($productid, $id, $currency ?? [], $host["billingcycle"], false);
+		$config_options = array_values($configuration["options"]);
 		foreach ($config_options as $k => $v) {
 			$config_options[$k]["key"] = $v["name_k"];
 			$config_options[$k]["type"] = $v["option_type"];
@@ -210,14 +210,9 @@ class HostController extends \cmf\controller\HomeBaseController
 		}
 		$returndata["host"]["custom_field"] = $custom_field_data ?? [];
 		unset($returndata["host"]["dcimid"]);
-		$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $host["product_id"])->where("b.option_type", 5)->value("b.id");
-		$os_info = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("b.option_name")->leftJoin("product_config_options_sub b", "a.optionid=b.id")->where("a.relid", $id)->where("a.configid", $os_config_option_id)->find();
 		if (empty($host["username"])) {
-			if (stripos($os_info["option_name"], "win") !== false) {
-				$returndata["host"]["username"] = "administrator";
-			} else {
-				$returndata["host"]["username"] = "root";
-			}
+			$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $productid)->where("b.option_type", 5)->value("b.id");
+			$returndata["host"]["username"] = ClientHostDetails::defaultUsername((int) $id, $os_config_option_id, $configuration["selections"]);
 		}
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $returndata]);
 	}
