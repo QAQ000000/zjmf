@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Models\Customfield;
+use App\Support\ThinkDbBridge;
+
 /**
  * @title 后台用户管理
  * @description 接口说明
@@ -936,13 +939,19 @@ class UserManageController extends GetUserController
 	{
 		if ($this->request->isPost()) {
 			$params = $this->request->only(["client_id", "username", "password", "sex", "avatar", "profession", "signature", "companyname", "email", "country", "province", "city", "region", "address1", "postcode", "phone_code", "phonenumber", "currency", "defaultgateway", "notes", "qq", "sale_id", "groupid", "status", "language", "know_us", "custom", "marketing_emails_opt_in", "aff_id_uid", "send_close"]);
-			$uid = isset($params["client_id"]) ? intval($params["client_id"]) : "";
-			$resultuid = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-			if (!$uid) {
+			$uid = filter_var($params["client_id"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+			if ($uid === false) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
 			if (!$this->check1($uid)) {
 				return jsonrule(["status" => 409, "msg" => lang("NOT_USER_ID")]);
+			}
+			if ($this->hasInvalidClientFields($params)) {
+				return jsonrule(["status" => 400, "msg" => "客户资料格式错误"]);
+			}
+			$resultuid = ThinkDbBridge::name("clients")->where("id", $uid)->find();
+			if (!$resultuid) {
+				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
 			$validate = new \app\admin\validate\UserManageValidate();
 			if (!$validate->scene("put")->check($params)) {
@@ -965,12 +974,15 @@ class UserManageController extends GetUserController
 			}
 			if (!empty($params["password"])) {
 				$params["password"] = cmf_password($params["password"]);
+			} else {
+				unset($params["password"]);
 			}
-			$default_id = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
-			$currency = isset($params["currency"]) ? intval($params["currency"]) : $default_id;
-			$currencyValid = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currency)->find();
-			if (!$currencyValid) {
+			$currency = filter_var($params["currency"] ?? $resultuid["currency"], FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+			if ($currency === false || !ThinkDbBridge::name("currencies")->where("id", $currency)->value("id")) {
 				return jsonrule(["status" => 400, "msg" => lang("CURRENCY_INVALID")]);
+			}
+			if (isset($params["currency"])) {
+				$params["currency"] = $currency;
 			}
 			$group = $params["groupid"] ?? 0;
 			if ($group != 0) {
@@ -979,51 +991,64 @@ class UserManageController extends GetUserController
 					return jsonrule(["status" => 400, "msg" => lang("GROUP_INVALID")]);
 				}
 			}
-			$language = isset($params["language"]) ? trim($params["language"]) : "zh_cn";
-			if (!in_array($language, array_keys(get_language_list()))) {
+			$language = isset($params["language"]) ? trim($params["language"]) : null;
+			if ($language !== null && !array_key_exists($language, get_language_list())) {
 				return jsonrule(["status" => 400, "msg" => lang("LANUAGE_INVALID")]);
 			}
-			$defaultgateway = isset($params["defaultgateway"]) ? $params["defaultgateway"] : gateway_list()[0]["name"];
-			if (!in_array($defaultgateway, array_column(gateway_list(), "name"))) {
+			if ($language !== null) {
+				$params["language"] = $language;
+			}
+			if (isset($params["defaultgateway"]) && !in_array($params["defaultgateway"], array_column(gateway_list(), "name"), true)) {
 				return jsonrule(["status" => 400, "msg" => lang("无效支付方式")]);
 			}
-			$clients = \App\Support\ThinkDbBridge::name("clients")->field("credit,currency")->where("id", $params["client_id"])->find();
-			if ($clients["currency"] != $params["currency"] && $clients["credit"] > 0) {
-				return jsonrule(["status" => 400, "msg" => lang("USER_CREDIT_GREATER_ZERO")]);
-			}
-			if (isset($params["aff_id_uid"])) {
-				admin_update_aff($uid, $params["aff_id_uid"]);
-			}
-			unset($params["client_id"]);
-			unset($params["aff_id_uid"]);
-			if (isset($params["custom"]) && is_array($params["custom"])) {
-				$customs = $params["custom"];
-				unset($params["custom"]);
-			}
-			if (isset($params["avatar"][0])) {
-				$upload = new \app\common\logic\Upload();
-				$avatar = $upload->moveTo($params["avatar"], config("client_avatar"));
-				if (isset($avatar["error"])) {
-					return jsonrule(["status" => 400, "msg" => $avatar["error"]]);
+			$affiliate = $params["aff_id_uid"] ?? null;
+			if ($affiliate !== null && $affiliate !== "") {
+				$affiliate = filter_var($affiliate, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0]]);
+				if ($affiliate === false) {
+					return jsonrule(["status" => 400, "msg" => "推荐用户ID格式错误"]);
 				}
-			} else {
+			}
+			$customs = $params["custom"] ?? null;
+			if ($customs !== null && ($error = $this->clientCustomError($customs)) !== null) {
+				return jsonrule(["status" => 400, "msg" => $error]);
+			}
+			unset($params["client_id"], $params["aff_id_uid"], $params["custom"]);
+			if (empty($params["avatar"])) {
 				unset($params["avatar"]);
 			}
 			$params["update_time"] = time();
-			$result = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->update($params);
-			hook("client_edit", ["userid" => $params["client_id"], "sex" => $params["sex"], "avatar" => $params["avatar"], "profession" => $params["profession"], "signature" => $params["signature"], "companyname" => $params["companyname"], "email" => $params["email"], "country" => $params["country"], "province" => $params["province"], "city" => $params["city"], "region" => $params["region"], "address1" => $params["address1"], "postcode" => $params["postcode"], "phone_code" => $params["phone_code"], "phonenumber" => $params["phonenumber"], "notes" => $params["notes"], "groupid" => $params["groupid"]]);
-			if ($result) {
+			try {
+				$saved = ThinkDbBridge::transaction(function () use ($uid, $currency, $params, $customs, $affiliate) {
+					$client = ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
+					if (!$client) {
+						return ["error" => lang("ID_ERROR")];
+					}
+					if ($client["currency"] != $currency && $client["credit"] > 0) {
+						return ["error" => lang("USER_CREDIT_GREATER_ZERO")];
+					}
+					ThinkDbBridge::name("clients")->where("id", $uid)->update($params);
+					if ($customs) {
+						(new Customfield())->updateCustomValue(0, $uid, $customs, "client");
+					}
+					if ($affiliate !== null) {
+						admin_update_aff($uid, (int) $affiliate);
+					}
+					if (isset($params["avatar"])) {
+						$this->moveClientAvatar($params["avatar"]);
+					}
+					return ["client" => $client];
+				});
+			} catch (\Throwable $e) {
+				report($e);
+				return jsonrule(["status" => 400, "msg" => $e instanceof \DomainException ? $e->getMessage() : lang("UPDATE FAIL")]);
+			}
+			if (isset($saved["error"])) {
+				return jsonrule(["status" => 400, "msg" => $saved["error"]]);
+			}
+			if ($resultuid = $saved["client"] ?? null) {
+				hook("client_edit", ["userid" => $uid] + $this->clientHookDetails($params + $resultuid));
 				if (isset($params["password"])) {
 					\think\facade\Cache::set("client_user_update_pass_" . $uid, $this->request->time(), 7200);
-				}
-				if ($customs) {
-					$custom_model = new \app\common\model\CustomfieldsModel();
-					$client_customs = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname,fieldtype,fieldoptions,required,regexpr")->where("type", "client")->select()->toArray();
-					$res = $custom_model->check($client_customs, $customs);
-					if ($res["status"] == "error") {
-						return jsonrule(["status" => 400, "msg" => $res["msg"]]);
-					}
-					$custom_model->updateCustomValue(0, $uid, $customs, "client");
 				}
 				$dec = "";
 				if (!empty($params["username"]) && $params["username"] != $resultuid["username"]) {
@@ -1084,7 +1109,7 @@ class UserManageController extends GetUserController
 				if (!empty($params["defaultgateway"]) && $params["defaultgateway"] != $resultuid["defaultgateway"]) {
 					$arr = gateway_list();
 					$arr = array_column($arr, "title", "name");
-					$dec .= "选择默认支付接口由“" . $arr[$resultuid["defaultgateway"]] . "”改为“" . $arr[$params["defaultgateway"]] . "”，";
+					$dec .= "选择默认支付接口由“" . ($arr[$resultuid["defaultgateway"]] ?? $resultuid["defaultgateway"]) . "”改为“" . ($arr[$params["defaultgateway"]] ?? $params["defaultgateway"]) . "”，";
 				}
 				if (!empty($params["notes"]) && $params["notes"] != $resultuid["notes"]) {
 					$dec .= "管理员备注由“" . $resultuid["notes"] . "”改为“" . $params["notes"] . "”，";
@@ -1092,7 +1117,7 @@ class UserManageController extends GetUserController
 				if (!empty($params["groupid"]) && $params["groupid"] != $resultuid["groupid"]) {
 					$clientGroups = \App\Support\ThinkDbBridge::name("client_groups")->field("id,group_name")->where("id", $resultuid["groupid"])->find();
 					$clientGroups1 = \App\Support\ThinkDbBridge::name("client_groups")->field("id,group_name")->where("id", $params["groupid"])->find();
-					$dec .= "客户分组由“" . $clientGroups["group_name"] . "”改为“" . $clientGroups1["group_name"] . "”，";
+					$dec .= "客户分组由“" . ($clientGroups["group_name"] ?? "") . "”改为“" . ($clientGroups1["group_name"] ?? "") . "”，";
 				}
 				if ($params["status"] != $resultuid["status"]) {
 					$str = "";
@@ -1117,7 +1142,7 @@ class UserManageController extends GetUserController
 				}
 				if (!empty($params["language"]) && $params["language"] != $resultuid["language"]) {
 					$arr = ["zh-xg" => "中文繁体", "zh-cn" => "中文简体", "en-us" => "英语"];
-					$dec .= "语言由“" . $arr[$resultuid["language"]] . "”改为“" . $arr[$params["language"]] . "”，";
+					$dec .= "语言由“" . ($arr[$resultuid["language"]] ?? $resultuid["language"]) . "”改为“" . ($arr[$params["language"]] ?? $params["language"]) . "”，";
 				}
 				if (!empty($params["know_us"]) && $params["know_us"] != $resultuid["know_us"]) {
 					$dec .= "了解途径由“" . $resultuid["know_us"] . "”改为“" . $params["know_us"] . "”，";
@@ -1125,18 +1150,7 @@ class UserManageController extends GetUserController
 				if (!empty($params["sale_id"]) && $params["sale_id"] != $resultuid["sale_id"]) {
 					$uspre = \App\Support\ThinkDbBridge::name("user")->where("id", $resultuid["sale_id"])->field("user_nickname")->find();
 					$us = \App\Support\ThinkDbBridge::name("user")->where("id", $params["sale_id"])->field("user_nickname")->find();
-					$dec .= "销售由“" . $uspre["user_nickname"] . "”改为“" . $us["user_nickname"] . "”，";
-				}
-				if ($params["initiative_renew"] != $resultuid["initiative_renew"]) {
-					$str = "";
-					switch ($resultuid["initiative_renew"]) {
-						case 1:
-							$str = "开启";
-							break;
-						case 0:
-							$str = "关闭";
-							break;
-					}
+					$dec .= "销售由“" . ($uspre["user_nickname"] ?? "") . "”改为“" . ($us["user_nickname"] ?? "") . "”，";
 				}
 				if ($dec == "") {
 					$dec = "什么也没修改";
@@ -1233,8 +1247,13 @@ class UserManageController extends GetUserController
 	public function createClientPost()
 	{
 		if ($this->request->isPost()) {
-			$params = $this->request->only(["username", "password", "sex", "avatar", "profession", "signature", "companyname", "email", "country", "province", "city", "region", "address1", "postcode", "phone_code", "phonenumber", "currency", "defaultgateway", "notes", "qq", "sale_id", "groupid", "status", "language", "know_us", "sale_is_use", "only_mine", "marketing_emails_opt_in", "custom"]);
-			$hookreturns = hook("client_details_validate", ["username" => $params["username"], "sex" => $params["sex"], "avatar" => $params["avatar"], "profession" => $params["profession"], "signature" => $params["signature"], "companyname" => $params["companyname"], "email" => $params["email"], "country" => $params["country"], "province" => $params["province"], "city" => $params["city"], "region" => $params["region"], "address1" => $params["address1"], "postcode" => $params["postcode"], "phone_code" => $params["phone_code"], "phonenumber" => $params["phonenumber"], "notes" => $params["notes"], "groupid" => $params["groupid"], "marketing_emails_opt_in" => $params["marketing_emails_opt_in"]]);
+			$params = $this->request->only(["username", "password", "sex", "avatar", "profession", "signature", "companyname", "email", "country", "province", "city", "region", "address1", "postcode", "phone_code", "phonenumber", "currency", "defaultgateway", "notes", "qq", "sale_id", "groupid", "status", "language", "know_us", "marketing_emails_opt_in", "custom"]);
+			if ($this->hasInvalidClientFields($params)) {
+				return jsonrule(["status" => 400, "msg" => "客户资料格式错误"]);
+			}
+			$hookreturns = hook("client_details_validate", [
+				"username" => $params["username"] ?? "", "marketing_emails_opt_in" => $params["marketing_emails_opt_in"] ?? null,
+			] + $this->clientHookDetails($params));
 			if (is_array($hookreturns) && !empty($hookreturns[0])) {
 				active_log(sprintf($this->lang["UserManage_user_createClientPost_fail"], implode("\r\n", $hookreturns)));
 				return jsonrule(["status" => 400, "msg" => implode("\r\n", $hookreturns)]);
@@ -1266,9 +1285,8 @@ class UserManageController extends GetUserController
 				}
 			}
 			$default_id = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
-			$currency = isset($params["currency"]) ? intval($params["currency"]) : $default_id;
-			$currencyValid = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currency)->find();
-			if (!$currencyValid) {
+			$currency = filter_var($params["currency"] ?? $default_id, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+			if ($currency === false || !ThinkDbBridge::name("currencies")->where("id", $currency)->value("id")) {
 				active_log(sprintf($this->lang["UserManage_user_createClientPost_fail"], lang("CURRENCY_INVALID")));
 				return jsonrule(["status" => 400, "msg" => lang("CURRENCY_INVALID")]);
 			}
@@ -1281,52 +1299,107 @@ class UserManageController extends GetUserController
 				}
 			}
 			$language = isset($params["language"]) ? trim($params["language"]) : "zh-cn";
-			if (!in_array($language, array_keys(get_language_list()))) {
+			if (!array_key_exists($language, get_language_list())) {
 				active_log(sprintf($this->lang["UserManage_user_createClientPost_fail"], lang("LANGUAGE_INVALID")));
 				return jsonrule(["status" => 400, "msg" => lang("LANGUAGE_INVALID")]);
 			}
 			$params["create_time"] = time();
-			if (isset($params["custom"]) && is_array($params["custom"])) {
-				$customs = $params["custom"];
-				unset($params["custom"]);
+			$customs = $params["custom"] ?? [];
+			unset($params["custom"]);
+			if (($error = $this->clientCustomError($customs)) !== null) {
+				return jsonrule(["status" => 400, "msg" => $error]);
 			}
-			$defaultgateway = isset($params["defaultgateway"]) ? $params["defaultgateway"] : gateway_list()[0]["name"];
-			if (!in_array($defaultgateway, array_column(gateway_list(), "name"))) {
+			$gateways = array_column(gateway_list(), "name");
+			$defaultgateway = $params["defaultgateway"] ?? $gateways[0] ?? null;
+			if ($defaultgateway === null || !in_array($defaultgateway, $gateways, true)) {
 				return jsonrule(["status" => 400, "msg" => lang("无效支付方式")]);
 			}
-			if (isset($params["avatar"][0])) {
-				$upload = new \app\common\logic\Upload();
-				$avatar = $upload->moveTo($params["avatar"], config("client_avatar"));
-				if (isset($avatar["error"])) {
-					active_log(sprintf($this->lang["UserManage_user_createClientPost_fail"], $avatar["error"]));
-					return jsonrule(["status" => 400, "msg" => $avatar["error"]]);
-				}
-			} else {
+			$params["currency"] = $currency;
+			$params["language"] = $language;
+			$params["defaultgateway"] = $defaultgateway;
+			$hasAvatar = !empty($params["avatar"]);
+			if (!$hasAvatar) {
 				$params["avatar"] = "用户头像2-" . rand(10, 20) . ".jpg";
 			}
 			$params["api_password"] = aesPasswordEncode(randStrToPass(12, 0));
 			$params["api_open"] = 0;
-			$userid = \App\Support\ThinkDbBridge::name("clients")->insertGetId($params);
-			updateUgp($userid);
-			hook("client_add", ["userid" => $userid, "username" => $params["username"], "password" => $params["password"], "sex" => $params["sex"], "avatar" => $params["avatar"], "profession" => $params["profession"], "signature" => $params["signature"], "companyname" => $params["companyname"], "email" => $params["email"], "country" => $params["country"], "province" => $params["province"], "city" => $params["city"], "region" => $params["region"], "address1" => $params["address1"], "postcode" => $params["postcode"], "phone_code" => $params["phone_code"], "phonenumber" => $params["phonenumber"], "notes" => $params["notes"], "groupid" => $params["groupid"], "initiative_renew" => $params["initiative_renew"]]);
-			if ($userid) {
-				if ($customs) {
-					$custom_model = new \app\common\model\CustomfieldsModel();
-					$client_customs = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname,fieldtype,fieldoptions,required,regexpr")->where("type", "client")->select()->toArray();
-					$res = $custom_model->check($client_customs, $customs);
-					if ($res["status"] == "error") {
-						return json(["status" => 400, "msg" => $res["msg"]]);
+			try {
+				$userid = ThinkDbBridge::transaction(function () use ($params, $customs, $hasAvatar) {
+					$id = ThinkDbBridge::name("clients")->insertGetId($params);
+					updateUgp($id);
+					if ($customs) {
+						(new Customfield())->updateCustomValue(0, $id, $customs, "client");
 					}
-					$custom_model->updateCustomValue(0, $userid, $customs, "client");
-				}
-				active_log(sprintf($this->lang["UserManage_user_createClientPost_success"], $params["username"], $userid), $userid);
-				active_log(sprintf($this->lang["UserManage_user_createClientPost_success"], $params["username"], $userid), $userid, "", 2);
-				return json(["status" => 200, "msg" => lang("ADD SUCCESS")]);
-			} else {
-				return json(["status" => 400, "msg" => lang("ADD FAIL")]);
+					if ($hasAvatar) {
+						$this->moveClientAvatar($params["avatar"]);
+					}
+					return $id;
+				});
+			} catch (\Throwable $e) {
+				report($e);
+				return jsonrule(["status" => 400, "msg" => $e instanceof \DomainException ? $e->getMessage() : lang("ADD FAIL")]);
 			}
+			hook("client_add", ["userid" => $userid, "username" => $params["username"], "password" => $params["password"] ?? "",
+				"initiative_renew" => 0] + $this->clientHookDetails($params));
+			active_log(sprintf($this->lang["UserManage_user_createClientPost_success"], $params["username"], $userid), $userid);
+			active_log(sprintf($this->lang["UserManage_user_createClientPost_success"], $params["username"], $userid), $userid, "", 2);
+			return json(["status" => 200, "msg" => lang("ADD SUCCESS")]);
 		}
 		return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+	}
+
+	private function hasInvalidClientFields(array $params): bool
+	{
+		foreach ($params as $key => $value) {
+			if ($key !== "custom" && $value !== null && !is_scalar($value)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private function clientHookDetails(array $params): array
+	{
+		$keys = ["sex", "avatar", "profession", "signature", "companyname", "email", "country", "province", "city", "region",
+			"address1", "postcode", "phone_code", "phonenumber", "notes", "groupid"];
+		$defaults = array_fill_keys($keys, null);
+		return array_replace($defaults, array_intersect_key($params, $defaults));
+	}
+
+	private function clientCustomError(mixed $values): ?string
+	{
+		if (!is_array($values)) {
+			return "客户自定义字段格式错误";
+		}
+		foreach ($values as $value) {
+			if ($value !== null && !is_scalar($value)) {
+				return "客户自定义字段格式错误";
+			}
+		}
+		$fields = (new Customfield())->getCustomfields(0, "client", "id,fieldname,fieldtype,fieldoptions,required,regexpr");
+		foreach ($fields as $field) {
+			$value = (string) ($values[$field["id"]] ?? "");
+			if ($value === "" && $field["required"]) {
+				return $field["fieldname"] . "必须";
+			}
+			if ($value === "") {
+				continue;
+			}
+			$pattern = $field["regexpr"];
+			if (($pattern && !preg_match("/" . str_replace("/", "\\/", $pattern) . "/", $value))
+				|| ($field["fieldtype"] === "dropdown" && !in_array($value, explode(",", $field["fieldoptions"]), true))) {
+				return $field["fieldname"] . "格式错误";
+			}
+		}
+		return null;
+	}
+
+	private function moveClientAvatar(string $filename): void
+	{
+		$avatar = app(\App\Services\Logic\Upload::class)->moveTo($filename, config("client_avatar"));
+		if (is_array($avatar) && isset($avatar["error"])) {
+			throw new \DomainException($avatar["error"]);
+		}
 	}
 	/**
 	 * @title 关闭(或者开启)客户
@@ -1381,73 +1454,94 @@ class UserManageController extends GetUserController
 	public function deleteClient()
 	{
 		$params = $this->request->param();
-		$uid = isset($params["uid"]) ? intval($params["uid"]) : "";
-		if (!$uid) {
+		$uid = filter_var($params["uid"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		if ($uid === false) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		if (!$this->check1($uid)) {
 			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
 		}
-		hook("pre_client_delete", ["userid" => $uid]);
-		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			$clients = \App\Support\ThinkDbBridge::name("clients")->field("username")->where("id", $uid)->find();
-			$avatar = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("avatar");
-			@unlink($this->getAvatar . $avatar);
-			\App\Support\ThinkDbBridge::name("contacts")->where("uid", $uid)->delete();
-			$hosts = \App\Support\ThinkDbBridge::name("host")->field("id")->where("uid", $uid)->select();
-			foreach ($hosts as $host) {
-				if (is_array($host)) {
-					\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $host["id"])->delete();
+			$invoiceIds = ThinkDbBridge::name("invoices")->where("uid", $uid)->order("id")->column("id");
+			$result = ThinkDbBridge::transaction(function () use ($uid, $invoiceIds) {
+				$invoices = ThinkDbBridge::name("invoices")->whereIn("id", $invoiceIds)->where("uid", $uid)
+					->field("id,status,payment_status")->order("id")->lock()->select()->toArray();
+				$hosts = ThinkDbBridge::name("host")->where("uid", $uid)->field("id,productid,domainstatus")->order("id")->lock()->select()->toArray();
+				$client = ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
+				if (!$client) {
+					return ["status" => 400, "msg" => lang("ID_ERROR")];
 				}
-			}
-			$customfields = \App\Support\ThinkDbBridge::name("customfields")->field("id")->where("type", "client")->select();
-			foreach ($customfields as $customfield) {
-				if (is_array($customfield)) {
-					\App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $customfield["id"])->where("relid", $uid)->delete();
+				if (array_diff(ThinkDbBridge::name("invoices")->where("uid", $uid)->column("id"), array_column($invoices, "id"))) {
+					return ["status" => 400, "msg" => "客户账单已变化，请刷新后重试"];
 				}
-			}
-			$customfields2 = \App\Support\ThinkDbBridge::name("customfields")->field("id,relid")->where("type", "product")->select();
-			foreach ($customfields2 as $customfield2) {
-				$hosts2 = \App\Support\ThinkDbBridge::name("host")->field("id")->where("uid", $uid)->where("productid", $customfield2["relid"])->select();
-				foreach ($hosts2 as $host2) {
-					\App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $customfield2["id"])->where("relid", $host2["id"])->delete();
+				foreach ($hosts as $host) {
+					if (!in_array($host["domainstatus"], ["Cancelled", "Fraud", "Completed", "Deleted", "Terminated"], true)) {
+						return ["status" => 400, "msg" => "客户仍有关联服务，请先关闭服务"];
+					}
 				}
-			}
-			\App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("host")->where("uid", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("invoices")->where("uid", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("invoice_items")->where("uid", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("accounts")->where("uid", $uid)->delete();
-			$tickets = \App\Support\ThinkDbBridge::name("ticket")->where("uid", $uid)->select();
-			foreach ($tickets as $ticket) {
-				$ticketid = $ticket["id"];
-				\App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $ticketid)->delete();
-				\App\Support\ThinkDbBridge::name("ticket_note")->where("tid", $ticketid)->delete();
-				\App\Support\ThinkDbBridge::name("ticket")->where("id", $ticketid)->delete();
-			}
-			\App\Support\ThinkDbBridge::name("credit")->where("uid", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("activity_log")->where("uid", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("contract_pdf")->where("uid", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("clients_oauth")->where("uid", $uid)->delete();
-			\App\Support\ThinkDbBridge::name("upgrades")->where("uid", $uid)->delete();
-			$customs = \App\Support\ThinkDbBridge::name("customfields")->where("type", "client")->select()->toArray();
-			\App\Support\ThinkDbBridge::name("customfieldsvalues")->whereIn("fieldid", array_column($customs, "id"))->where("relid", $uid)->delete();
-			$custom_model = new \app\common\model\CustomfieldsModel();
-			$custom_model->deleteCustomValue(0, $uid, $type = "client");
-			active_log(sprintf($this->lang["UserManage_user_deleteClient_success"], $clients["username"], $uid), $uid);
-			active_log(sprintf($this->lang["UserManage_user_deleteClient_success"], $clients["username"], $uid), $uid, "", 2);
-			\App\Support\ThinkDbBridge::name("developer")->where("uid", $uid)->delete();
-			hook("client_delete", ["userid" => $uid]);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
+				$hasFunds = bccomp((string) $client["credit"], "0", 2) !== 0
+					|| in_array("Paid", array_column($invoices, "payment_status"), true)
+					|| array_intersect(["Paid", "Refunded"], array_column($invoices, "status"))
+					|| ThinkDbBridge::name("credit")->where("uid", $uid)->where("amount", "<>", 0)->value("id")
+					|| ThinkDbBridge::name("accounts")->where("uid", $uid)->where(function (\think\db\Query $query) {
+						$query->where("amount_in", "<>", 0)->whereOr("amount_out", "<>", 0);
+					})->value("id");
+				if ($hasFunds) {
+					return ["status" => 400, "msg" => "客户存在已付款、退款或余额记录，请保留账户档案"];
+				}
+				if (ThinkDbBridge::name("affiliates")->where("uid", $uid)->value("id")) {
+					return ["status" => 400, "msg" => "客户存在推广账户，请保留账户档案"];
+				}
+
+				hook("pre_client_delete", ["userid" => $uid]);
+				$hostIds = array_column($hosts, "id");
+				foreach ($hosts as $host) {
+					$fields = ThinkDbBridge::name("customfields")->where("type", "product")->where("relid", $host["productid"])->column("id");
+					ThinkDbBridge::name("customfieldsvalues")->where("relid", $host["id"])->whereIn("fieldid", $fields)->delete();
+				}
+				$fields = ThinkDbBridge::name("customfields")->where("type", "client")->column("id");
+				ThinkDbBridge::name("customfieldsvalues")->where("relid", $uid)->whereIn("fieldid", $fields)->delete();
+				ThinkDbBridge::name("host_config_options")->whereIn("relid", $hostIds)->delete();
+				ThinkDbBridge::name("cancel_requests")->whereIn("relid", $hostIds)->delete();
+				ThinkDbBridge::name("upper_reaches_res")->whereIn("hid", $hostIds)->update(["hid" => 0]);
+				$invoiceIds = array_column($invoices, "id");
+				$renewItems = ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $invoiceIds)->where("type", "renew")->column("id");
+				ThinkDbBridge::name("renew_cycle")->whereIn("relid", $renewItems)->delete();
+				ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $invoiceIds)->delete();
+				ThinkDbBridge::name("invoices")->whereIn("id", $invoiceIds)->delete();
+				$ticketIds = ThinkDbBridge::name("ticket")->where("uid", $uid)->column("id");
+				ThinkDbBridge::name("ticket_reply")->whereIn("tid", $ticketIds)->delete();
+				ThinkDbBridge::name("ticket_note")->whereIn("tid", $ticketIds)->delete();
+				ThinkDbBridge::name("ticket")->whereIn("id", $ticketIds)->delete();
+				foreach (["contacts", "orders", "host", "accounts", "credit", "activity_log", "certifi_log",
+					"contract_pdf", "clients_oauth", "upgrades", "developer", "nav_group_user"] as $table) {
+					ThinkDbBridge::name($table)->where("uid", $uid)->delete();
+				}
+				ThinkDbBridge::name("certifi_company")->where("auth_user_id", $uid)->delete();
+				ThinkDbBridge::name("certifi_person")->where("auth_user_id", $uid)->delete();
+				admin_update_aff($uid, 0);
+				ThinkDbBridge::name("affiliates_user_temp")->where("affid_uid", $uid)->delete();
+				ThinkDbBridge::name("clients")->where("id", $uid)->delete();
+
+				return ["status" => 200, "client" => $client];
+			});
+		} catch (\Throwable $e) {
+			report($e);
 			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
 		}
+		if ($result["status"] !== 200) {
+			return jsonrule($result);
+		}
+		$client = $result["client"];
+		$avatar = $client["avatar"];
+		$avatarDirectory = (string) $this->getAvatar;
+		if ($avatarDirectory !== "" && $avatar && basename($avatar) === $avatar && !str_starts_with($avatar, "用户头像")
+			&& !ThinkDbBridge::name("clients")->where("avatar", $avatar)->value("id")) {
+			@unlink(rtrim($avatarDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $avatar);
+		}
+		active_log(sprintf($this->lang["UserManage_user_deleteClient_success"], $client["username"], $uid), $uid);
+		active_log(sprintf($this->lang["UserManage_user_deleteClient_success"], $client["username"], $uid), $uid, "", 2);
+		hook("client_delete", ["userid" => $uid]);
 		return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
 	}
 	/**

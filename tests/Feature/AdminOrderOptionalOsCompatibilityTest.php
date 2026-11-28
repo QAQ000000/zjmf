@@ -215,6 +215,144 @@ namespace Tests\Feature {
             Queue::assertNothingPushed();
         }
 
+        public function test_stock_is_reserved_by_quantity_and_returned_once_between_cancel_and_delete(): void
+        {
+            $this->seedProduct('monthly');
+            DB::table('products')->where('id', 11)->update(['stock_control' => 1, 'qty' => 3]);
+            $this->prepareStockOrder([2]);
+
+            $created = $this->controller->save()->getData(true);
+
+            $this->assertSame(200, $created['status'], $created['msg'] ?? '');
+            $this->assertSame(1, DB::table('products')->find(11)->qty);
+            $this->assertSame(2, DB::table('host')->count());
+            $id = $created['data']['orderid'];
+            $invoiceId = DB::table('orders')->find($id)->invoiceid;
+            $this->app->instance('request', Request::create('/admin/order/cancel', 'GET', ['ids' => $id]));
+
+            $this->assertSame(200, $this->controller->cancel()->getData(true)['status']);
+            $this->assertSame(3, DB::table('products')->find(11)->qty);
+            $this->assertSame('Cancelled', DB::table('invoices')->find($invoiceId)->status);
+            $this->assertSame(['Cancelled', 'Cancelled'], DB::table('host')->orderBy('id')->pluck('domainstatus')->all());
+            $this->app->instance('request', Request::create('/admin/orders/delete', 'DELETE', ['ids' => [$id]]));
+
+            $this->assertSame(200, $this->controller->delete()->getData(true)['status']);
+            $this->assertSame(3, DB::table('products')->find(11)->qty);
+            $this->assertSame(0, DB::table('host')->count());
+            $this->assertGreaterThan(0, DB::table('orders')->find($id)->delete_time);
+            $this->assertGreaterThan(0, DB::table('invoices')->find($invoiceId)->delete_time);
+            $this->assertSame(0, DB::table('invoice_items')->where('delete_time', 0)->count());
+        }
+
+        public function test_a_second_line_for_the_same_product_cannot_oversell_or_leave_partial_rows(): void
+        {
+            $this->seedProduct('monthly');
+            DB::table('products')->where('id', 11)->update(['stock_control' => 1, 'qty' => 1]);
+            $this->prepareStockOrder([1, 1]);
+
+            $result = $this->controller->save()->getData(true);
+
+            $this->assertSame(400, $result['status']);
+            $this->assertStringContainsString('库存不足', $result['msg']);
+            $this->assertSame(1, DB::table('products')->find(11)->qty);
+            foreach (['orders', 'host', 'invoices', 'invoice_items'] as $table) {
+                $this->assertSame(0, DB::table($table)->count(), $table);
+            }
+        }
+
+        public static function closedOrderStatuses(): array
+        {
+            return [['Cancelled'], ['Deleted'], ['Fraud']];
+        }
+
+        #[DataProvider('closedOrderStatuses')]
+        public function test_creating_and_removing_a_closed_order_does_not_change_stock(string $status): void
+        {
+            $this->seedProduct('monthly');
+            DB::table('products')->where('id', 11)->update(['stock_control' => 1, 'qty' => 0]);
+            $this->prepareStockOrder([1], $status);
+
+            $created = $this->controller->save()->getData(true);
+
+            $this->assertSame(200, $created['status'], $created['msg'] ?? '');
+            $this->assertSame($status, DB::table('host')->sole()->domainstatus);
+            $this->assertSame(0, DB::table('products')->find(11)->qty);
+            $this->app->instance('request', Request::create('/admin/orders/delete', 'DELETE', ['ids' => [$created['data']['orderid']]]));
+            $this->assertSame(200, $this->controller->delete()->getData(true)['status']);
+            $this->assertSame(0, DB::table('products')->find(11)->qty);
+        }
+
+        public function test_cancellation_closes_instances_and_releases_stock_after_manual_order_status_change(): void
+        {
+            $this->seedProduct('monthly');
+            DB::table('products')->where('id', 11)->update(['stock_control' => 1, 'qty' => 2]);
+            $this->prepareStockOrder([1]);
+            $created = $this->controller->save()->getData(true);
+            $this->assertSame(200, $created['status']);
+            $orderId = $created['data']['orderid'];
+
+            $this->app->instance('request', Request::create('/admin/orders/change_status', 'POST', ['id' => $orderId, 'status' => 'Cancelled']));
+            $this->assertSame(200, $this->controller->changeStatus()->getData(true)['status']);
+            $this->assertSame('Pending', DB::table('host')->sole()->domainstatus);
+            $this->assertSame(1, DB::table('products')->find(11)->qty);
+
+            $this->app->instance('request', Request::create('/admin/order/cancel', 'GET', ['ids' => $orderId]));
+            $this->assertSame(200, $this->controller->cancel()->getData(true)['status']);
+            $this->assertSame('Cancelled', DB::table('host')->sole()->domainstatus);
+            $this->assertSame('Cancelled', DB::table('invoices')->sole()->status);
+            $this->assertSame(2, DB::table('products')->find(11)->qty);
+
+            $this->assertSame(200, $this->controller->cancel()->getData(true)['status']);
+            $this->assertSame(2, DB::table('products')->find(11)->qty);
+        }
+
+        public function test_deleting_a_paid_order_retains_the_bill_and_original_ledger_reference(): void
+        {
+            $this->prepareBalanceOrder(125);
+            $created = $this->controller->save()->getData(true);
+            $this->assertSame(200, $created['status']);
+            $invoice = DB::table('invoices')->sole();
+            $this->app->instance('request', Request::create('/admin/orders/delete', 'DELETE', ['ids' => [$created['data']['orderid']]]));
+
+            $result = $this->controller->delete()->getData(true);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $archived = DB::table('invoices')->find($invoice->id);
+            $this->assertSame('Paid', $archived->status);
+            $this->assertGreaterThan(0, $archived->delete_time);
+            $this->assertEquals($invoice->id, DB::table('credit')->sole()->relid);
+            $this->assertEquals(15, DB::table('clients')->find(7)->credit);
+            $this->assertSame(0, DB::table('host')->count());
+        }
+
+        public function test_deleting_one_of_two_orders_cannot_archive_their_shared_invoice(): void
+        {
+            $this->seedProduct('monthly');
+            $this->prepareStockOrder([1]);
+            $created = $this->controller->save()->getData(true);
+            $this->assertSame(200, $created['status']);
+            $order = DB::table('orders')->sole();
+            DB::table('orders')->insert([
+                'id' => 99, 'uid' => $order->uid, 'invoiceid' => $order->invoiceid, 'status' => 'Pending',
+                'create_time' => time(), 'update_time' => 0, 'amount' => 50,
+            ]);
+            $this->app->instance('request', Request::create('/admin/orders/delete', 'DELETE', ['ids' => [$order->id]]));
+
+            $this->assertSame(400, $this->controller->delete()->getData(true)['status']);
+            $this->assertSame(2, DB::table('orders')->where('delete_time', 0)->count());
+            $this->assertSame(1, DB::table('invoices')->where('delete_time', 0)->count());
+            $this->assertSame(1, DB::table('host')->count());
+        }
+
+        private function prepareStockOrder(array $quantities, string $status = 'Pending'): void
+        {
+            $items = array_map(static fn (int $quantity): array => ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => $quantity], $quantities);
+            $this->app->instance('request', Request::create('/admin/order/create', 'POST', [
+                'uid' => 7, 'payment' => 'SyntheticOptionalOs', 'status' => $status, 'promo_code' => '',
+                'use_credit' => 0, 'admingenerateinvoice' => 1, 'ops' => $items,
+            ]));
+        }
+
         private function prepareBalanceOrder(int $balance): void
         {
             $this->seedProduct('monthly');
@@ -355,6 +493,8 @@ namespace Tests\Feature {
             });
             Schema::create('invoices', function (Blueprint $table) {
                 $table->increments('id');
+                $table->integer('delete_time')->default(0);
+                $table->integer('update_time')->default(0);
                 foreach (['uid', 'create_time', 'due_time', 'paid_time', 'last_capture_attempt'] as $column) {
                     $table->integer($column);
                 }
@@ -377,6 +517,7 @@ namespace Tests\Feature {
             });
             Schema::create('invoice_items', function (Blueprint $table) {
                 $table->increments('id');
+                $table->integer('delete_time')->default(0);
                 foreach (['uid', 'due_time', 'invoice_id', 'rel_id'] as $column) {
                     $table->integer($column);
                 }
@@ -384,6 +525,17 @@ namespace Tests\Feature {
                     $table->text($column);
                 }
                 $table->decimal('amount');
+            });
+            Schema::create('menu_active', function (Blueprint $table) {
+                $table->string('type');
+                $table->integer('menuid');
+            });
+            Schema::create('customfieldsvalues', function (Blueprint $table) {
+                $table->integer('fieldid');
+                $table->integer('relid');
+            });
+            Schema::create('host_config_options', function (Blueprint $table) {
+                $table->integer('relid');
             });
         }
     }

@@ -5,12 +5,19 @@ namespace Tests\Feature;
 use app\queue\job\AutoCreate;
 use App\Http\LegacyRequest;
 use App\Jobs\LegacyThinkJob;
+use App\Models\Host as HostModel;
+use App\Services\Logic\ClientNotifications;
+use App\Services\Logic\DcimCloud;
 use App\Services\Logic\Host;
+use App\Services\Logic\Provision;
+use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -107,6 +114,127 @@ class LegacyAutoCreateQueueTest extends TestCase
         $this->assertSame(0, DB::table('laravel_jobs')->count());
         $this->assertSame(0, DB::table('failed_jobs')->count());
         $this->assertRunMap(0, 400, 'Synthetic business rejection');
+    }
+
+    #[DataProvider('cloudInitialStates')]
+    public function test_worker_resumes_cloud_details_for_the_persisted_allocation(string $initialState): void
+    {
+        $this->cloudTables();
+        DB::table('host')->where('id', self::HOST_ID)->update(['domainstatus' => $initialState, 'serverid' => 6]);
+        DB::table('products')->where('id', 5)->update(['type' => 'dcimcloud', 'server_group' => 5]);
+        $this->app->instance(Host::class, new Host());
+        $provision = new class extends Provision
+        {
+            public function getParams($hostid = 0)
+            {
+                return [];
+            }
+        };
+        $this->app->instance(Provision::class, $provision);
+        $notifications = Mockery::mock(ClientNotifications::class);
+        $notifications->shouldReceive('smsRecipient')->andReturn(false);
+        $this->app->instance(ClientNotifications::class, $notifications);
+        $plugins = Mockery::mock(PluginManager::class);
+        $plugins->shouldReceive('hook')->andReturn([]);
+        $this->app->instance(PluginManager::class, $plugins);
+
+        $model = Mockery::mock(HostModel::class);
+        $model->shouldReceive('getProvisionParams')->with(self::HOST_ID)->times(3)->andReturnUsing(function () {
+            return (array) DB::table('host')->where('id', self::HOST_ID)->first() + [
+                'type' => 'dcimcloud', 'user_info' => ['email' => 'cloud@example.test', 'username' => 'Cloud owner', 'phonenumber' => ''],
+                'configoptions' => array_fill_keys(['area', 'node', 'os', 'cpu', 'memory', 'node_group', 'ip_group', 'node_priority',
+                    'system_disk_size', 'data_disk_size', 'network_type', 'bw', 'ip_num', 'flow_limit', 'traffic_bill_type', 'type'], 0),
+                'customfields' => [],
+            ];
+        });
+        $this->app->instance(HostModel::class, $model);
+
+        $cloud = Mockery::mock(DcimCloud::class)->makePartial();
+        $cloud->shouldReceive('setUrl')->with(6)->twice();
+        $cloud->shouldReceive('curl')->with('/user', Mockery::type('array'))->once()->andReturn(['status' => 'success']);
+        $cloud->shouldReceive('curl')->with('/user/check', Mockery::type('array'))->once()->andReturn(['data' => ['id' => 71]]);
+        $cloud->shouldReceive('curl')->with('/clouds', Mockery::type('array'))->once()->andReturn(['status' => 'success', 'data' => ['id' => 525]]);
+        $cloud->shouldReceive('curl')->with('/clouds/525', [], 20, 'GET')->once()->andReturnUsing(function () {
+            $this->assertDatabaseHas('host', ['id' => self::HOST_ID, 'dcimid' => 525, 'domainstatus' => 'Pending']);
+            return ['status' => 'success', 'data' => ['hostname' => 'incomplete']];
+        });
+        $cloud->shouldReceive('curl')->with('/clouds/525', [], 20, 'GET')->once()->andReturn([
+            'status' => 'success', 'data' => ['hostname' => 'allocated.example.test', 'osuser' => 'root', 'rootpassword' => 'synthetic',
+                'mainip' => '192.0.2.50', 'ip' => [['ipaddress' => '192.0.2.50'], ['ipaddress' => '192.0.2.51']], 'ipv6' => null],
+        ]);
+        $this->app->instance(DcimCloud::class, $cloud);
+
+        $original = $this->enqueue();
+        $this->runWorker();
+
+        $this->assertDatabaseHas('host', ['id' => self::HOST_ID, 'dcimid' => 525, 'domainstatus' => 'Pending', 'username' => '']);
+        $this->assertSame($original, DB::table('laravel_jobs')->sole()->payload);
+        $this->assertDatabaseCount('run_maping', 0);
+
+        $this->runWorker();
+
+        $this->assertDatabaseHas('host', ['id' => self::HOST_ID, 'dcimid' => 525, 'domainstatus' => 'Active',
+            'domain' => 'allocated.example.test', 'assignedips' => '192.0.2.51']);
+        $this->assertDatabaseCount('laravel_jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertRunMap(1, 300, '的产品成功');
+        $this->assertSame(400, $cloud->createAccount(self::HOST_ID)['status']);
+    }
+
+    public static function cloudInitialStates(): array
+    {
+        return ['pending' => ['Pending'], 'pre-activated' => ['Active']];
+    }
+
+    private function cloudTables(): void
+    {
+        Schema::table('host', function (Blueprint $table): void {
+            foreach (['serverid', 'port', 'bwlimit'] as $name) {
+                $table->integer($name)->default(0);
+            }
+            $table->string('os_url')->default('');
+        });
+        foreach (['server_groups', 'servers'] as $name) {
+            Schema::create($name, function (Blueprint $table): void {
+                $table->id();
+                $table->string('name')->default('');
+            });
+        }
+        Schema::create('configuration', function (Blueprint $table): void {
+            $table->string('setting')->primary();
+            $table->text('value');
+        });
+        DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'synthetic-create-user']);
+        Schema::create('host_config_options', function (Blueprint $table): void {
+            $table->id();
+            foreach (['qty', 'configid', 'optionid', 'relid'] as $name) {
+                $table->integer($name);
+            }
+        });
+        Schema::create('product_config_options', function (Blueprint $table): void {
+            $table->id();
+            $table->string('option_name');
+            $table->integer('option_type');
+            $table->integer('upgrade');
+        });
+        Schema::create('product_config_options_sub', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('config_id');
+            $table->string('option_name');
+        });
+        Schema::create('zjmf_pushhost', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('host_id');
+        });
+        Schema::create('activity_log', function (Blueprint $table): void {
+            $table->id();
+            foreach (['create_time', 'uid', 'type', 'activeid', 'type_data_id'] as $name) {
+                $table->integer($name)->default(0);
+            }
+            foreach (['user', 'usertype', 'description', 'ipaddr', 'port'] as $name) {
+                $table->string($name)->default('');
+            }
+        });
     }
 
     public function test_real_host_guard_is_released_after_each_failed_attempt(): void

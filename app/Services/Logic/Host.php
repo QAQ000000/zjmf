@@ -30,12 +30,6 @@ class Host
 	}
 	public function createFinal($id, $ip = "")
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.orderid,b.server_group,a.id,a.uid,a.productid,a.domainstatus,a.regdate,a.dcimid,b.welcome_email,b.type,c.email,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.domain,a.username,a.password,a.os,a.assignedips,a.create_time,a.stream_info,b.api_type,b.zjmf_api_id,b.upstream_pid,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
-		if (empty($host)) {
-			$result["status"] = 406;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
 		$createLock = Cache::lock("HOST_DEFAULT_ACTION_CREATE_" . $id, 300);
 		if (!$createLock->get()) {
 			$result["status"] = 406;
@@ -43,6 +37,10 @@ class Host
 			return $result;
 		}
 		try {
+			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.orderid,b.server_group,a.id,a.uid,a.productid,a.domainstatus,a.regdate,a.dcimid,b.welcome_email,b.type,c.email,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.domain,a.username,a.password,a.os,a.assignedips,a.create_time,a.stream_info,b.api_type,b.zjmf_api_id,b.upstream_pid,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+			if (!$host) {
+				return ["status" => 406, "msg" => lang("ID_ERROR")];
+			}
 			return $this->createWithModule($id, $ip, $host);
 		} finally {
 			$createLock->release();
@@ -50,7 +48,7 @@ class Host
 	}
 	private function createWithModule($id, $ip, array $host)
 	{
-		$provision = new Provision();
+		$provision = app(Provision::class);
 		$provision->is_admin = $this->is_admin;
 		$hook_data = $provision->getParams($id);
 		$hook_res = hook("before_module_create", ["params" => $hook_data]);
@@ -200,18 +198,21 @@ class Host
 				$module_res["msg"] = "上游：" . $module_res["msg"];
 			}
 		} elseif ($host["api_type"] == "resource") {
+			$module_res = ["status" => 400, "msg" => "资源池接口不可用"];
+			$pid = $host["productid"];
+			$hostid = 0;
 			if (function_exists("resourceHostCreate")) {
-				$pid = $host["productid"];
-				$module_res = resourceHostCreate($id);
-				$hostid = intval($module_res["hostid"]);
-				if (!empty($module_res["hostid"]) && $module_res["domainstatus"] == "Active") {
-					$update["dcimid"] = $module_res["hostid"];
-					$update["domainstatus"] = $module_res["domainstatus"];
-					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
-					$module_res["status"] == 200;
+				$response = resourceHostCreate($id);
+				if (is_array($response)) {
+					$module_res = $response + ["status" => 400, "msg" => "开通失败"];
+				}
+				$hostid = is_numeric($module_res["hostid"] ?? null) ? (int) $module_res["hostid"] : 0;
+				if ($hostid > 0 && ($module_res["domainstatus"] ?? null) === "Active") {
+					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("domainstatus", $host["domainstatus"])
+						->where("dcimid", $host["dcimid"])->update(["dcimid" => $hostid, "domainstatus" => "Active"]);
 				}
 				if ($module_res["status"] == 400) {
-					$module_res["msg"] = "资源池：" . $module_res["msg"];
+					$module_res["msg"] = "资源池：" . (is_string($module_res["msg"]) ? $module_res["msg"] : "开通失败");
 				}
 			}
 		} else {
@@ -221,9 +222,12 @@ class Host
 					$dcim->is_admin = $this->is_admin;
 					$module_res = $dcim->createAccount($id);
 				} elseif ($host["type"] == "dcimcloud") {
-					$dcimcloud = new DcimCloud();
+					$dcimcloud = app(DcimCloud::class);
 					$dcimcloud->is_admin = true;
 					$module_res = $dcimcloud->createAccount($id);
+					if (($module_res["retryable"] ?? false) === true) {
+						return $module_res;
+					}
 				} else {
 					$module_res = $provision->createAccount($id);
 				}
@@ -236,13 +240,18 @@ class Host
 			$host1 = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port")->field("a.id,a.uid,a.productid,a.domainstatus,a.regdate,b.welcome_email,b.type,c.email,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.username,a.password,a.os,a.assignedips,a.create_time")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?? lang("MODULE_CREATE_SUCCESS");
-			if ($host["api_type"] == "resource") {
+			if ($host["api_type"] == "resource" && $hostid > 0 && function_exists("resourceCurl")) {
 				$post_data = [];
 				$post_data["host_id"] = $hostid;
 				$module_res = resourceCurl($pid, "/host/header", $post_data, 30, "GET");
-				if ($module_res["status"] == 200) {
+				$data = is_array($module_res) ? ($module_res["data"] ?? null) : null;
+				$detail = is_array($data) ? ($data["host_data"] ?? null) : null;
+				$cost = is_array($detail) ? ($detail["order_amount"] ?? null) : null;
+				if (is_scalar($cost) && ($module_res["status"] ?? null) == 200 && preg_match('/^\d+(?:\.\d+)?$/D', (string) $cost)) {
 					$current_rate = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("res_products b", "a.productid=b.productid")->where("a.id", $id)->value("b.current_rate");
-					\App\Support\ThinkDbBridge::name("invoices")->alias("a")->leftJoin("orders b", "b.invoiceid=a.id")->where("b.id", $host["orderid"])->update(["cost" => bcmul($module_res["data"]["host_data"]["order_amount"], $current_rate, 20)]);
+					if (is_scalar($current_rate) && preg_match('/^\d+(?:\.\d+)?$/D', (string) $current_rate)) {
+						\App\Support\ThinkDbBridge::name("invoices")->alias("a")->leftJoin("orders b", "b.invoiceid=a.id")->where("b.id", $host["orderid"])->update(["cost" => bcmul((string) $cost, (string) $current_rate, 20)]);
+					}
 				}
 			}
 			if (!in_array($host["api_type"], ["zjmf_api", "resource"])) {
@@ -260,7 +269,9 @@ class Host
 					$params["product_mainip"] .= $host1["port"] ? ":" . $host1["port"] : "";
 					$sms->sendSms($message_template_type[strtolower("Default_Product_Welcome")], $client["phone_code"] . $client["phonenumber"], $params, false, $host1["uid"]);
 				}
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["domainstatus" => "Active"]);
+				if ($host["type"] !== "dcimcloud" || empty($host["server_group"])) {
+					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["domainstatus" => "Active"]);
+				}
 				if ($host["welcome_email"] > 0) {
 					$email = new Email();
 					$email->sendEmail($host["welcome_email"], $id, !empty($ip) ? $ip : get_client_ip6());
@@ -268,7 +279,7 @@ class Host
 				$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.dedicatedip,a.serverid,b.server_group")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id)->find();
 				$server_groups = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $host["server_group"])->find();
 				$servers = \App\Support\ThinkDbBridge::name("servers")->where("id", $host["serverid"])->find();
-				active_log_final(sprintf("开通host - User ID:%d - Host ID:%d - 服务器模块:%s - 接口:%s - IP:%s - 成功", $host["uid"], $id, $server_groups["name"], $servers["name"], $host["dedicatedip"]), $host["uid"], 2, $id);
+				active_log_final(sprintf("开通host - User ID:%d - Host ID:%d - 服务器模块:%s - 接口:%s - IP:%s - 成功", $host["uid"], $id, $server_groups["name"] ?? "", $servers["name"] ?? "", $host["dedicatedip"]), $host["uid"], 2, $id);
 				pushHostInfo($id, "domainstatus", "create");
 			}
 		} else {
@@ -539,11 +550,18 @@ class Host
 			$post_data["reason"] = "立即删除";
 			$module_res = zjmfCurl($host["zjmf_api_id"], "/host/cancel", $post_data);
 		} elseif ($host["api_type"] == "resource") {
+			$module_res = ["status" => 400, "msg" => "资源池接口不可用"];
 			if (function_exists("resourceCurl")) {
 				$post_data["id"] = $host["dcimid"];
 				$post_data["type"] = "Immediate";
 				$post_data["reason"] = "立即删除";
-				resourceCurl($host["productid"], "/host/cancel", $post_data);
+				$response = resourceCurl($host["productid"], "/host/cancel", $post_data);
+			if (is_array($response) && isset($response["status"])) {
+					$module_res = $response + ["msg" => "删除失败"];
+					if (!is_string($module_res["msg"])) {
+						$module_res["msg"] = "";
+					}
+				}
 			}
 		} else {
 			if (!empty($host["server_group"])) {
@@ -629,50 +647,22 @@ class Host
 					$hook_data = array_merge($hook_data, $v);
 				}
 			}
-			if ($hook_data["exit_module"]) {
+			if (!empty($hook_data["exit_module"])) {
 				$result["status"] = 406;
 				$result["msg"] = "当前操作被HOOK代码中断";
 				return $result;
 			}
 		}
-		if ($host["api_type"] == "zjmf_api") {
-			$post_data["host_id"] = $host["dcimid"];
-			$module_res = zjmfCurl($host["zjmf_api_id"], "/host/header", $post_data, 30, "GET");
-			if ($module_res["status"] == 200) {
-				$update["dedicatedip"] = $module_res["data"]["host_data"]["dedicatedip"] ?? "";
-				$update["assignedips"] = implode(",", $module_res["data"]["host_data"]["assignedips"]) ?? "";
-				$update["domain"] = $module_res["data"]["host_data"]["domain"] ?? "";
-				$update["bwlimit"] = \intval($module_res["data"]["host_data"]["bwlimit"]);
-				$update["bwusage"] = \floatval($module_res["data"]["host_data"]["bwusage"]);
-				$update["username"] = $module_res["data"]["host_data"]["username"] ?? "";
-				$update["password"] = cmf_encrypt($module_res["data"]["host_data"]["password"]);
-				$update["port"] = \intval($module_res["data"]["host_data"]["port"]);
-				$update["os"] = $module_res["data"]["host_data"]["os"];
-				if ($host["domainstatus"] == "Pending" && $module_res["data"]["host_data"]["domainstatus"] == "Active") {
-					$update["domainstatus"] = $module_res["data"]["host_data"]["domainstatus"];
-				}
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+		if (in_array($host["api_type"], ["zjmf_api", "resource"], true)) {
+			$post = ["host_id" => $host["dcimid"]];
+			if ($host["api_type"] === "zjmf_api") {
+				$module_res = zjmfCurl($host["zjmf_api_id"], "/host/header", $post, 30, "GET");
+			} else {
+				$module_res = function_exists("resourceCurl")
+					? resourceCurl($host["productid"], "/host/header", $post, 30, "GET")
+					: ["status" => 400, "msg" => "资源池接口不可用"];
 			}
-		} elseif ($host["api_type"] == "resource") {
-			if (function_exists("resourceCurl")) {
-				$post_data["host_id"] = $host["dcimid"];
-				$module_res = resourceCurl($host["productid"], "/host/header", $post_data, 30, "GET");
-				if ($module_res["status"] == 200) {
-					$update["dedicatedip"] = $module_res["data"]["host_data"]["dedicatedip"] ?? "";
-					$update["assignedips"] = implode(",", $module_res["data"]["host_data"]["assignedips"]) ?? "";
-					$update["domain"] = $module_res["data"]["host_data"]["domain"] ?? "";
-					$update["bwlimit"] = \intval($module_res["data"]["host_data"]["bwlimit"]);
-					$update["bwusage"] = \floatval($module_res["data"]["host_data"]["bwusage"]);
-					$update["username"] = $module_res["data"]["host_data"]["username"] ?? "";
-					$update["password"] = cmf_encrypt($module_res["data"]["host_data"]["password"]);
-					$update["port"] = \intval($module_res["data"]["host_data"]["port"]);
-					$update["os"] = $module_res["data"]["host_data"]["os"];
-					if ($host["domainstatus"] == "Pending" && $module_res["data"]["host_data"]["domainstatus"] == "Active") {
-						$update["domainstatus"] = $module_res["data"]["host_data"]["domainstatus"];
-					}
-					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
-				}
-			}
+			$module_res = $this->syncUpstreamDetails($host, $module_res);
 		} elseif ($host["api_type"] == "whmcs") {
 			$up_id = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")->where("a.relid", $id)->where("b.type", "product")->where("b.relid", $host["productid"])->where("b.fieldname", "hostid")->value("value");
 			$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $host["zjmf_api_id"])->find();
@@ -708,7 +698,7 @@ class Host
 			hook("after_module_sync", ["params" => $hook_data]);
 			active_log_final(sprintf("模块命令:同步成功#Host ID:%d", $id), $host["uid"], 2, $id);
 			$result["status"] = 200;
-			$result["msg"] = $module_res["msg"] ?: "同步成功";
+			$result["msg"] = ($module_res["msg"] ?? "") ?: "同步成功";
 			pushHostInfo($id);
 		} else {
 			hook("after_module_sync_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
@@ -717,6 +707,49 @@ class Host
 			$result["msg"] = $module_res["msg"];
 		}
 		return $result;
+	}
+	private function syncUpstreamDetails(array $host, mixed $response): array
+	{
+		$fallback = ["status" => 400, "msg" => "拉取信息失败"];
+		if (!is_array($response)) {
+			return $fallback;
+		}
+		$data = $response["data"] ?? null;
+		$details = is_array($data) ? ($data["host_data"] ?? null) : null;
+		if (($response["status"] ?? null) != 200 || !is_array($details)) {
+			if (is_string($response["msg"] ?? null) && $response["msg"] !== "") {
+				$fallback["msg"] = $response["msg"];
+			}
+			return $fallback;
+		}
+		$update = [];
+		foreach (["dedicatedip", "domain", "username", "os"] as $key) {
+			if (is_string($details[$key] ?? null)) {
+				$update[$key] = $details[$key];
+			}
+		}
+		if (is_array($details["assignedips"] ?? null)) {
+			$update["assignedips"] = implode(",", array_filter($details["assignedips"], "is_string"));
+		} elseif (is_string($details["assignedips"] ?? null)) {
+			$update["assignedips"] = $details["assignedips"];
+		}
+		if (is_string($details["password"] ?? null)) {
+			$update["password"] = cmf_encrypt($details["password"]);
+		}
+		foreach (["port", "bwlimit", "bwusage"] as $key) {
+			if (is_numeric($details[$key] ?? null)) {
+				$update[$key] = $key === "bwusage" ? (float) $details[$key] : (int) $details[$key];
+			}
+		}
+		if (!$update) {
+			return $fallback;
+		}
+		if ($host["domainstatus"] === "Pending" && ($details["domainstatus"] ?? null) === "Active") {
+			$update["domainstatus"] = "Active";
+		}
+		\App\Support\ThinkDbBridge::name("host")->where("id", $host["id"])->where("dcimid", $host["dcimid"])
+			->where("domainstatus", $host["domainstatus"])->update($update);
+		return ["status" => 200, "msg" => is_string($response["msg"] ?? null) ? $response["msg"] : "同步成功"];
 	}
 	public function on($id)
 	{

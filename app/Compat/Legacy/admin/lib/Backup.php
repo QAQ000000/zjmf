@@ -2,63 +2,77 @@
 
 namespace app\admin\lib;
 
-/**
- * 数据库备份
- */
+use Illuminate\Support\Facades\DB;
+use PDO;
+use RuntimeException;
+use ZipArchive;
+
 class Backup
 {
-	private $tables = [];
-	private $path;
-	private $dbname;
-	private $model;
-	public function __construct($path, $database)
+	private string $path;
+
+	public function __construct(?string $path = null, private ?string $database = null)
 	{
-		$this->path = $path;
-		$this->dbname = $database;
-		$this->check_path();
-		$this->get_tables();
+		$this->path = rtrim($path ?? DATABASE_DOWN_PATH, "/\\") . DIRECTORY_SEPARATOR;
 	}
-	public function backupAll()
+
+	public function backupAll(): string|false
 	{
-		if ($this->tables) {
-			$data = $this->genTitle();
-			foreach ($this->tables as $table) {
-				$ctable = $this->get_create_table($table);
-				$data .= $this->get_table_structure($ctable);
-				$data .= $this->get_table_records($table);
+		$connection = DB::connection();
+		if (!in_array($connection->getDriverName(), ["mysql", "mariadb"], true)) {
+			throw new RuntimeException("数据库备份仅支持 MySQL 连接");
+		}
+		if ($this->database !== null && $this->database !== $connection->getDatabaseName()) {
+			throw new RuntimeException("备份数据库与当前连接不一致");
+		}
+
+		$pdo = $connection->getPdo();
+		$tables = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN);
+		if ($tables === []) {
+			return false;
+		}
+		if (!is_dir($this->path) && !mkdir($this->path, 0700, true) && !is_dir($this->path)) {
+			throw new RuntimeException("无法创建数据库备份目录");
+		}
+
+		$name = "backup_" . date("YmdHis") . "_" . bin2hex(random_bytes(6));
+		$sqlName = $name . ".sql";
+		$sqlPath = $this->path . $sqlName . ".tmp";
+		$temporaryZip = $this->path . $name . ".zip.tmp";
+		$filename = $name . ".zip";
+		try {
+			$connection->transaction(fn () => $this->writeDump($pdo, $tables, $sqlPath));
+			$zip = new ZipArchive();
+			if ($zip->open($temporaryZip, ZipArchive::CREATE | ZipArchive::EXCL) !== true) {
+				throw new RuntimeException("无法创建数据库备份压缩包");
 			}
-			$filename = "backup_" . date("YmdHis") . ".sql";
-			$file_path = $this->path . $filename;
-			$res = file_put_contents($file_path, $data);
-			chmod($file_path, 493);
-			if (!$res) {
-				throw new \Exception("备份数据库失败");
+			$added = $this->addFileToZip($sqlPath, $sqlName, $zip);
+			if (!$zip->close() || !$added || !is_file($temporaryZip)) {
+				throw new RuntimeException("无法写入数据库备份压缩包");
 			}
-			if (file_exists($file_path)) {
-				$suffix = pathinfo($file_path)["extension"];
-				$zipClass = new \ZipArchive();
-				$zip_name = $this->path . pathinfo($file_path)["filename"] . ".zip";
-				if ($zipClass->open($zip_name, \ZipArchive::CREATE) !== true) {
-					exit("cannot create " . $zip_name);
-				} else {
-					$this->addFileToZip($file_path, $filename, $zipClass);
-					$zipClass->close();
-					chmod($zip_name, 493);
-					unlink($file_path);
+			if (!chmod($temporaryZip, 0600) || !rename($temporaryZip, $this->pathTo($filename))) {
+				throw new RuntimeException("无法保存数据库备份压缩包");
+			}
+			return $filename;
+		} finally {
+			foreach ([$sqlPath, $temporaryZip] as $temporaryFile) {
+				if (is_file($temporaryFile)) {
+					unlink($temporaryFile);
 				}
-				return pathinfo($file_path)["filename"] . ".zip";
-			} else {
-				return false;
 			}
 		}
-		return false;
 	}
+
+	public function pathTo(string $filename): string
+	{
+		return $this->path . $filename;
+	}
+
 	public function addFileToZip($path, $prix_name, $zip)
 	{
-		$zip->addFile($path, $prix_name);
-		@closedir($path);
-		return true;
+		return $zip->addFile($path, $prix_name);
 	}
+
 	public function unlinkDir($move_zip_dir)
 	{
 		if (is_dir($move_zip_dir)) {
@@ -73,106 +87,100 @@ class Backup
 			rmdir($move_zip_dir);
 		}
 	}
-	private function restore($file)
-	{
-		$filename = $file;
-		if (!file_exists($filename)) {
-			return false;
-		}
-		$str = fread($hd = fopen($filename, "rb"), filesize($filename));
-		$sqls = explode(";\r\n", $str);
-		if ($sqls) {
-			foreach ($sqls as $sql) {
-				\App\Support\ThinkDbBridge::query($sql);
-			}
-		}
-		fclose($hd);
-		return true;
-	}
+
 	public function getFileInfo()
 	{
-		$temp = [];
+		$files = [];
 		if (is_dir($this->path)) {
-			$handler = opendir($this->path);
-			$num = 0;
-			while ($file = readdir($handler)) {
-				if ($file !== "." && $file !== "..") {
-					$filename = $this->path . $file;
-					$temp[$num]["name"] = $file;
-					$temp[$num]["size"] = ceil(filesize($filename) / 1024);
-					$temp[$num]["time"] = date("Y-m-d H:i:s", filemtime($filename));
-					$temp[$num]["path"] = $filename;
-					$num++;
+			foreach (new \FilesystemIterator($this->path) as $file) {
+				$files[] = [
+					"name" => $file->getFilename(),
+					"size" => ceil($file->getSize() / 1024),
+					"time" => date("Y-m-d H:i:s", $file->getMTime()),
+					"path" => $file->getPathname(),
+				];
+			}
+		}
+		return $files;
+	}
+
+	private function writeDump(PDO $pdo, array $tables, string $path): void
+	{
+		[$mode, $charset] = $pdo->query("SELECT @@SESSION.sql_mode, @@SESSION.character_set_connection")->fetch(PDO::FETCH_NUM);
+		$mode = trim($mode . ",NO_AUTO_VALUE_ON_ZERO", ",");
+		$stream = fopen($path, "xb");
+		if ($stream === false) {
+			throw new RuntimeException("无法创建数据库备份文件");
+		}
+		try {
+			if (!chmod($path, 0600)) {
+				throw new RuntimeException("无法设置数据库备份文件权限");
+			}
+			$this->write($stream, "SET NAMES " . $pdo->quote($charset) . ";\r\nSET @OLD_SQL_MODE=@@SESSION.sql_mode;\r\n");
+			$this->write($stream, "SET SESSION sql_mode=" . $pdo->quote($mode) . ";\r\n");
+			$this->write($stream, "SET @OLD_FOREIGN_KEY_CHECKS=@@SESSION.foreign_key_checks;\r\nSET FOREIGN_KEY_CHECKS=0;\r\n");
+			foreach ($tables as $table) {
+				$this->writeTable($pdo, $stream, $table);
+			}
+			$this->write($stream, "SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS;\r\nSET SESSION sql_mode=@OLD_SQL_MODE;\r\n");
+		} finally {
+			fclose($stream);
+		}
+	}
+
+	private function writeTable(PDO $pdo, $stream, string $table): void
+	{
+		$tableSql = $this->identifier($table);
+		$structure = $pdo->query("SHOW CREATE TABLE " . $tableSql)->fetch(PDO::FETCH_NUM);
+		$this->write($stream, "\r\nDROP TABLE IF EXISTS " . $tableSql . ";\r\n" . $structure[1] . ";\r\n");
+
+		$columnNames = [];
+		$binaryColumns = [];
+		foreach ($pdo->query("SHOW FULL COLUMNS FROM " . $tableSql)->fetchAll(PDO::FETCH_ASSOC) as $column) {
+			if (preg_match('/\b(?:VIRTUAL|STORED) GENERATED\b/', $column["Extra"])) {
+				continue;
+			}
+			$columnNames[] = $this->identifier($column["Field"]);
+			$binaryColumns[] = preg_match('/^(?:binary|varbinary|tinyblob|blob|mediumblob|longblob|geometry|point|linestring|polygon|multipoint|multilinestring|multipolygon|geometrycollection)\b/i', $column["Type"]) === 1;
+		}
+
+		$columns = implode(", ", $columnNames);
+		$buffered = $pdo->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
+		$pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+		$rows = null;
+		try {
+			$rows = $pdo->query("SELECT " . $columns . " FROM " . $tableSql);
+			while (($row = $rows->fetch(PDO::FETCH_NUM)) !== false) {
+				$values = [];
+				foreach ($row as $index => $value) {
+					$values[] = match (true) {
+						$value === null => "NULL",
+						$binaryColumns[$index] => "X'" . bin2hex($value) . "'",
+						is_int($value) => (string) $value,
+						is_float($value) => json_encode($value, JSON_THROW_ON_ERROR),
+						default => $pdo->quote($value),
+					};
 				}
+				$this->write($stream, "INSERT INTO " . $tableSql . " (" . $columns . ") VALUES (" . implode(", ", $values) . ");\r\n");
 			}
-		}
-		return $temp;
-	}
-	private function delFile($file)
-	{
-		if (file_exists($file)) {
-			return unlink($file);
-		}
-		return false;
-	}
-	private function genTitle()
-	{
-		$time = date("Y-m-d H:i:s", time());
-		$str = "/*************************\r\n";
-		$str .= " * {$time} \r\n";
-		$str .= " ************************/\r\n";
-		$str .= "SET FOREIGN_KEY_CHECKS=0;\r\n";
-		return $str;
-	}
-	private function get_tables()
-	{
-		$sql = "show tables";
-		if ($data = \App\Support\ThinkDbBridge::query($sql)) {
-			foreach ($data as $val) {
-				$this->tables[] = $val["Tables_in_" . $this->dbname];
+		} finally {
+			try {
+				$rows?->closeCursor();
+			} finally {
+				$pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $buffered);
 			}
 		}
 	}
-	private function get_create_table($table)
+
+	private function identifier(string $name): string
 	{
-		$sql = "show create table {$table}";
-		$arr = \App\Support\ThinkDbBridge::query($sql)[0];
-		return array_values($arr);
+		return "`" . str_replace("`", "``", $name) . "`";
 	}
-	private function get_table_structure($ctable)
+
+	private function write($stream, string $data): void
 	{
-		$str = "-- ----------------------------\r\n";
-		$str .= "-- Table structure for `{$ctable[0]}`\r\n";
-		$str .= "-- ----------------------------\r\n";
-		$str .= "DROP TABLE IF EXISTS `{$ctable[0]}`;\r\n" . $ctable[1] . ";\r\n\r\n";
-		return $str;
-	}
-	private function get_table_records($table)
-	{
-		$sql = "select * from {$table}";
-		if ($data = \App\Support\ThinkDbBridge::query($sql)) {
-			$str = "-- ----------------------------\r\n";
-			$str .= "-- Records of {$table} \r\n";
-			$str .= "-- ----------------------------\r\n";
-			foreach ($data as $val) {
-				if ($val) {
-					$valArr = [];
-					foreach ($val as $k => $v) {
-						$valArr[] = "'" . str_replace(["'", "\r\n"], ["\\'", "\\r\\n"], $v) . "'";
-					}
-					$values = implode(", ", $valArr);
-					$str .= "INSERT INTO `{$table}` VALUES ({$values});\r\n";
-				}
-			}
-			$str .= "\r\n";
-			return $str;
-		}
-		return "";
-	}
-	private function check_path()
-	{
-		if (!is_dir($this->path)) {
-			mkdir($this->path, 493, true);
+		if (fwrite($stream, $data) !== strlen($data)) {
+			throw new RuntimeException("无法写入数据库备份文件");
 		}
 	}
 }

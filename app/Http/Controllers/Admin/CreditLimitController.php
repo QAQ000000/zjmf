@@ -185,8 +185,11 @@ class CreditLimitController extends AdminBaseController
 		}
 		$uid = input("uid/d");
 		$credit_limit = input("credit_limit/f");
-		$bill_generation_date = input("bill_generation_date/d");
+		$bill_generation_date = $this->billGenerationDate();
 		$bill_repayment_period = input("bill_repayment_period/d");
+		if ($bill_generation_date === false) {
+			return jsonrule(["status" => 400, "msg" => "账单生成日必须在 0 至 31 之间"]);
+		}
 		$cli = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		if (empty($cli)) {
 			return jsonrule(["status" => 400, "msg" => "客户不存在"]);
@@ -227,9 +230,12 @@ class CreditLimitController extends AdminBaseController
 		}
 		$uid = input("uid/d");
 		$credit_limit = input("credit_limit/f");
-		$bill_generation_date = input("bill_generation_date/d");
+		$bill_generation_date = $this->billGenerationDate();
 		$bill_repayment_period = input("bill_repayment_period/d");
 		$repayment_date = input("repayment_date/d");
+		if ($bill_generation_date === false) {
+			return jsonrule(["status" => 400, "msg" => "账单生成日必须在 0 至 31 之间"]);
+		}
 		$cli = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		if (empty($cli)) {
 			return jsonrule(["status" => 400, "msg" => "客户不存在"]);
@@ -261,7 +267,7 @@ class CreditLimitController extends AdminBaseController
 					$type = "Change Repayment Date";
 					$msg = "还款日修改成功";
 				} else {
-					$description = sprintf("账单生成日%s调整到%s,还款期限%s调整到%s", $cli["bill_generation_date"], $data["bill_generation_date"], $cli["bill_repayment_period"], $data["bill_repayment_period"]);
+					$description = sprintf("账单生成日%s调整到%s,还款期限%s调整到%s", $cli["bill_generation_date"], $data["bill_generation_date"] ?? $cli["bill_generation_date"], $cli["bill_repayment_period"], $data["bill_repayment_period"] ?? $cli["bill_repayment_period"]);
 					$type = "Change Bill Time";
 					$msg = "账单时间修改成功";
 				}
@@ -288,6 +294,23 @@ class CreditLimitController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => $msg]);
 		}
 	}
+
+	private function billGenerationDate(): int|false|null
+	{
+		$value = input("bill_generation_date");
+		if ($value === null) {
+			return null;
+		}
+		if ($value === "") {
+			return 0;
+		}
+		if (!is_int($value) && (!is_string($value) || !preg_match('/^\d{1,2}$/D', $value))) {
+			return false;
+		}
+		$day = (int) $value;
+		return $day >= 0 && $day <= 31 ? $day : false;
+	}
+
 	/**
 	 * @title 关闭信用额
 	 * @description 接口说明:

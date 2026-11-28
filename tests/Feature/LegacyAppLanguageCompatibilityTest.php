@@ -84,6 +84,44 @@ class LegacyAppLanguageCompatibilityTest extends TestCase
         $this->assertSame('english', DB::table('configuration')->where('setting', 'language')->value('value'));
     }
 
+    public static function storedLanguages(): array
+    {
+        return [
+            'legacy English' => ['en-us', 'english'],
+            'legacy traditional Chinese' => ['zh-xg', 'chinese_tw'],
+            'legacy simplified Chinese' => ['zh-cn', 'chinese'],
+            'unknown' => ['old-placeholder', 'chinese'],
+            'missing' => [null, 'chinese'],
+        ];
+    }
+
+    #[DataProvider('storedLanguages')]
+    public function test_frontend_resolves_language_without_writing_global_configuration(
+        ?string $stored,
+        string $resolved,
+    ): void {
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        Schema::create('configuration', function (Blueprint $table) {
+            $table->string('setting')->primary();
+            $table->text('value');
+        });
+        if ($stored !== null) {
+            DB::table('configuration')->insert(['setting' => 'language', 'value' => $stored]);
+        }
+        $request = Request::create('/clientarea');
+        $request->setRouteResolver(fn () => new Route('GET', 'clientarea', fn () => ''));
+        $this->app->instance('request', $request);
+
+        $this->assertSame($this->dictionary($resolved)['client_status_on'], app_lang('client_status_on'));
+        $this->assertSame($resolved, customload_lang(['chinese' => ['display_name' => 'Custom Chinese']]));
+        $this->assertSame($stored, DB::table('configuration')->where('setting', 'language')->value('value'));
+        $this->assertSame($stored === null ? 0 : 1, DB::table('configuration')->count());
+
+        $request->cookies->set('lang', 'english');
+        $this->assertSame('english', load_lang(get_lang('all')));
+        $this->assertSame($stored, DB::table('configuration')->where('setting', 'language')->value('value'));
+    }
+
     private function dictionary(string $language): array
     {
         $_LANG = [];

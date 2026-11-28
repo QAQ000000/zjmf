@@ -13,6 +13,7 @@ class DcimCloud
 	public $is_admin = false;
 	public $server_type = "dcimcloud";
 	public $serverid = 0;
+	public $account_type = "";
 	private $dir = CMF_ROOT . "public/vendor/dcimcloud";
 	public $user_prefix = "";
 	public $log_prefix_error = "魔方云模块错误:";
@@ -1785,34 +1786,24 @@ class DcimCloud
 			return $result;
 		}
 		$res = $this->curl("/clouds/" . $product["dcimid"], [], 20, "GET");
-		if ($res["status"] == "success") {
-			$update["dedicatedip"] = $res["data"]["mainip"] ?: "";
-			if ($res["data"]["client_show_ip_remark"] == 1) {
-				$update["assignedips"] = [];
-				foreach ($res["data"]["ip"] as $v) {
-					$update["assignedips"][] = !empty($v["remark"]) ? $v["ipaddress"] . "(" . str_replace(",", "，", $v["remark"]) . ")" : $v["ipaddress"];
-				}
-			} else {
-				$update["assignedips"] = array_column($res["data"]["ip"], "ipaddress") ?? [];
-			}
-			$update["assignedips"] = array_merge($update["assignedips"], array_column($res["data"]["ipv6"], "ipv6") ?? []);
-			$update["assignedips"] = implode(",", array_filter($update["assignedips"], function ($x) use($res) {
-				return $x != $res["data"]["mainip"];
-			}));
-			$update["username"] = $res["data"]["osuser"];
-			$update["password"] = cmf_encrypt($res["data"]["rootpassword"]);
-			if ($res["data"]["traffic_quota"] == 0) {
-				$update["bwlimit"] = 0;
-			} else {
-				$update["bwlimit"] = $res["data"]["traffic_quota"] + $res["data"]["tmp_traffic"];
-			}
-			$update["domain"] = $res["data"]["hostname"];
+		$detail = $res["data"] ?? null;
+		if (($res["status"] ?? null) === "success" && $this->validCloudDetail($detail)) {
+			$limit = is_numeric($detail["traffic_quota"] ?? null) ? (float) $detail["traffic_quota"] : 0;
+			$extra = is_numeric($detail["tmp_traffic"] ?? null) ? (float) $detail["tmp_traffic"] : 0;
+			$update = [
+				"dedicatedip" => $detail["mainip"] ?? "",
+				"assignedips" => $this->cloudAddresses($detail),
+				"username" => $detail["osuser"],
+				"password" => cmf_encrypt($detail["rootpassword"]),
+				"bwlimit" => $limit == 0 ? 0 : $limit + $extra,
+				"domain" => $detail["hostname"],
+			];
 			$configoptions = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $product["productid"])->where("b.option_type", 5)->value("b.id");
-			if (!empty($configoptions)) {
-				$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,config_id,option_name")->whereLike("option_name", $res["data"]["system"] . "|%")->where("config_id", $configoptions)->find();
+			if (!empty($configoptions) && is_scalar($detail["system"] ?? null)) {
+				$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,config_id,option_name")->whereLike("option_name", $detail["system"] . "|%")->where("config_id", $configoptions)->find();
 				if (!empty($sub)) {
 					\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $id)->where("configid", $configoptions)->update(["optionid" => $sub["id"], "qty" => 0]);
-					$os = explode("|", $sub["option_name"])[1];
+					$os = explode("|", $sub["option_name"], 2)[1] ?? "";
 					if (strpos($os, "^") !== false) {
 						$os_arr = explode("^", $os);
 						$update["os_url"] = $os_arr[0] ?: "";
@@ -1822,16 +1813,18 @@ class DcimCloud
 					}
 				}
 			}
-			$update["port"] = \intval($res["data"]["port"]);
+			if (is_numeric($detail["port"] ?? null)) {
+				$update["port"] = (int) $detail["port"];
+			}
 			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
-			if (!empty($res["data"]["panel_pass"])) {
-				$this->savePanelPass($id, $product["productid"], $res["data"]["panel_pass"]);
+			if (is_string($detail["panel_pass"] ?? null) && $detail["panel_pass"] !== "") {
+				$this->savePanelPass($id, $product["productid"], $detail["panel_pass"]);
 			}
 			$result["status"] = 200;
 			$result["msg"] = "同步成功";
 		} else {
 			$result["status"] = 400;
-			$result["msg"] = $res["msg"];
+			$result["msg"] = is_string($res["msg"] ?? null) ? $res["msg"] : "同步失败";
 			if ($this->is_admin) {
 				$result["msg"] = $this->log_prefix_error . $result["msg"];
 			}
@@ -2035,30 +2028,18 @@ class DcimCloud
 			$result["msg"] = "操作失败";
 			return $result;
 		}
-		$post_data["id"] = $product["dcimid"];
-		$post_data["hostid"] = $id;
 		$res = $this->curl("/clouds/" . $product["dcimid"] . "/unsuspend");
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "解除暂停成功";
-		} else {
-			$result["msg"] = $res["msg"];
-			$res = $this->curl("/clouds/" . $product["dcimid"], [], 20, "GET");
-			if ($res["status"] == "success") {
-				if ($res["data"]["status"] != "suspend") {
-					$result["status"] = 200;
-					$result["msg"] = "解除暂停成功";
-				} else {
-					$result["status"] = 400;
-				}
-			} else {
-				$result["status"] = 400;
-			}
-			if ($this->is_admin && $result["status"] != 200) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-			}
+		if (($res["status"] ?? null) === "success") {
+			return ["status" => 200, "msg" => "解除暂停成功"];
 		}
-		return $result;
+		$msg = is_string($res["msg"] ?? null) ? $res["msg"] : "解除暂停失败";
+		$detail = $this->curl("/clouds/" . $product["dcimid"], [], 20, "GET");
+		$status = $detail["data"]["status"] ?? null;
+		if (($detail["status"] ?? null) === "success" && (in_array($status, ["on", "off"], true)
+			|| ($status === "task" && ($detail["data"]["task"] ?? null) === "unsuspend"))) {
+			return ["status" => 200, "msg" => "解除暂停成功"];
+		}
+		return ["status" => 400, "msg" => $this->is_admin ? $this->log_prefix_error . $msg : $msg];
 	}
 	public function terminate($id)
 	{
@@ -2656,15 +2637,20 @@ class DcimCloud
 	}
 	public function createAccount($hostid)
 	{
-		$mod = new \app\common\model\HostModel();
-		$params = $mod->getProvisionParams($hostid);
-		if ($params["type"] == "dcimcloud") {
-			if ($params["dcimid"] > 0) {
-				$result["status"] = 400;
-				$result["msg"] = "该产品已存在，不能重复开通";
-				return $result;
+		$params = app(\App\Models\Host::class)->getProvisionParams($hostid);
+		if (($params["type"] ?? null) === "dcimcloud") {
+			$cloudId = (int) $params["dcimid"];
+			$state = $params["domainstatus"];
+			if (($state !== "Pending" && $state !== "Active") || ($state === "Active" && $cloudId > 0)) {
+				return ["status" => 400, "msg" => "产品状态不允许开通"];
 			}
 			$this->setUrl($params["serverid"]);
+			if ($this->error) {
+				return ["status" => 400, "msg" => "该产品未选择接口"];
+			}
+			if ($cloudId > 0) {
+				return $this->finishCloudCreation($hostid, $params, $cloudId);
+			}
 			$username = $params["user_info"]["email"] ?: $params["user_info"]["phonenumber"];
 			$username = $this->user_prefix . $username;
 			$user_data = ["username" => $username, "email" => $params["user_info"]["email"] ?: "", "status" => 1, "real_name" => $params["user_info"]["username"] ?: "", "password" => randStr(8)];
@@ -2683,7 +2669,7 @@ class DcimCloud
 			$res = $this->curl("/user/check", ["username" => $username]);
 			if (empty($res["data"]["id"])) {
 				$result["status"] = 400;
-				$result["msg"] = $res["msg"] ?: "魔方云用户创建失败";
+				$result["msg"] = ($res["msg"] ?? "") ?: "魔方云用户创建失败";
 				if ($this->is_admin) {
 					$result["msg"] = $this->log_prefix_error . $result["msg"];
 				}
@@ -2736,12 +2722,12 @@ class DcimCloud
 					$vpc_data["area"] = $post_data["area"];
 				}
 				$vpc_network = $this->curl("/vpc_networks", $vpc_data, 30, "GET");
-				if (!empty($vpc_network["data"]["data"][0]["id"])) {
+				if (is_array($vpc_network["data"]["data"] ?? null) && !empty($vpc_network["data"]["data"][0]["id"])) {
 					$vpc_network["data"]["data"] = array_filter($vpc_network["data"]["data"], function ($item) {
-                        return count($item["host"] ?? []) <= 250;
+                        return count((array) ($item["host"] ?? [])) <= 250;
                     });
                     usort($vpc_network["data"]["data"], function ($a, $b) {
-                        return count($a["host"] ?? []) - count($b["host"] ?? []);
+                        return count((array) ($a["host"] ?? [])) - count((array) ($b["host"] ?? []));
                     });
                     if (!empty($vpc_network["data"]["data"][0]["id"])) {
                         $post_data["vpc"] = $vpc_network["data"]["data"][0]["id"];
@@ -2754,7 +2740,7 @@ class DcimCloud
 			}
 			$flow_way = isset($params["configoptions"]["flow_way"]) ? $params["configoptions"]["flow_way"] : "all";
 			$traffic_type_arr = ["in" => 1, "out" => 2, "all" => 3];
-			$post_data["traffic_type"] = $traffic_type_arr[$flow_way] ?: 3;
+			$post_data["traffic_type"] = $traffic_type_arr[$flow_way] ?? 3;
 			$post_data["in_bw"] = \intval($params["configoptions"]["bw"]);
 			$post_data["out_bw"] = \intval($params["configoptions"]["bw"]);
 			if (isset($params["configoptions"]["in_bw"])) {
@@ -2774,7 +2760,7 @@ class DcimCloud
 				$post_data["reset_flow_day"] = date("j");
 			}
 			$system_disk_size_config_options = \App\Support\ThinkDbBridge::name("host_config_options")->field("a.id,a.qty,b.option_name,b.option_type,c.option_name sub_option,b.upgrade")->alias("a")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")->where("a.relid", $hostid)->whereLike("b.option_name", "system_disk_size|%")->find();
-			if ($system_disk_size_config_options["option_type"] == 1 || $system_disk_size_config_options["option_type"] == 13) {
+			if (($system_disk_size_config_options["option_type"] ?? null) == 1 || ($system_disk_size_config_options["option_type"] ?? null) == 13) {
 				$sub_option = explode("|", $system_disk_size_config_options["sub_option"])[0];
 				if (strpos($sub_option, ",") !== false) {
 					if (strpos($sub_option, "lin:") !== false && strpos($sub_option, "win:") !== false) {
@@ -2800,13 +2786,13 @@ class DcimCloud
 					}
 				}
 			} else {
-				if ($system_disk_size_config_options["option_type"] == 14) {
+				if (($system_disk_size_config_options["option_type"] ?? null) == 14) {
 					$sub_option = explode("|", $system_disk_size_config_options["sub_option"])[0];
 					$post_data["store"] = \intval($sub_option);
 				}
 			}
 			$data_disk_size_config_options = \App\Support\ThinkDbBridge::name("host_config_options")->field("a.id,a.qty,b.option_name,b.option_type,c.option_name sub_option,b.upgrade")->alias("a")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")->where("a.relid", $hostid)->whereLike("b.option_name", "data_disk_size|%")->find();
-			if ($data_disk_size_config_options["option_type"] == 1 || $data_disk_size_config_options["option_type"] == 13) {
+			if (($data_disk_size_config_options["option_type"] ?? null) == 1 || ($data_disk_size_config_options["option_type"] ?? null) == 13) {
 				$sub_option = explode("|", $data_disk_size_config_options["sub_option"])[0];
 				if (strpos($sub_option, ",") !== false) {
 					$sub_option = explode(",", $sub_option);
@@ -2815,7 +2801,7 @@ class DcimCloud
 					$post_data["other_data_disk"] = [["size" => \intval($sub_option)]];
 				}
 			} else {
-				if ($data_disk_size_config_options["option_type"] == 14) {
+				if (($data_disk_size_config_options["option_type"] ?? null) == 14) {
 					if (strpos($data_disk_size_config_options["sub_option"], "|") !== false) {
 						$sub_option = explode("|", $data_disk_size_config_options["sub_option"])[0];
 						if (!empty($sub_option) && !empty($params["configoptions"]["data_disk_size"])) {
@@ -2832,7 +2818,7 @@ class DcimCloud
 				unset($post_data["other_data_disk"][0]["store"]);
 			}
 			$memory_config_options = \App\Support\ThinkDbBridge::name("host_config_options")->field("a.id,a.qty,b.option_name,b.option_type,c.option_name sub_option,b.upgrade")->alias("a")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")->where("a.relid", $hostid)->whereLike("b.option_name", "memory|%")->find();
-			if ($memory_config_options["option_type"] == 1 || $memory_config_options["option_type"] == 8) {
+			if (($memory_config_options["option_type"] ?? null) == 1 || ($memory_config_options["option_type"] ?? null) == 8) {
 				$sub_option = explode("|", $memory_config_options["sub_option"])[0];
 				if (strpos($sub_option, ",") !== false) {
 					$sub_option = explode(",", $sub_option);
@@ -2843,7 +2829,7 @@ class DcimCloud
 					}
 				}
 			} else {
-				if ($memory_config_options["option_type"] == 9 || $memory_config_options["option_type"] == 17) {
+				if (($memory_config_options["option_type"] ?? null) == 9 || ($memory_config_options["option_type"] ?? null) == 17) {
 					$sub_option = explode("|", $memory_config_options["sub_option"])[0];
 					$post_data["memory"] = $memory_config_options["qty"];
 					if (strpos($sub_option, ",") !== false) {
@@ -2858,14 +2844,12 @@ class DcimCloud
 			if (isset($params["configoptions"]["IP_MACBond"])) {
 				$post_data["bind_mac"] = \intval($params["configoptions"]["IP_MACBond"]);
 			}
-			if (is_numeric($params["configoptions"]["cpu_limit"]) && $params["configoptions"]["cpu_limit"] >= 0 && $params["configoptions"]["cpu_limit"] <= 100) {
-				$post_data["cpu_limit"] = \intval($params["configoptions"]["cpu_limit"]);
+			if (is_numeric(($params["configoptions"]["cpu_limit"] ?? null)) && ($params["configoptions"]["cpu_limit"] ?? null) >= 0 && ($params["configoptions"]["cpu_limit"] ?? null) <= 100) {
+				$post_data["cpu_limit"] = \intval(($params["configoptions"]["cpu_limit"] ?? null));
 			}
-			if (is_numeric($params["customfields"]["port"]) || is_numeric($params["customfields"]["端口"]) || $params["customfields"]["port"] === "auto" || $params["customfields"]["端口"] === "auto") {
-				$post_data["port"] = $params["customfields"]["port"] ?: $params["customfields"]["端口"];
-			}
-			if (is_numeric($params["configoptions"]["port"]) || $params["configoptions"]["port"] === "auto") {
-				$post_data["port"] = $params["configoptions"]["port"];
+			$requestedPort = $this->requestedCloudPort($params);
+			if ($requestedPort !== null) {
+				$post_data["port"] = $requestedPort;
 			}
 			if (isset($params["configoptions"]["cpu_model"])) {
 				$post_data["cpu_model"] = \intval($params["configoptions"]["cpu_model"]);
@@ -2881,63 +2865,115 @@ class DcimCloud
 				$post_data["niccard"] = $params["configoptions"]["niccard"];
 			}
 			$res = $this->curl("/clouds", $post_data);
-			if ($res["status"] == "success") {
-				$cloudid = $res["data"]["id"];
-				$detail = $this->curl("/clouds/" . $cloudid, [], 20, "GET");
-				$update["dcimid"] = $cloudid;
-				$update["dedicatedip"] = $detail["data"]["mainip"] ?: "";
-				if ($detail["data"]["client_show_ip_remark"] == 1) {
-					$update["assignedips"] = [];
-					foreach ($detail["data"]["ip"] as $v) {
-						$update["assignedips"][] = !empty($v["remark"]) ? $v["ipaddress"] . "(" . str_replace(",", "，", $v["remark"]) . ")" : $v["ipaddress"];
-					}
-				} else {
-					$update["assignedips"] = array_column($detail["data"]["ip"], "ipaddress") ?? [];
+			$allocatedId = $res["data"]["id"] ?? null;
+			$cloudId = is_int($allocatedId) || is_string($allocatedId)
+				? filter_var($allocatedId, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]) : false;
+			if (($res["status"] ?? null) === "success" && $cloudId !== false) {
+				$stored = \App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->where("dcimid", 0)
+					->where("domainstatus", $state)->update(["dcimid" => $cloudId, "domainstatus" => "Pending"]);
+				if ($stored !== 1) {
+					\App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->where("dcimid", 0)->update(["dcimid" => $cloudId]);
+					return ["status" => 400, "msg" => "云主机已分配，产品关联已变化，请核对上游资源"];
 				}
-				$update["assignedips"] = array_merge($update["assignedips"], array_column($detail["data"]["ipv6"], "ipv6") ?? []);
-				$update["assignedips"] = implode(",", array_filter($update["assignedips"], function ($x) use($detail) {
-					return $x != $detail["data"]["mainip"];
-				}));
-				$update["domainstatus"] = "Active";
-				$update["domain"] = $detail["data"]["hostname"];
-				$update["username"] = $detail["data"]["osuser"];
-				$update["password"] = cmf_encrypt($detail["data"]["rootpassword"]);
-				$update["bwlimit"] = $detail["data"]["traffic_quota"];
-				if (!empty($post_data["port"]) && !empty($detail["data"]["port"])) {
-					$update["port"] = \intval($detail["data"]["port"]);
-				}
-				$reshost = \App\Support\ThinkDbBridge::name("host")->field("uid")->where("id", $hostid)->find();
-				\App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->update($update);
-				$msg = "开通成功";
-				if (!empty($detail["data"]["panel_pass"])) {
-					$this->savePanelPass($hostid, $params["productid"], $detail["data"]["panel_pass"]);
-				}
-				$description = sprintf("开通成功 - Host ID:%d", $hostid);
-				$result["status"] = 200;
-				$result["msg"] = $msg;
-			} elseif ($res["status"] == "error") {
-				$result["status"] = 400;
-				$result["msg"] = $res["msg"];
-				$description = sprintf("开通失败,原因:%s - Host ID:%d", $res["msg"], $hostid);
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "开通失败";
-				$description = "开通失败,原因:未收到接口响应值";
+				return $this->finishCloudCreation($hostid, $params, $cloudId);
 			}
+
+			$msg = is_string($res["msg"] ?? null) && $res["msg"] !== "" ? $res["msg"] : "开通失败";
 			if ($this->is_admin) {
-				if ($result["status"] != 200) {
-					$result["msg"] = $this->log_prefix_error . $result["msg"];
-					$description = $this->log_prefix_error . $description;
-				}
-				active_log_final($description, $reshost["uid"], 2, $hostid);
-			} else {
-				active_log_final($description, $reshost["uid"], 2, $hostid);
+				$msg = $this->log_prefix_error . $msg;
 			}
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "不支持的类型";
+			active_log_final(sprintf("开通失败,原因:%s - Host ID:%d", $msg, $hostid), $params["uid"], 2, $hostid);
+			return ["status" => 400, "msg" => $msg];
 		}
-		return $result;
+		return ["status" => 400, "msg" => "不支持的类型"];
+	}
+
+	private function finishCloudCreation($hostid, array $params, int $cloudId): array
+	{
+		try {
+			$response = $this->curl("/clouds/" . $cloudId, [], 20, "GET");
+			$detail = $response["data"] ?? null;
+			if (($response["status"] ?? null) !== "success" || !$this->validCloudDetail($detail)) {
+				return ["status" => 406, "msg" => "云主机已分配，等待上游详情", "retryable" => true];
+			}
+			$update = [
+				"domainstatus" => "Active",
+				"dedicatedip" => $detail["mainip"] ?? "",
+				"assignedips" => $this->cloudAddresses($detail),
+				"domain" => $detail["hostname"],
+				"username" => $detail["osuser"],
+				"password" => cmf_encrypt($detail["rootpassword"]),
+				"bwlimit" => is_numeric($detail["traffic_quota"] ?? null) ? (float) $detail["traffic_quota"] : 0,
+			];
+			$requestedPort = $this->requestedCloudPort($params);
+			if (!empty($requestedPort) && is_numeric($detail["port"] ?? null) && $detail["port"] > 0) {
+				$update["port"] = (int) $detail["port"];
+			}
+			$updated = \App\Support\ThinkDbBridge::transaction(function () use ($hostid, $params, $cloudId, $detail, $update) {
+				$updated = \App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->where("dcimid", $cloudId)
+					->where("domainstatus", "Pending")->update($update);
+				if ($updated === 1 && is_string($detail["panel_pass"] ?? null) && $detail["panel_pass"] !== "") {
+					$this->savePanelPass($hostid, $params["productid"], $detail["panel_pass"]);
+				}
+				return $updated;
+			});
+		} catch (\Throwable $e) {
+			report($e);
+			return ["status" => 406, "msg" => "云主机已分配，等待同步详情", "retryable" => true];
+		}
+		if ($updated !== 1) {
+			return ["status" => 400, "msg" => "产品状态已变化，请核对已分配的云主机"];
+		}
+		active_log_final(sprintf("开通成功 - Host ID:%d", $hostid), $params["uid"], 2, $hostid);
+		return ["status" => 200, "msg" => "开通成功"];
+	}
+
+	private function validCloudDetail(mixed $detail): bool
+	{
+		return is_array($detail)
+			&& is_string($detail["hostname"] ?? null)
+			&& is_string($detail["osuser"] ?? null) && is_string($detail["rootpassword"] ?? null)
+			&& is_string($detail["mainip"] ?? "")
+			&& is_array($detail["ip"] ?? []) && is_array($detail["ipv6"] ?? []);
+	}
+
+	private function requestedCloudPort(array $params): mixed
+	{
+		foreach ([$params["configoptions"]["port"] ?? null, $params["customfields"]["port"] ?? null, $params["customfields"]["端口"] ?? null] as $port) {
+			if (is_numeric($port) || $port === "auto") {
+				return $port;
+			}
+		}
+		return null;
+	}
+
+	private function cloudAddresses(array $detail): string
+	{
+		$addresses = [];
+		foreach ($detail["ip"] ?? [] as $record) {
+			if (!is_array($record)) {
+				continue;
+			}
+			$address = $record["ipaddress"] ?? null;
+			if (!is_string($address) || $address === ($detail["mainip"] ?? "")) {
+				continue;
+			}
+			$remark = $record["remark"] ?? "";
+			if (($detail["client_show_ip_remark"] ?? 0) == 1 && is_string($remark) && $remark !== "") {
+				$address .= "(" . str_replace(",", "，", $remark) . ")";
+			}
+			$addresses[] = $address;
+		}
+		foreach ($detail["ipv6"] ?? [] as $record) {
+			if (!is_array($record)) {
+				continue;
+			}
+			$address = $record["ipv6"] ?? null;
+			if (is_string($address) && $address !== ($detail["mainip"] ?? "")) {
+				$addresses[] = $address;
+			}
+		}
+		return implode(",", $addresses);
 	}
 	public function getTrafficUsage($id, $start, $end)
 	{

@@ -75,7 +75,7 @@ function userCreateCookie()
 	if ($cookie_clientarea_nmae) {
 		return $cookie_clientarea_nmae;
 	}
-	$http_host = explode(".", $_SERVER["HTTP_HOST"]);
+	$http_host = explode(".", $_SERVER["HTTP_HOST"] ?? "");
 	$count = count($http_host);
 	if ($count > 2) {
 		$domain = $http_host[$count - 2] . "." . $http_host[$count - 1];
@@ -398,25 +398,22 @@ function load_lang($lang)
 {
 	$cookieLanguage = think_cookie("lang");
 	if (!empty($cookieLanguage) && !empty($lang[$cookieLanguage])) {
-		$language = $cookieLanguage;
-	} else {
-		$configLanguage = configuration("language");
-		if (empty($lang[$configLanguage])) {
-			if ($configLanguage == "en-us") {
-				$language = "english";
-			} elseif ($configLanguage == "zh-cn") {
-				$language = "chinese";
-			} elseif ($configLanguage == "zh-xg") {
-				$language = "chinese_tw";
-			} else {
-				$language = "chinese";
-			}
-			updateConfiguration("language", $language);
-		} else {
-			$language = $configLanguage;
-		}
+		return $cookieLanguage;
 	}
-	return $language;
+
+	return resolveLegacyPublicLanguage($lang, configuration("language"));
+}
+function resolveLegacyPublicLanguage($lang, $configLanguage)
+{
+	if (!empty($lang[$configLanguage])) {
+		return $configLanguage;
+	}
+
+	return match ($configLanguage) {
+		"en-us" => "english",
+		"zh-xg" => "chinese_tw",
+		default => "chinese",
+	};
 }
 function customload_lang($lang)
 {
@@ -425,6 +422,9 @@ function customload_lang($lang)
 		$language = $cookieLanguage;
 	} else {
 		$language = configuration("language");
+		if (empty($lang[$language])) {
+			$language = resolveLegacyPublicLanguage(get_lang("all"), $language);
+		}
 	}
 	return $language;
 }
@@ -2503,12 +2503,11 @@ function admin_update_aff($uid, $aff_id_uid)
 				}
 			}
 		} else {
-			if (!empty($aff_id) && !empty($au)) {
-				\App\Support\ThinkDbBridge::name("affiliates")->where("id", $au["affid"])->setDec("registcount", 1);
+			if (!empty($au["affid"])) {
+				\App\Support\ThinkDbBridge::name("affiliates")->where("id", $au["affid"])->where("registcount", ">", 0)->setDec("registcount", 1);
 				\App\Support\ThinkDbBridge::name("affiliates_user")->where("uid", $uid)->delete();
-			} else {
-				\App\Support\ThinkDbBridge::name("affiliates_user_temp")->where("uid", $uid)->delete();
 			}
+			\App\Support\ThinkDbBridge::name("affiliates_user_temp")->where("uid", $uid)->delete();
 		}
 	});
 }
@@ -4871,49 +4870,6 @@ function updateBates()
 		}
 	}
 }
-function updateAuth()
-{
-	$file = DATABASE_DOWN_PATH . "auth_rule.sql";
-	$auth_rule_m = DATABASE_DOWN_PATH . "auth_rule_m.sql";
-	if (file_exists($file)) {
-		$sql = file_get_contents($file);
-		$sqls = explode(";", $sql);
-		$fun = function ($value) {
-			if (empty($value)) {
-				return false;
-			} else {
-				return true;
-			}
-		};
-		$sqls = array_filter($sqls, $fun);
-		foreach ($sqls as $k => $v) {
-			if (!empty($v)) {
-				$re = \App\Support\ThinkDbBridge::execute($v);
-			}
-		}
-		unlink($file);
-		if (file_exists($auth_rule_m)) {
-			$sql_m = file_get_contents($auth_rule_m);
-			$sqls_m = explode(";", $sql_m);
-			$fun_m = function ($value_m) {
-				if (empty($value_m)) {
-					return false;
-				} else {
-					return true;
-				}
-			};
-			$sqls_m = array_filter($sqls_m, $fun_m);
-			foreach ($sqls_m as $k_m => $v_m) {
-				if (!empty($v_m)) {
-					\App\Support\ThinkDbBridge::execute($v_m);
-				}
-			}
-		}
-		return true;
-	} else {
-		return false;
-	}
-}
 function checkDefaultProductGroup()
 {
 	$tmp = \App\Support\ThinkDbBridge::name("product_first_groups")->where("id", 1)->find();
@@ -5346,16 +5302,6 @@ function curlUpload($url = "", $filepath = "", $filename = "")
 	curl_close($ch);
 	return $output;
 }
-function setTicketHandle()
-{
-	$tickets = \App\Support\ThinkDbBridge::name("ticket")->field("id")->where("status", "<>", 1)->where("handle", 0)->select()->toArray();
-	foreach ($tickets as $v) {
-		$ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->field("id,admin_id")->where("admin_id", ">", 0)->where("tid", $v["id"])->order("create_time", "desc")->find();
-		if (!empty($ticket_reply)) {
-			\App\Support\ThinkDbBridge::name("ticket")->where("id", $v["id"])->update(["handle" => $ticket_reply["admin_id"]]);
-		}
-	}
-}
 function changeProductCycle()
 {
 	if (!configuration("change_product_cycle_to_recurring")) {
@@ -5378,10 +5324,6 @@ function hook_add($tag, $fun)
 		return null;
 	}
 	\think\facade\Hook::add($tag, $fun);
-}
-function foo($test)
-{
-	return $test;
 }
 function cmf_get_plugin_class_shd($name, $type_dir)
 {
@@ -6392,17 +6334,6 @@ function toTree($data, $son = "son")
 		}
 	}
 	return $result;
-}
-function dropSslServer()
-{
-	$file_path = CMF_ROOT . "public/plugins/servers/ssl/ssl.php";
-	$dir_path = CMF_ROOT . "public/plugins/servers/ssl";
-	if (file_exists($file_path)) {
-		unlink($file_path);
-	}
-	if (is_dir($dir_path)) {
-		rmdir($dir_path);
-	}
 }
 function accessToken_encode()
 {

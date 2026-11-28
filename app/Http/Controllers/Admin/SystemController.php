@@ -249,22 +249,21 @@ hr {width: 600px; background-color: #cccccc; border: 0px; height: 1px; color: #0
 	 * @method POST
 	 * @time   2019-12-28
 	 */
-	public function postDownDataBackup()
+	public function postDownDataBackup(\app\admin\lib\Backup $backup)
 	{
-		$backup_class = new \app\admin\lib\Backup(DATABASE_DOWN_PATH, config("database.database"));
 		try {
 			active_log($this->lang["System_admin_postDownDataBackup"]);
-			$filename = $backup_class->backupAll();
-			\ob_clean();
-			header("Access-Control-Expose-Headers: Content-disposition");
-			header("File_name: " . $filename);
-			if (file_exists(DATABASE_DOWN_PATH . $filename)) {
-				return download(DATABASE_DOWN_PATH . $filename, $filename);
-			} else {
+			$filename = $backup->backupAll();
+			if ($filename === false || !is_file($backup->pathTo($filename))) {
 				return jsonrule(["status" => "400", "msg" => "没有此文件"]);
 			}
-		} catch (\Exception $e) {
-			return jsonrule(["status" => "406", "msg" => $e->getMessage()]);
+			return response()->download($backup->pathTo($filename), $filename, [
+				"Access-Control-Expose-Headers" => "Content-Disposition, File_name",
+				"File_name" => $filename,
+			]);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => "406", "msg" => "备份数据库失败"]);
 		}
 	}
 	/**

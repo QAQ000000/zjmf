@@ -21,6 +21,9 @@ class AutoCreate extends \app\queue\common\JobCommon
 		$host_logic = app(\App\Services\Logic\Host::class);
 		$host_logic->is_admin = !empty($data["is_admin"]);
 		$result = $host_logic->createFinal($data["hid"], $data["ip"]);
+		if (($result["retryable"] ?? false) === true) {
+			throw new \RuntimeException($result["msg"]);
+		}
 		$logic_run_map = new \app\common\logic\RunMap();
 		$model_host = new \app\common\model\HostModel();
 		$data_i = [];

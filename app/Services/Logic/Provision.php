@@ -1073,8 +1073,9 @@ class Provision
 	public function createTicket($hostid, $ticket_data)
 	{
 		$params = $this->getParams($hostid);
-		$module = $params["module_type"];
-		if ($this->checkAndRequire($module)) {
+		$module = $params["module_type"] ?? "";
+		$function = $module . "_CreateTicket";
+		if ($module !== "" && $this->checkAndRequire($module) && function_exists($function)) {
 			if (function_exists($module . "_idcsmartauthorize")) {
 				$res = serverModuleIdcsmartauthorize($module);
 				if ($res["status"] != 200) {
@@ -1083,7 +1084,6 @@ class Provision
 					return $result;
 				}
 			}
-			$function = $module . "_CreateTicket";
 			$params["ticket"] = $ticket_data;
 			call_user_func($function, $params);
 		}
@@ -1091,8 +1091,9 @@ class Provision
 	public function replyTicket($hostid, $ticket)
 	{
 		$params = $this->getParams($hostid);
-		$module = $params["module_type"];
-		if ($this->checkAndRequire($module)) {
+		$module = $params["module_type"] ?? "";
+		$function = $module . "_ReplyTicket";
+		if ($module !== "" && $this->checkAndRequire($module) && function_exists($function)) {
 			if (function_exists($module . "_idcsmartauthorize")) {
 				$res = serverModuleIdcsmartauthorize($module);
 				if ($res["status"] != 200) {
@@ -1101,7 +1102,6 @@ class Provision
 					return $result;
 				}
 			}
-			$function = $module . "_ReplyTicket";
 			$params["ticket"] = $ticket["ticket"];
 			$params["ticket_reply"] = $ticket["ticket_reply"];
 			call_user_func($function, $params);

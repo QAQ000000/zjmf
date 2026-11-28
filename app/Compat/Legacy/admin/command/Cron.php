@@ -260,52 +260,83 @@ class Cron extends \think\console\Command
 	}
 	public function hostInfo()
 	{
-		$pushhost = \App\Support\ThinkDbBridge::name("zjmf_pushhost")->field("host_id,url,post_data")->where("status", 0)->where("num", "<", 5)->select()->toArray();
-		foreach ($pushhost as $v) {
-			$res = commonCurl($v["url"], json_decode($v["post_data"], true), 30);
-			if ($res["status"] == 200) {
-				$update = ["status" => 1, "time" => time(), "num" => $v["num"] + 1];
-			} else {
-				$update = ["status" => 0, "time" => time(), "num" => $v["num"] + 1];
+		$pushes = ThinkDbBridge::name("zjmf_pushhost")->field("id,num,url,post_data")
+			->where("status", 0)->where("num", "<", 5)->select()->toArray();
+		foreach ($pushes as $push) {
+			$attempt = (int) $push["num"] + 1;
+			$claimed = ThinkDbBridge::name("zjmf_pushhost")->where("id", $push["id"])
+				->where("status", 0)->where("num", $push["num"])
+				->update(["time" => time(), "num" => $attempt]);
+			if ($claimed !== 1) {
+				continue;
 			}
-			\App\Support\ThinkDbBridge::name("zjmf_pushhost")->where("id", $v["id"])->update($update);
+			$data = json_decode($push["post_data"] ?? "", true);
+			if (!is_array($data)) {
+				continue;
+			}
+			try {
+				$result = commonCurl($push["url"], $data, 30);
+				if (($result["status"] ?? null) == 200) {
+					ThinkDbBridge::name("zjmf_pushhost")->where("id", $push["id"])
+						->where("status", 0)->where("num", $attempt)->update(["status" => 1]);
+				}
+			} catch (\Throwable $e) {
+				report($e);
+			}
 		}
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.productid,a.domainstatus,a.regdate,a.dcimid,b.welcome_email,b.type,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.domain,a.username,a.password,a.os,a.assignedips,a.create_time,a.stream_info,b.api_type,b.zjmf_api_id,b.upstream_pid,b.server_group")->leftJoin("products b", "a.productid=b.id")->where("a.domainstatus", "=", "Pending")->where("b.api_type", "=", "resource")->where("a.regdate", "<", time() - 300)->select()->toArray();
-		$curl_multi_data = [];
-		if (!empty($host)) {
-			foreach ($host as $k => $v) {
-				if (!empty($v["dcimid"])) {
-					$post_data = [];
-					$post_data["host_id"] = $v["dcimid"];
-					$module_res = resourceCurl($v["productid"], "/host/header", $post_data, 30, "GET");
-					if ($module_res["status"] == 200 && $module_res["data"]["host_data"]["domainstatus"] == "Active") {
-						$update = [];
-						$update["dedicatedip"] = $module_res["data"]["host_data"]["dedicatedip"] ?? "";
-						$update["assignedips"] = implode(",", $module_res["data"]["host_data"]["assignedips"]) ?? "";
-						$update["domain"] = $module_res["data"]["host_data"]["domain"] ?? "";
-						$update["username"] = $module_res["data"]["host_data"]["username"] ?? "";
-						$update["password"] = cmf_encrypt($module_res["data"]["host_data"]["password"]);
-						$update["port"] = \intval($module_res["data"]["host_data"]["port"]);
-						$update["os"] = $module_res["data"]["host_data"]["os"];
-						if ($module_res["data"]["host_data"]["nextduedate"]) {
-							$update["nextduedate"] = $module_res["data"]["host_data"]["nextduedate"];
-						}
-						$update["domainstatus"] = $module_res["data"]["host_data"]["domainstatus"];
-						$update_pushhost = ["status" => 1, "time" => time()];
-						\App\Support\ThinkDbBridge::name("zjmf_pushhost")->where("id", $v["id"])->update($update_pushhost);
-						\App\Support\ThinkDbBridge::name("host")->where("id", $v["id"])->update($update);
-						pushHostInfo($v["id"]);
-					}
-				} else {
-					$curl_multi_data[$k] = ["url" => "async_create", "data" => ["hid" => $v["id"]]];
+
+		$hosts = ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid")
+			->leftJoin("products b", "a.productid=b.id")->where("a.domainstatus", "Pending")
+			->where("b.api_type", "resource")->where("a.regdate", "<", time() - 300)->select()->toArray();
+		$createPending = [];
+		foreach ($hosts as $host) {
+			if (empty($host["dcimid"])) {
+				$createPending[] = ["url" => "async_create", "data" => ["hid" => $host["id"], "is_admin" => false, "ip" => ""]];
+				continue;
+			}
+			if (!function_exists("resourceCurl")) {
+				continue;
+			}
+			$result = resourceCurl($host["productid"], "/host/header", ["host_id" => $host["dcimid"]], 30, "GET");
+			if (!is_array($result) || ($result["status"] ?? null) != 200 || !is_array($result["data"] ?? null)) {
+				continue;
+			}
+			$detail = $result["data"]["host_data"] ?? null;
+			if (!is_array($detail) || ($detail["domainstatus"] ?? null) !== "Active") {
+				continue;
+			}
+			$update = ["domainstatus" => "Active"];
+			foreach (["dedicatedip", "domain", "username", "os"] as $field) {
+				if (is_string($detail[$field] ?? null)) {
+					$update[$field] = $detail[$field];
 				}
 			}
+			if (is_array($detail["assignedips"] ?? null)) {
+				$update["assignedips"] = implode(",", array_filter($detail["assignedips"], "is_string"));
+			} elseif (is_string($detail["assignedips"] ?? null)) {
+				$update["assignedips"] = $detail["assignedips"];
+			}
+			if (is_string($detail["password"] ?? null)) {
+				$update["password"] = cmf_encrypt($detail["password"]);
+			}
+			if (is_numeric($detail["port"] ?? null)) {
+				$update["port"] = (int) $detail["port"];
+			}
+			if (is_numeric($detail["nextduedate"] ?? null) && $detail["nextduedate"] > 0) {
+				$update["nextduedate"] = (int) $detail["nextduedate"];
+			}
+			$updated = ThinkDbBridge::name("host")->where("id", $host["id"])->where("dcimid", $host["dcimid"])
+				->where("domainstatus", "Pending")->update($update);
+			if ($updated === 1) {
+				pushHostInfo($host["id"]);
+			}
 		}
-		if (count($curl_multi_data) > 0) {
-			$zjmf_authorize = configuration("zjmf_authorize");
-			$auth = \de_authorize($zjmf_authorize);
-			request()->queue_domain = $auth["domain"];
-			asyncCurlMulti($curl_multi_data);
+		if ($createPending) {
+			$auth = \de_authorize(configuration("zjmf_authorize"));
+			if (!empty($auth["domain"])) {
+				request()->queue_domain = $auth["domain"];
+				asyncCurlMulti($createPending);
+			}
 		}
 	}
 	public function host($config)
@@ -774,7 +805,7 @@ class Cron extends \think\console\Command
 				->field("id,productid,domainstatus")->order("id")->lock()->select()->toArray();
 			self::restoreUnpaidInvoiceBalance($invoice);
 			$hostIds = array_column($hosts, "id");
-			$releasedProductIds = array_column(array_filter($hosts, static fn (array $host): bool => !in_array($host["domainstatus"], ["Cancelled", "Deleted"], true)), "productid");
+			$releasedProductIds = array_column(array_filter($hosts, static fn (array $host): bool => in_array($host["domainstatus"], ["Pending", "Active", "Suspended"], true)), "productid");
 			$now = time();
 
 			if ($delete) {

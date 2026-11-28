@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
+
 /**
  * @title 常规设置
  * @description 接口说明:包括后台邮件设置,手机短信设置,支付宝实名认证配置等
@@ -873,26 +876,41 @@ class ConfigGeneralController extends AdminBaseController
 	 */
 	public function postLocal()
 	{
-		if ($this->request->isPost()) {
-			$param = $this->request->param();
-			if (!$this->validate->scene("local")->check($param)) {
-				return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
-			}
-			if ($param["language"] != configuration("language")) {
-				think_cookie("lang", $param["language"]);
-			}
-			$trim = array_map("trim", $param);
-			$param = array_map("htmlspecialchars", $trim);
-			updateConfiguration("charset", $param["charset"]);
-			updateConfiguration("date_format", $param["date_format"]);
-			updateConfiguration("client_date_format", $param["client_date_format"]);
-			updateConfiguration("default_country", $param["default_country"]);
-			updateConfiguration("language", $param["language"]);
-			updateConfiguration("allow_user_language", $param["allow_user_language"] ?: 0);
-			updateConfiguration("tel_cc_input", $param["tel_cc_input"] ?: 0);
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		if (!$this->request->isPost()) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		$keys = ["charset", "date_format", "client_date_format", "default_country", "language", "allow_user_language", "tel_cc_input"];
+		$param = $this->request->only($keys);
+		foreach ($param as $value) {
+			if ($value !== null && !is_scalar($value)) {
+				return jsonrule(["status" => 400, "msg" => "本地化配置格式错误"]);
+			}
+		}
+		if (!$this->validate->scene("local")->check($param)) {
+			return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
+		}
+		$param += ["allow_user_language" => 0, "tel_cc_input" => 0];
+		$values = array_map(static fn ($value) => htmlspecialchars(trim((string) $value)), $param);
+		$previousLanguage = configuration("language");
+		try {
+			$this->saveConfiguration($values);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
+		}
+		if ($values["language"] !== $previousLanguage) {
+			think_cookie("lang", $values["language"]);
+		}
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+	}
+
+	private function saveConfiguration(array $values): void
+	{
+		ThinkDbBridge::transaction(function () use ($values): void {
+			foreach ($values as $setting => $value) {
+				updateConfiguration($setting, $value);
+			}
+		});
 	}
 	/**
 	 * @title 常规设置页面-支持
@@ -1562,52 +1580,43 @@ class ConfigGeneralController extends AdminBaseController
 	 */
 	public function postRecharge()
 	{
-		if ($this->request->isPost()) {
-			$param = $this->request->param();
-			if (!$this->validate->scene("recharge")->check($param)) {
-				return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
-			}
-			$dec = "";
-			$company_name = configuration("addfunds_enabled");
-			if ($param["addfunds_enabled"] != $company_name) {
-				if ($param["addfunds_enabled"] == 1) {
-					$dec .= " - 启用充值";
-				} else {
-					$dec .= " - 不启用充值";
-				}
-			}
-			updateConfiguration("addfunds_enabled", $param["addfunds_enabled"] ?: 0);
-			$company_name = configuration("addfunds_minimum");
-			if ($param["addfunds_minimum"] != $company_name) {
-				$dec .= " - 最小金额" . $company_name . "改为" . $param["addfunds_minimum"];
-			}
-			updateConfiguration("addfunds_minimum", $param["addfunds_minimum"]);
-			$company_name = configuration("addfunds_maximum");
-			if ($param["addfunds_maximum"] != $company_name) {
-				$dec .= " - 最大金额" . $company_name . "改为" . $param["addfunds_maximum"];
-			}
-			updateConfiguration("addfunds_maximum", $param["addfunds_maximum"]);
-			$company_name = configuration("addfunds_maximum_balance");
-			if ($param["addfunds_maximum_balance"] != $company_name) {
-				$dec .= " - 最高金额" . $company_name . "改为" . $param["addfunds_maximum_balance"];
-			}
-			updateConfiguration("addfunds_maximum_balance", $param["addfunds_maximum_balance"]);
-			$company_name = configuration("addfunds_require_order");
-			if ($param["addfunds_require_order"] != $company_name) {
-				if ($param["addfunds_require_order"] == 1) {
-					$dec .= " - 需要已激活的订单";
-				} else {
-					$dec .= " - 不需要已激活的订单";
-				}
-			}
-			updateConfiguration("addfunds_require_order", $param["addfunds_require_order"] ?: 0);
-			updateConfiguration("no_auto_apply_credit", $param["no_auto_apply_credit"] ?: 0);
-			updateConfiguration("credit_on_downgrade", $param["credit_on_downgrade"] ?: 0);
-			active_log_final(sprintf($this->lang["ConfigGen_admin_postGeneral"], $dec));
-			unset($dec);
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		if (!$this->request->isPost()) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		$defaults = ["addfunds_enabled" => 0, "addfunds_minimum" => 0, "addfunds_maximum" => 0, "addfunds_maximum_balance" => 0,
+			"addfunds_require_order" => 0, "no_auto_apply_credit" => 0, "credit_on_downgrade" => 0];
+		$values = $this->request->only(array_keys($defaults)) + $defaults;
+		if (!$this->validate->scene("recharge")->check($values)) {
+			return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
+		}
+		$amounts = ["addfunds_minimum" => "最小金额", "addfunds_maximum" => "最大金额", "addfunds_maximum_balance" => "最高金额"];
+		foreach ($amounts as $key => $label) {
+			if (!is_numeric($values[$key]) || $values[$key] < 0) {
+				return jsonrule(["status" => 400, "msg" => $label . "须为非负数"]);
+			}
+		}
+		$previous = configuration(array_keys($defaults));
+		$description = "";
+		if ($values["addfunds_enabled"] != ($previous["addfunds_enabled"] ?? 0)) {
+			$description .= $values["addfunds_enabled"] ? " - 启用充值" : " - 不启用充值";
+		}
+		foreach ($amounts as $key => $label) {
+			$old = $previous[$key] ?? "";
+			if ($values[$key] != $old) {
+				$description .= " - " . $label . $old . "改为" . $values[$key];
+			}
+		}
+		if ($values["addfunds_require_order"] != ($previous["addfunds_require_order"] ?? 0)) {
+			$description .= $values["addfunds_require_order"] ? " - 需要已激活的订单" : " - 不需要已激活的订单";
+		}
+		try {
+			$this->saveConfiguration($values);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
+		}
+		active_log_final(sprintf($this->lang["ConfigGen_admin_postGeneral"], $description));
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	/**
 	 * @title 常规设置-账单页面
@@ -1657,25 +1666,19 @@ class ConfigGeneralController extends AdminBaseController
 	 */
 	public function postInvoice()
 	{
-		$param = request()->param();
+		$keys = ["in_circulation_create", "in_pdf", "in_save_user_info", "in_batch_pay", "in_select_payment",
+			"in_unpaid_tick", "in_continuous_pay_num", "in_continuous_pay_num_type", "in_overdue_fine", "in_overdue_fine_min"];
+		$param = $this->request->only($keys);
 		if (!$this->validate->scene("invoice")->check($param)) {
 			return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
 		}
 		try {
-			updateConfiguration("in_circulation_create", $param["in_circulation_create"] ?? 0);
-			updateConfiguration("in_pdf", $param["in_pdf"] ?? 0);
-			updateConfiguration("in_save_user_info", $param["in_save_user_info"] ?? 0);
-			updateConfiguration("in_batch_pay", $param["in_batch_pay"] ?? 0);
-			updateConfiguration("in_select_payment", $param["in_select_payment"] ?? 0);
-			updateConfiguration("in_unpaid_tick", $param["in_unpaid_tick"] ?? 0);
-			updateConfiguration("in_continuous_pay_num", $param["in_continuous_pay_num"] ?? 0);
-			updateConfiguration("in_continuous_pay_num_type", $param["in_continuous_pay_num_type"] ?? 0);
-			updateConfiguration("in_overdue_fine", $param["in_overdue_fine"] ?? 0);
-			updateConfiguration("in_overdue_fine_min", $param["in_overdue_fine_min"] ?? 0);
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")] ?? 0);
-		} catch (\Exception $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+			$this->saveConfiguration($param + array_fill_keys($keys, 0));
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
 		}
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	/**
 	 * @title 注册登录--页面
@@ -2134,33 +2137,53 @@ class ConfigGeneralController extends AdminBaseController
 	 */
 	public function invoicePost()
 	{
-		$params = $this->request->param();
-		updateConfiguration("upgrade_down_product_config", $params["upgrade_down_product_config"] ?? 0);
-		updateConfiguration("allow_custom_invoice_id", $params["allow_custom_invoice_id"] ?? 0);
-		$custom_invoice_id_start = configuration("custom_invoice_id_start");
-		if ($custom_invoice_id_start != $params["custom_invoice_id_start"]) {
-			$id = \App\Support\ThinkDbBridge::name("invoices")->order("id", "desc")->value("id");
-			if (configuration("allow_custom_invoice_id") && $params["custom_invoice_id_start"] && $params["custom_invoice_id_start"] <= $id) {
+		$defaults = ["upgrade_down_product_config" => 0, "allow_custom_invoice_id" => 0];
+		$params = $this->request->only([...array_keys($defaults), "custom_invoice_id_start"]) + $defaults;
+		$values = [];
+		foreach (array_keys($defaults) as $key) {
+			if (!in_array($params[$key], [0, 1, "0", "1", false, true], true)) {
+				return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
+			}
+			$values[$key] = (int) $params[$key];
+		}
+
+		$previous = configuration(["upgrade_down_product_config", "allow_custom_invoice_id", "custom_invoice_id_start"]);
+		$start = $params["custom_invoice_id_start"] ?? $previous["custom_invoice_id_start"] ?? 0;
+		if ($start === "" && $values["allow_custom_invoice_id"] === 0) {
+			$start = 0;
+		}
+		$nextId = filter_var($start, FILTER_VALIDATE_INT, ["options" => [
+			"min_range" => $values["allow_custom_invoice_id"], "max_range" => 2147483647,
+		]]);
+		if ($nextId === false) {
+			return jsonrule(["status" => 400, "msg" => "账单起始ID须为有效整数"]);
+		}
+		$values["custom_invoice_id_start"] = $nextId;
+		$needsSequence = $values["allow_custom_invoice_id"] === 1
+			&& ((int) ($previous["allow_custom_invoice_id"] ?? 0) !== 1 || (int) ($previous["custom_invoice_id_start"] ?? 0) !== $nextId);
+		if ($needsSequence) {
+			$id = (int) ThinkDbBridge::name("invoices")->order("id", "desc")->value("id");
+			if ($nextId <= $id) {
 				return jsonrule(["status" => 400, "msg" => "自增ID需大于当前账单最大ID:" . $id]);
 			}
-			updateConfiguration("custom_invoice_id_start", $params["custom_invoice_id_start"] ?? 1);
-			if (configuration("allow_custom_invoice_id")) {
-				$prefix = config("database.prefix");
-				$custom_invoice_id_start = configuration("custom_invoice_id_start");
-				try {
-					\App\Support\ThinkDbBridge::execute("alter table {$prefix}invoices AUTO_INCREMENT={$custom_invoice_id_start}");
-				} catch (\Exception $e) {
-					return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
-				}
+			try {
+				$table = DB::connection()->getQueryGrammar()->wrapTable("invoices");
+				// MySQL commits DDL implicitly. Apply it before any configuration writes.
+				ThinkDbBridge::execute("ALTER TABLE {$table} AUTO_INCREMENT={$nextId}");
+			} catch (\Throwable $e) {
+				report($e);
+				return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
 			}
 		}
+		try {
+			$this->saveConfiguration($values);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => $needsSequence ? "账单起始ID已设置，保存财务配置失败，请重试" : lang("UPDATE FAIL")]);
+		}
 		$dec = "";
-		if ($params["upgrade_down_product_config"] != configuration("upgrade_down_product_config")) {
-			if ($params["upgrade_down_product_config"] == 1) {
-				$dec .= " - 允许降级退款";
-			} else {
-				$dec .= " - 不允许降级退款";
-			}
+		if ($values["upgrade_down_product_config"] !== (int) ($previous["upgrade_down_product_config"] ?? 0)) {
+			$dec = $values["upgrade_down_product_config"] ? " - 允许降级退款" : " - 不允许降级退款";
 		}
 		active_log_final(sprintf($this->lang["ConfigGen_admin_postGeneral"], $dec));
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);

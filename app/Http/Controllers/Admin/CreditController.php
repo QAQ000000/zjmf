@@ -61,13 +61,19 @@ class CreditController extends AdminBaseController
 	public function save()
 	{
 		$uid = input("uid/d");
-		$amount = input("amount/f");
+		$value = input("amount");
+		$amount = is_numeric($value) ? round((float) $value, 2) : 0;
+		if ($uid <= 0 || !is_finite($amount) || $amount <= 0) {
+			return jsonrule(["status" => 400, "msg" => "请选择客户并输入正数金额"]);
+		}
 		$description = input("description", "", "trim");
 		$flag = true;
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			db("clients")->where("id", $uid)->setInc("credit", $amount);
-			credit_log(["uid" => $uid, "amount" => $amount > 0 ? $amount : 0, "desc" => $description ?: "添加余额"]);
+			if (db("clients")->where("id", $uid)->setInc("credit", $amount) !== 1) {
+				throw new \RuntimeException("客户余额更新失败");
+			}
+			credit_log(["uid" => $uid, "amount" => $amount, "desc" => $description ?: "添加余额"]);
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {
 			$flag = false;
@@ -127,12 +133,18 @@ class CreditController extends AdminBaseController
 	public function reduce()
 	{
 		$uid = input("uid/d");
-		$amount = input("amount/f");
+		$value = input("amount");
+		$amount = is_numeric($value) ? round((float) $value, 2) : 0;
+		if ($uid <= 0 || !is_finite($amount) || $amount <= 0) {
+			return jsonrule(["status" => 400, "msg" => "请选择客户并输入正数金额"]);
+		}
 		$description = input("description", "", "trim");
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			db("clients")->where("id", $uid)->setDec("credit", $amount);
-			credit_log(["uid" => $uid, "amount" => $amount > 0 ? -$amount : 0, "desc" => $description ?: "减少余额"]);
+			if (db("clients")->where("id", $uid)->setDec("credit", $amount) !== 1) {
+				throw new \RuntimeException("客户余额更新失败");
+			}
+			credit_log(["uid" => $uid, "amount" => -$amount, "desc" => $description ?: "减少余额"]);
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();

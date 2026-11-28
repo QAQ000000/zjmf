@@ -939,6 +939,7 @@ class Dcim
 	}
 	public function reinstall($id, $params = [])
 	{
+		$params += ["check_disk_size" => 0, "disk" => 0, "part_type" => 0, "port" => 0];
 		if (empty($params["rootpass"])) {
 			$result["status"] = 400;
 			$result["msg"] = "密码不能为空";
@@ -964,30 +965,34 @@ class Dcim
 		if ($check_pass["status"] != 200) {
 			return $check_pass;
 		}
-		$r = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.*")->leftJoin("product_config_options b", "a.config_id=b.id")->leftJoin("product_config_links c", "b.gid=c.gid")->where("c.pid", $product["productid"])->where("a.id", $params["mos"])->find();
+		$r = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.*")->leftJoin("product_config_options b", "a.config_id=b.id")->leftJoin("product_config_links c", "b.gid=c.gid")->where("c.pid", $product["productid"])->where("a.id", $params["mos"] ?? 0)->find();
 		if (empty($r) && $product["api_type"] != "whmcs") {
 			$result["status"] = 406;
 			$result["msg"] = "操作系统错误";
 			return $result;
 		}
-		$arr = explode("|", $r["option_name"]);
+		$arr = explode("|", $r["option_name"] ?? "", 2);
 		if ($product["api_type"] != "whmcs") {
 			$params["mos"] = $arr[0];
 		}
-		if (strpos($arr[1], "^") !== false) {
+		if (strpos($arr[1] ?? "", "^") !== false) {
 			$os_arr = explode("^", $arr[1]);
 			$os_name = $os_arr[1];
 			$os_group = $os_arr[0];
 		} else {
-			$os_name = $arr[1];
+			$os_name = $arr[1] ?? $product["os_name"];
 			$os_group = "";
 		}
 		if ($product["api_type"] == "zjmf_api") {
 			$post_data = input("post.");
 			$post_data["id"] = $product["dcimid"];
 			$post_data["os"] = $r["upstream_id"];
+			$post_data["check_disk_size"] = $params["check_disk_size"];
+			$post_data["disk"] = $params["disk"];
+			$post_data["part_type"] = $params["part_type"];
 			$post_data["is_api"] = 1;
-			$result = zjmfCurl($product["zjmf_api_id"], "/dcim/reinstall", $post_data);
+			$response = zjmfCurl($product["zjmf_api_id"], "/dcim/reinstall", $post_data);
+			$result = (is_array($response) ? $response : []) + ["status" => 400, "msg" => "重装系统发起失败"];
 			if ($result["status"] == 400 && isset($result["price"]) && $product["upstream_price_type"] == "percent") {
 				$result["price"] = round($result["price"] * $product["upstream_price_value"] / 100, 2);
 			}
@@ -1005,7 +1010,7 @@ class Dcim
 					pushHostInfo($id);
 				}
 			} else {
-				if ($result["status"] == 400 && !$result["confirm"] && !isset($result["price"])) {
+				if ($result["status"] == 400 && empty($result["confirm"]) && !isset($result["price"])) {
 					if ($this->is_admin) {
 						$result["msg"] = $this->log_prefix_error . $result["msg"];
 						$description = $this->log_prefix_error . sprintf("重装系统发起失败,原因:%s - Host ID:%d", $result["msg"], $id);
@@ -1036,7 +1041,8 @@ class Dcim
 				$post_data["id"] = $product["dcimid"];
 				$post_data["hostid"] = $id;
 				$post_data = array_merge($post_data, $params);
-				$res = $this->post("reinstallSystem", $post_data);
+				$response = $this->post("reinstallSystem", $post_data);
+				$res = (is_array($response) ? $response : []) + ["status" => "error", "msg" => "重装系统发起失败"];
 				if ($res["status"] == "success") {
 					$result["status"] = 200;
 					$result["msg"] = "重装发起成功";
@@ -1064,7 +1070,7 @@ class Dcim
 						\App\Support\ThinkDbBridge::name("host_config_options")->insert($data);
 					}
 					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["os" => $os_name, "os_url" => $os_group]);
-					if ($host["os_name"] != $os_name) {
+					if ($product["os_name"] != $os_name) {
 						pushHostInfo($id);
 					}
 				} elseif ($res["status"] == "confirm") {
@@ -3410,7 +3416,7 @@ class Dcim
 	}
 	public function sync($id)
 	{
-		$product = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid,a.productid,a.nextduedate,a.regdate,b.config_option1")->leftJoin("products b", "a.productid=b.id")->where("b.type", "dcim")->where("a.id", $id)->find();
+		$product = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid,a.productid,a.nextduedate,a.regdate,a.domainstatus,b.config_option1,b.host")->leftJoin("products b", "a.productid=b.id")->where("b.type", "dcim")->where("a.id", $id)->find();
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -3429,20 +3435,23 @@ class Dcim
 		}
 		if ($product["config_option1"] == "bms") {
 			$res = $this->bmsCurl("/bms/source/" . $product["dcimid"], [], "GET");
-			if ($res["code"] == 200) {
-				$update["dedicatedip"] = $res["data"]["ip"] ?: "";
-				if (!empty($res["data"]["float_ip"])) {
-					$update["assignedips"] = implode(",", array_column($res["data"]["float_ip"], "ipaddress"));
+			$detail = $res["data"] ?? null;
+			if (($res["code"] ?? null) == 200 && is_array($detail)
+				&& is_string($detail["name"] ?? null) && is_string($detail["username"] ?? null)
+				&& is_string($detail["password"] ?? null)) {
+				$update["dedicatedip"] = is_string($detail["ip"] ?? null) ? $detail["ip"] : "";
+				if (is_array($detail["float_ip"] ?? null)) {
+					$update["assignedips"] = implode(",", array_filter(array_column($detail["float_ip"], "ipaddress"), "is_string"));
 				}
 				$update["domain"] = $res["data"]["name"];
 				$update["username"] = $res["data"]["username"];
 				$update["password"] = cmf_encrypt($res["data"]["password"]);
 				$configoptions = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $product["productid"])->where("b.option_type", 5)->value("b.id");
-				if (!empty($configoptions)) {
+				if (!empty($configoptions) && is_scalar($detail["os_id"] ?? null)) {
 					$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,config_id,option_name")->whereLike("option_name", $res["data"]["os_id"] . "|%")->where("config_id", $configoptions)->find();
 					if (!empty($sub)) {
 						\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $id)->where("configid", $configoptions)->update(["optionid" => $sub["id"], "qty" => 0]);
-						$os = explode("|", $sub["option_name"])[1];
+						$os = explode("|", $sub["option_name"], 2)[1] ?? "";
 						if (strpos($os, "^") !== false) {
 							$os_arr = explode("^", $os);
 							$update["os_url"] = $os_arr[0] ?: "";
@@ -3457,36 +3466,36 @@ class Dcim
 				$result["msg"] = "同步成功";
 			} else {
 				$result["status"] = 400;
-				$result["msg"] = $res["msg"];
+				$result["msg"] = is_string($res["msg"] ?? null) ? $res["msg"] : "同步失败";
 				if ($this->is_admin) {
 					$result["msg"] = $this->log_prefix_error . $result["msg"];
 				}
 			}
 		} else {
 			$dcim_server = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $product["serverid"])->find();
-			$dcim_server["auth"] = json_decode($dcim_server["auth"], true);
+			$serverAuth = json_decode($dcim_server["auth"] ?? "", true);
+			$customIps = ($serverAuth["enable_ip_custom"] ?? "") === "on";
 			$post_data["id"] = $product["dcimid"];
 			$post_data["hostid"] = $id;
 			$post_data["user_id"] = $this->user_prefix . $product["uid"];
-			$post_data["domainstatus"] = "Active";
+			$post_data["domainstatus"] = $product["domainstatus"];
 			if ($product["nextduedate"] > 0) {
 				$post_data["expiretime"] = date("Y-m-d H:i:s", $product["nextduedate"]);
 			}
 			$post_data["starttime"] = date("Y-m-d H:i:s", $product["regdate"]);
 			$post_data["token"] = configuration("system_token") ?? "";
-			if ($dcim_server["auth"]["enable_ip_custom"] == "on") {
-				$post_data["ip_customid"] = \intval($dcim_server["ip_customid"]);
+			if ($customIps) {
+				$post_data["ip_customid"] = (int) ($dcim_server["ip_customid"] ?? 0);
 			}
 			$res = $this->post("ipmiSync", $post_data);
-			if ($res["status"] == "success") {
-				$mod = new \app\common\model\HostModel();
-				$params = $mod->getProvisionParams($id);
+			if (($res["status"] ?? null) === "success" && is_string($res["password"] ?? null)) {
+				$params = app(\App\Models\Host::class)->getProvisionParams($id);
 				$update["dcimid"] = $product["dcimid"];
-				$update["dedicatedip"] = $res["zhuip"] ?: "";
-				$ips = explode("\r\n", $res["ips"]);
-				if ($dcim_server["auth"]["enable_ip_custom"] != "on") {
+				$update["dedicatedip"] = is_string($res["zhuip"] ?? null) ? $res["zhuip"] : "";
+				$ips = explode("\r\n", is_string($res["ips"] ?? null) ? $res["ips"] : "");
+				if (!$customIps) {
 					foreach ($ips as $k => $v) {
-						if (empty($v) || $v == $res["zhuip"]) {
+						if (empty($v) || $v == $update["dedicatedip"]) {
 							unset($ips[$k]);
 						}
 					}
@@ -3496,33 +3505,34 @@ class Dcim
 					}
 				}
 				$update["assignedips"] = implode(",", $ips);
-				$update["domainstatus"] = "Active";
-				$update["os"] = $res["os"] ?? "";
-				$update["username"] = $res["username"] ?? "";
+				$update["os"] = is_string($res["os"] ?? null) ? $res["os"] : "";
+				$update["username"] = is_string($res["username"] ?? null) ? $res["username"] : "";
 				$update["password"] = cmf_encrypt($res["password"]);
-				$update["port"] = $res["port"];
-				if (!empty($res["os_id"])) {
-					$update["dcim_os"] = $res["os_id"];
+				$update["port"] = (int) ($res["port"] ?? 0);
+				if (is_numeric($res["os_id"] ?? null) && $res["os_id"] > 0) {
+					$update["dcim_os"] = (int) $res["os_id"];
 				}
-				$update["dcim_area"] = intval($res["house"]);
-				$update["bwlimit"] = intval($params["configoptions"]["bwt"]);
+				$update["dcim_area"] = (int) ($res["house"] ?? 0);
+				$update["bwlimit"] = (int) ($params["configoptions"]["bwt"] ?? 0);
 				$update["bwusage"] = 0;
 				$update["lastupdate"] = time();
-				$product_host_rule = json_decode($product["host"], true);
-				if (empty($product_host_rule) || $product_host_rule["show"] != 1) {
-					$update["domain"] = $res["wltag"] ?: "";
+				$product_host_rule = json_decode($product["host"] ?? "", true);
+				if (empty($product_host_rule) || ($product_host_rule["show"] ?? 0) != 1) {
+					$update["domain"] = is_string($res["wltag"] ?? null) ? $res["wltag"] : "";
 				}
 				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
-				$this->savePanelPass($id, $params["productid"], $res["ippassword"]);
+				if (is_string($res["ippassword"] ?? null)) {
+					$this->savePanelPass($id, $product["productid"], $res["ippassword"]);
+				}
 				$result = [];
 				$result["status"] = 200;
 				$result["msg"] = "同步成功";
-				$description .= sprintf("同步成功#Host ID:%s", $id);
+				$description = sprintf("同步成功#Host ID:%s", $id);
 				pushHostInfo($id);
 			} else {
 				$result["status"] = 400;
-				$result["msg"] = $res["msg"] ?: "同步失败";
-				$description .= sprintf("同步失败#Host ID:%s 失败原因:%s", $id, $res["msg"]);
+				$result["msg"] = is_string($res["msg"] ?? null) ? $res["msg"] : "同步失败";
+				$description = sprintf("同步失败#Host ID:%s 失败原因:%s", $id, $result["msg"]);
 				if ($this->is_admin) {
 					$result["msg"] = $this->log_prefix_error . $result["msg"];
 					$description = $this->log_prefix_error . $description;
@@ -3537,8 +3547,11 @@ class Dcim
 		$url = $this->url . $action;
 		$header = ["access-user: " . $this->username, "access-token: " . $this->password];
 		$res = commonCurl($url, $data, $timeout, $request, $header);
+		if (!is_array($res)) {
+			return ["code" => 0];
+		}
 		if (!isset($res["code"])) {
-			$res["code"] = $res["status"];
+			$res["code"] = $res["status"] ?? 0;
 		}
 		return $res;
 	}

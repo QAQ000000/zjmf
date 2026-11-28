@@ -19,9 +19,12 @@ class AutoCreateJob implements ShouldQueue
     public function handle(): void
     {
         $data = $this->payload;
-        $hostLogic = new HostLogic();
+        $hostLogic = app(HostLogic::class);
         $hostLogic->is_admin = !empty($data['is_admin']);
         $result = $hostLogic->createFinal($data['hid'] ?? 0, $data['ip'] ?? '');
+        if (($result['retryable'] ?? false) === true) {
+            throw new \RuntimeException($result['msg']);
+        }
 
         $runMap = new RunMap();
         $hostModel = new HostModel();

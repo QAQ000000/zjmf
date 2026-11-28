@@ -618,50 +618,56 @@ class ProductController extends AdminBaseController
 	 */
 	public function delete(\think\Request $request)
 	{
-		$id = $request->param("id");
-		if (empty($id) || !is_numeric($id)) {
+		$id = filter_var($request->param("id"), FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		if ($id === false) {
 			return jsonrule(["status" => 400, "msg" => lang("PRODUCT_CANNOT_BE_EMPTY")]);
 		}
-		$hosts = \App\Support\ThinkDbBridge::name("host")->where("productid", $id)->select()->toArray();
-		if (!empty($hosts)) {
-			return jsonrule(["status" => 400, "msg" => lang("YOU_CANNOT_DELETE_A_PRODUCT_TH")]);
-		}
-		$pro = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->find();
-		$currencies = \App\Support\ThinkDbBridge::name("currencies")->field("id")->select()->toArray();
-		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			\App\Support\ThinkDbBridge::name("products")->where("id", $id)->delete();
-			foreach ($currencies as $currency) {
-				\App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $currency["id"])->where("relid", $id)->delete();
-			}
-			$links = \App\Support\ThinkDbBridge::name("product_config_links")->field("gid")->where("pid", $id)->select()->toArray();
-			foreach ($links as $v) {
-				$count = \App\Support\ThinkDbBridge::name("product_config_links")->where("gid", $v["gid"])->count();
-				if ($count <= 1) {
-					$cids = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $v["gid"])->column("id");
+			$result = \App\Support\ThinkDbBridge::transaction(function () use ($id) {
+				$product = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->lock()->find();
+				if (!$product) {
+					return ["status" => 400, "msg" => lang("PRODUCT_CANNOT_BE_EMPTY")];
+				}
+				if (\App\Support\ThinkDbBridge::name("host")->where("productid", $id)->value("id")) {
+					return ["status" => 400, "msg" => lang("YOU_CANNOT_DELETE_A_PRODUCT_TH")];
+				}
+
+				$groupIds = \App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->column("gid");
+				$privateGroups = \App\Support\ThinkDbBridge::name("product_config_groups")->whereIn("id", $groupIds)
+					->where("global", 0)->order("id")->lock()->select()->toArray();
+				\App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->delete();
+				foreach ($privateGroups as $group) {
+					$gid = $group["id"];
+					if (\App\Support\ThinkDbBridge::name("product_config_links")->where("gid", $gid)->lock()->find()) {
+						continue;
+					}
+					$cids = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->column("id");
 					$subids = \App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("config_id", $cids)->column("id");
 					\App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->whereIn("relid", $subids)->delete();
 					\App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("config_id", $cids)->delete();
-					\App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $v["gid"])->delete();
-					\App\Support\ThinkDbBridge::name("product_config_links")->where("gid", $v["gid"])->delete();
-					\App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $v["gid"])->delete();
+					\App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->delete();
+					\App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->delete();
 				}
-			}
-			$evaluation = \App\Support\ThinkDbBridge::name("evaluation")->field("id")->where("rid", $id)->where("type", "products")->select()->toArray();
-			foreach ($links as $v) {
-				\App\Support\ThinkDbBridge::name("evaluation_like")->where("eid", $v["id"])->delete();
-			}
-			\App\Support\ThinkDbBridge::name("evaluation")->where("rid", $id)->where("type", "products")->delete();
-			\App\Support\ThinkDbBridge::name("app_version")->where("pid", $id)->delete();
-			\App\Support\ThinkDbBridge::name("app_favorite")->where("pid", $id)->delete();
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
+				$evaluationIds = \App\Support\ThinkDbBridge::name("evaluation")->where("rid", $id)->where("type", "products")->column("id");
+				\App\Support\ThinkDbBridge::name("evaluation_like")->whereIn("eid", $evaluationIds)->delete();
+				\App\Support\ThinkDbBridge::name("evaluation")->whereIn("id", $evaluationIds)->delete();
+				\App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $id)->delete();
+				\App\Support\ThinkDbBridge::name("app_version")->where("pid", $id)->delete();
+				\App\Support\ThinkDbBridge::name("app_favorite")->where("pid", $id)->delete();
+				\App\Support\ThinkDbBridge::name("products")->where("id", $id)->delete();
+
+				return ["status" => 200, "name" => $product["name"]];
+			});
+		} catch (\Throwable $e) {
+			report($e);
 			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
 		}
-		active_log(sprintf($this->lang["Product_admin_delete"], $pro["name"], $id));
+		if ($result["status"] !== 200) {
+			return jsonrule($result);
+		}
+		active_log(sprintf($this->lang["Product_admin_delete"], $result["name"], $id));
 		hook("product_delete", ["pid" => $id]);
-		$logic = new \app\common\logic\Product();
+		$logic = app(\App\Services\Logic\Product::class);
 		$logic->deleteDetailCache([$id]);
 		$logic->updateInfoCache();
 		$logic->updateListCache([$id], true);
@@ -3047,9 +3053,11 @@ class ProductController extends AdminBaseController
 			unset($dec);
 			$res_array = hook("product_edit", ["pid" => $id]);
 			foreach ($res_array as $res) {
-				if ($res["is_resource"] && $res["status"] != 200) {
-					throw new \think\Exception("商品同步至资源池失败,失败原因:" . $res["msg"]);
+				if (!is_array($res) || empty($res["is_resource"]) || in_array($res["status"] ?? null, [200, "200"], true)) {
+					continue;
 				}
+				$message = $res["msg"] ?? null;
+				throw new \think\Exception("商品同步至资源池失败,失败原因:" . (is_string($message) && $message !== "" ? $message : "资源池未返回有效的状态"));
 			}
 			\App\Support\ThinkDbBridge::commit();
 			(new \app\common\logic\Product())->updateCache([$id]);

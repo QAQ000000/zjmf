@@ -938,40 +938,7 @@ class OrderController extends GetUserController
 	 */
 	public function cancel()
 	{
-		$params = $this->request->param();
-		$ids = $params["ids"];
-		if (!is_array($ids)) {
-			$ids = [$ids];
-		}
-		if (empty($ids[0])) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		$invoiceids = \App\Support\ThinkDbBridge::name("orders")->whereIn("id", $ids)->column("invoiceid");
-		$invoiceidss = \App\Support\ThinkDbBridge::name("orders")->field("id,uid")->whereIn("id", $ids)->select();
-		$hostids = \App\Support\ThinkDbBridge::name("invoice_items")->field("rel_id,uid,id")->where("type", "host")->where("delete_time", 0)->whereIn("invoice_id", $invoiceids)->select()->toArray();
-		$productids_qty = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftJoin("host h", "o.id = h.orderid")->whereIn("o.id", $ids)->whereIn("o.status", ["Pending", "Active", "Suspend"])->column("h.productid");
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			\App\Support\ThinkDbBridge::name("orders")->where("delete_time", 0)->whereIn("id", $ids)->update(["status" => "Cancelled"]);
-			foreach ($invoiceids as $invoiceid) {
-				$invoice_status = \App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("id", $invoiceid)->value("status");
-				if ($invoice_status != "Paid") {
-					\App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("id", $invoiceid)->update(["status" => "Cancelled"]);
-				}
-			}
-			\App\Support\ThinkDbBridge::name("host")->whereIn("id", array_column($hostids, "rel_id"))->update(["domainstatus" => "Cancelled"]);
-			\App\Support\ThinkDbBridge::name("products")->whereIn("id", $productids_qty)->setInc("qty", 1);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return jsonrule(["status" => 400, "msg" => lang("取消失败")]);
-		}
-		foreach ($invoiceidss as $ids1) {
-			active_log(sprintf($this->lang["Order_admin_cancel_success"], $ids1["uid"], $ids1["id"]), $ids1["uid"]);
-			active_log(sprintf($this->lang["Order_admin_cancel_success"], $ids1["uid"], $ids1["id"]), $ids1["uid"], "", 2);
-			hook("order_cancel", ["orderid" => $ids1["id"]]);
-		}
-		return jsonrule(["status" => 200, "msg" => lang("取消成功")]);
+		return $this->closeOrders(false);
 	}
 	/**
 	 * @title 删除订单(可批量)
@@ -984,46 +951,106 @@ class OrderController extends GetUserController
 	 */
 	public function delete()
 	{
-		$params = $this->request->param();
-		$ids = $params["ids"];
-		if (!is_array($ids)) {
-			$ids = [$ids];
-		}
-		if (empty($ids[0])) {
+		return $this->closeOrders(true);
+	}
+
+	private function closeOrders(bool $delete)
+	{
+		$ids = array_map(static fn ($id) => filter_var($id, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]), (array) $this->request->param("ids"));
+		if (!$ids || in_array(false, $ids, true)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$orders = \App\Support\ThinkDbBridge::name("orders")->field("invoiceid,uid,id")->whereIn("id", $ids)->where("delete_time", 0)->select()->toArray();
-		$invoiceids = array_column($orders, "invoiceid");
-		\App\Support\ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $invoiceids)->select()->toArray();
-		$hosts = \App\Support\ThinkDbBridge::name("host")->field("id,productid")->whereIn("orderid", $ids)->select()->toArray();
-		$hostids = array_column($hosts, "id");
-		$productids = array_column($hosts, "productid");
-		$customfields = \App\Support\ThinkDbBridge::name("customfields")->field("id")->where("type", "product")->whereIn("relid", $productids)->select()->toArray();
-		$customfieldids = array_column($customfields, "id");
-		$productids_qty = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftJoin("host h", "o.id = h.orderid")->whereIn("o.id", $ids)->whereIn("o.status", ["Pending", "Active", "Suspend"])->column("h.productid");
-		\App\Support\ThinkDbBridge::startTrans();
+		$ids = array_unique($ids);
+		$invoiceIds = array_values(array_filter(\App\Support\ThinkDbBridge::name("orders")->whereIn("id", $ids)
+			->where("delete_time", 0)->column("invoiceid")));
+
 		try {
-			\App\Support\ThinkDbBridge::name("orders")->whereIn("id", $ids)->delete();
-			\App\Support\ThinkDbBridge::name("host_config_options")->whereIn("relid", $hostids)->delete();
-			\App\Support\ThinkDbBridge::name("host")->whereIn("orderid", $ids)->delete();
-			\App\Support\ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $invoiceids)->delete();
-			\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $invoiceids)->delete();
-			foreach ($hostids as $hostid) {
-				\App\Support\ThinkDbBridge::name("customfieldsvalues")->whereIn("fieldid", $customfieldids)->where("relid", $hostid)->delete();
-			}
-			\App\Support\ThinkDbBridge::name("products")->whereIn("id", $productids_qty)->setInc("qty", 1);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
+			$orders = \App\Support\ThinkDbBridge::transaction(function () use ($ids, $invoiceIds, $delete): array {
+				$invoices = \App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $invoiceIds)
+					->where("delete_time", 0)->order("id")->lock()->select()->toArray();
+				$orders = \App\Support\ThinkDbBridge::name("orders")->whereIn("id", $ids)->where("delete_time", 0)
+					->order("id")->lock()->select()->toArray();
+				$orderIds = array_column($orders, "id");
+				$linkedInvoiceIds = array_filter(array_column($orders, "invoiceid"));
+				if (array_diff($linkedInvoiceIds, $invoiceIds)) {
+					throw new \DomainException("订单关联账单已变化，请重试");
+				}
+				if (\App\Support\ThinkDbBridge::name("orders")->whereIn("invoiceid", $linkedInvoiceIds)
+					->whereNotIn("id", $ids)->where("delete_time", 0)->find()) {
+					throw new \DomainException("关联账单包含其他订单，请同时选择这些订单");
+				}
+				$owners = array_column($invoices, "uid", "id");
+				foreach ($orders as $order) {
+					if (isset($owners[$order["invoiceid"]]) && (int) $owners[$order["invoiceid"]] !== (int) $order["uid"]) {
+						throw new \DomainException("订单与账单归属不一致");
+					}
+				}
+
+				$hosts = \App\Support\ThinkDbBridge::name("host")->whereIn("orderid", $orderIds)->order("id")->lock()->select()->toArray();
+				$hostIds = array_column($hosts, "id");
+				$activeHosts = array_filter($hosts, static fn (array $host): bool => !in_array($host["domainstatus"], ["Cancelled", "Deleted"], true));
+				$stockHosts = array_filter($activeHosts, static fn (array $host): bool => in_array($host["domainstatus"], ["Pending", "Active", "Suspended"], true));
+				$quantities = array_count_values(array_column($stockHosts, "productid"));
+				$cancelledInvoices = [];
+				$now = time();
+				foreach ($invoices as $invoice) {
+					$invoiceId = $invoice["id"];
+					if (!in_array($invoiceId, $linkedInvoiceIds)) {
+						continue;
+					}
+					$payable = in_array($invoice["status"], \App\Services\Logic\InvoiceBalance::PAYABLE_STATUSES, true) && $invoice["payment_status"] !== "Paid";
+					if ($payable && $invoice["credit"] > 0 && !(new \App\Services\Logic\InvoiceBalance())->remove($invoice)) {
+						throw new \RuntimeException("未付款账单余额退回失败");
+					}
+					if ($delete) {
+						// Keep ledger references available for reconciliation after removing the order from active views.
+						\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("delete_time", 0)->update(["delete_time" => $now]);
+						\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update(["delete_time" => $now]);
+					} elseif (!in_array($invoice["status"], ["Paid", "Refunded", "Cancelled"], true) && $invoice["payment_status"] !== "Paid") {
+						\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update(["status" => "Cancelled", "update_time" => $now]);
+						$cancelledInvoices[$invoiceId] = true;
+					}
+				}
+
+				if ($delete) {
+					$fieldIds = \App\Support\ThinkDbBridge::name("customfields")->where("type", "product")
+						->whereIn("relid", array_column($hosts, "productid"))->column("id");
+					\App\Support\ThinkDbBridge::name("customfieldsvalues")->whereIn("fieldid", $fieldIds)->whereIn("relid", $hostIds)->delete();
+					\App\Support\ThinkDbBridge::name("host_config_options")->whereIn("relid", $hostIds)->delete();
+					\App\Support\ThinkDbBridge::name("host")->whereIn("id", $hostIds)->delete();
+					\App\Support\ThinkDbBridge::name("orders")->whereIn("id", $orderIds)->update(["delete_time" => $now]);
+				} else {
+					\App\Support\ThinkDbBridge::name("orders")->whereIn("id", $orderIds)->where("status", "<>", "Cancelled")
+						->update(["status" => "Cancelled", "update_time" => $now]);
+					\App\Support\ThinkDbBridge::name("host")->whereIn("id", array_column($activeHosts, "id"))->update(["domainstatus" => "Cancelled"]);
+				}
+				ksort($quantities);
+				foreach ($quantities as $productId => $quantity) {
+					\App\Support\ThinkDbBridge::name("products")->where("id", $productId)->where("stock_control", 1)->setInc("qty", $quantity);
+				}
+				if ($delete) {
+					return $orders;
+				}
+				$cancelledHostOrders = array_fill_keys(array_column($activeHosts, "orderid"), true);
+				return array_filter($orders, static fn (array $order): bool => $order["status"] !== "Cancelled"
+					|| isset($cancelledInvoices[$order["invoiceid"]]) || isset($cancelledHostOrders[$order["id"]]));
+			});
+		} catch (\DomainException $e) {
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => lang($delete ? "DELETE FAIL" : "取消失败")]);
 		}
-		foreach ($orders as $ids) {
-			active_log(sprintf($this->lang["Order_admin_delete_success"], $ids["uid"], $ids["id"]), $ids["uid"]);
-			active_log(sprintf($this->lang["Order_admin_delete_success"], $ids["uid"], $ids["id"]), $ids["uid"], "", 2);
-			hook("order_delete", ["orderid" => $ids1["id"]]);
+		$logKey = $delete ? "Order_admin_delete_success" : "Order_admin_cancel_success";
+		foreach ($orders as $order) {
+			$message = sprintf($this->lang[$logKey], $order["uid"], $order["id"]);
+			active_log($message, $order["uid"]);
+			active_log($message, $order["uid"], "", 2);
+			hook($delete ? "order_delete" : "order_cancel", ["orderid" => $order["id"]]);
 		}
-		return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
+		return jsonrule(["status" => 200, "msg" => lang($delete ? "DELETE SUCCESS" : "取消成功")]);
 	}
+
 	/**
 	 * @title 获取创建订单的基本展示数据
 	 * @param .name:uid type:int require:1 default:1 other: desc:用户ID
@@ -1552,6 +1579,7 @@ class OrderController extends GetUserController
 		if (!in_array($status, array_keys(config("domainstatus")))) {
 			return jsonrule(["status" => 400, "msg" => lang("订单状态错误")]);
 		}
+		$reserveStock = in_array($status, ["Pending", "Active", "Suspended"], true);
 		if (empty($param["ops"][0])) {
 			return jsonrule(["status" => 400, "msg" => lang("未选择产品")]);
 		}
@@ -1565,7 +1593,10 @@ class OrderController extends GetUserController
 			if (!$checkProcut) {
 				return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
 			}
-			$qty = $v["qty"] ?: 1;
+			$qty = filter_var($v["qty"] ?: 1, FILTER_VALIDATE_INT);
+			if (!$qty || $qty < 0) {
+				return jsonrule(["status" => 400, "msg" => "产品数量必须为正整数"]);
+			}
 			if ($v["billingcycle"] == "free") {
 				$product = db("products")->where("id", $v["pid"])->find();
 			} else {
@@ -1601,7 +1632,7 @@ class OrderController extends GetUserController
 				$result["msg"] = "产品" . $product["name"] . "已下架";
 				return jsonrule($result);
 			}
-			if (!empty($product["stock_control"]) && $product["qty"] <= 0) {
+			if ($reserveStock && !empty($product["stock_control"]) && $product["qty"] < $qty) {
 				$result["status"] = 400;
 				$result["msg"] = "产品" . $product["name"] . "库存不足";
 				return jsonrule($result);
@@ -1989,6 +2020,13 @@ class OrderController extends GetUserController
 				$v["orderid"] = $orderid;
 				$r = db("products")->field("name,stock_control,qty,auto_setup")->where("id", $v["productid"])->find();
 				$pid = $v["productid"];
+				if (!$r) {
+					throw new \RuntimeException("产品不存在");
+				}
+				if ($reserveStock && !empty($r["stock_control"]) && db("products")->where("id", $pid)->where("stock_control", 1)
+					->where("qty", ">=", $qtys)->setDec("qty", $qtys) !== 1) {
+					throw new \RuntimeException("产品" . $r["name"] . "库存不足");
+				}
 				$rule = \App\Support\ThinkDbBridge::name("products")->field("host,password,type")->where("id", $pid)->find();
 				$current_rule = json_decode($rule["host"], true);
 				$host_rule = $current_rule["rule"];
@@ -2273,8 +2311,11 @@ class OrderController extends GetUserController
 		if (!$validate->check($params)) {
 			return jsonrule($validate->getError(), 400);
 		}
-		$res = \App\Support\ThinkDbBridge::name("orders")->field("notes,uid")->where("id", $id)->find();
-		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->update(["notes" => $params["notes"]]);
+		$res = \App\Support\ThinkDbBridge::name("orders")->field("notes,uid")->where("id", $id)->where("delete_time", 0)->find();
+		if (!$res) {
+			return jsonrule(["status" => 400, "msg" => lang("订单不存在")]);
+		}
+		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->where("delete_time", 0)->update(["notes" => $params["notes"]]);
 		active_log(sprintf($this->lang["Order_admin_notes"], $id, $res["notes"], $params["notes"]), $res["uid"]);
 		active_log(sprintf($this->lang["Order_admin_notes"], $id, $res["notes"], $params["notes"]), $res["uid"], "", 2);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "notes" => $params["notes"]]);
@@ -2362,16 +2403,19 @@ class OrderController extends GetUserController
 	{
 		$params = $this->request->param();
 		$id = intval($params["id"]);
-		$orderss = \App\Support\ThinkDbBridge::name("orders")->field("uid,status,update_time")->where("id", $id)->find();
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$orderss = \App\Support\ThinkDbBridge::name("orders")->field("uid,status,update_time")->where("id", $id)->where("delete_time", 0)->find();
+		if (!$orderss) {
+			return jsonrule(["status" => 400, "msg" => lang("订单不存在")]);
 		}
 		$status = $params["status"];
 		$st = config("order_status");
 		if (!isset(config("order_status")[$status])) {
 			return jsonrule(["status" => 400, "msg" => lang("订单状态错误")]);
 		}
-		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->update(["status" => $status, "update_time" => time()]);
+		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->where("delete_time", 0)->update(["status" => $status, "update_time" => time()]);
 		active_log(sprintf($this->lang["Order_admin_ordersttaus"], $id, $orderss["uid"], $st[$status]["name"]), $orderss["uid"]);
 		active_log(sprintf($this->lang["Order_admin_ordersttaus"], $id, $orderss["uid"], $st[$status]["name"]), $orderss["uid"], "", 2);
 		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);

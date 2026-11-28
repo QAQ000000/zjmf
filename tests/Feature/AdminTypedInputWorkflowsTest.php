@@ -73,6 +73,19 @@ class AdminTypedInputWorkflowsTest extends TestCase
         $this->assertSame(100.0, (float) DB::table('clients')->where('id', 8)->value('credit'));
     }
 
+    public function test_manual_adjustments_reject_nonpositive_amounts_and_missing_customers_without_a_ledger_entry(): void
+    {
+        foreach (['/admin/credit', '/admin/credit/reduce'] as $path) {
+            foreach ([[7, '-3'], [7, '0'], [99, '3'], [7, ['3']]] as [$uid, $amount]) {
+                $this->withSession(['ADMIN_ID' => 1])->postJson($path, ['uid' => $uid, 'amount' => $amount])
+                    ->assertOk()->assertJsonPath('status', 400);
+            }
+        }
+
+        $this->assertEquals(100, DB::table('clients')->find(7)->credit);
+        $this->assertSame(0, DB::table('credit')->count());
+    }
+
     public function test_credit_limit_save_and_partial_zero_update_preserve_omitted_dates(): void
     {
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/credit_limit', [
@@ -98,6 +111,30 @@ class AdminTypedInputWorkflowsTest extends TestCase
         $this->assertSame(1, $entry['handle_id']);
         $this->assertSame('Change Credit Limit', $entry['type']);
         $this->assertSame(250.0, (float) DB::table('clients')->where('id', 8)->value('credit_limit'));
+    }
+
+    public function test_credit_limit_rejects_out_of_range_generation_days_without_updating_other_fields(): void
+    {
+        foreach (['POST', 'PUT'] as $method) {
+            foreach ([-1, 32, 'invalid', 1.5, ['1']] as $day) {
+                $this->withSession(['ADMIN_ID' => 1])->json($method, '/admin/credit_limit', [
+                    'uid' => 7, 'credit_limit' => 500, 'bill_generation_date' => $day,
+                ])->assertOk()->assertJsonPath('status', 400);
+            }
+        }
+
+        $client = DB::table('clients')->find(7);
+        $this->assertEquals(250, $client->credit_limit);
+        $this->assertSame(5, (int) $client->bill_generation_date);
+        $this->assertSame(0, DB::table('credit_limit')->count());
+
+        foreach (['01' => 1, '31' => 31, '0' => 0] as $input => $day) {
+            $this->putJson('/admin/credit_limit', ['uid' => 7, 'bill_generation_date' => (string) $input])
+                ->assertOk()->assertJsonPath('status', 200);
+            $updated = DB::table('clients')->find(7);
+            $this->assertSame($day, (int) $updated->bill_generation_date);
+            $this->assertSame($client->bill_repayment_period, $updated->bill_repayment_period);
+        }
     }
 
     public function test_customer_remark_save_and_update_parse_flags_and_keep_the_admin_from_session(): void
