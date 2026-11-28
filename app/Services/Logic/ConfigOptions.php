@@ -679,15 +679,14 @@ class ConfigOptions
 	public function getLinkAgeList($req)
 	{
 		$cid = intval($req->cid);
-		$all_linkage = \App\Support\ThinkDbBridge::name("product_config_options")->where("id = " . $cid . " and linkage_pid = 0");
+		$all_linkage = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->where("linkage_pid", 0);
 		if ($req->sub_id) {
 			$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $req->sub_id)->value("linkage_level");
 			if ($sub_data) {
 				$sub_data_arr = explode("-", $sub_data);
 				unset($sub_data_arr[0]);
 				$config_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("id", $sub_data_arr)->whereOr("linkage_pid", "in", $sub_data_arr)->column("config_id");
-				$focus_query = "id in (" . implode(",", $config_id) . ")";
-				$all_linkage->whereOr($focus_query);
+				$all_linkage->whereOr("id", "in", $config_id);
 			}
 		}
 		$all_linkage = $all_linkage->select()->toArray();
@@ -795,15 +794,14 @@ class ConfigOptions
 		if (!isset($param["sub_id"])) {
 			$param["sub_id"] = $this->webGetSubId($req);
 		}
-		$all_linkage = \App\Support\ThinkDbBridge::name("product_config_options")->where("id = " . $cid . " and linkage_pid = 0");
+		$all_linkage = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->where("linkage_pid", 0);
 		$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $param["sub_id"])->value("linkage_level");
 		if ($sub_data) {
 			$sub_data = explode("-", $sub_data);
 			unset($sub_data[0]);
 			$config_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("id", $sub_data)->whereOr("linkage_top_pid", "in", $sub_data)->column("config_id");
 			if (!!array_unique($config_id)) {
-				$focus_query = "id in (" . implode(",", array_unique($config_id)) . ")";
-				$all_linkage->whereOr($focus_query);
+				$all_linkage->whereOr("id", "in", array_unique($config_id));
 			}
 		}
 		$all_linkage = $all_linkage->select()->toArray();

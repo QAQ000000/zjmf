@@ -174,6 +174,12 @@ class Validate
         return filter_var($value, FILTER_VALIDATE_EMAIL) !== false;
     }
 
+    public static function isMobile(mixed $value): bool
+    {
+        // Match the mobile rule shipped with the original ThinkPHP validator.
+        return is_scalar($value) && preg_match('/^1[3-9][0-9]\d{8}$/', (string) $value) === 1;
+    }
+
     public static function isNumber(mixed $value): bool
     {
         return is_numeric($value);

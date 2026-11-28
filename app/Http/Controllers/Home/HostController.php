@@ -1841,7 +1841,7 @@ class HostController extends CommonController
 			$tranfer_info = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->where("email", $tranfer_name)->find();
 		} else {
 			if (\think\facade\Validate::isMobile($tranfer_name)) {
-				$tranfer_info = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->where("phonenumber LIKE '%{$tranfer_name}' ")->find();
+				$tranfer_info = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->where("phonenumber", "like", "%" . $tranfer_name)->find();
 			}
 		}
 		if (empty($tranfer_info)) {

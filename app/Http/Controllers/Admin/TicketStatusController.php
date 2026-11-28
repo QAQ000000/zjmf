@@ -34,7 +34,7 @@ class TicketStatusController extends AdminBaseController
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
 		$title = trim($params["title"]);
-		$exist = \App\Support\ThinkDbBridge::name("ticket_status")->where("title")->find();
+		$exist = \App\Support\ThinkDbBridge::name("ticket_status")->where("title", $title)->find();
 		if (!empty($exist)) {
 			$result["status"] = 200;
 			$result["msg"] = "该状态已存在";
