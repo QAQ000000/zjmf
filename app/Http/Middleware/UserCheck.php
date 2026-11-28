@@ -41,8 +41,6 @@ class UserCheck extends Check
             return $next($request);
         }
 
-        $request->uid = 0;
-        $request->uname = '';
         $request->attributes->set('uid', 0);
         $request->attributes->set('uname', '');
 

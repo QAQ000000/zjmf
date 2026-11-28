@@ -35,7 +35,7 @@ class OrderController extends CommonController
 		$pay_time = strtotime($data["paid_time"]) ?? "";
 		$payment = $data["payment"] ?? "AliPay";
 		$IncoiceInfo = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->where("delete_time", 0)->find();
-		request()->uid = $IncoiceInfo["uid"];
+		request()->attributes->set("uid", $IncoiceInfo["uid"]);
 		if (empty($IncoiceInfo)) {
 			\think\facade\Log::info("错误的支付invoice_id is empty:" . json_encode($IncoiceInfo));
 			return false;

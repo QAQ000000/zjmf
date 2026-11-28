@@ -221,7 +221,7 @@ var node=str.slice(-2,-1);   //截取地址栏信息得到文件名
 	 * @param array $data
 	 * @return string
 	 */
-	private function _getReturnData($data = [], $class_action_Name)
+	private function _getReturnData($data, $class_action_Name)
 	{
 		$html = "";
 		if (!is_array($data) || count($data) < 1) {
@@ -238,7 +238,7 @@ var node=str.slice(-2,-1);   //截取地址栏信息得到文件名
 	 * @param array $data
 	 * @return string
 	 */
-	private function _getParamData($data = [], $class_action_Name)
+	private function _getParamData($data, $class_action_Name)
 	{
 		$html = "";
 		if (!is_array($data) || count($data) < 1) {
@@ -255,7 +255,7 @@ var node=str.slice(-2,-1);   //截取地址栏信息得到文件名
 	 * @param array $data
 	 * @return string
 	 */
-	private function _getBasiceData($data = [], $class_action_Name)
+	private function _getBasiceData($data, $class_action_Name)
 	{
 		$html = "";
 		if (!is_array($data) || count($data) < 1) {
@@ -272,7 +272,7 @@ var node=str.slice(-2,-1);   //截取地址栏信息得到文件名
 	 * @param array $data
 	 * @return string
 	 */
-	private function _getCodeData($data = [], $class_action_Name)
+	private function _getCodeData($data, $class_action_Name)
 	{
 		$html = "";
 		if (!is_array($data) || count($data) < 1) {

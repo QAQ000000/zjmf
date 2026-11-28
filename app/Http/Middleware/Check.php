@@ -64,12 +64,6 @@ class Check
         $request->attributes->set('contactid', $res['contactid'] ?? 0);
         $request->attributes->set('uname', $res['username']);
         $request->attributes->set('is_api', (int) ($res['is_api'] ?? 0));
-
-        // Legacy controllers access $request->uid directly
-        $request->uid = $res['id'];
-        $request->contactid = $res['contactid'] ?? 0;
-        $request->uname = $res['username'];
-        $request->is_api = (int) ($res['is_api'] ?? 0);
     }
 
     public function checkToken(Request|\think\Request $request): array
