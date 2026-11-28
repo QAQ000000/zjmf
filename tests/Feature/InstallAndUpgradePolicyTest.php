@@ -6,6 +6,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class InstallAndUpgradePolicyTest extends TestCase
@@ -157,6 +158,50 @@ class InstallAndUpgradePolicyTest extends TestCase
         ]);
         $this->assertSame(1, $secondExit);
         $this->assertNull(DB::table('user')->where('user_login', 'secondadmin')->first());
+    }
+
+    #[DataProvider('partialInstallerSchemas')]
+    public function test_zjmf_install_refuses_partial_schema_and_preserves_existing_data(
+        string $prefix,
+        string $tableName,
+        bool $force
+    ): void {
+        if ($force) {
+            file_put_contents($this->lockFile, 'existing installation');
+        } elseif (file_exists($this->lockFile)) {
+            unlink($this->lockFile);
+        }
+
+        DB::connection()->setTablePrefix($prefix);
+        Schema::create($tableName, function (Blueprint $table) {
+            $table->string('marker');
+        });
+        DB::table($tableName)->insert(['marker' => 'keep this row']);
+
+        $this->artisan('zjmf:install', [
+            '--force' => $force,
+            '--password' => 'UnusedPassword123!',
+            '--no-interaction' => true,
+        ])
+            ->expectsOutputToContain("Refusing to import baseline SQL: table '{$prefix}{$tableName}' already exists")
+            ->assertFailed();
+
+        $this->assertSame([$prefix . $tableName], Schema::getTableListing('main', schemaQualified: false));
+        $this->assertSame('keep this row', DB::table($tableName)->value('marker'));
+        if ($force) {
+            $this->assertSame('existing installation', file_get_contents($this->lockFile));
+        } else {
+            $this->assertFileDoesNotExist($this->lockFile);
+        }
+    }
+
+    public static function partialInstallerSchemas(): array
+    {
+        return [
+            'only non-core table' => ['shd_', 'accounts', false],
+            'configuration only with --force' => ['tenant_', 'configuration', true],
+            'user only with no prefix' => ['', 'user', false],
+        ];
     }
 
     private function createInstallerSchema(): void

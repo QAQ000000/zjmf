@@ -89,6 +89,7 @@ chmod -R 775 storage bootstrap/cache
     ```bash
     /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:install --admin=admin --password='YourStrongPassword' --site-name='Your Company' --domain='https://your-domain'
     ```
+  - 如果当前表前缀下已有表，但缺少 `configuration` 或 `user`，安装命令会拒绝导入。请先恢复缺失表，或改用空库。即使指定 `--force` 也会执行这个检查。
   - 后续版本升级统一通过 **Git 发布代码 + `composer install --no-dev --optimize-autoloader` + `php artisan migrate --force` + `php artisan queue:restart`** 完成。
 
 - **旧库单引号默认值修复**由 `zjmf:repair-legacy-fields` 执行。需要修复时，先在使用相同表前缀的 MySQL 数据库副本执行并核对结果。命令只处理当前连接、应用表前缀和默认值恰为一个单引号的列，保留列类型、空值属性、排序规则与注释。日志表仅修复列默认值，其余匹配列同时清理值恰为一个单引号的数据。管理员登录不再运行此维护操作。

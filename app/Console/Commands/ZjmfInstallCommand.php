@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Support\ThinkDbBridge;
 use Illuminate\Console\Command;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -83,12 +84,22 @@ class ZjmfInstallCommand extends Command
         return self::SUCCESS;
     }
 
-    private function importBaselineSchemaIfEmpty($connection): bool
+    private function importBaselineSchemaIfEmpty(Connection $connection): bool
     {
         if (Schema::hasTable('configuration') && Schema::hasTable('user')) {
             $this->line('Core ZJMF tables already exist; skipping baseline SQL import.');
 
             return true;
+        }
+
+        $prefix = $connection->getTablePrefix();
+        $schema = $connection->getSchemaBuilder();
+        foreach ($schema->getTableListing($schema->getCurrentSchemaName(), schemaQualified: false) as $table) {
+            if (str_starts_with(strtolower($table), strtolower($prefix))) {
+                $this->error("Refusing to import baseline SQL: table '{$table}' already exists, but core ZJMF tables are missing. Restore the missing tables or use an empty target.");
+
+                return false;
+            }
         }
 
         if ($connection->getDriverName() !== 'mysql') {
@@ -111,9 +122,14 @@ class ZjmfInstallCommand extends Command
             return false;
         }
 
-        $prefix = $connection->getTablePrefix();
-        if ($prefix !== '' && $prefix !== 'shd_') {
+        if ($prefix !== 'shd_') {
             $sql = str_replace('`shd_', "`{$prefix}", $sql);
+            // Some legacy statements name their target table without backticks.
+            $sql = preg_replace_callback(
+                '/^((?:ALTER TABLE|UPDATE|INSERT INTO|DELETE FROM)\h+)shd_([a-z0-9_]+)\b/im',
+                static fn (array $match) => $match[1] . "`{$prefix}{$match[2]}`",
+                $sql
+            );
         }
 
         $this->info('Importing baseline ZJMF schema into empty MySQL database...');
