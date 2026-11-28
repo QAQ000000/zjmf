@@ -39,17 +39,19 @@ class SystemController extends AdminBaseController
 	{
 		$version = getZjmfVersion();
 		$upgrade_system_logic = new \app\common\logic\UpgradeSystem();
-		$last_version = $upgrade_system_logic->getHistoryVersion();
+		$history = $upgrade_system_logic->getHistoryVersion();
 		$str = "";
-		if (version_compare($last_version["last"], $version, ">=")) {
-			$arr = $upgrade_system_logic->diffVersion($last_version["last"], $version);
-			$arr = array_reverse($arr);
-			array_shift($arr);
-			$str = file_get_contents($this->auth_url . "/upgrade/{$last_version["last"]}.php");
-			if ($arr) {
-				$str .= "<h1>历史更新</h1>";
-				foreach ($arr as $v) {
-					$str .= file_get_contents($this->auth_url . "/upgrade/{$v}.php");
+		if (isset($history["last"]) && is_string($version) && version_compare($history["last"], $version, ">=")) {
+			$versions = array_reverse($upgrade_system_logic->diffVersion($history["last"], $version));
+			if ($versions) {
+				array_shift($versions);
+				$str = $upgrade_system_logic->getVersionContent($history["last"]) ?? "";
+				$older_content = "";
+				foreach ($versions as $older_version) {
+					$older_content .= $upgrade_system_logic->getVersionContent($older_version) ?? "";
+				}
+				if ($older_content !== "") {
+					$str .= "<h1>历史更新</h1>" . $older_content;
 				}
 			}
 		}
@@ -144,16 +146,12 @@ class SystemController extends AdminBaseController
 		}
 		$upgrade_system_logic = new \app\common\logic\UpgradeSystem();
 		$last_version = $upgrade_system_logic->getLastVersion();
-		// getLastVersion() 成功时返回版本号字符串，失败时返回 ['status'=>400,...] 数组，
-		// 原实现无条件下标访问，接口不可达时会 "Cannot access offset of type string on string"。
-		if (is_array($last_version) && ($last_version["status"] ?? 0) == 400) {
-			$last_version = "未检测到最新版本";
-			$last_version_check = "no_response";
-		} elseif (is_array($last_version)) {
+		$last_version_check = "";
+		if (is_array($last_version)) {
 			$last_version = "未检测到最新版本";
 			$last_version_check = "no_response";
 		}
-		$data = ["last_version" => $last_version, "last_version_check" => $last_version_check ?: "", "license_type" => $getEdition];
+		$data = ["last_version" => $last_version, "last_version_check" => $last_version_check, "license_type" => $getEdition];
 		return jsonrule(["status" => 200, "data" => $data]);
 	}
 	/**

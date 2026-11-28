@@ -100,9 +100,6 @@ Route::get("common/product_config_options", [App\Http\Controllers\Admin\CommonCo
 Route::get("common/sale_list", [App\Http\Controllers\Admin\CommonController::class, 'saleList']);
 Route::get("common/get_upstream_ticket_department_list", [App\Http\Controllers\Admin\CommonController::class, 'getUpstreamTicketDepartmentList']);
 Route::post("order/getTotal", [App\Http\Controllers\Admin\OrderController::class, 'getTotal']);
-Route::any("test", [App\Http\Controllers\Admin\TestController::class, 'index']);
-Route::any("testview", [App\Http\Controllers\Admin\TestController::class, 'testview']);
-Route::any("test2", [App\Http\Controllers\Admin\TestController::class, 'test2']);
 Route::post("async_sms_message", [App\Http\Controllers\Admin\PublicController::class, 'asyncSmsMessage']);
 Route::post("async_email_message", [App\Http\Controllers\Admin\PublicController::class, 'asyncEmailMessage']);
 Route::post("async_system_message", [App\Http\Controllers\Admin\PublicController::class, 'asyncSystemMessage']);

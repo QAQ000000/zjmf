@@ -367,8 +367,6 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("cart/add_promo", [App\Http\Controllers\Home\CartController::class, 'addPromoToShop']);
     Route::post("cart/remove_promo", [App\Http\Controllers\Home\CartController::class, 'removePromoToShop']);
     Route::post("cart/remove_product", [App\Http\Controllers\Home\CartController::class, 'removeProduct']);
-    Route::get("cart/shop", [App\Http\Controllers\Home\TestController::class, 'cartPage']);
-    // Route::get("/cart/check_promo_code", [App\Http\Controllers\Home\TestController::class, 'checkPromoCode']);
     Route::get("cart/check_page", [App\Http\Controllers\Home\CartController::class, 'checkoutPage']);
     Route::get("cart/prolist", [App\Http\Controllers\Home\CartController::class, 'proList']);
     Route::get("news/list", [App\Http\Controllers\Home\NewsController::class, 'getList']);
@@ -415,8 +413,6 @@ Route::middleware(['user.check'])->group(function () {
 Route::get("verify", [App\Http\Controllers\Home\LoginController::class, 'verify']);
 Route::get("aff/{identy?}", [App\Http\Controllers\Home\LoginController::class, 'aff']);
 Route::get("provision/custom/content", [App\Http\Controllers\Home\ProvisionController::class, 'getClientAreaContent']);
-Route::any("demots", [App\Http\Controllers\Home\TestController::class, 'demo_ts']);
-// Route::any("shell", [App\Http\Controllers\Home\TestController::class, 'shell_scipt']);
 Route::get("{html}", [App\Http\Controllers\Home\ViewController::class, 'index']);
 Route::get("{html}/{html2}", [App\Http\Controllers\Home\ViewController::class, 'index']);
 Route::get("{html}/{html2}/{html3}", [App\Http\Controllers\Home\ViewController::class, 'index']);
