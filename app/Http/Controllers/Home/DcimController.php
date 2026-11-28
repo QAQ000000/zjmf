@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\HostUpstreamBinding;
+
 /**
  * @title 前台对接DCIM管理
  * @description 接口说明：前台产品功能及接口
@@ -76,7 +78,9 @@ class DcimController extends CommonController
 		$id = input("post.id", 0, "intval");
 		$fid = input("post.fid", 0, "intval");
 		$uid = $request->uid;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid,a.serverid,a.bwlimit,b.api_type,b.zjmf_api_id,b.upstream_price_type,b.upstream_price_value,b.name as productname,a.domain,a.dedicatedip")->leftJoin("products b", "a.productid=b.id")->where("a.uid", $uid)->where("a.id", $id)->whereIn("a.domainstatus", ["Active", "Suspended"])->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid,a.serverid,a.bwlimit,b.upstream_price_type,b.upstream_price_value,b.name as productname,a.domain,a.dedicatedip")->leftJoin("products b", "a.productid=b.id")->where("a.uid", $uid)->where("a.id", $id)->whereIn("a.domainstatus", ["Active", "Suspended"]);
+		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -162,7 +166,10 @@ class DcimController extends CommonController
 	{
 		$id = input("post.id", 0, "intval");
 		$uid = $request->uid;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid,a.serverid,a.reinstall_info,b.type,b.api_type,b.zjmf_api_id,b.upstream_price_type,b.upstream_price_value,b.config_option1,c.reinstall_times,c.buy_times,c.reinstall_price,c.auth")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->whereIn("b.type", "dcim,dcimcloud")->where("a.domainstatus", "Active")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid,a.serverid,a.reinstall_info,b.upstream_price_type,b.upstream_price_value,c.reinstall_times,c.buy_times,c.reinstall_price,c.auth")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("a.domainstatus", "Active");
+		HostUpstreamBinding::where($query, "a", "b", "type", ["dcim", "dcimcloud"]);
+		HostUpstreamBinding::project($query, "a", "b", ["type", "api_type", "zjmf_api_id", "config_option1"]);
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -247,7 +254,10 @@ class DcimController extends CommonController
 	{
 		$id = input("post.id", 0, "intval");
 		$uid = $request->uid;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.serverid,a.reinstall_info,a.dcimid,b.type,b.api_type,b.zjmf_api_id,b.upstream_price_type,b.upstream_price_value,b.config_option1,c.reinstall_times,c.buy_times,c.reinstall_price,c.auth")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->whereIn("b.type", "dcim,dcimcloud")->whereIn("a.domainstatus", ["Active"])->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.serverid,a.reinstall_info,a.dcimid,b.upstream_price_type,b.upstream_price_value,c.reinstall_times,c.buy_times,c.reinstall_price,c.auth")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->whereIn("a.domainstatus", ["Active"]);
+		HostUpstreamBinding::where($query, "a", "b", "type", ["dcim", "dcimcloud"]);
+		HostUpstreamBinding::project($query, "a", "b", ["type", "api_type", "zjmf_api_id", "config_option1"]);
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -565,7 +575,9 @@ class DcimController extends CommonController
 	{
 		$uid = $request->uid;
 		$id = input("get.id", 0, "intval");
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.domainstatus")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("b.type", "dcim")->where("domainstatus", "Active")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.domainstatus")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -619,7 +631,10 @@ class DcimController extends CommonController
 		$id = $params["id"];
 		$uid = $request->uid;
 		$data = ["crack_password" => $params["password"], "other_user" => intval($params["other_user"]), "user" => $params["user"] ?? "", "action" => $params["action"] ?? ""];
-		$product = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.show_last_act_message,a.uid,b.config_option1,b.api_type,b.zjmf_api_id,b.password,a.productid")->leftJoin("products b", "a.productid=b.id")->where("b.type", "dcim")->where("a.id", $id)->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.show_last_act_message,a.uid,b.password,a.productid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		HostUpstreamBinding::project($query, "a", "b", ["config_option1", "api_type", "zjmf_api_id"]);
+		$product = $query->find();
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -665,7 +680,9 @@ class DcimController extends CommonController
 	{
 		$id = input("get.id");
 		$uid = $request->uid;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("b.type", "dcim")->whereIn("domainstatus", "Active,Suspended")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->whereIn("domainstatus", "Active,Suspended");
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -696,7 +713,9 @@ class DcimController extends CommonController
 	{
 		$id = input("post.id");
 		$uid = $request->uid;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("b.type", "dcim")->where("domainstatus", "Active")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -721,7 +740,9 @@ class DcimController extends CommonController
 	{
 		$id = input("post.id");
 		$uid = $request->uid;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("b.type", "dcim")->where("domainstatus", "Active")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -749,7 +770,10 @@ class DcimController extends CommonController
 	{
 		$uid = $request->uid;
 		$id = input("post.id");
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,c.hostname,c.username,c.password,c.secure,c.port,b.api_type,b.zjmf_api_id")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.uid", $uid)->whereIn("a.id", $id)->where("b.type", "dcim")->where("a.domainstatus", "Active")->select()->toArray();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,c.hostname,c.username,c.password,c.secure,c.port")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.uid", $uid)->whereIn("a.id", $id)->where("a.domainstatus", "Active");
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
+		$host = $query->select()->toArray();
 		$result["data"] = [];
 		if (!empty($host)) {
 			$data = [];
@@ -838,7 +862,9 @@ class DcimController extends CommonController
 		$id = input("post.id");
 		$uid = $request->uid;
 		$params = input("post.");
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("b.type", "dcim")->where("domainstatus", "Active")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -881,7 +907,9 @@ class DcimController extends CommonController
 		$id = input("post.id");
 		$restart = input("post.restart", 0, "intval");
 		$uid = $request->uid;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("b.type", "dcim")->where("domainstatus", "Active")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -940,7 +968,9 @@ class DcimController extends CommonController
 	{
 		$uid = $request->uid;
 		$id = input("post.id");
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,c.hostname,c.username,c.password,c.secure,c.port")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.uid", $uid)->whereIn("a.id", $id)->where("b.type", "dcim")->where("a.dcimid", ">", 0)->where("a.domainstatus", "Active")->select()->toArray();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,c.hostname,c.username,c.password,c.secure,c.port")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.uid", $uid)->whereIn("a.id", $id)->where("a.dcimid", ">", 0)->where("a.domainstatus", "Active");
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		$host = $query->select()->toArray();
 		$result["data"] = [];
 		if (!empty($host)) {
 			$data = [];
@@ -979,7 +1009,9 @@ class DcimController extends CommonController
 	{
 		$id = input("get.id");
 		$uid = $request->uid;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("b.type", "dcim")->where("domainstatus", "Active")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1003,7 +1035,10 @@ class DcimController extends CommonController
 	{
 		$id = input("post.id");
 		$uid = $request->uid;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate,a.dcimid,b.api_type,b.zjmf_api_id")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("b.type", "dcim")->where("domainstatus", "Active")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate,a.dcimid")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
+		$host = $query->find();
 		if (empty($host) || empty($host["dcimid"])) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");

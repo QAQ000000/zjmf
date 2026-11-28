@@ -361,15 +361,17 @@ class Invoices
 			return $payment;
 		}
 
-		$host = $payment["host"];
-		$product = $payment["product"];
+		$host = HostUpstreamBinding::apply($payment["host"], $payment["product"]);
 		$hostId = $host["id"];
 		hook("invoice_paid", ["invoiceid" => $invoice_id]);
-		$isZjmf = in_array($product["api_type"], ["zjmf_api", "resource"], true);
-		if ($isZjmf) {
-			$upstream = zjmfCurl($product["zjmf_api_id"], "/host/renew", ["hostid" => $host["dcimid"], "billingcycles" => $host["billingcycle"]]);
+		$isZjmf = in_array($host["api_type"], ["zjmf_api", "resource"], true);
+		if ($isZjmf && (int) $host["dcimid"] > 0) {
+			$call = $host["api_type"] === "resource"
+				? static fn ($path, $data) => HostUpstreamBinding::resourceCall($host, $path, $data)
+				: static fn ($path, $data) => zjmfCurl($host["zjmf_api_id"], $path, $data);
+			$upstream = $call("/host/renew", ["hostid" => $host["dcimid"], "billingcycles" => $host["billingcycle"]]);
 			if (($upstream["status"] ?? null) == 200 && !empty($upstream["data"]["invoiceid"])) {
-				zjmfCurl($product["zjmf_api_id"], "/apply_credit", ["invoiceid" => $upstream["data"]["invoiceid"], "use_credit" => 1]);
+				$call("/apply_credit", ["invoiceid" => $upstream["data"]["invoiceid"], "use_credit" => 1]);
 			}
 		}
 		if ($host["domainstatus"] === "Suspended" && getConfig("cron_host_unsuspend")) {
@@ -433,6 +435,7 @@ class Invoices
 			if ($type == "host") {
 				$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.orderid,o.amount,a.productid,a.domainstatus,a.nextduedate,a.regdate,b.welcome_email,b.type,c.email,a.billingcycle,b.pay_type,b.api_type")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->join("orders o", "a.orderid=o.id")->where("a.id", $relid)->find();
 				if (!empty($host)) {
+					$host = HostUpstreamBinding::apply($host);
 					$pay_type = json_decode($host["pay_type"], true);
 					if ($host["billingcycle"] == "onetime" || $host["billingcycle"] == "free") {
 						\App\Support\ThinkDbBridge::name("host")->where("id", $host["id"])->update(["nextduedate" => 0, "nextinvoicedate" => 0, "regdate" => time()]);

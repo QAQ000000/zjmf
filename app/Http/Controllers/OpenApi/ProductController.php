@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Logic\ClientHostDetails;
+use App\Services\Logic\HostHeaderUpstream;
+use App\Services\Logic\HostUpstreamBinding;
 
 /**
  * @title 产品管理
@@ -104,7 +106,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 		if (!empty($where_search_area)) {
 			$count = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->where($where)->where($where_search_area)->count();
 			$max_page = ceil($count / $page);
-			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,p.api_type,p.zjmf_api_id")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,h.dcim_area,b.os server_os,p.name as productname,b.area,b.auth,p.type as product_type,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->where($where_search_area)->withAttr("assignedips", function ($value) {
+			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,h.dcim_area,b.os server_os,p.name as productname,b.area,b.auth,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->where($where_search_area)->withAttr("assignedips", function ($value) {
 				if (!empty($value)) {
 					return explode(",", $value);
 				} else {
@@ -116,7 +118,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 		} else {
 			$count = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->where($where)->count();
 			$max_page = ceil($count / $page);
-			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,p.api_type,p.zjmf_api_id")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,h.dcim_area,b.os server_os,p.name as productname,b.area,b.auth,p.type as product_type,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->withAttr("assignedips", function ($value) {
+			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,h.dcim_area,b.os server_os,p.name as productname,b.area,b.auth,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->withAttr("assignedips", function ($value) {
 				if (!empty($value)) {
 					return explode(",", $value);
 				} else {
@@ -126,6 +128,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 				return json_decode($value, true);
 			})->group("h.id")->page($page)->limit($limit);
 		}
+		HostUpstreamBinding::project($data, 'h', 'p', ['api_type', 'zjmf_api_id', 'product_type' => 'type']);
 		if ($orderby === "domainstatus") {
 			$data = $data->orderField("domainstatus", ["Suspended", "Active", "Pending"], $sort)->select()->toArray();
 		} else {
@@ -254,10 +257,14 @@ class ProductController extends \cmf\controller\HomeBaseController
 		if (empty($host_exists)) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
-		$product = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,h.id as host_id,h.uid,h.initiative_renew,h.productid,h.serverid,h.regdate,h.domain,h.payment,p.groupid,h.promoid,
+		$query = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,h.id as host_id,h.uid,h.initiative_renew,h.productid,h.serverid,h.regdate,h.domain,h.payment,p.groupid,h.promoid,
                 h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,
                 h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,p.id as pid,
-                h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.dcim_area,h.dcim_os,h.port,p.type,p.name as productname,p.pay_method as payment_type,p.config_options_upgrade,p.api_type,p.zjmf_api_id,p.upper_reaches_id,p.upstream_price_type,p.upstream_price_value,g.name as groupname,o.ordernum")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("product_groups g", "g.id=p.gid")->leftJoin("orders o", "o.id=h.orderid")->where("h.id", $host_id)->find();
+                h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.dcim_area,h.dcim_os,h.port,p.name as productname,p.pay_method as payment_type,p.config_options_upgrade,p.upstream_price_type,p.upstream_price_value,g.name as groupname,o.ordernum")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("product_groups g", "g.id=p.gid")->leftJoin("orders o", "o.id=h.orderid")->where("h.id", $host_id)->where("h.uid", $uid);
+		$product = HostUpstreamBinding::project($query, 'h', 'p', ['type', 'api_type', 'zjmf_api_id', 'upper_reaches_id'])->find();
+		if (!$product) {
+			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+		}
 		$grou = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $product["groupid"])->find();
 		$product["group"] = $grou;
 		$domainstatus_config = config("domainstatus");
@@ -284,18 +291,17 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$cv["value"] = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $cv["id"])->where("relid", $host_id)->value("value") ?? "";
 		}
 		$returndata["custom_field_data"] = $custom_field_data ?? [];
-		$upstream_data = [];
-		if ($product["api_type"] == "zjmf_api") {
-			$returndata["product"]["serverid"] = $returndata["product"]["zjmf_api_id"];
-			$upstream_data = zjmfCurl($product["zjmf_api_id"], "/host/header", ["host_id" => $product["dcimid"]], 30, "GET");
-			if ($upstream_data["status"] == 200) {
-				$upstream_data = $upstream_data["data"];
-			} else {
-				$upstream_data = [];
+		if (in_array($product["api_type"], ["zjmf_api", "resource"], true)) {
+			if ($product["api_type"] === "zjmf_api") {
+				$returndata["product"]["serverid"] = $product["zjmf_api_id"];
 			}
-			$returndata["dcim"]["flowpacket"] = $upstream_data["dcim"]["flowpacket"] ?: [];
-			$returndata["product"]["bwlimit"] = \intval($upstream_data["product"]["bwlimit"]);
-			$returndata["product"]["bwusage"] = \floatval($upstream_data["product"]["bwusage"]);
+			$upstream = $product["api_type"] === "zjmf_api" ? HostHeaderUpstream::zjmf($product) : HostHeaderUpstream::resource($product);
+			if (!ClientHostDetails::stillOwned((int) $host_id, (int) $uid)) {
+				return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+			}
+			$returndata["dcim"]["flowpacket"] = HostHeaderUpstream::arraySection($upstream["dcim"]["flowpacket"] ?? null);
+			$usage = HostHeaderUpstream::arraySection($upstream["product"] ?? null) + ($upstream["host_data"] ?? []);
+			$returndata["product"] = array_replace($returndata["product"], HostHeaderUpstream::usage($usage));
 		} elseif ($product["api_type"] == "manual") {
 			$upper_reaches = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $product["upper_reaches_id"])->find();
 			$returndata["manual"] = ["id" => $product["upper_reaches_id"], "name" => $upper_reaches["name"]];

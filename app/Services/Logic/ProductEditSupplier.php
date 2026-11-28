@@ -6,9 +6,15 @@ use App\Support\ThinkDbBridge;
 
 class ProductEditSupplier
 {
-    private const RESOURCE_DRIVERS = ['normal', 'zjmf_api'];
+    public const NORMAL = 'normal';
+    public const ZJMF_API = 'zjmf_api';
+    public const MANUAL = 'manual';
+    public const WHMCS = 'whmcs';
+    public const RESOURCE = 'resource';
 
-    private const ORDINARY_DRIVERS = ['normal', 'manual', 'whmcs', 'zjmf_api'];
+    private const RESOURCE_DRIVERS = [self::NORMAL, self::ZJMF_API];
+
+    private const ORDINARY_DRIVERS = [self::NORMAL, self::MANUAL, self::WHMCS, self::ZJMF_API];
 
     /** @return array{api_type: string, upper_reaches_id: int, check_local_server: bool} */
     public static function resolve(array $input, bool $resource): array

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Services\Logic\HostUpstreamBinding;
 class HostController
 {
 	/**
@@ -224,6 +225,10 @@ class HostController
 		$target = \App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("stream_info", $host["stream_info"]);
 		if ($isCreate) {
 			$target->where("domainstatus", "Pending")->where("dcimid", $host["dcimid"]);
+			if ($params["domainstatus"] === "Active") {
+				$host = HostUpstreamBinding::apply($host);
+				$update += HostUpstreamBinding::snapshot($host);
+			}
 		}
 		$r = $update ? $target->update($update) : 0;
 		if ($isCreate) {
@@ -234,8 +239,7 @@ class HostController
 			$data_i = [];
 			$data_i["host_id"] = $params["id"];
 			$data_i["active_type_param"] = [$params["id"], ""];
-			$products = \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->find();
-			$server_groups = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $products["server_group"] ?? 0)->find();
+			$server_groups = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $host["server_group"] ?? 0)->find();
 			$servers = \App\Support\ThinkDbBridge::name("servers")->where("id", $host["serverid"])->find();
 			if ($params["domainstatus"] == "Active" && $host["domainstatus"] == "Pending") {
 				$message_template_type = array_column(config("message_template_type"), "id", "name");

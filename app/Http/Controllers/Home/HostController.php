@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Home;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostModuleDetails;
 use App\Services\Logic\HostHeaderUpstream;
+use App\Services\Logic\HostUpstreamBinding;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -156,7 +157,7 @@ class HostController extends CommonController
 		if (!empty($where_search_area)) {
 			$count = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->where($where)->where($where_search_area)->count();
 			$max_page = ceil($count / $page);
-			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,p.api_type,p.zjmf_api_id")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,b.os server_os,p.name as productname,p.type as product_type,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->where($where_search_area)->withAttr("assignedips", function ($value) {
+			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,b.os server_os,p.name as productname,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->where($where_search_area)->withAttr("assignedips", function ($value) {
 				if (!empty($value)) {
 					return explode(",", $value);
 				} else {
@@ -168,7 +169,7 @@ class HostController extends CommonController
 		} else {
 			$count = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->where($where)->count();
 			$max_page = ceil($count / $page);
-			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,p.api_type,p.zjmf_api_id")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,b.os server_os,p.name as productname,p.type as product_type,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->withAttr("assignedips", function ($value) {
+			$data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid")->field("h.id,h.domain,h.initiative_renew,h.domainstatus,h.regdate,h.dedicatedip,h.assignedips,h.nextduedate,h.remark  notes,h.nextinvoicedate,h.firstpaymentamount,h.amount,h.billingcycle,h.os,h.os_url,h.dcimid,h.dcim_os,b.os server_os,p.name as productname,p.id as pid,p.pay_type")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("dcim_servers b", "h.serverid=b.serverid")->where($where)->withAttr("assignedips", function ($value) {
 				if (!empty($value)) {
 					return explode(",", $value);
 				} else {
@@ -178,6 +179,7 @@ class HostController extends CommonController
 				return json_decode($value, true);
 			})->group("h.id")->page($page)->limit($limit);
 		}
+		HostUpstreamBinding::project($data, 'h', 'p', ['api_type', 'zjmf_api_id', 'product_type' => 'type']);
 		if ($orderby === "domainstatus") {
 			$data = $data->orderField("domainstatus", ["Suspended", "Active", "Pending"], $sort)->select()->toArray();
 		} else {
@@ -671,10 +673,11 @@ class HostController extends CommonController
 		if (!$host_id || !ClientHostDetails::canView($request)) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
-		$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,h.id as host_id,h.uid,h.initiative_renew,h.productid,h.serverid,h.regdate,h.domain,h.payment,p.groupid,h.promoid,
+		$query = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,h.id as host_id,h.uid,h.initiative_renew,h.productid,h.serverid,h.regdate,h.domain,h.payment,p.groupid,h.promoid,
                 h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,
                 h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,p.id as pid,
-                h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.dcim_area,h.dcim_os,h.port,p.type,p.name as productname,p.pay_method as payment_type,p.config_options_upgrade,p.api_type,p.zjmf_api_id,p.upper_reaches_id,p.upstream_price_type,p.upstream_price_value,g.name as groupname,o.ordernum")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("product_groups g", "g.id=p.gid")->leftJoin("orders o", "o.id=h.orderid")->where("h.id", $host_id)->where("h.uid", $uid)->find();
+                h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.dcim_area,h.dcim_os,h.port,p.name as productname,p.pay_method as payment_type,p.config_options_upgrade,p.upstream_price_type,p.upstream_price_value,g.name as groupname,o.ordernum")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("product_groups g", "g.id=p.gid")->leftJoin("orders o", "o.id=h.orderid")->where("h.id", $host_id)->where("h.uid", $uid);
+		$host_data = HostUpstreamBinding::project($query, 'h', 'p', ['type', 'api_type', 'zjmf_api_id', 'upper_reaches_id'])->find();
 		if (!$host_data) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -689,9 +692,13 @@ class HostController extends CommonController
 		$returndata["config_options"] = $configuration["options"];
 		$returndata["custom_field_data"] = $details->customFields($host_data["productid"], $host_id);
 		$upstream_data = [];
-		if ($host_data["api_type"] == "zjmf_api") {
-			$returndata["host_data"]["serverid"] = $returndata["host_data"]["zjmf_api_id"];
-			$upstream_data = HostHeaderUpstream::zjmf($host_data);
+		if (in_array($host_data["api_type"], ["zjmf_api", "resource"], true)) {
+			if ($host_data["api_type"] === "zjmf_api") {
+				$returndata["host_data"]["serverid"] = $host_data["zjmf_api_id"];
+			}
+			$upstream_data = $host_data["api_type"] === "zjmf_api"
+				? HostHeaderUpstream::zjmf($host_data)
+				: HostHeaderUpstream::resource($host_data);
 			if (!ClientHostDetails::stillOwned($host_id, $uid)) {
 				return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 			}
@@ -846,6 +853,8 @@ class HostController extends CommonController
 			$returndata["host_data"]["serverid"] = null;
 			$upstream = HostHeaderUpstream::zjmf($host);
 			$returndata["module_chart"] = ($upstream["module_chart"] ?? null) ?: [];
+		} elseif ($host["api_type"] === "resource") {
+			$returndata["module_chart"] = HostHeaderUpstream::resource($host)["module_chart"] ?? [];
 		} elseif ($host["domainstatus"] === "Active") {
 			if ($host["type"] === "dcimcloud") {
 				$returndata["module_chart"] = (new \app\common\logic\DcimCloud())->chart($host["dcimid"], $hostId);
@@ -894,9 +903,11 @@ class HostController extends CommonController
 		$returndata["control_view"]["module_power_status"] = false;
 		$returndata["control_view"]["reinstall_random_port"] = false;
 		$upstream_data = [];
-		if ($api_type == "zjmf_api") {
-			$returndata["host_data"]["serverid"] = null;
-			$upstream_data = HostHeaderUpstream::zjmf($host);
+		if (in_array($api_type, ["zjmf_api", "resource"], true)) {
+			if ($api_type === "zjmf_api") {
+				$returndata["host_data"]["serverid"] = null;
+			}
+			$upstream_data = $api_type === "zjmf_api" ? HostHeaderUpstream::zjmf($host) : HostHeaderUpstream::resource($host);
 			$returndata["module_button"]["control"] = ($upstream_data["module_button"]["control"] ?? null) ?: [];
 			$returndata["module_button"]["console"] = ($upstream_data["module_button"]["console"] ?? null) ?: [];
 			$returndata["module_client_area"] = ($upstream_data["module_client_area"] ?? null) ?: [];
@@ -943,7 +954,7 @@ class HostController extends CommonController
 				}
 			}
 		}
-		if ($api_type == "zjmf_api") {
+		if (in_array($api_type, ["zjmf_api", "resource"], true)) {
 			$returndata["control_view"]["show_traffic_usage"] = !empty($upstream_data["host_data"]["show_traffic_usage"]);
 		} elseif ($api_type == "manual") {
 			$returndata["control_view"]["show_traffic_usage"] = false;
@@ -1003,8 +1014,8 @@ class HostController extends CommonController
 		$config_option1 = $host["config_option1"];
 		$returndata["dcim"]["flowpacket"] = [];
 		$returndata["dcim"]["flow_packet_use_list"] = [];
-		if ($api_type == "zjmf_api") {
-			$upstream_data = HostHeaderUpstream::zjmf($host);
+		if (in_array($api_type, ["zjmf_api", "resource"], true)) {
+			$upstream_data = $api_type === "zjmf_api" ? HostHeaderUpstream::zjmf($host) : HostHeaderUpstream::resource($host);
 			$packets = $upstream_data["dcim"]["flowpacket"] ?? [];
 			if (is_array($packets)) {
 				foreach ($packets as $key => $packet) {
@@ -1287,16 +1298,14 @@ class HostController extends CommonController
 		$modules = new ClientHostModuleDetails();
 		$upstream_data = [];
 		if ($host_data["type"] != "ssl") {
-			if ($host_data["api_type"] == "zjmf_api" || ($host_data["api_type"] == "resource" && function_exists("resourceCurl"))) {
+			if (in_array($host_data["api_type"], ["zjmf_api", "resource"], true)) {
 				$zjmf = $host_data["api_type"] == "zjmf_api";
 				$nat = $zjmf && (bool) $request->nat;
 				if ($zjmf) {
 					$returndata["host_data"]["serverid"] = $host_data["zjmf_api_id"];
 					$upstream_data = HostHeaderUpstream::zjmf($host_data, $nat);
 				} else {
-					$upstream_data = HostHeaderUpstream::read(static fn () => resourceCurl(
-						$host_data["productid"], "/host/header", ["host_id" => $host_data["dcimid"]], 30, "GET"
-					));
+					$upstream_data = HostHeaderUpstream::resource($host_data);
 				}
 				if (!ClientHostDetails::stillOwned($host_id, $uid)) {
 					return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
@@ -1309,7 +1318,9 @@ class HostController extends CommonController
 						)
 					);
 				}
-				$returndata = array_replace($returndata, HostHeaderUpstream::moduleSections($upstream_data, $zjmf));
+				if ($zjmf || $upstream_data !== []) {
+					$returndata = array_replace($returndata, HostHeaderUpstream::moduleSections($upstream_data, $zjmf));
+				}
 				if ($nat) {
 					return $finish($returndata);
 				}
@@ -1470,9 +1481,8 @@ class HostController extends CommonController
 		$data_config_id = array_column($sub, "id");
 		$senior->aloneCheckConf($host_data["productid"], $configoption, $os_config_option_id, $data_config_id);
 		if ($host_data["api_type"] == "whmcs") {
-			$os_res = whmcsCurlPost($host_id, "os");
-			if ($os_res["os"]) {
-				$whmcs_os = $os_res["os"];
+			$whmcs_os = HostHeaderUpstream::whmcsOs($host_id);
+			if ($whmcs_os !== []) {
 				foreach ($whmcs_os as &$v1) {
 					if (!empty($v1["group_name"])) {
 						$v1["option_name"] = $v1["id"] . "|" . $v1["group_name"] . "^" . $v1["name"];
@@ -2608,7 +2618,10 @@ class HostController extends CommonController
 	{
 		$id = input("get.id");
 		$uid = $request->uid;
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate,a.serverid,a.dcimid,b.type,b.api_type,b.zjmf_api_id,b.config_option1")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->whereIn("domainstatus", "Active,Suspended")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.regdate,a.serverid,a.dcimid")
+			->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")
+			->where("a.uid", $uid)->where("a.id", $id)->whereIn("domainstatus", "Active,Suspended");
+		$host = HostUpstreamBinding::project($query, 'a', 'b', ['type', 'api_type', 'zjmf_api_id', 'config_option1'])->find();
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -2626,6 +2639,10 @@ class HostController extends CommonController
 			$post_data["start"] = $start;
 			$post_data["end"] = $end;
 			$result = zjmfCurl($host["zjmf_api_id"], "/host/trafficusage", $post_data, 30, "GET");
+		} elseif ($host["api_type"] === "resource") {
+			$result = HostUpstreamBinding::resourceCall(HostUpstreamBinding::apply($host), "/host/trafficusage", [
+				"id" => $host["dcimid"], "start" => $start, "end" => $end,
+			], 30, "GET");
 		} else {
 			if ($host["type"] == "dcim") {
 				$dcim = new \app\common\logic\Dcim();
@@ -2839,9 +2856,13 @@ class HostController extends CommonController
 		$returndata["reinstall_random_port"] = false;
 		$modules = new ClientHostModuleDetails();
 		$upstream_data = [];
-		if ($host_data["api_type"] == "zjmf_api") {
-			$returndata["host_data"]["serverid"] = $returndata["host_data"]["zjmf_api_id"];
-			$upstream_data = HostHeaderUpstream::zjmf($host_data);
+		if (in_array($host_data["api_type"], ["zjmf_api", "resource"], true)) {
+			if ($host_data["api_type"] === "zjmf_api") {
+				$returndata["host_data"]["serverid"] = $host_data["zjmf_api_id"];
+				$upstream_data = HostHeaderUpstream::zjmf($host_data);
+			} else {
+				$upstream_data = HostHeaderUpstream::resource(["id" => $host_id] + $host_data);
+			}
 			if (!ClientHostDetails::stillOwned($host_id, $uid)) {
 				return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 			}
@@ -2856,7 +2877,7 @@ class HostController extends CommonController
 				$returndata["reinstall_random_port"] = (new \App\Services\Logic\DcimCloud())->supportReinstallRandomPort($host_id);
 			}
 		}
-		if ($host_data["api_type"] == "zjmf_api") {
+		if (in_array($host_data["api_type"], ["zjmf_api", "resource"], true)) {
 			$returndata["host_data"]["show_traffic_usage"] = (bool) ($upstream_data["host_data"]["show_traffic_usage"] ?? false);
 		} elseif ($host_data["api_type"] == "manual") {
 			$returndata["host_data"]["show_traffic_usage"] = false;
@@ -2885,7 +2906,7 @@ class HostController extends CommonController
 		$returndata["download_data"] = $details->downloads($productid, $domainstatus, true);
 		$returndata["dcim"]["flowpacket"] = [];
 		$returndata["dcim"]["flow_packet_use_list"] = [];
-		if ($host_data["api_type"] == "zjmf_api") {
+		if (in_array($host_data["api_type"], ["zjmf_api", "resource"], true)) {
 			$returndata["dcim"]["flowpacket"] = HostHeaderUpstream::flowPackets($upstream_data["dcim"]["flowpacket"] ?? null, $host_data);
 			$returndata["host_data"] = array_replace($returndata["host_data"], HostHeaderUpstream::usage($upstream_data["host_data"] ?? []));
 			$returndata["dcim"]["flow_packet_use_list"] = HostHeaderUpstream::arraySection($upstream_data["dcim"]["flow_packet_use_list"] ?? null);

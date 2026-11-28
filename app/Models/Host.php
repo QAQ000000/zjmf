@@ -2,15 +2,20 @@
 
 namespace App\Models;
 
+use App\Services\Logic\HostUpstreamBinding;
+
 class Host extends \think\Model
 {
     protected $table = 'host';
 	public function getProvisionParams($hostid = 0)
 	{
-		$data = \App\Support\ThinkDbBridge::name("host")->field("a.id hostid,a.productid,a.uid,a.serverid,a.regdate,a.domain,a.payment,a.amount,a.billingcycle,
+		$query = \App\Support\ThinkDbBridge::name("host")->field("a.id hostid,a.productid,a.uid,a.serverid,a.regdate,a.domain,a.payment,a.amount,a.billingcycle,
 					a.nextduedate,a.nextinvoicedate,a.termination_date,a.domainstatus,a.username,a.password host_password,a.notes,a.promoid,
-					a.suspendreason,a.overideautosuspend,a.overidesuspenduntil,a.dedicatedip,a.assignedips,a.dcimid,a.dcim_os,a.os,b.type,b.gid,b.name,b.description,b.hidden,b.show_domain_options,b.welcome_email,b.stock_control,b.qty,b.pay_type,b.allow_qty,b.auto_setup,b.server_group,b.config_option1,b.config_option2,b.config_option3,b.config_option4,b.config_option5,b.config_option6,b.config_option7,b.config_option8,b.config_option9,b.config_option10,b.config_option11,b.config_option12,b.config_option13,b.config_option14,b.config_option15,b.config_option16,b.config_option17,b.config_option18,b.config_option19,b.config_option20,b.config_option21,b.config_option22,b.config_option23,b.config_option24,b.config_options_upgrade,b.retired,b.is_featured,b.api_type,b.location_version,b.upstream_version,b.upstream_price_type,b.upstream_price_value,b.zjmf_api_id,b.upstream_pid,c.ip_address server_ip,
-					c.hostname server_host,c.username server_username,c.password server_password,c.accesshash,c.secure,c.port,c.type module_type")->alias("a")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.id", $hostid)->find();
+					a.suspendreason,a.overideautosuspend,a.overidesuspenduntil,a.dedicatedip,a.assignedips,a.dcimid,a.dcim_os,a.os,b.gid,b.name,b.description,b.hidden,b.show_domain_options,b.welcome_email,b.stock_control,b.qty,b.pay_type,b.allow_qty,b.auto_setup,b.config_option2,b.config_option3,b.config_option4,b.config_option5,b.config_option6,b.config_option7,b.config_option8,b.config_option9,b.config_option10,b.config_option11,b.config_option12,b.config_option13,b.config_option14,b.config_option15,b.config_option16,b.config_option17,b.config_option18,b.config_option19,b.config_option20,b.config_option21,b.config_option22,b.config_option23,b.config_option24,b.config_options_upgrade,b.retired,b.is_featured,b.location_version,b.upstream_price_type,b.upstream_price_value,c.ip_address server_ip,
+					c.hostname server_host,c.username server_username,c.password server_password,c.accesshash,c.secure,c.port,c.type module_type")->alias("a")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.id", $hostid);
+		$data = HostUpstreamBinding::project($query, 'a', 'b', [
+			'type', 'server_group', 'config_option1', 'api_type', 'upstream_version', 'zjmf_api_id', 'upstream_pid',
+		])->find();
 		if (empty($data)) {
 			return [];
 		}
@@ -93,10 +98,8 @@ class Host extends \think\Model
 	}
 	public function isZjmfApi($host_id)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.api_type")->leftJoin("products b", "a.productid=b.id")->where("a.id", $host_id)->find();
-		if ($host["api_type"] == "zjmf_api" || $host["api_type"] == "resource") {
-			return true;
-		}
-		return false;
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->where("a.id", $host_id);
+		$host = HostUpstreamBinding::project($query, 'a', 'b', ['api_type'])->find();
+		return in_array($host["api_type"] ?? null, ["zjmf_api", "resource"], true);
 	}
 }

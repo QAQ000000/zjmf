@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Cache;
 
 class Upgrade
 {
+	public const INCOMPATIBLE_PRODUCT_BINDING = "目标产品与当前实例的供应商或模块绑定不兼容";
+
 	public $lang;
 	public function initialize()
 	{
@@ -872,19 +874,26 @@ class Upgrade
 			$uid = $upgrade["uid"];
 			$is_config = false;
 			$is_upstream_product = false;
+			$currentProduct = ThinkDbBridge::name("products")->where("id", $tmp["productid"])->find();
+			$binding = HostUpstreamBinding::apply($tmp, $currentProduct);
 			if ($upgrade["type"] == "product") {
 				$new_pid = $upgrade["new_value"];
 				$old_pid = $upgrade["original_value"];
 				$new_billingcycle = $upgrade["new_cycle"];
 				$new_amount = $upgrade["new_recurring_amount"];
 				$host_data = ["productid" => $new_pid, "billingcycle" => $new_billingcycle, "amount" => $new_amount];
-				$new_product = \App\Support\ThinkDbBridge::name("products")->where("id", $new_pid)->find();
-				if (!$new_product) {
+				$new_product = ThinkDbBridge::name("products")->where("id", $new_pid)->lock()->find();
+				if ((int) $tmp["productid"] !== (int) $old_pid || !$new_product
+					|| !self::canChangeProductBinding($binding, $new_product)) {
 					return false;
 				}
-				if ($new_product["api_type"] == "zjmf_api" && $new_product["upstream_pid"] > 0) {
-					$is_upstream_product = true;
-				}
+				// Keep the original routing active until the module acknowledges the change.
+				$host_data += HostUpstreamBinding::snapshot($binding);
+				$driver = HostUpstreamBinding::driver($new_product["api_type"] ?? null);
+				$is_upstream_product = in_array($driver, ["zjmf_api", "resource"], true);
+				$params["target_upstream_binding"] = ["id" => (int) $new_pid, "productid" => (int) $new_pid]
+					+ array_intersect_key($new_product, HostUpstreamBinding::FIELDS);
+				$params["source_upstream_binding"] = HostUpstreamBinding::identity($binding);
 				$vserverid = \App\Support\ThinkDbBridge::name("customfields")->alias("a")->leftJoin("customfieldsvalues b", "a.id = b.fieldid")->where("a.type", "product")->where("a.relid", $old_pid)->where("a.fieldname", "vserverid")->where("b.relid", $hid)->value("b.value");
 				$params["customfields"]["vserverid"] = intval($vserverid);
 				$pay_type = json_decode($new_product["pay_type"], true);
@@ -988,8 +997,7 @@ class Upgrade
 			} else {
 				\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update(["promoid" => 0]);
 			}
-			$currentType = ThinkDbBridge::name("products")->where("id", $new_pid ?? $tmp["productid"])->value("api_type");
-			$source = $currentType === "zjmf_api" ? 400 : 300;
+			$source = in_array($binding["api_type"], ["zjmf_api", "resource"], true) ? 400 : 300;
 			$operation = [
 				"host_id" => (int) $hid, "paid_operation_id" => $upgradeId,
 				"active_type_param" => [$params, (int) $is_config, (int) $is_upstream_product],
@@ -1032,6 +1040,36 @@ class Upgrade
 				return ["status" => 400, "msg" => "升降级模块参数无效"];
 			}
 			[$params, $isConfig, $isUpstreamProduct] = $arguments;
+			$target = null;
+			$sourceBinding = null;
+			if ($upgrade["type"] === "product") {
+				$host = HostUpstreamBinding::forHost($hostId);
+				if (!$host || (int) $host["productid"] !== (int) $upgrade["new_value"]) {
+					return ["status" => 400, "msg" => self::INCOMPATIBLE_PRODUCT_BINDING];
+				}
+				$sourceBinding = HostUpstreamBinding::identity($host);
+				if (($params["source_upstream_binding"] ?? $sourceBinding) !== $sourceBinding) {
+					return ["status" => 400, "msg" => self::INCOMPATIBLE_PRODUCT_BINDING];
+				}
+				$target = $params["target_upstream_binding"] ?? null;
+				if ($target === null) {
+					// An older pending operation has no captured target. Verify it against its original plan.
+					$target = ThinkDbBridge::name("products")->where("id", $upgrade["new_value"])->find();
+					$source = ThinkDbBridge::name("products")->where("id", $upgrade["original_value"])->find();
+					if (!$source || !$target || !self::canChangeProductBinding(array_replace($host, array_intersect_key($source, HostUpstreamBinding::FIELDS)), $target)) {
+						return ["status" => 400, "msg" => self::INCOMPATIBLE_PRODUCT_BINDING];
+					}
+				}
+				if (!is_array($target) || (int) ($target["id"] ?? 0) !== (int) $upgrade["new_value"]
+					|| !self::canChangeProductBinding($host, $target)) {
+					return ["status" => 400, "msg" => self::INCOMPATIBLE_PRODUCT_BINDING];
+				}
+				$isUpstreamProduct = (int) in_array(HostUpstreamBinding::driver($target["api_type"] ?? null), ["zjmf_api", "resource"], true);
+				$params["target_upstream_binding"] = ["id" => (int) $target["id"], "productid" => (int) $target["id"]]
+					+ array_intersect_key($target, HostUpstreamBinding::FIELDS);
+				$params["source_upstream_binding"] = $sourceBinding;
+				$arguments = [$params, $isConfig, $isUpstreamProduct];
+			}
 			$module = app(Host::class);
 			$module->is_admin = $isAdmin;
 			try {
@@ -1042,7 +1080,22 @@ class Upgrade
 			}
 			$completed = ($result["status"] ?? 400) == 200;
 			if ($completed) {
-				ThinkDbBridge::name("upgrades")->where("id", $upgradeId)->update(["status" => "Completed"]);
+				$completed = ThinkDbBridge::transaction(function () use ($hostId, $target, $sourceBinding, $upgradeId): bool {
+					if ($target !== null) {
+						$current = ThinkDbBridge::name("host")->where("id", $hostId)->where("productid", $target["id"])->lock()->find();
+						if (!$current || HostUpstreamBinding::identity(HostUpstreamBinding::apply($current)) !== $sourceBinding) {
+							return false;
+						}
+						if ($snapshot = HostUpstreamBinding::snapshot($target)) {
+							ThinkDbBridge::name("host")->where("id", $hostId)->update($snapshot);
+						}
+					}
+					ThinkDbBridge::name("upgrades")->where("id", $upgradeId)->update(["status" => "Completed"]);
+					return true;
+				});
+				if (!$completed) {
+					$result = ["status" => 409, "msg" => "模块已完成，实例绑定已变更，请核对后处理"];
+				}
 			}
 			$map->saveMap([
 				"host_id" => $hostId, "paid_operation_id" => $upgradeId, "active_type_param" => $arguments,
@@ -1071,6 +1124,7 @@ class Upgrade
 			$lock->release();
 		}
 	}
+
 	public function allowUpgradeProducts($pid)
 	{
 		$pids = [];
@@ -1081,6 +1135,68 @@ class Upgrade
 			}
 		}
 		return $pids;
+	}
+
+	public static function canChangeProductBinding(array $host, array $target, bool $runModule = true): bool
+	{
+		$driver = HostUpstreamBinding::driver($host["api_type"] ?? null);
+		if ($driver !== HostUpstreamBinding::driver($target["api_type"] ?? null)) {
+			return false;
+		}
+
+		$sourceSupplier = (int) ($host["zjmf_api_id"] ?? 0);
+		$sameSupplier = $sourceSupplier > 0 && $sourceSupplier === (int) ($target["zjmf_api_id"] ?? 0);
+		$sourceSku = (int) ($host["upstream_pid"] ?? 0);
+		$targetSku = (int) ($target["upstream_pid"] ?? 0);
+		$remoteId = (int) ($host["dcimid"] ?? 0);
+		return match ($driver) {
+			"normal" => self::usesSameLocalModule($host, $target),
+			"manual" => !$runModule && (int) ($host["upper_reaches_id"] ?? 0) === (int) ($target["upper_reaches_id"] ?? 0),
+			"whmcs" => !$runModule && $sameSupplier && $sourceSku === $targetSku,
+			"zjmf_api" => $sameSupplier && $targetSku > 0 && ($runModule ? $remoteId > 0 : $sourceSku === $targetSku),
+			"resource" => self::canChangeResourceBinding($host, $target, $runModule, $sameSupplier),
+			default => false,
+		};
+	}
+
+	private static function usesSameLocalModule(array $host, array $target): bool
+	{
+		$sourceGroup = (int) ($host["server_group"] ?? 0);
+		$targetGroup = (int) ($target["server_group"] ?? 0);
+		if ($sourceGroup === 0 || $targetGroup === 0) {
+			return $sourceGroup === $targetGroup;
+		}
+		if ($sourceGroup !== $targetGroup && (!empty($host["serverid"]) || !empty($host["dcimid"]))) {
+			return false;
+		}
+
+		$sourceKind = $host["type"] ?? "";
+		$targetKind = $target["type"] ?? "";
+		$sourceIsDcim = in_array($sourceKind, ["dcim", "dcimcloud"], true);
+		$targetIsDcim = in_array($targetKind, ["dcim", "dcimcloud"], true);
+		if (($sourceIsDcim || $targetIsDcim) && $sourceKind !== $targetKind) {
+			return false;
+		}
+		if (($host["server_type"] ?? "") !== ($target["server_type"] ?? "")) {
+			return false;
+		}
+		return $sourceKind !== "dcim" || ($host["config_option1"] ?? "") === ($target["config_option1"] ?? "");
+	}
+
+	private static function canChangeResourceBinding(array $host, array $target, bool $runModule, bool $sameSupplier): bool
+	{
+		$sameProduct = (int) ($host["productid"] ?? 0) === (int) ($target["id"] ?? 0);
+		if (!$sameSupplier && !$sameProduct) {
+			return false;
+		}
+		foreach (["zjmf_api_id", "resource_pid", "upstream_pid", "server_group"] as $field) {
+			$sameRouting = (int) ($host[$field] ?? 0) === (int) ($target[$field] ?? 0);
+			if ((!$runModule || !$sameSupplier) && !$sameRouting) {
+				return false;
+			}
+		}
+		$targetSku = (int) ($target["upstream_pid"] ?? 0) ?: (int) ($target["resource_pid"] ?? 0);
+		return !$runModule || ((int) ($host["dcimid"] ?? 0) > 0 && $targetSku > 0 && function_exists("resourceCurl"));
 	}
 	public function getProductUpgradeConfig($hid, $pid, $billingcycle, $currencyid)
 	{
@@ -1341,6 +1457,10 @@ class Upgrade
 		}
 		if (!in_array($new_pid, $this->allowUpgradeProducts($old_pid))) {
 			return ["status" => 400, "msg" => lang("PRODUCT_OUT_OF_OLD_PRODUCT_UPGRADE")];
+		}
+		$binding = HostUpstreamBinding::forHost((int) $hid);
+		if (!$binding || (int) $binding["productid"] !== (int) $old_pid || !self::canChangeProductBinding($binding, $new_product)) {
+			return ["status" => 400, "msg" => self::INCOMPATIBLE_PRODUCT_BINDING];
 		}
 		if ($new_stock_control && $new_stock_qty <= 0 && $old_pid != $new_pid) {
 			return ["status" => 400, "msg" => lang("PRODUCT_OUT_OF_STOCK")];

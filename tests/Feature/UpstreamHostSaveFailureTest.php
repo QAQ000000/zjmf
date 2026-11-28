@@ -107,6 +107,29 @@ class UpstreamHostSaveFailureTest extends TestCase
         }
     }
 
+    public function test_admin_service_save_rejects_a_cross_supplier_product_change_before_upstream_rebinding(): void
+    {
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->createTables();
+        DB::table('user')->insert(['id' => 1]);
+        DB::table('products')->insert([
+            ['id' => 11, 'type' => 'dcimcloud', 'api_type' => 'zjmf_api', 'zjmf_api_id' => 73, 'upstream_pid' => 21],
+            ['id' => 12, 'type' => 'dcimcloud', 'api_type' => 'zjmf_api', 'zjmf_api_id' => 74, 'upstream_pid' => 21],
+        ]);
+        DB::table('host')->insert(['id' => 41, 'uid' => 7, 'productid' => 11, 'dcimid' => 800, 'stream_info' => '{}']);
+        $original = (array) DB::table('host')->find(41);
+        $controller = (new \ReflectionClass(ClientsServicesController::class))->newInstanceWithoutConstructor();
+        $this->app->instance(ClientsServicesController::class, $controller);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/clients_services/info', [
+            'hostid' => 41, 'productid' => 12, 'dcimid' => 900,
+        ])->assertOk()->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', \App\Services\Logic\Upgrade::INCOMPATIBLE_PRODUCT_BINDING);
+
+        $this->assertSame($original, (array) DB::table('host')->find(41));
+    }
+
     private function createTables(): void
     {
         Schema::create('host', function (Blueprint $table) {

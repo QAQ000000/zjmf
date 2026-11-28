@@ -117,6 +117,27 @@ class ProductUpgradeCheckoutCompatibilityTest extends TestCase
         $this->assertDatabaseHas('invoice_items', ['invoice_id' => $invoiceId, 'type' => 'promo', 'amount' => '-1.50']);
     }
 
+    public function test_openapi_checkout_rechecks_the_instance_binding_before_creating_an_invoice(): void
+    {
+        $this->authenticateClient();
+        DB::table('host')->where('id', 41)->update([
+            'dcimid' => 81, 'binding_api_type' => 'zjmf_api',
+            'binding_zjmf_api_id' => 11, 'binding_upstream_pid' => 901,
+        ]);
+        DB::table('products')->where('id', 20)->update(['api_type' => 'zjmf_api', 'zjmf_api_id' => 11, 'upstream_pid' => 902]);
+        $this->postJson(self::QUOTE, ['product_id' => 20, 'billingcycle' => 'onetime', 'currencyid' => 1])
+            ->assertOk()->assertJsonPath('status', 200);
+
+        DB::table('products')->where('id', 20)->update(['zjmf_api_id' => 12]);
+        $this->postJson(self::QUOTE.'/checkout', ['payment' => 'balance'])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', Upgrade::INCOMPATIBLE_PRODUCT_BINDING);
+
+        $this->assertDatabaseEmpty('orders');
+        $this->assertDatabaseEmpty('invoices');
+        $this->assertDatabaseEmpty('upgrades');
+        $this->assertDatabaseHas('host', ['id' => 41, 'productid' => 10, 'dcimid' => 81, 'binding_zjmf_api_id' => 11]);
+    }
+
     public function test_home_checkout_uses_the_currency_selected_before_preview(): void
     {
         $this->authenticateClient();
@@ -231,7 +252,7 @@ class ProductUpgradeCheckoutCompatibilityTest extends TestCase
             $table->string('description')->default('');
             $table->string('pay_type');
             $table->string('api_type')->default('normal');
-            foreach (['stock_control', 'qty', 'upstream_pid'] as $column) {
+            foreach (['stock_control', 'qty', 'zjmf_api_id', 'upstream_pid'] as $column) {
                 $table->integer($column)->default(0);
             }
         });
@@ -241,12 +262,14 @@ class ProductUpgradeCheckoutCompatibilityTest extends TestCase
         });
         Schema::create('host', function (Blueprint $table) {
             $table->id();
-            foreach (['uid', 'productid', 'regdate', 'nextduedate', 'promoid', 'flag'] as $column) {
+            foreach (['uid', 'productid', 'regdate', 'nextduedate', 'promoid', 'flag', 'dcimid',
+                'binding_zjmf_api_id', 'binding_upstream_pid'] as $column) {
                 $table->integer($column)->default(0);
             }
             $table->string('domain')->default('product-fixture.invalid');
             $table->string('billingcycle');
             $table->string('domainstatus');
+            $table->string('binding_api_type')->default('');
             $table->decimal('firstpaymentamount', 10, 2)->default(0);
             $table->decimal('amount', 10, 2)->default(0);
         });

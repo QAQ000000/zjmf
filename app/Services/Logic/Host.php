@@ -41,6 +41,10 @@ class Host
 			if (!$host) {
 				return ["status" => 406, "msg" => lang("ID_ERROR")];
 			}
+			$host = HostUpstreamBinding::apply($host);
+			if (!HostDriverCapabilities::allows($host, "create")) {
+				return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+			}
 			return $this->createWithModule($id, $ip, $host);
 		} finally {
 			$createLock->release();
@@ -48,6 +52,7 @@ class Host
 	}
 	private function createWithModule($id, $ip, array $host)
 	{
+		$binding = HostUpstreamBinding::snapshot($host);
 		$provision = app(Provision::class);
 		$provision->is_admin = $this->is_admin;
 		$hook_data = $provision->getParams($id);
@@ -87,7 +92,7 @@ class Host
 				if ($module_res2["status"] == 200) {
 					if (!empty($module_res2["hostid"])) {
 						$update["dcimid"] = $module_res2["hostid"];
-						\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+						\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update + $binding);
 					}
 					if (!empty($module_res2["invoiceid"])) {
 						$post_data = [];
@@ -102,7 +107,7 @@ class Host
 							$module_res["status"] = 200;
 							$hostid = $module_res["data"]["hostid"][0];
 							$update["dcimid"] = $hostid;
-							\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+							\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update + $binding);
 						} elseif ($module_res["status"] == 200) {
 							$module_res["status"] = 400;
 						}
@@ -141,7 +146,7 @@ class Host
 							if ($module_res["status"] == 200) {
 								if (!empty($module_res["data"]["hostid"][0])) {
 									$update["dcimid"] = $module_res["data"]["hostid"][0];
-									\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+									\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update + $binding);
 								}
 								$post_data = [];
 								$post_data["invoiceid"] = $module_res["data"]["invoiceid"];
@@ -156,7 +161,7 @@ class Host
 									$module_res["status"] = 200;
 									$hostid = $module_res["data"]["hostid"][0];
 									$update["dcimid"] = $hostid;
-									\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+									\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update + $binding);
 								} else {
 									$credit_limit = ["invoiceid" => $invoiceid, "use_credit_limit" => 1, "enough" => 0, "downstream_url" => $downstream_url, "downstream_token" => $token, "downstream_id" => $id];
 									$module_res = zjmfCurl($host["zjmf_api_id"], "/apply_credit_limit", $credit_limit);
@@ -164,7 +169,7 @@ class Host
 										$module_res["status"] = 200;
 										$hostid = $module_res["data"]["hostid"][0];
 										$update["dcimid"] = $hostid;
-										\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+										\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update + $binding);
 									} else {
 										$credit_unuse = ["invoiceid" => $invoiceid, "use_credit" => 0];
 										$now_msg = $module_res["msg"];
@@ -180,7 +185,7 @@ class Host
 								$module_res["status"] = 200;
 								$hostid = $module_res["data"]["hostid"][0];
 								$update["dcimid"] = $hostid;
-								\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+								\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update + $binding);
 							}
 						}
 					}
@@ -189,7 +194,7 @@ class Host
 					if (!empty($module_res2["hostid"]) && $module_res2["domainstatus"] == "Active") {
 						$update["dcimid"] = $module_res2["hostid"];
 						$update["domainstatus"] = $module_res2["domainstatus"];
-						\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+						\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update + $binding);
 						$module_res["status"] == 200;
 					}
 				}
@@ -199,9 +204,8 @@ class Host
 			}
 		} elseif ($host["api_type"] == "resource") {
 			$module_res = ["status" => 400, "msg" => "资源池接口不可用"];
-			$pid = $host["productid"];
 			$hostid = 0;
-			if (function_exists("resourceHostCreate")) {
+			if (function_exists("resourceHostCreate") && HostUpstreamBinding::resourceMatchesProduct($host)) {
 				$response = resourceHostCreate($id);
 				if (is_array($response)) {
 					$module_res = $response + ["status" => 400, "msg" => "开通失败"];
@@ -209,41 +213,40 @@ class Host
 				$hostid = is_numeric($module_res["hostid"] ?? null) ? (int) $module_res["hostid"] : 0;
 				if ($hostid > 0 && ($module_res["domainstatus"] ?? null) === "Active") {
 					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("domainstatus", $host["domainstatus"])
-						->where("dcimid", $host["dcimid"])->update(["dcimid" => $hostid, "domainstatus" => "Active"]);
+						->where("dcimid", $host["dcimid"])->update(["dcimid" => $hostid, "domainstatus" => "Active"] + $binding);
 				}
 				if ($module_res["status"] == 400) {
 					$module_res["msg"] = "资源池：" . (is_string($module_res["msg"]) ? $module_res["msg"] : "开通失败");
 				}
 			}
-		} else {
-			if (!empty($host["server_group"])) {
-				if ($host["type"] == "dcim") {
-					$dcim = new Dcim();
-					$dcim->is_admin = $this->is_admin;
-					$module_res = $dcim->createAccount($id);
-				} elseif ($host["type"] == "dcimcloud") {
-					$dcimcloud = app(DcimCloud::class);
-					$dcimcloud->is_admin = true;
-					$module_res = $dcimcloud->createAccount($id);
-					if (($module_res["retryable"] ?? false) === true) {
-						return $module_res;
-					}
-				} else {
-					$module_res = $provision->createAccount($id);
-				}
-			} else {
-				$module_res = ["status" => 200];
+		} elseif (HostDriverCapabilities::isLocalOnly($host, "create")) {
+			$module_res = ["status" => 200];
+		} elseif ($host["type"] == "dcim") {
+			$dcim = new Dcim();
+			$dcim->is_admin = $this->is_admin;
+			$module_res = $dcim->createAccount($id);
+		} elseif ($host["type"] == "dcimcloud") {
+			$dcimcloud = app(DcimCloud::class);
+			$dcimcloud->is_admin = true;
+			$module_res = $dcimcloud->createAccount($id);
+			if (($module_res["retryable"] ?? false) === true) {
+				return $module_res;
 			}
+		} else {
+			$module_res = $provision->createAccount($id);
 		}
 		if ($module_res["status"] == "success" || $module_res["status"] == 200) {
+			if ($binding) {
+				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("productid", $host["productid"])->update($binding);
+			}
 			hook("after_module_create", ["params" => $hook_data]);
 			$host1 = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port")->field("a.id,a.uid,a.productid,a.domainstatus,a.regdate,b.welcome_email,b.type,c.email,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.username,a.password,a.os,a.assignedips,a.create_time")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?? lang("MODULE_CREATE_SUCCESS");
-			if ($host["api_type"] == "resource" && $hostid > 0 && function_exists("resourceCurl")) {
+			if ($host["api_type"] == "resource" && $hostid > 0) {
 				$post_data = [];
 				$post_data["host_id"] = $hostid;
-				$module_res = resourceCurl($pid, "/host/header", $post_data, 30, "GET");
+				$module_res = HostUpstreamBinding::resourceCall($host, "/host/header", $post_data, 30, "GET");
 				$data = is_array($module_res) ? ($module_res["data"] ?? null) : null;
 				$detail = is_array($data) ? ($data["host_data"] ?? null) : null;
 				$cost = is_array($detail) ? ($detail["order_amount"] ?? null) : null;
@@ -269,8 +272,8 @@ class Host
 					$params["product_mainip"] .= $host1["port"] ? ":" . $host1["port"] : "";
 					$sms->sendSms($message_template_type[strtolower("Default_Product_Welcome")], $client["phone_code"] . $client["phonenumber"], $params, false, $host1["uid"]);
 				}
-				if ($host["type"] !== "dcimcloud" || empty($host["server_group"])) {
-					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["domainstatus" => "Active"]);
+				if (HostDriverCapabilities::isLocalOnly($host, "create") || $host["type"] !== "dcimcloud") {
+					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["domainstatus" => "Active"] + $binding);
 				}
 				if ($host["welcome_email"] > 0) {
 					$email = new Email();
@@ -327,6 +330,10 @@ class Host
 			$result["msg"] = "只有激活和暂停状态才能暂停";
 			return $result;
 		}
+		$host = HostUpstreamBinding::apply($host);
+		if (!HostDriverCapabilities::allows($host, "suspend")) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
 		$hook_data = $provision->getParams($id);
@@ -343,20 +350,20 @@ class Host
 				return $result;
 			}
 		}
-		if ($host["api_type"] == "zjmf_api") {
+		if (HostDriverCapabilities::isLocalOnly($host, "suspend")) {
+			$module_res = ["status" => 200];
+		} elseif ($host["api_type"] == "zjmf_api") {
 			$post_data["id"] = $host["dcimid"];
 			$post_data["func"] = "suspend";
 			$post_data["reason"] = $reason ?: "代理商暂停";
 			$post_data["is_api"] = 1;
 			$module_res = zjmfCurl($host["zjmf_api_id"], "/provision/default", $post_data);
 		} elseif ($host["api_type"] == "resource") {
-			if (function_exists("resourceCurl")) {
-				$post_data["id"] = $host["dcimid"];
-				$post_data["func"] = "suspend";
-				$post_data["reason"] = $reason ?: "代理商暂停";
-				$post_data["is_api"] = 1;
-				$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
-			}
+			$post_data["id"] = $host["dcimid"];
+			$post_data["func"] = "suspend";
+			$post_data["reason"] = $reason ?: "代理商暂停";
+			$post_data["is_api"] = 1;
+			$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 		} else {
 			if (!empty($host["server_group"])) {
 				if ($host["type"] == "dcim") {
@@ -369,9 +376,6 @@ class Host
 					$module_res = $dcimcloud->suspend($id, $reason_type);
 				} else {
 					$module_res = $provision->suspendAccount($id);
-					if (!empty($module_res["no_support_function"])) {
-						$module_res = ["status" => 200];
-					}
 				}
 			} else {
 				$module_res = ["status" => 200];
@@ -430,6 +434,10 @@ class Host
 				return $result;
 			}
 		}
+		$host = HostUpstreamBinding::apply($host);
+		if (!HostDriverCapabilities::allows($host, "unsuspend")) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
 		$hook_data = $provision->getParams($id);
@@ -446,18 +454,18 @@ class Host
 				return $result;
 			}
 		}
-		if ($host["api_type"] == "zjmf_api") {
+		if (HostDriverCapabilities::isLocalOnly($host, "unsuspend")) {
+			$module_res = ["status" => 200];
+		} elseif ($host["api_type"] == "zjmf_api") {
 			$post_data["id"] = $host["dcimid"];
 			$post_data["func"] = "unsuspend";
 			$post_data["is_api"] = 1;
 			$module_res = zjmfCurl($host["zjmf_api_id"], "/provision/default", $post_data);
 		} elseif ($host["api_type"] == "resource") {
-			if (function_exists("resourceCurl")) {
-				$post_data["id"] = $host["dcimid"];
-				$post_data["func"] = "unsuspend";
-				$post_data["is_api"] = 1;
-				$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
-			}
+			$post_data["id"] = $host["dcimid"];
+			$post_data["func"] = "unsuspend";
+			$post_data["is_api"] = 1;
+			$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 		} else {
 			if (!empty($host["server_group"])) {
 				if ($host["type"] == "dcim") {
@@ -470,9 +478,6 @@ class Host
 					$module_res = $dcimcloud->unsuspend($id);
 				} else {
 					$module_res = $provision->unsuspendAccount($id);
-					if ($module_res["no_support_function"] == true) {
-						$module_res = ["status" => 200];
-					}
 				}
 			} else {
 				$module_res = ["status" => 200];
@@ -524,6 +529,10 @@ class Host
 			$result["msg"] = "ID错误";
 			return $result;
 		}
+		$host = HostUpstreamBinding::apply($host);
+		if (!HostDriverCapabilities::allows($host, "terminate")) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
 		$hook_data = $provision->getParams($id);
@@ -544,25 +553,18 @@ class Host
 		if ($cron == "cron") {
 			$str = "原因:产品到期后未续费,自动删除";
 		}
-		if ($host["api_type"] == "zjmf_api") {
+		if (HostDriverCapabilities::isLocalOnly($host, "terminate")) {
+			$module_res = ["status" => 200];
+		} elseif ($host["api_type"] == "zjmf_api") {
 			$post_data["id"] = $host["dcimid"];
 			$post_data["type"] = "Immediate";
 			$post_data["reason"] = "立即删除";
 			$module_res = zjmfCurl($host["zjmf_api_id"], "/host/cancel", $post_data);
 		} elseif ($host["api_type"] == "resource") {
-			$module_res = ["status" => 400, "msg" => "资源池接口不可用"];
-			if (function_exists("resourceCurl")) {
-				$post_data["id"] = $host["dcimid"];
-				$post_data["type"] = "Immediate";
-				$post_data["reason"] = "立即删除";
-				$response = resourceCurl($host["productid"], "/host/cancel", $post_data);
-			if (is_array($response) && isset($response["status"])) {
-					$module_res = $response + ["msg" => "删除失败"];
-					if (!is_string($module_res["msg"])) {
-						$module_res["msg"] = "";
-					}
-				}
-			}
+			$post_data["id"] = $host["dcimid"];
+			$post_data["type"] = "Immediate";
+			$post_data["reason"] = "立即删除";
+			$module_res = HostUpstreamBinding::resourceCall($host, "/host/cancel", $post_data);
 		} else {
 			if (!empty($host["server_group"])) {
 				if ($host["type"] == "dcim") {
@@ -575,9 +577,6 @@ class Host
 					$module_res = $dcimcloud->terminate($id);
 				} else {
 					$module_res = $provision->terminateAccount($id);
-					if (!empty($module_res["no_support_function"])) {
-						$module_res = ["status" => 200];
-					}
 				}
 			} else {
 				$module_res = ["status" => 200];
@@ -637,6 +636,10 @@ class Host
 			$result["msg"] = "ID错误";
 			return $result;
 		}
+		$host = HostUpstreamBinding::apply($host);
+		if (!HostDriverCapabilities::allows($host, "sync")) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
 		$hook_data = $provision->getParams($id);
@@ -658,9 +661,7 @@ class Host
 			if ($host["api_type"] === "zjmf_api") {
 				$module_res = zjmfCurl($host["zjmf_api_id"], "/host/header", $post, 30, "GET");
 			} else {
-				$module_res = function_exists("resourceCurl")
-					? resourceCurl($host["productid"], "/host/header", $post, 30, "GET")
-					: ["status" => 400, "msg" => "资源池接口不可用"];
+				$module_res = HostUpstreamBinding::resourceCall($host, "/host/header", $post, 30, "GET");
 			}
 			$module_res = $this->syncUpstreamDetails($host, $module_res);
 		} elseif ($host["api_type"] == "whmcs") {
@@ -772,6 +773,10 @@ class Host
 					return $result;
 				}
 			}
+			$host = HostUpstreamBinding::apply($host);
+			if (!HostDriverCapabilities::allows($host, "on")) {
+				return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+			}
 			$provision = new Provision();
 			$provision->is_admin = $this->is_admin;
 			$hook_data = $provision->getParams($id);
@@ -798,12 +803,10 @@ class Host
 				$UpperReaches->is_admin = $this->is_admin;
 				$module_res = $UpperReaches->on($id);
 			} elseif ($host["api_type"] == "resource") {
-				if (function_exists("resourceCurl")) {
-					$post_data["id"] = $host["dcimid"];
-					$post_data["func"] = "on";
-					$post_data["is_api"] = 1;
-					$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
-				}
+				$post_data["id"] = $host["dcimid"];
+				$post_data["func"] = "on";
+				$post_data["is_api"] = 1;
+				$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 			} elseif ($host["api_type"] == "whmcs") {
 				$module_res = whmcsCurlPost($id, "on");
 			} elseif (!empty($host["server_group"])) {
@@ -856,6 +859,10 @@ class Host
 					return $result;
 				}
 			}
+			$host = HostUpstreamBinding::apply($host);
+			if (!HostDriverCapabilities::allows($host, "off")) {
+				return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+			}
 			$provision = new Provision();
 			$provision->is_admin = $this->is_admin;
 			$hook_data = $provision->getParams($id);
@@ -882,12 +889,10 @@ class Host
 				$UpperReaches->is_admin = $this->is_admin;
 				$module_res = $UpperReaches->off($id);
 			} elseif ($host["api_type"] == "resource") {
-				if (function_exists("resourceCurl")) {
-					$post_data["id"] = $host["dcimid"];
-					$post_data["func"] = "off";
-					$post_data["is_api"] = 1;
-					$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
-				}
+				$post_data["id"] = $host["dcimid"];
+				$post_data["func"] = "off";
+				$post_data["is_api"] = 1;
+				$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 			} elseif ($host["api_type"] == "whmcs") {
 				$module_res = whmcsCurlPost($id, "off");
 			} elseif (!empty($host["server_group"])) {
@@ -940,6 +945,10 @@ class Host
 					return $result;
 				}
 			}
+			$host = HostUpstreamBinding::apply($host);
+			if (!HostDriverCapabilities::allows($host, "reboot")) {
+				return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+			}
 			$provision = new Provision();
 			$provision->is_admin = $this->is_admin;
 			$hook_data = $provision->getParams($id);
@@ -966,12 +975,10 @@ class Host
 				$UpperReaches->is_admin = $this->is_admin;
 				$module_res = $UpperReaches->reboot($id);
 			} elseif ($host["api_type"] == "resource") {
-				if (function_exists("resourceCurl")) {
-					$post_data["id"] = $host["dcimid"];
-					$post_data["func"] = "reboot";
-					$post_data["is_api"] = 1;
-					$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
-				}
+				$post_data["id"] = $host["dcimid"];
+				$post_data["func"] = "reboot";
+				$post_data["is_api"] = 1;
+				$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 			} elseif ($host["api_type"] == "whmcs") {
 				$module_res = whmcsCurlPost($id, "reboot");
 			} elseif (!empty($host["server_group"])) {
@@ -1024,6 +1031,10 @@ class Host
 					return $result;
 				}
 			}
+			$host = HostUpstreamBinding::apply($host);
+			if (!HostDriverCapabilities::allows($host, "hardOff")) {
+				return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+			}
 			$provision = new Provision();
 			$provision->is_admin = $this->is_admin;
 			$hook_data = $provision->getParams($id);
@@ -1046,12 +1057,10 @@ class Host
 				$post_data["is_api"] = 1;
 				$module_res = zjmfCurl($host["zjmf_api_id"], "/provision/default", $post_data);
 			} elseif ($host["api_type"] == "resource") {
-				if (function_exists("resourceCurl")) {
-					$post_data["id"] = $host["dcimid"];
-					$post_data["func"] = "hard_off";
-					$post_data["is_api"] = 1;
-					$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
-				}
+				$post_data["id"] = $host["dcimid"];
+				$post_data["func"] = "hard_off";
+				$post_data["is_api"] = 1;
+				$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 			} else {
 				if (!empty($host["server_group"])) {
 					if ($host["type"] == "dcim") {
@@ -1104,6 +1113,10 @@ class Host
 					return $result;
 				}
 			}
+			$host = HostUpstreamBinding::apply($host);
+			if (!HostDriverCapabilities::allows($host, "hardReboot")) {
+				return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+			}
 			$provision = new Provision();
 			$provision->is_admin = $this->is_admin;
 			$hook_data = $provision->getParams($id);
@@ -1126,12 +1139,10 @@ class Host
 				$post_data["is_api"] = 1;
 				$module_res = zjmfCurl($host["zjmf_api_id"], "/provision/default", $post_data);
 			} elseif ($host["api_type"] == "resource") {
-				if (function_exists("resourceCurl")) {
-					$post_data["id"] = $host["dcimid"];
-					$post_data["func"] = "hard_reboot";
-					$post_data["is_api"] = 1;
-					$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
-				}
+				$post_data["id"] = $host["dcimid"];
+				$post_data["func"] = "hard_reboot";
+				$post_data["is_api"] = 1;
+				$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 			} else {
 				if (!empty($host["server_group"])) {
 					if ($host["type"] == "dcim") {
@@ -1178,6 +1189,10 @@ class Host
 				return $result;
 			}
 		}
+		$host = HostUpstreamBinding::apply($host);
+		if (!HostDriverCapabilities::allows($host, "vnc")) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+		}
 		if ($host["api_type"] == "zjmf_api") {
 			$post_data["id"] = $host["dcimid"];
 			$post_data["func"] = "vnc";
@@ -1188,12 +1203,10 @@ class Host
 			$UpperReaches->is_admin = $this->is_admin;
 			$module_res = $UpperReaches->vnc($id);
 		} elseif ($host["api_type"] == "resource") {
-			if (function_exists("resourceCurl")) {
-				$post_data["id"] = $host["dcimid"];
-				$post_data["func"] = "vnc";
-				$post_data["is_api"] = 1;
-				$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
-			}
+			$post_data["id"] = $host["dcimid"];
+			$post_data["func"] = "vnc";
+			$post_data["is_api"] = 1;
+			$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 		} elseif ($host["api_type"] == "whmcs") {
 			$module_res = whmcsCurlPost($id, "vnc");
 		} elseif (!empty($host["server_group"])) {
@@ -1256,6 +1269,10 @@ class Host
 				$result["msg"] = "不能执行该操作";
 				return $result;
 			}
+		}
+		$host = HostUpstreamBinding::apply($host);
+		if (!HostDriverCapabilities::allows($host, "reinstall")) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 		}
 		$r = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.*")->leftJoin("product_config_options b", "a.config_id=b.id")->leftJoin("product_config_links c", "b.gid=c.gid")->where("c.pid", $host["productid"])->where("a.id", $os)->find();
 		if (empty($r)) {
@@ -1322,17 +1339,15 @@ class Host
 			$UpperReaches->is_admin = $this->is_admin;
 			$module_res = $UpperReaches->reinstall($id, $os_id);
 		} elseif ($host["api_type"] == "resource") {
-			if (function_exists("resourceCurl")) {
-				$post_data["id"] = $host["dcimid"];
-				$post_data["func"] = "reinstall";
-				$post_data["os"] = $r["upstream_id"];
-				$post_data["is_api"] = 1;
-				if ($port > 0 && $port <= 65535) {
-					$post_data["port"] = $port;
-				}
-				$post_data["format_data_disk"] = input("post.format_data_disk", 0, "intval");
-				$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
+			$post_data["id"] = $host["dcimid"];
+			$post_data["func"] = "reinstall";
+			$post_data["os"] = $r["upstream_id"];
+			$post_data["is_api"] = 1;
+			if ($port > 0 && $port <= 65535) {
+				$post_data["port"] = $port;
 			}
+			$post_data["format_data_disk"] = input("post.format_data_disk", 0, "intval");
+			$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 		} elseif ($host["api_type"] == "whmcs") {
 		} elseif (!empty($host["server_group"])) {
 			if ($host["type"] == "dcim") {
@@ -1396,9 +1411,9 @@ class Host
 					return $result;
 				}
 			}
-			if ($host["api_type"] == "whmcs") {
-				$dcimid = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")->where("a.relid", $id)->where("b.type", "product")->where("b.relid", $host["productid"])->where("b.fieldname", "hostid")->value("value");
-				$host["server_group"] = $dcimid;
+			$host = HostUpstreamBinding::apply($host);
+			if (!HostDriverCapabilities::allows($host, "status")) {
+				return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 			}
 			if ($host["api_type"] == "zjmf_api") {
 				$post_data["id"] = $host["dcimid"];
@@ -1410,12 +1425,14 @@ class Host
 				$UpperReaches->is_admin = $this->is_admin;
 				$module_res = $UpperReaches->getStatus($id);
 			} elseif ($host["api_type"] == "resource") {
-				if (function_exists("resourceCurl")) {
-					$post_data["id"] = $host["dcimid"];
-					$post_data["func"] = "status";
-					$post_data["is_api"] = 1;
-					$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
-				}
+				$post_data["id"] = $host["dcimid"];
+				$post_data["func"] = "status";
+				$post_data["is_api"] = 1;
+				$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
+			} elseif ($host["api_type"] === "whmcs") {
+				$dcim = new Dcim();
+				$dcim->is_admin = $this->is_admin;
+				$module_res = $dcim->refreshPowerStatus($id);
 			} elseif (!empty($host["server_group"])) {
 				if ($host["type"] == "dcim") {
 					$dcim = new Dcim();
@@ -1474,11 +1491,41 @@ class Host
 	 */
 	public function changePackage($id, $params, $is_config = false, $is_upstream_product = false, $upgrade_id = 0)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email,a.billingcycle,b.upstream_pid,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,a.serverid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email,a.billingcycle,b.upstream_pid,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
 			return $result;
+		}
+		$host = HostUpstreamBinding::apply($host);
+		$source = $params["source_upstream_binding"] ?? null;
+		if ($source !== null && $source !== HostUpstreamBinding::identity($host)) {
+			return ["status" => 406, "msg" => Upgrade::INCOMPATIBLE_PRODUCT_BINDING];
+		}
+		unset($params["source_upstream_binding"]);
+		if (!HostDriverCapabilities::allows($host, "changePackage")
+			|| (in_array($host["api_type"], ["zjmf_api", "resource"], true) && !$is_config && !$is_upstream_product)) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+		}
+		$hasTarget = is_array($params) && array_key_exists("target_upstream_binding", $params);
+		$target = $hasTarget ? $params["target_upstream_binding"] : null;
+		if ($hasTarget) {
+			unset($params["target_upstream_binding"]);
+		}
+		$resourceHost = $host;
+		if (!$is_config && $is_upstream_product && in_array($host["api_type"], ["zjmf_api", "resource"], true)) {
+			$target = $hasTarget ? $target : \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->find();
+			if (!is_array($target) || (int) ($target["id"] ?? 0) !== (int) $host["productid"]
+				|| !Upgrade::canChangeProductBinding($host, $target)) {
+				return ["status" => 406, "msg" => Upgrade::INCOMPATIBLE_PRODUCT_BINDING];
+			}
+			if ($host["api_type"] === "resource") {
+				// The legacy resource adapter resolves the target route from the local product ID.
+				$resourceHost = array_replace($host, array_intersect_key($target, HostUpstreamBinding::FIELDS));
+				if (!HostUpstreamBinding::resourceMatchesProduct($resourceHost)) {
+					return ["status" => 406, "msg" => "资源池接口不可用或商品绑定已变更"];
+				}
+			}
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
@@ -1534,7 +1581,7 @@ class Host
 		} elseif ($host["api_type"] == "zjmf_api" && $is_upstream_product) {
 			$post_data = [];
 			$post_data["hid"] = $host["dcimid"];
-			$post_data["pid"] = $host["upstream_pid"];
+			$post_data["pid"] = (int) $target["upstream_pid"];
 			$post_data["billingcycle"] = $host["billingcycle"];
 			$module_res = zjmfCurl($host["zjmf_api_id"], "/upgrade/upgrade_product_post", $post_data);
 			if ($module_res["status"] == 200) {
@@ -1554,58 +1601,26 @@ class Host
 				}
 			}
 		} elseif ($host["api_type"] == "resource" && $is_config) {
-			if (function_exists("resourceCurl")) {
-				$res_products = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.percent_value,b.price_type")->leftJoin("res_products b", "a.productid=b.productid")->where("a.id", $id)->find();
-				$post_data = [];
-				$configoption = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("a.qty,b.option_type,b.upstream_id config_upstream,c.upstream_id")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.optionid=c.id")->where("a.relid", $id)->where("b.upstream_id", ">", 0)->where("c.upstream_id", ">", 0)->where("b.upgrade", 1)->select()->toArray();
-				if (empty($configoption)) {
-					$result["status"] = 400;
-					$result["msg"] = "没有可升降级配置";
-					return $result;
-				}
-				foreach ($configoption as $v) {
-					if (judgeQuantity($v["option_type"])) {
-						$post_data["configoption"][$v["config_upstream"]] = $v["qty"];
-					} else {
-						$post_data["configoption"][$v["config_upstream"]] = $v["upstream_id"];
-					}
-				}
-				$post_data["hid"] = $host["dcimid"];
-				$module_res = resourceCurl($host["productid"], "/upgrade/upgrade_config_post", $post_data);
-				if ($module_res["status"] == 200) {
-					if ($res_products["price_type"] == "supplier") {
-						$percent = $res_products["percent_value"] ?: 100;
-					} elseif ($res_products["price_type"] == "handling") {
-						$percent = handlingPercent($id);
-					} else {
-						$percent = 100;
-					}
-					$post_data["resource_percent_value"] = bcdiv($percent, 100, 20);
-					$module_res = resourceCurl($host["productid"], "/upgrade/checkout_config_upgrade", $post_data);
-					$supplier_orderid = intval($module_res["data"]["orderid"]);
-					if ($module_res["status"] == 200) {
-						$post_data = [];
-						$post_data["invoiceid"] = $module_res["data"]["invoiceid"];
-						$post_data["use_credit"] = 1;
-						$post_data["enough"] = 1;
-						$module_res = resourceCurl($host["productid"], "/apply_credit", $post_data);
-						if ($module_res["status"] == 1001) {
-							$module_res["status"] = 200;
-						} elseif ($module_res["status"] == 200) {
-							$module_res["status"] = 400;
-						}
-					} elseif ($module_res["status"] == 1001) {
-						$module_res["status"] = 200;
-					}
-				}
+			if (!function_exists("resourceCurl") || !HostUpstreamBinding::resourceMatchesProduct($host)) {
+				return ["status" => 406, "msg" => "资源池接口不可用或商品绑定已变更"];
 			}
-		} elseif ($host["api_type"] == "resource" && $is_upstream_product) {
 			$res_products = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.percent_value,b.price_type")->leftJoin("res_products b", "a.productid=b.productid")->where("a.id", $id)->find();
 			$post_data = [];
+			$configoption = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("a.qty,b.option_type,b.upstream_id config_upstream,c.upstream_id")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.optionid=c.id")->where("a.relid", $id)->where("b.upstream_id", ">", 0)->where("c.upstream_id", ">", 0)->where("b.upgrade", 1)->select()->toArray();
+			if (empty($configoption)) {
+				$result["status"] = 400;
+				$result["msg"] = "没有可升降级配置";
+				return $result;
+			}
+			foreach ($configoption as $v) {
+				if (judgeQuantity($v["option_type"])) {
+					$post_data["configoption"][$v["config_upstream"]] = $v["qty"];
+				} else {
+					$post_data["configoption"][$v["config_upstream"]] = $v["upstream_id"];
+				}
+			}
 			$post_data["hid"] = $host["dcimid"];
-			$post_data["pid"] = $host["upstream_pid"];
-			$post_data["billingcycle"] = $host["billingcycle"];
-			$module_res = resourceCurl($host["productid"], "/upgrade/upgrade_product_post", $post_data);
+			$module_res = HostUpstreamBinding::resourceCall($host, "/upgrade/upgrade_config_post", $post_data);
 			if ($module_res["status"] == 200) {
 				if ($res_products["price_type"] == "supplier") {
 					$percent = $res_products["percent_value"] ?: 100;
@@ -1615,13 +1630,46 @@ class Host
 					$percent = 100;
 				}
 				$post_data["resource_percent_value"] = bcdiv($percent, 100, 20);
-				$module_res = resourceCurl($host["productid"], "/upgrade/checkout_upgrade_product", $post_data);
+				$module_res = HostUpstreamBinding::resourceCall($host, "/upgrade/checkout_config_upgrade", $post_data);
 				$supplier_orderid = intval($module_res["data"]["orderid"]);
 				if ($module_res["status"] == 200) {
 					$post_data = [];
 					$post_data["invoiceid"] = $module_res["data"]["invoiceid"];
 					$post_data["use_credit"] = 1;
-					$module_res = resourceCurl($host["productid"], "/apply_credit", $post_data);
+					$post_data["enough"] = 1;
+					$module_res = HostUpstreamBinding::resourceCall($host, "/apply_credit", $post_data);
+					if ($module_res["status"] == 1001) {
+						$module_res["status"] = 200;
+					} elseif ($module_res["status"] == 200) {
+						$module_res["status"] = 400;
+					}
+				} elseif ($module_res["status"] == 1001) {
+					$module_res["status"] = 200;
+				}
+			}
+		} elseif ($host["api_type"] == "resource" && $is_upstream_product) {
+			$res_products = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.percent_value,b.price_type")->leftJoin("res_products b", "a.productid=b.productid")->where("a.id", $id)->find();
+			$post_data = [];
+			$post_data["hid"] = $host["dcimid"];
+			$post_data["pid"] = (int) ($target["upstream_pid"] ?? 0) ?: (int) $target["resource_pid"];
+			$post_data["billingcycle"] = $host["billingcycle"];
+			$module_res = HostUpstreamBinding::resourceCall($resourceHost, "/upgrade/upgrade_product_post", $post_data);
+			if ($module_res["status"] == 200) {
+				if ($res_products["price_type"] == "supplier") {
+					$percent = $res_products["percent_value"] ?: 100;
+				} elseif ($res_products["price_type"] == "handling") {
+					$percent = handlingPercent($id);
+				} else {
+					$percent = 100;
+				}
+				$post_data["resource_percent_value"] = bcdiv($percent, 100, 20);
+				$module_res = HostUpstreamBinding::resourceCall($resourceHost, "/upgrade/checkout_upgrade_product", $post_data);
+				$supplier_orderid = intval($module_res["data"]["orderid"]);
+				if ($module_res["status"] == 200) {
+					$post_data = [];
+					$post_data["invoiceid"] = $module_res["data"]["invoiceid"];
+					$post_data["use_credit"] = 1;
+					$module_res = HostUpstreamBinding::resourceCall($resourceHost, "/apply_credit", $post_data);
 					if ($module_res["status"] == 1001) {
 						$module_res["status"] = 200;
 					} elseif ($module_res["status"] == 200) {
@@ -1666,7 +1714,7 @@ class Host
 				\App\Support\ThinkDbBridge::name("orders")->where("id", $orders["id"])->update(["supplier_id" => $id_str]);
 				$post_data = [];
 				$post_data["ids"] = $ids;
-				$module_res = resourceCurl($host["productid"], "/host/upgradehost", $post_data, 30, "GET");
+				$module_res = HostUpstreamBinding::resourceCall($resourceHost, "/host/upgradehost", $post_data, 30, "GET");
 				if ($module_res["status"] == 200) {
 					$current_rate = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("res_products b", "a.productid=b.productid")->where("a.id", $id)->value("b.current_rate");
 					\App\Support\ThinkDbBridge::name("invoices")->where("id", $orders["invoiceid"])->update(["cost" => bcmul($module_res["data"]["order_amount"], $current_rate, 20)]);
@@ -1701,6 +1749,10 @@ class Host
 				$result["msg"] = "不能执行该操作";
 				return $result;
 			}
+		}
+		$host = HostUpstreamBinding::apply($host);
+		if (!HostDriverCapabilities::allows($host, "crackPass")) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 		}
 		$Shop = new Shop(0);
 		$check_pass = $Shop->checkHostPassword($new_pass, $host["productid"]);
@@ -1738,7 +1790,7 @@ class Host
 			$post_data["func"] = "crack_pass";
 			$post_data["password"] = $new_pass;
 			$post_data["is_api"] = 1;
-			$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
+			$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 		} elseif ($host["api_type"] == "whmcs") {
 			$module_res = whmcsCurlPost($id, "repassword");
 		} elseif (!empty($host["server_group"])) {
@@ -1780,31 +1832,23 @@ class Host
 			$result["msg"] = "ID错误";
 			return $result;
 		}
-		if ($host["api_type"] == "zjmf_api") {
-		} else {
-			if (!empty($host["server_group"])) {
-				if ($host["type"] == "dcim") {
-				} elseif ($host["type"] == "dcimcloud") {
-					$dcimcloud = new DcimCloud();
-					$dcimcloud->is_admin = true;
-					$module_res = $dcimcloud->managePanel($id);
-				} else {
-					$provision = new Provision();
-					$provision->is_admin = $this->is_admin;
-					$module_res = $provision->managePanel($id);
-				}
-			} else {
-				$module_res = ["status" => 200];
-			}
-			if ($module_res["status"] == "success" || $module_res["status"] == 200) {
-				$result["status"] = 200;
-				$result["data"] = $module_res["data"];
-			} else {
-				$result["status"] = 406;
-				$result["msg"] = $module_res["msg"];
-			}
+		$host = HostUpstreamBinding::apply($host);
+		if (!HostDriverCapabilities::allows($host, "panel")) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 		}
-		return $result;
+		if ($host["type"] === "dcimcloud") {
+			$cloud = new DcimCloud();
+			$cloud->is_admin = $this->is_admin;
+			$module_res = $cloud->managePanel($id);
+		} else {
+			$provision = new Provision();
+			$provision->is_admin = $this->is_admin;
+			$module_res = $provision->managePanel($id);
+		}
+		if (($module_res["status"] ?? null) == "success" || ($module_res["status"] ?? null) == 200) {
+			return ["status" => 200, "data" => $module_res["data"] ?? []];
+		}
+		return ["status" => 406, "msg" => $module_res["msg"] ?? lang("NO_SUPPORT_FUNCTION")];
 	}
 	public function renew($id)
 	{
@@ -1813,6 +1857,10 @@ class Host
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
 			return $result;
+		}
+		$host = HostUpstreamBinding::apply($host);
+		if (!HostDriverCapabilities::allows($host, "renew")) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
@@ -1830,7 +1878,9 @@ class Host
 				return $result;
 			}
 		}
-		if ($host["api_type"] == "zjmf_api") {
+		if (HostDriverCapabilities::isLocalOnly($host, "renew")) {
+			$module_res = ["status" => 200];
+		} elseif ($host["api_type"] == "zjmf_api") {
 			$post_data["hostid"] = $host["dcimid"];
 			$post_data["billingcycles"] = $host["billingcycle"];
 			$module_res = zjmfCurl($host["zjmf_api_id"], "/host/renew", $post_data);
@@ -1847,18 +1897,21 @@ class Host
 				}
 			}
 		} elseif ($host["api_type"] == "resource") {
+			if (!function_exists("resourceCurl") || !HostUpstreamBinding::resourceMatchesProduct($host)) {
+				return ["status" => 406, "msg" => "资源池接口不可用或商品绑定已变更"];
+			}
 			$post_data["hostid"] = $host["dcimid"];
 			$post_data["billingcycles"] = $host["billingcycle"];
 			$price_type = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("res_products d", "a.productid=d.productid")->where("a.id", $id)->value("d.price_type");
 			if ($price_type == "handling") {
 				$post_data["resource_handling"] = handlingPercent($id) / 100;
 			}
-			$module_res = resourceCurl($host["productid"], "/host/renew", $post_data);
+			$module_res = HostUpstreamBinding::resourceCall($host, "/host/renew", $post_data);
 			if ($module_res["status"] == 200) {
 				$post_data = [];
 				$post_data["invoiceid"] = $supplier_invoiceid = $module_res["data"]["invoiceid"];
 				$post_data["use_credit"] = 1;
-				$module_res = resourceCurl($host["productid"], "/apply_credit", $post_data);
+				$module_res = HostUpstreamBinding::resourceCall($host, "/apply_credit", $post_data);
 				if ($module_res["status"] == 1001) {
 					$module_res["status"] = 200;
 				} elseif ($module_res["status"] == 200) {
@@ -1884,7 +1937,7 @@ class Host
 			if ($host["api_type"] == "resource") {
 				$post_data = [];
 				$post_data["host_id"] = $host["dcimid"];
-				$module_res = resourceCurl($host["productid"], "/host/header", $post_data, 30, "GET");
+				$module_res = HostUpstreamBinding::resourceCall($host, "/host/header", $post_data, 30, "GET");
 				if ($module_res["status"] == 200) {
 					$current_rate = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("res_products b", "a.productid=b.productid")->where("a.id", $id)->value("b.current_rate");
 					$amount = bcmul($module_res["data"]["host_data"]["amount"], $current_rate, 20);
@@ -1989,6 +2042,10 @@ class Host
 				return $result;
 			}
 		}
+		$host = HostUpstreamBinding::apply($host);
+		if (!HostDriverCapabilities::allows($host, "rescueSystem")) {
+			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
+		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
 		$hook_data = $provision->getParams($id);
@@ -2012,13 +2069,11 @@ class Host
 			$post_data["is_api"] = 1;
 			$module_res = zjmfCurl($host["zjmf_api_id"], "/provision/default", $post_data);
 		} elseif ($host["api_type"] == "resource") {
-			if (function_exists("resourceCurl")) {
-				$post_data["id"] = $host["dcimid"];
-				$post_data["func"] = "rescueSystem";
-				$post_data["is_api"] = 1;
-				$post_data["system"] = $system;
-				$module_res = resourceCurl($host["productid"], "/provision/default", $post_data);
-			}
+			$post_data["id"] = $host["dcimid"];
+			$post_data["func"] = "rescueSystem";
+			$post_data["is_api"] = 1;
+			$post_data["system"] = $system;
+			$module_res = HostUpstreamBinding::resourceCall($host, "/provision/default", $post_data);
 		} else {
 			if (!empty($host["server_group"])) {
 				if ($host["type"] == "dcim") {

@@ -70,7 +70,6 @@ class CheckoutPricingCalculator
         int $uid,
         int $currency,
         string $payment,
-        int $serverId,
         array $customfields,
         ProductModel $productModel,
         $productPriceType = null,
@@ -78,7 +77,7 @@ class CheckoutPricingCalculator
         int &$appId = 0
     ): array {
         $qty = $item["qty"];
-        $productItem = $this->baseHostPayload($product, $item, $uid, $serverId, $payment, "free");
+        $productItem = $this->baseHostPayload($product, $item, $uid, $payment, "free");
         $productItem["firstpaymentamount"] = 0;
         $productItem["amount"] = 0;
 
@@ -124,7 +123,6 @@ class CheckoutPricingCalculator
         int $uid,
         int $currency,
         string $payment,
-        int $serverId,
         int $nextduedate,
         array $customfields,
         ProductModel $productModel,
@@ -138,7 +136,7 @@ class CheckoutPricingCalculator
         bool $clampFirstPaymentNonNegative = true
     ): array {
         $qty = $item["qty"];
-        $productItem = $this->baseHostPayload($product, $item, $uid, $serverId, $payment, $item["billingcycle"]);
+        $productItem = $this->baseHostPayload($product, $item, $uid, $payment, $item["billingcycle"]);
         $productItem["nextduedate"] = $nextduedate;
         $productItem["nextinvoicedate"] = $nextduedate;
         $productItem["invoices_items"] = [];
@@ -232,12 +230,11 @@ class CheckoutPricingCalculator
         return $productItem;
     }
 
-    private function baseHostPayload(array $product, array $item, int $uid, int $serverId, string $payment, string $billingcycle): array
+    private function baseHostPayload(array $product, array $item, int $uid, string $payment, string $billingcycle): array
     {
         return [
             "uid" => $uid,
             "productid" => $item["pid"],
-            "serverid" => $serverId,
             "regdate" => time(),
             "payment" => $payment,
             "billingcycle" => $billingcycle,

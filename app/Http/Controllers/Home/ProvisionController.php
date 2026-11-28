@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\HostUpstreamBinding;
+
 /**
  * @title 前台service module及接口
  * @description 接口说明：前台模块功能及接口
@@ -262,6 +264,7 @@ class ProvisionController extends CommonController
 			return \think\Response::create("")->code(200);
 		}
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = $host === null ? null : HostUpstreamBinding::apply($host);
 		if (empty($host)) {
 			return \think\Response::create("")->code(200);
 		}
@@ -284,7 +287,7 @@ class ProvisionController extends CommonController
 			$post_data["key"] = $key;
 			$post_data["api_url"] = request()->domain() . request()->rootUrl() . "/provision/custom/" . $id;
 			$post_data["now_jwt"] = $jwt;
-			$res = resourceCurl($host["productid"], "/zjmf_api/provision/custom/content?jwt=" . urlencode($jwt), $post_data);
+			$res = HostUpstreamBinding::resourceCall($host, "/zjmf_api/provision/custom/content?jwt=" . urlencode($jwt), $post_data);
 			if ($res["status"] == 200) {
 				$html = $res["data"]["html"];
 			} else {
@@ -332,6 +335,7 @@ class ProvisionController extends CommonController
 			return jsonrule($result);
 		}
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id)->find();
+		$host = $host === null ? null : HostUpstreamBinding::apply($host);
 		if (empty($host)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -353,7 +357,7 @@ class ProvisionController extends CommonController
 			$post_data["key"] = $key;
 			$post_data["api_url"] = $api_url;
 			$post_data["now_jwt"] = input("post.now_jwt");
-			$result = resourceCurl($host["productid"], "/zjmf_api/provision/custom/content?jwt=" . urlencode($post_data["now_jwt"]), $post_data);
+			$result = HostUpstreamBinding::resourceCall($host, "/zjmf_api/provision/custom/content?jwt=" . urlencode($post_data["now_jwt"]), $post_data);
 		} else {
 			if ($host["type"] == "dcimcloud") {
 				$dcimcloud = new \app\common\logic\DcimCloud();
@@ -396,6 +400,7 @@ class ProvisionController extends CommonController
 			return json($result);
 		}
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = $host === null ? null : HostUpstreamBinding::apply($host);
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -409,7 +414,7 @@ class ProvisionController extends CommonController
 		if ($host["api_type"] == "zjmf_api") {
 			$res = zjmfCurl($host["zjmf_api_id"], "/provision/custom/" . $host["dcimid"], input("post."));
 		} elseif ($host["api_type"] == "resource") {
-			$res = resourceCurl($host["productid"], "/provision/custom/" . $host["dcimid"], input("post."));
+			$res = HostUpstreamBinding::resourceCall($host, "/provision/custom/" . $host["dcimid"], input("post."));
 		} elseif ($host["type"] == "dcim") {
 			$dcim = new \app\common\logic\Dcim();
 			$allow_func = $dcim->moduleAllowFunction($id);
@@ -485,6 +490,7 @@ class ProvisionController extends CommonController
 			return json($result);
 		}
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.regdate,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = $host === null ? null : HostUpstreamBinding::apply($host);
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -501,7 +507,7 @@ class ProvisionController extends CommonController
 		if ($host["api_type"] == "zjmf_api") {
 			$res = zjmfCurl($host["zjmf_api_id"], "/provision/chart/" . $host["dcimid"], $params, 30, "GET");
 		} elseif ($host["api_type"] == "resource") {
-			$res = resourceCurl($host["productid"], "/provision/chart/" . $host["dcimid"], $params, 30, "GET");
+			$res = HostUpstreamBinding::resourceCall($host, "/provision/chart/" . $host["dcimid"], $params, 30, "GET");
 		} else {
 			if ($host["type"] == "dcimcloud") {
 				$dcimcloud = new \app\common\logic\DcimCloud();
@@ -550,6 +556,7 @@ class ProvisionController extends CommonController
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")
 			->field("h.id,h.serverid,h.dcimid,h.uid,p.type,p.api_type,p.zjmf_api_id,p.config_option1")
 			->leftJoin("products p", "h.productid=p.id")->where("h.id", $hostid)->where("h.uid", $uid)->find();
+		$host = $host === null ? null : HostUpstreamBinding::apply($host);
 		if (!$host) {
 			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
 		}
@@ -602,6 +609,7 @@ class ProvisionController extends CommonController
 				return json($result);
 			}
 			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.regdate,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+			$host = $host === null ? null : HostUpstreamBinding::apply($host);
 			if (empty($host)) {
 				$result["status"] = 406;
 				$result["msg"] = "ID错误";
@@ -651,6 +659,7 @@ class ProvisionController extends CommonController
 			return json($result);
 		}
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.regdate,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $orderNo)->find();
+		$host = $host === null ? null : HostUpstreamBinding::apply($host);
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";

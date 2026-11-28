@@ -95,6 +95,63 @@ class UpgradeQuoteCompatibilityTest extends TestCase
         $this->assertSame(['status' => 400, 'msg' => lang('INVALID_NEW_BILLING_CYCLE')], $quote);
     }
 
+    #[DataProvider('incompatibleTargetBindings')]
+    public function test_product_upgrade_rejects_a_mismatched_instance_binding_before_checkout(array $target): void
+    {
+        DB::table('host')->where('id', 41)->update([
+            'dcimid' => 71, 'binding_api_type' => 'zjmf_api', 'binding_zjmf_api_id' => 11,
+            'binding_upstream_pid' => 21,
+        ]);
+        // The product catalogue was rebound after the instance was provisioned.
+        DB::table('products')->where('id', 10)->update([
+            'api_type' => 'zjmf_api', 'zjmf_api_id' => 12, 'upstream_pid' => 22,
+        ]);
+        DB::table('products')->where('id', 20)->update($target);
+
+        $quote = (new Upgrade())->upgradeProductCommon(41, 20, 'monthly', 1);
+
+        $this->assertSame(400, $quote['status'], $quote['msg'] ?? '');
+        $this->assertDatabaseHas('host', ['id' => 41, 'productid' => 10, 'dcimid' => 71]);
+        $this->assertDatabaseEmpty('invoices');
+    }
+
+    public static function incompatibleTargetBindings(): array
+    {
+        return [
+            'different upstream account' => [['api_type' => 'zjmf_api', 'zjmf_api_id' => 12, 'upstream_pid' => 23]],
+            'different upstream driver' => [['api_type' => 'whmcs', 'zjmf_api_id' => 11, 'upstream_pid' => 23]],
+            'local target' => [['api_type' => 'normal', 'zjmf_api_id' => 0, 'upstream_pid' => 0]],
+        ];
+    }
+
+    #[DataProvider('localTargetBindings')]
+    public function test_product_upgrade_keeps_a_bound_local_server_in_its_group_and_module(array $target, int $status): void
+    {
+        DB::table('host')->where('id', 41)->update([
+            'serverid' => 71, 'binding_api_type' => 'normal', 'binding_server_group' => 11,
+            'binding_product_type' => 'dcim', 'binding_server_type' => 'dcim', 'binding_config_option1' => 'rent',
+        ]);
+        DB::table('products')->where('id', 20)->update($target + [
+            'server_group' => 11, 'type' => 'dcim', 'server_type' => 'dcim', 'config_option1' => 'rent',
+        ]);
+
+        $quote = (new Upgrade())->upgradeProductCommon(41, 20, 'monthly', 1);
+
+        $this->assertSame($status, $quote['status'], $quote['msg'] ?? '');
+        $this->assertDatabaseHas('host', ['id' => 41, 'productid' => 10, 'serverid' => 71]);
+        $this->assertDatabaseEmpty('invoices');
+    }
+
+    public static function localTargetBindings(): array
+    {
+        return [
+            'different server group' => [['server_group' => 12], 400],
+            'different module' => [['server_type' => 'dcimcloud'], 400],
+            'different DCIM subtype' => [['config_option1' => 'bms'], 400],
+            'same server group and module' => [[], 200],
+        ];
+    }
+
     public function test_valid_time_prorates_the_config_difference(): void
     {
         $quote = (new Upgrade())->upgradeConfigCommon(41, [11 => 102], 1);
@@ -119,6 +176,10 @@ class UpgradeQuoteCompatibilityTest extends TestCase
 
     private function createTables(): void
     {
+        Schema::create('configuration', function (Blueprint $table): void {
+            $table->string('setting');
+            $table->text('value');
+        });
         Schema::create('currencies', function (Blueprint $table) {
             $table->id();
             $table->integer('default')->default(1);
@@ -142,9 +203,12 @@ class UpgradeQuoteCompatibilityTest extends TestCase
             $table->string('description')->default('');
             $table->text('pay_type');
             $table->string('api_type')->default('normal');
+            foreach (['type', 'server_type', 'config_option1'] as $column) {
+                $table->string($column)->default('');
+            }
             $table->string('upstream_price_type')->default('');
             $table->decimal('upstream_price_value', 10, 2)->default(0);
-            foreach (['stock_control', 'qty', 'upstream_pid', 'down_configoption_refund'] as $column) {
+            foreach (['stock_control', 'qty', 'zjmf_api_id', 'upstream_pid', 'down_configoption_refund', 'server_group'] as $column) {
                 $table->integer($column)->default(0);
             }
         });
@@ -154,12 +218,17 @@ class UpgradeQuoteCompatibilityTest extends TestCase
         });
         Schema::create('host', function (Blueprint $table) {
             $table->id();
-            foreach (['uid', 'productid', 'regdate', 'nextduedate', 'promoid', 'flag'] as $column) {
+            foreach (['uid', 'productid', 'regdate', 'nextduedate', 'promoid', 'flag', 'dcimid',
+                'binding_zjmf_api_id', 'binding_upstream_pid', 'serverid', 'binding_server_group'] as $column) {
                 $table->integer($column)->default(0);
+            }
+            foreach (['binding_product_type', 'binding_server_type', 'binding_config_option1'] as $column) {
+                $table->string($column)->default('');
             }
             $table->string('domain')->default('upgrade-fixture.example.invalid');
             $table->string('payment')->default('');
             $table->string('billingcycle');
+            $table->string('binding_api_type')->default('');
             $table->decimal('firstpaymentamount', 10, 2)->default(0);
             $table->decimal('amount', 10, 2)->default(0);
         });

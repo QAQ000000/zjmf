@@ -160,6 +160,152 @@ class PaidInvoiceFulfillmentTest extends TestCase
         $this->assertSame(1, DB::table('run_maping')->sole()->status);
     }
 
+    public function test_paid_product_upgrade_leaves_the_instance_unchanged_after_a_supplier_switch(): void
+    {
+        DB::table('products')->where('id', 11)->update([
+            'api_type' => 'zjmf_api', 'zjmf_api_id' => 12, 'upstream_pid' => 21,
+            'stock_control' => 1, 'qty' => 2,
+        ]);
+        DB::table('products')->insert([
+            'id' => 20, 'api_type' => 'zjmf_api', 'zjmf_api_id' => 12, 'upstream_pid' => 24,
+            'pay_type' => '{"pay_type":"recurring"}', 'stock_control' => 1, 'qty' => 3,
+        ]);
+        DB::table('host')->where('id', 51)->update([
+            'dcimid' => 71, 'binding_api_type' => 'zjmf_api',
+            'binding_zjmf_api_id' => 11, 'binding_upstream_pid' => 21,
+        ]);
+        $this->seedPaidProductUpgrade();
+        $module = Mockery::mock(Host::class);
+        $module->shouldReceive('changePackage')->andReturn(['status' => 406, 'msg' => 'unexpected module call']);
+        $this->app->instance(Host::class, $module);
+
+        (new InvoicePaidJob(['invoiceid' => 71, 'email' => false]))->handle();
+
+        $this->assertDatabaseHas('host', [
+            'id' => 51, 'productid' => 11, 'dcimid' => 71, 'amount' => 0,
+            'binding_zjmf_api_id' => 11, 'binding_upstream_pid' => 21,
+        ]);
+        $this->assertDatabaseHas('products', ['id' => 11, 'qty' => 2]);
+        $this->assertDatabaseHas('products', ['id' => 20, 'qty' => 3]);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
+        $this->assertDatabaseHas('upgrades', ['id' => 81, 'status' => 'Pending']);
+        $module->shouldNotHaveReceived('changePackage');
+    }
+
+    public function test_paid_product_upgrade_changes_the_sku_within_the_bound_account_once(): void
+    {
+        DB::table('products')->where('id', 11)->update([
+            'api_type' => 'zjmf_api', 'zjmf_api_id' => 12, 'upstream_pid' => 21,
+        ]);
+        DB::table('products')->insert([
+            'id' => 20, 'api_type' => 'zjmf_api', 'zjmf_api_id' => 11, 'upstream_pid' => 24,
+            'pay_type' => '{"pay_type":"recurring"}',
+        ]);
+        DB::table('host')->where('id', 51)->update([
+            'dcimid' => 71, 'binding_api_type' => 'zjmf_api',
+            'binding_zjmf_api_id' => 11, 'binding_upstream_pid' => 21,
+        ]);
+        $this->seedPaidProductUpgrade();
+        $module = Mockery::mock(Host::class);
+        $expectedParams = Mockery::on(fn (array $params) => $params['customfields'] === ['vserverid' => 0]
+            && $params['target_upstream_binding']['zjmf_api_id'] === 11
+            && $params['target_upstream_binding']['upstream_pid'] === 24);
+        $module->shouldReceive('changePackage')->once()->with(51, $expectedParams, 0, 1, 81)
+            ->andReturn(['status' => 406, 'msg' => 'upstream pending']);
+        $module->shouldReceive('changePackage')->once()->with(51, $expectedParams, 0, 1, 81)
+            ->andReturn(['status' => 200, 'msg' => 'upgraded']);
+        $this->app->instance(Host::class, $module);
+        $job = new InvoicePaidJob(['invoiceid' => 71, 'email' => false]);
+
+        $job->handle();
+        $this->assertDatabaseHas('host', [
+            'id' => 51, 'productid' => 20, 'dcimid' => 71, 'amount' => 12,
+            'binding_zjmf_api_id' => 11, 'binding_upstream_pid' => 21,
+        ]);
+        $this->assertDatabaseHas('upgrades', ['id' => 81, 'status' => 'Pending', 'paid' => 'Y']);
+        DB::table('products')->where('id', 20)->update(['zjmf_api_id' => 99, 'upstream_pid' => 90]);
+        $retry = (new Upgrade())->completePaidUpgrade(81, 51, true);
+        $this->assertSame(200, $retry['status']);
+        $job->handle();
+
+        $this->assertDatabaseHas('host', [
+            'id' => 51, 'productid' => 20, 'dcimid' => 71, 'amount' => 12,
+            'binding_zjmf_api_id' => 11, 'binding_upstream_pid' => 24,
+        ]);
+        $this->assertDatabaseHas('upgrades', ['id' => 81, 'status' => 'Completed', 'paid' => 'Y']);
+    }
+
+    public function test_paid_product_upgrade_does_not_promote_or_retry_a_changed_remote_instance(): void
+    {
+        DB::table('products')->where('id', 11)->update([
+            'api_type' => 'zjmf_api', 'zjmf_api_id' => 11, 'upstream_pid' => 21,
+        ]);
+        DB::table('products')->insert([
+            'id' => 20, 'api_type' => 'zjmf_api', 'zjmf_api_id' => 11, 'upstream_pid' => 24,
+            'pay_type' => '{"pay_type":"recurring"}',
+        ]);
+        DB::table('host')->where('id', 51)->update([
+            'dcimid' => 71, 'binding_api_type' => 'zjmf_api',
+            'binding_zjmf_api_id' => 11, 'binding_upstream_pid' => 21,
+        ]);
+        $this->seedPaidProductUpgrade();
+        $module = Mockery::mock(Host::class);
+        $module->shouldReceive('changePackage')->once()->andReturnUsing(function () {
+            DB::table('host')->where('id', 51)->update(['dcimid' => 72]);
+
+            return ['status' => 200, 'msg' => 'upgraded'];
+        });
+        $this->app->instance(Host::class, $module);
+
+        $this->assertFalse((new Upgrade())->doUpgrade(81));
+        $this->assertDatabaseHas('host', ['id' => 51, 'productid' => 20, 'dcimid' => 72, 'binding_upstream_pid' => 21]);
+        $this->assertDatabaseHas('upgrades', ['id' => 81, 'status' => 'Pending', 'paid' => 'Y']);
+        $this->assertSame(400, (new Upgrade())->completePaidUpgrade(81, 51, true)['status']);
+    }
+
+    private function seedPaidProductUpgrade(): void
+    {
+        Schema::create('customfields', function (Blueprint $table): void {
+            $table->id();
+            $table->string('type');
+            $table->integer('relid');
+            $table->string('fieldname');
+        });
+        Schema::create('customfieldsvalues', function (Blueprint $table): void {
+            $table->integer('relid');
+            $table->integer('fieldid');
+            $table->string('value');
+        });
+        Schema::table('product_config_options', function (Blueprint $table): void {
+            foreach (['gid', 'hidden', 'qty_minimum', 'qty_maximum', 'is_discount', 'is_rebate'] as $column) {
+                $table->integer($column)->default(0);
+            }
+        });
+        Schema::create('product_config_options_sub', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('config_id');
+            $table->string('option_name');
+            foreach (['qty_minimum', 'qty_maximum', 'sort_order'] as $column) {
+                $table->integer($column)->default(0);
+            }
+        });
+        Schema::create('product_config_links', function (Blueprint $table): void {
+            $table->integer('gid');
+            $table->integer('pid');
+        });
+        Schema::create('currencies', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('default')->default(0);
+        });
+        DB::table('currencies')->insert(['id' => 1, 'default' => 1]);
+        DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'rel_id' => 81, 'type' => 'upgrade']);
+        DB::table('orders')->insert(['id' => 61]);
+        DB::table('upgrades')->insert([
+            'id' => 81, 'order_id' => 61, 'uid' => 7, 'relid' => 51, 'type' => 'product',
+            'original_value' => '11', 'new_value' => '20', 'new_cycle' => 'monthly', 'new_recurring_amount' => '12.00',
+        ]);
+    }
+
     public function test_missing_and_unpaid_invoices_do_not_run_paid_effects(): void
     {
         DB::table('invoices')->where('id', 71)->update(['status' => 'Unpaid']);
@@ -200,6 +346,7 @@ class PaidInvoiceFulfillmentTest extends TestCase
             $table->string('username');
             $table->string('phonenumber')->default('');
             $table->integer('groupid')->default(0);
+            $table->integer('currency')->default(1);
             $table->decimal('credit', 10, 2)->default(0);
         });
         Schema::create('credit', function (Blueprint $table): void {
@@ -236,11 +383,13 @@ class PaidInvoiceFulfillmentTest extends TestCase
         });
         Schema::create('host', function (Blueprint $table): void {
             $table->id();
-            foreach (['uid', 'productid', 'nextduedate', 'nextinvoicedate', 'update_time', 'port', 'flag', 'promoid'] as $field) {
+            foreach (['uid', 'productid', 'nextduedate', 'nextinvoicedate', 'update_time', 'port', 'flag', 'promoid',
+                'dcimid', 'binding_zjmf_api_id', 'binding_upstream_pid'] as $field) {
                 $table->integer($field)->default(0);
             }
             $table->string('billingcycle')->default('monthly');
             $table->string('domainstatus')->default('Active');
+            $table->string('binding_api_type')->default('');
             $table->string('dedicatedip')->default('');
             $table->string('domain')->default('');
             $table->decimal('amount', 10, 2)->default(0);
@@ -249,6 +398,9 @@ class PaidInvoiceFulfillmentTest extends TestCase
             $table->id();
             foreach (['pay_type', 'api_type', 'name', 'upgrade_email'] as $field) {
                 $table->string($field)->default('');
+            }
+            foreach (['zjmf_api_id', 'upstream_pid', 'stock_control', 'qty'] as $field) {
+                $table->integer($field)->default(0);
             }
         });
         Schema::create('renew_cycle', function (Blueprint $table): void {
@@ -269,6 +421,8 @@ class PaidInvoiceFulfillmentTest extends TestCase
                 $table->string($field)->default('');
             }
             $table->decimal('recurring_change', 10, 2)->default(0);
+            $table->decimal('new_recurring_amount', 10, 2)->default(0);
+            $table->string('new_cycle')->default('');
             $table->string('status')->default('Pending');
             $table->string('paid')->default('N');
         });

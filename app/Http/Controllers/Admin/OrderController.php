@@ -1597,17 +1597,11 @@ class OrderController extends GetUserController
 			}
 			$nextduedate = time();
 			$customfields = db("customfields")->where("relid", $v["pid"])->where("type", "product")->order("sortorder", "asc")->select()->toArray();
-			$_products = \App\Support\ThinkDbBridge::name("products")->field("server_group as gid")->where("id", $v["pid"])->find();
-			$server = [];
-			if ($_products) {
-				$server = getServesId($_products["gid"]);
-			}
-			$serverid = $server["id"] ?: 0;
 			$all_product_pay_type[] = $pay_type["pay_type"];
 			$item_desc = [];
 			if ($pay_type["pay_type"] == "free") {
 				$v["billingcycle"] = "free";
-				$product_item = ["uid" => $uid, "productid" => $v["pid"], "serverid" => $serverid ?? 0, "regdate" => time(), "payment" => $payment, "firstpaymentamount" => 0, "amount" => 0, "billingcycle" => $v["billingcycle"], "domainstatus" => $status, "create_time" => time(), "qty" => $qty, "auto_terminate_reason" => "", "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? ""];
+				$product_item = ["uid" => $uid, "productid" => $v["pid"], "regdate" => time(), "payment" => $payment, "firstpaymentamount" => 0, "amount" => 0, "billingcycle" => $v["billingcycle"], "domainstatus" => $status, "create_time" => time(), "qty" => $qty, "auto_terminate_reason" => "", "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? ""];
 				$item_desc[] = $product["name"] . " (" . date("Y-m-d H", time()) . " - ) ";
 				foreach ($customfields as $ck => $cv) {
 					if (isset($v["customfield"][$cv["id"]])) {
@@ -1659,7 +1653,7 @@ class OrderController extends GetUserController
 					$result["msg"] = "错误的购买周期";
 					return jsonrule($result);
 				}
-				$product_item = ["uid" => $uid, "productid" => $v["pid"], "serverid" => $serverid ?? 0, "regdate" => time(), "payment" => $payment, "billingcycle" => $v["billingcycle"], "nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "domainstatus" => $status, "create_time" => time(), "qty" => $qty, "auto_terminate_reason" => "", "invoices_items" => [], "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? ""];
+				$product_item = ["uid" => $uid, "productid" => $v["pid"], "regdate" => time(), "payment" => $payment, "billingcycle" => $v["billingcycle"], "nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "domainstatus" => $status, "create_time" => time(), "qty" => $qty, "auto_terminate_reason" => "", "invoices_items" => [], "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? ""];
 				$item_desc = $item_desc_home = [];
 				if ($pay_type["pay_type"] == "onetime") {
 					$item_desc[] = $item_desc_home[] = $product["name"];

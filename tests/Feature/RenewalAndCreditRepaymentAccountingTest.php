@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\ClientNotifications;
 use App\Services\Logic\Email;
 use App\Services\Logic\Invoices;
 use App\Services\PluginManager;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -173,6 +175,45 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->assertSame('Y', DB::table('renew_cycle')->sole()->paid);
         $this->assertSame(strtotime('2027-02-15 UTC'), DB::table('host')->find(51)->nextduedate);
         $this->assertSame([['invoice_paid', ['invoiceid' => $invoiceId], 0]], $this->hooks);
+    }
+
+    public function test_balance_renewal_keeps_the_snapshot_supplier_after_product_rebind(): void
+    {
+        Schema::table('products', function (Blueprint $table): void {
+            $table->integer('zjmf_api_id')->default(0);
+            $table->integer('upstream_pid')->default(0);
+        });
+        Schema::create('zjmf_finance_api', function (Blueprint $table): void {
+            $table->id();
+            $table->string('hostname');
+            $table->string('username')->default('');
+            $table->string('password')->default('');
+            $table->integer('is_resource')->default(0);
+        });
+        DB::table('products')->where('id', 11)->update(['api_type' => 'zjmf_api', 'zjmf_api_id' => 5, 'upstream_pid' => 111]);
+        DB::table('host')->where('id', 51)->update(['dcimid' => 81]);
+        (require database_path('migrations/2026_11_28_000005_add_upstream_binding_to_host.php'))->up();
+        DB::table('products')->where('id', 11)->update(['zjmf_api_id' => 6, 'upstream_pid' => 222]);
+        DB::table('zjmf_finance_api')->insert([
+            ['id' => 5, 'hostname' => 'https://original.example.invalid'],
+            ['id' => 6, 'hostname' => 'https://replacement.example.invalid'],
+        ]);
+        Cache::put('zjmf_finance_jwt_5', 'original-fixture-token', 60);
+        Cache::put('zjmf_finance_jwt_6', 'replacement-fixture-token', 60);
+        $http = $this->mock(LegacyHttpClient::class);
+        $http->shouldReceive('request')->once()
+            ->withArgs(static fn ($url, $payload) => str_starts_with($url, 'https://original.example.invalid/')
+                && str_ends_with($url, '/host/renew') && $payload === ['hostid' => 81, 'billingcycles' => 'monthly'])
+            ->andReturn(['status' => 200, 'data' => ['invoiceid' => 123]]);
+        $http->shouldReceive('request')->once()
+            ->withArgs(static fn ($url, $payload) => str_starts_with($url, 'https://original.example.invalid/')
+                && str_ends_with($url, '/apply_credit') && $payload === ['invoiceid' => 123, 'use_credit' => 1])
+            ->andReturn(['status' => 1001]);
+
+        $invoiceId = $this->renewal();
+        $this->assertSame(200, (new Invoices())->useCreditPay($invoiceId)['status']);
+        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'status' => 'Paid']);
+        $this->assertDatabaseHas('host', ['id' => 51, 'binding_zjmf_api_id' => 5, 'binding_upstream_pid' => 111]);
     }
 
     public function test_failed_renewal_payment_rolls_back_balance_ledger_state_and_due_date(): void

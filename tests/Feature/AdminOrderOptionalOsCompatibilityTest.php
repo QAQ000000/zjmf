@@ -141,6 +141,19 @@ namespace Tests\Feature {
             Queue::assertNothingPushed();
         }
 
+        public function test_admin_order_snapshots_whmcs_without_reusing_the_same_numbered_local_server_group(): void
+        {
+            $this->seedProduct('monthly');
+            DB::table('products')->where('id', 11)->update(['api_type' => 'whmcs', 'zjmf_api_id' => 1]);
+
+            $result = $this->savePricing([['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1]]);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertDatabaseHas('host', [
+                'productid' => 11, 'serverid' => 0, 'binding_api_type' => 'whmcs', 'binding_zjmf_api_id' => 1,
+            ]);
+        }
+
         public static function recurringPromoPrices(): array
         {
             return [
@@ -711,6 +724,8 @@ namespace Tests\Feature {
                 }
                 $table->decimal('firstpaymentamount')->default(0);
                 $table->decimal('amount')->default(0);
+                $table->string('binding_api_type')->default('');
+                $table->integer('binding_zjmf_api_id')->default(0);
             });
             Schema::create('api_user_product', function (Blueprint $table) {
                 foreach (['uid', 'pid', 'ontrial', 'qty'] as $column) {

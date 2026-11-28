@@ -15,11 +15,11 @@ final class ClientHostDetails
         .'h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,'
         .'h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,'
         .'h.auto_terminate_end_cycle,h.auto_terminate_reason,h.bwusage,h.bwlimit,h.os,h.remark,'
-        .'h.dcim_area,h.dcim_os,h.port,p.type,p.name as productname,p.pay_method as payment_type,'
-        .'p.config_options_upgrade,p.config_option1,g.name as groupname,o.ordernum,p.api_type';
+        .'h.dcim_area,h.dcim_os,h.port,p.name as productname,p.pay_method as payment_type,'
+        .'p.config_options_upgrade,g.name as groupname,o.ordernum';
 
     private const MODULE_FIELDS = 'h.initiative_renew,p.groupid,h.promoid,p.id as pid,h.dcimid,'
-        .'p.zjmf_api_id,p.upstream_price_type,p.upstream_price_value,p.upper_reaches_id';
+        .'p.upstream_price_type,p.upstream_price_value';
 
     public static function positiveId(mixed $value): int
     {
@@ -59,10 +59,12 @@ final class ClientHostDetails
             return null;
         }
 
-        return ThinkDbBridge::name('host')->alias('h')
+        $query = ThinkDbBridge::name('host')->alias('h')
             ->field('h.id,h.productid,h.serverid,h.dcimid,h.domainstatus,h.bwlimit,h.bwusage,h.dcim_os,h.dcim_area,'
-                .'p.api_type,p.type,p.zjmf_api_id,p.config_option1,p.upstream_price_type,p.upstream_price_value')
-            ->join('products p', 'p.id=h.productid')->where('h.id', $id)->where('h.uid', (int) $request->uid)->find();
+                .'p.upstream_price_type,p.upstream_price_value')
+            ->join('products p', 'p.id=h.productid')->where('h.id', $id)->where('h.uid', (int) $request->uid);
+
+        return HostUpstreamBinding::project($query, 'h', 'p', ['api_type', 'type', 'zjmf_api_id', 'config_option1'])->find();
     }
 
     public static function renewalHost(int $hostId, int $uid): ?array
@@ -87,11 +89,17 @@ final class ClientHostDetails
             $fields .= ',h.id,p.cancel_control,p.password as password_rule,o.create_time as ocreate_time,o.amount as order_amount';
         }
 
-        return ThinkDbBridge::name('host')->alias('h')->field($fields)
+        $query = ThinkDbBridge::name('host')->alias('h')->field($fields)
             ->leftJoin('products p', 'p.id=h.productid')
             ->leftJoin('product_groups g', 'g.id=p.gid')
             ->leftJoin('orders o', 'o.id=h.orderid')
-            ->where('h.id', $hostId)->where('h.uid', (int) $request->uid)->find();
+            ->where('h.id', $hostId)->where('h.uid', (int) $request->uid);
+        $routingFields = ['type', 'api_type', 'config_option1'];
+        if ($view !== self::DETAILS) {
+            $routingFields = array_merge($routingFields, ['zjmf_api_id', 'upper_reaches_id']);
+        }
+
+        return HostUpstreamBinding::project($query, 'h', 'p', $routingFields)->find();
     }
 
     public function display(array $host, ?array $currency, array $statuses): array

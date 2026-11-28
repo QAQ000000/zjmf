@@ -22,6 +22,33 @@ final class HostHeaderUpstream
         return self::read(static fn () => zjmfCurl($supplierId, '/host/header', $parameters, 30, 'GET'));
     }
 
+    public static function resource(array $host): array
+    {
+        $upstreamHostId = (int) ($host['dcimid'] ?? 0);
+        if ($upstreamHostId <= 0) {
+            return [];
+        }
+
+        return self::read(static fn () => HostUpstreamBinding::resourceCall(
+            HostUpstreamBinding::apply($host), '/host/header', ['host_id' => $upstreamHostId], 30, 'GET'
+        ));
+    }
+
+    public static function whmcsOs(int $hostId): array
+    {
+        try {
+            $response = whmcsCurlPost($hostId, 'os');
+        } catch (Throwable $error) {
+            report($error);
+
+            return [];
+        }
+
+        return array_filter(self::arraySection($response['os'] ?? null), static fn (mixed $item): bool =>
+            is_array($item) && (is_int($item['id'] ?? null) || is_string($item['id'] ?? null))
+            && is_string($item['name'] ?? null) && is_string($item['group_name'] ?? ''));
+    }
+
     public static function read(callable $fetch): array
     {
         try {

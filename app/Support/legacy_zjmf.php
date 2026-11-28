@@ -435,10 +435,18 @@ function apiResourceLog($uid, $desc, $pid = null, $version = null, $source = "AP
 }
 function whmcsCurlPost($id, $action = "on", $data = [], $timeout = 30)
 {
-	$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
-	$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $host["zjmf_api_id"])->find();
+	$host = \App\Services\Logic\HostUpstreamBinding::forHost((int) $id);
+	$api = $host && $host["api_type"] === "whmcs"
+		? \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $host["zjmf_api_id"])->find()
+		: null;
+	if (!$api) {
+		return ["status" => 400, "msg" => "WHMCS接口不存在"];
+	}
 	$up_id = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")->where("a.relid", $id)->where("b.type", "product")->where("b.relid", $host["productid"])->where("b.fieldname", "hostid")->value("value");
-	$url = $api["hostname"] . "/" . "modules/addons/idcsmart_api/api.php?action=/v1/hosts/{$up_id}/module/{$action}";
+	if ($up_id === null || $up_id === "") {
+		return ["status" => 400, "msg" => "WHMCS主机未绑定"];
+	}
+	$url = rtrim($api["hostname"], "/") . "/modules/addons/idcsmart_api/api.php?action=/v1/hosts/{$up_id}/module/{$action}";
 	$url_data = ["apiname" => $api["username"], "apikey" => aesPasswordDecode($api["password"])];
 	$url_data = array_merge($url_data, $data);
 	$module_res = commoncurl($url, $url_data, $timeout);

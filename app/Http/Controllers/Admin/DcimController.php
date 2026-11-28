@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\HostUpstreamBinding;
+
 /**
  * @title 后台对接DCIM管理
  * @description 接口说明
@@ -1491,8 +1493,8 @@ class DcimController extends AdminBaseController
 	{
 		$id = input("post.id");
 		$dcimid = input("post.dcimid");
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,b.api_type,b.zjmf_api_id")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.id", $id)->where("b.type", "dcim")->find();
-		if (empty($host)) {
+		$host = HostUpstreamBinding::forHost((int) $id);
+		if (!$host || $host["type"] !== "dcim") {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
 			return json($result);
@@ -1502,7 +1504,7 @@ class DcimController extends AdminBaseController
 			$result["msg"] = "已有服务器ID不用分配";
 			return json($result);
 		}
-		if ($host["api_type"] == "zjmf_api") {
+		if ($host["api_type"] !== "normal") {
 			$result["status"] = 400;
 			$result["msg"] = "代理产品不能使用分配";
 			return json($result);

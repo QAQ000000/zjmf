@@ -19,6 +19,15 @@ final class UpgradeOrderWriter
     ): array {
         ThinkDbBridge::startTrans();
         try {
+            $storedHost = ThinkDbBridge::name('host')->where('id', $hostId)->where('uid', $uid)->lock()->find();
+            $target = ThinkDbBridge::name('products')->where('id', $upgradeData['new_value'])->lock()->find();
+            if (!$storedHost || (int) $storedHost['productid'] !== (int) $upgradeData['original_value'] || !$target
+                || !Upgrade::canChangeProductBinding(HostUpstreamBinding::apply($storedHost), $target)) {
+                ThinkDbBridge::rollback();
+
+                return ['status' => 400, 'msg' => Upgrade::INCOMPATIBLE_PRODUCT_BINDING];
+            }
+
             $this->deleteUpgradeInvoices($hostId);
             if ($promoCode && !$promoQualifies) {
                 $promoCode = '';

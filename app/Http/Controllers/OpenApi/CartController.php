@@ -787,11 +787,6 @@ class CartController extends \cmf\controller\HomeBaseController
 			$nextduedate = time();
 			$customfields = \App\Support\ThinkDbBridge::name("customfields")->where("relid", $v["pid"])->where("type", "product")->order("sortorder", "asc")->select()->toArray();
 			$item_desc = [];
-			$_products = \App\Support\ThinkDbBridge::name("products")->field("server_group as gid")->where("id", $v["pid"])->find();
-			$server = [];
-			if ($_products) {
-				$server = getServesId($_products["gid"]);
-			}
 			if ($pay_type["pay_type"] == "free") {
 				$v["billingcycle"] = "free";
 				$product_items[] = $pricingCalculator->buildFreeProductItem(
@@ -801,7 +796,6 @@ class CartController extends \cmf\controller\HomeBaseController
 					(int) $uid,
 					(int) $currency,
 					(string) $payment,
-					(int) ($server["id"] ?? 0),
 					$customfields,
 					$productModel,
 					$product_price_type ?? null,
@@ -822,7 +816,6 @@ class CartController extends \cmf\controller\HomeBaseController
 					(int) $uid,
 					(int) $currency,
 					(string) $payment,
-					(int) ($server["id"] ?? 0),
 					(int) $nextduedate,
 					$customfields,
 					$productModel,

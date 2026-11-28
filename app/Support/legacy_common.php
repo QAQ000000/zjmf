@@ -2338,7 +2338,12 @@ function batch_curl_post($data, $timeout = 30)
 }
 function check_dcim_auth($hostid, $uid, $action)
 {
-	$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.domainstatus,a.reinstall_info,a.uid,a.dcimid,b.api_type,b.zjmf_api_id,c.buy_times,c.reinstall_times,c.reinstall_price,c.auth")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $hostid)->where("b.type", "dcim")->find();
+	$query = \App\Support\ThinkDbBridge::name("host")->alias("a")
+		->field("a.domainstatus,a.reinstall_info,a.uid,a.dcimid,c.buy_times,c.reinstall_times,c.reinstall_price,c.auth")
+		->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")
+		->where("a.uid", $uid)->where("a.id", $hostid);
+	\App\Services\Logic\HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
+	$host = \App\Services\Logic\HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"])->find();
 	if (empty($host)) {
 		$result["status"] = 400;
 		$result["msg"] = lang("ID_ERROR");
@@ -2591,7 +2596,9 @@ function dcim_callback($invoiceid = 0)
 	}
 	if ($record["type"] == "reinstall_times") {
 		\App\Support\ThinkDbBridge::name("dcim_buy_record")->where("invoiceid", $invoiceid)->where("status", 0)->update(["status" => 1, "pay_time" => time()]);
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.dcimid,a.domainstatus,a.nextduedate,a.suspendreason,a.serverid,b.bill_type,c.type product_type,c.api_type,c.zjmf_api_id")->leftJoin("dcim_servers b", "a.serverid=b.serverid")->leftJoin("products c", "a.productid=c.id")->where("a.id", $record["hostid"])->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.dcimid")
+			->leftJoin("products c", "a.productid=c.id")->where("a.id", $record["hostid"]);
+		$host = \App\Services\Logic\HostUpstreamBinding::project($query, "a", "c", ["api_type", "zjmf_api_id"])->find();
 		if ($host["api_type"] == "zjmf_api") {
 			$post_data["id"] = $host["dcimid"];
 			$res = zjmfCurl($host["zjmf_api_id"], "/dcim/buy_reinstall_times", $post_data);
@@ -2614,7 +2621,11 @@ function dcim_callback($invoiceid = 0)
 		}
 	} elseif ($record["type"] == "flow_packet") {
 		\App\Support\ThinkDbBridge::name("dcim_buy_record")->where("invoiceid", $invoiceid)->where("status", 0)->update(["status" => 1, "pay_time" => time()]);
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.dcimid,a.domainstatus,a.nextduedate,a.suspendreason,a.serverid,b.bill_type,c.type product_type,c.api_type,c.zjmf_api_id")->leftJoin("dcim_servers b", "a.serverid=b.serverid")->leftJoin("products c", "a.productid=c.id")->where("a.id", $record["hostid"])->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")
+			->field("a.dcimid,a.domainstatus,a.nextduedate,a.suspendreason,a.serverid,b.bill_type")
+			->leftJoin("dcim_servers b", "a.serverid=b.serverid")->leftJoin("products c", "a.productid=c.id")
+			->where("a.id", $record["hostid"]);
+		$host = \App\Services\Logic\HostUpstreamBinding::project($query, "a", "c", ["product_type" => "type", "api_type", "zjmf_api_id"])->find();
 		if ($host["api_type"] == "zjmf_api") {
 			$post_data["id"] = $host["dcimid"];
 			$post_data["fid"] = $record["relid"];

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Logic\Upgrade;
 use App\Support\ThinkDbBridge;
 
 /**
@@ -177,7 +179,7 @@ class ClientsServicesController extends GetUserController
 		$returndata["uid"] = $uid;
 		$returndata["hostid"] = $hostid = $host_data["id"];
 		$host_data["suspendreason"] = explode("-", $host_data["suspendreason"])[1] ? explode("-", $host_data["suspendreason"])[1] : "";
-		$returndata["host_data"] = $host_data;
+		$returndata["host_data"] = array_diff_key($host_data, array_flip(HostUpstreamBinding::FIELDS));
 		$cancel_data = \App\Support\ThinkDbBridge::name("cancel_requests")->where("relid", $hostid)->find();
 		if (!empty($cancel_data)) {
 			$info = "注意：客户申请了取消此服务" . PHP_EOL . "注意：客户申请了取消此服务，所以不会在到期后再产生续费账单。" . PHP_EOL . "原因: " . $cancel_data["reason"];
@@ -194,7 +196,11 @@ class ClientsServicesController extends GetUserController
 			$info_msg = "客户于 {$msg_time} 提交了删除产品请求，原因：{$cancel_data["reason"]}，时间：{$msg_timeing}";
 		}
 		$returndata["info_msg"] = $info_msg ?: "";
+		$binding = HostUpstreamBinding::apply($host_data);
 		$product_data = $this->getProductData($productid);
+		if ((int) $productid === (int) $host_data["productid"]) {
+			$product_data = array_replace($product_data ?? [], array_intersect_key($binding, HostUpstreamBinding::FIELDS));
+		}
 		$returndata["host_data"]["product_type"] = $product_data["type"];
 		if (!empty($product_data["server_group"])) {
 			$returndata["server_list"] = $this->getServerList($product_data["server_group"]);
@@ -208,7 +214,7 @@ class ClientsServicesController extends GetUserController
 		$configInfo = $config_option_logic->getConfigInfo($productid, true);
 		$config_array = $config_option_logic->configShow($configInfo, $user_currcy_id, $billingcycle);
 		$returndata["config_array"] = $config_array;
-		$product = \App\Support\ThinkDbBridge::name("products")->where("id", $host_data["productid"])->find();
+		$product = array_replace($this->getProductData($host_data["productid"]) ?? [], array_intersect_key($binding, HostUpstreamBinding::FIELDS));
 		$config_array_ids = $returndata["config_array"] ? array_column($returndata["config_array"], "id") : [];
 		$host_config_ids = $host_option_config ? array_column($host_option_config, "configid") : [];
 		if (array_intersect($host_config_ids, $config_array_ids)) {
@@ -246,7 +252,7 @@ class ClientsServicesController extends GetUserController
 			} else {
 				if ($product["api_type"] == "resource") {
 					if (function_exists("resourceCurl")) {
-						$result = resourceCurl($productid, "/host/header", ["host_id" => $host_data["dcimid"]], 30, "GET");
+						$result = HostUpstreamBinding::resourceCall($binding, "/host/header", ["host_id" => $host_data["dcimid"]], 30, "GET");
 						if ($result["status"] == 200) {
 							$upstream_data = $result["data"];
 							unset($result);
@@ -261,18 +267,18 @@ class ClientsServicesController extends GetUserController
 				}
 			}
 		}
-		if ($product["api_type"] == "zjmf_api" || $product["api_type"] == "resource") {
-			$zjmf_api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $product_data["zjmf_api_id"])->find();
-			$upstream_product = zjmfCurl($product_data["zjmf_api_id"], "/cart/get_product_config", ["pid" => $product_data["upstream_pid"]], 15, "GET");
-			$returndata["zjmf_api"] = ["id" => $product_data["zjmf_api_id"], "name" => $zjmf_api["name"] . "-" . $upstream_product["data"]["products"]["name"]];
+		if ($product["api_type"] == "zjmf_api") {
+			$zjmf_api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $product["zjmf_api_id"])->find();
+			$upstream_product = zjmfCurl($product["zjmf_api_id"], "/cart/get_product_config", ["pid" => $product["upstream_pid"]], 15, "GET");
+			$returndata["zjmf_api"] = ["id" => $product["zjmf_api_id"], "name" => ($zjmf_api["name"] ?? "") . "-" . ($upstream_product["data"]["products"]["name"] ?? "")];
 		} elseif ($product["api_type"] == "resource") {
 		} elseif ($product["api_type"] == "whmcs") {
-			$upper_reaches = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("type", "whmcs")->where("id", $product_data["zjmf_api_id"])->find();
-			$returndata["manual"] = ["id" => $product_data["zjmf_api_id"], "name" => $upper_reaches["name"]];
+			$upper_reaches = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("type", "whmcs")->where("id", $product["zjmf_api_id"])->find();
+			$returndata["manual"] = ["id" => $product["zjmf_api_id"], "name" => $upper_reaches["name"]];
 			$returndata["product"]["api_type"] = "manual";
 		} elseif ($product["api_type"] == "manual") {
-			$upper_reaches = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("type", "manual")->where("id", $product_data["upper_reaches_id"])->find();
-			$returndata["manual"] = ["id" => $product_data["upper_reaches_id"], "name" => $upper_reaches["name"]];
+			$upper_reaches = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("type", "manual")->where("id", $product["upper_reaches_id"])->find();
+			$returndata["manual"] = ["id" => $product["upper_reaches_id"], "name" => $upper_reaches["name"]];
 			$upper_reaches_res = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("hid", $host_data["id"])->find();
 			$returndata["host_data"]["upper_reaches_res"] = $upper_reaches_res["id"] ?? "";
 			$returndata["host_data"]["upper_reaches_control_mode"] = $upper_reaches_res["control_mode"] ?? "";
@@ -577,9 +583,24 @@ class ClientsServicesController extends GetUserController
 		}
 		$info = "";
 		$udata = ["regdate" => $param["regdate"], "firstpaymentamount" => $param["firstpaymentamount"], "amount" => $param["amount"], "nextduedate" => $param["nextduedate"], "termination_date" => $param["termination_date"] ?? 0, "username" => $param["username"] ?? "", "password" => $param["password"] ? cmf_encrypt($param["password"]) : "", "billingcycle" => $param["billingcycle"], "payment" => $param["payment"], "domain" => $param["domain"], "domainstatus" => $param["domainstatus"], "promoid" => $param["promoid"] ?? 0, "dedicatedip" => $param["dedicatedip"] ?? "", "assignedips" => $param["assignedips"] ?? "", "overideautosuspend" => $param["overideautosuspend"] ?? 0, "overidesuspenduntil" => $param["overidesuspenduntil"] ?? 0, "auto_terminate_end_cycle" => $param["auto_terminate_end_cycle"] == "false" ? 0 : 1, "auto_terminate_reason" => $param["auto_terminate_reason"] ?? "", "notes" => $param["notes"] ?? "", "port" => $param["port"] ?? 0, "initiative_renew" => $param["initiative_renew"] ?? 0, "upstream_cost" => $param["upstream_cost"] ?? 0];
-		$product_info = \App\Support\ThinkDbBridge::name("products")->where("id", $host_data["productid"])->find();
-		$product_type = $product_info["type"];
-		if ($product_info["api_type"] != "zjmf_api" && ($product_type == "dcimcloud" || $product_type == "dcim")) {
+		$oldproductid = (int) $host_data["productid"];
+		$productid = (int) ($param["productid"] ?? $oldproductid);
+		$product_info = ThinkDbBridge::name("products")->where("id", $oldproductid)->find();
+		$binding = HostUpstreamBinding::apply($host_data, $product_info);
+		if ($oldproductid !== $productid) {
+			$target = ThinkDbBridge::name("products")->where("id", $productid)->find();
+			if (!$target) {
+				return jsonrule(["status" => 400, "msg" => "更改到" . $productid . "失败，未找到该产品"]);
+			}
+			if (!Upgrade::canChangeProductBinding($binding, $target, runModule: false)) {
+				return jsonrule(["status" => 400, "msg" => Upgrade::INCOMPATIBLE_PRODUCT_BINDING]);
+			}
+			$log_desc .= "产品/服务由“" . ($product_info["name"] ?? "") . "”更改为“" . $target["name"] . "”，";
+			$udata += ["productid" => $productid] + HostUpstreamBinding::snapshot($target);
+		}
+
+		$product_type = $binding["type"];
+		if ($binding["api_type"] === "normal" && ($product_type == "dcimcloud" || $product_type == "dcim")) {
 			$udata["dcimid"] = \intval($param["dcimid"]);
 			if ($host_data["dcimid"] > 0 && $param["dcimid"] <= 0) {
 				$udata["username"] = "";
@@ -588,14 +609,14 @@ class ClientsServicesController extends GetUserController
 				$udata["assignedips"] = "";
 			}
 		}
-		if ($product_info["api_type"] == "zjmf_api" && $param["dcimid"] != $host_data["dcimid"]) {
+		if ($binding["api_type"] === "zjmf_api" && $param["dcimid"] != $host_data["dcimid"]) {
 			if (!empty($param["dcimid"])) {
 				$post_data["id"] = $param["dcimid"];
-				$post_data["pid"] = $product_info["upstream_pid"];
+				$post_data["pid"] = $binding["upstream_pid"];
 				$post_data["downstream_url"] = request()->domain() . request()->rootUrl();
 				$post_data["downstream_token"] = md5(randStr(16) . time() . $param["dcimid"]);
 				$post_data["downstream_id"] = $hostid;
-				$res = zjmfCurl($product_info["zjmf_api_id"], "/host/setdownstream", $post_data);
+				$res = zjmfCurl($binding["zjmf_api_id"], "/host/setdownstream", $post_data);
 				if ($res["status"] == 200) {
 					$update_data = [];
 					$update_data["dcimid"] = $param["dcimid"];
@@ -691,19 +712,7 @@ class ClientsServicesController extends GetUserController
 		if ($host_data["notes"] != $param["notes"]) {
 			$log_desc .= "管理员备注由“" . $host_data["notes"] . "”更改为“" . $param["notes"] . "”，";
 		}
-		$oldproductid = $host_data["productid"];
-		$productid = $param["productid"];
-		if ($oldproductid != $productid) {
-			$new_product_data = \App\Support\ThinkDbBridge::name("products")->field("name")->find($productid);
-			if (!empty($new_product_data)) {
-				$new_product_data1 = \App\Support\ThinkDbBridge::name("products")->field("name")->find($oldproductid);
-				$log_desc .= "产品/服务由“" . $new_product_data1["name"] . "”更改为“" . $new_product_data["name"] . "”，";
-				$udata["productid"] = $productid;
-			} else {
-				return jsonrule(["status" => 400, "msg" => "更改到" . $productid . "失败，未找到该产品"]);
-			}
-		}
-		if ($product_info["api_type"] == "zjmf_api") {
+		if ($binding["api_type"] !== "normal") {
 			$udata["serverid"] = 0;
 		} else {
 			$oldserver = $host_data["serverid"];
@@ -727,7 +736,7 @@ class ClientsServicesController extends GetUserController
 			$status = config("domainstatus");
 			$log_desc .= "状态由“" . $status[$host_data["domainstatus"]] . "”更改为“" . $status[$param["domainstatus"]] . "”";
 		}
-		if ($product_info["api_type"] != "zjmf_api" && $product_type == "dcimcloud") {
+		if ($binding["api_type"] === "normal" && $product_type == "dcimcloud") {
 			$old_traffic_bill_type = \App\Support\ThinkDbBridge::name("host_config_options")->field("a.id,a.qty,a.configid,a.optionid,b.option_name,b.option_type,b.upgrade")->alias("a")->leftJoin("product_config_options b", "a.configid=b.id")->where("a.relid", $hostid)->whereLike("b.option_name", "traffic_bill_type|%")->find();
 		}
 		$configoption = $param["configoption"];

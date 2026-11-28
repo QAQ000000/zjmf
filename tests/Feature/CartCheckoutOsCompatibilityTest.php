@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Home\CartController;
 use App\Http\Controllers\OpenApi\CartController as OpenApiCartController;
+use App\Services\Http\LegacyHttpClient;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -108,6 +110,57 @@ class CartCheckoutOsCompatibilityTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
+    public static function checkoutBindingCases(): array
+    {
+        return [
+            'Home ZJMF' => ['home', 'zjmf_api', 0],
+            'OpenAPI WHMCS' => ['openapi', 'whmcs', 0],
+            'Home manual supplier' => ['home', 'manual', 0],
+            'OpenAPI local module' => ['openapi', 'normal', 101],
+        ];
+    }
+
+    #[DataProvider('checkoutBindingCases')]
+    public function test_checkout_saves_the_instance_binding_without_selecting_another_drivers_server(
+        string $channel,
+        string $driver,
+        int $serverId,
+    ): void {
+        $this->seedCart('monthly', 'missing');
+        DB::table('server_groups')->insert(['id' => 19, 'mode' => 1]);
+        DB::table('servers')->insert(['id' => 101, 'gid' => 19]);
+        DB::table('products')->where('id', 11)->update([
+            'api_type' => $driver, 'type' => 'dcimcloud', 'server_group' => 19,
+            'zjmf_api_id' => in_array($driver, ['zjmf_api', 'whmcs'], true) ? 19 : 0,
+            'upstream_pid' => $driver === 'zjmf_api' ? 27 : 0,
+            'upper_reaches_id' => $driver === 'manual' ? 19 : 0,
+        ]);
+        if ($driver === 'zjmf_api') {
+            DB::table('zjmf_finance_api')->insert(['id' => 19, 'hostname' => 'https://fixture.example.invalid']);
+            Cache::put('zjmf_finance_jwt_19', 'synthetic-supplier-token', 60);
+            $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+                ->with('https://fixture.example.invalid/cart/ontrialmax', ['pid' => 27], 5, 'GET', ['Authorization: Bearer synthetic-supplier-token'])
+                ->andReturn(['status' => 200]);
+        }
+        $positionKey = $channel === 'home' ? 'pos' : 'position';
+        $request = Request::create('/cart/settle', 'POST', [$positionKey => [0], 'checkout' => 1]);
+        $request->attributes->set('uid', 7);
+        $request->attributes->set('is_api', 0);
+        $this->app->instance('request', $request);
+        $controller = $channel === 'home' ? new CartController() : new OpenApiCartController();
+
+        $response = $channel === 'home' ? $controller->settle(new ThinkRequest()) : $controller->cartCheckout();
+
+        $data = $response->getData(true);
+        $this->assertSame(200, $data['status'], $data['msg'] ?? '');
+        $this->assertDatabaseHas('host', [
+            'productid' => 11, 'serverid' => $serverId, 'binding_api_type' => $driver,
+            'binding_zjmf_api_id' => in_array($driver, ['zjmf_api', 'whmcs'], true) ? 19 : 0,
+            'binding_upstream_pid' => $driver === 'zjmf_api' ? 27 : 0,
+            'binding_upper_reaches_id' => $driver === 'manual' ? 19 : 0,
+        ]);
+    }
+
     private function seedCart(string $cycle, string $os): void
     {
         DB::table('products')->insert([
@@ -159,7 +212,8 @@ class CartCheckoutOsCompatibilityTest extends TestCase
         Schema::create('products', function (Blueprint $table): void {
             $table->integer('id')->primary();
             foreach (['is_truename', 'is_bind_phone', 'clientscount', 'upstream_pid', 'zjmf_api_id',
-                'retired', 'stock_control', 'qty', 'server_group', 'hidden', 'p_uid', 'groupid', 'upstream_price_value'] as $field) {
+                'retired', 'stock_control', 'qty', 'server_group', 'hidden', 'p_uid', 'groupid', 'upstream_price_value',
+                'upper_reaches_id'] as $field) {
                 $table->integer($field)->default(0);
             }
             foreach (['name', 'pay_type', 'api_type', 'host', 'password', 'auto_setup', 'type'] as $field) {
@@ -199,7 +253,21 @@ class CartCheckoutOsCompatibilityTest extends TestCase
                 $table->string($field);
             }
         });
-        Schema::create('server_groups', fn (Blueprint $table) => $table->integer('id')->primary());
+        Schema::create('server_groups', function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->integer('mode')->default(1);
+        });
+        Schema::create('servers', function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->integer('gid');
+            $table->integer('disabled')->default(0);
+            $table->integer('max_accounts')->default(0);
+        });
+        Schema::create('zjmf_finance_api', function (Blueprint $table): void {
+            $table->id();
+            $table->string('hostname');
+            $table->integer('is_resource')->default(0);
+        });
         Schema::create('host', function (Blueprint $table): void {
             $table->increments('id');
             foreach (['uid', 'productid', 'orderid', 'serverid', 'regdate', 'nextduedate', 'nextinvoicedate',
@@ -212,6 +280,10 @@ class CartCheckoutOsCompatibilityTest extends TestCase
             }
             $table->decimal('firstpaymentamount', 10, 2)->default(0);
             $table->decimal('amount', 10, 2)->default(0);
+            $table->string('binding_api_type')->default('');
+            foreach (['binding_zjmf_api_id', 'binding_upstream_pid', 'binding_upper_reaches_id'] as $field) {
+                $table->integer($field)->default(0);
+            }
         });
         Schema::create('product_config_links', function (Blueprint $table): void {
             $table->integer('pid');

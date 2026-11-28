@@ -2,6 +2,7 @@
 
 namespace App\Services\Orders;
 
+use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\Menu;
 use App\Support\ThinkDbBridge;
 use Closure;
@@ -56,11 +57,12 @@ final class AdminOrderWriter
                 $item['orderid'] = $orderId;
 
                 $productId = $item['productid'];
-                $product = ThinkDbBridge::name('products')
-                    ->field('name,stock_control,auto_setup,host,password,type')->where('id', $productId)->find();
+                $product = ThinkDbBridge::name('products')->where('id', $productId)->find();
                 if (!$product) {
                     throw new RuntimeException('产品不存在');
                 }
+                $item = array_replace($item, HostUpstreamBinding::snapshot($product));
+                $item['serverid'] = HostUpstreamBinding::localServerId($product);
                 if ($reserveStock && !empty($product['stock_control'])) {
                     $reserved = ThinkDbBridge::name('products')->where('id', $productId)
                         ->where('stock_control', 1)->where('qty', '>=', $quantity)->setDec('qty', $quantity);

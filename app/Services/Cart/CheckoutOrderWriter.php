@@ -2,6 +2,7 @@
 
 namespace App\Services\Cart;
 
+use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\Menu;
 use App\Support\ThinkDbBridge;
 use Closure;
@@ -96,11 +97,14 @@ final class CheckoutOrderWriter
 
                 $item['orderid'] = $orderId;
                 $productId = $item['productid'];
-                $rule = ThinkDbBridge::name('products')->field('host,password')->where('id', $productId)->find();
-                $hostRule = json_decode($rule['host'], true);
+                $product = ThinkDbBridge::name('products')->where('id', $productId)->find();
+                if (!$product) {
+                    throw new RuntimeException('产品不存在');
+                }
+                $hostRule = json_decode($product['host'], true);
                 $item['password'] = empty($password) ? '' : cmf_encrypt($password);
-                $product = ThinkDbBridge::name('products')
-                    ->field('name,stock_control,qty,auto_setup,api_type')->where('id', $productId)->find();
+                $item = array_replace($item, HostUpstreamBinding::snapshot($product));
+                $item['serverid'] = HostUpstreamBinding::localServerId($product);
                 if ($product['stock_control'] == 1 && $product['qty'] < $quantity) {
                     throw new RuntimeException($stockErrorMessage($product['name']));
                 }

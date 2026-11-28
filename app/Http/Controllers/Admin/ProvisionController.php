@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\HostUpstreamBinding;
+
 /**
  * @title 后台服务模块
  * @description 接口说明
@@ -302,7 +304,7 @@ class ProvisionController extends AdminBaseController
 	{
 		$hostid = input("post.id", 0, "int");
 		$func = input("post.func", "");
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.id,p.type,p.api_type")->leftjoin("products p", "h.productid=p.id")->where("h.id", $hostid)->find();
+		$host = HostUpstreamBinding::forHost((int) $hostid);
 		if ($host["api_type"] == "normal" && $host["type"] == "dcimcloud") {
 			$dcimcloud = new \app\common\logic\DcimCloud();
 			$dcimcloud->is_admin = true;

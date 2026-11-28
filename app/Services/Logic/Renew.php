@@ -105,6 +105,7 @@ class Renew
 				} else {
 					$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,p.pay_type,h.flag")->alias("h")->leftJoin("products p", "p.id=h.productid")->where("h.id", $hid)->find();
 				}
+				$host_data = HostUpstreamBinding::apply($host_data);
 				$promoid = $host_data["promoid"];
 				$currency_id = priorityCurrency($uid);
 				$pid = $host_data["productid"];
@@ -284,6 +285,7 @@ class Renew
 		if ((!$this->is_admin && $uid !== intval(request()->uid)) || ($this->is_admin && $this->uid && $uid !== intval($this->uid))) {
 			return ["status" => 400, "msg" => "非法操作"];
 		}
+		$host_data = HostUpstreamBinding::apply($host_data);
 		if (isset($host_data["status"]) && $host_data["status"] == "Unpaid") {
 			return ["status" => 400, "msg" => lang("产品未支付，生成续费账单失败")];
 		}
@@ -537,6 +539,7 @@ class Renew
 			}
 		}
 		$product = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
+		$product = array_replace($product ?? [], HostUpstreamBinding::apply($host_data, $product));
 		if ($product["api_type"] == "zjmf_api" && $product["upstream_version"] > 0 && $product["upstream_price_type"] == "percent") {
 			$price_cycle = bcmul($price_cycle, $product["upstream_price_value"], 2) / 100;
 		}
@@ -774,11 +777,12 @@ class Renew
 
 	private function renewalHost(int $itemId): \App\Support\ThinkQueryBuilder
 	{
-		return ThinkDbBridge::name("invoice_items")->alias("a")
-			->field("a.uid,b.id as hostid,c.pay_type,c.api_type,b.nextduedate,b.domainstatus,c.name,b.dedicatedip,b.domain,b.port")
+		$query = ThinkDbBridge::name("invoice_items")->alias("a")
+			->field("a.uid,b.id as hostid,c.pay_type,b.nextduedate,b.domainstatus,c.name,b.dedicatedip,b.domain,b.port")
 			->join("invoices i", "i.id = a.invoice_id")->join("host b", "a.rel_id = b.id")->leftJoin("products c", "b.productid = c.id")
 			->where("i.status", "Paid")->where("i.delete_time", 0)
 			->where("a.type", "renew")->where("a.delete_time", 0)->where("a.id", $itemId);
+		return HostUpstreamBinding::project($query, "b", "c", ["api_type"]);
 	}
 
 	private function recordRenewal(int $itemId, array $host, bool $completed, string $description): bool
