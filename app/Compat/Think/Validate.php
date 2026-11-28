@@ -156,7 +156,11 @@ class Validate
                 $msg = function_exists('lang') ? lang($m[1]) : $m[1];
             }
             // Map ThinkPHP rule names to Laravel rule names in message keys
-            $mappedKey = preg_replace(['/\.require$/', '/\.number$/'], ['.required', '.regex'], (string) $k);
+            $mappedKey = preg_replace(
+                ['/\.require$/', '/\.number$/', '/\.between$/'],
+                ['.required', '.regex', '.numeric_between'],
+                (string) $k,
+            );
             $messages[$mappedKey] = $msg;
         }
 
@@ -165,14 +169,24 @@ class Validate
             'float' => static fn ($attribute, $value) => filter_var($value, FILTER_VALIDATE_FLOAT) !== false,
             'egt' => static fn ($attribute, $value, $parameters, $instance) => self::numericLimit($value, $parameters, $instance, true),
             'elt' => static fn ($attribute, $value, $parameters, $instance) => self::numericLimit($value, $parameters, $instance, false),
+            'numeric_between' => static fn ($attribute, $value, $parameters) => count($parameters) === 2
+                && is_numeric($value) && is_numeric($parameters[0]) && is_numeric($parameters[1])
+                && $value >= $parameters[0] && $value <= $parameters[1],
         ]);
         $validator->setFallbackMessages($validator->fallbackMessages + [
             'float' => __('validation.numeric'),
             'egt' => __('validation.gte.numeric'),
             'elt' => __('validation.lte.numeric'),
+            'numeric_between' => __('validation.between.numeric'),
         ]);
         $replaceLimit = static fn ($message, $attribute, $rule, $parameters) => str_replace(':value', $parameters[0] ?? '', $message);
-        $validator->addReplacers(['egt' => $replaceLimit, 'elt' => $replaceLimit]);
+        $validator->addReplacers([
+            'egt' => $replaceLimit,
+            'elt' => $replaceLimit,
+            'numeric_between' => static fn ($message, $attribute, $rule, $parameters) => str_replace(
+                [':min', ':max'], [$parameters[0] ?? '', $parameters[1] ?? ''], $message,
+            ),
+        ]);
         if ($validator->fails()) {
             $this->error = $validator->errors()->first();
             return false;
@@ -244,6 +258,8 @@ class Validate
             } elseif ($part === 'float' || str_starts_with($part, 'egt:') || str_starts_with($part, 'elt:')) {
                 // Keep ThinkPHP's length rules independent of numeric comparisons.
                 $out[] = $part;
+            } elseif (str_starts_with($part, 'between:')) {
+                $out[] = 'numeric_' . $part;
             } elseif (str_starts_with($part, 'length:')) {
                 $range = substr($part, 7);
                 if (str_contains($range, ',')) {

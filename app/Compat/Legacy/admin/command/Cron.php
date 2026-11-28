@@ -2,44 +2,63 @@
 
 namespace app\admin\command;
 
+use App\Services\Logic\Host;
+use App\Services\Logic\InvoiceBalance;
+use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+
 class Cron extends \think\console\Command
 {
+	private array $failedSteps = [];
+
 	protected function configure()
 	{
 		$this->setName("cron");
 	}
-	public function execute(\think\console\Input $input, \think\console\Output $output)
+	public function execute(\think\console\Input $input, \think\console\Output $output): int
 	{
-		$output->writeln("自动任务开始:" . date("Y-m-d H:i:s"));
-		$config = $this->getCronConfig();
-		if (!configuration("cron_current_time_first_once")) {
-			updateConfiguration("cron_current_time_first_once", time());
+		$lock = Cache::lock("zjmf:cron", 3600);
+		if (!$lock->get()) {
+			$output->writeln("跳过自动任务，已有任务正在运行");
+			return 0;
 		}
-		if (86400 - intval(configuration("cron_current_time_first_once")) + $config["cron_day_start_time"] > time()) {
-			return null;
-		}
-		updateConfiguration("cron_last_run_time", time());
-		hook("before_cron");
-		if (configuration("cron_last_run_lock_status")) {
+
+		try {
+			$this->failedSteps = [];
+			$output->writeln("自动任务开始:" . date("Y-m-d H:i:s"));
+			$config = $this->getCronConfig();
 			updateConfiguration("cron_last_run_time", time());
-			updateConfiguration("cron_last_run_time_over", time());
-			$output->writeln("自动任务结束:" . date("Y-m-d H:i:s"));
-			if (time() - configuration("cron_last_run_time_over_in") >= 600) {
-				updateConfiguration("cron_last_run_lock_status", 0);
+			$this->runCronStep("before_cron", fn () => hook("before_cron"));
+			$this->runCronStep("daily", fn () => $this->dailyCronJob($config));
+			$this->runCronStep("hourly", fn () => $this->hourlyCronJob($config));
+			$this->runCronStep("half-hour", fn () => $this->halfHourCronJob($config, $output));
+			$this->runCronStep("five-minute", fn () => $this->fiveMinuteCronJob($config));
+			$this->runCronStep("only-once", fn () => $this->onlyOnce());
+			$this->runCronStep("after_cron", fn () => hook("after_cron"));
+			$finished = time();
+			updateConfiguration("cron_last_run_time_over", $finished);
+			updateConfiguration("cron_last_run_time_over_in", $finished);
+			if ($this->failedSteps !== []) {
+				$output->writeln("自动任务失败步骤 " . implode(", ", $this->failedSteps));
 			}
-			return null;
+			$output->writeln("自动任务结束:" . date("Y-m-d H:i:s"));
+			return $this->failedSteps === [] ? 0 : 1;
+		} finally {
+			$lock->release();
 		}
-		updateConfiguration("cron_last_run_lock_status", 1);
-		$this->dailyCronJob($config);
-		$this->hourlyCronJob($config);
-		$this->halfHourCronJob($config, $output);
-		$this->fiveMinuteCronJob($config);
-		$this->onlyOnce();
-		updateConfiguration("cron_last_run_time_over", time());
-		updateConfiguration("cron_last_run_time_over_in", time());
-		updateConfiguration("cron_last_run_lock_status", 0);
-		hook("after_cron");
-		$output->writeln("自动任务结束:" . date("Y-m-d H:i:s"));
+	}
+
+	private function runCronStep(string $step, callable $operation): bool
+	{
+		try {
+			$operation();
+			return true;
+		} catch (\Throwable $error) {
+			$this->failedSteps[] = $step;
+			Log::error("ZJMF cron step failed", ["step" => $step, "exception" => $error]);
+			return false;
+		}
 	}
 	public function fiveMinuteCronJob($config)
 	{
@@ -48,79 +67,68 @@ class Cron extends \think\console\Command
 	}
 	public function halfHourCronJob($config, $output)
 	{
-		$this_time = time();
+		$this_time = now()->timestamp;
 		if ($this_time - (int) ($config["last_halfhourcron_invocation_time"] ?? 0) < 1800) {
 			return null;
 		}
-		updateConfiguration("last_halfhourcron_invocation_time", time());
-		$this->updateHostFlow();
-		$output->writeln("更新流量结束:" . date("Y-m-d H:i:s"));
-		$this->updateDcimCloudHostFlow();
-		$output->writeln("更新魔方云流量结束:" . date("Y-m-d H:i:s"));
-		$this->UsageUpdate();
-		$output->writeln("模块定时任务结束:" . date("Y-m-d H:i:s"));
-		$this->updateUpstreamBw();
-		$output->writeln("更新代理商品流量结束:" . date("Y-m-d H:i:s"));
-		$this->host($config);
-		$output->writeln("自动暂停、删除结束:" . date("Y-m-d H:i:s"));
-		$this->moduleCron("FiveMinuteCron");
-		$output->writeln("模块五分钟定时任务结束:" . date("Y-m-d H:i:s"));
-		$this->contractHostSuspended();
-		$output->writeln("未签订合同产品暂停结束:" . date("Y-m-d H:i:s"));
-		$this->syncUpstreamProductInfo();
-		$output->writeln("同步商品信息结束:" . date("Y-m-d H:i:s"));
-		hook("after_half_hour_minute_cron");
+		updateConfiguration("last_halfhourcron_invocation_time", $this_time);
+		$steps = [
+			"updateHostFlow" => ["更新流量结束", $this->updateHostFlow(...)],
+			"updateDcimCloudHostFlow" => ["更新魔方云流量结束", $this->updateDcimCloudHostFlow(...)],
+			"UsageUpdate" => ["模块定时任务结束", $this->UsageUpdate(...)],
+			"updateUpstreamBw" => ["更新代理商品流量结束", $this->updateUpstreamBw(...)],
+			"host" => ["自动暂停、删除结束", fn () => $this->host($config)],
+			"moduleCron" => ["模块五分钟定时任务结束", fn () => $this->moduleCron("FiveMinuteCron")],
+			"contractHostSuspended" => ["未签订合同产品暂停结束", $this->contractHostSuspended(...)],
+			"syncUpstreamProductInfo" => ["同步商品信息结束", $this->syncUpstreamProductInfo(...)],
+		];
+		foreach ($steps as $step => [$message, $operation]) {
+			if ($this->runCronStep("half-hour:" . $step, $operation)) {
+				$output->writeln($message . ":" . date("Y-m-d H:i:s"));
+			}
+		}
+		$this->runCronStep("half-hour:after_half_hour_minute_cron", fn () => hook("after_half_hour_minute_cron"));
 	}
 	public function hourlyCronJob($config)
 	{
-		$this_time = time();
-		if (($this_time - $config["last_hourlycron_invocation_time"] ?? 0) < 3600) {
+		$this_time = now()->timestamp;
+		if ($this_time - (int) ($config["last_hourlycron_invocation_time"] ?? 0) < 3600) {
 			return null;
 		}
-		updateConfiguration("last_hourlycron_invocation_time", time());
+		updateConfiguration("last_hourlycron_invocation_time", $this_time);
 	}
 	public function dailyCronJob($config)
 	{
-		$this_time = time();
-		if (($this_time - $config["last_dailycron_invocation_time"] ?? 0) < 86400 || date("G") < $config["cron_day_start_time"]) {
+		$now = now(config("app.timezone"));
+		$startHour = (int) ($config["cron_day_start_time"] ?? 0);
+		if ($startHour < 0 || $startHour > 23) {
+			throw new \UnexpectedValueException("cron_day_start_time 必须介于 0 和 23 之间");
+		}
+		$lastRun = (int) ($config["last_dailycron_invocation_time"] ?? 0);
+		if ($now->hour < $startHour || ($lastRun > 0 && $now->isSameDay($now->copy()->setTimestamp($lastRun)))) {
 			return null;
 		}
-		$time_day = strtotime(date("Y-m-d")) + intval($config["cron_day_start_time"]) * 60 * 60;
-		if (time() < $time_day || time() > $time_day + 900) {
-			return null;
-		}
-		if (date("Y-m-d", $config["last_dailycron_invocation_time"]) == date("Y-m-d")) {
-			return null;
-		}
-		hook("before_daily_cron");
-		updateConfiguration("last_dailycron_invocation_time", time());
-		$this->invoice($config);
-		$this->ticket($config);
-		$this->dcimFlowCls();
-		$this->dcimCloudFlowCls();
-		$this->order($config);
-		$this->unCertifi($config);
-		$this->updateCommission();
-		$this->cancellations();
-		$this->moduleCron("DailyCron");
-		$this->deleteLogs();
-		$this->generateRepaymentBill();
-		$this->creditLimitInvoice($config);
-		$this->creditLimit($config);
-		hook("after_daily_cron");
-		$path = "/tmp/session";
-		if (is_dir($path)) {
-			$dirs = scandir($path);
-			foreach ($dirs as $dir) {
-				if ($dir != "." && $dir != "..") {
-					$filename = $path . "/" . $dir;
-					$day = strtotime(date("Y-m-d 00:00:00"));
-					$filetime = fileatime($filename);
-					if ($filetime < $day) {
-						@unlink($filename);
-					}
-				}
-			}
+		// Record the attempt before sending reminders or calling upstream modules.
+		updateConfiguration("last_dailycron_invocation_time", $now->timestamp);
+		$steps = [
+			"before_daily_cron" => fn () => hook("before_daily_cron"),
+			"invoice" => fn () => $this->invoice($config),
+			"ticket" => fn () => $this->ticket($config),
+			"dcimFlowCls" => $this->dcimFlowCls(...),
+			"dcimCloudFlowCls" => $this->dcimCloudFlowCls(...),
+			"order" => fn () => $this->order($config),
+			"unCertifi" => fn () => $this->unCertifi($config),
+			"updateCommission" => $this->updateCommission(...),
+			"cancellations" => $this->cancellations(...),
+			"moduleCron" => fn () => $this->moduleCron("DailyCron"),
+			"deleteLogs" => $this->deleteLogs(...),
+			"generateRepaymentBill" => $this->generateRepaymentBill(...),
+			"creditLimitInvoice" => fn () => $this->creditLimitInvoice($config),
+			"creditLimit" => fn () => $this->creditLimit($config),
+			"after_daily_cron" => fn () => hook("after_daily_cron"),
+		];
+		foreach ($steps as $step => $operation) {
+			$this->runCronStep("daily:" . $step, $operation);
 		}
 	}
 	public function onlyOnce()
@@ -302,7 +310,7 @@ class Cron extends \think\console\Command
 	}
 	public function host($config)
 	{
-		$logic_host = new \app\common\logic\Host();
+		$logic_host = app(Host::class);
 		$logic_host->is_admin = true;
 		$now = time();
 		$logic_run_map = new \app\common\logic\RunMap();
@@ -317,7 +325,10 @@ class Cron extends \think\console\Command
 					if ($v["overideautosuspend"] > 0 && $now < $v["overidesuspenduntil"]) {
 						continue;
 					}
-					$result = $logic_host->suspend($v["id"], "due", $reason, $send);
+					$result = $this->runHostExpiry($v, $config, $logic_host, false, $reason, $send);
+					if ($result === null) {
+						continue;
+					}
 					if ($result["status"] == 200) {
 						active_log_final("产品到期暂停 - 暂停产品 Host ID:" . $v["id"] . "成功", $v["uid"], 5);
 						$data_i["host_id"] = $v["id"];
@@ -365,7 +376,10 @@ class Cron extends \think\console\Command
 								$cron_name = "cron_host_terminate_time_{$vv}";
 								$time = intval($config[$cron_name]);
 								if ($v["nextduedate"] <= time() - $time * 24 * 3600) {
-									$result1 = $logic_host->terminate($v["id"], "cron");
+									$result1 = $this->runHostExpiry($v, $config, $logic_host, true);
+									if ($result1 === null) {
+										continue;
+									}
 									if ($result1["status"] == 200) {
 										$invoice_logic->cancelInvoices($v["id"]);
 										\App\Support\ThinkDbBridge::name("cancel_requests")->where("relid", $v["id"])->update(["delete_time" => time(), "status" => 1]);
@@ -410,7 +424,10 @@ class Cron extends \think\console\Command
 				})->where("nextduedate", ">", 0)->where("nextduedate", "<=", time() - $time * 24 * 3600)->select()->toArray();
 				if (!empty($host[0])) {
 					foreach ($host as $v) {
-						$result1 = $logic_host->terminate($v["id"], "cron");
+						$result1 = $this->runHostExpiry($v, $config, $logic_host, true);
+						if ($result1 === null) {
+							continue;
+						}
 						if ($result1["status"] == 200) {
 							$invoice_logic->cancelInvoices($v["id"]);
 							\App\Support\ThinkDbBridge::name("cancel_requests")->where("relid", $v["id"])->update(["delete_time" => time(), "status" => 1]);
@@ -448,6 +465,95 @@ class Cron extends \think\console\Command
 			}
 		}
 	}
+
+	private function runHostExpiry(array $candidate, array $config, Host $module, bool $terminate, string $reason = "", $send = 0): ?array
+	{
+		$hostId = (int) $candidate["id"];
+		$uid = (int) $candidate["uid"];
+		$invoiceIds = $this->hostRenewalInvoiceIds($hostId, $uid);
+
+		try {
+			return ThinkDbBridge::transaction(function () use ($hostId, $uid, $invoiceIds, $config, $module, $terminate, $reason, $send) {
+				// Payment and renewal take the invoice lock before the host lock.
+				$invoices = ThinkDbBridge::name("invoices")->field("id,status,payment_status")
+					->whereIn("id", $invoiceIds)->where("uid", $uid)->where("delete_time", 0)->order("id", "asc")->lock()->select()->toArray();
+				$host = ThinkDbBridge::name("host")->where("id", $hostId)->lock()->find();
+				if (!$host || (int) $host["uid"] !== $uid || !$this->hostStillExpired($host, $config, $terminate)) {
+					return null;
+				}
+				// A newly linked invoice can be checked on the next pass with the correct lock order.
+				$currentInvoiceIds = $this->hostRenewalInvoiceIds($hostId, $uid);
+				if (array_diff($currentInvoiceIds, $invoiceIds)) {
+					return null;
+				}
+				$paidIds = [];
+				$payableIds = [];
+				foreach ($invoices as $invoice) {
+					if (!in_array((int) $invoice["id"], $currentInvoiceIds, true)) {
+						continue;
+					}
+					if ($invoice["status"] === "Paid" || $invoice["payment_status"] === "Paid") {
+						$paidIds[] = $invoice["id"];
+					} elseif (in_array($invoice["status"], InvoiceBalance::PAYABLE_STATUSES, true)) {
+						$payableIds[] = $invoice["id"];
+					}
+				}
+				if ($paidIds && ThinkDbBridge::name("invoice_items")->alias("i")->join("renew_cycle r", "i.id = r.relid")
+					->whereIn("i.invoice_id", $paidIds)->where("i.uid", $uid)->where("i.type", "renew")->where("i.rel_id", $hostId)
+					->where("i.delete_time", 0)->where("r.delete_time", 0)->where("r.status", "Pending")
+					->where(function (\think\db\Query $query) use ($host) {
+						// Legacy automatic renewal advanced the term without updating the cycle record.
+						$query->where("r.paid", "Y")->whereOr("r.expire_time", ">=", $host["nextduedate"]);
+					})->value("i.id")) {
+					return null;
+				}
+				$result = $terminate ? $module->terminate($hostId, "cron") : $module->suspend($hostId, "due", $reason, $send);
+				if ($terminate && $result["status"] == 200 && $payableIds) {
+					ThinkDbBridge::name("invoices")->whereIn("id", $payableIds)->where("delete_time", 0)
+						->whereIn("status", InvoiceBalance::PAYABLE_STATUSES)->update(["status" => "Cancelled", "update_time" => time()]);
+				}
+				return $result;
+			});
+		} catch (\Throwable $e) {
+			report($e);
+			return ["status" => 406, "msg" => "产品到期操作结果待确认"];
+		}
+	}
+
+	private function hostRenewalInvoiceIds(int $hostId, int $uid): array
+	{
+		$payableOrPaid = [...InvoiceBalance::PAYABLE_STATUSES, "Paid"];
+		$ids = ThinkDbBridge::name("invoice_items")->alias("i")->join("invoices b", "i.invoice_id = b.id")
+			->where("i.uid", $uid)->where("i.type", "renew")->where("i.rel_id", $hostId)->where("i.delete_time", 0)
+			->where("b.delete_time", 0)->whereIn("b.status", $payableOrPaid)->column("i.invoice_id");
+		return array_map("intval", array_unique($ids));
+	}
+
+	private function hostStillExpired(array $host, array $config, bool $terminate): bool
+	{
+		$now = time();
+		if ($host["nextduedate"] <= 0) {
+			return false;
+		}
+		if (!$terminate) {
+			return $host["domainstatus"] === "Active" && $host["billingcycle"] !== "free"
+				&& $host["nextduedate"] <= $now - (int) $config["cron_host_suspend_time"] * 86400
+				&& ($host["overideautosuspend"] <= 0 || $host["overidesuspenduntil"] <= $now);
+		}
+		if (!in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
+			return false;
+		}
+		$key = "cron_host_terminate_time";
+		if ($config["cron_host_terminate_high"]) {
+			$type = ThinkDbBridge::name("products")->where("id", $host["productid"])->value("type");
+			if ($type === null || !array_key_exists($type, config("product_type"))) {
+				return false;
+			}
+			$key .= "_{$type}";
+		}
+		return $host["nextduedate"] <= $now - (int) ($config[$key] ?? 0) * 86400;
+	}
+
 	public function invoice($config)
 	{
 		$recharge = $config["cron_invoice_recharge_delete"];
@@ -472,38 +578,16 @@ class Cron extends \think\console\Command
 			}
 		}
 		$days = $config["cron_invoice_create_default_days"];
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.initiative_renew")->leftJoin("clients b", "a.uid=b.id")->whereIn("a.domainstatus", "Active,Suspended")->where("a.nextduedate", "<=", strtotime(date("Y-m-d")) + $days * 24 * 3600 + 86400)->where("a.billingcycle", "<>", "free")->where("a.billingcycle", "<>", "onetime")->where("a.billingcycle", "<>", "ontrial")->select()->toArray();
+		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.initiative_renew,a.nextduedate")->leftJoin("clients b", "a.uid=b.id")->whereIn("a.domainstatus", "Active,Suspended")->where("a.nextduedate", ">", 0)->where("a.nextduedate", "<=", strtotime(date("Y-m-d")) + $days * 24 * 3600 + 86400)->where("a.billingcycle", "<>", "free")->where("a.billingcycle", "<>", "onetime")->where("a.billingcycle", "<>", "ontrial")->select()->toArray();
 		if (!empty($host[0])) {
 			$invoice = new \app\common\logic\Invoices();
-			$is_pay = $config["auto_pay_renew"];
-			if (!empty($is_pay)) {
-				foreach ($host as $v) {
-					if (!checkHostIsCancel($v["id"])) {
-						$result = $invoice->createRenew($v["id"], $v["initiative_renew"], true);
-						if ($result["status"] == 200) {
-							$this->ad_log(13, 0, 1);
-						}
-					}
+			foreach ($host as $v) {
+				if (checkHostIsCancel($v["id"])) {
+					continue;
 				}
-			} else {
-				if (configuration("no_auto_apply_credit") == 1) {
-					foreach ($host as $v) {
-						if (!checkHostIsCancel($v["id"])) {
-							$result = $invoice->createRenew($v["id"], $v["initiative_renew"], true);
-							if ($result["status"] == 200) {
-								$this->ad_log(13, 0, 1);
-							}
-						}
-					}
-				} else {
-					foreach ($host as $v) {
-						if (!checkHostIsCancel($v["id"])) {
-							$result = $invoice->createRenew($v["id"], $v["initiative_renew"], true);
-							if ($result["status"] == 200) {
-								$this->ad_log(13, 0, 1);
-							}
-						}
-					}
+				$result = $invoice->createRenew($v["id"], $v["initiative_renew"], true, (int) $v["nextduedate"]);
+				if ($result["status"] == 200) {
+					$this->ad_log(13, 0, 1);
 				}
 			}
 		} else {
@@ -580,11 +664,14 @@ class Cron extends \think\console\Command
 				if ($v["hostid"]) {
 					$email = new \app\common\logic\Email();
 					$result = $email->sendEmailBase($v["hostid"], $email_name, "invoice", true);
-					$sms = new \app\common\logic\Sms();
-					$client = check_type_is_use($message_template_type[strtolower($times_zh . "_Invoice_Payment_Reminder")], $host["uid"], $sms);
-					if ($client) {
-						$params = ["product_first_time" => date("Y-m-d", $host["create_time"]), "product_name" => $host["name"], "hostname" => $v["domain"]];
-						$sms->sendSms($message_template_type[strtolower($times_zh . "_Invoice_Payment_Reminder")], $client["phone_code"] . $client["phonenumber"], $params, false, $host["uid"]);
+					$smsType = $message_template_type[strtolower($times_zh . "_Invoice_Payment_Reminder")] ?? null;
+					if ($smsType !== null) {
+						$sms = new \app\common\logic\Sms();
+						$client = check_type_is_use($smsType, $v["uid"], $sms);
+						if ($client) {
+							$params = ["product_first_time" => date("Y-m-d", (int) $v["create_time"]), "product_name" => $v["name"], "hostname" => $v["domain"]];
+							$sms->sendSms($smsType, $client["phone_code"] . $client["phonenumber"], $params, false, $v["uid"]);
+						}
 					}
 					if ($result) {
 						active_log_final("账单逾期提醒 - User ID:" . $v["uid"] . "逾期账单#Invoice ID:" . $v["id"] . "第" . ($times + 1) . "次邮件提醒成功", $v["uid"], 5);
@@ -631,96 +718,92 @@ class Cron extends \think\console\Command
 	}
 	public function order($config)
 	{
-		$invoiceids = \App\Support\ThinkDbBridge::name("invoices")->where("type", "<>", "credit_limit")->where("status", "Unpaid")->where("is_delete", 1)->where("create_time", "<", time() - 7200)->column("id");
-		\App\Support\ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $invoiceids)->delete();
-		\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $invoiceids)->delete();
-		$cron_order_unpaid_time_high = $config["cron_order_unpaid_time_high"];
-		$action = $config["cron_order_unpaid_action"];
-		$day = intval($config["cron_order_unpaid_time"]);
-		if ($cron_order_unpaid_time_high == 1 && $day > 0) {
-			$before_day_start_time = strtotime("-{$day} days", strtotime(date("Y-m-d")));
-			$before_day_end_time = strtotime("+1 days -1 seconds", $before_day_start_time);
-			$orders = \App\Support\ThinkDbBridge::name("orders")->alias("a")->leftJoin("invoices b", "a.invoiceid = b.id")->field("a.id,a.uid,b.id as invoiceid,b.create_time")->whereBetweenTime("a.create_time", $before_day_start_time, $before_day_end_time)->where("b.status", "Unpaid")->where("a.delete_time", 0)->where("b.delete_time", 0)->where("b.type", "<>", "credit_limit")->select()->toArray();
-			$ids = array_column($orders, "id");
-			$invoiceids = array_column($orders, "invoiceid");
-			\App\Support\ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $invoiceids)->select()->toArray();
-			$hosts = \App\Support\ThinkDbBridge::name("host")->field("id,productid")->whereIn("orderid", $ids)->select()->toArray();
-			$hostids = array_column($hosts, "id");
-			$productids = array_column($hosts, "productid");
-			$customfields = \App\Support\ThinkDbBridge::name("customfields")->field("id")->where("type", "product")->whereIn("relid", $productids)->select()->toArray();
-			$customfieldids = array_column($customfields, "id");
-			if (!empty($ids[0])) {
-				if ($action == "Delete") {
-					$delete = false;
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						\App\Support\ThinkDbBridge::name("orders")->whereIn("id", $ids)->useSoftDelete("delete_time", time())->delete();
-						\App\Support\ThinkDbBridge::name("host_config_options")->whereIn("relid", $hostids)->delete();
-						\App\Support\ThinkDbBridge::name("host")->whereIn("orderid", $ids)->delete();
-						\App\Support\ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $invoiceids)->useSoftDelete("delete_time", time())->delete();
-						\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $invoiceids)->useSoftDelete("delete_time", time())->delete();
-						foreach ($hostids as $hostid) {
-							\App\Support\ThinkDbBridge::name("customfieldsvalues")->whereIn("fieldid", $customfieldids)->where("relid", $hostid)->delete();
-						}
-						\App\Support\ThinkDbBridge::name("products")->whereIn("id", $productids)->setInc("qty", 1);
-						\App\Support\ThinkDbBridge::commit();
-						$delete = true;
-					} catch (\Exception $e) {
-						\App\Support\ThinkDbBridge::rollback();
-					}
-					if ($delete) {
-						foreach ($ids as $id) {
-							$o = \App\Support\ThinkDbBridge::name("orders")->field("uid")->where("id", $id)->find();
-							$description = "删除未付款订单成功 -#Order ID:" . $id . " - User ID:" . $o["uid"];
-							active_log_final($description, $orders["uid"], 5);
-							$this->ad_log(6, 0, 1);
-						}
-						$ids = implode(",", $ids);
-						if ($ids) {
-							active_log_final("删除未付款订单 - " . "删除订单{$ids}成功", 0, 5);
-						} else {
-							active_log_final("删除未付款订单 - 无未付款订单", 0, 5);
-						}
-					} else {
-						$ids = implode(",", $ids);
-						active_log_final("删除未付款订单 - " . "删除订单{$ids}失败", 0, 5);
-					}
-				} else {
-					$cancelled = false;
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						\App\Support\ThinkDbBridge::name("orders")->whereIn("id", $ids)->where("delete_time", 0)->update(["status" => "Cancelled", "update_time" => time()]);
-						foreach ($invoiceids as $invoiceid) {
-							$invoice_status = \App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("id", $invoiceid)->value("status");
-							if ($invoice_status != "Paid") {
-								\App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("id", $invoiceid)->update(["status" => "Cancelled"]);
-							}
-						}
-						\App\Support\ThinkDbBridge::name("host")->whereIn("id", array_column($hostids, "rel_id"))->update(["domainstatus" => "Cancelled"]);
-						\App\Support\ThinkDbBridge::name("products")->whereIn("id", $productids)->setInc("qty", 1);
-						\App\Support\ThinkDbBridge::commit();
-						$cancelled = true;
-					} catch (\Exception $e) {
-						\App\Support\ThinkDbBridge::rollback();
-					}
-					$ids = implode(",", $ids);
-					if ($ids) {
-						foreach ($ids as $id) {
-							$o = \App\Support\ThinkDbBridge::name("orders")->field("uid")->where("id", $id)->find();
-							$description = "取消未付款订单成功 -#Order ID:" . $id . " - User ID:" . $o["uid"];
-							active_log_final($description, $orders["uid"], 5);
-							$this->ad_log(6, 0, 1);
-						}
-						if ($cancelled) {
-							active_log_final("取消未付款订单 - " . "取消订单{$ids}成功", 0, 5);
-						} else {
-							active_log_final("取消未付款订单 - " . "取消订单{$ids}失败", 0, 5);
-						}
-					} else {
-						active_log_final("取消未付款订单 - 无未付款订单", 0, 5);
-					}
+		$staleBefore = time() - 7200;
+		$abandoned = \App\Support\ThinkDbBridge::name("invoices")->where("type", "<>", "credit_limit")
+			->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->where("is_delete", 1)->where("delete_time", 0)
+			->where("create_time", "<", $staleBefore)->column("id");
+		foreach ($abandoned as $invoiceId) {
+			\App\Support\ThinkDbBridge::transaction(static function () use ($invoiceId, $staleBefore): void {
+				$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)
+					->where("type", "<>", "credit_limit")->where("status", "Unpaid")->where("payment_status", "<>", "Paid")
+					->where("is_delete", 1)->where("delete_time", 0)->where("create_time", "<", $staleBefore)->lock()->find();
+				if (!$invoice) {
+					return;
 				}
+				self::restoreUnpaidInvoiceBalance($invoice);
+				\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->delete();
+				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->delete();
+			});
+		}
+
+		$day = (int) $config["cron_order_unpaid_time"];
+		if ($config["cron_order_unpaid_time_high"] != 1 || $day <= 0) {
+			return;
+		}
+		$delete = $config["cron_order_unpaid_action"] === "Delete";
+		$cutoff = strtotime("tomorrow -{$day} days") - 1;
+		$invoiceIds = \App\Support\ThinkDbBridge::name("orders")->alias("a")
+			->join("invoices b", "a.invoiceid = b.id")->where("a.create_time", "<=", $cutoff)
+			->where("a.delete_time", 0)->where("b.delete_time", 0)->where("b.type", "<>", "credit_limit")
+			->where("b.status", "Unpaid")->where("b.payment_status", "<>", "Paid")->column("b.id");
+
+		foreach (array_unique($invoiceIds) as $invoiceId) {
+			$orders = $this->closeUnpaidOrders((int) $invoiceId, $cutoff, $delete);
+			foreach ($orders as $order) {
+				$action = $delete ? "删除" : "取消";
+				active_log_final("{$action}未付款订单成功 -#Order ID:{$order["id"]} - User ID:{$order["uid"]}", $order["uid"], 5);
+				$this->ad_log(6, 0, 1, $order["id"]);
 			}
+		}
+	}
+	private function closeUnpaidOrders(int $invoiceId, int $cutoff, bool $delete): array
+	{
+		return \App\Support\ThinkDbBridge::transaction(static function () use ($invoiceId, $cutoff, $delete): array {
+			$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("delete_time", 0)
+				->where("type", "<>", "credit_limit")->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->lock()->find();
+			if (!$invoice) {
+				return [];
+			}
+			$orders = \App\Support\ThinkDbBridge::name("orders")->where("invoiceid", $invoiceId)
+				->where("delete_time", 0)->order("id")->lock()->select()->toArray();
+			if (!$orders || max(array_column($orders, "create_time")) > $cutoff) {
+				return [];
+			}
+			$orderIds = array_column($orders, "id");
+			$hosts = \App\Support\ThinkDbBridge::name("host")->whereIn("orderid", $orderIds)
+				->field("id,productid,domainstatus")->order("id")->lock()->select()->toArray();
+			self::restoreUnpaidInvoiceBalance($invoice);
+			$hostIds = array_column($hosts, "id");
+			$releasedProductIds = array_column(array_filter($hosts, static fn (array $host): bool => !in_array($host["domainstatus"], ["Cancelled", "Deleted"], true)), "productid");
+			$now = time();
+
+			if ($delete) {
+				$customFieldIds = \App\Support\ThinkDbBridge::name("customfields")->where("type", "product")
+					->whereIn("relid", array_column($hosts, "productid"))->column("id");
+				\App\Support\ThinkDbBridge::name("customfieldsvalues")->whereIn("fieldid", $customFieldIds)->whereIn("relid", $hostIds)->delete();
+				\App\Support\ThinkDbBridge::name("host_config_options")->whereIn("relid", $hostIds)->delete();
+				\App\Support\ThinkDbBridge::name("host")->whereIn("id", $hostIds)->delete();
+				\App\Support\ThinkDbBridge::name("orders")->whereIn("id", $orderIds)->update(["delete_time" => $now]);
+				\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("delete_time", 0)->update(["delete_time" => $now]);
+				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update(["delete_time" => $now]);
+			} else {
+				\App\Support\ThinkDbBridge::name("orders")->whereIn("id", $orderIds)->update(["status" => "Cancelled", "update_time" => $now]);
+				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update(["status" => "Cancelled", "update_time" => $now]);
+				\App\Support\ThinkDbBridge::name("host")->whereIn("id", $hostIds)->whereNotIn("domainstatus", ["Cancelled", "Deleted"])
+					->update(["domainstatus" => "Cancelled"]);
+			}
+			$quantities = array_count_values($releasedProductIds);
+			ksort($quantities);
+			foreach ($quantities as $productId => $quantity) {
+				\App\Support\ThinkDbBridge::name("products")->where("id", $productId)->where("stock_control", 1)->setInc("qty", $quantity);
+			}
+			return $orders;
+		});
+	}
+	private static function restoreUnpaidInvoiceBalance(array $invoice): void
+	{
+		if (bccomp((string) ($invoice["credit"] ?? 0), "0", 2) > 0 && !(new \App\Services\Logic\InvoiceBalance())->remove($invoice)) {
+			throw new \RuntimeException("未付款账单余额退回失败");
 		}
 	}
 	public function unCertifi($config)
@@ -937,9 +1020,6 @@ class Cron extends \think\console\Command
 	public function updateHostFlow()
 	{
 		$time = time();
-		$date = date("Y-m-d");
-		$month = date("Y-m-01");
-		$today = strtotime(date("Y-m-d 00:00:00"));
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.serverid,a.dcimid,a.regdate,c.secure,c.hostname,c.username,c.password,c.port,c.accesshash,d.bill_type,d.flow_remind,e.percent,e.send_email")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->leftJoin("dcim_servers d", "a.serverid=d.serverid")->leftJoin("dcim_percent e", "a.id=e.hostid")->where("b.type", "dcim")->whereIn("b.api_type", ["", "normal"])->where("c.server_type", "dcim")->where("a.dcimid", ">", 0)->where("b.config_option1", "rent")->where("a.domainstatus", "Active")->where("a.nextduedate=0 OR a.nextduedate>" . $time)->select()->toArray();
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
@@ -959,37 +1039,35 @@ class Cron extends \think\console\Command
 				\App\Support\ThinkDbBridge::name("host")->where("id", $v["id"])->update($update);
 				$data = $res["data"];
 				$now_percent = str_replace("%", "", $data[$bill_type]["used_percent"]);
-				$flow_remind = json_decode($v["flow_remind"], true);
-				if (!empty($flow_remind)) {
+				$flow_remind = json_decode($v["flow_remind"] ?? "", true);
+				if (is_array($flow_remind)) {
 					$template = 0;
 					$over = false;
 					$set_over_percent = 0;
-					foreach ($flow_remind as $k => $v) {
-						if ($v["percent"] < $now_percent) {
+					foreach ($flow_remind as $threshold) {
+						if ($threshold["percent"] < $now_percent && $threshold["percent"] >= $set_over_percent) {
 							$over = true;
-							$template = $v["tid"];
-							if ($set_over_percent < $v["percent"]) {
-								$set_over_percent = $v["percent"];
-							}
+							$template = $threshold["tid"];
+							$set_over_percent = $threshold["percent"];
 						}
 					}
-					if ($over) {
-						if (!empty($v["percent"]) && $v["percent"] == $set_over_percent && $v["send_email"] == 1) {
+					$alreadySent = $v["percent"] == $set_over_percent && $v["send_email"] == 1;
+					if ($over && !$alreadySent) {
+						$result = $email->sendEmail($template, $v["id"]);
+						$sent = $result === true || ($result["status"] ?? null) === "success";
+						if ($sent) {
+							$template_name = \App\Support\ThinkDbBridge::name("email_templates")->where("id", $template)->value("name");
+							$description = "流量使用超过{$set_over_percent}%, 邮件发送成功, 模板{$template_name} - Host ID:{$v["id"]}";
 						} else {
-							$r = $email->sendEmail($template, $v["id"]);
-							if ($r) {
-								$template_name = \App\Support\ThinkDbBridge::name("email_templates")->where("id", $template)->value("name");
-								$description = "流量使用超过{$set_over_percent}%, 邮件发送成功, 模板{$template_name} - Host ID:{$v["id"]}";
-							} else {
-								$description = "流量使用超过{$set_over_percent}%, 邮件发送失败 - Host ID:{$v["id"]}";
-							}
-							active_log_final($description, $v["uid"], 5);
-							$is_set = \App\Support\ThinkDbBridge::name("dcim_percent")->where("hostid", $v["id"])->find();
-							if (!empty($is_set)) {
-								\App\Support\ThinkDbBridge::name("dcim_percent")->where("hostid", $v["id"])->update(["percent" => $set_over_percent, "send_email" => 0]);
-							} else {
-								\App\Support\ThinkDbBridge::name("dcim_percent")->insert(["hostid" => $v["id"], "percent" => $set_over_percent, "send_email" => 0]);
-							}
+							$description = "流量使用超过{$set_over_percent}%, 邮件发送失败 - Host ID:{$v["id"]}";
+						}
+						active_log_final($description, $v["uid"], 5);
+						$is_set = \App\Support\ThinkDbBridge::name("dcim_percent")->where("hostid", $v["id"])->find();
+						$reminder = ["percent" => $set_over_percent, "send_email" => (int) $sent];
+						if (!empty($is_set)) {
+							\App\Support\ThinkDbBridge::name("dcim_percent")->where("hostid", $v["id"])->update($reminder);
+						} else {
+							\App\Support\ThinkDbBridge::name("dcim_percent")->insert(["hostid" => $v["id"]] + $reminder);
 						}
 					}
 				}
@@ -1398,20 +1476,26 @@ class Cron extends \think\console\Command
 	}
 	public function deleteLogs()
 	{
-		$deletelogtime = configuration("deletelogtime") ?? 0;
-		$lastdeletelogtime = configuration("lastdeletelogtime") ?? 0;
-		if (empty($deletelogtime) || $deletelogtime == 0) {
-			deleteLog(CMF_ROOT . "data/runtime", true);
-			updateConfiguration("deletelogtime", 15);
+		$directory = storage_path("logs");
+		if (!is_dir($directory)) {
+			return;
 		}
-		if (empty($lastdeletelogtime) || $lastdeletelogtime == 0) {
-			deleteLog(CMF_ROOT . "data/runtime", true);
-			updateConfiguration("lastdeletelogtime", time());
+
+		$retention = (int) configuration("deletelogtime");
+		$cutoff = now(config("app.timezone"))->startOfDay()->subDays($retention > 0 ? $retention : 15);
+		$configuredPaths = array_map("realpath", array_column(config("logging.channels"), "path"));
+		foreach (new \FilesystemIterator($directory) as $file) {
+			if (!$file->isFile() || $file->isLink() || !preg_match('/^laravel-((\d{4})-(\d{2})-(\d{2}))\.log$/D', $file->getFilename(), $matches)
+				|| !checkdate((int) $matches[3], (int) $matches[4], (int) $matches[2])
+				|| $matches[1] >= $cutoff->toDateString() || $file->getMTime() >= $cutoff->timestamp
+				|| in_array($file->getRealPath(), $configuredPaths, true)) {
+				continue;
+			}
+			if (!\Illuminate\Support\Facades\File::delete($file->getPathname()) && is_file($file->getPathname())) {
+				throw new \RuntimeException("无法删除过期日志 " . $file->getFilename());
+			}
 		}
-		if ($lastdeletelogtime + $deletelogtime * 24 * 60 * 60 <= time()) {
-			deleteLog(CMF_ROOT . "data/runtime", true);
-			updateConfiguration("lastdeletelogtime", time());
-		}
+		updateConfiguration("lastdeletelogtime", time());
 	}
 	public function updateDcim()
 	{
@@ -1603,9 +1687,6 @@ class Cron extends \think\console\Command
 	}
 	private function generateRepaymentBill()
 	{
-		if (cache("?generate_repayment_bill")) {
-			return false;
-		}
 		$year = \intval(date("Y"));
 		$month = \intval(date("m"));
 		$day = \intval(date("d"));
@@ -1627,12 +1708,10 @@ class Cron extends \think\console\Command
 		if (count($clients) == 0) {
 			return false;
 		}
-		cache("generate_repayment_bill", 1, 3600);
 		$invoice = new \app\common\logic\Invoices();
-		foreach ($clients as $key => $value) {
+		foreach ($clients as $value) {
 			$invoice->createCreditLimit($value["id"]);
 		}
-		cache("generate_repayment_bill", null);
 	}
 	public function creditLimitInvoice($config)
 	{
@@ -1718,17 +1797,10 @@ class Cron extends \think\console\Command
 		$now = time();
 		$shd_credit_limit_liquidated_damages = configuration("shd_credit_limit_liquidated_damages") ?? 0;
 		$shd_credit_limit_liquidated_damages_percent = configuration("shd_credit_limit_liquidated_damages_percent") ?? 0;
-		if ($shd_credit_limit_liquidated_damages == 1) {
-			$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("b")->field("b.id,b.total,b.uid,c.amount")->leftJoin("invoice_items c", "c.invoice_id=b.id")->where("b.status", "Unpaid")->where("b.due_time", ">=", 0)->where("b.due_time", "<=", time())->where("b.delete_time", 0)->where("b.type", "credit_limit")->where("c.type", "credit_limit")->select()->toArray();
-			if (count($invoices) > 0) {
-				foreach ($invoices as $key => $value) {
-					\App\Support\ThinkDbBridge::name("invoice_items")->insertGetId(["invoice_id" => $value["id"], "uid" => $value["uid"], "type" => "liquidated_damages", "rel_id" => 0, "description" => date("Y-m-d") . "逾期违约金", "amount" => round($value["amount"] * $shd_credit_limit_liquidated_damages_percent / 100, 2)]);
-					\App\Support\ThinkDbBridge::name("invoices")->where("id", $value["id"])->update(["subtotal" => $value["total"] + round($value["amount"] * $shd_credit_limit_liquidated_damages_percent / 100, 2), "total" => $value["total"] + round($value["amount"] * $shd_credit_limit_liquidated_damages_percent / 100, 2)]);
-				}
-			}
+		if ($shd_credit_limit_liquidated_damages == 1 && (float) $shd_credit_limit_liquidated_damages_percent > 0) {
+			$this->applyCreditLimitLateFees($now, (float) $shd_credit_limit_liquidated_damages_percent);
 		}
 		$time = intval($config["cron_credit_limit_suspend_time"]);
-		$send = $config["cron_credit_limit_suspend_time"] ?? 0;
 		if ($time > 0) {
 			$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("b")->field("b.id,c.email,c.phone_code,c.phonenumber,b.total,d.suffix,b.uid")->leftJoin("clients c", "b.uid=c.id")->leftJoin("currencies d", "d.id = c.currency")->withAttr("total", function ($value, $data) {
 				return $value . $data["suffix"];
@@ -1736,6 +1808,7 @@ class Cron extends \think\console\Command
 			if (count($invoices) > 0) {
 				$host = \App\Support\ThinkDbBridge::name("host")->alias("b")->field("b.id,b.uid,b.domain,b.nextinvoicedate,e.name")->leftJoin("orders c", "c.id = b.orderid")->leftJoin("invoices d", "d.id=c.invoiceid")->leftJoin("products e", "e.id = b.productid")->whereIn("b.domainstatus", "Active")->whereIn("d.invoice_id", array_column($invoices, "id"))->select()->toArray();
 				$reason = lang("SERVICE_HAS_EXPIRED");
+				$message_template_type = array_column(config("message_template_type"), "id", "name");
 				if (!empty($host[0])) {
 					foreach ($host as $v) {
 						$result = $logic_host->suspend($v["id"], "due", $reason);
@@ -1783,6 +1856,36 @@ class Cron extends \think\console\Command
 			}
 		}
 	}
+	private function applyCreditLimitLateFees(int $now, float $percent): void
+	{
+		$invoiceIds = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Unpaid")->where("payment_status", "<>", "Paid")
+			->where("due_time", ">", 0)->where("due_time", "<=", $now)->where("delete_time", 0)->where("type", "credit_limit")->column("id");
+		$description = date("Y-m-d", $now) . "逾期违约金";
+		foreach ($invoiceIds as $invoiceId) {
+			\App\Support\ThinkDbBridge::transaction(static function () use ($invoiceId, $now, $percent, $description): void {
+				$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("status", "Unpaid")
+					->where("payment_status", "<>", "Paid")->where("due_time", ">", 0)->where("due_time", "<=", $now)
+					->where("delete_time", 0)->where("type", "credit_limit")->lock()->find();
+				if (!$invoice || \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)
+					->where("type", "liquidated_damages")->where("description", $description)->find()) {
+					return;
+				}
+				$principal = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)
+					->where("type", "credit_limit")->where("delete_time", 0)->sum("amount");
+				$amount = round($principal * $percent / 100, 2);
+				if ($amount <= 0) {
+					return;
+				}
+				\App\Support\ThinkDbBridge::name("invoice_items")->insert([
+					"invoice_id" => $invoiceId, "uid" => $invoice["uid"], "type" => "liquidated_damages", "rel_id" => 0,
+					"description" => $description, "amount" => $amount,
+				]);
+				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update([
+					"subtotal" => bcadd($invoice["subtotal"], $amount, 2), "total" => bcadd($invoice["total"], $amount, 2),
+				]);
+			});
+		}
+	}
 	public function contractHostSuspended()
 	{
 		$host_logic = new \app\common\logic\Host();
@@ -1790,16 +1893,20 @@ class Cron extends \think\console\Command
 		$contracts = \App\Support\ThinkDbBridge::name("contract")->where("status", 1)->where("force", 1)->select()->toArray();
 		$all = \App\Support\ThinkDbBridge::name("clients")->column("id");
 		foreach ($contracts as $contract) {
+			if ($contract["suspended_type"] !== "suspended") {
+				continue;
+			}
 			$signed = \App\Support\ThinkDbBridge::name("contract_pdf")->where("contract_id", $contract["id"])->whereIn("status", [1, 3, 4])->column("uid");
 			$day = intval($contract["suspended"]);
+			$hosts = [];
 			if ($contract["base"]) {
 				$unsigned = array_diff($all, $signed);
-				if ($contract["suspended_type"] == "suspended" && !empty($unsigned)) {
+				if ($unsigned !== []) {
 					$hosts = \App\Support\ThinkDbBridge::name("host")->whereIn("uid", $unsigned)->where("domainstatus", "Active")->where("regdate", "<", time() - $day * 24 * 3600)->select()->toArray();
 				}
 			} else {
-				$pids = explode(",", $contract["product_id"]);
-				if ($contract["suspended_type"] == "suspended" && !empty($pids)) {
+				$pids = array_filter(explode(",", (string) $contract["product_id"]));
+				if ($pids !== []) {
 					$hosts = \App\Support\ThinkDbBridge::name("host")->whereIn("productid", $pids)->whereNotIn("uid", $signed)->where("domainstatus", "Active")->where("regdate", "<", time() - $day * 24 * 3600)->select()->toArray();
 				}
 			}
@@ -1807,7 +1914,7 @@ class Cron extends \think\console\Command
 			$model_host = new \app\common\model\HostModel();
 			$reason = "强制合同未签订暂停";
 			$send = 0;
-			if (!empty($hids)) {
+			if ($hosts !== []) {
 				foreach ($hosts as $v) {
 					$result = $host_logic->suspend($v["id"], "contract", $reason);
 					if ($result["status"] == 200) {

@@ -358,7 +358,7 @@ class Host
 					$module_res = $dcimcloud->suspend($id, $reason_type);
 				} else {
 					$module_res = $provision->suspendAccount($id);
-					if ($module_res["no_support_function"] == true) {
+					if (!empty($module_res["no_support_function"])) {
 						$module_res = ["status" => 200];
 					}
 				}
@@ -387,7 +387,7 @@ class Host
 				pushHostInfo($id, "domainstatus,suspendreason");
 			}
 			$result["status"] = 200;
-			$result["msg"] = $module_res["msg"] ?: lang("MODULE_SUSPEND_SUCCESS");
+			$result["msg"] = ($module_res["msg"] ?? "") ?: lang("MODULE_SUSPEND_SUCCESS");
 		} else {
 			hook("after_module_suspend_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			active_log_final(sprintf("模块命令:暂停host - User ID:%d - Host ID:%s - 失败：%s", $host["uid"], $id, $module_res["msg"] . "-" . $reason), $host["uid"], 2, $id);
@@ -557,7 +557,7 @@ class Host
 					$module_res = $dcimcloud->terminate($id);
 				} else {
 					$module_res = $provision->terminateAccount($id);
-					if ($module_res["no_support_function"] == true) {
+					if (!empty($module_res["no_support_function"])) {
 						$module_res = ["status" => 200];
 					}
 				}
@@ -572,7 +572,7 @@ class Host
 			$update["dedicatedip"] = "";
 			$update["assignedips"] = "";
 			$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $host["zjmf_api_id"])->find();
-			if ($host["api_type"] != "resource" && $api["is_resource"] != 1) {
+			if ($host["api_type"] != "resource" && ($api["is_resource"] ?? 0) != 1) {
 				$update["dcimid"] = 0;
 			}
 			$update["username"] = "";
@@ -593,7 +593,7 @@ class Host
 			}
 			\App\Support\ThinkDbBridge::name("dcim_buy_record")->where("show_status", 0)->where("status", 1)->where("hostid", $id)->update(["show_status" => 1]);
 			$result["status"] = 200;
-			$result["msg"] = $module_res["msg"] ?: "删除成功";
+			$result["msg"] = ($module_res["msg"] ?? "") ?: "删除成功";
 			pushHostInfo($id);
 			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["stream_info" => ""]);
 		} else {

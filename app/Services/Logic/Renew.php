@@ -215,7 +215,9 @@ class Renew
 				$res = ["status" => 200, "msg" => "生成续费账单成功", "data" => ["invoice_id" => $invoice_id]];
 			} else {
 				foreach ($renew_items_data as $v) {
-					$this->renewHandleIn($v["new_cycle"], $v["hid"]);
+					if (!$this->renewHandleIn($v["new_cycle"], $v["hid"])) {
+						throw new \RuntimeException("产品状态必须是已激活或已暂停");
+					}
 				}
 				\App\Support\ThinkDbBridge::commit();
 				$res = ["status" => 1001, "msg" => "续费成功"];
@@ -434,7 +436,9 @@ class Renew
 					}
 				}
 			} else {
-				$this->renewHandleIn($billingcycle, $hid);
+				if (!$this->renewHandleIn($billingcycle, $hid)) {
+					return ["status" => 400, "msg" => lang("产品状态必须是已激活或已暂停")];
+				}
 				return ["status" => 200, "msg" => "续费成功"];
 			}
 		} else {
@@ -562,21 +566,30 @@ class Renew
 	}
 	protected function renewHandleIn($billingcycle, $hid)
 	{
+		$renewal = ThinkDbBridge::transaction(function () use ($billingcycle, $hid) {
+			$res = ThinkDbBridge::name("host")->field("id as hostid,uid,productid,nextduedate,domainstatus,dedicatedip,port")
+				->where("id", $hid)->lock()->find();
+			if (!$res || !in_array($res["domainstatus"], ["Active", "Suspended"], true)) {
+				return null;
+			}
+			$product = ThinkDbBridge::name("products")->field("name,pay_type")->where("id", $res["productid"])->find();
+			$res["name"] = $product["name"] ?? "";
+			$payType = json_decode($product["pay_type"] ?? "", true) ?? [];
+			$nextTime = in_array($billingcycle, ["onetime", "free"], true)
+				? 0
+				: getNextTime($billingcycle, $payType["pay_" . $billingcycle . "_cycle"] ?? 0, $res["nextduedate"], ($payType["pay_ontrial_cycle_type"] ?? "") ?: "day");
+			$up = ThinkDbBridge::name("host")->where("id", $res["hostid"])->update([
+				"nextduedate" => $nextTime, "nextinvoicedate" => $nextTime, "update_time" => time(),
+				"amount" => 0, "billingcycle" => $billingcycle,
+			]);
+			return [$res, $nextTime, $up];
+		});
+		if (!$renewal) {
+			return false;
+		}
+		[$res, $next_time, $up] = $renewal;
 		$Host = new Host();
 		$Host->is_admin = $this->is_admin;
-		$res = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port")->field("a.uid,a.id as hostid,a.nextduedate,a.domainstatus,b.name,a.nextinvoicedate,a.dedicatedip")->leftJoin("products b", "a.productid = b.id")->where("a.id", $hid)->find();
-		if (!empty($res)) {
-			$pay_type = json_decode($res["pay_type"], true);
-			if ($billingcycle == "onetime" || $billingcycle == "free") {
-				$next_time = 0;
-			} else {
-				$next_time = getNextTime($billingcycle, $pay_type["pay_" . $billingcycle . "_cycle"], $res["nextduedate"], $pay_type["pay_ontrial_cycle_type"] ?: "day");
-			}
-		} else {
-			$next_time = 0;
-		}
-		$data = ["nextduedate" => $next_time, "nextinvoicedate" => $next_time, "update_time" => time(), "amount" => 0, "billingcycle" => $billingcycle];
-		$up = \App\Support\ThinkDbBridge::name("host")->where("id", $res["hostid"])->update($data);
 		if ($res["domainstatus"] == "Suspended" && !!configuration("cron_host_unsuspend")) {
 			$result = $Host->unsuspend($res["hostid"], configuration("cron_host_unsuspend_send") ?? 0);
 			$logic_run_map = new RunMap();
@@ -645,6 +658,7 @@ class Renew
 				$logic_run_map->saveMap($data_i, 0, 300, 5);
 			}
 		}
+		return true;
 	}
 	/**
 	 * 产品续费更新(外部调用) =》 加代码记得将上面内部调用一起处理
@@ -659,15 +673,36 @@ class Renew
 	public function renewHandle($id)
 	{
 		$itemId = (int) $id;
-		$hostId = ThinkDbBridge::transaction(function () use ($itemId) {
+		$item = ThinkDbBridge::name("invoice_items")->field("invoice_id,rel_id")->where("id", $itemId)
+			->where("type", "renew")->where("delete_time", 0)->find();
+		if (!$item) {
+			return;
+		}
+		$hostId = ThinkDbBridge::transaction(function () use ($itemId, $item) {
+			$invoice = ThinkDbBridge::name("invoices")->field("id")->where("id", $item["invoice_id"])
+				->where("status", "Paid")->where("delete_time", 0)->lock()->find();
+			if (!$invoice) {
+				return null;
+			}
+			$host = ThinkDbBridge::name("host")->field("id,domainstatus")->where("id", $item["rel_id"])->lock()->find();
+			if (!$host) {
+				return null;
+			}
 			$cycle = ThinkDbBridge::name("renew_cycle")->where("relid", $itemId)->where("delete_time", 0)->lock()->find();
 			if (!$cycle || $cycle["paid"] === "Y" || $cycle["status"] === "Completed") {
 				return null;
 			}
-			$host = $this->renewalHost($itemId)->lock()->find();
-			if (!$host) {
+			$renewal = $this->renewalHost($itemId)->where("i.id", $invoice["id"])->where("b.id", $host["id"])->lock()->find();
+			if (!$renewal) {
 				return null;
 			}
+			if (!in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
+				if (!$this->recordRenewal($itemId, $renewal, false, "已付款，产品状态已变化，请核查续费")) {
+					throw new \RuntimeException("Unable to record blocked paid renewal");
+				}
+				return null;
+			}
+			$host = $renewal;
 			$billingcycle = $cycle["new_cycle"];
 			$payType = json_decode($host["pay_type"] ?? "", true) ?? [];
 			$nextDue = in_array($billingcycle, ["onetime", "free"], true)
@@ -698,13 +733,19 @@ class Renew
 			return ["status" => 409, "msg" => "产品续费正在处理"];
 		}
 		try {
-			$cycle = ThinkDbBridge::name("renew_cycle")->where("relid", $itemId)->where("delete_time", 0)->where("paid", "Y")->find();
+			$cycle = ThinkDbBridge::name("renew_cycle")->where("relid", $itemId)->where("delete_time", 0)->find();
 			$host = $this->renewalHost($itemId)->where("b.id", $hostId)->find();
 			if (!$cycle || !$host) {
 				return ["status" => 400, "msg" => "续费记录不存在或未付款"];
 			}
-			if ($cycle["status"] === "Completed") {
+			if ($cycle["paid"] === "Y" && $cycle["status"] === "Completed") {
 				return ["status" => 200, "msg" => "续费已完成"];
+			}
+			if (!in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
+				return ["status" => 400, "msg" => "已付款，产品状态已变化，请核查续费"];
+			}
+			if ($cycle["paid"] !== "Y") {
+				return ["status" => 409, "msg" => "续费本地期限尚未更新"];
 			}
 
 			$module = app(Host::class);

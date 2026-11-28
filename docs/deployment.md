@@ -77,9 +77,11 @@ chmod -R 775 storage bootstrap/cache
   ```
   PHP 路径应使用站点对应的 PHP 8.4 CLI。迁移后根目录没有 `think` 文件，旧的 `php .../think cron` 和 `think queue:work --daemon` 命令均需替换。宝塔任务尾部的 `Successful` 可能无条件输出，需保留 PHP 的退出码并核对任务日志。
 
-  不能只安排每天执行一次：旧业务包含每小时、每半小时的工作，每日工作还要求在 `cron_day_start_time` 对应整点后的 15 分钟内进入；该小时按应用时区计算。
+  自动任务包含不同执行频率，应按上述周期调度。每日任务在本地日期达到 `cron_day_start_time` 后的首次调用中启动，错过整点可在同一天补跑。每日和半小时任务在开始时记录本次执行，单个步骤抛出异常后其余步骤继续，命令会输出失败步骤并返回非零退出码。
 
-  默认应用时区与旧版一致为 `Asia/Shanghai`，可用 `APP_TIMEZONE` 覆盖；避免任务日志和每日执行窗口相差八小时。调整时区后，常驻 Worker 需重启才能读取新配置。
+  默认应用时区为 `Asia/Shanghai`，可用 `APP_TIMEZONE` 覆盖。调整时区后，常驻 Worker 需重启才能读取新配置。同一部署的调度进程应使用相同的 Laravel 缓存和前缀，供 `zjmf:cron` 获取互斥锁。
+
+  日志保留天数读取后台的 `deletelogtime`，未配置有效天数时为 15 天。任务只清理 `storage/logs/laravel-YYYY-MM-DD.log` 中日期和最后写入时间都超过保留期限的文件。Laravel 可配置 `LOG_CHANNEL=daily` 和 `LOG_DAILY_DAYS` 输出并保留按日轮换的日志。`storage/logs/laravel.log` 和 crontab 重定向写入的 `storage/logs/cron.log` 可由系统 logrotate 单独轮换。
 
 - **已有业务库的增量迁移**：部署前备份数据库，并核对待执行迁移及目标连接。历史初始化 SQL 位于 `database/legacy/mysql-schema.sql`，包含 `DROP TABLE`，只用于新建空库或隔离恢复，禁止向已有业务库导入。不要将它放回 `database/schema/`：Laravel 在尚无迁移记录时，会自动导入该目录下匹配连接名称的 schema 文件；即使指定 `migrate --path`，也不能阻止这一步。
 

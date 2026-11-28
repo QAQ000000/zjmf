@@ -102,6 +102,23 @@ class LegacyValidationSelectionTest extends TestCase
         $this->assertTrue($validate->check(['taxrate' => '0']));
     }
 
+    public function test_between_applies_inclusive_numeric_bounds_and_preserves_custom_messages(): void
+    {
+        $validate = Validate::make([
+            'hour' => 'number|between:0,23',
+            'ratio' => 'between:-0.5,1.5',
+            'port' => 'number|between:0,65535|length:1,5',
+        ], ['hour.between' => 'Hour must be between :min and :max.']);
+
+        $this->assertTrue($validate->check(['hour' => '0', 'ratio' => '-0.5', 'port' => '65535']));
+        $this->assertTrue($validate->check(['hour' => '23', 'ratio' => 1.5]));
+        $this->assertFalse($validate->check(['hour' => '24']));
+        $this->assertSame('Hour must be between 0 and 23.', $validate->getError());
+        $this->assertFalse($validate->check(['ratio' => '1.51']));
+        $this->assertFalse($validate->check(['ratio' => 'text']));
+        $this->assertFalse($validate->check(['port' => '065535']));
+    }
+
     private function sceneValidator(): Validate
     {
         return new class extends Validate {

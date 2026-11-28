@@ -1,0 +1,173 @@
+<?php
+
+namespace Tests\Feature;
+
+use app\admin\command\Cron;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class CronBillingCleanupTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+
+        foreach ([
+            'CREATE TABLE invoices (id INTEGER PRIMARY KEY, type TEXT, status TEXT, payment_status TEXT DEFAULT \'\', is_delete INTEGER DEFAULT 0, create_time INTEGER, update_time INTEGER, delete_time INTEGER DEFAULT 0, due_time INTEGER, total NUMERIC, subtotal NUMERIC, credit NUMERIC DEFAULT 0, uid INTEGER)',
+            'CREATE TABLE orders (id INTEGER PRIMARY KEY, uid INTEGER, invoiceid INTEGER, create_time INTEGER, update_time INTEGER, delete_time INTEGER DEFAULT 0, status TEXT)',
+            'CREATE TABLE host (id INTEGER PRIMARY KEY, productid INTEGER, orderid INTEGER, domainstatus TEXT)',
+            'CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, uid INTEGER, type TEXT, rel_id INTEGER, description TEXT, amount NUMERIC, delete_time INTEGER DEFAULT 0)',
+            'CREATE TABLE customfields (id INTEGER PRIMARY KEY, type TEXT, relid INTEGER)',
+            'CREATE TABLE customfieldsvalues (id INTEGER PRIMARY KEY, fieldid INTEGER, relid INTEGER)',
+            'CREATE TABLE host_config_options (id INTEGER PRIMARY KEY, relid INTEGER)',
+            'CREATE TABLE products (id INTEGER PRIMARY KEY, qty INTEGER, stock_control INTEGER)',
+            'CREATE TABLE clients (id INTEGER PRIMARY KEY, username TEXT, credit NUMERIC)',
+            'CREATE TABLE credit (id INTEGER PRIMARY KEY, uid INTEGER, description TEXT, amount NUMERIC, relid INTEGER, notes TEXT, balance NUMERIC, create_time INTEGER, aff_refund INTEGER)',
+            'CREATE TABLE user (id INTEGER PRIMARY KEY, user_login TEXT)',
+            'CREATE TABLE admin_log (sessionid TEXT)',
+            'CREATE TABLE activity_log (description TEXT, uid INTEGER, create_time INTEGER, user TEXT, usertype TEXT, ipaddr TEXT, type INTEGER, activeid INTEGER, port INTEGER, type_data_id INTEGER)',
+            'CREATE TABLE run_croning (cron_type INTEGER, active_type INTEGER, status INTEGER, create_time INTEGER, datetime TEXT, unique_tab TEXT)',
+            'CREATE TABLE configuration (setting TEXT, value TEXT)',
+        ] as $statement) {
+            DB::statement($statement);
+        }
+        DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'test_client_cookie']);
+    }
+
+    public static function cleanupActions(): array
+    {
+        return [['Cancel'], ['Delete']];
+    }
+
+    #[DataProvider('cleanupActions')]
+    public function test_cleanup_changes_the_order_and_instances_and_releases_each_tracked_product_unit_once(string $action): void
+    {
+        $this->seedUnpaidOrder();
+        DB::table('clients')->insert(['id' => 7, 'credit' => 40]);
+        DB::table('invoices')->where('id', 1)->update(['credit' => 20, 'subtotal' => 110, 'total' => 90]);
+        $cron = new Cron();
+
+        $cron->order($this->orderConfig($action));
+        $cron->order($this->orderConfig($action));
+
+        $this->assertSame(12, DB::table('products')->find(51)->qty);
+        $this->assertSame(10, DB::table('products')->find(52)->qty);
+        $this->assertSame(1, DB::table('run_croning')->count());
+        $this->assertSame(60, DB::table('clients')->find(7)->credit);
+        $this->assertSame(-20, DB::table('credit')->sole()->amount);
+        $this->assertSame(0, DB::table('invoices')->find(1)->credit);
+        if ($action === 'Delete') {
+            $this->assertGreaterThan(0, DB::table('orders')->find(11)->delete_time);
+            $this->assertGreaterThan(0, DB::table('invoices')->find(1)->delete_time);
+            $this->assertGreaterThan(0, DB::table('invoice_items')->find(1)->delete_time);
+            $this->assertSame(0, DB::table('host')->count());
+            $this->assertSame(0, DB::table('customfieldsvalues')->count());
+            $this->assertSame(0, DB::table('host_config_options')->count());
+        } else {
+            $this->assertSame('Cancelled', DB::table('orders')->find(11)->status);
+            $this->assertSame('Cancelled', DB::table('invoices')->find(1)->status);
+            $this->assertSame(['Cancelled', 'Cancelled', 'Cancelled', 'Cancelled'], DB::table('host')->orderBy('id')->pluck('domainstatus')->all());
+        }
+    }
+
+    #[DataProvider('cleanupActions')]
+    public function test_cleanup_preserves_a_payment_committed_after_reading_candidates(string $action): void
+    {
+        $this->seedUnpaidOrder();
+        $paidDuringScan = false;
+        DB::listen(static function (QueryExecuted $query) use (&$paidDuringScan): void {
+            if (!$paidDuringScan && str_contains($query->sql, 'from `orders` as `a`')) {
+                $paidDuringScan = true;
+                DB::table('invoices')->where('id', 1)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+            }
+        });
+
+        (new Cron())->order($this->orderConfig($action));
+
+        $this->assertTrue($paidDuringScan);
+        $this->assertSame('Paid', DB::table('invoices')->find(1)->status);
+        $this->assertSame(0, DB::table('invoices')->find(1)->delete_time);
+        $this->assertSame('Pending', DB::table('orders')->find(11)->status);
+        $this->assertSame(4, DB::table('host')->count());
+        $this->assertSame(10, DB::table('products')->find(51)->qty);
+    }
+
+    public function test_late_fee_applies_once_per_day_and_preserves_subtotal_and_total_difference(): void
+    {
+        $this->seedCreditInvoice();
+        $cron = new Cron();
+        $config = ['cron_credit_limit_suspend_time' => 0];
+
+        $cron->creditLimit($config);
+        $cron->creditLimit($config);
+
+        $invoice = DB::table('invoices')->find(1);
+        $this->assertSame(110, $invoice->subtotal);
+        $this->assertSame(100, $invoice->total);
+        $this->assertSame(1, DB::table('invoice_items')->where('type', 'liquidated_damages')->count());
+
+        (new \ReflectionMethod(Cron::class, 'applyCreditLimitLateFees'))->invoke($cron, strtotime('tomorrow'), 10.0);
+
+        $invoice = DB::table('invoices')->find(1);
+        $this->assertSame(120, $invoice->subtotal);
+        $this->assertSame(110, $invoice->total);
+        $this->assertSame(2, DB::table('invoice_items')->where('type', 'liquidated_damages')->count());
+    }
+
+    public function test_late_fee_item_rolls_back_when_writing_the_total_fails(): void
+    {
+        $this->seedCreditInvoice();
+        DB::unprepared("CREATE TRIGGER fail_invoice_total BEFORE UPDATE OF total ON invoices BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END");
+
+        try {
+            (new Cron())->creditLimit(['cron_credit_limit_suspend_time' => 0]);
+            $this->fail('The total update should fail.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('synthetic failure', $exception->getMessage());
+        }
+
+        $this->assertSame(90, DB::table('invoices')->find(1)->total);
+        $this->assertSame(0, DB::table('invoice_items')->where('type', 'liquidated_damages')->count());
+    }
+
+    private function seedUnpaidOrder(): void
+    {
+        $created = strtotime('-3 days');
+        DB::table('invoices')->insert(['id' => 1, 'type' => 'product', 'status' => 'Unpaid', 'create_time' => $created, 'uid' => 7]);
+        DB::table('orders')->insert(['id' => 11, 'uid' => 7, 'invoiceid' => 1, 'create_time' => $created, 'status' => 'Pending']);
+        DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 1, 'uid' => 7, 'type' => 'host', 'rel_id' => 21]);
+        DB::table('host')->insert([
+            ['id' => 21, 'productid' => 51, 'orderid' => 11, 'domainstatus' => 'Pending'],
+            ['id' => 22, 'productid' => 51, 'orderid' => 11, 'domainstatus' => 'Pending'],
+            ['id' => 23, 'productid' => 52, 'orderid' => 11, 'domainstatus' => 'Pending'],
+            ['id' => 24, 'productid' => 51, 'orderid' => 11, 'domainstatus' => 'Cancelled'],
+        ]);
+        DB::table('products')->insert([
+            ['id' => 51, 'qty' => 10, 'stock_control' => 1],
+            ['id' => 52, 'qty' => 10, 'stock_control' => 0],
+        ]);
+        DB::table('host_config_options')->insert(['relid' => 21]);
+        DB::table('customfields')->insert(['id' => 81, 'type' => 'product', 'relid' => 51]);
+        DB::table('customfieldsvalues')->insert(['fieldid' => 81, 'relid' => 21]);
+    }
+
+    private function orderConfig(string $action): array
+    {
+        return ['cron_order_unpaid_time_high' => 1, 'cron_order_unpaid_action' => $action, 'cron_order_unpaid_time' => 1];
+    }
+
+    private function seedCreditInvoice(): void
+    {
+        DB::table('configuration')->insert([
+            ['setting' => 'shd_credit_limit_liquidated_damages', 'value' => '1'],
+            ['setting' => 'shd_credit_limit_liquidated_damages_percent', 'value' => '10'],
+        ]);
+        DB::table('invoices')->insert(['id' => 1, 'type' => 'credit_limit', 'status' => 'Unpaid', 'due_time' => time() - 5, 'total' => 90, 'subtotal' => 100, 'uid' => 7]);
+        DB::table('invoice_items')->insert(['invoice_id' => 1, 'uid' => 7, 'type' => 'credit_limit', 'amount' => 100]);
+    }
+}

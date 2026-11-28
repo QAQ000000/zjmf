@@ -29,102 +29,140 @@ class Invoices
 	 * @param  int    $hostid hostid
 	 * @param  int    $pay    是否直接余额支付
 	 * @param  int    $is_cron    是否自动任务生成的续费账单:如果是自动任务生成，且未支付，那么就不会删除已存在的续费账单重新生成
+	 * @param  int|null $expectedDue 定时任务所选产品的到期时间
 	 * @return array
 	 */
-	public function createRenew($hostid, $pay = 0, $is_cron = false)
+	public function createRenew($hostid, $pay = 0, $is_cron = false, ?int $expectedDue = null)
 	{
-		$result = [];
 		if (empty($hostid)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
-		$host_data = \App\Support\ThinkDbBridge::name("host")->field("i.status,h.domain,h.dedicatedip,h.nextduedate,p.name as productname,i.id as invoice_id")->alias("h")->leftJoin("orders o", "h.orderid = o.id")->leftJoin("invoices i", "o.invoiceid = i.id")->leftJoin("products p", "h.productid = p.id")->where("h.id", $hostid)->where("i.type", "product")->where("o.delete_time", 0)->where("i.delete_time", 0)->find();
-		if (!empty($host_data) && $host_data["status"] == "Unpaid") {
-			$result["status"] = 400;
-			$result["msg"] = lang("产品未支付，生成续费账单失败");
-			return $result;
-		} else {
-			$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.domain,h.nextduedate,h.dedicatedip,p.name as productname")->alias("h")->leftJoin("products p", "p.id=h.productid")->where("h.id", $hostid)->find();
-		}
-		$cron_renew_invoices = \App\Support\ThinkDbBridge::name("host")->field("i.status,h.domain,h.dedicatedip,h.nextduedate,p.name as productname,i.id as invoice_id")->alias("h")->leftJoin("products p", "h.productid = p.id")->leftJoin("invoice_items ii", "ii.rel_id = h.id")->leftJoin("invoices i", "ii.invoice_id = i.id")->where("h.id", $hostid)->where("i.status", "Unpaid")->where("i.type", "renew")->where("i.delete_time", 0)->where("i.is_cron", 1)->select()->toArray();
-		if (!empty($cron_renew_invoices[0])) {
-			return ["status" => 500, "msg" => "生成续费账单成功"];
-		}
-		$renew_invoices = \App\Support\ThinkDbBridge::name("host")->field("i.status,h.domain,h.dedicatedip,h.nextduedate,p.name as productname,i.id as invoice_id")->alias("h")->leftJoin("products p", "h.productid = p.id")->leftJoin("invoice_items ii", "ii.rel_id = h.id")->leftJoin("invoices i", "ii.invoice_id = i.id")->where("h.id", $hostid)->where("i.status", "Unpaid")->where("i.type", "renew")->where("i.delete_time", 0)->where(function (\think\db\Query $query) use($is_cron) {
-			if ($is_cron) {
-				$query->where("i.is_cron", "<>", 1);
-			}
-		})->select()->toArray();
-		foreach ($renew_invoices as $v) {
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $v["invoice_id"])->delete();
-			\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $v["invoice_id"])->delete();
-		}
-		$host = \App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->find();
-		$productid = $host["productid"];
-		$billingcycle = $host["billingcycle"];
-		if ($billingcycle == "free" || $billingcycle == "onetime" || $billingcycle == "ontrial") {
-			$result["status"] = 400;
-			$result["msg"] = lang("SERVICE_IS_FREE");
-			return $result;
-		}
-		$pay_type = \App\Support\ThinkDbBridge::name("products")->where("id", $productid)->where("hidden", 0)->value("pay_type");
-		$pay_type = json_decode($pay_type, true);
-		$next_time = $host["nextduedate"];
-		$invoices_data = ["uid" => $host["uid"], "create_time" => time(), "due_time" => $next_time, "paid_time" => 0, "subtotal" => $host["amount"], "credit" => 0, "total" => $host["amount"], "status" => "Unpaid", "payment" => $host["payment"], "type" => "renew", "is_cron" => $is_cron ? 1 : 0];
-		$renew_items = ["uid" => $host["uid"], "type" => "normal", "new_cycle" => $billingcycle, "new_recurring_amount" => $host["amount"], "status" => "Pending", "paid" => "N", "create_time" => time(), "expire_time" => $next_time];
-		$billing_cycle = config("coupon_cycle");
-		\App\Support\ThinkDbBridge::startTrans();
+
 		try {
-			$start_time = date("Y/m/d", $host_data["nextduedate"]);
-			$end_time = date("Y/m/d", getNextTime($billingcycle, $pay_type["pay_" . $billingcycle . "_cycle"], $host_data["nextduedate"], $pay_type["pay_ontrial_cycle_type"] ?: "day"));
-			$dec = "续费账单 - " . $host_data["productname"] . "(" . $host_data["domain"] . "),IP({$host_data["dedicatedip"]}),购买时长：" . $billing_cycle[$billingcycle] . "(" . $start_time . "-" . $end_time . ")";
-			$r1 = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoices_data);
-			$r2 = \App\Support\ThinkDbBridge::name("invoice_items")->insertGetId(["invoice_id" => $r1, "uid" => $host["uid"], "type" => "renew", "rel_id" => $hostid, "description" => $dec, "amount" => $host["amount"]]);
-			$renew_items["relid"] = $r2;
-			$r3 = \App\Support\ThinkDbBridge::name("renew_cycle")->insert($renew_items);
-			\App\Support\ThinkDbBridge::commit();
-			$result["invoice_id"] = $r1;
-			$result["status"] = 200;
-			$result["msg"] = lang("SUCCESS MESSAGE");
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			$result["status"] = 400;
-			$result["msg"] = "续费账单生成失败,回滚";
-		}
-		$description = "生成续费账单- Invoice ID:{$r1} 金额:" . $host["amount"];
-		if ($result["status"] == 200) {
-			$description .= "成功";
-			hook("renew_invoice_create", ["invoiceid" => $r1, "hostid" => $hostid]);
-			$email = new Email();
-			$email->sendEmailBase($hostid, "产品到期续费提示(第一次)", "invoice", true);
-			$message_template_type = array_column(config("message_template_type"), "id", "name");
-			$sms = new Sms();
-			$client = check_type_is_use($message_template_type[strtolower("renew_product_reminder")], $host["uid"], $sms);
-			if ($client) {
-				$product = \App\Support\ThinkDbBridge::name("products")->field("name")->where("id", $host["productid"])->find();
-				$params = ["product_name" => $product["name"], "hostname" => $host["domain"], "product_end_time" => date("Y-m-d H:i:s", $host["nextduedate"]), "product_mainip" => $host["dedicatedip"]];
-				$sms->sendSms($message_template_type[strtolower("renew_product_reminder")], $client["phone_code"] . $client["phonenumber"], $params, false, $host["uid"]);
-			}
-			if (!empty($pay)) {
-				$result1 = $this->useCreditPay($r1);
-				$description .= " -产品Host ID:{$hostid} 自动续费已开启";
-				if ($result1["status"] == 200) {
-					$result["invoice_id"] = $r1;
-					$result["status"] = 200;
-					$result["msg"] = $result1["msg"];
-					$description .= " -账单Invoice ID:{$r1} 支付成功";
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = $result1["msg"];
-					$description .= " -账单Invoice ID:{$r1} 支付失败:" . $result["msg"];
+			$invoiceIds = $this->renewalInvoices($hostid)->whereIn("i.status", InvoiceBalance::PAYABLE_STATUSES)->column("i.id");
+			$result = ThinkDbBridge::transaction(function () use ($hostid, $is_cron, $expectedDue, $invoiceIds) {
+				// Payment and expiration also acquire existing invoice rows before the host.
+				$lockedInvoices = $invoiceIds ? ThinkDbBridge::name("invoices")->whereIn("id", $invoiceIds)->order("id")->lock()->select()->toArray() : [];
+				$host = ThinkDbBridge::name("host")->where("id", $hostid)->lock()->find();
+				if (!$host) {
+					return ["status" => 400, "msg" => lang("ID_ERROR")];
 				}
-			}
-		} else {
-			$description .= "失败:" . $result["msg"];
+				$nextTime = (int) $host["nextduedate"];
+				if ($is_cron && ($nextTime <= 0 || !in_array($host["domainstatus"], ["Active", "Suspended"], true)
+					|| ($expectedDue !== null && $nextTime !== $expectedDue))) {
+					return ["status" => 400, "msg" => "产品状态或到期时间已变化"];
+				}
+				$billingcycle = $host["billingcycle"];
+				if (in_array($billingcycle, ["free", "onetime", "ontrial"], true)) {
+					return ["status" => 400, "msg" => lang("SERVICE_IS_FREE")];
+				}
+				$productInvoice = ThinkDbBridge::name("orders")->alias("o")->join("invoices i", "o.invoiceid=i.id")
+					->where("o.id", $host["orderid"])->where("o.delete_time", 0)
+					->where("i.type", "product")->where("i.delete_time", 0)->value("i.status");
+				if ($productInvoice === "Unpaid") {
+					return ["status" => 400, "msg" => lang("产品未支付，生成续费账单失败")];
+				}
+
+				$unpaid = $this->renewalInvoices($hostid)->where("i.status", "Unpaid")
+					->field("i.id,i.is_cron,i.credit")->select()->toArray();
+				if (in_array(1, array_map("intval", array_column($unpaid, "is_cron")), true)) {
+					return ["status" => 500, "msg" => "生成续费账单成功"];
+				}
+				if (array_diff(array_column($unpaid, "id"), $invoiceIds)
+					|| count($lockedInvoices) !== count($invoiceIds)
+					|| $this->renewalInvoices($hostid)->where("i.due_time", $nextTime)->where("i.status", "Paid")->value("i.id")) {
+					return ["status" => 400, "msg" => "续费账单状态已变化"];
+				}
+				foreach ($lockedInvoices as $existing) {
+					if ((int) $existing["due_time"] === $nextTime && in_array($existing["status"], ["Overdue", "Collections"], true)) {
+						return ["status" => 400, "msg" => "请使用现有续费账单"];
+					}
+				}
+				foreach ($unpaid as $old) {
+					$hasReceipt = ThinkDbBridge::name("accounts")->where("invoice_id", $old["id"])->where("delete_time", 0)
+						->where(function (\think\db\Query $query) {
+							$query->where("amount_in", "<>", 0)->whereOr("amount_out", "<>", 0);
+						})->value("id");
+					if (ThinkDbBridge::name("invoice_items")->where("invoice_id", $old["id"])->where("delete_time", 0)->count() !== 1
+						|| $hasReceipt || bccomp((string) $old["credit"], "0", 2) !== 0
+						|| bccomp($this->creditRefund($old["id"]), "0", 2) !== 0) {
+						return ["status" => 400, "msg" => "请使用现有续费账单"];
+					}
+				}
+				$product = ThinkDbBridge::name("products")->where("id", $host["productid"])->find();
+				if (!$product) {
+					return ["status" => 400, "msg" => lang("ID_ERROR")];
+				}
+				$payType = json_decode((string) $product["pay_type"], true) ?? [];
+				$endTime = getNextTime($billingcycle, $payType["pay_" . $billingcycle . "_cycle"] ?? 0, $nextTime, $payType["pay_ontrial_cycle_type"] ?? "day");
+				$cycles = config("coupon_cycle");
+				$description = "续费账单 - " . $product["name"] . "(" . $host["domain"] . "),IP({$host["dedicatedip"]}),购买时长："
+					. ($cycles[$billingcycle] ?? $billingcycle) . "(" . date("Y/m/d", $nextTime) . "-" . date("Y/m/d", $endTime) . ")";
+
+				foreach ($unpaid as $old) {
+					$deleted = ThinkDbBridge::name("invoices")->where("id", $old["id"])->where("status", "Unpaid")
+						->where("payment_status", "<>", "Paid")->where("delete_time", 0)->delete();
+					if ($deleted !== 1) {
+						throw new \RuntimeException("Renewal invoice changed during replacement");
+					}
+					ThinkDbBridge::name("invoice_items")->where("invoice_id", $old["id"])->delete();
+				}
+				$time = time();
+				$invoiceId = ThinkDbBridge::name("invoices")->insertGetId([
+					"uid" => $host["uid"], "create_time" => $time, "due_time" => $nextTime, "paid_time" => 0,
+					"subtotal" => $host["amount"], "credit" => 0, "total" => $host["amount"], "status" => "Unpaid",
+					"payment" => $host["payment"], "type" => "renew", "is_cron" => $is_cron ? 1 : 0,
+				]);
+				$itemId = ThinkDbBridge::name("invoice_items")->insertGetId([
+					"invoice_id" => $invoiceId, "uid" => $host["uid"], "type" => "renew", "rel_id" => $hostid,
+					"description" => $description, "amount" => $host["amount"],
+				]);
+				ThinkDbBridge::name("renew_cycle")->insert([
+					"uid" => $host["uid"], "type" => "normal", "new_cycle" => $billingcycle,
+					"new_recurring_amount" => $host["amount"], "status" => "Pending", "paid" => "N",
+					"create_time" => $time, "expire_time" => $nextTime, "relid" => $itemId,
+				]);
+
+				return ["status" => 200, "invoice_id" => $invoiceId, "host" => $host, "product_name" => $product["name"]];
+			});
+		} catch (\Throwable $e) {
+			report($e);
+			return ["status" => 400, "msg" => "续费账单生成失败,回滚"];
+		}
+		if ($result["status"] !== 200) {
+			return $result;
+		}
+
+		$invoiceId = $result["invoice_id"];
+		$host = $result["host"];
+		$description = "生成续费账单- Invoice ID:{$invoiceId} 金额:" . $host["amount"] . "成功";
+		hook("renew_invoice_create", ["invoiceid" => $invoiceId, "hostid" => $hostid]);
+		app(Email::class)->sendEmailBase($hostid, "产品到期续费提示(第一次)", "invoice", true);
+		$messageTypes = array_column(config("message_template_type"), "id", "name");
+		$sms = app(Sms::class);
+		$messageType = $messageTypes["renew_product_reminder"];
+		if ($client = check_type_is_use($messageType, $host["uid"], $sms)) {
+			$params = ["product_name" => $result["product_name"], "hostname" => $host["domain"],
+				"product_end_time" => date("Y-m-d H:i:s", $host["nextduedate"]), "product_mainip" => $host["dedicatedip"]];
+			$sms->sendSms($messageType, $client["phone_code"] . $client["phonenumber"], $params, false, $host["uid"]);
+		}
+		$result = ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "invoice_id" => $invoiceId];
+		if (!empty($pay)) {
+			$payment = $this->useCreditPay($invoiceId);
+			$description .= " -产品Host ID:{$hostid} 自动续费已开启 -账单Invoice ID:{$invoiceId}";
+			$description .= $payment["status"] == 200 ? " 支付成功" : " 支付失败:" . $payment["msg"];
+			$result = $payment + ["invoice_id" => $invoiceId];
 		}
 		active_log_final($description, $host["uid"]);
 		return $result;
+	}
+
+	private function renewalInvoices(int $hostid): \App\Support\ThinkQueryBuilder
+	{
+		return ThinkDbBridge::name("invoices")->alias("i")->distinct(true)
+			->join("invoice_items ii", "ii.invoice_id=i.id")->where("ii.rel_id", $hostid)
+			->where("ii.type", "renew")->where("ii.delete_time", 0)
+			->where("i.type", "renew")->where("i.delete_time", 0);
 	}
 	/**
 	 * 作者: xujin
@@ -137,68 +175,106 @@ class Invoices
 	 */
 	public function createCreditLimit($uid, $pay = 0, $is_cron = false)
 	{
-		$result = [];
 		if (empty($uid)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+		try {
+			$result = $this->persistCreditLimitInvoice($uid, false);
+		} catch (\Throwable $e) {
+			report($e);
+			return ["status" => 400, "msg" => "信用额账单生成失败,回滚"];
+		}
+		if ($result["status"] !== 200) {
 			return $result;
 		}
-		$time = time();
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("uid", $uid)->select()->toArray();
-		if (count($invoices) == 0) {
-			return ["status" => 400, "msg" => "生成信用额账单失败"];
+
+		$invoiceId = $result["invoice_id"];
+		active_log_final("信用额账单生成成功", $uid);
+		app(Email::class)->sendEmailBase($invoiceId, "信用额账单已生成", "invoice", true);
+		$messageTypes = array_column(config("message_template_type"), "id", "name");
+		$messageType = $messageTypes["credit_limit_invoice_notice"];
+		$sms = app(Sms::class);
+		if ($client = check_type_is_use($messageType, $uid, $sms)) {
+			$suffix = ThinkDbBridge::name("currencies")->where("id", $client["currency"])->value("suffix");
+			$params = ["invoiceid" => $invoiceId, "total" => $result["amount"] . $suffix];
+			$sms->sendSms($messageType, $client["phone_code"] . $client["phonenumber"], $params, false, $uid);
 		}
-		$clients = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-		$amount = 0;
-		foreach ($invoices as $key => $value) {
-			$amount += $value["total"];
-		}
-		$pay_type = \App\Support\ThinkDbBridge::name("products")->where("id", $productid)->where("hidden", 0)->value("pay_type");
-		$pay_type = json_decode($pay_type, true);
-		$next_time = $time + $clients["bill_repayment_period"] * 24 * 3600;
-		$invoices_data = ["uid" => $uid, "create_time" => $time, "due_time" => $next_time, "paid_time" => 0, "subtotal" => $amount, "credit" => 0, "total" => $amount, "status" => "Unpaid", "payment" => $clients["defaultgateway"], "type" => "credit_limit", "is_cron" => 1];
-		$billing_cycle = config("coupon_cycle");
-		\App\Support\ThinkDbBridge::startTrans();
+		$payment = $pay ? $this->useCreditPay($invoiceId) : ["status" => 200, "msg" => lang("SUCCESS MESSAGE")];
+		return $payment + ["invoice_id" => $invoiceId];
+	}
+
+	public function createCreditLimitPrepayment(int $uid): array
+	{
 		try {
-			$dec = "信用额账单";
-			$r1 = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoices_data);
-			$r2 = \App\Support\ThinkDbBridge::name("invoice_items")->insertGetId(["invoice_id" => $r1, "uid" => $uid, "type" => "credit_limit", "rel_id" => 0, "description" => $dec, "amount" => $amount]);
-			\App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("uid", $uid)->update(["invoice_id" => $r1]);
-			\App\Support\ThinkDbBridge::commit();
-			$result["invoice_id"] = $r1;
-			$result["status"] = 200;
-			$result["msg"] = lang("SUCCESS MESSAGE");
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			$result["status"] = 400;
-			$result["msg"] = "信用额账单生成失败,回滚";
+			$result = $this->persistCreditLimitInvoice($uid, true);
+		} catch (\Throwable $e) {
+			report($e);
+			return ["status" => 400, "msg" => lang("ADD FAIL")];
 		}
-		if ($result["status"] == 200) {
-			active_log_final("信用额账单生成成功", $uid);
-			$email = new Email();
-			$email->sendEmailBase($r1, "信用额账单已生成", "invoice", true);
-			$message_template_type = array_column(config("message_template_type"), "id", "name");
-			$tmp = \App\Support\ThinkDbBridge::name("invoices")->field("id,total")->where("id", $r1)->find();
-			$sms = new Sms();
-			$client = check_type_is_use($message_template_type[strtolower("credit_limit_invoice_notice")], $uid, $sms);
-			$currencies = \App\Support\ThinkDbBridge::name("currencies")->field("suffix")->where("id", $client["currency"])->find();
-			if ($client) {
-				$params = ["invoiceid" => $tmp["id"], "total" => $tmp["total"] . $currencies["suffix"]];
-				$sms->sendSms($message_template_type[strtolower("credit_limit_invoice_notice")], $client["phone_code"] . $client["phonenumber"], $params, false, $uid);
-			}
-			if (!empty($pay)) {
-				$result1 = $this->useCreditPay($r1);
-				if ($result1["status"] == 200) {
-					$result["invoice_id"] = $r1;
-					$result["status"] = 200;
-					$result["msg"] = $result1["msg"];
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = $result1["msg"];
+		if ($result["status"] !== 200) {
+			return $result;
+		}
+		return ["status" => 200, "msg" => lang("ADD SUCCESS"), "invoiceid" => $result["invoice_id"]];
+	}
+
+	private function persistCreditLimitInvoice(int $uid, bool $prepayment): array
+	{
+		$sourceIds = $this->creditLimitDebt($uid)->order("id")->column("id");
+		return ThinkDbBridge::transaction(function () use ($uid, $prepayment, $sourceIds) {
+			// Only lock debts from the captured set. Later payments belong to the next bill.
+			$locked = $sourceIds ? ThinkDbBridge::name("invoices")->whereIn("id", $sourceIds)->order("id")->lock()->select()->toArray() : [];
+			if ($prepayment) {
+				$unpaid = ThinkDbBridge::name("invoices")->where("uid", $uid)->where("type", "credit_limit")
+					->where("status", "Unpaid")->where("is_delete", 0)->where("delete_time", 0)->sum("total");
+				if ($unpaid > 0) {
+					return ["status" => 400, "msg" => "当前有未还款信用额账单，不可提前还款"];
 				}
 			}
-		}
-		return $result;
+			$noDebt = ["status" => 400, "msg" => $prepayment ? "当前没有欠款，不需要提前还款" : "生成信用额账单失败"];
+			if (!$sourceIds || count($locked) !== count($sourceIds)) {
+				return $noDebt;
+			}
+			$amount = "0.00";
+			foreach ($locked as $debt) {
+				if ((int) $debt["uid"] !== $uid || $debt["status"] !== "Paid" || (int) $debt["use_credit_limit"] !== 1
+					|| $debt["invoice_id"] || $debt["delete_time"] || $debt["is_delete"]) {
+					return $noDebt;
+				}
+				$amount = bcadd($amount, (string) $debt["total"], 2);
+			}
+			if ($prepayment && (bccomp($amount, "0", 2) <= 0 || bccomp($amount, "1000000", 2) > 0)) {
+				return $noDebt;
+			}
+			$client = ThinkDbBridge::name("clients")->field("defaultgateway,bill_repayment_period")->where("id", $uid)->find();
+			if (!$client) {
+				return $noDebt;
+			}
+			$time = time();
+			$data = ["uid" => $uid, "create_time" => $time, "due_time" => $time + (int) $client["bill_repayment_period"] * 86400,
+				"paid_time" => 0, "subtotal" => $amount, "credit" => 0, "total" => $amount, "status" => "Unpaid",
+				"payment" => $client["defaultgateway"], "type" => "credit_limit"];
+			$item = ["uid" => $uid, "type" => "credit_limit", "rel_id" => 0, "description" => "信用额账单", "amount" => $amount];
+			if ($prepayment) {
+				$data += ["notes" => "信用额提前还款", "url" => "credit", "credit_limit_prepayment" => 1,
+					"credit_limit_prepayment_invoices" => json_encode($sourceIds, JSON_THROW_ON_ERROR)];
+				$item["description"] = "信用额提前还款";
+				$item["due_time"] = strtotime("+365 day", $time);
+			} else {
+				$data["is_cron"] = 1;
+			}
+			$invoiceId = ThinkDbBridge::name("invoices")->insertGetId($data);
+			ThinkDbBridge::name("invoice_items")->insert($item + ["invoice_id" => $invoiceId]);
+			if ($this->creditLimitDebt($uid)->whereIn("id", $sourceIds)->update(["invoice_id" => $invoiceId]) !== count($sourceIds)) {
+				throw new \RuntimeException("Credit debts changed before billing");
+			}
+			return ["status" => 200, "invoice_id" => $invoiceId, "amount" => $amount];
+		});
+	}
+
+	private function creditLimitDebt(int $uid): \App\Support\ThinkQueryBuilder
+	{
+		return ThinkDbBridge::name("invoices")->where("uid", $uid)->where("status", "Paid")
+			->where("use_credit_limit", 1)->where("invoice_id", 0)->where("delete_time", 0)->where("is_delete", 0);
 	}
 	/**
 	 * 作者: huanghao
@@ -209,101 +285,103 @@ class Invoices
 	 */
 	public function useCreditPay($invoice_id)
 	{
-		$info = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("a.id,a.uid,a.subtotal,a.total,b.username,b.email,b.credit,d.billingcycle,d.nextduedate,d.domainstatus,d.id hostid,e.pay_type,e.server_type")->field("d.dcimid,e.zjmf_api_id")->leftJoin("clients b", "a.uid=b.id")->leftJoin("invoice_items c", "a.id=c.invoice_id")->leftJoin("host d", "c.rel_id=d.id")->leftJoin("products e", "d.productid=e.id")->where("a.id", $invoice_id)->where("a.status", "Unpaid")->where("c.type", "renew")->where("a.type", "renew")->where("a.delete_time", 0)->find();
-		if (empty($info["hostid"]) || $info["billingcycle"] == "free" || $info["nextduedate"] == 0) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		$pay_type = json_decode($info["pay_type"], true);
-		$nextduedate = getNextTime($info["billingcycle"], $pay_type["pay_" . $info["billingcycle"] . "_cycle"], $info["nextduedate"], $pay_type["pay_ontrial_cycle_type"] ?: "day");
-		if ($info["subtotal"] == 0) {
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->where("delete_time", 0)->update(["paid_time" => time(), "status" => "Paid", "update_time" => time(), "is_delete" => 0]);
-			\App\Support\ThinkDbBridge::name("host")->where("id", $info["hostid"])->update(["nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate]);
-			$result["status"] = 200;
-			$result["msg"] = lang("PAY_USE_CREDIT_SUCCESS");
-		} else {
-			if ($info["credit"] >= $info["subtotal"] - $info["total"]) {
-				\App\Support\ThinkDbBridge::startTrans();
-				try {
-					$r1 = \App\Support\ThinkDbBridge::name("clients")->where("id", $info["uid"])->where("credit", ">=", $info["total"])->setDec("credit", $info["total"]);
-					$r2 = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->where("delete_time", 0)->update(["paid_time" => time(), "status" => "Paid", "update_time" => time(), "credit" => $info["subtotal"] - $info["total"], "is_delete" => 0]);
-					\App\Support\ThinkDbBridge::name("host")->where("id", $info["hostid"])->update(["nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate]);
-					if ($r1 && $r2) {
-						\App\Support\ThinkDbBridge::commit();
-						$result["status"] = 200;
-						$result["msg"] = lang("PAY_USE_CREDIT_SUCCESS");
-					} else {
-						\App\Support\ThinkDbBridge::rollback();
-						$result["status"] = 400;
-						$result["msg"] = lang("PAY_USE_CREDIT_ERROR");
-						if ($info["credit"] < $info["total"]) {
-							$result["msg"] = lang("INSUFFICIENT_PAYMENT_BALANCE") . ",当前余额￥" . $info["credit"];
-						}
-					}
-				} catch (\Exception $e) {
-					\App\Support\ThinkDbBridge::rollback();
-					$result["status"] = 400;
-					$result["msg"] = lang("PAY_USE_CREDIT_ERROR");
+		try {
+			$payment = ThinkDbBridge::transaction(function () use ($invoice_id) {
+				$invoice = ThinkDbBridge::name("invoices")->where("id", $invoice_id)->lock()->find();
+				$invalid = ["status" => 400, "msg" => lang("ID_ERROR")];
+				if (!$invoice || $invoice["type"] !== "renew" || $invoice["status"] !== "Unpaid"
+					|| $invoice["payment_status"] === "Paid" || $invoice["delete_time"] || $invoice["is_delete"]) {
+					return $invalid;
 				}
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = lang("INSUFFICIENT_PAYMENT_BALANCE");
+				$uid = $invoice["uid"];
+				$items = ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoice_id)
+					->where("delete_time", 0)->limit(2)->select()->toArray();
+				if (count($items) !== 1 || $items[0]["type"] !== "renew" || $items[0]["uid"] != $uid) {
+					return $invalid;
+				}
+				$item = $items[0];
+				$hostId = $item["rel_id"];
+				$host = ThinkDbBridge::name("host")->where("id", $hostId)->where("uid", $uid)->lock()->find();
+				$cycle = ThinkDbBridge::name("renew_cycle")->where("relid", $item["id"])->where("delete_time", 0)->find();
+				if (!$host || !$cycle || $cycle["paid"] !== "N" || $cycle["status"] !== "Pending"
+					|| (int) $host["nextduedate"] !== (int) $cycle["expire_time"] || !$host["nextduedate"]
+					|| !in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
+					return $invalid;
+				}
+				$product = ThinkDbBridge::name("products")->where("id", $host["productid"])->find();
+				$billingcycle = $cycle["new_cycle"];
+				if (!$product || $host["billingcycle"] !== $billingcycle || in_array($billingcycle, ["free", "onetime", "ontrial"], true)) {
+					return $invalid;
+				}
+				$payType = json_decode((string) $product["pay_type"], true) ?? [];
+				$nextDue = getNextTime($billingcycle, $payType["pay_" . $billingcycle . "_cycle"] ?? 0, $host["nextduedate"], $payType["pay_ontrial_cycle_type"] ?? "day");
+				if ($nextDue <= $host["nextduedate"]) {
+					return $invalid;
+				}
+
+				$netGateway = ThinkDbBridge::name("accounts")->where("invoice_id", $invoice_id)->where("delete_time", 0)
+					->fieldRaw("COALESCE(SUM(amount_in - amount_out), 0) AS net")->find();
+				$debited = (string) $invoice["credit"];
+				$charge = bcsub(bcsub((string) $invoice["subtotal"], $debited, 2), (string) $netGateway["net"], 2);
+				if (bccomp($charge, "0", 2) < 0) {
+					return $invalid;
+				}
+				if (bccomp($charge, "0", 2) > 0) {
+					$charged = ThinkDbBridge::name("clients")->where("id", $uid)->where("credit", ">=", $charge)->setDec("credit", $charge);
+					if ($charged !== 1) {
+						return ["status" => 400, "msg" => lang("INSUFFICIENT_PAYMENT_BALANCE")];
+					}
+					if (!credit_log(["uid" => $uid, "desc" => "Credit Applied to Renew Invoice #" . $invoice_id,
+						"amount" => $charge, "relid" => $invoice_id])) {
+						throw new \RuntimeException("Renewal credit ledger insert failed");
+					}
+				}
+				$time = time();
+				$updated = ThinkDbBridge::name("invoices")->where("id", $invoice_id)->where("status", "Unpaid")
+					->where("payment_status", "<>", "Paid")->where("delete_time", 0)->update([
+						"paid_time" => $time, "update_time" => $time, "status" => "Paid", "payment_status" => "Paid",
+						"credit" => bcadd($debited, $charge, 2), "total" => "0.00",
+					]);
+				$cyclePaid = ThinkDbBridge::name("renew_cycle")->where("id", $cycle["id"])->where("paid", "N")->update(["paid" => "Y"]);
+				$renewed = ThinkDbBridge::name("host")->where("id", $hostId)->where("nextduedate", $host["nextduedate"])
+					->update(["nextduedate" => $nextDue, "nextinvoicedate" => $nextDue]);
+				if ($updated !== 1 || $cyclePaid !== 1 || $renewed !== 1) {
+					throw new \RuntimeException("Renewal payment changed before settlement");
+				}
+				return ["status" => 200, "host" => $host, "product" => $product];
+			});
+		} catch (\Throwable $e) {
+			report($e);
+			return ["status" => 400, "msg" => lang("PAY_USE_CREDIT_ERROR")];
+		}
+		if ($payment["status"] !== 200) {
+			return $payment;
+		}
+
+		$host = $payment["host"];
+		$product = $payment["product"];
+		$hostId = $host["id"];
+		hook("invoice_paid", ["invoiceid" => $invoice_id]);
+		$isZjmf = in_array($product["api_type"], ["zjmf_api", "resource"], true);
+		if ($isZjmf) {
+			$upstream = zjmfCurl($product["zjmf_api_id"], "/host/renew", ["hostid" => $host["dcimid"], "billingcycles" => $host["billingcycle"]]);
+			if (($upstream["status"] ?? null) == 200 && !empty($upstream["data"]["invoiceid"])) {
+				zjmfCurl($product["zjmf_api_id"], "/apply_credit", ["invoiceid" => $upstream["data"]["invoiceid"], "use_credit" => 1]);
 			}
 		}
-		if ($result["status"] == 200) {
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->update(["credit" => $info["total"]]);
-			\credit_log(["uid" => $info["uid"], "desc" => "Credit Applied to Renew Invoice #" . $invoice_id, "amount" => $info["total"]]);
-			hook("invoice_paid", ["invoiceid" => $invoice_id]);
-			$model_host = new \app\common\model\HostModel();
-			$is_zjmf = $model_host->isZjmfApi($info["hostid"]);
-			if ($is_zjmf) {
-				$post_data["hostid"] = $info["dcimid"];
-				$post_data["billingcycles"] = $info["billingcycle"];
-				$module_res = zjmfCurl($info["zjmf_api_id"], "/host/renew", $post_data);
-				if ($module_res["status"] == 200) {
-					$post_data = [];
-					$post_data["invoiceid"] = $module_res["data"]["invoiceid"];
-					$post_data["use_credit"] = 1;
-					zjmfCurl($info["zjmf_api_id"], "/apply_credit", $post_data);
-				}
-			}
-			if ($info["domainstatus"] == "Suspended" && !!getConfig("cron_host_unsuspend")) {
-				$host = new Host();
-				$host->is_admin = $this->is_admin;
-				$result1 = $host->unsuspend($info["hostid"], getConfig("cron_host_unsuspend_send"));
-				$logic_run_map = new RunMap();
-				$data_i = [];
-				$data_i["host_id"] = $info["hostid"];
-				$data_i["active_type_param"] = [$info["hostid"], getConfig("cron_host_unsuspend_send"), "", 0];
-				$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-				if ($result["status"] == 200) {
-					$data_i["description"] = " 余额支付续费账单 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
-					if ($is_zjmf) {
-						$logic_run_map->saveMap($data_i, 1, 400, 3);
-					}
-					if (!$is_zjmf) {
-						$logic_run_map->saveMap($data_i, 1, 300, 3);
-					}
-				} else {
-					$data_i["description"] = " 余额支付续费账单 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-					if ($is_zjmf) {
-						$logic_run_map->saveMap($data_i, 0, 400, 3);
-					}
-					if (!$is_zjmf) {
-						$logic_run_map->saveMap($data_i, 0, 300, 3);
-					}
-				}
-				if ($result1["status"] == 200) {
-					$result["msg"] = $result1["msg"];
-					return $result;
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = $result1["msg"];
-				}
-			}
+		if ($host["domainstatus"] === "Suspended" && getConfig("cron_host_unsuspend")) {
+			$hostLogic = app(Host::class);
+			$hostLogic->is_admin = $this->is_admin;
+			$send = getConfig("cron_host_unsuspend_send");
+			$result = $hostLogic->unsuspend($hostId, $send);
+			$success = $result["status"] == 200;
+			(new RunMap())->saveMap([
+				"host_id" => $hostId, "active_type_param" => [$hostId, $send, "", 0],
+				"description" => " 余额支付续费账单 - 解除暂停 Host ID:{$hostId}的产品" . ($success ? "成功" : "失败：" . $result["msg"]),
+			], $success ? 1 : 0, $isZjmf ? 400 : 300, 3);
+			return ["status" => $success ? 200 : 400, "msg" => $result["msg"]];
 		}
-		return $result;
+		return ["status" => 200, "msg" => lang("PAY_USE_CREDIT_SUCCESS")];
 	}
 	/**
 	 * 作者: wyh
@@ -443,8 +521,12 @@ class Invoices
 				$upgrade_logic->doUpgrade($relid);
 			} elseif ($type == "credit_limit") {
 				if ($invoice_data["credit_limit_prepayment"] == 1) {
-					$credit_limit_prepayment_invoices = json_decode($invoice_data["credit_limit_prepayment_invoices"], true);
-					\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $credit_limit_prepayment_invoices)->update(["invoice_id" => $invoice_data["id"]]);
+					$sourceIds = json_decode((string) $invoice_data["credit_limit_prepayment_invoices"], true);
+					if (is_array($sourceIds)) {
+						$sourceIds = array_filter($sourceIds, static fn ($id) => is_int($id) || (is_string($id) && ctype_digit($id)));
+						$this->creditLimitDebt((int) $invoice_data["uid"])->whereIn("id", $sourceIds)->where("id", "<>", $invoiceid)
+							->update(["invoice_id" => $invoiceid]);
+					}
 				}
 				$cli = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 				$host = \App\Support\ThinkDbBridge::name("host")->alias("b")->field("b.id,b.uid,b.domain,b.nextinvoicedate,e.name")->leftJoin("orders c", "c.id = b.orderid")->leftJoin("invoices d", "d.id=c.invoiceid")->leftJoin("products e", "e.id = b.productid")->where("b.domainstatus", "Suspended")->where("d.invoice_id", $invoice_data["id"])->select()->toArray();
@@ -519,9 +601,13 @@ class Invoices
 	}
 	public function cancelInvoices($hid)
 	{
-		$Ins = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->distinct(true)->field("a.id")->leftJoin("invoice_items b", "a.id = b.invoice_id")->where("b.rel_id", $hid)->where("a.status", "Unpaid")->where("a.delete_time", 0)->where("b.delete_time", 0)->select()->toArray();
+		$Ins = ThinkDbBridge::name("invoices")->alias("a")->distinct(true)->field("a.id")
+			->join("invoice_items b", "a.id=b.invoice_id")->where("b.rel_id", $hid)->whereIn("b.type", ["host", "renew"])
+			->where("a.status", "Unpaid")->where("a.delete_time", 0)->where("b.delete_time", 0)->select()->toArray();
 		$ids = array_column($Ins, "id");
-		\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $ids)->update(["status" => "Cancelled", "update_time" => time()]);
+		ThinkDbBridge::name("invoices")->whereIn("id", $ids)->where("status", "Unpaid")
+			->where("payment_status", "<>", "Paid")->where("delete_time", 0)
+			->update(["status" => "Cancelled", "update_time" => time()]);
 		return true;
 	}
 	public function refundAndApply($invoiceid)

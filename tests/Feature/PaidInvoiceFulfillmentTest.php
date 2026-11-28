@@ -107,6 +107,23 @@ class PaidInvoiceFulfillmentTest extends TestCase
         $this->assertSame(1, DB::table('run_maping')->sole()->status);
     }
 
+    public function test_paid_renewal_for_a_deleted_host_records_a_failure_without_changing_its_term(): void
+    {
+        DB::table('host')->where('id', 51)->update(['domainstatus' => 'Deleted']);
+        DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'rel_id' => 51, 'type' => 'renew']);
+        DB::table('renew_cycle')->insert(['id' => 81, 'relid' => 1, 'new_cycle' => 'monthly', 'new_recurring_amount' => '12.00']);
+        $host = Mockery::mock(Host::class);
+        $host->shouldNotReceive('renew');
+        $this->app->instance(Host::class, $host);
+
+        (new InvoicePaidJob(['invoiceid' => 71, 'email' => false]))->handle();
+
+        $this->assertDatabaseHas('host', ['id' => 51, 'domainstatus' => 'Deleted', 'nextduedate' => strtotime('2027-01-15 UTC')]);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
+        $this->assertDatabaseHas('renew_cycle', ['id' => 81, 'paid' => 'N', 'status' => 'Pending']);
+        $this->assertSame(0, DB::table('run_maping')->sole()->status);
+    }
+
     public function test_failed_config_upgrade_records_one_local_change_and_admin_retry_completes_it(): void
     {
         DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'rel_id' => 81, 'type' => 'upgrade']);

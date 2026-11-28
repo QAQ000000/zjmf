@@ -606,34 +606,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 	 */
 	public function creditLimitPrepayment()
 	{
-		$params = $this->request->param();
-		$uid = request()->uid;
-		$uid = \intval($uid);
-		$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $uid)->sum("total");
-		if ($unpaid > 0) {
-			return jsonrule(["status" => 400, "msg" => "当前有未还款信用额账单，不可提前还款"]);
-		}
-		$amount = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->sum("total");
-		$amount = floatval($amount);
-		if ($amount <= 0 || $amount > 1000000) {
-			return jsonrule(["status" => 400, "msg" => "当前没有欠款，不需要提前还款"]);
-		}
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->column("id");
-		$clients = \App\Support\ThinkDbBridge::name("clients")->field("defaultgateway,bill_repayment_period")->where("id", $uid)->find();
-		$data = ["uid" => $uid, "create_time" => time(), "due_time" => time() + $clients["bill_repayment_period"] * 24 * 3600, "subtotal" => $amount, "total" => $amount, "status" => "Unpaid", "payment" => $clients["defaultgateway"], "type" => "credit_limit", "notes" => "信用额提前还款", "url" => "credit", "credit_limit_prepayment" => 1, "credit_limit_prepayment_invoices" => json_encode($invoices)];
-		$data2 = ["uid" => $uid, "type" => "credit_limit", "description" => "信用额提前还款", "amount" => $amount, "due_time" => strtotime("+365 day")];
-		$data3 = ["pid" => $id, "uid" => $uid, "amount" => $amount, "remarks" => $params["remarks"], "create_time" => time()];
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($data);
-			$data2["invoice_id"] = $invoice_id;
-			\App\Support\ThinkDbBridge::name("invoice_items")->insertGetId($data2);
-			\App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->update(["invoice_id" => $invoice_id]);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return jsonrule(["status" => 400, "msg" => lang("ADD FAIL")]);
-		}
-		return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS"), "invoiceid" => $invoice_id]);
+		$result = app(\App\Services\Logic\Invoices::class)->createCreditLimitPrepayment((int) request()->uid);
+		return jsonrule($result);
 	}
 }
