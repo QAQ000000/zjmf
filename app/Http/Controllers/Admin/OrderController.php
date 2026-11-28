@@ -1935,16 +1935,6 @@ class OrderController extends GetUserController
 		$order_data = ["uid" => $uid, "ordernum" => cmf_get_order_sn(), "status" => $status, "create_time" => time(), "update_time" => 0, "amount" => $total, "payment" => $payment];
 		$total = $total > 0 ? $total : 0;
 		$subtotal = $total;
-		$credit = 0;
-		$use_credit = $param["use_credit"] ?? null;
-		if (!empty($use_credit) && !empty($param["admingenerateinvoice"])) {
-			if ($subtotal <= $user_info["credit"]) {
-				$credit = $subtotal;
-			} else {
-				$credit = $user_info["credit"];
-			}
-			$total = bcsub($subtotal, $credit);
-		}
 		if (!!($promo && !$is_interior_price)) {
 			$order_data["promo_code"] = $promo["code"];
 			$order_data["promo_type"] = $promo["type"];
@@ -1956,10 +1946,23 @@ class OrderController extends GetUserController
 		try {
 			$pay_type_count = array_unique($all_product_pay_type);
 			if (!empty($param["admingenerateinvoice"]) && (count($pay_type_count) != 1 || !in_array("free", $pay_type_count))) {
-				$invoices_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $subtotal, "credit" => 0, "tax" => 0, "tax2" => 0, "total" => $total, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $payment, "notes" => "", "type" => "product"];
+				$credit = empty($param["use_credit"]) ? 0 : min($subtotal, max(0, $user_info["credit"]));
+				$total = bcsub($subtotal, $credit, 2);
+				$invoices_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $subtotal, "credit" => $credit, "tax" => 0, "tax2" => 0, "total" => $total, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $payment, "notes" => "", "type" => "product"];
+				if ($total == 0) {
+					$invoices_data["status"] = $invoices_data["payment_status"] = "Paid";
+					$invoices_data["paid_time"] = time();
+				}
 				$invoiceid = db("invoices")->insertGetId($invoices_data);
 				if (empty($invoiceid)) {
 					throw new \Exception("账单生成失败");
+				}
+				if ($credit > 0) {
+					$debited = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->where("credit", ">=", $credit)->setDec("credit", $credit);
+					if ($debited !== 1) {
+						throw new \RuntimeException("支付失败:余额不足");
+					}
+					credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $invoiceid, "amount" => $credit, "relid" => $invoiceid]);
 				}
 			} else {
 				$invoiceid = 0;
@@ -2060,7 +2063,7 @@ class OrderController extends GetUserController
 			$result["data"]["orderid"] = $orderid;
 			$result["status"] = 200;
 			$result["msg"] = lang("创建订单成功");
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
 			$result["status"] = 400;
 			$result["msg"] = $e->getMessage();
 			\App\Support\ThinkDbBridge::rollback();
@@ -2097,23 +2100,6 @@ class OrderController extends GetUserController
 		}
 		if ($total == 0) {
 			if (!empty($invoiceid)) {
-				\App\Support\ThinkDbBridge::startTrans();
-				try {
-					\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["status" => "Paid", "paid_time" => time()]);
-					if ($credit > 0) {
-						\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["credit" => $credit]);
-						$inc_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->where("credit", ">=", $credit)->setDec("credit", $credit);
-						if (empty($inc_credit)) {
-							active_log(sprintf($this->lang["Order_admin_clients_updatecredit_fail"], $uid), $uid);
-							throw new \Exception("余额不足");
-						}
-						credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $invoiceid, "amount" => $credit, "relid" => $invoiceid]);
-					}
-					\App\Support\ThinkDbBridge::commit();
-				} catch (\Exception $e) {
-					\App\Support\ThinkDbBridge::rollback();
-					return jsonrule(["status" => 400, "msg" => "支付失败:" . $e->getMessage()]);
-				}
 				$invoice_logic = new \app\common\logic\Invoices();
 				$invoice_logic->is_admin = true;
 				$invoice_logic->processPaidInvoice($invoiceid);
@@ -2310,45 +2296,54 @@ class OrderController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => lang("订单状态有误")]);
 		}
 		$id = intval($params["id"]);
-		$order = \App\Support\ThinkDbBridge::name("orders")->where("id", $id)->find();
-		if (empty($order)) {
-			return jsonrule(["status" => 400, "msg" => lang("订单不存在")]);
+		$hosts = $params["host"] ?? [];
+		if (!is_array($hosts)) {
+			return jsonrule(["status" => 400, "msg" => "实例参数错误"]);
 		}
-		\App\Support\ThinkDbBridge::name("orders")->field("status", "update_time")->where("id", $id)->find();
-		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->update(["status" => "Active", "update_time" => time()]);
+		try {
+			[$order, $hostsToCreate] = \App\Support\ThinkDbBridge::transaction(function () use ($id, $hosts): array {
+				$order = \App\Support\ThinkDbBridge::name("orders")->where("id", $id)->where("delete_time", 0)->lock()->find();
+				if (!$order) {
+					throw new \DomainException(lang("订单不存在"));
+				}
+				$hostsToCreate = [];
+				foreach ($hosts as $host) {
+					$hostId = is_array($host) ? filter_var($host["id"] ?? null, FILTER_VALIDATE_INT) : false;
+					if (!$hostId || $hostId < 0) {
+						throw new \DomainException("实例参数错误");
+					}
+					$ownership = ["id" => $hostId, "orderid" => $id, "uid" => $order["uid"]];
+					$hostData = \App\Support\ThinkDbBridge::name("host")->where($ownership)->lock()->find();
+					if (!$hostData) {
+						throw new \DomainException("实例不属于该订单");
+					}
+					\App\Support\ThinkDbBridge::name("host")->where($ownership)->update(["username" => $host["username"], "password" => cmf_encrypt($host["password"]), "serverid" => $host["server"]]);
+					if (!empty($host["runcreate"]) && \App\Support\ThinkDbBridge::name("products")->where("id", $hostData["productid"])->value("auto_setup") === "on") {
+						$hostsToCreate[$hostId] = $hostId;
+					}
+				}
+				\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->update(["status" => "Active", "update_time" => time()]);
+				return [$order, $hostsToCreate];
+			});
+		} catch (\DomainException $e) {
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+		}
 		$st = config("order_status");
 		active_log(sprintf($this->lang["Order_admin_active"], $id, $order["uid"], $st["Active"]["name"]), $order["uid"]);
 		active_log(sprintf($this->lang["Order_admin_active"], $id, $order["uid"], $st["Active"]["name"]), $order["uid"], "", 2);
-		$hosts = $params["host"];
-		foreach ($hosts as $host) {
-			$host_data = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.*,b.welcome_email,b.auto_setup")->join("products b", "a.productid = b.id")->where("a.id", $host["id"])->find();
-			\App\Support\ThinkDbBridge::name("host")->where("id", $host["id"])->update(["username" => $host["username"], "password" => cmf_encrypt($host["password"]), "serverid" => $host["server"]]);
-			if ($host_data["auto_setup"] == "on" && !empty($host["runcreate"])) {
-				$host_model = new \app\common\logic\Host();
-				$result = $host_model->create($host["id"]);
-				$logic_run_map = new \app\common\logic\RunMap();
-				$model_host = new \app\common\model\HostModel();
-				$data_i = [];
-				$data_i["host_id"] = $host["id"];
-				$data_i["active_type_param"] = [$host["id"], ""];
-				$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-				if ($result["status"] == 200) {
-					$data_i["description"] = " 手动审核后 - 开通 Host ID:{$data_i["host_id"]}的产品成功";
-					if ($is_zjmf) {
-						$logic_run_map->saveMap($data_i, 1, 400, 1, 1);
-					}
-					if (!$is_zjmf) {
-						$logic_run_map->saveMap($data_i, 1, 200, 1, 1);
-					}
-				} else {
-					$data_i["description"] = " 手动审核后 - 开通 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-					if ($is_zjmf) {
-						$logic_run_map->saveMap($data_i, 0, 400, 1, 1);
-					}
-					if (!$is_zjmf) {
-						$logic_run_map->saveMap($data_i, 0, 200, 1, 1);
-					}
-				}
+		foreach ($hostsToCreate as $hostId) {
+			$host_model = new \app\common\logic\Host();
+			$result = $host_model->create($hostId);
+			$logic_run_map = new \app\common\logic\RunMap();
+			$model_host = new \app\common\model\HostModel();
+			$data_i = ["host_id" => $hostId, "active_type_param" => [$hostId, ""]];
+			$is_zjmf = $model_host->isZjmfApi($hostId);
+			if ($result["status"] == 200) {
+				$data_i["description"] = " 手动审核后 - 开通 Host ID:{$hostId}的产品成功";
+				$logic_run_map->saveMap($data_i, 1, $is_zjmf ? 400 : 200, 1, 1);
+			} else {
+				$data_i["description"] = " 手动审核后 - 开通 Host ID:{$hostId}的产品失败：{$result["msg"]}";
+				$logic_run_map->saveMap($data_i, 0, $is_zjmf ? 400 : 200, 1, 1);
 			}
 		}
 		return jsonrule(["status" => 200, "msg" => lang("审核通过")]);

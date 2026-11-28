@@ -1803,7 +1803,7 @@ function logLink($description, $uid = "", $admin = 0)
 function admin_log()
 {
 	$admin_id = cmf_get_current_admin_id();
-	$session_id = session_id();
+	$session_id = session()->getId();
 	$remote_ip = get_client_ip();
 	$username = "";
 	if (empty($admin_id) || empty($session_id)) {
@@ -1826,7 +1826,7 @@ function admin_log()
 function admin_log1()
 {
 	$admin_id = cmf_get_current_admin_id();
-	$session_id = session_id();
+	$session_id = session()->getId();
 	$remote_ip = get_client_ip();
 	$username = "";
 	if (empty($admin_id) || empty($session_id)) {
@@ -1838,7 +1838,7 @@ function admin_log1()
 	if (!empty($exists_data)) {
 		\App\Support\ThinkDbBridge::name("admin_log")->where("sessionid", $session_id)->update(["sessionid" => $session_id . "-" . time(), "lastvisit" => time(), "logouttime" => time()]);
 	} else {
-		$idata = ["admin_username" => $username ?? "", "logintime" => time(), "ipaddress" => $remote_ip ?? "", "sessionid" => $session_id ?? "", "port" => get_remote_port()];
+		$idata = ["admin_username" => $username ?? "", "logintime" => time(), "logouttime" => time(), "lastvisit" => time(), "ipaddress" => $remote_ip ?? "", "sessionid" => $session_id . "-" . time(), "port" => get_remote_port()];
 		\App\Support\ThinkDbBridge::name("admin_log")->insert($idata);
 	}
 }
@@ -4597,17 +4597,18 @@ function secondVerifyResultHome($action = "")
 	tp_cache($action . "_" . $email, null);
 	return ["status" => 200];
 }
-function secondVerifyResultAdmin($action = "")
+function secondVerifyResultAdmin($action = "", bool $required = false)
 {
 	$action = $action ? $action : request()->action();
 	$result = \App\Support\ThinkDbBridge::name("user")->where("id", cmf_get_current_admin_id())->find();
-	$email = $result["user_email"];
-	if (issecondverify($action, true)) {
+	$email = $result["user_email"] ?? "";
+	if ($required || issecondverify($action, true)) {
 		$code = request()->code;
-		if (empty($code)) {
+		if (!is_scalar($code) || (string) $code === "") {
 			return ["status" => 400, "msg" => "验证码不能为空"];
 		}
-		if (tp_cache($action . "_admin_" . $email) != $code) {
+		$expected = tp_cache($action . "_admin_" . $email);
+		if ($email === "" || !is_scalar($expected) || !hash_equals((string) $expected, (string) $code)) {
 			return ["status" => 400, "msg" => "验证码错误"];
 		}
 	}

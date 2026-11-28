@@ -1015,78 +1015,81 @@ class InvoiceController extends GetUserController
 	 */
 	public function applyCreditLimit()
 	{
+		$invoiceid = filter_var(request()->param("id"), FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		if ($invoiceid === false) {
+			return jsonrule(["status" => 400, "msg" => "未找到支付项目"]);
+		}
+
 		try {
-			$param = \request()->param();
-			$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("uid,credit,subtotal,total,status")->where("id", $param["id"])->where("delete_time", 0)->find();
-			$uid = $invoices["uid"];
-			$invoiceid = $param["id"];
-			$this->checkInvoice($uid, $invoiceid);
-			if ($invoices["credit"] > 0) {
-				throw new \think\Exception("当前账单使用了余额,不可使用信用额支付");
-			}
-			if ($this->getInterfacePay($invoiceid, $uid)) {
-				throw new \think\Exception("当前账单使用了接口支付,不可使用信用额支付");
-			}
-			$model = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("is_open_credit_limit");
-			if (!$model) {
-				throw new \think\Exception("信用额未开通,不可使用信用额支付");
-			}
-			if ($this->getUseCreditLimit($uid) < $invoices["total"]) {
-				throw new \think\Exception("当前信用额余额不足,不可使用信用额支付");
-			}
-			$update_invoice = ["paid_time" => time(), "status" => "Paid", "use_credit_limit" => 1, "payment_status" => "Paid"];
-			hook("invoice_paid", ["invoice_id" => $invoiceid]);
-			try {
-				\App\Support\ThinkDbBridge::startTrans();
-				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update($update_invoice);
-				if ($invoices["total"] > 0) {
-					if ($this->getUseCreditLimit($uid) < $invoices["total"]) {
-						active_log_final(sprintf($this->lang["Order_admin_clients_updatecreditlimit_fail"], $uid), $uid, 6, $invoiceid);
-						throw new \Exception("剩余信用额不足");
-					}
-					\App\Support\ThinkDbBridge::commit();
+			ThinkDbBridge::transaction(function () use ($invoiceid): void {
+				$invoice = ThinkDbBridge::name("invoices")->where("id", $invoiceid)->lock()->find();
+				if (!$invoice) {
+					throw new \think\Exception("账单未找到");
 				}
-			} catch (\Throwable $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsons(["status" => 400, "msg" => "支付失败:" . $e->getMessage()]);
-			}
+				if ($invoice["delete_time"] || $invoice["is_delete"]) {
+					throw new \think\Exception("账单已过期");
+				}
+				if ($invoice["status"] === "Paid" || $invoice["payment_status"] === "Paid" || $invoice["total"] == 0) {
+					throw new \think\Exception("账单已支付");
+				}
+				if (!in_array($invoice["status"], InvoiceBalance::PAYABLE_STATUSES, true) || $invoice["total"] < 0) {
+					throw new \think\Exception("账单不可支付");
+				}
+				if ($invoice["type"] === "credit_limit") {
+					throw new \think\Exception("信用额账单不可使用信用额支付");
+				}
+				if ($invoice["credit"] > 0) {
+					throw new \think\Exception("当前账单使用了余额,不可使用信用额支付");
+				}
+
+				$uid = $invoice["uid"];
+				// A customer's invoices share one credit limit. Read its usage only after locking the customer.
+				$client = ThinkDbBridge::name("clients")->field("is_open_credit_limit,credit_limit")->where("id", $uid)->lock()->find();
+				if (!$client || !$client["is_open_credit_limit"]) {
+					throw new \think\Exception("信用额未开通,不可使用信用额支付");
+				}
+				if ($this->getInterfacePay($invoiceid, $uid)) {
+					throw new \think\Exception("当前账单使用了接口支付,不可使用信用额支付");
+				}
+				if (bccomp($this->getUseCreditLimit($uid, $client["credit_limit"]), (string) $invoice["total"], 2) < 0) {
+					throw new \think\Exception("当前信用额余额不足,不可使用信用额支付");
+				}
+
+				$updated = ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $uid)
+					->where("status", $invoice["status"])->where("payment_status", "<>", "Paid")
+					->update(["paid_time" => time(), "status" => "Paid", "use_credit_limit" => 1, "payment_status" => "Paid"]);
+				if ($updated !== 1) {
+					throw new \think\Exception("账单不可支付");
+				}
+			});
+		} catch (\think\Exception $e) {
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => "支付失败"]);
+		}
+
+		try {
+			hook("invoice_paid", ["invoice_id" => $invoiceid]);
+		} catch (\Throwable $e) {
+			report($e);
+		}
+		try {
 			$invoice_logic = new \app\common\logic\Invoices();
 			$invoice_logic->processPaidInvoice($invoiceid);
-			$result["status"] = 200;
-			$result["msg"] = "支付成功";
-			$result["data"]["hostid"] = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
-			return jsonrule($result);
 		} catch (\Throwable $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+			report($e);
 		}
+		$hostIds = ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
+		return jsonrule(["status" => 200, "msg" => "支付成功", "data" => ["hostid" => $hostIds]]);
 	}
-	private function getUseCreditLimit($uid)
+	private function getUseCreditLimit($uid, $credit_limit = null)
 	{
-		$model = \App\Support\ThinkDbBridge::name("clients")->find($uid);
-		$credit_limit = $model["credit_limit"];
+		$credit_limit ??= ThinkDbBridge::name("clients")->where("id", $uid)->value("credit_limit") ?? 0;
 		$amount_to_be_settled = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->sum("total");
 		$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $uid)->sum("total");
-		$credit_limit_used = bcadd($amount_to_be_settled, $unpaid, 2);
-		return bcsub($credit_limit, $credit_limit_used, 2) > 0 ? bcsub($credit_limit, $credit_limit_used, 2) : number_format(0, 2);
-	}
-	/**
-	 * 检查账单id，是否存在，未支付，并且未过期
-	 */
-	private function checkInvoice($uid, $invoiceid)
-	{
-		if (empty($invoiceid)) {
-			throw new \think\Exception("未找到支付项目");
-		}
-		$invoice_data = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $uid)->find();
-		if (empty($invoice_data)) {
-			throw new \think\Exception("账单未找到");
-		}
-		if ($invoice_data["status"] == "Paid" || $invoice_data["total"] == 0) {
-			throw new \think\Exception("账单已支付");
-		}
-		if (!empty($invoice_data["delete_time"])) {
-			throw new \think\Exception("账单已过期");
-		}
+		$available = bcsub((string) $credit_limit, bcadd((string) $amount_to_be_settled, (string) $unpaid, 2), 2);
+		return bccomp($available, "0", 2) > 0 ? $available : "0.00";
 	}
 	/**
 	 * @title 从账单中删除付款金额
@@ -1388,67 +1391,80 @@ class InvoiceController extends GetUserController
 	 */
 	public function editItem()
 	{
-		$params = $this->request->only(["id", "uid", "items", "description", "amount", "taxed", "split", "add_description", "add_amount", "add_taxed"]);
-		$id = isset($params["id"]) ? intval($params["id"]) : "";
-		if (!$id) {
+		$params = $this->request->only(["id", "description", "amount", "taxed", "add_description", "add_amount", "add_taxed"]);
+		$id = (int) ($params["id"] ?? 0);
+		if ($id <= 0) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("uid,credit")->where("id", $id)->find();
-		$uid = $invoices["uid"];
-		$credit = $invoices["credit"];
-		$items = isset($params["items"]) ? $params["items"] : [];
-		$invoice_items = \App\Support\ThinkDbBridge::name("invoice_items")->whereIn("id", $items)->select()->toArray();
-		$items_id = array_column($invoice_items, "id");
-		$split = isset($params["split"]) ? intval($params["split"]) : 0;
-		if (isset($params["description"]) && is_array($params["description"])) {
-			$description = $params["description"];
-			$edit_data = [];
-			foreach ($description as $key => $value) {
-				$dec = "";
-				$invoice_items = \App\Support\ThinkDbBridge::name("invoice_items")->where("id", $key)->find();
-				$edit_data["description"] = $value;
-				if (!empty($value) && $value != $invoice_items["description"]) {
-					$dec .= "描述由“" . $edit_data["description"] . "”修改为“" . $value . "”，";
-				}
-				$edit_data["amount"] = isset($params["amount"][$key]) ? floatval($params["amount"][$key]) : 0;
-				if (!empty($edit_data["amount"]) && $edit_data["amount"] != $invoice_items["amount"]) {
-					$dec .= "金额由“" . $edit_data["amount"] . "”修改为“" . $edit_data["amount"] . "”，";
-				}
-				$edit_data["taxed"] = isset($params["taxed"][$key]) ? intval($params["taxed"][$key]) : 0;
-				\App\Support\ThinkDbBridge::name("invoice_items")->where("id", $key)->update($edit_data);
-				if ($dec != "") {
-					active_log_final(sprintf($this->lang["Invoice_admin_editItem"], $id, $key, $dec), $uid, 6, $id);
-				}
-				unset($dec);
-			}
+		$descriptions = is_array($params["description"] ?? null) ? $params["description"] : [];
+		$addDescription = $params["add_description"] ?? "";
+		if (!is_scalar($addDescription) || strlen((string) $addDescription) > 65535) {
+			return jsonrule(["status" => 400, "msg" => lang("描述过长")]);
 		}
-		if (isset($params["add_description"]) && !empty($params["add_description"]) || isset($params["add_amount"]) && !empty($params["add_amount"])) {
-			$add_description = !empty($params["add_description"]) ? $params["add_description"] : "";
-			$add_amount = !empty($params["add_amount"]) ? floatval($params["add_amount"]) : 0;
-			$add_taxed = isset($params["add_taxed"]) ? intval($params["add_taxed"]) : 0;
-			if (strlen($add_description) > 65565) {
-				return jsonrule(["status" => 400, "msg" => lang("描述过长")]);
-			}
-			$insert_data = ["description" => $add_description, "amount" => $add_amount, "taxed" => $add_taxed, "invoice_id" => $id, "uid" => $uid ?? intval($params["uid"])];
-			$it = \App\Support\ThinkDbBridge::name("invoice_items")->insertGetId($insert_data);
-			if ($add_amount > 0) {
-				\App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->update(["status" => "Unpaid"]);
-			}
-			active_log_final(sprintf($this->lang["Invoice_admin_addItem"], $uid, $id, $it), $uid, 6, $id);
-			unset($dec);
+
+		try {
+			$result = ThinkDbBridge::transaction(function () use ($id, $params, $descriptions, $addDescription): ?array {
+				$invoice = ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->lock()->find();
+				if (!$invoice) {
+					return null;
+				}
+
+				$items = ThinkDbBridge::name("invoice_items")->where("invoice_id", $id)->where("delete_time", 0)
+					->whereIn("id", array_keys($descriptions))->order("id")->lock()->select()->toArray();
+				$items = array_column($items, null, "id");
+				if (array_diff_key($descriptions, $items)) {
+					return null;
+				}
+
+				$logs = [];
+				foreach ($descriptions as $itemId => $description) {
+					$oldItem = $items[$itemId];
+					$amount = (float) ($params["amount"][$itemId] ?? 0);
+					$taxed = (int) ($params["taxed"][$itemId] ?? 0);
+					ThinkDbBridge::name("invoice_items")->where("invoice_id", $id)->where("id", $itemId)
+						->update(["description" => $description, "amount" => $amount, "taxed" => $taxed]);
+					$change = "";
+					if ($description !== "" && $description != $oldItem["description"]) {
+						$change .= "描述由“" . $oldItem["description"] . "”修改为“" . $description . "”，";
+					}
+					if ($amount != 0 && $amount != $oldItem["amount"]) {
+						$change .= "金额由“" . $oldItem["amount"] . "”修改为“" . $amount . "”，";
+					}
+					if ($change !== "") {
+						$logs[] = sprintf($this->lang["Invoice_admin_editItem"], $id, $itemId, $change);
+					}
+				}
+
+				$addAmount = (float) ($params["add_amount"] ?? 0);
+				if (!empty($addDescription) || !empty($params["add_amount"])) {
+					$itemId = ThinkDbBridge::name("invoice_items")->insertGetId([
+						"invoice_id" => $id, "uid" => $invoice["uid"], "description" => (string) $addDescription,
+						"amount" => $addAmount, "taxed" => (int) ($params["add_taxed"] ?? 0),
+					]);
+					$logs[] = sprintf($this->lang["Invoice_admin_addItem"], $invoice["uid"], $id, $itemId);
+				}
+
+				$subtotal = ThinkDbBridge::name("invoice_items")->where("invoice_id", $id)->where("delete_time", 0)->sum("amount");
+				$credit = $invoice["credit"];
+				$update = ["subtotal" => $subtotal, "total" => $credit < 0 ? $subtotal : bcsub((string) $subtotal, (string) $credit, 2)];
+				if ($addAmount > 0) {
+					$update += ["status" => "Unpaid", "payment_status" => "Unpaid"];
+				}
+				ThinkDbBridge::name("invoices")->where("id", $id)->update($update);
+
+				return ["subtotal" => $subtotal, "credit" => $credit, "uid" => $invoice["uid"], "logs" => $logs];
+			});
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
 		}
-		$subtotal = $this->getInvoiceSubtotal($id);
-		\App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->update(["subtotal" => $subtotal, "total" => $credit < 0 ? $subtotal : $subtotal - $credit]);
-		if ($split) {
-			foreach ($items_id as $v) {
-			}
+		if ($result === null) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS"), "total" => $subtotal, "credit" => $credit]);
-	}
-	private function getInvoiceSubtotal($id)
-	{
-		$subtotal = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $id)->sum("amount");
-		return $subtotal;
+		foreach ($result["logs"] as $log) {
+			active_log_final($log, $result["uid"], 6, $id);
+		}
+		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS"), "total" => $result["subtotal"], "credit" => $result["credit"]]);
 	}
 	/**
 	 * @title 账单项目删除
@@ -1492,20 +1508,40 @@ class InvoiceController extends GetUserController
 	public function delAccount()
 	{
 		$params = $this->request->param();
-		$id = isset($params["id"]) ? intval($params["id"]) : "";
-		if (!$id) {
+		$id = (int) (request()->route("id") ?? $params["id"] ?? 0);
+		if ($id <= 0) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$invoice_id = \App\Support\ThinkDbBridge::name("accounts")->where("id", $id)->value("invoice_id");
-		\App\Support\ThinkDbBridge::name("accounts")->delete($id);
-		$invoice_logic = new \app\common\logic\Invoices();
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("subtotal,uid")->where("id", $invoice_id)->find();
-		$total = $invoice_logic->refundAndApply($invoice_id);
-		if ($total < $invoices["subtotal"]) {
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->update(["status" => "Unpaid"]);
-			active_log_final("删除了交易明细", $invoices["uid"], 6, $invoice_id);
+
+		$invoiceId = ThinkDbBridge::name("accounts")->where("id", $id)->value("invoice_id");
+		if ($invoiceId === null) {
+			return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
 		}
-		hook("after_admin_delete_account", ["account_id" => $id]);
+		try {
+			$result = ThinkDbBridge::transaction(function () use ($id, $invoiceId): ?array {
+				$invoice = $invoiceId > 0 ? ThinkDbBridge::name("invoices")->where("id", $invoiceId)->lock()->find() : null;
+				if (ThinkDbBridge::name("accounts")->where("id", $id)->where("invoice_id", $invoiceId)->delete() !== 1) {
+					return null;
+				}
+
+				$reopened = false;
+				if ($invoice && bccomp((new \app\common\logic\Invoices())->refundAndApply($invoiceId), (string) $invoice["subtotal"], 2) < 0) {
+					ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update(["status" => "Unpaid", "payment_status" => "Unpaid"]);
+					$reopened = true;
+				}
+
+				return ["reopened" => $reopened, "uid" => $invoice["uid"] ?? 0];
+			});
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
+		}
+		if ($result !== null) {
+			if ($result["reopened"]) {
+				active_log_final("删除了交易明细", $result["uid"], 6, $invoiceId);
+			}
+			hook("after_admin_delete_account", ["account_id" => $id]);
+		}
 		return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
 	}
 	/**

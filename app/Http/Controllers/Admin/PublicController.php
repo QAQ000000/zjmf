@@ -612,14 +612,20 @@ class PublicController extends BaseController
 				return json(["status" => 400, "msg" => "密码错误,发送失败"]);
 			}
 		} else {
+			if (!cmf_get_current_admin_id()) {
+				return json(["status" => 405, "msg" => "您还没有登录"]);
+			}
 			$result = \App\Support\ThinkDbBridge::name("user")->where("id", cmf_get_current_admin_id())->find();
 		}
 		$email = $result["user_email"] ?? "";
+		if ($email === "") {
+			return jsons(["status" => 400, "msg" => lang("验证码发送失败")]);
+		}
 		$code = mt_rand(100000, 999999);
 		if (!\think\facade\Cache::has($action . "_" . $email . "_time_admin")) {
 			$email_logic = new \app\common\logic\Email();
 			$result = $email_logic->sendEmailCode($email, $code, true, $result["id"]);
-			if ($result) {
+			if ($result === true || (is_array($result) && ($result["status"] ?? null) === "success")) {
 				tp_cache($action . "_admin_" . $email, $code, 300);
 				\think\facade\Cache::set($action . "_" . $email . "_time_admin", $code, 60);
 				return jsons(["status" => 200, "msg" => lang("验证码发送成功")]);
@@ -891,17 +897,24 @@ class PublicController extends BaseController
 	 */
 	public function ad_logout()
 	{
-		$adminid = session("ADMIN_ID");
-		if ($adminid) {
-			if (!file_exists("/tmp/session")) {
-				mkdir("/tmp/session", 493, true);
-			}
-			$config = array_merge(config("session"), ["expire" => 1, "path" => "/tmp/session"]);
-			\think\facade\Session::init($config);
-			$result = admin_log1();
-			hook("admin_logout", ["adminid" => $adminid]);
-			return json(["status" => 200, "msg" => "退出登录成功"]);
+		$adminid = cmf_get_current_admin_id();
+		if (!$adminid) {
+			return json(["status" => 405, "msg" => "您还没有登录"]);
 		}
+		try {
+			admin_log1();
+			hook("admin_logout", ["adminid" => $adminid]);
+		} catch (\Throwable $e) {
+			report($e);
+		} finally {
+			session()->forget([
+				"ADMIN_ID", "name", "admin_login_info", "token", "AUTH_IDS_" . $adminid, "AUTH_ROLE_IDS_" . $adminid,
+				"__LOGIN_BY_CMF_ADMIN_PW__", "__SP_ADMIN_LOGIN_PAGE_SHOWED_SUCCESS__",
+			]);
+			session()->regenerate(true);
+			request()->attributes->remove("admin_id");
+		}
+		return json(["status" => 200, "msg" => "退出登录成功"]);
 	}
 	/**
 	 * @title 后台用户列表

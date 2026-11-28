@@ -50,10 +50,6 @@ trait ConfigGeneral
 		if (!!array_diff($v, array_column(config($k), "name"))) {
 			throw new \think\Exception("参数错误");
 		}
-		$res = secondVerifyResultAdmin("second_verify_set");
-		if ($res["status"] != 200) {
-			throw new \think\Exception($res["msg"]);
-		}
 		return implode(",", $v);
 	}
 	public function getupClients_profoptional($k, $v)

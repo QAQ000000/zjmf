@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use Illuminate\Support\Facades\Cache;
+
 class Host
 {
 	public $is_admin = false;
@@ -34,13 +36,20 @@ class Host
 			$result["msg"] = lang("ID_ERROR");
 			return $result;
 		}
-		$cache_key = "HOST_DEFAULT_ACTION_CREATE_" . $id;
-		if (cache($cache_key)) {
+		$createLock = Cache::lock("HOST_DEFAULT_ACTION_CREATE_" . $id, 300);
+		if (!$createLock->get()) {
 			$result["status"] = 406;
 			$result["msg"] = "产品正在开通中";
 			return $result;
 		}
-		cache($cache_key, 1, 300);
+		try {
+			return $this->createWithModule($id, $ip, $host);
+		} finally {
+			$createLock->release();
+		}
+	}
+	private function createWithModule($id, $ip, array $host)
+	{
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
 		$hook_data = $provision->getParams($id);
@@ -52,7 +61,6 @@ class Host
 				}
 			}
 			if ($hook_data["exit_module"]) {
-				cache($cache_key, null);
 				$result["status"] = 406;
 				$result["msg"] = "当前操作被HOOK代码中断";
 				return $result;
@@ -272,7 +280,6 @@ class Host
 			$result["status"] = 406;
 			$result["msg"] = $module_res["msg"];
 		}
-		cache($cache_key, null);
 		return $result;
 	}
 	/**

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -9,6 +10,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -30,9 +32,19 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         'domain' => 'https://admin.example.test',
     ];
 
+    private array $verificationDeliveries = [];
+
+    private bool $verificationDeliverySucceeds = true;
+
     protected function setUp(): void
     {
         require_once __DIR__.'/../Fixtures/admin_login_notification.php';
+        Mockery::mock('overload:app\\common\\logic\\Email')->shouldReceive('sendEmailCode')
+            ->andReturnUsing(function (string $email, int $code, bool $admin, int $adminId): array {
+                $this->verificationDeliveries[] = compact('email', 'code', 'admin', 'adminId');
+
+                return ['status' => $this->verificationDeliverySucceeds ? 'success' : 'error'];
+            });
         parent::setUp();
 
         $this->assertSame('sqlite', DB::connection()->getDriverName());
@@ -134,6 +146,127 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $this->assertDatabaseHas('role', ['id' => 3, 'auth_role' => '10,11,12']);
         $this->assertSame(['https://previous.example.test/plugins', 'https://previous.example.test/plugins'],
             DB::table('auth_rule')->whereIn('id', [2041, 2042])->orderBy('id')->pluck('url')->all());
+    }
+
+    public function test_logout_retires_only_the_admin_session_and_records_the_logout(): void
+    {
+        $this->createSchema('option');
+        $this->seedMenuRules();
+        $this->seedOldAdmins();
+        $plugin = Mockery::mock(PluginManager::class);
+        $plugin->shouldReceive('hook')->andReturn([])->byDefault();
+        $plugin->shouldReceive('hook')->with('admin_logout', ['adminid' => 1])->once()->andReturnUsing(function (): array {
+            $this->assertSame(1, session('ADMIN_ID'));
+
+            return [];
+        });
+        $this->app->instance(PluginManager::class, $plugin);
+        $login = $this->login('old-admin');
+        $cookie = config('session.cookie');
+        $this->withCredentials()->withCookie($cookie, $login->getCookie($cookie)->getValue());
+        $sessionId = session()->getId();
+        $this->assertDatabaseHas('admin_log', ['sessionid' => $sessionId, 'logouttime' => 0]);
+        $logout = $this->withSession([
+            'AUTH_IDS_1' => 'synthetic permissions',
+            'AUTH_ROLE_IDS_1' => '10,11',
+            'user' => ['id' => 83],
+            '__LOGIN_BY_CMF_ADMIN_PW__' => true,
+            '__SP_ADMIN_LOGIN_PAGE_SHOWED_SUCCESS__' => true,
+        ])->getJson('/admin/logout')->assertOk()->assertJsonPath('status', 200);
+
+        foreach (['ADMIN_ID', 'name', 'admin_login_info', 'token', 'AUTH_IDS_1', 'AUTH_ROLE_IDS_1',
+            '__LOGIN_BY_CMF_ADMIN_PW__', '__SP_ADMIN_LOGIN_PAGE_SHOWED_SUCCESS__'] as $key) {
+            $this->assertFalse(session()->has($key), $key);
+        }
+        $this->assertSame(['id' => 83], session('user'));
+        $this->assertNotSame($sessionId, session()->getId());
+        $this->assertSame('', session()->getHandler()->read($sessionId));
+        $log = DB::table('admin_log')->sole();
+        $this->assertStringStartsWith($sessionId.'-', $log->sessionid);
+        $this->assertGreaterThanOrEqual($log->logintime, $log->logouttime);
+        $this->withCookie($cookie, $logout->getCookie($cookie)->getValue())
+            ->getJson('/admin/system/systemauthrulelanguage')->assertOk()->assertJsonPath('status', 405);
+        $this->withCookie($cookie, $login->getCookie($cookie)->getValue())
+            ->getJson('/admin/logout')->assertOk()->assertJsonPath('status', 405);
+    }
+
+    public function test_expired_admin_cannot_enter_a_settings_write(): void
+    {
+        $this->withExceptionHandling();
+        $this->createSchema('option');
+        $this->seedMenuRules();
+        $this->seedOldAdmins();
+        $login = $this->login('old-admin');
+        $cookie = config('session.cookie');
+        $this->withCredentials()->withCookie($cookie, $login->getCookie($cookie)->getValue());
+        DB::table('configuration')->insert(['setting' => 'cancellation_time', 'value' => '1']);
+        DB::table('user')->where('id', 1)->update(['last_login_time' => time() - 86410, 'last_act_time' => 123]);
+
+        $this->postJson('/admin/config_general/newGeneral', ['unrelated_option' => 'unchanged'])
+            ->assertOk()->assertJsonPath('status', 405);
+        $this->assertFalse(session()->has('ADMIN_ID'));
+        $this->assertDatabaseMissing('configuration', ['setting' => 'unrelated_option']);
+        $this->assertDatabaseHas('user', ['id' => 1, 'last_act_time' => 123]);
+        $this->assertGreaterThan(0, DB::table('admin_log')->sole()->logouttime);
+    }
+
+    public function test_second_verify_configuration_remains_available_but_reuses_the_dedicated_verification_flow(): void
+    {
+        $this->createSchema('option');
+        $this->seedMenuRules();
+        $this->seedOldAdmins();
+        $this->postJson('/admin/second_verify_send', ['action' => 'second_verify_set'])
+            ->assertOk()->assertJsonPath('status', 405);
+        $this->postJson('/admin/second_verify_send', [
+            'action' => 'login', 'username' => 'old-admin', 'password' => self::PASSWORD,
+        ])->assertOk()->assertJsonPath('status', 200);
+        $this->login('old-admin');
+        $this->postJson('/admin/config_general/newGeneral', [
+            'second_verify_admin' => '1', 'second_verify_action_admin' => ['login', 'second_verify_set'],
+        ])->assertOk()->assertJsonPath('status', 200);
+
+        $change = ['second_verify_admin' => '0', 'unrelated_option' => 'changed'];
+        $this->postJson('/admin/config_general/newgeneral', $change)
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码不能为空');
+        $this->postJson('/admin/config_general/secondverify', ['second_verify_admin' => '0'])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码不能为空');
+        $this->assertDatabaseMissing('configuration', ['setting' => 'unrelated_option']);
+
+        $this->verificationDeliverySucceeds = false;
+        $this->postJson('/admin/second_verify_send', ['action' => 'second_verify_set'])
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->assertNull(tp_cache('second_verify_set_admin_old-admin@example.test'));
+        $this->verificationDeliverySucceeds = true;
+        $this->postJson('/admin/second_verify_send', ['action' => 'second_verify_set'])
+            ->assertOk()->assertJsonPath('status', 200);
+        $delivery = $this->verificationDeliveries[array_key_last($this->verificationDeliveries)];
+        $this->assertSame('old-admin@example.test', $delivery['email']);
+        $this->assertTrue($delivery['admin']);
+        $this->assertSame(1, $delivery['adminId']);
+        $code = $delivery['code'];
+        $this->postJson('/admin/config_general/newGeneral', $change + ['code' => '000000'])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码错误');
+
+        $this->postJson('/admin/config_general/newGeneral', [
+            'second_verify_home' => '1', 'second_verify_action_home_type' => ['email'],
+            'second_verify_action_home' => ['login'], 'code' => $code,
+        ])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('configuration', ['setting' => 'second_verify_action_home_type', 'value' => 'email']);
+        $this->assertDatabaseHas('configuration', ['setting' => 'second_verify_action_home', 'value' => 'login']);
+        $this->postJson('/admin/config_general/newGeneral', $change + ['code' => $code])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码错误');
+        $this->assertDatabaseHas('configuration', ['setting' => 'second_verify_admin', 'value' => '1']);
+        $this->assertDatabaseMissing('configuration', ['setting' => 'code']);
+
+        tp_cache('second_verify_set_admin_old-admin@example.test', '123456');
+        DB::table('configuration')->where('setting', 'second_verify_action_admin')->update(['value' => 'login']);
+        $this->postJson('/admin/config_general/newGeneral', $change)
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码不能为空');
+        $this->postJson('/admin/config_general/newGeneral', $change + ['code' => '123456'])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('configuration', ['setting' => 'second_verify_admin', 'value' => '0']);
+        $this->assertDatabaseHas('configuration', ['setting' => 'unrelated_option', 'value' => 'changed']);
+        $this->assertDatabaseMissing('configuration', ['setting' => 'code']);
     }
 
     public static function historicalDiscountStates(): array
@@ -343,6 +476,15 @@ class AdminLoginMenuCompatibilityTest extends TestCase
             $table->string('token');
             $table->integer('expire_time');
             $table->integer('create_time');
+        });
+        Schema::create('admin_log', function (Blueprint $table): void {
+            $table->increments('id');
+            foreach (['admin_username', 'ipaddress', 'sessionid', 'port'] as $field) {
+                $table->string($field)->default('');
+            }
+            foreach (['logintime', 'lastvisit', 'logouttime'] as $field) {
+                $table->integer($field)->default(0);
+            }
         });
         Schema::create('user_tastes', function (Blueprint $table): void {
             $table->increments('id');

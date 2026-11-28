@@ -7,12 +7,9 @@ class AutoCreate extends \app\queue\common\JobCommon
 	const QUEUE_NAME = "autoCreate";
 	public function fire(\think\queue\Job $job, $data)
 	{
-		try {
-			$job->delete();
-			$this->handle($data);
-		} catch (\Throwable $e) {
-			self::later(10, $data);
-		}
+		// Let the worker retain the payload, queue and attempt count on failure.
+		$this->handle($data);
+		$job->delete();
 	}
 	/**
 	 * 逻辑处理
@@ -21,8 +18,8 @@ class AutoCreate extends \app\queue\common\JobCommon
 	public function handle($data)
 	{
 		parent::handle($data);
-		$host_logic = new \app\common\logic\Host();
-		$host_logic->is_admin = $data["is_admin"] ? true : false;
+		$host_logic = app(\App\Services\Logic\Host::class);
+		$host_logic->is_admin = !empty($data["is_admin"]);
 		$result = $host_logic->createFinal($data["hid"], $data["ip"]);
 		$logic_run_map = new \app\common\logic\RunMap();
 		$model_host = new \app\common\model\HostModel();

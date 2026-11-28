@@ -392,7 +392,15 @@ class ConfigGeneralController extends AdminBaseController
 	{
 		try {
 			$param = $this->request->param();
-			return \App\Support\ThinkDbBridge::transaction(function () use($param) {
+			$adminPolicy = array_key_exists("second_verify_admin", $param) || array_key_exists("second_verify_action_admin", $param);
+			$homePolicy = array_intersect(array_keys($param), ["second_verify_home", "second_verify_action_home", "second_verify_action_home_type"]);
+			if ($adminPolicy || $homePolicy) {
+				if (!$this->checkAccess(cmf_get_current_admin_id(), "postSecondVerify")) {
+					return jsonrule(["status" => 401, "msg" => "您没有修改二次验证设置的权限"]);
+				}
+				unset($param["code"]);
+			}
+			return \App\Support\ThinkDbBridge::transaction(function () use($param, $adminPolicy, $homePolicy) {
 				$check_arr = [];
 				$dec = "";
 				foreach ($param as $key => $val) {
@@ -403,12 +411,21 @@ class ConfigGeneralController extends AdminBaseController
 				if (!empty($check_arr) && !$this->validate->only(array_keys($check_arr))->check($param)) {
 					return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
 				}
+				if (array_key_exists("second_verify_admin", $param) && !in_array($param["second_verify_admin"], [0, 1, "0", "1", false, true], true)) {
+					return jsonrule(["status" => 400, "msg" => "参数错误"]);
+				}
 				foreach ($param as $key => $value) {
 					// Captcha options include meaningful false, 0 and empty-string values.
 					if ($key === "captcha_configuration" && is_array($value)) {
 						continue;
 					}
 					$param[$key] = is_array($value) ? array_filter($value) : htmlspecialchars(trim($value));
+				}
+				if ($adminPolicy || $homePolicy) {
+					$verification = secondVerifyResultAdmin("second_verify_set", $adminPolicy && configuration("second_verify_admin") == 1);
+					if ($verification["status"] != 200) {
+						return jsonrule($verification);
+					}
 				}
 				$former_arr = configuration(array_keys($param));
 				foreach ($param as $key => $val) {
@@ -2365,7 +2382,7 @@ class ConfigGeneralController extends AdminBaseController
 		if (!!array_diff($second_verify_action_admin, array_column(config("second_verify_action_admin"), "name"))) {
 			return jsonrule(["status" => 400, "msg" => "参数错误"]);
 		}
-		$res = secondVerifyResultAdmin("second_verify_set");
+		$res = secondVerifyResultAdmin("second_verify_set", configuration("second_verify_admin") == 1);
 		if ($res["status"] != 200) {
 			return jsonrule($res);
 		}

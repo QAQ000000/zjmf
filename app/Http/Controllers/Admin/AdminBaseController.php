@@ -20,6 +20,7 @@ class AdminBaseController extends BaseController
 		if (time() - $user["last_login_time"] >= $cancellation_time * 24 * 60 * 60) {
 			$public = new PublicController();
 			$public->ad_logout();
+			throw new \Illuminate\Http\Exceptions\HttpResponseException(json(["status" => 405, "msg" => "您还没有登录"]));
 		}
 		$ip = md5(get_client_ip(0, true));
 		$login_ip = session("admin_login_info");
@@ -119,7 +120,7 @@ class AdminBaseController extends BaseController
 	 * @param int $userId 后台用户id
 	 * @return boolean 检查通过返回true
 	 */
-	private function checkAccess($userId)
+	protected function checkAccess($userId, ?string $action = null)
 	{
 		$auth_role_id = session("AUTH_ROLE_IDS_" . $userId);
 		if (empty($auth_role_id)) {
@@ -139,7 +140,7 @@ class AdminBaseController extends BaseController
 		}
 		$module = $this->request->module();
 		$controller = $this->request->controller();
-		$action = $this->request->action();
+		$action ??= $this->request->action();
 		$rule = "app\\" . $module . "\\controller\\" . $controller . "controller::" . $action;
 		if ($controller == "System" && ($action == "getlastversion" || $action == "getcommoninfo")) {
 			return true;

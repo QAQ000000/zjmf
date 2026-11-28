@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\InvoiceController;
 use App\Http\Controllers\Home\PayController;
 use App\Http\Controllers\OpenApi\PayController as OpenApiPayController;
+use App\Jobs\LegacyThinkJob;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\PluginManager;
 use App\Support\ThinkDbBridge;
@@ -21,6 +22,8 @@ use Tests\TestCase;
 class InvoiceBalanceWorkflowTest extends TestCase
 {
     private array $paidHooks = [];
+    private array $deletedAccountHooks = [];
+    private bool $failPaidHook = false;
 
     protected function setUp(): void
     {
@@ -28,6 +31,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertSame('sqlite', DB::connection()->getDriverName());
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         $this->assertSame('array', config('cache.default'));
+        config(['app.key' => 'base64:'.base64_encode(str_repeat('i', 32))]);
         Queue::fake();
 
         foreach ([PayController::class, OpenApiPayController::class, InvoiceController::class] as $controller) {
@@ -38,7 +42,12 @@ class InvoiceBalanceWorkflowTest extends TestCase
             $property->setValue($instance, new \think\Request());
             if ($controller === InvoiceController::class) {
                 $language = new \ReflectionProperty(InvoiceController::class, 'lang');
-                $language->setValue($instance, ['Invoice_admin_refund' => 'Refund %s %s %s', 'Invoice_admin_addPayInvoice' => 'Apply %s %s']);
+                $language->setValue($instance, [
+                    'Invoice_admin_refund' => 'Refund %s %s %s',
+                    'Invoice_admin_addPayInvoice' => 'Apply %s %s',
+                    'Invoice_admin_editItem' => 'Edit invoice %s item %s %s',
+                    'Invoice_admin_addItem' => 'Client %s invoice %s new item %s',
+                ]);
             }
             $this->app->instance($controller, $instance);
         }
@@ -46,6 +55,12 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $plugins->shouldReceive('hook')->andReturnUsing(function (string $hook, mixed $data): array {
             if ($hook === 'invoice_paid') {
                 $this->paidHooks[] = [$data['invoice_id'], DB::transactionLevel(), DB::table('invoices')->where('id', $data['invoice_id'])->value('status')];
+                if ($this->failPaidHook) {
+                    throw new \RuntimeException('synthetic paid hook failure');
+                }
+            }
+            if ($hook === 'after_admin_delete_account') {
+                $this->deletedAccountHooks[] = [$data['account_id'], DB::transactionLevel()];
             }
 
             return [];
@@ -154,6 +169,145 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertEquals(0.00, DB::table('credit')->sum('amount'));
     }
 
+    public function test_admin_credit_limit_uses_remaining_capacity_once_and_runs_effects_after_commit(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => '30.00']);
+        DB::table('invoices')->insert([
+            ['id' => 72, 'uid' => 7, 'subtotal' => 17, 'total' => 17, 'status' => 'Paid', 'type' => 'product', 'use_credit_limit' => 1],
+            ['id' => 73, 'uid' => 7, 'subtotal' => 3, 'total' => 3, 'status' => 'Unpaid', 'type' => 'credit_limit', 'use_credit_limit' => 0],
+            ['id' => 74, 'uid' => 7, 'subtotal' => 1, 'total' => 1, 'status' => 'Unpaid', 'type' => 'product', 'use_credit_limit' => 0],
+        ]);
+        DB::table('invoice_items')->insert(['invoice_id' => 71, 'rel_id' => 501, 'uid' => 7, 'amount' => 10]);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.hostid', [501]);
+        $this->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '账单已支付');
+        $this->postJson('/admin/invoice/apply_credit_limit', ['id' => 74])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '当前信用额余额不足,不可使用信用额支付');
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'use_credit_limit' => 1, 'total' => 10]);
+        $this->assertDatabaseHas('invoices', ['id' => 74, 'status' => 'Unpaid', 'use_credit_limit' => 0]);
+        $this->assertSame([[71, 0, 'Paid']], $this->paidHooks);
+        Queue::assertPushed(LegacyThinkJob::class, 1);
+    }
+
+    public function test_admin_credit_limit_uses_the_invoice_customer_and_rejects_closed_or_repayment_invoices(): void
+    {
+        DB::table('clients')->insert(['id' => 8, 'credit' => 0, 'is_open_credit_limit' => 1, 'credit_limit' => 50]);
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/apply_credit_limit', ['id' => 71, 'uid' => 8])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '信用额未开通,不可使用信用额支付');
+
+        DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => 50]);
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Cancelled']);
+        $this->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '账单不可支付');
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Unpaid', 'type' => 'credit_limit']);
+        $this->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '信用额账单不可使用信用额支付');
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'use_credit_limit' => 0]);
+        $this->assertSame([], $this->paidHooks);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_admin_credit_limit_reports_success_and_dispatches_when_the_paid_hook_throws(): void
+    {
+        $this->failPaidHook = true;
+        DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => 10]);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
+            ->assertOk()->assertJsonPath('status', 200);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid']);
+        $this->assertSame([[71, 0, 'Paid']], $this->paidHooks);
+        Queue::assertPushed(LegacyThinkJob::class, 1);
+    }
+
+    public function test_admin_invoice_edit_rejects_another_invoices_items_before_writing(): void
+    {
+        DB::table('invoices')->insert(['id' => 72, 'uid' => 8, 'subtotal' => 20, 'total' => 20]);
+        DB::table('invoice_items')->insert([
+            ['id' => 81, 'invoice_id' => 71, 'uid' => 7, 'description' => 'First invoice', 'amount' => 10],
+            ['id' => 82, 'invoice_id' => 72, 'uid' => 8, 'description' => 'Second invoice', 'amount' => 20],
+        ]);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/edit_item', [
+            'id' => 71, 'description' => [81 => 'First change', 82 => 'Second change'], 'amount' => [81 => 15, 82 => 25],
+        ])->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('invoice_items', ['id' => 81, 'description' => 'First invoice', 'amount' => 10]);
+        $this->assertDatabaseHas('invoice_items', ['id' => 82, 'description' => 'Second invoice', 'amount' => 20]);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'subtotal' => 10, 'total' => 10]);
+        $this->assertDatabaseHas('invoices', ['id' => 72, 'subtotal' => 20, 'total' => 20]);
+        $this->assertSame(0, DB::table('activity_log')->count());
+    }
+
+    public function test_admin_invoice_edit_adds_a_line_for_the_actual_customer_and_reopens_both_statuses(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Paid', 'payment_status' => 'Paid', 'credit' => 3]);
+        DB::table('invoice_items')->insert(['id' => 81, 'invoice_id' => 71, 'uid' => 7, 'description' => 'Existing item', 'amount' => 10]);
+        DB::table('invoice_items')->insert(['id' => 82, 'invoice_id' => 71, 'uid' => 7, 'amount' => 100, 'delete_time' => time()]);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/edit_item', [
+            'id' => 71, 'uid' => 8, 'items' => [81], 'split' => 0,
+            'description' => [81 => 'Renamed'], 'amount' => [81 => '12.30'], 'taxed' => [81 => 1],
+            'add_description' => 'Adjustment', 'add_amount' => '2.25', 'add_taxed' => 1,
+        ])->assertOk()->assertJsonPath('status', 200)->assertJsonPath('total', 14.55)->assertJsonPath('credit', 3);
+
+        $this->assertDatabaseHas('invoice_items', ['id' => 81, 'description' => 'Renamed', 'amount' => 12.30, 'taxed' => 1]);
+        $this->assertDatabaseHas('invoice_items', ['invoice_id' => 71, 'uid' => 7, 'description' => 'Adjustment', 'amount' => 2.25, 'taxed' => 1]);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'payment_status' => 'Unpaid', 'subtotal' => 14.55, 'total' => 11.55]);
+        $this->assertSame(2, DB::table('activity_log')->count());
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_admin_invoice_edit_rolls_back_addition_and_existing_changes_if_header_write_fails(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+        DB::table('invoice_items')->insert(['id' => 81, 'invoice_id' => 71, 'uid' => 7, 'description' => 'Existing item', 'amount' => 10]);
+        DB::unprepared("CREATE TRIGGER reject_invoice_edit BEFORE UPDATE OF subtotal ON invoices BEGIN SELECT RAISE(ABORT, 'synthetic invoice update failure'); END");
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/edit_item', [
+            'id' => 71, 'description' => [81 => 'Renamed'], 'amount' => [81 => 12],
+            'add_description' => 'Adjustment', 'add_amount' => 2,
+        ])->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'subtotal' => 10, 'total' => 10]);
+        $this->assertDatabaseHas('invoice_items', ['id' => 81, 'description' => 'Existing item', 'amount' => 10]);
+        $this->assertSame(1, DB::table('invoice_items')->count());
+        $this->assertSame(0, DB::table('activity_log')->count());
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_admin_account_removal_reopens_both_statuses_and_hooks_only_after_commit(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+        DB::table('accounts')->insert(['id' => 91, 'uid' => 7, 'invoice_id' => 71, 'amount_in' => 10]);
+
+        $this->withSession(['ADMIN_ID' => 1])->deleteJson('/admin/invoice/delete_account/91')
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->deleteJson('/admin/invoice/delete_account/91')->assertOk()->assertJsonPath('status', 200);
+
+        $this->assertDatabaseMissing('accounts', ['id' => 91]);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'payment_status' => 'Unpaid']);
+        $this->assertSame([[91, 0]], $this->deletedAccountHooks);
+    }
+
+    public function test_admin_account_removal_rolls_back_if_invoice_cannot_reopen(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+        DB::table('accounts')->insert(['id' => 91, 'uid' => 7, 'invoice_id' => 71, 'amount_in' => 10]);
+        DB::unprepared("CREATE TRIGGER reject_invoice_reopen BEFORE UPDATE OF status ON invoices BEGIN SELECT RAISE(ABORT, 'synthetic invoice reopen failure'); END");
+
+        $this->withSession(['ADMIN_ID' => 1])->deleteJson('/admin/invoice/delete_account/91')
+            ->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('accounts', ['id' => 91]);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid']);
+        $this->assertSame([], $this->deletedAccountHooks);
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
     public function test_payment_choice_can_be_saved_for_an_open_owned_invoice(): void
     {
         $this->authenticateCustomer();
@@ -202,6 +356,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
 
     private function createTables(): void
     {
+        Schema::create('options', fn (Blueprint $table) => $table->string('option_name'));
         Schema::create('configuration', function (Blueprint $table): void {
             $table->string('setting');
             $table->string('value');
@@ -214,9 +369,14 @@ class InvoiceBalanceWorkflowTest extends TestCase
             }
         });
         Schema::create('plugin', function (Blueprint $table): void {
+            $table->id();
             $table->string('module');
             $table->string('name');
             $table->integer('status');
+            $table->integer('order')->default(0);
+            foreach (['title', 'url', 'author_url'] as $column) {
+                $table->string($column)->default('');
+            }
         });
         Schema::create('admin_log', function (Blueprint $table): void {
             $table->string('sessionid');
@@ -234,6 +394,8 @@ class InvoiceBalanceWorkflowTest extends TestCase
             $table->string('username')->default('');
             $table->integer('status')->default(1);
             $table->decimal('credit', 10, 2);
+            $table->integer('is_open_credit_limit')->default(0);
+            $table->decimal('credit_limit', 10, 2)->default(0);
         });
         Schema::create('invoices', function (Blueprint $table): void {
             $table->id();
@@ -247,7 +409,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
             $table->decimal('subtotal', 10, 2);
             $table->decimal('total', 10, 2);
             $table->decimal('credit', 10, 2)->default(0);
-            foreach (['create_time', 'due_time', 'paid_time', 'delete_time', 'last_capture_attempt'] as $column) {
+            foreach (['create_time', 'due_time', 'paid_time', 'delete_time', 'last_capture_attempt', 'is_delete', 'invoice_id'] as $column) {
                 $table->integer($column)->default(0);
             }
         });
@@ -255,7 +417,10 @@ class InvoiceBalanceWorkflowTest extends TestCase
             $table->id();
             $table->integer('invoice_id');
             $table->integer('rel_id')->default(0);
+            $table->integer('uid')->default(0);
+            $table->integer('taxed')->default(0);
             $table->string('type')->default('host');
+            $table->string('description')->default('');
             $table->integer('delete_time')->default(0);
             $table->decimal('amount', 10, 2)->default(0);
         });

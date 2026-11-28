@@ -136,6 +136,97 @@ namespace Tests\Feature {
             Queue::assertNothingPushed();
         }
 
+        public static function balanceOrders(): array
+        {
+            return [
+                'full credit' => [125, 110, 15, 'Paid'],
+                'partial credit' => [20, 20, 0, 'Unpaid'],
+            ];
+        }
+
+        #[DataProvider('balanceOrders')]
+        public function test_order_invoice_and_ledger_agree_after_applying_credit(int $balance, int $used, int $remaining, string $status): void
+        {
+            $this->prepareBalanceOrder($balance);
+
+            $result = $this->controller->save()->getData(true);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $invoice = DB::table('invoices')->sole();
+            $credit = DB::table('credit')->sole();
+            $this->assertSame($status, $invoice->status);
+            $this->assertSame($status === 'Paid' ? 'Paid' : '', $invoice->payment_status);
+            $this->assertEquals(110 - $used, $invoice->total);
+            $this->assertEquals($used, $invoice->credit);
+            $this->assertEquals($used, $credit->amount);
+            $this->assertEquals($invoice->id, $credit->relid);
+            $this->assertEquals($remaining, DB::table('clients')->where('id', 7)->value('credit'));
+            if ($status === 'Paid') {
+                Queue::assertPushed(\App\Jobs\LegacyThinkJob::class, 1);
+            } else {
+                Queue::assertNothingPushed();
+            }
+        }
+
+        public function test_balance_debit_failure_rolls_back_the_whole_order(): void
+        {
+            $this->prepareBalanceOrder(125);
+            DB::unprepared('CREATE TRIGGER reject_order_debit BEFORE UPDATE OF credit ON clients BEGIN SELECT RAISE(IGNORE); END');
+
+            $result = $this->controller->save()->getData(true);
+
+            $this->assertSame(400, $result['status']);
+            $this->assertStringContainsString('余额不足', $result['msg']);
+            foreach (['orders', 'host', 'invoices', 'invoice_items', 'credit'] as $table) {
+                $this->assertSame(0, DB::table($table)->count(), $table);
+            }
+            $this->assertEquals(125, DB::table('clients')->where('id', 7)->value('credit'));
+            $this->assertSame([], OptionalOsOrderEffects::$requests);
+            Queue::assertNothingPushed();
+        }
+
+        public function test_activating_an_order_checks_all_instance_ownership_before_leaving_changes(): void
+        {
+            $this->seedProduct('monthly');
+            foreach ([41, 42] as $orderId) {
+                DB::table('orders')->insert(['id' => $orderId, 'uid' => 7, 'create_time' => 1, 'update_time' => 0, 'invoiceid' => 0, 'amount' => 100, 'status' => 'Pending']);
+                DB::table('host')->insert(['id' => $orderId, 'orderid' => $orderId, 'uid' => 7, 'productid' => 11, 'username' => 'old', 'serverid' => 1]);
+            }
+            $owned = ['id' => 41, 'username' => 'new', 'password' => 'synthetic', 'server' => 2];
+            $other = ['id' => 42, 'username' => 'new', 'password' => 'synthetic', 'server' => 2, 'runcreate' => true];
+            $this->app->instance('request', Request::create('/admin/orders/active', 'POST', [
+                'id' => 41, 'status' => 'Pending', 'host' => [$owned, $other],
+            ]));
+
+            $this->assertSame(400, $this->controller->active()->getData(true)['status']);
+            $this->assertSame('Pending', DB::table('orders')->find(41)->status);
+            $this->assertSame(['old', 'old'], DB::table('host')->orderBy('id')->pluck('username')->all());
+            $this->assertSame([], OptionalOsOrderEffects::$logs);
+
+            $this->app->instance('request', Request::create('/admin/orders/active', 'POST', [
+                'id' => 41, 'status' => 'Pending', 'host' => [$owned],
+            ]));
+
+            $this->assertSame(200, $this->controller->active()->getData(true)['status']);
+            $this->assertSame('Active', DB::table('orders')->find(41)->status);
+            $this->assertSame('new', DB::table('host')->find(41)->username);
+            $this->assertEquals(2, DB::table('host')->find(41)->serverid);
+            $this->assertSame('old', DB::table('host')->find(42)->username);
+            Queue::assertNothingPushed();
+        }
+
+        private function prepareBalanceOrder(int $balance): void
+        {
+            $this->seedProduct('monthly');
+            DB::table('clients')->where('id', 7)->update(['credit' => $balance]);
+            DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+            $this->app->instance('request', Request::create('/admin/order/create', 'POST', [
+                'uid' => 7, 'payment' => 'SyntheticOptionalOs', 'status' => 'Pending',
+                'promo_code' => '', 'use_credit' => 1, 'admingenerateinvoice' => 1,
+                'ops' => [['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1]],
+            ]));
+        }
+
         private function seedProduct(string $cycle): void
         {
             DB::table('products')->insert([
@@ -214,7 +305,7 @@ namespace Tests\Feature {
                 foreach (['uid', 'productid', 'serverid', 'regdate', 'create_time', 'orderid', 'dcim_os', 'nextduedate', 'nextinvoicedate', 'promoid', 'flag'] as $column) {
                     $table->integer($column)->default(0);
                 }
-                foreach (['payment', 'billingcycle', 'domainstatus', 'auto_terminate_reason', 'os', 'domain', 'password', 'flag_cycle'] as $column) {
+                foreach (['payment', 'billingcycle', 'domainstatus', 'auto_terminate_reason', 'os', 'domain', 'username', 'password', 'flag_cycle'] as $column) {
                     $table->text($column)->default('');
                 }
                 $table->decimal('firstpaymentamount')->default(0);
@@ -252,6 +343,7 @@ namespace Tests\Feature {
             });
             Schema::create('orders', function (Blueprint $table) {
                 $table->increments('id');
+                $table->integer('delete_time')->default(0);
                 foreach (['uid', 'create_time', 'update_time', 'invoiceid'] as $column) {
                     $table->integer($column);
                 }
@@ -269,9 +361,19 @@ namespace Tests\Feature {
                 foreach (['subtotal', 'credit', 'tax', 'tax2', 'total', 'taxrate', 'taxrate2'] as $column) {
                     $table->decimal($column)->default(0);
                 }
-                foreach (['status', 'payment', 'notes', 'type', 'url'] as $column) {
+                foreach (['status', 'payment_status', 'payment', 'notes', 'type', 'url'] as $column) {
                     $table->text($column)->default('');
                 }
+            });
+            Schema::create('credit', function (Blueprint $table) {
+                $table->increments('id');
+                foreach (['uid', 'relid', 'create_time', 'aff_refund'] as $column) {
+                    $table->integer($column);
+                }
+                $table->decimal('amount');
+                $table->decimal('balance');
+                $table->text('description');
+                $table->text('notes');
             });
             Schema::create('invoice_items', function (Blueprint $table) {
                 $table->increments('id');

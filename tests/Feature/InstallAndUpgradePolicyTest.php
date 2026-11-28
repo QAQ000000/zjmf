@@ -82,7 +82,7 @@ class InstallAndUpgradePolicyTest extends TestCase
     public function test_online_overwrite_upgrade_endpoints_are_disabled_and_safe(): void
     {
         $this->createInstallerSchema();
-        DB::table('user')->insert(['id' => 1, 'user_login' => 'admin', 'user_type' => 1, 'user_status' => 1]);
+        DB::table('user')->insert(['id' => 1, 'user_login' => 'admin', 'user_type' => 1, 'user_status' => 1, 'last_login_time' => time()]);
         DB::table('configuration')->insert(['setting' => 'update_last_version', 'value' => '3.5.8']);
 
         $this->withSession(['ADMIN_ID' => 1])
