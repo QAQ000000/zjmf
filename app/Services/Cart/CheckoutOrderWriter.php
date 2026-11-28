@@ -47,6 +47,10 @@ final class CheckoutOrderWriter
             'uid' => $uid, 'ordernum' => cmf_get_order_sn(), 'status' => 'Pending',
             'create_time' => time(), 'update_time' => 0, 'amount' => $total, 'payment' => $payment,
         ];
+        $promoId = (int) ($promo['id'] ?? 0);
+        if ($promoId <= 0 || !array_any($productItems, static fn (array $item): bool => (int) ($item['promoid'] ?? 0) === $promoId)) {
+            $promo = [];
+        }
         if ($promo) {
             $orderData['promo_code'] = $promo['code'];
             $orderData['promo_type'] = $promo['type'];
@@ -84,16 +88,16 @@ final class CheckoutOrderWriter
             $createAfterPayment = [];
             foreach ($productItems as $item) {
                 $quantity = $item['qty'];
-                if ($item['billingcycle'] === 'onetime') {
-                    $item['amount'] = 0;
-                    $item['nextduedate'] = 0;
-                }
+                $remainingHostPrices = $item['one_time_promo_remainder'] ?? [];
                 $invoiceItems = $item['invoices_items'] ?? [];
                 $configOptions = $item['product_config'];
                 $customFields = $item['customfields'];
                 $hostname = $item['host'];
                 $password = $item['password'];
-                unset($item['invoices_items'], $item['product_config'], $item['customfields'], $item['qty'], $item['host']);
+                unset(
+                    $item['invoices_items'], $item['product_config'], $item['customfields'], $item['qty'],
+                    $item['one_time_promo_remainder'], $item['host'],
+                );
 
                 $item['orderid'] = $orderId;
                 $productId = $item['productid'];
@@ -105,8 +109,12 @@ final class CheckoutOrderWriter
                 $item['password'] = empty($password) ? '' : cmf_encrypt($password);
                 $item = array_replace($item, HostUpstreamBinding::snapshot($product));
                 $item['serverid'] = HostUpstreamBinding::localServerId($product);
-                if ($product['stock_control'] == 1 && $product['qty'] < $quantity) {
-                    throw new RuntimeException($stockErrorMessage($product['name']));
+                if ($product['stock_control'] == 1) {
+                    $reserved = ThinkDbBridge::name('products')->where('id', $productId)
+                        ->where('stock_control', 1)->where('qty', '>=', $quantity)->setDec('qty', $quantity);
+                    if ($reserved !== 1) {
+                        throw new RuntimeException($stockErrorMessage($product['name']));
+                    }
                 }
                 if (empty($item['payment'])) {
                     $item['payment'] = $defaultPayment ?? '';
@@ -120,6 +128,13 @@ final class CheckoutOrderWriter
                 }
 
                 for ($unit = 0; $unit < $quantity; $unit++) {
+                    if ($unit === 1 && $remainingHostPrices) {
+                        $item = array_replace($item, $remainingHostPrices);
+                    }
+                    if ($item['billingcycle'] === 'onetime') {
+                        $item['amount'] = 0;
+                        $item['nextduedate'] = 0;
+                    }
                     $item['domain'] = $quantity > 1 || empty($hostname)
                         ? generateHostName($hostRule['prefix'], $hostRule['rule'], $hostRule['show'])
                         : $hostname;
@@ -132,7 +147,6 @@ final class CheckoutOrderWriter
                     }
                     $this->writeHostChildren($hostId, $invoiceId, $invoiceItems, $configOptions, $customFields);
                 }
-                ThinkDbBridge::name('products')->where('id', $productId)->where('stock_control', 1)->setDec('qty', $quantity);
             }
 
             if ($insertCart) {
@@ -145,7 +159,11 @@ final class CheckoutOrderWriter
                     ->update(['cart_data' => $cartData, 'update_time' => time()]);
             }
             if ($promo) {
-                ThinkDbBridge::name('promo_code')->where('id', $promo['id'])->setInc('used');
+                $redeemed = ThinkDbBridge::name('promo_code')->where('id', $promoId)
+                    ->whereRaw('(`max_times` = 0 OR `used` < `max_times`)')->setInc('used');
+                if ($redeemed !== 1) {
+                    throw new RuntimeException('优惠码不可用，请重新结算');
+                }
             }
             $this->showPurchasedProductGroups($uid, $products);
 

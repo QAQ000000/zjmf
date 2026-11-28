@@ -15,14 +15,16 @@ class Product extends \think\Model
 		$data = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->field("b.*")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $pid)->group("b.id")->order("b.order", "asc")->select()->toArray();
 		if (!empty($data)) {
 			$config_id = array_column($data, "id");
+			$query = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->whereIn("a.config_id", $config_id)->order("a.sort_order", "asc");
 			if (!empty($price_type)) {
-				$price_type_field = ",b." . implode(",b.", $price_type);
+				$query->field("a.*,b." . implode(",b.", $price_type))
+					->leftJoin("pricing b", "b.type=\"configoptions\" and a.id=b.relid and b.currency=" . $currency);
 			}
-			$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.*" . $price_type_field)->leftJoin("pricing b", "b.type=\"configoptions\" and a.id=b.relid and b.currency=" . $currency)->whereIn("a.config_id", $config_id)->order("a.sort_order", "asc")->select()->toArray();
+			$sub = $query->select()->toArray();
 			foreach ($data as $k => $v) {
 				foreach ($sub as $kk => $vv) {
 					if ($v["id"] == $vv["config_id"]) {
-						$data[$k]["sub"][$vv["id"]] = ["option_name" => $vv["option_name"], "price_setup" => $vv[$price_type[1]], "price_cycle" => $vv[$price_type[0]], "qty_minimum" => $vv["qty_minimum"], "qty_maximum" => $vv["qty_maximum"], "hidden" => $v["hidden"]];
+						$data[$k]["sub"][$vv["id"]] = ["option_name" => $vv["option_name"], "price_setup" => $vv[$price_type[1] ?? ""] ?? null, "price_cycle" => $vv[$price_type[0] ?? ""] ?? null, "qty_minimum" => $vv["qty_minimum"], "qty_maximum" => $vv["qty_maximum"], "hidden" => $v["hidden"]];
 					}
 				}
 			}

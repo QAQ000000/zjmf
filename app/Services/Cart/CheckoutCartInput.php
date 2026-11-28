@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Services\Cart;
+
+use App\Services\Logic\Shop;
+use App\Support\ThinkDbBridge;
+use InvalidArgumentException;
+
+final class CheckoutCartInput
+{
+    public static function canOrder(int $uid, int $contactId): bool
+    {
+        if ($uid <= 0) {
+            return false;
+        }
+        if ($contactId === 0) {
+            return true;
+        }
+
+        $permissions = ThinkDbBridge::name('contacts')->where('id', $contactId)->where('uid', $uid)
+            ->where('status', 1)->value('permissions');
+
+        return is_string($permissions) && in_array('orders', array_map('trim', explode(',', $permissions)), true);
+    }
+
+    public function prepare(int $uid, array $params, string $positionKey, bool $includeGuest): array
+    {
+        $stored = ThinkDbBridge::name('cart_session')->where('uid', $uid)->find();
+        $direct = array_key_exists('cart_data', $params);
+        $cart = !$direct && $includeGuest
+            ? (new Shop($uid, false))->getShoppingCart()
+            : json_decode($stored['cart_data'] ?? '', true);
+        $products = $cart['products'] ?? [];
+        $products = is_array($products) ? $products : [];
+        if (!$direct && !$products) {
+            throw new InvalidArgumentException('Cart cannot be empty');
+        }
+        $remaining = '';
+        if (array_key_exists($positionKey, $params)) {
+            $selected = self::selectPositions($products, $params[$positionKey]);
+            if (!$selected && !$direct) {
+                throw new InvalidArgumentException('No selected cart product is available');
+            }
+            if ($selected) {
+                $remaining = json_encode(array_replace($cart, ['products' => array_values(array_diff_key($products, $selected))]), JSON_THROW_ON_ERROR);
+                $products = $selected;
+            }
+        }
+        if ($direct) {
+            return [
+                'cart' => ['products' => [$this->normalizeLine($uid, $params['cart_data'], true)]],
+                'remaining' => $remaining, 'insert' => !$stored, 'direct' => true,
+            ];
+        }
+
+        foreach ($products as $key => $line) {
+            $products[$key] = $this->normalizeLine($uid, $line, false);
+        }
+        $cart['products'] = $products;
+
+        return ['cart' => $cart, 'remaining' => $remaining, 'insert' => !$stored, 'direct' => false];
+    }
+
+    public static function selectPositions(array $products, mixed $positions): array
+    {
+        $keys = [];
+        if (is_array($positions)) {
+            foreach ($positions as $position) {
+                if (is_int($position) || is_string($position)) {
+                    $keys[$position] = true;
+                }
+            }
+        }
+
+        return array_intersect_key($products, $keys);
+    }
+
+    private function normalizeLine(int $uid, mixed $line, bool $direct): array
+    {
+        if (!is_array($line) || !$line) {
+            throw new InvalidArgumentException('Cart product data is invalid');
+        }
+        foreach (['configoptions', 'customfield', 'os'] as $field) {
+            $values = $line[$field] ?? [];
+            if (!is_array($values) || array_filter($values, static fn ($value) => $value !== null && !is_scalar($value))) {
+                throw new InvalidArgumentException('Product configuration is invalid');
+            }
+            $line[$field] = $values;
+        }
+        $pid = self::positiveInteger($line['pid'] ?? null);
+        $quantity = self::positiveInteger($line['qty'] ?? ($direct ? null : 1));
+        if (!$pid || !is_string($line['billingcycle'] ?? null)) {
+            throw new InvalidArgumentException('Cart product data is invalid');
+        }
+        if (!$quantity) {
+            throw new InvalidArgumentException('Product quantity must be a positive integer');
+        }
+        $line['pid'] = $pid;
+        $line['qty'] = $quantity;
+        $isApp = (bool) checkDeveloperApp($pid);
+        $line['hostid'] = self::developerHost($uid, $line['hostid'] ?? null, $isApp);
+        if ($direct) {
+            $fields = ThinkDbBridge::name('customfields')->where('relid', $pid)->where('type', 'product')->select()->toArray();
+            if ($isApp) {
+                foreach ($fields as $key => $field) {
+                    if (($field['fieldname'] ?? '') === 'hostid') {
+                        unset($fields[$key], $line['customfield'][$field['id']]);
+                    }
+                }
+            }
+            $error = Shop::customFieldError($fields, $line['customfield']);
+            if ($error !== null) {
+                throw new InvalidArgumentException($error);
+            }
+        }
+        $line['configoptions'] = Shop::configfilter($pid, $line['configoptions']);
+
+        return $line;
+    }
+
+    public static function developerHost(int $uid, mixed $host, bool $isApp): int
+    {
+        if (!$isApp) {
+            return 0;
+        }
+        $id = self::positiveInteger($host);
+        if (!$id || $uid <= 0 || !ThinkDbBridge::name('host')->where('id', $id)->where('uid', $uid)->value('id')) {
+            throw new InvalidArgumentException(lang('CART_CHECK_EXIST_NOT_FOUND'));
+        }
+
+        return $id;
+    }
+
+    public static function positiveInteger(mixed $value): int
+    {
+        if (!is_int($value) && !is_string($value)) {
+            return 0;
+        }
+
+        return (int) filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    }
+}

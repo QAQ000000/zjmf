@@ -8,6 +8,8 @@ use App\Http\Controllers\OpenApi\CartController as OpenApiCartController;
 use App\Http\Controllers\OpenApi\PayController;
 use App\Http\LegacyRequest;
 use App\Jobs\LegacyThinkJob;
+use App\Services\Http\LegacyHttpClient;
+use App\Services\Logic\Shop;
 use App\Services\PluginManager;
 use app\queue\job\AutoCreate;
 use app\queue\job\InvoicePaid;
@@ -90,6 +92,204 @@ class CartPricingBehaviorTest extends TestCase
     }
 
     #[DataProvider('channels')]
+    public function test_explicit_selection_without_a_match_rejects_and_omitted_selection_buys_the_cart(string $channel): void
+    {
+        $this->seedCart([$this->boundaryCartLine()]);
+        $this->authenticateCustomer();
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $key = $channel === 'home' ? 'pos' : 'position';
+        $original = DB::table('cart_session')->value('cart_data');
+        foreach ([[], [90], [['bad']], '0', null] as $selection) {
+            $this->postJson($path, [$key => $selection])->assertOk()
+                ->assertJsonPath('status', $channel === 'home' ? 406 : 400);
+            $this->assertNoCheckoutWrites($original);
+        }
+
+        $this->postJson($path, [])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('host', 1);
+        $this->assertDatabaseHas('products', ['id' => 11, 'qty' => 19]);
+    }
+
+    public function test_home_guest_cart_merges_only_when_checkout_commits(): void
+    {
+        $guest = json_encode(['products' => [$this->boundaryCartLine()]]);
+        $_COOKIE['shop_cookie'] = $guest;
+        $this->authenticateCustomer();
+
+        $this->postJson('/cart/settle', ['pos' => [90]])->assertOk()->assertJsonPath('status', 406);
+        $this->assertNoCheckoutWrites(null);
+        $this->assertSame($guest, $_COOKIE['shop_cookie']);
+
+        $this->postJson('/cart/settle', ['pos' => [0]])->assertOk()->assertJsonPath('status', 200);
+        $this->assertArrayNotHasKey('shop_cookie', $_COOKIE);
+        $this->assertDatabaseCount('host', 1);
+        $this->assertSame([], json_decode(DB::table('cart_session')->value('cart_data'), true)['products']);
+    }
+
+    #[DataProvider('channels')]
+    public function test_legacy_cart_defaults_match_preview_without_rewriting_the_saved_cart(string $channel): void
+    {
+        $this->seedDiscountableConfigOption();
+        $this->seedCart([['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly']]);
+        $original = DB::table('cart_session')->value('cart_data');
+        $shop = new Shop(7, false);
+        $preview = $channel === 'home' ? $shop->getShopPageData() : $shop->getShopPageDataOpenAPI();
+
+        $this->assertSame('180.00', $preview['total_price']);
+        $this->assertSame($original, DB::table('cart_session')->value('cart_data'));
+        $this->authenticateCustomer();
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $this->postJson($path)->assertOk()->assertJsonPath('status', 200);
+        $this->assertEquals(180, DB::table('invoices')->sole()->total);
+        $this->assertEquals(180, DB::table('invoice_items')->sum('amount'));
+        $this->assertDatabaseHas('host_config_options', ['configid' => 31, 'optionid' => 131]);
+    }
+
+    #[DataProvider('channels')]
+    public function test_direct_and_saved_checkout_reject_invalid_quantities_and_malformed_lines(string $channel): void
+    {
+        $this->seedCart([$this->boundaryCartLine()]);
+        $this->authenticateCustomer();
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $status = $channel === 'home' ? 406 : 400;
+        $original = DB::table('cart_session')->value('cart_data');
+        foreach (['invalid', [], $this->boundaryCartLine(['configoptions' => 'invalid']),
+            $this->boundaryCartLine(['qty' => 0]), $this->boundaryCartLine(['qty' => -1]),
+            $this->boundaryCartLine(['qty' => 1.5]), $this->boundaryCartLine(['os' => 'invalid'])] as $line) {
+            $this->postJson($path, ['cart_data' => $line])->assertOk()->assertJsonPath('status', $status);
+            $this->assertNoCheckoutWrites($original);
+        }
+
+        $this->seedCart([$this->boundaryCartLine(['qty' => -1])]);
+        $original = DB::table('cart_session')->value('cart_data');
+        $this->postJson($path)->assertOk()->assertJsonPath('status', $status);
+        $this->assertNoCheckoutWrites($original);
+    }
+
+    #[DataProvider('channels')]
+    public function test_contact_requires_orders_permission_before_checkout(string $channel): void
+    {
+        Schema::create('contacts', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('uid');
+            $table->integer('status');
+            $table->string('permissions');
+        });
+        DB::table('contacts')->insert([
+            ['id' => 34, 'uid' => 7, 'status' => 1, 'permissions' => 'products'],
+            ['id' => 35, 'uid' => 7, 'status' => 0, 'permissions' => 'orders'],
+            ['id' => 36, 'uid' => 8, 'status' => 1, 'permissions' => 'orders'],
+            ['id' => 37, 'uid' => 7, 'status' => 1, 'permissions' => 'products, orders'],
+        ]);
+        $this->seedCart([$this->boundaryCartLine()]);
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $original = DB::table('cart_session')->value('cart_data');
+        foreach ([34, 35, 36, 99] as $contactId) {
+            $this->authenticateCustomer($contactId);
+            $this->postJson($path, ['contactid' => 37])->assertOk()
+                ->assertJsonPath('status', $channel === 'home' ? 406 : 400);
+            $this->assertNoCheckoutWrites($original);
+        }
+        $this->authenticateCustomer(37);
+        $this->postJson($path)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('host', ['productid' => 11, 'uid' => 7]);
+    }
+
+    #[DataProvider('channels')]
+    public function test_direct_checkout_validates_required_dropdown_and_pattern_fields(string $channel): void
+    {
+        Schema::table('customfields', function (Blueprint $table): void {
+            $table->integer('required')->default(0);
+            foreach (['fieldname', 'fieldtype', 'fieldoptions', 'regexpr'] as $field) {
+                $table->string($field)->default('');
+            }
+        });
+        DB::table('customfields')->insert([
+            ['id' => 80, 'relid' => 11, 'type' => 'product', 'required' => 1, 'fieldname' => 'Region', 'fieldtype' => 'dropdown', 'fieldoptions' => 'east,west', 'regexpr' => ''],
+            ['id' => 81, 'relid' => 11, 'type' => 'product', 'required' => 1, 'fieldname' => 'Label', 'fieldtype' => 'text', 'fieldoptions' => '', 'regexpr' => '^[A-Z]+$'],
+        ]);
+        $this->authenticateCustomer();
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        foreach ([[], [80 => 'north', 81 => 'OK'], [80 => 'east', 81 => 'invalid']] as $values) {
+            $line = $this->boundaryCartLine(['customfield' => $values]);
+            $this->postJson($path, ['cart_data' => $line])->assertOk()
+                ->assertJsonPath('status', $channel === 'home' ? 406 : 400);
+            $this->assertNoCheckoutWrites(null);
+        }
+        $line = $this->boundaryCartLine(['customfield' => [80 => 'east', 81 => 'OK']]);
+        $this->postJson($path, ['cart_data' => $line])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('customfieldsvalues', ['fieldid' => 80, 'value' => 'east']);
+        $this->assertDatabaseHas('customfieldsvalues', ['fieldid' => 81, 'value' => 'OK']);
+    }
+
+    #[DataProvider('channels')]
+    public function test_developer_application_uses_only_owned_host_and_does_not_discount_next_product(string $channel): void
+    {
+        Schema::table('products', function (Blueprint $table): void {
+            $table->decimal('professional_discount', 10, 2)->default(0);
+            $table->string('config_option2')->default('');
+        });
+        Schema::table('customfields', function (Blueprint $table): void {
+            $table->string('fieldname')->default('');
+        });
+        Schema::create('app_activity', function (Blueprint $table): void {
+            $table->increments('id');
+            foreach (['object', 'discount', 'start_time', 'end_time'] as $field) {
+                $table->integer($field);
+            }
+        });
+        Schema::create('app_activity_rel', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('activity_id');
+            $table->integer('pid');
+        });
+        $ordinary = array_replace((array) DB::table('products')->find(11), ['id' => 12, 'name' => 'Ordinary product', 'config_option2' => 'professional']);
+        DB::table('products')->insert($ordinary);
+        DB::table('products')->where('id', 11)->update(['p_uid' => 8, 'professional_discount' => 50]);
+        DB::table('pricing')->insert(['type' => 'product', 'relid' => 12, 'currency' => 1, 'monthly' => 60, 'msetupfee' => 5]);
+        DB::table('host')->insert([
+            ['id' => 50, 'uid' => 8, 'productid' => 12],
+            ['id' => 51, 'uid' => 7, 'productid' => 12],
+        ]);
+        DB::table('customfields')->insert(['id' => 82, 'relid' => 11, 'type' => 'product', 'fieldname' => 'hostid']);
+        $this->authenticateCustomer();
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $this->postJson($path, ['cart_data' => $this->boundaryCartLine(['hostid' => 50])])->assertOk()
+            ->assertJsonPath('status', $channel === 'home' ? 406 : 400);
+        $this->seedCart([$this->boundaryCartLine(['hostid' => 50])]);
+        $this->postJson($path)->assertOk()->assertJsonPath('status', $channel === 'home' ? 406 : 400);
+        $this->assertDatabaseEmpty('orders');
+        $this->assertDatabaseCount('host', 2);
+
+        $this->seedCart([
+            $this->boundaryCartLine(['hostid' => 51, 'customfield' => [82 => '50']]),
+            $this->boundaryCartLine(['pid' => 12]),
+        ]);
+        $this->postJson($path)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('host', ['productid' => 11, 'firstpaymentamount' => 70, 'amount' => 50]);
+        $this->assertDatabaseHas('host', ['productid' => 12, 'firstpaymentamount' => 65, 'amount' => 60]);
+        $this->assertDatabaseHas('customfieldsvalues', ['fieldid' => 82, 'value' => '51']);
+        $this->assertDatabaseMissing('customfieldsvalues', ['fieldid' => 82, 'value' => '50']);
+        $this->assertEquals(135, DB::table('invoices')->sole()->total);
+        $this->assertEquals(135, DB::table('invoice_items')->sum('amount'));
+    }
+
+    private function boundaryCartLine(array $overrides = []): array
+    {
+        return $overrides + ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []];
+    }
+
+    private function assertNoCheckoutWrites(?string $cart): void
+    {
+        $this->assertDatabaseEmpty('orders');
+        $this->assertDatabaseEmpty('invoices');
+        $this->assertDatabaseEmpty('host');
+        $this->assertDatabaseHas('products', ['id' => 11, 'qty' => 20]);
+        $this->assertSame($cart, DB::table('cart_session')->value('cart_data'));
+    }
+
+    #[DataProvider('channels')]
     public function test_percent_promo_with_config_options_calculates_firstpayment_and_recurring_amount(string $channel): void
     {
         $this->seedDiscountableConfigOption();
@@ -149,6 +349,8 @@ class CartPricingBehaviorTest extends TestCase
         // 120 * 0.9 = 108.00, promo skipped => promoid=0
         $this->assertSame('108.00', number_format((float) $host1['firstpaymentamount'], 2, '.', ''));
         $this->assertSame(0, (int) $host1['promoid']);
+        $this->assertSame(0, (int) DB::table('promo_code')->where('id', 2)->value('used'));
+        $this->assertSame('', DB::table('orders')->where('id', $host1['orderid'])->value('promo_code'));
 
         // 2) is_discount = 1 with override=70 & recurring=1: stacked promo overrides recurring price to 70
         DB::table('promo_code')->insert([
@@ -217,6 +419,187 @@ class CartPricingBehaviorTest extends TestCase
     }
 
     #[DataProvider('channels')]
+    public function test_fixed_group_discount_uses_only_eligible_prices_and_reconciles(string $channel): void
+    {
+        $this->seedDiscountableConfigOption();
+        DB::table('product_config_options')->where('id', 31)->update(['is_rebate' => 0]);
+        DB::table('clients')->where('id', 7)->update(['groupid' => 5]);
+        DB::table('user_products')->insert(['gid' => 5, 'pid' => 11]);
+        DB::table('user_product_bates')->insert(['type' => 2, 'bates' => 50, 'products' => 5, 'user' => 5]);
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [31 => 131], 'customfield' => []],
+        ]);
+
+        $this->assertSame(200, $this->invokeSettle($channel, [0])['status']);
+        $this->assertEquals(130, DB::table('invoices')->sole()->total);
+        $this->assertEquals(130, DB::table('invoice_items')->sum('amount'));
+        $this->assertEquals(130, DB::table('host')->sole()->firstpaymentamount);
+        $this->assertEquals(108.33, DB::table('host')->sole()->amount);
+    }
+
+    public function test_authenticated_home_quotes_use_currency_of_the_account(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['currency' => 2]);
+        $this->seedCart([['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => []]]);
+        $this->authenticateCustomer();
+
+        $this->postJson('/cart/get_total', ['pid' => 11, 'billingcycle' => 'monthly', 'currencyid' => 1])
+            ->assertOk()->assertJsonPath('currency.id', 2)->assertJsonPath('products.total', '18.00');
+        $cart = (new Shop(7, false))->getShopPageData(1, [0]);
+        $this->assertSame(2, $cart['currency']['id']);
+        $this->assertSame('18.00', $cart['total_price']);
+
+        $this->postJson('/cart/settle', ['pos' => [0], 'currencyid' => 1])->assertOk()->assertJsonPath('status', 200);
+        $this->assertEquals(18, DB::table('invoices')->sole()->total);
+    }
+
+    public function test_product_quotes_reject_invalid_quantity_and_configuration(): void
+    {
+        $this->authenticateCustomer();
+        $params = ['pid' => 11, 'product_id' => 11, 'billingcycle' => 'monthly'];
+        foreach (['/cart/get_total', '/openapi/products/total', '/openapi/goods/total'] as $path) {
+            foreach ([['qty' => 0], ['qty' => -1], ['qty' => 1.5], ['configoption' => 'invalid'], ['configoption' => [[1]]]] as $invalid) {
+                $this->postJson($path, $params + $invalid)->assertOk()->assertJsonPath('status', 400);
+            }
+        }
+        $this->assertNoCheckoutWrites(null);
+    }
+
+    public static function supplierCheckoutCases(): iterable
+    {
+        foreach (self::channels() as [$channel]) {
+            yield "$channel legacy ZJMF" => [$channel, 'zjmf_api', 0, 12.50, 10.25];
+            yield "$channel percentage ZJMF" => [$channel, 'zjmf_api', 1, 18.75, 15.37];
+            yield "$channel resource grade" => [$channel, 'resource', 0, 10.00, 8.20];
+        }
+    }
+
+    #[DataProvider('supplierCheckoutCases')]
+    public function test_supplier_checkout_reconciles_the_quoted_amount_with_all_invoice_lines(
+        string $channel, string $driver, int $version, float $expected, float $recurring
+    ): void
+    {
+        DB::table('products')->where('id', 11)->update([
+            'api_type' => $driver, 'upstream_version' => $version, 'upstream_price_type' => 'percent',
+            'upstream_price_value' => 150, 'zjmf_api_id' => 1, 'upstream_pid' => 51,
+        ]);
+        DB::table('pricing')->where('type', 'product')->where('relid', 11)->where('currency', 1)->update([
+            'monthly' => '10.25', 'msetupfee' => '2.25',
+        ]);
+        if ($driver === 'resource') {
+            require_once __DIR__.'/../Fixtures/cart-resource-pricing.php';
+            Schema::create('res_products', function (Blueprint $table): void {
+                $table->integer('productid')->primary();
+                $table->string('price_type')->default('');
+            });
+            Schema::table('host', fn (Blueprint $table) => $table->integer('agent_grade')->default(0));
+        } else {
+            Schema::create('zjmf_finance_api', function (Blueprint $table): void {
+                $table->integer('id')->primary();
+                $table->integer('is_resource')->default(0);
+                foreach (['hostname', 'username', 'password'] as $field) {
+                    $table->string($field)->default('');
+                }
+            });
+            DB::table('zjmf_finance_api')->insert(['id' => 1, 'hostname' => 'https://checkout-provider.example.invalid']);
+            Cache::put('zjmf_finance_jwt_1', 'fixture-upstream-session', 60);
+            $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+                ->withArgs(static fn ($url, $data, $timeout, $method) =>
+                    str_ends_with($url, '/cart/ontrialmax') && $data === ['pid' => 51] && $method === 'GET')
+                ->andReturn(['status' => 200, 'data' => ['product' => ['qty' => 5]]]);
+        }
+
+        $this->authenticateCustomer();
+        $params = ['pid' => 11, 'product_id' => 11, 'qty' => 1, 'billingcycle' => 'monthly'];
+        $quoteRoutes = [
+            '/cart/get_total' => 'products.total',
+            '/openapi/products/total' => 'data.total',
+            '/openapi/goods/total' => 'data.products.total',
+        ];
+        foreach ($quoteRoutes as $path => $field) {
+            $quote = $this->postJson($path, $params)->assertOk()->assertJsonPath('status', 200);
+            $this->assertEquals($expected, $quote->json($field));
+        }
+
+        DB::table('promo_code')->insert(['id' => 89, 'code' => 'RECONCILE', 'type' => 'fixed', 'value' => 1, 'recurring' => 1]);
+        $this->seedCart([['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly']], 'RECONCILE');
+        $route = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $position = $channel === 'home' ? 'pos' : 'position';
+        $this->postJson($route, [$position => [0]])->assertOk()->assertJsonPath('status', 200);
+        $total = round($expected - 1, 2);
+        $this->assertEquals($total, DB::table('invoices')->sole()->total);
+        $this->assertEquals($total, DB::table('orders')->sole()->amount);
+        $this->assertEquals($total, DB::table('invoice_items')->sum('amount'));
+        $host = DB::table('host')->sole();
+        $this->assertEquals($total, $host->firstpaymentamount);
+        $this->assertEquals(round($recurring - 1, 2), $host->amount);
+        $this->assertDatabaseHas('products', ['id' => 11, 'qty' => 19]);
+        $this->assertDatabaseHas('promo_code', ['id' => 89, 'used' => 1]);
+    }
+
+    #[DataProvider('channels')]
+    public function test_zero_amount_with_fixed_group_discount_creates_a_paid_zero_invoice(string $channel): void
+    {
+        DB::table('pricing')->where('relid', 11)->update(['monthly' => 0, 'msetupfee' => 0]);
+        DB::table('clients')->where('id', 7)->update(['groupid' => 5]);
+        DB::table('user_products')->insert(['gid' => 5, 'pid' => 11]);
+        DB::table('user_product_bates')->insert(['type' => 2, 'bates' => 50, 'products' => 5, 'user' => 5]);
+        $this->seedCart([['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []]]);
+
+        $this->assertSame(1001, $this->invokeSettle($channel, [0])['status']);
+        $this->assertEquals(0, DB::table('invoices')->sole()->total);
+        $this->assertDatabaseHas('invoices', ['status' => 'Paid', 'payment_status' => 'Paid']);
+        $this->assertEquals(0, DB::table('invoice_items')->sum('amount'));
+    }
+
+    #[DataProvider('channels')]
+    public function test_cart_preview_resolves_promo_requires_against_selected_lines(string $channel): void
+    {
+        DB::table('products')->insert(['id' => 12, 'name' => 'Required product', 'pay_type' => '{"pay_type":"recurring"}']);
+        DB::table('pricing')->insert(['type' => 'product', 'relid' => 12, 'currency' => 1, 'monthly' => 50]);
+        DB::table('promo_code')->insert(['id' => 1, 'code' => 'CONDITIONAL', 'type' => 'fixed', 'value' => 10, 'requires' => '12', 'appliesto' => '11']);
+        $this->seedCart([
+            ['pid' => 12, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+        ], 'CONDITIONAL');
+
+        $shop = new Shop(7, false);
+        $quote = $channel === 'home' ? $shop->getShopPageData(1, [1]) : $shop->getShopPageDataOpenAPI(1, [1]);
+        $this->assertSame('120.00', $quote['total_price']);
+        $this->assertArrayNotHasKey('promo', $quote);
+        $this->assertSame(200, $this->invokeSettle($channel, [1])['status']);
+        $this->assertEquals(120, DB::table('invoices')->sole()->total);
+        $this->assertSame(0, DB::table('promo_code')->where('id', 1)->value('used'));
+    }
+
+    #[DataProvider('channels')]
+    public function test_one_time_cart_discount_is_allocated_to_one_selected_unit(string $channel): void
+    {
+        DB::table('promo_code')->insert(['id' => 1, 'code' => 'ONCE', 'type' => 'fixed', 'value' => 10, 'one_time' => 1, 'recurring' => 1]);
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+            ['pid' => 11, 'qty' => 2, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+        ], 'ONCE');
+
+        $before = DB::table('cart_session')->sole();
+        $shop = new Shop(7, false);
+        $quote = $channel === 'home' ? $shop->getShopPageData(1, [2, 1]) : $shop->getShopPageDataOpenAPI(1, [2, 1]);
+        $this->assertSame('350.00', $quote['total_price']);
+        $this->assertEquals(10, $quote['promo']['promo_price']);
+        $this->assertEquals($before, DB::table('cart_session')->sole());
+        $this->assertSame(200, $this->invokeSettle($channel, [2, 1])['status']);
+        $hosts = DB::table('host')->orderBy('id')->get();
+        $this->assertEquals([110, 120, 120], $hosts->pluck('firstpaymentamount')->all());
+        $this->assertEquals([90, 100, 100], $hosts->pluck('amount')->all());
+        $this->assertEquals([1, 0, 0], $hosts->pluck('promoid')->all());
+        $this->assertEquals(350, DB::table('invoices')->sole()->total);
+        $this->assertEquals(350, DB::table('invoice_items')->sum('amount'));
+        $this->assertDatabaseHas('invoice_items', ['type' => 'promo', 'rel_id' => $hosts[0]->id, 'amount' => -10]);
+        $this->assertSame(1, DB::table('promo_code')->where('id', 1)->value('used'));
+    }
+
+    #[DataProvider('channels')]
     public function test_partial_cart_selection_retains_unselected_products_and_decrements_only_purchased_stock(string $channel): void
     {
         $this->seedDiscountableConfigOption();
@@ -253,7 +636,7 @@ class CartPricingBehaviorTest extends TestCase
         $this->authenticateCustomer();
         $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
         $positionKey = $channel === 'home' ? 'pos' : 'position';
-        $this->postJson($path, [$positionKey => [0], 'notes' => '  Keep this order note  '])
+        $this->postJson($path, [$positionKey => [90, 0, 0], 'notes' => '  Keep this order note  '])
             ->assertOk()->assertJsonPath('status', 200);
         $invoice = DB::table('invoices')->sole();
         $order = DB::table('orders')->sole();
@@ -574,6 +957,121 @@ class CartPricingBehaviorTest extends TestCase
         $this->assertEquals($expected, $events);
     }
 
+    public static function hookFailureCases(): iterable
+    {
+        foreach (['home', 'openapi'] as $channel) {
+            yield "$channel, zero invoice" => [$channel, 'monthly'];
+            yield "$channel, free without invoice" => [$channel, 'free'];
+        }
+    }
+
+    #[DataProvider('hookFailureCases')]
+    public function test_failed_settlement_hook_preserves_zero_price_payment_and_fulfillment(string $channel, string $cycle): void
+    {
+        DB::table('products')->where('id', 11)->update([
+            'auto_setup' => 'payment',
+            'pay_type' => json_encode(['pay_type' => $cycle === 'free' ? 'free' : 'recurring']),
+        ]);
+        DB::table('pricing')->where('relid', 11)->update(['monthly' => '0.00', 'msetupfee' => '0.00']);
+        DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => $cycle, 'configoptions' => [], 'customfield' => []],
+        ]);
+        $queued = [];
+        Queue::afterPushing(function ($job, $data) use (&$queued): void {
+            if ($job === LegacyThinkJob::class) {
+                $queued[] = [$data['job'], $data['data']['hid'] ?? $data['data']['invoiceid']];
+            }
+        });
+        $hookCalls = 0;
+        $plugins = Mockery::mock(PluginManager::class);
+        $plugins->shouldReceive('hook')->andReturnUsing(function (string $name) use (&$hookCalls): array {
+            if ($name === 'shopping_cart_settle') {
+                $this->assertSame(0, DB::transactionLevel());
+                $this->assertDatabaseCount('orders', 1);
+                $hookCalls++;
+                throw new \RuntimeException('synthetic settlement plugin failure');
+            }
+            return [];
+        });
+        $this->app->instance(PluginManager::class, $plugins);
+
+        $this->authenticateCustomer();
+        $route = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $positionKey = $channel === 'home' ? 'pos' : 'position';
+        $response = $this->postJson($route, [$positionKey => [0]])->assertOk()->assertJsonPath('status', 1001);
+        $this->assertSame(1, $hookCalls);
+        $hostId = DB::table('host')->sole()->id;
+        $response->assertJsonPath('data.hostid', [$hostId]);
+        if ($cycle === 'free') {
+            $this->assertDatabaseCount('invoices', 0);
+            $this->assertSame([[AutoCreate::class, $hostId]], $queued);
+        } else {
+            $invoice = DB::table('invoices')->sole();
+            $this->assertSame('Paid', $invoice->status);
+            $this->assertSame('Paid', $invoice->payment_status);
+            $this->assertGreaterThan(0, $invoice->paid_time);
+            $this->assertSame([[InvoicePaid::class, $invoice->id]], $queued);
+        }
+    }
+
+    #[DataProvider('channels')]
+    public function test_first_order_provisioning_failure_does_not_skip_remaining_hosts_or_zero_payment(string $channel): void
+    {
+        DB::table('products')->where('id', 11)->update(['auto_setup' => 'order']);
+        DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+        DB::table('pricing')->where('relid', 11)->update(['monthly' => '0.00', 'msetupfee' => '0.00']);
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 2, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+        ]);
+        $attempts = [];
+        Queue::beforePushing(function ($job, $data) use (&$attempts): void {
+            if ($job === LegacyThinkJob::class && $data['job'] === AutoCreate::class) {
+                $attempts[] = $data['data']['hid'];
+                if (count($attempts) === 1) {
+                    throw new \RuntimeException('synthetic provisioning queue failure');
+                }
+            }
+        });
+        $plugins = Mockery::mock(PluginManager::class);
+        $plugins->shouldReceive('hook')->andReturn([])->byDefault();
+        $plugins->shouldReceive('hook')->with('shopping_cart_settle', Mockery::type('array'))->once()->andReturn([]);
+        $this->app->instance(PluginManager::class, $plugins);
+
+        $this->authenticateCustomer();
+        $route = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $positionKey = $channel === 'home' ? 'pos' : 'position';
+        $this->postJson($route, [$positionKey => [0]])->assertOk()->assertJsonPath('status', 1001);
+        $this->assertSame(DB::table('host')->orderBy('id')->pluck('id')->all(), $attempts);
+        $this->assertDatabaseHas('invoices', ['status' => 'Paid', 'payment_status' => 'Paid']);
+        Queue::assertPushed(LegacyThinkJob::class, fn ($job, $queue, $data) => $data['job'] === InvoicePaid::class);
+    }
+
+    #[DataProvider('channels')]
+    public function test_failed_invoice_dispatch_does_not_undo_zero_invoice_payment(string $channel): void
+    {
+        DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+        DB::table('pricing')->where('relid', 11)->update(['monthly' => '0.00', 'msetupfee' => '0.00']);
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+        ]);
+        $dispatches = 0;
+        Queue::beforePushing(function ($job, $data) use (&$dispatches): void {
+            if ($job === LegacyThinkJob::class && $data['job'] === InvoicePaid::class) {
+                $dispatches++;
+                throw new \RuntimeException('synthetic paid invoice queue failure');
+            }
+        });
+
+        $this->authenticateCustomer();
+        $route = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $positionKey = $channel === 'home' ? 'pos' : 'position';
+        $this->postJson($route, [$positionKey => [0]])->assertOk()->assertJsonPath('status', 1001);
+        $this->assertDatabaseHas('invoices', ['status' => 'Paid', 'payment_status' => 'Paid']);
+        $this->assertSame(1, $dispatches);
+        Queue::assertNothingPushed();
+    }
+
     public static function multiHostNavigationCases(): iterable
     {
         foreach (['home', 'openapi'] as $channel) {
@@ -623,11 +1121,11 @@ class CartPricingBehaviorTest extends TestCase
         $pdo->sqliteCreateFunction('JSON_UNQUOTE', fn ($value) => $value);
     }
 
-    private function authenticateCustomer(): void
+    private function authenticateCustomer(int $contactId = 0): void
     {
         config(['zjmf.jwt_key' => str_repeat('cart-checkout-test', 3)]);
         $token = JWT::encode([
-            'userinfo' => ['id' => 7, 'username' => 'Pricing Client'],
+            'userinfo' => ['id' => 7, 'username' => 'Pricing Client', 'contactid' => $contactId],
             'nbf' => time() - 10,
             'exp' => time() + 600,
         ], config('zjmf.jwt_key'), 'HS256');
@@ -715,10 +1213,10 @@ class CartPricingBehaviorTest extends TestCase
         Schema::create('products', function (Blueprint $table): void {
             $table->integer('id')->primary();
             foreach (['is_truename', 'is_bind_phone', 'clientscount', 'upstream_pid', 'zjmf_api_id',
-                'retired', 'stock_control', 'qty', 'server_group', 'hidden', 'p_uid', 'groupid', 'upstream_price_value'] as $field) {
+                'retired', 'stock_control', 'qty', 'server_group', 'hidden', 'p_uid', 'gid', 'groupid', 'upstream_version', 'upstream_price_value'] as $field) {
                 $table->integer($field)->default(0);
             }
-            foreach (['name', 'pay_type', 'api_type', 'host', 'password', 'auto_setup', 'type'] as $field) {
+            foreach (['name', 'pay_type', 'api_type', 'host', 'password', 'auto_setup', 'type', 'upstream_price_type'] as $field) {
                 $table->text($field)->default('');
             }
         });
@@ -888,5 +1386,7 @@ class CartPricingBehaviorTest extends TestCase
             $table->integer('id')->primary();
             $table->string('url')->default('');
         });
+        Schema::create('nav_group', fn (Blueprint $table) => $table->id());
+        Schema::create('product_groups', fn (Blueprint $table) => $table->id());
     }
 }

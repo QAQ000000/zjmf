@@ -388,7 +388,7 @@ class CartOptionalConfigurationCompatibilityTest extends TestCase
         });
         Schema::create('product_config_options', function (Blueprint $table): void {
             $table->integer('id')->primary();
-            foreach (['gid', 'option_type', 'hidden', 'is_discount', 'is_rebate', 'qty_minimum', 'qty_maximum'] as $name) {
+            foreach (['gid', 'option_type', 'hidden', 'is_discount', 'is_rebate', 'qty_minimum', 'qty_maximum', 'order'] as $name) {
                 $table->integer($name)->default(0);
             }
             $table->string('option_name');
@@ -399,6 +399,8 @@ class CartOptionalConfigurationCompatibilityTest extends TestCase
             $table->string('option_name');
             $table->integer('hidden')->default(0);
             $table->integer('sort_order')->default(0);
+            $table->integer('qty_minimum')->default(0);
+            $table->integer('qty_maximum')->default(0);
         });
         Schema::create('customfields', function (Blueprint $table): void {
             $table->integer('id')->primary();

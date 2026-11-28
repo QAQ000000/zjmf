@@ -2,6 +2,11 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Cart\CheckoutCartInput;
+use App\Services\Cart\CheckoutLinePricing;
+use App\Services\Cart\CheckoutPricingCalculator;
+use App\Support\ThinkDbBridge;
+
 class Shop
 {
 	const MAX_LEN = 20;
@@ -117,113 +122,20 @@ class Shop
 				return ["status" => "error", "msg" => "该服务器不存在"];
 			}
 		}
-		$allConfigArr = \App\Support\ThinkDbBridge::name("product_config_options")->alias("options")->field("options.*")->leftJoin("product_config_links links", "links.gid=options.gid")->where("links.pid", $pid)->select()->toArray();
-		$config_keys = array_keys($configoption);
-		$allConfigArrCateId = [];
-		foreach ($allConfigArr as $k => $v) {
-			$allConfigArrCateId[$v["id"]] = $v;
-		}
 		$addCartArr["pid"] = $pid;
 		$addCartArr["billingcycle"] = $billingcycle;
-		if (!empty($allConfigArr)) {
-			foreach ($allConfigArr as $k => $v) {
-				if ($v["option_type"] == 20 && !in_array($v["id"], $config_keys)) {
-					continue;
-				}
-				$option_type = $v["option_type"];
-				$config_id = $v["id"];
-				if (judgeQuantity($option_type)) {
-					$qty_minimum = $v["qty_minimum"];
-					$qty_maximum = $v["qty_maximum"];
-					if (!empty($configoption[$config_id])) {
-						$qty = $configoption[$config_id] < $qty_minimum ? $qty_minimum : $configoption[$config_id];
-						$qty = $qty_maximum < $qty ? $qty_maximum : $qty;
-						$addCartArr["configoptions"][$config_id] = $qty;
-					} else {
-						$addCartArr["configoptions"][$config_id] = $qty_minimum;
-					}
-				} else {
-					if ($option_type == 3) {
-						if (!empty($configoption[$config_id])) {
-							$exists_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->where("hidden", 0)->where("id", $configoption[$config_id])->order("id", "asc")->find();
-							if (!empty($exists_data)) {
-								$addCartArr["configoptions"][$config_id] = $configoption[$config_id];
-							} else {
-								$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->where("hidden", 0)->order("sort_order asc")->order("id", "asc")->find();
-								if (!empty($sub_data)) {
-									$addCartArr["configoptions"][$config_id] = $sub_data["id"];
-								}
-							}
-						} else {
-							$addCartArr["configoptions"][$config_id] = "";
-						}
-					} else {
-						if (!empty($configoption[$config_id])) {
-							$exists_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->where("hidden", 0)->where("id", $configoption[$config_id])->order("id", "asc")->find();
-							if (!empty($exists_data)) {
-								$addCartArr["configoptions"][$config_id] = $configoption[$config_id];
-							} else {
-								$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->where("hidden", 0)->order("sort_order asc")->order("id", "asc")->find();
-								if (!empty($sub_data)) {
-									$addCartArr["configoptions"][$config_id] = $sub_data["id"];
-								}
-							}
-						} else {
-							$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->where("hidden", 0)->order("sort_order asc")->order("id", "asc")->find();
-							if (!empty($sub_data)) {
-								$addCartArr["configoptions"][$config_id] = $sub_data["id"];
-							}
-						}
-					}
-				}
-			}
-		} else {
-			$addCartArr["configoptions"] = [];
-		}
+		$addCartArr["configoptions"] = self::configfilter($pid, $configoption);
 		$all_customfield_arr = \App\Support\ThinkDbBridge::name("customfields")->where("relid", $pid)->where("type", "product")->select()->toArray();
-		$custom_cateid_arr = [];
-		$custom_id_arr = array_column($all_customfield_arr, "id");
-		foreach ($all_customfield_arr as $k => $v) {
-			$custom_cateid_arr[$v["id"]] = $v;
+		$error = self::customFieldError($all_customfield_arr, $customfield);
+		if ($error !== null) {
+			return ["status" => "error", "msg" => $error];
 		}
-		foreach ($custom_cateid_arr as $k1 => $v1) {
-			if ($v1["required"] == 1 && empty($customfield[$k1])) {
-				return ["status" => "error", "msg" => $v1["fieldname"] . "不能为空"];
-			}
+		try {
+			$hostid = CheckoutCartInput::developerHost($this->uid, $hostid, !empty($product_data["p_uid"]) && empty($product_data["hidden"]));
+		} catch (\InvalidArgumentException $error) {
+			return ["status" => "error", "msg" => $error->getMessage()];
 		}
-		if (!empty($customfield) && is_array($customfield)) {
-			foreach ($customfield as $k => $v) {
-				$v = htmlspecialchars_decode((string) $v, ENT_QUOTES);
-				if (in_array($k, $custom_id_arr)) {
-					$custom_data = $custom_cateid_arr[$k];
-					if ($custom_data["required"] == 1 && empty($v)) {
-						return ["status" => "error", "msg" => $custom_data["fieldname"] . "不能为空"];
-					}
-					if ($v && $custom_data["fieldtype"] == "dropdown") {
-						$fieldoptions = $custom_data["fieldoptions"];
-						$fieldoptions_arr = explode(",", $fieldoptions);
-						$fieldoptions_arr[] = "无";
-						$fieldoptions_arr[] = "Null";
-						if (!in_array($v, $fieldoptions_arr)) {
-							return ["status" => "error", "msg" => $custom_data["fieldname"] . "自定义字段不符合规则"];
-						}
-					}
-					if ($v && !empty($custom_data["regexpr"]) && in_array($custom_data["fieldtype"], array_keys(config("customfields")))) {
-						$regexpr = $custom_data["regexpr"];
-						$status = preg_match("/" . str_replace("/", "\\/", $regexpr) . "/", $v);
-						if (!$status) {
-							return ["status" => "error", "msg" => $custom_data["fieldname"] . "自定义字段不符合规则"];
-						}
-					}
-					$addCartArr["customfield"][$k] = $v;
-				} else {
-					return ["status" => "error", "msg" => "自定义字段项不存在"];
-				}
-			}
-		}
-		foreach ($customfield as $k => $v) {
-			$addCartArr["customfield"][$k] = $v;
-		}
+		$addCartArr["customfield"] = $customfield;
 		$addCartArr["qty"] = $productqty;
 		$addCartArr["allow_qty"] = $product_data["allow_qty"] ?? 0;
 		$addCartArr["pay_type"] = $product_data["pay_type"];
@@ -234,6 +146,42 @@ class Shop
 		$addCartArr["password"] = $password ?? "";
 		$addCartArr["hostid"] = $hostid;
 		return ["status" => "success", "data" => $addCartArr];
+	}
+
+	public static function customFieldError(array $fields, array $values): ?string
+	{
+		$fields = array_column($fields, null, "id");
+		foreach ($fields as $id => $field) {
+			if (!empty($field["required"]) && empty($values[$id])) {
+				return $field["fieldname"] . "不能为空";
+			}
+		}
+		foreach ($values as $id => $value) {
+			if (!isset($fields[$id])) {
+				return "自定义字段项不存在";
+			}
+			$field = $fields[$id];
+			$value = htmlspecialchars_decode((string) $value, ENT_QUOTES);
+			if (!empty($field["required"]) && empty($value)) {
+				return $field["fieldname"] . "不能为空";
+			}
+			if (!$value) {
+				continue;
+			}
+			$type = $field["fieldtype"] ?? "";
+			if ($type === "dropdown") {
+				$options = [...explode(",", $field["fieldoptions"]), "无", "Null"];
+				if (!in_array($value, $options)) {
+					return $field["fieldname"] . "自定义字段不符合规则";
+				}
+			}
+			if (!empty($field["regexpr"]) && array_key_exists($type, config("customfields", []))
+				&& !preg_match("/" . str_replace("/", "\\/", $field["regexpr"]) . "/", $value)) {
+				return $field["fieldname"] . "自定义字段不符合规则";
+			}
+		}
+
+		return null;
 	}
 	public function addProduct($pid, $billingcycle, $serverid, $configoption, $customfield, $currencyid, $qty, $os, $host, $password, $hostid, $checkuot = 0)
 	{
@@ -426,874 +374,203 @@ class Shop
 		$this->save();
 		return ["status" => "success", "msg" => "优惠码移除成功"];
 	}
-	private function getCurrency($currency)
-	{
-		$currency = intval($currency);
-		if ($currency == 0) {
-			$currdata = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix,rate")->where("default", 1)->find();
-		} else {
-			$currdata = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix,rate")->where("id", $currency)->find();
-			if (empty($currdata)) {
-				$currdata = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix,rate")->where("default", 1)->find();
-			}
-		}
-		return $currdata;
-	}
 	public function getShopPageData($currency = 0, $pos = [])
 	{
-		$cart_data = $this->cart_data;
-		$uid = $this->uid;
-		if ($currency) {
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currency)->find();
-		} else {
-			$currency = getUserCurrency($uid);
-		}
-		$currencyid = $currency["id"];
-		$currency_prefix = $currency["prefix"];
-		$currency_suffix = $currency["suffix"];
-		$pagedata = [];
-		$pagedata["currency"] = $currency;
-		$default_rate = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("rate");
-		$client_default = $currency["rate"];
-		$rate = bcdiv($client_default, $default_rate, 2);
-		$products = $cart_data["products"];
-		$new_session_products = [];
-		$nopos = empty($pos) ? true : false;
-		if (!empty($products)) {
-			$cart_products = [];
-			$total_pricing = 0;
-			$total_setup_pricing = 0;
-			foreach ($products as $k => $v) {
-				if (VIEW_TEMPLATE_WEBSITE === true || $nopos) {
-					$pos[] = $k;
-				}
-				$pid = $v["pid"];
-				$billingcycle = $v["billingcycle"];
-				$serverid = $v["serverid"];
-				$configoption = $v["configoptions"] ?? [];
-				$customfield = $v["customfield"] ?? [];
-				$qty = $v["qty"] ?? 1;
-				$os = $v["os"] ?? [];
-				$host = $v["host"] ?? "";
-				$password = $v["password"] ?? "";
-				$hostid = $v["hostid"] ?? 0;
-				$res = $this->checkProductToArr($pid, $billingcycle, $serverid, $configoption, $customfield, $currencyid, $qty, $os, $host, $password, $hostid);
-				if ($res["status"] == "error") {
-					continue;
-				}
-				$new_session_products[] = $res["data"];
-				$product_data = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
-				$is_zjmfapi = false;
-				if ($product_data["api_type"] == "zjmf_api" && $product_data["upstream_version"] > 0 && $product_data["upstream_price_type"] == "percent") {
-					$is_zjmfapi = true;
-				}
-				if ($product_data["api_type"] == "resource") {
-					$user_grade = resourceUserGradePercent($uid, $pid);
-					$shop = \App\Support\ThinkDbBridge::name("res_products")->field("b.id,b.name,b.img")->alias("a")->leftJoin("res_shop b", "a.shop_id=b.id")->where("a.productid", $pid)->find();
-					$cart_products["shop_id"] = $shop["id"];
-					$cart_products["shop_name"] = $shop["name"];
-					$cart_products["shop_logo"] = "/upload/common/resource/" . $shop["img"];
-				}
-				$cart_products["productid"] = $pid;
-				$cart_products["productsname"] = $product_data["name"];
-				$cart_products["api_type"] = $product_data["api_type"];
-				if (in_array($product_data["type"], array_keys(config("developer_app_product_type"))) && $product_data["p_uid"] > 0) {
-					$nav_group = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("c.id,c.fa_icon,c.groupname,a.id as hostid")->leftJoin("products b", "a.productid = b.id")->leftJoin("nav_group c", "c.id = b.groupid")->where("a.id", $hostid)->find();
-					$cart_products["groupn"] = $nav_group;
-				} else {
-					$nav_group = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $product_data["groupid"])->find();
-					$nav_group["hostid"] = 0;
-					$cart_products["groupn"] = $nav_group;
-				}
-				if (!empty($v["serverid"])) {
-					$serverid = $v["serverid"];
-					$server_data = \App\Support\ThinkDbBridge::name("servers")->field("name")->where("id", $serverid)->find();
-					$cart_products["serverid"] = $serverid;
-					$cart_products["servername"] = $server_data["name"];
-				}
-				$billingcycle = $v["billingcycle"];
-				$pay_ontrial_cycle = json_decode($res["data"]["pay_type"], true);
-				$cart_products["pay_ontrial_cycle"] = $pay_ontrial_cycle["pay_ontrial_cycle"];
-				$cart_products["pay_ontrial_cycle_type"] = $pay_ontrial_cycle["pay_ontrial_cycle_type"] ?: "day";
-				$cart_products["product_type"] = $product_data["type"];
-				$rule = \App\Support\ThinkDbBridge::name("products")->field("host,password,is_truename")->where("id", $pid)->find();
-				$cart_products["host_show"] = json_decode($rule["host"], true)["show"] ?? 0;
-				$cart_products["password_show"] = json_decode($rule["password"], true)["show"] ?? 0;
-				$cart_products["is_truename"] = $rule["is_truename"];
-				$cart_products["host"] = $res["data"]["host"] ?? "";
-				$cart_products["password"] = $res["data"]["password"] ?? "";
-				$cart_products["allow_qty"] = $res["data"]["allow_qty"] ?? 0;
-				$cart_products["os_name"] = array_values($os)[0] ?? "";
-				$cart_products["billingcycle"] = $billingcycle;
-				$cart_products["qty"] = $qty;
-				$cart_products["billingcycle_desc"] = config("billing_cycle_unit")[$billingcycle];
-				if ($billingcycle != "free") {
-					$pricing_field = config("price_type")[$billingcycle];
-					$itself_field = $pricing_field[0];
-					$setupfee_field = $pricing_field[1];
-					$pricing_field_str = implode(",", $pricing_field);
-					$prodcut_pricing_data = $this->getProductPricing($pid, $pricing_field_str ?? "", $currencyid);
-					$product_pricing = $prodcut_pricing_data[$itself_field] > 0 ? $prodcut_pricing_data[$itself_field] : 0;
-					$product_setup_pricing = $prodcut_pricing_data[$setupfee_field] > 0 ? $prodcut_pricing_data[$setupfee_field] : 0;
-				} else {
-					$product_pricing = 0;
-					$product_setup_pricing = 0;
-				}
-				$configoptions = $res["data"]["configoptions"];
-				$configoptions_showarr = [];
-				$configoptions_sale_arr = [];
-				$config_total_pricing = 0.0;
-				$config_setup_total_pricing = 0.0;
-				if (!empty($configoptions)) {
-					$config_ids = array_keys($configoptions);
-					$config_data = \App\Support\ThinkDbBridge::name("product_config_options")->whereIn("id", $config_ids)->order("order", "asc")->select()->toArray();
-					foreach ($config_data as $j => $vvv) {
-						$is_discount = $vvv["is_discount"];
-						$config_id = $vvv["id"];
-						$option_name = $vvv["option_name"];
-						$option_type = $vvv["option_type"];
-						$option_sub = $configoptions[$config_id];
-						if (judgeQuantity($option_type)) {
-							$option_sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->where("qty_minimum", "<=", $option_sub)->where("qty_maximum", ">=", $option_sub)->find();
-						} else {
-							$option_sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $option_sub)->find();
-						}
-						$option_sub_id = $option_sub_data["id"];
-						$sub_option_name = $option_sub_data["option_name"];
-						if ($billingcycle != "free" && $vvv["hidden"] != 1) {
-							$option_sub_pricing = $this->getConfigoptionsPricing($option_sub_id, $pricing_field_str, $currencyid);
-							$sub_pricing = $option_sub_pricing[$itself_field] > 0 ? $option_sub_pricing[$itself_field] : 0;
-							$sub_setup_pricing = $option_sub_pricing[$setupfee_field] > 0 ? $option_sub_pricing[$setupfee_field] : 0;
-						} else {
-							$sub_pricing = 0;
-							$sub_setup_pricing = 0;
-						}
-						$config_str = explode("|", $option_name)[1] ? explode("|", $option_name)[1] : $option_name;
-						$sub_option_name = explode("|", $sub_option_name)[1] ? explode("|", $sub_option_name)[1] : $sub_option_name;
-						$sub_option_name = str_replace("^", " ", $sub_option_name);
-						if (judgeQuantity($option_type)) {
-							if ($sub_pricing >= 0 && $vvv["hidden"] != 1) {
-								if (judgeQuantityStage($option_type)) {
-									$sum = quantityStagePrice($config_id, $currencyid, $option_sub, $billingcycle);
-									$sub_pricing = $sum[0];
-									$sub_setup_pricing = $sum[1];
-									$config_total_pricing += $sub_pricing;
-									$config_setup_total_pricing += $sub_setup_pricing;
-								} else {
-									$config_total_pricing += $sub_pricing * $option_sub;
-									if ($option_sub == 0) {
-										$sub_pricing = 0;
-										$sub_setup_pricing = 0;
-									} else {
-										$sub_pricing = $sub_pricing * $option_sub;
-									}
-									$config_setup_total_pricing += $sub_setup_pricing;
-								}
-							}
-							$configoptions_showarr[$config_str]["value"] = $option_sub . configoptionsUnit($option_type);
-						} else {
-							if ($sub_pricing >= 0) {
-								$config_total_pricing += $sub_pricing;
-								$config_setup_total_pricing += $sub_setup_pricing;
-							} else {
-								$config_total_pricing += 0;
-								$config_setup_total_pricing += 0;
-							}
-							$configoptions_showarr[$config_str]["value"] = $sub_option_name;
-						}
-						$configoptions_showarr[$config_str]["option_type"] = $option_type;
-						$configoptions_showarr[$config_str]["hidden"] = $vvv["hidden"];
-						$sale_arr = [];
-						if ($is_zjmfapi) {
-							$sub_pricing = bcmul($sub_pricing, $product_data["upstream_price_value"], 2) / 100;
-							$sub_setup_pricing = bcmul($sub_setup_pricing, $product_data["upstream_price_value"], 2) / 100;
-						}
-						if ($product_data["api_type"] == "resource") {
-							$sub_pricing = bcmul($sub_pricing, $user_grade, 2) / 100;
-							$sub_setup_pricing = bcmul($sub_setup_pricing, $user_grade, 2) / 100;
-						}
-						$sale_arr["config_base_sale"] = bcadd($sub_pricing, $sub_setup_pricing, 2);
-						$sale_arr["config_base_sale_setupfee"] = $sub_setup_pricing;
-						$sale_arr["is_discount"] = $is_discount;
-						$sale_arr["id"] = $config_id;
-						$sale_arr["is_rebate"] = $vvv["is_rebate"];
-						$sale_arr["config_sale"] = bcadd($sub_pricing, $sub_setup_pricing, 2);
-						$configoptions_sale_arr[] = $sale_arr;
-					}
-				}
-				foreach ($configoptions_showarr as $kkkk => $vvvv) {
-					if ($vvvv["hidden"] == 1) {
-						unset($configoptions_showarr[$kkkk]);
-					}
-				}
-				$cart_products["configoptions"] = $configoptions_showarr;
-				$cart_products["configoptions_base_sale"] = $configoptions_sale_arr;
-				if ($is_zjmfapi) {
-					$product_pricing = bcmul($product_pricing, $product_data["upstream_price_value"], 2) / 100;
-					$config_total_pricing = bcmul($config_total_pricing, $product_data["upstream_price_value"], 2) / 100;
-					$product_setup_pricing = bcmul($product_setup_pricing, $product_data["upstream_price_value"], 2) / 100;
-					$config_setup_total_pricing = bcmul($config_setup_total_pricing, $product_data["upstream_price_value"], 2) / 100;
-				}
-				if ($product_data["api_type"] == "resource") {
-					$product_pricing = bcmul($product_pricing, $user_grade, 2) / 100;
-					$config_total_pricing = bcmul($config_total_pricing, $user_grade, 2) / 100;
-					$product_setup_pricing = bcmul($product_setup_pricing, $user_grade, 2) / 100;
-					$config_setup_total_pricing = bcmul($config_setup_total_pricing, $user_grade, 2) / 100;
-				}
-				$cart_products["product_base_sale"] = bcadd($product_pricing, $product_setup_pricing, 2);
-				$cart_products["product_base_sale_setupfee"] = $product_setup_pricing;
-				$pricing = bcadd($product_pricing, $config_total_pricing, 2);
-				$setup_pricing = bcadd($product_setup_pricing, $config_setup_total_pricing, 2);
-				$cart_products["product_pricing"] = bcadd($pricing, $setup_pricing, 2);
-				$cart_products["total_sale"] = bcadd($pricing, $setup_pricing, 2);
-				$cart_products["product_sale"] = bcadd($product_pricing, $product_setup_pricing, 2);
-				$cart_products["total_sale_setupfee"] = $setup_pricing;
-				$cart_products["pricing"] = floatval(sprintf("%.2f", $pricing * $rate));
-				$cart_products["setup_pricing"] = floatval(sprintf("%.2f", $setup_pricing * $rate));
-				if (in_array($k, $pos)) {
-					$total_pricing += bcmul($pricing, $qty, 2);
-					$total_setup_pricing += bcmul($setup_pricing, $qty, 2);
-				}
-				if ($hostid > 0) {
-					$product = \App\Support\ThinkDbBridge::name("products")->field("id,professional_discount")->where("id", $pid)->where("p_uid", ">", 0)->find();
-					$activity = \App\Support\ThinkDbBridge::name("app_activity_rel")->alias("a")->field("a.id,b.object,b.discount")->leftJoin("app_activity b", "b.id=a.activity_id")->where("b.start_time", "<=", time())->where("b.end_time", ">=", time())->where("a.pid", $pid)->find();
-					$auth = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.config_option2")->leftJoin("products b", "b.id=a.productid")->where("a.id", $hostid)->find();
-					$cart_products["discount_pricing"] = $pricing;
-					$cart_products["discount_amount"] = 0.0;
-					if (!empty($auth) && $auth["config_option2"] == "professional") {
-						if (!empty($activity)) {
-							$cart_products["discount_pricing"] = in_array($activity["object"], [0, 1]) ? round($cart_products["discount_pricing"] * (100 - $activity["discount"]) / 100, 2) : $cart_products["discount_pricing"];
-						}
-						$cart_products["discount_pricing"] = round($cart_products["discount_pricing"] * (100 - $product["professional_discount"]) / 100, 2);
-						$cart_products["discount_amount"] = bcsub($pricing, $cart_products["discount_pricing"], 2);
-					} else {
-						if (!empty($activity)) {
-							$cart_products["discount_pricing"] = in_array($activity["object"], [0, 2]) ? round($cart_products["discount_pricing"] * (100 - $activity["discount"]) / 100, 2) : $cart_products["discount_pricing"];
-							$cart_products["discount_amount"] = bcsub($pricing, $cart_products["discount_pricing"], 2);
-						}
-					}
-				}
-				$pagedata["cart_products"][] = $cart_products;
-			}
-			$total = $total_pricing + $total_setup_pricing;
-			$total_sale = $this->getSaleData($uid, $pos, $pagedata["cart_products"]);
-			$pagedata["saleproducts"] = bcsub($total, $total_sale, 2);
-			$subtotal = bcsub(round($total_sale, 2), 0, 2);
-			if (isset($cart_data["promo"])) {
-				$promo = $cart_data["promo"];
-				$use_promo_data = [];
-				foreach ($pagedata["cart_products"] as $kk => $vv) {
-					$use_promo_data[] = ["productid" => $vv["productid"], "billingcycle" => $vv["billingcycle"], "pricing" => $vv["pricing"], "setup_pricing" => $vv["setup_pricing"], "qty" => $vv["qty"], "product_sale" => $vv["product_sale"], "configoptions_base_sale" => $vv["configoptions_base_sale"], "total_sale" => $vv["total_sale"], "total_sale_setupfee" => $vv["total_sale_setupfee"]];
-				}
-				$res = $this->checkPromoCode($promo);
-				if ($res == 1) {
-					$promo_price_data = $this->handlePromoPrice($use_promo_data, $promo, $currency_prefix, $currency_suffix, $pos);
-					if ($promo_price_data["status"] == "success") {
-						$pagedata["promo"] = $promo_price_data["data"];
-						$subtotal = $subtotal - $promo_price_data["data"]["promo_price"];
-					} elseif ($promo_price_data["status"] == "error") {
-						$pagedata["promo_error_desc"] = $promo_price_data["msg"];
-					} else {
-						$pagedata["promo_waring_desc"] = $promo_price_data["msg"];
-					}
-				} else {
-					$cart_data["promo"] = "";
-					$pagedata["promo_error_desc"] = $res;
-				}
-			}
-			foreach ($pagedata["cart_products"] as &$m) {
-				$m["pricing"] = bcsub(bcmul($m["pricing"], $m["qty"]), 0, 2);
-				$m["setup_pricing"] = bcsub(bcmul($m["setup_pricing"], $m["qty"]), 0, 2);
-				if ($m["api_type"] != "resource") {
-					unset($m["configoptions"]);
-					unset($m["configoptions_base_sale"]);
-					unset($m["total_sale"]);
-					unset($m["total_sale_setupfee"]);
-				}
-				if ($m["_sale_price"] < 0) {
-					$m["_sale_price"] = 0;
-				}
-			}
-			$subtotal = $subtotal < 0 ? number_format(0, 2) : bcsub($subtotal, 0, 2);
-			$pagedata["total_price"] = $subtotal;
-			$pagedata["total_desc"] = $currency_prefix . sprintf("%.2f", $subtotal) . $currency_suffix;
-			$cart_data["products"] = $new_session_products;
-			$this->cart_data = $cart_data;
-			$this->save();
-			return $pagedata;
-		} else {
-			$pagedata["cart_products"] = [];
-			$pagedata["total_desc"] = $currency_prefix . "0.00" . $currency_suffix;
-			return $pagedata;
-		}
+		return $this->quoteCartPage($currency, $pos, false);
 	}
+
 	public function getShopPageDataOpenAPI($currency = 0, $pos = [])
 	{
-		$cart_data = $this->cart_data;
-		$uid = $this->uid;
-		if ($currency) {
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currency)->find();
-		} else {
-			$currency = getUserCurrency($uid);
+		return $this->quoteCartPage($currency, $pos, true);
+	}
+
+	private function quoteCartPage($currency, array $positions, bool $openApi): array
+	{
+		$currency = $this->uid <= 0 && $currency
+			? ThinkDbBridge::name("currencies")->where("id", $currency)->find()
+			: getUserCurrency($this->uid);
+		$currencyId = (int) ($currency["id"] ?? 0);
+		$prefix = $currency["prefix"] ?? "";
+		$suffix = $currency["suffix"] ?? "";
+		$page = ["currency" => $currency, "cart_products" => []];
+		$items = $this->cart_data["products"] ?? [];
+		if (empty($items) || $currencyId === 0) {
+			return $page + ($openApi ? ["total_price" => "0.00"] : ["total_desc" => $prefix."0.00".$suffix]);
 		}
-		$currencyid = $currency["id"];
-		$currency_prefix = $currency["prefix"];
-		$currency_suffix = $currency["suffix"];
-		$pagedata = [];
-		$pagedata["currency"] = $currency;
-		$default_rate = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("rate");
-		$client_default = $currency["rate"];
-		$rate = bcdiv($client_default, $default_rate, 2);
-		$products = $cart_data["products"];
-		$new_session_products = [];
-		$nopos = empty($pos) ? true : false;
-		if (!empty($products)) {
-			$cart_products = [];
-			$total_pricing = 0;
-			$total_setup_pricing = 0;
-			foreach ($products as $k => $v) {
-				if (VIEW_TEMPLATE_WEBSITE === true || $nopos) {
-					$pos[] = $k;
-				}
-				$pid = $v["pid"];
-				$billingcycle = $v["billingcycle"];
-				$serverid = $v["serverid"];
-				$configoption = $v["configoptions"] ?? [];
-				$customfield = $v["customfield"] ?? [];
-				$qty = $v["qty"] ?? 1;
-				$os = $v["os"] ?? [];
-				$host = $v["host"] ?? "";
-				$password = $v["password"] ?? "";
-				$hostid = $v["hostid"] ?? 0;
-				$res = $this->checkProductToArr($pid, $billingcycle, $serverid, $configoption, $customfield, $currencyid, $qty, $os, $host, $password, $hostid);
-				if ($res["status"] == "error") {
+
+		$calculator = app(CheckoutLinePricing::class);
+		$priced = [];
+		foreach ($items as $position => $item) {
+			if (!is_array($item)) {
+				continue;
+			}
+			$quantity = CheckoutCartInput::positiveInteger($item["qty"] ?? 1);
+			if (!$quantity) {
+				continue;
+			}
+			$checked = $this->checkProductToArr(
+				$item["pid"] ?? 0, $item["billingcycle"] ?? "", $item["serverid"] ?? 0, $item["configoptions"] ?? [],
+				$item["customfield"] ?? [], $currencyId, $quantity, $item["os"] ?? [], $item["host"] ?? "",
+				$item["password"] ?? "", $item["hostid"] ?? 0
+			);
+			if ($checked["status"] === "error") {
+				continue;
+			}
+			$item = $checked["data"];
+			$product = ThinkDbBridge::name("products")->where("id", $item["pid"])->find();
+			if (!$product) {
+				continue;
+			}
+			$prices = $item["billingcycle"] === "free" ? [] : ThinkDbBridge::name("pricing")->where("type", "product")
+				->where("currency", $currencyId)->where("relid", $item["pid"])->find();
+			if ($prices === null) {
+				continue;
+			}
+			$line = $calculator->calculate($product, $prices, $item["billingcycle"], $currencyId, $this->uid, $item["configoptions"], (int) $item["hostid"]);
+			$this->cart_data["products"][$position] = $item;
+			$priced[$position] = $line;
+			$page["cart_products"][$position] = $this->cartProductFields($item, $product, $line, $openApi);
+		}
+
+		$selected = CheckoutCartInput::selectPositions($this->cart_data["products"], $positions ?: array_keys($priced));
+		$selected = array_intersect_key($selected, $priced);
+		$code = $this->cart_data["promo"] ?? "";
+		$promo = app(CheckoutPricingCalculator::class)->resolveCartPromo($this->uid, ["products" => $selected, "promo" => $code], 0);
+		$total = $subtotal = $promoAmount = "0.00";
+		$once = false;
+		foreach ($selected as $position => $item) {
+			$line = $priced[$position];
+			$discount = $calculator->promotion($line, $promo, $item["pid"], $item["billingcycle"], $once);
+			$discountUnits = !empty($promo["one_time"]) ? 1 : $item["qty"];
+			$promoAmount = bcadd($promoAmount, bcmul($discount["amount"], $discountUnits, 2), 2);
+			$subtotal = bcadd($subtotal, bcmul($line["sale_total"], $item["qty"], 2), 2);
+			$total = bcadd($total, bcmul($line["total"], $item["qty"], 2), 2);
+		}
+		$page["saleproducts"] = bcsub($total, $subtotal, 2);
+		$page["total_price"] = bcsub($subtotal, $promoAmount, 2);
+		if (!$openApi) {
+			$page["total_desc"] = $prefix.$page["total_price"].$suffix;
+		}
+		if ($promoAmount > 0) {
+			$page["promo"] = $this->cartPromotionFields($promo, $promoAmount, $prefix, $suffix, $openApi);
+		} elseif (!$openApi && $code !== "") {
+			$error = $this->checkPromoCode($code);
+			$page["promo_error_desc"] = $error == 1 ? "当前购物车产品没有可使用优惠码的产品" : $error;
+		}
+
+		return $page;
+	}
+
+	private function cartProductFields(array $item, array $product, array $line, bool $openApi): array
+	{
+		$pid = $product["id"];
+		$hostId = (int) $item["hostid"];
+		$payType = json_decode((string) $product["pay_type"], true) ?? [];
+		$host = json_decode((string) $product["host"], true) ?? [];
+		$password = json_decode((string) $product["password"], true) ?? [];
+		$cycle = $item["billingcycle"];
+		$base = $line["base"];
+		$qty = $item["qty"];
+		$rule = $line["rule"];
+		$row = [
+			"productid" => $pid, "productsname" => $product["name"], "api_type" => $product["api_type"],
+			"pay_ontrial_cycle" => $payType["pay_ontrial_cycle"] ?? null,
+			"pay_ontrial_cycle_type" => ($payType["pay_ontrial_cycle_type"] ?? "") ?: "day",
+			"product_type" => $product["type"], "host_show" => $host["show"] ?? 0, "password_show" => $password["show"] ?? 0,
+			"is_truename" => $product["is_truename"], "host" => $item["host"], "password" => $item["password"],
+			"allow_qty" => $item["allow_qty"] ?? 0, "os_name" => array_values($item["os"] ?? [])[0] ?? "",
+			"billingcycle" => $cycle, "qty" => $qty, "billingcycle_desc" => config("billing_cycle_unit")[$cycle] ?? "",
+			"configoptions" => [], "configoptions_base_sale" => [],
+			"product_base_sale" => bcadd($base["cycle"], $base["setup"], 2), "product_base_sale_setupfee" => $base["setup"],
+			"product_sale" => bcadd($base["sale_cycle"], $base["sale_setup"], 2), "product_sale_setupfee" => $base["sale_setup"],
+			"product_pricing" => $line["total"], "total_sale" => $line["sale_total"], "total_sale_setupfee" => $line["sale_setup"],
+			"pricing" => bcmul($line["sale_cycle"], $qty, 2), "setup_pricing" => bcmul($line["sale_setup"], $qty, 2),
+			"saleproducts" => bcmul(bcsub($line["total"], $line["sale_total"], 2), $qty, 2),
+		];
+		if ($rule) {
+			$row["type"] = ["type" => $rule["type"], "bates" => $rule["bates"]];
+			if ($rule["type"] == 1) {
+				$row["type"]["bates"] = $openApi ? bcadd($rule["bates"], 0, 2) : $rule["bates"] / 10;
+			}
+			$row["_sale_price"] = $line["sale_total"];
+		}
+		if (!empty($item["serverid"])) {
+			$row["serverid"] = $item["serverid"];
+			$row["servername"] = ThinkDbBridge::name("servers")->where("id", $item["serverid"])->value("name");
+		}
+		$group = ThinkDbBridge::name("nav_group")->where("id", $product["groupid"] ?? 0)->find() ?? [];
+		$group["hostid"] = 0;
+		if ($hostId > 0 && !empty($product["p_uid"])) {
+			$group = ThinkDbBridge::name("host")->alias("a")->field("c.id,c.fa_icon,c.groupname,a.id as hostid")
+				->leftJoin("products b", "a.productid = b.id")->leftJoin("nav_group c", "c.id = b.groupid")
+				->where("a.id", $hostId)->where("a.uid", $this->uid)->find() ?? $group;
+			$row["discount_pricing"] = $line["cycle"];
+			$row["discount_amount"] = $line["developer_discount"];
+		}
+		$row["groupn"] = $group;
+
+		$resource = $product["api_type"] === "resource";
+		if ($resource) {
+			$shop = ThinkDbBridge::name("res_products")->alias("a")->field("b.id,b.name,b.img")
+				->leftJoin("res_shop b", "a.shop_id = b.id")->where("a.productid", $pid)->find();
+			$row["shop_id"] = $shop["id"] ?? null;
+			$row["shop_name"] = $shop["name"] ?? null;
+			$row["shop_logo"] = "/upload/common/resource/".($shop["img"] ?? "");
+			foreach ($line["options"] as $option) {
+				if (!$option["sub_id"]) {
 					continue;
 				}
-				$new_session_products[] = $res["data"];
-				$product_data = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
-				$is_zjmfapi = false;
-				if ($product_data["api_type"] == "zjmf_api" && $product_data["upstream_version"] > 0 && $product_data["upstream_price_type"] == "percent") {
-					$is_zjmfapi = true;
+				$name = explode("|", $option["option_name"], 2);
+				$sub = explode("|", $option["sub_name"], 2);
+				if (!$option["hidden"]) {
+					$row["configoptions"][($name[1] ?? "") ?: $name[0]] = [
+						"value" => judgeQuantity($option["type"]) ? $option["quantity"].configoptionsUnit($option["type"]) : str_replace("^", " ", ($sub[1] ?? "") ?: $sub[0]),
+						"option_type" => $option["type"], "hidden" => $option["hidden"],
+					];
 				}
-				if ($product_data["api_type"] == "resource") {
-					$user_grade = resourceUserGradePercent($uid, $pid);
-					$shop = \App\Support\ThinkDbBridge::name("res_products")->field("b.id,b.name,b.img")->alias("a")->leftJoin("res_shop b", "a.shop_id=b.id")->where("a.productid", $pid)->find();
-					$cart_products["shop_id"] = $shop["id"];
-					$cart_products["shop_name"] = $shop["name"];
-					$cart_products["shop_logo"] = "/upload/common/resource/" . $shop["img"];
-				}
-				$cart_products["productid"] = $pid;
-				$cart_products["productsname"] = $product_data["name"];
-				$cart_products["api_type"] = $product_data["api_type"];
-				if (in_array($product_data["type"], array_keys(config("developer_app_product_type"))) && $product_data["p_uid"] > 0) {
-					$nav_group = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("c.id,c.fa_icon,c.groupname,a.id as hostid")->leftJoin("products b", "a.productid = b.id")->leftJoin("nav_group c", "c.id = b.groupid")->where("a.id", $hostid)->find();
-					$cart_products["groupn"] = $nav_group;
-				} else {
-					$nav_group = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $product_data["groupid"])->find();
-					$nav_group["hostid"] = 0;
-					$cart_products["groupn"] = $nav_group;
-				}
-				if (!empty($v["serverid"])) {
-					$serverid = $v["serverid"];
-					$server_data = \App\Support\ThinkDbBridge::name("servers")->field("name")->where("id", $serverid)->find();
-					$cart_products["serverid"] = $serverid;
-					$cart_products["servername"] = $server_data["name"];
-				}
-				$billingcycle = $v["billingcycle"];
-				$pay_ontrial_cycle = json_decode($res["data"]["pay_type"], true);
-				$cart_products["pay_ontrial_cycle"] = $pay_ontrial_cycle["pay_ontrial_cycle"];
-				$cart_products["pay_ontrial_cycle_type"] = $pay_ontrial_cycle["pay_ontrial_cycle_type"] ?: "day";
-				$cart_products["product_type"] = $product_data["type"];
-				$rule = \App\Support\ThinkDbBridge::name("products")->field("host,password,is_truename")->where("id", $pid)->find();
-				$cart_products["host_show"] = json_decode($rule["host"], true)["show"] ?? 0;
-				$cart_products["password_show"] = json_decode($rule["password"], true)["show"] ?? 0;
-				$cart_products["is_truename"] = $rule["is_truename"];
-				$cart_products["host"] = $res["data"]["host"] ?? "";
-				$cart_products["password"] = $res["data"]["password"] ?? "";
-				$cart_products["allow_qty"] = $res["data"]["allow_qty"] ?? 0;
-				$cart_products["os_name"] = array_values($os)[0] ?? "";
-				$cart_products["billingcycle"] = $billingcycle;
-				$cart_products["qty"] = $qty;
-				$cart_products["billingcycle_desc"] = config("billing_cycle_unit")[$billingcycle];
-				if ($billingcycle != "free") {
-					$pricing_field = config("price_type")[$billingcycle];
-					$itself_field = $pricing_field[0];
-					$setupfee_field = $pricing_field[1];
-					$pricing_field_str = implode(",", $pricing_field);
-					$prodcut_pricing_data = $this->getProductPricing($pid, $pricing_field_str ?? "", $currencyid);
-					$product_pricing = $prodcut_pricing_data[$itself_field] > 0 ? $prodcut_pricing_data[$itself_field] : 0;
-					$product_setup_pricing = $prodcut_pricing_data[$setupfee_field] > 0 ? $prodcut_pricing_data[$setupfee_field] : 0;
-				} else {
-					$product_pricing = 0;
-					$product_setup_pricing = 0;
-				}
-				$configoptions = $res["data"]["configoptions"];
-				$configoptions_showarr = [];
-				$configoptions_sale_arr = [];
-				$config_total_pricing = 0.0;
-				$config_setup_total_pricing = 0.0;
-				if (!empty($configoptions)) {
-					$config_ids = array_keys($configoptions);
-					$config_data = \App\Support\ThinkDbBridge::name("product_config_options")->whereIn("id", $config_ids)->order("order", "asc")->select()->toArray();
-					foreach ($config_data as $j => $vvv) {
-						$is_discount = $vvv["is_discount"];
-						$config_id = $vvv["id"];
-						$option_name = $vvv["option_name"];
-						$option_type = $vvv["option_type"];
-						$option_sub = $configoptions[$config_id];
-						if (judgeQuantity($option_type)) {
-							$option_sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->where("qty_minimum", "<=", $option_sub)->where("qty_maximum", ">=", $option_sub)->find();
-						} else {
-							$option_sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $option_sub)->find();
-						}
-						$option_sub_id = $option_sub_data["id"];
-						$sub_option_name = $option_sub_data["option_name"];
-						if ($billingcycle != "free" && $vvv["hidden"] != 1) {
-							$option_sub_pricing = $this->getConfigoptionsPricing($option_sub_id, $pricing_field_str, $currencyid);
-							$sub_pricing = $option_sub_pricing[$itself_field] > 0 ? $option_sub_pricing[$itself_field] : 0;
-							$sub_setup_pricing = $option_sub_pricing[$setupfee_field] > 0 ? $option_sub_pricing[$setupfee_field] : 0;
-						} else {
-							$sub_pricing = 0;
-							$sub_setup_pricing = 0;
-						}
-						$config_str = explode("|", $option_name)[1] ? explode("|", $option_name)[1] : $option_name;
-						$sub_option_name = explode("|", $sub_option_name)[1] ? explode("|", $sub_option_name)[1] : $sub_option_name;
-						$sub_option_name = str_replace("^", " ", $sub_option_name);
-						if (judgeQuantity($option_type)) {
-							if ($sub_pricing >= 0 && $vvv["hidden"] != 1) {
-								if (judgeQuantityStage($option_type)) {
-									$sum = quantityStagePrice($config_id, $currencyid, $option_sub, $billingcycle);
-									$sub_pricing = $sum[0];
-									$sub_setup_pricing = $sum[1];
-									$config_total_pricing += $sub_pricing;
-									$config_setup_total_pricing += $sub_setup_pricing;
-								} else {
-									$config_total_pricing += $sub_pricing * $option_sub;
-									if ($option_sub == 0) {
-										$sub_pricing = 0;
-										$sub_setup_pricing = 0;
-									} else {
-										$sub_pricing = $sub_pricing * $option_sub;
-									}
-									$config_setup_total_pricing += $sub_setup_pricing;
-								}
-							}
-							$configoptions_showarr[$config_str]["value"] = $option_sub . configoptionsUnit($option_type);
-						} else {
-							if ($sub_pricing >= 0) {
-								$config_total_pricing += $sub_pricing;
-								$config_setup_total_pricing += $sub_setup_pricing;
-							} else {
-								$config_total_pricing += 0;
-								$config_setup_total_pricing += 0;
-							}
-							$configoptions_showarr[$config_str]["value"] = $sub_option_name;
-						}
-						$configoptions_showarr[$config_str]["option_type"] = $option_type;
-						$configoptions_showarr[$config_str]["hidden"] = $vvv["hidden"];
-						$sale_arr = [];
-						if ($is_zjmfapi) {
-							$sub_pricing = bcmul($sub_pricing, $product_data["upstream_price_value"], 2) / 100;
-							$sub_setup_pricing = bcmul($sub_setup_pricing, $product_data["upstream_price_value"], 2) / 100;
-						}
-						if ($product_data["api_type"] == "resource") {
-							$sub_pricing = bcmul($sub_pricing, $user_grade, 2) / 100;
-							$sub_setup_pricing = bcmul($sub_setup_pricing, $user_grade, 2) / 100;
-						}
-						$sale_arr["config_base_sale"] = bcadd($sub_pricing, $sub_setup_pricing, 2);
-						$sale_arr["config_base_sale_setupfee"] = $sub_setup_pricing;
-						$sale_arr["is_discount"] = $is_discount;
-						$sale_arr["id"] = $config_id;
-						$sale_arr["is_rebate"] = $vvv["is_rebate"];
-						$sale_arr["config_sale"] = bcadd($sub_pricing, $sub_setup_pricing, 2);
-						$configoptions_sale_arr[] = $sale_arr;
-					}
-				}
-				foreach ($configoptions_showarr as $kkkk => $vvvv) {
-					if ($vvvv["hidden"] == 1) {
-						unset($configoptions_showarr[$kkkk]);
-					}
-				}
-				$cart_products["configoptions"] = $configoptions_showarr;
-				$cart_products["configoptions_base_sale"] = $configoptions_sale_arr;
-				if ($is_zjmfapi) {
-					$product_pricing = bcmul($product_pricing, $product_data["upstream_price_value"], 2) / 100;
-					$config_total_pricing = bcmul($config_total_pricing, $product_data["upstream_price_value"], 2) / 100;
-					$product_setup_pricing = bcmul($product_setup_pricing, $product_data["upstream_price_value"], 2) / 100;
-					$config_setup_total_pricing = bcmul($config_setup_total_pricing, $product_data["upstream_price_value"], 2) / 100;
-				}
-				if ($product_data["api_type"] == "resource") {
-					$product_pricing = bcmul($product_pricing, $user_grade, 2) / 100;
-					$config_total_pricing = bcmul($config_total_pricing, $user_grade, 2) / 100;
-					$product_setup_pricing = bcmul($product_setup_pricing, $user_grade, 2) / 100;
-					$config_setup_total_pricing = bcmul($config_setup_total_pricing, $user_grade, 2) / 100;
-				}
-				$cart_products["product_base_sale"] = bcadd($product_pricing, $product_setup_pricing, 2);
-				$cart_products["product_base_sale_setupfee"] = $product_setup_pricing;
-				$pricing = bcadd($product_pricing, $config_total_pricing, 2);
-				$setup_pricing = bcadd($product_setup_pricing, $config_setup_total_pricing, 2);
-				$cart_products["product_pricing"] = bcadd($pricing, $setup_pricing, 2);
-				$cart_products["total_sale"] = bcadd($pricing, $setup_pricing, 2);
-				$cart_products["product_sale"] = bcadd($product_pricing, $product_setup_pricing, 2);
-				$cart_products["total_sale_setupfee"] = $setup_pricing;
-				$cart_products["pricing"] = floatval(sprintf("%.2f", $pricing * $rate));
-				$cart_products["setup_pricing"] = floatval(sprintf("%.2f", $setup_pricing * $rate));
-				if (in_array($k, $pos)) {
-					$total_pricing += bcmul($pricing, $qty, 2);
-					$total_setup_pricing += bcmul($setup_pricing, $qty, 2);
-				}
-				if ($hostid > 0) {
-					$product = \App\Support\ThinkDbBridge::name("products")->field("id,professional_discount")->where("id", $pid)->where("p_uid", ">", 0)->find();
-					$activity = \App\Support\ThinkDbBridge::name("app_activity_rel")->alias("a")->field("a.id,b.object,b.discount")->leftJoin("app_activity b", "b.id=a.activity_id")->where("b.start_time", "<=", time())->where("b.end_time", ">=", time())->where("a.pid", $pid)->find();
-					$auth = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.config_option2")->leftJoin("products b", "b.id=a.productid")->where("a.id", $hostid)->find();
-					$cart_products["discount_pricing"] = $pricing;
-					$cart_products["discount_amount"] = 0.0;
-					if (!empty($auth) && $auth["config_option2"] == "professional") {
-						if (!empty($activity)) {
-							$cart_products["discount_pricing"] = in_array($activity["object"], [0, 1]) ? round($cart_products["discount_pricing"] * (100 - $activity["discount"]) / 100, 2) : $cart_products["discount_pricing"];
-						}
-						$cart_products["discount_pricing"] = round($cart_products["discount_pricing"] * (100 - $product["professional_discount"]) / 100, 2);
-						$cart_products["discount_amount"] = bcsub($pricing, $cart_products["discount_pricing"], 2);
-					} else {
-						if (!empty($activity)) {
-							$cart_products["discount_pricing"] = in_array($activity["object"], [0, 2]) ? round($cart_products["discount_pricing"] * (100 - $activity["discount"]) / 100, 2) : $cart_products["discount_pricing"];
-							$cart_products["discount_amount"] = bcsub($pricing, $cart_products["discount_pricing"], 2);
-						}
-					}
-				}
-				$pagedata["cart_products"][] = $cart_products;
+				$row["configoptions_base_sale"][] = [
+					"config_base_sale" => bcadd($option["cycle"], $option["setup"], 2), "config_base_sale_setupfee" => $option["setup"],
+					"is_discount" => $option["is_discount"], "id" => $option["id"], "is_rebate" => $option["is_rebate"],
+					"config_sale" => bcadd($option["sale_cycle"], $option["sale_setup"], 2), "config_sale_setupfee" => $option["sale_setup"],
+					"config_rebate_price" => $option["sale_cycle"], "config_rebate_setupfee" => $option["sale_setup"],
+				];
 			}
-			$total = $total_pricing + $total_setup_pricing;
-			$total_sale = $this->getSaleData($uid, $pos, $pagedata["cart_products"]);
-			$pagedata["saleproducts"] = bcsub($total, $total_sale, 2);
-			$subtotal = bcsub(round($total_sale, 2), 0, 2);
-			if (isset($cart_data["promo"])) {
-				$promo = $cart_data["promo"];
-				$use_promo_data = [];
-				foreach ($pagedata["cart_products"] as $kk => $vv) {
-					$use_promo_data[] = ["productid" => $vv["productid"], "billingcycle" => $vv["billingcycle"], "pricing" => $vv["pricing"], "setup_pricing" => $vv["setup_pricing"], "qty" => $vv["qty"], "product_sale" => $vv["product_sale"], "configoptions_base_sale" => $vv["configoptions_base_sale"], "total_sale" => $vv["total_sale"], "total_sale_setupfee" => $vv["total_sale_setupfee"]];
-				}
-				$res = $this->checkPromoCode($promo);
-				if ($res == 1) {
-					$promo_price_data = $this->handlePromoPrice($use_promo_data, $promo, $currency_prefix, $currency_suffix, $pos);
-					if ($promo_price_data["status"] == "success") {
-						$pagedata["promo"] = ["promo" => $promo_price_data["data"]["promo"], "promo_desc" => $promo_price_data["data"]["promo_desc_str"], "promo_price" => $promo_price_data["data"]["promo_price"]];
-						$subtotal = $subtotal - $promo_price_data["data"]["promo_price"];
-					}
-				}
-			}
-			foreach ($pagedata["cart_products"] as &$m) {
-				if (isset($m["type"]) && $m["type"]["type"] == 1) {
-					$m["type"]["bates"] = bcmul($m["type"]["bates"], 10, 2);
-				}
-				$m["pricing"] = bcsub(bcmul($m["pricing"], $m["qty"]), 0, 2);
-				$m["setup_pricing"] = bcsub(bcmul($m["setup_pricing"], $m["qty"]), 0, 2);
-				if ($m["api_type"] != "resource") {
-					unset($m["configoptions"]);
-					unset($m["configoptions_base_sale"]);
-					unset($m["total_sale"]);
-					unset($m["total_sale_setupfee"]);
-					unset($m["api_type"]);
-					unset($m["groupn"]);
-					unset($m["product_type"]);
-					unset($m["host_show"]);
-					unset($m["password_show"]);
-					unset($m["is_truename"]);
-					unset($m["os_name"]);
-					unset($m["billingcycle_desc"]);
-					unset($m["product_base_sale"]);
-					unset($m["product_base_sale_setupfee"]);
-					unset($m["_sale_price"]);
-					unset($m["product_sale"]);
-					unset($m["pricing"]);
-					unset($m["product_sale_setupfee"]);
-				}
-			}
-			$subtotal = $subtotal < 0 ? number_format(0, 2) : bcsub($subtotal, 0, 2);
-			$pagedata["total_price"] = $subtotal;
-			$cart_data["products"] = $new_session_products;
-			$this->cart_data = $cart_data;
-			$this->save();
-			return $pagedata;
 		} else {
-			$pagedata["cart_products"] = [];
-			$pagedata["total_price"] = number_format(0, 2);
-			return $pagedata;
+			$hidden = ["configoptions", "configoptions_base_sale", "total_sale", "total_sale_setupfee"];
+			if ($openApi) {
+				$hidden = array_merge($hidden, [
+					"api_type", "groupn", "product_type", "host_show", "password_show", "is_truename", "os_name",
+					"billingcycle_desc", "product_base_sale", "product_base_sale_setupfee", "_sale_price",
+					"product_sale", "pricing", "product_sale_setupfee",
+				]);
+			}
+			$row = array_diff_key($row, array_flip($hidden));
 		}
+
+		return $row;
 	}
-	private function getSaleData($uid, $pos, &$products)
+
+	private function cartPromotionFields(array $promo, string $amount, string $prefix, string $suffix, bool $openApi): array
 	{
-		$total_sale = 0;
-		if (empty($products)) {
-			return $total_sale;
+		$period = $promo["recurring"] ? "终身" : "一次性";
+		$value = $promo["value"];
+		$code = $promo["code"];
+		$price = $prefix.sprintf("%.2f", $value).$suffix;
+		[$description, $label] = match ($promo["type"]) {
+			"percent" => ["百分比 ".round(min(100, $value) / 10, 1)."折".$period, $code." 折扣: ".round(min(100, $value) / 10, 1)."折 ".$period],
+			"fixed" => [$price.$period, $code." ".$value." 减免 ".$period],
+			"override" => [$price.$period, $code." ".$value." 覆盖价格 ".$period],
+			"free" => ["免设定费 ".$period, $code." 免费 ".$period],
+		};
+		$price = $promo["type"] === "percent" ? $amount : (float) $amount;
+		if ($openApi) {
+			return ["promo" => $code, "promo_desc" => $label, "promo_price" => $price];
 		}
-		foreach ($products as $k5 => &$v5) {
-			$product_pricing = $v5["product_pricing"];
-			$product_total_sale = 0;
-			$product_total_sale_setupfee = 0;
-			$product_total_rebate_price = 0;
-			$product_total_rebate_setupfee = 0;
-			$edition = getEdition();
-			$pid = $v5["productid"];
-			$flag = getSaleProductUser($pid, $uid);
-			if ($flag["type"] == 1) {
-				$bates = $flag["bates"];
-				$v5["product_sale"] = bcmul($bates / 100, $v5["product_base_sale"], 20);
-				$v5["product_sale_setupfee"] = bcmul($bates / 100, $v5["product_base_sale_setupfee"], 20);
-				$v5["type"] = ["type" => $flag["type"], "bates" => $bates / 10];
-				$pro_price = $v5["product_pricing"];
-				$configoptions_base_sale_1 = $v5["configoptions_base_sale"];
-				$orgin = 0;
-				foreach ($configoptions_base_sale_1 as $vv) {
-					if ($vv["is_rebate"] == 0) {
-						$pro_price -= $vv["config_base_sale"];
-						$orgin += $vv["config_base_sale"];
-					}
-				}
-				$v5["_sale_price"] = bcadd(bcmul($bates / 100, $pro_price, 2), $orgin, 2);
-			} elseif ($flag["type"] == 2) {
-				$bates = $flag["bates"];
-				$v5["product_sale"] = $v5["product_base_sale"] / $v5["product_pricing"] * ($v5["product_pricing"] - $bates);
-				$v5["product_sale_setupfee"] = $v5["product_base_sale_setupfee"] / $v5["product_pricing"] * ($v5["product_pricing"] - $bates);
-				$v5["type"] = ["type" => $flag["type"], "bates" => $bates];
-				$pro_price = $v5["product_pricing"];
-				$configoptions_base_sale_1 = $v5["configoptions_base_sale"];
-				$orgin = 0;
-				foreach ($configoptions_base_sale_1 as $vv) {
-					if ($vv["is_rebate"] == 0) {
-						$pro_price -= $vv["config_base_sale"];
-						$orgin += $vv["config_base_sale"];
-					}
-					$v5["_sale_price"] = bcadd(bcsub($pro_price, $bates, 2), $orgin, 2);
-				}
-			} else {
-				$v5["product_sale"] = $v5["product_base_sale"];
-				$v5["product_sale_setupfee"] = $v5["product_base_sale_setupfee"];
-			}
-			$v5["product_sale"] = $v5["product_sale"] > 0 ? $v5["product_sale"] : 0;
-			$v5["product_sale_setupfee"] = $v5["product_sale_setupfee"] > 0 ? $v5["product_sale_setupfee"] : 0;
-			if (in_array($k5, $pos)) {
-				$total_sale += $v5["product_sale"] * $v5["qty"];
-			}
-			$product_total_rebate_price += $v5["product_sale"] - $v5["product_sale_setupfee"];
-			$product_total_rebate_setupfee += $v5["product_sale_setupfee"];
-			$configoptions_base_sale = $v5["configoptions_base_sale"];
-			foreach ($configoptions_base_sale as &$v6) {
-				$v6["config_rebate_price"] = 0;
-				$v6["config_rebate_setupfee"] = 0;
-				if ($v6["is_rebate"] || !$edition) {
-					if ($flag["type"] == 1) {
-						$bates = $flag["bates"];
-						$v6["config_sale"] = bcmul($bates / 100, $v6["config_base_sale"], 20);
-						$v6["config_sale_setupfee"] = bcmul($bates / 100, $v6["config_base_sale_setupfee"], 20);
-						$v6["config_rebate_price"] = bcmul($bates / 100, $v6["config_base_sale"] - $v6["config_base_sale_setupfee"], 20);
-						$v6["config_rebate_setupfee"] = bcmul($bates / 100, $v6["config_base_sale_setupfee"], 20);
-					} else {
-						$bates = $flag["bates"];
-						$v6["config_sale"] = $v6["config_base_sale"] / $v5["product_pricing"] * ($v5["product_pricing"] - $bates);
-						$v6["config_sale_setupfee"] = $v6["config_base_sale_setupfee"] / $v5["product_pricing"] * ($v5["product_pricing"] - $bates);
-						$v6["config_rebate_price"] = ($v6["config_base_sale"] - $v6["config_base_sale_setupfee"]) / $v5["product_pricing"] * ($v5["product_pricing"] - $bates);
-						$v6["config_rebate_setupfee"] = $v6["config_base_sale_setupfee"] / $v5["product_pricing"] * ($v5["product_pricing"] - $bates);
-					}
-				} else {
-					$v6["config_rebate_price"] = $v6["config_base_sale"] - $v6["config_base_sale_setupfee"];
-					$v6["config_rebate_setupfee"] = $v6["config_base_sale_setupfee"];
-				}
-				$v6["config_rebate_price"] = $v6["config_rebate_price"] > 0 ? $v6["config_rebate_price"] : 0;
-				$v6["config_rebate_setupfee"] = $v6["config_rebate_setupfee"] > 0 ? $v6["config_rebate_setupfee"] : 0;
-				if (in_array($k5, $pos)) {
-					$total_sale += bcadd($v6["config_rebate_price"], $v6["config_rebate_setupfee"], 20) * $v5["qty"];
-				}
-				$product_total_rebate_price += $v6["config_rebate_price"];
-				$product_total_rebate_setupfee += $v6["config_rebate_setupfee"];
-			}
-			$v5["configoptions_base_sale"] = $configoptions_base_sale;
-			$v5["total_sale"] = $product_total_rebate_price + $product_total_rebate_setupfee;
-			$v5["total_sale_setupfee"] = $product_total_rebate_setupfee;
-			$v5["saleproducts"] = bcmul(bcsub($v5["product_pricing"], $v5["total_sale"], 2), $v5["qty"], 2);
-			$v5["pricing"] = bcsub($product_total_rebate_price, 0, 2);
-			$v5["setup_pricing"] = bcsub($product_total_rebate_setupfee, 0, 2);
-		}
-		return $total_sale;
-	}
-	private function handlePromoPrice($use_promo_data, $promo, $currency_prefix, $currency_suffix, $pos = [], $flag_promo = false)
-	{
-		$uid = $this->uid;
-		$promo_data = \App\Support\ThinkDbBridge::name("promo_code")->where("code", $promo)->find();
-		$promo_flag = true;
-		$now_pid = array_column($use_promo_data, "productid");
-		if (!empty($promo_data["requires"])) {
-			$need_pid = explode(",", $promo_data["requires"]);
-			if (!empty($promo_data["requires_exist"]) && !empty($uid)) {
-				$has_products = \App\Support\ThinkDbBridge::name("host")->field("productid")->where("uid", $uid)->where("domainstatus", "Active")->select()->toArray();
-				$has_products = array_column($has_products, "productid") ?: [];
-				$now_pid = array_merge($now_pid, $has_products);
-			}
-			$intersect = array_filter(array_intersect($need_pid, $now_pid));
-			if (empty($intersect)) {
-				$promo_error = "不满足使用该优惠码条件，需要其他产品同时购买时生效";
-				$promo_flag = false;
-			}
-		}
-		if ($promo_flag) {
-			if (!empty($promo_data["appliesto"])) {
-				$appliesto_pidarr = explode(",", $promo_data["appliesto"]);
-				foreach ($use_promo_data as $kk => $vv) {
-					if (!in_array($vv["productid"], $appliesto_pidarr)) {
-						unset($use_promo_data[$kk]);
-					}
-				}
-				if (empty($use_promo_data)) {
-					$promo_error = "当前购物车产品没有可使用优惠码的产品";
-					$promo_flag = false;
-				}
-			}
-		}
-		if ($promo_flag) {
-			if ($promo_data["is_discount"] == 0) {
-				foreach ($use_promo_data as $kk => $vv) {
-					$flag = getSaleProductUser($vv["productid"], $uid);
-					if ($flag) {
-						unset($use_promo_data[$kk]);
-					}
-				}
-				if (empty($use_promo_data)) {
-					$promo_error = "当前购物车产品优惠码不满足使用条件(不能与折扣同时使用)";
-					$promo_flag = false;
-				}
-			}
-		}
-		if ($promo_flag) {
-			if (!empty($promo_data["cycles"])) {
-				$promo_allow_cycle = explode(",", $promo_data["cycles"]);
-				foreach ($use_promo_data as $kk => $vv) {
-					if (!in_array($vv["billingcycle"], $promo_allow_cycle)) {
-						unset($use_promo_data[$kk]);
-					}
-				}
-				if (empty($use_promo_data)) {
-					$promo_error = "当前购物车产品周期不满足优惠码使用条件";
-					$promo_flag = false;
-				}
-			}
-		}
-		if ($promo_flag) {
-			if ($promo_data["one_time"]) {
-				$promo_produts_new = [];
-				$promo_produts_new[0] = current($use_promo_data);
-				$promo_produts_new[0]["qty"] = 1;
-				$use_promo_data = $promo_produts_new;
-			}
-		}
-		if ($promo_flag && !empty($use_promo_data)) {
-			$promotype = $promo_data["type"];
-			$promovalue = $promo_data["value"];
-			$promorecurring = $promo_data["recurring"];
-			if ($promorecurring) {
-				$promo_curring_str = "终身";
-			} else {
-				$promo_curring_str = "一次性";
-			}
-			$pagedata["promo"] = $promo;
-			if ($promotype == "percent") {
-				$discount_pricing = 0;
-				if ($promovalue > 100) {
-					$promovalue = 100.0;
-				}
-				$promovalue = $promovalue . "%";
-				$promovalue1 = round($promovalue / 10, 1) . "折";
-				foreach ($use_promo_data as $kk => $vv) {
-					if (in_array($kk, $pos)) {
-						$discount_pricing = bcadd($discount_pricing, bcmul($vv["product_sale"], 1 - $promovalue / 100, 2) * $vv["qty"], 2);
-						foreach ($vv["configoptions_base_sale"] as $kkk => $vvv) {
-							if ($vvv["is_discount"] == 1) {
-								$discount_pricing = bcadd($discount_pricing, bcmul($vvv["config_sale"], 1 - $promovalue / 100, 2) * $vv["qty"], 2);
-							}
-						}
-					}
-				}
-				$promodescription = $promovalue1 . $promo_curring_str;
-				$pagedata["promo_desc"] = "百分比 " . $promodescription;
-				$pagedata["promo_desc_str"] = $promo . " 折扣: " . $promovalue1 . " " . $promo_curring_str;
-				$pagedata["promo_price"] = $discount_pricing;
-				$pagedata["promo_price_str"] = "-" . $currency_prefix . sprintf("%.2f", $discount_pricing) . $currency_suffix;
-			} elseif ($promotype == "fixed") {
-				$discount_pricing = 0;
-				foreach ($use_promo_data as $kk => $vv) {
-					$now_product_pricing = $vv["total_sale"];
-					if (in_array($kk, $pos)) {
-						$discount_pricing += ($now_product_pricing < $promovalue ? $now_product_pricing : $promovalue) * $vv["qty"];
-					}
-				}
-				$promodescription = $currency_prefix . sprintf("%.2f", $promovalue) . $currency_suffix . $promo_curring_str;
-				$pagedata["promo_desc"] = $promodescription;
-				$pagedata["promo_desc_str"] = $promo . " " . $promovalue . " 减免 " . $promo_curring_str;
-				$pagedata["promo_price"] = $discount_pricing;
-				$pagedata["promo_price_str"] = "-" . $currency_prefix . sprintf("%.2f", $discount_pricing) . $currency_suffix;
-			} elseif ($promotype == "override") {
-				$discount_pricing = 0;
-				foreach ($use_promo_data as $kk => $vv) {
-					$now_product_pricing = $vv["total_sale"];
-					if (in_array($kk, $pos)) {
-						if ($now_product_pricing < $promovalue) {
-							$discount_pricing += $now_product_pricing * $vv["qty"];
-						} else {
-							$discount_pricing += ($now_product_pricing - $promovalue) * $vv["qty"];
-						}
-					}
-				}
-				$promodescription = $currency_prefix . sprintf("%.2f", $promovalue) . $currency_suffix . $promo_curring_str;
-				$pagedata["promo_desc"] = $promodescription;
-				$pagedata["promo_desc_str"] = $promo . " " . $promovalue . " 覆盖价格 " . $promo_curring_str;
-				$pagedata["promo_price"] = $discount_pricing;
-				$pagedata["promo_price_str"] = "-" . $currency_prefix . sprintf("%.2f", $discount_pricing) . $currency_suffix;
-			} elseif ($promotype == "free") {
-				$discount_pricing = 0;
-				foreach ($use_promo_data as $kk => $vv) {
-					if (in_array($kk, $pos)) {
-						$discount_pricing += $vv["total_sale_setupfee"] * $vv["qty"];
-					}
-				}
-				$promodescription = "免设定费 " . $promo_curring_str;
-				$pagedata["promo_desc"] = $promodescription;
-				$pagedata["promo_desc_str"] = $promo . " 免费 " . $promo_curring_str;
-				$pagedata["promo_price"] = $discount_pricing;
-				$pagedata["promo_price_str"] = "-" . $currency_prefix . sprintf("%.2f", $discount_pricing) . $currency_suffix;
-			}
-		}
-		if ($promo_flag) {
-			return ["status" => "success", "data" => $pagedata];
-		} else {
-			return ["status" => "error", "msg" => $promo_error];
-		}
-	}
-	private function getProductPricing($relid, $field = "*", $currency = null)
-	{
-		if ($field) {
-			$pricing_data = \App\Support\ThinkDbBridge::name("pricing")->field("id," . $field)->where("type", "product")->where("currency", $currency)->where("relid", $relid)->find();
-		} else {
-			$pricing_data = \App\Support\ThinkDbBridge::name("pricing")->field("id")->where("type", "product")->where("currency", $currency)->where("relid", $relid)->find();
-		}
-		return $pricing_data;
-	}
-	private function getConfigoptionsPricing($relid, $field = "*", $currency = null)
-	{
-		if ($field) {
-			$pricing_data = \App\Support\ThinkDbBridge::name("pricing")->field("id," . $field)->where("type", "configoptions")->where("currency", $currency)->where("relid", $relid)->find();
-		} else {
-			$pricing_data = \App\Support\ThinkDbBridge::name("pricing")->field("id")->where("type", "configoptions")->where("currency", $currency)->where("relid", $relid)->find();
-		}
-		return $pricing_data;
-	}
-	private function getProductDetails($pid)
-	{
-		$data = \App\Support\ThinkDbBridge::name("product_groups")->alias("g")->field("g.name as groupname,p.id,p.type,p.gid,p.name as productname,p.pay_type,p.pay_method,p.server_group")->leftJoin("product p", "p.gid=g.id")->where("g.hidden", 0)->where("p.hidden", 0)->where("p.id", $pid)->find();
-		return $data ?: [];
-	}
-	private function getServerData($pid, $serverid)
-	{
-		$data = \App\Support\ThinkDbBridge::name("servers")->alias("s")->field("s.id,s.gid,s.name")->leftJoin("product p", "p.server_group=s.gid")->where("s.disabled", 0)->where("p.id", $pid)->where("s.id", $serverid)->find();
-		return $data ?: [];
+
+		return [
+			"promo" => $code, "promo_desc" => $description, "promo_desc_str" => $label,
+			"promo_price" => $price, "promo_price_str" => "-".$prefix.$amount.$suffix,
+		];
 	}
 	public function checkHostName($host, $pid)
 	{

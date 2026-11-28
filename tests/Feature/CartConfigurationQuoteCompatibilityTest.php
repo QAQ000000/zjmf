@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Home\CartController;
+use App\Http\Controllers\OpenApi\CartController as OpenApiCartController;
 use App\Services\Logic\ConfigOptions;
 use App\Services\Logic\Shop;
 use Illuminate\Database\Schema\Blueprint;
@@ -77,6 +78,7 @@ class CartConfigurationQuoteCompatibilityTest extends TestCase
         Schema::create('clients', function (Blueprint $table) {
             $table->integer('id')->primary();
             $table->integer('groupid');
+            $table->integer('currency')->default(1);
         });
         Schema::create('user_products', function (Blueprint $table) {
             $table->integer('pid');
@@ -171,6 +173,42 @@ class CartConfigurationQuoteCompatibilityTest extends TestCase
         $this->assertSame('7.00', $quote['products']['setupfee_total']);
         $this->assertSame('14.75', $quote['products']['signal_price']);
         $this->assertSame('3.50', $quote['products']['signal_setupfee']);
+    }
+
+    public static function suppliers(): iterable
+    {
+        yield 'already priced legacy ZJMF' => ['zjmf_api', 0, 12.50];
+        yield 'ZJMF percentage' => ['zjmf_api', 1, 18.75];
+        yield 'resource grade' => ['resource', 0, 10.00];
+    }
+
+    #[DataProvider('suppliers')]
+    public function test_three_product_quotes_use_the_same_supplier_pricing(string $driver, int $version, float $expected): void
+    {
+        require_once __DIR__.'/../Fixtures/cart-resource-pricing.php';
+        DB::table('products')->where('id', 11)->update([
+            'api_type' => $driver, 'upstream_version' => $version, 'upstream_price_type' => 'percent', 'upstream_price_value' => 150,
+        ]);
+
+        $home = $this->quote([]);
+        $request = Request::create('/openapi/products/total', 'POST', [
+            'product_id' => 11, 'pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1,
+        ]);
+        $this->app->instance('request', $request);
+        $products = (new OpenApiCartController())->productsTotal();
+        $goods = (new OpenApiCartController())->goodsTotal();
+
+        $this->assertSame(200, $home['status']);
+        $this->assertSame(200, $products['status']);
+        $this->assertSame(200, $goods['status']);
+        $this->assertEquals($expected, $home['products']['total']);
+        $this->assertEquals($expected, $products['data']['total']);
+        $this->assertEquals($expected, $goods['data']['products']['total']);
+        $this->assertArrayHasKey('currency', $home);
+        $this->assertArrayHasKey('duration', $home['products']);
+        $this->assertArrayNotHasKey('currency', $goods['data']);
+        $this->assertArrayNotHasKey('duration', $goods['data']['products']);
+        $this->assertSame(['total', 'sale_total'], array_keys($products['data']));
     }
 
     private function quote(array $input): array

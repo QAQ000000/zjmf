@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Cart\CheckoutCompletion;
+use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\CheckoutOrderWriter;
 
 class CartController extends \cmf\controller\HomeBaseController
@@ -238,121 +240,28 @@ class CartController extends \cmf\controller\HomeBaseController
 	public function productsTotal()
 	{
 		$param = $this->request->only(["product_id", "billingcycle", "configoption", "qty"]);
-		$billingcycle = $param["billingcycle"];
-		$configoption = $param["configoption"] ?? [];
-		$qty = isset($param["qty"]) ? intval($param["qty"]) : 1;
-		$pid = intval($param["product_id"]);
-		$product_filter = [];
-		$total = 0;
-		$cart = new \app\common\logic\Cart();
-		$uid = request()->uid;
+		$qty = CheckoutCartInput::positiveInteger($param["qty"] ?? 1);
+		if (!$qty) {
+			return json(["status" => 400, "msg" => "Product quantity must be a positive integer"]);
+		}
+		$uid = (int) request()->uid;
 		$currency = getUserCurrency($uid);
-		$currencyid = $currency["id"];
-		if (!in_array($billingcycle, array_keys(config("billing_cycle")))) {
-			$product_model = new \app\common\model\ProductModel();
-			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
+		$quote = app(\App\Services\Cart\CheckoutProductQuote::class)->quote(
+			intval($param["product_id"] ?? 0), $param["billingcycle"] ?? "", $param["configoption"] ?? [], $uid, (int) ($currency["id"] ?? 0)
+		);
+		if (isset($quote["error"])) {
+			$message = match ($quote["error"]) {
+				"product" => "Product Dose Not Exist",
+				"configuration" => "Operate error",
+				default => "Billingcycle error",
+			};
+			return json(["status" => 400, "msg" => $message]);
 		}
-		$product_model = new \app\common\model\ProductModel();
-		if (!$product_model->checkProductPrice($pid, $billingcycle, $currencyid)) {
-			return json(["status" => 400, "msg" => "Billingcycle error"]);
-		}
-		$setupfeecycle = $cart->changeCycleToupfee($billingcycle);
-		$product = \App\Support\ThinkDbBridge::name("products")->alias("a")->field("a.id as productid,a.name,a.pay_type,b.*,a.api_type,a.upstream_version,a.upstream_price_type,a.upstream_price_value,a.hidden,a.stock_control,a.qty")->leftJoin("pricing b", "a.id = b.relid")->where("a.id", $pid)->where("b.type", "product")->where("b.currency", $currencyid)->find();
-		if (!$product) {
-			return json(["status" => 400, "msg" => "Product Dose Not Exist"]);
-		}
-		if ($product["api_type"] == "zjmf_api" && $product["upstream_price_type"] == "percent") {
-			$is_ajmf_api = true;
-		} else {
-			$is_ajmf_api = false;
-		}
-		bcscale(2);
-		$product_setup_fee = $product[$setupfeecycle] > 0 ? $product[$setupfeecycle] : 0;
-		$product_price = $product[$billingcycle] > 0 ? $product[$billingcycle] : 0;
-		$product_filter["product_setup_fee"] = bcsub($product_setup_fee, 0);
-		$product_filter["product_price"] = bcsub($product_price, 0);
-		$total += bcmul($product_setup_fee, $qty);
-		$total += bcmul($product_price, $qty);
-		$flag = getSaleProductUser($pid, $uid);
-		$bates = 0;
-		if ($flag["type"] == 1) {
-			$bates = 1 - $flag["bates"] / 100;
-			$saletotal = bcsub($total, bcmul($total, $bates, 2), 2);
-		} else {
-			$saletotal = $total;
-		}
-		$configoptions_logic = new \app\common\logic\ConfigOptions();
-		$configoption = $configoptions_logic->filterConfigOptions($pid, $configoption);
-		foreach ($configoption as $key => $value) {
-			$option1 = \App\Support\ThinkDbBridge::name("product_config_options")->field("option_type,unit")->where("id", $key)->find();
-			$option_type = $option1["option_type"];
-			if ($option_type && $value) {
-				if (!judgeQuantity($option_type)) {
-					$option = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("pcos")->field("pco.is_discount,pcos.option_name as suboption_name,pco.option_type,pco.option_name as option_name,pco.hidden,p.*,pco.is_rebate")->leftJoin("product_config_options pco", "pco.id = pcos.config_id")->leftJoin("pricing p", "p.relid = pcos.id")->where("pcos.id", $value)->where("pcos.config_id", $key)->where("p.type", "configoptions")->where("p.currency", $currencyid)->find();
-					if (!$option) {
-						return json(["status" => 400, "msg" => "Operate error"]);
-					} else {
-						$optionprice = $option[$billingcycle] > 0 ? $option[$billingcycle] : 0;
-						$optionupfee = $option[$setupfeecycle] > 0 ? $option[$setupfeecycle] : 0;
-						$optionsaleprice = $option[$billingcycle] > 0 ? $option[$billingcycle] : 0;
-						$optionsaleupfee = $option[$setupfeecycle] > 0 ? $option[$setupfeecycle] : 0;
-						if ($flag && $flag["type"] == 1) {
-							$optionsaleupfee = round(bcsub($optionsaleupfee, bcmul($optionsaleupfee, $bates, 2), 2), 2);
-							$optionsaleprice = round(bcsub($optionsaleprice, bcmul($optionsaleprice, $bates, 2), 2), 2);
-						}
-						$saletotal += bcmul($optionsaleupfee, $qty);
-						$saletotal += bcmul($optionsaleprice, $qty);
-						$total += bcmul($optionupfee, $qty);
-						$total += bcmul($optionprice, $qty);
-					}
-				} else {
-					$options = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("pcos")->field("pcos.option_name as suboption_name,pcos.qty_minimum,pcos.qty_maximum,pco.option_type,pco.hidden,pco.option_name as option_name,pco.qty_minimum as min,pco.qty_maximum as max,pco.is_discount,p.*,pco.is_rebate")->leftJoin("product_config_options pco", "pco.id = pcos.config_id")->leftJoin("pricing p", "p.relid = pcos.id")->where("pcos.config_id", $key)->where("p.type", "configoptions")->where("currency", $currencyid)->select();
-					if (!empty($options[0])) {
-						foreach ($options as $option) {
-							$min = $option["qty_minimum"];
-							$max = $option["qty_maximum"];
-							if ($value > 0 && $option["min"] <= $value && $value <= $option["max"] && $min <= $value && $value <= $max) {
-								$optionprice = $option[$billingcycle] <= 0 ? 0 : $option[$billingcycle] * $value;
-								$optionupfee = $option[$setupfeecycle] <= 0 ? 0 : $option[$setupfeecycle];
-								$optionsaleprice = $option[$billingcycle] <= 0 ? 0 : $option[$billingcycle] * $value;
-								$optionsaleupfee = $option[$setupfeecycle] <= 0 ? 0 : $option[$setupfeecycle];
-								if ($flag && $option["is_discount"] == 1 && $flag["type"] == 1) {
-									if (judgeQuantityStage($option_type)) {
-										$sum = quantityStagePrice($key, $currencyid, $value, $billingcycle);
-										$optionprice = $sum[0];
-										$optionupfee = $sum[1];
-										$optionsaleprice = $sum[0];
-										$optionsaleupfee = $sum[1];
-									}
-								} else {
-									if (judgeQuantityStage($option_type)) {
-										$sum = quantityStagePrice($key, $currencyid, $value, $billingcycle);
-										$optionprice = $sum[0];
-										$optionupfee = $sum[1];
-										$optionsaleprice = $sum[0];
-										$optionsaleupfee = $sum[1];
-									}
-								}
-								if ($flag && $flag["type"] == 1) {
-									$optionsaleupfee = round(bcsub($optionsaleupfee, bcmul($optionsaleupfee, $bates, 2), 2), 2);
-									$optionsaleprice = round(bcsub($optionsaleprice, bcmul($optionsaleprice, $bates, 2), 2), 2);
-								}
-								$saletotal += bcmul($optionsaleupfee, $qty);
-								$saletotal += bcmul($optionsaleprice, $qty);
-								$total += bcmul($optionupfee, $qty);
-								$total += bcmul($optionprice, $qty);
-							}
-						}
-					}
-				}
-			}
-		}
-		if ($is_ajmf_api) {
-			$total = bcmul($total, $product["upstream_price_value"]) / 100;
-			$saletotal = bcmul($saletotal, $product["upstream_price_value"]) / 100;
-		}
-		$return = ["total" => $total, "sale_total" => $saletotal];
-		return json(["status" => 200, "msg" => "Success message", "data" => $return]);
+		$data = [
+			"total" => (float) bcmul($quote["price"]["total"], $qty, 2),
+			"sale_total" => (float) bcmul($quote["price"]["sale_total"], $qty, 2),
+		];
+		return json(["status" => 200, "msg" => "Success message", "data" => $data]);
 	}
 	public function addProducts()
 	{
@@ -566,7 +475,10 @@ class CartController extends \cmf\controller\HomeBaseController
 	}
 	public function cartCheckout()
 	{
-		$uid = $this->request->uid;
+		$uid = (int) $this->request->uid;
+		if (!CheckoutCartInput::canOrder($uid, (int) $this->request->contactid)) {
+			return json(["status" => 400, "msg" => "This account is not allowed to place orders"]);
+		}
 		$is_downstream = false;
 		if ($this->request->is_api == 1) {
 			$downstream_data = input("post.");
@@ -582,52 +494,13 @@ class CartController extends \cmf\controller\HomeBaseController
 		$checkout = input("post.checkout", 0);
 		$default_payment = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");
 		$user_info = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-		$cart = \App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->find();
-		$cart_data = $remain_data = json_decode($cart["cart_data"] ?? "", true);
 		$pos_param = $this->request->param();
-		$cart_products_filter = [];
-		if (isset($pos_param["position"]) && is_array($pos_param["position"]) && !empty($pos_param["position"])) {
-			$pos = $pos_param["position"];
-			if (!empty($cart_data["products"])) {
-				foreach ($pos as $n) {
-					if (isset($cart_data["products"][$n])) {
-						$cart_products_filter[$n] = $cart_data["products"][$n];
-					}
-				}
-			}
+		try {
+			$input = app(CheckoutCartInput::class)->prepare($uid, $pos_param, "position", false);
+		} catch (\InvalidArgumentException $error) {
+			return json(["status" => 400, "msg" => $error->getMessage()]);
 		}
-		$new_cart_data = "";
-		if (!empty($cart_products_filter)) {
-			$diff = array_diff_key($remain_data["products"], $cart_products_filter);
-			$remain_data["products"] = [];
-			foreach ($diff as $nn => $mm) {
-				$remain_data["products"][] = $mm;
-			}
-			if (!empty($remain_data)) {
-				$new_cart_data = json_encode($remain_data);
-			}
-			$cart_data["products"] = $cart_products_filter;
-		}
-		$is_direct_purchase = !empty($pos_param["cart_data"]);
-		if ($is_direct_purchase) {
-			if (!is_array($pos_param["cart_data"])) {
-				return json(["status" => 400, "msg" => "Cart product data is invalid"]);
-			}
-			$configoptions = $pos_param["cart_data"]["configoptions"] ?? [];
-			if (!is_array($configoptions)) {
-				return json(["status" => 400, "msg" => "Product configuration is invalid"]);
-			}
-			$pos_param["cart_data"]["configoptions"] = \app\common\logic\Shop::configfilter(
-				intval($pos_param["cart_data"]["pid"] ?? 0), $configoptions
-			);
-			$cart_data = [];
-			$cart_data["products"][0] = $pos_param["cart_data"];
-		}
-		if (empty($cart_data["products"])) {
-			$result["status"] = 400;
-			$result["msg"] = "Cart cannot be empty";
-			return json($result);
-		}
+		["cart" => $cart_data, "remaining" => $new_cart_data, "insert" => $insertCart, "direct" => $is_direct_purchase] = $input;
 		$prod = [];
 		foreach ($cart_data["products"] as $k => $value) {
 			$product = \App\Support\ThinkDbBridge::name("products")->field("id,name,is_truename,clientscount,api_type,upstream_pid,zjmf_api_id,pay_type")->where("id", $value["pid"])->find();
@@ -716,12 +589,10 @@ class CartController extends \cmf\controller\HomeBaseController
 			$currency_info = \App\Support\ThinkDbBridge::name("currencies")->field("id")->where("default", 1)->find();
 		}
 		$currency = $currency_info["id"];
-		$total = 0;
+		$total = "0.00";
 		$products = [];
 		$price_type = config("price_type");
 		bcscale(2);
-		$auth_id = 0;
-		$app_id = 0;
 		$productModel = new \app\common\model\ProductModel();
 		foreach ($cart_data["products"] as $k => $v) {
 			$qty = $v["qty"];
@@ -792,15 +663,10 @@ class CartController extends \cmf\controller\HomeBaseController
 				$product_items[] = $pricingCalculator->buildFreeProductItem(
 					$product,
 					$v,
-					$pay_type,
 					(int) $uid,
 					(int) $currency,
 					(string) $payment,
-					$customfields,
-					$productModel,
-					$product_price_type ?? null,
-					$auth_id,
-					$app_id
+					$customfields
 				);
 			} else {
 				if (is_numeric($product[$v["billingcycle"]]) && $product[$v["billingcycle"]] == -1) {
@@ -818,15 +684,10 @@ class CartController extends \cmf\controller\HomeBaseController
 					(string) $payment,
 					(int) $nextduedate,
 					$customfields,
-					$productModel,
-					$product_price_type,
 					$promo,
 					$one_time,
 					$total,
-					$auth_id,
-					$app_id,
-					true,
-					false
+					true
 				);
 			}
 		}
@@ -847,7 +708,7 @@ class CartController extends \cmf\controller\HomeBaseController
 				products: $products,
 				promo: $promo,
 				cartData: $new_cart_data,
-				insertCart: $is_direct_purchase && !$cart,
+				insertCart: $insertCart,
 				notes: $pos_param["notes"] ?? null,
 				downstream: $is_downstream ? $downstream_data : null,
 				logFormats: [
@@ -865,101 +726,22 @@ class CartController extends \cmf\controller\HomeBaseController
 		if (isset($checkoutOrder["existing_host_id"])) {
 			return json(["status" => 1001, "msg" => "Successful purchase", "data" => ["hostid" => [$checkoutOrder["existing_host_id"]]]]);
 		}
-		[
-			"order_id" => $orderid,
-			"invoice_id" => $invoiceid,
-			"hosts" => $hids,
-			"create_after_order" => $create_after_order,
-			"create_after_payment" => $create_after_pay,
-		] = $checkoutOrder;
-		$all_host = array_column($hids, "hid");
-		$result["status"] = 200;
-		$result["msg"] = "Successful purchase";
 		if ($is_direct_purchase) {
 			think_cookie("shop_cookie", null);
 		}
-		$curl_multi_data = [];
-		if ($total != 0) {
-			foreach ($hids as $h) {
-				if ($h["billingcycle"] != "free") {
-					$arr_admin = ["relid" => $h["hid"], "name" => "【管理员】新订单通知", "type" => "invoice", "sync" => true, "admin" => true, "ip" => get_client_ip6()];
-					if (configuration("shd_allow_email_send_queue")) {
-						\app\queue\job\SendMail::push($arr_admin);
-					} else {
-						$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_admin];
-					}
-					$admin = getReceiveAdmin();
-					foreach ($admin as $key => $value) {
-						$arr_admin = ["relid" => $h["hid"], "name" => "【管理员】新订单通知", "type" => "invoice", "sync" => true, "admin" => true, "adminid" => $value["id"], "ip" => get_client_ip6()];
-						if (configuration("shd_allow_email_send_queue")) {
-							\app\queue\job\SendMail::push($arr_admin);
-						} else {
-							$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_admin];
-						}
-					}
-					$arr_client = ["relid" => $h["hid"], "name" => "新订单通知", "type" => "invoice", "sync" => true, "admin" => false, "ip" => get_client_ip6()];
-					if (configuration("shd_allow_email_send_queue")) {
-						\app\queue\job\SendMail::push($arr_client);
-					} else {
-						$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_client];
-					}
-				}
-			}
-			$message_template_type = array_column(config("message_template_type"), "id", "name");
-			foreach ($product_items as $k => $v) {
-				$hostre = \App\Support\ThinkDbBridge::name("products")->field("name")->where("id", $v["productid"])->find();
-				$sms = new \app\common\logic\Sms();
-				$client = check_type_is_use($message_template_type[strtolower("New_Order_Notice")], $v["uid"], $sms);
-				if ($client && $v["billingcycle"] != "free") {
-					$b = config("billing_cycle");
-					$params = ["product_name" => $hostre["name"], "product_binlly_cycle" => $b[$v["billingcycle"]], "product_price" => $v["amount"], "order_create_time" => date("Y-m-d H:i:s", $v["create_time"])];
-					$arr = ["name" => $message_template_type[strtolower("New_Order_Notice")], "phone" => $client["phone_code"] . $client["phonenumber"], "params" => json_encode($params), "sync" => false, "uid" => $v["uid"], "delay_time" => 0, "is_market" => false];
-					if (configuration("shd_allow_sms_send_queue")) {
-						\app\queue\job\SendSms::push($arr);
-					} else {
-						$curl_multi_data[count($curl_multi_data)] = ["url" => "async_sms", "data" => $arr];
-					}
-				}
-			}
-		}
-		foreach ($create_after_order as $v) {
-			$host_arr = ["hid" => $v, "ip" => get_client_ip6()];
-			if (configuration("shd_allow_auto_create_queue")) {
-				\app\queue\job\AutoCreate::push($host_arr);
-			} else {
-				$curl_multi_data[count($curl_multi_data)] = ["url" => "async_create", "data" => $host_arr];
-			}
-		}
-		hook("shopping_cart_settle", ["orderid" => $orderid, "total" => $total, "invoiceid" => \intval($invoiceid), "hostid" => array_column($hids, "hid")]);
+		$url = app(CheckoutCompletion::class)->run($checkoutOrder, $total, $product_items, homeSmsFormat: false);
+		$all_host = array_column($checkoutOrder["hosts"], "hid");
+		$result["msg"] = "Successful purchase";
 		if ($total == 0) {
-			if (!empty($invoiceid)) {
-				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)
-					->update(["status" => "Paid", "payment_status" => "Paid", "paid_time" => time()]);
-				$invoice_logic = new \app\common\logic\Invoices();
-				$invoice_logic->processPaidInvoice($invoiceid);
-			} else {
-				foreach ($create_after_pay as $vv) {
-					if (configuration("shd_allow_auto_create_queue")) {
-						\app\queue\job\AutoCreate::push(["hid" => $vv, "ip" => get_client_ip6()]);
-					} else {
-						$curl_multi_data[count($curl_multi_data)] = ["url" => "async_create", "data" => ["hid" => $vv, "ip" => get_client_ip6()]];
-					}
-				}
-			}
 			$result["status"] = 1001;
-			$result["msg"] = "Successful purchase";
 			$result["data"]["hostid"] = $all_host;
-			$invoice_url = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->find();
-			$result["data"]["url"] = $invoice_url["url"] ?: "";
-			asyncCurlMulti($curl_multi_data);
+			$result["data"]["url"] = $url;
 		} else {
 			$result["status"] = 200;
-			$result["data"]["invoiceid"] = $invoiceid;
+			$result["data"]["invoiceid"] = $checkoutOrder["invoice_id"];
 			if ($is_downstream) {
 				$result["data"]["hostid"] = $all_host;
 			}
-			asyncCurlMulti($curl_multi_data);
-			return json($result);
 		}
 		return json($result);
 	}
@@ -1071,368 +853,27 @@ class CartController extends \cmf\controller\HomeBaseController
 	}
 	public function goodsTotal()
 	{
-		$param = $this->request->only(["pid", "billingcycle", "configoption", "customfield", "currencyid", "qty"]);
-		$billingcycle = $param["billingcycle"];
-		$configoption = $param["configoption"] ?? [];
-		$currencyid = isset($param["currencyid"]) ? $param["currencyid"] : "";
-		$qty = isset($param["qty"]) && intval($param["qty"]) > 0 ? intval($param["qty"]) : 1;
-		$pid = $param["pid"];
-		$res = $product_filter = $all_option = [];
-		$setupfeetotal = $total = $signal_setupfee = $price_total = $signal_price = 0;
-		$salesetupfeetotal = $saletotal = $salesignal_setupfee = $saleprice_total = $salesignal_price = 0;
-		$cart = new \app\common\logic\Cart();
-		$rebate_setupfee = $rebate_price = $rebate_signal_price = 0;
-		$uid = !empty(request()->uid) ? request()->uid : "";
+		$param = $this->request->only(["pid", "billingcycle", "configoption", "qty"]);
+		$qty = CheckoutCartInput::positiveInteger($param["qty"] ?? 1);
+		if (!$qty) {
+			return json(["status" => 400, "msg" => "Product quantity must be a positive integer"]);
+		}
+		$uid = (int) request()->uid;
 		$currency = getUserCurrency($uid);
-		$currencyid = $currency["id"];
-		if (!in_array($billingcycle, array_keys(config("billing_cycle")))) {
-			$product_model = new \app\common\model\ProductModel();
-			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
+		$calculator = app(\App\Services\Cart\CheckoutProductQuote::class);
+		$quote = $calculator->quote(
+			intval($param["pid"] ?? 0), $param["billingcycle"] ?? "", $param["configoption"] ?? [], $uid, (int) ($currency["id"] ?? 0)
+		);
+		if (isset($quote["error"])) {
+			$message = match ($quote["error"]) {
+				"product" => "CART_GETTOTAL_PRODUCT_ERROR",
+				"configuration" => "ERROR_OPERATE",
+				default => "CART_GETTOTAL_PRICE_ERROR",
+			};
+			return json(["status" => 400, "msg" => lang($message)]);
 		}
-		$product_model = new \app\common\model\ProductModel();
-		if (!$product_model->checkProductPrice($pid, $billingcycle, $currencyid)) {
-			return json(["status" => 400, "msg" => lang("CART_GETTOTAL_PRICE_ERROR")]);
-		}
-		$setupfeecycle = $cart->changeCycleToupfee($billingcycle);
-		$product = \App\Support\ThinkDbBridge::name("products")->alias("a")->field("a.id as productid,a.name,a.pay_type,b.*,a.api_type,a.upstream_version,a.upstream_price_type,a.upstream_price_value,a.hidden,a.stock_control,a.qty")->leftJoin("pricing b", "a.id = b.relid")->where("a.id", $pid)->where("b.type", "product")->where("b.currency", $currencyid)->find();
-		if (!$product) {
-			return json(["status" => 400, "msg" => lang("CART_GETTOTAL_PRODUCT_ERROR")]);
-		}
-		if ($product["api_type"] == "zjmf_api" && $product["upstream_price_type"] == "percent") {
-			$is_ajmf_api = true;
-		} else {
-			$is_ajmf_api = false;
-		}
-		bcscale(2);
-		$pay_ontrial_cycle = json_decode($product["pay_type"], true);
-		$product_setup_fee = $product[$setupfeecycle] > 0 ? $product[$setupfeecycle] : 0;
-		$product_price = $product[$billingcycle] > 0 ? $product[$billingcycle] : 0;
-		$product_filter["product_name"] = $product["name"];
-		$product_filter["billingcycle"] = $billingcycle;
-		$product_filter["billingcycle_zh"] = config("billing_cycle")[$billingcycle];
-		$product_filter["product_setup_fee"] = bcsub($product_setup_fee, 0);
-		$product_filter["product_price"] = bcsub($product_price, 0);
-		$product_filter["pay_day_cycle"] = $pay_ontrial_cycle["pay_day_cycle"];
-		$product_filter["pay_hour_cycle"] = $pay_ontrial_cycle["pay_hour_cycle"];
-		$product_filter["pay_ontrial_cycle"] = $pay_ontrial_cycle["pay_ontrial_cycle"];
-		$product_filter["pay_ontrial_cycle_type"] = $pay_ontrial_cycle["pay_ontrial_cycle_type"] ?: "day";
-		$product_filter["stock_control"] = $product["stock_control"];
-		$product_filter["qty"] = $product["qty"];
-		$total += bcmul($product_setup_fee, $qty);
-		$total += bcmul($product_price, $qty);
-		$setupfeetotal += bcmul($product_setup_fee, $qty);
-		$rebate_setupfee += bcmul($product_setup_fee, $qty);
-		$rebate_price += bcmul($product_price, $qty);
-		$rebate_signal_price = $product_price;
-		$edition = getEdition();
-		$signal_setupfee += $product_setup_fee;
-		$signal_price += $product_price;
-		$flag = getSaleProductUser($pid, $uid);
-		$bates = 0;
-		if ($flag["type"] == 1) {
-			$bates = 1 - $flag["bates"] / 100;
-			$saletotal = bcsub($total, bcmul($total, $bates, 2), 2);
-			$salesetupfeetotal = bcsub($setupfeetotal, bcmul($setupfeetotal, $bates, 2), 2);
-			$salesignal_setupfee = bcsub($product_setup_fee, bcmul($product_setup_fee, $bates, 2), 2);
-			$salesignal_price = bcsub($product_price, bcmul($product_price, $bates, 2), 2);
-			$product_sale_setup_fee = $salesignal_setupfee;
-			$product_sale_price = $salesignal_price;
-		} else {
-			$saletotal = $total;
-			$salesetupfeetotal = $setupfeetotal;
-			$salesignal_setupfee = $product_setup_fee;
-			$salesignal_price = $product_price;
-			$product_sale_setup_fee = $salesignal_setupfee;
-			$product_sale_price = $salesignal_price;
-		}
-		$configoptions_logic = new \app\common\logic\ConfigOptions();
-		$configoption = $configoptions_logic->filterConfigOptions($pid, $configoption);
-		foreach ($configoption as $key => $value) {
-			$option1 = \App\Support\ThinkDbBridge::name("product_config_options")->field("option_type,unit")->where("id", $key)->find();
-			$option_type = $option1["option_type"];
-			$option_unit = $option1["unit"];
-			if ($option_type && $value) {
-				$option_filter = [];
-				if (!judgeQuantity($option_type)) {
-					$option = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("pcos")->field("pco.is_discount,pcos.option_name as suboption_name,pco.option_type,pco.option_name as option_name,pco.hidden,p.*,pco.is_rebate")->leftJoin("product_config_options pco", "pco.id = pcos.config_id")->leftJoin("pricing p", "p.relid = pcos.id")->where("pcos.id", $value)->where("pcos.config_id", $key)->where("p.type", "configoptions")->where("p.currency", $currencyid)->find();
-					if (!$option) {
-						return jsons(["status" => 400, "msg" => lang("ERROR_OPERATE")]);
-					} else {
-						$optionname = $option["option_name"];
-						$suboptionname = $option["suboption_name"];
-						$optionprice = $option[$billingcycle] > 0 ? $option[$billingcycle] : 0;
-						$optionupfee = $option[$setupfeecycle] > 0 ? $option[$setupfeecycle] : 0;
-						$optionsaleprice = $option[$billingcycle] > 0 ? $option[$billingcycle] : 0;
-						$optionsaleupfee = $option[$setupfeecycle] > 0 ? $option[$setupfeecycle] : 0;
-						$option_filter["hidden"] = $option["hidden"];
-						$option_filter["option_name"] = explode("|", $optionname)[1] ? explode("|", $optionname)[1] : $optionname;
-						$option_filter["suboption_name"] = $suboptionname_deal = explode("|", $suboptionname)[1] ? explode("|", $suboptionname)[1] : $suboptionname;
-						$option_filter["sub_name"] = $option_filter["suboption_name"];
-						if (explode("^", $suboptionname_deal)[1]) {
-							$option_filter_suboption_name = explode("^", $suboptionname_deal);
-							$option_filter["suboption_name"] = implode(" ", $option_filter_suboption_name);
-							if ($option["option_type"] == 12) {
-								$option_filter["icon_flag"] = trim($option_filter_suboption_name[0]);
-								$option_filter["sub_name"] = $option_filter_suboption_name[1];
-							} elseif ($option["option_type"] == 5) {
-								$iconos = strtolower($option_filter_suboption_name[0]);
-								switch ($iconos) {
-									case "windows":
-										$icon_os = 1;
-										break;
-									case "centos":
-										$icon_os = 2;
-										break;
-									case "ubuntu":
-										$icon_os = 3;
-										break;
-									case "debian":
-										$icon_os = 4;
-										break;
-									case "esxi":
-										$icon_os = 5;
-										break;
-									case "xenserver":
-										$icon_os = 6;
-										break;
-									case "freebsd":
-										$icon_os = 7;
-										break;
-									case "fedora":
-										$icon_os = 8;
-										break;
-									default:
-										$icon_os = 9;
-								}
-								$option_filter["icon_os"] = $icon_os;
-								$option_filter["sub_name"] = $option_filter_suboption_name[1];
-							}
-						}
-						if ($flag && $flag["type"] == 1) {
-							if ($is_ajmf_api) {
-								$option_filter["suboption_setup_fee"] = bcsub(bcmul($optionupfee, $product["upstream_price_value"]) / 100, 0);
-								$option_filter["suboption_sale_setup_fee"] = round(bcsub($option_filter["suboption_setup_fee"], bcmul($option_filter["suboption_setup_fee"], $bates, 2), 2), 2);
-								$option_filter["suboption_sale_setup_fee"] = $option_filter["suboption_sale_setup_fee"] > 0 ? $option_filter["suboption_sale_setup_fee"] : 0;
-								$option_filter["suboption_price"] = bcsub(bcmul($optionprice, $product["upstream_price_value"]) / 100, 0);
-								$option_filter["suboption_sale_price"] = round(bcsub($option_filter["suboption_price"], bcmul($option_filter["suboption_price"], $bates, 2), 2), 2);
-								$option_filter["suboption_sale_price"] = $option_filter["suboption_sale_price"] > 0 ? $option_filter["suboption_sale_price"] : 0;
-								$option_filter["suboption_price_total"] = bcadd(bcmul($optionupfee, $product["upstream_price_value"]) / 100, bcmul($optionprice, $product["upstream_price_value"]) / 100);
-								$option_filter["suboption_sale_price_total"] = round(bcsub($option_filter["suboption_price_total"], bcmul($option_filter["suboption_price_total"], $bates, 2), 2), 2);
-								$option_filter["suboption_sale_price_total"] = $option_filter["suboption_sale_price_total"] > 0 ? $option_filter["suboption_sale_price_total"] : 0;
-							} else {
-								$option_filter["suboption_setup_fee"] = bcsub($optionupfee, 0);
-								$option_filter["suboption_sale_setup_fee"] = round(bcsub($option_filter["suboption_setup_fee"], bcmul($option_filter["suboption_setup_fee"], $bates, 2), 2), 2);
-								$option_filter["suboption_sale_setup_fee"] = $option_filter["suboption_sale_setup_fee"] > 0 ? $option_filter["suboption_sale_setup_fee"] : 0;
-								$option_filter["suboption_price"] = bcsub($optionprice, 0);
-								$option_filter["suboption_sale_price"] = round(bcsub($option_filter["suboption_price"], bcmul($option_filter["suboption_price"], $bates, 2), 2), 2);
-								$option_filter["suboption_sale_price"] = $option_filter["suboption_sale_price"] > 0 ? $option_filter["suboption_sale_price"] : 0;
-								$option_filter["suboption_price_total"] = bcadd($optionprice, $optionupfee);
-								$option_filter["suboption_sale_price_total"] = round(bcsub($option_filter["suboption_price_total"], bcmul($option_filter["suboption_price_total"], $bates, 2), 2), 2);
-								$option_filter["suboption_sale_price_total"] = $option_filter["suboption_sale_price_total"] > 0 ? $option_filter["suboption_sale_price_total"] : 0;
-							}
-							$optionsaleupfee = round(bcsub($optionsaleupfee, bcmul($optionsaleupfee, $bates, 2), 2), 2);
-							$optionsaleprice = round(bcsub($optionsaleprice, bcmul($optionsaleprice, $bates, 2), 2), 2);
-						} else {
-							if ($is_ajmf_api) {
-								$option_filter["suboption_setup_fee"] = bcsub(bcmul($optionupfee, $product["upstream_price_value"]) / 100, 0);
-								$option_filter["suboption_price"] = bcsub(bcmul($optionprice, $product["upstream_price_value"]) / 100, 0);
-								$option_filter["suboption_price_total"] = bcadd(bcmul($optionupfee, $product["upstream_price_value"]) / 100, bcmul($optionprice, $product["upstream_price_value"]) / 100);
-								$option_filter["suboption_sale_setup_fee"] = $option_filter["suboption_setup_fee"];
-								$option_filter["suboption_sale_price"] = $option_filter["suboption_price"];
-								$option_filter["suboption_sale_price_total"] = $option_filter["suboption_price_total"];
-							} else {
-								$option_filter["suboption_setup_fee"] = bcsub($optionupfee, 0);
-								$option_filter["suboption_price"] = bcsub($optionprice, 0);
-								$option_filter["suboption_price_total"] = bcadd($optionprice, $optionupfee);
-								$option_filter["suboption_sale_setup_fee"] = $option_filter["suboption_setup_fee"];
-								$option_filter["suboption_sale_price"] = $option_filter["suboption_price"];
-								$option_filter["suboption_sale_price_total"] = $option_filter["suboption_price_total"];
-							}
-						}
-						$saletotal += bcmul($optionsaleupfee, $qty);
-						$saletotal += bcmul($optionsaleprice, $qty);
-						$salesetupfeetotal += bcmul($optionsaleupfee, $qty);
-						$salesignal_setupfee += $optionsaleupfee;
-						$salesignal_price += $optionsaleprice;
-						$option_filter["option_type"] = $option_type;
-						$total += bcmul($optionupfee, $qty);
-						$total += bcmul($optionprice, $qty);
-						$setupfeetotal += bcmul($optionupfee, $qty);
-						$signal_setupfee += $optionupfee;
-						$signal_price += $optionprice;
-						$all_option[] = $option_filter;
-						if ($option["is_rebate"] || !$edition) {
-							$rebate_setupfee += bcmul($optionupfee, $qty);
-							$rebate_price += bcmul($optionprice, $qty);
-							$rebate_signal_price += $optionprice;
-						}
-					}
-				} else {
-					$options = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("pcos")->field("pcos.option_name as suboption_name,pcos.qty_minimum,pcos.qty_maximum,pco.option_type,pco.hidden,pco.option_name as option_name,pco.qty_minimum as min,pco.qty_maximum as max,pco.is_discount,p.*,pco.is_rebate")->leftJoin("product_config_options pco", "pco.id = pcos.config_id")->leftJoin("pricing p", "p.relid = pcos.id")->where("pcos.config_id", $key)->where("p.type", "configoptions")->where("currency", $currencyid)->select();
-					if (!empty($options[0])) {
-						foreach ($options as $option) {
-							$min = $option["qty_minimum"];
-							$max = $option["qty_maximum"];
-							if ($value > 0 && $option["min"] <= $value && $value <= $option["max"] && $min <= $value && $value <= $max) {
-								$optionprice = $option[$billingcycle] <= 0 ? 0 : $option[$billingcycle] * $value;
-								$optionupfee = $option[$setupfeecycle] <= 0 ? 0 : $option[$setupfeecycle];
-								$optionsaleprice = $option[$billingcycle] <= 0 ? 0 : $option[$billingcycle] * $value;
-								$optionsaleupfee = $option[$setupfeecycle] <= 0 ? 0 : $option[$setupfeecycle];
-								if ($flag && $option["is_discount"] == 1 && $flag["type"] == 1) {
-									if (judgeQuantityStage($option_type)) {
-										$sum = quantityStagePrice($key, $currencyid, $value, $billingcycle);
-										$optionprice = $sum[0];
-										$optionupfee = $sum[1];
-										$optionsaleprice = $sum[0];
-										$optionsaleupfee = $sum[1];
-									}
-								} else {
-									if (judgeQuantityStage($option_type)) {
-										$sum = quantityStagePrice($key, $currencyid, $value, $billingcycle);
-										$optionprice = $sum[0];
-										$optionupfee = $sum[1];
-										$optionsaleprice = $sum[0];
-										$optionsaleupfee = $sum[1];
-									}
-								}
-								$suboptionname = $option["suboption_name"];
-								$optionname = $option["option_name"];
-								$option_filter["hidden"] = $option["hidden"];
-								$option_filter["option_name"] = explode("|", $optionname)[1] ? explode("|", $optionname)[1] : $optionname;
-								$option_filter["suboption_name"] = explode("|", $suboptionname)[1] ? explode("|", $suboptionname)[1] : $suboptionname;
-								if ($flag && $flag["type"] == 1) {
-									if ($is_ajmf_api) {
-										$option_filter["suboption_setup_fee"] = bcsub(bcmul($optionupfee, $product["upstream_price_value"]) / 100, 0);
-										$option_filter["suboption_sale_setup_fee"] = round(bcsub($option_filter["suboption_setup_fee"], bcmul($option_filter["suboption_setup_fee"], $bates, 2), 2), 2);
-										$option_filter["suboption_sale_setup_fee"] = $option_filter["suboption_sale_setup_fee"] > 0 ? $option_filter["suboption_sale_setup_fee"] : 0;
-										$option_filter["suboption_price"] = bcsub(bcmul($optionprice, $product["upstream_price_value"]) / 100, 0);
-										$option_filter["suboption_sale_price"] = round(bcsub($option_filter["suboption_price"], bcmul($option_filter["suboption_price"], $bates, 2), 2), 2);
-										$option_filter["suboption_sale_price"] = $option_filter["suboption_sale_price"] > 0 ? $option_filter["suboption_sale_price"] : 0;
-										$option_filter["suboption_price_total"] = bcadd(bcmul($optionupfee, $product["upstream_price_value"]) / 100, bcmul($optionprice, $product["upstream_price_value"]) / 100);
-										$option_filter["suboption_sale_price_total"] = round(bcsub($option_filter["suboption_price_total"], bcmul($option_filter["suboption_price_total"], $bates, 2), 2), 2);
-										$option_filter["suboption_sale_price_total"] = $option_filter["suboption_sale_price_total"] > 0 ? $option_filter["suboption_sale_price_total"] : 0;
-									} else {
-										$option_filter["suboption_setup_fee"] = bcsub($optionupfee, 0);
-										$option_filter["suboption_sale_setup_fee"] = round(bcsub($option_filter["suboption_setup_fee"], bcmul($option_filter["suboption_setup_fee"], $bates, 2), 2), 2);
-										$option_filter["suboption_sale_setup_fee"] = $option_filter["suboption_sale_setup_fee"] > 0 ? $option_filter["suboption_sale_setup_fee"] : 0;
-										$option_filter["suboption_price"] = bcsub($optionprice, 0);
-										$option_filter["suboption_sale_price"] = round(bcsub($option_filter["suboption_price"], bcmul($option_filter["suboption_price"], $bates, 2), 2), 2);
-										$option_filter["suboption_sale_price"] = $option_filter["suboption_sale_price"] > 0 ? $option_filter["suboption_sale_price"] : 0;
-										$option_filter["suboption_price_total"] = bcadd($optionprice, $optionupfee);
-										$option_filter["suboption_sale_price_total"] = round(bcsub($option_filter["suboption_price_total"], bcmul($option_filter["suboption_price_total"], $bates, 2), 2), 2);
-										$option_filter["suboption_sale_price_total"] = $option_filter["suboption_sale_price_total"] > 0 ? $option_filter["suboption_sale_price_total"] : 0;
-									}
-									$optionsaleupfee = round(bcsub($optionsaleupfee, bcmul($optionsaleupfee, $bates, 2), 2), 2);
-									$optionsaleprice = round(bcsub($optionsaleprice, bcmul($optionsaleprice, $bates, 2), 2), 2);
-								} else {
-									if ($is_ajmf_api) {
-										$option_filter["suboption_setup_fee"] = bcsub(bcmul($optionupfee, $product["upstream_price_value"]) / 100, 0);
-										$option_filter["suboption_price"] = bcsub(bcmul($optionprice, $product["upstream_price_value"]) / 100, 0);
-										$option_filter["suboption_price_total"] = bcadd(bcmul($optionupfee, $product["upstream_price_value"]) / 100, bcmul($optionprice, $product["upstream_price_value"]) / 100);
-										$option_filter["suboption_sale_setup_fee"] = $option_filter["suboption_setup_fee"];
-										$option_filter["suboption_sale_price"] = $option_filter["suboption_price"];
-										$option_filter["suboption_sale_price_total"] = $option_filter["suboption_price_total"];
-									} else {
-										$option_filter["suboption_setup_fee"] = bcsub($optionupfee, 0);
-										$option_filter["suboption_price"] = bcsub($optionprice, 0);
-										$option_filter["suboption_price_total"] = bcadd($optionprice, $optionupfee);
-										$option_filter["suboption_sale_setup_fee"] = $option_filter["suboption_setup_fee"];
-										$option_filter["suboption_sale_price"] = $option_filter["suboption_price"];
-										$option_filter["suboption_sale_price_total"] = $option_filter["suboption_price_total"];
-									}
-								}
-								$saletotal += bcmul($optionsaleupfee, $qty);
-								$saletotal += bcmul($optionsaleprice, $qty);
-								$salesetupfeetotal += bcmul($optionsaleupfee, $qty);
-								$salesignal_setupfee += $optionsaleupfee;
-								$salesignal_price += $optionsaleprice;
-								$option_filter["qty"] = $value . $option_unit;
-								$option_filter["option_type"] = $option_type;
-								$total += bcmul($optionupfee, $qty);
-								$total += bcmul($optionprice, $qty);
-								$setupfeetotal += bcmul($optionupfee, $qty);
-								$signal_setupfee += $optionupfee;
-								$signal_price += $optionprice;
-								$all_option[] = $option_filter;
-								if ($option["is_rebate"] || !$edition) {
-									$rebate_setupfee += bcmul($optionupfee, $qty);
-									$rebate_price += bcmul($optionprice, $qty);
-									$rebate_signal_price += $optionprice;
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-		foreach ($all_option as $kk => $vv) {
-			if ($vv["hidden"] == 1) {
-				unset($all_option[$kk]);
-			}
-		}
-		if ($is_ajmf_api) {
-			$total = bcmul($total, $product["upstream_price_value"]) / 100;
-			$saletotal = bcmul($saletotal, $product["upstream_price_value"]) / 100;
-			$salesignal_price = bcmul($salesignal_price, $product["upstream_price_value"]) / 100;
-			$setupfeetotal = bcmul($setupfeetotal, $product["upstream_price_value"]) / 100;
-			$signal_setupfee = bcmul($signal_setupfee, $product["upstream_price_value"]) / 100;
-			$signal_price = bcmul($signal_price, $product["upstream_price_value"]) / 100;
-			$product_filter["product_setup_fee"] = bcmul($product_filter["product_setup_fee"], $product["upstream_price_value"]) / 100;
-			$product_filter["product_price"] = bcmul($product_filter["product_price"], $product["upstream_price_value"]) / 100;
-			$rebate_setupfee = bcmul($rebate_setupfee, $product["upstream_price_value"]) / 100;
-			$rebate_price = bcmul($rebate_price, $product["upstream_price_value"]) / 100;
-			$rebate_signal_price = bcmul($rebate_signal_price, $product["upstream_price_value"]) / 100;
-		}
-		if ($product["api_type"] == "resource" && function_exists("resourceUserGradePercent")) {
-			$percent = resourceUserGradePercent($uid, $product["productid"]);
-			$total = bcmul($total, $percent) / 100;
-			$saletotal = bcmul($saletotal, $percent) / 100;
-			$salesignal_price = bcmul($salesignal_price, $percent) / 100;
-			$setupfeetotal = bcmul($setupfeetotal, $percent) / 100;
-			$signal_setupfee = bcmul($signal_setupfee, $percent) / 100;
-			$signal_price = bcmul($signal_price, $percent) / 100;
-			$product_filter["product_setup_fee"] = bcmul($product_filter["product_setup_fee"], $percent) / 100;
-			$product_filter["product_price"] = bcmul($product_filter["product_price"], $percent) / 100;
-			$rebate_setupfee = bcmul($rebate_setupfee, $percent) / 100;
-			$rebate_price = bcmul($rebate_price, $percent) / 100;
-			$rebate_signal_price = bcmul($rebate_signal_price, $percent) / 100;
-		}
-		$res["products"] = $product_filter;
-		$res["products"]["child"] = $all_option;
-		$res["products"]["product_sale_setup_fee"] = $product_sale_setup_fee;
-		$res["products"]["product_sale_price"] = $product_sale_price;
-		$res["products"]["setupfee_total"] = bcsub($setupfeetotal, 0);
-		$res["products"]["total"] = bcsub($total, 0);
-		$res["products"]["signal_setupfee"] = bcsub($signal_setupfee, 0);
-		$res["products"]["signal_price"] = bcsub($signal_price, 0);
-		if ($flag) {
-			if ($flag["type"] == 1) {
-				$res["products"]["sale_setupfee_total"] = bcsub($rebate_setupfee * $flag["bates"] / 100 + $setupfeetotal - $rebate_setupfee, 0);
-				$res["products"]["sale_price"] = bcsub($rebate_price * $flag["bates"] / 100 + $total - $setupfeetotal - $rebate_price, 0);
-				$res["products"]["sale_signal_price"] = bcsub($rebate_signal_price * $flag["bates"] / 100 + $signal_price - $rebate_signal_price, 0);
-				$res["products"]["bates"] = bcsub($total, $saletotal, 2);
-			} elseif ($flag["type"] == 2) {
-				$bates = $flag["bates"];
-				$res["products"]["bates"] = $bates;
-				if ($bates <= $rebate_price) {
-					$res["products"]["sale_price"] = $total - $setupfeetotal - $bates * $qty;
-					$res["products"]["sale_setupfee_total"] = $setupfeetotal;
-					$res["products"]["sale_signal_price"] = $signal_price - $bates;
-				} else {
-					$negative = $bates - $rebate_price;
-					$res["products"]["sale_price"] = bcsub($total - $setupfeetotal - $rebate_price, 0);
-					$res["products"]["sale_setupfee_total"] = $rebate_setupfee - $negative >= 0 ? bcsub($rebate_setupfee - $negative + $total - $setupfeetotal - $rebate_price, 0) : bcsub($total - $setupfeetotal - $rebate_price, 0);
-					$res["products"]["sale_signal_price"] = bcsub($signal_price - $rebate_price / $qty, 0);
-				}
-			}
-		} else {
-			$res["products"]["sale_setupfee_total"] = 0.0;
-			$res["products"]["sale_signal_price"] = 0.0;
-			$res["products"]["sale_price"] = 0.0;
-			$res["products"]["bates"] = 0.0;
-		}
-		$res["products"]["type"] = $flag;
-		return json(["status" => 200, "msg" => "请求成功", "data" => $res]);
+		$product = $calculator->productFields($quote, $qty);
+		return json(["status" => 200, "msg" => "请求成功", "data" => ["products" => $product]]);
 	}
 	public function addGoods()
 	{
