@@ -8,6 +8,9 @@ use App\Http\Controllers\OpenApi\CartController as OpenApiCartController;
 use App\Http\Controllers\OpenApi\PayController;
 use App\Http\LegacyRequest;
 use App\Jobs\LegacyThinkJob;
+use App\Services\PluginManager;
+use app\queue\job\AutoCreate;
+use app\queue\job\InvoicePaid;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -15,6 +18,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -215,6 +219,8 @@ class CartPricingBehaviorTest extends TestCase
     #[DataProvider('channels')]
     public function test_partial_cart_selection_retains_unselected_products_and_decrements_only_purchased_stock(string $channel): void
     {
+        $this->seedDiscountableConfigOption();
+        DB::table('customfields')->insert(['id' => 41, 'relid' => 11, 'type' => 'product']);
         DB::table('products')->insert([
             'id' => 12,
             'name' => 'Plan Beta',
@@ -240,18 +246,38 @@ class CartPricingBehaviorTest extends TestCase
 
         // Settle only index 0 (qty 2 of product 11); index 1 (product 12) stays in cart_session.
         $this->seedCart([
-            ['pid' => 11, 'qty' => 2, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+            ['pid' => 11, 'qty' => 2, 'billingcycle' => 'monthly', 'configoptions' => [31 => 131], 'customfield' => [41 => 'Customer reference']],
             ['pid' => 12, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
         ], 'ONETIME10');
 
         $this->authenticateCustomer();
         $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
         $positionKey = $channel === 'home' ? 'pos' : 'position';
-        $this->postJson($path, [$positionKey => [0]])
+        $this->postJson($path, [$positionKey => [0], 'notes' => '  Keep this order note  '])
             ->assertOk()->assertJsonPath('status', 200);
-        $invoice = (array) DB::table('invoices')->first();
-        // 2 * 120 - 10 (one_time applied once!) = 230.00
-        $this->assertSame('230.00', number_format((float) $invoice['total'], 2, '.', ''));
+        $invoice = DB::table('invoices')->sole();
+        $order = DB::table('orders')->sole();
+        $hosts = DB::table('host')->where('orderid', $order->id)->orderBy('id')->pluck('id')->all();
+        $this->assertSame('350.00', number_format((float) $invoice->total, 2, '.', '')); // (150 + 30) × 2 - 10
+        $this->assertSame('Keep this order note', $order->notes);
+        $this->assertCount(2, $hosts);
+
+        $invoiceItems = DB::table('invoice_items')->where('invoice_id', $invoice->id);
+        $discount = (clone $invoiceItems)->where('type', 'promo')->sole();
+        $this->assertSame($hosts[0], $discount->rel_id);
+        $this->assertSame(-10, $discount->amount);
+        foreach (['host' => 150, 'setup' => 30] as $type => $amount) {
+            $rows = (clone $invoiceItems)->where('type', $type)->orderBy('rel_id')->get(['rel_id', 'amount']);
+            $this->assertSame($hosts, $rows->pluck('rel_id')->all());
+            $this->assertSame([$amount, $amount], $rows->pluck('amount')->all());
+        }
+
+        $configOptions = DB::table('host_config_options')->where('configid', 31)->orderBy('relid')->get(['relid', 'optionid']);
+        $this->assertSame($hosts, $configOptions->pluck('relid')->all());
+        $this->assertSame([131, 131], $configOptions->pluck('optionid')->all());
+        $fieldValues = DB::table('customfieldsvalues')->where('fieldid', 41)->orderBy('relid')->get(['relid', 'value']);
+        $this->assertSame($hosts, $fieldValues->pluck('relid')->all());
+        $this->assertSame(['Customer reference', 'Customer reference'], $fieldValues->pluck('value')->all());
         $this->assertSame(18, (int) DB::table('products')->where('id', 11)->value('qty'));
         $this->assertSame(10, (int) DB::table('products')->where('id', 12)->value('qty'));
 
@@ -294,6 +320,7 @@ class CartPricingBehaviorTest extends TestCase
 
         $resp = $this->invokeSettle($channel, [0, 1]);
         $this->assertSame($channel === 'home' ? 406 : 400, $resp['status']);
+        $this->assertSame($channel === 'home' ? '产品Plan LowStock库存不足' : "Item 'Plan LowStock' is out of stock", $resp['msg']);
         $this->assertSame(0, DB::table('invoices')->count());
         $this->assertSame(0, DB::table('orders')->count());
         $this->assertSame(0, DB::table('host')->count());
@@ -471,6 +498,124 @@ class CartPricingBehaviorTest extends TestCase
         $this->assertSame(1000, $status->getData(true)['status']);
     }
 
+    public static function provisioningCases(): iterable
+    {
+        foreach (['home', 'openapi'] as $channel) {
+            yield "$channel, payable with order provisioning" => [$channel, 'order', 'monthly', false];
+            yield "$channel, payable with payment provisioning" => [$channel, 'payment', 'monthly', false];
+            yield "$channel, zero invoice with order provisioning" => [$channel, 'order', 'monthly', true];
+            yield "$channel, zero invoice with payment provisioning" => [$channel, 'payment', 'monthly', true];
+            yield "$channel, free without invoice with payment provisioning" => [$channel, 'payment', 'free', true];
+        }
+    }
+
+    #[DataProvider('provisioningCases')]
+    public function test_settlement_hook_observes_committed_order_and_legacy_provisioning_order(
+        string $channel, string $autoSetup, string $cycle, bool $zeroTotal
+    ): void {
+        DB::table('products')->where('id', 11)->update([
+            'auto_setup' => $autoSetup,
+            'pay_type' => json_encode(['pay_type' => $cycle === 'free' ? 'free' : 'recurring']),
+        ]);
+        if ($zeroTotal) {
+            DB::table('pricing')->where('relid', 11)->update(['monthly' => '0.00', 'msetupfee' => '0.00']);
+        }
+        DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => $cycle, 'configoptions' => [], 'customfield' => []],
+        ]);
+
+        $events = [];
+        Queue::afterPushing(function ($job, $data) use (&$events): void {
+            if ($job !== LegacyThinkJob::class || !in_array($data['job'], [AutoCreate::class, InvoicePaid::class], true)) {
+                return;
+            }
+            $events[] = [
+                $data['job'], DB::transactionLevel(), DB::table('invoices')->value('status'),
+                $data['data']['hid'] ?? $data['data']['invoiceid'],
+            ];
+        });
+        $plugins = Mockery::mock(PluginManager::class);
+        $plugins->shouldReceive('hook')->andReturnUsing(function ($name, $payload) use (&$events): array {
+            if ($name === 'log_activity') {
+                $events[] = [$name, DB::transactionLevel(), DB::table('invoices')->value('status')];
+            }
+            if ($name === 'shopping_cart_settle') {
+                $events[] = [$name, DB::transactionLevel(), DB::table('invoices')->value('status'), $payload];
+                $this->assertSame(1, DB::table('orders')->count());
+                $this->assertSame(1, DB::table('host')->count());
+            }
+
+            return [];
+        });
+        $this->app->instance(PluginManager::class, $plugins);
+
+        $this->authenticateCustomer();
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $positionKey = $channel === 'home' ? 'pos' : 'position';
+        $this->postJson($path, [$positionKey => [0]])->assertOk()->assertJsonPath('status', $zeroTotal ? 1001 : 200);
+
+        $invoiceId = (int) DB::table('invoices')->value('id');
+        $hostId = DB::table('host')->sole()->id;
+        $prePaymentStatus = $cycle === 'free' ? null : 'Unpaid';
+        $expected = [['log_activity', 1, $prePaymentStatus]];
+        if ($autoSetup === 'order') {
+            $expected[] = [AutoCreate::class, 0, $prePaymentStatus, $hostId];
+        }
+        $expected[] = ['shopping_cart_settle', 0, $prePaymentStatus, [
+            'orderid' => DB::table('orders')->sole()->id,
+            'total' => $zeroTotal ? 0 : 120,
+            'invoiceid' => $invoiceId,
+            'hostid' => [$hostId],
+        ]];
+        if ($zeroTotal) {
+            $expected[] = $cycle === 'free' ? [AutoCreate::class, 0, null, $hostId] : [InvoicePaid::class, 0, 'Paid', $invoiceId];
+        }
+        $this->assertEquals($expected, $events);
+    }
+
+    public static function multiHostNavigationCases(): iterable
+    {
+        foreach (['home', 'openapi'] as $channel) {
+            yield "$channel, payable invoice" => [$channel, false];
+            yield "$channel, zero-cost invoice" => [$channel, true];
+        }
+    }
+
+    #[DataProvider('multiHostNavigationCases')]
+    public function test_multiple_hosts_use_the_product_navigation_link_for_the_invoice(string $channel, bool $zeroTotal): void
+    {
+        if ($zeroTotal) {
+            DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+            DB::table('pricing')->where('relid', 11)->update(['monthly' => '0.00', 'msetupfee' => '0.00']);
+        }
+        DB::table('menu_active')->insert(['type' => 'client', 'menuid' => 1]);
+        DB::table('menus')->insert(['id' => 1, 'nav_list' => json_encode([
+            ['id' => 71, 'nav_type' => 2, 'relid' => '11'],
+        ])]);
+        DB::table('nav')->insert(['id' => 71, 'url' => 'service?id=71']);
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 2, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+        ]);
+
+        $this->authenticateCustomer();
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $positionKey = $channel === 'home' ? 'pos' : 'position';
+        $response = $this->postJson($path, [$positionKey => [0]])->assertOk()->assertJsonPath('status', $zeroTotal ? 1001 : 200);
+
+        $invoice = DB::table('invoices')->sole();
+        $this->assertSame('service?id=71', $invoice->url);
+        $hosts = DB::table('host')->where('orderid', DB::table('orders')->sole()->id)->orderBy('id')->pluck('id');
+        $this->assertCount(2, $hosts);
+        $this->assertSame($hosts->all(), DB::table('invoice_items')->where('invoice_id', $invoice->id)
+            ->where('type', 'host')->orderBy('rel_id')->pluck('rel_id')->all());
+        if ($zeroTotal) {
+            $response->assertJsonPath('data.url', 'service?id=71')->assertJsonPath('data.hostid', $hosts->all());
+        } else {
+            $response->assertJsonPath('data.invoiceid', $invoice->id);
+        }
+    }
+
     private function registerDownstreamLookupFunctions(): void
     {
         $pdo = DB::connection()->getPdo();
@@ -592,6 +737,12 @@ class CartPricingBehaviorTest extends TestCase
             $table->integer('relid');
             $table->string('type');
             $table->integer('sortorder')->default(0);
+        });
+        Schema::create('customfieldsvalues', function (Blueprint $table): void {
+            $table->integer('fieldid');
+            $table->integer('relid');
+            $table->text('value');
+            $table->integer('create_time');
         });
         Schema::create('api_user_product', function (Blueprint $table): void {
             foreach (['uid', 'pid', 'ontrial', 'qty'] as $field) {

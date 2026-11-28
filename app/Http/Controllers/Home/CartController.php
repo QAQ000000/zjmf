@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Cart\CheckoutOrderWriter;
+
 /**
  * @title 前台购物车
  * @description 接口说明：前台购物车
@@ -2155,191 +2157,50 @@ class CartController extends CommonController
 			return jsons($result);
 		}
 		$total = $total > 0 ? $total : 0;
-		$subtotal = $total;
-		$invoices_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $subtotal, "credit" => 0, "tax" => 0, "tax2" => 0, "total" => $total, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $payment, "notes" => "", "type" => "product"];
-		$order_data = ["uid" => $uid, "ordernum" => cmf_get_order_sn(), "status" => "Pending", "create_time" => time(), "update_time" => 0, "amount" => $total, "payment" => $payment];
-		if (!empty($promo)) {
-			$order_data["promo_code"] = $promo["code"];
-			$order_data["promo_type"] = $promo["type"];
-			$order_data["promo_value"] = $promo["value"];
-		}
-		$create_after_order = [];
-		$create_after_pay = [];
-		$all_host = [];
-		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			if ($is_downstream) {
-				// Serialize the check and insert for this client's downstream orders.
-				\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->lock(true)->find();
-				$existing_host = findDownstreamHostForUser($uid, $downstream_data);
-				if ($existing_host) {
-					\App\Support\ThinkDbBridge::rollback();
-					return jsons(["status" => 1001, "msg" => lang("BUY_SUCCESS"), "data" => ["hostid" => [$existing_host["id"]]]]);
-				}
-			}
-			if (!empty($create_invoice)) {
-				$invoiceid = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoices_data);
-				if (empty($invoiceid)) {
-					throw new \Exception(lang("CART_SETTLE_INCOICES_ERROR"));
-				}
-			}
-			$invoiceid = intval($invoiceid);
-			$order_data["invoiceid"] = $invoiceid;
-			if ($pos_param["notes"]) {
-				$order_data["notes"] = trim($pos_param["notes"]);
-			}
-			$orderid = \App\Support\ThinkDbBridge::name("orders")->insertGetId($order_data);
-			$hids = [];
-			foreach ($product_items as $k => $v) {
-				$qtys = $v["qty"];
-				if ($v["billingcycle"] == "onetime") {
-					$v["amount"] = 0;
-					$v["nextduedate"] = 0;
-				}
-				$invoices_items = $v["invoices_items"];
-				$product_config = $v["product_config"];
-				$customfields = $v["customfields"];
-				unset($v["invoices_items"]);
-				unset($v["product_config"]);
-				unset($v["customfields"]);
-				unset($v["qty"]);
-				$v["orderid"] = $orderid;
-				$pid = $v["productid"];
-				$rule = \App\Support\ThinkDbBridge::name("products")->field("host,password")->where("id", $pid)->find();
-				$host_rule = json_decode($rule["host"], true);
-				$host = $v["host"];
-				$password = $v["password"];
-				unset($v["host"]);
-				$v["password"] = empty($password) ? "" : cmf_encrypt($password);
-				$r = \App\Support\ThinkDbBridge::name("products")->field("name,stock_control,qty,auto_setup,api_type")->where("id", $v["productid"])->find();
-				if ($r["stock_control"] == 1 && $r["qty"] < $qtys) {
-					throw new \Exception("产品{$r["name"]}库存不足");
-				}
-				if (empty($v["payment"])) {
-					$v["payment"] = $default_payment ?? "";
-				}
-				if ($r["api_type"] == "resource") {
-					$v["agent_grade"] = resourceUserGradePercent($uid, $v["productid"]);
-					$price_model = \App\Support\ThinkDbBridge::name("res_products")->where("productid", $v["productid"])->value("price_type");
-					if ($price_model == "handling") {
-						$v["handling"] = floatval(configuration("shd_resource_handling_model"));
-					}
-				}
-				for ($i = 0; $i < $qtys; $i++) {
-					if ($qtys > 1) {
-						$v["domain"] = generateHostName($host_rule["prefix"], $host_rule["rule"], $host_rule["show"]);
-					} else {
-						$v["domain"] = empty($host) ? generateHostName($host_rule["prefix"], $host_rule["rule"], $host_rule["show"]) : $host;
-					}
-					if ($param["agent_client"]) {
-						$v["agent_client"] = intval($param["agent_client"]);
-					}
-					$hostid = \App\Support\ThinkDbBridge::name("host")->insertGetId($v);
-					$h = [];
-					$h["hid"] = $hostid;
-					$h["billingcycle"] = $v["billingcycle"];
-					$hids[] = $h;
-					if ($r["auto_setup"] == "order") {
-						$create_after_order[] = $hostid;
-					} elseif ($r["auto_setup"] == "payment") {
-						$create_after_pay[] = $hostid;
-					}
-					$all_host[] = $hostid;
-					if (!empty($invoices_items)) {
-						foreach ($invoices_items as $kk => $vv) {
-							$invoices_items[$kk]["invoice_id"] = $invoiceid;
-							$invoices_items[$kk]["rel_id"] = $hostid;
-							if ($vv["one_time"] == 1) {
-								unset($vv["one_time"]);
-								$vv["invoice_id"] = $invoiceid;
-								$vv["rel_id"] = $hostid;
-								\App\Support\ThinkDbBridge::name("invoice_items")->insert($vv);
-								unset($invoices_items[$kk]);
-							}
-						}
-						\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($invoices_items);
-					}
-					if (!empty($product_config)) {
-						foreach ($product_config as $kk => $vv) {
-							$product_config[$kk]["relid"] = $hostid;
-						}
-						\App\Support\ThinkDbBridge::name("host_config_options")->insertAll($product_config);
-					}
-					if (!empty($customfields)) {
-						foreach ($customfields as $kk => $vv) {
-							$customfields[$kk]["relid"] = $hostid;
-							$customfields[$kk]["create_time"] = time();
-						}
-						\App\Support\ThinkDbBridge::name("customfieldsvalues")->insertAll($customfields);
-					}
-				}
-				\App\Support\ThinkDbBridge::name("products")->where("id", $v["productid"])->where("stock_control", 1)->setDec("qty", $qtys);
-			}
-			if ($is_direct_purchase && !$cart) {
-				\App\Support\ThinkDbBridge::name("cart_session")->insert([
-					"uid" => $uid, "status" => 1, "cart_data" => $new_cart_data,
-					"create_time" => time(), "update_time" => time(), "expire_time" => strtotime("next year"),
-				]);
-			} else {
-				\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update(["cart_data" => $new_cart_data, "update_time" => time()]);
-			}
-			if (!empty($promo)) {
-				\App\Support\ThinkDbBridge::name("promo_code")->where("id", $promo["id"])->setInc("used");
-			}
-			foreach ($products as $key => $v) {
-				if ($v["groupid"] != 0) {
-					$ng = \App\Support\ThinkDbBridge::name("nav_group_user")->where("uid", $uid)->where("groupid", $v["groupid"])->find();
-					if (empty($ng)) {
-						$data = ["groupid" => $v["groupid"], "uid" => $uid ?? 0, "is_show" => 1];
-						$ng = \App\Support\ThinkDbBridge::name("nav_group_user")->insert($data);
-					} else {
-						if ($ng["is_show"] == 0) {
-							$ng = \App\Support\ThinkDbBridge::name("nav_group_user")->where("uid", $uid)->where("groupid", $v["groupid"])->update(["is_show" => 1]);
-						}
-					}
-				}
-			}
-			if (count($all_host) == 1) {
-				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["url" => "servicedetail?id=" . $all_host[0]]);
-			} else {
-				if (count($all_host) > 1) {
-					$menu = new \app\common\logic\Menu();
-					$fpid = \App\Support\ThinkDbBridge::name("host")->where("id", $all_host[0])->value("productid");
-					$url = $menu->proGetNavId(intval($fpid))["url"] ?: "";
-					\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["url" => $url]);
-				}
-			}
-			if ($is_downstream) {
-				$stream_info = [
-					"downstream_url" => $downstream_data["downstream_url"],
-					"downstream_token" => $downstream_data["downstream_token"],
-					"downstream_id" => $downstream_data["downstream_id"],
-				];
-				\App\Support\ThinkDbBridge::name("host")->where("id", \intval($all_host[0]))->update(["stream_info" => json_encode($stream_info)]);
-			}
-			if ($invoiceid == 0) {
-				active_logs(sprintf($this->lang["Cart_home_settle_success1"], $orderid), $uid);
-				active_logs(sprintf($this->lang["Cart_home_settle_success1"], $orderid), $uid, "", 2);
-			} else {
-				active_logs(sprintf($this->lang["Cart_home_settle_success"], $invoiceid, $orderid), $uid);
-				active_logs(sprintf($this->lang["Cart_home_settle_success"], $invoiceid, $orderid), $uid, "", 2);
-			}
-			\App\Support\ThinkDbBridge::commit();
-			$result["status"] = 200;
-			$result["msg"] = lang("CART_SETTLE_INCOICES_OK");
+			$checkoutOrder = app(CheckoutOrderWriter::class)->persist(
+				uid: $uid,
+				total: $total,
+				payment: $payment,
+				defaultPayment: $default_payment,
+				createInvoice: $create_invoice,
+				productItems: $product_items,
+				products: $products,
+				promo: $promo,
+				cartData: $new_cart_data,
+				insertCart: $is_direct_purchase && !$cart,
+				notes: $pos_param["notes"] ?? null,
+				downstream: $is_downstream ? $downstream_data : null,
+				logFormats: [
+					"order" => $this->lang["Cart_home_settle_success1"],
+					"invoice" => $this->lang["Cart_home_settle_success"],
+				],
+				invoiceErrorMessage: lang("CART_SETTLE_INCOICES_ERROR"),
+				stockErrorMessage: static fn (string $productName) => "产品{$productName}库存不足"
+			);
 		} catch (\Throwable $e) {
 			$result["status"] = 406;
 			$result["msg"] = $e->getMessage();
-			\App\Support\ThinkDbBridge::rollback();
-		}
-		if ($result["status"] != 200) {
 			return jsons($result);
 		}
+		if (isset($checkoutOrder["existing_host_id"])) {
+			return jsons(["status" => 1001, "msg" => lang("BUY_SUCCESS"), "data" => ["hostid" => [$checkoutOrder["existing_host_id"]]]]);
+		}
+		[
+			"order_id" => $orderid,
+			"invoice_id" => $invoiceid,
+			"hosts" => $hids,
+			"create_after_order" => $create_after_order,
+			"create_after_payment" => $create_after_pay,
+		] = $checkoutOrder;
+		$all_host = array_column($hids, "hid");
+		$result["status"] = 200;
+		$result["msg"] = lang("CART_SETTLE_INCOICES_OK");
 		if ($is_direct_purchase) {
 			think_cookie("shop_cookie", null);
 		}
 		$curl_multi_data = [];
-		if ($subtotal != 0) {
+		if ($total != 0) {
 			foreach ($hids as $h) {
 				if ($h["billingcycle"] != "free") {
 					$arr_admin = ["relid" => $h["hid"], "name" => "【管理员】新订单通知", "type" => "invoice", "sync" => true, "admin" => true, "ip" => get_client_ip6()];
