@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Http\HostOperationRequest;
 use App\Services\Logic\HostUpstreamBinding;
+use function Illuminate\Support\defer;
 
 /**
  * @title 前台service module及接口
@@ -26,23 +28,16 @@ class ProvisionController extends CommonController
 	public function execute()
 	{
 		$func = input("post.func", "");
-		$os = input("post.os", 0, "intval");
-		if (in_array($func, ["on", "off", "reboot", "hard_off", "hard_reboot", "status"])) {
-			$id = input("post.id");
-			if (is_array($id)) {
-				$id = array_unique(array_filter($id, function ($x) {
-					return is_numeric($x) && $x > 0;
-				}));
-			} else {
-				$id = \intval($id);
-			}
-		} else {
-			$id = input("post.id", 0, "int");
+		$powerMethods = ["on" => "on", "off" => "off", "reboot" => "reboot", "hard_off" => "hardOff", "hard_reboot" => "hardReboot"];
+		$rawId = input("post.id");
+		$id = is_array($rawId) && is_string($func) && (isset($powerMethods[$func]) || $func === "status")
+			? array_unique(array_map(HostOperationRequest::id(...), $rawId))
+			: HostOperationRequest::id($rawId);
+		if (!$id || !HostOperationRequest::owns($this->request, $id)) {
+			return json(["status" => 406, "msg" => lang("ID_ERROR")]);
 		}
-		if (empty($id)) {
-			$result["status"] = 406;
-			$result["msg"] = lang("ID_ERROR");
-			return json($result);
+		if (!is_string($func)) {
+			return json(["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")]);
 		}
 		if (!intval(request()->is_api)) {
 			$res = secondVerifyResultHome($func);
@@ -52,32 +47,15 @@ class ProvisionController extends CommonController
 		}
 		$host = new \app\common\logic\Host();
 		$host->is_admin = false;
+		if (isset($powerMethods[$func])) {
+			$method = $powerMethods[$func];
+			if (is_array($id)) {
+				defer(static fn () => $host->{$method}($id));
+				return json(["status" => 200, "msg" => "请求发起成功"]);
+			}
+			return json($host->{$method}($id));
+		}
 		switch ($func) {
-			case "on":
-				if (is_numeric($id)) {
-					$result = $host->on($id);
-				}
-				break;
-			case "off":
-				if (is_numeric($id)) {
-					$result = $host->off($id);
-				}
-				break;
-			case "reboot":
-				if (is_numeric($id)) {
-					$result = $host->reboot($id);
-				}
-				break;
-			case "hard_off":
-				if (is_numeric($id)) {
-					$result = $host->hardOff($id);
-				}
-				break;
-			case "hard_reboot":
-				if (is_numeric($id)) {
-					$result = $host->hardReboot($id);
-				}
-				break;
 			case "vnc":
 				$result = $host->vnc($id);
 				break;
@@ -85,19 +63,32 @@ class ProvisionController extends CommonController
 				$result = $host->status($id);
 				break;
 			case "reinstall":
-				$port = input("post.port", 0, "intval");
-				$result = $host->reinstall($id, $os, $port);
+				$os = HostOperationRequest::id(input("post.os"));
+				$flags = HostOperationRequest::reinstallFlags(input("post."));
+				if (!$os || $flags === null) {
+					return json(["status" => 406, "msg" => "重装参数错误"]);
+				}
+				$result = $host->reinstall($id, $os, ...$flags);
 				break;
 			case "crack_pass":
-				$password = input("post.password");
+				$password = input("post.password", "");
+				if (!is_string($password)) {
+					return json(["status" => 406, "msg" => "密码参数错误"]);
+				}
 				$result = $host->crackPass($id, $password);
 				break;
 			case "rescue_system":
-				$system = input("post.system", 1, "intval");
+				$system = HostOperationRequest::mode(input("post.system", 1), 1, 2);
+				if ($system === null) {
+					return json(["status" => 406, "msg" => "救援系统参数错误"]);
+				}
 				$result = $host->rescueSystem($id, $system);
 				break;
 			case "suspend":
 				$reason = input("post.reason", "");
+				if (!is_string($reason)) {
+					return json(["status" => 406, "msg" => "暂停原因参数错误"]);
+				}
 				$result = $host->suspend($id, "self", $reason);
 				$is_api = intval(request()->is_api);
 				$logic_run_map = new \app\common\logic\RunMap();
@@ -168,37 +159,7 @@ class ProvisionController extends CommonController
 				$result["msg"] = lang("NO_SUPPORT_FUNCTION");
 				break;
 		}
-		if (is_array($id) && $func != "status") {
-			header("Content-Length: {$size}");
-			header("Connection: close");
-			header("HTTP/1.1 200 OK");
-			header("Content-Type: application/json;charset=utf-8");
-			echo json_encode(["status" => 200, "msg" => "请求发起成功"]);
-			ignore_user_abort(true);
-			set_time_limit(count($id) * 60);
-			switch ($func) {
-				case "on":
-					$result = $host->on($id);
-					break;
-				case "off":
-					$result = $host->off($id);
-					break;
-				case "reboot":
-					$result = $host->reboot($id);
-					break;
-				case "hard_off":
-					$result = $host->hardOff($id);
-					break;
-				case "hard_reboot":
-					$result = $host->hardReboot($id);
-					break;
-				default:
-					break;
-			}
-			exit;
-		} else {
-			return json($result);
-		}
+		return json($result);
 	}
 	/**
 	 * 时间 2020-07-01

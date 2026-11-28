@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Http\HostOperationRequest;
 use App\Services\Logic\HostUpstreamBinding;
+use Illuminate\Http\Exceptions\HttpResponseException;
 
 /**
  * @title 前台对接DCIM管理
@@ -13,51 +15,42 @@ class DcimController extends CommonController
 	public function initialize()
 	{
 		parent::initialize();
+		$action = match ($this->request->action()) {
+			"hardOff" => "hard_off",
+			"hardReboot" => "hard_reboot",
+			"crackPass" => "crack_pass",
+			default => $this->request->action(),
+		};
+		$submittedId = $this->request->isGet() ? $this->request->get("id") : $this->request->post("id");
+		$id = HostOperationRequest::id($submittedId ?? $this->request->route("id"));
+		$operations = ["on", "off", "reboot", "bmc", "kvm", "ikvm", "reinstall", "getReinstallStatus", "rescue", "crack_pass",
+			"cancelReinstall", "unsuspendReload", "refreshServerPowerStatus", "novnc", "hideLastResult"];
+		if (in_array($action, $operations, true) && !HostOperationRequest::owns($this->request, $id)) {
+			throw new HttpResponseException(json(["status" => 400, "msg" => lang("ID_ERROR")]));
+		}
 		if (!intval(request()->is_api)) {
-			$action = request()->action();
-			if ($action == "hardoff") {
-				$action = "hard_off";
-			} elseif ($action == "hardreboot") {
-				$action = "hard_reboot";
-			} elseif ($action == "crackpass") {
-				$action = "crack_pass";
-			}
 			$client = \App\Support\ThinkDbBridge::name("clients")->where("id", request()->uid)->find();
-			$mobile = $client["phonenumber"];
-			$email = $client["email"];
+			$mobile = $client["phonenumber"] ?? "";
+			$email = $client["email"] ?? "";
 			if (isSecondVerify($action)) {
 				$action = cmf_parse_name($action, 0);
 				$code = request()->code;
 				if (empty($code)) {
-					echo json_encode(["status" => 400, "msg" => lang("DCIM_CODE_REQUIRE")]);
-					exit;
+					throw new HttpResponseException(json(["status" => 400, "msg" => lang("DCIM_CODE_REQUIRE")]));
 				}
-				if ($code != tp_cache($action . "_" . $mobile) && $code != tp_cache($action . "_" . $email)) {
-					echo json_encode(["status" => 400, "msg" => "验证码错误"]);
-					exit;
+				if (!is_scalar($code) || ($code != tp_cache($action . "_" . $mobile) && $code != tp_cache($action . "_" . $email))) {
+					throw new HttpResponseException(json(["status" => 400, "msg" => "验证码错误"]));
 				}
 			}
 			tp_cache($action . "_" . $mobile, null);
 			tp_cache($action . "_" . $email, null);
 		}
-		if (request()->id) {
-			$is_certifi = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", request()->uid)->where("a.id", intval(request()->id))->value("c.is_certifi");
-		} else {
-			$is_certifi = "";
-		}
-		$is_certifi = json_decode($is_certifi, true) ?: [];
-		if (!empty($is_certifi)) {
-			$action = request()->action();
-			if ($action == "hardoff") {
-				$action = "hard_off";
-			} elseif ($action == "hardreboot") {
-				$action = "hard_reboot";
-			} elseif ($action == "crackpass") {
-				$action = "crack_pass";
-			}
+		if ($id) {
+			$is_certifi = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("dcim_servers c", "a.serverid=c.serverid")
+				->where("a.uid", request()->uid)->where("a.id", $id)->value("c.is_certifi");
+			$is_certifi = json_decode((string) $is_certifi, true) ?: [];
 			if (($is_certifi[$action] ?? 0) == 1 && !checkCertify(request()->uid)) {
-				echo json_encode(["status" => 400, "msg" => lang("DCIM_CHECK_CERTIFY_ERROR")]);
-				exit;
+				throw new HttpResponseException(json(["status" => 400, "msg" => lang("DCIM_CHECK_CERTIFY_ERROR")]));
 			}
 		}
 	}
@@ -522,7 +515,7 @@ class DcimController extends CommonController
 	public function reinstall(\think\Request $request)
 	{
 		$params = input("post.");
-		$id = $params["id"];
+		$id = HostOperationRequest::id($params["id"] ?? null);
 		$uid = $request->uid;
 		$validate = new \app\common\validate\DcimValidate();
 		$validate_result = $validate->check($params);
@@ -533,7 +526,10 @@ class DcimController extends CommonController
 		if ($check["status"] != 200) {
 			return json($check);
 		}
-		$data = ["rootpass" => $params["password"], "action" => $params["action"], "mos" => $params["os"], "mcon" => $params["mcon"], "port" => $params["port"], "disk" => $params["disk"] ?? 0, "check_disk_size" => $params["check_disk_size"] ?? 0, "part_type" => $params["part_type"] ?? 0];
+		$data = HostOperationRequest::dedicatedReinstall($params);
+		if ($data === null) {
+			return json(["status" => 406, "msg" => "重装参数错误"]);
+		}
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = false;
 		$result = $dcim->reinstall($id, $data);
@@ -602,7 +598,10 @@ class DcimController extends CommonController
 	{
 		$uid = $request->uid;
 		$id = input("post.id", 0, "intval");
-		$system = input("post.system", 0, "intval");
+		$system = HostOperationRequest::mode(input("post.system"), 1, 2);
+		if ($system === null) {
+			return json(["status" => 406, "msg" => "救援系统参数错误"]);
+		}
 		$check = check_dcim_auth($id, $uid, "rescue");
 		if ($check["status"] != 200) {
 			return json($check);
@@ -628,17 +627,25 @@ class DcimController extends CommonController
 	public function crackPass(\think\Request $request)
 	{
 		$params = input("post.");
-		$id = $params["id"];
+		$id = HostOperationRequest::id($params["id"] ?? null);
 		$uid = $request->uid;
-		$data = ["crack_password" => $params["password"], "other_user" => intval($params["other_user"]), "user" => $params["user"] ?? "", "action" => $params["action"] ?? ""];
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.show_last_act_message,a.uid,b.password,a.productid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
+		$data = HostOperationRequest::dedicatedPassword($params);
+		if ($data === null) {
+			return json(["status" => 406, "msg" => "密码参数错误"]);
+		}
+		$check = check_dcim_auth($id, $uid, "crack_pass");
+		if ($check["status"] != 200) {
+			return json($check);
+		}
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.dcimid,a.uid,a.productid")
+			->leftJoin("products b", "a.productid=b.id")->where("a.id", $id)->where("a.uid", $uid);
 		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
 		HostUpstreamBinding::project($query, "a", "b", ["config_option1", "api_type", "zjmf_api_id"]);
 		$product = $query->find();
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
-			return $result;
+			return json($result);
 		}
 		if ($product["api_type"] == "whmcs") {
 			$dcimid = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")->where("a.relid", $id)->where("b.type", "product")->where("b.relid", $product["productid"])->where("b.fieldname", "hostid")->value("value");
@@ -647,15 +654,11 @@ class DcimController extends CommonController
 		if (empty($product["dcimid"])) {
 			$result["status"] = 400;
 			$result["msg"] = "服务器ID错误";
-			return $result;
+			return json($result);
 		}
 		$check_pass = (new \app\common\logic\Shop($product["uid"]))->checkHostPassword($data["crack_password"], $product["productid"]);
 		if ($check_pass["status"] == 400) {
 			return json($check_pass);
-		}
-		$check = check_dcim_auth($id, $uid, "crack_pass");
-		if ($check["status"] != 200) {
-			return json($check);
 		}
 		$dcim = new \app\common\logic\Dcim();
 		$result = $dcim->crackPass($id, $data);

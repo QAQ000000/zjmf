@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\HostOperationRequest;
 use App\Services\Logic\HostUpstreamBinding;
 
 /**
@@ -119,18 +120,16 @@ class ProvisionController extends AdminBaseController
 	public function execute()
 	{
 		session_write_close();
-		$id = input("post.id", 0, "int");
+		$id = HostOperationRequest::id(input("post.id"));
 		$func = input("post.func", "");
-		$reason_type = input("post.reason_type", "other");
-		$arr = ["flow" => "用量超额", "due" => "到期", "uncertifi" => "未实名认证", "other" => "其他"];
-		$reason_type_desc = $arr[$reason_type];
-		$reason = input("post.reason", "");
-		$send = input("post.send", 0);
-		$os = input("post.os", 0, "intval");
 		if (empty($id)) {
 			$result["status"] = 406;
 			$result["msg"] = lang("ID_ERROR");
 			return jsonrule($result);
+		}
+		$send = HostOperationRequest::mode(input("post.send", 0), 0, 1);
+		if (in_array($func, ["suspend", "unsuspend"], true) && $send === null) {
+			return jsonrule(["status" => 406, "msg" => "通知参数错误"]);
 		}
 		$host = new \app\common\logic\Host();
 		$host->is_admin = true;
@@ -162,11 +161,17 @@ class ProvisionController extends AdminBaseController
 				}
 				break;
 			case "suspend":
+				$reason_type = input("post.reason_type", "other");
+				$reason = input("post.reason", "");
+				$reasons = ["flow" => "用量超额", "due" => "到期", "uncertifi" => "未实名认证", "other" => "其他"];
+				if (!is_string($reason_type) || !isset($reasons[$reason_type]) || !is_string($reason)) {
+					return jsonrule(["status" => 406, "msg" => "暂停原因参数错误"]);
+				}
 				if ($reason_type === "other" && !$reason) {
 					return jsonrule(["status" => 406, "msg" => "请填写暂停原因!"]);
 				}
 				if ($reason_type !== "other") {
-					$reason = $reason_type_desc;
+					$reason = $reasons[$reason_type];
 				}
 				$result = $host->suspend($id, $reason_type, $reason, $send);
 				$data_i = [];
@@ -240,7 +245,10 @@ class ProvisionController extends AdminBaseController
 				}
 				break;
 			case "crack_pass":
-				$password = input("post.password");
+				$password = input("post.password", "");
+				if (!is_string($password)) {
+					return jsonrule(["status" => 406, "msg" => "密码参数错误"]);
+				}
 				$result = $host->crackPass($id, $password);
 				break;
 			case "on":
@@ -259,8 +267,12 @@ class ProvisionController extends AdminBaseController
 				$result = $host->hardReboot($id);
 				break;
 			case "reinstall":
-				$port = input("post.port", 0, "intval");
-				$result = $host->reinstall($id, $os, $port);
+				$os = HostOperationRequest::id(input("post.os"));
+				$flags = HostOperationRequest::reinstallFlags(input("post."));
+				if (!$os || $flags === null) {
+					return jsonrule(["status" => 406, "msg" => "重装参数错误"]);
+				}
+				$result = $host->reinstall($id, $os, ...$flags);
 				break;
 			case "vnc":
 				$result = $host->vnc($id);
@@ -278,7 +290,10 @@ class ProvisionController extends AdminBaseController
 				$result = pushHostInfo($id);
 				break;
 			case "rescue_system":
-				$system = input("post.system", 1, "intval");
+				$system = HostOperationRequest::mode(input("post.system", 1), 1, 2);
+				if ($system === null) {
+					return jsonrule(["status" => 406, "msg" => "救援系统参数错误"]);
+				}
 				$result = $host->rescueSystem($id, $system);
 				break;
 			default:

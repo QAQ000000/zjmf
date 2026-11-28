@@ -1035,7 +1035,11 @@ class Upgrade
 			if (!$record) {
 				return ["status" => 400, "msg" => "缺少升降级模块执行记录"];
 			}
-			$arguments = json_decode($record["active_type_param"], true)["arguments"] ?? null;
+			$operation = json_decode($record["active_type_param"], true);
+			if (!empty($operation["module_acknowledged"])) {
+				return ["status" => 400, "msg" => "模块已完成，请核对本地升降级状态"];
+			}
+			$arguments = $operation["arguments"] ?? null;
 			if (!is_array($arguments) || count($arguments) !== 3) {
 				return ["status" => 400, "msg" => "升降级模块参数无效"];
 			}
@@ -1072,15 +1076,23 @@ class Upgrade
 			}
 			$module = app(Host::class);
 			$module->is_admin = $isAdmin;
-			try {
-				$result = $module->changePackage($hostId, $params, $isConfig, $isUpstreamProduct, $upgradeId);
-			} catch (\Throwable $e) {
-				report($e);
-				$result = ["status" => 400, "msg" => "模块结果待确认"];
-			}
-			$completed = ($result["status"] ?? 400) == 200;
-			if ($completed) {
-				$completed = ThinkDbBridge::transaction(function () use ($hostId, $target, $sourceBinding, $upgradeId): bool {
+			$acknowledged = false;
+			$completed = false;
+			$acknowledge = function () use ($hostId, $target, $sourceBinding, $upgradeId, $record, $arguments, &$acknowledged, &$completed): bool {
+				$recordQuery = ThinkDbBridge::name("run_maping")->where("id", $record["id"]);
+				$state = json_encode([
+					"paid_operation_id" => $upgradeId, "arguments" => $arguments, "module_acknowledged" => true,
+				], JSON_THROW_ON_ERROR);
+				if ($recordQuery->update([
+					"active_type_param" => $state,
+					"description" => "模块已确认升降级，等待本地状态更新 Host ID:{$hostId}",
+					"last_execute_time" => time(),
+				]) !== 1) {
+					throw new \RuntimeException("Unable to record paid upgrade acknowledgment");
+				}
+				$acknowledged = true;
+
+				$completed = ThinkDbBridge::transaction(function () use ($hostId, $target, $sourceBinding, $upgradeId, $recordQuery): bool {
 					if ($target !== null) {
 						$current = ThinkDbBridge::name("host")->where("id", $hostId)->where("productid", $target["id"])->lock()->find();
 						if (!$current || HostUpstreamBinding::identity(HostUpstreamBinding::apply($current)) !== $sourceBinding) {
@@ -1091,18 +1103,23 @@ class Upgrade
 						}
 					}
 					ThinkDbBridge::name("upgrades")->where("id", $upgradeId)->update(["status" => "Completed"]);
+					$recordQuery->update(["status" => 1, "description" => "模块升降级完成 Host ID:{$hostId}"]);
 					return true;
 				});
-				if (!$completed) {
-					$result = ["status" => 409, "msg" => "模块已完成，实例绑定已变更，请核对后处理"];
-				}
+				return $completed;
+			};
+			try {
+				$result = $module->changePackage($hostId, $params, $isConfig, $isUpstreamProduct, $upgradeId, $acknowledge);
+			} catch (\Throwable $e) {
+				report($e);
+				$result = ["status" => 400, "msg" => "模块结果待确认"];
 			}
-			$map->saveMap([
-				"host_id" => $hostId, "paid_operation_id" => $upgradeId, "active_type_param" => $arguments,
-				"description" => $completed
-					? "模块升降级完成 Host ID:{$hostId}"
-					: "已付款，模块升降级待处理 Host ID:{$hostId}，" . ($result["msg"] ?? ""),
-			], $completed ? 1 : 0, $record["from_type"], 6);
+			if (!$acknowledged) {
+				$map->saveMap([
+					"host_id" => $hostId, "paid_operation_id" => $upgradeId, "active_type_param" => $arguments,
+					"description" => "已付款，模块升降级待处理 Host ID:{$hostId}，" . ($result["msg"] ?? ""),
+				], 0, $record["from_type"], 6);
+			}
 
 			if ($completed) {
 				$event = match ($upgrade["type"]) {
@@ -1110,13 +1127,17 @@ class Upgrade
 					"configoptions" => "after_config_upgrade",
 					default => null,
 				};
-				if ($event !== null) {
-					hook($event, ["upgradeId" => $upgradeId]);
-				}
-				$host = ThinkDbBridge::name("host")->alias("a")
-					->leftJoin("products b", "a.productid = b.id")->field("b.upgrade_email")->where("a.id", $hostId)->find();
-				if (!empty($host["upgrade_email"])) {
-					(new Email())->sendEmail($host["upgrade_email"], $hostId);
+				try {
+					if ($event !== null) {
+						hook($event, ["upgradeId" => $upgradeId]);
+					}
+					$host = ThinkDbBridge::name("host")->alias("a")
+						->leftJoin("products b", "a.productid = b.id")->field("b.upgrade_email")->where("a.id", $hostId)->find();
+					if (!empty($host["upgrade_email"])) {
+						(new Email())->sendEmail($host["upgrade_email"], $hostId);
+					}
+				} catch (\Throwable $e) {
+					report($e);
 				}
 			}
 			return $result;

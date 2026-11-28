@@ -2361,9 +2361,9 @@ function check_dcim_auth($hostid, $uid, $action)
 	if ($host["api_type"] == "whmcs" && $host["domainstatus"] == "Active") {
 		$auth = ["on" => "on", "off" => "on", "reboot" => "on", "bmc" => "on", "novnc" => "on", "reinstall" => "on", "crack_pass" => "on", "traffic" => "on"];
 	} else {
-		$auth = json_decode($host["auth"], true) ?? [];
+		$auth = json_decode((string) $host["auth"], true) ?? [];
 	}
-	if ($auth[$action] != "on") {
+	if (($auth[$action] ?? null) != "on") {
 		$result["status"] = 403;
 		$result["msg"] = "没有权限";
 		return $result;

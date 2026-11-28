@@ -135,10 +135,11 @@ class UpgradeConfigurationCheckoutTest extends TestCase
         $this->addQuantityOption(12, 102, 2, '3.25');
         $module = Mockery::mock(Host::class);
         $moduleCalls = 0;
-        $module->shouldReceive('changePackage')->andReturnUsing(function () use (&$moduleCalls): array {
+        $module->shouldReceive('changePackage')->andReturnUsing(function ($id, $params, $isConfig, $isProduct, $upgradeId, $acknowledge) use (&$moduleCalls): array {
             $moduleCalls++;
             $this->assertSame(0, DB::transactionLevel());
             $this->assertDatabaseHas('invoices', ['status' => 'Paid']);
+            $this->assertTrue($acknowledge());
 
             return ['status' => 200];
         });
@@ -188,14 +189,19 @@ class UpgradeConfigurationCheckoutTest extends TestCase
         $this->addQuantityOption(12, 102, 2, '10.00');
         $module = Mockery::mock(Host::class);
         $moduleCalls = 0;
-        $module->shouldReceive('changePackage')->andReturnUsing(function () use (&$moduleCalls, $secondModuleStatus): array {
+        $module->shouldReceive('changePackage')->andReturnUsing(function ($id, $params, $isConfig, $isProduct, $upgradeId, $acknowledge) use (&$moduleCalls, $secondModuleStatus): array {
             $moduleCalls++;
             $this->assertSame(0, DB::transactionLevel());
             $this->assertDatabaseCount('orders', 1);
             $this->assertDatabaseHas('invoices', ['total' => 0, 'status' => 'Paid']);
             $this->assertDatabaseCount('upgrades', 2);
 
-            return ['status' => $moduleCalls === 1 ? 200 : $secondModuleStatus];
+            $status = $moduleCalls === 1 ? 200 : $secondModuleStatus;
+            if ($status === 200) {
+                $this->assertTrue($acknowledge());
+            }
+
+            return ['status' => $status];
         });
         $this->app->instance(Host::class, $module);
 

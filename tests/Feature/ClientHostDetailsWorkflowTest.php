@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Symfony\Component\Process\Process;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
@@ -30,7 +31,8 @@ class ClientHostDetailsWorkflowTest extends TestCase
             'product_config_groups', 'product_config_options', 'product_config_options_sub',
             'product_config_options_links', 'host_config_options', 'pricing', 'servers',
             'downloads', 'product_downloads', 'cancel_reason', 'cancel_requests',
-            'activity_log', 'admin_log', 'api_resource_log', 'dcim_buy_record', 'dcim_servers', 'user', 'zjmf_finance_api',
+            'activity_log', 'admin_log', 'api_resource_log', 'dcim_buy_record', 'dcim_servers', 'role_user', 'run_maping',
+            'user', 'user_token', 'zjmf_finance_api',
         ]);
         Schema::create('options', static fn (Blueprint $table) => $table->id());
         DB::table('configuration')->insert([
@@ -334,6 +336,46 @@ class ClientHostDetailsWorkflowTest extends TestCase
         $this->assertSame(1, DB::table('invoices')->count());
     }
 
+    public static function dedicatedReinstallPorts(): iterable
+    {
+        yield 'custom port' => [['port' => 2222], 2222];
+        yield 'omitted port' => [[], 0];
+    }
+
+    #[DataProvider('dedicatedReinstallPorts')]
+    public function test_openapi_dedicated_reinstall_forwards_validated_parameters_and_returns_confirmation(
+        array $portParameter, int $expectedPort,
+    ): void
+    {
+        $this->rebindDedicatedProduct();
+        DB::table('products')->where('id', 21)->update([
+            'password' => '{"show":0}', 'upstream_price_type' => 'percent', 'upstream_price_value' => '125',
+        ]);
+        DB::table('product_config_options')->where('id', 44)->update(['option_type' => 5]);
+        DB::table('product_config_options_sub')->where('id', 45)->update(['upstream_id' => 91]);
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->withArgs(function ($url, $data, $timeout, $method) use ($expectedPort): bool {
+                $this->assertSame('provider.example.invalid', parse_url($url, PHP_URL_HOST));
+                $this->assertStringEndsWith('/dcim/reinstall', $url);
+                $this->assertSame('POST', $method);
+                $this->assertEquals([
+                    'id' => 81, 'os' => 91, 'password' => 'NewPass2026', 'action' => 1, 'mcon' => '2', 'port' => $expectedPort,
+                    'disk' => 2, 'check_disk_size' => 1, 'part_type' => 1, 'confirm' => 1, 'format_data_disk' => 1, 'is_api' => 1,
+                ], $data);
+
+                return true;
+            })
+            ->andReturn(['status' => 400, 'msg' => '需要确认', 'confirm' => true, 'price' => '10.00']);
+
+        $this->putJson('/openapi/hosts/11/module/reinstall', [
+            'id' => 88, 'os_id' => 45, 'confirm' => 1,
+            'dcim' => $portParameter + ['password' => 'NewPass2026', 'action' => 1, 'mcon' => '2', 'disk' => 2,
+                'part_type' => 1, 'format_data_disk' => 1],
+        ], $this->identity(7, 71))->assertOk()->assertJsonPath('status', 400)
+            ->assertJsonPath('confirm', true)->assertJsonPath('price', 12.5);
+        $this->assertDatabaseEmpty('host_config_options');
+    }
+
     public function test_openapi_power_action_keeps_its_dedicated_driver_after_product_rebind(): void
     {
         $this->rebindDedicatedProduct();
@@ -345,6 +387,171 @@ class ClientHostDetailsWorkflowTest extends TestCase
 
         $this->putJson('/openapi/hosts/11/module/on', [], $this->identity(7, 0))
             ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('msg', '开机成功');
+    }
+
+    public function test_admin_dedicated_reinstall_defaults_the_form_empty_disk(): void
+    {
+        $this->rebindDedicatedProduct();
+        DB::table('user')->insert(['id' => 1, 'user_login' => 'fixture-admin', 'last_login_time' => time()]);
+        DB::table('products')->where('id', 21)->update(['password' => '{"show":0}']);
+        DB::table('product_config_options')->where('id', 44)->update(['option_type' => 5]);
+        DB::table('product_config_options_sub')->where('id', 45)->update(['upstream_id' => 91]);
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->withArgs(static fn ($url, $data) => str_ends_with($url, '/dcim/reinstall') && $data['id'] === 81
+                && $data['disk'] === 0 && $data['port'] === 2222)
+            ->andReturn(['status' => 400, 'msg' => '需要确认', 'confirm' => true]);
+
+        $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]])->postJson('/admin/dcim/reinstall', [
+            'id' => 11, 'os' => 45, 'port' => 2222, 'password' => 'NewPass2026', 'disk' => '', 'check_disk_size' => 1,
+        ])->assertOk()->assertJsonPath('status', 400)->assertJsonPath('confirm', true)
+            ->assertJsonStructure(['identify', 'action', 'is_sale', 'per_page_limit']);
+    }
+
+    public static function powerActionRoutes(): iterable
+    {
+        yield 'Home general' => ['/provision/default', '/provision/default', false];
+        yield 'Home dedicated' => ['/dcim/on', '/dcim/on', false];
+        yield 'admin general' => ['/admin/provision/default', '/provision/default', true];
+        yield 'admin dedicated' => ['/admin/dcim/on', '/dcim/on', true];
+    }
+
+    #[DataProvider('powerActionRoutes')]
+    public function test_power_action_dispatches_using_the_authorized_instance(string $route, string $upstreamPath, bool $admin): void
+    {
+        $this->rebindDedicatedProduct();
+        $headers = [];
+        if ($admin) {
+            DB::table('user')->insert(['id' => 1, 'user_login' => 'fixture-admin', 'last_login_time' => time()]);
+            $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
+        } else {
+            $headers = $this->identity(7, 71);
+        }
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->withArgs(static fn ($url, $data) => parse_url($url, PHP_URL_HOST) === 'provider.example.invalid'
+                && str_ends_with($url, $upstreamPath) && $data['id'] === 81
+                && ($upstreamPath !== '/provision/default' || $data['func'] === 'on'))
+            ->andReturn(['status' => 200]);
+
+        $this->postJson($route, ['id' => 11, 'func' => 'on'], $headers)
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonStructure(['status', 'msg']);
+    }
+
+    public static function protectedHostOperations(): iterable
+    {
+        yield 'Home provision' => ['POST', '/provision/default', ['id' => 11, 'func' => 'on'], 406];
+        yield 'Home suspend' => ['POST', '/provision/default', ['id' => 11, 'func' => 'suspend'], 406];
+        yield 'Home unsuspend' => ['POST', '/provision/default', ['id' => 11, 'func' => 'unsuspend'], 406];
+        yield 'Home DCIM' => ['POST', '/dcim/on', ['id' => 11], 400];
+        yield 'Home DCIM refresh power' => ['POST', '/dcim/refresh_power_status', ['id' => 11], 400];
+        yield 'OpenAPI' => ['PUT', '/openapi/hosts/11/module/on', [], 406];
+    }
+
+    #[DataProvider('protectedHostOperations')]
+    public function test_host_operation_checks_authenticated_owner_and_contact_before_dispatch(
+        string $method, string $route, array $payload, int $denial,
+    ): void {
+        $this->rebindDedicatedProduct();
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+        foreach ([[9, 0], [7, 70], [7, 72], [7, 73]] as [$uid, $contactId]) {
+            $this->json($method, $route, $payload + ['uid' => 7, 'contactid' => 0], $this->identity($uid, $contactId))
+                ->assertOk()->assertJsonPath('status', $denial)->assertJsonStructure(['status', 'msg']);
+        }
+        $this->assertSame(0, DB::table('activity_log')->count());
+        $this->assertDatabaseEmpty('run_maping');
+    }
+
+    public function test_home_batch_operation_rejects_mixed_ownership_before_dispatch(): void
+    {
+        $this->rebindDedicatedProduct();
+        DB::table('host')->insert(['id' => 12, 'uid' => 9, 'productid' => 21, 'domainstatus' => 'Active']);
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+
+        $this->postJson('/provision/default', ['id' => [11, 12], 'func' => 'on'], $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('status', 406);
+        $this->assertSame(0, DB::table('activity_log')->count());
+    }
+
+    public function test_admin_operations_use_the_session_and_action_permission(): void
+    {
+        $this->postJson('/admin/provision/default', ['id' => 11, 'func' => 'on'])
+            ->assertOk()->assertJsonPath('status', 405);
+        $this->postJson('/admin/dcim/on', ['id' => 11])
+            ->assertOk()->assertJsonPath('status', 405);
+
+        $script = <<<'PHP_CODE'
+            require 'vendor/autoload.php';
+
+            (new class('exercise') extends Tests\Feature\ClientHostDetailsWorkflowTest {
+                public function exercise(): void
+                {
+                    parent::setUp();
+                    $this->createLegacyTables(['auth_rule']);
+                    Illuminate\Support\Facades\DB::table('user')->insert([
+                        'id' => 2, 'user_login' => 'fixture-limited-admin', 'last_login_time' => time(),
+                    ]);
+                    Illuminate\Support\Facades\DB::table('role_user')->insert(['user_id' => 2, 'role_id' => 2]);
+                    Illuminate\Support\Facades\DB::table('auth_rule')->insert([
+                        'name' => 'app\\admin\\controller\\Provisioncontroller::execute', 'title' => 'Operate host',
+                    ]);
+                    $this->withSession(['ADMIN_ID' => 2, 'AUTH_ROLE_IDS_2' => [2], 'AUTH_IDS_2' => '[]'])
+                        ->postJson('/admin/provision/default', ['id' => 11, 'func' => 'on']);
+                }
+            })->exercise();
+            PHP_CODE;
+        $process = new Process([PHP_BINARY, '-r', $script], base_path(), [
+            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+            'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync',
+        ]);
+        $process->mustRun();
+        $denial = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(401, $denial['status']);
+        $this->assertSame('Operate host', $denial['name']);
+    }
+
+    public static function malformedHostOperations(): iterable
+    {
+        yield 'Home provision ID' => ['/provision/default', ['id' => '11invalid', 'func' => 'on'], 406];
+        yield 'Home DCIM ID' => ['/dcim/on', ['id' => '11invalid'], 400];
+        yield 'Home DCIM rescue OS' => ['/dcim/rescue', ['id' => 11, 'system' => 3], 406];
+        yield 'Home DCIM reinstall password' => ['/dcim/reinstall', ['id' => 11, 'os' => 9, 'port' => 22, 'password' => ['unexpected']], 406];
+        yield 'Home DCIM reset password' => ['/dcim/crack_pass', ['id' => 11, 'password' => ['unexpected']], 406];
+        yield 'admin unknown suspension reason' => ['/admin/provision/default', ['id' => 11, 'func' => 'suspend', 'reason_type' => ['unexpected']], 406];
+        yield 'admin DCIM power ID' => ['/admin/dcim/on', ['id' => '11invalid'], 400];
+        yield 'admin DCIM rescue OS' => ['/admin/dcim/rescue', ['id' => 11, 'system' => 3], 406];
+    }
+
+    #[DataProvider('malformedHostOperations')]
+    public function test_malformed_host_operation_stops_before_upstream(string $route, array $data, int $status): void
+    {
+        $this->rebindDedicatedProduct();
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+        $headers = [];
+        if (str_starts_with($route, '/admin/')) {
+            DB::table('user')->insert(['id' => 1, 'user_login' => 'fixture-admin', 'last_login_time' => time()]);
+            $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
+        } else {
+            $headers = $this->identity(7, 0);
+        }
+
+        $response = $this->postJson($route, $data, $headers)
+            ->assertOk()->assertJsonPath('status', $status)->assertJsonStructure(['status', 'msg']);
+        if ($headers === []) {
+            $response->assertJsonStructure(['identify', 'action', 'is_sale', 'per_page_limit']);
+        }
+        $this->assertSame(0, DB::table('activity_log')->count());
+    }
+
+    public function test_openapi_password_reset_uses_route_host_and_validated_dedicated_parameters(): void
+    {
+        $this->rebindDedicatedProduct();
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->withArgs(static fn ($url, $data, $timeout, $method) =>
+                str_ends_with($url, '/dcim/crack_pass') && $method === 'POST'
+                && $data === ['id' => 81, 'password' => 'NewPass2026', 'other_user' => 0, 'user' => '', 'action' => '', 'is_api' => 1])
+            ->andReturn(['status' => 200]);
+
+        $this->putJson('/openapi/hosts/11/module/repassword', ['id' => 88, 'password' => 'NewPass2026'], $this->identity(7, 71))
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('msg', '发起成功');
     }
 
     public static function dedicatedAddOns(): iterable

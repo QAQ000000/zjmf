@@ -1009,7 +1009,7 @@ class Dcim
 		if ($check_pass["status"] != 200) {
 			return $check_pass;
 		}
-		$r = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.*")->leftJoin("product_config_options b", "a.config_id=b.id")->leftJoin("product_config_links c", "b.gid=c.gid")->where("c.pid", $product["productid"])->where("a.id", $params["mos"] ?? 0)->find();
+		$r = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.*")->leftJoin("product_config_options b", "a.config_id=b.id")->leftJoin("product_config_links c", "b.gid=c.gid")->where("c.pid", $product["productid"])->where("b.option_type", 5)->where("a.id", $params["mos"] ?? 0)->find();
 		if (empty($r) && $product["api_type"] != "whmcs") {
 			$result["status"] = 406;
 			$result["msg"] = "操作系统错误";
@@ -1028,16 +1028,16 @@ class Dcim
 			$os_group = "";
 		}
 		if ($product["api_type"] == "zjmf_api") {
-			$post_data = input("post.");
-			$post_data["id"] = $product["dcimid"];
-			$post_data["os"] = $r["upstream_id"];
-			$post_data["check_disk_size"] = $params["check_disk_size"];
-			$post_data["disk"] = $params["disk"];
-			$post_data["part_type"] = $params["part_type"];
-			$post_data["is_api"] = 1;
-			$response = zjmfCurl($product["zjmf_api_id"], "/dcim/reinstall", $post_data);
-			$result = (is_array($response) ? $response : []) + ["status" => 400, "msg" => "重装系统发起失败"];
-			if ($result["status"] == 400 && isset($result["price"]) && $product["upstream_price_type"] == "percent") {
+			if ((int) ($r["upstream_id"] ?? 0) <= 0) {
+				return ["status" => 400, "msg" => "上游操作系统未映射"];
+			}
+			$result = HostDriverDispatcher::remote($product, "/dcim/reinstall", [
+				"id" => $product["dcimid"], "os" => $r["upstream_id"], "password" => $params["rootpass"],
+				"action" => $params["action"] ?? 0, "mcon" => $params["mcon"] ?? "", "port" => $params["port"],
+				"disk" => $params["disk"], "check_disk_size" => $params["check_disk_size"], "part_type" => $params["part_type"],
+				"confirm" => $params["confirm"] ?? 0, "format_data_disk" => $params["format_data_disk"] ?? 0, "is_api" => 1,
+			]);
+			if ($result["status"] == 400 && is_numeric($result["price"] ?? null) && $product["upstream_price_type"] == "percent" && is_numeric($product["upstream_price_value"])) {
 				$result["price"] = round($result["price"] * $product["upstream_price_value"] / 100, 2);
 			}
 			if ($result["status"] == 200) {

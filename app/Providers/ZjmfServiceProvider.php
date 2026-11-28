@@ -7,6 +7,7 @@ use App\Jobs\InvoicePaidJob;
 use App\Jobs\SendActivationMarketingJob;
 use App\Jobs\SendMailJob;
 use App\Jobs\SendSmsJob;
+use App\Services\Logic\HostDriverDispatcher;
 use App\Services\PluginManager;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
@@ -15,6 +16,7 @@ class ZjmfServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->singleton(HostDriverDispatcher::class);
         $this->app->singleton(PluginManager::class, function () {
             return new PluginManager(config('zjmf.paths.plugins'));
         });

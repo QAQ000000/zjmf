@@ -5,7 +5,10 @@ namespace Tests\Feature;
 use App\Http\LegacyRequest;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Host;
+use App\Services\Logic\HostDriverDispatcher;
 use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Logic\RunMap;
+use App\Services\Logic\Upgrade;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -105,6 +108,102 @@ class HostUpstreamDispatchTest extends TestCase
         $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => 'Active']);
     }
 
+    public function test_zjmf_reinstall_forwards_confirmation_and_returns_the_customer_price(): void
+    {
+        $this->createProductEditTables(['product_config_groups', 'product_config_links', 'product_config_options_links']);
+        DB::table('products')->where('id', 3)->update(['upstream_price_type' => 'percent', 'upstream_price_value' => 150]);
+        DB::table('host')->where('id', 42)->update(['domainstatus' => 'Active', 'dcimid' => 70, 'os' => 'Original']);
+        DB::table('product_config_groups')->insert(['id' => 20]);
+        DB::table('product_config_links')->insert(['pid' => 3, 'gid' => 20]);
+        DB::table('product_config_options')->insert(['id' => 21, 'gid' => 20, 'option_type' => 5, 'option_name' => 'os|OS']);
+        DB::table('product_config_options_sub')->insert([
+            'id' => 22, 'config_id' => 21, 'option_name' => '99|linux^Fixture Linux', 'upstream_id' => 92,
+        ]);
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()->withArgs(
+            fn ($url, $data, $timeout, $method, $headers) => $this->supplierRequest($url, $headers, 5, '/provision/default')
+                && $data === ['id' => 70, 'func' => 'reinstall', 'is_api' => 1, 'os' => 92, 'format_data_disk' => 1, 'confirm' => 1, 'port' => 2222]
+        )->andReturn(['status' => 400, 'msg' => 'fixture quote', 'price' => '12.50', 'confirm' => true]);
+
+        $this->assertSame(['status' => 406, 'msg' => 'fixture quote', 'price' => 18.75, 'confirm' => true],
+            (new Host())->reinstall(42, 22, 2222, 1, 1));
+        $this->assertDatabaseHas('host', ['id' => 42, 'os' => 'Original']);
+        $this->assertDatabaseEmpty('host_config_options');
+    }
+
+    public function test_whmcs_password_reset_without_a_requested_password_keeps_the_local_value(): void
+    {
+        DB::table('products')->where('id', 3)->update(['api_type' => 'whmcs']);
+        $ciphertext = cmf_encrypt('existing-fixture-password');
+        DB::table('host')->where('id', 42)->update(['domainstatus' => 'Active', 'password' => $ciphertext]);
+        DB::table('customfields')->insert(['id' => 21, 'type' => 'product', 'relid' => 3, 'fieldname' => 'hostid']);
+        DB::table('customfieldsvalues')->insert(['fieldid' => 21, 'relid' => 42, 'value' => '71']);
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()->withArgs(
+            fn ($url, $data) => str_contains($url, 'action=/v1/hosts/71/module/repassword')
+                && !array_key_exists('password', $data)
+        )->andReturn(['status' => 200, 'msg' => 'fixture reset']);
+
+        $this->assertSame(['status' => 200, 'msg' => 'fixture reset'], (new Host())->crackPass(42));
+        $this->assertDatabaseHas('host', ['id' => 42, 'password' => $ciphertext]);
+    }
+
+    public function test_whmcs_sync_clears_a_port_explicitly_cleared_upstream(): void
+    {
+        DB::table('products')->where('id', 3)->update(['api_type' => 'whmcs']);
+        DB::table('host')->where('id', 42)->update(['domainstatus' => 'Active', 'port' => 2222]);
+        DB::table('customfields')->insert(['id' => 21, 'type' => 'product', 'relid' => 3, 'fieldname' => 'hostid']);
+        DB::table('customfieldsvalues')->insert(['fieldid' => 21, 'relid' => 42, 'value' => '71']);
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->withArgs(fn ($url) => str_ends_with($url, 'action=/v1/hosts/71'))
+            ->andReturn(['status' => 200, 'data' => ['assignedips' => '192.0.2.21', 'port' => '']]);
+
+        $this->assertSame(200, (new Host())->sync(42)['status']);
+        $this->assertDatabaseHas('host', ['id' => 42, 'assignedips' => '192.0.2.21', 'port' => 0]);
+    }
+
+    public function test_manual_password_reset_without_a_requested_password_keeps_the_local_value(): void
+    {
+        $this->createProductEditTables(['upper_reaches_res']);
+        DB::table('products')->where('id', 3)->update(['api_type' => 'manual']);
+        $ciphertext = cmf_encrypt('existing-fixture-password');
+        DB::table('host')->where('id', 42)->update(['domainstatus' => 'Active', 'password' => $ciphertext]);
+        DB::table('upper_reaches_res')->insert([
+            'id' => 1, 'hid' => 42, 'control_mode' => 'dcim_client', 'dcim_client_id' => 71,
+            'dcim_client_url' => 'https://manual.example.invalid', 'root' => 'fixture', 'pwd' => 'fixture',
+        ]);
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()->withArgs(
+            fn ($url, $data) => str_starts_with($url, 'https://manual.example.invalid/')
+                && $data['func'] === 'crackpwd' && $data['password'] === ''
+        )->andReturn(['status' => 'success']);
+
+        $this->assertSame(200, (new Host())->crackPass(42)['status']);
+        $this->assertDatabaseHas('host', ['id' => 42, 'password' => $ciphertext]);
+    }
+
+    public function test_registered_driver_dispatches_only_declared_actions(): void
+    {
+        DB::table('products')->where('id', 3)->update(['api_type' => 'fixture_driver']);
+        DB::table('host')->where('id', 42)->update(['domainstatus' => 'Active']);
+        $attempts = [];
+        app(HostDriverDispatcher::class)->register('fixture_driver', ['on'], function ($action, $host, $admin) use (&$attempts) {
+            $attempts[] = [$action, $host['id'], $admin];
+
+            return ['status' => '200', 'msg' => 'fixture driver'];
+        });
+
+        $logic = new Host();
+        $this->assertSame(['status' => 200, 'msg' => 'fixture driver'], $logic->on(42));
+        $this->assertSame(406, $logic->off(42)['status']);
+        $this->assertSame([['on', 42, false]], $attempts);
+    }
+
+    public function test_driver_dispatch_uses_its_own_registration(): void
+    {
+        $dispatcher = new HostDriverDispatcher();
+        $dispatcher->register('fixture_driver', ['on'], fn () => ['status' => 200, 'msg' => 'fixture driver']);
+        $this->assertSame(['status' => 200, 'msg' => 'fixture driver'],
+            $dispatcher->dispatch('on', ['api_type' => 'fixture_driver'], false));
+    }
+
     public function test_old_hosts_without_saved_binding_use_the_existing_product_route(): void
     {
         DB::table('host')->where('id', 42)->update(['domainstatus' => 'Active', 'dcimid' => 72]);
@@ -183,9 +282,26 @@ class HostUpstreamDispatchTest extends TestCase
         $this->assertDatabaseHas('host', ['id' => 42, 'binding_upstream_pid' => 31, 'dcimid' => 71]);
     }
 
+    public static function resourceUpgradeCosts(): array
+    {
+        return [
+            'valid cost' => ['1.25', '12.00', null, 15],
+            'invalid exchange rate' => ['unavailable', '12.00', null, 0],
+            'invalid upstream amount' => ['1.25', 'unavailable', null, 0],
+            'cost query failure' => ['1.25', '12.00', 'lookup', 0],
+            'cost write failure' => ['1.25', '12.00', 'write', 0],
+        ];
+    }
+
+    #[DataProvider('resourceUpgradeCosts')]
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
-    public function test_resource_product_upgrade_uses_the_target_sku_in_the_same_supplier_namespace(): void
+    public function test_paid_resource_upgrade_acknowledges_the_target_before_collecting_cost(
+        string $rate,
+        string $amount,
+        ?string $failure,
+        int $expectedCost,
+    ): void
     {
         require_once __DIR__.'/../Fixtures/host-resource-driver.php';
         Schema::table('products', fn (Blueprint $table) => $table->integer('resource_pid')->default(0));
@@ -202,29 +318,64 @@ class HostUpstreamDispatchTest extends TestCase
             $table->integer('percent_value');
             $table->decimal('current_rate');
         });
-        DB::table('res_products')->insert(['productid' => 4, 'price_type' => 'supplier', 'percent_value' => 100, 'current_rate' => 1]);
-        $this->createProductEditTables(['orders', 'upgrades', 'invoices']);
+        DB::table('res_products')->insert(['productid' => 4, 'price_type' => 'supplier', 'percent_value' => 100, 'current_rate' => $rate]);
+        $this->createProductEditTables(['orders', 'upgrades', 'invoices', 'run_maping']);
         Schema::table('orders', fn (Blueprint $table) => $table->string('supplier_id')->default(''));
         Schema::table('invoices', fn (Blueprint $table) => $table->decimal('cost')->default(0));
         DB::table('invoices')->insert(['id' => 72]);
         DB::table('orders')->insert(['id' => 73, 'invoiceid' => 72]);
-        DB::table('upgrades')->insert(['id' => 74, 'order_id' => 73]);
+        DB::table('upgrades')->insert([
+            'id' => 74, 'order_id' => 73, 'relid' => 42, 'type' => 'product',
+            'original_value' => '3', 'new_value' => '4', 'status' => 'Pending', 'paid' => 'Y',
+        ]);
+        $target = DB::table('products')->where('id', 4)->first();
+        $this->assertTrue((new RunMap())->saveMap([
+            'host_id' => 42, 'paid_operation_id' => 74, 'description' => 'fixture paid upgrade',
+            'active_type_param' => [['target_upstream_binding' => (array) $target], 0, 1],
+        ], 0, 400, 6));
+        if ($failure === 'lookup') {
+            Schema::table('res_products', fn (Blueprint $table) => $table->dropColumn('current_rate'));
+        } elseif ($failure === 'write') {
+            DB::unprepared("CREATE TRIGGER block_invoice_cost BEFORE UPDATE OF cost ON invoices BEGIN SELECT RAISE(ABORT, 'fixture cost write failure'); END");
+        }
         $requests = [];
-        $this->app->instance('test.resourceCurl', function ($productId, $path, $payload) use (&$requests) {
+        $stateAtCostRequest = null;
+        $this->app->instance('test.resourceCurl', function ($productId, $path, $payload) use (&$requests, &$stateAtCostRequest, $amount) {
             $requests[] = [$productId, $path, $payload];
+            if ($path === '/host/upgradehost') {
+                $stateAtCostRequest = DB::table('upgrades')->where('id', 74)->value('status');
+            }
 
             return match ($path) {
                 '/upgrade/upgrade_product_post' => ['status' => 200],
                 '/upgrade/checkout_upgrade_product' => ['status' => 200, 'data' => ['orderid' => 75, 'invoiceid' => 76]],
-                '/apply_credit' => ['status' => 1001],
-                '/host/upgradehost' => ['status' => 200, 'data' => ['order_amount' => '12.00']],
+                '/apply_credit' => ['status' => 1001, 'msg' => 'fixture upgrade accepted'],
+                '/host/upgradehost' => ['status' => 200, 'data' => ['order_amount' => $amount]],
             };
         });
 
-        $this->assertSame(200, (new Host())->changePackage(42, [], false, true, 74)['status']);
+        $upgrade = new Upgrade();
+        $this->assertSame(['status' => 200, 'msg' => 'fixture upgrade accepted'], $upgrade->completePaidUpgrade(74, 42));
+        $this->assertSame(200, $upgrade->completePaidUpgrade(74, 42)['status']);
         $this->assertSame([4, '/upgrade/upgrade_product_post', ['hid' => 70, 'pid' => 32, 'billingcycle' => 'monthly']], $requests[0]);
         $this->assertSame(['/upgrade/upgrade_product_post', '/upgrade/checkout_upgrade_product', '/apply_credit', '/host/upgradehost'], array_column($requests, 1));
-        $this->assertDatabaseHas('host', ['id' => 42, 'binding_resource_pid' => 31, 'dcimid' => 70]);
+        $this->assertSame('Completed', $stateAtCostRequest);
+        $this->assertDatabaseHas('host', ['id' => 42, 'binding_resource_pid' => 32, 'dcimid' => 70]);
+        $this->assertDatabaseHas('upgrades', ['id' => 74, 'status' => 'Completed']);
+        $this->assertDatabaseHas('orders', ['id' => 73, 'supplier_id' => '75']);
+        $this->assertDatabaseHas('invoices', ['id' => 72, 'cost' => $expectedCost]);
+        $this->assertDatabaseHas('run_maping', ['host_id' => 42, 'status' => 1]);
+    }
+
+    public function test_resource_package_change_without_plugin_does_not_send_a_request(): void
+    {
+        $this->assertFalse(function_exists('resourceCurl'));
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+        DB::table('products')->where('id', 3)->update(['api_type' => 'resource']);
+        DB::table('host')->where('id', 42)->update(['dcimid' => 70, 'domainstatus' => 'Active']);
+
+        $this->assertSame(406, (new Host())->changePackage(42, [], true)['status']);
+        $this->assertDatabaseHas('host', ['id' => 42, 'productid' => 3, 'dcimid' => 70, 'domainstatus' => 'Active']);
     }
 
     private function replaceProductBeforeUpgrade(int $supplier): void

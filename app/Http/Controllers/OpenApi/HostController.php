@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Http\HostOperationRequest;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
 use app\common\logic\ClientActivityLog;
+use Illuminate\Http\Exceptions\HttpResponseException;
 
 /**
  * @title 产品管理
@@ -16,12 +18,24 @@ class HostController extends \cmf\controller\HomeBaseController
 	public function initialize()
 	{
 		parent::initialize();
-		$_action = ["on", "off", "reboot", "hard_off", "hard_reboot", "bmc", "kvm", "ikvm", "repassword", "rescue", "reinstall", "vnc"];
-		$action = request()->action();
-		if (in_array($action, $_action) && request()->id) {
-			if ($action == "repassword") {
-				$action = "crack_pass";
+		$action = match ($this->request->action()) {
+			"hardOff" => "hard_off",
+			"hardReboot" => "hard_reboot",
+			"repassword" => "crack_pass",
+			default => $this->request->action(),
+		};
+		$verifiedActions = ["on", "off", "reboot", "hard_off", "hard_reboot", "bmc", "kvm", "ikvm", "crack_pass", "rescue", "reinstall", "vnc"];
+		$needsVerification = in_array($action, $verifiedActions, true);
+		if ($needsVerification || in_array($action, ["status", "getReinstall", "reinstallBuy"], true)) {
+			$id = $this->operationHostId();
+			if (!HostOperationRequest::owns($this->request, $id)) {
+				$dedicatedAction = in_array($action, ["bmc", "kvm", "ikvm", "rescue", "getReinstall", "reinstallBuy"], true)
+					|| ($action === "status" && $this->request->get("type") !== "host");
+				$status = $dedicatedAction ? 400 : 406;
+				throw new HttpResponseException(json(["status" => $status, "msg" => lang("ID_ERROR")]));
 			}
+		}
+		if ($needsVerification) {
 			$client = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber,email,second_verify")->where("id", request()->uid)->find();
 			$second_verify_action_home = explode(",", configuration("second_verify_action_home"));
 			if (in_array($action, $second_verify_action_home)) {
@@ -50,16 +64,14 @@ class HostController extends \cmf\controller\HomeBaseController
 						}
 					}
 					$result["second_verify"] = $second_verify;
-					echo json_encode(["status" => 400, "data" => $result, "msg" => "This operation requires secondary verification"]);
-					exit;
+					throw new HttpResponseException(json(["status" => 400, "data" => $result, "msg" => "This operation requires secondary verification"]));
 				}
 			}
-			$is_certifi = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", request()->uid)->where("a.id", intval(request()->id))->value("c.is_certifi");
+			$is_certifi = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", request()->uid)->where("a.id", $id)->value("c.is_certifi");
 			$is_certifi = json_decode((string) $is_certifi, true) ?: [];
 			if (!empty($is_certifi)) {
-				if ($is_certifi[$action] == 1 && !checkCertify(request()->uid)) {
-					echo json_encode(["status" => 400, "msg" => lang("DCIM_CHECK_CERTIFY_ERROR")]);
-					exit;
+				if (($is_certifi[$action] ?? 0) == 1 && !checkCertify(request()->uid)) {
+					throw new HttpResponseException(json(["status" => 400, "msg" => lang("DCIM_CHECK_CERTIFY_ERROR")]));
 				}
 			}
 		}
@@ -1575,8 +1587,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function reinstallBuy()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		$uid = $this->request->uid;
 		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")
 			->field("a.dcimid,a.reinstall_info,b.upstream_price_type,b.upstream_price_value,c.reinstall_times,c.buy_times,c.reinstall_price")
@@ -1662,8 +1673,8 @@ class HostController extends \cmf\controller\HomeBaseController
 	public function status()
 	{
 		$param = $this->request->param();
-		$host_id = $param["id"];
-		$type = $param["type"];
+		$host_id = $this->operationHostId();
+		$type = $param["type"] ?? "";
 		if ($type == "host") {
 			$host = new \app\common\logic\Host();
 			$result = $host->status($host_id);
@@ -1680,6 +1691,9 @@ class HostController extends \cmf\controller\HomeBaseController
 			}
 			$dcim = new \app\common\logic\Dcim();
 			$result = $dcim->reinstallStatus($host_id);
+			if (!is_array($result["data"] ?? null)) {
+				return json($result);
+			}
 			if ($result["data"]["windows_finish"] === false) {
 				$result_data["reinstall"] = $result["data"]["reinstall_msg"];
 				$result_data["step"] = $result["data"]["step"];
@@ -1710,14 +1724,20 @@ class HostController extends \cmf\controller\HomeBaseController
 	public function repassword()
 	{
 		$param = $this->request->param();
-		$host_id = $param["id"];
-		$password = $param["password"];
+		$host_id = $this->operationHostId();
+		$password = $param["password"] ?? "";
+		if (!is_string($password)) {
+			return json(["status" => 400, "msg" => "Parameter error"]);
+		}
 		if ($this->usesDedicatedModule($host_id)) {
 			$check = check_dcim_auth($host_id, $this->request->uid, "crack_pass");
 			if ($check["status"] != 200) {
 				return json($check);
 			}
-			$data = ["crack_password" => $params["password"], "other_user" => intval($params["other_user"]), "user" => $params["user"] ?? "", "action" => $params["action"] ?? ""];
+			$data = HostOperationRequest::dedicatedPassword($param);
+			if ($data === null) {
+				return json(["status" => 400, "msg" => "Parameter error"]);
+			}
 			$dcim = new \app\common\logic\Dcim();
 			$result = $dcim->crackPass($host_id, $data);
 			return json($result);
@@ -1737,8 +1757,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function getReinstall()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		$host_data = \App\Support\ThinkDbBridge::name("host")->where("id", $host_id)->where("uid", intval($this->request->uid))->find();
 		if (empty($host_data)) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
@@ -1792,22 +1811,35 @@ class HostController extends \cmf\controller\HomeBaseController
 	public function reinstall()
 	{
 		$param = $this->request->param();
-		$host_id = $param["id"];
-		$os_id = $param["os_id"];
+		$host_id = $this->operationHostId();
+		$os_id = HostOperationRequest::id($param["os_id"] ?? null);
+		if (!$os_id) {
+			return json(["status" => 400, "msg" => "Parameter error"]);
+		}
 		if ($this->usesDedicatedModule($host_id)) {
 			$check = check_dcim_auth($host_id, $this->request->uid, "reinstall");
 			if ($check["status"] != 200) {
 				return json($check);
 			}
-			$data = ["rootpass" => $param["dcim"]["password"], "action" => "", "mos" => $os_id, "mcon" => "", "port" => $param["dcim"]["port"], "disk" => 0, "check_disk_size" => 1, "part_type" => $param["dcim"]["part_type"] ?? 0];
+			$dcimParameters = $param["dcim"] ?? null;
+			$data = is_array($dcimParameters) ? HostOperationRequest::dedicatedReinstall(
+				["os" => $os_id] + $dcimParameters + ["port" => 0, "check_disk_size" => 1, "confirm" => $param["confirm"] ?? 0,
+					"format_data_disk" => $param["format_data_disk"] ?? 0]
+			) : null;
+			if ($data === null) {
+				return json(["status" => 400, "msg" => "Parameter error"]);
+			}
 			$dcim = new \app\common\logic\Dcim();
 			$dcim->is_admin = false;
 			$result = $dcim->reinstall($host_id, $data);
 			return json($result);
 		} else {
 			$host = new \app\common\logic\Host();
-			$port = input("post.port", 0, "intval");
-			$result = $host->reinstall($host_id, $os_id, $port);
+			$flags = HostOperationRequest::reinstallFlags($param);
+			if ($flags === null) {
+				return json(["status" => 400, "msg" => "Parameter error"]);
+			}
+			$result = $host->reinstall($host_id, $os_id, ...$flags);
 			return json($result);
 		}
 	}
@@ -1822,8 +1854,11 @@ class HostController extends \cmf\controller\HomeBaseController
 	public function rescue()
 	{
 		$param = $this->request->param();
-		$host_id = $param["id"];
-		$rescue_id = $param["rescue_id"];
+		$host_id = $this->operationHostId();
+		$rescue_id = HostOperationRequest::mode($param["rescue_id"] ?? null, 1, 2);
+		if ($rescue_id === null) {
+			return json(["status" => 400, "msg" => "Parameter error"]);
+		}
 		$check = check_dcim_auth($host_id, $this->request->uid, "rescue");
 		if ($check["status"] != 200) {
 			return json($check);
@@ -1842,8 +1877,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function on()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		if ($this->usesDedicatedModule($host_id)) {
 			$check = check_dcim_auth($host_id, $this->request->uid, "on");
 			if ($check["status"] != 200) {
@@ -1868,8 +1902,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function off()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		if ($this->usesDedicatedModule($host_id)) {
 			$check = check_dcim_auth($host_id, $this->request->uid, "off");
 			if ($check["status"] != 200) {
@@ -1894,8 +1927,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function reboot()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		if ($this->usesDedicatedModule($host_id)) {
 			$check = check_dcim_auth($host_id, $this->request->uid, "reboot");
 			if ($check["status"] != 200) {
@@ -1920,8 +1952,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function hardOff()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		$host = new \app\common\logic\Host();
 		$result = $host->hardOff($host_id);
 		return json($result);
@@ -1936,8 +1967,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function hardReboot()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		$host = new \app\common\logic\Host();
 		$result = $host->hardReboot($host_id);
 		return json($result);
@@ -1952,8 +1982,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function bmc()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		$check = check_dcim_auth($host_id, $this->request->uid, "bmc");
 		if ($check["status"] != 200) {
 			return json($check);
@@ -1975,8 +2004,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function kvm()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		$check = check_dcim_auth($host_id, $this->request->uid, "kvm");
 		if ($check["status"] != 200) {
 			return json($check);
@@ -1995,8 +2023,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function ikvm()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		$check = check_dcim_auth($host_id, $this->request->uid, "ikvm");
 		if ($check["status"] != 200) {
 			return json($check);
@@ -2015,12 +2042,16 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function vnc()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
+		$host_id = $this->operationHostId();
 		$host = new \app\common\logic\Host();
 		$result = $host->vnc($host_id);
 		return json($result);
 	}
+	private function operationHostId(): int
+	{
+		return HostOperationRequest::id(request()->route("id"));
+	}
+
 	private function usesDedicatedModule($hostId): bool
 	{
 		$query = \App\Support\ThinkDbBridge::name("host")->alias("h")

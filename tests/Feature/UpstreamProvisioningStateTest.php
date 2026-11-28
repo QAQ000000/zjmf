@@ -132,7 +132,7 @@ class UpstreamProvisioningStateTest extends TestCase
     public function test_physical_reinstall_supplies_confirmation_defaults_and_returns_the_challenge(): void
     {
         DB::table('product_config_links')->insert(['pid' => 3, 'gid' => 4]);
-        DB::table('product_config_options')->insert(['id' => 18, 'gid' => 4]);
+        DB::table('product_config_options')->insert(['id' => 18, 'gid' => 4, 'option_type' => 5]);
         DB::table('product_config_options_sub')->insert(['id' => 19, 'config_id' => 18, 'option_name' => 'ubuntu|Ubuntu']);
         $dcim = Mockery::mock(Dcim::class)->makePartial();
         $dcim->shouldReceive('setUrl')->with(6)->once();
@@ -250,6 +250,7 @@ class UpstreamProvisioningStateTest extends TestCase
         Schema::create('product_config_options', function (Blueprint $table): void {
             $table->id();
             $table->integer('gid');
+            $table->integer('option_type');
         });
         Schema::create('product_config_options_sub', function (Blueprint $table): void {
             $table->id();

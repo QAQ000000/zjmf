@@ -134,8 +134,14 @@ class PaidInvoiceFulfillmentTest extends TestCase
         ]);
         DB::table('product_config_options')->insert(['id' => 91, 'option_type' => 1, 'option_name' => 'Plan']);
         $host = Mockery::mock(Host::class);
-        $host->shouldReceive('changePackage')->with(51, [], 1, 0, 81)->once()->andReturn(['status' => 406, 'msg' => 'upstream pending']);
-        $host->shouldReceive('changePackage')->with(51, [], 1, 0, 81)->once()->andReturn(['status' => 200, 'msg' => 'upgraded']);
+        $host->shouldReceive('changePackage')->with(51, [], 1, 0, 81, Mockery::type(\Closure::class))
+            ->once()->andReturn(['status' => 406, 'msg' => 'upstream pending']);
+        $host->shouldReceive('changePackage')->with(51, [], 1, 0, 81, Mockery::type(\Closure::class))
+            ->once()->andReturnUsing(function ($id, $params, $isConfig, $isProduct, $upgradeId, $acknowledge) {
+                $this->assertTrue($acknowledge());
+
+                return ['status' => 200, 'msg' => 'upgraded'];
+            });
         $this->app->instance(Host::class, $host);
         $job = new InvoicePaidJob(['invoiceid' => 71, 'email' => false]);
 
@@ -210,10 +216,14 @@ class PaidInvoiceFulfillmentTest extends TestCase
         $expectedParams = Mockery::on(fn (array $params) => $params['customfields'] === ['vserverid' => 0]
             && $params['target_upstream_binding']['zjmf_api_id'] === 11
             && $params['target_upstream_binding']['upstream_pid'] === 24);
-        $module->shouldReceive('changePackage')->once()->with(51, $expectedParams, 0, 1, 81)
+        $module->shouldReceive('changePackage')->once()->with(51, $expectedParams, 0, 1, 81, Mockery::type(\Closure::class))
             ->andReturn(['status' => 406, 'msg' => 'upstream pending']);
-        $module->shouldReceive('changePackage')->once()->with(51, $expectedParams, 0, 1, 81)
-            ->andReturn(['status' => 200, 'msg' => 'upgraded']);
+        $module->shouldReceive('changePackage')->once()->with(51, $expectedParams, 0, 1, 81, Mockery::type(\Closure::class))
+            ->andReturnUsing(function ($id, $params, $isConfig, $isProduct, $upgradeId, $acknowledge) {
+                $this->assertTrue($acknowledge());
+
+                return ['status' => 200, 'msg' => 'upgraded'];
+            });
         $this->app->instance(Host::class, $module);
         $job = new InvoicePaidJob(['invoiceid' => 71, 'email' => false]);
 
@@ -250,16 +260,20 @@ class PaidInvoiceFulfillmentTest extends TestCase
         ]);
         $this->seedPaidProductUpgrade();
         $module = Mockery::mock(Host::class);
-        $module->shouldReceive('changePackage')->once()->andReturnUsing(function () {
+        $module->shouldReceive('changePackage')->once()->andReturnUsing(function ($id, $params, $isConfig, $isProduct, $upgradeId, $acknowledge) {
             DB::table('host')->where('id', 51)->update(['dcimid' => 72]);
+            $this->assertFalse($acknowledge());
 
-            return ['status' => 200, 'msg' => 'upgraded'];
+            return ['status' => 409, 'msg' => 'instance changed'];
         });
         $this->app->instance(Host::class, $module);
 
         $this->assertFalse((new Upgrade())->doUpgrade(81));
         $this->assertDatabaseHas('host', ['id' => 51, 'productid' => 20, 'dcimid' => 72, 'binding_upstream_pid' => 21]);
         $this->assertDatabaseHas('upgrades', ['id' => 81, 'status' => 'Pending', 'paid' => 'Y']);
+        $operation = json_decode(DB::table('run_maping')->sole()->active_type_param, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($operation['module_acknowledged']);
+        DB::table('host')->where('id', 51)->update(['dcimid' => 71]);
         $this->assertSame(400, (new Upgrade())->completePaidUpgrade(81, 51, true)['status']);
     }
 

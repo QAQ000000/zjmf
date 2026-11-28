@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\HostOperationRequest;
 use App\Services\Logic\HostUpstreamBinding;
 
 /**
@@ -949,11 +950,7 @@ class DcimController extends AdminBaseController
 	 */
 	public function on()
 	{
-		$id = input("post.id", 0, "intval");
-		$dcim = new \app\common\logic\Dcim();
-		$dcim->is_admin = true;
-		$result = $dcim->on($id);
-		return jsonrule($result);
+		return $this->powerAction("on");
 	}
 	/**
 	 * @time 2020-05-14
@@ -967,11 +964,7 @@ class DcimController extends AdminBaseController
 	 */
 	public function off()
 	{
-		$id = input("post.id", 0, "intval");
-		$dcim = new \app\common\logic\Dcim();
-		$dcim->is_admin = true;
-		$result = $dcim->off($id);
-		return jsonrule($result);
+		return $this->powerAction("off");
 	}
 	/**
 	 * @time 2020-05-14
@@ -985,11 +978,7 @@ class DcimController extends AdminBaseController
 	 */
 	public function reboot()
 	{
-		$id = input("post.id", 0, "intval");
-		$dcim = new \app\common\logic\Dcim();
-		$dcim->is_admin = true;
-		$result = $dcim->reboot($id);
-		return jsonrule($result);
+		return $this->powerAction("reboot");
 	}
 	/**
 	 * @time 2020-05-15
@@ -1003,11 +992,18 @@ class DcimController extends AdminBaseController
 	 */
 	public function bmc()
 	{
-		$id = input("post.id", 0, "intval");
+		return $this->powerAction("bmc");
+	}
+
+	private function powerAction(string $action)
+	{
+		$id = HostOperationRequest::id(input("post.id"));
+		if (!$id) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
-		$result = $dcim->bmc($id);
-		return jsonrule($result);
+		return jsonrule($dcim->{$action}($id));
 	}
 	/**
 	 * @time 2020-05-15
@@ -1104,13 +1100,16 @@ class DcimController extends AdminBaseController
 	public function reinstall()
 	{
 		$params = input("post.");
-		$id = $params["id"];
+		$id = HostOperationRequest::id($params["id"] ?? null);
 		$validate = new \app\common\validate\DcimValidate();
 		$validate_result = $validate->check($params);
 		if (!$validate_result) {
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
-		$data = ["rootpass" => $params["password"], "action" => $params["action"], "mos" => $params["os"], "mcon" => $params["mcon"], "port" => $params["port"], "disk" => $params["disk"] ?? 0, "check_disk_size" => $params["check_disk_size"] ?? 0, "part_type" => $params["part_type"] ?? 0];
+		$data = HostOperationRequest::dedicatedReinstall($params);
+		if (!$id || $data === null) {
+			return jsonrule(["status" => 406, "msg" => "重装参数错误"]);
+		}
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
 		$result = $dcim->reinstall($id, $data);
@@ -1171,8 +1170,11 @@ class DcimController extends AdminBaseController
 	 */
 	public function rescue()
 	{
-		$id = input("post.id", 0, "intval");
-		$system = input("post.system", 0, "intval");
+		$id = HostOperationRequest::id(input("post.id"));
+		$system = HostOperationRequest::mode(input("post.system"), 1, 2);
+		if (!$id || $system === null) {
+			return jsonrule(["status" => 406, "msg" => "救援系统参数错误"]);
+		}
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
 		$result = $dcim->rescue($id, $system);
@@ -1195,8 +1197,11 @@ class DcimController extends AdminBaseController
 	public function crackPass()
 	{
 		$params = input("post.");
-		$id = $params["id"];
-		$data = ["crack_password" => $params["password"], "other_user" => intval($params["other_user"]), "user" => $params["user"] ?? "", "action" => $params["action"] ?? ""];
+		$id = HostOperationRequest::id($params["id"] ?? null);
+		$data = HostOperationRequest::dedicatedPassword($params);
+		if (!$id || $data === null) {
+			return jsonrule(["status" => 406, "msg" => "密码参数错误"]);
+		}
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
 		$result = $dcim->crackPass($id, $data);
