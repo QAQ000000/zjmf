@@ -16,6 +16,7 @@
 /storage/backups/
 /bootstrap/cache/*.php
 !/bootstrap/cache/.gitignore
+/data/install.lock
 /vendor
 .env
 .env.backup
