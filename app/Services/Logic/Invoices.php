@@ -95,6 +95,9 @@ class Invoices
 				}
 				$payType = json_decode((string) $product["pay_type"], true) ?? [];
 				$endTime = getNextTime($billingcycle, $payType["pay_" . $billingcycle . "_cycle"] ?? 0, $nextTime, $payType["pay_ontrial_cycle_type"] ?? "day");
+				if ($endTime <= $nextTime) {
+					return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
+				}
 				$cycles = config("coupon_cycle");
 				$description = "续费账单 - " . $product["name"] . "(" . $host["domain"] . "),IP({$host["dedicatedip"]}),购买时长："
 					. ($cycles[$billingcycle] ?? $billingcycle) . "(" . date("Y/m/d", $nextTime) . "-" . date("Y/m/d", $endTime) . ")";

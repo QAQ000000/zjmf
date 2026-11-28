@@ -84,6 +84,10 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
 
         $this->assertSame(400, $invoices->createRenew(51, 0, true, $due - 60)['status']);
         $this->assertNotNull(DB::table('invoices')->find($old));
+        DB::table('host')->where('id', 51)->update(['billingcycle' => 'day']);
+        $this->assertSame(400, $invoices->createRenew(51, 0, true, $due)['status']);
+        $this->assertNotNull(DB::table('invoices')->find($old));
+        DB::table('host')->where('id', 51)->update(['billingcycle' => 'monthly']);
         DB::unprepared("CREATE TRIGGER fail_renewal BEFORE INSERT ON renew_cycle BEGIN SELECT RAISE(ABORT, 'synthetic failed renewal'); END");
         $this->assertSame(400, $invoices->createRenew(51, 0, true, $due)['status']);
         $this->assertSame($old, DB::table('invoices')->sole()->id);
