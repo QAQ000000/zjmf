@@ -83,10 +83,10 @@ function getZjmfUostreamHostInfo($id, $hid)
 }
 function pushTicketReply($id)
 {
-	$ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->alias("a")->leftJoin("ticket b", "b.id=a.tid")->leftJoin("host c", "c.id=b.host_id")->leftJoin("products d", "d.id=c.productid")->field("a.id as rid,c.password,a.content,c.id,c.stream_info,b.tid,a.attachment")->where("a.id", $id)->find();
-	$stream_info = json_decode($ticket_reply["stream_info"], true);
+	$ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->alias("a")->leftJoin("ticket b", "b.id=a.tid")->leftJoin("host c", "c.id=b.host_id")->field("a.id as rid,a.content,c.stream_info,b.tid,a.attachment")->where("a.id", $id)->find();
+	$stream_info = json_decode($ticket_reply["stream_info"] ?? "", true);
 	unset($ticket_reply["stream_info"]);
-	if (!empty($stream_info["downstream_url"]) && !empty($stream_info["downstream_token"])) {
+	if (!empty($stream_info["downstream_url"]) && !empty($stream_info["downstream_token"]) && !empty($stream_info["downstream_id"])) {
 		$attachment = [];
 		if (!empty($ticket_reply["attachment"])) {
 			$ticket_reply["attachment"] = explode(",", $ticket_reply["attachment"]);
@@ -102,15 +102,16 @@ function pushTicketReply($id)
 				}
 			}
 		}
-		$ticket_reply["id"] = $stream_info["downstream_id"];
-		$ticket_reply["password"] = cmf_decrypt($ticket_reply["password"]) ?: "";
+		$ticket_reply["id"] = (string) $stream_info["downstream_id"];
 		$url = rtrim($stream_info["downstream_url"], "/") . "/api/ticket_reply/sync";
 		$sign = createSign(["id" => $ticket_reply["id"]], $stream_info["downstream_token"]);
 		$ticket_reply["attachment"] = $attachment;
 		$ticket_reply["content"] = html_entity_decode($ticket_reply["content"]);
 		$post_data = array_merge($ticket_reply, $sign);
-		commonCurl($url, $post_data, 5);
-		\App\Support\ThinkDbBridge::name("ticket_reply")->where("id", $id)->update(["is_deliver" => 1]);
+		$result = commonCurl($url, $post_data, 5);
+		if ((int) ($result["status"] ?? 0) === 200) {
+			\App\Support\ThinkDbBridge::name("ticket_reply")->where("id", $id)->update(["is_deliver" => 1]);
+		}
 	}
 }
 function pushHostInfo($id, $other_field = "", $type = "")

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Logic\InvoiceBalance;
+
 /**
  * @title 支付
  * @description 接口说明
@@ -107,14 +109,20 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 			return json($check_res);
 		}
 		if (!$use_credit) {
-			$invoice_data = ["credit" => 0, "total" => $invoice_data["subtotal"]];
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update($invoice_data);
+			try {
+				if (!app(InvoiceBalance::class)->remove($invoice_data)) {
+					return json(["status" => 400, "msg" => "Bill has changed. Please refresh and try again"]);
+				}
+			} catch (\RuntimeException $e) {
+				report($e);
+				return json(["status" => 400, "msg" => "Payment failed"]);
+			}
 			return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["invoiceid" => $invoiceid]]);
 		}
 		$is_downstream = false;
 		if ($this->request->is_api == 1) {
 			$downstream_data = input("post.");
-			$is_downstream = (strpos($downstream_data["downstream_url"], "https://") === 0 || strpos($downstream_data["downstream_url"], "http://") === 0) && strlen($downstream_data["downstream_token"]) == 32 && is_numeric($downstream_data["downstream_id"]);
+			$is_downstream = (strpos(($downstream_data["downstream_url"] ?? ""), "https://") === 0 || strpos(($downstream_data["downstream_url"] ?? ""), "http://") === 0) && strlen(($downstream_data["downstream_token"] ?? "")) == 32 && is_numeric(($downstream_data["downstream_id"] ?? null));
 		}
 		$invoice_credit = $invoice_data["credit"];
 		$user_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
@@ -125,7 +133,7 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 		if ($invoic_subtotal < $user_credit) {
 			$user_credit = $invoic_subtotal;
 		}
-		if ($user_credit < $invoic_subtotal && $use_credit && $param["is_api"] == 1) {
+		if ($user_credit < $invoic_subtotal && $use_credit && $this->request->is_api == 1) {
 			$result = ["status" => 400, "msg" => "Insufficient balance: the bill needs {$invoic_subtotal}, current balance {$user_credit}"];
 			if ($is_downstream) {
 				$result["msg"] .= ", After the upstream bill#" . $invoiceid . " is paid, it can be opened";
@@ -138,44 +146,36 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 		}
 		$paid_invoice_credit = $user_credit + $invoice_credit + $invoic_subtotal - $invoice_data["total"];
 		$paid_invoice_total = bcsub($invoic_subtotal, $paid_invoice_credit, 2);
-		$time = time();
 		if ($paid_invoice_total == 0) {
-			$update_invoice = ["paid_time" => $time, "credit" => $paid_invoice_credit, "total" => $paid_invoice_total, "status" => "Paid", "payment_status" => "Paid"];
-			hook("invoice_paid", ["invoice_id" => $invoiceid]);
-			\App\Support\ThinkDbBridge::startTrans();
+			$debit = bcsub((string) $paid_invoice_credit, (string) $invoice_credit, 2);
 			try {
-				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update($update_invoice);
-				$virtual_credit = $user_credit + $invoice_data["subtotal"] - $invoice_data["total"] - $invoice_credit;
-				if ($virtual_credit > 0) {
-					$virtual = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->where("credit", ">=", $virtual_credit)->setDec("credit", $virtual_credit);
-					if (empty($virtual)) {
-						active_log(sprintf($this->lang["Order_admin_clients_updatecredit_fail"], $uid), $uid);
-						throw new \Exception("Insufficient balance");
-					}
-					credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $invoiceid, "amount" => $user_credit, "relid" => $invoiceid]);
+				if (!app(InvoiceBalance::class)->pay($invoice_data, (string) $paid_invoice_credit, $debit)) {
+					return json(["status" => 400, "msg" => "Bill has changed. Please refresh and try again"]);
 				}
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return json(["status" => 400, "msg" => "Payment failed:" . $e->getMessage()]);
+			} catch (\RuntimeException $e) {
+				report($e);
+				return json(["status" => 400, "msg" => "Payment failed:Insufficient balance"]);
 			}
+			hook("invoice_paid", ["invoice_id" => $invoiceid]);
 			$invoice_logic = new \app\common\logic\Invoices();
 			$invoice_logic->processPaidInvoice($invoiceid);
 			$result["status"] = 1001;
 			$result["msg"] = "Payment completed";
 			$result["data"]["hostid"] = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
 			$result["data"]["url"] = $invoice_data["url"] ?: "";
-			if ((strpos($param["downstream_url"], "https://") === 0 || strpos($param["downstream_url"], "http://") === 0) && strlen($param["downstream_token"]) == 32 && is_numeric($param["downstream_id"])) {
+			if ($is_downstream && !empty($result["data"]["hostid"][0])) {
 				$stream_info = \App\Support\ThinkDbBridge::name("host")->where("id", \intval($result["data"]["hostid"][0]))->value("stream_info");
 				$stream_info = json_decode($stream_info, true) ?: [];
-				$stream_info["downstream_url"] = $param["downstream_url"];
-				$stream_info["downstream_token"] = $param["downstream_token"];
-				$stream_info["downstream_id"] = $param["downstream_id"];
+				$stream_info["downstream_url"] = $downstream_data["downstream_url"];
+				$stream_info["downstream_token"] = $downstream_data["downstream_token"];
+				$stream_info["downstream_id"] = $downstream_data["downstream_id"];
 				\App\Support\ThinkDbBridge::name("host")->where("id", \intval($result["data"]["hostid"][0]))->update(["stream_info" => json_encode($stream_info)]);
 			}
 			return json($result);
 		} else {
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["total" => $paid_invoice_total]);
+			if (!app(InvoiceBalance::class)->select($invoice_data, $paid_invoice_total)) {
+				return json(["status" => 400, "msg" => "Bill has changed. Please refresh and try again"]);
+			}
 			return json(["status" => 200, "msg" => "Successful use of balance", "data" => ["invoiceid" => $invoiceid, "url" => $invoice_data["url"] ?: ""]]);
 		}
 	}
@@ -190,8 +190,14 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 		} else {
 			return json($check_res);
 		}
-		$invoice_data = ["credit" => 0, "total" => $invoice_data["subtotal"]];
-		\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update($invoice_data);
+		try {
+			if (!app(InvoiceBalance::class)->remove($invoice_data)) {
+				return json(["status" => 400, "msg" => "Bill has changed. Please refresh and try again"]);
+			}
+		} catch (\RuntimeException $e) {
+			report($e);
+			return json(["status" => 400, "msg" => "Payment failed"]);
+		}
 		$data = ["invoiceid" => $invoiceid];
 		return json(["status" => 200, "msg" => "Delete balance successfully", "data" => $data]);
 	}

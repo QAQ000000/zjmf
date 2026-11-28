@@ -313,27 +313,42 @@ class HostController
 			$result["msg"] = lang("TICKET_REPLY_CONTENT_EMPTY");
 			return jsonrule($result);
 		}
-		$tid = $params["tid"];
-		$info = \App\Support\ThinkDbBridge::name("ticket")->where("upstream_tid", $tid)->where("merged_ticket_id", 0)->find();
-		$id = $info["id"];
-		if (empty($tid) || empty($info)) {
-			$result["status"] = 406;
-			$result["msg"] = lang("ID_ERROR");
-			return jsonrule($result);
+		$tid = $params["tid"] ?? null;
+		$hostId = filter_var($params["id"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		$signature = $params["signature"] ?? null;
+		$nonce = $params["rand_str"] ?? null;
+		$failure = ["status" => 406, "msg" => lang("ID_ERROR")];
+		if ((!is_string($tid) && !is_int($tid)) || empty($tid) || $hostId === false
+			|| !is_string($signature) || $signature === "" || !is_string($nonce) || $nonce === "") {
+			return jsonrule($failure);
 		}
+		$info = \App\Support\ThinkDbBridge::name("ticket")->alias("t")
+			->field("t.*,h.stream_info")->join("host h", "t.host_id=h.id")
+			->where("t.host_id", $hostId)->where("t.upstream_tid", (string) $tid)
+			->where("t.merged_ticket_id", 0)->find();
+		$streamInfo = json_decode($info["stream_info"] ?? "", true);
+		$token = $streamInfo["token"] ?? null;
+		if (!is_string($token) || $token === "") {
+			return jsonrule($failure);
+		}
+		// Form encoding stringifies an ID some older senders signed as an integer.
+		$signedParams = ["id" => (string) $hostId, "token" => $token, "rand_str" => $nonce];
+		if (!validateSign($signedParams, $signature)
+			&& !validateSign(array_replace($signedParams, ["id" => $hostId]), $signature)) {
+			return jsonrule($failure);
+		}
+		$id = $info["id"];
 		$upload = app(\App\Services\Logic\Upload::class);
 		$attachments = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
 		if (isset($attachments["error"])) {
 			return jsonrule(["status" => 400, "msg" => $attachments["error"]]);
 		}
-		$params["attachment"] = $attachments;
-		$admin = cmf_get_current_admin_id();
-		$admin_info = \App\Support\ThinkDbBridge::name("user")->field("user_login")->where("id", $admin)->find();
 		$data["tid"] = $id;
-		$data["admin_id"] = $admin;
+		$data["admin_id"] = 0;
 		$data["create_time"] = time();
-		$data["content"] = model("Ticket")->parse($params["content"], model("Ticket")->getUser());
-		$data["admin"] = $admin_info["user_login"] ?: "";
+		$ticketModel = model("Ticket");
+		$data["content"] = $ticketModel->parse($params["content"], $ticketModel->getUser($id));
+		$data["admin"] = "";
 		$data["attachment"] = implode(",", $attachments);
 		$data["is_receive"] = 1;
 		$data["source"] = 1;
@@ -362,9 +377,10 @@ class HostController
 				$curl_multi_data[count($curl_multi_data)] = ["url" => "async_sms", "data" => $arr];
 			}
 			asyncCurlMulti($curl_multi_data);
-			active_log(sprintf($this->lang["Ticket_admin_reply"], $info["uid"], $id, $info["title"]), $info["uid"]);
+			$lang = get_system_langs();
+			active_log(sprintf($lang["Ticket_admin_reply"], $info["uid"], $id, $info["title"]), $info["uid"]);
 			model("SystemLog")->log(lang("TICKET_REPLY_SUCCESS_LOG", [$info["tid"]]), "ticket", $id);
-			$hook_data = ["tid" => $id, "content" => $data["content"], "attachment" => $params["attachment"]];
+			$hook_data = ["tid" => $id, "content" => $data["content"], "attachment" => $attachments];
 			hook("ticket_reply_admin", $hook_data);
 		} else {
 			model("SystemLog")->log(lang("TICKET_REPLY_FAILED_LOG", [$info["tid"]]), "ticket", $id);

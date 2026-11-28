@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\TicketController;
 use App\Http\Controllers\Api\HostController;
 use App\Models\Ticket;
+use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Upload;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
@@ -19,6 +20,9 @@ use Tests\TestCase;
 #[PreserveGlobalState(false)]
 class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
 {
+    private const LOCAL_HOST_ID = 51;
+    private const SYNC_TOKEN = 'synthetic-current-host-key';
+
     private string $attachmentsDirectory;
 
     protected function setUp(): void
@@ -42,9 +46,10 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         DB::table('user')->insert(['id' => 1, 'user_login' => 'synthetic-ticket-admin']);
         DB::table('clients')->insert(['id' => 7, 'username' => 'Synthetic client', 'email' => 'client@example.invalid']);
         DB::table('ticket')->insert([
-            'id' => 41, 'tid' => 123456, 'upstream_tid' => 8123, 'uid' => 7,
+            'id' => 41, 'tid' => 123456, 'upstream_tid' => 8123, 'uid' => 7, 'host_id' => self::LOCAL_HOST_ID,
             'dptid' => 3, 'title' => 'Synthetic ticket', 'token' => 'synthetic-ticket-token',
         ]);
+        DB::table('host')->insert(['id' => self::LOCAL_HOST_ID, 'uid' => 7, 'stream_info' => json_encode(['token' => self::SYNC_TOKEN])]);
         DB::table('ticket_department')->insert(['id' => 3, 'name' => 'Synthetic department']);
         DB::table('ticket_status')->insert(['id' => 2, 'title' => 'Replied']);
         DB::table('configuration')->insert(['setting' => 'per_page_limit', 'value' => '50']);
@@ -104,7 +109,7 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
     public function test_empty_single_and_multiple_attachments_are_saved_without_type_errors(
         string $url, string $table, array $values, string $expected
     ): void {
-        $this->withSession(['ADMIN_ID' => 1])->postJson($url, array_replace($this->payload(), $values))
+        $this->withSession(['ADMIN_ID' => 1])->postJson($url, array_replace($this->payloadFor($url), $values))
             ->assertOk()->assertJsonPath('status', 200);
 
         $record = DB::table($table)->orderByDesc('id')->first();
@@ -120,7 +125,7 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
     public function test_missing_attachment_errors_do_not_insert_or_update_ticket_records(string $url, string $table): void
     {
         $before = $this->snapshot();
-        $this->withSession(['ADMIN_ID' => 1])->postJson($url, array_replace($this->payload(), [
+        $this->withSession(['ADMIN_ID' => 1])->postJson($url, array_replace($this->payloadFor($url), [
             'attachment' => ['missing-'.bin2hex(random_bytes(6)).'.txt'],
         ]))->assertOk()->assertJsonPath('status', 400);
         $this->assertSame($before, $this->snapshot());
@@ -148,6 +153,81 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
             'token' => 'wrong-token', 'attachment' => 'first^one.txt',
         ]))->assertOk()->assertJsonPath('status', 406);
         $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_upstream_sync_requires_proof_bound_to_the_local_host_before_processing(): void
+    {
+        $url = '/api/ticket_reply/sync';
+        $before = $this->snapshot();
+        $this->postJson($url, $this->payload() + ['attachment' => 'missing-synthetic.txt'])
+            ->assertOk()->assertJsonPath('status', 406);
+        $data = $this->payloadFor($url);
+        $this->postJson($url, array_replace(
+            $data, createSign(['id' => self::LOCAL_HOST_ID], 'an-unrecognized-synthetic-key')
+        ))->assertOk()->assertJsonPath('status', 406);
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_signed_upstream_sync_matches_the_host_when_ticket_numbers_are_reused(): void
+    {
+        DB::table('host')->insert(['id' => 52, 'uid' => 8, 'stream_info' => json_encode(['token' => 'another-synthetic-key'])]);
+        DB::table('ticket')->insert(['id' => 40, 'tid' => 987654, 'upstream_tid' => 8123, 'uid' => 8, 'host_id' => 52]);
+        $ticketModel = new Ticket();
+        $this->app->instance(Ticket::class, $ticketModel);
+        $this->app->instance('app\\common\\model\\TicketModel', $ticketModel);
+        $url = '/api/ticket_reply/sync';
+
+        // Legacy senders could sign a numeric ID before form encoding it as a string.
+        $this->post($url, array_replace($this->payloadFor($url), [
+            'id' => (string) self::LOCAL_HOST_ID,
+            'content' => 'Reply for [name]',
+        ]))
+            ->assertOk()->assertJsonPath('status', 200);
+
+        $reply = DB::table('ticket_reply')->sole();
+        $this->assertSame(41, $reply->tid);
+        $this->assertSame(0, $reply->admin_id);
+        $this->assertSame('Reply for Synthetic client', $reply->content);
+        $this->assertSame(0, DB::table('ticket')->find(40)->client_unread);
+        $this->assertSame(1, DB::table('ticket')->find(41)->client_unread);
+    }
+
+    public function test_upstream_ticket_sender_uses_the_existing_host_proof_and_marks_only_accepted_replies(): void
+    {
+        DB::table('host')->where('id', self::LOCAL_HOST_ID)->update(['stream_info' => json_encode([
+            'downstream_id' => 73,
+            'downstream_token' => self::SYNC_TOKEN,
+            'downstream_url' => 'https://downstream.example.invalid',
+        ])]);
+        DB::table('ticket_reply')->insert(['id' => 98, 'tid' => 41, 'content' => 'Synthetic reply']);
+        $transport = new class extends LegacyHttpClient {
+            public array $calls = [];
+            public int $status = 406;
+
+            public function request($url, $data = [], $timeout = 30, $request = "POST", $header = [])
+            {
+                $this->calls[] = [$url, $data, $request];
+
+                return ['status' => $this->status];
+            }
+        };
+        $this->app->instance(LegacyHttpClient::class, $transport);
+
+        pushTicketReply(98);
+        $this->assertSame(0, DB::table('ticket_reply')->find(98)->is_deliver);
+        $transport->status = 200;
+        pushTicketReply(98);
+        $this->assertSame(1, DB::table('ticket_reply')->find(98)->is_deliver);
+
+        foreach ($transport->calls as [$url, $data, $method]) {
+            $this->assertSame('https://downstream.example.invalid/api/ticket_reply/sync', $url);
+            $this->assertSame('POST', $method);
+            $this->assertSame('73', $data['id']);
+            $this->assertSame(123456, $data['tid']);
+            $this->assertArrayNotHasKey('password', $data);
+            $this->assertTrue(validateSign($data + ['token' => self::SYNC_TOKEN], $data['signature']));
+        }
+        $this->assertCount(2, $transport->calls);
     }
 
     public function test_api_reply_pushes_the_inserted_reply_id_instead_of_a_boolean(): void
@@ -183,6 +263,16 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         ];
     }
 
+    private function payloadFor(string $url): array
+    {
+        $payload = $this->payload();
+        if ($url !== '/api/ticket_reply/sync') {
+            return $payload;
+        }
+
+        return array_replace($payload, ['id' => self::LOCAL_HOST_ID], createSign(['id' => self::LOCAL_HOST_ID], self::SYNC_TOKEN));
+    }
+
     private function snapshot(): array
     {
         return array_map(fn ($table) => DB::table($table)->orderBy('id')->get()->toJson(), [
@@ -202,14 +292,14 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         });
         Schema::create('ticket', function (Blueprint $table) {
             $table->increments('id');
-            foreach (['tid', 'upstream_tid', 'uid', 'dptid', 'admin_id', 'merged_ticket_id', 'host_id', 'create_time', 'last_reply_time', 'client_unread', 'status', 'handle', 'handle_time'] as $name) { $table->integer($name)->default(0); }
+            foreach (['tid', 'upstream_tid', 'uid', 'dptid', 'admin_id', 'merged_ticket_id', 'host_id', 'create_time', 'last_reply_time', 'client_unread', 'admin_unread', 'status', 'handle', 'handle_time', 'star', 'is_auto_reply'] as $name) { $table->integer($name)->default(0); }
             foreach (['name', 'email', 'title', 'content', 'attachment', 'admin', 'c', 'cc', 'token'] as $name) { $table->text($name)->default(''); }
             $table->string('priority')->default('medium');
         });
         foreach (['ticket_reply', 'ticket_note'] as $name) {
             Schema::create($name, function (Blueprint $table) {
                 $table->increments('id');
-                foreach (['tid', 'admin_id', 'create_time', 'is_receive', 'source'] as $name) { $table->integer($name)->default(0); }
+                foreach (['tid', 'admin_id', 'create_time', 'is_receive', 'source', 'is_deliver'] as $name) { $table->integer($name)->default(0); }
                 foreach (['content', 'attachment', 'admin'] as $name) { $table->text($name)->default(''); }
             });
         }
@@ -222,8 +312,8 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
             foreach (['description', 'user', 'ip', 'log_type'] as $name) { $table->text($name); }
         });
         Schema::create('host', function (Blueprint $table) {
-            foreach (['id', 'productid', 'uid', 'dcimid'] as $name) { $table->integer($name); }
-            foreach (['domainstatus', 'billingcycle'] as $name) { $table->text($name); }
+            foreach (['id', 'productid', 'uid', 'dcimid'] as $name) { $table->integer($name)->default(0); }
+            foreach (['domainstatus', 'billingcycle', 'stream_info'] as $name) { $table->text($name)->default(''); }
         });
         Schema::create('products', function (Blueprint $table) {
             $table->integer('id');

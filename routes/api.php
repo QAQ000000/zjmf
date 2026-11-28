@@ -22,12 +22,14 @@ Route::post("install/setsite", [App\Http\Controllers\Api\InstallController::clas
 Route::post("install/installapphooks", [App\Http\Controllers\Api\InstallController::class, 'installAppHooks']);
 Route::post("install/installappuseractions", [App\Http\Controllers\Api\InstallController::class, 'installAppUserActions']);
 Route::post("install/steplast", [App\Http\Controllers\Api\InstallController::class, 'stepLast']);
-Route::get("upgrade/version", [App\Http\Controllers\Api\UpgradeSystemController::class, 'sysVersion']);
-Route::get("upgrade/autoupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getAutoUpdate']);
-Route::get("upgrade/checkautoupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getCheckAutoUpdate']);
-Route::post("upgrade/checkupdateunzip", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getCheckUpdateUnzip']);
-Route::post("upgrade/checkupdatecopy", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getCheckUpdateCopy']);
-Route::get("upgrade/sqlupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getSqlUpdate']);
+Route::prefix("upgrade")->middleware(['web', 'admin.check'])->group(function () {
+    Route::get("version", [App\Http\Controllers\Api\UpgradeSystemController::class, 'sysVersion']);
+    Route::get("autoupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getAutoUpdate']);
+    Route::get("checkautoupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getCheckAutoUpdate']);
+    Route::post("checkupdateunzip", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getCheckUpdateUnzip']);
+    Route::post("checkupdatecopy", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getCheckUpdateCopy']);
+    Route::get("sqlupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getSqlUpdate']);
+});
 Route::get("oauth/logined", [App\Http\Controllers\Api\OauthController::class, 'logined']);
 Route::post("oauth/accountGetAccessTokenDirect", [App\Http\Controllers\Api\OauthController::class, 'accountGetAccessTokenDirect']);
 Route::post("oauth/accountGetAccessToken", [App\Http\Controllers\Api\OauthController::class, 'accountGetAccessToken']);

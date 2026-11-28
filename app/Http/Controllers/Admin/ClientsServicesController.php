@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ThinkDbBridge;
+
 /**
  * @title 后台产品页面
  * @description 接口说明
@@ -1416,16 +1418,13 @@ class ClientsServicesController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$item_type = config("invoice_type");
-		$items = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("a.invoice_id,a.amount")->leftJoin("invoices b", "a.invoice_id = b.id")->where("a.rel_id", $hid)->whereIn("a.type", ["host", "renew"])->where("b.status", "Paid")->select()->toArray();
-		$amount = 0;
-		foreach ($items as $v) {
-			$amount += $v["amount"];
-		}
-		$invoice_ids = array_column($items, "invoice_id");
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("id,subtotal,type,type as type_zh")->whereIn("id", $invoice_ids)->where("status", "Paid")->withAttr("type_zh", function ($value, $data) use($item_type) {
-			return $item_type[$value];
-		})->select()->toArray();
-		$data = ["invoices" => $invoices, "currency" => getUserCurrency($tmp["uid"]), "refund_method" => $refund_method, "refund_type" => $refund_type, "refund_amount" => round($amount, 2)];
+		$refundState = $this->productRefundState($hid, (int) $tmp["uid"]);
+		$invoices = ThinkDbBridge::name("invoices")->field("id,subtotal,type,type as type_zh")
+			->whereIn("id", $refundState["invoice_ids"])->withAttr("type_zh", function ($value) use ($item_type) {
+				return $item_type[$value];
+			})->select()->toArray();
+		$data = ["invoices" => $invoices, "currency" => getUserCurrency($tmp["uid"]), "refund_method" => $refund_method,
+			"refund_type" => $refund_type, "refund_amount" => (float) $refundState["available"]];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -1442,48 +1441,109 @@ class ClientsServicesController extends GetUserController
 	 */
 	public function refund()
 	{
-		$refund_method = ["day" => "按天计算", "full" => "全额退款", "custom" => "自定义"];
-		$refund_type = ["addascredit" => "退款至余额", "only" => "仅标记退款"];
 		$param = $this->request->param();
-		$hid = intval($param["hid"]);
-		$tmp = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->find();
-		if (empty($tmp)) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		$hid = (int) ($param["hid"] ?? 0);
+		$method = $param["refund_method"] ?? "";
+		$type = $param["refund_type"] ?? "";
+		if (!in_array($method, ["day", "full", "custom"], true)) {
+			return jsonrule(["status" => 400, "msg" => "退款方案错误"]);
 		}
-		$uid = $tmp["uid"];
-		$client = \App\Support\ThinkDbBridge::name("clients")->alias("a")->leftJoin("currencies b", "a.currency = b.id")->field("a.defaultgateway,b.code")->where("id", $uid)->find();
-		$method = $param["refund_method"];
-		$type = $param["refund_type"];
-		if (!in_array($method, array_keys($refund_method))) {
-			return jsonrule(["status" => 400, "msg" => lang("退款方案错误")]);
+		if (!in_array($type, ["addascredit", "only"], true)) {
+			return jsonrule(["status" => 400, "msg" => "退款类型错误"]);
 		}
-		if (!in_array($type, array_keys($refund_type))) {
-			return jsonrule(["status" => 400, "msg" => lang("退款类型错误")]);
+
+		try {
+			$result = ThinkDbBridge::transaction(function () use ($hid, $method, $type, $param) {
+				$host = ThinkDbBridge::name("host")->where("id", $hid)->lock()->find();
+				if (!$host) {
+					return ["status" => 400, "msg" => lang("ID_ERROR")];
+				}
+				$uid = (int) $host["uid"];
+				$refundState = $this->productRefundState($hid, $uid, true);
+				if ($refundState["refunded"]) {
+					return ["status" => 400, "msg" => "该产品的本次付款已退款"];
+				}
+
+				$now = time();
+				$refund = $refundState["available"];
+				if ($method === "day") {
+					$duration = (int) $host["nextduedate"] - (int) $host["regdate"];
+					$remaining = (int) $host["nextduedate"] - $now;
+					if ($host["regdate"] <= 0 || $duration <= 0 || $remaining <= 0) {
+						return ["status" => 400, "msg" => "产品计费周期无有效剩余时间"];
+					}
+					$remaining = min($remaining, $duration);
+					$prorated = bcdiv(bcmul($refundState["paid_total"], (string) $remaining, 2), (string) $duration, 3);
+					$refund = min($refund, number_format((float) $prorated, 2, ".", ""));
+				} elseif ($method === "custom") {
+					$specified = $param["amount"] ?? null;
+					if (!is_numeric($specified) || !is_finite((float) $specified)) {
+						return ["status" => 400, "msg" => "退款金额不正确"];
+					}
+					$refund = number_format((float) $specified, 2, ".", "");
+				}
+				if (bccomp($refund, "0", 2) <= 0 || bccomp($refund, $refundState["available"], 2) > 0) {
+					return ["status" => 400, "msg" => "退款金额必须大于零且不得超过可退款金额"];
+				}
+
+				$client = ThinkDbBridge::name("clients")->field("defaultgateway,currency")->where("id", $uid)->lock()->find();
+				$currency = $client ? ThinkDbBridge::name("currencies")->where("id", $client["currency"])->value("code") : null;
+				if (!$currency) {
+					return ["status" => 400, "msg" => "客户或货币信息不存在"];
+				}
+				ThinkDbBridge::name("accounts")->insertGetId([
+					"uid" => $uid, "currency" => $currency, "gateway" => $type === "only" ? $client["defaultgateway"] : "",
+					"create_time" => $now, "pay_time" => $now, "description" => "产品退款",
+					"amount_out" => $refund, "trans_id" => $refundState["transaction_id"], "invoice_id" => 0, "refund" => 0,
+				]);
+				if ($type === "addascredit") {
+					ThinkDbBridge::name("accounts")->insertGetId([
+						"uid" => $uid, "currency" => $currency, "create_time" => $now, "pay_time" => $now,
+						"description" => "退款至余额入账", "amount_in" => $refund,
+					]);
+					ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", (float) $refund);
+					credit_log(["uid" => $uid, "desc" => "Credit from Refund of", "amount" => $refund]);
+				}
+				return ["status" => 200, "msg" => lang("SUCCESS MESSAGE")];
+			});
+		} catch (\Throwable $e) {
+			\think\facade\Log::error("保存产品退款失败，主机 ID: {$hid}，" . $e->getMessage());
+			$result = ["status" => 400, "msg" => "退款失败"];
 		}
-		$items = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("a.invoice_id,a.amount")->leftJoin("invoices b", "a.invoice_id = b.id")->where("a.rel_id", $hid)->whereIn("a.type", ["host", "renew"])->where("b.status", "Paid")->select()->toArray();
-		$amount = 0;
-		foreach ($items as $v) {
-			$amount += $v["amount"];
+
+		return jsonrule($result);
+	}
+
+	private function productRefundState(int $hid, int $uid, bool $lock = false): array
+	{
+		$items = ThinkDbBridge::name("invoice_items")->alias("a")->field("a.id,a.invoice_id,a.amount")
+			->join("invoices b", "a.invoice_id = b.id")->where("a.rel_id", $hid)
+			->whereIn("a.type", ["host", "renew"])->where("a.uid", $uid)->where("a.delete_time", 0)
+			->where("b.uid", $uid)->where("b.delete_time", 0)->where("b.status", "Paid")->order("a.id");
+		$items = $items->lock($lock)->select()->toArray();
+		$paidTotal = "0.00";
+		foreach ($items as $item) {
+			$paidTotal = bcadd($paidTotal, (string) $item["amount"], 2);
 		}
-		if ($method == "day") {
-			$refund = ($tmp["nextduedate"] - time()) / 24 * 60 * 60 * $amount / (($tmp["nextduedate"] - $tmp["regdate"]) / 86400);
-		} elseif ($method == "full") {
-			$refund = $amount;
-		} else {
-			$refund = floatval($param["amount"]);
+
+		// The host lock serializes requests sharing this ledger key.
+		$prefix = "product-refund:{$hid}:";
+		$transactionId = $prefix . hash("sha256", implode(",", array_column($items, "id")));
+		$refunds = ThinkDbBridge::name("accounts")->where("uid", $uid)->where("invoice_id", 0)
+			->where("refund", 0)->where("trans_id", "like", $prefix . "%");
+		$alreadyRefunded = false;
+		$refundedTotal = "0.00";
+		foreach ($refunds->field("trans_id,amount_out")->select() as $refund) {
+			$alreadyRefunded = $alreadyRefunded || $refund["trans_id"] === $transactionId;
+			$refundedTotal = bcadd($refundedTotal, (string) $refund["amount_out"], 2);
 		}
-		if ($type == "addascredit") {
-			$data = ["uid" => $uid, "currency" => $client["code"], "create_time" => time(), "pay_time" => time(), "description" => "产品退款", "amount_out" => $refund, "invoice_id" => 0, "refund" => 0];
-			\App\Support\ThinkDbBridge::name("accounts")->insertGetId($data);
-			$account_credit = ["uid" => $uid, "currency" => $client["code"], "create_time" => time(), "pay_time" => time(), "description" => "退款至余额入账", "amount_in" => $refund];
-			\App\Support\ThinkDbBridge::name("accounts")->insertGetId($account_credit);
-			\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $refund);
-			credit_log(["uid" => $uid, "desc" => "Credit from Refund of", "amount" => $refund]);
-		} elseif ($type == "only") {
-			$data = ["uid" => $uid, "gateway" => $client["defaultgateway"], "currency" => $client["code"], "create_time" => time(), "pay_time" => time(), "description" => "产品退款", "amount_out" => $refund, "trans_id" => "", "invoice_id" => 0, "refund" => 0];
-			\App\Support\ThinkDbBridge::name("accounts")->insertGetId($data);
-		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		return [
+			"paid_total" => $paidTotal,
+			"available" => $alreadyRefunded ? "0.00" : max("0.00", bcsub($paidTotal, $refundedTotal, 2)),
+			"refunded" => $alreadyRefunded,
+			"transaction_id" => $transactionId,
+			"invoice_ids" => array_unique(array_column($items, "invoice_id")),
+		];
 	}
 
 	/**

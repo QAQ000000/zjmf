@@ -180,10 +180,7 @@ class VoucherController extends CommonController
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
 		$order = !empty($params["order"]) ? trim($params["order"]) : "id";
 		$sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
-		$type = config("invoice_type_all");
-		unset($type["recharge"]);
-		unset($type["combine"]);
-		unset($type["voucher"]);
+		$type = $this->voucherInvoiceTypes();
 		$where = function (\think\db\Query $query) use($uid, $type, $keywords) {
 			$query->where("uid", $uid)->where("delete_time", 0)->where("status", "Paid")->whereIn("type", array_keys($type));
 			if ($keywords) {
@@ -306,18 +303,33 @@ class VoucherController extends CommonController
 		if (empty($tmp3)) {
 			return jsons(["status" => 400, "msg" => "快递信息错误"]);
 		}
-		$invoice_ids = $param["invoice_ids"];
-		if (!is_array($invoice_ids)) {
-			$invoice_ids = [$invoice_ids];
+		$invoice_ids = (array) ($param["invoice_ids"] ?? []);
+		foreach ($invoice_ids as $invoice_id) {
+			if ((!is_int($invoice_id) && !is_string($invoice_id)) || !ctype_digit((string) $invoice_id) || (int) $invoice_id <= 0) {
+				return jsons(["status" => 400, "msg" => "请选择有效的可开票账单"]);
+			}
 		}
-		$invoice_ids = array_unique($invoice_ids);
+		$invoice_ids = array_values(array_unique(array_map("intval", $invoice_ids)));
+		if (!$invoice_ids) {
+			return jsons(["status" => 400, "msg" => "请选择有效的可开票账单"]);
+		}
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
+			$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("id,subtotal")
+				->whereIn("id", $invoice_ids)->where("uid", $uid)->where("delete_time", 0)
+				->where("status", "Paid")->whereIn("type", array_keys($this->voucherInvoiceTypes()))
+				->order("id", "asc")->lock()->select()->toArray();
+			if (count($invoices) !== count($invoice_ids) || \App\Support\ThinkDbBridge::name("voucher_invoices")
+				->alias("vi")->join("voucher v", "vi.voucher_id = v.id")->field("vi.invoice_id")
+				->whereIn("vi.invoice_id", $invoice_ids)->where("v.status", "<>", "Reject")->find()) {
+				\App\Support\ThinkDbBridge::rollback();
+				return jsons(["status" => 400, "msg" => "请选择有效的可开票账单"]);
+			}
 			$total = 0;
 			$invoice_items = [];
 			$taxed = configuration("voucher_rate") > 0 ? floatval(configuration("voucher_rate")) : 0;
 			$payment = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");
-			$amount = \App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $invoice_ids)->sum("subtotal");
+			$amount = array_sum(array_column($invoices, "subtotal"));
 			$voucher_price = $amount * $taxed / 100;
 			$total += $voucher_price;
 			$total += $tmp3["price"];
@@ -338,7 +350,7 @@ class VoucherController extends CommonController
 			}
 			\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($invoice_items);
 			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
 			\App\Support\ThinkDbBridge::rollback();
 			return jsons(["status" => 400, "msg" => lang("FAIL MESSAGE") . $e->getMessage()]);
 		}
@@ -352,6 +364,14 @@ class VoucherController extends CommonController
 			return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 		}
 	}
+
+	private function voucherInvoiceTypes(): array
+	{
+		$types = config("invoice_type_all");
+		unset($types["recharge"], $types["combine"], $types["voucher"]);
+		return $types;
+	}
+
 	/**
 	 * @title 发票信息管理列表
 	 * @author wyh
@@ -411,12 +431,12 @@ class VoucherController extends CommonController
 		$param = $this->request->param();
 		if (isset($param["id"])) {
 			$id = intval($param["id"]);
-			$tmp = \App\Support\ThinkDbBridge::name("voucher_type")->field("id,title,issue_type,voucher_type,tax_id,bank,account,address,phone")->where("id", $id)->find();
+			$tmp = \App\Support\ThinkDbBridge::name("voucher_type")->field("id,title,issue_type,voucher_type,tax_id,bank,account,address,phone")->where("id", $id)->where("uid", $this->request->uid)->find();
 			if (empty($tmp)) {
 				return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
 		}
-		$data = ["issue_type" => $this->type, "voucher_type" => $this->voucher_type, "voucher_info" => $tmp ?: []];
+		$data = ["issue_type" => $this->type, "voucher_type" => $this->voucher_type, "voucher_info" => $tmp ?? []];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -437,11 +457,12 @@ class VoucherController extends CommonController
 	 */
 	public function postVoucherInfo()
 	{
-		$uid = request()->uid;
+		$uid = (int) $this->request->uid;
+		$id = 0;
 		$param = $this->request->only(["id", "issue_type", "title", "voucher_type", "tax_id", "bank", "account", "address", "phone"]);
 		if (isset($param["id"])) {
 			$id = intval($param["id"]);
-			$tmp = \App\Support\ThinkDbBridge::name("voucher_type")->where("id", $id)->find();
+			$tmp = \App\Support\ThinkDbBridge::name("voucher_type")->where("id", $id)->where("uid", $uid)->find();
 			if (empty($tmp)) {
 				return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
@@ -451,17 +472,18 @@ class VoucherController extends CommonController
 			if (!$validate->scene("voucher_info_person")->check($param)) {
 				return jsons(["status" => 400, "msg" => $validate->getError()]);
 			}
-			$data = ["uid" => $uid, "title" => $param["title"], "issue_type" => $param["issue_type"]];
+			$data = ["title" => $param["title"], "issue_type" => $param["issue_type"]];
 		} else {
 			if (!$validate->scene("voucher_info_company")->check($param)) {
 				return jsons(["status" => 400, "msg" => $validate->getError()]);
 			}
-			$data = ["uid" => $uid, "title" => $param["title"], "issue_type" => $param["issue_type"], "voucher_type" => $param["voucher_type"], "tax_id" => $param["tax_id"], "bank" => $param["bank"], "account" => $param["account"], "address" => $param["address"], "phone" => $param["phone"]];
+			$data = ["title" => $param["title"], "issue_type" => $param["issue_type"], "voucher_type" => $param["voucher_type"], "tax_id" => $param["tax_id"], "bank" => $param["bank"], "account" => $param["account"], "address" => $param["address"], "phone" => $param["phone"]];
 		}
 		if ($id) {
 			$data["update_time"] = time();
-			$res = \App\Support\ThinkDbBridge::name("voucher_type")->where("id", $id)->update($data);
+			$res = \App\Support\ThinkDbBridge::name("voucher_type")->where("id", $id)->where("uid", $uid)->update($data);
 		} else {
+			$data["uid"] = $uid;
 			$data["create_time"] = time();
 			$res = \App\Support\ThinkDbBridge::name("voucher_type")->insert($data);
 		}

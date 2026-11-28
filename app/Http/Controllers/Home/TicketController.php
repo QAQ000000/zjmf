@@ -864,33 +864,46 @@ class TicketController extends CommonController
 			$result["msg"] = "类型为空";
 			return json($result);
 		}
-		if (!isset($params["id"][0])) {
-			$result["status"] = 406;
-			$result["msg"] = "id为空";
-			return json($result);
+		$id = (int) ($params["id"] ?? 0);
+		if (!$id) {
+			return json(["status" => 406, "msg" => "id为空"]);
 		}
 		switch ($params["type"]) {
 			case "t":
-				$data = \App\Support\ThinkDbBridge::name("ticket")->find($params["id"]);
+				$ticketId = $id;
 				break;
 			case "r":
-				$data = \App\Support\ThinkDbBridge::name("ticket_reply")->find($params["id"]);
+				$reply = \App\Support\ThinkDbBridge::name("ticket_reply")->field("tid,attachment")->find($id);
+				$ticketId = (int) ($reply["tid"] ?? 0);
 				break;
 			default:
-				$result["status"] = 406;
-				$result["msg"] = "类型不正确";
-				return json($result);
-				break;
+				return json(["status" => 406, "msg" => "类型不正确"]);
 		}
-		$tmp = explode("/", $params["filename"]);
+		$uid = (int) $this->request->uid;
+		$guestCode = $params["c"] ?? "";
+		if (!$uid && (!is_string($guestCode) || $guestCode === "" || !cmf_get_conf("nologin_send_ticket", 0))) {
+			return json(["status" => 406, "msg" => "没有权限"]);
+		}
+		$ticket = \App\Support\ThinkDbBridge::name("ticket")->field("tid")->find($ticketId);
+		if (!$ticket) {
+			return json(["status" => 406, "msg" => "文件不存在"]);
+		}
+		$identity = $uid ? ["uid" => $uid] : ["c" => $guestCode];
+		$allowedTicket = model("Ticket")->getTicket(["tid" => $ticket["tid"]] + $identity);
+		if ((int) ($allowedTicket["id"] ?? 0) !== $ticketId) {
+			return json(["status" => 406, "msg" => "文件不存在"]);
+		}
+		$data = $params["type"] === "t" ? $allowedTicket : $reply;
+		$requestedFilename = $params["filename"] ?? "";
+		$tmp = explode("/", is_string($requestedFilename) ? $requestedFilename : "");
 		$filename = end($tmp);
-		if (!isset($data["attachment"][0]) || !in_array($filename, explode(",", $data["attachment"]))) {
+		if ($filename === "" || !isset($data["attachment"][0]) || !in_array($filename, explode(",", $data["attachment"]), true)) {
 			$result["status"] = 406;
 			$result["msg"] = "文件不存在";
 			return json($result);
 		}
 		$file = config("ticket_attachments") . $filename;
-		if (!file_exists($file)) {
+		if (!is_file($file)) {
 			$result["status"] = 406;
 			$result["msg"] = "文件不存在";
 			return json($result);

@@ -11,25 +11,26 @@ class MessageController extends \cmf\controller\HomeBaseController
 	private $system_message_type = [1 => "work_order_message", 2 => "product_news", 3 => "on_site_news", 4 => "event_news"];
 	public function message(\think\Request $request)
 	{
+		$uid = (int) $request->uid;
 		$params = $this->request->param();
 		$page = $params["page"] ?? config("page");
 		$limit = $params["limit"] ?? config("limit");
-		if (in_array($params["type"], $this->system_message_type)) {
+		if (in_array($params["type"] ?? null, $this->system_message_type, true)) {
 			$params["type"] = array_search($params["type"], $this->system_message_type);
 		}
-		$list = \App\Support\ThinkDbBridge::name("system_message")->alias("sm")->join("clients c", "c.id = sm.uid")->where(function (\think\db\Query $query) use($params) {
-			if ($params["type"] > 0) {
+		$list = \App\Support\ThinkDbBridge::name("system_message")->alias("sm")->join("clients c", "c.id = sm.uid")->where(function (\think\db\Query $query) use($params, $uid) {
+			if (($params["type"] ?? 0) > 0) {
 				$query->where("sm.type", $params["type"]);
 			}
 			$query->where("sm.delete_time", 0);
-			$query->where("sm.uid", $params["uid"]);
+			$query->where("sm.uid", $uid);
 		})->page($page)->limit($limit)->field("sm.id,sm.title,sm.content,sm.attachment,sm.type,sm.is_market,sm.create_time,sm.read_time")->order("sm.id", "desc")->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("system_message")->alias("sm")->join("clients c", "c.id = sm.uid")->where(function (\think\db\Query $query) use($params) {
-			if ($params["type"] > 0) {
+		$count = \App\Support\ThinkDbBridge::name("system_message")->alias("sm")->join("clients c", "c.id = sm.uid")->where(function (\think\db\Query $query) use($params, $uid) {
+			if (($params["type"] ?? 0) > 0) {
 				$query->where("sm.type", $params["type"]);
 			}
 			$query->where("sm.delete_time", 0);
-			$query->where("sm.uid", $params["uid"]);
+			$query->where("sm.uid", $uid);
 		})->count();
 		if ($list) {
 			foreach ($list as &$item) {
@@ -55,7 +56,7 @@ class MessageController extends \cmf\controller\HomeBaseController
 		$system_message_type = $this->system_message_type;
 		foreach ($system_message_type as $key => $type_item) {
 			$temp_message["type"] = $type_item;
-			$temp_message["count"] = \App\Support\ThinkDbBridge::name("system_message")->where("delete_time", 0)->where("read_time", 0)->where("type", $key)->where("uid", $params["uid"])->count();
+			$temp_message["count"] = \App\Support\ThinkDbBridge::name("system_message")->where("delete_time", 0)->where("read_time", 0)->where("type", $key)->where("uid", $uid)->count();
 			$unread_count[] = $temp_message;
 		}
 		$data["message"] = $list;
@@ -63,12 +64,13 @@ class MessageController extends \cmf\controller\HomeBaseController
 		$data["unread_message"] = $unread_count;
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
-	public function readMessage()
+	public function readMessage($id = null)
 	{
+		$uid = (int) $this->request->uid;
 		$param = $this->request->param();
-		$ids = $param["ids"];
+		$ids = (array) ($param["ids"] ?? ((int) $id > 0 ? [$id] : []));
 		$type = $param["type"] ?? 0;
-		$user_message_ids = \App\Support\ThinkDbBridge::name("system_message")->where("uid", $param["uid"])->column("id");
+		$user_message_ids = \App\Support\ThinkDbBridge::name("system_message")->where("uid", $uid)->column("id");
 		if (empty($user_message_ids)) {
 			return json(["status" => 400, "msg" => "No message to read"]);
 		}
@@ -79,7 +81,7 @@ class MessageController extends \cmf\controller\HomeBaseController
 				}
 			}
 		}
-		$result = \App\Support\ThinkDbBridge::name("system_message")->where("uid", $param["uid"])->where(function (\think\db\Query $query) use($ids, $type) {
+		$result = \App\Support\ThinkDbBridge::name("system_message")->where("uid", $uid)->where(function (\think\db\Query $query) use($ids, $type) {
 			if ($ids) {
 				$query->where("id", "in", $ids);
 			}
@@ -93,12 +95,13 @@ class MessageController extends \cmf\controller\HomeBaseController
 			return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 		}
 	}
-	public function deleteMessage()
+	public function deleteMessage($id = null)
 	{
+		$uid = (int) $this->request->uid;
 		$param = $this->request->param();
-		$ids = $param["ids"];
+		$ids = (array) ($param["ids"] ?? ((int) $id > 0 ? [$id] : []));
 		$type = $param["type"] ?? 0;
-		$user_message_ids = \App\Support\ThinkDbBridge::name("system_message")->where("uid", $param["uid"])->column("id");
+		$user_message_ids = \App\Support\ThinkDbBridge::name("system_message")->where("uid", $uid)->column("id");
 		if (empty($user_message_ids)) {
 			return json(["status" => 400, "msg" => "No message to delete"]);
 		}
@@ -109,7 +112,7 @@ class MessageController extends \cmf\controller\HomeBaseController
 				}
 			}
 		}
-		$result = \App\Support\ThinkDbBridge::name("system_message")->where("uid", $param["uid"])->where(function (\think\db\Query $query) use($ids, $type) {
+		$result = \App\Support\ThinkDbBridge::name("system_message")->where("uid", $uid)->where(function (\think\db\Query $query) use($ids, $type) {
 			if ($ids) {
 				$query->where("id", "in", $ids);
 			}

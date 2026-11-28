@@ -543,19 +543,28 @@ class ProvisionController extends CommonController
 	{
 		$hostid = input("post.id", 0, "int");
 		$func = input("post.func", "");
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.id,h.serverid,h.dcimid,h.uid,p.type,p.api_type,p.zjmf_api_id,p.config_option1")->leftjoin("products p", "h.productid=p.id")->where("h.id", $hostid)->find();
+		$uid = (int) $this->request->uid;
+		if ($uid <= 0) {
+			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
+		}
+		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")
+			->field("h.id,h.serverid,h.dcimid,h.uid,p.type,p.api_type,p.zjmf_api_id,p.config_option1")
+			->leftJoin("products p", "h.productid=p.id")->where("h.id", $hostid)->where("h.uid", $uid)->find();
+		if (!$host) {
+			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
+		}
 		if ($host["api_type"] == "zjmf_api") {
 			$post_data["id"] = $host["dcimid"];
 			$post_data["func"] = $func;
-			$result = zjmfCurl($params["zjmf_api_id"], "/provision/button", $post_data);
+			$result = zjmfCurl($host["zjmf_api_id"], "/provision/button", $post_data);
 		} elseif ($host["api_type"] == "normal") {
 			if ($host["type"] == "dcimcloud") {
-				$dcimcloud = new \app\common\logic\DcimCloud();
+				$dcimcloud = app(\App\Services\Logic\DcimCloud::class);
 				$dcimcloud->is_admin = false;
 				$result = $dcimcloud->execCustomButton($hostid, $func);
 			} elseif ($host["type"] == "dcim") {
 				if ($host["config_option1"] == "bms") {
-					$dcim = new \app\common\logic\Dcim();
+					$dcim = app(\App\Services\Logic\Dcim::class);
 					$dcim->is_admin = false;
 					$result = $dcim->execCustomButton($host, $func);
 				} else {

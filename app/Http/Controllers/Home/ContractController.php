@@ -134,8 +134,10 @@ class ContractController extends CommonController
 			$query->where("a.uid", request()->uid);
 			$query->whereIn("a.domainstatus", ["Active", "Suspended"]);
 			$query->whereIn("a.productid", (new \app\common\logic\Contract())->getContractProducts());
-			$query->where("d.id", null)->whereOr(function (\think\db\Query $query) {
-				$query->where("d.id", ">", 0)->where("d.status", 0);
+			$query->where(function (\think\db\Query $query) {
+				$query->whereNull("d.id")->whereOr(function (\think\db\Query $query) {
+					$query->where("d.id", ">", 0)->where("d.status", 0);
+				});
 			});
 		};
 		$total = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("orders b", "a.orderid=b.id")->leftJoin("products c", "a.productid=c.id")->leftJoin("clients e", "a.uid=e.id")->leftJoin("contract_pdf d", "a.id=d.host_id")->leftJoin("invoices f", "f.id=b.invoiceid")->where($where)->group("a.id", "desc")->count();

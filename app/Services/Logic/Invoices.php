@@ -512,11 +512,12 @@ class Invoices
 	{
 		$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->find();
 		$apply = \App\Support\ThinkDbBridge::name("credit")->where("description", "like", "%Credit Applied to Invoice #%")->where("relid", $invoiceid)->sum("amount");
+		$renew_apply = 0;
 		if ($invoice["type"] == "renew") {
 			$renew_apply = \App\Support\ThinkDbBridge::name("credit")->where("description", "Credit Applied to Renew Invoice #{$invoiceid}")->sum("amount");
 		}
 		$remove = \App\Support\ThinkDbBridge::name("credit")->where("description", "like", "%Credit Removed from Invoice #%")->where("relid", $invoiceid)->sum("amount");
-		return bcadd($apply, bcadd($renew_apply, $remove));
+		return bcadd((string) $apply, bcadd((string) $renew_apply, (string) $remove, 2), 2);
 	}
 	public function productDivertCancelInvoices($hostid)
 	{

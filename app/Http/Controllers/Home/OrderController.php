@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Support\ThinkDbBridge;
+
 class OrderController extends CommonController
 {
 	public function orders()
@@ -20,119 +22,134 @@ class OrderController extends CommonController
 		return json($re);
 	}
 	/**
-	 * 订单支付处理
-	 * @param array $data
-	 * @param string $payType
-	 * @return bool
-	 * @throws
+	 * Record a verified gateway receipt and fulfill a newly paid invoice after commit.
 	 */
 	public function orderPayHandle($data = [])
 	{
-		$invoice_id = $data["invoice_id"] ?? "";
-		$total_amount = $data["amount_in"] ?? 0;
-		$trans_id = $data["trans_id"] ?? "";
-		$currency = $data["currency"] ?? "CNY";
-		$pay_time = strtotime($data["paid_time"]) ?? "";
-		$payment = $data["payment"] ?? "AliPay";
-		$IncoiceInfo = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->where("delete_time", 0)->find();
-		request()->attributes->set("uid", $IncoiceInfo["uid"]);
-		if (empty($IncoiceInfo)) {
-			\think\facade\Log::info("错误的支付invoice_id is empty:" . json_encode($IncoiceInfo));
+		$invoiceId = (int) ($data["invoice_id"] ?? 0);
+		$received = $data["amount_in"] ?? 0;
+		if ($invoiceId <= 0 || !is_numeric($received) || !is_finite((float) $received) || $received <= 0) {
 			return false;
 		}
-		if (strpos($IncoiceInfo["payment"], $payment) !== false) {
-			$payment = $IncoiceInfo["payment"];
+
+		$received = number_format((float) $received, 2, ".", "");
+		if ($received === "0.00") {
+			return false;
 		}
-		$client_currency = \App\Support\ThinkDbBridge::name("clients")->where("id", $IncoiceInfo["uid"])->value("currency");
-		$client_currency_code = \App\Support\ThinkDbBridge::name("currencies")->where("id", $client_currency)->value("code");
-		if ($currency != $client_currency_code) {
-			$total_amount = $IncoiceInfo["total"];
-			$currency = $client_currency_code;
+		$gateway = (string) ($data["payment"] ?? "AliPay");
+		$currency = (string) ($data["currency"] ?? "CNY");
+		$reportedPaidTime = (string) ($data["paid_time"] ?? "");
+		$paidTime = strtotime($reportedPaidTime) ?: time();
+		$transactionId = (string) ($data["trans_id"] ?? "");
+		if ($transactionId === "") {
+			$paymentReference = implode("|", [$invoiceId, $gateway, $currency, $reportedPaidTime, $received]);
+			$transactionId = "gateway-payment:" . hash("sha256", $paymentReference);
 		}
-		if ($IncoiceInfo["total"] < $total_amount) {
-			$credit = $total_amount - $IncoiceInfo["total"];
-			if ($credit > 0) {
-				\App\Support\ThinkDbBridge::name("clients")->where("id", $IncoiceInfo["uid"])->setInc("credit", $credit);
-				credit_log(["uid" => $IncoiceInfo["uid"], "desc" => "Invoice #{$invoice_id} Overpayment", "amount" => $credit, "relid" => $invoice_id]);
-			}
-		}
-		if ($IncoiceInfo["payment_status"] == "Paid") {
-			\think\facade\Log::notice("重复支付的订单invoiceID:" . $data["out_trade_no"]);
-			return true;
-		}
-		$account_id = check_account_id($trans_id);
-		if (!empty($account_id)) {
-			\think\facade\Log::info("transaction_id已存在:" . $trans_id);
-			return true;
-		}
-		$time = time();
-		$accountsData = ["uid" => $IncoiceInfo["uid"], "currency" => $currency, "gateway" => $payment, "create_time" => $time, "pay_time" => $pay_time, "amount_in" => $total_amount, "fees" => "", "amount_out" => 0, "rate" => 1, "trans_id" => $trans_id, "invoice_id" => $invoice_id, "refund" => 0, "description" => invoiceTypeToDescription($IncoiceInfo["type"], $invoice_id)];
-		$upData = ["payment_status" => "Paid", "payment" => $payment];
-		$tans = $data["trans_id"] ? $data["trans_id"] : $trans_id;
-		$flag = false;
-		$aid = \App\Support\ThinkDbBridge::name("accounts")->insert($accountsData);
-		if ($aid) {
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$res2 = \App\Support\ThinkDbBridge::name("invoices")->where("id", $IncoiceInfo["id"])->where("delete_time", 0)->update($upData);
-				\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $IncoiceInfo["id"])->where("delete_time", 0)->update(["payment" => $payment]);
-				$client_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $IncoiceInfo["uid"])->value("credit");
-				$invoice_credit = $IncoiceInfo["subtotal"] - $IncoiceInfo["total"];
-				$client_credit = round($client_credit, 3);
-				$invoice_credit = round($invoice_credit, 3);
-				if ($invoice_credit > 0) {
-					if ($invoice_credit <= $client_credit + 0.01) {
-						$up_data["status"] = "Paid";
-						$up_data["paid_time"] = $pay_time;
-						$up_data["credit"] = $invoice_credit;
-						\App\Support\ThinkDbBridge::name("invoices")->where("id", $IncoiceInfo["id"])->update($up_data);
-						if ($invoice_credit <= $client_credit) {
-							\App\Support\ThinkDbBridge::name("clients")->where("id", $IncoiceInfo["uid"])->setDec("credit", $invoice_credit);
-						} else {
-							\App\Support\ThinkDbBridge::name("clients")->where("id", $IncoiceInfo["uid"])->setDec("credit", $client_credit);
-						}
-						credit_log(["uid" => $IncoiceInfo["uid"], "desc" => "Credit Applied to Invoice #" . $IncoiceInfo["id"], "amount" => $invoice_credit, "relid" => $IncoiceInfo["id"]]);
-					} else {
-						active_logs(sprintf("部分余额支付失败,失败原因：余额不足(可能将余额使用至另一订单) - 账单号#Invoice ID:%d - 交易单号#Transaction ID:%s", $IncoiceInfo["id"], $tans), $IncoiceInfo["uid"]);
-						active_logs(sprintf("部分余额支付失败,失败原因：余额不足(可能将余额使用至另一订单) - 账单号#Invoice ID:%d - 交易单号#Transaction ID:%s", $IncoiceInfo["id"], $tans), $IncoiceInfo["uid"], "", 2);
+
+		try {
+			$invoice = ThinkDbBridge::transaction(function () use ($invoiceId, $received, $gateway, $currency, $paidTime, $transactionId) {
+				$invoice = ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("delete_time", 0)->lock()->find();
+				if (!$invoice) {
+					return false;
+				}
+				if ($invoice["status"] === "Paid" || $invoice["payment_status"] === "Paid") {
+					return true;
+				}
+				if (in_array($invoice["status"], ["Cancelled", "Refunded"], true)) {
+					return false;
+				}
+
+				$uid = $invoice["uid"];
+				$client = ThinkDbBridge::name("clients")->field("credit,currency")->where("id", $uid)->lock()->find();
+				if (!$client) {
+					return false;
+				}
+				if (check_account_id($transactionId)) {
+					return true;
+				}
+
+				$clientCurrency = ThinkDbBridge::name("currencies")->where("id", $client["currency"])->value("code");
+				if (!$clientCurrency) {
+					return false;
+				}
+				if (strpos($invoice["payment"], $gateway) !== false) {
+					$gateway = $invoice["payment"];
+				}
+
+				$invoiceTotal = (string) $invoice["total"];
+				$gatewayDue = max("0.00", getSurplus($invoiceId));
+				// Legacy currency-converting gateways report their receipt in the gateway currency.
+				if ($currency !== $clientCurrency) {
+					$received = $gatewayDue;
+					$currency = $clientCurrency;
+				}
+
+				$bookedCredit = (string) $invoice["credit"];
+				$selectedCredit = bcsub((string) $invoice["subtotal"], $invoiceTotal, 2);
+				$pendingCredit = max("0.00", bcsub($selectedCredit, $bookedCredit, 2));
+				$walletCredit = min($pendingCredit, max("0.00", (string) $client["credit"]));
+				$walletShortfall = bcsub($pendingCredit, $walletCredit, 2);
+				$cashRequired = bcadd($gatewayDue, $walletShortfall, 2);
+				$settled = bccomp($received, $cashRequired, 2) >= 0;
+				$now = time();
+
+				ThinkDbBridge::name("accounts")->insertGetId([
+					"uid" => $uid, "currency" => $currency, "gateway" => $gateway, "create_time" => $now,
+					"pay_time" => $paidTime, "amount_in" => $received, "amount_out" => 0, "fees" => 0,
+					"rate" => 1, "refund" => 0, "trans_id" => $transactionId,
+					"invoice_id" => $invoiceId, "description" => invoiceTypeToDescription($invoice["type"], $invoiceId),
+				]);
+
+				if ($settled) {
+					$wallet = ThinkDbBridge::name("clients")->where("id", $uid);
+					$overpayment = bcsub($received, $cashRequired, 2);
+					if (bccomp($overpayment, "0", 2) > 0) {
+						$wallet->setInc("credit", (float) $overpayment);
+						credit_log(["uid" => $uid, "desc" => "Invoice #{$invoiceId} Overpayment", "amount" => $overpayment, "relid" => $invoiceId]);
 					}
-				} else {
-					if ($IncoiceInfo["total"] <= $total_amount) {
-						$up_data["paid_time"] = $pay_time;
-						$up_data["status"] = "Paid";
-						\App\Support\ThinkDbBridge::name("invoices")->where("id", $IncoiceInfo["id"])->update($up_data);
+					if (bccomp($walletCredit, "0", 2) > 0) {
+						$wallet->setDec("credit", (float) $walletCredit);
+						credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #{$invoiceId}", "amount" => $walletCredit, "relid" => $invoiceId]);
 					}
 				}
-				if ($res2) {
-					$flag = true;
-					\App\Support\ThinkDbBridge::commit();
-				} else {
-					exception("数据添加或修改失败", 10006);
+
+				$update = ["payment" => $gateway];
+				if ($settled) {
+					$update += [
+						"payment_status" => "Paid", "status" => "Paid", "paid_time" => $paidTime,
+						"total" => bcadd($invoiceTotal, $walletShortfall, 2),
+						"credit" => bcadd($bookedCredit, $walletCredit, 2),
+					];
 				}
-			} catch (\Exception $e) {
-				\think\facade\Log::info("错误的存储，保存用户流水表失败:" . json_encode($e->getMessage()));
-				\App\Support\ThinkDbBridge::name("accounts")->where("id", $aid)->delete();
-				\App\Support\ThinkDbBridge::rollback();
-			}
+				ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update($update);
+				ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("delete_time", 0)->update(["payment" => $gateway]);
+
+				return $settled ? $invoice : true;
+			});
+		} catch (\Throwable $e) {
+			\think\facade\Log::error("保存支付流水失败，账单 ID: {$invoiceId}，" . $e->getMessage());
+			return false;
 		}
-		if ($flag) {
-			$invoice_logic = new \app\common\logic\Invoices();
-			$invoice_logic->processPaidInvoice($IncoiceInfo["id"]);
-			if ($IncoiceInfo["type"] == "product") {
-				active_logs(sprintf("产品支付成功 - 账单号#Invoice ID:%d - 交易单号#Transaction ID:%s", $IncoiceInfo["id"], $tans), $IncoiceInfo["uid"]);
-				active_logs(sprintf("产品支付成功 - 账单号#Invoice ID:%d - 交易单号#Transaction ID:%s", $IncoiceInfo["id"], $tans), $IncoiceInfo["uid"], "", 2);
-			} elseif ($IncoiceInfo["type"] == "renew") {
-				active_logs("续费支付成功 - 账单号#Invoice ID:" . $IncoiceInfo["id"] . " - 交易单号#Transaction ID:" . $tans, $IncoiceInfo["uid"]);
-				active_logs("续费支付成功 - 账单号#Invoice ID:" . $IncoiceInfo["id"] . " - 交易单号#Transaction ID:" . $tans, $IncoiceInfo["uid"], "", 2);
-			} elseif ($IncoiceInfo["type"] == "recharge") {
-				active_logs("充值支付成功 - 账单号#Invoice ID:" . $IncoiceInfo["id"] . " - 交易单号#Transaction ID:" . $tans, $IncoiceInfo["uid"]);
-				active_logs("充值支付成功 - 账单号#Invoice ID:" . $IncoiceInfo["id"] . " - 交易单号#Transaction ID:" . $tans, $IncoiceInfo["uid"], "", 2);
-			} elseif ($IncoiceInfo["type"] == "credit_limit") {
-				active_logs("信用额账单支付成功 - 账单号#Invoice ID:" . $IncoiceInfo["id"] . " - 交易单号#Transaction ID:" . $tans, $IncoiceInfo["uid"]);
-				active_logs("信用额账单支付成功 - 账单号#Invoice ID:" . $IncoiceInfo["id"] . " - 交易单号#Transaction ID:" . $tans, $IncoiceInfo["uid"], "", 2);
-			}
+
+		if (!is_array($invoice)) {
+			return $invoice;
 		}
-		return $flag;
+
+		request()->attributes->set("uid", $invoice["uid"]);
+		(new \app\common\logic\Invoices())->processPaidInvoice($invoiceId);
+		$logTitle = match ($invoice["type"]) {
+			"product" => "产品支付成功",
+			"renew" => "续费支付成功",
+			"recharge" => "充值支付成功",
+			"credit_limit" => "信用额账单支付成功",
+			default => null,
+		};
+		if ($logTitle !== null) {
+			$description = "{$logTitle} - 账单号#Invoice ID:{$invoiceId} - 交易单号#Transaction ID:{$transactionId}";
+			active_logs($description, $invoice["uid"]);
+			active_logs($description, $invoice["uid"], "", 2);
+		}
+		return true;
 	}
 	public function checkOrder()
 	{

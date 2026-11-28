@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Services\Logic;
+
+use App\Support\ThinkDbBridge;
+use App\Support\ThinkQueryBuilder;
+use RuntimeException;
+
+class InvoiceBalance
+{
+    public const PAYABLE_STATUSES = ['Unpaid', 'Overdue', 'Collections'];
+
+    public function pay(array $invoice, string $credit, string $debit): bool
+    {
+        return ThinkDbBridge::transaction(function () use ($invoice, $credit, $debit): bool {
+            $time = time();
+            $updated = $this->matchingInvoice($invoice)->update([
+                'paid_time' => $time,
+                'credit' => $credit,
+                'total' => '0.00',
+                'status' => 'Paid',
+                'payment_status' => 'Paid',
+            ]);
+            if ($updated !== 1) {
+                return false;
+            }
+
+            if (bccomp($debit, '0', 2) > 0) {
+                $updated = ThinkDbBridge::name('clients')->where('id', $invoice['uid'])
+                    ->where('credit', '>=', $debit)->setDec('credit', $debit);
+                if ($updated !== 1) {
+                    throw new RuntimeException('Insufficient balance');
+                }
+                credit_log([
+                    'uid' => $invoice['uid'],
+                    'desc' => 'Credit Applied to Invoice #'.$invoice['id'],
+                    'amount' => $debit,
+                    'relid' => $invoice['id'],
+                ]);
+            }
+
+            return true;
+        });
+    }
+
+    public function remove(array $invoice): bool
+    {
+        return ThinkDbBridge::transaction(function () use ($invoice): bool {
+            $current = $this->matchingInvoice($invoice)->lock()->find();
+            if ($current === null) {
+                return false;
+            }
+
+            $credit = (string) ($current['credit'] ?? 0);
+            $this->matchingInvoice($invoice)->update(['credit' => '0.00', 'total' => $current['subtotal']]);
+            // An open invoice stores actual debits in credit, and pending selections only in total.
+            if (bccomp($credit, '0', 2) > 0) {
+                $updated = ThinkDbBridge::name('clients')->where('id', $current['uid'])->setInc('credit', $credit);
+                if ($updated !== 1) {
+                    throw new RuntimeException('Balance could not be restored');
+                }
+                credit_log([
+                    'uid' => $current['uid'],
+                    'desc' => 'Credit Removed from Invoice #'.$current['id'],
+                    'amount' => bcsub('0', $credit, 2),
+                    'relid' => $current['id'],
+                ]);
+            }
+
+            return true;
+        });
+    }
+
+    public function select(array $invoice, string $total): bool
+    {
+        $query = $this->matchingInvoice($invoice);
+
+        return bccomp((string) $invoice['total'], $total, 2) === 0
+            ? $query->find() !== null
+            : $query->update(['total' => $total]) === 1;
+    }
+
+    private function matchingInvoice(array $invoice): ThinkQueryBuilder
+    {
+        return ThinkDbBridge::name('invoices')
+            ->where('id', $invoice['id'])
+            ->where('uid', $invoice['uid'])
+            ->where('delete_time', 0)
+            ->whereIn('status', self::PAYABLE_STATUSES)
+            ->where('status', $invoice['status'])
+            ->where('payment_status', '<>', 'Paid')
+            ->where('subtotal', $invoice['subtotal'])
+            ->where('total', $invoice['total'])
+            ->where('credit', $invoice['credit']);
+    }
+}
