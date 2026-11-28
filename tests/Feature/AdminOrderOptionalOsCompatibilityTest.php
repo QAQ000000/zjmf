@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin {
     {
         public static array $requests = [];
         public static array $logs = [];
+        public static ?int $dispatchTransactionLevel = null;
 
         public static function install(): void
         {
@@ -22,6 +23,7 @@ namespace App\Http\Controllers\Admin {
             function asyncCurlMulti(array $requests, $timeout = 5): array
             {
                 OptionalOsOrderEffects::$requests = $requests;
+                OptionalOsOrderEffects::$dispatchTransactionLevel = \Illuminate\Support\Facades\DB::transactionLevel();
                 return [];
             }
         }
@@ -58,6 +60,7 @@ namespace Tests\Feature {
             $this->assertSame('array', config('mail.default'));
             OptionalOsOrderEffects::install();
             OptionalOsOrderEffects::$requests = OptionalOsOrderEffects::$logs = [];
+            OptionalOsOrderEffects::$dispatchTransactionLevel = null;
             Queue::fake();
             $this->createTables();
             DB::table('user')->insert(['id' => 1]);
@@ -73,6 +76,8 @@ namespace Tests\Feature {
             $this->controller = (new \ReflectionClass(OrderController::class))->newInstanceWithoutConstructor();
             (new \ReflectionProperty(\think\Controller::class, 'request'))
                 ->setValue($this->controller, new ThinkRequest());
+            (new \ReflectionProperty(OrderController::class, 'allowSystem'))
+                ->setValue($this->controller, config('allow_system'));
             $this->controller->lang = get_system_langs();
         }
 
@@ -134,6 +139,150 @@ namespace Tests\Feature {
                 $this->assertSame(['async', 'async'], array_column(OptionalOsOrderEffects::$requests, 'url'));
             }
             Queue::assertNothingPushed();
+        }
+
+        public static function recurringPromoPrices(): array
+        {
+            return [
+                'whole-price renewal' => ['100.00', '80.00', '80.00', '20.00'],
+                'coupon discount with a fraction of a cent' => ['100.01', '80.00', '80.01', '20.00'],
+                'discount below the smallest currency unit' => ['0.01', '99.99', '0.01', '0.00'],
+            ];
+        }
+
+        #[DataProvider('recurringPromoPrices')]
+        public function test_admin_order_recurring_percent_promo_agrees_with_quote_and_bill(
+            string $catalogPrice,
+            string $promoRate,
+            string $chargedPrice,
+            string $discount,
+        ): void {
+            $this->seedProduct('monthly', $catalogPrice, 0);
+            DB::table('promo_code')->insert([
+                'id' => 1, 'code' => 'RECURRING', 'type' => 'percent', 'value' => $promoRate, 'recurring' => 1,
+            ]);
+            $items = [['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1]];
+            $quote = $this->quotePricing($items, 'RECURRING');
+            $result = $this->savePricing($items, 'RECURRING');
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertSame($discount, $quote['discount']);
+            $this->assertSame($chargedPrice, $quote['total']);
+            $this->assertSame($chargedPrice, $quote['products'][0]['product_price_total_recurring']);
+            $this->assertEquals($chargedPrice, DB::table('host')->value('amount'));
+            $this->assertEquals($chargedPrice, DB::table('host')->value('firstpaymentamount'));
+            $this->assertEquals(-(float) $discount, DB::table('invoice_items')->where('type', 'promo')->sum('amount'));
+            $this->assertOrderAmountsAgree($chargedPrice);
+        }
+
+        public static function singleUsePromos(): array
+        {
+            return [
+                'fixed first-payment rebate' => ['fixed', 20, 0, '100.00'],
+                'recurring percentage rebate' => ['percent', 80, 1, '80.00'],
+            ];
+        }
+
+        #[DataProvider('singleUsePromos')]
+        public function test_admin_order_single_use_promo_belongs_to_only_the_discounted_host(
+            string $type,
+            int $value,
+            int $recurs,
+            string $renewal,
+        ): void {
+            $this->seedProduct('monthly', 100, 0);
+            DB::table('promo_code')->insert([
+                'id' => 1, 'code' => 'SINGLE80', 'type' => $type, 'value' => $value, 'recurring' => $recurs, 'one_time' => 1,
+            ]);
+            $items = [
+                ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 2],
+                ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1],
+                ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1, 'interior_price' => 150],
+            ];
+            $quote = $this->quotePricing($items, 'SINGLE80');
+            $result = $this->savePricing($items, 'SINGLE80');
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertSame('450.00', $quote['subtotal']);
+            $this->assertSame('20.00', $quote['discount']);
+            $this->assertSame('430.00', $quote['total']);
+            $this->assertSame($renewal, $quote['products'][0]['product_price_total_recurring']);
+            $this->assertSame('100.00', $quote['products'][1]['product_price_total_recurring']);
+            $this->assertOrderAmountsAgree('430.00');
+
+            $hosts = DB::table('host')->orderBy('id')->get();
+            $this->assertCount(4, $hosts);
+            $this->assertEquals([80, 100, 100, 150], $hosts->pluck('firstpaymentamount')->all());
+            $this->assertEquals([$renewal, 100, 100, 100], $hosts->pluck('amount')->all());
+            $this->assertSame([1, 0, 0, 0], $hosts->pluck('promoid')->all());
+            $promotion = DB::table('invoice_items')->where('type', 'promo')->sole();
+            $this->assertEquals(-20, $promotion->amount);
+            $this->assertSame($hosts->first()->id, $promotion->rel_id);
+            $this->assertSame('SINGLE80', DB::table('orders')->value('promo_code'));
+            $this->assertEquals(1, DB::table('promo_code')->value('used'));
+        }
+
+        public static function fixedClientRebates(): array
+        {
+            return [
+                'zero-priced paid cycle' => [0, 0, 10, '0.00', 0],
+                'an option opted out of the rebate' => [100, 100, 10, '190.00', -10],
+                'rebate larger than the eligible subtotal' => [100, 100, 150, '100.00', -100],
+            ];
+        }
+
+        #[DataProvider('fixedClientRebates')]
+        public function test_admin_order_fixed_client_rebate_respects_eligible_prices_and_bill_details(
+            int $productPrice,
+            int $excludedOptionPrice,
+            int $rebate,
+            string $chargedPrice,
+            int $discountItem,
+        ): void {
+            $this->seedProduct('monthly', $productPrice, 0);
+            DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+            DB::table('user_product_bates')->insert(['type' => 2, 'products' => 31, 'user' => 0, 'bates' => $rebate]);
+            DB::table('user_products')->insert(['gid' => 31, 'pid' => 11]);
+            $item = ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1];
+            if ($excludedOptionPrice > 0) {
+                DB::table('product_config_links')->insert(['pid' => 11, 'gid' => 21]);
+                DB::table('product_config_options')->insert([
+                    'id' => 31, 'gid' => 21, 'option_type' => 1, 'option_name' => 'memory|内存', 'is_rebate' => 0,
+                ]);
+                DB::table('product_config_options_sub')->insert([
+                    'id' => 131, 'config_id' => 31, 'option_name' => 'large|大内存',
+                ]);
+                DB::table('pricing')->insert([
+                    'type' => 'configoptions', 'relid' => 131, 'currency' => 1,
+                    'monthly' => $excludedOptionPrice, 'msetupfee' => 0,
+                ]);
+                $item['configoptions'] = [31 => 131];
+            }
+            $quote = $this->quotePricing([$item]);
+            $result = $this->savePricing([$item]);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertSame($chargedPrice, $quote['total']);
+            $this->assertEquals($chargedPrice, DB::table('host')->value('firstpaymentamount'));
+            $this->assertEquals($chargedPrice, DB::table('host')->value('amount'));
+            $this->assertEquals($discountItem, DB::table('invoice_items')->where('type', 'discount')->sum('amount'));
+            $this->assertOrderAmountsAgree($chargedPrice);
+        }
+
+        public function test_admin_order_without_invoice_dispatches_only_after_commit(): void
+        {
+            $this->seedProduct('monthly');
+            DB::table('products')->where('id', 11)->update(['auto_setup' => 'order']);
+            $result = $this->savePricing([['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1]], '', false);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertEquals(0, DB::table('orders')->value('invoiceid'));
+            $this->assertSame(0, DB::table('invoices')->count());
+            $this->assertSame(0, DB::table('invoice_items')->count());
+            $this->assertSame(0, OptionalOsOrderEffects::$dispatchTransactionLevel);
+            $this->assertSame(['async', 'async', 'async_create'], array_column(OptionalOsOrderEffects::$requests, 'url'));
+            $this->assertEquals(DB::table('host')->value('id'), OptionalOsOrderEffects::$requests[2]['data']['hid']);
+            $this->assertTrue(OptionalOsOrderEffects::$requests[2]['data']['is_admin']);
         }
 
         public static function balanceOrders(): array
@@ -365,7 +514,41 @@ namespace Tests\Feature {
             ]));
         }
 
-        private function seedProduct(string $cycle): void
+        private function quotePricing(array $items, string $code = ''): array
+        {
+            $payload = ['uid' => 7, 'code' => $code];
+            foreach ($items as $index => $item) {
+                $payload['pid'][$index] = $item['pid'];
+                $payload['billingcycle'][$index] = $item['billingcycle'];
+                $payload['qty'][$index] = $item['qty'];
+                $payload['configoption'][$index] = $item['configoptions'] ?? [];
+                $payload['price_override'][$index] = $item['interior_price'] ?? '';
+            }
+            $this->app->instance('request', Request::create('/admin/get_total', 'POST', $payload));
+            $quote = $this->controller->getMultiTotal()->getData(true);
+            $this->assertSame(200, $quote['status'], $quote['msg'] ?? '');
+            return $quote;
+        }
+
+        private function savePricing(array $items, string $code = '', bool $createInvoice = true): array
+        {
+            $this->app->instance('request', Request::create('/admin/order/create', 'POST', [
+                'uid' => 7, 'payment' => 'SyntheticOptionalOs', 'status' => 'Pending',
+                'promo_code' => $code, 'use_credit' => 0, 'adminorderconf' => 0,
+                'admingenerateinvoice' => (int) $createInvoice, 'adminsendinvoice' => 0, 'ops' => $items,
+            ]));
+            return $this->controller->save()->getData(true);
+        }
+
+        private function assertOrderAmountsAgree(string $amount): void
+        {
+            $this->assertEquals($amount, DB::table('orders')->value('amount'));
+            $this->assertEquals($amount, DB::table('invoices')->value('subtotal'));
+            $this->assertEquals($amount, DB::table('invoices')->value('total'));
+            $this->assertEquals($amount, DB::table('invoice_items')->sum('amount'));
+        }
+
+        private function seedProduct(string $cycle, int|string $price = 100, int $setupFee = 10): void
         {
             DB::table('products')->insert([
                 'id' => 11, 'name' => 'Synthetic optional OS service',
@@ -378,7 +561,7 @@ namespace Tests\Feature {
                 'password' => '{}', 'type' => 'other', 'server_group' => 1,
             ]);
             DB::table('pricing')->insert([
-                'type' => 'product', 'relid' => 11, 'currency' => 1, 'monthly' => 100, 'msetupfee' => 10,
+                'type' => 'product', 'relid' => 11, 'currency' => 1, 'monthly' => $price, 'msetupfee' => $setupFee,
             ]);
         }
 
@@ -403,6 +586,10 @@ namespace Tests\Feature {
             Schema::create('currencies', function (Blueprint $table) {
                 $table->integer('id')->primary();
                 $table->integer('default');
+                $table->string('code')->default('CNY');
+                $table->string('prefix')->default('');
+                $table->string('suffix')->default('');
+                $table->decimal('rate')->default(1);
             });
             Schema::create('plugin', function (Blueprint $table) {
                 $table->integer('id')->primary();
@@ -414,12 +601,13 @@ namespace Tests\Feature {
             });
             Schema::create('products', function (Blueprint $table) {
                 $table->integer('id')->primary();
-                foreach (['name', 'pay_type', 'api_type', 'host', 'password', 'type', 'auto_setup'] as $column) {
+                foreach (['name', 'pay_type', 'api_type', 'host', 'password', 'type', 'auto_setup', 'upstream_price_type'] as $column) {
                     $table->text($column)->default('');
                 }
                 foreach (['server_group', 'upstream_pid', 'zjmf_api_id', 'stock_control', 'qty', 'upstream_version'] as $column) {
                     $table->integer($column)->default(0);
                 }
+                $table->decimal('upstream_price_value')->default(0);
             });
             Schema::create('pricing', function (Blueprint $table) {
                 $table->string('type');
@@ -468,6 +656,28 @@ namespace Tests\Feature {
                 $table->integer('id')->primary();
                 $table->integer('gid');
                 $table->integer('order')->default(0);
+                $table->integer('option_type')->default(1);
+                $table->string('option_name')->default('');
+                $table->integer('hidden')->default(0);
+                $table->integer('is_rebate')->default(0);
+                $table->integer('is_discount')->default(0);
+            });
+            Schema::create('product_config_options_sub', function (Blueprint $table) {
+                $table->integer('id')->primary();
+                $table->integer('config_id');
+                $table->string('option_name');
+                $table->integer('sort_order')->default(0);
+                $table->integer('qty_minimum')->default(0);
+                $table->integer('qty_maximum')->default(0);
+            });
+            Schema::create('promo_code', function (Blueprint $table) {
+                $table->integer('id')->primary();
+                $table->string('code');
+                $table->string('type');
+                $table->decimal('value');
+                $table->integer('recurring')->default(0);
+                $table->integer('one_time')->default(0);
+                $table->integer('used')->default(0);
             });
             Schema::create('user_product_bates', function (Blueprint $table) {
                 foreach (['type', 'products', 'user'] as $column) {
@@ -536,6 +746,9 @@ namespace Tests\Feature {
             });
             Schema::create('host_config_options', function (Blueprint $table) {
                 $table->integer('relid');
+                $table->integer('configid')->default(0);
+                $table->integer('optionid')->default(0);
+                $table->integer('qty')->default(0);
             });
         }
     }

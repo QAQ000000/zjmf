@@ -899,12 +899,13 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$data["hid"] = $hid;
 			$data["configoptions"] = $configoptions;
 			if (!empty($configoptions) && is_array($configoptions)) {
-				cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
-				$promo_code = $data["promo_code"] ?: "";
-				$currencyid = intval($param["currencyid"]);
 				$uid = request()->uid;
-				$currencyid = priorityCurrency($uid, $currencyid);
-				$re = $upgrade_logic->upgradeConfigCommon($hid, $configoptions, $currencyid, false, $promo_code);
+				$data["currencyid"] = priorityCurrency($uid, intval($param["currencyid"] ?? 0));
+				$re = $upgrade_logic->upgradeConfigCommon($hid, $configoptions, $data["currencyid"]);
+				if ($re["status"] != 200) {
+					return json($re);
+				}
+				tp_cache("upgrade_down_config_" . intval($uid) . "_" . $hid, $data, 86400);
 				$return = $re["data"];
 				return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $return]);
 			} else {
@@ -932,12 +933,12 @@ class ProductController extends \cmf\controller\HomeBaseController
 				$result["msg"] = "Invalid offer code";
 				return json($result);
 			}
-			$data = cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
+			$data = tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
 			if (!$data) {
 				return json(["status" => 400, "msg" => "Invalid offer code"]);
 			}
 			$data["promo_code"] = $promo_code;
-			cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
+			tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			$currencyid = intval($data["currencyid"]);
 			$configoptions = $data["configoptions"];
 			$uid = request()->uid;
@@ -961,13 +962,13 @@ class ProductController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "configoptions", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "The current product cannot upgrade or downgrade configurable items"]);
 			}
-			$data = cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
+			$data = tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
 			if (!$data) {
 				return json(["status" => 400, "msg" => "Please select a configuration item"]);
 			}
 			\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->where("uid", intval(request()->uid))->update(["promoid" => 0]);
 			$data["promo_code"] = "";
-			cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
+			tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			$currencyid = intval($data["currencyid"]);
 			$configoptions = $data["configoptions"];
 			$uid = request()->uid;
@@ -1040,7 +1041,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "configoptions", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "Configurable items cannot be upgraded or downgraded for the current product"]);
 			}
-			$data = cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
+			$data = tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
 			if (!$data) {
 				return json(["status" => 400, "msg" => "Please select a configuration item"]);
 			}
@@ -1051,10 +1052,10 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$currencyid = priorityCurrency($uid, $currencyid);
 			$payment = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("payment");
 			$desc = "";
-			if (cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
+			if (tp_cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
 				return json(["status" => 400, "msg" => "Requests are too frequent"]);
 			}
-			cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade config", 20);
+			tp_cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade config", 20);
 			$productid = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("productid");
 			$configoption_res = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->select()->toArray();
 			$configoption = [];

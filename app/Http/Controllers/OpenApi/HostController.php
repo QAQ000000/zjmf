@@ -965,12 +965,13 @@ class HostController extends \cmf\controller\HomeBaseController
 			$data["hid"] = $hid;
 			$data["configoptions"] = $configoptions;
 			if (!empty($configoptions) && is_array($configoptions)) {
-				cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
-				$promo_code = $data["promo_code"] ?: "";
-				$currencyid = intval($param["currencyid"]);
 				$uid = request()->uid;
-				$currencyid = priorityCurrency($uid, $currencyid);
-				$re = $upgrade_logic->upgradeConfigCommon($hid, $configoptions, $currencyid, false, $promo_code);
+				$data["currencyid"] = priorityCurrency($uid, intval($param["currencyid"] ?? 0));
+				$re = $upgrade_logic->upgradeConfigCommon($hid, $configoptions, $data["currencyid"]);
+				if ($re["status"] != 200) {
+					return json($re);
+				}
+				tp_cache("upgrade_down_config_" . intval($uid) . "_" . $hid, $data, 86400);
 				$return = $re["data"];
 				return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $return]);
 			} else {
@@ -998,12 +999,12 @@ class HostController extends \cmf\controller\HomeBaseController
 				$result["msg"] = "Invalid offer code";
 				return json($result);
 			}
-			$data = cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
+			$data = tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
 			if (!$data) {
 				return json(["status" => 400, "msg" => "Invalid offer code"]);
 			}
 			$data["promo_code"] = $promo_code;
-			cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
+			tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			$currencyid = intval($data["currencyid"]);
 			$configoptions = $data["configoptions"];
 			$re = $upgrade_logic->upgradeConfigCommon($hid, $configoptions, $currencyid, false, $promo_code);
@@ -1025,13 +1026,13 @@ class HostController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "configoptions", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "The current product cannot upgrade or downgrade configurable items"]);
 			}
-			$data = cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
+			$data = tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
 			if (!$data) {
 				return json(["status" => 400, "msg" => "Please reselect the configuration"]);
 			}
 			\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->where("uid", intval(request()->uid))->update(["promoid" => 0]);
 			$data["promo_code"] = "";
-			cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
+			tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			$currencyid = intval($data["currencyid"]);
 			$configoptions = $data["configoptions"];
 			$re = $upgrade_logic->upgradeConfigCommon($hid, $configoptions, $currencyid, false, "");
@@ -1053,7 +1054,7 @@ class HostController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "configoptions", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => lang("The current product cannot upgrade or downgrade configurable items")]);
 			}
-			$data = cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
+			$data = tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
 			if (!$data) {
 				return json(["status" => 400, "msg" => "Please reselect the configuration"]);
 			}
@@ -1064,10 +1065,10 @@ class HostController extends \cmf\controller\HomeBaseController
 			$currencyid = priorityCurrency($uid, $currencyid);
 			$payment = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("payment");
 			$desc = "";
-			if (cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
+			if (tp_cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
 				return json(["status" => 400, "msg" => "Requests are too frequent"]);
 			}
-			cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade config", 20);
+			tp_cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade config", 20);
 			$productid = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("productid");
 			$configoption_res = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->select()->toArray();
 			$configoption = [];
@@ -1171,10 +1172,14 @@ class HostController extends \cmf\controller\HomeBaseController
 			$data["hid"] = $hid;
 			$data["pid"] = $new_pid;
 			$data["billingcycle"] = $billingcycle;
-			$data["currencyid"] = $currency_id;
-			cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
-			$promo_code = $param["promo_code"] ?: "";
+			$promo_code = $param["promo_code"] ?? "";
 			$re = $upgrade_logic->upgradeProductCommon($hid, $new_pid, $billingcycle, $currency_id, $promo_code);
+			if ($re["status"] != 200) {
+				return json($re);
+			}
+			$data["currencyid"] = $re["data"]["currency"]["id"] ?? $currency_id;
+			$data["promo_code"] = $re["data"]["promo_code"];
+			tp_cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			$return = $re["data"];
 			unset($return["des"]);
 			unset($return["amount"]);
@@ -1215,7 +1220,7 @@ class HostController extends \cmf\controller\HomeBaseController
 				return json($result);
 			}
 			$data["promo_code"] = $promo_code;
-			cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
+			tp_cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			return json(["status" => 200, "msg" => "Promo code applied successfully"]);
 		} catch (\Throwable $e) {
 			return json(["status" => 400, "msg" => $e->getMessage()]);
@@ -1244,7 +1249,7 @@ class HostController extends \cmf\controller\HomeBaseController
 			}
 			\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->where("uid", intval(request()->uid))->update(["promoid" => 0]);
 			$data["promo_code"] = "";
-			cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
+			tp_cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			return json(["status" => 200, "msg" => "Successfully removed promo code"]);
 		} catch (\Throwable $e) {
 			return json(["status" => 400, "msg" => $e->getMessage()]);
@@ -1277,8 +1282,9 @@ class HostController extends \cmf\controller\HomeBaseController
 		cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade", 20);
 		$newpid = $data["pid"];
 		$billingcycle = $data["billingcycle"];
-		$promocode = $data["promo_code"] ?: "";
-		$result = $upgrade_logic->upgradeProductCommon($hid, $newpid, $billingcycle, "", $promocode, $payment, true);
+		$currencyId = $data["currencyid"] ?? "";
+		$promocode = $data["promo_code"] ?? "";
+		$result = $upgrade_logic->upgradeProductCommon($hid, $newpid, $billingcycle, $currencyId, $promocode, $payment, true);
 		return json($result);
 	}
 	/**

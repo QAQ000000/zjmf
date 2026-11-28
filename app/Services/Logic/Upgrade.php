@@ -720,6 +720,7 @@ class Upgrade
 		$edition = getEdition();
 		$flag = getSaleProductUser($host["pid"], $uid);
 		$saleproducts = 0;
+		$optionSaleDiscounts = [];
 		if ($flag) {
 			foreach ($alloption as $km => $m) {
 				if (!$m["is_rebate"] && $edition) {
@@ -775,6 +776,7 @@ class Upgrade
 						$diff = bcmul($diff, $proration);
 					}
 					$saleproducts += $diff;
+					$optionSaleDiscounts[$km] = $diff;
 					$diff_sub_surplustime = bcsub($diff_sub_surplustime, 0, 2);
 					$alloption[$km]["diff_sub_pricing"] = $diff_sub_surplustime;
 					$alloption[$km]["old_sub_pricing"] = $old_sub_pricing_sale;
@@ -821,7 +823,7 @@ class Upgrade
 		}
 		if ($promo_code) {
 			$result = $this->checkUpgradePromo($promo_code, $hid);
-			if ($result["status"] == 200) {
+			if ($result["status"] == 200 && in_array($result["data"]["type"], ["percent", "fixed"], true)) {
 				$promo = $result["data"];
 				$upgrade_value = $promo["value"] >= 100 ? 100 : ($promo["value"] > 0 ? $promo["value"] : 0);
 				$upgrade_value_type = $promo["type"];
@@ -833,11 +835,9 @@ class Upgrade
 								if ($upgrade_value_type == "percent") {
 									$v7["new_promo_price"] = $v7["new_sub_pricing"] * (1 - $upgrade_value / 100);
 									$v7["new_sub_pricing"] = $v7["new_sub_pricing"] * $upgrade_value / 100;
-								} else {
-									if ($upgrade_value_type = "fixed") {
-										$v7["new_promo_price"] = bcsub($v7["new_sub_pricing"], $upgrade_value) <= 0 ? $v7["new_sub_pricing"] : $upgrade_value;
-										$v7["new_sub_pricing"] = bcsub($v7["new_sub_pricing"], $upgrade_value) <= 0 ? 0 : bcsub($v7["new_sub_pricing"], $upgrade_value);
-									}
+								} elseif ($upgrade_value_type == "fixed") {
+									$v7["new_promo_price"] = bcsub($v7["new_sub_pricing"], $upgrade_value) <= 0 ? $v7["new_sub_pricing"] : $upgrade_value;
+									$v7["new_sub_pricing"] = bcsub($v7["new_sub_pricing"], $upgrade_value) <= 0 ? 0 : bcsub($v7["new_sub_pricing"], $upgrade_value);
 								}
 							}
 						}
@@ -850,23 +850,29 @@ class Upgrade
 				}
 			}
 		}
+		$invoiceAmountsBeforeDiscounts = [];
 		if ($promoqualifies || $old_promoqualifies) {
 			if (!empty($alloption)) {
 				foreach ($alloption as $k3 => $v3) {
 					$sub_discount = $v3["new_sub_pricing"] - $v3["old_sub_pricing"];
-					if ($billingcycle == "onetime" || $billingcycle == "free") {
-					} else {
-						$alloption[$k3]["new_promo_price"] = bcmul($v3["new_promo_price"], $proration);
+					$promoDiscount = $v3["new_promo_price"] ?? "0";
+					if ($billingcycle !== "onetime" && $billingcycle !== "free") {
+						$promoDiscount = bcmul($promoDiscount, $proration);
+						$alloption[$k3]["new_promo_price"] = $promoDiscount;
 						$sub_discount = bcmul($sub_discount, $proration);
 					}
 					$total = bcadd($total, $sub_discount);
-					$discount_total = bcadd($discount_total, $alloption[$k3]["new_promo_price"]);
+					$discount_total = bcadd($discount_total, $promoDiscount);
+					if (!empty($v3["upgrade_item"])) {
+						$withPromoAddedBack = bcadd($sub_discount, $promoDiscount, 20);
+						$invoiceAmountsBeforeDiscounts[$k3] = bcadd($withPromoAddedBack, $optionSaleDiscounts[$k3] ?? "0", 2);
+					}
 					$res_is_discount = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $v3["oid"])->where("is_discount", 1)->value("id");
 					if ($res_is_discount) {
 						if (($promoqualifies || $old_promoqualifies) && !empty($v3["upgrade_item"])) {
 							$alloption[$k3]["upgrade_item"]["amountdue"] = $sub_discount;
-							$alloption[$k3]["upgrade_item"]["amount"] = $v3["suboption_price"] - $alloption[$k3]["new_promo_price"];
-							$alloption[$k3]["upgrade_item"]["item_discount"] = $alloption[$k3]["new_promo_price"];
+							$alloption[$k3]["upgrade_item"]["amount"] = $v3["suboption_price"] - $promoDiscount;
+							$alloption[$k3]["upgrade_item"]["item_discount"] = $promoDiscount;
 							$alloption[$k3]["upgrade_item"]["discount_description"] = $v3["option_name"] . lang("OPTIONS_UPGRADE_USE_PROMO") . ":" . $promo_code;
 						}
 					}
@@ -876,6 +882,7 @@ class Upgrade
 			$total = $diff_pricing;
 		}
 		$alloption_filter = [];
+		$invoiceAmounts = [];
 		$new_description = "配置项降级:";
 		foreach ($alloption as $kk => $vv) {
 			$vv["old_sub_pricing"] = bcsub($vv["old_sub_pricing"], 0, 2);
@@ -885,6 +892,7 @@ class Upgrade
 			if (!empty($vv["upgrade_item"])) {
 				$vv["qty"] = $vv["qty"] . $vv["unit"];
 				$alloption_filter[] = $vv;
+				$invoiceAmounts[] = $invoiceAmountsBeforeDiscounts[$kk] ?? $vv["upgrade_item"]["amountdue"];
 				$new_description .= $vv["upgrade_item"]["upgrade_description"] . "\n";
 			}
 		}
@@ -893,6 +901,7 @@ class Upgrade
 		$data["payment"] = $host["payment"];
 		$data["flag"] = $host["flag"];
 		$data["gateway"] = gateway_list();
+		$invoiceSaleDiscount = bcsub("0", $saleproducts, 2);
 		$saleproducts = $saleproducts > 0 ? bcsub($saleproducts, 0, 2) : 0;
 		$data["saleproducts"] = $saleproducts;
 		$data["discount"] = bcsub($discount_total, 0, 2);
@@ -908,6 +917,9 @@ class Upgrade
 		$data["has_renew"] = $this->renewInvoices($hid);
 		$desc .= "周期:" . $data["billingcycle_zh"];
 		if ($checkout) {
+			if (!$alloption_filter) {
+				return ["status" => 400, "msg" => lang("请选择配置项")];
+			}
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
 				$this->deleteUpgradeInvoices($hid);
@@ -934,29 +946,31 @@ class Upgrade
 				$order_data["invoiceid"] = $invoice_id;
 				$orderid = \App\Support\ThinkDbBridge::name("orders")->insertGetId($order_data);
 				$upgrade_ids = [];
+				$invoice_items_data = [];
 				foreach ($alloption_filter as $kkk => $vvv) {
 					$upgrade_item_tmp = $vvv["upgrade_item"];
 					if (!empty($upgrade_item_tmp)) {
-						$upgrade_data = ["uid" => $uid, "order_id" => $orderid, "type" => "configoptions", "date" => time(), "relid" => $hid, "original_value" => $upgrade_item_tmp["original_value"], "new_value" => $upgrade_item_tmp["new_value"], "new_cycle" => "", "amount" => $upgrade_item_tmp["amountdue"], "credit_amount" => "", "days_remaining" => "", "total_days_in_cycle" => "", "new_recurring_amount" => "", "recurring_change" => $upgrade_item_tmp["recurring_change"], "status" => "Pending", "paid" => $upgrade_item_tmp["paid"], "description" => $host["name"] . "(" . $host["domain"] . ")" . "\n" . $upgrade_item_tmp["upgrade_description"]];
+						$upgrade_data = ["uid" => $uid, "order_id" => $orderid, "type" => "configoptions", "date" => time(), "relid" => $hid, "original_value" => $upgrade_item_tmp["original_value"], "new_value" => $upgrade_item_tmp["new_value"], "new_cycle" => "", "amount" => $upgrade_item_tmp["amountdue"], "credit_amount" => "", "days_remaining" => "", "total_days_in_cycle" => "", "new_recurring_amount" => "", "recurring_change" => $upgrade_item_tmp["recurring_change"], "status" => "Pending", "paid" => $invoice_id ? "N" : "Y", "description" => $host["name"] . "(" . $host["domain"] . ")" . "\n" . $upgrade_item_tmp["upgrade_description"]];
 						$upgrade_id = \App\Support\ThinkDbBridge::name("upgrades")->insertGetId($upgrade_data);
 						$upgrade_ids[] = $upgrade_id;
-						$invoice_items_data = [];
-						if ($upgrade_item_tmp["amountdue"] >= 0 && $invoice_id) {
-							$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "upgrade", "rel_id" => intval($upgrade_id), "description" => $upgrade_item_tmp["invoices_item_description"], "amount" => $upgrade_item_tmp["amountdue"], "due_time" => time(), "payment" => $payment];
-							if ($upgrade_item_tmp["item_discount"] && $upgrade_item_tmp["item_discount"] >= 0 && $diff_pricing >= 0) {
-								$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "promo", "rel_id" => intval($upgrade_id), "description" => $upgrade_item_tmp["discount_description"] ?? "", "amount" => -$upgrade_item_tmp["item_discount"], "due_time" => time(), "payment" => $payment];
+						if ($invoice_id) {
+							$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "upgrade", "rel_id" => intval($upgrade_id), "description" => $upgrade_item_tmp["invoices_item_description"], "amount" => $invoiceAmounts[$kkk], "due_time" => time(), "payment" => $payment];
+							$promoAmount = bcsub("0", $upgrade_item_tmp["item_discount"] ?? "0", 2);
+							if (bccomp($promoAmount, "0", 2) < 0) {
+								$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "promo", "rel_id" => intval($upgrade_id), "description" => $upgrade_item_tmp["discount_description"] ?? "", "amount" => $promoAmount, "due_time" => time(), "payment" => $payment];
 							}
-						}
-						if (!empty($invoice_items_data[0])) {
-							\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($invoice_items_data);
 						}
 					}
 				}
-				if ($flag && !empty($upgrade_ids[0])) {
-					$invoice_items_data = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "discount", "rel_id" => intval($upgrade_ids[0]), "description" => "客戶折扣", "amount" => -$data["saleproducts"], "due_time" => time(), "payment" => $payment];
-					if (!empty($invoice_items_data)) {
-						\App\Support\ThinkDbBridge::name("invoice_items")->insert($invoice_items_data);
+				if ($invoice_items_data) {
+					if ($flag) {
+						$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "discount", "rel_id" => intval($upgrade_ids[0]), "description" => "客戶折扣", "amount" => $invoiceSaleDiscount, "due_time" => time(), "payment" => $payment];
 					}
+					$lineTotal = array_reduce($invoice_items_data, static fn (string $sum, array $item): string => bcadd($sum, $item["amount"], 2), "0.00");
+					// Keep the quoted total when cent truncation differs between a line and the aggregate.
+					$roundingRemainder = bcsub($total, $lineTotal, 2);
+					$invoice_items_data[0]["amount"] = bcadd($invoice_items_data[0]["amount"], $roundingRemainder, 2);
+					\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($invoice_items_data);
 				}
 				$str = "";
 				if ($total > 0) {
@@ -1330,6 +1344,7 @@ class Upgrade
 		$cart = new Cart();
 		$setupfeecycle = $cart->changeCycleToupfee($billingcycle);
 		$newoptions = array_values(crossProductUpgrade($hid, $pid));
+		$newconfigoptions = [];
 		foreach ($newoptions as $kkk => $newoption) {
 			$newoption = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
@@ -1540,7 +1555,6 @@ class Upgrade
 			$payment = $gateways[0];
 		}
 		$desc = "";
-		bcscale(20);
 		$re = $data = [];
 		$cart = new Cart();
 		$uid = request()->uid;
@@ -1559,14 +1573,7 @@ class Upgrade
 		$old_paytype = json_decode($old_host["pay_type"] ?? "", true) ?: [];
 		$old_product_name = $old_host["pname"];
 		$old_duetime = $old_host["nextduedate"];
-		$diff_month = getMonthNum(date("Y-m-d", $old_duetime), date("Y-m-d", $old_start));
-		$old_surplus_time = 2592000 * $diff_month + $old_start - time();
-		$oldPayType = $old_paytype["pay_type"] ?? $old_billingcycle;
-		if ($checkout && $oldPayType != "free" && $oldPayType != "onetime") {
-			if ($old_surplus_time < 0) {
-				$old_surplus_time = 0;
-			}
-		}
+		$old_surplus_time = max(0, $old_duetime - time());
 		if ($old_billingcycle == "onetime") {
 			$old_amount = $old_host["firstpaymentamount"];
 		} else {
@@ -1645,7 +1652,7 @@ class Upgrade
 						$new_option_price["selrecurring"] = $bates * $new_option_price["selrecurring"];
 					}
 				}
-				$config_amount = bcadd($config_amount, $new_option_price["selrecurring"]);
+				$config_amount = bcadd($config_amount, $new_option_price["selrecurring"], 20);
 			}
 		}
 		if ($new_billingcycle == "free") {
@@ -1671,29 +1678,27 @@ class Upgrade
 		} elseif ($flag["type"] == 2) {
 			$bates = $flag["bates"];
 			$new_amount = $config_amount + $new_price;
-			$saleproducts = bcsub($new_amount, $bates) > 0 ? $bates : $new_amount;
-			$new_amount = bcsub($new_amount, $bates) > 0 ? bcsub($new_amount, $bates) : 0;
+			$discountedAmount = bcsub($new_amount, $bates, 20);
+			$saleproducts = $discountedAmount > 0 ? $bates : $new_amount;
+			$new_amount = $discountedAmount > 0 ? $discountedAmount : 0;
 			$data["type"] = ["type" => $flag["type"], "bates" => number_format($flag["bates"], 2)];
 		} else {
 			$new_amount = $new_price + $config_amount;
 		}
 		if (!$oldRecurring) {
-			$amountdue = bcsub($new_amount, $old_amount);
+			$amountdue = bcsub($new_amount, $old_amount, 20);
 			$difference = $new_amount;
 		} else {
-			if (!$newRecurring) {
-				$old_surplus_amount = bcmul(bcdiv($old_amount, $oldDuration, true), $old_surplus_time);
-				$amountdue = bcsub($new_amount, $old_surplus_amount);
-				$difference = $new_amount - $old_amount;
-			} else {
-				$old_surplus_amount = bcmul(bcdiv($old_amount, $oldDuration), $old_surplus_time);
-				$new_surplus_amount = bcmul(bcdiv($new_amount, $newDuration), $old_surplus_time);
-				$amountdue = $new_surplus_amount - $old_surplus_amount;
-				$difference = $new_amount - $old_amount;
-			}
+			$old_surplus_amount = bcdiv(bcmul($old_amount, $old_surplus_time, 20), $oldDuration, 20);
+			$new_surplus_amount = $newRecurring
+				? bcdiv(bcmul($new_amount, $old_surplus_time, 20), $newDuration, 20)
+				: $new_amount;
+			$amountdue = bcsub($new_surplus_amount, $old_surplus_amount, 20);
+			$difference = bcsub($new_amount, $old_amount, 20);
 		}
 		$saleproducts = bcsub($saleproducts, 0, 2);
 		$amountdue = bcsub($amountdue, 0, 2);
+		$amount_show = bcadd($amountdue, $saleproducts, 2);
 		$discount = 0;
 		$promoqualifies = false;
 		if (!$promo_code) {
@@ -1706,11 +1711,11 @@ class Upgrade
 			$type = $promo["data"]["type"];
 			if ($amountdue > 0) {
 				if ($type == "percent") {
-					$discount = (100 - $value) / 100 * $amountdue;
+					$discount = bcdiv(bcmul(bcsub(100, $value, 20), $amountdue, 20), 100, 20);
 				} elseif ($type == "fixed") {
 					$discount = $amountdue < $value ? $amountdue : $value;
 				} elseif ($type == "override") {
-					$discount = $amountdue < $value ? $amountdue : $amountdue - $value;
+					$discount = $amountdue < $value ? $amountdue : bcsub($amountdue, $value, 20);
 				} elseif ($type == "free") {
 					$discount = $amountdue;
 				}
@@ -1719,15 +1724,11 @@ class Upgrade
 		}
 		if ($amountdue < 0) {
 			$discount = 0;
-			$amount_total = $amountdue;
-		} else {
-			if ($amountdue - $discount < 0) {
-				$amount_total = 0;
-				$discount = $amountdue;
-			} else {
-				$amount_total = $amountdue - $discount;
-			}
+		} elseif ($discount > $amountdue) {
+			$discount = $amountdue;
 		}
+		$discount = bcsub($discount, 0, 2);
+		$amount_total = bcsub($amountdue, $discount, 2);
 		if ($checkout) {
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
@@ -1752,7 +1753,7 @@ class Upgrade
 					\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $credit);
 					credit_log(["uid" => $uid, "desc" => "Credit Removed from Invoice #" . $last_upgrade_invoice_id, "amount" => -$credit, "relid" => $last_upgrade_invoice_id]);
 				}
-				$amount_with_discount = bcsub($amountdue, $discount);
+				$amount_with_discount = $amount_total;
 				$amount_without_discount = $amountdue;
 				$order_data = ["uid" => $uid, "ordernum" => cmf_get_order_sn(), "create_time" => time(), "status" => "Pending", "promo_code" => $promo_code, "promo_type" => $promotype, "promo_value" => $promovalue, "payment" => $payment, "amount" => $amount_with_discount <= 0 ? 0 : $amount_with_discount];
 				$invoice_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "subtotal" => $amount_with_discount, "credit" => "", "total" => $amount_with_discount, "status" => "Unpaid", "payment" => $payment, "type" => "upgrade", "url" => "servicedetail?id=" . $hid];
@@ -1766,12 +1767,12 @@ class Upgrade
 				$upgrades = ["uid" => $uid, "type" => "product", "date" => time(), "relid" => $hid, "original_value" => $old_pid, "new_value" => $new_pid, "new_cycle" => $new_billingcycle, "amount" => $amount_without_discount, "recurring_change" => $difference, "order_id" => $order_id, "credit_amount" => "", "days_remaining" => "", "total_days_in_cycle" => "", "new_recurring_amount" => $new_amount, "status" => "Pending", "paid" => $amount_with_discount <= 0 ? "Y" : "N", "description" => $old_host["host"] . "=>" . $new_product_name . "\n" . $old_host["domain"]];
 				$upgrade_id = \App\Support\ThinkDbBridge::name("upgrades")->insertGetId($upgrades);
 				if ($invoice_id) {
-					$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "upgrade", "rel_id" => $upgrade_id, "description" => lang("UPGRADE_OR_DOWNGRADE_PRODUCT") . ": " . $old_product_name . "\n" . $old_product_name . "=>" . $new_product_name . " " . "(" . date("Y-m-d") . "-" . date("Y-m-d", $old_duetime) . ")", "amount" => $amountdue, "due_time" => time(), "payment" => $payment];
+					$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "upgrade", "rel_id" => $upgrade_id, "description" => lang("UPGRADE_OR_DOWNGRADE_PRODUCT") . ": " . $old_product_name . "\n" . $old_product_name . "=>" . $new_product_name . " " . "(" . date("Y-m-d") . "-" . date("Y-m-d", $old_duetime) . ")", "amount" => $amount_show, "due_time" => time(), "payment" => $payment];
 					if ($flag) {
-						$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "discount", "rel_id" => $upgrade_id, "description" => "客戶折扣", "amount" => -$saleproducts, "due_time" => time(), "payment" => $payment];
+						$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "discount", "rel_id" => $upgrade_id, "description" => "客戶折扣", "amount" => bcsub(0, $saleproducts, 2), "due_time" => time(), "payment" => $payment];
 					}
 					if ($discount > 0) {
-						$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "promo", "rel_id" => $upgrade_id, "description" => lang("UPGRADE_OR_DOWNGRADE_PRODUCT_PROMO") . $promo_code . "", "amount" => $discount * -1, "due_time" => time(), "payment" => $payment];
+						$invoice_items_data[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "promo", "rel_id" => $upgrade_id, "description" => lang("UPGRADE_OR_DOWNGRADE_PRODUCT_PROMO") . $promo_code . "", "amount" => bcsub(0, $discount, 2), "due_time" => time(), "payment" => $payment];
 					}
 					\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($invoice_items_data);
 				}
@@ -1833,11 +1834,10 @@ class Upgrade
 		$data["old_host"] = ["id" => $hid, "host" => $old_host["host"], "domain" => $old_host["domain"], "flag" => $old_host["flag"]];
 		$data["des"] = $new_product_name;
 		$data["name"] = $new_product_name;
-		$data["saleproducts"] = bcsub($saleproducts, 0, 2);
-		$amount_show = bcadd($amountdue, $saleproducts, 2);
+		$data["saleproducts"] = $saleproducts;
 		$data["amount"] = !configuration("upgrade_down_product_config") && $amount_show < 0 ? number_format(0, 2) : $amount_show;
-		$data["discount"] = bcsub($discount, 0, 2);
-		$data["amount_total"] = !configuration("upgrade_down_product_config") && $amount_total < 0 ? number_format(0, 2) : bcsub($amount_total, 0, 2);
+		$data["discount"] = $discount;
+		$data["amount_total"] = !configuration("upgrade_down_product_config") && $amount_total < 0 ? number_format(0, 2) : $amount_total;
 		$data["currency"] = $currency;
 		$data["promo_code"] = $promo_code ?: "";
 		$data["billingcycle"] = $new_billingcycle;
