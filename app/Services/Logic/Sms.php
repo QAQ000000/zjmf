@@ -81,6 +81,7 @@ class Sms
 		if (configuration("shd_allow_sms_send_queue")) {
 			$_param["phone"] = $phone;
 			$_param["type"] = 9;
+			$_param["msgid"] = $msgid;
 			$_param["uid"] = $uid;
 			$_param["param"] = $param;
 			$_param["sync"] = $sync;

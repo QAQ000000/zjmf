@@ -7,12 +7,9 @@ class SendSms extends \app\queue\common\JobCommon
 	const QUEUE_NAME = "sendSms";
 	public function fire(\think\queue\Job $job, $data)
 	{
-		try {
-			$job->delete();
-			$this->handle($data);
-		} catch (\Throwable $e) {
-			self::later(10, $data);
-		}
+		// Let the worker retain the payload, queue and attempt count on failure.
+		$this->handle($data);
+		$job->delete();
 	}
 	/**
 	 * 逻辑处理
@@ -21,9 +18,12 @@ class SendSms extends \app\queue\common\JobCommon
 	public function handle($data)
 	{
 		parent::handle($data);
-		$email = new \app\common\logic\Sms();
+		$sms = app(\App\Services\Logic\Sms::class);
 		list($type, $phone, $param, $sync, $uid, $delay_time, $is_market) = [$data["type"], $data["phone"] ?? "", $data["param"] ?? "", $data["sync"] ?? "false", $data["uid"] ?? "", $data["delay_time"] ?? 0, $data["is_market"] ?? false];
-		return $email->sendSmsFinal($type, $phone, $param, $sync, $uid, $delay_time, $is_market);
+		if (isset($data["msgid"])) {
+			return $sms->sendSmsForMarerkingFinal($phone, $data["msgid"], $param, $sync, $uid, $delay_time, $is_market);
+		}
+		return $sms->sendSmsFinal($type, $phone, $param, $sync, $uid, $delay_time, $is_market);
 	}
 	public function delaty(&$data)
 	{

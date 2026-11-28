@@ -226,6 +226,8 @@ class Email
 			$param["bcc"] = $bcc;
 			$param["message"] = $message;
 			$param["attachments"] = $attachments;
+			$param["adminid"] = $adminid;
+			$param["ip"] = $ip;
 			\app\queue\job\SendMail::push($param);
 			return true;
 		}
