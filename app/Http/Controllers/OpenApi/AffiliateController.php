@@ -163,13 +163,14 @@ class AffiliateController extends \cmf\controller\HomeBaseController
 			if ($affiliate_withdraw && $datas["num"] < $affiliate_withdraw) {
 				return json(["status" => 400, "msg" => "提现金额小于最低提现金额"]);
 			}
-			$data = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->find();
-			$balance = $data["balance"] ?? 0;
-			if ($balance <= 0 || $balance < $datas["num"]) {
-				return json(["status" => 400, "msg" => "Insufficient withdrawal balance"]);
-			}
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
+				$data = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->lock()->find();
+				$balance = $data["balance"] ?? 0;
+				if ($balance <= 0 || $balance < $datas["num"]) {
+					\App\Support\ThinkDbBridge::rollback();
+					return json(["status" => 400, "msg" => "Insufficient withdrawal balance"]);
+				}
 				$now_balance = bcsub($balance, $datas["num"], 2);
 				if ($now_balance < 0) {
 					\App\Support\ThinkDbBridge::rollback();
@@ -265,7 +266,7 @@ class AffiliateController extends \cmf\controller\HomeBaseController
 		$id = $request->uid;
 		$uids = getids($id);
 		$ladder = getLadder($id, $uids);
-		$rs = $this->updateCommission($id, $uids, $ladder);
+		$this->updateCommission($id, $uids, $ladder);
 		$filters = function (\think\db\Query $query) use($param) {
 			if (!empty($param["keywords"])) {
 				$search_desc = $param["keywords"];
@@ -343,57 +344,7 @@ class AffiliateController extends \cmf\controller\HomeBaseController
 	}
 	public function updateCommission($id, $uids, $ladder)
 	{
-		$rows1 = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.status,i.is_aff,i.aff_commmission_bates_type,i.aff_commission,i.aff_commmission_bates,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,o.status,i.create_time,i.id as invoiceid,cu.prefix,cu.suffix")->where("i.delete_time", 0)->where("i.status", "in", "Paid,Refunded")->where("i.is_aff", 0)->where("i.paid_time", "<=", time() - configuration("affiliate_delay_commission") * 24 * 60 * 60)->where("c.id", "in", $uids)->select()->toArray();
-		foreach ($rows1 as $k => $value) {
-			$arr = [];
-			$af = \App\Support\ThinkDbBridge::name("affiliates_user")->where("uid", $value["uid"])->find();
-			if (!empty($af)) {
-				$affi = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $af["affid"])->find();
-				if (!empty($affi)) {
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						$arr[] = $value;
-						$rows = dealCommissionaffs($arr, $ladder, $affi["uid"]);
-						$res = \App\Support\ThinkDbBridge::name("invoices")->where("id", $value["invoiceid"])->update(["is_aff" => 1, "aff_sure_time" => time(), "aff_commission" => $rows[0]["commission"], "aff_commmission_bates" => $rows[0]["commission_bates"], "aff_commmission_bates_type" => $rows[0]["commission_bates_type"]]);
-						foreach ($rows[0]["child"] as $k => $val) {
-							$res = \App\Support\ThinkDbBridge::name("invoice_items")->where("id", $val["inid"])->update(["is_aff" => 1, "aff_sure_time" => time(), "aff_commission" => $val["commission"], "aff_commmission_bates" => $val["commission_bates"], "aff_commmission_bates_type" => $val["commission_bates_type"]]);
-						}
-						$res = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $affi["id"])->update(["balance" => bcadd($rows[0]["commission"], $affi["balance"], 2), "updated_time" => time()]);
-						\App\Support\ThinkDbBridge::commit();
-					} catch (\Exception $e) {
-						\App\Support\ThinkDbBridge::rollback();
-					}
-				}
-			}
-		}
-		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.status,i.is_aff,i.aff_commmission_bates_type,i.aff_commission,i.aff_commmission_bates,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,o.status,i.create_time,i.id as invoiceid,cu.prefix,cu.suffix")->where("i.delete_time", 0)->where("i.status", "in", "Paid")->where("i.is_aff", 0)->where("c.id", "in", $uids)->select()->toArray();
-		$affi = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->find();
-		$sum = 0;
-		$rows = dealCommissionaff($rows, $ladder, $affi["uid"]);
-		foreach ($rows as $k => $value) {
-			$sum = bcadd($value["commission"], $sum, 2);
-		}
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			$res = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $affi["id"])->update(["audited_balance" => $sum, "updated_time" => time()]);
-			$affi1 = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $affi["id"])->find();
-			$res = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $affi["id"])->update(["sum" => $affi1["audited_balance"] + $affi1["balance"] + $affi1["withdrawn"] + $affi1["withdraw_ing"], "updated_time" => time()]);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-		}
-		$total = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("clients c", "o.uid=c.id")->join("invoices i", "i.id=o.invoiceid")->field("i.status,i.type,i.subtotal,i.paid_time,c.username,o.id,o.uid,c.id as uid,o.status,i.create_time,i.id as invoiceid")->where("i.delete_time", 0)->where("i.status", "=", "Paid")->where("c.id", "in", $uids)->select()->toArray();
-		$total = getAffBycount($total, $id);
-		$affi = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->find();
-		if (!empty($affi)) {
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$res = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $affi["id"])->update(["payamount" => $total, "updated_time" => time()]);
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-			}
-		}
+		app(\App\Services\Logic\AffiliateCommissionSettlement::class)->confirmForAffiliate((int) $id);
 	}
 	public function user()
 	{

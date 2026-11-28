@@ -495,10 +495,10 @@ class AffiliateController extends GetUserController
 		$id = $this->request->id;
 		$uids = getids($id);
 		$ladder = getLadder($id, $uids);
-		$total = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.status,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,o.status,i.create_time,i.id as invoiceid,cu.prefix,cu.suffix")->where("i.delete_time", 0)->where("i.status", "=", "Paid")->where("c.id", "in", $uids)->select()->toArray();
+		$total = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.status,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,i.create_time,i.id as invoiceid,cu.prefix,cu.suffix,i.is_aff,i.aff_commission,i.aff_commmission_bates,i.aff_commmission_bates_type")->where("i.delete_time", 0)->where("i.status", "=", "Paid")->where("c.id", "in", $uids)->select()->toArray();
 		$total = dealCommissionaffs($total, $ladder, $id);
 		$total = $this->getr($total);
-		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("o.invoiceid,i.status,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,o.status,i.create_time,i.id as invoiceid,cu.prefix,cu.suffix,i.aff_sure_time,i.aff_commission,i.aff_commmission_bates,i.aff_commmission_bates_type,i.is_aff,c.companyname")->where("i.delete_time", 0)->where("i.status", "=", "Paid")->where("c.id", "in", $uids)->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
+		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("o.invoiceid,i.status,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,i.create_time,i.id as invoiceid,cu.prefix,cu.suffix,i.aff_sure_time,i.aff_commission,i.aff_commmission_bates,i.aff_commmission_bates_type,i.is_aff,c.companyname")->where("i.delete_time", 0)->where("i.status", "=", "Paid")->where("c.id", "in", $uids)->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
 		$rows = dealCommissionaffs($rows, $ladder, $id);
 		foreach ($rows as $k => $value) {
 			if ($rows[$k]["is_aff"] == 1 && $value["paid_time"] + configuration("affiliate_delay_commission") * 24 * 60 * 60 <= time()) {
@@ -511,14 +511,14 @@ class AffiliateController extends GetUserController
 				$rows[$k]["commission_bates"] = $rows[$k]["aff_commmission_bates"];
 				$rows[$k]["commission_bates_type"] = $rows[$k]["aff_commmission_bates_type"];
 			}
-			foreach ($value["child"] as $key => $val) {
+			foreach ((array) ($value["child"] ?: []) as $key => $val) {
 				if ($val["is_aff"] == 1) {
 					$rows[$k]["child"][$key]["commission"] = $rows[$k]["child"][$key]["aff_commission"];
 					$rows[$k]["child"][$key]["commission_bates"] = $rows[$k]["child"][$key]["aff_commmission_bates"];
 					$rows[$k]["child"][$key]["commission_bates_type"] = $rows[$k]["child"][$key]["aff_commmission_bates_type"];
 				}
 			}
-			$rows[$k]["child_name"] = $rows[$k]["child"][0]["name"];
+			$rows[$k]["child_name"] = $rows[$k]["child"][0]["name"] ?? "";
 			if ($value["type"] == "renew") {
 				$rows[$k]["type"] = "续费";
 			} elseif ($value["type"] == "product") {
@@ -555,14 +555,14 @@ class AffiliateController extends GetUserController
 				$rows[$k]["commission_bates"] = $rows[$k]["aff_commmission_bates"];
 				$rows[$k]["commission_bates_type"] = $rows[$k]["aff_commmission_bates_type"];
 			}
-			foreach ($value["child"] as $key => $val) {
+			foreach ((array) ($value["child"] ?: []) as $key => $val) {
 				if ($val["is_aff"] == 1) {
 					$rows[$k]["child"][$key]["commission"] = $rows[$k]["child"][$key]["aff_commission"];
 					$rows[$k]["child"][$key]["commission_bates"] = $rows[$k]["child"][$key]["aff_commmission_bates"];
 					$rows[$k]["child"][$key]["commission_bates_type"] = $rows[$k]["child"][$key]["aff_commmission_bates_type"];
 				}
 			}
-			$rows[$k]["child_name"] = $rows[$k]["child"][0]["name"];
+			$rows[$k]["child_name"] = $rows[$k]["child"][0]["name"] ?? "";
 			if ($value["type"] == "renew") {
 				$rows[$k]["type"] = "续费";
 			} elseif ($value["type"] == "product") {
@@ -817,56 +817,75 @@ class AffiliateController extends GetUserController
 	 */
 	public function affiwithdrawsh()
 	{
-		if ($this->request->isPost()) {
-			$sessionAdminId = session("ADMIN_ID");
-			$param = $this->request->param();
-			$type = isset($param["type"]) ? floatval($param["type"]) : 1;
-			$status = isset($param["status"]) ? floatval($param["status"]) : 2;
-			$payment = $param["payment"] ?? "AliPay";
-			$trans_id = $param["trans_id"] ?? "";
-			$desc = "";
-			$aw = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->where("id", $param["id"])->find();
-			if ($aw["status"] == 1) {
-				if ($status == 2) {
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						if ($type == 1) {
-							db("clients")->where("id", $aw["uid"])->setInc("credit", $aw["num"]);
-							credit_log(["uid" => $aw["uid"], "amount" => $aw["num"], "desc" => lang("AFFIWITHDRAW")]);
-							$desc .= " " . lang("AFF_CREATE_TYPE");
-						} elseif ($type == 3) {
-							$cli = db("clients")->alias("c")->leftJoin("currencies cu", "cu.id = c.currency")->field("cu.code")->where("c.id", $aw["uid"])->find();
-							$currency = $cli["currency"] ?? "CNY";
-							$time = time();
-							$accountsData = ["uid" => $aw["uid"], "currency" => $currency, "gateway" => $payment, "create_time" => $time, "pay_time" => time(), "amount_out" => $aw["num"], "fees" => "", "amount_in" => 0, "rate" => 1, "trans_id" => $trans_id, "invoice_id" => 0, "refund" => 0, "description" => lang("AFFIWITHDRAW")];
-							\App\Support\ThinkDbBridge::name("accounts")->insert($accountsData);
-							$desc .= " " . lang("AFF_ACCOUNT_TYPE");
-						}
-						\App\Support\ThinkDbBridge::name("affiliates_withdraw")->where("id", $param["id"])->update(["status" => 2, "type" => $type, "admin_id" => $sessionAdminId, "update_time" => time()]);
-						$affi = \App\Support\ThinkDbBridge::name("affiliates")->field("balance,withdrawn,withdraw_ing")->where("uid", $aw["uid"])->find();
-						\App\Support\ThinkDbBridge::name("affiliates")->where("uid", $aw["uid"])->update(["withdraw_ing" => bcsub($affi["withdraw_ing"], $aw["num"], 2), "withdrawn" => bcadd($affi["withdrawn"], $aw["num"], 2), "updated_time" => time()]);
-						$desc .= " 正在提现余额变化" . $affi["balance"] . "改为" . bcsub($affi["balance"], $aw["num"], 2);
-						$desc .= " 已提现变化" . $affi["withdrawn"] . "改为" . bcadd($affi["withdrawn"], $aw["num"], 2);
-						active_log_final(sprintf($this->lang["Aff_admin_withdrawsh"], $param["id"], $aw["uid"], $desc), $aw["uid"]);
-						\App\Support\ThinkDbBridge::commit();
-					} catch (\Throwable $e) {
-						\App\Support\ThinkDbBridge::rollback();
-						return jsons(["status" => 400, "msg" => $e->getMessage()]);
-					}
-				} elseif ($status == 3) {
-					$rows = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->where("id", $param["id"])->update(["status" => 3, "reason" => $param["reason"], "admin_id" => $sessionAdminId, "update_time" => time()]);
-					$data = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $aw["uid"])->find();
-					\App\Support\ThinkDbBridge::name("affiliates")->where("uid", $aw["uid"])->update(["balance" => bcadd($data["balance"], $aw["num"], 2), "withdraw_ing" => bcsub($data["withdraw_ing"], $aw["num"], 2), "updated_time" => time()]);
-					active_log_final(sprintf($this->lang["Aff_admin_withdrawsh"], $param["id"], $aw["uid"], $param["reason"]), $aw["uid"]);
-				} else {
-					return jsonrule(["status" => 400, "msg" => lang("STATUS_PARAM_ERROR")]);
-				}
-				return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
-			} else {
-				return jsonrule(["status" => 400, "msg" => lang("STATUS_ERROR_EX")]);
-			}
+		if (!$this->request->isPost()) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		$sessionAdminId = session("ADMIN_ID");
+		$param = $this->request->param();
+		$type = isset($param["type"]) ? floatval($param["type"]) : 1;
+		$status = isset($param["status"]) ? floatval($param["status"]) : 2;
+		$payment = $param["payment"] ?? "AliPay";
+		$trans_id = $param["trans_id"] ?? "";
+		if ($status != 2 && $status != 3) {
+			return jsonrule(["status" => 400, "msg" => lang("STATUS_PARAM_ERROR")]);
+		}
+		try {
+			$reviewed = \App\Support\ThinkDbBridge::transaction(function () use ($param, $status, $type, $payment, $trans_id, $sessionAdminId): bool {
+				$aw = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->where("id", $param["id"])->lock()->find();
+				if (($aw["status"] ?? null) != 1) {
+					return false;
+				}
+				$affi = \App\Support\ThinkDbBridge::name("affiliates")->where("uid", $aw["uid"])->lock()->find();
+				if (!$affi) {
+					throw new \RuntimeException(lang("USER_NOT"));
+				}
+
+				$time = time();
+				$updates = ["status" => $status, "admin_id" => $sessionAdminId, "update_time" => $time];
+				if ($status == 2) {
+					$updates["type"] = $type;
+				} else {
+					$updates["reason"] = $param["reason"];
+				}
+				$updated = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->where("id", $aw["id"])
+					->where("status", 1)->update($updates);
+				if ($updated !== 1) {
+					return false;
+				}
+
+				$commission = ["withdraw_ing" => bcsub($affi["withdraw_ing"], $aw["num"], 2), "updated_time" => $time];
+				$desc = "";
+				if ($status == 2) {
+					if ($type == 1) {
+						db("clients")->where("id", $aw["uid"])->setInc("credit", $aw["num"]);
+						credit_log(["uid" => $aw["uid"], "amount" => $aw["num"], "desc" => lang("AFFIWITHDRAW")]);
+						$desc .= " " . lang("AFF_CREATE_TYPE");
+					} elseif ($type == 3) {
+						$cli = db("clients")->alias("c")->leftJoin("currencies cu", "cu.id = c.currency")->field("cu.code")->where("c.id", $aw["uid"])->find();
+						$currency = $cli["currency"] ?? "CNY";
+						$accountsData = ["uid" => $aw["uid"], "currency" => $currency, "gateway" => $payment, "create_time" => $time, "pay_time" => time(), "amount_out" => $aw["num"], "fees" => "", "amount_in" => 0, "rate" => 1, "trans_id" => $trans_id, "invoice_id" => 0, "refund" => 0, "description" => lang("AFFIWITHDRAW")];
+						\App\Support\ThinkDbBridge::name("accounts")->insert($accountsData);
+						$desc .= " " . lang("AFF_ACCOUNT_TYPE");
+					}
+					$commission["withdrawn"] = bcadd($affi["withdrawn"], $aw["num"], 2);
+					$desc .= " 正在提现余额变化" . $affi["withdraw_ing"] . "改为" . $commission["withdraw_ing"];
+					$desc .= " 已提现变化" . $affi["withdrawn"] . "改为" . $commission["withdrawn"];
+				} else {
+					$commission["balance"] = bcadd($affi["balance"], $aw["num"], 2);
+					$desc = $param["reason"];
+				}
+
+				\App\Support\ThinkDbBridge::name("affiliates")->where("id", $affi["id"])->update($commission);
+				active_log_final(sprintf($this->lang["Aff_admin_withdrawsh"], $aw["id"], $aw["uid"], $desc), $aw["uid"]);
+				return true;
+			});
+		} catch (\Throwable $e) {
+			return jsons(["status" => 400, "msg" => $e->getMessage()]);
+		}
+		if (!$reviewed) {
+			return jsonrule(["status" => 400, "msg" => lang("STATUS_ERROR_EX")]);
+		}
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	/**
 	 * @title 推介计划支付方式
@@ -879,37 +898,5 @@ class AffiliateController extends GetUserController
 	public function gatewaylist(\think\Request $request)
 	{
 		return jsonrule(["status" => 200, "gateway" => gateway_list(), "msg" => lang("SUCCESS MESSAGE")]);
-	}
-	public function test()
-	{
-		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("clients c", "o.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->rightJoin("invoices i", "i.id=o.invoiceid")->field("i.status,i.type,i.subtotal,i.paid_time,c.username,o.id,o.uid,c.id as uid,o.status,o.create_time,o.invoiceid,o.amount,o.payment,cu.prefix,cu.suffix")->where("i.delete_time", 0)->where("i.status", "=", "Paid")->where("i.is_aff", 0)->where(function (\think\db\Query $query) {
-			$time = time() - configuration("affiliate_delay_commission") * 24 * 60 * 60;
-			$start_time = strtotime(date("Y-m-d", $time));
-			$end_time = strtotime(date("Y-m-d", $time)) + 86400;
-			$query->where("i.paid_time", "<=", $end_time);
-			$query->where("i.paid_time", ">=", $start_time);
-		})->select()->toArray();
-		foreach ($rows as $k => $value) {
-			$arr = [];
-			$af = \App\Support\ThinkDbBridge::name("affiliates_user")->where("uid", $value["uid"])->find();
-			if (!empty($af)) {
-				$affi = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $af["affid"])->find();
-				if (!empty($affi)) {
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						$arr[] = $value;
-						$uids = $this->getids($affi["uid"]);
-						$ladder = getLadder($affi["uid"], $uids);
-						$rows = dealCommissionaff($arr, $ladder, $affi["uid"]);
-						$res = \App\Support\ThinkDbBridge::name("invoices")->where("id", $value["invoiceid"])->update(["is_aff" => 1, "aff_sure_time" => time(), "aff_commission" => $rows[0]["commission"], "aff_commmission_bates" => $rows[0]["commission_bates"], "aff_commmission_bates_type" => $rows[0]["commission_bates_type"]]);
-						$res = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $affi["id"])->update(["balance" => bcadd($rows[0]["commission"], $affi["balance"], 2), "updated_time" => time()]);
-						\App\Support\ThinkDbBridge::commit();
-						active_log_final(sprintf($this->lang["Aff_cron_update_balance"], $affi["uid"], $affi["balance"], bcadd($rows[0]["commission"], $affi["balance"], 2)), $affi["uid"]);
-					} catch (\Exception $e) {
-						\App\Support\ThinkDbBridge::rollback();
-					}
-				}
-			}
-		}
 	}
 }

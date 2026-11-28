@@ -162,6 +162,23 @@ class AffiliateWithdrawalWorkflowTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
+    public function test_admin_rejection_restores_the_current_commission_balance_only_once(): void
+    {
+        $this->bindAdminController();
+        DB::table('affiliates')->where('uid', 7)->update(['balance' => 85, 'withdraw_ing' => 30]);
+        $id = DB::table('affiliates_withdraw')->insertGetId(['uid' => 7, 'num' => 25, 'status' => 1]);
+        $review = ['id' => $id, 'status' => 3, 'reason' => 'Synthetic rejection'];
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/aff/affiwithdrawsh', $review)
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/admin/aff/affiwithdrawsh', $review)->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertBalances(110, 5);
+        $this->assertDatabaseHas('affiliates_withdraw', ['id' => $id, 'status' => 3, 'reason' => 'Synthetic rejection']);
+        $this->assertDatabaseCount('activity_log', 1);
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
     public function test_admin_commission_edit_targets_the_requested_customer_and_keeps_legacy_conversions(): void
     {
         $this->bindAdminController();

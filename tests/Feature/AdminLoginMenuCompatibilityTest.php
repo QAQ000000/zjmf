@@ -313,6 +313,14 @@ class AdminLoginMenuCompatibilityTest extends TestCase
             $table->integer('create_time')->default(0);
             $table->integer('update_time')->default(0);
         });
+        Schema::create('invoices', function (Blueprint $table): void {
+            $table->increments('id');
+        });
+        Schema::create('credit', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('relid');
+            $table->integer('aff_refund');
+        });
         foreach ($this->settings as $setting => $value) {
             DB::table('configuration')->insert(compact('setting', 'value'));
         }

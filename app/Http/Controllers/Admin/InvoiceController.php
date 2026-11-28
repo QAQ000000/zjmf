@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\AffiliateCommissionSettlement;
 use App\Services\Logic\InvoiceBalance;
 use App\Support\ThinkDbBridge;
 
@@ -1122,6 +1123,7 @@ class InvoiceController extends GetUserController
 			\App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->update($invoice_data);
 			credit_log(["uid" => $invoices["uid"], "desc" => "Credit Removed from Invoice #" . $id, "amount" => -$amount, "relid" => $id]);
 			\App\Support\ThinkDbBridge::commit();
+			$this->reconcileAffiliateRefunds([$id]);
 			active_log_final(sprintf($this->lang["Invoice_admin_deletePayInvoice"], $invoices["uid"], $id), $invoices["uid"], 6, $id);
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();
@@ -1230,7 +1232,9 @@ class InvoiceController extends GetUserController
 				$subs = ThinkDbBridge::name("invoice_items")->field("rel_id,amount")->where("invoice_id", $invoice_id)
 					->where("type", "combine")->select()->toArray();
 				$remaining = $amount;
+				$refundedInvoiceIds = [$invoice_id];
 				foreach ($subs as $sub) {
+					$refundedInvoiceIds[] = $sub["rel_id"];
 					$portion = bccomp($remaining, (string) $sub["amount"], 2) <= 0 ? $remaining : (string) $sub["amount"];
 					ThinkDbBridge::name("accounts")->insert(array_replace($ledger, [
 						"gateway" => $account["gateway"], "trans_id" => $transId, "amount_out" => $portion,
@@ -1242,7 +1246,7 @@ class InvoiceController extends GetUserController
 						break;
 					}
 				}
-				return ["status" => 200, "uid" => $uid, "amount" => $amount, "payment_id" => $res];
+				return ["status" => 200, "uid" => $uid, "amount" => $amount, "payment_id" => $res, "invoice_ids" => $refundedInvoiceIds];
 			});
 		} catch (\Throwable $e) {
 			report($e);
@@ -1251,6 +1255,7 @@ class InvoiceController extends GetUserController
 		if ($result["status"] !== 200) {
 			return jsonrule($result);
 		}
+		$this->reconcileAffiliateRefunds($result["invoice_ids"]);
 		$uid = $result["uid"];
 		$amount = $result["amount"];
 		$res = $result["payment_id"];
@@ -1272,6 +1277,18 @@ class InvoiceController extends GetUserController
 		$hook_data = ["invoiceid" => $invoice_id, "amount" => $amount];
 		hook("invoice_refunded", $hook_data);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+	}
+	private function reconcileAffiliateRefunds(array $invoiceIds): void
+	{
+		$settlement = app(AffiliateCommissionSettlement::class);
+		foreach (array_unique($invoiceIds) as $invoiceId) {
+			try {
+				$settlement->reconcileRefunds((int) $invoiceId);
+			} catch (\Throwable $e) {
+				// The customer refund has committed. Cron retries the pending commission markers.
+				report($e);
+			}
+		}
 	}
 	/**
 	 * @title 备注页面

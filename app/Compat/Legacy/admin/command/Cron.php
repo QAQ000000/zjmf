@@ -787,38 +787,9 @@ class Cron extends \think\console\Command
 	}
 	public function updateCommission()
 	{
-		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.status,i.type,i.subtotal,i.paid_time,c.username,o.id,o.uid,c.id as uid,o.status,o.create_time,o.invoiceid,o.amount,o.payment,cu.prefix,cu.suffix")->where("i.delete_time", 0)->where("i.status", "=", "Paid")->where("i.is_aff", 0)->where("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->where(function (\think\db\Query $query) {
-			$time = time() - configuration("affiliate_delay_commission") * 24 * 60 * 60;
-			$start_time = strtotime(date("Y-m-d", $time));
-			$end_time = strtotime(date("Y-m-d", $time)) + 86400;
-			$query->where("i.paid_time", "<=", $end_time);
-			$query->where("i.paid_time", ">=", $start_time);
-		})->select()->toArray();
-		foreach ($rows as $k => $value) {
-			$arr = [];
-			$af = \App\Support\ThinkDbBridge::name("affiliates_user")->where("uid", $value["uid"])->find();
-			if (!empty($af)) {
-				$affi = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $af["affid"])->find();
-				if (!empty($affi)) {
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						$arr[] = $value;
-						$uids = getids($affi["uid"]);
-						$ladder = getLadder($affi["uid"], $uids);
-						$rows = dealCommissionaffs($arr, $ladder, $affi["uid"]);
-						$res = \App\Support\ThinkDbBridge::name("invoices")->where("id", $value["invoiceid"])->update(["is_aff" => 1, "aff_sure_time" => time(), "aff_commission" => $rows[0]["commission"], "aff_commmission_bates" => $rows[0]["commission_bates"], "aff_commmission_bates_type" => $rows[0]["commission_bates_type"]]);
-						foreach ($rows[0]["child"] as $k => $val) {
-							$res = \App\Support\ThinkDbBridge::name("invoice_items")->where("id", $val["inid"])->update(["is_aff" => 1, "aff_sure_time" => time(), "aff_commission" => $val["commission"], "aff_commmission_bates" => $val["commission_bates"], "aff_commmission_bates_type" => $val["commission_bates_type"]]);
-						}
-						$res = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $affi["id"])->update(["balance" => bcadd($rows[0]["commission"], $affi["balance"], 2), "updated_time" => time()]);
-						\App\Support\ThinkDbBridge::commit();
-						active_log_final("更新用户可提现余额余额: " . $affi["balance"] . " 改为 :" . bcadd($rows[0]["commission"], $affi["balance"], 2), $affi["uid"], 5);
-					} catch (\Exception $e) {
-						\App\Support\ThinkDbBridge::rollback();
-					}
-				}
-			}
-		}
+		app(\App\Services\Logic\AffiliateCommissionSettlement::class)->confirmAll(static function (int $uid, string $before, string $after): void {
+			active_log_final("更新用户可提现余额余额: " . $before . " 改为 :" . $after, $uid, 5);
+		});
 	}
 	public function autoReply()
 	{
