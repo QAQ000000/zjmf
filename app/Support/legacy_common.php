@@ -931,11 +931,6 @@ function configuration($config, $default = [])
 			$re[$v["setting"]] = $v["value"];
 		}
 		return $re;
-		$res = [];
-		foreach ($config as $kk => $vv) {
-			$res[$vv] = is_null($re[$vv]) ? "" : (!is_null($default[$kk]) ? $default[$kk] : "");
-		}
-		return $res;
 	} else {
 		$result = \App\Support\ThinkDbBridge::name("configuration")->field("value")->whereRaw("setting = :setting", ["setting" => $config])->find();
 		$re = $result["value"] ?? null;
@@ -1053,34 +1048,14 @@ function get_gateway_status($name)
  */
 function gateway_list($module = "gateways", $status = 1)
 {
-	if ($status != 1) {
-		$where = ["module" => "gateways"];
-	} else {
-		$where = ["status" => $status, "module" => "gateways"];
-	}
-	$rows = \App\Support\ThinkDbBridge::name("plugin")->field("id,name,title,status,module,url,author_url")->where($where)->withAttr("url", function ($value, $data) {
-		return "upload/pay/" . $data["name"] . ".png";
-	})->withAttr("author_url", function ($value, $data) {
-		if (file_exists(plugin_root() . "gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png")) {
-			return base64EncodeImage(plugin_root() . "gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png");
-		} else {
-			return base64EncodeImage(CMF_ROOT . "public/plugins/gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png");
-		}
-	})->order("order", "asc")->order("id", "asc")->select()->toArray();
-	return $rows;
+	return app(\App\Services\Logic\GatewayDirectory::class)->listWithIcons($status);
 }
 /**
  * 可用【支付】网关列表
  */
 function gateway_list1($module = "gateways", $status = 1)
 {
-	if ($status != 1) {
-		$where = ["module" => "gateways"];
-	} else {
-		$where = ["status" => $status, "module" => "gateways"];
-	}
-	$rows = db("plugin")->field("id,name,title,status,module")->where($where)->order("order", "asc")->order("id", "asc")->select()->toArray();
-	return $rows;
+	return app(\App\Services\Logic\GatewayDirectory::class)->listWithoutIcons($status);
 }
 /**
  * 验证处理支付
@@ -1712,62 +1687,6 @@ function active_log($description, $userid = 0, $type = "", $table = 1, $flag = 1
 		active_log_final($description, $userid);
 	}
 	return true;
-	$uid = request()->uid ?: $userid;
-	$remote_ip = get_client_ip6();
-	$session_id = session_id();
-	$admin_id = cmf_get_current_admin_id();
-	if ($uid) {
-		$username = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("username");
-	}
-	if (empty($uid) && !is_null($admin_id)) {
-		if (empty($uid) && $uid != 0) {
-			$uid = $admin_id;
-		}
-		$admin_name = \App\Support\ThinkDbBridge::name("user")->field("user_login,user_nickname")->where("id", $admin_id)->find();
-		$username = $admin_name["user_nickname"];
-		$username1 = $admin_name["user_login"];
-	}
-	if ($admin) {
-		$admin_name = \App\Support\ThinkDbBridge::name("user")->field("user_login,user_nickname")->where("id", $admin_id)->find();
-		$username = $admin_name["user_nickname"];
-		$username1 = $admin_name["user_login"];
-	}
-	if (empty($username)) {
-		if ($flag == 2) {
-			$username = "Outside";
-		} else {
-			$username = "System";
-		}
-	}
-	if (empty($description) || $description == "") {
-		$module = \think\facade\Request::module();
-		$controller = \think\facade\Request::controller();
-		$action = \think\facade\Request::action();
-		$rule = "app\\" . $module . "\\controller\\" . $controller . "controller::" . $action;
-		if (empty($module) || empty($controller) || empty($action)) {
-			$rule = request()->url();
-		}
-		$description = $rule;
-	}
-	if (strpos($description, "password") !== false) {
-		$description = preg_replace("/(password(?:hash)?`=')(.*)(',|' )/", "\${1}--REDACTED--\${3}", $description);
-	}
-	if ($username == "System") {
-		$description = "Cron_" . $description;
-	}
-	$idata = ["create_time" => time(), "description" => $description, "user" => $username ?? "", "usertype" => $username1 ?? "", "uid" => $uid ?? "", "ipaddr" => $remote_ip, "type" => $type, "activeid" => $uid ?? 0];
-	if ($table == 1) {
-		\App\Support\ThinkDbBridge::name("activity_log")->insert($idata);
-	} else {
-		\App\Support\ThinkDbBridge::name("activity_log_home")->insert($idata);
-	}
-	if (!is_null($admin_id)) {
-		$exists_data = \App\Support\ThinkDbBridge::name("admin_log")->where("sessionid", $session_id)->find();
-		if (!empty($exists_data) && empty($exists_data["logouttime"])) {
-			\App\Support\ThinkDbBridge::name("admin_log")->where("sessionid", $session_id)->update(["lastvisit" => time()]);
-		}
-	}
-	hook("log_activity", ["description" => $description, "user" => $username, "uid" => intval($uid), "ipaddress" => $remote_ip]);
 }
 /**
  * @title 添加前台活动日志
@@ -1787,38 +1706,6 @@ function active_logs($description, $userid = 0, $type = "", $table = 1)
 		active_log_final($description, $userid, 0, 0, 2);
 	}
 	return true;
-	$uid = request()->uid ?: $userid;
-	$contact_id = null;
-	$remote_ip = get_client_ip6();
-	$session_id = session_id();
-	if (!is_null($uid)) {
-		$name = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("username");
-		$username = $name;
-		$username1 = "Client";
-	} else {
-		$username = "System";
-		$username1 = "System";
-	}
-	if (empty($description) || $description == "") {
-		$module = \think\facade\Request::module();
-		$controller = \think\facade\Request::controller();
-		$action = \think\facade\Request::action();
-		$rule = "app\\" . $module . "\\controller\\" . $controller . "controller::" . $action;
-		return null;
-	}
-	if (strpos($description, "password") !== false) {
-		$description = preg_replace("/(password(?:hash)?`=')(.*)(',|' )/", "\${1}--REDACTED--\${3}", $description);
-	}
-	if ($username == "System") {
-		$description = "Cron_" . $description;
-	}
-	$idata = ["create_time" => time(), "description" => $description, "user" => $username ?? "", "usertype" => $username1 ?? "", "uid" => $uid ?? "", "ipaddr" => $remote_ip, "type" => $type, "activeid" => $uid ?? 0];
-	if ($table == 1) {
-		\App\Support\ThinkDbBridge::name("activity_log")->insert($idata);
-	} else {
-		\App\Support\ThinkDbBridge::name("activity_log_home")->insert($idata);
-	}
-	hook("log_activity", ["description" => $description, "user" => $username, "uid" => intval($uid), "ipaddress" => $remote_ip]);
 }
 /**
  * @title 添加系统活动日志【弃用】
@@ -2238,12 +2125,21 @@ function getAllPromoData($expiration = false)
 }
 function values2keys($arr, $value = 1)
 {
+	if (!is_array($arr) && !is_object($arr)) {
+		return [];
+	}
+	$arr = (array) $arr;
+	// Legacy each() started at the array's current position, or restarted an exhausted array.
+	if (key($arr) === null) {
+		reset($arr);
+	}
 	$new = [];
-	while (list($k, $v) = each($arr)) {
-		$v = trim($v);
+	while (key($arr) !== null) {
+		$v = trim(current($arr) ?? "");
 		if ($v != "") {
 			$new[$v] = $value;
 		}
+		next($arr);
 	}
 	return $new;
 }
@@ -4844,11 +4740,7 @@ function createLinkstrings($para)
 	foreach ($para as $key => $val) {
 		$arg .= $key . "=" . $val . "&";
 	}
-	$arg = trim($arg, "&");
-	if (function_exists("get_magic_quotes_gpc") && get_magic_quotes_gpc()) {
-		$arg = stripslashes($arg);
-	}
-	return $arg;
+	return trim($arg, "&");
 }
 function checkLoginToken()
 {
@@ -7511,21 +7403,7 @@ function smsReplaceParam()
 }
 function gateway_list_openapi($module = "gateways", $status = 1)
 {
-	if ($status != 1) {
-		$where = ["module" => "gateways"];
-	} else {
-		$where = ["status" => $status, "module" => "gateways"];
-	}
-	$rows = \App\Support\ThinkDbBridge::name("plugin")->field("id,name,title,url,author_url")->where($where)->withAttr("url", function ($value, $data) {
-		return "upload/pay/" . $data["name"] . ".png";
-	})->withAttr("author_url", function ($value, $data) {
-		if (file_exists(plugin_root() . "gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png")) {
-			return base64encodeimage(plugin_root() . "gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png");
-		} else {
-			return base64encodeimage(CMF_ROOT . "public/plugins/gateways/" . cmf_parse_name($data["name"], 0) . "/" . $data["name"] . ".png");
-		}
-	})->order("order", "asc")->order("id", "asc")->select()->toArray();
-	return $rows;
+	return app(\App\Services\Logic\GatewayDirectory::class)->listForOpenApi($status);
 }
 function password_encrypt($password)
 {
