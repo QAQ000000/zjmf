@@ -95,4 +95,67 @@ class ProductsValidate extends \think\Validate
 	{
 		return true;
 	}
+
+	public function checkEditFields(array $data): bool
+	{
+		foreach ([
+			'pay_ontrial_condition' => '试用条件必须为一维数组',
+			'currency' => '价格数据必须为数组',
+			'configoptionlinks' => '可配置选项关联数据必须为数组',
+			'upgradepackages' => '可更改套餐数据必须为数组',
+			'customfieldname' => '自定义字段必须为数组',
+		] as $field => $message) {
+			if (array_key_exists($field, $data) && !is_array($data[$field])) {
+				$this->error = $message;
+				return false;
+			}
+		}
+		$rules = [
+			'type' => [\Illuminate\Validation\Rule::in(array_keys(config('product_type')))],
+			'pay_ontrial_condition.*' => 'in:realname,wechat,phone,email',
+			'welcome_email' => 'nullable|integer|min:0',
+			'upgrade_email' => 'nullable|integer|min:0',
+			'currency.*.*' => 'numeric',
+			'configoptionlinks.*' => 'integer|min:1',
+			'upgradepackages.*' => 'integer|min:1',
+			'afpid' => 'nullable|integer|min:0',
+			'affiliate_bates' => 'nullable|numeric',
+			'affiliate_reorder' => 'nullable|numeric',
+			'affiliate_renew' => 'nullable|numeric',
+		];
+		$validator = \Illuminate\Support\Facades\Validator::make($data, $rules, [
+			'type.in' => '产品类型错误',
+			'pay_ontrial_condition.*.in' => '试用条件数据传递错误',
+			'currency.*.*.numeric' => '价格必须为数字',
+			'configoptionlinks.*.integer' => '关联可配置选项错误',
+			'upgradepackages.*.integer' => '可升级产品选项错误',
+		]);
+		if ($validator->fails()) {
+			$this->error = $validator->errors()->first();
+			return false;
+		}
+
+		$group = $this->checkGid($data['gid']);
+		if ($group !== true) {
+			$this->error = $group;
+			return false;
+		}
+		foreach (['hour', 'day'] as $period) {
+			if (!empty($data["pay_{$period}_status"]) && empty($data["pay_{$period}_cycle"])) {
+				$this->error = $period === 'hour' ? '未传入按小时计费周期' : '未传入按天计费周期';
+				return false;
+			}
+		}
+		foreach ($data['currency'] ?? [] as $currency => $prices) {
+			if (!ctype_digit((string) $currency) || (int) $currency <= 0) {
+				$this->error = '币种无效';
+				return false;
+			}
+			if (!is_array($prices)) {
+				$this->error = '币种价格必须为数组';
+				return false;
+			}
+		}
+		return true;
+	}
 }

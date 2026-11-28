@@ -2,6 +2,11 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\ProductEditException;
+use App\Services\Logic\ProductEditSupplier;
+use App\Services\Logic\UpstreamProductPricing;
+use App\Support\ThinkDbBridge;
+
 /**
  * @title 后台产品模块
  * @description 接口说明
@@ -999,7 +1004,7 @@ class ProductController extends AdminBaseController
 	{
 		$menu = new \app\common\logic\Menu();
 		$menu_list = $menu->getOneNavs("client", null);
-		if (!$param["ptype"] || !isset($menu_list[$param["ptype"]])) {
+		if (empty($param["ptype"]) || ($menu_list[$param["ptype"]]["nav_type"] ?? null) != 2) {
 			throw new \Exception("前台导航页面不存在！");
 		}
 		foreach ($menu_list as $key => $val) {
@@ -1252,13 +1257,13 @@ class ProductController extends AdminBaseController
             ,config_option13,config_option14,config_option15,config_option16,config_option17
             ,config_option18,config_option19,config_option20,config_option21,config_option22
             ,config_option23,config_option24,is_truename,clientscount,product_shopping_url,product_group_url,upper_reaches_id,cancel_control,upstream_auto_setup,upstream_ontrial_status")->where("id", $id)->find();
-		if (!\is_profession()) {
-			$product["cancel_control"] = 1;
-		}
 		if (empty($product)) {
 			$re["status"] = 406;
 			$re["msg"] = lang("PRODUCT_CAN_NOT_FIND");
 			return jsonrule($re);
+		}
+		if (!\is_profession()) {
+			$product["cancel_control"] = 1;
 		}
 		if ($product["type"] == "dcimcloud" && empty($product["config_option1"])) {
 			$product["config_option1"] = "month";
@@ -1268,10 +1273,14 @@ class ProductController extends AdminBaseController
 			$product["is_resource"] = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $product["zjmf_api_id"])->value("is_resource");
 		}
 		$where = [];
-		$product["product_shopping_url"] = request()->domain() . "/cart?action=configureproduct&pid=" . $id;
+		if (empty($product["product_shopping_url"])) {
+			$product["product_shopping_url"] = request()->domain() . "/cart?action=configureproduct&pid=" . $id;
+		}
 		$first_gid = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $product["gid"])->value("gid");
 		$product["first_gid"] = $first_gid;
-		$product["product_group_url"] = request()->domain() . "/cart?gid=" . $product["gid"] . "&fid=" . $first_gid;
+		if (empty($product["product_group_url"])) {
+			$product["product_group_url"] = request()->domain() . "/cart?gid=" . $product["gid"] . "&fid=" . $first_gid;
+		}
 		$product["host"] = json_decode($product["host"], true);
 		$password = json_decode($product["password"], true);
 		$password["rule"]["upper"] = $password["rule"]["upper"] ?? 1;
@@ -1293,7 +1302,7 @@ class ProductController extends AdminBaseController
 		$re["data"]["product"]["pay_type"] = [];
 		if (!empty($pay_type)) {
 			$pay_type = json_decode($pay_type, true);
-			$re["data"]["product"]["pay_type"] = ["pay_type" => !empty($pay_type["pay_type"]) ? $pay_type["pay_type"] : "free", "pay_hour_cycle" => !empty($pay_type["pay_hour_cycle"]) ? $pay_type["pay_hour_cycle"] : 720, "pay_day_cycle" => !empty($pay_type["pay_day_cycle"]) ? $pay_type["pay_day_cycle"] : 30, "pay_ontrial_status" => !empty($pay_type["pay_ontrial_status"]) ? 1 : 0, "pay_ontrial_cycle" => !empty($pay_type["pay_ontrial_cycle"]) ? $pay_type["pay_ontrial_cycle"] : 0, "pay_ontrial_num" => !empty($pay_type["pay_ontrial_num"]) ? $pay_type["pay_ontrial_num"] : 1, "pay_ontrial_condition" => $pay_type["pay_ontrial_condition"] ?? [], "pay_ontrial_cycle_type" => $pay_type["pay_ontrial_cycle_type"] ?: "day", "pay_ontrial_num_rule" => getEdition() ? $pay_type["pay_ontrial_num_rule"] ?: 0 : 0, "clientscount_rule" => getEdition() ? $pay_type["clientscount_rule"] ?: 0 : 0];
+			$re["data"]["product"]["pay_type"] = ["pay_type" => !empty($pay_type["pay_type"]) ? $pay_type["pay_type"] : "free", "pay_hour_cycle" => !empty($pay_type["pay_hour_cycle"]) ? $pay_type["pay_hour_cycle"] : 720, "pay_day_cycle" => !empty($pay_type["pay_day_cycle"]) ? $pay_type["pay_day_cycle"] : 30, "pay_ontrial_status" => !empty($pay_type["pay_ontrial_status"]) ? 1 : 0, "pay_ontrial_cycle" => !empty($pay_type["pay_ontrial_cycle"]) ? $pay_type["pay_ontrial_cycle"] : 0, "pay_ontrial_num" => !empty($pay_type["pay_ontrial_num"]) ? $pay_type["pay_ontrial_num"] : 1, "pay_ontrial_condition" => $pay_type["pay_ontrial_condition"] ?? [], "pay_ontrial_cycle_type" => $pay_type["pay_ontrial_cycle_type"] ?? "day", "pay_ontrial_num_rule" => getEdition() ? $pay_type["pay_ontrial_num_rule"] ?: 0 : 0, "clientscount_rule" => getEdition() ? $pay_type["clientscount_rule"] ?: 0 : 0];
 		} else {
 			$re["data"]["product"]["pay_type"] = ["pay_type" => "free", "pay_hour_cycle" => 720, "pay_day_cycle" => 30, "pay_ontrial_status" => 0, "pay_ontrial_cycle" => 0, "pay_ontrial_condition" => [], "pay_ontrial_num" => 1, "pay_ontrial_cycle_type" => "day", "pay_ontrial_num_rule" => 0, "clientscount_rule" => 0];
 		}
@@ -1386,20 +1395,26 @@ class ProductController extends AdminBaseController
 		$re["data"]["upstream_pay_ontrial_condition"] = [];
 		if ($product["api_type"] == "zjmf_api" && $product["upstream_pid"] > 0) {
 			$res = getZjmfUpstreamProductConfig($product["zjmf_api_id"], $product["upstream_pid"]);
-			if ($res["status"] == 200) {
+			if (($res["status"] ?? 0) == 200 && is_array($res["data"]["products"] ?? null)
+				&& is_array($res["data"]["product_pricings"] ?? null)) {
 				$upstream_product = $res["data"]["products"];
-				$upstream_product_pricings = $res["data"]["product_pricings"];
+				$upstream_product_pricings = array_filter($res["data"]["product_pricings"], 'is_array');
 				$price_type = config("price_type");
-				if ($upstream_product["api_type"] == "zjmf_api" && $upstream_product["upstream_pid"] > 0 && $upstream_product["upstream_price_type"] == "percent") {
+				if (($upstream_product["api_type"] ?? null) === "zjmf_api" && ($upstream_product["upstream_pid"] ?? 0) > 0
+					&& ($upstream_product["upstream_price_type"] ?? null) === "percent") {
 					foreach ($upstream_product_pricings as $k => $v) {
-						foreach ($price_type as $kk => $vv) {
-							$upstream_product_pricings[$k][$vv[0]] = $v[$vv[0]] * $upstream_product["upstream_price_value"] / 100;
-							$upstream_product_pricings[$k][$vv[1]] = $v[$vv[1]] * $upstream_product["upstream_price_value"] / 100;
+						foreach ($price_type as [$amount, $setup]) {
+							$multiplier = (float) ($upstream_product["upstream_price_value"] ?? 100) / 100;
+							$price = (float) ($v[$amount] ?? -1);
+							$upstream_product_pricings[$k][$amount] = $price < 0 ? -1 : $price * $multiplier;
+							$upstream_product_pricings[$k][$setup] = (float) ($v[$setup] ?? 0) * $multiplier;
 						}
 					}
 				}
 				$re["data"]["upstream_product_pricings"] = $upstream_product_pricings;
-				$re["data"]["upstream_pay_ontrial_condition"] = json_decode($res["data"]["products"]["pay_type"], true)["pay_ontrial_condition"];
+				$upstreamPayType = json_decode((string) ($upstream_product["pay_type"] ?? ""), true);
+				$trialConditions = $upstreamPayType["pay_ontrial_condition"] ?? [];
+				$re["data"]["upstream_pay_ontrial_condition"] = is_array($trialConditions) ? $trialConditions : [];
 			}
 		}
 		$re["data"]["api_type"] = config("allow_api_type");
@@ -1535,9 +1550,12 @@ class ProductController extends AdminBaseController
 	 */
 	public function edit(\think\Request $request)
 	{
-		if ($request->isPost()) {
+		if (!$request->isPost()) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
+		try {
 			$validate = new \app\admin\validate\ProductsValidate();
-			$param = $request->param();
+			$param = $this->editProductInput($request);
 			if (empty($param["pay_type"])) {
 				return jsonrule(["status" => 406, "msg" => lang("THERE_MUST_BE_A_VALID_PERIOD")]);
 			}
@@ -1547,7 +1565,7 @@ class ProductController extends AdminBaseController
 			if (empty($param["host_show"]) && isset($param["host_rule_len_num"])) {
 				unset($param["host_rule_len_num"]);
 			}
-			$result = $validate->check($param);
+			$result = $validate->check($param) && $validate->checkEditFields($param);
 			if (!$result) {
 				return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 			}
@@ -1557,25 +1575,18 @@ class ProductController extends AdminBaseController
 			if (empty($product)) {
 				return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
 			}
-			if ($product["resource_pid"]) {
+			if ((int) $product["resource_pid"] > 0) {
 				return $this->editResProduct($request);
 			}
-			$rate = $param["rate"] ? floatval($param["rate"]) : $product["rate"];
-			$api_type = isset($param["api_type"]) ? $param["api_type"] : "";
-			if (empty($api_type)) {
-				return jsonrule(["status" => 400, "msg" => lang("接口类型非空")]);
-			}
-			$allow_api_type = config("allow_api_type");
-			array_push($allow_api_type, ["name" => "manual", "name_zh" => "手动资源"]);
-			array_push($allow_api_type, ["name" => "whmcs", "name_zh" => "WHMCS"]);
-			if (!in_array($api_type, array_column($allow_api_type, "name"))) {
-				return jsonrule(["status" => 400, "msg" => lang("接口类型错误")]);
-			}
-			if ($api_type != "zjmf_api" && $api_type != "whmcs") {
-				$auto_create_config_options = 0;
+			$rate = !empty($param["rate"]) ? (float) $param["rate"] : (float) ($product["rate"] ?? 0);
+			$supplier = ProductEditSupplier::resolve($param, false);
+			$api_type = $supplier["api_type"];
+			$param["upper_reaches_id"] = $supplier["upper_reaches_id"];
+			$auto_create_config_options = 0;
+			if ($supplier["check_local_server"]) {
 				if ($product["auto_create_config_options"] == 0 && $param["type"] == "dcim") {
-					if (!empty($param["server_group"])) {
-						$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $param["server_group"])->where("system_type", "dcim")->find();
+					if (!empty(($param["server_group"] ?? 0))) {
+						$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", ($param["server_group"] ?? 0))->where("system_type", "dcim")->find();
 						if (empty($server_group)) {
 							$result["status"] = 406;
 							$result["msg"] = "产品类型和服务器不一致";
@@ -1586,8 +1597,8 @@ class ProductController extends AdminBaseController
 						}
 					}
 				} elseif ($product["auto_create_config_options"] == 0 && $param["type"] == "dcimcloud") {
-					if (!empty($param["server_group"])) {
-						$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $param["server_group"])->where("system_type", "dcimcloud")->find();
+					if (!empty(($param["server_group"] ?? 0))) {
+						$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", ($param["server_group"] ?? 0))->where("system_type", "dcimcloud")->find();
 						if (empty($server_group)) {
 							$result["status"] = 406;
 							$result["msg"] = "产品类型和服务器不一致";
@@ -1598,26 +1609,12 @@ class ProductController extends AdminBaseController
 						}
 					}
 				} elseif ($product["auto_create_config_options"] == 0 && $param["type"] == "cloud") {
-					if (!empty($param["server_group"])) {
-						$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $param["server_group"])->find();
+					if (!empty(($param["server_group"] ?? 0))) {
+						$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", ($param["server_group"] ?? 0))->find();
 						if ($server_group["type"] == "nokvm") {
 							$auto_create_config_options = 2;
 						}
 					}
-				}
-			}
-			if ($api_type == "zjmf_api") {
-				$combine_id = $param["server_group"];
-				$combine = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $combine_id)->find();
-				if ($combine["type"] == "manual") {
-					$api_type = "manual";
-					$param["upper_reaches_id"] = $param["server_group"];
-				}
-			}
-			if ($param["upper_reaches_id"] > 0) {
-				$upper_reaches = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->whereIn("type", ["manual", "whmcs"])->where("id", \intval($param["upper_reaches_id"]))->find();
-				if (empty($upper_reaches)) {
-					return jsonrule(["status" => 400, "msg" => lang("供应商不存在")]);
 				}
 			}
 			$dec = "";
@@ -1634,28 +1631,28 @@ class ProductController extends AdminBaseController
 			if (!empty($basedata["name"]) && $basedata["name"] != $product["name"]) {
 				$dec .= "产品名由“" . $product["name"] . "”改为“" . $param["name"] . "”，";
 			}
-			$basedata["description"] = $param["description"];
+			$basedata["description"] = ($param["description"] ?? "");
 			if (!empty($basedata["description"]) && $basedata["description"] != $product["description"]) {
-				$dec .= "产品描述由“" . $product["description"] . "”改为“" . $param["description"] . "”，";
+				$dec .= "产品描述由“" . $product["description"] . "”改为“" . ($param["description"] ?? "") . "”，";
 			}
-			$basedata["welcome_email"] = $param["welcome_email"];
+			$basedata["welcome_email"] = ($param["welcome_email"] ?? 0);
 			if (!empty($basedata["welcome_email"]) && $basedata["welcome_email"] != $product["welcome_email"]) {
-				$dec .= "产品开通邮箱由“" . $product["welcome_email"] . "”改为“" . $param["welcome_email"] . "”，";
+				$dec .= "产品开通邮箱由“" . $product["welcome_email"] . "”改为“" . ($param["welcome_email"] ?? 0) . "”，";
 			}
-			$basedata["clientscount"] = $param["clientscount"];
+			$basedata["clientscount"] = ($param["clientscount"] ?? 0);
 			if (!empty($basedata["clientscount"]) && $basedata["clientscount"] != $product["clientscount"]) {
-				$dec .= "单个客户购买此产品的数量由“" . $product["clientscount"] . "”改为“" . $param["clientscount"] . "”，";
+				$dec .= "单个客户购买此产品的数量由“" . $product["clientscount"] . "”改为“" . ($param["clientscount"] ?? 0) . "”，";
 			}
-			$basedata["product_shopping_url"] = $param["product_shopping_url"] ?: request()->domain() . "/cart?action=configureproduct&pid=" . $id;
+			$basedata["product_shopping_url"] = ($param["product_shopping_url"] ?? $product["product_shopping_url"]) ?: request()->domain() . "/cart?action=configureproduct&pid=" . $id;
 			if (!empty($basedata["product_shopping_url"]) && $basedata["product_shopping_url"] != $product["product_shopping_url"]) {
-				$dec .= "快速订购连接由“" . $product["product_shopping_url"] . "”改为“" . $param["product_shopping_url"] . "”，";
+				$dec .= "快速订购连接由“" . $product["product_shopping_url"] . "”改为“" . ($param["product_shopping_url"] ?? "") . "”，";
 			}
 			$first_gid = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $basedata["gid"])->value("gid");
-			$basedata["product_group_url"] = $param["product_group_url"] ?: request()->domain() . "/cart?gid=" . $basedata["gid"] . "&fid=" . $first_gid;
+			$basedata["product_group_url"] = ($param["product_group_url"] ?? $product["product_group_url"]) ?: request()->domain() . "/cart?gid=" . $basedata["gid"] . "&fid=" . $first_gid;
 			if (!empty($basedata["product_group_url"]) && $basedata["product_group_url"] != $product["product_group_url"]) {
-				$dec .= "产品组连接由“" . $product["product_group_url"] . "”改为“" . $param["product_group_url"] . "”，";
+				$dec .= "产品组连接由“" . $product["product_group_url"] . "”改为“" . ($param["product_group_url"] ?? "") . "”，";
 			}
-			$basedata["is_truename"] = $param["is_truename"];
+			$basedata["is_truename"] = ($param["is_truename"] ?? 0);
 			if ($basedata["is_truename"] != $product["is_truename"]) {
 				if (!empty($basedata["is_truename"])) {
 					if ($basedata["is_truename"] == 0) {
@@ -1665,7 +1662,7 @@ class ProductController extends AdminBaseController
 					}
 				}
 			}
-			$basedata["is_bind_phone"] = $param["is_bind_phone"];
+			$basedata["is_bind_phone"] = ($param["is_bind_phone"] ?? 0);
 			if ($basedata["is_bind_phone"] != $product["is_bind_phone"]) {
 				if (!empty($basedata["is_bind_phone"])) {
 					if ($basedata["is_bind_phone"] == 0) {
@@ -1683,12 +1680,12 @@ class ProductController extends AdminBaseController
 					$dec .= "库存控制由“启用”改为“禁用”，";
 				}
 			}
-			$basedata["qty"] = intval($param["qty"]);
+			$basedata["qty"] = intval(($param["qty"] ?? 0));
 			if ($basedata["qty"] != $product["qty"]) {
-				$dec .= "库存由“" . $product["qty"] . "”改为“" . $param["qty"] . "”，";
+				$dec .= "库存由“" . $product["qty"] . "”改为“" . ($param["qty"] ?? 0) . "”，";
 			}
-			$basedata["groupid"] = $param["groupid"];
-			if (empty($param["groupid"])) {
+			$basedata["groupid"] = ($param["groupid"] ?? 0);
+			if (empty(($param["groupid"] ?? 0))) {
 				if ($param["type"] == "dcim") {
 					$basedata["groupid"] = 2;
 				} else {
@@ -1699,11 +1696,6 @@ class ProductController extends AdminBaseController
 					}
 				}
 			}
-			try {
-				$this->setProToNav($param, $id);
-			} catch (\Throwable $e) {
-				return jsons(["status" => 400, "msg" => $e->getMessage()]);
-			}
 			$payArr = [];
 			$payArr["pay_type"] = $param["pay_type"];
 			$payArr["pay_hour_cycle"] = $param["pay_hour_cycle"] ?? 720;
@@ -1712,12 +1704,12 @@ class ProductController extends AdminBaseController
 			$payArr["pay_ontrial_cycle"] = $param["pay_ontrial_cycle"] ?? 0;
 			$payArr["pay_ontrial_num"] = $param["pay_ontrial_num"] ?? 1;
 			$payArr["pay_ontrial_condition"] = $param["pay_ontrial_condition"] ?? [];
-			$payArr["pay_ontrial_cycle_type"] = $param["pay_ontrial_cycle_type"] ?: "day";
-			if (!getEdition() && $param["pay_ontrial_num_rule"] >= 1) {
+			$payArr["pay_ontrial_cycle_type"] = ($param["pay_ontrial_cycle_type"] ?? "day") ?: "day";
+			if (!getEdition() && ($param["pay_ontrial_num_rule"] ?? 0) >= 1) {
 				return jsonrule(["status" => 400, "msg" => "试用数量计算规则专业版可用，免费版不可修改"]);
 			}
 			$payArr["pay_ontrial_num_rule"] = $param["pay_ontrial_num_rule"] ?? 0;
-			if (!getEdition() && $param["clientscount_rule"] >= 1) {
+			if (!getEdition() && ($param["clientscount_rule"] ?? 0) >= 1) {
 				return jsonrule(["status" => 400, "msg" => "商品数量计算规则专业版可用，免费版不可修改"]);
 			}
 			$payArr["clientscount_rule"] = $param["clientscount_rule"] ?? 0;
@@ -1726,7 +1718,7 @@ class ProductController extends AdminBaseController
 			$basedata["pay_method"] = $param["pay_method"] ?: "prepayment";
 			if ($basedata["pay_method"] != $product["pay_method"]) {
 				if (!empty($basedata["pay_method"])) {
-					if ($basedata["pay_method"] == 1) {
+					if ($basedata["pay_method"] === "prepayment") {
 						$dec .= "付款方式由“后付费”改为“预付费”，";
 					} else {
 						$dec .= "付款方式由“预付费”改为“后付费”，";
@@ -1744,10 +1736,15 @@ class ProductController extends AdminBaseController
 				}
 			}
 			if (!empty($basedata["pay_type"]) && $basedata["pay_type"] != $product["pay_type"]) {
-				$pay_type = json_decode($product["pay_type"], true);
+				$previousPayType = json_decode((string) $product["pay_type"], true);
+				$pay_type = (is_array($previousPayType) ? $previousPayType : []) + [
+					"pay_type" => "free", "pay_ontrial_status" => 0, "pay_hour_cycle" => 720,
+					"pay_day_cycle" => 30, "pay_ontrial_cycle" => 0, "pay_ontrial_condition" => [],
+				];
+				$pay_type["pay_ontrial_condition"] = array_filter((array) $pay_type["pay_ontrial_condition"], 'is_string');
 				if ($pay_type["pay_type"] != $payArr["pay_type"]) {
 					$arr = config("pay_type");
-					$dec .= "付款类型由“" . $arr[$pay_type["pay_type"]] . "”改为“" . $arr[$payArr["pay_type"]];
+					$dec .= "付款类型由“" . ($arr[$pay_type["pay_type"]] ?? $pay_type["pay_type"]) . "”改为“" . $arr[$payArr["pay_type"]] . "”，";
 				}
 				if ($pay_type["pay_ontrial_status"] != $payArr["pay_ontrial_status"]) {
 					if ($payArr["pay_ontrial_status"] == 1) {
@@ -1774,58 +1771,38 @@ class ProductController extends AdminBaseController
 					$dec .= "试用条件由“" . $pay_type_text . "”改为“" . $payArr_text . "”，";
 				}
 			}
-			$basedata["auto_setup"] = $param["auto_setup"] ?: "";
+			$basedata["auto_setup"] = ($param["auto_setup"] ?? "") ?: "";
 			if (!empty($basedata["auto_setup"]) && $basedata["auto_setup"] != $product["auto_setup"]) {
-				$dec .= "购买后动作设置由“" . $product["auto_setup"] . "”改为“" . $param["auto_setup"] . "”，";
+				$dec .= "购买后动作设置由“" . $product["auto_setup"] . "”改为“" . ($param["auto_setup"] ?? "") . "”，";
 			}
-			$basedata["server_type"] = $param["server_type"] ?: "";
+			$basedata["server_type"] = ($param["server_type"] ?? "") ?: "";
 			if (!empty($basedata["server_type"]) && $basedata["server_type"] != $product["server_type"]) {
-				$dec .= "服务器模块类型由“" . $product["server_type"] . "”改为“" . $param["server_type"] . "”，";
+				$dec .= "服务器模块类型由“" . $product["server_type"] . "”改为“" . ($param["server_type"] ?? "") . "”，";
 			}
-			$basedata["server_group"] = $param["server_group"];
+			$basedata["server_group"] = ($param["server_group"] ?? 0);
 			if (!empty($basedata["server_group"]) && $basedata["server_group"] != $product["server_group"]) {
 				$server_data = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", intval($basedata["server_group"]))->find();
 				$server_data1 = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", intval($product["server_group"]))->find();
-				$dec .= "服务器组由“" . $server_data["name"] . "”改为“" . $server_data1["name"] . "”，";
+				$dec .= "服务器组由“" . ($server_data1["name"] ?? $product["server_group"]) . "”改为“" . ($server_data["name"] ?? $basedata["server_group"]) . "”，";
 			}
-			$basedata["config_option1"] = $param["packageconfigoption"][1];
+			for ($option = 1; $option <= 24; $option++) {
+				$key = "config_option" . $option;
+				$basedata[$key] = $param["packageconfigoption"][$option] ?? $product[$key] ?? "";
+			}
 			if ($param["type"] == "dcim") {
 				$basedata["config_option1"] = $basedata["config_option1"] ?: "rent";
 			}
-			$basedata["config_option2"] = $param["packageconfigoption"][2];
-			$basedata["config_option3"] = $param["packageconfigoption"][3];
-			$basedata["config_option4"] = $param["packageconfigoption"][4];
-			$basedata["config_option5"] = $param["packageconfigoption"][5];
-			$basedata["config_option6"] = $param["packageconfigoption"][6];
-			$basedata["config_option7"] = $param["packageconfigoption"][7];
-			$basedata["config_option8"] = $param["packageconfigoption"][8];
-			$basedata["config_option9"] = $param["packageconfigoption"][9];
-			$basedata["config_option10"] = $param["packageconfigoption"][10];
-			$basedata["config_option11"] = $param["packageconfigoption"][11];
-			$basedata["config_option12"] = $param["packageconfigoption"][12];
-			$basedata["config_option13"] = $param["packageconfigoption"][13];
-			$basedata["config_option14"] = $param["packageconfigoption"][14];
-			$basedata["config_option15"] = $param["packageconfigoption"][15];
-			$basedata["config_option16"] = $param["packageconfigoption"][16];
-			$basedata["config_option17"] = $param["packageconfigoption"][17];
-			$basedata["config_option18"] = $param["packageconfigoption"][18];
-			$basedata["config_option19"] = $param["packageconfigoption"][19];
-			$basedata["config_option20"] = $param["packageconfigoption"][20];
-			$basedata["config_option21"] = $param["packageconfigoption"][21];
-			$basedata["config_option22"] = $param["packageconfigoption"][22];
-			$basedata["config_option23"] = $param["packageconfigoption"][23];
-			$basedata["config_option24"] = $param["packageconfigoption"][24];
-			$basedata["recurring_cycles"] = $param["recurring_cycles"];
+			$basedata["recurring_cycles"] = ($param["recurring_cycles"] ?? 0);
 			if (!empty($basedata["recurring_cycles"]) && $basedata["recurring_cycles"] != $product["recurring_cycles"]) {
-				$dec .= "循环周期由“" . $product["recurring_cycles"] . "”改为“" . $param["recurring_cycles"] . "”，";
+				$dec .= "循环周期由“" . $product["recurring_cycles"] . "”改为“" . ($param["recurring_cycles"] ?? 0) . "”，";
 			}
-			$basedata["auto_terminate_days"] = intval($param["auto_terminate_days"]);
+			$basedata["auto_terminate_days"] = intval(($param["auto_terminate_days"] ?? 0));
 			if (!empty($basedata["auto_terminate_days"]) && $basedata["auto_terminate_days"] != $product["auto_terminate_days"]) {
-				$dec .= "自动删除/固定周期由“" . $product["auto_terminate_days"] . "”改为“" . $param["auto_terminate_days"] . "”，";
+				$dec .= "自动删除/固定周期由“" . $product["auto_terminate_days"] . "”改为“" . ($param["auto_terminate_days"] ?? 0) . "”，";
 			}
-			$basedata["auto_terminate_email"] = intval($param["auto_terminate_email"]);
+			$basedata["auto_terminate_email"] = intval(($param["auto_terminate_email"] ?? 0));
 			if (!empty($basedata["auto_terminate_email"]) && $basedata["auto_terminate_email"] != $product["auto_terminate_email"]) {
-				$dec .= "自动终止邮件ID由“" . $product["auto_terminate_email"] . "”改为“" . $param["auto_terminate_email"] . "”，";
+				$dec .= "自动终止邮件ID由“" . $product["auto_terminate_email"] . "”改为“" . ($param["auto_terminate_email"] ?? 0) . "”，";
 			}
 			$basedata["config_options_upgrade"] = !empty($param["config_options_upgrade"]) ? 1 : 0;
 			if (!empty($basedata["config_options_upgrade"]) && $basedata["config_options_upgrade"] != $product["config_options_upgrade"]) {
@@ -1835,9 +1812,9 @@ class ProductController extends AdminBaseController
 					$dec .= "升级可配置选项由“开启”改为“关闭”，";
 				}
 			}
-			$basedata["upgrade_email"] = intval($param["upgrade_email"]);
+			$basedata["upgrade_email"] = intval(($param["upgrade_email"] ?? 0));
 			if (!empty($basedata["upgrade_email"]) && $basedata["upgrade_email"] != $product["upgrade_email"]) {
-				$dec .= "升级邮件由“" . $product["upgrade_email"] . "”改为“" . $param["upgrade_email"] . "”，";
+				$dec .= "升级邮件由“" . $product["upgrade_email"] . "”改为“" . ($param["upgrade_email"] ?? 0) . "”，";
 			}
 			$basedata["retired"] = !empty($param["retired"]) ? 1 : 0;
 			if (!empty($basedata["retired"]) && $basedata["retired"] != $product["retired"]) {
@@ -1874,13 +1851,13 @@ class ProductController extends AdminBaseController
 					$dec .= "商品取消停用由“隐藏”改为“显示”，";
 				}
 			}
-			$basedata["affiliate_pay_type"] = $param["affiliate_pay_type"] ?: "default";
+			$basedata["affiliate_pay_type"] = ($param["affiliate_pay_type"] ?? "default") ?: "default";
 			if (!empty($basedata["affiliate_pay_type"]) && $basedata["affiliate_pay_type"] != $product["affiliate_pay_type"]) {
-				$dec .= "自定义佣金设置由“" . $product["affiliate_pay_type"] . "”改为“" . $param["affiliate_pay_type"] . "”，";
+				$dec .= "自定义佣金设置由“" . $product["affiliate_pay_type"] . "”改为“" . ($param["affiliate_pay_type"] ?? "default") . "”，";
 			}
-			$basedata["affiliate_pay_amount"] = $param["affiliate_pay_amount"] ?: 0.0;
+			$basedata["affiliate_pay_amount"] = ($param["affiliate_pay_amount"] ?? 0) ?: 0.0;
 			if (!empty($basedata["affiliate_pay_amount"]) && $basedata["affiliate_pay_amount"] != $product["affiliate_pay_amount"]) {
-				$dec .= "金额百分比由“" . $product["affiliate_pay_amount"] . "”改为“" . $param["affiliate_pay_amount"] . "”，";
+				$dec .= "金额百分比由“" . $product["affiliate_pay_amount"] . "”改为“" . ($param["affiliate_pay_amount"] ?? 0) . "”，";
 			}
 			$basedata["affiliateonetime"] = !empty($param["affiliateonetime"]) ? 1 : 0;
 			if (!empty($basedata["affiliateonetime"]) && $basedata["affiliateonetime"] != $product["affiliateonetime"]) {
@@ -1915,24 +1892,24 @@ class ProductController extends AdminBaseController
 			}
 			$password["rule"] = $password_rule;
 			$basedata["password"] = json_encode($password);
-			$basedata["is_domain"] = $param["is_domain"] ? intval($param["is_domain"]) : 0;
+			$basedata["is_domain"] = ($param["is_domain"] ?? 0) ? intval(($param["is_domain"] ?? 0)) : 0;
 			if ($api_type != "zjmf_api") {
 				$basedata["upstream_version"] = 0;
 				$basedata["zjmf_api_id"] = 0;
 				$basedata["upstream_pid"] = 0;
 			}
 			if ($api_type == "manual") {
-				$basedata["upper_reaches_id"] = $param["upper_reaches_id"] ? intval($param["upper_reaches_id"]) : intval($param["server_group"]);
+				$basedata["upper_reaches_id"] = $param["upper_reaches_id"] ? intval($param["upper_reaches_id"]) : intval(($param["server_group"] ?? 0));
 			} else {
 				$basedata["upper_reaches_id"] = 0;
 			}
 			if ($api_type == "whmcs") {
-				$basedata["zjmf_api_id"] = intval($param["server_group"]);
+				$basedata["zjmf_api_id"] = intval(($param["server_group"] ?? 0));
 			}
 			$basedata["api_type"] = $api_type;
 			$basedata["location_version"] = $product["location_version"] + 1;
-			$pricingData = $param["currency"];
-			$zjmf_finance_api_id = intval($param["server_group"]);
+			$pricingData = $param["currency"] ?? [];
+			$zjmf_finance_api_id = intval(($param["server_group"] ?? 0));
 			if ($api_type == "zjmf_api") {
 				if (empty($zjmf_finance_api_id) || empty($param["upstream_pid"])) {
 					return jsonrule(["status" => 400, "msg" => lang("缺少接口ID或上游产品ID")]);
@@ -1942,44 +1919,47 @@ class ProductController extends AdminBaseController
 			$upstream_price_value = isset($param["upstream_price_value"]) ? floatval($param["upstream_price_value"]) : 120;
 			$basedata["upstream_price_value"] = $upstream_price_value;
 			if ($api_type == "zjmf_api") {
-				$sync_param = ["pid" => $id, "zjmf_finance_api_id" => $zjmf_finance_api_id, "upstream_pid" => $param["upstream_pid"], "page_type" => "edit_product", "upstream_price_type" => $upstream_price_type, "upstream_price_value" => $upstream_price_value];
-				\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update($basedata);
-				$res = (new \app\common\logic\Product())->syncProduct($sync_param);
-				\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update(["upstream_price_type" => $upstream_price_type]);
-				if ($res["status"] != 200) {
-					return jsonrule($res);
+				if (!in_array($upstream_price_type, ["percent", "custom"], true)) {
+					return jsonrule(["status" => 400, "msg" => lang("产品价格方案只能为百分比或自定义")]);
 				}
-				$pay_type_new = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->value("pay_type");
-				$pay_type_new = json_decode($pay_type_new, true);
-				$pay_type_new["clientscount_rule"] = intval($param["clientscount_rule"]);
-				$pay_type_new = json_encode($pay_type_new);
-				\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update(["name" => $param["name"] ?: "", "gid" => intval($param["gid"]), "description" => $param["description"] ?: "", "is_truename" => intval($param["is_truename"]), "is_bind_phone" => intval($param["is_bind_phone"]), "stock_control" => 0, "qty" => 0, "pay_type" => $pay_type_new, "upstream_pid" => intval($param["upstream_pid"])]);
-				if ($upstream_price_type == "custom") {
-					$res = getZjmfUpstreamProductsDetail($zjmf_finance_api_id, [$param["upstream_pid"]]);
-					$upstream_data = $res["data"]["detail"][$param["upstream_pid"]];
-					$upstream_product_pricings = $upstream_data["product_pricings"];
-					$product_pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("b.upstream_pid,c.code,a.currency")->leftJoin("products b", "a.relid = b.id")->leftJoin("currencies c", "a.currency = c.id")->where("a.type", "product")->where("a.relid", $id)->select()->toArray();
-					$billingcycles = config("price_type");
-					foreach ($upstream_product_pricings as $v) {
-						foreach ($product_pricings as $vv) {
-							if ($v["relid"] == $vv["upstream_pid"] && $v["code"] == $vv["code"]) {
-								foreach ($billingcycles as $billingcycle) {
-									if ($v[$billingcycle[0]] < 0) {
-										$pricingData[$vv["currency"]][$billingcycle[0]] = -1;
-										$pricingData[$vv["currency"]][$billingcycle[1]] = 0;
-									}
-								}
-							}
-						}
+				$sync_param = [
+					"pid" => $id, "zjmf_finance_api_id" => $zjmf_finance_api_id,
+					"upstream_pid" => intval($param["upstream_pid"]), "page_type" => "edit_product",
+					"upstream_price_type" => $upstream_price_type, "upstream_price_value" => $upstream_price_value,
+				];
+				if (!empty($param["rate"])) {
+					$sync_param["rate"] = $rate;
+				}
+				$productLogic = new \App\Services\Logic\Product();
+				$prepared = $productLogic->prepareAdminEditSync($product, $sync_param);
+				if ($prepared["status"] != 200) {
+					return jsonrule($prepared);
+				}
+				ThinkDbBridge::transaction(function () use ($id, $param, $product, $productLogic, $basedata, $upstream_price_type, $sync_param, $prepared, $pricingData) {
+					$this->saveEditNavigation($param, $id);
+					ThinkDbBridge::name("products")->where("id", $id)->update($basedata);
+					$result = $productLogic->applyAdminEditSync(array_replace($product, $basedata), $sync_param, $prepared);
+					if ($result["status"] != 200) {
+						throw new ProductEditException($result["msg"], (int) $result["status"]);
 					}
-					$pricing = new \app\common\logic\Pricing();
-					$pricing->save($id, "product", $pricingData);
-				}
+					$pay_type = json_decode((string) ThinkDbBridge::name("products")->where("id", $id)->value("pay_type"), true) ?? [];
+					$pay_type["clientscount_rule"] = intval($param["clientscount_rule"] ?? 0);
+					ThinkDbBridge::name("products")->where("id", $id)->update([
+						"name" => $basedata["name"], "gid" => $basedata["gid"], "description" => $basedata["description"],
+						"is_truename" => (int) $basedata["is_truename"], "is_bind_phone" => (int) $basedata["is_bind_phone"],
+						"stock_control" => 0, "qty" => 0, "pay_type" => json_encode($pay_type),
+						"upstream_pid" => $sync_param["upstream_pid"], "zjmf_api_id" => $sync_param["zjmf_finance_api_id"],
+						"upstream_price_type" => $upstream_price_type, "upstream_price_value" => $sync_param["upstream_price_value"],
+					]);
+					if ($upstream_price_type === "custom") {
+						$this->saveEditPrices($id, UpstreamProductPricing::limitCustomCycles($pricingData, $prepared["detail"]["product_pricings"], $prepared["upstreamCurrency"]));
+					}
+				});
 			} else {
-				\App\Support\ThinkDbBridge::startTrans();
-				try {
+				ThinkDbBridge::transaction(function () use ($id, $param, $basedata, $pricingData, $api_type, $auto_create_config_options, &$dec) {
+					$this->saveEditNavigation($param, $id);
 					foreach ($basedata as $k => $v) {
-						if ($v == null || $v == null) {
+						if ($v === null) {
 							$basedata[$k] = "";
 						}
 					}
@@ -1991,40 +1971,43 @@ class ProductController extends AdminBaseController
 							\App\Support\ThinkDbBridge::name("customfields")->insertGetId($add_field);
 						}
 					}
-					$pricing = new \app\common\logic\Pricing();
-					$pricing->save($id, "product", $pricingData);
+					$this->saveEditPrices($id, $pricingData);
 					$p = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->find();
-					$upgradepackages = $param["upgradepackages"];
-					$upgradepackagesArr = [];
-					\App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $id)->delete();
-					foreach ($upgradepackages as $key => $value) {
-						$upgradepackagesArr[$key]["product_id"] = $id;
-						$upgradepackagesArr[$key]["upgrade_product_id"] = $value;
+					if (array_key_exists("upgradepackages", $param)) {
+						$upgradepackages = $param["upgradepackages"];
+						$upgradepackagesArr = [];
+						\App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $id)->delete();
+						foreach ($upgradepackages as $key => $value) {
+							$upgradepackagesArr[$key]["product_id"] = $id;
+							$upgradepackagesArr[$key]["upgrade_product_id"] = $value;
+						}
+						\App\Support\ThinkDbBridge::name("product_upgrade_products")->insertAll($upgradepackagesArr);
 					}
-					\App\Support\ThinkDbBridge::name("product_upgrade_products")->insertAll($upgradepackagesArr);
 					if ($api_type != "zjmf_api") {
+						$param["customfieldname"] ??= [];
 						$custom = new \app\common\logic\Customfields();
 						$re = $custom->add($id, "product", $param);
 						$dec .= $re["dec"];
 						if ($re["status"] == "error") {
-							return jsonrule(["status" => 406, "msg" => $re["msg"]]);
+							throw new ProductEditException($re["msg"], 406);
 						}
 						$re = $custom->edit($id, "product", $param);
 						$dec .= $re["dec"];
 						if ($re["status"] == "error") {
-							return jsonrule(["status" => 406, "msg" => $re["msg"]]);
+							throw new ProductEditException($re["msg"], 406);
 						}
-						$configoptionlinks = $param["configoptionlinks"];
-						$configoptionlinksArr = [];
-						\App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->find();
-						\App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->delete();
-						foreach ($configoptionlinks as $key => $value) {
-							$configoptionlinksArr[$key]["gid"] = $value;
-							$configoptionlinksArr[$key]["pid"] = $id;
+						if (array_key_exists("configoptionlinks", $param)) {
+							$configoptionlinks = $param["configoptionlinks"];
+							$configoptionlinksArr = [];
+							\App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->delete();
+							foreach ($configoptionlinks as $key => $value) {
+								$configoptionlinksArr[$key]["gid"] = $value;
+								$configoptionlinksArr[$key]["pid"] = $id;
+							}
+							\App\Support\ThinkDbBridge::name("product_config_links")->insertAll($configoptionlinksArr);
 						}
-						\App\Support\ThinkDbBridge::name("product_config_links")->insertAll($configoptionlinksArr);
 						if ($auto_create_config_options == 1 && $param["type"] == "dcim") {
-							$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id,hostname,username,password,secure,port,accesshash")->where("gid", $param["server_group"])->where("server_type", "dcim")->find();
+							$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id,hostname,username,password,secure,port,accesshash")->where("gid", ($param["server_group"] ?? 0))->where("server_type", "dcim")->find();
 							$dcim = new \app\common\logic\Dcim();
 							$dcim->init($server_info);
 							$config_group_name = "裸金属-" . $param["name"];
@@ -2119,7 +2102,7 @@ class ProductController extends AdminBaseController
 							$config_group_id = \App\Support\ThinkDbBridge::name("product_config_groups")->insertGetId(["name" => $config_group_name, "description" => $config_group_name]);
 							\App\Support\ThinkDbBridge::name("product_config_links")->insert(["gid" => $config_group_id, "pid" => $id]);
 							$config_options = [["name" => "area|区域", "option_type" => 12, "hidden" => 0, "option" => [], "upgrade" => 0], ["name" => "os|操作系统", "option_type" => 5, "hidden" => 0, "option" => [], "upgrade" => 0], ["name" => "cpu|CPU", "option_type" => 6, "hidden" => 0, "upgrade" => 1, "option" => [["name" => "1|1核"], ["name" => "2|2核"], ["name" => "4|4核"], ["name" => "8|8核"], ["name" => "12|12核"], ["name" => "16|16核"], ["name" => "24|24核"], ["name" => "32|32核"]]], ["name" => "memory|内存", "option_type" => 8, "hidden" => 0, "upgrade" => 1, "option" => [["name" => "1024|1G", "monthly" => 1], ["name" => "2048|2G", "monthly" => 2], ["name" => "4096|4G", "monthly" => 4], ["name" => "6144|6G", "monthly" => 6], ["name" => "8192|8G", "monthly" => 8], ["name" => "12288|12G", "monthly" => 12], ["name" => "24576|24G", "monthly" => 24], ["name" => "32768|32G", "monthly" => 32], ["name" => "65536|64G", "monthly" => 64], ["name" => "131072|128G", "monthly" => 128]]], ["name" => "system_disk_size|系统盘", "option_type" => 13, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "lin:30,win:50|Lin30G,Win50G"]]], ["name" => "network_type|网络类型", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "vpc|VPC网络"], ["name" => "normal|经典网络"]]], ["name" => "bw|带宽", "option_type" => 11, "hidden" => 0, "qty_minimum" => 1, "qty_maximum" => 100, "upgrade" => 1, "option" => [["name" => "带宽", "qty_minimum" => 1, "qty_maximum" => 100, "monthly" => 1]]], ["name" => "in_bw|流入带宽", "option_type" => 10, "hidden" => 1, "upgrade" => 1, "option" => [["name" => "100|100Mbps"]]], ["name" => "ip_num|IP数量", "option_type" => 4, "hidden" => 0, "qty_minimum" => 1, "qty_maximum" => 20, "upgrade" => 1, "option" => [["name" => "IP数量", "qty_minimum" => 1, "qty_maximum" => 20]]], ["name" => "data_disk_size|数据盘", "option_type" => 14, "hidden" => 0, "qty_minimum" => 0, "qty_maximum" => 1000, "upgrade" => 0, "option" => [["name" => "数据盘", "qty_minimum" => 0, "qty_maximum" => 1000, "monthly" => 1]]], ["name" => "snap_num|快照数量", "option_type" => 1, "hidden" => 1, "upgrade" => 1, "option" => [["name" => "2|2个"]]], ["name" => "backup_num|备份数量", "option_type" => 1, "hidden" => 1, "upgrade" => 1, "option" => [["name" => "2|2个"]]], ["name" => "nat_acl_limit|NAT转发", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "-1|不支持"], ["name" => "0|不限制"], ["name" => "10|10个"]]], ["name" => "nat_web_limit|共享建站", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "-1|不支持"], ["name" => "0|不限制"], ["name" => "10|10个"]]], ["name" => "system_disk_io_limit|系统盘性能", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "0,0,0,0|不限制性能"], ["name" => "500,500,2000,2000|500持续2000IOPS"]]], ["name" => "data_disk_io_limit|数据盘性能", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "0,0,0,0|不限制性能"], ["name" => "500,500,2000,2000|500持续2000IOPS"]]], ["name" => "traffic_bill_type|流量计费方式", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "month|自然月"], ["name" => "last_30days|订购日至下月"]]]];
-							$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id")->where("gid", $param["server_group"])->where("server_type", "dcimcloud")->find();
+							$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id")->where("gid", ($param["server_group"] ?? 0))->where("server_type", "dcimcloud")->find();
 							$dcimcloud = new \app\common\logic\DcimCloud();
 							$dcimcloud->setUrl($server_info["id"]);
 							$config_options[0]["option"] = $dcimcloud->getArea();
@@ -2188,64 +2171,64 @@ class ProductController extends AdminBaseController
 							\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update(["auto_create_config_options" => 1]);
 						}
 					}
-					if (empty($this->request->afpid)) {
-						$param = $this->request->param();
-						$data["pid"] = isset($param["id"]) ? floatval($param["id"]) : 0;
+					$affiliate = $this->findEditAffiliateSettings($id, $param);
+					$data = [];
+					if ($affiliate === null) {
+						$data["pid"] = $id;
 						$data["affiliate_enabled"] = isset($param["affiliate_enabled"]) ? floatval($param["affiliate_enabled"]) : 0;
-						$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval($param["affiliate_bates"]) : 0;
-						$data["affiliate_type"] = isset($param["affiliate_type"]) ? intval($param["affiliate_type"]) : 0;
-						$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval($param["affiliate_is_reorder"]) : 0;
-						$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? intval($param["affiliate_reorder"]) : 0;
-						$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? intval($param["affiliate_reorder_type"]) : 0;
-						$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? intval($param["affiliate_is_renew"]) : 0;
-						$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? intval($param["affiliate_renew"]) : 0;
-						$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? intval($param["affiliate_renew_type"]) : 0;
+						$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval(($param["affiliate_bates"] ?? 0)) : 0;
+						$data["affiliate_type"] = isset($param["affiliate_type"]) ? intval(($param["affiliate_type"] ?? 0)) : 0;
+						$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval(($param["affiliate_is_reorder"] ?? 0)) : 0;
+						$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? round((float) ($param["affiliate_reorder"] ?? 0), 2) : 0;
+						$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? intval(($param["affiliate_reorder_type"] ?? 0)) : 0;
+						$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? intval(($param["affiliate_is_renew"] ?? 0)) : 0;
+						$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? round((float) ($param["affiliate_renew"] ?? 0), 2) : 0;
+						$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? intval(($param["affiliate_renew_type"] ?? 0)) : 0;
 						$data["create_time"] = time();
 						$res = \App\Support\ThinkDbBridge::name("affiliates_products_setting")->insertGetId($data);
 						active_log(sprintf($this->lang["Aff_admin_productaffiAdd"], $p["name"], $res));
-					} else {
-						$spg = \App\Support\ThinkDbBridge::name("affiliates_products_setting")->where("id", $this->request->afpid)->find();
-						$param = $this->request->param();
+					} elseif (array_key_exists("affiliate_enabled", $param)) {
+						$spg = $affiliate;
 						$data["affiliate_enabled"] = isset($param["affiliate_enabled"]) ? floatval($param["affiliate_enabled"]) : 0;
 						if ($data["affiliate_enabled"] == 1) {
-							$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval($param["affiliate_bates"]) : 0;
-							$data["affiliate_type"] = isset($param["affiliate_type"]) ? intval($param["affiliate_type"]) : 0;
-							$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval($param["affiliate_is_reorder"]) : 0;
-							$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? intval($param["affiliate_reorder"]) : 0;
-							$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? intval($param["affiliate_reorder_type"]) : 0;
-							$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? intval($param["affiliate_is_renew"]) : 0;
-							$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? intval($param["affiliate_renew"]) : 0;
-							$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? intval($param["affiliate_renew_type"]) : 0;
-							$desc = "";
-							if ($spg["affiliate_bates"] != $param["affiliate_bates"]) {
-								$desc .= " 产品推介计划比例" . $spg["affiliate_bates"] . "改为" . $param["affiliate_bates"];
+							$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval(($param["affiliate_bates"] ?? 0)) : 0;
+							$data["affiliate_type"] = isset($param["affiliate_type"]) ? intval(($param["affiliate_type"] ?? 0)) : 0;
+							$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval(($param["affiliate_is_reorder"] ?? 0)) : 0;
+							$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? round((float) ($param["affiliate_reorder"] ?? 0), 2) : 0;
+							$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? intval(($param["affiliate_reorder_type"] ?? 0)) : 0;
+							$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? intval(($param["affiliate_is_renew"] ?? 0)) : 0;
+							$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? round((float) ($param["affiliate_renew"] ?? 0), 2) : 0;
+							$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? intval(($param["affiliate_renew_type"] ?? 0)) : 0;
+							$previousDescription = $dec;
+							if ($spg["affiliate_bates"] != ($param["affiliate_bates"] ?? 0)) {
+								$dec .= " 产品推介计划比例" . $spg["affiliate_bates"] . "改为" . ($param["affiliate_bates"] ?? 0);
 							}
-							if ($spg["affiliate_type"] != $param["affiliate_type"]) {
+							if ($spg["affiliate_type"] != ($param["affiliate_type"] ?? 0)) {
 								if ($spg["affiliate_type"] == 1) {
 									$dec .= "产品比例类型由“百分比”改为“金额”，";
 								} else {
 									$dec .= "产品比例类型由“金额”改为“百分比”，";
 								}
 							}
-							if ($spg["affiliate_is_reorder"] != $param["affiliate_is_reorder"]) {
+							if ($spg["affiliate_is_reorder"] != ($param["affiliate_is_reorder"] ?? 0)) {
 								if ($spg["affiliate_is_reorder"] == 1) {
 									$dec .= "产品二次订购由“关闭”改为“开启”，";
 								} else {
 									$dec .= "产品二次订购由“开启”改为“关闭”，";
 								}
 							}
-							if ($spg["affiliate_reorder"] != $param["affiliate_reorder"]) {
-								$desc .= "二次订购比例由“" . $spg["affiliate_reorder"] . "”改为“" . $param["affiliate_reorder"] . "”，";
+							if ($spg["affiliate_reorder"] != ($param["affiliate_reorder"] ?? 0)) {
+								$dec .= "二次订购比例由“" . $spg["affiliate_reorder"] . "”改为“" . ($param["affiliate_reorder"] ?? 0) . "”，";
 							}
-							if ($spg["affiliate_is_renew"] != $param["affiliate_is_renew"]) {
+							if ($spg["affiliate_is_renew"] != ($param["affiliate_is_renew"] ?? 0)) {
 								if ($spg["affiliate_is_renew"] == 1) {
 									$dec .= " 产品续费由“关闭”改为“开启”，";
 								} else {
 									$dec .= " 产品续费由“开启”改为“关闭”，";
 								}
 							}
-							if ($spg["affiliate_renew"] != $param["affiliate_renew"]) {
-								$desc .= "续费比例由“" . $spg["affiliate_renew"] . "”改为“" . $param["affiliate_renew"] . "”，";
+							if ($spg["affiliate_renew"] != ($param["affiliate_renew"] ?? 0)) {
+								$dec .= "续费比例由“" . $spg["affiliate_renew"] . "”改为“" . ($param["affiliate_renew"] ?? 0) . "”，";
 							}
 						}
 						if ($spg["affiliate_enabled"] != $param["affiliate_enabled"]) {
@@ -2265,32 +2248,43 @@ class ProductController extends AdminBaseController
 								$dec .= " 产品推介计划由“" . $str . "”改为“关闭”，";
 							}
 						}
-						\App\Support\ThinkDbBridge::name("affiliates_products_setting")->where("id", $this->request->afpid)->update($data);
-						if (empty($desc)) {
+						\App\Support\ThinkDbBridge::name("affiliates_products_setting")->where("id", $affiliate["id"])->where("pid", $id)->update($data);
+						if ($dec === $previousDescription && $dec === "") {
 							$dec .= "什么都没修改";
 						}
 					}
-					\App\Support\ThinkDbBridge::commit();
-				} catch (\Exception $e) {
-					\App\Support\ThinkDbBridge::rollback();
-					return jsonrule(["status" => 406, "msg" => lang("UPDATE FAIL")]);
-				}
+				});
 			}
 			if (empty($dec)) {
 				$dec .= "什么都没修改";
 			}
-			active_log(sprintf($this->lang["Product_admin_edit"], $id, $dec));
-			unset($dec);
-			hook("product_edit", ["pid" => $id]);
-			(new \app\common\logic\Product())->updateCache([$id]);
+			$this->afterProductEdit($id, $dec);
 			return jsonrule(["status" => 200, "msg" => lang("EDIT SUCCESS")]);
+		} catch (ProductEditException $e) {
+			return $this->productEditError($e);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 406, "msg" => lang("UPDATE FAIL")]);
 		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 	}
 	public function editResProduct(\think\Request $request)
 	{
+		try {
+			return $this->saveResourceProduct($request);
+		} catch (ProductEditException $e) {
+			return $this->productEditError($e, true);
+		} catch (\Exception $e) {
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
+		}
+	}
+
+	private function saveResourceProduct(\think\Request $request)
+	{
 		$validate = new \app\admin\validate\ProductsValidate();
-		$param = $request->param();
+		$param = $this->editProductInput($request);
 		if (empty($param["pay_type"])) {
 			return jsonrule(["status" => 406, "msg" => lang("THERE_MUST_BE_A_VALID_PERIOD")]);
 		}
@@ -2300,7 +2294,7 @@ class ProductController extends AdminBaseController
 		if (empty($param["host_show"]) && isset($param["host_rule_len_num"])) {
 			unset($param["host_rule_len_num"]);
 		}
-		$result = $validate->check($param);
+		$result = $validate->check($param) && $validate->checkEditFields($param);
 		if (!$result) {
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
@@ -2310,19 +2304,15 @@ class ProductController extends AdminBaseController
 		if (empty($product)) {
 			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
 		}
-		$rate = $param["rate"] ? floatval($param["rate"]) : $product["rate"];
-		$api_type = isset($param["api_type"]) ? $param["api_type"] : "";
-		if (empty($api_type)) {
-			return jsonrule(["status" => 400, "msg" => lang("接口类型非空")]);
-		}
-		if (!in_array($api_type, array_column(config("allow_api_type"), "name"))) {
-			return jsonrule(["status" => 400, "msg" => lang("接口类型错误")]);
-		}
-		if ($api_type != "zjmf_api") {
-			$auto_create_config_options = 0;
+		$rate = !empty($param["rate"]) ? (float) $param["rate"] : (float) ($product["rate"] ?? 0);
+		$supplier = ProductEditSupplier::resolve($param, true);
+		$api_type = $supplier["api_type"];
+		$param["upper_reaches_id"] = $supplier["upper_reaches_id"];
+		$auto_create_config_options = 0;
+		if ($supplier["check_local_server"]) {
 			if ($product["auto_create_config_options"] == 0 && $param["type"] == "dcim") {
-				if (!empty($param["server_group"])) {
-					$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $param["server_group"])->where("system_type", "dcim")->find();
+				if (!empty(($param["server_group"] ?? 0))) {
+					$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", ($param["server_group"] ?? 0))->where("system_type", "dcim")->find();
 					if (empty($server_group)) {
 						$result["status"] = 406;
 						$result["msg"] = "产品类型和服务器不一致";
@@ -2333,8 +2323,8 @@ class ProductController extends AdminBaseController
 					}
 				}
 			} elseif ($product["auto_create_config_options"] == 0 && $param["type"] == "dcimcloud") {
-				if (!empty($param["server_group"])) {
-					$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $param["server_group"])->where("system_type", "dcimcloud")->find();
+				if (!empty(($param["server_group"] ?? 0))) {
+					$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", ($param["server_group"] ?? 0))->where("system_type", "dcimcloud")->find();
 					if (empty($server_group)) {
 						$result["status"] = 406;
 						$result["msg"] = "产品类型和服务器不一致";
@@ -2345,26 +2335,12 @@ class ProductController extends AdminBaseController
 					}
 				}
 			} elseif ($product["auto_create_config_options"] == 0 && $param["type"] == "cloud") {
-				if (!empty($param["server_group"])) {
-					$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $param["server_group"])->find();
+				if (!empty(($param["server_group"] ?? 0))) {
+					$server_group = \App\Support\ThinkDbBridge::name("server_groups")->where("id", ($param["server_group"] ?? 0))->find();
 					if ($server_group["type"] == "nokvm") {
 						$auto_create_config_options = 2;
 					}
 				}
-			}
-		}
-		if ($api_type == "zjmf_api") {
-			$combine_id = $param["server_group"];
-			$combine = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $combine_id)->find();
-			if ($combine["type"] == "manual") {
-				$api_type = "manual";
-				$param["upper_reaches_id"] = $param["server_group"];
-			}
-		}
-		if ($param["upper_reaches_id"] > 0) {
-			$upper_reaches = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("type", "manual")->where("id", \intval($param["upper_reaches_id"]))->find();
-			if (empty($upper_reaches)) {
-				return jsonrule(["status" => 400, "msg" => lang("供应商不存在")]);
 			}
 		}
 		$dec = "";
@@ -2381,28 +2357,28 @@ class ProductController extends AdminBaseController
 		if (!empty($basedata["name"]) && $basedata["name"] != $product["name"]) {
 			$dec .= "产品名由“" . $product["name"] . "”改为“" . $param["name"] . "”，";
 		}
-		$basedata["description"] = $param["description"];
+		$basedata["description"] = ($param["description"] ?? "");
 		if (!empty($basedata["description"]) && $basedata["description"] != $product["description"]) {
-			$dec .= "产品描述由“" . $product["description"] . "”改为“" . $param["description"] . "”，";
+			$dec .= "产品描述由“" . $product["description"] . "”改为“" . ($param["description"] ?? "") . "”，";
 		}
-		$basedata["welcome_email"] = $param["welcome_email"];
+		$basedata["welcome_email"] = ($param["welcome_email"] ?? 0);
 		if (!empty($basedata["welcome_email"]) && $basedata["welcome_email"] != $product["welcome_email"]) {
-			$dec .= "产品开通邮箱由“" . $product["welcome_email"] . "”改为“" . $param["welcome_email"] . "”，";
+			$dec .= "产品开通邮箱由“" . $product["welcome_email"] . "”改为“" . ($param["welcome_email"] ?? 0) . "”，";
 		}
-		$basedata["clientscount"] = $param["clientscount"];
+		$basedata["clientscount"] = ($param["clientscount"] ?? 0);
 		if (!empty($basedata["clientscount"]) && $basedata["clientscount"] != $product["clientscount"]) {
-			$dec .= "单个客户购买此产品的数量由“" . $product["clientscount"] . "”改为“" . $param["clientscount"] . "”，";
+			$dec .= "单个客户购买此产品的数量由“" . $product["clientscount"] . "”改为“" . ($param["clientscount"] ?? 0) . "”，";
 		}
-		$basedata["product_shopping_url"] = $param["product_shopping_url"] ?: request()->domain() . "/cart?action=configureproduct&pid=" . $id;
+		$basedata["product_shopping_url"] = ($param["product_shopping_url"] ?? $product["product_shopping_url"]) ?: request()->domain() . "/cart?action=configureproduct&pid=" . $id;
 		if (!empty($basedata["product_shopping_url"]) && $basedata["product_shopping_url"] != $product["product_shopping_url"]) {
-			$dec .= "快速订购连接由“" . $product["product_shopping_url"] . "”改为“" . $param["product_shopping_url"] . "”，";
+			$dec .= "快速订购连接由“" . $product["product_shopping_url"] . "”改为“" . ($param["product_shopping_url"] ?? "") . "”，";
 		}
 		$first_gid = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $basedata["gid"])->value("gid");
-		$basedata["product_group_url"] = $param["product_group_url"] ?: request()->domain() . "/cart?gid=" . $basedata["gid"] . "&fid=" . $first_gid;
+		$basedata["product_group_url"] = ($param["product_group_url"] ?? $product["product_group_url"]) ?: request()->domain() . "/cart?gid=" . $basedata["gid"] . "&fid=" . $first_gid;
 		if (!empty($basedata["product_group_url"]) && $basedata["product_group_url"] != $product["product_group_url"]) {
-			$dec .= "产品组连接由“" . $product["product_group_url"] . "”改为“" . $param["product_group_url"] . "”，";
+			$dec .= "产品组连接由“" . $product["product_group_url"] . "”改为“" . ($param["product_group_url"] ?? "") . "”，";
 		}
-		$basedata["is_truename"] = $param["is_truename"];
+		$basedata["is_truename"] = ($param["is_truename"] ?? 0);
 		if ($basedata["is_truename"] != $product["is_truename"]) {
 			if (!empty($basedata["is_truename"])) {
 				if ($basedata["is_truename"] == 0) {
@@ -2412,7 +2388,7 @@ class ProductController extends AdminBaseController
 				}
 			}
 		}
-		$basedata["is_bind_phone"] = $param["is_bind_phone"];
+		$basedata["is_bind_phone"] = ($param["is_bind_phone"] ?? 0);
 		if ($basedata["is_bind_phone"] != $product["is_bind_phone"]) {
 			if (!empty($basedata["is_bind_phone"])) {
 				if ($basedata["is_bind_phone"] == 0) {
@@ -2430,12 +2406,12 @@ class ProductController extends AdminBaseController
 				$dec .= "库存控制由“启用”改为“禁用”，";
 			}
 		}
-		$basedata["qty"] = intval($param["qty"]);
-		if (!empty($basedata["qty"]) && $basedata["qty"] != $product["qty"]) {
-			$dec .= "库存由“" . $product["qty"] . "”改为“" . $param["qty"] . "”，";
+		$basedata["qty"] = intval(($param["qty"] ?? 0));
+		if ($basedata["qty"] != $product["qty"]) {
+			$dec .= "库存由“" . $product["qty"] . "”改为“" . ($param["qty"] ?? 0) . "”，";
 		}
-		$basedata["groupid"] = $param["groupid"];
-		if (empty($param["groupid"])) {
+		$basedata["groupid"] = ($param["groupid"] ?? 0);
+		if (empty(($param["groupid"] ?? 0))) {
 			if ($param["type"] == "dcim") {
 				$basedata["groupid"] = 2;
 			} else {
@@ -2446,11 +2422,6 @@ class ProductController extends AdminBaseController
 				}
 			}
 		}
-		try {
-			$this->setProToNav($param, $id);
-		} catch (\Throwable $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-		}
 		$payArr = [];
 		$payArr["pay_type"] = $param["pay_type"];
 		$payArr["pay_hour_cycle"] = $param["pay_hour_cycle"] ?? 720;
@@ -2459,12 +2430,12 @@ class ProductController extends AdminBaseController
 		$payArr["pay_ontrial_cycle"] = $param["pay_ontrial_cycle"] ?? 0;
 		$payArr["pay_ontrial_num"] = $param["pay_ontrial_num"] ?? 1;
 		$payArr["pay_ontrial_condition"] = $param["pay_ontrial_condition"] ?? [];
-		$payArr["pay_ontrial_cycle_type"] = $param["pay_ontrial_cycle_type"] ?: "day";
-		if (!getEdition() && $param["pay_ontrial_num_rule"] >= 1) {
+		$payArr["pay_ontrial_cycle_type"] = ($param["pay_ontrial_cycle_type"] ?? "day") ?: "day";
+		if (!getEdition() && ($param["pay_ontrial_num_rule"] ?? 0) >= 1) {
 			return jsonrule(["status" => 400, "msg" => "试用数量计算规则专业版可用，免费版不可修改"]);
 		}
 		$payArr["pay_ontrial_num_rule"] = $param["pay_ontrial_num_rule"] ?? 0;
-		if (!getEdition() && $param["clientscount_rule"] >= 1) {
+		if (!getEdition() && ($param["clientscount_rule"] ?? 0) >= 1) {
 			return jsonrule(["status" => 400, "msg" => "商品数量计算规则专业版可用，免费版不可修改"]);
 		}
 		$payArr["clientscount_rule"] = $param["clientscount_rule"] ?? 0;
@@ -2473,7 +2444,7 @@ class ProductController extends AdminBaseController
 		$basedata["pay_method"] = $param["pay_method"] ?: "prepayment";
 		if ($basedata["pay_method"] != $product["pay_method"]) {
 			if (!empty($basedata["pay_method"])) {
-				if ($basedata["pay_method"] == 1) {
+				if ($basedata["pay_method"] === "prepayment") {
 					$dec .= "付款方式由“后付费”改为“预付费”，";
 				} else {
 					$dec .= "付款方式由“预付费”改为“后付费”，";
@@ -2491,10 +2462,15 @@ class ProductController extends AdminBaseController
 			}
 		}
 		if (!empty($basedata["pay_type"]) && $basedata["pay_type"] != $product["pay_type"]) {
-			$pay_type = json_decode($product["pay_type"], true);
+			$previousPayType = json_decode((string) $product["pay_type"], true);
+			$pay_type = (is_array($previousPayType) ? $previousPayType : []) + [
+				"pay_type" => "free", "pay_ontrial_status" => 0, "pay_hour_cycle" => 720,
+				"pay_day_cycle" => 30, "pay_ontrial_cycle" => 0, "pay_ontrial_condition" => [],
+			];
+			$pay_type["pay_ontrial_condition"] = array_filter((array) $pay_type["pay_ontrial_condition"], 'is_string');
 			if ($pay_type["pay_type"] != $payArr["pay_type"]) {
 				$arr = config("pay_type");
-				$dec .= "付款类型由“" . $arr[$pay_type["pay_type"]] . "”改为“" . $arr[$payArr["pay_type"]];
+				$dec .= "付款类型由“" . ($arr[$pay_type["pay_type"]] ?? $pay_type["pay_type"]) . "”改为“" . $arr[$payArr["pay_type"]] . "”，";
 			}
 			if ($pay_type["pay_ontrial_status"] != $payArr["pay_ontrial_status"]) {
 				if ($payArr["pay_ontrial_status"] == 1) {
@@ -2521,58 +2497,38 @@ class ProductController extends AdminBaseController
 				$dec .= "试用条件由“" . $pay_type_text . "”改为“" . $payArr_text . "”，";
 			}
 		}
-		$basedata["auto_setup"] = $param["auto_setup"] ?: "";
+		$basedata["auto_setup"] = ($param["auto_setup"] ?? "") ?: "";
 		if (!empty($basedata["auto_setup"]) && $basedata["auto_setup"] != $product["auto_setup"]) {
-			$dec .= "购买后动作设置由“" . $product["auto_setup"] . "”改为“" . $param["auto_setup"] . "”，";
+			$dec .= "购买后动作设置由“" . $product["auto_setup"] . "”改为“" . ($param["auto_setup"] ?? "") . "”，";
 		}
-		$basedata["server_type"] = $param["server_type"] ?: "";
+		$basedata["server_type"] = ($param["server_type"] ?? "") ?: "";
 		if (!empty($basedata["server_type"]) && $basedata["server_type"] != $product["server_type"]) {
-			$dec .= "服务器模块类型由“" . $product["server_type"] . "”改为“" . $param["server_type"] . "”，";
+			$dec .= "服务器模块类型由“" . $product["server_type"] . "”改为“" . ($param["server_type"] ?? "") . "”，";
 		}
-		$basedata["server_group"] = $param["server_group"];
+		$basedata["server_group"] = ($param["server_group"] ?? 0);
 		if (!empty($basedata["server_group"]) && $basedata["server_group"] != $product["server_group"]) {
 			$server_data = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", intval($basedata["server_group"]))->find();
 			$server_data1 = \App\Support\ThinkDbBridge::name("server_groups")->field("name")->where("id", intval($product["server_group"]))->find();
-			$dec .= "服务器组由“" . $server_data["name"] . "”改为“" . $server_data1["name"] . "”，";
+			$dec .= "服务器组由“" . ($server_data1["name"] ?? $product["server_group"]) . "”改为“" . ($server_data["name"] ?? $basedata["server_group"]) . "”，";
 		}
-		$basedata["config_option1"] = $param["packageconfigoption"][1];
+		for ($option = 1; $option <= 24; $option++) {
+			$key = "config_option" . $option;
+			$basedata[$key] = $param["packageconfigoption"][$option] ?? $product[$key] ?? "";
+		}
 		if ($param["type"] == "dcim") {
 			$basedata["config_option1"] = $basedata["config_option1"] ?: "rent";
 		}
-		$basedata["config_option2"] = $param["packageconfigoption"][2];
-		$basedata["config_option3"] = $param["packageconfigoption"][3];
-		$basedata["config_option4"] = $param["packageconfigoption"][4];
-		$basedata["config_option5"] = $param["packageconfigoption"][5];
-		$basedata["config_option6"] = $param["packageconfigoption"][6];
-		$basedata["config_option7"] = $param["packageconfigoption"][7];
-		$basedata["config_option8"] = $param["packageconfigoption"][8];
-		$basedata["config_option9"] = $param["packageconfigoption"][9];
-		$basedata["config_option10"] = $param["packageconfigoption"][10];
-		$basedata["config_option11"] = $param["packageconfigoption"][11];
-		$basedata["config_option12"] = $param["packageconfigoption"][12];
-		$basedata["config_option13"] = $param["packageconfigoption"][13];
-		$basedata["config_option14"] = $param["packageconfigoption"][14];
-		$basedata["config_option15"] = $param["packageconfigoption"][15];
-		$basedata["config_option16"] = $param["packageconfigoption"][16];
-		$basedata["config_option17"] = $param["packageconfigoption"][17];
-		$basedata["config_option18"] = $param["packageconfigoption"][18];
-		$basedata["config_option19"] = $param["packageconfigoption"][19];
-		$basedata["config_option20"] = $param["packageconfigoption"][20];
-		$basedata["config_option21"] = $param["packageconfigoption"][21];
-		$basedata["config_option22"] = $param["packageconfigoption"][22];
-		$basedata["config_option23"] = $param["packageconfigoption"][23];
-		$basedata["config_option24"] = $param["packageconfigoption"][24];
-		$basedata["recurring_cycles"] = $param["recurring_cycles"];
+		$basedata["recurring_cycles"] = ($param["recurring_cycles"] ?? 0);
 		if (!empty($basedata["recurring_cycles"]) && $basedata["recurring_cycles"] != $product["recurring_cycles"]) {
-			$dec .= "循环周期由“" . $product["recurring_cycles"] . "”改为“" . $param["recurring_cycles"] . "”，";
+			$dec .= "循环周期由“" . $product["recurring_cycles"] . "”改为“" . ($param["recurring_cycles"] ?? 0) . "”，";
 		}
-		$basedata["auto_terminate_days"] = intval($param["auto_terminate_days"]);
+		$basedata["auto_terminate_days"] = intval(($param["auto_terminate_days"] ?? 0));
 		if (!empty($basedata["auto_terminate_days"]) && $basedata["auto_terminate_days"] != $product["auto_terminate_days"]) {
-			$dec .= "自动删除/固定周期由“" . $product["auto_terminate_days"] . "”改为“" . $param["auto_terminate_days"] . "”，";
+			$dec .= "自动删除/固定周期由“" . $product["auto_terminate_days"] . "”改为“" . ($param["auto_terminate_days"] ?? 0) . "”，";
 		}
-		$basedata["auto_terminate_email"] = intval($param["auto_terminate_email"]);
+		$basedata["auto_terminate_email"] = intval(($param["auto_terminate_email"] ?? 0));
 		if (!empty($basedata["auto_terminate_email"]) && $basedata["auto_terminate_email"] != $product["auto_terminate_email"]) {
-			$dec .= "自动终止邮件ID由“" . $product["auto_terminate_email"] . "”改为“" . $param["auto_terminate_email"] . "”，";
+			$dec .= "自动终止邮件ID由“" . $product["auto_terminate_email"] . "”改为“" . ($param["auto_terminate_email"] ?? 0) . "”，";
 		}
 		$basedata["config_options_upgrade"] = !empty($param["config_options_upgrade"]) ? 1 : 0;
 		if (!empty($basedata["config_options_upgrade"]) && $basedata["config_options_upgrade"] != $product["config_options_upgrade"]) {
@@ -2582,9 +2538,9 @@ class ProductController extends AdminBaseController
 				$dec .= "升级可配置选项由“开启”改为“关闭”，";
 			}
 		}
-		$basedata["upgrade_email"] = intval($param["upgrade_email"]);
+		$basedata["upgrade_email"] = intval(($param["upgrade_email"] ?? 0));
 		if (!empty($basedata["upgrade_email"]) && $basedata["upgrade_email"] != $product["upgrade_email"]) {
-			$dec .= "升级邮件由“" . $product["upgrade_email"] . "”改为“" . $param["upgrade_email"] . "”，";
+			$dec .= "升级邮件由“" . $product["upgrade_email"] . "”改为“" . ($param["upgrade_email"] ?? 0) . "”，";
 		}
 		$basedata["retired"] = !empty($param["retired"]) ? 1 : 0;
 		if (!empty($basedata["retired"]) && $basedata["retired"] != $product["retired"]) {
@@ -2621,13 +2577,13 @@ class ProductController extends AdminBaseController
 				$dec .= "商品取消停用由“隐藏”改为“显示”，";
 			}
 		}
-		$basedata["affiliate_pay_type"] = $param["affiliate_pay_type"] ?: "default";
+		$basedata["affiliate_pay_type"] = ($param["affiliate_pay_type"] ?? "default") ?: "default";
 		if (!empty($basedata["affiliate_pay_type"]) && $basedata["affiliate_pay_type"] != $product["affiliate_pay_type"]) {
-			$dec .= "自定义佣金设置由“" . $product["affiliate_pay_type"] . "”改为“" . $param["affiliate_pay_type"] . "”，";
+			$dec .= "自定义佣金设置由“" . $product["affiliate_pay_type"] . "”改为“" . ($param["affiliate_pay_type"] ?? "default") . "”，";
 		}
-		$basedata["affiliate_pay_amount"] = $param["affiliate_pay_amount"] ?: 0.0;
+		$basedata["affiliate_pay_amount"] = ($param["affiliate_pay_amount"] ?? 0) ?: 0.0;
 		if (!empty($basedata["affiliate_pay_amount"]) && $basedata["affiliate_pay_amount"] != $product["affiliate_pay_amount"]) {
-			$dec .= "金额百分比由“" . $product["affiliate_pay_amount"] . "”改为“" . $param["affiliate_pay_amount"] . "”，";
+			$dec .= "金额百分比由“" . $product["affiliate_pay_amount"] . "”改为“" . ($param["affiliate_pay_amount"] ?? 0) . "”，";
 		}
 		$basedata["affiliateonetime"] = !empty($param["affiliateonetime"]) ? 1 : 0;
 		if (!empty($basedata["affiliateonetime"]) && $basedata["affiliateonetime"] != $product["affiliateonetime"]) {
@@ -2662,7 +2618,7 @@ class ProductController extends AdminBaseController
 		}
 		$password["rule"] = $password_rule;
 		$basedata["password"] = json_encode($password);
-		$basedata["is_domain"] = $param["is_domain"] ? intval($param["is_domain"]) : 0;
+		$basedata["is_domain"] = ($param["is_domain"] ?? 0) ? intval(($param["is_domain"] ?? 0)) : 0;
 		if ($api_type != "zjmf_api") {
 			$basedata["upstream_version"] = 0;
 			$basedata["zjmf_api_id"] = 0;
@@ -2673,143 +2629,117 @@ class ProductController extends AdminBaseController
 		} else {
 			$basedata["upper_reaches_id"] = $param["upper_reaches_id"] ? intval($param["upper_reaches_id"]) : 0;
 		}
-		$basedata["upstream_pid"] = $param["upstream_pid"] ?? intval($param["upstream_pid"]);
+		if ($api_type === "zjmf_api") {
+			$basedata["upstream_pid"] = intval($param["upstream_pid"] ?? 0);
+		}
 		$basedata["api_type"] = $api_type;
 		$basedata["location_version"] = $product["location_version"] + 1;
-		$pricingData = $param["currency"];
-		$zjmf_finance_api_id = intval($param["server_group"]);
+		$pricingData = $param["currency"] ?? [];
+		$zjmf_finance_api_id = intval(($param["server_group"] ?? 0));
 		if ($api_type == "zjmf_api") {
 			if (empty($zjmf_finance_api_id) || empty($basedata["upstream_pid"])) {
 				return jsonrule(["status" => 400, "msg" => lang("缺少接口ID或上游产品ID")]);
 			}
 		}
-		$upstream_price_type = isset($param["upstream_price_type"]) ? $param["upstream_price_type"] : "percent";
-		if ($api_type == "zjmf_api" && $product["upstream_version"] > 0) {
-			if (!in_array($upstream_price_type, ["percent", "custom"])) {
+		$upstream_price_type = $param["upstream_price_type"] ?? "percent";
+		$prepared = $productModel = null;
+		$changeSupplier = false;
+		$rebuildPercent = false;
+		if ($api_type === "zjmf_api") {
+			if (!in_array($upstream_price_type, ["percent", "custom"], true)) {
 				return jsonrule(["status" => 400, "msg" => lang("产品价格方案只能为百分比或自定义")]);
 			}
-			$upstream_price_value = isset($param["upstream_price_value"]) ? floatval($param["upstream_price_value"]) : 120;
 			$basedata["upstream_price_type"] = $upstream_price_type;
-			$basedata["upstream_price_value"] = $upstream_price_value;
-			$upstream_res = getZjmfUpstreamProductConfig($zjmf_finance_api_id, $basedata["upstream_pid"]);
-			if ($upstream_res["status"] == 200) {
-				$upstream_product = $upstream_res["data"]["products"] ?? [];
-				if (!empty($upstream_product)) {
-					if ($upstream_product["allow_qty"] == 0) {
-						$basedata["allow_qty"] = 0;
-					}
-					$basedata["stock_control"] = $upstream_product["stock_control"];
-					$basedata["qty"] = $upstream_product["qty"];
-					$basedata["password"] = $upstream_product["password"];
-					$upstream_paytype = json_decode($upstream_product["pay_type"], true);
-					if (!!array_diff($upstream_paytype["pay_ontrial_condition"], $param["pay_ontrial_condition"] ?? [])) {
-						$pay_type = json_decode($upstream_product["pay_type"], true);
-						if ($pay_type["pay_type"] == "day" || $pay_type["pay_type"] == "hour") {
-							$pay_type["pay_type"] = "recurring";
-						}
-						$basedata["pay_type"] = json_encode($pay_type);
-					}
-					$basedata["auto_terminate_days"] = $upstream_product["auto_terminate_days"];
-					$basedata["config_options_upgrade"] = $upstream_product["config_options_upgrade"];
-					$basedata["down_configoption_refund"] = $upstream_product["down_configoption_refund"];
-					$basedata["retired"] = $upstream_product["retired"];
-					$basedata["is_featured"] = $upstream_product["is_featured"];
-				}
-				if (!empty($upstream_res["data"]["product_pricings"][0]) && $upstream_price_type == "custom") {
-					$upstream_product_pricings = $upstream_res["data"]["product_pricings"];
-					$product_pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("b.upstream_pid,c.code,a.currency")->leftJoin("products b", "a.relid = b.id")->leftJoin("currencies c", "a.currency = c.id")->where("a.type", "product")->where("a.relid", $id)->select()->toArray();
-					$billingcycles = config("price_type");
-					foreach ($upstream_product_pricings as $v) {
-						foreach ($product_pricings as $vv) {
-							if ($v["relid"] == $vv["upstream_pid"] && $v["code"] == $vv["code"]) {
-								foreach ($billingcycles as $billingcycle) {
-									if ($v[$billingcycle[0]] < 0) {
-										$pricingData[$vv["currency"]][$billingcycle[0]] = -1;
-										$pricingData[$vv["currency"]][$billingcycle[1]] = 0;
-									}
-								}
-							}
-						}
-					}
-				}
-			} else {
+			$basedata["upstream_price_value"] = (float) ($param["upstream_price_value"] ?? 120);
+			$productModel = new \app\common\model\ProductModel();
+			$changeSupplier = (int) $product["zjmf_api_id"] !== $zjmf_finance_api_id
+				|| (int) $product["upstream_pid"] !== $basedata["upstream_pid"];
+			$rate = $changeSupplier ? (float) ($param["rate"] ?? 0) : $rate;
+			$prepared = $productModel->prepareResourceEditSync($zjmf_finance_api_id, $basedata["upstream_pid"], $rate);
+			if ($prepared["status"] != 200) {
 				return jsonrule(["status" => 400, "msg" => lang("同步信息失败,请检查接口是否可用")]);
 			}
-		}
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			if ($api_type == "zjmf_api" && $product["upstream_version"] > 0 && !empty($upstream_res["data"]["product_pricings"][0]) && $upstream_price_type && $upstream_price_type == "percent" && $upstream_price_type != $product["upstream_price_type"]) {
-				$product_model = new \app\common\model\ProductModel();
-				$res_upstream = $product_model->syncProductInfoToResource($id, $api_type, $zjmf_finance_api_id, $product["upstream_pid"], true, false, false, $rate);
-				if ($res_upstream["status"] != 200) {
-					throw new \think\Exception($res_upstream["msg"]);
-				}
+			$basedata["rate"] = $prepared["rate"];
+			$rebuildPercent = $upstream_price_type === "percent"
+				&& ($product["upstream_price_type"] !== "percent"
+					|| (float) $product["upstream_price_value"] !== $basedata["upstream_price_value"]
+					|| round((float) $product["rate"], 2) !== round($prepared["rate"], 2));
+
+			$upstreamProduct = $prepared["data"]["products"];
+			if ($product["upstream_version"] > 0) {
+				$basedata = $this->applyResourceProductRules($basedata, $upstreamProduct, $param["pay_ontrial_condition"] ?? []);
 			}
+		}
+		ThinkDbBridge::transaction(function () use (
+			$id, $param, $product, $basedata, $pricingData, $api_type, $dec, $prepared, $productModel,
+			$changeSupplier, $rebuildPercent, $upstream_price_type, $zjmf_finance_api_id, $auto_create_config_options
+		) {
+			$this->saveEditNavigation($param, $id);
 			foreach ($basedata as $k => $v) {
-				if ($v == null || $v == null) {
+				if ($v === null) {
 					$basedata[$k] = "";
 				}
 			}
 			\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update($basedata);
 			$p = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->find();
-			if (empty($this->request->afpid)) {
-				$param = $this->request->param();
-				$data["pid"] = isset($param["id"]) ? floatval($param["id"]) : 0;
+			$affiliate = $this->findEditAffiliateSettings($id, $param);
+			$data = [];
+			if ($affiliate === null) {
+				$data["pid"] = $id;
 				$data["affiliate_enabled"] = isset($param["affiliate_enabled"]) ? floatval($param["affiliate_enabled"]) : 0;
-				$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval($param["affiliate_bates"]) : 0;
-				$data["affiliate_type"] = isset($param["affiliate_type"]) ? intval($param["affiliate_type"]) : 0;
-				$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval($param["affiliate_is_reorder"]) : 0;
-				$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? intval($param["affiliate_reorder"]) : 0;
-				$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? intval($param["affiliate_reorder_type"]) : 0;
-				$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? intval($param["affiliate_is_renew"]) : 0;
-				$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? intval($param["affiliate_renew"]) : 0;
-				$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? intval($param["affiliate_renew_type"]) : 0;
+				$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval(($param["affiliate_bates"] ?? 0)) : 0;
+				$data["affiliate_type"] = isset($param["affiliate_type"]) ? intval(($param["affiliate_type"] ?? 0)) : 0;
+				$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval(($param["affiliate_is_reorder"] ?? 0)) : 0;
+				$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? round((float) ($param["affiliate_reorder"] ?? 0), 2) : 0;
+				$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? intval(($param["affiliate_reorder_type"] ?? 0)) : 0;
+				$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? intval(($param["affiliate_is_renew"] ?? 0)) : 0;
+				$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? round((float) ($param["affiliate_renew"] ?? 0), 2) : 0;
+				$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? intval(($param["affiliate_renew_type"] ?? 0)) : 0;
 				$data["create_time"] = time();
 				$res = \App\Support\ThinkDbBridge::name("affiliates_products_setting")->insertGetId($data);
 				active_log(sprintf($this->lang["Aff_admin_productaffiAdd"], $p["name"], $res));
-			} else {
-				$spg = \App\Support\ThinkDbBridge::name("affiliates_products_setting")->where("id", $this->request->afpid)->find();
-				$param = $this->request->param();
+			} elseif (array_key_exists("affiliate_enabled", $param)) {
+				$spg = $affiliate;
 				$data["affiliate_enabled"] = isset($param["affiliate_enabled"]) ? floatval($param["affiliate_enabled"]) : 0;
 				if ($data["affiliate_enabled"] == 1) {
-					$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval($param["affiliate_bates"]) : 0;
-					$data["affiliate_type"] = isset($param["affiliate_type"]) ? intval($param["affiliate_type"]) : 0;
-					$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval($param["affiliate_is_reorder"]) : 0;
-					$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? intval($param["affiliate_reorder"]) : 0;
-					$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? intval($param["affiliate_reorder_type"]) : 0;
-					$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? intval($param["affiliate_is_renew"]) : 0;
-					$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? intval($param["affiliate_renew"]) : 0;
-					$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? intval($param["affiliate_renew_type"]) : 0;
-					$desc = "";
-					if ($spg["affiliate_bates"] != $param["affiliate_bates"]) {
-						$desc .= " 产品推介计划比例" . $spg["affiliate_bates"] . "改为" . $param["affiliate_bates"];
+					$data["affiliate_bates"] = isset($param["affiliate_bates"]) ? floatval(($param["affiliate_bates"] ?? 0)) : 0;
+					$data["affiliate_type"] = isset($param["affiliate_type"]) ? intval(($param["affiliate_type"] ?? 0)) : 0;
+					$data["affiliate_is_reorder"] = isset($param["affiliate_is_reorder"]) ? intval(($param["affiliate_is_reorder"] ?? 0)) : 0;
+					$data["affiliate_reorder"] = isset($param["affiliate_reorder"]) ? round((float) ($param["affiliate_reorder"] ?? 0), 2) : 0;
+					$data["affiliate_reorder_type"] = isset($param["affiliate_reorder_type"]) ? intval(($param["affiliate_reorder_type"] ?? 0)) : 0;
+					$data["affiliate_is_renew"] = isset($param["affiliate_is_renew"]) ? intval(($param["affiliate_is_renew"] ?? 0)) : 0;
+					$data["affiliate_renew"] = isset($param["affiliate_renew"]) ? round((float) ($param["affiliate_renew"] ?? 0), 2) : 0;
+					$data["affiliate_renew_type"] = isset($param["affiliate_renew_type"]) ? intval(($param["affiliate_renew_type"] ?? 0)) : 0;
+					$previousDescription = $dec;
+					if ($spg["affiliate_bates"] != ($param["affiliate_bates"] ?? 0)) {
+						$dec .= " 产品推介计划比例" . $spg["affiliate_bates"] . "改为" . ($param["affiliate_bates"] ?? 0);
 					}
-					if ($spg["affiliate_type"] != $param["affiliate_type"]) {
+					if ($spg["affiliate_type"] != ($param["affiliate_type"] ?? 0)) {
 						if ($spg["affiliate_type"] == 1) {
 							$dec .= "产品比例类型由“百分比”改为“金额”，";
 						} else {
 							$dec .= "产品比例类型由“金额”改为“百分比”，";
 						}
 					}
-					if ($spg["affiliate_is_reorder"] != $param["affiliate_is_reorder"]) {
+					if ($spg["affiliate_is_reorder"] != ($param["affiliate_is_reorder"] ?? 0)) {
 						if ($spg["affiliate_is_reorder"] == 1) {
 							$dec .= "产品二次订购由“关闭”改为“开启”，";
 						} else {
 							$dec .= "产品二次订购由“开启”改为“关闭”，";
 						}
 					}
-					if ($spg["affiliate_reorder"] != $param["affiliate_reorder"]) {
-						$desc .= "二次订购比例由“" . $spg["affiliate_reorder"] . "”改为“" . $param["affiliate_reorder"] . "”，";
+					if ($spg["affiliate_reorder"] != ($param["affiliate_reorder"] ?? 0)) {
+						$dec .= "二次订购比例由“" . $spg["affiliate_reorder"] . "”改为“" . ($param["affiliate_reorder"] ?? 0) . "”，";
 					}
-					if ($spg["affiliate_is_renew"] != $param["affiliate_is_renew"]) {
+					if ($spg["affiliate_is_renew"] != ($param["affiliate_is_renew"] ?? 0)) {
 						if ($spg["affiliate_is_renew"] == 1) {
 							$dec .= " 产品续费由“关闭”改为“开启”，";
 						} else {
 							$dec .= " 产品续费由“开启”改为“关闭”，";
 						}
 					}
-					if ($spg["affiliate_renew"] != $param["affiliate_renew"]) {
-						$desc .= "续费比例由“" . $spg["affiliate_renew"] . "”改为“" . $param["affiliate_renew"] . "”，";
+					if ($spg["affiliate_renew"] != ($param["affiliate_renew"] ?? 0)) {
+						$dec .= "续费比例由“" . $spg["affiliate_renew"] . "”改为“" . ($param["affiliate_renew"] ?? 0) . "”，";
 					}
 				}
 				if ($spg["affiliate_enabled"] != $param["affiliate_enabled"]) {
@@ -2829,60 +2759,61 @@ class ProductController extends AdminBaseController
 						$dec .= " 产品推介计划由“" . $str . "”改为“关闭”，";
 					}
 				}
-				\App\Support\ThinkDbBridge::name("affiliates_products_setting")->where("id", $this->request->afpid)->update($data);
-				if (empty($desc)) {
+				\App\Support\ThinkDbBridge::name("affiliates_products_setting")->where("id", $affiliate["id"])->where("pid", $id)->update($data);
+				if ($dec === $previousDescription && $dec === "") {
 					$dec .= "什么都没修改";
 				}
 			}
-			if ($api_type == "zjmf_api" && $product["upstream_version"] == 0) {
-				$product_model = new \app\common\model\ProductModel();
-				$res_upstream = $product_model->syncProductInfoToResource($id, $api_type, $zjmf_finance_api_id, $basedata["upstream_pid"], false, false, false, "");
-				if ($res_upstream["status"] != 200) {
-					throw new \think\Exception($res_upstream["msg"]);
+			if ($prepared !== null && ($changeSupplier || $rebuildPercent || (int) $product["upstream_version"] === 0)) {
+				$result = $productModel->syncProductInfoToResource(
+					$id, $api_type, $zjmf_finance_api_id, $basedata["upstream_pid"], $rebuildPercent,
+					$changeSupplier, false, $prepared["rate"], (int) $product["upstream_version"] === 0, $prepared
+				);
+				if ($result["status"] != 200) {
+					throw new ProductEditException($result["msg"], 400);
 				}
 			}
-			if ($upstream_price_type != "percent" || $api_type != "zjmf_api") {
-				$pricing = new \app\common\logic\Pricing();
-				$pricing->save($id, "product", $pricingData);
-			}
-			if ($api_type == "zjmf_api" && $product["zjmf_api_id"] > 0 && $product["zjmf_api_id"] == $zjmf_finance_api_id && $product["upstream_pid"] > 0 && $product["upstream_pid"] != $basedata["upstream_pid"] || $api_type == "zjmf_api" && $product["zjmf_api_id"] > 0 && $product["zjmf_api_id"] != $zjmf_finance_api_id) {
-				$product_model = new \app\common\model\ProductModel();
-				$res_upstream = $product_model->syncProductInfoToResource($id, $api_type, $zjmf_finance_api_id, $basedata["upstream_pid"], true, true, false, $rate);
-				if ($res_upstream["status"] != 200) {
-					throw new \think\Exception($res_upstream["msg"]);
+			if ($api_type !== "zjmf_api" || $upstream_price_type === "custom") {
+				if ($prepared !== null) {
+					$pricingData = UpstreamProductPricing::limitCustomCycles($pricingData, $prepared["data"]["product_pricings"], $prepared["upstreamCurrency"]);
 				}
+				$this->saveEditPrices($id, $pricingData);
 			}
-			$upgradepackages = $param["upgradepackages"];
-			$upgradepackagesArr = [];
-			\App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $id)->delete();
-			foreach ($upgradepackages as $key => $value) {
-				$upgradepackagesArr[$key]["product_id"] = $id;
-				$upgradepackagesArr[$key]["upgrade_product_id"] = $value;
+			if (array_key_exists("upgradepackages", $param)) {
+				$upgradepackages = $param["upgradepackages"];
+				$upgradepackagesArr = [];
+				\App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $id)->delete();
+				foreach ($upgradepackages as $key => $value) {
+					$upgradepackagesArr[$key]["product_id"] = $id;
+					$upgradepackagesArr[$key]["upgrade_product_id"] = $value;
+				}
+				\App\Support\ThinkDbBridge::name("product_upgrade_products")->insertAll($upgradepackagesArr);
 			}
-			\App\Support\ThinkDbBridge::name("product_upgrade_products")->insertAll($upgradepackagesArr);
 			if ($api_type != "zjmf_api") {
+				$param["customfieldname"] ??= [];
 				$custom = new \app\common\logic\Customfields();
 				$re = $custom->add($id, "product", $param);
 				$dec .= $re["dec"];
 				if ($re["status"] == "error") {
-					return jsonrule(["status" => 406, "msg" => $re["msg"]]);
+					throw new ProductEditException($re["msg"], 406);
 				}
 				$re = $custom->edit($id, "product", $param);
 				$dec .= $re["dec"];
 				if ($re["status"] == "error") {
-					return jsonrule(["status" => 406, "msg" => $re["msg"]]);
+					throw new ProductEditException($re["msg"], 406);
 				}
-				$configoptionlinks = $param["configoptionlinks"];
-				$configoptionlinksArr = [];
-				\App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->find();
-				\App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->delete();
-				foreach ($configoptionlinks as $key => $value) {
-					$configoptionlinksArr[$key]["gid"] = $value;
-					$configoptionlinksArr[$key]["pid"] = $id;
+				if (array_key_exists("configoptionlinks", $param)) {
+					$configoptionlinks = $param["configoptionlinks"];
+					$configoptionlinksArr = [];
+					\App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->delete();
+					foreach ($configoptionlinks as $key => $value) {
+						$configoptionlinksArr[$key]["gid"] = $value;
+						$configoptionlinksArr[$key]["pid"] = $id;
+					}
+					\App\Support\ThinkDbBridge::name("product_config_links")->insertAll($configoptionlinksArr);
 				}
-				\App\Support\ThinkDbBridge::name("product_config_links")->insertAll($configoptionlinksArr);
 				if ($auto_create_config_options == 1 && $param["type"] == "dcim") {
-					$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id,hostname,username,password,secure,port,accesshash")->where("gid", $param["server_group"])->where("server_type", "dcim")->find();
+					$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id,hostname,username,password,secure,port,accesshash")->where("gid", ($param["server_group"] ?? 0))->where("server_type", "dcim")->find();
 					$dcim = new \app\common\logic\Dcim();
 					$dcim->init($server_info);
 					$config_group_name = "裸金属-" . $param["name"];
@@ -2977,7 +2908,7 @@ class ProductController extends AdminBaseController
 					$config_group_id = \App\Support\ThinkDbBridge::name("product_config_groups")->insertGetId(["name" => $config_group_name, "description" => $config_group_name]);
 					\App\Support\ThinkDbBridge::name("product_config_links")->insert(["gid" => $config_group_id, "pid" => $id]);
 					$config_options = [["name" => "area|区域", "option_type" => 12, "hidden" => 0, "option" => [], "upgrade" => 0], ["name" => "os|操作系统", "option_type" => 5, "hidden" => 0, "option" => [], "upgrade" => 0], ["name" => "cpu|CPU", "option_type" => 6, "hidden" => 0, "upgrade" => 1, "option" => [["name" => "1|1核"], ["name" => "2|2核"], ["name" => "4|4核"], ["name" => "8|8核"], ["name" => "12|12核"], ["name" => "16|16核"], ["name" => "24|24核"], ["name" => "32|32核"]]], ["name" => "memory|内存", "option_type" => 8, "hidden" => 0, "upgrade" => 1, "option" => [["name" => "1024|1G", "monthly" => 1], ["name" => "2048|2G", "monthly" => 2], ["name" => "4096|4G", "monthly" => 4], ["name" => "6144|6G", "monthly" => 6], ["name" => "8192|8G", "monthly" => 8], ["name" => "12288|12G", "monthly" => 12], ["name" => "24576|24G", "monthly" => 24], ["name" => "32768|32G", "monthly" => 32], ["name" => "65536|64G", "monthly" => 64], ["name" => "131072|128G", "monthly" => 128]]], ["name" => "system_disk_size|系统盘", "option_type" => 13, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "lin:30,win:50|Lin30G,Win50G"]]], ["name" => "network_type|网络类型", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "vpc|VPC网络"], ["name" => "normal|经典网络"]]], ["name" => "bw|带宽", "option_type" => 11, "hidden" => 0, "qty_minimum" => 1, "qty_maximum" => 100, "upgrade" => 1, "option" => [["name" => "带宽", "qty_minimum" => 1, "qty_maximum" => 100, "monthly" => 1]]], ["name" => "in_bw|流入带宽", "option_type" => 10, "hidden" => 1, "upgrade" => 1, "option" => [["name" => "100|100Mbps"]]], ["name" => "ip_num|IP数量", "option_type" => 4, "hidden" => 0, "qty_minimum" => 1, "qty_maximum" => 20, "upgrade" => 1, "option" => [["name" => "IP数量", "qty_minimum" => 1, "qty_maximum" => 20]]], ["name" => "data_disk_size|数据盘", "option_type" => 14, "hidden" => 0, "qty_minimum" => 0, "qty_maximum" => 1000, "upgrade" => 0, "option" => [["name" => "数据盘", "qty_minimum" => 0, "qty_maximum" => 1000, "monthly" => 1]]], ["name" => "snap_num|快照数量", "option_type" => 1, "hidden" => 1, "upgrade" => 1, "option" => [["name" => "2|2个"]]], ["name" => "backup_num|备份数量", "option_type" => 1, "hidden" => 1, "upgrade" => 1, "option" => [["name" => "2|2个"]]], ["name" => "nat_acl_limit|NAT转发", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "-1|不支持"], ["name" => "0|不限制"], ["name" => "10|10个"]]], ["name" => "nat_web_limit|共享建站", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "-1|不支持"], ["name" => "0|不限制"], ["name" => "10|10个"]]], ["name" => "system_disk_io_limit|系统盘性能", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "0,0,0,0|不限制性能"], ["name" => "500,500,2000,2000|500持续2000IOPS"]]], ["name" => "data_disk_io_limit|数据盘性能", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "0,0,0,0|不限制性能"], ["name" => "500,500,2000,2000|500持续2000IOPS"]]], ["name" => "traffic_bill_type|流量计费方式", "option_type" => 1, "hidden" => 1, "upgrade" => 0, "option" => [["name" => "month|自然月"], ["name" => "last_30days|订购日至下月"]]]];
-					$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id")->where("gid", $param["server_group"])->where("server_type", "dcimcloud")->find();
+					$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id")->where("gid", ($param["server_group"] ?? 0))->where("server_type", "dcimcloud")->find();
 					$dcimcloud = new \app\common\logic\DcimCloud();
 					$dcimcloud->setUrl($server_info["id"]);
 					$config_options[0]["option"] = $dcimcloud->getArea();
@@ -3059,14 +2990,123 @@ class ProductController extends AdminBaseController
 				$message = $res["msg"] ?? null;
 				throw new \think\Exception("商品同步至资源池失败,失败原因:" . (is_string($message) && $message !== "" ? $message : "资源池未返回有效的状态"));
 			}
-			\App\Support\ThinkDbBridge::commit();
-			(new \app\common\logic\Product())->updateCache([$id]);
-			return jsonrule(["status" => 200, "msg" => "编辑成功"]);
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+		});
+		$this->afterProductEdit($id);
+		return jsonrule(["status" => 200, "msg" => "编辑成功"]);
+	}
+
+	private function editProductInput(\think\Request $request): array
+	{
+		$input = $request->param();
+		if (str_starts_with(strtolower(request()->header("Content-Type", "")), "application/x-www-form-urlencoded")) {
+			// The admin form serializer omits empty arrays.
+			$input += ["upgradepackages" => [], "configoptionlinks" => []];
+		}
+		return $input;
+	}
+
+	private function saveEditNavigation(array $param, int $id): void
+	{
+		try {
+			$result = $this->setProToNav($param, $id);
+		} catch (\Throwable $e) {
+			throw new ProductEditException($e->getMessage(), 400, navigation: true, previous: $e);
+		}
+
+		if (is_array($result)) {
+			throw new ProductEditException($result[0] ?? "前台导航保存失败！", 400, navigation: true);
 		}
 	}
+
+	private function findEditAffiliateSettings(int $id, array $param): ?array
+	{
+		$query = ThinkDbBridge::name("affiliates_products_setting")->where("pid", $id);
+		if (empty($param["afpid"])) {
+			return $query->order("id")->find();
+		}
+
+		$settings = $query->where("id", $param["afpid"])->find();
+		if (!$settings) {
+			throw new ProductEditException("商品分销设置不存在或不属于该商品", 406);
+		}
+		return $settings;
+	}
+
+	private function saveEditPrices(int $id, array $pricing): void
+	{
+		if (!$pricing) {
+			return;
+		}
+
+		$existing = ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $id)->select()->toArray();
+		$existing = array_column($existing, null, "currency");
+		$defaults = [];
+		foreach (config("price_type") as [$cycle, $setup]) {
+			$defaults[$cycle] = -1;
+			$defaults[$setup] = 0;
+		}
+		foreach ($pricing as $currency => &$row) {
+			$row += ($existing[$currency] ?? []) + $defaults;
+		}
+		unset($row);
+
+		(new \app\common\logic\Pricing())->save($id, "product", $pricing);
+	}
+
+	private function applyResourceProductRules(array $fields, array $upstream, array $trialConditions): array
+	{
+		if (($upstream["allow_qty"] ?? null) == 0) {
+			$fields["allow_qty"] = 0;
+		}
+		foreach (["stock_control", "qty", "password", "auto_terminate_days", "config_options_upgrade",
+			"down_configoption_refund", "retired", "is_featured"] as $key) {
+			if (isset($upstream[$key])) {
+				$fields[$key] = $upstream[$key];
+			}
+		}
+
+		$payType = json_decode((string) ($upstream["pay_type"] ?? ""), true);
+		$upstreamConditions = $payType["pay_ontrial_condition"] ?? [];
+		if (!is_array($upstreamConditions)) {
+			throw new ProductEditException("上游商品的试用条件无效", 400);
+		}
+		if (array_diff($upstreamConditions, $trialConditions)) {
+			if (in_array($payType["pay_type"] ?? null, ["day", "hour"], true)) {
+				$payType["pay_type"] = "recurring";
+			}
+			$fields["pay_type"] = json_encode($payType);
+		}
+		return $fields;
+	}
+
+	private function productEditError(ProductEditException $e, bool $resource = false)
+	{
+		$error = ["status" => $e->getCode(), "msg" => $e->getMessage()];
+		return $e->navigation && !$resource ? jsons($error) : jsonrule($error);
+	}
+
+	private function afterProductEdit(int $id, ?string $description = null): void
+	{
+		if ($description !== null) {
+			try {
+				active_log(sprintf($this->lang["Product_admin_edit"], $id, $description));
+			} catch (\Throwable $e) {
+				report($e);
+			}
+			try {
+				hook("product_edit", ["pid" => $id]);
+			} catch (\Throwable $e) {
+				report($e);
+			}
+		}
+
+		try {
+			(new \app\common\logic\Product())->updateCache([$id]);
+		} catch (\Throwable $e) {
+			report($e);
+		}
+	}
+
 	/**
 	 * @title 保存产品库存
 	 * @description 保存产品基础信息数据和购买周期升降级等设置
