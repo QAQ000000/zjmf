@@ -146,16 +146,21 @@ class DcimCloud
 	}
 	public function formatAccesshash($accesshash)
 	{
-		$accesshash = trim($accesshash ?? '');
-		if (!empty($accesshash)) {
-			$accesshash = explode(PHP_EOL, $accesshash);
-			foreach ($accesshash as $v) {
-				$v = explode(":", trim($v));
-				if (!empty($v)) {
-					$this->{$v[0]} = trim($v[1]);
-				}
+		foreach (self::accessSettings($accesshash) as $key => $value) {
+			$this->{$key} = $value;
+		}
+	}
+
+	public static function accessSettings(?string $accesshash): array
+	{
+		$settings = [];
+		foreach (explode(PHP_EOL, (string) $accesshash) as $line) {
+			$parts = explode(":", trim($line));
+			if (isset($parts[1]) && $parts[0] !== "") {
+				$settings[$parts[0]] = trim($parts[1]);
 			}
 		}
+		return $settings;
 	}
 	public function getOs()
 	{
@@ -1701,188 +1706,118 @@ class DcimCloud
 		}
 		return $result;
 	}
-	public function vnc($id)
+	public function vnc($id, ?int $expectedUid = null)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.password")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
+		$host = HostUpstreamBinding::forHost((int) $id);
+		if (!$host || $host["type"] !== "dcimcloud" || $host["api_type"] !== "normal") {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
-		$this->setUrl($product["serverid"]);
+		if (empty($host["serverid"])) {
+			return ["status" => 400, "msg" => "操作失败"];
+		}
+		$this->setUrl($host["serverid"]);
 		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
+			return ["status" => 400, "msg" => "操作失败"];
 		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
+		if (empty($host["dcimid"])) {
+			return ["status" => 400, "msg" => "云主机ID错误"];
 		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/vnc");
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = $res["msg"];
-			$link_url = "";
-			if (!empty($res["data"]["vnc_url_http"]) && !empty($res["data"]["vnc_url_https"])) {
-				if (request()->scheme() == "https") {
-					$result["url"] = $res["data"]["vnc_url_https"];
-				} else {
-					$result["url"] = $res["data"]["vnc_url_http"];
-				}
-				$result["out"] = true;
-			} else {
-				if (strpos($res["data"]["vnc_url"], "wss://") === 0 || strpos($res["data"]["vnc_url"], "ws://") === 0) {
-					$link_url = $res["data"]["vnc_url"];
-				} else {
-					if (strpos($this->url, "https://") !== false) {
-						$link_url = str_replace("https://", "wss://", $this->url);
-					} else {
-						$link_url = str_replace("http://", "ws://", $this->url);
-					}
-					$link_url = rtrim($link_url, "/");
-					if (substr_count($link_url, "/") > 2) {
-						$link_url = substr($link_url, 0, strrpos($link_url, "/"));
-					}
-					$link_url .= "/cloud_ws1?token=" . $res["data"]["token"];
-				}
-				if ($this->is_admin) {
-					$result["url"] = request()->domain() . "/" . config("database.admin_application") . "/dcim/novnc?url=" . urlencode(base64_encode($link_url)) . "&password=" . $res["data"]["vnc_pass"] . "&host_token=" . urlencode(aesPasswordEncode(cmf_decrypt($product["password"])));
-				} else {
-					$result["url"] = request()->domain() . "/dcim/novnc?url=" . urlencode(base64_encode($link_url)) . "&password=" . $res["data"]["vnc_pass"] . "&host_token=" . urlencode(aesPasswordEncode(cmf_decrypt($product["password"])));
-				}
-				$result["out"] = false;
+		if ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid)) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+
+		$response = $this->curl("/clouds/".$host["dcimid"]."/vnc");
+		$data = $response["data"] ?? null;
+		if (($response["status"] ?? null) !== "success" || !is_array($data)) {
+			return $this->vncError($response["msg"] ?? null);
+		}
+		$password = is_string($data["vnc_pass"] ?? null) ? $data["vnc_pass"] : "";
+		$result = ["status" => 200, "msg" => $response["msg"] ?? "", "pass" => $password];
+		if (is_string($data["vnc_url_http"] ?? null) && $data["vnc_url_http"] !== ""
+			&& is_string($data["vnc_url_https"] ?? null) && $data["vnc_url_https"] !== "") {
+			return $result + ["url" => $data[request()->isSecure() ? "vnc_url_https" : "vnc_url_http"], "out" => true];
+		}
+		$socket = $data["vnc_url"] ?? "";
+		if (!is_string($socket)) {
+			return $this->vncError();
+		}
+		if (!DcimConsole::isSocket($socket)) {
+			if (!is_scalar($data["token"] ?? null)) {
+				return $this->vncError();
 			}
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"];
+			$socket = rtrim(DcimConsole::socketBase($this->url), "/");
+			if (substr_count($socket, "/") > 2) {
+				$socket = substr($socket, 0, strrpos($socket, "/"));
+			}
+			$socket .= "/cloud_ws1?token=".$data["token"];
 		}
-		if ($this->is_admin && $result["status"] != 200) {
-			$result["msg"] = $this->log_prefix_error . $result["msg"];
-		}
-		return $result;
+
+		return $result + ["url" => DcimConsole::pageUrl($socket, $password, $host["password"], $this->is_admin), "out" => false];
 	}
-	public function reinstall($id, $os, $port = 0)
+
+	private function vncError(mixed $message = null): array
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid,a.reinstall_info")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
+		$message = is_string($message) && $message !== "" ? $message : "vnc启动失败";
+		return ["status" => 400, "msg" => ($this->is_admin ? $this->log_prefix_error : "").$message];
+	}
+	public function reinstall($id, $os, $port = 0, int $formatDataDisk = 0)
+	{
+		$host = HostUpstreamBinding::forHost((int) $id);
+		if ($host === null || $host["type"] !== "dcimcloud" || $host["api_type"] !== "normal") {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
-		$this->setUrl($product["serverid"]);
+
+		return HostReinstallState::run($host, $this->is_admin, ["status" => 400, "msg" => "没有权限"],
+			fn (array $current): array => $this->reinstallCloud($current, $os, $port, $formatDataDisk));
+	}
+
+	private function reinstallCloud(array $host, mixed $os, int $port, int $formatDataDisk): array
+	{
+		$this->setUrl($host["serverid"]);
 		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
+			return ["status" => 400, "msg" => "操作失败"];
 		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
+		if (empty($host["dcimid"])) {
+			return ["status" => 400, "msg" => "云主机ID错误"];
 		}
-		$dcim_server = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $product["serverid"])->find();
-		if (!$this->is_admin && $dcim_server["reinstall_times"] > 0) {
-			$reinstall_info = json_decode($product["reinstall_info"], true);
-			$num = $reinstall_info["num"] ?? 0;
-			if (empty($reinstall_info) || strtotime("this week Monday") > strtotime($reinstall_info["date"])) {
-				$num = 0;
-			}
-			if ($dcim_server["buy_times"] == 1) {
-				$buy_times = get_buy_reinstall_times($product["uid"], $id);
-			} else {
-				$buy_times = 0;
-			}
-			if ($dcim_server["reinstall_times"] > 0 && $dcim_server["reinstall_times"] + $buy_times <= $num) {
-				if ($dcim_server["buy_times"] > 0) {
-					$result["status"] = 400;
-					$result["msg"] = "可以购买重装次数";
-					$result["price"] = $dcim_server["reinstall_price"];
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = "本周重装次数已达最大限额，请下周重试或联系技术支持";
-				}
-				return $result;
+		$settings = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $host["serverid"])->find() ?? [];
+		if (!$this->is_admin) {
+			$allowance = HostReinstallState::allowance($host, $settings);
+			if ($allowance["status"] !== 200) {
+				return $allowance;
 			}
 		}
-		$post_data["os"] = $os;
+
+		$payload = ["os" => $os];
 		if ($port > 0 && $port <= 65535) {
-			$post_data["port"] = $port;
+			$payload["port"] = $port;
 		}
-		$post_data["format_data_disk"] = input("post.format_data_disk", 0, "intval");
-		$system_disk_size_config_options = \App\Support\ThinkDbBridge::name("host_config_options")->field("a.id,a.qty,b.option_name,b.option_type,c.option_name sub_option,b.upgrade")->alias("a")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")->where("a.relid", $id)->whereLike("b.option_name", "system_disk_size|%")->find();
-		if ($system_disk_size_config_options["option_type"] == 1 || $system_disk_size_config_options["option_type"] == 13) {
-			$sub_option = explode("|", $system_disk_size_config_options["sub_option"])[0];
-			if (strpos($sub_option, ",") !== false) {
-				if (strpos($sub_option, "lin:") !== false && strpos($sub_option, "win:") !== false) {
-					$sub_option = explode(",", $sub_option);
-					foreach ($sub_option as $v) {
-						if (strpos($v, "lin:") !== false) {
-							$lin_size = \intval(str_replace("lin:", "", $v));
-						} elseif (strpos($v, "win:") !== false) {
-							$win_size = \intval(str_replace("win:", "", $v));
-						}
-					}
-					$post_data["system_disk_size"] = [$win_size, $lin_size];
-				} else {
-					$sub_option = explode(",", $sub_option);
-					$post_data["system_disk_size"] = \intval($sub_option[0]);
-				}
-			} else {
-				$post_data["system_disk_size"] = \intval($sub_option);
-			}
-		} else {
-			if ($system_disk_size_config_options["option_type"] == 14) {
-				$post_data["system_disk_size"] = $system_disk_size_config_options["qty"];
+		$payload["format_data_disk"] = $formatDataDisk;
+		$selection = $this->cloudOptionSelections($host["id"], ["system_disk_size"])["system_disk_size"] ?? [];
+		$diskSize = DcimCloudConfiguration::reinstallSystemDiskSize($selection);
+		if ($diskSize !== null) {
+			$payload["system_disk_size"] = $diskSize;
+		}
+
+		$response = $this->curl("/clouds/" . $host["dcimid"] . "/reinstall", $payload, 20, "PUT");
+		if (($response["status"] ?? null) !== "success") {
+			$message = $this->is_admin ? $this->log_prefix_error . "重装失败原因:" . ($response["msg"] ?? "")
+				: "重装失败,请确认是否有其他任务正在执行";
+
+			return ["status" => 400, "msg" => $message];
+		}
+
+		$update = HostReinstallState::countedFields($host, $settings, $this->is_admin);
+		if (is_string($response["data"]["password"] ?? null) && $response["data"]["password"] !== ""
+			&& is_string($response["data"]["user"] ?? null) && $response["data"]["user"] !== "") {
+			$update += ["password" => cmf_encrypt($response["data"]["password"]), "username" => $response["data"]["user"]];
+			if (isset($payload["port"])) {
+				$update["port"] = $port;
 			}
 		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/reinstall", $post_data, 20, "PUT");
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "重装发起成功";
-			if (!empty($res["data"]["password"]) && !empty($res["data"]["user"])) {
-				$update = [];
-				$update["password"] = cmf_encrypt($res["data"]["password"]);
-				$update["username"] = $res["data"]["user"];
-				if (!empty($post_data["port"])) {
-					$update["port"] = $port;
-				}
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
-			}
-			if (!$this->is_admin && $dcim_server["reinstall_times"] > 0) {
-				$reinstall_info = json_decode($product["reinstall_info"], true);
-				if (empty($reinstall_info)) {
-					$d = ["num" => 1, "date" => date("Y-m-d")];
-				} else {
-					if (strtotime("this week Monday") > strtotime($reinstall_info["date"])) {
-						$num = 1;
-					} else {
-						$num = $reinstall_info["num"] + 1;
-					}
-					$d = ["num" => $num, "date" => date("Y-m-d")];
-				}
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["reinstall_info" => json_encode($d)]);
-			}
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "重装失败";
-			if ($this->is_admin) {
-				$result["msg"] .= "原因:" . $res["msg"];
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("重装系统发起失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$result["msg"] .= ",请确认是否有其他任务正在执行";
-				$description = sprintf("重装系统发起失败 - Host ID:%d", $id);
-			}
-		}
-		return $result;
+		HostReinstallState::save($host, $update);
+
+		return ["status" => 200, "msg" => "重装发起成功"];
 	}
 	public function sync($id)
 	{
@@ -1990,7 +1925,7 @@ class DcimCloud
 		}
 		return $res;
 	}
-	public function getCloudStatus($id)
+	public function getCloudStatus($id, ?\Closure $canSend = null)
 	{
 		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
 		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
@@ -2012,8 +1947,12 @@ class DcimCloud
 			$result["msg"] = "不能执行该操作";
 			return $result;
 		}
+		if ($canSend !== null && !$canSend()) {
+			return ClientDcimOperations::invalidHost();
+		}
 		$res = $this->curl("/clouds/" . $product["dcimid"] . "/status", [], 20, "GET");
-		if ($res["status"] == "success") {
+		if (($res["status"] ?? null) === "success" && is_array($res["data"] ?? null)) {
+			$res["data"]["status"] ??= "";
 			$result["status"] = 200;
 			if ($res["data"]["status"] == "on") {
 				$result["data"]["status"] = "on";
@@ -2029,7 +1968,7 @@ class DcimCloud
 				$result["data"]["des"] = "等待重启";
 			} elseif ($res["data"]["status"] == "task") {
 				$result["data"]["status"] = "process";
-				$result["data"]["des"] = $res["data"]["task_name"] . "中";
+				$result["data"]["des"] = (is_string($res["data"]["task_name"] ?? null) ? $res["data"]["task_name"] : "任务执行") . "中";
 			} elseif ($res["data"]["status"] == "paused") {
 				$result["data"]["status"] = "paused";
 				$result["data"]["des"] = "挂起";
@@ -2046,7 +1985,7 @@ class DcimCloud
 		} else {
 			if ($this->is_admin) {
 				$result["status"] = 400;
-				$result["msg"] = $res["msg"];
+				$result["msg"] = $res["msg"] ?? "获取状态失败";
 				$result["msg"] = $this->log_prefix_error . $result["msg"];
 			} else {
 				$result["status"] = 200;
@@ -2486,160 +2425,45 @@ class DcimCloud
 		if (empty($id)) {
 			return [];
 		}
-		$mod = new \app\common\model\HostModel();
-		$params = $mod->getProvisionParams($host_id);
-		if ($params["configoptions"]["type"] == "hyperv") {
+		$params = (new \app\common\model\HostModel())->getProvisionParams($host_id);
+		if (($params["configoptions"]["type"] ?? "") === "hyperv") {
 			return [];
 		}
-		return [["title" => "CPU使用量", "type" => "cpu"], ["title" => "硬盘IO", "type" => "disk"], ["title" => "内存用量", "type" => "memory"], ["title" => "网卡", "type" => "flow"]];
+		return DcimCloudCharts::charts();
 	}
-	public function getChartData($id, $get)
+	public function getChartData($id, $get, ?int $expectedUid = null)
 	{
-		$mod = new \app\common\model\HostModel();
-		$params = $mod->getProvisionParams($id);
-		if (empty($params["dcimid"])) {
-			$result["status"] = "error";
-			$result["msg"] = "数据获取失败";
-			return $result;
+		$type = $get["type"] ?? null;
+		if (!DcimCloudCharts::supports($type)) {
+			return ["status" => "error", "msg" => "类型错误"];
+		}
+		$error = ["status" => "error", "msg" => "数据获取失败"];
+		$params = (new \app\common\model\HostModel())->getProvisionParams($id);
+		if (empty($params["dcimid"]) || empty($params["serverid"])) {
+			return $error;
 		}
 		$this->setUrl($params["serverid"]);
+		if ($this->error || ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid))) {
+			return $error;
+		}
 		$cloud = $this->curl("/clouds/" . $params["dcimid"], [], 15, "GET");
-		if ($cloud["status"] == "error") {
-			$result["status"] = "error";
-			if ($this->is_admin) {
-				$result["msg"] = $cloud["msg"] ?: "数据获取失败";
-			} else {
-				$result["msg"] = "数据获取失败";
+		$detail = $cloud["data"] ?? null;
+		if (($cloud["status"] ?? null) !== "success" || !is_array($detail)
+			|| !is_scalar($detail["node_id"] ?? null) || !is_scalar($detail["kvmid"] ?? null)) {
+			if ($this->is_admin && is_string($cloud["msg"] ?? null) && $cloud["msg"] !== "") {
+				$error["msg"] = $cloud["msg"];
 			}
-			return $result;
+			return $error;
 		}
-		if ($get["type"] == "cpu") {
-			$query = ["node_id" => $cloud["data"]["node_id"], "kvm" => $cloud["data"]["kvmid"], "type" => "kvm_info", "st" => $get["start"], "et" => $get["end"]];
-			$res = $this->curl("/statistics", $query, 30, "GET");
-			if ($res["status"] == "success") {
-				$result["status"] = "success";
-				$result["data"] = [];
-				$result["data"]["unit"] = "%";
-				$result["data"]["chart_type"] = "area";
-				$result["data"]["label"] = ["CPU使用率(%)"];
-				$result["data"]["list"] = [];
-				foreach ($res["data"] as $v) {
-					$result["data"]["list"][0][] = ["time" => date("Y-m-d H:i:s", strtotime($v[0])), "value" => round($v[1], 2)];
-				}
-			} else {
-				$result["status"] = "error";
-				$result["msg"] = "数据获取失败";
-			}
-		} elseif ($get["type"] == "disk") {
-			$query = ["node_id" => $cloud["data"]["node_id"], "kvm" => $cloud["data"]["kvmid"], "dev_name" => $get["select"] ?: "vda", "type" => "disk_io", "st" => $get["start"], "et" => $get["end"]];
-			$res = $this->curl("/statistics", $query, 30, "GET");
-			if ($res["status"] == "success") {
-				$result["status"] = "success";
-				$result["data"] = [];
-				$max = 0;
-				foreach ($res["data"] as $v) {
-					if ($max < $v[1]) {
-						$max = $v[1];
-					}
-					if ($max < $v[2]) {
-						$max = $v[2];
-					}
-				}
-				$unit = ["B/s", "KB/s", "MB/s", "GB/s", "TB/s"];
-				$i = 0;
-				for ($i = 0; $i < count($unit); $i++) {
-					if ($max < 1024) {
-						break;
-					}
-					$max /= 1024;
-				}
-				$result["data"]["unit"] = $unit[$i];
-				$result["data"]["chart_type"] = "line";
-				$result["data"]["label"] = ["读取速度({$unit[$i]})", "写入速度({$unit[$i]})"];
-				$result["data"]["list"] = [];
-				$pow = pow(1024, $i);
-				foreach ($res["data"] as $v) {
-					$date = date("Y-m-d H:i:s", strtotime($v[0]));
-					$result["data"]["list"][0][] = ["time" => $date, "value" => round($v[1] / $pow, 2)];
-					$result["data"]["list"][1][] = ["time" => $date, "value" => round($v[2] / $pow, 2)];
-				}
-			} else {
-				$result["status"] = "error";
-				$result["msg"] = "数据获取失败";
-			}
-		} elseif ($get["type"] == "memory") {
-			$query = ["node_id" => $cloud["data"]["node_id"], "kvm" => $cloud["data"]["kvmid"], "type" => "kvm_info", "st" => $get["start"], "et" => $get["end"]];
-			$res = $this->curl("/statistics", $query, 30, "GET");
-			if ($res["status"] == "success") {
-				$result["status"] = "success";
-				$result["data"] = [];
-				$max = 0;
-				foreach ($res["data"] as $v) {
-					if ($max < $v[2]) {
-						$max = $v[2];
-					}
-				}
-				$unit = ["B", "KB", "MB", "GB", "TB"];
-				$i = 0;
-				for ($i = 0; $i < count($unit); $i++) {
-					if ($max < 1024) {
-						break;
-					}
-					$max /= 1024;
-				}
-				$result["data"]["unit"] = $unit[$i];
-				$result["data"]["chart_type"] = "bar";
-				$result["data"]["label"] = ["总量({$unit[$i]})", "已用({$unit[$i]})"];
-				$result["data"]["list"] = [];
-				$pow = pow(1024, $i);
-				foreach ($res["data"] as $v) {
-					$date = date("Y-m-d H:i:s", strtotime($v[0]));
-					$result["data"]["list"][0][] = ["time" => $date, "value" => round($v[2] / $pow, 2)];
-					$result["data"]["list"][1][] = ["time" => $date, "value" => round($v[3] / $pow, 2)];
-				}
-			} else {
-				$result["status"] = "error";
-				$result["msg"] = "数据获取失败";
-			}
-		} elseif ($get["type"] == "flow") {
-			$query = ["node_id" => $cloud["data"]["node_id"], "kvm" => $cloud["data"]["kvmid"], "type" => "net_adapter", "kvm_ifname" => $cloud["data"]["kvmid"] . ".0", "st" => $get["start"], "et" => $get["end"]];
-			$res = $this->curl("/statistics", $query, 30, "GET");
-			if ($res["status"] == "success") {
-				$result["status"] = "success";
-				$result["data"] = [];
-				$max = 0;
-				foreach ($res["data"] as $v) {
-					if ($max < $v[1]) {
-						$max = $v[1];
-					}
-					if ($max < $v[2]) {
-						$max = $v[2];
-					}
-				}
-				$unit = ["bps", "Kbps", "Mbps", "Gbps", "Tbps"];
-				$i = 0;
-				for ($i = 0; $i < count($unit); $i++) {
-					if ($max < 1024) {
-						break;
-					}
-					$max /= 1024;
-				}
-				$result["data"]["unit"] = $unit[$i];
-				$result["data"]["chart_type"] = "line";
-				$result["data"]["label"] = ["进({$unit[$i]})", "出({$unit[$i]})"];
-				$result["data"]["list"] = [];
-				$pow = pow(1024, $i);
-				foreach ($res["data"] as $v) {
-					$date = date("Y-m-d H:i:s", strtotime($v[0]));
-					$result["data"]["list"][0][] = ["time" => $date, "value" => round($v[1] / $pow, 2)];
-					$result["data"]["list"][1][] = ["time" => $date, "value" => round($v[2] / $pow, 2)];
-				}
-			} else {
-				$result["status"] = "error";
-				$result["msg"] = "数据获取失败";
-			}
+		if ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid)) {
+			return $error;
 		}
-		return $result;
+		$response = $this->curl("/statistics", DcimCloudCharts::query($get, $detail), 30, "GET");
+		if (($response["status"] ?? null) !== "success" || !is_array($response["data"] ?? null)) {
+			return $error;
+		}
+
+		return ["status" => "success", "data" => DcimCloudCharts::project($type, $response["data"])];
 	}
 	public function CrackPassword($id, $new_pass)
 	{
@@ -2909,7 +2733,7 @@ class DcimCloud
 			&& is_array($detail["ip"] ?? []) && is_array($detail["ipv6"] ?? []);
 	}
 
-	public function getTrafficUsage($id, $start, $end)
+	public function getTrafficUsage($id, $start, $end, ?int $expectedUid = null)
 	{
 		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
 		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
@@ -2931,18 +2755,23 @@ class DcimCloud
 			$result["msg"] = "操作失败";
 			return $result;
 		}
+		if ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid)) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
 		$get = ["type" => 2, "start_time" => strtotime($start . " 00:00:00") . "000", "end_time" => strtotime($end . " 23:59:59") . "000", "unit" => "GB"];
 		$res = $this->curl("/clouds/" . $product["dcimid"] . "/flow_data", $get, 30, "GET");
-		if ($res["status"] == "success") {
+		if (($res["status"] ?? null) === "success" && is_array($res["data"]["data"] ?? null)) {
 			$data = [];
 			foreach ($res["data"]["data"] as $v) {
-				$data[] = ["time" => $v["time"], "in" => $v["in"], "out" => $v["out"]];
+				if (is_array($v) && isset($v["time"], $v["in"], $v["out"])) {
+					$data[] = ["time" => $v["time"], "in" => $v["in"], "out" => $v["out"]];
+				}
 			}
 			$result["status"] = 200;
 			$result["data"] = $data;
 		} else {
 			$result["status"] = 400;
-			$result["msg"] = $res["msg"];
+			$result["msg"] = $res["msg"] ?? "获取用量信息失败";
 		}
 		return $result;
 	}
@@ -3128,39 +2957,53 @@ class DcimCloud
 		$key = "dcim_cloud_token_" . $this->serverid;
 		$access_token = \think\facade\Cache::get($key);
 		if (empty($access_token) || $force) {
-			$post_data["username"] = $this->username;
-			$post_data["password"] = $this->password;
-			if ($this->account_type == "agent") {
-				$res = $this->basecurl("/token", $post_data);
-			} else {
-				$res = $this->basecurl("/login?a=a", $post_data);
-			}
-			if ($res["status"] == "success") {
-				if ($this->account_type == "agent") {
-					$access_token = $res["data"]["token"];
-				} else {
-					$access_token = $res["origin"];
+			$res = $this->basecurl($this->loginAction(), $this->loginCredentials());
+			if (($res["status"] ?? null) === "success") {
+				$access_token = $this->account_type === "agent" ? ($res["data"]["token"] ?? null) : ($res["origin"] ?? null);
+				if (!is_string($access_token) || trim($access_token, "\" \t\r\n") === "") {
+					\think\facade\Cache::delete($key);
+					$this->link_error_msg = "未取得登录凭据";
+					return false;
 				}
 				\think\facade\Cache::set($key, $access_token, 21600);
 			} else {
 				\think\facade\Cache::delete($key);
-				if ($res["http_code"] == 404) {
+				if (($res["http_code"] ?? null) == 404) {
 					$this->link_error_msg = "无法连接魔方云管理系统，请检查魔方云访问地址是否填写正确";
 				} else {
-					$this->link_error_msg = $res["msg"];
+					$this->link_error_msg = $res["msg"] ?? "连接失败";
 				}
 				return false;
 			}
 		}
 		return trim($access_token, "\"");
 	}
+
+	public function loginRequest(): array
+	{
+		return ["url" => $this->endpoint($this->loginAction()), "data" => $this->loginCredentials()];
+	}
+
+	private function loginAction(): string
+	{
+		return $this->account_type === "agent" ? "/token" : "/login?a=a";
+	}
+
+	private function loginCredentials(): array
+	{
+		return ["username" => $this->username, "password" => $this->password ?? ""];
+	}
+
+	private function endpoint(string $action): string
+	{
+		return $this->account_type === "agent"
+			? $this->url . "/index.php?path=" . ltrim($action, "/")
+			: $this->url . "/v1" . $action;
+	}
+
 	public function basecurl($action = "", $data = [], $timeout = 30, $request = "POST", $header = [])
 	{
-		if ($this->account_type == "agent") {
-			$url = $this->url . "/index.php?path=" . ltrim($action, "/");
-		} else {
-			$url = $this->url . "/v1" . $action;
-		}
+		$url = $this->endpoint($action);
 		$curl = curl_init();
 		if ($request == "GET") {
 			$s = "";

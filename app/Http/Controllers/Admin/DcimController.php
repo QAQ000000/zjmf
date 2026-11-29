@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\ClientHostDetails;
+use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimAddOnCancellation;
 use App\Services\Logic\HostUpstreamBinding;
 
@@ -560,7 +562,7 @@ class DcimController extends AdminBaseController
 		$result["data"] = [];
 		foreach ($res as $k => $v) {
 			$one["id"] = $k;
-			if ($v["http_code"] != 200) {
+			if (($v["http_code"] ?? 0) != 200) {
 				$one["status"] = 0;
 				$one["msg"] = $v["msg"] ?? "";
 			} else {
@@ -1097,9 +1099,13 @@ class DcimController extends AdminBaseController
 		if (!$id || $data === null) {
 			return jsonrule(["status" => 406, "msg" => "重装参数错误"]);
 		}
+		$host = $this->authorizedPhysicalHost($id);
+		if ($host === null) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
-		$result = $dcim->reinstall($id, $data);
+		$result = $dcim->reinstall($id, $data, (int) $host["uid"]);
 		return jsonrule($result);
 	}
 	/**
@@ -1138,10 +1144,14 @@ class DcimController extends AdminBaseController
 	 */
 	public function getReinstallStatus()
 	{
-		$id = input("get.id", 0, "intval");
+		$id = HostOperationRequest::id(input("get.id"));
+		$host = $this->authorizedPhysicalHost($id);
+		if ($host === null) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
-		$result = $dcim->reinstallStatus($id);
+		$result = $dcim->reinstallStatus($id, static fn (): bool => ClientHostDetails::stillOwned($id, (int) $host["uid"]));
 		return jsonrule($result);
 	}
 	/**
@@ -1211,23 +1221,18 @@ class DcimController extends AdminBaseController
 	 */
 	public function getTrafficUsage()
 	{
-		$id = input("get.id");
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.id", $id)->where("b.type", "dcim")->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return jsonrule($result);
+		$id = HostOperationRequest::id(input("get.id"));
+		$host = $this->authorizedPhysicalHost($id);
+		if ($host === null) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$end = input("get.end");
-		$start = input("get.start");
-		$end = strtotime($end) ? date("Y-m-d", strtotime($end)) : date("Y-m-d");
-		$start = strtotime($start) ? date("Y-m-d", strtotime($start)) : date("Y-m-d", strtotime("-30 days"));
-		if (str_replace("-", "", $start) < str_replace("-", "", date("Y-m-d", $host["regdate"]))) {
-			$start = date("Y-m-d", $host["regdate"]);
+		$dates = HostOperationRequest::trafficDates(input("get.start"), input("get.end"), (int) $host["regdate"]);
+		if ($dates === null) {
+			return jsonrule(["status" => 400, "msg" => "流量查询时间范围错误"]);
 		}
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
-		$result = $dcim->getTrafficUsage($id, $start, $end);
+		$result = $dcim->getTrafficUsage($id, $dates[0], $dates[1], (int) $host["uid"]);
 		return jsonrule($result);
 	}
 	/**
@@ -1288,21 +1293,20 @@ class DcimController extends AdminBaseController
 	 */
 	public function traffic()
 	{
-		$id = input("post.id");
+		$id = HostOperationRequest::id(input("post.id"));
+		$host = $this->authorizedPhysicalHost($id);
+		if ($host === null) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$params = input("post.");
-		if (empty($params["end_time"])) {
-			$params["end_time"] = time() . "000";
+		$times = HostOperationRequest::trafficTimes($params["start_time"] ?? null, $params["end_time"] ?? null);
+		if ($times === null) {
+			return jsonrule(["status" => 400, "msg" => "开始时间不能晚于结束时间"]);
 		}
-		if (empty($params["start_time"])) {
-			$params["start_time"] = strtotime("-7 days") . "000";
-		}
-		if ($params["start_time"] > $params["end_time"]) {
-			$result["status"] = 400;
-			$result["msg"] = "开始时间不能晚于结束时间";
-		}
+		[$params["start_time"], $params["end_time"]] = $times;
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
-		$result = $dcim->traffic($id, $params);
+		$result = $dcim->traffic($id, $params, (int) $host["uid"]);
 		return jsonrule($result);
 	}
 	/**
@@ -1319,10 +1323,14 @@ class DcimController extends AdminBaseController
 	 */
 	public function novnc()
 	{
-		$id = input("post.id", 0, "intval");
+		$id = HostOperationRequest::id(input("post.id"));
+		$host = $this->authorizedPhysicalHost($id);
+		if ($host === null) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
-		$result = $dcim->novnc($id);
+		$result = $dcim->novnc($id, false, false, (int) $host["uid"]);
 		return jsonrule($result);
 	}
 	/**
@@ -1365,8 +1373,8 @@ class DcimController extends AdminBaseController
 	 * @time 2020-05-26
 	 * @title 获取DCIM产品详情
 	 * @description 获取DCIM产品详情
-	 * @url /dcim/detail
-	 * @method  GET
+	 * @url /admin/dcim/detail
+	 * @method  GET/POST
 	 * @author huanghao
 	 * @version v1
 	 * @param   .name:id type:int require:1 desc:host ID
@@ -1381,26 +1389,27 @@ class DcimController extends AdminBaseController
 	 */
 	public function detail()
 	{
-		$id = input("post.id");
-		$dcim = new \app\common\logic\Dcim();
-		$dcim->is_admin = true;
-		$detail = $dcim->detail($id);
-		if (!empty($detail["server"])) {
-			$result["status"] = 200;
-			$result["data"]["switch"] = [];
-			foreach ($detail["switch"] as $v) {
-				$result["data"]["switch"][] = ["switch_id" => $v["id"], "name" => $v["switch_num_name"]];
-			}
-			$result["data"]["password"] = $detail["server"]["ospassword"];
-			$result["data"]["username"] = $detail["server"]["osusername"];
-			$result["data"]["os_ostype"] = $detail["server"]["os_ostype"];
-			$result["data"]["os_osname"] = $detail["server"]["os_osname"];
-			$result["data"]["disk_num"] = $detail["server"]["disk_num"];
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "获取失败";
+		$id = HostOperationRequest::id(input("post.id", input("get.id")));
+		$host = $this->authorizedPhysicalHost($id);
+		if ($host === null) {
+			return json(["status" => 400, "msg" => "获取失败"]);
 		}
-		return json($result);
+		$dcim = app(Dcim::class);
+		$dcim->is_admin = true;
+		$detail = $dcim->detail($id, (int) $host["uid"]);
+		if ((int) ($detail["status"] ?? 0) !== 200 || !is_array($detail["data"] ?? null)) {
+			return json(["status" => 400, "msg" => "获取失败"]);
+		}
+		return json(["status" => 200, "data" => $detail["data"]]);
+	}
+
+	private function authorizedPhysicalHost(int $id): ?array
+	{
+		$host = $id > 0 ? HostUpstreamBinding::forHost($id) : null;
+		if (($host["type"] ?? null) !== "dcim" || !(new GetUserController())->check1((int) $host["uid"])) {
+			return null;
+		}
+		return $host;
 	}
 	/**
 	 * @time 2020-05-27
@@ -1538,10 +1547,14 @@ class DcimController extends AdminBaseController
 	 */
 	public function refreshPowerStatus()
 	{
-		$id = input("post.id", 0, "intval");
+		$id = HostOperationRequest::id(input("post.id"));
+		$host = $this->authorizedPhysicalHost($id);
+		if ($host === null) {
+			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$dcim = new \app\common\logic\Dcim();
 		$dcim->is_admin = true;
-		$result = $dcim->refreshPowerStatus($id);
+		$result = $dcim->refreshPowerStatus($id, static fn (): bool => ClientHostDetails::stillOwned($id, (int) $host["uid"]));
 		return json($result);
 	}
 }

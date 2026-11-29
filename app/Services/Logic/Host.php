@@ -616,67 +616,60 @@ class Host
 
 	public function vnc($id)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
-		if (empty($host)) {
-			$result["status"] = 406;
-			$result["msg"] = "ID错误";
-			return $result;
+		$id = (int) $id;
+		$request = request();
+		$expectedUid = $this->is_admin ? null : (int) $request->uid;
+		$host = $this->is_admin ? HostUpstreamBinding::forHost($id) : ClientHostDetails::operationHost(new \think\Request($request), $id);
+		if (!$host) {
+			return ["status" => 406, "msg" => "ID错误"];
 		}
-		if (!$this->is_admin) {
-			if ($host["domainstatus"] != "Active" || request()->uid != $host["uid"]) {
-				$result["status"] = 406;
-				$result["msg"] = "不能执行该操作";
-				return $result;
+		if (!$this->is_admin && ($host["domainstatus"] !== "Active" || !ClientHostDetails::stillOwned($id, $expectedUid))) {
+			return ["status" => 406, "msg" => "不能执行该操作"];
+		}
+		if (!$this->is_admin && $host["api_type"] === "normal" && $host["type"] === "dcim" && $host["config_option1"] === "rent") {
+			$access = check_dcim_auth($id, $expectedUid, "novnc");
+			if ($access["status"] !== 200) {
+				return ["status" => 406, "msg" => $access["msg"]];
 			}
 		}
-		$host = HostUpstreamBinding::apply($host);
 		if (!HostDriverDispatcher::supports($host, "vnc")) {
 			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 		}
-		$module_res = HostDriverDispatcher::run("vnc", $host, $this->is_admin);
-		if (HostDriverDispatcher::succeeded($module_res)) {
-			active_log_final(sprintf("模块命令:vnc启动成功#Host ID:%d", $id), $host["uid"], 2, $id);
-			if ($host["api_type"] == "zjmf_api") {
-				$result = $module_res;
-				if ($host["type"] == "dcimcloud" && !$module_res["data"]["zjmfcloud_out_vnc"]) {
-					if ($this->is_admin) {
-						$result["data"]["url"] = request()->domain() . "/" . config("database.admin_application") . "/dcim/novnc" . substr($result["data"]["url"], strpos($result["data"]["url"], "?url="));
-					} else {
-						$result["data"]["url"] = request()->domain() . "/dcim/novnc" . substr($result["data"]["url"], strpos($result["data"]["url"], "?url="));
-					}
-				}
-			} elseif ($host["api_type"] == "resource") {
-				return $module_res;
-			} else {
-				$result["status"] = 200;
-				$result["msg"] = $module_res["msg"] ?: "vnc启动成功";
-				$result["data"]["url"] = $module_res["url"];
-				$result["data"]["pass"] = $module_res["pass"];
-				if ($host["type"] == "dcimcloud") {
-					$result["data"]["zjmfcloud_out_vnc"] = $module_res["out"];
+		$moduleResult = HostDriverDispatcher::run("vnc", $host, $this->is_admin, ["expected_uid" => $expectedUid]);
+		if (!HostDriverDispatcher::succeeded($moduleResult)) {
+			active_log_final(sprintf("模块命令:vnc启动失败#Host ID:%d - 原因:%s", $id, $moduleResult["msg"]), $host["uid"], 2, $id);
+			return ["status" => 406, "msg" => $moduleResult["msg"]];
+		}
+		active_log_final(sprintf("模块命令:vnc启动成功#Host ID:%d", $id), $host["uid"], 2, $id);
+		if (in_array($host["api_type"], ["zjmf_api", "resource"], true)) {
+			$data = $moduleResult["data"] ?? null;
+			if ($host["api_type"] === "zjmf_api" && $host["type"] === "dcimcloud" && is_array($data)
+				&& empty($data["zjmfcloud_out_vnc"]) && is_string($data["url"] ?? null)) {
+				$query = strpos($data["url"], "?url=");
+				if ($query !== false) {
+					$moduleResult["data"]["url"] = $request->domain().DcimConsole::pagePath($this->is_admin).substr($data["url"], $query);
 				}
 			}
-		} else {
-			active_log_final(sprintf("模块命令:vnc启动失败#Host ID:%d - 原因:%s", $id, $module_res["msg"]), $host["uid"], 2, $id);
-			$result["status"] = 406;
-			$result["msg"] = $module_res["msg"];
+			return $moduleResult;
 		}
-		return $result;
+
+		$data = ["url" => $moduleResult["url"] ?? "", "pass" => $moduleResult["pass"] ?? ""];
+		if ($host["type"] === "dcimcloud") {
+			$data["zjmfcloud_out_vnc"] = $moduleResult["out"] ?? false;
+		}
+		return ["status" => 200, "msg" => $moduleResult["msg"] ?: "vnc启动成功", "data" => $data];
 	}
 	public function reinstall($id, $os, $port = 0, ?int $confirm = null, ?int $formatDataDisk = null)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.dcimid,a.os,a.username,b.server_type,b.type,b.api_type,b.zjmf_api_id,b.upstream_price_type,b.upstream_price_value,c.email,a.uid,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.serverid,a.dcimid,a.os,a.username,b.server_type,b.type,b.api_type,b.zjmf_api_id,b.upstream_price_type,b.upstream_price_value,c.email,a.uid,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
 			return $result;
 		}
-		if (!$this->is_admin) {
-			if ($host["domainstatus"] != "Active" || request()->uid != $host["uid"]) {
-				$result["status"] = 406;
-				$result["msg"] = "不能执行该操作";
-				return $result;
-			}
+		$denied = ["status" => 406, "msg" => "不能执行该操作"];
+		if (!HostReinstallState::permitted($host, $this->is_admin)) {
+			return $denied;
 		}
 		$host = HostUpstreamBinding::apply($host);
 		if (!HostDriverDispatcher::supports($host, "reinstall")) {
@@ -710,47 +703,49 @@ class Host
 		$hook_data = $provision->getParams($id);
 		$hook_data["reinstall_os"] = $os_id;
 		$hook_data["reinstall_os_name"] = $os_name;
-		$hook_res = hook("before_module_reinstall", ["params" => $hook_data]);
-		if (!empty($hook_res)) {
-			foreach ($hook_res as $v) {
-				if (is_array($v)) {
-					$hook_data = array_merge($hook_data, $v);
+		try {
+			foreach (hook("before_module_reinstall", ["params" => $hook_data]) as $response) {
+				if (is_array($response)) {
+					$hook_data = array_merge($hook_data, $response);
 				}
 			}
-			if ($hook_data["exit_module"]) {
-				$result["status"] = 406;
-				$result["msg"] = "当前操作被HOOK代码中断";
-				return $result;
-			}
+		} catch (\Throwable $error) {
+			report($error);
+			return ["status" => 406, "msg" => "当前操作被HOOK代码中断"];
 		}
-		$module_res = HostDriverDispatcher::run("reinstall", $host, $this->is_admin, [
+		if (!empty($hook_data["exit_module"])) {
+			return ["status" => 406, "msg" => "当前操作被HOOK代码中断"];
+		}
+		$options = [
 			"os" => $os_id, "name" => $os_name, "upstream_os" => (int) ($r["upstream_id"] ?? 0),
 			"port" => (int) $port, "confirm" => $confirm ?? (int) input("post.confirm", 0, "intval"),
 			"format_data_disk" => $formatDataDisk ?? (int) input("post.format_data_disk", 0, "intval"),
-		], $provision);
+		];
+		$module_res = HostReinstallState::run($host, $this->is_admin, $denied,
+			function (array $current) use ($host, $options, $provision, $r, $os_name, $os_group): array {
+				$result = HostDriverDispatcher::run("reinstall", $current + $host, $this->is_admin, $options, $provision);
+				if (HostDriverDispatcher::succeeded($result)) {
+					HostReinstallState::save($current, ["os" => $os_name, "os_url" => $os_group], $r);
+				}
+				return $result;
+			});
+		if ($module_res === $denied) {
+			return $denied;
+		}
 		if ($host["api_type"] === "zjmf_api" && !HostDriverDispatcher::succeeded($module_res)
 			&& $host["upstream_price_type"] === "percent" && is_numeric($module_res["price"] ?? null)
 			&& is_numeric($host["upstream_price_value"])) {
 			$module_res["price"] = round($module_res["price"] * $host["upstream_price_value"] / 100, 2);
 		}
 		if (HostDriverDispatcher::succeeded($module_res)) {
-			hook("after_module_reinstall", ["params" => $hook_data]);
-			$old = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $id)->where("configid", $r["config_id"])->find();
-			if (!empty($old)) {
-				\App\Support\ThinkDbBridge::name("host_config_options")->where("id", $old["id"])->update(["optionid" => $r["id"]]);
-			} else {
-				$data = ["relid" => $id, "configid" => $r["config_id"], "optionid" => $r["id"], "qty" => 0];
-				\App\Support\ThinkDbBridge::name("host_config_options")->insert($data);
-			}
-			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["os" => $os_name, "os_url" => $os_group]);
-			active_log_final(sprintf("模块命令:重装系统发起成功,新系统:%s#Host ID:%d", $os_name, $id), $host["uid"], 2, $id);
-			$new_host = \App\Support\ThinkDbBridge::name("host")->field("username")->where("id", $id)->find();
-			pushHostInfo($id);
+			HostReinstallState::notify(fn () => hook("after_module_reinstall", ["params" => $hook_data]));
+			HostReinstallState::notify(fn () => active_log_final(sprintf("模块命令:重装系统发起成功,新系统:%s#Host ID:%d", $os_name, $id), $host["uid"], 2, $id));
+			HostReinstallState::notify(fn () => pushHostInfo($id));
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: "重装系统发起成功";
 		} else {
-			hook("after_module_reinstall_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
-			active_log_final(sprintf("模块命令:重装系统发起失败#Host ID:%d - 原因:%s", $id, $module_res["msg"]), $host["uid"], 2, $id);
+			HostReinstallState::notify(fn () => hook("after_module_reinstall_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]));
+			HostReinstallState::notify(fn () => active_log_final(sprintf("模块命令:重装系统发起失败#Host ID:%d - 原因:%s", $id, $module_res["msg"]), $host["uid"], 2, $id));
 			$result["status"] = 406;
 			$result["msg"] = $module_res["msg"];
 			foreach (["price", "confirm"] as $field) {

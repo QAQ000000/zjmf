@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Home;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\ClientHostCharts;
+use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\HostUpstreamBinding;
 use function Illuminate\Support\defer;
 
@@ -431,69 +433,27 @@ class ProvisionController extends CommonController
 	 */
 	public function getChartData($id)
 	{
-		$type = input("get.type");
-		$select = input("get.select");
-		$params = ["type" => input("get.type"), "select" => input("get.select"), "start" => input("get.start"), "end" => input("get.end")];
-		if (!is_numeric($params["end"]) || empty($params["end"])) {
-			$params["end"] = time() . "000";
+		$id = HostOperationRequest::id($id);
+		$input = $this->request->get();
+		$host = ClientHostDetails::operationHost($this->request, $id);
+		if (!$host) {
+			return json(["status" => 406, "msg" => "ID错误"]);
 		}
-		if (!is_numeric($params["start"]) || empty($params["start"])) {
-			$params["start"] = time() - 604800 . "000";
+		if ($host["domainstatus"] !== "Active") {
+			return json(["status" => 406, "msg" => "不能执行该操作"]);
 		}
-		if (empty($id)) {
-			$result["status"] = 406;
-			$result["msg"] = "ID错误";
-			return json($result);
+		if (!is_string($input["type"] ?? null) || $input["type"] === "") {
+			return json(["status" => 406, "msg" => "类型错误"]);
 		}
-		if (empty($type)) {
-			$result["status"] = 406;
-			$result["msg"] = "类型错误";
-			return json($result);
+		$response = ClientHostCharts::read($host, $input, (int) $this->request->uid);
+		if ($response["status"] === "success") {
+			return json(["status" => 200, "data" => ClientHostCharts::data($response["data"] ?? null)]);
 		}
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.regdate,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
-		$host = $host === null ? null : HostUpstreamBinding::apply($host);
-		if (empty($host)) {
-			$result["status"] = 406;
-			$result["msg"] = "ID错误";
-			return json($result);
+		if (in_array($response["status"], [200, "200"], true)) {
+			return json($response);
 		}
-		if ($host["domainstatus"] != "Active" || request()->uid != $host["uid"]) {
-			$result["status"] = 406;
-			$result["msg"] = "不能执行该操作";
-			return json($result);
-		}
-		if ($params["start"] < $host["regdate"] . "000") {
-			$params["start"] = $host["regdate"] . "000";
-		}
-		if ($host["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($host["zjmf_api_id"], "/provision/chart/" . $host["dcimid"], $params, 30, "GET");
-		} elseif ($host["api_type"] == "resource") {
-			$res = HostUpstreamBinding::resourceCall($host, "/provision/chart/" . $host["dcimid"], $params, 30, "GET");
-		} else {
-			if ($host["type"] == "dcimcloud") {
-				$dcimcloud = new \app\common\logic\DcimCloud();
-				$res = $dcimcloud->getChartData($id, $params);
-			} else {
-				$provision = new \app\common\logic\Provision();
-				$res = $provision->getChartData($id, $params);
-			}
-		}
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["data"] = $res["data"] ?: [];
-			if (empty($result["data"]["list"])) {
-				$result["data"]["list"] = [];
-				foreach ($res["data"]["label"] as $v) {
-					$result["data"]["list"][] = [];
-				}
-			}
-		} elseif ($res["status"] == 200) {
-			$result = $res;
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "";
-		}
-		return json($result);
+
+		return json(["status" => 400, "msg" => $response["msg"]]);
 	}
 	/**
 	 * @title 执行模块自定义按钮方法

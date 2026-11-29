@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\DcimCloud;
+
 /**
  * @title 后台对接魔方云管理
  * @description 接口说明
@@ -34,7 +36,7 @@ class DcimCloudController extends AdminBaseController
 		if (!$validate_result) {
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
-		$insert = ["name" => $params["name"], "hostname" => $params["hostname"] ?? "", "username" => $params["username"] ?? "", "password" => aesPasswordEncode(html_entity_decode($params["password"], ENT_QUOTES)), "port" => 0, "secure" => $params["secure"] ?? 0, "disabled" => $params["disabled"] ?? 0, "server_type" => "dcimcloud"];
+		$insert = ["name" => $params["name"], "hostname" => $params["hostname"] ?? "", "username" => $params["username"] ?? "", "password" => aesPasswordEncode(html_entity_decode($params["password"] ?? "", ENT_QUOTES)), "port" => (int) ($params["port"] ?? 0), "secure" => $params["secure"] ?? 0, "disabled" => $params["disabled"] ?? 0, "server_type" => "dcimcloud"];
 		$accesshash = [];
 		if (!empty($params["user_prefix"])) {
 			$accesshash[] = "user_prefix:" . $params["user_prefix"];
@@ -109,40 +111,30 @@ class DcimCloudController extends AdminBaseController
 			$dec .= "主机名由“" . $server_info["hostname"] . "”改为“" . $params["hostname"] . "”，";
 		}
 		if (isset($params["username"])) {
-			$update_server["username"] = $params["username"] ?? "";
-		}
-		if ($params["username"] != $server_info["username"]) {
-			$dec .= "用户名由“" . $server_info["username"] . "”改为“" . $params["username"] . "”，";
+			$update_server["username"] = $params["username"];
+			if ($update_server["username"] !== $server_info["username"]) {
+				$dec .= "用户名由“" . $server_info["username"] . "”改为“" . $update_server["username"] . "”，";
+			}
 		}
 		if (isset($params["password"][0])) {
 			$update_server["password"] = aesPasswordEncode(html_entity_decode($params["password"], ENT_QUOTES));
-			$params["password"] = $update_server["password"];
-		}
-		if ($params["password"] != $server_info["password"]) {
-			$dec .= "密码有修改，";
-		}
-		if ($params["port"] != $server_info["port"]) {
-			$dec .= "端口由“" . $server_info["port"] . "”改为“" . $params["port"] . "”，";
-		}
-		if (isset($params["secure"])) {
-			$update_server["secure"] = $params["secure"] ?? 0;
-		}
-		if ($params["secure"] != $server_info["secure"]) {
-			if ($params["secure"] == 1) {
-				$dec .= "使用SSL连接模式“关闭”改为“开启”，";
-			} else {
-				$dec .= "使用SSL连接模式“开启”改为“关闭”，";
+			if ($update_server["password"] !== $server_info["password"]) {
+				$dec .= "密码有修改，";
 			}
 		}
-		if (isset($params["disabled"])) {
-			$update_server["disabled"] = $params["disabled"] ?? 0;
-		}
-		if ($params["disabled"] != $server_info["disabled"]) {
-			if ($params["disabled"] == 1) {
-				$dec .= "由“禁用”改为“启用”，";
-			} else {
-				$dec .= "由“启用”改为“禁用”，";
+		if (isset($params["port"])) {
+			$update_server["port"] = (int) $params["port"];
+			if ($update_server["port"] !== (int) $server_info["port"]) {
+				$dec .= "端口由“" . $server_info["port"] . "”改为“" . $update_server["port"] . "”，";
 			}
+		}
+		if (isset($params["secure"]) && $params["secure"] != $server_info["secure"]) {
+			$update_server["secure"] = $params["secure"];
+			$dec .= $params["secure"] == 1 ? "使用SSL连接模式“关闭”改为“开启”，" : "使用SSL连接模式“开启”改为“关闭”，";
+		}
+		if (isset($params["disabled"]) && $params["disabled"] != $server_info["disabled"]) {
+			$update_server["disabled"] = $params["disabled"];
+			$dec .= $params["disabled"] == 1 ? "由“禁用”改为“启用”，" : "由“启用”改为“禁用”，";
 		}
 		$update_dcim_server = [];
 		if (isset($params["buy_times"])) {
@@ -163,44 +155,29 @@ class DcimCloudController extends AdminBaseController
 		}
 		if (isset($params["reinstall_times"])) {
 			$update_dcim_server["reinstall_times"] = $params["reinstall_times"];
-		}
-		if ($params["reinstall_times"] != $server_info["reinstall_times"]) {
-			$dec .= " - 每周重装次数" . $server_info["reinstall_times"] . "改为" . $params["reinstall_times"];
+			if ($params["reinstall_times"] != $server_info["reinstall_times"]) {
+				$dec .= " - 每周重装次数" . $server_info["reinstall_times"] . "改为" . $params["reinstall_times"];
+			}
 		}
 		if (isset($params["reinstall_price"])) {
 			$update_dcim_server["reinstall_price"] = $params["reinstall_price"];
-		}
-		if ($params["reinstall_price"] != $server_info["reinstall_price"]) {
-			$dec .= " - 重装单次价格" . $server_info["reinstall_price"] . "改为" . $params["reinstall_price"];
-		}
-		$server_info["accesshash"] = explode(PHP_EOL, $server_info["accesshash"]);
-		$old_accesshash = [];
-		foreach ($server_info["accesshash"] as $v) {
-			$v = explode(":", trim($v));
-			if (!empty($v[0]) && ($v[0] == "account_type" || $v[0] == "user_prefix")) {
-				$old_accesshash[$v[0]] = trim($v[1]);
+			if ($params["reinstall_price"] != $server_info["reinstall_price"]) {
+				$dec .= " - 重装单次价格" . $server_info["reinstall_price"] . "改为" . $params["reinstall_price"];
 			}
 		}
-		$old_accesshash["account_type"] = $old_accesshash["account_type"] ?: "admin";
-		$accesshash = [];
-		if (isset($params["user_prefix"])) {
-			$accesshash[] = "user_prefix:" . $params["user_prefix"];
-		} else {
-			$accesshash[] = "user_prefix:" . $old_accesshash["user_prefix"];
-		}
-		if (!empty($params["account_type"])) {
-			$accesshash[] = "account_type:" . $params["account_type"];
-		} else {
-			$accesshash[] = "account_type:" . $old_accesshash["account_type"];
-		}
+		$old_accesshash = DcimCloud::accessSettings($server_info["accesshash"]);
+		$old_prefix = $old_accesshash["user_prefix"] ?? "";
+		$old_type = ($old_accesshash["account_type"] ?? "") ?: "admin";
+		$prefix = $params["user_prefix"] ?? $old_prefix;
+		$type = ($params["account_type"] ?? "") ?: $old_type;
 		$account_type = ["admin" => "管理员", "agent" => "代理商"];
-		if ($params["user_prefix"] != $old_accesshash["user_prefix"]) {
-			$dec .= " - 财务标识" . $old_accesshash["user_prefix"] . "改为" . $params["user_prefix"];
+		if ($prefix !== $old_prefix) {
+			$dec .= " - 财务标识" . $old_prefix . "改为" . $prefix;
 		}
-		if ($params["account_type"] != $old_accesshash["account_type"]) {
-			$dec .= " - 账号类型" . $account_type[$old_accesshash["account_type"]] . "改为" . $account_type[$params["account_type"]];
+		if ($type !== $old_type) {
+			$dec .= " - 账号类型" . ($account_type[$old_type] ?? $old_type) . "改为" . ($account_type[$type] ?? $type);
 		}
-		$update_server["accesshash"] = implode(PHP_EOL, $accesshash);
+		$update_server["accesshash"] = "user_prefix:" . $prefix . PHP_EOL . "account_type:" . $type;
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			\App\Support\ThinkDbBridge::name("server_groups")->where("id", $server_info["gid"])->update(["name" => $params["name"]]);
@@ -262,23 +239,10 @@ class DcimCloudController extends AdminBaseController
 		if (empty($data)) {
 			return jsonrule(["status" => "error", "msg" => lang("ID_ERROR")]);
 		}
-		$accesshash = $data["accesshash"];
+		$settings = DcimCloud::accessSettings($data["accesshash"]);
 		unset($data["accesshash"]);
-		if (!empty($accesshash)) {
-			$accesshash = explode(PHP_EOL, $accesshash);
-			$old_accesshash = [];
-			foreach ($accesshash as $v) {
-				$v = explode(":", trim($v));
-				if (!empty($v[0])) {
-					$old_accesshash[$v[0]] = trim($v[1]);
-				}
-			}
-			$data["user_prefix"] = $old_accesshash["user_prefix"] ?? "";
-			$data["account_type"] = $old_accesshash["account_type"] ?: "admin";
-		} else {
-			$data["user_prefix"] = "";
-			$data["account_type"] = "admin";
-		}
+		$data["user_prefix"] = $settings["user_prefix"] ?? "";
+		$data["account_type"] = ($settings["account_type"] ?? "") ?: "admin";
 		$data["password"] = aesPasswordDecode($data["password"]);
 		$data["area"] = json_decode($data["area"], true) ?: [];
 		$result["status"] = 200;
@@ -435,13 +399,13 @@ class DcimCloudController extends AdminBaseController
 		$dcimcloud = new \app\common\logic\DcimCloud($id);
 		$dcimcloud->is_admin = true;
 		$link_status = $dcimcloud->login(true);
-		if (!empty($dcimcloud->curl_error) || !empty($dcimcloud->link_error_msg)) {
+		if (!$link_status) {
 			\App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $id)->update(["api_status" => 0]);
 			$result["status"] = 200;
 			if (!empty($dcimcloud->curl_error)) {
 				$result["msg"] = "连接失败curl错误：" . $dcimcloud->curl_error;
 			} else {
-				$result["msg"] = $dcimcloud->link_error_msg;
+				$result["msg"] = $dcimcloud->link_error_msg ?: "连接失败";
 			}
 			$result["server_status"] = 0;
 		} else {
@@ -466,47 +430,46 @@ class DcimCloudController extends AdminBaseController
 	 */
 	public function refreshAllServerStatus()
 	{
-		$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id,hostname,username,password,secure,port")->where("server_type", "dcimcloud")->select()->toArray();
+		$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id serverid,hostname,username,password,secure,port,accesshash")->where("server_type", "dcimcloud")->select()->toArray();
 		if (empty($server_info)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
+		$requests = [];
+		$agents = [];
+		foreach ($server_info as $server) {
+			$cloud = new DcimCloud();
+			$cloud->setUrlByServer($server);
+			$requests[$server["serverid"]] = $cloud->loginRequest();
+			$agents[$server["serverid"]] = $cloud->account_type === "agent";
+		}
+		$responses = batch_curl_post($requests, 5);
 		$data = [];
-		foreach ($server_info as $v) {
-			$protocol = $v["secure"] == 1 ? "https://" : "http://";
-			$url = $protocol . $v["hostname"];
-			if (!empty($v["port"])) {
-				$url .= ":" . $v["port"];
-			}
-			$data[$v["id"]] = ["url" => $url . "/v1/login?a=a", "data" => ["username" => $v["username"], "password" => aesPasswordDecode($v["password"]) ?? ""]];
+		foreach (array_keys($requests) as $id) {
+			$response = $responses[$id] ?? [];
+			$error = $this->probeError($response, $agents[$id]);
+			$status = (int) ($error === null);
+			\App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $id)->update(["api_status" => $status]);
+			$data[] = ["id" => $id, "status" => $status, "msg" => $error ?? "成功"];
 		}
-		$res = batch_curl_post($data, 5);
-		$result["data"] = [];
-		foreach ($res as $k => $v) {
-			$one["id"] = $k;
-			if ($v["status"] == 500) {
-				$one["status"] = 0;
-				$one["msg"] = $v["msg"];
-				\App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $k)->update(["api_status" => 0]);
-			} else {
-				if (isset($v["data"]["error"])) {
-					$one["status"] = 0;
-					$one["msg"] = $v["data"]["error"];
-					\App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $k)->update(["api_status" => 0]);
-				} else {
-					if (!in_array($v["http_code"], [200, 201, 204])) {
-						$one["status"] = 0;
-						$one["msg"] = "请求失败,HTTP状态码:" . $v["http_code"];
-						\App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $k)->update(["api_status" => 0]);
-					} else {
-						$one["status"] = 1;
-						$one["msg"] = "成功";
-						\App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $k)->update(["api_status" => 1]);
-					}
-				}
-			}
-			$result["data"][] = $one;
+		return jsonrule(["status" => 200, "data" => $data]);
+	}
+
+	private function probeError(array $response, bool $agent): ?string
+	{
+		if (($response["status"] ?? null) == 500) {
+			return (string) ($response["msg"] ?? "连接失败");
 		}
-		$result["status"] = 200;
-		return jsonrule($result);
+		$body = $response["data"] ?? null;
+		if (is_array($body) && isset($body["error"])) {
+			return is_string($body["error"]) ? $body["error"] : "连接失败";
+		}
+		$code = (int) ($response["http_code"] ?? 0);
+		if ($code < 200 || $code >= 300) {
+			return "请求失败,HTTP状态码:" . $code;
+		}
+		if ($agent && (!is_string($body["token"] ?? null) || $body["token"] === "")) {
+			return "未取得代理商登录凭据";
+		}
+		return null;
 	}
 }

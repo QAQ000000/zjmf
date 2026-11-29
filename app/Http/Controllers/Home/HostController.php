@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Http\HostOperationRequest;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostModuleDetails;
+use App\Services\Logic\Dcim;
+use App\Services\Logic\DcimCloud;
+use App\Services\Logic\HostDriverDispatcher;
 use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Logic\Provision;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -2622,46 +2627,32 @@ class HostController extends CommonController
 	 */
 	public function getTrafficUsage(\think\Request $request)
 	{
-		$id = input("get.id");
-		$uid = $request->uid;
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.regdate,a.serverid,a.dcimid")
-			->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")
-			->where("a.uid", $uid)->where("a.id", $id)->whereIn("domainstatus", "Active,Suspended");
-		$host = HostUpstreamBinding::project($query, 'a', 'b', ['type', 'api_type', 'zjmf_api_id', 'config_option1'])->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return json($result);
+		$id = HostOperationRequest::id($request->get("id"));
+		$uid = (int) $request->uid;
+		$host = ClientHostDetails::operationHost($request, $id);
+		if (!$host || !in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
+			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$end = input("get.end");
-		$start = input("get.start");
-		$end = strtotime($end) ? date("Y-m-d", strtotime($end)) : date("Y-m-d");
-		$start = strtotime($start) ? date("Y-m-d", strtotime($start)) : date("Y-m-d", strtotime("-30 days"));
-		if (str_replace("-", "", $start) < str_replace("-", "", date("Y-m-d", $host["regdate"]))) {
-			$start = date("Y-m-d", $host["regdate"]);
+		$dates = HostOperationRequest::trafficDates($request->get("start"), $request->get("end"), (int) $host["regdate"]);
+		if ($dates === null) {
+			return json(["status" => 400, "msg" => "开始时间不能大于结束时间"]);
 		}
-		if ($host["api_type"] == "zjmf_api") {
-			$post_data["id"] = $host["dcimid"];
-			$post_data["start"] = $start;
-			$post_data["end"] = $end;
-			$result = zjmfCurl($host["zjmf_api_id"], "/host/trafficusage", $post_data, 30, "GET");
-		} elseif ($host["api_type"] === "resource") {
-			$result = HostUpstreamBinding::resourceCall(HostUpstreamBinding::apply($host), "/host/trafficusage", [
+		if (!ClientHostDetails::stillOwned($id, $uid)) {
+			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+
+		[$start, $end] = $dates;
+		if (in_array($host["api_type"], ["zjmf_api", "resource"], true)) {
+			return json(HostDriverDispatcher::remote($host, "/host/trafficusage", [
 				"id" => $host["dcimid"], "start" => $start, "end" => $end,
-			], 30, "GET");
-		} else {
-			if ($host["type"] == "dcim") {
-				$dcim = new \app\common\logic\Dcim();
-				$result = $dcim->getTrafficUsage($id, $start, $end);
-			} elseif ($host["type"] == "dcimcloud") {
-				$dcimcloud = new \app\common\logic\DcimCloud();
-				$result = $dcimcloud->getTrafficUsage($id, $start, $end);
-			} else {
-				$provision = new \app\common\logic\Provision();
-				$result = $provision->trafficUsage($id, $start, $end);
-			}
+			], 30, "GET"));
 		}
-		return json($result);
+
+		return json(match ($host["type"]) {
+			"dcim" => app(Dcim::class)->getTrafficUsage($id, $start, $end, $uid),
+			"dcimcloud" => app(DcimCloud::class)->getTrafficUsage($id, $start, $end, $uid),
+			default => app(Provision::class)->trafficUsage($id, $start, $end),
+		});
 	}
 	/**
 	 * @time 2020-08-27

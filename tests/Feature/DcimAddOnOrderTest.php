@@ -3,12 +3,16 @@
 namespace Tests\Feature;
 
 use App\Services\Http\LegacyHttpClient;
+use App\Services\Logic\Dcim;
+use App\Services\Logic\DcimCloud;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
@@ -22,7 +26,7 @@ class DcimAddOnOrderTest extends TestCase
 
         $this->createProductEditTables([
             'activity_log', 'clients', 'configuration', 'contacts', 'dcim_buy_record', 'dcim_flow_packet', 'dcim_servers',
-            'host', 'invoice_items', 'invoices', 'orders', 'plugin', 'products', 'zjmf_finance_api',
+            'host', 'invoice_items', 'invoices', 'orders', 'plugin', 'products', 'servers', 'zjmf_finance_api',
         ]);
         Schema::create('options', static fn (Blueprint $table) => $table->id());
         (require database_path('migrations/2026_11_28_000006_track_dcim_add_on_delivery.php'))->up();
@@ -166,6 +170,136 @@ class DcimAddOnOrderTest extends TestCase
             ->assertOk()->assertJsonPath('status', 400);
         $this->assertDatabaseEmpty('invoices');
         $this->assertDatabaseEmpty('dcim_buy_record');
+    }
+
+    public function test_reinstall_check_blocks_contacts_before_supplier_lookup(): void
+    {
+        $this->useSupplier();
+        $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
+
+        $this->postJson('/dcim/check_reinstall', ['id' => 41], $this->identity(14))
+            ->assertOk()->assertJsonPath('status', 400);
+    }
+
+    public function test_physical_reinstall_check_uses_the_server_permission_and_returns_purchase_price(): void
+    {
+        DB::table('dcim_servers')->where('serverid', 11)->update(['auth' => '{}']);
+        $this->postJson('/dcim/check_reinstall', ['id' => 41], $this->identity())
+            ->assertOk()->assertJsonPath('status', 403);
+
+        DB::table('dcim_servers')->where('serverid', 11)->update(['auth' => '{"reinstall":"on"}']);
+        $this->postJson('/dcim/check_reinstall', ['id' => 41], $this->identity())
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('price', 8.75);
+    }
+
+    public function test_batches_use_single_host_channels_and_keep_their_legacy_output_shapes(): void
+    {
+        $this->useSupplier();
+        DB::table('products')->insert([
+            ['id' => 23, 'type' => 'dcim', 'api_type' => 'normal', 'config_option1' => 'rent'],
+            ['id' => 24, 'type' => 'dcimcloud', 'api_type' => 'normal', 'config_option1' => ''],
+        ]);
+        DB::table('host')->insert([
+            ['id' => 42, 'uid' => 7, 'productid' => 23, 'domainstatus' => 'Active', 'serverid' => 11, 'dcimid' => 152],
+            ['id' => 43, 'uid' => 7, 'productid' => 24, 'domainstatus' => 'Active', 'serverid' => 12, 'dcimid' => 153],
+            ['id' => 44, 'uid' => 8, 'productid' => 23, 'domainstatus' => 'Active', 'serverid' => 11, 'dcimid' => 154],
+        ]);
+        DB::table('servers')->insert([
+            ['id' => 11, 'server_type' => 'dcim', 'hostname' => 'physical.example.invalid', 'password' => aesPasswordEncode('fixture')],
+            ['id' => 12, 'server_type' => 'dcimcloud', 'hostname' => 'cloud.example.invalid', 'password' => aesPasswordEncode('fixture')],
+        ]);
+        $this->partialMock(Dcim::class, function ($driver): void {
+            $driver->shouldReceive('post')->once()->with('ipmiPowerSync', ['id' => 152, 'hostid' => 42], 20)
+                ->andReturn(['status' => 'success', 'msg' => 'off', 'power_msg' => 'Physical off']);
+            $driver->shouldReceive('post')->once()->with('getReinstallStatus', ['id' => 152, 'hostid' => 42])
+                ->andReturn(['status' => 'success', 'data' => [
+                    'windows_finish' => false, 'task_type' => 0, 'name' => 'Linux', 'disk' => 0, 'part_type' => 0,
+                    'disk_check' => '', 'disk_info' => '', 'error_type' => 0, 'error_msg' => '', 'progress' => 10, 'step' => 'Installing',
+                ]]);
+        });
+        $this->partialMock(DcimCloud::class)->shouldReceive('curl')->times(3)->with('/clouds/153/status', [], 20, 'GET')
+            ->andReturn(['status' => 'success', 'data' => ['status' => 'on']],
+                ['status' => 'success', 'data' => ['status' => 'task', 'task_name' => '重装系统']],
+                ['status' => 'success', 'data' => ['status' => 'task', 'task_name' => '重装系统']]);
+        $supplier = $this->mock(LegacyHttpClient::class);
+        $supplier->shouldReceive('request')->once()->withArgs(static fn ($url, $data) =>
+            str_ends_with($url, '/dcim/refresh_power_status') && $data === ['id' => 151, 'is_api' => 1])
+            ->andReturn(['status' => 200, 'data' => ['power' => 'on', 'msg' => 'Supplier on']]);
+        $supplier->shouldReceive('request')->once()->withArgs(static fn ($url, $data) =>
+            str_ends_with($url, '/dcim/resintall_status') && $data === ['id' => 151, 'is_api' => 1])
+            ->andReturn(['status' => 200, 'data' => ['windows_finish' => true]]);
+
+        $ids = ['id' => [41, 42, 43, 44, 41]];
+        $this->postJson('/dcim/refresh_all_power_status', $ids, $this->identity(14))->assertOk()->assertJsonPath('status', 400);
+        $this->postJson('/dcim/check_all_status', $ids, $this->identity(14))->assertOk()->assertJsonPath('status', 400);
+        $this->postJson('/dcim/refresh_all_power_status', $ids, $this->identity())->assertOk()
+            ->assertJsonPath('status', 200)->assertJsonCount(3, 'data')->assertJsonFragment(['id' => 43, 'status' => 'on'])
+            ->assertJsonFragment(['id' => 42, 'status' => 'off', 'msg' => 'Physical off'])
+            ->assertJsonFragment(['id' => 41, 'status' => 'on', 'msg' => 'Supplier on']);
+        $this->postJson('/dcim/check_all_status', $ids, $this->identity())->assertOk()
+            ->assertJsonPath('status', 200)->assertJsonPath('data', [42, 43]);
+        $route = '/openapi/hosts/43/module/status?type=reinstall';
+        $this->getJson($route, $this->identity(14))->assertOk()->assertJsonPath('status', 400);
+        $this->getJson($route, $this->identity())->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.reinstall', '重装系统中')->assertJsonPath('data.step', '重装系统中');
+    }
+
+    public function test_transfer_while_preparing_the_physical_endpoint_stops_the_status_request(): void
+    {
+        $this->partialMock(Dcim::class, function ($driver): void {
+            $driver->shouldReceive('setUrl')->once()->with(11)->andReturnUsing(static function (): void {
+                DB::table('host')->where('id', 41)->update(['uid' => 8]);
+            });
+            $driver->shouldNotReceive('post');
+        });
+
+        $this->getJson('/dcim/resintall_status?id=41', $this->identity())->assertOk()->assertJsonPath('status', 400);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_resource_flow_packet_orders_and_delivery_use_the_bound_adapter(): void
+    {
+        require_once __DIR__.'/../Fixtures/host-resource-driver.php';
+        Schema::table('products', static fn (Blueprint $table) => $table->integer('resource_pid')->default(0));
+        DB::table('products')->where('id', 22)->update([
+            'api_type' => 'resource', 'resource_pid' => 99, 'upstream_pid' => 102,
+            'upstream_price_type' => 'percent', 'upstream_price_value' => 125,
+        ]);
+        (require database_path('migrations/2026_11_28_000005_add_upstream_binding_to_host.php'))->up();
+        $calls = [];
+        $this->app->instance('test.resourceCurl', function (...$args) use (&$calls): array {
+            $calls[] = $args;
+
+            return match ($args[1]) {
+                '/host/header' => $this->supplierCatalogue(),
+                '/dcim/buy_flow_packet' => ['status' => 200, 'data' => ['invoiceid' => 91]],
+                '/apply_credit' => ['status' => 1001],
+            };
+        });
+
+        foreach (['/dcim/buy_flow_packet', '/openapi/hosts/41/module/flow_packet_buy'] as $route) {
+            $invoice = $this->postJson($route, $this->payload($route), $this->identity())
+                ->assertOk()->assertJsonPath('status', 200)->json('data.invoiceid');
+            $this->assertDatabaseHas('invoices', ['id' => $invoice, 'total' => 13]);
+            $this->assertDatabaseHas('dcim_buy_record', ['invoiceid' => $invoice, 'delivery_driver' => 'resource', 'upstream_host_id' => 151]);
+            DB::table('invoices')->where('id', $invoice)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+            $this->assertTrue(dcim_callback($invoice));
+            $this->assertDatabaseHas('dcim_buy_record', [
+                'invoiceid' => $invoice, 'delivery_status' => 'delivered', 'upstream_invoice_id' => 91,
+            ]);
+        }
+        $triplet = [
+            [22, '/host/header', ['host_id' => 151], 30, 'GET'],
+            [22, '/dcim/buy_flow_packet', ['id' => 151, 'fid' => 51], 30, 'POST'],
+            [22, '/apply_credit', ['invoiceid' => 91, 'use_credit' => 1], 30, 'POST'],
+        ];
+        DB::table('products')->where('id', 22)->update(['upstream_pid' => 104]);
+        $this->postJson('/dcim/buy_flow_packet', ['id' => 41, 'fid' => 51], $this->identity())
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->assertSame([...$triplet, ...$triplet], $calls);
+        $this->assertDatabaseCount('invoices', 2);
+        $this->assertDatabaseHas('dcim_flow_packet', ['id' => 51, 'sale_times' => 0]);
     }
 
     public function test_client_cancellation_makes_the_last_packet_available_again(): void

@@ -44,6 +44,27 @@ final class DcimCloudConfiguration
             array_map(static fn ($part): int => max(0, (int) $part), $parts));
     }
 
+    public static function reinstallSystemDiskSize(array $selection): int|array|null
+    {
+        $disk = self::diskOption($selection);
+        if ($disk['type'] === 14) {
+            return (int) ($selection['qty'] ?? 0);
+        }
+        if (!in_array($disk['type'], [1, 13], true)) {
+            return null;
+        }
+        $sizes = [];
+        foreach ($disk['parts'] as $part) {
+            foreach (['win', 'lin'] as $os) {
+                if (str_contains($part, $os.':')) {
+                    $sizes[$os] = (int) str_replace($os.':', '', $part);
+                }
+            }
+        }
+
+        return isset($sizes['win'], $sizes['lin']) ? [$sizes['win'], $sizes['lin']] : (int) $disk['parts'][0];
+    }
+
     public static function addresses(array $detail): string
     {
         $addresses = [];

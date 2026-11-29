@@ -200,7 +200,8 @@ final class HostDriverDispatcher
         $id = $host['id'];
 
         return match ($action) {
-            'on', 'off', 'reboot', 'vnc' => whmcsCurlPost($id, $action),
+            'on', 'off', 'reboot' => whmcsCurlPost($id, $action),
+            'vnc' => ($host['type'] ?? '') === 'dcim' ? $this->physical($action, $host, $admin, $options) : whmcsCurlPost($id, $action),
             'crackPass' => whmcsCurlPost($id, 'repassword', $options),
             'status' => $this->physical($action, $host, $admin, $options),
             'sync' => whmcsCurlPost($id, ''),
@@ -233,7 +234,7 @@ final class HostDriverDispatcher
             'create' => $module->createAccount($id),
             'hardOff' => $module->bmsHardOff($id),
             'hardReboot' => $module->bmsHardReboot($id),
-            'vnc' => $module->novnc($id, false, true),
+            'vnc' => $module->novnc($id, false, true, $options['expected_uid'] ?? null),
             'status' => $module->refreshPowerStatus($id),
             'reinstall' => $module->bmsReinstall($id, $options['os'], $options['name']),
             'crackPass' => $module->bmsCrackPassword($id, $options['password']),
@@ -251,10 +252,11 @@ final class HostDriverDispatcher
         $id = $host['id'];
 
         return match ($action) {
-            'on', 'off', 'reboot', 'hardOff', 'hardReboot', 'vnc', 'unsuspend', 'terminate', 'sync' => $module->{$action}($id),
+            'on', 'off', 'reboot', 'hardOff', 'hardReboot', 'unsuspend', 'terminate', 'sync' => $module->{$action}($id),
+            'vnc' => $module->vnc($id, $options['expected_uid'] ?? null),
             'create' => $module->createAccount($id),
             'status' => $module->getCloudStatus($id),
-            'reinstall' => $module->reinstall($id, $options['os'], $options['port']),
+            'reinstall' => $module->reinstall($id, $options['os'], $options['port'], $options['format_data_disk'] ?? 0),
             'crackPass' => $module->CrackPassword($id, $options['password']),
             'suspend' => $module->suspend($id, $options['reason_type']),
             'rescueSystem' => $module->rescue($id, $options['system'], $options['temp_pass']),

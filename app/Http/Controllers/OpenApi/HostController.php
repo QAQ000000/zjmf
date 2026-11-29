@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\ClientDcimOperations;
+use App\Services\Logic\ClientHostCharts;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostModuleDetails;
+use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimAddOnOrders;
 use App\Services\Logic\HostDriverCapabilities;
 use App\Services\Logic\HostHeaderUpstream;
@@ -1220,31 +1223,21 @@ class HostController extends \cmf\controller\HomeBaseController
 			$result = $host->status($host_id);
 			return json($result);
 		} elseif ($type == "reinstall") {
-			$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id")
-				->leftJoin("products b", "a.productid=b.id")->where("a.uid", $this->request->uid)
-				->where("a.id", $host_id)->where("a.domainstatus", "Active");
-			$host = HostUpstreamBinding::where($query, 'a', 'b', 'type', 'dcim')->find();
-			if (empty($host)) {
-				$result["status"] = 400;
-				$result["msg"] = lang("ID_ERROR");
-				return json($result);
+			$host = ClientDcimOperations::activeHost($this->request, $host_id);
+			if ($host === null) {
+				return json(ClientDcimOperations::invalidHost());
 			}
-			$dcim = new \app\common\logic\Dcim();
-			$result = $dcim->reinstallStatus($host_id);
+			$result = app(ClientDcimOperations::class)->reinstallStatus($host);
 			if (!is_array($result["data"] ?? null)) {
 				return json($result);
 			}
-			if ($result["data"]["windows_finish"] === false) {
-				$result_data["reinstall"] = $result["data"]["reinstall_msg"];
-				$result_data["step"] = $result["data"]["step"];
-				unset($result["data"]);
+			if (($result["data"]["windows_finish"] ?? null) === false) {
+				$result["data"] = ["reinstall" => $result["data"]["reinstall_msg"] ?? "", "step" => $result["data"]["step"] ?? ""];
 				unset($result["msg"]);
-				$result["data"] = $result_data;
-			} else {
-				if ($result["data"]["last_result"]) {
-					$result["msg"] = $result["data"]["last_result"]["act"] . $result["data"]["last_result"]["msg"];
-					unset($result["data"]);
-				}
+			} elseif (is_array($last = $result["data"]["last_result"] ?? null)) {
+				$result["msg"] = (is_string($last["act"] ?? null) ? $last["act"] : "")
+					. (is_string($last["msg"] ?? null) ? $last["msg"] : "");
+				unset($result["data"]);
 			}
 			return json($result);
 		} else {
@@ -1311,9 +1304,10 @@ class HostController extends \cmf\controller\HomeBaseController
 			if (!in_array($v["id"], $data_config_id)) {
 				continue;
 			}
-			$arr = explode("|", $v["option_name"]);
-			if (strpos($arr[1], "^") !== false) {
-				$arr2 = explode("^", $arr[1]);
+			$arr = explode("|", (string) $v["option_name"], 2);
+			$label = $arr[1] ?? $arr[0];
+			if (strpos($label, "^") !== false) {
+				$arr2 = explode("^", $label, 2);
 				if (empty($arr2[0]) || empty($arr2[1])) {
 					continue;
 				}
@@ -1322,7 +1316,7 @@ class HostController extends \cmf\controller\HomeBaseController
 				}
 				$cloud_os[] = ["os_id" => $v["id"], "name" => $arr2[1], "group_name" => $arr2[0]];
 			} else {
-				$cloud_os[] = ["os_id" => $v["id"], "name" => $arr[1], "group_name" => ""];
+				$cloud_os[] = ["os_id" => $v["id"], "name" => $label, "group_name" => ""];
 			}
 		}
 		if (!empty($cloud_os_group)) {
@@ -1369,7 +1363,7 @@ class HostController extends \cmf\controller\HomeBaseController
 			if ($data === null) {
 				return json(["status" => 400, "msg" => "Parameter error"]);
 			}
-			$dcim = new \app\common\logic\Dcim();
+			$dcim = app(Dcim::class);
 			$dcim->is_admin = false;
 			$result = $dcim->reinstall($host_id, $data);
 			return json($result);
@@ -1609,77 +1603,32 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function charts()
 	{
-		$param = $this->request->param();
-		$host_id = $param["id"];
-		$type = input("get.type");
-		$select = input("get.select");
-		$params = ["type" => input("get.type"), "select" => input("get.select"), "start" => input("get.start"), "end" => input("get.end")];
-		if (!is_numeric($params["end"]) || empty($params["end"])) {
-			$params["end"] = time() . "000";
+		$hostId = $this->operationHostId();
+		$input = $this->request->get();
+		$host = ClientHostDetails::operationHost($this->request, $hostId);
+		if (!$host) {
+			return json(["status" => 400, "msg" => "wrong ID"]);
 		}
-		if (!is_numeric($params["start"]) || empty($params["start"])) {
-			$params["start"] = time() - 604800 . "000";
+		if ($host["domainstatus"] !== "Active") {
+			return json(["status" => 400, "msg" => "The operation cannot be performed"]);
 		}
-		if (empty($host_id)) {
-			$result["status"] = 400;
-			$result["msg"] = "wrong ID";
-			return json($result);
+		if (!is_string($input["type"] ?? null) || $input["type"] === "") {
+			return json(["status" => 400, "msg" => "type error"]);
 		}
-		if (empty($type)) {
-			$result["status"] = 400;
-			$result["msg"] = "type error";
-			return json($result);
+		$response = ClientHostCharts::read($host, $input, (int) $this->request->uid);
+		if ($response["status"] === "success") {
+			return json(["status" => 200, "data" => ClientHostCharts::data($response["data"] ?? null)]);
 		}
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.regdate,a.uid,a.dcimid,c.email")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $host_id);
-		$host = HostUpstreamBinding::project($query, 'a', 'b', ['type', 'api_type', 'zjmf_api_id', 'server_type'])->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = "wrong ID";
-			return json($result);
+		if (in_array($response["status"], [200, "200"], true)) {
+			return json(["status" => 200, "data" => $response["data"] ?? []]);
 		}
-		if ($host["domainstatus"] != "Active" || request()->uid != $host["uid"]) {
-			$result["status"] = 400;
-			$result["msg"] = "The operation cannot be performed";
-			return json($result);
+		if (ClientActivityLog::isSupplierApiType($host["api_type"])) {
+			$description = sprintf("获取模块图表失败#Host ID:%d - 原因:%s", $hostId, $response["msg"] ?: "未知错误");
+			active_log_final(ClientActivityLog::markInternal($description, "supplier"), $host["uid"], 2, $hostId);
+			return json(["status" => 400, "msg" => "Failed to get chart data. Please try again later or contact the administrator"]);
 		}
-		if ($params["start"] < $host["regdate"] . "000") {
-			$params["start"] = $host["regdate"] . "000";
-		}
-		if ($host["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($host["zjmf_api_id"], "/provision/chart/" . $host["dcimid"], $params, 30, "GET");
-		} elseif ($host["api_type"] == "resource") {
-			$res = HostUpstreamBinding::resourceCall(HostUpstreamBinding::apply($host), "/provision/chart/" . $host["dcimid"], $params, 30, "GET");
-		} else {
-			if ($host["type"] == "dcimcloud") {
-				$dcimcloud = new \app\common\logic\DcimCloud();
-				$res = $dcimcloud->getChartData($host_id, $params);
-			} else {
-				$provision = new \app\common\logic\Provision();
-				$res = $provision->getChartData($host_id, $params);
-			}
-		}
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["data"] = $res["data"] ?: [];
-			if (empty($result["data"]["list"])) {
-				$result["data"]["list"] = [];
-				foreach ($res["data"]["label"] as $v) {
-					$result["data"]["list"][] = [];
-				}
-			}
-		} elseif ($res["status"] == 200) {
-			$result = ["status" => 200, "data" => $res["data"] ?: []];
-		} else {
-			if (ClientActivityLog::isSupplierApiType($host["api_type"] ?? "")) {
-				$description = sprintf("获取模块图表失败#Host ID:%d - 原因:%s", intval($host_id), (string) ($res["msg"] ?? "未知错误"));
-				active_log_final(ClientActivityLog::markInternal($description, "supplier"), intval($host["uid"]), 2, intval($host_id));
-				$result = ["status" => 400, "msg" => "Failed to get chart data. Please try again later or contact the administrator"];
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = $res["msg"] ?: "";
-			}
-		}
-		return json($result);
+
+		return json(["status" => 400, "msg" => $response["msg"]]);
 	}
 	/**
 	 * @title 自定义函数

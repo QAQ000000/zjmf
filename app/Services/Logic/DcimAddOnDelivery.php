@@ -42,7 +42,8 @@ final class DcimAddOnDelivery
             if ($record->delivery_driver !== '' && $record->delivery_driver !== $host['api_type']) {
                 return $this->defer($record, 'Host add-on driver changed', self::REVIEW);
             }
-            if ($host['api_type'] === 'zjmf_api') {
+            $upstream = $host['api_type'] === 'zjmf_api' || ($host['api_type'] === 'resource' && $record->type === 'flow_packet');
+            if ($upstream) {
                 if (!$this->deliverUpstream($record, $host)) {
                     return false;
                 }
@@ -53,7 +54,7 @@ final class DcimAddOnDelivery
             }
 
             $confirm();
-            if ($host['api_type'] === 'zjmf_api') {
+            if ($upstream) {
                 active_log_final("上游增值服务交付成功 - Invoice ID:{$record->invoiceid} - Host ID:{$record->hostid}", $record->uid, 2, $record->hostid);
             }
             return true;
@@ -99,15 +100,19 @@ final class DcimAddOnDelivery
     {
         $apiId = (int) $host['zjmf_api_id'];
         $remoteHostId = (int) $host['dcimid'];
-        if ($apiId <= 0 || $remoteHostId <= 0) {
+        $resource = $host['api_type'] === 'resource';
+        if ((!$resource && $apiId <= 0) || $remoteHostId <= 0) {
             return $this->defer($record, 'Upstream binding unavailable');
+        }
+        if ($resource && !HostUpstreamBinding::resourceMatchesProduct($host)) {
+            return $this->defer($record, 'Upstream binding changed', self::REVIEW);
         }
         $upstreamInvoiceId = (int) $record->upstream_invoice_id;
         if (($record->upstream_api_id > 0 && (int) $record->upstream_api_id !== $apiId)
             || ($record->upstream_host_id > 0 && (int) $record->upstream_host_id !== $remoteHostId)) {
             return $this->defer($record, 'Upstream binding changed', self::REVIEW);
         }
-        if (($record->upstream_api_id <= 0 || $record->upstream_host_id <= 0)
+        if (((!$resource && $record->upstream_api_id <= 0) || $record->upstream_host_id <= 0)
             && !$this->setProgress($record->id, ['upstream_api_id' => $apiId, 'upstream_host_id' => $remoteHostId])) {
             throw new RuntimeException('Unable to record DCIM upstream binding');
         }
@@ -117,7 +122,7 @@ final class DcimAddOnDelivery
             if ($record->type === 'flow_packet') {
                 $payload['fid'] = (int) $record->relid;
             }
-            $response = zjmfCurl($apiId, '/dcim/buy_'.$record->type, $payload);
+            $response = HostDriverDispatcher::remote($host, '/dcim/buy_'.$record->type, $payload);
             if (!in_array($response['status'] ?? null, [200, '200'], true)) {
                 return $this->deferResponse($record, $response, 'Upstream invoice creation failed');
             }
@@ -133,11 +138,12 @@ final class DcimAddOnDelivery
         }
 
         $current = HostUpstreamBinding::forHost((int) $record->hostid);
-        if (!$current || (int) $current['uid'] !== (int) $record->uid || $current['api_type'] !== 'zjmf_api'
-            || (int) $current['zjmf_api_id'] !== $apiId || (int) $current['dcimid'] !== $remoteHostId) {
+        if (!$current || (int) $current['uid'] !== (int) $record->uid || (int) $current['productid'] !== (int) $host['productid']
+            || HostUpstreamBinding::identity($current) !== HostUpstreamBinding::identity($host)
+            || ($resource && !HostUpstreamBinding::resourceMatchesProduct($current))) {
             return $this->defer($record, 'Upstream binding changed before payment', self::REVIEW);
         }
-        $response = zjmfCurl($apiId, '/apply_credit', ['invoiceid' => $upstreamInvoiceId, 'use_credit' => 1]);
+        $response = HostDriverDispatcher::remote($current, '/apply_credit', ['invoiceid' => $upstreamInvoiceId, 'use_credit' => 1]);
         $status = $response['status'] ?? null;
         if (in_array($status, [1001, '1001'], true)) {
             return true;

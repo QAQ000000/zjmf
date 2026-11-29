@@ -621,11 +621,11 @@ Route::get("dcim/buy_record", [App\Http\Controllers\Admin\DcimController::class,
 Route::delete("dcim/buy_record", [App\Http\Controllers\Admin\DcimController::class, 'delRecord']);
 Route::post("dcim/server", [App\Http\Controllers\Admin\DcimController::class, 'addServer']);
 Route::put("dcim/server", [App\Http\Controllers\Admin\DcimController::class, 'editServer']);
+Route::get("dcim/server/status", [App\Http\Controllers\Admin\DcimController::class, 'refreshAllServerStatus']);
 Route::get("dcim/server/{id}", [App\Http\Controllers\Admin\DcimController::class, 'serverDetail']);
 Route::delete("dcim/server", [App\Http\Controllers\Admin\DcimController::class, 'delServer']);
 Route::get("dcim/server", [App\Http\Controllers\Admin\DcimController::class, 'serverList']);
 Route::get("dcim/server/{id}/status", [App\Http\Controllers\Admin\DcimController::class, 'refreshServerStatus']);
-Route::get("dcim/server/status", [App\Http\Controllers\Admin\DcimController::class, 'refreshAllServerStatus']);
 Route::post("dcim/on", [App\Http\Controllers\Admin\DcimController::class, 'on']);
 Route::post("dcim/off", [App\Http\Controllers\Admin\DcimController::class, 'off']);
 Route::post("dcim/reboot", [App\Http\Controllers\Admin\DcimController::class, 'reboot']);
@@ -643,7 +643,7 @@ Route::post("dcim/unsuspend_reinstall", [App\Http\Controllers\Admin\DcimControll
 Route::post("dcim/traffic", [App\Http\Controllers\Admin\DcimController::class, 'traffic']);
 Route::post("dcim/novnc", [App\Http\Controllers\Admin\DcimController::class, 'novnc']);
 Route::get("dcim/novnc", [App\Http\Controllers\Admin\DcimController::class, 'novncPage']);
-Route::get("dcim/detail", [App\Http\Controllers\Admin\DcimController::class, 'detail']);
+Route::match(['GET', 'POST'], "dcim/detail", [App\Http\Controllers\Admin\DcimController::class, 'detail']);
 Route::get("dcim/sales", [App\Http\Controllers\Admin\DcimController::class, 'getSalesServer']);
 Route::post("dcim/assign", [App\Http\Controllers\Admin\DcimController::class, 'assignServer']);
 Route::delete("dcim/delete", [App\Http\Controllers\Admin\DcimController::class, 'delete']);
@@ -682,11 +682,11 @@ Route::get("aff/gateway_list", [App\Http\Controllers\Admin\AffiliateController::
 Route::match(['GET', 'POST'], 'withdraw/withdraw', [App\Http\Controllers\Admin\WithdrawController::class, 'withdraw']);
 Route::post("dcimcloud/server", [App\Http\Controllers\Admin\DcimCloudController::class, 'addServer']);
 Route::put("dcimcloud/server", [App\Http\Controllers\Admin\DcimCloudController::class, 'editServer']);
+Route::get("dcimcloud/server/status", [App\Http\Controllers\Admin\DcimCloudController::class, 'refreshAllServerStatus']);
 Route::get("dcimcloud/server/{id}", [App\Http\Controllers\Admin\DcimCloudController::class, 'serverDetail']);
 Route::delete("dcimcloud/server", [App\Http\Controllers\Admin\DcimCloudController::class, 'delServer']);
 Route::get("dcimcloud/server", [App\Http\Controllers\Admin\DcimCloudController::class, 'serverList']);
 Route::get("dcimcloud/server/{id}/status", [App\Http\Controllers\Admin\DcimCloudController::class, 'refreshServerStatus']);
-Route::get("dcimcloud/server/status", [App\Http\Controllers\Admin\DcimCloudController::class, 'refreshAllServerStatus']);
 Route::post("upper/allotupper", [App\Http\Controllers\Admin\UpperReachesController::class, 'allotUpper']);
 Route::post("upper/emptyupper", [App\Http\Controllers\Admin\UpperReachesController::class, 'emptyUpper']);
 Route::get("upper/ipmi/status", [App\Http\Controllers\Admin\UpperReachesController::class, 'ipmiStatus']);

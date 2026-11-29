@@ -37,6 +37,34 @@ final class HostOperationRequest
         return $integer === false ? null : $integer;
     }
 
+    public static function trafficDates(mixed $start, mixed $end, int $registeredAt): ?array
+    {
+        if (($start !== null && !is_string($start)) || ($end !== null && !is_string($end))) {
+            return null;
+        }
+
+        $start = date('Y-m-d', strtotime($start ?? '') ?: strtotime('-30 days'));
+        $end = date('Y-m-d', strtotime($end ?? '') ?: time());
+        $start = max($start, date('Y-m-d', $registeredAt));
+
+        return $start > $end ? null : [$start, $end];
+    }
+
+    public static function trafficTimes(mixed $start, mixed $end): ?array
+    {
+        if (($start !== null && !is_string($start) && !is_int($start))
+            || ($end !== null && !is_string($end) && !is_int($end))) {
+            return null;
+        }
+
+        $start = $start ?: strtotime('-7 days').'000';
+        $end = $end ?: time().'000';
+        $first = self::mode($start, 0, PHP_INT_MAX);
+        $last = self::mode($end, 0, PHP_INT_MAX);
+
+        return $first === null || $last === null || $first > $last ? null : [$start, $end];
+    }
+
     public static function reinstallFlags(array $data): ?array
     {
         $port = self::mode($data['port'] ?? 0, 0, 65535);

@@ -135,6 +135,7 @@ class UpstreamProvisioningStateTest extends TestCase
         DB::table('product_config_options')->insert(['id' => 18, 'gid' => 4, 'option_type' => 5]);
         DB::table('product_config_options_sub')->insert(['id' => 19, 'config_id' => 18, 'option_name' => 'ubuntu|Ubuntu']);
         $dcim = Mockery::mock(Dcim::class)->makePartial();
+        $dcim->is_admin = true;
         $dcim->shouldReceive('setUrl')->with(6)->once();
         $dcim->shouldReceive('post')->with('reinstallSystem', Mockery::on(static fn ($data) =>
             $data['check_disk_size'] === 0 && $data['disk'] === 0 && $data['part_type'] === 0 && $data['mos'] === 'ubuntu'))->once()

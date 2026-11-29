@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Home;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\ClientDcimOperations;
+use App\Services\Logic\ClientHostDetails;
+use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimAddOnOrders;
 use App\Services\Logic\HostUpstreamBinding;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -113,66 +116,8 @@ class DcimController extends CommonController
 	 */
 	public function checkReinstall(\think\Request $request)
 	{
-		$id = input("post.id", 0, "intval");
-		$uid = $request->uid;
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.serverid,a.reinstall_info,a.dcimid,b.upstream_price_type,b.upstream_price_value,c.reinstall_times,c.buy_times,c.reinstall_price,c.auth")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->whereIn("a.domainstatus", ["Active"]);
-		HostUpstreamBinding::where($query, "a", "b", "type", ["dcim", "dcimcloud"]);
-		HostUpstreamBinding::project($query, "a", "b", ["type", "api_type", "zjmf_api_id", "config_option1"]);
-		$host = $query->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return json($result);
-		}
-		if ($host["api_type"] == "zjmf_api") {
-			$result = zjmfCurl($host["zjmf_api_id"], "/dcim/check_reinstall", ["id" => $host["dcimid"]]);
-			if ($result["status"] == 400 && $result["price"] > 0) {
-				if ($host["upstream_price_type"] == "percent") {
-					$result["price"] = round($result["price"] * $host["upstream_price_value"] / 100, 2);
-				}
-			}
-		} else {
-			if ($host["type"] == "dcim" && $host["config_option1"] != "bms") {
-				$auth = json_decode($host["auth"], true);
-				if ($auth["reinstall"] != "on") {
-					$result["status"] = 403;
-					$result["msg"] = "没有权限";
-					return json($result);
-				}
-			}
-			if ($host["reinstall_times"] == 0) {
-				$result["status"] = 200;
-				$result["msg"] = "可以重装";
-				$result["max_times"] = 0;
-				return json($result);
-			}
-			$reinstall_info = json_decode($host["reinstall_info"], true);
-			$num = $reinstall_info["num"] ?? 0;
-			if (empty($reinstall_info) || strtotime("this week Monday") > strtotime($reinstall_info["date"])) {
-				$num = 0;
-			}
-			if ($host["buy_times"] == 1) {
-				$buy_times = get_buy_reinstall_times($uid, $id);
-			} else {
-				$buy_times = 0;
-			}
-			if ($host["reinstall_times"] > 0 && $host["reinstall_times"] + $buy_times <= $num) {
-				if ($host["buy_times"] > 0) {
-					$result["status"] = 400;
-					$result["msg"] = "可以购买重装次数";
-					$result["price"] = $host["reinstall_price"];
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = "本周重装次数已达最大限额，请下周重试或联系技术支持";
-				}
-				return json($result);
-			}
-			$result["status"] = 200;
-			$result["msg"] = "可以重装";
-			$result["num"] = $num;
-			$result["max_times"] = $host["reinstall_times"] + $buy_times;
-		}
-		return json($result);
+		$host = ClientDcimOperations::activeHost($request, HostOperationRequest::id($request->post("id")));
+		return json($host === null ? ClientDcimOperations::invalidHost() : app(ClientDcimOperations::class)->checkReinstall($host));
 	}
 	/**
 	 * @time 2020-05-14
@@ -398,7 +343,7 @@ class DcimController extends CommonController
 		if ($data === null) {
 			return json(["status" => 406, "msg" => "重装参数错误"]);
 		}
-		$dcim = new \app\common\logic\Dcim();
+		$dcim = app(Dcim::class);
 		$dcim->is_admin = false;
 		$result = $dcim->reinstall($id, $data);
 		return json($result);
@@ -437,19 +382,8 @@ class DcimController extends CommonController
 	 */
 	public function getReinstallStatus(\think\Request $request)
 	{
-		$uid = $request->uid;
-		$id = input("get.id", 0, "intval");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.domainstatus")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		$host = $query->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return json($result);
-		}
-		$dcim = new \app\common\logic\Dcim();
-		$result = $dcim->reinstallStatus($id);
-		return json($result);
+		$host = ClientDcimOperations::activeHost($request, HostOperationRequest::id($request->get("id")));
+		return json($host === null ? ClientDcimOperations::invalidHost() : app(ClientDcimOperations::class)->reinstallStatus($host));
 	}
 	/**
 	 * @time 2020-05-18
@@ -549,26 +483,17 @@ class DcimController extends CommonController
 	 */
 	public function getTrafficUsage(\think\Request $request)
 	{
-		$id = input("get.id");
-		$uid = $request->uid;
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->whereIn("domainstatus", "Active,Suspended");
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		$host = $query->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return json($result);
+		$id = HostOperationRequest::id($request->get("id"));
+		$host = ClientHostDetails::operationHost($request, $id);
+		if (!$host || $host["type"] !== "dcim" || !in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
+			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$end = input("get.end");
-		$start = input("get.start");
-		$end = strtotime($end) ? date("Y-m-d", strtotime($end)) : date("Y-m-d");
-		$start = strtotime($start) ? date("Y-m-d", strtotime($start)) : date("Y-m-d", strtotime("-30 days"));
-		if (str_replace("-", "", $start) < str_replace("-", "", date("Y-m-d", $host["regdate"]))) {
-			$start = date("Y-m-d", $host["regdate"]);
+		$dates = HostOperationRequest::trafficDates($request->get("start"), $request->get("end"), (int) $host["regdate"]);
+		if ($dates === null) {
+			return json(["status" => 400, "msg" => "开始时间不能大于结束时间"]);
 		}
-		$dcim = new \app\common\logic\Dcim();
-		$result = $dcim->getTrafficUsage($id, $start, $end);
-		return json($result);
+
+		return json(app(Dcim::class)->getTrafficUsage($id, $dates[0], $dates[1], (int) $request->uid));
 	}
 	/**
 	 * @time 2020-05-18
@@ -592,7 +517,8 @@ class DcimController extends CommonController
 			$result["msg"] = lang("ID_ERROR");
 			return json($result);
 		}
-		$dcim = new \app\common\logic\Dcim();
+		$dcim = app(Dcim::class);
+		$dcim->is_admin = false;
 		$result = $dcim->cancelReinstall($id);
 		return json($result);
 	}
@@ -639,75 +565,18 @@ class DcimController extends CommonController
 	 */
 	public function refreshPowerStatus(\think\Request $request)
 	{
-		$uid = $request->uid;
-		$id = input("post.id");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,c.hostname,c.username,c.password,c.secure,c.port")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.uid", $uid)->whereIn("a.id", $id)->where("a.domainstatus", "Active");
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		$host = $query->select()->toArray();
-		$result["data"] = [];
-		if (!empty($host)) {
-			$data = [];
-			$zjmf_api = [];
-			foreach ($host as $v) {
-				if ($v["api_type"] == "zjmf_api") {
-					$zjmf_api[$v["zjmf_api_id"]][$v["dcimid"]] = $v["id"];
-					continue;
-				}
-				$protocol = $v["secure"] == 1 ? "https://" : "http://";
-				$url = $protocol . $v["hostname"];
-				if (!empty($v["port"])) {
-					$url .= ":" . $v["port"];
-				}
-				$data[$v["id"]] = ["url" => $url . "/index.php?m=api&a=ipmiPowerSync", "data" => ["username" => $v["username"], "password" => aesPasswordDecode($v["password"]) ?? "", "id" => $v["dcimid"]]];
-			}
-			$res = [];
-			if (!empty($data)) {
-				$res = batch_curl_post($data, 20);
-				foreach ($res as $k => $v) {
-					$one["id"] = $k;
-					if ($v["http_code"] != 200) {
-						$one["status"] = "error";
-						$one["msg"] = $v["msg"] ?? "获取失败";
-					} else {
-						if ($v["data"]["status"] == "success") {
-							if ($v["data"]["msg"] == "on") {
-								$one["status"] = "on";
-							} elseif ($v["data"]["msg"] == "off") {
-								$one["status"] = "off";
-							} else {
-								$one["status"] = "error";
-							}
-						} else {
-							if ($v["data"]["msg"] == "nonsupport") {
-								$one["status"] = "not_support";
-							} else {
-								$one["status"] = "error";
-							}
-						}
-						$one["msg"] = $v["data"]["power_msg"] ?? "";
-					}
-					$result["data"][] = $one;
-				}
-			}
-			if (empty($result["data"])) {
-				$result["data"] = [];
-			}
-			foreach ($zjmf_api as $k => $v) {
-				$r = zjmfCurl($k, "/dcim/refresh_all_power_status", ["id" => array_keys($v)]);
-				if ($r["status"] == 200) {
-					foreach ($r["data"] as $vv) {
-						$result["data"][] = ["id" => $v[$vv["id"]], "msg" => $vv["msg"] ?: "获取失败", "status" => $vv["status"]];
-					}
-				} else {
-					foreach ($v as $vv) {
-						$result["data"][] = ["id" => $vv, "msg" => "获取失败", "status" => "error"];
-					}
-				}
+		if (!ClientHostDetails::canView($request)) {
+			return json(ClientDcimOperations::invalidHost());
+		}
+		$operations = app(ClientDcimOperations::class);
+		$data = [];
+		foreach (ClientDcimOperations::batchIds($request->post("id")) as $id) {
+			$host = ClientDcimOperations::activeHost($request, $id);
+			if ($host !== null) {
+				$data[] = ClientDcimOperations::powerRow($id, $operations->power($host));
 			}
 		}
-		$result["status"] = 200;
-		return json($result);
+		return json(["status" => 200, "data" => $data]);
 	}
 	/**
 	 * @time 2020-05-19
@@ -730,38 +599,30 @@ class DcimController extends CommonController
 	 */
 	public function traffic(\think\Request $request)
 	{
-		$id = input("post.id");
-		$uid = $request->uid;
-		$params = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		$host = $query->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return json($result);
+		$id = HostOperationRequest::id($request->post("id"));
+		$uid = (int) $request->uid;
+		$params = $request->post();
+		$host = ClientHostDetails::operationHost($request, $id);
+		if (!$host || $host["type"] !== "dcim" || $host["domainstatus"] !== "Active") {
+			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$check = check_dcim_auth($id, $uid, "traffic");
-		if ($check["status"] != 200) {
+		if ($check["status"] !== 200) {
 			return json($check);
 		}
-		if (empty($params["end_time"])) {
-			$params["end_time"] = time() . "000";
+		$times = HostOperationRequest::trafficTimes($params["start_time"] ?? null, $params["end_time"] ?? null);
+		if ($times === null) {
+			return json(["status" => 400, "msg" => "开始时间不能晚于结束时间"]);
 		}
-		if (empty($params["start_time"])) {
-			$params["start_time"] = strtotime("-7 days") . "000";
-		}
-		if ($params["start_time"] > $params["end_time"]) {
-			$result["status"] = 400;
-			$result["msg"] = "开始时间不能晚于结束时间";
-		}
-		$start_time = date("Ymd", $params["start_time"] / 1000);
-		if ($start_time < date("Ymd", $host["regdate"])) {
+		[$params["start_time"], $params["end_time"]] = $times;
+		if (date("Ymd", intdiv((int) $params["start_time"], 1000)) < date("Ymd", $host["regdate"])) {
 			$params["start_time"] = $host["regdate"] . "000";
 		}
-		$dcim = new \app\common\logic\Dcim();
-		$result = $dcim->traffic($id, $params);
-		return json($result);
+		if ($params["start_time"] > $params["end_time"]) {
+			return json(["status" => 400, "msg" => "开始时间不能晚于结束时间"]);
+		}
+
+		return json(app(Dcim::class)->traffic($id, $params, $uid));
 	}
 	/**
 	 * @time 2020-05-22
@@ -775,24 +636,18 @@ class DcimController extends CommonController
 	 */
 	public function novnc(\think\Request $request)
 	{
-		$id = input("post.id");
-		$restart = input("post.restart", 0, "intval");
-		$uid = $request->uid;
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		$host = $query->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-		} else {
-			$check = check_dcim_auth($id, $uid, "novnc");
-			if ($check["status"] != 200) {
-				return json($check);
-			}
-			$dcim = new \app\common\logic\Dcim();
-			$result = $dcim->novnc($id, $restart);
+		$id = HostOperationRequest::id($request->post("id"));
+		$restart = HostOperationRequest::mode($request->post("restart", 0), 0, 1);
+		$uid = (int) $request->uid;
+		if ($restart === null || !HostOperationRequest::owns($request, $id)) {
+			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		return json($result);
+		$check = check_dcim_auth($id, $uid, "novnc");
+		if ($check["status"] !== 200) {
+			return json($check);
+		}
+
+		return json(app(Dcim::class)->novnc($id, $restart, false, $uid));
 	}
 	/**
 	 * @time 2020-05-22
@@ -837,31 +692,18 @@ class DcimController extends CommonController
 	 */
 	public function checkAllReinstallStatus(\think\Request $request)
 	{
-		$uid = $request->uid;
-		$id = input("post.id");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.dcimid,c.hostname,c.username,c.password,c.secure,c.port")->leftJoin("products b", "a.productid=b.id")->leftJoin("servers c", "a.serverid=c.id")->where("a.uid", $uid)->whereIn("a.id", $id)->where("a.dcimid", ">", 0)->where("a.domainstatus", "Active");
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		$host = $query->select()->toArray();
-		$result["data"] = [];
-		if (!empty($host)) {
-			$data = [];
-			foreach ($host as $v) {
-				$protocol = $v["secure"] == 1 ? "https://" : "http://";
-				$url = $protocol . $v["hostname"];
-				if (!empty($v["port"])) {
-					$url .= ":" . $v["port"];
-				}
-				$data[$v["id"]] = ["url" => $url . "/index.php?m=api&a=getReinstallStatus", "data" => ["username" => $v["username"], "password" => aesPasswordDecode($v["password"]) ?? "", "id" => $v["dcimid"], "hostid" => $v["id"]]];
-			}
-			$res = batch_curl_post($data, 20);
-			foreach ($res as $k => $v) {
-				if ($v["data"]["status"] == "success" && $v["http_code"] == 200 && !empty($v["data"]["data"]) && !$v["data"]["data"]["windows_finish"]) {
-					$result["data"][] = $k;
-				}
+		if (!ClientHostDetails::canView($request)) {
+			return json(ClientDcimOperations::invalidHost());
+		}
+		$operations = app(ClientDcimOperations::class);
+		$data = [];
+		foreach (ClientDcimOperations::batchIds($request->post("id")) as $id) {
+			$host = ClientDcimOperations::activeHost($request, $id);
+			if ($host !== null && ClientDcimOperations::isTaskPending($operations->reinstallStatus($host))) {
+				$data[] = $id;
 			}
 		}
-		$result["status"] = 200;
-		return json($result);
+		return json(["status" => 200, "data" => $data]);
 	}
 	/**
 	 * @time 2020-05-26
@@ -878,19 +720,14 @@ class DcimController extends CommonController
 	 */
 	public function detail(\think\Request $request)
 	{
-		$id = input("get.id");
-		$uid = $request->uid;
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.regdate")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("domainstatus", "Active");
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		$host = $query->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return json($result);
+		$id = HostOperationRequest::id($request->get("id"));
+		$host = ClientDcimOperations::activeHost($request, $id);
+		if ($host === null || $host["type"] !== "dcim") {
+			return json(ClientDcimOperations::invalidHost());
 		}
-		$dcim = new \app\common\logic\Dcim();
-		$result = $dcim->detail($id);
-		return json($result);
+		$dcim = app(Dcim::class);
+		$dcim->is_admin = false;
+		return json($dcim->detail($id, (int) $request->uid));
 	}
 	/**
 	 * @time 2020-05-26
@@ -938,9 +775,7 @@ class DcimController extends CommonController
 	 */
 	public function refreshServerPowerStatus()
 	{
-		$id = input("post.id", 0, "intval");
-		$dcim = new \app\common\logic\Dcim();
-		$result = $dcim->refreshPowerStatus($id);
-		return json($result);
+		$host = ClientDcimOperations::activeHost($this->request, HostOperationRequest::id($this->request->post("id")));
+		return json($host === null ? ClientDcimOperations::invalidHost() : app(ClientDcimOperations::class)->power($host));
 	}
 }

@@ -50,6 +50,7 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
         $this->createTables();
 
         DB::table('configuration')->updateOrInsert(['setting' => 'cookie_clientarea_nmae'], ['value' => 'dcim_mysql_test']);
+        DB::table('configuration')->updateOrInsert(['setting' => 'second_verify_action_home'], ['value' => '']);
         DB::table('products')->insert(['id' => 21, 'name' => 'Fixture DCIM', 'type' => 'dcim', 'api_type' => 'normal', 'config_option1' => 'rent']);
         DB::table('servers')->insert(['id' => 4, 'server_type' => 'dcim']);
         DB::table('dcim_servers')->insert(['serverid' => 4, 'auth' => '{"reinstall":"on"}']);
@@ -178,6 +179,40 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
         $this->assertDatabaseCount('activity_log', 1);
     }
 
+    public function test_home_and_openapi_share_the_last_reinstall_allowance(): void
+    {
+        DB::table('products')->where('id', 21)->update(['type' => 'dcimcloud', 'server_group' => 5]);
+        DB::table('servers')->where('id', 4)->update(['server_type' => 'dcimcloud', 'hostname' => 'cloud.example.invalid']);
+        DB::table('dcim_servers')->where('serverid', 4)->update(['reinstall_times' => 1]);
+        DB::table('product_config_links')->insert(['pid' => 21, 'gid' => 20]);
+        DB::table('product_config_options')->insert(['id' => 21, 'gid' => 20, 'option_type' => 5, 'option_name' => 'os|Operating system']);
+        DB::table('product_config_options_sub')->insert(['id' => 22, 'config_id' => 21, 'option_name' => '92|linux^Fixture Linux']);
+        DB::table('product_config_options')->insert(['id' => 23, 'gid' => 20, 'option_type' => 13, 'option_name' => 'system_disk_size|Disk']);
+        DB::table('product_config_options_sub')->insert(['id' => 24, 'config_id' => 23, 'option_name' => '40,7|Disk']);
+        DB::table('host_config_options')->insert(['relid' => 11, 'configid' => 23, 'optionid' => 24]);
+        $workers = DB::transaction(function (): array {
+            DB::table('host')->where('id', 11)->lockForUpdate()->first();
+            $first = $this->startWorker('reinstall-execute-home', ['uid' => 7, 'host_id' => 11]);
+            $second = $this->startWorker('reinstall-execute-openapi', ['uid' => 7, 'host_id' => 11]);
+            foreach ($this->workerThreads($first, $second) as $index => $thread) {
+                $this->awaitContentionOrExit([$first, $second][$index], $thread);
+            }
+
+            return [$first, $second];
+        });
+
+        $responses = array_map($this->finishWorker(...), $workers);
+        $this->assertSame([200, 200], array_column($responses, 'http'), json_encode($responses));
+        $statuses = array_column($responses, 'status');
+        sort($statuses);
+        $this->assertSame([200, 406], $statuses, json_encode($responses));
+        $this->assertSame([
+            ['operation' => 'reinstall', 'data' => ['os' => '92', 'format_data_disk' => 1, 'system_disk_size' => 40]],
+        ], array_merge(...array_column($responses, 'calls')));
+        $this->assertSame(['num' => 1, 'date' => date('Y-m-d')], json_decode(DB::table('host')->where('id', 11)->value('reinstall_info'), true));
+        $this->assertDatabaseHas('host_config_options', ['relid' => 11, 'configid' => 21, 'optionid' => 22]);
+    }
+
     public function test_admin_delete_cannot_remove_a_payment_awaiting_the_paid_worker(): void
     {
         $this->seedInvoice('Unpaid');
@@ -230,8 +265,9 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
         $schema = file_get_contents(database_path('legacy/mysql-schema.sql'));
         $tables = [
             'accounts', 'activity_log', 'admin_log', 'clients', 'configuration', 'contacts', 'dcim_buy_record',
-            'dcim_flow_packet', 'dcim_servers', 'host', 'invoice_items', 'invoices', 'option', 'orders', 'plugin',
-            'products', 'role_user', 'servers', 'user', 'user_token', 'zjmf_finance_api',
+            'dcim_flow_packet', 'dcim_servers', 'host', 'host_config_options', 'invoice_items', 'invoices', 'option', 'orders', 'plugin',
+            'products', 'product_config_links', 'product_config_options', 'product_config_options_links', 'product_config_options_sub',
+            'customfields', 'customfieldsvalues', 'role_user', 'servers', 'user', 'user_token', 'zjmf_finance_api',
         ];
         foreach ($tables as $table) {
             $this->assertSame(1, preg_match('/^CREATE TABLE `shd_'.$table.'` \(.*?^\).*?;/ms', $schema, $definition), $table);
@@ -239,13 +275,17 @@ final class DcimAddOnMysqlConcurrencyTest extends TestCase
         }
         $columns = [
             'activity_log' => ['port', 'type_data_id'],
+            'clients' => ['second_verify'],
+            'host' => ['os_url', 'stream_info'],
             'dcim_servers' => ['is_certifi'], 'invoices' => ['payment_status', 'is_delete'], 'plugin' => ['order'],
-            'products' => ['api_type', 'zjmf_api_id', 'upstream_price_type', 'upstream_price_value'],
+            'products' => ['api_type', 'zjmf_api_id', 'location_version', 'upstream_price_type', 'upstream_price_value'],
+            'product_config_options' => ['upgrade'],
+            'servers' => ['type', 'server_type'],
             'user' => ['all_sale', 'cat_ownerless'], 'zjmf_finance_api' => ['is_resource'],
         ];
         foreach ($columns as $table => $names) {
             foreach ($names as $name) {
-                $pattern = '/^ALTER TABLE `shd_'.$table.'`\s+ADD COLUMN `'.$name.'` .*?;\h*\r?$/m';
+                $pattern = '/^ALTER TABLE `shd_'.$table.'`\s+(?:ADD|MODIFY) COLUMN `'.$name.'` .*?;\h*\r?$/m';
                 $this->assertSame(1, preg_match($pattern, $schema, $definition), $table.'.'.$name);
                 DB::unprepared($definition[0]);
             }

@@ -2,6 +2,7 @@
 
 use App\Jobs\InvoicePaidJob;
 use App\Services\Http\LegacyHttpClient;
+use App\Services\Logic\DcimCloud;
 use Firebase\JWT\JWT;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
@@ -58,6 +59,22 @@ try {
     };
     $app->instance(LegacyHttpClient::class, $transport);
 
+    $cloud = new class extends DcimCloud
+    {
+        public array $calls = [];
+
+        public function curl($action = '', $data = [], $timeout = 30, $request = 'POST', $relogin = true)
+        {
+            if ($action !== '/clouds/91/reinstall' || $request !== 'PUT') {
+                throw new RuntimeException('Unexpected cloud route in the DCIM fixture.');
+            }
+            $this->calls[] = ['operation' => 'reinstall', 'data' => $data];
+
+            return ['status' => 'success'];
+        }
+    };
+    $app->instance(DcimCloud::class, $cloud);
+
     $mode = $argv[1];
     if ($mode === 'deliver') {
         Cache::put('zjmf_finance_jwt_1', 'synthetic-supplier-session', 60);
@@ -71,7 +88,7 @@ try {
         'HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => '127.0.0.1',
     ];
     $cookies = [];
-    if (in_array($mode, ['home', 'openapi', 'reinstall-home', 'reinstall-openapi'], true)) {
+    if (in_array($mode, ['home', 'openapi', 'reinstall-home', 'reinstall-openapi', 'reinstall-execute-home', 'reinstall-execute-openapi'], true)) {
         $key = str_repeat('dcim-add-on-mysql-test', 2);
         $uid = $input['uid'];
         config(['zjmf.jwt_key' => $key]);
@@ -84,9 +101,15 @@ try {
             'openapi' => $hostPrefix.'flow_packet_buy',
             'reinstall-home' => '/dcim/buy_reinstall_times',
             'reinstall-openapi' => $hostPrefix.'reinstall_buy',
+            'reinstall-execute-home' => '/provision/default',
+            'reinstall-execute-openapi' => $hostPrefix.'reinstall',
         };
-        $method = 'POST';
-        $body = ['id' => $input['host_id'], 'fid' => 6];
+        $method = $mode === 'reinstall-execute-openapi' ? 'PUT' : 'POST';
+        $body = match ($mode) {
+            'reinstall-execute-home' => ['id' => $input['host_id'], 'func' => 'reinstall', 'os' => 22, 'format_data_disk' => 1],
+            'reinstall-execute-openapi' => ['os_id' => 22, 'format_data_disk' => 1],
+            default => ['id' => $input['host_id'], 'fid' => 6],
+        };
     } elseif ($mode === 'delete') {
         $session = $app['session']->driver();
         $session->start();
@@ -111,6 +134,7 @@ try {
     sendEvent('done', [
         'http' => $response->getStatusCode(), 'status' => $data['status'] ?? null,
         'invoice_id' => $data['data']['invoiceid'] ?? null, 'message' => $data['msg'] ?? '',
+        'calls' => $cloud->calls,
     ]);
 } catch (Throwable $exception) {
     fwrite(STDERR, get_class($exception).': '.$exception->getMessage()."\n");

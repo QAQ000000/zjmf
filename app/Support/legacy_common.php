@@ -2339,7 +2339,7 @@ function batch_curl_post($data, $timeout = 30)
 function check_dcim_auth($hostid, $uid, $action)
 {
 	$query = \App\Support\ThinkDbBridge::name("host")->alias("a")
-		->field("a.domainstatus,a.reinstall_info,a.uid,a.dcimid,c.buy_times,c.reinstall_times,c.reinstall_price,c.auth")
+		->field("a.id,a.domainstatus,a.reinstall_info,a.uid,a.dcimid,c.buy_times,c.reinstall_times,c.reinstall_price,c.auth")
 		->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")
 		->where("a.uid", $uid)->where("a.id", $hostid);
 	\App\Services\Logic\HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
@@ -2368,28 +2368,10 @@ function check_dcim_auth($hostid, $uid, $action)
 		$result["msg"] = "没有权限";
 		return $result;
 	}
-	if ($action == "reinstall" && $host["reinstall_times"] > 0) {
-		$reinstall_info = json_decode($host["reinstall_info"], true);
-		$num = $reinstall_info["num"] ?? 0;
-		if (empty($reinstall_info) || strtotime("this week Monday") > strtotime($reinstall_info["date"])) {
-			$num = 0;
-		}
-		$id = 0;
-		if ($host["buy_times"] == 1) {
-			$buy_times = get_buy_reinstall_times($uid, $hostid);
-		} else {
-			$buy_times = 0;
-		}
-		if ($host["reinstall_times"] > 0 && $host["reinstall_times"] + $buy_times <= $num) {
-			if ($host["buy_times"] > 0) {
-				$result["status"] = 400;
-				$result["msg"] = "可以购买重装次数";
-				$result["price"] = $host["reinstall_price"];
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "本周重装次数已达最大限额，请下周重试或联系技术支持";
-			}
-			return $result;
+	if ($action === "reinstall") {
+		$allowance = \App\Services\Logic\HostReinstallState::allowance($host, $host);
+		if ($allowance["status"] !== 200) {
+			return $allowance;
 		}
 	}
 	$result["status"] = 200;

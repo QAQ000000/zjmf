@@ -15,12 +15,12 @@ final class DcimAddOnOrders
         if ($host === null) {
             return $this->failure(lang('ID_ERROR'));
         }
-        if ($packetId <= 0 || !in_array($host['api_type'], ['normal', 'zjmf_api'], true)) {
+        if ($packetId <= 0 || !in_array($host['api_type'], ['normal', 'zjmf_api', 'resource'], true)) {
             return $this->failure(lang('DCIM_GET_UPSTREAM_HEADER_ERROR'));
         }
 
         $supplierPacket = null;
-        if ($host['api_type'] === 'zjmf_api') {
+        if ($host['api_type'] !== 'normal') {
             $supplierPacket = $this->supplierPacket($host, $packetId);
             if ($supplierPacket === null) {
                 return $this->failure(lang('DCIM_GET_UPSTREAM_HEADER_ERROR'));
@@ -29,7 +29,8 @@ final class DcimAddOnOrders
 
         return $this->placeOrder(function () use ($uid, $hostId, $packetId, $host, $supplierPacket): array {
             $current = $this->lockedHost($uid, $hostId);
-            if (!$this->sameTarget($host, $current)) {
+            if (!$this->sameTarget($host, $current)
+                || ($host['api_type'] === 'resource' && !HostUpstreamBinding::resourceMatchesProduct($current))) {
                 return $this->failure(lang('ID_ERROR'));
             }
             if ($supplierPacket === null && (float) $current['bwlimit'] <= 0) {
@@ -91,18 +92,14 @@ final class DcimAddOnOrders
                     return $this->failure('不能购买次数', 'unavailable');
                 }
                 $auth = json_decode((string) $settings['auth'], true);
-                if ($current['type'] === 'dcim' && $current['config_option1'] !== 'bms' && ($auth['reinstall'] ?? null) !== 'on') {
+                if ($current['type'] === 'dcim' && ($auth['reinstall'] ?? null) !== 'on') {
                     return $this->failure('没有权限', 'forbidden', 403);
                 }
                 $price = $this->price($settings['reinstall_price'] ?? null);
                 if ((int) $settings['buy_times'] !== 1 || $price === null) {
                     return $this->failure('不能购买次数', 'unavailable');
                 }
-                $info = json_decode((string) $current['reinstall_info'], true);
-                $date = is_string($info['date'] ?? null) ? strtotime($info['date']) : false;
-                $used = $date !== false && $date >= strtotime('monday this week') ? (int) ($info['num'] ?? 0) : 0;
-                $limit = (int) $settings['reinstall_times'];
-                if ($limit <= 0 || $used < $limit + get_buy_reinstall_times($uid, $hostId)) {
+                if (HostReinstallState::allowance($current, $settings)['status'] === 200) {
                     return $this->failure('不需要购买次数', 'not_required');
                 }
             }
@@ -180,7 +177,7 @@ final class DcimAddOnOrders
 
     private function supplierPacket(array $host, int $packetId): ?array
     {
-        $header = HostHeaderUpstream::zjmf($host);
+        $header = $host['api_type'] === 'resource' ? HostHeaderUpstream::resource($host) : HostHeaderUpstream::zjmf($host);
         $packets = $header['dcim']['flowpacket'] ?? [];
         foreach (is_array($packets) ? $packets : [] as $packet) {
             if (is_array($packet) && $this->positiveInteger($packet['id'] ?? null) === $packetId
@@ -246,7 +243,7 @@ final class DcimAddOnOrders
             'status' => 0, 'create_time' => time(), 'hostid' => $host['id'], 'invoiceid' => $invoice['invoiceid'],
             'relid' => $relId, 'stock_reserved' => (int) $reserved, 'delivery_driver' => $host['api_type'],
         ];
-        if ($host['api_type'] === 'zjmf_api') {
+        if (in_array($host['api_type'], ['zjmf_api', 'resource'], true)) {
             $record['upstream_api_id'] = (int) $host['zjmf_api_id'];
             $record['upstream_host_id'] = (int) $host['dcimid'];
         }

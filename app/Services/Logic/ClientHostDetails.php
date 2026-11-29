@@ -53,6 +53,19 @@ final class ClientHostDetails
             && ThinkDbBridge::name('host')->where('id', $hostId)->where('uid', $uid)->value('id') !== null;
     }
 
+    public static function operationHost(Request $request, int $hostId): ?array
+    {
+        if ($hostId <= 0 || !self::canView($request)) {
+            return null;
+        }
+        $host = HostUpstreamBinding::forHost($hostId);
+        if (!$host || (int) $host['uid'] !== (int) $request->uid) {
+            return null;
+        }
+
+        return $host;
+    }
+
     public static function moduleHost(Request $request): ?array
     {
         $id = self::positiveId($request->param('host_id'));

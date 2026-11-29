@@ -354,7 +354,7 @@ class Dcim
 		}
 		return $result;
 	}
-	public function traffic($id, $params = [])
+	public function traffic($id, $params = [], ?int $expectedUid = null)
 	{
 		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid,b.id productid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
 		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
@@ -374,6 +374,9 @@ class Dcim
 			$result["status"] = 400;
 			$result["msg"] = "服务器ID错误";
 			return $result;
+		}
+		if ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid)) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
 		if ($product["api_type"] == "zjmf_api") {
 			$params["id"] = $product["dcimid"];
@@ -413,6 +416,9 @@ class Dcim
 					$result["msg"] = "流量图获取失败";
 				}
 				return $result;
+			}
+			if ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid)) {
+				return ["status" => 400, "msg" => lang("ID_ERROR")];
 			}
 			if ($product["config_option1"] == "rent") {
 				$post_data["id"] = $product["dcimid"];
@@ -671,157 +677,123 @@ class Dcim
 		active_log_final(sprintf("模块命令:" . $description, $product["uid"]), $product["uid"], 2, $id);
 		return $result;
 	}
-	public function novnc($id, $restart = false, $is_common = false)
+	public function novnc($id, $restart = false, $is_common = false, ?int $expectedUid = null)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.password,b.id as productid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		HostUpstreamBinding::project($query, "a", "b", ["config_option1", "api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api", "whmcs"]);
-		$product = $query->find();
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
+		$host = HostUpstreamBinding::forHost((int) $id);
+		if (!$host || $host["type"] !== "dcim" || !in_array($host["api_type"], ["normal", "zjmf_api", "whmcs"], true)) {
+			return $this->consoleError(lang("ID_ERROR"));
 		}
-		if ($product["api_type"] == "whmcs") {
-			$dcimid = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")->where("a.relid", $id)->where("b.type", "product")->where("b.relid", $product["productid"])->where("b.fieldname", "hostid")->value("value");
-			$product["dcimid"] = $dcimid;
+		$remoteId = $host["dcimid"];
+		if ($host["api_type"] === "whmcs") {
+			$remoteId = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")
+				->leftJoin("customfields b", "a.fieldid=b.id")->where("a.relid", $id)->where("b.type", "product")
+				->where("b.relid", $host["productid"])->where("b.fieldname", "hostid")->value("value");
 		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "服务器ID错误";
-			return $result;
+		if (empty($remoteId)) {
+			return $this->consoleError("服务器ID错误");
 		}
-		if ($product["api_type"] == "zjmf_api") {
-			$post_data["id"] = $product["dcimid"];
-			$post_data["is_api"] = 1;
-			$result = zjmfCurl($product["zjmf_api_id"], "/dcim/novnc", $post_data);
-		} elseif ($product["api_type"] == "whmcs") {
-			$result = whmcsCurlPost($id, "vnc", [], 120);
-			if ($result["status"] == 200) {
-				$url = $result["host"];
-				if ($result["ssl"] == "on") {
-					$link_url = "wss://" . $url;
-				} else {
-					$link_url = "ws://" . $url;
-				}
-				$link_url .= "/websockify_" . $result["house"] . "?token=" . $result["token"];
-				$result["password"] = $result["vnc_pass"];
-				if ($this->is_admin) {
-					$result["url"] = request()->domain() . "/" . config("database.admin_application") . "/dcim/novnc?url=" . urlencode(base64_encode($link_url)) . "&password=" . $result["vnc_pass"] . "&host_token=" . urlencode(aesPasswordEncode(cmf_decrypt($product["password"])));
-				} else {
-					$result["url"] = request()->domain() . "/dcim/novnc?url=" . urlencode(base64_encode($link_url)) . "&password=" . $result["vnc_pass"] . "&host_token=" . urlencode(aesPasswordEncode(cmf_decrypt($product["password"])));
-				}
-				$result["data"] = ["password" => $result["vnc_pass"], "url" => $result["url"]];
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = $result["msg"] ?: "vnc启动失败";
-			}
-		} else {
-			$this->setUrl($product["serverid"]);
+		if ($host["api_type"] === "normal") {
+			$this->setUrl($host["serverid"]);
 			if ($this->error) {
-				$result["status"] = 400;
-				if ($this->is_admin) {
-					$result["msg"] = "该产品未选择接口";
-				} else {
-					$result["msg"] = "vnc启动失败";
-				}
-				return $result;
-			}
-			if ($product["config_option1"] == "rent") {
-				$post_data["id"] = $product["dcimid"];
-				$post_data["hostid"] = $id;
-				if ($restart) {
-					$res = $this->post("ipmiVncRestart", $post_data);
-				} else {
-					$res = $this->post("ipmiVnc", $post_data);
-				}
-				if ($res["status"] == "success") {
-					$result["status"] = 200;
-					$result["msg"] = $res["msg"];
-					if ($is_common) {
-						$link_url = "";
-						if (strpos($this->url, "https://") !== false) {
-							$link_url = str_replace("https://", "wss://", $this->url);
-						} else {
-							$link_url = str_replace("http://", "ws://", $this->url);
-						}
-						$link_url .= "/websockify_" . $res["house_id"] . "?token=" . $res["token"];
-						if ($this->is_admin) {
-							$result["url"] = request()->domain() . "/" . config("database.admin_application") . "/dcim/novnc?url=" . urlencode(base64_encode($link_url)) . "&password=" . $res["pass"] . "&host_token=" . urlencode(aesPasswordEncode(cmf_decrypt($product["password"]))) . "&id=" . $id . "&type=dcim";
-						} else {
-							$result["url"] = request()->domain() . "/dcim/novnc?url=" . urlencode(base64_encode($link_url)) . "&password=" . $res["pass"] . "&host_token=" . urlencode(aesPasswordEncode(cmf_decrypt($product["password"]))) . "&id=" . $id . "&type=dcim";
-						}
-					} else {
-						$url = "";
-						if (strpos($this->url, "https://") !== false) {
-							$url = str_replace("https://", "wss://", $this->url);
-						} else {
-							$url = str_replace("http://", "ws://", $this->url);
-						}
-						$url .= "/websockify_" . $res["house_id"] . "?token=" . $res["token"];
-						$result["data"]["password"] = $res["pass"];
-						$result["data"]["url"] = urlencode(base64_encode($url));
-					}
-				} else {
-					$result["status"] = 400;
-					if ($this->is_admin) {
-						$result["msg"] = $res["msg"] ?: "novnc启动失败";
-					} else {
-						$result["msg"] = "novnc启动失败";
-					}
-				}
-			} elseif ($product["config_option1"] == "bms") {
-				$res = $this->bmsCurl("/bms/source/" . $product["dcimid"] . "/vnc");
-				if ($res["code"] == 200) {
-					if (strpos($res["url"], "wss://") === 0 || strpos($res["url"], "ws://") === 0) {
-						$link_url = $res["url"];
-					} else {
-						if (strpos($this->url, "https://") !== false) {
-							$link_url = str_replace("https://", "wss://", $this->url);
-						} else {
-							$link_url = str_replace("http://", "ws://", $this->url);
-						}
-						$arr = explode("?", $res["url"]);
-						array_shift($arr);
-						$arr = implode("&", $arr);
-						$arr = explode("&", $arr);
-						foreach ($arr as $v) {
-							if (strpos($v, "path=") === 0) {
-								$link_url .= "/" . str_replace("path=", "", $v);
-							}
-							if (strpos($v, "token=") === 0) {
-								$res["token"] = $v;
-							}
-							if (strpos($v, "password=") === 0) {
-								$res["vnc_pass"] = str_replace("password=", "", $v);
-							}
-						}
-						$link_url = rtrim($link_url, "/");
-						$link_url .= "?" . $res["token"];
-					}
-					$result["status"] = 200;
-					if ($this->is_admin) {
-						$result["url"] = request()->domain() . "/" . config("database.admin_application") . "/dcim/novnc?url=" . urlencode(base64_encode($link_url)) . "&password=" . $res["vnc_pass"] . "&host_token=" . urlencode(aesPasswordEncode(cmf_decrypt($product["password"])));
-					} else {
-						$result["url"] = request()->domain() . "/dcim/novnc?url=" . urlencode(base64_encode($link_url)) . "&password=" . $res["vnc_pass"] . "&host_token=" . urlencode(aesPasswordEncode(cmf_decrypt($product["password"])));
-					}
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = $res["msg"] ?: "vnc启动失败";
-				}
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "产品为机柜租用，不支持该操作";
+				return $this->consoleError($this->is_admin ? "该产品未选择接口" : "vnc启动失败");
 			}
 		}
-		if (!$is_common && $result["status"] == 200 && !empty($result["data"]["url"])) {
-			$result["data"]["host_token"] = aesPasswordEncode(cmf_decrypt($product["password"]));
+		if ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid)) {
+			return $this->consoleError(lang("ID_ERROR"));
 		}
-		if ($this->is_admin && $result["status"] != 200) {
-			$result["msg"] = $this->log_prefix_error . $result["msg"];
+
+		if ($host["api_type"] === "zjmf_api") {
+			$result = HostDriverDispatcher::remote($host, "/dcim/novnc", ["id" => $remoteId, "is_api" => 1]);
+			if (!$is_common && HostDriverDispatcher::succeeded($result) && !empty($result["data"]["url"])) {
+				$result["data"]["host_token"] = DcimConsole::hostToken($host["password"]);
+			}
+			return $result;
 		}
+		if ($host["api_type"] === "whmcs") {
+			return $this->whmcsConsole($id, $host, $is_common);
+		}
+		return match ($host["config_option1"]) {
+			"rent" => $this->rentalConsole($id, $host, $restart, $is_common),
+			"bms" => $this->bmsConsole($host, $is_common),
+			default => $this->consoleError("产品为机柜租用，不支持该操作"),
+		};
+	}
+
+	private function rentalConsole($id, array $host, bool $restart, bool $common): array
+	{
+		$response = $this->post($restart ? "ipmiVncRestart" : "ipmiVnc", ["id" => $host["dcimid"], "hostid" => $id]);
+		if (($response["status"] ?? null) !== "success" || !is_string($response["pass"] ?? null)
+			|| !is_scalar($response["house_id"] ?? null) || !is_scalar($response["token"] ?? null)) {
+			return $this->consoleError($this->is_admin ? ($response["msg"] ?? "") ?: "novnc启动失败" : "novnc启动失败");
+		}
+		$socket = DcimConsole::socketBase($this->url)."/websockify_".$response["house_id"]."?token=".$response["token"];
+		$result = ["status" => 200, "msg" => $response["msg"] ?? ""];
+		if ($common) {
+			return $result + ["pass" => $response["pass"], "url" => DcimConsole::pageUrl(
+				$socket, $response["pass"], $host["password"], $this->is_admin, ["id" => $id, "type" => "dcim"]
+			)];
+		}
+
+		return $result + ["data" => [
+			"password" => $response["pass"], "url" => urlencode(base64_encode($socket)),
+			"host_token" => DcimConsole::hostToken($host["password"]),
+		]];
+	}
+
+	private function bmsConsole(array $host, bool $common): array
+	{
+		$response = $this->bmsCurl("/bms/source/".$host["dcimid"]."/vnc");
+		$socket = $response["url"] ?? null;
+		if (!in_array($response["code"] ?? null, [200, "200"], true) || !is_string($socket) || $socket === "") {
+			return $this->consoleError(($response["msg"] ?? "") ?: "vnc启动失败");
+		}
+		$password = is_string($response["vnc_pass"] ?? null) ? $response["vnc_pass"] : "";
+		if (!DcimConsole::isSocket($socket)) {
+			$parts = explode("?", $socket, 2);
+			$socket = DcimConsole::socketBase($this->url);
+			$token = (string) ($response["token"] ?? "");
+			foreach (explode("&", $parts[1] ?? "") as $part) {
+				if (str_starts_with($part, "path=")) {
+					$socket .= "/".substr($part, 5);
+				} elseif (str_starts_with($part, "token=")) {
+					$token = $part;
+				} elseif (str_starts_with($part, "password=")) {
+					$password = substr($part, 9);
+				}
+			}
+			$socket = rtrim($socket, "/")."?".$token;
+		}
+		$result = ["status" => 200, "url" => DcimConsole::pageUrl($socket, $password, $host["password"], $this->is_admin)];
+
+		return $common ? $result + ["pass" => $password] : $result;
+	}
+
+	private function whmcsConsole($id, array $host, bool $common): array
+	{
+		$result = whmcsCurlPost($id, "vnc", [], 120);
+		if (!in_array($result["status"] ?? null, [200, "200"], true) || !is_string($result["host"] ?? null)
+			|| !is_string($result["vnc_pass"] ?? null) || !is_scalar($result["house"] ?? null) || !is_scalar($result["token"] ?? null)) {
+			return $this->consoleError(($result["msg"] ?? "") ?: "vnc启动失败");
+		}
+		$password = $result["vnc_pass"];
+		$socket = (($result["ssl"] ?? null) === "on" ? "wss://" : "ws://").$result["host"]."/websockify_".$result["house"]."?token=".$result["token"];
+		$url = DcimConsole::pageUrl($socket, $password, $host["password"], $this->is_admin);
+		$result["password"] = $password;
+		$result["url"] = $url;
+		$result["data"] = ["password" => $password, "url" => $url];
+		if ($common) {
+			$result["pass"] = $password;
+		} else {
+			$result["data"]["host_token"] = DcimConsole::hostToken($host["password"]);
+		}
+
 		return $result;
+	}
+
+	private function consoleError(mixed $message): array
+	{
+		$message = is_string($message) ? $message : "vnc启动失败";
+		return ["status" => 400, "msg" => ($this->is_admin ? $this->log_prefix_error : "").$message];
 	}
 	public function rescue($id, $system = 1)
 	{
@@ -977,170 +949,162 @@ class Dcim
 		active_log_final(sprintf("模块命令:" . $description, $product["uid"]), $product["uid"], 2, $id);
 		return $result;
 	}
-	public function reinstall($id, $params = [])
+	public function reinstall($id, $params = [], ?int $expectedUid = null)
 	{
 		$params += ["check_disk_size" => 0, "disk" => 0, "part_type" => 0, "port" => 0];
 		if (empty($params["rootpass"])) {
-			$result["status"] = 400;
-			$result["msg"] = "密码不能为空";
+			return ["status" => 400, "msg" => "密码不能为空"];
+		}
+
+		$host = HostUpstreamBinding::forHost((int) $id);
+		if ($host === null || $host["type"] !== "dcim" || !in_array($host["api_type"], ["normal", "zjmf_api", "whmcs"], true)) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+		if ($expectedUid !== null && (int) $host["uid"] !== $expectedUid) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+
+		return HostReinstallState::run($host, $this->is_admin, ["status" => 400, "msg" => "没有权限"],
+			fn (array $current): array => $this->reinstallDedicated($current, $params));
+	}
+
+	private function reinstallDedicated(array $host, array $params): array
+	{
+		$id = $host["id"];
+		$type = $host["api_type"];
+		$productId = $host["productid"];
+		if ($type === "whmcs") {
+			$host["dcimid"] = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")
+				->where("a.relid", $id)->where("b.type", "product")->where("b.relid", $productId)->where("b.fieldname", "hostid")->value("value");
+		}
+		if (empty($host["dcimid"])) {
+			return ["status" => 400, "msg" => "服务器ID错误"];
+		}
+
+		$check = (new Shop(0, false))->checkHostPassword($params["rootpass"], $productId);
+		if ($check["status"] != 200) {
+			return $check;
+		}
+		if ($type === "whmcs") {
+			$result = whmcsCurlPost($id, "reinstall", ["os_id" => $params["mos"], "dcim" => [
+				"password" => $params["rootpass"], "port" => $params["port"], "part_type" => $params["part_type"],
+			]], 120);
+			if (($result["status"] ?? null) == 200) {
+				(new Host())->sync($id);
+			}
 			return $result;
 		}
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.uid,a.serverid,a.productid,a.dcimid,a.reinstall_info,a.show_last_act_message,a.os os_name,b.upstream_price_type,b.upstream_price_value,c.reinstall_times,c.os")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		HostUpstreamBinding::project($query, "a", "b", ["config_option1", "api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api", "whmcs"]);
-		$product = $query->find();
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
+
+		$selection = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.*")
+			->leftJoin("product_config_options b", "a.config_id=b.id")->leftJoin("product_config_links c", "b.gid=c.gid")
+			->where("c.pid", $productId)->where("b.option_type", 5)->where("a.id", $params["mos"] ?? 0)->find();
+		if ($selection === null) {
+			return ["status" => 406, "msg" => "操作系统错误"];
 		}
-		if ($product["api_type"] == "whmcs") {
-			$dcimid = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")->where("a.relid", $id)->where("b.type", "product")->where("b.relid", $product["productid"])->where("b.fieldname", "hostid")->value("value");
-			$product["dcimid"] = $dcimid;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "服务器ID错误";
-			return $result;
-		}
-		$Shop = new Shop(0);
-		$check_pass = $Shop->checkHostPassword($params["rootpass"], $product["productid"]);
-		if ($check_pass["status"] != 200) {
-			return $check_pass;
-		}
-		$r = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.*")->leftJoin("product_config_options b", "a.config_id=b.id")->leftJoin("product_config_links c", "b.gid=c.gid")->where("c.pid", $product["productid"])->where("b.option_type", 5)->where("a.id", $params["mos"] ?? 0)->find();
-		if (empty($r) && $product["api_type"] != "whmcs") {
-			$result["status"] = 406;
-			$result["msg"] = "操作系统错误";
-			return $result;
-		}
-		$arr = explode("|", $r["option_name"] ?? "", 2);
-		if ($product["api_type"] != "whmcs") {
-			$params["mos"] = $arr[0];
-		}
-		if (strpos($arr[1] ?? "", "^") !== false) {
-			$os_arr = explode("^", $arr[1]);
-			$os_name = $os_arr[1];
-			$os_group = $os_arr[0];
-		} else {
-			$os_name = $arr[1] ?? $product["os_name"];
-			$os_group = "";
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			if ((int) ($r["upstream_id"] ?? 0) <= 0) {
+		[$remoteOs, $label] = array_pad(explode("|", $selection["option_name"], 2), 2, $host["os"]);
+		$os = explode("^", $label, 2);
+		$name = $os[1] ?? $label;
+		$group = isset($os[1]) ? $os[0] : "";
+
+		if ($type === "zjmf_api") {
+			if ((int) ($selection["upstream_id"] ?? 0) <= 0) {
 				return ["status" => 400, "msg" => "上游操作系统未映射"];
 			}
-			$result = HostDriverDispatcher::remote($product, "/dcim/reinstall", [
-				"id" => $product["dcimid"], "os" => $r["upstream_id"], "password" => $params["rootpass"],
-				"action" => $params["action"] ?? 0, "mcon" => $params["mcon"] ?? "", "port" => $params["port"],
-				"disk" => $params["disk"], "check_disk_size" => $params["check_disk_size"], "part_type" => $params["part_type"],
-				"confirm" => $params["confirm"] ?? 0, "format_data_disk" => $params["format_data_disk"] ?? 0, "is_api" => 1,
-			]);
-			if ($result["status"] == 400 && is_numeric($result["price"] ?? null) && $product["upstream_price_type"] == "percent" && is_numeric($product["upstream_price_value"])) {
-				$result["price"] = round($result["price"] * $product["upstream_price_value"] / 100, 2);
-			}
-			if ($result["status"] == 200) {
-				$description = sprintf("重装系统为" . $os_name . "发起成功 - Host ID:%d", $id);
-				$old = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $id)->where("configid", $r["config_id"])->find();
-				if (!empty($old)) {
-					\App\Support\ThinkDbBridge::name("host_config_options")->where("id", $old["id"])->update(["optionid" => $r["id"]]);
-				} else {
-					$data = ["relid" => $id, "configid" => $r["config_id"], "optionid" => $r["id"], "qty" => 0];
-					\App\Support\ThinkDbBridge::name("host_config_options")->insert($data);
-				}
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["os" => $os_name, "os_url" => $os_group]);
-				if ($product["os_name"] != $os_name) {
-					pushHostInfo($id);
-				}
-			} else {
-				if ($result["status"] == 400 && empty($result["confirm"]) && !isset($result["price"])) {
-					if ($this->is_admin) {
-						$result["msg"] = $this->log_prefix_error . $result["msg"];
-						$description = $this->log_prefix_error . sprintf("重装系统发起失败,原因:%s - Host ID:%d", $result["msg"], $id);
-					} else {
-						$result["msg"] = "重装系统发起失败";
-						$description = sprintf("重装系统发起失败 - Host ID:%d", $id);
-					}
-				}
-			}
-		} elseif ($product["api_type"] == "whmcs") {
-			$result = whmcsCurlPost($id, "reinstall", ["os_id" => $params["mos"], "dcim" => ["password" => $params["rootpass"], "port" => $params["port"], "part_type" => $params["part_type"]]], 120);
-			if ($result["status"] == 200) {
-				$host_logic = new Host();
-				$host_logic->sync($id);
-			}
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				if ($this->is_admin) {
-					$result["msg"] = "该产品未选择接口";
-				} else {
-					$result["msg"] = "重装系统失败";
-				}
+			$result = $this->reinstallSupplier($host, $selection, $params);
+			if (HostDriverDispatcher::succeeded($result)) {
+				$this->saveDedicatedReinstall($host, $selection, $name, $group, []);
 				return $result;
 			}
-			if ($product["config_option1"] == "rent") {
-				$post_data["id"] = $product["dcimid"];
-				$post_data["hostid"] = $id;
-				$post_data = array_merge($post_data, $params);
-				$response = $this->post("reinstallSystem", $post_data);
-				$res = (is_array($response) ? $response : []) + ["status" => "error", "msg" => "重装系统发起失败"];
-				if ($res["status"] == "success") {
-					$result["status"] = 200;
-					$result["msg"] = "重装发起成功";
-					$description = sprintf("重装系统为" . $os_name . "发起成功 - Host ID:%d", $id);
-					if (!$this->is_admin && $product["reinstall_times"] > 0) {
-						$reinstall_info = json_decode($product["reinstall_info"], true);
-						if (empty($reinstall_info)) {
-							$d = ["num" => 1, "date" => date("Y-m-d")];
-						} else {
-							if (strtotime("this week Monday") > strtotime($reinstall_info["date"])) {
-								$num = 1;
-							} else {
-								$num = $reinstall_info["num"] + 1;
-							}
-							$d = ["num" => $num, "date" => date("Y-m-d")];
-						}
-						\think\facade\Cache::set("show_last_act_message_" . $id, $product["show_last_act_message"]);
-						\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["reinstall_info" => json_encode($d), "show_last_act_message" => 1]);
-					}
-					$old = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $id)->where("configid", $r["config_id"])->find();
-					if (!empty($old)) {
-						\App\Support\ThinkDbBridge::name("host_config_options")->where("id", $old["id"])->update(["optionid" => $r["id"]]);
-					} else {
-						$data = ["relid" => $id, "configid" => $r["config_id"], "optionid" => $r["id"], "qty" => 0];
-						\App\Support\ThinkDbBridge::name("host_config_options")->insert($data);
-					}
-					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["os" => $os_name, "os_url" => $os_group]);
-					if ($product["os_name"] != $os_name) {
-						pushHostInfo($id);
-					}
-				} elseif ($res["status"] == "confirm") {
-					$result["status"] = 400;
-					$result["msg"] = $res["msg"];
-					$result["confirm"] = true;
-				} else {
-					$result["status"] = 400;
-					$result["confirm"] = false;
-					if ($this->is_admin) {
-						$result["msg"] = $res["msg"];
-						$result["msg"] = $this->log_prefix_error . $result["msg"];
-						$description = $this->log_prefix_error . sprintf("重装系统发起失败,原因:%s - Host ID:%d", $res["msg"], $id);
-					} else {
-						$result["msg"] = "重装系统发起失败";
-						$description = sprintf("重装系统发起失败 - Host ID:%d", $id);
-					}
-				}
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "产品为机柜租用，不支持该操作";
+			if (($result["status"] ?? null) == 400 && empty($result["confirm"]) && !isset($result["price"])) {
+				return $this->dedicatedReinstallFailure($host, $result);
+			}
+			return $result;
+		}
+
+		$settings = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $host["serverid"])->find() ?? [];
+		if (!$this->is_admin) {
+			$auth = json_decode((string) ($settings["auth"] ?? ""), true);
+			if (($auth["reinstall"] ?? null) !== "on") {
+				return ["status" => 403, "msg" => "没有权限"];
+			}
+			$allowance = HostReinstallState::allowance($host, $settings);
+			if ($allowance["status"] !== 200) {
+				return $allowance;
 			}
 		}
-		if (!empty($description)) {
-			active_log_final("模块命令:" . $description, $product["uid"], 2, $id);
+
+		$this->setUrl($host["serverid"]);
+		if ($this->error) {
+			return ["status" => 400, "msg" => $this->is_admin ? "该产品未选择接口" : "重装系统失败"];
 		}
+		if ($host["config_option1"] !== "rent") {
+			return ["status" => 400, "msg" => "产品为机柜租用，不支持该操作"];
+		}
+		$params["mos"] = $remoteOs;
+		$response = $this->post("reinstallSystem", ["id" => $host["dcimid"], "hostid" => $id] + $params);
+		if (($response["status"] ?? null) === "confirm") {
+			return ["status" => 400, "msg" => $response["msg"] ?? "", "confirm" => true];
+		}
+		if (($response["status"] ?? null) !== "success") {
+			return $this->dedicatedReinstallFailure($host, ["status" => 400, "confirm" => false,
+				"msg" => $response["msg"] ?? "重装系统发起失败"]);
+		}
+
+		$update = HostReinstallState::countedFields($host, $settings, $this->is_admin);
+		if ($update !== []) {
+			$update["show_last_act_message"] = 1;
+			HostReinstallState::notify(fn () => \think\facade\Cache::set("show_last_act_message_" . $id, $host["show_last_act_message"]));
+		}
+		$update["password"] = cmf_encrypt($params["rootpass"]);
+		if ($params["port"] > 0 && $params["port"] <= 65535) {
+			$update["port"] = $params["port"];
+		}
+		if (is_string($response["username"] ?? null) && $response["username"] !== "") {
+			$update["username"] = $response["username"];
+		}
+		$this->saveDedicatedReinstall($host, $selection, $name, $group, $update);
+
+		return ["status" => 200, "msg" => "重装发起成功"];
+	}
+
+	private function reinstallSupplier(array $host, array $selection, array $params): array
+	{
+		$result = HostDriverDispatcher::remote($host, "/dcim/reinstall", [
+			"id" => $host["dcimid"], "os" => $selection["upstream_id"], "password" => $params["rootpass"],
+			"action" => $params["action"] ?? 0, "mcon" => $params["mcon"] ?? "", "port" => $params["port"],
+			"disk" => $params["disk"], "check_disk_size" => $params["check_disk_size"], "part_type" => $params["part_type"],
+			"confirm" => $params["confirm"] ?? 0, "format_data_disk" => $params["format_data_disk"] ?? 0, "is_api" => 1,
+		]);
+		if (($result["status"] ?? null) == 400 && is_numeric($result["price"] ?? null)) {
+			$pricing = \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])
+				->field("upstream_price_type,upstream_price_value")->find();
+			if (($pricing["upstream_price_type"] ?? null) === "percent" && is_numeric($pricing["upstream_price_value"])) {
+				$result["price"] = round($result["price"] * $pricing["upstream_price_value"] / 100, 2);
+			}
+		}
+
+		return $result;
+	}
+
+	private function saveDedicatedReinstall(array $host, array $selection, string $os, string $group, array $update): void
+	{
+		$id = $host["id"];
+		HostReinstallState::save($host, $update + ["os" => $os, "os_url" => $group], $selection);
+		HostReinstallState::notify(fn () => active_log_final(sprintf("模块命令:重装系统为%s发起成功 - Host ID:%d", $os, $id), $host["uid"], 2, $id));
+		if ($host["os"] !== $os || isset($update["password"])) {
+			HostReinstallState::notify(fn () => pushHostInfo($id));
+		}
+	}
+
+	private function dedicatedReinstallFailure(array $host, array $result): array
+	{
+		$result["msg"] = $this->is_admin ? $this->log_prefix_error . $result["msg"] : "重装系统发起失败";
+		$description = sprintf("模块命令:重装系统发起失败 - Host ID:%d", $host["id"]);
+		if ($this->is_admin) {
+			$description .= " - 原因:" . $result["msg"];
+		}
+		HostReinstallState::notify(fn () => active_log_final($description, $host["uid"], 2, $host["id"]));
+
 		return $result;
 	}
 	public function getMirrorOsConfig($id)
@@ -1229,255 +1193,222 @@ class Dcim
 	}
 	public function cancelReinstall($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.reinstall_info,a.uid,c.reinstall_times")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		HostUpstreamBinding::project($query, "a", "b", ["config_option1", "api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
+		$host = HostUpstreamBinding::forHost((int) $id);
+		if ($host === null || $host["type"] !== "dcim" || !in_array($host["api_type"], ["normal", "zjmf_api"], true)) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "服务器ID错误";
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$post_data["id"] = $product["dcimid"];
-			$post_data["is_api"] = 1;
-			$res = zjmfCurl($product["zjmf_api_id"], "/dcim/cancel_task", $post_data);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				if ($this->is_admin) {
-					$result["msg"] = "该产品未选择接口";
-				} else {
-					$result["msg"] = "取消失败";
-				}
-				return $result;
-			}
-			if ($product["config_option1"] == "rent") {
-				$post_data["id"] = $product["dcimid"];
-				$res = $this->post("cancellReinstallByServer", $post_data);
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "产品为机柜租用，不支持该操作";
-				return $result;
-			}
-		}
-		$task_type = $res["task_type"];
-		$des = ["重装系统", "救援系统", "重置密码", "获取硬件信息"];
-		$description = sprintf("取消%s成功 - Host ID:%d", $des[$task_type], $id);
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "取消成功";
-			$result["task_type"] = $res["task_type"];
-			if (!$this->is_admin && $product["reinstall_times"] > 0) {
-				$reinstall_info = json_decode($product["reinstall_info"], true);
-				$reinstall_info["num"] -= 1;
-				if ($reinstall_info["num"] < 0) {
-					$reinstall_info["num"] = 0;
-				}
-				$show_last_act_message = \think\facade\Cache::get("show_last_act_message_" . $id);
-				$update["reinstall_info"] = json_encode($reinstall_info);
-				if (is_numeric($show_last_act_message)) {
-					$update["show_last_act_message"] = $show_last_act_message;
-				}
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
-			}
-		} elseif ($res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "取消成功";
-			$result["task_type"] = $res["task_type"];
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"];
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("取消%s失败,原因:%s - Host ID:%d", $des[$task_type], $res["msg"], $id);
-			} else {
-				$description = sprintf("取消%s失败 - Host ID:%d", $des[$task_type], $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+
+		return HostReinstallState::run($host, $this->is_admin, ["status" => 400, "msg" => lang("ID_ERROR")],
+			fn (array $current): array => $this->cancelReinstallTask($current));
 	}
-	public function reinstallStatus($id)
+
+	private function cancelReinstallTask(array $host): array
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.show_last_act_message,a.domainstatus,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
+		if (empty($host["dcimid"])) {
+			return ["status" => 400, "msg" => "服务器ID错误"];
+		}
+		$local = $host["api_type"] === "normal";
+		$payload = ["id" => $host["dcimid"]];
+		if (!$local) {
+			$response = HostDriverDispatcher::remote($host, "/dcim/cancel_task", $payload + ["is_api" => 1]);
+		} else {
+			$this->setUrl($host["serverid"]);
+			if ($this->error) {
+				return ["status" => 400, "msg" => $this->is_admin ? "该产品未选择接口" : "取消失败"];
+			}
+			if ($host["config_option1"] !== "rent") {
+				return ["status" => 400, "msg" => "产品为机柜租用，不支持该操作"];
+			}
+			$response = $this->post("cancellReinstallByServer", $payload);
+		}
+
+		$id = $host["id"];
+		$task = $response["task_type"] ?? null;
+		$status = $response["status"] ?? null;
+		$labels = ["重装系统", "救援系统", "重置密码", "获取硬件信息"];
+		$label = is_int($task) || is_string($task) ? ($labels[$task] ?? "操作") : "操作";
+		if (in_array($status, [200, "200", "success"], true)) {
+			if (!$this->is_admin && $local && $status === "success" && in_array($task, [0, "0"], true)) {
+				$limit = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $host["serverid"])->value("reinstall_times");
+				if ((int) $limit > 0) {
+					$update = HostReinstallState::refundedFields($host);
+					$lastMessage = \think\facade\Cache::get("show_last_act_message_" . $id);
+					if ($update !== [] && is_numeric($lastMessage)) {
+						$update["show_last_act_message"] = $lastMessage;
+					}
+					HostReinstallState::save($host, $update);
+				}
+			}
+			$message = sprintf("取消%s成功 - Host ID:%d", $label, $id);
+			$result = ["status" => 200, "msg" => "取消成功", "task_type" => $task];
+		} else {
+			$error = $response["msg"] ?? "取消失败";
+			$message = sprintf("取消%s失败 - Host ID:%d", $label, $id);
+			if ($this->is_admin) {
+				$error = $this->log_prefix_error . $error;
+				$message .= " - 原因:" . $error;
+			}
+			$result = ["status" => 400, "msg" => $error];
+		}
+		HostReinstallState::notify(fn () => active_log_final($message, $host["uid"], 2, $id));
+
+		return $result;
+	}
+	public function reinstallStatus($id, ?\Closure $canSend = null)
+	{
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.show_last_act_message")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
 		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
 		HostUpstreamBinding::project($query, "a", "b", ["config_option1", "api_type", "zjmf_api_id"]);
 		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
 		$product = $query->find();
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
+		if (!$product || ($canSend !== null && !$canSend())) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
 		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "服务器ID错误";
-			return $result;
+			return ["status" => 400, "msg" => "服务器ID错误"];
 		}
-		if ($product["api_type"] == "zjmf_api") {
-			$post_data["id"] = $product["dcimid"];
-			$post_data["is_api"] = 1;
-			$result = zjmfCurl($product["zjmf_api_id"], "/dcim/resintall_status", $post_data, 30, "GET");
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				if ($this->is_admin) {
-					$result["msg"] = "该产品未选择接口";
-				} else {
-					$result["msg"] = "获取状态失败";
-				}
-				return $result;
-			}
-			if ($product["config_option1"] == "rent") {
-				$post_data["id"] = $product["dcimid"];
-				$post_data["hostid"] = $id;
-				$res = $this->post("getReinstallStatus", $post_data);
-				if ($res["status"] == "success") {
-					if (!empty($res["data"])) {
-						if ($res["data"]["windows_finish"]) {
-							$result["status"] = 200;
-							$result["data"]["last_result"] = ["act" => "重装系统", "status" => 1, "msg" => "请稍候尝试远程桌面连接"];
-						} else {
-							if ($res["data"]["task_type"] == 3) {
-								$info = "获取硬件信息";
-								$cancel = "取消获取硬件信息";
-								$span = "";
-							} elseif ($res["data"]["task_type"] == 2) {
-								$info = "重置密码";
-								$cancel = "取消重置密码";
-								$span = "";
-							} elseif ($res["data"]["task_type"] == 1) {
-								$info = "救援系统";
-								$cancel = "取消救援系统";
-								$span = "";
-							} else {
-								$info = "重装系统";
-								$cancel = "取消重装";
-								$part_info = ["全盘格式化", "第一分区格式化"];
-								$span = $res["data"]["name"] . ",安装磁盘：disk" . $res["data"]["disk"] . ",分区类型:" . $part_info[$res["data"]["part_type"]];
-							}
-							$result["status"] = 200;
-							$result["msg"] = "获取成功";
-							$result["data"]["disk_check"] = json_decode($res["data"]["disk_check"], true) ?: [];
-							$result["data"]["crackPwd"] = $res["crackPwd"] ?? [];
-							$result["data"]["error_type"] = $res["data"]["error_type"];
-							$result["data"]["error_msg"] = $res["data"]["error_msg"];
-							$result["data"]["disk_info"] = json_decode($res["data"]["disk_info"], true) ?: [];
-							$result["data"]["progress"] = $res["data"]["progress"];
-							$result["data"]["windows_finish"] = false;
-							$result["data"]["hostid"] = $id;
-							$result["data"]["task_type"] = $res["data"]["task_type"];
-							$result["data"]["reinstall_msg"] = $span;
-							$result["data"]["step"] = $res["data"]["step"];
-						}
-					} else {
-						$result["status"] = 200;
-						$result["data"] = [];
-						if (isset($res["last_result"]) && $product["show_last_act_message"] == 1 && ($res["last_result"]["type"] == 1 || $res["last_result"]["type"] == 2)) {
-							if ($res["last_result"]["task_type"] == 3) {
-								$info = "获取硬件信息";
-							} elseif ($res["last_result"]["task_type"] == 2) {
-								$info = "重置密码";
-							} elseif ($res["last_result"]["task_type"] == 1) {
-								$info = "救援系统";
-							} else {
-								$info = "重装系统";
-							}
-							$msg = "";
-							if ($res["last_result"]["type"] == 1) {
-								$msg = "成功";
-							} else {
-								$msg = "失败";
-							}
-							$result["data"]["last_result"] = ["act" => $info, "status" => $res["last_result"]["type"], "msg" => $msg];
-						}
-					}
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = $res["msg"];
-				}
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "产品为机柜租用，不支持该操作";
-			}
+		if ($product["api_type"] === "zjmf_api") {
+			return zjmfCurl($product["zjmf_api_id"], "/dcim/resintall_status", ["id" => $product["dcimid"], "is_api" => 1], 30, "GET");
 		}
-		return $result;
+		$this->setUrl($product["serverid"]);
+		if ($this->error) {
+			return ["status" => 400, "msg" => $this->is_admin ? "该产品未选择接口" : "获取状态失败"];
+		}
+		if ($product["config_option1"] !== "rent") {
+			return ["status" => 400, "msg" => "产品为机柜租用，不支持该操作"];
+		}
+		if ($canSend !== null && !$canSend()) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+		$response = $this->post("getReinstallStatus", ["id" => $product["dcimid"], "hostid" => $id]);
+		if (!is_array($response) || ($response["status"] ?? null) !== "success") {
+			return ["status" => 400, "msg" => $response["msg"] ?? "获取状态失败"];
+		}
+
+		return $this->rentalReinstallStatus($id, $response, (bool) $product["show_last_act_message"]);
 	}
-	public function detail($id)
+
+	private function rentalReinstallStatus($id, array $response, bool $showLast): array
+	{
+		$task = $response["data"] ?? [];
+		if (!is_array($task)) {
+			return ["status" => 400, "msg" => "获取状态失败"];
+		}
+		if ($task === []) {
+			$data = [];
+			$last = $response["last_result"] ?? null;
+			if ($showLast && is_array($last) && in_array($last["type"] ?? null, [1, "1", 2, "2"], true)) {
+				$actions = [1 => "救援系统", 2 => "重置密码", 3 => "获取硬件信息"];
+				$data["last_result"] = ["act" => $actions[(int) ($last["task_type"] ?? 0)] ?? "重装系统",
+					"status" => $last["type"], "msg" => $last["type"] == 1 ? "成功" : "失败"];
+			}
+			return ["status" => 200, "data" => $data];
+		}
+		if (!empty($task["windows_finish"])) {
+			return ["status" => 200, "data" => ["last_result" => ["act" => "重装系统", "status" => 1, "msg" => "请稍候尝试远程桌面连接"]]];
+		}
+
+		$taskType = $task["task_type"] ?? 0;
+		$part = ["全盘格式化", "第一分区格式化"][(int) ($task["part_type"] ?? 0)] ?? "";
+		$name = is_string($task["name"] ?? null) ? $task["name"] : "";
+		$disk = is_scalar($task["disk"] ?? null) ? $task["disk"] : 0;
+		$description = in_array((int) $taskType, [1, 2, 3], true) ? ""
+			: $name . ",安装磁盘：disk" . $disk . ",分区类型:" . $part;
+		return ["status" => 200, "msg" => "获取成功", "data" => [
+			"disk_check" => self::reinstallStatusArray($task["disk_check"] ?? null), "crackPwd" => $response["crackPwd"] ?? [],
+			"error_type" => $task["error_type"] ?? 0, "error_msg" => $task["error_msg"] ?? "",
+			"disk_info" => self::reinstallStatusArray($task["disk_info"] ?? null), "progress" => $task["progress"] ?? 0,
+			"windows_finish" => false, "hostid" => $id, "task_type" => $taskType,
+			"reinstall_msg" => $description, "step" => $task["step"] ?? "",
+		]];
+	}
+
+	private static function reinstallStatusArray(mixed $value): array
+	{
+		$decoded = is_string($value) ? json_decode($value, true) : $value;
+		return is_array($decoded) ? $decoded : [];
+	}
+
+	public function detail($id, ?int $expectedUid = null)
 	{
 		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid,b.id productid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
 		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
 		HostUpstreamBinding::project($query, "a", "b", ["config_option1", "api_type", "zjmf_api_id"]);
 		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api", "whmcs"]);
 		$product = $query->find();
-		if ($product["api_type"] == "whmcs") {
-			$dcimid = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")->where("a.relid", $id)->where("b.type", "product")->where("b.relid", $product["productid"])->where("b.fieldname", "hostid")->value("value");
-			$product["dcimid"] = $dcimid;
+		if (!$product || ($expectedUid !== null && (int) $product["uid"] !== $expectedUid)) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
-		if (empty($product) || empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$post_data["id"] = $product["dcimid"];
-			$post_data["is_api"] = 1;
-			$result = zjmfCurl($product["zjmf_api_id"], "/dcim/detail", $post_data, 30, "GET");
-		} elseif ($product["api_type"] == "whmcs") {
-			$up_id = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")->where("a.relid", $id)->where("b.type", "product")->where("b.relid", $product["productid"])->where("b.fieldname", "hostid")->value("value");
+		$canSend = static fn (): bool => $expectedUid === null || ClientHostDetails::stillOwned($id, $expectedUid);
+		if ($product["api_type"] === "whmcs") {
+			$remoteId = \App\Support\ThinkDbBridge::name("customfieldsvalues")->alias("a")->leftJoin("customfields b", "a.fieldid=b.id")
+				->where("a.relid", $id)->where("b.type", "product")->where("b.relid", $product["productid"])->where("b.fieldname", "hostid")->value("value");
 			$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $product["zjmf_api_id"])->find();
-			$url_data = ["apiname" => $api["username"], "apikey" => aesPasswordDecode($api["password"])];
-			$url = $api["hostname"] . "/" . "modules/addons/idcsmart_api/api.php?action=/v1/hosts/{$up_id}";
-			$res = commonCurl($url, $url_data);
-			if ($res["status"] == 200) {
-				$data["switch"] = [];
-				foreach ($res["data"]["switch"] as $v) {
-					$data["switch"][] = ["switch_id" => $v["id"], "name" => $v["switch_num_name"]];
-				}
-			} else {
-				$data = [];
+			if (empty($remoteId) || !$api || !$canSend()) {
+				return ["status" => 400, "msg" => lang("ID_ERROR")];
 			}
-			$result = ["status" => 200, "msg" => "请求成功", "data" => $data];
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				if ($this->is_admin) {
-					$result["msg"] = "该产品未选择接口";
-				} else {
-					$result["msg"] = "获取失败";
-				}
-				return $result;
+			$url = rtrim($api["hostname"], "/") . "/modules/addons/idcsmart_api/api.php?action=/v1/hosts/" . rawurlencode($remoteId);
+			$response = commonCurl($url, ["apiname" => $api["username"], "apikey" => aesPasswordDecode($api["password"])]);
+			if ((int) ($response["status"] ?? 0) !== 200 || !is_array($response["data"] ?? null)) {
+				return $this->is_admin
+					? ["status" => 400, "msg" => "获取失败"]
+					: ["status" => 200, "msg" => "请求成功", "data" => []];
 			}
-			if ($product["config_option1"] == "rent") {
-				$post_data["id"] = $product["dcimid"];
-				$post_data["hostid"] = $id;
-				$res = $this->post("serverDetailed", $post_data, 10);
-				if ($res["status"] == "success") {
-					$result["status"] = 200;
-					$result["data"]["switch"] = [];
-					foreach ($res["switch"] as $v) {
-						$result["data"]["switch"][] = ["switch_id" => $v["id"], "name" => $v["switch_num_name"]];
-					}
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = "获取失败";
-				}
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "产品为机柜租用，不支持该操作";
+			return ["status" => 200, "msg" => "请求成功", "data" => $this->projectDetail($response["data"])];
+		}
+
+		if (empty($product["dcimid"])) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+		if ($product["api_type"] === "zjmf_api") {
+			if (!$canSend()) {
+				return ["status" => 400, "msg" => lang("ID_ERROR")];
+			}
+			$response = zjmfCurl($product["zjmf_api_id"], "/dcim/detail", ["id" => $product["dcimid"], "is_api" => 1], 30, "GET");
+			if ($this->is_admin && (int) ($response["status"] ?? 0) === 200 && is_array($response["data"] ?? null)) {
+				$response["data"] = $this->projectDetail($response["data"]);
+			}
+			return $response;
+		}
+		$this->setUrl($product["serverid"]);
+		if ($this->error) {
+			return ["status" => 400, "msg" => $this->is_admin ? "该产品未选择接口" : "获取失败"];
+		}
+		if ($product["config_option1"] !== "rent") {
+			return ["status" => 400, "msg" => "产品为机柜租用，不支持该操作"];
+		}
+		if (!$canSend()) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+		$response = $this->post("serverDetailed", ["id" => $product["dcimid"], "hostid" => $id], 10);
+		if (($response["status"] ?? null) !== "success") {
+			return ["status" => 400, "msg" => "获取失败"];
+		}
+		return ["status" => 200, "data" => $this->projectDetail($response)];
+	}
+
+	private function projectDetail(array $payload): array
+	{
+		$details = ["switch" => []];
+		$switches = $payload["switch"] ?? [];
+		foreach (is_array($switches) ? $switches : [] as $switch) {
+			$switchId = $switch["switch_id"] ?? $switch["id"] ?? null;
+			$name = $switch["name"] ?? $switch["switch_num_name"] ?? null;
+			if (is_scalar($switchId) && is_string($name)) {
+				$details["switch"][] = ["switch_id" => $switchId, "name" => $name];
 			}
 		}
-		return $result;
+		if (!$this->is_admin) {
+			return $details;
+		}
+
+		$server = is_array($payload["server"] ?? null) ? $payload["server"] : $payload;
+		foreach (["password" => "ospassword", "username" => "osusername", "os_ostype" => "os_ostype", "os_osname" => "os_osname"] as $field => $key) {
+			$value = $server[$key] ?? $server[$field] ?? "";
+			$details[$field] = is_string($value) ? $value : "";
+		}
+		$details["disk_num"] = is_numeric($server["disk_num"] ?? null) ? $server["disk_num"] : 0;
+		return $details;
 	}
 	public function sales($page, $limit, $group = "", $status = 1, $search = "")
 	{
@@ -1621,7 +1552,7 @@ class Dcim
 		}
 		return $result;
 	}
-	public function refreshPowerStatus($id)
+	public function refreshPowerStatus($id, ?\Closure $canSend = null)
 	{
 		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.reinstall_info,a.uid,c.reinstall_times,b.id productid")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.id", $id);
 		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
@@ -1643,8 +1574,14 @@ class Dcim
 			return $result;
 		}
 		if ($product["api_type"] == "zjmf_api") {
+			if ($canSend !== null && !$canSend()) {
+				return ClientDcimOperations::invalidHost();
+			}
 			$result = zjmfCurl($product["zjmf_api_id"], "/dcim/refresh_power_status", ["id" => $product["dcimid"], "is_api" => 1]);
 		} elseif ($product["api_type"] == "whmcs") {
+			if ($canSend !== null && !$canSend()) {
+				return ClientDcimOperations::invalidHost();
+			}
 			$res = whmcsCurlPost($id, "status", ["type" => "host"]);
 			if ($res["status"] == 200) {
 				$result["status"] = 200;
@@ -1692,28 +1629,32 @@ class Dcim
 				}
 				return $result;
 			}
+			if ($canSend !== null && !$canSend()) {
+				return ClientDcimOperations::invalidHost();
+			}
 			if ($product["config_option1"] == "rent") {
 				$post_data["id"] = $product["dcimid"];
 				$post_data["hostid"] = $id;
 				$res = $this->post("ipmiPowerSync", $post_data, 20);
-				if ($res["status"] == "success") {
+				$reply = is_string($res["msg"] ?? null) ? $res["msg"] : "";
+				if (($res["status"] ?? null) === "success") {
 					$result["status"] = 200;
 					$result["data"]["msg"] = $res["power_msg"] ?? "";
-					if ($res["msg"] == "on") {
+					if ($reply === "on") {
 						$result["data"]["power"] = "on";
-					} elseif ($res["msg"] == "off") {
+					} elseif ($reply === "off") {
 						$result["data"]["power"] = "off";
 					} else {
 						$result["data"]["power"] = "error";
 					}
 				} else {
-					if ($res["msg"] == "nonsupport") {
+					if ($reply === "nonsupport") {
 						$result["status"] = 200;
 						$result["data"]["power"] = "not_support";
 						$result["data"]["msg"] = $res["power_msg"] ?? "";
 					} else {
 						$result["status"] = 400;
-						$result["msg"] = $res["power_msg"] ?: $res["msg"];
+						$result["msg"] = ($res["power_msg"] ?? "") ?: ($reply ?: "刷新失败");
 					}
 				}
 			} elseif ($product["config_option1"] == "bms") {
@@ -1760,70 +1701,49 @@ class Dcim
 		}
 		return $result;
 	}
-	public function getTrafficUsage($id, $start, $end)
+	public function getTrafficUsage($id, $start, $end, ?int $expectedUid = null)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,b.id productid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		HostUpstreamBinding::project($query, "a", "b", ["config_option1", "api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
+		$host = HostUpstreamBinding::forHost((int) $id);
+		if (!$host || $host["type"] !== "dcim" || !in_array($host["api_type"], ["normal", "zjmf_api"], true)) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "服务器ID错误";
-			return $result;
+		if (empty($host["dcimid"])) {
+			return ["status" => 400, "msg" => "服务器ID错误"];
 		}
-		if ($product["api_type"] == "zjmf_api") {
-			$post_data["id"] = $product["dcimid"];
-			$post_data["start"] = $start;
-			$post_data["end"] = $end;
-			$post_data["is_api"] = 1;
-			$result = zjmfCurl($product["zjmf_api_id"], "/dcim/traffic_usage", $post_data, 30, "GET");
-		} else {
-			$this->setUrl($product["serverid"]);
+		if ($host["api_type"] === "normal") {
+			$this->setUrl($host["serverid"]);
 			if ($this->error) {
-				$result["status"] = 400;
-				if ($this->is_admin) {
-					$result["msg"] = "该产品未选择接口";
-				} else {
-					$result["msg"] = "获取用量信息失败";
-				}
-				return $result;
-			}
-			if ($product["config_option1"] == "rent") {
-				$post_data["id"] = $product["dcimid"];
-				$post_data["hostid"] = $id;
-				$post_data["start"] = $start;
-				$post_data["end"] = $end;
-				$res = $this->post("trafficUsage", $post_data);
-				if ($res["status"] == "success") {
-					if (empty($res["decimal"])) {
-						$res["decimal"] = 1000;
-					}
-					$x = array_keys($res["data"]);
-					$data = [];
-					foreach ($x as $v) {
-						$data[] = ["time" => substr($v, 5), "value" => round($res["data"][$v][$res["direction"]] / $res["decimal"], 2)];
-					}
-					$result["status"] = 200;
-					$result["data"] = $data;
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = $res["msg"];
-				}
-			} elseif ($product["config_option1"] == "bms") {
-				$result["status"] = 400;
-				$result["msg"] = "产品为裸金属，不支持该操作";
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "产品为机柜租用，不支持该操作";
+				return ["status" => 400, "msg" => $this->is_admin ? "该产品未选择接口" : "获取用量信息失败"];
 			}
 		}
-		return $result;
+		if ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid)) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+		$params = ["id" => $host["dcimid"], "start" => $start, "end" => $end];
+		if ($host["api_type"] === "zjmf_api") {
+			return HostDriverDispatcher::remote($host, "/dcim/traffic_usage", $params + ["is_api" => 1], 30, "GET");
+		}
+		if ($host["config_option1"] !== "rent") {
+			$type = $host["config_option1"] === "bms" ? "裸金属" : "机柜租用";
+			return ["status" => 400, "msg" => "产品为".$type."，不支持该操作"];
+		}
+
+		$response = $this->post("trafficUsage", $params + ["hostid" => $id]);
+		$direction = $response["direction"] ?? null;
+		if (($response["status"] ?? null) !== "success" || !is_array($response["data"] ?? null) || !is_scalar($direction)) {
+			return ["status" => 400, "msg" => $response["msg"] ?? "获取用量信息失败"];
+		}
+		$decimal = $response["decimal"] ?? null;
+		$divisor = is_numeric($decimal) && $decimal > 0 ? $decimal : 1000;
+		$data = [];
+		foreach ($response["data"] as $date => $row) {
+			$value = is_array($row) ? ($row[$direction] ?? null) : null;
+			if (is_numeric($value) && is_finite((float) $value)) {
+				$data[] = ["time" => substr((string) $date, 5), "value" => round($value / $divisor, 2)];
+			}
+		}
+
+		return ["status" => 200, "data" => $data];
 	}
 	public function suspend($id)
 	{
@@ -3485,81 +3405,43 @@ class Dcim
 	}
 	public function bmsReinstall($id, $os, $os_name)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.uid,a.dcimid,a.password,a.reinstall_info")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcim");
-		HostUpstreamBinding::project($query, "a", "b", ["config_option1"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
-		if (empty($product) || $product["config_option1"] != "bms") {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
+		$host = HostUpstreamBinding::forHost((int) $id);
+		if ($host === null || $host["type"] !== "dcim" || $host["api_type"] !== "normal" || $host["config_option1"] !== "bms") {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
-		$this->setUrl($product["serverid"]);
+
+		return HostReinstallState::run($host, $this->is_admin, ["status" => 400, "msg" => "没有权限"],
+			fn (array $current): array => $this->reinstallBms($current, $os, $os_name));
+	}
+
+	private function reinstallBms(array $host, mixed $os, string $name): array
+	{
+		$this->setUrl($host["serverid"]);
 		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
+			return ["status" => 400, "msg" => "操作失败"];
 		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
+		if (empty($host["dcimid"])) {
+			return ["status" => 400, "msg" => "云主机ID错误"];
 		}
-		$dcim_server = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $product["serverid"])->find();
-		if (!$this->is_admin && $dcim_server["reinstall_times"] > 0) {
-			$reinstall_info = json_decode($product["reinstall_info"], true);
-			$num = $reinstall_info["num"] ?? 0;
-			if (empty($reinstall_info) || strtotime("this week Monday") > strtotime($reinstall_info["date"])) {
-				$num = 0;
-			}
-			if ($dcim_server["buy_times"] == 1) {
-				$buy_times = get_buy_reinstall_times($product["uid"], $id);
-			} else {
-				$buy_times = 0;
-			}
-			if ($dcim_server["reinstall_times"] > 0 && $dcim_server["reinstall_times"] + $buy_times <= $num) {
-				if ($dcim_server["buy_times"] > 0) {
-					$result["status"] = 400;
-					$result["msg"] = "可以购买重装次数";
-					$result["price"] = $dcim_server["reinstall_price"];
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = "本周重装次数已达最大限额，请下周重试或联系技术支持";
-				}
-				return $result;
+		$settings = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $host["serverid"])->find() ?? [];
+		if (!$this->is_admin) {
+			$allowance = HostReinstallState::allowance($host, $settings);
+			if ($allowance["status"] !== 200) {
+				return $allowance;
 			}
 		}
-		$post_data["os_id"] = $os;
-		$post_data["password"] = cmf_decrypt($product["password"]);
-		$res = $this->bmsCurl("/bms/source/" . $product["dcimid"] . "/reinstall", $post_data);
-		if ($res["code"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "重装发起成功";
-			$update["username"] = strpos($os_name, "win") !== false ? "administrator" : "root";
-			if (!$this->is_admin && $dcim_server["reinstall_times"] > 0) {
-				$reinstall_info = json_decode($product["reinstall_info"], true);
-				if (empty($reinstall_info)) {
-					$d = ["num" => 1, "date" => date("Y-m-d")];
-				} else {
-					if (strtotime("this week Monday") > strtotime($reinstall_info["date"])) {
-						$num = 1;
-					} else {
-						$num = $reinstall_info["num"] + 1;
-					}
-					$d = ["num" => $num, "date" => date("Y-m-d")];
-				}
-				$update["reinstall_info"] = json_encode($d);
-			}
-			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "重装失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-			}
+		$response = $this->bmsCurl("/bms/source/" . $host["dcimid"] . "/reinstall", [
+			"os_id" => $os, "password" => cmf_decrypt($host["password"]),
+		]);
+		if (!in_array($response["code"] ?? null, [200, "200"], true)) {
+			return ["status" => 400, "msg" => ($this->is_admin ? $this->log_prefix_error : "") . "重装失败"];
 		}
-		return $result;
+
+		$update = HostReinstallState::countedFields($host, $settings, $this->is_admin);
+		$update["username"] = stripos($name, "win") !== false ? "administrator" : "root";
+		HostReinstallState::save($host, $update);
+
+		return ["status" => 200, "msg" => "重装发起成功"];
 	}
 	public function sync($id)
 	{
