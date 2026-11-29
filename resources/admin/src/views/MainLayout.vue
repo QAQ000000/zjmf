@@ -33,6 +33,186 @@
 </div>
 </template>
 
+<legacy-template index="1">
+<div class="top">
+  <div class="top_logo">
+    <span v-if="isPhoneNav">
+      <div class="menu cross menu--1">
+        <label class="more--label">
+          <input v-model="isShowPhoneNav" class="more--input" type="checkbox">
+          <svg viewBox="0 0 100 100" width="100px" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="50" cy="50" r="25"></circle>
+            <path class="line--1" d="M0 40h62c13 0 6 28-4 18L35 35"></path>
+            <path class="line--2" d="M0 50h70"></path>
+            <path class="line--3" d="M0 60h62c13 0 6-28-4-18L35 65"></path>
+          </svg>
+        </label>
+      </div>
+    </span>
+    <img v-else class="cursor-pointer" src="img/sys-logo.18a7d44b.png" alt="" height="30" @click="toHome">
+  </div>
+  <transition name="fade">
+    <div v-if="isPhoneNav &amp;&amp; isShowPhoneNav" class="masking" @click="handleClickMask"></div>
+  </transition>
+  <transition name="fade">
+    <div v-show="isPhoneNav &amp;&amp; isShowPhoneNav" class="top_phone_navs">
+      <el-menu class="el-menu-vertical-demo" :collapse="isCollapse" :collapse-transition="false" :default-active="$route.path" mode="vertical" unique-opened="" background-color="#fff" text-color="#666" active-text-color="#2f54ea">
+        <el-submenu v-for="(e, a) in menuList" :key="a" :index="a.toString()">
+          <template v-if="e.list" style="font-size: 14px !important" slot="title">{{ e.title }}</template>
+          <div v-if="e.list">
+            <div v-for="(e, s) in e.list" :key="s">
+              <div v-if="!e.list">
+                <router-link v-if='"customer-add" === e.url' :to='{   name: "customerAdd" }'>
+                  <el-menu-item :index='e.url ? e.url : ""'>
+                    <span class="spanMenu">{{ e.title }}</span>
+                  </el-menu-item>
+                </router-link>
+                <router-link v-else-if='"add-order" === e.url' :to='{   name: "addOrder" }'>
+                  <el-menu-item :index='e.url ? e.url : ""'>
+                    <span class="spanMenu">{{ e.title }}</span>
+                  </el-menu-item>
+                </router-link>
+                <a v-else-if='"plugins" === e.name' :href='e.url ? e.url + "?languagesys=" + zjmf_lang_type : ""'>
+                  <el-menu-item :index='e.url ? e.url : ""'>
+                    <span class="spanMenu">{{ e.title }}</span>
+                  </el-menu-item>
+                </a>
+                <a v-else-if="1905 === e.id || 1906 === e.id || 1907 === e.id || 1903 === e.id || 2042 === e.id" href="javascript:void(0);" @click="phoneClick(e)">
+                  <el-menu-item :index='e.url ? e.url : ""'>
+                    <span style="font-size: 26px">·</span>
+                    <el-tooltip effect="light" :content="e.title" placement="right">
+                      <span class="spanMenu">{{ e.title }}&#32;</span>
+                    </el-tooltip>
+                  </el-menu-item>
+                </a>
+                <router-link v-else :to='e.url ? e.url : ""'>
+                  <el-menu-item :index='e.url ? e.url : ""'>
+                    <span class="spanMenu">{{ e.title }}</span>
+                  </el-menu-item>
+                </router-link>
+              </div>
+              <div v-if="e.list">
+                <el-submenu style="font-size: 50px" :index='a.toString() + "-" + s.toString()'>
+                  <template slot="title">
+                    <el-tooltip effect="light" :content="e.title" placement="right">
+                      <span class="spanTitleMenu">{{ e.title }}</span>
+                    </el-tooltip>
+                  </template>
+                  <div v-for="(e, a) in e.list" :key="a">
+                    <el-submenu v-if="e.list" style="font-size: 50px" :index='s.toString() + "-" + a.toString()'>
+                      <template slot="title">
+                        <el-tooltip effect="light" :content="e.title" placement="right">
+                          <span class="spanTitleMenu">{{ e.title }}&#32;</span>
+                        </el-tooltip>
+                      </template>
+                      <router-link v-for="(e, a) in e.list" :key="a" :to='e.url ? e.url : ""' @click.native="phoneClick(e)">
+                        <el-menu-item :key="a" :index='e.url ? e.url : ""'>
+                          <span style="font-size: 26px">·</span>
+                          <el-tooltip effect="light" :content="e.title" placement="right">
+                            <span class="spanMenu">{{ e.title }}</span>
+                          </el-tooltip>
+                        </el-menu-item>
+                      </router-link>
+                    </el-submenu>
+                    <div v-else>
+                      <router-link v-if="1905 !== e.id &amp;&amp; 1906 !== e.id &amp;&amp; 1907 !== e.id &amp;&amp; 1903 !== e.id &amp;&amp; 2042 !== e.id" :to='e.url ? e.url : ""'>
+                        <el-menu-item :index='e.url ? e.url : ""'>
+                          <span style="font-size: 26px">·</span>
+                          <el-tooltip effect="light" :content="e.title" placement="right">
+                            <span class="spanMenu">{{ e.title }}&#32;</span>
+                          </el-tooltip>
+                        </el-menu-item>
+                      </router-link>
+                      <a v-else href="javascript:void(0);" @click="phoneClick(e)">
+                        <el-menu-item :index='e.url ? e.url : ""'>
+                          <span style="font-size: 26px">·</span>
+                          <el-tooltip effect="light" :content="e.title" placement="right">
+                            <span class="spanMenu">{{ e.title }}</span>
+                          </el-tooltip>
+                        </el-menu-item>
+                      </a>
+                    </div>
+                  </div>
+                </el-submenu>
+              </div>
+            </div>
+          </div>
+        </el-submenu>
+      </el-menu>
+    </div>
+  </transition>
+  <div v-show="!isPhoneNav" class="top_navs" :style='"US" == zjmf_lang_type ? "padding-left:0px;" : ""'>
+    <ul>
+      <li v-for="(e, a) in menuList" :key="a" class="fl " :class='{   "menu-active": e.active,   mr10I: mrNone || "US" == zjmf_lang_type }' @mouseup="navHandleClick(e, $event)">
+        <el-menu v-if="6 === e.id || 1897 === e.id || 1895 === e.id || 1904 === e.id" class="menu-nav" :default-active="activeIndex" mode="horizontal">
+          <el-submenu :index="e.type" popper-class="menu-sub-nav">
+            <template slot="title">{{ e.title }}&#32;<span v-if="!(6 !== e.id || $store.state.isFirstVersion)" class="first-version-dot"></span></template>
+            <el-menu-item v-for="a in e.list" :key="a.id" :class='a.active ? "sub-active" : ""' :index="a.type">
+              <template>
+                <router-link v-if="1905 !== a.id &amp;&amp; 1906 !== a.id &amp;&amp; 1907 !== a.id &amp;&amp; 1903 !== a.id &amp;&amp; 2041 !== a.id" class="firstlevel" style="color: #333; font-weight: 400; width: 100%" :to='a.url || ""' @click.native="linkClick(a, $event, e)">{{ a.title }}&#32;<span v-if="!(1909 !== a.id || $store.state.isFirstVersion)" class="first-version-dot"></span></router-link>
+                <a v-else class="firstlevel" style="color: #333; font-weight: 400; width: 100%; height: 100%; display: block" href="javascript:void(0);" @click="linkClick(a, $event, e)">{{ a.title }}&#32;<span v-if="!(1909 !== a.id || $store.state.isFirstVersion)" class="first-version-dot"></span></a>
+              </template>
+            </el-menu-item>
+          </el-submenu>
+        </el-menu>
+        <template v-else>
+          <router-link v-if='"plugins" != e.name' class="firstlevel" style="color: #fff; width: 100%; height: 100%; display: block" :to='e.url || ""'>{{ e.title }}&#32;</router-link>
+          <a v-else class="firstlevel" style="color: #fff; width: 100%; height: 100%; display: block" :href='e.url + "?languagesys=" + zjmf_lang_type'>{{ e.title }}</a>
+        </template>
+      </li>
+    </ul>
+  </div>
+  <el-row class="top_btns" type="flex" justify="end">
+    <el-col class="custom-input-box" :xs="6" :sm="10">
+      <el-autocomplete class="top-search" style="max-width: 220px" :trigger-on-focus="false" prefix-icon="el-icon-search" size="small" :fetch-suggestions="querySearchAsync" :placeholder="$lang.please_search" @select="handleSelect" v-model="topSearch">
+        <template slot-scope="e">
+          <div v-if="e.item.groupname" class="searchTitle">&#32;{{ e.item.groupname }}&#32;</div>
+          <div v-else class="search_inner">
+            <el-row>
+              <el-col class="colhidden">
+                <span style="font-weight: 700">{{ e.item.values1 }}</span>
+                <span style="color: #999">{{ e.item.values2 ? " " + e.item.values2 : "" }}</span>
+              </el-col>
+            </el-row>
+            <el-row>
+              <el-col class="colhidden">
+                <span>{{ e.item.values3 }}</span>
+                <span>{{ e.item.id ? " #" + e.item.id : "" }}</span>
+              </el-col>
+            </el-row>
+            <div class="search_inner_status" :style="{   color: e.item.status_color }">{{ e.item.status }}</div>
+          </div>
+        </template>
+      </el-autocomplete>
+    </el-col>
+    <el-dropdown class="country-dropdown" @command="countryChange">
+      <span style="color: #fff; cursor: pointer">
+        <img class="show-country-img" :src="showCountryImg">
+      </span>
+      <el-dropdown-menu v-if="$valIsNull(langList)" slot="dropdown">
+        <el-dropdown-item disabled="">{{ $lang.no_data }}</el-dropdown-item>
+      </el-dropdown-menu>
+      <el-dropdown-menu v-else slot="dropdown">
+        <el-dropdown-item v-for="e in langList" :key="e.display_flag" class="lang-list" :command="e" :disabled="e.display_flag == zjmf_lang_type">
+          <img :src="e.country_imgUrl">
+          <span>{{ e.display_name }}</span>
+        </el-dropdown-item>
+      </el-dropdown-menu>
+    </el-dropdown>
+    <el-dropdown placement="bottom" trigger="hover" @command="handleCommand">
+      <span class="user-logo
+        cursor-pointer">{{ user &amp;&amp; user.user_nickname ? user.user_nickname.charAt(0).toUpperCase() : "" }}</span>
+      <el-dropdown-menu slot="dropdown">
+        <el-dropdown-item disabled="">{{ user ? user.user_nickname : "" }}</el-dropdown-item>
+        <el-dropdown-item command="editPerson">{{ $lang.change_password }}</el-dropdown-item>
+        <el-dropdown-item command="logout">{{ $lang.out_login }}</el-dropdown-item>
+      </el-dropdown-menu>
+    </el-dropdown>
+    <i v-if="isPhoneNav" class="el-icon-s-home cursor-pointer ml-20" style="font-size: 24px; color: #fff" @click="goHome"></i>
+  </el-row>
+</div>
+</legacy-template>
+
 <legacy-template index="2">
 <div class="aside">
   <el-menu class="aside__menu" :default-active="activeNav" active-text-color="#3673ff" text-color="#333" background-color="#fff" :default-openeds="openMenu">
@@ -55,7 +235,7 @@
             </router-link>
             <router-link v-else :to='e.url ? e.url : ""'>
               <el-menu-item v-if='0 == license_type &amp;&amp; e.title != $lang.invoice_settings &amp;&amp; "/contracts_setting" != e.url &amp;&amp; "/credit-management" != e.url &amp;&amp; "/credit-setting" != e.url || 1 == license_type' :index='e.url ? e.url : ""'>
-                <span class="menu-content">{{ e.title }} <span v-if="!(479 != e.id || $store.state.isFirstVersion)" class="first-version-dot"></span></span>
+                <span class="menu-content">{{ e.title }}&#32;<span v-if="!(479 != e.id || $store.state.isFirstVersion)" class="first-version-dot"></span></span>
               </el-menu-item>
             </router-link>
           </div>
@@ -107,564 +287,14 @@
 
 <script>
 // Baseline module 7abe in js/Home~f71cff67.2d110421.js:1:2905
-// Render 1 provenance: Recompiled render differs from baseline
 export default function (module, exports, requireModule) {
   "use strict";
 
   requireModule.r(exports);
   var i = __adminRender0,
     s = __adminStaticRenderFns0,
-    n = (requireModule("caad"), requireModule("b0c0"), requireModule("ac1f"), requireModule("1276"), function () {
-      var t = this,
-        e = t.$createElement,
-        i = t._self._c || e;
-      return i("div", {
-        staticClass: "top"
-      }, [i("div", {
-        staticClass: "top_logo"
-      }, [t.isPhoneNav ? i("span", [i("div", {
-        staticClass: "menu cross menu--1"
-      }, [i("label", {
-        staticClass: "more--label"
-      }, [i("input", {
-        directives: [{
-          name: "model",
-          rawName: "v-model",
-          value: t.isShowPhoneNav,
-          expression: "isShowPhoneNav"
-        }],
-        staticClass: "more--input",
-        attrs: {
-          type: "checkbox"
-        },
-        domProps: {
-          checked: Array.isArray(t.isShowPhoneNav) ? t._i(t.isShowPhoneNav, null) > -1 : t.isShowPhoneNav
-        },
-        on: {
-          change: function (e) {
-            var a = t.isShowPhoneNav,
-              i = e.target,
-              s = !!i.checked;
-            if (Array.isArray(a)) {
-              var n = null,
-                r = t._i(a, n);
-              i.checked ? r < 0 && (t.isShowPhoneNav = a.concat([n])) : r > -1 && (t.isShowPhoneNav = a.slice(0, r).concat(a.slice(r + 1)));
-            } else t.isShowPhoneNav = s;
-          }
-        }
-      }), i("svg", {
-        attrs: {
-          viewBox: "0 0 100 100",
-          width: "100px",
-          xmlns: "http://www.w3.org/2000/svg"
-        }
-      }, [i("circle", {
-        attrs: {
-          cx: "50",
-          cy: "50",
-          r: "25"
-        }
-      }), i("path", {
-        staticClass: "line--1",
-        attrs: {
-          d: "M0 40h62c13 0 6 28-4 18L35 35"
-        }
-      }), i("path", {
-        staticClass: "line--2",
-        attrs: {
-          d: "M0 50h70"
-        }
-      }), i("path", {
-        staticClass: "line--3",
-        attrs: {
-          d: "M0 60h62c13 0 6-28-4-18L35 65"
-        }
-      })])])])]) : i("img", {
-        staticClass: "cursor-pointer",
-        attrs: {
-          src: requireModule("6723"),
-          alt: "",
-          height: "30"
-        },
-        on: {
-          click: t.toHome
-        }
-      })]), i("transition", {
-        attrs: {
-          name: "fade"
-        }
-      }, [t.isPhoneNav && t.isShowPhoneNav ? i("div", {
-        staticClass: "masking",
-        on: {
-          click: t.handleClickMask
-        }
-      }) : t._e()]), i("transition", {
-        attrs: {
-          name: "fade"
-        }
-      }, [i("div", {
-        directives: [{
-          name: "show",
-          rawName: "v-show",
-          value: t.isPhoneNav && t.isShowPhoneNav,
-          expression: "isPhoneNav && isShowPhoneNav"
-        }],
-        staticClass: "top_phone_navs"
-      }, [i("el-menu", {
-        staticClass: "el-menu-vertical-demo",
-        attrs: {
-          collapse: t.isCollapse,
-          "collapse-transition": !1,
-          "default-active": t.$route.path,
-          mode: "vertical",
-          "unique-opened": "",
-          "background-color": "#fff",
-          "text-color": "#666",
-          "active-text-color": "#2f54ea"
-        }
-      }, t._l(t.menuList, function (e, a) {
-        return i("el-submenu", {
-          key: a,
-          attrs: {
-            index: a.toString()
-          }
-        }, [e.list ? i("template", {
-          staticStyle: {
-            "font-size": "14px !important"
-          },
-          slot: "title"
-        }, [t._v(t._s(e.title))]) : t._e(), e.list ? i("div", {}, t._l(e.list, function (e, s) {
-          return i("div", {
-            key: s
-          }, [e.list ? t._e() : i("div", ["customer-add" === e.url ? i("router-link", {
-            attrs: {
-              to: {
-                name: "customerAdd"
-              }
-            }
-          }, [i("el-menu-item", {
-            attrs: {
-              index: e.url ? e.url : ""
-            }
-          }, [i("span", {
-            staticClass: "spanMenu"
-          }, [t._v(t._s(e.title))])])], 1) : "add-order" === e.url ? i("router-link", {
-            attrs: {
-              to: {
-                name: "addOrder"
-              }
-            }
-          }, [i("el-menu-item", {
-            attrs: {
-              index: e.url ? e.url : ""
-            }
-          }, [i("span", {
-            staticClass: "spanMenu"
-          }, [t._v(t._s(e.title))])])], 1) : "plugins" === e.name ? i("a", {
-            attrs: {
-              href: e.url ? e.url + "?languagesys=" + t.zjmf_lang_type : ""
-            }
-          }, [i("el-menu-item", {
-            attrs: {
-              index: e.url ? e.url : ""
-            }
-          }, [i("span", {
-            staticClass: "spanMenu"
-          }, [t._v(t._s(e.title))])])], 1) : 1905 === e.id || 1906 === e.id || 1907 === e.id || 1903 === e.id || 2042 === e.id ? i("a", {
-            attrs: {
-              href: "javascript:void(0);"
-            },
-            on: {
-              click: function (a) {
-                return t.phoneClick(e);
-              }
-            }
-          }, [i("el-menu-item", {
-            attrs: {
-              index: e.url ? e.url : ""
-            }
-          }, [i("span", {
-            staticStyle: {
-              "font-size": "26px"
-            }
-          }, [t._v("·")]), i("el-tooltip", {
-            attrs: {
-              effect: "light",
-              content: e.title,
-              placement: "right"
-            }
-          }, [i("span", {
-            staticClass: "spanMenu"
-          }, [t._v(t._s(e.title) + " ")])])], 1)], 1) : i("router-link", {
-            attrs: {
-              to: e.url ? e.url : ""
-            }
-          }, [i("el-menu-item", {
-            attrs: {
-              index: e.url ? e.url : ""
-            }
-          }, [i("span", {
-            staticClass: "spanMenu"
-          }, [t._v(t._s(e.title))])])], 1)], 1), e.list ? i("div", [i("el-submenu", {
-            staticStyle: {
-              "font-size": "50px"
-            },
-            attrs: {
-              index: a.toString() + "-" + s.toString()
-            }
-          }, [i("template", {
-            slot: "title"
-          }, [i("el-tooltip", {
-            attrs: {
-              effect: "light",
-              content: e.title,
-              placement: "right"
-            }
-          }, [i("span", {
-            staticClass: "spanTitleMenu"
-          }, [t._v(t._s(e.title))])])], 1), t._l(e.list, function (e, a) {
-            return i("div", {
-              key: a
-            }, [e.list ? i("el-submenu", {
-              staticStyle: {
-                "font-size": "50px"
-              },
-              attrs: {
-                index: s.toString() + "-" + a.toString()
-              }
-            }, [i("template", {
-              slot: "title"
-            }, [i("el-tooltip", {
-              attrs: {
-                effect: "light",
-                content: e.title,
-                placement: "right"
-              }
-            }, [i("span", {
-              staticClass: "spanTitleMenu"
-            }, [t._v(t._s(e.title) + " ")])])], 1), t._l(e.list, function (e, a) {
-              return i("router-link", {
-                key: a,
-                attrs: {
-                  to: e.url ? e.url : ""
-                },
-                nativeOn: {
-                  click: function (a) {
-                    return t.phoneClick(e);
-                  }
-                }
-              }, [i("el-menu-item", {
-                key: a,
-                attrs: {
-                  index: e.url ? e.url : ""
-                }
-              }, [i("span", {
-                staticStyle: {
-                  "font-size": "26px"
-                }
-              }, [t._v("·")]), i("el-tooltip", {
-                attrs: {
-                  effect: "light",
-                  content: e.title,
-                  placement: "right"
-                }
-              }, [i("span", {
-                staticClass: "spanMenu"
-              }, [t._v(t._s(e.title))])])], 1)], 1);
-            })], 2) : i("div", [1905 !== e.id && 1906 !== e.id && 1907 !== e.id && 1903 !== e.id && 2042 !== e.id ? i("router-link", {
-              attrs: {
-                to: e.url ? e.url : ""
-              }
-            }, [i("el-menu-item", {
-              attrs: {
-                index: e.url ? e.url : ""
-              }
-            }, [i("span", {
-              staticStyle: {
-                "font-size": "26px"
-              }
-            }, [t._v("·")]), i("el-tooltip", {
-              attrs: {
-                effect: "light",
-                content: e.title,
-                placement: "right"
-              }
-            }, [i("span", {
-              staticClass: "spanMenu"
-            }, [t._v(t._s(e.title) + " ")])])], 1)], 1) : i("a", {
-              attrs: {
-                href: "javascript:void(0);"
-              },
-              on: {
-                click: function (a) {
-                  return t.phoneClick(e);
-                }
-              }
-            }, [i("el-menu-item", {
-              attrs: {
-                index: e.url ? e.url : ""
-              }
-            }, [i("span", {
-              staticStyle: {
-                "font-size": "26px"
-              }
-            }, [t._v("·")]), i("el-tooltip", {
-              attrs: {
-                effect: "light",
-                content: e.title,
-                placement: "right"
-              }
-            }, [i("span", {
-              staticClass: "spanMenu"
-            }, [t._v(t._s(e.title))])])], 1)], 1)], 1)], 1);
-          })], 2)], 1) : t._e()]);
-        }), 0) : t._e()], 2);
-      }), 1)], 1)]), i("div", {
-        directives: [{
-          name: "show",
-          rawName: "v-show",
-          value: !t.isPhoneNav,
-          expression: "!isPhoneNav"
-        }],
-        staticClass: "top_navs",
-        style: "US" == t.zjmf_lang_type ? "padding-left:0px;" : ""
-      }, [i("ul", t._l(t.menuList, function (e, a) {
-        return i("li", {
-          key: a,
-          staticClass: "fl ",
-          class: {
-            "menu-active": e.active,
-            mr10I: t.mrNone || "US" == t.zjmf_lang_type
-          },
-          on: {
-            mouseup: function (a) {
-              return t.navHandleClick(e, a);
-            }
-          }
-        }, [6 === e.id || 1897 === e.id || 1895 === e.id || 1904 === e.id ? i("el-menu", {
-          staticClass: "menu-nav",
-          attrs: {
-            "default-active": t.activeIndex,
-            mode: "horizontal"
-          }
-        }, [i("el-submenu", {
-          attrs: {
-            index: e.type,
-            "popper-class": "menu-sub-nav"
-          }
-        }, [i("template", {
-          slot: "title"
-        }, [t._v(t._s(e.title) + " "), 6 !== e.id || t.$store.state.isFirstVersion ? t._e() : i("span", {
-          staticClass: "first-version-dot"
-        })]), t._l(e.list, function (a) {
-          return i("el-menu-item", {
-            key: a.id,
-            class: a.active ? "sub-active" : "",
-            attrs: {
-              index: a.type
-            }
-          }, [[1905 !== a.id && 1906 !== a.id && 1907 !== a.id && 1903 !== a.id && 2041 !== a.id ? i("router-link", {
-            staticClass: "firstlevel",
-            staticStyle: {
-              color: "#333",
-              "font-weight": "400",
-              width: "100%"
-            },
-            attrs: {
-              to: a.url || ""
-            },
-            nativeOn: {
-              click: function (i) {
-                return t.linkClick(a, i, e);
-              }
-            }
-          }, [t._v(t._s(a.title) + " "), 1909 !== a.id || t.$store.state.isFirstVersion ? t._e() : i("span", {
-            staticClass: "first-version-dot"
-          })]) : i("a", {
-            staticClass: "firstlevel",
-            staticStyle: {
-              color: "#333",
-              "font-weight": "400",
-              width: "100%",
-              height: "100%",
-              display: "block"
-            },
-            attrs: {
-              href: "javascript:void(0);"
-            },
-            on: {
-              click: function (i) {
-                return t.linkClick(a, i, e);
-              }
-            }
-          }, [t._v(t._s(a.title) + " "), 1909 !== a.id || t.$store.state.isFirstVersion ? t._e() : i("span", {
-            staticClass: "first-version-dot"
-          })])]], 2);
-        })], 2)], 1) : ["plugins" != e.name ? i("router-link", {
-          staticClass: "firstlevel",
-          staticStyle: {
-            color: "#fff",
-            width: "100%",
-            height: "100%",
-            display: "block"
-          },
-          attrs: {
-            to: e.url || ""
-          }
-        }, [t._v(t._s(e.title) + " ")]) : i("a", {
-          staticClass: "firstlevel",
-          staticStyle: {
-            color: "#fff",
-            width: "100%",
-            height: "100%",
-            display: "block"
-          },
-          attrs: {
-            href: e.url + "?languagesys=" + t.zjmf_lang_type
-          }
-        }, [t._v(t._s(e.title))])]], 2);
-      }), 0)]), i("el-row", {
-        staticClass: "top_btns",
-        attrs: {
-          type: "flex",
-          justify: "end"
-        }
-      }, [i("el-col", {
-        staticClass: "custom-input-box",
-        attrs: {
-          xs: 6,
-          sm: 10
-        }
-      }, [i("el-autocomplete", {
-        staticClass: "top-search",
-        staticStyle: {
-          "max-width": "220px"
-        },
-        attrs: {
-          "trigger-on-focus": !1,
-          "prefix-icon": "el-icon-search",
-          size: "small",
-          "fetch-suggestions": t.querySearchAsync,
-          placeholder: t.$lang.please_search
-        },
-        on: {
-          select: t.handleSelect
-        },
-        scopedSlots: t._u([{
-          key: "default",
-          fn: function (e) {
-            return [e.item.groupname ? i("div", {
-              staticClass: "searchTitle"
-            }, [t._v(" " + t._s(e.item.groupname) + " ")]) : i("div", {
-              staticClass: "search_inner"
-            }, [i("el-row", [i("el-col", {
-              staticClass: "colhidden"
-            }, [i("span", {
-              staticStyle: {
-                "font-weight": "700"
-              }
-            }, [t._v(t._s(e.item.values1))]), i("span", {
-              staticStyle: {
-                color: "#999"
-              }
-            }, [t._v(t._s(e.item.values2 ? " " + e.item.values2 : ""))])])], 1), i("el-row", [i("el-col", {
-              staticClass: "colhidden"
-            }, [i("span", [t._v(t._s(e.item.values3))]), i("span", [t._v(t._s(e.item.id ? " #" + e.item.id : ""))])])], 1), i("div", {
-              staticClass: "search_inner_status",
-              style: {
-                color: e.item.status_color
-              }
-            }, [t._v(t._s(e.item.status))])], 1)];
-          }
-        }]),
-        model: {
-          value: t.topSearch,
-          callback: function (e) {
-            t.topSearch = e;
-          },
-          expression: "topSearch"
-        }
-      })], 1), i("el-dropdown", {
-        staticClass: "country-dropdown",
-        on: {
-          command: t.countryChange
-        }
-      }, [i("span", {
-        staticStyle: {
-          color: "#fff",
-          cursor: "pointer"
-        }
-      }, [i("img", {
-        staticClass: "show-country-img",
-        attrs: {
-          src: t.showCountryImg
-        }
-      })]), t.$valIsNull(t.langList) ? i("el-dropdown-menu", {
-        attrs: {
-          slot: "dropdown"
-        },
-        slot: "dropdown"
-      }, [i("el-dropdown-item", {
-        attrs: {
-          disabled: ""
-        }
-      }, [t._v(t._s(t.$lang.no_data))])], 1) : i("el-dropdown-menu", {
-        attrs: {
-          slot: "dropdown"
-        },
-        slot: "dropdown"
-      }, t._l(t.langList, function (e) {
-        return i("el-dropdown-item", {
-          key: e.display_flag,
-          staticClass: "lang-list",
-          attrs: {
-            command: e,
-            disabled: e.display_flag == t.zjmf_lang_type
-          }
-        }, [i("img", {
-          attrs: {
-            src: e.country_imgUrl
-          }
-        }), i("span", [t._v(t._s(e.display_name))])]);
-      }), 1)], 1), i("el-dropdown", {
-        attrs: {
-          placement: "bottom",
-          trigger: "hover"
-        },
-        on: {
-          command: t.handleCommand
-        }
-      }, [i("span", {
-        staticClass: "user-logo\n        cursor-pointer"
-      }, [t._v(t._s(t.user && t.user.user_nickname ? t.user.user_nickname.charAt(0).toUpperCase() : ""))]), i("el-dropdown-menu", {
-        attrs: {
-          slot: "dropdown"
-        },
-        slot: "dropdown"
-      }, [i("el-dropdown-item", {
-        attrs: {
-          disabled: ""
-        }
-      }, [t._v(t._s(t.user ? t.user.user_nickname : ""))]), i("el-dropdown-item", {
-        attrs: {
-          command: "editPerson"
-        }
-      }, [t._v(t._s(t.$lang.change_password))]), i("el-dropdown-item", {
-        attrs: {
-          command: "logout"
-        }
-      }, [t._v(t._s(t.$lang.out_login))])], 1)], 1), t.isPhoneNav ? i("i", {
-        staticClass: "el-icon-s-home cursor-pointer ml-20",
-        staticStyle: {
-          "font-size": "24px",
-          color: "#fff"
-        },
-        on: {
-          click: t.goHome
-        }
-      }) : t._e()], 1)], 1);
-    }),
-    r = [],
+    n = (requireModule("caad"), requireModule("b0c0"), requireModule("ac1f"), requireModule("1276"), __adminRender1),
+    r = __adminStaticRenderFns1,
     o = (requireModule("99af"), requireModule("4160"), requireModule("c975"), requireModule("d81d"), requireModule("2532"), requireModule("466d"), requireModule("159b"), requireModule("96cf"), requireModule("1da1")),
     l = requireModule("7ded"),
     c = requireModule("f6b0"),
@@ -1206,3 +836,720 @@ export default function (module, exports, requireModule) {
   exports["default"] = x.exports;
 }
 </script>
+
+<style>
+.menu-sub-nav .el-menu {
+  color: #333;
+  background: #fff;
+  text-align: center;
+}
+.menu-sub-nav .el-menu .el-menu-item {
+  padding: 0 10px;
+  color: #333;
+  background: #fff;
+}
+.menu-sub-nav .el-menu .el-menu-item a {
+  display: block;
+}
+.menu-sub-nav .el-menu .el-menu-item:hover,.menu-sub-nav .el-menu .sub-active {
+  background: #eceff4 !important;
+}
+.menu-sub-nav .el-menu--popup {
+  min-width: auto;
+}
+</style>
+
+<style scoped data-scope="data-v-508dfa90">
+::v-deep .menu-nav {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-pack: center;
+  -ms-flex-pack: center;
+  justify-content: center;
+  list-style: none;
+  cursor: pointer;
+  font-size: 14px;
+  height: 35px;
+  text-align: center;
+  color: #fff;
+  background: #2e53e9 !important;
+}
+::v-deep .menu-nav .el-submenu {
+  margin: 0;
+  background: #2e53e9 !important;
+  color: #fff;
+}
+::v-deep .menu-nav .el-submenu__title {
+  padding: 0;
+  margin: 0;
+  height: auto;
+  line-height: 22px;
+  background: #2e53e9 !important;
+  color: #fff !important;
+}
+::v-deep .menu-nav .el-submenu__title .el-icon-arrow-down {
+  color: #fff;
+}
+.colhidden {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.top-search-list-jc {
+  width: 400px;
+}
+.searchTitle {
+  font-size: 16px;
+  text-indent: 5px;
+  font-weight: 700;
+}
+.search_inner {
+  position: relative;
+  border-bottom: 1px solid #ddd;
+  font-size: 12px;
+}
+.search_inner .search_inner_status {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  -webkit-transform: translateY(-50%);
+  transform: translateY(-50%);
+}
+::v-deep .el-input__prefix {
+  font-size: 21px !important;
+}
+@media screen and (max-width:600px) {
+  .top-search {
+    width: 140px !important;
+  }
+  .custom-input-box {
+    margin-right: 10px !important;
+  }
+}
+.top-search {
+  width: 200px;
+}
+.top-search::v-deep .el-input__inner {
+  background-color: transparent !important;
+  border: none !important;
+  color: #fff;
+  font-size: 14px;
+}
+.top-search::v-deep .el-input__inner::-webkit-input-placeholder {
+  font-size: 14px;
+  color: hsla(0,0%,100%,.44);
+}
+.top-search::v-deep .el-input__inner::-moz-placeholder {
+  font-size: 14px;
+  color: hsla(0,0%,100%,.44);
+}
+.top-search::v-deep .el-input__inner:-ms-input-placeholder {
+  font-size: 14px;
+  color: hsla(0,0%,100%,.44);
+}
+.top-search::v-deep .el-input__inner::-ms-input-placeholder {
+  font-size: 14px;
+  color: hsla(0,0%,100%,.44);
+}
+.top-search::v-deep .el-input__inner::placeholder {
+  font-size: 14px;
+  color: hsla(0,0%,100%,.44);
+}
+@media screen and (min-width:768px) and (max-width:1200px) {
+  .top_navs::v-deep .el-submenu__title {
+    padding: 0 10px !important;
+  }
+}
+.item1List::v-deep .el-menu-item,.item1List::v-deep .el-submenu__title {
+  font-size: 12px;
+}
+.top {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  position: relative;
+  background-color: #2e53e9;
+  color: #fff;
+  -webkit-box-shadow: 0 2px 8px 2px #bbb;
+  box-shadow: 0 2px 8px 2px #bbb;
+}
+.top::v-deep .el-submenu__title i {
+  color: #666;
+}
+.top .el-icon-tickets {
+  position: relative;
+  right: 70px;
+  font-size: 30px;
+}
+.top .top_navs {
+  height: 60px;
+  line-height: 22px;
+  padding-left: 70px;
+}
+.top .top_navs::v-deep .el-menu.el-menu--horizontal {
+  border-bottom: none !important;
+}
+.top .top_phone_navs {
+  position: fixed;
+  top: 60px;
+  z-index: 999;
+  bottom: 0;
+  background-color: #fff;
+  border-right: 1px solid #fff;
+  overflow: auto;
+}
+.top .top_phone_navs.fade-enter,.top .top_phone_navs.fade-leave-to {
+  opacity: 0;
+  -webkit-transform: translate3d(-100%,0,0);
+  transform: translate3d(-100%,0,0);
+}
+.top .top_phone_navs.fade-enter-to,.top .top_phone_navs.fade-leave {
+  opacity: 1;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+}
+.top .top_phone_navs.fade-enter-active,.top .top_phone_navs.fade-leave-active {
+  -webkit-transition: all .1s linear;
+  transition: all .1s linear;
+}
+.top .top_phone_navs::v-deep .el-menu {
+  border-right: none !important;
+}
+.top .top_phone_navs .el-menu-vertical-demo:not(.el-menu--collapse) {
+  width: 200px;
+  min-height: 400px;
+}
+.top .top_phone_navs .phoneNav-opeartion {
+  border-right: 1px solid #fff;
+  background-color: #3673ff;
+  padding-left: 20px;
+}
+.top .top_phone_navs .phoneNav-opeartion:hover {
+  cursor: pointer;
+}
+.top .top_phone_navs::v-deep .el-menu-item {
+  height: 35px;
+  line-height: 35px;
+}
+.top .top_phone_navs::v-deep .el-submenu__title {
+  font-weight: 700;
+  height: 35px;
+  line-height: 35px;
+}
+.top_logo {
+  width: 200px;
+  height: 60px;
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  -ms-flex-pack: center;
+  justify-content: center;
+  font-size: 25px;
+  background-color: #2e53e9;
+  color: #fff;
+  overflow: hidden;
+}
+.top_logo .log_img {
+  padding: 15px 75px;
+  background-size: 28px;
+  background-image: url(../img/more.911d5a9b.svg);
+  background-repeat: no-repeat;
+}
+.masking {
+  position: fixed;
+  top: 60px;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background-color: rgba(0,0,0,.6);
+  z-index: 998;
+}
+.masking.fade-enter,.masking.fade-leave-to {
+  opacity: 0;
+}
+.masking.fade-enter-to,.masking.fade-leave {
+  opacity: 1;
+}
+.masking.fade-enter-active,.masking.fade-leave-active {
+  -webkit-transition: all .2s linear;
+  transition: all .2s linear;
+}
+.masking:hover {
+  cursor: pointer;
+}
+.top_btns {
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+  position: absolute;
+  right: 54px;
+  top: 50%;
+  -webkit-transform: translateY(-50%);
+  transform: translateY(-50%);
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  color: hsla(0,0%,100%,.5);
+}
+.top_navs ul>li {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-pack: center;
+  -ms-flex-pack: center;
+  justify-content: center;
+  list-style: none;
+  margin-right: 30px;
+  cursor: pointer;
+  font-size: 14px;
+  height: 35px;
+  text-align: center;
+}
+.top_navs .menu-active {
+  border-bottom: 2px solid #fff;
+}
+.top_navs .firstlevel {
+  position: relative;
+  width: 100%;
+  display: block;
+  padding: 0 10px;
+}
+.top_navs .firstlevel:after {
+  content: "";
+  display: inline-block;
+  width: 100%;
+  height: 30px;
+  position: absolute;
+  left: 50%;
+}
+.user-logo {
+  width: 24px;
+  height: 24px;
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  -ms-flex-pack: center;
+  justify-content: center;
+  background: #fff;
+  border-radius: 50%;
+  color: #3777ee;
+  font-size: 18px;
+}
+.custom-input-box:after {
+  content: " ";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 1px;
+  background-image: -webkit-gradient(linear,left top,left bottom,color-stop(50%,transparent),color-stop(50%,#dad6d5));
+  background-image: linear-gradient(180deg,transparent 50%,#dad6d5 0);
+}
+.custom-input-box {
+  margin-right: 34px;
+  margin-bottom: 5px;
+  position: relative;
+}
+.custom-input-box .custom-input {
+  background: transparent;
+  color: #333;
+  font-size: 14px;
+  border: none;
+  width: 220px;
+  padding-bottom: 5px;
+}
+.custom-input-box .custom-input::-moz-selection {
+  color: #000;
+  background: #eee;
+}
+.custom-input-box .custom-input::selection {
+  color: #000;
+  background: #eee;
+}
+.custom-input-box .custom-input::-webkit-input-placeholder {
+  color: hsla(0,0%,100%,.4);
+  font-size: 14px;
+}
+.custom-input-box .custom-input::-moz-input-placeholder {
+  color: hsla(0,0%,100%,.4);
+  font-size: 14px;
+}
+.custom-input-box .custom-input::-ms-input-placeholder {
+  color: hsla(0,0%,100%,.4);
+  font-size: 14px;
+}
+@media screen and (max-width:1500px) {
+  .custom-input-box .custom-input {
+    width: 150px;
+  }
+}
+@media screen and (max-width:1420px) {
+  .custom-input-box .custom-input {
+    width: 100px;
+  }
+}
+@media screen and (max-width:1366px) {
+  .custom-input-box .custom-input {
+    width: 90px;
+  }
+}
+@media screen and (max-width:1438px) {
+  .top_navs {
+    padding-left: 0 !important;
+  }
+  .top_btns {
+    right: 8px !important;
+  }
+}
+.hand {
+  cursor: pointer;
+}
+.more--input {
+  display: none;
+}
+.more--label {
+  display: block;
+  cursor: pointer;
+  position: absolute;
+  top: -19px;
+  left: -10px;
+  overflow: hidden;
+}
+path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  --length: 24;
+  --offset: -38;
+  stroke-dasharray: var(--length) var(--total-length);
+  stroke-dashoffset: var(--offset);
+  -webkit-transition: all .4s cubic-bezier(.645,.045,.355,1);
+  transition: all .4s cubic-bezier(.645,.045,.355,1);
+}
+circle {
+  fill: rgba(117,104,104,.2);
+  opacity: 0;
+  -webkit-transition: all .3s;
+  transition: all .3s;
+}
+.cross input:checked+svg .line--1,.cross input:checked+svg .line--3 {
+  --length: 22.627417;
+}
+.cross input:checked+svg .line--2 {
+  --length: 0;
+}
+.menu--1 .line--1,.menu--1 .line--3 {
+  --total-length: 126.64183044;
+}
+.menu--1 .line--2 {
+  --total-length: 70;
+}
+.menu--1 input:checked+svg .line--1,.menu--1 input:checked+svg .line--3 {
+  --offset: -94.11491851;
+}
+.menu--1 input:checked+svg .line--2 {
+  --offset: -50;
+}
+.mr10I {
+  margin-right: 10px !important;
+}
+.country-dropdown {
+  padding: 0 25px;
+}
+.country-dropdown .show-country-img {
+  height: 19px;
+}
+.lang-list {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  height: 40px;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+}
+.lang-list img {
+  height: 19px;
+}
+.lang-list span {
+  font-size: 12px;
+  padding-left: 5px;
+}
+.spanTitleMenu {
+  max-width: 90%;
+}
+.spanMenu,.spanTitleMenu {
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spanMenu {
+  width: 100%;
+}
+</style>
+
+<style scoped data-scope="data-v-e902b874">
+.menu-title {
+  font-weight: 700;
+  max-width: 90%;
+}
+.menu-content,.menu-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-content {
+  width: 110%;
+}
+.merge {
+  position: relative;
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  border: 1px solid #dcdfe6;
+  height: 34px;
+  border-radius: 4px;
+  margin-bottom: 15px;
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  -webkit-transition: all .2s;
+  transition: all .2s;
+}
+.merge:hover {
+  border: 1px solid #c0c4cc;
+}
+.merge:hover:after {
+  background-color: #c0c4cc;
+}
+.merge:after {
+  -webkit-transition: all .2s;
+  transition: all .2s;
+  display: block;
+  content: "";
+  height: 50%;
+  background-color: #dcdfe6;
+  width: 1px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  -webkit-transform: translate(-50%,-50%);
+  transform: translate(-50%,-50%);
+}
+::-webkit-scrollbar {
+  width: 2px;
+  height: 2px;
+}
+::-webkit-scrollbar-thumb {
+  background-image: -webkit-gradient(linear,left bottom,left top,from(#ddd),to(#ddd));
+  background-image: linear-gradient(0deg,#ddd 0,#ddd);
+  -webkit-box-shadow: none;
+}
+::-webkit-scrollbar-track {
+  border-radius: 10px;
+  background-color: none;
+  -webkit-box-shadow: none;
+}
+.search_box {
+  position: relative;
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-box-direction: normal;
+  -ms-flex-direction: column;
+  flex-direction: column;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+  padding-top: 20px;
+  -webkit-box-shadow: 0 4px 20px 2px rgba(6,75,179,.08);
+  box-shadow: 0 4px 20px 2px rgba(6,75,179,.08);
+}
+.search_box::v-deep .el-input--small .el-input__inner {
+  height: 30px;
+  line-height: 30px;
+}
+.search_box::v-deep .merge .el-input--suffix .el-input__inner {
+  padding-right: 10px;
+  padding-left: 10px;
+}
+.search_box::v-deep .merge .el-select .el-input .el-select__caret {
+  font-size: 12px;
+}
+.search_box::v-deep .merge .el-input__suffix {
+  width: 18px;
+}
+.search_box::v-deep .merge .el-input__inner {
+  border: none !important;
+}
+.search_btn {
+  width: 30px;
+  height: 30px;
+  background-color: #f5f4f7;
+  border: none;
+  border-radius: 4px;
+  color: #2f54ea;
+  font-weight: 700;
+  font-size: 16px;
+  padding: 0;
+  margin-top: 2px;
+}
+.search_btn:hover {
+  background-color: #2f54ea;
+  color: #fff;
+}
+.aside__menu {
+  margin-top: 16px;
+  height: calc(100vh - 210px);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.aside {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  overflow-x: hidden;
+  background: #fff;
+}
+.aside::v-deep .el-menu-item:focus,.aside::v-deep .el-menu-item:hover,.aside::v-deep .el-submenu__title:hover {
+  background-color: #eceff4 !important;
+}
+.aside::v-deep .el-menu {
+  border-right: none !important;
+}
+.aside .aside__menu {
+  margin-top: 0;
+}
+.aside::v-deep .el-submenu {
+  margin-top: 0 !important;
+}
+.aside::v-deep .el-submenu .el-menu-item {
+  min-width: 200px;
+  padding-left: 20px !important;
+  font-size: 14px !important;
+  color: #666 !important;
+}
+.aside::v-deep .el-menu-item.is-active {
+  background-color: #eceff4 !important;
+  color: #2f54ea !important;
+  font-weight: 700;
+  font-size: 14px !important;
+}
+.aside::v-deep .el-menu-item,.aside::v-deep .el-submenu__title {
+  height: 35px;
+  line-height: 35px;
+}
+.aside::v-deep .el-menu--inline li {
+  text-indent: 12px;
+}
+.aside::v-deep .el-submenu {
+  border-top: 1px solid hsla(0,0%,100%,.2);
+  margin-top: 10px;
+}
+.aside::v-deep .el-submenu /deep/ .el-submenu__title {
+  font-size: 14px !important;
+  color: #333 !important;
+  font-weight: 700;
+  height: 35px;
+  line-height: 35px;
+  -webkit-box-shadow: inset 0 1px #f3f3f3;
+  box-shadow: inset 0 1px #f3f3f3;
+}
+</style>
+
+<style scoped data-scope="data-v-60e995b6">
+.home_main_card {
+  position: relative;
+  overflow: visible;
+}
+.home_header {
+  padding: 0;
+}
+.aside_box {
+  position: relative;
+}
+.aside_box .fold {
+  position: absolute;
+  left: 190px;
+  top: 42%;
+  cursor: pointer;
+}
+.aside_box .unfold {
+  position: absolute;
+  left: -6px;
+  top: 42%;
+  cursor: pointer;
+}
+.home_aside {
+  height: calc(100vh - 60px);
+}
+.home_main {
+  width: 100%;
+  height: calc(100vh - 60px);
+  background-color: #eceff4;
+  padding: 25px 20px;
+}
+.home_main .home_main_card {
+  min-height: 96%;
+}
+.home_footer {
+  height: 30px;
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-pack: center;
+  -ms-flex-pack: center;
+  justify-content: center;
+  font-size: 14px;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+  color: grey;
+  clear: both;
+}
+::v-deep .el-card__body {
+  padding: 20px;
+}
+.fade-transform-enter-active,.fade-transform-leave-active {
+  -webkit-transition: all .1s;
+  transition: all .1s;
+}
+.fade-transform-enter {
+  opacity: 0;
+  -webkit-transform: translateX(-30px);
+  transform: translateX(-30px);
+}
+.fade-transform-leave-to {
+  opacity: 0;
+  -webkit-transform: translateX(30px);
+  transform: translateX(30px);
+}
+.home_aside_animate {
+  -webkit-transform: translateX(-200px);
+  transform: translateX(-200px);
+  -webkit-transition: all .5s;
+  transition: all .5s;
+}
+@media screen and (max-width:600px) {
+  .home_main {
+    padding: 0;
+  }
+}
+.el-backtop {
+  z-index: 60;
+}
+</style>

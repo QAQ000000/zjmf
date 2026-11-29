@@ -2,13 +2,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {parseArgs} = require('node:util');
 const {parse} = require('@babel/parser');
-const generate = require('@babel/generator').default;
 const {minify} = require('terser');
 const {parseComponent} = require('vue-template-compiler');
 const {assertOutputDirectory, inspectBaseline, readFactory, selectBaseline} = require('./baseline.cjs');
 const {sha256} = require('./webpack-inventory.cjs');
 const {compileTemplate} = require('./vue-restore.cjs');
-const {compileStyles} = require('./styles.cjs');
+const {compileStylesheet, parseStyleSource} = require('./styles.cjs');
+const {isApplicationFactory} = require('./targets.cjs');
 const {replaceRanges, renderPlaceholder, staticPlaceholder} = require('./restore.cjs');
 
 const sourceDirectory = path.resolve(__dirname, '../src');
@@ -32,25 +32,36 @@ function compileComponent(file, source, component) {
         const template = view.index === 0 ? descriptor.template :
             nested.find(block => block.attrs.index === String(view.index));
         if (!template) throw new Error('Missing recovered template ' + view.index + ' in ' + file);
-        const compiled = compileTemplate(template.content, {assets: view.assets, requireName: 'requireModule'});
+        const compiled = compileTemplate(template.content, {
+            assets: view.assets, requireName: view.requireName, slotHashes: view.slotHashes, functional: view.functional,
+        });
         script = replaceOnce(script, renderPlaceholder + view.index, compiled.render);
         script = replaceOnce(script, staticPlaceholder + view.index, compiled.staticRenderFns);
     }
-    const css = descriptor.styles.length ? compileStyles(descriptor.styles, component.scope, file) : null;
-    if (Boolean(component.css) !== (css !== null)) throw new Error('Unexpected CSS ownership for ' + file);
-    return {script, css};
+    return script;
 }
 
-async function compileFactory(source, file) {
-    const ast = parse(source, {sourceType: 'module'});
+function readFactories(file, module) {
+    const source = fs.readFileSync(file, 'utf8');
+    const script = module.component ? compileComponent(file, source, module.component) : source;
+    const ast = parse(script, {sourceType: 'module'});
     const statements = ast.program.body.filter(node => node.type !== 'EmptyStatement');
-    const declaration = statements[0]?.declaration;
-    if (statements.length !== 1 || statements[0]?.type !== 'ExportDefaultDeclaration' ||
-        !['FunctionDeclaration', 'FunctionExpression'].includes(declaration?.type)) {
-        throw new Error('Expected an exported module factory in ' + file);
+    if (statements.length !== 1 || statements[0]?.type !== 'ExportDefaultDeclaration') {
+        throw new Error('Expected exported module factories in ' + file);
     }
-    const code = generate(declaration).code;
-    const result = await minify('const factory = ' + code, {compress: false, mangle: false});
+    const {declaration} = statements[0];
+    const slice = node => script.slice(node.start, node.end);
+    if (declaration.type === 'ObjectExpression') {
+        return new Map(declaration.properties.map(property => [property.key.value, slice(property.value)]));
+    }
+    if (!['FunctionDeclaration', 'FunctionExpression'].includes(declaration.type)) {
+        throw new Error('Expected a module factory in ' + file);
+    }
+    return new Map([[null, slice(declaration)]]);
+}
+
+async function compileFactory(source) {
+    const result = await minify('const factory = ' + source, {compress: false, mangle: false});
     const output = parse(result.code).program.body[0].declarations[0].init;
     return result.code.slice(output.start, output.end);
 }
@@ -61,8 +72,8 @@ function withContentHash(file, content) {
 
 function writeAsset(output, file, content) {
     const destination = path.join(output, file);
-    fs.mkdirSync(path.dirname(destination), {recursive: true});
-    fs.writeFileSync(destination, content);
+    fs.mkdirSync(path.dirname(destination), {recursive: true, mode: 0o755});
+    fs.writeFileSync(destination, content, {mode: 0o644});
 }
 
 function remapRuntime(source, inventory, replacements) {
@@ -106,29 +117,44 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     }
     const replacements = new Map();
     const factoryChanges = new Map();
+    const originalFiles = new Map();
+    const compiledSources = new Map();
+    const expectedDefinitions = Object.values(index.modules).flat().filter(isApplicationFactory);
     for (const module of sourceManifest.modules) {
         const definition = index.modules[module.id]?.find(item =>
-            item.file === module.original && item.factorySha256 === module.factorySha256
+            item.file === module.original && item.registrationIndex === module.registrationIndex &&
+            item.factorySha256 === module.factorySha256
         );
-        if (!definition) throw new Error('Baseline factory changed for ' + module.id);
-        readFactory(directory, definition);
+        if (!definition || !isApplicationFactory(definition)) throw new Error('Baseline factory changed for ' + module.id);
+        readFactory(directory, definition, originalFiles);
         const file = path.join(sources, module.source);
-        const source = fs.readFileSync(file, 'utf8');
-        const compiled = module.component ? compileComponent(file, source, module.component) : {script: source, css: null};
-        if (compiled.css !== null) {
-            const style = module.component.css;
-            if (sha256(fs.readFileSync(path.join(directory, style))) !== module.component.cssSha256) {
-                throw new Error('Baseline stylesheet changed for ' + module.id);
-            }
-            replacements.set(style, {file: withContentHash(style, compiled.css), content: compiled.css});
-        }
+        if (!compiledSources.has(file)) compiledSources.set(file, readFactories(file, module));
+        const source = compiledSources.get(file).get(module.exportKey ?? null);
+        if (!source) throw new Error('Missing recovered factory ' + module.id + ' in ' + file);
         const changes = factoryChanges.get(definition.file) ?? [];
         changes.push({
             start: definition.range.start[2],
             end: definition.range.end[2],
-            text: await compileFactory(compiled.script, file),
+            text: await compileFactory(source),
         });
         factoryChanges.set(definition.file, changes);
+    }
+    if (expectedDefinitions.length !== sourceManifest.modules.length) {
+        throw new Error('Source manifest does not cover every application factory');
+    }
+
+    for (const stylesheet of sourceManifest.styles) {
+        const {original, sha256: fingerprint, source} = stylesheet;
+        if (sha256(fs.readFileSync(path.join(directory, original))) !== fingerprint) {
+            throw new Error('Baseline stylesheet changed for ' + original);
+        }
+        const file = path.join(sources, source);
+        const blocks = parseStyleSource(fs.readFileSync(file, 'utf8'));
+        const css = compileStylesheet(blocks, original);
+        replacements.set(original, {file: withContentHash(original, css), content: css});
+    }
+    if (replacements.size !== index.count.selectedCssFiles) {
+        throw new Error('Source manifest does not cover every effective stylesheet');
     }
     const runtime = index.runtimeFiles.app.file;
     for (const [file, changes] of factoryChanges) {
@@ -140,7 +166,8 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     const runtimeContent = remapRuntime(replaceRanges(initialRuntime, factoryChanges.get(runtime) ?? []), index, replacements);
     replacements.set(runtime, {file: withContentHash(runtime, runtimeContent), content: runtimeContent});
 
-    fs.mkdirSync(target, {recursive: true});
+    fs.mkdirSync(target, {recursive: true, mode: 0o755});
+    fs.chmodSync(target, 0o755);
     for (const asset of preservedAssets) {
         const original = path.join(directory, asset);
         if (fs.existsSync(original)) fs.cpSync(original, path.join(target, asset), {recursive: true});
@@ -158,12 +185,15 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     const candidate = inspectBaseline(target);
     if (candidate.missing.length || candidate.missingRequires.length ||
         candidate.count.routeRecords !== index.count.routeRecords ||
-        candidate.count.factories !== index.count.factories) {
+        candidate.count.factories !== index.count.factories ||
+        candidate.count.selectedCssFiles !== index.count.selectedCssFiles || candidate.targetMismatch.length) {
         throw new Error('Candidate changed or lost required routes, modules or assets');
     }
     const manifest = {
         baseline: sourceManifest.baseline,
         stats: candidate.count,
+        coverage: sourceManifest.coverage,
+        staticAssets: preservedAssets.filter(asset => fs.existsSync(path.join(target, asset))),
         rebuilt: Object.fromEntries([...replacements].map(([old, value]) => [old, value.file])),
         restoredModules: sourceManifest.modules.map(module => module.id),
     };
@@ -173,12 +203,16 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
 
 if (require.main === module) {
     const {values} = parseArgs({
-        options: {tag: {type: 'string'}, source: {type: 'string'}, output: {type: 'string'}},
+        options: {
+            tag: {type: 'string'}, source: {type: 'string'}, output: {type: 'string'},
+            'restored-source': {type: 'string'},
+        },
     });
     selectBaseline(values, async (directory, revision) => {
         if (!values.output) throw new Error('Specify a temporary --output directory');
         const output = path.resolve(values.output);
-        const manifest = await buildAdmin(directory, output, revision);
+        const sources = values['restored-source'] && path.resolve(values['restored-source']);
+        const manifest = await buildAdmin(directory, output, revision, sources);
         process.stdout.write('Compiled ' + manifest.restoredModules.length + ' modules into ' + output + '\n');
     }).catch(error => { process.stderr.write(error.stack + '\n'); process.exitCode = 1; });
 }

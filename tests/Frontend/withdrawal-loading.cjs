@@ -1,14 +1,9 @@
 /* Execute the real compiled component. No browser, HTTP or business database. */
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
+const {chunkFile, entryFile, readScript} = require('./support/admin-assets.cjs');
 
-const root = path.resolve(__dirname, '../..');
-const js = path.join(root, 'public/admin/js');
-const runtime = fs.readFileSync(path.join(js, 'app~5a11b65b.94a330a1.js'), 'utf8');
-const hash = runtime.match(/"WithdrawalAudit~f71cff67":"([a-f0-9]{8})"/)[1];
-const chunk = process.env.WITHDRAWAL_TEST_CHUNK || `WithdrawalAudit~f71cff67.${hash}.js`;
+const chunk = process.env.WITHDRAWAL_TEST_CHUNK || chunkFile('WithdrawalAudit~f71cff67');
 const modules = Object.create(null), cache = Object.create(null);
 const location = {href: 'http://localhost/admin/#/customer-withdrawal?searchObj&page=1&limit=100&order=id&sort=desc'};
 const browser = {
@@ -19,8 +14,8 @@ const sandbox = vm.createContext({
     window: browser, location, Promise, console,
     localStorage: {getItem: () => '50'},
 });
-for (const file of ['vendors~app~b9cf3951.daac1ffc.js', 'vendors~app~253ae210.731e5409.js', chunk]) {
-    vm.runInContext(fs.readFileSync(path.join(js, file), 'utf8'), sandbox, {filename: file});
+for (const file of [entryFile('vendors~app~b9cf3951'), entryFile('vendors~app~253ae210'), chunk]) {
+    vm.runInContext(readScript(file), sandbox, {filename: file});
 }
 const nativePolyfills = new Set(['b0c0', 'a9e3', 'ac1f', '1276', 'd3b7', 'e6cf', 'f59b']);
 let current;

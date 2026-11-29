@@ -1,6 +1,6 @@
 <template>
 <div>
-  <h5 class="mt-0">{{ $lang.statistics_income_hint }} </h5>
+  <h5 class="mt-0">{{ $lang.statistics_income_hint }}&#32;</h5>
   <div>
     <div class="chart-limit">
       <div v-if="loading" class="charts_loading clearfix">
@@ -29,23 +29,23 @@
     </div>
     <el-table style="width: 100%" :data="tableData" border="">
       <div slot="empty">
-        <span v-if="!tableData.length &amp;&amp; tableLoading"><i class="el-icon-loading"></i> {{ $lang.loading }} ... </span>
+        <span v-if="!tableData.length &amp;&amp; tableLoading"><i class="el-icon-loading"></i>&#32;{{ $lang.loading }} ... </span>
         <span v-if="!(tableData.length || tableLoading)">{{ tableError || $lang.no_data }}</span>
       </div>
       <el-table-column prop="date" :label="$lang.time"></el-table-column>
       <el-table-column prop="income" :label="$lang.income">
         <template slot-scope="{ row: r }">
-          <div> {{ all.currency_prefix }}{{ r.income }} </div>
+          <div>&#32;{{ all.currency_prefix }}{{ r.income }}&#32;</div>
         </template>
       </el-table-column>
       <el-table-column prop="expenses" :label="$lang.spend">
         <template slot-scope="{ row: r }">
-          <div> {{ all.currency_prefix }}{{ r.expenses }} </div>
+          <div>&#32;{{ all.currency_prefix }}{{ r.expenses }}&#32;</div>
         </template>
       </el-table-column>
       <el-table-column prop="last" :label="$lang.surplus">
         <template slot-scope="{ row: r }">
-          <div> {{ all.currency_prefix }}{{ r.last }} </div>
+          <div>&#32;{{ all.currency_prefix }}{{ r.last }}&#32;</div>
         </template>
       </el-table-column>
     </el-table>
@@ -229,7 +229,7 @@ export default function (module, exports, requireModule) {
 }
 </script>
 
-<style scoped>
+<style scoped data-scope="data-v-6753f37b">
 .total_box {
   display: -webkit-box;
   display: -ms-flexbox;

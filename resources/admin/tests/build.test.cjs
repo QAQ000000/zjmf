@@ -4,16 +4,25 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const {tokenizer} = require('acorn');
+const postcss = require('postcss');
 const {inspectBaseline, selectBaseline} = require('../tools/baseline.cjs');
 const {buildAdmin} = require('../tools/build.cjs');
 const {recoverSources} = require('../tools/restore.cjs');
 const {flattenRoutes, sha256} = require('../tools/webpack-inventory.cjs');
+const {verifyTwiceConfirm, verifyVncConsole} = require('./page-patches.cjs');
 
-function snapshot(directory) {
+function snapshot(directory, webReadable = false) {
     const entries = {};
     for (const file of fs.readdirSync(directory, {recursive: true}).sort()) {
         const target = path.join(directory, file);
-        if (fs.statSync(target).isFile()) entries[file] = sha256(fs.readFileSync(target));
+        const stat = fs.statSync(target);
+        if (stat.isDirectory()) {
+            if (webReadable) assert.ok(stat.mode & 0o001, 'Web user can traverse ' + target);
+        } else if (stat.isFile()) {
+            if (webReadable) assert.ok(stat.mode & 0o004, 'Web user can read ' + target);
+            entries[file] = sha256(fs.readFileSync(target));
+        }
     }
     return entries;
 }
@@ -24,47 +33,158 @@ function routeContracts(inventory) {
     );
 }
 
-test('tag rebuild emits the restored factories with the original runtime and behavior contracts', async context => {
-    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-f1-test-'));
+function registrationContracts(inventory) {
+    return Object.fromEntries(Object.entries(inventory.chunks).map(([name, chunk]) => [name,
+        chunk.registrations.map(({chunkIds, entry, modules}) => ({chunkIds, entry, modules}))
+    ]));
+}
+
+function moduleContracts(inventory) {
+    return Object.fromEntries(Object.entries(inventory.modules).map(([id, definitions]) => [id,
+        definitions.map(({chunk, context, require, asyncModule, loadChunk, contextMap, scopeIds}) => ({
+            chunk, context, require: require.slice().sort(), asyncModule: asyncModule.slice().sort(),
+            loadChunk: loadChunk.slice().sort(), contextMap, scopeIds: scopeIds?.slice().sort(),
+        }))
+    ]));
+}
+
+function staticReferences(directory, inventory) {
+    const files = new Set();
+    const scripts = new Set(Object.values(inventory.chunks).map(chunk => chunk.file));
+    const styles = new Set([
+        ...inventory.initialAssets.filter(asset => asset.tag === 'link').map(asset => asset.file),
+        ...Object.values(inventory.chunks).flatMap(chunk => chunk.css ? [chunk.css] : []),
+    ]);
+
+    for (const file of scripts) {
+        const source = fs.readFileSync(path.join(directory, file), 'utf8');
+        for (const token of tokenizer(source, {ecmaVersion: 'latest'})) {
+            // Webpack's emitted asset modules expose local resource paths as string literals.
+            if (token.type.label === 'string' && /^(?:\.\/)?(?:img|fonts|media|lang|country|tinymce|themes)\//.test(token.value)) {
+                files.add(path.posix.normalize(token.value.split(/[?#]/, 1)[0]));
+            }
+        }
+    }
+
+    for (const file of styles) {
+        const source = fs.readFileSync(path.join(directory, file), 'utf8');
+        postcss.parse(source, {from: file}).walkDecls(declaration => {
+            for (const match of declaration.value.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]*))\s*\)/gi)) {
+                const url = match[1] ?? match[2] ?? match[3];
+                if (!url || /^(?:[a-z]+:|#|\/)/i.test(url)) continue;
+                files.add(path.posix.join(path.posix.dirname(file), url.split(/[?#]/, 1)[0]));
+            }
+        });
+    }
+    return [...files].sort();
+}
+
+test('the full tag restore rebuilds all routes with the original graph, styles and asset contracts', async context => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-f2-test-'));
     context.after(() => fs.rmSync(scratch, {recursive: true, force: true}));
+    fs.chmodSync(scratch, 0o755);
+
     await selectBaseline({}, async (directory, revision) => {
         const regenerated = path.join(scratch, 'regenerated');
         const checkedIn = path.join(__dirname, '../src');
         assert.throws(() => recoverSources(directory, checkedIn, revision), /empty output directory/);
         recoverSources(directory, regenerated, revision);
-        assert.deepEqual(snapshot(regenerated), snapshot(checkedIn), 'checked-in source matches a fresh restore');
+        const sourceFiles = snapshot(regenerated, true);
+        assert.deepEqual(sourceFiles, snapshot(checkedIn), 'checked-in source matches a fresh restore');
+
+        const manifest = JSON.parse(fs.readFileSync(path.join(regenerated, 'restore-manifest.json'), 'utf8'));
+        const restoredIds = new Set(manifest.modules.map(module => module.id));
+        assert.equal(manifest.modules.length, 1678);
+        assert.equal(manifest.styles.length, 171);
+        assert.equal(manifest.routes.length, 229);
+        for (const entry of [...manifest.modules, ...manifest.styles]) {
+            assert.ok(sourceFiles[entry.source], 'Manifest source exists ' + entry.source);
+        }
+        for (const route of manifest.routes) {
+            if (route.moduleId) assert.ok(route.sources.length, 'Route has source files ' + route.fullPath);
+            else assert.ok(route.redirect, 'Route without a factory is a redirect');
+            for (const file of route.sources) {
+                assert.ok(sourceFiles[file], 'Route source exists ' + route.fullPath + ' ' + file);
+            }
+        }
+        for (const id of ['0537', '4d11', '4c2b', '71bc', 'dda3', '2b45']) {
+            assert.ok(restoredIds.has(id), 'Restored patched module ' + id);
+        }
+        for (const id of ['3dfd', '9ed6', '7abe', '4ce9', '7db2', '0537', '4d11', '4c2b', '538f', '2b45', 'a673', '00bc', 'b98d', '8a83', 'bd89']) {
+            const views = manifest.modules.find(module => module.id === id)?.component?.views;
+            assert.ok(views?.length && views.every(view => view.template), 'Verified templates for module ' + id);
+        }
+        const views = manifest.modules.flatMap(module => module.component?.views ?? []);
+        const fallbacks = views.filter(view => !view.template);
+        assert.equal(manifest.coverage.views, views.length);
+        assert.equal(manifest.coverage.renderFallbacks, fallbacks.length);
+        assert.ok(fallbacks.every(view => view.reason && Number.isInteger(view.renderOffset)));
 
         const candidate = path.join(scratch, 'candidate');
         const result = await buildAdmin(directory, candidate, revision);
-        assert.equal(result.restoredModules.length, 14);
+        assert.deepEqual(result.restoredModules, manifest.modules.map(module => module.id));
 
         const baseline = inspectBaseline(directory);
         const compiled = inspectBaseline(candidate);
-        assert.deepEqual(routeContracts(compiled), routeContracts(baseline));
+        assert.deepEqual(compiled.missing, []);
+        assert.deepEqual(compiled.missingRequires, []);
+        assert.deepEqual(compiled.orphans, []);
+        const routes = routeContracts(compiled);
+        assert.equal(routes.length, 229);
+        assert.deepEqual(routes, routeContracts(baseline));
+        for (const route of routes) {
+            if (route.moduleId) assert.ok(restoredIds.has(route.moduleId), 'Restored component for ' + route.fullPath);
+            for (const chunk of route.loadChunk ?? []) {
+                assert.ok(compiled.chunks[chunk]?.file, 'Emitted async chunk ' + chunk + ' for ' + route.fullPath);
+                if (compiled.chunks[chunk].css) assert.equal(compiled.chunks[chunk].emittedCss, true);
+            }
+        }
         assert.deepEqual(compiled.initialAssets.map(asset => asset.file), baseline.initialAssets.map(asset =>
             result.rebuilt[asset.file] ?? asset.file
         ));
+        assert.deepEqual(registrationContracts(compiled), registrationContracts(baseline));
+        const baselineFactories = moduleContracts(baseline);
+        const candidateFactories = moduleContracts(compiled);
+        assert.deepEqual(Object.keys(candidateFactories), Object.keys(baselineFactories));
+        for (const [id, contract] of Object.entries(baselineFactories)) {
+            assert.deepEqual(candidateFactories[id], contract, 'Factory edges remain equivalent for ' + id);
+        }
         assert.deepEqual(compiled.modules['zjmf-permissions-tree'][0].registrationChunkIds, []);
         assert.equal(compiled.modules['zjmf-permissions-tree'][0].registrationIndex, 0);
         assert.equal(compiled.modules['7db2'][0].registrationIndex, 1);
 
         for (const [before, after] of Object.entries(result.rebuilt)) {
-            assert.notEqual(after, before);
-            const actual = sha256(fs.readFileSync(path.join(candidate, after))).slice(0, 8);
+            const content = fs.readFileSync(path.join(candidate, after));
+            const actual = sha256(content).slice(0, 8);
             assert.ok(after.includes('.' + actual + '.'), after);
             if (after.endsWith('.css')) {
-                assert.deepEqual(fs.readFileSync(path.join(candidate, after)), fs.readFileSync(path.join(directory, before)));
+                assert.deepEqual(content, fs.readFileSync(path.join(directory, before)));
             }
         }
         const filesBefore = snapshot(directory);
-        const filesAfter = snapshot(candidate);
+        const filesAfter = snapshot(candidate, true);
+        assert.ok(fs.statSync(candidate).mode & 0o001, 'Web user can traverse candidate root');
         for (const [file, digest] of Object.entries(filesBefore)) {
             if (file === 'index.html' || file.startsWith('js/') || file.startsWith('css/')) continue;
             assert.equal(filesAfter[file], digest, file);
         }
 
+        const references = staticReferences(candidate, compiled);
+        assert.deepEqual(references, staticReferences(directory, baseline));
+        for (const asset of references) {
+            assert.ok(fs.existsSync(path.join(candidate, asset)), 'Referenced static asset exists ' + asset);
+        }
+        for (const directory of ['img/', 'fonts/', 'media/']) {
+            assert.ok(references.some(asset => asset.startsWith(directory)), 'References are checked in ' + directory);
+        }
+        context.diagnostic(references.length + ' local media and static references verified');
+
+        await verifyVncConsole(candidate, compiled);
+        await verifyTwiceConfirm(candidate, compiled);
+        context.diagnostic('Admin VNC token forwarding and secondary verification passed');
+
         const root = path.resolve(__dirname, '../../..');
-        for (const script of ['statistics-pages.cjs', 'permissions-tree.cjs']) {
+        for (const script of fs.readdirSync(path.join(root, 'tests/Frontend')).filter(file => file.endsWith('.cjs')).sort()) {
             const env = {...process.env, ZJMF_ADMIN_FRONTEND_DIR: candidate};
             const output = execFileSync(process.execPath, ['tests/Frontend/' + script], {cwd: root, env, encoding: 'utf8'});
             context.diagnostic(output.trim().split('\n').at(-1));

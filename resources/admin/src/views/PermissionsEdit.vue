@@ -266,7 +266,7 @@ export default function (module, exports, requireModule) {
 }
 </script>
 
-<style scoped>
+<style scoped data-scope="data-v-b5276ae2">
 ::v-deep .el-form--label-top .el-form-item__label {
   line-height: 20px !important;
 }

@@ -1,13 +1,8 @@
 /* Run with: node tests/Frontend/dashboard-charts.cjs. No HTTP or database access. */
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
+const {chunkFile, entryFile, readScript} = require('./support/admin-assets.cjs');
 
-const root = path.resolve(__dirname, '../..');
-const js = path.join(root, 'public/admin/js');
-const runtime = fs.readFileSync(path.join(js, 'app~5a11b65b.94a330a1.js'), 'utf8');
-const chartHash = runtime.match(/"homePage~31ecd969":"([a-f0-9]{8})"/)[1];
 const modules = Object.create(null), cache = Object.create(null);
 const timers = [];
 const elements = new Map();
@@ -20,10 +15,10 @@ const sandbox = vm.createContext({
     clearTimeout() {},
 });
 for (const file of [
-    'vendors~app~b9cf3951.daac1ffc.js',
-    'vendors~app~253ae210.731e5409.js',
-    `homePage~31ecd969.${chartHash}.js`,
-]) vm.runInContext(fs.readFileSync(path.join(js, file), 'utf8'), sandbox, {filename: file});
+    entryFile('vendors~app~b9cf3951'),
+    entryFile('vendors~app~253ae210'),
+    chunkFile('homePage~31ecd969'),
+]) vm.runInContext(readScript(file), sandbox, {filename: file});
 
 const nativePolyfills = new Set([
     'a623', '4de4', '7db0', '4160', 'caad', 'd81d', 'a434', 'b0c0',

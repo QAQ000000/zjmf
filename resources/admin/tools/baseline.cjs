@@ -53,8 +53,11 @@ function assertOutputDirectory(output, source) {
     return target;
 }
 
-function readFactory(directory, definition) {
-    const source = fs.readFileSync(path.join(directory, definition.file), 'utf8');
+function readFactory(directory, definition, files = new Map()) {
+    if (!files.has(definition.file)) {
+        files.set(definition.file, fs.readFileSync(path.join(directory, definition.file), 'utf8'));
+    }
+    const source = files.get(definition.file);
     const factory = source.slice(definition.range.start[2], definition.range.end[2]);
     if (sha256(factory) !== definition.factorySha256) {
         throw new Error(`Module ${definition.id} in ${definition.file} differs from its inventory fingerprint`);

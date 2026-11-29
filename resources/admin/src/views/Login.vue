@@ -41,7 +41,7 @@
           <el-col :span="24">
             <el-form-item label="" prop="code">
               <el-input class="mr-10" style="width: 100%" :placeholder="$lang.enter_verification_code" type="text" v-model="formLabelAlign.code">
-                <el-button class="ml-10" slot="append" :disabled="changeBtnValue !== $lang.get_code" @click="sendCode"> {{ changeBtnValue }}</el-button>
+                <el-button class="ml-10" slot="append" :disabled="changeBtnValue !== $lang.get_code" @click="sendCode">&#32;{{ changeBtnValue }}</el-button>
               </el-input>
             </el-form-item>
           </el-col>
@@ -51,12 +51,12 @@
             <el-checkbox v-model="isRemember">{{ $lang.remember_password }}</el-checkbox>
           </el-col>
           <el-col style="display: flex; justify-content: flex-end; font-size: 14px; color: #333" :span="12" :offset="0">
-            <el-link style="font-size: 14px !important" href="https://bbs.idcsmart.com/forum.php?mod=viewthread&amp;tid=176 " target="view_window"> {{ $lang.forget_password }} </el-link>
+            <el-link style="font-size: 14px !important" href="https://bbs.idcsmart.com/forum.php?mod=viewthread&amp;tid=176 " target="view_window">&#32;{{ $lang.forget_password }}&#32;</el-link>
           </el-col>
         </el-row>
         <el-row>
           <el-col :span="24">
-            <el-button :style='{   width: "100%",   height: "40px" }' type="primary" :loading="loginLoading" @click="login"> {{ $lang.login }} </el-button>
+            <el-button :style='{   width: "100%",   height: "40px" }' type="primary" :loading="loginLoading" @click="login">&#32;{{ $lang.login }}&#32;</el-button>
           </el-col>
         </el-row>
       </el-form>
@@ -393,3 +393,106 @@ export default function (module, exports, requireModule) {
   exports["default"] = v.exports;
 }
 </script>
+
+<style scoped data-scope="data-v-1a5f00d6">
+.captcha {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+}
+.captcha .img {
+  width: 145px;
+  background-color: #f6ffea;
+}
+.captcha .img,.captcha .yzm-img {
+  margin-left: 20px;
+  border-radius: 4px;
+  border: 1px solid #dcdfe6;
+  cursor: pointer;
+}
+.captcha .yzm-img {
+  width: 90px;
+  height: 38px;
+}
+</style>
+
+<style scoped data-scope="data-v-7d93d0fc">
+.log {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  background-image: url(../img/log_bj.7ac0a826.jpg);
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.log_file {
+  width: 400px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  -webkit-transform: translate(-50%,-50%);
+  transform: translate(-50%,-50%);
+}
+.content_file {
+  width: 100%;
+}
+.log_img {
+  text-align: center;
+  margin-bottom: 20px;
+}
+.log_form {
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  background-color: #fff;
+  padding: 60px 40px;
+  border-radius: 4px;
+}
+.log_head {
+  color: #333;
+  font-weight: 400;
+  margin: 0;
+  margin-bottom: 49px;
+}
+.alert_success {
+  color: #3c763d;
+  background-color: #dff0d8;
+  border-color: #d6e9c6;
+}
+.alert_text {
+  font-size: 14px;
+  padding: 20px;
+  margin: 0 0 20px 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.margin_t13 {
+  margin-top: 13px;
+}
+.forget_pass {
+  margin: 0;
+  background-color: #fff;
+  padding: 10px 0;
+  text-align: center;
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
+  background-color: #eee;
+  font-size: 14px;
+}
+.login_title {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-pack: center;
+  -ms-flex-pack: center;
+  justify-content: center;
+}
+::v-deep .el-form-item {
+  margin: 0 !important;
+}
+::v-deep .el-button--primary {
+  background-color: #007bfc;
+  border-color: #007bfc;
+}
+</style>

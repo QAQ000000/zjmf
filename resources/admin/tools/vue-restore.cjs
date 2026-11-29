@@ -83,18 +83,19 @@ function isVueMember(node, name) {
     return node?.object === vue && memberName(node) === name;
 }
 
-function renderBody(fn) {
-    if (fn.type !== 'FunctionExpression' || fn.params.length || fn.body.type !== 'BlockStatement') {
-        unsupported('Expected a parameterless Vue render function');
+function renderBody(fn, functional = false) {
+    if (fn.type !== 'FunctionExpression' || fn.params.length !== (functional ? 2 : 0) ||
+        fn.params.some(param => param.type !== 'Identifier') || fn.body.type !== 'BlockStatement') {
+        unsupported('Unexpected Vue render parameters');
     }
-    const aliases = new Map();
+    const aliases = new Map(functional ? [[fn.params[0].name, h], [fn.params[1].name, vue]] : []);
     const statements = fn.body.body;
     for (const statement of statements.slice(0, -1)) {
         if (statement.type !== 'VariableDeclaration') unsupported('Unexpected render prelude');
         for (const {id, init} of statement.declarations) {
             if (id.type !== 'Identifier') unsupported('Render prelude uses a binding pattern');
-            const value = rewrite(init, aliases);
-            if (value === vue || isVueMember(value, '$createElement')) {
+            const value = rewrite(init, aliases, {preserveThis: functional});
+            if (value === vue || isVueMember(value, '$createElement') || functional && isVueMember(value, '_c')) {
                 aliases.set(id.name, value === vue ? vue : h);
             } else if (value?.operator === '||' && memberName(value.left) === '_c' &&
                 isVueMember(value.left.object, '_self') && value.right === h) {
@@ -106,7 +107,7 @@ function renderBody(fn) {
     }
     const returned = statements.at(-1);
     if (returned?.type !== 'ReturnStatement') unsupported('Missing render return statement');
-    return rewrite(returned.argument, aliases);
+    return rewrite(returned.argument, aliases, {preserveThis: functional});
 }
 
 const htmlText = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -117,6 +118,9 @@ function attr(name, value) {
 }
 const boolean = value => value?.type === 'Literal' && typeof value.value === 'boolean' ||
     value?.type === 'UnaryExpression' && value.operator === '!' && value.argument.type === 'Literal';
+const booleanValue = node => node?.type === 'UnaryExpression' ? !node.argument.value : node?.value;
+const isUndefined = node => node?.type === 'UnaryExpression' && node.operator === 'void' &&
+    node.argument.type === 'Literal';
 const isEmpty = node => node?.type === 'CallExpression' && isVueMember(node.callee, '_e') && !node.arguments.length;
 const isCall = (node, helper) => node?.type === 'CallExpression' && isVueMember(node.callee, helper);
 const identifier = name => ({type: 'Identifier', name});
@@ -129,8 +133,94 @@ function expression(node, aliases = new Map()) {
     return generate(rewrite(node, context, {template: true}), {lineEnd: ' '}).trim();
 }
 
+function expressionSource(node, original) {
+    const recovered = expression(node);
+    if (typeof original === 'string') {
+        try {
+            if (JSON.stringify(signature(parseExpression(recovered))) ===
+                JSON.stringify(signature(parseExpression(original)))) return original;
+        } catch (error) {
+            if (!(error instanceof SyntaxError || error instanceof UnsupportedRender)) throw error;
+        }
+    }
+    return recovered;
+}
+
+function matchBindingNames(compiled, original, available, hints) {
+    if (Array.isArray(compiled) && Array.isArray(original)) {
+        if (compiled[0] === 'Identifier' && original[0] === 'Identifier' && available.has(compiled[1])) {
+            if (hints.has(compiled[1]) && hints.get(compiled[1]) !== original[1]) return false;
+            hints.set(compiled[1], original[1]);
+            return true;
+        }
+        return compiled.length === original.length &&
+            compiled.every((value, index) => matchBindingNames(value, original[index], available, hints));
+    }
+    if (compiled && original && typeof compiled === 'object' && typeof original === 'object') {
+        const keys = Object.keys(compiled);
+        return keys.length === Object.keys(original).length && keys.every(key =>
+            Object.hasOwn(original, key) && matchBindingNames(compiled[key], original[key], available, hints));
+    }
+    return compiled === original;
+}
+
+function recoverBindingNames(node, bindings) {
+    const names = new Map();
+    function collect(current, available) {
+        if (!current || typeof current !== 'object' || !available.size) return;
+        if (Array.isArray(current)) {
+            current.forEach(child => collect(child, available));
+            return;
+        }
+        if (current.type === 'FunctionExpression' || current.type === 'ArrowFunctionExpression') {
+            const inner = new Set(available);
+            for (const param of current.params) visit(param, part => {
+                if (part.type === 'Identifier') inner.delete(part.name);
+            });
+            current.body.body?.forEach(statement => {
+                if (statement.type === 'VariableDeclaration') {
+                    statement.declarations.forEach(declaration => inner.delete(declaration.id.name));
+                }
+            });
+            collect(current.body, inner);
+            return;
+        }
+        if (current.type === 'ObjectExpression') {
+            const field = name => current.properties.find(property =>
+                property.type === 'Property' && !property.computed &&
+                (property.key.name ?? property.key.value) === name)?.value;
+            const text = field('expression')?.value;
+            const value = field('value');
+            if (value && typeof text === 'string' && (field('callback') || field('rawName'))) {
+                try {
+                    const compiled = signature(parseExpression(expression(value)));
+                    const original = signature(parseExpression(text));
+                    const hints = new Map();
+                    if (matchBindingNames(compiled, original, available, hints)) {
+                        for (const [name, alias] of hints) {
+                            const previous = names.get(name) ?? alias;
+                            names.set(name, previous === alias ? previous : '');
+                        }
+                    }
+                } catch (error) {
+                    if (!(error instanceof SyntaxError || error instanceof UnsupportedRender)) throw error;
+                }
+            }
+        }
+        Object.values(current).forEach(child => collect(child, available));
+    }
+    collect(node, new Set(bindings));
+    return new Map([...names].filter(([name, alias]) =>
+        alias && alias !== name && !bindings.includes(alias) &&
+        [...names.values()].filter(value => value === alias).length === 1
+    ).map(([name, alias]) => [name, identifier(alias)]));
+}
+
 function textTemplate(value) {
     if (value.type === 'Literal' && typeof value.value === 'string' && !value.value.includes('{{')) {
+        if (/^\s+$/.test(value.value)) {
+            return Array.from(value.value, character => `&#${character.codePointAt(0)};`).join('');
+        }
         return htmlText(value.value);
     }
     if (isCall(value, '_s') && value.arguments.length === 1) {
@@ -147,9 +237,11 @@ const voidElements = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img',
 function formatTemplate(template) {
     const root = {children: []};
     const stack = [root];
-    for (const token of template.match(/<\/?[\w:-]+[^>]*>|[^<]+/g) ?? []) {
+    for (const token of template.match(/<!--.*?-->|<\/?[\w:-]+[^>]*>|[^<]+/g) ?? []) {
         const parent = stack.at(-1);
-        if (token.startsWith('</')) {
+        if (token.startsWith('<!--')) {
+            parent.children.push(token);
+        } else if (token.startsWith('</')) {
             stack.pop().close = token;
         } else if (token.startsWith('<')) {
             const tag = /^<([\w:-]+)/.exec(token)[1];
@@ -199,49 +291,80 @@ function handlerValue(fn) {
         returnValue.test : null;
     const keyGuard = guards?.operator === '&&' && isCall(guards.right, '_k') ? guards.right : null;
     const handler = returnValue?.alternate;
-    if (parameter && keyGuard && handler?.type === 'CallExpression' &&
-        handler.arguments.length === 1 && handler.arguments[0].name === parameter.name) {
+    if (parameter && keyGuard && handler?.type === 'CallExpression') {
         const key = keyGuard.arguments[1];
         if (key?.type === 'Literal' && typeof key.value === 'string') {
-            return {value: expression(handler.callee), modifiers: [key.value]};
+            const name = handler.arguments.length === 1 && handler.arguments[0].name === parameter.name
+                ? expression(handler.callee)
+                : expression(handler, new Map([[parameter.name, identifier('$event')]]));
+            return {value: name, modifiers: [key.value]};
         }
     }
     if (parameter && returnValue?.type === 'CallExpression') {
         return {value: expression(returnValue, new Map([[parameter.name, identifier('$event')]])), modifiers: []};
     }
-    if (parameter && statements.length === 1 && statements[0].type === 'ExpressionStatement') {
+    if (parameter && statements.length === 1 && statements[0].type === 'ExpressionStatement' &&
+        statements[0].expression.type !== 'CallExpression') {
         return {value: expression(statements[0].expression, new Map([[parameter.name, identifier('$event')]])), modifiers: []};
     }
     return {value: expression(fn), modifiers: []};
 }
 
 function slotTemplate(node, renderNodes) {
-    if (!isCall(node, '_u') || node.arguments.length !== 1 || node.arguments[0].type !== 'ArrayExpression') {
+    const [, context, dynamic] = node.arguments ?? [];
+    const forceUpdate = node.arguments?.length === 3 && context?.value === null && boolean(dynamic) && booleanValue(dynamic);
+    if (!isCall(node, '_u') || node.arguments[0]?.type !== 'ArrayExpression' ||
+        (node.arguments.length !== 1 && !forceUpdate && !slotHashNode(node))) {
         unsupported('Conditional or forwarded scoped slot');
     }
     return node.arguments[0].elements.map(slot => {
         const data = properties(slot);
         const key = data.get('key');
         const fn = data.get('fn');
-        if (key?.type !== 'Literal' || fn?.type !== 'FunctionExpression' || fn.params.length !== 1 ||
-            fn.params[0].type !== 'Identifier' || data.has('proxy')) unsupported('Scoped slot uses an unsupported binding');
-        const argument = fn.params[0].name;
+        if (key?.type !== 'Literal' || fn?.type !== 'FunctionExpression' ||
+            fn.params.length > 1 || fn.params.some(param => param.type !== 'Identifier')) {
+            unsupported('Scoped slot uses an unsupported binding');
+        }
+        const argument = fn.params[0]?.name;
         const statements = fn.body.body;
         const returned = statements.at(-1);
         if (returned?.type !== 'ReturnStatement') unsupported('Scoped slot has no return value');
+        if (!argument && data.has('proxy') && booleanValue(data.get('proxy')) && statements.length === 1 &&
+            typeof key.value === 'string' && /^[\w:-]+$/.test(key.value)) {
+            return `<template v-slot:${key.value}>${renderNodes(returned.argument)}</template>`;
+        }
+        if (!argument || data.has('proxy')) unsupported('Scoped slot uses an unsupported binding');
         const fields = [];
         for (const statement of statements.slice(0, -1)) {
+            if (statement.type === 'ExpressionStatement' && statement.expression.object?.name === argument &&
+                memberName(statement.expression) !== null && !statement.expression.computed) {
+                fields.push([statement.expression.property.name, `__slotField${fields.length}`]);
+                continue;
+            }
             if (statement.type !== 'VariableDeclaration') unsupported('Scoped slot callback has statements');
             for (const {id, init} of statement.declarations) {
                 if (id.type !== 'Identifier' || init?.object?.name !== argument || init.computed) {
                     unsupported('Scoped slot callback has a local calculation');
                 }
-                fields.push(`${init.property.name}: ${id.name}`);
+                fields.push([init.property.name, id.name]);
             }
         }
-        const scope = fields.length ? `{ ${fields.join(', ')} }` : argument;
+        const aliases = recoverBindingNames(returned.argument, fields.length ? fields.map(([, name]) => name) : [argument]);
+        const scope = fields.length
+            ? `{ ${fields.map(([key, name]) => `${key}: ${aliases.get(name)?.name ?? name}`).join(', ')} }`
+            : aliases.get(argument)?.name ?? argument;
         const slotName = key.value === 'default' ? '' : attr('slot', key.value);
-        return `<template${slotName}${attr('slot-scope', scope)}>${renderNodes(returned.argument)}</template>`;
+        const attributes = slotName + attr('slot-scope', scope);
+        const content = rewrite(returned.argument, aliases);
+        if (isUndefined(content)) return `<template${attributes}></template>`;
+        if (content.type === 'ConditionalExpression' && (isUndefined(content.alternate) || isUndefined(content.consequent))) {
+            const inverted = isUndefined(content.consequent);
+            const condition = inverted ? unary(content.test) : content.test;
+            const active = inverted ? content.alternate : content.consequent;
+            return `<template${attributes + attr('v-if', expression(condition))}>${renderNodes(active)}</template>`;
+        }
+        if (content.type !== 'ArrayExpression') return renderNodes(content, attributes);
+        return `<template${attributes}>${renderNodes(content)}</template>`;
     }).join('');
 }
 
@@ -251,12 +374,26 @@ function renderTemplate(program, staticPrograms, options) {
     const staticOnStack = new Set();
 
     function element(node, attributes) {
-        const [tag, data, childNodes] = createArguments(node);
+        const [tag, wrapped, childNodes] = createArguments(node);
         if (tag.type !== 'Literal' || typeof tag.value !== 'string' || !/^[\w:-]+$/.test(tag.value)) {
             unsupported('Dynamic render tag');
         }
         let output = attributes;
         let slots = '';
+        let data = wrapped;
+        if (isCall(data, '_g') && data.arguments.length === 2) {
+            output += attr('v-on', expression(data.arguments[1]));
+            data = data.arguments[0];
+        }
+        if (isCall(data, '_b') && [4, 5].includes(data.arguments.length)) {
+            const [inner, name, bindings, property, sync] = data.arguments;
+            if (name.value !== tag.value || !boolean(property) || sync && !boolean(sync)) {
+                unsupported('Dynamic VNode binding flags');
+            }
+            const modifiers = (booleanValue(property) ? '.prop' : '') + (booleanValue(sync) ? '.sync' : '');
+            output += attr('v-bind' + modifiers, expression(bindings));
+            data = inner;
+        }
         const dataProperties = properties(data);
         const directives = (dataProperties.get('directives')?.elements ?? []).map(properties);
         const nativeModel = directives.find(item => item.get('name')?.value === 'model');
@@ -269,10 +406,9 @@ function renderTemplate(program, staticPrograms, options) {
             if (key === 'attrs' || key === 'domProps') {
                 for (const [name, item] of properties(value)) {
                     if (nativeModel && key === 'domProps' && ['value', 'checked'].includes(name)) continue;
-                    if (key === 'domProps' && name === 'innerHTML') {
-                        output += attr('v-html', expression(item));
-                    } else if (key === 'domProps' && name === 'textContent') {
-                        output += attr('v-text', expression(item));
+                    if (key === 'domProps' && ['innerHTML', 'textContent'].includes(name) &&
+                        isCall(item, '_s') && item.arguments.length === 1) {
+                        output += attr(name === 'innerHTML' ? 'v-html' : 'v-text', expression(item.arguments[0]));
                     } else if (key === 'attrs' && item.type === 'Literal' && typeof item.value === 'string') {
                         output += attr(name, item.value);
                     } else if (key === 'attrs' && name === 'src' && requireName && item.type === 'CallExpression' &&
@@ -303,7 +439,9 @@ function renderTemplate(program, staticPrograms, options) {
                 for (const directive of directives) {
                     const name = directive.get('rawName')?.value;
                     if (!name) unsupported('Directive name is not static');
-                    output += directive.has('value') ? attr(name, expression(directive.get('value'))) : ` ${name}`;
+                    output += directive.has('value')
+                        ? attr(name, expressionSource(directive.get('value'), directive.get('expression')?.value))
+                        : ` ${name}`;
                 }
             } else if (key === 'model') {
                 const model = properties(value);
@@ -313,7 +451,7 @@ function renderTemplate(program, staticPrograms, options) {
                     if (isCall(part, '_n')) modifiers.add('number');
                 });
                 const suffix = [...modifiers].sort().map(item => `.${item}`).join('');
-                output += attr(`v-model${suffix}`, model.get('expression')?.value ?? expression(model.get('value')));
+                output += attr(`v-model${suffix}`, expressionSource(model.get('value'), model.get('expression')?.value));
             } else if (key === 'on' || key === 'nativeOn') {
                 for (const [name, handler] of properties(value)) {
                     const {event, modifiers} = eventModifiers(name, key === 'nativeOn');
@@ -339,11 +477,16 @@ function renderTemplate(program, staticPrograms, options) {
         return `<${tag.value}${output}>${children}</${tag.value}>`;
     }
 
-    function renderNodes(node, attributes = '') {
+    function renderNodes(node, attributes = '', grouped = false) {
         if (!node) return '';
         if (node.type === 'ArrayExpression') {
-            const children = node.elements.map(item => renderNodes(item)).join('');
-            return attributes ? `<template${attributes}>${children}</template>` : children;
+            let children = node.elements.map(item => renderNodes(item, '', true)).join('');
+            // Vue otherwise collapses a single direct v-for child to the list itself.
+            if (node.elements.length === 1 && isCall(node.elements[0], '_l') &&
+                !/^<(template|slot)(\s|>)/.test(children)) {
+                children = `<template>${children}</template>`;
+            }
+            return attributes || grouped ? `<template${attributes}>${children}</template>` : children;
         }
         if (node.type === 'ConditionalExpression') {
             let result = '';
@@ -371,15 +514,18 @@ function renderTemplate(program, staticPrograms, options) {
             staticOnStack.delete(index);
             return result;
         }
-        if (isEmpty(node) && !attributes) return '';
+        if (isEmpty(node) && !attributes) return '<!---->';
         if (isCall(node, '_l')) {
             const [source, iterator] = node.arguments;
             const callback = iterator.body.body;
             if (iterator.params.some(parameter => parameter.type !== 'Identifier') || callback.length !== 1 ||
                 callback[0].type !== 'ReturnStatement') unsupported('List has a dynamic callback body');
             const parameters = iterator.params.map(({name}) => name);
-            const names = parameters.length > 1 ? `(${parameters.join(', ')})` : parameters[0];
-            return renderNodes(callback[0].argument, attributes + attr('v-for', `${names} in ${expression(source)}`));
+            const aliases = recoverBindingNames(callback[0].argument, parameters);
+            const actual = parameters.map(name => aliases.get(name)?.name ?? name);
+            const names = actual.length > 1 ? `(${actual.join(', ')})` : actual[0];
+            const content = renderNodes(rewrite(callback[0].argument, aliases), attr('v-for', `${names} in ${expression(source)}`));
+            return attributes ? `<template${attributes}>${content}</template>` : content;
         }
         if (isCall(node, '_t') && node.arguments.length <= 3) {
             const [name, fallback, data] = node.arguments;
@@ -396,7 +542,7 @@ function renderTemplate(program, staticPrograms, options) {
 
 function createArguments(node) {
     const args = node.arguments;
-    const hasData = args[1]?.type === 'ObjectExpression';
+    const hasData = args[1]?.type === 'ObjectExpression' || isCall(args[1], '_b') || isCall(args[1], '_g');
     const data = hasData ? args[1] : {type: 'ObjectExpression', properties: []};
     const children = args[hasData ? 2 : 1];
     const normalizationType = args[hasData ? 3 : 2]?.value ?? 0;
@@ -431,8 +577,23 @@ function normalizeFunction(fn, bindings, depth) {
             Object.values(statement).forEach(declareLocals);
         }
     }
-    declareLocals(fn.body);
-    let body = fn.body.body;
+    const references = new Map();
+    visit(fn.body, node => {
+        if (node.type === 'Identifier') references.set(node.name, (references.get(node.name) ?? 0) + 1);
+    });
+    let body = fn.body.body.flatMap(statement =>
+        statement.type === 'VariableDeclaration' && statement.kind === 'var'
+            ? statement.declarations.map(declaration => {
+                const {id, init} = declaration;
+                if (!references.has('eval') && id.type === 'Identifier' && references.get(id.name) === 1 &&
+                    memberName(init) !== null && !init.computed &&
+                    fn.params.some(parameter => parameter.name === init.object.name)) {
+                    return {type: 'ExpressionStatement', expression: init};
+                }
+                return {...statement, declarations: [declaration]};
+            })
+            : [statement]);
+    declareLocals(body);
     const first = body[0];
     const firstBranch = singleStatement(first?.consequent);
     if (body.length === 2 && first.type === 'IfStatement' && !first.alternate &&
@@ -452,10 +613,19 @@ function signature(node, bindings = new Map(), depth = 0) {
     if (Array.isArray(node)) return node.map(item => signature(item, bindings, depth));
     const sig = item => signature(item, bindings, depth);
     if (node === h || node === vue) return ['Identifier', node.name];
+    if (isUndefined(node) || node.type === 'Identifier' && node.name === 'undefined' && !bindings.has('undefined')) {
+        return ['Undefined'];
+    }
     if (node.type === 'Identifier') return ['Identifier', bindings.get(node.name)?.name ?? node.name];
     if (node.type === 'Literal') return ['Literal', node.regex ?? node.value];
     if (node.type === 'UnaryExpression' && node.operator === '!' && node.argument.type === 'Literal') {
         return ['Literal', !node.argument.value];
+    }
+    if (node.type === 'UnaryExpression' && node.operator === '!' && node.argument.type === 'BinaryExpression') {
+        const inverse = {'===': '!==', '!==': '===', '==': '!=', '!=': '=='};
+        if (Object.hasOwn(inverse, node.argument.operator)) {
+            return sig({...node.argument, operator: inverse[node.argument.operator]});
+        }
     }
     if (node.type === 'MemberExpression') {
         const staticProperty = memberName(node);
@@ -465,14 +635,17 @@ function signature(node, bindings = new Map(), depth = 0) {
         const [tag, data, children, normalization] = createArguments(node);
         return ['CreateElement', sig(tag), sig(data), sig(children ?? null), normalization];
     }
+    if (isCall(node, '_e') && (node.arguments.length === 0 ||
+        node.arguments.length === 1 && node.arguments[0].value === '')) return ['EmptyVNode'];
     if (node.type === 'Property' && !node.computed && node.kind === 'init') {
         return ['Property', propertyName(node), sig(node.value)];
     }
     if (node.type === 'ConditionalExpression' && isEmpty(node.consequent) && !isEmpty(node.alternate)) {
         return sig({...node, test: unary(node.test), consequent: node.alternate, alternate: node.consequent});
     }
-    if (node.type === 'ConditionalExpression' && node.consequent.value === true && node.alternate.value === false) {
-        return sig(unary(unary(node.test)));
+    if (node.type === 'ConditionalExpression' && boolean(node.consequent) && boolean(node.alternate) &&
+        booleanValue(node.consequent) !== booleanValue(node.alternate)) {
+        return sig(booleanValue(node.consequent) ? unary(unary(node.test)) : unary(node.test));
     }
     if (node.type === 'IfStatement') {
         const consequent = singleStatement(node.consequent);
@@ -489,7 +662,8 @@ function signature(node, bindings = new Map(), depth = 0) {
         return normalizeFunction(node, bindings, depth);
     }
     if (node.type === 'BinaryExpression' && ['===', '!==', '==', '!='].includes(node.operator) &&
-        node.left.type === 'Literal' && node.right.type !== 'Literal') {
+        (node.left.type === 'Literal' || boolean(node.left)) &&
+        node.right.type !== 'Literal' && !boolean(node.right)) {
         return sig({...node, left: node.right, right: node.left});
     }
     return [node.type, Object.fromEntries(
@@ -498,20 +672,39 @@ function signature(node, bindings = new Map(), depth = 0) {
     )];
 }
 
+function slotHashNode(node) {
+    const [, context, forceUpdate, hash] = node.arguments ?? [];
+    if (memberName(node.callee) === '_u' && node.arguments.length === 4 && context?.value === null &&
+        boolean(forceUpdate) && !booleanValue(forceUpdate) && Number.isInteger(hash?.value)) return hash;
+    return null;
+}
+
+function scopedSlotHashes(node) {
+    const hashes = [];
+    visit(node, candidate => {
+        if (candidate.type !== 'CallExpression') return;
+        const hash = slotHashNode(candidate);
+        if (hash) hashes.push(hash);
+    });
+    return hashes;
+}
+
 function compileRestored(template, imports, options) {
-    const compiled = vueCompiler.compile(template, {preserveWhitespace: false});
+    const compiled = vueCompiler.compile(template, {preserveWhitespace: false, comments: true});
     if (compiled.errors.length) return {errors: compiled.errors};
-    const output = transpileTemplate(`var render = function(){${compiled.render}};
-        var staticRenderFns = [${compiled.staticRenderFns.map(source => `function(){${source}}`).join(',')}];`);
+    const parameters = options.functional ? '_h,_vm' : '';
+    const renderFunction = code => `function(${parameters}){${code}}`;
+    const output = transpileTemplate(`var render = ${renderFunction(compiled.render)};
+        var staticRenderFns = [${compiled.staticRenderFns.map(renderFunction).join(',')}];`,
+    {transforms: {stripWithFunctional: Boolean(options.functional)}});
     const [renderDecl, staticDecl] = parse(output, {ecmaVersion: 'latest'}).body;
     const render = renderDecl.declarations[0].init;
     const staticFns = staticDecl.declarations[0].init;
 
-    function restoreAssetRequire(node, source) {
-        if (!imports.size) return source;
-        if (!options.requireName) throw new Error('The restored asset imports need a webpack require binding');
+    function restoreBuildMetadata(node, source, slotHashes) {
+        if (imports.size && !options.requireName) throw new Error('The restored asset imports need a webpack require binding');
         const replacements = [];
-        visit(node, candidate => {
+        if (imports.size) visit(node, candidate => {
             if (candidate.type === 'Property' && !candidate.computed &&
                 propertyName(candidate) === 'src' && candidate.value.type === 'Literal' &&
                 imports.has(candidate.value.value)) {
@@ -523,53 +716,104 @@ function compileRestored(template, imports, options) {
                 });
             }
         });
+        if (slotHashes) {
+            const hashes = scopedSlotHashes(node);
+            if (hashes.length !== slotHashes.length) unsupported('Scoped slot hash count differs from baseline');
+            for (const [index, hash] of hashes.entries()) {
+                replacements.push({
+                    start: hash.start - node.start,
+                    end: hash.end - node.start,
+                    text: String(slotHashes[index])
+                });
+            }
+        }
         for (const {start, end, text} of replacements.sort((a, b) => b.start - a.start)) {
             source = source.slice(0, start) + text + source.slice(end);
         }
         return source;
     }
     return {
-        render: restoreAssetRequire(render, output.slice(render.start, render.end)),
-        staticRenderFns: restoreAssetRequire(staticFns, output.slice(staticFns.start, staticFns.end))
+        render: restoreBuildMetadata(render, output.slice(render.start, render.end), options.slotHashes?.render),
+        staticRenderFns: restoreBuildMetadata(staticFns, output.slice(staticFns.start, staticFns.end), options.slotHashes?.staticRenderFns)
     };
 }
 
-function compileTemplate(template, {assets = {}, requireName} = {}) {
-    const candidate = compileRestored(template, new Map(Object.entries(assets)), {requireName});
+function compileTemplate(template, {assets = {}, ...options} = {}) {
+    const candidate = compileRestored(template, new Map(Object.entries(assets)), options);
     if (candidate.errors?.length) throw new Error(candidate.errors.join('; '));
     return candidate;
 }
 
-function canonicalRender(render, staticRenderFns) {
+function canonicalRender(render, staticRenderFns, functional) {
     const staticFns = parseExpression(staticRenderFns);
     if (staticFns.type !== 'ArrayExpression') unsupported('Static render functions must be an array');
-    return [renderBody(parseExpression(render)), staticFns.elements.map(renderBody)];
+    return [renderBody(parseExpression(render), functional), staticFns.elements.map(fn => renderBody(fn, functional))];
 }
 
-function matchingRender(original, candidate) {
-    const [code, statics] = canonicalRender(candidate.render, candidate.staticRenderFns);
-    const comparable = ([root, staticRoots]) => JSON.stringify([signature(root), staticRoots.map(node => signature(node))]);
-    return comparable(original) === comparable([code, statics]);
+function firstDifference(original, candidate, path) {
+    if (Object.is(original, candidate)) return null;
+    if (!original || !candidate || typeof original !== 'object' || typeof candidate !== 'object' ||
+        Array.isArray(original) !== Array.isArray(candidate)) return path;
+    const keys = Object.keys(original);
+    if (keys.length !== Object.keys(candidate).length) return path;
+    for (const key of keys) {
+        const child = path + (Array.isArray(original) ? `[${key}]` : `.${key}`);
+        if (!Object.hasOwn(candidate, key)) return child;
+        const difference = firstDifference(original[key], candidate[key], child);
+        if (difference) return difference;
+    }
+    return null;
+}
+
+function renderDifference(original, candidate, functional) {
+    const signatures = ([root, staticRoots]) => ({
+        render: signature(root), staticRenderFns: staticRoots.map(node => signature(node))
+    });
+    const originalSignatures = signatures(original);
+    const candidateSignatures = signatures(canonicalRender(candidate.render, candidate.staticRenderFns, functional));
+    return firstDifference(originalSignatures, candidateSignatures, 'component');
 }
 
 function restoreTemplate({render, staticRenderFns = '[]', ...options}) {
     try {
-        const original = canonicalRender(render, staticRenderFns);
+        const original = canonicalRender(render, staticRenderFns, options.functional);
         const recovered = renderTemplate(...original, options);
+        // Vue hashes the code it generated for conditional slots, so formatting and minification
+        // obscure the original key even when the slot structure can be restored.
+        const slotHashes = {
+            render: scopedSlotHashes(original[0]).map(node => node.value),
+            staticRenderFns: original[1].flatMap(node => scopedSlotHashes(node).map(hash => hash.value))
+        };
+        const hasHashes = slotHashes.render.length || slotHashes.staticRenderFns.length;
+        let reason;
         for (const template of new Set([formatTemplate(recovered.template), recovered.template])) {
-            const candidate = compileRestored(template, recovered.imports, options);
-            if (!candidate.errors?.length && matchingRender(original, candidate)) {
-                return {...candidate, template, reason: null, assets: Object.fromEntries(recovered.imports)};
+            try {
+                const candidate = compileRestored(template, recovered.imports, {
+                    ...options, slotHashes: hasHashes ? slotHashes : undefined
+                });
+                if (candidate.errors?.length) {
+                    reason = 'Vue compiler rejected template: ' + candidate.errors[0];
+                    continue;
+                }
+                const difference = renderDifference(original, candidate, options.functional);
+                if (!difference) {
+                    return {...candidate, template, reason: null, assets: Object.fromEntries(recovered.imports),
+                        ...(hasHashes ? {slotHashes} : {})};
+                }
+                reason = 'Recompiled render differs from baseline at ' + difference;
+            } catch (error) {
+                if (!(error instanceof UnsupportedRender)) throw error;
+                reason = error.message;
             }
         }
-        unsupported('Recompiled render differs from baseline');
+        unsupported(reason);
     } catch (error) {
         if (!(error instanceof UnsupportedRender)) throw error;
         return {render, staticRenderFns, template: null, reason: error.message};
     }
 }
 
-function findRenderPairs(factorySource) {
+function findRenderPairs(factorySource, exported) {
     const fn = parseExpression(factorySource);
     const declarations = new Map();
     for (const statement of fn.body.body) {
@@ -581,6 +825,25 @@ function findRenderPairs(factorySource) {
     const lastExpression = node => node.type === 'SequenceExpression' ? node.expressions.at(-1) : node;
     const resolve = node => lastExpression(node.type === 'Identifier' ? declarations.get(node.name) ?? node : node);
     const range = node => [node.start - 1, node.end - 1]; // parseExpression wraps the factory in parentheses.
+    const requireName = fn.params[2]?.name;
+    if (exported) {
+        const getters = new Map();
+        visit(fn.body, node => {
+            if (node.type !== 'CallExpression' || memberName(node.callee) !== 'd' ||
+                node.callee.object.name !== requireName || node.arguments.length !== 3) return;
+            const [target, name, getter] = node.arguments;
+            const [statement] = getter.body?.body ?? [];
+            if (target.name === fn.params[1]?.name && name.type === 'Literal' && statement?.type === 'ReturnStatement') {
+                getters.set(name.value, resolve(statement.argument));
+            }
+        });
+        const render = getters.get(exported.renderExport);
+        const statics = getters.get(exported.staticExport);
+        return render?.type === 'FunctionExpression' && statics?.type === 'ArrayExpression'
+            ? [{renderRange: range(render), staticRange: range(statics), scopeId: exported.scopeId, requireName,
+                ...(exported.functional ? {functional: true} : {})}]
+            : [];
+    }
     const pairs = [];
     visit(fn.body, node => {
         if (node.type !== 'CallExpression' || node.arguments.length !== 7) return;
@@ -594,7 +857,8 @@ function findRenderPairs(factorySource) {
             renderRange: range(renderNode),
             staticRange: range(staticNode),
             scopeId: scopeId.value,
-            requireName: fn.params[2]?.name
+            requireName,
+            ...(booleanValue(functional) ? {functional: true} : {})
         });
     });
     return pairs.sort((a, b) => a.renderRange[0] - b.renderRange[0]);

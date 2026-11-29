@@ -4,27 +4,21 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const {admin, candidate, chunkFile, chunkHashes, entryFile, index, readScript, runtimeFile, runtime} =
+    require('./support/admin-assets.cjs');
 
-const root = path.resolve(__dirname, '../..');
-const admin = process.env.ZJMF_ADMIN_FRONTEND_DIR || path.join(root, 'public/admin');
 const js = path.join(admin, 'js');
-const index = fs.readFileSync(path.join(admin, 'index.html'), 'utf8');
-const runtimeFile = index.match(/\bjs\/(app~5a11b65b\.[0-9a-f]{8}\.js)/)?.[1];
-assert.ok(runtimeFile, 'the HTML loads the application runtime');
-const runtime = fs.readFileSync(path.join(js, runtimeFile), 'utf8');
 const chunkNames = ['RevenueRanking~f71cff67', 'AnnualStatistics~31ecd969'];
-const hashes = Object.fromEntries(chunkNames.map(name => [name,
-    [...runtime.matchAll(new RegExp('"' + name + '":"([a-f0-9]{8})"', 'g'))].map(match => match[1])]));
 const originals = ['RevenueRanking~f71cff67.c6c67255.js', 'AnnualStatistics~31ecd969.43761d4b.js'];
-const chunks = process.env.STATISTICS_TEST_ORIGINAL ? originals : chunkNames.map(name => `${name}.${hashes[name][0]}.js`);
+const chunks = process.env.STATISTICS_TEST_ORIGINAL ? originals : chunkNames.map(chunkFile);
 const modules = Object.create(null), cache = Object.create(null);
 let current;
 const browser = {zjmf_cw_lang: {}, addEventListener() {}, removeEventListener() {},
     webpackJsonp: {push(chunk) { Object.assign(modules, chunk[1]); }}};
 const sandbox = vm.createContext({window: browser,
     document: {getElementById: () => current.chartNode}, Promise, console});
-for (const file of ['vendors~app~b9cf3951.daac1ffc.js', 'vendors~app~253ae210.731e5409.js', ...chunks]) {
-    vm.runInContext(fs.readFileSync(path.join(js, file), 'utf8'), sandbox, {filename: file});
+for (const file of [entryFile('vendors~app~b9cf3951'), entryFile('vendors~app~253ae210'), ...chunks]) {
+    vm.runInContext(readScript(file), sandbox, {filename: file});
 }
 function requireModule(id) {
     if (id === 'a27e') return {a(request) {
@@ -239,18 +233,19 @@ test('annual resize is safe before initialization and still resizes a ready char
 });
 
 test('published chunk hashes, CSS and the complete runtime cache key agree', () => {
-    const candidate = process.env.ZJMF_ADMIN_FRONTEND_DIR && JSON.parse(
+    const manifest = candidate && JSON.parse(
         fs.readFileSync(path.join(admin, 'admin-build.json'), 'utf8')
     );
     for (const [position, name] of chunkNames.entries()) {
-        assert.equal(hashes[name].length, 2);
+        const hashes = chunkHashes(name);
+        assert.equal(hashes.length, 2);
         const css = `css/${name}.${position ? 'de69c496' : '31d6cfe0'}.css`;
-        const expectedCss = candidate?.rebuilt[css] ?? css;
-        assert.equal(`css/${name}.${hashes[name][1]}.css`, expectedCss);
+        const expectedCss = manifest?.rebuilt[css] ?? css;
+        assert.equal(`css/${name}.${hashes[1]}.css`, expectedCss);
         if (position) assert.ok(fs.existsSync(path.join(admin, expectedCss)));
         if (!candidate) assert.ok(fs.existsSync(path.join(js, originals[position])));
-        const source = fs.readFileSync(path.join(js, `${name}.${hashes[name][0]}.js`));
-        assert.equal(crypto.createHash('sha256').update(source).digest('hex').slice(0, 8), hashes[name][0]);
+        const source = fs.readFileSync(path.join(js, chunkFile(name)));
+        assert.equal(crypto.createHash('sha256').update(source).digest('hex').slice(0, 8), hashes[0]);
     }
     const runtimeHash = crypto.createHash('sha256').update(runtime).digest('hex').slice(0, 8);
     assert.ok(index.includes(`js/${runtimeFile}?v=${runtimeHash}`));

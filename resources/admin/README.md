@@ -1,8 +1,8 @@
-# 后台源码还原 F1
+# 后台源码还原 F2
 
-输入基线为 `laravel13-baseline-2026-11-29`，对应提交 `2012eacff48761c8a702f2ada13a3c1bd76e5d4a`。F1 复编入口、全局注册、App、Router、Store、HTTP、polyfill、登录、主布局、年报和权限树的 14 个 factory。候选沿用基线的 Webpack JSONP 运行时、依赖 ID、厂商代码及其余路由。产物写入独立目录，供 F2 继续逐页还原。
+冻结输入为 `laravel13-baseline-2026-11-29`，对应提交 `2012eacff48761c8a702f2ada13a3c1bd76e5d4a`。F2 将所有应用 factory 与有效 CSS 纳入源码和生产构建，保留原有 229 条路由、Webpack 注册次序、异步分包边界及 vendor 运行时依赖。候选构建用于隔离验证，发布接管留到 F3。
 
-## 安装与运行
+## 从标签复现
 
 ```bash
 export PATH="/www/server/nodejs/v24.16.0/bin:$PATH"
@@ -11,28 +11,43 @@ node --version
 "$admin_npm" --version
 "$admin_npm" --prefix resources/admin ci --registry=https://registry.npmjs.org --no-audit --no-fund
 
-admin_f1_work=$(mktemp -d)
-"$admin_npm" --prefix resources/admin run unpack -- --output "$admin_f1_work/inventory"
-"$admin_npm" --prefix resources/admin run restore -- --output "$admin_f1_work/source"
-diff -r resources/admin/src "$admin_f1_work/source"
-"$admin_npm" --prefix resources/admin run build -- --output "$admin_f1_work/candidate"
+admin_f2_work=$(mktemp -d)
+chmod 0755 "$admin_f2_work"
+"$admin_npm" --prefix resources/admin run unpack -- --output "$admin_f2_work/inventory"
+"$admin_npm" --prefix resources/admin run restore -- --output "$admin_f2_work/source"
+diff -r resources/admin/src "$admin_f2_work/source"
+"$admin_npm" --prefix resources/admin run build -- \
+  --restored-source "$admin_f2_work/source" --output "$admin_f2_work/candidate"
 "$admin_npm" --prefix resources/admin test
+```
+
+`unpack` 生成完整模块图和路由表，`--factories` 可额外导出所有 factory。三个命令默认通过 `git archive` 读取标签，也支持 `--source /absolute/path/to/frozen/admin`。`build` 默认读仓库内的 `src/`，传入 `--restored-source` 可直接用本次还原结果。npm 子命令的工作目录为 `resources/admin/`，因此示例使用绝对输出路径。
+
+生成的源码和候选目录对 Web 用户可读。通过 `mktemp` 创建外层目录时，示例显式开放其遍历权限。候选部署边界、内容哈希和产出统计记录在 `admin-build.json`。
+
+## 源码定位
+
+- `src/restore-manifest.json` 记录每条路由的源码、懒加载 chunk、factory 位置与 SHA256，也记录样式与组件 scope 的配对。`src/coverage.md` 列出模板校验结果及逐条回退原因。
+- `src/views/` 按路由页面命名。商品详情沿用分包里的三部分，`CustomerProductInnerpage.entry.js` 装配组件，`CustomerProductInnerpage.vue` 持有 render 或模板，`CustomerProductInnerpage.script.js` 持有业务逻辑。主路由、布局、编辑器和已打补丁的页面有固定名称。
+- `src/components/` 存放未直接映射到路由的组件。一个 factory 内的子模板通过带索引的 `legacy-template` 块重新编回原位置。`src/factories/` 按 chunk 存放公用逻辑、资源引用与编译形成的模块边界，键为 `注册序号:模块ID`。
+- 单一组件独占的样式随组件保存。共享、跨文件和全局样式在 `src/styles/` 按原加载顺序编译。`data-scope` 记录原作用域 ID。无法逆推出唯一选择器的合并规则以 `data-compiled` 片段保留。
+- 已验证的模板使用 Vue 和模板编译器同版 `2.6.11`，经 render 与 staticRenderFns 结构往返检测后参与构建。回退的组件保留可读 render 及来源说明。冻结 vendor 字节与独立编辑器静态资源随候选输出。
+
+## 验收
+
+Node 专项从标签重新还原和构建，对照路由、分包注册、依赖边、CSS 字节及本地资源引用，并用候选运行现有前端回归。可单独用以下命令验证同一个候选。
+
+```bash
+(
+  set -e
+  for admin_frontend_test in tests/Frontend/*.cjs; do
+    ZJMF_ADMIN_FRONTEND_DIR="$admin_f2_work/candidate" node "$admin_frontend_test"
+  done
+)
 
 "$admin_npm" --prefix resources/admin exec -- playwright install chromium
 "$admin_npm" --prefix resources/admin run test:browser -- \
-  --baseline "$PWD/public/admin" --candidate "$admin_f1_work/candidate"
+  --baseline "$PWD/public/admin" --candidate "$admin_f2_work/candidate"
 ```
 
-命令使用 Node `24.16.0` 与 npm `12.2.1`。仓库锁定 Vue 和 SFC 编译器的相同版本 `2.6.11`，并记录已确认的后台依赖。F1 随候选保留冻结产物中的依赖字节，历史 polyfill 副本及版本未能唯一识别的包也随各自运行时加载。
-
-`unpack` 输出模块清单 JSON 和静态路由表。通过 `--factories` 可同时导出可读 factory。三个构建工具默认用 `git archive` 读取冻结标签。需要从导出的资产输入时，使用 `--source /absolute/path/to/public/admin`。npm 子命令从 `resources/admin` 运行，建议使用绝对输出路径。浏览器测试使用临时 loopback 服务与响应夹具，支持通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定已有 Chromium。
-
-## 还原与验证
-
-- `src/restore-manifest.json` 记录来源模块 ID、路径、SHA256 和 Vue scope ID。`src/index.html` 保留同步语言预加载。由 Store 旁路导出的 observable 和请求层的 `window.global || "."` 带入复编。`config.js` 在候选继续作为可供部署注入的独立文件。
-- `tools/vue-restore.cjs` 将 render AST 转译为 Vue 2 模板，再以固定编译器比较重新生成的 render 和 staticRenderFns 的结构。已验证的模板参与候选复编。登录验证码和主布局侧栏使用 `legacy-template` 块，将已恢复的子模板编回其原 factory。主布局顶部子组件保留可读 render 与来源说明，其编译结果尚无法通过结构对照。
-- 年报与权限树的 scoped 样式来自原产物的 selector AST。构建以原作用域 ID 编译，Node 测试核对产物 CSS 字节。登录和主布局仍复用原样式文件。
-- `tools/build.cjs` 将已恢复源码编译回原注册位置，给重新生成的 JS/CSS 写内容哈希，并重写 HTML 和运行时映射。权限树 helper 在空 chunk ID 注册中先于组件加载。受保护资源从标签复制到候选，候选的 `admin-build.json` 记录变更路径。
-- Node 测试从标签重新解包、恢复并构建，核对源码、路由、资源与权限树注册。现有统计和权限套件可通过 `ZJMF_ADMIN_FRONTEND_DIR` 验证实际候选。浏览器对照验证登录、布局、年报和权限树的交互、计算样式与动态资源加载。
-
-`public/admin/` 是现行发布目录。F1 验收使用临时候选目录，发布接管留到后续阶段。
+Playwright 使用隔离 loopback 响应夹具。可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定已有 Chromium。
