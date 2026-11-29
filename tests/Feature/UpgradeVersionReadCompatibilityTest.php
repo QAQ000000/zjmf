@@ -10,11 +10,12 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
+/**
+ * 远程更新检查已取消：版本信息改由本地 configuration.update_last_version 提供，
+ * 不再访问官方发布服务器，也不再读取远程更新说明。
+ */
 class UpgradeVersionReadCompatibilityTest extends TestCase
 {
-    private const RELEASE_SERVER = 'https://license.soft13.idcsmart.com/upgrade';
-    private const CHANGELOG_SERVER = 'https://updates.example.test/upgrade';
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -47,89 +48,43 @@ class UpgradeVersionReadCompatibilityTest extends TestCase
         DB::table('configuration')->insert(['setting' => 'update_last_version', 'value' => '3.5.6']);
     }
 
-    public function test_stable_feed_skips_malformed_and_unavailable_beta_entries(): void
+    public function test_history_version_reports_the_local_version_without_remote_requests(): void
     {
-        $lines = [
-            'date,3.5.6,stable,unused.zip',
-            'date,3.5.7,stable,unused.zip',
-            'not a version entry',
-            'date,3.5.8,beta_test,unused.zip',
-        ];
-        Http::fake([self::RELEASE_SERVER . '/stable/upgrade.php' => Http::response(implode("\n", $lines) . "\n")]);
-
         $upgrade = new UpgradeSystem();
-        $this->assertSame(['last' => '3.5.7', 'all_version' => $lines], $upgrade->getHistoryVersion());
-        $this->getJson('/admin/system/lastversion')->assertOk()->assertJsonPath('status', 200)
-            ->assertJsonPath('data.last_version', '3.5.7')
+
+        $this->assertSame(['last' => '3.5.6', 'all_version' => ['3.5.6']], $upgrade->getHistoryVersion());
+        $this->assertSame('3.5.6', $upgrade->getLastVersion());
+        Http::assertNothingSent();
+    }
+
+    public function test_admin_lastversion_endpoint_reports_no_available_update(): void
+    {
+        $this->getJson('/admin/system/lastversion')->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('data.last_version', '3.5.6')
             ->assertJsonPath('data.last_version_check', '')
-            ->assertJsonPath('data.license_type', 'error');
-        Http::assertSentCount(2);
+            ->assertJsonPath('data.license_type', 1);
+
+        Http::assertNothingSent();
     }
 
-    public function test_beta_feed_requires_the_existing_test_license_for_beta_test_entries(): void
+    public function test_update_content_is_empty_because_remote_changelog_is_gone(): void
     {
-        DB::table('configuration')->insert(['setting' => 'system_version_type', 'value' => 'beta']);
-        Http::fake([
-            self::RELEASE_SERVER . '/beta/upgrade.php' => Http::response("date,3.5.7,beta\r\ndate,3.5.8,beta_test\r\n"),
-        ]);
-
-        $upgrade = new UpgradeSystem();
-        $this->assertSame('3.5.7', $upgrade->getLastVersion());
-
-        DB::table('configuration')->insert(['setting' => 'custom_system_license', 'value' => 'beta_test']);
-        $this->assertSame('3.5.8', $upgrade->getLastVersion());
-        DB::table('configuration')->where('setting', 'custom_system_license')->delete();
-        DB::table('configuration')->insert(['setting' => 'system_license', 'value' => '7563DA6198C41976A46F4F57D836C0BE']);
-        $this->assertSame('3.5.8', $upgrade->getLastVersion());
-        Http::assertSentCount(3);
-    }
-
-    public function test_feed_failures_keep_the_admin_response_shape_and_skip_changelog_fetches(): void
-    {
-        $feed = self::RELEASE_SERVER . '/stable/upgrade.php';
-        Http::fake([
-            $feed => Http::sequence()->pushFailedConnection()->pushStatus(503)->push('')->push(
-                "malformed\ndate,3.5.8,beta_test,unused.zip\n"
-            ),
-        ]);
-
-        $this->getJson('/admin/system/lastversion')->assertOk()->assertJsonPath('status', 200)
-            ->assertJsonPath('data.last_version', '未检测到最新版本')
-            ->assertJsonPath('data.last_version_check', 'no_response');
-        $this->getJson('/admin/system/updatecontent')->assertOk()->assertJsonPath('status', 200)
+        $this->getJson('/admin/system/updatecontent')->assertOk()
+            ->assertJsonPath('status', 200)
             ->assertJsonPath('data', '');
 
-        $upgrade = new UpgradeSystem();
-        $this->assertSame(['status' => 400, 'msg' => '版本升级记录错误'], $upgrade->getLastVersion());
-        $this->assertSame(['status' => 400, 'msg' => '版本升级记录错误'], $upgrade->getHistoryVersion());
+        $this->assertNull((new UpgradeSystem())->getVersionContent('3.5.6'));
+        Http::assertNothingSent();
     }
 
-    public function test_changelog_keeps_latest_first_and_skips_unavailable_older_fragments(): void
-    {
-        Http::fake([
-            self::RELEASE_SERVER . '/stable/upgrade.php' => Http::response('date,3.5.8,stable,unused.zip'),
-            self::CHANGELOG_SERVER . '/3.5.8.php' => Http::response('<p>最新更新</p>'),
-            self::CHANGELOG_SERVER . '/3.5.7.php' => Http::response(status: 404),
-            self::CHANGELOG_SERVER . '/3.5.6.php' => Http::response('<p>旧版本更新</p>'),
-        ]);
-
-        $this->getJson('/admin/system/updatecontent')->assertOk()->assertJsonPath('status', 200)
-            ->assertJsonPath('data', '<p>最新更新</p><h1>历史更新</h1><p>旧版本更新</p>');
-        $this->assertSame([
-            self::RELEASE_SERVER . '/stable/upgrade.php',
-            self::CHANGELOG_SERVER . '/3.5.8.php',
-            self::CHANGELOG_SERVER . '/3.5.7.php',
-            self::CHANGELOG_SERVER . '/3.5.6.php',
-        ], Http::recorded()->map(fn (array $pair) => $pair[0]->url())->all());
-    }
-
-    public function test_missing_current_version_returns_an_empty_changelog(): void
+    public function test_missing_local_version_reports_a_records_error(): void
     {
         DB::table('configuration')->where('setting', 'update_last_version')->delete();
-        Http::fake([self::RELEASE_SERVER . '/stable/upgrade.php' => Http::response('date,3.5.8,stable,unused.zip')]);
 
-        $this->getJson('/admin/system/updatecontent')->assertOk()->assertJsonPath('status', 200)
-            ->assertJsonPath('data', '');
-        Http::assertSentCount(1);
+        $upgrade = new UpgradeSystem();
+        $this->assertSame(['status' => 400, 'msg' => '版本升级记录错误'], $upgrade->getHistoryVersion());
+        $this->assertSame(['status' => 400, 'msg' => '版本升级记录错误'], $upgrade->getLastVersion());
+        Http::assertNothingSent();
     }
 }

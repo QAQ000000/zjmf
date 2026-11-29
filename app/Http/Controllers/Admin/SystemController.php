@@ -129,21 +129,9 @@ class SystemController extends AdminBaseController
 	 */
 	public function getLastVersion()
 	{
-		$zjmf_authorize = configuration("zjmf_authorize");
-		if (empty($zjmf_authorize)) {
-			$getEdition = "error";
-		} else {
-			$_strcode = _strcode($zjmf_authorize, "DECODE", "zjmf_key_strcode");
-			$_strcode = explode("|zjmf|", $_strcode);
-			$authkey = "-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDg6DKmQVwkQCzKcFYb0BBW7N2f\nI7DqL4MaiT6vibgEzH3EUFuBCRg3cXqCplJlk13PPbKMWMYsrc5cz7+k08kgTpD4\ntevlKOMNhYeXNk5ftZ0b6MAR0u5tiyEiATAjRwTpVmhOHOOh32MMBkf+NNWrZA/n\nzcLRV8GU7+LcJ8AH/QIDAQAB\n-----END PUBLIC KEY-----";
-			$pu_key = openssl_pkey_get_public($authkey);
-			foreach ($_strcode as $v) {
-				openssl_public_decrypt(base64_decode($v), $de, $pu_key);
-				$de_str .= $de;
-			}
-			$auth = json_decode($de_str, true);
-			$getEdition = intval($auth["edition"]);
-		}
+		// 授权检查已禁用：始终视为专业版，不再解析授权串
+		$getEdition = 1;
+		// 远程更新检查已取消：getLastVersion() 现在返回本地版本号
 		$upgrade_system_logic = new \app\common\logic\UpgradeSystem();
 		$last_version = $upgrade_system_logic->getLastVersion();
 		$last_version_check = "";
@@ -282,8 +270,7 @@ hr {width: 600px; background-color: #cccccc; border: 0px; height: 1px; color: #0
 		if (!in_array($version, ["stable", "beta"])) {
 			$version = "stable";
 		}
-		$system_license = configuration("system_license");
-		postRequest($this->auth_url . "/app/api/toggle_version", ["license" => $system_license, "type" => $version, "token" => config("auth_token")]);
+		// 远程更新检查已取消：不再通知官方授权服务器切换发布通道，仅保存本地设置
 		updateConfiguration("system_version_type", $version);
 		return jsonrule(["status" => 200, "msg" => "版本切换成功"]);
 	}
