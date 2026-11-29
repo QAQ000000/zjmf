@@ -231,26 +231,39 @@ function readEntry(source, value) {
     return {html, build};
 }
 
-function writeEntry(target, {html, build}) {
-    if (build) {
-        atomicWrite(destination(target, buildFile), build);
-    } else {
-        fs.rmSync(destination(target, buildFile), {force: true});
-    }
-    atomicWrite(destination(target, entryFile), html);
+function writeEntryFile(filename, content) {
+    if (content === null) fs.rmSync(filename, {force: true});
+    else atomicWrite(filename, content);
 }
 
 async function switchEntry(source, target, before, after, verify) {
     const previous = readEntry(target, before);
     const next = readEntry(source, after);
+    const entryFiles = [
+        [buildFile, 'build', before.manifestSha256],
+        [entryFile, 'html', before.entrySha256],
+    ];
     try {
-        writeEntry(target, next);
+        for (const [file, key] of entryFiles) {
+            writeEntryFile(destination(target, file), next[key]);
+        }
         await verify();
     } catch (error) {
-        try {
-            writeEntry(target, previous);
-        } catch (recoveryError) {
-            throw new AggregateError([error, recoveryError], 'Failed to switch and recover the admin entry');
+        const recoveryErrors = [];
+        // Restore the browser entry first and check each file after a partial switch.
+        for (const [file, key, digest] of entryFiles.toReversed()) {
+            try {
+                const filename = destination(target, file);
+                if (digestIfPresent(filename) !== digest) {
+                    writeEntryFile(filename, previous[key]);
+                }
+                checkDigests(target, {[file]: digest});
+            } catch (recoveryError) {
+                recoveryErrors.push(recoveryError);
+            }
+        }
+        if (recoveryErrors.length) {
+            throw new AggregateError([error, ...recoveryErrors], 'Failed to switch and recover the admin entry');
         }
         throw error;
     }
@@ -345,7 +358,15 @@ async function rollback({target: output = defaultTarget, release: location, webU
     const target = directory(output);
     return withLock(target, async () => {
         const {release, state} = currentRelease(target, location);
-        assertEntry(target, state.after);
+        const current = {};
+        // A failed switch can leave one file from each version in this snapshot.
+        for (const [file, key] of [[entryFile, 'entrySha256'], [buildFile, 'manifestSha256']]) {
+            const digest = digestIfPresent(destination(target, file));
+            if (digest !== state.before[key] && digest !== state.after[key]) {
+                throw new Error('Asset SHA256 mismatch: ' + file);
+            }
+            current[key] = digest;
+        }
         const previous = directory(path.join(release, 'previous'));
         const excluded = releaseAssets(state);
         const preserved = protectedFiles(target, excluded);
@@ -353,7 +374,7 @@ async function rollback({target: output = defaultTarget, release: location, webU
         installAssets(previous, target, previousAssets);
         verifyReadable(target, [...Object.keys(previousAssets), ...state.before.protected, ...state.before.references], webUser);
         await verifyHttp(url, {...state.before.assets, ...snapshot(target, state.before.references)});
-        await switchEntry(previous, target, state.after, state.before, async () => {
+        await switchEntry(previous, target, current, state.before, async () => {
             await verifyVersion(target, state.before, webUser, url);
             verifyProtected(target, excluded, preserved);
         });

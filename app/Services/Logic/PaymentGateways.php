@@ -4,7 +4,7 @@ namespace App\Services\Logic;
 
 class PaymentGateways extends \think\Model
 {
-	protected $table = "shd_payment_gateways";
+	protected $table = "payment_gateways";
 	public function getActiveGatewayArr()
 	{
 		$gatewayArr = $this->getSetting();

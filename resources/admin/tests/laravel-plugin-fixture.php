@@ -11,9 +11,11 @@ use App\Services\Http\LegacyHttpClient;
 $fixture = $argv[1] ?? '';
 $uri = $argv[2] ?? '';
 $role = $argv[3] ?? '';
+$prefix = getenv('ADMIN_PATH') ?: 'admin';
 $authenticated = in_array($role, ['admin', 'restricted'], true);
-if (PHP_SAPI !== 'cli' || !is_dir($fixture) ||
-    !in_array(parse_url($uri, PHP_URL_PATH), ['/admin/plugins', '/admin/pl_index/addons', '/admin/common'], true)) {
+$routes = array_map(static fn (string $route): string => '/'.$prefix.'/'.$route,
+    ['plugins', 'pl_index/addons', 'common', 'community/configLang', 'community/clientConfigLang']);
+if (PHP_SAPI !== 'cli' || !is_dir($fixture) || !in_array(parse_url($uri, PHP_URL_PATH), $routes, true)) {
     exit(2);
 }
 
@@ -58,8 +60,6 @@ config([
     'database.connections.sqlite.url' => null,
     'database.connections.sqlite.database' => ':memory:',
     'database.connections.sqlite.prefix' => 'shd_',
-    'database.admin_application' => 'admin',
-    'zjmf.admin_prefix' => 'admin',
     'session.driver' => 'array',
     'cache.default' => 'array',
     'logging.default' => 'stderr',

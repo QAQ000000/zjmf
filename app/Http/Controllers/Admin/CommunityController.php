@@ -6,8 +6,10 @@ class CommunityController
 {
 	public function systemLangConfig()
 	{
-		$domain = config("database.admin_application") ?? "admin";
-		$opendir = CMF_ROOT . "/public/{$domain}/lang/";
+		$opendir = public_path(adminAddress() . "/lang/");
+		if (!is_dir($opendir)) {
+			$opendir = public_path("admin/lang/");
+		}
 		$country_img_dir = configuration("domain") . "/upload/common/country/";
 		$display_config = [];
 		if (is_dir($opendir)) {

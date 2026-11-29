@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\DatabaseBackupFtp;
+use App\Services\Logic\ScheduledDatabaseBackup;
+use Illuminate\Support\Facades\DB;
+
 /**
  * @title 后台设置
  * @description 接口说明
@@ -336,17 +340,14 @@ class SetController extends AdminBaseController
 	 * @return ftp_backup_username:用户名
 	 * @return ftp_backup_password:密码
 	 * @return ftp_backup_destination:远程FTP备份路径
-	 * @return ftp_secure_mode:SFTP模式
+	 * @return ftp_secure_mode:FTPS模式
 	 * @return ftp_passive_mode:FTP被动模式
 	 * 
 	 */
 	public function databaseBackups()
 	{
-		$keys = ["daily_email_backup_status", "daily_email_backup", "daily_ftp_backup_status", "ftp_backup_hostname", "ftp_backup_port", "ftp_backup_username\n            ", "ftp_backup_password", "ftp_backup_destination", "ftp_secure_mode", "ftp_passive_mode"];
-		$config_data = getConfig($keys);
-		if ($config_data["ftp_backup_password"]) {
-			$config_data["ftp_backup_password"] = str_pad("", strlen(cmf_decrypt($config_data["ftp_backup_password"])), "*");
-		}
+		$config_data = getConfig(ScheduledDatabaseBackup::SETTINGS) + array_fill_keys(ScheduledDatabaseBackup::SETTINGS, "");
+		$config_data["ftp_backup_password"] = str_repeat("*", strlen(cmf_decrypt($config_data["ftp_backup_password"])));
 		$returndata = [];
 		$returndata["config_data"] = $config_data;
 		return jsonrule(["status" => 200, "data" => $returndata]);
@@ -362,56 +363,44 @@ class SetController extends AdminBaseController
 	 * @param .name:ftp_backup_username type:string require:1 default: other: desc:用户名
 	 * @param .name:ftp_backup_password type:string require:1 default: other: desc:密码
 	 * @param .name:ftp_backup_destination type:string require:1 default: other: desc:远程FTP备份路径
-	 * @param .name:ftp_secure_mode type:int require: default: other: desc:SFTP模式1,0（与ftp_passive_mode 有一个至少一个勾选）
+	 * @param .name:ftp_secure_mode type:int require: default: other: desc:FTPS模式1,0（与ftp_passive_mode 有一个至少一个勾选）
 	 * @param .name:ftp_passive_mode type:int require: default: other: desc:FTP被动模式
 	 * @param .name:type type:string require:1 default: other: desc:类型(test:测试链接，save:保存)
 	 */
 	public function backupDatabaseFtp(\think\Request $request)
 	{
 		$param = $request->param();
-		$rule = ["ftp_backup_hostname" => "require", "ftp_backup_port" => "require|number", "ftp_backup_username" => "require", "ftp_backup_password" => "require", "ftp_backup_destination" => "require", "ftp_secure_mode" => "in:0,1", "ftp_passive_mode" => "in:0,1", "type" => "in:test,save"];
+		$rule = ["ftp_backup_hostname" => "require|string", "ftp_backup_port" => "require|integer|between:1,65535", "ftp_backup_username" => "require|string", "ftp_backup_password" => "require|string", "ftp_backup_destination" => "require|string", "ftp_secure_mode" => "in:0,1", "ftp_passive_mode" => "in:0,1", "type" => "require|in:test,save"];
 		$msg = ["ftp_backup_hostname.require" => "FTP主机名不能为空", "ftp_backup_port.require" => "FTP端口号不能为空", "ftp_backup_port.number" => "FTP端口号必须为数字", "ftp_backup_username.require" => "FTP用户名不能为空", "ftp_backup_password.require" => "FTP密码不能为空", "ftp_backup_destination.require" => "FTP路径不能为空"];
 		$validate = new \think\Validate($rule, $msg);
 		$result = $validate->check($param);
 		if (!$result) {
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
-		$password = $param["ftp_backup_password"];
-		if (str_pad("", strlen($password), "*") == $password) {
-			$password = getConfig("ftp_backup_password");
-			$password = cmf_decrypt($password);
+		$password = (string) $param["ftp_backup_password"];
+		if (preg_match('/^\*+$/D', $password)) {
+			$password = cmf_decrypt((string) configuration("ftp_backup_password"));
 		}
-		if ($param["ftp_secure_mode"]) {
-			$ftp_resource = ftp_ssl_connect($param["ftp_backup_hostname"], $param["ftp_backup_port"], 5);
-		} elseif ($param["ftp_passive_mode"]) {
-			$ftp_resource = ftp_connect($param["ftp_backup_hostname"], $param["ftp_backup_port"], 5);
-		} else {
-			return jsonrule(["status" => 406, "msg" => "请选择连接模式"]);
+		$options = [
+			"ftp_backup_hostname" => trim($param["ftp_backup_hostname"]), "ftp_backup_port" => $param["ftp_backup_port"],
+			"ftp_backup_username" => $param["ftp_backup_username"], "ftp_backup_destination" => $param["ftp_backup_destination"],
+			"ftp_secure_mode" => $param["ftp_secure_mode"] ?? 0, "ftp_passive_mode" => $param["ftp_passive_mode"] ?? 0,
+		];
+		try {
+			app(DatabaseBackupFtp::class)->probe($options, $password);
+		} catch (\RuntimeException $error) {
+			return jsonrule(["status" => 406, "msg" => $error->getMessage()]);
 		}
-		if (!$ftp_resource) {
-			return jsonrule(["status" => 406, "msg" => "FTP服务器连接失败"]);
-		}
-		if (@ftp_login($ftp_resource, $param["ftp_backup_username"], $param["ftp_backup_password"])) {
-			if (ftp_chdir($ftp_resource, $param["ftp_backup_destination"])) {
-				ftp_close($ftp_resource);
-				if ($param["type"] == "save") {
-					updateConfiguration("daily_ftp_backup_status", 1);
-					updateConfiguration("ftp_backup_hostname", $param["ftp_backup_hostname"]);
-					updateConfiguration("ftp_backup_port", $param["ftp_backup_port"]);
-					updateConfiguration("ftp_backup_username", $param["ftp_backup_username"]);
-					updateConfiguration("ftp_backup_password", cmf_encrypt($password));
-					updateConfiguration("ftp_backup_destination", $param["ftp_backup_destination"]);
-					updateConfiguration("ftp_secure_mode", $param["ftp_secure_mode"]);
-					updateConfiguration("ftp_passive_mode", $param["ftp_passive_mode"]);
-					return jsonrule(["status" => 200, "msg" => "保存成功"]);
+		if ($param["type"] === "save") {
+			DB::transaction(static function () use ($options, $password): void {
+				foreach ($options + ["ftp_backup_password" => cmf_encrypt($password), "daily_ftp_backup_status" => 1] as $name => $value) {
+					updateConfiguration($name, $value);
 				}
-				return jsonrule(["status" => 200, "msg" => "连接FTP服务器成功"]);
-			} else {
-				return jsonrule(["status" => 406, "msg" => "切换到目录失败"]);
-			}
-		} else {
-			return jsonrule(["status" => 406, "msg" => "FTP服务器登录失败"]);
+			});
+			return jsonrule(["status" => 200, "msg" => "保存成功"]);
 		}
+
+		return jsonrule(["status" => 200, "msg" => "连接FTP服务器成功"]);
 	}
 	/**
 	 * @title 停用FTP备份
@@ -436,16 +425,17 @@ class SetController extends AdminBaseController
 	public function backupEmail(\think\Request $request)
 	{
 		$param = $request->param();
-		$daily_email_backup = strval(trim($param["daily_email_backup"]));
+		$daily_email_backup = is_string($param["daily_email_backup"] ?? null) ? trim($param["daily_email_backup"]) : "";
 		if (empty($daily_email_backup)) {
 			return jsonrule(["status" => 406, "msg" => "邮箱不能为空"]);
 		}
-		$reg = "/^([a-zA-Z0-9_\\-\\+]+)@([a-zA-Z0-9_\\-\\+]+)\\.([a-zA-Z]{0,5})\$/";
-		if (!preg_match($reg, $daily_email_backup)) {
+		if (!filter_var($daily_email_backup, FILTER_VALIDATE_EMAIL)) {
 			return jsonrule(["status" => 406, "msg" => "邮箱格式错误"]);
 		}
-		updateConfiguration("daily_email_backup", $param["daily_email_backup"]);
-		updateConfiguration("daily_email_backup_status", 1);
+		DB::transaction(static function () use ($daily_email_backup): void {
+			updateConfiguration("daily_email_backup", $daily_email_backup);
+			updateConfiguration("daily_email_backup_status", 1);
+		});
 		return jsonrule(["status" => 200, "msg" => "保存成功"]);
 	}
 	/**

@@ -9,6 +9,25 @@ use App\Support\ResourcePoolEndpoint;
  */
 class LegacyHttpClient
 {
+    public function upload($url, $filepath, $filename)
+    {
+        if (!file_exists($filepath)) {
+            return false;
+        }
+        $file = new \CURLFile(realpath($filepath));
+        $file->setPostFilename($filename ?: 'file'.substr($filepath, strrpos($filepath, '.')));
+        $handle = curl_init($url);
+        curl_setopt_array($handle, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => ['file' => $file],
+        ]);
+        $output = curl_exec($handle);
+        curl_close($handle);
+
+        return $output;
+    }
+
     public function request($url, $data = [], $timeout = 30, $request = "POST", $header = [])
     {
         $curl = curl_init();

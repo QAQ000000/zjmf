@@ -29,8 +29,7 @@ class PublicController extends BaseController
 	 */
 	public function asyncCurlMulti()
 	{
-		$admin_application = config("database.admin_application") ?? "admin";
-		$url = configuration("domain") . "/{$admin_application}/";
+		$url = rtrim((string) configuration("domain"), "/") . "/" . adminAddress() . "/";
 		$input = file_get_contents("php://input");
 		$data = json_decode($input, true);
 		$sign = $data["sign"];
@@ -66,7 +65,7 @@ class PublicController extends BaseController
 				curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
 				curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 1);
 			}
-			curl_setopt($ch, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"]);
+			curl_setopt($ch, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"] ?? "ZJMF Async Worker");
 			curl_setopt($ch, CURLOPT_HEADER, 0);
 			curl_setopt($ch, CURLOPT_TIMEOUT, 30);
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
@@ -93,23 +92,24 @@ class PublicController extends BaseController
 			}
 		}
 		$responses = [];
+		$success = true;
 		foreach ($map as $k => $ch) {
 			$res = curl_multi_getcontent($ch);
 			$info = curl_getinfo($ch);
 			$error = curl_error($ch);
 			$curl_errno = curl_errno($ch);
-			if (!empty($error)) {
-				$output["status"] = 500;
-				$output["http_code"] = $info["http_code"];
-				$output["msg"] = $error;
-				$responses[$k] = $output;
-			} else {
-				$responses[$k] = ["status" => 200, "http_code" => $info["http_code"], "data" => json_decode($res, true) ?: []];
-			}
+			$httpCode = (int) $info["http_code"];
+			$reply = is_string($res) ? json_decode($res, true) : null;
+			$accepted = $curl_errno === 0 && $httpCode >= 200 && $httpCode < 300
+				&& $res !== "fail" && (!is_array($reply) || (int) ($reply["status"] ?? 200) === 200);
+			$success = $success && $accepted;
+			$responses[$k] = ["status" => $accepted ? 200 : 400, "http_code" => $httpCode,
+				"curl_errno" => $curl_errno, "msg" => $error, "data" => $reply ?? []];
 			curl_multi_remove_handle($queue, $ch);
 			curl_close($ch);
 		}
 		curl_multi_close($queue);
+		return json(["status" => $success ? 200 : 400, "data" => $responses]);
 	}
 	/**
 	 * @title 短信推送

@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\HostUpstreamBinding;
 use App\Support\ApiLogUser;
+use App\Support\ResourcePoolEndpoint;
 
 /**
  * @title 魔方财务接口管理
@@ -94,12 +96,17 @@ class ZjmfFinanceApiController extends GetUserController
 	public function modifyApi()
 	{
 		$params = input("post.");
-		$id = \intval($params["id"]);
+		$id = (int) ($params["id"] ?? 0);
 		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->find();
 		if (empty($api)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		if ($params["type"] == "manual") {
+		$type = $params["type"] ?? "zjmf_api";
+		if (!in_array($type, ["manual", "zjmf_api", "whmcs"], true)) {
+			return jsonrule(["status" => 406, "msg" => "接口类型错误"]);
+		}
+		$description = "修改魔方财务API成功";
+		if ($type === "manual") {
 			if (empty($params["name"])) {
 				return jsonrule(["status" => 400, "msg" => "名称不能为空"]);
 			}
@@ -107,16 +114,15 @@ class ZjmfFinanceApiController extends GetUserController
 			if ($count >= 1) {
 				return jsonrule(["status" => 400, "msg" => "名称已存在"]);
 			}
-			\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->update(["name" => $params["name"], "contact_way" => $params["contact_way"], "des" => $params["des"], "type" => $params["type"], "hostname" => "", "username" => "", "password" => "", "upstream_uid" => "", "product_num" => 0]);
+			$update = ["name" => $params["name"], "contact_way" => $params["contact_way"] ?? "", "des" => $params["des"] ?? "",
+				"type" => $type, "hostname" => "", "username" => "", "password" => "", "upstream_uid" => 0, "product_num" => 0];
 		} else {
 			$validate = new \app\admin\validate\ZjmfFinanceApiValidate();
-			$validate_result = $validate->check($params);
+			$validate_result = $validate->scene("edit")->check($params);
 			if (!$validate_result) {
 				return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 			}
-			$api["password"] = aesPasswordDecode($api["password"]);
 			$update = [];
-			$description = "修改魔方财务API成功";
 			if ($params["name"] != $api["name"]) {
 				$exist = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", "<>", $id)->where("is_resource", 0)->where("name", $params["name"])->find();
 				if (!empty($exist)) {
@@ -137,31 +143,83 @@ class ZjmfFinanceApiController extends GetUserController
 				$description .= sprintf(" - 用户名由%s修改为%s", $api["username"], $params["username"]);
 				$update["username"] = $params["username"];
 			}
-			if ($params["des"] != $api["des"]) {
-				$description .= sprintf(" -描述由%s修改为%s", $api["des"], $params["des"]);
-				$update["des"] = $params["des"];
+			$descriptionValue = $params["des"] ?? "";
+			if ($descriptionValue != $api["des"]) {
+				$description .= sprintf(" -描述由%s修改为%s", $api["des"], $descriptionValue);
+				$update["des"] = $descriptionValue;
 			}
-			if ($params["password"] != $api["password"]) {
+			$password = html_entity_decode($params["password"], ENT_QUOTES);
+			if ($password !== aesPasswordDecode($api["password"])) {
 				$description .= " - 密码变更";
-				$update["password"] = aesPasswordEncode(html_entity_decode($params["password"], ENT_QUOTES));
+				$update["password"] = aesPasswordEncode($password);
 			}
 			$update["auto_update"] = 1;
 			$update["contact_way"] = $params["contact_way"] ?? "";
-			$update["type"] = $params["type"] ?? "zjmf_api";
-			if (!empty($update)) {
-				\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->update($update);
-				active_log($description);
-				$key = "zjmf_finance_jwt_" . $id;
-				\think\facade\Cache::rm($key);
-				$res = zjmfCurl($id, "/cart/all", [], 15, "GET");
-				if ($res["status"] == 200) {
-					\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->update(["product_num" => $res["data"]["count"]]);
-				}
+			$update["type"] = $type;
+			try {
+				$update += $this->probeSupplier(array_replace($api, $update), $password);
+			} catch (\DomainException $exception) {
+				return jsonrule(["status" => 400, "msg" => $exception->getMessage()]);
+			} catch (\Throwable $exception) {
+				report($exception);
+				return jsonrule(["status" => 400, "msg" => "上游接口探测失败"]);
 			}
 		}
-		$result["status"] = 200;
-		$result["msg"] = lang("UPDATE SUCCESS");
-		return jsonrule($result);
+		try {
+			$updated = \App\Support\ThinkDbBridge::transaction(static function () use ($id, $api, $update): bool {
+				$current = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->lock()->find();
+				if ($current !== $api) {
+					return false;
+				}
+				\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->update($update);
+
+				return true;
+			});
+		} catch (\Throwable $exception) {
+			report($exception);
+			return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
+		}
+		if (!$updated) {
+			return jsonrule(["status" => 400, "msg" => "供应商信息已变化，请刷新后重试"]);
+		}
+		\think\facade\Cache::rm("zjmf_finance_jwt_" . $id);
+		active_log($description);
+
+		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
+	}
+
+	private function probeSupplier(array $supplier, string $password): array
+	{
+		$url = rtrim($supplier["hostname"], "/");
+		if (!empty($supplier["is_resource"])) {
+			if ($url !== ResourcePoolEndpoint::configured()) {
+				throw new \DomainException("请配置有效的 HTTPS 资源池地址并重新保存账号");
+			}
+			$loginPath = "/resource_login";
+			$loginData = ["username" => $supplier["username"], "password" => $password, "type" => "agent"];
+		} elseif ($supplier["type"] === "whmcs") {
+			$check = commonCurl($url . "/modules/addons/idcsmart_api/api.php?action=/v1/check", ["apiname" => $supplier["username"], "apikey" => $password], 15);
+			if ((int) ($check["status"] ?? 0) !== 200) {
+				throw new \DomainException("WHMCS 接口鉴权失败");
+			}
+
+			return [];
+		} else {
+			$loginPath = "/zjmf_api_login";
+			$loginData = ["username" => $supplier["username"], "password" => $password];
+		}
+		// Candidate credentials must not write to the current supplier's token cache.
+		$login = commonCurl($url . $loginPath, $loginData, 15);
+		if ((int) ($login["status"] ?? 0) !== 200 || !is_string($login["jwt"] ?? null) || $login["jwt"] === "") {
+			throw new \DomainException("上游接口鉴权失败");
+		}
+		$catalog = commonCurl($url . "/cart/all", [], 15, "GET", ["Authorization: Bearer " . $login["jwt"]]);
+		$count = filter_var($catalog["data"]["count"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 2147483647]]);
+		if ((int) ($catalog["status"] ?? 0) !== 200 || $count === false) {
+			throw new \DomainException("上游商品列表不可用");
+		}
+
+		return ["product_num" => $count];
 	}
 	/**
 	 * 时间 2020-08-03
@@ -203,28 +261,39 @@ class ZjmfFinanceApiController extends GetUserController
 	 */
 	public function deleteApi($id)
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->find();
-		if (empty($api)) {
-			$result["status"] = 406;
-			$result["msg"] = lang("ID_ERROR");
-			return jsonrule($result);
+		$id = (int) $id;
+		try {
+			$api = \App\Support\ThinkDbBridge::transaction(static function () use ($id): ?array {
+				$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->lock()->find();
+				if (!$api) {
+					return null;
+				}
+				foreach (["zjmf_api_id", "upper_reaches_id"] as $field) {
+					$hosts = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->field("h.id");
+					if (HostUpstreamBinding::where($hosts, "h", "p", $field, [$id])->find()) {
+						throw new \DomainException("有实例使用该接口,不能删除");
+					}
+				}
+				if (\App\Support\ThinkDbBridge::name("products")->where("zjmf_api_id|upper_reaches_id", $id)->find()) {
+					throw new \DomainException("有商品使用该接口,不能删除");
+				}
+				if (\App\Support\ThinkDbBridge::name("upper_reaches_res")->where("pid", $id)->find()) {
+					throw new \DomainException("请先删除供应商下的服务器");
+				}
+				\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->delete();
+
+				return $api;
+			});
+		} catch (\DomainException $exception) {
+			return jsonrule(["status" => 400, "msg" => $exception->getMessage()]);
 		}
-		$has_product = \App\Support\ThinkDbBridge::name("products")->where("zjmf_api_id", $id)->find();
-		if (!empty($has_product)) {
-			$result["status"] = 400;
-			$result["msg"] = "有商品使用该接口,不能删除";
-			return jsonrule($result);
+		if (!$api) {
+			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
 		}
-		$exist = \App\Support\ThinkDbBridge::name("upper_reaches_res")->where("pid", $id)->find();
-		if (!empty($exist)) {
-			return jsonrule(["status" => 400, "msg" => "请先删除供应商下的服务器"]);
-		}
-		\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->delete();
-		$description = "删除魔方财务API成功,接口地址:" . $api["hostname"];
-		active_log($description);
-		$result["status"] = 200;
-		$result["msg"] = lang("DELETE SUCCESS");
-		return jsonrule($result);
+		\think\facade\Cache::rm("zjmf_finance_jwt_" . $id);
+		active_log("删除魔方财务API成功,接口地址:" . $api["hostname"]);
+
+		return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
 	}
 	/**
 	 * 时间 2020-08-03

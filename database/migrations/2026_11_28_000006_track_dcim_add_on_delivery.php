@@ -13,29 +13,51 @@ return new class extends Migration
             return;
         }
 
-        Schema::table('dcim_buy_record', function (Blueprint $table): void {
-            $table->string('delivery_status', 16)->default('pending');
-            $table->string('delivery_driver', 16)->default('');
-            $table->unsignedBigInteger('upstream_invoice_id')->default(0);
-            $table->unsignedBigInteger('upstream_api_id')->default(0);
-            $table->unsignedBigInteger('upstream_host_id')->default(0);
-            $table->boolean('stock_reserved')->default(false);
-            $table->index('invoiceid', 'dcim_add_on_invoice_idx');
+        $columns = array_column(Schema::getColumns('dcim_buy_record'), null, 'name');
+        Schema::table('dcim_buy_record', static function (Blueprint $table) use ($columns): void {
+            if (!isset($columns['delivery_status'])) {
+                $table->string('delivery_status', 16)->nullable();
+            }
+            if (!isset($columns['delivery_driver'])) {
+                $table->string('delivery_driver', 16)->default('');
+            }
+            foreach (['upstream_invoice_id', 'upstream_api_id', 'upstream_host_id'] as $column) {
+                if (!isset($columns[$column])) {
+                    $table->unsignedBigInteger($column)->default(0);
+                }
+            }
+            if (!isset($columns['stock_reserved'])) {
+                $table->boolean('stock_reserved')->default(false);
+            }
         });
+        if (!Schema::hasIndex('dcim_buy_record', 'dcim_add_on_invoice_idx')) {
+            Schema::table('dcim_buy_record', static fn (Blueprint $table) => $table->index('invoiceid', 'dcim_add_on_invoice_idx'));
+        }
 
-        // Old paid rows have no receipt to establish which remote actions already ran.
-        DB::table('dcim_buy_record')->where('status', 1)->update(['delivery_status' => 'delivered']);
+        if ($columns['delivery_status']['nullable'] ?? true) {
+            // A NULL records an unfinished backfill. Preserve all existing delivery states on replay.
+            $legacy = DB::table('dcim_buy_record')->whereNull('delivery_status');
+            (clone $legacy)->where('status', 1)->update(['delivery_status' => 'delivered']);
+            $legacy->update(['delivery_status' => 'pending']);
+            Schema::table('dcim_buy_record', static fn (Blueprint $table) => $table->string('delivery_status', 16)->default('pending')->change());
+        }
     }
 
     public function down(): void
     {
-        if (!Schema::hasColumn('dcim_buy_record', 'delivery_status')) {
+        if (!Schema::hasTable('dcim_buy_record')) {
             return;
         }
 
-        Schema::table('dcim_buy_record', function (Blueprint $table): void {
-            $table->dropIndex('dcim_add_on_invoice_idx');
-            $table->dropColumn(['delivery_status', 'delivery_driver', 'upstream_invoice_id', 'upstream_api_id', 'upstream_host_id', 'stock_reserved']);
-        });
+        if (Schema::hasIndex('dcim_buy_record', 'dcim_add_on_invoice_idx')) {
+            Schema::table('dcim_buy_record', static fn (Blueprint $table) => $table->dropIndex('dcim_add_on_invoice_idx'));
+        }
+        $columns = array_intersect(
+            Schema::getColumnListing('dcim_buy_record'),
+            ['delivery_status', 'delivery_driver', 'upstream_invoice_id', 'upstream_api_id', 'upstream_host_id', 'stock_reserved'],
+        );
+        if ($columns !== []) {
+            Schema::table('dcim_buy_record', static fn (Blueprint $table) => $table->dropColumn(array_values($columns)));
+        }
     }
 };

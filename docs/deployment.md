@@ -58,6 +58,8 @@ location / {
 }
 ```
 
+使用非默认后台入口时，在 PHP-FPM 和 CLI 使用相同的 `ADMIN_PATH`，例如 `ADMIN_PATH=backoffice`。发布工具仍以 `public/admin/` 为产物目录。可在 `public/backoffice` 尚未被占用时执行 `ln -s admin public/backoffice`，也可在 Web 服务器将该 URI 映射到同一目录，并将不存在的文件交由 Laravel 处理。浏览器从 `/backoffice/` 进入，尾部斜杠用于解析相对的 `config.js`、语言包、插件主题、TinyMCE 和 API 请求。修改后更新现有路由与配置缓存。`config.js` 默认沿用当前同源路径，自定义注入继续使用同源地址。
+
 ## 4. 目录权限
 
 PHP-FPM / Web 服务用户（如 `www:www`）必须对以下目录拥有读写权限：
@@ -94,9 +96,17 @@ chmod -R 775 storage bootstrap/cache
 
   默认应用时区为 `Asia/Shanghai`，可用 `APP_TIMEZONE` 覆盖。调整时区后，常驻 Worker 需重启才能读取新配置。同一部署的调度进程应使用相同的 Laravel 缓存和前缀，供 `zjmf:cron` 获取互斥锁。
 
+  后台启用邮件或 FTP 备份后，Cron 从每日起始时间起为当前连接生成 MySQL ZIP 归档，默认保存在 `downloads/database/`。FTP 的加密选项使用 FTPS，并独立读取被动模式设置。失败的目的地在 5 分钟后可随下一轮 Cron 重试，同一天已记录成功的目的地跳过，优先重用现存归档。`database-backup` 失败会使命令返回非零。归档含 `DROP TABLE`，恢复演练应将解压得到的 SQL 导入隔离数据库，并核对数据、表前缀和外键。
+
   日志保留天数读取后台的 `deletelogtime`，未配置有效天数时为 15 天。任务只清理 `storage/logs/laravel-YYYY-MM-DD.log` 中日期和最后写入时间都超过保留期限的文件。Laravel 可配置 `LOG_CHANNEL=daily` 和 `LOG_DAILY_DAYS` 输出并保留按日轮换的日志。`storage/logs/laravel.log` 和 crontab 重定向写入的 `storage/logs/cron.log` 可由系统 logrotate 单独轮换。
 
 - **已有业务库的增量迁移**：部署前备份数据库，并核对待执行迁移及目标连接。历史初始化 SQL 位于 `database/legacy/mysql-schema.sql`，包含 `DROP TABLE`，只用于新建空库或隔离恢复，禁止向已有业务库导入。不要将它放回 `database/schema/`：Laravel 在尚无迁移记录时，会自动导入该目录下匹配连接名称的 schema 文件；即使指定 `migrate --path`，也不能阻止这一步。
+
+  在隔离副本验证目标连接与迁移清单。发布代码并执行 `composer install --no-dev --optimize-autoloader` 后，用 Web 用户一次应用全部待执行迁移。生产库禁用 `migrate:fresh`、`migrate:refresh` 和指向历史初始化 SQL 的 `--schema-path`。
+
+  ```bash
+  /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan migrate --force
+  ```
 
 - **全新空库安装与常规升级**：
   - 旧 ThinkPHP Web 安装程序（`/install.html`、`api/install/*`）及静态升级脚本（`public/upgrade/`）已移除，在线覆盖升级入口已禁用，避免覆写 Laravel 代码库。
@@ -113,7 +123,7 @@ chmod -R 775 storage bootstrap/cache
     ```
 
   - 后台 `/common` 只读取初始化数据。需要补齐旧版邮件和短信通知模板时，以 Web 用户运行 `php artisan zjmf:refresh-notification-templates`。该命令可重复执行，已配置的短信插件可能提交新模板审核。升级后先执行 `000010_link_certification_attempts_to_invoices`，再开放 OpenAPI 实名提交，以原子登记认证记录和对应账单。
-  - 后续常规升级通过 **Git 发布代码 + `composer install --no-dev --optimize-autoloader` + `php artisan migrate --force` + `php artisan queue:restart`** 完成。
+  - 完成迁移及本次发布所需的维护命令后，运行 `php artisan queue:restart` 让常驻 Worker 读取新代码。
   - 收款回调启用前执行 `000011_add_gateway_receipt_currency_to_accounts`。新流水保留网关原币、实收及入账汇率。账务金额继续使用客户币种。固定人民币结算的内置网关按后台配置汇率生成付款金额，首次收到回执也按当时的配置汇率核账。变更汇率前核对在途付款。
   - 默认数据库会话表由迁移 `000008_create_sessions_table` 创建。默认前缀下实际表名为 `shd_sessions`，已有同名表及其数据会保留。启用独立的 `SESSION_CONNECTION` 或自定义 `SESSION_TABLE` 时，需在对应连接确认会话表已就位。
   - 同一次发布切换 PHP 代码和后台前端入口。后台会话写请求、客户端网页登录和表单提交使用同源 URL 与 Laravel CSRF 令牌。后台 `config.js` 如设置 `window.global`，应指向同源 API；TLS 由反向代理终止时，将直接代理的 IP 或 CIDR 填入 `ZJMF_TRUSTED_PROXIES`（逗号分隔），由代理覆盖 `X-Forwarded-Proto`、`X-Forwarded-Host`、`X-Forwarded-Port` 和 `X-Forwarded-For`。更新后重建已有的配置缓存。将 `/browser-csrf.js` 作为普通静态资源提供给旧主题与插件页面。
@@ -121,6 +131,16 @@ chmod -R 775 storage bootstrap/cache
   - 分销佣金升级需要先执行增量迁移，再开放后台退款和分销入口。新确认的账单会记录入账时的推广员。原有已确认账单没有该记录，首次处理退款时沿用付款客户当前的推荐关系。新版不会回算已经确认的历史佣金。
   - 迁移 `000012_add_combined_into_to_invoices` 为新的合并单锁定子单。上线前核对历史待付合并单和已收流水。新支付会复核子单当前净欠款，金额不符的旧合并单须先对账，再通过取消及重建方式更新。续费子单被合并期间，到期销毁延后，正常到期暂停仍可执行。合并单完成支付或解除后，定时任务按最新账单状态处理。
   - 实例上游绑定迁移按执行时的商品配置为已有主机回填快照。请在恢复商品换绑、开通和续费队列前执行迁移。若商品在迁移前已换绑，需先核对老实例的实际供应商与当前配置。
+  - `000013_add_upstream_event_key_to_ticket_replies` 为工单回推添加事件键。升级后上游重试应复用原回复的 `rid`。旧调用方未提供稳定回复 ID 时，用签名中的 `rand_str` 识别重送，需保留同一次回推的随机串和签名。
+  - `000006_track_dcim_add_on_delivery` 将旧版已付款增值记录标为 `delivered`，以免升级后重放可能已经完成的交付。旧记录的 `upstream_invoice_id = 0` 可能来自本地交付，也可能代表旧版未保存上游回执。需要核对时，从缺少驱动及上游回执的已付款记录入手，按账单、主机绑定和实例流量或重装次数对照历史日志及供应商账单。确认实际交付前，避免批量将状态重置为 `pending` 或补写推测的回执 ID。以下只读查询使用默认表前缀，自定义前缀需替换。
+
+    ```sql
+    SELECT r.id, r.type, r.hostid, r.invoiceid, r.pay_time, i.status AS invoice_status
+    FROM shd_dcim_buy_record AS r
+    LEFT JOIN shd_invoices AS i ON i.id = r.invoiceid
+    WHERE r.status = 1 AND r.delivery_status = 'delivered'
+      AND r.delivery_driver = '' AND r.upstream_invoice_id = 0;
+    ```
 
 - **旧库单引号默认值修复**由 `zjmf:repair-legacy-fields` 执行。需要修复时，先在使用相同表前缀的 MySQL 数据库副本执行并核对结果。命令只处理当前连接、应用表前缀和默认值恰为一个单引号的列，保留列类型、空值属性、排序规则与注释。日志表仅修复列默认值，其余匹配列同时清理值恰为一个单引号的数据。管理员登录不再运行此维护操作。
 
@@ -128,13 +148,8 @@ chmod -R 775 storage bootstrap/cache
   /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:repair-legacy-fields
   ```
 
-  只有确认当前部署已将历史 SQL 移出 Laravel 自动加载目录后，才可对已有业务库运行下面的增量迁移。先在隔离副本验证，再以 Web 用户执行。不要对已有业务库使用 `migrate:fresh`、`migrate:refresh` 或 `--schema-path` 指向历史初始化 SQL。
+- **Laravel 专用队列表与失败任务表**：迁移 `000001` 和 `000002` 随全量迁移执行，使用连接的 `DB_PREFIX`，默认实际表名为 `shd_failed_jobs`、`shd_laravel_jobs`。
 
-- **Laravel 专用队列表与失败任务表**：两个迁移使用连接的 `DB_PREFIX`，默认实际表名为 `shd_laravel_jobs`、`shd_failed_jobs`。完成上述检查后，仅执行这两个精确迁移：
-  ```bash
-  /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan migrate --path=database/migrations/2026_11_28_000001_create_failed_jobs_table.php --force
-  /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan migrate --path=database/migrations/2026_11_28_000002_create_laravel_jobs_table.php --force
-  ```
   数据库队列默认使用 `DB_QUEUE_TABLE=laravel_jobs`；若 `.env` 显式配置 `DB_QUEUE_TABLE=jobs`，仍会覆盖新默认值，必须在启动 Laravel Worker 前改为独立表。旧 ThinkPHP 的 `shd_jobs` 表归旧系统使用，其 payload 和 `reserved` 语义与 Laravel 不兼容，两个系统不能共用消费表，也不要直接搬运旧表 payload。若配置 `DB_QUEUE_CONNECTION` 指向其他连接，需核对队列表迁移执行的目标连接。`QUEUE_FAILED_DRIVER=database-uuids` 使用失败任务表记录达到重试上限的异常。回滚两个迁移会删除 Laravel 待处理任务和失败记录，回滚前需备份。
 
 - **队列 Worker**（建议使用 Supervisor 常驻运行）：旧兼容任务默认投递到 `default`；现代任务通过 `ZjmfServiceProvider` 分流到 `billing`、`provision`、`mail`、`sms`，营销任务使用 `SendActivationMarketing`。只监听 `default` 会遗漏其他队列。

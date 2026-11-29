@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use Illuminate\Support\Facades\Schema;
+
 /**
  * @title 管理员喜好
  * @description 接口说明: 管理员喜好(xue)
@@ -41,9 +43,7 @@ class UserTastesController extends AdminBaseController
 		if (!$data) {
 			\App\Support\ThinkDbBridge::name("user_tastes")->insert(["uid" => $uid]);
 		}
-		$column = \App\Support\ThinkDbBridge::query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_NAME = 'shd_user_tastes';");
-		$column = array_column($column, "COLUMN_NAME");
-		$tastes_column = array_diff($column, $this->systemColumn);
+		$tastes_column = array_diff(Schema::getColumnListing("user_tastes"), $this->systemColumn);
 		$update_data = [];
 		foreach ($params as $key => $val) {
 			if (!in_array($key, $tastes_column)) {

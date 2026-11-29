@@ -372,13 +372,11 @@ class UserAffiliateController extends CommonController
 	public function getCommission($rows, $ladder, $id)
 	{
 		$rows = dealCommissionaff($rows, $ladder, $id);
+		$delay = (int) configuration("affiliate_delay_commission") * 86400;
 		foreach ($rows as $k => $value) {
 			$rows[$k]["aff_type"] = "推荐链接";
-			if ($rows[$k]["is_aff"] == 1 || $value["paid_time"] + configuration("affiliate_delay_commission") * 24 * 60 * 60 <= time()) {
-				$rows[$k]["paid_time"] = "ok";
-			} else {
-				$rows[$k]["paid_time"] = $value["paid_time"] + configuration("affiliate_delay_commission") * 24 * 60 * 60;
-			}
+			$paidTime = (int) $value["paid_time"];
+			$rows[$k]["paid_time"] = $paidTime > 0 ? $paidTime + $delay : 0;
 			if ($rows[$k]["is_aff"] == 1) {
 				$rows[$k]["commission"] = $rows[$k]["aff_commission"];
 				$rows[$k]["commission_bates"] = $rows[$k]["aff_commmission_bates"];

@@ -155,6 +155,31 @@ class AffiliateCommissionSettlementTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
+    public function test_client_purchase_record_renders_dates_without_a_string_or_epoch_sentinel(): void
+    {
+        config(['app.timezone' => 'Asia/Shanghai']);
+        $this->seedInvoice(201, 17, 100, ['status' => 'Refunded']);
+        $this->seedInvoice(202, 17, 100, ['paid_time' => $this->now - 3600]);
+        $this->seedInvoice(203, 17, 100, [
+            'is_aff' => 1, 'aff_sure_time' => $this->now - 600, 'aff_commission' => 10,
+            'aff_commmission_bates' => 10, 'aff_commmission_bates_type' => 2,
+        ]);
+        $this->seedInvoice(204, 17, 100, ['status' => 'Refunded', 'paid_time' => 0]);
+        $response = $this->getJson('/affbuyrecord')->assertOk()->assertJsonPath('status', 200);
+        $records = array_column($response->json('data'), null, 'invoiceid');
+
+        $this->assertSame($this->now - 86400, $records[201]['paid_time']);
+        $this->assertSame($this->now - 3600 + 2 * 86400, $records[202]['paid_time']);
+        $this->assertSame(0, $records[204]['paid_time']);
+
+        $html = (new \think\View())->fetch(public_path('themes/clientarea/default/affiliates/affbuyrecord.tpl'), [
+            'AffBuyRecord' => $records, 'Lang' => get_lang('chinese'), 'Pages' => '', 'Total' => 4, 'Limit' => 10,
+        ]);
+        $this->assertStringNotContainsString('1970-01-01', $html);
+        $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 86400), $html);
+        $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 600), $html);
+    }
+
     public function test_refund_reconciliation_claws_back_only_against_the_recommender_and_is_repeatable(): void
     {
         $this->seedInvoice(201, 17, 100);

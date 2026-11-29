@@ -81,7 +81,7 @@ admin_release=$(mktemp -d "$PWD/storage/backups/admin-releases/release.XXXXXX")
   --release "$admin_release" --url "$admin_url" --web-user www
 ```
 
-需要还原时，使用对应发布快照。回滚先恢复此前入口使用的资源，再切换入口并校验 HTTP 指纹。
+需要还原时，使用对应发布快照。回滚先恢复此前入口使用的资源，再切换入口并校验 HTTP 指纹。切换异常后，若入口和清单的指纹分别匹配快照中的任一版本，修复文件系统故障后可使用同一命令恢复。
 
 ```bash
 "$admin_npm" --prefix resources/admin run deploy:rollback -- \

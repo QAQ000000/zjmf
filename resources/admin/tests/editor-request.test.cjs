@@ -1,0 +1,158 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const asyncToGenerator = require('@babel/runtime/helpers/asyncToGenerator');
+const defineProperty = require('@babel/runtime/helpers/defineProperty');
+const regeneratorRuntime = require('regenerator-runtime');
+const {parseComponent} = require('vue-template-compiler');
+
+function loadFactory(file, globals, dependencies) {
+    const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
+    const script = file.endsWith('.vue') ? parseComponent(source).script.content : source;
+    const factory = vm.runInNewContext('(' + script.replace('export default ', '') + ')', globals);
+    const requireModule = id => dependencies[id] ?? {};
+    requireModule.n = dependency => ({a: dependency});
+    requireModule.r = () => {};
+    const module = {exports: {}};
+    factory(module, module.exports, requireModule);
+    return module.exports.default ?? module.exports.a;
+}
+
+function fixtureLocation(href) {
+    let url = new URL(href);
+    return {
+        get href() { return url.href; },
+        get origin() { return url.origin; },
+        set href(destination) { url = new URL(destination, url); },
+    };
+}
+
+function requestFixture() {
+    const location = fixtureLocation('https://fixture.example/management/#/login');
+    const messages = [];
+    const cancelled = [];
+    let handlers;
+    let configure;
+    const client = {defaults: {}, interceptors: {
+        request: {use(handler) { configure = handler; }},
+        response: {use(...args) { handlers = args; }},
+    }};
+    loadFactory('request.js', {
+        location, regeneratorRuntime, URL, FormData, document: {baseURI: location.href},
+        localStorage: {getItem: () => 'CN'}, window: {location},
+    }, {
+        '1da1': {a: asyncToGenerator},
+        bc3a: {create: () => client, CancelToken: class {
+            constructor(set) { set(reason => cancelled.push(reason)); }
+        }},
+        '5c96': {Message: {error: message => messages.push(message)}},
+        '4360': {a: {commit() {}}},
+        fa7d: {d: value => value == null},
+    });
+    return {location, messages, configure, cancelled, fulfilled: handlers[0], rejected: handlers[1]};
+}
+
+test('an uninitialized site gives the CLI setup instruction in place', () => {
+    const {location, messages, fulfilled} = requestFixture();
+    const response = {status: 200, data: {status: 302, msg: '系统未安装'}};
+    assert.strictEqual(fulfilled(response), response);
+    assert.equal(location.href, 'https://fixture.example/management/#/login');
+    assert.equal(messages.length, 1);
+    assert.match(messages[0], /php artisan zjmf:install/);
+});
+
+test('an HTTP redirect rejection never navigates to the retired installer', async () => {
+    const {location, messages, rejected} = requestFixture();
+    const failure = Object.assign(new Error('Request failed with status code 302'), {response: {status: 302}});
+    await assert.rejects(rejected(failure), error => error === failure);
+    assert.equal(location.href, 'https://fixture.example/management/#/login');
+    assert.deepEqual(messages, []);
+});
+
+test('parallel supplier and option loads are exempt from request deduplication under a custom prefix', async () => {
+    const {configure, cancelled} = requestFixture();
+    for (const url of ['zjmf_finance_api/upstreamhost', '/options/edit_config/18',
+        'https://fixture.example/management/options/edit_config/23?language=CN']) {
+        for (let index = 0; index < 2; index++) await configure({url, baseURL: '.', method: 'get'});
+    }
+    assert.deepEqual(cancelled, []);
+
+    for (let index = 0; index < 2; index++) {
+        await configure({url: '/options/edit_config_post', baseURL: '.', method: 'post'});
+    }
+    assert.deepEqual(cancelled, ['取消重复请求']);
+});
+
+for (const [file, method] of [['AddRecords.vue', 'downloadAuth'], ['AuthenticationSetting.vue', 'downloadFile']]) {
+    test(`${file} authorization downloads use the active API base`, () => {
+        const location = fixtureLocation('https://fixture.example/management/#/login');
+        const view = loadFactory('views/' + file, {
+            location, window: {zjmf_cw_lang: {}}, __adminRender0: () => {}, __adminStaticRenderFns0: [],
+            __adminRender1: () => {}, __adminStaticRenderFns1: [],
+        }, {'2877': {a: options => ({exports: options})}});
+        const page = {$baseUrl: '.'};
+        view.methods[method].call(page);
+        assert.equal(location.href, 'https://fixture.example/management/config_certifi/authorDown');
+
+        page.$baseUrl = 'https://fixture.example/api-entry/';
+        view.methods[method].call(page);
+        assert.equal(location.href, 'https://fixture.example/api-entry/config_certifi/authorDown');
+    });
+}
+
+test('opening a customer product uses the current SPA document, regardless of API base', () => {
+    const documentUrl = 'https://fixture.example/management/#/login';
+    const window = {open: url => new URL(url, documentUrl)};
+    const view = loadFactory('views/CustomerProductInnerpage.script.js', {window}, {ade3: {a: defineProperty}});
+    const page = {$baseUrl: 'https://fixture.example/api-entry'};
+    view.methods.toInnerPage.call(page, 37, 55);
+    assert.equal(page.preWindow.href, 'https://fixture.example/management/#/customer-view/product-innerpage?id=37&hid=55');
+});
+
+function editorUpload(post) {
+    let editor;
+    const plugin = loadFactory('components/TinymceEditor.vue', {
+        __adminRender0: () => {}, __adminStaticRenderFns0: [], localStorage: {getItem: () => 'CN'}, FormData,
+    }, {
+        '2877': {a: options => ({exports: options})},
+        a27e: {a: {post}},
+    });
+    plugin.install({component(name, options) { editor = options; }});
+    return editor.data().init.images_upload_handler;
+}
+
+async function upload(response, error) {
+    const results = [];
+    const blob = new Blob(['upload test fixture'], {type: 'image/png'});
+    let request;
+    const handler = editorUpload((url, data) => {
+        request = {url, image: data.get('image')};
+        return error ? Promise.reject(error) : Promise.resolve(response);
+    });
+    await handler({blob: () => blob, filename: () => 'example.png'},
+        url => results.push(['success', url]), message => results.push(['failure', message]));
+    assert.equal(request.url, '/upload');
+    assert.equal(request.image.name, 'example.png');
+    assert.equal(await request.image.text(), await blob.text());
+    return results;
+}
+
+test('TinyMCE accepts a valid upload URL from the business response', async () => {
+    const url = 'https://fixture.example/upload/test.png';
+    assert.deepEqual(await upload({status: 200, data: {status: 200, data: url}}), [['success', url]]);
+});
+
+test('TinyMCE presents the business error and rejects a blank or malformed image URL', async () => {
+    assert.deepEqual(await upload({status: 200, data: {status: 406, msg: '图片格式错误'}}), [['failure', '图片格式错误']]);
+    for (const data of [{status: 200, data: ''}, {status: 200, data: {url: 'x'}}, null]) {
+        assert.deepEqual(await upload({status: 200, data}), [['failure', '图片上传失败，请重试']]);
+    }
+});
+
+test('TinyMCE delivers one error to the editor when Axios rejects the request', async () => {
+    const error = Object.assign(new Error('HTTP request failed'), {response: {data: {msg: '无权上传图片'}}});
+    assert.deepEqual(await upload(null, error), [['failure', '无权上传图片']]);
+    assert.deepEqual(await upload(null, new Error('Network Error')), [['failure', '图片上传失败，请重试']]);
+});

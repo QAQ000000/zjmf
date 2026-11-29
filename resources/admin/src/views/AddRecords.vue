@@ -167,7 +167,7 @@ export default function (t, a, e) {
       },
       methods: {
         downloadAuth: function () {
-          location.href = "/admin/config_certifi/authorDown";
+          location.href = this.$baseUrl.replace(/\/+$/, "") + "/config_certifi/authorDown";
         },
         inputChange: function () {
           this.tempIndex++;

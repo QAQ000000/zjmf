@@ -1758,7 +1758,8 @@ export default function (module, exports, requireModule) {
         }))();
       },
       toInnerPage: function (e, t) {
-        this.preWindow && this.preWindow.close(), this.preWindow = window.open(this.$baseUrl + "/admin/#/customer-view/product-innerpage?id=" + e + "&hid=" + t);
+        this.preWindow && this.preWindow.close();
+        this.preWindow = window.open("#/customer-view/product-innerpage?id=" + encodeURIComponent(e) + "&hid=" + encodeURIComponent(t));
       },
       assignHandleClick: function (e) {
         var t = this;

@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use app\admin\command\Cron;
+use app\admin\lib\Backup;
+use App\Services\Logic\DatabaseBackupFtp;
+use App\Services\Logic\Email;
 use App\Services\PluginManager;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Schema\Blueprint;
@@ -90,6 +93,52 @@ class CronScheduleRecoveryTest extends TestCase
             $this->assertDatabaseEmpty('configuration');
         } finally {
             $lock->release();
+        }
+    }
+
+    public function test_daily_backup_retries_only_the_failed_destination_without_regenerating_the_archive(): void
+    {
+        $this->setting('cron_day_start_time', '3');
+        $settings = [
+            'daily_ftp_backup_status' => '1', 'ftp_backup_hostname' => 'backup.example.invalid',
+            'ftp_backup_port' => '2121', 'ftp_backup_username' => 'fixture', 'ftp_backup_password' => cmf_encrypt('fixture-password'),
+            'ftp_backup_destination' => '/daily', 'ftp_secure_mode' => '1', 'ftp_passive_mode' => '1',
+            'daily_email_backup_status' => '1', 'daily_email_backup' => 'ops@example.invalid',
+        ];
+        foreach ($settings as $name => $value) {
+            $this->setting($name, $value);
+        }
+
+        $archive = tempnam(sys_get_temp_dir(), 'zjmf-daily-backup-');
+        $filename = 'backup_20261128070600_123456789abc.zip';
+        try {
+            $backup = $this->mock(Backup::class);
+            $backup->shouldReceive('backupAll')->once()->andReturn($filename);
+            $backup->shouldReceive('pathTo')->with($filename)->andReturn($archive);
+            $this->mock(DatabaseBackupFtp::class)->shouldReceive('upload')->once()
+                ->withArgs(static fn (array $config, string $password, string $path, string $name): bool =>
+                    $config['ftp_backup_username'] === 'fixture' && $config['ftp_secure_mode'] === '1'
+                    && $config['ftp_passive_mode'] === '1' && $config['ftp_backup_destination'] === '/daily'
+                    && $password === 'fixture-password' && $path === $archive && $name === $filename);
+            $this->mock(Email::class)->shouldReceive('sendEmailDirct')->twice()
+                ->with('ops@example.invalid', '数据库备份', Mockery::type('string'), $archive.'^'.$filename)
+                ->andReturn(['status' => 'error'], ['status' => 'success']);
+            $cron = $this->scheduledProbe();
+            $cron->shouldReceive('invoice')->once();
+            $cron->shouldReceive('ticket')->once();
+
+            $this->travelTo($this->localTime('2026-11-28 02:59'));
+            $this->artisan('zjmf:cron')->assertSuccessful();
+            $this->travelTo($this->localTime('2026-11-28 07:06'));
+            $this->artisan('zjmf:cron')->expectsOutput('自动任务失败步骤 database-backup')->assertExitCode(1);
+            $this->artisan('zjmf:cron')->assertSuccessful();
+
+            $this->travelTo($this->localTime('2026-11-28 08:06'));
+            $this->artisan('zjmf:cron')->assertSuccessful();
+            $this->artisan('zjmf:cron')->assertSuccessful();
+            $this->assertSame($this->localTime('2026-11-28 07:06')->timestamp, (int) configuration('last_dailycron_invocation_time'));
+        } finally {
+            unlink($archive);
         }
     }
 

@@ -523,7 +523,9 @@ class ConfigOptions
 				\App\Support\ThinkDbBridge::name("host_config_options")->insertAll($host_configoptions);
 			}
 		} else {
-			$configgroups = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pcg.id,pcg.name,pcg.description,p.type")->join(["shd_product_config_links" => "pcl"], "pcl.pid = p.id")->join(["shd_product_config_groups" => "pcg"], "pcg.id = pcl.gid")->where("p.id", $pid)->select()->toArray();
+			$configgroups = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pcg.id,pcg.name,pcg.description,p.type")
+				->join("product_config_links pcl", "pcl.pid = p.id")->join("product_config_groups pcg", "pcg.id = pcl.gid")
+				->where("p.id", $pid)->select()->toArray();
 			$before_config = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hostid)->select()->toArray();
 			$host_del_ids = [];
 			foreach ($before_config as $key => $val) {

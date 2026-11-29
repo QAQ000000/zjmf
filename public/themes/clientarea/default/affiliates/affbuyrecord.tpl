@@ -74,10 +74,12 @@
 					<td>{$value.type}</td>
 					<td>{$value.aff_type}</td>
 					<td>
-						{if $value.is_aff}
+						{if $value.is_aff && $value.aff_sure_time > 0}
 							{$value.aff_sure_time|date="Y-m-d H:i"}
-						{else}
+						{elseif !$value.is_aff && is_numeric($value.paid_time) && $value.paid_time > 0}
 							{$value.paid_time|date="Y-m-d H:i"}
+						{else}
+							—
 						{/if}
 					</td>
 					<td>

@@ -579,7 +579,7 @@ export default function (t, e, a) {
           open(this.viewFileUrl);
         },
         downloadFile: function () {
-          location.href = "/admin/config_certifi/authorDown";
+          location.href = this.$baseUrl.replace(/\/+$/, "") + "/config_certifi/authorDown";
         },
         deleteFile: function () {
           var t = this;

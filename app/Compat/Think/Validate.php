@@ -157,8 +157,8 @@ class Validate
             }
             // Map ThinkPHP rule names to Laravel rule names in message keys
             $mappedKey = preg_replace(
-                ['/\.require$/', '/\.number$/', '/\.between$/'],
-                ['.required', '.regex', '.numeric_between'],
+                ['/\.require$/', '/\.number$/', '/\.between$/', '/\.chsDash$/', '/\.alphaDash$/', '/\.alphaNum$/'],
+                ['.required', '.regex', '.numeric_between', '.chs_dash', '.alpha_dash', '.alpha_num'],
                 (string) $k,
             );
             $messages[$mappedKey] = $msg;
@@ -166,6 +166,9 @@ class Validate
 
         $validator = Validator::make($data, $laravelRules, $messages);
         $validator->addExtensions([
+            'mobile' => static fn ($attribute, $value) => self::isMobile($value),
+            'chs_dash' => static fn ($attribute, $value) => is_scalar($value)
+                && preg_match('/\A[\x{4e00}-\x{9fa5}A-Za-z0-9_-]+\z/u', (string) $value) === 1,
             'float' => static fn ($attribute, $value) => filter_var($value, FILTER_VALIDATE_FLOAT) !== false,
             'egt' => static fn ($attribute, $value, $parameters, $instance) => self::numericLimit($value, $parameters, $instance, true),
             'elt' => static fn ($attribute, $value, $parameters, $instance) => self::numericLimit($value, $parameters, $instance, false),
@@ -174,6 +177,8 @@ class Validate
                 && $value >= $parameters[0] && $value <= $parameters[1],
         ]);
         $validator->setFallbackMessages($validator->fallbackMessages + [
+            'mobile' => __('validation.regex'),
+            'chs_dash' => __('validation.regex'),
             'float' => __('validation.numeric'),
             'egt' => __('validation.gte.numeric'),
             'elt' => __('validation.lte.numeric'),
@@ -251,10 +256,16 @@ class Validate
                 $out[] = 'regex:/^-?\d+$/';
             } elseif ($part === 'email') {
                 $out[] = 'email';
+            } elseif ($part === 'mobile') {
+                $out[] = 'mobile';
+            } elseif ($part === 'chsDash') {
+                $out[] = 'chs_dash';
+            } elseif ($part === 'alpha' || $part === 'alphaDash' || $part === 'alphaNum') {
+                $out[] = Str::snake($part) . ':ascii';
             } elseif ($part === 'url') {
                 $out[] = 'url';
-            } elseif ($part === 'array') {
-                $out[] = 'array';
+            } elseif ($part === 'array' || $part === 'string') {
+                $out[] = $part;
             } elseif ($part === 'float' || str_starts_with($part, 'egt:') || str_starts_with($part, 'elt:')) {
                 // Keep ThinkPHP's length rules independent of numeric comparisons.
                 $out[] = $part;

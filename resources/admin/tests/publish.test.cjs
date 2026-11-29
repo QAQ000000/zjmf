@@ -81,6 +81,23 @@ test('admin release verifies assets, publishes the index last, prunes known file
             fs.writeFileSync(asset, pristine);
             await assert.rejects(publish({...params, release: path.join(target, 'snapshot')}), /outside the served/);
 
+            const entry = path.join(target, 'index.html');
+            const manifestFile = path.join(target, 'admin-build.json');
+            const rename = fs.renameSync;
+            const switchFailure = new Error('fixture: could not replace index.html');
+            const failEntry = context.mock.method(fs, 'renameSync', (source, destination) => {
+                if (destination === entry) throw switchFailure;
+                return rename(source, destination);
+            });
+            try {
+                await assert.rejects(publish({...params, release: path.join(scratch, 'failed-entry-rename')}),
+                    error => error === switchFailure);
+            } finally {
+                failEntry.mock.restore();
+            }
+            assert.equal(fileHash(target, 'index.html'), site.before);
+            assert.equal(fs.existsSync(manifestFile), false);
+
             site.reject = true;
             const failed = path.join(scratch, 'failed-switch');
             await assert.rejects(publish({...params, release: failed}), /HTTP asset verification failed/);
@@ -88,6 +105,30 @@ test('admin release verifies assets, publishes the index last, prunes known file
             assert.equal(fs.existsSync(path.join(target, 'admin-build.json')), false);
             assert.ok(fs.existsSync(path.join(failed, 'previous', 'index.html')));
             site.reject = false;
+
+            site.reject = true;
+            const remove = fs.rmSync;
+            const failedManifest = path.join(scratch, 'failed-manifest-restore');
+            const manifestRestoreFailure = new Error('fixture: could not remove replaced manifest');
+            const failManifestRestore = context.mock.method(fs, 'rmSync', (filename, ...options) => {
+                if (filename === manifestFile) throw manifestRestoreFailure;
+                return remove(filename, ...options);
+            });
+            try {
+                await assert.rejects(publish({...params, release: failedManifest}),
+                    error => error instanceof AggregateError && error.errors.includes(manifestRestoreFailure));
+            } finally {
+                failManifestRestore.mock.restore();
+                site.reject = false;
+            }
+            assert.equal(fileHash(target, 'index.html'), site.before, 'the browser entry is recovered even on manifest restore failure');
+            assert.equal(fs.existsSync(manifestFile), true, 'the failed manifest recovery is visible to the operator');
+            const previousManifest = fs.readFileSync(manifestFile);
+            fs.appendFileSync(manifestFile, 'unexpected change');
+            await assert.rejects(rollback({...params, release: failedManifest}), /Asset SHA256 mismatch: admin-build.json/);
+            fs.writeFileSync(manifestFile, previousManifest);
+            assert.equal((await rollback({...params, release: failedManifest})).entrySha256, site.before);
+            assert.equal(fs.existsSync(manifestFile), false);
 
             const release = path.join(scratch, 'release');
             const result = await publish({...params, release});

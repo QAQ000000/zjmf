@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Services\Logic\HostUpstreamBinding;
+use Illuminate\Support\Facades\DB;
+
 class HostController
 {
 	/**
@@ -330,12 +332,13 @@ class HostController
 	 * @author xujin
 	 * @version v1
 	 * @param   .name:tid type:string require:1 desc:工单id
+	 * @param   .name:rid type:int require:0 desc:上游回复ID，重试时保持一致
 	 * @param   .name:content type:string require:1 desc:回复内容
 	 */
 	public function syncTicketReply()
 	{
 		$params = input("post.");
-		if (empty($params["content"])) {
+		if (!is_string($params["content"] ?? null) || $params["content"] === "") {
 			$result["status"] = 406;
 			$result["msg"] = lang("TICKET_REPLY_CONTENT_EMPTY");
 			return jsonrule($result);
@@ -365,34 +368,54 @@ class HostController
 			return jsonrule($failure);
 		}
 		$id = $info["id"];
-		$upload = app(\App\Services\Logic\Upload::class);
-		$attachments = $upload->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
-		if (isset($attachments["error"])) {
-			return jsonrule(["status" => 400, "msg" => $attachments["error"]]);
-		}
-		$data["tid"] = $id;
-		$data["admin_id"] = 0;
-		$data["create_time"] = time();
-		$ticketModel = model("Ticket");
-		$data["content"] = $ticketModel->parse($params["content"], $ticketModel->getUser($id));
-		$data["admin"] = "";
-		$data["attachment"] = implode(",", $attachments);
-		$data["is_receive"] = 1;
-		$data["source"] = 1;
-		\App\Support\ThinkDbBridge::startTrans();
+		$remoteReply = filter_var($params["rid"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		$event = $remoteReply === false ? "nonce:" . $nonce : "reply:" . $remoteReply;
+		$key = hash("sha256", $hostId . ":" . $id . ":" . $event);
+		$success = ["status" => 200, "msg" => lang("TICKET_REPLY_SUCCESS")];
 		try {
-			\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["last_reply_time" => time(), "client_unread" => 1, "status" => 2]);
-			$r = \App\Support\ThinkDbBridge::name("ticket_reply")->insertGetId($data);
-			\App\Support\ThinkDbBridge::commit();
-			pushTicketReply($r);
-			$result["status"] = 200;
-			$result["msg"] = lang("TICKET_REPLY_SUCCESS");
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			$result["status"] = 406;
-			$result["msg"] = lang("TICKET_REPLY_FAILED");
+			$received = DB::transaction(static function () use ($id, $hostId, $tid, $key, $params, $failure): array {
+				$ticket = DB::table("ticket")->where("id", $id)->where("host_id", $hostId)
+					->where("upstream_tid", (string) $tid)->where("merged_ticket_id", 0);
+				if (!(clone $ticket)->lockForUpdate()->first(["id"])) {
+					return $failure;
+				}
+				$replies = DB::table("ticket_reply");
+				if ((clone $replies)->where("upstream_event_key", $key)->exists()) {
+					return [];
+				}
+				$attachments = app(\App\Services\Logic\Upload::class)->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
+				if (isset($attachments["error"])) {
+					return ["status" => 400, "msg" => $attachments["error"]];
+				}
+				$ticketModel = model("Ticket");
+				$content = $ticketModel->parse($params["content"], $ticketModel->getUser($id));
+				$now = time();
+				$reply = $replies->insertGetId([
+					"tid" => $id, "admin_id" => 0, "create_time" => $now, "content" => $content, "admin" => "",
+					"attachment" => implode(",", $attachments), "is_receive" => 1, "source" => 1, "upstream_event_key" => $key,
+				]);
+				$ticket->update(["last_reply_time" => $now, "client_unread" => 1, "status" => 2]);
+
+				return ["reply" => $reply, "content" => $content, "attachments" => $attachments];
+			});
+		} catch (\Throwable $exception) {
+			report($exception);
+			model("SystemLog")->log(lang("TICKET_REPLY_FAILED_LOG", [$info["tid"]]), "ticket", $id);
+
+			return json(["status" => 406, "msg" => lang("TICKET_REPLY_FAILED")]);
 		}
-		if ($result["status"] == 200) {
+		if (isset($received["status"])) {
+			return jsonrule($received);
+		}
+		if ($received === []) {
+			return json($success);
+		}
+		try {
+			pushTicketReply($received["reply"]);
+		} catch (\Throwable $exception) {
+			report($exception);
+		}
+		try {
 			$arr_admin = ["relid" => $id, "name" => "工单已回复提醒", "type" => "support", "sync" => true, "admin" => false, "ip" => get_client_ip6()];
 			$curl_multi_data[0] = ["url" => "async", "data" => $arr_admin];
 			$message_template_type = array_column(config("message_template_type"), "id", "name");
@@ -407,12 +430,13 @@ class HostController
 			$lang = get_system_langs();
 			active_log(sprintf($lang["Ticket_admin_reply"], $info["uid"], $id, $info["title"]), $info["uid"]);
 			model("SystemLog")->log(lang("TICKET_REPLY_SUCCESS_LOG", [$info["tid"]]), "ticket", $id);
-			$hook_data = ["tid" => $id, "content" => $data["content"], "attachment" => $attachments];
+			$hook_data = ["tid" => $id, "content" => $received["content"], "attachment" => $received["attachments"]];
 			hook("ticket_reply_admin", $hook_data);
-		} else {
-			model("SystemLog")->log(lang("TICKET_REPLY_FAILED_LOG", [$info["tid"]]), "ticket", $id);
+		} catch (\Throwable $exception) {
+			report($exception);
 		}
-		return json($result);
+
+		return json($success);
 	}
 	/**
 	 * 时间 2020-12-17

@@ -45,7 +45,7 @@ function localAPI($class, $data = [])
 }
 function adminAddress()
 {
-	return config("database.admin_application") ?: "admin";
+	return trim((string) config("database.admin_application"), "/") ?: "admin";
 }
 function adminTheme()
 {
@@ -4637,18 +4637,9 @@ function asyncCurlMulti($data, $timeout = 5)
 	$token = md5(microtime(true) . rand(10000, 99999));
 	\think\facade\Cache::set(md5(json_encode($send_data)), $token, 3600);
 	$data["token"] = $token;
-	$admin_application = config("database.admin_application") ?? "admin";
-	$url = configuration("domain") . "/{$admin_application}/async_curl_multi";
-	$curlTime = configuration("curlTime");
-	if (!empty($curlTime)) {
-		$timeout = $curlTime;
-	} else {
-		$curlTime = curlTime($url);
-		if ($curlTime > 5) {
-			updateconfiguration("curlTime", 15);
-		}
-		$timeout = $curlTime + 1;
-	}
+	$url = rtrim((string) configuration("domain"), "/") . "/" . adminAddress() . "/async_curl_multi";
+	$configuredTimeout = (int) configuration("curlTime");
+	$timeout = $configuredTimeout > 0 ? $configuredTimeout : max(1, (int) $timeout);
 	$ssl = substr($url, 0, 8) == "https://" ? true : false;
 	$curl = curl_init();
 	curl_setopt($curl, CURLOPT_URL, $url);
@@ -4656,8 +4647,9 @@ function asyncCurlMulti($data, $timeout = 5)
 		curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, 0);
 		curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 1);
 	}
-	curl_setopt($curl, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"]);
+	curl_setopt($curl, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"] ?? "ZJMF Async Worker");
 	curl_setopt($curl, CURLOPT_HEADER, 0);
+	curl_setopt($curl, CURLOPT_HTTPHEADER, ["Content-Type: application/json"]);
 	curl_setopt($curl, CURLOPT_POST, true);
 	curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($data));
 	curl_setopt($curl, CURLOPT_FOLLOWLOCATION, 1);
@@ -4665,9 +4657,17 @@ function asyncCurlMulti($data, $timeout = 5)
 	curl_setopt($curl, CURLOPT_TIMEOUT, $timeout);
 	$content = curl_exec($curl);
 	$curl_errno = curl_errno($curl);
+	$httpCode = (int) curl_getinfo($curl)["http_code"];
 	curl_close($curl);
+	$reply = is_string($content) ? json_decode($content, true) : null;
+	$accepted = $curl_errno === 0 && $httpCode >= 200 && $httpCode < 300
+		&& $content !== "fail" && (!is_array($reply) || (int) ($reply["status"] ?? 200) === 200);
+	if (!$accepted) {
+		\think\facade\Log::warning("Legacy async dispatch failed", ["http_code" => $httpCode, "curl_errno" => $curl_errno]);
+	}
+	return ["status" => $accepted ? 200 : 400, "http_code" => $httpCode, "curl_errno" => $curl_errno, "data" => $reply];
 }
-function curlTime($url)
+function curlTime($url, $timeout = 5)
 {
 	$data = [];
 	$ssl = substr($url, 0, 8) == "https://" ? true : false;
@@ -4677,13 +4677,13 @@ function curlTime($url)
 		curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, 0);
 		curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 1);
 	}
-	curl_setopt($curl, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"]);
+	curl_setopt($curl, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"] ?? "ZJMF Async Worker");
 	curl_setopt($curl, CURLOPT_HEADER, 0);
 	curl_setopt($curl, CURLOPT_POST, true);
 	curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($data));
 	curl_setopt($curl, CURLOPT_FOLLOWLOCATION, 1);
 	curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
-	curl_setopt($curl, CURLOPT_TIMEOUT, $timeout);
+	curl_setopt($curl, CURLOPT_TIMEOUT, max(1, (int) $timeout));
 	$content = curl_exec($curl);
 	$info = curl_getinfo($curl);
 	curl_close($curl);
@@ -5092,133 +5092,15 @@ function buyProductMustBindPhone($uid)
 }
 function ticketDeliver($id)
 {
-	if (function_exists("resourceTicketDeliver")) {
-		resourceTicketDeliver($id);
-	}
-	$ticket = \App\Support\ThinkDbBridge::name("ticket_deliver")->alias("a")->leftJoin("ticket_deliver_products b", "b.tdid = a.id")->leftJoin("ticket_deliver_department c", "c.tdid=b.tdid")->leftJoin("ticket d", "d.dptid=c.dptid")->leftJoin("host e", "e.id=d.host_id")->leftJoin("products f", "f.id=e.productid")->leftJoin("ticket_department_upstream g", "g.dptid=c.dptid AND f.zjmf_api_id=g.api_id")->field("f.zjmf_api_id,e.dcimid,d.title,d.content,a.mask_keywords,d.id,g.upstream_dptid,d.attachment,f.api_type,f.id as productid,d.priority")->where("e.productid=b.pid")->where("e.dcimid", ">", 0)->where("d.id", $id)->find();
-	if (empty($ticket)) {
-		return false;
-	}
-	$token = [];
-	$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->field("hostname,username,password,is_resource,ticket_open")->where("id", $ticket["zjmf_api_id"])->find();
-	$url = rtrim($api["hostname"], "/");
-	if ($api["is_resource"] == 1) {
-		if (empty($api["ticket_open"])) {
-			return false;
-		}
-		$login_url = $url . "/resource_login";
-		$login_data = ["username" => $api["username"], "password" => aespassworddecode($api["password"]), "type" => "agent"];
-	} else {
-		$login_url = $url . "/zjmf_api_login";
-		$login_data = ["username" => $api["username"], "password" => aespassworddecode($api["password"])];
-	}
-	$jwt = zjmfApiLogin($ticket["zjmf_api_id"], $login_url, $login_data);
-	if ($jwt["status"] == 200) {
-		$token = ["url" => $url, "jwt" => $jwt["jwt"]];
-	}
-	if (empty($token)) {
-		return false;
-	}
-	$false = 0;
-	if (!empty($ticket["mask_keywords"])) {
-		$ticket["mask_keywords"] = explode("\n", $ticket["mask_keywords"]);
-		foreach ($ticket["mask_keywords"] as $keywords) {
-			if (!empty($keywords)) {
-				if (strpos($ticket["title"], $keywords) !== false || strpos($ticket["content"], $keywords) !== false) {
-					$false = 1;
-				}
-			}
-		}
-		if ($false == 1) {
-			return false;
-		}
-	}
-	$attachment = [];
-	if (!empty($ticket["attachment"])) {
-		$ticket["attachment"] = explode(",", $ticket["attachment"]);
-		foreach ($ticket["attachment"] as $key => $value) {
-			$res = curlUpload($token["url"] . "/upload_image", config("ticket_attachments") . $value, substr($value, strrpos($value, "^") + 1));
-			if ($res !== false) {
-				$res = json_decode($res, true);
-				if ($res["status"] == 200) {
-					if (!empty($res["savename"])) {
-						$attachment[] = $res["savename"];
-					}
-				}
-			}
-		}
-	}
-	$data = ["url" => $token["url"] . "/ticket/create", "data" => ["dptid" => intval($ticket["upstream_dptid"]), "hostid" => intval($ticket["dcimid"]), "title" => $ticket["title"], "content" => $ticket["content"], "attachment" => $attachment, "priority" => $ticket["priority"], "is_api" => 1], "header" => ["Authorization: Bearer " . $token["jwt"]]];
-	$res = commonCurl($data["url"], $data["data"], 30, "POST", $data["header"]);
-	if ($res["status"] == 200) {
-		\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["upstream_tid" => $res["data"]["tid"], "is_deliver" => 1]);
-		return true;
-	} else {
-		return false;
-	}
+	return app(\App\Services\Logic\UpstreamTicketDelivery::class)->deliver((int) $id);
 }
 function ticketReplyDeliver($id)
 {
-	if (function_exists("resourceTicketReplyDeliver")) {
-		resourceTicketReplyDeliver($id);
-	}
-	$ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->alias("a")->leftJoin("ticket b", "b.id=a.tid")->leftJoin("host c", "c.id=b.host_id")->leftJoin("products d", "d.id=c.productid")->field("d.zjmf_api_id,c.dcimid,a.content,a.id,b.upstream_tid,a.attachment,d.api_type,d.id as productid")->where("b.upstream_tid", "<>", "")->where("a.id", $id)->find();
-	if (empty($ticket_reply)) {
-		return false;
-	}
-	$token = [];
-	$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->field("hostname,username,password")->where("id", $ticket_reply["zjmf_api_id"])->find();
-	$url = rtrim($api["hostname"], "/");
-	$login_url = $url . "/zjmf_api_login";
-	$login_data = ["username" => $api["username"], "password" => aespassworddecode($api["password"])];
-	$jwt = zjmfApiLogin($ticket_reply["zjmf_api_id"], $login_url, $login_data);
-	if ($jwt["status"] == 200) {
-		$token = ["url" => $url, "jwt" => $jwt["jwt"]];
-	}
-	if (empty($token)) {
-		return false;
-	}
-	$attachment = [];
-	if (!empty($ticket_reply["attachment"])) {
-		$ticket_reply["attachment"] = explode(",", $ticket_reply["attachment"]);
-		foreach ($ticket_reply["attachment"] as $key => $value) {
-			$res = curlUpload($token["url"] . "/upload_image", config("ticket_attachments") . $value, substr($value, strrpos($value, "^") + 1));
-			if ($res !== false) {
-				$res = json_decode($res, true);
-				if ($res["status"] == 200) {
-					if (!empty($res["savename"])) {
-						$attachment[] = $res["savename"];
-					}
-				}
-			}
-		}
-	}
-	$data = ["url" => $token["url"] . "/ticket/reply", "data" => ["tid" => $ticket_reply["upstream_tid"], "content" => $ticket_reply["content"], "attachment" => $attachment, "is_api" => 1], "header" => ["Authorization: Bearer " . $token["jwt"]]];
-	$res = commonCurl($data["url"], $data["data"], 30, "POST", $data["header"]);
-	if ($res["status"] == 200) {
-		\App\Support\ThinkDbBridge::name("ticket_reply")->where("id", $id)->update(["is_deliver" => 1]);
-		return true;
-	} else {
-		return false;
-	}
+	return app(\App\Services\Logic\UpstreamTicketDelivery::class)->reply((int) $id);
 }
 function curlUpload($url = "", $filepath = "", $filename = "")
 {
-	if (!file_exists($filepath)) {
-		return false;
-	}
-	$file = new CURLFile(realpath($filepath));
-	$filename = $filename ?: "file" . substr($filepath, strrpos($filepath, "."));
-	$file->setPostFilename($filename);
-	$post_data = ["file" => $file];
-	$ch = curl_init();
-	curl_setopt($ch, CURLOPT_URL, $url);
-	curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-	curl_setopt($ch, CURLOPT_POST, 1);
-	curl_setopt($ch, CURLOPT_POSTFIELDS, $post_data);
-	$output = curl_exec($ch);
-	curl_close($ch);
-	return $output;
+	return app(\App\Services\Http\LegacyHttpClient::class)->upload($url, $filepath, $filename);
 }
 function changeProductCycle()
 {
@@ -5375,9 +5257,11 @@ function sessionInit()
 }
 function getAdminThemesAll()
 {
-	$admin_application = adminaddress();
-	$themes = array_map("basename", glob(WEB_ROOT . "{$admin_application}/themes/*", GLOB_ONLYDIR));
-	return $themes;
+	$path = public_path(adminAddress() . "/themes");
+	if (!is_dir($path)) {
+		$path = public_path("admin/themes");
+	}
+	return array_map("basename", glob($path . "/*", GLOB_ONLYDIR) ?: []);
 }
 function callbackCustom($param, $fn)
 {

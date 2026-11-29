@@ -43,6 +43,7 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         config(['ticket_attachments' => $this->attachmentsDirectory.'/']);
         $this->app->instance(Upload::class, new Upload($this->attachmentsDirectory));
         $this->createTables();
+        (require database_path('migrations/2026_11_28_000013_add_upstream_event_key_to_ticket_replies.php'))->up();
         DB::table('user')->insert(['id' => 1, 'user_login' => 'synthetic-ticket-admin']);
         DB::table('clients')->insert(['id' => 7, 'username' => 'Synthetic client', 'email' => 'client@example.invalid']);
         DB::table('ticket')->insert([
@@ -192,6 +193,41 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         $this->assertSame(1, DB::table('ticket')->find(41)->client_unread);
     }
 
+    public function test_upstream_sync_accepts_retries_of_one_remote_reply_without_inserting_or_notifying_twice(): void
+    {
+        $url = '/api/ticket_reply/sync';
+        $first = $this->payloadFor($url) + ['rid' => 701, 'attachment' => 'first^one.txt'];
+        $this->postJson($url, $first)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseCount('ticket_reply', 1);
+        $this->assertCount(1, \Tests\Fixtures\TicketAttachmentEffects::$notificationBatches);
+        $pushed = \Tests\Fixtures\TicketAttachmentEffects::$pushedReplyIds;
+
+        $this->postJson($url, $first)->assertOk()->assertJsonPath('status', 200);
+        $this->postJson($url, $this->payloadFor($url) + ['rid' => 701, 'attachment' => 'first^one.txt'])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseCount('ticket_reply', 1);
+        $this->assertCount(1, \Tests\Fixtures\TicketAttachmentEffects::$notificationBatches);
+        $this->assertSame($pushed, \Tests\Fixtures\TicketAttachmentEffects::$pushedReplyIds);
+
+        $this->postJson($url, $this->payloadFor($url) + ['rid' => 702, 'attachment' => 'first^one.txt'])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseCount('ticket_reply', 2);
+    }
+
+    public function test_upstream_sync_legacy_nonce_retry_and_attachment_failure_leave_only_accepted_events(): void
+    {
+        $url = '/api/ticket_reply/sync';
+        $payload = $this->payloadFor($url);
+        $this->postJson($url, $payload + ['attachment' => 'missing-synthetic.txt'])->assertOk()->assertJsonPath('status', 400);
+        $this->assertDatabaseEmpty('ticket_reply');
+
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('status', 200);
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseCount('ticket_reply', 1);
+        $this->assertCount(1, \Tests\Fixtures\TicketAttachmentEffects::$notificationBatches);
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
     public function test_upstream_ticket_sender_uses_the_existing_host_proof_and_marks_only_accepted_replies(): void
     {
         DB::table('host')->where('id', self::LOCAL_HOST_ID)->update(['stream_info' => json_encode([
@@ -282,6 +318,7 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
 
     private function createTables(): void
     {
+        Schema::create('options', static fn (Blueprint $table) => $table->id());
         Schema::create('configuration', function (Blueprint $table) { $table->string('setting'); $table->text('value'); });
         Schema::create('user', function (Blueprint $table) {
             $table->unsignedTinyInteger('user_status')->default(1);

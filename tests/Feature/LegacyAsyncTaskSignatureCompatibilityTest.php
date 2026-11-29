@@ -39,12 +39,17 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
         $this->assertSame('', $result['output']);
         $this->assertCount(2, $result['requests']);
         $this->assertCount(2, $result['visits']);
-        foreach ($result['visits'] as $visit) {
+        foreach ($result['visits'] as $index => $visit) {
             $this->assertContains('admin.check', $visit['middleware']);
             $this->assertSame(200, $visit['http_status']);
             $this->assertTrue($visit['cached_before']);
             $this->assertFalse($visit['cached_after']);
-            $this->assertNull($visit['response']);
+            if ($index === 0) {
+                $this->assertSame(200, $visit['response']['status']);
+                $this->assertSame(200, array_values($visit['response']['data'])[0]['http_code']);
+            } else {
+                $this->assertNull($visit['response']);
+            }
         }
         if ($effect === null) {
             $this->assertSame([], $result['effects']);
@@ -76,6 +81,27 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
         $this->assertSame('', $result['output']);
         $this->assertSame([], $result['effects']);
         $this->assertCount(1, $result['requests']);
+    }
+
+    public function test_unconfigured_cli_timeout_is_bounded_and_the_custom_admin_worker_receives_the_task(): void
+    {
+        $result = $this->runPipeline('unconfigured_timeout', 'backoffice');
+
+        $this->assertCount(2, $result['requests']);
+        $this->assertSame('https://synthetic.example.invalid/backoffice/async_curl_multi', $result['requests'][0][CURLOPT_URL]);
+        $this->assertSame('https://synthetic.example.invalid/backoffice/async', $result['requests'][1][CURLOPT_URL]);
+        $this->assertSame(7, $result['requests'][0][CURLOPT_TIMEOUT]);
+        $this->assertSame(200, $result['transfer']['http_code']);
+        $this->assertSame('sendEmailBase', $result['effects'][0][0]);
+    }
+
+    public function test_transport_failures_keep_the_curl_error_without_running_the_worker(): void
+    {
+        $result = $this->runPipeline('transport_failure');
+
+        $this->assertSame(400, $result['transfer']['status']);
+        $this->assertSame(CURLE_OPERATION_TIMEDOUT, $result['transfer']['curl_errno']);
+        $this->assertSame([], $result['effects']);
     }
 
     public static function rejectedPayloads(): array
@@ -125,7 +151,7 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
         $this->assertSame([], $result['system_messages']);
     }
 
-    private function runPipeline(string $mode): array
+    private function runPipeline(string $mode, string $adminPath = 'admin'): array
     {
         $process = new Process([
             PHP_BINARY, '-d', 'disable_functions='.self::DISABLED_TRANSPORT,
@@ -133,6 +159,7 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
         ], dirname(__DIR__, 2), [
             'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
             'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array',
+            'ADMIN_PATH' => $adminPath,
         ]);
         $process->setTimeout(20);
         $process->run();

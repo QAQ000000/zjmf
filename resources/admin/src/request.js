@@ -66,11 +66,13 @@ export default function (module, exports, requireModule) {
         while (1) switch (e.prev = e.next) {
           case 0:
             const requestBase = new URL(t.baseURL || ".", document.baseURI);
-            if (new URL(t.url, requestBase).origin !== window.location.origin) {
+            const requestUrl = new URL(t.url, requestBase);
+            if (requestUrl.origin !== window.location.origin) {
               t.withCredentials = false;
               t.xsrfCookieName = null;
             }
-            return n = m(t, !0), "/admin/zjmf_finance_api/upstreamhost" != t.url && -1 == t.url.indexOf("admin/options/edit_config/") && b(n, !0), t.cancelToken = new g(function (e) {
+            const allowParallel = /\/(?:zjmf_finance_api\/upstreamhost|options\/edit_config\/[^/]+)\/?$/.test(requestUrl.pathname);
+            return n = m(t, !0), !allowParallel && b(n, !0), t.cancelToken = new g(function (e) {
               pendingRequests[n] = e, storeModule["a"].commit("pushToken", {
                 cancelToken: e
               }), window.cancel = e;
@@ -97,7 +99,7 @@ export default function (module, exports, requireModule) {
       case 200:
         break;
       case 302:
-        location.href = "/install";
+        ElementUI["Message"].error("系统未初始化，请在服务器配置 .env 后运行 php artisan zjmf:install。");
         break;
       case 307:
         routerModule["a"].replace({
@@ -156,6 +158,6 @@ export default function (module, exports, requireModule) {
   }, function (e) {
     return -1 !== e.toString().indexOf("Network Error") && ElementUI["Message"].error("网络开小差啦，请更换网络或者稍后再试"), e.config && -1 !== e.config.url.indexOf("system/autoupdate") && "Network Error" === e.message && (ElementUI["Message"].error("网络开小差啦，请更换网络或者稍后再试"), setTimeout(function () {
       location.reload();
-    }, 2e3)), e.response && 302 === e.response.status && (location.href = "/install"), Promise.reject(e);
+    }, 2e3)), Promise.reject(e);
   }), exports["a"] = client;
 }

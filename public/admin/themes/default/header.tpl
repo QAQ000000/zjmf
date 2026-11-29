@@ -249,7 +249,7 @@ Design production By ModulesOcean.com
     $('.top-username').text(userInfo && userInfo.user_nickname)
     // 修改密码
     $(".update-password").click(function(){
-      window.location.href =  window.location.origin + '/admin/#/edit-person'
+      window.location.href =  '/{:adminAddress()}/#/edit-person'
     });
     // 退出登录
 
@@ -264,7 +264,7 @@ Design production By ModulesOcean.com
     })
     // 用户信息end
 
-    window.directory = 'admin'; // 管理端目录
+    window.directory = '{:adminAddress()}'; // 管理端目录
 
     var $grid = $('.home-dashboard-container').packery({
       itemSelector: ".dashboard-item",

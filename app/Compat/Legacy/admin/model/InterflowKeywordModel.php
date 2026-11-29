@@ -78,7 +78,7 @@ class InterflowKeywordModel extends \think\Model
 	 * @param null $intent func 分类（系列），仅存在func主体
 	 * @return array|mixed
 	 */
-	public function getModuleFromFuncPool($func_pool, $intent = null, $module)
+	public function getModuleFromFuncPool($func_pool, $intent, $module)
 	{
 		$query = $this->alias("a")->leftJoin("interflow_func b", "a.id = b.func_id")->field("a.id,a.keyword,b.func_assembly")->where("a.status", "on");
 		empty($intent) ? null : $query->where("a.keyword", $intent);

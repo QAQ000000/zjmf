@@ -9,7 +9,7 @@ class PluginAdminBaseController extends PluginBaseController
 	{
 		$template = "/admin" . $template;
 		$vars["topMenu"] = $this->getTopMenu();
-		$vars["svg_menu"] = svgBase64EncodeImage(request()->domain() . "/" . config("database.admin_application") . "/themes/default/assets/images/arrow.svg");
+		$vars["svg_menu"] = svgBase64EncodeImage(public_path("admin/themes/default/assets/images/arrow.svg"));
 		return parent::fetch($template, $vars, $replace, $config);
 	}
 	private function getTopMenu()

@@ -37,7 +37,7 @@ namespace {
         function curl_init() { return (object) ['options' => []]; }
         function curl_setopt($handle, $option, $value) { $handle->options[$option] = $value; return true; }
         function curl_exec($handle) { AsyncPipeline::$requests[] = $handle->options; return '{"status":200}'; }
-        function curl_errno($handle) { return 0; }
+        function curl_errno($handle) { return ($GLOBALS['argv'][1] ?? '') === 'transport_failure' ? CURLE_OPERATION_TIMEDOUT : 0; }
         function curl_error($handle) { return ''; }
         function curl_getinfo($handle) { return ['http_code' => 200, 'total_time' => 0]; }
         function curl_close($handle) {}
@@ -80,12 +80,16 @@ namespace {
         throw new \ErrorException($message, 0, $severity, $file, $line);
     });
     error_reporting(E_ALL);
-    $_SERVER['HTTP_USER_AGENT'] = 'Synthetic async pipeline test';
+    if ($argv[1] === 'unconfigured_timeout') {
+        unset($_SERVER['HTTP_USER_AGENT']);
+    } else {
+        $_SERVER['HTTP_USER_AGENT'] = 'Synthetic async pipeline test';
+    }
     Schema::create('configuration', function (Blueprint $table) { $table->string('setting'); $table->text('value'); });
-    DB::table('configuration')->insert([
-        ['setting' => 'domain', 'value' => 'https://synthetic.example.invalid'],
-        ['setting' => 'curlTime', 'value' => '5'],
-    ]);
+    DB::table('configuration')->insert(['setting' => 'domain', 'value' => 'https://synthetic.example.invalid']);
+    if ($argv[1] !== 'unconfigured_timeout') {
+        DB::table('configuration')->insert(['setting' => 'curlTime', 'value' => '5']);
+    }
     Schema::create('clients', function (Blueprint $table) {
         $table->integer('id'); $table->integer('send_close')->default(0);
         foreach (['email', 'phone_code', 'phonenumber'] as $field) $table->string($field);
@@ -160,7 +164,10 @@ namespace {
         'mail_multiple' => [['url' => 'async', 'data' => $mail], ['url' => 'async', 'data' => array_replace($mail, ['relid' => 42])]],
         default => [['url' => 'async', 'data' => $mail]],
     };
-    asyncCurlMulti($tasks);
+    AsyncPipeline::$result['transfer'] = asyncCurlMulti($tasks, 7);
+    if ($mode === 'transport_failure') {
+        exit;
+    }
     for ($cursor = 0; isset(AsyncPipeline::$requests[$cursor]); $cursor++) {
         if ($cursor > 12) throw new \RuntimeException('Unexpected async recursion');
         $options = AsyncPipeline::$requests[$cursor];
@@ -176,7 +183,7 @@ namespace {
         $cacheKey = md5(json_encode($unsigned));
         $visit = ['endpoint' => $endpoint, 'cached_before' => Cache::get($cacheKey) === $payload['token']];
         AsyncPipeline::$input = json_encode($payload, JSON_THROW_ON_ERROR);
-        $request = \Illuminate\Http\Request::create('/admin/'.$endpoint, 'POST', [], [], [],
+        $request = \Illuminate\Http\Request::create(parse_url($options[CURLOPT_URL], PHP_URL_PATH), 'POST', [], [], [],
             ['CONTENT_TYPE' => 'application/json'], AsyncPipeline::$input);
         $response = $kernel->handle($request);
         $visit['middleware'] = $request->route()->gatherMiddleware();

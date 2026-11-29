@@ -7,6 +7,7 @@ use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\PaidInvoiceDispatches;
+use App\Services\Logic\ScheduledDatabaseBackup;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -39,6 +40,7 @@ class Cron extends \think\console\Command
 				}
 			});
 			$this->runCronStep("daily", fn () => $this->dailyCronJob($config));
+			$this->runCronStep("database-backup", fn () => $this->databaseBackup($config));
 			$this->runCronStep("hourly", fn () => $this->hourlyCronJob($config));
 			$this->runCronStep("half-hour", fn () => $this->halfHourCronJob($config, $output));
 			$this->runCronStep("five-minute", fn () => $this->fiveMinuteCronJob($config));
@@ -215,50 +217,7 @@ class Cron extends \think\console\Command
 	}
 	public function databaseBackup($config)
 	{
-		$res_ftp = 0;
-		$res_email = 0;
-		$backup_class = new \app\admin\lib\Backup();
-		try {
-			$filename = $backup_class->backupAll(DATABASE_DOWN_PATH, config("database.database"));
-			$local_file = DATABASE_DOWN_PATH . $filename;
-		} catch (\Exception $e) {
-			active_log_final("备份数据库失败：" . $e->getMessage(), 0, 5);
-			return 0;
-		}
-		if ($config["daily_ftp_backup_status"]) {
-			$ftp_backup_hostname = $config["ftp_backup_hostname"];
-			$ftp_backup_port = $config["ftp_backup_port"];
-			$ftp_backup_username = $config["ftp_backup_username"];
-			$ftp_backup_password = cmf_decrypt($config["ftp_backup_password"]);
-			$ftp_backup_destination = $config["ftp_backup_destination"];
-			$resource = ftp_connect($ftp_backup_hostname, $ftp_backup_port, 10);
-			if ($resource) {
-				$remote_file = $ftp_backup_destination . $filename;
-				$res = ftp_put($resource, $remote_file, $local_file, FTP_BINARY);
-				if ($res) {
-					$res_ftp = 1;
-					active_log_final("备份数据库：成功，文件名 - " . $filename, 0, 5);
-				} else {
-					active_log_final("备份数据库 - 提交到远程FTP失败", 0, 5);
-				}
-			} else {
-				active_log_final("备份数据库：连接FTP失败", 0, 5);
-			}
-		}
-		if ($config["daily_email_backup_status"]) {
-			$daily_email_backup = $config["daily_email_backup"];
-			$message = date("Y-m-d H:i:s") . ":数据库备份已发送至您的邮箱，请妥善保存，用于数据恢复";
-			$attachments = $local_file . "^" . $filename;
-			$email_logic = new \app\common\logic\Email();
-			$email_logic->is_admin = true;
-			$email_logic->sendEmailDirct($daily_email_backup, "数据库备份", $message, $attachments);
-			active_log("数据库备份 - 成功将数据库备份发送至设置邮箱", 0, 5);
-			$res_email = 1;
-		}
-		if ($res_ftp && $res_email) {
-			return 1;
-		}
-		return 0;
+		app(ScheduledDatabaseBackup::class)->run((int) ($config["cron_day_start_time"] ?? 0));
 	}
 	public function runJobsQueue()
 	{

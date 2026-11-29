@@ -40,16 +40,23 @@ export default function (module, exports, requireModule) {
             height: this.height,
             plugins: "link lists image code table colorpicker textcolor wordcount contextmenu fullpage",
             toolbar: "bold italic underline strikethrough | fontsizeselect | forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist | outdent indent blockquote | undo redo | link unlink image fullpage code | removeformat",
-            images_upload_url: "/api/admin/upload",
             image_advtab: !0,
             convert_urls: !1,
-            images_upload_handler: function (a, l, t) {
-              var e = new FormData();
-              e.append("image", a.blob(), a.filename()), h["a"].post("/upload", e, {
-                "Content-Type": "multipart/form-data"
-              }).then(function (a) {
-                var e = {};
-                200 === a.status ? (e.location = a.data.data, e && "string" === typeof e.location ? l(e.location) : t("Invalid JSON: " + a)) : t("HTTP Error: " + a.msg);
+            images_upload_handler: function (blobInfo, success, failure) {
+              const form = new FormData();
+              form.append("image", blobInfo.blob(), blobInfo.filename());
+              const reportFailure = function (body) {
+                failure(body && typeof body.msg === "string" && body.msg.trim() ? body.msg : "图片上传失败，请重试");
+              };
+              return h["a"].post("/upload", form).then(function (response) {
+                const body = response && response.data;
+                if (response && response.status === 200 && body && (body.status === 200 || body.status === "200") &&
+                    typeof body.data === "string" && body.data.trim()) {
+                  return success(body.data);
+                }
+                reportFailure(body);
+              }, function (error) {
+                reportFailure(error && error.response && error.response.data);
               });
             }
           },
