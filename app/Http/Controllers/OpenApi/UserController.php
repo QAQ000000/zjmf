@@ -5,6 +5,7 @@ namespace App\Http\Controllers\OpenApi;
 use App\Services\Logic\CertificationMethod;
 use App\Services\Logic\CertificationSubmission;
 use App\Services\Logic\ClientPasswordChange;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * @title 会员基础资料
@@ -259,7 +260,7 @@ class UserController extends \cmf\controller\HomeBaseController
 			}
 		}
 		$code = $data["code"];
-		$rel_code = cache("verification_code_bind_phone" . $data["phone_code"] . $mobile);
+		$rel_code = Cache::get("verification_code_bind_phone" . $data["phone_code"] . $mobile);
 		if (!isset($rel_code)) {
 			return json(["status" => 400, "msg" => "Verification code has expired"]);
 		}
@@ -303,7 +304,7 @@ class UserController extends \cmf\controller\HomeBaseController
 		}
 		$email = $data["email"];
 		$id = $request->uid;
-		$rel_code = cache("verification_code_bind_email" . $email);
+		$rel_code = Cache::get("verification_code_bind_email" . $email);
 		if ($rel_code != $data["code"]) {
 			return json(["status" => 400, "msg" => "Verification code error or expired"]);
 		}
@@ -351,7 +352,7 @@ class UserController extends \cmf\controller\HomeBaseController
 				if ($code <= 0) {
 					return json(["status" => 400, "msg" => "Incorrect verification code"]);
 				}
-				$tmp = \intval(cache("verification_code_login_notice_email" . $user["email"]));
+				$tmp = \intval(Cache::get("verification_code_login_notice_email" . $user["email"]));
 				if ($code !== $tmp) {
 					return json(["status" => 400, "msg" => "Incorrect verification code"]);
 				}
@@ -379,7 +380,7 @@ class UserController extends \cmf\controller\HomeBaseController
 				if ($code <= 0) {
 					return json(["status" => 400, "msg" => "Incorrect verification code"]);
 				}
-				$tmp = \intval(cache("verification_code_login_notice_phone" . $user["phone_code"] . $user["phonenumber"]));
+				$tmp = \intval(Cache::get("verification_code_login_notice_phone" . $user["phone_code"] . $user["phonenumber"]));
 				if ($code !== $tmp) {
 					return json(["status" => 400, "msg" => "Incorrect verification code"]);
 				}

@@ -77,7 +77,7 @@ class Product
 	}
 	public function getDetailCache($pid)
 	{
-		$tmp = cache($this->detail_name . $pid);
+		$tmp = Cache::get($this->detail_name . $pid);
 		return json_decode($tmp ?? '', true);
 	}
 	public function updateInfoCache()
@@ -89,7 +89,7 @@ class Product
 	}
 	public function getInfoCache()
 	{
-		$tmp = cache($this->info_name);
+		$tmp = Cache::get($this->info_name);
 		return json_decode($tmp ?? '', true);
 	}
 	public function deleteInfoCache()
@@ -877,7 +877,7 @@ class Product
 	}
 	public function getListCache()
 	{
-		$list = cache($this->list_name);
+		$list = Cache::get($this->list_name);
 		return json_decode($list ?? '', true);
 	}
 	public function deleteListCache()

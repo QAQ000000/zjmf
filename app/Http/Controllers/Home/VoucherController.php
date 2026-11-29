@@ -611,10 +611,10 @@ class VoucherController extends CommonController
 		} else {
 			$tmp = ["username" => $param["username"], "province" => $param["province"], "city" => $param["city"], "region" => $param["region"], "detail" => $param["detail"], "phone" => $param["phone"], "post" => $param["post"], "default" => $param["default"]];
 			$repeat = serialize($tmp);
-			if ($repeat == cache("voucher_address_post_" . $uid)) {
+			if ($repeat == \Illuminate\Support\Facades\Cache::get("voucher_address_post_" . $uid)) {
 				return jsons(["status" => 200, "msg" => "请求成功"]);
 			}
-			if (!cache("voucher_address_post_" . $uid)) {
+			if (!\Illuminate\Support\Facades\Cache::get("voucher_address_post_" . $uid)) {
 				\think\facade\Cache::set("voucher_address_post_" . $uid, $repeat, 10);
 			}
 		}

@@ -108,8 +108,12 @@ class Validate
         return $this;
     }
 
-    public function check(array $data, mixed $rules = [], string $scene = ''): bool
+    public function check(mixed $data, mixed $rules = [], string $scene = ''): bool
     {
+        if (!is_array($data)) {
+            $this->error = 'Data format error';
+            return false;
+        }
         if ($scene !== '' && $scene !== $this->currentScene) {
             $validator = clone $this;
             $valid = $validator->scene($scene)->check($data, $rules);

@@ -102,10 +102,27 @@ class ContactsController extends CommonController
 	public function save(\think\Request $request)
 	{
 		if ($request->isPost()) {
+			if ((int) $request->contactid > 0) {
+				return json(["status" => 403, "msg" => "This contact does not have permission for this action"]);
+			}
 			$param = $request->param();
 			$uid = $request->uid;
-			$cid = $param["cid"];
-			$rule = ["cid" => "number", "username" => "chsDash", "sex" => "in:0,1,2", "email" => "require|email", "postcode" => "number", "phonenumber" => "mobile", "generalemails" => "in:0,1", "invoiceemails" => "in:0,1", "productemails" => "in:0,1", "supportemails" => "in:0,1", "status" => "in:1,0,2", "permissions" => "array"];
+			$scalarFields = ["cid", "username", "sex", "avatar", "companyname", "email", "wechat_id", "country", "province", "city", "region", "address1", "address2", "postcode", "phonenumber", "generalemails", "invoiceemails", "productemails", "supportemails", "status", "password"];
+			foreach ($scalarFields as $field) {
+				if (isset($param[$field]) && !is_scalar($param[$field])) {
+					return json(["status" => 400, "msg" => lang("CONTACTS_SAVE_VERIFY_CID_NUMBER")]);
+				}
+			}
+			$rawCid = $param["cid"] ?? "";
+			$cid = 0;
+			if ($rawCid !== "" && $rawCid !== null && $rawCid !== 0 && $rawCid !== "0") {
+				$validatedCid = filter_var($rawCid, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+				if ($validatedCid === false) {
+					return json(["status" => 400, "msg" => lang("CONTACTS_SAVE_VERIFY_CID_NUMBER")]);
+				}
+				$cid = (int) $validatedCid;
+			}
+			$rule = ["cid" => "number", "username" => "chsDash|max:100", "sex" => "in:0,1,2", "email" => "require|email", "postcode" => "number", "phonenumber" => "mobile", "generalemails" => "in:0,1", "invoiceemails" => "in:0,1", "productemails" => "in:0,1", "supportemails" => "in:0,1", "status" => "in:1,0,2", "permissions" => "array"];
 			$msg = ["cid.number" => lang("CONTACTS_SAVE_VERIFY_CID_NUMBER"), "username.chsDash" => lang("CONTACTS_SAVE_VERIFY_UNAME_CHADASH"), "sex.in" => lang("CONTACTS_SAVE_VERIFY_SEX_IN"), "email.require" => lang("CONTACTS_SAVE_EMAIL_REQUIRE"), "email.email" => lang("CONTACTS_SAVE_EMAIL_EMAIL"), "postcode.number" => lang("CONTACTS_SAVE_POSTCODE_NUMBER"), "phonenumber.mobile" => lang("CONTACTS_SAVE_PNUM_MOBILE")];
 			$validate = new \think\Validate($rule, $msg);
 			$result = $validate->check($param);
@@ -117,10 +134,16 @@ class ContactsController extends CommonController
 				return json(["status" => 400, "msg" => "用户id错误"]);
 			}
 			$udata = [];
-			$udata = ["uid" => $uid, "username" => $param["username"] ?: "", "sex" => $param["sex"] ?: 0, "avatar" => $param["avatar"] ?: "", "companyname" => $param["companyname"] ?: "", "email" => $param["email"], "wechat_id" => $param["wechat_id"], "country" => $param["country"] ?: "", "province" => $param["province"] ?: "", "city" => $param["city"] ?: "", "region" => $param["region"] ?: "", "address1" => $param["address1"] ?: "", "address2" => $param["address2"] ?: "", "postcode" => $param["postcode"] ?: 0, "phonenumber" => $param["phonenumber"] ?: "", "generalemails" => $param["generalemails"] ?: 0, "invoiceemails" => $param["invoiceemails"] ?: 0, "productemails" => $param["productemails"] ?: 0, "supportemails" => $param["supportemails"] ?: 0, "status" => $param["status"] ?: 0];
-			$permissions = $param["permissions"];
+			$udata = ["uid" => $uid, "username" => $param["username"] ?: "", "sex" => $param["sex"] ?: 0, "avatar" => $param["avatar"] ?: "", "companyname" => $param["companyname"] ?: "", "email" => $param["email"], "wechat_id" => $param["wechat_id"] ?? "", "country" => $param["country"] ?: "", "province" => $param["province"] ?: "", "city" => $param["city"] ?: "", "region" => $param["region"] ?: "", "address1" => $param["address1"] ?: "", "address2" => $param["address2"] ?: "", "postcode" => $param["postcode"] ?: 0, "phonenumber" => $param["phonenumber"] ?: "", "generalemails" => $param["generalemails"] ?: 0, "invoiceemails" => $param["invoiceemails"] ?: 0, "productemails" => $param["productemails"] ?: 0, "supportemails" => $param["supportemails"] ?: 0, "status" => $param["status"] ?: 0];
+			$permissions = $param["permissions"] ?? [];
 			if (is_array($permissions) && !empty($permissions)) {
-				$udata["permissions"] = implode(",", $permissions);
+				$allowedPermissions = array_values(array_filter(array_column(config("contact_permissions") ?? [], "name"), "is_string"));
+				foreach ($permissions as $permission) {
+					if (!is_string($permission) || !in_array($permission, $allowedPermissions, true)) {
+						return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+					}
+				}
+				$udata["permissions"] = implode(",", array_values(array_unique($permissions)));
 			}
 			if (!empty($param["password"])) {
 				$udata["password"] = cmf_password($param["password"]);
@@ -168,6 +191,9 @@ class ContactsController extends CommonController
 	 */
 	public function delete(\think\Request $request)
 	{
+		if ((int) $request->contactid > 0) {
+			return json(["status" => 403, "msg" => "This contact does not have permission for this action"]);
+		}
 		$param = $request->param();
 		$uid = $request->uid;
 		$cid = $param["cid"];

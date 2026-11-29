@@ -6,6 +6,7 @@ use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\OpenApiBatchRenewalPreview;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * @title 产品管理
@@ -249,20 +250,9 @@ class ProductController extends \cmf\controller\HomeBaseController
 	}
 	public function getProductDetail($id = 0)
 	{
-		$uid = $this->request->uid;
-		$host_id = $id;
-		if (empty($host_id)) {
-			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
-		}
-		$host_exists = \App\Support\ThinkDbBridge::name("host")->where("uid", $uid)->where("id", $host_id)->find();
-		if (empty($host_exists)) {
-			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
-		}
-		$query = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,h.id as host_id,h.uid,h.initiative_renew,h.productid,h.serverid,h.regdate,h.domain,h.payment,p.groupid,h.promoid,
-                h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,
-                h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,p.id as pid,
-                h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.dcim_area,h.dcim_os,h.port,p.name as productname,p.pay_method as payment_type,p.config_options_upgrade,p.upstream_price_type,p.upstream_price_value,g.name as groupname,o.ordernum")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("product_groups g", "g.id=p.gid")->leftJoin("orders o", "o.id=h.orderid")->where("h.id", $host_id)->where("h.uid", $uid);
-		$product = HostUpstreamBinding::project($query, 'h', 'p', ['type', 'api_type', 'zjmf_api_id', 'upper_reaches_id'])->find();
+		$uid = (int) $this->request->uid;
+		$host_id = ClientHostDetails::positiveId($id);
+		$product = (new ClientHostDetails())->find($this->request, $host_id, ClientHostDetails::OPENAPI_PRODUCT);
 		if (!$product) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -661,7 +651,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "configoptions", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "Configurable items cannot be upgraded or downgraded for the current product"]);
 			}
-			$data = cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
+			$data = Cache::get("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
 			if (!$data) {
 				return json(["status" => 400, "msg" => "Please select a configuration item"]);
 			}
@@ -670,7 +660,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$uid = request()->uid;
 			$currencyid = priorityCurrency($uid);
 			$payment = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("payment");
-			if (cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
+			if (Cache::get(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
 				return json(["status" => 400, "msg" => "Requests are too frequent"]);
 			}
 			\think\facade\Cache::set(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade config", 20);
@@ -843,7 +833,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 		try {
 			$param = $this->request->param();
 			$hid = intval($param["id"]);
-			$data = cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid);
+			$data = Cache::get("upgrade_down_product_" . intval(request()->uid) . "_" . $hid);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => "ID error"]);
 			}
@@ -879,7 +869,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 		try {
 			$param = $this->request->param();
 			$hid = intval($param["id"]);
-			$data = cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid);
+			$data = Cache::get("upgrade_down_product_" . intval(request()->uid) . "_" . $hid);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => "ID error"]);
 			}
@@ -920,11 +910,11 @@ class ProductController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => "Illegal operation"]);
 		}
 		$payment = $param["payment"] ?: "";
-		$data = cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid);
+		$data = Cache::get("upgrade_down_product_" . intval(request()->uid) . "_" . $hid);
 		if (!$data) {
 			return json(["status" => 400, "msg" => "Please select a new product"]);
 		}
-		if (cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
+		if (Cache::get(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
 			return json(["status" => 400, "msg" => "Requests are too frequent"]);
 		}
 		\think\facade\Cache::set(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade", 20);

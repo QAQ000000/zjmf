@@ -11,6 +11,8 @@ final class ClientHostDetails
     public const HEADER = 'header';
     public const DEDICATED = 'dedicated';
     public const MODULE = 'module';
+    public const OPENAPI_HOST = 'openapi_host';
+    public const OPENAPI_PRODUCT = 'openapi_product';
 
     private const HOST_FIELDS = 'h.orderid,h.productid,h.serverid,h.regdate,h.domain,h.payment,'
         .'h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,'
@@ -102,23 +104,38 @@ final class ClientHostDetails
 
             return HostUpstreamBinding::project($query, 'h', 'p', ['type', 'api_type', 'config_option1', 'zjmf_api_id', 'upper_reaches_id'])->find();
         }
-        $fields = self::HOST_FIELDS;
-        if ($view !== self::DETAILS) {
-            $fields .= ','.self::MODULE_FIELDS;
-        }
-        if ($view === self::HEADER) {
-            $fields .= ',h.id,p.cancel_control,p.password as password_rule,o.create_time as ocreate_time,o.amount as order_amount';
-        }
+        [$fields, $routingFields] = match ($view) {
+            self::OPENAPI_HOST => [
+                'h.id,h.uid,h.initiative_renew,h.regdate,h.domain,h.payment,p.groupid group_id,'
+                    .'h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,'
+                    .'h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,p.id as product_id,'
+                    .'h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.port,p.name as product_name,p.config_options_upgrade',
+                ['type'],
+            ],
+            self::OPENAPI_PRODUCT => [
+                'h.orderid,h.id as host_id,h.uid,h.initiative_renew,h.productid,h.serverid,h.regdate,h.domain,h.payment,p.groupid,h.promoid,'
+                    .'h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,'
+                    .'h.dedicatedip,h.assignedips,h.domainstatus,h.username,h.password,h.suspendreason,p.id as pid,'
+                    .'h.bwusage,h.bwlimit,h.os,h.remark,h.dcimid,h.dcim_area,h.dcim_os,h.port,p.name as productname,p.pay_method as payment_type,'
+                    .'p.config_options_upgrade,p.upstream_price_type,p.upstream_price_value,g.name as groupname,o.ordernum',
+                ['type', 'api_type', 'zjmf_api_id', 'upper_reaches_id'],
+            ],
+            default => [
+                self::HOST_FIELDS
+                    .($view !== self::DETAILS ? ','.self::MODULE_FIELDS : '')
+                    .($view === self::HEADER ? ',h.id,p.cancel_control,p.password as password_rule,o.create_time as ocreate_time,o.amount as order_amount' : ''),
+                array_merge(
+                    ['type', 'api_type', 'config_option1'],
+                    $view !== self::DETAILS ? ['zjmf_api_id', 'upper_reaches_id'] : [],
+                ),
+            ],
+        };
 
         $query = ThinkDbBridge::name('host')->alias('h')->field($fields)
             ->leftJoin('products p', 'p.id=h.productid')
             ->leftJoin('product_groups g', 'g.id=p.gid')
             ->leftJoin('orders o', 'o.id=h.orderid')
             ->where('h.id', $hostId)->where('h.uid', (int) $request->uid);
-        $routingFields = ['type', 'api_type', 'config_option1'];
-        if ($view !== self::DETAILS) {
-            $routingFields = array_merge($routingFields, ['zjmf_api_id', 'upper_reaches_id']);
-        }
 
         return HostUpstreamBinding::project($query, 'h', 'p', $routingFields)->find();
     }

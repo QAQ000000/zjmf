@@ -113,7 +113,7 @@ class AppStoreController extends BaseController
 			} else {
 				if ($res["data"]["product"]["app_type"] == "templates") {
 					$dir = "/public/themes/" . $res["data"]["product"]["uuid"] . ".zip";
-					$content = curl_download($this->market_url . "/download/app_file?id={$id}&jwt=" . cache("market_jwt"), $dir);
+					$content = curl_download($this->market_url . "/download/app_file?id={$id}&jwt=" . Cache::get("market_jwt"), $dir);
 					if ($content) {
 						$file = CMF_ROOT . "/public/themes";
 						$version = str_replace("V", "", $res["data"]["product"]["last_version"]);
@@ -132,7 +132,7 @@ class AppStoreController extends BaseController
 					}
 				} else {
 					$dir = "/public/plugins/" . $res["data"]["product"]["app_type"] . "/" . $res["data"]["product"]["uuid"] . ".zip";
-					$content = curl_download($this->market_url . "/download/app_file?id={$id}&jwt=" . cache("market_jwt"), $dir);
+					$content = curl_download($this->market_url . "/download/app_file?id={$id}&jwt=" . Cache::get("market_jwt"), $dir);
 					if ($content) {
 						$file = WEB_ROOT . "plugins/" . $res["data"]["product"]["app_type"];
 						$version = str_replace("V", "", $res["data"]["product"]["last_version"]);
@@ -176,10 +176,10 @@ class AppStoreController extends BaseController
 			return ["status" => 400, "msg" => "未登录应用商店无法操作"];
 		}
 		$data["request_time"] = time();
-		$result = commonCurl($this->market_url . "/" . $app, $data, $timeout, $method, ["Authorization: JWT " . cache("market_jwt")]);
+		$result = commonCurl($this->market_url . "/" . $app, $data, $timeout, $method, ["Authorization: JWT " . Cache::get("market_jwt")]);
 		if ($result["status"] == 405) {
-			$username = cache("market_username");
-			$password = cache("market_password");
+			$username = Cache::get("market_username");
+			$password = Cache::get("market_password");
 			if (cmf_check_mobile($username)) {
 				$res = commonCurl($this->market_url . "/market/login_pass_phone", ["phone_code" => "+86", "phone" => $username, "password" => $password, "license" => configuration("system_license"), "request_time" => time()]);
 			} else {
@@ -193,7 +193,7 @@ class AppStoreController extends BaseController
 				Cache::put("market_uname", $res["username"], 604800);
 				unset($res["jwt"]);
 				unset($res["hostid"]);
-				$result = commonCurl($this->market_url . "/" . $app, $data, $timeout, $method, ["Authorization: JWT " . cache("market_jwt")]);
+				$result = commonCurl($this->market_url . "/" . $app, $data, $timeout, $method, ["Authorization: JWT " . Cache::get("market_jwt")]);
 			} else {
 				Cache::forget("market_username");
 				Cache::forget("market_password");
