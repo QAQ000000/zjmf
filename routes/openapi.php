@@ -56,12 +56,11 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::put("products/{id}/renew", [App\Http\Controllers\OpenApi\ProductController::class, 'renewAuto']);
     Route::get("products/renew/batch", [App\Http\Controllers\OpenApi\ProductController::class, 'renewBatchPage']);
     Route::post("products/renew/batch", [App\Http\Controllers\OpenApi\ProductController::class, 'renewBatch']);
-    Route::get("products/{id}/actions/upgradeconfig", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfigPage']);
+    Route::get("products/{id}/actions/upgradeconfig", [App\Http\Controllers\OpenApi\HostController::class, 'upgradeConfigPage']);
     Route::post("products/{id}/actions/upgradeconfig", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfig']);
     Route::post("products/{id}/actions/upgradeconfig/checkout", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfigCheckout']);
     Route::put("products/{id}/actions/upgradeconfig/promo", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfigPromo']);
     Route::delete("products/{id}/actions/upgradeconfig/promo", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfigPromoRemove']);
-    Route::get("hosts/{id}/actions/upgradeconfig", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfigPage1']);
     Route::post("hosts/{id}/actions/upgradeconfig", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfig1']);
     Route::post("hosts/{id}/actions/upgradeconfig/checkout", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfigCheckout1']);
     Route::get("hosts/cates", [App\Http\Controllers\OpenApi\HostController::class, 'getHostsCates']);

@@ -4,6 +4,26 @@ namespace App\Services\Logic;
 
 class Pricing
 {
+	public static function projectUpstreamPercent(array $prices, array $product): array
+	{
+		if (($product["api_type"] ?? "") !== "zjmf_api" || ($product["upstream_price_type"] ?? "") !== "percent") {
+			return $prices;
+		}
+
+		$percent = (float) ($product["upstream_price_value"] ?? 0);
+		foreach (config("price_type") as [$cycle, $setupFee]) {
+			// Negative cycle prices mark unsupported billing periods.
+			if (isset($prices[$cycle]) && is_numeric($prices[$cycle]) && $prices[$cycle] >= 0) {
+				$prices[$cycle] = $prices[$cycle] * $percent / 100;
+			}
+			if (isset($prices[$setupFee]) && is_numeric($prices[$setupFee])) {
+				$prices[$setupFee] = $prices[$setupFee] * $percent / 100;
+			}
+		}
+
+		return $prices;
+	}
+
 	public function getUpdateOrInsertData($value)
 	{
 		$data = ["osetupfee" => round(floatval($value["osetupfee"]), 2), "hsetupfee" => round(floatval($value["hsetupfee"]), 2), "dsetupfee" => round(floatval($value["dsetupfee"]), 2), "ontrialfee" => round(floatval($value["ontrialfee"]), 2), "msetupfee" => round(floatval($value["msetupfee"]), 2), "qsetupfee" => round(floatval($value["qsetupfee"]), 2), "ssetupfee" => round(floatval($value["ssetupfee"]), 2), "asetupfee" => round(floatval($value["asetupfee"]), 2), "bsetupfee" => round(floatval($value["bsetupfee"]), 2), "tsetupfee" => round(floatval($value["tsetupfee"]), 2), "foursetupfee" => round(floatval($value["foursetupfee"]), 2), "fivesetupfee" => round(floatval($value["fivesetupfee"]), 2), "sixsetupfee" => round(floatval($value["sixsetupfee"]), 2), "sevensetupfee" => round(floatval($value["sevensetupfee"]), 2), "eightsetupfee" => round(floatval($value["eightsetupfee"]), 2), "ninesetupfee" => round(floatval($value["ninesetupfee"]), 2), "tensetupfee" => round(floatval($value["tensetupfee"]), 2), "onetime" => round(floatval($value["onetime"]), 2) >= 0 ? round(floatval($value["onetime"]), 2) : -1.0, "hour" => round(floatval($value["hour"]), 2) >= 0 ? round(floatval($value["hour"]), 2) : -1.0, "day" => round(floatval($value["day"]), 2) >= 0 ? round(floatval($value["day"]), 2) : -1.0, "ontrial" => round(floatval($value["ontrial"]), 2) >= 0 ? round(floatval($value["ontrial"]), 2) : -1.0, "monthly" => round(floatval($value["monthly"]), 2) >= 0 ? round(floatval($value["monthly"]), 2) : -1.0, "quarterly" => round(floatval($value["quarterly"]), 2) >= 0 ? round(floatval($value["quarterly"]), 2) : -1.0, "semiannually" => round(floatval($value["semiannually"]), 2) >= 0 ? round(floatval($value["semiannually"]), 2) : -1.0, "annually" => round(floatval($value["annually"]), 2) >= 0 ? round(floatval($value["annually"]), 2) : -1.0, "biennially" => round(floatval($value["biennially"]), 2) >= 0 ? round(floatval($value["biennially"]), 2) : -1.0, "triennially" => round(floatval($value["triennially"]), 2) >= 0 ? round(floatval($value["triennially"]), 2) : -1.0, "fourly" => round(floatval($value["fourly"]), 2) >= 0 ? round(floatval($value["fourly"]), 2) : -1.0, "fively" => round(floatval($value["fively"]), 2) >= 0 ? round(floatval($value["fively"]), 2) : -1.0, "sixly" => round(floatval($value["sixly"]), 2) >= 0 ? round(floatval($value["sixly"]), 2) : -1.0, "sevenly" => round(floatval($value["sevenly"]), 2) >= 0 ? round(floatval($value["sevenly"]), 2) : -1.0, "eightly" => round(floatval($value["eightly"]), 2) >= 0 ? round(floatval($value["eightly"]), 2) : -1.0, "ninely" => round(floatval($value["ninely"]), 2) >= 0 ? round(floatval($value["ninely"]), 2) : -1.0, "tenly" => round(floatval($value["tenly"]), 2) >= 0 ? round(floatval($value["tenly"]), 2) : -1.0];

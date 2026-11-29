@@ -10,6 +10,7 @@ final class ClientHostDetails
     public const DETAILS = 'details';
     public const HEADER = 'header';
     public const DEDICATED = 'dedicated';
+    public const MODULE = 'module';
 
     private const HOST_FIELDS = 'h.orderid,h.productid,h.serverid,h.regdate,h.domain,h.payment,'
         .'h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,h.nextinvoicedate,'
@@ -80,6 +81,13 @@ final class ClientHostDetails
     {
         if ($hostId <= 0 || !self::canView($request)) {
             return null;
+        }
+        if ($view === self::MODULE) {
+            $query = ThinkDbBridge::name('host')->alias('h')
+                ->field('h.id,h.productid,h.serverid,h.dcimid,h.domainstatus,h.dedicatedip')
+                ->leftJoin('products p', 'p.id=h.productid')->where('h.id', $hostId)->where('h.uid', (int) $request->uid);
+
+            return HostUpstreamBinding::project($query, 'h', 'p', ['type', 'api_type', 'config_option1', 'zjmf_api_id', 'upper_reaches_id'])->find();
         }
         $fields = self::HOST_FIELDS;
         if ($view !== self::DETAILS) {

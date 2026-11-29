@@ -2064,7 +2064,7 @@ class ViewClientsController extends ViewBaseController
 
 	private function renderPaymentFragment(array $data)
 	{
-		return response($this->view("includes/pay", $data, ["autoinclude" => false, "read_only_cart" => true]));
+		return response($this->view("includes/pay", $data, ["autoinclude" => false]));
 	}
 	public function verify()
 	{

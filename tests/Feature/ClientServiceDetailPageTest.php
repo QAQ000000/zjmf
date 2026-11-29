@@ -32,7 +32,7 @@ class ClientServiceDetailPageTest extends TestCase
             'host_config_options', 'downloads', 'product_downloads', 'cancel_reason', 'cancel_requests',
             'contract', 'contract_pdf', 'accounts', 'invoice_items', 'credit', 'activity_log', 'api_resource_log',
             'system_message', 'user', 'certifi_company', 'certifi_person', 'client_groups', 'developer', 'cart_session',
-            'friendly_links', 'menu_active',
+            'friendly_links', 'menu_active', 'user_product_bates', 'user_products',
         ]);
         Schema::create('options', static fn (Blueprint $table) => $table->id());
         $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
@@ -144,6 +144,35 @@ class ClientServiceDetailPageTest extends TestCase
         $this->get('/servicedetail?id=11&action=flowpacket', $this->identity(7))
             ->assertOk()->assertSee('modalOrderFlow')->assertSee('共 0 条');
         $this->assertDatabaseEmpty('host_config_options');
+    }
+
+    public static function clientCartStates(): array
+    {
+        return ['no stored cart' => [false], 'existing cart' => [true]];
+    }
+
+    #[DataProvider('clientCartStates')]
+    public function test_opening_service_details_leaves_cart_storage_and_guest_cookie_untouched(bool $hasCart): void
+    {
+        $this->expectHeader(['host_data' => []]);
+        DB::table('products')->where('id', 21)->update(['pay_type' => '{"pay_type":"onetime"}']);
+        if ($hasCart) {
+            DB::table('cart_session')->insert([
+                'uid' => 7, 'cart_data' => '{"products":[],"promo":""}', 'update_time' => 100,
+            ]);
+        }
+        $before = DB::table('cart_session')->get()->all();
+        $guestCart = '{"products":[{"pid":21,"qty":1}],"promo":"GUEST"}';
+        $_COOKIE['shop_cookie'] = $guestCart;
+        DB::enableQueryLog();
+
+        $this->get('/servicedetail?id=11', $this->identity(7))->assertOk();
+
+        $cartWrites = array_filter(DB::getQueryLog(), static fn (array $query) =>
+            preg_match('/^\s*(?:insert|update|delete|replace)\b.*\bcart_session\b/i', $query['query']) === 1);
+        $this->assertSame([], $cartWrites);
+        $this->assertEquals($before, DB::table('cart_session')->get()->all());
+        $this->assertSame($guestCart, $_COOKIE['shop_cookie'] ?? null);
     }
 
     private function expectHeader(array $data): void

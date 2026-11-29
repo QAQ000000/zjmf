@@ -156,11 +156,7 @@ class ConfigOptions
 								if (!empty($pricings[0])) {
 									foreach ($pricings as $pkey => $pricing) {
 										if (!empty($pricing)) {
-											if ($product["api_type"] == "zjmf_api" && $product["upstream_price_type"] == "percent") {
-												$pricing = array_map(function ($value) use($product) {
-													return is_numeric($value) ? floatval($value) * floatval($product["upstream_price_value"]) / 100 : 0;
-												}, $pricing);
-											}
+											$pricing = Pricing::projectUpstreamPercent($pricing, $product ?? []);
 											$suboption["pricing"][] = $pricing;
 										}
 									}
@@ -198,11 +194,7 @@ class ConfigOptions
 									if (!empty($pricings[0])) {
 										foreach ($pricings as $pkey => $pricing) {
 											if (!empty($pricing)) {
-												if ($product["api_type"] == "zjmf_api" && $product["upstream_price_type"] == "percent") {
-													$pricing = array_map(function ($value) use($product) {
-														return is_numeric($value) ? floatval($value) * floatval($product["upstream_price_value"]) / 100 : 0;
-													}, $pricing);
-												}
+												$pricing = Pricing::projectUpstreamPercent($pricing, $product ?? []);
 												$suboption["pricing"][] = $pricing;
 											}
 										}
@@ -222,11 +214,7 @@ class ConfigOptions
 									if (!empty($pricings[0])) {
 										foreach ($pricings as $pkey => $pricing) {
 											if (!empty($pricing)) {
-												if ($product["api_type"] == "zjmf_api" && $product["upstream_price_type"] == "percent") {
-													$pricing = array_map(function ($value) use($product) {
-														return is_numeric($value) ? floatval($value) * floatval($product["upstream_price_value"]) / 100 : 0;
-													}, $pricing);
-												}
+												$pricing = Pricing::projectUpstreamPercent($pricing, $product ?? []);
 												$suboption["pricing"][] = $pricing;
 											}
 										}
@@ -245,11 +233,9 @@ class ConfigOptions
 	public function configShow($configInfo, $user_currcy_id, $billingcycle, $uid = 0, $upgrade = false)
 	{
 		$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,prefix,suffix")->where("id", $user_currcy_id)->find();
-		$prefix = $currency["prefix"];
-		$suffix = $currency["suffix"];
-		if ($billingcycle != "free") {
-			$price_type = config("price_type")[$billingcycle];
-		}
+		$prefix = $currency["prefix"] ?? "";
+		$suffix = $currency["suffix"] ?? "";
+		$cycleField = config("price_type")[$billingcycle][0] ?? null;
 		$config_array = [];
 		$i = 0;
 		foreach ($configInfo as $key => $val) {
@@ -267,7 +253,7 @@ class ConfigOptions
 			$config_array[$i]["unit"] = $val["unit"];
 			$config_array[$i]["linkage_pid"] = $val["linkage_pid"];
 			$config_array[$i]["linkage_top_pid"] = $val["linkage_top_pid"];
-			$sub = $val["sub"];
+			$sub = $val["sub"] ?? [];
 			$option_sub = [];
 			if (!$upgrade) {
 				$bates = 0;
@@ -285,29 +271,17 @@ class ConfigOptions
 			$qty_maximum = [];
 			if ($val["option_type"] == 5) {
 				foreach ($sub as $k => $v) {
+					$show_pricing1 = $this->optionCyclePrice($v["pricing"], $user_currcy_id, $cycleField, $flags, $bates);
+					if ($upgrade && $billingcycle !== "free" && $show_pricing1 === null) {
+						continue;
+					}
+					$show_pricing = $this->formatOptionPrice($show_pricing1, $prefix, $suffix);
 					$version = [];
 					if (!isset($option_sub[$v["option_name"]]["child"])) {
 						$option_sub[$v["option_name"]]["child"] = [];
 					}
 					$version["id"] = $v["id"];
 					$version["version"] = $v["version"];
-					$show_pricing = "";
-					$pricing = $v["pricing"];
-					if ($billingcycle != "free") {
-						foreach ($pricing as $s => $t) {
-							if ($t["currency"] == $user_currcy_id) {
-								if ($flags) {
-									$t[$price_type[0]] = bcsub($t[$price_type[0]], bcmul($t[$price_type[0]], $bates, 2), 2);
-								}
-								if ($t[$price_type[0]] > 0) {
-									$show_pricing = " " . $prefix . $t[$price_type[0]] . $suffix;
-								} else {
-									$show_pricing = " " . $prefix . "0.00" . $suffix;
-								}
-								$show_pricing1 = $t[$price_type[0]];
-							}
-						}
-					}
 					$version["pricing"] = $show_pricing1;
 					$version["show_pricing"] = $v["version"] . $show_pricing;
 					$option_sub[$v["option_name"]]["ico_url"] = $v["ico_url"];
@@ -317,28 +291,16 @@ class ConfigOptions
 			} else {
 				if (judgeNoc($val["option_type"])) {
 					foreach ($sub as $k => $v) {
+						$show_pricing1 = $this->optionCyclePrice($v["pricing"], $user_currcy_id, $cycleField, $flags, $bates);
+						if ($upgrade && $billingcycle !== "free" && $show_pricing1 === null) {
+							continue;
+						}
+						$show_pricing = $this->formatOptionPrice($show_pricing1, $prefix, $suffix);
 						$area = [];
 						if (!isset($option_sub[$v["option_name"]])) {
 							$option_sub[$v["option_name"]] = [];
 						}
 						$area["id"] = $v["id"];
-						$show_pricing = "";
-						$pricing = $v["pricing"];
-						if ($billingcycle != "free") {
-							foreach ($pricing as $s => $t) {
-								if ($t["currency"] == $user_currcy_id) {
-									if ($flags) {
-										$t[$price_type[0]] = bcsub($t[$price_type[0]], bcmul($t[$price_type[0]], $bates, 2), 2);
-									}
-									if ($t[$price_type[0]] > 0) {
-										$show_pricing = " " . $prefix . $t[$price_type[0]] . $suffix;
-									} else {
-										$show_pricing = " " . $prefix . "0.00" . $suffix;
-									}
-									$show_pricing1 = $t[$price_type[0]];
-								}
-							}
-						}
 						$area["pricing"] = $show_pricing1;
 						$area["area"] = $v["area"];
 						$area["area_zh"] = $v["area_zh"];
@@ -353,6 +315,11 @@ class ConfigOptions
 				} else {
 					$j = 0;
 					foreach ($sub as $k => $v) {
+						$show_pricing1 = $this->optionCyclePrice($v["pricing"], $user_currcy_id, $cycleField, $flags, $bates);
+						if ($upgrade && $billingcycle !== "free" && $show_pricing1 === null) {
+							continue;
+						}
+						$show_pricing = $this->formatOptionPrice($show_pricing1, $prefix, $suffix);
 						$qty_minimum[] = $v["qty_minimum"];
 						$qty_maximum[] = $v["qty_maximum"];
 						$option_sub[$j]["id"] = $v["id"];
@@ -361,23 +328,6 @@ class ConfigOptions
 						$option_sub[$j]["qty_maximum"] = $v["qty_maximum"];
 						$option_sub[$j]["option_name"] = $v["option_name"];
 						$option_sub[$j]["option_name_first"] = $v["option_name_first"];
-						$show_pricing = "";
-						$pricing = $v["pricing"];
-						if ($billingcycle != "free") {
-							foreach ($pricing as $s => $t) {
-								if ($t["currency"] == $user_currcy_id) {
-									if ($flags) {
-										$t[$price_type[0]] = bcsub($t[$price_type[0]], bcmul($t[$price_type[0]], $bates, 2), 2);
-									}
-									if ($t[$price_type[0]] > 0) {
-										$show_pricing = " " . $prefix . $t[$price_type[0]] . $suffix;
-									} else {
-										$show_pricing = " " . $prefix . "0.00" . $suffix;
-									}
-									$show_pricing1 = $t[$price_type[0]];
-								}
-							}
-						}
 						$option_sub[$j]["pricing"] = $show_pricing1;
 						$option_sub[$j]["qty_stage"] = $val["qty_stage"];
 						$option_sub[$j]["show_pricing"] = $v["option_name"] . $show_pricing;
@@ -396,6 +346,27 @@ class ConfigOptions
 		}
 		return $config_array;
 	}
+	private function optionCyclePrice(array $prices, $currencyId, ?string $cycle, bool $discount, $discountRate)
+	{
+		if ($cycle === null) {
+			return null;
+		}
+
+		$amount = null;
+		foreach ($prices as $price) {
+			if ($price["currency"] == $currencyId) {
+				$amount = $price[$cycle] ?? null;
+			}
+		}
+
+		return $discount && $amount !== null ? bcsub($amount, bcmul($amount, $discountRate, 2), 2) : $amount;
+	}
+
+	private function formatOptionPrice($amount, string $prefix, string $suffix): string
+	{
+		return $amount === null ? "" : " " . $prefix . ($amount > 0 ? $amount : "0.00") . $suffix;
+	}
+
 	/**
 	 * @title 前台产品内页可配置选项显示数组
 	 * @param .name:hostid desc:主机id
@@ -782,13 +753,14 @@ class ConfigOptions
 	}
 	public function webGetLinkAgeList($req)
 	{
-		$cid = intval($req->cid);
-		$param = $req->param();
-		if (!isset($param["sub_id"])) {
-			$param["sub_id"] = $this->webGetSubId($req);
-		}
+		$subId = $req->param("sub_id") ?? $this->webGetSubId($req);
+		return $this->webLinkageList((int) $req->cid, (int) $subId);
+	}
+
+	private function webLinkageList(int $cid, int $subId): array
+	{
 		$all_linkage = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->where("linkage_pid", 0);
-		$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $param["sub_id"])->value("linkage_level");
+		$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $subId)->value("linkage_level");
 		if ($sub_data) {
 			$sub_data = explode("-", $sub_data);
 			unset($sub_data[0]);
@@ -817,39 +789,44 @@ class ConfigOptions
 	}
 	public function webSetLinkAgeListDefaultVal($list, $req)
 	{
-		if ($req->cid) {
-			$param["cid"] = $req->cid;
-		}
-		if ($req->sub_id) {
-			$param["sub_id"] = $req->sub_id;
-		}
-		if (!$list || !$param) {
+		if (!$list || !$req->cid) {
 			return $list;
 		}
-		if (!isset($param["sub_id"])) {
-			$param["sub_id"] = $this->webGetSubId($req);
+		return $this->webLinkageDefaults($list, (int) $req->cid, (int) ($req->sub_id ?: $this->webGetSubId($req)));
+	}
+
+	public function projectWebLinkageSelection(int $cid, int $subId): array
+	{
+		$subId = $subId ?: $this->firstWebSubId($cid);
+		return $this->webLinkageDefaults($this->webLinkageList($cid, $subId), $cid, $subId);
+	}
+
+	private function webLinkageDefaults(array $list, int $cid, int $subId): array
+	{
+		if (!$list) {
+			return [];
 		}
-		$check_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $param["cid"])->find();
+		$check_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->find();
 		if ($check_data && $check_data["linkage_pid"] != 0) {
 			$check_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $check_data["linkage_top_pid"])->find();
 		}
 		if (!$check_data) {
 			return $list;
 		}
-		$sub_data_val = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $param["sub_id"])->value("linkage_level");
-		$sub_data_val_arr = explode("-", $sub_data_val);
+		$sub_data_val = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $subId)->value("linkage_level");
+		$sub_data_val_arr = explode("-", (string) $sub_data_val);
 		$tree_data = $this->getTree($list);
 		$data = $this->webChangeTwoArr($tree_data, "son", $sub_data_val_arr);
 		return $data;
 	}
 	public function webGetSubId($req)
 	{
-		$sub_id = 0;
-		$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $req->cid)->order("sort_order", "asc")->find();
-		if ($sub_data) {
-			$sub_id = $sub_data["id"];
-		}
-		return $sub_id;
+		return $this->firstWebSubId((int) $req->cid);
+	}
+
+	private function firstWebSubId(int $cid): int
+	{
+		return (int) \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->order("sort_order", "asc")->value("id");
 	}
 	private function webChangeTwoArr($tree, $children = "son", $arr = [], $i = 1, $sub_pid = 0)
 	{
@@ -901,166 +878,6 @@ class ConfigOptions
 	}
 	public function openAPIconfig($pid, $admin = false)
 	{
-		$pid = intval($pid);
-		$configgroups = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pcg.id as pcgid,p.id as pid,pcg.name,pcg.description,pco.id,pco.is_discount,pco.option_name,pco.linkage_pid,pco.linkage_top_pid,pco.option_type,pco.qty_minimum,pco.qty_maximum,pco.order,pco.hidden,pco.upstream_id,pco.upgrade,pco.auto,pco.notes,pco.qty_stage,pco.unit")->join("product_config_links pcl", "pcl.pid = p.id")->join("product_config_groups pcg", "pcg.id = pcl.gid")->leftJoin("product_config_options pco", "pco.gid = pcg.id")->where("p.id", $pid)->where(function (\think\db\Query $query) use($admin) {
-			if (!$admin) {
-				$query->where("pco.hidden", 0);
-			}
-		})->order("pco.order ASC")->order("pco.id asc")->select()->toArray();
-		$product = \App\Support\ThinkDbBridge::name("products")->field("api_type,upstream_price_type,upstream_price_value")->where("id", $pid)->find();
-		$alloption = [];
-		if (!empty($configgroups)) {
-			foreach ($configgroups as $okey => $option) {
-				if (!empty($option)) {
-					$cid = $option["id"];
-					$option["option_name"] = explode("|", $option["option_name"])[1] ? explode("|", $option["option_name"])[1] : $option["option_name"];
-					if (!getEdition()) {
-						$option["qty_stage"] = 1;
-					}
-					if ($option["option_type"] == 3) {
-						$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->where(function (\think\db\Query $query) use($admin) {
-							if (!$admin) {
-								$query->where("hidden", 0);
-							}
-						})->order("sort_order ASC")->order("id asc")->limit(1)->select()->toArray();
-					} else {
-						$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->where(function (\think\db\Query $query) use($admin) {
-							if (!$admin) {
-								$query->where("hidden", 0);
-							}
-						})->order("sort_order", "ASC")->order("id asc")->select()->toArray();
-					}
-					if ($option["option_type"] == 5) {
-						foreach ($suboptions as $subkey => $suboption) {
-							if (!empty($suboption)) {
-								$subid = $suboption["id"];
-								$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->select();
-								$replace = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, "."];
-								$suboption_name = $suboption["option_name"];
-								$original_name = $suboption["option_name"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[1] : $suboption_name;
-								$suboption["option_name_first"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[0] : $suboption_name;
-								if (explode("^", $suboption["option_name"])[1]) {
-									$os = explode("^", $suboption["option_name"])[0];
-									$os = str_replace($replace, "", $os);
-									$suboption["option_name"] = $os;
-								} else {
-									$os = $suboption["option_name"];
-									$os = str_replace($replace, "", $os);
-									$suboption["option_name"] = "os";
-								}
-								$os = strtolower(trim($os));
-								$version = explode("^", $original_name)[1] ? explode("^", $original_name)[1] : $original_name;
-								$icoName = implode("_", explode(" ", $os));
-								if (strtolower($os) == "windows") {
-									$base = 1;
-								} elseif (strtolower($os) == "centos") {
-									$base = 2;
-								} elseif (strtolower($os) == "ubuntu") {
-									$base = 3;
-								} elseif (strtolower($os) == "debian") {
-									$base = 4;
-								} elseif (strtolower($os) == "esxi") {
-									$base = 5;
-								} elseif (strtolower($os) == "xenserver") {
-									$base = 6;
-								} elseif (strtolower($os) == "freebsd") {
-									$base = 7;
-								} elseif (strtolower($os) == "fedora") {
-									$base = 8;
-								} else {
-									$base = 9;
-								}
-								$subkey = $this->osIco . $base . "." . $this->ext;
-								$suboption["version"] = $version;
-								$suboption["ico_url"] = $subkey;
-								$suboption["system"] = $os;
-								if (!empty($pricings[0])) {
-									foreach ($pricings as $pkey => $pricing) {
-										if (!empty($pricing)) {
-											if ($product["api_type"] == "zjmf_api" && $product["upstream_price_type"] == "percent") {
-												$pricing = array_map(function ($value) use($product) {
-													return is_numeric($value) ? floatval($value) * floatval($product["upstream_price_value"]) / 100 : 0;
-												}, $pricing);
-											}
-											$suboption["pricing"][] = $pricing;
-										}
-									}
-									$option["sub"][] = $suboption;
-								}
-							}
-						}
-					} else {
-						if (judgeNoc($option["option_type"])) {
-							foreach ($suboptions as $subkey => $suboption) {
-								if (!empty($suboption)) {
-									$subid = $suboption["id"];
-									$suboption_name = $suboption["option_name"];
-									$original_name = $suboption["option_name"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[1] : $suboption_name;
-									$suboption["option_name_first"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[0] : $suboption_name;
-									if (explode("^", $original_name)[2]) {
-										$tmp = explode("^", $original_name);
-										$suboption["country_code"] = trim(strtoupper($tmp[0]));
-										$suboption["option_name"] = trim($tmp[1]);
-										$suboption["area"] = $tmp[2];
-										$suboption["area_zh"] = $tmp[2];
-									} elseif (explode("^", $original_name)[1]) {
-										$tmp = explode("^", $original_name);
-										$suboption["country_code"] = trim(strtoupper($tmp[0]));
-										$suboption["option_name"] = trim($tmp[1]);
-										$suboption["area"] = "";
-										$suboption["area_zh"] = "";
-									} else {
-										$suboption["country_code"] = "";
-										$suboption["option_name"] = "";
-										$suboption["area"] = "";
-										$suboption["area_zh"] = "";
-									}
-									$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->select();
-									if (!empty($pricings[0])) {
-										foreach ($pricings as $pkey => $pricing) {
-											if (!empty($pricing)) {
-												if ($product["api_type"] == "zjmf_api" && $product["upstream_price_type"] == "percent") {
-													$pricing = array_map(function ($value) use($product) {
-														return is_numeric($value) ? floatval($value) * floatval($product["upstream_price_value"]) / 100 : 0;
-													}, $pricing);
-												}
-												$suboption["pricing"][] = $pricing;
-											}
-										}
-										$option["sub"][] = $suboption;
-									}
-								}
-							}
-						} else {
-							foreach ($suboptions as $subkey => $suboption) {
-								if (!empty($suboption)) {
-									$subid = $suboption["id"];
-									$suboption_name = $suboption["option_name"];
-									$original_name = $suboption["option_name"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[1] : $suboption_name;
-									$suboption["option_name"] = explode("^", $suboption["option_name"])[1] ? explode("^", $suboption["option_name"])[1] : $suboption["option_name"];
-									$suboption["option_name_first"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[0] : $suboption_name;
-									$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->select();
-									if (!empty($pricings[0])) {
-										foreach ($pricings as $pkey => $pricing) {
-											if (!empty($pricing)) {
-												if ($product["api_type"] == "zjmf_api" && $product["upstream_price_type"] == "percent") {
-													$pricing = array_map(function ($value) use($product) {
-														return is_numeric($value) ? floatval($value) * floatval($product["upstream_price_value"]) / 100 : 0;
-													}, $pricing);
-												}
-												$suboption["pricing"][] = $pricing;
-											}
-										}
-										$option["sub"][] = $suboption;
-									}
-								}
-							}
-						}
-					}
-					$alloption[] = $option;
-				}
-			}
-		}
-		return $alloption;
+		return $this->getConfigInfo($pid, $admin);
 	}
 }

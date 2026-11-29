@@ -225,8 +225,7 @@ class ViewBaseController extends CommonController
 		}
 		$verify["Verify"] = $this->ViewModel->verify();
 		$data["ShowBreadcrumb"] = $data["Breadcrumb"] ? true : false;
-		$shop = new \app\common\logic\Shop(request()->uid, empty($config["read_only_cart"]));
-		unset($config["read_only_cart"]);
+		$shop = new \app\common\logic\Shop(request()->uid, false);
 		$data["CartShopData"] = $shop->getShoppingCart();
 		$data["CustomDepot"] = $this->ViewModel->getDepot();
 		$_LANG = [];
