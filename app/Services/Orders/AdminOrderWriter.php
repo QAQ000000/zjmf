@@ -4,8 +4,8 @@ namespace App\Services\Orders;
 
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\Menu;
-use App\Support\ThinkDbBridge;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 final class AdminOrderWriter
@@ -29,7 +29,7 @@ final class AdminOrderWriter
         ?array $promotion,
         Closure $recordOrder,
     ): array {
-        return ThinkDbBridge::transaction(function () use (
+        return DB::transaction(function () use (
             $order, $items, $reserveStock, $includeInvoiceItems, $invoiceCredit, $promotion, $recordOrder,
         ) {
             $invoiceId = 0;
@@ -39,7 +39,7 @@ final class AdminOrderWriter
                 $invoiceId = $this->writeInvoice($order, $invoiceCredit, $totalDue);
             }
             $order['invoiceid'] = $invoiceId;
-            $orderId = ThinkDbBridge::name('orders')->insertGetId($order);
+            $orderId = DB::table('orders')->insertGetId($order);
 
             $hosts = [];
             $createAfterOrder = [];
@@ -57,15 +57,16 @@ final class AdminOrderWriter
                 $item['orderid'] = $orderId;
 
                 $productId = $item['productid'];
-                $product = ThinkDbBridge::name('products')->where('id', $productId)->find();
-                if (!$product) {
+                $productRow = DB::table('products')->where('id', $productId)->first();
+                if ($productRow === null) {
                     throw new RuntimeException('产品不存在');
                 }
+                $product = (array) $productRow;
                 $item = array_replace($item, HostUpstreamBinding::snapshot($product));
                 $item['serverid'] = HostUpstreamBinding::localServerId($product);
                 if ($reserveStock && !empty($product['stock_control'])) {
-                    $reserved = ThinkDbBridge::name('products')->where('id', $productId)
-                        ->where('stock_control', 1)->where('qty', '>=', $quantity)->setDec('qty', $quantity);
+                    $reserved = DB::table('products')->where('id', $productId)
+                        ->where('stock_control', 1)->where('qty', '>=', $quantity)->decrement('qty', $quantity);
                     if ($reserved !== 1) {
                         throw new RuntimeException('产品'.$product['name'].'库存不足');
                     }
@@ -82,7 +83,7 @@ final class AdminOrderWriter
                     }
                     $item['domain'] = generateHostName($hostRule['prefix'], $hostRule['rule'], $hostRule['show']);
                     $item['password'] = cmf_encrypt(generateHostPassword($passwordRule, $product['type']));
-                    $hostId = ThinkDbBridge::name('host')->insertGetId($item);
+                    $hostId = DB::table('host')->insertGetId($item);
                     $hosts[] = ['hid' => $hostId, 'billingcycle' => $item['billingcycle']];
                     if ($product['auto_setup'] == 'order') {
                         $createAfterOrder[] = $hostId;
@@ -94,7 +95,7 @@ final class AdminOrderWriter
             }
 
             if ($promotion !== null) {
-                ThinkDbBridge::name('promo_code')->where('id', $promotion['id'])->setInc('used', $promotion['uses']);
+                DB::table('promo_code')->where('id', $promotion['id'])->increment('used', $promotion['uses']);
             }
             $this->writeInvoiceUrl($invoiceId, $hosts);
             $recordOrder($orderId);
@@ -123,12 +124,12 @@ final class AdminOrderWriter
             $data['status'] = $data['payment_status'] = 'Paid';
             $data['paid_time'] = time();
         }
-        $invoiceId = ThinkDbBridge::name('invoices')->insertGetId($data);
+        $invoiceId = DB::table('invoices')->insertGetId($data);
         if (!$invoiceId) {
             throw new RuntimeException('账单生成失败');
         }
         if ($credit > 0) {
-            $debited = ThinkDbBridge::name('clients')->where('id', $uid)->where('credit', '>=', $credit)->setDec('credit', $credit);
+            $debited = DB::table('clients')->where('id', $uid)->where('credit', '>=', $credit)->decrement('credit', $credit);
             if ($debited !== 1) {
                 throw new RuntimeException('支付失败:余额不足');
             }
@@ -145,23 +146,23 @@ final class AdminOrderWriter
             $line['rel_id'] = $hostId;
             if (($line['one_time'] ?? 0) == 1) {
                 unset($line['one_time'], $invoiceItems[$key]);
-                ThinkDbBridge::name('invoice_items')->insert($line);
+                DB::table('invoice_items')->insert($line);
             } else {
                 $invoiceItems[$key] = $line;
             }
         }
-        ThinkDbBridge::name('invoice_items')->insertAll($invoiceItems);
+        DB::table('invoice_items')->insert($invoiceItems);
 
         foreach ($configOptions as &$option) {
             $option['relid'] = $hostId;
         }
-        ThinkDbBridge::name('host_config_options')->insertAll($configOptions);
+        DB::table('host_config_options')->insert($configOptions);
 
         foreach ($customFields as &$field) {
             $field['relid'] = $hostId;
             $field['create_time'] = time();
         }
-        ThinkDbBridge::name('customfieldsvalues')->insertAll($customFields);
+        DB::table('customfieldsvalues')->insert($customFields);
     }
 
     private function writeInvoiceUrl(int $invoiceId, array $hosts): void
@@ -169,12 +170,12 @@ final class AdminOrderWriter
         if (count($hosts) === 1) {
             $url = 'servicedetail?id='.$hosts[0]['hid'];
         } elseif (count($hosts) > 1) {
-            $productId = ThinkDbBridge::name('host')->where('id', $hosts[0]['hid'])->value('productid');
+            $productId = DB::table('host')->where('id', $hosts[0]['hid'])->value('productid');
             $navigation = (new Menu())->proGetNavId((int) $productId);
             $url = ($navigation['url'] ?? '') ?: '';
         } else {
             return;
         }
-        ThinkDbBridge::name('invoices')->where('id', $invoiceId)->update(['url' => $url]);
+        DB::table('invoices')->where('id', $invoiceId)->update(['url' => $url]);
     }
 }

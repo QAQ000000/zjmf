@@ -122,8 +122,8 @@ class ZjmfServiceProvider extends ServiceProvider
         if (method_exists(Queue::getFacadeRoot(), 'route')) {
             Queue::route(AutoCreateJob::class, connection: config('queue.default'), queue: 'provision');
             Queue::route(InvoicePaidJob::class, connection: config('queue.default'), queue: 'billing');
-            Queue::route(SendMailJob::class, connection: config('queue.default'), queue: 'mail');
-            Queue::route(SendSmsJob::class, connection: config('queue.default'), queue: 'sms');
+            Queue::route(SendMailJob::class, queue: 'mail');
+            Queue::route(SendSmsJob::class, queue: 'sms');
             Queue::route(SendActivationMarketingJob::class, connection: config('queue.default'), queue: 'SendActivationMarketing');
         }
     }

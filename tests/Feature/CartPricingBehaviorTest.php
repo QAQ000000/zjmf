@@ -9,8 +9,11 @@ use App\Http\Controllers\OpenApi\PayController;
 use App\Http\LegacyRequest;
 use App\Jobs\InvoicePaidJob;
 use App\Jobs\LegacyThinkJob;
+use App\Jobs\SendMailJob;
+use App\Jobs\SendSmsJob;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Shop;
+use App\Services\Logic\Sms;
 use App\Services\PluginManager;
 use app\queue\job\AutoCreate;
 use Firebase\JWT\JWT;
@@ -687,7 +690,7 @@ class CartPricingBehaviorTest extends TestCase
     #[DataProvider('channels')]
     public function test_stock_failure_inside_transaction_rolls_back_all_writes(string $channel): void
     {
-        // Product 12 has qty=1 while cart requests qty=2: passes precheck (>0) and fails INSIDE startTrans() after product 11 inserts.
+        // Product 12 passes the initial stock check and fails the conditional decrement after product 11 inserts.
         DB::table('products')->insert([
             'id' => 12,
             'name' => 'Plan LowStock',
@@ -905,6 +908,64 @@ class CartPricingBehaviorTest extends TestCase
             yield "$channel, zero invoice with payment provisioning" => [$channel, 'payment', 'monthly', true];
             yield "$channel, free without invoice with payment provisioning" => [$channel, 'payment', 'free', true];
         }
+    }
+
+    public static function checkoutNotificationCases(): iterable
+    {
+        foreach (['home', 'openapi'] as $channel) {
+            yield "$channel, SMS allowed" => [$channel, false];
+            yield "$channel, SMS disabled" => [$channel, true];
+        }
+    }
+
+    #[DataProvider('checkoutNotificationCases')]
+    public function test_payable_checkout_queues_native_notifications_after_writing_the_order(string $channel, bool $smsDisabled): void
+    {
+        $template = array_column(config('message_template_type'), 'id', 'name')['new_order_notice'];
+        Schema::create('message_template_link', static function (Blueprint $table): void {
+            $table->integer('type');
+            $table->integer('range_type');
+            $table->string('sms_operator');
+            $table->boolean('is_use');
+        });
+        DB::table('message_template_link')->insert([
+            'type' => $template, 'range_type' => 0, 'sms_operator' => 'fixture', 'is_use' => 1,
+        ]);
+        DB::table('configuration')->insert(['setting' => 'shd_allow_sms_send_queue', 'value' => '1']);
+        DB::table('clients')->where('id', 7)->update([
+            'phone_code' => '+86', 'phonenumber' => '13800138000', 'send_close' => $smsDisabled,
+        ]);
+        DB::table('user')->insert(['id' => 8, 'is_receive' => 1]);
+        $this->mock(Sms::class)->shouldReceive('getSmsOperator')->with(0)->once()->andReturn('fixture');
+        $this->seedCart([$this->boundaryCartLine()]);
+        $dispatches = [];
+        Queue::afterPushing(static function ($job) use (&$dispatches): void {
+            if ($job instanceof SendMailJob || $job instanceof SendSmsJob) {
+                $dispatches[] = [DB::transactionLevel(), DB::table('orders')->count()];
+            }
+        });
+        $this->authenticateCustomer();
+        $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $this->postJson($path, [])->assertOk()->assertJsonPath('status', 200);
+
+        $hostId = DB::table('host')->sole()->id;
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertSame(array_fill(0, $smsDisabled ? 3 : 4, [0, 1]), $dispatches);
+        Queue::assertPushed(SendMailJob::class, 3);
+        Queue::assertPushedOn('mail', SendMailJob::class, static fn (SendMailJob $job): bool =>
+            $job->payload['admin'] === true && $job->payload['adminid'] === 8
+            && $job->payload['relid'] === $hostId && isset($job->payload['queue_req']['domain']));
+        Queue::assertPushedOn('mail', SendMailJob::class, static fn (SendMailJob $job): bool =>
+            $job->payload['admin'] === false && $job->payload['relid'] === $hostId);
+        if ($smsDisabled) {
+            Queue::assertNotPushed(SendSmsJob::class);
+        } else {
+            Queue::assertPushedOn('sms', SendSmsJob::class, static fn (SendSmsJob $job): bool =>
+                $job->payload['type'] === $template
+                && $job->payload['phone'] === ($channel === 'home' ? '13800138000' : '+8613800138000')
+                && $job->payload['uid'] === 7 && $job->payload['param']['product_name'] === 'Plan Alpha');
+        }
+        Queue::assertNotPushed(LegacyThinkJob::class);
     }
 
     #[DataProvider('provisioningCases')]
@@ -1208,7 +1269,8 @@ class CartPricingBehaviorTest extends TestCase
             $table->integer('status')->default(1);
             $table->integer('currency')->default(1);
             $table->integer('groupid')->default(0);
-            foreach (['username', 'defaultgateway', 'phonenumber'] as $field) {
+            $table->boolean('send_close')->default(false);
+            foreach (['username', 'defaultgateway', 'phonenumber', 'phone_code'] as $field) {
                 $table->string($field)->default('');
             }
         });

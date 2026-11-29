@@ -3,8 +3,10 @@
 namespace App\Jobs;
 
 use App\Services\Logic\Sms;
+use App\Support\QueueRequestContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use RuntimeException;
 
 class SendSmsJob implements ShouldQueue
 {
@@ -12,20 +14,29 @@ class SendSmsJob implements ShouldQueue
 
     public function __construct(
         public array $payload = []
-    ) {}
+    ) {
+        $this->payload = QueueRequestContext::capture($payload);
+    }
 
     public function handle(): void
     {
-        $sms = new Sms();
         $d = $this->payload;
-        $sms->sendSmsFinal(
-            $d['type'] ?? '',
-            $d['phone'] ?? '',
-            $d['param'] ?? '',
-            $d['sync'] ?? 'false',
-            $d['uid'] ?? '',
-            $d['delay_time'] ?? 0,
-            $d['is_market'] ?? false
-        );
+        QueueRequestContext::run($d, static function () use ($d): void {
+            $sms = app(Sms::class);
+            $phone = $d['phone'] ?? '';
+            $parameters = $d['param'] ?? '';
+            $sync = $d['sync'] ?? 'false';
+            $uid = $d['uid'] ?? '';
+            $delay = $d['delay_time'] ?? 0;
+            $isMarket = $d['is_market'] ?? false;
+            $result = isset($d['msgid'])
+                ? $sms->sendSmsForMarerkingFinal($phone, $d['msgid'], $parameters, $sync, $uid, $delay, $isMarket)
+                : $sms->sendSmsFinal($d['type'] ?? '', $phone, $parameters, $sync, $uid, $delay, $isMarket);
+
+            if (!empty($d['retry_on_delivery_failure']) && is_array($result)
+                && isset($result['data']) && (int) ($result['status'] ?? 0) !== 200) {
+                throw new RuntimeException('The SMS provider rejected the login notification.');
+            }
+        });
     }
 }

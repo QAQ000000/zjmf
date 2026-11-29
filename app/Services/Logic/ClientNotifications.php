@@ -2,8 +2,8 @@
 
 namespace App\Services\Logic;
 
-use app\queue\job\SendMail;
-use app\queue\job\SendSms;
+use App\Jobs\SendMailJob;
+use App\Jobs\SendSmsJob;
 use App\Support\ThinkDbBridge;
 
 class ClientNotifications
@@ -66,11 +66,11 @@ class ClientNotifications
 
     protected function sendLoginEmail(array $message): void
     {
-        SendMail::push($message + ['retry_on_delivery_failure' => true], 'mail');
+        SendMailJob::dispatch($message + ['retry_on_delivery_failure' => true]);
     }
 
     protected function sendLoginSms(array $message): void
     {
-        SendSms::push($message + ['retry_on_delivery_failure' => true], 'sms');
+        SendSmsJob::dispatch($message + ['retry_on_delivery_failure' => true]);
     }
 }

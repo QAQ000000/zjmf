@@ -4,10 +4,9 @@ namespace App\Services\Cart;
 
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\Menu;
-use App\Support\ThinkDbBridge;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
-use Throwable;
 
 final class CheckoutOrderWriter
 {
@@ -57,22 +56,23 @@ final class CheckoutOrderWriter
             $orderData['promo_value'] = $promo['value'];
         }
 
-        ThinkDbBridge::startTrans();
-        try {
+        return DB::transaction(function () use (
+            $uid, $invoiceData, $orderData, $createInvoice, $defaultPayment, $productItems, $products,
+            $promo, $promoId, $cartData, $insertCart, $notes, $downstream, $logFormats, $invoiceErrorMessage,
+            $stockErrorMessage,
+        ): array {
             if ($downstream !== null) {
                 // Serialize the lookup and insert for this client's downstream orders.
-                ThinkDbBridge::name('clients')->where('id', $uid)->lock(true)->find();
+                DB::table('clients')->where('id', $uid)->lockForUpdate()->first();
                 $existingHost = findDownstreamHostForUser($uid, $downstream);
                 if ($existingHost) {
-                    ThinkDbBridge::rollback();
-
                     return ['existing_host_id' => $existingHost['id']];
                 }
             }
 
             $invoiceId = 0;
             if ($createInvoice) {
-                $invoiceId = ThinkDbBridge::name('invoices')->insertGetId($invoiceData);
+                $invoiceId = DB::table('invoices')->insertGetId($invoiceData);
                 if (!$invoiceId) {
                     throw new RuntimeException($invoiceErrorMessage);
                 }
@@ -81,7 +81,7 @@ final class CheckoutOrderWriter
             if ($notes) {
                 $orderData['notes'] = trim($notes);
             }
-            $orderId = ThinkDbBridge::name('orders')->insertGetId($orderData);
+            $orderId = DB::table('orders')->insertGetId($orderData);
 
             $hosts = [];
             $createAfterOrder = [];
@@ -101,7 +101,7 @@ final class CheckoutOrderWriter
 
                 $item['orderid'] = $orderId;
                 $productId = $item['productid'];
-                $product = ThinkDbBridge::name('products')->where('id', $productId)->find();
+                $product = (array) DB::table('products')->where('id', $productId)->first();
                 if (!$product) {
                     throw new RuntimeException('产品不存在');
                 }
@@ -110,8 +110,8 @@ final class CheckoutOrderWriter
                 $item = array_replace($item, HostUpstreamBinding::snapshot($product));
                 $item['serverid'] = HostUpstreamBinding::localServerId($product);
                 if ($product['stock_control'] == 1) {
-                    $reserved = ThinkDbBridge::name('products')->where('id', $productId)
-                        ->where('stock_control', 1)->where('qty', '>=', $quantity)->setDec('qty', $quantity);
+                    $reserved = DB::table('products')->where('id', $productId)
+                        ->where('stock_control', 1)->where('qty', '>=', $quantity)->decrement('qty', $quantity);
                     if ($reserved !== 1) {
                         throw new RuntimeException($stockErrorMessage($product['name']));
                     }
@@ -121,7 +121,7 @@ final class CheckoutOrderWriter
                 }
                 if ($product['api_type'] === 'resource') {
                     $item['agent_grade'] = resourceUserGradePercent($uid, $productId);
-                    $priceModel = ThinkDbBridge::name('res_products')->where('productid', $productId)->value('price_type');
+                    $priceModel = DB::table('res_products')->where('productid', $productId)->value('price_type');
                     if ($priceModel === 'handling') {
                         $item['handling'] = (float) configuration('shd_resource_handling_model');
                     }
@@ -138,7 +138,7 @@ final class CheckoutOrderWriter
                     $item['domain'] = $quantity > 1 || empty($hostname)
                         ? generateHostName($hostRule['prefix'], $hostRule['rule'], $hostRule['show'])
                         : $hostname;
-                    $hostId = ThinkDbBridge::name('host')->insertGetId($item);
+                    $hostId = DB::table('host')->insertGetId($item);
                     $hosts[] = ['hid' => $hostId, 'billingcycle' => $item['billingcycle']];
                     if ($product['auto_setup'] === 'order') {
                         $createAfterOrder[] = $hostId;
@@ -150,17 +150,17 @@ final class CheckoutOrderWriter
             }
 
             if ($insertCart) {
-                ThinkDbBridge::name('cart_session')->insert([
+                DB::table('cart_session')->insert([
                     'uid' => $uid, 'status' => 1, 'cart_data' => $cartData,
                     'create_time' => time(), 'update_time' => time(), 'expire_time' => strtotime('next year'),
                 ]);
             } else {
-                ThinkDbBridge::name('cart_session')->where('uid', $uid)
+                DB::table('cart_session')->where('uid', $uid)
                     ->update(['cart_data' => $cartData, 'update_time' => time()]);
             }
             if ($promo) {
-                $redeemed = ThinkDbBridge::name('promo_code')->where('id', $promoId)
-                    ->whereRaw('(`max_times` = 0 OR `used` < `max_times`)')->setInc('used');
+                $redeemed = DB::table('promo_code')->where('id', $promoId)
+                    ->whereRaw('(`max_times` = 0 OR `used` < `max_times`)')->increment('used');
                 if ($redeemed !== 1) {
                     throw new RuntimeException('优惠码不可用，请重新结算');
                 }
@@ -175,7 +175,7 @@ final class CheckoutOrderWriter
                     'downstream_token' => $downstream['downstream_token'],
                     'downstream_id' => $downstream['downstream_id'],
                 ];
-                ThinkDbBridge::name('host')->where('id', $hostIds[0] ?? 0)
+                DB::table('host')->where('id', $hostIds[0] ?? 0)
                     ->update(['stream_info' => json_encode($streamInfo)]);
             }
 
@@ -185,8 +185,6 @@ final class CheckoutOrderWriter
             active_logs($log, $uid);
             active_logs($log, $uid, '', 2);
 
-            ThinkDbBridge::commit();
-
             return [
                 'order_id' => $orderId,
                 'invoice_id' => $invoiceId,
@@ -194,10 +192,7 @@ final class CheckoutOrderWriter
                 'create_after_order' => $createAfterOrder,
                 'create_after_payment' => $createAfterPayment,
             ];
-        } catch (Throwable $exception) {
-            ThinkDbBridge::rollback();
-            throw $exception;
-        }
+        });
     }
 
     private function writeHostChildren(
@@ -214,25 +209,25 @@ final class CheckoutOrderWriter
                 if (($line['one_time'] ?? 0) == 1) {
                     // Remove the one-time line from this cart item's next host.
                     unset($line['one_time'], $invoiceItems[$key]);
-                    ThinkDbBridge::name('invoice_items')->insert($line);
+                    DB::table('invoice_items')->insert($line);
                 } else {
                     $invoiceItems[$key] = $line;
                 }
             }
-            ThinkDbBridge::name('invoice_items')->insertAll($invoiceItems);
+            DB::table('invoice_items')->insert($invoiceItems);
         }
         if ($configOptions) {
             foreach ($configOptions as $key => $option) {
                 $configOptions[$key]['relid'] = $hostId;
             }
-            ThinkDbBridge::name('host_config_options')->insertAll($configOptions);
+            DB::table('host_config_options')->insert($configOptions);
         }
         if ($customFields) {
             foreach ($customFields as $key => $field) {
                 $customFields[$key]['relid'] = $hostId;
                 $customFields[$key]['create_time'] = time();
             }
-            ThinkDbBridge::name('customfieldsvalues')->insertAll($customFields);
+            DB::table('customfieldsvalues')->insert($customFields);
         }
     }
 
@@ -243,11 +238,11 @@ final class CheckoutOrderWriter
             if ($groupId == 0) {
                 continue;
             }
-            $navGroup = ThinkDbBridge::name('nav_group_user')->where('uid', $uid)->where('groupid', $groupId)->find();
+            $navGroup = DB::table('nav_group_user')->where('uid', $uid)->where('groupid', $groupId)->first();
             if (!$navGroup) {
-                ThinkDbBridge::name('nav_group_user')->insert(['groupid' => $groupId, 'uid' => $uid, 'is_show' => 1]);
-            } elseif ($navGroup['is_show'] == 0) {
-                ThinkDbBridge::name('nav_group_user')->where('uid', $uid)->where('groupid', $groupId)
+                DB::table('nav_group_user')->insert(['groupid' => $groupId, 'uid' => $uid, 'is_show' => 1]);
+            } elseif ($navGroup->is_show == 0) {
+                DB::table('nav_group_user')->where('uid', $uid)->where('groupid', $groupId)
                     ->update(['is_show' => 1]);
             }
         }
@@ -258,12 +253,12 @@ final class CheckoutOrderWriter
         if (count($hostIds) === 1) {
             $url = 'servicedetail?id='.$hostIds[0];
         } elseif (count($hostIds) > 1) {
-            $productId = ThinkDbBridge::name('host')->where('id', $hostIds[0])->value('productid');
+            $productId = DB::table('host')->where('id', $hostIds[0])->value('productid');
             $navigation = (new Menu())->proGetNavId((int) $productId);
             $url = ($navigation['url'] ?? '') ?: '';
         } else {
             return;
         }
-        ThinkDbBridge::name('invoices')->where('id', $invoiceId)->update(['url' => $url]);
+        DB::table('invoices')->where('id', $invoiceId)->update(['url' => $url]);
     }
 }

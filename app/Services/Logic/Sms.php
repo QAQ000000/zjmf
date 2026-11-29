@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use App\Jobs\SendSmsJob;
+
 class Sms
 {
 	public function __construct()
@@ -87,7 +89,7 @@ class Sms
 			$_param["sync"] = $sync;
 			$_param["delay_time"] = $delay_time;
 			$_param["is_market"] = $is_market;
-			\app\queue\job\SendSms::push($_param);
+			SendSmsJob::dispatch($_param);
 			return ["status" => 200, "msg" => lang("SEND SUCCESS"), "data" => true];
 		}
 		return $this->sendSmsForMarerkingFinal($phone, $msgid, $param, $sync, $uid, $delay_time, $is_market);
@@ -163,7 +165,7 @@ class Sms
 			$_param["param"] = $param;
 			$_param["delay_time"] = $delay_time;
 			$_param["is_market"] = $is_market;
-			\app\queue\job\SendSms::push($_param);
+			SendSmsJob::dispatch($_param);
 			return ["status" => 200, "msg" => lang("SEND SUCCESS"), "data" => true];
 		}
 		return $this->sendSmsFinal($type, $phone, $param, $sync, $uid, $delay_time, $is_market);

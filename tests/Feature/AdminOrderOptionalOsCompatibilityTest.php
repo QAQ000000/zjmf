@@ -407,6 +407,34 @@ namespace Tests\Feature {
             Queue::assertNothingPushed();
         }
 
+        public function test_invoice_link_failure_rolls_back_stock_credit_and_promo_usage(): void
+        {
+            $this->prepareBalanceOrder(125);
+            DB::table('products')->where('id', 11)->update(['stock_control' => 1, 'qty' => 1]);
+            DB::table('promo_code')->insert(['id' => 1, 'code' => 'FIXTURE', 'type' => 'fixed', 'value' => 20]);
+            $this->seedSelectionOption(10);
+            request()->merge([
+                'promo_code' => 'FIXTURE',
+                'ops' => [['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1, 'configoptions' => [31 => 131]]],
+            ]);
+            DB::unprepared("CREATE TRIGGER reject_order_link BEFORE UPDATE OF url ON invoices BEGIN SELECT RAISE(ABORT, 'order link rejected'); END");
+
+            $result = $this->controller->save()->getData(true);
+
+            $this->assertSame(400, $result['status']);
+            $this->assertStringContainsString('order link rejected', $result['msg']);
+            $this->assertSame(0, DB::transactionLevel());
+            $this->assertDatabaseHas('products', ['id' => 11, 'qty' => 1]);
+            $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 125]);
+            $this->assertDatabaseHas('promo_code', ['id' => 1, 'used' => 0]);
+            foreach (['orders', 'host', 'invoices', 'invoice_items', 'host_config_options', 'credit'] as $table) {
+                $this->assertDatabaseEmpty($table);
+            }
+            $this->assertSame([], OptionalOsOrderEffects::$requests);
+            $this->assertSame([], OptionalOsOrderEffects::$logs);
+            Queue::assertNothingPushed();
+        }
+
         public function test_activating_an_order_checks_all_instance_ownership_before_leaving_changes(): void
         {
             $this->seedProduct('monthly');

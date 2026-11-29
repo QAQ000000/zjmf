@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
-use app\queue\job\SendMail;
+use App\Jobs\SendMailJob;
 use App\Support\AdminSession;
 use App\Support\ResourcePoolEndpoint;
 use App\Support\ThinkDbBridge;
@@ -824,11 +824,11 @@ class PublicController extends BaseController
 	{
 		$message = "管理员在地址{$ip}登录失败,原因:" . $reason;
 		if ($adminId > 0) {
-			SendMail::push([
+			SendMailJob::dispatch([
 				"relid" => $adminId, "name" => "【管理员】登录提醒", "type" => "admin",
 				"admin" => true, "adminid" => $adminId, "ip" => $ip,
 				"message" => $message, "is_admin" => true, "retry_on_delivery_failure" => true,
-			], "mail");
+			]);
 		}
 		active_log_final($message, $adminId, 1, $adminId);
 	}

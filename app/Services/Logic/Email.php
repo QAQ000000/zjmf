@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use App\Jobs\SendMailJob;
+
 class Email
 {
 	const ATTACHMENTS_ADDRESS = "./upload/common/email/";
@@ -228,7 +230,8 @@ class Email
 			$param["attachments"] = $attachments;
 			$param["adminid"] = $adminid;
 			$param["ip"] = $ip;
-			\app\queue\job\SendMail::push($param);
+			$param["is_admin"] = $this->is_admin;
+			SendMailJob::dispatch($param);
 			return true;
 		}
 		return $this->sendEmailBaseFinal($relid, $name, $type, $sync, $admin, $cc, $bcc, $message, $attachments, $adminid, $ip);

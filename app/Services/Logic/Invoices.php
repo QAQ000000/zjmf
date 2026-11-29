@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use App\Jobs\SendMailJob;
+use App\Jobs\SendSmsJob;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
 
@@ -470,7 +472,7 @@ class Invoices
 				}
 				$arr_admin = ["relid" => $val["rel_id"], "name" => "【管理员】订单支付完成提示", "type" => "invoice", "sync" => true, "admin" => true, "ip" => get_client_ip6()];
 				if (configuration("shd_allow_email_send_queue")) {
-					\app\queue\job\SendMail::push($arr_admin);
+					SendMailJob::dispatch($arr_admin);
 				} else {
 					$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_admin];
 				}
@@ -478,7 +480,7 @@ class Invoices
 				foreach ($admin as $key => $value) {
 					$arr_admin1 = ["relid" => $val["rel_id"], "name" => "【管理员】订单支付完成提示", "type" => "invoice", "sync" => true, "admin" => true, "adminid" => $value["id"], "ip" => get_client_ip6()];
 					if (configuration("shd_allow_email_send_queue")) {
-						\app\queue\job\SendMail::push($arr_admin1);
+						SendMailJob::dispatch($arr_admin1);
 					} else {
 						$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_admin1];
 					}
@@ -486,7 +488,7 @@ class Invoices
 				$arr_client = ["relid" => $val["rel_id"], "name" => "付款成功提醒", "type" => "invoice", "sync" => true, "admin" => false, "ip" => get_client_ip6()];
 				if ($email) {
 					if (configuration("shd_allow_email_send_queue")) {
-						\app\queue\job\SendMail::push($arr_client);
+						SendMailJob::dispatch($arr_client);
 					} else {
 						$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_client];
 					}
@@ -494,11 +496,13 @@ class Invoices
 				$message_template_type = array_column(config("message_template_type"), "id", "name");
 				$sms = new Sms();
 				$client = check_type_is_use($message_template_type[strtolower("Invoice_Payment_Confirmation")], $host["uid"], $sms);
-				if ($client) {
+				if ($client && empty($client["send_close"])) {
 					$params = ["order_id" => $host["orderid"], "order_total_fee" => $host["amount"]];
 					$arr_sms = ["name" => $message_template_type[strtolower("Invoice_Payment_Confirmation")], "phone" => $client["phone_code"] . $client["phonenumber"], "params" => json_encode($params), "sync" => false, "uid" => $host["uid"], "delay_time" => 0, "is_market" => false];
 					if (configuration("shd_allow_sms_send_queue")) {
-						\app\queue\job\SendSms::push($arr_sms);
+						$notification = $arr_sms;
+						unset($notification["name"], $notification["params"]);
+						SendSmsJob::dispatch($notification + ["type" => $arr_sms["name"], "param" => $params]);
 					} else {
 						$curl_multi_data[count($curl_multi_data)] = ["url" => "async_sms", "data" => $arr_sms];
 					}
