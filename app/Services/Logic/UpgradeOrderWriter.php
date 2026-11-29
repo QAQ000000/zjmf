@@ -35,9 +35,10 @@ final class UpgradeOrderWriter
             $promoType = $promoValue = '';
             if ($promoCode) {
                 $promo = ThinkDbBridge::name('promo_code')->field('upgrade_config,type,value')->where('code', $promoCode)->find();
-                $upgradeConfig = unserialize($promo['upgrade_config']);
-                $promoType = $upgradeConfig['upgrade_value_type'] ?: $promo['type'];
-                $promoValue = $upgradeConfig['upgrade_value'] ?: $promo['value'];
+                $upgradeConfig = @unserialize($promo['upgrade_config'] ?? '', ['allowed_classes' => false]);
+                $upgradeConfig = is_array($upgradeConfig) ? $upgradeConfig : [];
+                $promoType = ($upgradeConfig['upgrade_value_type'] ?? '') ?: $promo['type'];
+                $promoValue = ($upgradeConfig['upgrade_value'] ?? '') ?: $promo['value'];
                 ThinkDbBridge::name('promo_code')->where('code', $promoCode)->setInc('used');
             }
 
@@ -163,7 +164,8 @@ final class UpgradeOrderWriter
             $promoType = $promoValue = '';
             if ($promoCode && $promoQualifies) {
                 $promo = ThinkDbBridge::name('promo_code')->field('upgrade_config')->where('code', $promoCode)->find();
-                $upgradeConfig = unserialize($promo['upgrade_config']);
+                $upgradeConfig = @unserialize($promo['upgrade_config'] ?? '', ['allowed_classes' => false]);
+                $upgradeConfig = is_array($upgradeConfig) ? $upgradeConfig : [];
                 $promoType = $upgradeConfig['upgrade_value_type'] ?? '';
                 $promoValue = $upgradeConfig['upgrade_value'] ?? '';
                 ThinkDbBridge::name('promo_code')->where('code', $promoCode)->setInc('used');

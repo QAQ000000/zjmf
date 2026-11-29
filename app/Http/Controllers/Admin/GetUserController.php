@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ThinkDbBridge;
+
 /**
  * @title 获取指定用户
  * @description 接口说明
@@ -31,18 +33,33 @@ class GetUserController extends AdminBaseController
 			$this->str = $uids;
 		}
 	}
-	protected function mayWriteInvoiceForClient(array $client): bool
+	protected function restrictsClientScope(): bool
 	{
-		$adminId = (int) ($this->user["id"] ?? cmf_get_current_admin_id());
-		if ($adminId === 1 || empty($this->user["is_sale"])) {
+		return (int) ($this->user["id"] ?? cmf_get_current_admin_id()) !== 1 && !empty($this->user["is_sale"]);
+	}
+
+	protected function mayAccessClient(array $client): bool
+	{
+		if (!$this->restrictsClientScope()) {
 			return true;
 		}
-		$owner = $client["sale_id"];
+		$adminId = (int) $this->user["id"];
+		$owner = $client["sale_id"] ?? null;
 		$ownerless = !empty($this->user["cat_ownerless"]);
 		if (!empty($this->user["only_mine"])) {
 			return $owner !== null && ((int) $owner === $adminId || ($ownerless && (int) $owner === 0));
 		}
 		return $ownerless || ($owner !== null && (int) $owner !== 0);
+	}
+
+	protected function mayAccessClientId(int $uid, bool $lock = false): bool
+	{
+		if (!$this->restrictsClientScope()) {
+			return true;
+		}
+		$query = ThinkDbBridge::name("clients")->field("sale_id")->where("id", $uid);
+		$client = ($lock ? $query->lock() : $query)->find();
+		return $client !== null && $this->mayAccessClient($client);
 	}
 
 	/**

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Providers\ZjmfServiceProvider;
-use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -46,6 +45,8 @@ class GatewayCallbackRoutingTest extends TestCase
 
         class IndexController extends ParentController
         {
+            public const GATEWAY_ACTIONS = ['stringHandle', 'responseHandle', 'echoedResponseHandle', 'inspect', 'defaultHandle', 'requiredHandle', 'failingHandle'];
+
             public function notifyHandle(): void { echo 'success'; }
             public function notify_handle(): void { echo 'snake-success'; }
             public function returnHandle() { return redirect('/synthetic-payment-complete'); }
@@ -73,6 +74,7 @@ class GatewayCallbackRoutingTest extends TestCase
             }
             public function defaultHandle(string $invoice = 'default-invoice'): string { return $invoice; }
             public function requiredHandle(string $invoice): string { return $invoice; }
+            public function internalHelper(): string { return 'synthetic internal helper'; }
             public static function staticHandle(): string { return 'must not be dispatched'; }
             protected function protectedHandle(): string { return 'must not be dispatched'; }
             private function privateHandle(): string { return 'must not be dispatched'; }
@@ -216,6 +218,7 @@ class GatewayCallbackRoutingTest extends TestCase
             'unknown plugin' => ['/gateway/missing_synthetic_plugin/index/notifyHandle'],
             'unknown controller' => ['/gateway/codex_callback/missing_controller/notifyHandle'],
             'unknown action' => ['/gateway/codex_callback/index/missingHandle'],
+            'undeclared helper' => ['/gateway/codex_callback/index/internalHelper'],
             'inherited public action' => ['/gateway/codex_callback/index/inheritedHandle'],
             'static action' => ['/gateway/codex_callback/index/staticHandle'],
             'protected action' => ['/gateway/codex_callback/index/protectedHandle'],
@@ -242,10 +245,8 @@ class GatewayCallbackRoutingTest extends TestCase
 
     public function test_required_action_parameters_are_not_implicitly_bound_from_request_input(): void
     {
-        $this->withoutExceptionHandling();
-        $this->expectException(BindingResolutionException::class);
-
-        $this->post($this->callbackPath('requiredHandle').'?invoice=query-invoice', ['invoice' => 'body-invoice']);
+        $this->post($this->callbackPath('requiredHandle').'?invoice=query-invoice', ['invoice' => 'body-invoice'])
+            ->assertNotFound();
     }
 
     public function test_failed_callbacks_discard_output_and_restore_the_callers_buffer_level(): void

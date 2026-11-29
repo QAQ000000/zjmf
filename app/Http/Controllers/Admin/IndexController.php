@@ -39,6 +39,10 @@ class IndexController extends AdminBaseController
 	 */
 	public function index()
 	{
+		$date = $this->journalDate($this->request->param()["time"] ?? null);
+		if ($date === null) {
+			return jsonrule(["status" => 400, "msg" => "日期格式错误"]);
+		}
 		$content = hook_one("admin_index_index_view");
 		if (!empty($content)) {
 			return $content;
@@ -54,26 +58,8 @@ class IndexController extends AdminBaseController
 			$menusTmp[$indexTmp] = $item;
 		}
 		$this->assign("menus_js_var", json_encode($menusTmp));
-		$data = $this->request->param();
-		$date = isset($data["time"]) ? $data["time"] : date("Y-m-d");
-		$filename = CMF_ROOT . "data/journal/" . $date . ".log";
-		$logs = [];
-		if (file_exists_case($filename)) {
-			fopen($filename, "r");
-			$num = count(file($filename));
-			$file_hwnd = fopen($filename, "r");
-			$content = explode("\r\n", fread($file_hwnd, filesize($filename)));
-			$content = array_slice(array_reverse($content), 0, 7);
-			fclose($file_hwnd);
-			foreach ($content as $k => $v) {
-				if ($v) {
-					$logs[$k] = json_decode($v, true);
-				}
-			}
-		} else {
-			$num = 0;
-		}
-		$this->assign("content", array_reverse($logs, true));
+		[$logs, $num] = $this->readJournal($date);
+		$this->assign("content", $logs);
 		$this->assign("time", $date);
 		$this->assign("num", $num);
 		return $this->fetch();
@@ -92,40 +78,63 @@ class IndexController extends AdminBaseController
 	 */
 	public function ad_index()
 	{
+		$date = $this->journalDate($this->request->param()["time"] ?? null);
+		if ($date === null) {
+			return jsonrule(["status" => 400, "msg" => "日期格式错误"]);
+		}
 		$content = hook_one("admin_index_index_view");
 		if (!empty($content)) {
 			return $content;
 		}
 		$menus = $this->adminMenuTree();
-		$result = \App\Support\ThinkDbBridge::name("AdminMenu")->order(["app" => "ASC", "controller" => "ASC", "action" => "ASC"])->select();
-		$menusTmp = [];
-		foreach ($result as $item) {
-			$indexTmp = $item["app"] . $item["controller"] . $item["action"];
-			$indexTmp = preg_replace("/[\\/|_]/", "", $indexTmp);
-			$indexTmp = strtolower($indexTmp);
-			$menusTmp[$indexTmp] = $item;
+		[$logs, $num] = $this->readJournal($date);
+		$data = ["menus" => $menus, "content" => $logs, "time" => $date, "num" => $num];
+		return jsonrule(["data" => $data, "status" => 200, "msg" => "ok"]);
+	}
+
+	private function journalDate(mixed $value): ?string
+	{
+		if ($value === null) {
+			return date("Y-m-d");
 		}
-		$data = $this->request->param();
-		$date = isset($data["time"]) ? $data["time"] : date("Y-m-d");
-		$filename = CMF_ROOT . "data/journal/" . $date . ".log";
-		$logs = [];
-		if (file_exists_case($filename)) {
-			fopen($filename, "r");
-			$num = count(file($filename));
-			$file_hwnd = fopen($filename, "r");
-			$content = explode("\r\n", fread($file_hwnd, filesize($filename)));
-			$content = array_slice(array_reverse($content), 0, 7);
-			fclose($file_hwnd);
-			foreach ($content as $k => $v) {
-				if ($v) {
-					$logs[$k] = json_decode($v, true);
+		if (!is_string($value) || !preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $value, $date)
+			|| !checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
+			return null;
+		}
+
+		return $value;
+	}
+
+	private function readJournal(string $date): array
+	{
+		$directory = realpath(base_path("data/journal"));
+		if ($directory === false) {
+			return [[], 0];
+		}
+		$path = realpath($directory . DIRECTORY_SEPARATOR . $date . ".log");
+		if ($path === false || !str_starts_with($path, $directory . DIRECTORY_SEPARATOR) || !is_file($path)) {
+			return [[], 0];
+		}
+
+		$handle = @fopen($path, "rb");
+		if ($handle === false) {
+			return [[], 0];
+		}
+		$entries = [];
+		$count = 0;
+		try {
+			while (($line = fgets($handle)) !== false) {
+				$count++;
+				$entries[] = rtrim($line, "\r\n");
+				if (count($entries) > 7) {
+					array_shift($entries);
 				}
 			}
-		} else {
-			$num = 0;
+		} finally {
+			fclose($handle);
 		}
-		$data = ["menus" => $menus, "content" => array_reverse($logs, true), "time" => $date, "num" => $num];
-		return jsonrule(["data" => $data, "status" => 200, "msg" => "ok"]);
+
+		return [array_map(static fn (string $line) => json_decode($line, true), array_values(array_filter($entries, 'strlen'))), $count];
 	}
 
 	private function adminMenuTree(): array
@@ -1172,29 +1181,38 @@ class IndexController extends AdminBaseController
 	public function searchfornameList()
 	{
 		$datas = $this->request->param();
-		$table = trim($datas["table"]);
-		$key = trim($datas["key"]);
-		$value = $datas["value"];
-		$flag = $datas["flag"];
+		$table = $datas["table"] ?? null;
+		$key = $datas["key"] ?? null;
+		$value = $datas["value"] ?? null;
+		$flag = $datas["flag"] ?? 0;
 		$page = $datas["page"] ?? config("page");
 		$limit = $datas["limit"] ?? config("limit");
-		$name = array_column($this->data[$table], "ab_name");
-		$values = array_keys($name, $key);
-		$key = $this->data[$table][$values[0]]["name"];
-		$type = $this->data[$table][$values[0]]["type"];
-		if ($type == 2) {
-			if (empty($value[0]) || $value[0] == "") {
-				return jsons(["status" => 400, "data" => []]);
-			}
-		} else {
-			if (empty($value) || $value == "") {
-				return jsons(["status" => 400, "data" => []]);
-			}
-		}
-		if (empty($key) || $key == "") {
+		if (!is_string($table) || (!is_string($key) && !is_int($key))) {
 			return jsons(["status" => 400, "data" => []]);
 		}
-		if (empty($table) || $table == "") {
+		$table = trim($table);
+		$key = trim((string) $key);
+		$searchField = null;
+		foreach ($this->data[$table] ?? [] as $field) {
+			if ((string) $field["ab_name"] === $key) {
+				$searchField = $field;
+				break;
+			}
+		}
+		if ($searchField === null || !is_scalar($searchField["name"])) {
+			return jsons(["status" => 400, "data" => []]);
+		}
+		$key = $searchField["name"];
+		$type = $searchField["type"];
+		if ($type == 2) {
+			if (!is_array($value) || $value === [] || count(array_filter($value, 'is_scalar')) !== count($value)
+				|| !isset($value[0]) || $value[0] === "") {
+				return jsons(["status" => 400, "data" => []]);
+			}
+		} elseif (!is_scalar($value) || $value === "") {
+			return jsons(["status" => 400, "data" => []]);
+		}
+		if (array_key_exists("customfields", $datas) && $datas["customfields"] !== null && !is_array($datas["customfields"])) {
 			return jsons(["status" => 400, "data" => []]);
 		}
 		$data = [];

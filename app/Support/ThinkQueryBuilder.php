@@ -406,7 +406,7 @@ class ThinkQueryBuilder
             'not null', 'notnull' => $this->query->whereNotNull($wCol, $boolean),
             'like' => $this->query->where($wCol, 'like', $val, $boolean),
             'not like', 'notlike' => $this->query->where($wCol, 'not like', $val, $boolean),
-            'exp' => $this->query->whereRaw("{$col} {$val}", [], $boolean),
+            'exp' => throw new InvalidArgumentException('Unsupported WHERE operator: exp.'),
             default => $this->query->where($wCol, $norm, $val, $boolean),
         };
     }

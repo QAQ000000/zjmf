@@ -424,22 +424,12 @@ class InvoiceController extends GetUserController
 		}
 		// Validate every customer before booking any money or closing a row.
 		foreach ($rows as $invoice) {
-			if (!$this->mayWriteInvoiceForClientId((int) $invoice["uid"])) {
+			if (!$this->mayAccessClientId((int) $invoice["uid"])) {
 				throw new \DomainException("账单不存在");
 			}
 		}
 		return $rows;
 	}
-
-	private function mayWriteInvoiceForClientId(int $uid): bool
-	{
-		if ((int) ($this->user["id"] ?? cmf_get_current_admin_id()) === 1 || empty($this->user["is_sale"])) {
-			return true;
-		}
-		$client = ThinkDbBridge::name("clients")->where("id", $uid)->find();
-		return $client && $this->mayWriteInvoiceForClient($client);
-	}
-
 
 	private function currentInvoice(array $invoice): ThinkQueryBuilder
 	{
@@ -462,7 +452,7 @@ class InvoiceController extends GetUserController
 
 	private function canEditInvoiceAccounting(array $invoice): bool
 	{
-		return $invoice["type"] !== "combine" && $this->mayWriteInvoiceForClientId((int) $invoice["uid"])
+		return $invoice["type"] !== "combine" && $this->mayAccessClientId((int) $invoice["uid"])
 			&& !app(InvoiceCombination::class)->isReserved($invoice);
 	}
 
@@ -552,6 +542,12 @@ class InvoiceController extends GetUserController
 		$id = isset($params["id"]) ? intval($params["id"]) : "";
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if ($this->restrictsClientScope()) {
+			$uid = ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->value("uid");
+			if ($uid !== null && !$this->mayAccessClientId((int) $uid)) {
+				return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+			}
 		}
 		$gateways = gateway_list("gateways", 0);
 		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("b.credit as user_credit,b.is_open_credit_limit,b.credit_limit_balance,a.notes,a.uid")->field("a.subtotal as sub,a.use_credit_limit,a.id,a.uid,a.type,b.username,a.create_time,a.due_time,a.paid_time,a.subtotal,a.total,a.status,a.credit,a.payment,a.last_capture_attempt")->leftJoin("clients b ", "a.uid = b.id")->withAttr("payment", function ($value, $data) use($gateways, $id) {
@@ -861,7 +857,7 @@ class InvoiceController extends GetUserController
 			throw new \DomainException("账单未找到或不可支付");
 		}
 		$client = ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
-		if (!$client || !$this->mayWriteInvoiceForClient($client)) {
+		if (!$client || !$this->mayAccessClient($client)) {
 			throw new \DomainException("账单不存在");
 		}
 
@@ -1010,7 +1006,7 @@ class InvoiceController extends GetUserController
 					return jsonrule(["msg" => $validate->getError(), "status" => 400]);
 				}
 				$invoce = ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->lock()->find();
-				if (!$invoce || !$this->mayWriteInvoiceForClientId((int) $invoce["uid"])) {
+				if (!$invoce || !$this->mayAccessClientId((int) $invoce["uid"])) {
 					return jsonrule(["status" => 400, "msg" => "账单不存在"]);
 				}
 				$status = $params["status"];
@@ -1115,7 +1111,7 @@ class InvoiceController extends GetUserController
 
 				$uid = $invoice["uid"];
 				$client = ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
-				if (!$client || !$this->mayWriteInvoiceForClient($client)) {
+				if (!$client || !$this->mayAccessClient($client)) {
 					return ["status" => 400, "msg" => "账单不存在"];
 				}
 				if (bccomp((string) $client["credit"], $amount, 2) < 0) {
@@ -1209,7 +1205,7 @@ class InvoiceController extends GetUserController
 				$uid = $invoice["uid"];
 				// A customer's invoices share one credit limit. Read its usage only after locking the customer.
 				$client = ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
-				if (!$client || !$this->mayWriteInvoiceForClient($client)) {
+				if (!$client || !$this->mayAccessClient($client)) {
 					throw new \think\Exception("账单未找到");
 				}
 				if (!$client["is_open_credit_limit"]) {
@@ -1321,7 +1317,13 @@ class InvoiceController extends GetUserController
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$uid = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->value("uid");
+		$uid = ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->value("uid");
+		if (!$uid) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->mayAccessClientId((int) $uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		$credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
 		$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("id,currency,pay_time as create_time,trans_id,amount_in")->where("invoice_id", $id)->where("delete_time", 0)->where("refund", 0)->where("gateway", "<>", "")->select()->toArray();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "accounts" => array_values($accounts), "credit" => $credit]);
@@ -1363,7 +1365,7 @@ class InvoiceController extends GetUserController
 				$invoice = ThinkDbBridge::name("invoices")->where("id", $invoice_id)->lock()->find();
 				$account = ThinkDbBridge::name("accounts")->where("id", $id)
 					->where("invoice_id", $invoice_id)->where("delete_time", 0)->lock()->find();
-				if (!$account || !$this->mayWriteInvoiceForClientId((int) $account["uid"])
+				if (!$account || !$this->mayAccessClientId((int) $account["uid"])
 					|| ($invoice && app(InvoiceCombination::class)->isReserved($invoice))) {
 					return ["status" => 400, "msg" => lang("ID_ERROR")];
 				}
@@ -1484,8 +1486,14 @@ class InvoiceController extends GetUserController
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$notes = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->value("notes");
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "notes" => htmlspecialchars_decode($notes)]);
+		$invoice = ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->field("uid,notes")->find();
+		if (!$invoice) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->mayAccessClientId((int) $invoice["uid"])) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "notes" => htmlspecialchars_decode((string) $invoice["notes"])]);
 	}
 	/**
 	 * @title 备注
@@ -1500,17 +1508,29 @@ class InvoiceController extends GetUserController
 	{
 		$params = $this->request->param();
 		$id = isset($params["id"]) ? intval($params["id"]) : "";
-		if (!$id) {
+		$notes = $params["notes"] ?? "";
+		if (!$id || !is_string($notes)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$invo = \App\Support\ThinkDbBridge::name("invoices")->field("uid,notes")->where("id", $id)->find();
-		if (!empty($params["notes"]) && $params["notes"] != $invo["notes"]) {
-			active_log_final(sprintf($this->lang["Invoice_admin_notes"], $invo["uid"], $id, $invo["notes"], $params["notes"]), $invo["uid"], 6, $id);
+		$result = ThinkDbBridge::transaction(function () use ($id, $notes): array {
+			$query = ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0);
+			$invoice = (clone $query)->field("uid,notes")->lock()->find();
+			if (!$invoice) {
+				return ["status" => 400, "msg" => lang("ID_ERROR")];
+			}
+			if (!$this->mayAccessClientId((int) $invoice["uid"], lock: true)) {
+				return ["status" => 400, "msg" => lang("NOT_USER_ID")];
+			}
+			if ($notes !== "" && $notes !== $invoice["notes"]) {
+				active_log_final(sprintf($this->lang["Invoice_admin_notes"], $invoice["uid"], $id, $invoice["notes"], $notes), $invoice["uid"], 6, $id);
+			}
+			$query->where("uid", $invoice["uid"])->update(["notes" => $notes, "update_time" => time()]);
+			return ["status" => 200, "msg" => lang("UPDATE SUCCESS")];
+		});
+		if ($result["status"] === 200) {
+			hook("invoice_notes", ["invoiceid" => $id, "content" => html_entity_decode($notes, ENT_QUOTES)]);
 		}
-		\App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->update(["notes" => $params["notes"], "update_time" => time()]);
-		$hook_data = ["invoiceid" => $id, "content" => html_entity_decode($params["notes"], ENT_QUOTES)];
-		hook("invoice_notes", $hook_data);
-		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
+		return jsonrule($result);
 	}
 	/**
 	 * @title 发送账单邮件（摘要页面）
@@ -1715,7 +1735,7 @@ class InvoiceController extends GetUserController
 					return null;
 				}
 				if (($invoice && !$this->canEditInvoiceAccounting($invoice))
-					|| (!$invoice && !$this->mayWriteInvoiceForClientId((int) $account["uid"]))) {
+					|| (!$invoice && !$this->mayAccessClientId((int) $account["uid"]))) {
 					throw new \DomainException("账单不存在或不可修改");
 				}
 				if ($ledger->delete() !== 1) {
@@ -1903,7 +1923,7 @@ class InvoiceController extends GetUserController
 	{
         $uid = (int) $this->request->param("uid");
         $client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-        if (!$client || !$this->mayWriteInvoiceForClient($client)) {
+        if (!$client || !$this->mayAccessClient($client)) {
             return jsonrule(["status" => 400, "msg" => "用户不存在"]);
         }
         $data = app(InvoiceCombination::class)->preview($uid, $this->request->param("ids"), true);
@@ -1926,7 +1946,7 @@ class InvoiceController extends GetUserController
 	{
         $uid = (int) $this->request->param("uid");
         try {
-            $result = app(InvoiceCombination::class)->create($uid, $this->request->param("ids"), $this->mayWriteInvoiceForClient(...));
+            $result = app(InvoiceCombination::class)->create($uid, $this->request->param("ids"), $this->mayAccessClient(...));
         } catch (\Throwable $e) {
             report($e);
             $result = null;
@@ -2086,8 +2106,16 @@ class InvoiceController extends GetUserController
 	 */
 	public function invoiceLog()
 	{
-		$params = $this->request->param();
-		$list = \App\Support\ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description as new_desc,uid,user,port")->where("type", 6)->where("uid", $params["uid"])->where("type_data_id", $params["invoice_id"])->withAttr("ipaddr", function ($value, $data) {
+		$id = (int) $this->request->param("invoice_id/d");
+		$uid = ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->value("uid");
+		if (!$uid) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->mayAccessClientId((int) $uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
+		$list = ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description as new_desc,uid,user,port")
+			->where("type", 6)->where("uid", $uid)->where("type_data_id", $id)->withAttr("ipaddr", function ($value, $data) {
 			if (empty($data["port"])) {
 				return $value;
 			} else {

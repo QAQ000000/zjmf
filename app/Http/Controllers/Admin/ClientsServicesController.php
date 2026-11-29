@@ -1176,7 +1176,7 @@ class ClientsServicesController extends GetUserController
 					return ["status" => 400, "msg" => "账单不可独立支付"];
 				}
 				$client = ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
-				if (!$client || !$this->mayWriteInvoiceForClient($client)) {
+				if (!$client || !$this->mayAccessClient($client)) {
 					return ["status" => "406", "msg" => "账单未找到"];
 				}
 				$wallet = (string) $client["credit"];
@@ -1269,22 +1269,33 @@ class ClientsServicesController extends GetUserController
 	public function suspend()
 	{
 		$param = $this->request->param();
-		$id = intval($param["id"]);
-		$reason = $param["reason"];
-		$reason_type = $param["reason_type"];
-		$host = \App\Support\ThinkDbBridge::name("host")->where("id", $id)->find();
-		if (empty($host)) {
-			return jsonrule(["status" => 400, "msg" => "产品不存在"]);
-		}
+		$id = intval($param["id"] ?? 0);
+		$reason = $param["reason"] ?? "";
+		$reason_type = $param["reason_type"] ?? "";
 		if ($reason_type == "other" && empty($reason)) {
 			return jsonrule(["status" => 400, "msg" => "请填写暂停原因!"]);
 		}
 		$arr = ["flow" => "用量超额", "due" => "到期", "uncertifi" => "未实名认证", "other" => "其他"];
+		if (!is_string($reason_type) || !isset($arr[$reason_type]) || !is_string($reason)) {
+			return jsonrule(["status" => 400, "msg" => "暂停原因无效"]);
+		}
 		if ($reason_type != "other") {
 			$reason = $arr[$reason_type];
 		}
-		\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["domainstatus" => "Suspended", "suspendreason" => $reason_type . "-" . $reason, "suspend_time" => time()]);
-		return jsonrule(["status" => 200, "msg" => "请求成功"]);
+		$result = ThinkDbBridge::transaction(function () use ($id, $reason_type, $reason): array {
+			$host = ThinkDbBridge::name("host")->where("id", $id)->lock()->find();
+			if (!$host) {
+				return ["status" => 400, "msg" => "产品不存在"];
+			}
+			if (!$this->mayAccessClientId((int) $host["uid"], lock: true)) {
+				return ["status" => 400, "msg" => lang("NOT_USER_ID")];
+			}
+			ThinkDbBridge::name("host")->where("id", $id)->where("uid", $host["uid"])->update([
+				"domainstatus" => "Suspended", "suspendreason" => $reason_type . "-" . $reason, "suspend_time" => time(),
+			]);
+			return ["status" => 200, "msg" => "请求成功"];
+		});
+		return jsonrule($result);
 	}
 	/**
 	 * @title 搜索用户
@@ -1418,6 +1429,9 @@ class ClientsServicesController extends GetUserController
 		if (empty($tmp)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
+		if (!$this->mayAccessClientId((int) $tmp["uid"])) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		$item_type = config("invoice_type");
 		$refundState = $this->productRefundState($hid, (int) $tmp["uid"]);
 		$invoices = ThinkDbBridge::name("invoices")->field("id,subtotal,type,type as type_zh")
@@ -1460,6 +1474,9 @@ class ClientsServicesController extends GetUserController
 					return ["status" => 400, "msg" => lang("ID_ERROR")];
 				}
 				$uid = (int) $host["uid"];
+				if (!$this->mayAccessClientId($uid)) {
+					return ["status" => 400, "msg" => lang("NOT_USER_ID")];
+				}
 				$refundState = $this->productRefundState($hid, $uid, true);
 				if ($refundState["refunded"]) {
 					return ["status" => 400, "msg" => "该产品的本次付款已退款"];
@@ -1487,7 +1504,11 @@ class ClientsServicesController extends GetUserController
 					return ["status" => 400, "msg" => "退款金额必须大于零且不得超过可退款金额"];
 				}
 
-				$client = ThinkDbBridge::name("clients")->field("defaultgateway,currency")->where("id", $uid)->lock()->find();
+				$fields = $this->restrictsClientScope() ? "defaultgateway,currency,sale_id" : "defaultgateway,currency";
+				$client = ThinkDbBridge::name("clients")->field($fields)->where("id", $uid)->lock()->find();
+				if ($client && !$this->mayAccessClient($client)) {
+					return ["status" => 400, "msg" => lang("NOT_USER_ID")];
+				}
 				$currency = $client ? ThinkDbBridge::name("currencies")->where("id", $client["currency"])->value("code") : null;
 				if (!$currency) {
 					return ["status" => 400, "msg" => "客户或货币信息不存在"];

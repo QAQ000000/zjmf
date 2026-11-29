@@ -21,7 +21,10 @@ function invoice_user_hide($data)
  */
 function start_pay($id, $payment)
 {
-	$uid = request()->uid ?? 3;
+	$uid = (int) request()->uid;
+	if ($uid <= 0 || !is_string($payment) || $payment === "") {
+		return ["status" => 400, "msg" => "无效参数"];
+	}
 	$row = db("invoices")->where("id", $id)->where("uid", $uid)->where("delete_time", 0)->find();
 	if (!$row) {
 		return ["status" => 400, "msg" => "无效参数"];
@@ -49,7 +52,21 @@ function start_pay($id, $payment)
 	if ($conversion === null) {
 		return ["status" => 400, "msg" => "支付币种或汇率不可用"];
 	}
-	db("invoices")->where("id", $row["id"])->setInc("suffix");
+	$selected = \Illuminate\Support\Facades\DB::transaction(function () use ($row, $uid, $payment) {
+		$current = db("invoices")->where("id", $row["id"])->where("uid", $uid)->where("delete_time", 0)->lock()->find();
+		if (!$current || !empty($current["is_delete"]) || $current["payment_status"] === "Paid"
+			|| !in_array($current["status"], \App\Services\Logic\InvoiceBalance::PAYABLE_STATUSES, true)
+			|| $current["suffix"] !== $row["suffix"]
+			|| app(\App\Services\Logic\InvoiceCombination::class)->isReserved($current)) {
+			return false;
+		}
+
+		return \Illuminate\Support\Facades\DB::table("invoices")->where("id", $row["id"])
+			->increment("suffix", 1, ["payment" => $payment]) === 1;
+	});
+	if (!$selected) {
+		return ["status" => 400, "msg" => "账单状态已变化，请刷新后重试"];
+	}
 	$payData = ["out_trade_no" => $row["id"], "product_name" => $company_name . $info["name"] ?: "客户系统", "total_fee" => $conversion["amount"], "attach" => $row["type"] . "@" . $uid . "@" . $row["id"] . "@" . $row["total"] . "@" . $payment, "fee_type" => $gatewayCurrency];
 	return shook($payment, $payData);
 }

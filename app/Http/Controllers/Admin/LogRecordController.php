@@ -49,6 +49,10 @@ class LogRecordController extends AdminBaseController
 	public function getSystemLog(\think\Request $request)
 	{
 		$param = $request->param();
+		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
+		if ($param["search_time"] === null) {
+			return $this->invalidLogTime();
+		}
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
 		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "ipaddr", "description", "new_desc", "uid", "user", "port"]);
@@ -143,6 +147,10 @@ class LogRecordController extends AdminBaseController
 	public function getCronSystemLog(\think\Request $request)
 	{
 		$param = $request->param();
+		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
+		if ($param["search_time"] === null) {
+			return $this->invalidLogTime();
+		}
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
 		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "ipaddr", "description", "new_desc", "uid", "user", "port"]);
@@ -226,6 +234,10 @@ class LogRecordController extends AdminBaseController
 	public function getAdminLog(\think\Request $request)
 	{
 		$param = $request->param();
+		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
+		if ($param["search_time"] === null) {
+			return $this->invalidLogTime();
+		}
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
 		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "admin_username", "logintime", "logouttime", "ipaddress", "lastvisit", "port"]);
@@ -297,6 +309,10 @@ class LogRecordController extends AdminBaseController
 	public function getNotifyLog(\think\Request $request)
 	{
 		$param = $request->param();
+		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
+		if ($param["search_time"] === null) {
+			return $this->invalidLogTime();
+		}
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
 		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "message", "type", "uid"]);
@@ -360,6 +376,10 @@ class LogRecordController extends AdminBaseController
 	public function getEmailLog()
 	{
 		$param = $this->request->param();
+		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
+		if ($param["search_time"] === null) {
+			return $this->invalidLogTime();
+		}
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
 		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "a.id", "uid" => "a.uid", "create_time" => "a.create_time", "to" => "a.to", "subject" => "a.subject", "username" => "b.username", "status" => "a.status", "fail_reason" => "a.fail_reason", "ip" => "a.ip", "port" => "a.port", "a.id", "a.uid", "a.create_time", "a.to", "a.subject", "b.username", "a.status", "a.fail_reason", "a.ip", "a.port"], "a.id");
@@ -476,6 +496,10 @@ class LogRecordController extends AdminBaseController
 	public function getSmsLog()
 	{
 		$param = $this->request->param();
+		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
+		if ($param["search_time"] === null) {
+			return $this->invalidLogTime();
+		}
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
 		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "a.id", "uid" => "a.uid", "create_time" => "a.create_time", "content" => "a.content", "fail_reason" => "a.fail_reason", "status" => "a.status", "phone" => "a.phone", "phone_code" => "a.phone_code", "username" => "b.username", "ip" => "a.ip", "port" => "a.port", "a.id", "a.uid", "a.create_time", "a.content", "a.fail_reason", "a.status", "a.phone", "a.phone_code", "b.username", "a.ip", "a.port"], "a.id");
@@ -555,6 +579,10 @@ class LogRecordController extends AdminBaseController
 	public function getSmsLogM()
 	{
 		$param = $this->request->param();
+		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
+		if ($param["search_time"] === null) {
+			return $this->invalidLogTime();
+		}
 		$uid = intval($param["uid"]);
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
@@ -618,6 +646,19 @@ class LogRecordController extends AdminBaseController
 	public function getSystemMessageLog(\think\Request $request)
 	{
 		$param = $this->request->param();
+		$range = $param["search_time"] ?? [];
+		if ($range === "") {
+			$range = [];
+		}
+		if (!is_array($range) || array_diff(array_keys($range), [0, 1]) !== []) {
+			return $this->invalidLogTime();
+		}
+		$start = $this->logTimestamp($range[0] ?? null, acceptMilliseconds: true);
+		$end = $this->logTimestamp($range[1] ?? null, acceptMilliseconds: true);
+		if ($start === null || $end === null || ($end !== 0 && $start > $end)) {
+			return $this->invalidLogTime();
+		}
+		$param["search_time"] = [$start, $end];
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
 		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "sm.id", "uid" => "sm.uid", "create_time" => "sm.create_time", "read_time" => "sm.read_time", "title" => "sm.title", "content" => "sm.content", "type" => "sm.type", "username" => "c.username", "email" => "c.email", "phonenumber" => "c.phonenumber", "sm.id", "sm.uid", "sm.create_time", "sm.read_time", "sm.title", "sm.content", "sm.type", "c.username", "c.email", "c.phonenumber"], "sm.id");
@@ -705,7 +746,10 @@ class LogRecordController extends AdminBaseController
 	{
 		$param = $this->request->param();
 		$keywords = isset($param["keywords"]) ? trim($param["keywords"]) : "";
-		$time = isset($param["time"]) ? $param["time"] : 0;
+		$time = $this->logTimestamp($param["time"] ?? null, acceptMilliseconds: true);
+		if ($time === null) {
+			return $this->invalidLogTime();
+		}
 		$uid = isset($param["uid"]) && $param["uid"] !== "" ? intval($param["uid"]) : null;
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
@@ -799,12 +843,13 @@ class LogRecordController extends AdminBaseController
 	public function getAffirmDeleteLogPage()
 	{
 		$param = $this->request->param();
-		$type = $param["type"];
-		if (!in_array($type, array_keys(config("log_type")))) {
+		$type = $param["type"] ?? "";
+		if (!in_array($type, array_keys(config("log_type")), true)) {
 			return jsonrule(["status" => 400, "msg" => "日志类型错误"]);
 		}
-		if (isset($param["time"])) {
-			$time = $param["time"];
+		$time = $this->logTimestamp($param["time"] ?? null);
+		if ($time === null) {
+			return $this->invalidLogTime();
 		}
 		$where = function (\think\db\Query $query) use($time, $type) {
 			if ($time) {
@@ -860,11 +905,8 @@ class LogRecordController extends AdminBaseController
 		if (!in_array($type, array_keys(config("log_type")), true)) {
 			return jsonrule(["status" => 400, "msg" => "日志类型错误"]);
 		}
-		$cutoff = $param["time"] ?? null;
-		$time = (is_int($cutoff) || is_string($cutoff))
-			? filter_var($cutoff, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]])
-			: false;
-		if ($time === false) {
+		$time = $this->logTimestamp($param["time"] ?? null);
+		if (!$time) {
 			return jsonrule(["status" => 400, "msg" => "请选择有效的日志删除时间"]);
 		}
 		$column = $type === "admin_log" ? "logintime" : "create_time";
@@ -911,4 +953,30 @@ class LogRecordController extends AdminBaseController
 		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（客户操作日志）"]);
 	}
 
+
+	private function logTimestamp(mixed $value, bool $acceptMilliseconds = false): ?int
+	{
+		if (in_array($value, [null, "", 0, "0"], true)) {
+			return 0;
+		}
+		if (!is_int($value) && !is_string($value)) {
+			return null;
+		}
+
+		$time = filter_var($value, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1, "max_range" => $acceptMilliseconds ? 253402300799999 : 253402300799]]);
+		if ($time === false) {
+			return null;
+		}
+
+		// Element UI sends modern date picker values in milliseconds.
+		if ($acceptMilliseconds && $time >= 1000000000000) {
+			$time = intdiv($time, 1000);
+		}
+		return $time <= 253402300799 ? $time : null;
+	}
+
+	private function invalidLogTime()
+	{
+		return jsonrule(["status" => 400, "msg" => "日志时间格式错误"]);
+	}
 }

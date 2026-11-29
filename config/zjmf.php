@@ -4,6 +4,7 @@ return [
     'version' => '3.5.8',
     'admin_prefix' => env('ADMIN_PATH', 'admin'),
     'resource_pool_url' => env('ZJMF_RESOURCE_POOL_URL', ''),
+    'outbound_tls_verify' => env('ZJMF_OUTBOUND_TLS_VERIFY', true),
     'jwt_key' => env('ZJMF_JWT_KEY', 'op8FhjzGHRUaPsOXLdu24CmD90EJ3l'),
     'aes' => [
         'key' => env('ZJMF_AES_KEY', 'idcsmart.finance'),

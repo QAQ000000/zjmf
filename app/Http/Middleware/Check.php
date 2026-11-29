@@ -148,8 +148,8 @@ class Check
             return ['status' => 1002, 'msg' => 'Token无效'];
         } catch (ExpiredException) {
             return ['status' => 405, 'msg' => '请重新登录'];
-        } catch (\Throwable $e) {
-            return ['status' => 405, 'msg' => $e->getMessage()];
+        } catch (\Throwable) {
+            return ['status' => 405, 'msg' => '请重新登录'];
         }
     }
 }

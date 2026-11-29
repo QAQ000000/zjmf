@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ThinkDbBridge;
+
 /**
  * @title 后台 用户余额管理
  */
-class CreditController extends AdminBaseController
+class CreditController extends GetUserController
 {
 	/**
 	 * @title 用户余额列表
@@ -24,7 +26,10 @@ class CreditController extends AdminBaseController
 		$data = $this->request->param();
 		$order = isset($data["order"][0]) ? trim($data["order"]) : "id";
 		$sort = isset($data["sort"][0]) ? trim($data["sort"]) : "DESC";
-		$uid = input("uid");
+		$uid = (int) input("uid/d");
+		if (!$this->mayAccessClientId($uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		$page = input("page/d") ?? config("page");
 		$page_size = input("size/d") ?? config("limit");
 		$en = ["Credit Applied to Invoice", "Credit Applied to Renew Invoice", "Add Funds Invoice", "Credit Removed from Invoice", "Credit from Refund of Invoice", "Upgrade/Downgrade Credit", "Recharge", "Promotion program activity reward", "Credit Applied Invoice"];
@@ -70,6 +75,10 @@ class CreditController extends AdminBaseController
 		$flag = true;
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
+			if (!$this->mayAccessClientId($uid, lock: true)) {
+				ThinkDbBridge::rollback();
+				return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+			}
 			if (db("clients")->where("id", $uid)->setInc("credit", $amount) !== 1) {
 				throw new \RuntimeException("客户余额更新失败");
 			}
@@ -97,6 +106,9 @@ class CreditController extends AdminBaseController
 	public function read($id)
 	{
 		$res = db("credit")->where("id", intval($id))->find();
+		if ($res && !$this->mayAccessClientId((int) $res["uid"])) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		return jsonrule(["data" => $res, "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	/**
@@ -112,8 +124,13 @@ class CreditController extends AdminBaseController
 	public function update($id)
 	{
 		$description = input("description", "", "htmlspecialchars");
-		$data = ["description" => $description];
-		$res = db("credit")->where("id", $id)->update($data);
+		if (!is_string($description)) {
+			return jsonrule(["status" => 400, "msg" => lang("FORMAT_ERROR")]);
+		}
+		$res = $this->changeCreditRecord((int) $id, $description);
+		if ($res === null) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		if ($res) {
 			return jsonrule(["data" => $res, "status" => 200, "msg" => lang("UPDATE SUCCESS")]);
 		} else {
@@ -141,6 +158,10 @@ class CreditController extends AdminBaseController
 		$description = input("description", "", "trim");
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
+			if (!$this->mayAccessClientId($uid, lock: true)) {
+				ThinkDbBridge::rollback();
+				return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+			}
 			if (db("clients")->where("id", $uid)->setDec("credit", $amount) !== 1) {
 				throw new \RuntimeException("客户余额更新失败");
 			}
@@ -163,11 +184,30 @@ class CreditController extends AdminBaseController
 	 */
 	public function delete($id)
 	{
-		$res = db("credit")->delete($id);
+		$res = $this->changeCreditRecord((int) $id, null);
+		if ($res === null) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		if ($res) {
 			return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
 		} else {
 			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
 		}
+	}
+
+	private function changeCreditRecord(int $id, ?string $description): ?int
+	{
+		return ThinkDbBridge::transaction(function () use ($id, $description): ?int {
+			$query = ThinkDbBridge::name("credit")->where("id", $id);
+			$uid = (clone $query)->lock()->value("uid");
+			if ($uid === null) {
+				return 0;
+			}
+			if (!$this->mayAccessClientId((int) $uid, lock: true)) {
+				return null;
+			}
+			$query->where("uid", $uid);
+			return $description === null ? $query->delete() : $query->update(["description" => $description]);
+		});
 	}
 }

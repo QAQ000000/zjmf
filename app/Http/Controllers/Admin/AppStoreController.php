@@ -65,14 +65,18 @@ class AppStoreController extends BaseController
 	public function getNewVersion()
 	{
 		$res = commonCurl($this->market_url . "/market/app_version", ["request_time" => time(), "license" => configuration("system_license")], 30, "GET");
-		if (isset($res["status"]) && $res["status"] == 200) {
+		if (($res["status"] ?? null) == 200 && is_array($res["data"] ?? null)) {
 			foreach ($res["data"] as $key => $value) {
+				if (!is_array($value) || !$this->appPathSegment($value["app_type"] ?? null) || !$this->appPathSegment($value["uuid"] ?? null)) {
+					return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+				}
 				if ($value["app_type"] == "templates") {
 					$file = CMF_ROOT . "/public/themes";
 				} else {
 					$file = WEB_ROOT . "plugins/" . $value["app_type"];
 				}
-				$old_version = file_get_contents($file . "/" . $value["uuid"] . "_version.txt");
+				$versionFile = $file . "/" . $value["uuid"] . "_version.txt";
+				$old_version = is_file($versionFile) ? file_get_contents($versionFile) : false;
 				$res["data"][$key]["old_version"] = !empty($old_version) ? $old_version : "1.0.0";
 				$res["data"][$key]["app_version"] = !empty($value["app_version"]) ? str_replace("V", "", $value["app_version"]) : "1.0.0";
 			}
@@ -99,7 +103,12 @@ class AppStoreController extends BaseController
 		// 授权检查已禁用：不再校验域名/ip/授权状态
 		$res = commonCurl($this->market_url . "/market/app_detail", ["id" => $id, "request_time" => time()], 30, "GET");
 		if (!empty($res["data"]["product"]["uuid"])) {
-			if ($res["data"]["product"]["app_type"] == "systems" || empty($res["data"]["product"]["app_type"])) {
+			$uuid = $res["data"]["product"]["uuid"];
+			$appType = $res["data"]["product"]["app_type"] ?? "";
+			if (!$this->appPathSegment($uuid) || ($appType !== "" && !$this->appPathSegment($appType))) {
+				return jsonrule(["status" => 400, "msg" => "应用目录名称无效"]);
+			}
+			if ($appType === "systems" || $appType === "") {
 				return jsonrule(["status" => 200, "msg" => "应用安装成功"]);
 			} else {
 				if ($res["data"]["product"]["app_type"] == "templates") {
@@ -146,6 +155,11 @@ class AppStoreController extends BaseController
 			return jsonrule(["status" => 400, "msg" => "应用未授权不可安装"]);
 		}
 		return jsonrule($result);
+	}
+
+	private function appPathSegment(mixed $value): bool
+	{
+		return is_string($value) && preg_match('/\A[A-Za-z0-9][A-Za-z0-9_-]{0,127}\z/', $value) === 1;
 	}
 	/**
 	 * @time 2020-10-13

@@ -138,17 +138,16 @@ function pushHostInfo($id, $other_field = "", $type = "")
 			$host["ippassword"] = $ippassword;
 		}
 		$url = rtrim($stream_info["downstream_url"], "/") . "/api/host/sync";
-		$sign = createSign(["id" => $host["id"]], $stream_info["downstream_token"]);
 		if (empty($host["nextduedate"])) {
 			unset($host["nextduedate"]);
 		}
 		if (!empty($type)) {
 			$host["type"] = $type;
 		}
-		$post_data = array_merge($host, $sign);
+		$post_data = \App\Support\HostSyncSignature::sign($host, $stream_info["downstream_token"]);
 		$res = commonCurl($url, $post_data, 30);
 		if ($type == "create") {
-			if ($res["status"] == 200 || $res["status"] == 400) {
+			if (in_array((int) ($res["status"] ?? 0), [200, 400], true)) {
 				$zjmf_pushhost = ["host_id" => $id, "url" => $url, "status" => 1, "post_data" => json_encode($post_data), "time" => time(), "num" => 1];
 			} else {
 				$zjmf_pushhost = ["host_id" => $id, "url" => $url, "status" => 0, "post_data" => json_encode($post_data), "time" => time(), "num" => 1];
@@ -173,11 +172,16 @@ function createSign($params, $token)
 }
 function validateSign($params, $sign)
 {
+	if (!is_array($params) || !is_string($sign) || !preg_match('/\A[A-F0-9]{32}\z/', $sign)
+		|| (!is_int($params["id"] ?? null) && !is_string($params["id"] ?? null))
+		|| !is_string($params["token"] ?? null) || $params["token"] === ""
+		|| !is_string($params["rand_str"] ?? null) || $params["rand_str"] === "") {
+		return false;
+	}
 	$data = ["id" => $params["id"], "token" => $params["token"], "rand_str" => $params["rand_str"]];
 	ksort($data, SORT_STRING);
 	$str = json_encode($data);
-	$signature = md5($str);
-	return strtoupper($signature) === $sign;
+	return is_string($str) && hash_equals(strtoupper(md5($str)), $sign);
 }
 /**
  * 时间 2020-08-06

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Services\Logic\HostUpstreamBinding;
+use App\Support\HostSyncSignature;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class HostController
@@ -170,14 +172,16 @@ class HostController
 	 * @param   .name:dedicatedip type:string require:1 desc:主IP
 	 * @param   .name:assignedips type:string require:1 desc:分配IP
 	 * @param   .name:port type:int require:1 desc:端口
-	 * @param   .name:signature type:string require:1 desc:签名
-	 * @param   .name:rand_str type:string require:1 desc:随机串
+	 * @param   .name:payload_signature type:string require:1 desc:同步内容签名
+	 * @param   .name:signed_at type:int require:1 desc:签名时间戳
+	 * @param   .name:sync_nonce type:string require:1 desc:同步通知唯一标识
 	 */
 	public function syncInfo()
 	{
 		$params = input("post.");
-		$id = \intval($params["id"] ?? 0);
-		if ($id <= 0 || !is_string($params["signature"] ?? null) || $params["signature"] === "" || !is_string($params["rand_str"] ?? null)) {
+		$rawId = $params["id"] ?? null;
+		$id = (is_int($rawId) || is_string($rawId)) ? filter_var($rawId, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]) : false;
+		if ($id === false) {
 			$result["status"] = 400;
 			$result["msg"] = "签名错误";
 			return json($result);
@@ -185,17 +189,23 @@ class HostController
 		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port,a.stream_info,a.serverid,a.dcimid,a.domain,a.os_url,a.suspendreason")->field("a.id,a.uid,a.productid,a.domainstatus,a.regdate,b.welcome_email,b.type,c.email,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.username,a.password,a.os,a.assignedips,a.create_time")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
 		$stream_info = json_decode($host["stream_info"] ?? "", true);
 		$token = $stream_info["token"] ?? "";
-		if (empty($token)) {
+		if (!is_string($token) || $token === "") {
 			$result["status"] = 400;
 			$result["msg"] = "该产品不能使用该接口";
 			return json($result);
 		}
-		$params["token"] = $token;
-		if (!validateSign($params, $params["signature"])) {
-			$result["status"] = 400;
-			$result["msg"] = "签名验证失败";
-			return json($result);
+		if (!HostSyncSignature::hasEnvelope($params)) {
+			if (!HostSyncSignature::hasState($params) && validateSign(array_replace($params, ["token" => $token]), $params["signature"] ?? null)) {
+				return json(["status" => 200, "msg" => "更新成功"]);
+			}
+			return json(["status" => 400, "msg" => "签名验证失败"]);
 		}
+		$verified = HostSyncSignature::verify($params, $token);
+		if ($verified === null) {
+			return json(["status" => 400, "msg" => "签名验证失败"]);
+		}
+		$nonceKey = HostSyncSignature::nonceKey($id, $token, $params["sync_nonce"]);
+		$params = $verified;
 		$isCreate = ($params["type"] ?? "") === "create";
 		if ($isCreate && ($host["domainstatus"] !== "Pending" || ((int) $host["dcimid"] > 0
 			&& isset($params["host_id"]) && (!is_numeric($params["host_id"]) || (int) $params["host_id"] !== (int) $host["dcimid"])))) {
@@ -232,9 +242,28 @@ class HostController
 				$update += HostUpstreamBinding::snapshot($host);
 			}
 		}
-		$r = $update ? $target->update($update) : 0;
+		if (!HostSyncSignature::claim($nonceKey)) {
+			return Cache::get($nonceKey) === "accepted"
+				? json(["status" => 200, "msg" => "已处理该同步通知"])
+				: json(["status" => 409, "msg" => "正在处理该同步通知"]);
+		}
+		try {
+			[$r, $matches] = DB::transaction(function () use ($target, $update, $params, $id, $host, $isCreate): array {
+				$changed = $update ? $target->update($update) : 0;
+				$matches = $changed === 1 || $target->lock()->value("id") !== null;
+				if ($matches && (!$isCreate || $params["domainstatus"] === "Active") && isset($params["ippassword"])) {
+					$dcim = new \app\common\logic\Dcim();
+					$dcim->savePanelPass($id, $host["productid"], $params["ippassword"]);
+				}
+				return [$changed, $matches];
+			});
+		} catch (\Throwable $exception) {
+			Cache::forget($nonceKey);
+			throw $exception;
+		}
+		HostSyncSignature::finish($nonceKey);
 		if ($isCreate) {
-			if ($r !== 1 && ($params["domainstatus"] === "Active" || !$target->value("id"))) {
+			if ($r !== 1 && ($params["domainstatus"] === "Active" || !$matches)) {
 				return json(["status" => 200, "msg" => "已忽略过期的开通通知"]);
 			}
 			$logic_run_map = new \app\common\logic\RunMap();
@@ -280,11 +309,7 @@ class HostController
 				}
 			}
 		}
-		if (is_string($params["ippassword"] ?? null)) {
-			$dcim = new \app\common\logic\Dcim();
-			$dcim->savePanelPass($id, $host["productid"], $params["ippassword"]);
-		}
-		if (!empty($stream_info["downstream_url"])) {
+		if ($matches && !empty($stream_info["downstream_url"])) {
 			if ($isCreate && $params["domainstatus"] == "Active") {
 				pushHostInfo($id, "domainstatus", "create");
 			} else {

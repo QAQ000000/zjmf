@@ -125,7 +125,7 @@ class AlipayTradeService extends AlipayService
     {
         $result = $this->query($trade_no, $out_trade_no);
         if (isset($result['code']) && $result['code'] == '10000') {
-            if ($result['trade_status'] == 'TRADE_SUCCESS' || $result['trade_status'] == 'TRADE_FINISHED' || $result['trade_status'] == 'TRADE_CLOSED') {
+            if (in_array($result['trade_status'] ?? null, ['TRADE_SUCCESS', 'TRADE_FINISHED'], true)) {
                 return true;
             }
         }

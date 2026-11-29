@@ -135,8 +135,7 @@ class AopClient
             curl_setopt($ch, CURLOPT_URL, $requestUrl);
             curl_setopt($ch, CURLOPT_FAILONERROR, false);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+            \App\Services\Http\OutboundTls::configure($ch);
             $response = curl_exec($ch);
             if (curl_errno($ch) > 0) {
                 $errmsg = curl_error($ch);
@@ -429,8 +428,7 @@ class AopClient
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_FAILONERROR, false);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        \App\Services\Http\OutboundTls::configure($ch);
 
         if (is_array($postFields) && 0 < count($postFields)) {
             $postMultipart = false;

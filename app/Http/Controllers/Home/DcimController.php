@@ -272,38 +272,31 @@ class DcimController extends CommonController
 	public function download()
 	{
 		$token = input("get.token");
-		if (empty($token)) {
+		if (!is_string($token) || $token === "") {
 			return json(["status" => 400, "msg" => "禁止操作"]);
 		}
-		$token = aesPasswordDecode($token);
-		$arr = explode("|", $token);
-		if (count($arr) == 2 && $arr[1] == "zjmf" && time() - $arr[0] < 30) {
-		} else {
+		$arr = explode("|", (string) aesPasswordDecode($token));
+		$age = ctype_digit($arr[0]) ? time() - (int) $arr[0] : -1;
+		if (count($arr) !== 2 || $arr[1] !== "zjmf" || $age < 0 || $age >= 30) {
 			return json(["status" => 400, "msg" => "禁止操作"]);
 		}
 		$name = input("get.name");
-		$name = str_replace("/", "", $name);
-		header("Access-Control-Expose-Headers: Content-disposition");
-		$file = UPLOAD_PATH . "common/default/" . $name . ".jnlp";
-		if (file_exists($file)) {
-			$length = filesize($file);
-			$showname = $name . ".jnlp";
-			$expire = 1800;
-			header("Pragma: public");
-			header("Cache-control: max-age=" . $expire);
-			header("Expires: " . gmdate("D, d M Y H:i:s", time() + $expire) . "GMT");
-			header("Last-Modified: " . gmdate("D, d M Y H:i:s", time()) . "GMT");
-			header("Content-Disposition: attachment; filename=" . $showname);
-			header("Content-Length: " . $length);
-			header("Content-type: text/x-java-source");
-			header("Content-Encoding: none");
-			header("Content-Transfer-Encoding: binary");
-			readfile($file);
-			sleep(2);
-			unlink($file);
-		} else {
+		if (!is_string($name) || $name === "" || strpbrk($name, "/\\") !== false || preg_match('/[\x00-\x1F\x7F]/', $name)) {
 			return \think\Response::create()->code(404);
 		}
+		$directory = realpath(UPLOAD_PATH . "common/default");
+		$file = $directory === false ? false : realpath($directory . DIRECTORY_SEPARATOR . $name . ".jnlp");
+		if ($file === false || !str_starts_with($file, $directory . DIRECTORY_SEPARATOR) || !is_file($file)) {
+			return \think\Response::create()->code(404);
+		}
+		$response = download($file, $name . ".jnlp");
+		if ($response instanceof \Symfony\Component\HttpFoundation\BinaryFileResponse) {
+			$response->headers->set("Access-Control-Expose-Headers", "Content-Disposition");
+			$response->headers->set("Content-Type", "text/x-java-source");
+			$response->headers->set("Cache-Control", "private, no-store");
+			$response->deleteFileAfterSend();
+		}
+		return $response;
 	}
 	/**
 	 * @time 2020-05-18

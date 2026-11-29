@@ -43,9 +43,9 @@ class InvoiceCombinationTest extends TestCase
         DB::table('clients')->insert(['id' => 7, 'credit' => 100, 'defaultgateway' => 'EpayAlipay']);
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY']);
         DB::table('invoices')->insert([
-            ['id' => 61, 'uid' => 7, 'subtotal' => 100, 'total' => 40, 'credit' => 10],
-            ['id' => 62, 'uid' => 7, 'subtotal' => 25, 'total' => 25, 'credit' => 0],
-            ['id' => 63, 'uid' => 99, 'subtotal' => 400, 'total' => 400, 'credit' => 0],
+            ['id' => 61, 'uid' => 7, 'subtotal' => 100, 'total' => 40, 'credit' => 10, 'payment' => 'EpayAlipay'],
+            ['id' => 62, 'uid' => 7, 'subtotal' => 25, 'total' => 25, 'credit' => 0, 'payment' => 'EpayAlipay'],
+            ['id' => 63, 'uid' => 99, 'subtotal' => 400, 'total' => 400, 'credit' => 0, 'payment' => 'EpayAlipay'],
         ]);
         DB::table('accounts')->insert([
             ['invoice_id' => 61, 'uid' => 7, 'amount_in' => 35, 'amount_out' => 0, 'delete_time' => 0],

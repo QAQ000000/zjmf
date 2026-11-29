@@ -195,7 +195,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
     ): void
     {
         $this->prepareGatewayCallback('epay_alipay', 'EpayAlipay');
-        DB::table('invoices')->where('id', 101)->update(['type' => 'recharge']);
+        DB::table('invoices')->where('id', 101)->update(['type' => 'recharge', 'payment' => 'AliPay']);
         DB::table('currencies')->where('id', 1)->update(['code' => 'USD', 'rate' => $customerRate]);
         DB::table('currencies')->insert(['id' => 2, 'code' => 'CNY', 'rate' => $gatewayRate]);
         $request = \App\Http\LegacyRequest::create('/');
@@ -208,6 +208,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         parse_str(parse_url($pay['data'], PHP_URL_QUERY), $query);
         $this->assertSame($gatewayAmount, $query['money']);
         $this->assertSame(1, (int) DB::table('invoices')->value('suffix'));
+        $this->assertSame('EpayAlipay', DB::table('invoices')->value('payment'));
     }
 
     public static function outboundForeignRates(): iterable
@@ -219,7 +220,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
     public function test_missing_outbound_rate_does_not_start_a_fixed_currency_payment(): void
     {
         $this->prepareGatewayCallback('epay_alipay', 'EpayAlipay');
-        DB::table('invoices')->where('id', 101)->update(['type' => 'recharge']);
+        DB::table('invoices')->where('id', 101)->update(['type' => 'recharge', 'payment' => 'AliPay']);
         DB::table('currencies')->where('id', 1)->update(['code' => 'USD', 'rate' => '0.20000']);
         $request = \App\Http\LegacyRequest::create('/');
         $request->attributes->set('uid', 42);
@@ -229,6 +230,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
 
         $this->assertSame(400, $pay['status']);
         $this->assertSame(0, (int) DB::table('invoices')->value('suffix'));
+        $this->assertSame('AliPay', DB::table('invoices')->value('payment'));
     }
 
     public function test_gateway_does_not_record_an_amount_that_rounds_to_zero(): void
@@ -239,6 +241,66 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         $this->assertSame('Unpaid', DB::table('invoices')->value('status'));
         $this->assertEquals(40, DB::table('clients')->value('credit'));
         Queue::assertNothingPushed();
+    }
+
+    public function test_receipt_must_match_the_selected_gateway_and_duplicate_receipt_gateway(): void
+    {
+        Queue::fake();
+        DB::table('invoices')->where('id', 101)->update(['payment' => 'EpayAlipay']);
+
+        $this->assertFalse($this->recordReceipt('100.00'));
+        $this->assertDatabaseHas('invoices', ['id' => 101, 'payment' => 'EpayAlipay', 'status' => 'Unpaid']);
+        $this->assertDatabaseCount('accounts', 0);
+        Queue::assertNothingPushed();
+
+        $this->assertTrue($this->recordReceipt('100.00', gateway: 'epayalipay'));
+        $this->assertTrue($this->recordReceipt('100.00', gateway: 'EpayAlipay'));
+        $this->assertFalse($this->recordReceipt('100.00'));
+        $this->assertDatabaseHas('invoices', ['id' => 101, 'payment' => 'EpayAlipay', 'status' => 'Paid']);
+        $this->assertDatabaseHas('accounts', ['gateway' => 'EpayAlipay', 'invoice_id' => 101]);
+        $this->assertDatabaseCount('accounts', 1);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    public function test_receipt_without_a_selected_gateway_does_not_choose_the_gateway(): void
+    {
+        Queue::fake();
+        DB::table('invoices')->where('id', 101)->update(['payment' => '']);
+
+        $this->assertFalse($this->recordReceipt('100.00'));
+        $this->assertDatabaseHas('invoices', ['id' => 101, 'payment' => '', 'status' => 'Unpaid']);
+        $this->assertDatabaseCount('accounts', 0);
+        Queue::assertNothingPushed();
+    }
+
+    #[DataProvider('unpayableAlipayNotifications')]
+    public function test_alipay_rejects_notifications_outside_the_success_contract(array $overrides): void
+    {
+        [$configuration, $query, $form] = $this->alipayCallbackFixture($overrides);
+        $this->configureGatewayCallback('AliPay', $configuration);
+
+        $this->sendCallback('ali_pay', $query, $form)->assertOk()->assertContent('fail');
+        $this->assertDatabaseHas('invoices', ['id' => 101, 'payment' => 'AliPay', 'status' => 'Unpaid']);
+        $this->assertDatabaseCount('accounts', 0);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
+    }
+
+    public static function unpayableAlipayNotifications(): iterable
+    {
+        yield 'waiting for buyer' => [['trade_status' => 'WAIT_BUYER_PAY']];
+        yield 'closed' => [['trade_status' => 'TRADE_CLOSED']];
+        yield 'different application' => [['app_id' => 'different-fixture-app']];
+        yield 'missing application' => [['app_id' => '']];
+    }
+
+    public function test_alipay_can_book_a_finished_trade_for_its_own_application(): void
+    {
+        [$configuration, $query, $form] = $this->alipayCallbackFixture(['trade_status' => 'TRADE_FINISHED']);
+        $this->configureGatewayCallback('AliPay', $configuration);
+
+        $this->sendCallback('ali_pay', $query, $form)->assertOk()->assertContent('success');
+        $this->assertDatabaseHas('invoices', ['id' => 101, 'payment' => 'AliPay', 'status' => 'Paid']);
+        $this->assertDatabaseCount('accounts', 1);
     }
 
     public static function paymentGateways(): array
@@ -332,7 +394,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
     public function test_paid_invoice_acknowledges_only_a_previously_booked_receipt(): void
     {
         $this->markInvoicePaid();
-        DB::table('accounts')->insert(['uid' => 42, 'invoice_id' => 101, 'currency' => 'CNY', 'trans_id' => 'existing-fixture', 'amount_in' => 110]);
+        DB::table('accounts')->insert(['uid' => 42, 'invoice_id' => 101, 'currency' => 'CNY', 'gateway' => 'AliPay', 'trans_id' => 'existing-fixture', 'amount_in' => 110]);
 
         $this->assertTrue($this->recordReceipt('110.00', 'existing-fixture'));
         $this->assertFalse($this->recordReceipt('110.00'));
@@ -416,11 +478,11 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         $this->assertEquals(140, DB::table('clients')->value('credit'));
     }
 
-    private function recordReceipt(string $amount, string $id = 'gateway-fixture', string $currency = 'CNY'): bool
+    private function recordReceipt(string $amount, string $id = 'gateway-fixture', string $currency = 'CNY', string $gateway = 'AliPay'): bool
     {
         return (new OrderController())->orderPayHandle([
             'invoice_id' => 101, 'amount_in' => $amount, 'trans_id' => $id,
-            'currency' => $currency, 'payment' => 'AliPay', 'paid_time' => '2026-11-28 13:00:00',
+            'currency' => $currency, 'payment' => $gateway, 'paid_time' => '2026-11-28 13:00:00',
         ]);
     }
 
@@ -440,6 +502,19 @@ class GatewayReceiptAndProductRefundTest extends TestCase
 
     private function prepareGatewayCallback(string $plugin, string $name): array
     {
+        [$configuration, $query, $form] = match ($plugin) {
+            'ali_pay' => $this->alipayCallbackFixture(),
+            'wx_pay' => $this->wechatCallbackFixture(),
+            'hpj_alipay_pay', 'hpj_wechat_pay' => $this->xunhupayCallbackFixture(),
+            default => $this->epayCallbackFixture($plugin),
+        };
+        $this->configureGatewayCallback($name, $configuration);
+
+        return [$query, $form];
+    }
+
+    private function configureGatewayCallback(string $name, array $configuration): void
+    {
         Schema::create('plugin', function (Blueprint $table) {
             $table->id();
             $table->string('name');
@@ -447,19 +522,12 @@ class GatewayReceiptAndProductRefundTest extends TestCase
             $table->integer('status');
             $table->text('config');
         });
-        [$configuration, $query, $form] = match ($plugin) {
-            'ali_pay' => $this->alipayCallbackFixture(),
-            'wx_pay' => $this->wechatCallbackFixture(),
-            'hpj_alipay_pay', 'hpj_wechat_pay' => $this->xunhupayCallbackFixture(),
-            default => $this->epayCallbackFixture($plugin),
-        };
         DB::table('plugin')->insert([
             'name' => $name, 'module' => 'gateways', 'status' => 1, 'config' => json_encode($configuration),
         ]);
         (require database_path('migrations/2026_11_28_000002_create_laravel_jobs_table.php'))->up();
         config(['queue.default' => 'database', 'return_url' => '/clientarea']);
-
-        return [$query, $form];
+        DB::table('invoices')->where('id', 101)->update(['payment' => $name]);
     }
 
     private function assertCallbackAcknowledgement(TestResponse $response, string $plugin, bool $booked): void
@@ -502,7 +570,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         return [$configuration, [], $form];
     }
 
-    private function alipayCallbackFixture(): array
+    private function alipayCallbackFixture(array $overrides = []): array
     {
         $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         $public = str_replace(['-----BEGIN PUBLIC KEY-----', '-----END PUBLIC KEY-----', "\n"], '', openssl_pkey_get_details($key)['key']);
@@ -512,10 +580,12 @@ class GatewayReceiptAndProductRefundTest extends TestCase
             'merchant_private_key' => 'unused-by-verification',
             'product_pc' => 0, 'product_wap' => 0, 'product_qr' => 0,
         ];
-        $form = [
+        $form = array_replace([
+            'app_id' => $configuration['app_id'], 'trade_status' => 'TRADE_SUCCESS',
             'gmt_payment' => '2026-11-28 13:00:00', 'out_trade_no' => '101',
             'total_amount' => '110.00', 'trade_no' => 'gateway-callback-fixture',
-        ];
+        ], $overrides);
+        ksort($form);
         $plain = urldecode(http_build_query($form, '', '&', PHP_QUERY_RFC3986));
         $this->assertTrue(openssl_sign($plain, $signature, $key, OPENSSL_ALGO_SHA256));
         $form['sign_type'] = 'RSA2';

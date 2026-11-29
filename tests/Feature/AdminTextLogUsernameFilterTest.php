@@ -99,6 +99,17 @@ class AdminTextLogUsernameFilterTest extends TestCase
         $this->assertSame([3], DB::table('admin_log')->pluck('id')->all());
     }
 
+    public function test_log_search_and_delete_preview_reject_invalid_time_inputs(): void
+    {
+        $this->withSession(['ADMIN_ID' => 1]);
+        $this->getJson('/admin/log_record/systemlog?search_time%5B%5D=123')
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->getJson('/admin/log_record/affirm_delete_log_page?type=admin_log&time=invalid')
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->getJson('/admin/log_record/affirm_delete_log_page?type=admin_log')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.count', 3);
+    }
+
     public function test_admin_activity_log_keeps_user_text_separate_from_entity_routes(): void
     {
         $note = 'Customer note <em>sample</em> & more. Invoice ID:17, Invoice ID:172. Unknown ID:9';

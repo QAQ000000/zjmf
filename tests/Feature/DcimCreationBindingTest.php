@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
+use App\Services\Logic\DcimCreationAllocation;
 use App\Services\Logic\Host;
+use App\Services\Logic\HostUpstreamBinding;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -262,6 +264,22 @@ class DcimCreationBindingTest extends TestCase
         $this->assertSame(400, $result['status']);
         $this->assertStringContainsString('already-allocated', $result['msg']);
         $this->assertDatabaseHas('host', ['id' => 41, 'serverid' => 81, 'dcimid' => 0]);
+    }
+
+    public function test_unique_conflict_during_reservation_returns_false(): void
+    {
+        $this->seedInstance('dcim', 'bms');
+        $allocation = new DcimCreationAllocation(41, HostUpstreamBinding::forHost(41));
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER fixture_allocation_conflict BEFORE INSERT ON dcim_creation_allocations
+            BEGIN
+                SELECT RAISE(ABORT, 'UNIQUE constraint failed: dcim_creation_allocations.host_id');
+            END
+            SQL);
+
+        $this->assertFalse($allocation->reserve());
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertDatabaseHas('host', ['id' => 41, 'dcimid' => 0, 'domainstatus' => 'Pending']);
     }
 
     private function seedInstance(string $type, string $variant): void

@@ -38,29 +38,33 @@ class XunhupayClient
 		$params = array_merge($publicParams, $params);
 		$params['hash'] = $this->generate_hash($params, $this->appsecret);
 		$response = $this->curl_post($url, json_encode($params));
-		$result = json_decode($response, true);
+		$result = is_string($response) ? json_decode($response, true) : null;
 		if(isset($result['errcode']) && $result['errcode']==0){
-			$hash = $this->generate_hash($result, $this->appsecret);
-			if(!isset($result['hash']) || $hash !== $hash){
+			if (!$this->verify($result)) {
 				throw new \Exception('返回数据签名校验失败');
 			}
 			return $result;
 		}else{
-			throw new \Exception($result['errmsg']?$result['errmsg']:'返回数据解析失败');
+			throw new \Exception($result['errmsg'] ?? '返回数据解析失败');
 		}
 	}
 
 	public function verify($arr){
-		if(!isset($arr['hash'])) return false;
-		$hash = $this->generate_hash($arr, $this->appsecret);
-		return $hash === $arr['hash'];
+		if (!is_array($arr) || !is_string($arr['hash'] ?? null)) {
+			return false;
+		}
+		foreach ($arr as $value) {
+			if ($value !== null && !is_scalar($value)) {
+				return false;
+			}
+		}
+		return hash_equals($this->generate_hash($arr, $this->appsecret), $arr['hash']);
 	}
 
 	private function curl_post($url, $post, $timeout = 10){
 		$ch = curl_init($url);
 		curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
-		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-		curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+		\App\Services\Http\OutboundTls::configure($ch);
 		$httpheader[] = "Accept: */*";
 		$httpheader[] = "Accept-Language: zh-CN,zh;q=0.8";
 		$httpheader[] = "Connection: close";

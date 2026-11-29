@@ -2812,24 +2812,7 @@ class UserManageController extends GetUserController
 	}
 	protected function download($file_dir)
 	{
-		if (!file_exists($file_dir)) {
-			$re["status"] = 400;
-			$re["msg"] = "文件不存在";
-			return $re;
-		} else {
-			$file1 = fopen($file_dir, "r");
-			Header("Content-type: application/octet-stream");
-			Header("Accept-Ranges: bytes");
-			Header("Accept-Length:" . filesize($file_dir));
-			Header("Content-Disposition: attachment;filename=" . $file_dir);
-			ob_clean();
-			flush();
-			echo fread($file1, filesize($file_dir));
-			fclose($file1);
-			$re["status"] = 200;
-			$re["msg"] = "下载成功";
-			exit;
-		}
+		return is_file($file_dir) ? download($file_dir) : ["status" => 400, "msg" => "文件不存在"];
 	}
 	public function relationUserList()
 	{

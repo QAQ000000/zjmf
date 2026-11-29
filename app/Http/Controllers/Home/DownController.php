@@ -215,11 +215,7 @@ class DownController extends CommonController
 		}
 		if (file_exists(UPLOAD_PATH_DWN . "support/" . $filename)) {
 			\App\Support\ThinkDbBridge::name("downloads")->where("id", $id)->setInc("downloads");
-			\ob_clean();
 			return download(UPLOAD_PATH_DWN . "support/" . $filename, $download_data["locationname"]);
-			return jsonrule(["status" => 200, "data" => $this->download(UPLOAD_PATH_DWN . "support/" . $filename, explode("^", $filename)[1])]);
-			exit;
-			return $this->download(UPLOAD_PATH_DWN . "support/" . $filename, $filename);
 		} else {
 			return jsons(["status" => 406, "msg" => "资源走丢了"]);
 		}
@@ -243,8 +239,8 @@ class DownController extends CommonController
 		$app_file = explode(",", $product["app_file"]);
 		if (!empty($app_file[0])) {
 			if (file_exists($url . $app_file[0])) {
-				$new_name = explode("^", $app_file[0])[1];
-				return $this->download($url . $app_file[0], $new_name);
+				$new_name = explode("^", $app_file[0], 2)[1] ?? $app_file[0];
+				return download($url . $app_file[0], $new_name);
 			}
 		}
 		return jsons(["status" => 400, "msg" => "资源走丢了"]);
@@ -282,8 +278,8 @@ class DownController extends CommonController
 		$app_file = explode(",", $product["app_file"]);
 		if (!empty($app_file[0])) {
 			if (file_exists($url . $app_file[0])) {
-				$new_name = explode("^", $app_file[0])[1];
-				return $this->download($url . $app_file[0], $new_name);
+				$new_name = explode("^", $app_file[0], 2)[1] ?? $app_file[0];
+				return download($url . $app_file[0], $new_name);
 			}
 		}
 		return jsons(["status" => 400, "msg" => "资源走丢了"]);
@@ -325,38 +321,11 @@ class DownController extends CommonController
 		$app_file = explode(",", $product["app_file"]);
 		if (!empty($app_file[0])) {
 			if (file_exists($url . $app_file[0])) {
-				$new_name = explode("^", $app_file[0])[1];
-				return $this->download($url . $app_file[0], $new_name);
+				$new_name = explode("^", $app_file[0], 2)[1] ?? $app_file[0];
+				return download($url . $app_file[0], $new_name);
 			}
 		}
 		return jsons(["status" => 400, "msg" => "资源走丢了"]);
-	}
-	private function download($file_url, $new_name = "")
-	{
-		if (!isset($file_url) || trim($file_url) == "") {
-			echo "500";
-		}
-		if (!file_exists($file_url)) {
-			echo "404";
-		}
-		$filename = $new_name;
-		$file = $file_url;
-		if (!file_exists($file)) {
-			exit("抱歉，文件不存在！");
-		}
-		$type = filetype($file);
-		$today = date("F j, Y, g:i a");
-		$time = time();
-		header("Content-type: {$type}");
-		header("Content-Disposition: attachment;filename={$filename}");
-		header("Content-Transfer-Encoding: binary");
-		header("Pragma: no-cache");
-		header("Expires: 0");
-		header("Content-Type: application/zip");
-		ob_clean();
-		flush();
-		set_time_limit(0);
-		echo readfile($file);
 	}
 	private function currencyPriority($currencyId = "", $uid = "")
 	{

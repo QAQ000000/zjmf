@@ -3,6 +3,7 @@
 namespace App\Services\Logic;
 
 use App\Support\ThinkDbBridge;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -51,22 +52,26 @@ final class DcimCreationAllocation
 
     public function reserve(): bool
     {
-        return DB::transaction(function (): bool {
-            if ($this->lockedHost((int) $this->host['dcimid'], $this->host['domainstatus']) === null || $this->pending() !== null) {
-                return false;
-            }
+        try {
+            return DB::transaction(function (): bool {
+                if ($this->lockedHost((int) $this->host['dcimid'], $this->host['domainstatus']) === null || $this->pending() !== null) {
+                    return false;
+                }
 
-            DB::table('dcim_creation_allocations')->insert([
-                'host_id' => $this->hostId,
-                'server_id' => (int) $this->host['serverid'],
-                'remote_id' => (int) $this->host['dcimid'],
-                'source_status' => $this->host['domainstatus'],
-                'binding' => $this->binding,
-                'created_at' => time(),
-            ]);
+                DB::table('dcim_creation_allocations')->insert([
+                    'host_id' => $this->hostId,
+                    'server_id' => (int) $this->host['serverid'],
+                    'remote_id' => (int) $this->host['dcimid'],
+                    'source_status' => $this->host['domainstatus'],
+                    'binding' => $this->binding,
+                    'created_at' => time(),
+                ]);
 
-            return true;
-        });
+                return true;
+            });
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
     }
 
     public function accept(int $remoteId): bool

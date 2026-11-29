@@ -1,11 +1,13 @@
 <?php
 
 // An isolated loopback server: never loads the application or forwards traffic.
-$server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+$certificate = $argv[1] ?? null;
+$context = stream_context_create($certificate === null ? [] : ['ssl' => ['local_cert' => $certificate]]);
+$server = stream_socket_server(($certificate === null ? 'tcp' : 'tls').'://127.0.0.1:0', $errno, $error, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
 if ($server === false) {
     throw new RuntimeException('Loopback HTTP listener failed: '.$error);
 }
-fwrite(STDOUT, json_encode(['url' => 'http://'.stream_socket_get_name($server, false)], JSON_THROW_ON_ERROR)."\n");
+fwrite(STDOUT, json_encode(['url' => ($certificate === null ? 'http' : 'https').'://'.stream_socket_get_name($server, false)], JSON_THROW_ON_ERROR)."\n");
 fflush(STDOUT);
 
 $respond = static function ($client, string $content, string $status = '200 OK', array $extra = []): void {
@@ -70,6 +72,11 @@ while (true) {
         $respond($client, '{"upstream":"unavailable"}', '503 Service Unavailable');
     } elseif ($path === '/redirect') {
         $respond($client, '', '302 Found', ['Location' => '/echo']);
+    } elseif (in_array($path, ['/xunhu-signed/payment/query.html', '/xunhu-invalid/payment/query.html'], true)) {
+        $result = ['errcode' => 0, 'marker' => 'isolated-fixture'];
+        $result['hash'] = str_starts_with($path, '/xunhu-signed/')
+            ? md5('errcode=0&marker=isolated-fixturelocal-fixture-secret') : 'nonmatching-fixture-signature';
+        $respond($client, json_encode($result, JSON_THROW_ON_ERROR));
     } else {
         $respond($client, json_encode($data, JSON_THROW_ON_ERROR));
     }

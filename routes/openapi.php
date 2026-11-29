@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\RequireContactPermission;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['user.check'])->group(function () {
@@ -107,26 +108,31 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("hosts/{id}/module/status", [App\Http\Controllers\OpenApi\HostController::class, 'status']);
     Route::post("hosts/{id}/module/reinstall_buy", [App\Http\Controllers\OpenApi\HostController::class, 'reinstallBuy']);
     Route::post("hosts/{id}/module/flow_packet_buy", [App\Http\Controllers\OpenApi\HostController::class, 'flowPacketBuy']);
-    Route::get("tickets", [App\Http\Controllers\OpenApi\TicketController::class, 'getTickets']);
-    Route::get("tickets/page", [App\Http\Controllers\OpenApi\TicketController::class, 'getOpenTicketPage']);
-    Route::get("tickets/{id}", [App\Http\Controllers\OpenApi\TicketController::class, 'ticketDetail']);
-    Route::post("tickets", [App\Http\Controllers\OpenApi\TicketController::class, 'createTicket']);
-    Route::post("tickets/{id}/reply", [App\Http\Controllers\OpenApi\TicketController::class, 'replyTicket']);
+    Route::middleware(RequireContactPermission::class.':tickets')->group(function () {
+        Route::get("tickets", [App\Http\Controllers\OpenApi\TicketController::class, 'getTickets']);
+        Route::get("tickets/page", [App\Http\Controllers\OpenApi\TicketController::class, 'getOpenTicketPage']);
+        Route::get("tickets/{id}", [App\Http\Controllers\OpenApi\TicketController::class, 'ticketDetail']);
+        Route::post("tickets", [App\Http\Controllers\OpenApi\TicketController::class, 'createTicket']);
+        Route::post("tickets/{id}/reply", [App\Http\Controllers\OpenApi\TicketController::class, 'replyTicket']);
+    });
     Route::delete("cart/clear", [App\Http\Controllers\OpenApi\CartController::class, 'cartClear']);
     Route::post("cart/checkout", [App\Http\Controllers\OpenApi\CartController::class, 'cartCheckout']);
-    Route::post("pay", [App\Http\Controllers\OpenApi\PayController::class, 'pay']);
-    Route::post("invoices/{id}/fund", [App\Http\Controllers\OpenApi\PayController::class, 'fund']);
-    Route::delete("invoices/{id}/fund", [App\Http\Controllers\OpenApi\PayController::class, 'fundDelete']);
-    Route::post("invoices/{id}/credit", [App\Http\Controllers\OpenApi\PayController::class, 'credit']);
-    Route::get("invoices/{id}/status", [App\Http\Controllers\OpenApi\PayController::class, 'status']);
-    Route::get("invoices/{id}", [App\Http\Controllers\OpenApi\InvoicesController::class, 'invoices']);
-    Route::post("invoices/combines", [App\Http\Controllers\OpenApi\InvoicesController::class, 'combineInvoices']);
-    Route::post("funds", [App\Http\Controllers\OpenApi\InvoicesController::class, 'funds']);
-    Route::get("funds", [App\Http\Controllers\OpenApi\InvoicesController::class, 'fundsInfo']);
-    Route::get("transactions/funds", [App\Http\Controllers\OpenApi\InvoicesController::class, 'accountsRecord']);
+    Route::middleware(RequireContactPermission::class.':invoices')->group(function () {
+        Route::post("pay", [App\Http\Controllers\OpenApi\PayController::class, 'pay']);
+        Route::post("invoices/{id}/fund", [App\Http\Controllers\OpenApi\PayController::class, 'fund']);
+        Route::delete("invoices/{id}/fund", [App\Http\Controllers\OpenApi\PayController::class, 'fundDelete']);
+        Route::post("invoices/{id}/credit", [App\Http\Controllers\OpenApi\PayController::class, 'credit']);
+        Route::get("invoices/{id}/status", [App\Http\Controllers\OpenApi\PayController::class, 'status']);
+        Route::get("invoices/{id}", [App\Http\Controllers\OpenApi\InvoicesController::class, 'invoices']);
+        Route::post("invoices/combines", [App\Http\Controllers\OpenApi\InvoicesController::class, 'combineInvoices']);
+        Route::post("funds", [App\Http\Controllers\OpenApi\InvoicesController::class, 'funds']);
+        Route::get("funds", [App\Http\Controllers\OpenApi\InvoicesController::class, 'fundsInfo']);
+        Route::get("transactions/funds", [App\Http\Controllers\OpenApi\InvoicesController::class, 'accountsRecord']);
+    });
     Route::get("affiliates", [App\Http\Controllers\OpenApi\AffiliateController::class, 'affiliate']);
     Route::put("affiliates", [App\Http\Controllers\OpenApi\AffiliateController::class, 'affiliateActive']);
-    Route::post("affiliates/withdraw", [App\Http\Controllers\OpenApi\AffiliateController::class, 'withdraw']);
+    Route::post("affiliates/withdraw", [App\Http\Controllers\OpenApi\AffiliateController::class, 'withdraw'])
+        ->middleware(RequireContactPermission::class.':affiliates');
     Route::get("affiliates/withdraw_record", [App\Http\Controllers\OpenApi\AffiliateController::class, 'withdrawRecord']);
     Route::get("affiliates/record", [App\Http\Controllers\OpenApi\AffiliateController::class, 'affiliateRecord']);
     Route::get("affiliates/user", [App\Http\Controllers\OpenApi\AffiliateController::class, 'user']);

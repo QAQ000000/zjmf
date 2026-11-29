@@ -206,41 +206,10 @@ class DownloadsController extends \cmf\controller\HomeBaseController
 		}
 		if (file_exists(UPLOAD_PATH_DWN . "support/" . $filename)) {
 			\App\Support\ThinkDbBridge::name("downloads")->where("id", $id)->setInc("downloads");
-			\ob_clean();
 			return download(UPLOAD_PATH_DWN . "support/" . $filename, $download_data["locationname"]);
-			return json(["status" => 200, "data" => $this->download(UPLOAD_PATH_DWN . "support/" . $filename, explode("^", $filename)[1])]);
-			exit;
-			return $this->download(UPLOAD_PATH_DWN . "support/" . $filename, $filename);
 		} else {
 			return json(["status" => 400, "msg" => "Resources lost"]);
 		}
-	}
-	private function download($file_url, $new_name = "")
-	{
-		if (!isset($file_url) || trim($file_url) == "") {
-			echo "500";
-		}
-		if (!file_exists($file_url)) {
-			echo "404";
-		}
-		$filename = $new_name;
-		$file = $file_url;
-		if (!file_exists($file)) {
-			exit("抱歉，文件不存在！");
-		}
-		$type = filetype($file);
-		$today = date("F j, Y, g:i a");
-		$time = time();
-		header("Content-type: {$type}");
-		header("Content-Disposition: attachment;filename={$filename}");
-		header("Content-Transfer-Encoding: binary");
-		header("Pragma: no-cache");
-		header("Expires: 0");
-		header("Content-Type: application/zip");
-		ob_clean();
-		flush();
-		set_time_limit(0);
-		echo readfile($file);
 	}
 	private function currencyPriority($currencyId = "", $uid = "")
 	{

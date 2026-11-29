@@ -97,6 +97,8 @@ class CommonCurlTlsCompatibilityTest extends TestCase
 
     private function startServer(string $mode): string
     {
+        // This loopback fixture uses an ephemeral self-signed certificate.
+        config(['zjmf.outbound_tls_verify' => false]);
         $this->directory = sys_get_temp_dir().'/zjmf-common-curl-tls-'.bin2hex(random_bytes(8));
         mkdir($this->directory, 0700);
         $this->server = new Process([

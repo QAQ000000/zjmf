@@ -8,6 +8,7 @@ use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\PaidInvoiceDispatches;
 use App\Services\Logic\ScheduledDatabaseBackup;
+use App\Support\HostSyncSignature;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -227,7 +228,7 @@ class Cron extends \think\console\Command
 	}
 	public function hostInfo()
 	{
-		$pushes = ThinkDbBridge::name("zjmf_pushhost")->field("id,num,url,post_data")
+		$pushes = ThinkDbBridge::name("zjmf_pushhost")->field("id,host_id,num,url,post_data")
 			->where("status", 0)->where("num", "<", 5)->select()->toArray();
 		foreach ($pushes as $push) {
 			$attempt = (int) $push["num"] + 1;
@@ -240,6 +241,20 @@ class Cron extends \think\console\Command
 			$data = json_decode($push["post_data"] ?? "", true);
 			if (!is_array($data)) {
 				continue;
+			}
+			if (HostSyncSignature::hasEnvelope($data)) {
+				$stream = ThinkDbBridge::name("host")->where("id", $push["host_id"])->value("stream_info");
+				$binding = json_decode($stream ?? "", true);
+				$endpoint = $binding["downstream_url"] ?? null;
+				$token = $binding["downstream_token"] ?? null;
+				$boundId = $binding["downstream_id"] ?? null;
+				$retryId = $data["id"] ?? null;
+				if (!is_string($endpoint) || !is_string($token) || $push["url"] !== rtrim($endpoint, "/") . "/api/host/sync"
+					|| (!is_int($boundId) && !is_string($boundId)) || (!is_int($retryId) && !is_string($retryId))
+					|| (string) $boundId !== (string) $retryId
+					|| ($data = HostSyncSignature::refreshForRetry($data, $token)) === null) {
+					continue;
+				}
 			}
 			try {
 				$result = commonCurl($push["url"], $data, 30);

@@ -9,6 +9,7 @@ use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\Provision;
 use App\Services\PluginManager;
+use App\Support\HostSyncSignature;
 use app\admin\command\Cron;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +70,89 @@ class UpstreamProvisioningStateTest extends TestCase
         $this->assertDatabaseCount('run_maping', 0);
     }
 
+    public function test_sync_rejects_state_without_the_current_signature_and_accepts_identity_only_legacy_notices(): void
+    {
+        $legacy = ['id' => '42'] + createSign(['id' => '42'], 'synthetic-callback-token');
+        $this->postJson('/api/host/sync', $legacy)->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/api/host/sync', $legacy + ['domain' => 'notice.example.test'])
+            ->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => 'Pending', 'domain' => 'previous.example.test']);
+        $this->assertDatabaseCount('run_maping', 0);
+    }
+
+    public function test_sync_accepts_a_signed_form_notice_and_consumes_each_nonce_once(): void
+    {
+        $signed = $this->creationNotice('notice.example.test');
+        $form = array_map(static fn ($value): string => (string) $value, $signed);
+        $this->post('/api/host/sync', $form)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => 'Active', 'domain' => 'notice.example.test']);
+
+        $payload = ['id' => '42', 'username' => '  synthetic owner  '];
+        $signedUpdate = HostSyncSignature::sign($payload, 'synthetic-callback-token');
+        $this->postJson('/api/host/sync', $signedUpdate)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('host', ['id' => 42, 'username' => '  synthetic owner  ']);
+        DB::table('host')->where('id', 42)->update(['username' => 'newer owner']);
+        $this->postJson('/api/host/sync', $signedUpdate)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('host', ['id' => 42, 'username' => 'newer owner']);
+    }
+
+    public function test_sync_rejects_expired_and_incomplete_signed_notices(): void
+    {
+        $stale = $this->creationNotice('notice.example.test');
+        $this->travel(301)->seconds();
+        $this->postJson('/api/host/sync', $stale)->assertOk()->assertJsonPath('status', 400);
+
+        $missing = $this->creationNotice('notice.example.test');
+        unset($missing['signed_at']);
+        $this->postJson('/api/host/sync', $missing)->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => 'Pending', 'domain' => 'previous.example.test']);
+        $this->assertDatabaseCount('run_maping', 0);
+    }
+
+    public function test_sync_signature_covers_all_routing_and_state_fields(): void
+    {
+        $token = 'synthetic-callback-token';
+        $state = [
+            'id' => '42', 'host_id' => '92', 'type' => 'create', 'domain' => 'notice.example.test',
+            'domainstatus' => 'Active', 'username' => 'synthetic owner', 'password' => 'synthetic password',
+            'os' => 'Fixture OS', 'os_url' => 'fixture-local', 'dedicatedip' => '192.0.2.42',
+            'assignedips' => '192.0.2.43', 'port' => '22', 'nextduedate' => '1812345678',
+            'suspendreason' => '', 'ippassword' => 'synthetic panel password',
+        ];
+        $notice = HostSyncSignature::sign($state, $token);
+        $verified = HostSyncSignature::verify($notice, $token);
+        $this->assertNotNull($verified);
+        ksort($state);
+        ksort($verified);
+        $this->assertSame($state, $verified);
+
+        foreach ($state as $field => $value) {
+            $this->assertNull(HostSyncSignature::verify(array_replace($notice, [$field => $value . '1']), $token), $field);
+            $missing = $notice;
+            unset($missing[$field]);
+            $this->assertNull(HostSyncSignature::verify($missing, $token), $field);
+        }
+    }
+
+    public function test_sync_releases_its_claim_when_the_database_rejects_the_write(): void
+    {
+        $notice = HostSyncSignature::sign(['id' => '42', 'domain' => 'notice.example.test'], 'synthetic-callback-token');
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER fixture_reject_host_update BEFORE UPDATE ON host
+            BEGIN
+                SELECT RAISE(ABORT, 'fixture write unavailable');
+            END;
+            SQL);
+        $this->postJson('/api/host/sync', $notice)->assertStatus(500);
+        $this->assertDatabaseHas('host', ['id' => 42, 'domain' => 'previous.example.test']);
+        DB::unprepared('DROP TRIGGER fixture_reject_host_update');
+
+        $this->postJson('/api/host/sync', $notice)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('host', ['id' => 42, 'domain' => 'notice.example.test']);
+    }
+
     public function test_cron_updates_the_retry_record_by_its_own_id_and_attempt_number(): void
     {
         foreach ([[9, 42, 2], [42, 9, 3], [18, 42, 5]] as [$id, $host, $attempts]) {
@@ -89,6 +173,36 @@ class UpstreamProvisioningStateTest extends TestCase
         $this->assertDatabaseHas('zjmf_pushhost', ['id' => 9, 'num' => 3, 'status' => 1]);
         $this->assertDatabaseHas('zjmf_pushhost', ['id' => 42, 'num' => 4, 'status' => 0]);
         $this->assertDatabaseHas('zjmf_pushhost', ['id' => 18, 'num' => 5, 'status' => 0]);
+    }
+
+    public function test_outbound_host_sync_signs_state_and_cron_refreshes_transport_with_the_same_nonce(): void
+    {
+        $url = 'https://callback.example.invalid/api/host/sync';
+        $key = 'synthetic-downstream-token';
+        DB::table('products')->where('id', 3)->update(['type' => 'other']);
+        DB::table('host')->where('id', 42)->update(['stream_info' => json_encode([
+            'downstream_url' => 'https://callback.example.invalid', 'downstream_token' => $key, 'downstream_id' => 91,
+        ], JSON_THROW_ON_ERROR)]);
+        $http = Mockery::mock(LegacyHttpClient::class);
+        $http->shouldReceive('request')->once()->with($url, Mockery::on(static function (array $data) use ($key): bool {
+            $form = array_map(static fn ($value): string => (string) $value, $data);
+            return (HostSyncSignature::verify($form, $key)['domain'] ?? null) === 'previous.example.test'
+                && validateSign($form + ['token' => $key], $form['signature']);
+        }), 30, 'POST', [])->andReturn(null);
+        $this->app->instance(LegacyHttpClient::class, $http);
+        pushHostInfo(42, '', 'create');
+
+        $queued = DB::table('zjmf_pushhost')->where('host_id', 42)->first();
+        $this->assertNotNull($queued);
+        $first = json_decode($queued->post_data, true, flags: JSON_THROW_ON_ERROR);
+        $this->travel(900)->seconds();
+        $http->shouldReceive('request')->once()->with($url, Mockery::on(static function (array $data) use ($first, $key): bool {
+            return $data['sync_nonce'] === $first['sync_nonce'] && $data['signed_at'] > $first['signed_at']
+                && (HostSyncSignature::verify($data, $key)['domain'] ?? null) === 'previous.example.test';
+        }), 30, 'POST', [])->andReturn(['status' => 200]);
+        (new Cron())->hostInfo();
+
+        $this->assertDatabaseHas('zjmf_pushhost', ['id' => $queued->id, 'status' => 1, 'num' => 2, 'post_data' => $queued->post_data]);
     }
 
     #[DataProvider('unsuspendReplies')]
@@ -168,8 +282,10 @@ class UpstreamProvisioningStateTest extends TestCase
 
     private function creationNotice(string $domain): array
     {
-        return ['id' => '42', 'host_id' => 92, 'type' => 'create', 'domainstatus' => 'Active', 'domain' => $domain]
-            + createSign(['id' => '42'], 'synthetic-callback-token');
+        return HostSyncSignature::sign(
+            ['id' => '42', 'host_id' => 92, 'type' => 'create', 'domainstatus' => 'Active', 'domain' => $domain],
+            'synthetic-callback-token',
+        );
     }
 
     private function createTables(): void

@@ -5,6 +5,8 @@ use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 if (!function_exists('think_cookie')) {
     function think_cookie(string $name = '', mixed $value = '', mixed $option = null): mixed
@@ -692,14 +694,20 @@ if (!function_exists('db')) {
 if (!function_exists('download')) {
     function download(string $filename, string $name = '', bool $content = false, int $expire = 180): \Symfony\Component\HttpFoundation\Response
     {
+        $name = basename(str_replace('\\', '/', $name ?: ($content ? 'download' : $filename)));
+        $name = trim(preg_replace('/[\x00-\x1F\x7F]/', '', $name));
+        if ($name === '' || $name === '.' || $name === '..') {
+            $name = 'download';
+        }
+        $fallback = trim(str_replace(['%', '/', '\\'], '', Str::ascii($name))) ?: 'download';
         if ($content) {
             return response($filename, 200, [
                 'Content-Type' => 'application/octet-stream',
-                'Content-Disposition' => 'attachment; filename="' . ($name ?: 'download') . '"',
+                'Content-Disposition' => HeaderUtils::makeDisposition('attachment', $name, $fallback),
             ]);
         }
         if (is_file($filename)) {
-            return response()->download($filename, $name ?: basename($filename));
+            return response()->download($filename, null, [], null)->setContentDisposition('attachment', $name, $fallback);
         }
         return response()->json(['status' => 404, 'msg' => 'File not found'], 404);
     }

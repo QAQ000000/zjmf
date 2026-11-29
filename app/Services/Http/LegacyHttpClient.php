@@ -17,6 +17,7 @@ class LegacyHttpClient
         $file = new \CURLFile(realpath($filepath));
         $file->setPostFilename($filename ?: 'file'.substr($filepath, strrpos($filepath, '.')));
         $handle = curl_init($url);
+        OutboundTls::configure($handle, ResourcePoolEndpoint::protects($url));
         curl_setopt_array($handle, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
@@ -55,8 +56,7 @@ class LegacyHttpClient
         curl_setopt($curl, CURLOPT_FOLLOWLOCATION, !$resourcePool);
         curl_setopt($curl, CURLOPT_HEADER, 0);
         curl_setopt($curl, CURLOPT_REFERER, request()->host());
-        curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, $resourcePool);
-        curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, $resourcePool ? 2 : 0);
+        OutboundTls::configure($curl, $resourcePool);
         if ($request == "GET") {
             curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
             curl_setopt($curl, CURLOPT_HTTPGET, 1);
@@ -121,8 +121,7 @@ class LegacyHttpClient
         foreach ($data as $k => $v) {
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, $v["url"]);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+            OutboundTls::configure($ch, ResourcePoolEndpoint::protects($v['url']));
             curl_setopt($ch, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"]);
             curl_setopt($ch, CURLOPT_HEADER, 0);
             curl_setopt($ch, CURLOPT_POST, true);
@@ -173,8 +172,7 @@ class LegacyHttpClient
         foreach ($data as $k => $v) {
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, $v["url"]);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+            OutboundTls::configure($ch, ResourcePoolEndpoint::protects($v['url']));
             curl_setopt($ch, CURLOPT_USERAGENT, $_SERVER["HTTP_USER_AGENT"]);
             curl_setopt($ch, CURLOPT_HEADER, 0);
             curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);

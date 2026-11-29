@@ -10,6 +10,7 @@ use Tests\TestCase;
 class LegacyHttpClientCompatibilityTest extends TestCase
 {
     private ?Process $server = null;
+    private ?string $certificate = null;
     private mixed $originalUserAgent;
 
     protected function setUp(): void
@@ -25,6 +26,9 @@ class LegacyHttpClientCompatibilityTest extends TestCase
     protected function tearDown(): void
     {
         $this->server?->stop();
+        if ($this->certificate !== null) {
+            unlink($this->certificate);
+        }
         if ($this->originalUserAgent === null) {
             unset($_SERVER['HTTP_USER_AGENT']);
         } else {
@@ -148,9 +152,71 @@ class LegacyHttpClientCompatibilityTest extends TestCase
         $this->assertSame([], $client->batch([], 'GET', 1));
     }
 
-    private function startServer(): string
+    public function test_loopback_tls_requires_trust_unless_the_fixture_explicitly_disables_verification(): void
     {
-        $this->server = new Process([PHP_BINARY, base_path('tests/Fixtures/legacy_http_server.php')], base_path());
+        $this->certificate = tempnam(sys_get_temp_dir(), 'zjmf-test-tls-');
+        $key = openssl_pkey_new(['private_key_bits' => 2048]);
+        $request = openssl_csr_new(['commonName' => '127.0.0.1'], $key, ['digest_alg' => 'sha256']);
+        $cert = openssl_csr_sign($request, null, $key, 1, ['digest_alg' => 'sha256']);
+        $this->assertTrue(openssl_x509_export($cert, $certificatePem));
+        $this->assertTrue(openssl_pkey_export($key, $keyPem));
+        file_put_contents($this->certificate, $certificatePem.$keyPem);
+
+        $url = $this->startServer($this->certificate);
+        $client = app(LegacyHttpClient::class);
+        $batch = [['url' => $url.'/echo', 'data' => []]];
+        $this->assertSame(400, $client->request($url.'/echo', [], 3, 'GET')['status']);
+        foreach ([$client->batchPost($batch), $client->batch($batch)] as $result) {
+            $this->assertSame(0, $result[0]['http_code'] ?? 0);
+        }
+        foreach ($this->xunhuClients($url.'/xunhu-signed') as $gateway) {
+            try {
+                $gateway->query_payment([]);
+                $this->fail('The gateway accepted a certificate absent from the trust store.');
+            } catch (\Exception $e) {
+                $this->assertSame('返回数据解析失败', $e->getMessage());
+            }
+        }
+
+        config(['zjmf.outbound_tls_verify' => false]);
+        $this->assertSame('GET', $client->request($url.'/echo', [], 3, 'GET')['method']);
+        $this->assertSame(200, $client->batchPost($batch)[0]['http_code']);
+        $this->assertSame(200, $client->batch($batch)[0]['http_code']);
+        foreach ($this->xunhuClients($url.'/xunhu-signed') as $gateway) {
+            $this->assertSame('isolated-fixture', $gateway->query_payment([])['marker']);
+        }
+    }
+
+    public function test_xunhu_clients_distinguish_a_trusted_response_from_a_nonmatching_signature(): void
+    {
+        $url = $this->startServer();
+        foreach ($this->xunhuClients($url.'/xunhu-signed') as $gateway) {
+            $this->assertSame('isolated-fixture', $gateway->query_payment([])['marker']);
+        }
+        foreach ($this->xunhuClients($url.'/xunhu-invalid') as $gateway) {
+            try {
+                $gateway->query_payment([]);
+                $this->fail('The gateway accepted a response with a nonmatching signature.');
+            } catch (\Exception $e) {
+                $this->assertSame('返回数据签名校验失败', $e->getMessage());
+            }
+        }
+    }
+
+    private function xunhuClients(string $url): array
+    {
+        $config = ['api_key' => 'local-fixture-app', 'secret_key' => 'local-fixture-secret', 'gateway' => $url];
+
+        return [new \gateways\hpj_alipay_pay\lib\XunhupayClient($config), new \gateways\hpj_wechat_pay\lib\XunhupayClient($config)];
+    }
+
+    private function startServer(?string $certificate = null): string
+    {
+        $command = [PHP_BINARY, base_path('tests/Fixtures/legacy_http_server.php')];
+        if ($certificate !== null) {
+            $command[] = $certificate;
+        }
+        $this->server = new Process($command, base_path());
         $this->server->start();
         $ready = $this->server->waitUntil(static fn (string $type, string $output): bool =>
             $type === Process::OUT && str_contains($output, "\n")

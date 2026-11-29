@@ -42,7 +42,10 @@ class OrderController extends CommonController
 		if ($received === "0.00") {
 			return false;
 		}
-		$gateway = (string) ($data["payment"] ?? "AliPay");
+		$gateway = $data["payment"] ?? "";
+		if (!is_string($gateway) || $gateway === "") {
+			return false;
+		}
 		$currency = strtoupper(trim((string) ($data["currency"] ?? "CNY")));
 		$reportedPaidTime = (string) ($data["paid_time"] ?? "");
 		$paidTime = strtotime($reportedPaidTime) ?: time();
@@ -69,20 +72,21 @@ class OrderController extends CommonController
 				if ($receipt) {
 					return (int) $receipt["invoice_id"] === $invoiceId
 						&& (int) $receipt["delete_time"] === 0
+						&& strcasecmp((string) $receipt["gateway"], $gateway) === 0
 						&& ($receipt["gateway_currency"] ?? $receipt["currency"]) === $currency
 						&& bccomp((string) ($receipt["gateway_amount"] ?? $receipt["amount_in"]), $received, 2) === 0;
 				}
 				if (!$canBook || !$client) {
 					return false;
 				}
+				$selectedGateway = (string) $invoice["payment"];
+				if ($selectedGateway === "" || strcasecmp($selectedGateway, $gateway) !== 0) {
+					return false;
+				}
 				$clientCurrency = (string) ThinkDbBridge::name("currencies")->where("id", $client["currency"])->value("code");
 				if (!$clientCurrency) {
 					return false;
 				}
-				if (strpos($invoice["payment"], $gateway) !== false) {
-					$gateway = $invoice["payment"];
-				}
-
 				$conversion = app(Currencies::class)->gatewayConversion($received, $currency, $clientCurrency);
 				if ($conversion === null) {
 					return false;
@@ -100,7 +104,7 @@ class OrderController extends CommonController
 				$now = time();
 
 				ThinkDbBridge::name("accounts")->insertGetId([
-					"uid" => $uid, "currency" => $clientCurrency, "gateway" => $gateway, "create_time" => $now,
+					"uid" => $uid, "currency" => $clientCurrency, "gateway" => $selectedGateway, "create_time" => $now,
 					"pay_time" => $paidTime, "amount_in" => $received, "amount_out" => 0, "fees" => 0,
 					"rate" => 1, "refund" => 0, "trans_id" => $transactionId,
 					"gateway_currency" => $currency, "gateway_amount" => $gatewayAmount, "gateway_rate" => $conversion["rate"],
@@ -120,17 +124,13 @@ class OrderController extends CommonController
 					}
 				}
 
-				$update = ["payment" => $gateway];
 				if ($settled) {
 					$totalCredit = bcadd($bookedCredit, $walletCredit, 2);
-					$update += [
+					ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update([
 						"payment_status" => "Paid", "status" => "Paid", "paid_time" => $paidTime,
 						"total" => bcsub($subtotal, $totalCredit, 2), "credit" => $totalCredit,
-					];
-				}
-				ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update($update);
-				ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("delete_time", 0)->update(["payment" => $gateway]);
-				if ($settled) {
+					]);
+					ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("delete_time", 0)->update(["payment" => $selectedGateway]);
 					$combination->settle($invoice, $paidTime);
 					(new Invoices())->recordPaidInvoiceDispatch($invoiceId);
 				}

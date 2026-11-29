@@ -18,22 +18,27 @@ class IndexController extends Controller
         $class = new AliPayPlugin();
         $config = $class->config();
 
-        $aop = app(AlipayTradeService::class, ['config' => $config]);
-        $verify_result = $aop->check($_POST);
-        if ($verify_result) {
-            $data = array(
-                'invoice_id' => $_POST['out_trade_no'],
-                'trans_id' => $_POST['trade_no'],
-                'currency' => $_POST['currency'] ?? 'CNY',
-                'payment' => $class->info['name'],
-                'amount_in' =>  $_POST['total_amount'],
-                'paid_time' => $_POST['gmt_payment'],
-            );
-
-            $Order = new OrderController();
-            return $Order->orderPayHandle($data) === true ? 'success' : 'fail';
+        if (!$this->matchesApplication($config, $_POST)
+            || !in_array($_POST['trade_status'] ?? null, ['TRADE_SUCCESS', 'TRADE_FINISHED'], true)
+            || !isset($_POST['out_trade_no'], $_POST['total_amount'])) {
+            return 'fail';
         }
-        return 'fail';
+
+        $aop = app(AlipayTradeService::class, ['config' => $config]);
+        if (!$aop->check($_POST)) {
+            return 'fail';
+        }
+
+        $data = [
+            'invoice_id' => $_POST['out_trade_no'],
+            'trans_id' => $_POST['trade_no'],
+            'currency' => $_POST['currency'] ?? 'CNY',
+            'payment' => $class->info['name'],
+            'amount_in' => $_POST['total_amount'],
+            'paid_time' => $_POST['gmt_payment'] ?? '',
+        ];
+
+        return (new OrderController())->orderPayHandle($data) === true ? 'success' : 'fail';
     }
 
     /**
@@ -44,13 +49,23 @@ class IndexController extends Controller
         $class = new AliPayPlugin();
         $config = $class->config();
 
-        $aop = new AlipayTradeService($config);
-        $verify_result = $aop->check($_GET);
-        if($verify_result){
-            return redirect(config('return_url'));
-        }else{
+        if (!$this->matchesApplication($config, $_GET)) {
             return '签名验证失败';
         }
+        $aop = app(AlipayTradeService::class, ['config' => $config]);
+        return $aop->check($_GET) ? redirect(config('return_url')) : '签名验证失败';
+    }
+
+    private function matchesApplication(mixed $config, array $notification): bool
+    {
+        $expected = is_array($config) ? ($config['app_id'] ?? '') : '';
+        $appId = $notification['app_id'] ?? null;
+        $tradeNo = $notification['trade_no'] ?? null;
+        $signature = $notification['sign'] ?? null;
+        return (is_string($expected) || is_int($expected)) && (string) $expected !== ''
+            && is_string($appId) && hash_equals((string) $expected, $appId)
+            && is_string($tradeNo) && $tradeNo !== ''
+            && is_string($signature) && $signature !== '';
     }
 
     /**
