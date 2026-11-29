@@ -325,7 +325,7 @@ class TicketController extends GetUserController
 		$where = [["merged_ticket_id", "=", 0]];
 		if (isset($data["productid"]) && $data["productid"] > 0) {
 			if (isset($data["uid"]) && $data["uid"] > 0) {
-				$tmp = \App\Support\ThinkDbBridge::name("host")->where([["productid", "", $data["productid"]], ["uid", "=", $data["uid"]]])->select();
+				$tmp = \App\Support\ThinkDbBridge::name("host")->where([["productid", "=", $data["productid"]], ["uid", "=", $data["uid"]]])->select();
 				unset($data["uid"]);
 			} else {
 				$tmp = \App\Support\ThinkDbBridge::name("host")->where("productid", "=", $data["productid"])->select();

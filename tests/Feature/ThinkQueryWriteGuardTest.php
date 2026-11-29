@@ -36,6 +36,7 @@ class ThinkQueryWriteGuardTest extends TestCase
             'flat list' => [['id', 1]],
             'incomplete tuple' => [[['id']]],
             'surplus tuple member' => [[['id', '=', 1, ['label', '=', 'first']]]],
+            'unsupported tuple boolean' => [[['id', '=', 1, 'XOR']]],
             'empty mapped comparison' => [['id' => []]],
             'mixed with valid condition' => [['label' => 'first', 'id']],
         ];
@@ -109,5 +110,23 @@ class ThinkQueryWriteGuardTest extends TestCase
         invoice_user_hide(['uid' => 1, 'hide' => 'changed']);
 
         $this->assertSame(['changed', 'other'], DB::table('invoice_user_hide')->orderBy('uid')->pluck('hide')->all());
+    }
+
+    public function test_legacy_four_element_where_tuples_preserve_outer_and_semantics(): void
+    {
+        DB::table('query_write_fixture')->insert([
+            ['id' => 3, 'label' => 'first in another group'],
+        ]);
+
+        $rows = ThinkDbBridge::name('query_write_fixture')
+            ->where([
+                ['id', 'in', [1, 2], 'AND'],
+                ['label|id', 'like', '%first%', 'OR'],
+            ])
+            ->order('id', 'asc')
+            ->select()
+            ->toArray();
+
+        $this->assertSame([1], array_column($rows, 'id'));
     }
 }

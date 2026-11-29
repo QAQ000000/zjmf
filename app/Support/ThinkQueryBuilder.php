@@ -341,7 +341,10 @@ class ThinkQueryBuilder
         $normalized = [];
         foreach ($conditions as $key => $value) {
             if (is_int($key)) {
-                if (!is_array($value) || !array_is_list($value) || count($value) < 2 || count($value) > 3) {
+                if (!is_array($value) || !array_is_list($value) || count($value) < 2 || count($value) > 4) {
+                    throw new InvalidArgumentException('Expected a column and operator in each WHERE tuple.');
+                }
+                if (count($value) === 4 && (!is_string($value[3]) || !in_array(strtoupper(trim($value[3])), ['AND', 'OR'], true))) {
                     throw new InvalidArgumentException('Expected a column and operator in each WHERE tuple.');
                 }
                 [$column, $operator] = $value;
