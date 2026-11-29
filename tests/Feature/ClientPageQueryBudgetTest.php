@@ -66,12 +66,14 @@ final class ClientPageQueryBudgetTest extends TestCase
     #[PreserveGlobalState(false)]
     public function test_signed_in_page_reads_shared_configuration_client_and_unread_totals_once(): void
     {
+        config(['app.debug' => true]);
         $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
         $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
         app(SiteDataCache::class)->clear();
         DB::enableQueryLog();
 
-        $this->get('/security', ['Authorization' => 'Bearer '.$jwt])->assertOk();
+        $this->get('/security', ['Authorization' => 'Bearer '.$jwt])->assertOk()
+            ->assertSee('console.info("[ZJMF] 页面性能"', escape: false);
 
         $setting = $_SESSION['view_tpl_data']['Setting'];
         $this->assertSame('Query Budget Cloud', $setting['company_name']);

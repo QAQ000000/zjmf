@@ -13,6 +13,8 @@ use WeakMap;
 
 final class SiteDataCache
 {
+    public const DEBUG_HITS_ATTRIBUTE = 'zjmf.debug.request_cache_hits';
+
     private const TABLE_GROUPS = [
         'configuration' => ['configuration'],
         'hook_plugin' => ['hooks'],
@@ -130,6 +132,10 @@ final class SiteDataCache
 
         $this->requestValues[$request] ??= [];
         if (array_key_exists($key, $this->requestValues[$request][$namespace][$group] ?? [])) {
+            $hits = $request->attributes->get(self::DEBUG_HITS_ATTRIBUTE);
+            if ($hits !== null) {
+                $request->attributes->set(self::DEBUG_HITS_ATTRIBUTE, $hits + 1);
+            }
             return $this->requestValues[$request][$namespace][$group][$key];
         }
 

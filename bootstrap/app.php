@@ -5,6 +5,7 @@ use App\Http\Middleware\ApiCheck;
 use App\Http\Middleware\AppCheck;
 use App\Http\Middleware\Check;
 use App\Http\Middleware\CrossDomain;
+use App\Http\Middleware\DebugPagePerformance;
 use App\Http\Middleware\PreventBrowserRequestForgery;
 use App\Http\Middleware\UserCheck;
 use App\Server\CustomException;
@@ -54,6 +55,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->remove(\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class);
         $middleware->trimStrings(except: [static fn (Request $request) => $request->is('api/host/sync')]);
 
+        $middleware->prepend(DebugPagePerformance::class);
         $middleware->append(AppCheck::class);
 
         $middleware->alias([
@@ -82,5 +84,6 @@ $app = Application::configure(basePath: dirname(__DIR__))
     ->create();
 
 $app->singleton(\Illuminate\Contracts\Http\Kernel::class, \App\Http\Kernel::class);
+$app->singleton(DebugPagePerformance::class);
 
 return $app;
