@@ -277,19 +277,22 @@ export default {
   function s(t) {
     return Object(n["a"])({
       url: "invoice/paid",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function o(t) {
     return Object(n["a"])({
       url: "invoice/unpaid",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function l(t) {
     return Object(n["a"])({
       url: "invoice/cancelled",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function c(t) {
@@ -302,7 +305,8 @@ export default {
   function u(t) {
     return Object(n["a"])({
       url: "invoice/duplicate",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function m(t) {

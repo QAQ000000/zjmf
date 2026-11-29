@@ -1,0 +1,113 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Support\ClientJwt;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Tests\TestCase;
+
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(false)]
+class BrowserRequestForgeryTest extends TestCase
+{
+    private const TOKEN = 'isolated-session-token';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Schema::create('configuration', function (Blueprint $table): void {
+            $table->string('setting')->primary();
+            $table->text('value');
+        });
+        DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'client_fixture_token']);
+        Schema::create('user', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedTinyInteger('user_status');
+        });
+        DB::table('user')->insert(['id' => 1, 'user_status' => 1]);
+        $this->withSession(['ADMIN_ID' => 1, '_token' => self::TOKEN]);
+
+        // Exercise the production middleware through the HTTP kernel.
+        $this->app->instance('env', 'local');
+    }
+
+    #[DataProvider('sessionWritePaths')]
+    public function test_browser_writes_require_the_session_token_and_reject_foreign_origins(string $path): void
+    {
+        $this->postJson($path)->assertStatus(419);
+        $this->postJson($path, [], ['Sec-Fetch-Site' => 'same-origin'])->assertStatus(419);
+        foreach ([
+            ['Origin' => 'https://external.example.test'],
+            ['Origin' => 'null'],
+            ['Referer' => 'https://external.example.test/form'],
+            ['Sec-Fetch-Site' => 'cross-site'],
+            ['Sec-Fetch-Site' => 'same-site'],
+        ] as $headers) {
+            $this->postJson($path, [], $headers + ['X-CSRF-TOKEN' => self::TOKEN])->assertStatus(419);
+        }
+
+        $this->postJson($path, [], [
+            'Origin' => url('/'),
+            'Sec-Fetch-Site' => 'same-origin',
+            'X-CSRF-TOKEN' => self::TOKEN,
+        ])->assertOk();
+    }
+
+    public static function sessionWritePaths(): iterable
+    {
+        yield 'admin under the API prefix still uses an admin session' => ['/api/upgrade/checkupdatecopy'];
+        yield 'client write requiring authenticated user' => ['/change_paymt'];
+    }
+
+    public function test_openapi_demands_explicit_authorization_even_with_a_valid_browser_cookie(): void
+    {
+        Schema::create('clients', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedTinyInteger('status');
+        });
+        DB::table('clients')->insert(['id' => 7, 'status' => 1]);
+        $token = ClientJwt::encode([
+            'userinfo' => ['id' => 7, 'username' => 'csrf-client'],
+            'nbf' => time() - 1, 'exp' => time() + 300, 'ip' => '127.0.0.1',
+        ]);
+        Cache::put('client_user_login_token_'.$token, 7);
+
+        $_COOKIE['client_fixture_token'] = $token;
+        try {
+            foreach (['openapi', 'v1'] as $prefix) {
+                $this->putJson('/'.$prefix.'/password', [], ['Origin' => 'https://external.example.test'])
+                    ->assertOk()->assertJsonPath('status', 405);
+                $this->putJson('/'.$prefix.'/password', [], ['Authorization' => 'Bearer '.$token])
+                    ->assertOk()->assertJsonPath('status', 400);
+            }
+        } finally {
+            unset($_COOKIE['client_fixture_token']);
+        }
+    }
+
+    public function test_web_get_bootstraps_the_token_without_exposing_it_to_other_origins(): void
+    {
+        $this->getJson('/admin/login_page', ['Origin' => 'https://external.example.test'])
+            ->assertOk()
+            ->assertHeaderMissing('Access-Control-Allow-Origin')
+            ->assertCookie('XSRF-TOKEN', self::TOKEN);
+    }
+
+    public function test_stateless_api_requests_and_exact_signed_callback_routes_keep_their_protocol(): void
+    {
+        $this->postJson('/api/host/free')->assertOk()->assertJsonPath('status', 400);
+        $callbackRoute = $this->app['router']->getRoutes()->match(
+            \Illuminate\Http\Request::create('/admin/async_email_message', 'POST')
+        );
+        $this->assertContains(\App\Http\Middleware\PreventBrowserRequestForgery::class, $callbackRoute->excludedMiddleware());
+        $this->assertNotSame(419, $this->post('/gateway/epay_alipay/index/notifyHandle')->getStatusCode());
+        $this->post('/gateway/epay_alipay/index/unlistedAction')->assertStatus(419);
+    }
+}

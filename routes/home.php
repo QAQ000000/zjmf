@@ -11,7 +11,6 @@ Route::any('gateway/{_plugin}/{_controller}/{_action}', [App\Http\Controllers\Ho
     ])
     ->name('gateway.callback');
 
-Route::get("logout", [App\Http\Controllers\Home\ViewClientsController::class, 'logout']);
 Route::post("logout", [App\Http\Controllers\Home\ViewClientsController::class, 'logout']);
 Route::middleware(['user.check'])->group(function () {
     Route::get("page", [App\Http\Controllers\Home\ViewClientsController::class, 'page']);
@@ -99,20 +98,20 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("get_areas", [App\Http\Controllers\Home\UserController::class, 'getAreas']);
     Route::post("modify_password", [App\Http\Controllers\Home\UserController::class, 'modifyPassword']);
     Route::get("user_action_log/{page?}", [App\Http\Controllers\Home\UserController::class, 'user_action_log']);
-    Route::get("logOut", [App\Http\Controllers\Home\UserController::class, 'logOut']);
+    Route::post("logOut", [App\Http\Controllers\Home\UserController::class, 'logOut']);
     Route::get("sys_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'getMessageList']);
     Route::get("sys_messgage_unread", [App\Http\Controllers\Home\SystemMessageController::class, 'getUnreadList']);
-    Route::get("read_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'readSystemMessage']);
-    Route::get("delete_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'deleteSystemMessage']);
+    Route::post("read_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'readSystemMessage']);
+    Route::post("delete_messgage", [App\Http\Controllers\Home\SystemMessageController::class, 'deleteSystemMessage']);
     Route::get("check_origin_phone", [App\Http\Controllers\Home\UserController::class, 'checkOriginPhone']);
     Route::post("bind_phone", [App\Http\Controllers\Home\UserController::class, 'bind_phone_send']);
     Route::post("bind_phone_handle", [App\Http\Controllers\Home\UserController::class, 'bind_phone_handle']);
-    Route::get("bind_phone_code", [App\Http\Controllers\Home\UserController::class, 'bind_phone_code']);
+    Route::post("bind_phone_code", [App\Http\Controllers\Home\UserController::class, 'bind_phone_code']);
     Route::post("bind_phone_change", [App\Http\Controllers\Home\UserController::class, 'bind_phone_change']);
     Route::post("login_sms_reminder", [App\Http\Controllers\Home\UserController::class, 'loginSmsReminder']);
     Route::post("login_email_reminder", [App\Http\Controllers\Home\UserController::class, 'loginEmailReminder']);
-    Route::get("remind_send", [App\Http\Controllers\Home\UserController::class, 'remindSend']);
-    Route::get("remind_email_send", [App\Http\Controllers\Home\UserController::class, 'remindEmailSend']);
+    Route::post("remind_send", [App\Http\Controllers\Home\UserController::class, 'remindSend']);
+    Route::post("remind_email_send", [App\Http\Controllers\Home\UserController::class, 'remindEmailSend']);
     Route::get("bind_wechat", [App\Http\Controllers\Home\UserController::class, 'bind_wechat']);
     Route::get("bind_wechat_handle/{id}/", [App\Http\Controllers\Home\UserController::class, 'bind_wechat_handle']);
     Route::post("bind_email", [App\Http\Controllers\Home\UserController::class, 'bind_email']);
@@ -144,7 +143,7 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("contract/post/{id}", [App\Http\Controllers\Home\ContractController::class, 'postPage']);
     Route::post("contract/post/{id}", [App\Http\Controllers\Home\ContractController::class, 'postPost']);
     // Route::get("contract/post_cancel/{id}", [App\Http\Controllers\Home\ContractController::class, 'postCancel']);
-    Route::get("contract/cancel/{id}", [App\Http\Controllers\Home\ContractController::class, 'cancel']);
+    Route::post("contract/cancel/{id}", [App\Http\Controllers\Home\ContractController::class, 'cancel']);
     Route::delete("contract/delete/{id}", [App\Http\Controllers\Home\ContractController::class, 'delete']);
     Route::get("contract/mail/{id}", [App\Http\Controllers\Home\ContractController::class, 'mail']);
     Route::post("orders", [App\Http\Controllers\Home\OrderController::class, 'orders']);
@@ -311,9 +310,9 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::any("product_divert/pullserver", [App\Http\Controllers\Home\ViewProductDivertController::class, 'pullserver']);
     Route::post("product_divert/postNameToUser", [App\Http\Controllers\Home\ProductDivertController::class, 'postNameToUser']);
     Route::any("product_divert/servicedetail", [App\Http\Controllers\Home\ViewClientsController::class, 'servicedetail']);
-    Route::any("product_divert/pushrefuse", [App\Http\Controllers\Home\ViewProductDivertController::class, 'pushrefuse']);
-    Route::any("product_divert/pullrefuse", [App\Http\Controllers\Home\ViewProductDivertController::class, 'pullrefuse']);
-    Route::any("product_divert/verificationResult", [App\Http\Controllers\Home\ViewProductDivertController::class, 'verificationResult']);
+    Route::post("product_divert/pushrefuse", [App\Http\Controllers\Home\ViewProductDivertController::class, 'pushrefuse']);
+    Route::post("product_divert/pullrefuse", [App\Http\Controllers\Home\ViewProductDivertController::class, 'pullrefuse']);
+    Route::post("product_divert/verificationResult", [App\Http\Controllers\Home\ViewProductDivertController::class, 'verificationResult']);
     Route::post("change_paymt", [App\Http\Controllers\Home\PayController::class, 'changePaymt']);
     Route::post("zjmf_finance_api/reset", [App\Http\Controllers\Home\ZjmfFinanceApiController::class, 'resetApiPwd']);
     Route::post("zjmf_finance_api/open", [App\Http\Controllers\Home\ZjmfFinanceApiController::class, 'apiOpen']);
@@ -340,7 +339,6 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("mobile_login", [App\Http\Controllers\Home\LoginController::class, 'mobileLoginVerify']);
     Route::post("login_pass_phone", [App\Http\Controllers\Home\LoginController::class, 'phonePassLogin']);
     Route::post("login_pass_email", [App\Http\Controllers\Home\LoginController::class, 'emailLogin']);
-    Route::post("zjmf_api_login", [App\Http\Controllers\Home\LoginController::class, 'zjmfApiLogin']);
     // Route::post("resource_login_supplier", [App\Http\Controllers\Home\LoginController::class, 'resourceLogin']);
     Route::any("loginAccessToken", [App\Http\Controllers\Home\ViewClientsController::class, 'loginAccessToken']);
     Route::get("cart/all", [App\Http\Controllers\Home\CartController::class, 'getProducts']);
@@ -413,6 +411,8 @@ Route::middleware(['user.check'])->group(function () {
 Route::get("verify", [App\Http\Controllers\Home\LoginController::class, 'verify']);
 Route::get("aff/{identy?}", [App\Http\Controllers\Home\LoginController::class, 'aff']);
 Route::get("provision/custom/content", [App\Http\Controllers\Home\ProvisionController::class, 'getClientAreaContent']);
-Route::get("{html}", [App\Http\Controllers\Home\ViewController::class, 'index']);
-Route::get("{html}/{html2}", [App\Http\Controllers\Home\ViewController::class, 'index']);
-Route::get("{html}/{html2}/{html3}", [App\Http\Controllers\Home\ViewController::class, 'index']);
+$adminPrefix = preg_quote(trim((string) config('zjmf.admin_prefix', 'admin'), '/'), '#');
+$clientTemplate = "(?!{$adminPrefix}(?:/|$))[^/]+";
+Route::get("{html}", [App\Http\Controllers\Home\ViewController::class, 'index'])->where('html', $clientTemplate);
+Route::get("{html}/{html2}", [App\Http\Controllers\Home\ViewController::class, 'index'])->where('html', $clientTemplate);
+Route::get("{html}/{html2}/{html3}", [App\Http\Controllers\Home\ViewController::class, 'index'])->where('html', $clientTemplate);

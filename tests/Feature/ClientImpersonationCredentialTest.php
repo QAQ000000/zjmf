@@ -34,7 +34,7 @@ class ClientImpersonationCredentialTest extends TestCase
         DB::table('user')->insert(['id' => 1, 'user_login' => 'Fixture admin', 'last_login_time' => time()]);
         DB::table('role_user')->insert(['user_id' => 1, 'role_id' => 1]);
         $token = $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]])
-            ->getJson('/admin/login_by_user/7')->assertOk()->assertJsonPath('status', 200)->json('jwt');
+            ->postJson('/admin/login_by_user/7')->assertOk()->assertJsonPath('status', 200)->json('jwt');
 
         $this->assertSame('impersonation', ClientJwt::decode($token)->userinfo->credential_type);
         $this->assertPasswordChangeRejected($token);

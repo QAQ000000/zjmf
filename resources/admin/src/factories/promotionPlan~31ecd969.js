@@ -163,7 +163,8 @@ export default {
   function d(e) {
     return Object(r["a"])({
       url: "aff/del_affladder",
-      params: {
+      method: "delete",
+      data: {
         id: e
       }
     });

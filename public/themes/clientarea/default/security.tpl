@@ -692,7 +692,7 @@
 									onblur="bindPhoneChangeCode1Blur()" placeholder="{$Lang.please_enter_code}" />
 								<div class="input-group-append">
 									<button
-										onclick="getCheckCode('bind_phone_code','tel','bind-phone-button1','get',1, 'bindPhoneChangeModal1','captcha_allow_phone_bind_captchacaptchaPhone2')"
+										onclick="getCheckCode('bind_phone_code','tel','bind-phone-button1','post',1, 'bindPhoneChangeModal1','captcha_allow_phone_bind_captchacaptchaPhone2')"
 										class="btn btn-primary bind-phone-button1" type="button">{$Lang.get_code}</button>
 								</div>
 							</div>
@@ -740,7 +740,7 @@
 									placeholder="{$Lang.please_enter_code}" />
 								<div class="input-group-append">
 									<button id="bindPhoneChangeCodeBtn2"
-										onclick="getCheckCode('bind_phone_code','tel','bind-phone-button2','get',2, 'bindPhoneChangeModal2','captcha_allow_phone_bind_captchacaptchaPhone3')"
+										onclick="getCheckCode('bind_phone_code','tel','bind-phone-button2','post',2, 'bindPhoneChangeModal2','captcha_allow_phone_bind_captchacaptchaPhone3')"
 										class="btn btn-primary bind-phone-button2" type="button">{$Lang.get_code}</button>
 								</div>
 							</div>
@@ -790,7 +790,7 @@
 									placeholder="{$Lang.please_enter_code}" onblur="validateCode()" />
 								<div class="input-group-append">
 									<button
-										onclick="getCheckCode('remind_send','phone','bind-phone-button','get', undefined, 'loginSmsReminderModal',id='captcha_allow_cancel_sms_captchacaptchaSms1')"
+										onclick="getCheckCode('remind_send','phone','bind-phone-button','post', undefined, 'loginSmsReminderModal',id='captcha_allow_cancel_sms_captchacaptchaSms1')"
 										class="btn btn-primary bind-phone-button" type="button">{$Lang.get_code}</button>
 								</div>
 
@@ -1015,7 +1015,7 @@
 									placeholder="{$Lang.please_enter_code}" onblur="emailReminderCode()" />
 								<div class="input-group-append">
 									<button class="btn btn-primary bind-email-button"
-										onclick="getCheckCode('remind_email_send','email','bind-email-button','get', undefined, 'loginEmailReminderModal','captcha_allow_cancel_email_captcha')"
+										onclick="getCheckCode('remind_email_send','email','bind-email-button','post', undefined, 'loginEmailReminderModal','captcha_allow_cancel_email_captcha')"
 										type="button" id="button-addon2">{$Lang.get_code}</button>
 								</div>
 							</div>

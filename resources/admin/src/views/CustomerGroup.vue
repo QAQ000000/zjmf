@@ -198,7 +198,8 @@ export default function (t, e, a) {
   function g(t) {
     return Object(o["a"])({
       url: "product/del_productgroup",
-      params: {
+      method: "delete",
+      data: {
         id: t
       }
     });

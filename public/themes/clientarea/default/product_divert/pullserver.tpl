@@ -57,7 +57,7 @@
         <input type="hidden" name="id" id="id" value="{$product.id}" class="form-control">
     </div>
     <div class="button_box">
-        <button> <a href="/product_divert/pullrefuse?id={$product.id}" class="text-primary mr-2">拒绝接收</a></button>
+        <form class="d-inline" method="post" action="/product_divert/pullrefuse?id={$product.id}"><button type="submit" class="btn btn-link p-0 text-primary mr-2">拒绝接收</button></form>
         <button type="submit" id="submit">立即接收</button>
     </div>
 </div>

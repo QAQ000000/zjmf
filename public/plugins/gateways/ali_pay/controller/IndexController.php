@@ -18,11 +18,9 @@ class IndexController extends Controller
         $class = new AliPayPlugin();
         $config = $class->config();
 
-        $aop = new AlipayTradeService($config);
+        $aop = app(AlipayTradeService::class, ['config' => $config]);
         $verify_result = $aop->check($_POST);
-        if($verify_result){
-            echo "success";
-
+        if ($verify_result) {
             $data = array(
                 'invoice_id' => $_POST['out_trade_no'],
                 'trans_id' => $_POST['trade_no'],
@@ -33,11 +31,9 @@ class IndexController extends Controller
             );
 
             $Order = new OrderController();
-            $Order->orderPayHandle($data);
-        }else{
-            echo 'fail';
+            return $Order->orderPayHandle($data) === true ? 'success' : 'fail';
         }
-        exit;
+        return 'fail';
     }
 
     /**

@@ -65,6 +65,14 @@ class CommonController extends GetUserController
 		// 授权检查已禁用：专业版功能全部可见
 		$data["seniorConfig"] = true;
 		$data["pro_support_features"] = getProSupportApps();
+		if ($this->request->isPost()) {
+			$this->refreshNotificationTemplates();
+		}
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+	}
+
+	private function refreshNotificationTemplates(): void
+	{
 		$version = configuration("upgrade_send_template_version");
 		if (empty($version)) {
 			$version = microtime(true) - 86400;
@@ -86,7 +94,6 @@ class CommonController extends GetUserController
 				\App\Support\ThinkDbBridge::rollback();
 			}
 		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
 	 * @title 系统后台消息通知

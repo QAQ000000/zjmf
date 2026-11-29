@@ -50,12 +50,14 @@ export default {
   }
   function o() {
     return Object(s["a"])({
-      url: "app_store/set_token"
+      url: "app_store/set_token",
+      method: "post"
     });
   }
   function p() {
     return Object(s["a"])({
-      url: "agent/token"
+      url: "agent/token",
+      method: "post"
     });
   }
 },

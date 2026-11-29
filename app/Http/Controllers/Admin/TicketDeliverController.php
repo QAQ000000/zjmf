@@ -219,6 +219,8 @@ class TicketDeliverController extends AdminBaseController
 		$data = \App\Support\ThinkDbBridge::name("ticket_deliver")->field("id,is_open_auto_reply,bz,mask_keywords")->order("id", "DESC")->select()->toArray();
 		$departments = \App\Support\ThinkDbBridge::name("ticket_deliver_department")->alias("a")->field("a.id,a.tdid,a.dptid,b.name")->leftJoin("ticket_department b", "a.dptid=b.id")->select()->toArray();
 		$products = \App\Support\ThinkDbBridge::name("ticket_deliver_products")->alias("a")->field("a.id,a.tdid,a.pid,b.name")->leftJoin("products b", "a.pid=b.id")->select()->toArray();
+		$remove_departments = [];
+		$remove_products = [];
 		foreach ($data as $key => &$value) {
 			$value["departments"] = [];
 			foreach ($departments as $k => $v) {
@@ -241,8 +243,10 @@ class TicketDeliverController extends AdminBaseController
 				}
 			}
 		}
-		\App\Support\ThinkDbBridge::name("ticket_deliver_department")->whereIn("id", $remove_departments)->delete();
-		\App\Support\ThinkDbBridge::name("ticket_deliver_products")->whereIn("id", $remove_products)->delete();
+		if ($this->request->isPost()) {
+			\App\Support\ThinkDbBridge::name("ticket_deliver_department")->whereIn("id", $remove_departments)->delete();
+			\App\Support\ThinkDbBridge::name("ticket_deliver_products")->whereIn("id", $remove_products)->delete();
+		}
 		$result["status"] = 200;
 		$result["data"] = $data;
 		return jsonrule($result);

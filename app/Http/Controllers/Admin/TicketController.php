@@ -961,7 +961,9 @@ class TicketController extends GetUserController
 			$result["msg"] = lang("TICKET_VIEW_NO_AUTH");
 			return jsonrule($result);
 		}
-		\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["admin_unread" => 0]);
+		if ($this->request->isPost()) {
+			\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["admin_unread" => 0]);
+		}
 		$list = [];
 		$url = $this->request->host() . config("ticket_url");
 		$list[] = ["id" => $id, "uid" => $ticket["uid"], "admin_id" => \intval($ticket["admin_id"]), "type" => "t", "content" => $ticket["content"], "attachment" => isset($ticket["attachment"][0]) ? array_map(function ($v) use($url) {

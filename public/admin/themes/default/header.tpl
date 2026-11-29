@@ -255,10 +255,10 @@ Design production By ModulesOcean.com
 
     $('.logout').click(function(){
       $.ajax({
-        type: "GET",
-        url: window.location.origin + "/admin/logout",
+        type: "POST",
+        url: "/{:adminAddress()}/logout",
         success: function success(res) {
-          window.location.href =  window.location.origin + '/admin/#/login'
+          window.location.href = '/{:adminAddress()}/#/login'
         }
       });
     })

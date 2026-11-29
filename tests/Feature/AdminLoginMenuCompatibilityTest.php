@@ -166,13 +166,16 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $this->withCredentials()->withCookie($cookie, $login->getCookie($cookie)->getValue());
         $sessionId = session()->getId();
         $this->assertDatabaseHas('admin_log', ['sessionid' => $sessionId, 'logouttime' => 0]);
+        $this->withExceptionHandling()->getJson('/admin/logout')->assertStatus(405);
+        $this->assertSame(1, session('ADMIN_ID'));
+        $this->assertDatabaseHas('admin_log', ['sessionid' => $sessionId, 'logouttime' => 0]);
         $logout = $this->withSession([
             'AUTH_IDS_1' => 'synthetic permissions',
             'AUTH_ROLE_IDS_1' => '10,11',
             'user' => ['id' => 83],
             '__LOGIN_BY_CMF_ADMIN_PW__' => true,
             '__SP_ADMIN_LOGIN_PAGE_SHOWED_SUCCESS__' => true,
-        ])->getJson('/admin/logout')->assertOk()->assertJsonPath('status', 200);
+        ])->postJson('/admin/logout')->assertOk()->assertJsonPath('status', 200);
 
         foreach (['ADMIN_ID', 'name', 'admin_login_info', 'token', 'AUTH_IDS_1', 'AUTH_ROLE_IDS_1',
             '__LOGIN_BY_CMF_ADMIN_PW__', '__SP_ADMIN_LOGIN_PAGE_SHOWED_SUCCESS__'] as $key) {
@@ -187,7 +190,7 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $this->withCookie($cookie, $logout->getCookie($cookie)->getValue())
             ->getJson('/admin/system/systemauthrulelanguage')->assertOk()->assertJsonPath('status', 405);
         $this->withCookie($cookie, $login->getCookie($cookie)->getValue())
-            ->getJson('/admin/logout')->assertOk()->assertJsonPath('status', 405);
+            ->postJson('/admin/logout')->assertOk()->assertJsonPath('status', 405);
     }
 
     public function test_expired_admin_cannot_enter_a_settings_write(): void
@@ -265,8 +268,8 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $oldToken = session('token');
         $this->assertIsString($oldToken);
         $this->login('old-admin');
-        $this->getJson('/admin/ban/7')->assertJsonPath('status', 200);
-        $this->getJson('/admin/cancelBan/7')->assertJsonPath('status', 200);
+        $this->postJson('/admin/ban/7')->assertJsonPath('status', 200);
+        $this->postJson('/admin/cancelBan/7')->assertJsonPath('status', 200);
         $this->withSession(['ADMIN_ID' => 7, 'token' => $oldToken])
             ->getJson('/admin/getClient')->assertJsonPath('status', 405);
         $this->assertFalse(session()->has('ADMIN_ID'));

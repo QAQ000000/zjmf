@@ -35,6 +35,7 @@ class AdminInvoiceValidationCompatibilityTest extends TestCase
         }
 
         $this->createTables();
+        (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
     }
 
     public function test_creating_an_account_entry_requires_the_scene_appended_fields(): void

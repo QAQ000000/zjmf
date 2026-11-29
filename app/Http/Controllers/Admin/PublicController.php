@@ -905,7 +905,7 @@ class PublicController extends BaseController
 	 * @description 接口说明: 后台管理员退出
 	 * @author 上官磨刀
 	 * @url /admin/logout
-	 * @method GET
+	 * @method POST
 	 */
 	public function ad_logout()
 	{

@@ -59,7 +59,8 @@ export default {
   }
   function c(e) {
     return Object(a["a"])({
-      url: "dcim/server/".concat(e, "/status")
+      url: "dcim/server/".concat(e, "/status"),
+      method: "post"
     });
   }
 },

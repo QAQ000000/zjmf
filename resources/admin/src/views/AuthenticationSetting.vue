@@ -208,8 +208,8 @@ export default function (t, e, a) {
   function _(t) {
     return Object(s["a"])({
       url: "config_certifi/authorDel",
-      method: "get",
-      params: t
+      method: "delete",
+      data: t
     });
   }
   var p = __adminRender1,

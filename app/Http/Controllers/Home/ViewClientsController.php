@@ -280,8 +280,7 @@ class ViewClientsController extends ViewBaseController
 	public function logout(\think\Request $request)
 	{
 		userUnsetCookie();
-		header("location:{$this->ViewModel->domain}/login");
-		exit;
+		return redirect("{$this->ViewModel->domain}/login");
 	}
 	public function clientarea(\think\Request $request)
 	{

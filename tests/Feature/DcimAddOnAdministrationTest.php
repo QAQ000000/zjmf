@@ -89,8 +89,13 @@ class DcimAddOnAdministrationTest extends TestCase
         DB::table('dcim_flow_packet')->insert(['id' => 51, 'stock' => 2, 'sale_times' => 2]);
         DB::table('dcim_buy_record')->where('id', 41)->update(['stock_reserved' => 1]);
 
-        $this->asAdmin(1)->getJson('/admin/invoice/cancelled?ids=31')->assertOk()->assertJsonPath('status', 200);
-        $this->getJson('/admin/invoice/cancelled?ids=31')->assertOk()->assertJsonPath('status', 200);
+        $this->asAdmin(1)->getJson('/admin/invoice/cancelled?ids=31')->assertStatus(405);
+        $this->assertDatabaseHas('invoices', ['id' => 31, 'status' => 'Unpaid']);
+        $this->assertDatabaseHas('dcim_buy_record', ['id' => 41, 'stock_reserved' => 1]);
+        $this->assertDatabaseHas('dcim_flow_packet', ['id' => 51, 'sale_times' => 2]);
+
+        $this->postJson('/admin/invoice/cancelled', ['ids' => [31]])->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/admin/invoice/cancelled', ['ids' => 31])->assertOk()->assertJsonPath('status', 200);
 
         $this->assertDatabaseHas('invoices', ['id' => 31, 'status' => 'Cancelled']);
         $this->assertDatabaseHas('dcim_buy_record', ['id' => 41, 'stock_reserved' => 0]);

@@ -46,7 +46,8 @@ export default {
   }
   function o(e) {
     return Object(n["a"])({
-      url: "delete_ticket_prereply_category/" + e
+      url: "delete_ticket_prereply_category/" + e,
+      method: "delete"
     });
   }
   function s() {

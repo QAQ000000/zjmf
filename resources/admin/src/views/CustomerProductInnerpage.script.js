@@ -19,7 +19,8 @@ export default function (module, exports, requireModule) {
     f = requireModule("6a8e"),
     b = requireModule("7ce2"),
     v = requireModule.n(b),
-    w = requireModule("fa7d");
+    w = requireModule("fa7d"),
+    request = requireModule("a27e")["a"];
   exports["a"] = {
     inject: ["reload"],
     components: {
@@ -1348,9 +1349,23 @@ export default function (module, exports, requireModule) {
           }, t);
         }))();
       },
-      downloadFiles: function (e) {
-        var t = document.createElement("a");
-        t.download = e, t.style.display = "none", t.href = this.$baseUrl + "/admin/dcim/download?name=" + e, document.body.appendChild(t), t.click(), document.body.removeChild(t);
+      downloadFiles: async function (name) {
+        try {
+          const { data } = await request({
+            url: "dcim/download",
+            method: "post",
+            data: { name },
+            responseType: "blob"
+          });
+          const url = URL.createObjectURL(data);
+          const link = document.createElement("a");
+          link.download = name + ".jnlp";
+          link.href = url;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (error) {
+          this.$message.error(this.$lang.request_failed);
+        }
       },
       vncHandleClick: function () {
         var e = this;

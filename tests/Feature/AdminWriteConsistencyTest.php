@@ -121,7 +121,7 @@ class AdminWriteConsistencyTest extends TestCase
         DB::table('invoices')->insert(['id' => 71, 'uid' => 7, 'status' => $invoice]);
         DB::table('host')->insert(['id' => 51, 'uid' => 7, 'productid' => 11, 'domainstatus' => $host]);
 
-        $this->getJson('/admin/delete_client/7')->assertOk()->assertJsonPath('status', 400);
+        $this->deleteJson('/admin/delete_client/7')->assertOk()->assertJsonPath('status', 400);
         $this->assertDatabaseHas('clients', ['id' => 7]);
         $this->assertDatabaseHas('invoices', ['id' => 71]);
         $this->assertDatabaseHas('host', ['id' => 51]);
@@ -144,7 +144,12 @@ class AdminWriteConsistencyTest extends TestCase
         DB::table('affiliates_user')->insert(['uid' => 7, 'affid' => 31]);
         DB::table('affiliates_user_temp')->insert(['uid' => 9, 'affid_uid' => 7]);
 
-        $this->getJson('/admin/delete_client/7')->assertOk()->assertJsonPath('status', 200);
+        $this->getJson('/admin/delete_client/7')->assertStatus(405);
+        $this->assertDatabaseHas('clients', ['id' => 7]);
+        $this->assertDatabaseHas('invoice_items', ['id' => 17, 'invoice_id' => 71]);
+        $this->assertNotContains('pre_client_delete', array_column($this->events, 0));
+
+        $this->deleteJson('/admin/delete_client/7')->assertOk()->assertJsonPath('status', 200);
         foreach (['clients', 'invoices', 'invoice_items', 'renew_cycle', 'host', 'cancel_requests', 'nav_group_user', 'affiliates_user', 'affiliates_user_temp'] as $table) {
             $this->assertDatabaseEmpty($table);
         }
@@ -179,7 +184,7 @@ class AdminWriteConsistencyTest extends TestCase
         ]);
         DB::table('evaluation_like')->insert([['eid' => 30], ['eid' => 31], ['eid' => 32]]);
 
-        $this->getJson('/admin/del_product?id=11')->assertOk()->assertJsonPath('status', 200);
+        $this->deleteJson('/admin/del_product', ['id' => 11])->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseMissing('products', ['id' => 11]);
         $this->assertSame([1, 3], DB::table('product_config_groups')->orderBy('id')->pluck('id')->all());
         $this->assertDatabaseHas('product_config_links', ['gid' => 1, 'pid' => 12]);

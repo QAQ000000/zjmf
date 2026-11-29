@@ -3,12 +3,15 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Home\OrderController;
-use App\Jobs\LegacyThinkJob;
+use App\Jobs\InvoicePaidJob;
+use gateways\ali_pay\lib\AlipayTradeService;
+use gateways\wx_pay\lib\PaymentService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class GatewayReceiptAndProductRefundTest extends TestCase
@@ -21,6 +24,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('array', config('cache.default'));
         $this->createLedgerTables();
+        (require database_path('migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
 
         DB::table('configuration')->insert([
             ['setting' => 'shd_process_paid_invoice', 'value' => '1'],
@@ -33,11 +37,11 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         DB::table('invoice_items')->insert(['id' => 201, 'uid' => 42, 'invoice_id' => 101, 'type' => 'host', 'rel_id' => 8, 'amount' => 100]);
         $now = time();
         DB::table('host')->insert(['id' => 8, 'uid' => 42, 'regdate' => $now - 2592000, 'nextduedate' => $now + 2592000]);
-        Queue::fake();
     }
 
     public function test_gateway_receipt_records_overpayment_once_and_queues_fulfillment_after_commit(): void
     {
+        Queue::fake();
         Queue::beforePushing(function () {
             $this->assertSame(0, DB::transactionLevel());
             $this->assertSame('Paid', DB::table('invoices')->where('id', 101)->value('status'));
@@ -53,11 +57,12 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         $this->assertEquals(10, DB::table('credit')->value('amount'));
         $this->assertSame('Paid', DB::table('invoices')->value('payment_status'));
         $this->assertSame('AliPay', DB::table('invoice_items')->value('payment'));
-        Queue::assertPushed(LegacyThinkJob::class, 1);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
     public function test_gateway_failure_rolls_back_the_new_receipt_without_deleting_existing_ledger_rows(): void
     {
+        Queue::fake();
         DB::table('accounts')->insert(['id' => 1, 'uid' => 42, 'invoice_id' => 99, 'trans_id' => 'existing-fixture']);
         DB::statement("CREATE TRIGGER reject_item_payment BEFORE UPDATE ON invoice_items BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
 
@@ -72,11 +77,12 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         DB::statement('DROP TRIGGER reject_item_payment');
         $this->assertTrue($this->recordReceipt('110.00'));
         $this->assertSame(2, DB::table('accounts')->count());
-        Queue::assertPushed(LegacyThinkJob::class, 1);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
     public function test_gateway_applies_only_the_balance_not_already_booked_by_an_admin(): void
     {
+        Queue::fake();
         DB::table('invoices')->where('id', 101)->update(['total' => 60, 'credit' => 20]);
         DB::table('credit')->insert([
             'uid' => 42, 'relid' => 101, 'description' => 'Credit Applied to Invoice #101', 'amount' => 20,
@@ -92,6 +98,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
 
     public function test_gateway_partial_receipt_keeps_the_invoice_open_until_the_cash_due_is_received(): void
     {
+        Queue::fake();
         $this->assertTrue($this->recordReceipt('30.00'));
         $this->assertTrue($this->recordReceipt('30.00'));
         $this->assertSame('Unpaid', DB::table('invoices')->value('status'));
@@ -102,16 +109,115 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         $this->assertTrue($this->recordReceipt('70.00', 'gateway-remainder-fixture'));
         $this->assertEquals(100, DB::table('accounts')->sum('amount_in'));
         $this->assertSame('Paid', DB::table('invoices')->value('status'));
-        Queue::assertPushed(LegacyThinkJob::class, 1);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
     public function test_gateway_does_not_record_an_amount_that_rounds_to_zero(): void
     {
+        Queue::fake();
         $this->assertFalse($this->recordReceipt('0.001'));
         $this->assertSame(0, DB::table('accounts')->count());
         $this->assertSame('Unpaid', DB::table('invoices')->value('status'));
         $this->assertEquals(40, DB::table('clients')->value('credit'));
         Queue::assertNothingPushed();
+    }
+
+    public static function paymentGateways(): array
+    {
+        return [
+            'ePay Alipay' => ['epay_alipay', 'EpayAlipay'],
+            'ePay Bank' => ['epay_bank', 'EpayBank'],
+            'ePay QQ Pay' => ['epay_qqpay', 'EpayQqpay'],
+            'ePay WeChat Pay' => ['epay_wxpay', 'EpayWxpay'],
+            'Xunhupay Alipay' => ['hpj_alipay_pay', 'HpjAlipayPay'],
+            'Xunhupay WeChat Pay' => ['hpj_wechat_pay', 'HpjWechatPay'],
+            'Alipay' => ['ali_pay', 'AliPay'],
+            'WeChat Pay' => ['wx_pay', 'WxPay'],
+        ];
+    }
+
+    #[DataProvider('paymentGateways')]
+    public function test_signed_callback_acknowledges_only_after_the_payment_commit(string $plugin, string $name): void
+    {
+        [$query, $form] = $this->prepareGatewayCallback($plugin, $name);
+
+        DB::statement("CREATE TRIGGER reject_item_payment BEFORE UPDATE ON invoice_items BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
+        $this->assertCallbackAcknowledgement($this->sendCallback($plugin, $query, $form), $plugin, false);
+        if (str_starts_with($plugin, 'epay_')) {
+            $this->sendCallback($plugin, $query, $form, 'returnHandle')->assertOk()->assertContent('fail');
+        }
+        if ($plugin === 'wx_pay') {
+            $this->assertSame(['fixture' => 'pending'], cache('wxjspay_101'));
+        }
+        $this->assertSame('Unpaid', DB::table('invoices')->value('status'));
+        $this->assertSame(0, DB::table('accounts')->count());
+        $this->assertSame(0, DB::table('credit')->count());
+        $this->assertSame(0, DB::table('paid_invoice_dispatches')->count());
+        $this->assertSame(0, DB::table('laravel_jobs')->count());
+
+        DB::statement('DROP TRIGGER reject_item_payment');
+        $this->assertCallbackAcknowledgement($this->sendCallback($plugin, $query, $form), $plugin, true);
+        $this->assertCallbackAcknowledgement($this->sendCallback($plugin, $query, $form), $plugin, true);
+        if (str_starts_with($plugin, 'epay_')) {
+            $this->sendCallback($plugin, $query, $form, 'returnHandle')->assertRedirect('/clientarea');
+        }
+        if ($plugin === 'wx_pay') {
+            $this->assertNull(cache('wxjspay_101'));
+        }
+        $this->assertSame('Paid', DB::table('invoices')->value('status'));
+        $this->assertSame(1, DB::table('accounts')->count());
+        $this->assertEquals(50, DB::table('clients')->value('credit'));
+        $this->assertSame(1, DB::table('paid_invoice_dispatches')->count());
+        $this->assertSame(1, DB::table('laravel_jobs')->count());
+    }
+
+    public function test_callback_acknowledges_committed_payment_when_first_queue_insert_fails(): void
+    {
+        [$query, $form] = $this->prepareGatewayCallback('epay_alipay', 'EpayAlipay');
+        DB::statement("CREATE TRIGGER reject_first_dispatch BEFORE INSERT ON laravel_jobs BEGIN SELECT RAISE(ABORT, 'queue unavailable'); END");
+
+        $this->sendCallback('epay_alipay', $query, $form)->assertOk()->assertContent('success');
+        $this->assertSame('Paid', DB::table('invoices')->value('status'));
+        $this->assertSame(1, DB::table('accounts')->count());
+        $this->assertSame('pending', DB::table('paid_invoice_dispatches')->value('status'));
+        $this->assertSame(0, DB::table('laravel_jobs')->count());
+
+        DB::statement('DROP TRIGGER reject_first_dispatch');
+        $this->travel(61)->seconds();
+        $this->artisan('zjmf:dispatch-paid-invoices', ['invoice' => 101])->assertSuccessful();
+        $this->assertSame('queued', DB::table('paid_invoice_dispatches')->value('status'));
+        $this->assertSame(1, DB::table('laravel_jobs')->count());
+    }
+
+    public function test_callback_rejects_payment_when_the_dispatch_record_cannot_be_committed(): void
+    {
+        [$query, $form] = $this->prepareGatewayCallback('epay_alipay', 'EpayAlipay');
+        DB::statement("CREATE TRIGGER reject_dispatch_record BEFORE INSERT ON paid_invoice_dispatches BEGIN SELECT RAISE(ABORT, 'outbox unavailable'); END");
+
+        $this->sendCallback('epay_alipay', $query, $form)->assertOk()->assertContent('fail');
+        $this->assertSame('Unpaid', DB::table('invoices')->value('status'));
+        $this->assertSame(0, DB::table('accounts')->count());
+        $this->assertSame(0, DB::table('credit')->count());
+        $this->assertSame(0, DB::table('laravel_jobs')->count());
+    }
+
+    public function test_gateway_does_not_acknowledge_a_receipt_booked_against_another_invoice(): void
+    {
+        DB::table('accounts')->insert(['uid' => 42, 'invoice_id' => 99, 'trans_id' => 'gateway-fixture', 'amount_in' => 110]);
+
+        $this->assertFalse($this->recordReceipt('110.00'));
+        $this->assertSame('Unpaid', DB::table('invoices')->value('status'));
+        $this->assertSame(1, DB::table('accounts')->count());
+    }
+
+    public function test_paid_invoice_acknowledges_only_a_previously_booked_receipt(): void
+    {
+        $this->markInvoicePaid();
+        DB::table('accounts')->insert(['uid' => 42, 'invoice_id' => 101, 'trans_id' => 'existing-fixture', 'amount_in' => 110]);
+
+        $this->assertTrue($this->recordReceipt('110.00', 'existing-fixture'));
+        $this->assertFalse($this->recordReceipt('110.00'));
+        $this->assertSame(1, DB::table('accounts')->count());
     }
 
     public function test_product_day_refund_posts_the_remaining_period_fraction_once(): void
@@ -197,6 +303,140 @@ class GatewayReceiptAndProductRefundTest extends TestCase
             'invoice_id' => 101, 'amount_in' => $amount, 'trans_id' => $id,
             'currency' => 'CNY', 'payment' => 'AliPay', 'paid_time' => '2026-11-28 13:00:00',
         ]);
+    }
+
+    private function sendCallback(string $plugin, array $query, array $form, string $action = 'notifyHandle'): TestResponse
+    {
+        $previousGet = $_GET;
+        $previousPost = $_POST;
+        $_GET = $query;
+        $_POST = $form;
+        try {
+            return $this->post('/gateway/'.$plugin.'/index/'.$action.'?'.http_build_query($query), $form);
+        } finally {
+            $_GET = $previousGet;
+            $_POST = $previousPost;
+        }
+    }
+
+    private function prepareGatewayCallback(string $plugin, string $name): array
+    {
+        Schema::create('plugin', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('module');
+            $table->integer('status');
+            $table->text('config');
+        });
+        [$configuration, $query, $form] = match ($plugin) {
+            'ali_pay' => $this->alipayCallbackFixture(),
+            'wx_pay' => $this->wechatCallbackFixture(),
+            'hpj_alipay_pay', 'hpj_wechat_pay' => $this->xunhupayCallbackFixture(),
+            default => $this->epayCallbackFixture($plugin),
+        };
+        DB::table('plugin')->insert([
+            'name' => $name, 'module' => 'gateways', 'status' => 1, 'config' => json_encode($configuration),
+        ]);
+        (require database_path('migrations/2026_11_28_000002_create_laravel_jobs_table.php'))->up();
+        config(['queue.default' => 'database', 'return_url' => '/clientarea']);
+
+        return [$query, $form];
+    }
+
+    private function assertCallbackAcknowledgement(TestResponse $response, string $plugin, bool $booked): void
+    {
+        $response->assertOk();
+        if ($plugin === 'wx_pay') {
+            $xml = simplexml_load_string($response->getContent());
+            $this->assertSame($booked ? 'SUCCESS' : 'FAIL', (string) $xml->return_code);
+        } else {
+            $response->assertContent($booked ? 'success' : 'fail');
+        }
+    }
+
+    private function epayCallbackFixture(string $plugin): array
+    {
+        $configuration = [
+            'pid' => 'synthetic-merchant',
+            'key' => 'synthetic-epay-key',
+            'apiurl' => 'https://epay.example.invalid/',
+        ];
+        $core = 'gateways\\'.$plugin.'\\lib\\EpayCore';
+        $url = (new $core($configuration))->getPayLink([
+            'pid' => $configuration['pid'], 'out_trade_no' => '101', 'trade_no' => 'gateway-callback-fixture',
+            'trade_status' => 'TRADE_SUCCESS', 'money' => '110.00',
+        ]);
+        parse_str(parse_url($url, PHP_URL_QUERY), $query);
+
+        return [$configuration, $query, []];
+    }
+
+    private function xunhupayCallbackFixture(): array
+    {
+        $configuration = ['api_key' => 'synthetic-app-id', 'secret_key' => 'synthetic-xunhupay-key'];
+        $form = [
+            'status' => 'OD', 'total_fee' => '110.00', 'trade_order_id' => '101',
+            'transaction_id' => 'gateway-callback-fixture',
+        ];
+        $form['hash'] = md5(http_build_query($form).$configuration['secret_key']);
+
+        return [$configuration, [], $form];
+    }
+
+    private function alipayCallbackFixture(): array
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $public = str_replace(['-----BEGIN PUBLIC KEY-----', '-----END PUBLIC KEY-----', "\n"], '', openssl_pkey_get_details($key)['key']);
+        $configuration = [
+            'app_id' => 'synthetic-app-id',
+            'alipay_public_key' => $public,
+            'merchant_private_key' => 'unused-by-verification',
+            'product_pc' => 0, 'product_wap' => 0, 'product_qr' => 0,
+        ];
+        $form = [
+            'gmt_payment' => '2026-11-28 13:00:00', 'out_trade_no' => '101',
+            'total_amount' => '110.00', 'trade_no' => 'gateway-callback-fixture',
+        ];
+        $plain = urldecode(http_build_query($form, '', '&', PHP_QUERY_RFC3986));
+        $this->assertTrue(openssl_sign($plain, $signature, $key, OPENSSL_ALGO_SHA256));
+        $form['sign_type'] = 'RSA2';
+        $form['sign'] = base64_encode($signature);
+        $this->app->bind(AlipayTradeService::class, function ($app, array $arguments) {
+            return new class($arguments['config']) extends AlipayTradeService
+            {
+                public function queryResult($trade_no = null, $out_trade_no = null)
+                {
+                    return $trade_no === 'gateway-callback-fixture';
+                }
+            };
+        });
+
+        return [$configuration, [], $form];
+    }
+
+    private function wechatCallbackFixture(): array
+    {
+        cache()->put('wxjspay_101', ['fixture' => 'pending'], 60);
+        $this->app->bind(PaymentService::class, function () {
+            return new class extends PaymentService
+            {
+                public function __construct() {}
+
+                public function notify()
+                {
+                    return [
+                        'out_trade_no' => '20261128101', 'transaction_id' => 'gateway-callback-fixture',
+                        'total_fee' => '11000', 'time_end' => '20261128130000',
+                    ];
+                }
+            };
+        });
+
+        return [[
+            'AppId' => 'synthetic-app-id', 'MerchantId' => 'synthetic-merchant',
+            'Key' => 'synthetic-wechat-key', 'AppSecret' => 'synthetic-app-secret',
+            'ProductNative' => 0, 'ProductJsapi' => 0, 'ProductWap' => 0,
+        ], [], []];
     }
 
     private function markInvoicePaid(): void

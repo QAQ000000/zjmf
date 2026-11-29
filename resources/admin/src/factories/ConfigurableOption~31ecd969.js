@@ -93,17 +93,20 @@ export default {
   }
   function u(t) {
     return Object(r["a"])({
-      url: "options/delete_sub_options/" + t
+      url: "options/delete_sub_options/" + t,
+      method: "delete"
     });
   }
   function c(t) {
     return Object(r["a"])({
-      url: "options/delete_options/" + t
+      url: "options/delete_options/" + t,
+      method: "delete"
     });
   }
   function p(t) {
     return Object(r["a"])({
-      url: "options/delete_groups/" + t
+      url: "options/delete_groups/" + t,
+      method: "delete"
     });
   }
   function d() {

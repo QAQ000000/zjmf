@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\Invoices;
 use App\Support\ThinkDbBridge;
 
 class OrderController extends CommonController
@@ -52,22 +53,16 @@ class OrderController extends CommonController
 				if (!$invoice) {
 					return false;
 				}
-				if ($invoice["status"] === "Paid" || $invoice["payment_status"] === "Paid") {
-					return true;
-				}
-				if (in_array($invoice["status"], ["Cancelled", "Refunded"], true)) {
-					return false;
-				}
-
 				$uid = $invoice["uid"];
 				$client = ThinkDbBridge::name("clients")->field("credit,currency")->where("id", $uid)->lock()->find();
-				if (!$client) {
+				$receipt = ThinkDbBridge::name("accounts")->where("trans_id", $transactionId)->field("invoice_id,delete_time")->find();
+				if ($receipt) {
+					return (int) $receipt["invoice_id"] === $invoiceId && (int) $receipt["delete_time"] === 0;
+				}
+				if (!$client || $invoice["payment_status"] === "Paid"
+					|| in_array($invoice["status"], ["Paid", "Cancelled", "Refunded"], true)) {
 					return false;
 				}
-				if (check_account_id($transactionId)) {
-					return true;
-				}
-
 				$clientCurrency = ThinkDbBridge::name("currencies")->where("id", $client["currency"])->value("code");
 				if (!$clientCurrency) {
 					return false;
@@ -123,6 +118,9 @@ class OrderController extends CommonController
 				}
 				ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update($update);
 				ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("delete_time", 0)->update(["payment" => $gateway]);
+				if ($settled) {
+					(new Invoices())->recordPaidInvoiceDispatch($invoiceId);
+				}
 
 				return $settled ? $invoice : true;
 			});
@@ -136,7 +134,11 @@ class OrderController extends CommonController
 		}
 
 		request()->attributes->set("uid", $invoice["uid"]);
-		(new \app\common\logic\Invoices())->processPaidInvoice($invoiceId);
+		try {
+			(new Invoices())->processPaidInvoice($invoiceId);
+		} catch (\Throwable $e) {
+			report($e);
+		}
 		$logTitle = match ($invoice["type"]) {
 			"product" => "产品支付成功",
 			"renew" => "续费支付成功",
@@ -146,8 +148,12 @@ class OrderController extends CommonController
 		};
 		if ($logTitle !== null) {
 			$description = "{$logTitle} - 账单号#Invoice ID:{$invoiceId} - 交易单号#Transaction ID:{$transactionId}";
-			active_logs($description, $invoice["uid"]);
-			active_logs($description, $invoice["uid"], "", 2);
+			try {
+				active_logs($description, $invoice["uid"]);
+				active_logs($description, $invoice["uid"], "", 2);
+			} catch (\Throwable $e) {
+				report($e);
+			}
 		}
 		return true;
 	}

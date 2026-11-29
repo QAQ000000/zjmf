@@ -18,20 +18,22 @@ class IndexController extends Controller
         $arr = $this->request->param();
         trace('回调开始标记_input:'.json_encode($arr),'info_paypal_notice_log');
         if(!isset($arr['token'],$arr['paymentId'], $arr['PayerID'])){
-            die('fail');
+            return 'fail';
         }
         $paymentID = $arr['paymentId'];
         $payerId = $arr['PayerID'];
 
-        $config = ConfigController::getConfig();
-        $paypal = new ApiContext(new OAuthTokenCredential($config['clientId'],$config['clientSecret']));
-        $paypal->setConfig(array('mode' => $config['mode']));
-        $payment = Payment::get($paymentID, $paypal);
-
-        $execute = new PaymentExecution();
-        $execute->setPayerId($payerId);
-        try{
-            $result = $payment->execute($execute, $paypal);
+        try {
+            $config = ConfigController::getConfig();
+            $paypal = new ApiContext(new OAuthTokenCredential($config['clientId'], $config['clientSecret']));
+            $paypal->setConfig(['mode' => $config['mode']]);
+            $payment = Payment::get($paymentID, $paypal);
+            $result = $payment;
+            if ($payment->state !== 'approved') {
+                $execute = new PaymentExecution();
+                $execute->setPayerId($payerId);
+                $result = $payment->execute($execute, $paypal);
+            }
             trace('回调结束标记_input:' . json_encode(json_decode($result,true)),'info_paypal_notice_log');
             if ($result && isset ( $result->state ) && $result->state == 'approved') {
                 $data = json_decode($result,true)['transactions'][0];
@@ -44,15 +46,12 @@ class IndexController extends Controller
                 $up_data['payment'] = 'Paypal';//支付网关名称
                 //> 支付成功 回调处理订单
                 $Order = new OrderController();
-                $Order->orderPayHandle($up_data);
-                return redirect(config('return_url'));
-            }else{
-                echo "fail";
+                return $Order->orderPayHandle($up_data) === true ? redirect(config('return_url')) : 'fail';
             }
-        }catch(\Exception $e){
-            die($e);
+        } catch (\Throwable $e) {
+            report($e);
         }
-        return redirect(config('return_url'));
+        return 'fail';
     }
 
     /**

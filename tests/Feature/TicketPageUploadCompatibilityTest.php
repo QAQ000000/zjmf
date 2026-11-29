@@ -186,11 +186,11 @@ class TicketPageUploadCompatibilityTest extends TestCase
         });
         $this->app->instance(TicketController::class, $ticket);
 
-        $this->withHeader('Origin', 'https://client.example.test')->post($uri, [
+        $this->withHeader('Origin', url('/'))->post($uri, [
             'title' => 'Synthetic ticket', 'content' => 'Synthetic content',
             'attachments' => [new UploadedFile('', '', null, UPLOAD_ERR_NO_FILE, true), $this->png('page.png')],
         ])->assertRedirect('https://billing.example.test/supporttickets')
-            ->assertHeader('Access-Control-Allow-Origin', 'https://client.example.test')
+            ->assertHeader('Access-Control-Allow-Origin', url('/'))
             ->assertSessionHas('ticket_page_saved', $action);
 
         $session = $this->app['session']->driver();

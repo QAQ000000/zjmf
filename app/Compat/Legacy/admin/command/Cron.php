@@ -5,6 +5,7 @@ namespace app\admin\command;
 use App\Services\Logic\Host;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\PaidInvoiceDispatches;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -31,6 +32,11 @@ class Cron extends \think\console\Command
 			$config = $this->getCronConfig();
 			updateConfiguration("cron_last_run_time", time());
 			$this->runCronStep("before_cron", fn () => hook("before_cron"));
+			$this->runCronStep("dispatch-paid-invoices", function () {
+				if (!app(PaidInvoiceDispatches::class)->recover()) {
+					throw new \RuntimeException("Paid invoice dispatches remain pending");
+				}
+			});
 			$this->runCronStep("daily", fn () => $this->dailyCronJob($config));
 			$this->runCronStep("hourly", fn () => $this->hourlyCronJob($config));
 			$this->runCronStep("half-hour", fn () => $this->halfHourCronJob($config, $output));

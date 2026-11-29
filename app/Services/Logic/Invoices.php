@@ -3,6 +3,7 @@
 namespace App\Services\Logic;
 
 use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
 
 class Invoices
 {
@@ -400,14 +401,31 @@ class Invoices
 	{
 		session_write_close();
 		if (configuration("shd_process_paid_invoice")) {
-			\app\queue\job\InvoicePaid::push(["invoiceid" => $invoiceid, "email" => $email]);
+			$dispatches = app(PaidInvoiceDispatches::class);
+			$dispatchId = $dispatches->record((int) $invoiceid, (bool) $email, (bool) $this->is_admin);
+			if ($dispatchId === null) {
+				return false;
+			}
+			DB::afterCommit(static fn () => $dispatches->publish($dispatchId));
 			return true;
 		}
 		return $this->processPaidInvoiceFinal($invoiceid, $email);
 	}
-	public function processPaidInvoiceFinal($invoiceid, $email = true)
+
+	public function recordPaidInvoiceDispatch($invoiceid, $email = true): void
 	{
-		$invoice_data = ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("delete_time", 0)->find();
+		if (configuration("shd_process_paid_invoice")) {
+			app(PaidInvoiceDispatches::class)->record((int) $invoiceid, (bool) $email, (bool) $this->is_admin);
+		}
+	}
+
+	public function processPaidInvoiceFinal($invoiceid, $email = true, ?int $expectedPaidTime = null)
+	{
+		$query = ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("delete_time", 0);
+		if ($expectedPaidTime !== null) {
+			$query->where("paid_time", $expectedPaidTime);
+		}
+		$invoice_data = $query->find();
 		if (!$invoice_data || $invoice_data["status"] !== "Paid") {
 			return false;
 		}

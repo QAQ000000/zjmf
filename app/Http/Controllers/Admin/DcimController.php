@@ -1037,35 +1037,26 @@ class DcimController extends AdminBaseController
 	 * @title 下载java文件
 	 * @description 下载java文件
 	 * @url /admin/dcim/download
-	 * @method  GET
+	 * @method  POST
 	 * @author huanghao
 	 * @version v1
 	 * @param   .name:name type:string require:1 desc:要下载的文件名
 	 */
 	public function download()
 	{
-		$name = input("get.name");
-		header("Access-Control-Expose-Headers: Content-disposition");
+		$name = input("post.name");
+		abort_unless(
+			is_string($name) && $name !== "" && basename($name) === $name
+				&& !str_contains($name, "\\") && !preg_match('/[\x00-\x1F\x7F]/', $name),
+			404
+		);
 		$file = UPLOAD_PATH . "common/default/" . $name . ".jnlp";
-		if (file_exists($file)) {
-			$length = filesize($file);
-			$showname = $name . ".jnlp";
-			$expire = 1800;
-			header("Pragma: public");
-			header("Cache-control: max-age=" . $expire);
-			header("Expires: " . gmdate("D, d M Y H:i:s", time() + $expire) . "GMT");
-			header("Last-Modified: " . gmdate("D, d M Y H:i:s", time()) . "GMT");
-			header("Content-Disposition: attachment; filename=" . $showname);
-			header("Content-Length: " . $length);
-			header("Content-type: text/x-java-source");
-			header("Content-Encoding: none");
-			header("Content-Transfer-Encoding: binary");
-			readfile($file);
-			sleep(2);
-			unlink($file);
-		} else {
-			return \think\Response::create()->code(404);
-		}
+		abort_unless(is_file($file), 404);
+
+		return response()->download($file, $name . ".jnlp", [
+			"Content-Type" => "text/x-java-source",
+			"Cache-Control" => "no-store, private",
+		])->setPrivate()->deleteFileAfterSend(true);
 	}
 	/**
 	 * @time 2020-05-18

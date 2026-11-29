@@ -69,7 +69,8 @@ export default {
   }
   function u(e) {
     return Object(n["a"])({
-      url: "email_template/delete_template/".concat(e)
+      url: "email_template/delete_template/".concat(e),
+      method: "delete"
     });
   }
   function m(e) {

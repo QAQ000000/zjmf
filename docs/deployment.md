@@ -112,6 +112,8 @@ chmod -R 775 storage bootstrap/cache
 
   - 后续常规升级通过 **Git 发布代码 + `composer install --no-dev --optimize-autoloader` + `php artisan migrate --force` + `php artisan queue:restart`** 完成。
   - 默认数据库会话表由迁移 `000008_create_sessions_table` 创建。默认前缀下实际表名为 `shd_sessions`，已有同名表及其数据会保留。启用独立的 `SESSION_CONNECTION` 或自定义 `SESSION_TABLE` 时，需在对应连接确认会话表已就位。
+  - 同一次发布切换 PHP 代码和后台前端入口。后台会话写请求、客户端网页登录和表单提交使用同源 URL 与 Laravel CSRF 令牌。后台 `config.js` 如设置 `window.global`，应指向同源 API；在反向代理终止 TLS 的部署中，确认 PHP 能识别浏览器使用的外部协议与主机名。将 `/browser-csrf.js` 作为普通静态资源提供给旧主题与插件页面。
+  - 调用后台接口的集成需改用对应的 POST 或 DELETE，并随请求提交会话令牌。OpenAPI 和 v1 API 通过 `Authorization` 认证。旧上游对接仍可在原登录入口获取凭据，并用显式 JWT 请求客户端接口。自定义网关如果使用第三方 POST 回调，应核查签名与业务回执，再按完整回调路径配置 CSRF 豁免。
   - 分销佣金升级需要先执行增量迁移，再开放后台退款和分销入口。新确认的账单会记录入账时的推广员。原有已确认账单没有该记录，首次处理退款时沿用付款客户当前的推荐关系。新版不会回算已经确认的历史佣金。
   - 实例上游绑定迁移按执行时的商品配置为已有主机回填快照。请在恢复商品换绑、开通和续费队列前执行迁移。若商品在迁移前已换绑，需先核对老实例的实际供应商与当前配置。
 
@@ -150,3 +152,5 @@ chmod -R 775 storage bootstrap/cache
   `config/queue.php` 中 database、redis 的 `retry_after` 均为 120 秒，因此 Worker 使用 `--timeout=90`，确保超时小于任务重新可见时间，降低重复消费风险。若上游开通请求确实需要更长时间，应同时增大 `retry_after` 和 Worker 超时，始终保持 `timeout < retry_after`；Supervisor 的 `stopwaitsecs` 也应大于单个任务最长运行时间。
 
   `zjmf:create` 目前仅单次消费历史 `autoCreate` 队列，不能替代 `provision` 或其他队列的常驻 Worker。发布代码后以 `www` 执行 `artisan queue:restart`，并由 Supervisor 拉起加载新代码的进程。可使用 `artisan queue:failed` 查看失败任务；确认失败原因并修复后，再针对指定任务执行 `artisan queue:retry <uuid>`。
+
+  启用异步已付履约时，迁移 `000009_create_paid_invoice_dispatches_table` 会建立持久派发记录。网关入账、余额支付和后台人工入账在支付事务内登记派发，即使提交后的 Hook 中断请求，记录仍可补投。`zjmf:cron` 会补投已到重试时间的记录。队列恢复后也可执行 `php artisan zjmf:dispatch-paid-invoices`，或用 `php artisan zjmf:dispatch-paid-invoices 123` 指定本地账单 ID。派发失败的记录在 60 秒后具备补投资格，实际时间取决于 Cron 周期或手动执行时间。Worker 执行异常达到三次后由 `queue:failed` 与 `queue:retry <uuid>` 管理。

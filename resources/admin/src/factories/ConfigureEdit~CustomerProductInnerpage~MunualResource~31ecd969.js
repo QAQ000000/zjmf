@@ -206,7 +206,8 @@ export default {
   function f(t) {
     return Object(n["a"])({
       url: "upper/ipmi/status",
-      params: {
+      method: "post",
+      data: {
         id: t
       }
     });
@@ -294,7 +295,8 @@ export default {
   function O(t) {
     return Object(n["a"])({
       url: "upper/dcim_client/status",
-      params: {
+      method: "post",
+      data: {
         id: t
       }
     });

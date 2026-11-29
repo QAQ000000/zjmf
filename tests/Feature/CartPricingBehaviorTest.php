@@ -7,12 +7,12 @@ use App\Http\Controllers\Home\OrderController;
 use App\Http\Controllers\OpenApi\CartController as OpenApiCartController;
 use App\Http\Controllers\OpenApi\PayController;
 use App\Http\LegacyRequest;
+use App\Jobs\InvoicePaidJob;
 use App\Jobs\LegacyThinkJob;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Shop;
 use App\Services\PluginManager;
 use app\queue\job\AutoCreate;
-use app\queue\job\InvoicePaid;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -42,6 +42,7 @@ class CartPricingBehaviorTest extends TestCase
         $_COOKIE = [];
         Queue::fake();
         $this->createTables();
+        (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
         DB::table('configuration')->insert([
             ['setting' => 'cookie_clientarea_nmae', 'value' => 'synthetic-pricing-client'],
             ['setting' => 'shd_allow_email_send_queue', 'value' => '1'],
@@ -886,7 +887,7 @@ class CartPricingBehaviorTest extends TestCase
         $this->assertSame('Paid', $invoice['status']);
         $this->assertSame('Paid', $invoice['payment_status']);
         $this->assertNotSame(0, (int) $invoice['paid_time']);
-        Queue::assertPushed(LegacyThinkJob::class, 1);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
 
         $request = LegacyRequest::create('/invoice-status', 'GET', ['id' => $invoice['id']]);
         $request->attributes->set('uid', 7);
@@ -924,13 +925,12 @@ class CartPricingBehaviorTest extends TestCase
 
         $events = [];
         Queue::afterPushing(function ($job, $data) use (&$events): void {
-            if ($job !== LegacyThinkJob::class || !in_array($data['job'], [AutoCreate::class, InvoicePaid::class], true)) {
-                return;
+            if ($job instanceof InvoicePaidJob) {
+                $events[] = [InvoicePaidJob::class, DB::transactionLevel(), DB::table('invoices')->value('status'),
+                    DB::table('paid_invoice_dispatches')->where('id', $job->payload['dispatch_id'])->value('invoice_id')];
+            } elseif ($job === LegacyThinkJob::class && $data['job'] === AutoCreate::class) {
+                $events[] = [AutoCreate::class, DB::transactionLevel(), DB::table('invoices')->value('status'), $data['data']['hid']];
             }
-            $events[] = [
-                $data['job'], DB::transactionLevel(), DB::table('invoices')->value('status'),
-                $data['data']['hid'] ?? $data['data']['invoiceid'],
-            ];
         });
         $plugins = Mockery::mock(PluginManager::class);
         $plugins->shouldReceive('hook')->andReturnUsing(function ($name, $payload) use (&$events): array {
@@ -966,7 +966,7 @@ class CartPricingBehaviorTest extends TestCase
             'hostid' => [$hostId],
         ]];
         if ($zeroTotal) {
-            $expected[] = $cycle === 'free' ? [AutoCreate::class, 0, null, $hostId] : [InvoicePaid::class, 0, 'Paid', $invoiceId];
+            $expected[] = $cycle === 'free' ? [AutoCreate::class, 0, null, $hostId] : [InvoicePaidJob::class, 0, 'Paid', $invoiceId];
         }
         $this->assertEquals($expected, $events);
     }
@@ -993,8 +993,10 @@ class CartPricingBehaviorTest extends TestCase
         ]);
         $queued = [];
         Queue::afterPushing(function ($job, $data) use (&$queued): void {
-            if ($job === LegacyThinkJob::class) {
-                $queued[] = [$data['job'], $data['data']['hid'] ?? $data['data']['invoiceid']];
+            if ($job instanceof InvoicePaidJob) {
+                $queued[] = [InvoicePaidJob::class, DB::table('paid_invoice_dispatches')->where('id', $job->payload['dispatch_id'])->value('invoice_id')];
+            } elseif ($job === LegacyThinkJob::class && $data['job'] === AutoCreate::class) {
+                $queued[] = [AutoCreate::class, $data['data']['hid']];
             }
         });
         $hookCalls = 0;
@@ -1025,7 +1027,7 @@ class CartPricingBehaviorTest extends TestCase
             $this->assertSame('Paid', $invoice->status);
             $this->assertSame('Paid', $invoice->payment_status);
             $this->assertGreaterThan(0, $invoice->paid_time);
-            $this->assertSame([[InvoicePaid::class, $invoice->id]], $queued);
+            $this->assertSame([[InvoicePaidJob::class, $invoice->id]], $queued);
         }
     }
 
@@ -1058,7 +1060,7 @@ class CartPricingBehaviorTest extends TestCase
         $this->postJson($route, [$positionKey => [0]])->assertOk()->assertJsonPath('status', 1001);
         $this->assertSame(DB::table('host')->orderBy('id')->pluck('id')->all(), $attempts);
         $this->assertDatabaseHas('invoices', ['status' => 'Paid', 'payment_status' => 'Paid']);
-        Queue::assertPushed(LegacyThinkJob::class, fn ($job, $queue, $data) => $data['job'] === InvoicePaid::class);
+        Queue::assertPushed(InvoicePaidJob::class);
     }
 
     #[DataProvider('channels')]
@@ -1070,8 +1072,8 @@ class CartPricingBehaviorTest extends TestCase
             ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
         ]);
         $dispatches = 0;
-        Queue::beforePushing(function ($job, $data) use (&$dispatches): void {
-            if ($job === LegacyThinkJob::class && $data['job'] === InvoicePaid::class) {
+        Queue::beforePushing(function ($job) use (&$dispatches): void {
+            if ($job instanceof InvoicePaidJob) {
                 $dispatches++;
                 throw new \RuntimeException('synthetic paid invoice queue failure');
             }
@@ -1082,6 +1084,7 @@ class CartPricingBehaviorTest extends TestCase
         $positionKey = $channel === 'home' ? 'pos' : 'position';
         $this->postJson($route, [$positionKey => [0]])->assertOk()->assertJsonPath('status', 1001);
         $this->assertDatabaseHas('invoices', ['status' => 'Paid', 'payment_status' => 'Paid']);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => DB::table('invoices')->value('id'), 'status' => 'pending']);
         $this->assertSame(1, $dispatches);
         Queue::assertNothingPushed();
     }

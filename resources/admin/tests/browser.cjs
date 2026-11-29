@@ -9,6 +9,7 @@ const {chromium} = require('playwright');
 const patches = require('./browser-patches.cjs');
 const operations = require('./browser-operations.cjs');
 const sessions = require('./browser-sessions.cjs');
+const csrf = require('./browser-csrf.cjs');
 const runPhp = promisify(execFile);
 
 const languages = [
@@ -41,7 +42,7 @@ const contentTypes = {
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jS2gAAAAASUVORK5CYII=', 'base64');
 const ok = data => ({status: 200, data});
 
-async function startSite(root) {
+async function startSite(root, frozen) {
     await stat(path.join(root, 'index.html'));
     const calls = [];
     const unmatched = [];
@@ -66,11 +67,11 @@ async function startSite(root) {
                 rule: menuFor(flow),
             }};
         },
-        'GET logout': ({flow}) => {
+        [(frozen ? 'GET' : 'POST') + ' logout']: ({flow}) => {
             flow.authenticated = false;
             return ok({});
         },
-        'GET common': ({flow}) => ({...ok(flow.common ?? common), per_page_limit: 50}),
+        [(frozen ? 'GET' : 'POST') + ' common']: ({flow}) => ({...ok(flow.common ?? common), per_page_limit: 50}),
         'GET system/systemAuthRuleLanguage': ({flow}) => ok(menuFor(flow)),
         'GET user/edit_self_info_page': () => ok({user: {language: 'CN'}}),
         'GET common/info_notice': () => ok({info: ''}),
@@ -109,6 +110,17 @@ async function startSite(root) {
         const flowLabel = request.headers.cookie?.match(/(?:^|; )admin_fixture=([^;]+)/)?.[1];
         const flow = flows.get(flowLabel) ?? {};
         try {
+            if (!frozen && flowLabel === 'csrf-live' && [
+                '/__test__/browser/csrf/form', '/admin/login', '/admin/logout', '/admin/upgrade/checkupdatecopy',
+            ].includes(url.pathname)) {
+                await csrf.serve(request, response, laravelFixture);
+                return;
+            }
+            if (url.pathname === '/browser-csrf.js') {
+                response.writeHead(200, {'Content-Type': 'application/javascript'});
+                response.end(await readFile(path.resolve(__dirname, '../../../public/browser-csrf.js')));
+                return;
+            }
             if (url.pathname === '/admin/favicon.ico' && !(await stat(path.join(root, 'favicon.ico')).catch(() => null))) {
                 response.writeHead(200, {'Content-Type': 'image/png'}).end(pixel);
                 return;
@@ -117,7 +129,9 @@ async function startSite(root) {
             if (url.pathname.startsWith('/admin/') && file.startsWith(root + path.sep)) {
                 const info = await stat(file).catch(() => null);
                 if (info?.isFile()) {
-                    response.writeHead(200, {'Content-Type': contentTypes[path.extname(file)] || 'application/octet-stream'});
+                    const headers = {'Content-Type': contentTypes[path.extname(file)] || 'application/octet-stream'};
+                    if (!frozen && !pathname) headers['Set-Cookie'] = 'XSRF-TOKEN=fixture-xsrf; Path=/; SameSite=Lax';
+                    response.writeHead(200, headers);
                     let content = await readFile(file);
                     if (!pathname && url.searchParams.has('fixture-config')) {
                         content = content.toString().replace('</head>', '<script src="config.js"></script></head>');
@@ -164,6 +178,9 @@ async function startSite(root) {
                     body = request.headers['content-type']?.includes('application/json')
                         ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body));
                 }
+                if (!frozen && /^(POST login|POST logout)$/.test(endpoint)) {
+                    assert.equal(request.headers['x-xsrf-token'], 'fixture-xsrf');
+                }
                 calls.push({endpoint, query, body, flow: flowLabel, path: url.pathname});
                 response.writeHead(200, {'Content-Type': 'application/json'});
                 response.end(JSON.stringify(await handler({query, body, request, flow})));
@@ -199,7 +216,7 @@ function normalizeAsset(url) {
 }
 
 async function collect(browser, root, frozen = false) {
-    const site = await startSite(root);
+    const site = await startSite(root, frozen);
     const contexts = [];
     const errors = [];
     const responseErrors = [];
@@ -351,16 +368,22 @@ async function collect(browser, root, frozen = false) {
         assert.equal(saves[0].body.id, '2');
 
         const patchFlows = await patches.exercise({
-            site, stylesheet, pageFor: (label, authenticated, options) =>
+            site, stylesheet, frozen, pageFor: (label, authenticated, options) =>
                 pageFor(label, authenticated, {...options, fixtures: patches.fixtures}),
         });
         const operationFlows = await operations.exercise({
-            site, stylesheet, pageFor: (label, authenticated, options) =>
+            site, stylesheet, frozen, pageFor: (label, authenticated, options) =>
                 pageFor(label, authenticated, {...options, fixtures: operations.fixtures}),
         });
 
-        const sessionFlows = await sessions.exercise({site, pageFor, stylesheet});
-        if (!frozen) await operations.verifySalesLabels(site, pageFor);
+        const sessionFlows = await sessions.exercise({site, pageFor, stylesheet, frozen});
+        if (!frozen) {
+            await operations.verifySalesLabels(site, pageFor);
+            const context = await browser.newContext();
+            contexts.push(context);
+            await context.addCookies([{name: 'admin_fixture', value: 'csrf-live', url: origin}]);
+            await csrf.exercise(await context.newPage(), site.url);
+        }
 
         const orderChecks = [
             ['login', '/admin/login_page', ['/admin/lang/zh.js', '/admin/js/Login~', '/admin/css/Login~']],

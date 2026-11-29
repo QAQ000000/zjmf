@@ -406,7 +406,8 @@ export default function (e, t, a) {
   function g(e) {
     return Object(l["a"])({
       url: "sale/del_salegroup",
-      params: {
+      method: "delete",
+      data: {
         id: e
       }
     });
@@ -425,7 +426,8 @@ export default function (e, t, a) {
   function m(e) {
     return Object(l["a"])({
       url: "sale/del_saleladder",
-      params: {
+      method: "delete",
+      data: {
         id: e
       }
     });

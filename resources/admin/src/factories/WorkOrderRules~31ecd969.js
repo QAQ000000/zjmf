@@ -137,8 +137,8 @@ export default {
   function p(t) {
     return Object(a["a"])({
       url: "add_ticket_custom_param",
-      method: "get",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function b(t) {
@@ -151,15 +151,15 @@ export default {
   function g(t) {
     return Object(a["a"])({
       url: "edit_ticket_custom_param",
-      method: "get",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function _(t) {
     return Object(a["a"])({
       url: "del_ticket_custom_param",
-      method: "get",
-      params: t
+      method: "delete",
+      data: t
     });
   }
 },

@@ -134,8 +134,8 @@ export default {
   function k(e) {
     return Object(n["a"])({
       url: "link_knowledge/delete",
-      method: "get",
-      params: e
+      method: "delete",
+      data: e
     });
   }
   t["c"] = {

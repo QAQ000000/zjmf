@@ -117,7 +117,7 @@ class SystemMessageController extends \cmf\controller\HomeBaseController
 	 * @param name:type type:string  require:0  default:0 other: desc：消息类型
 	 *
 	 * @url /read_messgage
-	 * @method GET
+	 * @method POST
 	 */
 	public function readSystemMessage()
 	{
@@ -157,7 +157,7 @@ class SystemMessageController extends \cmf\controller\HomeBaseController
 	 * @param name:type type:string  require:0  default:0 other: desc：消息类型
 	 *
 	 * @url /delete_messgage
-	 * @method GET
+	 * @method POST
 	 */
 	public function deleteSystemMessage()
 	{

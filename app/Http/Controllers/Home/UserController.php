@@ -738,7 +738,7 @@ class UserController extends CommonController
 	 * @param .name:type type:int require:0 default: 1 other: desc:1为原手机验证，2为新手机验证
 	 * @author 上官🔪
 	 * @url /bind_phone_code
-	 * @method get
+	 * @method POST
 	 */
 	public function bind_phone_code(\think\Request $request)
 	{
@@ -1534,7 +1534,7 @@ class UserController extends CommonController
 	 * @author lyj
 	 * @param .name:captcha type:int require:0 default:0 other: desc:
 	 * @url /remind_send
-	 * @method get
+	 * @method POST
 	 */
 	public function remindSend()
 	{
@@ -1585,7 +1585,7 @@ class UserController extends CommonController
 	 * @author wyh
 	 * @param .name:captcha type:int require:0 default:0 other: desc:
 	 * @url /remind_email_send
-	 * @method get
+	 * @method POST
 	 */
 	public function remindEmailSend()
 	{

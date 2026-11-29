@@ -719,7 +719,7 @@ class ContractController extends CommonController
 	 * @description 接口说明:作废
 	 * @author wyh
 	 * @url /contract/cancel/:id
-	 * @method GET
+	 * @method POST
 	 * @param .name:id type:int require:1 default:1 other: desc:合同ID
 	 */
 	public function cancel()

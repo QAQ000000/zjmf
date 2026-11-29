@@ -81,7 +81,7 @@ class ClientOwnershipWorkflowTest extends TestCase
         $this->assertGreaterThan(0, DB::table('system_message')->where('id', 11)->value('read_time'));
         $this->assertSame(0, DB::table('system_message')->where('id', 12)->value('read_time'));
 
-        $this->getJson('/read_messgage?ids%5B%5D=12')->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/read_messgage', ['ids' => [12]])->assertOk()->assertJsonPath('status', 200);
         $this->assertGreaterThan(0, DB::table('system_message')->where('id', 12)->value('read_time'));
         $this->assertSame(0, DB::table('system_message')->where('id', 13)->value('read_time'));
 
@@ -89,7 +89,7 @@ class ClientOwnershipWorkflowTest extends TestCase
         $this->assertGreaterThan(0, DB::table('system_message')->where('id', 11)->value('delete_time'));
         $this->assertSame(0, DB::table('system_message')->where('id', 12)->value('delete_time'));
 
-        $this->getJson('/delete_messgage?ids%5B%5D=12')->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/delete_messgage', ['ids' => [12]])->assertOk()->assertJsonPath('status', 200);
         $this->assertGreaterThan(0, DB::table('system_message')->where('id', 12)->value('delete_time'));
         $this->assertSame(0, DB::table('system_message')->where('id', 13)->value('delete_time'));
     }

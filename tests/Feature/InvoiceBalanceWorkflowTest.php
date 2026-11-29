@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\InvoiceController;
 use App\Http\Controllers\Home\PayController;
 use App\Http\Controllers\OpenApi\PayController as OpenApiPayController;
-use App\Jobs\LegacyThinkJob;
+use App\Jobs\InvoicePaidJob;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\PluginManager;
 use App\Support\ThinkDbBridge;
@@ -24,6 +24,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
     private array $paidHooks = [];
     private array $deletedAccountHooks = [];
     private bool $failPaidHook = false;
+    private bool $failActivityHook = false;
 
     protected function setUp(): void
     {
@@ -62,12 +63,16 @@ class InvoiceBalanceWorkflowTest extends TestCase
             if ($hook === 'after_admin_delete_account') {
                 $this->deletedAccountHooks[] = [$data['account_id'], DB::transactionLevel()];
             }
+            if ($hook === 'log_activity' && $this->failActivityHook) {
+                throw new \RuntimeException('synthetic activity hook failure');
+            }
 
             return [];
         });
         $this->app->instance(PluginManager::class, $plugins);
 
         $this->createTables();
+        (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
         DB::table('clients')->insert(['id' => 7, 'credit' => '30.00', 'username' => 'Synthetic client', 'status' => 1]);
         DB::table('invoices')->insert(['id' => 71, 'uid' => 7, 'subtotal' => '10.00', 'total' => '10.00']);
         DB::table('configuration')->insert([
@@ -96,6 +101,36 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertSame('Paid', DB::table('invoices')->where('id', 71)->value('payment_status'));
         $this->assertSame([[71, 0, 'Paid']], $this->paidHooks);
         $this->assertEquals(10.00, DB::table('credit')->sole()->amount);
+    }
+
+    #[DataProvider('paymentChannels')]
+    public function test_balance_payment_leaves_a_recoverable_dispatch_when_the_paid_hook_throws(string $path, array $input): void
+    {
+        $this->authenticateCustomer();
+        $this->failPaidHook = true;
+
+        $this->postJson($path, $input)->assertInternalServerError();
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 20.00]);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'pending']);
+        Queue::assertNothingPushed();
+        $this->artisan('zjmf:dispatch-paid-invoices', ['invoice' => 71])->assertSuccessful();
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    public function test_admin_wallet_payment_leaves_a_recoverable_dispatch_when_activity_logging_throws(): void
+    {
+        $this->failActivityHook = true;
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/add_pay_invoice', ['id' => 71, 'amount' => '10.00'])
+            ->assertInternalServerError();
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 20.00]);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'pending', 'is_admin' => 1]);
+        Queue::assertNothingPushed();
+        $this->artisan('zjmf:dispatch-paid-invoices', ['invoice' => 71])->assertSuccessful();
+        Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
     public function test_a_stale_invoice_snapshot_cannot_apply_a_second_debit(): void
@@ -189,7 +224,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'use_credit_limit' => 1, 'total' => 10]);
         $this->assertDatabaseHas('invoices', ['id' => 74, 'status' => 'Unpaid', 'use_credit_limit' => 0]);
         $this->assertSame([[71, 0, 'Paid']], $this->paidHooks);
-        Queue::assertPushed(LegacyThinkJob::class, 1);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
     public function test_admin_credit_limit_uses_the_invoice_customer_and_rejects_closed_or_repayment_invoices(): void
@@ -220,7 +255,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid']);
         $this->assertSame([[71, 0, 'Paid']], $this->paidHooks);
-        Queue::assertPushed(LegacyThinkJob::class, 1);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
     public function test_admin_invoice_edit_rejects_another_invoices_items_before_writing(): void

@@ -113,7 +113,8 @@ export default {
   function l(e, t) {
     return Object(n["a"])({
       url: "config_message/delete_template",
-      params: {
+      method: "delete",
+      data: {
         ids: e,
         type: t
       }

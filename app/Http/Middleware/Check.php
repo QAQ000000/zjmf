@@ -69,7 +69,10 @@ class Check
     public function checkToken(Request|\think\Request $request): array
     {
         $authHeader = (string) $request->header('authorization', '');
-        if (function_exists('userGetCookie')) {
+        $route = ($request instanceof Request ? $request : request())->route();
+        $middleware = $route?->middleware() ?? [];
+        $stateless = in_array('api', $middleware, true) && !in_array('web', $middleware, true);
+        if (!$stateless && function_exists('userGetCookie')) {
             $cookieJwt = userGetCookie();
             if ($cookieJwt) {
                 $authHeader = 'JWT ' . $cookieJwt;

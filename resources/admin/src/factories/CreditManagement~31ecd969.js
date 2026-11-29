@@ -185,19 +185,22 @@ export default {
   function s(e) {
     return Object(n["a"])({
       url: "invoice/paid",
-      params: e
+      method: "post",
+      data: e
     });
   }
   function o(e) {
     return Object(n["a"])({
       url: "invoice/unpaid",
-      params: e
+      method: "post",
+      data: e
     });
   }
   function c(e) {
     return Object(n["a"])({
       url: "invoice/cancelled",
-      params: e
+      method: "post",
+      data: e
     });
   }
   function l(e) {
@@ -210,7 +213,8 @@ export default {
   function u(e) {
     return Object(n["a"])({
       url: "invoice/duplicate",
-      params: e
+      method: "post",
+      data: e
     });
   }
   function p(e) {
@@ -411,13 +415,15 @@ export default {
   function s(e) {
     return Object(n["a"])({
       url: "order/check",
-      params: e
+      method: "post",
+      data: e
     });
   }
   function o(e) {
     return Object(n["a"])({
       url: "order/cancel",
-      params: e
+      method: "post",
+      data: e
     });
   }
   function c(e) {

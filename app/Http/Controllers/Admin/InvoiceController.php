@@ -760,6 +760,9 @@ class InvoiceController extends GetUserController
 		$invoice_type = $invoice["type"];
 		$subtotal = $invoice["subtotal"];
 		$update = true;
+		$is_email = !empty($params["email"]);
+		$invoice_logic = new \app\common\logic\Invoices();
+		$invoice_logic->is_admin = true;
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			\App\Support\ThinkDbBridge::name("accounts")->insert($account_data);
@@ -797,17 +800,19 @@ class InvoiceController extends GetUserController
 			}
 			$time = date("Y-m-d", $account_data["pay_time"]);
 			$payment = \App\Support\ThinkDbBridge::name("plugin")->where("name", $params["gateway"])->value("title");
-			$is_email = $params["gateway"] ? "发送" : "不发送";
-			$text = " 新增交易明细：金额‘{$amount}’,时间‘{$time}’,付款方式‘{$payment}’,付款流水号‘{$account_data["trans_id"]}’,发送邮件‘{$is_email}’";
+			$email_log = $params["gateway"] ? "发送" : "不发送";
+			$text = " 新增交易明细：金额‘{$amount}’,时间‘{$time}’,付款方式‘{$payment}’,付款流水号‘{$account_data["trans_id"]}’,发送邮件‘{$email_log}’";
 			active_log_final(sprintf($this->lang["Invoice_admin_addPay"], $invoice["uid"], $id) . $text, $invoice["uid"], 6, $id);
+			if ($invoice_data["status"] === "Paid") {
+				$invoice_logic->recordPaidInvoiceDispatch($id, $is_email);
+			}
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {
 			$update = false;
 			\App\Support\ThinkDbBridge::rollback();
 			return jsonrule(["status" => 400, "msg" => lang("ADD FAIL") . ":" . $e->getMessage()]);
 		}
-		$is_email = false;
-		if ($update && !empty($params["email"])) {
+		if ($update && $is_email) {
 			$hostid = \App\Support\ThinkDbBridge::name("invoice_items")->alias("rel_id")->where("invoice_id", $id)->find();
 			if ($hostid["rel_id"]) {
 				$message_template_type = array_column(config("message_template_type"), "id", "name");
@@ -819,11 +824,8 @@ class InvoiceController extends GetUserController
 					$sms->sendSms($message_template_type[strtolower("Invoice_Payment_Confirmation")], $client["phone_code"] . $client["phonenumber"], $params, false, $invoice["uid"]);
 				}
 			}
-			$is_email = true;
 		}
 		if ($update) {
-			$invoice_logic = new \app\common\logic\Invoices();
-			$invoice_logic->is_admin = true;
 			$invoice_logic->processPaidInvoice($id, $is_email);
 			return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
 		} else {
@@ -970,8 +972,10 @@ class InvoiceController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => "应用余额至少为0"]);
 		}
 		$amount = number_format($amount, 2, ".", "");
+		$invoice_logic = new \app\common\logic\Invoices();
+		$invoice_logic->is_admin = true;
 		try {
-			$result = ThinkDbBridge::transaction(function () use ($id, $amount) {
+			$result = ThinkDbBridge::transaction(function () use ($id, $amount, $invoice_logic) {
 				$invoice = ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->lock()->find();
 				if (!$invoice || !in_array($invoice["status"], InvoiceBalance::PAYABLE_STATUSES, true) || $invoice["payment_status"] === "Paid") {
 					return ["status" => 400, "msg" => "账单未找到或不可支付"];
@@ -1001,6 +1005,9 @@ class InvoiceController extends GetUserController
 					ThinkDbBridge::name("clients")->where("id", $uid)->setDec("credit", $amount);
 					credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $id, "amount" => $amount, "relid" => $id]);
 				}
+				if ($fullyPaid) {
+					$invoice_logic->recordPaidInvoiceDispatch($id);
+				}
 				return ["status" => 200, "uid" => $uid, "paid" => $fullyPaid];
 			});
 		} catch (\Throwable $e) {
@@ -1014,8 +1021,6 @@ class InvoiceController extends GetUserController
 		$uid = $result["uid"];
 		active_log_final(sprintf($this->lang["Invoice_admin_addPayInvoice"], $uid, $id), $uid, 6, $id);
 		if ($result["paid"]) {
-			$invoice_logic = new \app\common\logic\Invoices();
-			$invoice_logic->is_admin = true;
 			$invoice_logic->processPaidInvoice($id);
 		}
 		return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);

@@ -466,7 +466,8 @@ export default {
   function i(t) {
     return Object(n["a"])({
       url: "del_product_group",
-      params: {
+      method: "delete",
+      data: {
         id: t
       }
     });
@@ -474,7 +475,8 @@ export default {
   function s(t) {
     return Object(n["a"])({
       url: "del_product",
-      params: {
+      method: "delete",
+      data: {
         id: t
       }
     });
@@ -601,7 +603,8 @@ export default {
   function F(t) {
     return Object(n["a"])({
       url: "del_product_first_group",
-      params: t
+      method: "delete",
+      data: t
     });
   }
   function $(t) {

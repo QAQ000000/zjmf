@@ -11,7 +11,7 @@ Route::post("host/sync", [App\Http\Controllers\Api\HostController::class, 'syncI
 Route::post("ticket_reply/sync", [App\Http\Controllers\Api\HostController::class, 'syncTicketReply']);
 Route::post("ticket_reply", [App\Http\Controllers\Api\HostController::class, 'replyTicket']);
 Route::match(['GET', 'POST'], "exec_module_func", [App\Http\Controllers\Api\HostController::class, 'execProvision']);
-Route::prefix("upgrade")->middleware(['web', 'admin.check'])->group(function () {
+Route::prefix("upgrade")->middleware(['web', 'cross.domain', 'admin.check'])->group(function () {
     Route::get("version", [App\Http\Controllers\Api\UpgradeSystemController::class, 'sysVersion']);
     Route::get("autoupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getAutoUpdate']);
     Route::get("checkautoupdate", [App\Http\Controllers\Api\UpgradeSystemController::class, 'getCheckAutoUpdate']);

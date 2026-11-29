@@ -160,13 +160,15 @@ export default {
   function s(e) {
     return Object(r["a"])({
       url: "order/check",
-      params: e
+      method: "post",
+      data: e
     });
   }
   function i(e) {
     return Object(r["a"])({
       url: "order/cancel",
-      params: e
+      method: "post",
+      data: e
     });
   }
   function o(e) {

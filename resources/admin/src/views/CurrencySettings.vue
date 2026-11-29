@@ -88,7 +88,7 @@ export default function (e, t, a) {
   function i(e) {
     return Object(l["a"])({
       url: "currency/delete_currency/".concat(e),
-      method: "get"
+      method: "delete"
     });
   }
   function u(e) {
@@ -105,17 +105,20 @@ export default function (e, t, a) {
   }
   function f() {
     return Object(l["a"])({
-      url: "currency/update_rate"
+      url: "currency/update_rate",
+      method: "post"
     });
   }
   function g() {
     return Object(l["a"])({
-      url: "currency/update_price"
+      url: "currency/update_price",
+      method: "post"
     });
   }
   function m(e) {
     return Object(l["a"])({
-      url: "currency/default_currency/".concat(e)
+      url: "currency/default_currency/".concat(e),
+      method: "post"
     });
   }
   var p = {

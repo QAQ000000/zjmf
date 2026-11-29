@@ -33,9 +33,13 @@ final class CheckoutCompletion
         if ($total == 0) {
             $invoiceId = $order['invoice_id'];
             if ($invoiceId) {
-                ThinkDbBridge::name('invoices')->where('id', $invoiceId)
-                    ->update(['status' => 'Paid', 'payment_status' => 'Paid', 'paid_time' => time()]);
-                $this->attempt(static fn () => (new Invoices())->processPaidInvoice($invoiceId));
+                $invoices = new Invoices();
+                ThinkDbBridge::transaction(static function () use ($invoiceId, $invoices): void {
+                    ThinkDbBridge::name('invoices')->where('id', $invoiceId)
+                        ->update(['status' => 'Paid', 'payment_status' => 'Paid', 'paid_time' => time()]);
+                    $invoices->recordPaidInvoiceDispatch($invoiceId);
+                });
+                $this->attempt(static fn () => $invoices->processPaidInvoice($invoiceId));
                 $url = ThinkDbBridge::name('invoices')->where('id', $invoiceId)->value('url') ?: '';
             } else {
                 $this->provision($order['create_after_payment'], $deferred);

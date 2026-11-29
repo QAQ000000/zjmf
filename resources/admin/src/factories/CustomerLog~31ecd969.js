@@ -151,12 +151,14 @@ export default {
   }
   function d(e) {
     return Object(a["a"])({
-      url: "delete_client/".concat(e)
+      url: "delete_client/".concat(e),
+      method: "delete"
     });
   }
   function p(e) {
     return Object(a["a"])({
-      url: "close_client/".concat(e)
+      url: "close_client/".concat(e),
+      method: "post"
     });
   }
   function h(e) {
@@ -168,7 +170,8 @@ export default {
   function f(e, t) {
     return Object(a["a"])({
       url: "close_client/".concat(e),
-      params: t
+      method: "post",
+      data: t
     });
   }
   function m(e) {
@@ -191,7 +194,8 @@ export default {
   }
   function g(e) {
     return Object(a["a"])({
-      url: "login_by_user/" + e
+      url: "login_by_user/" + e,
+      method: "post"
     });
   }
   function v(e) {
@@ -269,7 +273,8 @@ export default {
   function S(e) {
     return Object(a["a"])({
       url: "invoice/paid",
-      params: e
+      method: "post",
+      data: e
     });
   }
   function L(e) {

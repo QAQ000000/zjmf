@@ -340,12 +340,14 @@ export default {
   }
   function h() {
     return Object(e["a"])({
-      url: "logout"
+      url: "logout",
+      method: "post"
     });
   }
   function n() {
     return Object(e["a"])({
-      url: "common"
+      url: "common",
+      method: "post"
     });
   }
   function o() {

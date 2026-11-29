@@ -390,7 +390,8 @@ export default {
   function E(t) {
     return Object(r["a"])({
       url: "config_general/navgrouporder",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function F(t) {

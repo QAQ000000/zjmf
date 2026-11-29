@@ -253,7 +253,7 @@ $data['trans_id']   // 三方交易id
 $data['amount_in']  // 金额
 $data['currency']   // 货币
 
-check_pay($data)    // 调用系统函数进行验证及后续支付处理
+check_pay($data)    // 保存已验签的支付流水，提交成功后返回 true
 ```
 例：`IndexController.php`
 ```php
@@ -265,18 +265,19 @@ class IndexController extends Controller
 {
     public function notifyHandle()
     {
+        // 先使用支付通道 SDK 验证签名和支付状态，再从已验证的通知组装入账字段。
         $data['invoice_id'] = $_POST['invoice_id'];
         $data['payment'] = $_POST['payment'];
         $data['paid_time'] = $_POST['paid_time'];
         $data['trans_id'] = $_POST['trans_id'];
         $data['amount_in'] = $_POST['total_fee'];
         $data['currency'] = $_POST['currency'];
-        check_pay($data);
+        return check_pay($data) === true ? 'success' : 'fail';
     }
 }
 ```
 #### 回调账单处理
-支付回调之后账单处理如下,注意需要引入use app\home\controller\OrderController;
+确认通知签名和支付状态后，使用 `app\home\controller\OrderController` 入账。仅当入账返回 `true` 时按通道协议确认成功，失败时返回通道要求的失败回执以便重试。使用 XML 等格式的通道按对应协议编码结果。
 ```
 $data = array(
     'invoice_id'=>$order_id,  // 订单号(账单ID)
@@ -287,7 +288,7 @@ $data = array(
     'paid_time'=>date('Y-m-d H:i:s'),    // 支付时间
 );
 $Order = new OrderController();
-$Order->orderPayHandle($data);
+return $Order->orderPayHandle($data) === true ? 'success' : 'fail';
 ```
 #### 支付图片地址(两种放置方式)
 系统先读取方式一,若方式一图片不存在,则读取方式二;若都没有,会显示系统默认图标

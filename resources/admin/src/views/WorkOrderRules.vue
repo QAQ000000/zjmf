@@ -70,7 +70,8 @@ export default function (t, e, r) {
     c = r("a27e");
   function s() {
     return Object(c["a"])({
-      url: "list_ticket_deliver"
+      url: "list_ticket_deliver",
+      method: "post"
     });
   }
   function u(t) {

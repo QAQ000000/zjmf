@@ -89,7 +89,8 @@ export default function (e, t, a) {
   function d(e) {
     return Object(i["a"])({
       url: "downloads/userfile",
-      params: e
+      method: "delete",
+      data: e
     });
   }
   var m = {

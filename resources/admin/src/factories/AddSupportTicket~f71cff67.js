@@ -138,7 +138,8 @@ export default {
   }
   function _(t) {
     return Object(n["a"])({
-      url: "list_ticket/" + t
+      url: "list_ticket/" + t,
+      method: "post"
     });
   }
   function b(t) {
@@ -251,13 +252,15 @@ export default {
   function i(t) {
     return Object(n["a"])({
       url: "order/check",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function u(t) {
     return Object(n["a"])({
       url: "order/cancel",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function c(t) {

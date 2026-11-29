@@ -33,6 +33,7 @@ class CronScheduleRecoveryTest extends TestCase
             $table->integer('bill_generation_date');
         });
         $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
+        (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
     }
 
     public function test_daily_cron_recovers_the_same_day_and_uses_a_local_date_instead_of_a_24_hour_wait(): void

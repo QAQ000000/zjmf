@@ -59,7 +59,7 @@ class DcimAdminBoundaryTest extends TestCase
             63 => ['status' => 200, 'http_code' => 200, 'data' => ['token' => 'fixture-agent-token']],
         ]);
 
-        $this->getJson('/admin/dcimcloud/server/status')->assertOk()->assertJsonPath('status', 200)
+        $this->postJson('/admin/dcimcloud/server/status')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('action', 'refreshAllServerStatus')
             ->assertJsonPath('data', [
                 ['id' => 61, 'status' => 1, 'msg' => '成功'],

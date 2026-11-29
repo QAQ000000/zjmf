@@ -56,7 +56,8 @@ export default {
   }
   function s(t) {
     return Object(a["a"])({
-      url: "delete_servers/".concat(t)
+      url: "delete_servers/".concat(t),
+      method: "delete"
     });
   }
   function i() {
@@ -85,7 +86,8 @@ export default {
   }
   function u(t) {
     return Object(a["a"])({
-      url: "delete_server_groups/".concat(t)
+      url: "delete_server_groups/".concat(t),
+      method: "delete"
     });
   }
   function d(t) {
@@ -116,7 +118,8 @@ export default {
   }
   function _(t) {
     return Object(a["a"])({
-      url: "server_test_link/".concat(t)
+      url: "server_test_link/".concat(t),
+      method: "post"
     });
   }
   function m(t, e) {

@@ -14,7 +14,9 @@ export default function (module, exports, requireModule) {
     s = requireModule("fa7d"),
     client = (requireModule("4328"), f.a.create({
       baseURL: apiBaseModule["a"],
-      timeout: 6e6
+      timeout: 6e6,
+      xsrfCookieName: "XSRF-TOKEN",
+      xsrfHeaderName: "X-XSRF-TOKEN"
     }));
   client.defaults.withCredentials = !0;
   var m = function (e) {
@@ -34,7 +36,7 @@ export default function (module, exports, requireModule) {
         return regeneratorRuntime.wrap(function (e) {
           while (1) switch (e.prev = e.next) {
             case 0:
-              if (!Object(s["d"])(t.data)) if ("object" === Object(c["a"])(t.data) || -1 == t.data.indexOf("&")) {
+              if (!(t.data instanceof FormData) && !Object(s["d"])(t.data)) if ("object" === Object(c["a"])(t.data) || -1 == t.data.indexOf("&")) {
                 for (d in n = JSON.stringify(t.data), o = JSON.parse(n), o) Object(s["d"])(o[d]) || 13 === o[d].toString().length && o[d] % 1e3 === 0 && (o[d] /= 1e3);
                 t.data = o;
               } else a = t.data.split("&"), r = "", a.forEach(function (e) {
@@ -63,6 +65,11 @@ export default function (module, exports, requireModule) {
       return regeneratorRuntime.wrap(function (e) {
         while (1) switch (e.prev = e.next) {
           case 0:
+            const requestBase = new URL(t.baseURL || ".", document.baseURI);
+            if (new URL(t.url, requestBase).origin !== window.location.origin) {
+              t.withCredentials = false;
+              t.xsrfCookieName = null;
+            }
             return n = m(t, !0), "/admin/zjmf_finance_api/upstreamhost" != t.url && -1 == t.url.indexOf("admin/options/edit_config/") && b(n, !0), t.cancelToken = new g(function (e) {
               pendingRequests[n] = e, storeModule["a"].commit("pushToken", {
                 cancelToken: e

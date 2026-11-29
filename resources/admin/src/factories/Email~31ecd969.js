@@ -128,7 +128,8 @@ export default {
   function o(t, e) {
     return Object(a["a"])({
       url: "config_message/delete_template",
-      params: {
+      method: "delete",
+      data: {
         ids: t,
         type: e
       }
@@ -190,7 +191,8 @@ export default {
   function b(t) {
     return Object(a["a"])({
       url: "config_message/update_tem_status",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function _(t, e) {

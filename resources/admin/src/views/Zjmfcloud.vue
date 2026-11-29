@@ -191,7 +191,8 @@ export default function (e, t, a) {
   }
   function u(e) {
     return Object(l["a"])({
-      url: "dcimcloud/server/".concat(e, "/status")
+      url: "dcimcloud/server/".concat(e, "/status"),
+      method: "post"
     });
   }
   var m = {

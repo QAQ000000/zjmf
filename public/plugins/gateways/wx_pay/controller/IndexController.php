@@ -69,37 +69,33 @@ class IndexController extends Controller
      */
     public function notifyHandle()
     {
-        $isSuccess = true;
         $class = new WxPayPlugin();
-        $config = $class->config();
-		try{
-			$client = new PaymentService($config);
-			$result = $client->notify();
-
-            $invoice_id = substr($result['out_trade_no'], 8);
-            $data = array(
-                'invoice_id' => $invoice_id,
+        $client = app(PaymentService::class, ['config' => $class->config()]);
+        try {
+            $result = $client->notify();
+            $invoiceId = substr($result['out_trade_no'], 8);
+            $data = [
+                'invoice_id' => $invoiceId,
                 'trans_id' => $result['transaction_id'],
                 'currency' => $result['fee_type'] ?? 'CNY',
                 'payment' => $class->info['name'],
-                'amount_in' => $result['total_fee']/100,
+                'amount_in' => $result['total_fee'] / 100,
                 'paid_time' => $result['time_end'],
-            );
+            ];
+            $booked = (new OrderController())->orderPayHandle($data) === true;
+        } catch (\Throwable $e) {
+            report($e);
+            $booked = false;
+        }
 
-            $Order = new OrderController();
-            $Order->orderPayHandle($data);
-
-            if(cache('wxjspay_'.$invoice_id)){
-                cache('wxjspay_'.$invoice_id, null);
+        if ($booked) {
+            try {
+                cache()->forget('wxjspay_'.$invoiceId);
+            } catch (\Throwable $e) {
+                report($e);
             }
-
-		}catch(Exception $e){
-			$isSuccess = false;
-			$errmsg = $e->getMessage();
-		}
-
-		$client->replyNotify($isSuccess, $errmsg);
-        exit;
+        }
+        $client->replyNotify($booked, $booked ? '' : 'PAYMENT_NOT_RECORDED');
     }
 
     /**

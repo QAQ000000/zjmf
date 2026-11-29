@@ -39,6 +39,8 @@ class InvoiceBalance
                 ]);
             }
 
+            (new Invoices())->recordPaidInvoiceDispatch($invoice['id']);
+
             return true;
         });
     }

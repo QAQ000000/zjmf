@@ -72,7 +72,7 @@ class AdminPermissionRuleDiscoveryTest extends TestCase
         DB::enableQueryLog();
         try {
             $response = $this->withSession(['ADMIN_ID' => 1])
-                ->getJson('/admin/email_template/send_email')
+                ->postJson('/admin/email_template/send_email')
                 ->assertOk()->assertJsonPath('status', 200);
             $actions = array_column($response->json('data'), 'action');
             $this->assertContains('sendEmail', $actions);
@@ -83,7 +83,7 @@ class AdminPermissionRuleDiscoveryTest extends TestCase
             $this->assertGreaterThan(count($existing), count($firstScan));
             $this->assertSame($existing, array_slice($firstScan, 0, count($existing)));
 
-            $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/email_template/send_email')
+            $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/email_template/send_email')
                 ->assertOk()->assertJsonPath('status', 200);
             $secondScan = DB::table('auth_rule')->orderBy('id')->get()
                 ->map(fn ($row) => (array) $row)->all();

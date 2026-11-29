@@ -63,6 +63,7 @@ namespace Tests\Feature {
             OptionalOsOrderEffects::$dispatchTransactionLevel = null;
             Queue::fake();
             $this->createTables();
+            (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
             DB::table('user')->insert(['id' => 1]);
             session(['ADMIN_ID' => 1]);
             DB::table('clients')->insert(['id' => 7, 'currency' => 1, 'credit' => 0, 'groupid' => 0]);
@@ -353,7 +354,7 @@ namespace Tests\Feature {
             $this->assertSame([
                 ['url' => 'async_create', 'data' => ['hid' => 1, 'is_admin' => true]],
             ], OptionalOsOrderEffects::$requests);
-            Queue::assertPushed(\App\Jobs\LegacyThinkJob::class, 1);
+            Queue::assertPushed(\App\Jobs\InvoicePaidJob::class, 1);
         }
 
         public static function balanceOrders(): array
@@ -382,7 +383,7 @@ namespace Tests\Feature {
             $this->assertEquals($invoice->id, $credit->relid);
             $this->assertEquals($remaining, DB::table('clients')->where('id', 7)->value('credit'));
             if ($status === 'Paid') {
-                Queue::assertPushed(\App\Jobs\LegacyThinkJob::class, 1);
+                Queue::assertPushed(\App\Jobs\InvoicePaidJob::class, 1);
             } else {
                 Queue::assertNothingPushed();
             }
@@ -449,7 +450,7 @@ namespace Tests\Feature {
             $this->assertSame(2, DB::table('host')->count());
             $id = $created['data']['orderid'];
             $invoiceId = DB::table('orders')->find($id)->invoiceid;
-            $this->app->instance('request', Request::create('/admin/order/cancel', 'GET', ['ids' => $id]));
+            $this->app->instance('request', Request::create('/admin/order/cancel', 'POST', ['ids' => $id]));
 
             $this->assertSame(200, $this->controller->cancel()->getData(true)['status']);
             $this->assertSame(3, DB::table('products')->find(11)->qty);
@@ -517,7 +518,7 @@ namespace Tests\Feature {
             $this->assertSame('Pending', DB::table('host')->sole()->domainstatus);
             $this->assertSame(1, DB::table('products')->find(11)->qty);
 
-            $this->app->instance('request', Request::create('/admin/order/cancel', 'GET', ['ids' => $orderId]));
+            $this->app->instance('request', Request::create('/admin/order/cancel', 'POST', ['ids' => $orderId]));
             $this->assertSame(200, $this->controller->cancel()->getData(true)['status']);
             $this->assertSame('Cancelled', DB::table('host')->sole()->domainstatus);
             $this->assertSame('Cancelled', DB::table('invoices')->sole()->status);

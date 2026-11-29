@@ -874,6 +874,7 @@
     $('#toVoidSub').on('click',function(){
       $.ajax({
         url: '/contract/cancel/'+ contract_cancel_id,
+        type: 'post',
         success: function (res) {
             if (res.status != 200) {
               toastr.error(res.msg);

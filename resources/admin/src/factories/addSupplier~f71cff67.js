@@ -52,7 +52,8 @@ export default {
   }
   function m(a) {
     return Object(r["a"])({
-      url: "zjmf_finance_api/".concat(a, "/status")
+      url: "zjmf_finance_api/".concat(a, "/status"),
+      method: "post"
     });
   }
   function c(a) {

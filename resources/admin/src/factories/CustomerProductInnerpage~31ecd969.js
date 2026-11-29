@@ -112,7 +112,8 @@ export default {
   function o(t, n) {
     return Object(r["a"])({
       url: "config_message/delete_template",
-      params: {
+      method: "delete",
+      data: {
         ids: t,
         type: n
       }
@@ -174,7 +175,8 @@ export default {
   function p(t) {
     return Object(r["a"])({
       url: "config_message/update_tem_status",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function g(t, n) {
@@ -552,13 +554,15 @@ export default {
   function i(t) {
     return Object(r["a"])({
       url: "order/check",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function o(t) {
     return Object(r["a"])({
       url: "order/cancel",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function a(t) {
@@ -960,12 +964,14 @@ export default {
   }
   function m(t) {
     return Object(r["a"])({
-      url: "delete_client/".concat(t)
+      url: "delete_client/".concat(t),
+      method: "delete"
     });
   }
   function s(t) {
     return Object(r["a"])({
-      url: "close_client/".concat(t)
+      url: "close_client/".concat(t),
+      method: "post"
     });
   }
   function l(t) {
@@ -977,7 +983,8 @@ export default {
   function b(t, n) {
     return Object(r["a"])({
       url: "close_client/".concat(t),
-      params: n
+      method: "post",
+      data: n
     });
   }
   function f(t) {
@@ -1000,7 +1007,8 @@ export default {
   }
   function j(t) {
     return Object(r["a"])({
-      url: "login_by_user/" + t
+      url: "login_by_user/" + t,
+      method: "post"
     });
   }
   function O(t) {
@@ -1078,7 +1086,8 @@ export default {
   function Q(t) {
     return Object(r["a"])({
       url: "invoice/paid",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function Y(t) {

@@ -18,8 +18,8 @@ export default {
   function i(t) {
     return Object(n["a"])({
       url: "news/addCustomParam",
-      method: "get",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function s(t) {
@@ -39,15 +39,15 @@ export default {
   function r(t) {
     return Object(n["a"])({
       url: "news/updateCustomParam",
-      method: "get",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function o(t) {
     return Object(n["a"])({
       url: "news/delCustomParam",
-      method: "get",
-      params: t
+      method: "delete",
+      data: t
     });
   }
 },

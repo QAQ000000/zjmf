@@ -22,7 +22,7 @@ async function changeLanguage(page, language, name, file) {
     await page.getByRole('row').filter({hasText: '2025-01'}).waitFor();
 }
 
-async function exercise({site, pageFor, stylesheet}) {
+async function exercise({site, pageFor, stylesheet, frozen}) {
     const config = await pageFor('config', false);
     await config.goto(site.url + '?fixture-config=1#/login');
     await config.locator('.log_form').waitFor();
@@ -58,7 +58,7 @@ async function exercise({site, pageFor, stylesheet}) {
     const sessionCalls = site.calls.filter(call => call.flow === 'operator');
     assert.deepEqual(sessionCalls.filter(call => call.endpoint === 'GET system/systemAuthRuleLanguage')
         .map(call => call.query.languagesys), ['US', 'HK', 'CN']);
-    assert.equal(sessionCalls.filter(call => call.endpoint === 'GET logout').length, 1);
+    assert.equal(sessionCalls.filter(call => call.endpoint === (frozen ? 'GET logout' : 'POST logout')).length, 1);
     await operator.close();
 
     const limited = await pageFor('restricted', false, {enforceSession: true});

@@ -134,17 +134,20 @@ export default {
   }
   function u(e) {
     return Object(a["a"])({
-      url: "options/delete_sub_options/" + e
+      url: "options/delete_sub_options/" + e,
+      method: "delete"
     });
   }
   function c(e) {
     return Object(a["a"])({
-      url: "options/delete_options/" + e
+      url: "options/delete_options/" + e,
+      method: "delete"
     });
   }
   function p(e) {
     return Object(a["a"])({
-      url: "options/delete_groups/" + e
+      url: "options/delete_groups/" + e,
+      method: "delete"
     });
   }
   function y() {
@@ -577,7 +580,8 @@ export default {
   function l(e) {
     return Object(a["a"])({
       url: "del_product_group",
-      params: {
+      method: "delete",
+      data: {
         id: e
       }
     });
@@ -585,7 +589,8 @@ export default {
   function s(e) {
     return Object(a["a"])({
       url: "del_product",
-      params: {
+      method: "delete",
+      data: {
         id: e
       }
     });
@@ -712,7 +717,8 @@ export default {
   function w(e) {
     return Object(a["a"])({
       url: "del_product_first_group",
-      params: e
+      method: "delete",
+      data: e
     });
   }
   function D(e) {

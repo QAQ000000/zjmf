@@ -91,7 +91,7 @@
 	function delMsg() {
 		const ids = getCheckbox()
 		$.ajax({
-			type: "get",
+			type: "post",
 			url: '' + '/delete_messgage',
 			data: {
 				ids
@@ -111,7 +111,7 @@
 	function readMsg() {
 		const ids = getCheckbox()
 		$.ajax({
-			type: "get",
+			type: "post",
 			url: '' + '/read_messgage',
 			data: {
 				ids
@@ -130,7 +130,7 @@
 	// 全部已读
 	function allRead() {
 		$.ajax({
-			type: "get",
+			type: "post",
 			url: '' + '/read_messgage',
 			data: {
 				type: 0
@@ -149,7 +149,7 @@
 	// 全部删除
 	function allDel() {
 		$.ajax({
-			type: "get",
+			type: "post",
 			url: '' + '/delete_messgage',
 			data: {
 				type: 0

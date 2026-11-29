@@ -240,6 +240,7 @@ class InstallAndUpgradePolicyTest extends TestCase
                 ['setting' => 'allow_login_admin_captcha', 'value' => '1'],
                 ['setting' => 'captcha_length', 'value' => '4'],
             ]);
+            $this->app->instance('env', 'local');
             $captcha = $this->get('/admin/verify?name=allow_login_admin_captcha')
                 ->assertOk()->assertHeader('Content-Type', 'image/png');
             $sessionName = config('session.cookie');
@@ -249,8 +250,11 @@ class InstallAndUpgradePolicyTest extends TestCase
             $this->assertDatabaseHas('sessions', ['id' => $sessionId]);
 
             $payload = ['username' => 'installer-admin', 'password' => 'SyntheticInstall123!', 'captcha' => $captchaCode];
-            $this->postJson('/admin/login', $payload)->assertOk()->assertJsonPath('status', 400);
-            $login = $this->withCredentials()->withCookie($sessionName, $sessionId)->postJson('/admin/login', $payload)
+            $this->postJson('/admin/login', $payload)->assertStatus(419);
+            $token = $captcha->getCookie('XSRF-TOKEN', decrypt: false)->getValue();
+            $login = $this->withCredentials()->withCookie($sessionName, $sessionId)->postJson('/admin/login', $payload, [
+                'X-XSRF-TOKEN' => $token,
+            ])
                 ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.user.user_login', 'installer-admin');
             $loginSessionId = $login->getCookie($sessionName)->getValue();
             $this->assertDatabaseHas('sessions', ['id' => $loginSessionId]);

@@ -85,6 +85,7 @@ const fixtures = {
     'POST get_total': orderTotal,
     'POST order/create': () => ({status: 400, msg: orderMessage}),
     'GET add_ticket_page': () => ok({client: [client], department: [department], user: {signature: ''}}),
+    'POST upload_file': () => ok({savename: 'fixture-upload.txt'}),
     'POST add_ticket': () => ({status: 400, msg: ticketMessage}),
 };
 
@@ -186,10 +187,22 @@ async function loadTicketEditor(page, site, language) {
     return {editor, assets};
 }
 
-async function createTicket(site, pageFor, stylesheet) {
+async function createTicket(site, pageFor, stylesheet, frozen) {
     const firstCall = site.calls.length;
     const page = await pageFor('ticket-editor', true);
     const {editor, assets} = await loadTicketEditor(page, site, 'langs/zh_CN.js');
+    if (!frozen) {
+        const upload = page.waitForRequest(request => new URL(request.url()).pathname === '/admin/upload_file');
+        const response = page.waitForResponse(response => new URL(response.url()).pathname === '/admin/upload_file');
+        await page.locator('input[type="file"]').first().setInputFiles({
+            name: 'csrf-fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('Browser attachment fixture'),
+        });
+        assert.equal((await upload).headers()['x-xsrf-token'], 'fixture-xsrf');
+        assert.equal((await response).status(), 200);
+        // Keep the ticket submission payload comparable with the frozen browser.
+        await page.reload();
+        await page.frameLocator('iframe[id$="_ifr"]').locator('body[contenteditable="true"]').waitFor();
+    }
     await chooseCustomer(page);
     await expectValue(page.getByPlaceholder('请选择部门', {exact: true}), department.name);
     await page.getByPlaceholder('请输入工单标题', {exact: true}).fill(ticketTitle);
@@ -217,11 +230,11 @@ async function createTicket(site, pageFor, stylesheet) {
     return {method: endpoint, body, assets, traditionalAssets, style};
 }
 
-async function exercise({site, pageFor, stylesheet}) {
+async function exercise({site, pageFor, stylesheet, frozen}) {
     return {
         product: await editProduct(site, pageFor, stylesheet),
         order: await addOrder(site, pageFor, stylesheet),
-        ticket: await createTicket(site, pageFor, stylesheet),
+        ticket: await createTicket(site, pageFor, stylesheet, frozen),
     };
 }
 

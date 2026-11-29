@@ -560,6 +560,7 @@ class PayController extends CommonController
 		if (!$fromTemplate) {
 			hook("invoice_paid", ["invoice_id" => $invoiceid]);
 		}
+		$invoice_logic = new \app\common\logic\Invoices();
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			$payable = ThinkDbBridge::name("invoices")->where("id", $invoiceid);
@@ -608,6 +609,7 @@ class PayController extends CommonController
 					throw new \Exception("剩余信用额不足");
 				}
 			}
+			$invoice_logic->recordPaidInvoiceDispatch($invoiceid);
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();
@@ -616,7 +618,6 @@ class PayController extends CommonController
 		if ($fromTemplate) {
 			hook("invoice_paid", ["invoice_id" => $invoiceid]);
 		}
-		$invoice_logic = new \app\common\logic\Invoices();
 		$invoice_logic->processPaidInvoice($invoiceid);
 		$result["status"] = 1001;
 		$result["msg"] = "支付完成";

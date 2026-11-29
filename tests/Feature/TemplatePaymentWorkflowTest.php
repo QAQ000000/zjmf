@@ -31,6 +31,7 @@ class TemplatePaymentWorkflowTest extends TestCase
         config(['app.key' => 'base64:'.base64_encode(str_repeat('z', 32))]);
         Queue::fake();
         $this->createTables();
+        (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
         DB::table('clients')->insert([
             ['id' => 7, 'credit' => 25],
             ['id' => 8, 'credit' => 10],

@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\RunMapController;
 use App\Jobs\InvoicePaidJob;
 use App\Services\Logic\Host;
+use App\Services\Logic\Invoices;
 use App\Services\Logic\Upgrade;
 use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use RuntimeException;
@@ -34,6 +37,178 @@ class PaidInvoiceFulfillmentTest extends TestCase
         $dispatcher->shouldReceive('hook')->andReturn([]);
         $this->app->instance(PluginManager::class, $dispatcher);
         $this->app->instance(RunMapController::class, (new \ReflectionClass(RunMapController::class))->newInstanceWithoutConstructor());
+    }
+
+    public function test_paid_invoice_producer_retries_the_real_worker_and_posts_credit_once(): void
+    {
+        $this->useDatabaseQueue();
+        $this->denyRechargeLedgerWrites();
+
+        $this->assertTrue((new Invoices())->processPaidInvoice(71, false));
+        $job = DB::table('laravel_jobs')->sole();
+        $this->assertSame('billing', $job->queue);
+        $this->assertSame(InvoicePaidJob::class, json_decode($job->payload, true)['displayName']);
+
+        $this->workInvoiceQueue();
+        $retry = DB::table('laravel_jobs')->sole();
+        $this->assertSame(1, $retry->attempts);
+        $this->assertSame($job->payload, $retry->payload);
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertDatabaseCount('credit', 0);
+
+        DB::unprepared('DROP TRIGGER deny_recharge_ledger');
+        $this->workInvoiceQueue();
+        $this->assertDatabaseCount('laravel_jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 15.25]);
+        $this->assertDatabaseCount('credit', 1);
+
+        $this->assertTrue((new Invoices())->processPaidInvoice(71, false));
+        $this->assertDatabaseCount('laravel_jobs', 0);
+    }
+
+    public function test_worker_reaches_failed_jobs_with_the_original_legacy_invoice_payload(): void
+    {
+        $this->useDatabaseQueue();
+        $this->denyRechargeLedgerWrites();
+
+        \app\queue\job\InvoicePaid::push(['invoiceid' => 71, 'email' => false]);
+        $original = DB::table('laravel_jobs')->sole();
+
+        $this->workInvoiceQueue();
+        $this->assertSame($original->payload, DB::table('laravel_jobs')->sole()->payload);
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->workInvoiceQueue();
+        $this->workInvoiceQueue();
+
+        $failed = DB::table('failed_jobs')->sole();
+        $this->assertSame($original->payload, $failed->payload);
+        $this->assertStringContainsString('synthetic recharge ledger failure', $failed->exception);
+        $this->assertDatabaseCount('laravel_jobs', 0);
+        $this->assertDatabaseCount('credit', 0);
+    }
+
+    public function test_exhausted_native_attempts_enter_failed_jobs_and_can_be_retried(): void
+    {
+        $this->useDatabaseQueue();
+        $this->denyRechargeLedgerWrites();
+
+        $this->assertTrue((new Invoices())->processPaidInvoice(71, false));
+        $original = DB::table('laravel_jobs')->sole();
+        $this->workInvoiceQueue();
+        $this->workInvoiceQueue();
+        $this->workInvoiceQueue();
+
+        $failed = DB::table('failed_jobs')->sole();
+        $this->assertSame($original->payload, $failed->payload);
+        $this->assertSame('billing', $failed->queue);
+        $this->assertStringContainsString('synthetic recharge ledger failure', $failed->exception);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'failed']);
+        $this->assertDatabaseCount('laravel_jobs', 0);
+        $this->assertDatabaseCount('credit', 0);
+
+        DB::unprepared('DROP TRIGGER deny_recharge_ledger');
+        $this->artisan('queue:retry', ['id' => [$failed->uuid]])->assertSuccessful();
+        $this->workInvoiceQueue();
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'completed']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 15.25]);
+        $this->assertDatabaseCount('credit', 1);
+    }
+
+    public function test_failed_initial_publication_is_durable_and_the_recovery_command_resumes_it(): void
+    {
+        $this->useDatabaseQueue();
+        Schema::drop('laravel_jobs');
+
+        $this->assertTrue((new Invoices())->processPaidInvoice(71, false));
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'pending']);
+        $this->assertDatabaseCount('credit', 0);
+
+        (require base_path('database/migrations/2026_11_28_000002_create_laravel_jobs_table.php'))->up();
+        $this->travel(61)->seconds();
+        $this->artisan('zjmf:dispatch-paid-invoices')->assertSuccessful();
+        $this->artisan('zjmf:dispatch-paid-invoices')->assertSuccessful();
+        $this->assertDatabaseCount('laravel_jobs', 1);
+        $this->workInvoiceQueue();
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'completed']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 15.25]);
+        $this->assertDatabaseCount('credit', 1);
+    }
+
+    public function test_recovery_ignores_a_stale_job_when_the_original_publish_result_was_unknown(): void
+    {
+        $this->useDatabaseQueue();
+        $publications = 0;
+        Event::listen(JobQueued::class, static function () use (&$publications): void {
+            if (++$publications === 1) {
+                throw new RuntimeException('synthetic queue acknowledgement failure');
+            }
+        });
+
+        $this->assertTrue((new Invoices())->processPaidInvoice(71, false));
+        $this->assertDatabaseCount('laravel_jobs', 1);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'pending']);
+
+        $this->travel(61)->seconds();
+        $this->artisan('zjmf:dispatch-paid-invoices', ['invoice' => 71])->assertSuccessful();
+        $this->assertDatabaseCount('laravel_jobs', 2);
+        $this->workInvoiceQueue();
+        $this->assertDatabaseCount('credit', 0);
+        $this->workInvoiceQueue();
+        $this->assertDatabaseCount('credit', 1);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'completed']);
+    }
+
+    public function test_paid_invoice_does_not_publish_until_the_outermost_transaction_commits(): void
+    {
+        $this->useDatabaseQueue();
+        $invoices = new Invoices();
+        DB::beginTransaction();
+        $this->assertTrue($invoices->processPaidInvoice(71, false));
+        $this->assertDatabaseCount('laravel_jobs', 0);
+        DB::rollBack();
+        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
+        $this->assertDatabaseCount('laravel_jobs', 0);
+
+        DB::beginTransaction();
+        DB::transaction(fn () => $this->assertTrue($invoices->processPaidInvoice(71, false)));
+        $this->assertDatabaseCount('laravel_jobs', 0);
+        DB::commit();
+        $this->assertDatabaseCount('laravel_jobs', 1);
+        $this->workInvoiceQueue();
+        $this->assertDatabaseCount('credit', 1);
+    }
+
+    private function useDatabaseQueue(): void
+    {
+        config([
+            'queue.default' => 'database',
+            'queue.connections.database.connection' => 'sqlite',
+            'queue.failed.database' => 'sqlite',
+        ]);
+        $this->app->forgetInstance('queue.failer');
+        foreach (['000001_create_failed_jobs_table', '000002_create_laravel_jobs_table'] as $migration) {
+            (require base_path("database/migrations/2026_11_28_{$migration}.php"))->up();
+        }
+        (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
+        DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+        DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'type' => 'recharge', 'amount' => '5.25']);
+    }
+
+    private function denyRechargeLedgerWrites(): void
+    {
+        DB::unprepared("CREATE TRIGGER deny_recharge_ledger BEFORE INSERT ON credit BEGIN SELECT RAISE(ABORT, 'synthetic recharge ledger failure'); END");
+    }
+
+    private function workInvoiceQueue(): void
+    {
+        $this->travel(11)->seconds();
+        $this->artisan('queue:work', [
+            'connection' => 'database', '--queue' => 'billing,default', '--once' => true,
+            '--tries' => 3, '--sleep' => 0, '--timeout' => 30, '--force' => true,
+        ])->assertSuccessful();
     }
 
     public function test_recharge_retries_after_a_later_failure_without_duplicating_any_identical_item(): void
@@ -378,6 +553,7 @@ class PaidInvoiceFulfillmentTest extends TestCase
             $table->id();
             $table->integer('uid');
             $table->string('status');
+            $table->unsignedInteger('paid_time')->default(0);
             $table->string('invoice_num')->default('');
             $table->string('notes')->default('');
             $table->integer('is_delete')->default(0);

@@ -123,7 +123,7 @@
            {if $userInfo}
            <li class=""><a href="{$setting.web_url}/clients.html#/user-center">控制台</a></li>
             <li class="register">
-              <a href="{$setting.web_url}/logout">退出账户</a>
+              <form action="/logout" method="post"><button class="btn btn-link" type="submit">退出账户</button></form>
             </li>
            {else}
             <li class=""><a href="{$setting.web_url}/login">{$Lang.login}</a></li>

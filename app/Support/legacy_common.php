@@ -6349,11 +6349,11 @@ function emailSmtpInstall()
 }
 function getDomain()
 {
-	return request()->queue_domain ?? request()->domain();
+	return request()->attributes->get("queue_domain") ?? request()->queue_domain ?? request()->domain();
 }
 function getRootUrl()
 {
-	return request()->queue_rootUrl ?? request()->rootUrl();
+	return request()->attributes->get("queue_rootUrl") ?? request()->queue_rootUrl ?? request()->rootUrl();
 }
 function zjmf_private_encrypt($originalData, $private_key)
 {

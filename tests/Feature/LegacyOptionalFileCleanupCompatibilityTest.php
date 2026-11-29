@@ -68,7 +68,7 @@ class LegacyOptionalFileCleanupCompatibilityTest extends TestCase
             file_put_contents(config('servers').$filename, 'Old server icon');
         }
 
-        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/delete_servers/71')
+        $this->withSession(['ADMIN_ID' => 1])->deleteJson('/admin/delete_servers/71')
             ->assertOk()->assertJsonPath('status', 200);
 
         $this->assertSame(0, DB::table('servers')->count());
@@ -138,7 +138,7 @@ class LegacyOptionalFileCleanupCompatibilityTest extends TestCase
             file_put_contents($this->directory.'/old-email-path/'.$name, 'Unrelated legacy directory');
         }
 
-        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/email_template/delete_template/81')
+        $this->withSession(['ADMIN_ID' => 1])->deleteJson('/admin/email_template/delete_template/81')
             ->assertOk()->assertJsonPath('status', 200);
 
         $this->assertSame(0, DB::table('email_templates')->count());
@@ -154,8 +154,8 @@ class LegacyOptionalFileCleanupCompatibilityTest extends TestCase
     {
         $this->insertServer('');
         DB::table('email_templates')->insert(['id' => 81, 'custom' => 1, 'attachments' => '']);
-        $this->getJson('/admin/delete_servers/71?admin_id=1')->assertOk()->assertJsonPath('status', 405);
-        $this->getJson('/admin/email_template/delete_template/81?admin_id=1')->assertOk()->assertJsonPath('status', 405);
+        $this->deleteJson('/admin/delete_servers/71?admin_id=1')->assertOk()->assertJsonPath('status', 405);
+        $this->deleteJson('/admin/email_template/delete_template/81?admin_id=1')->assertOk()->assertJsonPath('status', 405);
         $this->postJson('/admin/edit_servers_post', $this->serverPayload()+['admin_id' => 1])->assertOk()->assertJsonPath('status', 405);
         $this->assertSame(1, DB::table('servers')->count());
         $this->assertSame(1, DB::table('email_templates')->count());

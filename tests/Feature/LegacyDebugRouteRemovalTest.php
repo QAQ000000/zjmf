@@ -27,7 +27,9 @@ class LegacyDebugRouteRemovalTest extends TestCase
         $router = $this->app['router'];
         $routes = $router->getRoutes();
         $admin = trim(config('zjmf.admin_prefix', 'admin'), '/');
-        $paths = ['demots', 'cart/shop', $admin.'/test', $admin.'/testview', $admin.'/test2'];
+        $clientPaths = ['demots', 'cart/shop'];
+        $adminPaths = [$admin.'/test', $admin.'/testview', $admin.'/test2'];
+        $paths = [...$clientPaths, ...$adminPaths];
 
         $registeredPaths = [];
         foreach ($routes as $route) {
@@ -50,15 +52,19 @@ class LegacyDebugRouteRemovalTest extends TestCase
         });
         // Exercise HTTP dispatch without running the catch-all template renderer.
         $view = Mockery::mock(ViewController::class);
-        $view->shouldReceive('index')->times(count($paths))->andReturn(response('website view'));
+        $view->shouldReceive('index')->times(count($clientPaths))->andReturn(response('website view'));
         $this->app->instance(ViewController::class, $view);
 
-        foreach ($paths as $path) {
+        foreach ($clientPaths as $path) {
             $route = $routes->match(Request::create('/'.$path, 'GET'));
             $this->assertSame(ViewController::class.'@index', $route->getActionName());
             $this->assertSame(explode('/', $path)[0], $route->parameter('html'));
             $this->get('/'.$path)->assertOk()->assertSeeText('website view');
             $this->post('/'.$path)->assertStatus(405);
+        }
+        foreach ($adminPaths as $path) {
+            $this->getJson('/'.$path)->assertNotFound();
+            $this->postJson('/'.$path)->assertNotFound();
         }
     }
 }

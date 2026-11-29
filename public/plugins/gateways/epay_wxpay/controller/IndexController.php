@@ -20,9 +20,7 @@ class IndexController extends Controller
 		$epayNotify = new EpayCore($config);
 		$verify_result = $epayNotify->verifyNotify();
 		if($verify_result){
-			if ($_GET['trade_status'] == 'TRADE_SUCCESS'){
-				echo "success";
-
+			if (($_GET['trade_status'] ?? '') === 'TRADE_SUCCESS'){
 				$data = array(
 					'invoice_id' =>  $_GET['out_trade_no'],
 					'trans_id' => $_GET['trade_no'],
@@ -33,12 +31,10 @@ class IndexController extends Controller
 				 );
 
 				 $Order = new OrderController();
-				 $Order->orderPayHandle($data);
-
-				 return;
+				 return $Order->orderPayHandle($data) === true ? 'success' : 'fail';
 			}
 		}
-		echo "fail";
+		return 'fail';
     }
 
     /**
@@ -51,7 +47,7 @@ class IndexController extends Controller
 		$epayNotify = new EpayCore($config);
 		$verify_result = $epayNotify->verifyReturn();
 		if($verify_result){
-			if ($_GET['trade_status'] == 'TRADE_SUCCESS'){
+			if (($_GET['trade_status'] ?? '') === 'TRADE_SUCCESS'){
 				$data = array(
 					'invoice_id' =>  $_GET['out_trade_no'],
 					'trans_id' => $_GET['trade_no'],
@@ -62,9 +58,7 @@ class IndexController extends Controller
 				 );
 
 				 $Order = new OrderController();
-				 $Order->orderPayHandle($data);
-
-				 return redirect(config('return_url'));
+				 return $Order->orderPayHandle($data) === true ? redirect(config('return_url')) : 'fail';
 			}
 		}else{
 			return '签名验证失败';

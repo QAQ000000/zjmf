@@ -139,7 +139,8 @@ export default {
   function p(t) {
     return Object(r["a"])({
       url: "upper/ipmi/status",
-      params: {
+      method: "post",
+      data: {
         id: t
       }
     });
@@ -227,7 +228,8 @@ export default {
   function k(t) {
     return Object(r["a"])({
       url: "upper/dcim_client/status",
-      params: {
+      method: "post",
+      data: {
         id: t
       }
     });

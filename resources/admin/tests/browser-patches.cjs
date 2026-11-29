@@ -177,7 +177,7 @@ async function vnc(page, site) {
     }
 }
 
-async function twiceConfirm(page, site) {
+async function twiceConfirm(page, site, _stylesheet, frozen) {
     const previousCalls = site.calls.length;
     await page.route(url => url.pathname === '/admin/common', async route => {
         const response = await route.fetch();
@@ -226,16 +226,16 @@ async function twiceConfirm(page, site) {
     ]);
     const codes = calls.filter(call => call.endpoint === 'POST second_verify_send').map(call => call.body);
     assert.deepEqual(codes.map(({action}) => action), ['second_verify_set']);
-    assert.ok(calls.filter(call => call.endpoint === 'GET common').length >= 3, 'the configuration refreshes after each save');
+    assert.ok(calls.filter(call => call.endpoint === (frozen ? 'GET common' : 'POST common')).length >= 3, 'the configuration refreshes after each save');
     return {saves, codes};
 }
 
-async function exercise({site, pageFor, stylesheet}) {
+async function exercise({site, pageFor, stylesheet, frozen}) {
     const result = {};
     for (const flow of [homePage, withdrawal, revenue, vnc, twiceConfirm]) {
         const page = await pageFor(flow.name, true);
         try {
-            result[flow.name] = await flow(page, site, stylesheet);
+            result[flow.name] = await flow(page, site, stylesheet, frozen);
         } finally {
             await page.close();
         }

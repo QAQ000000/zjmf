@@ -5,6 +5,7 @@ use App\Http\Middleware\ApiCheck;
 use App\Http\Middleware\AppCheck;
 use App\Http\Middleware\Check;
 use App\Http\Middleware\CrossDomain;
+use App\Http\Middleware\PreventBrowserRequestForgery;
 use App\Http\Middleware\UserCheck;
 use App\Server\CustomException;
 use App\Server\MaintainException;
@@ -27,6 +28,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
 
             Route::middleware(['api', 'cross.domain'])
                 ->group(function () {
+                    Route::post('zjmf_api_login', [App\Http\Controllers\Home\LoginController::class, 'zjmfApiLogin']);
                     Route::get('document', [App\Http\Controllers\OpenApi\DocumentController::class, 'index']);
                     Route::get('openapi/document', [App\Http\Controllers\OpenApi\DocumentController::class, 'index']);
 
@@ -40,10 +42,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Laravel 13 renamed VerifyCsrfToken -> PreventRequestForgery
-        // ZJMF SPA frontend & APIs use JWT/session auth without Blade CSRF tokens
-        $middleware->validateCsrfTokens(except: [
-            '*',
+        $middleware->web(replace: [
+            PreventRequestForgery::class => PreventBrowserRequestForgery::class,
         ]);
 
         // Preserve empty strings ("") like ThinkPHP 5.1 so NOT NULL columns don't receive NULL

@@ -162,7 +162,8 @@ export default {
   }
   function g(t) {
     return Object(r["a"])({
-      url: "list_ticket/" + t
+      url: "list_ticket/" + t,
+      method: "post"
     });
   }
   function b(t) {
@@ -273,13 +274,15 @@ export default {
   function i(t) {
     return Object(r["a"])({
       url: "order/check",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function o(t) {
     return Object(r["a"])({
       url: "order/cancel",
-      params: t
+      method: "post",
+      data: t
     });
   }
   function c(t) {

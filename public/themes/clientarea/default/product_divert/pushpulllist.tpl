@@ -139,7 +139,7 @@
                         <td>
                             {if $pro.push_pay_status == 'Unpaid'}
                                 <a href="javascript: payamount({$pro.push_invoice_id});" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {$Lang.payment}</a>
-                                <a href="/product_divert/pushrefuse?id={$pro.id}" class="text-primary mr-2"><i class="fas fa-check-circle"></i> 取消</a>
+                                <form class="d-inline" method="post" action="/product_divert/pushrefuse?id={$pro.id}"><button type="submit" class="btn btn-link p-0 text-primary mr-2"><i class="fas fa-check-circle"></i> 取消</button></form>
                             {elseif $pro.push_invoice_id > 0}
                                 <a href="/viewbilling?id={$pro.push_invoice_id}" class="text-success mr-2"><i class="fas fa-eye"></i> {$Lang.see}</a>
                             {/if}
@@ -150,11 +150,11 @@
                                     <a href="/product_divert/pullserver?id={$pro.id}" class="text-success mr-2"><i class="fas fa-eye"></i> 操作</a>
                                 {elseif $pro.pull_pay_status == 'Unpaid'}
                                     <a href="javascript: payamount({$pro.pull_invoice_id});" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {$Lang.payment}</a>
-                                    <a href="/product_divert/pullrefuse?id={$pro.id}" class="text-primary mr-2"><i class="fas fa-check-circle"></i> 拒绝</a>
+                                    <form class="d-inline" method="post" action="/product_divert/pullrefuse?id={$pro.id}"><button type="submit" class="btn btn-link p-0 text-primary mr-2"><i class="fas fa-check-circle"></i> 拒绝</button></form>
                                 {elseif $pro.pull_invoice_id > 0}
                                     <a href="/viewbilling?id={$pro.pull_invoice_id}" class="text-success mr-2"><i class="fas fa-eye"></i> {$Lang.see}</a>
                                     {if $pro.pull_pay_status == 'Paid' && $pro.status == '待接收'}
-                                        <a href="/product_divert/verificationResult?id={$pro.id}" class="text-success mr-2"><i class="fas fa-eye"></i> 手动验证</a>
+                                        <form class="d-inline" method="post" action="/product_divert/verificationResult?id={$pro.id}"><button type="submit" class="btn btn-link p-0 text-success mr-2"><i class="fas fa-eye"></i> 手动验证</button></form>
                                     {/if}
                                 {/if}
                             </td>
