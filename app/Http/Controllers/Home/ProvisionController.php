@@ -184,7 +184,6 @@ class ProvisionController extends CommonController
 			$jwt = input("get.jwt");
 			$jwt = html_entity_decode($jwt);
 		}
-		$key = config("jwtkey");
 		$v10 = input("get.v10", false);
 		try {
 			if (empty($jwt) || $jwt == "null" || count(explode(".", $jwt)) != 3) {
@@ -194,7 +193,7 @@ class ProvisionController extends CommonController
 			if (!$tmp) {
 				throw new \Exception("请登陆后再试");
 			}
-			$jwtAuth = json_encode(\Firebase\JWT\JWT::decode($jwt, new \Firebase\JWT\Key(str_pad((string)$key, 32, '0'), "HS256")));
+			$jwtAuth = json_encode(\App\Support\ClientJwt::decode($jwt));
 			$authInfo = json_decode($jwtAuth, true);
 			$msg = [];
 			if (!empty($authInfo["userinfo"])) {

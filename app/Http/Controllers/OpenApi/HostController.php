@@ -1642,7 +1642,6 @@ class HostController extends \cmf\controller\HomeBaseController
 	{
 		$header = request()->header();
 		$data = $this->request->param();
-		$key = config("jwtkey");
 		$authHeader = $header["authorization"] ?? "";
 		if (is_array($authHeader)) {
 			$authHeader = $authHeader[0] ?? "";
@@ -1656,7 +1655,7 @@ class HostController extends \cmf\controller\HomeBaseController
 			if (!$tmp) {
 				return \think\Response::create("Please log in and try again")->code(200);
 			}
-			$jwtAuth = json_encode(\Firebase\JWT\JWT::decode($jwt, new \Firebase\JWT\Key(str_pad((string)$key, 32, '0'), "HS256")));
+			$jwtAuth = json_encode(\App\Support\ClientJwt::decode($jwt));
 			$authInfo = json_decode($jwtAuth, true);
 			$msg = [];
 			if (!empty($authInfo["userinfo"])) {

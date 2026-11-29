@@ -185,6 +185,7 @@ class LegacyConfigAndLookupCompatibilityTest extends TestCase
             }
         });
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->integer('id');
             $table->string('user_login')->default('test-admin');
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {

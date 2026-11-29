@@ -154,6 +154,7 @@ class UpstreamHostSaveFailureTest extends TestCase
             $table->string('password');
         });
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->integer('id')->primary();
             $table->integer('is_sale')->default(0);
             $table->integer('sale_is_use')->default(0);

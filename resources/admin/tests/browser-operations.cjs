@@ -225,4 +225,48 @@ async function exercise({site, pageFor, stylesheet}) {
     };
 }
 
-module.exports = {fixtures, exercise};
+async function verifySalesLabels(site, pageFor) {
+    const customer = {
+        text: 'Customer <mark>text</mark>(Company & "Partners")',
+        to: {path: '/customer-view/abstract', query: {id: 27}},
+    };
+    const host = {
+        text: 'Product & "Options"(Host <mark>text</mark>)',
+        to: {path: '/customer-view/product-innerpage', query: {hid: 19, id: 27}},
+    };
+    const page = await pageFor('sales-labels', true, {fixtures: {
+        'GET sale/sale_users': () => ({status: 200, is_sale: 1, all_sale: 0, list: []}),
+        'GET sale/sale_statistics': () => ({status: 200, today: {}, week: {}, month: {}, last_month: {}, array: {Today: {total: 20, ordercount: 1}}}),
+        'GET sale/get_timetype': () => ok({time_type: []}),
+        'POST sale/sale_records': () => ({
+            status: 200,
+            record: [{
+                username: customer, name: host, invoice_id: 35, amount: 20, refound: '', batesamount: 0,
+                child: [{type: host, amount: 12.50, batesamount: 0, suffix: '元'},
+                    {type: {text: '续费', to: null}, amount: 7.50, batesamount: 0, suffix: '元'}],
+            }],
+            total: 1, type: [], this_month_commission_total: 0, this_month_sale_total: 20,
+            last: {turnover: 0, bates: 0}, now_ladder: {bates: 0, turnover: 0, suffix: '元'},
+        }),
+    }});
+    await page.goto(site.url + '#/sales-statistics');
+
+    const customerLink = page.getByRole('link', {name: customer.text, exact: true});
+    await customerLink.waitFor();
+    assert.equal(await customerLink.getAttribute('href'), '#/customer-view/abstract?id=27');
+    assert.equal(await customerLink.locator('mark').count(), 0);
+
+    const hostLink = page.locator('.sales .name-wrapper').getByRole('link', {name: host.text, exact: true});
+    await hostLink.hover();
+    assert.equal(await hostLink.getAttribute('href'), '#/customer-view/product-innerpage?hid=19&id=27');
+    assert.equal(await hostLink.locator('mark').count(), 0);
+
+    const popover = page.locator('.el-popover').filter({hasText: host.text});
+    await popover.waitFor();
+    assert.equal(await popover.getByRole('link', {name: host.text, exact: true}).getAttribute('href'),
+        '#/customer-view/product-innerpage?hid=19&id=27');
+    assert.equal(await popover.getByText('续费', {exact: true}).count(), 1);
+    assert.equal(await popover.locator('mark').count(), 0);
+}
+
+module.exports = {fixtures, exercise, verifySalesLabels};

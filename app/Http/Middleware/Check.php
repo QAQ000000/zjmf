@@ -2,11 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\ClientJwt;
 use App\Support\ThinkDbBridge;
 use Closure;
 use Firebase\JWT\ExpiredException;
-use Firebase\JWT\JWT;
-use Firebase\JWT\Key;
 use Firebase\JWT\SignatureInvalidException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -64,6 +63,7 @@ class Check
         $request->attributes->set('contactid', $res['contactid'] ?? 0);
         $request->attributes->set('uname', $res['username']);
         $request->attributes->set('is_api', (int) ($res['is_api'] ?? 0));
+        $request->attributes->set('auth_credential_can_change_password', ($res['credential_type'] ?? null) === 'session');
     }
 
     public function checkToken(Request|\think\Request $request): array
@@ -124,12 +124,8 @@ class Check
 
     protected function verifyJwt(string $jwt): array
     {
-        $key = (string) (config('zjmf.jwt_key') ?: config('jwtkey', 'op8FhjzGHRUaPsOXLdu24CmD90EJ3l00'));
-        if (strlen($key) < 32) {
-            $key = str_pad($key, 32, '0');
-        }
         try {
-            $payload = (array) JWT::decode($jwt, new Key($key, 'HS256'));
+            $payload = (array) ClientJwt::decode($jwt);
             $userinfo = isset($payload['userinfo']) ? (array) $payload['userinfo'] : [];
             if (!empty($userinfo)) {
                 return [
@@ -141,6 +137,7 @@ class Check
                     'contactid' => $userinfo['contactid'] ?? 0,
                     'username' => $userinfo['username'] ?? '',
                     'is_api' => $userinfo['is_api'] ?? 0,
+                    'credential_type' => $userinfo['credential_type'] ?? null,
                 ];
             }
             return ['status' => 1002, 'msg' => 'Token验证不通过,用户不存在'];

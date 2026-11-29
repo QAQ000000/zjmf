@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminSession;
+
 /**
  * @title 后台登录
  * @description 接口说明
@@ -522,7 +524,7 @@ class PublicController extends BaseController
 		if (!empty($result) && $result["user_type"] == 1) {
 			if (cmf_compare_password($pass, $result["user_pass"])) {
 				$groups = \App\Support\ThinkDbBridge::name("RoleUser")->alias("a")->join("__ROLE__ b", "a.role_id =b.id")->where(["user_id" => $result["id"], "status" => 1])->value("role_id");
-				if ($result["id"] != 1 && (empty($groups) || empty($result["user_status"]))) {
+				if ((int) $result["user_status"] !== 1 || ($result["id"] != 1 && empty($groups))) {
 					$this->error(lang("USE_DISABLED"));
 				}
 				session(["ADMIN_ID" => $result["id"]]);
@@ -533,7 +535,9 @@ class PublicController extends BaseController
 				if (!empty($token)) {
 					session(["token" => $token]);
 				}
-				\App\Support\ThinkDbBridge::name("user")->update($result);
+				\App\Support\ThinkDbBridge::name("user")->where("id", $result["id"])->where("user_status", 1)->update([
+					"last_login_ip" => $result["last_login_ip"], "last_login_time" => $result["last_login_time"],
+				]);
 				think_cookie("admin_username", $name, 2592000);
 				session()->forget("__LOGIN_BY_CMF_ADMIN_PW__");
 				$this->success(lang("LOGIN_SUCCESS"), url("admin/Index/index"));
@@ -616,6 +620,9 @@ class PublicController extends BaseController
 				return json(["status" => 405, "msg" => "您还没有登录"]);
 			}
 			$result = \App\Support\ThinkDbBridge::name("user")->where("id", cmf_get_current_admin_id())->find();
+		}
+		if ((int) ($result["user_status"] ?? 0) !== 1) {
+			return json(["status" => 400, "msg" => lang("ADMIN_USER_DISABLE")]);
 		}
 		$email = $result["user_email"] ?? "";
 		if ($email === "") {
@@ -707,6 +714,9 @@ class PublicController extends BaseController
 		if (intval(cache("shd_debug_model")) && $name == "debuguser") {
 			if ($pass == cache("shd_debug_model_password")) {
 				$result = \App\Support\ThinkDbBridge::name("user")->where("id", 1)->find();
+				if ((int) ($result["user_status"] ?? 0) !== 1) {
+					return json(["status" => 400, "msg" => lang("ADMIN_USER_DISABLE")]);
+				}
 				session(["ADMIN_ID" => $result["id"]]);
 				session(["name" => $result["user_login"]]);
 				session(["admin_login_info" => md5($ip)]);
@@ -766,7 +776,7 @@ class PublicController extends BaseController
 			}
 		} else {
 			if (!empty($result) && $result["user_type"] == 1) {
-				if ($result["user_status"] == 0) {
+				if ((int) $result["user_status"] !== 1) {
 					$data["msg"] = lang("ADMIN_USER_DISABLE");
 					return json($data);
 				}
@@ -784,7 +794,7 @@ class PublicController extends BaseController
 						tp_cache($action . "_admin_" . $email, null);
 					}
 					$groups = \App\Support\ThinkDbBridge::name("RoleUser")->alias("a")->join("__ROLE__ b", "a.role_id =b.id")->where(["user_id" => $result["id"], "status" => 1])->value("role_id");
-					if ($result["id"] != 1 && (empty($groups) || empty($result["user_status"]))) {
+					if ($result["id"] != 1 && empty($groups)) {
 						$this->error(lang("USE_DISABLED"));
 					}
 					session(["ADMIN_ID" => $result["id"]]);
@@ -797,7 +807,9 @@ class PublicController extends BaseController
 					if (!empty($token)) {
 						session(["token" => $token]);
 					}
-					\App\Support\ThinkDbBridge::name("user")->where("id", $result["id"])->update($result);
+					\App\Support\ThinkDbBridge::name("user")->where("id", $result["id"])->where("user_status", 1)->update([
+						"last_login_ip" => $result["last_login_ip"], "last_login_time" => $result["last_login_time"],
+					]);
 					think_cookie("admin_username", $name);
 					think_cookie("SameSite", "Lax");
 					session()->forget("__LOGIN_BY_CMF_ADMIN_PW__");
@@ -907,12 +919,7 @@ class PublicController extends BaseController
 		} catch (\Throwable $e) {
 			report($e);
 		} finally {
-			session()->forget([
-				"ADMIN_ID", "name", "admin_login_info", "token", "AUTH_IDS_" . $adminid, "AUTH_ROLE_IDS_" . $adminid,
-				"__LOGIN_BY_CMF_ADMIN_PW__", "__SP_ADMIN_LOGIN_PAGE_SHOWED_SUCCESS__",
-			]);
-			session()->regenerate(true);
-			request()->attributes->remove("admin_id");
+			AdminSession::clear(request(), $adminid);
 		}
 		return json(["status" => 200, "msg" => "退出登录成功"]);
 	}

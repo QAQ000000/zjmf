@@ -2,6 +2,8 @@
 
 namespace App\Services\Http;
 
+use App\Support\ResourcePoolEndpoint;
+
 /**
  * Legacy cURL transport. Each entry point keeps its original response contract.
  */
@@ -10,6 +12,7 @@ class LegacyHttpClient
     public function request($url, $data = [], $timeout = 30, $request = "POST", $header = [])
     {
         $curl = curl_init();
+        $resourcePool = ResourcePoolEndpoint::protects($url);
         $request = strtoupper($request);
         if ($request == "GET") {
             $s = "";
@@ -30,11 +33,11 @@ class LegacyHttpClient
         }
         curl_setopt($curl, CURLOPT_TIMEOUT, $timeout);
         curl_setopt($curl, CURLOPT_USERAGENT, "Mozilla/5.0 (compatible; MSIE 5.01; Windows NT 5.0)");
-        curl_setopt($curl, CURLOPT_FOLLOWLOCATION, 1);
+        curl_setopt($curl, CURLOPT_FOLLOWLOCATION, !$resourcePool);
         curl_setopt($curl, CURLOPT_HEADER, 0);
         curl_setopt($curl, CURLOPT_REFERER, request()->host());
-        curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, false);
+        curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, $resourcePool);
+        curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, $resourcePool ? 2 : 0);
         if ($request == "GET") {
             curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
             curl_setopt($curl, CURLOPT_HTTPGET, 1);

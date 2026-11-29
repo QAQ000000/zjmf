@@ -62,6 +62,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 		}
 		$userinfo["id"] = $client["id"];
 		$userinfo["username"] = $client["username"];
+		$userinfo["credential_type"] = "api";
 		$jwt = createJwt($userinfo, 7200);
 		return json(["jwt" => $jwt, "status" => 200, "msg" => "login successful"]);
 	}

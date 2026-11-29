@@ -91,6 +91,7 @@ DB::statement('CREATE TABLE shd_options (option_name TEXT, option_value TEXT)');
 DB::statement('CREATE TABLE shd_configuration (setting TEXT, value TEXT)');
 DB::statement('CREATE TABLE shd_user (
     id INTEGER PRIMARY KEY, user_login TEXT, last_login_time INTEGER, last_act_time INTEGER,
+    user_status INTEGER NOT NULL DEFAULT 1,
     is_sale INTEGER, sale_is_use INTEGER, only_mine INTEGER, all_sale INTEGER
 )');
 DB::statement('CREATE TABLE shd_role_user (role_id INTEGER, user_id INTEGER)');

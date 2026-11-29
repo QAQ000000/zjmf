@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminSession;
+
 /**
  * @title 管理员管理
  * @description 接口说明:管理员管理
@@ -365,6 +367,9 @@ class UserController extends AdminBaseController
 				$users = \App\Support\ThinkDbBridge::name("user")->where("id", $uid)->find();
 				$role_users = \App\Support\ThinkDbBridge::name("role_user")->field("role_id")->where("user_id", $uid)->find();
 				\App\Support\ThinkDbBridge::name("user")->where("id", $uid)->update($insert);
+				if ((int) $insert["user_status"] !== 1) {
+					AdminSession::revokeWebToken($uid);
+				}
 				\App\Support\ThinkDbBridge::name("role_user")->where("user_id", $uid)->delete();
 				\App\Support\ThinkDbBridge::name("RoleUser")->insert(["role_id" => $role_id, "user_id" => $uid]);
 				if (!empty($params["dept_id"]) && is_array($params["dept_id"])) {
@@ -447,7 +452,14 @@ class UserController extends AdminBaseController
 			active_log_final(sprintf($this->lang["User_admin_ban_fail_admin"], $id));
 			return jsonrule(["status" => 400, "msg" => "不可能停用"]);
 		}
-		$result = \App\Support\ThinkDbBridge::name("user")->where(["id" => $id, "user_type" => 1])->setField("user_status", "0");
+		$result = \App\Support\ThinkDbBridge::transaction(function () use ($id) {
+			$changed = \App\Support\ThinkDbBridge::name("user")->where(["id" => $id, "user_type" => 1])->setField("user_status", "0");
+			if ($changed) {
+				AdminSession::revokeWebToken($id);
+			}
+
+			return $changed;
+		});
 		if ($result) {
 			active_log_final(sprintf($this->lang["User_admin_ban_success"], $id));
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);

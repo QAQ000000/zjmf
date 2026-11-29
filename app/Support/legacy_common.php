@@ -58,13 +58,10 @@ function adminTheme()
  */
 function createJwt($userinfo, $expire = 7200)
 {
-	$key = (string) (config("jwtkey") ?: config("zjmf.jwt_key"));
-	if (strlen($key) < 32) {
-		$key = str_pad($key, 32, "0");
-	}
+	$userinfo["credential_type"] ??= empty($userinfo["is_api"]) ? "session" : "api";
 	$time = time();
 	$token = ["userinfo" => $userinfo, "iss" => "www.idcSmart.com", "aud" => "www.idcSmart.com", "ip" => get_client_ip(), "iat" => $time, "nbf" => $time, "exp" => $time + $expire];
-	$jwt = \Firebase\JWT\JWT::encode($token, $key, 'HS256');
+	$jwt = \App\Support\ClientJwt::encode($token);
 	$key = "client_user_login_token_" . $jwt;
 	\think\facade\Cache::set($key, $userinfo["id"], $expire);
 	return $jwt;

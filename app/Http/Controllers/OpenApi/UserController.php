@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Logic\ClientPasswordChange;
+
 /**
  * @title 会员基础资料
  * @description 接口说明
@@ -174,74 +176,67 @@ class UserController extends \cmf\controller\HomeBaseController
 	}
 	public function password()
 	{
-		$clientId = $this->request->uid;
+		$account = ClientPasswordChange::account(request());
+		if (!$account) {
+			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
+
 		$data = $this->request->param();
-		$flag = $data["flag"];
-		if ($flag == 1) {
-			$validate = new \think\Validate(["old_password" => "require|min:6|max:32", "new_password" => "require|min:6|max:32"]);
-			if (configuration("allow_resetpwd_captcha") == 1 && configuration("is_captcha") == 1) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+		$hasPassword = (string) $account["password"] !== "";
+		$captchaKey = null;
+		if (configuration("allow_resetpwd_captcha") == 1 && configuration("is_captcha") == 1) {
+			$captcha = $data["captcha"] ?? "";
+			$captchaId = $data["idtoken"] ?? "";
+			if (!is_string($captcha) || $captcha === "" || !is_string($captchaId) || $captchaId === "") {
+				return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
 			}
-		} else {
-			$validate = new \think\Validate(["new_password" => "require|min:6|max:32"]);
-			if (configuration("allow_resetpwd_captcha") == 1 && configuration("is_captcha") == 1) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			$captchaKey = "code_" . $captchaId;
+			$expected = \think\facade\Cache::get($captchaKey);
+			if (!is_scalar($expected) || !hash_equals((string) $expected, strtoupper($captcha))) {
+				return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
 			}
 		}
+		$rules = ["new_password" => "require|min:6|max:32"];
+		if ($hasPassword) {
+			$rules["old_password"] = "require|min:6|max:32";
+		}
+		foreach (array_keys($rules) as $field) {
+			if (!is_string($data[$field] ?? null)) {
+				return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+			}
+		}
+		$validate = new \think\Validate($rules);
 		if (!$validate->check($data)) {
 			return json(["status" => 400, "msg" => $validate->getError()]);
 		}
-		$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $clientId)->find();
-		$oldPassword = $data["old_password"];
 		$password = $data["new_password"];
-		if ($flag == 1) {
-			if (cmf_compare_password($oldPassword, $client["password"])) {
-				if (cmf_compare_password($password, $client["password"])) {
-					return json(["status" => 400, "msg" => lang("LOGIN_NEW_SAME")]);
-				} else {
-					\think\facade\Cache::set("client_user_update_pass_" . $clientId, $this->request->time(), 7200);
-					\App\Support\ThinkDbBridge::name("clients")->where("id", $clientId)->update(["password" => cmf_password($password)]);
-					active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $clientId);
-					active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $clientId, "", 2);
-					hook("client_reset_password", ["uid" => $clientId, "password" => html_entity_decode($password, ENT_QUOTES)]);
-					return json(["status" => 200, "msg" => \lang("LOGIN_UPDATE")]);
-				}
-			} else {
-				return json(["status" => 400, "msg" => \lang("LOGIN_NO")]);
-			}
-		} else {
-			if (cmf_compare_password($password, $client["password"])) {
-				return json(["status" => 400, "msg" => lang("LOGIN_NEW_SAME")]);
-			} else {
-				\think\facade\Cache::set("client_user_update_pass_" . $clientId, $this->request->time(), 7200);
-				\App\Support\ThinkDbBridge::name("clients")->where("id", $clientId)->update(["password" => cmf_password($password)]);
-				active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $clientId);
-				active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $clientId, "", 2);
-				\think\facade\Cache::rm("code_" . $data["idtoken"]);
-				return json(["status" => 200, "msg" => \lang("LOGIN_UPDATE")]);
-			}
+		if ($hasPassword && !cmf_compare_password($data["old_password"], $account["password"])) {
+			return json(["status" => 400, "msg" => lang("LOGIN_NO")]);
 		}
+		if ($hasPassword && cmf_compare_password($password, $account["password"])) {
+			return json(["status" => 400, "msg" => lang("LOGIN_NEW_SAME")]);
+		}
+		if (!is_string($data["code"] ?? "") && !is_int($data["code"])) {
+			return json(["status" => 400, "msg" => "验证码错误"]);
+		}
+		$verification = secondVerifyResultHome("modify_password");
+		if ($verification["status"] !== 200) {
+			return json($verification);
+		}
+		if (!ClientPasswordChange::save($account, $password)) {
+			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
+		if ($captchaKey !== null) {
+			\think\facade\Cache::rm($captchaKey);
+		}
+		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"]);
+		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"], "", 2);
+		if ($hasPassword) {
+			hook("client_reset_password", ["uid" => $account["id"], "password" => html_entity_decode($password, ENT_QUOTES)]);
+		}
+		return json(["status" => 200, "msg" => lang("LOGIN_UPDATE")]);
 	}
+
 	public function phoneBind(\think\Request $request)
 	{
 		$validate = new \think\Validate(["phone_code" => "require", "phone" => "require", "code" => "require"]);

@@ -568,8 +568,11 @@ class OauthController extends CommonController
 		$jwt = html_entity_decode($jwt);
 		$uid = \think\facade\Cache::get("client_user_login_token_" . $jwt);
 		if ($uid) {
-			$key = config("jwtkey");
-			$jwtAuth = json_encode(\Firebase\JWT\JWT::decode($jwt, new \Firebase\JWT\Key(str_pad((string)$key, 32, '0'), "HS256")));
+			try {
+				$jwtAuth = json_encode(\App\Support\ClientJwt::decode($jwt));
+			} catch (\UnexpectedValueException) {
+				return [];
+			}
 			$authInfo = json_decode($jwtAuth, true);
 			$checkJwtToken = ["status" => 1001, "msg" => "Token验证通过", "id" => $authInfo["userinfo"]["id"], "nbf" => $authInfo["nbf"], "ip" => $authInfo["ip"], "contactid" => $authInfo["userinfo"]["contactid"] ?? 0, "username" => $authInfo["userinfo"]["username"]];
 			$pass = \think\facade\Cache::get("client_user_update_pass_" . $uid);

@@ -1,7 +1,8 @@
 <?php
-
 namespace Tests\Feature;
 
+use App\Http\Controllers\Home\OauthController;
+use app\home\model\ViewModel;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Illuminate\Database\Schema\Blueprint;
@@ -22,11 +23,13 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
 {
     private const EMAIL = 'encrypted-login@example.invalid';
     private const PHONE = '13800000000';
-    private const JWT_KEY = 'synthetic-encrypted-login-jwt-key';
+    private const JWT_KEY = 'synthetic-deployment-key';
+    private const LEGACY_JWT_KEY = 'synthetic-retired-key';
     private array $deliveries = [];
 
     protected function setUp(): void
     {
+        $_ENV['ZJMF_JWT_KEY'] = $_SERVER['ZJMF_JWT_KEY'] = self::JWT_KEY;
         require_once __DIR__.'/../Fixtures/login_verification_effects.php';
         Mockery::mock('overload:app\\common\\logic\\Email')
             ->shouldReceive('sendEmailCode')->andReturnUsing(function ($email, $code): bool {
@@ -41,11 +44,15 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('array', config('mail.default'));
+        $this->assertSame(self::JWT_KEY, config('zjmf.jwt_key'));
         config([
             'database.authcode' => 'synthetic-encrypted-login-auth',
-            'jwtkey' => self::JWT_KEY,
-            'zjmf.jwt_key' => self::JWT_KEY,
+            'jwtkey' => self::LEGACY_JWT_KEY,
         ]);
+        Schema::create('options', function (Blueprint $table): void {
+            $table->string('option_name');
+            $table->text('option_value');
+        });
         Schema::create('configuration', function (Blueprint $table): void {
             $table->string('setting');
             $table->text('value');
@@ -80,6 +87,21 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
             $table->integer('lastlogin')->default(0);
             $table->string('lastloginip')->default('');
         });
+        Schema::create('invoices', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->unsignedInteger('uid');
+            $table->unsignedInteger('delete_time')->default(0);
+            $table->string('payment_status');
+            $table->string('url');
+        });
+        Schema::create('invoice_items', function (Blueprint $table): void {
+            $table->unsignedInteger('invoice_id');
+            $table->unsignedInteger('uid');
+            $table->string('type');
+            $table->unsignedInteger('rel_id');
+        });
+        DB::table('invoices')->insert(['id' => 19, 'uid' => 17, 'payment_status' => 'Paid', 'url' => 'fixture']);
+        DB::table('invoice_items')->insert(['invoice_id' => 19, 'uid' => 17, 'type' => 'host', 'rel_id' => 5]);
         $this->withHeader('User-Agent', 'Mozilla/5.0 Synthetic encrypted login test');
         $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.9']);
         $this->withoutExceptionHandling();
@@ -124,8 +146,9 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
         $this->assertGreaterThan(0, $client->lastlogin);
         $this->assertSame('127.0.0.9', $client->lastloginip);
         $jwt = $response->json('jwt');
-        $decoded = JWT::decode($jwt, new Key(self::JWT_KEY, 'HS256'));
+        $decoded = JWT::decode($jwt, new Key(str_pad(self::JWT_KEY, 32, '0'), 'HS256'));
         $this->assertSame(17, $decoded->userinfo->id);
+        $this->assertSame('session', $decoded->userinfo->credential_type);
         $this->assertSame(17, Cache::get('client_user_login_token_'.$jwt));
         $this->assertFalse(Cache::has('login_'.self::EMAIL));
         $this->assertFalse(captcha_check($captcha, 'allow_login_'.$login.'_captcha'));
@@ -136,6 +159,38 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
             $login === 'email' ? '邮件密码' : '手机密码',
             $login === 'email' ? self::EMAIL : self::PHONE, 17),
             LoginVerificationEffects::$calls[2][1][0]);
+
+        $this->getJson('/openapi/invoices/19/status', ['Authorization' => 'JWT '.$jwt])
+            ->assertOk()->assertJsonPath('status', 1000)->assertJsonPath('data.hid', [5]);
+    }
+
+    public function test_cached_session_using_retired_key_returns_guest_in_legacy_session_readers(): void
+    {
+        $this->seedClient('Synthetic-password');
+        $jwt = JWT::encode([
+            'userinfo' => ['id' => 17, 'username' => 'Synthetic encrypted login client'],
+            'nbf' => time() - 1,
+            'exp' => time() + 120,
+        ], str_pad(self::LEGACY_JWT_KEY, 32, '0'), 'HS256');
+        Cache::put('client_user_login_token_'.$jwt, 17, 120);
+
+        $cookieName = userCreateCookie();
+        $_COOKIE[$cookieName] = $jwt;
+        try {
+            $this->assertEmpty((new ViewModel())->userinfo($jwt));
+            $oauth = (new \ReflectionClass(OauthController::class))->newInstanceWithoutConstructor();
+            $this->assertSame([], $oauth->userStatusinfo());
+        } finally {
+            unset($_COOKIE[$cookieName]);
+        }
+    }
+
+    public function test_empty_deployment_key_keeps_legacy_key_as_fallback(): void
+    {
+        config(['zjmf.jwt_key' => '']);
+        $jwt = createJwt(['id' => 17, 'username' => 'Synthetic legacy login client']);
+        $decoded = JWT::decode($jwt, new Key(str_pad(self::LEGACY_JWT_KEY, 32, '0'), 'HS256'));
+        $this->assertSame(17, $decoded->userinfo->id);
     }
 
     public function test_default_loaded_aes_configuration_matches_the_real_browser_scripts(): void

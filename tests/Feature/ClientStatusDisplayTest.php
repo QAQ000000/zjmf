@@ -96,7 +96,8 @@ class ClientStatusDisplayTest extends TestCase
         Schema::create('user', function (Blueprint $table) {
             $table->integer('id')->primary();
             $table->string('user_nickname')->default('status-test-admin');
-            foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale', 'user_status'] as $column) {
+            $table->unsignedTinyInteger('user_status')->default(1);
+            foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {
                 $table->integer($column)->default(0);
             }
         });

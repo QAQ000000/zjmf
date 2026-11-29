@@ -360,6 +360,7 @@ async function collect(browser, root, frozen = false) {
         });
 
         const sessionFlows = await sessions.exercise({site, pageFor, stylesheet});
+        if (!frozen) await operations.verifySalesLabels(site, pageFor);
 
         const orderChecks = [
             ['login', '/admin/login_page', ['/admin/lang/zh.js', '/admin/js/Login~', '/admin/css/Login~']],
@@ -404,8 +405,9 @@ async function collect(browser, root, frozen = false) {
         assert.deepEqual(external, [], 'unexpected external requests');
         return {
             initialScripts: initialScripts.map(normalizeAsset),
-            assets: Object.fromEntries(Object.entries(network).map(([label, events]) => [label,
-                [...new Set(events.filter(event => event.asset).map(event => event.asset))].sort()])),
+            assets: Object.fromEntries(Object.entries(network)
+                .filter(([label]) => label !== 'sales-labels')
+                .map(([label, events]) => [label, [...new Set(events.filter(event => event.asset).map(event => event.asset))].sort()])),
             external: [...new Set(external)].sort(),
             login: {username: loginAttempts[0].body.username, method: loginAttempts[0].endpoint, style: loginStyle},
             annual: {row, style: annualStyle, chartSize, shellStyle,

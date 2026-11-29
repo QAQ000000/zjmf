@@ -210,6 +210,68 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $this->assertGreaterThan(0, DB::table('admin_log')->sole()->logouttime);
     }
 
+    public function test_disabling_an_admin_retires_an_existing_session_on_an_admin_route(): void
+    {
+        $this->createSchema('option');
+        $this->seedMenuRules();
+        $this->seedOldAdmins();
+        $login = $this->login('old-support');
+        $cookie = config('session.cookie');
+        $this->withCredentials()->withCookie($cookie, $login->getCookie($cookie)->getValue());
+        $this->get('/admin/ad_login')->assertRedirect();
+        $sessionId = session()->getId();
+        DB::table('user')->where('id', 7)->update(['user_status' => 0, 'last_act_time' => 123]);
+
+        $this->getJson('/admin/getClient')->assertOk()->assertJsonPath('status', 405);
+        $this->assertFalse(session()->has('ADMIN_ID'));
+        $this->assertFalse(session()->has('AUTH_ROLE_IDS_7'));
+        $this->assertNotSame($sessionId, session()->getId());
+        $this->assertSame('', session()->getHandler()->read($sessionId));
+        $this->assertDatabaseHas('user', ['id' => 7, 'last_act_time' => 123]);
+    }
+
+    public function test_the_legacy_beta_account_must_pass_the_same_action_check_as_its_role(): void
+    {
+        $this->withExceptionHandling();
+        $this->createSchema('option');
+        $this->seedMenuRules();
+        $this->seedOldAdmins();
+        DB::table('user')->insert([
+            'id' => 54, 'user_login' => 'beta', 'user_email' => 'beta@example.test',
+            'user_pass' => cmf_password(self::PASSWORD), 'last_login_time' => time(),
+        ]);
+        DB::table('role_user')->insert(['user_id' => 54, 'role_id' => 3]);
+
+        $this->withSession(['ADMIN_ID' => 54])
+            ->postJson('/admin/config_general/newGeneral', ['beta_test_setting' => 'changed'])
+            ->assertOk()->assertJsonPath('status', 401);
+        $this->assertDatabaseMissing('configuration', ['setting' => 'beta_test_setting']);
+    }
+
+    public function test_enabling_a_disabled_admin_does_not_restore_the_previous_session(): void
+    {
+        $this->createSchema('option');
+        Schema::create('activity_log', static function (Blueprint $table): void {
+            foreach (['create_time', 'uid', 'type', 'activeid', 'port', 'type_data_id'] as $field) {
+                $table->integer($field);
+            }
+            foreach (['description', 'user', 'usertype', 'ipaddr'] as $field) {
+                $table->text($field);
+            }
+        });
+        $this->seedMenuRules();
+        $this->seedOldAdmins();
+        $this->login('old-support');
+        $oldToken = session('token');
+        $this->assertIsString($oldToken);
+        $this->login('old-admin');
+        $this->getJson('/admin/ban/7')->assertJsonPath('status', 200);
+        $this->getJson('/admin/cancelBan/7')->assertJsonPath('status', 200);
+        $this->withSession(['ADMIN_ID' => 7, 'token' => $oldToken])
+            ->getJson('/admin/getClient')->assertJsonPath('status', 405);
+        $this->assertFalse(session()->has('ADMIN_ID'));
+    }
+
     public function test_second_verify_configuration_remains_available_but_reuses_the_dedicated_verification_flow(): void
     {
         $this->createSchema('option');

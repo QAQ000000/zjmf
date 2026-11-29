@@ -8,7 +8,6 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Component\Process\Process;
 use Tests\Support\AdminProductEditFixtures;
 use Tests\TestCase;
 
@@ -77,39 +76,17 @@ class AdminProductEditWorkflowTest extends TestCase
             ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('action', 'editPage');
         $this->assertGreaterThan(0, DB::table('user')->where('id', 1)->value('last_act_time'));
 
-        // The legacy action denial emits JSON and exits before the response reaches Laravel.
-        $script = <<<'PHP_CODE'
-            require 'vendor/autoload.php';
-
-            (new class('exercise') extends Tests\TestCase {
-                use Tests\Support\AdminProductEditFixtures;
-
-                public function exercise(): void
-                {
-                    parent::setUp();
-                    $this->setUpAdminProductEdit();
-                    $this->seedEditProduct();
-                    Illuminate\Support\Facades\DB::table('user')->insert([
-                        'id' => 2, 'user_login' => 'Limited editor', 'last_login_time' => time(),
-                    ]);
-                    Illuminate\Support\Facades\DB::table('role_user')->insert(['user_id' => 2, 'role_id' => 2]);
-                    Illuminate\Support\Facades\DB::table('auth_rule')->insert([
-                        'name' => 'app\\admin\\controller\\Productcontroller::edit',
-                        'title' => 'Save product',
-                    ]);
-                    $this->withSession(['ADMIN_ID' => 2, 'AUTH_ROLE_IDS_2' => [2], 'AUTH_IDS_2' => '[]'])
-                        ->postJson('/admin/edit_product', $this->editProductPayload());
-                }
-            })->exercise();
-            PHP_CODE;
-        $process = new Process([PHP_BINARY, '-r', $script], base_path(), [
-            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
-            'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync',
+        DB::table('user')->insert([
+            'id' => 2, 'user_login' => 'Limited editor', 'last_login_time' => time(),
         ]);
-        $process->mustRun();
-        $denial = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame(401, $denial['status']);
-        $this->assertSame('Save product', $denial['name']);
+        DB::table('role_user')->insert(['user_id' => 2, 'role_id' => 2]);
+        DB::table('auth_rule')->insert([
+            'name' => 'app\\admin\\controller\\Productcontroller::edit', 'title' => 'Save product',
+        ]);
+        $this->withSession(['ADMIN_ID' => 2, 'AUTH_ROLE_IDS_2' => [2], 'AUTH_IDS_2' => '[]'])
+            ->postJson('/admin/edit_product', $this->editProductPayload())->assertOk()
+            ->assertJsonPath('status', 401)->assertJsonPath('name', 'Save product');
+        $this->assertDatabaseHas('products', ['id' => 4, 'name' => 'Original']);
     }
 
     public static function supplierModes(): array

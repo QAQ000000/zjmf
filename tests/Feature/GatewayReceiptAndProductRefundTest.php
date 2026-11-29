@@ -222,6 +222,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
             $table->id();
         });
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->id();
             $table->string('user_login');
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale', 'cat_ownerless', 'last_login_time', 'last_act_time'] as $column) {

@@ -269,6 +269,7 @@ class AdminRoleSaveCompatibilityTest extends TestCase
             $table->integer('user_id');
         });
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->integer('id')->primary();
             foreach (['user_login', 'user_nickname', 'user_email'] as $column) {
                 $table->string($column)->default('');

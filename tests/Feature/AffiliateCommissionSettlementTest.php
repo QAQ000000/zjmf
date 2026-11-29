@@ -516,6 +516,7 @@ class AffiliateCommissionSettlementTest extends TestCase
             $table->integer('aff_refund')->default(0);
         });
         Schema::create('user', function (Blueprint $table): void {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->increments('id');
             $table->string('user_login');
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $field) {

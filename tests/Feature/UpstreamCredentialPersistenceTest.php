@@ -147,6 +147,7 @@ class UpstreamCredentialPersistenceTest extends TestCase
             $table->integer('create_time')->default(0);
         });
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->integer('id')->primary();
             $table->string('user_login');
             $table->integer('is_sale')->default(0);

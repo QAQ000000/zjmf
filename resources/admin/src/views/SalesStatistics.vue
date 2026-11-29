@@ -107,7 +107,11 @@
     </div>
     <el-table-column prop="username" :label="$lang.client">
       <template slot-scope="{ row: s }">
-        <div v-html="s.username"></div>
+        <div>
+          <router-link :to="s.username.to" class="el-link el-link--primary is-underline">
+            <span class="el-link--inner" style="display: block; height: 24px; line-height: 24px">{{ s.username.text }}</span>
+          </router-link>
+        </div>
       </template>
     </el-table-column>
     <el-table-column prop="name" :label="$lang.product" width="400px">
@@ -125,7 +129,12 @@
             <tbody>
               <tr v-for="(e, s) in scope.row.child" :key="s" class="popover_table_tr">
                 <td class="popover_table_th1">
-                  <div v-html="e.type"></div>
+                  <div>
+                    <router-link v-if="e.type.to" :to="e.type.to" class="el-link el-link--primary is-underline">
+                      <span class="el-link--inner" style="display: block; height: 24px; line-height: 24px">{{ e.type.text }}</span>
+                    </router-link>
+                    <span v-else>{{ e.type.text }}</span>
+                  </div>
                 </td>
                 <td class="popover_table_th2">{{ e.amount }}</td>
                 <td class="popover_table_th3">{{ e.batesamount }}{{ e.suffix }}</td>
@@ -133,11 +142,19 @@
             </tbody>
           </table>
           <div class="name-wrapper" slot="reference">
-            <div v-html="scope.row.name"></div>
+            <div>
+              <router-link :to="scope.row.name.to" class="el-link el-link--primary is-underline">
+                <span class="el-link--inner" style="display: block; height: 24px; line-height: 24px">{{ scope.row.name.text }}</span>
+              </router-link>
+            </div>
           </div>
         </el-popover>
         <div v-else class="name-wrapper">
-          <div v-html="scope.row.name"></div>
+          <div>
+            <router-link :to="scope.row.name.to" class="el-link el-link--primary is-underline">
+              <span class="el-link--inner" style="display: block; height: 24px; line-height: 24px">{{ scope.row.name.text }}</span>
+            </router-link>
+          </div>
         </div>
       </template>
     </el-table-column>

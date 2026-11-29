@@ -2860,6 +2860,7 @@ class UserManageController extends GetUserController
 		if ($result) {
 			$userinfo["id"] = $result["id"];
 			$userinfo["username"] = $result["username"];
+			$userinfo["credential_type"] = "impersonation";
 			active_log(sprintf($this->lang["UserManage_user_loginByUser_success"], $uid), $uid);
 			$jwt = createJwt($userinfo);
 			userSetCookie($jwt);

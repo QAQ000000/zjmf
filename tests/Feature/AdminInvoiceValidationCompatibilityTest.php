@@ -105,6 +105,7 @@ class AdminInvoiceValidationCompatibilityTest extends TestCase
             ['setting' => 'shd_process_paid_invoice', 'value' => '1'],
         ]);
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->increments('id');
             $table->string('user_login');
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {

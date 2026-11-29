@@ -14,10 +14,11 @@ class AdminUserModel extends \think\Model
 			$comparePasswordResult = cmf_compare_password($adminuser["password"], $result["password"]);
 			$clientIP = get_client_ip(0, true);
 			if ($comparePasswordResult) {
-				session(["user" => is_array($result) ? $result : $result->toArray()]);
+				$user = is_array($result) ? $result : $result->toArray();
+				session(["user" => $user]);
 				$data = ["last_login_time" => time(), "last_login_ip" => $clientIP];
 				$this->where("id", $result["id"])->update($data);
-				$re["jwt"] = createJwt($result);
+				$re["jwt"] = createJwt(array_replace($user, ["credential_type" => "admin"]));
 				$re["status"] = 200;
 				$re["msg"] = "登录成功";
 				return $re;

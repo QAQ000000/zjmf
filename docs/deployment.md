@@ -25,12 +25,23 @@ SESSION_SERIALIZATION=php
 CACHE_STORE=redis
 QUEUE_CONNECTION=database
 
-# ZJMF 历史加密与鉴权密钥（需与原 3.5.8 库内数据一致）
+# ZJMF 历史数据加密密钥（需与原 3.5.8 库内数据一致）
 ZJMF_AUTHCODE=b9Ohn81DYxUy4qPluy
-ZJMF_JWT_KEY=op8FhjzGHRUaPsOXLdu24CmD90EJ3l
 ZJMF_AES_KEY=idcsmart.finance
 ZJMF_AES_IV=9311019310287172
+ZJMF_JWT_KEY=replace-with-a-deployment-specific-secret
 ```
+
+全新部署在首次打开站点前生成 Laravel `APP_KEY`。已有部署保留当前密钥，供现有会话 Cookie 和加密数据继续使用。
+
+```bash
+cd /www/wwwroot/mf/zjmf-laravel13
+/www/server/php/84/bin/php artisan key:generate --force
+```
+
+JWT 签发与验签均读取 `ZJMF_JWT_KEY`。切换签名密钥后，客户端需重新登录。沿用原密钥时，升级前签发的旧令牌在主账号改密前也需重新登录。
+
+启用后台资源池前，在 `.env` 设置 `ZJMF_RESOURCE_POOL_URL` 为供应商正式 HTTPS 地址，再保存资源池账号并执行连接测试。旧账号也需重新保存，使数据库端点与当前配置一致。
 
 ## 3. Nginx 配置
 
@@ -100,6 +111,7 @@ chmod -R 775 storage bootstrap/cache
     ```
 
   - 后续常规升级通过 **Git 发布代码 + `composer install --no-dev --optimize-autoloader` + `php artisan migrate --force` + `php artisan queue:restart`** 完成。
+  - 默认数据库会话表由迁移 `000008_create_sessions_table` 创建。默认前缀下实际表名为 `shd_sessions`，已有同名表及其数据会保留。启用独立的 `SESSION_CONNECTION` 或自定义 `SESSION_TABLE` 时，需在对应连接确认会话表已就位。
   - 分销佣金升级需要先执行增量迁移，再开放后台退款和分销入口。新确认的账单会记录入账时的推广员。原有已确认账单没有该记录，首次处理退款时沿用付款客户当前的推荐关系。新版不会回算已经确认的历史佣金。
   - 实例上游绑定迁移按执行时的商品配置为已有主机回填快照。请在恢复商品换绑、开通和续费队列前执行迁移。若商品在迁移前已换绑，需先核对老实例的实际供应商与当前配置。
 

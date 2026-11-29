@@ -29,6 +29,11 @@ class VncPageCompatibilityTest extends TestCase
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
+        Schema::create('user', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->unsignedTinyInteger('user_status')->default(1);
+        });
+        DB::table('user')->insert(['id' => 1]);
         Schema::create('configuration', function (Blueprint $table): void {
             $table->string('setting');
             $table->text('value');

@@ -336,6 +336,7 @@ class PaidInvoiceFulfillmentTest extends TestCase
             $table->string('value');
         });
         Schema::create('user', function (Blueprint $table): void {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->id();
             $table->string('user_login')->default('Administrator');
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $field) {

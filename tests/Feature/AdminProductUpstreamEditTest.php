@@ -182,6 +182,7 @@ class AdminProductUpstreamEditTest extends TestCase
     {
         $this->seedEditProduct(resourcePid: 80, overrides: ['upstream_version' => 0]);
         DB::table('zjmf_finance_api')->where('id', 8)->update(['is_resource' => 1, 'is_using' => 1]);
+        config(['zjmf.resource_pool_url' => DB::table('zjmf_finance_api')->where('id', 8)->value('hostname')]);
         $this->fakeSupplierReads(replies: ['/resource/rate' => ['status' => 200, 'data' => ['rate' => 3.25]]]);
 
         $response = $this->asProductEditor()->postJson('/admin/edit_product', $this->upstreamPayload([

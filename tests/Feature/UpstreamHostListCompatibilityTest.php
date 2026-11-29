@@ -244,6 +244,7 @@ class UpstreamHostListCompatibilityTest extends TestCase
             $table->integer('currency');
         });
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->integer('id')->primary();
             $table->string('user_nickname');
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $field) {

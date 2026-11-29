@@ -201,6 +201,9 @@ function zjmfCurl($api_id, $path, $data = [], $timeout = 30, $request = "POST")
 	}
 	$url = rtrim($api["hostname"], "/");
 	if ($api["is_resource"] == 1) {
+		if ($url !== \App\Support\ResourcePoolEndpoint::configured()) {
+			return ["status" => 400, "msg" => "请配置有效的 HTTPS 资源池地址并重新保存账号"];
+		}
 		$login_url = $url . "/resource_login";
 		$login_data = ["username" => $api["username"], "password" => aesPasswordDecode($api["password"]), "type" => "agent"];
 	} else {
@@ -231,8 +234,14 @@ function zjmfCurl($api_id, $path, $data = [], $timeout = 30, $request = "POST")
 function zjmfCurlHasFile($api_id, $path, $data = [], $timeout = 30, $file = [])
 {
 	$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $api_id)->find();
-	$url = $api["hostname"];
+	if (!$api) {
+		return ["status" => 400, "msg" => "API账号或秘钥错误"];
+	}
+	$url = rtrim($api["hostname"], "/");
 	if ($api["is_resource"] == 1) {
+		if ($url !== \App\Support\ResourcePoolEndpoint::configured()) {
+			return ["status" => 400, "msg" => "请配置有效的 HTTPS 资源池地址并重新保存账号"];
+		}
 		$login_url = $url . "/resource_login";
 		$login_data = ["username" => $api["username"], "password" => aesPasswordDecode($api["password"]), "type" => "agent"];
 	} else {
@@ -331,7 +340,7 @@ function curlHasFile($url, $bodys, $timeout, $headers, $file)
 	curl_setopt($curl, CURLOPT_HTTPHEADER, $headers);
 	curl_setopt($curl, CURLOPT_FAILONERROR, false);
 	curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
-	if (1 == strpos("\$" . $host, "https://")) {
+	if (1 == strpos("\$" . $host, "https://") && !\App\Support\ResourcePoolEndpoint::protects($url)) {
 		curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, false);
 		curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, false);
 	}
@@ -362,6 +371,9 @@ function curlHasFile($url, $bodys, $timeout, $headers, $file)
  */
 function zjmfApiLogin($id, $url, $data, $force = false)
 {
+	if (str_ends_with($url, "/resource_login") && $url !== \App\Support\ResourcePoolEndpoint::configured() . "/resource_login") {
+		return ["status" => 400, "msg" => "请配置有效的 HTTPS 资源池地址并重新保存账号"];
+	}
 	$key = "zjmf_finance_jwt_" . $id;
 	$jwt = \think\facade\Cache::get($key);
 	if (empty($jwt) || $force) {

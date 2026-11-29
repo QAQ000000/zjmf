@@ -208,6 +208,7 @@ class ActiveHostConfigurationSaveTest extends TestCase
             $table->integer('qty');
         });
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->integer('id')->primary();
             $table->string('user_login');
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {

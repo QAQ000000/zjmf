@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminSession;
+use Illuminate\Http\Exceptions\HttpResponseException;
+
 class AdminBaseController extends BaseController
 {
 	const SUCCESS_ARR = ["code" => 200, "msg" => "success"];
@@ -16,7 +19,13 @@ class AdminBaseController extends BaseController
 		parent::initialize();
 		$sessionAdminId = session("ADMIN_ID");
 		$cancellation_time = configuration("cancellation_time") ? configuration("cancellation_time") : 1;
-		$user = \App\Support\ThinkDbBridge::name("user")->field("last_login_time")->where("id", $sessionAdminId)->find();
+		$user = \App\Support\ThinkDbBridge::name("user")->where("id", $sessionAdminId)->find();
+		if ((int) ($user["user_status"] ?? 0) !== 1) {
+			if ($sessionAdminId) {
+				AdminSession::clear(request(), (int) $sessionAdminId);
+			}
+			throw new HttpResponseException(json(["status" => 405, "msg" => "您还没有登录"]));
+		}
 		if (time() - $user["last_login_time"] >= $cancellation_time * 24 * 60 * 60) {
 			$public = new PublicController();
 			$public->ad_logout();
@@ -37,12 +46,10 @@ class AdminBaseController extends BaseController
 			$name = $this->getAuthname($sessionAdminId);
 			$auth_id = session("AUTH_IDS_" . $sessionAdminId);
 			$auth_role_id = session("AUTH_ROLE_IDS_" . $sessionAdminId);
-			$data["rule"] = json_decode($auth_id);
+			$data["rule"] = json_decode((string) $auth_id);
 			$data["auth"] = $auth_role_id;
-			echo json_encode(["status" => 401, "msg" => "您没有访问" . $name . "页面权限！", "name" => $name, "rule" => $data["rule"], "auth" => $data["auth"], "identify" => sub_strs(request()->url())]);
-			exit;
+			throw new HttpResponseException(json(["status" => 401, "msg" => "您没有访问" . $name . "页面权限！", "name" => $name, "rule" => $data["rule"], "auth" => $data["auth"], "identify" => sub_strs(request()->url())]));
 		}
-		$user = \App\Support\ThinkDbBridge::name("user")->where("id", $sessionAdminId)->find();
 		$this->assign("admin", $user);
 		$res = checkLoginToken();
 		if ($res) {
@@ -131,10 +138,6 @@ class AdminBaseController extends BaseController
 			session("AUTH_ROLE_IDS_" . $userId, $data["auth_role"]["auth_role"]);
 		}
 		$user = \App\Support\ThinkDbBridge::name("role_user")->where("user_id", $userId)->field("role_id")->find();
-		$user_login = \App\Support\ThinkDbBridge::name("user")->where("id", $userId)->value("user_login");
-		if ($userId == 54 && $user_login == "beta") {
-			return true;
-		}
 		if ($userId == 1 || $user["role_id"] == 1) {
 			return true;
 		}

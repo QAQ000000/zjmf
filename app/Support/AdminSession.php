@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Http\Request;
+
+final class AdminSession
+{
+    public static function revokeWebToken(int $adminId): void
+    {
+        ThinkDbBridge::name('user_token')->where('user_id', $adminId)->where('device_type', 'web')
+            ->update(['token' => bin2hex(random_bytes(32)), 'expire_time' => 0]);
+    }
+
+    public static function clear(Request $request, int $adminId): void
+    {
+        $session = $request->session();
+        $session->forget([
+            'ADMIN_ID', 'name', 'admin_login_info', 'token', 'AUTH_IDS_'.$adminId, 'AUTH_ROLE_IDS_'.$adminId,
+            '__LOGIN_BY_CMF_ADMIN_PW__', '__SP_ADMIN_LOGIN_PAGE_SHOWED_SUCCESS__',
+        ]);
+        $session->regenerate(true);
+        $request->attributes->remove('admin_id');
+    }
+}

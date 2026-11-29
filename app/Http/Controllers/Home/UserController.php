@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\ClientPasswordChange;
+
 /**
  * @title 前台用户
  * @description 接口说明
@@ -1420,83 +1422,67 @@ class UserController extends CommonController
 	 * @param .name:password type:string require:1 default:1 other: desc:新密码
 	 * @param .name:re_password type:string require:1 default:1 other: desc:重复新密码
 	 * @param .name:code type:string require:1 default:1 other: desc:验证码
-	 * @param .name:flag type:string require:1 default:1 other: desc:1为有原密码2为没有原密码
+	 * @param .name:flag type:string require:0 other: desc:兼容旧客户端，设密流程由服务端判定
 	 * @author wyh
 	 * @url modify_password
 	 * @method POST
 	 */
 	public function modifyPassword()
 	{
-		if ($this->request->isPost()) {
-			$clientId = $this->request->uid;
-			$data = $this->request->param();
-			$flag = $data["flag"];
-			if ($flag == 1) {
-				$validate = new \think\Validate(["old_password" => "require|min:6|max:32", "password" => "require|min:6|max:32", "re_password" => "require|min:6|max:32"]);
-				if (!captcha_check($data["captcha"], "allow_resetpwd_captcha") && configuration("allow_resetpwd_captcha") == 1 && configuration("is_captcha") == 1) {
-					return json(["status" => 400, "msg" => "图形验证码有误"]);
-				}
-			} else {
-				$validate = new \think\Validate(["password" => "require|min:6|max:32", "re_password" => "require|min:6|max:32"]);
-				if (!captcha_check($data["captcha"], "allow_setpwd_captcha") && configuration("allow_setpwd_captcha") == 1 && configuration("is_captcha") == 1) {
-					return json(["status" => 400, "msg" => "图形验证码有误"]);
-				}
-			}
-			if (!$validate->check($data)) {
-				return json(["status" => 400, "msg" => $validate->getError()]);
-			}
-			$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $clientId)->find();
-			$oldPassword = $data["old_password"];
-			$password = $data["password"];
-			$rePassword = $data["re_password"];
-			if ($password != $rePassword) {
-				return json(["status" => 400, "msg" => \lang("两次输入密码不一致")]);
-			}
-			if ($flag == 1) {
-				if (cmf_compare_password($oldPassword, $client["password"])) {
-					if ($password == $rePassword) {
-						if (cmf_compare_password($password, $client["password"])) {
-							return json(["status" => 400, "msg" => lang("LOGIN_NEW_SAME")]);
-						} else {
-							$res = $this->secondVerify();
-							if ($res["status"] != 200) {
-								return jsons($res);
-							}
-							\think\facade\Cache::set("client_user_update_pass_" . $clientId, $this->request->time(), 7200);
-							\App\Support\ThinkDbBridge::name("clients")->where("id", $clientId)->update(["password" => cmf_password($password)]);
-							active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $clientId);
-							active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $clientId, "", 2);
-							hook("client_reset_password", ["uid" => $clientId, "password" => html_entity_decode($password, ENT_QUOTES)]);
-							return json(["status" => 200, "msg" => \lang("LOGIN_UPDATE")]);
-						}
-					} else {
-						return json(["status" => 400, "msg" => \lang("LOGIN_NO_SAME")]);
-					}
-				} else {
-					return json(["status" => 400, "msg" => \lang("LOGIN_NO")]);
-				}
-			} else {
-				if ($password == $rePassword) {
-					if (cmf_compare_password($password, $client["password"])) {
-						return json(["status" => 400, "msg" => lang("LOGIN_NEW_SAME")]);
-					} else {
-						$res = $this->secondVerify();
-						if ($res["status"] != 200) {
-							return jsons($res);
-						}
-						\think\facade\Cache::set("client_user_update_pass_" . $clientId, $this->request->time(), 7200);
-						\App\Support\ThinkDbBridge::name("clients")->where("id", $clientId)->update(["password" => cmf_password($password)]);
-						active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $clientId);
-						active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $clientId, "", 2);
-						return json(["status" => 200, "msg" => \lang("LOGIN_UPDATE")]);
-					}
-				} else {
-					return json(["status" => 400, "msg" => \lang("LOGIN_NO_SAME")]);
-				}
+		$account = ClientPasswordChange::account(request());
+		if (!$this->request->isPost() || !$account) {
+			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
+
+		$data = $this->request->param();
+		$hasPassword = (string) $account["password"] !== "";
+		$captchaAction = $hasPassword ? "allow_resetpwd_captcha" : "allow_setpwd_captcha";
+		$captcha = $data["captcha"] ?? "";
+		if (configuration($captchaAction) == 1 && configuration("is_captcha") == 1
+			&& (!is_string($captcha) || !captcha_check($captcha, $captchaAction))) {
+			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		}
+		$rules = ["password" => "require|min:6|max:32", "re_password" => "require|min:6|max:32"];
+		if ($hasPassword) {
+			$rules["old_password"] = "require|min:6|max:32";
+		}
+		foreach (array_keys($rules) as $field) {
+			if (!is_string($data[$field] ?? null)) {
+				return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 			}
 		}
-		return json(["status" => 400, "msg" => \lang("ERROR MESSAGE")]);
+		$validate = new \think\Validate($rules);
+		if (!$validate->check($data)) {
+			return json(["status" => 400, "msg" => $validate->getError()]);
+		}
+		$password = $data["password"];
+		if ($password !== $data["re_password"]) {
+			return json(["status" => 400, "msg" => lang("两次输入密码不一致")]);
+		}
+		if ($hasPassword && !cmf_compare_password($data["old_password"], $account["password"])) {
+			return json(["status" => 400, "msg" => lang("LOGIN_NO")]);
+		}
+		if ($hasPassword && cmf_compare_password($password, $account["password"])) {
+			return json(["status" => 400, "msg" => lang("LOGIN_NEW_SAME")]);
+		}
+		if (!is_string($data["code"] ?? "") && !is_int($data["code"])) {
+			return json(["status" => 400, "msg" => "验证码错误"]);
+		}
+		$verification = secondVerifyResultHome("modify_password");
+		if ($verification["status"] !== 200) {
+			return jsons($verification);
+		}
+		if (!ClientPasswordChange::save($account, $password)) {
+			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
+		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"]);
+		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"], "", 2);
+		if ($hasPassword) {
+			hook("client_reset_password", ["uid" => $account["id"], "password" => html_entity_decode($password, ENT_QUOTES)]);
+		}
+		return json(["status" => 200, "msg" => lang("LOGIN_UPDATE")]);
 	}
+
 	/**
 	 * 时间 2020/4/30 16:40
 	 * @title 登录短信提醒

@@ -24,6 +24,7 @@ class AdminRouteCompatibilityTest extends TestCase
     #[DataProvider('frontendRequests')]
     public function test_frontend_requests_reach_the_expected_admin_action(string $verb, string $path, string $controller, string $action): void
     {
+        $this->seedAdmin();
         // Exercise middleware and Laravel's controller dispatcher without running billing writes.
         $instance = Mockery::mock($controller);
         $instance->shouldReceive($action)->once()->andReturn(response()->json([
@@ -40,6 +41,7 @@ class AdminRouteCompatibilityTest extends TestCase
 
     public function test_product_save_receives_the_legacy_request_and_posted_fields(): void
     {
+        $this->seedAdmin();
         $instance = Mockery::mock(ClientsServicesController::class);
         $instance->shouldReceive('postInfo')->once()->with(Mockery::on(
             fn ($request) => $request instanceof ThinkRequest
@@ -94,19 +96,11 @@ class AdminRouteCompatibilityTest extends TestCase
     public function test_product_save_returns_the_real_missing_host_business_error(): void
     {
         Schema::create('host', fn (Blueprint $table) => $table->increments('id'));
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id');
-            $table->integer('is_sale')->default(0);
-            $table->integer('sale_is_use')->default(0);
-            $table->integer('only_mine')->default(0);
-            $table->integer('all_sale')->default(0);
-        });
+        $this->seedAdmin();
         Schema::create('configuration', function (Blueprint $table) {
             $table->string('setting');
             $table->string('value');
         });
-        DB::table('user')->insert(['id' => 1]);
-
         // Keep the real action, while omitting constructor hooks unrelated to route dispatch.
         $controller = (new \ReflectionClass(ClientsServicesController::class))->newInstanceWithoutConstructor();
         $this->app->instance(ClientsServicesController::class, $controller);
@@ -116,6 +110,19 @@ class AdminRouteCompatibilityTest extends TestCase
         ])->assertOk()->assertJson(['status' => 406, 'msg' => '产品未找到']);
 
         $this->assertSame(0, DB::table('host')->count());
+    }
+
+    private function seedAdmin(): void
+    {
+        Schema::create('user', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->unsignedTinyInteger('user_status')->default(1);
+            $table->integer('is_sale')->default(0);
+            $table->integer('sale_is_use')->default(0);
+            $table->integer('only_mine')->default(0);
+            $table->integer('all_sale')->default(0);
+        });
+        DB::table('user')->insert(['id' => 1]);
     }
 
     public function test_frontend_contracts_also_match_with_compiled_routes(): void

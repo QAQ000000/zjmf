@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
-use Symfony\Component\Process\Process;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
@@ -478,34 +477,17 @@ class ClientHostDetailsWorkflowTest extends TestCase
         $this->postJson('/admin/dcim/on', ['id' => 11])
             ->assertOk()->assertJsonPath('status', 405);
 
-        $script = <<<'PHP_CODE'
-            require 'vendor/autoload.php';
-
-            (new class('exercise') extends Tests\Feature\ClientHostDetailsWorkflowTest {
-                public function exercise(): void
-                {
-                    parent::setUp();
-                    $this->createLegacyTables(['auth_rule']);
-                    Illuminate\Support\Facades\DB::table('user')->insert([
-                        'id' => 2, 'user_login' => 'fixture-limited-admin', 'last_login_time' => time(),
-                    ]);
-                    Illuminate\Support\Facades\DB::table('role_user')->insert(['user_id' => 2, 'role_id' => 2]);
-                    Illuminate\Support\Facades\DB::table('auth_rule')->insert([
-                        'name' => 'app\\admin\\controller\\Provisioncontroller::execute', 'title' => 'Operate host',
-                    ]);
-                    $this->withSession(['ADMIN_ID' => 2, 'AUTH_ROLE_IDS_2' => [2], 'AUTH_IDS_2' => '[]'])
-                        ->postJson('/admin/provision/default', ['id' => 11, 'func' => 'on']);
-                }
-            })->exercise();
-            PHP_CODE;
-        $process = new Process([PHP_BINARY, '-r', $script], base_path(), [
-            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
-            'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync',
+        $this->createLegacyTables(['auth_rule']);
+        DB::table('user')->insert([
+            'id' => 2, 'user_login' => 'fixture-limited-admin', 'last_login_time' => time(),
         ]);
-        $process->mustRun();
-        $denial = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame(401, $denial['status']);
-        $this->assertSame('Operate host', $denial['name']);
+        DB::table('role_user')->insert(['user_id' => 2, 'role_id' => 2]);
+        DB::table('auth_rule')->insert([
+            'name' => 'app\\admin\\controller\\Provisioncontroller::execute', 'title' => 'Operate host',
+        ]);
+        $this->withSession(['ADMIN_ID' => 2, 'AUTH_ROLE_IDS_2' => [2], 'AUTH_IDS_2' => '[]'])
+            ->postJson('/admin/provision/default', ['id' => 11, 'func' => 'on'])
+            ->assertOk()->assertJsonPath('status', 401)->assertJsonPath('name', 'Operate host');
     }
 
     public static function malformedHostOperations(): iterable

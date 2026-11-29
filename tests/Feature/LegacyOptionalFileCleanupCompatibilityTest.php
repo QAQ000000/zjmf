@@ -191,6 +191,7 @@ class LegacyOptionalFileCleanupCompatibilityTest extends TestCase
     {
         Schema::create('configuration', function (Blueprint $table) { $table->string('setting'); $table->string('value'); });
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->integer('id')->primary();
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $name) { $table->integer($name)->default(0); }
         });

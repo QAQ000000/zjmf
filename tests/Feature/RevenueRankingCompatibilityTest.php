@@ -236,6 +236,7 @@ class RevenueRankingCompatibilityTest extends TestCase
     private function createTables(): void
     {
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->integer('id')->primary();
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {
                 $table->integer($column)->default(0);

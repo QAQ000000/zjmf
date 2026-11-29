@@ -801,9 +801,10 @@ class SaleController extends GetUserController
 	 * @return record:销售管理列表表数据@
 	 * @list  amount:金额
 	 * @list  batesamount:提成
-	 * @list  name:产品名
-	 * @list  username:用户名
+	 * @list  name:产品标签（text 和 to）
+	 * @list  username:客户标签（text 和 to）
 	 * @list  type:类型
+	 * @list  child:提成明细（type 含 text 和可为空的 to）
 	 * @url /admin/sale/sale_records
 	 * @method POST
 	 */
@@ -1043,7 +1044,7 @@ class SaleController extends GetUserController
 	/**
 	 * 封装提成明细的名称
 	 */
-	private function packageCommissionLabel($item, $child_item)
+	private function packageCommissionLabel($item, $child_item): array
 	{
 		$label = "";
 		switch ($child_item["type"]) {
@@ -1054,8 +1055,7 @@ class SaleController extends GetUserController
 				$label = "客户折扣";
 				break;
 			case "host":
-				$label = $this->packageNewHostLabel($item, $child_item);
-				break;
+				return $this->packageNewHostLabel($item, $child_item);
 			case "promo":
 				$label = "优惠码";
 				break;
@@ -1075,29 +1075,33 @@ class SaleController extends GetUserController
 				$label = "重装次数";
 				break;
 		}
-		return $label;
+		return ["text" => $label, "to" => null];
 	}
 	/**
 	 * 封装【提成列表/明细】客户 名称的链接
 	 */
-	private function packageClientLabel($item)
+	private function packageClientLabel($item): array
 	{
-		$client_username_str = $item["client_username"] . "(" . $item["companyname"] . ")";
-		$label = "<a class=\"el-link el-link--primary is-underline\" 
-            href=\"#/customer-view/abstract?id=" . $item["client_id"] . "\">
-            <span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $client_username_str . "</span></a>";
-		return $label;
+		return [
+			"text" => $item["client_username"] . "(" . $item["companyname"] . ")",
+			"to" => [
+				"path" => "/customer-view/abstract",
+				"query" => ["id" => (int) $item["client_id"]],
+			],
+		];
 	}
 	/**
 	 * 封装【提成列表/明细】新订购 产品 名称的链接
 	 */
-	private function packageNewHostLabel($item, $child_item)
+	private function packageNewHostLabel($item, $child_item): array
 	{
-		$host_name_str = $child_item["product_name"] . "(" . $child_item["domain"] . ")";
-		$label = "<a class=\"el-link el-link--primary is-underline\" 
-                href=\"#/customer-view/product-innerpage?hid=" . $child_item["host_id"] . "&id=" . $item["client_id"] . "\">
-                <span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $host_name_str . "</span></a>";
-		return $label;
+		return [
+			"text" => $child_item["product_name"] . "(" . $child_item["domain"] . ")",
+			"to" => [
+				"path" => "/customer-view/product-innerpage",
+				"query" => ["hid" => (int) $child_item["host_id"], "id" => (int) $item["client_id"]],
+			],
+		];
 	}
 	/**
 	 * 根据提成比例计算提成金额

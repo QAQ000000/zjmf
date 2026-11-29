@@ -2,13 +2,30 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ResourcePoolEndpoint;
+use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
 /**
  * @title 代理商
  */
 class AgentController extends GetUserController
 {
 	private $_config = ["tmp_url" => CMF_ROOT . "public/upload/tmp/"];
-	private $resource_url = "http://w2.test.idcsmart.com";
+	private const RESOURCE_POOL_UNAVAILABLE = "请配置有效的 HTTPS 资源池地址并重新保存账号";
+
+	private function resourceAccount(): ?array
+	{
+		$endpoint = ResourcePoolEndpoint::configured();
+		if ($endpoint === null) {
+			return null;
+		}
+
+		return ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)
+			->where("hostname", $endpoint)->order("id", "desc")->find();
+	}
+
 	/**
 	 * 时间 2021-09-02
 	 * @title 资源池登录信息
@@ -22,7 +39,7 @@ class AgentController extends GetUserController
 	public function getResourceInfo()
 	{
 		$info = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->field("id,username,password,ticket_open")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
-		if ($info["password"]) {
+		if (!empty($info["password"])) {
 			$info["password"] = aesPasswordDecode($info["password"]);
 		}
 		$data = ["info" => $info ?: []];
@@ -41,28 +58,43 @@ class AgentController extends GetUserController
 	 */
 	public function postResourceInfo()
 	{
+		$endpoint = ResourcePoolEndpoint::configured();
+		if ($endpoint === null) {
+			return jsonrule(["status" => 400, "msg" => self::RESOURCE_POOL_UNAVAILABLE]);
+		}
 		$param = $this->request->param();
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("username", trim($param["username"]))->find();
-		$data = ["hostname" => $this->resource_url, "username" => trim($param["username"]), "password" => $param["password"] ? aesPasswordEncode($param["password"]) : "", "name" => "资源池", "is_using" => 1];
-		\App\Support\ThinkDbBridge::startTrans();
+		$username = $param["username"] ?? null;
+		$password = $param["password"] ?? null;
+		if (!is_string($username) || trim($username) === "" || !is_string($password) || $password === "") {
+			return jsonrule(["status" => 400, "msg" => "账号或密钥不能为空"]);
+		}
+
+		$username = trim($username);
+		$data = ["hostname" => $endpoint, "username" => $username, "password" => aesPasswordEncode($password), "name" => "资源池", "is_using" => 1];
 		try {
-			\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->update(["is_using" => 0]);
-			if (!empty($api)) {
-				\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $api["id"])->update($data);
-			} else {
-				$data["create_time"] = time();
-				$data["type"] = "zjmf_api";
-				$data["is_resource"] = 1;
-				$data["ticket_open"] = 0;
-				\App\Support\ThinkDbBridge::name("zjmf_finance_api")->insertGetId($data);
-			}
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+			ThinkDbBridge::transaction(function () use ($username, $data): void {
+				$api = ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("username", $username)->lock()->find();
+				ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->update(["is_using" => 0]);
+				if (!$api) {
+					ThinkDbBridge::name("zjmf_finance_api")->insert($data + [
+						"create_time" => time(), "type" => "zjmf_api", "is_resource" => 1, "ticket_open" => 0, "status" => 0,
+					]);
+					return;
+				}
+				if ($api["hostname"] !== $data["hostname"] || $api["password"] !== $data["password"]) {
+					$data["status"] = 0;
+				}
+				Cache::forget("zjmf_finance_jwt_" . $api["id"]);
+				ThinkDbBridge::name("zjmf_finance_api")->where("id", $api["id"])->update($data);
+			});
+		} catch (\Throwable $error) {
+			report($error);
+
+			return jsonrule(["status" => 400, "msg" => "资源池账号保存失败"]);
 		}
 		return jsonrule(["status" => 200, "msg" => "请求成功"]);
 	}
+
 	/**
 	 * 时间 2021-09-02
 	 * @title 工单传递
@@ -94,46 +126,67 @@ class AgentController extends GetUserController
 	 */
 	public function postLinkToResource()
 	{
-		$info = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
-		if (empty($info)) {
-			return jsonrule(["status" => 400, "msg" => "账号错误"]);
+		$info = $this->resourceAccount();
+		if (!$info) {
+			return jsonrule(["status" => 400, "msg" => self::RESOURCE_POOL_UNAVAILABLE]);
 		}
-		$url = rtrim($info["hostname"], "/");
-		$url = $url . "/resource_login";
-		$post_data = ["username" => $info["username"], "password" => aesPasswordDecode($info["password"]), "type" => "agent"];
-		$id = $info["id"];
-		$res = zjmfApiLogin($id, $url, $post_data, true);
-		if ($res["status"] == 200) {
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->update(["status" => 1]);
-				$result["status"] = 200;
-				$result["data"]["status"] = 1;
-				$result["data"]["desc"] = "连接成功";
-				$res = zjmfCurl($id, "/cart/all", [], 15, "GET");
-				if ($res["status"] == 200) {
-					\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->update(["product_num" => $res["data"]["count"]]);
-				}
-				$post_data = ["hostname" => request()->domain(), "admin_url" => adminAddress()];
-				$res = zjmfCurl($id, "/resource/agentinfo", $post_data);
-				if ($result["status"] != 200) {
-					throw new \think\Exception($res["msg"]);
-				}
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				$result["status"] = 200;
-				$result["data"]["status"] = 0;
-				$result["data"]["desc"] = $e->getMessage();
+
+		$endpoint = $info["hostname"];
+		try {
+			$client = Http::asForm()->timeout(15)->withoutRedirecting();
+			$login = $client->post($endpoint . "/resource_login", [
+				"username" => $info["username"],
+				"password" => aesPasswordDecode($info["password"]),
+				"type" => "agent",
+			]);
+			$jwt = $login->json("jwt");
+			if (!$login->successful() || !in_array($login->json("status"), [200, "200"], true)
+				|| !is_string($jwt) || $jwt === "") {
+				return $this->resourceConnectionFailure($login->json("msg"), "资源池登录失败");
 			}
-		} else {
-			\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->update(["status" => 0]);
-			$result["status"] = 200;
-			$result["data"]["status"] = 0;
-			$result["data"]["desc"] = $res["msg"];
+
+			$client->withToken($jwt);
+			$catalogue = $client->get($endpoint . "/cart/all");
+			$count = $catalogue->successful() && in_array($catalogue->json("status"), [200, "200"], true)
+				? filter_var($catalogue->json("data.count"), FILTER_VALIDATE_INT, ["options" => ["min_range" => 0]])
+				: false;
+			$registration = $client->post($endpoint . "/resource/agentinfo", [
+				"hostname" => request()->domain(), "admin_url" => adminAddress(),
+			]);
+			if (!$registration->successful() || !in_array($registration->json("status"), [200, "200"], true)) {
+				return $this->resourceConnectionFailure($registration->json("msg"), "资源池注册失败");
+			}
+
+			$confirmed = ThinkDbBridge::transaction(function () use ($info, $count): bool {
+				$account = ThinkDbBridge::name("zjmf_finance_api")->where("id", $info["id"])
+					->where("is_resource", 1)->where("is_using", 1)->where("hostname", $info["hostname"])
+					->where("username", $info["username"])->where("password", $info["password"]);
+				if (!$account->lock()->find()) {
+					return false;
+				}
+				$account->update($count === false ? ["status" => 1] : ["status" => 1, "product_num" => $count]);
+
+				return true;
+			});
+			if (!$confirmed) {
+				return $this->resourceConnectionFailure(null, "资源池账号已更改，请重新连接");
+			}
+		} catch (\Throwable $error) {
+			report($error);
+
+			return $this->resourceConnectionFailure(null, "资源池连接失败");
 		}
-		return jsonrule($result);
+
+		return jsonrule(["status" => 200, "data" => ["status" => 1, "desc" => "连接成功"]]);
 	}
+
+	private function resourceConnectionFailure(mixed $message, string $fallback)
+	{
+		$message = is_string($message) && $message !== "" ? $message : $fallback;
+
+		return jsonrule(["status" => 400, "msg" => $message, "data" => ["status" => 0, "desc" => $message]]);
+	}
+
 	/**
 	 * 时间 2021-09-01
 	 * @title 商品列表
@@ -163,7 +216,7 @@ class AgentController extends GetUserController
 	 */
 	public function getProducts()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
 		if ($res["status"] == 200) {
@@ -388,7 +441,7 @@ class AgentController extends GetUserController
 	 */
 	public function getOrderSearchPage()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/agentorderssearch", $param, 30, "GET");
@@ -447,7 +500,7 @@ class AgentController extends GetUserController
 	 */
 	public function getOrder()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/agentorders", $param, 30, "GET");
@@ -569,7 +622,7 @@ class AgentController extends GetUserController
 	 */
 	public function getRenew()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/agentrenew", $param, 30, "GET");
@@ -640,7 +693,7 @@ class AgentController extends GetUserController
 	 */
 	public function getAfterSaleDetail()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/afterSaleDetail", $param, 30, "GET");
@@ -657,7 +710,7 @@ class AgentController extends GetUserController
 	 */
 	public function getRefundDetail()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/refundDetail", $param, 30, "GET");
@@ -704,7 +757,7 @@ class AgentController extends GetUserController
 	 */
 	public function getHost()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/agenthosts", $param, 30, "GET");
@@ -745,7 +798,7 @@ class AgentController extends GetUserController
 	public function getInspectionLists()
 	{
 		$param = $this->request->param();
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/resourceinspectionlists", $param, 30, "GET");
 		return jsonrule($res);
@@ -796,7 +849,7 @@ class AgentController extends GetUserController
 	 */
 	public function postResourceInspection()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$data = ["police" => $param["police"], "agency" => $param["agency"], "ip" => $param["ip"], "orderid" => $param["orderid"], "email" => $param["email"], "phone" => $param["phone"]];
@@ -856,7 +909,7 @@ class AgentController extends GetUserController
 	public function getInspectionIp()
 	{
 		$param = $this->request->param();
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/resourceinspectionip", $param, 30, "GET");
 		return jsonrule($res);
@@ -918,7 +971,7 @@ class AgentController extends GetUserController
 	public function getInspectionDetail()
 	{
 		$param = $this->request->param();
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/resourceinspectiondetail", $param, 30, "GET");
 		return jsonrule($res);
@@ -937,7 +990,7 @@ class AgentController extends GetUserController
 	 */
 	public function postRefund()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/resourcerefundfromagent", $param);
@@ -956,7 +1009,7 @@ class AgentController extends GetUserController
 	 */
 	public function postAfterSale()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$file = [];
@@ -999,7 +1052,7 @@ class AgentController extends GetUserController
 	 */
 	public function postUnAfterSale()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/resourceunaftersalefromagent", $param);
@@ -1025,7 +1078,7 @@ class AgentController extends GetUserController
 	 */
 	public function getBaseInfo()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/agentbaseinfo", [], 30, "GET");
 		if ($res["status"] == 200) {
@@ -1037,7 +1090,7 @@ class AgentController extends GetUserController
 			$host_total = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->whereIn("b.upstream_pid", $pids)->where("b.api_type", "zjmf_api")->where("b.zjmf_api_id", $id)->count();
 			$host_active = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->whereIn("b.upstream_pid", $pids)->where("b.api_type", "zjmf_api")->where("b.zjmf_api_id", $id)->where("a.domainstatus", "Active")->count();
 			$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("default", 1)->find();
-			$data = ["total" => bcsub($total, $total_cost, 2), "month" => bcsub($month, $month_cost, 2), "host_total" => $host_total, "host_active" => $host_active, "currency" => $currency, "client" => [], "resource_url" => $this->resource_url . "/credit", "grade" => $res["data"]["grade"], "refunded" => $res["data"]["refunded"]];
+			$data = ["total" => bcsub($total, $total_cost, 2), "month" => bcsub($month, $month_cost, 2), "host_total" => $host_total, "host_active" => $host_active, "currency" => $currency, "client" => [], "resource_url" => $api["hostname"] . "/credit", "grade" => $res["data"]["grade"], "refunded" => $res["data"]["refunded"]];
 			$res = zjmfCurl($id, "resource/agentcredit", [], 30, "GET");
 			if ($res["status"] == 200) {
 				$data["client"] = $res["data"]["client"] ?: [];
@@ -1071,7 +1124,7 @@ class AgentController extends GetUserController
 	 */
 	public function getAgentLogs()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/agentlogs", $param, 30, "GET");
@@ -1079,7 +1132,7 @@ class AgentController extends GetUserController
 	}
 	private function getTotal($pids, $start = "", $end = "")
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$total = 0;
 		$ids = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->leftJoin("invoice_items b", "a.id=b.invoice_id")->leftJoin("upgrades c", "b.rel_id=c.id")->leftJoin("host d", "(b.rel_id=d.id AND b.type in ('host','renew')) OR (c.relid=d.id) AND b.type in ('upgrade')")->leftJoin("products e", "d.productid=e.id")->whereIn("e.upstream_pid", $pids)->where("e.api_type", "zjmf_api")->where("e.zjmf_api_id", $id)->column("a.id");
@@ -1178,7 +1231,7 @@ class AgentController extends GetUserController
 	public function getConsumption()
 	{
 		$param = $this->request->param();
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
 		if ($res["status"] == 200) {
@@ -1293,7 +1346,7 @@ class AgentController extends GetUserController
 	public function getIncome()
 	{
 		$param = $this->request->param();
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
 		if ($res["status"] == 200) {
@@ -1347,7 +1400,7 @@ class AgentController extends GetUserController
 	public function getHostLists()
 	{
 		$param = $this->request->param();
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
 		if ($res["status"] == 200) {
@@ -1447,7 +1500,7 @@ class AgentController extends GetUserController
 				$where[] = ["a.status", "in", [1, 3, 5], "AND"];
 			}
 		}
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$api_id = intval($api["id"]);
 		$other_where = function (\think\db\Query $query) use($api_id) {
 			$query->where("p.api_type", "zjmf_api")->where("p.zjmf_api_id", $api_id);
@@ -1499,7 +1552,7 @@ class AgentController extends GetUserController
 	 */
 	public function getRunMapLists()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$param = $this->request->param();
 		$page = !empty($param["page"]) ? intval($param["page"]) : 1;
 		$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
@@ -1551,7 +1604,7 @@ class AgentController extends GetUserController
 	 */
 	public function postEvaluation()
 	{
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
+		$api = $this->resourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$file = [];
@@ -1594,13 +1647,19 @@ class AgentController extends GetUserController
 	 */
 	public function getToken()
 	{
+		$endpoint = ResourcePoolEndpoint::configured();
+		if ($endpoint === null) {
+			return jsonrule(["status" => 400, "msg" => self::RESOURCE_POOL_UNAVAILABLE]);
+		}
 		if (cache("?resource_token")) {
 			$token = cache("resource_token");
 		} else {
 			$token = randStr(12);
 			cache("resource_token", $token, 300);
 		}
-		$result = ["status" => 200, "resource_url" => $this->resource_url . "/resource/shop/login?from=" . request()->domain() . "/" . adminAddress() . "&token=" . $token . "&time=" . time()];
+		$result = ["status" => 200, "resource_url" => $endpoint . "/resource/shop/login?" . http_build_query([
+			"from" => request()->domain() . "/" . adminAddress(), "token" => $token, "time" => time(),
+		])];
 		return jsonrule($result);
 	}
 }

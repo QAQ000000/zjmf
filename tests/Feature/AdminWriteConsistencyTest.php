@@ -247,6 +247,7 @@ class AdminWriteConsistencyTest extends TestCase
         });
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'fixture-customer']);
         Schema::create('user', function (Blueprint $table): void {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->id();
             $table->string('user_login')->default('Admin');
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $setting) {

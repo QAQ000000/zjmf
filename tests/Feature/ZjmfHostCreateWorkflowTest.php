@@ -94,6 +94,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
     public function test_new_cart_uses_the_saved_token_and_preserves_the_credit_limit_fallback(): void
     {
         DB::table('zjmf_finance_api')->where('id', 5)->update(['is_resource' => 1]);
+        config(['zjmf.resource_pool_url' => DB::table('zjmf_finance_api')->where('id', 5)->value('hostname')]);
         DB::table('host')->where('id', 42)->update(['stream_info' => '{"retained":true}']);
         DB::table('product_config_options')->insert(['id' => 1, 'option_type' => 4, 'upstream_id' => 10]);
         DB::table('product_config_options_sub')->insert(['id' => 2, 'config_id' => 1, 'upstream_id' => 20]);

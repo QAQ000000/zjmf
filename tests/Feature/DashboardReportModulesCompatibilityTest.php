@@ -126,7 +126,8 @@ class DashboardReportModulesCompatibilityTest extends TestCase
             $table->integer('id')->primary();
             $table->string('user_login')->default('');
             $table->string('avatar')->default('');
-            foreach (['user_status', 'last_act_time', 'is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {
+            $table->unsignedTinyInteger('user_status')->default(1);
+            foreach (['last_act_time', 'is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {
                 $table->integer($column)->default(0);
             }
         });

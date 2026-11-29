@@ -327,6 +327,7 @@ class PluginModuleDefaultsTest extends TestCase
             $table->string('sms_operator');
         });
         Schema::create('user', function (Blueprint $table) {
+            $table->unsignedTinyInteger('user_status')->default(1);
             $table->integer('id')->primary();
             $table->string('user_login')->default('synthetic-admin');
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $column) {
