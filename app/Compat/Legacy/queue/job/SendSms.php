@@ -23,7 +23,11 @@ class SendSms extends \app\queue\common\JobCommon
 		if (isset($data["msgid"])) {
 			return $sms->sendSmsForMarerkingFinal($phone, $data["msgid"], $param, $sync, $uid, $delay_time, $is_market);
 		}
-		return $sms->sendSmsFinal($type, $phone, $param, $sync, $uid, $delay_time, $is_market);
+		$result = $sms->sendSmsFinal($type, $phone, $param, $sync, $uid, $delay_time, $is_market);
+		if (!empty($data["retry_on_delivery_failure"]) && is_array($result) && isset($result["data"]) && (int) $result["status"] !== 200) {
+			throw new \RuntimeException("The SMS provider rejected the login notification.");
+		}
+		return $result;
 	}
 	public function delaty(&$data)
 	{

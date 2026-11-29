@@ -7,7 +7,6 @@ use App\Services\Logic\Sms;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -55,7 +54,6 @@ class ClientNotificationCompatibilityTest extends TestCase
         $this->sms = new ClientNotificationSmsProbe();
         $this->app->instance(ClientNotifications::class, $this->notifications);
         $this->app->instance(Sms::class, $this->sms);
-        Log::spy();
     }
 
     public static function recipientRegions(): array
@@ -76,7 +74,7 @@ class ClientNotificationCompatibilityTest extends TestCase
 
         $this->assertSame($client, check_type_is_use(9, 7, $this->sms));
         $this->assertSame([$region], $this->sms->requestedRegions);
-        $this->assertSame([], $this->sms->deliveries);
+        $this->assertSame([], $this->notifications->messages);
     }
 
     public static function disabledPolicies(): array
@@ -103,7 +101,7 @@ class ClientNotificationCompatibilityTest extends TestCase
         }
 
         $this->assertFalse(check_type_is_use(9, 7, $this->sms));
-        $this->assertSame([], $this->sms->deliveries);
+        $this->assertSame([], $this->notifications->messages);
     }
 
     public static function loginPhoneFormats(): array
@@ -122,21 +120,26 @@ class ClientNotificationCompatibilityTest extends TestCase
         DB::table('clients')->where('id', 7)->update(['phone_code' => $code, 'phonenumber' => $phone]);
         $before = time();
 
-        $this->assertNull(login_sms_remind($this->client()));
+        $client = $this->client();
+        DB::enableQueryLog();
+        $this->assertNull(login_sms_remind($client));
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+        $this->assertEmpty(array_filter($queries, static fn (array $query) => str_contains($query['query'], 'shd_clients')));
 
         $this->assertSame([[
             'relid' => 7, 'name' => '登录提醒', 'type' => 'general',
             'sync' => true, 'admin' => false, 'ip' => '198.51.100.9',
         ]], $this->notifications->emails);
-        $this->assertCount(1, $this->sms->deliveries);
-        [$type, $actualRecipient, $params, $sync, $uid] = $this->sms->deliveries[0];
-        $this->assertSame([9, $recipient, false, 7], [$type, $actualRecipient, $sync, $uid]);
+        $this->assertCount(1, $this->notifications->messages);
+        $message = $this->notifications->messages[0];
+        $params = $message['param'];
+        $this->assertSame(['type' => 9, 'phone' => $recipient, 'param' => $params, 'sync' => false, 'uid' => 7], $message);
         $this->assertSame('Synthetic client', $params['username']);
         $this->assertSame('Synthetic client', $params['account']);
         $this->assertSame('198.51.100.9', $params['address']);
         $this->assertGreaterThanOrEqual($before, strtotime($params['time']));
         $this->assertLessThanOrEqual(time(), strtotime($params['time']));
-        Log::shouldHaveReceived('info')->once()->with('{"status":200}', []);
     }
 
     public function test_resource_clients_keep_the_false_return_and_receive_neither_channel(): void
@@ -146,8 +149,7 @@ class ClientNotificationCompatibilityTest extends TestCase
         $this->assertFalse(login_sms_remind($this->client()));
         $this->assertSame([], $this->notifications->emails);
         $this->assertSame([], $this->sms->requestedRegions);
-        $this->assertSame([], $this->sms->deliveries);
-        Log::shouldNotHaveReceived('info');
+        $this->assertSame([], $this->notifications->messages);
     }
 
     public static function loginChannelSettings(): array
@@ -168,7 +170,7 @@ class ClientNotificationCompatibilityTest extends TestCase
 
         $this->assertNull(login_sms_remind($this->client()));
         $this->assertCount((int) $email, $this->notifications->emails);
-        $this->assertCount((int) $sms, $this->sms->deliveries);
+        $this->assertCount((int) $sms, $this->notifications->messages);
     }
 
     public function test_login_sms_is_not_sent_when_its_template_is_disabled(): void
@@ -177,8 +179,7 @@ class ClientNotificationCompatibilityTest extends TestCase
 
         $this->assertNull(login_sms_remind($this->client()));
         $this->assertCount(1, $this->notifications->emails);
-        $this->assertSame([], $this->sms->deliveries);
-        Log::shouldNotHaveReceived('info');
+        $this->assertSame([], $this->notifications->messages);
     }
 
     private function client(): array
@@ -190,10 +191,16 @@ class ClientNotificationCompatibilityTest extends TestCase
 class ClientLoginNotificationProbe extends ClientNotifications
 {
     public array $emails = [];
+    public array $messages = [];
 
     protected function sendLoginEmail(array $message): void
     {
         $this->emails[] = $message;
+    }
+
+    protected function sendLoginSms(array $message): void
+    {
+        $this->messages[] = $message;
     }
 }
 
@@ -201,7 +208,6 @@ class ClientNotificationSmsProbe extends Sms
 {
     public array $operators = [0 => 'synthetic-domestic', 1 => 'synthetic-international'];
     public array $requestedRegions = [];
-    public array $deliveries = [];
 
     public function __construct() {}
 
@@ -210,12 +216,5 @@ class ClientNotificationSmsProbe extends Sms
         $this->requestedRegions[] = $rangeType;
 
         return $this->operators[$rangeType];
-    }
-
-    public function sendSms($type, $phone, $param = [], $sync = false, $uid = '', $delay_time = 0, $is_market = false)
-    {
-        $this->deliveries[] = func_get_args();
-
-        return ['status' => 200];
     }
 }

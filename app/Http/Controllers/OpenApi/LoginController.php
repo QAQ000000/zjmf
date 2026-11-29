@@ -152,6 +152,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 		}
 		$param = $this->request->param();
 		$clients = \App\Support\ThinkDbBridge::name("clients");
+		$loginFields = "id,phone_code,phonenumber,email,password,second_verify,status,username,usertype,email_remind,is_login_sms_reminder";
 		$second_verify = false;
 		$login = false;
 		$clientIP = get_client_ip6();
@@ -182,7 +183,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 					}
 				}
 			}
-			$client = $clients->field("id,phone_code,phonenumber,email,password,second_verify,status,username")->where("phonenumber", $data["phone"])->find();
+			$client = $clients->field($loginFields)->where("phonenumber", $data["phone"])->find();
 			if (empty($client)) {
 				return json(["status" => 400, "msg" => "Account does not exist"]);
 			}
@@ -219,7 +220,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 					}
 				}
 			}
-			$client = $clients->field("id,phone_code,phonenumber,email,password,second_verify,status,username")->where("phonenumber", $data["phone"])->find();
+			$client = $clients->field($loginFields)->where("phonenumber", $data["phone"])->find();
 			if (empty($client)) {
 				return json(["status" => 400, "msg" => "Account does not exist"]);
 			}
@@ -255,7 +256,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 					}
 				}
 			}
-			$client = $clients->field("id,phone_code,phonenumber,email,password,second_verify,status,username")->where("email", $data["email"])->find();
+			$client = $clients->field($loginFields)->where("email", $data["email"])->find();
 			if (empty($client)) {
 				return json(["status" => 400, "msg" => "Account does not exist"]);
 			}
@@ -288,7 +289,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 					}
 				}
 			}
-			$client = $clients->field("id,phone_code,phonenumber,email,password,second_verify,status,username")->where("id", $data["id"])->find();
+			$client = $clients->field($loginFields)->where("id", $data["id"])->find();
 			if (empty($client)) {
 				return json(["status" => 400, "msg" => "Account does not exist"]);
 			}

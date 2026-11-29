@@ -136,6 +136,7 @@ if (!function_exists('cmf_clear_cache')) {
     function cmf_clear_cache(): void
     {
         // The default store also holds authentication state and locks.
+        app(\App\Support\SiteDataCache::class)->clear();
         $options = ['site_info', 'cmf_settings', 'admin_settings', 'cdn_settings', 'upload_setting'];
         if ($table = cmf_option_table()) {
             $options = array_merge($options, ThinkDbBridge::name($table)->column('option_name'));
@@ -574,8 +575,7 @@ if (!function_exists('validate')) {
 if (!function_exists('cmf_get_conf')) {
     function cmf_get_conf(string $key, mixed $default = ''): mixed
     {
-        $config = ThinkDbBridge::name('configuration')->where('setting', $key)->find();
-        return !empty($config) ? ($config['value'] ?? $default) : $default;
+        return getConfig($key) ?? $default;
     }
 }
 

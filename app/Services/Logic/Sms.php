@@ -184,9 +184,15 @@ class Sms
 			return ["status" => 400, "msg" => lang("SMS_OPERATOR_NO_EXIST")];
 		}
 		$templateid = $this->getTemplateCodeByType($type, $sms_operator, $rangeType);
+		if (empty($templateid["content"])) {
+			return ["status" => 400, "msg" => lang("MESSAGE_TEMPLATE_MISS")];
+		}
 		$templateParamSystem = ["system_companyname" => configuration("company_name"), "system_web_url" => configuration("system_url"), "send_time" => date("Y-m-d H:i:s")];
 		if (!empty($uid)) {
 			$user_info = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
+			if (!$user_info) {
+				return ["status" => 400, "msg" => lang("RECEIVER_DOES_NOT_EXIST")];
+			}
 			$templateParamUserInfo = ["username" => $user_info["username"], "account" => $user_info["username"] . "(" . $user_info["phonenumber"] . ")", "user_company" => $user_info["companyname"], "account_email" => $user_info["email"], "login_data_time" => date("Y-m-d H:i:s", $user_info["lastlogin"]), "action_ip" => $user_info["lastloginip"], "time" => date("Y-m-d H:i:s", $user_info["lastlogin"]), "epw_type" => "手机", "epw_account" => $user_info["phonenumber"], "address" => $user_info["lastloginip"], "register_time" => date("Y-m-d H:i:s", $user_info["create_time"]), "user_address" => $user_info["address1"], "qq" => $user_info["qq"]];
 			$templateParamSystem = array_merge($templateParamSystem, $templateParamUserInfo);
 		}
@@ -194,14 +200,17 @@ class Sms
 		$phone = $this->mobile86($rangeType, $phone);
 		$params = ["content" => $templateid["content"], "template_id" => $templateid["template_id"], "mobile" => $phone];
 		$result = $this->send($params, $templateParam, $rangeType);
+		if (!is_array($result) || !isset($result["status"])) {
+			return ["status" => 400, "msg" => lang("SEND FAIL")];
+		}
 		$msgid = $templateid["id"];
 		\think\facade\Log::record(json_encode($result) . "data" . json_encode($param) . " uid:" . $type . " phone:" . $phone, "sms");
 		if (isset($result["status"]) && $result["status"] == "success") {
 			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $param, $uid, 1, 0, 0, "", $result["content"] ?? "");
 			return ["status" => 200, "msg" => lang("SEND SUCCESS"), "data" => $result];
 		} else {
-			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $param, $uid, 0, 0, 0, $result["msg"], $result["content"] ?? "");
-			return ["status" => 400, "msg" => lang("SEND FAIL") . ":" . (isset($result["status"]) ? $result["msg"] : ""), "data" => $result];
+			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $param, $uid, 0, 0, 0, $result["msg"] ?? "", $result["content"] ?? "");
+			return ["status" => 400, "msg" => lang("SEND FAIL") . ":" . ($result["msg"] ?? ""), "data" => $result];
 		}
 	}
 	public function sendBatchSms($type, $param)

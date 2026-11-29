@@ -2,6 +2,10 @@
 
 namespace App\Services\Logic;
 
+use App\Support\ClientRequestRecord;
+use App\Support\SiteDataCache;
+use App\Support\ThinkDbBridge;
+
 class Menu
 {
 	const SERVICE_NAME = "service";
@@ -36,7 +40,7 @@ class Menu
 	 */
 	public function getClientMenu($type = "client", $domain = "", $language = "")
 	{
-		$menu = \App\Support\ThinkDbBridge::name("menu_active")->where("type", $type)->value("menuid");
+		$menu = $this->activeMenuId($type);
 		if (empty($menu)) {
 			return [];
 		} else {
@@ -46,40 +50,25 @@ class Menu
 	public function getNavs($type = "client", $domain = "", $language = "", $is_admin = false)
 	{
 		try {
-			$menuid = \App\Support\ThinkDbBridge::name("menu_active")->where("type", $type)->value("menuid");
-			if (!$menuid) {
+			$nav_list = $this->activeNavigation($type);
+			if (!$nav_list) {
 				return [];
 			}
-			$model = \App\Support\ThinkDbBridge::name($this->menu_table)->find($menuid);
-			if (!$model || !$model["nav_list"]) {
-				return [];
-			}
-			$nav_list = array_column($this->changeTwoArr(json_decode($model["nav_list"], true), "son", false), null, "id");
 			$nav_list_ids = array_column($nav_list, "id");
-			$nav_model = \App\Support\ThinkDbBridge::name("nav")->field("id,url,lang")->whereIn("id", $nav_list_ids);
-			$uid = request()->uid;
-			$is_open_credit_limit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->where("status", 1)->value("is_open_credit_limit");
-			if (!$is_open_credit_limit) {
-				$nav_model->where("url", "<>", "credit");
-			}
+			$nav_model = $this->navigationRows($nav_list_ids, true);
+			$is_open_credit_limit = $this->clientHasCredit();
 			$display_nav = array_merge($this->getDisplayNav(), $this->getVerisonDisplayNav());
-			if ($display_nav) {
-				$nav_model->whereNotIn("id", $display_nav);
-			}
-			$addons = \App\Support\ThinkDbBridge::name("plugin")->where("module", "addons")->where("status", 0)->column("name");
-			$addons = $addons ?: [];
-			if (!empty($addons)) {
-				$nav_model->whereNotIn("plugin", $addons);
-			}
-			$nav_model = $nav_model->select()->toArray();
 			$new_nav_list = [];
 			foreach ($nav_model as $key => $val) {
+				if ((!$is_open_credit_limit && $val["hide_without_credit"]) || in_array($val["id"], $display_nav)) {
+					continue;
+				}
 				$nav_list[$val["id"]]["url"] = $val["url"];
 				$nav_list[$val["id"]]["lang"] = $nav_list[$val["id"]]["muti"] ? $nav_list[$val["id"]]["lang"] : $val["lang"];
 				if ($nav_list[$val["id"]]["lang"]) {
 					$lang = json_decode($nav_list[$val["id"]]["lang"], true);
 					if (!empty($language)) {
-						$nav_list[$val["id"]]["name"] = $lang[$language] ?: $nav_list[$val["id"]]["name"];
+						$nav_list[$val["id"]]["name"] = ($lang[$language] ?? null) ?: $nav_list[$val["id"]]["name"];
 					}
 				}
 				if (!$is_admin) {
@@ -100,17 +89,12 @@ class Menu
 	public function getWebNav($type = "www_top", $domain = "", $language = "", $is_admin = false)
 	{
 		try {
-			$menuid = \App\Support\ThinkDbBridge::name("menu_active")->where("type", $type)->value("menuid");
-			if (!$menuid) {
+			$nav_list = $this->activeNavigation($type);
+			if (!$nav_list) {
 				return [];
 			}
-			$model = \App\Support\ThinkDbBridge::name($this->menu_table)->where("id", $menuid)->find();
-			if (!$model || !$model["nav_list"]) {
-				return [];
-			}
-			$nav_list = array_column($this->changeTwoArr(json_decode($model["nav_list"], true), "son", false), null, "id");
 			$nav_list_ids = array_column($nav_list, "id");
-			$nav_model = \App\Support\ThinkDbBridge::name("nav")->field("id,url,lang")->whereIn("id", $nav_list_ids)->select()->toArray();
+			$nav_model = $this->navigationRows($nav_list_ids, false);
 			$new_nav_list = $this->webPackData($nav_list, $nav_model);
 			$order_nav_list = array_column($new_nav_list, null, "order");
 			ksort($order_nav_list);
@@ -118,6 +102,44 @@ class Menu
 		} catch (\Throwable $e) {
 			return [];
 		}
+	}
+	private function activeMenuId($type): int
+	{
+		return app(SiteDataCache::class)->remember('menus:active:'.$type, static fn () => (int) ThinkDbBridge::name('menu_active')->where('type', $type)->value('menuid'));
+	}
+	private function activeNavigation($type): array
+	{
+		$menuId = $this->activeMenuId($type);
+		if (!$menuId) {
+			return [];
+		}
+		$navList = app(SiteDataCache::class)->remember('menus:definition:'.$this->menu_table.':'.$menuId, fn () => (string) ThinkDbBridge::name($this->menu_table)->where('id', $menuId)->value('nav_list'));
+		$tree = $navList ? json_decode($navList, true) : null;
+		return is_array($tree) ? array_column($this->changeTwoArr($tree, 'son', false), null, 'id') : [];
+	}
+	private function navigationRows(array $ids, bool $client): array
+	{
+		$key = ($client ? 'client:' : 'web:').hash('sha256', serialize($ids));
+		return app(SiteDataCache::class)->remember('menus:rows:'.$key, function () use ($ids, $client): array {
+			$query = ThinkDbBridge::name('nav')->field($client ? 'id,url,lang' : 'id,nav_type')->whereIn('id', $ids);
+			if ($client) {
+				$query->fieldRaw('CASE WHEN url <> ? THEN 0 ELSE 1 END AS hide_without_credit', ['credit']);
+				$disabled = $this->disabledAddons();
+				if ($disabled !== []) {
+					$query->whereNotIn('plugin', $disabled);
+				}
+			}
+			return $query->select()->toArray();
+		});
+	}
+	private function disabledAddons(): array
+	{
+		return app(SiteDataCache::class)->remember('menus:disabled-addons', static fn () => ThinkDbBridge::name('plugin')->where('module', 'addons')->where('status', 0)->column('name'));
+	}
+	private function clientHasCredit(): bool
+	{
+		$client = ClientRequestRecord::read((int) (new \think\Request())->uid);
+		return (int) ($client['status'] ?? 0) === 1 && !empty($client['is_open_credit_limit']);
 	}
 	/**
 	 * @title 组装web数据
@@ -409,51 +431,38 @@ class Menu
 	 */
 	public function getDisplayNav()
 	{
-		$ids = $editotIds = [];
 		if (empty($this->displayNav)) {
-			return $ids;
+			return [];
 		}
 		$conf = configuration(array_keys($this->displayNav));
-		foreach ($this->displayNav as $key => $val) {
-			if ($conf[$key] == 1) {
-				continue;
-			}
-			$id = [];
-			if (is_string($val)) {
-				$id = \App\Support\ThinkDbBridge::name("nav")->where("url", $val)->column("id");
-			}
-			if (isset($val["id"])) {
-				$id = is_array($val["id"]) ? $val["id"] : [$val["id"]];
-			}
-			if (isset($val["url"])) {
-				$url = is_array($val["url"]) ? $val["url"] : [$val["url"]];
-				$id = \App\Support\ThinkDbBridge::name("nav")->whereIn("url", $url)->column("id");
-			}
-			$ids = array_merge($ids, $id);
-		}
-		return array_merge($ids, $editotIds);
+		$hiddenRules = array_filter($this->displayNav, static fn ($key) => ($conf[$key] ?? null) != 1, ARRAY_FILTER_USE_KEY);
+		return $this->hiddenNavIds($hiddenRules);
 	}
 	public function getVerisonDisplayNav()
 	{
-		$ids = [];
 		if (empty($this->verisonDisplayNav) || getEdition()) {
+			return [];
+		}
+		return $this->hiddenNavIds($this->verisonDisplayNav);
+	}
+	private function hiddenNavIds(array $rules): array
+	{
+		$ids = $urls = [];
+		foreach ($rules as $rule) {
+			$rule = is_string($rule) ? ['url' => $rule] : $rule;
+			if (isset($rule['url'])) {
+				$urls = array_merge($urls, (array) $rule['url']);
+			} else {
+				$ids = array_merge($ids, (array) ($rule['id'] ?? []));
+			}
+		}
+		if ($urls === []) {
 			return $ids;
 		}
-		foreach ($this->verisonDisplayNav as $key => $val) {
-			$id = [];
-			if (is_string($val)) {
-				$id = \App\Support\ThinkDbBridge::name("nav")->where("url", $val)->column("id");
-			}
-			if (isset($val["id"])) {
-				$id = is_array($val["id"]) ? $val["id"] : [$val["id"]];
-			}
-			if (isset($val["url"])) {
-				$url = is_array($val["url"]) ? $val["url"] : [$val["url"]];
-				$id = \App\Support\ThinkDbBridge::name("nav")->whereIn("url", $url)->column("id");
-			}
-			$ids = array_merge($ids, $id);
-		}
-		return $ids;
+
+		$key = hash('sha256', serialize($urls));
+		$matchingIds = app(SiteDataCache::class)->remember('menus:hidden:'.$key, static fn () => ThinkDbBridge::name('nav')->whereIn('url', $urls)->column('id'));
+		return array_merge($ids, $matchingIds);
 	}
 	public function proGetNavId($pid)
 	{
@@ -500,15 +509,12 @@ class Menu
 		if (!is_array($pid)) {
 			$pid = [$pid];
 		}
-		$uid = request()->uid;
-		$is_open_credit_limit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->where("status", 1)->value("is_open_credit_limit");
-		$is_open_credit_limit = configuration("credit_limit") == 1 ? $is_open_credit_limit : 0;
+		$is_open_credit_limit = configuration("credit_limit") == 1 && $this->clientHasCredit();
 		$where = function (\think\db\Query $query) use($is_open_credit_limit) {
 			if (!$is_open_credit_limit) {
 				$query->where("url", "<>", "credit");
 			}
-			$addons = \App\Support\ThinkDbBridge::name("plugin")->where("module", "addons")->where("status", 0)->column("name");
-			$addons = $addons ?: [];
+			$addons = $this->disabledAddons();
 			if (!empty($addons)) {
 				$query->whereNotIn("plugin", $addons);
 			}

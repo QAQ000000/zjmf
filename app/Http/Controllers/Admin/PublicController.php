@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use app\queue\job\SendMail;
 use App\Support\AdminSession;
 use App\Support\ResourcePoolEndpoint;
 use App\Support\ThinkDbBridge;
@@ -422,7 +423,6 @@ class PublicController extends BaseController
 				$params = json_decode($data["params"], true);
 			}
 			$sms->sendSms($data["name"], $data["phone"], $params, $data["sync"], $data["uid"], $data["delay_time"], $data["is_market"]);
-			sleep(1);
 			if ($after) {
 				asyncCurlMulti($after);
 			}
@@ -462,7 +462,6 @@ class PublicController extends BaseController
 			$data = $get[0]["data"];
 			$email_logic = new \app\common\logic\Email();
 			$email_logic->sendEmailBase($data["relid"], $data["name"], $data["type"] ?? "product", $data["sync"] ?? false, $data["admin"] ?? false, $data["cc"] ?? "", $data["bcc"] ?? "", $data["message"] ?? "", $data["attachments"] ?? "", $data["adminid"] ?? "", $data["ip"] ?? "");
-			sleep(1);
 			if ($after) {
 				asyncCurlMulti($after);
 			}
@@ -802,11 +801,8 @@ class PublicController extends BaseController
 						\App\Support\ThinkDbBridge::name("blacklist")->data(["ip" => sprintf("%u", ip2long($ip)), "create_time" => $this->request->time(), "type" => 1, "username" => $name])->insert();
 					}
 					\think\facade\Cache::set($disable_login_key, 1, $this->disable_login_expire);
-					$email = new \app\common\logic\Email();
-					$email->is_admin = true;
-					$email->sendEmailBase($result["id"], "【管理员】登录提醒", "admin", false, false, "", "", "管理员在地址{$ip}登录失败,原因:" . lang("ADMIN_USER_DISABLE"));
-					active_log_final("管理员在地址{$ip}登录失败,原因:" . lang("ADMIN_USER_DISABLE"), $result["id"], 1, $result["id"]);
 					$data["msg"] = lang("ADMIN_USER_DISABLE");
+					$this->reportFailedLogin((int) $result["id"], $ip, $data["msg"]);
 					return json($data);
 				}
 				if ($login_error_num > 0) {
@@ -814,21 +810,27 @@ class PublicController extends BaseController
 				} else {
 					\think\facade\Cache::set($key, 1, $this->expire);
 				}
-				$email = new \app\common\logic\Email();
-				$email->is_admin = true;
-				$email->sendEmailBase($result["id"], "【管理员】登录提醒", "admin", false, false, "", "", "管理员在地址{$ip}登录失败,原因:" . lang("PASSWORD_NOT_RIGHT"));
-				active_log_final("管理员在地址{$ip}登录失败,原因:" . lang("PASSWORD_NOT_RIGHT"), $result["id"], 1, $result["id"]);
 				$data["msg"] = lang("PASSWORD_NOT_RIGHT");
+				$this->reportFailedLogin((int) $result["id"], $ip, $data["msg"]);
 				return json($data);
 			}
 		} else {
-			$email = new \app\common\logic\Email();
-			$email->is_admin = true;
-			$email->sendEmailBase($result["id"], "【管理员】登录提醒", "admin", false, false, "", "", "管理员在地址{$ip}登录失败,原因:" . lang("USERNAME_NOT_EXIST"));
-			active_log_final("管理员在地址{$ip}登录失败,原因:" . lang("USERNAME_NOT_EXIST"), $result["id"], 1, $result["id"]);
 			$data["msg"] = lang("USERNAME_NOT_EXIST");
+			$this->reportFailedLogin(0, $ip, $data["msg"]);
 			return json($data);
 		}
+	}
+	private function reportFailedLogin(int $adminId, string $ip, string $reason): void
+	{
+		$message = "管理员在地址{$ip}登录失败,原因:" . $reason;
+		if ($adminId > 0) {
+			SendMail::push([
+				"relid" => $adminId, "name" => "【管理员】登录提醒", "type" => "admin",
+				"admin" => true, "adminid" => $adminId, "ip" => $ip,
+				"message" => $message, "is_admin" => true, "retry_on_delivery_failure" => true,
+			], "mail");
+		}
+		active_log_final($message, $adminId, 1, $adminId);
 	}
 	public function getMenu()
 	{

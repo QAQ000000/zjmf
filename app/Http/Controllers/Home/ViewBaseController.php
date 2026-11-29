@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Support\ClientRequestRecord;
+
 class ViewBaseController extends CommonController
 {
 	public $data = [];
@@ -44,7 +46,7 @@ class ViewBaseController extends CommonController
 			$uid = request()->uid;
 			$action = request()->action();
 			$controller = request()->controller();
-			$clients = \App\Support\ThinkDbBridge::name("clients")->field("id")->where("id", $uid)->find();
+			$clients = ClientRequestRecord::read((int) $uid);
 			if (empty($clients["id"]) && $uid > 0) {
 				$uid = 0;
 				userUnsetCookie();
@@ -85,7 +87,7 @@ class ViewBaseController extends CommonController
 			think_cookie("lang", \request()->param()["language"]);
 		}
 		$uid = request()->uid;
-		$client_status = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("status");
+		$client_status = ClientRequestRecord::read((int) $uid)["status"] ?? null;
 		if ($uid && $client_status != 1 && !$sessionAdminId) {
 			userUnsetCookie();
 			if (request()->isAjax()) {

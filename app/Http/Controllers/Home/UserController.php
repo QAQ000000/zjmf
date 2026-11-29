@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Logic\ClientPasswordChange;
+use App\Support\ClientRequestRecord;
 
 /**
  * @title 前台用户
@@ -100,7 +101,7 @@ class UserController extends CommonController
 	{
 		$request = $request ?? $this->request ?? new \think\Request();
 		$id = $request->uid;
-		$userinfo = db("clients")->field("id,username,usertype,sex,profession,signature,companyname,groupid,email,wechat_id,country,province,city,region,address1,postcode,phonenumber,currency,defaultgateway,credit,billingcid,cardtype,cardlastfour,host,language,emailoptout,marketing_emails_opt_in,overrideautoclose,allow_sso,know_us,is_login_sms_reminder,password,create_time,sale_id,qq,api_password,second_verify,status,email_remind,is_open_credit_limit,api_open,send_close")->where("id", $id)->find();
+		$userinfo = ClientRequestRecord::project((int) $id, "id,username,usertype,sex,profession,signature,companyname,groupid,email,wechat_id,country,province,city,region,address1,postcode,phonenumber,currency,defaultgateway,credit,billingcid,cardtype,cardlastfour,host,language,emailoptout,marketing_emails_opt_in,overrideautoclose,allow_sso,know_us,is_login_sms_reminder,password,create_time,sale_id,qq,api_password,second_verify,status,email_remind,is_open_credit_limit,api_open,send_close");
 		$userinfo["defaultgateway"] = getGateway($id);
 		$userinfo["is_password"] = isset($userinfo["password"][1]) ? 1 : 0;
 		unset($userinfo["password"]);
@@ -226,7 +227,7 @@ class UserController extends CommonController
 		$uid = request()->uid;
 		$type = explode(",", configuration("second_verify_action_home_type"));
 		$all_type = config("second_verify_action_home_type");
-		$client = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber,email")->where("id", $uid)->find();
+		$client = ClientRequestRecord::read((int) $uid);
 		$allow_type = [];
 		foreach ($all_type as $v) {
 			foreach ($type as $vv) {

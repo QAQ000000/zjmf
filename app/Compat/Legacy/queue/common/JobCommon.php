@@ -19,7 +19,7 @@ class JobCommon
 	{
 		foreach (self::QUEUE_REQ as $k => $v) {
 			if (isset($data["queue_req"][$v])) {
-				request()->{self::QUEUE_REQ_FIXED . $v} = $data["queue_req"][$v];
+				request()->attributes->set(self::QUEUE_REQ_FIXED . $v, $data["queue_req"][$v]);
 			}
 		}
 	}

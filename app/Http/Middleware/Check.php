@@ -3,7 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Support\ClientJwt;
-use App\Support\ThinkDbBridge;
+use App\Support\ClientRequestRecord;
 use Closure;
 use Firebase\JWT\ExpiredException;
 use Firebase\JWT\SignatureInvalidException;
@@ -39,7 +39,7 @@ class Check
 
         $this->attachUserToRequest($request, $res);
 
-        $clientStatus = ThinkDbBridge::name('clients')->where('id', $res['id'])->value('status');
+        $clientStatus = ClientRequestRecord::read((int) $res['id'])['status'] ?? null;
         if ($res['id'] && $clientStatus != 1 && !$sessionAdminId) {
             if (function_exists('userUnsetCookie')) {
                 userUnsetCookie();

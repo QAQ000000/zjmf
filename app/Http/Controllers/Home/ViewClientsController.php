@@ -6,6 +6,7 @@ use App\Services\Logic\CertificationSubmission;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\HostHeaderUpstream;
+use App\Support\ClientRequestRecord;
 
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "clientarea");
 defined("VIEW_TEMPLATE_WEBSITE") || define("VIEW_TEMPLATE_WEBSITE", true);
@@ -575,7 +576,7 @@ class ViewClientsController extends ViewBaseController
 		}
 		$Login = controller("Login");
 		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
-		$model = \App\Support\ThinkDbBridge::name("clients")->find(request()->uid);
+		$model = ClientRequestRecord::read((int) request()->uid);
 		$p_model = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", request()->uid)->find();
 		$arr = [$model["password"] ? 1 : 0, $model["phonenumber"] ? 1 : 0, $model["email"] ? 1 : 0, $p_model && $p_model["status"] == 1 ? 1 : 0, $model["seond_verify"] ? 1 : 0, $model["is_login_sms_reminder"] ? 1 : 0, $model["email_remind"] ? 1 : 0];
 		$count = count($arr);

@@ -242,7 +242,7 @@ class Email
 			} else {
 				$admin = \App\Support\ThinkDbBridge::name("user")->where("id", 1)->find();
 			}
-			$email = $admin["user_email"];
+			$email = $admin["user_email"] ?? "";
 		} else {
 			$email = $this->getEmail($uid, $type);
 		}
@@ -261,7 +261,7 @@ class Email
 			return false;
 		}
 		$clients = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-		$subject = str_replace(["{SYSTEM_COMPANYNAME}", "{ACTION_IP}", "{USERNAME}"], [configuration("company_name") ?? "智简魔方", !empty($ip) ? $ip : get_client_ip(0, true), $clients["username"] ?: ""], $template["subject"]);
+		$subject = str_replace(["{SYSTEM_COMPANYNAME}", "{ACTION_IP}", "{USERNAME}"], [configuration("company_name") ?? "智简魔方", !empty($ip) ? $ip : get_client_ip(0, true), $clients["username"] ?? ""], $template["subject"]);
 		if ($type == "support") {
 			$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("id", $relid)->find();
 			$subject = str_replace(["{TICKETNUMBER_TICKETTITLE}"], [$ticket["tid"] . $ticket["title"]], $subject);
@@ -286,6 +286,9 @@ class Email
 		}
 		hook("before_email_send", ["email" => $email, "subject" => $subject, "content" => $body]);
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
+		if (!is_array($result) || !isset($result["status"])) {
+			return false;
+		}
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {
 				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 1, "", 1, "", $ip);
@@ -294,9 +297,9 @@ class Email
 			}
 		} else {
 			if ($this->is_admin) {
-				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 0, $result["msg"], 1, "", $ip);
+				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 0, $result["msg"] ?? "", 1, "", $ip);
 			} else {
-				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 0, $result["msg"], 0, "", $ip);
+				email_log($uid, $subject, $body, $email, $template["copyto"], $template["blind_copy_to"], 0, $result["msg"] ?? "", 0, "", $ip);
 			}
 		}
 		return $result;

@@ -2,6 +2,9 @@
 
 namespace app\home\model;
 
+use App\Support\ClientRequestRecord;
+use Illuminate\Support\Facades\DB;
+
 /**
  * @title 新闻
  * @description 新闻
@@ -29,10 +32,13 @@ class ViewModel extends \think\Model
 		$unread_count = [];
 		$unread_count_num = 0;
 		$system_message_type = [1 => "work_order_message", 2 => "product_news", 3 => "on_site_news", 4 => "event_news"];
+		$unreadByType = DB::table("system_message")->where("delete_time", 0)->where("read_time", 0)
+			->where("uid", $uid)->whereIn("type", array_keys($system_message_type))
+			->selectRaw("type, COUNT(*) AS unread_count")->groupBy("type")->pluck("unread_count", "type");
 		foreach ($system_message_type as $key => $type_item) {
 			$temp_message["id"] = $key;
 			$temp_message["name"] = $type_item;
-			$temp_message["unread_num"] = \App\Support\ThinkDbBridge::name("system_message")->where("delete_time", 0)->where("read_time", 0)->where("type", $key)->where("uid", $uid)->count();
+			$temp_message["unread_num"] = (int) ($unreadByType[$key] ?? 0);
 			$unread_count_num += $temp_message["unread_num"];
 			$unread_count[] = $temp_message;
 		}
@@ -149,7 +155,7 @@ class ViewModel extends \think\Model
 			$authInfo = false;
 		}
 		if ($authInfo) {
-			$userinfo = \App\Support\ThinkDbBridge::name("clients")->field("username,sex,avatar,companyname,email,country,province,city,address1,phonenumber,lastloginip,credit,language,status,id")->where("id", $uid)->find();
+			$userinfo = ClientRequestRecord::project((int) $uid, "username,sex,avatar,companyname,email,country,province,city,address1,phonenumber,lastloginip,credit,language,status,id");
 		} else {
 			$userinfo = [];
 		}
@@ -357,7 +363,7 @@ class ViewModel extends \think\Model
 			$currencyId = intval($currencyId);
 			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currencyId)->find();
 		} else {
-			$currency = \App\Support\ThinkDbBridge::name("clients")->field("currency")->where("id", $uid)->find();
+			$currency = ClientRequestRecord::read((int) $uid);
 			if (!empty($currency["currency"])) {
 				$currency = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currency["currency"])->find();
 			} else {

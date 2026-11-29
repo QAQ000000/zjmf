@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\ThinkDbBridge;
+use App\Support\ClientRequestRecord;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,7 +24,7 @@ class UserCheck extends Check
         if (($res['status'] ?? 0) === 1001) {
             $this->attachUserToRequest($request, $res);
 
-            $clientStatus = ThinkDbBridge::name('clients')->where('id', $res['id'])->value('status');
+            $clientStatus = ClientRequestRecord::read((int) $res['id'])['status'] ?? null;
             if ($res['id'] && $clientStatus != 1 && !$sessionAdminId) {
                 if (function_exists('userUnsetCookie')) {
                     userUnsetCookie();

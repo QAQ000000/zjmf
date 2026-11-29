@@ -25,6 +25,12 @@ final class AdminCacheIsolationTest extends TestCase
         $this->startRedis();
         $this->createTables();
 
+        $this->assertSame('Before cache clear', configuration('company_name'));
+        // An external SQL writer does not trigger Laravel's query listener.
+        DB::connection()->getPdo()->exec("update configuration set value = 'After cache clear' where setting = 'company_name'");
+        $this->app->instance('request', Request::create('/up'));
+        $this->assertSame('Before cache clear', configuration('company_name'));
+
         $jwt = createJwt(['id' => 7, 'username' => 'fixture-client']);
         $originalLock = Cache::lock('zjmf:paid-renewal:12', 60);
         $this->assertTrue($originalLock->get());
@@ -64,6 +70,7 @@ final class AdminCacheIsolationTest extends TestCase
             ->assertJsonPath('status', 200)
             ->assertSessionHas('ADMIN_ID', 1);
 
+        $this->assertSame('After cache clear', configuration('company_name'));
         $this->assertSame('fixture-session', $sessionStorage->read($otherSessionId));
         $token = app(Check::class)->checkToken(Request::create('/openapi/user', server: [
             'HTTP_AUTHORIZATION' => 'Bearer '.$jwt,
@@ -143,7 +150,10 @@ final class AdminCacheIsolationTest extends TestCase
             $table->string('setting')->primary();
             $table->text('value');
         });
-        DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'fixture-redis-auth']);
+        DB::table('configuration')->insert([
+            ['setting' => 'cookie_clientarea_nmae', 'value' => 'fixture-redis-auth'],
+            ['setting' => 'company_name', 'value' => 'Before cache clear'],
+        ]);
         Schema::create('options', function (Blueprint $table): void {
             $table->string('option_name');
             $table->text('option_value');

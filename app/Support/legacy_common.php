@@ -375,11 +375,10 @@ function app_lang($name = "")
 }
 function load_css($fileName)
 {
-	$setting = (new \app\home\model\ViewModel())->setting();
 	$theme_name = (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null) ?: VIEW_TEMPLATE_DEFAULT;
 	$path = "themes/clientarea/" . $theme_name . "/" . $fileName;
 	$pos_path = CMF_ROOT . "public/" . $path;
-	return file_exists($pos_path) ? $setting["web_url"] . "/" . $path : false;
+	return file_exists($pos_path) ? configuration("domain") . "/" . $path : false;
 }
 function get_title_lang($name)
 {
@@ -921,16 +920,10 @@ function getNextTime($type, $number = 0, $start = 0, $ontrial = "day")
 }
 function configuration($config, $default = [])
 {
+	$re = getConfig($config);
 	if (is_array($config)) {
-		$result = \App\Support\ThinkDbBridge::name("configuration")->field("setting,value")->whereIn("setting", $config)->select()->toArray();
-		$re = [];
-		foreach ($result as $v) {
-			$re[$v["setting"]] = $v["value"];
-		}
 		return $re;
 	} else {
-		$result = \App\Support\ThinkDbBridge::name("configuration")->field("value")->whereRaw("setting = :setting", ["setting" => $config])->find();
-		$re = $result["value"] ?? null;
 		$data["controller"] = request()->controller();
 		$data["action"] = request()->action();
 		$change_arr = ["is_captcha", "allow_login_phone_captcha", "allow_login_email_captcha", "allow_login_id_captcha", "allow_login_code_captcha"];
@@ -1019,17 +1012,13 @@ function getRequest($url, $data, $refer = "", $timeout = 10, $header = [])
 }
 function getConfig($setting)
 {
+	$values = app(\App\Support\SiteDataCache::class)->remember("configuration", static fn () =>
+		\Illuminate\Support\Facades\DB::table("configuration")->pluck("value", "setting")->all());
 	if (is_array($setting)) {
-		$data = \App\Support\ThinkDbBridge::name("configuration")->field("setting,value")->whereIn("setting", $setting)->select();
-		$res = [];
-		foreach ($data as $v) {
-			$res[$v["setting"]] = $v["value"];
-		}
-	} else {
-		$data = \App\Support\ThinkDbBridge::name("configuration")->field("setting,value")->where("setting", $setting)->find();
-		$res = $data["value"];
+		$keys = array_map("strval", array_filter($setting, "is_scalar"));
+		return array_intersect_key($values, array_fill_keys($keys, true));
 	}
-	return $res;
+	return is_scalar($setting) ? ($values[(string) $setting] ?? null) : null;
 }
 /**
  * 判断网关是否开通并激活
@@ -2669,7 +2658,7 @@ function get_dcim_traffic_usage_table($hostid, $uid, $bill_type, $bwusage, $bwli
 }
 function getGateway($uid)
 {
-	$client_gateway = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");
+	$client_gateway = \App\Support\ClientRequestRecord::read((int) $uid)["defaultgateway"] ?? null;
 	foreach (gateway_list() as $v) {
 		if ($client_gateway == $v["id"]) {
 			$client_gateway = $v["name"];
@@ -5084,8 +5073,7 @@ function getEdition()
 }
 function buyProductMustBindPhone($uid)
 {
-	$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-	if (intval(configuration("buy_product_must_bind_phone")) && empty($client["phonenumber"])) {
+	if (intval(configuration("buy_product_must_bind_phone")) && empty(\App\Support\ClientRequestRecord::read((int) $uid)["phonenumber"])) {
 		return false;
 	}
 	return true;
@@ -5680,7 +5668,7 @@ function setMenuToRule($value = "下个版本", $name = "title")
 }
 function judgeApi($uid)
 {
-	$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
+	$client = \App\Support\ClientRequestRecord::read((int) $uid);
 	$api_open = $client["api_open"];
 	if (configuration("allow_resource_api") && $api_open) {
 		if (configuration("allow_resource_api_phone") && empty($client["phonenumber"])) {

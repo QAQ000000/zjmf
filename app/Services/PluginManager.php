@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\SiteDataCache;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Str;
 
@@ -18,7 +19,7 @@ class PluginManager
     {
         $results = [];
         try {
-            $rows = ThinkDbBridge::name('hook_plugin')
+            $rows = app(SiteDataCache::class)->remember('hooks:'.$hookName, static fn () => ThinkDbBridge::name('hook_plugin')
                 ->alias('hp')
                 ->leftJoin('plugin p', 'p.name = hp.plugin')
                 ->field('hp.plugin, hp.module, p.status as plugin_status')
@@ -26,7 +27,7 @@ class PluginManager
                 ->where('hp.status', 1)
                 ->order('hp.list_order', 'asc')
                 ->select()
-                ->toArray();
+                ->toArray());
         } catch (\Throwable) {
             return [];
         }

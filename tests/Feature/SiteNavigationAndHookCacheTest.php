@@ -1,0 +1,190 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\LegacyRequest;
+use App\Services\Logic\Menu;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+final class SiteNavigationAndHookCacheTest extends TestCase
+{
+    public function test_hook_lookup_is_reused_but_each_invocation_runs_with_its_own_payload(): void
+    {
+        $this->createPluginTables();
+        $this->createConfigurationTable();
+        require_once base_path('tests/Fixtures/plugins/addons/codex_lifecycle/CodexLifecyclePlugin.php');
+        DB::table('plugin')->insert(['name' => 'CodexLifecycle', 'module' => 'addons', 'status' => 1]);
+        DB::table('hook_plugin')->insert([
+            'hook' => 'synthetic_plugin_event', 'plugin' => 'CodexLifecycle', 'module' => 'addons', 'status' => 1,
+        ]);
+
+        DB::enableQueryLog();
+        $this->startRequest();
+        $this->assertSame('first', hook('synthetic_plugin_event', 'first')[0]['payload']);
+        $this->assertSame('second', hook('synthetic_plugin_event', 'second')[0]['payload']);
+        $this->assertSame(1, $this->selectsFrom('hook_plugin'));
+
+        DB::flushQueryLog();
+        $this->startRequest();
+        $this->assertSame('next request', hook('synthetic_plugin_event', 'next request')[0]['payload']);
+        $this->assertSame(0, $this->selectsFrom('hook_plugin'));
+
+        DB::table('plugin')->where('name', 'CodexLifecycle')->update(['status' => 0]);
+        $this->assertSame([], hook('synthetic_plugin_event', 'disabled'));
+        DB::table('plugin')->where('name', 'CodexLifecycle')->update(['status' => 1]);
+        $this->assertCount(1, hook('synthetic_plugin_event', 'enabled'));
+        DB::table('hook_plugin')->where('hook', 'synthetic_plugin_event')->delete();
+        $this->assertSame([], hook('synthetic_plugin_event', 'removed'));
+    }
+
+    public function test_navigation_reuses_public_rows_and_projects_credit_and_language_per_request(): void
+    {
+        $this->createNavigationTables();
+        DB::table('plugin')->insert(['name' => 'FixtureAddon', 'module' => 'addons', 'status' => 0]);
+        DB::table('clients')->insert([
+            ['id' => 1, 'status' => 1, 'is_open_credit_limit' => 1],
+            ['id' => 2, 'status' => 1, 'is_open_credit_limit' => 0],
+        ]);
+        DB::table('nav')->insert([
+            ['id' => 11, 'url' => 'overview', 'lang' => '{"english":"Overview","chinese":"概览"}', 'nav_type' => 0, 'plugin' => ''],
+            ['id' => 12, 'url' => 'credit', 'lang' => '{"english":"Credit"}', 'nav_type' => 0, 'plugin' => ''],
+            ['id' => 13, 'url' => 'addon', 'lang' => '', 'nav_type' => 0, 'plugin' => 'FixtureAddon'],
+            ['id' => 14, 'url' => 'affiliates', 'lang' => '', 'nav_type' => 0, 'plugin' => ''],
+        ]);
+        $entries = [
+            $this->navEntry(11, 'Default overview', 'overview'),
+            $this->navEntry(12, 'Default credit', 'credit'),
+            $this->navEntry(13, 'Addon', 'addon'),
+            $this->navEntry(14, 'Affiliates', 'affiliates'),
+        ];
+        DB::table('menus')->insert(['id' => 1, 'nav_list' => json_encode($entries)]);
+        DB::table('menu_active')->insert(['type' => 'client', 'menuid' => 1]);
+
+        DB::enableQueryLog();
+        $this->startRequest(1);
+        $this->assertSame(['Overview', 'Credit'], array_column((new Menu())->getNavs(language: 'english'), 'name'));
+        $this->assertSame(['概览', 'Default credit'], array_column((new Menu())->getNavs(language: 'chinese'), 'name'));
+        $this->assertSame(1, $this->selectsFrom('menu_active'));
+        $this->assertSame(1, $this->selectsFrom('menus'));
+        $this->assertSame(1, $this->selectsFrom('plugin'));
+        $this->assertLessThanOrEqual(2, $this->selectsFrom('nav'));
+
+        DB::flushQueryLog();
+        $this->startRequest(2);
+        $this->assertSame(['概览'], array_column((new Menu())->getNavs(language: 'chinese'), 'name'));
+        foreach (['menu_active', 'menus', 'nav', 'plugin'] as $table) {
+            $this->assertSame(0, $this->selectsFrom($table), $table);
+        }
+
+        DB::table('plugin')->where('name', 'FixtureAddon')->update(['status' => 1]);
+        $this->assertSame(['概览', 'Addon'], array_column((new Menu())->getNavs(language: 'chinese'), 'name'));
+        DB::table('nav')->where('id', 11)->update(['url' => 'billing']);
+        $this->assertSame(['billing', 'addon'], array_column((new Menu())->getNavs(), 'url'));
+        DB::table('configuration')->where('setting', 'affiliate_enabled')->update(['value' => '1']);
+        $this->assertSame(['billing', 'addon', 'affiliates'], array_column((new Menu())->getNavs(), 'url'));
+        DB::table('clients')->where('id', 2)->update(['is_open_credit_limit' => 1]);
+        $this->assertSame(['billing', 'credit', 'addon', 'affiliates'], array_column((new Menu())->getNavs(), 'url'));
+        DB::table('menus')->where('id', 1)->update(['nav_list' => json_encode([$entries[2]])]);
+        $this->assertSame(['Addon'], array_column((new Menu())->getNavs(), 'name'));
+        DB::table('menu_active')->where('type', 'client')->update(['menuid' => 0]);
+        $this->assertSame([], (new Menu())->getNavs());
+    }
+
+    public function test_website_navigation_menu_can_be_reused_and_evicted_by_clear_cache(): void
+    {
+        $this->createNavigationTables();
+        DB::table('nav')->insert(['id' => 11, 'url' => 'news', 'lang' => '', 'nav_type' => 0, 'plugin' => '']);
+        DB::table('menus')->insert(['id' => 1, 'nav_list' => json_encode([$this->navEntry(11, 'News', 'news')])]);
+        DB::table('menu_active')->insert(['type' => 'www_top', 'menuid' => 1]);
+        $this->startRequest();
+        $this->assertSame(['/news.html'], array_column((new Menu())->getWebNav(), 'url'));
+
+        $this->startRequest();
+        DB::enableQueryLog();
+        $this->assertSame(['/news.html'], array_column((new Menu())->getWebNav(), 'url'));
+        $this->assertSame(0, $this->selectsFrom('nav'));
+
+        cmf_clear_cache();
+        DB::flushQueryLog();
+        $this->assertSame(['/news.html'], array_column((new Menu())->getWebNav(), 'url'));
+        $this->assertSame(1, $this->selectsFrom('menu_active'));
+        $this->assertSame(1, $this->selectsFrom('menus'));
+        $this->assertSame(1, $this->selectsFrom('nav'));
+    }
+
+    private function createPluginTables(): void
+    {
+        Schema::create('plugin', function (Blueprint $table): void {
+            $table->string('name');
+            $table->string('module');
+            $table->integer('status');
+        });
+        Schema::create('hook_plugin', function (Blueprint $table): void {
+            $table->string('hook');
+            $table->string('plugin');
+            $table->string('module');
+            $table->integer('status');
+            $table->integer('list_order')->default(0);
+        });
+    }
+
+    private function createNavigationTables(): void
+    {
+        $this->createPluginTables();
+        $this->createConfigurationTable();
+        foreach (['allow_resource_api', 'affiliate_enabled', 'voucher_manager', 'credit_limit', 'addfunds_enabled', 'certifi_open', 'contract_open'] as $setting) {
+            DB::table('configuration')->insert(['setting' => $setting, 'value' => $setting === 'affiliate_enabled' ? '0' : '1']);
+        }
+        Schema::create('clients', function (Blueprint $table): void {
+            $table->id();
+            $table->integer('status');
+            $table->integer('is_open_credit_limit');
+        });
+        Schema::create('menu_active', function (Blueprint $table): void {
+            $table->string('type');
+            $table->integer('menuid');
+        });
+        Schema::create('menus', function (Blueprint $table): void {
+            $table->id();
+            $table->text('nav_list');
+        });
+        Schema::create('nav', function (Blueprint $table): void {
+            $table->id();
+            $table->string('url');
+            $table->string('lang');
+            $table->string('plugin');
+            $table->integer('nav_type');
+        });
+    }
+
+    private function createConfigurationTable(): void
+    {
+        Schema::create('configuration', function (Blueprint $table): void {
+            $table->string('setting')->primary();
+            $table->string('value');
+        });
+    }
+
+    private function navEntry(int $id, string $name, string $url): array
+    {
+        return ['id' => $id, 'pid' => 0, 'order' => $id, 'name' => $name, 'url' => $url, 'nav_type' => 0, 'muti' => 0];
+    }
+
+    private function startRequest(int $uid = 0): void
+    {
+        $request = LegacyRequest::create('/clientarea');
+        $request->attributes->set('uid', $uid);
+        $this->app->instance('request', $request);
+    }
+
+    private function selectsFrom(string $table): int
+    {
+        return count(array_filter(DB::getQueryLog(), static fn (array $entry): bool =>
+            str_starts_with(strtolower($entry['query']), 'select')
+            && preg_match('/\bfrom\s+[`"]'.preg_quote($table, '/').'[`"]/', $entry['query']) === 1
+        ));
+    }
+}

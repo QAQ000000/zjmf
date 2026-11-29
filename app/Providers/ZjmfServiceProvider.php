@@ -9,6 +9,11 @@ use App\Jobs\SendMailJob;
 use App\Jobs\SendSmsJob;
 use App\Services\Logic\HostDriverDispatcher;
 use App\Services\PluginManager;
+use App\Support\SiteDataCache;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
 
@@ -17,6 +22,7 @@ class ZjmfServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(HostDriverDispatcher::class);
+        $this->app->singleton(SiteDataCache::class);
         $this->app->singleton(PluginManager::class, function () {
             return new PluginManager(config('zjmf.paths.plugins'));
         });
@@ -109,6 +115,8 @@ class ZjmfServiceProvider extends ServiceProvider
         $this->installLegacyPhp8WarningGuard();
         $this->registerRequestMacros();
         $this->loadLegacyTopLevelConfigs();
+        Event::listen(QueryExecuted::class, [SiteDataCache::class, 'onQuery']);
+        Event::listen([TransactionBeginning::class, TransactionRolledBack::class], [SiteDataCache::class, 'forgetTransactionReads']);
 
         // Laravel 13 Queue::route() centralizes per-job queue routing
         if (method_exists(Queue::getFacadeRoot(), 'route')) {
