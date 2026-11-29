@@ -24,6 +24,10 @@ class AdminCheck
             "{$prefix}/verify",
             "{$prefix}/agent/checktoken",
         ];
+        $languageBootstrap = $request->isMethod('GET') && in_array($path, [
+            "{$prefix}/community/configLang",
+            "{$prefix}/community/clientConfigLang",
+        ], true);
         // These legacy callbacks authenticate their payload with a single-use
         // cached token and signature in PublicController, without an admin session.
         $asyncPaths = [
@@ -35,7 +39,7 @@ class AdminCheck
             "{$prefix}/async_email_message",
             "{$prefix}/async_system_message",
         ];
-        if (in_array($path, $publicPaths, true)
+        if ($languageBootstrap || in_array($path, $publicPaths, true)
             || ($request->isMethod('POST') && in_array($path, $asyncPaths, true))) {
             return $next($request);
         }

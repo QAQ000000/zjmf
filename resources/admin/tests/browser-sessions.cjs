@@ -1,0 +1,107 @@
+const assert = require('node:assert/strict');
+
+async function submitLogin(page, site, username) {
+    await page.goto(site.url + '#/login');
+    await page.locator('.log_form').waitFor();
+    await page.waitForFunction(() => localStorage.getItem('zjmf_lang_type') === 'CN');
+    await page.locator('.log_form input[type="text"]').first().fill(username);
+    const password = page.locator('.log_form input[type="password"]');
+    await password.fill('fixture-password');
+    await page.locator('.log_form .captcha input').fill('1234');
+    await password.press('Enter');
+    await page.locator('#monthRankChartBox canvas').waitFor();
+}
+
+async function changeLanguage(page, language, name, file) {
+    await page.locator('.country-dropdown').hover();
+    const option = page.locator('.el-dropdown-menu').getByText(name, {exact: true});
+    const asset = page.waitForResponse(response => new URL(response.url()).pathname === '/admin/lang/' + file + '.js');
+    await option.click();
+    assert.equal((await asset).status(), 200);
+    await page.waitForFunction(flag => window.zjmf_cw_lang?.display_flag === flag, language);
+    await page.getByRole('row').filter({hasText: '2025-01'}).waitFor();
+}
+
+async function exercise({site, pageFor, stylesheet}) {
+    const config = await pageFor('config', false);
+    await config.goto(site.url + '?fixture-config=1#/login');
+    await config.locator('.log_form').waitFor();
+    assert.equal(await config.evaluate(() => window.global), site.url + 'fixture-api');
+    const injected = site.calls.filter(call => call.flow === 'config');
+    assert.ok(injected.some(call => call.path === '/admin/fixture-api/login_page'));
+    assert.ok(injected.every(call => call.path.startsWith('/admin/fixture-api/')));
+    await config.close();
+
+    const operator = await pageFor('operator', false, {enforceSession: true});
+    await submitLogin(operator, site, 'fixture-operator');
+    await operator.goto(site.url + '#/annual-statistics');
+    await operator.getByRole('row').filter({hasText: '2025-01'}).waitFor();
+    await operator.reload();
+    await operator.getByRole('row').filter({hasText: '2025-01'}).waitFor();
+    const menu = await operator.evaluate(() => JSON.parse(localStorage.getItem('menuList')));
+    assert.ok(menu[0].list.some(item => item.url === '/permissions-edit'));
+    const languages = [
+        ['US', 'English', 'en'],
+        ['HK', '繁體中文', 'zh-hk'],
+        ['CN', '简体中文', 'zh'],
+    ];
+    for (const [flag, label, file] of languages) {
+        await changeLanguage(operator, flag, label, file);
+    }
+
+    await operator.locator('.user-logo').hover();
+    await operator.locator('.el-dropdown-menu').getByText('退出登录', {exact: true}).click();
+    await operator.locator('.log_form').waitFor();
+    assert.equal(new URL(operator.url()).hash, '#/login');
+    const postLogout = await operator.request.get(site.url + 'common');
+    assert.equal((await postLogout.json()).status, 405);
+    const sessionCalls = site.calls.filter(call => call.flow === 'operator');
+    assert.deepEqual(sessionCalls.filter(call => call.endpoint === 'GET system/systemAuthRuleLanguage')
+        .map(call => call.query.languagesys), ['US', 'HK', 'CN']);
+    assert.equal(sessionCalls.filter(call => call.endpoint === 'GET logout').length, 1);
+    await operator.close();
+
+    const limited = await pageFor('restricted', false, {enforceSession: true});
+    await submitLogin(limited, site, 'fixture-restricted');
+    const restrictedMenus = await limited.evaluate(() => JSON.parse(localStorage.getItem('menuList')));
+    assert.deepEqual(restrictedMenus[0].list.map(item => item.url), ['/annual-statistics']);
+    await limited.goto(site.url + '#/permissions-edit?id=2');
+    await limited.waitForURL('**/#/forbidden');
+    assert.equal(await limited.evaluate(() => localStorage.getItem('noPowerName')), 'Fixture roles');
+    assert.equal(site.calls.filter(call => call.flow === 'restricted' && call.endpoint === 'GET rbac/2').length, 1);
+    await limited.close();
+
+    const plugins = await pageFor('plugins', true);
+    const pluginList = await plugins.request.get(site.url + 'pl_index/addons?languagesys=CN');
+    assert.equal(pluginList.status(), 200);
+    const list = await pluginList.json();
+    assert.equal(list.status, 200);
+    assert.equal(list.data[0].name, 'BrowserFixture');
+    const pluginThemeAssets = Promise.all([
+        '/admin/themes/default/assets/js/jquery.min.js',
+        '/admin/themes/default/assets/css/bootstrap.min.css',
+    ].map(file => plugins.waitForResponse(response => new URL(response.url()).pathname === file)));
+    await plugins.goto(site.url + 'plugins?languagesys=CN');
+    const row = plugins.getByRole('row').filter({hasText: 'Fixture browser addon'});
+    await row.waitFor();
+    for (const response of await pluginThemeAssets) assert.equal(response.status(), 200);
+    const pluginRow = await row.innerText();
+    const pluginStyle = await stylesheet(row, ['display', 'color', 'lineHeight']);
+    await plugins.close();
+
+    const anonymous = await pageFor('plugin-anonymous', false);
+    const blocked = await anonymous.request.get(site.url + 'plugins?languagesys=CN');
+    assert.equal((await blocked.json()).status, 405);
+    await anonymous.close();
+    return {
+        roles: {
+            operator: menu[0].list.map(item => item.url),
+            restricted: restrictedMenus[0].list.map(item => item.url),
+        },
+        languages: languages.map(([flag]) => flag),
+        config: injected.map(call => call.path).sort(),
+        plugin: {name: list.data[0].name, pluginRow, pluginStyle},
+    };
+}
+
+module.exports = {exercise};

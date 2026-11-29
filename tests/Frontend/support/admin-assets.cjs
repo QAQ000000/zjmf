@@ -2,8 +2,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const candidate = process.env.ZJMF_ADMIN_FRONTEND_DIR;
-const admin = candidate || path.resolve(__dirname, '../../../public/admin');
+const admin = process.env.ZJMF_ADMIN_FRONTEND_DIR || path.resolve(__dirname, '../../../public/admin');
+const manifestFile = path.join(admin, 'admin-build.json');
+const candidate = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : null;
 const index = fs.readFileSync(path.join(admin, 'index.html'), 'utf8');
 
 function readScript(file) {

@@ -233,14 +233,11 @@ test('annual resize is safe before initialization and still resizes a ready char
 });
 
 test('published chunk hashes, CSS and the complete runtime cache key agree', () => {
-    const manifest = candidate && JSON.parse(
-        fs.readFileSync(path.join(admin, 'admin-build.json'), 'utf8')
-    );
     for (const [position, name] of chunkNames.entries()) {
         const hashes = chunkHashes(name);
         assert.equal(hashes.length, 2);
         const css = `css/${name}.${position ? 'de69c496' : '31d6cfe0'}.css`;
-        const expectedCss = manifest?.rebuilt[css] ?? css;
+        const expectedCss = candidate?.rebuilt[css] ?? css;
         assert.equal(`css/${name}.${hashes[1]}.css`, expectedCss);
         if (position) assert.ok(fs.existsSync(path.join(admin, expectedCss)));
         if (!candidate) assert.ok(fs.existsSync(path.join(js, originals[position])));

@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\TestCase;
 use think\Request as ThinkRequest;
 
@@ -66,6 +68,27 @@ class AdminRouteCompatibilityTest extends TestCase
                 'msg' => '您还没有登录',
             ]);
         }
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_admin_login_can_read_language_metadata_before_authentication(): void
+    {
+        Schema::create('configuration', function (Blueprint $table) {
+            $table->string('setting');
+            $table->string('value');
+        });
+        DB::table('configuration')->insert([
+            ['setting' => 'domain', 'value' => 'https://admin.example.test'],
+            ['setting' => 'language_system', 'value' => 'CN'],
+        ]);
+
+        $catalogue = $this->getJson('/admin/community/configLang')->assertOk()->assertJsonPath('status', 200);
+        $this->assertEqualsCanonicalizing(['CN', 'US', 'HK'], array_column($catalogue->json('data'), 'display_flag'));
+        $this->getJson('/admin/community/clientConfigLang')->assertOk()
+            ->assertJsonPath('status', 200)->assertJsonPath('data.languageSystem', 'CN');
+        $this->getJson('/admin/common')->assertOk()->assertJsonPath('status', 405);
+        $this->getJson('/admin/plugins')->assertOk()->assertJsonPath('status', 405);
     }
 
     public function test_product_save_returns_the_real_missing_host_business_error(): void

@@ -105,8 +105,7 @@ class ViewAdminBaseController extends BaseController
 		$_SESSION["view_tpl_data"] = $data;
 		$_SESSION["paramsData"] = [];
 		$tplName = !empty($tplName) ? $tplName : request()->action();
-		$view = new \think\View();
-		$view->init("Think");
+		$view = \think\View::init("Think", $config);
 		return $view->fetch($tplName, $data, $config);
 	}
 

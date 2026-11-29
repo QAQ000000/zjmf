@@ -30,8 +30,9 @@ class ViewPluginsController extends ViewAdminBaseController
 		request()->setAction("plugins");
 		$data["Plugins"] = array_slice($plugins, ($page - 1) * $limit, $limit);
 		$data["topMenu"] = $this->getTopMenu();
-		$data["svg_menu"] = svgBase64EncodeImage(request()->domain() . "/" . config("database.admin_application") . "/themes/default/assets/images/arrow.svg");
-		$languagesys = request()->languagesys;
+		$themePath = public_path('admin/themes/' . basename(adminTheme()));
+		$data["svg_menu"] = svgBase64EncodeImage($themePath . "/assets/images/arrow.svg");
+		$languagesys = request()->languagesys ?: "CN";
 		$status = ["chinese" => [1 => "开启", 0 => "禁用", 3 => "未安装"], "english" => [1 => "Open", 0 => "Disabled", 3 => "Uninstall"], "chinese_tw" => [1 => "開啟", 0 => "禁用", 3 => "未安裝"]];
 		if ($languagesys == "CN") {
 			$lang = "chinese";
@@ -42,7 +43,7 @@ class ViewPluginsController extends ViewAdminBaseController
 		}
 		$data["status"] = $status[$lang];
 		$data["pageInfo"] = ["count" => $count, "limit" => $limit, "pages" => $this->ajaxPages(array_slice($plugins, ($page - 1) * $limit, $limit), $limit, $page, $count)];
-		return $this->view("plugins", $data);
+		return $this->view("plugins", $data, ['view_path' => $themePath, 'autoinclude' => true]);
 	}
 	private function getTopMenu()
 	{

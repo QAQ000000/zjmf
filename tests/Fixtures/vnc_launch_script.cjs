@@ -40,8 +40,8 @@ if (channel === 'client') {
     context.button = button;
     vm.runInContext('dcim_service_module_button(button, 71)', context, {timeout: 1000});
 } else if (channel === 'admin') {
-    const source = fs.readFileSync(path.join(root,
-        'public/admin/js/CustomerProductInnerpage~7d49c497.cfb7a669.js'), 'utf8');
+    const {chunkFile, readScript} = require('../Frontend/support/admin-assets.cjs');
+    const source = readScript(chunkFile('CustomerProductInnerpage~7d49c497'));
     const methodStart = source.indexOf('vncHandleClick:function()');
     const expressionStart = source.indexOf('n="dcim/novnc?password="', methodStart);
     const expressionEnd = source.indexOf(',s=1100', expressionStart);

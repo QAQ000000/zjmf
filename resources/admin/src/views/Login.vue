@@ -260,21 +260,14 @@ export default function (module, exports, requireModule) {
           }());
         },
         getSystemInfo: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["l"])();
-                case 2:
-                  a = t.sent, n = a.data, 200 !== n.status || e.getLastVersion(n.data.install_version);
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+          var page = this;
+          return Object(i["l"])().then(function (response) {
+            if (response.data.status === 200) {
+              return page.getLastVersion(response.data.data.install_version);
+            }
+          }).catch(function (error) {
+            if (!page.$axios.isCancel(error)) throw error;
+          });
         },
         getLastVersion: function (e) {
           var t = this;

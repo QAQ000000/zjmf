@@ -196,7 +196,10 @@ class TicketPageUploadCompatibilityTest extends TestCase
         $session = $this->app['session']->driver();
         $stored = $session->getHandler()->read($session->getId());
         $this->assertNotEmpty($stored, 'StartSession saved the redirect response');
-        $this->assertSame($action, unserialize($stored, ['allowed_classes' => false])['ticket_page_saved']);
+        $persisted = config('session.serialization') === 'json'
+            ? json_decode($stored, true, flags: JSON_THROW_ON_ERROR)
+            : unserialize($stored, ['allowed_classes' => false]);
+        $this->assertSame($action, $persisted['ticket_page_saved']);
     }
 
     #[DataProvider('pageActions')]

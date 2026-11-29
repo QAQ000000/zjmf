@@ -13,7 +13,11 @@
     "restore": "node tools/restore.cjs",
     "build": "node tools/build.cjs",
     "test": "node --test tests/*.test.cjs",
-    "test:browser": "node tests/browser.cjs"
+    "test:browser": "node tests/browser.cjs",
+    "deploy": "node tools/publish.cjs publish",
+    "deploy:verify": "node tools/publish.cjs verify",
+    "deploy:prune": "node tools/publish.cjs prune",
+    "deploy:rollback": "node tools/publish.cjs rollback"
   },
   "dependencies": {
     "async-validator": "1.8.5",

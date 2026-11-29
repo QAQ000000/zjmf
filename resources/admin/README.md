@@ -1,8 +1,8 @@
-# 后台源码还原 F2
+# 后台前端开发与发布
 
-冻结输入为 `laravel13-baseline-2026-11-29`，对应提交 `2012eacff48761c8a702f2ada13a3c1bd76e5d4a`。F2 将所有应用 factory 与有效 CSS 纳入源码和生产构建，保留原有 229 条路由、Webpack 注册次序、异步分包边界及 vendor 运行时依赖。候选构建用于隔离验证，发布接管留到 F3。
+冻结输入为 `laravel13-baseline-2026-11-29`，对应提交 `2012eacff48761c8a702f2ada13a3c1bd76e5d4a`。F2 将所有应用 factory 与有效 CSS 纳入源码和生产构建，保留原有 229 条路由、Webpack 注册次序、异步分包边界及 vendor 运行时依赖。日常修改在 `src/` 完成，生产构建由发布脚本接管 `public/admin/` 的生成资源。
 
-## 从标签复现
+## 开发与隔离构建
 
 ```bash
 export PATH="/www/server/nodejs/v24.16.0/bin:$PATH"
@@ -15,13 +15,12 @@ admin_f2_work=$(mktemp -d)
 chmod 0755 "$admin_f2_work"
 "$admin_npm" --prefix resources/admin run unpack -- --output "$admin_f2_work/inventory"
 "$admin_npm" --prefix resources/admin run restore -- --output "$admin_f2_work/source"
-diff -r resources/admin/src "$admin_f2_work/source"
 "$admin_npm" --prefix resources/admin run build -- \
-  --restored-source "$admin_f2_work/source" --output "$admin_f2_work/candidate"
+  --output "$admin_f2_work/candidate"
 "$admin_npm" --prefix resources/admin test
 ```
 
-`unpack` 生成完整模块图和路由表，`--factories` 可额外导出所有 factory。三个命令默认通过 `git archive` 读取标签，也支持 `--source /absolute/path/to/frozen/admin`。`build` 默认读仓库内的 `src/`，传入 `--restored-source` 可直接用本次还原结果。npm 子命令的工作目录为 `resources/admin/`，因此示例使用绝对输出路径。
+`unpack` 生成完整模块图和路由表，`--factories` 可额外导出所有 factory。三个命令默认通过 `git archive` 读取标签，也支持 `--source /absolute/path/to/frozen/admin`。`build` 默认读仓库内的 `src/`，传入 `--restored-source` 可直接用本次还原结果。还原目录用于追溯冻结源码，日常构建使用已维护的仓库源码。npm 子命令的工作目录为 `resources/admin/`，因此示例使用绝对输出路径。
 
 生成的源码和候选目录对 Web 用户可读。通过 `mktemp` 创建外层目录时，示例显式开放其遍历权限。候选部署边界、内容哈希和产出统计记录在 `admin-build.json`。
 
@@ -35,7 +34,7 @@ diff -r resources/admin/src "$admin_f2_work/source"
 
 ## 验收
 
-Node 专项从标签重新还原和构建，对照路由、分包注册、依赖边、CSS 字节及本地资源引用，并用候选运行现有前端回归。可单独用以下命令验证同一个候选。
+Node 专项从标签重新还原以校验来源清单，并用仓库源码构建候选，对照路由、分包注册、依赖边、CSS 字节及本地资源引用，并用候选运行现有前端回归。可单独用以下命令验证同一个候选。
 
 ```bash
 (
@@ -46,8 +45,45 @@ Node 专项从标签重新还原和构建，对照路由、分包注册、依赖
 )
 
 "$admin_npm" --prefix resources/admin exec -- playwright install chromium
-"$admin_npm" --prefix resources/admin run test:browser -- \
-  --baseline "$PWD/public/admin" --candidate "$admin_f2_work/candidate"
+mkdir "$admin_f2_work/frozen"
+git archive laravel13-baseline-2026-11-29 public/admin | tar -xf - -C "$admin_f2_work/frozen"
+ZJMF_FRONTEND_PHP=/www/server/php/84/bin/php \
+  "$admin_npm" --prefix resources/admin run test:browser -- \
+  --baseline "$admin_f2_work/frozen/public/admin" --candidate "$admin_f2_work/candidate"
 ```
 
 Playwright 使用隔离 loopback 响应夹具。可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定已有 Chromium。
+
+浏览器对照覆盖登录权限、冷启动、三语言、配置注入、历史补丁、商品编辑、建单、编辑器与插件。插件列表与主题页面由真实 Laravel 路由使用隔离 SQLite 渲染，外部请求由测试替身提供。冻结版的商品编辑调试输出、重复请求取消及登录后版本探测取消单独核对。候选要求零控制台错误和资源失败。
+
+## 发布、清理与回滚
+
+发布前保留本次候选和通过的验收结果。将 `admin_url` 指向实际后台入口，末尾带斜杠。
+
+```bash
+admin_url=http://127.0.0.1/admin/
+mkdir -p "$PWD/storage/backups/admin-releases"
+admin_release=$(mktemp -d "$PWD/storage/backups/admin-releases/release.XXXXXX")
+
+"$admin_npm" --prefix resources/admin run deploy -- \
+  --candidate "$admin_f2_work/candidate" --release "$admin_release" \
+  --url "$admin_url" --web-user www
+"$admin_npm" --prefix resources/admin run deploy:verify -- \
+  --url "$admin_url" --web-user www
+```
+
+脚本核对候选清单、逐文件哈希和 `www` 可读权限，备份现有入口及可清理的旧资源，先安装新哈希资源并验证 HTTP 响应，再原子切换 `index.html`。旧资源继续服务已打开的页面。切换后验收失败时，脚本恢复此前的入口与清单。部署配置、语言包、主题、编辑器和自有文件保持原路径与哈希。冻结输入缺少 favicon 时，构建入口使用内联备用值。部署已有自定义图标时，可将该文件放入冻结输入副本，并通过 `build --source` 构建带原相对图标路径的候选。
+
+待旧入口页面完成刷新后，按此次发布快照清理。清理只删除仍与已备份指纹相符、当前入口已不引用的文件。
+
+```bash
+"$admin_npm" --prefix resources/admin run deploy:prune -- \
+  --release "$admin_release" --url "$admin_url" --web-user www
+```
+
+需要还原时，使用对应发布快照。回滚先恢复此前入口使用的资源，再切换入口并校验 HTTP 指纹。
+
+```bash
+"$admin_npm" --prefix resources/admin run deploy:rollback -- \
+  --release "$admin_release" --url "$admin_url" --web-user www
+```

@@ -1,0 +1,228 @@
+const assert = require('node:assert/strict');
+
+const productId = 41;
+const client = {id: 27, username: 'Fixture customer', email: 'customer@example.test', companyname: 'Fixture customer company'};
+const productName = 'Fixture monthly product';
+const department = {id: 5, name: 'Fixture support department'};
+const pricing = {
+    currency: 1, onetime: '-1.00', osetupfee: '0.00', hour: '-1.00', hsetupfee: '0.00',
+    day: '-1.00', dsetupfee: '0.00', ontrial: '-1.00', ontrialfee: '0.00', monthly: '12.50', msetupfee: '0.00',
+    quarterly: '-1.00', qsetupfee: '0.00', semiannually: '-1.00', ssetupfee: '0.00', annually: '-1.00', asetupfee: '0.00',
+    biennially: '-1.00', bsetupfee: '0.00', triennially: '-1.00', tsetupfee: '0.00', fourly: '-1.00', foursetupfee: '0.00',
+    fively: '-1.00', fivesetupfee: '0.00', sixly: '-1.00', sixsetupfee: '0.00', sevenly: '-1.00', sevensetupfee: '0.00',
+    eightly: '-1.00', eightsetupfee: '0.00', ninely: '-1.00', ninesetupfee: '0.00', tenly: '-1.00', tensetupfee: '0.00',
+};
+const nameAfterEdit = 'Fixture edited product';
+const productMessage = 'Fixture product validation';
+const orderMessage = 'Fixture order validation';
+const ticketMessage = 'Fixture ticket validation';
+const ticketTitle = 'Fixture support title';
+const ticketBody = 'Fixture editor message';
+
+function ok(data) {
+    return {status: 200, data};
+}
+
+function productInfo() {
+    return {
+        ...ok({
+            product: {
+                id: productId, name: productName, type: 'other', gid: 9, description: 'Fixture description',
+                api_type: 'normal', server_group: 0, groupid: 3, affiliate_pay_type: 'none', affiliate_pay_amount: 0,
+                product_shopping_url: 'cart?action=configureproduct&pid=41', product_group_url: 'cart?gid=9',
+                pay_type: {
+                    pay_type: 'recurring', pay_hour_cycle: 720, pay_day_cycle: 30,
+                    pay_ontrial_status: 0, pay_ontrial_condition: [], pay_ontrial_cycle: 0, pay_ontrial_num: 1,
+                },
+                pay_method: 'prepayment', stock_control: 0, allow_qty: 1, qty: 10, hidden: 0, clientscount: 0, cancel_control: 1,
+                is_bind_phone: 0, is_truename: 0, welcome_email: 0, config_options_upgrade: 0, upgrade_email: 0,
+            },
+            product_group: [{id: 9, name: 'Fixture group'}],
+            type: {other: 'Fixture product type'},
+            server_group: {normal: [], zjmf_api: []},
+            currencies: [{id: 1, code: 'CNY'}],
+            pricing: [{...pricing}],
+            product_paytype: {free: 'Free', onetime: 'One time', recurring: 'Recurring'},
+            api_type: [{name: 'normal', name_zh: '本地接口'}],
+            customfields: [], customfields_type: [], config_groups: [], config_links: [], upgrade_product_ids: [],
+            autoterminateemail: [], hierarchy_cats: [], pay_ontrial_condition: [],
+            custom_brokerage: [], upstream_pay_ontrial_condition: [],
+        }),
+        ptype: 3,
+        pgrouplist: [{id: 3, name: 'Fixture navigation'}],
+    };
+}
+
+function orderTotal({body}) {
+    const qty = Number(body['qty[0]'] || 1);
+    const amount = (12.5 * qty).toFixed(2);
+    return {
+        status: 200, currency: {prefix: '¥', suffix: ''}, subtotal: amount, discount: '0.00', total: amount, credit: 0,
+        products: [{
+            name: productName, qty, product_price: amount, billingcycle: 'monthly', billingcycle_zh: 'Fixture monthly',
+            product_setup_fee: 0, product_price_total_recurring: amount, child: [],
+        }],
+    };
+}
+
+const fixtures = {
+    ['GET edit_product_page/' + productId]: productInfo,
+    'GET product_selectcates': () => ok({select: [], selectno: [{id: 12, parentid: 0, name: 'Fixture download catalog', child: []}]}),
+    'GET product/get_upstream_price': () => ok({product_pricing: [], flag: 0}),
+    'GET get_upstream_products': () => ({...ok([]), product_type: {}, rate: '1'}),
+    'GET common/get_email_tem': () => ({status: 200, email: []}),
+    'GET common/get_product_list': () => ({status: 200, client_groups: [
+        {id: 9, name: 'Fixture group', product: [{id: productId, name: productName}]},
+    ]}),
+    'POST edit_product': () => ({status: 400, msg: productMessage}),
+    'GET order/create_page': ({query}) => query.flag === '1'
+        ? ok({product: {cycle: [{label: 'Fixture monthly', value: 'monthly'}]}})
+        : ok({users: [client], default: []}),
+    'GET order/getclients': () => ok([client]),
+    'GET common/get_getways': () => ({status: 200, gateway: [{name: 'fixture-bank', title: 'Fixture bank'}]}),
+    'GET common/get_promo_code': () => ({status: 200, promo_code: {}}),
+    'GET orders/set_config': () => ({status: 200, product: {name: productName}, option: [], custom_fields: [], os: []}),
+    'POST get_total': orderTotal,
+    'POST order/create': () => ({status: 400, msg: orderMessage}),
+    'GET add_ticket_page': () => ok({client: [client], department: [department], user: {signature: ''}}),
+    'POST add_ticket': () => ({status: 400, msg: ticketMessage}),
+};
+
+async function expectValue(locator, value) {
+    await locator.waitFor();
+    await locator.evaluate((element, expected) => {
+        if (element.value !== expected) throw new Error('Unexpected input ' + element.value + ', expected ' + expected);
+    }, value);
+}
+
+async function chooseCustomer(page) {
+    await page.getByPlaceholder('请输入用户', {exact: true}).fill(client.username);
+    await page.locator('.el-autocomplete-suggestion li').filter({hasText: client.email}).click();
+    await expectValue(page.getByPlaceholder('请输入用户', {exact: true}), client.username);
+}
+
+function oneCall(site, endpoint, start) {
+    const calls = site.calls.slice(start).filter(call => call.endpoint === endpoint);
+    assert.equal(calls.length, 1, endpoint);
+    return calls[0];
+}
+
+async function editProduct(site, pageFor, stylesheet) {
+    const firstCall = site.calls.length;
+    const page = await pageFor('product-edit', true);
+    await page.goto(site.url + '#/edit-product?id=' + productId);
+    const name = page.getByPlaceholder('请输入商品名称', {exact: true});
+    await page.waitForFunction(value => document.querySelector('input[placeholder="请输入商品名称"]')?.value === value, productName);
+    const initialStyle = await stylesheet(page.locator('.editproduct .topform_wrap'), ['display', 'paddingBottom']);
+    await name.fill(nameAfterEdit);
+    await page.locator('#tab-pricing').click();
+    const priceTable = page.locator('.recurring_table .el-table__body-wrapper');
+    await priceTable.getByText('CNY', {exact: true}).waitFor();
+    const monthly = priceTable.locator('input[type="number"][oninput]');
+    await expectValue(monthly, '12.50');
+    await monthly.fill('18.75');
+    await monthly.press('Tab');
+    await page.getByRole('button', {name: '保存更改', exact: true}).click();
+    await page.getByText(productMessage, {exact: true}).waitFor();
+    const {body, query, endpoint} = oneCall(site, 'POST edit_product', firstCall);
+    assert.equal(String(body.id), String(productId));
+    assert.equal(body.name, nameAfterEdit);
+    assert.equal(body['currency[1][monthly]'], '18.75');
+    assert.equal(body.pay_type, 'recurring');
+    assert.equal(query.languagesys, 'CN');
+    await page.locator('#tab-serviceSupport').click();
+    await page.getByText('Fixture download catalog', {exact: true}).waitFor();
+    const download = oneCall(site, 'GET product_selectcates', firstCall);
+    assert.equal(download.query.productid, String(productId));
+    return {method: endpoint, body, style: initialStyle, downloads: download.query};
+}
+
+async function addOrder(site, pageFor, stylesheet) {
+    const firstCall = site.calls.length;
+    const page = await pageFor('order-create', true);
+    await page.goto(site.url + '#/add-order');
+    await chooseCustomer(page);
+    await page.getByPlaceholder('请选择产品/服务', {exact: true}).click();
+    await page.locator('.el-select-dropdown__item').getByText(productName, {exact: true}).click();
+    const total = page.locator('h3.total').filter({hasText: '¥'});
+    await total.filter({hasText: /^\s*¥12\.50\s*$/}).waitFor();
+    const quantity = page.getByPlaceholder('请输入数量', {exact: true});
+    await expectValue(quantity, '1');
+    await quantity.fill('2');
+    await quantity.press('Tab');
+    await total.filter({hasText: /^\s*¥25\.00\s*$/}).waitFor();
+    await page.getByRole('button', {name: '提交订单', exact: true}).click();
+    await page.getByText(orderMessage, {exact: true}).waitFor();
+    const settings = oneCall(site, 'GET orders/set_config', firstCall);
+    assert.equal(settings.query.pid, String(productId));
+    const quoteCalls = site.calls.slice(firstCall).filter(call => call.endpoint === 'POST get_total');
+    assert.deepEqual(quoteCalls.map(call => call.body['qty[0]']), ['1', '2']);
+    assert.ok(quoteCalls.every(call => call.body['billingcycle[0]'] === 'monthly' && String(call.body.uid) === String(client.id)));
+    const {body, query, endpoint} = oneCall(site, 'POST order/create', firstCall);
+    assert.equal(String(body.uid), String(client.id));
+    assert.equal(body.payment, 'fixture-bank');
+    assert.deepEqual(body.ops.map(({pid, billingcycle, qty}) => ({pid, billingcycle, qty})), [
+        {pid: productId, billingcycle: 'monthly', qty: 2},
+    ]);
+    assert.equal(query.languagesys, 'CN');
+    return {method: endpoint, body, quotes: quoteCalls.map(call => call.body), total: (await total.innerText()).trim(),
+        style: await stylesheet(page.locator('.order-info'), ['paddingLeft', 'paddingRight'])};
+}
+
+async function loadTicketEditor(page, site, language) {
+    const assetPaths = [language, 'skins/lightgray/skin.min.css', 'skins/lightgray/content.min.css']
+        .map(file => '/admin/tinymce/' + file);
+    const responses = Promise.all(assetPaths.map(file =>
+        page.waitForResponse(response => new URL(response.url()).pathname === file)
+    ));
+    const [loaded] = await Promise.all([responses, page.goto(site.url + '#/add-support-ticket')]);
+    const frame = page.frameLocator('iframe[id$="_ifr"]');
+    const editor = frame.locator('body[contenteditable="true"]');
+    await editor.waitFor();
+    const assets = loaded.map(response => [new URL(response.url()).pathname, response.status()]);
+    for (const [file, status] of assets) {
+        assert.equal(status, 200, file);
+    }
+    return {editor, assets};
+}
+
+async function createTicket(site, pageFor, stylesheet) {
+    const firstCall = site.calls.length;
+    const page = await pageFor('ticket-editor', true);
+    const {editor, assets} = await loadTicketEditor(page, site, 'langs/zh_CN.js');
+    await chooseCustomer(page);
+    await expectValue(page.getByPlaceholder('请选择部门', {exact: true}), department.name);
+    await page.getByPlaceholder('请输入工单标题', {exact: true}).fill(ticketTitle);
+    await editor.fill(ticketBody);
+    await editor.press('End');
+    const submit = page.locator('.bottomOperationAdd button').first();
+    assert.match((await submit.textContent()).trim(), /开启工单/);
+    await submit.click();
+    await page.getByText(ticketMessage, {exact: true}).waitFor();
+    const {body, query, endpoint} = oneCall(site, 'POST add_ticket', firstCall);
+    assert.equal(body.title, ticketTitle);
+    assert.equal(String(body.uid), String(client.id));
+    assert.equal(String(body.dptid), String(department.id));
+    assert.match(body.content, /Fixture editor message/);
+    assert.equal(query.languagesys, 'CN');
+    const style = await stylesheet(page.locator('.mce-tinymce').first(), ['display', 'width', 'borderTopStyle']);
+
+    const afterSubmission = site.calls.length;
+    const traditional = await pageFor('ticket-editor-hk', true, {
+        storage: {zjmf_lang_type: 'HK', zjmf_lang_file_name: 'zh-hk'},
+    });
+    const traditionalAssets = (await loadTicketEditor(traditional, site, 'langs/zh_TW.js')).assets;
+    const ticketPage = oneCall(site, 'GET add_ticket_page', afterSubmission);
+    assert.equal(ticketPage.query.languagesys, 'HK');
+    return {method: endpoint, body, assets, traditionalAssets, style};
+}
+
+async function exercise({site, pageFor, stylesheet}) {
+    return {
+        product: await editProduct(site, pageFor, stylesheet),
+        order: await addOrder(site, pageFor, stylesheet),
+        ticket: await createTicket(site, pageFor, stylesheet),
+    };
+}
+
+module.exports = {fixtures, exercise};

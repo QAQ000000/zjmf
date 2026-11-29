@@ -90,9 +90,11 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.throws(() => recoverSources(directory, checkedIn, revision), /empty output directory/);
         recoverSources(directory, regenerated, revision);
         const sourceFiles = snapshot(regenerated, true);
-        assert.deepEqual(sourceFiles, snapshot(checkedIn), 'checked-in source matches a fresh restore');
+        assert.deepEqual(Object.keys(sourceFiles), Object.keys(snapshot(checkedIn)), 'restored source paths match the project');
 
         const manifest = JSON.parse(fs.readFileSync(path.join(regenerated, 'restore-manifest.json'), 'utf8'));
+        const checkedInManifest = JSON.parse(fs.readFileSync(path.join(checkedIn, 'restore-manifest.json'), 'utf8'));
+        assert.deepEqual(manifest, checkedInManifest, 'source provenance matches a fresh restore');
         const restoredIds = new Set(manifest.modules.map(module => module.id));
         assert.equal(manifest.modules.length, 1678);
         assert.equal(manifest.styles.length, 171);

@@ -1,21 +1,30 @@
 const assert = require('node:assert/strict');
-const {readFile, stat} = require('node:fs/promises');
+const {execFile} = require('node:child_process');
+const {mkdtemp, readFile, rm, stat} = require('node:fs/promises');
+const os = require('node:os');
 const http = require('node:http');
 const path = require('node:path');
-const {parseArgs} = require('node:util');
+const {parseArgs, promisify} = require('node:util');
 const {chromium} = require('playwright');
+const patches = require('./browser-patches.cjs');
+const operations = require('./browser-operations.cjs');
+const sessions = require('./browser-sessions.cjs');
+const runPhp = promisify(execFile);
 
 const languages = [
     {display_flag: 'CN', display_name: '简体中文', file_name: 'zh', country_imgUrl: 'country/CN.png'},
     {display_flag: 'US', display_name: 'English', file_name: 'en', country_imgUrl: 'country/CN.png'},
+    {display_flag: 'HK', display_name: '繁體中文', file_name: 'zh-hk', country_imgUrl: 'country/CN.png'},
 ];
 const user = {id: 1, user_login: 'Fixture administrator', user_nickname: 'Fixture administrator'};
-const menu = [{id: 10, url: '/fixture', title: 'Fixture menu', list: [
+const menu = [{id: 10, name: 'fixture.reports', url: '/fixture', title: 'Fixture menu', list: [
     {id: 101, url: '/annual-statistics', title: 'Fixture annual reports'},
     {id: 102, url: '/permissions-edit', title: 'Fixture permissions'},
+    {id: 103, url: '/revenue-ranking', title: 'Fixture revenue ranking'},
+    {id: 104, url: '/customer-withdrawal', title: 'Fixture withdrawals'},
 ]}];
 const common = {
-    company_name: 'Fixture company', admin: user.user_login, config: {}, rule: [],
+    company_name: 'Fixture company', admin: user.user_login, domain: 'http://fixture.invalid', config: {}, rule: [],
     sale: [], seniorConfig: true, second_verify_admin: 0, second_verify_action_admin: [],
 };
 const namedRule = {id: 4, pid: 0, title: 'Fixture named rule', name: 'fixture.rule'};
@@ -26,7 +35,8 @@ const monthFigures = [100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const contentTypes = {
     '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
     '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff': 'font/woff',
-    '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.mp3': 'audio/mpeg',
+    '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.eot': 'application/vnd.ms-fontobject',
+    '.mp3': 'audio/mpeg', '.gif': 'image/gif', '.ico': 'image/x-icon',
 };
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jS2gAAAAASUVORK5CYII=', 'base64');
 const ok = data => ({status: 200, data});
@@ -36,6 +46,8 @@ async function startSite(root) {
     const calls = [];
     const unmatched = [];
     const unexpected = [];
+    const flows = new Map();
+    const laravelFixture = await mkdtemp(path.join(os.tmpdir(), 'zjmf-admin-laravel-fixture-'));
     let reportMode = 'error';
     let settleReports;
     const holdReports = new Promise(resolve => { settleReports = resolve; });
@@ -43,15 +55,34 @@ async function startSite(root) {
         'GET community/configLang': () => ok(languages),
         'GET community/clientConfigLang': () => ok({languageSystem: 'CN'}),
         'GET login_page': () => ok({second_verify_admin: 0, second_verify_action_admin: []}),
-        'POST login': () => ({status: 400, msg: 'Fixture login rejected'}),
-        'GET common': () => ok(common),
+        'POST login': ({body, flow}) => {
+            if (body.captcha !== '1234' || !['fixture-operator', 'fixture-restricted'].includes(body.username)) {
+                return {status: 400, msg: 'Fixture login rejected'};
+            }
+            flow.restricted = body.username === 'fixture-restricted';
+            flow.authenticated = true;
+            return {status: 200, msg: 'Fixture signed in', data: {
+                user: {id: flow.restricted ? 3 : 2, user_login: body.username, user_nickname: body.username, language: 'CN'},
+                rule: menuFor(flow),
+            }};
+        },
+        'GET logout': ({flow}) => {
+            flow.authenticated = false;
+            return ok({});
+        },
+        'GET common': ({flow}) => ({...ok(flow.common ?? common), per_page_limit: 50}),
+        'GET system/systemAuthRuleLanguage': ({flow}) => ok(menuFor(flow)),
+        'GET user/edit_self_info_page': () => ok({user: {language: 'CN'}}),
         'GET common/info_notice': () => ok({info: ''}),
-        'GET tablelist': () => ({status: 200, name: [], Client: []}),
-        'GET system/info': () => ok({license_type: 1}),
-        'GET system/commoninfo': () => ok({license_type: 1}),
-        'GET system/lastversion': () => ok({}),
-        'GET upgrade/version': () => ok({}),
-        'GET rbac/2': () => ({status: 200, role: {name: 'Fixture role', remark: '', status: 1},
+        'GET tablelist': () => ({status: 200, name: [], data: {Client: [], Products: [], Tickets: [], Invoice: [], Orders: []}}),
+        'GET system/info': async ({flow}) => {
+            if (flow.enforceSession) await new Promise(resolve => setTimeout(resolve, 100));
+            return ok({license_type: 1, install_version: '3.5.8'});
+        },
+        'GET system/commoninfo': () => ok({license_type: 1, install_version: '3.5.8'}),
+        'GET system/lastversion': () => ok({last_version: '3.5.8'}),
+        'GET upgrade/version': () => ok({last_version: '3.5.8'}),
+        'GET rbac/2': ({flow}) => flow.restricted ? {status: 401, name: 'Fixture roles', msg: 'Fixture permission denied'} : ({status: 200, role: {name: 'Fixture role', remark: '', status: 1},
             auths: permissionRules, auth_select: [4, 1003], user: []}),
         'POST rbac/edit': () => ({status: 400, msg: 'Fixture role save rejected'}),
         'GET year_reports': async () => {
@@ -66,20 +97,36 @@ async function startSite(root) {
                     chart: {years: ['2025年'], list: [{year: '2025', prefix: '¥', data: monthFigures}]}});
         },
     };
+    function menuFor(flow) {
+        if (!flow.restricted) return menu;
+        return [{...menu[0], list: [menu[0].list[0]]}];
+    }
+
     const server = http.createServer(async (request, response) => {
         const url = new URL(request.url, 'http://127.0.0.1');
-        const relative = decodeURIComponent(url.pathname.replace(/^\/admin\//, ''));
+        const pathname = decodeURIComponent(url.pathname.replace(/^\/admin\//, ''));
+        const relative = pathname.replace(/^fixture-api\//, '');
+        const flowLabel = request.headers.cookie?.match(/(?:^|; )admin_fixture=([^;]+)/)?.[1];
+        const flow = flows.get(flowLabel) ?? {};
         try {
-            if (url.pathname === '/admin/favicon.ico') {
-                response.writeHead(404).end();
+            if (url.pathname === '/admin/favicon.ico' && !(await stat(path.join(root, 'favicon.ico')).catch(() => null))) {
+                response.writeHead(200, {'Content-Type': 'image/png'}).end(pixel);
                 return;
             }
-            const file = path.resolve(root, relative || 'index.html');
+            const file = path.resolve(root, pathname || 'index.html');
             if (url.pathname.startsWith('/admin/') && file.startsWith(root + path.sep)) {
                 const info = await stat(file).catch(() => null);
                 if (info?.isFile()) {
                     response.writeHead(200, {'Content-Type': contentTypes[path.extname(file)] || 'application/octet-stream'});
-                    response.end(await readFile(file));
+                    let content = await readFile(file);
+                    if (!pathname && url.searchParams.has('fixture-config')) {
+                        content = content.toString().replace('</head>', '<script src="config.js"></script></head>');
+                    }
+                    if (pathname === 'config.js' && flowLabel === 'config') {
+                        const base = 'http://' + request.headers.host + '/admin/fixture-api';
+                        content = content.toString().replace(/^window\.global\s*=.*$/m, 'window.global = ' + JSON.stringify(base));
+                    }
+                    response.end(content);
                     return;
                 }
             }
@@ -89,7 +136,23 @@ async function startSite(root) {
                 response.writeHead(200, {'Content-Type': 'image/png'}).end(pixel);
                 return;
             }
-            if (fixtures[endpoint]) {
+            if (request.method === 'GET' && ['plugins', 'pl_index/addons'].includes(relative)) {
+                const php = process.env.ZJMF_FRONTEND_PHP ?? 'php';
+                const {stdout} = await runPhp(php, [
+                    path.join(__dirname, 'laravel-plugin-fixture.php'), laravelFixture,
+                    url.pathname + url.search, flow.authenticated ? 'admin' : 'anonymous', root,
+                ], {timeout: 10000});
+                const result = JSON.parse(stdout);
+                response.writeHead(result.status, {'Content-Type': result.type}).end(result.body);
+                return;
+            }
+            if (flow.enforceSession && flow.authenticated === false && relative === 'common') {
+                response.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify({status: 405}));
+                return;
+            }
+            const handler = flow.fixtures?.[endpoint] ?? fixtures[endpoint] ??
+                patches.fixtures[endpoint] ?? operations.fixtures[endpoint];
+            if (handler) {
                 let body = '';
                 for await (const piece of request) body += piece;
                 const query = Object.fromEntries(url.searchParams);
@@ -101,9 +164,9 @@ async function startSite(root) {
                     body = request.headers['content-type']?.includes('application/json')
                         ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body));
                 }
-                calls.push({endpoint, query, body});
+                calls.push({endpoint, query, body, flow: flowLabel, path: url.pathname});
                 response.writeHead(200, {'Content-Type': 'application/json'});
-                response.end(JSON.stringify(await fixtures[endpoint]()));
+                response.end(JSON.stringify(await handler({query, body, request, flow})));
                 return;
             }
             unmatched.push(endpoint);
@@ -115,12 +178,13 @@ async function startSite(root) {
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     return {
-        url: `http://127.0.0.1:${server.address().port}/admin/`, calls, unmatched, unexpected,
+        url: `http://127.0.0.1:${server.address().port}/admin/`, calls, unmatched, unexpected, flows,
         release() { settleReports(); },
         reportSuccess() { reportMode = 'success'; },
-        close() {
+        async close() {
             settleReports();
-            return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+            await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+            await rm(laravelFixture, {recursive: true, force: true});
         },
     };
 }
@@ -134,7 +198,7 @@ function normalizeAsset(url) {
     return new URL(url).pathname.replace(/\.[0-9a-f]{8,64}(?=\.(?:js|css)$)/, '');
 }
 
-async function collect(browser, root) {
+async function collect(browser, root, frozen = false) {
     const site = await startSite(root);
     const contexts = [];
     const errors = [];
@@ -142,39 +206,64 @@ async function collect(browser, root) {
     const external = [];
     const network = {};
     const origin = new URL(site.url).origin;
-    async function pageFor(label, authenticated) {
+    const consoleErrors = [];
+    const rejected = [];
+    async function pageFor(label, authenticated, options = {}) {
         const context = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
         contexts.push(context);
-        if (authenticated) {
-            await context.addInitScript(initial => {
-                for (const [key, value] of Object.entries(initial)) {
-                    localStorage.setItem(key, value);
-                }
-            }, {token: 'fixture-token', menuList: JSON.stringify(menu), userInfo: JSON.stringify(user),
-                common: JSON.stringify(common), showAside: 'true',
-                zjmf_lang_type: 'CN', zjmf_lang_file_name: 'zh'});
+        site.flows.set(label, {authenticated, common: options.common, fixtures: options.fixtures, enforceSession: options.enforceSession});
+        await context.addCookies([{name: 'admin_fixture', value: label, url: origin}]);
+        if (authenticated || options.storage) {
+            const initial = authenticated ? {
+                token: 'fixture-token', menuList: JSON.stringify(menu), userInfo: JSON.stringify(user),
+                common: JSON.stringify(common), showAside: 'true', activeNav: JSON.stringify(menu[0].list),
+                zjmf_lang_type: 'CN', zjmf_lang_file_name: 'zh', zjmf_lang_country_imgUrl: 'country/CN.png',
+            } : {};
+            await context.addInitScript(({siteOrigin, values}) => {
+                if (location.origin !== siteOrigin) return;
+                if (sessionStorage.getItem('__admin_fixture_seeded')) return;
+                for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
+                sessionStorage.setItem('__admin_fixture_seeded', '1');
+            }, {siteOrigin: origin, values: {...initial, ...options.storage}});
         }
+        await context.exposeFunction('__adminFixtureRejection', reason => rejected.push({label, reason}));
+        await context.addInitScript(() => {
+            window.addEventListener('unhandledrejection', event => {
+                window.__adminFixtureRejection(event.reason?.message ?? String(event.reason));
+            });
+        });
         await context.route('**/*', route => {
-            if (new URL(route.request().url()).origin === origin) return route.continue();
-            external.push(route.request().url());
+            const url = new URL(route.request().url());
+            if (url.origin === origin) return route.continue();
+            if (label === 'plugins' &&
+                (url.hostname === 'w2.test.idcsmart.com' && url.pathname.startsWith('/upload/common/country/') ||
+                 url.hostname === 'gravatar.loli.net' && url.pathname.startsWith('/avatar/'))) {
+                return route.fulfill({status: 200, contentType: 'image/png', body: pixel});
+            }
+            if (label === 'plugins' && url.href === 'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.4.0/font/bootstrap-icons.css') {
+                return route.fulfill({status: 200, contentType: 'text/css', body: ''});
+            }
+            external.push(url.href);
             return route.abort();
         });
-        const page = await context.newPage();
-        page.setDefaultTimeout(6000);
-        page.on('pageerror', error => errors.push(label + ' ' + error.message));
         const events = [];
         network[label] = events;
-        page.on('request', request => events.push({request: normalizeAsset(request.url())}));
-        page.on('response', response => {
-            const url = new URL(response.url());
-            if (response.status() >= 400 && url.pathname !== '/admin/favicon.ico') {
-                responseErrors.push(`${label} ${response.status()} ${url.pathname}`);
-            }
-            if (['script', 'stylesheet'].includes(response.request().resourceType()) && response.ok()) {
-                events.push({asset: normalizeAsset(response.url())});
-            }
+        context.on('page', page => {
+            page.setDefaultTimeout(8000);
+            page.on('pageerror', error => errors.push(label + ' ' + error.message));
+            page.on('console', message => {
+                if (message.type() === 'error') consoleErrors.push({label, text: message.text(), ...message.location()});
+            });
+            page.on('request', request => events.push({request: normalizeAsset(request.url())}));
+            page.on('response', response => {
+                const url = new URL(response.url());
+                if (response.status() >= 400) responseErrors.push(label + ' ' + response.status() + ' ' + url.pathname);
+                if (['script', 'stylesheet'].includes(response.request().resourceType()) && response.ok()) {
+                    events.push({asset: normalizeAsset(response.url())});
+                }
+            });
         });
-        return page;
+        return context.newPage();
     }
 
     try {
@@ -200,6 +289,7 @@ async function collect(browser, root) {
         assert.equal(loginAttempts[0].body.username, 'fixture-admin');
         assert.equal(loginAttempts[0].body.captcha, '1234');
         assert.equal(loginAttempts[0].query.languagesys, 'CN');
+        assert.equal(loginAttempts[0].path, '/admin/login');
 
         const annual = await pageFor('annual', true);
         await annual.goto(site.url + '#/annual-statistics');
@@ -260,6 +350,17 @@ async function collect(browser, root) {
         assert.equal(saves[0].body.name, 'Fixture role');
         assert.equal(saves[0].body.id, '2');
 
+        const patchFlows = await patches.exercise({
+            site, stylesheet, pageFor: (label, authenticated, options) =>
+                pageFor(label, authenticated, {...options, fixtures: patches.fixtures}),
+        });
+        const operationFlows = await operations.exercise({
+            site, stylesheet, pageFor: (label, authenticated, options) =>
+                pageFor(label, authenticated, {...options, fixtures: operations.fixtures}),
+        });
+
+        const sessionFlows = await sessions.exercise({site, pageFor, stylesheet});
+
         const orderChecks = [
             ['login', '/admin/login_page', ['/admin/lang/zh.js', '/admin/js/Login~', '/admin/css/Login~']],
             ['annual', '/admin/year_reports_chart', ['/admin/js/Home~', '/admin/js/AnnualStatistics~', '/admin/css/AnnualStatistics~']],
@@ -276,8 +377,31 @@ async function collect(browser, root) {
         }
         assert.deepEqual(site.unmatched, [], 'unexpected HTTP requests');
         assert.deepEqual(site.unexpected, [], 'HTTP fixture errors');
-        assert.deepEqual(errors, [], 'uncaught browser errors');
+        if (frozen) {
+            // Frozen product edit emits empty debug output and cancels one duplicate GET.
+            // On login the version lookup can also be canceled as the authenticated route opens.
+            assert.deepEqual(rejected, [
+                {label: 'product-edit', reason: '取消重复请求'},
+                {label: 'operator', reason: '路由跳转取消请求'},
+                {label: 'restricted', reason: '路由跳转取消请求'},
+            ]);
+            assert.deepEqual(errors, ['product-edit r', 'operator r', 'restricted r']);
+            const debug = consoleErrors.filter(error => error.label === 'product-edit');
+            assert.equal(debug.length, 2);
+            assert.ok(debug.every(error => error.text === '' &&
+                new URL(error.url).pathname === '/admin/js/EditProduct~ca2dc83e.8e0820b5.js' &&
+                error.lineNumber === 0 && error.columnNumber === 49906));
+            const reported = consoleErrors.filter(error => error.label !== 'product-edit');
+            assert.ok(reported.every(error => ['operator', 'restricted'].includes(error.label) && error.text === 'r' &&
+                new URL(error.url).pathname === '/admin/js/vendors~app~d2305125.9689499b.js' &&
+                error.lineNumber === 6 && error.columnNumber === 12040));
+        } else {
+            assert.deepEqual(rejected, [], 'unhandled browser rejections');
+            assert.deepEqual(errors, [], 'uncaught browser errors');
+            assert.deepEqual(consoleErrors, [], 'unexpected console errors');
+        }
         assert.deepEqual(responseErrors, [], 'resource or API request failures');
+        assert.deepEqual(external, [], 'unexpected external requests');
         return {
             initialScripts: initialScripts.map(normalizeAsset),
             assets: Object.fromEntries(Object.entries(network).map(([label, events]) => [label,
@@ -287,10 +411,11 @@ async function collect(browser, root) {
             annual: {row, style: annualStyle, chartSize, shellStyle,
                 requests: reportCalls.map(({endpoint, query}) => ({endpoint, query})).sort((a, b) => a.endpoint.localeCompare(b.endpoint))},
             permissions: {rootNodes, submitted, style: permissionStyle},
+            patchFlows, operationFlows, sessionFlows,
         };
     } catch (error) {
         throw new Error(root + '\n' + error.message + '\nBrowser errors: ' + errors.join(' | ') +
-            '\nHTTP failures: ' + responseErrors.join(' | ') +
+            '\nConsole errors: ' + JSON.stringify(consoleErrors) + '\nHTTP failures: ' + responseErrors.join(' | ') +
             '\nUnmatched requests: ' + site.unmatched.join(' | ') +
             '\nFixture errors: ' + site.unexpected.join(' | ') +
             '\nAPI calls: ' + site.calls.map(call => call.endpoint).join(', '), {cause: error});
@@ -305,10 +430,10 @@ async function main() {
     assert.ok(values.baseline && values.candidate, 'Supply --baseline <directory> and --candidate <directory>');
     const browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
     try {
-        const baseline = await collect(browser, path.resolve(values.baseline));
+        const baseline = await collect(browser, path.resolve(values.baseline), true);
         const candidate = await collect(browser, path.resolve(values.candidate));
         assert.deepEqual(candidate, baseline);
-        console.log('PASS Playwright login, shell, annual report and permission tree equivalence');
+        console.log('PASS Playwright frozen and rebuilt admin workflows');
     } finally {
         await browser.close();
     }

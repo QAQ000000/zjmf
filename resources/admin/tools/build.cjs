@@ -6,6 +6,7 @@ const {minify} = require('terser');
 const {parseComponent} = require('vue-template-compiler');
 const {assertOutputDirectory, inspectBaseline, readFactory, selectBaseline} = require('./baseline.cjs');
 const {sha256} = require('./webpack-inventory.cjs');
+const {expectedFiles, snapshot} = require('./release-assets.cjs');
 const {compileTemplate} = require('./vue-restore.cjs');
 const {compileStylesheet, parseStyleSource} = require('./styles.cjs');
 const {isApplicationFactory} = require('./targets.cjs');
@@ -92,7 +93,11 @@ function remapRuntime(source, inventory, replacements) {
     return source;
 }
 
-function emitEntry(template, initialAssets, replacements) {
+function emitEntry(template, initialAssets, replacements, hasFavicon) {
+    const legacyIcon = '<link rel=icon href=favicon.ico>';
+    if (!hasFavicon && template.includes(legacyIcon)) {
+        template = replaceOnce(template, legacyIcon, '<link rel="icon" href="data:,">');
+    }
     const css = [];
     const js = [];
     for (const asset of initialAssets) {
@@ -180,7 +185,12 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         const replacement = replacements.get(file);
         writeAsset(target, replacement?.file ?? file, replacement?.content ?? fs.readFileSync(path.join(directory, file)));
     }
-    const html = emitEntry(fs.readFileSync(path.join(sources, 'index.html'), 'utf8'), index.initialAssets, replacements);
+    const html = emitEntry(
+        fs.readFileSync(path.join(sources, 'index.html'), 'utf8'),
+        index.initialAssets,
+        replacements,
+        fs.existsSync(path.join(target, 'favicon.ico'))
+    );
     writeAsset(target, 'index.html', html);
     const candidate = inspectBaseline(target);
     if (candidate.missing.length || candidate.missingRequires.length ||
@@ -189,8 +199,13 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         candidate.count.selectedCssFiles !== index.count.selectedCssFiles || candidate.targetMismatch.length) {
         throw new Error('Candidate changed or lost required routes, modules or assets');
     }
+    const files = expectedFiles(target, candidate);
     const manifest = {
         baseline: sourceManifest.baseline,
+        entrySha256: sha256(html),
+        assets: snapshot(target, files.managed),
+        protectedAssets: snapshot(target, files.protected),
+        references: files.referenced,
         stats: candidate.count,
         coverage: sourceManifest.coverage,
         staticAssets: preservedAssets.filter(asset => fs.existsSync(path.join(target, asset))),

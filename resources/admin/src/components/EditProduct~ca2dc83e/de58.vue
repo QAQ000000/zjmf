@@ -182,10 +182,6 @@ export default function (e, t, r) {
           }],
           pullingFlag: !1,
           edition: 0,
-          groupData: {
-            select: [],
-            selectno: []
-          },
           defaultProps: {
             children: "child",
             label: "name"
@@ -883,23 +879,6 @@ export default function (e, t, r) {
             e.currency.msetupfee = parseFloat(0).toFixed(2), e.currency.qsetupfee = parseFloat(0).toFixed(2), e.currency.ssetupfee = parseFloat(0).toFixed(2), e.currency.asetupfee = parseFloat(0).toFixed(2), e.currency.bsetupfee = parseFloat(0).toFixed(2), e.currency.tsetupfee = parseFloat(0).toFixed(2), e.currency.foursetupfee = parseFloat(0).toFixed(2), e.currency.fivesetupfee = parseFloat(0).toFixed(2), e.currency.sixsetupfee = parseFloat(0).toFixed(2), e.currency.sevensetupfee = parseFloat(0).toFixed(2), e.currency.eightsetupfee = parseFloat(0).toFixed(2), e.currency.ninesetupfee = parseFloat(0).toFixed(2), e.currency.tensetupfee = parseFloat(0).toFixed(2), e.currency.monthly = parseFloat(0).toFixed(2), e.currency.quarterly = parseFloat(0).toFixed(2), e.currency.semiannually = parseFloat(0).toFixed(2), e.currency.annually = parseFloat(0).toFixed(2), e.currency.biennially = parseFloat(0).toFixed(2), e.currency.triennially = parseFloat(0).toFixed(2), e.currency.fourly = parseFloat(0).toFixed(2), e.currency.fively = parseFloat(0).toFixed(2), e.currency.sixly = parseFloat(0).toFixed(2), e.currency.sevenly = parseFloat(0).toFixed(2), e.currency.eightly = parseFloat(0).toFixed(2), e.currency.ninely = parseFloat(0).toFixed(2), e.currency.tenly = parseFloat(0).toFixed(2);
           }), this.timer = new Date().getTime();
         },
-        getProductDown: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var r, c;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["v"])(e.$route.query.id);
-                case 2:
-                  r = t.sent, c = r.data, e.groupData = c.data;
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        },
         getId: function () {
           this.productId = this.$route.query.id;
         },
@@ -957,7 +936,7 @@ export default function (e, t, r) {
         },
         test: function () {},
         optTypeChange: function () {
-          console.error(this.zjmfApitypeShow), "zjmf_api" === this.zjmfApitypeShow ? "percent" === this.editProductFormData.upstream_price_type ? this.optType = 1 : "custom" === this.editProductFormData.upstream_price_type && (this.optType = 2) : this.optType = 3;
+          "zjmf_api" === this.zjmfApitypeShow ? "percent" === this.editProductFormData.upstream_price_type ? this.optType = 1 : "custom" === this.editProductFormData.upstream_price_type && (this.optType = 2) : this.optType = 3;
         },
         groupChange: function (e) {
           this.UpstreamProductsOptions = [], this.editProductFormData.upstream_pid = "", this.getModule(e, "handle"), this.zjmfApitypeShow = e ? this.server_groupOptions.filter(function (t) {
@@ -1752,7 +1731,7 @@ export default function (e, t, r) {
       },
       created: function () {
         var e = this;
-        this.getId(), this.getData(), this.getProductDown(), this.getProductsList(), this.getEmailList(), this.getCommon(), localStorage.removeItem("localProRatio"), this.zjmf_cw_license_type = sessionStorage.getItem("zjmf_cw_license_type"), 0 == this.zjmf_cw_license_type && this.$nextTick(function () {
+        this.getId(), this.getData(), this.getProductsList(), this.getEmailList(), this.getCommon(), localStorage.removeItem("localProRatio"), this.zjmf_cw_license_type = sessionStorage.getItem("zjmf_cw_license_type"), 0 == this.zjmf_cw_license_type && this.$nextTick(function () {
           e.editProductFormData.clientscount_rule = 0, e.editProductFormData.pay_ontrial_num_rule = 0;
         });
       },
