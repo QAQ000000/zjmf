@@ -5,8 +5,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const root = path.resolve(__dirname, '../..'), js = path.join(root, 'public/admin/js');
-const runtime = fs.readFileSync(path.join(js, 'app~5a11b65b.94a330a1.js'), 'utf8');
+const root = path.resolve(__dirname, '../..');
+const admin = process.env.ZJMF_ADMIN_FRONTEND_DIR || path.join(root, 'public/admin');
+const js = path.join(admin, 'js');
+const index = fs.readFileSync(path.join(admin, 'index.html'), 'utf8');
+const runtimeFile = index.match(/\bjs\/(app~5a11b65b\.[0-9a-f]{8}\.js)/)?.[1];
+assert.ok(runtimeFile, 'the HTML loads the application runtime');
+const runtime = fs.readFileSync(path.join(js, runtimeFile), 'utf8');
 const chunkNames = ['RevenueRanking~f71cff67', 'AnnualStatistics~31ecd969'];
 const hashes = Object.fromEntries(chunkNames.map(name => [name,
     [...runtime.matchAll(new RegExp('"' + name + '":"([a-f0-9]{8})"', 'g'))].map(match => match[1])]));
@@ -233,17 +238,22 @@ test('annual resize is safe before initialization and still resizes a ready char
     await f.page.getYearDataChart(); f.page.resize(); assert.equal(f.charts[0].resized, 1);
 });
 
-test('published chunk hashes, unchanged CSS and the complete runtime cache key agree', () => {
-    for (const [index, name] of chunkNames.entries()) {
+test('published chunk hashes, CSS and the complete runtime cache key agree', () => {
+    const candidate = process.env.ZJMF_ADMIN_FRONTEND_DIR && JSON.parse(
+        fs.readFileSync(path.join(admin, 'admin-build.json'), 'utf8')
+    );
+    for (const [position, name] of chunkNames.entries()) {
         assert.equal(hashes[name].length, 2);
-        assert.equal(hashes[name][1], index ? 'de69c496' : '31d6cfe0');
-        assert.ok(fs.existsSync(path.join(js, originals[index])));
+        const css = `css/${name}.${position ? 'de69c496' : '31d6cfe0'}.css`;
+        const expectedCss = candidate?.rebuilt[css] ?? css;
+        assert.equal(`css/${name}.${hashes[name][1]}.css`, expectedCss);
+        if (position) assert.ok(fs.existsSync(path.join(admin, expectedCss)));
+        if (!candidate) assert.ok(fs.existsSync(path.join(js, originals[position])));
         const source = fs.readFileSync(path.join(js, `${name}.${hashes[name][0]}.js`));
         assert.equal(crypto.createHash('sha256').update(source).digest('hex').slice(0, 8), hashes[name][0]);
     }
-    const index = fs.readFileSync(path.join(root, 'public/admin/index.html'), 'utf8');
     const runtimeHash = crypto.createHash('sha256').update(runtime).digest('hex').slice(0, 8);
-    assert.ok(index.includes(`js/app~5a11b65b.94a330a1.js?v=${runtimeHash}`));
+    assert.ok(index.includes(`js/${runtimeFile}?v=${runtimeHash}`));
 });
 
 (async () => {

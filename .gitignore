@@ -35,3 +35,7 @@ yarn-error.log
 /.vscode
 /.zed
 /.playwright-cli
+
+/resources/admin/node_modules/
+/resources/admin/.work/
+/resources/admin/dist/

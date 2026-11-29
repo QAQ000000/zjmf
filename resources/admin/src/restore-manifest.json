@@ -1,0 +1,178 @@
+{
+  "baseline": "2012eacff48761c8a702f2ada13a3c1bd76e5d4a",
+  "entrySha256": "ed3f3bc819f4acaaf7c93c16141c7c673877dcc6e5a50d092765863b206cd438",
+  "modules": [
+    {
+      "id": "1",
+      "source": "entry.js",
+      "original": "js/app~d0ae3f07.ff058131.js",
+      "factorySha256": "ef48a30c49abea7e0faae94cd3578b1534a70b38de5a5414def54abd6c15cc14"
+    },
+    {
+      "id": "56d7",
+      "source": "main.js",
+      "original": "js/app~5a11b65b.94a330a1.js",
+      "factorySha256": "d4f2f3fef1b26d5a8d4d8185a9ecfc149e39f5f96212f0f4954c48d65f272623"
+    },
+    {
+      "id": "3dfd",
+      "source": "App.vue",
+      "original": "js/app~d0ae3f07.ff058131.js",
+      "factorySha256": "fac2cced676cdbeceff8264adcd495de7b3343bdc37cf3645fdfc4e5522c50da",
+      "component": {
+        "views": [
+          {
+            "index": 0,
+            "template": true,
+            "scope": null,
+            "assets": {}
+          }
+        ],
+        "scope": null,
+        "css": null,
+        "cssSha256": null
+      }
+    },
+    {
+      "id": "a18c",
+      "source": "router.js",
+      "original": "js/app~5a11b65b.94a330a1.js",
+      "factorySha256": "99f6c0a8fcece6fb4b59b79d8bb8a62c53191f6375dd71a8225aae2dad93d788"
+    },
+    {
+      "id": "4360",
+      "source": "store.js",
+      "original": "js/app~5a11b65b.94a330a1.js",
+      "factorySha256": "1bdc19e6818d317e75aec6389788068e218f544ec05e01f056a709a31b408e57"
+    },
+    {
+      "id": "a27e",
+      "source": "request.js",
+      "original": "js/app~5a11b65b.94a330a1.js",
+      "factorySha256": "1f297f11db9d267167569e0daa4c1ad023be708b91963a37b4081894bd184ec3"
+    },
+    {
+      "id": "dee4",
+      "source": "api-base.js",
+      "original": "js/app~5a11b65b.94a330a1.js",
+      "factorySha256": "6f95b4a631da0f842ca878084d94782d7f69177c02c53c02550ed02a06561f6b"
+    },
+    {
+      "id": "0",
+      "source": "polyfill-entry.js",
+      "original": "js/index~060a2b2f.a60ce3d6.js",
+      "factorySha256": "6b05b046442465e3035a5c83733f875249301da07562fb82555fd92cedacac46"
+    },
+    {
+      "id": "db4d",
+      "source": "polyfill.js",
+      "original": "js/vendors~index~5d5f8003.0edd28d4.js",
+      "factorySha256": "b660c75fb4d068df2935b856cb0c8696d28a9fdb44e4b84f634d4bbc3176a4ac"
+    },
+    {
+      "id": "9ed6",
+      "source": "views/Login.vue",
+      "original": "js/Login~f71cff67.f285f1fa.js",
+      "factorySha256": "ce003b57696babaf2e0f1de789f1cbbdd5182df33f3a2a0583106fd819b8ae78",
+      "component": {
+        "views": [
+          {
+            "index": 0,
+            "template": true,
+            "scope": "data-v-7d93d0fc",
+            "assets": {
+              "img/logo_white.2af2d154.png": "0bc8"
+            }
+          },
+          {
+            "index": 1,
+            "template": true,
+            "scope": "data-v-1a5f00d6",
+            "assets": {}
+          }
+        ],
+        "scope": "data-v-7d93d0fc",
+        "css": null,
+        "cssSha256": null
+      }
+    },
+    {
+      "id": "7abe",
+      "source": "views/MainLayout.vue",
+      "original": "js/Home~f71cff67.2d110421.js",
+      "factorySha256": "eded89958b97eb1f2566093516a46355092d2cc1bdcd24d04758f072efa4fd9a",
+      "component": {
+        "views": [
+          {
+            "index": 0,
+            "template": true,
+            "scope": "data-v-60e995b6",
+            "assets": {
+              "img/fold.4a01f39e.svg": "cd9f",
+              "img/unfold.17d4d669.svg": "fcc5"
+            }
+          },
+          {
+            "index": 1,
+            "template": false,
+            "scope": "data-v-508dfa90",
+            "reason": "Recompiled render differs from baseline"
+          },
+          {
+            "index": 2,
+            "template": true,
+            "scope": "data-v-e902b874",
+            "assets": {}
+          }
+        ],
+        "scope": "data-v-60e995b6",
+        "css": null,
+        "cssSha256": null
+      }
+    },
+    {
+      "id": "4ce9",
+      "source": "views/AnnualStatistics.vue",
+      "original": "js/AnnualStatistics~31ecd969.07ecd9f1.js",
+      "factorySha256": "491c2dfacbb1c8a9d17d734c5b424cfeef2e8ecca9f2d08c124baa9d711f6bca",
+      "component": {
+        "views": [
+          {
+            "index": 0,
+            "template": true,
+            "scope": "data-v-6753f37b",
+            "assets": {}
+          }
+        ],
+        "scope": "data-v-6753f37b",
+        "css": "css/AnnualStatistics~31ecd969.de69c496.css",
+        "cssSha256": "0a695af991935046e71f144b94495080d80762ce661e4ba4ca1ef0102a328fd2"
+      }
+    },
+    {
+      "id": "7db2",
+      "source": "views/PermissionsEdit.vue",
+      "original": "js/PermissionsEdit~31ecd969.b2153a36.js",
+      "factorySha256": "4f8a87f17ffe133b42316e3ba1a13be1fac461b3ace09ac2c3e9a42b8f9f67e0",
+      "component": {
+        "views": [
+          {
+            "index": 0,
+            "template": true,
+            "scope": "data-v-b5276ae2",
+            "assets": {}
+          }
+        ],
+        "scope": "data-v-b5276ae2",
+        "css": "css/PermissionsEdit~31ecd969.666a672f.css",
+        "cssSha256": "bacece52aecc1f6c2beef0d12810e3e4679cbb9a2561dabe4e2e9a074c636324"
+      }
+    },
+    {
+      "id": "zjmf-permissions-tree",
+      "source": "permissions-tree.js",
+      "original": "js/PermissionsEdit~31ecd969.b2153a36.js",
+      "factorySha256": "0a234c8dc9a70af907d44187b6ffe542c6e7a89ece17a18aa919d45dd1c16fae"
+    }
+  ]
+}

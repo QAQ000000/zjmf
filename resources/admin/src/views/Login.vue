@@ -1,0 +1,395 @@
+<template>
+<div class="log">
+  <div class="log_file">
+    <div class="content_file">
+      <div class="log_img">
+        <img src="img/logo_white.2af2d154.png" alt="" height="32px">
+      </div>
+      <el-form ref="loginFormRef" class="log_form" :model="formLabelAlign" :rules="formDataRules" :label-width="null">
+        <el-row>
+          <el-col class="login_title" :span="24">
+            <h2 class="log_head">{{ $lang.login }}</h2>
+          </el-col>
+        </el-row>
+        <el-row>
+          <el-col v-if="$route.params.islogout" :span="24">
+            <p class="alert_text alert_success">{{ $lang.successful_exit }}</p>
+          </el-col>
+        </el-row>
+        <el-row style="margin-bottom: 30px">
+          <el-col :span="24">
+            <el-form-item label="" prop="username">
+              <el-input :style='{   width: "100%" }' :placeholder="$lang.account_number" @keyup.enter.native="login" v-model="formLabelAlign.username"></el-input>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row style="margin-bottom: 30px" :gutter="24">
+          <el-col :span="24">
+            <el-form-item label="" prop="password">
+              <el-input :style='{   width: "100%" }' :placeholder="$lang.password" show-password="" type="password" @keyup.enter.native="login" v-model="formLabelAlign.password"></el-input>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row style="margin-bottom: 30px" :gutter="24">
+          <el-col :span="24">
+            <el-form-item v-show="formLabelAlignCaptcha" prop="captcha" :rules="{   required: formLabelAlignCaptcha,   message: $lang.enter_verification_code }">
+              <captcha ref="formLabelAlignCaptcha" name="allow_login_admin_captcha" :isCaptcha="formLabelAlignCaptcha" @login="login" @update:isCaptcha="formLabelAlignCaptcha = $event" @update:is-captcha="formLabelAlignCaptcha = $event" v-model="formLabelAlign.captcha"></captcha>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row v-if='1 === second_verify_admin &amp;&amp; second_verify_action_admin.includes("login")' style="margin-bottom: 30px" :gutter="24">
+          <el-col :span="24">
+            <el-form-item label="" prop="code">
+              <el-input class="mr-10" style="width: 100%" :placeholder="$lang.enter_verification_code" type="text" v-model="formLabelAlign.code">
+                <el-button class="ml-10" slot="append" :disabled="changeBtnValue !== $lang.get_code" @click="sendCode"> {{ changeBtnValue }}</el-button>
+              </el-input>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row style="margin-bottom: 40px" :gutter="24">
+          <el-col :span="12" :offset="0">
+            <el-checkbox v-model="isRemember">{{ $lang.remember_password }}</el-checkbox>
+          </el-col>
+          <el-col style="display: flex; justify-content: flex-end; font-size: 14px; color: #333" :span="12" :offset="0">
+            <el-link style="font-size: 14px !important" href="https://bbs.idcsmart.com/forum.php?mod=viewthread&amp;tid=176 " target="view_window"> {{ $lang.forget_password }} </el-link>
+          </el-col>
+        </el-row>
+        <el-row>
+          <el-col :span="24">
+            <el-button :style='{   width: "100%",   height: "40px" }' type="primary" :loading="loginLoading" @click="login"> {{ $lang.login }} </el-button>
+          </el-col>
+        </el-row>
+      </el-form>
+    </div>
+  </div>
+</div>
+</template>
+
+<legacy-template index="1">
+<div class="captcha">
+  <el-input @keyup.enter.native="login" v-model="captchaValue"></el-input>
+  <img v-if="!$valIsNull(captchaImage)" class="yzm-img" :src="captchaImage" @click="getVerify">
+</div>
+</legacy-template>
+
+<script>
+// Baseline module 9ed6 in js/Login~f71cff67.f285f1fa.js:1:2064
+export default function (module, exports, requireModule) {
+  "use strict";
+
+  requireModule.r(exports);
+  var n = __adminRender0,
+    r = __adminStaticRenderFns0,
+    s = (requireModule("4160"), requireModule("d81d"), requireModule("a9e3"), requireModule("ac1f"), requireModule("1276"), requireModule("159b"), requireModule("96cf"), requireModule("1da1")),
+    o = requireModule("7ded"),
+    i = requireModule("51bf"),
+    c = requireModule("4aaa"),
+    l = __adminRender1,
+    u = __adminStaticRenderFns1,
+    f = (requireModule("c975"), requireModule("13d5"), requireModule("ace4"), requireModule("b0c0"), requireModule("d3b7"), requireModule("5cc6"), requireModule("9a8c"), requireModule("a975"), requireModule("735e"), requireModule("c1ac"), requireModule("d139"), requireModule("3a7b"), requireModule("d5d6"), requireModule("82f8"), requireModule("e91f"), requireModule("60bd"), requireModule("5f96"), requireModule("3280"), requireModule("3fcc"), requireModule("ca91"), requireModule("25a1"), requireModule("cd26"), requireModule("3c5d"), requireModule("2954"), requireModule("649e"), requireModule("219c"), requireModule("170b"), requireModule("b39a"), requireModule("72f7"), requireModule("2ef0")),
+    m = {
+      name: "captcha",
+      props: {
+        name: {
+          type: String,
+          default: ""
+        },
+        captcha: {
+          type: String,
+          default: ""
+        },
+        isCaptcha: {
+          type: Boolean,
+          defaul: !1
+        }
+      },
+      data: function () {
+        return {
+          captchaImage: null,
+          captchaValue: ""
+        };
+      },
+      watch: {
+        captchaValue: function (e) {
+          this.$emit("input", e);
+        }
+      },
+      methods: {
+        getVerify: f.throttle(Object(s["a"])(regeneratorRuntime.mark(function e() {
+          var t, a, n, r, s;
+          return regeneratorRuntime.wrap(function (e) {
+            while (1) switch (e.prev = e.next) {
+              case 0:
+                return e.next = 2, Object(o["f"])({
+                  name: this.name
+                });
+              case 2:
+                t = e.sent, a = t.data, n = !1, r = String.fromCharCode.apply(null, new Uint8Array(a)), -1 !== r.indexOf("400") ? n = !1 : (n = !0, s = "data:image/png;base64," + btoa(new Uint8Array(a).reduce(function (e, t) {
+                  return e + String.fromCharCode(t);
+                }, "")), this.captchaImage = s), this.$emit("update:isCaptcha", n);
+              case 8:
+              case "end":
+                return e.stop();
+            }
+          }, e, this);
+        })), 1e3),
+        login: function () {
+          this.$emit("login");
+        }
+      },
+      mounted: function () {
+        this.getVerify();
+      }
+    },
+    d = m,
+    g = (requireModule("bd1f"), requireModule("2877")),
+    p = Object(g["a"])(d, l, u, !1, null, "1a5f00d6", null),
+    h = p.exports,
+    b = {
+      metaInfo: {
+        title: window.zjmf_cw_lang.login
+      },
+      components: {
+        captcha: h
+      },
+      data: function () {
+        return {
+          formLabelAlign: {
+            username: "",
+            password: "",
+            code: void 0,
+            captcha: ""
+          },
+          formLabelAlignCaptcha: !1,
+          formDataRules: {
+            username: [{
+              required: !0,
+              message: this.$lang.please_enter_user_name,
+              trigger: "blur"
+            }],
+            password: [{
+              required: !0,
+              message: this.$lang.please_enter_password,
+              trigger: "blur"
+            }],
+            code: [{
+              required: !0,
+              message: this.$lang.enter_verification_code,
+              trigger: "blur"
+            }]
+          },
+          isRemember: !1,
+          prePath: "",
+          loginLoading: !1,
+          changeBtnValue: this.$lang.get_code,
+          second_verify_admin: 0,
+          second_verify_action_admin: []
+        };
+      },
+      methods: {
+        login: function () {
+          var e = this;
+          this.$refs.loginFormRef.validate(function () {
+            var t = Object(s["a"])(regeneratorRuntime.mark(function t(a) {
+              var n, r, s, i, l;
+              return regeneratorRuntime.wrap(function (t) {
+                while (1) switch (t.prev = t.next) {
+                  case 0:
+                    if (a) {
+                      t.next = 2;
+                      break;
+                    }
+                    return t.abrupt("return", !1);
+                  case 2:
+                    return e.loginLoading = !0, t.next = 5, Object(o["g"])(e.formLabelAlign);
+                  case 5:
+                    if (n = t.sent, r = n.data, e.loginLoading = !1, 200 !== r.status && 307 !== r.status) {
+                      t.next = 36;
+                      break;
+                    }
+                    return e.$message({
+                      message: r.msg,
+                      duration: 1e3,
+                      type: "success"
+                    }), (r.data.rule || []).forEach(function (t) {
+                      if (t.list) for (var a in t.list) t.list[a].list ? (t.list[a].list || []).forEach(function (a) {
+                        a.url === e.prePath && (t.active = !0, localStorage.setItem("activeNav", JSON.stringify(t.list)));
+                      }) : t.list[a].url === e.prePath && (t.active = !0, localStorage.setItem("activeNav", JSON.stringify(t.list)));
+                    }), localStorage.setItem("menuList", JSON.stringify(r.data.rule)), localStorage.setItem("userInfo", JSON.stringify(r.data.user)), localStorage.setItem("token", "success"), r.data.user_tastes && localStorage.setItem("userTastes", r.data.user_tastes.ticket_refresh), t.next = 17, e.getCommonData();
+                  case 17:
+                    if (e.getSystemInfo(), s = !1, "false" != localStorage.getItem("lang_first")) {
+                      t.next = 25;
+                      break;
+                    }
+                    return t.next = 22, Object(c["b"])();
+                  case 22:
+                    i = t.sent, l = JSON.parse(localStorage.getItem("zjmf_cw_lang_obj")), i.data.data.user.language != localStorage.getItem("zjmf_lang_type") && (s = !0, l.map(function (e) {
+                      e.display_flag == i.data.data.user.language && (localStorage.setItem("zjmf_lang_country_imgUrl", e.country_imgUrl), localStorage.setItem("zjmf_lang_type", e.display_flag), localStorage.setItem("zjmf_lang_file_name", e.file_name));
+                    }));
+                  case 25:
+                    if ("/forbidden" === e.prePath) {
+                      t.next = 33;
+                      break;
+                    }
+                    if (!s) {
+                      t.next = 30;
+                      break;
+                    }
+                    return localStorage.setItem("prePath", e.prePath), location.reload(), t.abrupt("return");
+                  case 30:
+                    e.$router.push(e.prePath), t.next = 34;
+                    break;
+                  case 33:
+                    e.$router.push({
+                      name: "home"
+                    });
+                  case 34:
+                    t.next = 37;
+                    break;
+                  case 36:
+                    1001 === r.status ? (e.$message.error(r.msg), location.href = r.data.url) : e.$message.error(r.msg);
+                  case 37:
+                  case "end":
+                    return t.stop();
+                }
+              }, t);
+            }));
+            return function (e) {
+              return t.apply(this, arguments);
+            };
+          }());
+        },
+        getSystemInfo: function () {
+          var e = this;
+          return Object(s["a"])(regeneratorRuntime.mark(function t() {
+            var a, n;
+            return regeneratorRuntime.wrap(function (t) {
+              while (1) switch (t.prev = t.next) {
+                case 0:
+                  return t.next = 2, Object(i["l"])();
+                case 2:
+                  a = t.sent, n = a.data, 200 !== n.status || e.getLastVersion(n.data.install_version);
+                case 5:
+                case "end":
+                  return t.stop();
+              }
+            }, t);
+          }))();
+        },
+        getLastVersion: function (e) {
+          var t = this;
+          return Object(s["a"])(regeneratorRuntime.mark(function a() {
+            var n, r, s, o, c, l;
+            return regeneratorRuntime.wrap(function (a) {
+              while (1) switch (a.prev = a.next) {
+                case 0:
+                  return a.next = 2, Object(i["h"])();
+                case 2:
+                  n = a.sent, r = n.data, t.dataLoading = !1, 200 !== r.status ? t.$message.error(r.msg) : (s = e.split("."), o = r.data.last_version.split("."), c = "", l = "", s.forEach(function (e) {
+                    c += e;
+                  }), o.forEach(function (e) {
+                    l += e;
+                  }), Number(c) < Number(l) ? t.$store.commit("setIsFirstVersion", !1) : t.$store.commit("setIsFirstVersion", !0));
+                case 6:
+                case "end":
+                  return a.stop();
+              }
+            }, a);
+          }))();
+        },
+        setCookie: function (e, t, a) {
+          var n = new Date();
+          n.setTime(n.getTime() + 864e5 * a), window.document.cookie = "userName=" + e + ";path=/;expires=" + n.toGMTString(), window.document.cookie = "userPwd=" + t + ";path=/;expires=" + n.toGMTString();
+        },
+        getCookie: function () {
+          if (document.cookie.length > 0) for (var e = document.cookie.split("; "), t = 0; t < e.length; t++) {
+            var a = e[t].split("=");
+            "userName" === a[0] ? this.formLabelAlign.username = a[1] : "userPwd" === a[0] && (this.formLabelAlign.password = a[1]);
+          }
+        },
+        clearCookie: function () {
+          this.setCookie("", "", -1);
+        },
+        getCommonData: function () {
+          return Object(s["a"])(regeneratorRuntime.mark(function e() {
+            var t, a;
+            return regeneratorRuntime.wrap(function (e) {
+              while (1) switch (e.prev = e.next) {
+                case 0:
+                  return e.next = 2, Object(o["b"])();
+                case 2:
+                  if (t = e.sent, a = t.data, 200 === a.status) {
+                    e.next = 6;
+                    break;
+                  }
+                  return e.abrupt("return", !1);
+                case 6:
+                  localStorage.setItem("limit", a.per_page_limit), sessionStorage.setItem("domain", a.data.domain);
+                case 8:
+                case "end":
+                  return e.stop();
+              }
+            }, e);
+          }))();
+        },
+        countDown: function () {
+          var e = this,
+            t = 60;
+          this.changeBtnValue = t + this.$lang.again_after, this.timer = setInterval(function () {
+            0 === t ? (clearInterval(e.timer), e.changeBtnValue = e.$lang.get_code) : (e.changeBtnValue = t + e.$lang.again_after, t--);
+          }, 1e3);
+        },
+        loginPage: function () {
+          var e = this;
+          return Object(s["a"])(regeneratorRuntime.mark(function t() {
+            var a, n;
+            return regeneratorRuntime.wrap(function (t) {
+              while (1) switch (t.prev = t.next) {
+                case 0:
+                  return t.next = 2, Object(o["a"])();
+                case 2:
+                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : (e.second_verify_admin = parseInt(n.data.second_verify_admin), e.second_verify_action_admin = n.data.second_verify_action_admin);
+                case 5:
+                case "end":
+                  return t.stop();
+              }
+            }, t);
+          }))();
+        },
+        sendCode: function () {
+          var e = this;
+          return Object(s["a"])(regeneratorRuntime.mark(function t() {
+            var a, n;
+            return regeneratorRuntime.wrap(function (t) {
+              while (1) switch (t.prev = t.next) {
+                case 0:
+                  return e.countDown(), t.next = 3, Object(o["i"])({
+                    action: "login",
+                    username: e.formLabelAlign.username,
+                    password: e.formLabelAlign.password
+                  });
+                case 3:
+                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : e.$message.success(n.msg);
+                case 6:
+                case "end":
+                  return t.stop();
+              }
+            }, t);
+          }))();
+        }
+      },
+      created: function () {
+        this.loginPage();
+      },
+      mounted: function () {},
+      beforeRouteEnter: function (e, t, a) {
+        a(function (e) {
+          e.prePath = t.fullPath;
+        });
+      }
+    },
+    _ = b,
+    v = (requireModule("183c"), Object(g["a"])(_, n, r, !1, null, "7d93d0fc", null));
+  exports["default"] = v.exports;
+}
+</script>

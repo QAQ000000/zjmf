@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '../..');
+const admin = process.env.ZJMF_ADMIN_FRONTEND_DIR || path.join(root, 'public/admin');
 const groupPrefix = 'zjmf-permission-group:';
 const tests = [];
 const test = (name, run) => tests.push({name, run});
@@ -30,12 +31,18 @@ const sandbox = {
     b: {arrayFindIndex: (array, predicate) => array.findIndex(predicate)},
 };
 vm.createContext(sandbox);
-const vendor = fs.readFileSync(path.join(root, 'public/admin/js/vendors~app~6ed3fd28.806b34ec.js'), 'utf8');
+const vendor = fs.readFileSync(path.join(admin, 'js/vendors~app~6ed3fd28.806b34ec.js'), 'utf8');
 const storeStart = vendor.indexOf('var ic="$treeNodeId"');
 const storeEnd = vendor.indexOf(',gc=vc,bc=function', storeStart);
 assert.ok(storeStart >= 0 && storeEnd > storeStart, 'locate the actual bundled ElementUI Node/TreeStore');
 vm.runInContext(vendor.slice(storeStart, storeEnd) + ';globalThis.TreeStore=vc;', sandbox);
-vm.runInContext(fs.readFileSync(path.join(root, 'public/admin/js/permissions-tree-compat.js'), 'utf8'), sandbox);
+let bundle = 'js/permissions-tree-compat.js';
+if (process.env.ZJMF_ADMIN_FRONTEND_DIR) {
+    const {rebuilt} = JSON.parse(fs.readFileSync(path.join(admin, 'admin-build.json'), 'utf8'));
+    bundle = rebuilt['js/PermissionsEdit~31ecd969.b2153a36.js'];
+    assert.ok(bundle, 'the production build emitted the recovered permission chunk');
+}
+vm.runInContext(fs.readFileSync(path.join(admin, bundle), 'utf8'), sandbox);
 assert.equal(typeof modules['zjmf-permissions-tree'], 'function', 'the helper registers its webpack module');
 const helperModule = {exports: {}};
 modules['zjmf-permissions-tree'](helperModule, helperModule.exports, () => { throw new Error('unexpected helper dependency'); });
