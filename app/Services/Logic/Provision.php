@@ -936,7 +936,6 @@ class Provision
 	{
 		$params = $this->getParams($hostid);
 		$module = $params["module_type"];
-		$define = false;
 		if ($this->checkAndRequire($module)) {
 			if (function_exists($module . "_idcsmartauthorize")) {
 				$res = serverModuleIdcsmartauthorize($module);
@@ -949,11 +948,14 @@ class Provision
 			$function = $module . "_FlowPacketPaid";
 			if (function_exists($function)) {
 				$params["flow_packet"]["capacity"] = $packet["capacity"];
-				call_user_func($function, $params);
-				$define = true;
+				$response = call_user_func($function, $params);
+				if ($response === null || $response === true || $response === "success" || $response === "ok") {
+					return ["status" => "success"];
+				}
+				return $response === false ? ["status" => "error", "msg" => "模块拒绝附加流量"] : $response;
 			}
 		}
-		return $result;
+		return ["status" => "error", "msg" => "模块未提供流量包交付"];
 	}
 	public function testLink($module, $data)
 	{

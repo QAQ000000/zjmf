@@ -2713,59 +2713,40 @@ class Dcim
 			}
 		}
 	}
-	public function buyFlowPacket($params)
+	public function buyFlowPacket($params, ?\Closure $deliveryAccepted = null)
 	{
-		$postfields["id"] = $params["dcimid"];
-		$postfields["type"] = $params["bill_type"];
-		$postfields["traffic"] = $params["capacity"];
-		$postfields["hostid"] = $params["hostid"];
+		$postfields = ["id" => $params["dcimid"], "type" => $params["bill_type"], "traffic" => $params["capacity"], "hostid" => $params["hostid"]];
 		$res = $this->post("addTempTraffic", $postfields);
-		if ($res["status"] == "success") {
-			$description = sprintf("流量包购买成功，已成功附加到产品。- Invoice ID:%d - Host ID:%d", $params["invoiceid"], $params["hostid"]);
-			if ($res["act"] == 1 && ($params["nextduedate"] == 0 || date("Ymd") < date("Ymd", $params["nextduedate"]))) {
-				$host = new Host();
-				$host->is_admin = $this->is_admin;
-				$result = $host->unsuspend($params["hostid"]);
-				$logic_run_map = new RunMap();
-				$model_host = new \app\common\model\HostModel();
-				$data_i = [];
-				$data_i["host_id"] = $params["hostid"];
-				$data_i["active_type_param"] = [$params["hostid"], 0, "", 0];
-				$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-				if ($result["status"] == 200) {
-					$data_i["description"] = " 购买流量包后 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
-					if ($is_zjmf) {
-						$logic_run_map->saveMap($data_i, 1, 400, 3);
-					}
-					if (!$is_zjmf) {
-						$logic_run_map->saveMap($data_i, 1, 300, 3);
-					}
-				} else {
-					$data_i["description"] = " 购买流量包后 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-					if ($is_zjmf) {
-						$logic_run_map->saveMap($data_i, 0, 400, 3);
-					}
-					if (!$is_zjmf) {
-						$logic_run_map->saveMap($data_i, 0, 300, 3);
-					}
-				}
-			}
-			$r = $this->serverDetailflowData($params["hostid"], $params["dcimid"]);
-			if ($r["status"] == "success") {
-				$bill_type = $params["bill_type"] ?: "month";
-				if ($r["limit"] != 0) {
-					$r["limit"] = $r["limit"] + $r["temp_traffic"];
-				}
-				$update["bwlimit"] = \intval($r["limit"]);
-				$update["bwusage"] = round(str_replace("GB", "", $r["data"][$bill_type][$r["type"]]), 2);
-				$update["lastupdate"] = time();
-				\App\Support\ThinkDbBridge::name("host")->where("id", $params["hostid"])->update($update);
-			}
-		} else {
-			$description = sprintf("流量包购买成功，附加到产品失败，请手动添加临时流量。- Invoice ID:%d - Host ID:%d", $params["invoiceid"], $params["hostid"]);
+		if (!is_array($res)) {
+			return ["status" => "error", "msg" => "上游返回无效", "uncertain" => true];
 		}
-		$reshost = \App\Support\ThinkDbBridge::name("host")->field("uid")->where("id", $params["hostid"])->find();
-		active_log_final($description, $reshost["uid"], 2, $params["hostid"]);
+		if (($res["status"] ?? null) !== "success") {
+			return $res;
+		}
+		$deliveryAccepted?->__invoke();
+
+		try {
+			if (($res["act"] ?? null) == 1) {
+				app(DcimFlowPacketRecovery::class)->resume($params, $this->is_admin);
+			}
+			$usage = $this->serverDetailflowData($params["hostid"], $params["dcimid"]);
+			if (($usage["status"] ?? null) === "success") {
+				$limit = $usage["limit"] ?? null;
+				$temporary = $usage["temp_traffic"] ?? 0;
+				$billType = $params["bill_type"] ?: "month";
+				$metric = $usage["type"] ?? "";
+				$used = str_replace("GB", "", (string) ($usage["data"][$billType][$metric] ?? ""));
+				if (is_numeric($limit) && is_numeric($temporary) && is_numeric($used)) {
+					app(DcimFlowPacketRecovery::class)->updateUsage(
+						$params, $limit == 0 ? 0 : (int) ($limit + $temporary), round($used, 2)
+					);
+				}
+			}
+			$uid = \App\Support\ThinkDbBridge::name("host")->where("id", $params["hostid"])->value("uid");
+			active_log_final(sprintf("流量包购买成功，已成功附加到产品。- Invoice ID:%d - Host ID:%d", $params["invoiceid"], $params["hostid"]), $uid, 2, $params["hostid"]);
+		} catch (\Throwable $e) {
+			report($e);
+		}
 		return $res;
 	}
 	public function serverDetailflowData($hostid, $dcimid, $unit = "GB")
@@ -2819,6 +2800,9 @@ class Dcim
 			} else {
 				$result = json_decode($result, true);
 			}
+		}
+		if ($action === "addTempTraffic" && ($curl_errno > 0 || in_array($http_code, [408, 409], true) || $http_code >= 500)) {
+			$result["uncertain"] = true;
 		}
 		return $result;
 	}

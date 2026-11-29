@@ -5,6 +5,7 @@ namespace App\Http\Controllers\OpenApi;
 use App\Http\HostOperationRequest;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostModuleDetails;
+use App\Services\Logic\DcimAddOnOrders;
 use App\Services\Logic\HostDriverCapabilities;
 use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
@@ -30,10 +31,10 @@ class HostController extends \cmf\controller\HomeBaseController
 		};
 		$verifiedActions = ["on", "off", "reboot", "hard_off", "hard_reboot", "bmc", "kvm", "ikvm", "crack_pass", "rescue", "reinstall", "vnc"];
 		$needsVerification = in_array($action, $verifiedActions, true);
-		if ($needsVerification || in_array($action, ["status", "getReinstall", "reinstallBuy"], true)) {
+		if ($needsVerification || in_array($action, ["status", "getReinstall", "reinstallBuy", "flowPacketBuy"], true)) {
 			$id = $this->operationHostId();
 			if (!HostOperationRequest::owns($this->request, $id)) {
-				$dedicatedAction = in_array($action, ["bmc", "kvm", "ikvm", "rescue", "getReinstall", "reinstallBuy"], true)
+				$dedicatedAction = in_array($action, ["bmc", "kvm", "ikvm", "rescue", "getReinstall", "reinstallBuy", "flowPacketBuy"], true)
 					|| ($action === "status" && $this->request->get("type") !== "host");
 				$status = $dedicatedAction ? 400 : 406;
 				throw new HttpResponseException(json(["status" => $status, "msg" => lang("ID_ERROR")]));
@@ -1176,79 +1177,29 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function reinstallBuy()
 	{
-		$host_id = $this->operationHostId();
-		$uid = $this->request->uid;
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")
-			->field("a.dcimid,a.reinstall_info,b.upstream_price_type,b.upstream_price_value,c.reinstall_times,c.buy_times,c.reinstall_price")
-			->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")
-			->where("a.uid", $uid)->where("a.id", $host_id)->where("a.domainstatus", "Active");
-		HostUpstreamBinding::where($query, 'a', 'b', 'type', ['dcim', 'dcimcloud']);
-		$host = HostUpstreamBinding::project($query, 'a', 'b', ['api_type', 'zjmf_api_id'])->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = "illegal parameter";
-			return json($result);
-		}
-		$buy = false;
-		if ($host["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($host["zjmf_api_id"], "/dcim/check_reinstall", ["id" => $host["dcimid"]]);
-			if ($res["status"] == 400 && $res["price"] > 0) {
-				$buy = true;
-				if ($host["upstream_price_type"] == "percent") {
-					$host["reinstall_price"] = round($res["price"] * $host["upstream_price_value"] / 100, 2);
-				} else {
-					$host["reinstall_price"] = $res["price"];
-				}
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "Cannot purchase times";
-				return json($result);
-			}
-		} else {
-			if ($host["buy_times"] == 0 || $host["reinstall_price"] < 0.01) {
-				$result["status"] = 400;
-				$result["msg"] = "Cannot purchase times";
-				return json($result);
-			}
-			if ($host["reinstall_times"] == 0) {
-				$result["status"] = 400;
-				$result["msg"] = "No purchase required";
-				return json($result);
-			}
-			$reinstall_info = json_decode($host["reinstall_info"], true);
-			$num = $reinstall_info["num"] ?? 0;
-			if (empty($reinstall_info) || strtotime("this week Monday") > strtotime($reinstall_info["date"])) {
-				$num = 0;
-			}
-			if ($host["buy_times"] == 1) {
-				$buy_times = get_buy_reinstall_times($uid, $host_id);
-			} else {
-				$buy_times = 0;
-			}
-			$buy = $host["reinstall_times"] > 0 && $host["reinstall_times"] + $buy_times <= $num;
-		}
-		if ($buy) {
-			$invoice_data = ["uid" => $uid, "price" => $host["reinstall_price"], "relid" => $host_id, "description" => "购买重装次数", "type" => "zjmf_reinstall_times"];
-			$r = add_custom_invoice($invoice_data);
-			if ($r["status"] != 200) {
-				return json($r);
-			}
-			$invoiceid = $r["invoiceid"];
-			$data = ["uid" => $uid, "relid" => 0, "name" => "重装次数", "price" => $host["reinstall_price"], "status" => 0, "create_time" => time(), "capacity" => 1, "invoiceid" => $invoiceid, "type" => "reinstall_times", "hostid" => $host_id];
-			$record = \App\Support\ThinkDbBridge::name("dcim_buy_record")->insertGetId($data);
-			if ($record) {
-				active_log_final(sprintf($this->lang["Dcim_home_buyReinstallTimes"], $host_id, $invoiceid), $uid, 2, $host_id, 2);
-				$result["status"] = 200;
-				$result["msg"] = "Generated and paid the bill successfully, please go to pay";
-				$result["data"]["invoiceid"] = $invoiceid;
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "The number of purchases and reloads is wrong, please contact customer service, do not pay the generated bill, the ID is：" . $invoiceid;
-			}
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "No purchase required";
-		}
+		$result = app(DcimAddOnOrders::class)->buyReinstallTimes((int) $this->request->uid, $this->operationHostId());
+		$result["msg"] = match ($result["reason"] ?? null) {
+			"invalid_host" => "illegal parameter",
+			"unavailable" => "Cannot purchase times",
+			"not_required" => "No purchase required",
+			"forbidden" => "Permission denied",
+			"pending_binding_changed" => "The upstream binding changed. Cancel the previous reinstall invoice first",
+			"awaiting_delivery" => "Paid reinstall times are awaiting delivery",
+			"write_failed" => "Unable to create the invoice. Please try again",
+			default => "Generated and paid the bill successfully, please go to pay",
+		};
+		unset($result["reason"]);
+		return json($result);
+	}
+
+	public function flowPacketBuy()
+	{
+		$result = app(DcimAddOnOrders::class)->buyFlowPacket(
+			(int) $this->request->uid,
+			$this->operationHostId(),
+			HostOperationRequest::id($this->request->post("fid"))
+		);
+		unset($result["reason"]);
 		return json($result);
 	}
 	/**

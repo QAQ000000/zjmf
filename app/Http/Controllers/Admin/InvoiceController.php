@@ -347,7 +347,10 @@ class InvoiceController extends GetUserController
 			$uid = $invoice["uid"];
 			active_log_final(sprintf($this->lang["Invoice_admin_cancelled"], $uid, $id), $uid, 6, $id);
 		}
-		\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $ids)->where("delete_time", 0)->update(["status" => "Cancelled"]);
+		\App\Support\ThinkDbBridge::transaction(function () use ($ids): void {
+			$this->releaseDcimReservations($ids);
+			\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $ids)->where("delete_time", 0)->update(["status" => "Cancelled"]);
+		});
 		foreach ($ids as $v) {
 			hook("invoice_mark_cancelled", ["invoiceid" => $v]);
 		}
@@ -374,7 +377,10 @@ class InvoiceController extends GetUserController
 			$uid = $invoice["uid"];
 			active_log_final(sprintf($this->lang["Invoice_admin_delete"], $uid, $id), $uid, 6, $id);
 		}
-		$res = db("invoices")->whereIn("id", $ids)->delete();
+		$res = \App\Support\ThinkDbBridge::transaction(function () use ($ids) {
+			$this->releaseDcimReservations($ids);
+			return db("invoices")->whereIn("id", $ids)->delete();
+		});
 		if ($res) {
 			foreach ($ids as $v) {
 				hook("invoice_delete", ["invoiceid" => $v]);
@@ -384,6 +390,16 @@ class InvoiceController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
 		}
 	}
+	private function releaseDcimReservations(array $ids): void
+	{
+		$invoices = \App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $ids)
+			->where("type", "zjmf_flow_packet")->where("delete_time", 0)->order("id")->lock()->select()->toArray();
+		$cancellation = app(\App\Services\Logic\DcimAddOnCancellation::class);
+		foreach ($invoices as $invoice) {
+			$cancellation->releasePendingReservation($invoice);
+		}
+	}
+
 	/**
 	 * @title 复制账单
 	 * @description 接口说明: 复制账单

@@ -1952,65 +1952,42 @@ class DcimCloud
 		}
 		return $result;
 	}
-	public function buyFlowPacket($params)
+	public function buyFlowPacket($params, ?\Closure $deliveryAccepted = null)
 	{
-		$post["traffic"] = \intval($params["capacity"]);
-		$res = $this->curl("/clouds/" . $params["dcimid"] . "/temp_traffic", $post, 30, "PUT");
-		if ($res["status"] == "success") {
-			$description = sprintf("流量包购买成功，已成功附加到产品。- Invoice ID:%d - Host ID:%d", $params["invoiceid"], $params["hostid"]);
-			$info = $this->curl("/net_info?host_id=" . $params["dcimid"], [], 30, "GET");
-			if ($params["nextduedate"] == 0 || date("Ymd") < date("Ymd", $params["nextduedate"])) {
-				if ($info["status"] == "success" && $info["data"]["info"]["30_day"]["float"] < 100) {
-					$host = new Host();
-					$host->is_admin = $this->is_admin;
-					$result = $host->unsuspend($params["hostid"]);
-					$logic_run_map = new RunMap();
-					$model_host = new \app\common\model\HostModel();
-					$data_i = [];
-					$data_i["host_id"] = $params["hostid"];
-					$data_i["active_type_param"] = [$params["hostid"], 0, "", 0];
-					$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-					if ($result["status"] == 200) {
-						$data_i["description"] = " 购买流量包后 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
-						if ($is_zjmf) {
-							$logic_run_map->saveMap($data_i, 1, 400, 3);
-						}
-						if (!$is_zjmf) {
-							$logic_run_map->saveMap($data_i, 1, 300, 3);
-						}
-					} else {
-						$data_i["description"] = " 购买流量包后 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-						if ($is_zjmf) {
-							$logic_run_map->saveMap($data_i, 0, 400, 3);
-						}
-						if (!$is_zjmf) {
-							$logic_run_map->saveMap($data_i, 0, 300, 3);
-						}
-					}
-				}
-			}
-			if ($info["status"] == "success") {
-				if ($info["data"]["meta"]["traffic_quota"] != 0) {
-					$info["data"]["meta"]["traffic_quota"] += $info["data"]["meta"]["tmp_traffic"];
-				}
-				$update["bwlimit"] = \intval($info["data"]["meta"]["traffic_quota"]);
-				$usage = 0;
-				if ($info["data"]["meta"]["traffic_type"] == 1) {
-					$usage = round($info["data"]["info"]["30_day"]["accept"] / pow(1024, 3), 2);
-				} elseif ($info["data"]["meta"]["traffic_type"] == 2) {
-					$usage = round($info["data"]["info"]["30_day"]["send"] / pow(1024, 3), 2);
-				} elseif ($info["data"]["meta"]["traffic_type"] == 3) {
-					$usage = round($info["data"]["info"]["30_day"]["total"] / pow(1024, 3), 2);
-				}
-				$update["bwusage"] = $usage;
-				$update["lastupdate"] = time();
-				\App\Support\ThinkDbBridge::name("host")->where("id", $params["hostid"])->update($update);
-			}
-		} else {
-			$description = sprintf("流量包购买成功，附加到产品失败，请手动添加临时流量。- Invoice ID:%d - Host ID:%d", $params["invoiceid"], $params["hostid"]);
+		$this->curl_error = "";
+		$res = $this->curl("/clouds/" . $params["dcimid"] . "/temp_traffic", ["traffic" => (int) $params["capacity"]], 30, "PUT");
+		if (!is_array($res)) {
+			return ["status" => "error", "msg" => "上游返回无效", "uncertain" => true];
 		}
-		$reshost = \App\Support\ThinkDbBridge::name("host")->field("uid")->where("id", $params["hostid"])->find();
-		active_log_final($description, $reshost["uid"], 2, $params["hostid"]);
+		if (($res["status"] ?? null) !== "success") {
+			$httpCode = (int) ($res["http_code"] ?? $this->lastHttpCode);
+			$res["uncertain"] = ($res["uncertain"] ?? false) || !empty($this->curl_error) || $httpCode === 408 || $httpCode >= 500;
+			return $res;
+		}
+		$deliveryAccepted?->__invoke();
+
+		try {
+			$info = $this->curl("/net_info?host_id=" . $params["dcimid"], [], 30, "GET");
+			if (($info["status"] ?? null) === "success") {
+				$usage = $info["data"]["info"]["30_day"] ?? [];
+				$meta = $info["data"]["meta"] ?? [];
+				if (is_numeric($usage["float"] ?? null) && $usage["float"] < 100) {
+					app(DcimFlowPacketRecovery::class)->resume($params, $this->is_admin);
+				}
+				$metric = [1 => "accept", 2 => "send", 3 => "total"][(int) ($meta["traffic_type"] ?? 0)] ?? null;
+				$quota = $meta["traffic_quota"] ?? null;
+				$temporary = $meta["tmp_traffic"] ?? 0;
+				if (is_numeric($quota) && is_numeric($temporary) && $metric !== null && is_numeric($usage[$metric] ?? null)) {
+					app(DcimFlowPacketRecovery::class)->updateUsage(
+						$params, $quota == 0 ? 0 : (int) ($quota + $temporary), round($usage[$metric] / pow(1024, 3), 2)
+					);
+				}
+			}
+			$uid = \App\Support\ThinkDbBridge::name("host")->where("id", $params["hostid"])->value("uid");
+			active_log_final(sprintf("流量包购买成功，已成功附加到产品。- Invoice ID:%d - Host ID:%d", $params["invoiceid"], $params["hostid"]), $uid, 2, $params["hostid"]);
+		} catch (\Throwable $e) {
+			report($e);
+		}
 		return $res;
 	}
 	public function getCloudStatus($id)

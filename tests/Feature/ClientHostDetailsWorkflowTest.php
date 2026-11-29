@@ -564,7 +564,9 @@ class ClientHostDetailsWorkflowTest extends TestCase
     public function test_paid_dedicated_add_on_uses_the_opening_supplier(string $type, array $arguments): void
     {
         $this->rebindDedicatedProduct();
-        DB::table('dcim_buy_record')->insert(['invoiceid' => 32, 'hostid' => 11, 'relid' => 6, 'type' => $type, 'status' => 0]);
+        (require database_path('migrations/2026_11_28_000006_track_dcim_add_on_delivery.php'))->up();
+        DB::table('invoices')->where('id', 32)->update(['status' => 'Paid', 'type' => 'zjmf_'.$type]);
+        DB::table('dcim_buy_record')->insert(['invoiceid' => 32, 'uid' => 7, 'hostid' => 11, 'relid' => 6, 'type' => $type, 'status' => 0]);
 
         $transport = $this->mock(LegacyHttpClient::class);
         $transport->shouldReceive('request')->once()->ordered()
@@ -578,9 +580,10 @@ class ClientHostDetailsWorkflowTest extends TestCase
                 && str_ends_with($url, '/apply_credit') && $data === ['invoiceid' => 100, 'use_credit' => 1] && $method === 'POST')
             ->andReturn(['status' => 1001]);
 
-        dcim_callback(32);
-
-        $this->assertSame(1, DB::table('dcim_buy_record')->where('invoiceid', 32)->value('status'));
+        $this->assertTrue(dcim_callback(32));
+        $this->assertDatabaseHas('dcim_buy_record', [
+            'invoiceid' => 32, 'status' => 1, 'delivery_status' => 'delivered', 'upstream_invoice_id' => 100,
+        ]);
     }
 
     #[RunInSeparateProcess]

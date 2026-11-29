@@ -1005,6 +1005,9 @@ class OrderController extends GetUserController
 					if ($payable && $invoice["credit"] > 0 && !(new \App\Services\Logic\InvoiceBalance())->remove($invoice)) {
 						throw new \RuntimeException("未付款账单余额退回失败");
 					}
+					if ($payable) {
+						app(\App\Services\Logic\DcimAddOnCancellation::class)->releasePendingReservation($invoice);
+					}
 					if ($delete) {
 						// Keep ledger references available for reconciliation after removing the order from active views.
 						\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("delete_time", 0)->update(["delete_time" => $now]);

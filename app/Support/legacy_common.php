@@ -2585,88 +2585,16 @@ function get_buy_reinstall_times($uid, $hostid)
 {
 	$start = strtotime("this week Monday", time());
 	$end = strtotime(date("Y-m-d 23:59:59", strtotime("this week Sunday", time())));
-	$count = \App\Support\ThinkDbBridge::name("dcim_buy_record")->where("uid", $uid)->where("hostid", $hostid)->where("type", "reinstall_times")->where("status", 1)->where("pay_time", ">=", $start)->where("pay_time", "<=", $end)->count();
-	return $count;
+	$query = \App\Support\ThinkDbBridge::name("dcim_buy_record")->where("uid", $uid)->where("hostid", $hostid)
+		->where("type", "reinstall_times")->where("status", 1)->whereBetween("pay_time", [$start, $end]);
+	if (\Illuminate\Support\Facades\Schema::hasColumn("dcim_buy_record", "delivery_status")) {
+		$query->where("delivery_status", \App\Services\Logic\DcimAddOnDelivery::DELIVERED);
+	}
+	return $query->count();
 }
 function dcim_callback($invoiceid = 0)
 {
-	$record = \App\Support\ThinkDbBridge::name("dcim_buy_record")->where("invoiceid", $invoiceid)->where("status", 0)->find();
-	if (empty($record)) {
-		return false;
-	}
-	if ($record["type"] == "reinstall_times") {
-		\App\Support\ThinkDbBridge::name("dcim_buy_record")->where("invoiceid", $invoiceid)->where("status", 0)->update(["status" => 1, "pay_time" => time()]);
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.dcimid")
-			->leftJoin("products c", "a.productid=c.id")->where("a.id", $record["hostid"]);
-		$host = \App\Services\Logic\HostUpstreamBinding::project($query, "a", "c", ["api_type", "zjmf_api_id"])->find();
-		if ($host["api_type"] == "zjmf_api") {
-			$post_data["id"] = $host["dcimid"];
-			$res = zjmfCurl($host["zjmf_api_id"], "/dcim/buy_reinstall_times", $post_data);
-			if ($res["status"] == 200) {
-				$post_data = [];
-				$post_data["invoiceid"] = $res["data"]["invoiceid"];
-				$post_data["use_credit"] = 1;
-				$res = zjmfCurl($host["zjmf_api_id"], "/apply_credit", $post_data);
-				if ($res["status"] == 1001) {
-					$description = sprintf("上游购买重装次数成功,上游账单ID:%d - Invoice ID:%d - Host ID:%d", $post_data["invoiceid"], $invoiceid, $record["hostid"]);
-				} elseif ($res["status"] == 200) {
-					$description = sprintf("上游购买重装次数失败,上游账单ID:%d - Invoice ID:%d - Host ID:%d - 原因:余额不足", $post_data["invoiceid"], $invoiceid, $record["hostid"]);
-				} else {
-					$description = sprintf("上游购买重装次数失败,上游账单ID:%d - Invoice ID:%d - Host ID:%d - 原因:%s", $post_data["invoiceid"], $invoiceid, $record["hostid"], $res["msg"]);
-				}
-			} else {
-				$description = sprintf("上游购买重装次数失败 - Invoice ID: %d - Host ID:%d - 原因:%s", $invoiceid, $record["hostid"], $res["msg"]);
-			}
-			active_log($description);
-		}
-	} elseif ($record["type"] == "flow_packet") {
-		\App\Support\ThinkDbBridge::name("dcim_buy_record")->where("invoiceid", $invoiceid)->where("status", 0)->update(["status" => 1, "pay_time" => time()]);
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")
-			->field("a.dcimid,a.domainstatus,a.nextduedate,a.suspendreason,a.serverid,b.bill_type")
-			->leftJoin("dcim_servers b", "a.serverid=b.serverid")->leftJoin("products c", "a.productid=c.id")
-			->where("a.id", $record["hostid"]);
-		$host = \App\Services\Logic\HostUpstreamBinding::project($query, "a", "c", ["product_type" => "type", "api_type", "zjmf_api_id"])->find();
-		if ($host["api_type"] == "zjmf_api") {
-			$post_data["id"] = $host["dcimid"];
-			$post_data["fid"] = $record["relid"];
-			$res = zjmfCurl($host["zjmf_api_id"], "/dcim/buy_flow_packet", $post_data);
-			if ($res["status"] == 200) {
-				$post_data = [];
-				$post_data["invoiceid"] = $res["data"]["invoiceid"];
-				$post_data["use_credit"] = 1;
-				$res = zjmfCurl($host["zjmf_api_id"], "/apply_credit", $post_data);
-				if ($res["status"] == 1001) {
-					$description = sprintf("上游购买流量包成功,上游账单ID:%d - Invoice ID:%d - Host ID:%d", $post_data["invoiceid"], $invoiceid, $record["hostid"]);
-				} elseif ($res["status"] == 200) {
-					$description = sprintf("上游购买流量包失败,上游账单ID:%d - Invoice ID:%d - Host ID:%d - 原因:余额不足", $post_data["invoiceid"], $invoiceid, $record["hostid"]);
-				} else {
-					$description = sprintf("上游购买流量包失败,上游账单ID:%d - Invoice ID:%d - Host ID:%d - 原因:%s", $post_data["invoiceid"], $invoiceid, $record["hostid"], $res["msg"]);
-				}
-			} else {
-				$description = sprintf("上游购买流量包失败 - Invoice ID: %d - Host ID:%d - 原因:%s", $invoiceid, $record["hostid"], $res["msg"]);
-			}
-			active_log($description);
-		} else {
-			\App\Support\ThinkDbBridge::name("dcim_flow_packet")->where("id", $record["relid"])->setInc("sale_times");
-			if ($host["product_type"] == "dcim") {
-				$data = ["dcimid" => $host["dcimid"], "bill_type" => $host["bill_type"], "capacity" => $record["capacity"], "hostid" => $record["hostid"], "invoiceid" => $invoiceid, "nextduedate" => $host["nextduedate"]];
-				$dcim = new \app\common\logic\Dcim();
-				$dcim->setUrl($host["serverid"]);
-				$dcim->buyFlowPacket($data);
-			} elseif ($host["product_type"] == "dcimcloud") {
-				$data = ["dcimid" => $host["dcimid"], "capacity" => $record["capacity"], "hostid" => $record["hostid"], "invoiceid" => $invoiceid, "nextduedate" => $host["nextduedate"], "domainstatus" => $host["domainstatus"], "suspendreason" => $host["suspendreason"]];
-				$dcimcloud = new \app\common\logic\DcimCloud();
-				$dcimcloud->setUrl($host["serverid"]);
-				$dcimcloud->buyFlowPacket($data);
-			} else {
-				$provision = new \app\common\logic\Provision();
-				$provision->afterFlowPacketPaid($record["hostid"], ["capacity" => $record["capacity"]]);
-			}
-		}
-		return true;
-	} else {
-		return false;
-	}
+	return app(\App\Services\Logic\DcimAddOnDelivery::class)->deliver((int) $invoiceid);
 }
 function jsonrule($data = [], $code = 200, $header = [], $options = [])
 {

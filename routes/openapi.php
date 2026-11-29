@@ -106,6 +106,7 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::get("hosts/{id}/module/custom", [App\Http\Controllers\OpenApi\HostController::class, 'custom']);
     Route::get("hosts/{id}/module/status", [App\Http\Controllers\OpenApi\HostController::class, 'status']);
     Route::post("hosts/{id}/module/reinstall_buy", [App\Http\Controllers\OpenApi\HostController::class, 'reinstallBuy']);
+    Route::post("hosts/{id}/module/flow_packet_buy", [App\Http\Controllers\OpenApi\HostController::class, 'flowPacketBuy']);
     Route::get("tickets", [App\Http\Controllers\OpenApi\TicketController::class, 'getTickets']);
     Route::get("tickets/page", [App\Http\Controllers\OpenApi\TicketController::class, 'getOpenTicketPage']);
     Route::get("tickets/{id}", [App\Http\Controllers\OpenApi\TicketController::class, 'ticketDetail']);

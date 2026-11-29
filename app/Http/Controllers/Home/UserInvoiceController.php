@@ -317,6 +317,15 @@ class UserInvoiceController extends CommonController
 		$hids = array_column($hosts, "id");
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
+			if (in_array($invoice["type"], ["zjmf_flow_packet", "zjmf_reinstall_times"], true)) {
+				$current = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("uid", $uid)
+					->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->where("delete_time", 0)->lock()->find();
+				if (!$current) {
+					\App\Support\ThinkDbBridge::rollback();
+					return jsons(["status" => 400, "msg" => lang("非未支付账单,不可删除!")]);
+				}
+				app(\App\Services\Logic\DcimAddOnCancellation::class)->releasePendingReservation($current);
+			}
 			hook("product_divert_delete", ["id" => $id]);
 			\App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("uid", $uid)->where("id", $id)->update(["status" => "Cancelled", "update_time" => time()]);
 			$order = \App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->where("delete_time", 0)->where("invoiceid", $id)->find();
@@ -324,7 +333,7 @@ class UserInvoiceController extends CommonController
 			\App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->where("id", $order_id)->where("delete_time", 0)->update(["status" => "Cancelled", "update_time" => time()]);
 			\App\Support\ThinkDbBridge::name("host")->whereIn("id", $hids)->update(["domainstatus" => "Cancelled", "update_time" => time()]);
 			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
 			\App\Support\ThinkDbBridge::rollback();
 			return jsons(["status" => 400, "msg" => lang("DELETE FAIL")]);
 		}

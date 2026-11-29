@@ -765,6 +765,7 @@ class Cron extends \think\console\Command
 					return;
 				}
 				self::restoreUnpaidInvoiceBalance($invoice);
+				app(\App\Services\Logic\DcimAddOnCancellation::class)->releasePendingReservation($invoice);
 				\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->delete();
 				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->delete();
 			});
@@ -807,6 +808,7 @@ class Cron extends \think\console\Command
 			$hosts = \App\Support\ThinkDbBridge::name("host")->whereIn("orderid", $orderIds)
 				->field("id,productid,domainstatus")->order("id")->lock()->select()->toArray();
 			self::restoreUnpaidInvoiceBalance($invoice);
+			app(\App\Services\Logic\DcimAddOnCancellation::class)->releasePendingReservation($invoice);
 			$hostIds = array_column($hosts, "id");
 			$releasedProductIds = array_column(array_filter($hosts, static fn (array $host): bool => in_array($host["domainstatus"], ["Pending", "Active", "Suspended"], true)), "productid");
 			$now = time();

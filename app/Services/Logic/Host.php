@@ -271,7 +271,11 @@ class Host
 	}
 	public function unsuspend($id, $send = 0, $type = "", $force_success = false)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port")->field("a.id,a.productid,a.domainstatus,a.dcimid,b.server_type,b.type,c.email,a.uid,a.domain,a.nextinvoicedate,a.suspendreason,b.api_type,b.zjmf_api_id,b.server_group,a.dedicatedip,b.name")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port")->field("a.id,a.productid,a.domainstatus,a.dcimid,b.server_type,b.type,c.email,a.uid,a.domain,a.nextinvoicedate,a.suspendreason,b.api_type,b.zjmf_api_id,b.server_group,a.dedicatedip,b.name")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id);
+		if (in_array($type, ["flow", "用量超额"], true)) {
+			$query->field("a.serverid");
+		}
+		$host = $query->find();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = lang("ID_ERROR");
@@ -283,6 +287,15 @@ class Host
 				$result["msg"] = "不能执行该操作";
 				return $result;
 			}
+		}
+		$flowSuspension = null;
+		if (in_array($type, ["flow", "用量超额"], true)) {
+			$flowSuspension = \App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("uid", $host["uid"])
+				->where("serverid", $host["serverid"])->where("dcimid", $host["dcimid"])->where("domainstatus", "Suspended")
+				->where("suspendreason", $host["suspendreason"])
+				->where(function (\think\db\Query $query): void {
+					$query->where("nextduedate", 0)->whereOr("nextduedate", ">", time());
+				});
 		}
 		if (!empty($type)) {
 			$host["suspendreason"] = explode("-", $host["suspendreason"])[0];
@@ -312,6 +325,9 @@ class Host
 				return $result;
 			}
 		}
+		if ($flowSuspension !== null && !$flowSuspension->find()) {
+			return ["status" => 400, "msg" => "不能解除该暂停"];
+		}
 		$module_res = HostDriverDispatcher::run("unsuspend", $host, $this->is_admin, provision: $provision);
 		if (HostDriverDispatcher::succeeded($module_res) || $force_success) {
 			hook("after_module_unsuspend", ["params" => $hook_data]);
@@ -321,8 +337,10 @@ class Host
 			} else {
 				$sms_template = "Service_Unsuspension_Notification";
 			}
-			$status = \App\Support\ThinkDbBridge::name("host")->field("domainstatus")->where("id", $id)->find();
-			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["domainstatus" => "Active", "suspendreason" => ""]);
+			$update = $flowSuspension ?? \App\Support\ThinkDbBridge::name("host")->where("id", $id);
+			if ($update->update(["domainstatus" => "Active", "suspendreason" => ""]) !== 1 && $flowSuspension !== null) {
+				return ["status" => 409, "msg" => "实例暂停状态已变化，请核对"];
+			}
 			if ($send) {
 				$email = new Email();
 				$email->sendEmailBase($id, $sms_template, "product", true);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\DcimAddOnOrders;
 use App\Services\Logic\HostUpstreamBinding;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
@@ -24,7 +25,8 @@ class DcimController extends CommonController
 		$submittedId = $this->request->isGet() ? $this->request->get("id") : $this->request->post("id");
 		$id = HostOperationRequest::id($submittedId ?? $this->request->route("id"));
 		$operations = ["on", "off", "reboot", "bmc", "kvm", "ikvm", "reinstall", "getReinstallStatus", "rescue", "crack_pass",
-			"cancelReinstall", "unsuspendReload", "refreshServerPowerStatus", "novnc", "hideLastResult"];
+			"cancelReinstall", "unsuspendReload", "refreshServerPowerStatus", "novnc", "hideLastResult",
+			"buyFlowPacket", "buyReinstallTimes"];
 		if (in_array($action, $operations, true) && !HostOperationRequest::owns($this->request, $id)) {
 			throw new HttpResponseException(json(["status" => 400, "msg" => lang("ID_ERROR")]));
 		}
@@ -68,80 +70,12 @@ class DcimController extends CommonController
 	 */
 	public function buyFlowPacket(\think\Request $request)
 	{
-		$id = input("post.id", 0, "intval");
-		$fid = input("post.fid", 0, "intval");
-		$uid = $request->uid;
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid,a.serverid,a.bwlimit,b.upstream_price_type,b.upstream_price_value,b.name as productname,a.domain,a.dedicatedip")->leftJoin("products b", "a.productid=b.id")->where("a.uid", $uid)->where("a.id", $id)->whereIn("a.domainstatus", ["Active", "Suspended"]);
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		$host = $query->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return json($result);
-		}
-		if ($host["api_type"] == "zjmf_api") {
-			$upstream_header = zjmfCurl($host["zjmf_api_id"], "/host/header", ["host_id" => $host["dcimid"]], 30, "GET");
-			if ($upstream_header["status"] == 400) {
-				$result["status"] = 400;
-				$result["msg"] = lang("DCIM_GET_UPSTREAM_HEADER_ERROR");
-				return json($result);
-			}
-			$flow_packet = [];
-			foreach ($upstream_header["data"]["dcim"]["flowpacket"] as $v) {
-				if ($v["id"] == $fid) {
-					$flow_packet = $v;
-					break;
-				}
-			}
-			if (empty($flow_packet)) {
-				$result["status"] = 400;
-				$result["msg"] = lang("DCIM_GET_UPSTREAM_HEADER_ERROR");
-				return json($result);
-			}
-			if ($flow_packet["leave"] == 0) {
-				$result["status"] = 400;
-				$result["msg"] = lang("DCIM_FLOW_PACKET_LEAVE_ERROR");
-				return json($result);
-			}
-			if ($host["upstream_price_type"] == "percent") {
-				$flow_packet["price"] = round($flow_packet["price"] * $host["upstream_price_value"] / 100, 2);
-			}
-		} else {
-			if ($host["bwlimit"] == 0) {
-				$result["status"] = 400;
-				$result["msg"] = lang("DCIM_HOST_BWLIMIT");
-				return json($result);
-			}
-			$flow_packet = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->where("id", $fid)->where("status", 1)->whereRaw("FIND_IN_SET('{$host["productid"]}', allow_products)")->find();
-			if (empty($flow_packet)) {
-				$result["status"] = 400;
-				$result["msg"] = lang("DCIM_GET_UPSTREAM_HEADER_ERROR");
-				return json($result);
-			}
-			if ($flow_packet["stock"] > 0 && $flow_packet["sale_times"] >= $flow_packet["stock"]) {
-				$result["status"] = 400;
-				$result["msg"] = lang("DCIM_FLOW_PACKET_LEAVE_ERROR");
-				return json($result);
-			}
-		}
-		$invoice_data = ["uid" => $uid, "price" => $flow_packet["price"], "relid" => $id, "description" => "流量包订购，大小：" . $flow_packet["capacity"] . "Gb;" . $host["productname"] . "(" . $host["domain"] . "),IP({$host["dedicatedip"]})", "type" => "zjmf_flow_packet"];
-		$r = add_custom_invoice($invoice_data);
-		if ($r["status"] != 200) {
-			return json($r);
-		}
-		$invoiceid = $r["invoiceid"];
-		$data = ["uid" => $uid, "relid" => $fid, "name" => $flow_packet["name"], "price" => $flow_packet["price"], "status" => 0, "create_time" => time(), "capacity" => $flow_packet["capacity"], "invoiceid" => $invoiceid, "type" => "flow_packet", "hostid" => $id];
-		$record = \App\Support\ThinkDbBridge::name("dcim_buy_record")->insertGetId($data);
-		if ($record) {
-			active_log_final(sprintf($this->lang["Dcim_home_buyFlowPacket"], $flow_packet["name"], $flow_packet["capacity"], $id, $invoiceid), $uid, 2, $id, 2);
-			hook("flow_packet_invoice_create", ["invoiceid" => $invoiceid, "hostid" => $id, "price" => $flow_packet["price"], "name" => $flow_packet["name"], "capacity" => $flow_packet["capacity"], "flowpacketid" => $fid]);
-			$result["status"] = 200;
-			$result["msg"] = lang("DCIM_MAKE_PAY_SUCCESS");
-			$result["data"]["invoiceid"] = $invoiceid;
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = lang("DCIM_MAKE_PAY_SUCCESS_ERROR", [$invoiceid]);
-		}
+		$result = app(DcimAddOnOrders::class)->buyFlowPacket(
+			(int) $request->uid,
+			HostOperationRequest::id($request->post("id")),
+			HostOperationRequest::id($request->post("fid"))
+		);
+		unset($result["reason"]);
 		return json($result);
 	}
 	/**
@@ -157,77 +91,11 @@ class DcimController extends CommonController
 	 */
 	public function buyReinstallTimes(\think\Request $request)
 	{
-		$id = input("post.id", 0, "intval");
-		$uid = $request->uid;
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid,a.serverid,a.reinstall_info,b.upstream_price_type,b.upstream_price_value,c.reinstall_times,c.buy_times,c.reinstall_price,c.auth")->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")->where("a.uid", $uid)->where("a.id", $id)->where("a.domainstatus", "Active");
-		HostUpstreamBinding::where($query, "a", "b", "type", ["dcim", "dcimcloud"]);
-		HostUpstreamBinding::project($query, "a", "b", ["type", "api_type", "zjmf_api_id", "config_option1"]);
-		$host = $query->find();
-		if (empty($host)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return json($result);
-		}
-		$buy = false;
-		if ($host["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($host["zjmf_api_id"], "/dcim/check_reinstall", ["id" => $host["dcimid"]]);
-			if ($res["status"] == 400 && $res["price"] > 0) {
-				$buy = true;
-				if ($host["upstream_price_type"] == "percent") {
-					$host["reinstall_price"] = round($res["price"] * $host["upstream_price_value"] / 100, 2);
-				} else {
-					$host["reinstall_price"] = $res["price"];
-				}
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "不能购买次数";
-				return json($result);
-			}
-		} else {
-			if ($host["buy_times"] == 0 || $host["reinstall_price"] < 0.01) {
-				$result["status"] = 400;
-				$result["msg"] = "不能购买次数";
-				return json($result);
-			}
-			if ($host["reinstall_times"] == 0) {
-				$result["status"] = 400;
-				$result["msg"] = "不需要购买次数";
-				return json($result);
-			}
-			$reinstall_info = json_decode($host["reinstall_info"], true);
-			$num = $reinstall_info["num"] ?? 0;
-			if (empty($reinstall_info) || strtotime("this week Monday") > strtotime($reinstall_info["date"])) {
-				$num = 0;
-			}
-			if ($host["buy_times"] == 1) {
-				$buy_times = get_buy_reinstall_times($uid, $id);
-			} else {
-				$buy_times = 0;
-			}
-			$buy = $host["reinstall_times"] > 0 && $host["reinstall_times"] + $buy_times <= $num;
-		}
-		if ($buy) {
-			$invoice_data = ["uid" => $uid, "price" => $host["reinstall_price"], "relid" => $id, "description" => "购买重装次数", "type" => "zjmf_reinstall_times"];
-			$r = add_custom_invoice($invoice_data);
-			if ($r["status"] != 200) {
-				return json($r);
-			}
-			$invoiceid = $r["invoiceid"];
-			$data = ["uid" => $uid, "relid" => 0, "name" => "重装次数", "price" => $host["reinstall_price"], "status" => 0, "create_time" => time(), "capacity" => 1, "invoiceid" => $invoiceid, "type" => "reinstall_times", "hostid" => $id];
-			$record = \App\Support\ThinkDbBridge::name("dcim_buy_record")->insertGetId($data);
-			if ($record) {
-				active_log_final(sprintf($this->lang["Dcim_home_buyReinstallTimes"], $id, $invoiceid), $uid, 2, $id, 2);
-				$result["status"] = 200;
-				$result["msg"] = "生成支付账单成功，请前往支付";
-				$result["data"]["invoiceid"] = $invoiceid;
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = "购买重装次数错误，请联系客服，不要支付生成的账单，ID为：" . $invoiceid;
-			}
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "不需要购买次数";
-		}
+		$result = app(DcimAddOnOrders::class)->buyReinstallTimes(
+			(int) $request->uid,
+			HostOperationRequest::id($request->post("id"))
+		);
+		unset($result["reason"]);
 		return json($result);
 	}
 	/**

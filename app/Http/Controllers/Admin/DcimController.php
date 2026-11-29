@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\HostOperationRequest;
+use App\Services\Logic\DcimAddOnCancellation;
 use App\Services\Logic\HostUpstreamBinding;
 
 /**
@@ -615,7 +616,7 @@ class DcimController extends AdminBaseController
 			$count->whereIn("b.id", $getUserCtol->str);
 		}
 		$count = $count->count();
-		$data = \App\Support\ThinkDbBridge::name("dcim_buy_record")->alias("a")->field("a.id,a.uid,a.name,a.price,a.status,a.create_time,a.pay_time,b.username,c.status as invoice_status,c.payment")->leftJoin("clients b", "a.uid=b.id")->leftJoin("invoices c", "a.invoiceid = c.id")->whereLike("a.name|b.username|b.phonenumber|b.email", "%{$search}%")->withAttr("payment", function ($value) {
+		$data = \App\Support\ThinkDbBridge::name("dcim_buy_record")->alias("a")->field("a.id,a.uid,a.name,a.price,a.status,a.delivery_status,a.create_time,a.pay_time,b.username,c.status as invoice_status,c.payment_status,c.paid_time as invoice_paid_time,c.delete_time as invoice_delete_time,c.credit as invoice_credit,c.payment")->leftJoin("clients b", "a.uid=b.id")->leftJoin("invoices c", "a.invoiceid = c.id")->whereLike("a.name|b.username|b.phonenumber|b.email", "%{$search}%")->withAttr("payment", function ($value) {
 			$gateways = gateway_list();
 			foreach ($gateways as $v) {
 				if ($v["name"] == $value) {
@@ -629,12 +630,11 @@ class DcimController extends AdminBaseController
 		$data = $data->order($orderby, $sort)->page($page)->limit($limit)->select()->toArray();
 		$max_page = ceil($count / $limit);
 		foreach ($data as $k => $v) {
-			$data[$k]["invoice_status"] = config("invoice_payment_status")[$v["invoice_status"]];
-			if ($v["status"] == 0) {
-				$data[$k]["removable"] = true;
-			} else {
-				$data[$k]["removable"] = false;
-			}
+			$data[$k]["invoice_status"] = config("invoice_payment_status")[$v["invoice_status"]] ?? [];
+			$data[$k]["removable"] = (int) $v["status"] === 0 && $v["invoice_status"] === "Unpaid"
+				&& $v["payment_status"] !== "Paid" && !$v["invoice_paid_time"] && !$v["invoice_delete_time"]
+				&& (float) $v["invoice_credit"] === 0.0;
+			unset($data[$k]["payment_status"], $data[$k]["invoice_paid_time"], $data[$k]["invoice_delete_time"], $data[$k]["invoice_credit"]);
 		}
 		$result["status"] = 200;
 		$result["data"]["page"] = $page;
@@ -658,34 +658,21 @@ class DcimController extends AdminBaseController
 	 */
 	public function delRecord()
 	{
-		$id = input("post.id", 0, "intval");
-		$record = \App\Support\ThinkDbBridge::name("dcim_buy_record")->where("id", $id)->find();
-		if (empty($record)) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		if ($record["status"] == 1) {
-			return jsonrule(["status" => 400, "msg" => "不能删除"]);
-		}
-		\App\Support\ThinkDbBridge::startTrans();
+		$id = HostOperationRequest::id(input("post.id"));
+		$scope = new GetUserController();
+		$customerIds = $scope->user["id"] != 1 && $scope->user["is_sale"] ? $scope->str : null;
 		try {
-			$r = \App\Support\ThinkDbBridge::name("dcim_buy_record")->where("id", $id)->where("status", 0)->delete();
-			\App\Support\ThinkDbBridge::name("orders")->where("invoiceid", $record["invoiceid"])->delete();
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $record["invoiceid"])->delete();
-			\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $record["invoiceid"])->delete();
+			$result = app(DcimAddOnCancellation::class)->delete($id, $customerIds);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 406, "msg" => lang("DELETE FAIL")]);
+		}
+		if ($result["status"] === 200) {
 			active_log(sprintf($this->lang["Dcim_admin_delRecord"], $id));
-			if (empty($r)) {
-				throw new \Exception("error");
-			}
-			\App\Support\ThinkDbBridge::commit();
-			$result["status"] = 200;
-			$result["msg"] = lang("DELETE SUCCESS");
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			$result["status"] = 406;
-			$result["msg"] = lang("DELETE FAIL");
 		}
 		return jsonrule($result);
 	}
+
 	/**
 	 * @time 2020-05-13
 	 * @title 流量包列表
