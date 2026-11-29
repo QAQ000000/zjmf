@@ -69,6 +69,14 @@ async function exercise({site, pageFor, stylesheet, frozen}) {
     await limited.waitForURL('**/#/forbidden');
     assert.equal(await limited.evaluate(() => localStorage.getItem('noPowerName')), 'Fixture roles');
     assert.equal(site.calls.filter(call => call.flow === 'restricted' && call.endpoint === 'GET rbac/2').length, 1);
+    if (!frozen) {
+        const commonResponse = await limited.request.get(site.url + 'common');
+        assert.equal(commonResponse.status(), 200);
+        const body = await commonResponse.json();
+        assert.equal(body.status, 200);
+        assert.equal(body.data.admin, 'Restricted fixture admin');
+        assert.deepEqual(body.data.rule, []);
+    }
     await limited.close();
 
     const plugins = await pageFor('plugins', true);

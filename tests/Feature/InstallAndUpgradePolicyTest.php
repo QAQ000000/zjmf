@@ -312,6 +312,7 @@ class InstallAndUpgradePolicyTest extends TestCase
 
     private function createInstallerSchema(): void
     {
+        Schema::create('certifi_log', fn (Blueprint $table) => $table->id());
         Schema::create('invoices', fn (Blueprint $table) => $table->id());
         Schema::create('credit', function (Blueprint $table) {
             $table->integer('relid');

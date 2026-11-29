@@ -31,6 +31,20 @@ class GetUserController extends AdminBaseController
 			$this->str = $uids;
 		}
 	}
+	protected function mayWriteInvoiceForClient(array $client): bool
+	{
+		$adminId = (int) ($this->user["id"] ?? cmf_get_current_admin_id());
+		if ($adminId === 1 || empty($this->user["is_sale"])) {
+			return true;
+		}
+		$owner = $client["sale_id"];
+		$ownerless = !empty($this->user["cat_ownerless"]);
+		if (!empty($this->user["only_mine"])) {
+			return $owner !== null && ((int) $owner === $adminId || ($ownerless && (int) $owner === 0));
+		}
+		return $ownerless || ($owner !== null && (int) $owner !== 0);
+	}
+
 	/**
 	 * @title 获取销售员客户ids
 	 * @description 接口说明:

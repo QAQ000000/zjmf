@@ -4,16 +4,41 @@ namespace App\Services\Logic;
 
 use App\Support\ThinkDbBridge;
 use App\Support\ThinkQueryBuilder;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class InvoiceBalance
 {
     public const PAYABLE_STATUSES = ['Unpaid', 'Overdue', 'Collections'];
 
-    public function pay(array $invoice, string $credit, string $debit): bool
+    public function netReceipts(int $invoiceId): string
     {
-        return ThinkDbBridge::transaction(function () use ($invoice, $credit, $debit): bool {
+        $amount = '0.00';
+        foreach (DB::table('accounts')->where('invoice_id', $invoiceId)->where('delete_time', 0)
+            ->get(['amount_in', 'amount_out']) as $receipt) {
+            $amount = bcadd($amount, bcsub((string) $receipt->amount_in, (string) $receipt->amount_out, 2), 2);
+        }
+
+        return $amount;
+    }
+
+    public function unpaidAmount(array $invoice): string
+    {
+        $due = bcsub(bcsub((string) $invoice['subtotal'], (string) $invoice['credit'], 2), $this->netReceipts($invoice['id']), 2);
+
+        return bccomp($due, '0', 2) < 0 ? '0.00' : $due;
+    }
+
+    public function pay(array $invoice, string $credit, string $debit, ?Invoices $fulfillment = null): bool
+    {
+        return ThinkDbBridge::transaction(function () use ($invoice, $credit, $debit, $fulfillment): bool {
             $time = time();
+            $current = $this->matchingInvoice($invoice)->lock()->find();
+            $combination = app(InvoiceCombination::class);
+            if (!$current || !$combination->canPay($current)
+                || bccomp($debit, $this->unpaidAmount($current), 2) !== 0) {
+                return false;
+            }
             $updated = $this->matchingInvoice($invoice)->update([
                 'paid_time' => $time,
                 'credit' => $credit,
@@ -39,7 +64,9 @@ class InvoiceBalance
                 ]);
             }
 
-            (new Invoices())->recordPaidInvoiceDispatch($invoice['id']);
+            $fulfillment ??= new Invoices();
+            $combination->settle($current, $time, $fulfillment);
+            $fulfillment->recordPaidInvoiceDispatch($invoice['id']);
 
             return true;
         });
@@ -49,7 +76,7 @@ class InvoiceBalance
     {
         return ThinkDbBridge::transaction(function () use ($invoice): bool {
             $current = $this->matchingInvoice($invoice)->lock()->find();
-            if ($current === null) {
+            if ($current === null || app(InvoiceCombination::class)->isReserved($current)) {
                 return false;
             }
 
@@ -75,11 +102,15 @@ class InvoiceBalance
 
     public function select(array $invoice, string $total): bool
     {
-        $query = $this->matchingInvoice($invoice);
+        return ThinkDbBridge::transaction(function () use ($invoice, $total): bool {
+            $query = $this->matchingInvoice($invoice);
+            $current = (clone $query)->lock()->find();
+            if (!$current || app(InvoiceCombination::class)->isReserved($current)) {
+                return false;
+            }
 
-        return bccomp((string) $invoice['total'], $total, 2) === 0
-            ? $query->find() !== null
-            : $query->update(['total' => $total]) === 1;
+            return bccomp((string) $invoice['total'], $total, 2) === 0 || $query->update(['total' => $total]) === 1;
+        });
     }
 
     private function matchingInvoice(array $invoice): ThinkQueryBuilder

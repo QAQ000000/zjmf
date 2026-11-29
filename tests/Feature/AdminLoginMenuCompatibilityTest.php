@@ -290,12 +290,12 @@ class AdminLoginMenuCompatibilityTest extends TestCase
             'second_verify_admin' => '1', 'second_verify_action_admin' => ['login', 'second_verify_set'],
         ])->assertOk()->assertJsonPath('status', 200);
 
-        $change = ['second_verify_admin' => '0', 'unrelated_option' => 'changed'];
+        $change = ['second_verify_admin' => '0', 'title' => 'changed'];
         $this->postJson('/admin/config_general/newgeneral', $change)
             ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码不能为空');
         $this->postJson('/admin/config_general/secondverify', ['second_verify_admin' => '0'])
             ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码不能为空');
-        $this->assertDatabaseMissing('configuration', ['setting' => 'unrelated_option']);
+        $this->assertDatabaseMissing('configuration', ['setting' => 'title']);
 
         $this->verificationDeliverySucceeds = false;
         $this->postJson('/admin/second_verify_send', ['action' => 'second_verify_set'])
@@ -330,7 +330,7 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $this->postJson('/admin/config_general/newGeneral', $change + ['code' => '123456'])
             ->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseHas('configuration', ['setting' => 'second_verify_admin', 'value' => '0']);
-        $this->assertDatabaseHas('configuration', ['setting' => 'unrelated_option', 'value' => 'changed']);
+        $this->assertDatabaseHas('configuration', ['setting' => 'title', 'value' => 'changed']);
         $this->assertDatabaseMissing('configuration', ['setting' => 'code']);
     }
 
@@ -510,6 +510,9 @@ class AdminLoginMenuCompatibilityTest extends TestCase
             $table->text('value');
             $table->integer('create_time')->default(0);
             $table->integer('update_time')->default(0);
+        });
+        Schema::create('certifi_log', function (Blueprint $table): void {
+            $table->id();
         });
         Schema::create('invoices', function (Blueprint $table): void {
             $table->increments('id');

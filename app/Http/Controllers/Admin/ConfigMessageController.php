@@ -366,39 +366,7 @@ class ConfigMessageController extends AdminBaseController
 				$ids = [$ids];
 			}
 			$type = strtolower(trim($data["type"]));
-			$sms = [];
-			$template = [];
-			$message_template = \App\Support\ThinkDbBridge::name("message_template")->whereIn("id", $ids)->where("sms_operator", $type)->select()->toArray();
-			$sms["config"] = pluginConfig(ucfirst($type), "sms");
-			foreach ($message_template as $template) {
-				if (!empty($template)) {
-					$sms["title"] = $template["title"];
-					$sms["content"] = $template["content"];
-					$sms["remark"] = $template["remark"];
-					if ($template["range_type"] == 0) {
-						$createTemplate = "createCnTemplate";
-					} elseif ($template["range_type"] == 1) {
-						$createTemplate = "createGlobalTemplate";
-					} elseif ($template["range_type"] == 2) {
-						$createTemplate = "createCnProTemplate";
-					}
-					$result = zjmfhook(ucfirst($type), "sms", $sms, $createTemplate);
-					if ($result["status"] == "success") {
-						$template["template_id"] = $result["template"]["template_id"];
-						if ($template["template_id"] && empty($result["template"]["template_status"])) {
-							$template["status"] = 1;
-						} else {
-							$template["status"] = $result["template"]["template_status"] ? $result["template"]["template_status"] : 0;
-						}
-						$template["update_time"] = time();
-						\App\Support\ThinkDbBridge::name("message_template")->where("id", $template["id"])->where("sms_operator", $type)->update($template);
-						$msg = lang("MESSAGE_TEMPLATE_CHECK_SUCCESS", ["id" => $template["id"]]);
-					} else {
-						$msg = lang("MESSAGE_TEMPLATE_CHECK_FAIL", ["id" => $template["id"]]) . $result["msg"];
-					}
-					array_push($allmsg, $msg);
-				}
-			}
+			$allmsg = \App\Services\Logic\SmsTemplateApproval::submit($ids, $type);
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "checkmsg" => implode("<br>", $allmsg)]);
 		} else {
 			return jsonrule(["status" => 400, "msg" => lang("MOBILE_SUBMAIL_BATCH_CHECK")]);

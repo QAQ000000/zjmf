@@ -10,9 +10,10 @@ use App\Services\Http\LegacyHttpClient;
 
 $fixture = $argv[1] ?? '';
 $uri = $argv[2] ?? '';
-$authenticated = ($argv[3] ?? '') === 'admin';
+$role = $argv[3] ?? '';
+$authenticated = in_array($role, ['admin', 'restricted'], true);
 if (PHP_SAPI !== 'cli' || !is_dir($fixture) ||
-    !in_array(parse_url($uri, PHP_URL_PATH), ['/admin/plugins', '/admin/pl_index/addons'], true)) {
+    !in_array(parse_url($uri, PHP_URL_PATH), ['/admin/plugins', '/admin/pl_index/addons', '/admin/common'], true)) {
     exit(2);
 }
 
@@ -90,11 +91,13 @@ class_alias(AdminBrowserFixtureAddon::class, 'addons\\browser_fixture\\BrowserFi
 DB::statement('CREATE TABLE shd_options (option_name TEXT, option_value TEXT)');
 DB::statement('CREATE TABLE shd_configuration (setting TEXT, value TEXT)');
 DB::statement('CREATE TABLE shd_user (
-    id INTEGER PRIMARY KEY, user_login TEXT, last_login_time INTEGER, last_act_time INTEGER,
+    id INTEGER PRIMARY KEY, user_login TEXT, user_nickname TEXT, last_login_time INTEGER, last_act_time INTEGER,
     user_status INTEGER NOT NULL DEFAULT 1,
     is_sale INTEGER, sale_is_use INTEGER, only_mine INTEGER, all_sale INTEGER
 )');
 DB::statement('CREATE TABLE shd_role_user (role_id INTEGER, user_id INTEGER)');
+DB::statement('CREATE TABLE shd_role (id INTEGER PRIMARY KEY, auth_role TEXT)');
+DB::statement('CREATE TABLE shd_auth_access (role_id INTEGER, rule_id INTEGER)');
 DB::statement('CREATE TABLE shd_user_token (user_id INTEGER, device_type TEXT, token TEXT)');
 DB::statement('CREATE TABLE shd_plugin (
     id INTEGER PRIMARY KEY, status INTEGER, module TEXT, name TEXT, title TEXT, url TEXT, "order" INTEGER
@@ -106,10 +109,17 @@ DB::statement('CREATE TABLE shd_auth_rule (
 DB::table('configuration')->insert([
     ['setting' => 'language', 'value' => 'CN'],
     ['setting' => 'admin_default_theme', 'value' => 'default'],
+    ['setting' => 'sms_operator', 'value' => 'MissingSmsFixture'],
+    ['setting' => 'upgrade_send_template_version', 'value' => '1'],
 ]);
 DB::table('user')->insert(['id' => 1, 'user_login' => 'Fixture admin', 'last_login_time' => time(), 'is_sale' => 0]);
 DB::table('role_user')->insert(['role_id' => 1, 'user_id' => 1]);
-if ($authenticated) {
+if ($role === 'restricted') {
+    DB::table('user')->insert(['id' => 3, 'user_login' => 'Restricted fixture admin', 'last_login_time' => time(), 'is_sale' => 0]);
+    DB::table('role')->insert(['id' => 3, 'auth_role' => '']);
+    DB::table('role_user')->insert(['role_id' => 3, 'user_id' => 3]);
+    $app['session']->driver()->put('ADMIN_ID', 3);
+} elseif ($authenticated) {
     $app['session']->driver()->put(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => '1']);
 }
 

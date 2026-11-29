@@ -66,6 +66,35 @@ class BrowserRequestForgeryTest extends TestCase
         yield 'client write requiring authenticated user' => ['/change_paymt'];
     }
 
+    public function test_trusted_tls_proxy_preserves_csrf_and_public_origin(): void
+    {
+        putenv('ZJMF_TRUSTED_PROXIES=192.0.2.0/24,*,198.51.100.2/999');
+        try {
+            config(['trustedproxy' => require config_path('trustedproxy.php')]);
+        } finally {
+            putenv('ZJMF_TRUSTED_PROXIES');
+        }
+        $this->assertSame(['192.0.2.0/24'], config('trustedproxy.proxies'));
+        $headers = [
+            'X-Forwarded-Proto' => 'https',
+            'X-Forwarded-Host' => 'billing.example.test',
+            'X-Forwarded-Port' => '443',
+            'Origin' => 'https://billing.example.test',
+            'Referer' => 'https://billing.example.test/admin/',
+            'Sec-Fetch-Site' => 'same-origin',
+            'X-CSRF-TOKEN' => self::TOKEN,
+        ];
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.16'])
+            ->postJson('http://internal.example.test/api/upgrade/checkupdatecopy', [], $headers)
+            ->assertOk()->assertJsonPath('status', 501);
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.16'])
+            ->postJson('http://internal.example.test/api/upgrade/checkupdatecopy', [], array_replace($headers, [
+                'Origin' => 'https://other.example.test',
+            ]))->assertStatus(419);
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.2'])
+            ->postJson('http://internal.example.test/api/upgrade/checkupdatecopy', [], $headers)->assertStatus(419);
+    }
+
     public function test_openapi_demands_explicit_authorization_even_with_a_valid_browser_cookie(): void
     {
         Schema::create('clients', function (Blueprint $table): void {

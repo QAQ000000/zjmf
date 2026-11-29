@@ -148,6 +148,7 @@ class AdminInvoiceValidationCompatibilityTest extends TestCase
             foreach (['status', 'type', 'invoice_num', 'payment', 'notes'] as $column) {
                 $table->string($column)->default('');
             }
+            $table->string('payment_status')->default('Unpaid');
             foreach (['subtotal', 'total', 'credit', 'taxrate', 'taxrate2'] as $column) {
                 $table->decimal($column)->default(0);
             }

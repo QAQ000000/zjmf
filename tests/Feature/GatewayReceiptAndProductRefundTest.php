@@ -25,6 +25,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         $this->assertSame('array', config('cache.default'));
         $this->createLedgerTables();
         (require database_path('migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
+        (require database_path('migrations/2026_11_28_000011_add_gateway_receipt_currency_to_accounts.php'))->up();
 
         DB::table('configuration')->insert([
             ['setting' => 'shd_process_paid_invoice', 'value' => '1'],
@@ -110,6 +111,124 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         $this->assertEquals(100, DB::table('accounts')->sum('amount_in'));
         $this->assertSame('Paid', DB::table('invoices')->value('status'));
         Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    public function test_gateway_caps_a_previous_wallet_selection_at_the_remaining_debt(): void
+    {
+        Queue::fake();
+        DB::table('invoices')->where('id', 101)->update(['total' => 20]);
+        DB::table('clients')->where('id', 42)->update(['credit' => 0]);
+        $this->assertTrue($this->recordReceipt('90.00'));
+        $this->assertDatabaseHas('invoices', ['id' => 101, 'status' => 'Unpaid', 'credit' => 0]);
+
+        DB::table('clients')->where('id', 42)->update(['credit' => 80]);
+        $this->assertTrue($this->recordReceipt('5.00', 'gateway-after-wallet-funded'));
+
+        $this->assertDatabaseHas('invoices', ['id' => 101, 'status' => 'Paid', 'credit' => 10, 'total' => 90]);
+        $this->assertDatabaseHas('clients', ['id' => 42, 'credit' => 75]);
+        $this->assertDatabaseHas('credit', ['relid' => 101, 'description' => 'Credit Applied to Invoice #101', 'amount' => 10]);
+        $this->assertDatabaseHas('credit', ['relid' => 101, 'description' => 'Invoice #101 Overpayment', 'amount' => 5]);
+        $this->assertEquals(95, DB::table('accounts')->sum('amount_in'));
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    public function test_foreign_receipt_uses_actual_amount_and_matches_duplicate_after_rate_change(): void
+    {
+        Queue::fake();
+        DB::table('currencies')->insert(['id' => 2, 'code' => 'USD', 'rate' => '0.20000']);
+        DB::table('currencies')->where('id', 1)->update(['rate' => '1.40000']);
+
+        $this->assertTrue($this->recordReceipt('5.00', currency: 'USD'));
+        $this->assertSame('Unpaid', DB::table('invoices')->value('status'));
+        $receipt = DB::table('accounts')->sole();
+        $this->assertSame('CNY', $receipt->currency);
+        $this->assertEquals(35, $receipt->amount_in);
+        $this->assertSame('USD', $receipt->gateway_currency);
+        $this->assertEquals(5, $receipt->gateway_amount);
+        $this->assertEquals(7, $receipt->gateway_rate);
+        Queue::assertNothingPushed();
+
+        DB::table('currencies')->where('id', 2)->update(['rate' => '0.10000']);
+        $this->assertTrue($this->recordReceipt('5.00', currency: 'USD'));
+        $this->assertFalse($this->recordReceipt('5.01', currency: 'USD'));
+        $this->assertFalse($this->recordReceipt('5.00', currency: 'CNY'));
+        $this->assertSame(1, DB::table('accounts')->count());
+
+        $this->assertTrue($this->recordReceipt('5.00', 'foreign-remainder', 'USD'));
+        $this->assertEquals(105, DB::table('accounts')->sum('amount_in'));
+        $this->assertEquals(45, DB::table('clients')->value('credit'));
+        $this->assertSame('Paid', DB::table('invoices')->value('status'));
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    public function test_signed_callback_rejects_unknown_or_unusable_foreign_exchange_without_writes(): void
+    {
+        [$query, $form] = $this->prepareGatewayCallback('epay_alipay', 'EpayAlipay');
+        DB::table('currencies')->where('id', 1)->update(['code' => 'USD', 'rate' => '0.20000']);
+        $reject = function () use ($query, $form): void {
+            $this->sendCallback('epay_alipay', $query, $form)->assertOk()->assertContent('fail');
+            $this->assertSame('Unpaid', DB::table('invoices')->value('status'));
+            $this->assertSame('', DB::table('invoice_items')->value('payment'));
+            $this->assertSame(0, DB::table('accounts')->count());
+            $this->assertSame(0, DB::table('credit')->count());
+            $this->assertSame(0, DB::table('paid_invoice_dispatches')->count());
+        };
+
+        $reject();
+        DB::table('currencies')->insert(['id' => 2, 'code' => 'CNY', 'rate' => '0']);
+        $reject();
+        DB::table('currencies')->where('id', 2)->update(['rate' => '1', 'code' => 'CNY']);
+        DB::table('currencies')->where('id', 1)->update(['rate' => '-1']);
+        $reject();
+
+        DB::table('currencies')->where('id', 1)->update(['rate' => '0.20000']);
+        $this->sendCallback('epay_alipay', $query, $form)->assertOk()->assertContent('success');
+        $this->assertSame('Unpaid', DB::table('invoices')->value('status'));
+        $this->assertEquals(22, DB::table('accounts')->value('amount_in'));
+    }
+
+    #[DataProvider('outboundForeignRates')]
+    public function test_fixed_currency_outbound_gateway_uses_converted_amount_for_foreign_customer(
+        string $customerRate,
+        string $gatewayRate,
+        string $gatewayAmount
+    ): void
+    {
+        $this->prepareGatewayCallback('epay_alipay', 'EpayAlipay');
+        DB::table('invoices')->where('id', 101)->update(['type' => 'recharge']);
+        DB::table('currencies')->where('id', 1)->update(['code' => 'USD', 'rate' => $customerRate]);
+        DB::table('currencies')->insert(['id' => 2, 'code' => 'CNY', 'rate' => $gatewayRate]);
+        $request = \App\Http\LegacyRequest::create('/');
+        $request->attributes->set('uid', 42);
+        $this->app->instance('request', $request);
+
+        $pay = start_pay(101, 'EpayAlipay');
+
+        $this->assertSame('jump', $pay['type']);
+        parse_str(parse_url($pay['data'], PHP_URL_QUERY), $query);
+        $this->assertSame($gatewayAmount, $query['money']);
+        $this->assertSame(1, (int) DB::table('invoices')->value('suffix'));
+    }
+
+    public static function outboundForeignRates(): iterable
+    {
+        yield 'exact conversion' => ['0.20000', '1.40000', '700.00'];
+        yield 'gateway cents cover the remaining invoice value' => ['3.00000', '1.00000', '33.34'];
+    }
+
+    public function test_missing_outbound_rate_does_not_start_a_fixed_currency_payment(): void
+    {
+        $this->prepareGatewayCallback('epay_alipay', 'EpayAlipay');
+        DB::table('invoices')->where('id', 101)->update(['type' => 'recharge']);
+        DB::table('currencies')->where('id', 1)->update(['code' => 'USD', 'rate' => '0.20000']);
+        $request = \App\Http\LegacyRequest::create('/');
+        $request->attributes->set('uid', 42);
+        $this->app->instance('request', $request);
+
+        $pay = start_pay(101, 'EpayAlipay');
+
+        $this->assertSame(400, $pay['status']);
+        $this->assertSame(0, (int) DB::table('invoices')->value('suffix'));
     }
 
     public function test_gateway_does_not_record_an_amount_that_rounds_to_zero(): void
@@ -213,7 +332,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
     public function test_paid_invoice_acknowledges_only_a_previously_booked_receipt(): void
     {
         $this->markInvoicePaid();
-        DB::table('accounts')->insert(['uid' => 42, 'invoice_id' => 101, 'trans_id' => 'existing-fixture', 'amount_in' => 110]);
+        DB::table('accounts')->insert(['uid' => 42, 'invoice_id' => 101, 'currency' => 'CNY', 'trans_id' => 'existing-fixture', 'amount_in' => 110]);
 
         $this->assertTrue($this->recordReceipt('110.00', 'existing-fixture'));
         $this->assertFalse($this->recordReceipt('110.00'));
@@ -297,11 +416,11 @@ class GatewayReceiptAndProductRefundTest extends TestCase
         $this->assertEquals(140, DB::table('clients')->value('credit'));
     }
 
-    private function recordReceipt(string $amount, string $id = 'gateway-fixture'): bool
+    private function recordReceipt(string $amount, string $id = 'gateway-fixture', string $currency = 'CNY'): bool
     {
         return (new OrderController())->orderPayHandle([
             'invoice_id' => 101, 'amount_in' => $amount, 'trans_id' => $id,
-            'currency' => 'CNY', 'payment' => 'AliPay', 'paid_time' => '2026-11-28 13:00:00',
+            'currency' => $currency, 'payment' => 'AliPay', 'paid_time' => '2026-11-28 13:00:00',
         ]);
     }
 
@@ -490,6 +609,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
             $table->string('code');
             $table->string('prefix')->default('');
             $table->string('suffix')->default('');
+            $table->decimal('rate', 10, 5)->default(1);
         });
         Schema::create('invoices', function (Blueprint $table) {
             $table->id();
@@ -501,7 +621,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
             $table->string('status')->default('Unpaid');
             $table->string('payment_status')->default('');
             $table->string('payment')->default('');
-            foreach (['create_time', 'due_time', 'paid_time', 'last_capture_attempt', 'delete_time'] as $column) {
+            foreach (['create_time', 'due_time', 'paid_time', 'last_capture_attempt', 'delete_time', 'suffix'] as $column) {
                 $table->integer($column)->default(0);
             }
         });

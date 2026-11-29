@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\Currencies;
+use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\Invoices;
 use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
 
 class OrderController extends CommonController
 {
@@ -29,7 +33,8 @@ class OrderController extends CommonController
 	{
 		$invoiceId = (int) ($data["invoice_id"] ?? 0);
 		$received = $data["amount_in"] ?? 0;
-		if ($invoiceId <= 0 || !is_numeric($received) || !is_finite((float) $received) || $received <= 0) {
+		if ($invoiceId <= 0 || !is_numeric($received) || !is_finite((float) $received)
+			|| $received <= 0 || $received > 99999999.99) {
 			return false;
 		}
 
@@ -38,7 +43,7 @@ class OrderController extends CommonController
 			return false;
 		}
 		$gateway = (string) ($data["payment"] ?? "AliPay");
-		$currency = (string) ($data["currency"] ?? "CNY");
+		$currency = strtoupper(trim((string) ($data["currency"] ?? "CNY")));
 		$reportedPaidTime = (string) ($data["paid_time"] ?? "");
 		$paidTime = strtotime($reportedPaidTime) ?: time();
 		$transactionId = (string) ($data["trans_id"] ?? "");
@@ -48,22 +53,29 @@ class OrderController extends CommonController
 		}
 
 		try {
-			$invoice = ThinkDbBridge::transaction(function () use ($invoiceId, $received, $gateway, $currency, $paidTime, $transactionId) {
+			$invoice = DB::transaction(function () use ($invoiceId, $received, $gateway, $currency, $paidTime, $transactionId) {
 				$invoice = ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("delete_time", 0)->lock()->find();
 				if (!$invoice) {
 					return false;
 				}
 				$uid = $invoice["uid"];
+				$combination = app(InvoiceCombination::class);
+				$canBook = $invoice["payment_status"] !== "Paid"
+					&& in_array($invoice["status"], InvoiceBalance::PAYABLE_STATUSES, true)
+					&& empty($invoice["is_delete"]) && $combination->canPay($invoice);
 				$client = ThinkDbBridge::name("clients")->field("credit,currency")->where("id", $uid)->lock()->find();
-				$receipt = ThinkDbBridge::name("accounts")->where("trans_id", $transactionId)->field("invoice_id,delete_time")->find();
+				// A current read sees receipts booked while waiting for the client lock.
+				$receipt = ThinkDbBridge::name("accounts")->where("trans_id", $transactionId)->lock()->find();
 				if ($receipt) {
-					return (int) $receipt["invoice_id"] === $invoiceId && (int) $receipt["delete_time"] === 0;
+					return (int) $receipt["invoice_id"] === $invoiceId
+						&& (int) $receipt["delete_time"] === 0
+						&& ($receipt["gateway_currency"] ?? $receipt["currency"]) === $currency
+						&& bccomp((string) ($receipt["gateway_amount"] ?? $receipt["amount_in"]), $received, 2) === 0;
 				}
-				if (!$client || $invoice["payment_status"] === "Paid"
-					|| in_array($invoice["status"], ["Paid", "Cancelled", "Refunded"], true)) {
+				if (!$canBook || !$client) {
 					return false;
 				}
-				$clientCurrency = ThinkDbBridge::name("currencies")->where("id", $client["currency"])->value("code");
+				$clientCurrency = (string) ThinkDbBridge::name("currencies")->where("id", $client["currency"])->value("code");
 				if (!$clientCurrency) {
 					return false;
 				}
@@ -71,27 +83,27 @@ class OrderController extends CommonController
 					$gateway = $invoice["payment"];
 				}
 
-				$invoiceTotal = (string) $invoice["total"];
-				$gatewayDue = max("0.00", getSurplus($invoiceId));
-				// Legacy currency-converting gateways report their receipt in the gateway currency.
-				if ($currency !== $clientCurrency) {
-					$received = $gatewayDue;
-					$currency = $clientCurrency;
+				$conversion = app(Currencies::class)->gatewayConversion($received, $currency, $clientCurrency);
+				if ($conversion === null) {
+					return false;
 				}
-
+				$gatewayAmount = $received;
+				$received = $conversion["amount"];
+				$remaining = app(InvoiceBalance::class)->unpaidAmount($invoice);
 				$bookedCredit = (string) $invoice["credit"];
-				$selectedCredit = bcsub((string) $invoice["subtotal"], $invoiceTotal, 2);
+				$subtotal = (string) $invoice["subtotal"];
+				$selectedCredit = bcsub($subtotal, (string) $invoice["total"], 2);
 				$pendingCredit = max("0.00", bcsub($selectedCredit, $bookedCredit, 2));
-				$walletCredit = min($pendingCredit, max("0.00", (string) $client["credit"]));
-				$walletShortfall = bcsub($pendingCredit, $walletCredit, 2);
-				$cashRequired = bcadd($gatewayDue, $walletShortfall, 2);
+				$walletCredit = min($pendingCredit, $remaining, max("0.00", (string) $client["credit"]));
+				$cashRequired = bcsub($remaining, $walletCredit, 2);
 				$settled = bccomp($received, $cashRequired, 2) >= 0;
 				$now = time();
 
 				ThinkDbBridge::name("accounts")->insertGetId([
-					"uid" => $uid, "currency" => $currency, "gateway" => $gateway, "create_time" => $now,
+					"uid" => $uid, "currency" => $clientCurrency, "gateway" => $gateway, "create_time" => $now,
 					"pay_time" => $paidTime, "amount_in" => $received, "amount_out" => 0, "fees" => 0,
 					"rate" => 1, "refund" => 0, "trans_id" => $transactionId,
+					"gateway_currency" => $currency, "gateway_amount" => $gatewayAmount, "gateway_rate" => $conversion["rate"],
 					"invoice_id" => $invoiceId, "description" => invoiceTypeToDescription($invoice["type"], $invoiceId),
 				]);
 
@@ -110,20 +122,21 @@ class OrderController extends CommonController
 
 				$update = ["payment" => $gateway];
 				if ($settled) {
+					$totalCredit = bcadd($bookedCredit, $walletCredit, 2);
 					$update += [
 						"payment_status" => "Paid", "status" => "Paid", "paid_time" => $paidTime,
-						"total" => bcadd($invoiceTotal, $walletShortfall, 2),
-						"credit" => bcadd($bookedCredit, $walletCredit, 2),
+						"total" => bcsub($subtotal, $totalCredit, 2), "credit" => $totalCredit,
 					];
 				}
 				ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update($update);
 				ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("delete_time", 0)->update(["payment" => $gateway]);
 				if ($settled) {
+					$combination->settle($invoice, $paidTime);
 					(new Invoices())->recordPaidInvoiceDispatch($invoiceId);
 				}
 
 				return $settled ? $invoice : true;
-			});
+			}, 3);
 		} catch (\Throwable $e) {
 			\think\facade\Log::error("保存支付流水失败，账单 ID: {$invoiceId}，" . $e->getMessage());
 			return false;

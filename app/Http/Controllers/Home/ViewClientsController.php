@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\CertificationSubmission;
 use App\Services\Logic\ClientHostDetails;
+use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\HostHeaderUpstream;
 
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "clientarea");
@@ -351,7 +353,7 @@ class ViewClientsController extends ViewBaseController
 		$action = $param["action"] ?? "";
 		$step = $param["step"] ?? "";
 		$plugin = $param["plugin"] ?? "";
-		$uid = intval($param["uid"]);
+		$uid = (int) $request->uid;
 		$Certification = controller("Certification");
 		$certifi = $Certification->certifi();
 		$data["Verified"] = $certifi["data"];
@@ -364,6 +366,12 @@ class ViewClientsController extends ViewBaseController
 			} else {
 				$action = "enterprises";
 			}
+		}
+		$attemptType = $action === "personal" ? 1 : 2;
+		$linkedAttempt = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $uid)->where("type", $attemptType)
+			->order("id", "desc")->find();
+		if (isset($linkedAttempt["invoice_id"])) {
+			$plugin = $linkedAttempt["certifi_type"];
 		}
 		$data["Verified"]["step"] = $step;
 		$data["Verified"]["plugin"] = $plugin;
@@ -422,13 +430,13 @@ class ViewClientsController extends ViewBaseController
 		}
 		if ($plugin != "artificial") {
 			$_config = \App\Support\ThinkDbBridge::name("plugin")->where("module", "certification")->where("status", 1)->where("name", $plugin)->value("config");
-			$_config = json_decode($_config, true);
+			$_config = json_decode((string) $_config, true) ?? [];
 			if ($action == "personal") {
 				$table = "certifi_person";
 			} elseif ($action == "enterprises") {
 				$table = "certifi_company";
 			}
-			$free = intval($_config["free"]);
+			$free = (int) ($_config["free"] ?? 0);
 			$count = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $uid)->where("status", "<>", 4)->where("card_type", 1)->where("certifi_type", $plugin)->count();
 			$pay = false;
 			if ($free == 0 || $free > 0 && $free <= $count) {
@@ -438,7 +446,18 @@ class ViewClientsController extends ViewBaseController
 			$data["Verified"]["freetimes"] = $free;
 			$data["Verified"]["freetimes_use"] = $count <= $free ? $free - $count : 0;
 			$data["Verified"]["paid"] = false;
-			if (floatval($_config["amount"]) > 0 && $pay) {
+			if (isset($linkedAttempt["invoice_id"])) {
+				$submission = app(CertificationSubmission::class);
+				$invoice = $submission->invoiceForAttempt((object) $linkedAttempt);
+				$data["Verified"]["paid"] = $invoice?->status === "Paid";
+				$flag = !$submission->isAwaitingPayment((object) $linkedAttempt, $invoice);
+				if (!$flag && $invoice !== null && in_array($invoice->status, InvoiceBalance::PAYABLE_STATUSES, true)) {
+					$data["Verified"]["invoiceid"] = (int) $invoice->id;
+					$data["Verified"]["total"] = $invoice->subtotal;
+				} elseif (!$flag) {
+					$data["ErrorMsg"] = "认证账单不可用，请重新提交认证资料。";
+				}
+			} elseif (floatval($_config["amount"] ?? 0) > 0 && $pay) {
 				$invoice = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("b.status,b.id,b.url,b.subtotal")->leftJoin("invoices b", "a.invoice_id = b.id")->where("a.uid", $uid)->where("a.rel_id", $uid)->where("a.type", $table)->order("a.id", "desc")->find();
 				if ($invoice["status"] == "Unpaid") {
 					$invoiceid = $invoice["id"];
@@ -498,13 +517,15 @@ class ViewClientsController extends ViewBaseController
 						$method = "company";
 					}
 					$res_data = zjmfhook($plugin, "certification", $postdata, $method);
-					if ($res_data["status"] == 400) {
+					if (is_array($res_data) && ($res_data["status"] ?? null) == 400) {
 						$data["ErrorMsg"] = $res_data["msg"];
+					} elseif (!is_array($res_data) && !is_string($res_data)) {
+						$data["ErrorMsg"] = "认证方式不可用";
 					} else {
 						$data["Url"] = true;
 						$data["CertifiPlugin"] = $plugin;
 						if (is_array($res_data)) {
-							if ($res_data["type"] == "html") {
+							if (($res_data["type"] ?? null) == "html") {
 								$data["QrcodeUrl"] = $res_data["data"];
 							}
 						} else {

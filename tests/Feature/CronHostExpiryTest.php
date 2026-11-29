@@ -100,6 +100,36 @@ class CronHostExpiryTest extends TestCase
         $this->assertDatabaseCount('run_croning', 0);
     }
 
+    public function test_termination_defers_until_the_combined_renewal_invoice_is_released(): void
+    {
+        $this->addRenewal(71, 'Overdue');
+        DB::table('invoices')->insert(['id' => 72, 'uid' => 7, 'type' => 'combine', 'status' => 'Unpaid']);
+        DB::table('invoices')->where('id', 71)->update(['combined_into' => 72]);
+        DB::table('invoice_items')->insert(['invoice_id' => 72, 'uid' => 7, 'rel_id' => 71, 'type' => 'combine']);
+
+        $module = Mockery::mock(Host::class);
+        $module->shouldReceive('terminate')->with(5, 'cron')->once()->andReturnUsing(function (): array {
+            $this->assertSame('Cancelled', DB::table('invoices')->where('id', 72)->value('status'));
+            DB::table('host')->where('id', 5)->update(['domainstatus' => 'Deleted']);
+
+            return ['status' => 200, 'msg' => 'Deleted'];
+        });
+        $this->app->instance(Host::class, $module);
+        $cron = new Cron();
+
+        $cron->host($this->config(terminate: true));
+
+        $this->assertDatabaseHas('host', ['id' => 5, 'domainstatus' => 'Active']);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Overdue']);
+        $this->assertDatabaseCount('run_croning', 0);
+
+        DB::table('invoices')->where('id', 72)->update(['status' => 'Cancelled']);
+        $cron->host($this->config(terminate: true));
+
+        $this->assertDatabaseHas('host', ['id' => 5, 'domainstatus' => 'Deleted']);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Cancelled']);
+    }
+
     #[DataProvider('terminationResults')]
     public function test_termination_orders_billing_changes_after_the_module_result(?int $status, string $expectedInvoiceStatus): void
     {
@@ -194,10 +224,13 @@ class CronHostExpiryTest extends TestCase
         Schema::create('invoices', function (Blueprint $table): void {
             $table->id();
             $table->integer('uid');
+            $table->integer('combined_into')->default(0);
+            $table->integer('is_delete')->default(0);
             $table->integer('delete_time')->default(0);
             $table->integer('update_time')->default(0);
             $table->string('status');
             $table->string('payment_status')->default('Unpaid');
+            $table->string('type')->default('renew');
         });
         Schema::create('invoice_items', function (Blueprint $table): void {
             $table->id();

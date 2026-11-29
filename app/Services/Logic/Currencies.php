@@ -4,6 +4,46 @@ namespace App\Services\Logic;
 
 class Currencies
 {
+	private const CNY_GATEWAYS = [
+		"alipay", "wxpay", "epayalipay", "epaybank", "epayqqpay", "epaywxpay",
+		"hpjalipaypay", "hpjwechatpay",
+	];
+
+	public function gatewayCurrency(string $gateway, string $customerCurrency): string
+	{
+		return in_array(strtolower(str_replace("_", "", $gateway)), self::CNY_GATEWAYS, true)
+			? "CNY" : $customerCurrency;
+	}
+
+	/** @return array{amount: string, rate: string}|null */
+	public function gatewayConversion(string $amount, string $from, string $to, bool $forCharge = false): ?array
+	{
+		if (!preg_match('/^\d+(?:\.\d+)?$/D', $amount)
+			|| bccomp($amount, "0", 8) <= 0 || bccomp($amount, "99999999.99", 8) > 0
+			|| !preg_match('/^[A-Z]{3}$/D', $from) || !preg_match('/^[A-Z]{3}$/D', $to)) {
+			return null;
+		}
+		if ($from === $to) {
+			return ["amount" => bcround($amount, 2), "rate" => "1.000000000000"];
+		}
+
+		$rates = \App\Support\ThinkDbBridge::name("currencies")->whereIn("code", [$from, $to])->column("rate", "code");
+		foreach ([$from, $to] as $code) {
+			$rate = (string) ($rates[$code] ?? "");
+			if (!preg_match('/^\d+(?:\.\d+)?$/D', $rate) || bccomp($rate, "0", 5) <= 0) {
+				return null;
+			}
+		}
+		$unrounded = bcdiv(bcmul($amount, (string) $rates[$to], 8), (string) $rates[$from], 8);
+		// A currency with larger minor units needs enough cents to cover the invoice on conversion back.
+		$converted = $forCharge ? bcround($unrounded, 2, \RoundingMode::PositiveInfinity) : bcround($unrounded, 2);
+		if (bccomp($converted, "0", 2) <= 0 || bccomp($converted, "99999999.99", 2) > 0) {
+			return null;
+		}
+
+		return ["amount" => $converted, "rate" => bcdiv((string) $rates[$to], (string) $rates[$from], 12)];
+	}
+
 	public function getCurrencies($field = "*", $currency = "")
 	{
 		$currencies = \App\Support\ThinkDbBridge::name("currencies")->field($field)->where(function (\think\db\Query $query) use($currency) {

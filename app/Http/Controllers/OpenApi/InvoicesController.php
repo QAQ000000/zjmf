@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Logic\InvoiceCombination;
+
 /**
  * @title 支付
  * @description 接口说明
@@ -138,60 +140,25 @@ class InvoicesController extends \App\Http\Controllers\Home\CommonController
 	}
 	public function combineInvoices()
 	{
-		$param = $this->request->param();
-		$ids = $param["ids"];
-		if ($ids && !is_array($ids)) {
-			$ids = [$ids];
-		}
-		$uid = request()->uid;
-		$payment = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");
-		$where = function (\think\db\Query $query) use($uid, $ids) {
-			$query->where("uid", $uid)->where("delete_time", 0)->where("is_delete", 0)->whereNotIn("type", ["recharge"]);
-			if (!empty($ids)) {
-				$query->whereIn("id", $ids);
-			}
-		};
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("id,subtotal,total,payment,status,type")->where($where)->select()->toArray();
-		if (empty($invoices)) {
-			return json(["status" => 400, "msg" => "Please select a bill"]);
-		}
-		$subtotal = $total = 0;
-		foreach ($invoices as $v) {
-			if ($v["status"] == "Paid") {
-				return json(["status" => 400, "msg" => "Bill #" . $v["id"] . "has only been paid"]);
-			}
-			if ($v["type"] == "combine" || $v["type"] == "recharge") {
-				return json(["status" => 400, "msg" => "Consolidated bills or recharge bills #" . $v["id"] . " cannot be consolidated again"]);
-			}
-			$total += $v["total"];
-			$subtotal += $v["subtotal"];
-		}
-		$invoice_data = ["uid" => $uid, "invoice_num" => "", "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $subtotal, "credit" => 0, "tax" => 0, "tax2" => 0, "total" => $subtotal, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $payment, "notes" => "", "type" => "combine"];
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			$ided = \App\Support\ThinkDbBridge::name("invoices")->where("type", "combine")->where("uid", $uid)->where("delete_time", 0)->where("status", "Unpaid")->value("id");
-			\App\Support\ThinkDbBridge::name("invoices")->where("type", "combine")->where("uid", $uid)->where("delete_time", 0)->where("status", "Unpaid")->delete();
-			\App\Support\ThinkDbBridge::name("invoice_items")->where("type", "combine")->where("invoice_id", $ided)->where("uid", $uid)->where("delete_time", 0)->delete();
-			$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice_data);
-			$insert_all = [];
-			foreach ($invoices as $vv) {
-				$insert_all[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "combine", "rel_id" => $vv["id"], "description" => "合并账单#Invoice ID " . $vv["id"], "amount" => $vv["subtotal"], "taxed" => 0, "due_time" => 0, "payment" => $vv["payment"], "notes" => "", "delete_time" => 0];
-			}
-			\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($insert_all);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return json(["status" => 400, "msg" => "Merge failed"]);
-		}
-		$data = ["id" => $invoice_id];
-		if ($subtotal == 0) {
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->update(["status" => "Paid", "paid_time" => time(), "update_time" => time()]);
-			$invoice_logic = new \app\common\logic\Invoices();
-			$invoice_logic->processPaidInvoice($invoice_id);
-			return json(["status" => 1001, "msg" => "successful purchase", "data" => $data]);
-		} else {
-			return json(["status" => 200, "msg" => "Merged successfully", "data" => $data]);
-		}
+        $uid = (int) request()->uid;
+        try {
+            $result = app(InvoiceCombination::class)->create($uid, $this->request->param("ids"));
+        } catch (\Throwable $e) {
+            report($e);
+            $result = null;
+        }
+        if (!$result) {
+            return json(["status" => 400, "msg" => "Merge failed"]);
+        }
+        $data = ["id" => $result["id"]];
+        if ($result["paid"]) {
+            $invoice = new \App\Services\Logic\Invoices();
+            $invoice->processPaidInvoice($result["id"]);
+
+            return json(["status" => 1001, "msg" => "successful purchase", "data" => $data]);
+        }
+
+        return json(["status" => 200, "msg" => "Merged successfully", "data" => $data]);
 	}
 	public function fundsInfo()
 	{

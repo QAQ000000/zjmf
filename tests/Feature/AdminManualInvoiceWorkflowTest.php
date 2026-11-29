@@ -1,0 +1,314 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\InvoicePaidJob;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ProductEditDatabase;
+use Tests\TestCase;
+
+class AdminManualInvoiceWorkflowTest extends TestCase
+{
+    use ProductEditDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->createProductEditTables([
+            'accounts', 'activity_log', 'admin_log', 'clients', 'configuration', 'credit', 'currencies',
+            'dcim_buy_record', 'dcim_flow_packet', 'host', 'invoice_items', 'invoices', 'orders', 'plugin', 'role_user',
+            'user', 'user_token',
+        ]);
+        Schema::create('options', static fn ($table) => $table->id());
+        (require database_path('migrations/2026_11_28_000006_track_dcim_add_on_delivery.php'))->up();
+        (require database_path('migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
+        (require database_path('migrations/2026_11_28_000012_add_combined_into_to_invoices.php'))->up();
+        DB::table('configuration')->insert([
+            ['setting' => 'cookie_clientarea_nmae', 'value' => 'admin_manual_invoice_fixture'],
+            ['setting' => 'shd_process_paid_invoice', 'value' => '1'],
+        ]);
+        DB::table('user')->insert([
+            ['id' => 1, 'user_status' => 1, 'last_login_time' => time(), 'user_login' => 'admin', 'is_sale' => 0, 'only_mine' => 0],
+            ['id' => 2, 'user_status' => 1, 'last_login_time' => time(), 'user_login' => 'sale', 'is_sale' => 1, 'only_mine' => 1],
+        ]);
+        DB::table('role_user')->insert([['user_id' => 1, 'role_id' => 1], ['user_id' => 2, 'role_id' => 1]]);
+        DB::table('clients')->insert([
+            ['id' => 7, 'currency' => 1, 'sale_id' => 3, 'credit' => '20.00'],
+            ['id' => 8, 'currency' => 1, 'sale_id' => 2, 'credit' => '20.00'],
+        ]);
+        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY']);
+        DB::table('invoices')->insert([
+            ['id' => 71, 'uid' => 7, 'status' => 'Unpaid', 'payment_status' => 'Unpaid', 'subtotal' => '10.00', 'total' => '7.00', 'payment' => 'fixture', 'type' => 'product'],
+            ['id' => 81, 'uid' => 8, 'status' => 'Unpaid', 'payment_status' => 'Unpaid', 'subtotal' => '10.00', 'total' => '7.00', 'payment' => 'fixture', 'type' => 'product'],
+        ]);
+        Queue::fake();
+    }
+
+    public function test_mark_paid_batch_and_repeated_request_write_one_receipt_and_debit_selected_balance_once(): void
+    {
+        $this->asAdmin(1)->postJson('/admin/invoice/paid', ['ids' => [71, 71]])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/admin/invoice/paid', ['ids' => 71])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'credit' => '3']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '17']);
+        $this->assertDatabaseHas('accounts', ['invoice_id' => 71, 'amount_in' => '7']);
+        $this->assertDatabaseCount('accounts', 1);
+        $this->assertDatabaseCount('credit', 1);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 1);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    public function test_manual_installments_reject_duplicate_reference_and_apply_only_net_balance_due(): void
+    {
+        $this->asAdmin(1)->postJson('/admin/invoice/addpay', $this->payment('2.50', 'first-payment'))
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/admin/invoice/addpay', $this->payment('2.50', 'first-payment'))
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'credit' => '3']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '17']);
+        $this->assertDatabaseCount('accounts', 1);
+        $this->assertDatabaseMissing('paid_invoice_dispatches', ['invoice_id' => 71]);
+
+        DB::table('accounts')->insert(['invoice_id' => 71, 'amount_out' => '1.00', 'refund' => 1]);
+        $this->postJson('/admin/invoice/addpay', $this->payment('5.50', 'second-payment'))
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'credit' => '3']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '17']);
+        $this->assertDatabaseCount('accounts', 3);
+        $this->assertDatabaseCount('credit', 1);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    public static function writeActions(): iterable
+    {
+        yield 'mark paid' => ['POST', 'paid'];
+        yield 'cancel' => ['POST', 'cancelled'];
+        yield 'delete' => ['DELETE', 'delete'];
+        yield 'add payment' => ['POST', 'addpay'];
+    }
+
+    #[DataProvider('writeActions')]
+    public function test_sales_scope_rejects_other_customers_without_partial_batch_updates(string $method, string $action): void
+    {
+        $payload = $action === 'addpay' ? $this->payment('1.00', 'scope-test') : ['ids' => [81, 71]];
+        $this->asAdmin(2)->json($method, '/admin/invoice/'.$action, $payload)
+            ->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid']);
+        $this->assertDatabaseHas('invoices', ['id' => 81, 'status' => 'Unpaid']);
+        $this->assertDatabaseCount('accounts', 0);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseCount('activity_log', 0);
+    }
+
+    #[DataProvider('writeActions')]
+    public function test_sales_scope_allows_customers_in_the_same_scope_as_the_list(string $method, string $action): void
+    {
+        $payload = $action === 'addpay' ? array_replace($this->payment('1.00', 'scope-test'), ['id' => 81]) : ['ids' => [81]];
+        $this->asAdmin(2)->json($method, '/admin/invoice/'.$action, $payload)
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid']);
+    }
+
+    public static function dcimCloseCases(): iterable
+    {
+        foreach (['flow_packet' => 'zjmf_flow_packet', 'reinstall_times' => 'zjmf_reinstall_times'] as $purchase => $invoice) {
+            foreach (['paid', 'partial', 'delivery'] as $stage) {
+                yield "$purchase $stage" => [$purchase, $invoice, $stage];
+            }
+        }
+    }
+
+    #[DataProvider('dcimCloseCases')]
+    public function test_generic_close_preserves_dcim_invoice_and_purchase_after_payment_has_started(
+        string $purchase, string $invoice, string $stage
+    ): void {
+        $this->seedAddOn($purchase, $invoice);
+        if ($stage === 'paid') {
+            DB::table('invoices')->where('id', 71)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+        } elseif ($stage === 'partial') {
+            DB::table('accounts')->insert(['invoice_id' => 71, 'amount_in' => '1.00']);
+        } else {
+            DB::table('dcim_buy_record')->where('id', 91)->update(['delivery_status' => 'processing']);
+        }
+
+        $this->asAdmin(1)->postJson('/admin/invoice/cancelled', ['ids' => [71]])
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->deleteJson('/admin/invoice/delete', ['ids' => [71]])
+            ->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => $stage === 'paid' ? 'Paid' : 'Unpaid']);
+        $this->assertDatabaseHas('invoice_items', ['invoice_id' => 71]);
+        $this->assertDatabaseHas('orders', ['invoiceid' => 71]);
+        $this->assertDatabaseHas('dcim_buy_record', ['id' => 91, 'stock_reserved' => 1]);
+        $this->assertDatabaseHas('dcim_flow_packet', ['id' => 18, 'sale_times' => 1]);
+        $this->assertDatabaseCount('activity_log', 0);
+    }
+
+    public function test_generic_delete_of_unpaid_dcim_invoice_cleans_associations_and_releases_stock_once(): void
+    {
+        $this->seedAddOn('flow_packet', 'zjmf_flow_packet');
+
+        $this->asAdmin(1)->deleteJson('/admin/invoice/delete', ['ids' => [71]])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->deleteJson('/admin/invoice/delete', ['ids' => [71]])->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseMissing('invoices', ['id' => 71]);
+        $this->assertDatabaseMissing('invoice_items', ['invoice_id' => 71]);
+        $this->assertDatabaseMissing('orders', ['invoiceid' => 71]);
+        $this->assertDatabaseMissing('dcim_buy_record', ['id' => 91]);
+        $this->assertDatabaseHas('dcim_flow_packet', ['id' => 18, 'sale_times' => 0]);
+    }
+
+    public function test_terminal_or_deleted_invoices_cannot_receive_new_manual_money(): void
+    {
+        $this->asAdmin(1);
+        foreach (['Cancelled', 'Paid', 'Refunded'] as $status) {
+            DB::table('invoices')->where('id', 71)->update(['status' => $status]);
+            $this->postJson('/admin/invoice/addpay', $this->payment('2.50', 'terminal-payment'))
+                ->assertOk()->assertJsonPath('status', 400);
+        }
+
+        DB::table('invoices')->where('id', 71)->update(['status' => 'Unpaid', 'delete_time' => time()]);
+        $this->postJson('/admin/invoice/paid', ['ids' => [71]])->assertOk()->assertJsonPath('status', 400);
+        $this->assertDatabaseCount('accounts', 0);
+        $this->assertDatabaseCount('credit', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_option_edit_cannot_replace_the_financial_status_change_workflow(): void
+    {
+        $this->asAdmin(1)->postJson('/admin/invoice/option', [
+            'id' => 71, 'status' => 'Paid', 'create_time' => 1700000000, 'due_time' => 1700086400,
+            'invoice_num' => 'INV71', 'gateway' => 'fixture', 'taxrate' => '0', 'taxrate2' => '0', 'notes' => '',
+        ])->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'payment_status' => 'Unpaid']);
+        $this->assertDatabaseCount('accounts', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_service_wallet_payment_does_not_charge_any_source_reserved_by_a_combined_invoice(): void
+    {
+        DB::table('invoices')->insert([
+            'id' => 99, 'uid' => 7, 'type' => 'combine', 'status' => 'Unpaid',
+            'payment_status' => 'Unpaid', 'subtotal' => '10.00', 'total' => '10.00',
+        ]);
+        DB::table('invoices')->where('id', 71)->update(['combined_into' => 99]);
+        DB::table('invoice_items')->insert(['invoice_id' => 99, 'uid' => 7, 'type' => 'combine', 'rel_id' => 71, 'amount' => '10']);
+        $this->asAdmin(1)
+            ->postJson('/admin/clients_services/apply_credit', ['invoiceid' => 71, 'uid' => 7, 'enough' => 1])
+            ->assertOk()->assertJsonPath('status', 400);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'credit' => '0']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '20']);
+        $this->assertDatabaseCount('credit', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_service_wallet_payment_charges_the_net_unpaid_balance_once(): void
+    {
+        DB::table('accounts')->insert(['invoice_id' => 71, 'amount_in' => '4.00']);
+        $this->asAdmin(1)
+            ->postJson('/admin/clients_services/apply_credit', ['invoiceid' => 71, 'uid' => 7, 'enough' => 1])
+            ->assertOk()->assertJsonPath('status', 1001);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'credit' => '6']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '14']);
+        $this->assertDatabaseHas('credit', ['relid' => 71, 'amount' => '6']);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'is_admin' => 1]);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    public function test_partial_combined_invoice_keeps_its_source_and_allocation_frozen_until_payment_is_resolved(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['combined_into' => 99, 'credit' => '2.00', 'total' => '8.00']);
+        DB::table('invoices')->insert([
+            'id' => 99, 'uid' => 7, 'type' => 'combine', 'status' => 'Unpaid',
+            'payment_status' => 'Unpaid', 'subtotal' => '5.00', 'total' => '5.00',
+        ]);
+        DB::table('invoice_items')->insert([
+            ['id' => 91, 'invoice_id' => 71, 'uid' => 7, 'type' => 'host', 'rel_id' => 51, 'amount' => '10.00'],
+            ['id' => 92, 'invoice_id' => 99, 'uid' => 7, 'type' => 'combine', 'rel_id' => 71, 'amount' => '5.00'],
+        ]);
+        DB::table('accounts')->insert([
+            ['id' => 101, 'invoice_id' => 71, 'uid' => 7, 'gateway' => 'fixture', 'amount_in' => '3.00'],
+            ['id' => 102, 'invoice_id' => 99, 'uid' => 7, 'gateway' => 'fixture', 'amount_in' => '2.00'],
+        ]);
+
+        $this->asAdmin(1)->postJson('/admin/invoice/edit_item', [
+            'id' => 71, 'description' => [91 => 'Changed amount'], 'amount' => [91 => '12.00'],
+        ])->assertJsonPath('status', 400);
+        $this->deleteJson('/admin/invoice/delete_item', ['id' => 92])->assertJsonPath('status', 400);
+        $this->deleteJson('/admin/invoice/delete_account/101')->assertJsonPath('status', 400);
+        $this->deleteJson('/admin/invoice/delete_account/102')->assertJsonPath('status', 400);
+        $this->postJson('/admin/invoice/delete_pay_invoice', ['id' => 71, 'amount' => '1.00'])->assertJsonPath('status', 400);
+        $this->postJson('/admin/invoice/refund', ['id' => 101, 'amount' => '1.00', 'type' => 'only'])->assertJsonPath('status', 400);
+        $this->postJson('/admin/invoice/cancelled', ['ids' => [99]])->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'subtotal' => '10.00', 'credit' => '2.00']);
+        $this->assertDatabaseHas('invoice_items', ['id' => 91, 'amount' => '10.00']);
+        $this->assertDatabaseHas('invoice_items', ['id' => 92, 'amount' => '5.00']);
+        $this->assertDatabaseCount('accounts', 2);
+
+        $this->postJson('/admin/invoice/refund', ['id' => 102, 'amount' => '2.00', 'type' => 'only'])->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('accounts', ['invoice_id' => 99, 'refund' => 102, 'amount_out' => '2.00']);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid']);
+        $this->assertDatabaseHas('invoices', ['id' => 99, 'status' => 'Unpaid']);
+        $this->postJson('/admin/invoice/cancelled', ['ids' => [99]])->assertJsonPath('status', 200);
+        $this->deleteJson('/admin/invoice/delete', ['ids' => [99]])->assertJsonPath('status', 400);
+        $this->postJson('/admin/invoice/addpay', $this->payment('5.00', 'released-source'))->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
+    }
+
+    public function test_manual_wallet_payment_uses_posted_credit_instead_of_assuming_a_complete_legacy_ledger(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['credit' => '2.00', 'total' => '8.00']);
+        DB::table('accounts')->insert(['invoice_id' => 71, 'amount_in' => '3.00']);
+
+        $this->asAdmin(1)->postJson('/admin/invoice/add_pay_invoice', ['id' => 71, 'amount' => '6.00'])
+            ->assertJsonPath('status', 400);
+        $this->postJson('/admin/invoice/add_pay_invoice', ['id' => 71, 'amount' => '5.00'])
+            ->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'credit' => '7.00']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '15.00']);
+        $this->assertDatabaseCount('credit', 1);
+    }
+
+    public function test_mark_paid_caps_a_stale_wallet_selection_at_the_amount_still_due(): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['subtotal' => '100.00', 'total' => '20.00']);
+        DB::table('accounts')->insert(['invoice_id' => 71, 'amount_in' => '90.00']);
+        DB::table('clients')->where('id', 7)->update(['credit' => '80.00']);
+
+        $this->asAdmin(1)->postJson('/admin/invoice/paid', ['ids' => [71]])->assertJsonPath('status', 200);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'total' => '90.00', 'credit' => '10.00']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '70.00']);
+        $this->assertDatabaseHas('credit', ['relid' => 71, 'amount' => '10.00']);
+        $this->assertEquals(90, DB::table('accounts')->where('invoice_id', 71)->sum('amount_in'));
+    }
+
+    private function asAdmin(int $id): self
+    {
+        return $this->withSession(['ADMIN_ID' => $id, 'AUTH_ROLE_IDS_'.$id => [1]]);
+    }
+
+    private function payment(string $amount, string $reference): array
+    {
+        return ['id' => 71, 'gateway' => 'fixture', 'amount' => $amount, 'fees' => '0.00', 'trans_id' => $reference, 'pay_time' => 1700000000];
+    }
+
+    private function seedAddOn(string $purchase, string $invoice): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['type' => $invoice, 'total' => '10.00']);
+        DB::table('orders')->insert(['invoiceid' => 71, 'uid' => 7]);
+        DB::table('invoice_items')->insert(['invoice_id' => 71, 'uid' => 7, 'type' => $invoice, 'rel_id' => 11]);
+        DB::table('dcim_flow_packet')->insert(['id' => 18, 'stock' => 2, 'sale_times' => 1]);
+        DB::table('dcim_buy_record')->insert([
+            'id' => 91, 'invoiceid' => 71, 'uid' => 7, 'hostid' => 11, 'type' => $purchase, 'relid' => 18, 'stock_reserved' => 1,
+        ]);
+    }
+}

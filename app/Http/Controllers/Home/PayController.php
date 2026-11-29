@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\InvoiceCombination;
 use App\Support\ThinkDbBridge;
 
 /**
@@ -346,7 +347,8 @@ class PayController extends CommonController
 
 	public function isTemplateInvoicePayable(array $invoice): bool
 	{
-		return $invoice["status"] === "Unpaid" && $invoice["payment_status"] !== "Paid" && $invoice["total"] > 0;
+		return $invoice["status"] === "Unpaid" && $invoice["payment_status"] !== "Paid" && $invoice["total"] > 0
+            && !app(InvoiceCombination::class)->isReserved($invoice);
 	}
 
 	public function creditPageData(array $invoice, int $uid): array
@@ -440,30 +442,23 @@ class PayController extends CommonController
 			$downstream_data = input("post.");
 			$is_downstream = (strpos(($downstream_data["downstream_url"] ?? ""), "https://") === 0 || strpos(($downstream_data["downstream_url"] ?? ""), "http://") === 0) && strlen(($downstream_data["downstream_token"] ?? "")) == 32 && is_numeric(($downstream_data["downstream_id"] ?? null));
 		}
-		$invoice_credit = $invoice_data["credit"];
-		$user_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
-		if ($user_credit <= 0) {
-			return jsons(["status" => 400, "msg" => "当前余额小于等于0,不可使用余额"]);
-		}
-		$invoic_subtotal = $invoice_data["subtotal"];
-		if ($invoic_subtotal < $user_credit) {
-			$user_credit = $invoic_subtotal;
-		}
-		if ($user_credit < $invoic_subtotal && $use_credit && $request->is_api == 1) {
-			$result = ["status" => 400, "msg" => "余额不足：账单需{$invoic_subtotal}，现余额{$user_credit}"];
-			if ($is_downstream) {
-				$result["msg"] .= ",上游账单#" . $invoiceid . "完成支付后即可开通";
-			}
-			return jsons($result);
-		}
-		$surplus = getSurplus($invoiceid);
-		if ($surplus < $user_credit) {
-			$user_credit = $surplus;
-		}
-		$paid_invoice_credit = $user_credit + $invoice_credit + $invoic_subtotal - $invoice_data["total"];
-		$paid_invoice_total = bcsub($invoic_subtotal, $paid_invoice_credit, 2);
-		if ($paid_invoice_total == 0) {
-			$debit = bcsub((string) $paid_invoice_credit, (string) $invoice_credit, 2);
+        $balance = app(InvoiceBalance::class);
+        $wallet = (string) (\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit") ?? 0);
+        if (bccomp($wallet, "0", 2) <= 0) {
+            return jsons(["status" => 400, "msg" => "当前余额小于等于0,不可使用余额"]);
+        }
+        $remaining = $balance->unpaidAmount($invoice_data);
+        if (bccomp($wallet, $remaining, 2) < 0 && $request->is_api == 1) {
+            $result = ["status" => 400, "msg" => "余额不足：账单需{$remaining}，现余额{$wallet}"];
+            if ($is_downstream) {
+                $result["msg"] .= ",上游账单#" . $invoiceid . "完成支付后即可开通";
+            }
+            return jsons($result);
+        }
+        $debit = bccomp($wallet, $remaining, 2) >= 0 ? $remaining : $wallet;
+        $paid_invoice_credit = bcadd((string) $invoice_data["credit"], $debit, 2);
+        $paid_invoice_total = bcsub((string) $invoice_data["subtotal"], $paid_invoice_credit, 2);
+        if (bccomp($debit, $remaining, 2) === 0) {
 			try {
 				if (!app(InvoiceBalance::class)->pay($invoice_data, (string) $paid_invoice_credit, $debit)) {
 					return jsons(["status" => 400, "msg" => "账单状态已变化，请刷新后重试"]);
@@ -563,6 +558,13 @@ class PayController extends CommonController
 		$invoice_logic = new \app\common\logic\Invoices();
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
+            $combination = app(InvoiceCombination::class);
+            $locked = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $uid)
+                ->where("delete_time", 0)->where("is_delete", 0)->whereIn("status", InvoiceBalance::PAYABLE_STATUSES)
+                ->where("payment_status", "<>", "Paid")->lock()->find();
+            if (!$locked || !$combination->canPay($locked)) {
+                throw new \RuntimeException("Invoice is no longer payable");
+            }
 			$payable = ThinkDbBridge::name("invoices")->where("id", $invoiceid);
 			if ($fromTemplate) {
 				$update_invoice["total"] = $invoice_data["subtotal"];
@@ -610,6 +612,7 @@ class PayController extends CommonController
 				}
 			}
 			$invoice_logic->recordPaidInvoiceDispatch($invoiceid);
+            $combination->settle($locked, $time);
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();
@@ -723,6 +726,9 @@ class PayController extends CommonController
 		if (!empty($invoice_data["delete_time"])) {
 			return ["status" => "406", "msg" => "账单已过期"];
 		}
+        if (app(InvoiceCombination::class)->isReserved($invoice_data)) {
+            return ["status" => 400, "msg" => "请通过合并账单付款"];
+        }
 		if ($invoice_data["type"] == "upgrade") {
 			$upgrade = \App\Support\ThinkDbBridge::name("upgrades")->alias("a")->leftJoin("orders b", "a.order_id=b.id")->leftJoin("invoices c", "c.id=b.invoiceid")->where("c.id", $invoiceid)->where("c.uid", $uid)->where("b.uid", $uid)->where("c.uid", $uid)->where("a.days_remaining", 1)->find();
 			if (!empty($upgrade)) {
@@ -792,8 +798,10 @@ class PayController extends CommonController
 					if (!$balance->select($invoice, $amounts["total"])) {
 						throw new \RuntimeException("账单状态已变化，请刷新后重试");
 					}
-					$newId = $this->switchGatewayInvoice($invoice, $amounts["total"]);
-					$this->recordGatewayInvoice($newId, $newId, $amounts["total"]);
+					if ($invoice["type"] !== "combine") {
+						$newId = $this->switchGatewayInvoice($invoice, $amounts["total"]);
+						$this->recordGatewayInvoice($newId, $newId, $amounts["total"]);
+					}
 				}
 
 				$request->invoiceid = $newId;

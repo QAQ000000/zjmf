@@ -56,7 +56,9 @@ class AdminBaseController extends BaseController
 			echo json_encode(["status" => 405, "msg" => "您还没有登录"]);
 			exit;
 		}
-		\App\Support\ThinkDbBridge::name("user")->where("id", $sessionAdminId)->update(["last_act_time" => time()]);
+		if (!$this->isAdminBootstrapRequest()) {
+			\App\Support\ThinkDbBridge::name("user")->where("id", $sessionAdminId)->update(["last_act_time" => time()]);
+		}
 		if ($this->request->get("page") && $this->request->get("page") >= 1) {
 			$this->page = $this->request->get("page");
 		}
@@ -122,6 +124,11 @@ class AdminBaseController extends BaseController
 	public function initMenu()
 	{
 	}
+	protected function isAdminBootstrapRequest(): bool
+	{
+		return false;
+	}
+
 	/**
 	 *  检查后台用户访问权限
 	 * @param int $userId 后台用户id
@@ -136,6 +143,9 @@ class AdminBaseController extends BaseController
 			$data["auth_role"] = $adminUserModel->get_auth_role($userId);
 			session("AUTH_IDS_" . $userId, json_encode($data["rule"]));
 			session("AUTH_ROLE_IDS_" . $userId, $data["auth_role"]["auth_role"]);
+		}
+		if ($action === null && $this->isAdminBootstrapRequest()) {
+			return true;
 		}
 		$user = \App\Support\ThinkDbBridge::name("role_user")->where("user_id", $userId)->field("role_id")->find();
 		if ($userId == 1 || $user["role_id"] == 1) {

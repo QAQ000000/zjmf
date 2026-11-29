@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\InvoiceCombination;
+
 /**
  * @title 消费记录
  */
@@ -301,13 +303,13 @@ class UserInvoiceController extends CommonController
 		if (!$id) {
 			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("id", $id)->find();
-		if ($invoice["type"] == "credit_limit") {
-			return jsons(["status" => 400, "msg" => lang("信用额账单,不可删除!")]);
-		}
-		if ($invoice["status"] != "Unpaid") {
-			return jsons(["status" => 400, "msg" => lang("非未支付账单,不可删除!")]);
-		}
+        $invoice = \App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("uid", $uid)->where("id", $id)->find();
+        if (!$invoice || $invoice["status"] !== "Unpaid" || ($invoice["payment_status"] ?? "") === "Paid") {
+            return jsons(["status" => 400, "msg" => lang("非未支付账单,不可删除!")]);
+        }
+        if ($invoice["type"] === "credit_limit") {
+            return jsons(["status" => 400, "msg" => lang("信用额账单,不可删除!")]);
+        }
 		$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.domainstatus")->leftJoin("orders b", "a.orderid = b.id")->where("b.invoiceid", $id)->where("b.delete_time", 0)->select()->toArray();
 		foreach ($hosts as $v) {
 			if ($v["domainstatus"] != "Pending") {
@@ -317,19 +319,22 @@ class UserInvoiceController extends CommonController
 		$hids = array_column($hosts, "id");
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			if (in_array($invoice["type"], ["zjmf_flow_packet", "zjmf_reinstall_times"], true)) {
-				$current = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("uid", $uid)
-					->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->where("delete_time", 0)->lock()->find();
-				if (!$current) {
-					\App\Support\ThinkDbBridge::rollback();
-					return jsons(["status" => 400, "msg" => lang("非未支付账单,不可删除!")]);
-				}
-				app(\App\Services\Logic\DcimAddOnCancellation::class)->releasePendingReservation($current);
-			}
+            $current = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("uid", $uid)
+                ->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->where("delete_time", 0)->lock()->find();
+            if (!$current || app(InvoiceCombination::class)->isReserved($current)) {
+                throw new \RuntimeException("Invoice is reserved or no longer payable");
+            }
+            if ($current["type"] === "combine" && ($current["credit"] > 0
+                || app(\App\Services\Logic\InvoiceBalance::class)->netReceipts((int) $id) !== "0.00")) {
+                throw new \RuntimeException("Combined invoice already received payment");
+            }
+            if (in_array($current["type"], ["zjmf_flow_packet", "zjmf_reinstall_times"], true)) {
+                app(\App\Services\Logic\DcimAddOnCancellation::class)->releasePendingReservation($current);
+            }
 			hook("product_divert_delete", ["id" => $id]);
 			\App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("uid", $uid)->where("id", $id)->update(["status" => "Cancelled", "update_time" => time()]);
 			$order = \App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->where("delete_time", 0)->where("invoiceid", $id)->find();
-			$order_id = $order["id"];
+			$order_id = $order["id"] ?? 0;
 			\App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->where("id", $order_id)->where("delete_time", 0)->update(["status" => "Cancelled", "update_time" => time()]);
 			\App\Support\ThinkDbBridge::name("host")->whereIn("id", $hids)->update(["domainstatus" => "Cancelled", "update_time" => time()]);
 			\App\Support\ThinkDbBridge::commit();
@@ -1011,31 +1016,10 @@ class UserInvoiceController extends CommonController
 	 */
 	public function getCombineInvoices()
 	{
-		$param = $this->request->param();
-		$ids = $param["ids"];
-		if ($ids && !is_array($ids)) {
-			$ids = [$ids];
-		}
-		$items = config("invoice_type");
-		$uid = request()->uid;
-		$where = function (\think\db\Query $query) use($uid, $ids) {
-			$query->where("uid", $uid)->where("delete_time", 0)->where("is_delete", 0)->whereNotIn("type", ["combine", "recharge"])->where("status", "Unpaid")->whereIn("id", $ids);
-		};
-		$count = \App\Support\ThinkDbBridge::name("invoices")->field("id,subtotal,total")->where($where)->count();
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("id,subtotal,total")->where($where)->select()->toArray();
-		$data = [];
-		$total = 0;
-		foreach ($invoices as &$v) {
-			$total += $v["subtotal"];
-			$items = \App\Support\ThinkDbBridge::name("invoice_items")->field("id,type,description,amount,type as type_zh")->where("invoice_id", $v["id"])->where("uid", $uid)->where("delete_time", 0)->withAttr("type_zh", function ($value, $data) use($items) {
-				return $items[$data["type"]] ?: $value;
-			})->select()->toArray();
-			$v["items"] = $items;
-		}
-		$data["invoices"] = $invoices;
-		$data["total"] = round($total, 2);
-		$data["count"] = $count;
-		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+        $uid = (int) request()->uid;
+        $data = app(InvoiceCombination::class)->preview($uid, $this->request->param("ids"));
+
+        return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
 	 * @title 合并账单
@@ -1049,50 +1033,24 @@ class UserInvoiceController extends CommonController
 	 */
 	public function combineInvoices()
 	{
-		$param = $this->request->param();
-		$ids = $param["ids"];
-		if ($ids && !is_array($ids)) {
-			$ids = [$ids];
-		}
-		$uid = request()->uid;
-		$payment = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");
-		$where = function (\think\db\Query $query) use($uid, $ids) {
-			$query->where("uid", $uid)->where("delete_time", 0)->where("is_delete", 0)->where("status", "Unpaid")->whereNotIn("type", ["combine", "recharge"]);
-			if (!empty($ids)) {
-				$query->whereIn("id", $ids);
-			}
-		};
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("id,subtotal,total,payment")->where($where)->select()->toArray();
-		$subtotal = $total = 0;
-		foreach ($invoices as $v) {
-			$total += $v["total"];
-			$subtotal += $v["subtotal"];
-		}
-		$invoice_data = ["uid" => $uid, "invoice_num" => "", "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $subtotal, "credit" => 0, "tax" => 0, "tax2" => 0, "total" => $subtotal, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $payment, "notes" => "", "type" => "combine"];
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			$ided = \App\Support\ThinkDbBridge::name("invoices")->where("type", "combine")->where("uid", $uid)->where("delete_time", 0)->where("status", "Unpaid")->value("id");
-			\App\Support\ThinkDbBridge::name("invoices")->where("type", "combine")->where("uid", $uid)->where("delete_time", 0)->where("status", "Unpaid")->delete();
-			\App\Support\ThinkDbBridge::name("invoice_items")->where("type", "combine")->where("invoice_id", $ided)->where("uid", $uid)->where("delete_time", 0)->delete();
-			$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice_data);
-			$insert_all = [];
-			foreach ($invoices as $vv) {
-				$insert_all[] = ["invoice_id" => $invoice_id, "uid" => $uid, "type" => "combine", "rel_id" => $vv["id"], "description" => "合并账单#Invoice ID " . $vv["id"], "amount" => $vv["subtotal"], "taxed" => 0, "due_time" => 0, "payment" => $vv["payment"], "notes" => "", "delete_time" => 0];
-			}
-			\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($insert_all);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return jsons(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
-		}
-		$data = ["invoice_id" => $invoice_id];
-		if ($subtotal == 0) {
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->update(["status" => "Paid", "paid_time" => time(), "update_time" => time()]);
-			$invoice_logic = new \app\common\logic\Invoices();
-			$invoice_logic->processPaidInvoice($invoice_id);
-			return jsons(["status" => 1001, "msg" => lang("BUY_SUCCESS"), "data" => $data]);
-		} else {
-			return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
-		}
+        $uid = (int) request()->uid;
+        try {
+            $result = app(InvoiceCombination::class)->create($uid, $this->request->param("ids"));
+        } catch (\Throwable $e) {
+            report($e);
+            $result = null;
+        }
+        if (!$result) {
+            return jsons(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
+        }
+        $data = ["invoice_id" => $result["id"]];
+        if ($result["paid"]) {
+            $invoice = new \App\Services\Logic\Invoices();
+            $invoice->processPaidInvoice($result["id"]);
+
+            return jsons(["status" => 1001, "msg" => lang("BUY_SUCCESS"), "data" => $data]);
+        }
+
+        return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 }

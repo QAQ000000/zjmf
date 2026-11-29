@@ -5,6 +5,7 @@ namespace app\admin\command;
 use App\Services\Logic\Host;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\PaidInvoiceDispatches;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
@@ -515,7 +516,7 @@ class Cron extends \think\console\Command
 		try {
 			return ThinkDbBridge::transaction(function () use ($hostId, $uid, $invoiceIds, $config, $module, $terminate, $reason, $send) {
 				// Payment and renewal take the invoice lock before the host lock.
-				$invoices = ThinkDbBridge::name("invoices")->field("id,status,payment_status")
+				$invoices = ThinkDbBridge::name("invoices")
 					->whereIn("id", $invoiceIds)->where("uid", $uid)->where("delete_time", 0)->order("id", "asc")->lock()->select()->toArray();
 				$host = ThinkDbBridge::name("host")->where("id", $hostId)->lock()->find();
 				if (!$host || (int) $host["uid"] !== $uid || !$this->hostStillExpired($host, $config, $terminate)) {
@@ -528,6 +529,7 @@ class Cron extends \think\console\Command
 				}
 				$paidIds = [];
 				$payableIds = [];
+				$combination = app(InvoiceCombination::class);
 				foreach ($invoices as $invoice) {
 					if (!in_array((int) $invoice["id"], $currentInvoiceIds, true)) {
 						continue;
@@ -535,6 +537,9 @@ class Cron extends \think\console\Command
 					if ($invoice["status"] === "Paid" || $invoice["payment_status"] === "Paid") {
 						$paidIds[] = $invoice["id"];
 					} elseif (in_array($invoice["status"], InvoiceBalance::PAYABLE_STATUSES, true)) {
+						if ($terminate && $combination->isReserved($invoice)) {
+							return null;
+						}
 						$payableIds[] = $invoice["id"];
 					}
 				}
@@ -802,7 +807,7 @@ class Cron extends \think\console\Command
 		return \App\Support\ThinkDbBridge::transaction(static function () use ($invoiceId, $cutoff, $delete): array {
 			$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("delete_time", 0)
 				->where("type", "<>", "credit_limit")->where("status", "Unpaid")->where("payment_status", "<>", "Paid")->lock()->find();
-			if (!$invoice) {
+			if (!$invoice || app(InvoiceCombination::class)->isReserved($invoice)) {
 				return [];
 			}
 			$orders = \App\Support\ThinkDbBridge::name("orders")->where("invoiceid", $invoiceId)

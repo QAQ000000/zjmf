@@ -12,6 +12,30 @@ use Illuminate\Support\Facades\DB;
 class ConfigGeneralController extends AdminBaseController
 {
 	use \app\admin\common\server\ConfigGeneral;
+	private const GENERAL_SETTINGS = [
+		"company_name", "company_qq", "company_email", "company_profile", "domain", "system_url", "language",
+		"language_system", "allow_user_language", "title", "activity_limit", "num_records", "per_page_limit",
+		"main_tenance_mode", "main_tenance_mode_message", "main_tenance_mode_url", "home_ip_check", "admin_ip_check",
+		"cancellation_time", "credit_limit", "allow_custom_clients_id", "custom_clients_id_start",
+		"logo_url", "logo_url_home", "logo_url_home_mini", "logo_url_bill", "invoice_payto", "main_phone",
+		"main_address", "record_no", "map", "www_logo", "seo_keywords", "seo_desc", "web_widgets", "header", "footer",
+		"login_header_footer", "login_header", "login_footer", "server_clause_url", "privacy_clause_url",
+		"cart_product_description", "custom_login_background_char", "custom_login_background_img",
+		"custom_login_background_description", "is_themes", "themes_templates", "clientarea_default_themes", "order_page_style",
+		"allow_login_register", "allow_register_phone", "allow_register_email", "allow_register_wechat",
+		"allow_login_phone", "allow_login_email", "allow_login_wechat", "allow_id", "allow_email_register_code",
+		"clients_profoptional", "login_register_custom_require", "allow_new_login_template", "show_cancel",
+		"buy_product_must_bind_phone", "certifi_isrealname", "marketing_emails_opt_in",
+		"login_error_switch", "login_error_max_num", "is_captcha", "captcha_length", "captcha_combination",
+		"captcha_configuration", "allow_register_phone_captcha", "allow_register_email_captcha",
+		"allow_login_phone_captcha", "allow_login_email_captcha", "allow_login_code_captcha", "allow_login_id_captcha",
+		"allow_phone_forgetpwd_captcha", "allow_email_forgetpwd_captcha", "allow_setpwd_captcha", "allow_resetpwd_captcha",
+		"allow_phone_bind_captcha", "allow_email_bind_captcha", "allow_cancel_sms_captcha",
+		"allow_cancel_email_captcha", "allow_login_admin_captcha",
+		"second_verify_home", "second_verify_action_home_type", "second_verify_action_home",
+		"second_verify_admin", "second_verify_action_admin",
+	];
+
 	private $charset = ["utf-8", "8bit", "7bit", "binary", "base64", "quoted-printable"];
 	private $validate;
 	public function initialize()
@@ -394,14 +418,18 @@ class ConfigGeneralController extends AdminBaseController
 	public function postNewGeneral()
 	{
 		try {
-			$param = $this->request->param();
+			$param = $this->request->post();
+			unset($param["_token"], $param["Clients_profoptional_list"]);
 			$adminPolicy = array_key_exists("second_verify_admin", $param) || array_key_exists("second_verify_action_admin", $param);
 			$homePolicy = array_intersect(array_keys($param), ["second_verify_home", "second_verify_action_home", "second_verify_action_home_type"]);
 			if ($adminPolicy || $homePolicy) {
 				if (!$this->checkAccess(cmf_get_current_admin_id(), "postSecondVerify")) {
 					return jsonrule(["status" => 401, "msg" => "您没有修改二次验证设置的权限"]);
 				}
-				unset($param["code"]);
+			}
+			unset($param["code"]);
+			if (array_diff(array_keys($param), self::GENERAL_SETTINGS) !== []) {
+				return jsonrule(["status" => 400, "msg" => "包含不可写的系统配置项"]);
 			}
 			return \App\Support\ThinkDbBridge::transaction(function () use($param, $adminPolicy, $homePolicy) {
 				$check_arr = [];

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\CertificationMethod;
+
 /**
  * @title 前台实名认证资料提交
  * @description 接口说明
@@ -54,7 +56,7 @@ class CertificationController extends CommonController
 				$data["type"] = "certifi_person";
 			}
 		} else {
-			if ($log["type"] == "1") {
+			if (($log["type"] ?? null) == "1") {
 				$data["type"] = "certifi_person";
 				$action = "personal";
 			} else {
@@ -71,7 +73,7 @@ class CertificationController extends CommonController
 				}
 			}
 		}
-		$default = $log["certifi_type"] ?: ($arr[0]["name"] ?: "artificial");
+		$default = ($log["certifi_type"] ?? "") ?: ($arr[0]["value"] ?? "artificial");
 		if (!isset($log["id"])) {
 			$certifi = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $uid)->find();
 			if (!isset($certifi["id"])) {
@@ -138,23 +140,12 @@ class CertificationController extends CommonController
 		if ($certifimodel->checkOtherUsed($idcard, $clientid)) {
 			return json(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
 		}
-		$certifi_type = $data["certifi_type"];
+		$certifi_type = $data["certifi_type"] ?? "";
 		if (empty($certifi_type)) {
 			return json(["status" => 400, "msg" => lang("CFCATION_TYPE_IS_NOT_NULL")]);
 		}
-		$pluginName = $certifi_type;
-		$class = cmf_get_plugin_class_shd($pluginName, "certification");
-		$methods = get_class_methods($class);
-		if (in_array(lcfirst($pluginName) . "idcsmartauthorize", $methods) || in_array($pluginName . "idcsmartauthorize", $methods)) {
-			$res = pluginIdcsmartauthorize($pluginName);
-			if ($res["status"] != 200) {
-				return json($res);
-			}
-		}
-		$all_type = array_column(getPluginsList("certification", "personal"), "name") ?: [];
-		array_unshift($all_type, "artificial");
-		if (!in_array($certifi_type, $all_type)) {
-			return json(["status" => 400, "msg" => "认证方式错误"]);
+		if ($failure = CertificationMethod::failure($certifi_type, "personal", "认证方式错误")) {
+			return json($failure);
 		}
 		$custom_fields_log = [];
 		if ($certifi_type != "artificial") {
@@ -377,26 +368,15 @@ class CertificationController extends CommonController
 			}
 			$clientid = $uid = $this->request->uid;
 			$data = $this->request->param();
+			$certifi_type = $data["certifi_type"] ?? "";
+			if ($failure = CertificationMethod::failure($certifi_type, "company", "认证方式错误")) {
+				return json($failure);
+			}
 			try {
 				$img_three = $this->companyBusinessUpload();
 				$img_four = $this->companyAuthorUpload();
 			} catch (\Throwable $e) {
 				return json(["status" => 400, "msg" => $e->getMessage()]);
-			}
-			$certifi_type = $data["certifi_type"];
-			$pluginName = $certifi_type;
-			$class = cmf_get_plugin_class_shd($pluginName, "certification");
-			$methods = get_class_methods($class);
-			if (in_array(lcfirst($pluginName) . "idcsmartauthorize", $methods) || in_array($pluginName . "idcsmartauthorize", $methods)) {
-				$res = pluginIdcsmartauthorize($pluginName);
-				if ($res["status"] != 200) {
-					return jsonrule($res);
-				}
-			}
-			$all_type = array_column(getPluginsList("certification", "enterprises"), "name") ?: [];
-			array_unshift($all_type, "artificial");
-			if (!in_array($certifi_type, $all_type)) {
-				return json(["status" => 400, "msg" => "认证方式错误"]);
 			}
 			$custom_fields_log = [];
 			if ($certifi_type != "artificial") {
@@ -496,7 +476,7 @@ class CertificationController extends CommonController
 					return $re;
 				}
 				$upload = $this->checkCompanyUpload($certifi);
-				if ($upload["status"] === 400) {
+				if (($upload["status"] ?? null) === 400) {
 					return json($upload);
 				}
 				unset($certifi["idimage"]);
@@ -510,7 +490,7 @@ class CertificationController extends CommonController
 				}
 				$pic = implode(",", [$certifi["img_one"], $certifi["img_two"], $certifi["img_three"], $certifi["img_four"]]);
 				$isCompany = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $clientid)->find();
-				$certifi["status"] = 4;
+				$certifi["status"] = $certifi_type === "artificial" ? 3 : 4;
 				if (!empty($isCompany)) {
 					$certifi["update_time"] = time();
 					$res1 = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $clientid)->update($certifi);

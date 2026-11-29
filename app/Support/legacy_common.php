@@ -5443,15 +5443,15 @@ function getPluginsList($module = "certification", $action = null)
 	$plugins = \App\Support\ThinkDbBridge::name("plugin")->field("id,name,title,config")->where($where)->order("order", "asc")->order("id", "asc")->select()->toArray();
 	$plugins_filter = [];
 	foreach ($plugins as $key => $plugin) {
-		$_config = json_decode($plugin["config"], true);
-		$cname = cmf_parse_name($plugin["name"]);
-		$plugin["custom_fields"] = getCertificationCustomFields($cname, "certification");
-		$plugin["pay"] = floatval($_config["amount"]) > 0 ? true : false;
-		unset($plugin["config"]);
 		$class = cmf_get_plugin_class_shd($plugin["name"], $module);
 		if (!class_exists($class)) {
 			continue;
 		}
+		$_config = json_decode($plugin["config"], true);
+		$cname = cmf_parse_name($plugin["name"]);
+		$plugin["custom_fields"] = getCertificationCustomFields($cname, "certification");
+		$plugin["pay"] = floatval($_config["amount"] ?? 0) > 0;
+		unset($plugin["config"]);
 		$methods = get_class_methods($class) ?: [];
 		if ($action == "personal") {
 			if (in_array("personal", $methods)) {
@@ -5471,9 +5471,12 @@ function getCertificationCustomFields($cname, $module = "certification")
 {
 	$cname = cmf_parse_name($cname, 1);
 	$class = cmf_get_plugin_class_shd($cname, $module);
-	if (method_exists($class, "collectionInfo")) {
-		$obj = new $class();
-		$customfields = $obj->collectionInfo();
+	if (!method_exists($class, "collectionInfo")) {
+		return [];
+	}
+	$customfields = (new $class())->collectionInfo();
+	if (!is_array($customfields)) {
+		return [];
 	}
 	$customfields_filter = [];
 	foreach ($customfields as $key => $customfield) {
@@ -5917,19 +5920,22 @@ function systemInstallHandle()
 	}
 	\App\Support\ThinkDbBridge::name("configuration")->where("setting", "system_install_last")->delete();
 }
-function upgradeSmsTemplate()
+function upgradeSmsTemplate(): array
 {
 	$data = ["resume_use", "realname_pass_remind", "binding_remind"];
 	$now_sms_plugin = configuration("sms_operator");
 	if (empty($now_sms_plugin)) {
-		return false;
+		return [];
 	}
 	$plugin_class = cmf_get_plugin_class_shd($now_sms_plugin, "sms");
 	if (!class_exists($plugin_class)) {
-		return false;
+		throw new \RuntimeException("Configured SMS plugin is unavailable.");
 	}
 	$plugin = new $plugin_class();
 	$data_install = $plugin->install();
+	if (!is_array($data_install)) {
+		throw new \RuntimeException("The SMS plugin returned invalid template definitions.");
+	}
 	$message_template_type = config("message_template_type");
 	$message_template_type = array_column($message_template_type, "id", "name");
 	if (is_array($message_template_type)) {
@@ -5943,13 +5949,15 @@ function upgradeSmsTemplate()
 			}
 		}
 	}
-	$methods = get_class_methods($plugin_class) ?: [];
+	$methods_global = false;
+	$methods = get_class_methods($plugin_class);
 	foreach ($methods as $m) {
 		if (strpos($m, "GlobalTemplate") !== false || $m == "sendGlobalSms") {
 			$methods_global = true;
 			break;
 		}
 	}
+	$ids = [];
 	foreach ($data_install as $v) {
 		$check = \App\Support\ThinkDbBridge::name("message_template")->where("sms_operator", $now_sms_plugin)->where("title", $v["type"])->value("id");
 		if ($check) {
@@ -5972,7 +5980,6 @@ function upgradeSmsTemplate()
 		$sms_temp_id = \App\Support\ThinkDbBridge::name("message_template")->insertGetId($message_template);
 		$message_template_link["sms_temp_id"] = $sms_temp_id;
 		\App\Support\ThinkDbBridge::name("message_template_link")->insertGetId($message_template_link);
-		$ids = [];
 		array_push($ids, $sms_temp_id);
 		if ($methods_global === true) {
 			$message_template["range_type"] = 1;
@@ -5984,12 +5991,7 @@ function upgradeSmsTemplate()
 		}
 		$message_template = $message_template_link = [];
 	}
-	$config_message = controller("ConfigMessage");
-	request()->ids = $ids;
-	request()->type = $now_sms_plugin;
-	request()->server("REQUEST_METHOD", "POST");
-	$config_message->checkPost();
-	return true;
+	return $ids;
 }
 function upgradeEmilTemplate()
 {

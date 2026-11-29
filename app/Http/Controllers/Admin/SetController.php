@@ -205,7 +205,7 @@ class SetController extends AdminBaseController
 	 * @description 接口说明:清除缓存（包括前后台）
 	 * @author wyh
 	 * @url /admin/clear_cache
-	 * @method GET
+	 * @method POST
 	 */
 	public function clearCache()
 	{

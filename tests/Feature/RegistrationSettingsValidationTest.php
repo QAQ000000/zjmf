@@ -169,6 +169,33 @@ class RegistrationSettingsValidationTest extends TestCase
         $this->assertSame(2, DB::table('activity_log')->count());
     }
 
+    public function test_general_settings_reject_unknown_keys_without_partially_saving_the_form(): void
+    {
+        $before = $this->configurationRows();
+
+        $this->withSession(['ADMIN_ID' => 1])
+            ->postJson('/admin/config_general/newGeneral?request_time=123&languagesys=CN', [
+                'main_phone' => 'would-have-changed',
+                'unrelated_setting' => 'would-have-changed',
+            ])->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertSame($before, $this->configurationRows());
+        $this->assertDatabaseMissing('configuration', ['setting' => 'request_time']);
+        $this->assertDatabaseMissing('configuration', ['setting' => 'languagesys']);
+    }
+
+    public function test_general_settings_save_only_form_data_and_ignore_transport_metadata(): void
+    {
+        $this->withSession(['ADMIN_ID' => 1])
+            ->postJson('/admin/config_general/newGeneral?request_time=123&languagesys=CN', [
+                'main_phone' => '',
+            ])->assertOk()->assertJsonPath('status', 200);
+
+        $this->assertSame('', $this->stored('main_phone'));
+        $this->assertDatabaseMissing('configuration', ['setting' => 'request_time']);
+        $this->assertDatabaseMissing('configuration', ['setting' => 'languagesys']);
+    }
+
     public function test_registration_settings_still_require_an_authenticated_admin(): void
     {
         $before = $this->configurationRows();

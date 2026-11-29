@@ -1,0 +1,274 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Support\Facades\DB;
+use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Process\Process;
+use Tests\TestCase;
+
+class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
+{
+    private ?PDO $mysql = null;
+    private ?string $database = null;
+    private array $connection = [];
+    private array $workers = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $socket = getenv('ZJMF_BILLING_TEST_MYSQL_SOCKET');
+        if (!$socket) {
+            $this->markTestSkipped('Set ZJMF_BILLING_TEST_MYSQL_SOCKET to run isolated billing concurrency tests.');
+        }
+        $socket = realpath($socket);
+        $this->assertIsString($socket);
+        $this->assertStringNotContainsString(';', $socket);
+        $this->assertSame('socket', filetype($socket));
+
+        $user = getenv('ZJMF_BILLING_TEST_MYSQL_USER') ?: 'root';
+        $password = getenv('ZJMF_BILLING_TEST_MYSQL_PASSWORD') ?: '';
+        $this->mysql = new PDO('mysql:unix_socket='.$socket.';charset=utf8mb4', $user, $password);
+        $this->database = 'zjmf_admin_payment_test_'.bin2hex(random_bytes(8));
+        $this->mysql->exec('CREATE DATABASE `'.$this->database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $this->connection = [
+            'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $this->database,
+            'username' => $user, 'password' => $password, 'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => false,
+        ];
+        config(['database.default' => 'admin_payment_test', 'database.connections.admin_payment_test' => $this->connection]);
+        $this->createBillingSchema();
+
+        DB::table('configuration')->insert([
+            ['setting' => 'cookie_clientarea_nmae', 'value' => 'g2a_admin_invoice_fixture'],
+            ['setting' => 'shd_process_paid_invoice', 'value' => '1'],
+        ]);
+        DB::table('user')->insert(['id' => 1, 'user_login' => 'fixture-admin', 'user_status' => 1, 'last_login_time' => time()]);
+        DB::table('role_user')->insert(['role_id' => 1, 'user_id' => 1]);
+        DB::table('clients')->insert(['id' => 7, 'credit' => '20.00', 'currency' => 1, 'status' => 1]);
+        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY']);
+        DB::table('invoices')->insert([
+            'id' => 71, 'uid' => 7, 'type' => 'product', 'status' => 'Unpaid', 'payment_status' => 'Unpaid',
+            'subtotal' => '10.00', 'total' => '7.00', 'payment' => 'fixture',
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            foreach ($this->workers as $worker) {
+                $worker->stop(0.2);
+            }
+            if ($this->mysql && $this->database) {
+                DB::purge('admin_payment_test');
+                $this->mysql->exec('DROP DATABASE `'.$this->database.'`');
+            }
+        } finally {
+            parent::tearDown();
+        }
+    }
+
+    public static function parallelPayments(): iterable
+    {
+        yield 'concurrent mark-paid' => ['mark', null, [200, 200], 'Paid', '7.00', true];
+        yield 'concurrent full manual payment' => ['post', '7.00', [200, 400], 'Paid', '7.00', true];
+        yield 'concurrent installments with same reference' => ['post', '2.50', [200, 400], 'Unpaid', '2.50', false];
+    }
+
+    #[DataProvider('parallelPayments')]
+    public function test_concurrent_admin_writes_book_at_most_one_receipt(
+        string $operation, ?string $amount, array $expectedStatus, string $invoiceStatus, string $posted, bool $queued
+    ): void {
+        $payload = $operation === 'mark' ? ['ids' => [71]] : [
+            'id' => 71, 'amount' => $amount, 'fees' => '0', 'pay_time' => 1700000000, 'gateway' => 'fixture', 'trans_id' => 'fixture-admin-receipt',
+        ];
+
+        $workers = DB::transaction(function () use ($operation, $payload): array {
+            DB::table('invoices')->where('id', 71)->lockForUpdate()->first();
+            $workers = [$this->startWorker($operation, $payload), $this->startWorker($operation, $payload)];
+            foreach ($workers as $worker) {
+                $this->assertWaitingForLock($worker);
+            }
+            return $workers;
+        });
+
+        $status = array_map($this->finishWorker(...), $workers);
+        sort($status);
+        $this->assertSame($expectedStatus, $status);
+        $this->assertDatabaseCount('accounts', 1);
+        $this->assertDatabaseHas('accounts', ['invoice_id' => 71, 'amount_in' => $posted]);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => $invoiceStatus, 'payment_status' => $invoiceStatus, 'credit' => '3.00']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '17.00']);
+        $this->assertDatabaseCount('credit', 1);
+        $this->assertDatabaseCount('paid_invoice_dispatches', (int) $queued);
+    }
+
+    #[DataProvider('closeOperations')]
+    public function test_close_observes_a_committed_payment_before_modifying_the_invoice(string $operation): void
+    {
+        $worker = DB::transaction(function () use ($operation): Process {
+            DB::table('invoices')->where('id', 71)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+            $worker = $this->startWorker($operation, ['ids' => [71]]);
+            $this->assertWaitingForLock($worker);
+            return $worker;
+        });
+
+        $this->assertSame(400, $this->finishWorker($worker));
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid']);
+        $this->assertDatabaseCount('activity_log', 0);
+    }
+
+    public static function closeOperations(): iterable
+    {
+        yield 'cancel' => ['cancel'];
+        yield 'delete' => ['delete'];
+    }
+
+    public function test_combination_and_gateway_source_payment_cannot_both_commit(): void
+    {
+        DB::table('invoices')->insert([
+            'id' => 72, 'uid' => 7, 'type' => 'product', 'status' => 'Unpaid', 'payment_status' => 'Unpaid',
+            'subtotal' => '5.00', 'total' => '5.00', 'payment' => 'fixture',
+        ]);
+        $gateway = [
+            'invoice_id' => 71, 'amount_in' => '7.00', 'currency' => 'CNY', 'payment' => 'fixture',
+            'trans_id' => 'gateway-combine-race', 'paid_time' => '2026-11-29 10:00:00',
+        ];
+        [$combineWorker, $gatewayWorker] = DB::transaction(function () use ($gateway): array {
+            DB::table('invoices')->where('id', 71)->lockForUpdate()->first();
+            $combineWorker = $this->startWorker('combine', ['ids' => [71, 72]]);
+            $gatewayWorker = $this->startWorker('gateway', $gateway);
+            $this->assertWaitingForLock($combineWorker);
+            $this->assertWaitingForLock($gatewayWorker);
+            return [$combineWorker, $gatewayWorker];
+        });
+
+        $combineResult = $this->finishWorker($combineWorker);
+        $gatewayResult = $this->finishWorker($gatewayWorker);
+        $statuses = [$combineResult, $gatewayResult];
+        sort($statuses);
+        $this->assertSame([200, 400], $statuses);
+        if ($combineResult === 200) {
+            $parent = DB::table('invoices')->where('type', 'combine')->sole();
+            $this->assertSame('15.00', $parent->total);
+            $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'combined_into' => $parent->id]);
+            $this->assertDatabaseHas('invoices', ['id' => 72, 'status' => 'Unpaid', 'combined_into' => $parent->id]);
+            $this->assertDatabaseCount('accounts', 0);
+            $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '20.00']);
+        } else {
+            $this->assertDatabaseMissing('invoices', ['type' => 'combine']);
+            $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'combined_into' => 0]);
+            $this->assertDatabaseHas('accounts', ['invoice_id' => 71, 'amount_in' => '7.00']);
+            $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '17.00']);
+        }
+    }
+
+    public function test_gateway_reference_can_be_booked_to_only_one_invoice(): void
+    {
+        DB::table('invoices')->insert([
+            'id' => 72, 'uid' => 7, 'type' => 'product', 'status' => 'Unpaid', 'payment_status' => 'Unpaid',
+            'subtotal' => '10.00', 'total' => '7.00', 'payment' => 'fixture',
+        ]);
+        $receipt = [
+            'amount_in' => '7.00', 'currency' => 'CNY', 'payment' => 'fixture',
+            'trans_id' => 'fixture-shared-receipt', 'paid_time' => '2026-11-29 10:00:00',
+        ];
+
+        $workers = DB::transaction(function () use ($receipt): array {
+            DB::table('clients')->where('id', 7)->lockForUpdate()->first();
+            $workers = [
+                $this->startWorker('gateway', ['invoice_id' => 71] + $receipt),
+                $this->startWorker('gateway', ['invoice_id' => 72] + $receipt),
+            ];
+            foreach ($workers as $worker) {
+                $this->assertWaitingForLock($worker, 'clients');
+            }
+            return $workers;
+        });
+
+        $statuses = array_map($this->finishWorker(...), $workers);
+        sort($statuses);
+        $this->assertSame([200, 400], $statuses);
+        $this->assertDatabaseCount('accounts', 1);
+        $booked = DB::table('accounts')->sole();
+        $this->assertSame($receipt['trans_id'], $booked->trans_id);
+        $this->assertDatabaseHas('invoices', ['id' => $booked->invoice_id, 'status' => 'Paid', 'payment_status' => 'Paid']);
+        $this->assertSame(1, DB::table('invoices')->where('status', 'Unpaid')->count());
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '17.00']);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 1);
+    }
+
+    private function startWorker(string $operation, array $payload): Process
+    {
+        $input = json_encode(['connection' => $this->connection, 'operation' => $operation, 'payload' => $payload], JSON_THROW_ON_ERROR);
+        $worker = new Process([PHP_BINARY, base_path('tests/Fixtures/admin_invoice_mysql_worker.php')], base_path(), [
+            'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+            'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'SESSION_SERIALIZATION' => 'php',
+            'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'ZJMF_ADMIN_PREFIX' => 'admin',
+            'APP_KEY' => 'base64:'.base64_encode(str_repeat('i', 32)),
+        ], $input."\n", 25);
+
+        $this->workers[] = $worker;
+        $worker->start();
+        return $worker;
+    }
+
+    private function assertWaitingForLock(Process $worker, string $table = 'invoices'): void
+    {
+        $deadline = microtime(true) + 8;
+        $query = $this->mysql->prepare(
+            "SELECT trx_query FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ? AND trx_state = 'LOCK WAIT'"
+        );
+        do {
+            $header = json_decode(explode("\n", $worker->getOutput())[0], true);
+            if (isset($header['thread'])) {
+                $query->execute([$header['thread']]);
+                $statement = $query->fetchColumn();
+                $query->closeCursor();
+                if (is_string($statement)) {
+                    $this->assertStringContainsString('`shd_'.$table.'`', $statement);
+                    return;
+                }
+            }
+            usleep(100_000);
+        } while ($worker->isRunning() && microtime(true) < $deadline);
+
+        $this->fail('Billing worker did not wait for the '.$table.' lock. '.$worker->getErrorOutput().' '.$worker->getOutput());
+    }
+
+    private function finishWorker(Process $worker): int
+    {
+        $this->assertSame(0, $worker->wait(), $worker->getErrorOutput());
+        $result = json_decode(explode("\n", $worker->getOutput())[1], true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(200, $result['http'], json_encode($result));
+        return $result['status'];
+    }
+
+    private function createBillingSchema(): void
+    {
+        $schema = file_get_contents(database_path('legacy/mysql-schema.sql'));
+        foreach (['accounts', 'activity_log', 'admin_log', 'clients', 'configuration', 'credit', 'currencies',
+            'invoice_items', 'invoices', 'option', 'plugin', 'role_user', 'user', 'user_token'] as $table) {
+            $this->assertSame(1, preg_match('/^CREATE TABLE `shd_'.$table.'` \(.*?^\).*?;/ms', $schema, $definition), $table);
+            DB::unprepared($definition[0]);
+        }
+        foreach ([
+            'accounts' => ['refund_credit'], 'activity_log' => ['port', 'type_data_id'], 'credit' => ['aff_refund', 'notes', 'balance'],
+            'invoices' => ['payment_status', 'is_delete', 'use_credit_limit'], 'user' => ['all_sale', 'cat_ownerless'],
+        ] as $table => $columns) {
+            foreach ($columns as $column) {
+                $pattern = '/^ALTER TABLE `shd_'.$table.'`\s+ADD COLUMN `'.$column.'` .*?;\h*\r?$/m';
+                $this->assertSame(1, preg_match($pattern, $schema, $definition), $table.'.'.$column);
+                DB::unprepared($definition[0]);
+            }
+        }
+        foreach ([
+            '000009_create_paid_invoice_dispatches_table', '000011_add_gateway_receipt_currency_to_accounts',
+            '000012_add_combined_into_to_invoices',
+        ] as $migration) {
+            (require database_path('migrations/2026_11_28_'.$migration.'.php'))->up();
+        }
+    }
+}

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\InvoiceCombination;
 
 /**
  * @title 支付
@@ -88,6 +89,9 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 		if (!empty($invoice_data["delete_time"])) {
 			return ["status" => 400, "msg" => "Bill has expired"];
 		}
+        if (app(InvoiceCombination::class)->isReserved($invoice_data)) {
+            return ["status" => 400, "msg" => "Pay the combined invoice instead"];
+        }
 		if ($invoice_data["type"] == "upgrade") {
 			$upgrade = \App\Support\ThinkDbBridge::name("upgrades")->alias("a")->leftJoin("orders b", "a.order_id=b.id")->leftJoin("invoices c", "c.id=b.invoiceid")->where("c.id", $invoiceid)->where("c.uid", $uid)->where("b.uid", $uid)->where("c.uid", $uid)->where("a.days_remaining", 1)->find();
 			if (!empty($upgrade)) {
@@ -124,30 +128,23 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 			$downstream_data = input("post.");
 			$is_downstream = (strpos(($downstream_data["downstream_url"] ?? ""), "https://") === 0 || strpos(($downstream_data["downstream_url"] ?? ""), "http://") === 0) && strlen(($downstream_data["downstream_token"] ?? "")) == 32 && is_numeric(($downstream_data["downstream_id"] ?? null));
 		}
-		$invoice_credit = $invoice_data["credit"];
-		$user_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
-		if ($user_credit <= 0) {
-			return json(["status" => 400, "msg" => "Unable to use balance"]);
-		}
-		$invoic_subtotal = $invoice_data["subtotal"];
-		if ($invoic_subtotal < $user_credit) {
-			$user_credit = $invoic_subtotal;
-		}
-		if ($user_credit < $invoic_subtotal && $use_credit && $this->request->is_api == 1) {
-			$result = ["status" => 400, "msg" => "Insufficient balance: the bill needs {$invoic_subtotal}, current balance {$user_credit}"];
-			if ($is_downstream) {
-				$result["msg"] .= ", After the upstream bill#" . $invoiceid . " is paid, it can be opened";
-			}
-			return json($result);
-		}
-		$surplus = getSurplus($invoiceid);
-		if ($surplus < $user_credit) {
-			$user_credit = $surplus;
-		}
-		$paid_invoice_credit = $user_credit + $invoice_credit + $invoic_subtotal - $invoice_data["total"];
-		$paid_invoice_total = bcsub($invoic_subtotal, $paid_invoice_credit, 2);
-		if ($paid_invoice_total == 0) {
-			$debit = bcsub((string) $paid_invoice_credit, (string) $invoice_credit, 2);
+        $balance = app(InvoiceBalance::class);
+        $wallet = (string) (\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit") ?? 0);
+        if (bccomp($wallet, "0", 2) <= 0) {
+            return json(["status" => 400, "msg" => "The current balance is less than or equal to 0 and cannot be used"]);
+        }
+        $remaining = $balance->unpaidAmount($invoice_data);
+        if (bccomp($wallet, $remaining, 2) < 0 && $this->request->is_api == 1) {
+            $result = ["status" => 400, "msg" => "Insufficient balance: the bill needs {$remaining}, current balance {$wallet}"];
+            if ($is_downstream) {
+                $result["msg"] .= ", After the upstream bill#" . $invoiceid . " is paid, it can be opened";
+            }
+            return json($result);
+        }
+        $debit = bccomp($wallet, $remaining, 2) >= 0 ? $remaining : $wallet;
+        $paid_invoice_credit = bcadd((string) $invoice_data["credit"], $debit, 2);
+        $paid_invoice_total = bcsub((string) $invoice_data["subtotal"], $paid_invoice_credit, 2);
+        if (bccomp($debit, $remaining, 2) === 0) {
 			try {
 				if (!app(InvoiceBalance::class)->pay($invoice_data, (string) $paid_invoice_credit, $debit)) {
 					return json(["status" => 400, "msg" => "Bill has changed. Please refresh and try again"]);
@@ -244,6 +241,13 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 		hook("invoice_paid", ["invoice_id" => $invoiceid]);
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
+            $combination = app(InvoiceCombination::class);
+            $locked = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $uid)
+                ->where("delete_time", 0)->where("is_delete", 0)->whereIn("status", InvoiceBalance::PAYABLE_STATUSES)
+                ->where("payment_status", "<>", "Paid")->lock()->find();
+            if (!$locked || !$combination->canPay($locked)) {
+                throw new \RuntimeException("Invoice is no longer payable");
+            }
 			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update($update_invoice);
 			$IncoiceInfo = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("delete_time", 0)->find();
 			$client_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $IncoiceInfo["uid"])->value("credit");
@@ -279,6 +283,7 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 					throw new \Exception("Insufficient remaining credit");
 				}
 			}
+            $combination->settle($locked, $time);
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();

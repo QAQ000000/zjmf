@@ -6,8 +6,13 @@ namespace App\Http\Controllers\Admin;
  * @title 后台全局数据
  * @description 后台全局数据
  */
-class CommonController extends GetUserController
+class CommonController extends AdminBaseController
 {
+	protected function isAdminBootstrapRequest(): bool
+	{
+		return request()->route()?->getActionMethod() === "common";
+	}
+
 	/**
 	 * @title 后台全局接口
 	 * @description 接口说明:
@@ -57,44 +62,17 @@ class CommonController extends GetUserController
 		$data["sale"] = \App\Support\ThinkDbBridge::name("user")->where([["is_sale", "=", 1], ["sale_is_use", "=", 1]])->field("id,user_nickname")->select()->toArray();
 		$sessionAdminId = session("ADMIN_ID");
 		$auth_id = session("AUTH_IDS_" . $sessionAdminId);
-		$data["rule"] = json_decode($auth_id);
+		$data["rule"] = json_decode((string) $auth_id, true) ?? [];
 		$data["is_aff"] = configuration("affiliate_enabled");
 		$data["per_page_limit"] = configuration("per_page_limit") ?? 50;
 		$data["second_verify_admin"] = configuration("second_verify_admin") ?? 0;
-		$data["second_verify_action_admin"] = explode(",", configuration("second_verify_action_admin"));
+		$data["second_verify_action_admin"] = array_values(array_filter(explode(",", (string) configuration("second_verify_action_admin"))));
 		// 授权检查已禁用：专业版功能全部可见
 		$data["seniorConfig"] = true;
 		$data["pro_support_features"] = getProSupportApps();
-		if ($this->request->isPost()) {
-			$this->refreshNotificationTemplates();
-		}
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 
-	private function refreshNotificationTemplates(): void
-	{
-		$version = configuration("upgrade_send_template_version");
-		if (empty($version)) {
-			$version = microtime(true) - 86400;
-			updateConfiguration("upgrade_send_template_version", $version);
-		}
-		$version_data = date("Ymd", $version);
-		if ($version_data < date("Ymd")) {
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$res = \App\Support\ThinkDbBridge::name("configuration")->where("setting", "upgrade_send_template_version")->where("value", $version)->update(["value" => microtime(true)]);
-				if (is_integer($res) && $res > 0) {
-					upgradeSmsTemplate();
-					upgradeEmilTemplate();
-					\App\Support\ThinkDbBridge::commit();
-				} else {
-					\App\Support\ThinkDbBridge::rollback();
-				}
-			} catch (\Exception $exception) {
-				\App\Support\ThinkDbBridge::rollback();
-			}
-		}
-	}
 	/**
 	 * @title 系统后台消息通知
 	 * @description 接口说明: 后台首页,前端定时调用此接口,info非空时,浏览器声音提醒

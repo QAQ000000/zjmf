@@ -33,7 +33,9 @@ class Cache
     public static function clear(?string $tag = null): bool
     {
         if ($tag === null || $tag === '') {
-            return LaravelCache::flush();
+            cmf_clear_cache();
+
+            return true;
         }
         $cache = LaravelCache::store();
         // ThinkPHP clear($tag) invalidates a tag, never the whole cache store.

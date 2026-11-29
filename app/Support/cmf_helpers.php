@@ -1,7 +1,10 @@
 <?php
 
+use App\Services\Logic\Product;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 if (!function_exists('think_cookie')) {
     function think_cookie(string $name = '', mixed $value = '', mixed $option = null): mixed
@@ -33,10 +36,10 @@ if (!function_exists('cmf_option_table')) {
     function cmf_option_table(): ?string
     {
         try {
-            if (\Illuminate\Support\Facades\Schema::hasTable('options')) {
+            if (Schema::hasTable('options')) {
                 return 'options';
             }
-            if (\Illuminate\Support\Facades\Schema::hasTable('option')) {
+            if (Schema::hasTable('option')) {
                 return 'option';
             }
         } catch (\Throwable) {
@@ -130,7 +133,35 @@ if (!function_exists('cmf_log')) {
 if (!function_exists('cmf_clear_cache')) {
     function cmf_clear_cache(): void
     {
-        Cache::flush();
+        // The default store also holds authentication state and locks.
+        $options = ['site_info', 'cmf_settings', 'admin_settings', 'cdn_settings', 'upload_setting'];
+        if ($table = cmf_option_table()) {
+            $options = array_merge($options, ThinkDbBridge::name($table)->column('option_name'));
+        }
+        foreach (array_unique($options) as $option) {
+            Cache::forget('cmf_options_' . $option);
+        }
+
+        $product = new Product();
+        $product->deleteInfoCache();
+        $product->deleteListCache();
+        if (Schema::hasTable('products')) {
+            DB::table('products')->select('id')->chunkById(500, function ($products) use ($product): void {
+                $product->deleteDetailCache($products->pluck('id')->all());
+            });
+        }
+
+        if (Schema::hasTable('user')) {
+            DB::table('user')->select('id')->chunkById(500, function ($admins): void {
+                foreach ($admins as $admin) {
+                    Cache::forget('admin_menus_' . $admin->id);
+                }
+            });
+        }
+        foreach (['init_hook_plugins', 'init_hook_plugins_system_hook_plugins', 'admin_menus'] as $tag) {
+            \think\facade\Cache::clear($tag);
+            Cache::forget($tag);
+        }
     }
 }
 

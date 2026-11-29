@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Logic\InvoiceBalance;
+use App\Services\Logic\InvoiceCombination;
+use App\Services\Logic\Invoices;
 use App\Services\Logic\Upgrade;
 use App\Support\ThinkDbBridge;
 
@@ -1146,100 +1149,85 @@ class ClientsServicesController extends GetUserController
 	 */
 	public function applyCredit(\think\Request $request)
 	{
-		$param = $request->param();
-		$invoiceid = intval($param["invoiceid"]);
-		$uid = $param["uid"];
-		$use_credit = true;
-		$check_res = $this->checkInvoice($uid, $invoiceid);
-		if ($check_res["status"] == 200) {
-			$invoice_data = $check_res["data"];
-		} else {
-			return jsons($check_res);
+		$params = $request->param();
+		$invoiceId = (int) ($params["invoiceid"] ?? 0);
+		$uid = (int) ($params["uid"] ?? 0);
+		if ($invoiceId < 1 || $uid < 1) {
+			return jsons(["status" => "406", "msg" => "未找到支付项目"]);
 		}
-		if (!$use_credit) {
-			$invoice_data = ["credit" => 0, "total" => $invoice_data["subtotal"]];
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update($invoice_data);
-			return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["invoiceid" => $invoiceid]]);
-		}
-		$invoice_credit = $invoice_data["credit"];
-		$user_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
-		if ($user_credit <= 0) {
-			return jsons(["status" => 400, "msg" => "当前余额小于等于0,不可使用余额"]);
-		}
-		$invoic_subtotal = $invoice_data["subtotal"];
-		if ($invoic_subtotal < $user_credit) {
-			$user_credit = $invoic_subtotal;
-		}
-		$surplus = getSurplus($invoiceid);
-		if ($surplus < $user_credit) {
-			$user_credit = $surplus;
-		}
-		$paid_invoice_credit = $user_credit + $invoice_credit + $invoic_subtotal - $invoice_data["total"];
-		$paid_invoice_total = bcsub($invoic_subtotal, $paid_invoice_credit, 2);
-		$time = time();
-		$insert_credit = ["uid" => $uid, "create_time" => $time, "description" => "Credit Applied to Invoice #" . $invoiceid, "amount" => $user_credit, "relid" => $invoiceid];
-		if ($paid_invoice_total == 0) {
-			$update_invoice = ["paid_time" => $time, "credit" => $paid_invoice_credit, "total" => $paid_invoice_total, "status" => "Paid"];
-			hook("invoice_paid", ["invoice_id" => $invoiceid]);
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update($update_invoice);
-				$virtual_credit = $user_credit + $invoice_data["subtotal"] - $invoice_data["total"] - $invoice_credit;
-				if ($virtual_credit > 0) {
-					$virtual = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->where("credit", ">=", $virtual_credit)->setDec("credit", $virtual_credit);
-					if (empty($virtual)) {
-						active_log(sprintf($this->lang["Order_admin_clients_updatecredit_fail"], $uid), $uid);
-						throw new \Exception("余额不足");
-					}
-					credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $invoiceid, "amount" => $user_credit, "relid" => $invoiceid]);
+
+		$invoices = new Invoices();
+		$invoices->is_admin = true;
+		$balance = app(InvoiceBalance::class);
+		try {
+			$result = ThinkDbBridge::transaction(function () use ($invoiceId, $uid, $params, $balance, $invoices): array {
+				$invoice = ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("uid", $uid)->lock()->find();
+				if (!$invoice) {
+					return ["status" => "406", "msg" => "账单未找到"];
 				}
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsons(["status" => 400, "msg" => "支付失败:" . $e->getMessage()]);
-			}
-			$invoice_logic = new \app\common\logic\Invoices();
-			$invoice_logic->is_admin = true;
-			$invoice_logic->processPaidInvoice($invoiceid);
-			$result["status"] = 1001;
-			$result["msg"] = "支付完成";
-			$result["data"]["hostid"] = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
-			if ((strpos($param["downstream_url"], "https://") === 0 || strpos($param["downstream_url"], "http://") === 0) && strlen($param["downstream_token"]) == 32 && is_numeric($param["downstream_id"])) {
-				$stream_info = \App\Support\ThinkDbBridge::name("host")->where("id", \intval($result["data"]["hostid"][0]))->value("stream_info");
-				$stream_info = json_decode($stream_info, true) ?: [];
-				$stream_info["downstream_url"] = $param["downstream_url"];
-				$stream_info["downstream_token"] = $param["downstream_token"];
-				$stream_info["downstream_id"] = $param["downstream_id"];
-				\App\Support\ThinkDbBridge::name("host")->where("id", \intval($result["data"]["hostid"][0]))->update(["stream_info" => json_encode($stream_info)]);
-			}
+				if (!empty($invoice["delete_time"]) || !empty($invoice["is_delete"])) {
+					return ["status" => "406", "msg" => "账单已过期"];
+				}
+				if ($invoice["status"] === "Paid" || ($invoice["payment_status"] ?? "") === "Paid") {
+					return ["status" => "406", "msg" => "账单已支付"];
+				}
+				if (!in_array($invoice["status"], InvoiceBalance::PAYABLE_STATUSES, true)
+					|| $invoice["type"] === "combine" || app(InvoiceCombination::class)->isReserved($invoice)) {
+					return ["status" => 400, "msg" => "账单不可独立支付"];
+				}
+				$client = ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
+				if (!$client || !$this->mayWriteInvoiceForClient($client)) {
+					return ["status" => "406", "msg" => "账单未找到"];
+				}
+				$wallet = (string) $client["credit"];
+				if (bccomp($wallet, "0", 2) <= 0) {
+					return ["status" => 400, "msg" => "当前余额小于等于0,不可使用余额"];
+				}
+
+				$due = $balance->unpaidAmount($invoice);
+				if (bccomp($wallet, $due, 2) < 0) {
+					if ((int) ($params["enough"] ?? 0) === 1) {
+						return ["status" => 400, "msg" => "余额不足"];
+					}
+					$selectedTotal = bcsub(bcsub((string) $invoice["subtotal"], (string) $invoice["credit"], 2), $wallet, 2);
+					if (!$balance->select($invoice, $selectedTotal)) {
+						throw new \RuntimeException("账单状态已变化，请刷新后重试");
+					}
+					return ["status" => 200, "msg" => "使用余额成功", "data" => ["invoiceid" => $invoiceId]];
+				}
+
+				if (!$balance->pay($invoice, bcadd((string) $invoice["credit"], $due, 2), $due, $invoices)) {
+					throw new \RuntimeException("账单状态已变化，请刷新后重试");
+				}
+				return ["status" => 1001, "msg" => "支付完成"];
+			});
+		} catch (\Throwable $e) {
+			report($e);
+			return jsons(["status" => 400, "msg" => "支付失败"]);
+		}
+		if ($result["status"] !== 1001) {
 			return jsons($result);
-		} else {
-			if (intval($param["enough"]) == 1) {
-				return jsons(["status" => 400, "msg" => "余额不足"]);
-			}
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update(["total" => $paid_invoice_total]);
-			return jsons(["status" => 200, "msg" => "使用余额成功", "data" => ["invoiceid" => $invoiceid]]);
 		}
-	}
-	/**
-	 * 检查账单id，是否存在，未支付，并且未过期
-	 */
-	private function checkInvoice($uid, $invoiceid)
-	{
-		if (empty($invoiceid)) {
-			return ["status" => "406", "msg" => "未找到支付项目"];
+
+		hook("invoice_paid", ["invoice_id" => $invoiceId]);
+		$invoices->processPaidInvoice($invoiceId);
+		$hostIds = ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("type", "host")
+			->where("delete_time", 0)->column("rel_id");
+		$result["data"]["hostid"] = $hostIds;
+
+		$url = (string) ($params["downstream_url"] ?? "");
+		$token = (string) ($params["downstream_token"] ?? "");
+		$remoteId = $params["downstream_id"] ?? null;
+		if ($hostIds && (str_starts_with($url, "https://") || str_starts_with($url, "http://"))
+			&& strlen($token) === 32 && is_numeric($remoteId)) {
+			$host = ThinkDbBridge::name("host")->where("id", (int) $hostIds[0])->where("uid", $uid);
+			$stream = json_decode((string) $host->value("stream_info"), true) ?: [];
+			$stream["downstream_url"] = $url;
+			$stream["downstream_token"] = $token;
+			$stream["downstream_id"] = $remoteId;
+			$host->update(["stream_info" => json_encode($stream)]);
 		}
-		$invoice_data = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $uid)->find();
-		if (empty($invoice_data)) {
-			return ["status" => "406", "msg" => "账单未找到"];
-		}
-		if ($invoice_data["status"] == "Paid" || $invoice_data["total"] == 0) {
-			return ["status" => "406", "msg" => "账单已支付"];
-		}
-		if (!empty($invoice_data["delete_time"])) {
-			return ["status" => "406", "msg" => "账单已过期"];
-		}
-		return ["status" => 200, "data" => $invoice_data];
+		return jsons($result);
 	}
 	/**
 	 * @title 暂停产品页面

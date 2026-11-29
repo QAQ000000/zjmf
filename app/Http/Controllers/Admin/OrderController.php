@@ -982,6 +982,11 @@ class OrderController extends GetUserController
 					->whereNotIn("id", $ids)->where("delete_time", 0)->find()) {
 					throw new \DomainException("关联账单包含其他订单，请同时选择这些订单");
 				}
+                foreach ($invoices as $invoice) {
+                    if (app(\App\Services\Logic\InvoiceCombination::class)->isReserved($invoice)) {
+                        throw new \DomainException("订单账单正在合并结算，请先处理合并账单");
+                    }
+                }
 				$owners = array_column($invoices, "uid", "id");
 				foreach ($orders as $order) {
 					if (isset($owners[$order["invoiceid"]]) && (int) $owners[$order["invoiceid"]] !== (int) $order["uid"]) {

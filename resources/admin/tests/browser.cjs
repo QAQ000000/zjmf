@@ -150,11 +150,12 @@ async function startSite(root, frozen) {
                 response.writeHead(200, {'Content-Type': 'image/png'}).end(pixel);
                 return;
             }
-            if (request.method === 'GET' && ['plugins', 'pl_index/addons'].includes(relative)) {
+            const actualCommon = !frozen && relative === 'common' && flowLabel === 'restricted';
+            if (request.method === 'GET' && (['plugins', 'pl_index/addons'].includes(relative) || actualCommon)) {
                 const php = process.env.ZJMF_FRONTEND_PHP ?? 'php';
                 const {stdout} = await runPhp(php, [
                     path.join(__dirname, 'laravel-plugin-fixture.php'), laravelFixture,
-                    url.pathname + url.search, flow.authenticated ? 'admin' : 'anonymous', root,
+                    url.pathname + url.search, actualCommon ? 'restricted' : (flow.authenticated ? 'admin' : 'anonymous'), root,
                 ], {timeout: 10000});
                 const result = JSON.parse(stdout);
                 response.writeHead(result.status, {'Content-Type': result.type}).end(result.body);

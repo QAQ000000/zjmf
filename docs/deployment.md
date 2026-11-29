@@ -41,6 +41,8 @@ cd /www/wwwroot/mf/zjmf-laravel13
 
 JWT 签发与验签均读取 `ZJMF_JWT_KEY`。切换签名密钥后，客户端需重新登录。沿用原密钥时，升级前签发的旧令牌在主账号改密前也需重新登录。
 
+后台“清除缓存”只清理可重建的站点选项、商品数据、菜单和插件发现缓存。同一 Redis 连接上的会话、客户端令牌、业务锁和队列任务都会保留。应用升级可沿用现有 Redis 连接和缓存前缀。
+
 启用后台资源池前，在 `.env` 设置 `ZJMF_RESOURCE_POOL_URL` 为供应商正式 HTTPS 地址，再保存资源池账号并执行连接测试。旧账号也需重新保存，使数据库端点与当前配置一致。
 
 ## 3. Nginx 配置
@@ -110,11 +112,14 @@ chmod -R 775 storage bootstrap/cache
     /usr/sbin/runuser -u www -- /www/server/php/84/bin/php /www/wwwroot/mf/zjmf-laravel13/artisan zjmf:apply-legacy-login-updates
     ```
 
+  - 后台 `/common` 只读取初始化数据。需要补齐旧版邮件和短信通知模板时，以 Web 用户运行 `php artisan zjmf:refresh-notification-templates`。该命令可重复执行，已配置的短信插件可能提交新模板审核。升级后先执行 `000010_link_certification_attempts_to_invoices`，再开放 OpenAPI 实名提交，以原子登记认证记录和对应账单。
   - 后续常规升级通过 **Git 发布代码 + `composer install --no-dev --optimize-autoloader` + `php artisan migrate --force` + `php artisan queue:restart`** 完成。
+  - 收款回调启用前执行 `000011_add_gateway_receipt_currency_to_accounts`。新流水保留网关原币、实收及入账汇率。账务金额继续使用客户币种。固定人民币结算的内置网关按后台配置汇率生成付款金额，首次收到回执也按当时的配置汇率核账。变更汇率前核对在途付款。
   - 默认数据库会话表由迁移 `000008_create_sessions_table` 创建。默认前缀下实际表名为 `shd_sessions`，已有同名表及其数据会保留。启用独立的 `SESSION_CONNECTION` 或自定义 `SESSION_TABLE` 时，需在对应连接确认会话表已就位。
-  - 同一次发布切换 PHP 代码和后台前端入口。后台会话写请求、客户端网页登录和表单提交使用同源 URL 与 Laravel CSRF 令牌。后台 `config.js` 如设置 `window.global`，应指向同源 API；在反向代理终止 TLS 的部署中，确认 PHP 能识别浏览器使用的外部协议与主机名。将 `/browser-csrf.js` 作为普通静态资源提供给旧主题与插件页面。
+  - 同一次发布切换 PHP 代码和后台前端入口。后台会话写请求、客户端网页登录和表单提交使用同源 URL 与 Laravel CSRF 令牌。后台 `config.js` 如设置 `window.global`，应指向同源 API；TLS 由反向代理终止时，将直接代理的 IP 或 CIDR 填入 `ZJMF_TRUSTED_PROXIES`（逗号分隔），由代理覆盖 `X-Forwarded-Proto`、`X-Forwarded-Host`、`X-Forwarded-Port` 和 `X-Forwarded-For`。更新后重建已有的配置缓存。将 `/browser-csrf.js` 作为普通静态资源提供给旧主题与插件页面。
   - 调用后台接口的集成需改用对应的 POST 或 DELETE，并随请求提交会话令牌。OpenAPI 和 v1 API 通过 `Authorization` 认证。旧上游对接仍可在原登录入口获取凭据，并用显式 JWT 请求客户端接口。自定义网关如果使用第三方 POST 回调，应核查签名与业务回执，再按完整回调路径配置 CSRF 豁免。
   - 分销佣金升级需要先执行增量迁移，再开放后台退款和分销入口。新确认的账单会记录入账时的推广员。原有已确认账单没有该记录，首次处理退款时沿用付款客户当前的推荐关系。新版不会回算已经确认的历史佣金。
+  - 迁移 `000012_add_combined_into_to_invoices` 为新的合并单锁定子单。上线前核对历史待付合并单和已收流水。新支付会复核子单当前净欠款，金额不符的旧合并单须先对账，再通过取消及重建方式更新。续费子单被合并期间，到期销毁延后，正常到期暂停仍可执行。合并单完成支付或解除后，定时任务按最新账单状态处理。
   - 实例上游绑定迁移按执行时的商品配置为已有主机回填快照。请在恢复商品换绑、开通和续费队列前执行迁移。若商品在迁移前已换绑，需先核对老实例的实际供应商与当前配置。
 
 - **旧库单引号默认值修复**由 `zjmf:repair-legacy-fields` 执行。需要修复时，先在使用相同表前缀的 MySQL 数据库副本执行并核对结果。命令只处理当前连接、应用表前缀和默认值恰为一个单引号的列，保留列类型、空值属性、排序规则与注释。日志表仅修复列默认值，其余匹配列同时清理值恰为一个单引号的数据。管理员登录不再运行此维护操作。
