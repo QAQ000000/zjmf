@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\LogListSort;
+
 /**
  * @title 短信模块及模板配置
  * @description 接口说明:短信模块及模板配置
@@ -101,12 +103,11 @@ class ConfigMessageController extends AdminBaseController
 		$data = $this->request->param();
 		$page = isset($data["page"]) && !empty($data["page"]) ? intval($data["page"]) : 1;
 		$limit = isset($data["limit"]) && !empty($data["limit"]) ? intval($data["limit"]) : config("limit");
-		$order = isset($data["order"]) && !empty($data["order"]) ? strtolower(trim($data["order"])) : "id";
-		$allowed_order = ["id", "template_id", "type", "title", "content", "status"];
-		if (!in_array($order, $allowed_order)) {
+		$sort = LogListSort::resolveAdminList($data, ["id", "template_id", "type" => "range_type", "range_type", "title", "content", "status"], "id", "asc");
+		if ($sort === null) {
 			return jsonrule(["status" => 400, "msg" => lang("OERDER_FIELD_ERROR")]);
 		}
-		$order_method = isset($data["order_method"]) && !empty($data["order_method"]) ? strtolower(trim($data["order_method"])) : "asc";
+		[$order, $order_method] = $sort;
 		$sms_operator = \App\Support\ThinkDbBridge::name("configuration")->where("setting", "sms_operator")->value("value");
 		$smsoperator = isset($data["sms_operator"]) && !empty($data["sms_operator"]) ? strtolower(trim($data["sms_operator"])) : $sms_operator;
 		$count = \App\Support\ThinkDbBridge::name("message_template")->where("sms_operator", $smsoperator)->where(function (\think\db\Query $query) use($data) {
@@ -128,7 +129,7 @@ class ConfigMessageController extends AdminBaseController
 				$keyword = strtolower(trim($data["title"]));
 				$query->where("title", "like", "%{$keyword}%");
 			}
-		})->limit($limit * ($page - 1), $limit)->order($order . " " . $order_method)->select();
+		})->limit($limit * ($page - 1), $limit)->order($order, $order_method)->select();
 		$templatesfilter = [];
 		foreach ($templates as $key => $template) {
 			$templatesfilter[$key] = array_map(function ($v) {

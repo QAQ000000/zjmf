@@ -21,6 +21,11 @@ class ThinkUploadedFile
         $this->file = $file;
     }
 
+    public function getUploadedFile(): UploadedFile
+    {
+        return $this->file;
+    }
+
     public function validate(array $rules = []): static
     {
         $this->rules = $rules;
@@ -35,34 +40,28 @@ class ThinkUploadedFile
 
     public function move(string $path, string|bool $savename = true, bool $replace = true): static|false
     {
+        $this->error = '';
         if (!$this->file->isValid()) {
             $this->error = $this->file->getErrorMessage();
             return false;
         }
 
-        if (!empty($this->rules['size']) && $this->file->getSize() > (int) $this->rules['size']) {
-            $this->error = '上传文件大小不符';
+        $originalName = $this->file->getClientOriginalName();
+        if (self::hasDangerousFilename($originalName)) {
+            $this->error = '上传文件后缀不允许';
             return false;
         }
 
-        $ext = strtolower($this->file->getClientOriginalExtension() ?: $this->file->guessExtension() ?: '');
-        if (!empty($this->rules['ext'])) {
-            $allowed = is_array($this->rules['ext'])
-                ? array_map('strtolower', $this->rules['ext'])
-                : array_map('trim', explode(',', strtolower((string) $this->rules['ext'])));
-            if (!in_array($ext, $allowed, true)) {
-                $this->error = '上传文件后缀不允许';
-                return false;
-            }
+        $clientExtension = strtolower($this->file->getClientOriginalExtension());
+        $extension = $clientExtension ?: ($this->file->guessExtension() ?? '');
+        if (!$this->passesRules($clientExtension, $extension)) {
+            return false;
         }
 
-        if (!is_dir($path)) {
-            mkdir($path, 0755, true);
-        }
-
+        $subDirectory = '';
         // TP5 only applies the naming rule when no explicit save name is supplied.
         if ($savename === false || $savename === '') {
-            $targetName = $this->file->getClientOriginalName();
+            $targetName = $originalName;
         } elseif (is_string($savename)) {
             $targetName = $savename;
         } elseif (is_callable($this->namingRule)) {
@@ -70,25 +69,84 @@ class ThinkUploadedFile
                 ? (string) ($this->namingRule)()
                 : (string) ($this->namingRule)($this->file);
         } else {
-            $dateDir = date('Ymd');
-            $subDir = rtrim($path, '/\\') . DIRECTORY_SEPARATOR . $dateDir;
-            if (!is_dir($subDir)) {
-                mkdir($subDir, 0755, true);
-            }
-            $fileName = md5(uniqid('', true)) . ($ext !== '' ? '.' . $ext : '');
-            $this->file->move($subDir, $fileName);
-            $this->saveName = $dateDir . '/' . $fileName;
-            $this->filename = $fileName;
-            return $this;
+            $subDirectory = date('Ymd') . '/';
+            $targetName = md5(uniqid('', true));
         }
 
-        if ($ext !== '' && !str_contains($targetName, '.')) {
-            $targetName .= '.' . $ext;
+        if ($extension !== '' && !str_contains($targetName, '.')) {
+            $targetName .= '.' . $extension;
         }
-        $this->file->move($path, $targetName);
-        $this->saveName = $targetName;
+        if (self::hasDangerousFilename($targetName)) {
+            $this->error = '上传文件后缀不允许';
+            return false;
+        }
+        $directory = $subDirectory !== '' ? rtrim($path, '/\\') . DIRECTORY_SEPARATOR . $subDirectory : $path;
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        $this->file->move($directory, $targetName);
+        $this->saveName = $subDirectory . $targetName;
         $this->filename = basename($targetName);
         return $this;
+    }
+
+    public static function hasDangerousFilename(string $filename): bool
+    {
+        $basename = rtrim(basename(str_replace('\\', '/', $filename)));
+
+        return preg_match('/\.(?:php\d*|phps|pht|phtml|phar|cgi|fcgi|pl|asp|aspx|jsp|jspx|shtml|htaccess|user\.ini)(?=\.|$)/i', $basename) === 1;
+    }
+
+    private function passesRules(string $clientExtension, string $extension): bool
+    {
+        $fileType = [];
+        if (array_key_exists('file_types', $this->rules)) {
+            $fileType = $this->matchFileType($clientExtension);
+            if ($fileType === null) {
+                $this->error = '上传文件后缀不允许';
+                return false;
+            }
+        }
+
+        $allowedExtensions = $this->rules['ext'] ?? $this->rules['fileExt'] ?? [];
+        if ($allowedExtensions && !in_array($extension, self::ruleValues($allowedExtensions), true)) {
+            $this->error = '上传文件后缀不允许';
+            return false;
+        }
+
+        $maxBytes = (int) ($this->rules['size'] ?? $this->rules['fileSize'] ?? 0);
+        $fileTypeMaxBytes = (int) ($fileType['upload_max_filesize'] ?? 0) * 1024;
+        $size = $this->file->getSize();
+        if (($maxBytes > 0 && $size > $maxBytes) || ($fileTypeMaxBytes > 0 && $size > $fileTypeMaxBytes)) {
+            $this->error = '上传文件大小不符';
+            return false;
+        }
+
+        $mimeTypes = $this->rules['type'] ?? $this->rules['mime'] ?? $this->rules['fileMime'] ?? [];
+        if ($mimeTypes && !in_array((string) $this->file->getMimeType(), self::ruleValues($mimeTypes), true)) {
+            $this->error = '上传文件类型不允许';
+            return false;
+        }
+
+        return true;
+    }
+
+    private function matchFileType(string $extension): ?array
+    {
+        foreach ((array) $this->rules['file_types'] as $rules) {
+            if (is_array($rules) && in_array($extension, self::ruleValues($rules['extensions'] ?? []), true)) {
+                return $rules;
+            }
+        }
+
+        return null;
+    }
+
+    private static function ruleValues($values): array
+    {
+        $values = is_array($values) ? $values : explode(',', (string) $values);
+
+        return array_map(static fn (string $value) => strtolower(trim($value)), array_filter($values, 'is_string'));
     }
 
     public function getSaveName(): string

@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+
 /**
  * @title 应用商店
  * @description 接口说明: 应用商店
@@ -20,11 +23,10 @@ class AppStoreController extends BaseController
 	 */
 	public function setToken()
 	{
-		if (cache("?market_token")) {
-			$token = cache("market_token");
-		} else {
-			$token = randStr(12);
-			cache("market_token", $token, 300);
+		$token = Cache::get("market_token");
+		if (!is_string($token) || $token === "") {
+			$token = Str::random(12);
+			Cache::put("market_token", $token, 300);
 		}
 		$result = ["status" => 200, "market_url" => $this->market_url . "/market/index?from=" . request()->domain() . "/" . adminAddress() . "&token=" . $token . "&time=" . time()];
 		return jsonrule($result);
@@ -42,7 +44,8 @@ class AppStoreController extends BaseController
 	public function checkToken()
 	{
 		$token = input("get.token", "");
-		if ($token == cache("market_token")) {
+		$expected = Cache::get("market_token");
+		if (is_string($token) && $token !== "" && is_string($expected) && $expected !== "" && hash_equals($expected, $token)) {
 			$result = ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "license" => configuration("system_license")];
 		} else {
 			$result = ["status" => 400, "msg" => lang("ERROR MESSAGE")];
@@ -155,7 +158,7 @@ class AppStoreController extends BaseController
 	 */
 	private function marketRequest($app = "", $data = [], $timeout = 30, $method = "POST")
 	{
-		if (!cache("?market_jwt")) {
+		if (!Cache::has("market_jwt")) {
 			return ["status" => 400, "msg" => "未登录应用商店无法操作"];
 		}
 		$data["request_time"] = time();
@@ -169,20 +172,20 @@ class AppStoreController extends BaseController
 				$res = commonCurl($this->market_url . "/market/login_pass_email", ["email" => $username, "password" => $password, "license" => configuration("system_license"), "request_time" => time()]);
 			}
 			if ($res["status"] == 200) {
-				cache("market_username", $username, 604800);
-				cache("market_password", $password, 604800);
-				cache("market_hostid", $res["hostid"], 604800);
-				cache("market_jwt", $res["jwt"], 604800);
-				cache("market_uname", $res["username"], 604800);
+				Cache::put("market_username", $username, 604800);
+				Cache::put("market_password", $password, 604800);
+				Cache::put("market_hostid", $res["hostid"], 604800);
+				Cache::put("market_jwt", $res["jwt"], 604800);
+				Cache::put("market_uname", $res["username"], 604800);
 				unset($res["jwt"]);
 				unset($res["hostid"]);
 				$result = commonCurl($this->market_url . "/" . $app, $data, $timeout, $method, ["Authorization: JWT " . cache("market_jwt")]);
 			} else {
-				cache("market_username", null);
-				cache("market_password", null);
-				cache("market_hostid", null);
-				cache("market_jwt", null);
-				cache("market_uname", null);
+				Cache::forget("market_username");
+				Cache::forget("market_password");
+				Cache::forget("market_hostid");
+				Cache::forget("market_jwt");
+				Cache::forget("market_uname");
 				return ["status" => 400, "msg" => "未登录应用商店无法操作"];
 			}
 		}

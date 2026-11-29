@@ -522,7 +522,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$data["hid"] = $hid;
 			$data["configoptions"] = $configoptions;
 			if (!empty($configoptions) && is_array($configoptions)) {
-				cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
+				\think\facade\Cache::set("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 				$promo_code = $data["promo_code"] ?: "";
 				$uid = request()->uid;
 				$currencyid = priorityCurrency($uid);
@@ -673,7 +673,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			if (cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
 				return json(["status" => 400, "msg" => "Requests are too frequent"]);
 			}
-			cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade config", 20);
+			\think\facade\Cache::set(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade config", 20);
 			$productid = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("productid");
 			$configoption_res = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->select()->toArray();
 			$configoption = [];
@@ -822,7 +822,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$data["hid"] = $hid;
 			$data["pid"] = $new_pid;
 			$data["billingcycle"] = $billingcycle;
-			cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
+			\think\facade\Cache::set("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			$promo_code = $param["promo_code"] ?: "";
 			$re = $upgrade_logic->upgradeProductCommon($hid, $new_pid, $billingcycle, "", $promo_code);
 			$return = $re["data"];
@@ -868,7 +868,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "Promo code is invalid"]);
 			}
 			$data["promo_code"] = $promo_code;
-			cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
+			\think\facade\Cache::set("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			return json(["status" => 200, "msg" => "Promo code applied successfully"]);
 		} catch (\Throwable $e) {
 			return json(["status" => 400, "msg" => $e->getMessage()]);
@@ -897,7 +897,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			}
 			\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->where("uid", intval(request()->uid))->update(["promoid" => 0]);
 			$data["promo_code"] = "";
-			cache("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
+			\think\facade\Cache::set("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			return json(["status" => 200, "msg" => "Successfully removed promo code"]);
 		} catch (\Throwable $e) {
 			return json(["status" => 400, "msg" => $e->getMessage()]);
@@ -927,7 +927,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 		if (cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
 			return json(["status" => 400, "msg" => "Requests are too frequent"]);
 		}
-		cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade", 20);
+		\think\facade\Cache::set(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade", 20);
 		$newpid = $data["pid"];
 		$billingcycle = $data["billingcycle"];
 		$promocode = $data["promo_code"] ?: "";

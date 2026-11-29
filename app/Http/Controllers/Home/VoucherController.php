@@ -615,7 +615,7 @@ class VoucherController extends CommonController
 				return jsons(["status" => 200, "msg" => "请求成功"]);
 			}
 			if (!cache("voucher_address_post_" . $uid)) {
-				cache("voucher_address_post_" . $uid, $repeat, 10);
+				\think\facade\Cache::set("voucher_address_post_" . $uid, $repeat, 10);
 			}
 		}
 		$validate = new \app\home\validate\VoucherValidate();

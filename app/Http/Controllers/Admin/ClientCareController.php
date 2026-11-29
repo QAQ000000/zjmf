@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\LogListSort;
+
 /**
  * @title 客户关怀模块
  * @description 接口说明: 客户关怀模块
@@ -61,12 +63,15 @@ class ClientCareController extends AdminBaseController
 		$data = $this->request->param();
 		$page = isset($data["page"]) && !empty($data["page"]) ? intval($data["page"]) : 1;
 		$limit = isset($data["limit"]) && !empty($data["limit"]) ? intval($data["page"]) : config("app.page_size");
-		$order = isset($data["order"]) && !empty($data["order"]) ? trim($data["order"]) : "care_id";
-		$orderfield = ["care_id", "name", "trigger", "time", "method", "email_template", "message_template", "range_type", "status", "create_time", "update_time"];
-		if (!in_array($order, $orderfield)) {
+		$sort = LogListSort::resolveAdminList($data, [
+			"care_id" => "cc.id", "name" => "cc.name", "trigger" => "cc.trigger", "time" => "cc.time", "method" => "cc.method",
+			"email_template" => "et.name", "message_template" => "mt.title", "range_type" => "cc.range_type",
+			"status" => "cc.status", "create_time" => "cc.create_time", "update_time" => "cc.update_time",
+		], "care_id", "desc");
+		if ($sort === null) {
 			return jsonrule(["status" => 400, "msg" => lang("OERDER_FIELD_ERROR")]);
 		}
-		$ordermethod = isset($data["order_method"]) && !empty($data["order_method"]) ? strtoupper(trim($data["order_method"])) : "DESC";
+		[$order, $ordermethod] = $sort;
 		$total = \App\Support\ThinkDbBridge::name("client_care")->count("id");
 		$results = \App\Support\ThinkDbBridge::name("client_care")->alias("cc")->field("cc.id as care_id,cc.name,cc.trigger,cc.time,cc.method,et.name as email_template,mt.title as message_template,cc.range_type
             ,cc.status,cc.create_time,cc.update_time")->leftJoin("email_templates et", "et.id = cc.email_template_id")->leftJoin("message_template mt", "mt.id = cc.message_template_id")->where(function (\think\db\Query $query) use($data) {
@@ -78,7 +83,7 @@ class ClientCareController extends AdminBaseController
 				$trigger = trim($data["trigger"]);
 				$query->where("trigger", "like", "%{$trigger}%");
 			}
-		})->limit($limit * ($page - 1), $limit)->order($order . " " . $ordermethod)->select();
+		})->limit($limit * ($page - 1), $limit)->order($order, $ordermethod)->select();
 		$resultsfilter = [];
 		foreach ($results as $k => $result) {
 			$result = array_map(function ($v) {

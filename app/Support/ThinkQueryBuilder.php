@@ -7,6 +7,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * ThinkPHP 5.1 Query Builder compatibility wrapper around Laravel's Query\Builder.
@@ -252,22 +253,8 @@ class ThinkQueryBuilder
         }
 
         if (is_array($field)) {
-            foreach ($field as $k => $v) {
-                if (is_int($k) && is_array($v)) {
-                    // [['col', '=', 1], ['col2', 'in', [1,2]]]
-                    $col = $v[0] ?? null;
-                    $operator = $v[1] ?? '=';
-                    $val = $v[2] ?? null;
-                    if ($col !== null) {
-                        $this->applyWhere($col, $operator, $val);
-                    }
-                } elseif (is_string($k)) {
-                    if (is_array($v) && isset($v[0])) {
-                        $this->applyWhere($k, $v[0], $v[1] ?? null);
-                    } else {
-                        $this->applyWhere($k, '=', $v);
-                    }
-                }
+            foreach ($this->normalizeWhereConditions($field) as [$column, $operator, $value]) {
+                $this->applyWhere($column, $operator, $value);
             }
             return $this;
         }
@@ -328,18 +315,11 @@ class ThinkQueryBuilder
         }
 
         if (is_array($field)) {
-            $this->query->orWhere(function (Builder $sub) use ($field) {
+            $conditions = $this->normalizeWhereConditions($field);
+            $this->query->orWhere(function (Builder $sub) use ($conditions) {
                 $wrapper = new static($this->table, $sub);
-                foreach ($field as $key => $value) {
-                    if (is_int($key) && is_array($value)) {
-                        $wrapper->whereOr($value[0], $value[1] ?? '=', $value[2] ?? null);
-                    } elseif (is_string($key)) {
-                        if (is_array($value) && isset($value[0])) {
-                            $wrapper->applyWhere($key, (string) $value[0], $value[1] ?? null, 'or');
-                        } else {
-                            $wrapper->applyWhere($key, '=', $value, 'or');
-                        }
-                    }
+                foreach ($conditions as [$column, $operator, $value]) {
+                    $wrapper->applyWhere($column, $operator, $value, 'or');
                 }
             });
             return $this;
@@ -354,6 +334,36 @@ class ThinkQueryBuilder
         }
 
         return $this;
+    }
+
+    private function normalizeWhereConditions(array $conditions): array
+    {
+        $normalized = [];
+        foreach ($conditions as $key => $value) {
+            if (is_int($key)) {
+                if (!is_array($value) || !array_is_list($value) || count($value) < 2 || count($value) > 3) {
+                    throw new InvalidArgumentException('Expected a column and operator in each WHERE tuple.');
+                }
+                [$column, $operator] = $value;
+                $value = $value[2] ?? null;
+            } else {
+                $column = $key;
+                $operator = '=';
+                if (is_array($value)) {
+                    if (!array_is_list($value) || $value === [] || count($value) > 2) {
+                        throw new InvalidArgumentException('Expected an operator and optional value in the WHERE condition.');
+                    }
+                    $operator = $value[0];
+                    $value = $value[1] ?? null;
+                }
+            }
+            if (!is_string($column) || trim($column) === '' || !is_string($operator)) {
+                throw new InvalidArgumentException('Invalid WHERE column or operator.');
+            }
+            $normalized[] = [$column, $operator, $value];
+        }
+
+        return $normalized;
     }
 
     protected function applyWhere(string $col, string $op, mixed $val, string $boolean = 'and'): void
@@ -619,37 +629,34 @@ class ThinkQueryBuilder
     public function order(string|array|null $field, ?string $order = null): static
     {
         // 旧版 ThinkPHP 允许 order(null) / order('')，视为不排序而非报错
-        if ($field === null || $field === '' || (is_array($field) && $field === [])) {
+        if ($field === null || $field === '') {
             return $this;
         }
 
         if (is_array($field)) {
             foreach ($field as $col => $dir) {
-                if (is_int($col)) {
-                    $this->order((string) $dir);
-                } else {
-                    $this->query->orderBy($this->wrapCol($col), strtolower((string) $dir) === 'desc' ? 'desc' : 'asc');
+                if (is_string($dir)) {
+                    if (is_int($col)) {
+                        $this->order($dir);
+                    } else {
+                        $this->order($col, $dir);
+                    }
                 }
             }
             return $this;
         }
 
-        if ($order !== null) {
-            $this->query->orderBy($this->wrapCol($field), strtolower($order) === 'desc' ? 'desc' : 'asc');
-            return $this;
-        }
-
-        foreach (explode(',', $field) as $segment) {
-            $segment = trim($segment);
-            if ($segment === '') {
-                continue;
-            }
-            if (preg_match('/^(.+?)\s+(asc|desc)$/i', $segment, $m)) {
-                $this->query->orderBy($this->wrapCol(trim($m[1])), strtolower($m[2]));
-            } elseif (!str_contains($segment, '(') && !str_contains($segment, ' ')) {
-                $this->query->orderBy($this->wrapCol($segment));
-            } else {
-                $this->query->orderByRaw($segment);
+        $identifier = '[A-Za-z_][A-Za-z0-9_]*';
+        $identifier = "(?:{$identifier}|`{$identifier}`)";
+        $columnPattern = "({$identifier}(?:\.{$identifier})?)";
+        $pattern = $order === null
+            ? "/\A{$columnPattern}(?:\s+(asc|desc))?\z/i"
+            : "/\A{$columnPattern}\z/";
+        foreach ($order === null ? explode(',', $field) : [$field] as $segment) {
+            if (preg_match($pattern, trim($segment), $parts) === 1) {
+                $column = str_replace('`', '', $parts[1]);
+                $direction = strtolower(trim($order ?? $parts[2] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
+                $this->query->orderBy($this->wrapCol($column), $direction);
             }
         }
 
@@ -702,6 +709,7 @@ class ThinkQueryBuilder
      */
     public function setField(string $field, mixed $value): int
     {
+        $this->requireWriteCondition();
         return $this->query->update([$field => $value]);
     }
 
@@ -1001,6 +1009,7 @@ class ThinkQueryBuilder
             unset($payload['id']);
             $this->query->where('id', '=', $pk);
         }
+        $this->requireWriteCondition();
         return $this->query->update($payload);
     }
 
@@ -1013,28 +1022,38 @@ class ThinkQueryBuilder
                 $this->query->where('id', '=', $data);
             }
         }
+        $this->requireWriteCondition();
         return $this->query->delete();
+    }
+
+    private function requireWriteCondition(): void
+    {
+        if (empty($this->query->wheres)) {
+            throw new InvalidArgumentException('UPDATE and DELETE require a WHERE condition or a primary key.');
+        }
     }
 
     public function setInc(string $field, int|float $step = 1): int
     {
+        $this->requireWriteCondition();
         return $this->query->increment($field, $step);
     }
 
     public function setDec(string $field, int|float $step = 1): int
     {
+        $this->requireWriteCondition();
         return $this->query->decrement($field, $step);
     }
 
     public function inc(string $field, int|float $step = 1): static
     {
-        $this->query->increment($field, $step);
+        $this->setInc($field, $step);
         return $this;
     }
 
     public function dec(string $field, int|float $step = 1): static
     {
-        $this->query->decrement($field, $step);
+        $this->setDec($field, $step);
         return $this;
     }
 

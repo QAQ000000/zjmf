@@ -14,6 +14,7 @@ use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\OpenApiBatchRenewalPreview;
 use App\Services\Logic\UpgradeConfigCandidates;
+use App\Support\LogListSort;
 use app\common\logic\ClientActivityLog;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
@@ -247,10 +248,9 @@ class HostController extends \cmf\controller\HomeBaseController
 	{
 		$uid = $this->request->uid;
 		$param = $this->request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "ipaddr", "description", "uid", "user", "port"]);
 		$order = ClientActivityLog::buildPaginationOrder($orderby, $sorting, "id");
 		$fun = function (\think\db\Query $query) use($uid, $id) {
 			$query->where("uid", $uid);
@@ -1028,7 +1028,7 @@ class HostController extends \cmf\controller\HomeBaseController
 		if (cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
 			return json(["status" => 400, "msg" => "Requests are too frequent"]);
 		}
-		cache(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade", 20);
+		\think\facade\Cache::set(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade", 20);
 		$newpid = $data["pid"];
 		$billingcycle = $data["billingcycle"];
 		$currencyId = $data["currencyid"] ?? "";

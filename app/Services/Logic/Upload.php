@@ -2,6 +2,9 @@
 
 namespace App\Services\Logic;
 
+use Illuminate\Http\UploadedFile;
+use think\ThinkUploadedFile;
+
 /**
  * @title 文件上传公共类
  * @description 接口说明:文件上传公共类,
@@ -33,15 +36,20 @@ class Upload
 	public function uploadHandle($file, $is_file = false, $origin = true, $split = "^")
 	{
 		$re = [];
-		if (is_array($file)) {
-			return false;
+		$uploadedFile = $file instanceof ThinkUploadedFile ? $file->getUploadedFile() : $file;
+		if (!$uploadedFile instanceof UploadedFile) {
+			return ["status" => 400, "msg" => lang("ERROR MESSAGE")];
+		}
+		$originalName = $uploadedFile->getClientOriginalName();
+		if (ThinkUploadedFile::hasDangerousFilename($originalName)) {
+			return ["status" => 400, "msg" => "不支持的附件格式"];
 		}
 		if ($is_file) {
 			$type = "file";
-			$data = ["file" => $file];
+			$data = ["file" => $uploadedFile];
 		} else {
 			$type = "image";
-			$data = ["image" => $file];
+			$data = ["image" => $uploadedFile];
 		}
 		if ($is_file) {
 			$validate = new \app\admin\validate\EmailTemplateValidate();
@@ -61,7 +69,6 @@ class Upload
 				return $re;
 			}
 		}
-		$originalName = $file->getInfo("name");
 		if ($origin) {
 			$info = $file->rule("uniqid")->move($this->fileSave, md5(uniqid()) . time() . $split . $originalName);
 		} else {
@@ -103,13 +110,7 @@ class Upload
 			$data = ["image" => $file];
 		}
 		if ($is_file) {
-			$validate = ["size" => 52428800];
-			$info = $file->validate($validate);
-			if (!$info) {
-				$result["status"] = 406;
-				$result["msg"] = $file->getError();
-				return $result;
-			}
+			$file = $file->validate(["size" => 52428800]);
 		} else {
 			$validate = new \app\common\validate\UploadValidate();
 			if (!$validate->scene($type)->check($data)) {
@@ -163,13 +164,10 @@ class Upload
 			$data = ["image" => $file];
 		}
 		if ($is_file) {
-			$validate = ["size" => 52428800, "ext" => "rar,zip,png,jpg,jpeg,gif,doc,docx,key,number,pages,pdf,ppt,pptx,txt,rtf,vcf,xls,xlsx"];
-			$info = $file->validate($validate);
-			if (!$info) {
-				$result["status"] = 406;
-				$result["msg"] = $file->getError();
-				return $result;
-			}
+			$file = $file->validate([
+				"size" => 52428800,
+				"ext" => "rar,zip,png,jpg,jpeg,gif,doc,docx,key,number,pages,pdf,ppt,pptx,txt,rtf,vcf,xls,xlsx",
+			]);
 		} else {
 			$validate = new \app\common\validate\UploadValidate();
 			if (!$validate->scene($type)->check($data)) {

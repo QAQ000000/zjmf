@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use Illuminate\Http\UploadedFile;
+
 /**
  * @title 文件上传(前台)
  * @description 接口说明
@@ -48,15 +50,12 @@ class UploadController extends \cmf\controller\HomeBaseController
 	 */
 	public function uploadImage()
 	{
-		$image = request()->file("image");
-		if (!isset($image)) {
-			$image = request()->file("file");
-			if (!isset($image)) {
-				$image = request()->file("app_file");
-			}
+		$image = request()->file("image") ?? request()->file("file") ?? request()->file("app_file");
+		if (!$image instanceof UploadedFile) {
+			return jsons(["status" => 400, "msg" => "参数错误"]);
 		}
-		$str = explode(pathinfo($image->getInfo()["name"])["extension"], $image->getInfo()["name"])[0];
-		if (preg_match("/['!@^&]|\\/|\\\\|\"/", substr($str, 0, strlen($str) - 1))) {
+		$name = pathinfo($image->getClientOriginalName(), PATHINFO_FILENAME);
+		if (preg_match("/['!@^&]|\\/|\\\\|\"/", $name)) {
 			$re["status"] = 400;
 			$re["msg"] = "文件名不允许包含!@^&\"'/\\";
 			return json($re);
@@ -87,19 +86,19 @@ class UploadController extends \cmf\controller\HomeBaseController
 	public function uploadFile()
 	{
 		$filename = request()->file("file");
-		if (!isset($filename)) {
+		if (!$filename instanceof UploadedFile) {
 			return jsons(["status" => 400, "msg" => "参数错误"]);
 		}
-		$str = explode(pathinfo($filename->getInfo()["name"])["extension"], $filename->getInfo()["name"])[0];
-		if (preg_match("/['!@^&]|\\/|\\\\|\"/", substr($str, 0, strlen($str) - 1))) {
+		$name = pathinfo($filename->getClientOriginalName(), PATHINFO_FILENAME);
+		if (preg_match("/['!@^&]|\\/|\\\\|\"/", $name)) {
 			$re["status"] = 400;
 			$re["msg"] = "文件名不允许包含!@^&\"'/\\";
 			return json($re);
 		}
 		$upload = new \app\common\logic\Upload(UPLOAD_DEFAULT);
 		$re = $upload->uploadHandle($filename, true);
-		$re["tmp"] = base64EncodeImage(UPLOAD_DEFAULT . $re["savename"]);
 		if ($re["status"] == 200) {
+			$re["tmp"] = base64EncodeImage(UPLOAD_DEFAULT . $re["savename"]);
 			return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $re]);
 		} else {
 			return jsons(["status" => 400, "msg" => $re["msg"]]);

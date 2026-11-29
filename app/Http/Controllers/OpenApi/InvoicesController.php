@@ -80,7 +80,7 @@ class InvoicesController extends \App\Http\Controllers\Home\CommonController
 		foreach ($invoice_items as &$invoice_item) {
 			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.groupid,a.productid")->leftJoin("products b", "a.productid = b.id")->where("a.id", $invoice_item["rel_id"])->find();
 			if ($invoice_item["type"] == "host") {
-				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where([["relid", "=", $host["productid"], ["type", "=", "product"]]])->select()->toArray();
+				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray();
 				$tmp_arr = [];
 				if (!empty($customfields[0])) {
 					foreach ($customfields as $v) {

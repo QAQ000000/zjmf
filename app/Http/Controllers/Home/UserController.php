@@ -1023,7 +1023,7 @@ class UserController extends CommonController
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			$result_id = model("wechat_user")->strict(false)->insertGetId($get_user_info);
-			$where = ["id", $id];
+			$where = ["id" => $id];
 			$data = ["wechat_id" => $result_id, "update_time" => time()];
 			model("clients")->save($data, $where);
 			\App\Support\ThinkDbBridge::commit();

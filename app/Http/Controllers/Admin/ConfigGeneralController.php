@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -180,17 +181,17 @@ class ConfigGeneralController extends AdminBaseController
 				$dec .= "邮件内容" . $company_name . "改为" . $param["body"];
 			}
 			updateConfiguration("email_body", isset($param["body"]) ? $param["body"] : "");
-			cache("email_type", $param["type"]);
-			cache("email_charset", $param["charset"]);
-			cache("email_port", $param["port"]);
-			cache("email_host", $param["host"]);
-			cache("email_username", $param["username"]);
-			cache("email_password", aesPasswordEncode($param["password"]));
-			cache("email_smtpsecure", isset($param["smtpsecure"]) ? $param["smtpsecure"] : "ssl");
-			cache("email_fromname", $param["fromname"]);
-			cache("email_systememail", $param["systememail"]);
-			cache("email_subject", isset($param["subject"]) ? $param["subject"] : "");
-			cache("email_body", isset($param["body"]) ? $param["body"] : "");
+			Cache::forever("email_type", $param["type"]);
+			Cache::forever("email_charset", $param["charset"]);
+			Cache::forever("email_port", $param["port"]);
+			Cache::forever("email_host", $param["host"]);
+			Cache::forever("email_username", $param["username"]);
+			Cache::forever("email_password", aesPasswordEncode($param["password"]));
+			Cache::forever("email_smtpsecure", isset($param["smtpsecure"]) ? $param["smtpsecure"] : "ssl");
+			Cache::forever("email_fromname", $param["fromname"]);
+			Cache::forever("email_systememail", $param["systememail"]);
+			Cache::forever("email_subject", isset($param["subject"]) ? $param["subject"] : "");
+			Cache::forever("email_body", isset($param["body"]) ? $param["body"] : "");
 			active_log_final(sprintf($this->lang["ConfigGen_admin_emailIndexPost"], $dec));
 			unset($dec);
 			unset($company_name);
@@ -2499,7 +2500,7 @@ class ConfigGeneralController extends AdminBaseController
 	 */
 	public function getDebugModel()
 	{
-		$data = ["shd_debug_model" => intval(cache("shd_debug_model")), "shd_debug_model_auth" => configuration("shd_debug_model_auth") ?: "", "shd_debug_model_expire_time" => configuration("shd_debug_model_expire_time") ?: time()];
+		$data = ["shd_debug_model" => 0, "shd_debug_model_auth" => configuration("shd_debug_model_auth") ?: "", "shd_debug_model_expire_time" => configuration("shd_debug_model_expire_time") ?: time()];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -2513,24 +2514,14 @@ class ConfigGeneralController extends AdminBaseController
 	 */
 	public function postDebugModel()
 	{
-		$param = $this->request->param();
-		if ($param["shd_debug_model"] == 1) {
-			$private_key = "-----BEGIN RSA PRIVATE KEY-----\r\nMIIEogIBAAKCAQEAnDPK9GhJh/beaBTstVoL0j1C2KbC2Nr2J9eVeFPqlYZKfsrEbdezbpztqzCjXQWVBfFbQmp6sCeuL1GWGFC3qTKOYxKAwWPgtBtPNEQIw7Ym9KX5suS3SYxi04bVhsof8fHaR4pSl88cG6Q7+FaJqLibqwIpmwAx3ZKrThUVqmNwKkHLC4W6mkQo6wE7u4Laiyd+LJxthW0BItKXw6G7Ns39gAYulBE0Nz1SGA+VvutzZzzwz2aE6YMjpFX2cP+qGC56HPs0e38v1eV5oE6R/U7Kif7KPKlWePmuS8lW8EelV1OwfsTwFc+EM9OEtORNlDKmdctns9/IcxdajjKmHwIDAQABAoIBAHvXtHnClUnvOLZcoK/IDMdLOsx6qtE0CSXdjuwv3DVgm3+bU9GiyuhQEz8++Mavvk9P5ILr2QoA6+EoVlBA7tx+8NUrvlmVznn9jPZrWmeQ66HcVfS30XnGjDQZGwIbDujMT7uYt5MU6bwgoktqkQnsE7+pn0L9DIwX1Sm7HcpQf23HaCFb3+ok+FrrDQUgzMDqMYUIQWrfmXo1+FKu1LPGF85QsxIwNxtedlUHlAHFfuF/Zq9dZVF38FTtRU7Z8rX7ewpdx9kMfAKWu0fMdKDXgWixIHGmq4KV3ZpCN9DYQ2Ft7/0RenIGgIuf2WUsNFV+EyrTC7qaqcFr6F4a5sECgYEAyMABYW7ii5ouu3njvRW9OLefabbpytuy99LIoebPyjjUgYzeDrQ8HiL1ZhdtMYhtvy7crhW871tOgl0aVSxK420U2WTToGIO78+twVBhhD3yzlMhBVbPy6I0N1v+BZ71sH1e72PfmAFbLb/HtGbWAE1+Jd4TVIQDd6yD6DfmFCMCgYEAxzElJdB83bJznew7DmSXJxRp6l5Q5N1a8jTiflpwjNNum5QLx0FePmwmGHIAglvPQBHCAj+dGyNnlaqSBDgOwK15Un3G7BRLDpAoCxc/pUWWEl1SoPonH/qXvgpmcdHkKkAS3D9ExR+u2zE8YzgS/BzLjoqGGpvJX/hAE0IkV9UCgYAWp7SALmdaodfMSIEvAZkNIYvX/lB8GDcmSJ9jxgyFIcy5ohAdULHIJOHU16f3AxJ/lOZKryFXUdKWW7NxEUKST+keb4aCfw54edN+EXgv2F3icvczBw0EShXieXs9XycS99MS6Q5+tQh5LT94WHKmLhiiZWGBFDTf+JQaTNSmSQKBgHpcBBfAhJOjBUajUHu86uUEszNXEJYmK7HRLrizUaQQVUeYn8ucqgnqYVRu40UwpJUU03qSHS4Ih572ko+o59cQORClVsa6iIi/oPl/JIefwVoynYlpYRNR2ljRBrEwX9pcVbmZ2+LDXaQkEJZaYb8g6SH8kfhSbldXpfSukqipAoGAGYEQFcaZ+wEhIsFUBsgHSiVHKD904HIZHoAJn1HBF2UtOH2j/znhjnYY3Xh9yBJ1uoht7u7VHQPDsTys9/IJF2lUjUCqt2PsJDpEBtbyKd8+tU1mvZ9eEOxiL5Ihzy2DhiUW1YZT8PzCkUCZT5Lyo3dLeoR3CK896Fsk3Bi+VKQ=\r\n-----END RSA PRIVATE KEY-----";
-			$domain = request()->domain();
-			$url = $domain . "/" . adminAddress();
-			$password = randStrToPass(32, 1);
-			cache("shd_debug_model_password", $password, 86400);
-			$debug_msg = ["url" => $url, "username" => "debuguser", "password" => $password];
-			$debug_msg["node"] = ["name" => configuration("company_name") ?: "", "ip" => "", "type" => "", "port" => "", "ssh_pass" => ""];
-			$debug_html = zjmf_private_encrypt(json_encode($debug_msg), $private_key);
-			updateConfiguration("shd_debug_model_auth", $debug_html);
-			updateConfiguration("shd_debug_model_expire_time", time() + 86400);
-		} else {
-			cache("shd_debug_model_password", null);
-			updateConfiguration("shd_debug_model_auth", "");
-			updateConfiguration("shd_debug_model_expire_time", time());
+		if ((int) $this->request->param("shd_debug_model") === 1) {
+			return jsonrule(["status" => 400, "msg" => "旧版调试登录已停用"]);
 		}
-		cache("shd_debug_model", intval($param["shd_debug_model"]), 86400);
+
+		Cache::forget("shd_debug_model_password");
+		Cache::forget("shd_debug_model");
+		updateConfiguration("shd_debug_model_auth", "");
+		updateConfiguration("shd_debug_model_expire_time", time());
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 

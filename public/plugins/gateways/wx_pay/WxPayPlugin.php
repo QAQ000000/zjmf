@@ -74,7 +74,7 @@ class WxPayPlugin extends Plugin
     }
 
     private function jsapiPay($config, $param){
-        cache('wxjspay_'.$param['out_trade_no'], $param, 600);
+        \think\facade\Cache::set('wxjspay_'.$param['out_trade_no'], $param, 600);
 
         $domain = configuration('domain');
         $url = $domain . '/gateway/wx_pay/index/jsapipay?orderid='.$param['out_trade_no'];

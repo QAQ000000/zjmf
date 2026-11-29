@@ -1042,22 +1042,19 @@ class LogRecordController extends AdminBaseController
 	public function deleteLog()
 	{
 		$param = $this->request->param();
-		$type = $param["type"];
-		if (!in_array($type, array_keys(config("log_type")))) {
+		$type = $param["type"] ?? "";
+		if (!in_array($type, array_keys(config("log_type")), true)) {
 			return jsonrule(["status" => 400, "msg" => "日志类型错误"]);
 		}
-		if (isset($param["time"])) {
-			$time = $param["time"];
+		$cutoff = $param["time"] ?? null;
+		$time = (is_int($cutoff) || is_string($cutoff))
+			? filter_var($cutoff, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]])
+			: false;
+		if ($time === false) {
+			return jsonrule(["status" => 400, "msg" => "请选择有效的日志删除时间"]);
 		}
-		$where = function (\think\db\Query $query) use($time, $type) {
-			if ($time) {
-				if ($type == "admin_log") {
-					$query->where("logintime", "<=", $time);
-				} else {
-					$query->where("create_time", "<=", $time);
-				}
-			}
-		};
+		$column = $type === "admin_log" ? "logintime" : "create_time";
+		$where = [[$column, "<=", $time]];
 		$hook_data = ["adminid" => cmf_get_current_admin_id(), "type" => $type];
 		hook("before_delete_log", $hook_data);
 		switch ($type) {

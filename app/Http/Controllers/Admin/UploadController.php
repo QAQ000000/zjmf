@@ -49,25 +49,15 @@ class UploadController extends AdminBaseController
 	public function uploadImage()
 	{
 		$type = $this->request->param("type");
-		$file = request()->file("file");
-		if (is_object($file)) {
-			$is_file = true;
-		}
 		$image = request()->file("image");
-		if (is_object($image)) {
-			$is_file = false;
-		}
 		$save = $this->getUri($type);
 		$upload = new \app\common\logic\Upload($save);
-		$re = $upload->uploadHandle($image, $is_file, false);
+		$re = $upload->uploadHandle($image ?? request()->file("file"), $image === null, false);
 		if (!$re) {
 			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
-		$url = "";
-		if ($type === "attachment") {
-			$url = $this->request->host() . config("attachment_url") . $re["savename"];
-		}
 		if ($re["status"] == 200) {
+			$url = $type === "attachment" ? $this->request->host() . config("attachment_url") . $re["savename"] : "";
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "originname" => $re["origin_name"], "savename" => $re["savename"], "tmp" => base64EncodeImage($save . $re["savename"]), "url" => $url]);
 		} else {
 			return jsonrule(["status" => 400, "msg" => $re["msg"]]);
@@ -90,11 +80,11 @@ class UploadController extends AdminBaseController
 		$file = request()->file("file");
 		$upload = new \app\common\logic\Upload(UPLOAD_DEFAULT);
 		$re = $upload->uploadHandle($file, true);
-		$re["tmp"] = base64EncodeImage(UPLOAD_DEFAULT . $re["savename"]);
-		if ($re["status"] == 200 && is_file(UPLOAD_DEFAULT . $re["savename"])) {
+		if ($re && $re["status"] == 200 && is_file(UPLOAD_DEFAULT . $re["savename"])) {
+			$re["tmp"] = base64EncodeImage(UPLOAD_DEFAULT . $re["savename"]);
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $re]);
 		} else {
-			return jsonrule(["status" => 400, "msg" => $re["msg"]]);
+			return jsonrule(["status" => 400, "msg" => $re["msg"] ?? lang("ERROR MESSAGE")]);
 		}
 	}
 	/**

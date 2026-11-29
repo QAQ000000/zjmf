@@ -2,6 +2,7 @@
 
 namespace think;
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator as LaravelValidator;
@@ -157,8 +158,10 @@ class Validate
             }
             // Map ThinkPHP rule names to Laravel rule names in message keys
             $mappedKey = preg_replace(
-                ['/\.require$/', '/\.number$/', '/\.between$/', '/\.chsDash$/', '/\.alphaDash$/', '/\.alphaNum$/'],
-                ['.required', '.regex', '.numeric_between', '.chs_dash', '.alpha_dash', '.alpha_num'],
+                ['/\.require$/', '/\.number$/', '/\.between$/', '/\.chsDash$/', '/\.alphaDash$/', '/\.alphaNum$/',
+                    '/\.fileExt$/', '/\.fileMime$/', '/\.fileSize$/'],
+                ['.required', '.regex', '.numeric_between', '.chs_dash', '.alpha_dash', '.alpha_num',
+                    '.extensions', '.mimetypes', '.file_size'],
                 (string) $k,
             );
             $messages[$mappedKey] = $msg;
@@ -175,6 +178,9 @@ class Validate
             'numeric_between' => static fn ($attribute, $value, $parameters) => count($parameters) === 2
                 && is_numeric($value) && is_numeric($parameters[0]) && is_numeric($parameters[1])
                 && $value >= $parameters[0] && $value <= $parameters[1],
+            'file_size' => static fn ($attribute, $value, $parameters) => $value instanceof UploadedFile
+                && $value->isValid() && ctype_digit($parameters[0] ?? '')
+                && $value->getSize() <= (int) $parameters[0],
         ]);
         $validator->setFallbackMessages($validator->fallbackMessages + [
             'mobile' => __('validation.regex'),
@@ -183,6 +189,7 @@ class Validate
             'egt' => __('validation.gte.numeric'),
             'elt' => __('validation.lte.numeric'),
             'numeric_between' => __('validation.between.numeric'),
+            'file_size' => '上传文件大小不符',
         ]);
         $replaceLimit = static fn ($message, $attribute, $rule, $parameters) => str_replace(':value', $parameters[0] ?? '', $message);
         $validator->addReplacers([
@@ -264,8 +271,14 @@ class Validate
                 $out[] = Str::snake($part) . ':ascii';
             } elseif ($part === 'url') {
                 $out[] = 'url';
-            } elseif ($part === 'array' || $part === 'string') {
+            } elseif ($part === 'array' || $part === 'string' || $part === 'image') {
                 $out[] = $part;
+            } elseif (str_starts_with($part, 'fileExt:')) {
+                $out[] = 'extensions:' . strtolower(substr($part, 8));
+            } elseif (str_starts_with($part, 'fileMime:')) {
+                $out[] = 'mimetypes:' . strtolower(substr($part, 9));
+            } elseif (str_starts_with($part, 'fileSize:')) {
+                $out[] = 'file_size:' . substr($part, 9);
             } elseif ($part === 'float' || str_starts_with($part, 'egt:') || str_starts_with($part, 'elt:')) {
                 // Keep ThinkPHP's length rules independent of numeric comparisons.
                 $out[] = $part;

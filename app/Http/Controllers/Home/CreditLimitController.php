@@ -577,7 +577,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 			$invoice_item["groupid"] = $host["groupid"] ?: 1;
 			$invoice_item["hid"] = $host["id"] ?: 0;
 			if ($invoice_item["type"] == "host") {
-				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where([["relid", "=", $host["productid"], ["type", "=", "product"]]])->select()->toArray();
+				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray();
 				$tmp_arr = [];
 				if (!empty($customfields[0])) {
 					foreach ($customfields as $v) {

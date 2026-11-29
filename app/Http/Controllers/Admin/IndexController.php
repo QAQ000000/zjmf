@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use app\admin\model\AdminMenuModel;
+use Illuminate\Support\Facades\Cache;
+
 /**
  * @title 后台首页 菜单
  * @description 接口说明
@@ -40,12 +43,7 @@ class IndexController extends AdminBaseController
 		if (!empty($content)) {
 			return $content;
 		}
-		$adminMenuModel = new \app\admin\model\AdminMenuModel();
-		$menus = cache("admin_menus_" . cmf_get_current_admin_id(), "", null, "admin_menus");
-		if (empty($menus)) {
-			$menus = $adminMenuModel->menuTree();
-			cache("admin_menus_" . cmf_get_current_admin_id(), $menus, null, "admin_menus");
-		}
+		$menus = $this->adminMenuTree();
 		$this->assign("menus", $menus);
 		$result = \App\Support\ThinkDbBridge::name("AdminMenu")->order(["app" => "ASC", "controller" => "ASC", "action" => "ASC"])->select();
 		$menusTmp = [];
@@ -98,12 +96,7 @@ class IndexController extends AdminBaseController
 		if (!empty($content)) {
 			return $content;
 		}
-		$adminMenuModel = new \app\admin\model\AdminMenuModel();
-		$menus = cache("admin_menus_" . cmf_get_current_admin_id(), "", null, "admin_menus");
-		if (empty($menus)) {
-			$menus = $adminMenuModel->menuTree();
-			cache("admin_menus_" . cmf_get_current_admin_id(), $menus, null, "admin_menus");
-		}
+		$menus = $this->adminMenuTree();
 		$result = \App\Support\ThinkDbBridge::name("AdminMenu")->order(["app" => "ASC", "controller" => "ASC", "action" => "ASC"])->select();
 		$menusTmp = [];
 		foreach ($result as $item) {
@@ -133,6 +126,17 @@ class IndexController extends AdminBaseController
 		}
 		$data = ["menus" => $menus, "content" => array_reverse($logs, true), "time" => $date, "num" => $num];
 		return jsonrule(["data" => $data, "status" => 200, "msg" => "ok"]);
+	}
+
+	private function adminMenuTree(): array
+	{
+		$model = new AdminMenuModel();
+		$cache = Cache::store();
+		if (!$cache->supportsTags()) {
+			return $model->menuTree();
+		}
+
+		return $cache->tags("admin_menus")->rememberForever("admin_menus_" . cmf_get_current_admin_id(), $model->menuTree(...));
 	}
 	/**
 	 * 时间 2020/9/08 16:48

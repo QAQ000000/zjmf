@@ -6,6 +6,7 @@ use App\Support\ResourcePoolEndpoint;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /**
  * @title 代理商
@@ -1651,11 +1652,10 @@ class AgentController extends GetUserController
 		if ($endpoint === null) {
 			return jsonrule(["status" => 400, "msg" => self::RESOURCE_POOL_UNAVAILABLE]);
 		}
-		if (cache("?resource_token")) {
-			$token = cache("resource_token");
-		} else {
-			$token = randStr(12);
-			cache("resource_token", $token, 300);
+		$token = Cache::get("resource_token");
+		if (!is_string($token) || $token === "") {
+			$token = Str::random(12);
+			Cache::put("resource_token", $token, 300);
 		}
 		$result = ["status" => 200, "resource_url" => $endpoint . "/resource/shop/login?" . http_build_query([
 			"from" => request()->domain() . "/" . adminAddress(), "token" => $token, "time" => time(),

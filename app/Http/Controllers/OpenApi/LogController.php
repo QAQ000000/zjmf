@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Support\LogListSort;
+
 /**
  * @title 日志
  * @description 接口说明
@@ -17,8 +19,7 @@ class LogController extends \cmf\controller\HomeBaseController
 		$param = $request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
-		$sorting = $param["sorting"] ?? "DESC";
+		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "description", "ip" => "ipaddr", "ipaddr", "port", "create_time", "user"]);
 		$fun = function (\think\db\Query $query) use($uid, $param) {
 			$query->where("uid", $uid);
 			$query->where("type", "neq", 1);
@@ -95,7 +96,7 @@ class LogController extends \cmf\controller\HomeBaseController
 			} else {
 				return $value;
 			}
-		})->order("{$orderby} {$sorting}")->order("create_time", "DESC")->page($page)->limit($limit)->select()->toArray();
+		})->order($orderby, $sorting)->order("create_time", "DESC")->page($page)->limit($limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("activity_log")->where($fun)->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["keywords"])) {
 				$search_desc = $param["keywords"];

@@ -83,6 +83,22 @@ class AdminTextLogUsernameFilterTest extends TestCase
         );
     }
 
+    public function test_log_deletion_requires_the_cutoff_used_by_the_confirmation_page(): void
+    {
+        DB::table('admin_log')->where('id', 1)->update(['logintime' => 100]);
+        DB::table('admin_log')->where('id', 2)->update(['logintime' => 200]);
+        DB::table('admin_log')->where('id', 3)->update(['logintime' => 300]);
+
+        $url = '/admin/log_record/delete_log';
+        $this->withSession(['ADMIN_ID' => 1])->deleteJson($url, ['type' => 'admin_log'])
+            ->assertJsonPath('status', 400);
+        $this->assertSame([1, 2, 3], DB::table('admin_log')->orderBy('id')->pluck('id')->all());
+
+        $this->withSession(['ADMIN_ID' => 1])->deleteJson($url, ['type' => 'admin_log', 'time' => 200])
+            ->assertJsonPath('status', 200);
+        $this->assertSame([3], DB::table('admin_log')->pluck('id')->all());
+    }
+
     private function getReadOnly(string $url): TestResponse
     {
         DB::flushQueryLog();

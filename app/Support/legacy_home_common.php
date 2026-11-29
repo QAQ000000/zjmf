@@ -11,7 +11,7 @@ function invoice_user_hide($data)
 {
 	$res = db("invoice_user_hide")->where("uid", $data["uid"])->find();
 	if ($res) {
-		db("invoice_user_hide")->update($data);
+		db("invoice_user_hide")->where("uid", $data["uid"])->update($data);
 	} else {
 		db("invoice_user_hide")->insert($data);
 	}

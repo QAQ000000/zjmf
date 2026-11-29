@@ -733,7 +733,7 @@ class InvoiceController extends GetUserController
 		foreach ($invoice_items as &$invoice_item) {
 			if ($invoice_item["type"] == "host") {
 				$host = \App\Support\ThinkDbBridge::name("host")->find($invoice_item["rel_id"]);
-				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where([["relid", "=", $host["productid"], ["type", "=", "product"]]])->select()->toArray();
+				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray();
 				$tmp_arr = [];
 				if (!empty($customfields[0])) {
 					foreach ($customfields as $v) {
