@@ -668,7 +668,7 @@ class HostController extends \cmf\controller\HomeBaseController
 		}
 		\App\Support\ThinkDbBridge::name("cancel_requests")->where("relid", $id)->where("delete_time", 0)->delete();
 		active_log_final("产品 #Host ID:{$id} 取消停用请求成功", $uid, 2, $id, 2);
-		return json(["status" => 200, "msg" => llang("SUCCESS MESSAGE")]);
+		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	public function upgradeConfigPage()
 	{

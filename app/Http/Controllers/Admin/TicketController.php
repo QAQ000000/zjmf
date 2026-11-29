@@ -281,14 +281,15 @@ class TicketController extends GetUserController
 	public function getClientTicketPage()
 	{
 		$params = $this->request->param();
-		if (empty($params["uid"])) {
+		$uid = filter_var($params["uid"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		if ($uid === false) {
 			return jsonrule(["status" => 406, "msg" => "用户不能为空"]);
 		}
 		$order = isset($params["order"][0]) ? trim($params["order"]) : "last_reply_time";
 		$sort = isset($params["sort"][0]) ? trim($params["sort"]) : "DESC";
 		$page = max($params["page"], 1);
 		$limit = max($params["limit"], 10);
-		$where = $this->get_search($params);
+		$where = $this->get_search($params, $uid);
 		$ticket_data = \App\Support\ThinkDbBridge::name("ticket")->field("t.id,t.tid,t.dptid,t.title,t.status,t.create_time,t.last_reply_time,d.name as depart_name")->alias("t")->leftJoin("ticket_department d", "d.id=t.dptid")->where($where)->page($page, $limit)->order($order, $sort)->select()->toArray();
 		$returndata = [];
 		$opened_this_month = mktime(0, 0, 0, date("m"), 0, date("Y"));
@@ -320,30 +321,22 @@ class TicketController extends GetUserController
 		$returndata["ticket_data"] = $ticket_data;
 		return jsonrule(["status" => 200, "data" => $returndata]);
 	}
-	private function get_search($data)
+	private function get_search(array $data, int $uid): array
 	{
-		$where = [["merged_ticket_id", "=", 0]];
-		if (isset($data["productid"]) && $data["productid"] > 0) {
-			if (isset($data["uid"]) && $data["uid"] > 0) {
-				$tmp = \App\Support\ThinkDbBridge::name("host")->where([["productid", "=", $data["productid"]], ["uid", "=", $data["uid"]]])->select();
-				unset($data["uid"]);
-			} else {
-				$tmp = \App\Support\ThinkDbBridge::name("host")->where("productid", "=", $data["productid"])->select();
-			}
-			if (isset($tmp[0])) {
-				$tmp1 = array_column($tmp->toArray(), "id");
-				if (isset($data["hostid"]) && $data["hostid"] > 0) {
-					$tmp1[] = $data["hostid"];
-					unset($data["hostid"]);
-				}
-				$where[] = ["hostid", "in", $tmp1];
-			}
-		}
-		if (isset($data["uid"]) && $data["uid"] > 0) {
-			$where[] = ["uid", "=", $data["uid"]];
-		}
-		if (isset($data["hostid"]) && $data["hostid"] > 0) {
-			$where[] = ["host_id", "=", $data["hostid"]];
+		$where = [["merged_ticket_id", "=", 0], ["uid", "=", $uid]];
+		$productId = filter_var($data["productid"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		$hostId = filter_var($data["hostid"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		if ($productId !== false) {
+			$hostIds = \App\Support\ThinkDbBridge::name("host")->where("uid", $uid)
+				->where(function ($query) use ($productId, $hostId): void {
+					$query->where("productid", $productId);
+					if ($hostId !== false) {
+						$query->whereOr("id", $hostId);
+					}
+				})->column("id");
+			$where[] = ["host_id", "in", $hostIds];
+		} elseif ($hostId !== false) {
+			$where[] = ["host_id", "=", $hostId];
 		}
 		return $where;
 	}

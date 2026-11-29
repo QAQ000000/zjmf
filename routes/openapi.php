@@ -70,15 +70,17 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::get("hosts/{id}/module/custom", [App\Http\Controllers\OpenApi\HostController::class, 'custom']);
     });
     Route::middleware(RequireContactPermission::class.':manageproducts')->group(function () {
-        Route::post("products/{id}/renew", [App\Http\Controllers\OpenApi\ProductController::class, 'renew']);
         Route::put("products/{id}/renew", [App\Http\Controllers\OpenApi\ProductController::class, 'renewAuto']);
+        Route::put("hosts/{id}/renew", [App\Http\Controllers\OpenApi\HostController::class, 'renewAuto']);
+    });
+    Route::middleware(RequireContactPermission::class.':orders')->group(function () {
+        Route::post("products/{id}/renew", [App\Http\Controllers\OpenApi\ProductController::class, 'renew']);
         Route::post("products/renew/batch", [App\Http\Controllers\OpenApi\ProductController::class, 'renewBatch']);
         Route::post("products/{id}/actions/upgradeconfig", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfig']);
         Route::post("products/{id}/actions/upgradeconfig/checkout", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfigCheckout']);
         Route::put("products/{id}/actions/upgradeconfig/promo", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfigPromo']);
         Route::delete("products/{id}/actions/upgradeconfig/promo", [App\Http\Controllers\OpenApi\ProductController::class, 'upgradeConfigPromoRemove']);
         Route::post("hosts/{id}/renew", [App\Http\Controllers\OpenApi\HostController::class, 'renew']);
-        Route::put("hosts/{id}/renew", [App\Http\Controllers\OpenApi\HostController::class, 'renewAuto']);
         Route::post("hosts/renew/batch", [App\Http\Controllers\OpenApi\HostController::class, 'renewBatch']);
         Route::post("hosts/{id}/cancel", [App\Http\Controllers\OpenApi\HostController::class, 'postCancel']);
         Route::delete("hosts/{id}/cancel", [App\Http\Controllers\OpenApi\HostController::class, 'deleteCancel']);

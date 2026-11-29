@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class AdminTicketListCompatibilityTest extends TestCase
@@ -44,17 +45,49 @@ class AdminTicketListCompatibilityTest extends TestCase
         $this->assertSame([12], array_column($filteredResponse->json('data.list'), 'id'));
     }
 
-    public function test_admin_ticket_search_handles_product_and_client_filter(): void
+    public static function clientTicketFilters(): iterable
     {
+        yield 'owned product hosts' => ['productid=5', [11]];
+        yield 'product purchased by another client only' => ['productid=7', []];
+        yield 'unknown product' => ['productid=999', []];
+        yield 'owned explicit host joins product hosts' => ['productid=5&hostid=52', [12, 11]];
+        yield 'foreign explicit host does not join product hosts' => ['productid=5&hostid=53', [11]];
+        yield 'owned explicit host remains when product has no matches' => ['productid=7&hostid=52', [12]];
+        yield 'foreign explicit host cannot replace empty product matches' => ['productid=7&hostid=53', []];
+        yield 'explicit host only' => ['hostid=51', [11]];
+    }
+
+    #[DataProvider('clientTicketFilters')]
+    public function test_client_ticket_filters_use_host_id_and_preserve_client_scope(string $filter, array $expectedIds): void
+    {
+        DB::table('ticket')->insert([
+            [
+                'id' => 15, 'uid' => 8, 'dptid' => 4, 'host_id' => 51, 'status' => 2,
+                'title' => 'Former owner ticket', 'content' => '', 'create_time' => time(), 'last_reply_time' => time(),
+            ],
+            [
+                'id' => 16, 'uid' => 7, 'dptid' => 3, 'host_id' => 53, 'status' => 2,
+                'title' => 'Ticket before host transfer', 'content' => '', 'create_time' => time(), 'last_reply_time' => time(),
+            ],
+        ]);
+
         $response = $this->withSession([
             'ADMIN_ID' => 1,
             'token' => 'admin-ticket-session-token',
             'AUTH_ROLE_IDS_1' => '1',
-        ])->getJson('/admin/client_ticket?productid=5&uid=7&page=1&limit=10')
+        ])->getJson('/admin/client_ticket?uid=7&page=1&limit=10&'.$filter)
             ->assertOk()
-            ->assertJsonPath('status', 200);
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('data.meta.total', count($expectedIds));
 
-        $this->assertSame([11], array_column($response->json('data.ticket_data'), 'id'));
+        $this->assertSame($expectedIds, array_column($response->json('data.ticket_data'), 'id'));
+        if ($expectedIds === []) {
+            $response->assertJsonPath('data.meta.total_page', 0)
+                ->assertJsonPath('data.opened_this_month', 0)
+                ->assertJsonPath('data.opened_last_month', 0)
+                ->assertJsonPath('data.opened_this_year', 0)
+                ->assertJsonPath('data.opened_last_year', 0);
+        }
     }
 
     private function createTables(): void
@@ -127,7 +160,6 @@ class AdminTicketListCompatibilityTest extends TestCase
             $table->integer('uid')->default(0);
             $table->integer('dptid')->default(0);
             $table->integer('host_id')->default(0);
-            $table->integer('hostid')->default(0);
             $table->integer('merged_ticket_id')->default(0);
             $table->integer('status')->default(1);
             $table->integer('flag')->default(0);
@@ -174,6 +206,7 @@ class AdminTicketListCompatibilityTest extends TestCase
             ['id' => 51, 'uid' => 7, 'productid' => 5],
             ['id' => 52, 'uid' => 7, 'productid' => 6],
             ['id' => 53, 'uid' => 8, 'productid' => 5],
+            ['id' => 54, 'uid' => 8, 'productid' => 7],
         ]);
         DB::table('ticket_department')->insert([
             ['id' => 3, 'name' => 'Support'],
@@ -186,22 +219,22 @@ class AdminTicketListCompatibilityTest extends TestCase
         ]);
         DB::table('ticket')->insert([
             [
-                'id' => 11, 'tid' => '100011', 'uid' => 7, 'dptid' => 3, 'host_id' => 51, 'hostid' => 51,
+                'id' => 11, 'tid' => '100011', 'uid' => 7, 'dptid' => 3, 'host_id' => 51,
                 'merged_ticket_id' => 0, 'status' => 1, 'title' => 'Pending ticket', 'content' => 'First ticket body',
                 'create_time' => $now - 100, 'last_reply_time' => $now - 50,
             ],
             [
-                'id' => 12, 'tid' => '100012', 'uid' => 7, 'dptid' => 3, 'host_id' => 52, 'hostid' => 52,
+                'id' => 12, 'tid' => '100012', 'uid' => 7, 'dptid' => 3, 'host_id' => 52,
                 'merged_ticket_id' => 0, 'status' => 2, 'title' => 'Replied ticket', 'content' => 'Needle in ticket',
                 'create_time' => $now - 90, 'last_reply_time' => $now - 40,
             ],
             [
-                'id' => 13, 'tid' => '100013', 'uid' => 8, 'dptid' => 4, 'host_id' => 53, 'hostid' => 53,
+                'id' => 13, 'tid' => '100013', 'uid' => 8, 'dptid' => 4, 'host_id' => 53,
                 'merged_ticket_id' => 0, 'status' => 2, 'title' => 'Unauthorized dept', 'content' => 'Needle outside dept',
                 'create_time' => $now - 80, 'last_reply_time' => $now - 30,
             ],
             [
-                'id' => 14, 'tid' => '100014', 'uid' => 7, 'dptid' => 3, 'host_id' => 51, 'hostid' => 51,
+                'id' => 14, 'tid' => '100014', 'uid' => 7, 'dptid' => 3, 'host_id' => 51,
                 'merged_ticket_id' => 11, 'status' => 1, 'title' => 'Merged ticket', 'content' => 'Needle inside merged',
                 'create_time' => $now - 70, 'last_reply_time' => $now - 20,
             ],

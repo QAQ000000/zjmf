@@ -119,6 +119,8 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::post("company_certifi_post", [App\Http\Controllers\Home\CertificationController::class, 'companyCertifiPost']);
         // Route::post("company_query_post", [App\Http\Controllers\Home\CertificationController::class, 'companyQueryPost']);
         Route::post("person_to_company", [App\Http\Controllers\Home\CertificationController::class, 'personToCompany']);
+        Route::get("oauthBind", [App\Http\Controllers\Home\OauthBindController::class, 'listing']);
+        // Route::post("oauthBind/bind/{dirName?}", [App\Http\Controllers\Home\OauthBindController::class, 'bind']);
         Route::post("oauthBind/untie/{dirName?}", [App\Http\Controllers\Home\OauthBindController::class, 'untie']);
         Route::post("zjmf_finance_api/reset", [App\Http\Controllers\Home\ZjmfFinanceApiController::class, 'resetApiPwd']);
         Route::post("zjmf_finance_api/open", [App\Http\Controllers\Home\ZjmfFinanceApiController::class, 'apiOpen']);
@@ -204,6 +206,7 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::get("host/cloudos", [App\Http\Controllers\Home\HostController::class, 'getCloudOs']);
         Route::get("host/cancelpage", [App\Http\Controllers\Home\HostController::class, 'getCancelPage']);
         Route::get("host/trafficusage", [App\Http\Controllers\Home\HostController::class, 'getTrafficUsage']);
+        Route::post("host/batchrenewpage", [App\Http\Controllers\Home\HostController::class, 'postBatchRenewPage']);
         Route::get("/upgrade/index/{hid}", [App\Http\Controllers\Home\UpgradeController::class, 'index']);
         Route::get("/upgrade/upgrade_config_page", [App\Http\Controllers\Home\UpgradeController::class, 'getUpgradeConfigPage']);
         Route::get("/upgrade/upgrade_product/{hid}", [App\Http\Controllers\Home\UpgradeController::class, 'upgradeProduct']);
@@ -219,15 +222,16 @@ Route::middleware(['zjmf.check'])->group(function () {
         Route::post("host/canceltranfer", [App\Http\Controllers\Home\HostController::class, 'postCancelTranfer']);
         Route::post("host/receivetranfer", [App\Http\Controllers\Home\HostController::class, 'postReceiveTranfer']);
         Route::post("host/refusetranfer", [App\Http\Controllers\Home\HostController::class, 'postRefuseTranfer']);
-        Route::post("host/renew", [App\Http\Controllers\Home\HostController::class, 'postRenew']);
         Route::post("host/autorenew", [App\Http\Controllers\Home\HostController::class, 'postAutoRenew']);
-        Route::post("host/batchrenewpage", [App\Http\Controllers\Home\HostController::class, 'postBatchRenewPage']);
+        Route::post("host/setdownstream", [App\Http\Controllers\Home\HostController::class, 'postSetDownStream']);
+    });
+    Route::middleware(RequireContactPermission::class.':orders')->group(function () {
+        Route::post("host/renew", [App\Http\Controllers\Home\HostController::class, 'postRenew']);
         Route::post("host/batchrenew", [App\Http\Controllers\Home\HostController::class, 'postBatchRenew']);
         Route::post("host/hourdayrenew", [App\Http\Controllers\Home\HostController::class, 'postHourDayRenew']);
         Route::post("host/cycletomonyear", [App\Http\Controllers\Home\HostController::class, 'postCycleToMonYear']);
         Route::post("host/cancel", [App\Http\Controllers\Home\HostController::class, 'postCancel']);
         Route::delete("host/cancel", [App\Http\Controllers\Home\HostController::class, 'deleteCancel']);
-        Route::post("host/setdownstream", [App\Http\Controllers\Home\HostController::class, 'postSetDownStream']);
         Route::post("/upgrade/upgrade_config_post", [App\Http\Controllers\Home\UpgradeController::class, 'upgradeConfigPost']);
         Route::post("/upgrade/add_promo_code", [App\Http\Controllers\Home\UpgradeController::class, 'addPromoCodeToConfig']);
         Route::post("/upgrade/remove_promo_code", [App\Http\Controllers\Home\UpgradeController::class, 'removePromoCodeFromConfig']);
@@ -299,9 +303,6 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::post("upper/dcim_client/cancel_task", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientCancelReinstall']);
     Route::post("upper/dcim_client/resintall_status", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientReinstallStatus']);
     Route::post("upper/dcim_client/get_os", [App\Http\Controllers\Home\UpperReachesController::class, 'dcimClientGetOs']);
-    Route::get("oauthBind", [App\Http\Controllers\Home\OauthBindController::class, 'listing']);
-    // Route::post("oauthBind/bind/{dirName?}", [App\Http\Controllers\Home\OauthBindController::class, 'bind']);
-    Route::post("oauthBind/untie/{dirName?}", [App\Http\Controllers\Home\OauthBindController::class, 'untie']);
     // Existing actions previously exposed by TP5 Route::controller("voucher", "home/Voucher").
     Route::get("voucher/arealist", [App\Http\Controllers\Home\VoucherController::class, 'getAreaList']);
     Route::get("voucher/currency", [App\Http\Controllers\Home\VoucherController::class, 'getCurrency']);
@@ -330,13 +331,6 @@ Route::middleware(['zjmf.check'])->group(function () {
     });
     Route::any("product_divert/servicedetail", [App\Http\Controllers\Home\ViewClientsController::class, 'servicedetail']);
     Route::post("change_paymt", [App\Http\Controllers\Home\PayController::class, 'changePaymt']);
-    Route::middleware(RequireContactPermission::class.':profile')->group(function () {
-        Route::post("zjmf_finance_api/reset", [App\Http\Controllers\Home\ZjmfFinanceApiController::class, 'resetApiPwd']);
-        Route::post("zjmf_finance_api/open", [App\Http\Controllers\Home\ZjmfFinanceApiController::class, 'apiOpen']);
-        Route::get("zjmf_finance_api/summary", [App\Http\Controllers\Home\ZjmfFinanceApiController::class, 'summary']);
-        Route::get("interflow/accountbind", [App\Http\Controllers\Home\InterflowController::class, 'interflowAccountBindInfo']);
-        Route::post("interflow/accountbind", [App\Http\Controllers\Home\InterflowController::class, 'interflowAccountBind']);
-    });
 });
 Route::middleware(['user.check'])->group(function () {
     Route::get("common_list", [App\Http\Controllers\Home\IndexController::class, 'common_list']);

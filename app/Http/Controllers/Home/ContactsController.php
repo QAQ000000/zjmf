@@ -107,7 +107,7 @@ class ContactsController extends CommonController
 			}
 			$param = $request->param();
 			$uid = $request->uid;
-			$scalarFields = ["cid", "username", "sex", "avatar", "companyname", "email", "wechat_id", "country", "province", "city", "region", "address1", "address2", "postcode", "phonenumber", "generalemails", "invoiceemails", "productemails", "supportemails", "status", "password"];
+			$scalarFields = ["cid", "username", "sex", "avatar", "companyname", "email", "country", "province", "city", "region", "address1", "address2", "postcode", "phonenumber", "generalemails", "invoiceemails", "productemails", "supportemails", "status", "password"];
 			foreach ($scalarFields as $field) {
 				if (isset($param[$field]) && !is_scalar($param[$field])) {
 					return json(["status" => 400, "msg" => lang("CONTACTS_SAVE_VERIFY_CID_NUMBER")]);
@@ -122,6 +122,16 @@ class ContactsController extends CommonController
 				}
 				$cid = (int) $validatedCid;
 			}
+			$wechatId = null;
+			$rawWechatId = $param["wechat_id"] ?? null;
+			if ($rawWechatId !== null && $rawWechatId !== "") {
+				$wechatId = is_int($rawWechatId) || is_string($rawWechatId)
+					? filter_var($rawWechatId, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1, "max_range" => 2147483647]])
+					: false;
+				if ($wechatId === false) {
+					return json(["status" => 400, "msg" => lang("COMMON_PARAM_ERROR")]);
+				}
+			}
 			$rule = ["cid" => "number", "username" => "chsDash|max:100", "sex" => "in:0,1,2", "email" => "require|email", "postcode" => "number", "phonenumber" => "mobile", "generalemails" => "in:0,1", "invoiceemails" => "in:0,1", "productemails" => "in:0,1", "supportemails" => "in:0,1", "status" => "in:1,0,2", "permissions" => "array"];
 			$msg = ["cid.number" => lang("CONTACTS_SAVE_VERIFY_CID_NUMBER"), "username.chsDash" => lang("CONTACTS_SAVE_VERIFY_UNAME_CHADASH"), "sex.in" => lang("CONTACTS_SAVE_VERIFY_SEX_IN"), "email.require" => lang("CONTACTS_SAVE_EMAIL_REQUIRE"), "email.email" => lang("CONTACTS_SAVE_EMAIL_EMAIL"), "postcode.number" => lang("CONTACTS_SAVE_POSTCODE_NUMBER"), "phonenumber.mobile" => lang("CONTACTS_SAVE_PNUM_MOBILE")];
 			$validate = new \think\Validate($rule, $msg);
@@ -133,8 +143,10 @@ class ContactsController extends CommonController
 			if (empty($user_data)) {
 				return json(["status" => 400, "msg" => "用户id错误"]);
 			}
-			$udata = [];
-			$udata = ["uid" => $uid, "username" => $param["username"] ?: "", "sex" => $param["sex"] ?: 0, "avatar" => $param["avatar"] ?: "", "companyname" => $param["companyname"] ?: "", "email" => $param["email"], "wechat_id" => $param["wechat_id"] ?? "", "country" => $param["country"] ?: "", "province" => $param["province"] ?: "", "city" => $param["city"] ?: "", "region" => $param["region"] ?: "", "address1" => $param["address1"] ?: "", "address2" => $param["address2"] ?: "", "postcode" => $param["postcode"] ?: 0, "phonenumber" => $param["phonenumber"] ?: "", "generalemails" => $param["generalemails"] ?: 0, "invoiceemails" => $param["invoiceemails"] ?: 0, "productemails" => $param["productemails"] ?: 0, "supportemails" => $param["supportemails"] ?: 0, "status" => $param["status"] ?: 0];
+			$udata = ["uid" => $uid, "username" => $param["username"] ?: "", "sex" => $param["sex"] ?: 0, "avatar" => $param["avatar"] ?: "", "companyname" => $param["companyname"] ?: "", "email" => $param["email"], "country" => $param["country"] ?: "", "province" => $param["province"] ?: "", "city" => $param["city"] ?: "", "region" => $param["region"] ?: "", "address1" => $param["address1"] ?: "", "address2" => $param["address2"] ?: "", "postcode" => $param["postcode"] ?: 0, "phonenumber" => $param["phonenumber"] ?: "", "generalemails" => $param["generalemails"] ?: 0, "invoiceemails" => $param["invoiceemails"] ?: 0, "productemails" => $param["productemails"] ?: 0, "supportemails" => $param["supportemails"] ?: 0, "status" => $param["status"] ?: 0];
+			if ($cid === 0 || array_key_exists("wechat_id", $param)) {
+				$udata["wechat_id"] = $wechatId;
+			}
 			$permissions = $param["permissions"] ?? [];
 			if (is_array($permissions) && !empty($permissions)) {
 				$allowedPermissions = array_values(array_filter(array_column(config("contact_permissions") ?? [], "name"), "is_string"));

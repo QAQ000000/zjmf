@@ -128,7 +128,8 @@ class UserController extends CommonController
 				$userinfo["certifi"] = ["name" => "", "status" => 2, "auth_fail" => "", "type" => "certifi_person"];
 			}
 		}
-		$userinfo["api_password"] = $userinfo["api_password"] ? htmlspecialchars_decode(aesPasswordDecode($userinfo["api_password"])) : "";
+		$userinfo["api_password"] = (int) $request->contactid === 0 && $userinfo["api_password"]
+			? htmlspecialchars_decode(aesPasswordDecode($userinfo["api_password"])) : "";
 		$client_customs_value = (new \app\common\model\CustomfieldsModel())->getCustomFieldValue($id);
 		$group = \App\Support\ThinkDbBridge::name("client_groups")->field("group_name,group_colour")->where("id", $userinfo["groupid"])->find();
 		$developer = \App\Support\ThinkDbBridge::name("developer")->where("uid", $id)->order("id", "desc")->find();
@@ -336,6 +337,9 @@ class UserController extends CommonController
 	 */
 	public function getApiPwd()
 	{
+		if ((int) $this->request->contactid > 0) {
+			return jsons(["status" => 403, "msg" => "This contact does not have permission for this action"]);
+		}
 		if (!judgeApiIs()) {
 			return jsons(["status" => 400, "msg" => "未开启API设置"]);
 		}
@@ -358,6 +362,9 @@ class UserController extends CommonController
 	 */
 	public function modifyApiPwd()
 	{
+		if ((int) $this->request->contactid > 0) {
+			return jsons(["status" => 403, "msg" => "This contact does not have permission for this action"]);
+		}
 		if (!judgeApiIs()) {
 			return jsons(["status" => 400, "msg" => "未开启API设置"]);
 		}
@@ -390,6 +397,9 @@ class UserController extends CommonController
 	 */
 	public function autoApiPwd()
 	{
+		if ((int) $this->request->contactid > 0) {
+			return jsons(["status" => 403, "msg" => "This contact does not have permission for this action"]);
+		}
 		$data = ["api_password" => randStrToPass(12, 0)];
 		return jsons(["status" => 200, "msg" => lang("UPDATE SUCCESS"), "data" => $data]);
 	}

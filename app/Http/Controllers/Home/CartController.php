@@ -453,6 +453,9 @@ class CartController extends CommonController
 	 */
 	public function summary()
 	{
+		if ((int) request()->contactid > 0) {
+			return jsons(["status" => 403, "msg" => "This contact does not have permission for this action"]);
+		}
 		$uid = request()->uid;
 		$client = \App\Support\ThinkDbBridge::name("clients")->field("api_password,api_create_time,api_open,lock_reason,api_lock_time")->where("id", $uid)->find();
 		if (configuration("allow_resource_api") == 0 || $client["api_open"] == 0) {

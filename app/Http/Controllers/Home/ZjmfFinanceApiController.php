@@ -18,6 +18,9 @@ class ZjmfFinanceApiController extends CommonController
 	 */
 	public function resetApiPwd()
 	{
+		if ((int) request()->contactid > 0) {
+			return jsons(["status" => 403, "msg" => "This contact does not have permission for this action"]);
+		}
 		$uid = request()->uid;
 		\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->update(["api_password" => aesPasswordEncode(randStrToPass(12, 0))]);
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
@@ -33,6 +36,9 @@ class ZjmfFinanceApiController extends CommonController
 	 */
 	public function apiOpen()
 	{
+		if ((int) request()->contactid > 0) {
+			return jsons(["status" => 403, "msg" => "This contact does not have permission for this action"]);
+		}
 		if (!configuration("allow_resource_api")) {
 			return jsons(["status" => 400, "msg" => "暂未开启API功能"]);
 		}
@@ -77,6 +83,9 @@ class ZjmfFinanceApiController extends CommonController
 	 */
 	public function summary()
 	{
+		if ((int) request()->contactid > 0) {
+			return jsons(["status" => 403, "msg" => "This contact does not have permission for this action"]);
+		}
 		$uid = request()->uid;
 		$client = \App\Support\ThinkDbBridge::name("clients")->field("api_password,api_create_time,api_open,lock_reason,api_lock_time")->where("id", $uid)->find();
 		if (!judgeApi($uid)) {

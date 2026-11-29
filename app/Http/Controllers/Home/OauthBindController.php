@@ -9,6 +9,9 @@ namespace App\Http\Controllers\Home;
 class OauthBindController extends CommonController
 {
 	private $modules = "oauth";
+	private $domain;
+	private \app\home\model\OauthModel $OauthModel;
+
 	public function __construct()
 	{
 		$this->domain = configuration("domain");

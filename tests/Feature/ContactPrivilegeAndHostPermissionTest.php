@@ -17,16 +17,18 @@ final class ContactPrivilegeAndHostPermissionTest extends TestCase
     use ProductEditDatabase;
 
     private const ROOT_SECRET = 'root-secret-fixture-value';
+    private const API_KEY = 'Fixture-Api-Key-2026';
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->createProductEditTables([
-            'activity_log', 'affiliates', 'affiliates_withdraw', 'cancel_requests', 'clients',
+            'activity_log', 'affiliates', 'affiliates_withdraw', 'api_resource_log', 'api_user_product',
+            'cancel_requests', 'certifi_company', 'certifi_person', 'client_groups', 'clients',
             'configuration', 'contacts', 'currencies', 'customfields', 'customfieldsvalues',
-            'dcim_servers', 'downloads', 'host', 'host_config_options', 'invoice_items',
-            'invoices', 'nav', 'nav_group', 'orders', 'pricing', 'product_config_groups',
+            'dcim_servers', 'developer', 'downloads', 'host', 'host_config_options', 'invoice_items',
+            'invoices', 'nav', 'nav_group', 'orders', 'plugin', 'pricing', 'product_config_groups',
             'product_config_links', 'product_config_options', 'product_config_options_sub',
             'product_downloads', 'product_groups', 'products', 'servers', 'zjmf_finance_api',
         ]);
@@ -35,7 +37,9 @@ final class ContactPrivilegeAndHostPermissionTest extends TestCase
             ['setting' => 'cookie_clientarea_nmae', 'value' => 'contact-priv-test-cookie'],
             ['setting' => 'affiliate_enabled', 'value' => '1'],
             ['setting' => 'allow_login_phone', 'value' => '1'],
+            ['setting' => 'allow_resource_api', 'value' => '1'],
             ['setting' => 'is_captcha', 'value' => '0'],
+            ['setting' => 'second_verify_action_home', 'value' => ''],
             ['setting' => 'second_verify_home', 'value' => '0'],
         ]);
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
@@ -68,6 +72,7 @@ final class ContactPrivilegeAndHostPermissionTest extends TestCase
             'regdate' => time() - 86400, 'nextduedate' => time() + 86400 * 30,
         ]);
         DB::table('affiliates')->insert(['uid' => 7, 'balance' => 15]);
+        DB::table('api_resource_log')->insert(['uid' => 7, 'pid' => 11, 'create_time' => strtotime('yesterday noon')]);
     }
 
     public function test_contact_cannot_self_escalate_create_or_delete_contacts_even_with_contacts_permission(): void
@@ -181,6 +186,66 @@ final class ContactPrivilegeAndHostPermissionTest extends TestCase
         foreach (['/openapi/affiliates', '/openapi/affiliates/withdraw_record', '/openapi/affiliates/record', '/openapi/affiliates/user'] as $uri) {
             $this->withToken($this->token(40))->getJson($uri)
                 ->assertOk()->assertJsonPath('status', 403);
+        }
+    }
+
+    public function test_profile_contact_gets_user_info_without_the_main_account_api_key(): void
+    {
+        DB::table('clients')->where('id', 7)->update([
+            'api_open' => 1,
+            'api_password' => aesPasswordEncode(self::API_KEY),
+        ]);
+
+        $this->withToken($this->token(0))->getJson('/user_info')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('user.api_password', self::API_KEY);
+
+        $response = $this->withToken($this->token(44))->getJson('/user_info?contactid=0')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('user.api_password', '');
+        $this->assertStringNotContainsString(self::API_KEY, (string) $response->getContent());
+    }
+
+    public static function apiKeyRoutes(): iterable
+    {
+        yield 'read' => ['GET', '/get_api_pwd'];
+        yield 'set' => ['POST', '/modify_api_pwd', ['api_password' => 'Other-Key-2026']];
+        yield 'generate' => ['GET', '/auto_api_pwd'];
+        yield 'reset' => ['POST', '/zjmf_finance_api/reset'];
+        yield 'enable' => ['POST', '/zjmf_finance_api/open', ['api_open' => 1]];
+        yield 'summary' => ['GET', '/zjmf_finance_api/summary'];
+        yield 'cart summary' => ['GET', '/cart/summary'];
+    }
+
+    #[DataProvider('apiKeyRoutes')]
+    public function test_profile_contact_cannot_read_or_manage_the_main_account_api_key(string $method, string $uri, array $payload = []): void
+    {
+        $storedKey = aesPasswordEncode(self::API_KEY);
+        DB::table('clients')->where('id', 7)->update(['api_open' => 1, 'api_password' => $storedKey]);
+        $writes = [];
+        DB::listen(static function (QueryExecuted $query) use (&$writes): void {
+            if (preg_match('/^\s*(?:insert|update|delete)\b/i', $query->sql)) {
+                $writes[] = $query->sql;
+            }
+        });
+
+        $response = $this->withToken($this->token(44))->json($method, $uri, $payload)
+            ->assertOk()->assertJsonPath('status', 403);
+        $this->assertStringNotContainsString(self::API_KEY, (string) $response->getContent());
+        $this->assertSame([], $writes);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'api_open' => 1, 'api_password' => $storedKey]);
+    }
+
+    public function test_main_account_can_set_and_read_its_api_key(): void
+    {
+        $this->withToken($this->token(0))->postJson('/modify_api_pwd', ['api_password' => self::API_KEY])
+            ->assertOk()->assertJsonPath('status', 200);
+
+        $this->getJson('/get_api_pwd')->assertOk()
+            ->assertJsonPath('status', 200)->assertJsonPath('data', self::API_KEY);
+
+        $this->postJson('/zjmf_finance_api/open', ['api_open' => 1])->assertOk()->assertJsonPath('status', 200);
+        foreach (['/zjmf_finance_api/summary', '/cart/summary'] as $uri) {
+            $this->getJson($uri)->assertOk()
+                ->assertJsonPath('status', 200)->assertJsonPath('data.client.api_password', self::API_KEY);
         }
     }
 
