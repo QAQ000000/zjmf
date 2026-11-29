@@ -188,6 +188,7 @@ class LegacyAutoCreateQueueTest extends TestCase
 
     private function cloudTables(): void
     {
+        (require database_path('migrations/2026_11_28_000007_track_dcim_creation_allocations.php'))->up();
         Schema::table('host', function (Blueprint $table): void {
             foreach (['serverid', 'port', 'bwlimit'] as $name) {
                 $table->integer($name)->default(0);

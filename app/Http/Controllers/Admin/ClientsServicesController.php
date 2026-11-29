@@ -781,7 +781,11 @@ class ClientsServicesController extends GetUserController
 				}
 			}
 		}
-		\App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->update($udata);
+		if (isset($udata["serverid"]) && $binding["api_type"] === "normal" && in_array($product_type, ["dcim", "dcimcloud"], true)) {
+			\App\Services\Logic\DcimCreationAllocation::saveServerChange($hostid, $udata);
+		} else {
+			ThinkDbBridge::name("host")->where("id", $hostid)->update($udata);
+		}
 		$amount = $param["amount"] ?: 0;
 		$provision_logic = new \app\common\logic\Provision();
 		$provision_logic->adminSave($hostid);

@@ -42,6 +42,9 @@ class Host
 				return ["status" => 406, "msg" => lang("ID_ERROR")];
 			}
 			$host = HostUpstreamBinding::apply($host);
+			if (!DcimCreationAllocation::tracks($host) && DcimCreationAllocation::hasPending((int) $id)) {
+				return DcimCreationAllocation::conflict();
+			}
 			if (!HostDriverDispatcher::supports($host, "create")) {
 				return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 			}
@@ -85,7 +88,7 @@ class Host
 			}
 		}
 		if (HostDriverDispatcher::succeeded($module_res)) {
-			if ($binding && $host["api_type"] !== "zjmf_api") {
+			if ($binding && $host["api_type"] !== "zjmf_api" && !DcimCreationAllocation::tracks($host)) {
 				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("productid", $host["productid"])->update($binding);
 			}
 			hook("after_module_create", ["params" => $hook_data]);
@@ -121,7 +124,8 @@ class Host
 					$params["product_mainip"] .= $host1["port"] ? ":" . $host1["port"] : "";
 					$sms->sendSms($message_template_type[strtolower("Default_Product_Welcome")], $client["phone_code"] . $client["phonenumber"], $params, false, $host1["uid"]);
 				}
-				if (HostDriverCapabilities::isLocalOnly($host, "create") || $host["type"] !== "dcimcloud") {
+				if (!DcimCreationAllocation::tracks($host)
+					&& (HostDriverCapabilities::isLocalOnly($host, "create") || $host["type"] !== "dcimcloud")) {
 					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["domainstatus" => "Active"] + $binding);
 				}
 				if ($host["welcome_email"] > 0) {
@@ -817,7 +821,7 @@ class Host
 	 * @param   bool $is_config 是否配置项升降级
 	 * @param   bool $is_upstream_product 是否升降级至上游产品
 	 */
-	public function changePackage($id, $params, $is_config = false, $is_upstream_product = false, $upgrade_id = 0, ?\Closure $acknowledge = null)
+	public function changePackage($id, $params, $is_config = false, $is_upstream_product = false, $upgrade_id = 0, ?\Closure $acknowledge = null, ?DcimUpgradeProgress $dcimProgress = null)
 	{
 		$host = HostUpstreamBinding::forHost((int) $id);
 		if (!$host) {
@@ -870,7 +874,7 @@ class Host
 			return ["status" => 406, "msg" => "当前操作被HOOK代码中断"];
 		}
 
-		$options = ["previous" => $params];
+		$options = ["previous" => $params, "dcim_progress" => $dcimProgress];
 		if ($upstream) {
 			$payload = ["hid" => $host["dcimid"]];
 			if ($is_config) {
@@ -893,7 +897,7 @@ class Host
 		$message = $moduleResult["msg"] ?? "";
 		if (!HostDriverDispatcher::succeeded($moduleResult)) {
 			hook("after_module_change_package_failed", ["params" => $hookData, "msg" => $message]);
-			return ["status" => 406, "msg" => $message];
+			return ["status" => 406, "msg" => $message] + array_intersect_key($moduleResult, ["upgrade_state" => true]);
 		}
 		if ($acknowledge !== null && !$acknowledge()) {
 			return ["status" => 409, "msg" => "模块已完成，实例绑定已变更，请核对后处理"];

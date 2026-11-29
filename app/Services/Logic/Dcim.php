@@ -2081,387 +2081,581 @@ class Dcim
 	}
 	public function createAccount($hostid)
 	{
-		$mod = new \app\common\model\HostModel();
-		$params = $mod->getProvisionParams($hostid);
-		if ($params["type"] == "dcim") {
-			if ($params["dcimid"] > 0) {
-				$result["status"] = 400;
-				$result["msg"] = "该产品已存在，不能重复开通";
-				return $result;
+		$host = HostUpstreamBinding::forHost((int) $hostid);
+		if (!$host || $host["type"] !== "dcim" || $host["api_type"] !== "normal") {
+			return ["status" => 400, "msg" => "不支持的类型"];
+		}
+		$allocation = new DcimCreationAllocation((int) $hostid, $host);
+		$pending = $allocation->pending();
+		if ($pending !== null && !$allocation->resume($pending)) {
+			return DcimCreationAllocation::conflict();
+		}
+		if (!in_array($host["domainstatus"], ["Pending", "Active"], true) || ($pending === null && $host["domainstatus"] === "Active" && $host["dcimid"] > 0)) {
+			return ["status" => 400, "msg" => "产品状态不允许开通"];
+		}
+		$params = app(\App\Models\Host::class)->getProvisionParams($hostid);
+		$mode = $host["config_option1"];
+		if ($mode === "cabinet") {
+			return ["status" => 400, "msg" => "产品为机柜租用，请直接将机柜ID输入到ipmi_id中"];
+		}
+		if (!in_array($mode, ["rent", "bms"], true)) {
+			return ["status" => 400, "msg" => "不支持的类型"];
+		}
+		$this->setUrl($host["serverid"]);
+		if ($this->error) {
+			return ["status" => 400, "msg" => "该产品未选择接口"];
+		}
+		$dcimServer = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $host["serverid"])->find();
+		$auth = json_decode($dcimServer["auth"] ?? "", true);
+		$customIps = ($auth["enable_ip_custom"] ?? null) === "on";
+		$remoteId = (int) ($pending->remote_id ?? $host["dcimid"]);
+		if ($remoteId > 0) {
+			if ($pending === null && !$allocation->reserve()) {
+				return DcimCreationAllocation::conflict();
 			}
-			if ($params["config_option1"] == "cabinet") {
-				$result["status"] = 400;
-				$result["msg"] = "产品为机柜租用，请直接将机柜ID输入到ipmi_id中";
-			} elseif ($params["config_option1"] == "rent") {
-				$this->setUrl($params["serverid"]);
-				$dcim_server = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $params["serverid"])->find();
-				$dcim_server["auth"] = json_decode($dcim_server["auth"], true);
-				$postfields["hostid"] = $hostid;
-				$postfields["server_group"] = $params["configoptions"]["server_group"];
-				$postfields["os"] = $params["configoptions"]["os"] ?: $params["dcim_os"];
-				$postfields["user_id"] = $this->user_prefix . $params["uid"];
-				$postfields["remote_user_id"] = $params["uid"];
-				$postfields["token"] = configuration("system_token") ?? "";
-				if ($dcim_server["auth"]["enable_ip_custom"] == "on") {
-					$postfields["ip_customid"] = \intval($dcim_server["ip_customid"]);
-				}
-				$ip_group = $params["configoptions"]["ip_group"];
-				$ip_num = $params["configoptions"]["ip_num"];
-				if (is_numeric($ip_num)) {
-					if (!empty($ip_group)) {
-						$postfields["ip_num"][$ip_group] = $ip_num;
-					} else {
-						$postfields["ip_num"] = $ip_num;
-					}
+			return $mode === "rent"
+				? $this->finishRentalCreation($hostid, $host, $params, $customIps, $allocation, $remoteId)
+				: $this->finishBmsCreation($allocation, $remoteId);
+		}
+
+		if ($mode === "rent") {
+			$postfields["hostid"] = $hostid;
+			$postfields["server_group"] = ($params["configoptions"]["server_group"] ?? 0);
+			$postfields["os"] = ($params["configoptions"]["os"] ?? "") ?: $params["dcim_os"];
+			$postfields["user_id"] = $this->user_prefix . $params["uid"];
+			$postfields["remote_user_id"] = $params["uid"];
+			$postfields["token"] = configuration("system_token") ?? "";
+			if ($customIps) {
+				$postfields["ip_customid"] = \intval(($dcimServer["ip_customid"] ?? 0));
+			}
+			$ip_group = ($params["configoptions"]["ip_group"] ?? 0);
+			$ip_num = ($params["configoptions"]["ip_num"] ?? "");
+			if (is_numeric($ip_num)) {
+				if (!empty($ip_group)) {
+					$postfields["ip_num"][$ip_group] = $ip_num;
 				} else {
-					if ($ip_num == "NO_CHANGE") {
-						$postfields["ip_num"] = $ip_num;
-					} else {
-						$ip_num = format_dcim_ipnum($ip_num);
-						if ($ip_num === false) {
-							$result["status"] = 400;
-							$result["msg"] = "IP数量格式有误";
-							return $result;
-						}
-						$postfields["ip_num"] = $ip_num;
-					}
-				}
-				if (!empty($hosting["regdate"])) {
-					$postfields["starttime"] = $hosting["regdate"] . " 00:00:00";
-				}
-				$bw = $params["configoptions"]["bw"];
-				if ($bw == "NO_CHANGE") {
-					$postfields["in_bw"] = "NO_CHANGE";
-					$postfields["out_bw"] = "NO_CHANGE";
-				} else {
-					if (strpos($bw, ",") !== false) {
-						$bw_arr = explode(",", $bw);
-						$postfields["in_bw"] = $bw_arr[0];
-						$postfields["out_bw"] = $bw_arr[1];
-					} else {
-						if (is_numeric($bw) && $bw >= 0) {
-							$postfields["in_bw"] = $bw;
-							$postfields["out_bw"] = $bw;
-						} else {
-							$postfields["in_bw"] = "";
-							$postfields["out_bw"] = "";
-						}
-					}
-				}
-				$postfields["limit_traffic"] = $params["configoptions"]["bwt"] ?? "";
-				if (empty($postfields["server_group"])) {
-					$result["status"] = 400;
-					$result["msg"] = "请选择服务器分组！";
-					return $result;
-				}
-				if (empty($postfields["ip_num"])) {
-					$result["status"] = 400;
-					$result["msg"] = "请选择IP数量";
-					return $result;
-				}
-				if (empty($postfields["in_bw"]) || empty($postfields["out_bw"])) {
-					$result["status"] = 400;
-					$result["msg"] = "请选择带宽";
-					return $result;
-				}
-				if (empty($postfields["os"])) {
-					$result["status"] = 400;
-					$result["msg"] = "请选择操作系统";
-					return $result;
-				}
-				if (is_numeric($params["customfields"]["port"]) || is_numeric($params["customfields"]["端口"])) {
-					$postfields["port"] = $params["customfields"]["port"] ?: $params["customfields"]["端口"];
-				}
-				$res = $this->post("ipmiCreate", $postfields, 180);
-				if ($res["status"] == "success") {
-					$data = $res["data"];
-					$update["dcimid"] = $data["id"];
-					$update["dedicatedip"] = $data["zhuip"] ?: "";
-					if ($dcim_server["auth"]["enable_ip_custom"] == "on") {
-						$update["assignedips"] = str_replace("\r\n", ",", str_replace(",", "，", $data["ips"]));
-					} else {
-						$data["ips"] = explode("\r\n", $data["ips"]);
-						foreach ($data["ips"] as $k => $v) {
-							if ($v == $data["zhuip"]) {
-								unset($data["ips"][$k]);
-							} else {
-								$data["ips"][$k] = str_replace(",", "，", $v);
-							}
-						}
-						$update["assignedips"] = implode(",", $data["ips"]);
-					}
-					$update["domainstatus"] = "Active";
-					$update["username"] = $data["username"];
-					$update["password"] = cmf_encrypt($data["password"]);
-					$update["port"] = intval($data["port"]);
-					$update["dcim_area"] = intval($data["house"]);
-					$update["bwlimit"] = intval($data["limit_traffic"]);
-					if (is_numeric($data["decimal"]) && $data["decimal"] > 0) {
-						$update["bwlimit"] = \intval($update["bwlimit"] / $data["decimal"]);
-					}
-					$update["bwusage"] = 0;
-					$update["lastupdate"] = time();
-					$product_host_rule = json_decode($params["host"], true);
-					if (empty($product_host_rule) || $product_host_rule["show"] != 1) {
-						$update["domain"] = $data["wltag"] ?: "";
-					}
-					\App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->update($update);
-					$this->savePanelPass($hostid, $params["productid"], $data["ippassword"]);
-					$msg = "开通成功";
-					if (isset($res["ip_error"])) {
-						$msg .= ", IP分配失败,原因: " . $res["ip_error"];
-					}
-					if (isset($res["in_bw_error"])) {
-						$msg .= ", 进带宽设置失败,原因: " . $res["in_bw_error"];
-					}
-					if (isset($res["out_bw_error"])) {
-						$msg .= ", 出带宽设置失败,原因: " . $res["out_bw_error"];
-					}
-					$description = sprintf("开通成功,原因:%s - Host ID:%d", $msg, $hostid);
-					$result["status"] = 200;
-					$result["msg"] = $msg;
-				} elseif ($res["status"] == "error") {
-					$result["status"] = 400;
-					$result["msg"] = $res["msg"];
-					$description = sprintf("开通失败,原因:%s - Host ID:%d", $res["msg"], $hostid);
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = "开通失败";
-					$description = "开通失败,原因:未收到接口响应值";
-				}
-			} elseif ($params["config_option1"] == "bms") {
-				$post_data = [];
-				$post_data["name"] = $params["domain"];
-				$post_data["type"] = 2;
-				$post_data["size"] = $params["configoptions"]["system_disk_size"] ?: 50;
-				$post_data["name3"] = $params["user_info"]["email"] ?: $params["user_info"]["phonenumber"];
-				$post_data["group_id"] = \intval($params["configoptions"]["group_id"]);
-				if (isset($params["configoptions"]["node"])) {
-					$post_data["lc_id"] = \intval($params["configoptions"]["node"]);
-				}
-				$post_data["os_id"] = \intval($params["configoptions"]["os"]);
-				$post_data["password"] = $params["password"];
-				if (empty($post_data["password"])) {
-					$post_data["password"] = "abcdefghijklmnopqrstuvwxyz"[mt_rand(0, 23)];
-					$post_data["password"] .= "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[mt_rand(0, 23)];
-					$post_data["password"] .= mt_rand(0, 9);
-					$post_data["password"] .= randStr(5);
-				}
-				$post_data["ip_num"] = \intval($params["configoptions"]["ip_num"]);
-				$post_data["ip_group_id"] = $params["configoptions"]["ip_group"];
-				if ($params["configoptions"]["data_disk_size"] > 0) {
-					$post_data["data_size"] = \intval($params["configoptions"]["data_disk_size"]);
-				}
-				if ($params["configoptions"]["ceph_id"] > 0) {
-					$post_data["ceph_id"] = \intval($params["configoptions"]["ceph_id"]);
-				}
-				$post_data["backup_num"] = isset($params["configoptions"]["backup_num"]) ? $params["configoptions"]["backup_num"] : 2;
-				$post_data["snap_num"] = isset($params["configoptions"]["snap_num"]) ? $params["configoptions"]["snap_num"] : 2;
-				$this->setUrl($params["serverid"]);
-				$res = $this->bmsCurl("/bms/source", $post_data);
-				if ($res["code"] == 200) {
-					$dcimid = $res["data"];
-					$update = [];
-					$update["dcimid"] = $dcimid;
-					$update["domainstatus"] = "Active";
-					$detail = $this->bmsCurl("/bms/source/" . $dcimid, [], "GET", 20);
-					if ($detail["code"] == 200) {
-						$update["dedicatedip"] = $detail["data"]["ip"] ?: "";
-						if (!empty($detail["data"]["float_ip"])) {
-							$update["assignedips"] = implode(",", array_column($detail["data"]["float_ip"], "ipaddress"));
-						}
-						$update["domain"] = $detail["data"]["name"];
-						$update["username"] = $detail["data"]["username"];
-						$update["password"] = cmf_encrypt($detail["data"]["password"]);
-					}
-					\App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->update($update);
-					$result["status"] = 200;
-					$result["msg"] = $res["msg"];
-				} else {
-					$result["status"] = 400;
-					$result["msg"] = $res["msg"] ?: "开通失败";
+					$postfields["ip_num"] = $ip_num;
 				}
 			} else {
-				$result["status"] = 400;
-				$result["msg"] = "不支持的类型";
-			}
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "不支持的类型";
-		}
-		if ($this->is_admin && $result["status"] != 200) {
-			$result["msg"] = $this->log_prefix_error . $result["msg"];
-		}
-		return $result;
-	}
-	public function upgrade($id)
-	{
-		$mod = new \app\common\model\HostModel();
-		$params = $mod->getProvisionParams($id);
-		if (empty($params["dcimid"])) {
-			$result["status"] = "error";
-			$result["msg"] = "数据获取失败";
-			return $result;
-		}
-		$this->setUrl($params["serverid"]);
-		if ($this->error) {
-			$result["status"] = "error";
-			$result["msg"] = "接口错误";
-			return $result;
-		}
-		if ($params["config_option1"] == "rent") {
-			if (isset($params["configoptions_upgrade"]["bwt"])) {
-				$post_data["id"] = $params["dcimid"];
-				$post_data["traffic"] = $params["configoptions"]["bwt"];
-				$this->post("modifyServerTraffic", $post_data, 20);
-				$res = $this->serverDetailflowData($id, $params["dcimid"]);
-				if ($res["status"] == "success") {
-					$bill_type = \App\Support\ThinkDbBridge::name("dcim_servers")->field("bill_type")->where("serverid", $params["serverid"])->find();
-					if (!empty($bill_type)) {
-						$bill_type = $bill_type["bill_type"] ?: "month";
-						if ($res["limit"] != 0) {
-							$res["limit"] = $res["limit"] + $res["temp_traffic"];
-						}
-						$update["bwlimit"] = \intval($res["limit"]);
-						$update["bwusage"] = round(str_replace("GB", "", $res["data"][$bill_type][$res["type"]]), 2);
-						$update["lastupdate"] = time();
-						\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
-						$data = $res["data"];
-						$now_percent = str_replace("%", "", $data[$bill_type]["used_percent"]);
-						if ($params["domainstatus"] == "Active" && $now_percent >= 100) {
-							$this->overTraffic($id, $params["dcimid"], $bill_type);
-						}
-						$reason = explode("-", $params["suspendreason"])[0];
-						if ($params["domainstatus"] == "Suspended" && ($reason == "用量超额" || $reason == "flow") && $now_percent < 100) {
-							$this->post("serverResume", ["id" => $params["dcimid"]], 5);
-						}
-					}
-				}
-			}
-			if (isset($params["configoptions_upgrade"]["bw"])) {
-				$bw = $params["configoptions"]["bw"];
-				if ($bw != "NO_CHANGE") {
-					if (strpos($bw, ",") !== false) {
-						$bw_arr = explode(",", $bw);
-						$this->post("inBwSetting", ["num" => $bw_arr[1], "server_id" => $params["dcimid"]], 5);
-						$this->post("outBwSetting", ["num" => $bw_arr[0], "server_id" => $params["dcimid"]], 5);
-					} else {
-						if (is_numeric($bw) && $bw >= 0) {
-							$this->post("inBwSetting", ["num" => $bw, "server_id" => $params["dcimid"]], 5);
-							$this->post("outBwSetting", ["num" => $bw, "server_id" => $params["dcimid"]], 5);
-						}
-					}
-				}
-			}
-			if (isset($params["configoptions_upgrade"]["ip_num"])) {
-				$post_data = [];
-				$ip_group = $params["configoptions"]["ip_group"];
-				$ip_num = $params["configoptions"]["ip_num"];
-				if (is_numeric($ip_num)) {
-					if (!empty($ip_group)) {
-						$post_data["ip_num"][$ip_group] = $ip_num;
-					} else {
-						$post_data["ip_num"] = $ip_num;
-					}
+				if ($ip_num == "NO_CHANGE") {
+					$postfields["ip_num"] = $ip_num;
 				} else {
-					if ($ip_num == "NO_CHANGE") {
-						$post_data["ip_num"] = $ip_num;
+					$ip_num = format_dcim_ipnum($ip_num);
+					if ($ip_num === false) {
+						$result["status"] = 400;
+						$result["msg"] = "IP数量格式有误";
+						return $result;
+					}
+					$postfields["ip_num"] = $ip_num;
+				}
+			}
+			$bw = ($params["configoptions"]["bw"] ?? "");
+			if ($bw == "NO_CHANGE") {
+				$postfields["in_bw"] = "NO_CHANGE";
+				$postfields["out_bw"] = "NO_CHANGE";
+			} else {
+				if (strpos($bw, ",") !== false) {
+					$bw_arr = explode(",", $bw);
+					$postfields["in_bw"] = $bw_arr[0];
+					$postfields["out_bw"] = $bw_arr[1];
+				} else {
+					if (is_numeric($bw) && $bw >= 0) {
+						$postfields["in_bw"] = $bw;
+						$postfields["out_bw"] = $bw;
 					} else {
-						$ip_num = format_dcim_ipnum($ip_num);
-						if ($ip_num === false) {
-						} else {
-							$post_data["ip_num"] = $ip_num;
-						}
-					}
-				}
-				if (!empty($post_data)) {
-					$dcim_server = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $params["serverid"])->find();
-					$dcim_server["auth"] = json_decode($dcim_server["auth"], true);
-					$this->post("setServerIp", ["ip_num" => $post_data["ip_num"], "id" => $params["dcimid"]], 20);
-					if ($dcim_server["auth"]["enable_ip_custom"] == "on") {
-						$res = $this->post("getServerIp&id=" . $params["dcimid"], ["ip_customid" => $dcim_server["ip_customid"], "custom_type" => "api"], 20);
-					} else {
-						$res = $this->post("getServerIp&id=" . $params["dcimid"], [], 20);
-					}
-					if ($res["status"] == "success") {
-						$update = [];
-						$assignedips = [];
-						if (!empty($res["data"])) {
-							if ($dcim_server["auth"]["enable_ip_custom"] == "on") {
-								$update["dedicatedip"] = $res["data"][0]["ipaddress"] ?: "";
-								$update["assignedips"] = [];
-								foreach ($res["data"] as $v) {
-									$update["assignedips"][] = !empty($v["custom_field_value"]) ? $v["ipaddress"] . "(" . str_replace(",", "，", $v["custom_field_value"]) . ")" : $v["ipaddress"];
-								}
-								$update["assignedips"] = implode(",", $update["assignedips"]);
-							} else {
-								$dedicatedip = array_shift($res["data"]);
-								$update["dedicatedip"] = $dedicatedip["ipaddress"] ?: "";
-								$update["assignedips"] = implode(",", array_column($res["data"], "ipaddress")) ?: "";
-							}
-						} else {
-							$update["dedicatedip"] = "";
-							$update["assignedips"] = "";
-						}
-						\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+						$postfields["in_bw"] = "";
+						$postfields["out_bw"] = "";
 					}
 				}
 			}
-		} elseif ($params["config_option1"] == "bms") {
-			$post_data = [];
-			if (isset($params["configoptions_upgrade"]["snap_num"])) {
-				$post_data["snap_num"] = $params["configoptions"]["snap_num"];
+			$postfields["limit_traffic"] = $params["configoptions"]["bwt"] ?? "";
+			if (empty($postfields["server_group"])) {
+				$result["status"] = 400;
+				$result["msg"] = "请选择服务器分组！";
+				return $result;
 			}
-			if (isset($params["configoptions_upgrade"]["backup_num"])) {
-				$post_data["backup_num"] = $params["configoptions"]["backup_num"];
+			if (empty($postfields["ip_num"])) {
+				$result["status"] = 400;
+				$result["msg"] = "请选择IP数量";
+				return $result;
 			}
-			if (!empty($post_data)) {
-				$this->bmsCurl("/bms/source/" . $params["dcimid"], $post_data, "PUT", 5);
+			if (empty($postfields["in_bw"]) || empty($postfields["out_bw"])) {
+				$result["status"] = 400;
+				$result["msg"] = "请选择带宽";
+				return $result;
 			}
-			if (isset($params["configoptions_upgrade"]["ip_num"])) {
-				$this->bmsCurl("/bms/source/" . $params["dcimid"] . "/ip", ["num" => $params["configoptions"]["ip_num"]], "PUT", 10);
+			if (empty($postfields["os"])) {
+				$result["status"] = 400;
+				$result["msg"] = "请选择操作系统";
+				return $result;
 			}
-			if (isset($params["configoptions_upgrade"]["data_disk_size"])) {
-				$disk_id = 0;
-				$res = $this->bmsCurl("/bms/source/" . $params["dcimid"], [], "GET", 20);
-				if ($res["code"] == 200) {
-					$store_id = 0;
-					foreach ($res["data"]["disk"] as $v) {
-						if ($v["type"] == 0) {
-							$store_id = \intval($v["ceph_id"]);
-						}
-						if ($v["type"] == 1) {
-							$disk_id = $v["id"];
-							break;
-						}
+			$port = ($params["customfields"]["port"] ?? "") ?: ($params["customfields"]["端口"] ?? "");
+			if (is_numeric($port)) {
+				$postfields["port"] = $port;
+			}
+			if (!$allocation->reserve()) {
+				return DcimCreationAllocation::conflict();
+			}
+			try {
+				$this->curl_error = "";
+				$response = $this->post("ipmiCreate", $postfields, 180);
+			} catch (\Throwable $e) {
+				report($e);
+				return DcimCreationAllocation::conflict();
+			}
+			if (!is_array($response)) {
+				return DcimCreationAllocation::conflict();
+			}
+			if (($response["status"] ?? null) !== "success") {
+				if (($response["status"] ?? null) === "error" && !$this->curl_error && DcimCreationAllocation::explicitRejection($response)) {
+					$allocation->reject();
+					return $this->creationRejected($response);
+				}
+				return DcimCreationAllocation::conflict();
+			}
+			$data = $response["data"] ?? null;
+			$remoteId = DcimCreationAllocation::remoteId($data["id"] ?? null);
+			if ($remoteId === 0 || !$allocation->accept($remoteId)) {
+				return DcimCreationAllocation::conflict();
+			}
+			$message = "开通成功";
+			foreach (["ip_error" => "IP分配失败", "in_bw_error" => "进带宽设置失败", "out_bw_error" => "出带宽设置失败"] as $key => $label) {
+				if (is_string($response[$key] ?? null) && $response[$key] !== "") {
+					$message .= ", " . $label . ",原因: " . $response[$key];
+				}
+			}
+			return $this->finishRentalCreation($hostid, $host, $params, $customIps, $allocation, $remoteId, $data, $message);
+		}
+
+		$post_data = [];
+		$post_data["name"] = $params["domain"];
+		$post_data["type"] = 2;
+		$post_data["size"] = ($params["configoptions"]["system_disk_size"] ?? 0) ?: 50;
+		$post_data["name3"] = $params["user_info"]["email"] ?: $params["user_info"]["phonenumber"];
+		$post_data["group_id"] = \intval($params["configoptions"]["group_id"]);
+		if (isset($params["configoptions"]["node"])) {
+			$post_data["lc_id"] = \intval($params["configoptions"]["node"]);
+		}
+		$post_data["os_id"] = \intval($params["configoptions"]["os"]);
+		$post_data["password"] = $params["password"];
+		if (empty($post_data["password"])) {
+			$post_data["password"] = "abcdefghijklmnopqrstuvwxyz"[mt_rand(0, 23)];
+			$post_data["password"] .= "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[mt_rand(0, 23)];
+			$post_data["password"] .= mt_rand(0, 9);
+			$post_data["password"] .= randStr(5);
+		}
+		$post_data["ip_num"] = \intval($params["configoptions"]["ip_num"]);
+		$post_data["ip_group_id"] = $params["configoptions"]["ip_group"];
+		if (($params["configoptions"]["data_disk_size"] ?? 0) > 0) {
+			$post_data["data_size"] = \intval($params["configoptions"]["data_disk_size"]);
+		}
+		if (($params["configoptions"]["ceph_id"] ?? 0) > 0) {
+			$post_data["ceph_id"] = \intval($params["configoptions"]["ceph_id"]);
+		}
+		$post_data["backup_num"] = isset($params["configoptions"]["backup_num"]) ? $params["configoptions"]["backup_num"] : 2;
+		$post_data["snap_num"] = isset($params["configoptions"]["snap_num"]) ? $params["configoptions"]["snap_num"] : 2;
+		if (!$allocation->reserve()) {
+			return DcimCreationAllocation::conflict();
+		}
+		try {
+			$response = $this->bmsCurl("/bms/source", $post_data);
+		} catch (\Throwable $e) {
+			report($e);
+			return DcimCreationAllocation::conflict();
+		}
+		if (!is_array($response)) {
+			return DcimCreationAllocation::conflict();
+		}
+		$code = $response["code"] ?? null;
+		if (!in_array($code, [200, "200"], true)) {
+			if (is_numeric($code) && (int) $code >= 400 && (int) $code < 500 && !in_array((int) $code, [408, 409], true)
+				&& DcimCreationAllocation::explicitRejection($response)) {
+				$allocation->reject();
+				return $this->creationRejected($response);
+			}
+			return DcimCreationAllocation::conflict();
+		}
+		$remoteId = DcimCreationAllocation::remoteId($response["data"] ?? null);
+		if ($remoteId === 0 || !$allocation->accept($remoteId)) {
+			return DcimCreationAllocation::conflict();
+		}
+		return $this->finishBmsCreation($allocation, $remoteId, $response["msg"] ?? null);
+	}
+
+	private function creationRejected(array $response): array
+	{
+		$message = is_string($response["msg"] ?? null) && $response["msg"] !== "" ? $response["msg"] : "开通失败";
+
+		return ["status" => 400, "msg" => ($this->is_admin ? $this->log_prefix_error : "") . $message];
+	}
+
+	private function finishBmsCreation(DcimCreationAllocation $allocation, int $remoteId, mixed $message = null): array
+	{
+		try {
+			$response = $this->bmsCurl("/bms/source/" . $remoteId, [], "GET", 20);
+			$detail = $response["data"] ?? null;
+			if (!in_array($response["code"] ?? null, [200, "200"], true) || !is_array($detail)
+				|| !is_string($detail["name"] ?? null) || !is_string($detail["username"] ?? null)
+				|| !is_string($detail["password"] ?? null) || !is_string($detail["ip"] ?? "")
+				|| !is_array($detail["float_ip"] ?? [])) {
+				return DcimCreationAllocation::waitingForDetails();
+			}
+			$updated = $allocation->activate($remoteId, [
+				"dedicatedip" => $detail["ip"] ?? "",
+				"assignedips" => implode(",", array_filter(array_column($detail["float_ip"] ?? [], "ipaddress"), "is_string")),
+				"domain" => $detail["name"],
+				"username" => $detail["username"],
+				"password" => cmf_encrypt($detail["password"]),
+			]);
+		} catch (\Throwable $e) {
+			report($e);
+			return DcimCreationAllocation::waitingForDetails();
+		}
+
+		return $updated ? ["status" => 200, "msg" => is_string($message) && $message !== "" ? $message : "开通成功"]
+			: DcimCreationAllocation::conflict();
+	}
+
+	private function finishRentalCreation(int $hostId, array $host, array $params, bool $customIps, DcimCreationAllocation $allocation, int $remoteId, mixed $data = null, string $message = "开通成功"): array
+	{
+		try {
+			if ($data === null) {
+				$response = $this->post("serverDetailed", ["id" => $remoteId, "hostid" => $hostId], 10);
+				if (($response["status"] ?? null) !== "success") {
+					return DcimCreationAllocation::waitingForDetails();
+				}
+				$data = $response["server"] ?? $response["data"] ?? $response;
+				if (is_array($data)) {
+					$data += $response;
+				}
+			}
+			if (!is_array($data)) {
+				return DcimCreationAllocation::waitingForDetails();
+			}
+			$address = $data["zhuip"] ?? "";
+			$remoteIps = $data["ips"] ?? "";
+			$username = $data["username"] ?? $data["osusername"] ?? null;
+			$password = $data["password"] ?? $data["ospassword"] ?? null;
+			if (!is_string($address) || !is_string($remoteIps) || !is_string($username) || !is_string($password)) {
+				return DcimCreationAllocation::waitingForDetails();
+			}
+			$ips = explode("\r\n", str_replace(",", "，", $remoteIps));
+			if (!$customIps) {
+				$ips = array_filter($ips, static fn (string $ip): bool => $ip !== "" && $ip !== $address);
+			}
+			$limit = (int) ($data["limit_traffic"] ?? $params["configoptions"]["bwt"] ?? 0);
+			if (is_numeric($data["decimal"] ?? null) && $data["decimal"] > 0) {
+				$limit = (int) ($limit / $data["decimal"]);
+			}
+			$update = [
+				"dedicatedip" => $address, "assignedips" => implode(",", $ips), "username" => $username,
+				"password" => cmf_encrypt($password), "port" => (int) ($data["port"] ?? 0), "dcim_area" => (int) ($data["house"] ?? 0),
+				"bwlimit" => $limit, "bwusage" => 0, "lastupdate" => time(),
+			];
+			$rule = \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->value("host");
+			if (is_string($data["wltag"] ?? null) && (json_decode((string) $rule, true)["show"] ?? 0) != 1) {
+				$update["domain"] = $data["wltag"];
+			}
+			$panelPassword = $data["ippassword"] ?? null;
+			$updated = $allocation->activate($remoteId, $update, is_string($panelPassword)
+				? fn () => $this->savePanelPass($hostId, $host["productid"], $panelPassword) : null);
+		} catch (\Throwable $e) {
+			report($e);
+			return DcimCreationAllocation::waitingForDetails();
+		}
+
+		return $updated ? ["status" => 200, "msg" => $message] : DcimCreationAllocation::conflict();
+	}
+
+	public function upgrade($id, ?DcimUpgradeProgress $progress = null)
+	{
+		try {
+			$progress ??= DcimUpgradeProgress::forHost((int) $id);
+			$progress->guard();
+			$params = (new \app\common\model\HostModel())->getProvisionParams($id);
+			if (empty($params["dcimid"]) || ($params["type"] ?? null) !== "dcim" || ($params["api_type"] ?? null) !== "normal") {
+				throw DcimUpgradeException::rejected("数据获取失败");
+			}
+			$this->setUrl($params["serverid"]);
+			if ($this->error) {
+				throw DcimUpgradeException::rejected("接口错误");
+			}
+
+			if ($params["config_option1"] === "rent") {
+				$this->upgradeRent($progress, (int) $id, $params);
+			} elseif ($params["config_option1"] === "bms") {
+				$this->upgradeBms($progress, (int) $id, $params);
+			} else {
+				throw DcimUpgradeException::rejected("该产品不支持升降级");
+			}
+
+			return ["status" => "success"];
+		} catch (DcimUpgradeException $error) {
+			return $error->result();
+		}
+	}
+
+	private function upgradeRent(DcimUpgradeProgress $progress, int $id, array $params): void
+	{
+		$remoteId = (int) $params["dcimid"];
+		$config = $params["configoptions"];
+		$enabled = $params["configoptions_upgrade"];
+		$changeTraffic = isset($enabled["bwt"]);
+		$changeIp = isset($enabled["ip_num"]);
+		if (!$progress->mutationsComplete()) {
+			if ($changeTraffic) {
+				$this->rentUpgradeWrite($progress, "modifyServerTraffic", ["id" => $remoteId, "traffic" => $config["bwt"]]);
+			}
+			if (isset($enabled["bw"]) && $config["bw"] !== "NO_CHANGE") {
+				[$outbound, $inbound] = is_string($config["bw"]) && str_contains($config["bw"], ",")
+					? explode(",", $config["bw"]) : [$config["bw"], $config["bw"]];
+				if (!is_numeric($inbound) || !is_numeric($outbound) || $inbound < 0 || $outbound < 0) {
+					throw DcimUpgradeException::rejected("带宽配置无效");
+				}
+				$this->rentUpgradeWrite($progress, "inBwSetting", ["num" => $inbound, "server_id" => $remoteId], 5);
+				$this->rentUpgradeWrite($progress, "outBwSetting", ["num" => $outbound, "server_id" => $remoteId], 5);
+			}
+			if ($changeIp) {
+				$quantity = $config["ip_num"];
+				if (is_numeric($quantity)) {
+					if (!empty($config["ip_group"])) {
+						$quantity = [$config["ip_group"] => $quantity];
 					}
-					if (!empty($disk_id)) {
-						$this->bmsCurl("/bms/disk/" . $disk_id, ["size" => $params["configoptions"]["data_disk_size"]], "PUT", 20);
-					} else {
-						if (!empty($store_id)) {
-							$this->bmsCurl("/bms/source/" . $params["dcimid"] . "/disk", ["size" => $params["configoptions"]["data_disk_size"], "ceph_id" => $store_id]);
-						}
+				} elseif ($quantity !== "NO_CHANGE") {
+					$quantity = is_string($quantity) ? format_dcim_ipnum($quantity) : false;
+					if ($quantity === false) {
+						throw DcimUpgradeException::rejected("IP 数量配置无效");
 					}
 				}
+				$this->rentUpgradeWrite($progress, "setServerIp", ["ip_num" => $quantity, "id" => $remoteId]);
 			}
-			$detail = $this->bmsCurl("/bms/source/" . $params["dcimid"], [], "GET", 20);
-			if ($detail["code"] == 200) {
-				$update = [];
-				$update["dedicatedip"] = $detail["data"]["ip"] ?: "";
-				if (!empty($detail["data"]["float_ip"])) {
-					$update["assignedips"] = implode(",", array_column($detail["data"]["float_ip"], "ipaddress"));
+			$progress->markMutationsComplete();
+		}
+
+		$update = [];
+		if ($changeTraffic || $changeIp) {
+			$settings = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $params["serverid"])->find() ?? [];
+		}
+		if ($changeTraffic) {
+			$billType = ($settings["bill_type"] ?? "") ?: "month";
+			$response = $this->readUpgradeResponse($progress, 15, "等待同步上游流量用量",
+				fn (int $timeout) => $this->post("serverDetailflowData", ["id" => $remoteId, "hostid" => $id, "unit" => "GB"], $timeout));
+			$metric = $response["type"] ?? null;
+			$periods = $response["data"] ?? null;
+			$data = is_array($periods) && is_array($periods[$billType] ?? null) ? $periods[$billType] : [];
+			$limit = $response["limit"] ?? null;
+			$temporary = $response["temp_traffic"] ?? 0;
+			$used = is_string($metric) ? ($data[$metric] ?? null) : null;
+			$percent = $data["used_percent"] ?? null;
+			$used = is_scalar($used) ? str_replace("GB", "", (string) $used) : null;
+			$percent = is_scalar($percent) ? str_replace("%", "", (string) $percent) : null;
+			if (($response["status"] ?? null) !== "success" || !is_numeric($limit) || !is_numeric($temporary)
+				|| !is_numeric($used) || !is_numeric($percent)) {
+				throw DcimUpgradeException::pendingSync("等待同步上游流量用量");
+			}
+			$update = ["bwlimit" => $limit == 0 ? 0 : (int) ($limit + $temporary), "bwusage" => round((float) $used, 2), "lastupdate" => time()];
+			$this->upgradeRentTrafficStatus($progress, $id, $remoteId, $billType, (float) $percent);
+		}
+		if ($changeIp) {
+			$update += $this->readRentUpgradeIps($progress, $remoteId, $settings);
+		}
+		if ($update !== []) {
+			$progress->sync(fn () => \App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update));
+		}
+	}
+
+	private function rentUpgradeWrite(DcimUpgradeProgress $progress, string $action, array $payload, int $limit = 20): void
+	{
+		$progress->run("rent." . $action, $payload, fn (int $timeout) => $this->post($action, $payload, min($timeout, $limit)));
+	}
+
+	private function upgradeRentTrafficStatus(DcimUpgradeProgress $progress, int $id, int $remoteId, string $billType, float $percent): void
+	{
+		$instance = \App\Support\ThinkDbBridge::name("host")->where("id", $id);
+		$current = $instance->field("domainstatus,suspendreason")->find();
+		$reason = explode("-", (string) ($current["suspendreason"] ?? ""), 2)[0];
+		if (($current["domainstatus"] ?? null) === "Suspended" && in_array($reason, ["用量超额", "flow"], true) && $percent < 100) {
+			$payload = ["id" => $remoteId];
+			$progress->run("rent.serverResume", $payload, function (int $timeout) use ($instance, $current, $payload) {
+				if ($instance->find() !== $current) {
+					return ["status" => "success"];
 				}
-				$update["domain"] = $detail["data"]["name"];
-				$update["username"] = $detail["data"]["username"];
-				$update["password"] = cmf_encrypt($detail["data"]["password"]);
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
-				if ($detail["data"]["status"] == "wait_reboot") {
-					$this->bmsCurl("/bms/source/" . $params["dcimid"] . "/restart", [], "POST", 10);
+				return $this->post("serverResume", $payload, min($timeout, 5));
+			});
+		}
+		if (($current["domainstatus"] ?? null) !== "Active" || $percent < 100) {
+			return;
+		}
+
+		$payload = ["id" => $remoteId, "type" => $billType, "hostid" => $id];
+		$suspend = $progress->run(
+			"rent.overTraffic",
+			$payload,
+			fn (int $timeout) => $this->post("overTraffic", $payload, $timeout),
+			receipt: static fn (array $response): bool => ($response["act"] ?? null) == 1,
+		);
+		if ($suspend) {
+			if ($progress->remaining(30) < 30) {
+				throw DcimUpgradeException::pendingSync("等待处理上游流量超额暂停");
+			}
+			$progress->run("rent.suspend", ["hostid" => $id], function () use ($id, $instance, $current) {
+				if ($instance->find() !== $current) {
+					return ["status" => "success"];
 				}
+				$host = app(Host::class);
+				$host->is_admin = true;
+				$result = $host->suspend($id, "flow", "流量使用超额");
+				if (($result["status"] ?? null) !== 200) {
+					$result["uncertain"] = true;
+				}
+				return $result;
+			});
+		}
+	}
+
+	private function readRentUpgradeIps(DcimUpgradeProgress $progress, int $remoteId, array $settings): array
+	{
+		$auth = json_decode((string) ($settings["auth"] ?? ""), true);
+		$custom = ($auth["enable_ip_custom"] ?? null) === "on";
+		$payload = $custom ? ["ip_customid" => $settings["ip_customid"] ?? 0, "custom_type" => "api"] : [];
+		$response = $this->readUpgradeResponse($progress, 20, "等待同步上游 IP",
+			fn (int $timeout) => $this->post("getServerIp&id=" . $remoteId, $payload, $timeout));
+		$rows = $response["data"] ?? null;
+		if (($response["status"] ?? null) !== "success" || !is_array($rows)) {
+			throw DcimUpgradeException::pendingSync("等待同步上游 IP");
+		}
+
+		$assigned = [];
+		foreach ($rows as $row) {
+			if (!is_array($row) || !is_string($row["ipaddress"] ?? null)) {
+				throw DcimUpgradeException::pendingSync("上游 IP 数据无效");
+			}
+			$remark = $row["custom_field_value"] ?? "";
+			$assigned[] = $row["ipaddress"] . ($custom && is_scalar($remark) && !empty($remark)
+				? "(" . str_replace(",", "，", (string) $remark) . ")" : "");
+		}
+		$main = $rows === [] ? "" : reset($rows)["ipaddress"];
+		return ["dedicatedip" => $main, "assignedips" => implode(",", $custom ? $assigned : array_slice($assigned, 1))];
+	}
+
+	private function upgradeBms(DcimUpgradeProgress $progress, int $id, array $params): void
+	{
+		$path = "/bms/source/" . $params["dcimid"];
+		$config = $params["configoptions"];
+		$enabled = $params["configoptions_upgrade"];
+		if (!$progress->mutationsComplete()) {
+			$limits = array_intersect_key($config, $enabled, array_flip(["snap_num", "backup_num"]));
+			if ($limits !== []) {
+				$this->bmsUpgradeWrite($progress, "limits", $path, $limits, "PUT", 5);
+			}
+			if (isset($enabled["ip_num"])) {
+				$this->bmsUpgradeWrite($progress, "ip", $path . "/ip", ["num" => $config["ip_num"]], "PUT", 10);
+			}
+			if (isset($enabled["data_disk_size"])) {
+				$disk = $progress->remembered("bms_disk_request");
+				if ($disk === null) {
+					$disk = $this->bmsUpgradeDiskRequest($progress, $path, $config["data_disk_size"]);
+					$progress->remember("bms_disk_request", $disk);
+				}
+				$this->bmsUpgradeWrite($progress, "disk", $disk["path"], $disk["data"], $disk["method"]);
+			}
+			$progress->markMutationsComplete();
+		}
+
+		$detail = $this->readBmsUpgradeDetail($progress, $path);
+		foreach (["name", "username", "password"] as $key) {
+			if (!is_string($detail[$key] ?? null)) {
+				throw DcimUpgradeException::pendingSync("等待同步上游实例详情");
 			}
 		}
-		$result["status"] = "success";
-		return $result;
+		$update = ["domain" => $detail["name"], "username" => $detail["username"], "password" => cmf_encrypt($detail["password"])];
+		if (isset($detail["ip"])) {
+			if (!is_string($detail["ip"])) {
+				throw DcimUpgradeException::pendingSync("上游主 IP 数据无效");
+			}
+			$update["dedicatedip"] = $detail["ip"];
+		}
+		if (isset($detail["float_ip"])) {
+			if (!is_array($detail["float_ip"])) {
+				throw DcimUpgradeException::pendingSync("上游浮动 IP 数据无效");
+			}
+			$assigned = [];
+			foreach ($detail["float_ip"] as $row) {
+				if (!is_array($row) || !is_string($row["ipaddress"] ?? null)) {
+					throw DcimUpgradeException::pendingSync("上游浮动 IP 数据无效");
+				}
+				$assigned[] = $row["ipaddress"];
+			}
+			$update["assignedips"] = implode(",", $assigned);
+		}
+		if (($detail["status"] ?? null) === "wait_reboot" || $progress->remembered("bms_restart", false)) {
+			$progress->remember("bms_restart", true);
+			$this->bmsUpgradeWrite($progress, "restart", $path . "/restart", [], "POST", 10);
+		}
+		$progress->sync(fn () => \App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update));
+	}
+
+	private function bmsUpgradeDiskRequest(DcimUpgradeProgress $progress, string $path, mixed $size): array
+	{
+		$disks = $this->readBmsUpgradeDetail($progress, $path)["disk"] ?? null;
+		if (!is_array($disks)) {
+			throw DcimUpgradeException::pendingSync("等待同步上游磁盘详情");
+		}
+		$store = 0;
+		foreach ($disks as $disk) {
+			if (!is_array($disk)) {
+				throw DcimUpgradeException::pendingSync("上游磁盘详情无效");
+			}
+			if (in_array($disk["type"] ?? null, [0, "0"], true)) {
+				$store = filter_var($disk["ceph_id"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+				continue;
+			}
+			if (in_array($disk["type"] ?? null, [1, "1"], true)) {
+				$diskId = filter_var($disk["id"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+				if ($diskId === false) {
+					throw DcimUpgradeException::pendingSync("上游数据盘标识无效");
+				}
+				return ["path" => "/bms/disk/" . $diskId, "data" => ["size" => $size], "method" => "PUT"];
+			}
+		}
+		if ($store <= 0) {
+			throw DcimUpgradeException::pendingSync("上游未返回可用磁盘存储");
+		}
+
+		return ["path" => $path . "/disk", "data" => ["size" => $size, "ceph_id" => $store], "method" => "POST"];
+	}
+
+	private function readBmsUpgradeDetail(DcimUpgradeProgress $progress, string $path): array
+	{
+		$response = $this->readUpgradeResponse($progress, 20, "等待同步上游实例详情",
+			fn (int $timeout) => $this->bmsCurl($path, [], "GET", $timeout));
+		if (!in_array($response["code"] ?? null, [200, "200"], true) || !is_array($response["data"] ?? null)) {
+			throw DcimUpgradeException::pendingSync("等待同步上游实例详情");
+		}
+
+		return $response["data"];
+	}
+
+	private function readUpgradeResponse(DcimUpgradeProgress $progress, int $limit, string $message, \Closure $request): array
+	{
+		$progress->guard();
+		$timeout = $progress->remaining($limit);
+		try {
+			$response = $request($timeout);
+		} catch (\Throwable $error) {
+			report($error);
+			throw DcimUpgradeException::pendingSync($message);
+		}
+		if (!is_array($response)) {
+			throw DcimUpgradeException::pendingSync($message);
+		}
+		return $response;
+	}
+
+	private function bmsUpgradeWrite(DcimUpgradeProgress $progress, string $key, string $path, array $data, string $method, int $limit = 20): void
+	{
+		$progress->run("bms." . $key, [$path, $method, $data],
+			fn (int $timeout) => $this->bmsCurl($path, $data, $method, min($timeout, $limit)), "code");
 	}
 	public function assignServer($id, $dcimid)
 	{
@@ -2496,97 +2690,107 @@ class Dcim
 			$result["msg"] = "该产品未选择接口";
 			return $result;
 		}
-		$is_assign = \App\Support\ThinkDbBridge::name("host")->alias("h")->join("products p", "h.productid=p.id")->where("h.serverid", $product["serverid"])->where("h.dcimid", $dcimid)->where("p.api_type", "normal")->find();
+		$query = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.domain")
+			->leftJoin("products p", "h.productid=p.id")->where("h.serverid", $product["serverid"])->where("h.dcimid", $dcimid);
+		HostUpstreamBinding::where($query, "h", "p", "api_type", "normal");
+		HostUpstreamBinding::where($query, "h", "p", "type", "dcim");
+		$is_assign = $query->find();
 		if (!empty($is_assign)) {
 			$result["status"] = 400;
 			$result["msg"] = "DCIM ID:" . $dcimid . "已分配给产品" . $is_assign["domain"] . ",请去确认产品状态";
 			return $result;
 		}
-		$cache_key = "HOST_DEFAULT_ACTION_CREATE_" . $id;
-		if (cache($cache_key)) {
-			$result["status"] = 406;
-			$result["msg"] = "产品正在开通中";
-			return $result;
+		if (\Illuminate\Support\Facades\DB::table("dcim_creation_allocations")->where(function ($query) use ($id, $dcimid, $product): void {
+			$query->where("host_id", $id)->orWhere(fn ($allocation) => $allocation
+				->where("server_id", $product["serverid"])->where("remote_id", $dcimid));
+		})->exists()) {
+			return DcimCreationAllocation::conflict();
 		}
-		cache($cache_key, 1, 300);
-		$description = "";
-		if ($product["config_option1"] == "rent") {
-			$dcim_server = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $product["serverid"])->find();
-			$dcim_server["auth"] = json_decode($dcim_server["auth"], true);
-			$post_data["id"] = $dcimid;
-			$post_data["hostid"] = $id;
-			$post_data["user_id"] = $this->user_prefix . $product["uid"];
-			$post_data["remote_user_id"] = $product["uid"];
-			$post_data["domainstatus"] = "Active";
-			if ($product["nextduedate"] > 0) {
-				$post_data["expiretime"] = date("Y-m-d H:i:s", $product["nextduedate"]);
-			}
-			$post_data["starttime"] = date("Y-m-d H:i:s", $product["regdate"]);
-			$post_data["token"] = configuration("system_token") ?? "";
-			if ($dcim_server["auth"]["enable_ip_custom"] == "on") {
-				$post_data["ip_customid"] = \intval($dcim_server["ip_customid"]);
-			}
-			$res = $this->post("ipmiSync", $post_data);
-			if ($res["status"] == "success") {
-				$mod = new \app\common\model\HostModel();
-				$params = $mod->getProvisionParams($id);
-				$update["dcimid"] = $dcimid;
-				$update["dedicatedip"] = $res["zhuip"] ?: "";
-				$ips = explode("\r\n", $res["ips"]);
-				if ($dcim_server["auth"]["enable_ip_custom"] != "on") {
-					foreach ($ips as $k => $v) {
-						if (empty($v) || $v == $res["zhuip"]) {
-							unset($ips[$k]);
+		$lock = \Illuminate\Support\Facades\Cache::lock("HOST_DEFAULT_ACTION_CREATE_" . $id, 300);
+		if (!$lock->get()) {
+			return ["status" => 406, "msg" => "产品正在开通中"];
+		}
+		try {
+			$description = "";
+			if ($product["config_option1"] == "rent") {
+				$dcim_server = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $product["serverid"])->find();
+				$dcim_server["auth"] = json_decode($dcim_server["auth"], true);
+				$post_data["id"] = $dcimid;
+				$post_data["hostid"] = $id;
+				$post_data["user_id"] = $this->user_prefix . $product["uid"];
+				$post_data["remote_user_id"] = $product["uid"];
+				$post_data["domainstatus"] = "Active";
+				if ($product["nextduedate"] > 0) {
+					$post_data["expiretime"] = date("Y-m-d H:i:s", $product["nextduedate"]);
+				}
+				$post_data["starttime"] = date("Y-m-d H:i:s", $product["regdate"]);
+				$post_data["token"] = configuration("system_token") ?? "";
+				if ($dcim_server["auth"]["enable_ip_custom"] == "on") {
+					$post_data["ip_customid"] = \intval($dcim_server["ip_customid"]);
+				}
+				$res = $this->post("ipmiSync", $post_data);
+				if ($res["status"] == "success") {
+					$mod = new \app\common\model\HostModel();
+					$params = $mod->getProvisionParams($id);
+					$update["dcimid"] = $dcimid;
+					$update["dedicatedip"] = $res["zhuip"] ?: "";
+					$ips = explode("\r\n", $res["ips"]);
+					if ($dcim_server["auth"]["enable_ip_custom"] != "on") {
+						foreach ($ips as $k => $v) {
+							if (empty($v) || $v == $res["zhuip"]) {
+								unset($ips[$k]);
+							}
+						}
+					} else {
+						foreach ($ips as $k => $v) {
+							$ips[$k] = str_replace(",", "，", $v);
 						}
 					}
+					$update["assignedips"] = implode(",", $ips);
+					$update["domainstatus"] = "Active";
+					$update["os"] = $res["os"] ?? "";
+					$update["username"] = $res["username"];
+					$update["password"] = cmf_encrypt($res["password"]);
+					$update["port"] = $res["port"];
+					if (!empty($res["os_id"])) {
+						$update["dcim_os"] = $res["os_id"];
+					}
+					$update["dcim_area"] = intval($res["house"]);
+					$update["bwlimit"] = intval($params["configoptions"]["bwt"]);
+					$update["bwusage"] = 0;
+					$update["lastupdate"] = time();
+					$product_host_rule = json_decode($product["host"], true);
+					if (empty($product_host_rule) || $product_host_rule["show"] != 1) {
+						$update["domain"] = $res["wltag"] ?: "";
+					}
+					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+					$this->savePanelPass($id, $params["productid"], $res["ippassword"]);
+					$result = [];
+					$result["status"] = 200;
+					$result["msg"] = "分配成功";
+					$description .= sprintf("分配成功#Host ID:%s, DCIM ID: %d", $id, $dcimid);
+					pushHostInfo($id);
 				} else {
-					foreach ($ips as $k => $v) {
-						$ips[$k] = str_replace(",", "，", $v);
+					$result["status"] = 400;
+					$result["msg"] = $res["msg"] ?: "分配失败";
+					$description .= sprintf("分配失败#Host ID:%s 失败原因:%s", $id, $res["msg"]);
+					if ($this->is_admin) {
+						$result["msg"] = $this->log_prefix_error . $result["msg"];
+						$description = $this->log_prefix_error . $description;
 					}
 				}
-				$update["assignedips"] = implode(",", $ips);
-				$update["domainstatus"] = "Active";
-				$update["os"] = $res["os"] ?? "";
-				$update["username"] = $res["username"];
-				$update["password"] = cmf_encrypt($res["password"]);
-				$update["port"] = $res["port"];
-				if (!empty($res["os_id"])) {
-					$update["dcim_os"] = $res["os_id"];
-				}
-				$update["dcim_area"] = intval($res["house"]);
-				$update["bwlimit"] = intval($params["configoptions"]["bwt"]);
-				$update["bwusage"] = 0;
-				$update["lastupdate"] = time();
-				$product_host_rule = json_decode($product["host"], true);
-				if (empty($product_host_rule) || $product_host_rule["show"] != 1) {
-					$update["domain"] = $res["wltag"] ?: "";
-				}
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
-				$this->savePanelPass($id, $params["productid"], $res["ippassword"]);
-				$result = [];
-				$result["status"] = 200;
-				$result["msg"] = "分配成功";
-				$description .= sprintf("分配成功#Host ID:%s, DCIM ID: %d", $id, $dcimid);
-				pushHostInfo($id);
+				active_log_final($description, $product["uid"], 2, $id);
+			} elseif ($product["config_option1"] == "bms") {
+				$result["status"] = 400;
+				$result["msg"] = "产品为裸金属，不支持该操作";
 			} else {
 				$result["status"] = 400;
-				$result["msg"] = $res["msg"] ?: "分配失败";
-				$description .= sprintf("分配失败#Host ID:%s 失败原因:%s", $id, $res["msg"]);
-				if ($this->is_admin) {
-					$result["msg"] = $this->log_prefix_error . $result["msg"];
-					$description = $this->log_prefix_error . $description;
-				}
+				$result["msg"] = "产品为机柜租用，不支持该操作";
 			}
-			active_log_final($description, $product["uid"], 2, $id);
-		} elseif ($product["config_option1"] == "bms") {
-			$result["status"] = 400;
-			$result["msg"] = "产品为裸金属，不支持该操作";
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "产品为机柜租用，不支持该操作";
+			return $result;
+		} finally {
+			$lock->release();
 		}
-		cache($cache_key, null);
-		return $result;
 	}
 	public function resetFlow($hostid, $dcimid, $nextduedate = 0)
 	{
@@ -2801,8 +3005,12 @@ class Dcim
 				$result = json_decode($result, true);
 			}
 		}
-		if ($action === "addTempTraffic" && ($curl_errno > 0 || in_array($http_code, [408, 409], true) || $http_code >= 500)) {
+		if (in_array($action, ["addTempTraffic", "ipmiCreate", "modifyServerTraffic", "inBwSetting", "outBwSetting", "setServerIp", "overTraffic", "serverResume"], true)
+			&& ($curl_errno > 0 || in_array($http_code, [408, 409], true) || $http_code >= 500)) {
 			$result["uncertain"] = true;
+		}
+		if ($action === "ipmiCreate" && $http_code !== 200 && is_array($result)) {
+			$result["http_code"] = $http_code;
 		}
 		return $result;
 	}

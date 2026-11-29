@@ -223,7 +223,7 @@ final class HostDriverDispatcher
 
     private function physical(string $action, array $host, bool $admin, array $options): mixed
     {
-        $module = new Dcim();
+        $module = app(Dcim::class);
         $module->is_admin = $admin || $action === 'sync';
         $id = $host['id'];
 
@@ -238,7 +238,7 @@ final class HostDriverDispatcher
             'reinstall' => $module->bmsReinstall($id, $options['os'], $options['name']),
             'crackPass' => $module->bmsCrackPassword($id, $options['password']),
             'rescueSystem' => $module->rescue($id, $options['system']),
-            'changePackage' => $module->upgrade($id),
+            'changePackage' => $module->upgrade($id, $options['dcim_progress'] ?? null),
             'renew' => ['status' => 200],
             default => self::unsupported(),
         };
@@ -259,7 +259,7 @@ final class HostDriverDispatcher
             'suspend' => $module->suspend($id, $options['reason_type']),
             'rescueSystem' => $module->rescue($id, $options['system'], $options['temp_pass']),
             'panel' => $module->managePanel($id),
-            'changePackage' => $module->upgrade($id, $options['previous']),
+            'changePackage' => $module->upgrade($id, $options['previous'], $options['dcim_progress'] ?? null),
             'renew' => ['status' => 200],
             default => self::unsupported(),
         };

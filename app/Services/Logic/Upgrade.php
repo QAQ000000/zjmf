@@ -1003,6 +1003,9 @@ class Upgrade
 				"active_type_param" => [$params, (int) $is_config, (int) $is_upstream_product],
 				"description" => "已付款，等待模块升降级 Host ID:{$hid}",
 			];
+			if (DcimUpgradeProgress::tracks($binding)) {
+				$operation["dcim_upgrade"] = DcimUpgradeProgress::snapshot((int) $hid, HostUpstreamBinding::forHost((int) $hid));
+			}
 			if (!$map->saveMap($operation, 0, $source, 6)) {
 				throw new \RuntimeException("Unable to record paid upgrade");
 			}
@@ -1018,6 +1021,7 @@ class Upgrade
 
 	public function completePaidUpgrade(int $upgradeId, int $hostId, bool $isAdmin = false): array
 	{
+		$deadline = microtime(true) + DcimUpgradeProgress::ATTEMPT_SECONDS;
 		$lock = Cache::lock("zjmf:paid-upgrade:" . $upgradeId, 300);
 		if (!$lock->get()) {
 			return ["status" => 409, "msg" => "产品升降级正在处理"];
@@ -1035,8 +1039,10 @@ class Upgrade
 			if (!$record) {
 				return ["status" => 400, "msg" => "缺少升降级模块执行记录"];
 			}
-			$operation = json_decode($record["active_type_param"], true);
-			if (!empty($operation["module_acknowledged"])) {
+			$storedState = $record["active_type_param"];
+			$operation = json_decode($storedState, true);
+			$dcimState = $operation["dcim_upgrade"] ?? null;
+			if (!empty($operation["module_acknowledged"]) && !is_array($dcimState)) {
 				return ["status" => 400, "msg" => "模块已完成，请核对本地升降级状态"];
 			}
 			$arguments = $operation["arguments"] ?? null;
@@ -1074,51 +1080,65 @@ class Upgrade
 				$params["source_upstream_binding"] = $sourceBinding;
 				$arguments = [$params, $isConfig, $isUpstreamProduct];
 			}
-			$module = app(Host::class);
-			$module->is_admin = $isAdmin;
-			$acknowledged = false;
-			$completed = false;
-			$acknowledge = function () use ($hostId, $target, $sourceBinding, $upgradeId, $record, $arguments, &$acknowledged, &$completed): bool {
-				$recordQuery = ThinkDbBridge::name("run_maping")->where("id", $record["id"]);
-				$state = json_encode([
-					"paid_operation_id" => $upgradeId, "arguments" => $arguments, "module_acknowledged" => true,
-				], JSON_THROW_ON_ERROR);
-				if ($recordQuery->update([
-					"active_type_param" => $state,
-					"description" => "模块已确认升降级，等待本地状态更新 Host ID:{$hostId}",
-					"last_execute_time" => time(),
-				]) !== 1) {
-					throw new \RuntimeException("Unable to record paid upgrade acknowledgment");
+			$persist = function (array $changes, array $attributes = []) use (&$storedState, &$operation, $arguments, $record): void {
+				$state = array_replace($operation, ["arguments" => $arguments], $changes);
+				$encoded = json_encode($state, JSON_THROW_ON_ERROR);
+				if ($encoded !== $storedState && ThinkDbBridge::name("run_maping")->where("id", $record["id"])
+					->where("active_type_param", $storedState)
+					->update(["active_type_param" => $encoded, "last_execute_time" => time()] + $attributes) !== 1) {
+					throw new \RuntimeException("Unable to record paid upgrade progress");
 				}
-				$acknowledged = true;
+				$storedState = $encoded;
+				$operation = $state;
+			};
+			$progress = is_array($dcimState)
+				? new DcimUpgradeProgress($hostId, $dcimState, $deadline, static fn (array $state) => $persist(["dcim_upgrade" => $state]))
+				: null;
+			$currentHost = $host ?? HostUpstreamBinding::forHost($hostId);
+			if ($progress === null && $currentHost && DcimUpgradeProgress::tracks($currentHost)) {
+				return ["status" => 400, "msg" => "历史 DCIM 升降级缺少远端执行记录，请先核对已执行的步骤"];
+			}
 
-				$completed = ThinkDbBridge::transaction(function () use ($hostId, $target, $sourceBinding, $upgradeId, $recordQuery): bool {
-					if ($target !== null) {
-						$current = ThinkDbBridge::name("host")->where("id", $hostId)->where("productid", $target["id"])->lock()->find();
-						if (!$current || HostUpstreamBinding::identity(HostUpstreamBinding::apply($current)) !== $sourceBinding) {
-							return false;
-						}
-						if ($snapshot = HostUpstreamBinding::snapshot($target)) {
-							ThinkDbBridge::name("host")->where("id", $hostId)->update($snapshot);
-						}
-					}
-					ThinkDbBridge::name("upgrades")->where("id", $upgradeId)->update(["status" => "Completed"]);
-					$recordQuery->update(["status" => 1, "description" => "模块升降级完成 Host ID:{$hostId}"]);
-					return true;
-				});
+			$acknowledged = !empty($operation["module_acknowledged"]);
+			$completed = false;
+			$acknowledge = function () use ($hostId, $target, $sourceBinding, $upgradeId, $record, $progress, $persist, &$acknowledged, &$completed): bool {
+				$persist(["module_acknowledged" => true], [
+					"description" => "模块已确认升降级，等待本地状态更新 Host ID:{$hostId}",
+				]);
+				$acknowledged = true;
+				$completed = $this->finishPaidModule($hostId, $target, $sourceBinding, $upgradeId, (int) $record["id"], $progress);
+
 				return $completed;
 			};
 			try {
-				$result = $module->changePackage($hostId, $params, $isConfig, $isUpstreamProduct, $upgradeId, $acknowledge);
+				$progress?->guard();
+				if ($acknowledged) {
+					$result = $acknowledge()
+						? ["status" => 200, "msg" => "升降级已完成"] : ["status" => 409, "msg" => self::INCOMPATIBLE_PRODUCT_BINDING];
+				} else {
+					$module = app(Host::class);
+					$module->is_admin = $isAdmin;
+					$result = $progress === null
+						? $module->changePackage($hostId, $params, $isConfig, $isUpstreamProduct, $upgradeId, $acknowledge)
+						: $module->changePackage($hostId, $params, $isConfig, $isUpstreamProduct, $upgradeId, $acknowledge, $progress);
+				}
+			} catch (DcimUpgradeException $e) {
+				$result = ["status" => 409, "msg" => $e->getMessage(), "upgrade_state" => $e->state];
 			} catch (\Throwable $e) {
 				report($e);
 				$result = ["status" => 400, "msg" => "模块结果待确认"];
 			}
 			if (!$acknowledged) {
-				$map->saveMap([
-					"host_id" => $hostId, "paid_operation_id" => $upgradeId, "active_type_param" => $arguments,
-					"description" => "已付款，模块升降级待处理 Host ID:{$hostId}，" . ($result["msg"] ?? ""),
-				], 0, $record["from_type"], 6);
+				$description = "已付款，模块升降级待处理 Host ID:{$hostId}，" . ($result["msg"] ?? "");
+				if ($progress !== null) {
+					ThinkDbBridge::name("run_maping")->where("id", $record["id"])->where("active_type_param", $storedState)
+						->update(["description" => mb_substr($description, 0, 320), "last_execute_time" => time()]);
+				} else {
+					$map->saveMap([
+						"host_id" => $hostId, "paid_operation_id" => $upgradeId, "active_type_param" => $arguments,
+						"description" => $description,
+					], 0, $record["from_type"], 6);
+				}
 			}
 
 			if ($completed) {
@@ -1144,6 +1164,35 @@ class Upgrade
 		} finally {
 			$lock->release();
 		}
+	}
+
+	private function finishPaidModule(int $hostId, ?array $target, ?array $sourceBinding, int $upgradeId, int $recordId, ?DcimUpgradeProgress $progress): bool
+	{
+		$complete = function () use ($hostId, $target, $sourceBinding, $upgradeId, $recordId): bool {
+			if ($target !== null) {
+				$current = ThinkDbBridge::name("host")->where("id", $hostId)->where("productid", $target["id"])->lock()->find();
+				if (!$current || HostUpstreamBinding::identity(HostUpstreamBinding::apply($current)) !== $sourceBinding) {
+					return false;
+				}
+				if ($snapshot = HostUpstreamBinding::snapshot($target)) {
+					ThinkDbBridge::name("host")->where("id", $hostId)->update($snapshot);
+				}
+			}
+			ThinkDbBridge::name("upgrades")->where("id", $upgradeId)->update(["status" => "Completed"]);
+			ThinkDbBridge::name("run_maping")->where("id", $recordId)
+				->update(["status" => 1, "description" => "模块升降级完成 Host ID:{$hostId}"]);
+
+			return true;
+		};
+		if ($progress === null) {
+			return ThinkDbBridge::transaction($complete);
+		}
+		$completed = false;
+		$progress->sync(function () use ($complete, &$completed): void {
+			$completed = $complete();
+		});
+
+		return $completed;
 	}
 
 	public function allowUpgradeProducts($pid)
