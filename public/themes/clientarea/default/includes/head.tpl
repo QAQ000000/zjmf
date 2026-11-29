@@ -27,4 +27,5 @@
 
 <link type="text/css" href="/themes/clientarea/default/assets/libs/toastr/build/toastr.min.css?v={$Ver}" rel="stylesheet" />
 <script src="/themes/clientarea/default/assets/libs/toastr/build/toastr.min.js?v={$Ver}"></script>
+<script>toastr.options.escapeHtml = true;</script>
 

@@ -17,7 +17,7 @@
 				<!-- 临时菜单 -->
 				{foreach $Nav as $nv}
 				<li>
-					<a href="{if $nv.child}javascript: ;{else}{$nv.url}{/if}" class="{if $nv.child}has-arrow{/if} waves-effect">
+					<a href="{if $nv.child}javascript: ;{else}{$nv.url|url}{/if}" class="{if $nv.child}has-arrow{/if} waves-effect">
 						{if $nv.fa_icon}<i class="{$nv.fa_icon}"></i>{/if}
 						{if (isset($nv.tag))}
 							{$nv.tag}
@@ -28,7 +28,7 @@
 					<ul class="sub-menu mm-collapse" aria-expanded="false">
 						{foreach $nv.child as $subnav}
 						<li>
-							<a href="{if $subnav.child}javascript: ;{else}{$subnav.url}{/if}"
+							<a href="{if $subnav.child}javascript: ;{else}{$subnav.url|url}{/if}"
 								class="{if $subnav.child}has-arrow{/if} waves-effect">
 								{if $subnav.fa_icon}<i class="{$subnav.fa_icon}"></i>{/if}
 								{if (isset($subnav.tag))}
@@ -40,7 +40,7 @@
 							<ul class="sub-menu" aria-expanded="false">
 								{foreach $subnav.child as $submenu}
 								<li>
-									<a href="{if $submenu.child}javascript: ;{else}{$submenu.url}{/if}"
+									<a href="{if $submenu.child}javascript: ;{else}{$submenu.url|url}{/if}"
 										class="{if $submenu.child}has-arrow{/if} waves-effect">
 										{if $submenu.fa_icon}<i class="{$submenu.fa_icon}"></i>{/if}
 										{if (isset($submenu.tag))}

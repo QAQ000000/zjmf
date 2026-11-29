@@ -219,17 +219,14 @@ class AffiliateCommissionCalculator
             $labels += ['promo' => '优惠码', 'discount' => '客户折扣'];
         }
 
-        $description = $item['name'].'('.$item['domain'].')';
-        $indent = $labelDiscounts ? '            ' : '                ';
-        $item['names'] = '<a class="el-link el-link--primary is-underline" '."\n".$indent
-            .'href="#/customer-view/product-innerpage?hid='.$item['hostid'].'&id='.$item['uid'].'">'."\n".$indent
-            .'<span class="el-link--inner" style="display: block;height: 24px;line-height: 24px;">'
-            .$description.'</span></a>';
-        if ($item['type'] === 'renew') {
-            $item['names'] = $labels['renew'].'-'.$item['names'];
-        } elseif (isset($labels[$item['type']]) && $item['type'] !== 'host') {
-            $item['names'] = $labels[$item['type']];
-        }
+        $type = $item['type'];
+        $hostId = (int) ($item['hostid'] ?? 0);
+        $uid = (int) ($item['uid'] ?? 0);
+        $isProduct = !isset($labels[$type]) || in_array($type, ['host', 'renew'], true);
+        $item['names_label'] = $isProduct ? $item['name'].'('.$item['domain'].')' : $labels[$type];
+        $item['names_prefix'] = $type === 'renew' ? $labels['renew'].'-' : '';
+        $item['names_link'] = $isProduct && $hostId > 0 && $uid > 0 ? ['hostid' => $hostId, 'uid' => $uid] : null;
+        $item['names'] = htmlspecialchars($item['names_prefix'].$item['names_label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $item['type'] = $labels[$item['type']] ?? $item['type'];
         $item['domainstatus'] = config('domainstatus')[$item['domainstatus']] ?? null;
 

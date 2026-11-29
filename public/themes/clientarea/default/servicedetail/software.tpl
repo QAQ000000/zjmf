@@ -62,7 +62,7 @@
                 {if $hooks}
                   {foreach $hooks as $item}
                       <span class="btnzhuanyi">
-                      {$item}
+                      {$item|raw}
                       </span>
                   {/foreach}
                 {/if}

@@ -45,7 +45,7 @@
     </el-form>
   </el-row>
   <h4 v-if='"" !== areaHtml'>{{ $lang.sms_explain }}</h4>
-  <div v-if='"" !== areaHtml' class="emailedit_baseArgs" v-html="areaHtml"></div>
+  <div v-if='"" !== areaHtml' class="emailedit_baseArgs" v-html="$safeHtml(areaHtml)"></div>
 </div>
 </template>
 

@@ -59,7 +59,7 @@
                 </div>
                 <div class="bottom_detail_desc">
                   <div class="fz-12 color-333" :class="{   detail_desc_textall: showMoreDetail,   detail_desc_text: !showMoreDetail }">
-                    <pre v-html="appDetail.product.description"></pre>
+                    <pre v-html="$safeHtml(appDetail.product.description)"></pre>
                   </div>
                   <div v-if="appDetail.product.description" class="detail_desc_more">
                     <span class="cursor-pointer" @click="showMoreDetail = !showMoreDetail">{{ showMoreDetail ? "收起" : "阅读更多内容" }}</span>
@@ -68,10 +68,10 @@
               </div>
             </el-tab-pane>
             <el-tab-pane label="使用说明" name="instruction">
-              <pre v-html="appDetail.product.instruction"></pre>
+              <pre v-html="$safeHtml(appDetail.product.instruction)"></pre>
             </el-tab-pane>
             <el-tab-pane label="版本说明" name="version_description">
-              <pre v-html="appDetail.product.version_description"></pre>
+              <pre v-html="$safeHtml(appDetail.product.version_description)"></pre>
             </el-tab-pane>
             <el-tab-pane label="评价" name="comment">
               <div class="appinfo_bottom_comment">

@@ -22,7 +22,7 @@
     </el-table-column>
     <el-table-column label="描述" prop="desc" align="center">
       <template slot-scope="{ row: a }">
-        <span v-html="a.desc"></span>
+        <span style="white-space: pre-wrap">{{ a.desc }}</span>
       </template>
     </el-table-column>
     <el-table-column label="来源" prop="referer" align="center"></el-table-column>

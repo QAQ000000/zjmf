@@ -323,15 +323,19 @@ export default function (e, t, r) {
               return regeneratorRuntime.wrap(function (t) {
                 while (1) switch (t.prev = t.next) {
                   case 0:
-                    r && (e.currencyForm.upstream_currency !== e.currencyForm.currency ? e.$confirm(e.$lang.local_currency_store_tips + "<br>" + e.$lang.local_currency_store_tips1 + ": <strong>" + e.currencyForm.currency + "</strong><br>" + e.$lang.local_currency_store_tips2 + ": <strong>" + e.currencyForm.upstream_currency + "</strong><br>" + e.$lang.local_currency_store_tips3 + ': <input id="rateInp" value="' + e.currencyForm.rate + '" type="number" autocomplete="off"></input><br>' + e.$lang.local_currency_store_tips4, e.$lang.hint, {
+                    r && (e.currencyForm.upstream_currency !== e.currencyForm.currency ? e.$prompt(e.$createElement("div", [
+                      e.$lang.local_currency_store_tips, e.$createElement("br"),
+                      e.$lang.local_currency_store_tips1 + ": ", e.$createElement("strong", [e.currencyForm.currency]), e.$createElement("br"),
+                      e.$lang.local_currency_store_tips2 + ": ", e.$createElement("strong", [e.currencyForm.upstream_currency]), e.$createElement("br"),
+                      e.$lang.local_currency_store_tips3 + ": ", e.$lang.local_currency_store_tips4
+                    ]), e.$lang.hint, {
                       confirmButtonText: e.$lang.confirm,
                       cancelButtonText: e.$lang.cancel,
                       type: "",
-                      dangerouslyUseHTMLString: !0
-                    }).then(function () {
-                      var t = document.getElementById("rateInp"),
-                        r = t.value;
-                      e.submitForm(r);
+                      inputType: "number",
+                      inputValue: e.currencyForm.rate == null ? "" : String(e.currencyForm.rate)
+                    }).then(function (result) {
+                      e.submitForm(result.value);
                     }).catch(function () {}) : e.submitForm());
                   case 1:
                   case "end":

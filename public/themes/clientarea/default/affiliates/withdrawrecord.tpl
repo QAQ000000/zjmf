@@ -99,7 +99,7 @@
 				</span>
 			</div>
 			<ul class="pagination pagination-sm">
-				{$Pages}
+				{$Pages|raw}
 			</ul>
 		</div>
 	</div>

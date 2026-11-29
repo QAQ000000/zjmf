@@ -467,6 +467,14 @@ export default function (e, t, a) {
             }, n);
           }))();
         },
+        notifyAuditResult: function (message) {
+          this.$notify({
+            title: this.$lang.submit_audit_information,
+            message: this.$createElement("span", {style: {whiteSpace: "pre-line"}}, [
+              typeof message === "string" ? message.replace(/<br\s*\/?>/gi, "\n") : ""
+            ])
+          });
+        },
         shTemp: function () {
           var e = this;
           return Object(s["a"])(regeneratorRuntime.mark(function t() {
@@ -495,11 +503,7 @@ export default function (e, t, a) {
                   r = t.sent, s = r.data, 200 !== s.status && e.$message({
                     type: "error",
                     message: s.msg
-                  }), e.$notify({
-                    title: e.$lang.submit_audit_information,
-                    dangerouslyUseHTMLString: !0,
-                    message: s.checkmsg
-                  }), e.templateInit(), e.shLoading = !1;
+                  }), e.notifyAuditResult(s.checkmsg), e.templateInit(), e.shLoading = !1;
                 case 19:
                 case "end":
                   return t.stop();
@@ -519,11 +523,7 @@ export default function (e, t, a) {
                   n = a.sent, r = n.data, 200 !== r.status ? t.$message({
                     type: "error",
                     message: r.msg
-                  }) : (t.$notify({
-                    title: t.$lang.submit_audit_information,
-                    dangerouslyUseHTMLString: !0,
-                    message: r.checkmsg
-                  }), t.templateInit()), e.btnloading = !1;
+                  }) : (t.notifyAuditResult(r.checkmsg), t.templateInit()), e.btnloading = !1;
                 case 7:
                 case "end":
                   return a.stop();

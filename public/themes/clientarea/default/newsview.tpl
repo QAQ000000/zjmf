@@ -34,7 +34,7 @@
                 <div class="mt-4">
                   <div class="text-muted font-size-14">
                     <div class="mb-4">
-                      <iframe id="viewcontent" scrolling="no" style="border: none; width: 100%"></iframe>
+                      <div class="newscontent">{$ViewAnnouncement.content|html}</div>
                     </div>
                   </div>
                   <hr />
@@ -75,38 +75,3 @@
   <!-- end col -->
 </div>
 <!-- end row -->
-<script>
-  $(function () {
-    $('.newscontent').find('*').css({ margin: '0px', display: 'inline-block' })
-    $('.newscontent')
-      .find('p')
-      .each(function () {
-        if ($(this).html() == '&nbsp;') {
-          $(this).remove()
-        }
-      })
-    $('.newscontent')
-      .find('span')
-      .each(function () {
-        if ($(this).html() == '&nbsp;') {
-          $(this).remove()
-        }
-      })
-
-    // 内容显示到 ifrom 中
-    const viewstyle = `<style>
-        html, body { margin: 0; word-break: break-all; height: 100% }
-        table { width: 100% }
-        img { width: 90%; height: 50%; }
-        p { display: block !important; white-space: normal; }
-    </style>`
-    let content = `{$ViewAnnouncement.content|raw}`
-    content = content.indexOf('</head>') > 0 ? content.replace('</head>', `${viewstyle}</head>`) : `${content}${viewstyle}`
-    const iframe = document.querySelector('#viewcontent')
-    const viewdoc = iframe.contentDocument
-    viewdoc.open()
-    viewdoc.write(content)
-    viewdoc.close()
-    iframe.height = viewdoc.body.scrollHeight + 20
-  })
-</script>

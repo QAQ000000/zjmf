@@ -3,6 +3,6 @@
 </div> -->
 <script type="text/javascript">
 	$(function () {
-		toastr.error('[value]');
+		toastr.error('{$value|js}');
 	});
 </script>

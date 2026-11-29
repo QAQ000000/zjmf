@@ -73,7 +73,7 @@
 					</div>
 					<div class="card-body text-center border-top">
 						{if $CertifiHtml}
-							{$CertifiHtml}
+							{$CertifiHtml|raw}
 						{/if}
 						{if $QrcodeUrl} <!-- 支付宝做特殊处理 -->
 							<h5 class="pt-2 font-weight-bold h5 py-4">请使用支付宝扫描二维码</h5>
@@ -87,7 +87,7 @@
 							<b>本次认证需支付:</b>
 							<span class="h2 font-weight-bold text-primary">{$Verified.total}{$Lang.element}</span>
 							<span class="ml-3">(免费次数 ：{$Verified.freetimes_use}/{$Verified.freetimes}）</span>
-							<a href="javascript: payamount({$Verified.invoiceid},0);" class="btn btn-primary py-1 px-4 ml-3" role="button">去支付</a>
+							<a href="#" onclick="payamount({$Verified.invoiceid},0); return false;" class="btn btn-primary py-1 px-4 ml-3" role="button">去支付</a>
 						</div>
 					</div>
 				{/if}
@@ -97,7 +97,7 @@
 						<b>本次认证需支付:</b>
 						<span class="h2 font-weight-bold text-primary">{$Verified.total}{$Lang.element}</span>
 						<span class="ml-3">(免费次数 ：{$Verified.freetimes_use}/{$Verified.freetimes}）</span>
-						<a href="javascript: payamount({$Verified.invoiceid},0);" class="btn btn-primary py-1 px-4 ml-3" role="button">去支付</a>
+						<a href="#" onclick="payamount({$Verified.invoiceid},0); return false;" class="btn btn-primary py-1 px-4 ml-3" role="button">去支付</a>
 					</div>
 				</div>
 			{/if}
@@ -116,7 +116,7 @@
 			{/if}
 			<div class="card-body text-center border-top">
 				{if $CertifiHtml}
-					{$CertifiHtml}
+					{$CertifiHtml|raw}
 				{/if}
 				{if $QrcodeUrl} <!-- 支付宝做特殊处理 -->
 					<h5 class="pt-2 font-weight-bold h5 py-4">请使用支付宝扫描二维码</h5>

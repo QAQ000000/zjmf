@@ -181,7 +181,7 @@ class OrderController extends CommonController
 		$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("uid", $uid)->where("id", $invoice_id)->where("delete_time", 0)->find();
 		if (!empty($invoice)) {
 			if ($invoice["payment_status"] == "Paid") {
-				return json(["status" => 1000, "msg" => lang("支付成功"), "data" => $invoice["url"]]);
+				return json(["status" => 1000, "msg" => lang("支付成功"), "data" => \think\View::safeUrl($invoice["url"])]);
 			} else {
 				return json(["status" => 1001, "msg" => lang("支付失败")]);
 			}

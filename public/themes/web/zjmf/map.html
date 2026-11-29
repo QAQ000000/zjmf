@@ -152,9 +152,16 @@
 			//创建InfoWindow
 			function createInfoWindow(i) {
 				var json = markerArr[i];
-				var iw = new BMap.InfoWindow("<b class='iw_poi_title' title='" + json.title + "'>" + json.title +
-					"</b><div class='iw_poi_content'>" + companyName + "</div>");
-				return iw;
+				var content = document.createElement('div');
+				var title = document.createElement('b');
+				title.className = 'iw_poi_title';
+				title.title = title.textContent = json.title;
+				var address = document.createElement('div');
+				address.className = 'iw_poi_content';
+				address.textContent = companyName || '';
+				content.appendChild(title);
+				content.appendChild(address);
+				return new BMap.InfoWindow(content);
 			}
 			//创建一个Icon
 			function createIcon(json) {
@@ -186,7 +193,7 @@
 			if(basicInfo) {
 		
 				$('#companyLogo').attr('src',obj.domain + obj.logo_url_home)
-				$('.details-holder p').html(obj.company_profile)
+				$('.details-holder p').text(obj.company_profile)
 			}
 			
 		</script>

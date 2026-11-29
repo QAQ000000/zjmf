@@ -1751,3 +1751,22 @@ function moduleDcimCloudRescue (_this) {
     }
   }
 }
+
+function renderHostIpList(ips, onCopy) {
+  const container = document.getElementById('popContent');
+  $(container).empty();
+  const addresses = ips && typeof ips === 'object' ? Object.values(ips) : [];
+  addresses.filter(address => typeof address === 'string').forEach(address => {
+    const row = $('<div>');
+    row.append($('<span>').text(address));
+    row.append($('<i>', { class: 'bx bx-copy pointer text-primary ml-1 btn-copy host-ip-copy' }));
+    row.appendTo(container);
+  });
+
+  const clipboard = new ClipboardJS('.host-ip-copy', {
+    text: trigger => trigger.previousElementSibling.textContent,
+    container: document.getElementById('popModal'),
+  });
+  clipboard.on('success', onCopy);
+  return clipboard;
+}

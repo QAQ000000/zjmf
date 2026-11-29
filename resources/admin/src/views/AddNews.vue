@@ -190,19 +190,13 @@ export default function (e, t, r) {
                   }
                   return t.next = 3, Object(o["f"])(e.id);
                 case 3:
-                  r = t.sent, a = r.data, 200 !== a.status ? e.$message.error(a.msg) : (e.formData.title = a.data.title, e.formData.parent_id = a.data.parent_id, e.formData.push_time = 1e3 * a.data.push_time, e.formData.content = e.HTMLDecode(a.data.content), e.formData.hidden = a.data.hidden, e.formData.label = a.data.label, e.formData.description = a.data.description);
+                  r = t.sent, a = r.data, 200 !== a.status ? e.$message.error(a.msg) : (e.formData.title = a.data.title, e.formData.parent_id = a.data.parent_id, e.formData.push_time = 1e3 * a.data.push_time, e.formData.content = e.$safeEditorHtml(a.data.content), e.formData.hidden = a.data.hidden, e.formData.label = a.data.label, e.formData.description = a.data.description);
                 case 6:
                 case "end":
                   return t.stop();
               }
             }, t);
           }))();
-        },
-        HTMLDecode: function (e) {
-          var t = document.createElement("div");
-          t.innerHTML = e;
-          var r = t.innerText || t.textContent;
-          return t = null, r;
         }
       },
       created: function () {

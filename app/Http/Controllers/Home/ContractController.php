@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use think\View;
+
 /**
  * @title 前台合同模块
  * @description 接口说明: 合同模块
@@ -27,7 +29,7 @@ class ContractController extends CommonController
 	private function buildContractPdfContent(array $contract, array $party, array $partyB)
 	{
 		$title = $this->escapePdfValue($contract["name"] ?? "");
-		$content = html_entity_decode((string) ($contract["content"] ?? ""), ENT_QUOTES);
+		$content = $contract["content"] ?? "";
 		$date = date("Y年m月d日");
 		$party = array_map([$this, "escapePdfValue"], $party);
 		$partyB = array_map([$this, "escapePdfValue"], $partyB);
@@ -282,11 +284,13 @@ class ContractController extends CommonController
 			if (empty($host)) {
 				return jsons(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 			}
-			$contract["content"] = $contract_logic->replaceArg($contract["content"], $hid);
+			$markup = $contract_logic->replaceArg($contract["content"], $hid, forHtml: true);
 		} else {
 			$host = [];
-			$contract["content"] = $contract_logic->replaceArg($contract["content"], $hid, 1, $uid);
+			$markup = $contract_logic->replaceArg($contract["content"], $hid, 1, $uid, forHtml: true);
 		}
+		$contract["content_html"] = View::safeHtml($markup);
+		$contract["content"] = View::escapeText($contract["content_html"]);
 		if ($contract["inscribe_custom"]) {
 			$party_b = ["institutions" => $contract["represent"], "addr" => configuration("contract_address"), "username" => configuration("contract_username"), "phone" => $contract["phonenumber"], "email" => $contract["email"]];
 		} else {
@@ -391,9 +395,9 @@ class ContractController extends CommonController
 			if (empty($host)) {
 				return jsons(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 			}
-			$contract["content"] = $contract_logic->replaceArg($contract["content"], $hid);
+			$contract["content"] = $contract_logic->replaceArg($contract["content"], $hid, forHtml: true);
 		} else {
-			$contract["content"] = $contract_logic->replaceArg($contract["content"], 0, 1, $uid);
+			$contract["content"] = $contract_logic->replaceArg($contract["content"], 0, 1, $uid, forHtml: true);
 		}
 		if ($contract["inscribe_custom"]) {
 			$party_b = ["institutions" => $contract["represent"], "addr" => configuration("contract_address"), "username" => configuration("contract_username"), "phone" => $contract["phonenumber"], "email" => $contract["email"]];

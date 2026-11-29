@@ -141,7 +141,7 @@
 						<label for="example-search-input" class="col-md-2 col-form-label">商品描述
 						</label>
 						<div class="col-md-3" style="padding-top: calc(0.47rem + 1px);padding-bottom: calc(0.47rem + 1px);">
-							<span>{$CartConfig.product.description}</span>
+							<span>{$CartConfig.product.description|html}</span>
 						</div>
 					</div>
 					{foreach $CartConfig.option as $option}
@@ -518,7 +518,7 @@
 			$('#password-error-tip').css('display','none');
 			$('.getPassword').removeClass("is-invalid");
 		}else{
-			$("#password-error-tip").html(result.msg);
+			$("#password-error-tip").text(result.msg);
 			$(".getPassword").addClass("is-invalid");
 			$('#password-error-tip').css('display','block');
 		}

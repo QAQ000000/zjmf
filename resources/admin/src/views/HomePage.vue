@@ -175,7 +175,7 @@
           <div class="log-list">
             <div v-if="!pageData.modules.system_log.length" class="tac" style="margin-top: 140px">{{ $lang.no_data }}</div>
             <div v-for="(e, a) in pageData.modules.system_log" :key="a" class="log-item mt-20">
-              <div class="log-title" v-html="e.new_desc"></div>
+              <div class="log-title"><log-description :parts="e.description_parts" :text="e.new_desc"></log-description></div>
               <div class="log-ip mt-10">
                 <span>{{ e.ipaddr }}</span>
                 <span>{{ e.create_time }}</span>

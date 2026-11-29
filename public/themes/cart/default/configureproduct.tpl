@@ -695,7 +695,7 @@
 				$('#password-error-tip').css('display','none');
 				$('.getPassword').removeClass("is-invalid");
 			}else{
-				$("#password-error-tip").html(result.msg);
+				$("#password-error-tip").text(result.msg);
 				$(".getPassword").addClass("is-invalid");
 				$('#password-error-tip').css('display','block');
 			}

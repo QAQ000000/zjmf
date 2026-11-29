@@ -129,7 +129,7 @@
     </el-table-column>
     <el-table-column :label="$lang.contains_product">
       <template slot-scope="{ row: r }">
-        <p class="content" v-html="r.product_name"></p>
+        <p class="content">{{ r.product_name }}</p>
       </template>
     </el-table-column>
     <el-table-column :label="$lang.remark" prop="remark"></el-table-column>

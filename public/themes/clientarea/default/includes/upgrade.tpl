@@ -401,7 +401,7 @@ $(function () {
                             $('.use_promo_code').addClass('focus-button').attr('disabled','disabled');
                             $('.tips-text').css({'color':'#FF0000'})
                             $('.change-height').css({'height':'60px'})
-                            $('.error-text').html(res.msg).show();
+                            $('.error-text').text(res.msg).show();
                         }
                     }
                 })

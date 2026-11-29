@@ -614,7 +614,7 @@ fn.apply(this, arguments) // 把参数传进去
 								<a href="invoicelist?action=check&id={$list.id}" class="text-success mr-2"><i class="fas fa-eye"></i>
 									{$Lang.see}</a>
 								{if $list.status == 'Unpaid'}
-								<a href="javascript: payamount({$list.invoice_id});" class="text-primary mr-2"><i
+								<a href="#" onclick="payamount({$list.invoice_id}); return false;" class="text-primary mr-2"><i
 										class="fas fa-check-circle"></i> {$Lang.payment}</a>
 								{/if}
 							</td>

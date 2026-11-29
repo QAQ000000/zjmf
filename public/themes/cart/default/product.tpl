@@ -57,7 +57,7 @@
 
 				<div class="table-footer mt-4 d-flex justify-content-center">
 					<ul class="pagination pagination-sm">
-						{$Pages}
+						{$Pages|raw}
 					</ul>
 				</div>
 

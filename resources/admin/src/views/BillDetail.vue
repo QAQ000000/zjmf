@@ -164,7 +164,7 @@
         </el-table-column>
         <el-table-column prop="new_desc" :label="$lang.describe" show-overflow-tooltip="">
           <template slot-scope="{ row: n }">
-            <span v-html="n.new_desc"></span>
+            <log-description :parts="n.description_parts" :text="n.new_desc"></log-description>
           </template>
         </el-table-column>
         <el-table-column prop="user" :label="$lang.user_name" width="120"></el-table-column>

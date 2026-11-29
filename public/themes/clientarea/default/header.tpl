@@ -18,7 +18,7 @@
 	{php}$hooks=hook('client_area_head_output');{/php}
 	{if $hooks}
 		{foreach $hooks as $item}
-			{$item}
+			{$item|raw}
 		{/foreach}
 	{/if}
 <style>

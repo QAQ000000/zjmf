@@ -183,19 +183,13 @@ export default function (e, t, a) {
                   }
                   return t.next = 3, Object(s["f"])(e.id);
                 case 3:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.formData.title = r.data.title, e.formData.parent_id = r.data.parent_id, e.formData.push_time = 1e3 * r.data.push_time, e.formData.content = e.HTMLDecode(r.data.content), e.formData.hidden = r.data.hidden, e.formData.label = r.data.label, e.formData.description = r.data.description);
+                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.formData.title = r.data.title, e.formData.parent_id = r.data.parent_id, e.formData.push_time = 1e3 * r.data.push_time, e.formData.content = e.$safeEditorHtml(r.data.content), e.formData.hidden = r.data.hidden, e.formData.label = r.data.label, e.formData.description = r.data.description);
                 case 6:
                 case "end":
                   return t.stop();
               }
             }, t);
           }))();
-        },
-        HTMLDecode: function (e) {
-          var t = document.createElement("div");
-          t.innerHTML = e;
-          var a = t.innerText || t.textContent;
-          return t = null, a;
         }
       },
       created: function () {

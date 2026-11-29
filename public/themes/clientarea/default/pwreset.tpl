@@ -27,7 +27,7 @@
 </script>
 <div class="container-fluid p-0">
   {if $Setting.login_header}
-  <div class="text-center">{$Setting.login_header}</div>
+  <div class="text-center">{$Setting.login_header|raw}</div>
   {/if}
   <div class="row no-gutters">
     <div class="col-xl-7 bglogo">
@@ -185,7 +185,7 @@
   </div>
 
 {if $Setting.login_footer}
-<div class="text-center">{$Setting.login_footer}</div>
+<div class="text-center">{$Setting.login_footer|raw}</div>
 {/if}
   <!-- end row -->
 </div>

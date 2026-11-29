@@ -10,6 +10,7 @@ const patches = require('./browser-patches.cjs');
 const operations = require('./browser-operations.cjs');
 const sessions = require('./browser-sessions.cjs');
 const csrf = require('./browser-csrf.cjs');
+const htmlBoundaries = require('./browser-html-boundaries.cjs');
 const runPhp = promisify(execFile);
 
 const languages = [
@@ -216,7 +217,7 @@ function normalizeAsset(url) {
     return new URL(url).pathname.replace(/\.[0-9a-f]{8,64}(?=\.(?:js|css)$)/, '');
 }
 
-async function collect(browser, root, frozen = false) {
+async function collect(browser, root, frozen = false, htmlOnly = false) {
     const site = await startSite(root, frozen);
     const contexts = [];
     const errors = [];
@@ -285,6 +286,13 @@ async function collect(browser, root, frozen = false) {
     }
 
     try {
+        if (htmlOnly) {
+            await htmlBoundaries.exercise({site, pageFor});
+            assert.deepEqual(site.unmatched, [], 'unexpected HTTP requests');
+            assert.deepEqual(site.unexpected, [], 'HTTP fixture errors');
+            assert.deepEqual([...errors, ...consoleErrors, ...rejected, ...responseErrors, ...external], [], 'browser errors');
+            return;
+        }
         const login = await pageFor('login', false);
         await login.goto(site.url + '#/annual-statistics');
         await login.locator('.log_form').waitFor();
@@ -380,6 +388,7 @@ async function collect(browser, root, frozen = false) {
         const sessionFlows = await sessions.exercise({site, pageFor, stylesheet, frozen});
         if (!frozen) {
             await operations.verifySalesLabels(site, pageFor);
+            await htmlBoundaries.exercise({site, pageFor});
             const context = await browser.newContext();
             contexts.push(context);
             await context.addCookies([{name: 'admin_fixture', value: 'csrf-live', url: origin}]);
@@ -430,7 +439,7 @@ async function collect(browser, root, frozen = false) {
         return {
             initialScripts: initialScripts.map(normalizeAsset),
             assets: Object.fromEntries(Object.entries(network)
-                .filter(([label]) => label !== 'sales-labels')
+                .filter(([label]) => label !== 'sales-labels' && !label.startsWith('html-'))
                 .map(([label, events]) => [label, [...new Set(events.filter(event => event.asset).map(event => event.asset))].sort()])),
             external: [...new Set(external)].sort(),
             login: {username: loginAttempts[0].body.username, method: loginAttempts[0].endpoint, style: loginStyle},
@@ -452,10 +461,16 @@ async function collect(browser, root, frozen = false) {
 }
 
 async function main() {
-    const {values} = parseArgs({options: {baseline: {type: 'string'}, candidate: {type: 'string'}}});
-    assert.ok(values.baseline && values.candidate, 'Supply --baseline <directory> and --candidate <directory>');
+    const {values} = parseArgs({options: {baseline: {type: 'string'}, candidate: {type: 'string'}, 'html-only': {type: 'boolean'}}});
+    assert.ok(values.candidate && (values.baseline || values['html-only']),
+        'Supply --candidate <directory> and either --baseline <directory> or --html-only');
     const browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
     try {
+        if (values['html-only']) {
+            await collect(browser, path.resolve(values.candidate), false, true);
+            console.log('PASS Playwright admin HTML boundaries');
+            return;
+        }
         const baseline = await collect(browser, path.resolve(values.baseline), true);
         const candidate = await collect(browser, path.resolve(values.candidate));
         assert.deepEqual(candidate, baseline);

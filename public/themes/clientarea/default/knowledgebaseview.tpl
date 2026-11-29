@@ -35,7 +35,7 @@
 
                                         <div class="mb-4">
                                             <pre class="newscontent">
-                                            {$KnowledgeBaseArticle.content|raw}
+                                            {$KnowledgeBaseArticle.content|html}
                                             </pre>
                                         </div>
                                     </div>

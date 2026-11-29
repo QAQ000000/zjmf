@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminLogDescription;
+
 /**
  * @title 基础统计信息
  * @description 接口说明:基础统计信息：显示去年和今年的每个月收入,画图和表，参看whmcs，使用baidu的echartjs
@@ -173,90 +175,8 @@ class ReportController extends AdminBaseController
 	{
 		$log_list = \App\Support\ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description as new_desc,uid,user")->withAttr("create_time", function ($value, $data) {
 			return date("Y-m-d H:i", $value);
-		})->withAttr("new_desc", function ($value, $data) {
-			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
-			preg_match_all($pattern, $value, $matches);
-			$name = $matches["name"];
-			$digit = $matches["digit"];
-			if (!empty($name)) {
-				foreach ($name as $k => $v) {
-					$relid = $digit[$k];
-					$str = $v . ":" . $relid;
-					if ($v == "Invoice ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/bill-detail?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "User ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-view/abstract?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: \">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "FlowPacket ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/dcim-traffic?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Host ID") {
-						$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.uid")->where("a.id", $relid)->find();
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-view/product-innerpage?hid=" . $relid . "&id=" . $host["uid"] . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Promo_codeID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/promo-code-add?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Order ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/order-detail?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Admin ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/admin-edit?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Contacts ID") {
-					} elseif ($v == "News ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/add-news?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "TD ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/new-work-order-dept?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Ticket ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/support-ticket?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Product ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/edit-product?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "IP") {
-					} elseif ($v == "PCG ID") {
-						$pco = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $relid)->find();
-						$url = "<a class=\"el-link el-link--primary is-underline\" target=\"blank\" href=\"#/edit-configurable-option1?groupId=" . $pco["gid"] . "&optionId=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Service ID") {
-						$server = \App\Support\ThinkDbBridge::name("servers")->where("id", $relid)->find();
-						if ($server["server_type"] == "dcimcloud") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/zjmfcloud\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($server["server_type"] == "dcim") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/dcim\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} else {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/add-server?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						}
-					} elseif ($v == "Create ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/balance-details?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Transaction ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/business-statement?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Role ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/permissions-edit?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Group ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-group?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Currency ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/currency-settings?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					}
-				}
-				return $value;
-			} else {
-				return $value;
-			}
 		})->order("id", "DESC")->limit(5)->select()->toArray();
-		return $log_list;
+		return AdminLogDescription::rows($log_list, "new_desc", optionDetails: true);
 	}
 	/**
 	 * 获取 本月销售排行 数据

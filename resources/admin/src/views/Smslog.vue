@@ -25,7 +25,7 @@
         </el-table-column>
         <el-table-column prop="new_desc" :label="$lang.message_content">
           <template slot-scope="{ row: a }">
-            <span v-html="a.content"></span>
+            <span style="white-space: pre-wrap">{{ a.content }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="username" :label="$lang.user_name" sortable="" width="120"></el-table-column>

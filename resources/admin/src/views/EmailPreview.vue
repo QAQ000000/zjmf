@@ -22,7 +22,7 @@
       </el-col>
     </el-row>
   </div>
-  <div class="email_preview" v-html="emailObj.content"></div>
+  <div class="email_preview" v-html="$safeHtml(emailObj.content)"></div>
 </div>
 </template>
 

@@ -109,8 +109,8 @@
 							<td>
 								<a href="viewbilling?id={$bill.id}" class="text-success mr-2"><i class="fas fa-eye"></i> {$Lang.see}</a>
 								{if $bill.status == 'Unpaid'}
-								<a href="javascript: payamount({$bill.id});" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {$Lang.payment}</a>
-								<a href="javascript: deleteConfirm('invoices', '{$Lang.delete_bill}', '{$Lang.want_delete_the_bill}', {id: {$bill.id}, token: '{$Token}'});"
+								<a href="#" onclick="payamount({$bill.id}); return false;" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {$Lang.payment}</a>
+								<a href="#" onclick="deleteConfirm('invoices', '{$Lang.delete_bill}', '{$Lang.want_delete_the_bill}', {id: {$bill.id}, token: '{$Token}'}); return false;"
 									class="text-danger"><i class="fas fa-times-circle"></i> {$Lang.delete}</a>
 								{/if}
 							</td>
@@ -148,7 +148,7 @@
             </span>
           </div>
           <ul class="pagination pagination-sm">
-            {$Pages}
+            {$Pages|raw}
           </ul>
         </div>
       </div>

@@ -6,7 +6,7 @@
         <span :style='{   color: "#2f54ea" }'>{{ pageData.product.name || "-" }}</span>
       </el-col>
       <el-col>
-        <div class="html-warpper" v-html='pageData.product.description || "-"'></div>
+        <div class="html-warpper" v-html='$safeHtml(pageData.product.description || "-")'></div>
       </el-col>
     </el-row>
     <el-form ref="elForm" :model="formData" :rules="rules" size="medium" :label-width="null">

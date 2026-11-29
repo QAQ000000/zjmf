@@ -371,11 +371,8 @@ class AffiliateController extends GetUserController
 				$query->where("c.username", "like", "%{$search_desc}%");
 			}
 		})->count();
-		foreach ($rows as $key => $value) {
-			$str = $rows[$key]["companyname"] ? $rows[$key]["username"] . "(" . $rows[$key]["companyname"] . ")" : $rows[$key]["username"];
-			$rows[$key]["username"] = "<a class=\"el-link el-link--primary is-underline\"
-            href=\"#/customer-view/abstract?id=" . $value["id"] . "\">
-            <span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
+		foreach ($rows as &$row) {
+			$row = $this->withClientLabel($row, "/customer-view/abstract", (int) $row["id"]);
 		}
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $rows, "total" => $total]);
 	}
@@ -794,13 +791,18 @@ class AffiliateController extends GetUserController
 			$total->whereIn("c.id", $this->str);
 		}
 		$total = $total->count();
-		foreach ($rows as $key => $value) {
-			$str = $rows[$key]["companyname"] ? $rows[$key]["username"] . "(" . $rows[$key]["companyname"] . ")" : $rows[$key]["username"];
-			$rows[$key]["username"] = "<a class=\"el-link el-link--primary is-underline\"
-            href=\"#/customer-view/promotion_plan?id=" . $value["uid"] . "\">
-            <span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
+		foreach ($rows as &$row) {
+			$row = $this->withClientLabel($row, "/customer-view/promotion_plan", (int) $row["uid"]);
 		}
 		return jsonrule(["status" => 200, "data" => $rows, "msg" => lang("SUCCESS MESSAGE"), "total" => $total]);
+	}
+
+	private function withClientLabel(array $row, string $path, int $clientId): array
+	{
+		$text = $row["companyname"] ? $row["username"] . "(" . $row["companyname"] . ")" : $row["username"];
+		$row["username_label"] = ["text" => $text, "to" => ["path" => $path, "query" => ["id" => $clientId]]];
+		$row["username"] = htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8");
+		return $row;
 	}
 	/**
 	 * @title 提现记录审核

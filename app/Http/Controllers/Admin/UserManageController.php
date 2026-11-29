@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminLogDescription;
+
 use App\Models\Customfield;
 use App\Support\ThinkDbBridge;
 
@@ -1596,68 +1598,7 @@ class UserManageController extends GetUserController
 				$query->where("ipaddr", "like", "%{$search_ip}%");
 			}
 		};
-		$logs = \App\Support\ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description,uid,user,port")->where($fun)->withAttr("description", function ($value, $data) {
-			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
-			preg_match_all($pattern, $value, $matches);
-			$name = $matches["name"];
-			$digit = $matches["digit"];
-			if (!empty($name)) {
-				foreach ($name as $k => $v) {
-					$relid = $digit[$k];
-					$str = $v . ":" . $relid;
-					if ($v == "Invoice ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/bill-detail?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "User ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-view/abstract?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "FlowPacket ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/dcim-traffic?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Host ID") {
-						$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.uid")->where("a.id", $relid)->find();
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-view/product-innerpage?hid=" . $relid . "&id=" . $host["uid"] . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Promo_codeID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/promo-code-add?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Order ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/order-detail?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Admin ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/admin-edit?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Contacts ID") {
-					} elseif ($v == "Ticket ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/support-ticket?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Product ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/edit-product?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "IP") {
-					} elseif ($v == "Service ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/add-server?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Create ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/balance-details?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Transaction ID") {
-					} elseif ($v == "Role ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/permissions-edit?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Group ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-group?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Currency ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/currency-settings?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					}
-				}
-				return $value;
-			} else {
-				return $value;
-			}
-		})->withAttr("ipaddr", function ($value, $data) {
+		$logs = \App\Support\ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description,uid,user,port")->where($fun)->withAttr("ipaddr", function ($value, $data) {
 			if (empty($data["port"])) {
 				return $value;
 			} else {
@@ -1667,7 +1608,7 @@ class UserManageController extends GetUserController
 		$count = \App\Support\ThinkDbBridge::name("activity_log")->where($fun)->count();
 		$returndata = [];
 		$returndata["count"] = $count;
-		$returndata["log_list"] = $logs;
+		$returndata["log_list"] = AdminLogDescription::rows($logs, "description");
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $returndata]);
 	}
 	/**

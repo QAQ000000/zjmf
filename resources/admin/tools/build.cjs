@@ -67,6 +67,15 @@ async function compileFactory(source) {
     return result.code.slice(output.start, output.end);
 }
 
+function inlineAdminRichContent(source) {
+    const marker = '__adminRichContent';
+    if (!source.includes(marker)) return source;
+    const purify = fs.readFileSync(require.resolve('dompurify'), 'utf8').replace(/^\/\/# sourceMappingURL=.*$/m, '');
+    const policy = fs.readFileSync(path.resolve(__dirname, '../runtime/rich-content.cjs'), 'utf8');
+    const inlineModule = body => '(function () { const module = {exports: {}};\n' + body + '\nreturn module.exports; })()';
+    return replaceOnce(source, marker, inlineModule(policy) + '(' + inlineModule(purify) + ', document)');
+}
+
 function withContentHash(file, content) {
     return file.replace(/\.[0-9a-f]{8}\.(js|css)$/, '.' + sha256(content).slice(0, 8) + '.$1');
 }
@@ -140,7 +149,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         changes.push({
             start: definition.range.start[2],
             end: definition.range.end[2],
-            text: await compileFactory(source),
+            text: await compileFactory(module.id === '56d7' ? inlineAdminRichContent(source) : source),
         });
         factoryChanges.set(definition.file, changes);
     }

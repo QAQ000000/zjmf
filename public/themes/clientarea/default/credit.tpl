@@ -331,7 +331,7 @@ option = {
               {if $item.status == 'Collections'}	<td>{$Lang['collected']}</td>{/if}
 							<td>
 								{if $item.status == 'Unpaid'}
-								<a href="javascript: payamount({$item.id});" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {$Lang.payment}</a>
+								<a href="#" onclick="payamount({$item.id}); return false;" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {$Lang.payment}</a>
 								{/if}
 								<a href="creditdetail?id={$item.id}" class="text-success mr-2"><i class="fas fa-eye"></i> {$Lang.detailed}</a>
 							</td>
@@ -369,7 +369,7 @@ option = {
             </span>
           </div>
           <ul class="pagination pagination-sm">
-            {$Pages}
+            {$Pages|raw}
           </ul>
         </div>
       </div>

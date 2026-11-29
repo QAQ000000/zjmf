@@ -4,7 +4,7 @@
   <el-divider></el-divider>
   <p class="mb-10">&#32;{{ $lang.send_to }}: <span>{{ emailDetail ? emailDetail.username : "" }}</span></p>
   <p class="mb-10">&#32;{{ $lang.theme }}: <span>{{ emailDetail ? emailDetail.subject : "" }}</span></p>
-  <p v-html='emailDetail ? emailDetail.message : ""'></p>
+  <p v-html='$safeHtml(emailDetail ? emailDetail.message : "")'></p>
 </div>
 </template>
 

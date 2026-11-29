@@ -974,11 +974,14 @@ export default function (e, t, r) {
                 return regeneratorRuntime.wrap(function (t) {
                   while (1) switch (t.prev = t.next) {
                     case 0:
-                      r.id === e.editProductFormData.upstream_pid && e.editProductFormData.type !== r.type ? e.$confirm(e.$lang.your_product_type_is + "<strong>" + e.product_type[e.editProductFormData.type] + "</strong><br>" + e.$lang.upstream_product_type_you_selected_is + "<strong>" + e.product_type[r.type] + "</strong><br>" + e.$lang.product_type_inconsistent_force_the_product_changed + "<strong>" + e.product_type[r.type] + "</strong>", e.$lang.hint, {
+                      r.id === e.editProductFormData.upstream_pid && e.editProductFormData.type !== r.type ? e.$confirm(e.$createElement("div", [
+                        e.$lang.your_product_type_is, e.$createElement("strong", [e.product_type[e.editProductFormData.type]]), e.$createElement("br"),
+                        e.$lang.upstream_product_type_you_selected_is, e.$createElement("strong", [e.product_type[r.type]]), e.$createElement("br"),
+                        e.$lang.product_type_inconsistent_force_the_product_changed, e.$createElement("strong", [e.product_type[r.type]])
+                      ]), e.$lang.hint, {
                         confirmButtonText: e.$lang.confirm,
                         cancelButtonText: e.$lang.cancel,
-                        type: "",
-                        dangerouslyUseHTMLString: !0
+                        type: ""
                       }).then(function () {
                         e.upstreamProdcutInfo.upstream_currency !== e.upstreamProdcutInfo.currency ? e.currencyDiff() : e.syncApiDataInterface();
                       }).catch(function () {}) : e.upstreamProdcutInfo.upstream_currency !== e.upstreamProdcutInfo.currency ? e.currencyDiff() : e.syncApiDataInterface();
@@ -1021,16 +1024,23 @@ export default function (e, t, r) {
         },
         currencyDiff: function () {
           var e = this;
-          1 === this.isResource ? this.syncApiDataInterface(this.upstreamProdcutInfo.rate) : this.$confirm(this.$lang.currency_inconsistency + "<br>" + this.$lang.your_current_currency_code_is + "<strong>" + this.upstreamProdcutInfo.currency + "</strong><br>" + this.$lang.upstream_currency_code_is + "<strong>" + this.upstreamProdcutInfo.upstream_currency + "</strong><br>" + this.$lang.exchange_rate_proportion + '<input id="rateInp" value="' + this.upstreamProdcutInfo.rate + '" type="number" autocomplete="off"></input><br>' + this.$lang.click_ok_will_convert_corresponding_amount, this.$lang.click_ok_will_convert_corresponding_amount, {
+          if (1 === this.isResource) {
+            return this.syncApiDataInterface(this.upstreamProdcutInfo.rate);
+          }
+          return this.$prompt(this.$createElement("div", [
+            this.$lang.currency_inconsistency, this.$createElement("br"),
+            this.$lang.your_current_currency_code_is, this.$createElement("strong", [this.upstreamProdcutInfo.currency]), this.$createElement("br"),
+            this.$lang.upstream_currency_code_is, this.$createElement("strong", [this.upstreamProdcutInfo.upstream_currency]), this.$createElement("br"),
+            this.$lang.exchange_rate_proportion, this.$lang.click_ok_will_convert_corresponding_amount
+          ]), this.$lang.click_ok_will_convert_corresponding_amount, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "",
-            dangerouslyUseHTMLString: !0
-          }).then(function () {
-            var t = document.getElementById("rateInp"),
-              r = t.value;
-            e.syncApiDataInterface(r);
-          });
+            inputType: "number",
+            inputValue: this.upstreamProdcutInfo.rate == null ? "" : String(this.upstreamProdcutInfo.rate)
+          }).then(function (result) {
+            e.syncApiDataInterface(result.value);
+          }, function () {});
         },
         priceTypeChange: function () {
           "zjmf_api" === this.zjmfApitypeShow && this.getUpstreamPrice(), this.optTypeChange();
@@ -1140,8 +1150,7 @@ export default function (e, t, r) {
                   "zjmf_api" !== e.savedApiType && "zjmf_api" === e.zjmfApitypeShow ? e.$confirm(e.$lang.financial_api_etting_confirm, e.$lang.hint, {
                     confirmButtonText: e.$lang.confirm,
                     cancelButtonText: e.$lang.cancel,
-                    type: "",
-                    dangerouslyUseHTMLString: !0
+                    type: ""
                   }).then(function () {
                     e.saveApi();
                   }).catch(function () {}) : e.saveApi();

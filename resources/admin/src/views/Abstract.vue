@@ -104,7 +104,7 @@
                 <div slot="content">{{ e.name }}<br>{{ $lang.nickname }}:{{ e.username || "-" }}</div>
                 <div class="oauth_item">
                   <div class="oauth_img">
-                    <div class="oauth_img_box" v-html="e.img"></div>
+                    <div class="oauth_img_box" v-html="$safeIconHtml(e.img)"></div>
                   </div>
                 </div>
               </el-tooltip>

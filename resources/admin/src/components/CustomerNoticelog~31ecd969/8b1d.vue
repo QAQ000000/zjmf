@@ -20,7 +20,7 @@
         </div>
         <el-table-column type="expand">
           <template slot-scope="{ row: r }">
-            <div v-html="r.content"></div>
+            <div v-html="$safeHtml(r.content)"></div>
             <div v-if="r.attachment &amp;&amp; r.attachment.length" class="annex">
               <el-form ref="elForm" label-width="150px">
                 <el-form-item :label="$lang.download_attachment" prop="selectOpeartion">

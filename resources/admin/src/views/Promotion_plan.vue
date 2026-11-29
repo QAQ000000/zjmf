@@ -26,7 +26,7 @@
         <el-table-column prop="id" :label="$lang.user_id"></el-table-column>
         <el-table-column :label="$lang.username_company">
           <template slot-scope="{ row: r }">
-            <div v-html="r.username" @click="goToView(r.id)"></div>
+            <el-link @click="goToView(r.id)">{{ r.username_label ? r.username_label.text : r.username }}</el-link>
           </template>
         </el-table-column>
         <el-table-column prop="create_time" :label="$lang.registration_time" sortable="" width="200" align="center">
@@ -69,7 +69,7 @@
                 </thead>
                 <tbody>
                   <tr v-for="(t, r) in t.row.child" :key="r" class="popover_table_tr">
-                    <td class="popover_table_th2" v-html="t.names"></td>
+                    <td class="popover_table_th2">{{ t.names_prefix }}<router-link v-if="t.names_link" class="el-link el-link--primary is-underline" :to='{ path: "/customer-view/product-innerpage", query: { hid: t.names_link.hostid, id: t.names_link.uid } }'>{{ t.names_label }}</router-link><template v-else>{{ t.names_label || t.names }}</template></td>
                     <td class="popover_table_th3">{{ t.amount }}</td>
                     <td class="popover_table_th4">{{ t.commission }}</td>
                   </tr>

@@ -17,7 +17,7 @@
     </el-table-column>
     <el-table-column prop="description" :label="$lang.describe">
       <template slot-scope="{ row: a }">
-        <span v-html="a.description"></span>
+        <span style="white-space: pre-wrap">{{ a.description }}</span>
       </template>
     </el-table-column>
     <el-table-column prop="notes" :label="$lang.remark" :show-overflow-tooltip="true"></el-table-column>

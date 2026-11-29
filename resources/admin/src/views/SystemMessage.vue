@@ -97,7 +97,7 @@
     </div>
   </el-dialog>
   <el-dialog :title="$lang.update_content" :visible="updateContentDialog" width="60%" @update:visible="updateContentDialog = $event">
-    <div v-loading="updateModalLoading" style="width: 100%; max-height: 600px; height: -webkit-fill-available; min-height: 200px; overflow-y: auto" :element-loading-text="$lang.Gets_updated_content" element-loading-spinner="el-icon-loading" v-html="updataContent"></div>
+    <div v-loading="updateModalLoading" style="width: 100%; max-height: 600px; height: -webkit-fill-available; min-height: 200px; overflow-y: auto" :element-loading-text="$lang.Gets_updated_content" element-loading-spinner="el-icon-loading" v-html="$safeHtml(updataContent)"></div>
   </el-dialog>
   <el-dialog :title="$lang.change_authorization_code" :visible="authorizeVisable" width="550px" @update:visible="authorizeVisable = $event">
     <el-form ref="formData" :model="formData" size="medium" label-width="120px">
@@ -280,11 +280,12 @@ export default function (e, t, a) {
         toggleVersion: function () {
           var e = this,
             t = "";
-          t = "stable" === this.versionType ? this.$lang.upgrade_confirm_msg : this.$lang.upgrade_confirm_msg_two, this.$confirm(t, this.$lang.hint, {
+          t = "stable" === this.versionType ? this.$lang.upgrade_confirm_msg : this.$lang.upgrade_confirm_msg_two;
+          const lines = t.split(/<br\s*\/?>/gi).map(line => this.$createElement("div", [line.trim()]));
+          this.$confirm(this.$createElement("div", lines), this.$lang.hint, {
             confirmButtonText: this.$lang.confirm,
             cancelButtonText: this.$lang.cancel,
             type: "",
-            dangerouslyUseHTMLString: !0,
             customClass: "custom-width"
           }).then(Object(s["a"])(regeneratorRuntime.mark(function t() {
             var a, r;

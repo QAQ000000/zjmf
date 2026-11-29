@@ -36,13 +36,13 @@
     <div class="main_right">
       <el-tabs v-model="activeName">
         <el-tab-pane label="应用描述" name="first">
-          <div class="html_box" v-html="pageData.product.description"></div>
+          <div class="html_box" v-html="$safeHtml(pageData.product.description)"></div>
         </el-tab-pane>
         <el-tab-pane label="使用说明" name="instruction">
-          <pre class="html_box" v-html="pageData.product.instruction"></pre>
+          <pre class="html_box" v-html="$safeHtml(pageData.product.instruction)"></pre>
         </el-tab-pane>
         <el-tab-pane label="版本记录" name="fourth">
-          <div class="html_box" v-html="pageData.product.version_description"></div>
+          <div class="html_box" v-html="$safeHtml(pageData.product.version_description)"></div>
         </el-tab-pane>
       </el-tabs>
     </div>

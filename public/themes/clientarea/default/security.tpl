@@ -394,7 +394,7 @@
 				{foreach $Security.oauthBind as $oauth}
 				<div class="security-item">
 					<div class="security-item-icon">
-						{$oauth.img}
+						{$oauth.img|html}
 					</div>
 					<div class="security-item-info">
 						<div class="security-item-text">
@@ -413,7 +413,7 @@
 						{if $oauth.oauth == 'unbind'}
 						<a href="{$oauth.url}" class="btn btn-primary w-md waves-effect waves-light">{$Lang.binding}</a>
 						{elseif $oauth.oauth == 'bind'}
-						<a href="javascript: getModal('oauthBind/untie/{$oauth.dirName}', '{$Lang.prompt}', '{$Lang.make_sure_unbind}{$oauth.name}?', {status: 1});"
+						<a href="#" onclick="getModal('oauthBind/untie/{$oauth.dirName}', '{$Lang.prompt}', '{$Lang.make_sure_unbind}{$oauth.name}?', {status: 1}); return false;"
 							class="btn btn-outline-primary w-md waves-effect waves-light">{$Lang.solution}</a>
 						{/if}
 					</div>

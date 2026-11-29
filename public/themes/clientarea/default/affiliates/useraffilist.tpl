@@ -80,7 +80,7 @@
 							$Limit==15}selected{/if}>15 </option> <option value="20" {if $Limit==20}selected{/if}>20 </option> <option
 							value="50" {if $Limit==50}selected{/if}>50 </option> <option value="100" {if $Limit==100}selected{/if}>100
 							</option> </select> {$Lang.strips} </span> </div> <ul class="pagination pagination-sm">
-							{$Pages}
+							{$Pages|raw}
 							</ul>
 			</div>
 		</div>

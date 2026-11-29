@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use think\View;
+
 class Contract
 {
 	public function getHostContract($hid)
@@ -78,8 +80,9 @@ class Contract
 		}
 		return 0;
 	}
-	public function replaceArg($content, $hostid, $base = 0, $userid = 0)
+	public function replaceArg($content, $hostid, $base = 0, $userid = 0, bool $forHtml = false)
 	{
+		$host = null;
 		if (empty($base)) {
 			$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.uid,p.name,h.domain,h.domainstatus,h.regdate,h.termination_date,h.nextduedate,h.billingcycle,h.firstpaymentamount,h.amount")->leftJoin("products p", "h.productid = p.id")->where("h.id", $hostid)->find();
 			$uid = $host["uid"];
@@ -89,9 +92,19 @@ class Contract
 		$currency = getUserCurrency($uid);
 		$client = \App\Support\ThinkDbBridge::name("clients")->field("username,companyname,phonenumber,email,address1")->where("id", $uid)->find();
 		$search = ["{\$client_username}", "{\$client_company_name}", "{\$client_telephone}", "{\$client_email}", "{\$client_address}", "{\$client_product_name}", "{\$client_product_domain}", "{\$client_product_status}", "{\$client_product_startdate}", "{\$client_product_enddate}", "{\$client_product_billingcycle}", "{\$client_product_price}", "{\$client_product_pricewrite}", "{\$client_product_validtime}"];
-		$replace = [$client["username"], $client["companyname"], $client["phonenumber"], $client["email"], $client["address1"], $host["name"], $host["domain"], config("domainstatus")[$host["domainstatus"]], date("Y-m-d H:i:s", $host["regdate"]), date("Y-m-d H:i:s", $host["termination_date"]), config("billing_cycle")[$host["billingcycle"]], $host["firstpaymentamount"], $currency["prefix"] . $host["firstpaymentamount"], $this->getMonthNum($host["nextduedate"], $host["regdate"]) . "个月"];
-		$result = str_replace($search, $replace, $content);
-		return $result;
+		$hostValues = $host ? [
+			$host["name"], $host["domain"], config("domainstatus")[$host["domainstatus"]] ?? "",
+			date("Y-m-d H:i:s", $host["regdate"]), date("Y-m-d H:i:s", $host["termination_date"]),
+			config("billing_cycle")[$host["billingcycle"]] ?? "", $host["firstpaymentamount"],
+			($currency["prefix"] ?? "") . $host["firstpaymentamount"],
+			$this->getMonthNum($host["nextduedate"], $host["regdate"]) . "个月",
+		] : array_fill(0, 9, "");
+		$replace = [$client["username"], $client["companyname"], $client["phonenumber"], $client["email"], $client["address1"], ...$hostValues];
+		if ($forHtml) {
+			$content = html_entity_decode((string) $content, ENT_QUOTES | ENT_HTML5, "UTF-8");
+			$replace = array_map(View::escapeText(...), $replace);
+		}
+		return strtr((string) $content, array_combine($search, $replace));
 	}
 	public function getMonthNum($date1, $date2)
 	{

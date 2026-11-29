@@ -415,13 +415,13 @@
             $.post('/check_order', {id:'{$Pay.invoiceid}'},
                 function(data){
                     if(data.status==1000){
-                        $("#myLargeModalLabel").html("账单 - "+invoiceid);
+                        $("#myLargeModalLabel").text("账单 - "+invoiceid);
                         if (data.data){
                             location.href = data.data
-                        } else if ('{$ReturnUrl}') {
-                            location.href = '{$ReturnUrl}'
-                        } else if ('{$ViewBilling.detail.url}') { // 账单有回跳地址 优先处理
-                            location.href = '{$ViewBilling.detail.url}'
+                        } else if ('{$ReturnUrl|url|js}') {
+                            location.href = '{$ReturnUrl|url|js}'
+                        } else if ('{$ViewBilling.detail.url|url|js}') { // 账单有回跳地址 优先处理
+                            location.href = '{$ViewBilling.detail.url|url|js}'
                         } else if ('{$ViewBilling.invoice_items.0.hid}' == '0') {
                             location.href = 'service?groupid={$ViewBilling.invoice_items.0.groupid}'
                         } else {

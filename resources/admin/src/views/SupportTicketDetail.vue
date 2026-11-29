@@ -174,8 +174,7 @@
             </div>
             <div class="dialogue_info_second">
               <div v-if="item.showInfo" class="fz-12 color-333">
-                <div v-if='"管理员" === item.user_type' style="word-break: break-word; font-family: inherit" v-html="item.content"></div>
-                <p v-else style="white-space: pre-wrap; font-family: inherit; word-break: break-all" v-html="item.content"></p>
+                <div style="white-space: pre-wrap; font-family: inherit; overflow-wrap: anywhere" v-html="$safeEditorHtml(item.content)"></div>
               </div>
             </div>
             <div v-if="item.showInfo &amp;&amp; item.attachment.length">
@@ -698,10 +697,10 @@ export default function (t, e, a) {
                 case 2:
                   if (a = e.sent, r = a.data, 200 === r.status) {
                     t.related = r.data.ticket, t.replyList = r.data.list, t.associatTableData = r.data.ticket.host, (t.replyList || []).forEach(function (e) {
-                      e.content = t.HTMLDecode(e.content), e.showInfo = !0;
+                      e.showInfo = !0;
                     }), n = r.data.customfields, s = [];
                     while (n.length > 0) i = n.splice(0, 2), s.push(i);
-                    t.customfields = s, t.replyContent = r.data.user.signature, t.formData = r.data.ticket, t.search.uid = r.data.ticket.uid, t.search.hostid = r.data.ticket.hostid;
+                    t.customfields = s, t.replyContent = t.$safeEditorHtml(r.data.user.signature), t.formData = r.data.ticket, t.search.uid = r.data.ticket.uid, t.search.hostid = r.data.ticket.hostid;
                   } else t.$message.error(r.msg);
                 case 5:
                 case "end":
@@ -882,18 +881,12 @@ export default function (t, e, a) {
         resetForm: function () {
           this.$refs.elForm.resetFields();
         },
-        HTMLDecode: function (t) {
-          var e = document.createElement("div");
-          e.innerHTML = t;
-          var a = e.innerText || e.textContent;
-          return e = null, a;
-        },
         editReplayHandleClick: function (t, e, a) {
           var r = this,
             n = this.replyList;
           this.replyList = [], (n || []).forEach(function (e) {
             "edit" === a ? e.id === t ? e.showInfo = !1 : e.showInfo = !0 : "cancel" === a && (e.showInfo = !0), r.replyList.push(e);
-          }), this.content = e;
+          }), this.content = this.$safeEditorHtml(e);
         },
         editTicketReplyHandleClick: function (t, e) {
           var a = this;

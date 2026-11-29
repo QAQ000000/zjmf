@@ -120,6 +120,7 @@
 <link type="text/css" href="/themes/cart/default/assets/js/toastr/build/toastr.min.css?v={$Ver}"
 	rel="stylesheet" />
 <script src="/themes/cart/default/assets/js/toastr/build/toastr.min.js?v={$Ver}"></script>
+<script>toastr.options.escapeHtml = true;</script>
 <script src="/themes/cart/default/assets/js/viewcart.js?v={$Ver}"></script>
 <style>
 @media (min-width: 560px) and (max-width: 1355px) {
@@ -482,7 +483,7 @@
 					</div>
 					{/if}
 					{if $Setting.cart_product_description}
-					<div class="alert alert-success alert-dismissable mt-5">{$Setting.cart_product_description}</div>
+					<div class="alert alert-success alert-dismissable mt-5">{$Setting.cart_product_description|html}</div>
 					{/if}
 					<!--销售-->
 					{if $Userinfo && $Userinfo.user.sale_id == '0' && $sale_setting == '2'}

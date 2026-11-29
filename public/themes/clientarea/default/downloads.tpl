@@ -1,6 +1,7 @@
 {if $Downloads.location_url}
 <script>
-	window.open("{$Downloads.location_url}");
+	const downloadUrl = '{$Downloads.location_url|url|js}';
+    if (downloadUrl) window.open(downloadUrl, '_blank', 'noopener');
 </script>
 {/if}
 

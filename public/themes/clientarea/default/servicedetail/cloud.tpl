@@ -428,7 +428,7 @@
           {foreach $hooks as $item}
           <div class="btn-group ml-2 mr-2 mt-2">
             <span>
-              {$item}
+              {$item|raw}
             </span>
           </div>
           {/foreach}
@@ -1756,31 +1756,12 @@
     //     }
     $('#popModal').modal('show')
     $('#popTitle').text('IP地址')
-    var iplist = ''
     if (clipboard) {
       clipboard.destroy()
     }
-    for(let item in ips) {
-      iplist += `
-        <div>
-          <span class="copyIPContent${item}">${ips[item]}</span>
-          <i class="bx bx-copy pointer text-primary ml-1 btn-copy btnCopyIP${item}" data-clipboard-action="copy" data-clipboard-target=".copyIPContent${item}"></i>
-        </div>
-      `
-
-      // 复制IP
-      clipboard = new ClipboardJS('.btnCopyIP'+item, {
-        text: function (trigger) {
-          return $('.copyIPContent'+item).text()
-        },
-        container: document.getElementById('popModal')
-      });
-      clipboard.on('success', function (e) {
-        toastr.success('{$Lang.copy_succeeded}');
-      })
-    }
-
-    $('#popContent').html(iplist)
+    clipboard = renderHostIpList(ips, function () {
+      toastr.success('{$Lang.copy_succeeded}');
+    })
   });
 
 
@@ -1800,7 +1781,8 @@
         {if in_array('crack_pass', array_column($Detail.module_button.control, 'func')) && $Detail.host_data.domainstatus=="Active"}
         <button type="button" class="service_module_button ml-2 mt-2 left_wrap_btn fs-12" data-func="crack_pass"
           data-type="default"
-          onclick="service_module_button($(this), '{$Think.get.id}', '{$Detail.host_data.type}')">{$Lang.reset_password}</button>
+          data-host-id="{$Think.get.id}" data-host-type="{$Detail.host_data.type}"
+          onclick="service_module_button($(this), this.dataset.hostId, this.dataset.hostType)">{$Lang.reset_password}</button>
         {/if}
       </div>
     `)

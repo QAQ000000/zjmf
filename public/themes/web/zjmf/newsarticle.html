@@ -48,7 +48,7 @@ word-wrap: break-word;
 
         <p class="mb-4">发布时间:{$newsContent.push_time | date='Y-m-d H:i'}</p>
 
-        <pre class="com mb-0">{$newsContent.content}</pre>
+        <pre class="com mb-0">{$newsContent.content|html}</pre>
 
       </div>
 

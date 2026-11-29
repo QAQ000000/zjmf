@@ -152,6 +152,93 @@ class FrontendTemplateTest extends TestCase
         $this->assertSame('3|second|second', $view->fetch($file));
     }
 
+    public function test_template_values_and_reflected_parameters_render_as_text_and_attribute_data(): void
+    {
+        $file = $this->fixtures . '/safe-output.tpl';
+        $sample = '<strong>R&D</strong> "quoted" and \'single\'';
+        file_put_contents($file, <<<'TPL'
+            <p>{$stored}</p><p>{:strtolower($stored)}</p><input value="{$Think.get.query}"><input value='{$Think.post.query}'><span title="{$stored|attr}">{$stored|esc}</span><b>{$trusted|raw}</b>
+            TPL);
+        $this->app->instance('request', Request::create('/search?' . http_build_query(['query' => $sample]), 'POST', ['query' => $sample]));
+
+        $html = (new View())->fetch($file, ['stored' => $sample, 'trusted' => '<em>approved</em>']);
+        $doc = new \DOMDocument();
+        $doc->loadHTML($html, LIBXML_NOERROR);
+        $this->assertSame(0, $doc->getElementsByTagName('strong')->length);
+        $this->assertSame($sample, $doc->getElementsByTagName('p')->item(0)->textContent);
+        $this->assertSame(strtolower($sample), $doc->getElementsByTagName('p')->item(1)->textContent);
+        $this->assertSame($sample, $doc->getElementsByTagName('input')->item(0)->getAttribute('value'));
+        $this->assertSame($sample, $doc->getElementsByTagName('input')->item(1)->getAttribute('value'));
+        $this->assertSame($sample, $doc->getElementsByTagName('span')->item(0)->getAttribute('title'));
+        $this->assertSame($sample, $doc->getElementsByTagName('span')->item(0)->textContent);
+        $this->assertSame('approved', $doc->getElementsByTagName('em')->item(0)->textContent);
+    }
+
+    public function test_script_strings_json_and_event_data_keep_their_boundaries(): void
+    {
+        $file = $this->fixtures . '/safe-script.tpl';
+        file_put_contents($file, <<<'TPL'
+            <button data-note="{$value|attr}" onclick="openNote(this.dataset.note)">Edit</button>
+            <button onclick="openNote('{$value|js}')">Legacy</button>
+            <script>const str = '{$value|js}'; const structured = {:json_encode($data)}; const typed = {$data|json};</script>
+            TPL);
+        $value = 'sample \' " ` $ <note> &';
+        $html = (new View())->fetch($file, ['value' => $value, 'data' => ['label' => $value]]);
+
+        $doc = new \DOMDocument();
+        $doc->loadHTML($html, LIBXML_NOERROR);
+        $this->assertSame($value, $doc->getElementsByTagName('button')->item(0)->getAttribute('data-note'));
+        $this->assertSame('openNote(this.dataset.note)', $doc->getElementsByTagName('button')->item(0)->getAttribute('onclick'));
+        $legacy = $doc->getElementsByTagName('button')->item(1)->getAttribute('onclick');
+        $this->assertMatchesRegularExpression("/^openNote\\('([^']*)'\\)$/", $legacy);
+        $this->assertSame($value, json_decode('"' . substr($legacy, 10, -2) . '"', true, flags: JSON_THROW_ON_ERROR));
+
+        $script = $doc->getElementsByTagName('script')->item(0)->textContent;
+        $this->assertStringNotContainsString('<note>', $script);
+        $this->assertSame(1, preg_match('/const str = \'([^\']*)\'; const structured = (.+); const typed = (.+);/', $script, $parts));
+        $this->assertSame($value, json_decode('"' . $parts[1] . '"', true, flags: JSON_THROW_ON_ERROR));
+        $this->assertSame(['label' => $value], json_decode($parts[2], true, flags: JSON_THROW_ON_ERROR));
+        $this->assertSame(['label' => $value], json_decode($parts[3], true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    public function test_legacy_popovers_and_rich_text_keep_only_the_intended_markup(): void
+    {
+        $file = $this->fixtures . '/safe-rich-output.tpl';
+        file_put_contents($file, <<<'TPL'
+            <span data-html="true" data-content="<b>Label</b><br>{$value}"></span><div>{$rich|html}</div><a href="{$unsupported}">Other</a><a href="{$safe}">Allowed</a><a href="{if $menu}#{else}{$unsupported}{/if}">Conditional URL</a>
+            TPL);
+        $html = (new View())->fetch($file, [
+            'value' => '<em>Label data</em>',
+            'rich' => '<p><strong>Formatted</strong><iframe title="fixture"></iframe><a href="urn:fixture">Other</a></p>',
+            'unsupported' => 'urn:fixture',
+            'safe' => '/supporttickets?id=7&view=1',
+        ]);
+        $doc = new \DOMDocument();
+        $doc->loadHTML($html, LIBXML_NOERROR);
+
+        $popover = $doc->getElementsByTagName('span')->item(0)->getAttribute('data-content');
+        $this->assertSame('<b>Label</b><br>&lt;em&gt;Label data&lt;/em&gt;', $popover);
+        $this->assertSame(0, $doc->getElementsByTagName('iframe')->length);
+        $this->assertSame('Formatted', $doc->getElementsByTagName('strong')->item(0)->textContent);
+        $this->assertSame('', $doc->getElementsByTagName('a')->item(0)->getAttribute('href'));
+        $this->assertSame('', $doc->getElementsByTagName('a')->item(1)->getAttribute('href'));
+        $this->assertSame('/supporttickets?id=7&view=1', $doc->getElementsByTagName('a')->item(2)->getAttribute('href'));
+        $this->assertSame('', $doc->getElementsByTagName('a')->item(3)->getAttribute('href'));
+    }
+
+    public function test_service_templates_keep_note_values_out_of_the_inline_handler_source(): void
+    {
+        foreach (glob(public_path('themes/clientarea/default/service*.tpl')) as $file) {
+            $source = file_get_contents($file);
+            if (!str_contains($source, 'function editNotesHandleClick')) {
+                continue;
+            }
+
+            $this->assertStringContainsString('data-host-id="{$list.id|attr}" data-note="{$list.notes|attr}"', $source, $file);
+            $this->assertStringContainsString('onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"', $source, $file);
+        }
+    }
+
     public function test_cart_fields_and_status_labels_support_dynamic_array_paths_and_ternaries(): void
     {
         $file = $this->fixtures . '/config.tpl';

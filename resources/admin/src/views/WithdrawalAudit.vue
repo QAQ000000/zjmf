@@ -32,7 +32,8 @@
         <el-table-column prop="id" label="ID" sortable="" width="70" align="center"></el-table-column>
         <el-table-column prop="username" :label="$lang.name_company" width="300">
           <template slot-scope="{ row: r }">
-            <div v-html="r.username"></div>
+            <router-link v-if="r.username_label" class="el-link el-link--primary is-underline" :to="r.username_label.to">{{ r.username_label.text }}</router-link>
+            <span v-else>{{ r.username }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="num" :label="$lang.sum" sortable="" width="100"></el-table-column>

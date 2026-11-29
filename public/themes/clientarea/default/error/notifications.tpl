@@ -1,8 +1,8 @@
 <script type="text/javascript">
 	$(function () {
-		toastr.success('[value]');
+		toastr.success('{$value|js}');
 		setTimeout(function () {
-			var url = '[url]'
+			var url = '{$url|url|js}'
 			if (url) {
 				location.href = url
 			}

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminLogDescription;
+
 use App\Services\Logic\AffiliateCommissionSettlement;
 use App\Services\Logic\DcimAddOnCancellation;
 use App\Services\Logic\InvoiceBalance;
@@ -2094,6 +2096,6 @@ class InvoiceController extends GetUserController
 		})->withAttr("create_time", function ($value) {
 			return date("Y-m-d H:i:s", $value);
 		})->order("create_time", "desc")->select()->toArray();
-		return jsonrule(["data" => $list, "status" => 200]);
+		return jsonrule(["data" => AdminLogDescription::rows($list, "new_desc", entities: []), "status" => 200]);
 	}
 }

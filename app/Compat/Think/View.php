@@ -164,9 +164,9 @@ class View
         if (!is_dir($cacheDir)) {
             @mkdir($cacheDir, 0775, true);
         }
-        $compiledPath = $cacheDir . '/tp_' . md5('v9|' . $filePath . '|' . filemtime($filePath) . $layoutVersion) . '.php';
+        $compiledPath = $cacheDir . '/tp_' . md5('v11|' . $filePath . '|' . filemtime($filePath) . $layoutVersion) . '.php';
         if (!is_file($compiledPath)) {
-            file_put_contents($compiledPath, $this->compileThinkTags($raw));
+            file_put_contents($compiledPath, $this->compileThinkTags($raw, $filePath));
         }
 
         // Includes must run with this render's variables, including foreach locals.
@@ -211,7 +211,7 @@ class View
         $output = $__render($compiledPath, $__vars, $__include, $includeAttrs);
         $replacements = [];
         foreach ($includeAttrs as $key => $value) {
-            $replacements['[' . $key . ']'] = (string) $value;
+            $replacements['[' . $key . ']'] = self::escapeText($value);
         }
         return strtr($output, $replacements);
     }
@@ -313,10 +313,78 @@ class View
         return $parts;
     }
 
-    protected function compileOutputExpression(string $source): string
+    public static function escapeText(mixed $value): string
+    {
+        return htmlspecialchars(self::textValue($value), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    public static function escapeAttribute(mixed $value): string
+    {
+        return strtr(self::escapeText($value), [
+            ' ' => '&#32;', "\t" => '&#9;', "\n" => '&#10;', "\r" => '&#13;', "\f" => '&#12;', '=' => '&#61;', '`' => '&#96;',
+        ]);
+    }
+
+    private static function textValue(mixed $value): string
+    {
+        return is_scalar($value) || $value instanceof \Stringable ? (string) $value : '';
+    }
+
+    public static function scriptJson(mixed $value, int $flags = 0): string
+    {
+        $safeFlags = ($flags & (JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))
+            | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
+        $json = json_encode($value, $safeFlags);
+        return $json === false ? 'null' : $json;
+    }
+
+    public static function scriptString(mixed $value): string
+    {
+        $encoded = substr(self::scriptJson(self::textValue($value)), 1, -1);
+        return preg_replace_callback(
+            '/\\\\(?:u[0-9a-f]{4}|.)|[^a-z0-9_]/i',
+            static fn ($match) => $match[0][0] === '\\' ? $match[0] : sprintf('\\u%04x', ord($match[0])),
+            $encoded,
+        );
+    }
+
+    public static function safeUrl(mixed $value, bool $image = false): string
+    {
+        $url = trim(self::textValue($value));
+        if (preg_match('/[\x00-\x20\x7f]/', $url) || str_contains($url, '\\')) {
+            return '';
+        }
+        if ($image && preg_match('~\Adata:image/(?:png|gif|jpeg|webp|x-icon);base64,[a-z0-9+/=]+\z~i', $url)) {
+            return $url;
+        }
+        if (preg_match('/\A[a-z][a-z0-9+.-]*:/i', $url, $scheme)
+            && !in_array(strtolower($scheme[0]), ['http:', 'https:', 'mailto:', 'tel:'], true)) {
+            return '';
+        }
+        return $url;
+    }
+
+    public static function safeHtml(mixed $value): string
+    {
+        static $purifier;
+        if ($purifier === null) {
+            $config = \HTMLPurifier_Config::createDefault();
+            $config->set('Cache.DefinitionImpl', null);
+            $config->set('HTML.Allowed', 'p,br,div,span,b,strong,i,em,u,s,blockquote,code,pre,ol,ul,li,dl,dt,dd,h1,h2,h3,h4,h5,h6,hr,a[href|title],img[src|alt|width|height],table,thead,tbody,tfoot,tr,th[colspan|rowspan],td[colspan|rowspan]');
+            $config->set('URI.AllowedSchemes', ['http' => true, 'https' => true, 'mailto' => true]);
+            $purifier = new \HTMLPurifier($config);
+        }
+        return $purifier->purify(self::textValue($value));
+    }
+
+    protected function compileOutputExpression(string $source, string $context = 'text'): string
     {
         $parts = $this->splitFilters($source);
         $expr = $this->convertExpression(array_shift($parts));
+        if (preg_match('/\Ajson_encode\((.*)\)\z/s', trim($expr), $json)) {
+            $expr = '\\think\\View::scriptJson(' . $json[1] . ')';
+            $context = $context === 'text' ? 'text' : ($context === 'script' ? 'raw' : $context);
+        }
         // Legacy templates use bare strings in CSS ternaries, e.g. ?none:flex.
         $expr = preg_replace_callback(<<<'REGEX'
             /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<=[?:])\s*([A-Za-z_]\w*)(?=\s*(?::|$))/s
@@ -334,6 +402,12 @@ class View
             $argument = $name === 'substr' ? '(string)' . $expr : $expr;
             $expr = match ($name) {
                 'raw' => $expr,
+                'esc', 'e' => '\\think\\View::escapeText(' . $expr . ')',
+                'attr' => '\\think\\View::escapeAttribute(' . $expr . ')',
+                'js' => '\\think\\View::scriptString(' . $expr . ')',
+                'json' => '\\think\\View::scriptJson(' . $expr . ')',
+                'url', 'imageurl' => '\\think\\View::safeUrl(' . $expr . ', ' . ($name === 'imageurl' ? 'true' : 'false') . ')',
+                'html' => '\\think\\View::safeHtml(' . $expr . ')',
                 'upper' => 'strtoupper((string)' . $expr . ')',
                 'lower', 'strtolower' => 'strtolower((string)' . $expr . ')',
                 'date' => 'date(' . ($args !== '' ? $args : "'Y-m-d H:i:s'") . ', is_numeric(' . $expr . ') ? (int)' . $expr . ' : (int)strtotime((string)' . $expr . '))',
@@ -342,10 +416,117 @@ class View
                 default => $match[1] . '(' . (str_contains($args, '###') ? str_replace('###', $argument, $args) : $argument . ($args !== '' ? ', ' . $args : '')) . ')',
             };
         }
-        return $expr;
+        if (in_array($name ?? '', ['raw', 'esc', 'e', 'attr', 'js', 'json', 'html'], true)) {
+            return $expr;
+        }
+
+        return match ($context) {
+            'raw' => $expr,
+            'script-string', 'handler-string' => '\\think\\View::scriptString(' . $expr . ')',
+            'script-html' => '\\think\\View::scriptString(\\think\\View::escapeText(' . $expr . '))',
+            'script' => '\\think\\View::scriptJson(' . $expr . ')',
+            'handler' => '\\think\\View::escapeText(\\think\\View::scriptJson(' . $expr . '))',
+            'attribute' => '\\think\\View::escapeAttribute(' . $expr . ')',
+            'html-attribute' => '\\think\\View::escapeText(\\think\\View::escapeText(' . $expr . '))',
+            'url', 'imageurl' => '\\think\\View::escapeText(\\think\\View::safeUrl(' . $expr . ', ' . ($context === 'imageurl' ? 'true' : 'false') . '))',
+            default => '\\think\\View::escapeText(' . $expr . ')',
+        };
     }
 
-    protected function compileThinkTags(string $tpl): string
+    private function compileInterpolations(string $tpl, string $filePath): string
+    {
+        // Hide Think expressions while inspecting the surrounding HTML and JavaScript.
+        // Quotes in the PHP expressions belong to the template syntax.
+        $outputs = [];
+        $tpl = preg_replace_callback('/\{(\$[A-Za-z_][^{}]*|:[^{}]+)\}/', static function ($match) use (&$outputs) {
+            $token = '__TP_OUTPUT_' . count($outputs) . '__';
+            $outputs[$token] = ltrim($match[1], ':');
+            return $token;
+        }, $tpl);
+        $blocks = [];
+        $tpl = preg_replace_callback('/<\?(?:php\b|=).*?\?>/s', static function ($match) use (&$blocks) {
+            $token = '__TP_PHP_' . count($blocks) . '__';
+            $blocks[$token] = $match[0];
+            return $token;
+        }, $tpl);
+
+        $contexts = [];
+        preg_match_all(<<<'REGEX'
+            ~<script\b(?:"[^"]*"|'[^']*'|[^"'<>])*+>(.*?)</script\s*>~is
+            REGEX, $tpl, $scripts);
+        foreach ($scripts[1] as $script) {
+            $this->findScriptInterpolations($script, 'script', $contexts);
+        }
+
+        preg_match_all(<<<'REGEX'
+            ~<[a-z][a-z0-9-]*\b(?:"[^"]*"|'[^']*'|[^"'<>])*+>~is
+            REGEX, $tpl, $tags);
+        foreach ($tags[0] as $tag) {
+            preg_match_all(<<<'REGEX'
+                ~\s([a-z][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))~i
+                REGEX, $tag, $attributes, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
+            foreach ($attributes as [, $name, $doubleQuoted, $singleQuoted, $unquoted]) {
+                $name = strtolower($name);
+                $value = $doubleQuoted ?? $singleQuoted ?? $unquoted;
+                if (str_starts_with($name, 'on') || ($name === 'href' && preg_match('/\A\s*javascript:/i', $value))) {
+                    $this->findScriptInterpolations($value, 'handler', $contexts);
+                } elseif ($name === 'data-content' && (str_contains($value, '<') || preg_match('/\bdata-html\s*=\s*[\x22\x27]true[\x22\x27]/i', $tag))) {
+                    preg_match_all('/__TP_OUTPUT_\d+__/', $value, $tokens);
+                    foreach ($tokens[0] as $token) {
+                        $contexts[$token] ??= 'html-attribute';
+                    }
+                } elseif (in_array($name, ['href', 'src', 'action', 'formaction', 'poster', 'xlink:href'], true)
+                    && preg_match_all('/(?:\A\s*|__TP_PHP_\d+__\s*)(__TP_OUTPUT_\d+__)/', $value, $leading)) {
+                    foreach ($leading[1] as $token) {
+                        $contexts[$token] ??= $name === 'src' && preg_match('/\A<img\b/i', $tag) ? 'imageurl' : 'url';
+                    }
+                } elseif ($unquoted !== null) {
+                    preg_match_all('/__TP_OUTPUT_\d+__/', $value, $tokens);
+                    foreach ($tokens[0] as $token) {
+                        $contexts[$token] ??= 'attribute';
+                    }
+                }
+            }
+        }
+
+        foreach ($outputs as $token => $source) {
+            $context = $contexts[$token] ?? 'text';
+            if (str_ends_with($filePath, '/gateways/wx_pay/template/jsapipay.tpl') && trim($source) === '$jsapidata') {
+                // The bundled gateway passes an already-encoded JSON options object.
+                $source = 'json_decode((string) ($jsapidata ?? ""), true)';
+            }
+            if (trim($source) === '$pageInfo.pages' && preg_match('~/admin/themes/[^/]+/plugins\.tpl$~', $filePath)) {
+                $context = 'raw';
+            }
+            $outputs[$token] = '<?= ' . $this->compileOutputExpression($source, $context) . ' ?? "" ?>';
+        }
+
+        return strtr($tpl, $outputs + $blocks);
+    }
+
+    private function findScriptInterpolations(string $script, string $context, array &$contexts): void
+    {
+        preg_match_all(<<<'REGEX'
+            ~//[^\r\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`~s
+            REGEX, $script, $strings);
+        foreach ($strings[0] as $string) {
+            preg_match_all('/__TP_OUTPUT_\d+__/', $string, $tokens);
+            $stringContext = str_starts_with($string, '/') ? $context : $context . '-string';
+            if ($stringContext === 'script-string' && preg_match('/<[a-z][\w-]*(?:\s|>|\/)/i', $string)) {
+                $stringContext = 'script-html';
+            }
+            foreach ($tokens[0] as $token) {
+                $contexts[$token] ??= $stringContext;
+            }
+        }
+
+        preg_match_all('/__TP_OUTPUT_\d+__/', $script, $tokens);
+        foreach ($tokens[0] as $token) {
+            $contexts[$token] ??= $context;
+        }
+    }
+
+    protected function compileThinkTags(string $tpl, string $filePath = ''): string
     {
         $literals = [];
         $tpl = preg_replace_callback('/\{literal\}(.*?)\{\/literal\}/is', function ($m) use (&$literals) {
@@ -430,11 +611,7 @@ class View
         }, $tpl);
         $tpl = preg_replace('/\{\/volist\}/is', '<?php endforeach; ?>', $tpl);
 
-        // {:func(...)}
-        $tpl = preg_replace_callback('/\{:([^}]+)\}/', fn ($m) => '<?= ' . $convertExpr($m[1]) . ' ?>', $tpl);
-
-        // Expressions, indexed values and chained TP5 filters.
-        $tpl = preg_replace_callback('/\{(\$[A-Za-z_][^{}]*)\}/', fn ($m) => '<?= ' . $this->compileOutputExpression($m[1]) . ' ?? "" ?>', $tpl);
+        $tpl = $this->compileInterpolations($tpl, $filePath);
 
         foreach ($literals as $k => $v) {
             $tpl = str_replace($k, $v, $tpl);

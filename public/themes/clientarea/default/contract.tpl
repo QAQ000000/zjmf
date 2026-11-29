@@ -321,7 +321,7 @@
                       </span>
               </div>
               <ul class="pagination pagination-sm">
-                {$page_data.Pages}
+                {$page_data.Pages|raw}
               </ul>
             </div>
           </div>
@@ -903,25 +903,25 @@
             })
             // console.log(checkedArr)
             // TODO 创建合同
-            $('.content_title').html(resData.contract.name)
-            $('.party_addr').html(resData.party.addr)
-            $('.party_email').html(resData.party.email)
-            $('.party_institutions').html(resData.party.institutions)
-            $('.party_phone').html(resData.party.phone)
-            $('.party_username').html(resData.party.username)
-            $('.party_b_addr').html(resData.party_b.addr)
-            $('.party_b_email').html(resData.party_b.email)
-            $('.party_b_institutions').html(resData.party_b.institutions)
-            $('.party_b_phone').html(resData.party_b.phone)
-            $('.party_b_username').html(resData.party_b.username)
-            $('#signContractContent').html(HTMLDecode(resData.contract.content))
+            $('.content_title').text(resData.contract.name)
+            $('.party_addr').text(resData.party.addr)
+            $('.party_email').text(resData.party.email)
+            $('.party_institutions').text(resData.party.institutions)
+            $('.party_phone').text(resData.party.phone)
+            $('.party_username').text(resData.party.username)
+            $('.party_b_addr').text(resData.party_b.addr)
+            $('.party_b_email').text(resData.party_b.email)
+            $('.party_b_institutions').text(resData.party_b.institutions)
+            $('.party_b_phone').text(resData.party_b.phone)
+            $('.party_b_username').text(resData.party_b.username)
+            $('#signContractContent').html(resData.contract.content_html)
             if(resData.host.length == 0) {
               $('.enclosure').hide()
             } else {
-              $('.fj_amount').html(resData.host.amount)
-              $('.fj_description').html(resData.host.description.replace(/[\n\r]/g,'<br>'))
-              $('.fj_name').html(resData.host.name)
-              $('.fj_ordernum').html(resData.host.ordernum)
+              $('.fj_amount').text(resData.host.amount)
+              $('.fj_description').text(resData.host.description).css('white-space', 'pre-wrap')
+              $('.fj_name').text(resData.host.name)
+              $('.fj_ordernum').text(resData.host.ordernum)
               $('.fj_nextduedate').html(moment(resData.host.nextduedate*1000).format('YYYY-MM-DD'))
             }
             $(".modal").modal('hide')
@@ -932,13 +932,6 @@
       });
     }
     // html处理
-    function HTMLDecode (text) {
-      var temp = document.createElement('div')
-      temp.innerHTML = text
-      var output = temp.innerText || temp.textContent
-      temp = null
-      return output
-    }
     // 邮寄信息
     function cancel_mail(id) {
       cancel_mail_id = id
@@ -969,25 +962,25 @@
             toastr.error(res.msg);
           } else {
             // TODO 创建合同
-            $('.content_title').html(resData.contract.name)
-            $('.party_addr').html(resData.party.addr)
-            $('.party_email').html(resData.party.email)
-            $('.party_institutions').html(resData.party.institutions)
-            $('.party_phone').html(resData.party.phone)
-            $('.party_username').html(resData.party.username)
-            $('.party_b_addr').html(resData.party_b.addr)
-            $('.party_b_email').html(resData.party_b.email)
-            $('.party_b_institutions').html(resData.party_b.institutions)
-            $('.party_b_phone').html(resData.party_b.phone)
-            $('.party_b_username').html(resData.party_b.username)
-            $('#signContractContent').html(HTMLDecode(resData.contract.content))
+            $('.content_title').text(resData.contract.name)
+            $('.party_addr').text(resData.party.addr)
+            $('.party_email').text(resData.party.email)
+            $('.party_institutions').text(resData.party.institutions)
+            $('.party_phone').text(resData.party.phone)
+            $('.party_username').text(resData.party.username)
+            $('.party_b_addr').text(resData.party_b.addr)
+            $('.party_b_email').text(resData.party_b.email)
+            $('.party_b_institutions').text(resData.party_b.institutions)
+            $('.party_b_phone').text(resData.party_b.phone)
+            $('.party_b_username').text(resData.party_b.username)
+            $('#signContractContent').html(resData.contract.content_html)
             if(resData.host.length == 0) {
               $('.enclosure').hide()
             } else {
-              $('.fj_amount').html(resData.host.amount)
-              $('.fj_description').html(resData.host.description.replace(/[\n\r]/g,'<br>'))
-              $('.fj_name').html(resData.host.name)
-              $('.fj_ordernum').html(resData.host.ordernum)
+              $('.fj_amount').text(resData.host.amount)
+              $('.fj_description').text(resData.host.description).css('white-space', 'pre-wrap')
+              $('.fj_name').text(resData.host.name)
+              $('.fj_ordernum').text(resData.host.ordernum)
               $('.fj_nextduedate').html(moment(resData.host.nextduedate*1000).format('YYYY-MM-DD'))
             }
             let contract_html = $('.content_html').html()
@@ -1025,25 +1018,25 @@
               if (res.status != 200) {
                 toastr.error(res.msg);
               } else {
-                $('.content_title').html(resData.contract.name)
-                $('.party_addr').html(resData.party.addr)
-                $('.party_email').html(resData.party.email)
-                $('.party_institutions').html(resData.party.institutions)
-                $('.party_phone').html(resData.party.phone)
-                $('.party_username').html(resData.party.username)
-                $('.party_b_addr').html(resData.party_b.addr)
-                $('.party_b_email').html(resData.party_b.email)
-                $('.party_b_institutions').html(resData.party_b.institutions)
-                $('.party_b_phone').html(resData.party_b.phone)
-                $('.party_b_username').html(resData.party_b.username)
-                $('#signContractContent').html(HTMLDecode(resData.contract.content))
+                $('.content_title').text(resData.contract.name)
+                $('.party_addr').text(resData.party.addr)
+                $('.party_email').text(resData.party.email)
+                $('.party_institutions').text(resData.party.institutions)
+                $('.party_phone').text(resData.party.phone)
+                $('.party_username').text(resData.party.username)
+                $('.party_b_addr').text(resData.party_b.addr)
+                $('.party_b_email').text(resData.party_b.email)
+                $('.party_b_institutions').text(resData.party_b.institutions)
+                $('.party_b_phone').text(resData.party_b.phone)
+                $('.party_b_username').text(resData.party_b.username)
+                $('#signContractContent').html(resData.contract.content_html)
                 if(resData.host.length == 0) {
                   $('.enclosure').hide()
                 } else {
-                  $('.fj_amount').html(resData.host.amount)
-                  $('.fj_description').html(resData.host.description.replace(/[\n\r]/g,'<br>'))
-                  $('.fj_name').html(resData.host.name)
-                  $('.fj_ordernum').html(resData.host.ordernum)
+                  $('.fj_amount').text(resData.host.amount)
+                  $('.fj_description').text(resData.host.description).css('white-space', 'pre-wrap')
+                  $('.fj_name').text(resData.host.name)
+                  $('.fj_ordernum').text(resData.host.ordernum)
                   $('.fj_nextduedate').html(moment(resData.host.nextduedate*1000).format('YYYY-MM-DD'))
                 }
                 $(".modal").modal('hide')
@@ -1170,14 +1163,14 @@
           if(res.data.type == 3)
           {
             $('#emailInformationT').show()
-            $('#seeInformation .seeInformationDivN').html(res.msg);
+            $('#seeInformation .seeInformationDivN').text(res.msg);
             $('#seeInformation').modal('show')
           }
           if(res.data.type == 4)
           {
             $('#emailInformationN').show()
-            $('#emailInformationN .seeInformationDivN').html(res.data.data.express_company);
-            $('#emailInformationN .seeInformationDivT').html(res.data.data.express_order);
+            $('#emailInformationN .seeInformationDivN').text(res.data.data.express_company);
+            $('#emailInformationN .seeInformationDivT').text(res.data.data.express_order);
             $('#seeInformation').modal('show')
           }
 

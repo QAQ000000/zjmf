@@ -18,7 +18,7 @@
 			</span>
 		</div>
 		<ul class="pagination pagination-sm">
-			{$Pages}
+			{$Pages|raw}
 		</ul>
 	</div>
 </div>
@@ -29,9 +29,9 @@
 		// 每页数量选择改变
 		$('#limitSel').on('change', function () {
 			if ('{$Think.get.action}') {
-				location.href = '[url]?action={$Think.get.action}&keywords={$Think.get.keywords}&sort={$Think.get.sort}&orderby={$Think.get.orderby}&page=1&limit=' + $('#limitSel').val()
+				location.href = '{$url|url|js}?action={$Think.get.action}&keywords={$Think.get.keywords}&sort={$Think.get.sort}&orderby={$Think.get.orderby}&page=1&limit=' + $('#limitSel').val()
 			} else {
-				location.href = '[url]?keywords={$Think.get.keywords}&sort={$Think.get.sort}&orderby={$Think.get.orderby}&page=1&limit=' + $('#limitSel').val()
+				location.href = '{$url|url|js}?keywords={$Think.get.keywords}&sort={$Think.get.sort}&orderby={$Think.get.orderby}&page=1&limit=' + $('#limitSel').val()
 			}
 
 		})

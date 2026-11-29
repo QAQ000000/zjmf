@@ -47,7 +47,7 @@
 
 				{if $ViewTicket.ticket.status.id != "4"}
 				<div class="ticket-actions float-sm-right mt-3 mt-sm-0">
-					<a href="javascript: getModal('ticket/close', '{$Lang.close_work_order}', '{$Lang.close_the_job}', {tid: {$ViewTicket.ticket.tid}, token: '{$Token}'}, function(){location.href = '/supporttickets'});"
+					<a href="#" onclick="getModal('ticket/close', '{$Lang.close_work_order}', '{$Lang.close_the_job}', {tid: {$ViewTicket.ticket.tid}, token: '{$Token}'}, function(){location.href = '/supporttickets'}); return false;"
 						class="btn btn-danger btn-sm">
 						<i class="fas fa-times fa-fw"></i>
 						{$Lang.close_work_order}
@@ -76,7 +76,7 @@
 					</div>
 				</div>
 				<div class="message p-3">
-					<div>{$reply.content}</div>
+					<div style="white-space: pre-wrap">{$reply.content|html}</div>
 					{if $reply.attachment}
 					<div>{$Lang.enclosure}：</div>
 					{foreach $reply.attachment as $attachments}

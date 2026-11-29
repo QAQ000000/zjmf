@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminLogDescription;
+
 use App\Support\ApiLogUser;
 use App\Support\LogListSort;
 
@@ -70,91 +72,6 @@ class LogRecordController extends AdminBaseController
 				$search_ip = $param["search_ip"];
 				$query->where("ipaddr", "like", "%{$search_ip}%");
 			}
-		})->withAttr("new_desc", function ($value, $data) {
-			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
-			preg_match_all($pattern, $value, $matches);
-			$name = $matches["name"];
-			$digit = $matches["digit"];
-			if (!empty($name)) {
-				foreach ($name as $k => $v) {
-					$relid = $digit[$k];
-					$str = $v . ":" . $relid;
-					if ($v == "Invoice ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/bill-detail?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "User ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-view/abstract?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: \">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "FlowPacket ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/dcim-traffic?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Host ID") {
-						$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.uid")->where("a.id", $relid)->find();
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-view/product-innerpage?hid=" . $relid . "&id=" . $host["uid"] . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Promo_codeID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/promo-code-add?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Order ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/order-detail?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Admin ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/admin-edit?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Contacts ID") {
-					} elseif ($v == "News ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/add-news?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "TD ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/new-work-order-dept?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Ticket ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/support-ticket?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Product ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/edit-product?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "IP") {
-					} elseif ($v == "PCG ID") {
-						$pco = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $relid)->find();
-						$url = "<a class=\"el-link el-link--primary is-underline\" target=\"blank\" href=\"#/edit-configurable-option-group?groupId=" . $pco["gid"] . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Service ID") {
-						$server = \App\Support\ThinkDbBridge::name("servers")->where("id", $relid)->find();
-						if ($server["server_type"] == "dcimcloud") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/zjmfcloud\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($server["server_type"] == "dcim") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/dcim\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} else {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/add-server?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						}
-					} elseif ($v == "Create ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/balance-details?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Transaction ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/business-statement?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Role ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/permissions-edit?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Group ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-group?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "ProductGroup ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/add-product-group?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Currency ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/currency-settings?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					}
-				}
-				return $value;
-			} else {
-				return $value;
-			}
 		})->withAttr("ipaddr", function ($value, $data) {
 			if (empty($data["port"])) {
 				return $value;
@@ -187,7 +104,7 @@ class LogRecordController extends AdminBaseController
 		$returndata = [];
 		$returndata["count"] = $count;
 		$returndata["user_list"] = array_column($user_list, "user");
-		$returndata["log_list"] = $log_list;
+		$returndata["log_list"] = AdminLogDescription::rows($log_list, "new_desc");
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $returndata]);
 	}
 	/**
@@ -249,88 +166,6 @@ class LogRecordController extends AdminBaseController
 				$search_ip = $param["search_ip"];
 				$query->where("ipaddr", "like", "%{$search_ip}%");
 			}
-		})->withAttr("new_desc", function ($value, $data) {
-			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
-			preg_match_all($pattern, $value, $matches);
-			$name = $matches["name"];
-			$digit = $matches["digit"];
-			if (!empty($name)) {
-				foreach ($name as $k => $v) {
-					$relid = $digit[$k];
-					$str = $v . ":" . $relid;
-					if ($v == "Invoice ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/bill-detail?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "User ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-view/abstract?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: \">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "FlowPacket ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/dcim-traffic?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Host ID") {
-						$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.uid")->where("a.id", $relid)->find();
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-view/product-innerpage?hid=" . $relid . "&id=" . $host["uid"] . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Promo_codeID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/promo-code-add?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Order ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/order-detail?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Admin ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/admin-edit?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Contacts ID") {
-					} elseif ($v == "News ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/add-news?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "TD ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/new-work-order-dept?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Ticket ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/support-ticket?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Product ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/edit-product?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "IP") {
-					} elseif ($v == "PCG ID") {
-						$pco = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $relid)->find();
-						$url = "<a class=\"el-link el-link--primary is-underline\" target=\"blank\" href=\"#/edit-configurable-option1?groupId=" . $pco["gid"] . "&optionId=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Service ID") {
-						$server = \App\Support\ThinkDbBridge::name("servers")->where("id", $relid)->find();
-						if ($server["server_type"] == "dcimcloud") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/zjmfcloud\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($server["server_type"] == "dcim") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/dcim\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} else {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/add-server?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						}
-					} elseif ($v == "Create ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/balance-details?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Transaction ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/business-statement?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Role ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/permissions-edit?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Group ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-group?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Currency ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/currency-settings?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					}
-				}
-				return $value;
-			} else {
-				return $value;
-			}
 		})->withAttr("ipaddr", function ($value, $data) {
 			if (empty($data["port"])) {
 				return $value;
@@ -363,7 +198,7 @@ class LogRecordController extends AdminBaseController
 		$returndata = [];
 		$returndata["count"] = $count;
 		$returndata["user_list"] = array_column($user_list, "user");
-		$returndata["log_list"] = $log_list;
+		$returndata["log_list"] = AdminLogDescription::rows($log_list, "new_desc", optionDetails: true);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $returndata]);
 	}
 	/**
@@ -892,27 +727,6 @@ class LogRecordController extends AdminBaseController
 		$count = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->field("a.id,a.create_time,a.description,a.ip,b.username")->leftJoin("clients b", "a.uid = b.id")->where($where)->count();
 		$list = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->field("a.id,a.create_time,a.description,a.ip,b.username,a.port,a.uid")->leftJoin("clients b", "a.uid = b.id")->where($where)->withAttr("username", static function ($value, $data) {
 			return ApiLogUser::label($data["uid"], $value);
-		})->withAttr("description", function ($value, $data) {
-			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
-			preg_match_all($pattern, $value, $matches);
-			$name = $matches["name"];
-			$digit = $matches["digit"];
-			if (!empty($name)) {
-				foreach ($name as $k => $v) {
-					$relid = $digit[$k];
-					$str = $v . ":" . $relid;
-					if ($v == "User ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/customer-view/abstract?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: \">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					} elseif ($v == "Product ID") {
-						$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/edit-product?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;\">" . $str . "</span></a>";
-						$value = str_replace($str, $url, $value);
-					}
-				}
-				return $value;
-			} else {
-				return $value;
-			}
 		})->withAttr("ip", function ($value, $data) {
 			if (empty($data["port"])) {
 				return $value;
@@ -923,7 +737,7 @@ class LogRecordController extends AdminBaseController
 		$user = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->field("a.uid as id,b.username")->group("a.uid")->withAttr("username", static function ($value, $data) {
 			return ApiLogUser::label($data["id"], $value);
 		})->select()->toArray();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["count" => $count, "list" => $list, "user" => $user]]);
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["count" => $count, "list" => AdminLogDescription::rows($list, "description", entities: ["User ID", "Product ID"]), "user" => $user]]);
 	}
 	/**
 	 * @title 删除日志页面

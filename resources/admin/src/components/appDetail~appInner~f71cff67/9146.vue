@@ -17,12 +17,18 @@
           <vue-qr :text='payInfo.data || ""' :size="200"></vue-qr>
         </div>
         <div v-else-if='"insert" === payInfo.type' class="pay_insert">
-          <object class="zfbObject" style="width: 220px; height: 220px" :data="payInfo.data"></object>
+          <iframe v-if="paymentFrameUrl" class="zfbObject" style="width: 220px; height: 220px" :src="paymentFrameUrl" sandbox="allow-forms" referrerpolicy="no-referrer" title="支付"></iframe>
         </div>
         <div v-else-if='"jump" === payInfo.type' class="pay_jump">
           <span>请在新打开的页面进行支付</span>
         </div>
-        <div v-else-if='"html" === payInfo.type' class="pay_html" v-html="payInfo.data"></div>
+        <div v-else-if='"html" === payInfo.type' class="pay_html">
+          <form v-if="gatewayForm" :action="gatewayForm.action" :method="gatewayForm.method" target="_blank" rel="noopener noreferrer">
+            <input v-for="(field, index) in gatewayForm.fields" :key="index" type="hidden" :name="field.name" :value="field.value">
+            <button type="submit">{{ gatewayForm.label || "继续支付" }}</button>
+          </form>
+          <div v-else v-html="$safeHtml(payInfo.data)"></div>
+        </div>
         <div v-else-if='"err" === payInfo.type' class="pay_none"></div>
         <div v-else class="pay_none">
           <Loading></Loading>
@@ -109,7 +115,19 @@ export default function (e, t, a) {
       beforeDestroy: function () {
         this.paySuccess = !1, this.resetData();
       },
+      computed: {
+        gatewayForm: function () {
+          return this.payInfo.type === "html" ? this.$paymentForm(this.payInfo.data) : null;
+        },
+        paymentFrameUrl: function () {
+          return this.payInfo.type === "insert" ? this.$safePaymentUrl(this.payInfo.data) : "";
+        }
+      },
       methods: {
+        openPayment: function (value) {
+          const url = this.$safePaymentUrl(value);
+          if (url) window.open(url, "_blank", "noopener,noreferrer");
+        },
         changePayment: function () {
           this.startPay("noAuto");
         },
@@ -131,13 +149,13 @@ export default function (e, t, a) {
                   }
                   return t.payInfo.type = "err", t.$message.error(s.msg), a.abrupt("return");
                 case 10:
-                  if (t.pageData = s.data, t.payInfo = s.data.pay_html, t.payment = s.data.payment, t.balance.total = s.data.total, "jump" === s.data.pay_html.type && open(s.data.pay_html.data), i = parseInt(t.balance.credit), c = parseInt(t.balance.total), t.useBalance || (t.balance.total = parseFloat(s.data.total)), i >= c ? (t.enoughPay = !0, "noAuto" !== e && (t.useBalance = 1)) : t.enoughPay = !1, t.calcDeduction(), clearInterval(t.timer), !t.enoughPay || !t.useBalance) {
+                  if (t.pageData = s.data, t.payInfo = s.data.pay_html, t.payment = s.data.payment, t.balance.total = s.data.total, "jump" === s.data.pay_html.type && t.openPayment(s.data.pay_html.data), i = parseInt(t.balance.credit), c = parseInt(t.balance.total), t.useBalance || (t.balance.total = parseFloat(s.data.total)), i >= c ? (t.enoughPay = !0, "noAuto" !== e && (t.useBalance = 1)) : t.enoughPay = !1, t.calcDeduction(), clearInterval(t.timer), !t.enoughPay || !t.useBalance) {
                     a.next = 24;
                     break;
                   }
                   return t.payInfo.type = "", a.abrupt("return");
                 case 24:
-                  "jump" === s.data.pay_html.type && open(s.data.pay_html.data), t.checkOrder();
+                  t.checkOrder();
                 case 26:
                 case "end":
                   return a.stop();

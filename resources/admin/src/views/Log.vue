@@ -37,7 +37,7 @@
         </el-table-column>
         <el-table-column prop="description" :label="$lang.describe" min-width="200px">
           <template slot-scope="{ row: a }">
-            <span v-html="a.description"></span>
+            <log-description :parts="a.description_parts" :text="a.description"></log-description>
           </template>
         </el-table-column>
         <el-table-column :label="$lang.source" width="100">

@@ -84,13 +84,13 @@
                   </div>
                 </el-form-item>
                 <el-form-item label="使用说明">
-                  <span class="row2-middle-htmlstr" v-html="appInfo.product.instruction"></span>
+                  <span class="row2-middle-htmlstr" v-html="$safeHtml(appInfo.product.instruction)"></span>
                 </el-form-item>
                 <el-form-item label="版本说明">
-                  <span class="row2-middle-htmlstr" v-html="appInfo.product.version_description"></span>
+                  <span class="row2-middle-htmlstr" v-html="$safeHtml(appInfo.product.version_description)"></span>
                 </el-form-item>
                 <el-form-item label="应用描述">
-                  <span class="row2-middle-htmlstr" v-html="appInfo.product.description"></span>
+                  <span class="row2-middle-htmlstr" v-html="$safeHtml(appInfo.product.description)"></span>
                 </el-form-item>
               </el-form>
             </el-col>

@@ -69,31 +69,29 @@
   </div><!-- /.modal-dialog modal-dialog-centered -->
 </div>
 
-<script>
-  // 打开详情
-var message={:json_encode($Message)};
-function openContent(key,ids) {
-  $('#msgContent').html(message[key].content);
-  if (message[key].attachment?.length) {
-    const str = `
-      <hr />
-      <p class="mb-2">{$Lang.enclosure}:</p>
-    `
-    $("#msgContent").append(str);
-  }
-	$.each(message[key].attachment,function(k,v){
-    down=`
-    <div class="mb-1">
-      <a href="${v.path}" target="_blank">${v.name}</a>
-    </div>
-    `;
-		$("#msgContent").append(down);
-  });
-  
-  $.get('' + '/read_messgage', {ids},
-    function (data, textStatus, jqXHR) {},
-    "dataType"
-  );
-}
+{foreach $Message as $key=>$messageItem}
+<template id="message-content-{$key}">
+  <div>{$messageItem.content|html}</div>
+  {if $messageItem.attachment}
+  <hr>
+  <p class="mb-2">{$Lang.enclosure}:</p>
+  {foreach $messageItem.attachment as $attachment}
+  <div class="mb-1">
+    <a href="{$attachment.path}" target="_blank" rel="noopener noreferrer">{$attachment.name}</a>
+  </div>
+  {/foreach}
+  {/if}
+</template>
+{/foreach}
 
+<script>
+  function openContent(key, ids) {
+    const content = document.getElementById('message-content-' + key);
+    $('#msgContent').empty();
+    if (content) {
+      document.getElementById('msgContent').appendChild(content.content.cloneNode(true));
+    }
+
+    $.get('/read_messgage', {ids});
+  }
 </script>

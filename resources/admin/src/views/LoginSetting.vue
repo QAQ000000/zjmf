@@ -45,7 +45,7 @@
                   <i v-if="t.check" class="iconfont icon-xuanzhong color_primary"></i>
                   <i v-else class="iconfont icon-duoxuanweixuanzhong color_gray"></i>
                 </span>
-                <div class="oauth_img_box" v-html="t.img"></div>
+                <div class="oauth_img_box" v-html="$safeIconHtml(t.img)"></div>
                 <span class="oauth_item_name">{{ t.name }}</span>
               </div>
             </template>

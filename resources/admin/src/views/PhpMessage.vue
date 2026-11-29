@@ -1,6 +1,6 @@
 <template>
 <div>
-  <div v-html="phpMsg"></div>
+  <div v-html="$safeHtml(phpMsg)"></div>
 </div>
 </template>
 

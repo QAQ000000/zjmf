@@ -71,6 +71,21 @@ final class AffiliateCommissionCalculationTest extends TestCase
         $this->assertArrayNotHasKey('child', $summary);
     }
 
+    public function test_commission_detail_keeps_the_product_label_and_link_separate(): void
+    {
+        $calculator = app(\App\Services\Logic\AffiliateCommissionCalculator::class);
+        $item = $calculator->itemDetail([
+            'type' => 'renew', 'amount' => '100.00', 'name' => 'Compute <em>sample</em>',
+            'domain' => 'test & fixture', 'hostid' => 41, 'uid' => 8, 'domainstatus' => 'Active',
+        ], 2, [], 10);
+
+        $this->assertSame('Compute <em>sample</em>(test & fixture)', $item['names_label']);
+        $this->assertSame('续费-', $item['names_prefix']);
+        $this->assertSame(['hostid' => 41, 'uid' => 8], $item['names_link']);
+        $this->assertSame('续费-Compute &lt;em&gt;sample&lt;/em&gt;(test &amp; fixture)', $item['names']);
+        $this->assertSame('10.00', $item['commission']);
+    }
+
     public function test_product_renewal_excludes_previous_invoices_and_non_commission_lines(): void
     {
         $this->createInvoice(100, 'renew', 500);

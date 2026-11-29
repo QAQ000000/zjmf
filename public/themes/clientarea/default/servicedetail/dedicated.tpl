@@ -449,7 +449,7 @@
           {foreach $hooks as $item}
           <div class="btn-group ml-2 mr-2 mt-2">
             <span>
-              {$item}
+              {$item|raw}
             </span>
           </div>
           {/foreach}
@@ -1706,31 +1706,12 @@
   $(document).on('click', '#copyIPContent', function () {
     $('#popModal').modal('show')
     $('#popTitle').text('IP地址')
-    var iplist = ''
     if (clipboard) {
       clipboard.destroy()
     }
-    for(let item in ips) {
-      iplist += `
-        <div>
-          <span class="copyIPContent${item}">${ips[item]}</span>
-          <i class="bx bx-copy pointer text-primary ml-1 btn-copy btnCopyIP${item}" data-clipboard-action="copy" data-clipboard-target=".copyIPContent${item}"></i>
-        </div>
-      `
-
-      // 复制IP
-      clipboard = new ClipboardJS('.btnCopyIP'+item, {
-        text: function (trigger) {
-          return $('.copyIPContent'+item).text()
-        },
-        container: document.getElementById('popModal')
-      });
-      clipboard.on('success', function (e) {
-        toastr.success('{$Lang.copy_succeeded}');
-      })
-    }
-
-    $('#popContent').html(iplist)
+    clipboard = renderHostIpList(ips, function () {
+      toastr.success('{$Lang.copy_succeeded}');
+    })
   });
 
 
@@ -1778,7 +1759,7 @@
       $('#password-error-tip').css('display', 'none');
       $('.getCrackPsd').removeClass("is-invalid");
     } else {
-      $("#password-error-tip").html(result.msg);
+      $("#password-error-tip").text(result.msg);
       $(".getCrackPsd").addClass("is-invalid");
       $('#password-error-tip').css('display', 'block');
     }
@@ -1795,7 +1776,7 @@
       $('#password-error-tip-rebuild').css('display', 'none');
       $('.getRebuildPsd').removeClass("is-invalid");
     } else {
-      $("#password-error-tip-rebuild").html(result.msg);
+      $("#password-error-tip-rebuild").text(result.msg);
       $(".getRebuildPsd").addClass("is-invalid");
       $('#password-error-tip-rebuild').css('display', 'block');
     }

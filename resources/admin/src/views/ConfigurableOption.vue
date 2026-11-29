@@ -20,7 +20,7 @@
     <el-table-column prop="description" :label="$lang.describe"></el-table-column>
     <el-table-column prop="products" :label="$lang.product">
       <template slot-scope="{ row: r }">
-        <span v-html="r.products"></span>
+        <span>{{ r.products }}</span>
       </template>
     </el-table-column>
     <el-table-column prop="title" :label="$lang.operate" width="135" align="center">

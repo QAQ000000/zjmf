@@ -52,6 +52,22 @@ class AdminApiLogUsernameFilterTest extends TestCase
         }
     }
 
+    public function test_admin_api_log_text_is_preserved_beside_a_controlled_product_reference(): void
+    {
+        $message = 'Request from <em>sample</em>. Product ID:31';
+        DB::table('api_resource_log')->where('id', 8)->update(['description' => $message]);
+
+        foreach (['/admin/log_record/api_log' => 'list', '/admin/zjmf_finance_api/logs' => 'logs'] as $route => $key) {
+            $this->withSession(['ADMIN_ID' => 1])->getJson($route.'?page=1&limit=50')
+                ->assertOk()->assertJsonPath('status', 200)
+                ->assertJsonPath('data.'.$key.'.0.description', 'Request from &lt;em&gt;sample&lt;/em&gt;. Product ID:31')
+                ->assertJsonPath('data.'.$key.'.0.description_parts', [
+                    ['text' => 'Request from <em>sample</em>. '],
+                    ['text' => 'Product ID:31', 'to' => ['path' => '/edit-product', 'query' => ['id' => 31]]],
+                ]);
+        }
+    }
+
     #[DataProvider('apiLogRequests')]
     public function test_api_log_labels_filters_and_history_are_consistent(
         string $route,

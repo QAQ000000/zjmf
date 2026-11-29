@@ -111,7 +111,7 @@
                   {foreach $hooks as $item}
                     <div class="btn-group ml-0 mr-2">
                       <span>
-                      {$item}
+                      {$item|raw}
                       </span>
                     </div>
                   {/foreach}

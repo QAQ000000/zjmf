@@ -206,7 +206,7 @@ export default function (t, e, a) {
               case 8:
                 t.addContractForm.name = r.data.contract.name, t.addContractForm.status = r.data.contract.status, t.addContractForm.force = r.data.contract.force, t.addContractForm.suspended = r.data.contract.suspended, t.addContractForm.suspended_type = r.data.contract.suspended_type, t.addContractForm.base = r.data.contract.base, t.$valIsNull(r.data.contract.product_id) || r.data.contract.product_id.map(function (e) {
                   e && t.addContractForm.pids.push(Number(e));
-                }), t.addContractForm.remark = r.data.contract.remark, t.addContractForm.inscribe_custom = r.data.contract.inscribe_custom, 1 == t.addContractForm.inscribe_custom && (t.addContractForm.represent = r.data.contract.represent, t.addContractForm.phonenumber = r.data.contract.phonenumber, t.addContractForm.email = r.data.contract.email), t.addContractForm.content = t.HTMLDecode(r.data.contract.content), t.$valIsNull(r.data.products) ? t.productList = [] : t.productList = r.data.products, t.clintTableData = r.data.contract_args[0], t.productTableData = r.data.contract_args[1], t.email = r.data.contract.email, t.represent = r.data.contract.represent, t.phonenumber = r.data.contract.phonenumber, e.next = 28;
+                }), t.addContractForm.remark = r.data.contract.remark, t.addContractForm.inscribe_custom = r.data.contract.inscribe_custom, 1 == t.addContractForm.inscribe_custom && (t.addContractForm.represent = r.data.contract.represent, t.addContractForm.phonenumber = r.data.contract.phonenumber, t.addContractForm.email = r.data.contract.email), t.addContractForm.content = t.$safeEditorHtml(r.data.contract.content), t.$valIsNull(r.data.products) ? t.productList = [] : t.productList = r.data.products, t.clintTableData = r.data.contract_args[0], t.productTableData = r.data.contract_args[1], t.email = r.data.contract.email, t.represent = r.data.contract.represent, t.phonenumber = r.data.contract.phonenumber, e.next = 28;
                 break;
               case 27:
                 t.getAddContractData();
@@ -246,12 +246,6 @@ export default function (t, e, a) {
         },
         argHandleClick: function (t) {
           this.insertTxt = t;
-        },
-        HTMLDecode: function (t) {
-          var e = document.createElement("div");
-          e.innerHTML = t;
-          var a = e.innerText || e.textContent;
-          return e = null, a;
         },
         handleSubmitContract: function (t) {
           var e = this;

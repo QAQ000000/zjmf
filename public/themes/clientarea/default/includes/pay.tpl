@@ -34,7 +34,7 @@
                     {if $Pay.action == 'viewbilling'}
                         <a href="/viewbilling?id={$Pay.invoiceid}&use_credit_limit=0" class="btn btn-default active" role="button">现金支付</a>
                     {else}
-                        <a href="javascript: payamount({$Pay.invoiceid},0);" class="btn btn-default active" role="button">现金支付</a>
+                        <a href="#" onclick="payamount({$Pay.invoiceid},0); return false;" class="btn btn-default active" role="button">现金支付</a>
                     {/if}
                 </div> -->
                 <div class="pay-area">
@@ -43,9 +43,9 @@
                         {if $Pay.pay_html.type=='url'}
                         <a href="" target="_blank" id="canvas"></a>
                         {elseif $Pay.pay_html.type=='insert'&&$Pay.PayStatus!='Paid'}
-                            <object data="{$Pay.pay_html.data}" style="width: 200px; height: 210px;"></object>
+                            <object data="{$Pay.pay_html.data|url}" style="width: 200px; height: 210px;"></object>
                         {elseif $Pay.pay_html.type=='jump'}
-                            <div class="pay-text"><p>请在新页面进行支付<br/>如跳转失败，请点击<a href="{$Pay.pay_html.data}">去支付</a></p></div>
+                            <div class="pay-text"><p>请在新页面进行支付<br/>如跳转失败，请点击<a href="{$Pay.pay_html.data|url}">去支付</a></p></div>
                             <div class="pay-tools" style="margin-top:10px">
                                 <select class="form-control select-pay" >
                                     {foreach $Pay.gateway_list as $item}
@@ -55,10 +55,8 @@
                             </div>
                         {elseif $Pay.pay_html.type=='html'}
                             
-                            <!--{$Pay.pay_html.data}-->
-                            <div class="add-html" id="pay-type">
                             
-                            </div>
+                            <div class="add-html" id="pay-type">{$Pay.pay_html.data|raw}</div>
                             <div class="pay-tools" style="margin-top:10px">
                                 <!--{if $Action!='recharge'}
                                     <select class="form-control select-pay" >
@@ -103,7 +101,7 @@
                             </select>
                         </div>
                         {elseif $Pay.pay_html.type=='insert'&&$Pay.PayStatus!='Paid'}
-                            <object data="{$Pay.pay_html.data}" style="width: 200px; height: 210px;"></object>
+                            <object data="{$Pay.pay_html.data|url}" style="width: 200px; height: 210px;"></object>
 							<div class="pay-tools" style="margin-top:10px">                               
                                 <select class="form-control select-pay" >
                                     {foreach $Pay.gateway_list as $item}
@@ -112,7 +110,7 @@
                                 </select>
                             </div>
                         {elseif $Pay.pay_html.type=='jump'}
-                            <div class="pay-text"><p>请在新页面进行支付<br/>如跳转失败，请点击<a href="{$Pay.pay_html.data}">去支付</a></p></div>
+                            <div class="pay-text"><p>请在新页面进行支付<br/>如跳转失败，请点击<a href="{$Pay.pay_html.data|url}">去支付</a></p></div>
                             <div class="pay-tools" style="margin-top:10px">
                                 <!--{if $Action!='recharge'}
                                     <select class="form-control select-pay" >
@@ -128,10 +126,8 @@
                                 </select>
                             </div>
                         {elseif $Pay.pay_html.type=='html'}
-                            <!--{$Pay.pay_html.data}-->
-                            <div class="add-html" id="pay-type">
                             
-                            </div>
+                            <div class="add-html" id="pay-type">{$Pay.pay_html.data|raw}</div>
                             <div class="pay-tools" style="margin-top:10px">
                                 <!--{if $Action!='recharge'}
                                     <select class="form-control select-pay" >
@@ -236,7 +232,7 @@
         if(invoiceid == "" || invoiceid == null || invoiceid == undefined){
             invoiceid = '{$Post.invoiceid}';
         }
-        $("#myLargeModalLabel").html("账单 - "+invoiceid);
+        $("#myLargeModalLabel").text("账单 - "+invoiceid);
         // 动态添加支付方式下拉
         if($(".modal-header .paySelect").length == 0 && payStatus!='Paid'){
             let pmAction = '{$Action}';
@@ -262,7 +258,7 @@
                     </select>`)
             }
         }
-        var pay_html = '{$Pay.pay_html}'
+        const pay = {$Pay.pay_html|json}
         var patStatus = '{$Pay.PayStatus}'
         if(patStatus=='Paid'){
             $('.pay_area_mask').css({'display':'flex','flex-flow':'column'});
@@ -271,7 +267,7 @@
             $('.pay-now').remove()
             $('.footer-pay-balance').remove()
 
-        }else if('{$Pay.credit_enough}'==1&&'{$Pay.use_credit}'==1||!pay_html){
+        }else if('{$Pay.credit_enough}'==1&&'{$Pay.use_credit}'==1||!pay){
             let id = setTimeout(() => {  }, 0);
             while(id > 0){
                 window.clearTimeout(id)
@@ -283,26 +279,16 @@
             init()
         }
         function init(){
-            var pay = '{:json_encode($Pay.pay_html)}';
-            let splitHtml = pay.split('"html","data":"');
-            let addHtml = "";
-            if(pay.indexOf('"html","data":"') == -1){
-                pay = JSON.parse(pay)
-            } else {
-                addHtml = splitHtml[1].split('"}')[0];
+            const paymentUrl = '{$Pay.pay_html.data|url|js}';
+            if (pay && pay.type === 'url') {
+                const canvas = $('#pay-type #canvas');
+                canvas.empty().qrcode({ render: "canvas", width: 200, height: 200, text: pay.data });
+                if (paymentUrl) {
+                    canvas.attr('href', paymentUrl);
+                }
+            } else if (pay && pay.type === 'jump' && paymentUrl) {
+                window.open(paymentUrl, '_blank', 'noopener');
             }
-            if(pay&&pay.type=='url'){
-                $('#pay-type #canvas').html('');
-
-                $('#pay-type #canvas').qrcode({ render: "canvas", width: 200, height: 200, text: pay.data });
-                $('#pay-type #canvas').attr("href",pay.data);
-
-            }else if(pay&&pay.type=='jump'){
-                window.open(pay.data)
-            }else if(pay&&addHtml!=''){
-                $('#pay-type .add-html').html(addHtml);
-            }
-
 
            var timer = setInterval(function(){
                     $.post('/check_order', {id:'{$Pay.invoiceid}'},
@@ -316,10 +302,10 @@
                                 clearInterval(timer)
                                 if (data.data){
                                     location.href = data.data
-                                } else if ('{$ReturnUrl}') {
-                                    location.href = '{$ReturnUrl}'
-                                } else if ('{$ViewBilling.detail.url}') { // 账单有回跳地址 优先处理
-                                    location.href = '{$ViewBilling.detail.url}'
+                                } else if ('{$ReturnUrl|url|js}') {
+                                    location.href = '{$ReturnUrl|url|js}'
+                                } else if ('{$ViewBilling.detail.url|url|js}') { // 账单有回跳地址 优先处理
+                                    location.href = '{$ViewBilling.detail.url|url|js}'
                                 } else if ('{$ViewBilling.invoice_items.0.hid}' == '0') {
                                     location.href = 'service?groupid={$ViewBilling.invoice_items.0.groupid}'
                                 } else {
@@ -418,11 +404,11 @@
                 $('.pay').modal('show');
 
                 if ('{$Pay.credit_enough}' == 1 || '{$Pay.use_credit_limit}') { // 余额足够 或者 使用信用额
-                    if ('{$ReturnUrl}') {
+                    if ('{$ReturnUrl|url|js}') {
                        
-                        location.href = '{$ReturnUrl}'
-                    } else if ('{$ViewBilling.detail.url}') { // 账单有回跳地址 优先处理
-                        location.href = '{$ViewBilling.detail.url}'
+                        location.href = '{$ReturnUrl|url|js}'
+                    } else if ('{$ViewBilling.detail.url|url|js}') { // 账单有回跳地址 优先处理
+                        location.href = '{$ViewBilling.detail.url|url|js}'
                     } else if ('{$ViewBilling.invoice_items.0.hid}' == '0') {
                         location.href = 'service?groupid={$ViewBilling.invoice_items.0.groupid}'
                     } else {

@@ -246,6 +246,22 @@ class AffiliateWithdrawalWorkflowTest extends TestCase
         $this->assertUnchanged();
     }
 
+    public function test_admin_withdrawal_labels_keep_customer_text_out_of_markup(): void
+    {
+        $this->bindAdminController();
+        app(AdminAffiliateController::class)->user = ['id' => 1, 'is_sale' => 0];
+        DB::table('clients')->where('id', 7)->update(['username' => 'Account <em>sample</em>', 'companyname' => 'A & B']);
+        DB::table('affiliates_withdraw')->insert(['uid' => 7, 'num' => 25.50, 'status' => 1]);
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/aff/affiwithdraw_record', ['page' => 1, 'limit' => 10])
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.0.username', 'Account &lt;em&gt;sample&lt;/em&gt;(A &amp; B)')
+            ->assertJsonPath('data.0.username_label', [
+                'text' => 'Account <em>sample</em>(A & B)',
+                'to' => ['path' => '/customer-view/promotion_plan', 'query' => ['id' => 7]],
+            ]);
+    }
+
     private function bindAdminController(): void
     {
         $this->withoutHeader('Authorization');
@@ -292,12 +308,19 @@ class AffiliateWithdrawalWorkflowTest extends TestCase
             $table->integer('id')->primary();
             $table->integer('status');
             $table->string('username');
+            $table->string('companyname')->default('');
+            $table->integer('currency')->default(1);
             $table->decimal('credit', 12, 2)->default(0);
+        });
+        Schema::create('currencies', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->string('suffix');
         });
         Schema::create('user', function (Blueprint $table) {
             $table->unsignedTinyInteger('user_status')->default(1);
             $table->integer('id')->primary();
             $table->string('user_login');
+            $table->string('user_nickname')->default('');
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $field) {
                 $table->integer($field)->default(0);
             }

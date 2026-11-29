@@ -9,7 +9,7 @@
         <el-col class="logo-right" :span="9">&#32;{{ $lang.zjmf_tips_text }}&#32;<span>{{ lastVersion }}</span></el-col>
       </el-row>
       <el-row v-if="active">
-        <el-row v-loading="updateHtmlLoading" class="protocol" v-html="updataContent"></el-row>
+        <el-row v-loading="updateHtmlLoading" class="protocol" v-html="$safeHtml(updataContent)"></el-row>
         <el-row style="margin: 50px 0" type="flex" justify="center">
           <el-row>
             <el-checkbox v-model="protocol.argee">{{ $lang.agreed }}&#32;<el-link href="https://www.idcsmart.com/termService.html" target="_blank">{{ $lang.terms_of_service }}</el-link></el-checkbox>

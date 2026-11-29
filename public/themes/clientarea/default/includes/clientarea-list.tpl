@@ -70,7 +70,7 @@
         </select> {$Lang.strips}</span>
     </div>
     <ul class="pagination pagination-sm">
-      {$ClientArea.Pages}
+      {$ClientArea.Pages|raw}
     </ul>
   </div>
 </div>

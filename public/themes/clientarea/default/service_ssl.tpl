@@ -94,7 +94,7 @@
 				{php}$hooks=hook('template_after_service_domainstatus_selected');{/php}
 				{if $hooks}
 					{foreach $hooks as $item}
-						{$item}
+						{$item|raw}
 					{/foreach}
 				{/if}
 				<!-- 结束 -->
@@ -213,7 +213,8 @@
 
 								<td>{if $list.notes}{$list.notes}{else}-{/if}
 									<i class="bx bx-edit-alt pointer text-primary"
-									   onclick="editNotesHandleClick('{$list.id}', '{$list.notes}')"></i>
+									   data-host-id="{$list.id|attr}" data-note="{$list.notes|attr}"
+								   onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"></i>
 									<!--  data-toggle="modal" data-target="#modifyNotesModal" -->
 								</td>
 								<td>
@@ -260,7 +261,7 @@
 						</span>
 					</div>
 					<ul class="pagination pagination-sm">
-						{$Pages}
+						{$Pages|raw}
 					</ul>
 				</div>
 			</div>

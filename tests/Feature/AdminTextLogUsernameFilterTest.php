@@ -99,6 +99,25 @@ class AdminTextLogUsernameFilterTest extends TestCase
         $this->assertSame([3], DB::table('admin_log')->pluck('id')->all());
     }
 
+    public function test_admin_activity_log_keeps_user_text_separate_from_entity_routes(): void
+    {
+        $note = 'Customer note <em>sample</em> & more. Invoice ID:17, Invoice ID:172. Unknown ID:9';
+        foreach ([1 => 'systemlog', 4 => 'cronsystemlog'] as $id => $route) {
+            DB::table('activity_log')->where('id', $id)->update(['description' => $note]);
+            $response = $this->getReadOnly('/admin/log_record/'.$route.'?page=1&limit=10&search_desc=sample')
+                ->assertOk()->assertJsonPath('status', 200);
+            $record = $response->json('data.log_list.0');
+            $this->assertSame(htmlspecialchars($note, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $record['new_desc']);
+            $this->assertSame([
+                ['text' => 'Customer note <em>sample</em> & more. '],
+                ['text' => 'Invoice ID:17', 'to' => ['path' => '/bill-detail', 'query' => ['id' => 17]]],
+                ['text' => ', '],
+                ['text' => 'Invoice ID:172', 'to' => ['path' => '/bill-detail', 'query' => ['id' => 172]]],
+                ['text' => '. Unknown ID:9'],
+            ], $record['description_parts']);
+        }
+    }
+
     private function getReadOnly(string $url): TestResponse
     {
         DB::flushQueryLog();
