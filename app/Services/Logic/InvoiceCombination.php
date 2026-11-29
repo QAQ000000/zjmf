@@ -20,13 +20,26 @@ final class InvoiceCombination
         $types = (array) config('invoice_type');
         $total = '0.00';
         $rows = [];
-        foreach ($this->sources($uid, $ids)->get() as $source) {
-            $due = $this->balance->unpaidAmount((array) $source);
+        $sources = $this->sources($uid, $ids)->get();
+        if ($sources->isEmpty()) {
+            return ['invoices' => [], 'total' => 0.0, 'count' => 0];
+        }
+        $ids = $sources->pluck('id')->all();
+        $receipts = $this->balance->netReceiptsByInvoice($ids);
+        $items = DB::table('invoice_items')->whereIn('invoice_id', $ids)->where('uid', $uid)
+            ->where('delete_time', 0)->orderBy('id')->get(['invoice_id', 'id', 'type', 'description', 'amount'])
+            ->groupBy('invoice_id');
+        foreach ($sources as $source) {
+            $due = $this->balance->unpaidAmountWithReceipts((array) $source, $receipts[$source->id] ?? '0.00');
             $total = bcadd($total, $due, 2);
-            $items = DB::table('invoice_items')->where('invoice_id', $source->id)->where('uid', $uid)
-                ->where('delete_time', 0)->orderBy('id')->get(['id', 'type', 'description', 'amount'])
-                ->map(static fn ($item) => (array) $item + ['type_zh' => $types[$item->type] ?? $item->type])->all();
-            $rows[] = ['id' => $source->id, 'subtotal' => $source->subtotal, 'total' => (float) $due, 'items' => $items];
+            $details = [];
+            foreach ($items->get($source->id, []) as $item) {
+                $details[] = [
+                    'id' => $item->id, 'type' => $item->type, 'description' => $item->description,
+                    'amount' => $item->amount, 'type_zh' => $types[$item->type] ?? $item->type,
+                ];
+            }
+            $rows[] = ['id' => $source->id, 'subtotal' => $source->subtotal, 'total' => (float) $due, 'items' => $details];
         }
 
         return ['invoices' => $rows, 'total' => (float) $total, 'count' => count($rows)];

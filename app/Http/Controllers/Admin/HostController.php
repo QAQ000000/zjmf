@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\Currencies;
+
 /**
  * @title 产品/服务列表页
  * @description 接口说明
@@ -162,16 +164,13 @@ class HostController extends GetUserController
 				}
 			}
 		}
-		$total_arr = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.firstpaymentamount,h.amount,h.billingcycle")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->where($where)->cursor();
-		$total = 0;
-		foreach ($total_arr as $val) {
-			if ($val["billingcycle"] == "onetime") {
-				$val["amount"] = $val["firstpaymentamount"];
-			}
-			$total = bcadd($total, $val["amount"], 2);
-		}
+		$amount = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")
+			->leftJoin("clients c", "c.id=h.uid")->where($where)
+			->fieldRaw("SUM(CASE WHEN h.billingcycle = ? THEN h.firstpaymentamount ELSE h.amount END) AS amount", ["onetime"])
+			->find()["amount"];
+		$total = $amount === null ? 0 : bcadd((string) $amount, "0", 2);
 		$host_list = \App\Support\ThinkDbBridge::name("host")->field("h.firstpaymentamount")->field("cr.type as crtype,cr.reason,h.id,h.initiative_renew,h.domain,h.uid,h.dedicatedip,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.assignedips,h.regdate,h.dedicatedip,h.amount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid,u.user_nickname")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("user u", "c.sale_id=u.id")->leftJoin("cancel_requests cr", "cr.relid = h.id")->where($where)->order($order, $sort)->order("h.id", "desc")->limit($limit_start, $pagecount)->select()->toArray();
-		$tmp = \App\Support\ThinkDbBridge::name("currencies")->select()->toArray();
+		$tmp = app(Currencies::class)->getCurrencies();
 		$currency = array_column($tmp, null, "id");
 		$page_total = 0;
 		foreach ($host_list as &$v) {
@@ -180,7 +179,8 @@ class HostController extends GetUserController
 			}
 			$page_total = bcadd($page_total, $v["amount"], 2);
 			$v["status_color"] = config("public.domainstatus")[$v["domainstatus"]]["color"];
-			$v["assignedips"] = !empty(explode(",", $v["assignedips"])[0]) ? explode(",", $v["assignedips"]) : [];
+			$assignedIps = explode(",", (string) $v["assignedips"]);
+			$v["assignedips"] = !empty($assignedIps[0]) ? $assignedIps : [];
 			$v["domainstatus"] = $v["domainstatus"] ? config("public.domainstatus")[$v["domainstatus"]] : ["name" => "未知状态", "color" => "#FF5722"];
 			$v["amount"] = $currency[$v["currency"]]["prefix"] . $v["amount"] . $currency[$v["currency"]]["suffix"];
 			$v["assignedips"] = array_filter($v["assignedips"]);
@@ -208,8 +208,9 @@ class HostController extends GetUserController
 		$returndata["search"]["payment"] = $payment ?: "";
 		$returndata["search"]["billingcycle"] = $billingcycle ?: "";
 		$returndata["search"]["domainstatus"] = $domainstatus ?: "";
-		$prefix = $currency[$returndata["list"][0]["currency"]]["prefix"];
-		$suffix = $currency[$returndata["list"][0]["currency"]]["suffix"];
+		$firstCurrency = $currency[$returndata["list"][0]["currency"] ?? 0] ?? [];
+		$prefix = $firstCurrency["prefix"] ?? "";
+		$suffix = $firstCurrency["suffix"] ?? "";
 		$returndata["total"] = $prefix . $total . $suffix;
 		$returndata["page_total"] = $prefix . $page_total . $suffix;
 		return jsonrule(["status" => 200, "data" => $returndata]);

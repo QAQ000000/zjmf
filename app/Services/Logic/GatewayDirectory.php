@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Support\SiteDataCache;
 use App\Support\ThinkDbBridge;
 
 final class GatewayDirectory
@@ -23,22 +24,26 @@ final class GatewayDirectory
 
     private function list(string $fields, mixed $status, bool $withIcons = false): array
     {
-        $where = $status == 1 ? ['status' => $status, 'module' => 'gateways'] : ['module' => 'gateways'];
-        $query = ThinkDbBridge::name('plugin')->field($fields)->where($where)
-            ->order('order', 'asc')->order('id', 'asc');
-
-        if ($withIcons) {
-            $query->withAttr('url', static fn ($value, array $row) => 'upload/pay/'.$row['name'].'.png')
-                ->withAttr('author_url', static function ($value, array $row): string {
-                    $name = $row['name'];
-                    $relativePath = 'gateways/'.cmf_parse_name($name, 0).'/'.$name.'.png';
-                    $configuredPath = plugin_root().$relativePath;
-                    $iconPath = file_exists($configuredPath) ? $configuredPath : CMF_ROOT.'public/plugins/'.$relativePath;
-
-                    return base64EncodeImage($iconPath);
-                });
+        $rows = app(SiteDataCache::class)->remember('gateways', static fn () =>
+            ThinkDbBridge::name('plugin')->field('id,name,title,status,module')->where('module', 'gateways')
+                ->order('order', 'asc')->order('id', 'asc')->select()->toArray());
+        $fieldKeys = array_flip(explode(',', $fields));
+        $list = [];
+        foreach ($rows as $row) {
+            if ($status == 1 && $row['status'] != 1) {
+                continue;
+            }
+            if ($withIcons) {
+                $name = $row['name'];
+                $relativePath = 'gateways/'.cmf_parse_name($name, 0).'/'.$name.'.png';
+                $configuredPath = plugin_root().$relativePath;
+                $iconPath = file_exists($configuredPath) ? $configuredPath : CMF_ROOT.'public/plugins/'.$relativePath;
+                $row['url'] = 'upload/pay/'.$name.'.png';
+                $row['author_url'] = base64EncodeImage($iconPath);
+            }
+            $list[] = array_intersect_key($row, $fieldKeys);
         }
 
-        return $query->select()->toArray();
+        return $list;
     }
 }

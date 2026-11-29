@@ -2,6 +2,9 @@
 
 namespace App\Services\Logic;
 
+use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
+
 class ConfigOptions
 {
 	private $pid;
@@ -378,29 +381,46 @@ class ConfigOptions
 
 	public function projectHostConfiguration($pid, $host_id, $currency, $billingcycle, $show_price = true): array
 	{
-		$configGroups = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pcg.id")
+		$configGroups = ThinkDbBridge::name("products")->alias("p")->field("pcg.id")
 			->join("product_config_links pcl", "pcl.pid = p.id")
 			->join("product_config_groups pcg", "pcg.id = pcl.gid")
 			->where("p.id", (int) $pid)->select()->toArray();
+		if (!$configGroups) {
+			return ["options" => [], "selections" => []];
+		}
+		$options = ThinkDbBridge::name("product_config_options")->whereIn("gid", array_column($configGroups, "id"))
+			->where("hidden", 0)->order("id")->select()->toArray();
+		if (!$options) {
+			return ["options" => [], "selections" => []];
+		}
+		$optionsByGroup = [];
+		foreach ($options as $option) {
+			$optionsByGroup[$option["gid"]][] = $option;
+		}
+		$configIds = array_column($options, "id");
+		$storedOptions = [];
+		$storedRows = ThinkDbBridge::name("host_config_options")->field("configid,optionid,qty")
+			->where("relid", $host_id)->whereIn("configid", $configIds)->order("id")->select();
+		foreach ($storedRows as $stored) {
+			$storedOptions[$stored["configid"]] ??= $stored;
+		}
+		[$selectedSuboptions, $defaultSuboptions] = $this->projectionSuboptions($configIds, array_column($storedOptions, "optionid"));
 		$configShow = [];
 		$selections = [];
+		$pricedOptions = [];
 		foreach ($configGroups as $group) {
-			$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $group["id"])->where("hidden", 0)->select()->toArray();
-			foreach ($options as $option) {
+			foreach ($optionsByGroup[$group["id"]] ?? [] as $option) {
 				$configId = $option["id"];
 				$type = $option["option_type"];
-				$selection = \App\Support\ThinkDbBridge::name("host_config_options")->where("configid", $configId)->where("relid", $host_id)->find();
+				$selection = $storedOptions[$configId] ?? null;
 				if ($type == 20 && !$selection) {
 					continue;
 				}
 
-				$suboption = null;
-				if (isset($selection["optionid"])) {
-					$suboption = \App\Support\ThinkDbBridge::name("product_config_options_sub")
-						->where("config_id", $configId)->where("id", $selection["optionid"])->find();
+				$suboption = isset($selection["optionid"]) ? ($selectedSuboptions[$selection["optionid"]] ?? null) : null;
+				if ($suboption === null || $suboption->config_id != $configId) {
+					$suboption = $defaultSuboptions[$configId] ?? null;
 				}
-				$suboption ??= \App\Support\ThinkDbBridge::name("product_config_options_sub")
-					->where("config_id", $configId)->where("hidden", 0)->order("id")->find();
 				if (!$suboption) {
 					continue;
 				}
@@ -423,8 +443,8 @@ class ConfigOptions
 				} elseif (judgeQuantity($type)) {
 					$row["sub_name"] = (is_numeric($qty) ? $qty : 0) . $option["unit"];
 				} else {
-					$subName = explode("|", $suboption["option_name"]);
-					$subName = ($subName[1] ?? "") ?: $suboption["option_name"];
+					$subName = explode("|", $suboption->option_name);
+					$subName = ($subName[1] ?? "") ?: $suboption->option_name;
 					$parts = explode("^", $subName);
 					$row["sub_name"] = $parts[1] ?? $subName;
 					if (isset($parts[1]) && judgeOs($type)) {
@@ -434,21 +454,49 @@ class ConfigOptions
 					}
 				}
 				if ($includePrice) {
-					$price = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")
-						->where("currency", $currency["id"] ?? 0)->where("relid", $suboption["id"])->find();
-					$amount = $price[$billingcycle] ?? null;
-					if (!empty($amount)) {
-						$row["sub_name"] .= " " . ($currency["prefix"] ?? "") . $amount . ($currency["suffix"] ?? "");
-					}
+					$pricedOptions[$configId] = $suboption->id;
 				}
 				$configShow[$configId] = $row;
 				$selections[$configId] = [
-					"name" => $suboption["option_name"],
-					"value" => $qty ?: $suboption["id"],
+					"name" => $suboption->option_name,
+					"value" => $qty ?: $suboption->id,
 				];
 			}
 		}
+		if ($pricedOptions) {
+			$prices = [];
+			$priceRows = ThinkDbBridge::name("pricing")->where("type", "configoptions")
+				->where("currency", $currency["id"] ?? 0)->whereIn("relid", array_unique($pricedOptions))->select();
+			foreach ($priceRows as $price) {
+				if (!array_key_exists($price["relid"], $prices)) {
+					$prices[$price["relid"]] = $price[$billingcycle] ?? null;
+				}
+			}
+			foreach ($pricedOptions as $configId => $subId) {
+				if (!empty($prices[$subId])) {
+					$configShow[$configId]["sub_name"] .= " " . ($currency["prefix"] ?? "") . $prices[$subId] . ($currency["suffix"] ?? "");
+				}
+			}
+		}
 		return ["options" => changeTwoArr(toTree($configShow)), "selections" => $selections];
+	}
+
+	private function projectionSuboptions(array $configIds, array $selectedIds): array
+	{
+		// A stored selection may be hidden. Defaults use only the first visible suboption for each configuration.
+		$defaultIds = DB::table("product_config_options_sub")->selectRaw("MIN(id)")
+			->whereIn("config_id", $configIds)->where("hidden", 0)->groupBy("config_id");
+		$suboptions = DB::table("product_config_options_sub")->whereIn("id", $defaultIds)
+			->orWhereIn("id", array_unique($selectedIds))->orderBy("id")->get(["id", "config_id", "option_name", "hidden"]);
+		$selected = [];
+		$defaults = [];
+		foreach ($suboptions as $suboption) {
+			$selected[$suboption->id] = $suboption;
+			if ($suboption->hidden !== null && $suboption->hidden == 0) {
+				$defaults[$suboption->config_id] ??= $suboption;
+			}
+		}
+		return [$selected, $defaults];
 	}
 	/**
 	 * @title 更新产品可配置选项后台

@@ -1,0 +1,251 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Tests\Support\ProductEditDatabase;
+use Tests\TestCase;
+
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(false)]
+final class ClientSsrQueryBudgetTest extends TestCase
+{
+    use ProductEditDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $tables = [
+            'configuration', 'clients', 'currencies', 'system_message', 'hook_plugin', 'plugin',
+            'certifi_person', 'certifi_company', 'client_groups', 'developer', 'customfields',
+            'customfieldsvalues', 'user', 'menu_active', 'menus', 'nav', 'friendly_links', 'cart_session',
+            'affiliates', 'host', 'products', 'dcim_servers', 'orders', 'invoices', 'invoice_items', 'accounts',
+            'ticket', 'ticket_department', 'ticket_status', 'news_type', 'news_menu', 'cancel_requests',
+            'product_first_groups', 'product_groups', 'nav_group', 'pricing', 'product_upgrade_products',
+            'product_config_groups', 'product_config_links', 'product_config_options', 'product_config_options_sub',
+            'product_config_options_links', 'host_config_options', 'promo_code', 'downloads', 'product_downloads',
+            'cancel_reason', 'contract', 'contract_pdf', 'user_product_bates', 'user_products', 'servers', 'server_groups',
+        ];
+        $socket = getenv('ZJMF_SSR_QUERY_MYSQL_SOCKET');
+        if ($socket) {
+            $database = 'zjmf_ssr_query_'.bin2hex(random_bytes(8));
+            $mysql = new PDO('mysql:unix_socket='.$socket, 'root', '');
+            $mysql->exec('CREATE DATABASE `'.$database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+            $this->beforeApplicationDestroyed(fn () => $mysql->exec('DROP DATABASE `'.$database.'`'));
+            config(['database.default' => 'mysql', 'database.connections.mysql' => [
+                'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
+                'username' => 'root', 'password' => '', 'charset' => 'utf8mb4',
+                'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => false,
+            ]]);
+            DB::unprepared(file_get_contents(database_path('legacy/mysql-schema.sql')));
+            foreach ($tables as $table) {
+                DB::table($table)->delete();
+            }
+        } else {
+            $this->createProductEditTables($tables);
+            foreach ($tables as $table) {
+                Schema::rename($table, 'shd_'.$table);
+            }
+            DB::connection()->setTablePrefix('shd_');
+            Schema::create('options', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('option_name');
+                $table->text('option_value');
+            });
+        }
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+
+        foreach ([
+            'cookie_clientarea_nmae' => 'ssr-query-budget', 'order_page_style' => 'area',
+            'domain' => 'http://localhost', 'company_name' => 'SSR Query Cloud',
+            'contract_open' => '1', 'second_verify_action_home' => '', 'second_verify_action_home_type' => '',
+            'company_email' => '', 'company_profile' => '', 'main_address' => '', 'main_phone' => '',
+            'company_qq' => '', 'beta_version' => 'fixture',
+        ] as $key => $value) {
+            DB::table('configuration')->insert(['setting' => $key, 'value' => $value]);
+        }
+        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'suffix' => 'CNY', 'default' => 1]);
+        DB::table('clients')->insert(['id' => 7, 'username' => 'Fixture Client', 'status' => 1, 'currency' => 1, 'credit' => 12, 'groupid' => 1]);
+        DB::table('product_first_groups')->insert(['id' => 1, 'name' => 'Top group']);
+        DB::table('product_groups')->insert(['id' => 2, 'gid' => 1, 'name' => 'Product group']);
+        DB::table('ticket_department')->insert(['id' => 1, 'name' => 'Client Support', 'hidden' => 0]);
+        DB::table('ticket_status')->insert(['id' => 1, 'title' => 'Open']);
+        DB::table('nav')->insert(['id' => 29, 'url' => 'service?groupid=29', 'name' => 'Fixture services']);
+        DB::table('menu_active')->insert(['type' => 'client', 'menuid' => 1]);
+        DB::table('menus')->insert(['id' => 1, 'nav_list' => json_encode([[
+            'id' => 29, 'relid' => implode(',', range(21, 40)), 'url' => 'service?groupid=29', 'order' => 1,
+            'pid' => 0, 'name' => 'Fixture services', 'muti' => 0, 'lang' => '', 'templatePage' => 'service',
+            'nav_type' => 2,
+        ]])]);
+        DB::table('customfields')->insert(['id' => 41, 'type' => 'depot', 'fieldname' => 'Depot']);
+        DB::table('customfieldsvalues')->insert(['id' => 42, 'fieldid' => 41, 'value' => 'Depot value']);
+        DB::table('system_message')->insert(['uid' => 7, 'type' => 1, 'read_time' => 0, 'delete_time' => 0]);
+        DB::table('friendly_links')->insert(['is_open' => 1]);
+        DB::table('product_config_groups')->insert(['id' => 1]);
+        DB::table('product_config_links')->insert(['pid' => 21, 'gid' => 1]);
+        DB::table('product_config_options')->insert([
+            'id' => 1, 'gid' => 1, 'option_name' => 'location|Location', 'option_type' => 1, 'is_rebate' => 1, 'hidden' => 0,
+        ]);
+        DB::table('product_config_options_sub')->insert([
+            ['id' => 1, 'config_id' => 1, 'option_name' => 'expensive|Expensive', 'sort_order' => 2, 'hidden' => 0],
+            ['id' => 2, 'config_id' => 1, 'option_name' => 'default|Default', 'sort_order' => 1, 'hidden' => 0],
+            ['id' => 3, 'config_id' => 1, 'option_name' => 'hidden|Hidden', 'sort_order' => 0, 'hidden' => 1],
+        ]);
+        DB::table('pricing')->insert([
+            ['type' => 'configoptions', 'relid' => 1, 'currency' => 1, 'onetime' => 9, 'osetupfee' => 0],
+            ['type' => 'configoptions', 'relid' => 2, 'currency' => 1, 'onetime' => 3, 'osetupfee' => 2],
+            ['type' => 'configoptions', 'relid' => 3, 'currency' => 1, 'onetime' => 99, 'osetupfee' => 0],
+        ]);
+        DB::table('user_products')->insert(['id' => 1, 'gid' => 1, 'pid' => 21]);
+        DB::table('user_product_bates')->insert([
+            ['user' => 1, 'products' => 1, 'type' => 2, 'bates' => 4],
+            ['user' => 2, 'products' => 1, 'type' => 2, 'bates' => 8],
+        ]);
+
+        $now = time();
+        for ($index = 1; $index <= 20; $index++) {
+            DB::table('products')->insert([
+                'id' => 20 + $index, 'gid' => 2, 'name' => "Fixture product $index", 'api_type' => 'normal',
+                'type' => 'other', 'password' => '{}', 'pay_type' => '{"pay_type":"onetime"}',
+                'pay_method' => 'prepayment', 'order' => $index,
+            ]);
+            DB::table('pricing')->insert(['type' => 'product', 'relid' => 20 + $index, 'currency' => 1, 'onetime' => 20 + $index]);
+            DB::table('orders')->insert(['id' => 30 + $index, 'uid' => 7, 'invoiceid' => 40 + $index, 'create_time' => $now]);
+            DB::table('invoices')->insert([
+                'id' => 40 + $index, 'uid' => 7, 'status' => 'Unpaid', 'type' => 'product',
+                'subtotal' => 20, 'total' => 20, 'create_time' => $now,
+            ]);
+            DB::table('invoice_items')->insert(['invoice_id' => 40 + $index, 'uid' => 7, 'type' => 'host', 'amount' => 20]);
+            DB::table('host')->insert([
+                'id' => 10 + $index, 'uid' => 7, 'productid' => 20 + $index, 'orderid' => 30 + $index,
+                'domainstatus' => 'Active', 'billingcycle' => 'onetime', 'domain' => "fixture-host-$index.example.test",
+                'create_time' => $now - 86400, 'regdate' => $now - 86400, 'nextduedate' => $now + 86400, 'remark' => '',
+            ]);
+            DB::table('ticket')->insert(['uid' => 7, 'dptid' => 1, 'status' => 1, 'title' => "Client ticket $index"]);
+            DB::table('contract')->insert(['id' => $index, 'status' => 1, 'product_id' => (string) (20 + $index), 'force' => 1]);
+        }
+        DB::table('accounts')->insert([
+            ['uid' => 7, 'create_time' => $now - 86400, 'amount_in' => 12, 'amount_out' => 4, 'invoice_id' => 41, 'delete_time' => 0],
+            ['uid' => 7, 'create_time' => $now - 14 * 86400, 'amount_in' => 25, 'amount_out' => 0, 'invoice_id' => 41, 'delete_time' => 1],
+            ['uid' => 8, 'create_time' => $now - 86400, 'amount_in' => 50, 'amount_out' => 0, 'invoice_id' => 0, 'delete_time' => 0],
+        ]);
+    }
+
+    public static function pages(): iterable
+    {
+        yield 'dashboard' => ['/clientarea?limit=20&orderby=nextduedate', 'ClientArea'];
+        yield 'services' => ['/service?groupid=29&orderby=nextduedate', 'Service'];
+        yield 'service detail' => ['/servicedetail?id=11', 'Detail'];
+        yield 'billing' => ['/billing?'.http_build_query(['ids' => range(41, 60)]), 'Billing'];
+        yield 'tickets' => ['/supporttickets', 'SupportTickets'];
+        yield 'cart' => ['/cart?alias=', 'Cart'];
+    }
+
+    #[DataProvider('pages')]
+    public function test_signed_in_ssr_queries_and_template_projection(string $url, string $section): void
+    {
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+        DB::enableQueryLog();
+        $start = hrtime(true);
+        $this->get($url, ['Authorization' => 'Bearer '.$jwt])->assertOk();
+        $elapsedMs = (hrtime(true) - $start) / 1e6;
+        $queries = DB::getQueryLog();
+
+        $data = $_SESSION['view_tpl_data'];
+        $this->assertArrayHasKey($section, $data);
+        $this->assertSame('SSR Query Cloud', $data['Setting']['company_name']);
+        $this->assertSame(1, $data['Setting']['unread_num']);
+        $this->assertSame(['Depot' => 'Depot value'], $data['CustomDepot']);
+        $this->assertSame('无', $data['Userinfo']['sale_name']);
+        $this->assertCount(1, $data['f_links']);
+        match ($section) {
+            'ClientArea' => $this->assertDashboard($data[$section]),
+            'Service' => $this->assertCount(20, $data[$section]['list']),
+            'Detail' => $this->assertServiceDetail($data),
+            'Billing' => $this->assertBilling($data['Combine_billing']),
+            'SupportTickets' => $this->assertTickets($data[$section]),
+            'Cart' => $this->assertCart($data[$section]['products']),
+        };
+
+        $target = getenv('ZJMF_SSR_QUERY_LOG');
+        if ($target !== false) {
+            file_put_contents($target, json_encode([
+                'url' => $url, 'elapsed_ms' => $elapsedMs, 'queries' => $queries,
+            ]).PHP_EOL, FILE_APPEND);
+        }
+
+        $limits = [
+            'ClientArea' => 50, 'Service' => 40, 'Detail' => 85, 'Billing' => 33, 'SupportTickets' => 30, 'Cart' => 60,
+        ];
+        $this->assertLessThanOrEqual($limits[$section], count($queries), implode("\n", array_column($queries, 'query')));
+        foreach (['configuration', 'system_message', 'menu_active', 'menus', 'friendly_links'] as $table) {
+            $this->assertSame(1, $this->selectsFrom($queries, $table), $table);
+        }
+        if ($section === 'Billing') {
+            $this->assertSame(1, $this->selectsFrom($queries, 'accounts'));
+            $this->assertSame(1, $this->selectsFrom($queries, 'invoice_items'));
+        } elseif ($section === 'Detail') {
+            $this->assertSame(2, $this->selectsFrom($queries, 'contract_pdf'));
+        } elseif ($section === 'Cart') {
+            $this->assertSame(2, $this->selectsFrom($queries, 'user_product_bates'));
+            $this->assertLessThanOrEqual(6, $this->selectsFrom($queries, 'pricing'));
+        }
+    }
+
+    private function selectsFrom(array $queries, string $table): int
+    {
+        return count(array_filter($queries, static fn (array $query): bool =>
+            preg_match('/^select\b.*?\bfrom\s+[`"]([^"`]+)[`"]/is', $query['query'], $match) === 1
+                && $match[1] === 'shd_'.$table
+        ));
+    }
+
+    private function assertDashboard(array $data): void
+    {
+        $this->assertCount(20, $data['hostlist']);
+        $this->assertSame(20, $data['nextduedate3']);
+        $this->assertSame(20, $data['nextduedate7']);
+        $this->assertSame(20, $data['product_num_day_7']);
+        $this->assertSame(20, $data['product_num_day_30']);
+        $this->assertSame('12.00', $data['product_money_day_7']);
+        $this->assertSame('12.00', $data['product_money_day_30']);
+        $this->assertSame('37.00', $data['accounts']);
+    }
+
+    private function assertServiceDetail(array $data): void
+    {
+        $this->assertSame('Fixture product 1', $data['Detail']['host_data']['productname']);
+        $this->assertSame(1, $data['ForceContract']['force']);
+    }
+
+    private function assertBilling(array $rows): void
+    {
+        $this->assertSame(range(41, 60), array_column($rows, 'id'));
+        $this->assertSame(12.0, $rows[0]['total']);
+        $this->assertSame(20.0, $rows[1]['total']);
+        $this->assertSame(['id', 'type', 'description', 'amount', 'type_zh'], array_keys($rows[0]['items'][0]));
+    }
+
+    private function assertTickets(array $rows): void
+    {
+        $this->assertCount(20, $rows);
+        $this->assertSame('Open', $rows[0]['status']['title']);
+    }
+
+    private function assertCart(array $products): void
+    {
+        $this->assertSame(range(21, 40), array_column($products, 'id'));
+        $this->assertSame('26.00', $products[0]['product_price']);
+        $this->assertSame('22.00', $products[0]['sale_price']);
+        $this->assertSame(1, $products[0]['has_bates']);
+        $this->assertSame('22.00', $products[1]['product_price']);
+        $this->assertSame(0, $products[1]['has_bates']);
+    }
+}

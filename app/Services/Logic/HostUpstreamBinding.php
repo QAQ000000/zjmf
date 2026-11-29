@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Support\SiteDataCache;
 use App\Support\ThinkDbBridge;
 use App\Support\ThinkQueryBuilder;
 use Illuminate\Support\Facades\Schema;
@@ -28,7 +29,7 @@ final class HostUpstreamBinding
 
     public static function snapshot(array $product): array
     {
-        $columns = array_flip(Schema::getColumnListing('host'));
+        $columns = self::columns('host');
         if (!isset($columns['binding_api_type'])) {
             return [];
         }
@@ -87,8 +88,8 @@ final class HostUpstreamBinding
 
     public static function project(ThinkQueryBuilder $query, string $hostAlias, string $productAlias, array $fields): ThinkQueryBuilder
     {
-        $hostColumns = array_flip(Schema::getColumnListing('host'));
-        $productColumns = array_flip(Schema::getColumnListing('products'));
+        $hostColumns = self::columns('host');
+        $productColumns = self::columns('products');
         foreach ($fields as $alias => $field) {
             $alias = is_int($alias) ? $field : $alias;
             $query->fieldRaw(self::expression($hostAlias, $productAlias, $field, $hostColumns, $productColumns)." AS `{$alias}`");
@@ -103,8 +104,8 @@ final class HostUpstreamBinding
         if ($values === []) {
             return $query->whereRaw('1 = 0');
         }
-        $hostColumns = array_flip(Schema::getColumnListing('host'));
-        $productColumns = array_flip(Schema::getColumnListing('products'));
+        $hostColumns = self::columns('host');
+        $productColumns = self::columns('products');
         $expression = self::expression($hostAlias, $productAlias, $field, $hostColumns, $productColumns);
         $parameters = implode(', ', array_fill(0, count($values), '?'));
 
@@ -150,6 +151,14 @@ final class HostUpstreamBinding
     private static function hasSnapshot(mixed $type): bool
     {
         return !in_array($type, [null, '', 0, '0'], true);
+    }
+
+    private static function columns(string $table): array
+    {
+        return app(SiteDataCache::class)->remember(
+            'host_binding_columns:'.$table,
+            static fn (): array => array_flip(Schema::getColumnListing($table)),
+        );
     }
 
     private static function expression(string $hostAlias, string $productAlias, string $field, array $hostColumns, array $productColumns): string

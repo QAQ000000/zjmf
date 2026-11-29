@@ -197,9 +197,18 @@ final class ClientHostDetails
     {
         $fields = ThinkDbBridge::name('customfields')->field($showDetail ? 'id,fieldname,showdetail' : 'id,fieldname')
             ->where('type', 'product')->where('relid', $productId)->where('adminonly', 0)->select()->toArray();
+        if ($fields === []) {
+            return [];
+        }
+
+        $values = [];
+        $rows = ThinkDbBridge::name('customfieldsvalues')->field('fieldid,value')->where('relid', $hostId)
+            ->whereIn('fieldid', array_column($fields, 'id'))->order('id')->select();
+        foreach ($rows as $row) {
+            $values[$row['fieldid']] ??= $row['value'] ?? '';
+        }
         foreach ($fields as &$field) {
-            $field['value'] = ThinkDbBridge::name('customfieldsvalues')->where('fieldid', $field['id'])
-                ->where('relid', $hostId)->value('value') ?? '';
+            $field['value'] = $values[$field['id']] ?? '';
         }
 
         return $fields;

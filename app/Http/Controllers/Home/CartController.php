@@ -924,8 +924,7 @@ class CartController extends CommonController
 			$first_gid = intval($params["first_gid"]);
 			$productgroups = $this->getProductGroups($first_gid);
 		} else {
-			$default_first = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id")->where("hidden", 0)->order("order", "asc")->order("id", "asc")->find();
-			$first_gid = $default_first["id"];
+			$first_gid = $first_groups[0]["id"] ?? null;
 			$productgroups = $this->getProductGroups($first_gid);
 		}
 		if (isset($params["type"]) && $params["type"] == "uuid" || !empty($p_uid)) {
@@ -964,10 +963,12 @@ class CartController extends CommonController
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 			}, $product);
 		}
+		$cart_logic = new \app\common\logic\Cart();
+		$catalogue = $cart_logic->cataloguePricing($filterproducts, $currencyid, $uid);
 		foreach ($filterproducts as $key => $v) {
 			if (!empty($v)) {
 				$paytype = (array) json_decode($v["pay_type"]);
-				$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $v["id"])->where("currency", $currencyid)->find();
+				$pricing = $catalogue["products"][$v["id"]] ?? null;
 				if (!empty($paytype["pay_ontrial_status"])) {
 					if ($pricing["ontrial"] >= 0) {
 						$v["product_price"] = $pricing["ontrial"];
@@ -1104,9 +1105,8 @@ class CartController extends CommonController
 					}
 				}
 				$v["product_price"] = bcadd($v["setup_fee"], $v["product_price"], 2);
-				$cart_logic = new \app\common\logic\Cart();
 				$rebate_total = 0;
-				$config_total = $cart_logic->getProductDefaultConfigPrice($v["id"], $currencyid, $v["billingcycle"], $rebate_total);
+				$config_total = $cart_logic->catalogueDefaultConfigPrice($catalogue, $v["id"], $currencyid, $v["billingcycle"], $rebate_total);
 				$rebate_total = bcadd($v["product_price"], $rebate_total, 2);
 				$v["product_price"] = bcadd($v["product_price"], $config_total, 2);
 				if ($v["api_type"] == "zjmf_api" && $v["upstream_version"] > 0 && $v["upstream_price_type"] == "percent") {
@@ -1126,7 +1126,7 @@ class CartController extends CommonController
 					}
 					$rebate_total = bcmul($rebate_total, $grade / 100, 2);
 				}
-				$flag = getSaleProductUser($v["id"], $uid);
+				$flag = $catalogue["discounts"][$v["id"]] ?? false;
 				$v["sale_price"] = $v["bates"] = 0;
 				$v["has_bates"] = 0;
 				if ($flag) {
@@ -2387,16 +2387,12 @@ class CartController extends CommonController
 	}
 	public function currencyPriority($currencyId = "", $uid = "")
 	{
+		$currencies = app(\App\Services\Logic\Currencies::class);
 		if (!empty($currencyId)) {
-			$currencyId = intval($currencyId);
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currencyId)->find();
+			$currency = $currencies->findById((int) $currencyId);
 		} else {
-			$currency = \App\Support\ThinkDbBridge::name("clients")->field("currency")->where("id", $uid)->find();
-			if (!empty($currency["currency"])) {
-				$currency = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currency["currency"])->find();
-			} else {
-				$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
-			}
+			$clientCurrency = \App\Support\ClientRequestRecord::read((int) $uid)["currency"] ?? null;
+			$currency = $clientCurrency ? $currencies->findById($clientCurrency) : $currencies->findDefault();
 		}
 		if (empty($currency)) {
 			return [];

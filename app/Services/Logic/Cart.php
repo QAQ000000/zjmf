@@ -254,27 +254,79 @@ class Cart
 		}
 		return $cycle;
 	}
+	public function cataloguePricing(array $products, $currency, $uid): array
+	{
+		if (!$products) {
+			return [];
+		}
+
+		$productIds = array_column($products, "id");
+		$catalogue = $this->defaultConfigPrices($productIds, $currency);
+		$prices = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")
+			->where("currency", $currency)->whereIn("relid", $productIds)->select()->toArray();
+		foreach ($prices as $row) {
+			$catalogue["products"][$row["relid"]] ??= $row;
+		}
+
+		if ($uid) {
+			$discounts = \App\Support\ThinkDbBridge::name("user_product_bates")->alias("a")->field("a.type,a.bates,b.pid")
+				->leftJoin("user_products b", "a.products = b.gid")->leftJoin("clients c", "a.user = c.groupid")
+				->where("c.id", $uid)->whereIn("b.pid", $productIds)->select()->toArray();
+			foreach ($discounts as $row) {
+				$catalogue["discounts"][$row["pid"]] ??= ["type" => $row["type"], "bates" => $row["bates"]];
+			}
+		}
+		return $catalogue;
+	}
+
+	private function defaultConfigPrices(array $productIds, $currency): array
+	{
+		$options = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.*,c.pid")
+			->leftJoin("product_config_groups b", "a.gid = b.id")->leftJoin("product_config_links c", "c.gid = b.id")
+			->leftJoin("products d", "c.pid = d.id")->whereIn("d.id", $productIds)
+			->where("a.hidden", 0)->select()->toArray();
+		$byProduct = $byOption = [];
+		foreach ($options as $option) {
+			$byProduct[$option["pid"]][] = $option;
+		}
+		if ($options) {
+			$prices = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("a.*,b.qty_minimum,b.config_id")
+				->leftJoin("product_config_options_sub b", "a.relid = b.id")->where("a.type", "configoptions")
+				->where("a.currency", $currency)->where("b.hidden", 0)->whereIn("b.config_id", array_unique(array_column($options, "id")))
+				->order("b.sort_order", "ASC")->order("a.relid", "asc")->select()->toArray();
+			foreach ($prices as $row) {
+				$byOption[$row["config_id"]] ??= $row;
+			}
+		}
+		return ["options" => $byProduct, "option_prices" => $byOption];
+	}
+
 	public function getProductDefaultConfigPrice($pid, $currency, $billingcycle, &$rebate_total, &$setupfee_total = 0)
 	{
-		$options = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.id as cid,a.option_type,a.qty_minimum,a.is_discount,a.option_name,a.is_rebate")->leftJoin("product_config_groups b", "a.gid = b.id")->leftJoin("product_config_links c", "c.gid = b.id")->leftJoin("products d", "c.pid = d.id")->where("d.id", $pid)->where("a.hidden", 0)->select()->toArray();
+		return $this->catalogueDefaultConfigPrice($this->defaultConfigPrices([$pid], $currency), $pid, $currency, $billingcycle, $rebate_total, $setupfee_total);
+	}
+
+	public function catalogueDefaultConfigPrice(array $catalogue, $pid, $currency, $billingcycle, &$rebate_total, &$setupfee_total = 0)
+	{
+		$options = $catalogue["options"][$pid] ?? [];
 		if ($options) {
-			$options_ids = array_column($options, "cid");
-			$field_options = \App\Support\ThinkDbBridge::name("product_config_options")->whereIn("id", $options_ids)->select()->toArray();
+			$field_options = array_column($options, null, "id");
+			ksort($field_options);
 			$_options = $this->optionHandleLinkAgeLevel($field_options);
 			$filter_ids = array_column($_options, "id");
 			$options = array_filter($options, function ($v) use($filter_ids) {
-				return in_array($v["cid"], $filter_ids);
+				return in_array($v["id"], $filter_ids);
 			});
 		}
 		$price_type = config("price_type");
 		$config_total = 0;
 		$edition = getEdition();
 		foreach ($options as $option) {
-			$pricing = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("a.*,b.qty_minimum")->leftJoin("product_config_options_sub b", "a.relid = b.id")->where("a.type", "configoptions")->where("a.currency", $currency)->where("b.hidden", 0)->where("b.config_id", $option["cid"])->order("b.sort_order", "ASC")->order("a.relid", "asc")->find();
-			$qty_min = $pricing["qty_minimum"];
+			$pricing = $catalogue["option_prices"][$option["id"]] ?? [];
+			$qty_min = $pricing["qty_minimum"] ?? 0;
 			if (judgeQuantity($option["option_type"])) {
 				if (judgeQuantityStage($option["option_type"])) {
-					$sum = quantityStagePrice($option["cid"], $currency, $qty_min, $billingcycle);
+					$sum = quantityStagePrice($option["id"], $currency, $qty_min, $billingcycle);
 					$config_total += $sum[0];
 					$config_total += $sum[1];
 					if ($option["is_rebate"] || !$edition) {

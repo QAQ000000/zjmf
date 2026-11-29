@@ -3,7 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Support\AdminSession;
-use App\Support\ThinkDbBridge;
+use App\Support\AdminRequestRecord;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -65,14 +65,14 @@ class AdminCheck
 
     private function sessionIsActive(Request $request, int $adminId): bool
     {
-        if ((int) ThinkDbBridge::name('user')->where('id', $adminId)->value('user_status') !== 1) {
+        if ((int) (AdminRequestRecord::read($adminId)['user_status'] ?? 0) !== 1) {
             return false;
         }
         $token = $request->session()->get('token');
         if ($token === null) {
             return true;
         }
-        $current = ThinkDbBridge::name('user_token')->where('user_id', $adminId)->where('device_type', 'web')->value('token');
+        $current = AdminRequestRecord::webToken($adminId);
 
         return is_string($token) && is_string($current) && hash_equals($current, $token);
     }

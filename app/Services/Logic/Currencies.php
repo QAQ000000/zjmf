@@ -2,8 +2,13 @@
 
 namespace App\Services\Logic;
 
+use App\Support\ClientRequestRecord;
+use App\Support\SiteDataCache;
+use App\Support\ThinkDbBridge;
+
 class Currencies
 {
+	private const DISPLAY_FIELDS = ["id", "code", "prefix", "suffix"];
 	private const CNY_GATEWAYS = [
 		"alipay", "wxpay", "epayalipay", "epaybank", "epayqqpay", "epaywxpay",
 		"hpjalipaypay", "hpjwechatpay",
@@ -46,6 +51,14 @@ class Currencies
 
 	public function getCurrencies($field = "*", $currency = "")
 	{
+		$fields = is_string($field) ? array_map("trim", explode(",", $field)) : [];
+		if ($field === "*" || ($fields && !array_diff($fields, [...self::DISPLAY_FIELDS, "rate", "default"]))) {
+			$rows = !empty($currency) && is_int($currency)
+				? array_filter([$this->findById($currency)]) : $this->rows();
+			return $field === "*" ? array_values($rows) : array_values(array_map(
+				static fn (array $row): array => array_intersect_key($row, array_flip($fields)), $rows
+			));
+		}
 		$currencies = \App\Support\ThinkDbBridge::name("currencies")->field($field)->where(function (\think\db\Query $query) use($currency) {
 			if (!empty($currency) && is_int($currency)) {
 				$query->where("id", $currency);
@@ -56,7 +69,7 @@ class Currencies
 
 	public function getAllDecoded(): array
 	{
-		$currencies = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->select()->toArray();
+		$currencies = $this->getCurrencies("id,code,prefix,suffix");
 		$decoded = [];
 		foreach ($currencies as $key => $currency) {
 			$decoded[$key] = array_map(static fn ($v) => is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v, $currency);
@@ -66,15 +79,9 @@ class Currencies
 
 	public function getUserCurrency(int|string $uid)
 	{
-		$userData = \App\Support\ThinkDbBridge::name("clients")->field("id,currency")->find($uid);
-		$currencyData = [];
-		if (!empty($userData["currency"])) {
-			$currencyData = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("id", $userData["currency"])->find();
-		}
-		if (empty($currencyData)) {
-			$currencyData = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("default", 1)->find();
-		}
-		return $currencyData;
+		$currencyId = ClientRequestRecord::read((int) $uid)["currency"] ?? null;
+		$row = $this->findById($currencyId) ?? $this->findDefault();
+		return $row === null ? null : array_intersect_key($row, array_flip(self::DISPLAY_FIELDS));
 	}
 
 	public function getInvoiceCurrency(int|string $invoiceId)
@@ -92,13 +99,11 @@ class Currencies
 
 	public function priorityCurrency(int|string $uid, $currency = "")
 	{
-		$exist = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currency)->find();
-		if (!empty($exist)) {
+		if ($this->findById($currency) !== null) {
 			return $currency;
 		}
-		$clientCurrency = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("currency");
-		$defaultCurrency = db("currencies")->field("id")->where("default", 1)->value("id");
-		return $clientCurrency ?? $defaultCurrency;
+		$clientCurrency = ClientRequestRecord::read((int) $uid)["currency"] ?? null;
+		return $clientCurrency ?? $this->getDefaultCurrencyId();
 	}
 
 	public function getRateByUid(int|string $uid)
@@ -119,6 +124,35 @@ class Currencies
 
 	public function getDefaultCurrencyId()
 	{
-		return \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
+		return $this->findDefault()["id"] ?? null;
+	}
+
+	public function findById(mixed $id): ?array
+	{
+		if (!is_int($id) && !(is_string($id) && is_numeric($id))) {
+			return null;
+		}
+		foreach ($this->rows() as $row) {
+			if ($row["id"] == $id) {
+				return $row;
+			}
+		}
+		return null;
+	}
+
+	public function findDefault(): ?array
+	{
+		foreach ($this->rows() as $row) {
+			if (($row["default"] ?? 0) == 1) {
+				return $row;
+			}
+		}
+		return null;
+	}
+
+	private function rows(): array
+	{
+		return app(SiteDataCache::class)->remember("currencies", static fn () =>
+			ThinkDbBridge::name("currencies")->select()->toArray());
 	}
 }

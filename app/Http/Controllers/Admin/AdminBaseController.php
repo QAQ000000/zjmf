@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminRequestRecord;
 use App\Support\AdminSession;
+use App\Support\SiteDataCache;
+use App\Support\ThinkDbBridge;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class AdminBaseController extends BaseController
@@ -12,6 +15,7 @@ class AdminBaseController extends BaseController
 	public $page = 1;
 	public $limit = 10;
 	public $rule = "";
+	protected array $authenticatedAdmin = [];
 	protected function initialize()
 	{
 		sessionInit();
@@ -19,7 +23,7 @@ class AdminBaseController extends BaseController
 		parent::initialize();
 		$sessionAdminId = session("ADMIN_ID");
 		$cancellation_time = configuration("cancellation_time") ? configuration("cancellation_time") : 1;
-		$user = \App\Support\ThinkDbBridge::name("user")->where("id", $sessionAdminId)->find();
+		$user = AdminRequestRecord::read((int) $sessionAdminId);
 		if ((int) ($user["user_status"] ?? 0) !== 1) {
 			if ($sessionAdminId) {
 				AdminSession::clear(request(), (int) $sessionAdminId);
@@ -51,6 +55,7 @@ class AdminBaseController extends BaseController
 			throw new HttpResponseException(json(["status" => 401, "msg" => "您没有访问" . $name . "页面权限！", "name" => $name, "rule" => $data["rule"], "auth" => $data["auth"], "identify" => sub_strs(request()->url())]));
 		}
 		$this->assign("admin", $user);
+		$this->authenticatedAdmin = $user;
 		$res = checkLoginToken();
 		if ($res) {
 			echo json_encode(["status" => 405, "msg" => "您还没有登录"]);
@@ -137,18 +142,19 @@ class AdminBaseController extends BaseController
 	protected function checkAccess($userId, ?string $action = null)
 	{
 		$auth_role_id = session("AUTH_ROLE_IDS_" . $userId);
-		if (empty($auth_role_id)) {
+		if (empty($auth_role_id) || ($action === null && $this->isAdminBootstrapRequest())) {
 			$adminUserModel = new \app\admin\model\AdminUserModel();
 			$data["rule"] = $adminUserModel->get_rule($userId);
 			$data["auth_role"] = $adminUserModel->get_auth_role($userId);
-			session("AUTH_IDS_" . $userId, json_encode($data["rule"]));
-			session("AUTH_ROLE_IDS_" . $userId, $data["auth_role"]["auth_role"]);
+			session()->put([
+				"AUTH_IDS_" . $userId => json_encode($data["rule"]),
+				"AUTH_ROLE_IDS_" . $userId => $data["auth_role"]["auth_role"] ?? null,
+			]);
 		}
 		if ($action === null && $this->isAdminBootstrapRequest()) {
 			return true;
 		}
-		$user = \App\Support\ThinkDbBridge::name("role_user")->where("user_id", $userId)->field("role_id")->find();
-		if ($userId == 1 || $user["role_id"] == 1) {
+		if ($userId == 1 || AdminRequestRecord::roleId((int) $userId) == 1) {
 			return true;
 		}
 		$module = $this->request->module();
@@ -161,7 +167,7 @@ class AdminBaseController extends BaseController
 		if ($rule == "app\\admin\\controller\\ViewPluginscontroller::index") {
 			return true;
 		}
-		$auth = \App\Support\ThinkDbBridge::name("auth_rule")->where("name", $rule)->find();
+		$auth = $this->findAuthRule($rule);
 		if (!isset($auth["id"])) {
 			return false;
 		}
@@ -183,11 +189,17 @@ class AdminBaseController extends BaseController
 		$controller = $this->request->controller();
 		$action = $this->request->action();
 		$rule = "app\\" . $module . "\\controller\\" . $controller . "controller::" . $action;
-		$auth = \App\Support\ThinkDbBridge::name("auth_rule")->where("name", $rule)->order("id", "DESC")->find();
+		$auth = $this->findAuthRule($rule);
 		if (!isset($auth["id"])) {
 			return $rule;
 		} else {
 			return $auth["title"];
 		}
+	}
+
+	private function findAuthRule(string $rule): ?array
+	{
+		return app(SiteDataCache::class)->remember("admin_rules:action:" . $rule, static fn () =>
+			ThinkDbBridge::name("auth_rule")->where("name", $rule)->order("id", "DESC")->find());
 	}
 }

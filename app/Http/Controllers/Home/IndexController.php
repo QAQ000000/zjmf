@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Support\ClientRequestRecord;
+
 /**
  * @title 前台首页
  */
@@ -31,7 +33,7 @@ class IndexController extends CommonController
 		$data = [];
 		$client_currency = getUserCurrency($uid);
 		$suffix = $client_currency["suffix"];
-		$client = \App\Support\ThinkDbBridge::name("clients")->field("username,phonenumber,credit,marketing_emails_opt_in")->where("id", $uid)->find();
+		$client = ClientRequestRecord::project((int) $uid, "username,phonenumber,credit,marketing_emails_opt_in");
 		$client["credit"] = $client["credit"] . $suffix;
 		$data["client"] = $client;
 		$ticket_count = \App\Support\ThinkDbBridge::name("ticket")->where("uid", $uid)->where("status", ["<>", 1], ["<>", 4])->count();
@@ -41,11 +43,7 @@ class IndexController extends CommonController
 		$data["host"] = \App\Support\ThinkDbBridge::name("host")->where("domainstatus", "<>", "Cancelled")->where("uid", $uid)->count();
 		$this_month_start = strtotime(date("Y-m-01"));
 		$this_month_end = strtotime("+1 month -1 seconds", $this_month_start);
-		$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("amount_in,amount_out,fees")->whereBetweenTime("create_time", $this_month_start, $this_month_end)->where("uid", $uid)->select()->toArray();
-		$inTotal = $outTotal = $feeTotal = 0;
-		foreach ($accounts as $account) {
-			$inTotal += $account["amount_in"];
-		}
+		$inTotal = \App\Support\ThinkDbBridge::name("accounts")->whereBetweenTime("create_time", $this_month_start, $this_month_end)->where("uid", $uid)->sum("amount_in");
 		$data["intotal"] = number_format(round($inTotal, 2), 2) . $suffix;
 		$invoices_unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Unpaid")->where("uid", $uid)->where("delete_time", 0)->where("is_delete", 0)->where("type", "<>", "recharge")->whereBetweenTime("create_time", $this_month_start, $this_month_end)->sum("total");
 		$data["invoice_unpaid"] = bcsub($invoices_unpaid, 0, 2) . $suffix;

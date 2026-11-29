@@ -164,7 +164,7 @@ class ClientsServicesController extends GetUserController
 		if (!empty($host_data["password"])) {
 			$host_data["password"] = cmf_decrypt($host_data["password"]);
 		}
-		$host_data["assignedips"] = explode(",", $host_data["assignedips"]);
+		$host_data["assignedips"] = explode(",", (string) $host_data["assignedips"]);
 		$user_currcy = getUserCurrency($uid);
 		$user_currcy_id = $user_currcy["id"];
 		$productid = $param["productid"] ?? $host_data["productid"];
@@ -199,10 +199,13 @@ class ClientsServicesController extends GetUserController
 			$info_msg = "客户于 {$msg_time} 提交了删除产品请求，原因：{$cancel_data["reason"]}，时间：{$msg_timeing}";
 		}
 		$returndata["info_msg"] = $info_msg ?: "";
-		$binding = HostUpstreamBinding::apply($host_data);
-		$product_data = $this->getProductData($productid);
+		$hostProduct = $this->getProductData($host_data["productid"]);
+		$binding = HostUpstreamBinding::apply($host_data, $hostProduct);
+		$product_data = $hostProduct;
 		if ((int) $productid === (int) $host_data["productid"]) {
 			$product_data = array_replace($product_data ?? [], array_intersect_key($binding, HostUpstreamBinding::FIELDS));
+		} else {
+			$product_data = $this->getProductData($productid);
 		}
 		$returndata["host_data"]["product_type"] = $product_data["type"];
 		if (!empty($product_data["server_group"])) {
@@ -217,7 +220,7 @@ class ClientsServicesController extends GetUserController
 		$configInfo = $config_option_logic->getConfigInfo($productid, true);
 		$config_array = $config_option_logic->configShow($configInfo, $user_currcy_id, $billingcycle);
 		$returndata["config_array"] = $config_array;
-		$product = array_replace($this->getProductData($host_data["productid"]) ?? [], array_intersect_key($binding, HostUpstreamBinding::FIELDS));
+		$product = array_replace($hostProduct ?? [], array_intersect_key($binding, HostUpstreamBinding::FIELDS));
 		$config_array_ids = $returndata["config_array"] ? array_column($returndata["config_array"], "id") : [];
 		$host_config_ids = $host_option_config ? array_column($host_option_config, "configid") : [];
 		if (array_intersect($host_config_ids, $config_array_ids)) {
@@ -235,8 +238,10 @@ class ClientsServicesController extends GetUserController
 		$product["cycle"] = $cycle_product["cycle"] ?? [];
 		$returndata["product"] = $product;
 		$upstream_data = [];
+		if ($product["api_type"] == "zjmf_api") {
+			$zjmf_api = ThinkDbBridge::name("zjmf_finance_api")->where("id", $product["zjmf_api_id"])->find();
+		}
 		if ($product["api_type"] == "zjmf_api" && $product["upstream_pid"] > 0) {
-			$zjmf_api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $product["zjmf_api_id"])->find();
 			$returndata["zjmf_api"] = $zjmf_api["name"] ?? "无";
 			$result = zjmfCurl($product["zjmf_api_id"], "host/header", ["host_id" => $host_data["dcimid"]], 30, "GET");
 			if ($result["status"] == 200) {
@@ -271,7 +276,6 @@ class ClientsServicesController extends GetUserController
 			}
 		}
 		if ($product["api_type"] == "zjmf_api") {
-			$zjmf_api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $product["zjmf_api_id"])->find();
 			$upstream_product = zjmfCurl($product["zjmf_api_id"], "/cart/get_product_config", ["pid" => $product["upstream_pid"]], 15, "GET");
 			$returndata["zjmf_api"] = ["id" => $product["zjmf_api_id"], "name" => ($zjmf_api["name"] ?? "") . "-" . ($upstream_product["data"]["products"]["name"] ?? "")];
 		} elseif ($product["api_type"] == "resource") {

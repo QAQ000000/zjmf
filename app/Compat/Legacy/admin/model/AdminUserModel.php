@@ -2,6 +2,10 @@
 
 namespace app\admin\model;
 
+use App\Support\AdminRequestRecord;
+use App\Support\SiteDataCache;
+use App\Support\ThinkDbBridge;
+
 class AdminUserModel extends \think\Model
 {
 	protected $pk = "id";
@@ -37,7 +41,8 @@ class AdminUserModel extends \think\Model
 			$where["ru.user_id"] = $uid;
 			$role = \App\Support\ThinkDbBridge::name("role_user ru")->leftJoin("role r", "r.id = ru.role_id")->where($where)->field("r.auth_role")->find();
 		} else {
-			$role = \App\Support\ThinkDbBridge::name("auth_rule")->field("id")->order("pid", "ASC")->order("id", "ASC")->select()->toArray();
+			$role = app(SiteDataCache::class)->remember("admin_rules:ids", static fn () =>
+				ThinkDbBridge::name("auth_rule")->field("id")->order("pid", "ASC")->order("id", "ASC")->select()->toArray());
 			$res = "";
 			foreach ($role as $key => $value) {
 				if ($key == 0) {
@@ -56,27 +61,24 @@ class AdminUserModel extends \think\Model
 	public function get_rule($uid)
 	{
 		$where["is_display"] = 1;
-		$user = \App\Support\ThinkDbBridge::name("role_user")->where("user_id", $uid)->field("role_id")->find();
-		if ($uid > 1 && $user["role_id"] > 1) {
+		$visibleRules = app(SiteDataCache::class)->remember("admin_rules:visible", static fn () =>
+			ThinkDbBridge::name("auth_rule")->where("is_display", 1)->order("order")->order("id", "ASC")->select()->toArray());
+		if ($uid > 1 && AdminRequestRecord::roleId((int) $uid) > 1) {
 			$where["ru.user_id"] = $uid;
 			$role = \App\Support\ThinkDbBridge::name("role_user ru")->leftJoin("auth_access aa", "aa.role_id = ru.role_id")->leftJoin("auth_rule ar", "aa.rule_id = ar.id")->where($where)->field("ar.*")->order("order")->order("id", "ASC")->select()->toArray();
-			foreach ($role as $key => $v) {
-				$rolecount = \App\Support\ThinkDbBridge::name("role_user ru")->leftJoin("auth_access aa", "aa.role_id = ru.role_id")->leftJoin("auth_rule ar", "aa.rule_id = ar.id")->where($where)->where("ar.pid", $v["id"])->count();
-				$rolecount1 = \App\Support\ThinkDbBridge::name("auth_rule")->where("is_display", 1)->where("pid", $v["id"])->count();
-				if ($rolecount <= 0 && $rolecount1 > 0) {
-					unset($role[$key]);
-				}
-			}
-			$role = array_values($role);
+			$permittedParents = array_fill_keys(array_column($role, "pid"), true);
+			$visibleParents = array_fill_keys(array_column($visibleRules, "pid"), true);
+			$role = array_values(array_filter($role, static fn (array $rule): bool =>
+				isset($permittedParents[$rule["id"]]) || !isset($visibleParents[$rule["id"]])));
 		} else {
-			$role = \App\Support\ThinkDbBridge::name("auth_rule")->where($where)->order("order")->order("id", "ASC")->select()->toArray();
+			$role = $visibleRules;
 		}
 		if (!isset($role[0])) {
 			return [];
 		}
 		$ret = [];
 		$tmp = array_column($role, "pid", "id");
-		$user_language = \App\Support\ThinkDbBridge::name("user")->where("id", $uid)->value("language");
+		$user_language = AdminRequestRecord::read((int) $uid)["language"] ?? null;
 		$languagesys = \think\facade\Request::param("languagesys");
 		$now_language = $languagesys ?? $user_language;
 		foreach ($role as &$v) {

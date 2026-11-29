@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Logic\ClientHostDetails;
+use App\Services\Logic\ClientHostListRelations;
 use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\OpenApiBatchRenewalPreview;
+use App\Support\ClientRequestRecord;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -27,23 +29,22 @@ class ProductController extends \cmf\controller\HomeBaseController
 	public function getProducts()
 	{
 		$param = $this->request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
-		$id = $param["cate"] ? intval($param["cate"]) : 0;
+		$id = intval($param["cate"] ?? 0);
 		$request = $this->request;
-		$request->search = $param["keywords"];
+		$request->search = $param["keywords"] ?? "";
 		$nav_list = (new \app\common\logic\Menu())->getOneNavs("client", null);
 		$nav_info = $nav_list[$id] ?? [];
 		if (!getEdition()) {
 			$nav_info["orderFuc"] = 0;
 		}
-		if (!file_exists(CMF_ROOT . "public/themes/clientarea/" . configuration("clientarea_default_themes") . "/" . $nav_info["templatePage"] . ".tpl")) {
+		if (!file_exists(CMF_ROOT . "public/themes/clientarea/" . configuration("clientarea_default_themes") . "/" . ($nav_info["templatePage"] ?? "") . ".tpl")) {
 			$nav_info["templatePage"] = "service";
 		}
 		$request->navRelid = explode(",", $nav_info["relid"] ?? "");
-		$Host = new \App\Http\Controllers\Home\HostController();
 		$domain_status_empty = 0;
 		if (!$request->param("domain_status")) {
 			$domain_status_empty = 1;
@@ -83,12 +84,10 @@ class ProductController extends \cmf\controller\HomeBaseController
 		$developer_app_product_type = array_keys(config("developer_app_product_type"));
 		$where[] = ["p.type", "not in", $developer_app_product_type];
 		$type = $request->type ?? input("get.type", "list");
-		if ($template_page != "service_ssl") {
-			if ($type == "list") {
-				$where[] = ["h.domainstatus", "<>", "Cancelled"];
-			} else {
-				$where[] = ["h.domainstatus", "eq", "Active"];
-			}
+		if ($type == "list") {
+			$where[] = ["h.domainstatus", "<>", "Cancelled"];
+		} else {
+			$where[] = ["h.domainstatus", "eq", "Active"];
 		}
 		$where[] = ["h.agent_client", "=", 0];
 		$where_search_area = "";
@@ -115,7 +114,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 					return [];
 				}
 			})->withAttr("pay_type", function ($value) {
-				return json_decode($value, true);
+				return json_decode((string) $value, true);
 			})->page($page)->limit($limit);
 		} else {
 			$count = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->where($where)->count();
@@ -127,20 +126,21 @@ class ProductController extends \cmf\controller\HomeBaseController
 					return [];
 				}
 			})->withAttr("pay_type", function ($value) {
-				return json_decode($value, true);
+				return json_decode((string) $value, true);
 			})->group("h.id")->page($page)->limit($limit);
 		}
 		HostUpstreamBinding::project($data, 'h', 'p', ['api_type', 'zjmf_api_id', 'product_type' => 'type']);
 		if ($orderby === "domainstatus") {
 			$data = $data->orderField("domainstatus", ["Suspended", "Active", "Pending"], $sort)->select()->toArray();
 		} else {
-			$data = $data->order($orderby, $sort)->select()->toArray();
+			$data = $data->order($orderby === "productname" ? $orderby : "h." . $orderby, $sort)->select()->toArray();
 		}
 		$currency = getUserCurrency($uid);
 		$billing_cycle = config("billing_cycle");
-		$cert_orderinfo = [];
+		$cancellations = ClientHostListRelations::cancellations($data);
+		$certificates = ClientHostListRelations::certificates($data);
 		foreach ($data as $key => $val) {
-			$host_cancel = \App\Support\ThinkDbBridge::name("cancel_requests")->field("type,reason")->where("relid", $val["id"])->find();
+			$host_cancel = $cancellations[$val["id"]] ?? null;
 			if (!empty($host_cancel)) {
 				if ($host_cancel["type"] == "Immediate") {
 					$host_cancel["type"] = "立即停用";
@@ -149,7 +149,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 				}
 			}
 			$data[$key]["host_cancel"] = $host_cancel ?? [];
-			$data[$key]["cycle_desc"] = $billing_cycle[$val["billingcycle"]];
+			$data[$key]["cycle_desc"] = $billing_cycle[$val["billingcycle"]] ?? null;
 			if ($val["product_type"] == "ssl") {
 				$cert_data = [];
 				if ($val["api_type"] == "zjmf_api") {
@@ -158,11 +158,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 						$cert_data = $zjmf_data["data"]["orderInfo"];
 					}
 				} else {
-					$cert_data = \App\Support\ThinkDbBridge::name("certssl_orderinfo")->where("hostid", $val["id"])->find();
-					if ($cert_data) {
-						$cert_data["domainNames_arr"] = explode(PHP_EOL, $cert_data["domainNames"]);
-						$cert_data["domainNames_arr"] = array_filter($cert_data["domainNames_arr"]);
-					}
+					$cert_data = $certificates[$val["id"]] ?? [];
 				}
 				$data[$key]["cycle_desc"] = "-";
 				if ($cert_data && isset($cert_data["due_time"])) {
@@ -178,22 +174,22 @@ class ProductController extends \cmf\controller\HomeBaseController
 				}
 				$data[$key]["used_domainNames"] = $cert_data["used_domainNames"] ?? "-";
 				$data[$key]["domainNames_arr"] = $cert_data["domainNames_arr"] ?? [];
-				$data[$key]["domainstatus_desc"] = config("sslDomainStatus")[$val["domainstatus"]];
+				$data[$key]["domainstatus_desc"] = config("sslDomainStatus")[$val["domainstatus"]] ?? null;
 			} else {
-				$data[$key]["domainstatus_desc"] = config("domainstatus")[$val["domainstatus"]];
+				$data[$key]["domainstatus_desc"] = config("domainstatus")[$val["domainstatus"]] ?? null;
 			}
 			if ($val["billingcycle"] == "onetime") {
-				$data[$key]["price_desc"] = $currency["prefix"] . $val["firstpaymentamount"] . $currency["suffix"];
+				$data[$key]["price_desc"] = ($currency["prefix"] ?? "") . $val["firstpaymentamount"] . ($currency["suffix"] ?? "");
 			} else {
-				$data[$key]["price_desc"] = $currency["prefix"] . $val["amount"] . $currency["suffix"];
+				$data[$key]["price_desc"] = ($currency["prefix"] ?? "") . $val["amount"] . ($currency["suffix"] ?? "");
 			}
-			$data[$key]["auth"] = json_decode($val["auth"], true) ?: [];
-			$data[$key]["notes"] = html_entity_decode($val["notes"]);
+			$data[$key]["auth"] = json_decode((string) $val["auth"], true) ?: [];
+			$data[$key]["notes"] = html_entity_decode((string) $val["notes"]);
 			unset($data[$key]["dcim_os"]);
 			unset($data[$key]["server_os"]);
 			if (!empty($val["dcim_area"])) {
-				$area = json_decode($val["area"], true);
-				foreach ($area as $k => $v) {
+				$area = json_decode((string) $val["area"], true);
+				foreach (is_array($area) ? $area : [] as $k => $v) {
 					if ($v["id"] == $val["dcim_area"]) {
 						$data[$key]["area_code"] = $v["area"];
 						$data[$key]["area_name"] = $v["name"] ?? "";
@@ -207,36 +203,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			unset($data[$key]["area"]);
 			unset($data[$key]["dcim_area"]);
 		}
-		foreach ($data as $key => $val) {
-			$all_options = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $val["id"])->select()->toArray();
-			foreach ($all_options as $k => $v) {
-				$ssl_option = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $v["configid"])->value("option_name");
-				$ssl_option_sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $v["optionid"])->value("option_name");
-				$ssl_option_key = explode("|", $ssl_option)[0];
-				$ssl_option_sub = explode("|", $ssl_option_sub);
-				$data[$key][$ssl_option_key] = $ssl_option_sub[1] ?? $ssl_option_sub[0];
-			}
-			$data[$key]["invoice_id"] = \App\Support\ThinkDbBridge::name("orders")->where("id", $val["orderid"])->value("invoiceid");
-			$hco = \App\Support\ThinkDbBridge::name("host_config_options")->alias("h")->field("pco.option_name,pcos.option_name as option_names")->join("product_config_options pco", "pco.id=h.configid")->join("product_config_options_sub pcos", "pcos.id=h.optionid")->where("h.relid", $val["id"])->select()->toArray();
-			if ($hco[0]["option_name"] == "添加配置项") {
-				$hco = [];
-			}
-			if (!empty($hco)) {
-				foreach ($hco as $k => $v) {
-					$a = explode("^", explode("|", $v["option_name"])[1]);
-					$a1 = explode("|", $v["option_names"]);
-					$hco[$k]["option_name"] = str_replace(" ", "", $a[0]);
-					$hco[$k]["option_names"] = $a1[1];
-					if ($hco[$k]["option_names"] == "" || $hco[$k]["option_name"] == "") {
-						$hco = [["option_name" => "os", "option_names" => ""], ["option_name" => "Memory", "option_names" => ""], ["option_name" => "DiskSpace", "option_names" => ""], ["option_name" => "CPU", "option_names" => ""]];
-						break;
-					}
-				}
-			} else {
-				$hco = [["option_name" => "os", "option_names" => ""], ["option_name" => "Memory", "option_names" => ""], ["option_name" => "DiskSpace", "option_names" => ""], ["option_name" => "CPU", "option_names" => ""]];
-			}
-			$data[$key]["options"] = array_column($hco, "option_names", "option_name");
-		}
+		$data = ClientHostListRelations::appendOrderAndOptions($data);
 		$result["data"]["total"] = $count;
 		$result["data"]["list"] = $data;
 		if ($type == "dcim") {
@@ -252,7 +219,8 @@ class ProductController extends \cmf\controller\HomeBaseController
 	{
 		$uid = (int) $this->request->uid;
 		$host_id = ClientHostDetails::positiveId($id);
-		$product = (new ClientHostDetails())->find($this->request, $host_id, ClientHostDetails::OPENAPI_PRODUCT);
+		$details = new ClientHostDetails();
+		$product = $details->find($this->request, $host_id, ClientHostDetails::OPENAPI_PRODUCT);
 		if (!$product) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -261,8 +229,9 @@ class ProductController extends \cmf\controller\HomeBaseController
 		$domainstatus_config = config("domainstatus");
 		$currency = getUserCurrency($uid);
 		$billing_cycle = config("billing_cycle");
-		$product["suspendreason_type"] = explode("-", $product["suspendreason"])[0] ? explode("-", $product["suspendreason"])[0] : "";
-		$product["suspendreason"] = explode("-", $product["suspendreason"])[1] ? explode("-", $product["suspendreason"])[1] : "";
+		$suspendReason = explode("-", (string) $product["suspendreason"]);
+		$product["suspendreason_type"] = $suspendReason[0] ?: "";
+		$product["suspendreason"] = ($suspendReason[1] ?? "") ?: "";
 		$product["assignedips"] = !empty($product["assignedips"]) ? explode(",", $product["assignedips"]) : [];
 		$product["domainstatus_desc"] = $domainstatus_config[$product["domainstatus"]];
 		$product["password"] = cmf_decrypt($product["password"]);
@@ -271,17 +240,13 @@ class ProductController extends \cmf\controller\HomeBaseController
 		$product["billingcycle_desc"] = $billing_cycle[$product["billingcycle"]];
 		$product["ip_num"] = count($product["assignedips"]);
 		$product["bwusage"] = round($product["bwusage"], 2);
-		$product["remark"] = html_entity_decode($product["remark"]);
+		$product["remark"] = html_entity_decode((string) $product["remark"]);
 		$returndata["product"] = $product;
 		$productid = $product["productid"];
 		$config_logic = new \app\common\logic\ConfigOptions();
 		$configuration = $config_logic->projectHostConfiguration($productid, $host_id, $currency ?? [], $product["billingcycle"], false);
 		$returndata["config_options"] = array_values($configuration["options"]);
-		$custom_field_data = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname")->where("type", "product")->where("relid", $productid)->where("adminonly", 0)->select()->toArray();
-		foreach ($custom_field_data as &$cv) {
-			$cv["value"] = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $cv["id"])->where("relid", $host_id)->value("value") ?? "";
-		}
-		$returndata["custom_field_data"] = $custom_field_data ?? [];
+		$returndata["custom_field_data"] = $details->customFields($productid, $host_id);
 		if (in_array($product["api_type"], ["zjmf_api", "resource"], true)) {
 			if ($product["api_type"] === "zjmf_api") {
 				$returndata["product"]["serverid"] = $product["zjmf_api_id"];
@@ -305,10 +270,10 @@ class ProductController extends \cmf\controller\HomeBaseController
 		if (empty($product["username"])) {
 			$returndata["product"]["username"] = ClientHostDetails::defaultUsername((int) $host_id, $os_config_option_id, $configuration["selections"]);
 		}
-		$userinfo = db("clients")->field("second_verify")->where("id", $uid)->find();
-		$returndata["second"]["second_verify"] = $userinfo["second_verify"];
+		$userinfo = ClientRequestRecord::read($uid);
+		$returndata["second"]["second_verify"] = $userinfo["second_verify"] ?? null;
 		$returndata["second"]["allow_second_verify"] = intval(configuration("second_verify_home"));
-		$returndata["second"]["second_verify_action_home"] = explode(",", configuration("second_verify_action_home"));
+		$returndata["second"]["second_verify_action_home"] = explode(",", (string) configuration("second_verify_action_home"));
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $returndata]);
 	}
 	private function getProductType($pid = 0)

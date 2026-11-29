@@ -15,9 +15,9 @@ class GetUserController extends AdminBaseController
 	public function initialize()
 	{
 		parent::initialize();
-		$sessionAdminId = session("ADMIN_ID");
-		$user = \App\Support\ThinkDbBridge::name("user")->field("id,is_sale,sale_is_use,only_mine,cat_ownerless")->where("id", $sessionAdminId)->find();
-		$this->user = $user;
+		$this->user = array_intersect_key($this->authenticatedAdmin, array_flip([
+			"id", "is_sale", "sale_is_use", "only_mine", "cat_ownerless",
+		]));
 		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
 			$client = \App\Support\ThinkDbBridge::name("clients");
 			if ($this->user["only_mine"] && $this->user["cat_ownerless"]) {
@@ -155,7 +155,7 @@ class GetUserController extends AdminBaseController
 		$str = $this->getAdminSale($uid);
 		if (!empty($str)) {
 			$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->join("currencies cu", "cu.id = c.currency")->field("i.id as invoiceid,cu.suffix")->where("i.status", "=", "Paid")->whereTime("i.paid_time", "month")->where("c.sale_id", $uid)->select()->toArray();
-			$sum = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("invoice_items in", "in.invoice_id=i.id")->join("host h", "h.id=in.rel_id")->join("clients c", "i.uid=c.id")->field("i.id,in.amount")->where("i.status", "=", "Paid")->whereTime("i.paid_time", "month")->where("c.sale_id", $uid)->sum("in.amount");
+			$sum = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("invoice_items item", "item.invoice_id=i.id")->join("host h", "h.id=item.rel_id")->join("clients c", "i.uid=c.id")->field("i.id,item.amount")->where("i.status", "=", "Paid")->whereTime("i.paid_time", "month")->where("c.sale_id", $uid)->sum("item.amount");
 			$sum = round($sum, 2);
 			if (is_array($rows) && count($rows) > 0) {
 				$invoiceid_str = implode(",", array_column($rows, "invoiceid"));

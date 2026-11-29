@@ -6,6 +6,7 @@ use App\Http\HostOperationRequest;
 use App\Services\Logic\ClientDcimOperations;
 use App\Services\Logic\ClientHostCharts;
 use App\Services\Logic\ClientHostDetails;
+use App\Services\Logic\ClientHostListRelations;
 use App\Services\Logic\ClientHostModuleDetails;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimAddOnOrders;
@@ -99,19 +100,19 @@ class HostController extends \cmf\controller\HomeBaseController
 	public function getHosts()
 	{
 		$param = $this->request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
-		$id = $param["cate_id"] ? intval($param["cate_id"]) : 0;
+		$id = intval($param["cate_id"] ?? 0);
 		$request = $this->request;
-		$request->search = $param["keywords"];
+		$request->search = $param["keywords"] ?? "";
 		$nav_list = (new \app\common\logic\Menu())->getOneNavs("client", null);
 		$nav_info = $nav_list[$id] ?? [];
 		if (!getEdition()) {
 			$nav_info["orderFuc"] = 0;
 		}
-		if (!file_exists(CMF_ROOT . "public/themes/clientarea/" . configuration("clientarea_default_themes") . "/" . $nav_info["templatePage"] . ".tpl")) {
+		if (!file_exists(CMF_ROOT . "public/themes/clientarea/" . configuration("clientarea_default_themes") . "/" . ($nav_info["templatePage"] ?? "") . ".tpl")) {
 			$nav_info["templatePage"] = "service";
 		}
 		$request->navRelid = array_filter(explode(",", $nav_info["relid"] ?? ""));
@@ -153,12 +154,10 @@ class HostController extends \cmf\controller\HomeBaseController
 		$developer_app_product_type = array_keys(config("developer_app_product_type"));
 		$where[] = ["p.type", "not in", $developer_app_product_type];
 		$type = $request->type ?? input("get.type", "list");
-		if ($template_page != "service_ssl") {
-			if ($type == "list") {
-				$where[] = ["h.domainstatus", "<>", "Cancelled"];
-			} else {
-				$where[] = ["h.domainstatus", "eq", "Active"];
-			}
+		if ($type == "list") {
+			$where[] = ["h.domainstatus", "<>", "Cancelled"];
+		} else {
+			$where[] = ["h.domainstatus", "eq", "Active"];
 		}
 		$where[] = ["h.agent_client", "=", 0];
 		$count = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->where($where)->count();
@@ -174,12 +173,13 @@ class HostController extends \cmf\controller\HomeBaseController
 		if ($orderby === "domainstatus") {
 			$data = $data->orderField("domainstatus", ["Suspended", "Active", "Pending"], $sort)->select()->toArray();
 		} else {
-			$data = $data->order($orderby, $sort)->select()->toArray();
+			$data = $data->order($orderby === "product_name" ? $orderby : "h." . $orderby, $sort)->select()->toArray();
 		}
+		$cancellations = ClientHostListRelations::cancellations($data);
 		foreach ($data as $key => $val) {
-			$host_cancel = \App\Support\ThinkDbBridge::name("cancel_requests")->field("type,reason")->where("relid", $val["id"])->find();
+			$host_cancel = $cancellations[$val["id"]] ?? null;
 			$data[$key]["host_cancel"] = $host_cancel ?? [];
-			$data[$key]["remark"] = html_entity_decode($val["remark"]);
+			$data[$key]["remark"] = html_entity_decode((string) $val["remark"]);
 		}
 		$result["data"]["total"] = $count;
 		$result["data"]["host"] = $data;
@@ -191,24 +191,24 @@ class HostController extends \cmf\controller\HomeBaseController
 	{
 		$uid = (int) $this->request->uid;
 		$hostId = ClientHostDetails::positiveId($id);
-		$host = (new ClientHostDetails())->find($this->request, $hostId, ClientHostDetails::OPENAPI_HOST);
+		$details = new ClientHostDetails();
+		$host = $details->find($this->request, $hostId, ClientHostDetails::OPENAPI_HOST);
 		if (!$host) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$id = $hostId;
 		$group = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $host["group_id"])->find();
-		$host["group_name"] = $group["groupname"];
-		$domainstatus_config = config("domainstatus");
+		$host["group_name"] = $group["groupname"] ?? null;
 		$currency = getUserCurrency($uid);
-		$billing_cycle = config("billing_cycle");
-		$host["suspend_type"] = explode("-", $host["suspendreason"])[0] ? explode("-", $host["suspendreason"])[0] : "";
-		$host["suspend_reason"] = explode("-", $host["suspendreason"])[1] ? explode("-", $host["suspendreason"])[1] : "";
+		$suspendReason = explode("-", (string) $host["suspendreason"]);
+		$host["suspend_type"] = $suspendReason[0] ?: "";
+		$host["suspend_reason"] = ($suspendReason[1] ?? "") ?: "";
 		unset($host["suspendreason"]);
 		$host["assignedips"] = !empty($host["assignedips"]) ? explode(",", $host["assignedips"]) : [];
 		$host["password"] = cmf_decrypt($host["password"]);
 		$host["ip_num"] = count($host["assignedips"]);
 		$host["bwusage"] = round($host["bwusage"], 2);
-		$host["remark"] = html_entity_decode($host["remark"]);
+		$host["remark"] = html_entity_decode((string) $host["remark"]);
 		$returndata["host"] = $host;
 		$productid = $host["product_id"];
 		$config_logic = new \app\common\logic\ConfigOptions();
@@ -224,11 +224,10 @@ class HostController extends \cmf\controller\HomeBaseController
 			unset($config_options[$k]["sub_name"]);
 		}
 		$returndata["host"]["config_option"] = array_values($config_options);
-		$custom_field_data = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname name")->where("type", "product")->where("relid", $productid)->where("adminonly", 0)->select()->toArray();
-		foreach ($custom_field_data as &$cv) {
-			$cv["value"] = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $cv["id"])->where("relid", $id)->value("value") ?? "";
-		}
-		$returndata["host"]["custom_field"] = $custom_field_data ?? [];
+		$customFields = $details->customFields($productid, $id);
+		$returndata["host"]["custom_field"] = array_map(static fn (array $field): array => [
+			"id" => $field["id"], "name" => $field["fieldname"], "value" => $field["value"],
+		], $customFields);
 		unset($returndata["host"]["dcimid"]);
 		if (empty($host["username"])) {
 			$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $productid)->where("b.option_type", 5)->value("b.id");

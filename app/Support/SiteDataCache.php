@@ -18,12 +18,24 @@ final class SiteDataCache
     private const TABLE_GROUPS = [
         'configuration' => ['configuration'],
         'hook_plugin' => ['hooks'],
-        'plugin' => ['hooks', 'menus'],
+        'plugin' => ['hooks', 'menus', 'gateways'],
         'menu_active' => ['menus'],
         'menus' => ['menus'],
         'nav' => ['menus'],
+        'currencies' => ['currencies'],
+        'friendly_links' => ['friendly_links'],
+        'ticket_status' => ['ticket_status'],
+        'client_groups' => ['client_groups'],
+        'user' => ['admin_user'],
+        'user_token' => ['admin_web_token'],
+        'role_user' => ['admin_roles'],
+        'auth_rule' => ['admin_rules'],
         'clients' => ['clients'],
+        'host' => ['host_binding_columns'],
+        'products' => ['host_binding_columns'],
     ];
+
+    private const REQUEST_ONLY = ['clients', 'admin_user', 'admin_web_token', 'admin_roles', 'host_binding_columns'];
 
     private WeakMap $requestValues;
 
@@ -37,6 +49,11 @@ final class SiteDataCache
         $connection = DB::connection();
         $group = explode(':', $key, 2)[0];
         $namespace = $this->namespace($connection);
+        if (in_array($group, self::REQUEST_ONLY, true)) {
+            return $connection->transactionLevel() > 0
+                ? $load()
+                : $this->rememberForRequest($namespace, $group, $key, $load);
+        }
         if ($connection->transactionLevel() > 0) {
             // Transactional data must neither read from nor populate shared cache.
             return $this->rememberForRequest($namespace.':transaction', $group, $key, $load);
@@ -56,17 +73,16 @@ final class SiteDataCache
     public function client(int $uid): ?array
     {
         $load = static fn () => ThinkDbBridge::name('clients')->where('id', $uid)->find();
-        $connection = DB::connection();
-        if ((int) $this->request()?->attributes->get('uid') !== $uid || $connection->transactionLevel() > 0) {
+        if ((int) $this->request()?->attributes->get('uid') !== $uid) {
             return $load();
         }
 
-        return $this->rememberForRequest($this->namespace($connection), 'clients', (string) $uid, $load);
+        return $this->remember('clients:'.$uid, $load);
     }
 
     public function clear(): void
     {
-        $this->invalidate(DB::connection(), ['configuration', 'hooks', 'menus']);
+        $this->invalidate(DB::connection(), array_unique(array_merge(...array_values(self::TABLE_GROUPS))));
     }
 
     public function onQuery(QueryExecuted $event): void
@@ -103,7 +119,7 @@ final class SiteDataCache
         $namespace = $this->namespace($connection);
         $this->forgetRequestValues($namespace, $groups);
         $this->forgetRequestValues($namespace.':transaction', $groups);
-        $sharedGroups = array_diff($groups, ['clients']);
+        $sharedGroups = array_diff($groups, self::REQUEST_ONLY);
         if ($sharedGroups === []) {
             return;
         }

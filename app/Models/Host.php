@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Logic\HostUpstreamBinding;
+use App\Support\ClientRequestRecord;
 
 class Host extends \think\Model
 {
@@ -26,7 +27,7 @@ class Host extends \think\Model
 		}
 		$data["server_password"] = aesPasswordDecode($data["server_password"]);
 		$data["password"] = cmf_decrypt($data["host_password"]);
-		$data["user_info"] = \App\Support\ThinkDbBridge::name("clients")->where("id", $data["uid"])->find();
+		$data["user_info"] = ClientRequestRecord::read((int) $data["uid"]);
 		$customfields = (new CustomfieldsModel())->getCustomValue($data["productid"], $hostid, "product");
 		$data["customfields"] = [];
 		foreach ($customfields as $k => $v) {

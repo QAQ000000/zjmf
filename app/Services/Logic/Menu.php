@@ -105,7 +105,19 @@ class Menu
 	}
 	private function activeMenuId($type): int
 	{
-		return app(SiteDataCache::class)->remember('menus:active:'.$type, static fn () => (int) ThinkDbBridge::name('menu_active')->where('type', $type)->value('menuid'));
+		$cache = app(SiteDataCache::class);
+		if (!in_array($type, array_keys($this->menuType), true)) {
+			return $cache->remember('menus:active:'.$type, static fn () => (int) ThinkDbBridge::name('menu_active')->where('type', $type)->value('menuid'));
+		}
+		$active = $cache->remember('menus:active', function (): array {
+			$ids = [];
+			$rows = ThinkDbBridge::name('menu_active')->field('type,menuid')->whereIn('type', array_keys($this->menuType))->select();
+			foreach ($rows as $row) {
+				$ids[strtolower($row['type'])] ??= (int) $row['menuid'];
+			}
+			return $ids;
+		});
+		return $active[$type] ?? 0;
 	}
 	private function activeNavigation($type): array
 	{
@@ -113,9 +125,13 @@ class Menu
 		if (!$menuId) {
 			return [];
 		}
+		return array_column($this->changeTwoArr($this->navigationDefinition($menuId), 'son', false), null, 'id');
+	}
+	private function navigationDefinition(int $menuId): array
+	{
 		$navList = app(SiteDataCache::class)->remember('menus:definition:'.$this->menu_table.':'.$menuId, fn () => (string) ThinkDbBridge::name($this->menu_table)->where('id', $menuId)->value('nav_list'));
 		$tree = $navList ? json_decode($navList, true) : null;
-		return is_array($tree) ? array_column($this->changeTwoArr($tree, 'son', false), null, 'id') : [];
+		return is_array($tree) ? $tree : [];
 	}
 	private function navigationRows(array $ids, bool $client): array
 	{
@@ -241,19 +257,15 @@ class Menu
 	public function getOneNavs($type, $id, $p_name = "relid")
 	{
 		try {
-			$menuid = \App\Support\ThinkDbBridge::name("menu_active")->where("type", $type)->value("menuid");
+			$menuid = $this->activeMenuId($type);
 			if (!$menuid) {
 				return [];
 			}
-			$model = \App\Support\ThinkDbBridge::name($this->menu_table)->find($menuid);
-			if (!$model && !$model["nav_list"]) {
-				return [];
-			}
-			$nav_list = array_column($this->changeTwoArr(json_decode($model["nav_list"], true)), null, "id");
+			$nav_list = array_column($this->changeTwoArr($this->navigationDefinition($menuid)), null, "id");
 			if ($id === null) {
 				return $nav_list;
 			}
-			if ($nav_list[$id]["muti"] && $nav_list[$id]["lang"] && $p_name == "name") {
+			if (!empty($nav_list[$id]["muti"]) && !empty($nav_list[$id]["lang"]) && $p_name == "name") {
 				$lang = get_lang("all");
 				$language = load_lang($lang);
 				$name_lang = json_decode($nav_list[$id]["lang"], true);

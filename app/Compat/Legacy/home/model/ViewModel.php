@@ -3,6 +3,7 @@
 namespace app\home\model;
 
 use App\Support\ClientRequestRecord;
+use App\Services\Logic\Currencies;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -359,20 +360,16 @@ class ViewModel extends \think\Model
 	}
 	public function currencyPriority($currencyId = "", $uid = "")
 	{
+		$currencies = app(Currencies::class);
 		if (!empty($currencyId)) {
-			$currencyId = intval($currencyId);
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currencyId)->find();
+			$currency = $currencies->findById((int) $currencyId);
 		} else {
-			$currency = ClientRequestRecord::read((int) $uid);
-			if (!empty($currency["currency"])) {
-				$currency = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currency["currency"])->find();
-			} else {
-				$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
-			}
+			$clientCurrency = ClientRequestRecord::read((int) $uid)["currency"] ?? null;
+			$currency = $clientCurrency ? $currencies->findById($clientCurrency) : $currencies->findDefault();
 		}
 		$currency = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-		}, $currency);
+		}, $currency ?? []);
 		unset($currency["format"]);
 		unset($currency["rate"]);
 		unset($currency["default"]);
@@ -442,10 +439,12 @@ class ViewModel extends \think\Model
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 			}, $product);
 		}
-		foreach ($filterproducts as $key => $v) {
+		$cart_logic = new \app\common\logic\Cart();
+		$catalogue = $cart_logic->cataloguePricing($filterproducts ?? [], $currencyid, $uid);
+		foreach ($filterproducts ?? [] as $key => $v) {
 			if (!empty($v)) {
 				$paytype = (array) json_decode($v["pay_type"]);
-				$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $v["id"])->where("currency", $currencyid)->find();
+				$pricing = $catalogue["products"][$v["id"]] ?? null;
 				if (!empty($paytype["pay_ontrial_status"])) {
 					if ($pricing["ontrial"] >= 0) {
 						$v["product_price"] = $pricing["ontrial"];
@@ -582,16 +581,15 @@ class ViewModel extends \think\Model
 					}
 				}
 				$v["product_price"] = bcadd($v["setup_fee"], $v["product_price"], 2);
-				$cart_logic = new \app\common\logic\Cart();
 				$rebate_total = 0;
-				$config_total = $cart_logic->getProductDefaultConfigPrice($v["id"], $currencyid, $v["billingcycle"], $rebate_total);
+				$config_total = $cart_logic->catalogueDefaultConfigPrice($catalogue, $v["id"], $currencyid, $v["billingcycle"], $rebate_total);
 				$rebate_total = bcadd($v["product_price"], $rebate_total, 2);
 				$v["product_price"] = bcadd($v["product_price"], $config_total, 2);
 				if ($v["api_type"] == "zjmf_api" && $v["upstream_version"] > 0 && $v["upstream_price_type"] == "percent") {
 					$v["product_price"] = bcmul($v["product_price"], $v["upstream_price_value"], 2) / 100;
 					$rebate_total = bcmul($rebate_total, $v["upstream_price_value"], 2) / 100;
 				}
-				$flag = getSaleProductUser($v["id"], $uid);
+				$flag = $catalogue["discounts"][$v["id"]] ?? false;
 				$v["sale_price"] = $v["bates"] = 0;
 				if ($flag) {
 					if ($flag["type"] == 1) {

@@ -11,6 +11,7 @@ use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\Invoices;
 use App\Support\ThinkDbBridge;
 use App\Support\ThinkQueryBuilder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @title 后台账单管理
@@ -86,6 +87,7 @@ class InvoiceController extends GetUserController
 		if (!$validate->check($data)) {
 			return jsonrule($validate->getError(), 400);
 		}
+		$where = [];
 		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
 			$where[] = ["i.uid", "in", $this->str];
 		}
@@ -154,11 +156,9 @@ class InvoiceController extends GetUserController
 				$query->where("c.sale_id", $type);
 			}
 			if (!empty($params["lineitem_desc"])) {
-				$invoice_id = \App\Support\ThinkDbBridge::name("invoice_items")->whereLike("description", "%" . $params["lineitem_desc"] . "%")->column("invoice_id");
-				if (empty($invoice_id)) {
-					$invoice_id = [0];
-				}
-				$query->where("i.id", "in", $invoice_id);
+				$matchingItems = DB::table("invoice_items")->where("description", "like", "%" . $params["lineitem_desc"] . "%")
+					->select("invoice_id");
+				$query->getBuilder()->whereIn(DB::raw("`i`.`id`"), $matchingItems);
 			}
 			if (isset($params["invoice_id"]) && $params["invoice_id"] !== "") {
 				$query->where("i.id", "like", "%" . $params["invoice_id"] . "%");
@@ -169,19 +169,18 @@ class InvoiceController extends GetUserController
 		foreach ($rows as $key => $value) {
 			$sums1 = bcadd($value["sub"], $sums1, 2);
 		}
-		$sums2 = $this->getInvoiceTotalprice($fun, $where);
-		$pages = ["total" => $this->getInvoiceCount($fun, $where)];
+		$totals = $this->getInvoiceTotals($fun, $where);
+		$sums2 = $totals["price"] === null ? 0 : bcadd((string) $totals["price"], "0", 2);
+		$pages = ["total" => (int) $totals["row_count"]];
 		session_write_close();
 		return jsonrule(["data" => $rows, "page" => $pages, "status" => 200, "price" => $sums1, "totalprice" => $sums2, "msg" => lang("SUCCESS MESSAGE")]);
 	}
-	private function getInvoiceTotalprice($fun, $where)
+	private function getInvoiceTotals($fun, $where)
 	{
-		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->field("i.subtotal")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->where("i.type", "neq", "upgrade")->group("i.id")->where($fun)->where($where)->select()->toArray();
-		$sums2 = 0;
-		foreach ($rows as $key => $value) {
-			$sums2 = bcadd($value["subtotal"], $sums2, 2);
-		}
-		return $sums2;
+		return ThinkDbBridge::name("invoices")->alias("i")->leftJoin("clients c", "c.id=i.uid")
+			->where($fun)->where($where)
+			->fieldRaw("COUNT(*) AS row_count, SUM(CASE WHEN i.type <> ? THEN i.subtotal END) AS price", ["upgrade"])
+			->find();
 	}
 	private function getInvoice($fun, $where, $page, $limit, $order, $sort)
 	{
@@ -231,11 +230,6 @@ class InvoiceController extends GetUserController
 			return $sale[$value];
 		})->where($where)->where($fun)->page($page)->limit($limit)->order($order ?? "i.id", $sort)->select()->toArray();
 		return $rows;
-	}
-	private function getInvoiceCount($fun, $where)
-	{
-		$count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->group("i.id")->where($fun)->where($where)->count();
-		return $count;
 	}
 	/**
 	 * @title 标记为已支付

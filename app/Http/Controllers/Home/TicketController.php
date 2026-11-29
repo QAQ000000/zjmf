@@ -777,7 +777,8 @@ class TicketController extends CommonController
 		$order = "`status`=4,`status`=1 DESC,`last_reply_time` DESC";
 		$data = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->field("a.*,b.name department_name,p.name product_name")->leftJoin("ticket_department b", "a.dptid=b.id")->leftJoin("host h", "a.host_id = h.id")->leftJoin("products p", "h.productid = p.id")->where("a.merged_ticket_id", 0)->where("b.hidden", 0)->where("a.uid", $uid)->orderRaw($order)->page($page)->limit($limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->leftJoin("ticket_department b", "a.dptid=b.id")->where("a.merged_ticket_id", 0)->where("b.hidden", 0)->where("a.uid", $uid)->group("a.id")->count();
-		$status = \App\Support\ThinkDbBridge::name("ticket_status")->select()->toArray();
+		$status = app(\App\Support\SiteDataCache::class)->remember("ticket_status", static fn () =>
+			\App\Support\ThinkDbBridge::name("ticket_status")->select()->toArray());
 		$tmp = array_column($status, null, "id");
 		foreach ($data as $k => &$v) {
 			unset($v["token"]);

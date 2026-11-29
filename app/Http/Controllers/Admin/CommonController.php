@@ -54,7 +54,7 @@ class CommonController extends AdminBaseController
 		$data["domain"] = configuration("domain");
 		$data["system_url"] = configuration("system_url");
 		$data["gateway"] = gateway_list1();
-		$data["admin"] = \App\Support\ThinkDbBridge::name("user")->where("id", cmf_get_current_admin_id())->value("user_login");
+		$data["admin"] = $this->authenticatedAdmin["user_login"] ?? null;
 		$data["system_language"] = configuration("language");
 		$data["system_title"] = configuration("title");
 		$tmp = config();

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Logic\InvoiceCombination;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @title 消费记录
@@ -476,20 +477,21 @@ class UserInvoiceController extends CommonController
 		}
 		$data = [];
 		$client_currency = getUserCurrency($uid);
-		$fun = function (\think\db\Query $query) use($uid, $status) {
-			$invoice_type = config("invoice_type_all");
-			$query->where("b.delete_time", 0)->where("b.is_delete", 0)->where("b.status", "<>", "Cancelled")->where("b.uid", $uid);
-			if (!empty($status)) {
-				$query->where("b.status", $status);
-			}
-		};
-		$total = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->leftJoin("invoices b", "b.id=a.invoice_id")->where($fun)->group("a.invoice_id")->count();
+		$query = \App\Support\ThinkDbBridge::name("invoices")->alias("b")
+			->where("b.delete_time", 0)->where("b.is_delete", 0)
+			->where("b.status", "<>", "Cancelled")->where("b.uid", $uid);
+		if (!empty($status)) {
+			$query->where("b.status", $status);
+		}
+		$query->getBuilder()->whereExists(DB::table("invoice_items")->selectRaw("1")
+			->whereColumn("invoice_items.invoice_id", DB::raw("b.id")));
+		$total = $query->count();
 		$invoice_payment_status = config("invoice_payment_status");
 		$gateways = gateway_list();
 		$invoice_type = config("invoice_type_all");
-		$invoices = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("b.id,b.invoice_num,b.subtotal,b.type,b.paid_time,b.due_time,b.status,b.use_credit_limit,b.subtotal as sub,
-            b.payment,b.create_time as status_zh,b.payment as payment_zh,b.delete_time as type_zh,b.credit")->leftJoin("invoices b", "b.id=a.invoice_id")->where($fun)->withAttr("status_zh", function ($value, $data) use($invoice_payment_status) {
-			return $invoice_payment_status[$data["status"]] ?: "";
+		$invoices = $query->field("b.id,b.invoice_num,b.subtotal,b.type,b.paid_time,b.due_time,b.status,b.use_credit_limit,b.subtotal as sub,
+            b.payment,b.create_time as status_zh,b.payment as payment_zh,b.delete_time as type_zh,b.credit")->withAttr("status_zh", function ($value, $data) use($invoice_payment_status) {
+			return $invoice_payment_status[$data["status"]] ?? "";
 		})->withAttr("payment_zh", function ($value, $data) use($gateways) {
 			if ($data["status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
@@ -522,8 +524,8 @@ class UserInvoiceController extends CommonController
 			}
 			return "";
 		})->withAttr("type_zh", function ($value, $data) use($invoice_type) {
-			return $invoice_type[$data["type"]] ?: "";
-		})->order("b." . $order, $sort)->order("paid_time", "desc")->order("id", "desc")->group("a.invoice_id")->limit($limit)->page($page)->select()->toArray();
+			return $invoice_type[$data["type"]] ?? "";
+		})->order("b." . $order, $sort)->order("b.paid_time", "desc")->order("b.id", "desc")->limit($limit)->page($page)->select()->toArray();
 		$data["currency"] = $client_currency;
 		$data["total"] = $total;
 		$data["invoices"] = $invoices;

@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use Illuminate\Support\Facades\DB;
 use think\View;
 
 class Contract
@@ -14,11 +15,17 @@ class Contract
 		$tpls = \App\Support\ThinkDbBridge::name("contract")->where("status", 1)->select()->toArray();
 		$tpl_filter = [];
 		if (!empty($pid) && !empty($tpls)) {
+			$signed = DB::table("contract_pdf")->whereIn("contract_id", array_column($tpls, "id"))
+				->whereIn("status", [1, 3, 4])
+				->where(fn ($query) => $query->where("host_id", $hid)->orWhere("uid", $uid))
+				->groupBy("contract_id")->selectRaw(
+					"contract_id, MAX(CASE WHEN host_id = ? THEN 1 ELSE 0 END) AS for_host,
+					MAX(CASE WHEN uid = ? THEN 1 ELSE 0 END) AS for_client", [$hid, $uid]
+				)->get()->keyBy("contract_id");
 			foreach ($tpls as $tpl) {
-				$count = \App\Support\ThinkDbBridge::name("contract_pdf")->where("contract_id", $tpl["id"])->where("host_id", $hid)->whereIn("status", [1, 3, 4])->count();
-				$count1 = \App\Support\ThinkDbBridge::name("contract_pdf")->where("contract_id", $tpl["id"])->where("uid", $uid)->whereIn("status", [1, 3, 4])->count();
+				$contract = $signed->get($tpl["id"]);
 				$pids = explode(",", $tpl["product_id"]);
-				if (empty($count) && in_array($pid, $pids) || empty($count1) && $tpl["base"]) {
+				if (empty($contract->for_host) && in_array($pid, $pids) || empty($contract->for_client) && $tpl["base"]) {
 					$tpl_filter[] = $tpl;
 				}
 			}
@@ -36,10 +43,14 @@ class Contract
 	public function getUnsignedBaseContract($user_id)
 	{
 		$contracts = \App\Support\ThinkDbBridge::name("contract")->where("status", 1)->where("base", 1)->select()->toArray();
+		if (!$contracts) {
+			return [];
+		}
+		$signed = DB::table("contract_pdf")->where("uid", $user_id)->whereIn("contract_id", array_column($contracts, "id"))
+			->whereIn("status", [1, 3, 4])->distinct()->pluck("contract_id")->flip();
 		$contracts_filter = [];
 		foreach ($contracts as $contract) {
-			$count = \App\Support\ThinkDbBridge::name("contract_pdf")->where("uid", $user_id)->where("contract_id", $contract["id"])->whereIn("status", [1, 3, 4])->count();
-			if ($count == 0) {
+			if (!$signed->has($contract["id"])) {
 				$contracts_filter[] = $contract;
 			}
 		}

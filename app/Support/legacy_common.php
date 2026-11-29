@@ -2141,19 +2141,23 @@ function getClientsList()
 function getProductList($type = 0, $id = 0)
 {
 	$groups = get_product_groups();
-	$params["type"] = $type;
-	$params["id"] = $id;
-	$fun = function (\think\db\Query $query) use($params) {
-		if (isset($params["type"])) {
-			$id = $params["id"];
-			$query->where("id", "<>", $id);
-		}
-	};
+	if (!$groups) {
+		return $groups;
+	}
+	$query = db("products")->field("id,name,type,api_type,gid")->whereIn("gid", array_column($groups, "id"))
+		->where("retired", 0)->order("order", "asc");
+	if (isset($type)) {
+		$query->where("id", "<>", $id);
+	}
+	$productsByGroup = [];
+	foreach ($query->select() as $product) {
+		$gid = $product["gid"];
+		unset($product["gid"]);
+		$product["type"] = config("product_type")[$product["type"]];
+		$productsByGroup[$gid][] = $product;
+	}
 	foreach ($groups as $k => $v) {
-		$groupid = $v["id"];
-		$groups[$k]["product"] = db("products")->field("id,name,type,api_type")->withAttr("type", function ($value) {
-			return config("product_type")[$value];
-		})->where($fun)->where("gid", $groupid)->where("retired", 0)->order("order", "asc")->select()->toArray();
+		$groups[$k]["product"] = $productsByGroup[$v["id"]] ?? [];
 	}
 	return $groups;
 }
@@ -2570,10 +2574,10 @@ function jsonrule($data = [], $code = 200, $header = [], $options = [])
 		return $data;
 	}
 	$sessionAdminId = session("ADMIN_ID");
-	$user = \App\Support\ThinkDbBridge::name("user")->field("is_sale,sale_is_use,only_mine,all_sale")->where("id", $sessionAdminId)->find();
+	$user = \App\Support\AdminRequestRecord::read((int) $sessionAdminId);
 	$data["identify"] = sub_strs(request()->url());
 	$data["action"] = request()->action();
-	$data["is_sale"] = $user["is_sale"];
+	$data["is_sale"] = $user["is_sale"] ?? null;
 	$data["per_page_limit"] = configuration("per_page_limit") ?? 50;
 	return \think\Response::create($data, "json", $code, $header, $options);
 }
@@ -2659,13 +2663,14 @@ function get_dcim_traffic_usage_table($hostid, $uid, $bill_type, $bwusage, $bwli
 function getGateway($uid)
 {
 	$client_gateway = \App\Support\ClientRequestRecord::read((int) $uid)["defaultgateway"] ?? null;
-	foreach (gateway_list() as $v) {
+	$gateways = gateway_list1();
+	foreach ($gateways as $v) {
 		if ($client_gateway == $v["id"]) {
 			$client_gateway = $v["name"];
 		}
 	}
 	if (empty($client_gateway)) {
-		$client_gateway = gateway_list()[0]["name"];
+		$client_gateway = $gateways[0]["name"] ?? null;
 	}
 	return $client_gateway;
 }
@@ -3873,9 +3878,9 @@ function createLinkstrings($para)
 function checkLoginToken()
 {
 	$admin_id = session("ADMIN_ID");
-	$exist = \App\Support\ThinkDbBridge::name("user_token")->where("user_id", $admin_id)->where("device_type", "web")->find();
-	if (!empty($exist) && isset($exist["token"])) {
-		if ($exist["token"] != session("token")) {
+	$token = \App\Support\AdminRequestRecord::webToken((int) $admin_id);
+	if ($token !== null) {
+		if ($token != session("token")) {
 			session("AUTH_IDS_" . session("ADMIN_ID"), null);
 			session("AUTH_ROLE_IDS_" . session("ADMIN_ID"), null);
 			session()->forget("ADMIN_ID");

@@ -13,18 +13,34 @@ class InvoiceBalance
 
     public function netReceipts(int $invoiceId): string
     {
-        $amount = '0.00';
-        foreach (DB::table('accounts')->where('invoice_id', $invoiceId)->where('delete_time', 0)
-            ->get(['amount_in', 'amount_out']) as $receipt) {
-            $amount = bcadd($amount, bcsub((string) $receipt->amount_in, (string) $receipt->amount_out, 2), 2);
+        return $this->netReceiptsByInvoice([$invoiceId])[$invoiceId] ?? '0.00';
+    }
+
+    /** @return array<int, string> */
+    public function netReceiptsByInvoice(array $invoiceIds): array
+    {
+        if ($invoiceIds === []) {
+            return [];
         }
 
-        return $amount;
+        $amounts = [];
+        foreach (DB::table('accounts')->whereIn('invoice_id', $invoiceIds)->where('delete_time', 0)
+            ->select('invoice_id', 'amount_in', 'amount_out')->cursor() as $receipt) {
+            $net = bcsub((string) $receipt->amount_in, (string) $receipt->amount_out, 2);
+            $amounts[$receipt->invoice_id] = bcadd($amounts[$receipt->invoice_id] ?? '0.00', $net, 2);
+        }
+
+        return $amounts;
     }
 
     public function unpaidAmount(array $invoice): string
     {
-        $due = bcsub(bcsub((string) $invoice['subtotal'], (string) $invoice['credit'], 2), $this->netReceipts($invoice['id']), 2);
+        return $this->unpaidAmountWithReceipts($invoice, $this->netReceipts($invoice['id']));
+    }
+
+    public function unpaidAmountWithReceipts(array $invoice, string $receipts): string
+    {
+        $due = bcsub(bcsub((string) $invoice['subtotal'], (string) $invoice['credit'], 2), $receipts, 2);
 
         return bccomp($due, '0', 2) < 0 ? '0.00' : $due;
     }

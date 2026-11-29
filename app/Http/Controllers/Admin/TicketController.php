@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\SiteDataCache;
+use Illuminate\Support\Facades\DB;
+
 /**
  * @title 后台工单
  * @description 接口说明
@@ -224,18 +227,27 @@ class TicketController extends GetUserController
 		}
 		$data = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->field("a.id,a.tid,a.uid,a.admin_unread,a.title,a.name,a.status,a.create_time,a.is_deliver,a.is_receive,a.handle,t.color as statusColor,t.title as status_title,a.last_reply_time,b.user_login flag_admin,c.name department_name,d.username user_name,e.user_login handle_name")->leftJoin("user b", "a.flag=b.id")->leftJoin("ticket_department c", "a.dptid=c.id")->leftJoin("clients d", "a.uid=d.id")->leftJoin("ticket_status t", "a.status = t.id")->leftJoin("user e", "a.handle=e.id")->where($where)->page($page)->order($order, $sort)->limit($limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("ticket as a")->leftJoin("clients d", "a.uid=d.id")->where($where)->count();
+		$replyTicketIds = array_column(array_filter($data, static fn (array $ticket): bool =>
+			($ticket["status"] == 3 && $ticket["is_receive"] == 1)
+			|| ($ticket["status"] == 2 && $ticket["is_deliver"] == 1)), "id");
+		$latestReplies = [];
+		if ($replyTicketIds !== []) {
+			$latestReplyIds = DB::table("ticket_reply")->selectRaw("MAX(id)")
+				->whereIn("tid", $replyTicketIds)->groupBy("tid");
+			$latestReplies = DB::table("ticket_reply")->select("tid", "is_receive", "source")
+				->whereIn("id", $latestReplyIds)->get()->keyBy("tid")->all();
+		}
 		foreach ($data as $k => $v) {
 			$data[$k]["title"] = html_entity_decode($v["title"], ENT_QUOTES);
+			$ticket_reply = $latestReplies[$v["id"]] ?? null;
 			if ($v["status"] == 3 && $v["is_receive"] == 1) {
-				$ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $v["id"])->order("id", "desc")->find();
-				if ($ticket_reply["is_receive"] == 1 && $ticket_reply["source"] == 0) {
+				if ($ticket_reply?->is_receive == 1 && $ticket_reply->source == 0) {
 					$data[$k]["deliver_status"] = 1;
 					$data[$k]["deliver_status_title"] = "下游已回复";
 				}
 			} else {
 				if ($v["status"] == 2 && $v["is_deliver"] == 1) {
-					$ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $v["id"])->order("id", "desc")->find();
-					if ($ticket_reply["is_receive"] == 1 && $ticket_reply["source"] == 1) {
+					if ($ticket_reply?->is_receive == 1 && $ticket_reply->source == 1) {
 						$data[$k]["deliver_status"] = 2;
 						$data[$k]["deliver_status_title"] = "上游已回复";
 					}
@@ -246,7 +258,7 @@ class TicketController extends GetUserController
 			$data[$k]["flag_admin"] = $v["flag_admin"] ?: "";
 			unset($data[$k]["name"]);
 		}
-		$status = \App\Support\ThinkDbBridge::name("ticket_status")->select()->toArray();
+		$status = $this->ticketStatuses();
 		$result["status"] = 200;
 		$result["msg"] = lang("SUCCESS MESSAGE");
 		$result["data"] = ["limit" => $limit, "ticket_status" => $status, "page" => $page, "sum" => $count, "max_page" => ceil($count / $limit), "list" => $data];
@@ -291,36 +303,46 @@ class TicketController extends GetUserController
 		$limit = max($params["limit"], 10);
 		$where = $this->get_search($params, $uid);
 		$ticket_data = \App\Support\ThinkDbBridge::name("ticket")->field("t.id,t.tid,t.dptid,t.title,t.status,t.create_time,t.last_reply_time,d.name as depart_name")->alias("t")->leftJoin("ticket_department d", "d.id=t.dptid")->where($where)->page($page, $limit)->order($order, $sort)->select()->toArray();
-		$returndata = [];
 		$opened_this_month = mktime(0, 0, 0, date("m"), 0, date("Y"));
-		$returndata["opened_this_month"] = \App\Support\ThinkDbBridge::name("ticket")->where(array_merge($where, [["create_time", ">=", $opened_this_month]]))->count();
 		if (date("m") != 1) {
 			$opened_last_month = mktime(0, 0, 0, date("m") - 1, 0, date("Y"));
 		} else {
 			$opened_last_month = mktime(0, 0, 0, 12, 0, date("Y") - 1);
 		}
-		$returndata["opened_last_month"] = \App\Support\ThinkDbBridge::name("ticket")->where(array_merge($where, [["create_time", "<", $opened_this_month], ["create_time", ">=", $opened_last_month]]))->count();
 		$opened_this_year = mktime(0, 0, 0, 0, 0, date("Y"));
-		$returndata["opened_this_year"] = \App\Support\ThinkDbBridge::name("ticket")->where(array_merge($where, [["create_time", ">=", $opened_this_year]]))->count();
 		$opened_last_year = mktime(0, 0, 0, 0, 0, date("Y") - 1);
-		$returndata["opened_last_year"] = \App\Support\ThinkDbBridge::name("ticket")->where(array_merge($where, [["create_time", "<", $opened_this_year], ["create_time", ">=", $opened_last_year]]))->count();
-		$count = \App\Support\ThinkDbBridge::name("ticket")->where($where)->count();
+		$counts = \App\Support\ThinkDbBridge::name("ticket")->where($where)
+			->fieldRaw("COUNT(CASE WHEN create_time >= ? THEN 1 END) AS opened_this_month", [$opened_this_month])
+			->fieldRaw("COUNT(CASE WHEN create_time < ? AND create_time >= ? THEN 1 END) AS opened_last_month", [$opened_this_month, $opened_last_month])
+			->fieldRaw("COUNT(CASE WHEN create_time >= ? THEN 1 END) AS opened_this_year", [$opened_this_year])
+			->fieldRaw("COUNT(CASE WHEN create_time < ? AND create_time >= ? THEN 1 END) AS opened_last_year", [$opened_this_year, $opened_last_year])
+			->fieldRaw("COUNT(*) AS total")->find();
+		$count = (int) $counts["total"];
+		unset($counts["total"]);
+		$returndata = array_map("intval", $counts);
 		$returndata["meta"] = ["total" => $count, "total_page" => ceil($count / $limit), "page" => $page, "limit" => $limit];
-		$status = \App\Support\ThinkDbBridge::name("ticket_status")->select()->toArray();
-		$tmp = array_column($status, null, "id");
+		$tmp = array_column($this->ticketStatuses(), null, "id");
+		$latestReplyTimes = $ticket_data === [] ? [] : DB::table("ticket_reply")
+			->selectRaw("tid, MAX(create_time) AS last_reply")
+			->whereIn("tid", array_column($ticket_data, "id"))->groupBy("tid")->pluck("last_reply", "tid")->all();
 		foreach ($ticket_data as $key => $val) {
 			$tid = $val["id"];
 			$ticket_data[$key]["status"] = $tmp[$val["status"]];
-			$replay_data = \App\Support\ThinkDbBridge::name("ticket_reply as t")->field("create_time")->where("tid", $tid)->order("create_time", "DESC")->find();
-			if (empty($replay_data)) {
+			if (!array_key_exists($tid, $latestReplyTimes)) {
 				$ticket_data[$key]["last_replay"] = "未回复";
 			} else {
-				$ticket_data[$key]["last_replay"] = friend_date($replay_data["create_time"]);
+				$ticket_data[$key]["last_replay"] = friend_date($latestReplyTimes[$tid]);
 			}
 		}
 		$returndata["ticket_data"] = $ticket_data;
 		return jsonrule(["status" => 200, "data" => $returndata]);
 	}
+	private function ticketStatuses(): array
+	{
+		return app(SiteDataCache::class)->remember("ticket_status", static fn () =>
+			\App\Support\ThinkDbBridge::name("ticket_status")->select()->toArray());
+	}
+
 	private function get_search(array $data, int $uid): array
 	{
 		$where = [["merged_ticket_id", "=", 0], ["uid", "=", $uid]];

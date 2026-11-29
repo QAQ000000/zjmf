@@ -40,7 +40,8 @@ class HostConfigurationProjectionTest extends TestCase
         }
 
         $this->assertEquals($before, DB::table('host_config_options')->orderBy('id')->get()->all());
-        $this->assertNotEmpty($queries);
+        $this->assertLessThanOrEqual(9, count($queries));
+        $this->assertCount(1, array_filter($queries, static fn (string $query): bool => str_contains($query, $prefix.'pricing')));
         foreach ($queries as $query) {
             $this->assertStringStartsWith('select ', strtolower(ltrim($query)));
         }

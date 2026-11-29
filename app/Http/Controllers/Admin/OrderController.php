@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Services\Orders\AdminOrderLinePricing;
 use App\Services\Orders\AdminOrderWriter;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @title 后台订单管理
@@ -96,6 +97,9 @@ class OrderController extends GetUserController
 		if ($result !== true) {
 			return jsonrule($result, 400);
 		}
+		if ($order === "id") {
+			$order = "o.id";
+		}
 		$start_time = $params["start_time"] ?? 0;
 		$end_time = $params["end_time"] ?? time();
 		$fun = function (\think\db\Query $query) use($params) {
@@ -126,9 +130,9 @@ class OrderController extends GetUserController
 				$query->where("o.status", "like", "%{$status}%");
 			}
 			if (isset($params["product_name"]) && !empty($params["product_name"])) {
-				$pro_ids = \App\Support\ThinkDbBridge::name("products")->where("name", $params["product_name"])->column("id");
-				$_host_id = \App\Support\ThinkDbBridge::name("host")->whereIn("productid", $pro_ids)->column("orderid");
-				$query->whereIn("o.id", $_host_id);
+				$matchingOrders = DB::table("host as product_host")->join("products as matched_product", "matched_product.id", "=", "product_host.productid")
+					->where("matched_product.name", $params["product_name"])->select("product_host.orderid");
+				$query->getBuilder()->whereIn(DB::raw("`o`.`id`"), $matchingOrders);
 			}
 			if (isset($params["payment"]) && !empty($params["payment"])) {
 				if ($params["payment"] == "creditLimitPay") {
@@ -195,6 +199,7 @@ class OrderController extends GetUserController
 		$invoice_payment_status = config("invoice_payment_status");
 		$price_total_page = 0;
 		$rows_filter = [];
+		$hostsByOrder = $this->listHostsByOrder($rows);
 		foreach ($rows as $k => $row) {
 			$row["order_notes"] = $row["order_notes"] ?: "";
 			if (!isset($rows_filter[$row["id"]])) {
@@ -210,29 +215,11 @@ class OrderController extends GetUserController
 				} elseif ($invoice_type == "zjmf_reinstall_times") {
 					$hosts[] = ["hostid" => 0, "name" => "重装次数", "firstpaymentamount" => $row["prefix"] . $row["subtotal"] . $row["suffix"], "billingcycle" => " -"];
 				} else {
-					$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("upgrades u", "u.relid = a.id")->leftJoin("cancel_requests cr", "cr.relid = a.id")->field("a.uid,a.initiative_renew,a.id as hostid,b.id as invoice_type,b.name,a.domain,a.dedicatedip,a.billingcycle,a.firstpaymentamount,a.productid")->distinct(true)->where(function (\think\db\Query $query) use($row) {
-						$query->where("a.orderid", $row["id"]);
-						$query->whereOr("u.order_id", $row["id"]);
-					})->withAttr("billingcycle", function ($value) use($billingcycle) {
-						return $billingcycle[$value];
-					})->withAttr("firstpaymentamount", function ($value) use($row) {
-						return $row["prefix"] . $value . $row["suffix"];
-					})->withAttr("invoice_type", function ($value, $data) use($invoice_type) {
-						if ($invoice_type == "upgrade") {
-							return "upgrade";
-						} else {
-							return "";
-						}
-					})->order("a.id", "desc")->select()->toArray();
-					foreach ($hosts as $k1 => $v1) {
-						if (!empty($v1["type"])) {
-							if ($v1["type"] == "Immediate") {
-								$v1["type"] = "立即停用";
-							} else {
-								$v1["type"] = "到期时停用";
-							}
-							$hosts[$k1]["cancel_list"] = ["type" => $v1["type"], "reason" => $v1["reason"]];
-						}
+					foreach ($hostsByOrder[$row["id"]] ?? [] as $host) {
+						$host["billingcycle"] = $billingcycle[$host["billingcycle"]];
+						$host["firstpaymentamount"] = $row["prefix"] . $host["firstpaymentamount"] . $row["suffix"];
+						$host["invoice_type"] = $invoice_type == "upgrade" ? "upgrade" : "";
+						$hosts[] = $host;
 					}
 				}
 				$row["hosts"] = $hosts;
@@ -258,6 +245,30 @@ class OrderController extends GetUserController
 		$arr = ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "list" => $rows, "count" => $count, "price_total" => $price_total, "price_total_page" => $price_total_page];
 		session_write_close();
 		return jsonrule($arr);
+	}
+
+	private function listHostsByOrder(array $rows): array
+	{
+		$orderIds = array_column(array_filter($rows, static fn (array $row): bool =>
+			!empty($row["upid"]) || !in_array($row["type"], ["zjmf_flow_packet", "zjmf_reinstall_times"], true)), "id");
+		if ($orderIds === []) {
+			return [];
+		}
+
+		$relatedHosts = DB::table("host")->select("id as host_id", "orderid as order_id")->whereIn("orderid", $orderIds)
+			->union(DB::table("upgrades")->select("relid as host_id", "order_id")->whereIn("order_id", $orderIds));
+		$rows = DB::table("host as h")->joinSub($relatedHosts, "related", "related.host_id", "=", "h.id")
+			->leftJoin("products as p", "h.productid", "=", "p.id")
+			->select("related.order_id", "h.uid", "h.initiative_renew", "h.id as hostid", "p.id as invoice_type", "p.name",
+				"h.domain", "h.dedicatedip", "h.billingcycle", "h.firstpaymentamount", "h.productid")
+			->orderByDesc("h.id")->get();
+		$hosts = [];
+		foreach ($rows as $row) {
+			$host = (array) $row;
+			unset($host["order_id"]);
+			$hosts[$row->order_id][] = $host;
+		}
+		return $hosts;
 	}
 	/**
 	 * @title 订单列表
@@ -482,6 +493,9 @@ class OrderController extends GetUserController
 		if ($result !== true) {
 			return jsonrule($result, 400);
 		}
+		if ($order === "id") {
+			$order = "o.id";
+		}
 		$where = ["o.delete_time" => 0];
 		$id = isset($params["id"]) ? $params["id"] : "";
 		$username = isset($params["username"]) ? $params["username"] : "";
@@ -562,6 +576,7 @@ class OrderController extends GetUserController
 			$sums1 = bcadd($row["amount"], $sums1);
 		}
 		$sums = 0;
+		$sellerLadders = [];
 		foreach ($rows as $k => &$row) {
 			$sums = bcadd($row["am"], $sums);
 			$invoice_status = $row["status"];
@@ -599,7 +614,11 @@ class OrderController extends GetUserController
 			$refund = 0;
 			$refund1 = 0;
 			$wheres = [];
-			$ladder = $this->getLadder($row["sale_id"]);
+			$sellerId = $row["sale_id"];
+			if (!array_key_exists($sellerId, $sellerLadders)) {
+				$sellerLadders[$sellerId] = $this->getLadder($sellerId);
+			}
+			$ladder = $sellerLadders[$sellerId];
 			$rows[$k]["ladder"] = $ladder;
 			if ($invoice_status == "Paid" && ($row["use_credit_limit"] == 0 || $row["use_credit_limit"] == 1 && $row["invoice_id"] > 0)) {
 				foreach ($hosts as $val) {

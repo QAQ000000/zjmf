@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Home;
 
 use App\Support\ClientRequestRecord;
+use App\Support\SiteDataCache;
+use Illuminate\Support\Facades\DB;
 
 class ViewBaseController extends CommonController
 {
@@ -216,7 +218,8 @@ class ViewBaseController extends CommonController
 		$User = controller("User");
 		$data["Userinfo"] = request()->uid ? $User->index(new \think\Request(request())) : [];
 		if (\request()->uid) {
-			$sale_info = \App\Support\ThinkDbBridge::name("user")->field("user_nickname")->find($data["Userinfo"]["user"]["sale_id"]);
+			$saleId = (int) ($data["Userinfo"]["user"]["sale_id"] ?? 0);
+			$sale_info = $saleId ? \App\Support\ThinkDbBridge::name("user")->field("user_nickname")->find($saleId) : null;
 			$data["Userinfo"]["sale_name"] = $sale_info["user_nickname"] ?? "无";
 		}
 		if (!empty($data["Userinfo"]["second_verify_action_home"]) && count($data["Userinfo"]["second_verify_action_home"]) > 0) {
@@ -299,7 +302,8 @@ class ViewBaseController extends CommonController
 		$menu_model = new \app\common\logic\Menu();
 		$data["www_top"] = $menu_model->getWebNav("www_top", "", $custom_language, false);
 		$data["www_bottom"] = $menu_model->getWebNav("www_bottom", "", $custom_language, false);
-		$data["f_links"] = \App\Support\ThinkDbBridge::name("friendly_links")->where("is_open", 1)->select()->toArray();
+		$data["f_links"] = app(SiteDataCache::class)->remember("friendly_links:open",
+			static fn () => \App\Support\ThinkDbBridge::name("friendly_links")->where("is_open", 1)->select()->toArray());
 		$data = array_merge($verify, $data);
 		$data = array_merge($setting, $data);
 		$_SESSION["view_tpl_data"] = $data;
@@ -399,15 +403,26 @@ class ViewBaseController extends CommonController
 		$id = $request->uid;
 		$data = \App\Support\ThinkDbBridge::name("affiliates")->alias("a")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("a.*,cu.suffix,cu.prefix")->where("uid", $id)->find();
 		$aff = ["affStatus" => $data ? 1 : 0, "affNum" => $data ? $data["visitors"] : 0];
-		$nextduedate3 = \App\Support\ThinkDbBridge::name("host")->where("domainstatus", "=", "Active")->whereBetweenTime("nextduedate", time(), time() + 259200)->where("uid", $id)->count();
-		$nextduedate7 = \App\Support\ThinkDbBridge::name("host")->where("domainstatus", "=", "Active")->whereBetweenTime("nextduedate", time(), time() + 604800)->where("uid", $id)->count();
-		$createduedate7 = \App\Support\ThinkDbBridge::name("host")->where("domainstatus", "=", "Active")->whereBetweenTime("create_time", time() - 604800, time())->where("uid", $id)->count();
-		$createduedate30 = \App\Support\ThinkDbBridge::name("host")->where("domainstatus", "=", "Active")->whereBetweenTime("create_time", time() - 2592000, time())->where("uid", $id)->count();
+		$now = time();
+		$hosts = DB::table("host")->where("uid", $id)->where("domainstatus", "Active")->selectRaw(
+			"COUNT(CASE WHEN nextduedate BETWEEN ? AND ? THEN 1 END) AS nextduedate3,
+			COUNT(CASE WHEN nextduedate BETWEEN ? AND ? THEN 1 END) AS nextduedate7,
+			COUNT(CASE WHEN create_time BETWEEN ? AND ? THEN 1 END) AS createduedate7,
+			COUNT(CASE WHEN create_time BETWEEN ? AND ? THEN 1 END) AS createduedate30",
+			[$now, $now + 259200, $now, $now + 604800, $now - 604800, $now, $now - 2592000, $now]
+		)->first();
 		$certifi_person = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $id)->column("status");
-		$_user = \App\Support\ThinkDbBridge::name("clients")->where("id", $id)->find();
-		$accounts7 = \App\Support\ThinkDbBridge::name("accounts")->field("amount_in,amount_out,fees")->whereBetweenTime("create_time", time() - 604800, time())->where("uid", $id)->sum("amount_in");
-		$accounts30 = \App\Support\ThinkDbBridge::name("accounts")->field("amount_in,amount_out,fees")->whereBetweenTime("create_time", time() - 604800, time())->where("uid", $id)->sum("amount_in");
-		$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("amount_in,amount_out,fees")->where("uid", $id)->sum("amount_in");
-		return ["aff" => $aff, "nextduedate3" => $nextduedate3, "nextduedate7" => $nextduedate7, "_user" => $_user, "user_certtfi" => $certifi_person ? $certifi_person[0] : 0, "accounts7" => number_format(round($accounts7, 2), 2), "accounts30" => number_format(round($accounts30, 2), 2), "accounts" => number_format(round($accounts, 2), 2), "createduedate7" => $createduedate7, "createduedate30" => $createduedate30];
+		$totals = DB::table("accounts")->where("uid", $id)->selectRaw(
+			"SUM(CASE WHEN create_time BETWEEN ? AND ? THEN amount_in ELSE 0 END) AS recent, SUM(amount_in) AS total",
+			[$now - 604800, $now]
+		)->first();
+		$recent = number_format(round((float) $totals->recent, 2), 2);
+		return [
+			"aff" => $aff, "nextduedate3" => (int) $hosts->nextduedate3, "nextduedate7" => (int) $hosts->nextduedate7,
+			"_user" => ClientRequestRecord::read((int) $id), "user_certtfi" => $certifi_person ? $certifi_person[0] : 0,
+			// Both legacy dashboard amounts use the same seven-day window.
+			"accounts7" => $recent, "accounts30" => $recent, "accounts" => number_format(round((float) $totals->total, 2), 2),
+			"createduedate7" => (int) $hosts->createduedate7, "createduedate30" => (int) $hosts->createduedate30,
+		];
 	}
 }

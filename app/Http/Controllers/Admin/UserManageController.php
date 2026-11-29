@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Support\AdminLogDescription;
 
 use App\Models\Customfield;
+use App\Support\SiteDataCache;
 use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @title 后台用户管理
@@ -99,7 +101,8 @@ class UserManageController extends GetUserController
 	{
 		$search1 = ["username" => "姓名", "companyname" => "公司名", "email" => "邮件", "phonenumber" => "手机号", "status" => "客户状态", "qq" => "QQ", "api_status" => "API状态", "client_groups" => "客户分组", "sale" => "销售"];
 		$api_status = ["关闭", "开启", "锁定"];
-		$clientGroups = \App\Support\ThinkDbBridge::name("client_groups")->field("id,group_name,group_colour")->select()->toArray();
+		$clientGroups = app(SiteDataCache::class)->remember("client_groups", static fn () =>
+			ThinkDbBridge::name("client_groups")->field("id,group_name,group_colour")->select()->toArray());
 		$clientGroupsFilter = [];
 		foreach ($clientGroups as $key => $clientGroup) {
 			$clientGroupsFilter[$key] = array_map(function ($v) {
@@ -125,13 +128,10 @@ class UserManageController extends GetUserController
 		$fun = function (\think\db\Query $query) use($data) {
 			if (!empty($data["username"])) {
 				$username = trim($data["username"]);
-				$certifi_uid = \App\Support\ThinkDbBridge::name("certifi_log")->where("certifi_name", "like", "%" . $username . "%")->where("status", 1)->column("uid");
-				if (empty($certifi_uid)) {
-					$certifi_uid = [0];
-				}
-				$certifiIds = array_values(array_unique(array_map("intval", $certifi_uid)));
+				$certifiIds = DB::table("certifi_log")->where("certifi_name", "like", "%{$username}%")->where("status", 1)->select("uid");
 				$query->where(function (\think\db\Query $q) use($username, $certifiIds) {
-					$q->where("cli.username", "like", "%{$username}%")->whereOr("cli.id", "in", $certifiIds);
+					$q->where("cli.username", "like", "%{$username}%");
+					$q->getBuilder()->orWhereIn(DB::raw("`cli`.`id`"), $certifiIds);
 				});
 			}
 			if (!empty($data["companyname"])) {
@@ -204,23 +204,15 @@ class UserManageController extends GetUserController
 			$list = $obj->where($fun)->order($order, $sort)->group("cli.id")->page($page)->limit($limit)->select()->toArray();
 		}
 		$listFilter = [];
-		$sale = array_column(get_sale(), "user_nickname", "id");
+		$salespeople = get_sale();
+		$sale = array_column($salespeople, "user_nickname", "id");
+		[$accounts, $hosts, $freeProducts, $balances] = $this->listClientTotals(array_column($list, "id"));
 		foreach ($list as $key => $value) {
-			$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("amount_in,amount_out")->where("uid", $value["id"])->where("delete_time", 0)->select();
-			if (!empty($accounts)) {
-				$inTotal = $outTotal = 0;
-				foreach ($accounts as $account) {
-					$inTotal += $account["amount_in"];
-					$outTotal += $account["amount_out"];
-				}
-				$value["amount_in"] = round($inTotal, 2);
-				$value["amount_out"] = round($outTotal, 2);
-			} else {
-				$value["amount_in"] = 0.0;
-				$value["amount_out"] = 0.0;
-			}
-			$host_total = \App\Support\ThinkDbBridge::name("host")->where("uid", $value["id"])->count();
-			$host_active = \App\Support\ThinkDbBridge::name("host")->where("uid", $value["id"])->where("domainstatus", "Active")->count();
+			$uid = $value["id"];
+			$value["amount_in"] = round($accounts[$uid]->amount_in ?? 0, 2);
+			$value["amount_out"] = round($accounts[$uid]->amount_out ?? 0, 2);
+			$host_total = $hosts[$uid]->total ?? 0;
+			$host_active = $hosts[$uid]->active ?? 0;
 			$value["host_total"] = $host_active . "(" . $host_total . ")";
 			$value["status"] = $value["client_status"];
 			$value["sale"] = $sale[$value["sale_id"]] ?? (object) [];
@@ -230,16 +222,38 @@ class UserManageController extends GetUserController
 			$value["wechat_id"] = empty($value["wechat_id"]) ? lang("USER_WECHAT_NO") : lang("USER_WECHAT_IS");
 			$value["track_status_zh"] = config("client_track_status")[$value["track_status"]];
 			$value["api_open_zh"] = $api_status[$value["api_open"]];
-			$free_products = \App\Support\ThinkDbBridge::name("api_user_product")->field("pid")->distinct(true)->where("uid", $value["id"])->where("ontrial|qty", ">", 0)->count();
-			$value["free_products"] = intval($free_products);
-			$value["amount_to_be_settled"] = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $value["id"])->sum("total");
-			$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $value["id"])->sum("total");
+			$value["free_products"] = (int) ($freeProducts[$uid] ?? 0);
+			$value["amount_to_be_settled"] = ($balances[$uid]->unsettled ?? 0) + 0;
+			$unpaid = $balances[$uid]->unpaid ?? 0;
 			$value["credit_limit_used"] = round($value["amount_to_be_settled"] + $unpaid, 2);
 			$listFilter[$key] = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 			}, $value);
 		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "total" => $total, "list" => $listFilter, "search" => $search ?? [], "level_search" => $level_search ?? [], "api_status" => $api_status, "seachData" => ["sale" => get_sale(), "client_groups" => $clientGroupsFilter], "allow_resource_api" => configuration("allow_resource_api") ?? 0]);
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "total" => $total, "list" => $listFilter, "search" => $search ?? [], "level_search" => $level_search ?? [], "api_status" => $api_status, "seachData" => ["sale" => $salespeople, "client_groups" => $clientGroupsFilter], "allow_resource_api" => configuration("allow_resource_api") ?? 0]);
+	}
+
+	private function listClientTotals(array $clientIds): array
+	{
+		if ($clientIds === []) {
+			return [[], [], [], []];
+		}
+
+		$accounts = DB::table("accounts")->whereIn("uid", $clientIds)->where("delete_time", 0)->groupBy("uid")
+			->selectRaw("uid, SUM(amount_in) AS amount_in, SUM(amount_out) AS amount_out")->get()->keyBy("uid")->all();
+		$hosts = DB::table("host")->whereIn("uid", $clientIds)->groupBy("uid")
+			->selectRaw("uid, COUNT(*) AS total, COUNT(CASE WHEN domainstatus = ? THEN 1 END) AS active", ["Active"])
+			->get()->keyBy("uid")->all();
+		// Count entitlement rows as the legacy count query did.
+		$freeProducts = DB::table("api_user_product")->whereIn("uid", $clientIds)
+			->where(static fn ($query) => $query->where("ontrial", ">", 0)->orWhere("qty", ">", 0))
+			->groupBy("uid")->selectRaw("uid, COUNT(*) AS total")->pluck("total", "uid")->all();
+		$balances = DB::table("invoices")->whereIn("uid", $clientIds)->where("is_delete", 0)->groupBy("uid")
+			->selectRaw("uid, SUM(CASE WHEN status = ? AND use_credit_limit = 1 AND invoice_id = 0 THEN total END) AS unsettled", ["Paid"])
+			->selectRaw("SUM(CASE WHEN type = ? AND status = ? THEN total END) AS unpaid", ["credit_limit", "Unpaid"])
+			->get()->keyBy("uid")->all();
+
+		return [$accounts, $hosts, $freeProducts, $balances];
 	}
 	/**
 	 * @title 单个客户资料详情
