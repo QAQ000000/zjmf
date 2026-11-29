@@ -95,6 +95,64 @@ class DcimCreationBindingTest extends TestCase
         $this->assertDatabaseHas('customfieldsvalues', ['relid' => 41, 'value' => 'panel-fixture']);
     }
 
+    public static function rentalPayloadOptions(): iterable
+    {
+        yield 'asymmetric bandwidth and multiple IP groups' => ['11,22', '3_2,4_5', '11', '22', [2 => '3', 5 => '4']];
+        yield 'no change' => ['NO_CHANGE', 'NO_CHANGE', 'NO_CHANGE', 'NO_CHANGE', 'NO_CHANGE'];
+    }
+
+    #[DataProvider('rentalPayloadOptions')]
+    public function test_rental_creation_sends_the_existing_provisioning_payload(
+        string $bandwidth,
+        string $ips,
+        string $inbound,
+        string $outbound,
+        array|string $ipPayload,
+    ): void {
+        $this->seedInstance('dcim', 'rent');
+        $this->replaceOption('bw', $bandwidth);
+        $this->replaceOption('ip_num', $ips);
+        DB::table('configuration')->insert(['setting' => 'system_token', 'value' => 'fixture-system-token']);
+        DB::table('dcim_servers')->where('serverid', 81)->update(['auth' => '{"enable_ip_custom":"on"}', 'ip_customid' => 9]);
+
+        $dcim = $this->partialMock(Dcim::class);
+        $dcim->shouldReceive('post')->once()->withArgs(function (string $action, array $data, int $timeout) use ($inbound, $outbound, $ipPayload): bool {
+            $this->assertEquals([
+                'hostid' => 41, 'server_group' => '3', 'os' => '19', 'user_id' => '7', 'remote_user_id' => 7,
+                'token' => 'fixture-system-token', 'ip_customid' => 9, 'ip_num' => $ipPayload,
+                'in_bw' => $inbound, 'out_bw' => $outbound, 'limit_traffic' => '300',
+            ], $data);
+
+            return $action === 'ipmiCreate' && $timeout === 180;
+        })->andReturn(['status' => 'success', 'data' => [
+            'id' => 501, 'zhuip' => '', 'ips' => '', 'username' => 'rent-user', 'password' => 'fixture',
+            'limit_traffic' => 307200, 'decimal' => 1024,
+        ]]);
+
+        $this->assertSame(200, $dcim->createAccount(41)['status']);
+        $this->assertDatabaseHas('host', ['id' => 41, 'dcimid' => 501, 'dedicatedip' => '', 'assignedips' => '', 'bwlimit' => 300]);
+    }
+
+    public function test_bms_creation_keeps_defaults_and_optional_payload_fields(): void
+    {
+        $this->seedInstance('dcim', 'bms');
+        $this->replaceOption('system_disk_size', '0');
+        $this->replaceOption('data_disk_size', '23');
+        $this->replaceOption('ceph_id', '9');
+
+        $dcim = $this->partialMock(Dcim::class);
+        $dcim->shouldReceive('bmsCurl')->once()->ordered()->with('/bms/source', [
+            'name' => 'test-instance', 'type' => 2, 'size' => 50, 'name3' => 'owner@example.invalid',
+            'group_id' => 3, 'lc_id' => 1, 'os_id' => 19, 'password' => 'synthetic-instance-credential',
+            'ip_num' => 2, 'ip_group_id' => '2', 'data_size' => 23, 'ceph_id' => 9, 'backup_num' => 2, 'snap_num' => 2,
+        ])->andReturn(['code' => 200, 'data' => 501]);
+        $dcim->shouldReceive('bmsCurl')->once()->ordered()->with('/bms/source/501', [], 'GET', 20)
+            ->andReturn(['code' => 200, 'data' => ['name' => 'ready', 'username' => 'root', 'password' => 'fixture', 'float_ip' => []]]);
+
+        $this->assertSame(200, $dcim->createAccount(41)['status']);
+        $this->assertDatabaseHas('host', ['id' => 41, 'dcimid' => 501, 'dedicatedip' => '', 'assignedips' => '']);
+    }
+
     public function test_bms_allocation_arriving_after_admin_server_change_does_not_touch_the_new_binding(): void
     {
         $this->seedInstance('dcim', 'bms');
@@ -242,6 +300,12 @@ class DcimCreationBindingTest extends TestCase
     private function asAdmin(): self
     {
         return $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
+    }
+
+    private function replaceOption(string $name, string $value): void
+    {
+        $optionId = DB::table('product_config_options')->where('option_name', $name)->value('id');
+        DB::table('product_config_options_sub')->where('config_id', $optionId)->update(['option_name' => $value]);
     }
 
     private function serverChangePayload(): array

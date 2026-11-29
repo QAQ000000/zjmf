@@ -80,6 +80,102 @@ class DcimCloudUpgradeBoundaryTest extends TestCase
         ], $cloud->sequence());
     }
 
+    public function test_upgrade_preserves_network_and_configuration_payloads_with_missing_old_options(): void
+    {
+        $this->option('memory', '6,GB');
+        $this->option('bw', '30');
+        $this->option('in_bw', '13');
+        $this->option('flow_limit', '1024');
+        $this->option('ip_num', '2');
+        $this->option('ipv6_num', '3');
+        $detail = array_replace($this->detail(), ['ip' => [], 'ipv6' => []]);
+        $cloud = ScriptedDcimCloudUpgrade::responding(static function (string $method) use ($detail): array {
+            return $method === 'GET' ? ['status' => 'success', 'data' => $detail] : ['status' => 'success'];
+        });
+
+        $this->assertSame('success', $cloud->upgrade(21, [])['status']);
+        $configuration = ['memory' => 6144, 'in_bw' => 13, 'out_bw' => 30, 'traffic_quota' => '1024'];
+        $this->assertSame([
+            ['GET', '/clouds/51', []],
+            ['PUT', '/clouds/51', $configuration],
+            ['PUT', '/clouds/51/bw', $configuration],
+            ['PUT', '/clouds/51/ip', ['num' => '2', 'ip_group' => null]],
+            ['PUT', '/clouds/51/ipv6', ['num' => '3']],
+            ['GET', '/clouds/51', []],
+        ], array_map(static fn (array $call): array => [$call['method'], $call['path'], $call['data']], $cloud->calls));
+        $this->assertDatabaseHas('host', ['id' => 21, 'dedicatedip' => '192.0.2.20', 'assignedips' => '']);
+    }
+
+    public static function cloudDiskOptions(): iterable
+    {
+        yield 'selected size and storage' => [1, '48,9', 0, 48, 9];
+        yield 'stepped size and storage' => [13, '52,11', 0, 52, 11];
+        yield 'quantity size with selected storage' => [14, '17', 63, 63, 17];
+        yield 'existing system disk storage' => [1, '66', 0, 66, 3];
+    }
+
+    #[DataProvider('cloudDiskOptions')]
+    public function test_add_disk_payload_uses_the_selected_size_and_storage(int $type, string $value, int $quantity, int $size, int $store): void
+    {
+        $this->option('data_disk_size', $value, $type, $quantity);
+        $detail = $this->detail();
+        $cloud = ScriptedDcimCloudUpgrade::responding(static function (string $method) use ($detail): array {
+            return $method === 'GET' ? ['status' => 'success', 'data' => $detail] : ['status' => 'success', 'data' => ['diskid' => 88]];
+        });
+
+        $this->assertSame('success', $cloud->upgrade(21, [])['status']);
+        $this->assertSame([['GET', '/clouds/51'], ['POST', '/clouds/51/disks'], ['GET', '/clouds/51']], $cloud->sequence());
+        $this->assertSame(['size' => $size, 'store' => $store, 'driver' => 'virtio'], $cloud->calls[1]['data']);
+    }
+
+    public function test_unselected_disk_storage_is_read_before_submitting_the_disk_request(): void
+    {
+        $this->option('data_disk_size', '48');
+        $detail = array_replace($this->detail(), ['disk' => []]);
+        $cloud = ScriptedDcimCloudUpgrade::responding(static function (string $method, string $path) use ($detail): array {
+            return match ([$method, $path]) {
+                ['GET', '/clouds/51'] => ['status' => 'success', 'data' => $detail],
+                ['GET', '/clouds/51/stores'] => ['status' => 'success', 'data' => [['id' => '12']]],
+                ['POST', '/clouds/51/disks'] => ['status' => 'success', 'data' => ['diskid' => 88]],
+            };
+        });
+
+        $this->assertSame('success', $cloud->upgrade(21, [])['status']);
+        $this->assertSame([
+            ['GET', '/clouds/51'], ['GET', '/clouds/51/stores'], ['POST', '/clouds/51/disks'], ['GET', '/clouds/51'],
+        ], $cloud->sequence());
+        $this->assertSame(['size' => 48, 'store' => 12, 'driver' => 'virtio'], $cloud->calls[2]['data']);
+    }
+
+    public function test_retry_after_rejected_power_restore_does_not_repeat_accepted_configuration(): void
+    {
+        $this->option('cpu', '4');
+        $detail = array_replace($this->detail(), ['status' => 'paused']);
+        $canStart = false;
+        $cloud = ScriptedDcimCloudUpgrade::responding(static function (string $method, string $path) use ($detail, &$canStart): array {
+            return match ([$method, $path]) {
+                ['GET', '/clouds/51'] => ['status' => 'success', 'data' => $detail],
+                ['GET', '/clouds/51/status'] => ['status' => 'success', 'data' => ['status' => 'off']],
+                ['POST', '/clouds/51/hardoff'], ['PUT', '/clouds/51'] => ['status' => 'success'],
+                ['POST', '/clouds/51/on'] => $canStart ? ['status' => 'success'] : ['status' => 'error', 'msg' => 'Start rejected'],
+            };
+        });
+        $progress = DcimUpgradeProgress::forHost(21);
+
+        $this->assertSame('rejected', $cloud->upgrade(21, [], $progress)['upgrade_state']);
+        $this->assertSame([
+            ['GET', '/clouds/51'], ['POST', '/clouds/51/hardoff'], ['GET', '/clouds/51/status'],
+            ['PUT', '/clouds/51'], ['POST', '/clouds/51/on'],
+        ], $cloud->sequence());
+        $this->assertDatabaseHas('host', ['id' => 21, 'dedicatedip' => '192.0.2.10']);
+
+        $canStart = true;
+        $cloud->calls = [];
+        $this->assertSame('success', $cloud->upgrade(21, [], $progress)['status']);
+        $this->assertSame([['POST', '/clouds/51/on'], ['GET', '/clouds/51']], $cloud->sequence());
+        $this->assertDatabaseHas('host', ['id' => 21, 'dedicatedip' => '192.0.2.20']);
+    }
+
     public function test_stopping_without_an_off_observation_returns_for_reconciliation_within_poll_budget(): void
     {
         Sleep::fake();
@@ -205,11 +301,11 @@ class DcimCloudUpgradeBoundaryTest extends TestCase
         $this->assertSame([['GET', '/clouds/51'], ['PUT', '/clouds/51']], $cloud->sequence());
     }
 
-    private function option(string $name, string $value): void
+    private function option(string $name, string $value, int $type = 1, int $quantity = 0): void
     {
-        $id = DB::table('product_config_options')->insertGetId(['option_name' => $name.'|fixture', 'option_type' => 1, 'upgrade' => 1]);
+        $id = DB::table('product_config_options')->insertGetId(['option_name' => $name.'|fixture', 'option_type' => $type, 'upgrade' => 1]);
         $option = DB::table('product_config_options_sub')->insertGetId(['config_id' => $id, 'option_name' => $value.'|fixture']);
-        DB::table('host_config_options')->insert(['relid' => 21, 'configid' => $id, 'optionid' => $option]);
+        DB::table('host_config_options')->insert(['relid' => 21, 'configid' => $id, 'optionid' => $option, 'qty' => $quantity]);
     }
 
     private function detail(): array

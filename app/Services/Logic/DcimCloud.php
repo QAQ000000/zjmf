@@ -1913,7 +1913,7 @@ class DcimCloud
 			$extra = is_numeric($detail["tmp_traffic"] ?? null) ? (float) $detail["tmp_traffic"] : 0;
 			$update = [
 				"dedicatedip" => $detail["mainip"] ?? "",
-				"assignedips" => $this->cloudAddresses($detail),
+				"assignedips" => DcimCloudConfiguration::addresses($detail),
 				"username" => $detail["osuser"],
 				"password" => cmf_encrypt($detail["rootpassword"]),
 				"bwlimit" => $limit == 0 ? 0 : $limit + $extra,
@@ -2259,29 +2259,7 @@ class DcimCloud
 				throw DcimUpgradeException::rejected("接口错误");
 			}
 			$path = "/clouds/" . $params["dcimid"];
-			if (!$progress->mutationsComplete()) {
-				$plan = $progress->remembered("cloud_plan");
-				$resuming = $plan !== null;
-				if (!$resuming) {
-					if (empty($params["configoptions_upgrade"])) {
-						throw DcimUpgradeException::rejected("没有可配置升级项");
-					}
-					$detail = $this->readUpgradeCloud($progress, $path);
-					$plan = $this->cloudUpgradePlan($id, $path, $params, $old["configoptions"] ?? [], $detail, $progress);
-					$progress->remember("cloud_plan", $plan);
-				}
-				if (!$progress->remembered("cloud_config_complete", false)) {
-					if ($plan["power"] !== null) {
-						$this->confirmCloudOff($progress, $path, $plan["power"], $resuming);
-					}
-					$this->applyCloudUpgradePlan($progress, $path, $plan["steps"]);
-					$progress->remember("cloud_config_complete", true);
-				}
-				if ($progress->accepted("cloud_power_off") && in_array($plan["power"], ["on", "wait_reboot", "paused"], true)) {
-					$this->writeUpgradeCloud($progress, "power_on", $path . "/on", [], "POST");
-				}
-				$progress->markMutationsComplete();
-			}
+			$this->runCloudUpgradeMutations($id, $path, $params, $old, $progress);
 
 			$detail = $this->readUpgradeCloud($progress, $path);
 			$this->syncCloudUpgrade($id, $params, $detail, $progress);
@@ -2297,174 +2275,57 @@ class DcimCloud
 		return ["status" => "success"];
 	}
 
-	private function cloudUpgradePlan(int $id, string $path, array $params, array $old, array $detail, DcimUpgradeProgress $progress): array
+	private function runCloudUpgradeMutations(int $id, string $path, array $params, mixed $old, DcimUpgradeProgress $progress): void
 	{
-		$config = $params["configoptions"];
-		$changed = $params["configoptions_upgrade"];
-		$steps = [];
-		$configuration = [];
-		$requiresOff = false;
-		if (isset($changed["cpu"]) && $changed["cpu"] != ($detail["cpu"] ?? null)) {
-			$requiresOff = true;
-			$configuration["cpu"] = $config["cpu"];
-		}
-		if (isset($changed["memory"])) {
-			$memory = $this->cloudUpgradeMemory($id, $config["memory"]);
-			if ($memory / 1024 != ($detail["memory"] ?? null) || $changed["memory"] != ($old["memory"] ?? null)) {
-				$requiresOff = true;
-				$configuration["memory"] = $memory;
-			}
-		}
-		$bandwidth = [];
-		if (isset($changed["bw"])) {
-			$bandwidth = ["in_bw" => (int) ($config["in_bw"] ?? $config["bw"]), "out_bw" => (int) $config["bw"]];
-		}
-		if (isset($changed["in_bw"])) {
-			$bandwidth["in_bw"] = (int) $config["in_bw"];
-		}
-		$configuration += $bandwidth;
-		foreach (["flow_limit" => "traffic_quota", "backup_num" => "backup_num", "snap_num" => "snap_num"] as $option => $field) {
-			if (isset($changed[$option])) {
-				$configuration[$field] = $config[$option];
-			}
-		}
-		if ($configuration) {
-			$steps["configuration"] = [$path, $configuration, "PUT"];
-		}
-		if ($bandwidth) {
-			$steps["bandwidth"] = [$path . "/bw", $configuration, "PUT"];
+		if ($progress->mutationsComplete()) {
+			return;
 		}
 
-		if (isset($changed["ip_num"]) && ($changed["ip_num"] != ($old["ip_num"] ?? null) || $changed["ip_num"] != ($detail["ip_num"] ?? null))) {
-			if (!is_string($detail["network_type"] ?? null) || $detail["network_type"] === "") {
-				throw DcimUpgradeException::rejected("无法确认云主机网络类型");
+		$plan = $progress->remembered("cloud_plan");
+		$resuming = $plan !== null;
+		if (!$resuming) {
+			$plan = $this->prepareCloudUpgradePlan($id, $path, $params, $old["configoptions"] ?? [], $progress);
+			$progress->remember("cloud_plan", $plan);
+		}
+		if (!$progress->remembered("cloud_config_complete", false)) {
+			if ($plan["power"] !== null) {
+				$this->confirmCloudOff($progress, $path, $plan["power"], $resuming);
 			}
-			$requiresOff = $requiresOff || $detail["network_type"] === "normal";
-			$steps["ipv4"] = [$path . "/ip", ["num" => $config["ip_num"], "ip_group" => $config["ip_group"] ?? null], "PUT"];
+			$this->applyCloudUpgradePlan($progress, $path, $plan["steps"]);
+			$progress->remember("cloud_config_complete", true);
 		}
 
-		$diskSizeChanged = isset($changed["data_disk_size"]) && $changed["data_disk_size"] != ($old["data_disk_size"] ?? null);
-		$ioChanges = [];
-		foreach (["system", "data"] as $type) {
-			$field = $type . "_disk_io_limit";
-			if (isset($changed[$field]) && $changed[$field] != ($old[$field] ?? null) && !empty($config[$field])) {
-				$ioChanges[$type] = $this->cloudUpgradeDiskIo($config[$field]);
-				$requiresOff = true;
-			}
-		}
-		$disks = $diskSizeChanged || $ioChanges ? $this->cloudUpgradeDisks($detail) : [];
-		$dataDisks = array_values(array_filter($disks, static fn (array $disk): bool => $disk["type"] === "data"));
-		$addingDisk = false;
-		if ($diskSizeChanged) {
-			$size = (int) explode(",", (string) $changed["data_disk_size"], 2)[0];
-			if ($size <= 0) {
-				throw DcimUpgradeException::rejected("数据盘容量无效");
-			}
-			if ($dataDisks) {
-				$requiresOff = true;
-				$steps["resize_disk"] = ["/disks/" . $dataDisks[0]["id"], ["size" => $size], "PUT"];
-			} else {
-				$storeId = $this->cloudUpgradeStore($id, $path, $disks, $progress);
-				$steps["create_disk"] = [$path . "/disks", ["size" => $size, "store" => $storeId, "driver" => "virtio"], "POST"];
-				$addingDisk = true;
-			}
-		}
-		if (isset($changed["ipv6_num"]) && ($changed["ipv6_num"] != ($old["ipv6_num"] ?? null) || $changed["ipv6_num"] != ($detail["ipv6_num"] ?? null))) {
-			$requiresOff = true;
-			$steps["ipv6"] = [$path . "/ipv6", ["num" => $config["ipv6_num"]], "PUT"];
-		}
-		foreach ($ioChanges as $type => $limits) {
-			$matching = array_filter($disks, static fn (array $disk): bool => $disk["type"] === $type);
-			foreach ($matching as $disk) {
-				$steps["disk_io_" . $disk["id"]] = ["/disks/" . $disk["id"], $limits, "PUT"];
-				if ($type === "system") {
-					break;
-				}
-			}
-			if ($type === "data" && $addingDisk) {
-				$steps["new_disk_io"] = [null, $limits, "PUT"];
-			} elseif (!$matching) {
-				throw DcimUpgradeException::rejected("未找到可设置 I/O 的云主机磁盘");
-			}
-		}
-		$power = $requiresOff ? ($detail["status"] ?? "") : null;
-		if ($requiresOff && !in_array($power, ["off", "on", "wait_reboot", "paused"], true)
-			&& !($power === "task" && ($detail["task"] ?? null) === "off")) {
-			throw DcimUpgradeException::rejected("无法确认云主机当前电源状态");
-		}
-
-		return ["steps" => $steps, "power" => $power];
+		$this->restoreCloudPower($progress, $path, $plan["power"]);
+		$progress->markMutationsComplete();
 	}
 
-	private function cloudUpgradeMemory(int $id, mixed $value): int
+	private function prepareCloudUpgradePlan(int $id, string $path, array $params, array $old, DcimUpgradeProgress $progress): array
 	{
-		$option = (new \app\common\model\HostModel())->getConfigOption($id, "memory");
-		$type = (int) ($option["option_type"] ?? 0);
-		$parts = explode(",", (string) ($option["sub_option_arr"][0] ?? ""), 2);
-		$memory = (int) $value;
-		if (in_array($type, [1, 8], true) && isset($parts[1])) {
-			$memory = (int) $parts[0];
-		} elseif (in_array($type, [9, 17], true)) {
-			$memory = (int) $option["qty"];
+		$enabled = $params["configoptions_upgrade"];
+		if (!$enabled) {
+			throw DcimUpgradeException::rejected("没有可配置升级项");
 		}
-		if (in_array($type, [1, 8, 9, 17], true) && in_array(strtolower($parts[1] ?? ""), ["g", "gb"], true)) {
-			$memory *= 1024;
-		}
-
-		return $memory;
-	}
-
-	private function cloudUpgradeDiskIo(mixed $value): array
-	{
-		$parts = array_pad(explode(",", (string) $value, 4), 4, 0);
-
-		return array_combine(["read_bytes_sec", "write_bytes_sec", "read_iops_sec", "write_iops_sec"],
-			array_map(static fn ($part): int => max(0, (int) $part), $parts));
-	}
-
-	private function cloudUpgradeStore(int $id, string $path, array $disks, DcimUpgradeProgress $progress): int
-	{
-		$option = (new \app\common\model\HostModel())->getConfigOption($id, "data_disk_size");
-		$type = (int) ($option["option_type"] ?? 0);
-		$parts = explode(",", (string) ($option["sub_option_arr"][0] ?? ""), 2);
-		$store = match ($type) {
-			1, 13 => (int) ($parts[1] ?? 0),
-			14 => (int) $parts[0],
-			default => 0,
-		};
-		foreach ($disks as $disk) {
-			if ($store <= 0 && $disk["type"] === "system") {
-				$store = (int) ($disk["store_id"] ?? 0);
-			}
-		}
-		if ($store <= 0) {
+		$detail = $this->readUpgradeCloud($progress, $path);
+		$optionNames = array_filter(["memory", "data_disk_size"], static fn (string $option): bool => isset($enabled[$option]));
+		$options = $this->cloudOptionSelections($id, $optionNames);
+		$plan = DcimCloudUpgradePlan::build($path, $params["configoptions"], $enabled, $old, $detail, $options);
+		if (($plan["steps"]["create_disk"][1]["store"] ?? null) === 0) {
 			$stores = $this->readUpgradeCloud($progress, $path . "/stores");
-			$store = self::cloudUpgradeId($stores[0]["id"] ?? null);
-		}
-		if ($store <= 0) {
-			throw DcimUpgradeException::rejected("未找到云主机数据盘存储池");
-		}
-
-		return $store;
-	}
-
-	private function cloudUpgradeDisks(array $detail): array
-	{
-		if (!is_array($detail["disk"] ?? null)) {
-			throw DcimUpgradeException::pendingSync("云主机磁盘详情无效，等待同步");
-		}
-		foreach ($detail["disk"] as $disk) {
-			if (!is_array($disk) || !is_string($disk["type"] ?? null) || self::cloudUpgradeId($disk["id"] ?? null) === 0) {
-				throw DcimUpgradeException::pendingSync("云主机磁盘详情无效，等待同步");
+			$store = DcimCreationAllocation::remoteId($stores[0]["id"] ?? null);
+			if ($store === 0) {
+				throw DcimUpgradeException::rejected("未找到云主机数据盘存储池");
 			}
+			$plan["steps"]["create_disk"][1]["store"] = $store;
 		}
 
-		return $detail["disk"];
+		return $plan;
 	}
 
-	private static function cloudUpgradeId(mixed $id): int
+	private function restoreCloudPower(DcimUpgradeProgress $progress, string $path, ?string $initialPower): void
 	{
-		return is_int($id) || is_string($id) ? (int) filter_var($id, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]) : 0;
+		if ($progress->accepted("cloud_power_off") && in_array($initialPower, ["on", "wait_reboot", "paused"], true)) {
+			$this->writeUpgradeCloud($progress, "power_on", $path . "/on", [], "POST");
+		}
 	}
 
 	private function confirmCloudOff(DcimUpgradeProgress $progress, string $path, string $initialPower, bool $resuming): void
@@ -2485,6 +2346,11 @@ class DcimCloud
 			$power = $initialPower === "paused" ? "/hardoff" : "/off";
 			$this->writeUpgradeCloud($progress, "power_off", $path . $power, [], "POST");
 		}
+		$this->waitForCloudOff($progress, $path);
+	}
+
+	private function waitForCloudOff(DcimUpgradeProgress $progress, string $path): void
+	{
 		for ($attempt = 0; $attempt < 5; $attempt++) {
 			$status = $this->readUpgradeCloud($progress, $path . "/status", 5)["status"] ?? null;
 			if ($status === "off") {
@@ -2507,13 +2373,13 @@ class DcimCloud
 		foreach ($steps as $name => [$endpoint, $payload, $method]) {
 			if ($name === "create_disk") {
 				$receipt = $this->writeUpgradeCloud($progress, $name, $endpoint, $payload, $method,
-					static fn (array $response): int => self::cloudUpgradeId(is_array($response["data"] ?? null) ? ($response["data"]["diskid"] ?? null) : null));
+					static fn (array $response): int => DcimCreationAllocation::remoteId(is_array($response["data"] ?? null) ? ($response["data"]["diskid"] ?? null) : null));
 				$newDiskId = $receipt ?: $newDiskId;
 				continue;
 			}
 			if ($name === "new_disk_io") {
 				if (!$newDiskId) {
-					$disks = $this->cloudUpgradeDisks($this->readUpgradeCloud($progress, $path));
+					$disks = DcimCloudUpgradePlan::disks($this->readUpgradeCloud($progress, $path));
 					$newDisks = array_values(array_filter($disks, static fn (array $disk): bool => $disk["type"] === "data"));
 					if (count($newDisks) !== 1) {
 						throw DcimUpgradeException::pendingSync("云主机新增磁盘待同步");
@@ -2607,7 +2473,7 @@ class DcimCloud
 		$progress->sync(function () use ($id, $params, $detail, $quota, $temporary, $panelPassword): void {
 			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update([
 				"dedicatedip" => $detail["mainip"],
-				"assignedips" => $this->cloudAddresses($detail),
+				"assignedips" => DcimCloudConfiguration::addresses($detail),
 				"bwlimit" => $quota == 0 ? 0 : $quota + $temporary,
 			]);
 			if ($panelPassword !== "") {
@@ -2850,274 +2716,153 @@ class DcimCloud
 	{
 		$host = HostUpstreamBinding::forHost((int) $hostid);
 		$params = app(\App\Models\Host::class)->getProvisionParams($hostid);
-		if (($host["type"] ?? null) === "dcimcloud" && $host["api_type"] === "normal" && $params) {
-			$allocation = new DcimCreationAllocation((int) $hostid, $host);
-			$pending = $allocation->pending();
-			if ($pending !== null && !$allocation->resume($pending)) {
-				return DcimCreationAllocation::conflict();
-			}
-			$cloudId = (int) ($pending->remote_id ?? $host["dcimid"]);
-			$state = $pending === null ? $host["domainstatus"] : "Pending";
-			if (($state !== "Pending" && $state !== "Active") || ($state === "Active" && $cloudId > 0)) {
-				return ["status" => 400, "msg" => "产品状态不允许开通"];
-			}
-			$this->setUrl($host["serverid"]);
-			if ($this->error || empty($host["serverid"])) {
-				return ["status" => 400, "msg" => "该产品未选择接口"];
-			}
-			if ($cloudId > 0) {
-				if ($pending === null && !$allocation->reserve()) {
-					return DcimCreationAllocation::conflict();
-				}
-				return $this->finishCloudCreation($hostid, $params, $allocation, $cloudId);
-			}
-			$username = $params["user_info"]["email"] ?: $params["user_info"]["phonenumber"];
-			$username = $this->user_prefix . $username;
-			$user_data = ["username" => $username, "email" => $params["user_info"]["email"] ?: "", "status" => 1, "real_name" => $params["user_info"]["username"] ?: "", "password" => randStr(8)];
-			if ($this->account_type == "agent") {
-				$user_data["rid"] = \intval($params["configoptions"]["resource_package"]);
-				if (empty($user_data["rid"])) {
-					$result["status"] = 400;
-					$result["msg"] = "资源包ID错误,创建用户需要配置资源包";
-					if ($this->is_admin) {
-						$result["msg"] = $this->log_prefix_error . $result["msg"];
-					}
-					return $result;
-				}
-			}
-			$this->curl("/user", $user_data);
-			$res = $this->curl("/user/check", ["username" => $username]);
-			if (empty($res["data"]["id"])) {
-				$result["status"] = 400;
-				$result["msg"] = ($res["msg"] ?? "") ?: "魔方云用户创建失败";
-				if ($this->is_admin) {
-					$result["msg"] = $this->log_prefix_error . $result["msg"];
-				}
-				return $result;
-			}
-			$post_data["area"] = $params["configoptions"]["area"];
-			$post_data["node"] = $params["configoptions"]["node"];
-			$post_data["os"] = $params["configoptions"]["os"];
-			$post_data["cpu"] = $params["configoptions"]["cpu"];
-			$post_data["memory"] = \intval($params["configoptions"]["memory"]);
-			$post_data["node_group"] = $params["configoptions"]["node_group"];
-			$post_data["ip_group"] = $params["configoptions"]["ip_group"];
-			$post_data["node_priority"] = $params["configoptions"]["node_priority"];
-			$post_data["nat_acl_limit"] = isset($params["configoptions"]["nat_acl_limit"]) ? $params["configoptions"]["nat_acl_limit"] : -1;
-			$post_data["nat_web_limit"] = isset($params["configoptions"]["nat_web_limit"]) ? $params["configoptions"]["nat_web_limit"] : -1;
-			if (isset($params["configoptions"]["advanced_cpu"])) {
-				$post_data["advanced_cpu"] = intval($params["configoptions"]["advanced_cpu"]);
-			}
-			if (isset($params["configoptions"]["advanced_bw"])) {
-				$post_data["advanced_bw"] = intval($params["configoptions"]["advanced_bw"]);
-			}
-			if ($params["configoptions"]["system_disk_size"] > 0) {
-				$post_data["system_disk_size"] = $params["configoptions"]["system_disk_size"];
-			}
-			if ($params["configoptions"]["data_disk_size"] > 0) {
-				$post_data["other_data_disk"] = [["size" => $params["configoptions"]["data_disk_size"]]];
-			}
-			$post_data["network_type"] = $params["configoptions"]["network_type"];
-			if (!empty($params["configoptions"]["system_disk_io_limit"])) {
-				$arr = explode(",", $params["configoptions"]["system_disk_io_limit"]);
-				$post_data["system_read_bytes_sec"] = $arr[0] > 0 ? \intval($arr[0]) : 0;
-				$post_data["system_write_bytes_sec"] = $arr[1] > 0 ? \intval($arr[1]) : 0;
-				$post_data["system_read_iops_sec"] = $arr[2] > 0 ? \intval($arr[2]) : 0;
-				$post_data["system_write_iops_sec"] = $arr[3] > 0 ? \intval($arr[3]) : 0;
-			}
-			if (!empty($params["configoptions"]["data_disk_io_limit"])) {
-				$arr = explode(",", $params["configoptions"]["data_disk_io_limit"]);
-				$post_data["data_read_bytes_sec"] = $arr[0] > 0 ? \intval($arr[0]) : 0;
-				$post_data["data_write_bytes_sec"] = $arr[1] > 0 ? \intval($arr[1]) : 0;
-				$post_data["data_read_iops_sec"] = $arr[2] > 0 ? \intval($arr[2]) : 0;
-				$post_data["data_write_iops_sec"] = $arr[3] > 0 ? \intval($arr[3]) : 0;
-			}
-			if ($post_data["network_type"] == "vpc") {
-				$vpc_data = ["user" => $res["data"]["id"], "sort" => "desc", "per_page" => 40, "page" => 1];
-				if (!empty($post_data["node"])) {
-					$vpc_data["node"] = $post_data["node"];
-				} elseif (!empty($post_data["node_group"])) {
-					$vpc_data["node_group"] = $post_data["node_group"];
-				} else {
-					$vpc_data["area"] = $post_data["area"];
-				}
-				$vpc_network = $this->curl("/vpc_networks", $vpc_data, 30, "GET");
-				if (is_array($vpc_network["data"]["data"] ?? null) && !empty($vpc_network["data"]["data"][0]["id"])) {
-					$vpc_network["data"]["data"] = array_filter($vpc_network["data"]["data"], function ($item) {
-                        return count((array) ($item["host"] ?? [])) <= 250;
-                    });
-                    usort($vpc_network["data"]["data"], function ($a, $b) {
-                        return count((array) ($a["host"] ?? [])) - count((array) ($b["host"] ?? []));
-                    });
-                    if (!empty($vpc_network["data"]["data"][0]["id"])) {
-                        $post_data["vpc"] = $vpc_network["data"]["data"][0]["id"];
-                    } else {
-                        $post_data["vpc_name"] = "VPC-" . randStr(8);
-                    }
-				} else {
-					$post_data["vpc_name"] = "VPC-" . randStr(8);
-				}
-			}
-			$flow_way = isset($params["configoptions"]["flow_way"]) ? $params["configoptions"]["flow_way"] : "all";
-			$traffic_type_arr = ["in" => 1, "out" => 2, "all" => 3];
-			$post_data["traffic_type"] = $traffic_type_arr[$flow_way] ?? 3;
-			$post_data["in_bw"] = \intval($params["configoptions"]["bw"]);
-			$post_data["out_bw"] = \intval($params["configoptions"]["bw"]);
-			if (isset($params["configoptions"]["in_bw"])) {
-				$post_data["in_bw"] = \intval($params["configoptions"]["in_bw"]);
-			}
-			$post_data["ip_num"] = $params["configoptions"]["ip_num"];
-			$post_data["traffic_quota"] = $params["configoptions"]["flow_limit"];
-			$post_data["backup_num"] = isset($params["configoptions"]["backup_num"]) ? $params["configoptions"]["backup_num"] : -1;
-			$post_data["snap_num"] = isset($params["configoptions"]["snap_num"]) ? $params["configoptions"]["snap_num"] : -1;
-			$post_data["client"] = $res["data"]["id"];
-			$post_data["hostname"] = $params["domain"];
-			$post_data["rootpass"] = $params["password"];
-			if (isset($params["configoptions"]["link_clone"])) {
-				$post_data["link_clone"] = \intval($params["configoptions"]["link_clone"]);
-			}
-			if ($params["configoptions"]["traffic_bill_type"] == "last_30days") {
-				$post_data["reset_flow_day"] = date("j");
-			}
-			$system_disk_size_config_options = \App\Support\ThinkDbBridge::name("host_config_options")->field("a.id,a.qty,b.option_name,b.option_type,c.option_name sub_option,b.upgrade")->alias("a")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")->where("a.relid", $hostid)->whereLike("b.option_name", "system_disk_size|%")->find();
-			if (($system_disk_size_config_options["option_type"] ?? null) == 1 || ($system_disk_size_config_options["option_type"] ?? null) == 13) {
-				$sub_option = explode("|", $system_disk_size_config_options["sub_option"])[0];
-				if (strpos($sub_option, ",") !== false) {
-					if (strpos($sub_option, "lin:") !== false && strpos($sub_option, "win:") !== false) {
-						$sub_option = explode(",", $sub_option);
-						foreach ($sub_option as $v) {
-							if (strpos($v, "lin:") !== false) {
-								$lin_size = \intval(str_replace("lin:", "", $v));
-							} elseif (strpos($v, "win:") !== false) {
-								$win_size = \intval(str_replace("win:", "", $v));
-							} else {
-								$post_data["store"] = \intval($v);
-							}
-						}
-						if (stripos($params["os"], "win") !== false) {
-							$post_data["system_disk_size"] = $win_size;
-						} else {
-							$post_data["system_disk_size"] = $lin_size;
-						}
-					} else {
-						$sub_option = explode(",", $sub_option);
-						$post_data["system_disk_size"] = \intval($sub_option[0]);
-						$post_data["store"] = \intval($sub_option[1]);
-					}
-				}
-			} else {
-				if (($system_disk_size_config_options["option_type"] ?? null) == 14) {
-					$sub_option = explode("|", $system_disk_size_config_options["sub_option"])[0];
-					$post_data["store"] = \intval($sub_option);
-				}
-			}
-			$data_disk_size_config_options = \App\Support\ThinkDbBridge::name("host_config_options")->field("a.id,a.qty,b.option_name,b.option_type,c.option_name sub_option,b.upgrade")->alias("a")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")->where("a.relid", $hostid)->whereLike("b.option_name", "data_disk_size|%")->find();
-			if (($data_disk_size_config_options["option_type"] ?? null) == 1 || ($data_disk_size_config_options["option_type"] ?? null) == 13) {
-				$sub_option = explode("|", $data_disk_size_config_options["sub_option"])[0];
-				if (strpos($sub_option, ",") !== false) {
-					$sub_option = explode(",", $sub_option);
-					$post_data["other_data_disk"] = [["size" => \intval($sub_option[0]), "store" => \intval($sub_option[1])]];
-				} else {
-					$post_data["other_data_disk"] = [["size" => \intval($sub_option)]];
-				}
-			} else {
-				if (($data_disk_size_config_options["option_type"] ?? null) == 14) {
-					if (strpos($data_disk_size_config_options["sub_option"], "|") !== false) {
-						$sub_option = explode("|", $data_disk_size_config_options["sub_option"])[0];
-						if (!empty($sub_option) && !empty($params["configoptions"]["data_disk_size"])) {
-							$post_data["other_data_disk"] = [["size" => \intval($params["configoptions"]["data_disk_size"]), "store" => \intval($sub_option)]];
-						}
-					} else {
-						if (!empty($sub_option) && !empty($params["configoptions"]["data_disk_size"])) {
-							$post_data["other_data_disk"] = [["size" => \intval($params["configoptions"]["data_disk_size"])]];
-						}
-					}
-				}
-			}
-			if (empty($post_data["other_data_disk"][0]["store"])) {
-				unset($post_data["other_data_disk"][0]["store"]);
-			}
-			$memory_config_options = \App\Support\ThinkDbBridge::name("host_config_options")->field("a.id,a.qty,b.option_name,b.option_type,c.option_name sub_option,b.upgrade")->alias("a")->leftJoin("product_config_options b", "a.configid=b.id")->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")->where("a.relid", $hostid)->whereLike("b.option_name", "memory|%")->find();
-			if (($memory_config_options["option_type"] ?? null) == 1 || ($memory_config_options["option_type"] ?? null) == 8) {
-				$sub_option = explode("|", $memory_config_options["sub_option"])[0];
-				if (strpos($sub_option, ",") !== false) {
-					$sub_option = explode(",", $sub_option);
-					$unit = strtolower($sub_option[1]);
-					$post_data["memory"] = \intval($sub_option[0]);
-					if ($unit == "g" || $unit == "gb") {
-						$post_data["memory"] *= 1024;
-					}
-				}
-			} else {
-				if (($memory_config_options["option_type"] ?? null) == 9 || ($memory_config_options["option_type"] ?? null) == 17) {
-					$sub_option = explode("|", $memory_config_options["sub_option"])[0];
-					$post_data["memory"] = $memory_config_options["qty"];
-					if (strpos($sub_option, ",") !== false) {
-						$sub_option = explode(",", $sub_option);
-						$unit = strtolower($sub_option[1]);
-						if ($unit == "g" || $unit == "gb") {
-							$post_data["memory"] *= 1024;
-						}
-					}
-				}
-			}
-			if (isset($params["configoptions"]["IP_MACBond"])) {
-				$post_data["bind_mac"] = \intval($params["configoptions"]["IP_MACBond"]);
-			}
-			if (is_numeric(($params["configoptions"]["cpu_limit"] ?? null)) && ($params["configoptions"]["cpu_limit"] ?? null) >= 0 && ($params["configoptions"]["cpu_limit"] ?? null) <= 100) {
-				$post_data["cpu_limit"] = \intval(($params["configoptions"]["cpu_limit"] ?? null));
-			}
-			$requestedPort = $this->requestedCloudPort($params);
-			if ($requestedPort !== null) {
-				$post_data["port"] = $requestedPort;
-			}
-			if (isset($params["configoptions"]["cpu_model"])) {
-				$post_data["cpu_model"] = \intval($params["configoptions"]["cpu_model"]);
-			}
-			if ($this->account_type == "agent") {
-				if (!empty($params["configoptions"]["resource_package"])) {
-					$post_data["rid"] = \intval($params["configoptions"]["resource_package"]);
-				}
-			}
-			$post_data["ipv6_num"] = isset($params["configoptions"]["ipv6_num"]) ? \intval($params["configoptions"]["ipv6_num"]) : 0;
-			$post_data["type"] = $params["configoptions"]["type"];
-			if (isset($params["configoptions"]["niccard"]) && in_array($params["configoptions"]["niccard"], [1, 2, 3])) {
-				$post_data["niccard"] = $params["configoptions"]["niccard"];
-			}
-			if (!$allocation->reserve()) {
-				return DcimCreationAllocation::conflict();
-			}
-			try {
-				$this->curl_error = "";
-				$res = $this->curl("/clouds", $post_data);
-			} catch (\Throwable $e) {
-				report($e);
-				return DcimCreationAllocation::conflict();
-			}
-			if (!is_array($res)) {
-				return DcimCreationAllocation::conflict();
-			}
-			if (($res["status"] ?? null) === "success") {
-				$cloudId = DcimCreationAllocation::remoteId($res["data"]["id"] ?? null);
-				if ($cloudId === 0 || !$allocation->accept($cloudId)) {
-					return DcimCreationAllocation::conflict();
-				}
-				return $this->finishCloudCreation($hostid, $params, $allocation, $cloudId);
-			}
-			if (($res["status"] ?? null) !== "error" || $this->curl_error
-				|| !DcimCreationAllocation::explicitRejection($res + ["http_code" => $this->lastHttpCode])) {
-				return DcimCreationAllocation::conflict();
-			}
-			$allocation->reject();
-
-			$msg = is_string($res["msg"] ?? null) && $res["msg"] !== "" ? $res["msg"] : "开通失败";
-			if ($this->is_admin) {
-				$msg = $this->log_prefix_error . $msg;
-			}
-			active_log_final(sprintf("开通失败,原因:%s - Host ID:%d", $msg, $hostid), $params["uid"], 2, $hostid);
-			return ["status" => 400, "msg" => $msg];
+		if (($host["type"] ?? null) !== "dcimcloud" || $host["api_type"] !== "normal" || !$params) {
+			return ["status" => 400, "msg" => "不支持的类型"];
 		}
-		return ["status" => 400, "msg" => "不支持的类型"];
+		$allocation = new DcimCreationAllocation((int) $hostid, $host);
+		$pending = $allocation->pending();
+		if ($pending !== null && !$allocation->resume($pending)) {
+			return DcimCreationAllocation::conflict();
+		}
+		$cloudId = (int) ($pending->remote_id ?? $host["dcimid"]);
+		$state = $pending === null ? $host["domainstatus"] : "Pending";
+		if (($state !== "Pending" && $state !== "Active") || ($state === "Active" && $cloudId > 0)) {
+			return ["status" => 400, "msg" => "产品状态不允许开通"];
+		}
+		$this->setUrl($host["serverid"]);
+		if ($this->error || empty($host["serverid"])) {
+			return ["status" => 400, "msg" => "该产品未选择接口"];
+		}
+		if ($cloudId > 0) {
+			if ($pending === null && !$allocation->reserve()) {
+				return DcimCreationAllocation::conflict();
+			}
+			return $this->finishCloudCreation($hostid, $params, $allocation, $cloudId);
+		}
+
+		$customer = $this->createCloudCustomer($params);
+		if ($customer["status"] !== 200) {
+			return $customer;
+		}
+		$payload = DcimCloudCreationPayload::build(
+			$params, $this->cloudOptionSelections($hostid, ["system_disk_size", "data_disk_size", "memory"]),
+			$customer["id"], $this->account_type == "agent", date("j")
+		);
+		if ($payload["network_type"] == "vpc") {
+			$payload += $this->cloudVpcPlacement($payload);
+		}
+
+		return $this->submitCloudCreation($hostid, $params, $allocation, $payload);
+	}
+
+	private function createCloudCustomer(array $params): array
+	{
+		$user = $params["user_info"];
+		$username = $this->user_prefix . ($user["email"] ?: $user["phonenumber"]);
+		$payload = [
+			"username" => $username, "email" => $user["email"] ?: "", "status" => 1,
+			"real_name" => $user["username"] ?: "", "password" => randStr(8),
+		];
+		if ($this->account_type == "agent") {
+			$payload["rid"] = (int) ($params["configoptions"]["resource_package"] ?? 0);
+			if (empty($payload["rid"])) {
+				return $this->cloudCreationError("资源包ID错误,创建用户需要配置资源包");
+			}
+		}
+		$this->curl("/user", $payload);
+		$response = $this->curl("/user/check", ["username" => $username]);
+		if (empty($response["data"]["id"])) {
+			return $this->cloudCreationError(($response["msg"] ?? "") ?: "魔方云用户创建失败");
+		}
+
+		return ["status" => 200, "id" => $response["data"]["id"]];
+	}
+
+	private function cloudOptionSelections($hostid, array $names): array
+	{
+		if ($names === []) {
+			return [];
+		}
+		$options = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")
+			->field("a.qty,b.option_name,b.option_type,c.option_name sub_option")
+			->leftJoin("product_config_options b", "a.configid=b.id")
+			->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")
+			->where("a.relid", $hostid)
+			->where(static function ($query) use ($names): void {
+				foreach ($names as $name) {
+					$query->whereLike("b.option_name", $name . "|%", "or");
+				}
+			})->select();
+
+		$selections = [];
+		foreach ($options as $option) {
+			$name = explode("|", $option["option_name"], 2)[0];
+			$selections[$name] ??= $option;
+		}
+
+		return $selections;
+	}
+
+	private function cloudVpcPlacement(array $payload): array
+	{
+		$query = ["user" => $payload["client"], "sort" => "desc", "per_page" => 40, "page" => 1];
+		if (!empty($payload["node"])) {
+			$query["node"] = $payload["node"];
+		} elseif (!empty($payload["node_group"])) {
+			$query["node_group"] = $payload["node_group"];
+		} else {
+			$query["area"] = $payload["area"];
+		}
+		$response = $this->curl("/vpc_networks", $query, 30, "GET");
+		$networks = $response["data"]["data"] ?? null;
+		if (is_array($networks) && !empty($networks[0]["id"])) {
+			$networks = array_filter($networks, static fn ($network) => count((array) ($network["host"] ?? [])) <= 250);
+			usort($networks, static fn ($left, $right) => count((array) ($left["host"] ?? [])) <=> count((array) ($right["host"] ?? [])));
+			if (!empty($networks[0]["id"])) {
+				return ["vpc" => $networks[0]["id"]];
+			}
+		}
+
+		return ["vpc_name" => "VPC-" . randStr(8)];
+	}
+
+	private function submitCloudCreation($hostid, array $params, DcimCreationAllocation $allocation, array $payload): array
+	{
+		if (!$allocation->reserve()) {
+			return DcimCreationAllocation::conflict();
+		}
+		try {
+			$this->curl_error = "";
+			$response = $this->curl("/clouds", $payload);
+		} catch (\Throwable $error) {
+			report($error);
+			return DcimCreationAllocation::conflict();
+		}
+		if (!is_array($response)) {
+			return DcimCreationAllocation::conflict();
+		}
+		if (($response["status"] ?? null) === "success") {
+			$cloudId = DcimCreationAllocation::remoteId($response["data"]["id"] ?? null);
+			if ($cloudId === 0 || !$allocation->accept($cloudId)) {
+				return DcimCreationAllocation::conflict();
+			}
+			return $this->finishCloudCreation($hostid, $params, $allocation, $cloudId);
+		}
+		if (($response["status"] ?? null) !== "error" || $this->curl_error
+			|| !DcimCreationAllocation::explicitRejection($response + ["http_code" => $this->lastHttpCode])) {
+			return DcimCreationAllocation::conflict();
+		}
+
+		$allocation->reject();
+		$message = is_string($response["msg"] ?? null) && $response["msg"] !== "" ? $response["msg"] : "开通失败";
+		$result = $this->cloudCreationError($message);
+		active_log_final(sprintf("开通失败,原因:%s - Host ID:%d", $result["msg"], $hostid), $params["uid"], 2, $hostid);
+		return $result;
+	}
+
+	private function cloudCreationError($message): array
+	{
+		return ["status" => 400, "msg" => $this->is_admin ? $this->log_prefix_error . $message : $message];
 	}
 
 	private function finishCloudCreation($hostid, array $params, DcimCreationAllocation $allocation, int $cloudId): array
@@ -3131,13 +2876,13 @@ class DcimCloud
 			$update = [
 				"domainstatus" => "Active",
 				"dedicatedip" => $detail["mainip"] ?? "",
-				"assignedips" => $this->cloudAddresses($detail),
+				"assignedips" => DcimCloudConfiguration::addresses($detail),
 				"domain" => $detail["hostname"],
 				"username" => $detail["osuser"],
 				"password" => cmf_encrypt($detail["rootpassword"]),
 				"bwlimit" => is_numeric($detail["traffic_quota"] ?? null) ? (float) $detail["traffic_quota"] : 0,
 			];
-			$requestedPort = $this->requestedCloudPort($params);
+			$requestedPort = DcimCloudCreationPayload::requestedPort($params);
 			if (!empty($requestedPort) && is_numeric($detail["port"] ?? null) && $detail["port"] > 0) {
 				$update["port"] = (int) $detail["port"];
 			}
@@ -3164,44 +2909,6 @@ class DcimCloud
 			&& is_array($detail["ip"] ?? []) && is_array($detail["ipv6"] ?? []);
 	}
 
-	private function requestedCloudPort(array $params): mixed
-	{
-		foreach ([$params["configoptions"]["port"] ?? null, $params["customfields"]["port"] ?? null, $params["customfields"]["端口"] ?? null] as $port) {
-			if (is_numeric($port) || $port === "auto") {
-				return $port;
-			}
-		}
-		return null;
-	}
-
-	private function cloudAddresses(array $detail): string
-	{
-		$addresses = [];
-		foreach ($detail["ip"] ?? [] as $record) {
-			if (!is_array($record)) {
-				continue;
-			}
-			$address = $record["ipaddress"] ?? null;
-			if (!is_string($address) || $address === ($detail["mainip"] ?? "")) {
-				continue;
-			}
-			$remark = $record["remark"] ?? "";
-			if (($detail["client_show_ip_remark"] ?? 0) == 1 && is_string($remark) && $remark !== "") {
-				$address .= "(" . str_replace(",", "，", $remark) . ")";
-			}
-			$addresses[] = $address;
-		}
-		foreach ($detail["ipv6"] ?? [] as $record) {
-			if (!is_array($record)) {
-				continue;
-			}
-			$address = $record["ipv6"] ?? null;
-			if (is_string($address) && $address !== ($detail["mainip"] ?? "")) {
-				$addresses[] = $address;
-			}
-		}
-		return implode(",", $addresses);
-	}
 	public function getTrafficUsage($id, $start, $end)
 	{
 		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);

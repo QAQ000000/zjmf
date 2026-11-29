@@ -149,6 +149,39 @@ class PhysicalDcimUpgradeProgressTest extends TestCase
         $this->assertDatabaseHas('upgrades', ['id' => 81, 'status' => 'Completed']);
     }
 
+    public function test_rent_upgrade_with_no_change_only_sends_the_ip_sentinel_and_syncs_an_empty_list(): void
+    {
+        $this->config('bw', 'NO_CHANGE');
+        $this->config('ip_num', 'NO_CHANGE');
+        $driver = $this->partialMock(Dcim::class);
+        $driver->shouldReceive('post')->with('setServerIp', ['ip_num' => 'NO_CHANGE', 'id' => 71], Mockery::type('int'))
+            ->once()->ordered()->andReturn(['status' => 'success']);
+        $driver->shouldReceive('post')->with('getServerIp&id=71', [], Mockery::type('int'))
+            ->once()->ordered()->andReturn(['status' => 'success', 'data' => []]);
+
+        $this->assertSame('success', $driver->upgrade(51)['status']);
+        $this->assertDatabaseHas('host', ['id' => 51, 'dedicatedip' => '', 'assignedips' => '']);
+    }
+
+    public function test_bms_upgrade_only_sends_enabled_options_and_keeps_missing_legacy_ips(): void
+    {
+        DB::table('products')->where('id', 11)->update(['config_option1' => 'bms']);
+        $this->config('backup_num', '9');
+        $this->config('snap_num', '4', false);
+        $this->config('ip_num', '3');
+
+        $driver = $this->partialMock(Dcim::class);
+        $driver->shouldReceive('bmsCurl')->with('/bms/source/71', ['backup_num' => '9'], 'PUT', Mockery::type('int'))
+            ->once()->ordered()->andReturn(['code' => 200]);
+        $driver->shouldReceive('bmsCurl')->with('/bms/source/71/ip', ['num' => '3'], 'PUT', Mockery::type('int'))
+            ->once()->ordered()->andReturn(['code' => 200]);
+        $driver->shouldReceive('bmsCurl')->with('/bms/source/71', [], 'GET', Mockery::type('int'))
+            ->once()->ordered()->andReturn(['code' => 200, 'data' => ['name' => 'updated', 'username' => 'root', 'password' => 'fixture']]);
+
+        $this->assertSame('success', $driver->upgrade(51)['status']);
+        $this->assertDatabaseHas('host', ['id' => 51, 'domain' => 'updated', 'dedicatedip' => '192.0.2.9', 'assignedips' => '192.0.2.8']);
+    }
+
     public function test_paid_rent_ip_details_can_resume_without_repeating_the_accepted_change(): void
     {
         $this->config('ip_num', '3');
@@ -218,11 +251,13 @@ class PhysicalDcimUpgradeProgressTest extends TestCase
         ]);
     }
 
-    private function config(string $option, string $value): void
+    private function config(string $option, string $value, bool $upgrade = true): void
     {
-        DB::table('product_config_options')->insert(['id' => 10, 'option_type' => 1, 'option_name' => $option, 'upgrade' => 1]);
-        DB::table('product_config_options_sub')->insert(['id' => 11, 'config_id' => 10, 'option_name' => $value]);
-        DB::table('host_config_options')->insert(['relid' => 51, 'configid' => 10, 'optionid' => 11]);
+        $configId = (int) DB::table('product_config_options')->max('id') + 10;
+        $subId = (int) DB::table('product_config_options_sub')->max('id') + 11;
+        DB::table('product_config_options')->insert(['id' => $configId, 'option_type' => 1, 'option_name' => $option, 'upgrade' => $upgrade]);
+        DB::table('product_config_options_sub')->insert(['id' => $subId, 'config_id' => $configId, 'option_name' => $value]);
+        DB::table('host_config_options')->insert(['relid' => 51, 'configid' => $configId, 'optionid' => $subId]);
     }
 
     private function trafficDetail(): array
