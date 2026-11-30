@@ -1,3 +1,4 @@
+import { confirmAction } from "../src/composables/useOverlay";
 import { mount, flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ServiceDetailPage from "../src/pages/services/ServiceDetailPage.vue";
@@ -16,7 +17,11 @@ vi.mock("../src/stores/auth", () => ({
   }),
 }));
 const global = {
-  stubs: { RouterLink: { template: "<a><slot/></a>" }, HostCategories: true },
+  stubs: {
+    teleport: true,
+    RouterLink: { template: "<a><slot/></a>" },
+    HostCategories: true,
+  },
 };
 const token = "Synthetic+host/token=with+padding/==";
 const socket = "wss://console.example.invalid/websockify?token=~";
@@ -25,7 +30,7 @@ const password = "Synthetic+VNC&password/=";
 beforeEach(() => {
   vi.clearAllMocks();
   state.can.mockReturnValue(true);
-  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.mocked(confirmAction).mockResolvedValue(true);
   state.request.mockImplementation(async (path: string) => {
     if (path === "/hosts/41")
       return {
@@ -149,6 +154,52 @@ describe("console target contracts", () => {
 });
 
 describe("explicit console and rescue interactions", () => {
+  it("keeps the delivered module description in the theme confirmation without executing its markup", async () => {
+    state.request.mockImplementation(async (path: string) => {
+      if (path === "/hosts/41")
+        return {
+          status: 200,
+          data: {
+            host: {
+              id: 41,
+              domainstatus: "Active",
+              config_option: [],
+              custom_field: [],
+            },
+          },
+        };
+      if (path === "/hosts/41/module")
+        return {
+          status: 200,
+          data: [
+            {
+              function: "off",
+              name: "关机",
+              desc: "请先保存<b>运行任务</b>，然后关机",
+            },
+          ],
+        };
+      return { status: 200, data: {} };
+    });
+    vi.mocked(confirmAction).mockResolvedValueOnce(false);
+    const wrapper = await panel();
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "关机")!
+      .trigger("click");
+    await flushPromises();
+    expect(confirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "关机确认",
+        message: "请先保存运行任务，然后关机",
+        tone: "danger",
+      }),
+    );
+    expect(
+      state.request.mock.calls.filter((call) => call[1]?.method === "PUT"),
+    ).toHaveLength(0);
+    wrapper.unmount();
+  });
   it("cancels rescue without HTTP mutation then submits the explicitly selected Windows id", async () => {
     const wrapper = await panel();
     await wrapper
@@ -230,3 +281,8 @@ describe("explicit console and rescue interactions", () => {
     wrapper.unmount();
   });
 });
+
+vi.mock("../src/composables/useOverlay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/composables/useOverlay")>()),
+  confirmAction: vi.fn(async () => true),
+}));

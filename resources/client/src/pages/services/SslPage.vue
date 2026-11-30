@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, reactive, ref } from "vue";
 import { useRoute } from "vue-router";
 import { Download, KeyRound, RefreshCw, ShieldCheck } from "@lucide/vue";
@@ -149,6 +150,7 @@ async function prepareIssue() {
   }
 }
 async function issue() {
+  const target=endpoint.value;
   if (busy.value || !canManage.value) return;
   const extras = String(form.domainNames || "")
     .split(/[\r\n]+/)
@@ -157,8 +159,9 @@ async function issue() {
     error.value = `最多可添加 ${precheck.value.flex_num - 1} 个附加域名`;
     return;
   }
-  if (!window.confirm("确认提交证书签发申请？请核对域名、联系人与 CSR 信息。"))
+  if (!(await confirmAction({title:"提交证书签发申请",message:"确认提交证书签发申请？请核对域名、联系人与 CSR 信息。",detail:`服务 #${Number(route.params.id)}，主域名：${form.used_domainNames || "请核对表单"}。请再次检查域名、联系人与 CSR 信息。`,confirmLabel:"提交签发",tone:"warning"})))
     return;
+  if(target!==endpoint.value||busy.value||!canManage.value)return;
   busy.value = true;
   error.value = "";
   success.value = "";
@@ -211,8 +214,10 @@ async function changeMethod() {
   }
 }
 async function refreshVerification(cancel = false) {
+  const target=endpoint.value;
   if (busy.value || !canManage.value) return;
-  if (cancel && !window.confirm("确认取消当前证书审核？")) return;
+  if (cancel && !(await confirmAction({title:"取消证书审核",message:"确认取消当前证书审核？",detail:`服务 #${Number(route.params.id)}。取消后当前证书审核流程将终止，需要重新发起申请。`,confirmLabel:"取消审核",tone:"danger"}))) return;
+  if(target!==endpoint.value||busy.value||!canManage.value)return;
   busy.value = true;
   error.value = "";
   success.value = "";

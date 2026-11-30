@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useResource } from "@/composables/useResource";
@@ -56,19 +57,21 @@ function clear() {
   drawn.value = false;
 }
 async function sign() {
+  const contractId=id.value;
   if (
     !canvas.value ||
     !drawn.value ||
     !accepted.value ||
     busy.value ||
-    !window.confirm("确认签署此合同？")
+    !(await confirmAction({title:"签署电子合同",message:"确认签署此合同？",detail:`合同：${data.value?.contract.name || `#${id.value}`}。确认即提交当前手写签名并表示同意合同全部条款。`,confirmLabel:"确认签署",tone:"warning"}))
   )
     return;
+  if(contractId!==id.value||busy.value||!drawn.value||!accepted.value)return;
   busy.value = true;
   failure.value = "";
   try {
     const sign = canvas.value.toDataURL("image/png");
-    await request(`/contracts/${id.value}/sign`, {
+    await request(`/contracts/${contractId}/sign`, {
       method: "POST",
       body: { sign, type: "F" },
     });

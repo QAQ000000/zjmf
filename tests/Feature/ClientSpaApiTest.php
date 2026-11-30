@@ -26,7 +26,7 @@ final class ClientSpaApiTest extends TestCase
         $this->createProductEditTables([
             'configuration', 'clients', 'contacts', 'currencies', 'system_message', 'hook_plugin', 'plugin',
             'menu_active', 'menus', 'nav', 'host', 'ticket', 'invoices', 'customfields', 'user',
-            'activity_log', 'nav_group', 'nav_group_user',
+            'activity_log', 'nav_group', 'nav_group_user', 'products', 'client_groups', 'accounts', 'certifi_person', 'certifi_company',
         ]);
         config(['zjmf.jwt_key' => 'client-spa-test-signing-key-only', 'database.authcode' => 'client-spa-auth-fixture']);
         DB::table('configuration')->insert([

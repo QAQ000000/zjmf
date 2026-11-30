@@ -11,6 +11,9 @@ export interface NavigationItem {
   url?: string;
   href?: string;
   children?: NavigationItem[];
+  child?: NavigationItem[];
+  fa_icon?: string;
+  tag?: string;
 }
 export interface BootstrapData {
   site: {

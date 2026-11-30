@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
@@ -20,8 +21,15 @@ import type {
 } from "@/api/commerce";
 import { errorMessage } from "@/api/http";
 import { money } from "@/modules/commerce/safety";
+import { useCheckoutStore } from "@/stores/checkout";
+const checkout = useCheckoutStore();
 const route = useRoute();
 const invoiceId = computed(() => Number(route.params.invoiceId));
+const checkoutPreference = computed(() =>
+  checkout.receipt?.invoiceId === invoiceId.value
+    ? checkout.receipt.intent
+    : undefined,
+);
 const invoice = ref<Invoice | null>(null),
   summary = ref<Payment | null>(null),
   intent = ref<PaymentIntent | null>(null);
@@ -168,19 +176,34 @@ async function startPayment() {
   }
 }
 async function useBalance(credit = false) {
+  const version = epoch,
+    id = invoiceId.value;
   if (
     busy.value ||
     loading.value ||
     !invoice.value ||
     paid.value ||
     closed.value ||
-    !window.confirm(
-      credit ? "确认使用信用额度支付此账单？" : "确认使用账户余额支付此账单？",
-    )
+    !(await confirmAction({
+      title: credit ? "使用信用额度支付" : "使用账户余额支付",
+      message: credit
+        ? "确认使用信用额度支付此账单？"
+        : "确认使用账户余额支付此账单？",
+      detail: `账单 #${invoiceId.value}。付款结果以服务器核验记录为准，请勿重复提交。`,
+      confirmLabel: "确认支付",
+      tone: "warning",
+    }))
   )
     return;
-  const version = epoch,
-    id = invoiceId.value;
+  if (
+    version !== epoch ||
+    id !== invoiceId.value ||
+    busy.value ||
+    loading.value ||
+    paid.value ||
+    closed.value
+  )
+    return;
   busy.value = true;
   error.value = "";
   try {
@@ -263,6 +286,18 @@ onBeforeUnmount(() => {
       <div class="payment-main">
         <article class="ui-card payment-card">
           <h2><CreditCard :size="21" /> 选择支付方式</h2>
+          <p
+            v-if="
+              checkoutPreference === 'balance' ||
+              checkoutPreference === 'credit'
+            "
+            class="ui-feedback"
+            data-checkout-preference
+          >
+            您下单时选择了{{
+              checkoutPreference === "credit" ? "信用额度" : "账户余额"
+            }}支付，请核对金额后点击下方对应按钮确认付款。
+          </p>
           <div class="payment-gateways">
             <label
               v-for="gateway in invoice.gateway_list"

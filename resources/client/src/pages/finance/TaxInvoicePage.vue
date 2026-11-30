@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { request, errorMessage } from "@/api/http";
@@ -113,7 +114,9 @@ async function save() {
   }
 }
 async function remove(row: Row) {
-  if (!window.confirm("确认删除？已用于发票的记录可能无法删除。")) return;
+  const originalTab=tab.value
+  if(busy.value || !(await confirmAction({title:originalTab==='titles'?'删除发票抬头':'删除收件地址',message:`确认删除记录 #${row.id}？`,detail:'删除后需要重新添加；已用于发票的记录仍由服务器校验是否可删除。',confirmLabel:'删除记录',tone:'danger'})))return
+  if(busy.value||tab.value!==originalTab)return
   busy.value = true;
   failure.value = "";
   try {

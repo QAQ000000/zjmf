@@ -1,3 +1,4 @@
+import { confirmAction } from "../src/composables/useOverlay";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { mount, flushPromises } from "@vue/test-utils";
@@ -66,7 +67,7 @@ function button(text: string) {
 beforeEach(() => {
   mocked.mockReset();
   vi.mocked(downloadFile).mockReset();
-  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.mocked(confirmAction).mockResolvedValue(true);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -175,3 +176,8 @@ describe("Dedicated SSL certificate workflow", () => {
     expect(page.text()).toContain("token.txt");
   });
 });
+
+vi.mock("../src/composables/useOverlay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/composables/useOverlay")>()),
+  confirmAction: vi.fn(async () => true),
+}));

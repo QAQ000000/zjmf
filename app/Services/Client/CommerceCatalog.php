@@ -31,6 +31,12 @@ class CommerceCatalog
                 'price' => $price === null ? null : (string) $price, 'billingcycle' => $product['billingcycle'] ?? '',
                 'billingcycle_label' => $product['billingcycle_zh'] ?? '', 'stock_control' => (bool) ($product['stock_control'] ?? false),
                 'stock' => (int) ($product['qty'] ?? 0),
+                'original_price' => isset($product['product_price']) ? (string) $product['product_price'] : null,
+                'trial' => empty($product['ontrial']) ? null : [
+                    'price' => bcadd((string) ($product['ontrial_price'] ?? 0), (string) ($product['ontrial_setup_fee'] ?? 0), 2),
+                    'duration' => (int) ($product['ontrial_cycle'] ?? 0),
+                    'unit' => ($product['ontrial_cycle_type'] ?? '') === 'hour' ? 'hour' : 'day',
+                ],
             ];
         }
         $byFirstGroup = [];
@@ -135,7 +141,17 @@ class CommerceCatalog
                 'type' => $product['type'], 'allow_quantity' => (bool) $product['allow_qty'],
                 'stock_control' => (bool) $product['stock_control'], 'stock' => (int) $product['qty'],
                 'hostname' => ['show' => (bool) ($host['show'] ?? false), 'value' => generateHostName($host['prefix'] ?? '', $host['rule'] ?? '', $host['show'] ?? 0)],
-                'password' => ['show' => (bool) ($password['show'] ?? false), 'value' => generateHostPassword($password, $product['type'])],
+                'password' => [
+                    'show' => (bool) ($password['show'] ?? false), 'value' => generateHostPassword($password, $product['type']),
+                    // Expose only the generation/validation policy; never project the full product configuration.
+                    'rules' => [
+                        'length' => max(6, min(20, (int) (($password['rule']['len_num'] ?? 0) ?: 12))),
+                        'upper' => (bool) ($password['rule']['upper'] ?? 1),
+                        'lower' => (bool) ($password['rule']['lower'] ?? 1),
+                        'number' => (bool) ($password['rule']['num'] ?? 1),
+                        'special' => $product['type'] !== 'dcimcloud' && (bool) ($password['rule']['special'] ?? 0),
+                    ],
+                ],
             ],
             'currency' => $currency, 'cycles' => $cycles, 'billingcycle' => $cycle,
             'options' => array_values($options), 'rules' => $rules,

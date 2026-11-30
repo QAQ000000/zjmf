@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ArrowLeft, Download, KeyRound, RotateCcw } from "@lucide/vue";
@@ -118,6 +119,7 @@ async function load() {
   }
 }
 async function submit() {
+  const version=loadVersion,hostId=id.value,kind=operation.value;
   if (busy.value || loading.value || !permitted.value) return;
   if (password.value !== confirmation.value) {
     error.value = "两次输入的密码不一致";
@@ -126,16 +128,12 @@ async function submit() {
   if (operation.value === "reinstall" && (!acknowledge.value || !osId.value))
     return;
   if (
-    !window.confirm(
-      operation.value === "reinstall"
+    !(await confirmAction({title:title.value,message:operation.value === "reinstall"
         ? "重装系统会清除系统盘数据，确认已备份并继续？"
-        : "确认重置此服务的登录密码？",
-    )
+        : "确认重置此服务的登录密码？",detail:`服务 #${id.value}。${operation.value === "reinstall" ? `系统：${systems.value.find(item => item.os_id === osId.value)?.name ?? osId.value}；安装磁盘：disk${disk.value}。` : "原登录密码将在模块执行成功后失效。"}`,confirmLabel:`确认${title.value}`,tone:operation.value === "reinstall" ? "danger" : "warning"}))
   )
     return;
-  const version = loadVersion,
-    hostId = id.value,
-    kind = operation.value;
+  if(version!==loadVersion||hostId!==id.value||kind!==operation.value||busy.value||loading.value||!permitted.value)return;
   busy.value = true;
   error.value = "";
   success.value = "";

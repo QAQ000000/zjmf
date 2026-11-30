@@ -30,6 +30,7 @@
   --color-edge-highlight: #fff;
   --color-glass-topbar: rgb(248 248 251 / 50%);
   --color-glass-auth: rgb(255 255 255 / 68%);
+  --color-glass-login: rgb(255 255 255 / 0%);
   --color-glass-border: rgb(255 255 255 / 84%);
   --color-overlay: rgb(37 43 58 / 30%);
   --color-shadow: rgb(55 99 170 / 10%);
@@ -45,6 +46,12 @@
   --color-danger-subtle: #fff0f0;
   --color-neutral: #959799;
   --color-neutral-subtle: #f0f1f3;
+  --color-price: #ff4059;
+  --color-price-subtle: #fff0f2;
+  --color-sale-price: #ff4757;
+  --color-savings-start: #2ed573;
+  --color-savings-end: #1dd1a1;
+  --color-nav-active: #eff2f7;
   --surface-gradient: linear-gradient(
     0deg,
     var(--color-surface),
@@ -65,21 +72,23 @@
     inset 2px 2px 4px var(--color-shadow-inset),
     inset -2px -2px 4px var(--color-highlight-inset);
   --shadow-floating: 0 4px 20px 2px var(--color-shadow);
+  --shadow-card: 8px 8px 20px 0 var(--color-shadow);
   --glass-blur: 5px;
   --radius-sm: 4px;
   --radius-control: 6px;
   --radius-panel: 10px;
   --radius-pill: 999px;
   --font-family: Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-family-control: "PingFangSC-Light", "PingFang SC", Arial, sans-serif;
   --font-size-xs: 12px;
-  --font-size-sm: 13px;
-  --font-size-base: 14px;
+  --font-size-sm: 12px;
+  --font-size-base: 13px;
   --font-size-section: 16px;
-  --font-size-title: 20px;
+  --font-size-title: 16px;
   --font-size-amount: 28px;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
-  --font-weight-bold: 600;
+  --font-weight-bold: 700;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -89,12 +98,18 @@
   --space-7: 32px;
   --space-8: 40px;
   --topbar-height: 70px;
-  --sidebar-width: 250px;
-  --control-height: 42px;
+  --sidebar-width: 230px;
+  --content-offset: 250px;
+  --sidebar-collapsed-width: 70px;
+  --control-height: 36px;
+  --card-padding: 20px;
+  --section-gap: 22px;
   --duration-fast: 150ms;
   --duration-normal: 300ms;
   --z-topbar: 40;
   --z-sidebar: 50;
   --z-overlay: 45;
   --z-dialog: 70;
+  --z-dropdown: 60;
+  --z-toast: 200;
 }

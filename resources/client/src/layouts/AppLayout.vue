@@ -5,6 +5,7 @@ import {
   Bell,
   BookOpen,
   ChevronRight,
+  ChevronDown,
   CreditCard,
   FileCheck2,
   FileText,
@@ -23,7 +24,6 @@ import {
   UserRound,
   Users,
   Wallet,
-  X,
   Download,
   KeyRound,
   Megaphone,
@@ -31,6 +31,7 @@ import {
 import { useAuthStore } from "@/stores/auth";
 import { useCartStore } from "@/stores/cart";
 import { errorMessage } from "@/api/http";
+import UiDialog from "@/components/UiDialog.vue";
 import NavigationTree from "@/components/NavigationTree.vue";
 import { mapNavigation } from "@/utils/navigation";
 const auth = useAuthStore();
@@ -38,6 +39,26 @@ const cartSummary = useCartStore();
 const route = useRoute();
 const router = useRouter();
 const drawerOpen = ref(false);
+const collapsed = ref(false);
+const userMenuOpen = ref(false);
+const accountMenu = ref<HTMLElement>();
+const viewport = ref(typeof window !== "undefined" ? window.innerWidth : 1440);
+const mobile = computed(() => viewport.value <= 992);
+const ownPageHeader = computed(() =>
+  /^\/(?:dashboard|catalog(?:\/|$)|cart$)/.test(route.path),
+);
+function resize() {
+  viewport.value = window.innerWidth;
+  if (!mobile.value) drawerOpen.value = false;
+}
+function toggleMenu() {
+  if (mobile.value) drawerOpen.value = !drawerOpen.value;
+  else collapsed.value = !collapsed.value;
+}
+function outsideAccount(event: PointerEvent) {
+  if (!accountMenu.value?.contains(event.target as Node))
+    userMenuOpen.value = false;
+}
 const logoutError = ref("");
 const loggingOut = ref(false);
 const site = computed(() => auth.bootstrap?.site);
@@ -198,16 +219,27 @@ function safeLogo(input: unknown) {
     : "";
 }
 function closeDrawer(event?: KeyboardEvent) {
-  if (!event || event.key === "Escape") drawerOpen.value = false;
+  if (event?.defaultPrevented) return;
+  if (!event || event.key === "Escape") {
+    if (event && userMenuOpen.value)
+      accountMenu.value
+        ?.querySelector<HTMLButtonElement>(".client-user")
+        ?.focus();
+    drawerOpen.value = false;
+    userMenuOpen.value = false;
+  }
 }
 watch(
   () => route.fullPath,
   () => {
     drawerOpen.value = false;
+    userMenuOpen.value = false;
   },
 );
 onMounted(() => {
   document.addEventListener("keydown", closeDrawer);
+  document.addEventListener("pointerdown", outsideAccount);
+  window.addEventListener("resize", resize);
   void cartSummary.load();
 });
 watch(
@@ -217,7 +249,11 @@ watch(
     void cartSummary.load();
   },
 );
-onBeforeUnmount(() => document.removeEventListener("keydown", closeDrawer));
+onBeforeUnmount(() => {
+  document.removeEventListener("keydown", closeDrawer);
+  document.removeEventListener("pointerdown", outsideAccount);
+  window.removeEventListener("resize", resize);
+});
 async function logout() {
   if (loggingOut.value) return;
   loggingOut.value = true;
@@ -233,16 +269,19 @@ async function logout() {
 }
 </script>
 <template>
-  <div class="client-layout" data-theme="light">
+  <div
+    :class="['client-layout', { 'is-collapsed': collapsed && !mobile }]"
+    data-theme="light"
+  >
     <a class="skip-link" href="#client-content">跳至页面内容</a>
-    <header class="client-topbar">
+    <header class="client-topbar" data-legacy-region="topbar">
       <RouterLink
         class="client-brand"
         :to="auth.isAuthenticated ? '/dashboard' : '/catalog'"
       >
         <img
-          v-if="safeLogo(site?.logo)"
-          :src="safeLogo(site?.logo)"
+          v-if="safeLogo(site?.home_logo || site?.logo)"
+          :src="safeLogo(site?.home_logo || site?.logo)"
           :alt="site?.name || '智简魔方'"
         />
         <span v-else>{{ site?.name || "智简魔方" }}</span>
@@ -250,43 +289,57 @@ async function logout() {
       <button
         class="ui-icon-button client-menu-toggle"
         type="button"
-        aria-label="打开导航菜单"
-        :aria-expanded="drawerOpen"
+        :aria-label="
+          mobile ? '打开导航菜单' : collapsed ? '展开导航菜单' : '收起导航菜单'
+        "
+        :aria-expanded="mobile ? drawerOpen : !collapsed"
         aria-controls="client-sidebar"
-        @click="drawerOpen = !drawerOpen"
+        @click="toggleMenu"
       >
-        <Menu :size="21" aria-hidden="true" />
+        <Menu :size="20" aria-hidden="true" />
       </button>
       <nav class="client-shortcuts" aria-label="快捷导航">
         <RouterLink to="/catalog" class="client-shortcut"
-          ><Store :size="17" aria-hidden="true" /><span
-            >购买产品</span
-          ></RouterLink
+          ><Store :size="17" /><span>购买产品</span></RouterLink
+        >
+        <RouterLink
+          v-if="auth.can('tickets')"
+          to="/tickets"
+          class="client-shortcut"
+          ><LifeBuoy :size="17" /><span>提交工单</span></RouterLink
         >
         <RouterLink
           to="/knowledgebase"
           class="client-shortcut client-shortcut-wide"
-          ><LifeBuoy :size="17" aria-hidden="true" /><span
-            >帮助</span
-          ></RouterLink
+          ><BookOpen :size="17" /><span>帮助中心</span></RouterLink
         >
       </nav>
       <div class="client-account">
         <RouterLink
+          v-if="auth.can('invoices')"
+          to="/transactions"
+          class="ui-icon-button client-shortcut-wide"
+          aria-label="交易流水"
+          ><Wallet :size="20"
+        /></RouterLink>
+        <RouterLink
           to="/cart"
-          class="ui-icon-button"
+          class="ui-icon-button client-notification"
           :aria-label="`购物车${cartSummary.count === null ? '' : `，${cartSummary.count} 件商品`}`"
-          ><ShoppingCart :size="20" aria-hidden="true" />
-          <span v-if="cartSummary.count" class="client-cart-count">{{
-            cartSummary.count > 99 ? "99+" : cartSummary.count
-          }}</span>
+        >
+          <ShoppingCart :size="20" /><span
+            v-if="cartSummary.count"
+            class="client-unread"
+            >{{ cartSummary.count > 99 ? "99+" : cartSummary.count }}</span
+          >
         </RouterLink>
         <RouterLink
           v-if="auth.isAuthenticated"
           to="/messages"
           class="ui-icon-button client-notification"
           :aria-label="`站内消息，${auth.bootstrap?.unread.total || 0} 条未读`"
-          ><Bell :size="20" aria-hidden="true" /><span
+        >
+          <Bell :size="20" /><span
             v-if="auth.bootstrap?.unread.total"
             class="client-unread"
             >{{
@@ -294,30 +347,52 @@ async function logout() {
                 ? "99+"
                 : auth.bootstrap.unread.total
             }}</span
-          ></RouterLink
+          >
+        </RouterLink>
+        <div
+          v-if="auth.isAuthenticated"
+          ref="accountMenu"
+          class="client-account-menu"
         >
-        <template v-if="auth.isAuthenticated">
-          <RouterLink
-            :to="auth.can('profile') ? '/profile' : '/dashboard'"
-            class="client-user"
-          >
-            <span class="client-avatar" aria-hidden="true">{{
-              (auth.user?.username || "用户").slice(0, 1)
-            }}</span
-            ><span class="client-username">{{
-              auth.user?.username || "用户"
-            }}</span>
-          </RouterLink>
           <button
-            class="ui-icon-button"
             type="button"
-            :disabled="loggingOut"
-            aria-label="退出登录"
-            @click="logout"
+            class="client-user"
+            :aria-expanded="userMenuOpen"
+            aria-controls="client-account-dropdown"
+            @click="userMenuOpen = !userMenuOpen"
           >
-            <LogOut :size="18" aria-hidden="true" />
+            <img
+              class="client-avatar"
+              :src="
+                safeLogo(auth.user?.avatar) ||
+                '/themes/clientarea/QRuser/assets/images/avatar.svg'
+              "
+              alt=""
+            />
+            <span class="client-username">{{
+              auth.user?.username || "用户"
+            }}</span
+            ><ChevronDown :size="14" />
           </button>
-        </template>
+          <div
+            v-if="userMenuOpen"
+            id="client-account-dropdown"
+            class="client-account-dropdown"
+          >
+            <RouterLink v-if="auth.can('profile')" to="/profile"
+              ><UserRound :size="16" />个人资料</RouterLink
+            >
+            <RouterLink v-if="auth.can('profile')" to="/security"
+              ><ShieldCheck :size="16" />账号安全</RouterLink
+            >
+            <RouterLink v-if="auth.can('invoices')" to="/billing"
+              ><CreditCard :size="16" />我的账单</RouterLink
+            >
+            <button type="button" :disabled="loggingOut" @click="logout">
+              <LogOut :size="16" />退出登录
+            </button>
+          </div>
+        </div>
         <RouterLink
           v-else
           :to="{ name: 'login' }"
@@ -326,35 +401,55 @@ async function logout() {
         >
       </div>
     </header>
-    <button
-      v-if="drawerOpen"
-      class="client-sidebar-overlay"
-      aria-label="关闭导航菜单"
-      @click="closeDrawer()"
-    />
     <aside
+      v-if="!mobile"
       id="client-sidebar"
-      :class="['client-sidebar', { 'is-open': drawerOpen }]"
+      class="client-sidebar"
       aria-label="主导航"
+      data-legacy-region="sidebar"
     >
-      <div class="client-sidebar-mobile-title">
-        <span>{{ site?.name || "用户中心" }}</span
-        ><button
-          type="button"
-          class="ui-icon-button"
-          aria-label="关闭导航菜单"
-          @click="closeDrawer()"
-        >
-          <X :size="20" aria-hidden="true" />
-        </button>
-      </div>
       <nav class="client-navigation">
         <NavigationTree
           v-if="auth.bootstrap?.navigation.length"
           :items="customNavigation"
+          :collapsed="collapsed"
         />
-        <template v-else>
-          <section
+        <template v-else
+          ><section
+            v-for="section in sections"
+            :key="section.title"
+            class="client-nav-section"
+          >
+            <h2>{{ section.title }}</h2>
+            <RouterLink
+              v-for="item in section.items"
+              :key="item.path"
+              :to="item.path"
+              class="client-nav-item"
+              :title="collapsed ? item.title : undefined"
+            >
+              <component
+                :is="item.icon"
+                :size="18"
+                aria-hidden="true"
+              /><span>{{ item.title }}</span>
+            </RouterLink>
+          </section></template
+        >
+      </nav>
+    </aside>
+    <UiDialog v-model:open="drawerOpen" title="导航" placement="drawer">
+      <nav
+        id="client-sidebar"
+        class="client-navigation client-navigation-mobile"
+        aria-label="主导航"
+      >
+        <NavigationTree
+          v-if="auth.bootstrap?.navigation.length"
+          :items="customNavigation"
+        />
+        <template v-else
+          ><section
             v-for="section in sections"
             :key="section.title"
             class="client-nav-section"
@@ -371,15 +466,12 @@ async function logout() {
                 aria-hidden="true"
               /><span>{{ item.title }}</span></RouterLink
             >
-          </section>
-        </template>
+          </section></template
+        >
       </nav>
-      <div class="client-sidebar-footer">
-        {{ site?.name || "智简魔方" }}<br /><span>用户中心与商城</span>
-      </div>
-    </aside>
+    </UiDialog>
     <main id="client-content" class="client-content" tabindex="-1">
-      <div class="client-breadcrumb">
+      <div v-if="!ownPageHeader" class="client-breadcrumb">
         <span>用户中心</span
         ><ChevronRight :size="13" aria-hidden="true" /><span>{{
           breadcrumb
@@ -389,9 +481,7 @@ async function logout() {
         {{ logoutError }}
       </p>
       <RouterView />
-      <footer class="client-footer">
-        {{ site?.name || "智简魔方" }} · 为您提供稳定可靠的服务
-      </footer>
+      <footer class="client-footer">{{ site?.name || "智简魔方" }}</footer>
     </main>
   </div>
 </template>
@@ -401,27 +491,25 @@ async function logout() {
 }
 .skip-link {
   position: fixed;
-  left: var(--space-4);
+  left: 16px;
   top: -100px;
-  z-index: var(--z-dialog);
-  padding: var(--space-3) var(--space-5);
+  z-index: var(--z-toast);
+  padding: 12px 20px;
   background: var(--color-surface);
   box-shadow: var(--shadow-floating);
   border-radius: var(--radius-control);
 }
 .skip-link:focus {
-  top: var(--space-3);
+  top: 12px;
 }
 .client-topbar {
   height: var(--topbar-height);
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  padding: 0 var(--space-6) 0 0;
+  gap: 12px;
+  padding: 0 24px 0 0;
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  inset: 0 0 auto;
   z-index: var(--z-topbar);
   background: var(--color-glass-topbar);
   border-bottom: 1px solid var(--color-glass-border);
@@ -430,7 +518,7 @@ async function logout() {
 }
 .client-brand {
   width: var(--sidebar-width);
-  padding: var(--space-4) var(--space-6);
+  padding: 16px 24px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -438,22 +526,29 @@ async function logout() {
   color: var(--color-brand);
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-bold);
+  transition: width var(--duration-fast);
+}
+.client-topbar:hover,
+.client-topbar:focus-within {
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 .client-brand img {
   max-height: 32px;
+  max-width: 100%;
   object-fit: contain;
 }
 .client-shortcuts {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: 24px;
 }
 .client-shortcut {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
   color: var(--color-text);
-  font-size: var(--font-size-sm);
+  font-size: 13px;
   white-space: nowrap;
 }
 .client-shortcut:hover {
@@ -463,22 +558,28 @@ async function logout() {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 12px;
+}
+.client-account-menu {
+  position: relative;
 }
 .client-user {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
   color: var(--color-text);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 .client-avatar {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
   display: grid;
   place-items: center;
   background: var(--color-brand-subtle);
   color: var(--color-brand);
-  border: 1px solid var(--color-glass-border);
   border-radius: 50%;
 }
 .client-username {
@@ -486,11 +587,36 @@ async function logout() {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: var(--font-size-sm);
+  font-size: 13px;
 }
-.client-cart-count {
-  font-size: var(--font-size-xs);
-  color: var(--color-brand);
+.client-account-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 15px);
+  width: 170px;
+  padding: 8px 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+  z-index: var(--z-dropdown);
+}
+.client-account-dropdown a,
+.client-account-dropdown button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 18px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  font-size: 13px;
+}
+.client-account-dropdown a:hover,
+.client-account-dropdown button:hover {
+  background: var(--color-surface-hover);
 }
 .client-notification {
   position: relative;
@@ -502,7 +628,7 @@ async function logout() {
   border-radius: var(--radius-pill);
   color: var(--color-on-brand);
   background: var(--color-danger);
-  padding: 0 var(--space-1);
+  padding: 0 4px;
   font-size: 10px;
   min-width: 15px;
   text-align: center;
@@ -517,152 +643,127 @@ async function logout() {
   flex-direction: column;
   overflow-y: auto;
   background: var(--surface-gradient);
-  border-right: 1px solid var(--color-edge-highlight);
-  box-shadow: 8px 8px 20px 0 var(--color-shadow);
+  box-shadow: var(--shadow-card);
   z-index: 30;
+  transition: width var(--duration-fast);
 }
 .client-navigation {
-  padding: var(--space-4) var(--space-3);
+  padding: 10px 0;
   flex: 1;
 }
 .client-nav-section {
-  margin-bottom: var(--space-3);
+  margin-bottom: 12px;
 }
 .client-nav-section h2 {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-normal);
+  font-size: 12px;
+  font-weight: 400;
   color: var(--color-text-muted);
-  padding: var(--space-3) var(--space-4) var(--space-2);
+  padding: 10px 20px 5px;
 }
 .client-nav-item {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: 11px var(--space-4);
-  margin: 2px 0;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px 20px;
   color: var(--color-text);
-  font-size: var(--font-size-sm);
-  border-radius: var(--radius-control);
-  transition:
-    background var(--duration-fast),
-    color var(--duration-fast);
+  font-size: 14px;
+  white-space: nowrap;
 }
-.client-nav-item:hover {
-  color: var(--color-brand);
-  background: var(--color-surface);
-}
+.client-nav-item:hover,
 .client-nav-item.router-link-active {
   color: var(--color-brand);
-  background: var(--color-brand-subtle);
-  font-weight: var(--font-weight-medium);
-}
-.client-sidebar-footer {
-  padding: var(--space-5) var(--space-6);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-  border-top: 1px solid var(--color-border);
-}
-.client-sidebar-footer span {
-  color: var(--color-text-muted);
+  background: var(--color-nav-active);
 }
 .client-content {
-  margin-left: var(--sidebar-width);
-  padding: calc(var(--topbar-height) + 24px) var(--space-6) 0;
+  margin-left: var(--content-offset);
+  padding: calc(var(--topbar-height) + 20px) 24px 0;
   min-height: 100dvh;
   outline: none;
+  transition: margin-left var(--duration-fast);
 }
 .client-breadcrumb {
   display: flex;
-  gap: var(--space-2);
+  gap: 8px;
   align-items: center;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-  margin-bottom: var(--space-5);
+  font-size: 12px;
+  margin-bottom: 20px;
 }
 .client-footer {
-  padding: var(--space-7) 0 var(--space-5);
-  font-size: var(--font-size-xs);
+  padding: 32px 0 20px;
+  font-size: 12px;
   color: var(--color-text-secondary);
   text-align: center;
 }
-.client-menu-toggle,
-.client-sidebar-mobile-title,
-.client-sidebar-overlay {
+.is-collapsed .client-brand,
+.is-collapsed .client-sidebar {
+  width: var(--sidebar-collapsed-width);
+}
+.is-collapsed .client-brand {
+  padding: 16px 8px;
+  overflow: hidden;
+}
+.is-collapsed .client-content {
+  margin-left: var(--sidebar-collapsed-width);
+}
+.is-collapsed .client-sidebar {
+  overflow: visible;
+}
+.is-collapsed .client-nav-section h2,
+.is-collapsed .client-nav-item span {
   display: none;
 }
-@media (max-width: 1050px) {
+.is-collapsed .client-nav-item {
+  justify-content: center;
+  padding-inline: 12px;
+}
+@media (max-width: 1100px) {
   .client-shortcut-wide {
     display: none;
   }
-  .client-username {
-    max-width: 80px;
+  .client-shortcuts {
+    gap: 16px;
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 992px) {
   .client-topbar {
-    gap: var(--space-2);
-    padding: 0 var(--space-3);
+    gap: 8px;
+    padding: 0 12px;
   }
   .client-brand {
     width: auto;
     max-width: 170px;
-    padding: var(--space-3) 0;
-    font-size: var(--font-size-section);
+    padding: 12px 0;
+    font-size: 16px;
   }
   .client-brand img {
     max-width: 140px;
   }
   .client-menu-toggle {
-    display: flex;
     order: -1;
   }
   .client-shortcuts {
     display: none;
   }
   .client-account {
-    gap: var(--space-1);
+    gap: 8px;
   }
   .client-username {
     display: none;
   }
-  .client-sidebar {
-    top: 0;
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition: transform var(--duration-normal);
-    z-index: var(--z-sidebar);
-  }
-  .client-sidebar.is-open {
-    transform: translateX(0);
-    visibility: visible;
-  }
-  .client-sidebar-mobile-title {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: var(--space-3) var(--space-4);
-    min-height: var(--topbar-height);
-    color: var(--color-text-strong);
-  }
-  .client-sidebar-overlay {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: var(--color-overlay);
-    border: 0;
-    border-radius: 0;
-    z-index: var(--z-overlay);
-  }
   .client-content {
     margin-left: 0;
-    padding-right: var(--space-4);
-    padding-left: var(--space-4);
+    padding: calc(var(--topbar-height) + 20px) 12px 0;
+  }
+  .client-navigation-mobile {
+    padding: 0;
   }
 }
 @media (max-width: 390px) {
   .client-brand {
     max-width: 105px;
-    font-size: var(--font-size-base);
+    font-size: 13px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;

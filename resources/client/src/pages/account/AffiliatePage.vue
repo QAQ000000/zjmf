@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { Copy, Gift, Wallet } from "@lucide/vue";
 import { useResource } from "@/composables/useResource";
@@ -103,9 +104,11 @@ watch(tab, () => {
   page.value = 1;
 });
 async function action(kind: "activate" | "withdraw" | "copy") {
+  const withdrawalAmount=amount.value;
   if (busy.value) return;
-  if (kind === "withdraw" && !window.confirm(`确认申请提现 ${amount.value}？`))
+  if (kind === "withdraw" && !(await confirmAction({title:"申请推广佣金提现",message:`确认申请提现 ${amount.value}？`,detail:"本次申请提交后将进入审核流程，可在提现记录中查看状态。",confirmLabel:"提交提现申请",tone:"warning"})))
     return;
+  if(busy.value||(kind==="withdraw"&&withdrawalAmount!==amount.value))return;
   busy.value = true;
   error.value = "";
   success.value = "";
@@ -118,7 +121,7 @@ async function action(kind: "activate" | "withdraw" | "copy") {
         kind === "activate" ? "/affiliates" : "/affiliates/withdraw",
         {
           method: kind === "activate" ? "PUT" : "POST",
-          body: kind === "withdraw" ? { num: amount.value } : {},
+          body: kind === "withdraw" ? { num: withdrawalAmount } : {},
         },
       );
       success.value =

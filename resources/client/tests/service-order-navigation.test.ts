@@ -1,3 +1,4 @@
+import { confirmAction } from "../src/composables/useOverlay";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { reactive } from "vue";
@@ -46,7 +47,7 @@ beforeEach(() => {
   route.query.domainstatus = undefined;
   state.permissions = ["orders", "products"];
   state.result = { status: 200, data: { invoiceid: 93 } };
-  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.mocked(confirmAction).mockResolvedValue(true);
   state.request.mockImplementation(
     async (path: string, options?: { method?: string }) => {
       if (
@@ -276,3 +277,8 @@ describe("Dashboard filters and service request identity", () => {
     expect(wrapper.text()).not.toContain("A failed");
   });
 });
+
+vi.mock("../src/composables/useOverlay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/composables/useOverlay")>()),
+  confirmAction: vi.fn(async () => true),
+}));

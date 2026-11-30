@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowLeft, ArrowRight } from "@lucide/vue";
@@ -135,13 +136,15 @@ async function calculate() {
   }
 }
 async function checkout() {
+  const originalHost=hostId.value,originalMode=mode.value;
   if (
     busy.value ||
     !quote.value ||
     !auth.can("orders") ||
-    !window.confirm("确认按当前配置生成升降级订单？")
+    !(await confirmAction({title:"创建升降级订单",message:"确认按当前配置生成升降级订单？",detail:`服务 #${hostId.value}。将按当前选择和服务器最新报价生成升降级订单，请核对配置与费用。`,confirmLabel:"创建订单",tone:"warning"}))
   )
     return;
+  if(originalHost!==hostId.value||originalMode!==mode.value||busy.value||!quote.value||!auth.can("orders"))return;
   busy.value = true;
   error.value = "";
   try {

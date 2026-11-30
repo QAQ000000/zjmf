@@ -73,6 +73,74 @@ final class ClientCommerceWorkflowTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
+    public function test_catalogue_projects_only_the_current_price_and_public_trial_details(): void
+    {
+        $this->mock(\App\Services\Logic\Product::class)->shouldReceive('getListCache')->once()->andReturn([[
+            'id' => 11, 'gid' => 2, 'name' => 'Starter', 'product_price' => '20.00',
+            'cgs' => [0 => ['sale_price' => '15.00'], 999 => ['sale_price' => 'private-other-group']],
+            'ontrial' => 1, 'ontrial_price' => '1.50', 'ontrial_setup_fee' => '0.50',
+            'ontrial_cycle' => 3, 'ontrial_cycle_type' => 'day',
+        ]]);
+        DB::enableQueryLog();
+        $response = $this->getJson('/v1/client/commerce/catalog')->assertOk()
+            ->assertJsonPath('data.categories.0.groups.0.products.0.price', '15.00')
+            ->assertJsonPath('data.categories.0.groups.0.products.0.original_price', '20.00')
+            ->assertJsonPath('data.categories.0.groups.0.products.0.trial', ['price' => '2.00', 'duration' => 3, 'unit' => 'day']);
+        $this->assertStringNotContainsString('private-other-group', $response->getContent());
+        $this->assertSame([], array_values(array_filter(DB::getQueryLog(), fn ($query) => preg_match('/^\s*(insert|update|delete)\b/i', $query['query']))));
+    }
+
+    public function test_configuration_exposes_a_whitelisted_password_policy_without_internal_metadata(): void
+    {
+        DB::table('products')->where('id', 11)->update(['password' => json_encode([
+            'show' => 1, 'internal' => 'private-generator-metadata',
+            'rule' => ['len_num' => 10, 'upper' => 1, 'lower' => 0, 'num' => 1, 'special' => 1],
+        ])]);
+        $response = $this->getJson('/v1/client/commerce/products/11/configuration')->assertOk()
+            ->assertJsonPath('data.product.password.rules', ['length' => 10, 'upper' => true, 'lower' => false, 'number' => true, 'special' => true]);
+        $this->assertSame(10, strlen($response->json('data.product.password.value')));
+        $this->assertStringNotContainsString('private-generator-metadata', $response->getContent());
+    }
+
+    public function test_cart_account_and_finance_are_owned_readonly_and_independent_of_gateways(): void
+    {
+        DB::table('configuration')->insert([['setting' => 'credit_limit', 'value' => '1'], ['setting' => 'shd_credit_limit', 'value' => '1']]);
+        DB::table('clients')->where('id', 7)->update([
+            'credit' => 25, 'is_open_credit_limit' => 1, 'credit_limit' => 100,
+            'email' => 'owner@example.invalid', 'phonenumber' => '13800138000', 'address1' => 'Owned address', 'api_password' => 'private-api-secret',
+        ]);
+        DB::table('invoices')->insert([
+            ['uid' => 7, 'status' => 'Paid', 'type' => 'product', 'total' => 20, 'use_credit_limit' => 1],
+            ['uid' => 7, 'status' => 'Unpaid', 'type' => 'credit_limit', 'total' => 15, 'use_credit_limit' => 0],
+            ['uid' => 8, 'status' => 'Paid', 'type' => 'product', 'total' => 900, 'use_credit_limit' => 1],
+        ]);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $response = $this->withToken(createJwt(['id' => 7, 'contactid' => 0]))->getJson('/v1/client/commerce/cart?uid=8')->assertOk()
+            ->assertJsonPath('data.account', ['username' => 'Commerce client', 'email' => 'owner@example.invalid', 'phonenumber' => '13800138000', 'address' => 'Owned address'])
+            ->assertJsonPath('data.finance', ['balance' => '25.00', 'credit_enabled' => true, 'credit_balance' => '65.00'])
+            ->assertJsonPath('data.gateways', []);
+        $this->assertStringNotContainsString('private-api-secret', $response->getContent());
+        $queries = DB::getQueryLog();
+        // The mature cart reader persists its cart_session; financial/account projections must not write business records.
+        $this->assertSame([], array_values(array_filter($queries, fn ($query) => preg_match('/^\s*(insert|update|delete)\b/i', $query['query']) && ! str_contains($query['query'], 'cart_session'))));
+        $this->assertCount(2, array_filter($queries, fn ($query) => str_contains($query['query'], 'sum(') && str_contains($query['query'], 'invoices')));
+    }
+
+    public function test_cart_guest_and_contact_cannot_read_owner_profile_or_finance_without_permissions(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['credit' => 75, 'email' => 'private@example.invalid', 'phonenumber' => '13800138000', 'address1' => 'Private address']);
+        $this->getJson('/v1/client/commerce/cart?uid=7')->assertOk()->assertJsonPath('data.account', null)->assertJsonPath('data.finance', null);
+        DB::table('contacts')->insert(['id' => 41, 'uid' => 7, 'status' => 1, 'permissions' => 'orders']);
+        $this->withToken(createJwt(['id' => 7, 'contactid' => 41]))->getJson('/v1/client/commerce/cart?uid=8')->assertOk()
+            ->assertJsonPath('data.account', ['username' => 'Commerce client', 'email' => '', 'phonenumber' => '', 'address' => ''])
+            ->assertJsonPath('data.finance', null);
+        DB::table('contacts')->where('id', 41)->update(['permissions' => 'orders,invoices']);
+        $this->getJson('/v1/client/commerce/cart')->assertOk()->assertJsonPath('data.finance.balance', '75.00')->assertJsonPath('data.account.email', '');
+        DB::table('contacts')->where('id', 41)->update(['permissions' => 'orders,profile']);
+        $this->getJson('/v1/client/commerce/cart')->assertOk()->assertJsonPath('data.finance', null)->assertJsonPath('data.account.email', 'private@example.invalid');
+    }
+
     public function test_product_upgrade_page_uses_the_current_host_flag_without_undefined_array_warnings(): void
     {
         $product = (array) DB::table('products')->where('id', 11)->first();

@@ -4,6 +4,8 @@ export interface ClientNavigation {
   kind: "router" | "link" | "group";
   to: string;
   children: ClientNavigation[];
+  icon?: string;
+  tag?: string;
 }
 const permissions: Record<string, string> = {
   dashboard: "",
@@ -115,7 +117,12 @@ function destination(
     if (action === "configureproduct" && id)
       return { kind: "router", to: `/catalog/${id}/configure` };
     if (action === "viewcart") return { kind: "router", to: "/cart" };
-    return { kind: "router", to: "/catalog" };
+    const params = new URLSearchParams();
+    for (const key of ["fid", "gid"]) {
+      const value = positive(url.searchParams.get(key));
+      if (value) params.set(key, value);
+    }
+    return { kind: "router", to: `/catalog${params.size ? `?${params}` : ""}` };
   }
   const mapped = legacyPages[pathname];
   if (mapped) {
@@ -163,6 +170,12 @@ export function mapNavigation(
           kind: children.length ? "group" : target!.kind,
           to: target?.to ?? "",
           children,
+          ...(typeof item.fa_icon === "string" && item.fa_icon
+            ? { icon: item.fa_icon }
+            : {}),
+          ...(typeof item.tag === "string" && item.tag
+            ? { tag: item.tag }
+            : {}),
         },
       ];
     });

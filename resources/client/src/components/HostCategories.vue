@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { request, errorMessage } from "@/api/http";
 import { useAuthStore } from "@/stores/auth";
@@ -63,9 +64,10 @@ async function remove(category: Category) {
   if (
     busy.value ||
     !auth.can("manageproducts") ||
-    !window.confirm(`确认删除“${category.name}”？其中的服务将移到默认分类。`)
+    !(await confirmAction({title:"删除服务分类",message:`确认删除“${category.name}”？其中的服务将移到默认分类。`,detail:`分类：${category.name}。此操作只调整分类，不删除分类内的服务。`,confirmLabel:"删除分类",tone:"danger"}))
   )
     return;
+  if(busy.value)return;
   busy.value = true;
   error.value = "";
   try {

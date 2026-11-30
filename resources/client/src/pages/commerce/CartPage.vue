@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import {
@@ -10,10 +11,12 @@ import {
 } from "@lucide/vue";
 import { commerce } from "@/api/commerce";
 import type { Cart } from "@/api/commerce";
-import { errorMessage } from "@/api/http";
+import { ApiError, errorMessage } from "@/api/http";
 import { checkoutPayload, money } from "@/modules/commerce/safety";
 import { useAuthStore } from "@/stores/auth";
 import { useCheckoutStore } from "@/stores/checkout";
+import { gatewayImage } from "@/modules/commerce/presentation";
+import PageHeader from "@/components/PageHeader.vue";
 const auth = useAuthStore(),
   router = useRouter();
 const cart = ref<Cart | null>(null),
@@ -24,6 +27,28 @@ const terms = ref(false),
   promo = ref(""),
   payment = ref(""),
   notes = ref("");
+const intent = ref<"online" | "balance" | "credit">("online");
+const draftQuantity = ref<Record<number, number>>({});
+const errorCode = ref(0);
+const checkoutDisabled = computed(
+  () =>
+    busy.value ||
+    loading.value ||
+    !terms.value ||
+    (auth.isAuthenticated && !auth.can("orders")),
+);
+function syncDrafts() {
+  draftQuantity.value = Object.fromEntries(
+    (cart.value?.items ?? []).map((item) => [item.position, item.qty]),
+  );
+  if (!cart.value?.finance || !auth.can("invoices")) intent.value = "online";
+  else if (
+    intent.value === "credit" &&
+    (!cart.value.finance.credit_enabled ||
+      Number(cart.value.finance.credit_balance) < Number(cart.value.total))
+  )
+    intent.value = "online";
+}
 const count = computed(
   () => cart.value?.items.reduce((sum, item) => sum + Number(item.qty), 0) ?? 0,
 );
@@ -40,9 +65,11 @@ async function load() {
   if (busy.value) return;
   loading.value = true;
   error.value = "";
+  errorCode.value = 0;
   terms.value = false;
   try {
     cart.value = (await commerce.cart()).data;
+    syncDrafts();
     if (
       !payment.value ||
       !cart.value.gateways.some((item) => item.name === payment.value)
@@ -60,9 +87,11 @@ async function mutate(action: () => Promise<{ data: Cart }>) {
   if (busy.value || loading.value) return;
   busy.value = true;
   error.value = "";
+  errorCode.value = 0;
   terms.value = false;
   try {
     cart.value = (await action()).data;
+    syncDrafts();
   } catch (failure) {
     error.value = errorMessage(failure);
     cart.value = null;
@@ -71,11 +100,22 @@ async function mutate(action: () => Promise<{ data: Cart }>) {
   }
 }
 async function remove(position: number) {
-  if (window.confirm("确定从购物车移除此商品？"))
-    await mutate(() => commerce.remove(position));
+  if (busy.value || loading.value || !cart.value) return;
+  const revision = cart.value.revision;
+  if (
+    await confirmAction({
+      title: "移除购物车商品",
+      message: `确认移除“${cart.value?.items.find((item) => item.position === position)?.productsname || "所选商品"}”？`,
+      detail: "仅移除本次购物车中的选项，不影响已购买的服务。",
+      confirmLabel: "移除商品",
+      tone: "danger",
+    })
+  )
+    if (revision === cart.value?.revision && !busy.value && !loading.value)
+      await mutate(() => commerce.remove(position));
 }
-async function quantity(position: number, event: Event) {
-  const value = Number((event.target as HTMLInputElement).value);
+async function quantity(position: number) {
+  const value = Number(draftQuantity.value[position]);
   if (!Number.isInteger(value) || value <= 0) {
     error.value = "购买数量必须是正整数";
     return;
@@ -104,7 +144,7 @@ async function checkout() {
   try {
     const result = await commerce.checkout(body);
     const checkout = useCheckoutStore();
-    checkout.capture(result.data, result.status);
+    checkout.capture(result.data, result.status, intent.value);
     if (checkout.receipt?.invoiceId && auth.can("invoices"))
       await router.push(`/payment/${checkout.receipt.invoiceId}`);
     else if (checkout.receipt?.hostIds.length === 1 && auth.can("products"))
@@ -112,6 +152,7 @@ async function checkout() {
     else await router.push("/checkout/complete");
   } catch (failure) {
     error.value = errorMessage(failure);
+    errorCode.value = failure instanceof ApiError ? failure.status : 0;
     terms.value = false;
     cart.value = null;
   } finally {
@@ -128,24 +169,17 @@ onMounted(() => {
 onBeforeUnmount(() => window.removeEventListener("focus", focus));
 </script>
 <template>
-  <section>
-    <div class="ui-page-title">
-      <div>
-        <p class="commerce-eyebrow">YOUR SHOPPING CART</p>
-        <h1>购物车</h1>
-        <p>确认配置，一步开启您的服务</p>
-      </div>
-      <RouterLink class="ui-button" to="/catalog"
-        ><ArrowLeft :size="16" /> 继续选购</RouterLink
-      >
-    </div>
-    <div class="commerce-checkout-steps">
-      <span>1 选择产品</span><ArrowRight :size="15" /><strong>2 确认订单</strong
-      ><ArrowRight :size="15" /><span>3 完成支付</span>
-    </div>
+  <section class="cart-page">
+    <PageHeader title="购物车" />
     <p v-if="error" class="commerce-error" role="alert">
       {{ error }}
-      <button class="ui-button" :disabled="loading || busy" @click="load">
+      <template v-if="auth.can('profile')"
+        ><RouterLink v-if="errorCode === 410" to="/verification"
+          >去认证</RouterLink
+        ><RouterLink v-if="[410, 415].includes(errorCode)" to="/security"
+          >去绑定</RouterLink
+        ></template
+      ><button class="ui-button" :disabled="loading || busy" @click="load">
         刷新购物车
       </button>
     </p>
@@ -156,398 +190,738 @@ onBeforeUnmount(() => window.removeEventListener("focus", focus));
       :aria-busy="busy || loading"
     >
       <div class="cart-main">
-        <div v-if="cart.raw_count > cart.items.length" class="commerce-notice">
-          部分商品已不可用，本次仅结算下列有效商品。
-        </div>
-        <article
-          v-for="item in cart.items"
-          :key="`${cart.revision}-${item.position}`"
-          class="ui-card cart-item"
-        >
-          <div class="cart-item-head">
-            <h2>{{ item.productsname }}</h2>
-            <div>
-              <RouterLink
-                class="ui-button ui-button--ghost"
-                :to="`/catalog/${item.productid}/configure?position=${item.position}`"
-                :aria-label="`编辑 ${item.productsname}`"
-                ><Pencil :size="16" /></RouterLink
-              ><button
-                class="ui-button ui-button--ghost"
-                :disabled="busy || loading"
-                :aria-label="`移除 ${item.productsname}`"
-                @click="remove(item.position)"
-              >
-                <Trash2 :size="16" />
-              </button>
-            </div>
-          </div>
-          <div class="cart-item-body">
-            <div>
-              <p class="commerce-muted">
-                {{ item.billingcycle_desc || item.billingcycle }}
-              </p>
-              <dl v-if="item.configuration?.length">
-                <template
-                  v-for="(option, index) in item.configuration"
-                  :key="index"
-                  ><dt>{{ option.label }}</dt>
-                  <dd>{{ option.value }}</dd></template
+        <section class="cart-panel cart-order">
+          <header><h2>支付订单</h2></header>
+          <div class="cart-panel-body">
+            <div class="cart-account">
+              <dl v-if="auth.isAuthenticated" class="account-details">
+                <dt>姓名</dt>
+                <dd>
+                  {{
+                    cart.account?.username || auth.user?.username || "当前账户"
+                  }}
+                </dd>
+                <template v-if="cart.account?.phonenumber"
+                  ><dt>电话</dt>
+                  <dd>{{ cart.account.phonenumber }}</dd></template
+                ><template v-if="cart.account?.email"
+                  ><dt>邮箱</dt>
+                  <dd>{{ cart.account.email }}</dd></template
+                ><template v-if="cart.account?.address"
+                  ><dt>地址</dt>
+                  <dd>{{ cart.account.address }}</dd></template
                 >
               </dl>
+              <div v-else class="cart-authentication">
+                <p>登录已有账户，或注册后完成订购。</p>
+                <div class="cart-auth-actions">
+                  <RouterLink
+                    class="ui-button ui-button--primary"
+                    :to="{
+                      path: '/login',
+                      query: { redirect: '/client/cart' },
+                    }"
+                    >登录</RouterLink
+                  ><RouterLink
+                    v-if="auth.bootstrap?.features.registration !== false"
+                    class="ui-button"
+                    :to="{
+                      path: '/register',
+                      query: { redirect: '/client/cart' },
+                    }"
+                    >注册新账户</RouterLink
+                  >
+                </div>
+              </div>
             </div>
-            <div class="cart-item-amount">
-              <label v-if="Number(item.allow_qty) === 1"
-                >数量
-                <input
-                  :value="item.qty"
-                  class="ui-input"
-                  type="number"
-                  min="1"
+            <div class="cart-notes">
+              <label for="order-notes">客户备注</label
+              ><input
+                id="order-notes"
+                v-model="notes"
+                type="text"
+                class="ui-input"
+                placeholder="选填，请先和商家协商一致"
+                maxlength="200"
+              />
+            </div>
+            <div class="cart-payment">
+              <p class="cart-section-label">支付方式</p>
+              <div
+                v-if="cart.finance && auth.can('invoices')"
+                class="cart-finance-options"
+              >
+                <label v-if="Number(cart.finance.balance) > 0"
+                  ><input
+                    v-model="intent"
+                    type="radio"
+                    name="payment-intent"
+                    value="balance"
+                    :disabled="busy || loading"
+                  /><span>使用余额支付</span
+                  ><strong>{{
+                    money(cart.finance.balance, cart.currency)
+                  }}</strong></label
+                ><label
+                  v-if="
+                    cart.finance.credit_enabled &&
+                    Number(cart.finance.credit_balance) >= Number(cart.total)
+                  "
+                  ><input
+                    v-model="intent"
+                    type="radio"
+                    name="payment-intent"
+                    value="credit"
+                    :disabled="busy || loading"
+                  /><span>使用信用额支付</span
+                  ><strong>{{
+                    money(cart.finance.credit_balance, cart.currency)
+                  }}</strong></label
+                ><label v-if="cart.gateways.length"
+                  ><input
+                    v-model="intent"
+                    type="radio"
+                    name="payment-intent"
+                    value="online"
+                    :disabled="busy || loading"
+                  /><span>在线支付</span></label
+                >
+              </div>
+              <div class="cart-gateways">
+                <label
+                  v-for="gateway in cart.gateways"
+                  :key="gateway.name"
+                  :class="[
+                    'cart-gateway',
+                    { active: payment === gateway.name && intent === 'online' },
+                  ]"
+                  ><input
+                    v-model="payment"
+                    type="radio"
+                    name="gateway"
+                    :value="gateway.name"
+                    :disabled="busy || loading"
+                    @change="intent = 'online'"
+                  /><img
+                    v-if="gatewayImage(gateway.author_url)"
+                    :src="gatewayImage(gateway.author_url)"
+                    :alt="gateway.title"
+                  /><span v-else>{{ gateway.title }}</span></label
+                >
+              </div>
+              <p
+                v-if="cart.finance && intent !== 'online'"
+                class="commerce-muted"
+              >
+                订单创建后，请在账单页确认{{
+                  intent === "balance" ? "余额" : "信用额"
+                }}支付。
+              </p>
+              <p
+                v-if="!cart.gateways.length && !cart.finance"
+                class="commerce-muted"
+              >
+                请提交订单后联系主账号或财务完成付款。
+              </p>
+              <form
+                v-if="!cart.promotion"
+                class="cart-promo"
+                @submit.prevent="mutate(() => commerce.promotion(promo))"
+              >
+                <label for="promotion">优惠码</label>
+                <div>
+                  <input
+                    id="promotion"
+                    v-model="promo"
+                    class="ui-input"
+                    autocomplete="off"
+                    placeholder="优惠码"
+                    maxlength="128"
+                    :disabled="busy || loading"
+                  /><button
+                    class="ui-button ui-button--primary"
+                    :disabled="!promo || busy || loading"
+                  >
+                    应用
+                  </button>
+                </div>
+              </form>
+              <div v-else class="cart-promo-applied">
+                <span>{{
+                  cart.promotion.promo_desc || cart.promotion.promo
+                }}</span
+                ><button
+                  class="ui-button ui-button--ghost"
                   :disabled="busy || loading"
-                  @change="quantity(item.position, $event)" /></label
-              ><span v-else class="commerce-muted">数量 {{ item.qty }}</span
-              ><strong>{{
-                money(
-                  Number(item.pricing ?? 0) + Number(item.setup_pricing ?? 0),
-                  cart.currency,
-                )
-              }}</strong>
+                  @click="mutate(commerce.removePromotion)"
+                >
+                  移除
+                </button>
+              </div>
+              <p v-if="cart.promotion_error" class="commerce-error">
+                {{ cart.promotion_error }}
+              </p>
             </div>
           </div>
-        </article>
-        <div class="ui-card cart-notes">
-          <label for="order-notes"
-            >订单备注 <span class="commerce-muted">（选填）</span></label
-          ><textarea
-            v-model="notes"
-            id="order-notes"
-            class="ui-input"
-            placeholder="如有特殊需求，请先与我们沟通确认"
-            maxlength="200"
-            rows="3"
-          />
-        </div>
+        </section>
       </div>
-      <aside class="ui-card cart-summary">
-        <h2>订单摘要</h2>
-        <div class="cart-summary-row">
-          <span>商品数量</span><strong>{{ count }} 件</strong>
-        </div>
-        <form
-          class="cart-promo"
-          @submit.prevent="mutate(() => commerce.promotion(promo))"
-        >
-          <label for="promotion">优惠码</label>
-          <div>
-            <input
-              v-model="promo"
-              id="promotion"
-              class="ui-input"
-              autocomplete="off"
-              placeholder="输入优惠码"
-              maxlength="128"
-              :disabled="busy || loading"
-            /><button class="ui-button" :disabled="!promo || busy || loading">
-              使用
-            </button>
-          </div>
-        </form>
-        <div v-if="cart.promotion" class="cart-promo-applied">
-          <span>{{ cart.promotion.promo_desc || cart.promotion.promo }}</span
-          ><button
-            class="ui-button ui-button--ghost"
-            :disabled="busy || loading"
-            aria-label="移除优惠码"
-            @click="mutate(commerce.removePromotion)"
-          >
-            ×
-          </button>
-        </div>
-        <p v-if="cart.promotion_error" class="commerce-error">
-          {{ cart.promotion_error }}
+      <aside class="cart-panel cart-summary">
+        <header><h2>已选购产品</h2></header>
+        <p v-if="cart.raw_count > cart.items.length" class="commerce-notice">
+          部分商品已不可用，本次仅结算下列有效商品。
         </p>
-        <label
-          v-if="cart.gateways.length"
-          class="cart-payment-label"
-          for="checkout-payment"
-          >支付方式<select
-            v-model="payment"
-            id="checkout-payment"
-            class="ui-input"
+        <div class="cart-items-scroll">
+          <article
+            v-for="item in cart.items"
+            :key="item.position"
+            class="cart-item"
           >
-            <option
-              v-for="gateway in cart.gateways"
-              :key="gateway.name"
-              :value="gateway.name"
+            <div class="cart-item-heading">
+              <strong>{{ item.productsname }}</strong>
+              <div class="cart-item-actions">
+                <RouterLink
+                  :to="`/catalog/${item.productid}/configure?position=${item.position}`"
+                  class="cart-icon"
+                  :aria-label="`编辑 ${item.productsname}`"
+                  ><Pencil :size="15" /></RouterLink
+                ><button
+                  class="cart-icon"
+                  :disabled="busy || loading"
+                  :aria-label="`移除 ${item.productsname}`"
+                  @click="remove(item.position)"
+                >
+                  <Trash2 :size="15" />
+                </button>
+              </div>
+            </div>
+            <form
+              v-if="item.allow_qty"
+              class="cart-quantity"
+              @submit.prevent="quantity(item.position)"
             >
-              {{ gateway.title }}
-            </option>
-          </select></label
-        >
-        <div class="cart-summary-total">
-          <span>应付金额</span
-          ><strong>{{ money(cart.total, cart.currency) }}</strong>
+              <label :for="`cart-qty-${item.position}`">数量</label
+              ><input
+                :id="`cart-qty-${item.position}`"
+                v-model.number="draftQuantity[item.position]"
+                class="ui-input"
+                type="number"
+                min="1"
+                :disabled="busy || loading"
+                required
+              /><button
+                class="ui-button"
+                :disabled="
+                  busy || loading || draftQuantity[item.position] === item.qty
+                "
+              >
+                更新
+              </button>
+            </form>
+            <p class="commerce-muted">
+              {{ item.billingcycle_desc || item.billingcycle }}
+            </p>
+            <details
+              v-if="item.configuration?.length || item.host"
+              class="cart-configuration"
+            >
+              <summary>{{ item.host || "配置详情" }}</summary>
+              <dl>
+                <template
+                  v-for="(entry, index) in item.configuration"
+                  :key="index"
+                  ><dt>{{ entry.label }}</dt>
+                  <dd>{{ entry.value }}</dd></template
+                >
+              </dl>
+            </details>
+            <dl class="cart-line-prices">
+              <template v-if="Number(item.saleproducts) > 0"
+                ><dt>价格</dt>
+                <dd>
+                  {{
+                    money(
+                      Number(item.product_pricing) * Number(item.qty),
+                      cart.currency,
+                    )
+                  }}
+                </dd>
+                <dt>客户优惠</dt>
+                <dd>
+                  −{{ money(item.saleproducts, cart.currency) }}
+                </dd></template
+              >
+              <dt>
+                小计 <small>× {{ item.qty }}</small>
+              </dt>
+              <dd>
+                <strong>{{
+                  money(
+                    Number(item.pricing ?? 0) + Number(item.setup_pricing ?? 0),
+                    cart.currency,
+                  )
+                }}</strong>
+              </dd>
+              <template v-if="Number(item.setup_pricing) > 0"
+                ><dt>其中初装费</dt>
+                <dd>
+                  {{ money(item.setup_pricing, cart.currency) }}
+                </dd></template
+              >
+            </dl>
+          </article>
         </div>
-        <label class="cart-terms"
-          ><input
-            v-model="terms"
-            type="checkbox"
-            :disabled="busy || loading"
-          /><span
-            >我已阅读并同意
-            <a :href="termsUrl" target="_blank" rel="noopener noreferrer"
+        <div class="cart-checkout">
+          <div class="cart-summary-total">
+            <span>总计：</span>
+            <div>
+              <small>共 {{ count }} 件</small
+              ><strong>{{ money(cart.total, cart.currency) }}</strong>
+            </div>
+          </div>
+          <label class="cart-terms"
+            ><input
+              id="cart-terms"
+              v-model="terms"
+              type="checkbox"
+              :disabled="busy || loading"
+            /><span
+              >我已阅读并同意
+              <a :href="termsUrl" target="_blank" rel="noopener noreferrer"
+                >服务条款</a
+              ></span
+            ></label
+          ><button
+            class="ui-button ui-button--primary cart-submit"
+            :disabled="checkoutDisabled"
+            @click="checkout"
+          >
+            {{
+              busy
+                ? "正在处理…"
+                : auth.isAuthenticated
+                  ? "立即结算"
+                  : "登录并结算"
+            }}<ArrowRight :size="16" />
+          </button>
+          <RouterLink class="cart-continue" to="/catalog"
+            ><ArrowLeft :size="14" />继续选购</RouterLink
+          >
+        </div>
+      </aside>
+      <div class="cart-mobile-total">
+        <div>
+          <small>共 {{ count }} 件</small
+          ><strong>{{ money(cart.total, cart.currency) }}</strong
+          ><label
+            ><input
+              v-model="terms"
+              type="checkbox"
+              :disabled="busy || loading"
+            />同意<a :href="termsUrl" target="_blank" rel="noopener noreferrer"
               >服务条款</a
-            ></span
-          ></label
-        ><button
-          class="ui-button ui-button--primary cart-submit"
-          :disabled="
-            busy ||
-            loading ||
-            !terms ||
-            (auth.isAuthenticated && !auth.can('orders'))
-          "
+            ></label
+          >
+        </div>
+        <button
+          class="ui-button ui-button--primary"
+          :disabled="checkoutDisabled"
           @click="checkout"
         >
           {{
-            busy
-              ? "正在处理…"
-              : auth.isAuthenticated
-                ? "提交订单"
-                : "登录并结算"
-          }}<ArrowRight :size="16" />
+            busy ? "处理中…" : auth.isAuthenticated ? "立即结算" : "登录并结算"
+          }}
         </button>
-        <p class="commerce-muted">安全结算 · 服务端确认价格与库存</p>
-      </aside>
+      </div>
     </div>
-    <div v-else-if="cart && !loading" class="ui-card commerce-empty">
+    <div v-else-if="cart && !loading" class="commerce-empty">
       <ShoppingBag :size="48" />
-      <h2>购物车还是空的</h2>
-      <p>挑选适合您的产品，开始下一段云上之旅。</p>
+      <h2>购物车为空</h2>
+      <p>选择适合您的产品，开始订购。</p>
       <RouterLink class="ui-button ui-button--primary" to="/catalog"
-        >去选购产品 <ArrowRight :size="16"
-      /></RouterLink>
+        >选购产品</RouterLink
+      >
     </div>
   </section>
 </template>
 <style scoped>
-.commerce-eyebrow {
-  font-size: 0.65rem;
-  letter-spacing: 0.18em;
-  color: var(--text-secondary);
-  margin: 0 0 0.6rem;
-}
-.commerce-checkout-steps {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.5rem;
-  padding: 1rem 0 2rem;
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-}
-.commerce-checkout-steps strong {
-  color: var(--brand);
-}
 .cart-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 20rem;
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  gap: 24px;
   align-items: start;
 }
 .cart-main {
   display: grid;
-  gap: 1.2rem;
+  gap: 20px;
 }
-.cart-item,
-.cart-notes {
-  padding: 1.5rem;
+.cart-panel {
+  background: var(--color-surface);
+  border-radius: var(--radius-panel);
+  min-width: 0;
+  box-shadow: 0 3px 10px var(--color-shadow);
+  overflow: hidden;
 }
-.cart-item-head,
-.cart-item-body {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.cart-item-head {
-  align-items: center;
-  padding-bottom: 1rem;
+.cart-panel > header {
+  padding: 20px;
   border-bottom: 1px solid var(--border);
 }
-.cart-item-head h2 {
-  font-size: 1rem;
+.cart-panel h2 {
+  margin: 0;
+  border-left: 3px solid var(--brand);
+  padding-left: 14px;
+  color: var(--color-text-strong);
+  font-size: 16px;
+  font-weight: 700;
+}
+.cart-continue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.cart-panel-body {
+  padding: 20px;
+}
+.account-details {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  gap: 12px;
   margin: 0;
 }
-.cart-item-head > div {
-  display: flex;
-  gap: 0.3rem;
-}
-.cart-item-body {
-  padding-top: 1rem;
-}
-.cart-item-body dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.5rem 1rem;
-  font-size: 0.8rem;
-}
-.cart-item-body dt {
+.account-details dt {
   color: var(--text-secondary);
 }
-.cart-item-body dd {
+.account-details dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
-.cart-item-amount {
-  display: flex;
-  flex-direction: column;
-  align-items: end;
-  justify-content: center;
-  gap: 1rem;
-  white-space: nowrap;
+.cart-authentication p {
+  margin: 0 0 16px;
 }
-.cart-item-amount label {
+.cart-auth-actions {
+  display: flex;
+  gap: 12px;
+}
+.cart-finance-options {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.cart-finance-options label {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.8rem;
+  gap: 8px;
 }
-.cart-item-amount input {
-  width: 5rem;
-}
-.cart-item-amount strong {
+.cart-finance-options strong {
   color: var(--brand);
-  font-size: 1.1rem;
+  margin-left: 16px;
 }
-.cart-notes label {
-  display: block;
-  font-size: 0.85rem;
-  margin-bottom: 0.8rem;
+.cart-gateways {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
 }
-.cart-notes textarea {
-  resize: vertical;
-  width: 100%;
-}
-.cart-summary {
-  padding: 1.5rem;
-  position: sticky;
-  top: 6rem;
-}
-.cart-summary h2 {
-  font-size: 1.1rem;
-  margin: 0 0 1.5rem;
-}
-.cart-summary-row {
+.cart-gateway {
+  position: relative;
+  min-height: 60px;
+  padding: 12px 8px;
+  border: 1px solid var(--border);
   display: flex;
-  justify-content: space-between;
-  font-size: 0.85rem;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  text-align: center;
+}
+.cart-gateway.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.cart-gateway input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.cart-gateway:focus-within {
+  outline: 2px solid var(--color-focus-ring);
+}
+.cart-gateway img {
+  max-width: 100%;
+  height: 28px;
+  object-fit: contain;
 }
 .cart-promo {
-  margin: 1.5rem 0;
+  margin-top: 48px;
 }
 .cart-promo label {
   display: block;
-  font-size: 0.8rem;
-  margin-bottom: 0.6rem;
+  margin-bottom: 12px;
 }
 .cart-promo > div {
   display: flex;
-  gap: 0.5rem;
 }
-.cart-promo input {
-  min-width: 0;
+.cart-promo .ui-input {
   flex: 1;
+  min-width: 0;
+  width: 0;
+  border-radius: 0;
+  height: 40px;
+}
+.cart-promo .ui-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+  border-radius: 0;
+  height: 40px;
 }
 .cart-promo-applied {
   display: flex;
   align-items: center;
+  gap: 16px;
+}
+.cart-notes {
+  margin-top: 16px;
+}
+.cart-notes label {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.cart-notes input {
+  width: 50%;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 0;
+}
+.cart-section-label {
+  font-size: 13px;
+  margin: 48px 0 16px;
+}
+.cart-items-scroll {
+  max-height: 50vh;
+  overflow: auto;
+  padding: 0 20px;
+}
+.cart-item {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--border);
+}
+.cart-item:last-child {
+  border: 0;
+}
+.cart-item-heading {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
   justify-content: space-between;
-  font-size: 0.8rem;
+}
+.cart-item-heading strong {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.cart-item-actions {
+  display: flex;
+  gap: 8px;
+}
+.cart-icon {
+  border: 0;
+  background: transparent;
+  padding: 2px;
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.cart-icon:hover {
   color: var(--brand);
 }
-.cart-payment-label {
-  font-size: 0.85rem;
+.cart-quantity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.cart-quantity label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.cart-quantity input {
+  width: 70px;
+  height: 33px;
+  min-height: 33px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+}
+.cart-quantity button {
+  min-height: 33px;
+  padding: 4px 8px;
+  font-size: 12px;
+  background: var(--color-neutral-subtle);
+}
+.cart-configuration {
+  font-size: 12px;
+  margin: 12px 0;
+}
+.cart-configuration summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.cart-configuration dl {
   display: grid;
-  gap: 0.6rem;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+}
+.cart-configuration dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cart-configuration dt {
+  color: var(--text-secondary);
+}
+.cart-line-prices {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  font-size: 12px;
+  margin: 16px 0 0;
+}
+.cart-line-prices dd {
+  margin: 0;
+  text-align: right;
+}
+.cart-line-prices strong {
+  font-size: 18px;
+  color: var(--color-text-strong);
+}
+.cart-line-prices dt small {
+  color: var(--text-secondary);
+}
+.cart-checkout {
+  border-top: 13px solid var(--color-background);
+  padding: 20px;
 }
 .cart-summary-total {
-  padding: 1.5rem 0;
-  margin-top: 1.2rem;
-  border-top: 1px solid var(--border);
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  font-size: 0.85rem;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.cart-summary-total small {
+  color: var(--text-secondary);
 }
 .cart-summary-total strong {
   color: var(--brand);
-  font-size: 1.5rem;
+  font-size: 18px;
+  margin-left: 10px;
 }
 .cart-terms {
   display: flex;
-  gap: 0.6rem;
-  align-items: start;
-  font-size: 0.75rem;
-  line-height: 1.6;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 12px;
 }
 .cart-terms input {
-  accent-color: var(--brand);
-  margin-top: 0.2rem;
+  margin: 0;
+}
+.cart-terms a {
+  color: var(--brand);
 }
 .cart-submit {
   width: 100%;
   justify-content: center;
-  margin-top: 1.3rem;
+}
+.commerce-notice {
+  padding: 12px 20px;
+  color: var(--color-warning);
 }
 .commerce-muted {
-  font-size: 0.8rem;
   color: var(--text-secondary);
 }
 .commerce-error {
   color: var(--danger);
 }
-.commerce-notice {
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text-secondary);
-  font-size: 0.85rem;
+.commerce-error a {
+  margin: 0 6px;
 }
 .commerce-empty {
   text-align: center;
-  padding: 5rem 1rem;
-  color: var(--text-secondary);
+  padding: 64px 16px;
 }
-.commerce-empty h2 {
-  color: var(--text-primary);
+.commerce-empty svg {
+  color: var(--brand);
 }
-.commerce-empty .ui-button {
-  margin-top: 1.5rem;
+.cart-mobile-total {
+  display: none;
 }
-@media (max-width: 1000px) {
+@media (max-width: 767px) {
   .cart-layout {
     grid-template-columns: 1fr;
   }
-  .cart-summary {
-    position: static;
+  .cart-items-scroll {
+    max-height: none;
   }
 }
-@media (max-width: 600px) {
-  .commerce-checkout-steps {
-    gap: 0.6rem;
-    font-size: 0.7rem;
+@media (max-width: 767px) {
+  .cart-notes input {
+    width: 100%;
   }
-  .cart-item,
-  .cart-notes {
-    padding: 1rem;
+  .cart-page {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
-  .cart-item-body {
-    flex-direction: column;
+  .cart-gateways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .cart-item-amount {
-    flex-direction: row;
+  .cart-mobile-total {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 35;
+    display: flex;
     justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    min-height: 80px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: var(--color-surface);
+    box-shadow: 0 -3px 12px var(--color-shadow);
+  }
+  .cart-mobile-total > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .cart-mobile-total strong {
+    color: var(--brand);
+    font-size: 18px;
+  }
+  .cart-mobile-total small {
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+  .cart-mobile-total label {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .cart-mobile-total label input {
+    margin: 0;
+  }
+  .cart-mobile-total a {
+    color: var(--brand);
+  }
+  .cart-mobile-total > button {
+    flex-shrink: 0;
+    min-height: 42px;
+  }
+  .cart-checkout {
+    display: none;
   }
 }
 </style>

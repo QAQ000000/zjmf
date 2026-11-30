@@ -1,3 +1,4 @@
+import { confirmAction } from "../src/composables/useOverlay";
 import { mount, flushPromises } from "@vue/test-utils";
 import { reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   route.params.id = "41";
   state.permissions = ["products", "orders", "invoices"];
-  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.mocked(confirmAction).mockResolvedValue(true);
   state.request.mockImplementation(
     async (path: string, options?: { method?: string }) => {
       if (path === "/hosts/41/addons")
@@ -139,7 +140,7 @@ describe("existing addon order contracts", () => {
     wrapper.unmount();
   });
   it("sends no buy request when confirmation is cancelled or contact only has viewing permission", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
+    vi.mocked(confirmAction).mockResolvedValue(false);
     const wrapper = mount(AddOnsPage, { global });
     await flushPromises();
     await wrapper
@@ -151,7 +152,7 @@ describe("existing addon order contracts", () => {
       state.request.mock.calls.filter((call) => call[1]?.method === "POST"),
     ).toHaveLength(0);
     state.permissions = ["products"];
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(confirmAction).mockResolvedValue(true);
     await wrapper
       .findAll("button")
       .find((button) => button.text() === "购买 1 次重装次数")!
@@ -198,3 +199,8 @@ describe("NAT is projected as escaped text", () => {
     wrapper.unmount();
   });
 });
+
+vi.mock("../src/composables/useOverlay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/composables/useOverlay")>()),
+  confirmAction: vi.fn(async () => true),
+}));

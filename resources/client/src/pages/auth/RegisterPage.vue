@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { UserPlus } from "@lucide/vue";
 import AuthLayout from "@/layouts/AuthLayout.vue";
 import CaptchaField from "@/components/CaptchaField.vue";
 import FormFeedback from "@/components/FormFeedback.vue";
@@ -126,11 +125,7 @@ async function submit() {
 }
 </script>
 <template>
-  <AuthLayout
-    title="创建账号"
-    description="注册后即可购买产品与管理您的服务"
-    compact
-  >
+  <AuthLayout title="账号注册" variant="register">
     <div v-if="loading" class="ui-loading">
       <span class="ui-spinner" />加载注册方式
     </div>
@@ -161,7 +156,7 @@ async function submit() {
         </button>
       </div>
       <div class="ui-field">
-        <label for="register-account">{{
+        <label class="sr-only" for="register-account">{{
           mode === "phone" ? "手机号码" : "邮箱"
         }}</label>
         <div :class="{ 'auth-phone-row': mode === 'phone' }">
@@ -175,7 +170,7 @@ async function submit() {
             <option
               v-for="country in options.sms_country"
               :key="country.phone_code"
-              :value="country.phone_code"
+              :value="String(country.phone_code).replace(/^\+/, '')"
             >
               {{ country.link || country.phone_code }}
             </option></select
@@ -246,7 +241,7 @@ async function submit() {
         />
       </template>
       <div class="ui-field">
-        <label for="register-password">密码</label
+        <label class="sr-only" for="register-password">密码</label
         ><input
           id="register-password"
           v-model="password"
@@ -260,7 +255,7 @@ async function submit() {
         />
       </div>
       <div class="ui-field">
-        <label for="register-confirm">确认密码</label
+        <label class="sr-only" for="register-confirm">确认密码</label
         ><input
           id="register-confirm"
           v-model="confirmPassword"
@@ -377,11 +372,9 @@ async function submit() {
         type="submit"
         :disabled="busy"
       >
-        <span v-if="busy" class="ui-spinner" /><UserPlus
-          v-else
-          :size="17"
-          aria-hidden="true"
-        />{{ busy ? "正在注册…" : "注册账号" }}
+        <span v-if="busy" class="ui-spinner" />{{
+          busy ? "正在注册…" : "注册账号"
+        }}
       </button>
       <div class="auth-footer-links">
         <span

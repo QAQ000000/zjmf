@@ -1,3 +1,4 @@
+import { confirmAction } from "../src/composables/useOverlay";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import type { VueWrapper } from "@vue/test-utils";
@@ -22,7 +23,7 @@ async function render() {
 }
 beforeEach(() => {
   mocked.mockReset();
-  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.mocked(confirmAction).mockResolvedValue(true);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -130,3 +131,8 @@ describe("Core product transfer workflows", () => {
     });
   });
 });
+
+vi.mock("../src/composables/useOverlay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/composables/useOverlay")>()),
+  confirmAction: vi.fn(async () => true),
+}));

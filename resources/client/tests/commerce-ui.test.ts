@@ -1,3 +1,4 @@
+import { confirmAction } from "../src/composables/useOverlay";
 import { mount, flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { reactive } from "vue";
@@ -5,7 +6,7 @@ import { ApiError } from "../src/api/http";
 import ServiceOperationPage from "../src/pages/services/ServiceOperationPage.vue";
 import PaymentPage from "../src/pages/commerce/PaymentPage.vue";
 import CartPage from "../src/pages/commerce/CartPage.vue";
-import { createPinia } from "pinia";
+import { createPinia, setActivePinia } from "pinia";
 
 const state = vi.hoisted(() => ({
   authenticated: false,
@@ -51,9 +52,12 @@ vi.mock("../src/api/commerce", () => ({
     removeBalance: state.removeBalance,
   },
 }));
-const global = { stubs: { RouterLink: { template: "<a><slot /></a>" } } };
+const global = {
+  stubs: { teleport: true, RouterLink: { template: "<a><slot /></a>" } },
+};
 
 beforeEach(() => {
+  setActivePinia(createPinia());
   vi.clearAllMocks();
   state.authenticated = false;
   route.params.invoiceId = "71";
@@ -104,7 +108,7 @@ describe("service management permissions and step-up verification", () => {
         data: { second_verify: [{ name: "email" }] },
       }),
     );
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(confirmAction).mockResolvedValue(true);
     const wrapper = mount(ServiceOperationPage, { global });
     await wrapper
       .findAll("input[type=password]")[0]!
@@ -124,6 +128,44 @@ describe("service management permissions and step-up verification", () => {
 });
 
 describe("gateway payment isolation", () => {
+  it("does not pay a different invoice when the route changes while theme confirmation is still open", async () => {
+    state.invoice.mockResolvedValue({
+      data: {
+        detail: {
+          id: 71,
+          status: "Unpaid",
+          total: "10.00",
+          payment: "fixture",
+        },
+        invoice_items: [],
+        gateway_list: [],
+        currency: { id: 1 },
+        credit: "20.00",
+      },
+    });
+    let decide!: (value: boolean) => void;
+    vi.mocked(confirmAction).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          decide = resolve;
+        }),
+    );
+    const wrapper = mount(PaymentPage, { global });
+    await flushPromises();
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "使用余额")!
+      .trigger("click");
+    await flushPromises();
+    expect(state.balance).not.toHaveBeenCalled();
+    route.params.invoiceId = "72";
+    await flushPromises();
+    decide(true);
+    await flushPromises();
+    expect(state.balance).not.toHaveBeenCalled();
+    expect(state.credit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
   it("renders HTML-only gateway documents inside an opaque sandbox, never in the application DOM", async () => {
     const wrapper = mount(PaymentPage, { global });
     await flushPromises();
@@ -197,7 +239,7 @@ describe("gateway payment isolation", () => {
     state.payment.mockResolvedValue({
       data: { payment: "fixture", total: "10.00", credit: "20" },
     });
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(confirmAction).mockResolvedValue(true);
     let finish!: (result: unknown) => void;
     state.balance.mockImplementationOnce(
       () =>
@@ -233,7 +275,7 @@ describe("gateway payment isolation", () => {
       },
     });
     state.credit.mockResolvedValue({ status: 200, data: { invoiceid: 71 } });
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(confirmAction).mockResolvedValue(true);
     const wrapper = mount(PaymentPage, { global });
     await flushPromises();
     const button = wrapper
@@ -306,3 +348,8 @@ it("shows a receipt to an orders-only contact without sending it to a forbidden 
   expect(state.push).toHaveBeenCalledWith("/checkout/complete");
   wrapper.unmount();
 });
+
+vi.mock("../src/composables/useOverlay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/composables/useOverlay")>()),
+  confirmAction: vi.fn(async () => true),
+}));

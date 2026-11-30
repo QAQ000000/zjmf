@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { ref, computed } from "vue";
 import { useRouter } from "vue-router";
 import { useResource } from "@/composables/useResource";
@@ -69,7 +70,8 @@ async function create(tplid?: number) {
   }
 }
 async function remove(row: Contract, action: "cancel" | "delete") {
-  if (!window.confirm("确认此操作？")) return;
+  if (!(await confirmAction({title:action === "cancel" ? "作废合同" : "删除合同",message:`确认${action === "cancel" ? "作废" : "删除"}此合同？`,detail:`合同：${row.name || row.pdf_num || `#${row.id}`}。${action === "cancel" ? "作废后该合同将不再作为有效合同使用。" : "删除后该记录将从合同列表移除。"}`,confirmLabel:action === "cancel" ? "作废合同" : "删除合同",tone:"danger"}))) return;
+  if(busy.value)return;
   busy.value = true;
   failure.value = "";
   try {

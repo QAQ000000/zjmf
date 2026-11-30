@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, reactive, ref, watch } from "vue";
 import { Plus, Save, Trash2, Users } from "@lucide/vue";
 import { useResource } from "@/composables/useResource";
@@ -107,7 +108,8 @@ async function save() {
 }
 async function remove() {
   const cid = data.value?.contact_data?.id;
-  if (!cid || busy.value || !window.confirm("确认删除该联系人？")) return;
+  if (!cid || busy.value || !(await confirmAction({title:"删除联系人",message:"确认删除该联系人？",detail:`联系人：${data.value?.contact_data?.username || data.value?.contact_data?.email || `#${cid}`}。删除后该子账号将无法继续登录。`,confirmLabel:"删除联系人",tone:"danger"}))) return;
+  if(busy.value)return;
   busy.value = true;
   error.value = "";
   try {

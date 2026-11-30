@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { ref } from "vue";
 import { Link2, Unlink } from "@lucide/vue";
 import { useResource } from "@/composables/useResource";
@@ -27,7 +28,8 @@ const error = ref("");
 const success = ref("");
 async function action(provider: Binding, unbind = false) {
   if (busy.value) return;
-  if (unbind && !window.confirm(`确认解除 ${provider.name} 绑定？`)) return;
+  if (unbind && !(await confirmAction({title:"解除第三方账号绑定",message:`确认解除 ${provider.name} 绑定？`,detail:`登录方式：${provider.name}。解除后该第三方账号将不能用于登录此主账号。`,confirmLabel:"解除绑定",tone:"danger"}))) return;
+  if(busy.value)return;
   busy.value = true;
   error.value = "";
   success.value = "";

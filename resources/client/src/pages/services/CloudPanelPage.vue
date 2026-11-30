@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ArrowLeft, RefreshCw } from "@lucide/vue";
@@ -168,10 +169,10 @@ async function act(
   body: Record<string, unknown>,
   question: string,
 ) {
-  if (busy.value || loading.value || !can(action) || !window.confirm(question))
+  const hostId=id.value,current=epoch;
+  if (busy.value || loading.value || !can(action) || !(await confirmAction({title:"云服务操作确认",message:question,detail:`服务 #${id.value}。${action.startsWith("restore") ? "恢复可能覆盖现有磁盘数据，请先完成备份。" : action.startsWith("del") ? "删除将移除所选资源，请确认目标资源无误。" : "确认后将把此配置应用到当前服务。"}`,confirmLabel:"确认操作",tone:action.startsWith("del") || action.startsWith("restore") ? "danger" : "warning"})))
     return false;
-  const hostId = id.value,
-    current = epoch;
+  if(current!==epoch||hostId!==id.value||busy.value||loading.value||!can(action))return false;
   busy.value = true;
   error.value = "";
   success.value = "";

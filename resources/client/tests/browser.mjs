@@ -38,7 +38,15 @@ try {
     if (i === 99) throw new Error("Preview server did not start");
     await delay(100);
   }
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+      : existsSync("/opt/google/chrome/chrome")
+        ? { executablePath: "/opt/google/chrome/chrome" }
+        : {}),
+    chromiumSandbox: process.getuid?.() !== 0,
+  });
   for (const viewport of [
     { width: 1440, height: 1000 },
     { width: 390, height: 844 },
@@ -59,7 +67,29 @@ try {
       if (["error", "warning"].includes(message.type()))
         console.error("Browser console:", message.text());
     });
-    page.on("dialog", (dialog) => dialog.accept());
+    page.on("dialog", async (dialog) => {
+      errors.push(`Unexpected native dialog: ${dialog.type()}`);
+      await dialog.dismiss();
+    });
+    async function confirmOverlay(label) {
+      const modal = page.getByRole("alertdialog");
+      await modal.waitFor();
+      assert.equal(
+        await modal.evaluate((node) => node.contains(document.activeElement)),
+        true,
+        "Confirmation takes focus",
+      );
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      assert.equal(
+        await modal.evaluate((node) => node.contains(document.activeElement)),
+        true,
+        "Confirmation traps focus",
+      );
+      await modal.getByRole("button", { name: label, exact: true }).click();
+      await modal.waitFor({ state: "hidden" });
+      checks++;
+    }
     await context.route("**/v1/client/**", async (route) => {
       const request = route.request(),
         url = new URL(request.url());
@@ -99,6 +129,13 @@ try {
       });
     });
     await page.goto(origin + "/client/login");
+    await page.locator(".auth-phone-row select").waitFor();
+    assert.equal(
+      await page.locator(".auth-phone-row select").inputValue(),
+      "86",
+      "Legacy +86 default country is normalized and selected",
+    );
+    checks++;
     await page.getByRole("tab", { name: "邮箱登录", exact: true }).click();
     await page.locator("#login-account").waitFor();
     assert.equal(
@@ -111,17 +148,116 @@ try {
       path: resolve(output, `login-${viewport.width}.png`),
       fullPage: true,
     });
+    if (viewport.width >= 992) {
+      assert.equal(
+        Math.round(
+          await page
+            .locator(".auth-card")
+            .evaluate((node) => node.getBoundingClientRect().width),
+        ),
+        376,
+      );
+      assert.equal(
+        await page
+          .locator("#login-password")
+          .evaluate((node) => getComputedStyle(node).height),
+        "48px",
+      );
+    }
     checks++;
+    if (viewport.width <= 500) {
+      const card = await page.locator(".auth-card").boundingBox();
+      assert.ok(
+        card.height < viewport.height * 0.75,
+        "Mobile login card keeps its content height",
+      );
+      assert.ok(
+        Math.abs(card.y + card.height / 2 - viewport.height / 2) < 1,
+        "Mobile login card is vertically centered",
+      );
+      assert.equal(Math.round(card.width), viewport.width);
+      assert.equal(await page.locator(".auth-topbar").isVisible(), false);
+      checks++;
+    }
+    for (const path of ["register", "password/reset"]) {
+      await page.goto(`${origin}/client/${path}`);
+      await page.locator(".auth-main--single").waitFor();
+      const cardWidth = (await page.locator(".auth-card").boundingBox()).width;
+      assert.ok(
+        Math.abs(
+          cardWidth -
+            (viewport.width < 768
+              ? viewport.width * 0.93
+              : (viewport.width - 24) / 2),
+        ) < 1,
+        `Single-column auth width ${path}`,
+      );
+      checks++;
+      assert.equal(await page.locator(".auth-illustration").count(), 0);
+      assert.equal(
+        await page
+          .locator(".auth-card")
+          .evaluate((node) => getComputedStyle(node).backdropFilter),
+        "blur(5px)",
+      );
+      checks++;
+    }
 
     // The same guest cart survives logging in; the client submits explicit positions and a revision.
     await page.goto(origin + "/client/catalog");
-    await page.getByRole("link", { name: /立即选购/ }).click();
+    await page.locator(".commerce-product").first().waitFor();
+    assert.equal(
+      await page
+        .locator(".commerce-product-grid")
+        .evaluate(
+          (node) =>
+            getComputedStyle(node).gridTemplateColumns.split(" ").length,
+        ),
+      viewport.width < 576 ? 1 : 4,
+    );
+    assert.equal(
+      await page
+        .locator(".commerce-product h2")
+        .first()
+        .evaluate((node) => getComputedStyle(node).fontSize),
+      "22px",
+    );
+    await page.screenshot({
+      path: resolve(output, `catalog-${viewport.width}.png`),
+      fullPage: true,
+    });
+    checks++;
+    await page
+      .getByRole("link", { name: /立即购买/ })
+      .first()
+      .click();
     await page
       .getByRole("button", { name: /加入购物车/ })
       .waitFor({ state: "visible" });
     await page.waitForFunction(
       () => !document.querySelector('button[type="submit"]')?.disabled,
     );
+    if (viewport.width < 768) {
+      assert.equal(
+        await page
+          .locator(".configuration-mobile-total")
+          .evaluate((node) => getComputedStyle(node).position),
+        "fixed",
+      );
+      assert.equal(
+        Math.round(
+          await page
+            .locator(".configuration-mobile-total")
+            .evaluate((node) => node.getBoundingClientRect().height),
+        ),
+        64,
+      );
+      checks++;
+    }
+    await page.screenshot({
+      path: resolve(output, `configuration-${viewport.width}.png`),
+      fullPage: true,
+    });
     await page.getByRole("button", { name: /加入购物车/ }).click();
     await page.waitForURL("**/client/cart");
     await page.getByRole("checkbox").check();
@@ -129,6 +265,23 @@ try {
       path: resolve(output, `cart-${viewport.width}.png`),
       fullPage: true,
     });
+    if (viewport.width < 768) {
+      assert.equal(
+        await page
+          .locator(".cart-mobile-total")
+          .evaluate((node) => getComputedStyle(node).position),
+        "fixed",
+      );
+      assert.equal(
+        Math.round(
+          await page
+            .locator(".cart-mobile-total")
+            .evaluate((node) => node.getBoundingClientRect().height),
+        ),
+        80,
+      );
+      checks++;
+    }
     await page.getByRole("button", { name: /登录并结算/ }).click();
     await page.waitForURL("**/client/login?**");
     await page.getByRole("tab", { name: "邮箱登录", exact: true }).click();
@@ -140,7 +293,7 @@ try {
       .evaluate((form) => form.requestSubmit());
     await page.waitForURL("**/client/cart");
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: /提交订单/ }).click();
+    await page.getByRole("button", { name: /立即结算/ }).click();
     await page.waitForURL("**/client/payment/91");
     assert.deepEqual(state.checkouts[0].positions, [0]);
     assert.equal(state.checkouts[0].revision.length, 64);
@@ -155,6 +308,28 @@ try {
     );
     checks++;
     await page.getByRole("button", { name: "使用余额", exact: true }).click();
+    await page.getByRole("alertdialog").waitFor();
+    const balanceBefore = state.requests.filter((request) =>
+      request.path.endsWith("/balance"),
+    ).length;
+    await page.keyboard.press("Escape");
+    await page.getByRole("alertdialog").waitFor({ state: "hidden" });
+    assert.equal(
+      state.requests.filter((request) => request.path.endsWith("/balance"))
+        .length,
+      balanceBefore,
+      "Escape must not pay",
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "使用余额", exact: true })
+        .evaluate((node) => node === document.activeElement),
+      true,
+      "Confirmation restores trigger focus",
+    );
+    checks++;
+    await page.getByRole("button", { name: "使用余额", exact: true }).click();
+    await confirmOverlay("确认支付");
     await page
       .getByRole("heading", { name: "支付成功", exact: true })
       .waitFor();
@@ -225,6 +400,7 @@ try {
           .locator(".client-topbar")
           .evaluate((node) => getComputedStyle(node).backdropFilter),
         "blur(5px)",
+        `Topbar glass ${path} @${viewport.width}: ${JSON.stringify(await page.locator(".client-topbar").evaluate((node) => ({ blur: getComputedStyle(node).getPropertyValue("--glass-blur"), height: getComputedStyle(node).height, token: getComputedStyle(node).getPropertyValue("--topbar-height"), css: [...document.styleSheets].map((sheet) => sheet.href) })))}`,
       );
       assert.equal(
         await page
@@ -233,17 +409,70 @@ try {
         "fixed",
       );
       checks++;
+      if (path === "dashboard" && viewport.width >= 992) {
+        assert.equal(
+          await page
+            .locator(".client-topbar")
+            .evaluate((node) => getComputedStyle(node).height),
+          "70px",
+        );
+        assert.equal(
+          await page
+            .locator("#client-sidebar")
+            .evaluate((node) => getComputedStyle(node).width),
+          "230px",
+        );
+        await page.getByRole("button", { name: "收起导航菜单" }).click();
+        await page.waitForFunction(
+          () =>
+            Math.round(
+              document.querySelector("#client-sidebar").getBoundingClientRect()
+                .width,
+            ) === 70,
+        );
+        await page.getByRole("button", { name: "展开导航菜单" }).click();
+        await page.waitForFunction(
+          () =>
+            Math.round(
+              document.querySelector("#client-sidebar").getBoundingClientRect()
+                .width,
+            ) === 230,
+        );
+        checks++;
+      }
       if (path === "dashboard")
         await page.screenshot({
           path: resolve(output, `dashboard-${viewport.width}.png`),
           fullPage: true,
         });
+      if (path === "dashboard") {
+        const accountTrigger = page.locator(".client-user");
+        await accountTrigger.click();
+        await page.locator("#client-account-dropdown").waitFor();
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Escape");
+        await page
+          .locator("#client-account-dropdown")
+          .waitFor({ state: "hidden" });
+        assert.equal(
+          await accountTrigger.evaluate(
+            (node) => node === document.activeElement,
+          ),
+          true,
+          "Account dropdown returns focus on Escape",
+        );
+        checks++;
+      }
       if (path === "news/1")
         assert.equal(await page.evaluate(() => window.__xss), undefined);
     }
     await page.goto(origin + "/client/services/1/cloud?section=snapshot");
     await page.getByRole("button", { name: "恢复", exact: true }).click();
-    await page.getByText("操作已提交", { exact: true }).waitFor();
+    await confirmOverlay("确认操作");
+    await page
+      .locator("#client-content")
+      .getByText("操作已提交", { exact: true })
+      .waitFor();
     assert.deepEqual(
       state.requests.find((request) =>
         request.path.endsWith("/cloud/actions/restoreSnap"),
@@ -259,7 +488,11 @@ try {
     checks++;
     await page.getByRole("button", { name: "启动与 ISO", exact: true }).click();
     await page.getByRole("button", { name: "挂载 ISO", exact: true }).click();
-    await page.getByText("操作已提交", { exact: true }).waitFor();
+    await confirmOverlay("确认操作");
+    await page
+      .locator("#client-content")
+      .getByText("操作已提交", { exact: true })
+      .waitFor();
     assert.deepEqual(
       state.requests.find((request) =>
         request.path.endsWith("/cloud/actions/mountIso"),
@@ -272,7 +505,11 @@ try {
       .getByRole("textbox", { name: "名称", exact: true })
       .fill("浏览器测试规则");
     await page.getByRole("button", { name: "创建转发", exact: true }).click();
-    await page.getByText("操作已提交", { exact: true }).waitFor();
+    await confirmOverlay("确认操作");
+    await page
+      .locator("#client-content")
+      .getByText("操作已提交", { exact: true })
+      .waitFor();
     assert.deepEqual(
       state.requests.find((request) =>
         request.path.endsWith("/cloud/actions/addNatAcl"),
@@ -280,27 +517,26 @@ try {
       { name: "浏览器测试规则", ext_port: 0, int_port: 22, protocol: 1 },
     );
     checks++;
-    if (viewport.width < 900) {
-      await page.getByRole("button", { name: "打开导航菜单" }).click();
-      await page.waitForFunction(
-        () =>
-          Math.abs(
-            document.querySelector("#client-sidebar").getBoundingClientRect()
-              .left,
-          ) < 1,
-      );
+    if (viewport.width < 992) {
+      const trigger = page.getByRole("button", { name: "打开导航菜单" });
+      await trigger.click();
+      const drawer = page.getByRole("dialog", { name: "导航", exact: true });
+      await drawer.waitFor();
       assert.equal(
-        await page
-          .locator("#client-sidebar")
-          .evaluate((node) => Math.round(node.getBoundingClientRect().left)),
-        0,
+        await drawer.evaluate((node) => node.contains(document.activeElement)),
+        true,
+      );
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      assert.equal(
+        await drawer.evaluate((node) => node.contains(document.activeElement)),
+        true,
       );
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(100);
+      await drawer.waitFor({ state: "hidden" });
+      assert.equal(await page.locator("#client-sidebar").count(), 0);
       assert.equal(
-        await page
-          .locator("#client-sidebar")
-          .evaluate((node) => node.getBoundingClientRect().right <= 0),
+        await trigger.evaluate((node) => node === document.activeElement),
         true,
       );
       checks++;

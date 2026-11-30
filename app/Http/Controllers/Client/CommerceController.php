@@ -7,6 +7,7 @@ use App\Http\Controllers\OpenApi\PayController as LegacyPay;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\CheckoutProductQuote;
 use App\Services\Client\CommerceCatalog;
+use App\Services\Client\ClientBootstrap;
 use App\Services\Client\InvoiceCreditSummary;
 use App\Services\Client\PaymentIntent;
 use App\Services\Logic\Shop;
@@ -260,10 +261,40 @@ class CommerceController
         }
 
         return [
+            ...$this->cartAccount($request),
             'items' => $items, 'currency' => $page['currency'], 'total' => $page['total_price'] ?? '0.00',
             'promotion' => $page['promo'] ?? null, 'promotion_error' => $page['promo_error_desc'] ?? '',
             'revision' => $revision, 'gateways' => gateway_list_openapi(), 'default_gateway' => getGateway($this->uid($request)) ?? '',
             'raw_count' => count($raw['products'] ?? []),
+        ];
+    }
+
+    private function cartAccount(Request $request): array
+    {
+        $client = ClientRequestRecord::read($this->uid($request));
+        if ($client === null) {
+            return ['account' => null, 'finance' => null];
+        }
+        $permissions = app(ClientBootstrap::class)->permissions($request);
+        $profile = in_array('profile', $permissions, true);
+        $finance = null;
+        if (in_array('invoices', $permissions, true)) {
+            $credit = app(InvoiceCreditSummary::class)->forClient($this->uid($request));
+            $finance = [
+                'balance' => number_format((float) ($client['credit'] ?? 0), 2, '.', ''),
+                'credit_enabled' => (bool) $credit['is_open_credit_limit'],
+                'credit_balance' => $credit['credit_limit_balance'],
+            ];
+        }
+
+        return [
+            'account' => [
+                'username' => (string) ($client['username'] ?? ''),
+                'email' => $profile ? (string) ($client['email'] ?? '') : '',
+                'phonenumber' => $profile ? (string) ($client['phonenumber'] ?? '') : '',
+                'address' => $profile ? (string) ($client['address1'] ?? '') : '',
+            ],
+            'finance' => $finance,
         ];
     }
 

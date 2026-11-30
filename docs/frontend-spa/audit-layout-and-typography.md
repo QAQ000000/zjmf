@@ -73,7 +73,7 @@ Vue 的链是 [index.html:1](../../resources/client/index.html#L1) → [main.ts:
 | 编号 | 原 QRuser / Blade 证据 | 当前 Vue 证据 | 判定 |
 | --- | --- | --- | --- |
 | B01 仪表盘账户主卡 | [clientarea.tpl:254](../../public/themes/clientarea/QRuser/clientarea.tpl#L254) 一张横向主卡，左30%头像/欢迎/账户组彩标/脱敏登录账号/ID，右70%四项资金工单订单产品数 | [DashboardPage.vue:29](../../resources/client/src/pages/DashboardPage.vue#L29) 与145行将其替换为四张等宽独立统计卡，账户资料不在此展示 | 原首屏最醒目的账户身份区消失，四卡信息顺序也变了。主要还原缺口 |
-| B02 安全中心与待办 | 原 clientarea306–358有四格实名/改密/手机/邮箱状态，464–482有7天/30天到期产品数和30天金额，移动还显示开户/安全提醒220–253 | 当前Dashboard72–142只有四摘要、资源状态、账务文字与公告；没有这些模块 | 信息展示完整性缺口，不是改用Lucide造成的“风格差异” |
+| B02 安全中心与待办 | 原 clientarea306–358有四格实名/改密/手机/邮箱状态，464–482有7天/30天数量和金额入口；后续核查发现数量源为近期新增，旧 accounts30 实际复用7天金额窗口，不能按文案称为到期/30天统计，移动还显示开户/安全提醒220–253 | 当前Dashboard72–142只有四摘要、资源状态、账务文字与公告；没有这些模块 | 信息展示完整性缺口，不是改用Lucide造成的“风格差异” |
 | B03 资源列表被降为状态计数 | 原 clientarea375加载 `#sourceListBox`；[includes/clientarea-list.tpl:10](../../public/themes/clientarea/QRuser/includes/clientarea-list.tpl#L10) 是状态/主机名/到期/费用/IP的真实表格，有到期排序JS。change753**隐藏此表footer**，所以不能把页脚分页声明当成旧首页可见控件 | Dashboard101只按状态输出数字卡，195行三列布局；没有逐主机行和到期排序 | 资源状态数字不是资源表对等替换；原首页直接查看到期主机的路径被删减 |
 | B04 首页账务与公告布局 | 原大区分 **8/12 + 4/12**（clientarea306/464）；右列余额ECharts gauge（132–198，半径80%、线宽9px）+本月消费/未付金额，公告为竖向timeline（511行）；左列另有推广和快捷入口 | Dashboard189虽也2:1但填充“我的资源/账务文字”，公告改整行普通链接；未使用余额仪表、消费数或竖时间线 | 比例偶合不代表内容还原；多个视觉锚点、信息密度和纵向高度均不同 |
 | B05 服务列表过滤与默认范围 | [service.tpl:14](../../public/themes/clientarea/QRuser/service.tpl#L14) 无查询时前端选中 Pending/Active/Suspended；83行多选下拉遍历全部状态；同时按nav_info可有订购入口 | [ServiceListPage.vue:93](../../resources/client/src/pages/services/ServiceListPage.vue#L93) 固定“全部/使用中/待开通/已暂停”单选tab；不再提供其他状态多选；无状态默认向API省略状态条件 | 多选→单选及默认范围改动是实际交互差异，即使API本身支持更多状态也未在页面还原 |
@@ -100,7 +100,7 @@ RouterLink、单工程共享购物入口、Pinia身份、Bearer下载、表单�
 | 登录玻璃和顶栏玻璃 | Xuhua/LoginCardXuhua各自开启，OnPhone分别0/1；hover前后截图 | 正常/悬浮底色、边、阴影，blur5；记录原模式是否在桌面激活 |
 | 登录平板与手机 | 500、501、768、769、900、901px；375×812手机 | 插画究竟在哪个断点消失、移动底线输入、无边卡和背景裁切；固定窗口高度避免绝对定位差异被误判 |
 | 已登录公共框架 | 1440、995、992、991、901、900px；展开/点击窄栏/hover | 230px实际侧栏、70px窄栏、main起点、当前分组自动展开、logo大小；需有二/三级自定义菜单和tag |
-| clientarea有资源、有未付与安全未完成 | 1440×1200和375×812；固定账户组、7/30天到期、至少5台主机、公告 | 首屏账户主卡/资源行/安全格/待办/gauge/timeline，不只截四个统计数字 |
+| clientarea有资源、有未付与安全未完成 | 1440×1200和375×812；固定账户组、7/30天新增及入账窗口、至少5台主机、公告 | 首屏账户主卡/资源行/安全格/待办/gauge/timeline，不只截四个统计数字 |
 | service有Active/Pending/Suspended/Deleted及多IP | 1440×1000、768、375px；状态多选、取消原因、页长10/50 | 列宽/顺序/系统/备注/批量菜单、12px文本、popover文本内容；同时记录滚动宽度 |
 | general与dcimcloud详情 | 1440/976/800/375px；有/无图表和模块功能 | 专属摘要结构、实际白色server_header_box、控制/console/renew布局及原默认tab；另拍Pending和Suspended状态 |
 

@@ -35,7 +35,7 @@ export const bootstrap = (authenticated) => ({
   currency,
   navigation: [],
   unread: { total: authenticated ? 2 : 0, types: [] },
-  features: { contracts: true, recharge: true },
+  features: { contracts: true, recharge: true, registration: true },
   locale: "chinese",
 });
 export const configuration = {
@@ -170,6 +170,17 @@ const cloudSections = {
 export function fixtureResponse(path, method, body, authenticated, state) {
   state.requests.push({ path, method, body });
   const cart = () => ({
+    account: authenticated
+      ? {
+          username: "测试客户",
+          email: "client@example.test",
+          phonenumber: "13800138000",
+          address: "上海市",
+        }
+      : null,
+    finance: authenticated
+      ? { balance: "128.00", credit_enabled: true, credit_balance: "200.00" }
+      : null,
     items: state.items,
     currency,
     total: String(state.items.length * 24) + ".00",
@@ -213,20 +224,29 @@ export function fixtureResponse(path, method, body, authenticated, state) {
             {
               id: 1,
               name: "云服务器",
-              headline: "",
-              tagline: "",
+              headline: "弹性云服务器",
+              tagline: "稳定算力，按需配置",
               products: [
                 {
                   id: 1,
                   name: "云服务器 · 标准型",
                   description: "<p>2 核心 / 4GB 内存<br>稳定可靠的云上算力</p>",
                   price: "24.00",
+                  original_price: "30.00",
+                  trial: { price: "2.00", duration: 3, unit: "day" },
                   billingcycle: "monthly",
                   billingcycle_label: "月",
                   stock_control: true,
                   stock: 20,
                 },
-              ],
+              ].flatMap((product) => [
+                product,
+                ...[
+                  "云服务器 · 进阶型",
+                  "云服务器 · 商务型",
+                  "云服务器 · 高性能型",
+                ].map((name, index) => ({ ...product, id: index + 2, name })),
+              ]),
             },
           ],
         },
@@ -243,7 +263,18 @@ export function fixtureResponse(path, method, body, authenticated, state) {
       total: "24.00",
       sale_total: "24.00",
       setup_fee: "0.00",
-      details: { child: [{ option_name: "CPU 核心", suboption_name: "2 核" }] },
+      details: {
+        product_price: "16.00",
+        product_setup_fee: "0.00",
+        child: [
+          {
+            option_name: "CPU 核心",
+            suboption_name: "2 核",
+            suboption_price: "8.00",
+            suboption_setup_fee: "0.00",
+          },
+        ],
+      },
     });
   if (path === "/commerce/cart/items" && method === "POST") {
     state.items = [
@@ -257,6 +288,11 @@ export function fixtureResponse(path, method, body, authenticated, state) {
         billingcycle_desc: "月付",
         pricing: "24.00",
         setup_pricing: "0.00",
+        host: "cloud-demo",
+        configuration: [
+          { label: "CPU 核心", value: "2 核" },
+          { label: "内存", value: "4 GB" },
+        ],
       },
     ];
     return ok({});
@@ -313,6 +349,24 @@ export function fixtureResponse(path, method, body, authenticated, state) {
   }
   if (path === "/dashboard")
     return ok({
+      account: {
+        id: 7,
+        username: "测试客户",
+        created_at: 1795000000,
+        masked_account: "cl***@example.test",
+        group_name: "标准客户",
+        avatar: "",
+      },
+      security: {
+        verified: true,
+        email_bound: true,
+        phone_bound: false,
+        password_set: true,
+      },
+      groups: [{ id: 1, name: "云服务器", count: 4 }],
+      resources: [host],
+      activity: { created7: 1, created30: 4, payments30: "128.00" },
+      finance: { monthly_total: "72.00" },
       hosts: [
         { status: "Active", total: 3 },
         { status: "Pending", total: 1 },
@@ -327,7 +381,10 @@ export function fixtureResponse(path, method, body, authenticated, state) {
     return ok({ host: [host], total: 1, domainstatus: { Active: "使用中" } });
   if (path === "/hosts/1") return ok({ host });
   if (path === "/host/categories")
-    return ok({ categories: [], current_category: 0 });
+    return ok({
+      categories: [{ id: 1, cate_id: 1, name: "云服务器" }],
+      current_category: 0,
+    });
   if (path === "/hosts/1/module")
     return ok([
       { type: "default", function: "on", name: "开机" },

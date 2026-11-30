@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { Copy, Eye, EyeOff, KeyRound, RefreshCw, Save } from "@lucide/vue";
 import { useAuthStore } from "@/stores/auth";
@@ -57,8 +58,10 @@ async function generate() {
   });
 }
 async function save() {
-  if (!window.confirm("修改密钥后，现有 API 调用需要更新密钥。确认继续？"))
+  const candidate=draft.value;
+  if (!(await confirmAction({title:"保存主账号 API 密钥",message:"修改密钥后，现有 API 调用需要更新密钥。确认继续？",detail:"保存后旧密钥将失效，请同步更新已配置的 API 调用方。密钥正文不会显示在确认框中。",confirmLabel:"保存密钥",tone:"warning"})))
     return;
+  if(candidate!==draft.value||busy.value)return;
   await run(async () => {
     await request("/security/api-key", {
       method: "PUT",

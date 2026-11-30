@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, ref, watch } from "vue";
 import { Bell, CheckCheck, Trash2 } from "@lucide/vue";
 import { useResource } from "@/composables/useResource";
@@ -43,7 +44,7 @@ const types = [
 ];
 async function update(message: Message, action: "read" | "delete") {
   if (pending.value) return;
-  if (action === "delete" && !window.confirm("确认删除这条消息？")) return;
+  if (action === "delete" && !(await confirmAction({title:"删除站内消息",message:"确认删除这条消息？",detail:`消息：${message.title || `#${message.id}`}。删除后将不再显示在消息列表。`,confirmLabel:"删除消息",tone:"danger"}))) return;
   pending.value = message.id;
   error.value = "";
   try {

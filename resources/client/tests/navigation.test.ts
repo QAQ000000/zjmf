@@ -58,3 +58,12 @@ describe("Customized client navigation", () => {
     expect(tree.map((item) => item.title)).toEqual(["产品", "帮助"]);
   });
 });
+
+it("preserves catalog category selection without forwarding arbitrary legacy query parameters", () => {
+  const tree = mapNavigation(
+    [{ name: "云产品", url: "/cart?fid=4&gid=9&uid=123&script=evil" }],
+    () => true,
+    "https://panel.example.test",
+  );
+  expect(tree[0]?.to).toBe("/catalog?fid=4&gid=9");
+});

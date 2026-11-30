@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Eye, EyeOff, LogIn } from "@lucide/vue";
+import { Eye, EyeOff } from "@lucide/vue";
 import AuthLayout from "@/layouts/AuthLayout.vue";
 import CaptchaField from "@/components/CaptchaField.vue";
 import FormFeedback from "@/components/FormFeedback.vue";
@@ -62,6 +62,13 @@ const modes = computed(() => [
     ? [{ id: "phone_code", label: "短信登录" }]
     : []),
 ]);
+const primaryModes = computed(() =>
+  modes.value.filter(
+    (item) =>
+      item.id !== "phone_code" ||
+      !modes.value.some((mode) => mode.id === "phone"),
+  ),
+);
 watch(
   modes,
   (value) => {
@@ -208,7 +215,31 @@ async function verifySecondary() {
 }
 </script>
 <template>
-  <AuthLayout title="欢迎登录" description="登录您的账号，管理服务与订单">
+  <AuthLayout title="登录" variant="login">
+    <template
+      v-if="!loading && !optionError && modes.length && !challenge.length"
+      #tabs
+    >
+      <div class="ui-tabs" role="tablist" aria-label="登录方式">
+        <button
+          v-for="item in primaryModes"
+          :key="item.id"
+          class="ui-tab"
+          type="button"
+          role="tab"
+          :aria-selected="
+            mode === item.id || (mode === 'phone_code' && item.id === 'phone')
+          "
+          @click="mode = item.id"
+        >
+          {{
+            item.id === "phone" || item.id === "phone_code"
+              ? "手机登录"
+              : item.label
+          }}
+        </button>
+      </div>
+    </template>
     <div v-if="loading" class="ui-loading">
       <span class="ui-spinner" />加载登录方式
     </div>
@@ -230,21 +261,8 @@ async function verifySecondary() {
     >
       <FormFeedback :message="error" />
       <template v-if="!challenge.length">
-        <div class="ui-tabs" role="tablist" aria-label="登录方式">
-          <button
-            v-for="item in modes"
-            :key="item.id"
-            class="ui-tab"
-            type="button"
-            role="tab"
-            :aria-selected="mode === item.id"
-            @click="mode = item.id"
-          >
-            {{ item.label }}
-          </button>
-        </div>
         <div v-if="mode === 'account'" class="ui-field">
-          <label for="login-account">{{
+          <label class="sr-only" for="login-account">{{
             options.login_email && options.login_id
               ? "邮箱 / ID"
               : options.login_email
@@ -262,7 +280,7 @@ async function verifySecondary() {
           />
         </div>
         <div v-else class="ui-field">
-          <label for="login-phone">手机号码</label>
+          <label class="sr-only" for="login-phone">手机号码</label>
           <div class="auth-phone-row">
             <select v-model="phoneCode" class="ui-select" aria-label="手机区号">
               <option v-if="!options.sms_country?.length" value="86">
@@ -271,7 +289,7 @@ async function verifySecondary() {
               <option
                 v-for="country in options.sms_country"
                 :key="country.phone_code"
-                :value="country.phone_code"
+                :value="String(country.phone_code).replace(/^\+/, '')"
               >
                 {{ country.link || country.phone_code }}
               </option></select
@@ -289,7 +307,7 @@ async function verifySecondary() {
           </div>
         </div>
         <div v-if="mode !== 'phone_code'" class="ui-field">
-          <label for="login-password">密码</label>
+          <label class="sr-only" for="login-password">密码</label>
           <div class="auth-password">
             <input
               id="login-password"
@@ -324,7 +342,7 @@ async function verifySecondary() {
         />
         <template v-if="mode === 'phone_code'">
           <div class="ui-field">
-            <label for="login-code">短信验证码</label>
+            <label class="sr-only" for="login-code">短信验证码</label>
             <div class="auth-code-row">
               <input
                 id="login-code"
@@ -370,25 +388,34 @@ async function verifySecondary() {
           type="submit"
           :disabled="busy"
         >
-          <span v-if="busy" class="ui-spinner" /><LogIn
-            v-else
-            :size="17"
-            aria-hidden="true"
-          />{{ busy ? "正在登录…" : "登录" }}
+          <span v-if="busy" class="ui-spinner" />{{
+            busy ? "正在登录…" : "登录"
+          }}
         </button>
         <div class="auth-footer-links">
-          <RouterLink :to="{ name: 'password-reset' }">忘记密码？</RouterLink
-          ><span
-            >还没有账号？<RouterLink
-              :to="{
-                name: 'register',
-                query: route.query.redirect
-                  ? { redirect: route.query.redirect }
-                  : {},
-              }"
-              >立即注册</RouterLink
-            ></span
+          <RouterLink
+            :to="{
+              name: 'register',
+              query: route.query.redirect
+                ? { redirect: route.query.redirect }
+                : {},
+            }"
+            >立即注册</RouterLink
           >
+          <RouterLink :to="{ name: 'password-reset' }">忘记密码？</RouterLink>
+          <button
+            v-if="
+              mode !== 'account' &&
+              modes.some((item) => item.id === 'phone_code') &&
+              modes.some((item) => item.id === 'phone')
+            "
+            class="auth-text-button"
+            type="button"
+            data-auth-action="toggle-phone-method"
+            @click="mode = mode === 'phone_code' ? 'phone' : 'phone_code'"
+          >
+            {{ mode === "phone_code" ? "密码登录 》" : "验证码登录 》" }}
+          </button>
         </div>
         <div v-if="options.Oauth?.length" class="ui-stack">
           <div class="ui-divider" />

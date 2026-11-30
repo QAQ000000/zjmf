@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 import { useResource } from "@/composables/useResource";
@@ -16,21 +17,21 @@ const { data, loading, error, reload } = useResource<{
   cancel: { type?: string; reason?: string };
 }>(computed(() => `/hosts/${id.value}/cancel`));
 async function submit(remove = false) {
+  const hostId=id.value,chosenType=type.value,chosenReason=reason.value;
   if (
     pending.value ||
-    !window.confirm(
-      remove
+    !(await confirmAction({title:remove ? "撤销取消申请" : "申请取消服务",message:remove
         ? "确认撤销取消申请？"
-        : "取消服务可能导致数据丢失，请确认已备份。是否继续？",
-    )
+        : "取消服务可能导致数据丢失，请确认已备份。是否继续？",detail:`服务 #${id.value}。${remove ? "撤销后将取消当前停用计划。" : type.value === "Immediate" ? "服务将立即删除，此操作不可逆，全部数据可能丢失。" : "服务将在当前计费周期结束时删除，届时全部数据可能丢失。"}`,confirmLabel:remove ? "撤销申请" : "确认取消服务",tone:remove ? "primary" : "danger"}))
   )
     return;
+  if(hostId!==id.value||pending.value)return;
   pending.value = true;
   failure.value = "";
   try {
-    await request(`/hosts/${id.value}/cancel`, {
+    await request(`/hosts/${hostId}/cancel`, {
       method: remove ? "DELETE" : "POST",
-      body: remove ? undefined : { type: type.value, reason: reason.value },
+      body: remove ? undefined : { type: chosenType, reason: chosenReason },
     });
     success.value = remove ? "已撤销申请" : "取消申请已提交";
     await reload();

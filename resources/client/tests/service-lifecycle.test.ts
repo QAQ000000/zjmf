@@ -1,3 +1,4 @@
+import { confirmAction } from "../src/composables/useOverlay";
 import { mount, flushPromises } from "@vue/test-utils";
 import { reactive } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,7 +34,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   route.params.lifecycle = "reinstall-status";
   state.can.mockReturnValue(true);
-  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.mocked(confirmAction).mockResolvedValue(true);
   state.request.mockImplementation(async (path: string) => {
     if (path === "/hosts/41/reinstall/status")
       return {
@@ -59,7 +60,7 @@ describe("real reinstall task lifecycle", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("45%");
     expect(wrapper.text()).toContain("安装系统");
-    vi.spyOn(window, "confirm").mockReturnValue(false);
+    vi.mocked(confirmAction).mockResolvedValue(false);
     await wrapper
       .findAll("button")
       .find((button) => button.text() === "取消当前任务")!
@@ -68,7 +69,7 @@ describe("real reinstall task lifecycle", () => {
     expect(
       state.request.mock.calls.filter((call) => call[1]?.method === "POST"),
     ).toHaveLength(0);
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(confirmAction).mockResolvedValue(true);
     await wrapper
       .findAll("button")
       .find((button) => button.text() === "取消当前任务")!
@@ -192,3 +193,8 @@ describe("partition and progress normalization", () => {
     ).toBe(0);
   });
 });
+
+vi.mock("../src/composables/useOverlay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/composables/useOverlay")>()),
+  confirmAction: vi.fn(async () => true),
+}));

@@ -1,3 +1,4 @@
+import { confirmAction } from "../src/composables/useOverlay";
 import { mount, flushPromises } from "@vue/test-utils";
 import { reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,7 +55,7 @@ beforeEach(() => {
   state.permissions = ["products", "manageproducts"];
   route.params.id = "41";
   route.query.section = "snapshot";
-  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.mocked(confirmAction).mockResolvedValue(true);
   state.request.mockImplementation(
     async (path: string, options?: { method?: string }) => {
       if (options?.method === "POST")
@@ -208,14 +209,14 @@ describe("fixed JSON cloud sections", () => {
         .find("button")
         .exists(),
     ).toBe(false);
-    vi.spyOn(window, "confirm").mockReturnValue(false);
+    vi.mocked(confirmAction).mockResolvedValue(false);
     await wrapper
       .findAll("button")
       .find((button) => button.text() === "恢复")!
       .trigger("click");
     await flushPromises();
     expect(writes()).toHaveLength(0);
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(confirmAction).mockResolvedValue(true);
     const backupRow = wrapper
       .findAll("tbody tr")
       .find((row) => row.text().includes("每日备份"))!;
@@ -228,8 +229,10 @@ describe("fixed JSON cloud sections", () => {
       "/hosts/41/cloud/actions/restoreBackup",
       { method: "POST", body: { id: 102 } },
     );
-    expect(window.confirm).toHaveBeenLastCalledWith(
-      expect.stringContaining("数据将被覆盖"),
+    expect(confirmAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining("数据将被覆盖"),
+      }),
     );
     await wrapper
       .findAll("tbody tr")[0]!
@@ -416,3 +419,8 @@ describe("fixed JSON cloud sections", () => {
     wrapper.unmount();
   });
 });
+
+vi.mock("../src/composables/useOverlay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/composables/useOverlay")>()),
+  confirmAction: vi.fn(async () => true),
+}));

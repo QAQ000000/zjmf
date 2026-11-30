@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowLeft } from "@lucide/vue";
@@ -67,16 +68,14 @@ async function buy(kind: "flow" | "reinstall", packet?: Packet) {
   )
     return;
   if (kind === "reinstall" && !data.value.reinstall.available) return;
+  const current=version,hostId=id.value;
   const label = kind === "flow" ? `流量包“${packet!.name}”` : "1 次重装次数",
     price = kind === "flow" ? packet!.price : data.value.reinstall.price;
   if (
-    !window.confirm(
-      `确认订购${label}，金额 ${data.value.currency.prefix}${money(price)}${data.value.currency.suffix}？将生成待支付账单，付款后由服务端发放。`,
-    )
+    !(await confirmAction({title:"订购服务增值项目",message:`确认订购${label}，金额 ${data.value.currency.prefix}${money(price)}${data.value.currency.suffix}？将生成待支付账单，付款后由服务端发放。`,detail:`服务 #${id.value}。费用与发放结果以服务器确认记录为准。`,confirmLabel:"确认订购",tone:"primary"}))
   )
     return;
-  const current = version,
-    hostId = id.value;
+  if(current!==version||hostId!==id.value||busy.value||loading.value||!auth.can("orders"))return;
   busy.value = true;
   failure.value = "";
   try {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 import { Check, Send } from "@lucide/vue";
@@ -78,13 +79,15 @@ function attachmentName(item: string | Attachment) {
     : item.name || "附件";
 }
 async function action(name: "reply" | "close" | "evaluate", replyId = 0) {
+  const target=endpoint.value;
   if (busy.value) return;
-  if (name === "close" && !window.confirm("确认关闭此工单？")) return;
+  if (name === "close" && !(await confirmAction({title:"关闭工单",message:"确认关闭此工单？",detail:`工单 #${data.value?.ticket.tid ?? route.params.id}。关闭后此问题将标记为已处理，请确认无需继续跟进。`,confirmLabel:"关闭工单",tone:"warning"}))) return;
+  if(target!==endpoint.value||busy.value)return;
   busy.value = true;
   error.value = "";
   success.value = "";
   try {
-    await request(`${endpoint.value}/${name}`, {
+    await request(`${target}/${name}`, {
       method: "POST",
       body:
         name === "reply"

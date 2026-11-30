@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { Eye, EyeOff, Copy, ArrowLeft, RotateCw } from "@lucide/vue";
@@ -13,6 +14,7 @@ import HostCategories from "@/components/HostCategories.vue";
 import { consoleLaunch } from "@/modules/services/console";
 import type { ConsoleLink } from "@/modules/services/console";
 import VerificationDialog from "@/components/VerificationDialog.vue";
+import UiDialog from "@/components/UiDialog.vue";
 
 interface Host {
   id: number;
@@ -39,6 +41,7 @@ interface Capability {
   type: string;
   function: string;
   name: string;
+  desc?: string;
 }
 const route = useRoute(),
   auth = useAuthStore(),
@@ -161,7 +164,13 @@ async function modules() {
     if (hostId === id.value) moduleError.value = errorMessage(e);
   }
 }
+function operationDescription(action:string):string {
+    const description=controls.value.find(control=>control.function===action)?.desc
+    if(typeof description==='string'&&description.trim())return new DOMParser().parseFromString(description,'text/html').body.textContent?.trim()||description
+    return ({off:'关机将中断当前服务，请先保存正在运行的任务。',reboot:'重启期间网络与服务将暂时中断，请先保存当前任务。',hard_off:'强制关机会立即中断服务，尚未保存的数据可能丢失。',hard_reboot:'强制重启会立即中断服务，尚未保存的数据可能丢失。',on:'确认启动当前服务？',bmc:'确认重置当前服务的 BMC 管理环境？',vnc:'为当前服务生成 VNC 控制台入口。',kvm:'为当前服务生成 KVM 控制台入口。',ikvm:'为当前服务生成 IKVM 控制台入口。'} as Record<string,string>)[action]??'确认执行当前服务操作？'
+  }
 async function operation(action: string) {
+  const version=operationVersion,hostId=id.value;
   if (
     busy.value ||
     !auth.can("manageproducts") ||
@@ -174,11 +183,10 @@ async function operation(action: string) {
     return;
   }
   if (
-    !window.confirm(
-      `确认执行${controls.value.find((control) => control.function === action)?.name ?? action}？`,
-    )
+    !(await confirmAction({title:`${controls.value.find(control => control.function === action)?.name ?? action}确认`,message:operationDescription(action),detail:`服务：${data.value?.host.domain || `#${id.value}`}。请确认目标服务无误。`,confirmLabel:"确认执行",tone:["off","reboot","hard_off","hard_reboot"].includes(action) ? "danger" : "warning"}))
   )
     return;
+  if(version!==operationVersion||hostId!==id.value)return;
   await executeOperation(action);
 }
 async function submitRescue() {
@@ -547,45 +555,14 @@ async function copy(value: string) {
       </div>
     </section></PageState
   >
-  <div
-    v-if="rescueOpen"
-    class="ui-modal-backdrop"
-    @keydown.esc="!busy && (rescueOpen = false)"
-  >
-    <section
-      class="ui-modal ui-card"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="rescue-title"
-    >
-      <h2 id="rescue-title">救援系统</h2>
-      <p class="ui-muted">请选择要启动的救援系统，确认后提交服务模块处理。</p>
+  <UiDialog v-model:open="rescueOpen" title="救援系统" :pending="busy" size="large" initial-focus="[data-rescue-system]">
+      <p class="ui-muted">服务 #{{id}}：请选择要启动的救援系统。此操作会切换服务启动环境，请先保存当前任务。</p>
       <form class="ui-stack" @submit.prevent="submitRescue">
-        <label class="ui-field"
-          >操作系统<select
-            v-model.number="rescueId"
-            class="ui-input"
-            :disabled="busy"
-          >
-            <option :value="1">Linux</option>
-            <option :value="2">Windows</option>
-          </select></label
-        ><ActionFeedback :error="actionError" />
-        <div class="ui-actions">
-          <button
-            class="ui-button"
-            type="button"
-            :disabled="busy"
-            @click="rescueOpen = false"
-          >
-            取消</button
-          ><button class="ui-button ui-button--primary" :disabled="busy">
-            确认启动救援系统
-          </button>
-        </div>
+        <label class="ui-field">操作系统<select v-model.number="rescueId" class="ui-input" data-rescue-system :disabled="busy"><option :value="1">Linux</option><option :value="2">Windows</option></select></label>
+        <ActionFeedback :error="actionError"/>
+        <div class="theme-dialog-actions"><button class="ui-button" type="button" :disabled="busy" @click="rescueOpen=false">取消</button><button class="ui-button ui-button--primary" :disabled="busy">{{busy?'正在启动…':'确认启动救援系统'}}</button></div>
       </form>
-    </section>
-  </div>
+  </UiDialog>
   <VerificationDialog
     v-if="verify"
     @close="verify = false"

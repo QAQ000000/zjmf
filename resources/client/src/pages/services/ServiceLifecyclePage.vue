@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ArrowLeft, RefreshCw } from "@lucide/vue";
@@ -117,6 +118,7 @@ function toggle() {
   else stop();
 }
 async function act(action: "cancel" | "resume") {
+  const hostId=id.value;
   if (
     busy.value ||
     !auth.can("manageproducts") ||
@@ -132,19 +134,18 @@ async function act(action: "cancel" | "resume") {
     return;
   }
   if (
-    !window.confirm(
-      action === "cancel"
+    !(await confirmAction({title:action === "cancel" ? "取消当前服务任务" : "继续重装系统",message:action === "cancel"
         ? "确认取消当前任务？供应商已执行的数据变更无法撤回。"
-        : "确认使用上述分区参数继续重装？请确认已完成备份。",
-    )
+        : "确认使用上述分区参数继续重装？请确认已完成备份。",detail:`服务 #${id.value}。${action === "cancel" ? "设备已执行的数据变更无法撤回。" : "将使用当前填写的分区参数继续安装，请核对磁盘并确认备份。"}`,confirmLabel:action === "cancel" ? "取消任务" : "继续重装",tone:"danger"}))
   )
     return;
+  if(hostId!==id.value||busy.value||!auth.can("manageproducts")||!status.value?.[action==="cancel"?"can_cancel":"can_resume"])return;
   stop();
   busy.value = true;
   error.value = "";
   success.value = "";
   try {
-    const result = await request(`/hosts/${id.value}/reinstall/${action}`, {
+    const result = await request(`/hosts/${hostId}/reinstall/${action}`, {
       method: "POST",
       body,
     });

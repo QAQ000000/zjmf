@@ -1,7 +1,16 @@
 <script setup lang="ts">
-withDefaults(
+import { watch } from "vue";
+import { toast } from "@/composables/useOverlay";
+const props = withDefaults(
   defineProps<{ message?: string; tone?: "error" | "success" | "info" }>(),
   { message: "", tone: "error" },
+);
+watch(
+  () => [props.message, props.tone] as const,
+  ([message, tone]) => {
+    if (message) toast[tone](message);
+  },
+  { immediate: true },
 );
 </script>
 <template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { ref } from "vue";
 import { RefreshCw, ServerCog } from "@lucide/vue";
 import { useResource } from "@/composables/useResource";
@@ -38,17 +39,17 @@ const success = ref("");
 const code = ref("");
 const verificationType = ref("email");
 async function action(reset = false) {
+  const originalOpen=data.value?.client.api_open;
   if (busy.value || !data.value) return;
   if (
-    !window.confirm(
-      reset
+    !(await confirmAction({title:reset ? "重置资源 API 密钥" : "修改资源 API 状态",message:reset
         ? "重置密钥后，原有 API 客户端将无法继续使用旧密钥。确认重置？"
         : data.value.client.api_open
           ? "确认关闭资源 API？"
-          : "确认开通资源 API？",
-    )
+          : "确认开通资源 API？",detail:"主账号资源 API。修改后将影响已配置的调用方；请核对当前操作。",confirmLabel:reset ? "重置密钥" : "确认修改",tone:"warning"}))
   )
     return;
+  if(busy.value||!data.value||originalOpen!==data.value.client.api_open)return;
   busy.value = true;
   error.value = "";
   success.value = "";

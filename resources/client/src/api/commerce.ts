@@ -11,6 +11,8 @@ export interface CatalogueProduct {
   name: string;
   description: string;
   price: string | null;
+  original_price?: string | null;
+  trial?: { price: string; duration: number; unit: "day" | "hour" } | null;
   billingcycle: string;
   billingcycle_label: string;
   stock_control: boolean;
@@ -45,6 +47,7 @@ export interface ConfigOption {
   unit?: string;
   qty_minimum?: number;
   qty_maximum?: number;
+  qty_stage?: number;
   linkage_pid?: number;
   linkage_top_pid?: number;
   sub_parents?: Record<string, number>;
@@ -69,7 +72,7 @@ export interface Configuration {
     stock_control: boolean;
     stock: number;
     hostname: { show: boolean; value: string };
-    password: { show: boolean; value: string };
+    password: { show: boolean; value: string; rules?: PasswordRules };
   };
   currency: Currency;
   cycles: {
@@ -77,6 +80,7 @@ export interface Configuration {
     billingcycle_zh: string;
     price: string;
     setup_fee: string;
+    cycle_discount?: string | number;
   }[];
   billingcycle: string;
   options: ConfigOption[];
@@ -117,11 +121,25 @@ export interface CartLine {
   setup_pricing?: string;
   total_sale?: string;
   product_pricing?: string;
+  saleproducts?: string;
+  host?: string;
+  type?: { type: number; bates: string | number };
   configuration?: { label: string; value: string }[];
   configoptions?: Record<string, unknown>;
   [key: string]: unknown;
 }
 export interface Cart {
+  account?: {
+    username: string;
+    email: string;
+    phonenumber: string;
+    address: string;
+  } | null;
+  finance?: {
+    balance: string;
+    credit_enabled: boolean;
+    credit_balance: string;
+  } | null;
   items: CartLine[];
   currency: Currency;
   total: string;
@@ -133,7 +151,7 @@ export interface Cart {
     promo_price?: string;
   } | null;
   promotion_error?: string;
-  gateways: { name: string; title: string }[];
+  gateways: { name: string; title: string; author_url?: string }[];
   default_gateway: string;
 }
 export interface Quote {
@@ -144,12 +162,26 @@ export interface Quote {
   sale_total: string;
   setup_fee: string;
   details: {
+    product_price?: string;
+    product_setup_fee?: string;
     child: {
       option_name: string;
       suboption_name: string;
+      suboption_price?: string;
+      suboption_setup_fee?: string;
+      qty?: string | number;
+      icon_flag?: string;
+      icon_os?: number;
       [key: string]: unknown;
     }[];
   };
+}
+export interface PasswordRules {
+  length: number;
+  upper: boolean;
+  lower: boolean;
+  number: boolean;
+  special: boolean;
 }
 export type PaymentIntent =
   | { type: "redirect"; url: string }

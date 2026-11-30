@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { KeyRound } from "@lucide/vue";
 import AuthLayout from "@/layouts/AuthLayout.vue";
 import CaptchaField from "@/components/CaptchaField.vue";
 import FormFeedback from "@/components/FormFeedback.vue";
@@ -89,11 +88,7 @@ async function submit() {
 }
 </script>
 <template>
-  <AuthLayout
-    title="找回密码"
-    description="验证已绑定的邮箱或手机，设置新的登录密码"
-    compact
-  >
+  <AuthLayout title="找回密码" variant="reset">
     <div v-if="loading" class="ui-loading">
       <span class="ui-spinner" />加载找回方式
     </div>
@@ -131,7 +126,7 @@ async function submit() {
         </button>
       </div>
       <div class="ui-field">
-        <label for="reset-account">{{
+        <label class="sr-only" for="reset-account">{{
           mode === "phone" ? "手机号码" : "邮箱"
         }}</label>
         <div :class="{ 'auth-phone-row': mode === 'phone' }">
@@ -145,7 +140,7 @@ async function submit() {
             <option
               v-for="country in options.sms_country"
               :key="country.phone_code"
-              :value="country.phone_code"
+              :value="String(country.phone_code).replace(/^\+/, '')"
             >
               {{ country.link || country.phone_code }}
             </option></select
@@ -171,7 +166,7 @@ async function submit() {
         @token="idtoken = $event"
       />
       <div class="ui-field">
-        <label for="reset-code">验证码</label>
+        <label class="sr-only" for="reset-code">验证码</label>
         <div class="auth-code-row">
           <input
             id="reset-code"
@@ -212,7 +207,7 @@ async function submit() {
         tone="success"
       />
       <div class="ui-field">
-        <label for="reset-password">新密码</label
+        <label class="sr-only" for="reset-password">新密码</label
         ><input
           id="reset-password"
           v-model="password"
@@ -226,7 +221,7 @@ async function submit() {
         />
       </div>
       <div class="ui-field">
-        <label for="reset-confirm">确认新密码</label
+        <label class="sr-only" for="reset-confirm">确认新密码</label
         ><input
           id="reset-confirm"
           v-model="confirmPassword"
@@ -244,11 +239,9 @@ async function submit() {
         type="submit"
         :disabled="busy"
       >
-        <span v-if="busy" class="ui-spinner" /><KeyRound
-          v-else
-          :size="17"
-          aria-hidden="true"
-        />{{ busy ? "正在提交…" : "重置密码" }}
+        <span v-if="busy" class="ui-spinner" />{{
+          busy ? "正在提交…" : "重置密码"
+        }}
       </button>
       <div class="auth-footer-links">
         <RouterLink :to="{ name: 'login' }">返回登录</RouterLink

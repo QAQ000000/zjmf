@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from "@/composables/useOverlay";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ArrowLeftRight, Check, Plus, Search, X } from "@lucide/vue";
@@ -102,12 +103,12 @@ async function lookup() {
 }
 async function create() {
   if (busy.value || !recipient.value || !host.value) return;
+  const hostId=host.value,recipientId=recipient.value.id;
   if (
-    !window.confirm(
-      `确认将所选产品转移给 ${recipient.value.username}（#${recipient.value.id}）？`,
-    )
+    !(await confirmAction({title:"转移产品所有权",message:`确认将所选产品转移给 ${recipient.value.username}（#${recipient.value.id}）？`,detail:`服务 #${host.value}。转移完成后，当前账号将失去该服务的管理权限。`,confirmLabel:"确认申请转移",tone:"danger"}))
   )
     return;
+  if(busy.value||hostId!==host.value||recipientId!==recipient.value?.id)return;
   busy.value = true;
   error.value = "";
   success.value = "";
@@ -115,8 +116,8 @@ async function create() {
     await request("/transfers", {
       method: "POST",
       body: {
-        host_id: host.value,
-        transfer_uid: recipient.value.id,
+        host_id: hostId,
+        transfer_uid: recipientId,
         remarks: remarks.value,
       },
     });
@@ -139,7 +140,8 @@ async function action(row: Transfer, kind: "accept" | "refuse" | "cancel") {
     refuse: "拒绝此转移",
     cancel: "取消此转移申请",
   }[kind];
-  if (!window.confirm(`确认${label}？`)) return;
+  if (!(await confirmAction({title:label,message:`确认${label}？`,detail:`申请 #${row.id}，服务：${row.product_name || row.domain || `#${row.host_id}`}。${kind === "accept" ? "接收后服务所有权将转入当前账号。" : "此操作将终止当前转移申请。"}`,confirmLabel:"确认操作",tone:kind === "accept" ? "warning" : "danger"}))) return;
+  if(busy.value)return;
   busy.value = true;
   error.value = "";
   success.value = "";
