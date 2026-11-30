@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\PluginManager;
 use App\Services\Theme\BladeRenderer;
+use App\Services\Theme\QruserAssets;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -45,6 +46,42 @@ final class QruserBladeParityTest extends TestCase
         }
 
         parent::tearDown();
+    }
+
+    public function test_bundled_default_assets_are_served_from_qruser_in_both_renderers(): void
+    {
+        $public = $this->workspace.'/public';
+        $source = $public.'/themes/clientarea/QRuser';
+        $otherTheme = $public.'/themes/clientarea/other';
+        File::ensureDirectoryExists($source);
+        File::ensureDirectoryExists($otherTheme);
+        $this->app->usePublicPath($public);
+
+        $template = <<<'TPL'
+            <script src="themes/clientarea/default/assets/js/public.js?v=1"></script>
+            <link rel="stylesheet" href="/themes/clientarea/default/assets/libs/bootstrap-select/css/bootstrap-select.min.css">
+            <div style="background:url('/themes/clientarea/default/assets/images/money.png')"></div>
+            <p>/themes/clientarea/default/assets/js/public.js</p>
+            <script src="/themes/clientarea/default/assets/js/other.js"></script>
+            TPL;
+        File::put($source.'/page.tpl', $template);
+        File::put($otherTheme.'/page.tpl', $template);
+        $this->convert($source);
+
+        $expected = <<<'HTML'
+            <script src="/themes/clientarea/QRuser/assets/legacy-default/js/public.js?v=1"></script>
+            <link rel="stylesheet" href="/themes/clientarea/QRuser/assets/legacy-default/libs/bootstrap-select/css/bootstrap-select.min.css">
+            <div style="background:url('/themes/clientarea/QRuser/assets/legacy-default/images/money.png')"></div>
+            <p>/themes/clientarea/default/assets/js/public.js</p>
+            <script src="/themes/clientarea/default/assets/js/other.js"></script>
+            HTML;
+        $renderer = $this->app->make(BladeRenderer::class);
+        $options = ['autoinclude' => false];
+
+        $this->assertSame($expected, $renderer->renderLegacy($source.'/page.tpl', [], $options));
+        $this->assertSame($expected, $renderer->renderBlade('clientarea.page', [], config: $options));
+        $this->assertSame($template, $renderer->renderLegacy($otherTheme.'/page.tpl', [], $options));
+        $this->assertSame($template, $renderer->renderBlade('clientarea.page', [], 'other', $options));
     }
 
     public function test_converter_preserves_escaped_values_raw_html_lists_conditions_includes_and_assets(): void
@@ -268,7 +305,8 @@ final class QruserBladeParityTest extends TestCase
         }
 
         $candidate = $renderer->renderBlade('clientarea.'.str_replace('/', '.', $page), $data, 'QRuser', $options);
-        $this->assertHtmlOutputEqual($baseline, $candidate, $page);
+        // An externally supplied QRuser tree may live outside Laravel's public path.
+        $this->assertHtmlOutputEqual(QruserAssets::relocateDefaultUrls($baseline), $candidate, $page);
 
         return $candidate;
     }

@@ -62,6 +62,10 @@ final class BladeRenderer
             }
         }
 
+        if ($theme === self::THEME) {
+            $html = QruserAssets::relocateDefaultUrls($html);
+        }
+
         // Generated views prefix their output so Blade retains legacy leading whitespace.
         if (!str_starts_with($html, self::GENERATED_PREFIX)) {
             return $html;

@@ -2,6 +2,8 @@
 
 namespace think;
 
+use App\Services\Theme\QruserAssets;
+
 class View
 {
     protected array $data = [];
@@ -57,6 +59,9 @@ class View
             $options = array_merge($this->config, $config);
             $autoInclude = $options['autoinclude'] ?? (defined('VIEW_TEMPLATE_WEBSITE') && VIEW_TEMPLATE_WEBSITE);
             $html = $this->renderThinkTemplate($tplFile, $merged, autoInclude: (bool) $autoInclude);
+            if (str_starts_with($tplFile, public_path(QruserAssets::ROOT).'/')) {
+                $html = QruserAssets::relocateDefaultUrls($html);
+            }
             if (!$request->hasSession() || !preg_match('/<head(?:\s[^>]*)?>/i', $html, $head, PREG_OFFSET_CAPTURE)) {
                 return $html;
             }
