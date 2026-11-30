@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Theme\BladeRenderer;
 use App\Support\ClientRequestRecord;
 use App\Support\SiteDataCache;
 use Illuminate\Support\Facades\DB;
@@ -309,10 +310,15 @@ class ViewBaseController extends CommonController
 		$_SESSION["view_tpl_data"] = $data;
 		$_SESSION["paramsData"] = [];
 		$tplName = !empty($tplName) ? $tplName : request()->action();
-		$view = new \think\View();
-		$view->init("Think");
-		$template = $view->fetch($tplName, $data, $config);
-		if (!$this->zjmf_authorize() && strtolower($_SERVER["HTTP_X_REQUESTED_WITH"]) != "xmlhttprequest") {
+		$template = $this instanceof ViewClientsController
+			? app(BladeRenderer::class)->tryRenderClientarea($tplName, $data, $config)
+			: null;
+		if ($template === null) {
+			$view = new \think\View();
+			$view->init("Think");
+			$template = $view->fetch($tplName, $data, $config);
+		}
+		if (!$this->zjmf_authorize() && strtolower((string) ($_SERVER["HTTP_X_REQUESTED_WITH"] ?? "")) != "xmlhttprequest") {
 			if ($language != "chinese") {
 				$powered = "IDCSMART";
 			} else {
