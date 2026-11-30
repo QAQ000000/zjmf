@@ -310,9 +310,12 @@ class ViewBaseController extends CommonController
 		$_SESSION["view_tpl_data"] = $data;
 		$_SESSION["paramsData"] = [];
 		$tplName = !empty($tplName) ? $tplName : request()->action();
-		$template = ($this instanceof ViewClientsController || $this instanceof ViewProductDivertController)
-			? app(BladeRenderer::class)->tryRenderClientarea($tplName, $data, $config)
-			: null;
+		$template = match (true) {
+			$this instanceof ViewCartController => app(BladeRenderer::class)->tryRenderCart($tplName, $data, $config),
+			$this instanceof ViewClientsController || $this instanceof ViewProductDivertController
+				=> app(BladeRenderer::class)->tryRenderClientarea($tplName, $data, $config),
+			default => null,
+		};
 		if ($template === null) {
 			$view = new \think\View();
 			$view->init("Think");

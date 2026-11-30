@@ -84,6 +84,8 @@ final class QruserBladeParityTest extends TestCase
         $this->assertSame($template, $renderer->renderBlade('clientarea.page', [], 'other', $options));
     }
 
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_converter_preserves_escaped_values_raw_html_lists_conditions_includes_and_assets(): void
     {
         $source = $this->workspace.'/source';

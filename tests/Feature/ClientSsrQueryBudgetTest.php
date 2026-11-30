@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Services\Theme\BladeRenderer;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -146,6 +148,28 @@ final class ClientSsrQueryBudgetTest extends TestCase
         yield 'billing' => ['/billing?'.http_build_query(['ids' => range(41, 60)]), 'Billing'];
         yield 'tickets' => ['/supporttickets', 'SupportTickets'];
         yield 'cart' => ['/cart?alias=', 'Cart'];
+    }
+
+    public function test_qrccart_route_renders_the_blade_catalog_with_the_legacy_layout(): void
+    {
+        $compiled = sys_get_temp_dir().'/zjmf-cart-views-'.bin2hex(random_bytes(8));
+        File::ensureDirectoryExists($compiled);
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($compiled));
+        config(['view.compiled' => $compiled]);
+        $bladePath = app('blade.compiler')->getCompiledPath(resource_path('views/cart/qrccart/product.blade.php'));
+        $this->assertFileDoesNotExist($bladePath);
+
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+        $response = $this->get('/cart?alias=&carttheme=qrccart', ['Authorization' => 'Bearer '.$jwt])->assertOk();
+        $response->assertSee('Fixture product 1');
+        $response->assertSee('../themes/cart/qrccart/assets/css/topbar.css', false);
+        $this->assertFileExists($bladePath);
+        $html = $response->getContent();
+        $this->assertSame(1, substr_count($html, '<meta name="csrf-token"'));
+        $this->assertSame(
+            app(BladeRenderer::class)->renderLegacy('product', $_SESSION['view_tpl_data']),
+            $html,
+        );
     }
 
     #[DataProvider('pages')]

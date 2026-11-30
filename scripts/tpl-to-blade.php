@@ -10,6 +10,10 @@ final class TplToBladeConverter extends \think\View
 {
     private const RENDERER = '\\App\\Services\\Theme\\BladeRenderer';
 
+    public function __construct(private readonly bool $cart = false)
+    {
+    }
+
     public function convert(string $source, string $file, string $root): string
     {
         $source = str_replace(
@@ -94,10 +98,15 @@ final class TplToBladeConverter extends \think\View
         $import = $usesLegacyDb ? 'use App\\Support\\ThinkDbBridge as Db; ' : '';
         $prefix = '<?php '.$import.'echo '.self::RENDERER."::GENERATED_PREFIX; ?>\n";
 
+        $blade .= $footer;
+        if ($this->cart) {
+            return $prefix.$blade;
+        }
+
         return $prefix.preg_replace_callback(
             '~/themes/clientarea/\{\{ ([^\r\n]+?) \}\}/([A-Za-z0-9_.%/-]+)~',
             static fn (array $asset): string => '@themeAsset('.var_export($asset[2], true).", '/', ".$asset[1].')',
-            $blade.$footer,
+            $blade,
         );
     }
 
@@ -115,28 +124,35 @@ final class TplToBladeConverter extends \think\View
             return '';
         }
 
-        $view = var_export('clientarea.'.str_replace('/', '.', $relative), true);
+        $view = var_export($this->viewName($relative), true);
         // The old renderer executes the auto-included layout in the page's variable scope.
         return '<?php if ($themeAutoInclude ?? false) include '.self::RENDERER."::compiledLayout($view); ?>\n";
     }
 
     private function markup(string $html): string
     {
-        if (preg_match('~\{/?(?:layout|extend|block|switch|case|default|notempty|empty|defined|tagdata|debug)\b~i', $html, $tag)) {
+        if (preg_match('~\{/?(?:layout|extend|block|switch|case|default|notempty|empty|defined|tagdata|debug)(?=\s|/?})~i', $html, $tag)) {
             throw new InvalidArgumentException('Unsupported template tag '.$tag[0]);
         }
 
         $html = preg_replace('~@?\{\{(?=[^{}]*\}\})~', '@{{', $html);
 
+        $assetThemes = $this->cart ? '(cart|clientarea)/([A-Za-z0-9_-]+)' : '(clientarea)/(QRuser|default)';
+        $area = $this->cart ? 'cart' : 'clientarea';
+        $theme = $this->cart ? 'qrccart' : 'QRuser';
         $html = preg_replace_callback(
-            '~((?:\.\./)+|\./|/|(?<![\w/]))themes/clientarea/(QRuser|default)/([A-Za-z0-9_.%/-]+)~',
-            static function (array $asset): string {
-                $arguments = var_export($asset[3], true);
-                if ($asset[1] !== '/' || $asset[2] !== 'QRuser') {
+            '~((?:\.\./)+|\./|/|(?<![\w/]))themes/'.$assetThemes.'/([A-Za-z0-9_.%/-]+)~',
+            function (array $asset) use ($area, $theme): string {
+                $arguments = var_export($asset[4], true);
+                $otherTheme = $asset[2] !== $area || $asset[3] !== $theme;
+                if ($asset[1] !== '/' || $otherTheme) {
                     $arguments .= ', '.var_export($asset[1], true);
                 }
-                if ($asset[2] !== 'QRuser') {
-                    $arguments .= ', '.var_export($asset[2], true);
+                if ($otherTheme) {
+                    $arguments .= ', '.var_export($asset[3], true);
+                    if ($this->cart) {
+                        $arguments .= ', '.var_export($asset[2], true);
+                    }
                 }
 
                 return '@themeAsset('.$arguments.')';
@@ -151,10 +167,13 @@ final class TplToBladeConverter extends \think\View
     {
         if (preg_match('~^\$__include\(\'([A-Za-z0-9_./-]+)\', get_defined_vars\(\), (array \(.*\))\)$~s', $expression, $include)) {
             $path = preg_replace('~\.tpl$~', '', ltrim($include[1], '/'));
+            if ($this->cart && str_starts_with($path, 'cart/qrccart/')) {
+                $path = substr($path, strlen('cart/qrccart/'));
+            }
             if (!preg_match('~\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\z~', $path) || !is_file($root.'/'.$path.'.tpl')) {
                 throw new InvalidArgumentException('Cannot resolve included template '.$include[1]);
             }
-            $view = var_export('clientarea.'.str_replace('/', '.', $path), true);
+            $view = var_export($this->viewName($path), true);
             $context = "['themeAutoInclude' => false, '__includeAttrs' => []]";
             if (preg_match('/^array \(\s*\)$/D', $include[2])) {
                 return ["@include($view, $context)", $terminator];
@@ -180,6 +199,13 @@ final class TplToBladeConverter extends \think\View
         return ['{!! '.$expression.' !!}', ''];
     }
 
+    private function viewName(string $path): string
+    {
+        $namespace = $this->cart ? 'cart.qrccart.' : 'clientarea.';
+
+        return $namespace.str_replace('/', '.', $path);
+    }
+
     private function statement(string $statement): ?string
     {
         if (preg_match('/^(if|elseif|foreach)\((.*)\):$/s', $statement, $parts)) {
@@ -196,12 +222,15 @@ final class TplToBladeConverter extends \think\View
 }
 
 $arguments = array_slice($argv, 1);
-$force = ($arguments[0] ?? null) === '--force';
-if ($force) {
-    array_shift($arguments);
+$force = false;
+$cart = false;
+while (in_array($arguments[0] ?? null, ['--force', '--cart'], true)) {
+    $option = array_shift($arguments);
+    $force = $force || $option === '--force';
+    $cart = $cart || $option === '--cart';
 }
 if (count($arguments) < 2) {
-    fwrite(STDERR, "Usage: php scripts/tpl-to-blade.php [--force] SOURCE_DIR DEST_DIR [RELATIVE_TPL_FILES...]\n");
+    fwrite(STDERR, "Usage: php scripts/tpl-to-blade.php [--force] [--cart] SOURCE_DIR DEST_DIR [RELATIVE_TPL_FILES...]\n");
     exit(1);
 }
 
@@ -223,7 +252,7 @@ if ($selection === []) {
 }
 sort($selection);
 
-$converter = new TplToBladeConverter();
+$converter = new TplToBladeConverter($cart);
 $compiler = new BladeCompiler(new Filesystem(), sys_get_temp_dir());
 $compiler->directive('themeAsset', BladeRenderer::compileAsset(...));
 $converted = [];
