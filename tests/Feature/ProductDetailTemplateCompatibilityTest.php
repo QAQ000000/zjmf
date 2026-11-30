@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\PluginManager;
+use App\Services\Theme\BladeRenderer;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
@@ -12,7 +13,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Tests\TestCase;
-use think\View;
 
 // Other legacy page tests define process-wide admin theme constants.
 #[RunTestsInSeparateProcesses]
@@ -45,10 +45,10 @@ class ProductDetailTemplateCompatibilityTest extends TestCase
         string $cycle, string $status, int $initiative, bool $visible, bool $disabled
     ): void {
         $vars = $this->detailVariables('dcimcloud', $cycle, $status, $initiative);
-        $view = $this->detailView();
+        $view = app(BladeRenderer::class);
         // Render the actual parent and included product template twice to exercise the cache.
         for ($render = 0; $render < 2; $render++) {
-            $xpath = $this->xpath($view->fetch('servicedetail', $vars));
+            $xpath = $this->xpath($view->renderBlade('clientarea.servicedetail', $vars, config: ['autoinclude' => false]));
             $switches = $xpath->query('//input[@id="automaticRenewal"]');
             $this->assertCount($visible ? 1 : 0, $switches);
             if ($visible) {
@@ -83,9 +83,9 @@ class ProductDetailTemplateCompatibilityTest extends TestCase
                 'func' => 'test_console_'.$index, 'type' => 'console', 'name' => 'Console '.$index,
             ];
         }
-        $view = $this->detailView();
+        $view = app(BladeRenderer::class);
         for ($render = 0; $render < 2; $render++) {
-            $xpath = $this->xpath($view->fetch('servicedetail', $vars));
+            $xpath = $this->xpath($view->renderBlade('clientarea.servicedetail', $vars, config: ['autoinclude' => false]));
             $actions = $xpath->query('//a[starts-with(@data-func,"test_console_")]');
             $this->assertCount($count, $actions);
             foreach ($actions as $action) {
@@ -93,13 +93,6 @@ class ProductDetailTemplateCompatibilityTest extends TestCase
                 $this->assertSame('console', $action->getAttribute('data-type'));
             }
         }
-    }
-
-    private function detailView(): View
-    {
-        return (new View())->engine([
-            'view_path' => public_path('themes/clientarea/default'), 'autoinclude' => false,
-        ]);
     }
 
     private function detailVariables(string $type, string $cycle = 'monthly', string $status = 'Paid', int $initiative = 1): array

@@ -71,7 +71,7 @@ padding-top: 1.25rem
   @if(($Setting['logo_url_bill'] ?? null) !='')
   <img class="head-img" src="{{ \App\Services\Theme\BladeRenderer::text(\think\View::safeUrl((($Setting['logo_url_bill'] ?? null) ?? null), true)) }}"> 
   @else
-<img class="head-img" src="{{ \App\Services\Theme\BladeRenderer::text(\think\View::safeUrl((($Setting['system_url'] ?? null) ?? null), true)) }}@themeAsset('assets/images/logo-inovice.png', '/', \App\Services\Theme\BladeRenderer::text((($Setting['templates'] ?? null) ?? null)))">
+<img class="head-img" src="{{ \App\Services\Theme\BladeRenderer::text(\think\View::safeUrl((($Setting['system_url'] ?? null) ?? null), true)) }}/static/images/logo.png">
   @endif
 </div>
 <div class="col-sm-5 text-center text-sm-right">

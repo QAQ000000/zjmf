@@ -73,6 +73,7 @@ final class ClientPageQueryBudgetTest extends TestCase
         DB::enableQueryLog();
 
         $this->get('/security', ['Authorization' => 'Bearer '.$jwt])->assertOk()
+            ->assertSee('Fixture Client')
             ->assertSee('console.info("[ZJMF] 页面性能"', escape: false);
 
         $setting = $_SESSION['view_tpl_data']['Setting'];

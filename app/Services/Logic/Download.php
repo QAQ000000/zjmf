@@ -10,7 +10,9 @@ class Download
 {
 	public function getCatesDownload($cate_id)
 	{
-		return Downloadcat::query()->where("parentid", $cate_id)->orderBy("sort")->get()->toArray();
+		$categoriesByParent = Downloadcat::query()->orderBy("sort")->get()->groupBy("parentid");
+		$categories = $categoriesByParent->get($cate_id);
+		return $categories === null ? [] : $this->withFileCounts($categories->toArray(), $categoriesByParent->toArray(), false);
 	}
 	public function getCatesDownload1($cate_id)
 	{
@@ -18,37 +20,38 @@ class Download
 	}
 	public function getClassifiedDownloadRecords($cate_id, $uid = 0)
 	{
-		$cate_data = Downloadcat::getAllCatesHome();
-		if ($cate_data === []) {
+		$categories = Downloadcat::getAllCatesHome();
+		if ($categories === []) {
 			return [];
 		}
-		$downloads = DownloadFile::getAllDownlistHome($uid);
-		$file_counts = DownloadFile::query()->where("hidden", 0)
-			->whereIn("category", array_column($cate_data, "id"))->groupBy("category")
-			->selectRaw("category, COUNT(*) as file_count")->pluck("file_count", "category");
-		foreach ($cate_data as $key => $cate) {
-			$id = $cate["id"];
-			$cate_data[$key]["file_count"] = (int) ($file_counts[$id] ?? 0) + $this->getDownFiles($cate_data, $id, $downloads);
-		}
-		return $cate_data;
+		return $this->withFileCounts($categories, collect($categories)->groupBy("parentid")->toArray(), true);
 	}
-	private function getDownFiles($data, $parentid, $downloads)
+
+	private function withFileCounts(array $categories, array $categoriesByParent, bool $visibleOnly): array
 	{
-		$file_count = 0;
-		$all_count = 0;
-		foreach ($data as $key => $val) {
-			if ($val["parentid"] == $parentid) {
-				$id = $val["id"];
-				unset($data[$key]);
-				foreach ($downloads as $k => $v) {
-					if ($v["category"] == $id) {
-						$file_count++;
-					}
-				}
-				$all_count += $this->getDownFiles($data, $id, $downloads) + $file_count;
+		$directCounts = DownloadFile::query()->when($visibleOnly, fn ($query) => $query->where("hidden", 0))
+			->groupBy("category")->selectRaw("category, COUNT(*) as file_count")->pluck("file_count", "category");
+		$totals = [];
+		$visiting = [];
+		$countFiles = function ($id) use (&$countFiles, &$totals, &$visiting, $directCounts, $categoriesByParent): int {
+			if (isset($visiting[$id])) {
+				return 0;
 			}
+			if (isset($totals[$id])) {
+				return $totals[$id];
+			}
+			$visiting[$id] = true;
+			$total = (int) ($directCounts[$id] ?? 0);
+			foreach ($categoriesByParent[$id] ?? [] as $child) {
+				$total += $countFiles($child["id"]);
+			}
+			unset($visiting[$id]);
+			return $totals[$id] = $total;
+		};
+		foreach ($categories as &$category) {
+			$category["file_count"] = $countFiles($category["id"]);
 		}
-		return $all_count;
+		return $categories;
 	}
 	public function getHierarchyCats()
 	{

@@ -523,7 +523,11 @@ class LegacyNotificationQueueContractTest extends TestCase
             'message_template_type' => [['id' => 9, 'name' => 'login_sms_remind']],
         ]);
         DB::table('configuration')->whereIn('setting', ['shd_allow_email_send_queue', 'shd_allow_sms_send_queue'])->update(['value' => '0']);
-        DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'queue_login_cookie']);
+        DB::table('configuration')->insert([
+            ['setting' => 'cookie_clientarea_nmae', 'value' => 'queue_login_cookie'],
+            ['setting' => 'clientarea_default_themes', 'value' => 'QRuser'],
+            ['setting' => 'allow_new_login_template', 'value' => 'QRuser'],
+        ]);
         Schema::create('options', function (Blueprint $table): void {
             $table->string('option_name');
             $table->text('option_value');

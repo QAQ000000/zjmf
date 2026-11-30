@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Theme\BladeRenderer;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Http\Request;
@@ -10,7 +11,6 @@ use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
-use think\View;
 
 #[RunTestsInSeparateProcesses]
 #[PreserveGlobalState(false)]
@@ -28,25 +28,35 @@ class CartGroupTemplateCompatibilityTest extends TestCase
     public static function catalogs(): array
     {
         $cases = [];
-        foreach (['default', 'area', 'province'] as $theme) {
-            $cases[$theme.' single default group'] = [$theme, false, false];
-            $cases[$theme.' explicitly selected group'] = [$theme, true, true];
+        foreach (['Think' => false, 'Blade' => true] as $engine => $blade) {
+            $cases[$engine.' single default group'] = [$blade, false, false];
+            $cases[$engine.' multiple groups with default selection'] = [$blade, true, false];
+            $cases[$engine.' explicitly selected group'] = [$blade, true, true];
         }
         return $cases;
     }
 
     #[DataProvider('catalogs')]
     public function test_real_cart_parent_templates_render_group_navigation_and_product_content(
-        string $theme, bool $multiple, bool $explicit
+        bool $blade, bool $multiple, bool $explicit
     ): void {
-        $vars = $this->variables($theme, $multiple, $explicit);
+        $vars = $this->variables($multiple, $explicit);
         $this->app->instance('request', Request::create('/cart', 'GET', $vars['Get']));
-        $view = new View();
+        $view = app(BladeRenderer::class);
         for ($render = 0; $render < 2; $render++) {
-            // Render the real parent twice, including its shipped navigation/configuration partials.
-            $html = $view->fetch(public_path('themes/cart/'.$theme.'/product.tpl'), $vars, ['autoinclude' => false]);
-            $this->assertCartContent($html, $theme, $multiple, $explicit);
+            // QRccart renders its catalog and product configuration as separate pages.
+            $catalog = $this->renderPage($view, $blade, 'product', $vars);
+            $this->assertCartContent($catalog, $multiple, $explicit);
+            $configuration = $this->renderPage($view, $blade, 'configureproduct', $vars);
+            $this->assertProductConfiguration($configuration, $vars['CartConfig']['product']['id']);
         }
+    }
+
+    private function renderPage(BladeRenderer $view, bool $blade, string $name, array $vars): string
+    {
+        return $blade
+            ? $view->renderBlade('cart.qrccart.'.$name, $vars, config: ['autoinclude' => false])
+            : $view->renderLegacy(public_path('themes/cart/qrccart/'.$name.'.tpl'), $vars, ['autoinclude' => false]);
     }
 
     public function test_qualified_theme_includes_render_inside_the_sites_open_basedir_boundary(): void
@@ -63,12 +73,12 @@ class CartGroupTemplateCompatibilityTest extends TestCase
         });
         $vars = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
         $app->instance('request', Illuminate\Http\Request::create('/cart', 'GET', $vars['Get']));
-        echo json_encode((new think\View())->fetch(public_path('themes/cart/area/product.tpl'),
+        echo json_encode((new think\View())->fetch(public_path('themes/cart/qrccart/product.tpl'),
             $vars, ['autoinclude' => false]), JSON_THROW_ON_ERROR);
         PHP;
         $process = new Process([
             PHP_BINARY, '-d', 'open_basedir='.base_path().PATH_SEPARATOR.'/tmp', '-r', $script,
-            json_encode($this->variables('area', true, true), JSON_THROW_ON_ERROR),
+            json_encode($this->variables(true, true), JSON_THROW_ON_ERROR),
         ], base_path(), [
             'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
             'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync',
@@ -77,10 +87,10 @@ class CartGroupTemplateCompatibilityTest extends TestCase
         $process->run();
         $this->assertTrue($process->isSuccessful(), $process->getErrorOutput().$process->getOutput());
         $this->assertSame('', $process->getErrorOutput());
-        $this->assertCartContent(json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR), 'area', true, true);
+        $this->assertCartContent(json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR), true, true);
     }
 
-    private function assertCartContent(string $html, string $theme, bool $multiple, bool $explicit): void
+    private function xpath(string $html): DOMXPath
     {
         $document = new DOMDocument();
         $before = libxml_use_internal_errors(true);
@@ -90,21 +100,25 @@ class CartGroupTemplateCompatibilityTest extends TestCase
             libxml_clear_errors();
             libxml_use_internal_errors($before);
         }
-        $xpath = new DOMXPath($document);
+        return new DOMXPath($document);
+    }
+
+    private function assertCartContent(string $html, bool $multiple, bool $explicit): void
+    {
+        $xpath = $this->xpath($html);
         $firstId = $explicit ? 12 : 11;
         $secondId = $explicit ? 32 : 21;
         $productId = $explicit ? 72 : 71;
         $secondNames = $explicit ? ['Synthetic Second C', 'Synthetic Second D'] : ['Synthetic Second A', 'Synthetic Second B'];
-        $firstContainer = $theme === 'default' ? 'firstbox' : 'firstgroup_box_group';
-        $secondContainer = $theme === 'default' ? 'secondbox' : 'secondgroup_box_group';
-        $firstLinks = $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " '.$firstContainer.' ")]//a');
-        $this->assertCount($theme === 'default' && !$multiple ? 0 : ($multiple ? 2 : 1), $firstLinks);
+        $firstLinks = $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " firstgroup_box_group ")]//a');
+        $this->assertCount($multiple ? 2 : 1, $firstLinks);
         foreach ($firstLinks as $index => $link) {
             $this->assertSame($index === 0 ? 'Synthetic First A' : 'Synthetic First B', trim($link->textContent));
             parse_str(parse_url($link->getAttribute('href'), PHP_URL_QUERY), $query);
             $this->assertSame((string) (11 + $index), $query['fid']);
+            $this->assertSame($firstId === (int) $query['fid'], str_contains($link->parentNode->getAttribute('class'), 'active'));
         }
-        $secondLinks = $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " '.$secondContainer.' ")]//a');
+        $secondLinks = $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " secondgroup_box_group ")]//a');
         $this->assertCount(2, $secondLinks);
         foreach ($secondLinks as $index => $link) {
             $this->assertSame($secondNames[$index], trim($link->textContent));
@@ -117,16 +131,20 @@ class CartGroupTemplateCompatibilityTest extends TestCase
         $this->assertStringContainsString($productName, $html);
         $productLinks = $xpath->query('//a[contains(@href,"pid='.$productId.'")]');
         $this->assertGreaterThan(0, $productLinks->length);
-        if ($theme === 'area') {
-            $this->assertCount(1, $xpath->query('//form[@id="addCartForm"]'));
-            $this->assertCount(1, $xpath->query('//form[@id="addCartForm"]//input[@name="pid" and @value="'.$productId.'"]'));
-            $this->assertCount(1, $xpath->query('//select[@id="config101"]/option[@value="1001" and normalize-space(.)="Synthetic option"]'));
-            $this->assertCount(1, $xpath->query('//input[@name="billingcycle" and @value="monthly" and @checked]'));
-        }
         $this->assertStringNotContainsString('{include', $html);
+        $this->assertStringNotContainsString('@include', $html);
     }
 
-    private function variables(string $theme, bool $multiple, bool $explicit): array
+    private function assertProductConfiguration(string $html, int $productId): void
+    {
+        $xpath = $this->xpath($html);
+        $this->assertCount(1, $xpath->query('//form[@id="addCartForm"]'));
+        $this->assertCount(1, $xpath->query('//form[@id="addCartForm"]//input[@name="pid" and @value="'.$productId.'"]'));
+        $this->assertCount(1, $xpath->query('//select[@id="config101"]/option[@value="1001" and @selected and normalize-space(.)="Synthetic option"]'));
+        $this->assertCount(1, $xpath->query('//input[@name="billingcycle" and @value="monthly" and @checked]'));
+    }
+
+    private function variables(bool $multiple, bool $explicit): array
     {
         $groups = [['id' => 11, 'name' => 'Synthetic First A', 'second' => [
             ['id' => 21, 'gid' => 11, 'name' => 'Synthetic Second A'],
@@ -153,7 +171,7 @@ class CartGroupTemplateCompatibilityTest extends TestCase
             ],
             'Get' => [
                 'fid' => $explicit ? 12 : 0, 'gid' => $explicit ? 32 : 0, 'pid' => $productId,
-                'site' => 'clientarea', 'keywords' => '', 'carttheme' => $theme,
+                'site' => 'clientarea', 'keywords' => '', 'carttheme' => 'qrccart',
             ],
             'CartConfig' => [
                 'product' => $product + [
@@ -166,9 +184,9 @@ class CartGroupTemplateCompatibilityTest extends TestCase
                     'sub' => [['id' => 1001, 'option_name' => 'Synthetic option']]]],
                 'custom_fields' => [], 'links' => [], 'billingcyle' => 'monthly',
             ],
-            'Lang' => [], 'Ver' => 'synthetic', 'Pages' => '', 'ErrorMsg' => '',
+            'Lang' => [], 'Ver' => 'synthetic', 'Pages' => '', 'ErrorMsg' => '', 'Night' => false,
             'addParam' => [], 'getUrlConfig' => ['config_options' => []],
-            'order_frm_tpl' => $theme, 'tpl_type' => 'custom',
+            'order_frm_tpl' => 'qrccart', 'tpl_type' => 'custom',
         ];
     }
 }

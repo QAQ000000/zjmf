@@ -90,21 +90,44 @@ class TokenRequestCompatibilityTest extends TestCase
         $visible = ['id' => 1, 'parentid' => 0, 'name' => 'Public', 'description' => '', 'hidden' => 0, 'sort' => 20];
         $hidden = ['id' => 2, 'parentid' => 0, 'name' => 'Hidden', 'description' => '', 'hidden' => 1, 'sort' => 10];
         $nested = ['id' => 3, 'parentid' => 1, 'name' => 'Nested', 'description' => '', 'hidden' => 0, 'sort' => 30];
-        DB::table('downloadcats')->insert([$visible, $hidden, $nested]);
+        $nestedHidden = ['id' => 4, 'parentid' => 3, 'name' => 'Nested hidden', 'description' => '', 'hidden' => 1, 'sort' => 40];
+        $empty = ['id' => 5, 'parentid' => 0, 'name' => 'Empty', 'description' => '', 'hidden' => 0, 'sort' => 50];
+        $sibling = ['id' => 6, 'parentid' => 1, 'name' => 'Sibling', 'description' => '', 'hidden' => 0, 'sort' => 60];
+        DB::table('downloadcats')->insert([$visible, $hidden, $nested, $nestedHidden, $empty, $sibling]);
         $file = ['type' => 1, 'title' => 'File', 'description' => '', 'downloads' => 0];
         DB::table('downloads')->insert([
             ['id' => 1, 'category' => 1, 'hidden' => 0] + $file,
             ['id' => 2, 'category' => 1, 'hidden' => 1] + $file,
             ['id' => 3, 'category' => 2, 'hidden' => 0] + $file,
             ['id' => 4, 'category' => 3, 'hidden' => 0] + $file,
+            ['id' => 5, 'category' => 3, 'hidden' => 1] + $file,
+            ['id' => 6, 'category' => 4, 'hidden' => 0] + $file,
+            ['id' => 7, 'category' => 6, 'hidden' => 0] + $file,
         ]);
 
         $download = new Download();
-        $this->assertSame([$hidden, $visible], $download->getCatesDownload(0));
-        $this->assertSame([$visible], $download->getCatesDownload1(0));
+        DB::enableQueryLog();
+        try {
+            $this->assertSame([
+                $hidden + ['file_count' => 1],
+                $visible + ['file_count' => 6],
+                $empty + ['file_count' => 0],
+            ], $download->getCatesDownload(0));
+            $this->assertCount(2, DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+        }
         $this->assertSame([
-            ['id' => 1, 'name' => 'Public', 'parentid' => 0, 'description' => '', 'file_count' => 2],
+            $nested + ['file_count' => 3],
+            $sibling + ['file_count' => 1],
+        ], $download->getCatesDownload(1));
+        $this->assertSame([], $download->getCatesDownload(999));
+        $this->assertSame([$visible, $empty], $download->getCatesDownload1(0));
+        $this->assertSame([
+            ['id' => 1, 'name' => 'Public', 'parentid' => 0, 'description' => '', 'file_count' => 3],
             ['id' => 3, 'name' => 'Nested', 'parentid' => 1, 'description' => '', 'file_count' => 1],
+            ['id' => 5, 'name' => 'Empty', 'parentid' => 0, 'description' => '', 'file_count' => 0],
+            ['id' => 6, 'name' => 'Sibling', 'parentid' => 1, 'description' => '', 'file_count' => 1],
         ], $download->getClassifiedDownloadRecords(0));
     }
 

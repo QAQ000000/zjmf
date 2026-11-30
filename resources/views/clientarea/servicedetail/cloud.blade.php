@@ -368,7 +368,7 @@ data-desc="{{ \App\Services\Theme\BladeRenderer::text((($item['desc'] ?? null) ?
   @if(($Detail['module_button']['console'] ?? null) && ($Detail['host_data']['domainstatus'] ?? null)=="Active")
 
   <div class="btn-group ml-2 mr-2 mt-2">
-@if((($Detail['module_button']['console'] ?? null)|count) == 1)
+@if(count((array) ($Detail['module_button']['console'] ?? null)) == 1)
 @foreach((($Detail['module_button']['console'] ?? null) ?? []) as $item)
 <a class="btn btn-primary service_module_button d-flex align-items-center custom-button"
   href="javascript:void(0);"

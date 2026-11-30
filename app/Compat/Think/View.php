@@ -3,6 +3,7 @@
 namespace think;
 
 use App\Services\Theme\QruserAssets;
+use App\Services\Theme\ThemeSelection;
 
 class View
 {
@@ -120,11 +121,13 @@ class View
 
         $dirs = [];
         if (defined('VIEW_TEMPLATE_DIRECTORY')) {
-            $dirs[] = public_path('themes/' . VIEW_TEMPLATE_DIRECTORY . '/' . $theme);
+            $resolvedTheme = ThemeSelection::resolve(VIEW_TEMPLATE_DIRECTORY, $theme);
+            $dirs[] = public_path('themes/' . VIEW_TEMPLATE_DIRECTORY . '/' . $resolvedTheme);
             $dirs[] = public_path('themes/' . VIEW_TEMPLATE_DIRECTORY . '/default');
         }
         foreach (['clientarea', 'cart', 'web'] as $area) {
-            $dirs[] = public_path("themes/{$area}/{$theme}");
+            $areaTheme = defined('VIEW_TEMPLATE_DIRECTORY') ? $theme : ThemeSelection::resolve($area, $theme);
+            $dirs[] = public_path("themes/{$area}/{$areaTheme}");
             $dirs[] = public_path("themes/{$area}/default");
         }
         if (!empty($this->config['view_path'])) {

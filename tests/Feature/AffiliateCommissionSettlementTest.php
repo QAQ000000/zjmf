@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use app\admin\command\Cron;
 use App\Http\Controllers\Admin\InvoiceController;
 use App\Services\Logic\AffiliateCommissionSettlement;
+use App\Services\Theme\BladeRenderer;
 use Firebase\JWT\JWT;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
@@ -172,12 +173,18 @@ class AffiliateCommissionSettlementTest extends TestCase
         $this->assertSame($this->now - 3600 + 2 * 86400, $records[202]['paid_time']);
         $this->assertSame(0, $records[204]['paid_time']);
 
-        $html = (new \think\View())->fetch(public_path('themes/clientarea/default/affiliates/affbuyrecord.tpl'), [
+        $data = [
             'AffBuyRecord' => $records, 'Lang' => get_lang('chinese'), 'Pages' => '', 'Total' => 4, 'Limit' => 10,
-        ]);
-        $this->assertStringNotContainsString('1970-01-01', $html);
-        $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 86400), $html);
-        $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 600), $html);
+        ];
+        $renderer = app(BladeRenderer::class);
+        foreach ([
+            $renderer->renderBlade('clientarea.affiliates.affbuyrecord', $data),
+            $renderer->renderLegacy(public_path('themes/clientarea/QRuser/affiliates/affbuyrecord.tpl'), $data),
+        ] as $html) {
+            $this->assertStringNotContainsString('1970-01-01', $html);
+            $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 86400), $html);
+            $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 600), $html);
+        }
     }
 
     public function test_refund_reconciliation_claws_back_only_against_the_recommender_and_is_repeatable(): void

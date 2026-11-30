@@ -253,7 +253,7 @@ status-{{ \App\Services\Theme\BladeRenderer::text(strtolower((string)(($list['do
 </td>
 <td>@if(($list['notes'] ?? null)){{ \App\Services\Theme\BladeRenderer::text((($list['notes'] ?? null) ?? null)) }}@else-@endif
 <i class="bx bx-edit-alt pointer text-primary"
-   onclick="editNotesHandleClick('{!! \think\View::scriptString((($list['id'] ?? null) ?? null)) !!}', '{!! \think\View::scriptString((($list['notes'] ?? null) ?? null)) !!}')"></i>
+   data-host-id="{!! \think\View::escapeAttribute((($list['id'] ?? null) ?? null)) !!}" data-note="{!! \think\View::escapeAttribute((($list['notes'] ?? null) ?? null)) !!}" onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"></i>
 <!--  data-toggle="modal" data-target="#modifyNotesModal" -->
 </td>
 <td>

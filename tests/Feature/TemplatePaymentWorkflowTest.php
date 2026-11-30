@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Home\ViewClientsController;
 use App\Services\PluginManager;
+use App\Services\Theme\BladeRenderer;
 use Firebase\JWT\JWT;
 use gateways\dpayment\DpaymentPlugin;
 use Illuminate\Database\Schema\Blueprint;
@@ -64,7 +65,7 @@ class TemplatePaymentWorkflowTest extends TestCase
             public function view($tplName, $data = [], $config = [])
             {
                 if ($this->renderShippedTemplate) {
-                    return (new \think\View())->fetch($tplName, $data, $config);
+                    return app(BladeRenderer::class)->renderBlade('clientarea.'.str_replace('/', '.', $tplName), $data, config: $config);
                 }
                 return '<article data-template="'.e($tplName).'">'.e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)).'</article>';
             }

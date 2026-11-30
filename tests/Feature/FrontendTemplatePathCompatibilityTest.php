@@ -93,17 +93,19 @@ class FrontendTemplatePathCompatibilityTest extends TestCase
                 'count' => 1, 'limit' => 10, 'pages' => '',
             ],
             'api_open' => 0, 'api_open_total' => 0, 'need_bind_phone' => 0, 'need_certify' => 0,
-        ], public_path('themes/clientarea/default'));
+        ]);
 
         $this->assertStringContainsString($expected, $html);
         if ($name === '/contract') {
             $this->assertStringContainsString('id="myModal"', $html);
-            $this->assertStringContainsString('onclick="nowSign(71)"', $html);
+            $this->assertStringContainsString('id="signContract"', $html);
+            $this->assertStringContainsString('data-target="#signContract" onclick="nowSign(71)"', $html);
             $this->assertStringNotContainsString('{include', $html);
+            $this->assertStringNotContainsString('@include', $html);
         }
     }
 
-    private function renderRestricted(string $template, array $vars, string $viewPath): string
+    private function renderRestricted(string $template, array $vars, string $viewPath = ''): string
     {
         // Each child starts with fresh constants and the exact FPM open_basedir boundary.
         $script = <<<'PHP'
@@ -117,9 +119,16 @@ class FrontendTemplatePathCompatibilityTest extends TestCase
             return false;
         });
         $vars = json_decode($argv[2], true, flags: JSON_THROW_ON_ERROR);
-        echo json_encode((new think\View())->engine([
-            'view_path' => $argv[3], 'autoinclude' => false,
-        ])->fetch($argv[1], $vars), JSON_THROW_ON_ERROR);
+        if ($argv[3] !== '') {
+            $html = (new think\View())->engine([
+                'view_path' => $argv[3], 'autoinclude' => false,
+            ])->fetch($argv[1], $vars);
+        } else {
+            $html = app(App\Services\Theme\BladeRenderer::class)->renderBlade(
+                'clientarea.'.ltrim($argv[1], '/'), $vars, config: ['autoinclude' => false],
+            );
+        }
+        echo json_encode($html, JSON_THROW_ON_ERROR);
         PHP;
         $process = new Process([
             PHP_BINARY, '-d', 'open_basedir='.base_path().PATH_SEPARATOR.'/tmp',

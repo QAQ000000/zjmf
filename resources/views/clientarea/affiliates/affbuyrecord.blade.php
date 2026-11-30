@@ -71,9 +71,11 @@ placeholder="{{ \App\Services\Theme\BladeRenderer::text((($Lang['search_by_keywo
 <td>{{ \App\Services\Theme\BladeRenderer::text((($value['type'] ?? null) ?? null)) }}</td>
 <td>{{ \App\Services\Theme\BladeRenderer::text((($value['aff_type'] ?? null) ?? null)) }}</td>
 <td>
-@if(($value['is_aff'] ?? null))
-{{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($value['aff_sure_time'] ?? null) ?? null)) ? (int)(($value['aff_sure_time'] ?? null) ?? null) : (int)strtotime((string)(($value['aff_sure_time'] ?? null) ?? null)))) }}@else
-{{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($value['paid_time'] ?? null) ?? null)) ? (int)(($value['paid_time'] ?? null) ?? null) : (int)strtotime((string)(($value['paid_time'] ?? null) ?? null)))) }}@endif
+@if(($value['is_aff'] ?? null) && ($value['aff_sure_time'] ?? null) > 0)
+{{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($value['aff_sure_time'] ?? null) ?? null)) ? (int)(($value['aff_sure_time'] ?? null) ?? null) : (int)strtotime((string)(($value['aff_sure_time'] ?? null) ?? null)))) }}@elseif(!($value['is_aff'] ?? null) && is_numeric(($value['paid_time'] ?? null)) && ($value['paid_time'] ?? null) > 0)
+{{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($value['paid_time'] ?? null) ?? null)) ? (int)(($value['paid_time'] ?? null) ?? null) : (int)strtotime((string)(($value['paid_time'] ?? null) ?? null)))) }}@else
+—
+@endif
 </td>
 <td>
 @if(($value['is_aff'] ?? null))

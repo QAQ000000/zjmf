@@ -615,7 +615,7 @@ onclick="renew($(this), '{!! \think\View::scriptString((($Think['get']['id'] ?? 
   <div class="custom-control custom-switch custom-switch-md mb-4 ml-1" dir="ltr">
 <input type="checkbox" class="custom-control-input" id="automaticRenewal" 
   onchange="automaticRenewal('{!! \think\View::scriptString((($Think['get']['id'] ?? null) ?? null)) !!}')" @if(($Detail['host_data']['initiative_renew'] ?? null) !=0)checked
-  @endif @if(($Detail['host_data']['billingcycle'] ?? null) ==ontrial)disabled
+  @endif @if(($Detail['host_data']['billingcycle'] ?? null) == 'ontrial')disabled
   @endif > <label class="custom-control-label" for="automaticRenewal"></label>
   </div>
   @if(($Detail['host_data']['billingcycle'] ?? null) != 'free' && ($Detail['host_data']['billingcycle'] ?? null) != 'onetime' &&

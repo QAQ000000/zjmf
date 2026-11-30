@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Theme\ThemeSelection;
+
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "cart");
 defined("VIEW_TEMPLATE_WEBSITE") || define("VIEW_TEMPLATE_WEBSITE", true);
 defined("VIEW_TEMPLATE_RETURN_ARRAY") || define("VIEW_TEMPLATE_RETURN_ARRAY", true);
@@ -11,8 +13,9 @@ class ViewCartController extends ViewBaseController
 	public $addParam_data = [];
 	public function cart(\think\Request $request)
 	{
-		if (trim($request->alias)) {
-			$model = \App\Support\ThinkDbBridge::name("product_groups")->field("id")->where("alias", trim($request->alias))->whereOr("id", trim($request->alias))->find();
+		$alias = trim($request->param("alias/s", ""));
+		if ($alias) {
+			$model = \App\Support\ThinkDbBridge::name("product_groups")->field("id")->where("alias", $alias)->whereOr("id", $alias)->find();
 			if (!$model) {
 				abort(404, "页面异常");
 			}
@@ -704,23 +707,23 @@ class ViewCartController extends ViewBaseController
 	{
 		$param = \request()->param();
 		$theme = $param["carttheme"];
-		if (!empty($theme)) {
-			$path_arr = get_files(CMF_ROOT . "public/themes/cart");
-			if ($theme && in_array($theme, $path_arr) || think_cookie("cart_theme") && in_array(think_cookie("cart_theme"), $path_arr)) {
-				if ($theme) {
-					think_cookie("cart_theme", $theme);
-				}
-				defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", think_cookie("cart_theme") ?: $theme);
-				return true;
-			}
+		if (ThemeSelection::exists("cart", $theme)) {
+			think_cookie("cart_theme", $theme);
+			defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", $theme);
+			return true;
+		}
+		$cookieTheme = think_cookie("cart_theme");
+		if (!empty($theme) && ThemeSelection::exists("cart", $cookieTheme)) {
+			defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", $cookieTheme);
+			return true;
 		}
 		$default = configuration("order_page_style");
 		$frm_tpl = ["default", "province", "area"];
 		if (is_numeric($order_frm_tpl)) {
-			$order_frm_tpl = $frm_tpl[$order_frm_tpl];
+			$order_frm_tpl = $frm_tpl[$order_frm_tpl] ?? "default";
 		}
 		if (is_numeric($default)) {
-			$default = $frm_tpl[$default];
+			$default = $frm_tpl[$default] ?? "default";
 		}
 		$default = !empty($default) ? $default : "default";
 		if ($tpl_type == "custom") {
@@ -728,20 +731,21 @@ class ViewCartController extends ViewBaseController
 		} else {
 			$tplName = $default;
 		}
-		$view_path = CMF_ROOT . "public/themes/cart/" . $tplName . "/";
+		$tplName = ThemeSelection::resolve("cart", $tplName);
+		$view_path = public_path("themes/cart/" . $tplName . "/");
 		$yaml = view_tpl_yaml($view_path);
-		$parent = $yaml["config-parent-theme"];
-		if (count($yaml) > 0 && !empty($parent)) {
-			$view_path_parent = CMF_ROOT . "public/themes/cart/" . $parent . "/";
+		$parent = $yaml["config-parent-theme"] ?? null;
+		if (ThemeSelection::exists("cart", $parent)) {
+			$view_path_parent = public_path("themes/cart/" . $parent . "/");
 			$action = $param["action"] . ".tpl";
 			if (!file_exists($view_path . $action) && file_exists($view_path_parent . $action)) {
 				$tplName = trim($parent);
 			}
 		}
 		if ($param["action"] == "ordersummary" && empty($order_frm_tpl) && empty($tpl_type)) {
-			$view_path = CMF_ROOT . "public/themes/cart/" . $tplName . "/configureproduct.tpl";
+			$view_path = public_path("themes/cart/" . $tplName . "/configureproduct.tpl");
 			if (!file_exists($view_path)) {
-				$tplName = "default";
+				$tplName = ThemeSelection::resolve("cart", "default");
 			}
 		}
 		defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", $tplName);

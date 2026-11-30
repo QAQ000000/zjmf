@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Theme\BladeRenderer;
+use App\Services\Theme\ThemeSelection;
 use App\Support\ClientRequestRecord;
 use App\Support\SiteDataCache;
 use Illuminate\Support\Facades\DB;
@@ -238,7 +239,9 @@ class ViewBaseController extends CommonController
 		$lang = get_lang("all");
 		$language = load_lang($lang);
 		include CMF_ROOT . "public/language/" . $language . ".php";
-		$theme_name = (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null) ?: "default";
+		$theme_name = VIEW_TEMPLATE_DIRECTORY === "clientarea"
+			? ThemeSelection::current("clientarea")
+			: ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
 		$custom_lang = get_custom_lang("clientarea", $theme_name, "all");
 		$lang = array_merge($lang, $custom_lang);
 		if (!empty($custom_lang)) {
@@ -265,9 +268,8 @@ class ViewBaseController extends CommonController
 		unset($post["token"]);
 		$data["Post"] = $post;
 		$data["Nav"] = (new \app\common\logic\Menu())->getNavs("client", $setting["Setting"]["web_url"], $language);
-		$themes_templates = (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null);
-		$themes_templates = !empty($themes_templates) ? $themes_templates : VIEW_TEMPLATE_DEFAULT;
-		$yaml = view_tpl_yaml(CMF_ROOT . "public/themes/cart/" . $themes_templates . "/");
+		$themes_templates = ThemeSelection::current(VIEW_TEMPLATE_DIRECTORY);
+		$yaml = view_tpl_yaml(public_path("themes/cart/" . $themes_templates . "/"));
 		$site = request()->query("site");
 		if ($site) {
 			$view_header_and_footer = $site;

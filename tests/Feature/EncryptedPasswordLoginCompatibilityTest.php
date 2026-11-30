@@ -8,6 +8,7 @@ use Firebase\JWT\Key;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -64,7 +65,8 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
             'shd_allow_sms_send' => '1', 'shd_allow_sms_send_global' => '1',
             'shd_allow_email_send' => '1', 'allow_login_register' => '0',
             'cookie_clientarea_nmae' => 'synthetic_encrypted_login_cookie',
-            'clientarea_default_themes' => 'default',
+            'clientarea_default_themes' => 'QRuser',
+            'allow_new_login_template' => 'QRuser',
             'is_captcha' => '1', 'allow_login_email_captcha' => '1', 'allow_login_phone_captcha' => '1',
             'captcha_length' => '4', 'captcha_combination' => '2',
             'captcha_configuration' => json_encode([
@@ -200,6 +202,25 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
         $ciphertext = $this->browserCiphertext($password);
         $this->assertSame($password, password_decrypt($ciphertext));
         $this->assertSame($ciphertext, password_encrypt($password));
+    }
+
+    public function test_missing_default_theme_accepts_the_qruser_plaintext_login_mode(): void
+    {
+        $public = sys_get_temp_dir().'/zjmf-login-theme-'.bin2hex(random_bytes(8));
+        File::ensureDirectoryExists($public.'/themes/clientarea/QRuser');
+        File::put($public.'/themes/clientarea/QRuser/header.tpl', '<header></header>');
+        $this->app->usePublicPath($public);
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($public));
+        DB::table('configuration')->where('setting', 'clientarea_default_themes')->update(['value' => 'default']);
+        DB::table('configuration')->where('setting', 'allow_new_login_template')->update(['value' => 'default']);
+
+        $password = 'Synthetic-plaintext-password';
+        $this->seedClient($password);
+        $captcha = $this->prepareLogin('email', $password);
+
+        $this->postJson('/login_pass_email', $this->input('email', $password, $captcha))
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('msg', '登录成功');
+        $this->assertSame(17, session('user.id'));
     }
 
     public static function loginTypes(): array

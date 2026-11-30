@@ -166,19 +166,31 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $this->assertFileExists($bladePath);
         $html = $response->getContent();
         $this->assertSame(1, substr_count($html, '<meta name="csrf-token"'));
+        $response->assertDontSee('console.info("[ZJMF] 页面性能"', false);
         $this->assertSame(
             app(BladeRenderer::class)->renderLegacy('product', $_SESSION['view_tpl_data']),
             $html,
         );
     }
 
-    public function test_qrccart_inherits_scripts_from_the_installed_clientarea_theme_without_default(): void
+    public static function missingThemes(): iterable
+    {
+        yield 'stored default with debugging off' => ['default', 'default', false];
+        yield 'stored empty with debugging on' => ['', '', true];
+        yield 'removed cart theme with debugging off' => ['area', 'default', false];
+        yield 'product configuration from a legacy cart link' => ['default', 'default', false, 'configureproduct'];
+    }
+
+    #[DataProvider('missingThemes')]
+    public function test_qrccart_inherits_scripts_from_the_installed_clientarea_theme_without_default(
+        string $cartTheme, string $clientTheme, bool $debug, string $page = 'product',
+    ): void
     {
         $public = sys_get_temp_dir().'/zjmf-cart-theme-'.bin2hex(random_bytes(8));
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($public));
         File::ensureDirectoryExists($public.'/themes/cart/qrccart');
-        foreach (['product.tpl', 'topbar-categories.tpl'] as $template) {
-            File::copy(public_path('themes/cart/qrccart/'.$template), $public.'/themes/cart/qrccart/'.$template);
+        foreach (glob(public_path('themes/cart/qrccart/*.tpl')) as $template) {
+            File::copy($template, $public.'/themes/cart/qrccart/'.basename($template));
         }
 
         $clientarea = $public.'/themes/clientarea/QRuser';
@@ -191,10 +203,15 @@ final class ClientSsrQueryBudgetTest extends TestCase
         File::put($clientarea.'/includes/scripts.tpl', '<script src="/themes/clientarea/default/assets/js/public.js"></script>');
         File::put($clientarea.'/footer.tpl', '<script src="/themes/clientarea/QRuser/assets/js/app.js"></script></body></html>');
         $this->app->usePublicPath($public);
-        DB::table('configuration')->insert(['setting' => 'clientarea_default_themes', 'value' => 'QRuser']);
+        DB::table('configuration')->insert(['setting' => 'clientarea_default_themes', 'value' => $clientTheme]);
+        DB::table('configuration')->where('setting', 'order_page_style')->update(['value' => $cartTheme]);
+        if ($debug) {
+            config(['app.debug' => true]);
+        }
 
         $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
-        $response = $this->get('/cart?alias=&carttheme=qrccart', ['Authorization' => 'Bearer '.$jwt])->assertOk();
+        $url = $page === 'configureproduct' ? '/cart?pid=21&carttheme=default' : '/cart?alias=';
+        $response = $this->get($url, ['Authorization' => 'Bearer '.$jwt])->assertOk();
 
         $response->assertSeeInOrder([
             '<meta name="csrf-token"',
@@ -203,9 +220,17 @@ final class ClientSsrQueryBudgetTest extends TestCase
             'Fixture product 1',
             '/themes/clientarea/QRuser/assets/js/app.js',
         ], false);
+        $this->assertSame('qrccart', $_SESSION['view_tpl_data']['Setting']['templates']);
+        if ($page === 'configureproduct') {
+            $response->assertSee('name="pid" value="21"', false);
+        }
+        $html = $response->getContent();
+        $metricPattern = '~<script>console\.info\("\[ZJMF\] 页面性能", \{[^<]+\}\);</script>~';
+        $html = preg_replace($metricPattern, '', $html, -1, $metrics);
+        $this->assertSame($debug ? 1 : 0, $metrics);
         $this->assertSame(
-            app(BladeRenderer::class)->renderLegacy('product', $_SESSION['view_tpl_data']),
-            $response->getContent(),
+            app(BladeRenderer::class)->renderLegacy($page, $_SESSION['view_tpl_data']),
+            $html,
         );
     }
 

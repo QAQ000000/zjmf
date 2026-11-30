@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\Logic\Shop;
 use App\Services\PluginManager;
+use App\Services\Theme\BladeRenderer;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Database\Schema\Blueprint;
@@ -15,7 +16,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Tests\TestCase;
-use think\View;
 
 #[RunTestsInSeparateProcesses]
 #[PreserveGlobalState(false)]
@@ -31,7 +31,7 @@ class BillingEmptyCartTemplateCompatibilityTest extends TestCase
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         define('VIEW_TEMPLATE_DIRECTORY', 'clientarea');
-        define('VIEW_TEMPLATE_DEFAULT', 'default');
+        define('VIEW_TEMPLATE_DEFAULT', 'QRuser');
         $this->originalCookies = $_COOKIE;
         $_COOKIE = [];
         $request = Request::create('/viewbilling', 'GET', ['id' => 71]);
@@ -86,12 +86,12 @@ class BillingEmptyCartTemplateCompatibilityTest extends TestCase
     public function test_real_invoice_page_and_shared_layout_render_after_the_cart_is_emptied(string $storedCart, string $status): void
     {
         DB::table('cart_session')->insert(['uid' => 7, 'cart_data' => $storedCart]);
-        $view = (new View())->engine(['view_path' => public_path('themes/clientarea/default')]);
+        $view = app(BladeRenderer::class);
         for ($render = 0; $render < 2; $render++) {
             // Read the real empty cart, then render the shipped invoice, header and footer.
             $vars = $this->variables($status);
             $vars['CartShopData'] = (new Shop(7))->getShoppingCart();
-            $html = $view->fetch(public_path('themes/clientarea/default/viewbilling.tpl'), $vars, ['autoinclude' => true]);
+            $html = $view->renderBlade('clientarea.viewbilling', $vars, config: ['autoinclude' => true]);
 
             $document = new DOMDocument();
             $before = libxml_use_internal_errors(true);
@@ -121,7 +121,7 @@ class BillingEmptyCartTemplateCompatibilityTest extends TestCase
             'Get' => ['id' => 71], 'ShowBreadcrumb' => true, 'Nav' => [], '_LANG' => [],
             'Lang' => ['paid' => 'Synthetic paid', 'unpaid' => 'Synthetic unpaid'],
             'Userinfo' => ['user' => ['username' => 'Synthetic customer']],
-            'Setting' => ['company_name' => 'Synthetic company', 'templates' => 'default', 'unread_num' => 0],
+            'Setting' => ['company_name' => 'Synthetic company', 'templates' => 'QRuser', 'unread_num' => 0],
             'ViewBilling' => [
                 'detail' => ['status' => $status, 'username' => 'Synthetic customer', 'create_time' => 1795710000],
                 'payee' => 'Synthetic payee', 'currency' => ['prefix' => '¥', 'suffix' => ''],

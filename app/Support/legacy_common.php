@@ -375,9 +375,9 @@ function app_lang($name = "")
 }
 function load_css($fileName)
 {
-	$theme_name = (defined("VIEW_TEMPLATE_SETTING_NAME") ? configuration(VIEW_TEMPLATE_SETTING_NAME) : null) ?: VIEW_TEMPLATE_DEFAULT;
+	$theme_name = \App\Services\Theme\ThemeSelection::current("clientarea");
 	$path = "themes/clientarea/" . $theme_name . "/" . $fileName;
-	$pos_path = CMF_ROOT . "public/" . $path;
+	$pos_path = public_path($path);
 	return file_exists($pos_path) ? configuration("domain") . "/" . $path : false;
 }
 function get_title_lang($name)
@@ -6368,7 +6368,7 @@ function password_decrypt($password)
 {
     $default = ["default"];
     $allow = explode(",", configuration("allow_new_login_template") ?? "");
-    $use = configuration("clientarea_default_themes") ?? "default";
+    $use = \App\Services\Theme\ThemeSelection::resolve('clientarea', configuration("clientarea_default_themes"));
     $allow = array_merge($default, $allow);
     if (!in_array($use, $allow)) {
         return $password;

@@ -38,7 +38,7 @@ class FrontendTemplateTest extends TestCase
     public function test_shared_page_passes_a_legacy_request_with_the_authenticated_identity(): void
     {
         define('VIEW_TEMPLATE_SETTING_NAME', 'clientarea_default_themes');
-        define('VIEW_TEMPLATE_DEFAULT', 'default');
+        define('VIEW_TEMPLATE_DEFAULT', 'QRuser');
         define('VIEW_TEMPLATE_SUFFIX', 'tpl');
         Schema::create('configuration', function (Blueprint $table) {
             $table->string('setting');
@@ -228,15 +228,27 @@ class FrontendTemplateTest extends TestCase
 
     public function test_service_templates_keep_note_values_out_of_the_inline_handler_source(): void
     {
-        foreach (glob(public_path('themes/clientarea/default/service*.tpl')) as $file) {
+        $notesTemplates = [];
+        foreach (glob(resource_path('views/clientarea/service*.blade.php')) as $file) {
             $source = file_get_contents($file);
             if (!str_contains($source, 'function editNotesHandleClick')) {
                 continue;
             }
 
-            $this->assertStringContainsString('data-host-id="{$list.id|attr}" data-note="{$list.notes|attr}"', $source, $file);
-            $this->assertStringContainsString('onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"', $source, $file);
+            $notesTemplates[] = $file;
+            $template = basename($file, '.blade.php');
+            $fallback = file_get_contents(public_path('themes/clientarea/QRuser/'.$template.'.tpl'));
+            $handler = 'onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"';
+
+            $this->assertStringContainsString('data-host-id="{$list.id|attr}" data-note="{$list.notes|attr}"', $fallback, $file);
+            $this->assertStringContainsString('data-host-id="{!! \think\View::escapeAttribute(', $source, $file);
+            $this->assertStringContainsString('data-note="{!! \think\View::escapeAttribute(', $source, $file);
+            foreach ([$source, $fallback] as $markup) {
+                $this->assertStringContainsString($handler, $markup, $file);
+                $this->assertSame(substr_count($markup, $handler), substr_count($markup, 'onclick="editNotesHandleClick('), $file);
+            }
         }
+        $this->assertNotEmpty($notesTemplates);
     }
 
     public function test_cart_fields_and_status_labels_support_dynamic_array_paths_and_ternaries(): void

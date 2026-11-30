@@ -48,7 +48,8 @@ class LoginVerificationConsumptionTest extends TestCase
         DB::table('configuration')->insert([
             ['setting' => 'second_verify_home', 'value' => '1'],
             ['setting' => 'second_verify_action_home', 'value' => 'login'],
-            ['setting' => 'clientarea_default_themes', 'value' => 'default'],
+            ['setting' => 'clientarea_default_themes', 'value' => 'QRuser'],
+            ['setting' => 'allow_new_login_template', 'value' => 'QRuser'],
         ]);
         Schema::create('clients', function (Blueprint $table) {
             $table->increments('id');

@@ -34,10 +34,16 @@ final class ClientContractMarkupTest extends TestCase
     public function test_contract_modals_keep_party_data_as_text_and_use_the_formatted_document_field(): void
     {
         foreach (['contract', 'contracthost'] as $template) {
-            $source = file_get_contents(public_path('themes/clientarea/default/'.$template.'.tpl'));
-            $this->assertStringContainsString(".text(resData.party.username)", $source);
-            $this->assertStringContainsString(".html(resData.contract.content_html)", $source);
-            $this->assertStringNotContainsString('HTMLDecode(', $source);
+            foreach ([
+                public_path('themes/clientarea/QRuser/'.$template.'.tpl'),
+                resource_path('views/clientarea/'.$template.'.blade.php'),
+            ] as $file) {
+                $source = file_get_contents($file);
+                $this->assertStringContainsString('.text(resData.party.username)', $source, $file);
+                $this->assertStringContainsString('.html(resData.contract.content_html)', $source, $file);
+                $this->assertStringNotContainsString('.html(resData.party', $source, $file);
+                $this->assertStringNotContainsString('HTMLDecode(', $source, $file);
+            }
         }
     }
 }

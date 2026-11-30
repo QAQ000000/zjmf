@@ -6,6 +6,7 @@ use App\Services\Logic\CertificationSubmission;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\HostHeaderUpstream;
+use App\Services\Theme\ThemeSelection;
 use App\Support\ClientRequestRecord;
 
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "clientarea");
@@ -1621,10 +1622,11 @@ class ViewClientsController extends ViewBaseController
 		if (!getEdition()) {
 			$nav_info["orderFuc"] = 0;
 		}
-		if (!file_exists(CMF_ROOT . "public/themes/clientarea/" . configuration("clientarea_default_themes") . "/" . $nav_info["templatePage"] . ".tpl")) {
-			if (!file_exists(CMF_ROOT . "public/themes/clientarea/default/" . $nav_info["templatePage"] . ".tpl")) {
-				$nav_info["templatePage"] = "service";
-			}
+		$theme = ThemeSelection::current("clientarea");
+		$pageTemplate = $nav_info["templatePage"] ?? "";
+		if (!is_file(public_path("themes/clientarea/" . $theme . "/" . $pageTemplate . ".tpl"))
+			&& !is_file(public_path("themes/clientarea/default/" . $pageTemplate . ".tpl"))) {
+			$nav_info["templatePage"] = "service";
 		}
 		$request->navRelid = explode(",", $nav_info["relid"] ?? "");
 		$Host = controller("Host");

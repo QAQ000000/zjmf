@@ -166,7 +166,8 @@ class ClientServiceDetailPageTest extends TestCase
         $_COOKIE['shop_cookie'] = $guestCart;
         DB::enableQueryLog();
 
-        $this->get('/servicedetail?id=11', $this->identity(7))->assertOk();
+        $this->get('/servicedetail?id=11', $this->identity(7))
+            ->assertOk()->assertSee('id="modifyRemarkModal"', false);
 
         $cartWrites = array_filter(DB::getQueryLog(), static fn (array $query) =>
             preg_match('/^\s*(?:insert|update|delete|replace)\b.*\bcart_session\b/i', $query['query']) === 1);

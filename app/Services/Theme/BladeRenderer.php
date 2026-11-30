@@ -21,9 +21,7 @@ final class BladeRenderer
             return null;
         }
 
-        $theme = defined('VIEW_TEMPLATE_SETTING_NAME')
-            ? (configuration(VIEW_TEMPLATE_SETTING_NAME) ?: 'default')
-            : (defined('VIEW_TEMPLATE_DEFAULT') ? VIEW_TEMPLATE_DEFAULT : 'default');
+        $theme = ThemeSelection::current('clientarea');
 
         if ($theme !== self::THEME
             || !is_file(resource_path("views/clientarea/{$tplName}.blade.php"))
@@ -44,9 +42,7 @@ final class BladeRenderer
             return null;
         }
 
-        $theme = defined('VIEW_TEMPLATE_SETTING_NAME')
-            ? (configuration(VIEW_TEMPLATE_SETTING_NAME) ?: 'default')
-            : (defined('VIEW_TEMPLATE_DEFAULT') ? VIEW_TEMPLATE_DEFAULT : 'default');
+        $theme = ThemeSelection::current('cart');
 
         if ($theme !== self::CART_THEME
             || !is_file(resource_path("views/cart/{$theme}/{$tplName}.blade.php"))

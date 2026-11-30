@@ -30,7 +30,7 @@ if (channel === 'client') {
         window: {open(url) { openedUrl = url; }},
     });
     const source = fs.readFileSync(path.join(root,
-        'public/themes/clientarea/default/assets/js/servicedetail.js'), 'utf8');
+        'public/themes/clientarea/QRuser/assets/legacy-default/js/servicedetail.js'), 'utf8');
     const actionStart = source.indexOf('function dcim_service_module_button ');
     const actionEnd = source.indexOf('var timeOut = null', actionStart);
     if (actionStart < 0 || actionEnd < 0) throw new Error('The client device action was not found');
