@@ -1,0 +1,51 @@
+[
+  {
+    "name": "noVNC",
+    "version": "1.0.0",
+    "path": "public/vendor/noVNC/VERSION",
+    "sha256": "59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03",
+    "evidence": "VERSION 文件声明 1.0.0；随包适配可能存在"
+  },
+  {
+    "name": "jQuery",
+    "version": "3.3.1",
+    "path": "public/vendor/noVNC/utils/jquery.min.js",
+    "sha256": "a28ccf8a7b50522bdeea0cd83cdeca221c18fc1f9df3ee6b3d3c48d599206855",
+    "evidence": "第一行 banner 与 jquery 字段"
+  },
+  {
+    "name": "Bootstrap JavaScript",
+    "version": "4.0.0-alpha.4",
+    "path": "public/vendor/noVNC/utils/bootstrap.js",
+    "sha256": "b9326e40279dd5e5d0c94912196c736daf3e8462b693f20b6847cb3bb8b9152b",
+    "evidence": "第一行 banner，独立 console 页面加载"
+  },
+  {
+    "name": "Bootstrap CSS",
+    "version": "4.1.3",
+    "path": "public/vendor/noVNC/utils/bootstrap.min.css",
+    "sha256": "7928b5ab63c6e89ee0ee26f5ef201a58c72baf91abb688580a1aa26eb57b3c11",
+    "evidence": "CSS banner，独立 console 页面加载"
+  },
+  {
+    "name": "Promise polyfill",
+    "version": null,
+    "path": "public/vendor/noVNC/vendor/promise.js",
+    "sha256": "5eec1160b8f785005c6e482ee3aeb663d49873683f5a9607984a0f4352a9e0a8",
+    "evidence": "Taylor Hakes/Forbes Lindesay 2014 MIT 标记，无精确版本字段"
+  },
+  {
+    "name": "pako inflate",
+    "version": null,
+    "path": "public/vendor/noVNC/vendor/pako/lib/zlib/inflate.js",
+    "sha256": "c431b9ef7c9fbc915e4335b99e8a4aa2d5f17438c955b7a64e97d1f6dc66e80f",
+    "evidence": "Nodeca pako 来源及版权明确，ES module 修改版未找到精确发行版本"
+  },
+  {
+    "name": "DES implementation port",
+    "version": null,
+    "path": "public/vendor/noVNC/core/des.js",
+    "sha256": "87c96efb2193b1d422257f18e197089572ac8b14bb73ca35829ead44b6007ce3",
+    "evidence": "Flashlight/Acme.Crypto/AT&T 移植来源，无发行号"
+  }
+]

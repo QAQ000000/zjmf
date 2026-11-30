@@ -1,0 +1,3044 @@
+{
+  "revision": "48c62c2c19e18cbbc6a9b700ca18a7f1f4df416d",
+  "scope": [
+    "public/themes/clientarea/QRuser/assets/libs",
+    "public/themes/clientarea/QRuser/assets/js",
+    "public/themes/clientarea/QRuser/assets/legacy-default"
+  ],
+  "tracked_files": 876,
+  "families": 64,
+  "variants": 72,
+  "entries": [
+    {
+      "name": "jQuery",
+      "version": "3.6.0",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 163,
+          "byte_offset": 6412,
+          "marker": "libs/jquery/jquery.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js",
+          "sha256": "ff1523fb7389539c84c65aba19260648793bb4f5e29329d2ee8804bc37a3fe6e",
+          "line": 1,
+          "byte_offset": 4,
+          "marker": "jQuery v3.6.0"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "共享布局实际加载的全量 jQuery。"
+    },
+    {
+      "name": "jQuery",
+      "version": "3.5.1",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jquery/jquery.3.5.1.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/jquery/jquery.slim.min.js"
+      ],
+      "matched_file_count": 2,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jquery/jquery.3.5.1.min.js",
+          "sha256": "f7f6a5894f1d19ddad6fa392b2ece2c5e578cbf7da4ea805b6885eb6985b6e3d",
+          "line": 1,
+          "byte_offset": 4,
+          "marker": "jQuery v3.5.1"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jquery/jquery.slim.min.js",
+          "sha256": "e3e5f35d586c0e6a9a9d7187687be087580c40a5f8d0e52f0c4053bbc25c98db",
+          "line": 1,
+          "byte_offset": 4,
+          "marker": "jQuery v3.5.1 -ajax"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "全量和 slim 是不同构建。slim 缺少 AJAX 和 effects。"
+    },
+    {
+      "name": "jQuery",
+      "version": "3.2.1",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jquery/jquery-3.2.1.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jquery/jquery-3.2.1.min.js",
+          "sha256": "75b707d8761e2bfbd25fbd661f290a4f7fd11c48e1bf53a36dc6bd8a0034fa35",
+          "line": 1,
+          "byte_offset": 4,
+          "marker": "jQuery v3.2.1"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": ""
+    },
+    {
+      "name": "jQuery",
+      "version": "2.1.1",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/markdown-editor/js/jquery-2.1.1.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown-editor/js/jquery-2.1.1.min.js",
+          "sha256": "ac1b82725819fba761d03c03a208214a9157bb026cc5e843d43105970407603a",
+          "line": 1,
+          "byte_offset": 4,
+          "marker": "jQuery v2.1.1"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "当前 Markdown 编辑入口沿用共享布局的 jQuery。"
+    },
+    {
+      "name": "jQuery",
+      "version": "1.11.0",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/markdown/js/jquery-1.11.0.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown/js/jquery-1.11.0.min.js",
+          "sha256": "af2419dd15e09ea913cfe94d130f9870486732e57764e0f02ea3846f204146ee",
+          "line": 1,
+          "byte_offset": 4,
+          "marker": "jQuery v1.11.0"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": ""
+    },
+    {
+      "name": "jQuery",
+      "version": "1.12.3",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/jquery.js",
+        "public/themes/clientarea/QRuser/assets/libs/layui/layui.all.js"
+      ],
+      "matched_file_count": 2,
+      "use": "embedded-shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/jquery.js",
+          "sha256": "86936e8ed7d10001ec121d8e18ae60ca2e6b480534b2860ee622c5c0904f6a1c",
+          "line": 2,
+          "byte_offset": 14753,
+          "marker": "de=\"1.12.3\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/layui.all.js",
+          "sha256": "74548d5eff605c9c6cf1a932a3a1d74d44cd331364e76f87a580a1dd30d365a4",
+          "line": 2,
+          "byte_offset": 55948,
+          "marker": "de=\"1.12.3\""
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "同一实现放在 Layui 分模块与 all 合集中。"
+    },
+    {
+      "name": "Sizzle",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jquery/*.js",
+        "public/themes/clientarea/QRuser/assets/libs/markdown/js/jquery-1.11.0.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/markdown-editor/js/jquery-2.1.1.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/jquery.js",
+        "public/themes/clientarea/QRuser/assets/libs/layui/layui.all.js"
+      ],
+      "matched_file_count": 8,
+      "use": "embedded-mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 163,
+          "byte_offset": 6412,
+          "marker": "libs/jquery/jquery.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js",
+          "sha256": "ff1523fb7389539c84c65aba19260648793bb4f5e29329d2ee8804bc37a3fe6e",
+          "line": 2,
+          "byte_offset": 4003,
+          "marker": "sizzle"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/jquery.js",
+          "sha256": "86936e8ed7d10001ec121d8e18ae60ca2e6b480534b2860ee622c5c0904f6a1c",
+          "line": 2,
+          "byte_offset": 23140,
+          "marker": "sizzle"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "jQuery 内置选择器。各压缩版本无独立版本标记，随父资源解析。"
+    },
+    {
+      "name": "Bootstrap",
+      "version": "4.5.3",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/bootstrap/**"
+      ],
+      "matched_file_count": 5,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 168,
+          "byte_offset": 6705,
+          "marker": "libs/bootstrap/js/bootstrap.bundle.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/bootstrap/js/bootstrap.bundle.min.js",
+          "sha256": "254f32dbea5097da2d5d6065fba6d5945169341f7281678a4de4458a0d1ee4e2",
+          "line": 2,
+          "byte_offset": 8,
+          "marker": "Bootstrap v4.5.3"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/bootstrap/js/bootstrap.min.js",
+          "sha256": "d8968086f7509df34c3278563dab87399da4f9dcdfb419818e3a309eedc70b88",
+          "line": 2,
+          "byte_offset": 8,
+          "marker": "Bootstrap v4.5.3"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/bootstrap/css/bootstrap.min.css",
+          "sha256": "f77c0d1739b618edc4a01ca3f6b2990b01a3009030af49ee8cf68e83052df194",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Bootstrap v4.5.3"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/bootstrap/js/bootstrap.bundle.min.js",
+          "sha256": "254f32dbea5097da2d5d6065fba6d5945169341f7281678a4de4458a0d1ee4e2",
+          "line": 6,
+          "byte_offset": 56832,
+          "marker": ".css(\"padding-right\",\"0px\")"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "页头加载 JS bundle，单独 JS 和 libs 下 CSS 仅随包。页头使用的 assets/css/bootstrap.min.css 是另一个文件。与上游 4.5.3 对比，本地 bundle 有 Modal scrollbar 补丁。"
+    },
+    {
+      "name": "Popper.js",
+      "version": "1.16.1",
+      "category": "third-party",
+      "confidence": "confirmed-upstream-match",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/bootstrap/js/bootstrap.bundle.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 168,
+          "byte_offset": 6705,
+          "marker": "libs/bootstrap/js/bootstrap.bundle.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/bootstrap/js/bootstrap.bundle.min.js",
+          "sha256": "254f32dbea5097da2d5d6065fba6d5945169341f7281678a4de4458a0d1ee4e2",
+          "line": 6,
+          "byte_offset": 38850,
+          "marker": "Popper.js!"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "经上游 source map 与 npm ESM 字节匹配确认。随 Bootstrap bundle 加载，无独立浏览器请求。",
+      "upstream_evidence": [
+        {
+          "url": "https://cdn.jsdelivr.net/npm/bootstrap@4.5.3/dist/js/bootstrap.bundle.min.js.map",
+          "method": "提取上游 Bootstrap 4.5.3 source map 的 popper.js/dist/esm/popper.js sourcesContent。Bootstrap 发布包的 JS 位于 https://registry.npmjs.org/bootstrap/-/bootstrap-4.5.3.tgz 内。对照本地与上游 JS，差异仅在该段之后的 Modal padding-right 处理。",
+          "bootstrap_upstream_sha256": "8d7089253dca29c9cd8d9deb7ec69b0a3d445f88f6a26478c719be1f90adcb01"
+        },
+        {
+          "url": "https://cdn.jsdelivr.net/npm/popper.js@1.16.1/dist/esm/popper.js",
+          "method": "与前述 source map 内 Popper 源码逐字节一致。",
+          "sha256": "543d57563da86d6a4295b11b6e429873a7d09c484295f64c9fa516c7ca16cf87"
+        }
+      ]
+    },
+    {
+      "name": "bootstrap-select",
+      "version": "1.14.0-beta",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/bootstrap-select/**",
+        "public/themes/clientarea/QRuser/assets/js/bootstrap-select/js/**",
+        "public/themes/clientarea/QRuser/assets/legacy-default/libs/bootstrap-select/**"
+      ],
+      "matched_file_count": 250,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 175,
+          "byte_offset": 7533,
+          "marker": "assets/js/bootstrap-select/js/bootstrap-select.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/includes/tablestyle.tpl",
+          "line": 2,
+          "byte_offset": 154,
+          "marker": "assets/libs/bootstrap-select/js/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/invoicelist.tpl",
+          "line": 5,
+          "byte_offset": 192,
+          "marker": "assets/libs/bootstrap-select/js/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/includes/upgradeoption.tpl",
+          "line": 269,
+          "byte_offset": 10618,
+          "marker": "assets/libs/bootstrap-select/js/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail.tpl",
+          "line": 99,
+          "byte_offset": 5640,
+          "marker": "default/assets/libs/bootstrap-select/js/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/bootstrap-select/js/bootstrap-select.min.js",
+          "sha256": "d3cfabea8cda6f42ea42c381ebabca1adae2b7cfe887cc0c81e490593cb787f8",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Bootstrap-select v1.14.0-beta"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/js/bootstrap-select/js/bootstrap-select.js",
+          "sha256": "f749ad49d05a56fc392c8029ab53e78724819cddb0646ca3dc80af7ad9b8cbe3",
+          "line": 1,
+          "byte_offset": 17408,
+          "marker": "VERSION='1.14.0-beta'"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/js/bootstrap-select/js/bootstrap-select.min.js",
+          "sha256": "d3cfabea8cda6f42ea42c381ebabca1adae2b7cfe887cc0c81e490593cb787f8",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Bootstrap-select v1.14.0-beta"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/legacy-default/libs/bootstrap-select/js/bootstrap-select.min.js",
+          "sha256": "d3cfabea8cda6f42ea42c381ebabca1adae2b7cfe887cc0c81e490593cb787f8",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Bootstrap-select v1.14.0-beta"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/bootstrap-select/css/bootstrap-select.min.css",
+          "sha256": "e08dce575ae844cd5c15e5c7ac68817025e5e1e8d8f152a17dc28851dcc340d1",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Bootstrap-select v1.14.0-beta"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/legacy-default/libs/bootstrap-select/css/bootstrap-select.min.css",
+          "sha256": "e08dce575ae844cd5c15e5c7ac68817025e5e1e8d8f152a17dc28851dcc340d1",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Bootstrap-select v1.14.0-beta"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "三个 minified JS 逐字节相同。libs 和 legacy-default 的 minified CSS 同样相同。地区语言、source maps 和非压缩构建同仓，未看到额外语言脚本加载入口。"
+    },
+    {
+      "name": "bootstrap-select CSS 变体",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/js/bootstrap-select/css/**"
+      ],
+      "matched_file_count": 3,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 4,
+          "byte_offset": 405,
+          "marker": "assets/js/bootstrap-select/css/bootstrap-select.min.css"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/js/bootstrap-select/css/bootstrap-select.min.css",
+          "sha256": "8f26fe8aa92b1357e6b2b031441b4ca9fa768c6cf3514abbfbfbc3d315029b5e",
+          "line": 1,
+          "byte_offset": 223,
+          "marker": ".bs-select-hidden"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/js/bootstrap-select/css/bootstrap-select.css",
+          "sha256": "c82e593195130429fe52fef550c86a1c0b523d012f49cdb60d2731364f7ee5c2",
+          "line": 1,
+          "byte_offset": 203,
+          "marker": ".bs-select-hidden"
+        }
+      ],
+      "portability": "资源可复用。核对 CSS 作用域、选择器及字体 URL。",
+      "notes": "该处压缩和未压缩 CSS 均无版本头。字节不同于明确标有 1.14.0-beta 的 libs CSS。"
+    },
+    {
+      "name": "bootstrap-rating",
+      "version": "1.3.2",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/bootstrap-rating/**"
+      ],
+      "matched_file_count": 3,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewticket.tpl",
+          "line": 140,
+          "byte_offset": 4250,
+          "marker": "bootstrap-rating.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/viewticket.tpl",
+          "line": 11,
+          "byte_offset": 257,
+          "marker": "bootstrap-rating.css"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/viewticket.tpl",
+          "line": 141,
+          "byte_offset": 4334,
+          "marker": "rating-init.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/bootstrap-rating/bootstrap-rating.min.js",
+          "sha256": "6958edc081c1adc7a535b03e561f11277d1880d2324b8a5b784b534c6122945c",
+          "line": 1,
+          "byte_offset": 3,
+          "marker": "bootstrap-rating - v1.3.2"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "deploy.txt 所举的 1.3.1 是发布说明中的示例，当前浏览器脚本为 1.3.2。"
+    },
+    {
+      "name": "Bootstrap TouchSpin",
+      "version": "4.3.0",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/bootstrap-touchspin/**"
+      ],
+      "matched_file_count": 2,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/bootstrap-touchspin/jquery.bootstrap-touchspin.min.js",
+          "sha256": "8b6d79ce995d9b9891b38aff3ea5db75fc9a84f16e5bf82d3c40aae439f78127",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Bootstrap TouchSpin - v4.3.0"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": ""
+    },
+    {
+      "name": "clipboard.js",
+      "version": "2.0.6",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/clipboard/**",
+        "public/themes/clientarea/QRuser/assets/legacy-default/libs/clipboard/**"
+      ],
+      "matched_file_count": 2,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/service.tpl",
+          "line": 750,
+          "byte_offset": 21646,
+          "marker": "libs/clipboard/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/security.tpl",
+          "line": 1151,
+          "byte_offset": 58107,
+          "marker": "libs/clipboard/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail.tpl",
+          "line": 96,
+          "byte_offset": 5418,
+          "marker": "default/assets/libs/clipboard/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail/software.tpl",
+          "line": 479,
+          "byte_offset": 14705,
+          "marker": "default/assets/libs/clipboard/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail/general.tpl",
+          "line": 381,
+          "byte_offset": 11202,
+          "marker": "default/assets/libs/clipboard/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/clipboard/clipboard.min.js",
+          "sha256": "d1c077a0d2c2fffa378c65d45894c78d917c5275aa113389d51bef6efaff87c1",
+          "line": 2,
+          "byte_offset": 8,
+          "marker": "clipboard.js v2.0.6"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/legacy-default/libs/clipboard/clipboard.min.js",
+          "sha256": "d1c077a0d2c2fffa378c65d45894c78d917c5275aa113389d51bef6efaff87c1",
+          "line": 2,
+          "byte_offset": 8,
+          "marker": "clipboard.js v2.0.6"
+        }
+      ],
+      "portability": "可移植。组件挂载后实例化，卸载时释放监听和实例。",
+      "notes": "两个文件逐字节相同。服务列表及安全页直引，服务详情的旧主题路径由渲染器改写。service_server.tpl 的 .js} URL 是无效引用，不增加一个可加载副本。"
+    },
+    {
+      "name": "Dropzone",
+      "version": "5.7.2",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/dropzone/**"
+      ],
+      "matched_file_count": 8,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/addfunds.tpl",
+          "line": 75,
+          "byte_offset": 3009,
+          "marker": "dropzone.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/verified.tpl",
+          "line": 38,
+          "byte_offset": 1433,
+          "marker": "dropzone.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/supporttickets/supporttickets-customfields.tpl",
+          "line": 2,
+          "byte_offset": 64,
+          "marker": "dropzone.min.css"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/dropzone/dropzone.js",
+          "sha256": "0a1d33167b41ae9a3e7fce64c8d2683fe5e8c3398e51846d51a9dabf711d9491",
+          "line": 2812,
+          "byte_offset": 102766,
+          "marker": "Dropzone.version = \"5.7.2\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/dropzone/min/dropzone.min.js",
+          "sha256": "5415bac2043fc2ac4abb2e4cf3b5219f96efcc199e5e0595422c00a8f2d48dfa",
+          "line": 1,
+          "byte_offset": 39819,
+          "marker": "version=\"5.7.2\""
+        }
+      ],
+      "portability": "可移植。组件挂载后实例化，卸载时释放监听和实例。",
+      "notes": "模板加载普通 min JS。CSS/JS 还出现在自定义字段分片中，该分片在 viewticket 中被 HTML 注释包裹。其他普通、AMD、jQuery 和 CSS 构建同仓。ExifRestorer 是分发中的内部类，另读可选 EXIF 全局。"
+    },
+    {
+      "name": "Babel helper",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/dropzone/*.js",
+        "public/themes/clientarea/QRuser/assets/libs/dropzone/min/*.js"
+      ],
+      "matched_file_count": 4,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/addfunds.tpl",
+          "line": 75,
+          "byte_offset": 3009,
+          "marker": "dropzone.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/verified.tpl",
+          "line": 38,
+          "byte_offset": 1433,
+          "marker": "dropzone.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/dropzone/dropzone.js",
+          "sha256": "0a1d33167b41ae9a3e7fce64c8d2683fe5e8c3398e51846d51a9dabf711d9491",
+          "line": 3,
+          "byte_offset": 40,
+          "marker": "@babel/helpers - typeof"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "转译 helper 随 Dropzone 构建引入，无独立运行依赖版本。"
+    },
+    {
+      "name": "ECharts",
+      "version": "4.0.4",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echarts.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/clientarea.tpl",
+          "line": 2,
+          "byte_offset": 47,
+          "marker": "libs/echarts/echarts.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/credit.tpl",
+          "line": 1,
+          "byte_offset": 46,
+          "marker": "libs/echarts/echarts.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/apimanage.tpl",
+          "line": 394,
+          "byte_offset": 9226,
+          "marker": "libs/echarts/echarts.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/echarts.min.js",
+          "sha256": "86b1d918baf0120ef12fce4f9ad8a2a3a190892146c5a9dafa9ade5e1f0118b3",
+          "line": 1,
+          "byte_offset": 705620,
+          "marker": "version=\"4.0.4\""
+        }
+      ],
+      "portability": "可迁移 option 与图表数据。统一 ECharts 版本并复核生命周期、分包和 option 行为。",
+      "notes": "首页、余额和 API 管理页的全量包。"
+    },
+    {
+      "name": "ECharts",
+      "version": "4.8.0",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echarts-en*.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echarts.common.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echarts.simple.min.js",
+        "public/themes/clientarea/QRuser/assets/legacy-default/libs/echarts/echarts.min.js"
+      ],
+      "matched_file_count": 6,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail.tpl",
+          "line": 105,
+          "byte_offset": 6290,
+          "marker": "default/assets/libs/echarts/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail/cloud.tpl",
+          "line": 3,
+          "byte_offset": 101,
+          "marker": "default/assets/libs/echarts/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail/dedicated.tpl",
+          "line": 219,
+          "byte_offset": 3831,
+          "marker": "default/assets/libs/echarts/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail/zjmfdcim.tpl",
+          "line": 219,
+          "byte_offset": 3145,
+          "marker": "default/assets/libs/echarts/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/legacy-default/libs/echarts/echarts.min.js",
+          "sha256": "b7e1783dd2adc8595e9f5ffb81460f25c328fe0fef8e1043f8accc847633146b",
+          "line": 22,
+          "byte_offset": 778874,
+          "marker": "version=\"4.8.0\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/echarts-en.min.js",
+          "sha256": "e5ad5ebf4dca05d6e57163da5b3ddf4c9f46ef6bdf3fd82d89c378aab84449e9",
+          "line": 22,
+          "byte_offset": 778851,
+          "marker": "version=\"4.8.0\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/echarts-en.common.min.js",
+          "sha256": "8b79c9e872b43e53f95c70e4d519bad95ac5d5f7b8c7b73302c4afebb369982c",
+          "line": 22,
+          "byte_offset": 492630,
+          "marker": "version=\"4.8.0\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/echarts-en.simple.min.js",
+          "sha256": "2d40af1cb4955008db2775826219307d41da07fcf809db5ca196404484116562",
+          "line": 22,
+          "byte_offset": 320779,
+          "marker": "version=\"4.8.0\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/echarts.common.min.js",
+          "sha256": "ef3dd203027f310019a62e0471e8f140c4a661a178b1e2b57faaff8294739fb0",
+          "line": 22,
+          "byte_offset": 492653,
+          "marker": "version=\"4.8.0\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/echarts.simple.min.js",
+          "sha256": "7b813d9ee55cc3c9a4d484043fd8a9f85600a34fdd6b293ea4158ed15f4cb0fa",
+          "line": 22,
+          "byte_offset": 320802,
+          "marker": "version=\"4.8.0\""
+        }
+      ],
+      "portability": "可迁移 option 与图表数据。统一 ECharts 版本并复核生命周期、分包和 option 行为。",
+      "notes": "实际服务详情加载由渲染器改写的 legacy-default 全量版。主目录 EN 和 common/simple 构建仅随包。"
+    },
+    {
+      "name": "zrender",
+      "version": "4.0.3",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echarts.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/clientarea.tpl",
+          "line": 2,
+          "byte_offset": 47,
+          "marker": "libs/echarts/echarts.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/echarts.min.js",
+          "sha256": "86b1d918baf0120ef12fce4f9ad8a2a3a190892146c5a9dafa9ade5e1f0118b3",
+          "line": 1,
+          "byte_offset": 266028,
+          "marker": "version:\"4.0.3\""
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "随 ECharts 4.0.4 内嵌分发。"
+    },
+    {
+      "name": "zrender",
+      "version": "4.3.1",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echarts-en.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echarts-en.common.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echarts.common.min.js",
+        "public/themes/clientarea/QRuser/assets/legacy-default/libs/echarts/echarts.min.js"
+      ],
+      "matched_file_count": 4,
+      "use": "embedded-mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail.tpl",
+          "line": 105,
+          "byte_offset": 6290,
+          "marker": "default/assets/libs/echarts/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/legacy-default/libs/echarts/echarts.min.js",
+          "sha256": "b7e1783dd2adc8595e9f5ffb81460f25c328fe0fef8e1043f8accc847633146b",
+          "line": 22,
+          "byte_offset": 89727,
+          "marker": "version:\"4.3.1\""
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "随 ECharts 4.8.0。两个 simple 构建未看到独立 zrender 版本标记。"
+    },
+    {
+      "name": "ECharts WordCloud",
+      "version": "1.1.3",
+      "category": "third-party",
+      "confidence": "confirmed-upstream-match",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echarts-wordcloud.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/echarts-wordcloud.min.js",
+          "sha256": "407535832f039ac68238ec624287e96bbaae5318a5dab247f31fd33bba965c5b",
+          "line": 1,
+          "byte_offset": 196,
+          "marker": "echarts-wordcloud"
+        }
+      ],
+      "portability": "可迁移 option 与图表数据。统一 ECharts 版本并复核生命周期、分包和 option 行为。",
+      "notes": "与 npm 1.1.3 分发的字节差异只有移除内嵌 wordcloud2.js 版权注释，见下文取证。",
+      "upstream_evidence": [
+        {
+          "url": "https://cdn.jsdelivr.net/npm/echarts-wordcloud@1.1.3/dist/echarts-wordcloud.min.js",
+          "method": "差异为内部 wordcloud2.js 版权注释 135 字节。删除该单个注释后其余字节与本地完全一致。",
+          "sha256": "d2aeaa30a96265d1b61acef3e6cc00b28e3689d6e060fc76f0d880e6bd0f29fb"
+        }
+      ]
+    },
+    {
+      "name": "wordcloud2.js",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echarts-wordcloud.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/echarts-wordcloud.min.js",
+          "sha256": "407535832f039ac68238ec624287e96bbaae5318a5dab247f31fd33bba965c5b",
+          "line": 1,
+          "byte_offset": 56077,
+          "marker": "wordclouddrawn"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "上游 WordCloud 1.1.3 分发带 wordcloud2.js 的版权注释，无独立版本标记。"
+    },
+    {
+      "name": "ECharts BMap 扩展",
+      "version": "1.0.0",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/echarts/extension/bmap.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/extension/bmap.min.js",
+          "sha256": "a8535b1f58eab71df928aa924356969616bce47939f71feedf3814e96a622e9a",
+          "line": 22,
+          "byte_offset": 6339,
+          "marker": "version=\"1.0.0\""
+        }
+      ],
+      "portability": "可迁移 option 与图表数据。统一 ECharts 版本并复核生命周期、分包和 option 行为。",
+      "notes": "只分发 ECharts 适配器。BMap SDK 不在审计目录中。"
+    },
+    {
+      "name": "ECharts DataTool 扩展",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/echarts/extension/dataTool.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/extension/dataTool.min.js",
+          "sha256": "3dc445a51d307afebf9c6776d395c5bab470e75487e576b14c3470a07fb31913",
+          "line": 22,
+          "byte_offset": 966,
+          "marker": "dataTool"
+        }
+      ],
+      "portability": "可迁移 option 与图表数据。统一 ECharts 版本并复核生命周期、分包和 option 行为。",
+      "notes": ""
+    },
+    {
+      "name": "ECharts 中国地图数据",
+      "version": null,
+      "category": "auxiliary-resource",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/echarts/china.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/china.js",
+          "sha256": "f57c91da25a9aa49c1d460ed21f01423aa86973eaf1dd0c0b1a2458fa72be229",
+          "line": 19,
+          "byte_offset": 621,
+          "marker": "registerMap"
+        }
+      ],
+      "portability": "可迁移 option 与图表数据。统一 ECharts 版本并复核生命周期、分包和 option 行为。",
+      "notes": "地图数据，源码未标出处和版本。"
+    },
+    {
+      "name": "ECharts 自定义配色",
+      "version": null,
+      "category": "auxiliary-resource",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/echarts/echartsTheme.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/echarts/echartsTheme.js",
+          "sha256": "23ae88b1d45a649a9c4d1c7f572c2260ce6595dfee8f66a536e45cedaf4dfeae",
+          "line": 1,
+          "byte_offset": 4,
+          "marker": "myEchartsTheme"
+        }
+      ],
+      "portability": "作为样式或数据处理，按新界面验证适用性。",
+      "notes": "配色数据，来源和版本未标明，不作为独立运行库。"
+    },
+    {
+      "name": "FullCalendar Core",
+      "version": "4.3.1",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/fullcalendar/core/**"
+      ],
+      "matched_file_count": 2,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/fullcalendar/core/main.js",
+          "sha256": "0a055486880cd6169068b6fe1c40ca6c8c20bd19c7e7062ce9c6b94e5f5f85b8",
+          "line": 2,
+          "byte_offset": 5,
+          "marker": "FullCalendar Core Package v4.3.1"
+        }
+      ],
+      "portability": "如需使用日历，可选框架官方适配器。core 与插件使用同一兼容版本线。",
+      "notes": ""
+    },
+    {
+      "name": "FullCalendar DayGrid",
+      "version": "4.3.0",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/fullcalendar/daygrid/**"
+      ],
+      "matched_file_count": 2,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/fullcalendar/daygrid/main.js",
+          "sha256": "821a57be212753a03c86b5a2a760cfee4b9a7366f36c25e1bce2543d48194625",
+          "line": 2,
+          "byte_offset": 5,
+          "marker": "FullCalendar Day Grid Plugin v4.3.0"
+        }
+      ],
+      "portability": "如需使用日历，可选框架官方适配器。core 与插件使用同一兼容版本线。",
+      "notes": ""
+    },
+    {
+      "name": "FullCalendar TimeGrid",
+      "version": "4.3.0",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/fullcalendar/timegrid/**"
+      ],
+      "matched_file_count": 2,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/fullcalendar/timegrid/main.js",
+          "sha256": "e43726092b6a6bca39643b9e619eeb30986128854013014ab0544ee42e1df6c3",
+          "line": 2,
+          "byte_offset": 5,
+          "marker": "FullCalendar Time Grid Plugin v4.3.0"
+        }
+      ],
+      "portability": "如需使用日历，可选框架官方适配器。core 与插件使用同一兼容版本线。",
+      "notes": ""
+    },
+    {
+      "name": "html2canvas",
+      "version": "1.0.0-rc.7",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/html2canvas/html2canvas.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 185,
+          "byte_offset": 5764,
+          "marker": "libs/html2canvas/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 193,
+          "byte_offset": 5926,
+          "marker": "libs/html2canvas/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/html2canvas/html2canvas.min.js",
+          "sha256": "43b8592bf023cb7845f4c91ca266a498a7dc0c85091c63a1ab9ad381081c8c43",
+          "line": 2,
+          "byte_offset": 8,
+          "marker": "html2canvas 1.0.0-rc.7"
+        }
+      ],
+      "portability": "框架无关。校验字体、图片、导出范围和生成的实际 PDF。",
+      "notes": "独立脚本先于 jsPDF 载体加载。截图需验证异步字体和跨域图片。"
+    },
+    {
+      "name": "html2canvas",
+      "version": "0.5.0-beta3",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 186,
+          "byte_offset": 5857,
+          "marker": "libs/jspdf/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 194,
+          "byte_offset": 6019,
+          "marker": "libs/jspdf/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 12737,
+          "byte_offset": 446375,
+          "marker": "html2canvas 0.5.0-beta3"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "与已单独加载的 rc.7 同页分发。本文未实测最终全局对象绑定到哪一份。"
+    },
+    {
+      "name": "TypeScript 编译 helper",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/html2canvas/html2canvas.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 185,
+          "byte_offset": 5764,
+          "marker": "libs/html2canvas/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 193,
+          "byte_offset": 5926,
+          "marker": "libs/html2canvas/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/html2canvas/html2canvas.min.js",
+          "sha256": "43b8592bf023cb7845f4c91ca266a498a7dc0c85091c63a1ab9ad381081c8c43",
+          "line": 8,
+          "byte_offset": 448,
+          "marker": "Copyright (c) Microsoft Corporation"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "版权段的 Apache Version 2.0 是许可证版本。"
+    },
+    {
+      "name": "jsPDF",
+      "version": "1.3.3",
+      "category": "third-party",
+      "confidence": "build-banner-runtime-differs",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 186,
+          "byte_offset": 5857,
+          "marker": "libs/jspdf/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 194,
+          "byte_offset": 6019,
+          "marker": "libs/jspdf/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 209,
+          "byte_offset": 4002,
+          "marker": "Version 1.3.3 Built on"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 2323,
+          "byte_offset": 80275,
+          "marker": "jsPDF.version = \"1.x-master\""
+        }
+      ],
+      "portability": "框架无关。校验字体、图片、导出范围和生成的实际 PDF。",
+      "notes": "构建头含 CommitID c2fa0d3c14，运行常量为 1.x-master。此文件含未压缩源码与内嵌插件，并非按文件名推断的现代 UMD 发布版。"
+    },
+    {
+      "name": "Punycode.js",
+      "version": "1.2.4",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 186,
+          "byte_offset": 5857,
+          "marker": "libs/jspdf/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 194,
+          "byte_offset": 6019,
+          "marker": "libs/jspdf/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 13210,
+          "byte_offset": 460750,
+          "marker": "'version': '1.2.4'"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": ""
+    },
+    {
+      "name": "Blob.js",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 186,
+          "byte_offset": 5857,
+          "marker": "libs/jspdf/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 194,
+          "byte_offset": 6019,
+          "marker": "libs/jspdf/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 9860,
+          "byte_offset": 346757,
+          "marker": "github.com/eligrey/Blob.js"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "浏览器 Blob 降级，版本头缺失。"
+    },
+    {
+      "name": "FileSaver.js",
+      "version": "1.1.20151003",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 186,
+          "byte_offset": 5857,
+          "marker": "libs/jspdf/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 194,
+          "byte_offset": 6019,
+          "marker": "libs/jspdf/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 10063,
+          "byte_offset": 353208,
+          "marker": "1.1.20151003"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 10067,
+          "byte_offset": 353292,
+          "marker": "github.com/eligrey/FileSaver.js"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": ""
+    },
+    {
+      "name": "adler32cs",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 186,
+          "byte_offset": 5857,
+          "marker": "libs/jspdf/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 194,
+          "byte_offset": 6019,
+          "marker": "libs/jspdf/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 10343,
+          "byte_offset": 362798,
+          "marker": "global.adler32cs = callback()"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": ""
+    },
+    {
+      "name": "zip.js Deflate",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 186,
+          "byte_offset": 5857,
+          "marker": "libs/jspdf/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 194,
+          "byte_offset": 6019,
+          "marker": "libs/jspdf/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 10679,
+          "byte_offset": 372042,
+          "marker": "Deflate.js - https://github.com/gildas-lormeau/zip.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 10708,
+          "byte_offset": 373550,
+          "marker": "This program is based on JZlib 1.0.2"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "头注明源于 JZlib 1.0.2 后者又源于 zlib 1.1.3，二者仅作为谱系证据。"
+    },
+    {
+      "name": "base64-arraybuffer",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 186,
+          "byte_offset": 5857,
+          "marker": "libs/jspdf/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 194,
+          "byte_offset": 6019,
+          "marker": "libs/jspdf/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 16059,
+          "byte_offset": 566386,
+          "marker": "github.com/niklasvh/base64-arraybuffer"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": ""
+    },
+    {
+      "name": "png.js",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 186,
+          "byte_offset": 5857,
+          "marker": "libs/jspdf/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 194,
+          "byte_offset": 6019,
+          "marker": "libs/jspdf/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 16260,
+          "byte_offset": 572087,
+          "marker": "Copyright (c) 2011 Devon Govett"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "jsPDF 中的 PNG 读取实现。"
+    },
+    {
+      "name": "PDF.js 派生 FlateStream",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/viewbilling.tpl",
+          "line": 186,
+          "byte_offset": 5857,
+          "marker": "libs/jspdf/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 194,
+          "byte_offset": 6019,
+          "marker": "libs/jspdf/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/jspdf/jspdf.umd.min.js",
+          "sha256": "a9b04478ae9ccfe18607a1482742651b419de7880edd14924c008e63ff433e5d",
+          "line": 16714,
+          "byte_offset": 587030,
+          "marker": "github.com/andreasgal/pdf.js"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "压缩流实现带 Mozilla 源码出处，无完整 PDF.js UI 或独立 PDF.js 发行版本证据。"
+    },
+    {
+      "name": "Layui",
+      "version": "2.5.7",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/layui/**"
+      ],
+      "matched_file_count": 109,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/layui.js",
+          "sha256": "7091b5d337c0403b986f28731020cf02f6418a9e86b83f7813f27fde13b8324d",
+          "line": 1,
+          "byte_offset": 4,
+          "marker": "layui-v2.5.7"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/layui.all.js",
+          "sha256": "74548d5eff605c9c6cf1a932a3a1d74d44cd331364e76f87a580a1dd30d365a4",
+          "line": 2,
+          "byte_offset": 133,
+          "marker": "this.v=\"2.5.7\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/css/layui.css",
+          "sha256": "013b6d47529039d31670f5c6f1ab780d1345bb6d1a643beeca1176f6311067b9",
+          "line": 1,
+          "byte_offset": 4,
+          "marker": "layui-v2.5.7"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "分模块、all、mobile、配套字体和表情图片完整。服务详情涉及的 layui.css 引用位于 HTML 注释且指向其他目录。"
+    },
+    {
+      "name": "Laytpl",
+      "version": "1.2.0",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/laytpl.js",
+        "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/mobile.js",
+        "public/themes/clientarea/QRuser/assets/libs/layui/layui.all.js"
+      ],
+      "matched_file_count": 3,
+      "use": "embedded-shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/laytpl.js",
+          "sha256": "6055cd10b48b61980b1d47c4ae8fc182cf3c0a9c6a0fbb4a22b652272b268136",
+          "line": 2,
+          "byte_offset": 1783,
+          "marker": "o.v=\"1.2.0\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/layui.all.js",
+          "sha256": "74548d5eff605c9c6cf1a932a3a1d74d44cd331364e76f87a580a1dd30d365a4",
+          "line": 2,
+          "byte_offset": 9470,
+          "marker": "o.v=\"1.2.0\""
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "Layui 子模块自报版本，与整体版本并存。"
+    },
+    {
+      "name": "Layui layer",
+      "version": "3.1.1",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/layer.js",
+        "public/themes/clientarea/QRuser/assets/libs/layui/layui.all.js"
+      ],
+      "matched_file_count": 2,
+      "use": "embedded-shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/layer.js",
+          "sha256": "3be4ad0f52084cf691a457666dbfdfbab2e8f65a892e5eca15e72f371bfde1fd",
+          "line": 2,
+          "byte_offset": 1119,
+          "marker": "v:\"3.1.1\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/layui.all.js",
+          "sha256": "74548d5eff605c9c6cf1a932a3a1d74d44cd331364e76f87a580a1dd30d365a4",
+          "line": 5,
+          "byte_offset": 139903,
+          "marker": "v:\"3.1.1\""
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "与 Layui 2.5.7整体分发。"
+    },
+    {
+      "name": "Layui laydate",
+      "version": "5.0.9",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/laydate.js",
+        "public/themes/clientarea/QRuser/assets/libs/layui/layui.all.js"
+      ],
+      "matched_file_count": 2,
+      "use": "embedded-shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/lay/modules/laydate.js",
+          "sha256": "daccb1b50deb88d226fc2a1103bfc5b804db6c79ffa7360fe8848c83ebf1183b",
+          "line": 2,
+          "byte_offset": 997,
+          "marker": "v:\"5.0.9\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/layui.all.js",
+          "sha256": "74548d5eff605c9c6cf1a932a3a1d74d44cd331364e76f87a580a1dd30d365a4",
+          "line": 2,
+          "byte_offset": 14874,
+          "marker": "v:\"5.0.9\""
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": ""
+    },
+    {
+      "name": "Layui 图标字体及表情数据",
+      "version": null,
+      "category": "auxiliary-resource",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/layui/font/**",
+        "public/themes/clientarea/QRuser/assets/libs/layui/images/face/**"
+      ],
+      "matched_file_count": 77,
+      "use": "embedded-shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/layui/font/iconfont.woff2",
+          "sha256": "bef73f87b8a3972427dcece922ed8f59d1d01c4a3fd572316efa70de9aec9c09"
+        }
+      ],
+      "portability": "资源可复用。核对 CSS 作用域、选择器及字体 URL。",
+      "notes": "字体与表情随 Layui 分发，独立版本未确认。"
+    },
+    {
+      "name": "bootstrap-markdown",
+      "version": "2.10.0",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/markdown/js/bootstrap-markdown.js",
+        "public/themes/clientarea/QRuser/assets/libs/markdown/css/bootstrap-markdown.min.css",
+        "public/themes/clientarea/QRuser/assets/libs/markdown/locale/**",
+        "public/themes/clientarea/QRuser/assets/libs/markdown/less/**",
+        "public/themes/clientarea/QRuser/assets/libs/markdown/scss/**"
+      ],
+      "matched_file_count": 26,
+      "use": "shipped",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/markdown.tpl",
+          "line": 5,
+          "byte_offset": 393,
+          "marker": "assets/libs/markdown/js/bootstrap-markdown.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown/js/bootstrap-markdown.js",
+          "sha256": "106ae68a3c5252310caabd3ae90a66a13cbe20dd89a5855d10011c733a20fed1",
+          "line": 2,
+          "byte_offset": 58,
+          "marker": "bootstrap-markdown.js v2.10.0"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "模板中的旧版本加载代码位于 HTML 注释。"
+    },
+    {
+      "name": "Bootstrap Markdown Editor",
+      "version": "1.2.1",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/markdown-editor/dist/**"
+      ],
+      "matched_file_count": 2,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/markdown.tpl",
+          "line": 17,
+          "byte_offset": 1063,
+          "marker": "dist/js/bootstrap-markdown-editor.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/supporttickets/supporttickets-two.tpl",
+          "line": 2,
+          "byte_offset": 65,
+          "marker": "includes/markdown"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown-editor/dist/js/bootstrap-markdown-editor.js",
+          "sha256": "26b4465f3525600af21a2749dad5804f5a90fcce48c1270ad9584a741f8cc32a",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Bootstrap Markdown Editor v1.2.1"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown-editor/dist/css/bootstrap-markdown-editor.css",
+          "sha256": "45be50e98073e32587503ee9d67e305d71715d09748f71106abc226015cafa2e",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Bootstrap Markdown Editor v1.2.1"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "与 bootstrap-markdown 是不同项目。工单编辑器还需要 Ace 和 marked。"
+    },
+    {
+      "name": "Ace",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/markdown-editor/js/ace.js"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/markdown.tpl",
+          "line": 15,
+          "byte_offset": 864,
+          "marker": "markdown-editor/js/ace.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown-editor/js/ace.js",
+          "sha256": "c7d9f6d55474965ca423f9f71b433a8eb0743155ab58e069f647d43d17205f93",
+          "line": 1,
+          "byte_offset": 1644,
+          "marker": "ace/lib/dom"
+        }
+      ],
+      "portability": "可移植。组件挂载后实例化，卸载时释放监听和实例。",
+      "notes": "旧 AMD 浏览器构建含内部模块和 TextMate 主题，未找到可靠版本字段。编辑器可使用 Ace 现代封装替换。"
+    },
+    {
+      "name": "marked",
+      "version": "0.3.2",
+      "category": "third-party",
+      "confidence": "confirmed-upstream-match",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/markdown-editor/js/marked.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/markdown.tpl",
+          "line": 16,
+          "byte_offset": 971,
+          "marker": "marked.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown-editor/js/marked.min.js",
+          "sha256": "6175418af5730ff2023cacc14ab2f3568a596c2db61180c707e8ff90fcfb5d7e",
+          "line": 2,
+          "byte_offset": 8,
+          "marker": "marked - a markdown parser"
+        }
+      ],
+      "portability": "框架无关的解析器。替换时同步验证预览 HTML 安全和 Markdown 渲染语义。",
+      "notes": "与 cdnjs 的 0.3.2 文件只差 CRLF 行尾和尾部空白，规范化后相同。",
+      "upstream_evidence": [
+        {
+          "url": "https://cdnjs.cloudflare.com/ajax/libs/marked/0.3.2/marked.min.js",
+          "method": "CRLF 换为 LF 并除去首尾空白后完全相同。",
+          "sha256": "8208dd7d61227d3caeece575cfe01fcd60fce360fa7103abb0dc7f6329217eba"
+        }
+      ]
+    },
+    {
+      "name": "Normalize.css",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/markdown/css/normalize.css",
+        "public/themes/clientarea/QRuser/assets/libs/markdown-editor/css/normalize.css"
+      ],
+      "matched_file_count": 2,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown/css/normalize.css",
+          "sha256": "2f8d2146bbcb6552c686ea04d4bc2bd5791c8d4c796c73d91241b01792620eda",
+          "line": 1,
+          "byte_offset": 0,
+          "marker": "article,aside"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown-editor/css/normalize.css",
+          "sha256": "2f8d2146bbcb6552c686ea04d4bc2bd5791c8d4c796c73d91241b01792620eda",
+          "line": 1,
+          "byte_offset": 0,
+          "marker": "article,aside"
+        }
+      ],
+      "portability": "资源可复用。核对 CSS 作用域、选择器及字体 URL。",
+      "notes": "两个文件逐字节相同，无版本标记。"
+    },
+    {
+      "name": "IcoMoon 字体",
+      "version": null,
+      "category": "auxiliary-resource",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/markdown/fonts/**",
+        "public/themes/clientarea/QRuser/assets/libs/markdown-editor/fonts/**"
+      ],
+      "matched_file_count": 8,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown/fonts/icomoon.svg",
+          "sha256": "ef09e3a0867aaf135dbd921bb1ec9b6785d04f65afa98a9d8834e50c373b750a",
+          "line": 4,
+          "byte_offset": 189,
+          "marker": "Generated by IcoMoon"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown-editor/fonts/icomoon.svg",
+          "sha256": "ef09e3a0867aaf135dbd921bb1ec9b6785d04f65afa98a9d8834e50c373b750a",
+          "line": 4,
+          "byte_offset": 189,
+          "marker": "Generated by IcoMoon"
+        }
+      ],
+      "portability": "资源可复用。核对 CSS 作用域、选择器及字体 URL。",
+      "notes": "两个目录字体字节相同。IcoMoon 是生成工具标识，独立字体构建无版本。"
+    },
+    {
+      "name": "htmleaf 演示样式及图像",
+      "version": null,
+      "category": "auxiliary-resource",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/markdown/css/htmleaf-demo.css",
+        "public/themes/clientarea/QRuser/assets/libs/markdown/related/**",
+        "public/themes/clientarea/QRuser/assets/libs/markdown-editor/css/htmleaf-demo.css",
+        "public/themes/clientarea/QRuser/assets/libs/markdown-editor/related/**"
+      ],
+      "matched_file_count": 6,
+      "use": "shipped",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/markdown.tpl",
+          "line": 4,
+          "byte_offset": 302,
+          "marker": "htmleaf-demo.css"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown/css/htmleaf-demo.css",
+          "sha256": "9ed9eab48398459332b0ef4c6cef35adc2a01336fbfc9d800cd872568a82c9bc"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/markdown-editor/css/htmleaf-demo.css",
+          "sha256": "2d8dd8ca1f0cd7164938d312b58e3b85162df0baedd4a67a94f3059a93a3f54c"
+        }
+      ],
+      "portability": "作为样式或数据处理，按新界面验证适用性。",
+      "notes": "旧样式引用位于 HTML 注释。related 目录内容是展示图像。"
+    },
+    {
+      "name": "MetisMenu",
+      "version": "3.0.6",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/metismenu/**"
+      ],
+      "matched_file_count": 4,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 169,
+          "byte_offset": 6850,
+          "marker": "metisMenu.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/metismenu/metisMenu.min.js",
+          "sha256": "76c63eb57b94cca29ebfe2936ee2f04484e54b149e0237d731984d577d7f7474",
+          "line": 4,
+          "byte_offset": 86,
+          "marker": "@version 3.0.6"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/metismenu/metisMenu.min.css",
+          "sha256": "099ac56e52f547f59624894dd9416afbcd13ba299bd439f649f597bee2b7a9c6",
+          "line": 4,
+          "byte_offset": 86,
+          "marker": "@version 3.0.6"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/metismenu/cjs/index.js",
+          "sha256": "068c0a3fa34dd6e1188dc2bc43978dc829bb637129481f8f0b7b95f100292fba",
+          "line": 4,
+          "byte_offset": 86,
+          "marker": "@version 3.0.6"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "页头载入浏览器构建，页脚 app.js 调用 metisMenu。CJS 与独立 CSS 仅随包。"
+    },
+    {
+      "name": "Moment.js",
+      "version": "2.24.0",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/moment/**",
+        "public/themes/clientarea/QRuser/assets/legacy-default/libs/moment/**"
+      ],
+      "matched_file_count": 134,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/contract.tpl",
+          "line": 15,
+          "byte_offset": 521,
+          "marker": "libs/moment/moment.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/contracthost.tpl",
+          "line": 2,
+          "byte_offset": 143,
+          "marker": "libs/moment/moment.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail.tpl",
+          "line": 95,
+          "byte_offset": 5338,
+          "marker": "default/assets/libs/moment/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/mulitrenew.tpl",
+          "line": 57,
+          "byte_offset": 2595,
+          "marker": "default/assets/libs/moment/"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail/software.tpl",
+          "line": 5,
+          "byte_offset": 142,
+          "marker": "default/assets/libs/moment/"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/moment/moment.js",
+          "sha256": "1fd8c0cfffd02e40cecbf9f313d1b86988a342d90bb7d16f1a67544f0064ea0b",
+          "line": 4555,
+          "byte_offset": 148671,
+          "marker": "version = '2.24.0'"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/legacy-default/libs/moment/moment.js",
+          "sha256": "1fd8c0cfffd02e40cecbf9f313d1b86988a342d90bb7d16f1a67544f0064ea0b",
+          "line": 4555,
+          "byte_offset": 148671,
+          "marker": "version = '2.24.0'"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/moment/min/moment.min.js",
+          "sha256": "e22419e8154be2a34a950dbb4c4c448413751c53ef02f00c6c56af28aa2c4964",
+          "line": 1,
+          "byte_offset": 51652,
+          "marker": "version=\"2.24.0\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/moment/min/moment-with-locales.min.js",
+          "sha256": "01d40df7c31566ce3812adb24f0b682ae7e19d4fae67bbf69179c3e6fab3655a",
+          "line": 1,
+          "byte_offset": 51645,
+          "marker": "version=\"2.24.0\""
+        }
+      ],
+      "portability": "可在框架中直接使用，替换时核对格式、locale 和时区。",
+      "notes": "两个实际加载的未压缩入口逐字节相同。locale、locale 合集、minified、Ender 与 Dojo 构建文件仅随包。"
+    },
+    {
+      "name": "Waves",
+      "version": "0.7.6",
+      "category": "third-party",
+      "confidence": "confirmed-upstream-match",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/node-waves/**"
+      ],
+      "matched_file_count": 2,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 171,
+          "byte_offset": 7080,
+          "marker": "node-waves/waves.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/node-waves/waves.min.js",
+          "sha256": "47ffc00429342db1b5fd3bd0438fac6f08f398fc499fd485e5fec5276030278a",
+          "line": 1,
+          "byte_offset": 96,
+          "marker": "Waves"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/node-waves/waves.min.css",
+          "sha256": "f3e1bc0b9898cf98e107bb5de45edc642529c224a8c2e4ec76c644bac4c1825e",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Waves v0.7.6"
+        }
+      ],
+      "portability": "可移植。组件挂载后实例化，卸载时释放监听和实例。",
+      "notes": "JS 与 npm 0.7.6 分发逐字节相同。页脚 app.js 启动 Waves，独立 CSS 未直接引入。",
+      "upstream_evidence": [
+        {
+          "url": "https://cdn.jsdelivr.net/npm/node-waves@0.7.6/dist/waves.min.js",
+          "method": "完整本地 JS 与远端发布物逐字节一致。",
+          "sha256": "47ffc00429342db1b5fd3bd0438fac6f08f398fc499fd485e5fec5276030278a"
+        }
+      ]
+    },
+    {
+      "name": "Parsley.js",
+      "version": "2.9.2",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/parsleyjs/**"
+      ],
+      "matched_file_count": 72,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/parsleyjs/parsley.min.js",
+          "sha256": "a44767fe9276b724f7edac5b1083e4c9451fb86d725d1d3e615fa1fa3a617a6e",
+          "line": 1,
+          "byte_offset": 35662,
+          "marker": "version:\"2.9.2\""
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "包括 i18n。details.tpl 的 data-parsley-type 是声明性属性，未证明该库被加载。"
+    },
+    {
+      "name": "QRCode.js",
+      "version": "1.0.0",
+      "category": "third-party",
+      "confidence": "confirmed-upstream-match",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/qrcode/qrcode.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/pay.tpl",
+          "line": 227,
+          "byte_offset": 7297,
+          "marker": "/qrcode/qrcode.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/creditdetail.tpl",
+          "line": 186,
+          "byte_offset": 5829,
+          "marker": "includes/pay"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/qrcode/qrcode.min.js",
+          "sha256": "c541ef06327885a8415bca8df6071e14189b4855336def4f36db54bde8484f36",
+          "line": 1,
+          "byte_offset": 0,
+          "marker": "var QRCode"
+        }
+      ],
+      "portability": "框架无关的 QR 数据或组件较易替换。支付和实名的请求参数仍沿用现有业务合同。",
+      "notes": "与 cdnjs 1.0.0 制品逐字节相同。该文件暴露 QRCode 全局。该支付分片还另行加载并使用 jQuery 插件。",
+      "upstream_evidence": [
+        {
+          "url": "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
+          "method": "逐字节一致。",
+          "sha256": "c541ef06327885a8415bca8df6071e14189b4855336def4f36db54bde8484f36"
+        }
+      ]
+    },
+    {
+      "name": "jquery.qrcode",
+      "version": "1.0",
+      "category": "third-party",
+      "confidence": "confirmed-upstream-match",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/qrcode/jquery.qrcode.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/pay.tpl",
+          "line": 228,
+          "byte_offset": 7411,
+          "marker": "jquery.qrcode.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/addfunds.tpl",
+          "line": 74,
+          "byte_offset": 2913,
+          "marker": "jquery.qrcode.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/verified.tpl",
+          "line": 40,
+          "byte_offset": 1558,
+          "marker": "jquery.qrcode.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/qrcode/jquery.qrcode.min.js",
+          "sha256": "f4ccf02b69092819ac24575c717a080c3b6c6d6161f1b8d82bf0bb523075032d",
+          "line": 1,
+          "byte_offset": 13,
+          "marker": "r.fn.qrcode"
+        }
+      ],
+      "portability": "框架无关的 QR 数据或组件较易替换。支付和实名的请求参数仍沿用现有业务合同。",
+      "notes": "1.0 是匹配的 cdnjs 制品标签。与 Jerome Etienne 仓库的压缩文件逐字节相同。项目源内无独立 semver，不外推 npm 版本。",
+      "upstream_evidence": [
+        {
+          "url": "https://cdnjs.cloudflare.com/ajax/libs/jquery.qrcode/1.0/jquery.qrcode.min.js",
+          "method": "逐字节一致。1.0 为 cdnjs 制品标签。",
+          "sha256": "f4ccf02b69092819ac24575c717a080c3b6c6d6161f1b8d82bf0bb523075032d"
+        },
+        {
+          "url": "https://cdn.jsdelivr.net/gh/jeromeetienne/jquery-qrcode/jquery.qrcode.min.js",
+          "method": "逐字节一致。",
+          "sha256": "f4ccf02b69092819ac24575c717a080c3b6c6d6161f1b8d82bf0bb523075032d"
+        }
+      ]
+    },
+    {
+      "name": "Kazuhiko Arase QR 生成实现",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/qrcode/qrcode.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/qrcode/jquery.qrcode.min.js"
+      ],
+      "matched_file_count": 2,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/pay.tpl",
+          "line": 227,
+          "byte_offset": 7297,
+          "marker": "/qrcode/qrcode.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/includes/pay.tpl",
+          "line": 228,
+          "byte_offset": 7411,
+          "marker": "jquery.qrcode.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/qrcode/qrcode.min.js",
+          "sha256": "c541ef06327885a8415bca8df6071e14189b4855336def4f36db54bde8484f36",
+          "line": 1,
+          "byte_offset": 49,
+          "marker": "MODE_8BIT_BYTE"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/qrcode/jquery.qrcode.min.js",
+          "sha256": "f4ccf02b69092819ac24575c717a080c3b6c6d6161f1b8d82bf0bb523075032d",
+          "line": 1,
+          "byte_offset": 120,
+          "marker": "errorCorrectLevel"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "两个独立 QR 前端包包含自己的生成实现，无另外的本地模块文件。"
+    },
+    {
+      "name": "SimpleBar",
+      "version": "4.2.3",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/**"
+      ],
+      "matched_file_count": 3,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 170,
+          "byte_offset": 6970,
+          "marker": "simplebar.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+          "sha256": "a133ac374f1d67d935e32954eecad95016064e834d305cd076899fa1e60713f7",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "SimpleBar.js - v4.2.3"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js",
+          "sha256": "d77f45e313423e2f439f7baf6dae537dc8deffd07f3aeb4753ca955f9244061c",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "SimpleBar.js - v4.2.3"
+        }
+      ],
+      "portability": "可移植。组件挂载后实例化，卸载时释放监听和实例。",
+      "notes": "浏览器 bundle 实际加载。ESM 显式 import core-js、lodash 模块、resize-observer-polyfill、can-use-dom。独立 CSS 未直接引用。"
+    },
+    {
+      "name": "core-js",
+      "version": "3.0.1",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 170,
+          "byte_offset": 6970,
+          "marker": "simplebar.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+          "sha256": "a133ac374f1d67d935e32954eecad95016064e834d305cd076899fa1e60713f7",
+          "line": 10,
+          "byte_offset": 2649,
+          "marker": "version:\"3.0.1\",mode:\"global\""
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "浏览器分发全局 polyfill 的运行标记。ESM import 路径无法指定 npm 安装版本。"
+    },
+    {
+      "name": "lodash.throttle",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js"
+      ],
+      "matched_file_count": 2,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 170,
+          "byte_offset": 6970,
+          "marker": "simplebar.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js",
+          "sha256": "d77f45e313423e2f439f7baf6dae537dc8deffd07f3aeb4753ca955f9244061c",
+          "line": 20,
+          "byte_offset": 610,
+          "marker": "import throttle from 'lodash.throttle'"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+          "sha256": "a133ac374f1d67d935e32954eecad95016064e834d305cd076899fa1e60713f7",
+          "line": 10,
+          "byte_offset": 38844,
+          "marker": "resizeObserver.observe"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "ESM 明示包名，浏览器 bundle 内嵌实现未标单独版本。"
+    },
+    {
+      "name": "lodash.debounce",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js"
+      ],
+      "matched_file_count": 2,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 170,
+          "byte_offset": 6970,
+          "marker": "simplebar.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js",
+          "sha256": "d77f45e313423e2f439f7baf6dae537dc8deffd07f3aeb4753ca955f9244061c",
+          "line": 21,
+          "byte_offset": 650,
+          "marker": "import debounce from 'lodash.debounce'"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+          "sha256": "a133ac374f1d67d935e32954eecad95016064e834d305cd076899fa1e60713f7",
+          "line": 10,
+          "byte_offset": 45105,
+          "marker": "this.recalculate.cancel()"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": ""
+    },
+    {
+      "name": "lodash.memoize",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js"
+      ],
+      "matched_file_count": 2,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 170,
+          "byte_offset": 6970,
+          "marker": "simplebar.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js",
+          "sha256": "d77f45e313423e2f439f7baf6dae537dc8deffd07f3aeb4753ca955f9244061c",
+          "line": 22,
+          "byte_offset": 690,
+          "marker": "import memoize from 'lodash.memoize'"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+          "sha256": "a133ac374f1d67d935e32954eecad95016064e834d305cd076899fa1e60713f7",
+          "line": 10,
+          "byte_offset": 16934,
+          "marker": "__lodash_hash_undefined__"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": ""
+    },
+    {
+      "name": "resize-observer-polyfill",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js"
+      ],
+      "matched_file_count": 2,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 170,
+          "byte_offset": 6970,
+          "marker": "simplebar.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js",
+          "sha256": "d77f45e313423e2f439f7baf6dae537dc8deffd07f3aeb4753ca955f9244061c",
+          "line": 23,
+          "byte_offset": 728,
+          "marker": "import ResizeObserver from 'resize-observer-polyfill'"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+          "sha256": "a133ac374f1d67d935e32954eecad95016064e834d305cd076899fa1e60713f7",
+          "line": 10,
+          "byte_offset": 27820,
+          "marker": ".ResizeObserver?"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": "同现代浏览器原生 ResizeObserver 选择分支存在。"
+    },
+    {
+      "name": "can-use-dom",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+        "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js"
+      ],
+      "matched_file_count": 2,
+      "use": "embedded-loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 170,
+          "byte_offset": 6970,
+          "marker": "simplebar.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.esm.js",
+          "sha256": "d77f45e313423e2f439f7baf6dae537dc8deffd07f3aeb4753ca955f9244061c",
+          "line": 24,
+          "byte_offset": 783,
+          "marker": "import canUseDOM from 'can-use-dom'"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/simplebar/simplebar.min.js",
+          "sha256": "a133ac374f1d67d935e32954eecad95016064e834d305cd076899fa1e60713f7"
+        }
+      ],
+      "portability": "随父包处理，无需把内嵌实现作为独立 npm 依赖引入。",
+      "notes": ""
+    },
+    {
+      "name": "Summernote",
+      "version": "0.8.18",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/summernote/summernote*",
+        "public/themes/clientarea/QRuser/assets/libs/summernote/font/**",
+        "public/themes/clientarea/QRuser/assets/libs/summernote/lang/**"
+      ],
+      "matched_file_count": 101,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/summernote.tpl",
+          "line": 2,
+          "byte_offset": 181,
+          "marker": "summernote-bs4.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/includes/summernote.tpl",
+          "line": 3,
+          "byte_offset": 281,
+          "marker": "summernote-zh-CN.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/viewticket.tpl",
+          "line": 109,
+          "byte_offset": 3146,
+          "marker": "includes/summernote"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/supporttickets/supporttickets-two.tpl",
+          "line": 1,
+          "byte_offset": 15,
+          "marker": "includes/summernote"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/summernote/summernote-bs4.min.js",
+          "sha256": "95ab2a457ee21c54d822471eed7e6d5d94f95dafa4d3fefd455054801585ac56",
+          "line": 2,
+          "byte_offset": 138042,
+          "marker": "version:\"0.8.18\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/summernote/summernote-lite.min.js",
+          "sha256": "e4de051e54bb6d6c9bd8bc88ccef9343778736f6ffbdf1048dc7400dd22f5536",
+          "line": 2,
+          "byte_offset": 138043,
+          "marker": "version:\"0.8.18\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/summernote/summernote.min.js",
+          "sha256": "a0e221bfa30fc6e21f967f0837b9b072dea7ad486cec6d73bc898a431c242f4f",
+          "line": 2,
+          "byte_offset": 138038,
+          "marker": "version:\"0.8.18\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/summernote/lang/summernote-zh-CN.min.js",
+          "sha256": "c1ea237b775f9967df8069f5d40732f2d97f64fcddf5641050af80d3ad433ee6"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "实际加载 bs4 JS/CSS 和 zh-CN。本体还含 Bootstrap 3 与 lite 变体、字体、其他翻译和许可证。zh-CN 单文件无版本头，沿用发行包归属。"
+    },
+    {
+      "name": "Summernote 插件合集",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/summernote/plugin/**"
+      ],
+      "matched_file_count": 4,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/summernote/plugin/databasic/summernote-ext-databasic.js",
+          "sha256": "ae35c451ad2ea7af988277a818e5d7a887449ade83b6e97ebc1c6bac36f7d833"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/summernote/plugin/hello/summernote-ext-hello.js",
+          "sha256": "23a3bc78b3ec5fabed9f45b2e7ae982549c5343989492ce4bebfbfbf33a3d1a3"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/summernote/plugin/specialchars/summernote-ext-specialchars.js",
+          "sha256": "a6fec07011aba2f1d0bd0493fb271f90befb3b8db139a142af566211733d3419"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "databasic、hello 和 specialchars 源码无独立发布版本。未找到模板加载。"
+    },
+    {
+      "name": "TinyMCE",
+      "version": "5.6.2",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/tinymce/**"
+      ],
+      "matched_file_count": 75,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/tinymce/tinymce.min.js",
+          "sha256": "3824b2feecc4f4522af5c1baaf84681692b7ec71a5afae6cc63adf212df47551",
+          "line": 7,
+          "byte_offset": 252,
+          "marker": "Version: 5.6.2"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/tinymce/tinymce.min.js",
+          "sha256": "3824b2feecc4f4522af5c1baaf84681692b7ec71a5afae6cc63adf212df47551",
+          "line": 9,
+          "byte_offset": 382199,
+          "marker": "majorVersion:\"5\",minorVersion:\"6.2\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/tinymce/themes/silver/theme.min.js",
+          "sha256": "d1c136061b578c285c64b05f20ed8593cf5fe7c84c99ac5459588b7f3eea5feb",
+          "line": 7,
+          "byte_offset": 252,
+          "marker": "Version: 5.6.2"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/tinymce/themes/mobile/theme.min.js",
+          "sha256": "d368d1dedcfd3bfe769f9feda660295cae85c6e8f86f8ddeb2c0dac37aef7fcb",
+          "line": 7,
+          "byte_offset": 252,
+          "marker": "Version: 5.6.2"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/tinymce/plugins/link/plugin.min.js",
+          "sha256": "a77b42d44c0429c9829c3550534da1448d5676c4c5723a38cfc1aeacd0babec9",
+          "line": 7,
+          "byte_offset": 252,
+          "marker": "Version: 5.6.2"
+        }
+      ],
+      "portability": "可接官方框架适配器。迁移时同时核对上传、许可证、语言和自定义插件。",
+      "notes": "包含 core、mobile/silver themes、44 个版本头均为 5.6.2 的 plugins、default icons、oxide 和 oxide-dark UI、content skins、移动字体、TypeScript 声明、zh_CN 和许可证。当前用户前端工单使用的是 Summernote/Markdown，不能用后台 TinyMCE 入口证明本主题已加载。"
+    },
+    {
+      "name": "TinyMCE jQuery 适配器",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/tinymce/jquery.tinymce.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/tinymce/jquery.tinymce.min.js",
+          "sha256": "333ba844732b8758fde1ef639c2f4842fd321d2a3e8ceb9ed874b57f8ed3ad87",
+          "line": 2,
+          "byte_offset": 7,
+          "marker": "Copyright (c) Tiny Technologies"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "同 TinyMCE 5.6.2 分发目录，适配器脚本没有独立版本。"
+    },
+    {
+      "name": "TinyMCE 简体中文语言包",
+      "version": null,
+      "category": "third-party",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/tinymce/langs/zh_CN.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/tinymce/langs/zh_CN.js",
+          "sha256": "6d8cb1dc9ec3471a3fd35a283c0ac22306b17d49407baeb40ee8020f1e589979",
+          "line": 1,
+          "byte_offset": 0,
+          "marker": "tinymce.addI18n('zh_CN'"
+        }
+      ],
+      "portability": "可接官方框架适配器。迁移时同时核对上传、许可证、语言和自定义插件。",
+      "notes": "文件没有独立版本，不根据目录推定语言包发行号。"
+    },
+    {
+      "name": "Toastr",
+      "version": "2.1.4",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/toastr/**"
+      ],
+      "matched_file_count": 5,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 174,
+          "byte_offset": 7425,
+          "marker": "toastr/build/toastr.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 16,
+          "byte_offset": 1418,
+          "marker": "toastr/build/toastr.min.css"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/toastr/build/toastr.min.js",
+          "sha256": "1e0c2ad4e069276efa1d43fd1f7549912bfd64219119037e26574f27ca4d7143",
+          "line": 1,
+          "byte_offset": 5002,
+          "marker": "version:\"2.1.4\""
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/toastr/toastr.js",
+          "sha256": "f0f9920dc97a3453f7dd0ec5b543153cf5b2b808e47fa02cbacb69758c975d70",
+          "line": 36,
+          "byte_offset": 1078,
+          "marker": "version: '2.1.4'"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "共享布局加载 min JS/CSS。含原始源码和 karma 构建检查配置。"
+    },
+    {
+      "name": "ZdCascader",
+      "version": "1.0.1",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/ZdCascader/**"
+      ],
+      "matched_file_count": 2,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/invoiceaddress.tpl",
+          "line": 15,
+          "byte_offset": 439,
+          "marker": "ZdCascader.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/invoiceaddress.tpl",
+          "line": 14,
+          "byte_offset": 337,
+          "marker": "ZdCascader.css"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/ZdCascader/ZdCascader.js",
+          "sha256": "bf008340f6eadeccb587f76387211683a77fafd984d35e2859612763917b899b",
+          "line": 3,
+          "byte_offset": 66,
+          "marker": "v1.0.1"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "JS 头标 Zhang Dong。配套 CSS 不单独发行。"
+    },
+    {
+      "name": "CryptoJS",
+      "version": null,
+      "category": "third-party",
+      "confidence": "upstream-release-ambiguous",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/js/crypto-js.min.js"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/login.tpl",
+          "line": 13,
+          "byte_offset": 522,
+          "marker": "crypto-js.min.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/register.tpl",
+          "line": 13,
+          "byte_offset": 431,
+          "marker": "crypto-js.min.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/js/crypto-js.min.js",
+          "sha256": "98f39694a4ea7037290b5ed8d62010761343674177eaf99d7b24e498a43cd9fb",
+          "line": 1,
+          "byte_offset": 118,
+          "marker": "t.CryptoJS=r()"
+        }
+      ],
+      "portability": "协议层可以复用，迁移时保持后端期望的编码及加密模式。",
+      "notes": "CryptoJS UMD 代码无版本头。两个上游发布标签的制品相同，兼容代码可定位到该字节族。登录表单的加密参数及后端协议由非第三方的 publictfs.js 组装。",
+      "upstream_evidence": [
+        {
+          "url": "https://cdnjs.cloudflare.com/ajax/libs/crypto-js/3.1.9/crypto-js.min.js",
+          "method": "3.1.9 与 3.1.9-1 CDN 制品哈希相同，上游与本地仅相差 1 个分号后的 LF 和 SourceMap 扩展名末尾的 p。3.1.9 和 3.1.9-1 的发布标签无法按字节区分。",
+          "sha256": "bba05a999896e6d09e9a37b69ebb5e282d8aa0b20a5fd94a3d2a6f0a43a16a6c"
+        },
+        {
+          "url": "https://cdnjs.cloudflare.com/ajax/libs/crypto-js/3.1.9-1/crypto-js.min.js",
+          "method": "本地只差内部一处换行，以及 SourceMap 注释扩展名最后一个 p。",
+          "sha256": "bba05a999896e6d09e9a37b69ebb5e282d8aa0b20a5fd94a3d2a6f0a43a16a6c"
+        }
+      ],
+      "version_candidates": [
+        "3.1.9",
+        "3.1.9-1"
+      ]
+    },
+    {
+      "name": "jSignature",
+      "version": "2",
+      "category": "third-party",
+      "confidence": "confirmed-major-only",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/js/jSignature.js"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/contract.tpl",
+          "line": 14,
+          "byte_offset": 438,
+          "marker": "assets/js/jSignature.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/contracthost.tpl",
+          "line": 1,
+          "byte_offset": 62,
+          "marker": "assets/js/jSignature.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/js/jSignature.js",
+          "sha256": "e5cd79e621ef8779141ec967aaed2770de8ed6a38bc7d7f633c1e382e988ec0a",
+          "line": 2,
+          "byte_offset": 14,
+          "marker": "jSignature v2"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "仅能确认主版本。构建头保留 buildDate/commitID 占位符，精确发布号未知。旧 FlashCanvas 兼容分支不表示此目录实际附带 FlashCanvas。"
+    },
+    {
+      "name": "EasyWeb iframe",
+      "version": "3.1.7",
+      "category": "third-party",
+      "confidence": "confirmed-from-source",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/js/common.js"
+      ],
+      "matched_file_count": 1,
+      "use": "shipped",
+      "load_refs": [],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/js/common.js",
+          "sha256": "1a5f466447c472eb842c1e1451849da7f2a6898f0dc99ac75f901adda8e3424c",
+          "line": 1,
+          "byte_offset": 7,
+          "marker": "EasyWeb iframe v3.1.7"
+        }
+      ],
+      "portability": "旧 jQuery/DOM 集成可在独立节点过渡。新实现优先用 Vue 3 或 React 组件接管交互。",
+      "notes": "仅 Layui 模块初始化脚本。配置 version 318 是模块缓存参数，非主版本。扩展模块路径未在本次范围内分发。"
+    },
+    {
+      "name": "QRuser 兼容主题脚本及图像",
+      "version": null,
+      "category": "theme-script",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/legacy-default/js/**",
+        "public/themes/clientarea/QRuser/assets/legacy-default/images/**"
+      ],
+      "matched_file_count": 4,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail.tpl",
+          "line": 392,
+          "byte_offset": 21093,
+          "marker": "default/assets/js/servicedetail.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail/ssl.tpl",
+          "line": 1163,
+          "byte_offset": 37410,
+          "marker": "default/assets/js/billing.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/servicedetail.tpl",
+          "line": 100,
+          "byte_offset": 5747,
+          "marker": "default/assets/js/public.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/legacy-default/js/public.js",
+          "sha256": "54d426788c385669d10b63afcdc6ffdf46d703191838fcb1b6ef9ae6537c13ff"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/legacy-default/js/billing.js",
+          "sha256": "7eb4f2a72d98fc3297005a434f94ea25211561ddaf5e8678b6d8a8a1bb4591d2"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/legacy-default/js/servicedetail.js",
+          "sha256": "02a6d34ec620ad6e874b05f4e2bc2ef2fe480750573e5cea67163fc7de6f15bb"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/legacy-default/images/money.png",
+          "sha256": "3657f93673fb249441ec77e3219b27d8974d4bfd0fb30e764163be6a2f223ddf"
+        }
+      ],
+      "portability": "维护业务协议和状态行为，将 DOM/jQuery 逻辑交给框架组件。",
+      "notes": "来自移除的旧主题的兼容业务脚本和货币图标。渲染时放在 QRuser 下，不作为独立第三方包。"
+    },
+    {
+      "name": "QRuser 兼容事件脚本",
+      "version": null,
+      "category": "theme-script",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/error-all/**"
+      ],
+      "matched_file_count": 1,
+      "use": "loaded",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/includes/head.tpl",
+          "line": 172,
+          "byte_offset": 7197,
+          "marker": "error-all/solve-error.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/libs/error-all/solve-error.js",
+          "sha256": "216a8cbffc5897eedb10c63c9a58b8c2db24edea39dab38cd8b199dc297326c4",
+          "line": 1,
+          "byte_offset": 0,
+          "marker": "window.onload"
+        }
+      ],
+      "portability": "维护业务协议和状态行为，将 DOM/jQuery 逻辑交给框架组件。",
+      "notes": "小段主题自有脚本，未看到第三方包版本证据。"
+    },
+    {
+      "name": "QRuser 登录、账务和实例脚本",
+      "version": null,
+      "category": "theme-script",
+      "confidence": "version-unconfirmed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/js/addfunds.js",
+        "public/themes/clientarea/QRuser/assets/js/app.js",
+        "public/themes/clientarea/QRuser/assets/js/billing.js",
+        "public/themes/clientarea/QRuser/assets/js/modal.js",
+        "public/themes/clientarea/QRuser/assets/js/public.js",
+        "public/themes/clientarea/QRuser/assets/js/publictfs.js",
+        "public/themes/clientarea/QRuser/assets/js/rating-init.js",
+        "public/themes/clientarea/QRuser/assets/js/security.js",
+        "public/themes/clientarea/QRuser/assets/js/servicedetail.js",
+        "public/themes/clientarea/QRuser/assets/js/verified.js"
+      ],
+      "matched_file_count": 10,
+      "use": "mixed",
+      "load_refs": [
+        {
+          "file": "public/themes/clientarea/QRuser/footer.tpl",
+          "line": 22,
+          "byte_offset": 1005,
+          "marker": "assets/js/app.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/addfunds.tpl",
+          "line": 82,
+          "byte_offset": 3243,
+          "marker": "assets/js/addfunds.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/contract.tpl",
+          "line": 1100,
+          "byte_offset": 33719,
+          "marker": "assets/js/billing.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/includes/modal.tpl",
+          "line": 98,
+          "byte_offset": 3588,
+          "marker": "assets/js/modal.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/login.tpl",
+          "line": 12,
+          "byte_offset": 414,
+          "marker": "assets/js/publictfs.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/login.tpl",
+          "line": 10,
+          "byte_offset": 311,
+          "marker": "assets/js/public.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/viewticket.tpl",
+          "line": 141,
+          "byte_offset": 4324,
+          "marker": "assets/js/rating-init.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/security.tpl",
+          "line": 1199,
+          "byte_offset": 60217,
+          "marker": "assets/js/security.js"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/verified.tpl",
+          "line": 1010,
+          "byte_offset": 37759,
+          "marker": "assets/js/verified.js"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "public/themes/clientarea/QRuser/assets/js/app.js",
+          "sha256": "a7bab1748435d4bdb0c85f11d54cfca0789b80030c221d313acdcb1910e47c67",
+          "line": 7,
+          "byte_offset": 306,
+          "marker": "metisMenu"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/js/publictfs.js",
+          "sha256": "32b431c8c65301d395a7e8c64ed940e655cf287b856256f2631e158b601d9cba",
+          "line": 144,
+          "byte_offset": 5811,
+          "marker": "CryptoJS"
+        },
+        {
+          "file": "public/themes/clientarea/QRuser/assets/js/servicedetail.js",
+          "sha256": "e56b087aa297368c2e05f21a5c5d036f5ccf0560ed6ed3f719332afb6006812d"
+        }
+      ],
+      "portability": "维护业务协议和状态行为，将 DOM/jQuery 逻辑交给框架组件。",
+      "notes": "业务脚本，通过 DOM/jQuery 请求及后端协议接入。当前 servicedetail.tpl 实际引用重定位的 legacy-default 版 servicedetail.js，主目录同名文件未找到有效加载。"
+    }
+  ]
+}

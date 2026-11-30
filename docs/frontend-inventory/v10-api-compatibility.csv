@@ -1,0 +1,42 @@
+method,url_pattern,source_call_sites,registered_handler,compatibility,notes
+GET,/account,common_product.js:19 account,,缺少专用路由,个人资料可核对 GET /user_info，权限和字段另行对齐。
+GET,/cart,common_product.js:87 getCart; mf_cloud.js:34 getCart; mf_dcim.js:34 getCart,App\Http\Controllers\Home\ViewCartController@cart,有路由，HTML 契约,命中 ViewCartController 的页面入口。购物车数据可另核对 GET /cart/get_shop_data 或 GET /openapi/cart。
+GET,/cart/v10/edit,mf_cloud.js:69 getBackParams; mf_dcim.js:69 getBackParams,,缺少专用路由,购物车回填可核对 GET /cart/edit_to_shop_page。
+GET,/client_level/product/{id}/amount,common_product.js:82 clientLevelAmount; mf_cloud.js:54 getLevelDiscount; mf_dcim.js:54 getLevelDiscount,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/country,common_product.js:15 getCountry,App\Http\Controllers\Home\UserController@country,结构匹配（静态）,Home UserController::country 输出 data，common_product.js:217 读取 res.data.data。浏览器未验证。
+GET,/gateway,common_product.js:23 gatewayList,,缺少专用路由,网关目录可核对 GET /get_gateways 或 GET /openapi/gateway。
+GET,/idcsmart_common/host,common_product.js:45 getCommonList,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/idcsmart_common/host/{id}/configoption,common_product.js:49 getCommonListDetail,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/mf_dcim/{id}/vpc_network,mf_dcim.js:50 getVpc,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/order/{id},common_product.js:40 orderDetails,,缺少专用路由,已注册 GET /get_invoices_detail 使用账单 ID，需先确认是否为相同业务对象。
+GET,/pay/{id}/status,common_product.js:31 getPayStatus,,缺少专用路由,付款状态可核对 POST /check_order 或 GET /openapi/invoices/{id}/status。
+GET,/product/common_cloud,mf_cloud.js:4 getMfList; mf_dcim.js:4 getMfList,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/product/{id}/v10/host/mf_cloud/line/{line_id},mf_cloud.js:38 getLineDetail,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/product/{id}/v10/host/mf_dcim/line/{line_id},mf_dcim.js:38 getLineDetail,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/refund/host/{id}/refund,common_product.js:55 getRefundInfo,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/refund?host_id={host_id},common_product.js:58 getRefund,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/security_group,mf_cloud.js:46 getGroup; mf_dcim.js:46 getGroup,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/ssh_key,mf_cloud.js:42 getSshList; mf_dcim.js:42 getSshList,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/v10/host/product/{id}/idcsmart_common/configoption,common_product.js:3 getCommonDetail,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/v10/host/product/{id}/mf_cloud/image,mf_cloud.js:12 getSystemList,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/v10/host/product/{id}/mf_cloud/order_page,mf_cloud.js:8 getOrderConfig,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/v10/host/product/{id}/mf_cloud/vpc_network/search,mf_cloud.js:50 getVpc,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/v10/host/product/{id}/mf_dcim/image,mf_dcim.js:12 getSystemList,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/v10/host/product/{id}/mf_dcim/order_page,mf_dcim.js:8 getOrderConfig,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/v10/host/product/{id}/mf_dcim/package,mf_dcim.js:83 getPackageDetail,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/v10/host/product/{id}/self_defined_field/order_page,common_product.js:97 customFieldsProduct; mf_cloud.js:85 customFieldsProduct; mf_dcim.js:89 customFieldsProduct,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+GET,/v10/host/{id},common_product.js:92 productInfo,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+POST,/cart,common_product.js:69 addToCart,App\Http\Controllers\Home\ViewCartController@cart,有路由，HTML 契约,命中 ViewCartController 的表单/页面入口。动作型 JSON 使用 POST /cart/add_to_shop 或 POST /openapi/cart/products。
+POST,/cart/v10/add,common_product.js:102 addCart; mf_cloud.js:64 addCart; mf_dcim.js:64 addCart,,缺少专用路由,加入购物车可核对 POST /cart/add_to_shop。
+POST,/cart/v10/edit,common_product.js:78 updateCart; mf_cloud.js:73 updateCart; mf_dcim.js:73 updateCart,,缺少专用路由,购物车编辑可核对 POST /cart/edit_to_shop。
+POST,/credit,common_product.js:36 creditPay,,缺少专用路由,Home 仅注册 GET /credit 页面；支付用 POST /apply_credit，不能替换为同名 POST。
+POST,/login/v10/auth,common_product.js:106 loginFun; mf_cloud.js:60 loginFun; mf_dcim.js:60 loginFun,,缺少专用路由,浏览器登录可核对 POST /login_pass_email 或 /login_pass_phone，验证码与二次验证另行对齐。
+POST,/pay,common_product.js:27 pay,App\Http\Controllers\Home\ViewClientsController@pay,有路由，混合契约,命中支付模板控制器。默认 HTML 片段，个别预检返回 JSON，不能直接当统一 JSON 支付端点。
+POST,/product/settle,common_product.js:11 settle; mf_cloud.js:24 settle; mf_dcim.js:24 settle,,缺少专用路由,结算可核对 POST /cart/settle 或 POST /openapi/cart/checkout。
+POST,/product/{id}/config_option,common_product.js:7 calcPrice; mf_cloud.js:20 calcPrice; mf_cloud.js:79 financeCalc; mf_dcim.js:20 calcPrice; mf_dcim.js:79 financeCalc,,缺少专用路由,现有报价可核对 POST /cart/get_total。
+POST,/promo_code/apply,mf_cloud.js:28 usePromo; mf_dcim.js:28 usePromo,,缺少专用路由,购物车优惠券可核对 POST /cart/add_promo。
+POST,/refund,common_product.js:61 submitRefund,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+POST,/v10/host/product/{id}/idcsmart_common/configoption/calculate,common_product.js:74 calculate,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+POST,/v10/host/product/{id}/mf_cloud/duration,mf_cloud.js:16 getDuration,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+POST,/v10/host/product/{id}/mf_dcim/duration,mf_dcim.js:16 getDuration,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。
+PUT,/refund/{id}/cancel,common_product.js:64 cancelRefund,,缺少专用路由,无该方法和 URI 的专用注册；若 GET 命中通配页面路由也不构成 V10 JSON 接口。

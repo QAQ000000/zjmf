@@ -1,0 +1,1214 @@
+{
+  "revision": "48c62c2c19e18cbbc6a9b700ca18a7f1f4df416d",
+  "scope": [
+    "public/themes/cart/qrccart/**",
+    "public/themes/clientarea/QRuser/assets_custom/**",
+    "public/themes/clientarea/QRuser/assets/static/**",
+    "public/themes/clientarea/QRuser/assets/css/**",
+    "public/themes/clientarea/QRuser/assets/fonts/**"
+  ],
+  "verification": "Tracked artifact hashes, headers, font name tables, template/PHP/JS/CSS references, and local Node VM exports for Vue, Element UI, Axios and Toastr",
+  "meaning_of_null_version": "The exact upstream package version is not evidenced by the tracked bytes or the row is application source without a vendor package version.",
+  "dependencies": [
+    {
+      "name": "jQuery",
+      "version": "3.6.0",
+      "kind": "runtime",
+      "load_status": "inherited-shell",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js",
+        "sha256": "ff1523fb7389539c84c65aba19260648793bb4f5e29329d2ee8804bc37a3fe6e",
+        "detail": "文件首行 jQuery v3.6.0"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        "window.jQuery",
+        "window.$"
+      ],
+      "notes": "QRccart 完整页面继承 QRuser 页头。"
+    },
+    {
+      "name": "jQuery",
+      "version": "1.11.2",
+      "kind": "runtime",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/static/js/jquery.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/js/jquery.min.js",
+        "sha256": "2ecd295d295bec062cedebe177e54b9d6b19fc0a841dc5c178c654c9ccff09c0",
+        "detail": "文件首行 jQuery v1.11.2"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "window.jQuery",
+        "window.$"
+      ]
+    },
+    {
+      "name": "Bootstrap",
+      "version": "4.5.3",
+      "kind": "runtime-and-css",
+      "load_status": "inherited-shell",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/bootstrap/js/bootstrap.bundle.min.js",
+        "public/themes/cart/qrccart/assets/css/bootstrap.min.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/libs/bootstrap/js/bootstrap.bundle.min.js",
+        "sha256": "254f32dbea5097da2d5d6065fba6d5945169341f7281678a4de4458a0d1ee4e2",
+        "detail": "JS 和购物车 CSS 均有 Bootstrap v4.5.3 头部。记录的 JS SHA-256 对应QRuser 用户中心页头所加载的 bundle。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        "$.fn.modal",
+        "$.fn.dropdown",
+        "$.fn.tooltip",
+        "$.fn.collapse"
+      ],
+      "notes": "QRccart 本地 Bootstrap CSS 无模板加载证据。QRuser 实际同名样式为独立修改版，版本另列。"
+    },
+    {
+      "name": "Bootstrap 4 样式（QRuser 定制）",
+      "version": null,
+      "kind": "css",
+      "load_status": "route",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/css/bootstrap.min.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/css/bootstrap.min.css",
+        "sha256": "c21e039cf44dc751288ca49de8bf3a0b8e1acb619c371602777b54462a349f62",
+        "detail": "CSS 变量、栅格及表单规则符合 Bootstrap 4，产物无版本头。虽与 v4.5.3 的 JS 配套，其字节与购物车 v4.5.3 CSS 不同。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        ".custom-control",
+        ".custom-select",
+        ".form-group"
+      ]
+    },
+    {
+      "name": "Popper.js",
+      "version": "1.16.1",
+      "kind": "embedded-runtime",
+      "load_status": "inherited-shell",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/libs/bootstrap/js/bootstrap.bundle.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/libs/bootstrap/js/bootstrap.bundle.min.js",
+        "sha256": "254f32dbea5097da2d5d6065fba6d5945169341f7281678a4de4458a0d1ee4e2",
+        "detail": "本地 Bootstrap bundle 的内嵌 Popper 字节段与官方 Bootstrap 4.5.3 bundle 一致。两份 bundle 唯一差异在后面的 Modal 滚动条代码。官方 source map 的 popper.js 源与 Popper.js 1.16.1 发布源 SHA-256 相同。",
+        "reference_urls": [
+          "https://cdn.jsdelivr.net/npm/bootstrap@4.5.3/dist/js/bootstrap.bundle.min.js.map",
+          "https://cdn.jsdelivr.net/npm/popper.js@1.16.1/dist/esm/popper.js"
+        ],
+        "upstream_embedded_source_sha256": "543d57563da86d6a4295b11b6e429873a7d09c484295f64c9fa516c7ca16cf87",
+        "upstream_bundle_sha256": "8d7089253dca29c9cd8d9deb7ec69b0a3d445f88f6a26478c719be1f90adcb01"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [],
+      "notes": "Bootstrap 4 dropdown 的间接依赖。"
+    },
+    {
+      "name": "Bootstrap",
+      "version": "5.0.2",
+      "kind": "css",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/static/css/bs.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/css/bs.css",
+        "sha256": "7633b7c0c97d19e682feee8afa2738523fcb2a14544a550572caeecd2eefe66b",
+        "detail": "CSS 头部 Bootstrap v5.0.2"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        ".offcanvas",
+        ".form-select"
+      ]
+    },
+    {
+      "name": "Bootstrap",
+      "version": "3.4.1",
+      "kind": "embedded-css",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets_custom/login/css/app.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets_custom/login/css/app.css",
+        "sha256": "71f1dba2ca449c6b701d4257fdb5cdd7035e1af0565bbdce6faf5530ce0992a3",
+        "detail": "CSS 头部 Bootstrap v3.4.1"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [],
+      "notes": "登录页加载 user.css。app.css 含 .glyphicon 样式映射，无该字体的 @font-face 注入。"
+    },
+    {
+      "name": "normalize.css",
+      "version": "3.0.3",
+      "kind": "embedded-css",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets_custom/login/css/app.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets_custom/login/css/app.css",
+        "sha256": "71f1dba2ca449c6b701d4257fdb5cdd7035e1af0565bbdce6faf5530ce0992a3",
+        "detail": "第 6 行 normalize.css v3.0.3"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "TinyUI",
+      "version": "1.56.0",
+      "kind": "embedded-css",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets_custom/login/css/app.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets_custom/login/css/app.css",
+        "sha256": "71f1dba2ca449c6b701d4257fdb5cdd7035e1af0565bbdce6faf5530ce0992a3",
+        "detail": "拼接处 TinyUI 1.56.0 Released，2017-01-03"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        ".tiny-*",
+        ".tinyplus-*"
+      ],
+      "notes": "同一 CSS 有 .ztree、.jslider 和 jQuery UI 风格选择器，单靠样式无法还原第三方 JS 或其版本。"
+    },
+    {
+      "name": "Bootstrap-select",
+      "version": "1.14.0-beta",
+      "kind": "runtime-and-css",
+      "load_status": "route",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/bootstrap-select/css/*",
+        "public/themes/cart/qrccart/assets/js/bootstrap-select/js/bootstrap-select*.js",
+        "public/themes/cart/qrccart/assets/js/bootstrap-select/js/*.map",
+        "public/themes/cart/qrccart/assets/js/bootstrap-select/js/i18n/defaults-*",
+        "public/themes/clientarea/QRuser/assets/js/bootstrap-select/{css,js}/*",
+        "public/themes/clientarea/QRuser/assets/libs/bootstrap-select/{css,js}/*",
+        "public/themes/clientarea/QRuser/assets/legacy-default/libs/bootstrap-select/{css,js}/*"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/bootstrap-select/js/bootstrap-select.min.js",
+        "sha256": "d3cfabea8cda6f42ea42c381ebabca1adae2b7cfe887cc0c81e490593cb787f8",
+        "detail": "JS/CSS 版权头与 Selectpicker.VERSION。购物车 min JS、QRuser 三个目录下 min JS 的 SHA-256 相同。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php",
+        "resources/views/cart/qrccart/configureproduct.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        "$.fn.selectpicker",
+        "changed.bs.select"
+      ],
+      "notes": "购物车 i18n 目录有 79 个 JS 变体与 39 个 .map，未见该目录的运行时加载。非压缩主文件及 source map 为分发附属文件。"
+    },
+    {
+      "name": "Angular URL sanitizer（代码片段）",
+      "version": "7.2.4",
+      "kind": "embedded-source-fragment",
+      "load_status": "route",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/bootstrap-select/js/bootstrap-select*.js",
+        "public/themes/clientarea/QRuser/assets/{js,libs,legacy-default/libs}/bootstrap-select/js/bootstrap-select*.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/bootstrap-select/js/bootstrap-select.js",
+        "sha256": "ee18c99c5747f9518997e9573da8cb523eaaf13abd63e78681546af64190f395",
+        "detail": "源文件第 80、87 行指向 Angular 7.2.4 的 url_sanitizer.ts，URL/MIME 正则来源。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php",
+        "resources/views/cart/qrccart/configureproduct.blade.php"
+      ],
+      "runtime_exports_or_selectors": [],
+      "notes": "片段没有 Angular 运行时加载。"
+    },
+    {
+      "name": "Ion.RangeSlider",
+      "version": "2.3.1",
+      "kind": "runtime-and-css",
+      "load_status": "referenced-no-call",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/ion-rangeslider/{css,js}/*"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/ion-rangeslider/js/ion.rangeSlider.min.js",
+        "sha256": "67adfdac93b9ec1899cd00e55ac1b217e109dc5b379c3e2940f91f8a64f2dd2f",
+        "detail": "JS 与 CSS 头部 Ion.RangeSlider 2.3.1"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        "$.fn.ionRangeSlider"
+      ],
+      "notes": "配置页直接加载。实际范围控件使用原生 input[type=range] 与 rangeChange/numberKeyup，主题业务脚本中未定位插件初始化。"
+    },
+    {
+      "name": "jquery-confirm",
+      "version": "3.3.4",
+      "kind": "runtime-and-css",
+      "load_status": "conditional",
+      "paths": [
+        "public/themes/cart/qrccart/assets/jconfirm/jquery-confirm.min.*",
+        "public/themes/clientarea/QRuser/assets/static/jconfirm/jquery-confirm.min.*"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/jconfirm/jquery-confirm.min.js",
+        "sha256": "408ae214856f2ffe65eb10d28c0dd969bb1c0552c0d569aae81ec2ddb0048716",
+        "detail": "JS/CSS banner 同为 3.3.4，两主题的相应min分发文件 SHA-256 一致。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/topbar-categories.blade.php",
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        "$.confirm",
+        "$.alert",
+        "$.dialog"
+      ],
+      "notes": "购物车 CustomDepot.GG 控制资产引入，ConfirmGG 控制弹窗。QRuser 页头是 ClientareaGG 条件。"
+    },
+    {
+      "name": "Toastr",
+      "version": "2.1.4",
+      "kind": "runtime-and-css",
+      "load_status": "route",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/toastr/{build/*,toastr.js,toastr-icon.png,karma.conf.js}",
+        "public/themes/cart/qrccart/assets/css/toastr.min.css",
+        "public/themes/clientarea/QRuser/assets/libs/toastr/{build/*,toastr.js,toastr-icon.png,karma.conf.js}"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/toastr/build/toastr.min.js",
+        "sha256": "1e0c2ad4e069276efa1d43fd1f7549912bfd64219119037e26574f27ca4d7143",
+        "detail": "隔离 Node VM 读压缩/非压缩 exports.version 得 2.1.4。购物车 CSS 两份与 QRuser 共享的一份字节相同。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php",
+        "resources/views/cart/qrccart/topbar-categories.blade.php",
+        "resources/views/cart/qrccart/viewcart.blade.php",
+        "resources/views/cart/qrccart/ordersummary.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        "window.toastr",
+        "toastr.error"
+      ],
+      "notes": "viewcart 外壳与页面可能各加载同版一次。源码、图和 Karma 配置未作为业务脚本引入。"
+    },
+    {
+      "name": "Masonry",
+      "version": "4.2.2",
+      "kind": "runtime",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js",
+        "sha256": "5d0bff58697deed6144b0ba72fb7f09ff99016e718512c3e96e400f679bb59ee",
+        "detail": "Masonry PACKAGED v4.2.2 banner"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "Masonry",
+        "$.fn.masonry",
+        "[data-masonry]"
+      ]
+    },
+    {
+      "name": "EvEmitter",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js",
+        "sha256": "5d0bff58697deed6144b0ba72fb7f09ff99016e718512c3e96e400f679bb59ee",
+        "detail": "Masonry packaged 包内可见 EvEmitter UMD 工厂，无子包精确版本。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "EvEmitter"
+      ]
+    },
+    {
+      "name": "get-size",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js",
+        "sha256": "5d0bff58697deed6144b0ba72fb7f09ff99016e718512c3e96e400f679bb59ee",
+        "detail": "Masonry packaged 包内可见 getSize UMD 工厂，无子包精确版本。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "getSize"
+      ]
+    },
+    {
+      "name": "desandro-matches-selector",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js",
+        "sha256": "5d0bff58697deed6144b0ba72fb7f09ff99016e718512c3e96e400f679bb59ee",
+        "detail": "Masonry packaged 包内可见 matchesSelector UMD 工厂，无子包精确版本。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "matchesSelector"
+      ]
+    },
+    {
+      "name": "fizzy-ui-utils",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js",
+        "sha256": "5d0bff58697deed6144b0ba72fb7f09ff99016e718512c3e96e400f679bb59ee",
+        "detail": "Masonry packaged 包内可见 fizzyUIUtils UMD 工厂，无子包精确版本。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "fizzyUIUtils"
+      ]
+    },
+    {
+      "name": "Outlayer",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js",
+        "sha256": "5d0bff58697deed6144b0ba72fb7f09ff99016e718512c3e96e400f679bb59ee",
+        "detail": "Masonry packaged 包内可见 Outlayer 与 Item 工厂及 data-* 初始化，无子包精确版本。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "Outlayer"
+      ]
+    },
+    {
+      "name": "jquery-bridget",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/js/masonry/masonry.pkgd.min.js",
+        "sha256": "5d0bff58697deed6144b0ba72fb7f09ff99016e718512c3e96e400f679bb59ee",
+        "detail": "Masonry packaged 包内可见 jQueryBridget UMD 工厂，无子包精确版本。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "jQueryBridget"
+      ]
+    },
+    {
+      "name": "Vue",
+      "version": "2.6.10",
+      "kind": "runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/vue.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/vue.js",
+        "sha256": "9dd1578d36b7c3d1276f53fd633922d19f75870e9f01a848fc61173c0d5c6402",
+        "detail": "文件头和隔离 Node VM 的 Vue.version 均为 2.6.10，Vue.compile 存在。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php",
+        "public/themes/cart/qrccart/v10/js/*.js"
+      ],
+      "runtime_exports_or_selectors": [
+        "window.Vue",
+        "new Vue",
+        "Vue.prototype.lang"
+      ]
+    },
+    {
+      "name": "Element UI",
+      "version": "2.15.12",
+      "kind": "runtime-and-css",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/element.js",
+        "public/themes/cart/qrccart/v10/resource/element.css",
+        "public/themes/cart/qrccart/v10/resource/fonts/element-icons.*"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/element.js",
+        "sha256": "69adb54dcb4b63a25960694dc237b81598b9f517441b59674e102c04e8c6b3c0",
+        "detail": "UMD exports.version，经加最小 DOM 桩的隔离 Node VM 读取为 2.15.12。CSS 与此 JS 成对引用，CSS 本身无独立版本头。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php",
+        "public/themes/cart/qrccart/v10/components/customGoods/customGoods.js"
+      ],
+      "runtime_exports_or_selectors": [
+        "window.ELEMENT",
+        "$message",
+        "el-form",
+        "el-dialog",
+        "el-select",
+        "el-slider"
+      ],
+      "notes": "UMD 分支使用 window.Vue。"
+    },
+    {
+      "name": "Lodash",
+      "version": "4.17.14",
+      "kind": "embedded-runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/element.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/element.js",
+        "sha256": "69adb54dcb4b63a25960694dc237b81598b9f517441b59674e102c04e8c6b3c0",
+        "detail": "Element UMD 内部 fi.VERSION=\"4.17.14\" 和 __lodash_hash_undefined__。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php"
+      ],
+      "runtime_exports_or_selectors": [],
+      "notes": "归属 Element UI 打包模块，V10 页面没有单独 lodash 标签。"
+    },
+    {
+      "name": "core-js",
+      "version": "2.6.2",
+      "kind": "embedded-runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/element.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/element.js",
+        "sha256": "69adb54dcb4b63a25960694dc237b81598b9f517441b59674e102c04e8c6b3c0",
+        "detail": "Element UMD 内 core-js-shared 模块和 {version:\"2.6.2\"}。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php"
+      ],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "fecha",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/element.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/element.js",
+        "sha256": "69adb54dcb4b63a25960694dc237b81598b9f517441b59674e102c04e8c6b3c0",
+        "detail": "Element UMD 内部结构 Invalid Date in fecha.format 与 fecha.parse。没有子包可核对的精确版本。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php"
+      ],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "normalize-wheel",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/element.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/element.js",
+        "sha256": "69adb54dcb4b63a25960694dc237b81598b9f517441b59674e102c04e8c6b3c0",
+        "detail": "Element UMD 内部结构 DOMMouseScroll、wheelDelta 到标准化 spinX/spinY/pixelX/pixelY 的转换。没有子包可核对的精确版本。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php"
+      ],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "deepmerge",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/element.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/element.js",
+        "sha256": "69adb54dcb4b63a25960694dc237b81598b9f517441b59674e102c04e8c6b3c0",
+        "detail": "Element UMD 内部结构 arrayMerge 与导出的 .all 方法，并将 React element 排除出一般对象递归合并。没有子包可核对的精确版本。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php"
+      ],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "async-validator",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/element.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/element.js",
+        "sha256": "69adb54dcb4b63a25960694dc237b81598b9f517441b59674e102c04e8c6b3c0",
+        "detail": "Element UMD 内部结构 async-validator: 警告与字段验证规则。没有子包可核对的精确版本。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php"
+      ],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "ResizeObserver polyfill",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/element.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/element.js",
+        "sha256": "69adb54dcb4b63a25960694dc237b81598b9f517441b59674e102c04e8c6b3c0",
+        "detail": "Element UMD 内部结构 原生 ResizeObserver 与本地构造函数的选择。没有子包可核对的精确版本。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php"
+      ],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "Popper（Element UI 内置版本）",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/element.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/element.js",
+        "sha256": "69adb54dcb4b63a25960694dc237b81598b9f517441b59674e102c04e8c6b3c0",
+        "detail": "Element UMD 内部结构 showPopper、currentPlacement 与 Popper 引用定位代码。没有子包可核对的精确版本。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php"
+      ],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "throttle-debounce",
+      "version": null,
+      "kind": "embedded-runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/element.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/element.js",
+        "sha256": "69adb54dcb4b63a25960694dc237b81598b9f517441b59674e102c04e8c6b3c0",
+        "detail": "Element UMD 内部结构 按 leading/delay 分支并设置 timeout 的 throttle/debounce 模块。没有子包可核对的精确版本。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php"
+      ],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "Axios",
+      "version": "0.27.2",
+      "kind": "runtime",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/utils/axios.min.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/utils/axios.min.js",
+        "sha256": "a7abaea718bab155018fc90b181144031b59b3f3f4dae20f489e04d66872d535",
+        "detail": "文件头和隔离 Node VM 的 axios.VERSION 均为 0.27.2。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php",
+        "public/themes/cart/qrccart/v10/utils/request.js"
+      ],
+      "runtime_exports_or_selectors": [
+        "window.axios",
+        "Axios"
+      ]
+    },
+    {
+      "name": "Font Awesome 5 Free",
+      "version": "5.14.0",
+      "kind": "fonts",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/cart/qrccart/assets/css/icons.min.css",
+        "public/themes/cart/qrccart/assets/fonts/fa-{regular-400,solid-900}.*"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/fonts/fa-regular-400.ttf",
+        "sha256": "a5e1580acc1d3fbd2d2045b2a85bdb8291c475939e9cb48003afc502499b3f2e",
+        "detail": "OpenType name 5 明记 Font Awesome version: 5.14.0，Regular/Solid 均为 Free。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        ".far",
+        ".fas"
+      ]
+    },
+    {
+      "name": "Font Awesome 5 Pro",
+      "version": "5.10.1",
+      "kind": "fonts",
+      "load_status": "route",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/css/icons.min.css",
+        "public/themes/clientarea/QRuser/assets/fonts/fa-{brands-400,duotone-900,light-300,regular-400,solid-900}.*"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/fonts/fa-regular-400.ttf",
+        "sha256": "b7bcabd984d5fb3b38207d15c9b8dc2f0a6b7639ea8e84feb4bf83815cddb747",
+        "detail": "OpenType name 5 明记 Font Awesome version: 5.10.1，含 Pro Regular、Solid、Light、Duotone 与 Brands。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        ".fab",
+        ".fad",
+        ".fal",
+        ".far",
+        ".fas"
+      ]
+    },
+    {
+      "name": "Material Design Icons",
+      "version": "5.0.45",
+      "kind": "fonts",
+      "load_status": "route",
+      "paths": [
+        "public/themes/cart/qrccart/assets/css/icons.min.css",
+        "public/themes/clientarea/QRuser/assets/css/icons.min.css",
+        "public/themes/cart/qrccart/assets/fonts/materialdesignicons-webfont.*",
+        "public/themes/clientarea/QRuser/assets/fonts/materialdesignicons-webfont.*"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/fonts/materialdesignicons-webfont.ttf",
+        "sha256": "93ce1ba21ad4e01130173ef7aa14d26e782b6674cd6dd5256acfdef427268289",
+        "detail": "两套 CSS 的字体 URL 带 v=5.0.45。TTF 字节相同，QRuser 与 qrccart 的 WOFF、WOFF2 字节不同，字体名表只显示 Version 1.0。5.0.45 为样式查询标记，无法据此保证压缩字体每份对应同一 upstream 文件。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        ".mdi",
+        ".mdi-*"
+      ]
+    },
+    {
+      "name": "Boxicons（QRuser）",
+      "version": null,
+      "kind": "fonts",
+      "load_status": "route",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/css/icons.min.css",
+        "public/themes/clientarea/QRuser/assets/fonts/boxicons.*"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/fonts/boxicons.ttf",
+        "sha256": "ac7dcf49337576dda35e1b5ba8a605dd4b327e4904382c1800447299fe81c8c8",
+        "detail": "字体名表 Boxicons Version 1.0，缺少上游发行版本。与 qrccart 旁路拷贝的 WOFF/WOFF2 哈希不同。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        ".bx",
+        ".bx-*"
+      ]
+    },
+    {
+      "name": "Boxicons（qrccart）",
+      "version": null,
+      "kind": "fonts",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/cart/qrccart/assets/css/icons.min.css",
+        "public/themes/cart/qrccart/assets/fonts/boxicons.*"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/fonts/boxicons.woff",
+        "sha256": "d5d511cf96072bc7d5db37f92c35b5306ad5cb5ba37f456abfb08ffa77f16286",
+        "detail": "WOFF 字体名表 Version 2.0，缺少上游发行版本。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        ".bx",
+        ".bx-*"
+      ]
+    },
+    {
+      "name": "Dripicons",
+      "version": "v2",
+      "kind": "fonts",
+      "load_status": "route",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/css/icons.min.css",
+        "public/themes/clientarea/QRuser/assets/fonts/dripicons-v2.*"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/fonts/dripicons-v2.ttf",
+        "sha256": "d8c798b53ed325b354524c6f83c735bc8a461a429daa2c0302d671988aa6da0f",
+        "detail": "字体 family、CSS 字体名和文件名前缀均指向 dripicons-v2，内部名表版本 1.0，未标具体发行补丁号。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        ".dripicons-*"
+      ],
+      "notes": "图标文件在 CSS 被引用，浏览器是否实际获取由页面使用的类决定。"
+    },
+    {
+      "name": "Element Icons（element）",
+      "version": null,
+      "kind": "fonts",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/resource/fonts/element-icons.*",
+        "public/themes/clientarea/QRuser/assets/static/fonts/element-icons.woff",
+        "public/admin/fonts/element-icons.*"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/resource/fonts/element-icons.woff",
+        "sha256": "ab40a58972be2ceab32e7e35dab3131b959aae63835d7bda1a79ae51f9a73c17",
+        "detail": "字体名表 family=element，Version 1.0。V10 WOFF、QRuser 静态 WOFF、后台发行 WOFF 字节相同。V10 TTF 与后台发行 TTF 字节相同。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php",
+        "public/themes/cart/qrccart/v10/resource/element.css"
+      ],
+      "runtime_exports_or_selectors": [
+        ".el-icon-*"
+      ],
+      "notes": "QRuser 静态 WOFF 无本主题入口。共享字体不足以认定后台和 V10 Element JS 同版。"
+    },
+    {
+      "name": "Element Icons（IcoMoon 打包）",
+      "version": null,
+      "kind": "fonts",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/static/css/dashboard.css",
+        "public/themes/clientarea/QRuser/assets/static/css/fonts/element-icons.*"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/css/fonts/element-icons.017b197.ttf",
+        "sha256": "039e76690c28377311254030e9c0517386972329b3be5b3e98a5642177e96351",
+        "detail": "字体名表 family=icomoon，Version 1.0。dashboard.css 定义 element-icons，TTF/WOFF/SVG 三份不同于 V10 的 element。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        ".el-icon-*"
+      ]
+    },
+    {
+      "name": "Iconfont（本地图标项目）",
+      "version": null,
+      "kind": "fonts",
+      "load_status": "route",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets_custom/fonts/iconfont.*",
+        "public/themes/cart/qrccart/assets/fonts/iconfont.*",
+        "public/themes/cart/qrccart/assets/css/iconfont.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets_custom/fonts/iconfont.css",
+        "sha256": "7c46ced588a0b7569767086fc59d6087bef1a6b26fd97522d4cb8c0b6f4b24f8",
+        "detail": "字体名表标 Created by iconfont，Version 1.0，CSS URL 用 t=1614138343949 缓存标签。已带入的 EOT/TTF/WOFF/WOFF2 相应文件与 QRccart 副本相同。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        ".iconfont",
+        ".icon-*"
+      ],
+      "notes": "qrccart 两个 CSS 副本及QRuser 用户中心副本字节相同。qrccart 这两处 CSS 无入口，assets/css 下副本相对字体地址也不指向 assets/fonts。"
+    },
+    {
+      "name": "Iconfont（BCE CDN 图标项目）",
+      "version": null,
+      "kind": "remote-font-references",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/static/css/iconfont.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/css/iconfont.css",
+        "sha256": "0d2e5af8af93f0cfd3c359c77ffd3bb687e046f85f827d76354b83f85681f27d",
+        "detail": "CSS 字体 URL 指向 bj.bcebos.com/bce-cdn/iconfont，缓存标签 t=1638778345345。未下载和验证远端字节。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        ".iconfont"
+      ]
+    },
+    {
+      "name": "Summernote（备用字体）",
+      "version": null,
+      "kind": "fonts",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/fonts/summernote.*"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/fonts/summernote.ttf",
+        "sha256": "2eeca7400913b10e892c1fc25479a3ac2163f9be42fbe0772f0e27eb88e5e3bd",
+        "detail": "字体名表 summernote，FontForge 标记 20-2-2019；无法推导独立字体对应的 Summernote JS 版本。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [],
+      "notes": "编辑器实际加载 assets/libs/summernote/ 中的发行文件及其自带字体，由对应清单另记。"
+    },
+    {
+      "name": "FontFont DIN Regular",
+      "version": "001.000 (font metadata)",
+      "kind": "fonts",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/static/fonts/larcms.otf"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/fonts/larcms.otf",
+        "sha256": "2468bf2b38d8b8633f19fd0879675724d5ef95d80812b64a1efd8087102a87e1",
+        "detail": "OpenType name 5 为 001.000，版权字串 Dutch Design: Albert-Jan Pool, 1995 / FontShop International FontFont release 15。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "Naranja",
+      "version": null,
+      "kind": "runtime-and-css",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/static/js/naranja.js",
+        "public/themes/clientarea/QRuser/assets/static/css/naranja.min.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/js/naranja.js",
+        "sha256": "c1e3cb1bbe01c3b3e5873ee69e26d34d4dffcb57e3079332e16890804042d190",
+        "detail": "源码通过 UMD 暴露 naranja 并创建 .naranja-notification DOM。未发现发行版本头或 map。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "window.naranja",
+        ".naranja-notification"
+      ]
+    },
+    {
+      "name": "WHMCS Six Theme Javascript Library",
+      "version": null,
+      "kind": "runtime",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/static/js/whmcs.js"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/js/whmcs.js",
+        "sha256": "97877ecee73ac655735ed046b56628de753f487860bd371adc16f2e4f773365e",
+        "detail": "文件头 @file WHMCS Six Theme Javascript Library 与 Copyright 2015 WHMCS Limited，未注明版本。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "jQuery",
+        "csrfToken"
+      ]
+    },
+    {
+      "name": "Cropper.js（CSS 片段）",
+      "version": "1.5.12",
+      "kind": "embedded-css",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/static/css/menu.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/css/menu.css",
+        "sha256": "2cf54a57028c58d1527eae45b8e8ca048f8beb9c789c07518e93b5e0cb927c64",
+        "detail": "文件末尾 CSS 版权头 Cropper.js v1.5.12，没有同表对应的运行时。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        ".cropper-*"
+      ]
+    },
+    {
+      "name": "Tencent Cloud Tea / Console 样式片段",
+      "version": null,
+      "kind": "embedded-css",
+      "load_status": "route",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets_custom/css/element.qr.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets_custom/css/element.qr.css",
+        "sha256": "ea52ea37d1cc2cdd3cb106e137d697a8c8e016d3e472ccf7e88edeab4f47873b",
+        "detail": "文件没有版本头。app-expense 等选择器与 /qcloud/tea/app/、tea-style 外链可确定部分来源。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        ".app-expense-*",
+        ".app-overview-*"
+      ],
+      "notes": "含两个 react-grid-layout 相关选择器，单纯 CSS 无 React 库运行时。"
+    },
+    {
+      "name": "QRuser Theme styles（含第三方组件覆盖）",
+      "version": null,
+      "kind": "css",
+      "load_status": "route",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/css/app.min.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/css/app.min.css",
+        "sha256": "15d3f6db68c77a33454522782279e3068dd739a9d8b1aea19e7ed16c30a65b7c",
+        "detail": "包含 Select2、SimpleBar、Bootstrap Datepicker/Timepicker、Datepicker、SweetAlert2、Ion.RangeSlider、Summernote、TinyMCE、Waves 的选择器覆盖，CSS 本身无发布头或版本。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        ".select2-*",
+        ".simplebar-*",
+        ".datepicker-*",
+        ".irs-*",
+        ".swal2-*",
+        ".note-*",
+        ".tox-*",
+        ".waves-*"
+      ],
+      "notes": "覆盖样式只证明样式关联。对应 JS 是否加载和精确版本另见所用脚本的资产清单。"
+    },
+    {
+      "name": "Amaze UI hook（主题脚本）",
+      "version": null,
+      "kind": "theme-code",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/static/js/app.js"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/js/app.js",
+        "sha256": "45d47d27f59ba6ddc2ef25ce460a81e7bf453fcd48576ee9718c5be44f040580",
+        "detail": "读取 $.AMUI.fullscreen 与 fullscreenchange，文件为主题事件代码，无 Amaze UI 库实现。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "$.AMUI.fullscreen"
+      ]
+    },
+    {
+      "name": "轮播与 hover（本地主题脚本）",
+      "version": null,
+      "kind": "theme-code",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets/static/js/owl.carousel.js",
+        "public/themes/clientarea/QRuser/assets/static/js/divhover.js"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/js/owl.carousel.js",
+        "sha256": "b5d296b24d979b5a9b6db15fa25f71c50994188a1d8c17bdbd94d53e5809517f",
+        "detail": "文件标题写全屏自适应轮播，自写 jQuery 点击与 fadeIn；没有 Owl Carousel UMD/banner/$.fn.owlCarousel。divhover.js 扩展 $.fn.num。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": [
+        "jQuery",
+        "$.fn.num"
+      ]
+    },
+    {
+      "name": "购物车原生表单与 jQuery 控件（站内代码）",
+      "version": null,
+      "kind": "theme-code",
+      "load_status": "route",
+      "paths": [
+        "public/themes/cart/qrccart/assets/legacy-default/js/configureproduct.js",
+        "public/themes/cart/qrccart/assets/js/{configureproduct,viewcart,RangeSlider}.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/assets/legacy-default/js/configureproduct.js",
+        "sha256": "979b262d7a3b1c6e39b9b66bee369d789aeb7a0c8553dc854af18dd16a2528d4",
+        "detail": "由 SKU 联动、价格 AJAX、校验、原生 range 及刷新 selectpicker 函数组成。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct.blade.php",
+        "resources/views/cart/qrccart/viewcart.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        "configoption_ajax",
+        "rangeChange",
+        "cartQtyBtn",
+        "_url",
+        "url_vars"
+      ],
+      "notes": "现用 configureproduct 是 legacy-default 目录版本。assets/js/configureproduct.js、RangeSlider.js 为另存主题代码，未发现加载入口。"
+    },
+    {
+      "name": "V10 购物车业务脚本（站内代码）",
+      "version": null,
+      "kind": "theme-code",
+      "load_status": "template-only",
+      "paths": [
+        "public/themes/cart/qrccart/v10/{api,js,lang,components}/**",
+        "public/themes/cart/qrccart/v10/utils/{lang,request,util}.js",
+        "public/themes/cart/qrccart/v10/css/*",
+        "public/themes/cart/qrccart/v10/cloud_order.js"
+      ],
+      "evidence": {
+        "path": "public/themes/cart/qrccart/v10/utils/request.js",
+        "sha256": "d2d5e028a8ff25a6429204825c8bc366b65ae6edfd310be726110695d5674fd1",
+        "detail": "Axios.create 及请求/响应拦截器，由三个 V10 模板搭配 Vue 页面使用。动态语言来自模板选择 CN/HK/US。"
+      },
+      "load_references": [
+        "resources/views/cart/qrccart/configureproduct-v10-*.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        "Axios",
+        "window.lang",
+        "customGoods"
+      ],
+      "notes": "v10/cloud_order.js 与 v10/utils/lang.js 自身未发现页面入口。后者的 document.writeln 逻辑和三页实际的语言选择不同。请求封装使用旧 /install、/login.htm 跳转，且部分 V10 URL 缺少现行运行路由。"
+    },
+    {
+      "name": "QRuser 登录交互（站内代码）",
+      "version": null,
+      "kind": "theme-code",
+      "load_status": "route",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets_custom/login/js/{common,key}.js",
+        "public/themes/clientarea/QRuser/assets_custom/login/css/user.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets_custom/login/js/common.js",
+        "sha256": "96bd699ecd03f5074f2c0be40c2ada9b1c85b1ca281292dc084fc4664920f4f6",
+        "detail": "jQuery 处理凭据输入状态、验证码发送及手机号/账户登录界面切换。user.css 留有 ng-* 样式类，没有 AngularJS 资源加载。"
+      },
+      "load_references": [
+        "resources/views/clientarea/login.blade.php"
+      ],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "QRuser 按钮限点（站内代码）",
+      "version": null,
+      "kind": "theme-code",
+      "load_status": "route",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets_custom/js/throttle.js"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets_custom/js/throttle.js",
+        "sha256": "a67f7941740b37b41fef7db91bf6a9ab15965e5261ab37d2a486c46e495a428d",
+        "detail": "jQuery 扫描按钮并按 data-throttle 绑定点击。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php"
+      ],
+      "runtime_exports_or_selectors": [
+        "data-throttle"
+      ]
+    },
+    {
+      "name": "QRuser 动画（站内代码）",
+      "version": null,
+      "kind": "theme-code",
+      "load_status": "shipped-no-reference",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets_custom/js/animations.js",
+        "public/themes/clientarea/QRuser/assets_custom/css/animations.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets_custom/js/animations.js",
+        "sha256": "78a46ac258cd299a952164d293d1f501144e6c0e5406fc0cad26383804739b69",
+        "detail": "文件头写 QRuser 主题动画增强脚本。资产只被工作区演示页引用，未发现应用模板引用。"
+      },
+      "load_references": [],
+      "runtime_exports_or_selectors": []
+    },
+    {
+      "name": "QRuser 核心/备用页面样式（站内代码）",
+      "version": null,
+      "kind": "theme-code",
+      "load_status": "mixed",
+      "paths": [
+        "public/themes/clientarea/QRuser/assets_custom/css/{global,responsive,change.qr,Dark-Theme,round.qr,Nitai.qr}.css",
+        "public/themes/clientarea/QRuser/assets_custom/scss/*.scss",
+        "public/themes/clientarea/QRuser/assets/static/css/{Personal,dashboard,login,menu,news,pay,service,supporttickets,zjmfcloud}.css",
+        "public/themes/clientarea/QRuser/assets/css/error-page.css"
+      ],
+      "evidence": {
+        "path": "public/themes/clientarea/QRuser/assets/static/css/supporttickets.css",
+        "sha256": "2b78bbf041e5f0920caf4254d3cb55fe29f051a665b4941d300b1a799ef0e2a6",
+        "detail": "QRuser 头部样式及支持工单首步的 supporttickets.css 有直接入口。SCSS、备用 CSS 无模板/脚本加载证据。"
+      },
+      "load_references": [
+        "resources/views/clientarea/includes/head.blade.php",
+        "resources/views/clientarea/supporttickets/supporttickets-one.blade.php"
+      ],
+      "runtime_exports_or_selectors": []
+    }
+  ]
+}

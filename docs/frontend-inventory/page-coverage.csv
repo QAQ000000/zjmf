@@ -1,0 +1,136 @@
+theme,template,role,page_group,entry_or_context,including_views,api_index,ssr_gap
+QRuser,resources/views/clientarea/404.blade.php,附带模板,公共壳、导航与错误页,主题缺页样式,,api-page-map.md#入口账号与客户中心,未见固定业务路由选择；动态主题路径与是否启用待确认
+QRuser,resources/views/clientarea/addfunds.blade.php,整页,支付与充值,GET /addfunds,,api-page-map.md#账务票据和推广,支付方式与充值页面
+QRuser,resources/views/clientarea/affiliates.blade.php,整页,推广与提现,GET /affiliates,,api-page-map.md#账务票据和推广,未激活和已激活推广不同状态
+QRuser,resources/views/clientarea/affiliates/affbuyrecord.blade.php,控制器片段,推广与提现,GET /affiliates?action=affbuyrecord,,api-page-map.md#账务票据和推广,支持分页与动态片段，返回 HTML
+QRuser,resources/views/clientarea/affiliates/affiliates.blade.php,包含片段,推广与提现,GET /affiliates,clientarea/affiliates.blade.php,api-page-map.md#账务票据和推广,推广激活态的面板
+QRuser,resources/views/clientarea/affiliates/unaffiliates.blade.php,包含片段,推广与提现,GET /affiliates,clientarea/affiliates.blade.php,api-page-map.md#账务票据和推广,推广激活态的面板
+QRuser,resources/views/clientarea/affiliates/useraffilist.blade.php,控制器片段,推广与提现,GET /affiliates?action=useraffilist,,api-page-map.md#账务票据和推广,支持分页与动态片段，返回 HTML
+QRuser,resources/views/clientarea/affiliates/withdrawrecord.blade.php,控制器片段,推广与提现,GET /affiliates?action=withdrawrecord,,api-page-map.md#账务票据和推广,支持分页与动态片段，返回 HTML
+QRuser,resources/views/clientarea/apilog.blade.php,整页,消息与日志,GET /apilog,,api-page-map.md#入口账号与客户中心,状态和分页通过 SSR 投影，消息及日志 JSON 另有接口
+QRuser,resources/views/clientarea/apimanage.blade.php,整页,API 管理,GET /apimanage,,api-page-map.md#入口账号与客户中心,开通状态、主账号与密钥权限
+QRuser,resources/views/clientarea/billing.blade.php,整页或表单,账单与合并账单,GET /billing,,api-page-map.md#账务票据和推广,账单、状态、网关选择与所有权组合为 SSR 数据
+QRuser,resources/views/clientarea/bind.blade.php,整页或跳转,第三方认证,GET/POST /bind,,api-page-map.md#入口账号与客户中心,OAuth 回调 Session 与绑定动作，依赖实际安装插件
+QRuser,resources/views/clientarea/clientarea.blade.php,整页,仪表盘,GET /clientarea,,api-page-map.md#入口账号与客户中心,ClientArea 聚合信息和服务端分页
+QRuser,resources/views/clientarea/combinebilling.blade.php,整页或表单,账单与合并账单,ANY /combinebilling,,api-page-map.md#账务票据和推广,账单、状态、网关选择与所有权组合为 SSR 数据
+QRuser,resources/views/clientarea/contract.blade.php,整页,合同,GET /contract,,api-page-map.md#工单内容下载与扩展,客户/主机/合同列表与 PDF 签署流程
+QRuser,resources/views/clientarea/contracthost.blade.php,整页,合同,GET /contracthost,,api-page-map.md#工单内容下载与扩展,客户/主机/合同列表与 PDF 签署流程
+QRuser,resources/views/clientarea/credit.blade.php,整页,流水与授信,GET /credit 或 /creditlimit,,api-page-map.md#账务票据和推广,账期、授信状态和各个资金流水类型
+QRuser,resources/views/clientarea/creditdetail.blade.php,整页,流水与授信,GET /creditdetail,,api-page-map.md#账务票据和推广,账期、授信状态和各个资金流水类型
+QRuser,resources/views/clientarea/details.blade.php,整页或表单,个人资料与联系人,GET/POST /details,,api-page-map.md#入口账号与客户中心,客户字段与表单结果通过 SSR 输出
+QRuser,resources/views/clientarea/downloads.blade.php,整页,下载,GET /downloads,,api-page-map.md#工单内容下载与扩展,列表 HTML 与实际文件/跳转分支
+QRuser,resources/views/clientarea/downloadscate.blade.php,附带模板,下载,下载分类备用视图,,api-page-map.md#工单内容下载与扩展,分类数据由下载页和 download/cates 提供，未见固定路由选择此视图
+QRuser,resources/views/clientarea/error/alert.blade.php,公共片段,公共壳、导航与错误页,错误提示与表单反馈,clientarea/bind.blade.php; clientarea/details.blade.php; clientarea/includes/pay.blade.php; clientarea/invoiceaddress.blade.php 等 16 个,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/error/notifications.blade.php,公共片段,公共壳、导航与错误页,表单通知,clientarea/bind.blade.php; clientarea/details.blade.php; clientarea/invoiceaddress.blade.php; clientarea/invoicecompany.blade.php 等 11 个,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/error/page-not-found.blade.php,附带模板,公共壳、导航与错误页,主题错误样式,,api-page-map.md#入口账号与客户中心,未见固定业务路由选择；动态主题路径与是否启用待确认
+QRuser,resources/views/clientarea/error/unknown-routepath.blade.php,附带模板,公共壳、导航与错误页,主题错误样式,,api-page-map.md#入口账号与客户中心,未见固定业务路由选择；动态主题路径与是否启用待确认
+QRuser,resources/views/clientarea/footer.blade.php,布局,公共壳、导航与错误页,ViewBaseController::view 的页尾,clientarea/404.blade.php; clientarea/addfunds.blade.php; clientarea/affiliates.blade.php; clientarea/affiliates/affbuyrecord.blade.php 等 118 个,api-page-map.md#入口账号与客户中心,站点设置、菜单、语言、主题、自定义 CSS 和服务器钩子
+QRuser,resources/views/clientarea/header.blade.php,布局,公共壳、导航与错误页,ViewBaseController::view 的页首,clientarea/404.blade.php; clientarea/addfunds.blade.php; clientarea/affiliates.blade.php; clientarea/affiliates/affbuyrecord.blade.php 等 118 个,api-page-map.md#入口账号与客户中心,站点设置、菜单、语言、主题、自定义 CSS 和服务器钩子
+QRuser,resources/views/clientarea/includes/breadcrumb.blade.php,公共片段,公共壳、导航与错误页,面包屑,clientarea/includes/pageheader.blade.php,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/cancelrequire.blade.php,包含片段,服务详情与续费升级,服务详情,clientarea/servicedetail/cloud.blade.php; clientarea/servicedetail/dedicated.blade.php; clientarea/servicedetail/general.blade.php; clientarea/servicedetail/software.blade.php 等 6 个,api-page-map.md#产品资源与购物车,取消或模块状态、图表与管理弹窗
+QRuser,resources/views/clientarea/includes/chart.blade.php,包含片段,服务详情与续费升级,服务详情,clientarea/servicedetail/cloud.blade.php; clientarea/servicedetail/zjmfcloud.blade.php,api-page-map.md#产品资源与购物车,取消或模块状态、图表与管理弹窗
+QRuser,resources/views/clientarea/includes/clientarea-list.blade.php,控制器片段,仪表盘,GET /clientarea?action=list,,api-page-map.md#入口账号与客户中心,资源分页响应是 HTML
+QRuser,resources/views/clientarea/includes/clientarea.blade.php,附带模板,仪表盘,仪表盘局部模板,,api-page-map.md#入口账号与客户中心,未见固定控制器选择，保留动态模板用途为待确认
+QRuser,resources/views/clientarea/includes/deleteConfirm.blade.php,公共片段,公共壳、导航与错误页,删除确认,clientarea/billing.blade.php; clientarea/product_divert/pushpulllist.blade.php; clientarea/viewbilling.blade.php,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/head.blade.php,公共片段,公共壳、导航与错误页,页首资源,clientarea/header.blade.php,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/markdown.blade.php,公共片段,公共壳、导航与错误页,工单富文本,clientarea/supporttickets/supporttickets-two.blade.php,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/menu.blade.php,公共片段,公共壳、导航与错误页,客户菜单,clientarea/header.blade.php,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/modal.blade.php,公共片段,公共壳、导航与错误页,通用弹窗,clientarea/affiliates/affiliates.blade.php; clientarea/security.blade.php; clientarea/servicedetail.blade.php; clientarea/servicedetail/dedicated.blade.php 等 8 个,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/orderflow.blade.php,控制器片段,服务详情与续费升级,GET /servicedetail?action=flowpacket,,api-page-map.md#产品资源与购物车,服务详情同路由按动作输出 HTML
+QRuser,resources/views/clientarea/includes/pageheader.blade.php,公共片段,公共壳、导航与错误页,页头信息,clientarea/header.blade.php,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/pay.blade.php,控制器片段,支付与充值,POST /pay,clientarea/creditdetail.blade.php,api-page-map.md#账务票据和推广,支付请求部分返回此 HTML，部分返回 JSON
+QRuser,resources/views/clientarea/includes/paymodal.blade.php,包含片段,支付与充值,账单、充值、授信等页面,clientarea/addfunds.blade.php; clientarea/billing.blade.php; clientarea/contract.blade.php; clientarea/credit.blade.php 等 10 个,api-page-map.md#账务票据和推广,多页支付面板和网关行为
+QRuser,resources/views/clientarea/includes/pop.blade.php,公共片段,公共壳、导航与错误页,公告与弹窗,clientarea/service.blade.php; clientarea/service_cdn.blade.php; clientarea/service_cloud.blade.php; clientarea/service_cloud_server.blade.php 等 16 个,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/renew.blade.php,控制器片段,服务详情与续费升级,GET /servicedetail?action=renew,,api-page-map.md#产品资源与购物车,服务详情同路由按动作输出 HTML
+QRuser,resources/views/clientarea/includes/secondVerify.blade.php,动态片段,账号认证与安全,二次验证弹窗,,api-page-map.md#入口账号与客户中心,验证码输出/二次验证 UI 另有实际路由；此模板独立选择未验证
+QRuser,resources/views/clientarea/includes/side.blade.php,公共片段,公共壳、导航与错误页,产品/导航组件,,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/subtop.blade.php,公共片段,公共壳、导航与错误页,次级页头,clientarea/includes/side.blade.php,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/summernote.blade.php,公共片段,公共壳、导航与错误页,工单编辑器,clientarea/supporttickets/supporttickets-two.blade.php; clientarea/viewticket.blade.php,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/tablefooter.blade.php,公共片段,公共壳、导航与错误页,表格页尾,clientarea/affiliates/affbuyrecord.blade.php; clientarea/affiliates/useraffilist.blade.php; clientarea/affiliates/withdrawrecord.blade.php; clientarea/apilog.blade.php 等 16 个,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/tablesearch.blade.php,公共片段,公共壳、导航与错误页,表格搜索,clientarea/apilog.blade.php; clientarea/knowledgebase.blade.php; clientarea/loginlog.blade.php; clientarea/systemlog.blade.php,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/tablesort.blade.php,公共片段,公共壳、导航与错误页,表格排序,,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/tablestyle.blade.php,公共片段,公共壳、导航与错误页,表格样式,clientarea/affiliates/affbuyrecord.blade.php; clientarea/affiliates/useraffilist.blade.php; clientarea/affiliates/withdrawrecord.blade.php; clientarea/apilog.blade.php 等 29 个,api-page-map.md#入口账号与客户中心,复用 HTML、样式或 JS，跟随父页面和接口
+QRuser,resources/views/clientarea/includes/upgrade.blade.php,控制器片段,服务详情与续费升级,GET /servicedetail?action=upgrade_page / POST 升级相关动作,,api-page-map.md#产品资源与购物车,服务详情同路由按动作输出 HTML
+QRuser,resources/views/clientarea/includes/upgradeoption.blade.php,控制器片段,服务详情与续费升级,GET /servicedetail?action=upgrade_configoption_page / POST 配置升级相关动作,,api-page-map.md#产品资源与购物车,服务详情同路由按动作输出 HTML
+QRuser,resources/views/clientarea/includes/verify-login.blade.php,动态片段,账号认证与安全,登录验证码旧片段,,api-page-map.md#入口账号与客户中心,验证码输出/二次验证 UI 另有实际路由；此模板独立选择未验证
+QRuser,resources/views/clientarea/includes/verify.blade.php,包含片段,账号认证与安全,登录、注册、重置、安全等页面,clientarea/bind.blade.php; clientarea/login.blade.php; clientarea/loginaccesstoken.blade.php; clientarea/pwreset.blade.php 等 6 个,api-page-map.md#入口账号与客户中心,验证码弹窗与操作二次验证
+QRuser,resources/views/clientarea/invoiceaddress.blade.php,整页或表单,税务发票,GET/POST /invoiceaddress,,api-page-map.md#账务票据和推广,票据列表、抬头和邮寄信息，提交可能跳转
+QRuser,resources/views/clientarea/invoiceapply.blade.php,附带模板,税务发票,GET /invoicelist?action=invoiceapply 对应业务,,api-page-map.md#账务票据和推广,当前申请 action 在 invoicelist 页面内渲染，未见独立固定路由选择此视图
+QRuser,resources/views/clientarea/invoicecompany.blade.php,整页或表单,税务发票,GET/POST /invoicecompany,,api-page-map.md#账务票据和推广,票据列表、抬头和邮寄信息，提交可能跳转
+QRuser,resources/views/clientarea/invoicelist.blade.php,整页或表单,税务发票,GET/POST /invoicelist,,api-page-map.md#账务票据和推广,票据列表、抬头和邮寄信息，提交可能跳转
+QRuser,resources/views/clientarea/knowledgebase.blade.php,整页,帮助中心,GET /knowledgebase、/knowledgebase/{alias}、/knowledgebaselist,,api-page-map.md#工单内容下载与扩展,按分类及别名服务端呈现
+QRuser,resources/views/clientarea/knowledgebaselist.blade.php,附带模板,帮助中心,帮助列表备用视图,,api-page-map.md#工单内容下载与扩展,knowledgebaselist 路由由 knowledgebase 方法渲染 knowledgebase，未见固定路由选择此视图
+QRuser,resources/views/clientarea/knowledgebaseview.blade.php,整页,帮助中心,GET /knowledgebaseview,,api-page-map.md#工单内容下载与扩展,按分类及别名服务端呈现
+QRuser,resources/views/clientarea/login.blade.php,整页或跳转,账号认证,GET/POST /login,,api-page-map.md#入口账号与客户中心,表单、验证码、二次验证、Cookie、登录成功跳转
+QRuser,resources/views/clientarea/loginaccesstoken.blade.php,整页或跳转,账号认证,ANY /loginAccessToken,,api-page-map.md#入口账号与客户中心,表单、验证码、二次验证、Cookie、登录成功跳转
+QRuser,resources/views/clientarea/loginlog.blade.php,整页,消息与日志,GET /loginlog,,api-page-map.md#入口账号与客户中心,状态和分页通过 SSR 投影，消息及日志 JSON 另有接口
+QRuser,resources/views/clientarea/logout.blade.php,附带模板,账号认证,ViewClientsController::logout,,api-page-map.md#入口账号与客户中心,POST /logout 当前清理 Cookie 后跳转登录，未选择此模板
+QRuser,resources/views/clientarea/maintenance.blade.php,附带模板,公共壳、导航与错误页,主题维护样式,,api-page-map.md#入口账号与客户中心,未见固定业务路由选择；动态主题路径与是否启用待确认
+QRuser,resources/views/clientarea/message.blade.php,整页,消息与日志,GET /message,,api-page-map.md#入口账号与客户中心,状态和分页通过 SSR 投影，消息及日志 JSON 另有接口
+QRuser,resources/views/clientarea/message/messagetabledata.blade.php,包含片段,消息与日志,GET /message,clientarea/message.blade.php,api-page-map.md#入口账号与客户中心,消息表格、类型与状态
+QRuser,resources/views/clientarea/mulitrenew.blade.php,整页或表单,服务详情与续费升级,ANY /mulitrenew,,api-page-map.md#产品资源与购物车,产品类型、套餐、模块与续费状态决定分支
+QRuser,resources/views/clientarea/news.blade.php,整页,新闻和公告,GET /news、/newslist、/news/{alias},,api-page-map.md#工单内容下载与扩展,按分类及别名服务端呈现
+QRuser,resources/views/clientarea/newsview.blade.php,整页,新闻和公告,GET /newsview,,api-page-map.md#工单内容下载与扩展,按分类及别名服务端呈现
+QRuser,resources/views/clientarea/product_divert/pullserver.blade.php,整页或表单,产品转移,ANY /product_divert/pullserver,,api-page-map.md#产品资源与购物车,主机状态、转移资格、发送、接收与拒绝
+QRuser,resources/views/clientarea/product_divert/pushpulllist.blade.php,整页或表单,产品转移,GET /product_divert/pushpulllist,,api-page-map.md#产品资源与购物车,主机状态、转移资格、发送、接收与拒绝
+QRuser,resources/views/clientarea/product_divert/pushserver.blade.php,整页或表单,产品转移,ANY /product_divert/pushserver,,api-page-map.md#产品资源与购物车,主机状态、转移资格、发送、接收与拒绝
+QRuser,resources/views/clientarea/pwreset.blade.php,整页或跳转,账号认证,GET/POST /pwreset,,api-page-map.md#入口账号与客户中心,表单、验证码、二次验证、Cookie、登录成功跳转
+QRuser,resources/views/clientarea/register.blade.php,整页或跳转,账号认证,GET/POST /register,,api-page-map.md#入口账号与客户中心,表单、验证码、二次验证、Cookie、登录成功跳转
+QRuser,resources/views/clientarea/security.blade.php,整页,安全,GET /security,,api-page-map.md#入口账号与客户中心,资料、二次验证动作及安全状态投影
+QRuser,resources/views/clientarea/service.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/service_cdn.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/service_cloud.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/service_cloud_server.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/service_domain.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/service_hosting.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/service_product.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/service_server.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/service_sms.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/service_soft.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/service_ssl.blade.php,按导航配置选择整页,服务列表,GET /service,,api-page-map.md#产品资源与购物车,分页、业务状态和类别决定选择哪个模板
+QRuser,resources/views/clientarea/servicedetail.blade.php,整页或表单,服务详情与续费升级,GET/POST /servicedetail,,api-page-map.md#产品资源与购物车,产品类型、套餐、模块与续费状态决定分支
+QRuser,resources/views/clientarea/servicedetail/cdn.blade.php,按产品类型包含,服务详情与模块,GET /servicedetail,clientarea/servicedetail.blade.php,api-page-map.md#产品资源与购物车,设备/插件状态、真实按钮、控制台及异步动作
+QRuser,resources/views/clientarea/servicedetail/cloud.blade.php,按产品类型包含,服务详情与模块,GET /servicedetail,clientarea/servicedetail.blade.php,api-page-map.md#产品资源与购物车,设备/插件状态、真实按钮、控制台及异步动作
+QRuser,resources/views/clientarea/servicedetail/dedicated.blade.php,按产品类型包含,服务详情与模块,GET /servicedetail,clientarea/servicedetail.blade.php,api-page-map.md#产品资源与购物车,设备/插件状态、真实按钮、控制台及异步动作
+QRuser,resources/views/clientarea/servicedetail/general-table-billing.blade.php,附带模板,服务详情与续费升级,通用产品账单模板,,api-page-map.md#产品资源与购物车,当前详情入口选择 servicedetail-billing 或 servicedetail-log；旧表格使用点未验证
+QRuser,resources/views/clientarea/servicedetail/general-table-log.blade.php,附带模板,服务详情与续费升级,通用产品日志模板,,api-page-map.md#产品资源与购物车,当前详情入口选择 servicedetail-billing 或 servicedetail-log；旧表格使用点未验证
+QRuser,resources/views/clientarea/servicedetail/general.blade.php,按产品类型包含,服务详情与模块,GET /servicedetail,clientarea/servicedetail.blade.php; clientarea/servicedetail/cdn.blade.php; clientarea/servicedetail/hosting.blade.php,api-page-map.md#产品资源与购物车,设备/插件状态、真实按钮、控制台及异步动作
+QRuser,resources/views/clientarea/servicedetail/hosting.blade.php,按产品类型包含,服务详情与模块,GET /servicedetail,clientarea/servicedetail.blade.php,api-page-map.md#产品资源与购物车,设备/插件状态、真实按钮、控制台及异步动作
+QRuser,resources/views/clientarea/servicedetail/nat.blade.php,控制器片段,服务详情与续费升级,GET /servicedetail?action=nat,,api-page-map.md#产品资源与购物车,服务详情同路由按动作输出 HTML
+QRuser,resources/views/clientarea/servicedetail/servicedetail-billing.blade.php,控制器片段,服务详情与续费升级,GET /servicedetail?action=billing_page,,api-page-map.md#产品资源与购物车,服务详情同路由按动作输出 HTML
+QRuser,resources/views/clientarea/servicedetail/servicedetail-download.blade.php,包含片段,服务详情与续费升级,GET /servicedetail,clientarea/servicedetail/cloud.blade.php; clientarea/servicedetail/dedicated.blade.php; clientarea/servicedetail/general.blade.php; clientarea/servicedetail/zjmfcloud.blade.php 等 5 个,api-page-map.md#产品资源与购物车,按服务详情页状态组装数据
+QRuser,resources/views/clientarea/servicedetail/servicedetail-log.blade.php,控制器片段,服务详情与续费升级,GET /servicedetail?action=log_page,,api-page-map.md#产品资源与购物车,服务详情同路由按动作输出 HTML
+QRuser,resources/views/clientarea/servicedetail/software.blade.php,按产品类型包含,服务详情与模块,GET /servicedetail,clientarea/servicedetail.blade.php,api-page-map.md#产品资源与购物车,设备/插件状态、真实按钮、控制台及异步动作
+QRuser,resources/views/clientarea/servicedetail/ssl.blade.php,按产品类型包含,服务详情与模块,GET /servicedetail,clientarea/servicedetail.blade.php,api-page-map.md#产品资源与购物车,设备/插件状态、真实按钮、控制台及异步动作
+QRuser,resources/views/clientarea/servicedetail/upgrade-configoptions.blade.php,包含片段,服务详情与续费升级,GET /servicedetail,clientarea/servicedetail.blade.php,api-page-map.md#产品资源与购物车,按服务详情页状态组装数据
+QRuser,resources/views/clientarea/servicedetail/upgrade.blade.php,包含片段,服务详情与续费升级,GET /servicedetail,clientarea/servicedetail.blade.php,api-page-map.md#产品资源与购物车,按服务详情页状态组装数据
+QRuser,resources/views/clientarea/servicedetail/zjmfcloud.blade.php,按产品类型包含,服务详情与模块,GET /servicedetail,clientarea/servicedetail.blade.php,api-page-map.md#产品资源与购物车,设备/插件状态、真实按钮、控制台及异步动作
+QRuser,resources/views/clientarea/servicedetail/zjmfdcim.blade.php,按产品类型包含,服务详情与模块,GET /servicedetail,clientarea/servicedetail.blade.php,api-page-map.md#产品资源与购物车,设备/插件状态、真实按钮、控制台及异步动作
+QRuser,resources/views/clientarea/submitticket.blade.php,整页或表单,工单,GET/POST /submitticket,,api-page-map.md#工单内容下载与扩展,部门、动态字段、附件、权限与状态由服务器组装
+QRuser,resources/views/clientarea/supporttickets.blade.php,整页或表单,工单,GET /supporttickets,,api-page-map.md#工单内容下载与扩展,部门、动态字段、附件、权限与状态由服务器组装
+QRuser,resources/views/clientarea/supporttickets/supporttickets-confirm.blade.php,附带模板,工单,工单提交步骤,,api-page-map.md#工单内容下载与扩展,存在确认面板源码，未见固定控制器装载且需现场核对
+QRuser,resources/views/clientarea/supporttickets/supporttickets-customfields.blade.php,包含片段,工单,GET /viewticket,clientarea/viewticket.blade.php,api-page-map.md#工单内容下载与扩展,工单动态字段和步骤，使用上级提供的数据
+QRuser,resources/views/clientarea/supporttickets/supporttickets-one.blade.php,包含片段,工单,GET /submitticket,clientarea/submitticket.blade.php,api-page-map.md#工单内容下载与扩展,工单动态字段和步骤，使用上级提供的数据
+QRuser,resources/views/clientarea/supporttickets/supporttickets-two.blade.php,包含片段,工单,GET /submitticket,clientarea/submitticket.blade.php,api-page-map.md#工单内容下载与扩展,工单动态字段和步骤，使用上级提供的数据
+QRuser,resources/views/clientarea/systemlog.blade.php,整页,消息与日志,GET /systemlog,,api-page-map.md#入口账号与客户中心,状态和分页通过 SSR 投影，消息及日志 JSON 另有接口
+QRuser,resources/views/clientarea/transaction.blade.php,整页,流水与授信,GET /transaction,,api-page-map.md#账务票据和推广,账期、授信状态和各个资金流水类型
+QRuser,resources/views/clientarea/transaction/accounts_record.blade.php,按动作包含,流水与授信,GET /transaction?action=accounts_record,clientarea/transaction.blade.php,api-page-map.md#账务票据和推广,流水或账期按动作选择模板，输出 HTML
+QRuser,resources/views/clientarea/transaction/credit_limit.blade.php,按动作包含,流水与授信,GET /transaction?action=credit_limit,clientarea/transaction.blade.php,api-page-map.md#账务票据和推广,流水或账期按动作选择模板，输出 HTML
+QRuser,resources/views/clientarea/transaction/credit_record.blade.php,按动作包含,流水与授信,GET /transaction?action=credit_record,clientarea/transaction.blade.php,api-page-map.md#账务票据和推广,流水或账期按动作选择模板，输出 HTML
+QRuser,resources/views/clientarea/transaction/recharge_record.blade.php,按动作包含,流水与授信,GET /transaction?action=recharge_record,clientarea/transaction.blade.php,api-page-map.md#账务票据和推广,流水或账期按动作选择模板，输出 HTML
+QRuser,resources/views/clientarea/transaction/refund_record.blade.php,按动作包含,流水与授信,GET /transaction?action=refund_record,clientarea/transaction.blade.php,api-page-map.md#账务票据和推广,流水或账期按动作选择模板，输出 HTML
+QRuser,resources/views/clientarea/transaction/withdraw_record.blade.php,按动作包含,流水与授信,GET /transaction?action=withdraw_record,clientarea/transaction.blade.php,api-page-map.md#账务票据和推广,流水或账期按动作选择模板，输出 HTML
+QRuser,resources/views/clientarea/verified.blade.php,整页或表单,实名,GET/POST /verified,,api-page-map.md#入口账号与客户中心,实名插件表单、图片和付费状态
+QRuser,resources/views/clientarea/verifiedenterprises.blade.php,附带模板,实名,企业模板,,api-page-map.md#入口账号与客户中心,实名独立展示模板，未见固定 SSR 选用路径
+QRuser,resources/views/clientarea/verifiedpersonal.blade.php,附带模板,实名,个人模板,,api-page-map.md#入口账号与客户中心,实名独立展示模板，未见固定 SSR 选用路径
+QRuser,resources/views/clientarea/viewbilling.blade.php,整页或表单,账单与合并账单,GET /viewbilling,,api-page-map.md#账务票据和推广,账单、状态、网关选择与所有权组合为 SSR 数据
+QRuser,resources/views/clientarea/viewticket.blade.php,整页或表单,工单,GET/POST /viewticket,,api-page-map.md#工单内容下载与扩展,部门、动态字段、附件、权限与状态由服务器组装
+qrccart,resources/views/cart/qrccart/complete.blade.php,整页,购物车结算,GET /cart?action=complete,,api-page-map.md#产品资源与购物车,按结算状态和现有购物车数据投影结果
+qrccart,resources/views/cart/qrccart/configureproduct-v10-cloud.blade.php,附带模板,商品配置,未见普通购物车控制器选择该文件,,api-page-map.md#产品资源与购物车,本地 Vue、Axios、语言包和后端变量共同提供 UI，实际可达入口未验证
+qrccart,resources/views/cart/qrccart/configureproduct-v10-common.blade.php,附带模板,商品配置,未见普通购物车控制器选择该文件,,api-page-map.md#产品资源与购物车,本地 Vue、Axios、语言包和后端变量共同提供 UI，实际可达入口未验证
+qrccart,resources/views/cart/qrccart/configureproduct-v10-dcim.blade.php,附带模板,商品配置,未见普通购物车控制器选择该文件,,api-page-map.md#产品资源与购物车,本地 Vue、Axios、语言包和后端变量共同提供 UI，实际可达入口未验证
+qrccart,resources/views/cart/qrccart/configureproduct.blade.php,整页或片段,商品配置,GET/POST /cart?action=configureproduct,,api-page-map.md#产品资源与购物车,地区、OS、规格、周期、价格与联动，ajax=true 跳过布局
+qrccart,resources/views/cart/qrccart/ordersummary.blade.php,控制器片段,购物车结算,POST /cart?action=ordersummary,,api-page-map.md#产品资源与购物车,报价摘要 HTML，无页壳
+qrccart,resources/views/cart/qrccart/product.blade.php,整页,商城目录,GET /cart、/store/{alias}、/buy/{alias},,api-page-map.md#产品资源与购物车,读取 Cart 数据并组装目录、试用、库存和分组
+qrccart,resources/views/cart/qrccart/topbar-categories.blade.php,包含片段,商城目录,商品目录或配置页,cart/qrccart/product.blade.php,api-page-map.md#产品资源与购物车,依赖上级商品分组与资源路径
+qrccart,resources/views/cart/qrccart/viewcart.blade.php,整页或表单,购物车结算,GET/POST /cart?action=viewcart,,api-page-map.md#产品资源与购物车,游客与登录购物车、付款前确认、结算与跳转
