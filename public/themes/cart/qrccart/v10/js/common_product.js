@@ -223,7 +223,7 @@ new Vue({
       const obj = item.subs.filter((sub) => sub.os === this.osGroupId)[0];
       this.osSelectData = obj.version;
       this.osIcon =
-        "/themes/cart/default/v10/img/" +
+        "/themes/cart/qrccart/v10/img/" +
         obj.os +
         ".svg";
       this.configForm[item.id] = obj.version[0].id;
@@ -280,7 +280,7 @@ new Vue({
             this.osSelectData = cur.subs[0].version;
             all[cur.id] = cur.subs[0].version[0].id;
             this.osIcon =
-              "/themes/cart/default/v10/img/" +
+              "/themes/cart/qrccart/v10/img/" +
               cur.subs[0].os +
               ".svg";
           }

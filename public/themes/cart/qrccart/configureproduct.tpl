@@ -486,12 +486,12 @@ value="{$CartConfig.password}"
 </form>
 <!-- select -->
 <link rel="stylesheet"
-href="/themes/cart/default/assets/js/bootstrap-select/css/bootstrap-select.min.css">
-<script src="/themes/cart/default/assets/js/bootstrap-select/js/bootstrap-select.min.js"></script>
+href="/themes/cart/qrccart/assets/js/bootstrap-select/css/bootstrap-select.min.css">
+<script src="/themes/cart/qrccart/assets/js/bootstrap-select/js/bootstrap-select.min.js"></script>
 <!-- slider -->
 <link rel="stylesheet"
-href="/themes/cart/default/assets/js/ion-rangeslider/css/ion.rangeSlider.min.css">
-<script src="/themes/cart/default/assets/js/ion-rangeslider/js/ion.rangeSlider.min.js"></script>
+href="/themes/cart/qrccart/assets/js/ion-rangeslider/css/ion.rangeSlider.min.css">
+<script src="/themes/cart/qrccart/assets/js/ion-rangeslider/js/ion.rangeSlider.min.js"></script>
 <script>
 // 密码重置
 var pwdRule = {
@@ -573,7 +573,7 @@ $('#password-error-tip').css('display','block');
 },10)
 }
 </script>
-<script src="/themes/cart/default/assets/js/configureproduct.js"></script>
+<script src="/themes/cart/qrccart/assets/legacy-default/js/configureproduct.js"></script>
 <!-- 滑块禁用区域 -->
 <script>
 $('.configoption_range').each(function(){

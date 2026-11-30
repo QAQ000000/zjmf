@@ -51,7 +51,7 @@
         {{ \App\Services\Theme\BladeRenderer::text((($list['description'] ?? null) ?? null)) }}        </ul>
       </div>
 @if(($list['stock_control'] ?? null)==1 && ($list['qty'] ?? null)<1)
-          <img src="@themeAsset('assets/img/saleout.svg', '/', 'province', 'cart')" style="position: absolute;top: 35px;right: 20px;width: 50px;" alt="">
+          <img src="@themeAsset('assets/img/saleout.svg')" style="position: absolute;top: 35px;right: 20px;width: 50px;" alt="">
           <a class="btn btn-warning" style="cursor: not-allowed;border-radius: 4px!important;">产品已售罄</a>
 @else
         <a class="btn" style="border-color: @if($Night)#303243<?php ?>@else#0060ff<?php ?>@endif;@if($Night)#303243<?php ?>@else<?php ?>color: #0060ff<?php ?>@endif!important;border-radius: 4px!important;" href="/cart?action=configureproduct&pid={{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}@if(($Get['site'] ?? null))&site={{ \App\Services\Theme\BladeRenderer::text((($Get['site'] ?? null) ?? null)) }}@endif">{{ \App\Services\Theme\BladeRenderer::text((($Lang['buy_now'] ?? null) ?? null)) }}</a>
@@ -63,7 +63,7 @@
   <div class="col-md-12">
     <div class="no-data">
       <div class="empty">
-        <img src="@themeAsset('static/images/empty.svg', '/', 'user', 'clientarea')">
+        <img src="@themeAsset('assets/img/empty.svg')">
         <p>未查询到该区域下的相关产品</p>
       </div>
     </div>

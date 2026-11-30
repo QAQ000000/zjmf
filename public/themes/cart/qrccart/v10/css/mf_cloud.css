@@ -36,7 +36,7 @@
 .el-slider__button-wrapper {
   width: 25px;
   height: 32px;
-  background: url(/themes/clientarea/default/v10/img/slider.svg) no-repeat;
+  background: url(../img/slider.svg) no-repeat;
   background-size: 100%;
   z-index: 3;
 }

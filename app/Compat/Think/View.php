@@ -68,10 +68,16 @@ class View
         if ($tplFile !== null) {
             $options = array_merge($this->config, $config);
             $autoInclude = (bool) ($options['autoinclude'] ?? (defined('VIEW_TEMPLATE_WEBSITE') && VIEW_TEMPLATE_WEBSITE));
+            $layout = $autoInclude && empty($options['view_path']) ? $this->cartClientareaLayout($tplFile) : null;
+            $view = $this;
+            if ($layout !== null) {
+                $view = clone $this;
+                $view->config['view_path'] = $layout;
+            }
             $html = $bodyPath === null
-                ? $this->renderThinkTemplate($tplFile, $merged, autoInclude: $autoInclude)
-                : $this->renderTemplate($tplFile, $merged, 0, [], $autoInclude, $bodyPath);
-            if (str_starts_with($tplFile, public_path(QruserAssets::ROOT).'/')) {
+                ? $view->renderThinkTemplate($tplFile, $merged, autoInclude: $autoInclude)
+                : $view->renderTemplate($tplFile, $merged, 0, [], $autoInclude, $bodyPath);
+            if ($layout === public_path(QruserAssets::ROOT) || str_starts_with($tplFile, public_path(QruserAssets::ROOT).'/')) {
                 $html = QruserAssets::relocateDefaultUrls($html);
             }
             if (!$request->hasSession() || !preg_match('/<head(?:\s[^>]*)?>/i', $html, $head, PREG_OFFSET_CAPTURE)) {
@@ -146,6 +152,36 @@ class View
         return null;
     }
 
+    private function cartClientareaLayout(string $filePath): ?string
+    {
+        if (!str_starts_with($filePath, public_path('themes/cart/qrccart').'/')
+            || ($this->resolveLayoutPart('header', $filePath) !== null && $this->resolveLayoutPart('footer', $filePath) !== null)) {
+            return null;
+        }
+
+        // The cart template name stays scoped to the cart while the installed clientarea owns its shell and includes.
+        $configuredTheme = configuration('clientarea_default_themes');
+        $suffix = defined('VIEW_TEMPLATE_SUFFIX') ? VIEW_TEMPLATE_SUFFIX : 'tpl';
+        foreach ([$configuredTheme, 'QRuser'] as $theme) {
+            if (is_string($theme) && preg_match('/\A[A-Za-z0-9_-]+\z/', $theme)) {
+                $path = public_path('themes/clientarea/'.$theme);
+                if (is_file($path.'/header.'.$suffix) && is_file($path.'/footer.'.$suffix)) {
+                    return $path;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function resolveLayoutPart(string $name, string $filePath): ?string
+    {
+        $suffix = defined('VIEW_TEMPLATE_SUFFIX') ? VIEW_TEMPLATE_SUFFIX : 'tpl';
+        $path = dirname($filePath).'/'.$name.'.'.$suffix;
+
+        return is_file($path) ? $path : $this->resolveTemplatePath($name);
+    }
+
     protected function renderThinkTemplate(string $filePath, array $vars, int $depth = 0, array $includeAttrs = [], bool $autoInclude = false): string
     {
         return $this->renderTemplate($filePath, $vars, $depth, $includeAttrs, $autoInclude, null);
@@ -169,11 +205,7 @@ class View
                 if (preg_match('/\{\s*include\s+file\s*=\s*["\'](?:[^"\']*\/)?' . $name . '(?:\.(?:tpl|html))?["\']/i', $raw)) {
                     continue;
                 }
-                $suffix = defined('VIEW_TEMPLATE_SUFFIX') ? VIEW_TEMPLATE_SUFFIX : 'tpl';
-                $path = dirname($filePath) . '/' . $name . '.' . $suffix;
-                if (!is_file($path)) {
-                    $path = $this->resolveTemplatePath($name);
-                }
+                $path = $this->resolveLayoutPart($name, $filePath);
                 if ($path !== null && is_file($path)) {
                     $parts[$name] = file_get_contents($path);
                     $layoutVersion .= '|' . $path . '|' . filemtime($path);

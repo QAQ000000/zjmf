@@ -8,7 +8,7 @@
   <title></title>
   <link rel="stylesheet" href="/themes/cart/qrccart/v10/resource/element.css">
   <link rel="stylesheet" href="/themes/cart/qrccart/v10/css/common_product.css">
-  <script src="/themes/clientarea/default/v10/lang/{$LanguageCheck.display_flag}.js"></script>
+  <script src="/themes/cart/qrccart/v10/lang/{$LanguageCheck.display_flag}.js"></script>
 
 </head>
 
@@ -45,7 +45,7 @@
             <!-- 配置项 -->
             <div class="config-way">
               <!-- 下拉单选/多选 -->
-              <el-select v-model="configForm[item.id]" :placeholder="lang.please_select"
+              <el-select v-model="configForm[item.id]" :placeholder="lang.com_config.please_select"
                 v-if="item.option_type === 'select' || item.option_type ==='multi_select'"
                 :multiple="item.option_type ==='multi_select'" collapse-tags @change="changeItem(item)">
                 <el-option v-for="item in item.subs" :key="item.id" :label="item.option_name" :value="item.id">

@@ -172,6 +172,43 @@ final class ClientSsrQueryBudgetTest extends TestCase
         );
     }
 
+    public function test_qrccart_inherits_scripts_from_the_installed_clientarea_theme_without_default(): void
+    {
+        $public = sys_get_temp_dir().'/zjmf-cart-theme-'.bin2hex(random_bytes(8));
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($public));
+        File::ensureDirectoryExists($public.'/themes/cart/qrccart');
+        foreach (['product.tpl', 'topbar-categories.tpl'] as $template) {
+            File::copy(public_path('themes/cart/qrccart/'.$template), $public.'/themes/cart/qrccart/'.$template);
+        }
+
+        $clientarea = $public.'/themes/clientarea/QRuser';
+        File::ensureDirectoryExists($clientarea.'/includes');
+        File::put($clientarea.'/header.tpl', '<html><head>{include file="includes/head"}</head><body>');
+        File::put($clientarea.'/includes/head.tpl', <<<'TPL'
+            <script src="/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js"></script>
+            {include file="includes/scripts"}
+            TPL);
+        File::put($clientarea.'/includes/scripts.tpl', '<script src="/themes/clientarea/default/assets/js/public.js"></script>');
+        File::put($clientarea.'/footer.tpl', '<script src="/themes/clientarea/QRuser/assets/js/app.js"></script></body></html>');
+        $this->app->usePublicPath($public);
+        DB::table('configuration')->insert(['setting' => 'clientarea_default_themes', 'value' => 'QRuser']);
+
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+        $response = $this->get('/cart?alias=&carttheme=qrccart', ['Authorization' => 'Bearer '.$jwt])->assertOk();
+
+        $response->assertSeeInOrder([
+            '<meta name="csrf-token"',
+            '/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js',
+            '/themes/clientarea/QRuser/assets/legacy-default/js/public.js',
+            'Fixture product 1',
+            '/themes/clientarea/QRuser/assets/js/app.js',
+        ], false);
+        $this->assertSame(
+            app(BladeRenderer::class)->renderLegacy('product', $_SESSION['view_tpl_data']),
+            $response->getContent(),
+        );
+    }
+
     #[DataProvider('pages')]
     public function test_signed_in_ssr_queries_and_template_projection(string $url, string $section): void
     {

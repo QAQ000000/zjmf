@@ -8,7 +8,7 @@
   <title></title>
   <link rel="stylesheet" href="/themes/cart/qrccart/v10/resource/element.css">
   <link rel="stylesheet" href="/themes/cart/qrccart/v10/css/mf_cloud.css">
-  <script src="/themes/clientarea/default/v10/lang/{$LanguageCheck.display_flag}.js"></script>
+  <script src="/themes/cart/qrccart/v10/lang/{$LanguageCheck.display_flag}.js"></script>
 
 </head>
 
@@ -103,7 +103,7 @@
                     <div class="image-item" v-for="(item,index) in calcImageList" :key="item.id"
                       :class="{hover: curImage===index, active: imageName === item.name}"
                       @click="changeImage(item,index)" @mouseenter="mouseenter(index)" @mouseleave="hover = false">
-                      <img :src="`/themes/clientarea/default/v10/img/${item.icon}.svg`" alt="" class="icon" />
+                      <img :src="`/themes/cart/qrccart/v10/img/${item.icon}.svg`" alt="" class="icon" />
                       <div class="r-info">
                         <p class="name">{{item.name}}</p>
                         <p class="version">{{curImageId === item.id ? version:
@@ -418,7 +418,7 @@
                     <div class="image-item" v-for="(item,index) in calcImageList" :key="item.id"
                       :class="{hover: curImage===index, active: imageName === item.name}"
                       @click="changeImage(item,index)" @mouseenter="mouseenter(index)" @mouseleave="hover = false">
-                      <img :src="`/themes/clientarea/default/v10/img/${item.icon}.svg`" alt="" class="icon" />
+                      <img :src="`/themes/cart/qrccart/v10/img/${item.icon}.svg`" alt="" class="icon" />
                       <div class="r-info">
                         <p class="name">{{item.name}}</p>
                         <p class="version">{{curImageId === item.id ? version:
@@ -718,7 +718,7 @@
                         <p class="s-tip jump-box">{{lang.mf_tip17}}&nbsp;&nbsp;
                           <a href="security_ssh.htm" target="_blank" class="add-ssh">
                             {{lang.mf_tip18}}
-                            <img src="/themes/clientarea/default/v10/img/jump.svg" alt="" class="icon">
+                            <img src="/themes/cart/qrccart/v10/img/jump.svg" alt="" class="icon">
                           </a>
                         </p>
                       </el-form-item>

@@ -444,12 +444,12 @@ value="{{ \App\Services\Theme\BladeRenderer::text((($CartConfig['password'] ?? n
 </form>
 <!-- select -->
 <link rel="stylesheet"
-href="@themeAsset('assets/js/bootstrap-select/css/bootstrap-select.min.css', '/', 'default', 'cart')">
-<script src="@themeAsset('assets/js/bootstrap-select/js/bootstrap-select.min.js', '/', 'default', 'cart')"></script>
+href="@themeAsset('assets/js/bootstrap-select/css/bootstrap-select.min.css')">
+<script src="@themeAsset('assets/js/bootstrap-select/js/bootstrap-select.min.js')"></script>
 <!-- slider -->
 <link rel="stylesheet"
-href="@themeAsset('assets/js/ion-rangeslider/css/ion.rangeSlider.min.css', '/', 'default', 'cart')">
-<script src="@themeAsset('assets/js/ion-rangeslider/js/ion.rangeSlider.min.js', '/', 'default', 'cart')"></script>
+href="@themeAsset('assets/js/ion-rangeslider/css/ion.rangeSlider.min.css')">
+<script src="@themeAsset('assets/js/ion-rangeslider/js/ion.rangeSlider.min.js')"></script>
 <script>
 // 密码重置
 var pwdRule = {
@@ -531,7 +531,7 @@ $('#password-error-tip').css('display','block');
 },10)
 }
 </script>
-<script src="@themeAsset('assets/js/configureproduct.js', '/', 'default', 'cart')"></script>
+<script src="@themeAsset('assets/legacy-default/js/configureproduct.js')"></script>
 <!-- 滑块禁用区域 -->
 <script>
 $('.configoption_range').each(function(){

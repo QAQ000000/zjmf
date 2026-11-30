@@ -9,7 +9,7 @@
   <title></title>
   <link rel="stylesheet" href="@themeAsset('v10/resource/element.css')">
   <link rel="stylesheet" href="@themeAsset('v10/css/mf_cloud.css')">
-  <script src="@themeAsset('v10/lang/', '/', 'default', 'clientarea'){{ \App\Services\Theme\BladeRenderer::text((($LanguageCheck['display_flag'] ?? null) ?? null)) }}.js"></script>
+  <script src="@themeAsset('v10/lang/'){{ \App\Services\Theme\BladeRenderer::text((($LanguageCheck['display_flag'] ?? null) ?? null)) }}.js"></script>
 
 </head>
 
@@ -104,7 +104,7 @@
                     <div class="image-item" v-for="(item,index) in calcImageList" :key="item.id"
                       :class="{hover: curImage===index, active: imageName === item.name}"
                       @click="changeImage(item,index)" @mouseenter="mouseenter(index)" @mouseleave="hover = false">
-                      <img :src="`@themeAsset('v10/img/', '/', 'default', 'clientarea')${item.icon}.svg`" alt="" class="icon" />
+                      <img :src="`@themeAsset('v10/img/')${item.icon}.svg`" alt="" class="icon" />
                       <div class="r-info">
                         <p class="name">@{{item.name}}</p>
                         <p class="version">@{{curImageId === item.id ? version:
@@ -419,7 +419,7 @@
                     <div class="image-item" v-for="(item,index) in calcImageList" :key="item.id"
                       :class="{hover: curImage===index, active: imageName === item.name}"
                       @click="changeImage(item,index)" @mouseenter="mouseenter(index)" @mouseleave="hover = false">
-                      <img :src="`@themeAsset('v10/img/', '/', 'default', 'clientarea')${item.icon}.svg`" alt="" class="icon" />
+                      <img :src="`@themeAsset('v10/img/')${item.icon}.svg`" alt="" class="icon" />
                       <div class="r-info">
                         <p class="name">@{{item.name}}</p>
                         <p class="version">@{{curImageId === item.id ? version:
@@ -719,7 +719,7 @@
                         <p class="s-tip jump-box">@{{lang.mf_tip17}}&nbsp;&nbsp;
                           <a href="security_ssh.htm" target="_blank" class="add-ssh">
                             @{{lang.mf_tip18}}
-                            <img src="@themeAsset('v10/img/jump.svg', '/', 'default', 'clientarea')" alt="" class="icon">
+                            <img src="@themeAsset('v10/img/jump.svg')" alt="" class="icon">
                           </a>
                         </p>
                       </el-form-item>

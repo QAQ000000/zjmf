@@ -54,7 +54,7 @@
         </ul>
       </div>
 {if $list.stock_control==1 && $list.qty<1}
-          <img src="/themes/cart/province/assets/img/saleout.svg" style="position: absolute;top: 35px;right: 20px;width: 50px;" alt="">
+          <img src="/themes/cart/qrccart/assets/img/saleout.svg" style="position: absolute;top: 35px;right: 20px;width: 50px;" alt="">
           <a class="btn btn-warning" style="cursor: not-allowed;border-radius: 4px!important;">产品已售罄</a>
 {else}
         <a class="btn" style="border-color: {if $Night}#303243{else/}#0060ff{/if};{if $Night}#303243{else/}color: #0060ff{/if}!important;border-radius: 4px!important;" href="/cart?action=configureproduct&pid={$list.id}{if $Get.site}&site={$Get.site}{/if}">{$Lang.buy_now}</a>
@@ -66,7 +66,7 @@
   <div class="col-md-12">
     <div class="no-data">
       <div class="empty">
-        <img src="/themes/clientarea/user/static/images/empty.svg">
+        <img src="/themes/cart/qrccart/assets/img/empty.svg">
         <p>未查询到该区域下的相关产品</p>
       </div>
     </div>

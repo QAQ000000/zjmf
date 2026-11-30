@@ -62,11 +62,56 @@ final class QrccartBladeParityTest extends TestCase
 
             $this->assertStringContainsString($expected, $html, $page);
             if (str_starts_with($page, 'configureproduct-v10-')) {
-                $this->assertStringContainsString('/themes/clientarea/default/v10/lang/chinese.js', $html, $page);
+                $this->assertStringContainsString('/themes/cart/qrccart/v10/lang/CN.js', $html, $page);
                 $this->assertMatchesRegularExpression('/\{\{\s*lang\.[^}]+\}\}/', $html, $page);
             }
             if ($page === 'configureproduct-v10-dcim') {
                 $this->assertStringContainsString(':class="{empty:', $html);
+            }
+        }
+    }
+
+    public function test_product_configuration_uses_servable_theme_assets(): void
+    {
+        $this->selectTheme('qrccart');
+        $data = $this->cartData();
+        $this->bindRequest('configureproduct', $data['Get']);
+        $html = $this->compareTemplate('configureproduct', $data, ['autoinclude' => false]);
+
+        foreach ([
+            'assets/js/bootstrap-select/css/bootstrap-select.min.css',
+            'assets/js/bootstrap-select/js/bootstrap-select.min.js',
+            'assets/js/ion-rangeslider/css/ion.rangeSlider.min.css',
+            'assets/js/ion-rangeslider/js/ion.rangeSlider.min.js',
+            'assets/legacy-default/js/configureproduct.js',
+        ] as $asset) {
+            $path = self::SOURCE.'/'.$asset;
+            $this->assertStringContainsString('="/'.$path.'"', $html);
+            $this->assertFileIsReadable(public_path($path));
+        }
+    }
+
+    public function test_v10_configurators_load_the_local_language_before_the_page_script(): void
+    {
+        $this->selectTheme('qrccart');
+        $data = $this->cartData();
+        $pages = ['cloud' => 'mf_cloud', 'common' => 'common_product', 'dcim' => 'mf_dcim'];
+
+        foreach (['CN', 'HK', 'US'] as $flag) {
+            $data['LanguageCheck']['display_flag'] = $flag;
+            $path = self::SOURCE.'/v10/lang/'.$flag.'.js';
+            $this->assertFileIsReadable(public_path($path));
+
+            foreach ($pages as $type => $script) {
+                $page = 'configureproduct-v10-'.$type;
+                $this->bindRequest($page, $data['Get']);
+                $html = $this->compareTemplate($page, $data, ['autoinclude' => false]);
+                $languageScript = strpos($html, 'src="/'.$path.'"');
+                $pageScript = strpos($html, 'src="/'.self::SOURCE.'/v10/js/'.$script.'.js"');
+
+                $this->assertNotFalse($languageScript, $page);
+                $this->assertNotFalse($pageScript, $page);
+                $this->assertLessThan($pageScript, $languageScript, $page);
             }
         }
     }
@@ -81,6 +126,8 @@ final class QrccartBladeParityTest extends TestCase
         $html = $this->compareTemplate('product', $data, ['autoinclude' => false]);
 
         $this->assertStringContainsString('未查询到该区域下的相关产品', $html);
+        $this->assertStringContainsString('src="/'.self::SOURCE.'/assets/img/empty.svg"', $html);
+        $this->assertFileIsReadable(public_path(self::SOURCE.'/assets/img/empty.svg'));
         $this->assertStringContainsString('href="../themes/cart/qrccart/assets/css/topbar.css"', $html);
         $this->assertStringNotContainsString('action=configureproduct', $html);
     }
@@ -222,7 +269,7 @@ final class QrccartBladeParityTest extends TestCase
         return [
             'Title' => 'Cart & checkout',
             'Lang' => $_LANG,
-            'LanguageCheck' => ['display_flag' => 'chinese'],
+            'LanguageCheck' => ['display_flag' => 'CN'],
             'Get' => ['carttheme' => 'qrccart', 'site' => 'clientarea', 'fid' => 12, 'gid' => 32, 'keywords' => 'cloud'],
             'Night' => false,
             'Setting' => ['company_name' => 'Example & Co', 'web_tos_url' => '/terms'],
