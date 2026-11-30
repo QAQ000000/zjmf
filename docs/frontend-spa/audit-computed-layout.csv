@@ -1,0 +1,313 @@
+kind,page,viewport,selector,x,y,width,height,display,fontSize,lineHeight,fontFamily,padding,margin,borderRadius,background,shadow,blur,position,z
+legacy,cart-configureproduct,390,#page-topbar,0,0,390,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,cart-configureproduct,390,.card,12,137.5,366,69,flex,13px,19.5px,"Arial, sans-serif",0px,0px,10px 10px 0px 0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,cart-configureproduct,390,.card-body,14,139.5,362,65,block,13px,19.5px,"Arial, sans-serif",20px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,390,.main-content,0,0,390,868.25,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,390,.page-content,0,0,390,868.25,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,390,.vertical-menu,0,0,0,0,none,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,cart-configureproduct,390,body,0,0,390,868.25,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+legacy,cart-configureproduct,390,h4.card-title,34,159.5,147.02,18,block,15px,18px,"Arial, sans-serif",0px 0px 0px 14px,0px 0px 7px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,390,table,34,538.25,322,185,table,14px,21px,"Arial, sans-serif",0px,8px 0px 48px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,390,td,34,538.25,202.25,28,table-cell,12px,18px,"Arial, sans-serif",5px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-configureproduct,390,.client-content,0,0,390,1152.81,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 16px 0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-configureproduct,390,.client-sidebar,-250,0,250,1000,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,50
+vue,cart-configureproduct,390,.client-topbar,0,0,390,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 12px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,cart-configureproduct,390,.configuration-summary,16,741.11,358,341.7,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",21px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-configureproduct,390,.ui-card,16,267.03,358,102.7,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",16.8px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-configureproduct,390,body,0,0,390,1152.81,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-configureproduct,390,h1,16,154.03,210,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,992,#page-topbar,0,0,992,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,cart-configureproduct,992,.card,24,137.5,944,69,flex,13px,19.5px,"Arial, sans-serif",0px,0px,10px 10px 0px 0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,cart-configureproduct,992,.card-body,26,139.5,940,65,block,13px,19.5px,"Arial, sans-serif",20px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,992,.main-content,0,0,992,777.19,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,992,.page-content,0,0,992,777.19,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,992,.vertical-menu,0,0,0,0,none,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,cart-configureproduct,992,body,0,0,992,777.19,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+legacy,cart-configureproduct,992,h4.card-title,46,159.5,147.02,18,block,15px,18px,"Arial, sans-serif",0px 0px 0px 14px,0px 0px 7px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,992,table,46,465.19,900,167,table,14px,21px,"Arial, sans-serif",0px,8px 0px 48px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,992,td,46,465.19,565.84,28,table-cell,12px,18px,"Arial, sans-serif",5px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-configureproduct,992,.client-content,250,0,742,1116.17,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 24px 0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-configureproduct,992,.client-sidebar,0,70,250,930,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,30
+vue,cart-configureproduct,992,.client-topbar,0,0,992,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 24px 0px 0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,cart-configureproduct,992,.configuration-summary,274,704.47,694,341.7,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",21px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-configureproduct,992,.ui-card,274,209.03,694,116.7,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",23.8px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-configureproduct,992,body,0,0,992,1116.17,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-configureproduct,992,h1,274,154.03,210,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,1440,#page-topbar,0,0,1440,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,cart-configureproduct,1440,.card,274,137.5,753.33,69,flex,13px,19.5px,"Arial, sans-serif",0px,0px,10px 10px 0px 0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,cart-configureproduct,1440,.card-body,276,139.5,749.33,65,block,13px,19.5px,"Arial, sans-serif",20px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,1440,.main-content,250,0,1190,767.19,block,13px,19.5px,"Arial, sans-serif",0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,1440,.page-content,250,0,1190,767.19,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,1440,.vertical-menu,0,70,230,930,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,cart-configureproduct,1440,body,0,0,1440,767.19,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+legacy,cart-configureproduct,1440,h4.card-title,296,159.5,147.02,18,block,15px,18px,"Arial, sans-serif",0px 0px 0px 14px,0px 0px 7px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,1440,table,1073.33,437.19,320.66,185,table,14px,21px,"Arial, sans-serif",0px,8px 0px 48px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-configureproduct,1440,td,1073.33,437.19,200.91,28,table-cell,12px,18px,"Arial, sans-serif",5px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-configureproduct,1440,.client-content,250,0,1190,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 24px 0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-configureproduct,1440,.client-sidebar,0,70,250,930,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,30
+vue,cart-configureproduct,1440,.client-topbar,0,0,1440,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 24px 0px 0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,cart-configureproduct,1440,.configuration-summary,1150,209.03,266,341.7,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",21px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,sticky,auto
+vue,cart-configureproduct,1440,.ui-card,274,209.03,855,116.7,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",23.8px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-configureproduct,1440,body,0,0,1440,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-configureproduct,1440,h1,274,154.03,210,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-product,390,#page-topbar,0,0,390,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,cart-product,390,.main-content,0,0,390,1899.5,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-product,390,.page-content,0,0,390,1899.5,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-product,390,.vertical-menu,0,0,0,0,none,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,cart-product,390,body,0,0,390,1899.5,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,cart-product,390,.client-content,0,0,390,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 16px 0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-product,390,.client-sidebar,-250,0,250,1000,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,50
+vue,cart-product,390,.client-topbar,0,0,390,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 12px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,cart-product,390,.ui-card,16,209.03,358,92.38,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",18.2px,0px 0px 21px,10px,"rgb(237, 243, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-product,390,body,0,0,390,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-product,390,h1,16,154.03,196,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-product,992,#page-topbar,0,0,992,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,cart-product,992,.main-content,0,0,992,895.5,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-product,992,.page-content,0,0,992,895.5,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-product,992,.vertical-menu,0,0,0,0,none,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,cart-product,992,body,0,0,992,895.5,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,cart-product,992,.client-content,250,0,742,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 24px 0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-product,992,.client-sidebar,0,70,250,930,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,30
+vue,cart-product,992,.client-topbar,0,0,992,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 24px 0px 0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,cart-product,992,.ui-card,274,209.03,694,112,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",28px,0px 0px 21px,10px,"rgb(237, 243, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-product,992,body,0,0,992,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-product,992,h1,274,154.03,196,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-product,1440,#page-topbar,0,0,1440,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,cart-product,1440,.main-content,250,0,1190,895.5,block,13px,19.5px,"Arial, sans-serif",0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-product,1440,.page-content,250,0,1190,895.5,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-product,1440,.vertical-menu,0,70,230,930,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,cart-product,1440,body,0,0,1440,895.5,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,cart-product,1440,.client-content,250,0,1190,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 24px 0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-product,1440,.client-sidebar,0,70,250,930,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,30
+vue,cart-product,1440,.client-topbar,0,0,1440,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 24px 0px 0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,cart-product,1440,.ui-card,274,209.03,1142,112,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",28px,0px 0px 21px,10px,"rgb(237, 243, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-product,1440,body,0,0,1440,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-product,1440,h1,274,154.03,196,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,390,#page-topbar,0,0,390,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,cart-viewcart,390,.card,12,137.5,366,703.16,flex,13px,19.5px,"Arial, sans-serif",0px,0px 0px 15px,10px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,cart-viewcart,390,.card-body,14,139.5,362,59.5,block,13px,19.5px,"Arial, sans-serif",20px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,390,.main-content,0,0,390,1280.05,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,390,.page-content,0,0,390,1280.05,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,390,.vertical-menu,0,0,0,0,none,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,cart-viewcart,390,body,0,0,390,1280.05,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,cart-viewcart,390,.cart-summary,16,627.67,358,472.48,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",21px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-viewcart,390,.client-content,0,0,390,1170.16,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 16px 0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-viewcart,390,.client-sidebar,-250,0,250,1000,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,50
+vue,cart-viewcart,390,.client-topbar,0,0,390,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 12px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,cart-viewcart,390,.ui-card,16,266.03,358,175.8,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",14px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-viewcart,390,body,0,0,390,1170.16,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-viewcart,390,h1,16,154.03,182,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,992,#page-topbar,0,0,992,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,cart-viewcart,992,.card,24,137.5,621.33,663.16,flex,13px,19.5px,"Arial, sans-serif",0px,0px 0px 15px,10px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,cart-viewcart,992,.card-body,26,139.5,617.33,59.5,block,13px,19.5px,"Arial, sans-serif",20px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,992,.main-content,0,0,992,875.66,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,992,.page-content,0,0,992,875.66,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,992,.vertical-menu,0,0,0,0,none,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,cart-viewcart,992,body,0,0,992,875.66,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,cart-viewcart,992,.cart-summary,274,664.84,694,472.48,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",21px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-viewcart,992,.client-content,250,0,742,1207.33,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 24px 0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-viewcart,992,.client-sidebar,0,70,250,930,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,30
+vue,cart-viewcart,992,.client-topbar,0,0,992,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 24px 0px 0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,cart-viewcart,992,.ui-card,274,268.89,694,196.11,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",21px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-viewcart,992,body,0,0,992,1207.33,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-viewcart,992,h1,274,154.03,182,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,1440,#page-topbar,0,0,1440,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,cart-viewcart,1440,.card,274,137.5,753.33,663.16,flex,13px,19.5px,"Arial, sans-serif",0px,0px 0px 15px,10px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,cart-viewcart,1440,.card-body,276,139.5,749.33,59.5,block,13px,19.5px,"Arial, sans-serif",20px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,1440,.main-content,250,0,1190,875.66,block,13px,19.5px,"Arial, sans-serif",0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,1440,.page-content,250,0,1190,875.66,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,cart-viewcart,1440,.vertical-menu,0,70,230,930,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,cart-viewcart,1440,body,0,0,1440,875.66,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,cart-viewcart,1440,.cart-summary,1136,268.89,280,472.48,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",21px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,sticky,auto
+vue,cart-viewcart,1440,.client-content,250,0,1190,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 24px 0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-viewcart,1440,.client-sidebar,0,70,250,930,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,30
+vue,cart-viewcart,1440,.client-topbar,0,0,1440,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 24px 0px 0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,cart-viewcart,1440,.ui-card,274,268.89,841,196.11,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",21px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,cart-viewcart,1440,body,0,0,1440,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,cart-viewcart,1440,h1,274,154.03,182,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,390,#page-topbar,0,0,390,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,clientarea,390,.card,12,199.06,366,249,flex,13px,19.5px,"Arial, sans-serif",0px,0px 0px 22px,10px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,clientarea,390,.card-body,14,201.06,362,245,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,390,.main-content,0,0,390,2444.63,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,390,.page-content,0,0,390,2444.63,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,390,.vertical-menu,0,0,0,0,none,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,clientarea,390,body,0,0,390,2444.63,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+legacy,clientarea,390,h4.card-title,34,492.06,322,18,block,15px,18px,"Arial, sans-serif",0px 0px 0px 14px,0px 0px 7px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,390,table,34,891.25,518.2,218.38,table,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,390,td,34.5,936.63,73.02,43.5,table-cell,12px,18px,"Arial, sans-serif",12px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,clientarea,390,.client-content,0,0,390,1188,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 16px 0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,clientarea,390,.client-sidebar,-250,0,250,1000,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,50
+vue,clientarea,390,.client-topbar,0,0,390,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 12px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,clientarea,390,.ui-card,16,261,167,95,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",16px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,clientarea,390,body,0,0,390,1188,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,clientarea,390,h1,16,132,322,30,flex,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,992,#page-topbar,0,0,992,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,clientarea,992,.card,24,94,944,204,flex,13px,19.5px,"Arial, sans-serif",0px,0px 0px 22px,10px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,clientarea,992,.card-body,26,96,940,200,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,992,.main-content,0,0,992,1359.06,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,992,.page-content,0,0,992,1359.06,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,992,.vertical-menu,0,0,0,0,none,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,clientarea,992,body,0,0,992,1359.06,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+legacy,clientarea,992,h4.card-title,46,342,577.33,18,block,15px,18px,"Arial, sans-serif",0px 0px 0px 14px,0px 0px 7px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,992,table,46,701.69,577.33,218.38,table,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,992,td,46.5,747.06,104.64,43.5,table-cell,12px,18px,"Arial, sans-serif",12px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,clientarea,992,.client-content,250,0,742,1006,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 24px 0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,clientarea,992,.client-sidebar,0,70,250,930,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,30
+vue,clientarea,992,.client-topbar,0,0,992,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 24px 0px 0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,clientarea,992,.ui-card,274,203,335,123,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",24px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,clientarea,992,body,0,0,992,1006,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,clientarea,992,h1,274,132,322,30,flex,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,1440,#page-topbar,0,0,1440,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,clientarea,1440,.card,274,94,1142,145.5,flex,13px,19.5px,"Arial, sans-serif",0px,0px 0px 22px,10px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,clientarea,1440,.card-body,276,96,1138,141.5,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,1440,.main-content,250,0,1190,1261.06,block,13px,19.5px,"Arial, sans-serif",0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,1440,.page-content,250,0,1190,1261.06,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,1440,.vertical-menu,0,70,230,930,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,clientarea,1440,body,0,0,1440,1261.06,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+legacy,clientarea,1440,h4.card-title,296,283.5,709.33,18,block,15px,18px,"Arial, sans-serif",0px 0px 0px 14px,0px 0px 7px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,1440,table,296,643.19,709.33,218.38,table,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,clientarea,1440,td,296.5,688.56,163.98,43.5,table-cell,12px,18px,"Arial, sans-serif",12px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,clientarea,1440,.client-content,250,0,1190,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 24px 0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,clientarea,1440,.client-sidebar,0,70,250,930,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,30
+vue,clientarea,1440,.client-topbar,0,0,1440,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 24px 0px 0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,clientarea,1440,.ui-card,274,203,267.5,123,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",24px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,clientarea,1440,body,0,0,1440,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,clientarea,1440,h1,274,132,322,30,flex,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,login,390,#loginAdv,0,0,0,0,none,14px,21px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,relative,auto
+legacy,login,390,.loginDiv,0,326,390,348,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,blur(5px),static,auto
+legacy,login,390,.main-content,0,0,390,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,login,390,.page-content,0,0,390,1000,flex,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,absolute,auto
+legacy,login,390,body,0,0,390,1000,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,login,390,.auth-card,16,258.75,358,482.5,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",24px 16px,0px,10px,"rgba(255, 255, 255, 0.68)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",blur(5px),static,auto
+vue,login,390,.auth-illustration,0,0,0,0,none,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,login,390,.auth-main,16,98,358,804,grid,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,24px 16px 40px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,login,390,body,0,0,390,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,login,390,h1,34,284.75,322,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,login,992,#loginAdv,0,231,616,438,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,relative,auto
+legacy,login,992,.loginDiv,616,231,376,438,block,13px,19.5px,"Arial, sans-serif",0px,0px,10px,"rgba(0, 0, 0, 0)",none,blur(5px),static,auto
+legacy,login,992,.main-content,0,0,992,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,login,992,.page-content,0,0,992,1000,flex,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,absolute,auto
+legacy,login,992,body,0,0,992,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,login,992,.auth-card,590,255.75,370,504.5,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",32px,0px,10px,"rgba(255, 255, 255, 0.68)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",blur(5px),static,auto
+vue,login,992,.auth-illustration,32,296.53,518,422.94,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,login,992,.auth-main,32,114,928,788,grid,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,40px 32px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,login,992,body,0,0,992,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,login,992,h1,624,289.75,302,36,block,24px,36px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,login,1440,#loginAdv,132,231,800,438,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,relative,auto
+legacy,login,1440,.loginDiv,932,231,376,438,block,13px,19.5px,"Arial, sans-serif",0px,0px,10px,"rgba(0, 0, 0, 0)",none,blur(5px),static,auto
+legacy,login,1440,.main-content,0,0,1440,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,login,1440,.page-content,0,0,1440,1000,flex,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,absolute,auto
+legacy,login,1440,body,0,0,1440,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,login,1440,.auth-card,836.66,255.75,483.33,504.5,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",32px,0px,10px,"rgba(255, 255, 255, 0.68)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",blur(5px),static,auto
+vue,login,1440,.auth-illustration,120,242.78,676.66,530.42,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,login,1440,.auth-main,120,114,1200,788,grid,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,40px 120px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,login,1440,body,0,0,1440,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,login,1440,h1,870.66,289.75,415.33,36,block,24px,36px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,pwreset,390,.login_right,13.66,58.5,362.69,531.5,block,13px,19.5px,"Arial, sans-serif",0px,58.5px 13.6562px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,pwreset,390,.main-content,0,0,390,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,pwreset,390,.page-content,0,0,390,648.5,flex,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,absolute,auto
+legacy,pwreset,390,body,0,0,390,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,pwreset,390,.auth-card,16,163.75,358,672.5,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",24px 16px,0px,10px,"rgba(255, 255, 255, 0.68)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",blur(5px),static,auto
+vue,pwreset,390,.auth-illustration,0,0,0,0,none,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,pwreset,390,.auth-main,16,98,358,804,grid,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,24px 16px 40px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,pwreset,390,body,0,0,390,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,pwreset,390,h1,34,189.75,322,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,pwreset,992,.login_right,254,68,484,566.5,block,13px,19.5px,"Arial, sans-serif",0px,68px 242px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,pwreset,992,.main-content,0,0,992,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,pwreset,992,.page-content,0,0,992,702.5,flex,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,absolute,auto
+legacy,pwreset,992,body,0,0,992,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,pwreset,992,.auth-card,485.02,160.75,474.97,694.5,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",32px,0px,10px,"rgba(255, 255, 255, 0.68)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",blur(5px),static,auto
+vue,pwreset,992,.auth-illustration,32,332.09,413.02,351.81,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,pwreset,992,.auth-main,32,114,928,788,grid,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,40px 32px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,pwreset,992,body,0,0,992,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,pwreset,992,h1,519.02,194.75,406.97,36,block,24px,36px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,pwreset,1440,.login_right,366,68,708,864,block,13px,19.5px,"Arial, sans-serif",0px,68px 354px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,pwreset,1440,.main-content,0,0,1440,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,pwreset,1440,.page-content,0,0,1440,1000,flex,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,absolute,auto
+legacy,pwreset,1440,body,0,0,1440,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,pwreset,1440,.auth-card,699.53,160.75,620.45,694.5,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",32px,0px,10px,"rgba(255, 255, 255, 0.68)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",blur(5px),static,auto
+vue,pwreset,1440,.auth-illustration,120,289.23,539.53,437.53,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,pwreset,1440,.auth-main,120,114,1200,788,grid,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,40px 120px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,pwreset,1440,body,0,0,1440,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,pwreset,1440,h1,733.53,194.75,552.45,36,block,24px,36px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,register,390,.login_right,13.66,58.5,362.69,584.03,block,13px,19.5px,"Arial, sans-serif",0px,58.5px 13.6562px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,register,390,.main-content,0,0,390,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,register,390,.page-content,0,0,390,701.03,flex,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,absolute,auto
+legacy,register,390,body,0,0,390,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,register,390,.auth-card,16,142.75,358,714.5,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",24px 16px,0px,10px,"rgba(255, 255, 255, 0.68)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",blur(5px),static,auto
+vue,register,390,.auth-illustration,0,0,0,0,none,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,register,390,.auth-main,16,98,358,804,grid,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,24px 16px 40px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,register,390,body,0,0,390,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,register,390,h1,34,168.75,322,30,block,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,register,992,.login_right,254,68,484,584.03,block,13px,19.5px,"Arial, sans-serif",0px,68px 242px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,register,992,.main-content,0,0,992,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,register,992,.page-content,0,0,992,720.03,flex,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,absolute,auto
+legacy,register,992,body,0,0,992,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,register,992,.auth-card,485.02,139.75,474.97,736.5,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",32px,0px,10px,"rgba(255, 255, 255, 0.68)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",blur(5px),static,auto
+vue,register,992,.auth-illustration,32,332.09,413.02,351.81,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,register,992,.auth-main,32,114,928,788,grid,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,40px 32px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,register,992,body,0,0,992,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,register,992,h1,519.02,173.75,406.97,36,block,24px,36px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,register,1440,.login_right,366,68,708,864,block,13px,19.5px,"Arial, sans-serif",0px,68px 354px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,register,1440,.main-content,0,0,1440,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,register,1440,.page-content,0,0,1440,1000,flex,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,absolute,auto
+legacy,register,1440,body,0,0,1440,0,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+vue,register,1440,.auth-card,699.53,139.75,620.45,736.5,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",32px,0px,10px,"rgba(255, 255, 255, 0.68)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",blur(5px),static,auto
+vue,register,1440,.auth-illustration,120,289.23,539.53,437.53,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,register,1440,.auth-main,120,114,1200,788,grid,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,40px 120px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,register,1440,body,0,0,1440,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,register,1440,h1,733.53,173.75,552.45,36,block,24px,36px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,390,#page-topbar,0,0,390,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,service,390,.card,12,137.5,366,344.34,flex,13px,19.5px,"Arial, sans-serif",0px,0px 0px 15px,10px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,service,390,.card-body,14,139.5,362,340.34,block,13px,19.5px,"Arial, sans-serif",20px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,390,.main-content,0,0,390,556.84,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,390,.page-content,0,0,390,556.84,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,390,.vertical-menu,0,0,0,0,none,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,service,390,body,0,0,390,556.84,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+legacy,service,390,table,34,252.41,695.48,106.38,table,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,390,td,34,297.78,48,61,table-cell,12px,18px,"Arial, sans-serif",12px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,390,.client-content,0,0,390,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 16px 0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,390,.client-sidebar,-250,0,250,1000,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,50
+vue,service,390,.client-topbar,0,0,390,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 12px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,service,390,.ui-card,16,261,358,352.23,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",16px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,service,390,.ui-table,35,386,683.3,104.23,table,13px,19.5px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,390,body,0,0,390,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,390,h1,16,132,266,30,flex,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,390,table,35,386,683.3,104.23,table,13px,19.5px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,390,td,35,430,58.02,60.23,table-cell,13px,19.5px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",12px 16px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,992,#page-topbar,0,0,992,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,service,992,.card,24,137.5,944,271.34,flex,13px,19.5px,"Arial, sans-serif",0px,0px 0px 15px,10px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,service,992,.card-body,26,139.5,940,267.34,block,13px,19.5px,"Arial, sans-serif",20px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,992,.main-content,0,0,992,483.84,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,992,.page-content,0,0,992,483.84,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,992,.vertical-menu,0,0,0,0,none,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,service,992,body,0,0,992,483.84,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+legacy,service,992,table,46,237.41,900,106.38,table,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,992,td,46,282.78,50,61,table-cell,12px,18px,"Arial, sans-serif",12px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,992,.client-content,250,0,742,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 24px 0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,992,.client-sidebar,0,70,250,930,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,30
+vue,service,992,.client-topbar,0,0,992,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 24px 0px 0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,service,992,.ui-card,274,203,694,368.23,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",24px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,service,992,.ui-table,301,336,683.3,104.23,table,13px,19.5px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,992,body,0,0,992,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,992,h1,274,132,266,30,flex,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,992,table,301,336,683.3,104.23,table,13px,19.5px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,992,td,301,380,58.02,60.23,table-cell,13px,19.5px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",12px 16px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,1440,#page-topbar,0,0,1440,70,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,1002
+legacy,service,1440,.card,274,137.5,1142,236.34,flex,13px,19.5px,"Arial, sans-serif",0px,0px 0px 15px,10px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,relative,auto
+legacy,service,1440,.card-body,276,139.5,1138,232.34,block,13px,19.5px,"Arial, sans-serif",20px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,1440,.main-content,250,0,1190,448.84,block,13px,19.5px,"Arial, sans-serif",0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,1440,.page-content,250,0,1190,448.84,block,13px,19.5px,"Arial, sans-serif",94px 12px 60px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,1440,.vertical-menu,0,70,230,930,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(255, 255, 255)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,999
+legacy,service,1440,body,0,0,1440,448.84,block,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgb(248, 248, 251)",none,none,static,auto
+legacy,service,1440,table,296,202.41,1098,106.38,table,13px,19.5px,"Arial, sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+legacy,service,1440,td,296,247.78,50,61,table-cell,12px,18px,"Arial, sans-serif",12px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,1440,.client-content,250,0,1190,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",94px 24px 0px,0px 0px 0px 250px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,1440,.client-sidebar,0,70,250,930,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px",none,fixed,30
+vue,service,1440,.client-topbar,0,0,1440,70,flex,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px 24px 0px 0px,0px,0px,"rgba(248, 248, 251, 0.5)",none,blur(5px),fixed,40
+vue,service,1440,.ui-card,274,203,1142,324.23,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",24px,0px,10px,"rgba(0, 0, 0, 0)","rgba(55, 99, 170, 0.1) 8px 8px 20px 0px, rgb(255, 255, 255) -8px -8px 20px 0px",none,static,auto
+vue,service,1440,.ui-table,301,292,1088,104.23,table,13px,19.5px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,1440,body,0,0,1440,1000,block,14px,21px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,1440,h1,274,132,266,30,flex,20px,30px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,1440,table,301,292,1088,104.23,table,13px,19.5px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",0px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto
+vue,service,1440,td,301,336,92.38,60.23,table-cell,13px,19.5px,"Arial, ""PingFang SC"", ""Microsoft YaHei"", sans-serif",12px 16px,0px,0px,"rgba(0, 0, 0, 0)",none,none,static,auto

@@ -1,0 +1,67 @@
+{
+  "baseline": "04a0b58",
+  "method": "Android phone user-agent emulation, viewport 390x1000, isMobile and hasTouch enabled; local legacy fragment server and isolated Vue API fixtures; no real purchase",
+  "rows": [
+    {
+      "kind": "legacy",
+      "page": "cart-configureproduct",
+      "ua": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
+      "innerWidth": 390,
+      "screenWidth": 390,
+      "fixedBottom": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "class": "mobile-bottom-total",
+          "width": 390,
+          "height": 64,
+          "z": "99999",
+          "text": "总价：¥25\n 加入购物车"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "class": "total",
+          "width": 84.046875,
+          "height": 64,
+          "z": "auto",
+          "text": "总价：¥25"
+        }
+      ]
+    },
+    {
+      "kind": "vue",
+      "page": "cart-configureproduct",
+      "ua": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
+      "innerWidth": 390,
+      "screenWidth": 390,
+      "fixedBottom": []
+    },
+    {
+      "kind": "legacy",
+      "page": "cart-viewcart",
+      "ua": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
+      "innerWidth": 390,
+      "screenWidth": 390,
+      "fixedBottom": [
+        {
+          "tag": "DIV",
+          "id": "",
+          "class": "mobile-bottom-total",
+          "width": 390,
+          "height": 79.53125,
+          "z": "99999",
+          "text": "总计:\n共1件¥24.00\n\n\n\n\n\n同意服务条款\n\n\n\n\n\n立刻结账"
+        }
+      ]
+    },
+    {
+      "kind": "vue",
+      "page": "cart-viewcart",
+      "ua": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
+      "innerWidth": 390,
+      "screenWidth": 390,
+      "fixedBottom": []
+    }
+  ]
+}

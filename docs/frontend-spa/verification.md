@@ -2,6 +2,8 @@
 
 2026-12-01。实施基线为本地 `master` 的 `0e46ba4`，方案提交为 `cf58d69`。本轮按用户确认，仅使用当前仓库已有业务能力，不补造缺失的 V10 专用接口。源码版本由静态包 `public/client/release.json` 的 `revision` 字段精确记录。
 
+**验收口径补充：本文记录功能、权限、构建和基本浏览器运行验证，没有证明旧版视觉/交互等价。** 后续 [五维还原审计](audit-summary.md) 已确认布局、排版、操作步骤和浮层有明显差异；原有测试计数仍有效，UI还原状态应以新审计为准。
+
 ## 交付范围
 
 一个 Vue 3 + TypeScript + Vite 应用、一个 Router、一份 Pinia 登录与购物车状态；统一 `/client/` 入口，同源 `/v1/client/*` 使用 JWT Bearer。浅色语义 Token 保留 QRuser / qrccart 的 6px / 10px 圆角、柔和拟态阴影、5px 玻璃模糊、70px 顶栏与 250px 侧栏，未编写深色皮肤。
