@@ -1,0 +1,1 @@
+import{B as e,G as t,I as n,L as r,at as i,st as a}from"./index-B4X_LJ6Y.js";var o=[`role`],s=e({__name:`FormFeedback`,props:{message:{default:``},tone:{default:`error`}},setup(e){return(s,c)=>e.message?(t(),r(`p`,{key:0,class:i([`ui-feedback`,`ui-feedback-${e.tone}`]),role:e.tone===`error`?`alert`:`status`},a(e.message),11,o)):n(``,!0)}});export{s as t};

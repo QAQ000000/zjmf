@@ -34,6 +34,8 @@ PHP 使用 www 用户，临时 PHPRC 关闭 CLI OPcache/JIT，`memory_limit=512M
 | Playwright | **111 项桌面/移动检查通过**；1440×1000 与 390×844；47 个模块页面状态；无 JS 异常及整页横向溢出 |
 | 路由清单 | **1,916 条**：原有 1,664 + 客户端 API 251 + SPA history 入口 1 |
 | 原路由逐项对照 | 原有 1,664 条的 HTTP 方法、控制器动作、中间件 **0 差异** |
+| 静态发布后入口复核 | `ClientSpaRouteBoundaryTest` 再跑 **3 项通过、6,003 条断言**；history 路由返回实际入口，缺失资产仍 404 |
+| 静态文件完整性 | **116 个构建文件**在 dist 与 public/client 的 SHA-256 全部一致；另附 release.json，共 **117 个文件**均对 www 可读 |
 | Git 范围 | 未提交原有 chmod 差异、主题杂项、环境配置、插件 SDK、node_modules、临时日志或截图；未推送远端 |
 
 浏览器使用真实构建及仓库图片，API 为隔离夹具；真实 Laravel 接口由 Feature 测试验证，两者证据不能混同。浏览器闭环包括游客选购→登录保留购物车→显式选中位置结算→隔离支付文档→余额完成，以及云主机快照恢复、规则读取、ISO 挂载与 NAT 表单提交。恢复与删除均要求用户确认。
@@ -62,3 +64,5 @@ PHP 使用 www 用户，临时 PHPRC 关闭 CLI OPcache/JIT，`memory_limit=512M
 原根级 SSR/Blade/TPL 入口仍在，不自动切流或删除旧主题资产。未知 server 插件的脚本型自定义页面只提供净化后的隔离只读预览；仓库明确存在的 DcimCloud 五个面板已独立改为 JSON/Vue。旧上游未部署同一 JSON 适配时明确返回不可用。未交付的 V10 专用实现、收费 ProductDivert 插件、Developer 页面不伪造功能。
 
 部署、静态包备份和回退方法见 [部署说明](deployment.md)。`storage/`、`bootstrap/cache/` 和 PHPUnit 缓存保持 `www:www` 可写；新源码及静态资产对 www 可读。
+
+源码提交为 `6d16d81`（完整 revision `6d16d81c11e5823098c4330b4014aecc42ef5463`），静态包 `release.json` 绑定同一版本。静态产物与本记录的发布核对结果单独提交，未推送远端。
