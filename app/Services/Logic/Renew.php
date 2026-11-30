@@ -683,7 +683,6 @@ class Renew
 	 * @param $id 账单子项ID
 	 * @throws \think\Exception
 	 * @throws \think\db\exception\DataNotFoundException
-	 * @throws \think\db\exception\DbException
 	 * @throws \think\db\exception\ModelNotFoundException
 	 * @throws \think\exception\DbException
 	 * @throws \think\exception\PDOException

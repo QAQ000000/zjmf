@@ -4,7 +4,6 @@ namespace gateways\epay_qqpay;
 
 use app\admin\lib\Plugin;
 use gateways\epay_qqpay\lib\EpayCore;
-use think\Db;
 
 class EpayQqpayPlugin extends Plugin
 {

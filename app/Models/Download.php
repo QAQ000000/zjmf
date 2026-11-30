@@ -2,21 +2,28 @@
 
 namespace App\Models;
 
-class Download extends \think\Model
+use Illuminate\Database\Eloquent\Model;
+
+class Download extends Model
 {
-    protected $table = 'downloads';
-	protected $autoWriteTimestamp = false;
+	protected $table = 'downloads';
+	public $timestamps = false;
+	protected $guarded = ['id'];
+
 	public static function getCatesDownloadHome($cate_id)
 	{
-		$data = \App\Support\ThinkDbBridge::name("downloads")->field("id,category,type,title,description,downloads")->where("category", $cate_id)->where("hidden", 0)->select()->toArray();
-		return $data ?: [];
+		return static::query()->where("category", $cate_id)->where("hidden", 0)
+			->get(["id", "category", "type", "title", "description", "downloads"])->toArray();
 	}
 	public static function getAllowDownListHome($cate_id = 0, $uid = 0)
 	{
 		if (empty($cate_id)) {
 			return [];
 		}
-		$downloads = \App\Support\ThinkDbBridge::name("downloads")->field("id,category,type,title,description,downloads,location,locationname,clientsonly,update_time,create_time")->where("hidden", 0)->where("category", $cate_id)->order("create_time DESC")->select()->toArray();
+		$downloads = static::query()->where("hidden", 0)->where("category", $cate_id)
+			->orderByDesc("create_time")
+			->get(["id", "category", "type", "title", "description", "downloads", "location", "locationname", "clientsonly", "update_time", "create_time"])
+			->toArray();
 		foreach ($downloads as $key => $val) {
 			if (VIEW_TEMPLATE_RETURN_ARRAY === true) {
 				$downloads[$key]["down_link"] = "downloads?action=download&id=" . $val["id"] . "&cate_id=" . $cate_id;
@@ -33,11 +40,10 @@ class Download extends \think\Model
 	}
 	public static function getHotDownlistHome($uid)
 	{
-		$downloads = \App\Support\ThinkDbBridge::name("downloads")->field("id,category,type,title,description,downloads")->where("hidden", 0)->order("downloads DESC")->order("sort ASC")->limit(5)->where(function ($query) use($uid) {
-			if (empty($uid)) {
-				$query->where("clientsonly", 0);
-			}
-		})->select()->toArray();
+		$downloads = static::query()->where("hidden", 0)
+			->when(empty($uid), fn ($query) => $query->where("clientsonly", 0))
+			->orderByDesc("downloads")->orderBy("sort")->limit(5)
+			->get(["id", "category", "type", "title", "description", "downloads"])->toArray();
 		foreach ($downloads as $key => $val) {
 			$downloads[$key]["down_link"] = "download/product_file?id=" . $val["id"];
 		}
@@ -45,8 +51,8 @@ class Download extends \think\Model
 	}
 	public static function getAllDownlistHome($uid)
 	{
-		$downloads = \App\Support\ThinkDbBridge::name("downloads")->field("id,category,type,title,description,downloads")->order("downloads DESC")->order("id DESC")->where(function ($query) use($uid) {
-		})->select()->toArray();
+		$downloads = static::query()->orderByDesc("downloads")->orderByDesc("id")
+			->get(["id", "category", "type", "title", "description", "downloads"])->toArray();
 		foreach ($downloads as $key => $val) {
 			$downloads[$key]["down_link"] = "download/product_file?id=" . $val["id"];
 		}
@@ -54,22 +60,20 @@ class Download extends \think\Model
 	}
 	public static function getAssociatedfiles($pid)
 	{
-		$data = \App\Support\ThinkDbBridge::name("downloads")->alias("d")->field("d.id,d.title")->leftJoin("product_downloads pl", "pl.download_id=d.id")->where("pl.product_id", $pid)->select()->toArray();
-		return $data ?: [];
+		return static::query()->from("downloads as d")
+			->leftJoin("product_downloads as pl", "pl.download_id", "=", "d.id")
+			->where("pl.product_id", $pid)->get(["d.id", "d.title"])->toArray();
 	}
 	public static function seachFileHome($search = "", $uid = 0)
 	{
 		$search = (string) $search;
-		$downloads = \App\Support\ThinkDbBridge::name("downloads")->field("id,type,title,description,downloads")->where(function ($query) use($search) {
-			$query->where("title", "like", "%{$search}%")->whereOr("description", "like", "%{$search}%");
-		})->where(function ($query) use($uid) {
-			if (empty($uid)) {
-				$query->where("clientsonly", 0);
-			}
-		})->select()->toArray();
+		$downloads = static::query()->where(function ($query) use ($search) {
+			$query->where("title", "like", "%{$search}%")->orWhere("description", "like", "%{$search}%");
+		})->when(empty($uid), fn ($query) => $query->where("clientsonly", 0))
+			->get(["id", "type", "title", "description", "downloads"])->toArray();
 		foreach ($downloads as $key => $val) {
 			$downloads[$key]["down_link"] = "download/product_file?id=" . $val["id"];
 		}
-		return $downloads ?: [];
+		return $downloads;
 	}
 }

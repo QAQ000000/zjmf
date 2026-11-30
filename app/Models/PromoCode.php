@@ -2,24 +2,32 @@
 
 namespace App\Models;
 
-class PromoCode extends \think\Model
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+class PromoCode extends Model
 {
     protected $table = 'promo_code';
+    protected $guarded = ['id'];
+    public $timestamps = false;
+
 	/**
 	 * 获取优惠码
 	 */
 	public function getPromoCodeList()
 	{
-		$type = input("get.type");
-		$db = db("promo_code")->field("id,code,type,recurring,max_times,used,start_time,expiration_time");
+		$type = request()->query("type");
+		$query = $this->newQuery()->toBase();
 		$now = time();
-		if ($type == "all") {
-		} elseif ($type == "expired") {
-			$db = $db->where("(expiration_time>0 AND expiration_time<{$now}) OR (max_times>0 && used>=max_times)");
-		} else {
-			$db = $db->where("(expiration_time=0 OR expiration_time>{$now}) AND (max_times=0 || used<max_times)");
+		if ($type == "expired") {
+			$query->where(fn ($query) => $query->where("expiration_time", ">", 0)->where("expiration_time", "<", $now))
+				->orWhere(fn ($query) => $query->where("max_times", ">", 0)->whereColumn("used", ">=", "max_times"));
+		} elseif ($type != "all") {
+			$query->where(fn ($query) => $query->where("expiration_time", 0)->orWhere("expiration_time", ">", $now))
+				->where(fn ($query) => $query->where("max_times", 0)->orWhereColumn("used", "<", "max_times"));
 		}
-		$data = $db->select()->toArray();
+		$data = $query->get(["id", "code", "type", "recurring", "max_times", "used", "start_time", "expiration_time"])
+			->map(static fn ($row) => (array) $row)->all();
 		foreach ($data as $k => $v) {
 			$data[$k]["start_time"] = $v["start_time"] == 0 ? "-" : date("Y-m-d H:i:s", $v["start_time"]);
 			$data[$k]["expiration_time"] = $v["expiration_time"] == 0 ? "-" : date("Y-m-d H:i:s", $v["expiration_time"]);
@@ -30,7 +38,7 @@ class PromoCode extends \think\Model
 	{
 		$price = [];
 		if ($promocode) {
-			$promo = $this->field("")->where("code", $promocode)->find();
+			$promo = (array) $this->newQuery()->toBase()->where("code", $promocode)->first();
 			if (!$promo) {
 				return $price;
 			}
@@ -43,14 +51,14 @@ class PromoCode extends \think\Model
 			if ($promo["one_time"] > 0 && $promo["used"] == 1) {
 				return $price;
 			}
-			$user_use_count = \App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->where("promo_code", $promo["code"])->count();
+			$user_use_count = DB::table("orders")->where("uid", $uid)->where("promo_code", $promo["code"])->count();
 			if ($promo["once_per_client"] > 0 && $user_use_count > 1) {
 				return $price;
 			}
 			if ($promo["max_times"] > 0 && $promo["used"] >= $promo["max_times"]) {
 				return $price;
 			}
-			$use_order_count = \App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->count();
+			$use_order_count = DB::table("orders")->where("uid", $uid)->count();
 			if ($promo["only_new_client"] > 0 && $use_order_count > 0) {
 				return $price;
 			}

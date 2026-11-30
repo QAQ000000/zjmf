@@ -2,22 +2,29 @@
 
 namespace App\Models;
 
-class Customfield extends \think\Model
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+class Customfield extends Model
 {
     protected $table = 'customfields';
+    protected $guarded = ['id'];
+    public $timestamps = false;
+
 	public function deleteCustomfields($relid, $type = "product")
 	{
-		$fields = $this->field("id")->where("relid", $relid)->where("type", $type)->select()->toArray();
-		if (!empty($fields)) {
-			$where_in = array_column($fields, "id");
-			$this->whereIn("id", $where_in)->delete();
-			\App\Support\ThinkDbBridge::name("customfieldsvalues")->whereIn("fieldid", $where_in)->delete();
+		$ids = $this->newQuery()->toBase()->where("relid", $relid)->where("type", $type)->pluck("id")->all();
+		if ($ids !== []) {
+			$this->newQuery()->whereIn("id", $ids)->delete();
+			DB::table("customfieldsvalues")->whereIn("fieldid", $ids)->delete();
 		}
 		return true;
 	}
 	public function getCustomfields($relid, $type = "product", $field = "*")
 	{
-		return $this->field($field)->where("relid", $relid)->where("type", $type)->order("sortorder", "asc")->select()->toArray();
+		$columns = is_string($field) ? preg_split('/\s*,\s*/', trim($field) ?: "*") : (is_array($field) ? $field : ["*"]);
+		return $this->newQuery()->toBase()->where("relid", $relid)->where("type", $type)->orderBy("sortorder")
+			->get($columns)->map(static fn ($row) => (array) $row)->all();
 	}
 	/**
 	 * 获取自定义字段的值和自定义字段
@@ -30,14 +37,17 @@ class Customfield extends \think\Model
 	 */
 	public function getCustomValue($relid, $value_relid, $type = "ticket", $user_type = "admin")
 	{
-		if (empty($value_relid)) {
-			$value_relid = "\"\"";
-		}
-		$data = \App\Support\ThinkDbBridge::name("customfields")->field("a.id,a.fieldname,a.fieldtype,a.description,a.fieldoptions,a.required,a.regexpr,b.value,b.id vid")->alias("a")->leftJoin("customfieldsvalues b", "a.id=b.fieldid AND b.relid=" . $value_relid)->where("a.relid", $relid)->where("a.type", $type);
+		$query = DB::table("customfields as a")
+			->leftJoin("customfieldsvalues as b", function ($join) use ($value_relid) {
+				$join->on("a.id", "=", "b.fieldid")->where("b.relid", $value_relid ?: "");
+			})
+			->where("a.relid", $relid)->where("a.type", $type);
 		if ($user_type != "admin") {
-			$data = $data->where("adminonly", "<>", 0);
+			$query->where("a.adminonly", "<>", 0);
 		}
-		$data = $data->order("a.sortorder", "asc")->select()->toArray();
+		$data = $query->orderBy("a.sortorder")->get([
+			"a.id", "a.fieldname", "a.fieldtype", "a.description", "a.fieldoptions", "a.required", "a.regexpr", "b.value", "b.id as vid",
+		])->map(static fn ($row) => (array) $row)->all();
 		foreach ($data as $k => $v) {
 			$data[$k]["value"] = $v["value"] ?: "";
 			$data[$k]["vid"] = $v["vid"] ?: 0;
@@ -55,8 +65,12 @@ class Customfield extends \think\Model
 	 */
 	public function getCustomFieldValue($relid, $type = "client", $admin = 0)
 	{
-		$customs = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname,fieldtype,description,fieldoptions,regexpr,required,sortorder")->where("type", $type)->where("adminonly", $admin)->select()->toArray();
-		$client_customs = \App\Support\ThinkDbBridge::name("customfields")->alias("a")->field("a.id,b.value")->leftJoin("customfieldsvalues b", "a.id = b.fieldid")->where("a.type", $type)->where("a.adminonly", $admin)->where("b.relid", $relid)->select()->toArray();
+		$customs = $this->newQuery()->toBase()->where("type", $type)->where("adminonly", $admin)
+			->get(["id", "fieldname", "fieldtype", "description", "fieldoptions", "regexpr", "required", "sortorder"])
+			->map(static fn ($row) => (array) $row)->all();
+		$client_customs = DB::table("customfields as a")->leftJoin("customfieldsvalues as b", "a.id", "=", "b.fieldid")
+			->where("a.type", $type)->where("a.adminonly", $admin)->where("b.relid", $relid)
+			->get(["a.id", "b.value"])->map(static fn ($row) => (array) $row)->all();
 		$client_customs_value = [];
 		foreach ($customs as $key => $custom) {
 			if (!empty($client_customs[0])) {
@@ -100,9 +114,9 @@ class Customfield extends \think\Model
 						}
 					}
 					if ($v["vid"] > 0) {
-						\App\Support\ThinkDbBridge::name("customfieldsvalues")->where("id", $v["vid"])->update(["value" => $update[$v["id"]], "update_time" => $time]);
+						DB::table("customfieldsvalues")->where("id", $v["vid"])->update(["value" => $update[$v["id"]], "update_time" => $time]);
 					} else {
-						\App\Support\ThinkDbBridge::name("customfieldsvalues")->insert(["fieldid" => $v["id"], "relid" => $value_relid, "value" => $update[$v["id"]], "create_time" => $time, "update_time" => 0]);
+						DB::table("customfieldsvalues")->insert(["fieldid" => $v["id"], "relid" => $value_relid, "value" => $update[$v["id"]], "create_time" => $time, "update_time" => 0]);
 					}
 				}
 			}
@@ -121,7 +135,7 @@ class Customfield extends \think\Model
 	public function deleteCustomValue($relid, $value_relid, $type = "ticket")
 	{
 		$data = $this->getCustomValue($relid, $value_relid, $type);
-		return \App\Support\ThinkDbBridge::name("customfieldsvalues")->whereIn("id", array_column($data, "vid"))->delete();
+		return DB::table("customfieldsvalues")->whereIn("id", array_column($data, "vid"))->delete();
 	}
 	/**
 	 * 验证自定义字段

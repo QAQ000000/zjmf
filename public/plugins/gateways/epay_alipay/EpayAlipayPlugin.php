@@ -4,7 +4,6 @@ namespace gateways\epay_alipay;
 
 use app\admin\lib\Plugin;
 use gateways\epay_alipay\lib\EpayCore;
-use think\Db;
 
 class EpayAlipayPlugin extends Plugin
 {

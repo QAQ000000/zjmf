@@ -5,22 +5,40 @@ namespace App\Models;
 use App\Services\Logic\Product as ProductLogic;
 use App\Services\Logic\UpstreamProductConfiguration;
 use App\Services\Logic\UpstreamProductPricing;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
 
-class Product extends \think\Model
+class Product extends Model
 {
+    public $timestamps = false;
+
     protected $table = 'products';
+    protected $guarded = ['id'];
 	protected $linkAge = "upstream";
 	public function getConfigOptionsPrice($pid = 0, $currency = 1, $price_type = [])
 	{
-		$data = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->field("b.*")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $pid)->group("b.id")->order("b.order", "asc")->select()->toArray();
+		$data = DB::table("product_config_links as a")
+			->leftJoin("product_config_options as b", "a.gid", "=", "b.gid")
+			->where("a.pid", $pid)
+			->groupBy("b.id")
+			->orderBy("b.order")
+			->get(["b.*"])->map(static fn ($row) => (array) $row)->all();
 		if (!empty($data)) {
 			$config_id = array_column($data, "id");
-			$query = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->whereIn("a.config_id", $config_id)->order("a.sort_order", "asc");
+			$query = DB::table("product_config_options_sub as a")
+				->select("a.*")
+				->whereIn("a.config_id", $config_id)
+				->orderBy("a.sort_order");
 			if (!empty($price_type)) {
-				$query->field("a.*,b." . implode(",b.", $price_type))
-					->leftJoin("pricing b", "b.type=\"configoptions\" and a.id=b.relid and b.currency=" . $currency);
+				$query->addSelect(array_map(static fn ($column) => "b." . $column, $price_type))
+					->leftJoin("pricing as b", static function (JoinClause $join) use ($currency): void {
+						$join->on("a.id", "=", "b.relid")
+							->where("b.type", "configoptions")
+							->where("b.currency", $currency);
+					});
 			}
-			$sub = $query->select()->toArray();
+			$sub = $query->get()->map(static fn ($row) => (array) $row)->all();
 			foreach ($data as $k => $v) {
 				foreach ($sub as $kk => $vv) {
 					if ($v["id"] == $vv["config_id"]) {
@@ -35,9 +53,9 @@ class Product extends \think\Model
 	}
 	public function getProductCycle($pid, $currency_id, $hid = "", $billingcycle = "", $amount = "", $uid = "", $billingcycle1 = "", $amounts1 = 0, $flag = "", $upgrade = 0)
 	{
-		$product_info = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
-		$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->find();
-		$pay_type = json_decode($product_info["pay_type"], true);
+		$product_info = (array) DB::table("products")->where("id", $pid)->first();
+		$pricing = (array) DB::table("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->first();
+		$pay_type = json_decode($product_info["pay_type"] ?? "", true);
 		$cycle = config("billing_cycle");
 		$price_type = config("price_type");
 		$cycle_filter = [];
@@ -183,9 +201,9 @@ class Product extends \think\Model
 	}
 	public function checkProductPrice($pid, $billingcycle, $currency_id)
 	{
-		$product_info = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
-		$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->find();
-		$pay_type = json_decode($product_info["pay_type"], true);
+		$product_info = (array) DB::table("products")->where("id", $pid)->first();
+		$pricing = (array) DB::table("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->first();
+		$pay_type = json_decode($product_info["pay_type"] ?? "", true);
 		if ($billingcycle == "free" && $pay_type["pay_type"] == "free") {
 			return true;
 		}
@@ -202,7 +220,7 @@ class Product extends \think\Model
 	}
 	public function syncProductInfo($id, $api_type, $zjmf_finance_api_id, $upstream_pid, $change_to_percent = false, $change_pid = false, $cron = false, $rate = 1, $force = false)
 	{
-		$product = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->find();
+		$product = (array) DB::table("products")->where("id", $id)->first();
 		if (empty($product)) {
 			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
@@ -215,7 +233,7 @@ class Product extends \think\Model
 		if (empty($zjmf_finance_api_id) || empty($upstream_pid)) {
 			return ["status" => 400, "msg" => lang("缺少接口ID或上游产品ID")];
 		}
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $zjmf_finance_api_id)->find();
+		$api = (array) DB::table("zjmf_finance_api")->where("id", $zjmf_finance_api_id)->first();
 		if (empty($api)) {
 			return ["status" => 400, "msg" => lang("接口不存在")];
 		}
@@ -225,7 +243,7 @@ class Product extends \think\Model
 		}
 		if (empty($rate)) {
 			$list = getZjmfUpstreamProducts($zjmf_finance_api_id);
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("code");
+			$currency = DB::table("currencies")->where("default", 1)->value("code");
 			$upstream_currency = $list["currency"];
 			if ($upstream_currency) {
 				$arr = getRate("json");
@@ -293,14 +311,14 @@ class Product extends \think\Model
 			}
 		}
 		$price_type = config("price_type");
-		\App\Support\ThinkDbBridge::startTrans();
+		DB::beginTransaction();
 		try {
 			if (!empty($basedata) && (!$cron || $force)) {
-				\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update($basedata);
+				DB::table("products")->where("id", $id)->update($basedata);
 			}
 			if (!empty($upstream_product) && $product["upstream_version"] < $upstream_product["location_version"] || $change_to_percent || $change_pid || $force) {
-				$currencies = \App\Support\ThinkDbBridge::name("currencies")->field("id,code")->where("default", 1)->select()->toArray();
-				\App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $id)->delete();
+				$currencies = DB::table("currencies")->select("id", "code")->where("default", 1)->get()->map(static fn ($row) => (array) $row)->all();
+				DB::table("pricing")->where("type", "product")->where("relid", $id)->delete();
 				$flag = $upstream_data["flag"];
 				$product_pricings = $upstream_data["product_pricings"];
 				if (!empty($product_pricings[0])) {
@@ -317,7 +335,7 @@ class Product extends \think\Model
 										$product_pricing[$v[1]] = $product_pricing[$v[1]] * $upstream_product["upstream_price_value"] / 100;
 									}
 								}
-								\App\Support\ThinkDbBridge::name("pricing")->insert($product_pricing);
+								DB::table("pricing")->insert($product_pricing);
 							} else {
 								unset($product_pricing["id"]);
 								unset($product_pricing["code"]);
@@ -338,13 +356,13 @@ class Product extends \think\Model
 										$product_pricing[$v[1]] = $product_pricing[$v[1]] * $rate;
 									}
 								}
-								\App\Support\ThinkDbBridge::name("pricing")->insert($product_pricing);
+								DB::table("pricing")->insert($product_pricing);
 							}
 						}
 					}
 				}
-				$local_customfields = \App\Support\ThinkDbBridge::name("customfields")->field("id,upstream_id")->where("type", "product")->where("relid", $id)->select()->toArray();
-				\App\Support\ThinkDbBridge::name("customfields")->where("type", "product")->where("relid", $id)->delete();
+				$local_customfields = DB::table("customfields")->select("id", "upstream_id")->where("type", "product")->where("relid", $id)->get()->map(static fn ($row) => (array) $row)->all();
+				DB::table("customfields")->where("type", "product")->where("relid", $id)->delete();
 				$customfields = $upstream_data["customfields"];
 				if (!empty($customfields[0])) {
 					foreach ($customfields as $customfield) {
@@ -355,30 +373,30 @@ class Product extends \think\Model
 						$customfield["update_time"] = 0;
 						$customfield["upstream_id"] = $customfield["id"];
 						unset($customfield["id"]);
-						$new_customid = \App\Support\ThinkDbBridge::name("customfields")->insertGetId($customfield);
+						$new_customid = DB::table("customfields")->insertGetId($customfield);
 						foreach ($local_customfields as $local_customfield) {
 							if ($customfield["upstream_id"] == $local_customfield["upstream_id"]) {
-								\App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $local_customfield["id"])->update(["fieldid" => $new_customid]);
+								DB::table("customfieldsvalues")->where("fieldid", $local_customfield["id"])->update(["fieldid" => $new_customid]);
 							}
 						}
 					}
 				}
-				$hostids = \App\Support\ThinkDbBridge::name("host")->where("productid", $id)->column("id");
-				$host_links = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("a.id,a.relid,a.configid,a.optionid,a.qty,b.upstream_id as upstream_oid,c.upstream_id as upstream_subid")->leftJoin("product_config_options b", "a.configid = b.id")->leftJoin("product_config_options_sub c", "a.optionid = c.id")->whereIn("a.relid", $hostids)->select()->toArray();
-				$links = \App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->select()->toArray();
+				$hostids = DB::table("host")->where("productid", $id)->pluck("id")->all();
+				$host_links = $this->hostConfigurationLinks($hostids);
+				$links = DB::table("product_config_links")->where("pid", $id)->get()->map(static fn ($row) => (array) $row)->all();
 				$gids = array_column($links, "gid");
-				\App\Support\ThinkDbBridge::name("product_config_groups")->whereIn("id", $gids)->delete();
-				\App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->delete();
-				$config_options = \App\Support\ThinkDbBridge::name("product_config_options")->whereIn("gid", $gids)->select()->toArray();
+				DB::table("product_config_groups")->whereIn("id", $gids)->delete();
+				DB::table("product_config_links")->where("pid", $id)->delete();
+				$config_options = DB::table("product_config_options")->whereIn("gid", $gids)->get()->map(static fn ($row) => (array) $row)->all();
 				$oids = array_column($config_options, "id");
-				$sub_options = \App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("config_id", $oids)->select()->toArray();
+				$sub_options = DB::table("product_config_options_sub")->whereIn("config_id", $oids)->get()->map(static fn ($row) => (array) $row)->all();
 				$sub_ids = array_column($sub_options, "id");
-				\App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->whereIn("relid", $sub_ids)->delete();
-				\App\Support\ThinkDbBridge::name("product_config_options")->whereIn("id", $oids)->delete();
-				\App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("id", $sub_ids)->delete();
-				$advanced_link_ids = \App\Support\ThinkDbBridge::name("product_config_options_links")->whereIn("config_id", $oids)->where("type", "condition")->where("upstream_id", ">", 0)->column("id");
-				\App\Support\ThinkDbBridge::name("product_config_options_links")->where("type", "result")->whereIn("relation_id", $advanced_link_ids)->where("upstream_id", ">", 0)->delete();
-				\App\Support\ThinkDbBridge::name("product_config_options_links")->whereIn("config_id", $oids)->where("type", "condition")->where("upstream_id", ">", 0)->delete();
+				DB::table("pricing")->where("type", "configoptions")->whereIn("relid", $sub_ids)->delete();
+				DB::table("product_config_options")->whereIn("id", $oids)->delete();
+				DB::table("product_config_options_sub")->whereIn("id", $sub_ids)->delete();
+				$advanced_link_ids = DB::table("product_config_options_links")->whereIn("config_id", $oids)->where("type", "condition")->where("upstream_id", ">", 0)->pluck("id")->all();
+				DB::table("product_config_options_links")->where("type", "result")->whereIn("relation_id", $advanced_link_ids)->where("upstream_id", ">", 0)->delete();
+				DB::table("product_config_options_links")->whereIn("config_id", $oids)->where("type", "condition")->where("upstream_id", ">", 0)->delete();
 				$config_groups = $upstream_data["config_groups"];
 				if (!empty($config_groups[0])) {
 					foreach ($config_groups as $config_group) {
@@ -386,9 +404,9 @@ class Product extends \think\Model
 						$config_group["upstream_id"] = $config_group["id"];
 						unset($config_group["id"]);
 						unset($config_group["options"]);
-						$gid = \App\Support\ThinkDbBridge::name("product_config_groups")->insertGetId($config_group);
+						$gid = DB::table("product_config_groups")->insertGetId($config_group);
 						$config_link = ["gid" => $gid, "pid" => $id];
-						\App\Support\ThinkDbBridge::name("product_config_links")->insert($config_link);
+						DB::table("product_config_links")->insert($config_link);
 						foreach ($options as $option) {
 							unset($option["advanced"]);
 							$subs = $option["sub"];
@@ -400,7 +418,7 @@ class Product extends \think\Model
 							$option["auto"] = 1;
 							$option["is_rebate"] = $option["is_rebate"] ?? 1;
 							$option["qty_stage"] = $option["qty_stage"] ?? 0;
-							$config_id = \App\Support\ThinkDbBridge::name("product_config_options")->insertGetId($option);
+							$config_id = DB::table("product_config_options")->insertGetId($option);
 							$lingAgeArr[] = $config_id;
 							foreach ($subs as $sub) {
 								$pricings = $sub["pricings"];
@@ -409,10 +427,10 @@ class Product extends \think\Model
 								unset($sub["config_id"]);
 								unset($sub["pricings"]);
 								$sub["config_id"] = $config_id;
-								$sub_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->insertGetId($sub);
+								$sub_id = DB::table("product_config_options_sub")->insertGetId($sub);
 								foreach ($host_links as $hk => $host_link) {
 									if ($host_link["upstream_oid"] == $option["upstream_id"] && $host_link["upstream_subid"] == $sub["upstream_id"]) {
-										\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $host_link["relid"])->where("configid", $host_link["configid"])->update(["configid" => $config_id, "optionid" => $sub_id]);
+										DB::table("host_config_options")->where("relid", $host_link["relid"])->where("configid", $host_link["configid"])->update(["configid" => $config_id, "optionid" => $sub_id]);
 										unset($host_links[$hk]);
 									}
 								}
@@ -431,7 +449,7 @@ class Product extends \think\Model
 													$pricing[$v[1]] = $pricing[$v[1]] * $upstream_product["upstream_price_value"] / 100;
 												}
 											}
-											\App\Support\ThinkDbBridge::name("pricing")->insert($pricing);
+											DB::table("pricing")->insert($pricing);
 										} else {
 											unset($pricing["id"]);
 											unset($pricing["currency"]);
@@ -450,7 +468,7 @@ class Product extends \think\Model
 													$pricing[$v[1]] = $rate * $pricing[$v[1]];
 												}
 											}
-											\App\Support\ThinkDbBridge::name("pricing")->insert($pricing);
+											DB::table("pricing")->insert($pricing);
 										}
 									}
 								}
@@ -464,26 +482,26 @@ class Product extends \think\Model
 						$advanced_sub_id = $m["sub_id"];
 						$new_advanced_data = [];
 						foreach ($advanced_sub_id as $nn => $mm) {
-							$advanced_sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("config_id,id")->where("upstream_id", $nn)->order("id", "desc")->find();
+							$advanced_sub = (array) DB::table("product_config_options_sub")->select("config_id", "id")->where("upstream_id", $nn)->orderBy("id", "desc")->first();
 							$new_advanced_sub_id = $advanced_sub["id"];
 							$config_id_condition = $advanced_sub["config_id"];
 							$new_advanced_data[$new_advanced_sub_id] = $mm;
 						}
 						$new_advanced = ["config_id" => intval($config_id_condition), "sub_id" => json_encode($new_advanced_data), "relation" => $m["relation"], "type" => $m["type"], "relation_id" => 0, "upstream_id" => $m["id"]];
-						$condition_id = \App\Support\ThinkDbBridge::name("product_config_options_links")->insertGetId($new_advanced);
+						$condition_id = DB::table("product_config_options_links")->insertGetId($new_advanced);
 						foreach ($advanced as $m3) {
 							if ($m3["type"] == "result") {
 								if ($m3["relation_id"] == $m["id"]) {
 									$advanced_sub_id_result = $m3["sub_id"];
 									$new_advanced_data_result = [];
 									foreach ($advanced_sub_id_result as $n4 => $m4) {
-										$new_advanced_sub_result = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("config_id,id")->where("upstream_id", $n4)->order("id", "desc")->find();
+										$new_advanced_sub_result = (array) DB::table("product_config_options_sub")->select("config_id", "id")->where("upstream_id", $n4)->orderBy("id", "desc")->first();
 										$new_advanced_sub_id_result = $new_advanced_sub_result["id"];
 										$config_id_result = $new_advanced_sub_result["config_id"];
 										$new_advanced_data_result[$new_advanced_sub_id_result] = $m4;
 									}
 									$result_advanced = ["config_id" => intval($config_id_result), "sub_id" => json_encode($new_advanced_data_result), "relation" => $m3["relation"], "type" => $m3["type"], "relation_id" => $condition_id, "upstream_id" => $m3["id"]];
-									\App\Support\ThinkDbBridge::name("product_config_options_links")->insertGetId($result_advanced);
+									DB::table("product_config_options_links")->insertGetId($result_advanced);
 								}
 							}
 						}
@@ -491,21 +509,21 @@ class Product extends \think\Model
 				}
 				if (!empty($host_links[0])) {
 					$link_ids = array_column($host_links, "id");
-					\App\Support\ThinkDbBridge::name("host_config_options")->whereIn("id", $link_ids)->delete();
+					DB::table("host_config_options")->whereIn("id", $link_ids)->delete();
 				}
 				$this->handleLingAge($lingAgeArr);
-				\App\Support\ThinkDbBridge::name("info_notice")->where("relid", $id)->where("type", "product")->where("admin", 1)->update(["info" => "", "update_time" => time()]);
+				DB::table("info_notice")->where("relid", $id)->where("type", "product")->where("admin", 1)->update(["info" => "", "update_time" => time()]);
 			}
-			\App\Support\ThinkDbBridge::commit();
+			DB::commit();
 		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
+			DB::rollBack();
 			return ["status" => 400, "msg" => lang("同步数据失败") . $e->getMessage()];
 		}
 		return ["status" => 200, "msg" => lang("同步数据成功")];
 	}
 	public function prepareResourceEditSync(int $supplierId, int $upstreamId, mixed $configuredRate): array
 	{
-		$supplier = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $supplierId)->find();
+		$supplier = (array) DB::table("zjmf_finance_api")->where("id", $supplierId)->first();
 		if (!$supplier) {
 			return ["status" => 400, "msg" => lang("接口不存在")];
 		}
@@ -535,7 +553,7 @@ class Product extends \think\Model
 
 	public function syncProductInfoToResource($id, $api_type, $zjmf_finance_api_id, $upstream_pid, $change_to_percent = false, $change_pid = false, $cron = false, $rate = 1, $force = false, ?array $prepared = null)
 	{
-		$product = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->find();
+		$product = (array) DB::table("products")->where("id", $id)->first();
 		if (empty($product)) {
 			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
@@ -606,14 +624,14 @@ class Product extends \think\Model
 			}
 		}
 		if (!empty($basedata) && (!$cron || $force)) {
-			\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update($basedata);
+			DB::table("products")->where("id", $id)->update($basedata);
 		}
 		if (!empty($upstream_product) && $product["upstream_version"] < $upstream_product["location_version"] || $change_to_percent || $change_pid || $force) {
 			$currencies = UpstreamProductPricing::localCurrencies();
-			\App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $id)->delete();
+			DB::table("pricing")->where("type", "product")->where("relid", $id)->delete();
 			UpstreamProductPricing::import($id, "product", $currencies, $upstream_data["product_pricings"] ?? [], $upstream_product, (float) $rate, $upstreamCurrency);
-			$local_customfields = \App\Support\ThinkDbBridge::name("customfields")->field("id,upstream_id")->where("type", "product")->where("relid", $id)->select()->toArray();
-			\App\Support\ThinkDbBridge::name("customfields")->where("type", "product")->where("relid", $id)->delete();
+			$local_customfields = DB::table("customfields")->select("id", "upstream_id")->where("type", "product")->where("relid", $id)->get()->map(static fn ($row) => (array) $row)->all();
+			DB::table("customfields")->where("type", "product")->where("relid", $id)->delete();
 			$customfields = $upstream_data["customfields"] ?? [];
 			if (!empty($customfields[0])) {
 				foreach ($customfields as $customfield) {
@@ -624,16 +642,16 @@ class Product extends \think\Model
 					$customfield["update_time"] = 0;
 					$customfield["upstream_id"] = $customfield["id"];
 					unset($customfield["id"]);
-					$new_customid = \App\Support\ThinkDbBridge::name("customfields")->insertGetId($customfield);
+					$new_customid = DB::table("customfields")->insertGetId($customfield);
 					foreach ($local_customfields as $local_customfield) {
 						if ($customfield["upstream_id"] == $local_customfield["upstream_id"]) {
-							\App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $local_customfield["id"])->update(["fieldid" => $new_customid]);
+							DB::table("customfieldsvalues")->where("fieldid", $local_customfield["id"])->update(["fieldid" => $new_customid]);
 						}
 					}
 				}
 			}
-			$hostids = \App\Support\ThinkDbBridge::name("host")->where("productid", $id)->column("id");
-			$host_links = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("a.id,a.relid,a.configid,a.optionid,a.qty,b.upstream_id as upstream_oid,c.upstream_id as upstream_subid")->leftJoin("product_config_options b", "a.configid = b.id")->leftJoin("product_config_options_sub c", "a.optionid = c.id")->whereIn("a.relid", $hostids)->select()->toArray();
+			$hostids = DB::table("host")->where("productid", $id)->pluck("id")->all();
+			$host_links = $this->hostConfigurationLinks($hostids);
 			UpstreamProductConfiguration::removeOldGroups($id);
 			$config_groups = $upstream_data["config_groups"] ?? [];
 			if (!empty($config_groups[0])) {
@@ -642,9 +660,9 @@ class Product extends \think\Model
 					$config_group["upstream_id"] = $config_group["id"];
 					unset($config_group["id"]);
 					unset($config_group["options"]);
-					$gid = \App\Support\ThinkDbBridge::name("product_config_groups")->insertGetId($config_group);
+					$gid = DB::table("product_config_groups")->insertGetId($config_group);
 					$config_link = ["gid" => $gid, "pid" => $id];
-					\App\Support\ThinkDbBridge::name("product_config_links")->insert($config_link);
+					DB::table("product_config_links")->insert($config_link);
 					foreach ($options as $option) {
 						unset($option["advanced"]);
 						$subs = $option["sub"];
@@ -656,7 +674,7 @@ class Product extends \think\Model
 						$option["auto"] = 1;
 						$option["is_rebate"] = $option["is_rebate"] ?? 1;
 						$option["qty_stage"] = $option["qty_stage"] ?? 0;
-						$config_id = \App\Support\ThinkDbBridge::name("product_config_options")->insertGetId($option);
+						$config_id = DB::table("product_config_options")->insertGetId($option);
 						$lingAgeArr[] = $config_id;
 						foreach ($subs as $sub) {
 							$pricings = $sub["pricings"];
@@ -665,10 +683,10 @@ class Product extends \think\Model
 							unset($sub["config_id"]);
 							unset($sub["pricings"]);
 							$sub["config_id"] = $config_id;
-							$sub_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->insertGetId($sub);
+							$sub_id = DB::table("product_config_options_sub")->insertGetId($sub);
 							foreach ($host_links as $hk => $host_link) {
 								if ($host_link["upstream_oid"] == $option["upstream_id"] && $host_link["upstream_subid"] == $sub["upstream_id"]) {
-									\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $host_link["relid"])->where("configid", $host_link["configid"])->update(["configid" => $config_id, "optionid" => $sub_id]);
+									DB::table("host_config_options")->where("relid", $host_link["relid"])->where("configid", $host_link["configid"])->update(["configid" => $config_id, "optionid" => $sub_id]);
 									unset($host_links[$hk]);
 								}
 							}
@@ -683,26 +701,26 @@ class Product extends \think\Model
 					$advanced_sub_id = $m["sub_id"];
 					$new_advanced_data = [];
 					foreach ($advanced_sub_id as $nn => $mm) {
-						$advanced_sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("config_id,id")->where("upstream_id", $nn)->order("id", "desc")->find();
+						$advanced_sub = (array) DB::table("product_config_options_sub")->select("config_id", "id")->where("upstream_id", $nn)->orderBy("id", "desc")->first();
 						$new_advanced_sub_id = $advanced_sub["id"];
 						$config_id_condition = $advanced_sub["config_id"];
 						$new_advanced_data[$new_advanced_sub_id] = $mm;
 					}
 					$new_advanced = ["config_id" => intval($config_id_condition), "sub_id" => json_encode($new_advanced_data), "relation" => $m["relation"], "type" => $m["type"], "relation_id" => 0, "upstream_id" => $m["id"]];
-					$condition_id = \App\Support\ThinkDbBridge::name("product_config_options_links")->insertGetId($new_advanced);
+					$condition_id = DB::table("product_config_options_links")->insertGetId($new_advanced);
 					foreach ($advanced as $m3) {
 						if ($m3["type"] == "result") {
 							if ($m3["relation_id"] == $m["id"]) {
 								$advanced_sub_id_result = $m3["sub_id"];
 								$new_advanced_data_result = [];
 								foreach ($advanced_sub_id_result as $n4 => $m4) {
-									$new_advanced_sub_result = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("config_id,id")->where("upstream_id", $n4)->order("id", "desc")->find();
+									$new_advanced_sub_result = (array) DB::table("product_config_options_sub")->select("config_id", "id")->where("upstream_id", $n4)->orderBy("id", "desc")->first();
 									$new_advanced_sub_id_result = $new_advanced_sub_result["id"];
 									$config_id_result = $new_advanced_sub_result["config_id"];
 									$new_advanced_data_result[$new_advanced_sub_id_result] = $m4;
 								}
 								$result_advanced = ["config_id" => intval($config_id_result), "sub_id" => json_encode($new_advanced_data_result), "relation" => $m3["relation"], "type" => $m3["type"], "relation_id" => $condition_id, "upstream_id" => $m3["id"]];
-								\App\Support\ThinkDbBridge::name("product_config_options_links")->insertGetId($result_advanced);
+								DB::table("product_config_options_links")->insertGetId($result_advanced);
 							}
 						}
 					}
@@ -710,10 +728,10 @@ class Product extends \think\Model
 			}
 			if (!empty($host_links[0])) {
 				$link_ids = array_column($host_links, "id");
-				\App\Support\ThinkDbBridge::name("host_config_options")->whereIn("id", $link_ids)->delete();
+				DB::table("host_config_options")->whereIn("id", $link_ids)->delete();
 			}
 			$this->handleLingAge($lingAgeArr);
-			\App\Support\ThinkDbBridge::name("info_notice")->where("relid", $id)->where("type", "product")->where("admin", 1)->update(["info" => "", "update_time" => time()]);
+			DB::table("info_notice")->where("relid", $id)->where("type", "product")->where("admin", 1)->update(["info" => "", "update_time" => time()]);
 		}
 		return ["status" => 200, "msg" => lang("同步数据成功")];
 	}
@@ -722,13 +740,13 @@ class Product extends \think\Model
 		if (!$lingAgeArr) {
 			return null;
 		}
-		$option_arr = \App\Support\ThinkDbBridge::name("product_config_options")->whereIn("id", $lingAgeArr)->where("option_type", 20)->select()->toArray();
+		$option_arr = DB::table("product_config_options")->whereIn("id", $lingAgeArr)->where("option_type", 20)->get()->map(static fn ($row) => (array) $row)->all();
 		if (!$option_arr) {
 			return null;
 		}
 		$this->handleOptions($option_arr);
 		$option_ids = array_column($option_arr, "id");
-		$sub_arr = \App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("config_id", $option_ids)->select()->toArray();
+		$sub_arr = DB::table("product_config_options_sub")->whereIn("config_id", $option_ids)->get()->map(static fn ($row) => (array) $row)->all();
 		if (!$sub_arr) {
 			return null;
 		}
@@ -751,7 +769,7 @@ class Product extends \think\Model
 			if ($v["linkage_top_pid"] == 0) {
 				$linkage_top_pid = $v["id"];
 			}
-			\App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $v["id"])->update($data);
+			DB::table("product_config_options_sub")->where("id", $v["id"])->update($data);
 			if ($v["son"]) {
 				$this->handleSubLevel($v["son"], $v["id"], $linkage_top_pid, $data["linkage_level"]);
 			}
@@ -765,7 +783,7 @@ class Product extends \think\Model
 			if ($v["linkage_top_pid"] == 0) {
 				$linkage_top_pid = $v["id"];
 			}
-			\App\Support\ThinkDbBridge::name("product_config_options")->where("id", $v["id"])->update($data);
+			DB::table("product_config_options")->where("id", $v["id"])->update($data);
 			if ($v["son"]) {
 				$this->handleOptionLevel($v["son"], $v["id"], $linkage_top_pid, $data["linkage_level"]);
 			}
@@ -777,6 +795,16 @@ class Product extends \think\Model
 		$this->linkAge = $value;
 		return $this;
 	}
+	private function hostConfigurationLinks(array $hostIds): array
+	{
+		return DB::table("host_config_options as a")
+			->leftJoin("product_config_options as b", "a.configid", "=", "b.id")
+			->leftJoin("product_config_options_sub as c", "a.optionid", "=", "c.id")
+			->whereIn("a.relid", $hostIds)
+			->get(["a.id", "a.relid", "a.configid", "a.optionid", "a.qty", "b.upstream_id as upstream_oid", "c.upstream_id as upstream_subid"])
+			->map(static fn ($row) => (array) $row)->all();
+	}
+
 	private function getTree($data, $son = "son")
 	{
 		if (empty($data)) {

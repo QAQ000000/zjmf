@@ -4,7 +4,6 @@ namespace gateways\epay_wxpay;
 
 use app\admin\lib\Plugin;
 use gateways\epay_wxpay\lib\EpayCore;
-use think\Db;
 
 class EpayWxpayPlugin extends Plugin
 {

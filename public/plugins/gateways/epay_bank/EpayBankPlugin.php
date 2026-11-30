@@ -4,7 +4,6 @@ namespace gateways\epay_bank;
 
 use app\admin\lib\Plugin;
 use gateways\epay_bank\lib\EpayCore;
-use think\Db;
 
 class EpayBankPlugin extends Plugin
 {

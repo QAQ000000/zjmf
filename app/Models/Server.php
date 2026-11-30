@@ -2,16 +2,23 @@
 
 namespace App\Models;
 
-class Server extends \think\Model
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+class Server extends Model
 {
     protected $table = 'servers';
+    protected $guarded = ['id'];
+    public $timestamps = false;
+
 	public function getServerGroups($field = "*", $type = "normal")
 	{
-		$server_groups = \App\Support\ThinkDbBridge::name("server_groups")->field($field)->where("system_type", $type)->select()->toArray();
+		$columns = is_string($field) ? preg_split('/\s*,\s*/', trim($field) ?: "*") : (is_array($field) ? $field : ["*"]);
+		$server_groups = DB::table("server_groups")->where("system_type", $type)->get($columns)
+			->map(static fn ($row) => (array) $row)->all();
 		if ($type == "normal") {
-			$server = [];
-			!empty($server_groups) && ($server = \App\Support\ThinkDbBridge::name("servers")->field("gid,type")->whereIn("gid", array_column($server_groups, "id"))->group("gid")->select()->toArray());
-			!empty($server) && ($server = array_column($server, "type", "gid"));
+			$server = $server_groups === [] ? [] : $this->newQuery()->toBase()
+				->whereIn("gid", array_column($server_groups, "id"))->groupBy("gid")->pluck("type", "gid")->all();
 			$modules = (new \App\Services\Logic\Provision())->getModules();
 			if ($modules) {
 				$modules = array_column($modules, "name", "value");
@@ -35,16 +42,16 @@ class Server extends \think\Model
 	}
 	public function getServers($field = "*")
 	{
-		$servers = $this->field($field)->select()->toArray();
-		return $servers ?: [];
+		$columns = is_string($field) ? preg_split('/\s*,\s*/', trim($field) ?: "*") : (is_array($field) ? $field : ["*"]);
+		return $this->newQuery()->toBase()->get($columns)->map(static fn ($row) => (array) $row)->all();
 	}
 	public function getLink()
 	{
 		$server_groups = $this->getServerGroups();
 		$server_link = [];
 		foreach ($server_groups as $k => $v) {
-			$servers = $this->field("id,name,ip_address,disabled")->where("gid", $v["id"])->select();
-			$v["child"] = $servers;
+			$v["child"] = $this->newQuery()->toBase()->where("gid", $v["id"])
+				->get(["id", "name", "ip_address", "disabled"])->map(static fn ($row) => (array) $row)->all();
 			$server_link[$k] = $v;
 		}
 		return $server_link ?: [];

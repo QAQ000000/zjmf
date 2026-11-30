@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\Check;
 use App\Http\Controllers\Home\DownController;
+use App\Services\Logic\Download;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -65,6 +66,46 @@ class TokenRequestCompatibilityTest extends TestCase
 
         $categories = (new \App\Services\Logic\Download())->getCatesDownload1(0);
         $this->assertSame([1], array_column($categories, 'id'));
+    }
+
+    public function test_admin_and_client_download_category_projections_keep_their_original_fields(): void
+    {
+        Schema::create('downloadcats', function (Blueprint $table) {
+            $table->integer('id');
+            $table->integer('parentid');
+            $table->string('name');
+            $table->string('description');
+            $table->integer('hidden');
+            $table->integer('sort');
+        });
+        Schema::create('downloads', function (Blueprint $table) {
+            $table->integer('id');
+            $table->integer('category');
+            $table->integer('type');
+            $table->string('title');
+            $table->string('description');
+            $table->integer('downloads');
+            $table->integer('hidden');
+        });
+        $visible = ['id' => 1, 'parentid' => 0, 'name' => 'Public', 'description' => '', 'hidden' => 0, 'sort' => 20];
+        $hidden = ['id' => 2, 'parentid' => 0, 'name' => 'Hidden', 'description' => '', 'hidden' => 1, 'sort' => 10];
+        $nested = ['id' => 3, 'parentid' => 1, 'name' => 'Nested', 'description' => '', 'hidden' => 0, 'sort' => 30];
+        DB::table('downloadcats')->insert([$visible, $hidden, $nested]);
+        $file = ['type' => 1, 'title' => 'File', 'description' => '', 'downloads' => 0];
+        DB::table('downloads')->insert([
+            ['id' => 1, 'category' => 1, 'hidden' => 0] + $file,
+            ['id' => 2, 'category' => 1, 'hidden' => 1] + $file,
+            ['id' => 3, 'category' => 2, 'hidden' => 0] + $file,
+            ['id' => 4, 'category' => 3, 'hidden' => 0] + $file,
+        ]);
+
+        $download = new Download();
+        $this->assertSame([$hidden, $visible], $download->getCatesDownload(0));
+        $this->assertSame([$visible], $download->getCatesDownload1(0));
+        $this->assertSame([
+            ['id' => 1, 'name' => 'Public', 'parentid' => 0, 'description' => '', 'file_count' => 2],
+            ['id' => 3, 'name' => 'Nested', 'parentid' => 1, 'description' => '', 'file_count' => 1],
+        ], $download->getClassifiedDownloadRecords(0));
     }
 
     public function test_token_checks_accept_both_request_types_without_bypassing_verification(): void

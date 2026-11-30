@@ -2,18 +2,22 @@
 
 namespace App\Models;
 
-class Downloadcat extends \think\Model
+use Illuminate\Database\Eloquent\Model;
+
+class Downloadcat extends Model
 {
-    protected $table = 'downloadcats';
-	protected $autoWriteTimestamp = false;
+	protected $table = 'downloadcats';
+	public $timestamps = false;
+	protected $guarded = ['id'];
+
 	public static function getCatesHome($cate_id)
 	{
-		$cate_data = \App\Support\ThinkDbBridge::name("downloadcats")->field("id,name,parentid,description")->where("parentid", $cate_id)->where("hidden", 0)->select()->toArray();
-		return $cate_data;
+		return static::query()->where("parentid", $cate_id)->where("hidden", 0)
+			->get(["id", "name", "parentid", "description"])->toArray();
 	}
 	public static function getAllCatesHome()
 	{
-		$cate_data = \App\Support\ThinkDbBridge::name("downloadcats")->field("id,name,parentid,description")->where("hidden", 0)->order("sort", "asc")->select()->toArray();
-		return $cate_data;
+		return static::query()->where("hidden", 0)->orderBy("sort")
+			->get(["id", "name", "parentid", "description"])->toArray();
 	}
 }

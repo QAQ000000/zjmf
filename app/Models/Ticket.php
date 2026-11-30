@@ -2,9 +2,15 @@
 
 namespace App\Models;
 
-class Ticket extends \think\Model
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+class Ticket extends Model
 {
     protected $table = 'ticket';
+    protected $guarded = ['id'];
+    public $timestamps = false;
+
 	/**
 	 * 获取工单号
 	 * @Author huanghao
@@ -20,7 +26,7 @@ class Ticket extends \think\Model
 		while ($len < $max_len) {
 			$times = ($len - 5) * 10;
 			for ($i = 0; $i < $times; $i++) {
-				if (!\App\Support\ThinkDbBridge::name("ticket")->where("tid", $tid)->where("merged_ticket_id", 0)->find()) {
+				if (!$this->newQuery()->where("tid", $tid)->where("merged_ticket_id", 0)->exists()) {
 					break 2;
 				}
 				$tid = cmf_random_str($len, "number");
@@ -37,15 +43,16 @@ class Ticket extends \think\Model
 	 */
 	public function getUser($id = 0)
 	{
-		$ticket = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->field("a.uid,a.name,a.email,b.username,b.email user_email")->leftJoin("clients b", "a.uid=b.id")->where("a.id", $id)->find();
-		if ($ticket["uid"] > 0) {
+		$ticket = (array) DB::table("ticket as a")->leftJoin("clients as b", "a.uid", "=", "b.id")->where("a.id", $id)
+			->first(["a.uid", "a.name", "a.email", "b.username", "b.email as user_email"]);
+		if (($ticket["uid"] ?? 0) > 0) {
 			$data["uid"] = $ticket["uid"];
 			$data["name"] = $ticket["username"];
 			$data["email"] = $ticket["user_email"];
 		} else {
 			$data["uid"] = 0;
-			$data["name"] = $ticket["name"];
-			$data["email"] = $ticket["email"];
+			$data["name"] = $ticket["name"] ?? null;
+			$data["email"] = $ticket["email"] ?? null;
 		}
 		return $data;
 	}
@@ -73,11 +80,15 @@ class Ticket extends \think\Model
 	 */
 	public function getTicket($params)
 	{
+		$query = DB::table("ticket as t")->leftJoin("ticket_department as td", "t.dptid", "=", "td.id")
+			->where("t.tid", $params["tid"])->where("t.merged_ticket_id", 0)->where("td.hidden", 0);
 		if (empty($params["uid"])) {
-			$ticket = \App\Support\ThinkDbBridge::name("ticket")->alias("t")->field("t.*,td.no_auto_reply,td.name dptname")->leftJoin("ticket_department td", "t.dptid=td.id")->where("t.tid", $params["tid"])->where("t.c", $params["c"])->where("t.uid", 0)->where("t.merged_ticket_id", 0)->where("td.hidden", 0)->where("td.only_reg_client", 0)->find();
+			$query->where("t.c", $params["c"])->where("t.uid", 0)->where("td.only_reg_client", 0);
 		} else {
-			$ticket = \App\Support\ThinkDbBridge::name("ticket")->alias("t")->field("t.*,td.no_auto_reply,td.name dptname")->leftJoin("ticket_department td", "t.dptid=td.id")->where("t.tid", $params["tid"])->where("t.uid", $params["uid"])->where("t.merged_ticket_id", 0)->where("td.hidden", 0)->find();
+			$query->where("t.uid", $params["uid"]);
 		}
+		$row = $query->first(["t.*", "td.no_auto_reply", "td.name as dptname"]);
+		$ticket = $row === null ? null : (array) $row;
 		unset($ticket["token"]);
 		return $ticket;
 	}

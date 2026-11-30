@@ -2,33 +2,33 @@
 
 namespace App\Services\Logic;
 
+use App\Models\Download as DownloadFile;
+use App\Models\Downloadcat;
+use Illuminate\Support\Facades\DB;
+
 class Download
 {
 	public function getCatesDownload($cate_id)
 	{
-		$cate_data = \app\common\model\DownloadcatsModel::where("parentid", $cate_id)->order("sort", "asc")->select();
-		$all_cate_data = \app\common\model\DownloadcatsModel::all();
-		$downloads = \app\common\model\DownloadsModel::all();
-		foreach ($cate_data as $key => $cate) {
-			$id = $cate["id"];
-			$file_count = \app\common\model\DownloadsModel::where("category", $id)->count();
-			$cate_data[$key]["file_count"] = $file_count + $this->getDownFiles($all_cate_data, $id, $downloads);
-		}
-		return $cate_data;
+		return Downloadcat::query()->where("parentid", $cate_id)->orderBy("sort")->get()->toArray();
 	}
 	public function getCatesDownload1($cate_id)
 	{
-		$cate_data = \app\common\model\DownloadcatsModel::where("parentid", $cate_id)->where("hidden", 0)->order("sort", "asc")->select()->toArray();
-		return $cate_data;
+		return Downloadcat::query()->where("parentid", $cate_id)->where("hidden", 0)->orderBy("sort")->get()->toArray();
 	}
 	public function getClassifiedDownloadRecords($cate_id, $uid = 0)
 	{
-		$cate_data = \app\common\model\DownloadcatsModel::getAllCatesHome();
-		$downloads = \app\common\model\DownloadsModel::getAllDownlistHome($uid);
+		$cate_data = Downloadcat::getAllCatesHome();
+		if ($cate_data === []) {
+			return [];
+		}
+		$downloads = DownloadFile::getAllDownlistHome($uid);
+		$file_counts = DownloadFile::query()->where("hidden", 0)
+			->whereIn("category", array_column($cate_data, "id"))->groupBy("category")
+			->selectRaw("category, COUNT(*) as file_count")->pluck("file_count", "category");
 		foreach ($cate_data as $key => $cate) {
 			$id = $cate["id"];
-			$file_count = \app\common\model\DownloadsModel::where("category", $id)->where("hidden", 0)->count();
-			$cate_data[$key]["file_count"] = $file_count + $this->getDownFiles($cate_data, $id, $downloads);
+			$cate_data[$key]["file_count"] = (int) ($file_counts[$id] ?? 0) + $this->getDownFiles($cate_data, $id, $downloads);
 		}
 		return $cate_data;
 	}
@@ -52,12 +52,12 @@ class Download
 	}
 	public function getHierarchyCats()
 	{
-		$cats_data = \App\Support\ThinkDbBridge::name("downloadcats")->field("id,parentid,name,description,hidden")->select()->toArray();
+		$cats_data = Downloadcat::query()->get(["id", "parentid", "name", "description", "hidden"])->toArray();
 		if (!empty($cats_data)) {
 			foreach ($cats_data as $key => $value) {
 				$cats_data[$key]["type"] = "folder";
 			}
-			$download_data = \App\Support\ThinkDbBridge::name("downloads")->field("id,category,title as name")->select()->toArray();
+			$download_data = DownloadFile::query()->get(["id", "category", "title as name"])->toArray();
 			$download_file = [];
 			foreach ($download_data as $key => $val) {
 				$download_data[$key]["type"] = "file";
@@ -74,18 +74,13 @@ class Download
 	}
 	public function getCatsProduct($productid)
 	{
-		$cats_data = \App\Support\ThinkDbBridge::name("downloadcats")->field("id,parentid,name,description")->order("sort", "asc")->select()->toArray();
+		$cats_data = Downloadcat::query()->orderBy("sort")->get(["id", "parentid", "name", "description"])->toArray();
 		if (!empty($cats_data)) {
-			$product_downloads = \App\Support\ThinkDbBridge::name("product_downloads")->field("download_id")->where("product_id", $productid)->select()->toArray();
-			$str = "";
-			foreach ($product_downloads as $k => $v) {
-				if ($k == 0) {
-					$str .= $v["download_id"];
-				} else {
-					$str .= "," . $v["download_id"];
-				}
-			}
-			$download_data = \App\Support\ThinkDbBridge::name("downloads")->field("id,category,title as name")->where("id", "not in", $str)->select()->toArray();
+			$download_ids = DB::table("product_downloads")->where("product_id", $productid)->pluck("download_id")
+				->map(fn ($id) => (string) $id)->all();
+			// The old comma-separated filter binds an empty string when there are no links.
+			$download_data = DownloadFile::query()->whereNotIn("id", $download_ids ?: [""])
+				->get(["id", "category", "title as name"])->toArray();
 			foreach ($cats_data as $k => $v) {
 				foreach ($download_data as $key => $val) {
 					if ($val["category"] == $v["id"]) {
@@ -100,8 +95,8 @@ class Download
 	}
 	public function getCatsProductselect($pid)
 	{
-		$product_downloads = \App\Support\ThinkDbBridge::name("product_downloads")->alias("p")->leftJoin("downloads d", "d.id=p.download_id")->field("d.*")->where("p.product_id", $pid)->select()->toArray();
-		return $product_downloads;
+		return DB::table("product_downloads as p")->leftJoin("downloads as d", "d.id", "=", "p.download_id")
+			->where("p.product_id", $pid)->get(["d.*"])->map(fn ($row) => (array) $row)->all();
 	}
 	public function getChildTwoDimensional($data, $id = 0)
 	{
