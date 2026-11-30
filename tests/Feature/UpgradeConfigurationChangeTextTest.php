@@ -74,4 +74,29 @@ class UpgradeConfigurationChangeTextTest extends TestCase
     {
         $this->assertSame(['data' => '主机配置修改 Host ID:41 未修改'], (new Upgrade())->checkChangeText(41, []));
     }
+
+    public function test_change_detection_and_text_read_configuration_in_batches(): void
+    {
+        $original = $changes = $expected = [];
+        foreach (range(11, 30) as $id) {
+            DB::table('product_config_options')->insert(['id' => $id, 'option_name' => "option|Option $id", 'option_type' => 1]);
+            DB::table('product_config_options_sub')->insert([
+                ['id' => $id * 10 + 1, 'option_name' => 'old|Old'],
+                ['id' => $id * 10 + 2, 'option_name' => 'new|New'],
+            ]);
+            $original[$id] = $id * 10 + 1;
+            $changes[$id] = $id * 10 + 2;
+            $expected[] = "Option {$id}由 Old 变更为New、";
+            DB::table('host_config_options')->insert(['relid' => 41, 'configid' => $id, 'optionid' => $original[$id], 'qty' => 1]);
+        }
+
+        DB::enableQueryLog();
+        $upgrade = new Upgrade();
+        $this->assertFalse($upgrade->checkChange(41, $original));
+        $this->assertCount(1, DB::getQueryLog());
+
+        DB::flushQueryLog();
+        $this->assertSame(['data' => '主机配置修改 Host ID:41 '.implode('', $expected)], $upgrade->checkChangeText(41, $changes));
+        $this->assertCount(2, DB::getQueryLog());
+    }
 }

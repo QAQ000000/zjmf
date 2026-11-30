@@ -2,8 +2,9 @@
 
 namespace App\Services\Logic;
 
-use App\Support\ThinkDbBridge;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class Upgrade
 {
@@ -16,11 +17,11 @@ class Upgrade
 	}
 	public function judgeUpgradeConfig($hid, $type = "configoptions")
 	{
-		$upgrade_product = \App\Support\ThinkDbBridge::name("product_upgrade_products")->alias("a")->leftJoin("host b", "a.product_id = b.productid")->where("b.id", $hid)->find();
+		$upgrade_product = self::firstRow(DB::table("product_upgrade_products as a")->leftJoin("host as b", "a.product_id", "=", "b.productid")->where("b.id", $hid));
 		if ($type == "product" && empty($upgrade_product)) {
 			return false;
 		}
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->where("a.id", $hid)->where("a.domainstatus", "Active")->find();
+		$host = self::firstRow(DB::table("host as a")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $hid)->where("a.domainstatus", "Active"));
 		if (empty($host)) {
 			return false;
 		}
@@ -32,19 +33,19 @@ class Upgrade
 	public function judgeUpgradeConfigError($hid, $type = "configoptions", $uid = 0)
 	{
 		$uid = intval($uid);
-		$upgrade_product_query = \App\Support\ThinkDbBridge::name("product_upgrade_products")->alias("a")->leftJoin("host b", "a.product_id = b.productid")->where("b.id", $hid);
+		$upgrade_product_query = DB::table("product_upgrade_products as a")->leftJoin("host as b", "a.product_id", "=", "b.productid")->where("b.id", $hid);
 		if ($uid > 0) {
 			$upgrade_product_query->where("b.uid", $uid);
 		}
-		$upgrade_product = $upgrade_product_query->find();
+		$upgrade_product = $upgrade_product_query->exists();
 		if ($type == "product" && empty($upgrade_product)) {
 			throw new \think\Exception("当前产品无法升级或降级可配置项");
 		}
-		$host_query = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->where("a.id", $hid)->where("a.domainstatus", "Active");
+		$host_query = DB::table("host as a")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $hid)->where("a.domainstatus", "Active");
 		if ($uid > 0) {
 			$host_query->where("a.uid", $uid);
 		}
-		$host = $host_query->find();
+		$host = self::firstRow($host_query);
 		if (empty($host)) {
 			throw new \think\Exception("产品未激活");
 		}
@@ -55,8 +56,8 @@ class Upgrade
 	}
 	public function renewInvoices($hid)
 	{
-		$ids = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->leftJoin("invoice_items b", "a.id = b.invoice_id")->where("b.rel_id", $hid)->where("b.type", "renew")->where("a.status", "Unpaid")->where("a.delete_time", 0)->count();
-		return $ids >= 1 ? true : false;
+		return DB::table("invoices as a")->leftJoin("invoice_items as b", "a.id", "=", "b.invoice_id")
+			->where("b.rel_id", $hid)->where("b.type", "renew")->where("a.status", "Unpaid")->where("a.delete_time", 0)->exists();
 	}
 	public function deleteUpgradeInvoices($hid)
 	{
@@ -64,11 +65,10 @@ class Upgrade
 	}
 	public function checkChange($hid, $configoptions)
 	{
-		$host_config = \App\Support\ThinkDbBridge::name("host_config_options")->field("configid,optionid,qty")->where("relid", $hid)->select()->toArray();
+		$host_config = $this->hostConfigSelections($hid);
 		$host_config_filter = [];
 		foreach ($host_config as $v) {
-			$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $v["configid"])->find();
-			$option_type = $options["option_type"];
+			$option_type = $v["option_type"];
 			if (judgeQuantity($option_type)) {
 				$host_config_filter[$v["configid"]] = $v["qty"];
 			} else {
@@ -86,26 +86,37 @@ class Upgrade
 	}
 	public function checkChangeText($hid, $configoptions)
 	{
-		$host_config = \App\Support\ThinkDbBridge::name("host_config_options")->field("configid,optionid,qty")->where("relid", $hid)->select()->toArray();
-		$host_config_filter = [];
+		$host_config = $this->hostConfigSelections($hid);
+		$changedSelections = [];
+		foreach ($host_config as $selection) {
+			$value = $configoptions[$selection["configid"]] ?? null;
+			if (!judgeQuantity($selection["option_type"]) && $value != $selection["optionid"]) {
+				$changedSelections[] = $selection["optionid"];
+				if (is_scalar($value)) {
+					$changedSelections[] = $value;
+				}
+			}
+		}
+		$optionNames = $changedSelections === [] ? [] : DB::table("product_config_options_sub")
+			->whereIn("id", array_unique($changedSelections))->pluck("option_name", "id")->all();
+
 		$text = "主机配置修改 Host ID:" . $hid . " ";
 		$texts = "";
 		foreach ($host_config as $v) {
-			$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $v["configid"])->find();
-			$option_type = $options["option_type"];
-			$name_parts = explode("|", $options["option_name"]);
+			$option_type = $v["option_type"];
+			$name_parts = explode("|", (string) $v["option_name"]);
 			$name = array_pop($name_parts);
-			$value = $configoptions[$v["configid"]];
+			$value = $configoptions[$v["configid"]] ?? null;
 			if (judgeQuantity($option_type)) {
 				if ($value != $v["qty"]) {
 					$texts .= $name . "由 " . $v["qty"] . " 变更为" . $value . "、";
 				}
 			} else {
 				if ($value != $v["optionid"]) {
-					$option_name_old = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $v["optionid"])->value("option_name");
+					$option_name_old = $optionNames[$v["optionid"]] ?? "";
 					$old_name_parts = explode("|", $option_name_old);
 					$option_name_old = array_pop($old_name_parts);
-					$option_name_new = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $value)->value("option_name");
+					$option_name_new = is_scalar($value) ? ($optionNames[(string) $value] ?? "") : "";
 					$new_name_parts = explode("|", $option_name_new);
 					$option_name_new = array_pop($new_name_parts);
 					$texts .= $name . "由 " . $option_name_old . " 变更为" . $option_name_new . "、";
@@ -115,6 +126,15 @@ class Upgrade
 		$text .= empty($texts) ? "未修改" : $texts;
 		return ["data" => $text];
 	}
+
+	private function hostConfigSelections($hid): array
+	{
+		return self::rows(DB::table("host_config_options as selection")
+			->leftJoin("product_config_options as option", "option.id", "=", "selection.configid")
+			->where("selection.relid", $hid)
+			->select("selection.configid", "selection.optionid", "selection.qty", "option.option_type", "option.option_name"));
+	}
+
 	/**
 	 * 过滤要删除的配置项
 	 * @param $conf
@@ -122,14 +142,14 @@ class Upgrade
 	 */
 	protected function filterDelConfigOptions($conf, $filter_conf, $hid, $admin = false)
 	{
-		$configid = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->column("configid");
+		$configid = DB::table("host_config_options")->where("relid", $hid)->pluck("configid")->all();
 		if (!$configid) {
 			return $conf;
 		}
 		if ($admin) {
-			$upgrade_config_id = \App\Support\ThinkDbBridge::name("product_config_options")->whereIn("id", $configid)->select()->toArray();
+			$upgrade_config_id = self::rows(DB::table("product_config_options")->whereIn("id", $configid));
 		} else {
-			$upgrade_config_id = \App\Support\ThinkDbBridge::name("product_config_options")->whereIn("id", $configid)->where("hidden", 0)->where("upgrade", 1)->select()->toArray();
+			$upgrade_config_id = self::rows(DB::table("product_config_options")->whereIn("id", $configid)->where("hidden", 0)->where("upgrade", 1));
 		}
 		if (!$upgrade_config_id) {
 			return $conf;
@@ -138,18 +158,18 @@ class Upgrade
 			if (!isset($conf[$val["id"]]) && $val["option_type"] != 12 && $val["option_type"] != 5) {
 				$filter_conf[$val["id"]] = 0;
 				if ($val["option_type"] == 3) {
-					$filter_conf[$val["id"]] = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $val["id"])->order("sort_order asc")->value("id");
+					$filter_conf[$val["id"]] = DB::table("product_config_options_sub")->where("config_id", $val["id"])->orderBy("sort_order")->value("id");
 				} else {
 					if (judgeQuantity($val["option_type"])) {
 						$filter_conf[$val["id"]] = 0;
 					} else {
-						$filter_conf[$val["id"]] = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $val["id"])->order("sort_order asc")->value("id");
+						$filter_conf[$val["id"]] = DB::table("product_config_options_sub")->where("config_id", $val["id"])->orderBy("sort_order")->value("id");
 					}
 				}
 			}
 		}
 		if ($filter_conf) {
-			$data = \App\Support\ThinkDbBridge::name("product_config_options")->field("id,linkage_top_pid as pid")->whereIn("id", array_keys($filter_conf))->select()->toArray();
+			$data = self::rows(DB::table("product_config_options")->select("id", "linkage_top_pid as pid")->whereIn("id", array_keys($filter_conf)));
 			$data = changeTwoArr(toTree($data));
 			$new_filter_conf = [];
 			foreach ($data as $v) {
@@ -161,15 +181,18 @@ class Upgrade
 	}
 	public function filterConfigOptions($pid, $configoptions, $admin = false)
 	{
-		$allConfigArr = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.*")->leftJoin("product_config_links b", "b.gid=a.gid")->where("b.pid", $pid)->where(function (\think\db\Query $query) use($admin, $configoptions) {
+		$allConfigQuery = DB::table("product_config_options as a")->select("a.*")
+			->leftJoin("product_config_links as b", "b.gid", "=", "a.gid")->where("b.pid", $pid);
+		$allConfigQuery->where(function (Builder $query) use($admin, $configoptions) {
 			if (!$admin) {
 				$query->where("a.upgrade", 1);
 				$query->where("hidden", 0);
 				if ($configoptions) {
-					$query->whereIn("a.id", array_keys($configoptions))->whereOr("a.option_type", 3);
+					$query->whereIn("a.id", array_keys($configoptions))->orWhere("a.option_type", 3);
 				}
 			}
-		})->order("a.order", "asc")->select()->toArray();
+		});
+		$allConfigArr = self::rows($allConfigQuery->orderBy("a.order"));
 		$configoptions_filter = [];
 		if (!empty($allConfigArr[0])) {
 			foreach ($allConfigArr as $k => $v) {
@@ -187,11 +210,11 @@ class Upgrade
 					}
 				} else {
 					if ($option_type == 3) {
-						$exists_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->where("id", $configoptions[$config_id])->find();
+						$exists_data = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->where("id", $configoptions[$config_id]));
 						if (!empty($exists_data)) {
 							$configoptions_filter[$config_id] = $configoptions[$config_id];
 						} else {
-							$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->order("sort_order asc")->find();
+							$sub_data = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->orderBy("sort_order"));
 							if (!empty($sub_data)) {
 								$configoptions_filter[$config_id] = $sub_data["id"];
 							} else {
@@ -201,17 +224,17 @@ class Upgrade
 					} else {
 						if ($option_type != 5 || $admin) {
 							if ($configoptions[$config_id]) {
-								$exists_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->where("id", $configoptions[$config_id])->find();
+								$exists_data = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->where("id", $configoptions[$config_id]));
 								if (!empty($exists_data)) {
 									$configoptions_filter[$config_id] = $configoptions[$config_id];
 								} else {
-									$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->order("sort_order asc")->find();
+									$sub_data = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->orderBy("sort_order"));
 									if (!empty($sub_data)) {
 										$configoptions_filter[$config_id] = $sub_data["id"];
 									}
 								}
 							} else {
-								$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->order("sort_order asc")->find();
+								$sub_data = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->orderBy("sort_order"));
 								if (!empty($sub_data)) {
 									$configoptions_filter[$config_id] = $sub_data["id"];
 								}
@@ -329,7 +352,7 @@ class Upgrade
 	}
 	public function upgradeConfigAdmin($hid, $configoptions)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.uid,h.regdate,h.billingcycle,p.pay_type,h.firstpaymentamount,h.amount,h.domain,h.nextduedate,h.payment,p.id as pid,p.server_group")->leftJoin("products p", "h.productid = p.id")->where("h.id", $hid)->find();
+		$host = self::firstRow(DB::table("host as h")->select("h.uid", "h.regdate", "h.billingcycle", "p.pay_type", "h.firstpaymentamount", "h.amount", "h.domain", "h.nextduedate", "h.payment", "p.id as pid", "p.server_group")->leftJoin("products as p", "h.productid", "=", "p.id")->where("h.id", $hid));
 		$old_paytype = json_decode($host["pay_type"], true);
 		$billingcycle = $host["billingcycle"];
 		$pid = $host["pid"];
@@ -341,10 +364,10 @@ class Upgrade
 			}
 		}
 		$params = [];
-		$configoptions_old = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->select()->toArray();
+		$configoptions_old = self::rows(DB::table("host_config_options")->where("relid", $hid));
 		foreach ($configoptions_old as $v) {
-			$option = \App\Support\ThinkDbBridge::name("product_config_options")->field("option_type,option_name")->where("upgrade", 1)->where("id", $v["configid"])->find();
-			$suboption = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("option_name")->where("id", $v["optionid"])->find();
+			$option = self::firstRow(DB::table("product_config_options")->select("option_type", "option_name")->where("upgrade", 1)->where("id", $v["configid"]));
+			$suboption = self::firstRow(DB::table("product_config_options_sub")->select("option_name")->where("id", $v["optionid"]));
 			if (!judgeQuantity($option["option_type"])) {
 				$params["configoptions"][explode("|", $option["option_name"])[0] ?? $option["option_name"]] = explode("|", $suboption["option_name"])[0];
 			} else {
@@ -358,10 +381,10 @@ class Upgrade
 		$diff_configoptions_yes = array_keys($base_configoptions);
 		$configoptions = $this->filterDelConfigOptions($base_configoptions, $configoptions, $hid, true);
 		foreach ($configoptions as $k => $v) {
-			$option = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $k)->find();
+			$option = self::firstRow(DB::table("product_config_options")->where("id", $k));
 			$option_type = $option["option_type"];
 			if (judgeQuantity($option_type)) {
-				$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $k)->select()->toArray();
+				$suboptions = self::rows(DB::table("product_config_options_sub")->where("config_id", $k));
 				foreach ($suboptions as $kk => $vv) {
 					if ($v > 0 && $vv["qty_minimum"] <= $v && $v <= $vv["qty_maximum"]) {
 						$host_config_data = ["relid" => $hid, "configid" => $k, "optionid" => $vv["id"], "qty" => $v];
@@ -382,10 +405,10 @@ class Upgrade
 				}
 			}
 		}
-		\App\Support\ThinkDbBridge::startTrans();
+		DB::beginTransaction();
 		try {
-			\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->delete();
-			\App\Support\ThinkDbBridge::name("host_config_options")->insertAll($host_data_all);
+			DB::table("host_config_options")->where("relid", $hid)->delete();
+			DB::table("host_config_options")->insert($host_data_all);
 			$host_logic = new Host();
 			$res = $host_logic->changePackage($hid, $params, true);
 			$logic_run_map = new RunMap();
@@ -412,16 +435,16 @@ class Upgrade
 				}
 			}
 			if ($res["status"] == 200) {
-				\App\Support\ThinkDbBridge::commit();
+				DB::commit();
 				return ["status" => 200, "msg" => lang("SUCCESS MESSAGE")];
 			} else {
-				\App\Support\ThinkDbBridge::rollback();
-				$module = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $host["server_group"])->value("name");
+				DB::rollBack();
+				$module = DB::table("server_groups")->where("id", $host["server_group"])->value("name");
 				$module = $module ?: "";
 				return ["status" => 400, "msg" => "模块{$module}错误:" . $res["msg"]];
 			}
 		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
+			DB::rollBack();
 			return ["status" => 400, "msg" => lang("FAIL MESSAGE")];
 		}
 	}
@@ -436,8 +459,13 @@ class Upgrade
 		}
 		$data = [];
 		$currency = (new Currencies())->getCurrencies("id,code,prefix,suffix", $currencyid)[0];
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("concat(pg.name, \"-\" , p.name) as name,p.name as pname,h.uid,h.regdate,h.billingcycle,h.flag,
-            p.pay_type,h.firstpaymentamount,h.amount,h.domain,h.nextduedate,h.payment,p.id as pid,p.down_configoption_refund,p.api_type,p.upstream_price_type,p.upstream_price_value,p.upstream_pid")->leftJoin("products p", "h.productid = p.id")->leftJoin("product_groups pg", "pg.id = p.gid")->where("h.id", $hid)->find();
+		$hostQuery = DB::table("host as h")
+			->select("p.name as pname", "h.uid", "h.regdate", "h.billingcycle", "h.flag", "p.pay_type", "h.firstpaymentamount",
+				"h.amount", "h.domain", "h.nextduedate", "h.payment", "p.id as pid", "p.down_configoption_refund", "p.api_type",
+				"p.upstream_price_type", "p.upstream_price_value", "p.upstream_pid")
+			->leftJoin("products as p", "h.productid", "=", "p.id")->leftJoin("product_groups as pg", "pg.id", "=", "p.gid")
+			->where("h.id", $hid);
+		$host = self::firstRow(self::selectPlanLabel($hostQuery, "name"));
 		if (!$host || !$host["pid"] || (!$admin && (int) request()->uid !== (int) $host["uid"])) {
 			return ["status" => 400, "msg" => "非法操作"];
 		}
@@ -469,7 +497,7 @@ class Upgrade
 			$proration = bcdiv($surplustime, $duration, 20);
 		}
 		if ($host["api_type"] == "resource" && function_exists("resourceUserGradePercent")) {
-			$old_grade = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("agent_grade");
+			$old_grade = DB::table("host")->where("id", $hid)->value("agent_grade");
 			$old_grade = bcdiv($old_grade, 100, 20);
 			$grade = resourceUserGradePercent($uid, $pid);
 			$grade = bcdiv($grade, 100, 20);
@@ -485,7 +513,7 @@ class Upgrade
 		$diff_pricing = 0;
 		$product_pricing = "0.00";
 		if ($billingcycle !== "free") {
-			$product_pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $currencyid)->where("relid", $pid)->find();
+			$product_pricings = self::firstRow(DB::table("pricing")->where("type", "product")->where("currency", $currencyid)->where("relid", $pid));
 			$setupFeeField = config("price_type")[$billingcycle][1] ?? null;
 			if (!$product_pricings || !isset($product_pricings[$billingcycle], $product_pricings[$setupFeeField])) {
 				return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
@@ -494,20 +522,20 @@ class Upgrade
 		}
 		$old_option_total = $new_option_total = $product_pricing > 0 ? $product_pricing : 0;
 		foreach ($configoptions as $k => $v) {
-			$options1 = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $k)->find();
+			$options1 = self::firstRow(DB::table("product_config_options")->where("id", $k));
 			$option_type = $options1["option_type"];
 			if (judgeQuantity($option_type)) {
-				$old_sub = \App\Support\ThinkDbBridge::name("host_config_options")->field("optionid,qty")->where("relid", $hid)->where("configid", $k)->find();
+				$old_sub = self::firstRow(DB::table("host_config_options")->select("optionid", "qty")->where("relid", $hid)->where("configid", $k));
 				if (!empty($old_sub)) {
 					$old_subid = $old_sub["optionid"];
-					$old_sub_option = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $old_subid)->value("option_name");
+					$old_sub_option = DB::table("product_config_options_sub")->where("id", $old_subid)->value("option_name");
 					$qty = $old_sub["qty"];
 					if (judgeQuantityStage($option_type)) {
 						$sum = quantityStagePrice($k, $currencyid, $qty, $billingcycle);
 						$old_sub_pricing = $sum[0];
 						$old_pricing_base = 0;
 					} else {
-						$old_pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $old_subid)->find();
+						$old_pricing = self::firstRow(DB::table("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $old_subid));
 						$old_pricing_base = floatval($old_pricing[$billingcycle]);
 						$old_sub_pricing = bcmul($old_pricing_base, $qty, 20);
 					}
@@ -517,7 +545,7 @@ class Upgrade
 					$old_sub_pricing = 0;
 					$old_pricing_base = 0;
 				}
-				$options = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("pcos")->field("pco.id as oid,pcos.id as sub_id,pcos.option_name as suboption_name,pcos.qty_minimum,pcos.qty_maximum,pco.option_type,pco.option_name as option_name,pco.qty_minimum as min,pco.qty_maximum as max,pco.is_discount,p.*,pco.is_rebate,pco.qty_stage,pco.unit")->leftJoin("product_config_options pco", "pco.id = pcos.config_id")->leftJoin("pricing p", "p.relid = pcos.id")->where("pcos.config_id", $k)->where("p.type", "configoptions")->where("currency", $currencyid)->where("pcos.hidden", 0)->where("pco.hidden", 0)->where("pco.upgrade", 1)->select()->toArray();
+				$options = self::rows(DB::table("product_config_options_sub as pcos")->select("pco.id as oid", "pcos.id as sub_id", "pcos.option_name as suboption_name", "pcos.qty_minimum", "pcos.qty_maximum", "pco.option_type", "pco.option_name as option_name", "pco.qty_minimum as min", "pco.qty_maximum as max", "pco.is_discount", "p.*", "pco.is_rebate", "pco.qty_stage", "pco.unit")->leftJoin("product_config_options as pco", "pco.id", "=", "pcos.config_id")->leftJoin("pricing as p", "p.relid", "=", "pcos.id")->where("pcos.config_id", $k)->where("p.type", "configoptions")->where("currency", $currencyid)->where("pcos.hidden", 0)->where("pco.hidden", 0)->where("pco.upgrade", 1));
 				$option_filter = [];
 				$diff_sub = $diff_sub_surplustime = 0;
 				if (!empty($options[0])) {
@@ -588,11 +616,11 @@ class Upgrade
 					}
 				}
 			} else {
-				$old_sub = \App\Support\ThinkDbBridge::name("host_config_options")->field("optionid,qty")->where("relid", $hid)->where("configid", $k)->find();
+				$old_sub = self::firstRow(DB::table("host_config_options")->select("optionid", "qty")->where("relid", $hid)->where("configid", $k));
 				if (!empty($old_sub)) {
 					$old_subid = $old_sub["optionid"];
-					$old_sub_option = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $old_subid)->value("option_name");
-					$old_pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $old_subid)->find();
+					$old_sub_option = DB::table("product_config_options_sub")->where("id", $old_subid)->value("option_name");
+					$old_pricing = self::firstRow(DB::table("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $old_subid));
 					$old_sub_pricing = floatval($old_pricing[$billingcycle]);
 					$is_yes = false;
 					if (judgeYesNo($option_type) && in_array($k, $diff_configoptions_yes) && $old_sub["qty"] == 0) {
@@ -604,7 +632,7 @@ class Upgrade
 					$old_sub_pricing = 0;
 				}
 				if ($v) {
-					$option = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("pcos")->field("pco.id as oid,pcos.option_name as suboption_name,pco.option_type,pco.option_name as option_name,pcos.id as suboption_id,pco.is_discount,p.*,pco.is_rebate,pco.qty_stage,pco.unit")->leftJoin("product_config_options pco", "pco.id = pcos.config_id")->leftJoin("pricing p", "p.relid = pcos.id")->where("pcos.id", $v)->where("pcos.config_id", $k)->where("p.type", "configoptions")->where("p.currency", $currencyid)->where("pcos.hidden", 0)->where("pco.hidden", 0)->where("pco.upgrade", 1)->find();
+					$option = self::firstRow(DB::table("product_config_options_sub as pcos")->select("pco.id as oid", "pcos.option_name as suboption_name", "pco.option_type", "pco.option_name as option_name", "pcos.id as suboption_id", "pco.is_discount", "p.*", "pco.is_rebate", "pco.qty_stage", "pco.unit")->leftJoin("product_config_options as pco", "pco.id", "=", "pcos.config_id")->leftJoin("pricing as p", "p.relid", "=", "pcos.id")->where("pcos.id", $v)->where("pcos.config_id", $k)->where("p.type", "configoptions")->where("p.currency", $currencyid)->where("pcos.hidden", 0)->where("pco.hidden", 0)->where("pco.upgrade", 1));
 					if ($option) {
 						$new_sub_pricing = $option[$billingcycle] <= 0 ? 0 : $option[$billingcycle];
 						$is_no = false;
@@ -659,7 +687,7 @@ class Upgrade
 					} else {
 						$diff_sub_surplustime = bcmul($diff_sub, $proration);
 					}
-					$tmp = \App\Support\ThinkDbBridge::name("product_config_options")->field("option_type,option_name,is_discount,is_rebate,qty_stage,unit")->where("id", $k)->find();
+					$tmp = self::firstRow(DB::table("product_config_options")->select("option_type", "option_name", "is_discount", "is_rebate", "qty_stage", "unit")->where("id", $k));
 					$option_name = $tmp["option_name"];
 					$option_name = explode("|", $option_name)[1] ? explode("|", $option_name)[1] : $option_name;
 					$option = [];
@@ -688,8 +716,8 @@ class Upgrade
 			}
 		}
 		$flag = getSaleProductUser($host["pid"], $uid);
-		$hostPromo = ThinkDbBridge::name("host")->alias("a")->field("b.code")
-			->leftJoin("promo_code b", "a.promoid = b.id")->where("a.id", $hid)->find();
+		$hostPromo = self::firstRow(DB::table("host as a")->select("b.code")
+			->leftJoin("promo_code as b", "a.promoid", "=", "b.id")->where("a.id", $hid));
 		$oldPromo = null;
 		if (!empty($hostPromo["code"])) {
 			$result = $this->checkUpgradePromo($hostPromo["code"], $hid, "", "", "option", true);
@@ -776,14 +804,14 @@ class Upgrade
 		if (empty($promo_code)) {
 			return ["status" => 400, "msg" => lang("未检测到优惠码")];
 		}
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.uid,h.billingcycle,p.id as pid")->leftJoin("products p", "h.productid = p.id")->leftJoin("product_groups pg", "pg.id = p.gid")->where("h.id", $hid)->find();
+		$host = self::firstRow(DB::table("host as h")->select("h.uid", "h.billingcycle", "p.id as pid")->leftJoin("products as p", "h.productid", "=", "p.id")->leftJoin("product_groups as pg", "pg.id", "=", "p.gid")->where("h.id", $hid));
 		$pid = $host["pid"];
 		$billingcycle = $host["billingcycle"];
 		$uid = request()->uid;
 		if (!$uid) {
 			return ["status" => 400, "msg" => lang("PLEASE_LOGIN_AGAIN")];
 		}
-		$promo = \App\Support\ThinkDbBridge::name("promo_code")->where("code", $promo_code)->find();
+		$promo = self::firstRow(DB::table("promo_code")->where("code", $promo_code));
 		if (empty($promo)) {
 			return ["status" => 400, "msg" => lang("PROMO_CODE_NO_EXIST")];
 		}
@@ -797,7 +825,7 @@ class Upgrade
 			return ["status" => 400, "msg" => lang("PROMO_CODE_HAS_EXCEEDING_MAX_TIMES")];
 		}
 		if ($promo["once_per_client"]) {
-			$promocount = \App\Support\ThinkDbBridge::name("orders")->where("status", "Active")->where("uid", $uid)->where("promo_code", $promo_code)->count("id");
+			$promocount = DB::table("orders")->where("status", "Active")->where("uid", $uid)->where("promo_code", $promo_code)->count("id");
 			if ($promocount > 0) {
 				return ["status" => 400, "msg" => lang("PROMO_CODE_ONLY_ONCE_FOR_EVERYONE")];
 			}
@@ -841,8 +869,8 @@ class Upgrade
 	public function doUpgrade($upgrade_id)
 	{
 		$upgradeId = (int) $upgrade_id;
-		$result = ThinkDbBridge::transaction(function () use ($upgradeId) {
-			$upgrade = ThinkDbBridge::name("upgrades")->where("id", $upgradeId)->lock()->find();
+		$result = DB::transaction(function () use ($upgradeId) {
+			$upgrade = self::firstRow(DB::table("upgrades")->where("id", $upgradeId)->lockForUpdate());
 			if (!$upgrade) {
 				return false;
 			}
@@ -850,20 +878,20 @@ class Upgrade
 				return true;
 			}
 			$map = new RunMap();
-			if ($map->records((int) $upgrade["relid"], 6, $upgradeId)->value("id")) {
+			if ($map->findRecord((int) $upgrade["relid"], 6, $upgradeId) !== null) {
 				return false;
 			}
 
 			$hid = $upgrade["relid"];
-			$tmp = ThinkDbBridge::name("host")->where("id", $hid)->lock()->find();
+			$tmp = self::firstRow(DB::table("host")->where("id", $hid)->lockForUpdate());
 			if (!$tmp) {
 				return false;
 			}
 			$params = [];
-			$configoptions = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->select()->toArray();
+			$configoptions = self::rows(DB::table("host_config_options")->where("relid", $hid));
 			foreach ($configoptions as $v) {
-				$option = \App\Support\ThinkDbBridge::name("product_config_options")->field("option_type,option_name")->where("id", $v["configid"])->find();
-				$suboption = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("option_name")->where("id", $v["optionid"])->find();
+				$option = self::firstRow(DB::table("product_config_options")->select("option_type", "option_name")->where("id", $v["configid"]));
+				$suboption = self::firstRow(DB::table("product_config_options_sub")->select("option_name")->where("id", $v["optionid"]));
 				if (!judgeQuantity($option["option_type"])) {
 					$params["configoptions"][explode("|", $option["option_name"])[0] ?? $option["option_name"]] = explode("|", $suboption["option_name"])[0];
 				} else {
@@ -874,7 +902,7 @@ class Upgrade
 			$uid = $upgrade["uid"];
 			$is_config = false;
 			$is_upstream_product = false;
-			$currentProduct = ThinkDbBridge::name("products")->where("id", $tmp["productid"])->find();
+			$currentProduct = self::firstRow(DB::table("products")->where("id", $tmp["productid"]));
 			$binding = HostUpstreamBinding::apply($tmp, $currentProduct);
 			if ($upgrade["type"] == "product") {
 				$new_pid = $upgrade["new_value"];
@@ -882,7 +910,7 @@ class Upgrade
 				$new_billingcycle = $upgrade["new_cycle"];
 				$new_amount = $upgrade["new_recurring_amount"];
 				$host_data = ["productid" => $new_pid, "billingcycle" => $new_billingcycle, "amount" => $new_amount];
-				$new_product = ThinkDbBridge::name("products")->where("id", $new_pid)->lock()->find();
+				$new_product = self::firstRow(DB::table("products")->where("id", $new_pid)->lockForUpdate());
 				if ((int) $tmp["productid"] !== (int) $old_pid || !$new_product
 					|| !self::canChangeProductBinding($binding, $new_product)) {
 					return false;
@@ -894,7 +922,7 @@ class Upgrade
 				$params["target_upstream_binding"] = ["id" => (int) $new_pid, "productid" => (int) $new_pid]
 					+ array_intersect_key($new_product, HostUpstreamBinding::FIELDS);
 				$params["source_upstream_binding"] = HostUpstreamBinding::identity($binding);
-				$vserverid = \App\Support\ThinkDbBridge::name("customfields")->alias("a")->leftJoin("customfieldsvalues b", "a.id = b.fieldid")->where("a.type", "product")->where("a.relid", $old_pid)->where("a.fieldname", "vserverid")->where("b.relid", $hid)->value("b.value");
+				$vserverid = DB::table("customfields as a")->leftJoin("customfieldsvalues as b", "a.id", "=", "b.fieldid")->where("a.type", "product")->where("a.relid", $old_pid)->where("a.fieldname", "vserverid")->where("b.relid", $hid)->value("b.value");
 				$params["customfields"]["vserverid"] = intval($vserverid);
 				$pay_type = json_decode($new_product["pay_type"], true);
 				if ($old_billingcycle == "free" || $old_billingcycle == "onetime") {
@@ -908,21 +936,21 @@ class Upgrade
 				}
 				$flags = getSaleProductUser($new_pid, $uid);
 				if ($flags) {
-					$hh = \App\Support\ThinkDbBridge::name("host")->field("flag")->where("id", $hid)->where("flag", 1)->find();
+					$hh = self::firstRow(DB::table("host")->select("flag")->where("id", $hid)->where("flag", 1));
 					if (empty($hh["flag"])) {
-						$res = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update(["flag" => 1]);
+						$res = DB::table("host")->where("id", $hid)->update(["flag" => 1]);
 					}
 				}
 				$currency_id = priorityCurrency($uid);
 				$new_option_prices = $this->getProductUpgradeConfig($hid, $new_pid, $new_billingcycle, $currency_id);
-				\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update($host_data);
-				$olds = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")->field("b.option_type,b.id as configid,a.optionid,a.qty,c.option_name")->leftJoin("product_config_options b", "a.configid = b.id")->leftJoin("product_config_options_sub c", "a.optionid = c.id")->where("a.relid", $hid)->select()->toArray();
+				DB::table("host")->where("id", $hid)->update($host_data);
+				$olds = self::rows(DB::table("host_config_options as a")->select("b.option_type", "b.id as configid", "a.optionid", "a.qty", "c.option_name")->leftJoin("product_config_options as b", "a.configid", "=", "b.id")->leftJoin("product_config_options_sub as c", "a.optionid", "=", "c.id")->where("a.relid", $hid));
 				foreach ($olds as $v) {
 					if (judgeOs($v["option_type"])) {
 						$os_id_old = explode("|", $v["option_name"])[0];
 						foreach ($new_option_prices as &$vv) {
 							if (judgeOs($vv["optiontype"])) {
-								$os_subs = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $vv["id"])->select()->toArray();
+								$os_subs = self::rows(DB::table("product_config_options_sub")->where("config_id", $vv["id"]));
 								foreach ($os_subs as $vvv) {
 									if (explode("|", $vvv["option_name"])[0] == $os_id_old) {
 										$vv["selsubid"] = $vvv["id"];
@@ -932,27 +960,27 @@ class Upgrade
 						}
 					}
 				}
-				\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->delete();
+				DB::table("host_config_options")->where("relid", $hid)->delete();
 				foreach ($new_option_prices as $configoption) {
 					$insert_data = ["relid" => $hid, "configid" => $configoption["id"], "optionid" => $configoption["selsubid"]];
 					if (judgeQuantity($configoption["optiontype"])) {
 						$insert_data["qty"] = $configoption["selectedqty"];
 					}
-					\App\Support\ThinkDbBridge::name("host_config_options")->insertGetId($insert_data);
+					DB::table("host_config_options")->insertGetId($insert_data);
 				}
-				$new_product = \App\Support\ThinkDbBridge::name("products")->field("stock_control")->where("id", $new_pid)->find();
+				$new_product = self::firstRow(DB::table("products")->select("stock_control")->where("id", $new_pid));
 				if (isset($new_product["stock_control"]) && $new_product["stock_control"]) {
-					\App\Support\ThinkDbBridge::name("products")->where("id", $new_pid)->setDec("qty");
+					DB::table("products")->where("id", $new_pid)->decrement("qty");
 				}
-				$old_product = \App\Support\ThinkDbBridge::name("products")->field("stock_control")->where("id", $old_pid)->find();
+				$old_product = self::firstRow(DB::table("products")->select("stock_control")->where("id", $old_pid));
 				if (isset($old_product["stock_control"]) && $old_product["stock_control"]) {
-					\App\Support\ThinkDbBridge::name("products")->where("id", $old_pid)->setInc("qty");
+					DB::table("products")->where("id", $old_pid)->increment("qty");
 				}
-				$old_fieldids = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname")->where("type", "product")->where("relid", $old_pid)->select()->toArray();
+				$old_fieldids = self::rows(DB::table("customfields")->select("id", "fieldname")->where("type", "product")->where("relid", $old_pid));
 				foreach ($old_fieldids as $ov) {
-					$new_fieldid = \App\Support\ThinkDbBridge::name("customfields")->where("type", "product")->where("relid", $new_pid)->where("fieldname", $ov["fieldname"])->value("id");
+					$new_fieldid = DB::table("customfields")->where("type", "product")->where("relid", $new_pid)->where("fieldname", $ov["fieldname"])->value("id");
 					if ($new_fieldid) {
-						\App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $ov["id"])->where("relid", $hid)->update(["fieldid" => $new_fieldid, "update_time" => time()]);
+						DB::table("customfieldsvalues")->where("fieldid", $ov["id"])->where("relid", $hid)->update(["fieldid" => $new_fieldid, "update_time" => time()]);
 					}
 				}
 			} elseif ($upgrade["type"] == "configoptions") {
@@ -961,41 +989,41 @@ class Upgrade
 				$new_value = $upgrade["new_value"];
 				$config_id = explode("=>", $original_value)[0];
 				$recurring_change = $upgrade["recurring_change"];
-				$option_type = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $config_id)->value("option_type");
-				$count = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->where("configid", $config_id)->count();
+				$option_type = DB::table("product_config_options")->where("id", $config_id)->value("option_type");
+				$count = DB::table("host_config_options")->where("relid", $hid)->where("configid", $config_id)->count();
 				if (!$count) {
 					if (judgeQuantity($option_type) || judgeYesNo($option_type)) {
 						$host_config_options_data = ["relid" => $hid, "configid" => $config_id, "optionid" => explode(":", $new_value)[0], "qty" => explode(":", $new_value)[1]];
 					} else {
 						$host_config_options_data = ["relid" => $hid, "configid" => $config_id, "optionid" => $new_value];
 					}
-					\App\Support\ThinkDbBridge::name("host_config_options")->insert($host_config_options_data);
+					DB::table("host_config_options")->insert($host_config_options_data);
 				} else {
 					if (judgeQuantity($option_type) || judgeYesNo($option_type)) {
-						\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->where("configid", $config_id)->update(["optionid" => explode(":", $new_value)[0], "qty" => explode(":", $new_value)[1]]);
+						DB::table("host_config_options")->where("relid", $hid)->where("configid", $config_id)->update(["optionid" => explode(":", $new_value)[0], "qty" => explode(":", $new_value)[1]]);
 					} else {
 						if ($new_value) {
-							\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->where("configid", $config_id)->update(["optionid" => $new_value]);
+							DB::table("host_config_options")->where("relid", $hid)->where("configid", $config_id)->update(["optionid" => $new_value]);
 						} else {
-							\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hid)->where("configid", $config_id)->delete();
+							DB::table("host_config_options")->where("relid", $hid)->where("configid", $config_id)->delete();
 						}
 					}
 				}
 				$flags = getSaleProductUser($tmp["productid"], $uid);
 				if ($flags) {
-					$hh = \App\Support\ThinkDbBridge::name("host")->field("flag")->where("id", $hid)->where("flag", 1)->find();
+					$hh = self::firstRow(DB::table("host")->select("flag")->where("id", $hid)->where("flag", 1));
 					if (empty($hh["flag"])) {
-						$res = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update(["flag" => 1]);
+						$res = DB::table("host")->where("id", $hid)->update(["flag" => 1]);
 					}
 				}
-				\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->setInc("amount", $recurring_change);
+				DB::table("host")->where("id", $hid)->increment("amount", $recurring_change);
 			}
-			$promo_code = \App\Support\ThinkDbBridge::name("orders")->where("id", $upgrade["order_id"])->value("promo_code");
+			$promo_code = DB::table("orders")->where("id", $upgrade["order_id"])->value("promo_code");
 			if ($promo_code) {
-				$promo = \App\Support\ThinkDbBridge::name("promo_code")->field("id,type,recurring,value")->where("code", $promo_code)->find();
-				\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update(["promoid" => $promo["id"]]);
+				$promo = self::firstRow(DB::table("promo_code")->select("id", "type", "recurring", "value")->where("code", $promo_code));
+				DB::table("host")->where("id", $hid)->update(["promoid" => $promo["id"]]);
 			} else {
-				\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update(["promoid" => 0]);
+				DB::table("host")->where("id", $hid)->update(["promoid" => 0]);
 			}
 			$source = in_array($binding["api_type"], ["zjmf_api", "resource"], true) ? 400 : 300;
 			$operation = [
@@ -1009,7 +1037,7 @@ class Upgrade
 			if (!$map->saveMap($operation, 0, $source, 6)) {
 				throw new \RuntimeException("Unable to record paid upgrade");
 			}
-			ThinkDbBridge::name("upgrades")->where("id", $upgradeId)->update(["paid" => "Y"]);
+			DB::table("upgrades")->where("id", $upgradeId)->update(["paid" => "Y"]);
 			return (int) $hid;
 		});
 		if (is_bool($result)) {
@@ -1027,7 +1055,7 @@ class Upgrade
 			return ["status" => 409, "msg" => "产品升降级正在处理"];
 		}
 		try {
-			$upgrade = ThinkDbBridge::name("upgrades")->where("id", $upgradeId)->where("relid", $hostId)->where("paid", "Y")->find();
+			$upgrade = self::firstRow(DB::table("upgrades")->where("id", $upgradeId)->where("relid", $hostId)->where("paid", "Y"));
 			if (!$upgrade) {
 				return ["status" => 400, "msg" => "升降级记录不存在或未付款"];
 			}
@@ -1035,7 +1063,7 @@ class Upgrade
 				return ["status" => 200, "msg" => "升降级已完成"];
 			}
 			$map = new RunMap();
-			$record = $map->records($hostId, 6, $upgradeId)->find();
+			$record = $map->findRecord($hostId, 6, $upgradeId);
 			if (!$record) {
 				return ["status" => 400, "msg" => "缺少升降级模块执行记录"];
 			}
@@ -1064,8 +1092,8 @@ class Upgrade
 				$target = $params["target_upstream_binding"] ?? null;
 				if ($target === null) {
 					// An older pending operation has no captured target. Verify it against its original plan.
-					$target = ThinkDbBridge::name("products")->where("id", $upgrade["new_value"])->find();
-					$source = ThinkDbBridge::name("products")->where("id", $upgrade["original_value"])->find();
+					$target = self::firstRow(DB::table("products")->where("id", $upgrade["new_value"]));
+					$source = self::firstRow(DB::table("products")->where("id", $upgrade["original_value"]));
 					if (!$source || !$target || !self::canChangeProductBinding(array_replace($host, array_intersect_key($source, HostUpstreamBinding::FIELDS)), $target)) {
 						return ["status" => 400, "msg" => self::INCOMPATIBLE_PRODUCT_BINDING];
 					}
@@ -1083,7 +1111,7 @@ class Upgrade
 			$persist = function (array $changes, array $attributes = []) use (&$storedState, &$operation, $arguments, $record): void {
 				$state = array_replace($operation, ["arguments" => $arguments], $changes);
 				$encoded = json_encode($state, JSON_THROW_ON_ERROR);
-				if ($encoded !== $storedState && ThinkDbBridge::name("run_maping")->where("id", $record["id"])
+				if ($encoded !== $storedState && DB::table("run_maping")->where("id", $record["id"])
 					->where("active_type_param", $storedState)
 					->update(["active_type_param" => $encoded, "last_execute_time" => time()] + $attributes) !== 1) {
 					throw new \RuntimeException("Unable to record paid upgrade progress");
@@ -1131,7 +1159,7 @@ class Upgrade
 			if (!$acknowledged) {
 				$description = "已付款，模块升降级待处理 Host ID:{$hostId}，" . ($result["msg"] ?? "");
 				if ($progress !== null) {
-					ThinkDbBridge::name("run_maping")->where("id", $record["id"])->where("active_type_param", $storedState)
+					DB::table("run_maping")->where("id", $record["id"])->where("active_type_param", $storedState)
 						->update(["description" => mb_substr($description, 0, 320), "last_execute_time" => time()]);
 				} else {
 					$map->saveMap([
@@ -1151,8 +1179,8 @@ class Upgrade
 					if ($event !== null) {
 						hook($event, ["upgradeId" => $upgradeId]);
 					}
-					$host = ThinkDbBridge::name("host")->alias("a")
-						->leftJoin("products b", "a.productid = b.id")->field("b.upgrade_email")->where("a.id", $hostId)->find();
+					$host = self::firstRow(DB::table("host as a")
+						->leftJoin("products as b", "a.productid", "=", "b.id")->select("b.upgrade_email")->where("a.id", $hostId));
 					if (!empty($host["upgrade_email"])) {
 						(new Email())->sendEmail($host["upgrade_email"], $hostId);
 					}
@@ -1170,22 +1198,22 @@ class Upgrade
 	{
 		$complete = function () use ($hostId, $target, $sourceBinding, $upgradeId, $recordId): bool {
 			if ($target !== null) {
-				$current = ThinkDbBridge::name("host")->where("id", $hostId)->where("productid", $target["id"])->lock()->find();
+				$current = self::firstRow(DB::table("host")->where("id", $hostId)->where("productid", $target["id"])->lockForUpdate());
 				if (!$current || HostUpstreamBinding::identity(HostUpstreamBinding::apply($current)) !== $sourceBinding) {
 					return false;
 				}
 				if ($snapshot = HostUpstreamBinding::snapshot($target)) {
-					ThinkDbBridge::name("host")->where("id", $hostId)->update($snapshot);
+					DB::table("host")->where("id", $hostId)->update($snapshot);
 				}
 			}
-			ThinkDbBridge::name("upgrades")->where("id", $upgradeId)->update(["status" => "Completed"]);
-			ThinkDbBridge::name("run_maping")->where("id", $recordId)
+			DB::table("upgrades")->where("id", $upgradeId)->update(["status" => "Completed"]);
+			DB::table("run_maping")->where("id", $recordId)
 				->update(["status" => 1, "description" => "模块升降级完成 Host ID:{$hostId}"]);
 
 			return true;
 		};
 		if ($progress === null) {
-			return ThinkDbBridge::transaction($complete);
+			return DB::transaction($complete);
 		}
 		$completed = false;
 		$progress->sync(function () use ($complete, &$completed): void {
@@ -1197,14 +1225,7 @@ class Upgrade
 
 	public function allowUpgradeProducts($pid)
 	{
-		$pids = [];
-		$allowupgradeproducts = \App\Support\ThinkDbBridge::name("product_upgrade_products")->field("upgrade_product_id")->where("product_id", $pid)->select()->toArray();
-		if (!empty($allowupgradeproducts[0])) {
-			foreach ($allowupgradeproducts as $allowupgradeproduct) {
-				$pids[] = $allowupgradeproduct["upgrade_product_id"];
-			}
-		}
-		return $pids;
+		return DB::table("product_upgrade_products")->where("product_id", $pid)->pluck("upgrade_product_id")->all();
 	}
 
 	public static function canChangeProductBinding(array $host, array $target, bool $runModule = true): bool
@@ -1296,7 +1317,7 @@ class Upgrade
 				$selectedvalue = $newoption["sub_id"];
 			}
 			if ($newoptiontype == "3") {
-				$newsuboption = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $newoptionid)->find();
+				$newsuboption = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $newoptionid));
 				$newsuboption = array_map(function ($v) {
 					return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 				}, $newsuboption);
@@ -1306,7 +1327,7 @@ class Upgrade
 				if (strpos($newsuboptionname, "|")) {
 					$newsuboptionname = trim(explode("|", $newsuboptionname)[1]);
 				}
-				$newsuboptionpricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $newsuboptionid)->find();
+				$newsuboptionpricing = self::firstRow(DB::table("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $newsuboptionid));
 				$newsuboptionsetupfee = isset($newsuboptionpricing[$billingcycle]) ? $newsuboptionpricing[$setupfeecycle] : 0;
 				$newsuboptionprice = isset($newsuboptionpricing[$billingcycle]) ? $newsuboptionpricing[$billingcycle] : 0;
 				$opnameonly = $newsuboptionname;
@@ -1329,7 +1350,7 @@ class Upgrade
 				}
 			} else {
 				if (judgeQuantity($newoptiontype)) {
-					$newsuboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("pcos")->field("")->leftJoin("pricing p", "p.relid = pcos.id")->where("p.type", "configoptions")->where("p.currency", $currencyid)->where("pcos.config_id", $newoptionid)->order("pcos.sort_order ASC")->order("pcos.id asc")->select();
+					$newsuboptions = self::rows(DB::table("product_config_options_sub as pcos")->leftJoin("pricing as p", "p.relid", "=", "pcos.id")->where("p.type", "configoptions")->where("p.currency", $currencyid)->where("pcos.config_id", $newoptionid)->orderBy("pcos.sort_order")->orderBy("pcos.id"));
 					$exist = false;
 					foreach ($newsuboptions as $newsuboption) {
 						$newsuboption = array_map(function ($v) {
@@ -1433,7 +1454,7 @@ class Upgrade
 						$selsetup = $sum[1];
 					}
 				} else {
-					$newsuboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("pcos")->field("pcos.hidden,pcos.option_name,p.*")->leftJoin("pricing p", "p.relid = pcos.id")->where("p.type", "configoptions")->where("p.currency", $currencyid)->where("pcos.config_id", $newoptionid)->order("pcos.sort_order ASC")->order("pcos.id asc")->select();
+					$newsuboptions = self::rows(DB::table("product_config_options_sub as pcos")->select("pcos.hidden", "pcos.option_name", "p.*")->leftJoin("pricing as p", "p.relid", "=", "pcos.id")->where("p.type", "configoptions")->where("p.currency", $currencyid)->where("pcos.config_id", $newoptionid)->orderBy("pcos.sort_order")->orderBy("pcos.id"));
 					foreach ($newsuboptions as $newsuboption) {
 						$newsuboption = array_map(function ($v) {
 							return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
@@ -1488,7 +1509,12 @@ class Upgrade
 		$uid = request()->uid;
 		$currency_id = priorityCurrency($uid, $currency);
 		$currency = (new Currencies())->getCurrencies("id,code,prefix,suffix", $currency_id)[0];
-		$old_host = \App\Support\ThinkDbBridge::name("product_groups")->alias("pg")->field("concat(pg.name,\"-\",p.name) as host,h.regdate,h.flag,h.uid,h.domain,p.description,p.id as pid,p.name as pname,h.firstpaymentamount,h.amount,h.billingcycle,h.nextduedate,p.pay_type")->leftJoin("products p", "p.gid = pg.id")->leftJoin("host h", "h.productid = p.id")->where("h.id", $hid)->find();
+		$hostQuery = DB::table("product_groups as pg")
+			->select("h.regdate", "h.flag", "h.uid", "h.domain", "p.description", "p.id as pid", "p.name as pname",
+				"h.firstpaymentamount", "h.amount", "h.billingcycle", "h.nextduedate", "p.pay_type")
+			->leftJoin("products as p", "p.gid", "=", "pg.id")->leftJoin("host as h", "h.productid", "=", "p.id")
+			->where("h.id", $hid);
+		$old_host = self::firstRow(self::selectPlanLabel($hostQuery, "host"));
 		if (!$old_host || intval($uid) !== intval($old_host["uid"])) {
 			return ["status" => 400, "msg" => "非法操作"];
 		}
@@ -1507,7 +1533,7 @@ class Upgrade
 		} else {
 			$old_amount = $old_host["amount"];
 		}
-		$new_product = \App\Support\ThinkDbBridge::name("products")->where("id", $new_pid)->find();
+		$new_product = self::firstRow(DB::table("products")->where("id", $new_pid));
 		if (!$new_product) {
 			return ["status" => 400, "msg" => lang("INVALID_NEW_PRODUCT_ID")];
 		}
@@ -1584,7 +1610,7 @@ class Upgrade
 		if ($new_billingcycle == "free") {
 			$new_price = 0;
 		} else {
-			$pricing = \App\Support\ThinkDbBridge::name("pricing")->field($new_billingcycle)->where("type", "product")->where("currency", $currency_id)->where("relid", $new_pid)->find();
+			$pricing = self::firstRow(DB::table("pricing")->select($new_billingcycle)->where("type", "product")->where("currency", $currency_id)->where("relid", $new_pid));
 			$new_price = $pricing[$new_billingcycle];
 		}
 		if ($new_paytype["pay_type"] == "recurring" && $new_price < 0) {
@@ -1616,7 +1642,7 @@ class Upgrade
 			$old_amount, $new_amount, $old_surplus_time, $oldDuration, $newDuration
 		);
 		if (!$promo_code) {
-			$host_promo = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.code")->leftJoin("promo_code b", "a.promoid = b.id")->where("a.id", $hid)->find();
+			$host_promo = self::firstRow(DB::table("host as a")->select("b.code")->leftJoin("promo_code as b", "a.promoid", "=", "b.id")->where("a.id", $hid));
 			$promo_code = $host_promo["code"] ?: "";
 		}
 		$promo = $promo_code ? $this->checkUpgradePromo($promo_code, $hid, $new_pid, $new_billingcycle, "product") : [];
@@ -1683,5 +1709,25 @@ class Upgrade
 		$re["status"] = 200;
 		$re["msg"] = lang("SUCCESS MESSAGE");
 		return $re;
+	}
+
+	private static function selectPlanLabel(Builder $query, string $alias): Builder
+	{
+		$grammar = $query->getGrammar();
+		$groupName = $grammar->wrap("pg.name");
+		$productName = $grammar->wrap("p.name");
+		$column = $grammar->wrap($alias);
+		return $query->selectRaw("concat({$groupName}, ?, {$productName}) as {$column}", ["-"]);
+	}
+
+	private static function firstRow(Builder $query): ?array
+	{
+		$row = $query->first();
+		return $row === null ? null : (array) $row;
+	}
+
+	private static function rows(Builder $query): array
+	{
+		return $query->get()->map(static fn (object $row): array => (array) $row)->all();
 	}
 }

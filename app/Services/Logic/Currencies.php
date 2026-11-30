@@ -4,7 +4,7 @@ namespace App\Services\Logic;
 
 use App\Support\ClientRequestRecord;
 use App\Support\SiteDataCache;
-use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
 
 class Currencies
 {
@@ -32,7 +32,7 @@ class Currencies
 			return ["amount" => bcround($amount, 2), "rate" => "1.000000000000"];
 		}
 
-		$rates = \App\Support\ThinkDbBridge::name("currencies")->whereIn("code", [$from, $to])->column("rate", "code");
+		$rates = DB::table("currencies")->whereIn("code", [$from, $to])->pluck("rate", "code")->all();
 		foreach ([$from, $to] as $code) {
 			$rate = (string) ($rates[$code] ?? "");
 			if (!preg_match('/^\d+(?:\.\d+)?$/D', $rate) || bccomp($rate, "0", 5) <= 0) {
@@ -59,12 +59,17 @@ class Currencies
 				static fn (array $row): array => array_intersect_key($row, array_flip($fields)), $rows
 			));
 		}
-		$currencies = \App\Support\ThinkDbBridge::name("currencies")->field($field)->where(function (\think\db\Query $query) use($currency) {
-			if (!empty($currency) && is_int($currency)) {
-				$query->where("id", $currency);
+		if (is_array($field)) {
+			foreach ($field as $column => $alias) {
+				$fields[] = is_string($column) ? "$column as $alias" : $alias;
 			}
-		})->select()->toArray();
-		return $currencies;
+		}
+		$query = DB::table("currencies");
+		if (!empty($currency) && is_int($currency)) {
+			$query->where("id", $currency);
+		}
+		return $query->get($fields === [''] || $fields === [] ? ['*'] : $fields)
+			->map(static fn (object $row): array => (array) $row)->all();
 	}
 
 	public function getAllDecoded(): array
@@ -86,15 +91,11 @@ class Currencies
 
 	public function getInvoiceCurrency(int|string $invoiceId)
 	{
-		$currencyId = db("invoices")->alias("i")->join("clients c", "c.id=i.uid")->where("i.id", $invoiceId)->value("i.currency");
-		$currencyData = [];
-		if (!empty($currencyId)) {
-			$currencyData = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currencyId)->find();
-		}
-		if (empty($currencyData)) {
-			$currencyData = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
-		}
-		return $currencyData;
+		$currencyId = DB::table("invoices as i")->join("clients as c", "c.id", "=", "i.uid")
+			->where("i.id", $invoiceId)->value("i.currency");
+		$currency = empty($currencyId) ? null : DB::table("currencies")->where("id", $currencyId)->first();
+		$currency ??= DB::table("currencies")->where("default", 1)->first();
+		return $currency === null ? null : (array) $currency;
 	}
 
 	public function priorityCurrency(int|string $uid, $currency = "")
@@ -108,23 +109,32 @@ class Currencies
 
 	public function getRateByUid(int|string $uid)
 	{
-		$default = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("rate");
-		$client = \App\Support\ThinkDbBridge::name("clients")->alias("a")->field("b.rate")->leftJoin("currencies b", "a.currency = b.id")->where("a.id", $uid)->find();
-		return !empty($client["rate"]) ? bcdiv($client["rate"], $default, 5) : 1;
+		$default = DB::table("currencies")->where("default", 1)->value("rate");
+		$rate = DB::table("clients as a")->leftJoin("currencies as b", "a.currency", "=", "b.id")
+			->where("a.id", $uid)->value("b.rate");
+		return !empty($rate) ? bcdiv($rate, $default, 5) : 1;
 	}
 
 	public function convertAmount($amount, $from, $to, $baseRate = "")
 	{
 		if (!$baseRate) {
-			$baseRate = db("currencies")->where("id", $from)->value("rate") ?? 1;
+			$baseRate = DB::table("currencies")->where("id", $from)->value("rate") ?? 1;
 		}
-		$targetRate = db("currencies")->where("id", $to)->value("rate") ?? 1;
+		$targetRate = DB::table("currencies")->where("id", $to)->value("rate") ?? 1;
 		return round($amount / $baseRate * $targetRate, 2);
 	}
 
 	public function getDefaultCurrencyId()
 	{
 		return $this->findDefault()["id"] ?? null;
+	}
+
+	public function displayCurrency(mixed $id): ?array
+	{
+		$row = $id ? $this->findById($id) : $this->findDefault();
+		return $row === null ? null : [
+			"id" => $row["id"], "code" => $row["code"], "prefix" => $row["prefix"], "suffix" => $row["suffix"],
+		];
 	}
 
 	public function findById(mixed $id): ?array
@@ -153,6 +163,6 @@ class Currencies
 	private function rows(): array
 	{
 		return app(SiteDataCache::class)->remember("currencies", static fn () =>
-			ThinkDbBridge::name("currencies")->select()->toArray());
+			DB::table("currencies")->get()->map(static fn (object $row): array => (array) $row)->all());
 	}
 }

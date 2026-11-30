@@ -4,6 +4,7 @@ namespace App\Http\Controllers\OpenApi;
 
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostListRelations;
+use App\Services\Logic\ConfigOptions;
 use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\OpenApiBatchRenewalPreview;
@@ -265,7 +266,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$returndata["product"]["upper_reaches_res"] = $upper_reaches_res["id"] ?? "";
 			$returndata["product"]["upper_reaches_control_mode"] = $upper_reaches_res["control_mode"] ?? "";
 		}
-		$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $product["productid"])->where("b.option_type", 5)->value("b.id");
+		$os_config_option_id = ConfigOptions::osOptionId($product["productid"]);
 		$returndata["product"]["os_config_option_id"] = $os_config_option_id;
 		if (empty($product["username"])) {
 			$returndata["product"]["username"] = ClientHostDetails::defaultUsername((int) $host_id, $os_config_option_id, $configuration["selections"]);

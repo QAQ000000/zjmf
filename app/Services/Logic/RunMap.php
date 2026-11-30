@@ -2,6 +2,10 @@
 
 namespace App\Services\Logic;
 
+use App\Support\ThinkQueryBuilder;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
 class RunMap
 {
 	/**
@@ -58,7 +62,7 @@ class RunMap
 		$data_i["status"] = $status ? 1 : 0;
 		$rm_model = new \app\admin\model\RunMapModel();
 		try {
-			$existing = $this->records($host_id, $active_type, $operationId)->value("id");
+			$existing = $this->recordQuery($host_id, $active_type, $operationId)->value("id");
 			if (!$existing) {
 				$rm_model->add($data_i);
 			} else {
@@ -70,14 +74,25 @@ class RunMap
 		return true;
 	}
 
-	public function records(int $hostId, int $type, int $operationId): \App\Support\ThinkQueryBuilder
+	public function records(int $hostId, int $type, int $operationId): ThinkQueryBuilder
 	{
-		$query = \App\Support\ThinkDbBridge::name("run_maping")->where("host_id", $hostId)->where("active_type", $type);
+		return new ThinkQueryBuilder("run_maping", $this->recordQuery($hostId, $type, $operationId));
+	}
+
+	public function findRecord(int $hostId, int $type, int $operationId): ?array
+	{
+		$record = $this->recordQuery($hostId, $type, $operationId)->first();
+		return $record === null ? null : (array) $record;
+	}
+
+	private function recordQuery(int $hostId, int $type, int $operationId): Builder
+	{
+		$query = DB::table("run_maping")->where("host_id", $hostId)->where("active_type", $type);
 		if ($operationId > 0) {
 			return $query->where("active_type_param", "like", '{"paid_operation_id":' . $operationId . ',%');
 		}
-		return $query->where(function (\think\db\Query $query) {
-			$query->whereNull("active_type_param")->whereOr("active_type_param", "not like", '{"paid_operation_id":%');
+		return $query->where(function (Builder $query) {
+			$query->whereNull("active_type_param")->orWhere("active_type_param", "not like", '{"paid_operation_id":%');
 		});
 	}
 	/**

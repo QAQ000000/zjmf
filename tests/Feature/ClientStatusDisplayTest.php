@@ -74,6 +74,40 @@ class ClientStatusDisplayTest extends TestCase
         }
     }
 
+    public function test_client_summary_combines_due_host_totals_with_the_legacy_filters(): void
+    {
+        DB::table('clients')->insert(['id' => 7, 'username' => 'status-test-client', 'currency' => 1]);
+        $now = time();
+        foreach ([
+            [1, 7, $now - 60, 'Active', 10],
+            [2, 7, $now - 60, 'Pending', 20],
+            [3, 7, $now + 86400, 'Active', 30],
+            [4, 7, $now + 605000, 'Active', 40],
+            [5, 7, 0, 'Active', 50],
+            [6, 8, $now - 60, 'Active', 60],
+        ] as [$id, $uid, $due, $status, $amount]) {
+            DB::table('host')->insert([
+                'id' => $id, 'uid' => $uid, 'productid' => 1, 'nextduedate' => $due,
+                'domainstatus' => $status, 'firstpaymentamount' => $amount,
+            ]);
+        }
+        DB::table('invoices')->insert([
+            ['id' => 2, 'uid' => 7, 'status' => 'Unpaid', 'delete_time' => 1, 'subtotal' => 90],
+            ['id' => 3, 'uid' => 8, 'status' => 'Unpaid', 'delete_time' => 0, 'subtotal' => 80],
+        ]);
+
+        DB::enableQueryLog();
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/summary?client_id=7')
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('being_due_host', ['count' => 3, 'total' => '￥60.00'])
+            ->assertJsonPath('due_host', ['count' => 1, 'total' => '￥10.00'])
+            ->assertJsonPath('invoices.unpaid.num', 1)
+            ->assertJsonPath('invoices.unpaid.total', '￥10.00');
+        $dueQueries = array_filter(DB::getQueryLog(), static fn (array $query): bool =>
+            str_contains($query['query'], 'from "host"') && str_contains($query['query'], 'nextduedate'));
+        $this->assertCount(1, $dueQueries);
+    }
+
     private function createTables(): void
     {
         Schema::create('clients', function (Blueprint $table) {

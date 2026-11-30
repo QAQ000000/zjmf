@@ -143,6 +143,51 @@ class UpgradeConfigurationCandidateTest extends TestCase
         $this->assertDatabaseHas('pricing', ['id' => 101, 'relid' => 101, 'currency' => 2, 'monthly' => 10, 'msetupfee' => 4]);
     }
 
+    public function test_config_catalog_batches_suboptions_and_prices_without_changing_first_toggle_choice(): void
+    {
+        $this->addOption(11, 3, 101);
+        $this->addSuboption(11, 101, 1, 5);
+        $this->addSuboption(11, 102, 1, 6);
+        $this->addSuboption(11, 103, 1, 7);
+        DB::table('product_config_options_sub')->where('id', 101)->update(['hidden' => 1]);
+        DB::table('pricing')->where('relid', 102)->delete();
+
+        $this->addOption(12, 1, 121);
+        $this->addSuboption(12, 121, 2, 10);
+        $this->addSuboption(12, 122, 1, 20);
+        $this->addSuboption(12, 123, 1, 30);
+        DB::table('product_config_options_sub')->where('id', 121)->update(['sort_order' => 1]);
+        DB::table('product_config_options_sub')->where('id', 123)->update(['hidden' => 1]);
+        DB::table('pricing')->insert([
+            'id' => 124, 'type' => 'configoptions', 'relid' => 122, 'currency' => 2, 'monthly' => 40, 'msetupfee' => 4,
+        ]);
+
+        foreach (range(13, 30) as $optionId) {
+            $this->addOption($optionId, 1, $optionId * 10);
+            $this->addSuboption($optionId, $optionId * 10, 1, $optionId);
+        }
+
+        $configOptions = new ConfigOptions();
+        DB::enableQueryLog();
+        try {
+            $public = $configOptions->getConfigInfo(10);
+            $publicQueries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $admin = $configOptions->getConfigInfo(10, true);
+
+        $this->assertSame(range(11, 30), array_column($public, 'id'));
+        $this->assertArrayNotHasKey('sub', $public[0]);
+        $this->assertSame([101], array_column($admin[0]['sub'], 'id'));
+        $this->assertSame([122, 121], array_column($public[1]['sub'], 'id'));
+        $this->assertSame([122, 123, 121], array_column($admin[1]['sub'], 'id'));
+        $this->assertSame([1, 2], array_column($public[1]['sub'][0]['pricing'], 'currency'));
+        $this->assertSame([], $configOptions->getConfigInfo(999));
+        $this->assertCount(4, $publicQueries);
+    }
+
     #[DataProvider('candidateRoutes')]
     public function test_types_14_and_19_keep_the_current_and_larger_tiers_only(string $route): void
     {

@@ -6,6 +6,7 @@ use App\Http\HostOperationRequest;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostListRelations;
 use App\Services\Logic\ClientHostModuleDetails;
+use App\Services\Logic\ConfigOptions;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\HostDriverDispatcher;
@@ -544,8 +545,8 @@ class HostController extends CommonController
 			}
 		}
 		if ($host_data["type"] == "cloud" || $host_data["type"] == "dcimcloud") {
-			$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $host_data["productid"])->where("b.option_type", 5)->value("b.id");
-			$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,option_name")->where("config_id", $os_config_option_id)->where("hidden", 0)->order("sort_order ASC")->order("id asc")->select()->toArray();
+			$os_config_option_id = ConfigOptions::osOptionId($host_data["productid"]);
+			$sub = ConfigOptions::visibleOsOptions($os_config_option_id);
 			$cloud_os = [];
 			$cloud_os_group = [];
 			foreach ($sub as $v) {
@@ -682,7 +683,7 @@ class HostController extends CommonController
 			$returndata["host_data"]["upper_reaches_res"] = $upper_reaches_res["id"] ?? "";
 			$returndata["host_data"]["upper_reaches_control_mode"] = $upper_reaches_res["control_mode"] ?? "";
 		}
-		$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $host_data["productid"])->where("b.option_type", 5)->value("b.id");
+		$os_config_option_id = ConfigOptions::osOptionId($host_data["productid"]);
 		$returndata["host_data"]["os_config_option_id"] = $os_config_option_id;
 		if (empty($returndata["host_data"]["username"])) {
 			$returndata["host_data"]["username"] = $details->defaultUsername($host_id, $os_config_option_id, $configuration["selections"]);
@@ -770,7 +771,7 @@ class HostController extends CommonController
 		if (empty($productid)) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
-		$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,option_name")->where("config_id", $os_config_option_id)->where("hidden", 0)->order("sort_order ASC")->order("id asc")->select()->toArray();
+		$sub = ConfigOptions::visibleOsOptions($os_config_option_id);
 		$cloud_os = [];
 		$cloud_os_group = [];
 		foreach ($sub as $v) {
@@ -1443,8 +1444,8 @@ class HostController extends CommonController
 				}
 			}
 		}
-		$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $host_data["productid"])->where("b.option_type", 5)->value("b.id");
-		$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,option_name")->where("config_id", $os_config_option_id)->where("hidden", 0)->order("sort_order ASC")->order("id asc")->select()->toArray();
+		$os_config_option_id = ConfigOptions::osOptionId($host_data["productid"]);
+		$sub = ConfigOptions::visibleOsOptions($os_config_option_id);
 		$cloud_os = [];
 		$cloud_os_group = [];
 		$configoption = $details->optionValues($host_id, $configuration["selections"]);
@@ -2928,8 +2929,8 @@ class HostController extends CommonController
 				}
 			}
 		}
-		$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $host_data["productid"])->where("b.option_type", 5)->value("b.id");
-		$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,option_name")->where("config_id", $os_config_option_id)->where("hidden", 0)->order("sort_order ASC")->order("id asc")->select()->toArray();
+		$os_config_option_id = ConfigOptions::osOptionId($host_data["productid"]);
+		$sub = ConfigOptions::visibleOsOptions($os_config_option_id);
 		$cloud_os = [];
 		$cloud_os_group = [];
 		$configoption = $details->optionValues($host_id, $configuration["selections"]);

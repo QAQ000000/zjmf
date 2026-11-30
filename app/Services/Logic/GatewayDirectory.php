@@ -3,7 +3,7 @@
 namespace App\Services\Logic;
 
 use App\Support\SiteDataCache;
-use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
 
 final class GatewayDirectory
 {
@@ -25,8 +25,8 @@ final class GatewayDirectory
     private function list(string $fields, mixed $status, bool $withIcons = false): array
     {
         $rows = app(SiteDataCache::class)->remember('gateways', static fn () =>
-            ThinkDbBridge::name('plugin')->field('id,name,title,status,module')->where('module', 'gateways')
-                ->order('order', 'asc')->order('id', 'asc')->select()->toArray());
+            DB::table('plugin')->where('module', 'gateways')->orderBy('order')->orderBy('id')
+                ->get(['id', 'name', 'title', 'status', 'module'])->map(static fn (object $row): array => (array) $row)->all());
         $fieldKeys = array_flip(explode(',', $fields));
         $list = [];
         foreach ($rows as $row) {

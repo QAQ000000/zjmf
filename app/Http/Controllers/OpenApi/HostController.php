@@ -8,6 +8,7 @@ use App\Services\Logic\ClientHostCharts;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostListRelations;
 use App\Services\Logic\ClientHostModuleDetails;
+use App\Services\Logic\ConfigOptions;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimAddOnOrders;
 use App\Services\Logic\HostDriverCapabilities;
@@ -230,7 +231,7 @@ class HostController extends \cmf\controller\HomeBaseController
 		], $customFields);
 		unset($returndata["host"]["dcimid"]);
 		if (empty($host["username"])) {
-			$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $productid)->where("b.option_type", 5)->value("b.id");
+			$os_config_option_id = ConfigOptions::osOptionId($productid);
 			$returndata["host"]["username"] = ClientHostDetails::defaultUsername((int) $id, $os_config_option_id, $configuration["selections"]);
 		}
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $returndata]);
@@ -1286,8 +1287,8 @@ class HostController extends \cmf\controller\HomeBaseController
 		if (empty($host_data)) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
-		$os_config_option_id = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $host_data["productid"])->where("b.option_type", 5)->value("b.id");
-		$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,option_name")->where("config_id", $os_config_option_id)->where("hidden", 0)->order("sort_order ASC")->order("id asc")->select()->toArray();
+		$os_config_option_id = ConfigOptions::osOptionId($host_data["productid"]);
+		$sub = ConfigOptions::visibleOsOptions($os_config_option_id);
 		$cloud_os = [];
 		$cloud_os_group = [];
 		$data_config_id = array_column($sub, "id");

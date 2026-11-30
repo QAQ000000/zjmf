@@ -2,7 +2,6 @@
 
 namespace App\Services\Logic;
 
-use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
 
 class ConfigOptions
@@ -23,7 +22,10 @@ class ConfigOptions
 	public function filterConfigOptions($pid, $configoptions)
 	{
 		$configoptions = $configoptions ?? [];
-		$allConfigArr = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.*")->leftJoin("product_config_links b", "b.gid=a.gid")->where("b.pid", $pid)->where("a.hidden", 0)->order("a.order", "asc")->select()->toArray();
+		$allConfigArr = DB::table("product_config_options as a")
+			->leftJoin("product_config_links as b", "b.gid", "=", "a.gid")
+			->where("b.pid", $pid)->where("a.hidden", 0)->orderBy("a.order")
+			->get(["a.*"])->map(static fn ($row): array => (array) $row)->all();
 		$config_keys = array_keys($configoptions);
 		$configoptions_filter = [];
 		if (!empty($allConfigArr[0])) {
@@ -46,11 +48,11 @@ class ConfigOptions
 				} else {
 					if ($option_type == 3) {
 						if ($configoptions[$config_id]) {
-							$exists_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("hidden", 0)->where("config_id", $config_id)->where("id", $configoptions[$config_id])->find();
+							$exists_data = (array) DB::table("product_config_options_sub")->where("hidden", 0)->where("config_id", $config_id)->where("id", $configoptions[$config_id])->first();
 							if (!empty($exists_data)) {
 								$configoptions_filter[$config_id] = $configoptions[$config_id];
 							} else {
-								$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("hidden", 0)->where("config_id", $config_id)->order("sort_order asc")->order("id asc")->find();
+								$sub_data = (array) DB::table("product_config_options_sub")->where("hidden", 0)->where("config_id", $config_id)->orderBy("sort_order", "asc")->orderBy("id", "asc")->first();
 								if (!empty($sub_data)) {
 									$configoptions_filter[$config_id] = $sub_data["id"];
 								}
@@ -60,17 +62,17 @@ class ConfigOptions
 						}
 					} else {
 						if ($configoptions[$config_id]) {
-							$exists_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->where("id", $configoptions[$config_id])->find();
+							$exists_data = (array) DB::table("product_config_options_sub")->where("config_id", $config_id)->where("id", $configoptions[$config_id])->first();
 							if (!empty($exists_data)) {
 								$configoptions_filter[$config_id] = $configoptions[$config_id];
 							} else {
-								$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("hidden", 0)->where("config_id", $config_id)->order("sort_order asc")->order("id asc")->find();
+								$sub_data = (array) DB::table("product_config_options_sub")->where("hidden", 0)->where("config_id", $config_id)->orderBy("sort_order", "asc")->orderBy("id", "asc")->first();
 								if (!empty($sub_data)) {
 									$configoptions_filter[$config_id] = $sub_data["id"];
 								}
 							}
 						} else {
-							$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("hidden", 0)->where("config_id", $config_id)->order("sort_order asc")->order("id asc")->find();
+							$sub_data = (array) DB::table("product_config_options_sub")->where("hidden", 0)->where("config_id", $config_id)->orderBy("sort_order", "asc")->orderBy("id", "asc")->first();
 							if (!empty($sub_data)) {
 								$configoptions_filter[$config_id] = $sub_data["id"];
 							}
@@ -83,163 +85,106 @@ class ConfigOptions
 	}
 	public function getConfigInfo($pid, $admin = false)
 	{
-		$pid = intval($pid);
-		$configgroups = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pcg.id as pcgid,p.id as pid,pcg.name,pcg.description,pco.id,pco.is_discount,pco.option_name,pco.linkage_pid,pco.linkage_top_pid,pco.option_type,pco.qty_minimum,pco.qty_maximum,pco.order,pco.hidden,pco.upstream_id,pco.upgrade,pco.auto,pco.notes,pco.qty_stage,pco.unit")->join("product_config_links pcl", "pcl.pid = p.id")->join("product_config_groups pcg", "pcg.id = pcl.gid")->leftJoin("product_config_options pco", "pco.gid = pcg.id")->where("p.id", $pid)->where(function (\think\db\Query $query) use($admin) {
-			if (!$admin) {
-				$query->where("pco.hidden", 0);
+		$pid = (int) $pid;
+		$options = DB::table("products as p")
+			->join("product_config_links as pcl", "pcl.pid", "=", "p.id")
+			->join("product_config_groups as pcg", "pcg.id", "=", "pcl.gid")
+			->leftJoin("product_config_options as pco", "pco.gid", "=", "pcg.id")
+			->where("p.id", $pid)
+			->when(!$admin, static fn ($query) => $query->where("pco.hidden", 0))
+			->orderBy("pco.order")
+			->orderBy("pco.id")
+			->get([
+				"pcg.id as pcgid", "p.id as pid", "pcg.name", "pcg.description", "pco.id", "pco.is_discount",
+				"pco.option_name", "pco.linkage_pid", "pco.linkage_top_pid", "pco.option_type", "pco.qty_minimum",
+				"pco.qty_maximum", "pco.order", "pco.hidden", "pco.upstream_id", "pco.upgrade", "pco.auto",
+				"pco.notes", "pco.qty_stage", "pco.unit",
+			])->map(static fn ($row): array => (array) $row)->all();
+		if (!$options) {
+			return [];
+		}
+
+		$product = (array) DB::table("products")->where("id", $pid)
+			->first(["api_type", "upstream_price_type", "upstream_price_value"]);
+		$typesById = array_column($options, "option_type", "id");
+		$suboptions = [];
+		$suboptionIds = [];
+		$suboptionRows = DB::table("product_config_options_sub")
+			->whereIn("config_id", array_unique(array_column($options, "id")))
+			->when(!$admin, static fn ($query) => $query->where("hidden", 0))
+			->orderBy("sort_order")
+			->orderBy("id")
+			->get();
+		foreach ($suboptionRows as $row) {
+			// Toggle options use the first suboption even if that choice has no price.
+			if ($typesById[$row->config_id] == 3 && isset($suboptions[$row->config_id])) {
+				continue;
 			}
-		})->order("pco.order ASC")->order("pco.id asc")->select()->toArray();
-		$product = \App\Support\ThinkDbBridge::name("products")->field("api_type,upstream_price_type,upstream_price_value")->where("id", $pid)->find();
-		$alloption = [];
-		if (!empty($configgroups)) {
-			foreach ($configgroups as $okey => $option) {
-				if (!empty($option)) {
-					$cid = $option["id"];
-					$option["option_name"] = explode("|", $option["option_name"])[1] ? explode("|", $option["option_name"])[1] : $option["option_name"];
-					if (!getEdition()) {
-						$option["qty_stage"] = 1;
-					}
-					if ($option["option_type"] == 3) {
-						$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->where(function (\think\db\Query $query) use($admin) {
-							if (!$admin) {
-								$query->where("hidden", 0);
-							}
-						})->order("sort_order ASC")->order("id asc")->limit(1)->select()->toArray();
-					} else {
-						$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->where(function (\think\db\Query $query) use($admin) {
-							if (!$admin) {
-								$query->where("hidden", 0);
-							}
-						})->order("sort_order", "ASC")->order("id asc")->select()->toArray();
-					}
-					if ($option["option_type"] == 5) {
-						foreach ($suboptions as $subkey => $suboption) {
-							if (!empty($suboption)) {
-								$subid = $suboption["id"];
-								$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->select();
-								$replace = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, "."];
-								$suboption_name = $suboption["option_name"];
-								$original_name = $suboption["option_name"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[1] : $suboption_name;
-								$suboption["option_name_first"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[0] : $suboption_name;
-								if (explode("^", $suboption["option_name"])[1]) {
-									$os = explode("^", $suboption["option_name"])[0];
-									$os = str_replace($replace, "", $os);
-									$suboption["option_name"] = $os;
-								} else {
-									$os = $suboption["option_name"];
-									$os = str_replace($replace, "", $os);
-									$suboption["option_name"] = "os";
-								}
-								$os = strtolower(trim($os));
-								$version = explode("^", $original_name)[1] ? explode("^", $original_name)[1] : $original_name;
-								$icoName = implode("_", explode(" ", $os));
-								if (strtolower($os) == "windows") {
-									$base = 1;
-								} elseif (strtolower($os) == "centos") {
-									$base = 2;
-								} elseif (strtolower($os) == "ubuntu") {
-									$base = 3;
-								} elseif (strtolower($os) == "debian") {
-									$base = 4;
-								} elseif (strtolower($os) == "esxi") {
-									$base = 5;
-								} elseif (strtolower($os) == "xenserver") {
-									$base = 6;
-								} elseif (strtolower($os) == "freebsd") {
-									$base = 7;
-								} elseif (strtolower($os) == "fedora") {
-									$base = 8;
-								} else {
-									$base = 9;
-								}
-								$subkey = $this->osIco . $base . "." . $this->ext;
-								$suboption["version"] = $version;
-								$suboption["ico_url"] = $subkey;
-								$suboption["system"] = $os;
-								if (!empty($pricings[0])) {
-									foreach ($pricings as $pkey => $pricing) {
-										if (!empty($pricing)) {
-											$pricing = Pricing::projectUpstreamPercent($pricing, $product ?? []);
-											$suboption["pricing"][] = $pricing;
-										}
-									}
-									$option["sub"][] = $suboption;
-								}
-							}
-						}
-					} else {
-						if (judgeNoc($option["option_type"])) {
-							foreach ($suboptions as $subkey => $suboption) {
-								if (!empty($suboption)) {
-									$subid = $suboption["id"];
-									$suboption_name = $suboption["option_name"];
-									$original_name = $suboption["option_name"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[1] : $suboption_name;
-									$suboption["option_name_first"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[0] : $suboption_name;
-									if (explode("^", $original_name)[2]) {
-										$tmp = explode("^", $original_name);
-										$suboption["country_code"] = trim(strtoupper($tmp[0]));
-										$suboption["option_name"] = trim($tmp[1]);
-										$suboption["area"] = $tmp[2];
-										$suboption["area_zh"] = $tmp[2];
-									} elseif (explode("^", $original_name)[1]) {
-										$tmp = explode("^", $original_name);
-										$suboption["country_code"] = trim(strtoupper($tmp[0]));
-										$suboption["option_name"] = trim($tmp[1]);
-										$suboption["area"] = "";
-										$suboption["area_zh"] = "";
-									} else {
-										$suboption["country_code"] = "";
-										$suboption["option_name"] = "";
-										$suboption["area"] = "";
-										$suboption["area_zh"] = "";
-									}
-									$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->select();
-									if (!empty($pricings[0])) {
-										foreach ($pricings as $pkey => $pricing) {
-											if (!empty($pricing)) {
-												$pricing = Pricing::projectUpstreamPercent($pricing, $product ?? []);
-												$suboption["pricing"][] = $pricing;
-											}
-										}
-										$option["sub"][] = $suboption;
-									}
-								}
-							}
-						} else {
-							foreach ($suboptions as $subkey => $suboption) {
-								if (!empty($suboption)) {
-									$subid = $suboption["id"];
-									$suboption_name = $suboption["option_name"];
-									$original_name = $suboption["option_name"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[1] : $suboption_name;
-									$suboption["option_name"] = explode("^", $suboption["option_name"])[1] ? explode("^", $suboption["option_name"])[1] : $suboption["option_name"];
-									$suboption["option_name_first"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[0] : $suboption_name;
-									$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->select();
-									if (!empty($pricings[0])) {
-										foreach ($pricings as $pkey => $pricing) {
-											if (!empty($pricing)) {
-												$pricing = Pricing::projectUpstreamPercent($pricing, $product ?? []);
-												$suboption["pricing"][] = $pricing;
-											}
-										}
-										$option["sub"][] = $suboption;
-									}
-								}
-							}
-						}
-					}
-					$alloption[] = $option;
-				}
+			$suboptions[$row->config_id][] = (array) $row;
+			$suboptionIds[] = $row->id;
+		}
+
+		$prices = [];
+		if ($suboptionIds) {
+			foreach (DB::table("pricing")->where("type", "configoptions")->whereIn("relid", $suboptionIds)->get() as $price) {
+				$prices[$price->relid][] = Pricing::projectUpstreamPercent((array) $price, $product);
 			}
 		}
-		return $alloption;
+
+		foreach ($options as &$option) {
+			$nameParts = explode("|", (string) $option["option_name"]);
+			$option["option_name"] = ($nameParts[1] ?? "") ?: $option["option_name"];
+			if (!getEdition()) {
+				$option["qty_stage"] = 1;
+			}
+			foreach ($suboptions[$option["id"]] ?? [] as $suboption) {
+				if (empty($prices[$suboption["id"]])) {
+					continue;
+				}
+				$suboption = $this->projectCatalogSuboption($suboption, $option["option_type"]);
+				$suboption["pricing"] = $prices[$suboption["id"]];
+				$option["sub"][] = $suboption;
+			}
+		}
+		unset($option);
+
+		return $options;
+	}
+
+	private function projectCatalogSuboption(array $suboption, $type): array
+	{
+		$name = $suboption["option_name"];
+		$nameParts = explode("|", (string) $name);
+		$originalName = $suboption["option_name"] = ($nameParts[1] ?? "") ?: $name;
+		$suboption["option_name_first"] = !empty($nameParts[1]) ? $nameParts[0] : $name;
+		$parts = explode("^", (string) $suboption["option_name"]);
+		if (judgeOs($type)) {
+			$os = str_replace(str_split("0123456789."), "", !empty($parts[1]) ? $parts[0] : (string) $originalName);
+			$suboption["option_name"] = !empty($parts[1]) ? $os : "os";
+			$os = strtolower(trim($os));
+			$icons = ["windows" => 1, "centos" => 2, "ubuntu" => 3, "debian" => 4, "esxi" => 5, "xenserver" => 6, "freebsd" => 7, "fedora" => 8];
+			$suboption["version"] = ($parts[1] ?? "") ?: $originalName;
+			$suboption["ico_url"] = $this->osIco . ($icons[$os] ?? 9) . "." . $this->ext;
+			$suboption["system"] = $os;
+		} elseif (judgeNoc($type)) {
+			$hasRegion = !empty($parts[2]) || !empty($parts[1]);
+			$suboption["country_code"] = $hasRegion ? trim(strtoupper($parts[0])) : "";
+			$suboption["option_name"] = $hasRegion ? trim($parts[1]) : "";
+			$suboption["area"] = ($parts[2] ?? "") ?: "";
+			$suboption["area_zh"] = $suboption["area"];
+		} else {
+			$suboption["option_name"] = ($parts[1] ?? "") ?: $suboption["option_name"];
+		}
+		return $suboption;
 	}
 	public function configShow($configInfo, $user_currcy_id, $billingcycle, $uid = 0, $upgrade = false)
 	{
-		$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,prefix,suffix")->where("id", $user_currcy_id)->find();
+		$currency = (array) DB::table("currencies")->where("id", $user_currcy_id)->first(["prefix", "suffix"]);
 		$prefix = $currency["prefix"] ?? "";
 		$suffix = $currency["suffix"] ?? "";
 		$cycleField = config("price_type")[$billingcycle][0] ?? null;
 		$config_array = [];
+		$discounts = [];
 		$i = 0;
 		foreach ($configInfo as $key => $val) {
 			$j = 0;
@@ -261,7 +206,7 @@ class ConfigOptions
 			if (!$upgrade) {
 				$bates = 0;
 				$flags = false;
-				$flag = getSaleProductUser($val["pid"], $uid);
+				$flag = $discounts[$val["pid"]] ??= getSaleProductUser($val["pid"], $uid);
 				if ($flag && $flag["type"] == 1 && $val["is_discount"] == 1) {
 					$bates = 1 - $flag["bates"] / 100;
 					$flags = true;
@@ -370,6 +315,23 @@ class ConfigOptions
 		return $amount === null ? "" : " " . $prefix . ($amount > 0 ? $amount : "0.00") . $suffix;
 	}
 
+	public static function osOptionId($productId)
+	{
+		return DB::table("product_config_links as links")
+			->leftJoin("product_config_options as options", "links.gid", "=", "options.gid")
+			->where("links.pid", $productId)
+			->where("options.option_type", 5)
+			->value("options.id");
+	}
+
+	public static function visibleOsOptions($configId): array
+	{
+		return DB::table("product_config_options_sub")
+			->where("config_id", $configId)->where("hidden", 0)
+			->orderBy("sort_order")->orderBy("id")
+			->get(["id", "option_name"])->map(static fn ($row): array => (array) $row)->all();
+	}
+
 	/**
 	 * @title 前台产品内页可配置选项显示数组
 	 * @param .name:hostid desc:主机id
@@ -381,15 +343,15 @@ class ConfigOptions
 
 	public function projectHostConfiguration($pid, $host_id, $currency, $billingcycle, $show_price = true): array
 	{
-		$configGroups = ThinkDbBridge::name("products")->alias("p")->field("pcg.id")
-			->join("product_config_links pcl", "pcl.pid = p.id")
-			->join("product_config_groups pcg", "pcg.id = pcl.gid")
-			->where("p.id", (int) $pid)->select()->toArray();
+		$configGroups = DB::table("products as p")
+			->join("product_config_links as pcl", "pcl.pid", "=", "p.id")
+			->join("product_config_groups as pcg", "pcg.id", "=", "pcl.gid")
+			->where("p.id", (int) $pid)->pluck("pcg.id")->all();
 		if (!$configGroups) {
 			return ["options" => [], "selections" => []];
 		}
-		$options = ThinkDbBridge::name("product_config_options")->whereIn("gid", array_column($configGroups, "id"))
-			->where("hidden", 0)->order("id")->select()->toArray();
+		$options = DB::table("product_config_options")->whereIn("gid", $configGroups)
+			->where("hidden", 0)->orderBy("id")->get()->map(static fn ($row): array => (array) $row)->all();
 		if (!$options) {
 			return ["options" => [], "selections" => []];
 		}
@@ -399,8 +361,8 @@ class ConfigOptions
 		}
 		$configIds = array_column($options, "id");
 		$storedOptions = [];
-		$storedRows = ThinkDbBridge::name("host_config_options")->field("configid,optionid,qty")
-			->where("relid", $host_id)->whereIn("configid", $configIds)->order("id")->select();
+		$storedRows = DB::table("host_config_options")->select("configid", "optionid", "qty")
+			->where("relid", $host_id)->whereIn("configid", $configIds)->orderBy("id")->get()->map(static fn ($row): array => (array) $row)->all();
 		foreach ($storedRows as $stored) {
 			$storedOptions[$stored["configid"]] ??= $stored;
 		}
@@ -408,8 +370,8 @@ class ConfigOptions
 		$configShow = [];
 		$selections = [];
 		$pricedOptions = [];
-		foreach ($configGroups as $group) {
-			foreach ($optionsByGroup[$group["id"]] ?? [] as $option) {
+		foreach ($configGroups as $groupId) {
+			foreach ($optionsByGroup[$groupId] ?? [] as $option) {
 				$configId = $option["id"];
 				$type = $option["option_type"];
 				$selection = $storedOptions[$configId] ?? null;
@@ -418,7 +380,7 @@ class ConfigOptions
 				}
 
 				$suboption = isset($selection["optionid"]) ? ($selectedSuboptions[$selection["optionid"]] ?? null) : null;
-				if ($suboption === null || $suboption->config_id != $configId) {
+				if ($suboption === null || $suboption["config_id"] != $configId) {
 					$suboption = $defaultSuboptions[$configId] ?? null;
 				}
 				if (!$suboption) {
@@ -443,8 +405,8 @@ class ConfigOptions
 				} elseif (judgeQuantity($type)) {
 					$row["sub_name"] = (is_numeric($qty) ? $qty : 0) . $option["unit"];
 				} else {
-					$subName = explode("|", $suboption->option_name);
-					$subName = ($subName[1] ?? "") ?: $suboption->option_name;
+					$subName = explode("|", $suboption["option_name"]);
+					$subName = ($subName[1] ?? "") ?: $suboption["option_name"];
 					$parts = explode("^", $subName);
 					$row["sub_name"] = $parts[1] ?? $subName;
 					if (isset($parts[1]) && judgeOs($type)) {
@@ -454,19 +416,19 @@ class ConfigOptions
 					}
 				}
 				if ($includePrice) {
-					$pricedOptions[$configId] = $suboption->id;
+					$pricedOptions[$configId] = $suboption["id"];
 				}
 				$configShow[$configId] = $row;
 				$selections[$configId] = [
-					"name" => $suboption->option_name,
-					"value" => $qty ?: $suboption->id,
+					"name" => $suboption["option_name"],
+					"value" => $qty ?: $suboption["id"],
 				];
 			}
 		}
 		if ($pricedOptions) {
 			$prices = [];
-			$priceRows = ThinkDbBridge::name("pricing")->where("type", "configoptions")
-				->where("currency", $currency["id"] ?? 0)->whereIn("relid", array_unique($pricedOptions))->select();
+			$priceRows = DB::table("pricing")->where("type", "configoptions")
+				->where("currency", $currency["id"] ?? 0)->whereIn("relid", array_unique($pricedOptions))->get()->map(static fn ($row): array => (array) $row)->all();
 			foreach ($priceRows as $price) {
 				if (!array_key_exists($price["relid"], $prices)) {
 					$prices[$price["relid"]] = $price[$billingcycle] ?? null;
@@ -491,9 +453,9 @@ class ConfigOptions
 		$selected = [];
 		$defaults = [];
 		foreach ($suboptions as $suboption) {
-			$selected[$suboption->id] = $suboption;
+			$selected[$suboption->id] = (array) $suboption;
 			if ($suboption->hidden !== null && $suboption->hidden == 0) {
-				$defaults[$suboption->config_id] ??= $suboption;
+				$defaults[$suboption->config_id] ??= $selected[$suboption->id];
 			}
 		}
 		return [$selected, $defaults];
@@ -507,27 +469,43 @@ class ConfigOptions
 	public function updateConfig($hostid, $configoption, $new_productid = 0, $product_info = [])
 	{
 		$log_desc = "";
-		$pid = \App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->value("productid");
-		$host_config_options = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hostid)->select()->toArray();
+		$pid = DB::table("host")->where("id", $hostid)->value("productid");
 		if ($pid != $new_productid && $new_productid > 0) {
+			$host_config_options = DB::table("host_config_options")->where("relid", $hostid)
+				->get(["id", "configid", "optionid"])->map(static fn ($row): array => (array) $row)->all();
 			$host_del = [];
-			$config_links = \App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $pid)->select()->toArray();
-			$new_config_links = \App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $new_productid)->select()->toArray();
-			$intersect = array_intersect(array_column($config_links, "gid"), array_column($new_config_links, "gid"));
+			$config_links = DB::table("product_config_links")->where("pid", $pid)->pluck("gid")->all();
+			$new_config_links = DB::table("product_config_links")->where("pid", $new_productid)->pluck("gid")->all();
+			$intersect = array_intersect($config_links, $new_config_links);
 			if (count($intersect) > 0) {
-				$old_config_options = \App\Support\ThinkDbBridge::name("product_config_options")->alias("o")->field("o_sub.config_id,o_sub.id")->leftJoin("product_config_options_sub o_sub", "o_sub.config_id=o.id")->whereIn("o.gid", $intersect)->select()->toArray();
-				$old_configoptions = array_column($old_config_options, "id", "config_id");
+				$old_configoptions = DB::table("product_config_options as o")
+					->leftJoin("product_config_options_sub as o_sub", "o_sub.config_id", "=", "o.id")
+					->whereIn("o.gid", $intersect)->pluck("o_sub.id", "o_sub.config_id")->all();
 				foreach ($host_config_options as $v) {
-					if ($old_configoptions[$v["configid"]] != $v["optionid"]) {
+					if (($old_configoptions[$v["configid"]] ?? null) != $v["optionid"]) {
 						$host_del[] = $v["id"];
 					}
 				}
 			}
-			if ($product_info["api_type"] != "zjmf_api") {
-				\App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->update(["serverid" => 0]);
+			if (($product_info["api_type"] ?? null) != "zjmf_api") {
+				DB::table("host")->where("id", $hostid)->update(["serverid" => 0]);
 			}
-			$new_config = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("o_sub")->field("o.hidden,o.option_name,o.qty_minimum,o.qty_maximum,o_sub.option_name as option_name_sub,o_sub.qty_minimum as qty_minimum_sub,o_sub.qty_maximum as qty_maximum_sub,o_sub.id,o_sub.config_id,o.option_type,o.is_discount,o.option_name,o.is_rebate")->leftJoin("product_config_options o", "o_sub.config_id=o.id")->leftJoin("product_config_links links", "o.gid=links.gid")->where("links.pid", $new_productid)->order("o_sub.sort_order ASC")->order("o_sub.id ASC")->select()->toArray();
-			$old_config = \App\Support\ThinkDbBridge::name("host_config_options")->alias("h")->field("o.option_name,o.qty_minimum,o.qty_maximum,o_sub.option_name as option_name_sub,o_sub.qty_minimum as qty_minimum_sub,o_sub.qty_maximum as qty_maximum_sub,h.qty,o.option_type")->leftJoin("product_config_options o", "o.id=h.configid")->leftJoin("product_config_options_sub o_sub", "o_sub.id=h.optionid")->where("h.relid", $hostid)->select()->toArray();
+			$new_config = DB::table("product_config_options_sub as o_sub")
+				->leftJoin("product_config_options as o", "o_sub.config_id", "=", "o.id")
+				->leftJoin("product_config_links as links", "o.gid", "=", "links.gid")
+				->where("links.pid", $new_productid)->orderBy("o_sub.sort_order")->orderBy("o_sub.id")
+				->get([
+					"o.hidden", "o.option_name", "o.qty_minimum", "o.qty_maximum", "o_sub.option_name as option_name_sub",
+					"o_sub.qty_minimum as qty_minimum_sub", "o_sub.qty_maximum as qty_maximum_sub", "o_sub.id",
+					"o_sub.config_id", "o.option_type", "o.is_discount", "o.is_rebate",
+				])->map(static fn ($row): array => (array) $row)->all();
+			$old_config = DB::table("host_config_options as h")
+				->leftJoin("product_config_options as o", "o.id", "=", "h.configid")
+				->leftJoin("product_config_options_sub as o_sub", "o_sub.id", "=", "h.optionid")
+				->where("h.relid", $hostid)->get([
+					"o.option_name", "o.qty_minimum", "o.qty_maximum", "o_sub.option_name as option_name_sub",
+					"o_sub.qty_minimum as qty_minimum_sub", "o_sub.qty_maximum as qty_maximum_sub", "h.qty", "o.option_type",
+				])->map(static fn ($row): array => (array) $row)->all();
 			$old_con = [];
 			$qty = [];
 			foreach ($old_config as $v) {
@@ -543,7 +521,7 @@ class ConfigOptions
 				$host = [];
 				$config = md5($v["option_name"] . $v["qty_minimum"] . $v["qty_maximum"]);
 				$option = md5($v["option_name_sub"] . $v["qty_minimum_sub"] . $v["qty_maximum_sub"]);
-				if ($old_con[$config] == $option) {
+				if (($old_con[$config] ?? null) == $option) {
 					$host["relid"] = $hostid;
 					$host["configid"] = $v["config_id"];
 					$host["optionid"] = $v["id"];
@@ -563,30 +541,30 @@ class ConfigOptions
 				}
 			}
 			if (count($host_del) > 0) {
-				\App\Support\ThinkDbBridge::name("host_config_options")->whereIn("id", $host_del)->delete();
+				DB::table("host_config_options")->whereIn("id", $host_del)->delete();
 			} else {
-				\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hostid)->delete();
+				DB::table("host_config_options")->where("relid", $hostid)->delete();
 			}
 			if (count($host_configoptions) > 0) {
-				\App\Support\ThinkDbBridge::name("host_config_options")->insertAll($host_configoptions);
+				DB::table("host_config_options")->insert($host_configoptions);
 			}
 		} else {
-			$configgroups = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pcg.id,pcg.name,pcg.description,p.type")
-				->join("product_config_links pcl", "pcl.pid = p.id")->join("product_config_groups pcg", "pcg.id = pcl.gid")
-				->where("p.id", $pid)->select()->toArray();
-			$before_config = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hostid)->select()->toArray();
+			$configgroups = DB::table("products as p")->select("pcg.id", "pcg.name", "pcg.description", "p.type")
+				->join("product_config_links as pcl", "pcl.pid", "=", "p.id")->join("product_config_groups as pcg", "pcg.id", "=", "pcl.gid")
+				->where("p.id", $pid)->get()->map(static fn ($row): array => (array) $row)->all();
+			$before_config = DB::table("host_config_options")->where("relid", $hostid)->get()->map(static fn ($row): array => (array) $row)->all();
 			$host_del_ids = [];
 			foreach ($before_config as $key => $val) {
 				if (!isset($configoption[$val["configid"]])) {
 					$host_del_ids[] = $val["id"];
 				}
 			}
-			$host_del_ids && \App\Support\ThinkDbBridge::name("host_config_options")->whereIn("id", $host_del_ids)->delete();
+			$host_del_ids && DB::table("host_config_options")->whereIn("id", $host_del_ids)->delete();
 			$alloption = [];
 			foreach ($configgroups as $ckey => $configgroup) {
 				if (!empty($configgroup)) {
 					$gid = $configgroup["id"];
-					$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->select()->toArray();
+					$options = DB::table("product_config_options")->where("gid", $gid)->get()->map(static fn ($row): array => (array) $row)->all();
 					foreach ($options as $okey => $option) {
 						if ($option["option_type"] == 20 && !isset($configoption[$option["id"]])) {
 							continue;
@@ -600,7 +578,7 @@ class ConfigOptions
 								$config_value = $config_value_old = $configoption[$cid] ?: 0;
 								$config_value = $config_value <= $option_qty_minimum ? $option_qty_minimum : $config_value;
 								$config_value = $option_qty_maximum <= $config_value ? $option_qty_maximum : $config_value;
-								$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("qty_minimum", "<=", $config_value)->where("qty_maximum", ">=", $config_value)->where("config_id", $cid)->order("sort_order asc")->order("id asc")->find();
+								$suboptions = (array) DB::table("product_config_options_sub")->where("qty_minimum", "<=", $config_value)->where("qty_maximum", ">=", $config_value)->where("config_id", $cid)->orderBy("sort_order", "asc")->orderBy("id", "asc")->first();
 								if (!empty($suboptions)) {
 									$suboptions_id = $suboptions["id"];
 									$this->saveHostConfig($hostid, $cid, $suboptions_id, $config_value_old);
@@ -611,7 +589,7 @@ class ConfigOptions
 								if (judgeYesNo($option_type)) {
 									$config_value = $configoption[$cid] ?: 0;
 									if (!empty($config_value)) {
-										$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", "=", $cid)->find();
+										$suboptions = (array) DB::table("product_config_options_sub")->where("config_id", "=", $cid)->first();
 										if (!empty($suboptions)) {
 											$suboptions_id = $suboptions["id"];
 											$this->saveHostConfig($hostid, $cid, $suboptions_id, 1);
@@ -619,18 +597,18 @@ class ConfigOptions
 											continue;
 										}
 									} else {
-										\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hostid)->where("configid", $cid)->delete();
+										DB::table("host_config_options")->where("relid", $hostid)->where("configid", $cid)->delete();
 										continue;
 									}
 								} else {
 									$config_value = $configoption[$cid] ?: 0;
 									if (!empty($config_value)) {
-										$exists_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", "=", $cid)->where("id", $config_value)->find();
+										$exists_data = (array) DB::table("product_config_options_sub")->where("config_id", "=", $cid)->where("id", $config_value)->first();
 										if (!empty($exists_data)) {
 											$suboptions_id = $exists_data["id"];
 											$this->saveHostConfig($hostid, $cid, $suboptions_id, 0);
 										} else {
-											$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", "=", $cid)->find();
+											$suboptions = (array) DB::table("product_config_options_sub")->where("config_id", "=", $cid)->first();
 											if (!empty($suboptions)) {
 												$suboptions_id = $suboptions["id"];
 												$this->saveHostConfig($hostid, $cid, $suboptions_id, 0);
@@ -639,7 +617,7 @@ class ConfigOptions
 											}
 										}
 									} else {
-										$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", "=", $cid)->find();
+										$suboptions = (array) DB::table("product_config_options_sub")->where("config_id", "=", $cid)->first();
 										if (!empty($suboptions)) {
 											$suboptions_id = $suboptions["id"];
 											$this->saveHostConfig($hostid, $cid, $suboptions_id, 0);
@@ -658,12 +636,12 @@ class ConfigOptions
 	}
 	private function saveHostConfig($hostid, $cid, $suboptions_id, $qty = 0)
 	{
-		$exists_data = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hostid)->where("configid", $cid)->find();
-		if (!empty($exists_data)) {
-			\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $hostid)->where("configid", $cid)->update(["optionid" => $suboptions_id, "qty" => $qty]);
+		$selection = DB::table("host_config_options")->where("relid", $hostid)->where("configid", $cid);
+		if ($selection->exists()) {
+			$selection->update(["optionid" => $suboptions_id, "qty" => $qty]);
 		} else {
 			$idata = ["relid" => $hostid, "configid" => $cid, "optionid" => $suboptions_id, "qty" => $qty];
-			\App\Support\ThinkDbBridge::name("host_config_options")->insert($idata);
+			DB::table("host_config_options")->insert($idata);
 		}
 	}
 	public function setHostid($host_id)
@@ -673,37 +651,38 @@ class ConfigOptions
 	public function getOs($configid, $subid)
 	{
 		$data = ["os" => "", "os_url" => ""];
-		$config = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $configid)->find();
-		if (!judgeOs($config["option_type"])) {
+		$type = DB::table("product_config_options")->where("id", $configid)->value("option_type");
+		if (!judgeOs($type)) {
 			return $data;
 		}
-		$suboption = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $subid)->find();
+		$name = DB::table("product_config_options_sub")->where("id", $subid)->value("option_name");
 		$replace = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, "."];
-		$suboption["option_name"] = explode("|", $suboption["option_name"])[1] ? explode("|", $suboption["option_name"])[1] : $suboption["option_name"];
-		if (explode("^", $suboption["option_name"])[1]) {
-			$os = explode("^", $suboption["option_name"])[1];
-			$os_url = explode("^", $suboption["option_name"])[0];
-			$os_url = str_replace($replace, "", $os_url);
+		$names = explode("|", (string) $name);
+		$name = ($names[1] ?? "") ?: $name;
+		$parts = explode("^", (string) $name);
+		if (!empty($parts[1])) {
+			$os = $parts[1];
+			$os_url = str_replace($replace, "", $parts[0]);
 		} else {
 			$os_url = "";
-			$os = $suboption["option_name"];
+			$os = $name;
 		}
 		return $data = ["os" => $os, "os_url" => $os_url];
 	}
 	public function getLinkAgeList($req)
 	{
 		$cid = intval($req->cid);
-		$all_linkage = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->where("linkage_pid", 0);
+		$all_linkage = DB::table("product_config_options")->where("id", $cid)->where("linkage_pid", 0);
 		if ($req->sub_id) {
-			$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $req->sub_id)->value("linkage_level");
+			$sub_data = DB::table("product_config_options_sub")->where("id", $req->sub_id)->value("linkage_level");
 			if ($sub_data) {
 				$sub_data_arr = explode("-", $sub_data);
 				unset($sub_data_arr[0]);
-				$config_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("id", $sub_data_arr)->whereOr("linkage_pid", "in", $sub_data_arr)->column("config_id");
-				$all_linkage->whereOr("id", "in", $config_id);
+				$config_id = DB::table("product_config_options_sub")->whereIn("id", $sub_data_arr)->orWhereIn("linkage_pid", $sub_data_arr)->pluck("config_id")->all();
+				$all_linkage->orWhereIn("id", $config_id);
 			}
 		}
-		$all_linkage = $all_linkage->select()->toArray();
+		$all_linkage = $all_linkage->get()->map(static fn ($row): array => (array) $row)->all();
 		if (!$all_linkage) {
 			return [];
 		}
@@ -712,8 +691,9 @@ class ConfigOptions
 		foreach ($all_linkage as $k => $v) {
 			$all_linkage[$k]["sub_son"] = [];
 		}
-		$linkage_sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("config_id", $all_linkage_ids)->order("sort_order", "asc")->cursor();
-		foreach ($linkage_sub as $key => $val) {
+		$linkage_sub = DB::table("product_config_options_sub")->whereIn("config_id", $all_linkage_ids)->orderBy("sort_order", "asc")->cursor();
+		foreach ($linkage_sub as $val) {
+			$val = (array) $val;
 			$val["disabled"] = false;
 			if (isset($all_linkage[$val["config_id"]])) {
 				$all_linkage[$val["config_id"]]["sub_son"][] = $val;
@@ -727,9 +707,9 @@ class ConfigOptions
 		if (!$list || !$param) {
 			return $list;
 		}
-		$check_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $param["cid"])->find();
+		$check_data = (array) DB::table("product_config_options")->where("id", $param["cid"])->first();
 		if ($check_data && $check_data["linkage_pid"] != 0) {
-			$check_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $check_data["linkage_top_pid"])->find();
+			$check_data = (array) DB::table("product_config_options")->where("id", $check_data["linkage_top_pid"])->first();
 		}
 		if (!$check_data) {
 			return $list;
@@ -737,7 +717,7 @@ class ConfigOptions
 		if (!isset($param["sub_id"])) {
 			$param["sub_id"] = $this->getSubId($list);
 		}
-		$sub_data_val = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $param["sub_id"])->value("linkage_level");
+		$sub_data_val = DB::table("product_config_options_sub")->where("id", $param["sub_id"])->value("linkage_level");
 		$sub_data_val_arr = explode("-", $sub_data_val);
 		$tree_data = $this->getTree($list);
 		$data = $this->changeTwoArr($tree_data, "son", $sub_data_val_arr);
@@ -809,17 +789,17 @@ class ConfigOptions
 
 	private function webLinkageList(int $cid, int $subId): array
 	{
-		$all_linkage = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->where("linkage_pid", 0);
-		$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $subId)->value("linkage_level");
+		$all_linkage = DB::table("product_config_options")->where("id", $cid)->where("linkage_pid", 0);
+		$sub_data = DB::table("product_config_options_sub")->where("id", $subId)->value("linkage_level");
 		if ($sub_data) {
 			$sub_data = explode("-", $sub_data);
 			unset($sub_data[0]);
-			$config_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("id", $sub_data)->whereOr("linkage_top_pid", "in", $sub_data)->column("config_id");
+			$config_id = DB::table("product_config_options_sub")->whereIn("id", $sub_data)->orWhereIn("linkage_top_pid", $sub_data)->pluck("config_id")->all();
 			if (!!array_unique($config_id)) {
-				$all_linkage->whereOr("id", "in", array_unique($config_id));
+				$all_linkage->orWhereIn("id", array_unique($config_id));
 			}
 		}
-		$all_linkage = $all_linkage->select()->toArray();
+		$all_linkage = $all_linkage->get()->map(static fn ($row): array => (array) $row)->all();
 		if (!$all_linkage) {
 			return [];
 		}
@@ -828,8 +808,9 @@ class ConfigOptions
 		foreach ($all_linkage as $k => $v) {
 			$all_linkage[$k]["sub_son"] = [];
 		}
-		$linkage_sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("config_id", $all_linkage_ids)->order("sort_order", "asc")->cursor();
-		foreach ($linkage_sub as $key => $val) {
+		$linkage_sub = DB::table("product_config_options_sub")->whereIn("config_id", $all_linkage_ids)->orderBy("sort_order", "asc")->cursor();
+		foreach ($linkage_sub as $val) {
+			$val = (array) $val;
 			if (isset($all_linkage[$val["config_id"]])) {
 				$all_linkage[$val["config_id"]]["sub_son"][] = $val;
 			}
@@ -856,14 +837,14 @@ class ConfigOptions
 		if (!$list) {
 			return [];
 		}
-		$check_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->find();
+		$check_data = (array) DB::table("product_config_options")->where("id", $cid)->first();
 		if ($check_data && $check_data["linkage_pid"] != 0) {
-			$check_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $check_data["linkage_top_pid"])->find();
+			$check_data = (array) DB::table("product_config_options")->where("id", $check_data["linkage_top_pid"])->first();
 		}
 		if (!$check_data) {
 			return $list;
 		}
-		$sub_data_val = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $subId)->value("linkage_level");
+		$sub_data_val = DB::table("product_config_options_sub")->where("id", $subId)->value("linkage_level");
 		$sub_data_val_arr = explode("-", (string) $sub_data_val);
 		$tree_data = $this->getTree($list);
 		$data = $this->webChangeTwoArr($tree_data, "son", $sub_data_val_arr);
@@ -876,14 +857,14 @@ class ConfigOptions
 
 	private function firstWebSubId(int $cid): int
 	{
-		return (int) \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->order("sort_order", "asc")->value("id");
+		return (int) DB::table("product_config_options_sub")->where("config_id", $cid)->orderBy("sort_order", "asc")->value("id");
 	}
 	private function webChangeTwoArr($tree, $children = "son", $arr = [], $i = 1, $sub_pid = 0)
 	{
 		$imparr = [];
 		if (!isset($arr[$i])) {
 			if ($i > 1) {
-				$config_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("linkage_pid", $arr[$i - 1])->column("config_id");
+				$config_id = DB::table("product_config_options_sub")->where("linkage_pid", $arr[$i - 1])->pluck("config_id")->all();
 				$in_array = 0;
 				foreach ($tree as $val) {
 					if (in_array($val["id"], $config_id)) {
@@ -897,7 +878,7 @@ class ConfigOptions
 				}
 			}
 		} else {
-			$config_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $arr[$i])->value("config_id");
+			$config_id = DB::table("product_config_options_sub")->where("id", $arr[$i])->value("config_id");
 			$tree = array_column($tree, null, "id");
 			$tree = [$tree[$config_id]];
 		}

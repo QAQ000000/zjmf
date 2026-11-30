@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\DcimUpgradeProgress;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,27 @@ class DcimCloudUpgradeBoundaryTest extends TestCase
         yield 'disk addition' => ['data_disk_size', '/clouds/51/disks'];
         yield 'disk resize' => ['data_disk_size', '/disks/88', true];
         yield 'disk I/O' => ['system_disk_io_limit', '/disks/87'];
+    }
+
+    public static function dedicatedDrivers(): iterable
+    {
+        yield 'physical' => [Dcim::class, 'dcim'];
+        yield 'cloud' => [DcimCloud::class, 'dcimcloud'];
+    }
+
+    #[DataProvider('dedicatedDrivers')]
+    public function test_panel_password_updates_only_the_current_products_field(string $driver, string $type): void
+    {
+        DB::table('products')->where('id', 31)->update(['type' => $type]);
+        DB::table('customfields')->insert([
+            ['id' => 61, 'type' => 'product', 'relid' => 32, 'fieldname' => 'panel_passwd'],
+            ['id' => 62, 'type' => 'product', 'relid' => 31, 'fieldname' => '面板管理密码'],
+        ]);
+        DB::table('customfieldsvalues')->insert(['fieldid' => 62, 'relid' => 21, 'value' => 'old-password']);
+
+        $this->assertTrue(app($driver)->savePanelPass(21, 31, 'updated-password'));
+        $this->assertDatabaseHas('customfieldsvalues', ['fieldid' => 62, 'relid' => 21, 'value' => 'updated-password']);
+        $this->assertDatabaseMissing('customfieldsvalues', ['fieldid' => 61, 'relid' => 21]);
     }
 
     #[DataProvider('rejectedWrites')]

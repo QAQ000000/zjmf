@@ -3,8 +3,9 @@
 namespace App\Services\Logic;
 
 use App\Support\SiteDataCache;
-use App\Support\ThinkDbBridge;
 use App\Support\ThinkQueryBuilder;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 final class HostUpstreamBinding
@@ -50,9 +51,16 @@ final class HostUpstreamBinding
 
     public static function forHost(int $id): ?array
     {
-        $host = ThinkDbBridge::name('host')->where('id', $id)->find();
+        $host = self::hostRecord($id);
 
         return $host === null ? null : self::apply($host);
+    }
+
+    private static function hostRecord(int $id): ?array
+    {
+        $host = DB::table('host')->where('id', $id)->first();
+
+        return $host === null ? null : (array) $host;
     }
 
     public static function identity(array $binding): array
@@ -65,7 +73,7 @@ final class HostUpstreamBinding
     {
         if (!array_key_exists('binding_api_type', $host)) {
             $id = (int) ($host['id'] ?? $host['hostid'] ?? $host['host_id'] ?? 0);
-            $row = $id > 0 ? ThinkDbBridge::name('host')->where('id', $id)->find() : null;
+            $row = $id > 0 ? self::hostRecord($id) : null;
             $host += $row === null ? [] : array_intersect_key($row, array_flip(self::FIELDS));
             if ($row !== null) {
                 $host['productid'] ??= $row['productid'];
@@ -79,26 +87,28 @@ final class HostUpstreamBinding
             }
         } else {
             $productId = (int) ($host['productid'] ?? 0);
-            $product ??= $productId > 0 ? ThinkDbBridge::name('products')->where('id', $productId)->find() : null;
-            $fields = ($product ?? []) + $host;
+            $product ??= $productId > 0 ? (array) DB::table('products')->where('id', $productId)->first() : [];
+            $fields = $product + $host;
         }
 
         return array_replace(array_diff_key($host, array_flip(self::FIELDS)), self::productValues($fields));
     }
 
-    public static function project(ThinkQueryBuilder $query, string $hostAlias, string $productAlias, array $fields): ThinkQueryBuilder
+    public static function project(Builder|ThinkQueryBuilder $query, string $hostAlias, string $productAlias, array $fields): Builder|ThinkQueryBuilder
     {
         $hostColumns = self::columns('host');
         $productColumns = self::columns('products');
+        $builder = $query instanceof Builder ? $query : $query->getBuilder();
         foreach ($fields as $alias => $field) {
             $alias = is_int($alias) ? $field : $alias;
-            $query->fieldRaw(self::expression($hostAlias, $productAlias, $field, $hostColumns, $productColumns)." AS `{$alias}`");
+            $expression = self::expression($query, $hostAlias, $productAlias, $field, $hostColumns, $productColumns);
+            $builder->selectRaw($expression.' AS '.$builder->getGrammar()->wrap($alias));
         }
 
         return $query;
     }
 
-    public static function where(ThinkQueryBuilder $query, string $hostAlias, string $productAlias, string $field, string|array $values): ThinkQueryBuilder
+    public static function where(Builder|ThinkQueryBuilder $query, string $hostAlias, string $productAlias, string $field, string|array $values): Builder|ThinkQueryBuilder
     {
         $values = (array) $values;
         if ($values === []) {
@@ -106,7 +116,7 @@ final class HostUpstreamBinding
         }
         $hostColumns = self::columns('host');
         $productColumns = self::columns('products');
-        $expression = self::expression($hostAlias, $productAlias, $field, $hostColumns, $productColumns);
+        $expression = self::expression($query, $hostAlias, $productAlias, $field, $hostColumns, $productColumns);
         $parameters = implode(', ', array_fill(0, count($values), '?'));
 
         return $query->whereRaw("{$expression} IN ({$parameters})", $values);
@@ -136,7 +146,7 @@ final class HostUpstreamBinding
 
     public static function resourceMatchesProduct(array $host): bool
     {
-        $product = ThinkDbBridge::name('products')->where('id', (int) ($host['productid'] ?? 0))->find();
+        $product = DB::table('products')->where('id', (int) ($host['productid'] ?? 0))->first();
         if ($product === null) {
             return false;
         }
@@ -145,7 +155,7 @@ final class HostUpstreamBinding
         $routingFields = array_flip(['api_type', 'zjmf_api_id', 'resource_pid', 'upstream_pid', 'server_group']);
 
         return array_intersect_key(self::productValues($host), $routingFields)
-            === array_intersect_key(self::productValues($product), $routingFields);
+            === array_intersect_key(self::productValues((array) $product), $routingFields);
     }
 
     private static function hasSnapshot(mixed $type): bool
@@ -161,20 +171,27 @@ final class HostUpstreamBinding
         );
     }
 
-    private static function expression(string $hostAlias, string $productAlias, string $field, array $hostColumns, array $productColumns): string
+    private static function expression(Builder|ThinkQueryBuilder $query, string $hostAlias, string $productAlias, string $field, array $hostColumns, array $productColumns): string
     {
         $column = self::FIELDS[$field];
-        $fallback = isset($productColumns[$field]) ? "`{$productAlias}`.`{$field}`" : 'NULL';
+        $fallback = isset($productColumns[$field]) ? self::column($query, $productAlias, $field) : 'NULL';
         if ($field === 'api_type') {
             $fallback = "CASE WHEN {$fallback} IS NULL OR {$fallback} IN ('', '0') THEN 'normal' ELSE {$fallback} END";
         }
         if (!isset($hostColumns['binding_api_type'], $hostColumns[$column])) {
             return $fallback;
         }
-        $driver = "`{$hostAlias}`.`binding_api_type`";
+        $driver = self::column($query, $hostAlias, 'binding_api_type');
+        $snapshot = self::column($query, $hostAlias, $column);
 
         return "CASE WHEN {$driver} IS NOT NULL AND {$driver} NOT IN ('', '0')"
-            ." THEN `{$hostAlias}`.`{$column}` ELSE {$fallback} END";
+            ." THEN {$snapshot} ELSE {$fallback} END";
+    }
+
+    private static function column(Builder|ThinkQueryBuilder $query, string $alias, string $column): string
+    {
+        // Legacy queries use raw aliases, while Laravel prefixes aliased table references.
+        return $query instanceof Builder ? $query->getGrammar()->wrap($alias.'.'.$column) : "`{$alias}`.`{$column}`";
     }
 
     private static function productValues(array $product): array

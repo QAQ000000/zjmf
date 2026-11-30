@@ -4,7 +4,8 @@ namespace App\Services\Logic;
 
 use App\Support\ClientRequestRecord;
 use App\Support\SiteDataCache;
-use App\Support\ThinkDbBridge;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 class Menu
 {
@@ -107,12 +108,13 @@ class Menu
 	{
 		$cache = app(SiteDataCache::class);
 		if (!in_array($type, array_keys($this->menuType), true)) {
-			return $cache->remember('menus:active:'.$type, static fn () => (int) ThinkDbBridge::name('menu_active')->where('type', $type)->value('menuid'));
+			return $cache->remember('menus:active:'.$type, static fn () => (int) DB::table('menu_active')->where('type', $type)->value('menuid'));
 		}
 		$active = $cache->remember('menus:active', function (): array {
 			$ids = [];
-			$rows = ThinkDbBridge::name('menu_active')->field('type,menuid')->whereIn('type', array_keys($this->menuType))->select();
+			$rows = DB::table('menu_active')->whereIn('type', array_keys($this->menuType))->get(['type', 'menuid']);
 			foreach ($rows as $row) {
+				$row = (array) $row;
 				$ids[strtolower($row['type'])] ??= (int) $row['menuid'];
 			}
 			return $ids;
@@ -129,7 +131,7 @@ class Menu
 	}
 	private function navigationDefinition(int $menuId): array
 	{
-		$navList = app(SiteDataCache::class)->remember('menus:definition:'.$this->menu_table.':'.$menuId, fn () => (string) ThinkDbBridge::name($this->menu_table)->where('id', $menuId)->value('nav_list'));
+		$navList = app(SiteDataCache::class)->remember('menus:definition:'.$this->menu_table.':'.$menuId, fn () => (string) DB::table($this->menu_table)->where('id', $menuId)->value('nav_list'));
 		$tree = $navList ? json_decode($navList, true) : null;
 		return is_array($tree) ? $tree : [];
 	}
@@ -137,20 +139,20 @@ class Menu
 	{
 		$key = ($client ? 'client:' : 'web:').hash('sha256', serialize($ids));
 		return app(SiteDataCache::class)->remember('menus:rows:'.$key, function () use ($ids, $client): array {
-			$query = ThinkDbBridge::name('nav')->field($client ? 'id,url,lang' : 'id,nav_type')->whereIn('id', $ids);
+			$query = DB::table('nav')->select($client ? ['id', 'url', 'lang'] : ['id', 'nav_type'])->whereIn('id', $ids);
 			if ($client) {
-				$query->fieldRaw('CASE WHEN url <> ? THEN 0 ELSE 1 END AS hide_without_credit', ['credit']);
+				$query->selectRaw('CASE WHEN url <> ? THEN 0 ELSE 1 END AS hide_without_credit', ['credit']);
 				$disabled = $this->disabledAddons();
 				if ($disabled !== []) {
 					$query->whereNotIn('plugin', $disabled);
 				}
 			}
-			return $query->select()->toArray();
+			return $query->get()->map(static fn ($row): array => (array) $row)->all();
 		});
 	}
 	private function disabledAddons(): array
 	{
-		return app(SiteDataCache::class)->remember('menus:disabled-addons', static fn () => ThinkDbBridge::name('plugin')->where('module', 'addons')->where('status', 0)->column('name'));
+		return app(SiteDataCache::class)->remember('menus:disabled-addons', static fn () => DB::table('plugin')->where('module', 'addons')->where('status', 0)->pluck('name')->all());
 	}
 	private function clientHasCredit(): bool
 	{
@@ -192,26 +194,37 @@ class Menu
 	{
 		$data["custom"] = $data["custom"] ?? "all";
 		if ($data["custom"] == "all") {
-			$data["relid"] = \App\Support\ThinkDbBridge::name("product_groups")->order("order", "desc")->column("id");
+			$data["relid"] = DB::table("product_groups")->orderBy("order", "desc")->pluck("id")->all();
 		}
 		$data["relid"] = is_array($data["relid"]) ? $data["relid"] : explode(",", $data["relid"]);
-		return $this->getGroupsData([["id", "in", $data["relid"]]]);
+		return $this->getGroupsData(DB::table("product_groups")->whereIn("id", $data["relid"]));
 	}
 	/**
 	 * 获取商品分组
 	 */
-	private function getGroupsData($where, $url = false)
+	private function getGroupsData(Builder $query, bool $url = false): array
 	{
-		$data = \App\Support\ThinkDbBridge::name("product_groups")->where($where)->select();
+		$groups = $query->orderBy("id")->get(["id", "gid", "name"])
+			->map(static fn ($row): array => (array) $row)->all();
+		if ($groups === []) {
+			return [];
+		}
+
+		$productQuery = DB::table("products")->whereIn("gid", array_column($groups, "id"));
+		if ($url) {
+			$firstProducts = (clone $productQuery)->selectRaw("MIN(id)")->groupBy("gid");
+			$productQuery->whereIn("id", $firstProducts);
+		}
+		$products = $productQuery->orderBy("id")->get(["id", "gid", "name", "type"])
+			->map(static fn ($row): array => (array) $row)->groupBy("gid");
 		$result = [];
-		foreach ($data as $k => $v) {
+		foreach ($groups as $v) {
 			$result_val = ["id" => $v["id"], "gid" => $v["gid"], "name" => $v["name"], "nav_type_name" => "商品分组", "is_display" => 1];
-			$son = $this->getProductData([["gid", "=", $v["id"]]], $url);
+			$groupProducts = $products->get($v["id"]);
 			if ($url) {
-				$result_val["url"] = "/" . $son["web_url"];
-			}
-			if (!$url) {
-				$result_val["son"] = $son;
+				$result_val["url"] = $this->productWebUrl($groupProducts?->first()["type"] ?? "");
+			} else {
+				$result_val["son"] = $this->getProductData($groupProducts?->all() ?? []);
 			}
 			$result[] = $result_val;
 		}
@@ -220,36 +233,39 @@ class Menu
 	/**
 	 * 获取商品
 	 */
-	private function getProductData($where, $url)
+	private function getProductData(array $products): array
 	{
-		$data = \App\Support\ThinkDbBridge::name("products")->where($where);
-		if ($url) {
-			$result = $data->find();
-			$result["web_url"] = config("product_type_web_tpl")[$result["type"]] ?? "";
-			$result["web_url"] .= $result["web_url"] ? ".html" : "";
-			return $result;
-		}
-		$result = $data->select();
 		$arr = [];
-		foreach ($result as $k => $v) {
-			$result_val = ["id" => $v["id"], "gid" => $v["gid"], "name" => $v["name"], "nav_type_name" => "商品", "is_display" => 1, "son" => [], "url" => config("product_type_web_tpl")[$v["type"]] ?? ""];
-			$result_val["url"] .= $result_val["url"] ? ".html" : "";
-			$result_val["url"] = "/" . $result_val["url"];
-			$arr[] = $result_val;
+		foreach ($products as $v) {
+			$arr[] = ["id" => $v["id"], "gid" => $v["gid"], "name" => $v["name"], "nav_type_name" => "商品", "is_display" => 1, "son" => [], "url" => $this->productWebUrl($v["type"])];
 		}
 		return $arr;
+	}
+	private function productWebUrl($type): string
+	{
+		$template = config("product_type_web_tpl")[$type] ?? "";
+		return "/" . $template . ($template ? ".html" : "");
 	}
 	private function getTopGroupData($data)
 	{
 		$data["custom"] = $data["custom"] ?? "all";
 		if ($data["custom"] == "all") {
-			$data["relid"] = \App\Support\ThinkDbBridge::name("product_first_groups")->order("order", "desc")->column("id");
+			$data["relid"] = DB::table("product_first_groups")->orderBy("order", "desc")->pluck("id")->all();
 		}
 		$data["relid"] = is_array($data["relid"]) ? $data["relid"] : explode(",", $data["relid"]);
-		$first_group = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id, name, order")->whereIn("id", $data["relid"])->select();
+		$first_group = DB::table("product_first_groups")->whereIn("id", $data["relid"])
+			->orderBy("id")->get(["id", "name"])->map(static fn ($row): array => (array) $row)->all();
+		if ($first_group === []) {
+			return [];
+		}
+		$groups = $this->getGroupsData(DB::table("product_groups")->whereIn("gid", array_column($first_group, "id")), true);
+		$groupsByParent = [];
+		foreach ($groups as $group) {
+			$groupsByParent[$group["gid"]][] = $group;
+		}
 		$result = [];
-		foreach ($first_group as $k => $v) {
-			$result_val = ["id" => $v["id"], "name" => $v["name"], "nav_type_name" => "一级分组", "is_display" => 1, "son" => $this->getGroupsData([["gid", "=", $v["id"]]], true)];
+		foreach ($first_group as $v) {
+			$result_val = ["id" => $v["id"], "name" => $v["name"], "nav_type_name" => "一级分组", "is_display" => 1, "son" => $groupsByParent[$v["id"]] ?? []];
 			$result[] = $result_val;
 		}
 		return $result;
@@ -279,12 +295,12 @@ class Menu
 	public function editDefaultNav($data, $type = "client")
 	{
 		try {
-			$menuid = \App\Support\ThinkDbBridge::name("menu_active")->where("type", $type)->value("menuid");
+			$menuid = DB::table("menu_active")->where("type", $type)->value("menuid");
 			if (!$menuid) {
 				return [];
 			}
 			$data = $this->defaultNavUnique($data);
-			return \App\Support\ThinkDbBridge::name($this->menu_table)->where("id", $menuid)->update(["nav_list" => json_encode($this->getTree($data))]);
+			return DB::table($this->menu_table)->where("id", $menuid)->update(["nav_list" => json_encode($this->getTree($data))]);
 		} catch (\Throwable $e) {
 			return [$e->getMessage(), $e->getLine()];
 		}
@@ -323,7 +339,7 @@ class Menu
 				return false;
 			});
 			$nav_list_system_ids = array_column($nav_list_system, "id");
-			$system_list = \App\Support\ThinkDbBridge::name("nav")->where("menu_type", $menu_type)->where("nav_type", $nav_type)->where("menuid", 1)->order("order")->select()->toArray();
+			$system_list = DB::table("nav")->where("menu_type", $menu_type)->where("nav_type", $nav_type)->where("menuid", 1)->orderBy("order")->get()->map(static fn ($row): array => (array) $row)->all();
 			if (empty($system_list)) {
 				return [];
 			}
@@ -351,19 +367,17 @@ class Menu
 			if (!$param["name"]) {
 				throw new \think\Exception("菜单项名称不能为空");
 			}
-			$model = \App\Support\ThinkDbBridge::name("menu_active")->find(intval($param["menu_type"]));
-			if (!$model) {
+			if (!DB::table("menu_active")->where("id", intval($param["menu_type"]))->exists()) {
 				throw new \think\Exception("菜单类型不存在");
 			}
-			$menu_model = \App\Support\ThinkDbBridge::name($this->menu_table)->where("name", $param["name"])->find();
-			if ($menu_model) {
+			if (DB::table($this->menu_table)->where("name", $param["name"])->exists()) {
 				throw new \think\Exception("菜单名称已存在");
 			}
-			$nav_arr = \App\Support\ThinkDbBridge::name("nav")->where("menu_type", intval($param["menu_type"]));
+			$nav_arr = DB::table("nav")->where("menu_type", intval($param["menu_type"]));
 			if ($param["menu_type"] == 1) {
 				$nav_arr->where("nav_type", 0);
 			}
-			$nav_arr = $nav_arr->where("menuid", 1)->order("order")->select()->toArray();
+			$nav_arr = $nav_arr->where("menuid", 1)->orderBy("order")->get()->map(static fn ($row): array => (array) $row)->all();
 			switch (intval($param["menu_type"])) {
 				case 1:
 					$this->clentareaDefaultNav($nav_arr);
@@ -379,7 +393,7 @@ class Menu
 				$nav_arr[$key]["order"] = $key;
 				$nav_arr[$key]["muti"] = $val["lang"] ? 1 : 0;
 			}
-			return \App\Support\ThinkDbBridge::name($this->menu_table)->insertGetId(["name" => $param["name"], "type" => intval($param["menu_type"]), "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
+			return DB::table($this->menu_table)->insertGetId(["name" => $param["name"], "type" => intval($param["menu_type"]), "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
 		} catch (\Throwable $e) {
 			return 0;
 		}
@@ -387,9 +401,9 @@ class Menu
 	protected function clentareaDefaultNav(&$nav_arr)
 	{
 		$data = ["name" => "所有产品", "url" => "", "pid" => 2, "order" => 0, "fa_icon" => "", "nav_type" => 2, "relid" => "", "menuid" => 1, "lang" => json_encode(["chinese" => "所有产品", "chinese_tw" => "所有產品", "english" => "All products"]), "plugin" => "", "menu_type" => 1];
-		$all_p_id = \App\Support\ThinkDbBridge::name("nav")->insertGetId($data);
-		\App\Support\ThinkDbBridge::name("nav")->where("id", $all_p_id)->update(["url" => "service?groupid=" . $all_p_id]);
-		$p_ids = \App\Support\ThinkDbBridge::name("products")->column("id");
+		$all_p_id = DB::table("nav")->insertGetId($data);
+		DB::table("nav")->where("id", $all_p_id)->update(["url" => "service?groupid=" . $all_p_id]);
+		$p_ids = DB::table("products")->pluck("id")->all();
 		$nav_arr = array_column($nav_arr, null, "id");
 		$relid = $p_ids ? implode(",", $p_ids) : "";
 		$other_data = ["relid" => $relid, "id" => $all_p_id, "order" => $all_p_id, "senior" => 0, "templatePage" => $this->getTemplatePage($relid), "orderFuc" => 1, "is_custom" => 0, "orderFucUrl" => $this->getOrderFucUrl($relid)];
@@ -450,6 +464,28 @@ class Menu
 		$hiddenRules = array_filter($this->displayNav, static fn ($key) => ($conf[$key] ?? null) != 1, ARRAY_FILTER_USE_KEY);
 		return $this->hiddenNavIds($hiddenRules);
 	}
+	public function getSystemNav(int $menuType, int $navType): array
+	{
+		$nav = DB::table("nav")
+			->where("menu_type", $menuType)
+			->where("nav_type", $navType)
+			->where("menuid", 1)
+			->orderBy("order")
+			->get(["id", "name", "pid"])
+			->map(static fn ($row): array => (array) $row)
+			->all();
+		$displayNav = $this->getDisplayNav();
+		foreach ($nav as &$val) {
+			$val["is_display"] = 0;
+			if (in_array($val["id"], $displayNav)) {
+				$val["name"] .= "(该功能已停用)";
+				$val["is_display"] = 1;
+			}
+		}
+		unset($val);
+
+		return $this->getTree($nav);
+	}
 	public function getVerisonDisplayNav()
 	{
 		if (empty($this->verisonDisplayNav) || getEdition()) {
@@ -473,7 +509,7 @@ class Menu
 		}
 
 		$key = hash('sha256', serialize($urls));
-		$matchingIds = app(SiteDataCache::class)->remember('menus:hidden:'.$key, static fn () => ThinkDbBridge::name('nav')->whereIn('url', $urls)->column('id'));
+		$matchingIds = app(SiteDataCache::class)->remember('menus:hidden:'.$key, static fn () => DB::table('nav')->whereIn('url', $urls)->pluck('id')->all());
 		return array_merge($ids, $matchingIds);
 	}
 	public function proGetNavId($pid)
@@ -484,7 +520,7 @@ class Menu
 		});
 		foreach ($p_list as $key => $val) {
 			if (in_array($pid, explode(",", $val["relid"]))) {
-				$val["url"] = \App\Support\ThinkDbBridge::name("nav")->where("id", $val["id"])->value("url");
+				$val["url"] = DB::table("nav")->where("id", $val["id"])->value("url");
 				return $val;
 			}
 		}
@@ -522,7 +558,7 @@ class Menu
 			$pid = [$pid];
 		}
 		$is_open_credit_limit = configuration("credit_limit") == 1 && $this->clientHasCredit();
-		$where = function (\think\db\Query $query) use($is_open_credit_limit) {
+		$where = function (Builder $query) use($is_open_credit_limit) {
 			if (!$is_open_credit_limit) {
 				$query->where("url", "<>", "credit");
 			}
@@ -531,7 +567,11 @@ class Menu
 				$query->whereNotIn("plugin", $addons);
 			}
 		};
-		$data = \App\Support\ThinkDbBridge::name("nav")->field("id,name,url,fa_icon,pid,nav_type,relid,lang")->whereIn("pid", $pid)->where("menuid", $menuid)->where($where)->order("order", "asc")->order("id", "asc")->select()->toArray();
+		$data = DB::table("nav")
+			->whereIn("pid", $pid)->where("menuid", $menuid)->where($where)
+			->orderBy("order")->orderBy("id")
+			->get(["id", "name", "url", "fa_icon", "pid", "nav_type", "relid", "lang"])
+			->map(static fn ($row): array => (array) $row)->all();
 		if (!empty($data)) {
 			$pids = array_column($data, "id");
 			$res = $this->getNav($menuid, $pids, $domain, false, $language);
@@ -571,23 +611,22 @@ class Menu
 	 */
 	public function moveNavTop($id)
 	{
-		$nav = \App\Support\ThinkDbBridge::name("nav")->where("id", $id)->find();
+		$nav = (array) DB::table("nav")->where("id", $id)->first();
 		if (empty($nav)) {
 			return false;
 		}
-		$top = \App\Support\ThinkDbBridge::name("nav")->where("menuid", $nav["menuid"])->where("pid", 0)->order("order", "asc")->order("id", "asc")->find();
-		if ($id == $top["id"]) {
+		$topId = DB::table("nav")->where("menuid", $nav["menuid"])->where("pid", 0)->orderBy("order")->orderBy("id")->value("id");
+		if ($id == $topId) {
 			return true;
 		}
-		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			\App\Support\ThinkDbBridge::name("nav")->where("menuid", $nav["menuid"])->where("pid", 0)->setInc("order");
-			\App\Support\ThinkDbBridge::name("nav")->where("id", $id)->update(["pid" => 0, "order" => 0]);
-			\App\Support\ThinkDbBridge::name("nav")->where("pid", $nav["pid"])->where("order", ">=", $nav["order"])->setInc("order");
-			\App\Support\ThinkDbBridge::name("nav")->where("pid", $id)->update(["pid" => $nav["pid"], "order" => $nav["order"]]);
-			\App\Support\ThinkDbBridge::commit();
+			DB::transaction(function () use ($nav, $id): void {
+				DB::table("nav")->where("menuid", $nav["menuid"])->where("pid", 0)->increment("order");
+				DB::table("nav")->where("id", $id)->update(["pid" => 0, "order" => 0]);
+				DB::table("nav")->where("pid", $nav["pid"])->where("order", ">=", $nav["order"])->increment("order");
+				DB::table("nav")->where("pid", $id)->update(["pid" => $nav["pid"], "order" => $nav["order"]]);
+			});
 		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
 		}
 	}
 	/**
@@ -606,17 +645,17 @@ class Menu
 			} else {
 				$where[] = ["type", "=", "www"];
 			}
-			$menuid = \App\Support\ThinkDbBridge::name("menu")->where($where)->value("id");
+			$menuid = DB::table("menu")->where($where)->value("id");
 			$menuid = \intval($menuid);
 			if (empty($menuid)) {
 				return false;
 			}
 		}
-		$exist = \App\Support\ThinkDbBridge::name("menu_active")->where("type", $type)->find();
+		$exist = (array) DB::table("menu_active")->where("type", $type)->first();
 		if (!empty($exist)) {
-			\App\Support\ThinkDbBridge::name("menu_active")->where("id", $exist["id"])->update(["type" => $type, "menuid" => $menuid]);
+			DB::table("menu_active")->where("id", $exist["id"])->update(["type" => $type, "menuid" => $menuid]);
 		} else {
-			\App\Support\ThinkDbBridge::name("menu_active")->insert(["type" => $type, "menuid" => $menuid]);
+			DB::table("menu_active")->insert(["type" => $type, "menuid" => $menuid]);
 		}
 		return true;
 	}
@@ -627,8 +666,7 @@ class Menu
 		$params["order"] = \intval($params["order"]);
 		$params["menuid"] = $menuid;
 		if (!empty($params["pid"])) {
-			$pid = \App\Support\ThinkDbBridge::name("nav")->where("menuid", $menuid)->where("id", $params["pid"])->find();
-			if (empty($pid)) {
+			if (!DB::table("nav")->where("menuid", $menuid)->where("id", $params["pid"])->exists()) {
 				throw new \Exception("上级ID错误");
 			}
 		}
@@ -647,7 +685,7 @@ class Menu
 			if (!is_array($params["relid"])) {
 				throw new \Exception("产品ID错误");
 			}
-			$product = \App\Support\ThinkDbBridge::name("products")->whereIn("id", $params["relid"])->column("id");
+			$product = DB::table("products")->whereIn("id", $params["relid"])->pluck("id")->all();
 			if (count($product) != count($params["relid"])) {
 				throw new \Exception("部分产品ID错误");
 			}
@@ -656,17 +694,18 @@ class Menu
 		} else {
 			throw new \Exception("导航类型错误");
 		}
-		$id = \App\Support\ThinkDbBridge::name("nav")->field("name,url,pid,order,fa_icon,nav_type,relid")->insertGetID($params);
+		$id = DB::table("nav")->insertGetId($params);
 		return $id;
 	}
 	public function addHookNav($data)
 	{
 		try {
-			return \App\Support\ThinkDbBridge::transaction(function () use($data) {
+			return DB::transaction(function () use($data) {
 				if (empty($data)) {
 					throw new \think\Exception("插件名称不能为空");
 				}
-				$model = \App\Support\ThinkDbBridge::name("nav")->whereIn("plugin", $data)->select()->toArray();
+				$plugins = is_array($data) ? $data : explode(",", $data);
+				$model = DB::table("nav")->whereIn("plugin", $plugins)->get()->map(static fn ($row): array => (array) $row)->all();
 				if (empty($model)) {
 					return true;
 				}
@@ -676,8 +715,8 @@ class Menu
 					return $v;
 				}, $model);
 				$nav_list = $this->getOneNavs("client", null);
-				$menuid = \App\Support\ThinkDbBridge::name("menu_active")->where("type", "client")->value("menuid");
-				return \App\Support\ThinkDbBridge::name($this->menu_table)->where("id", $menuid)->update(["nav_list" => json_encode($this->getTree(array_merge($nav_list, array_column($model, null, "id"))))]);
+				$menuid = DB::table("menu_active")->where("type", "client")->value("menuid");
+				return DB::table($this->menu_table)->where("id", $menuid)->update(["nav_list" => json_encode($this->getTree(array_merge($nav_list, array_column($model, null, "id"))))]);
 			});
 		} catch (\Throwable $e) {
 			echo json(["code" => 400, "msg" => $e->getMessage()]);
@@ -686,45 +725,47 @@ class Menu
 	public function productMenu()
 	{
 		try {
-			return \App\Support\ThinkDbBridge::transaction(function () {
-				$m_active_model = \App\Support\ThinkDbBridge::name("menu_active")->where("id", 1)->find();
+			return DB::transaction(function () {
+				$m_active_model = (array) DB::table("menu_active")->where("id", 1)->first();
 				if (!$m_active_model) {
 					return false;
 				}
-				$m_model = \App\Support\ThinkDbBridge::name($this->menu_table)->find($m_active_model["menuid"]);
-				if (!$m_model && !$m_model["nav_list"]) {
+				$m_model = (array) DB::table($this->menu_table)->find($m_active_model["menuid"]);
+				if (empty($m_model["nav_list"])) {
 					return false;
 				}
 				$m_model_arr = array_column($this->changeTwoArr(json_decode($m_model["nav_list"], true), "son", false), null, "id");
-				$nav_group = \App\Support\ThinkDbBridge::name("nav_group")->select()->toArray();
+				$nav_group = DB::table("nav_group")->get()->map(static fn ($row): array => (array) $row)->all();
 				if (!$nav_group) {
 					return false;
 				}
 				$arr = [];
 				foreach ($this->setPlang($nav_group) as $key => $val) {
 					$data = ["url" => "", "name" => $val["groupname"], "pid" => 2, "order" => 0, "fa_icon" => "", "nav_type" => 2, "relid" => "", "menuid" => 0, "lang" => isset($val["lang"]) ? json_encode($val["lang"]) : "", "menu_type" => 1];
-					$is_set = \App\Support\ThinkDbBridge::name("nav")->where("name", $val["groupname"])->find();
+					$is_set = (array) DB::table("nav")->where("name", $val["groupname"])->first();
 					if ($is_set) {
-						\App\Support\ThinkDbBridge::name("nav")->where("id", $is_set["id"])->update(["url" => "service?groupid=" . $is_set["id"]]);
+						DB::table("nav")->where("id", $is_set["id"])->update(["url" => "service?groupid=" . $is_set["id"]]);
 						$data["id"] = $is_set["id"];
 						$data["muti"] = $val["muti"] ?? 0;
 						$m_model_arr[$is_set["id"]] = $data;
 						$arr[$val["id"]] = $is_set["id"];
 						continue;
 					}
-					$id = \App\Support\ThinkDbBridge::name("nav")->insertGetId($data);
-					\App\Support\ThinkDbBridge::name("nav")->where("id", $id)->update(["url" => "service?groupid=" . $id]);
+					$id = DB::table("nav")->insertGetId($data);
+					DB::table("nav")->where("id", $id)->update(["url" => "service?groupid=" . $id]);
 					$data["id"] = $id;
 					$data["muti"] = $val["muti"] ?? 0;
 					$m_model_arr[$id] = $data;
 					$arr[$val["id"]] = $id;
 				}
+				$productsByGroup = DB::table("products")->whereIn("groupid", array_keys($arr))
+					->orderBy("id")->get(["id", "groupid"])->groupBy("groupid");
 				foreach ($arr as $key => $val) {
-					$ids = \App\Support\ThinkDbBridge::name("products")->where("groupid", $key)->column("id");
+					$ids = $productsByGroup->get($key)?->pluck("id")->all() ?? [];
 					$m_model_arr[$val]["relid"] = implode(",", $ids);
 					$m_model_arr[$val]["order"] = $val;
 				}
-				return \App\Support\ThinkDbBridge::name($this->menu_table)->where("id", $m_active_model["menuid"])->update(["nav_list" => json_encode($this->getTree($m_model_arr))]);
+				return DB::table($this->menu_table)->where("id", $m_active_model["menuid"])->update(["nav_list" => json_encode($this->getTree($m_model_arr))]);
 			});
 		} catch (\Throwable $e) {
 			return false;
@@ -746,14 +787,14 @@ class Menu
 	}
 	public function createMenus()
 	{
-		return \App\Support\ThinkDbBridge::transaction(function () {
-			$nav_arr = \App\Support\ThinkDbBridge::name("nav")->where("menu_type", 1)->where("nav_type", 0)->where("menuid", 1)->order("order")->select()->toArray();
+		return DB::transaction(function () {
+			$nav_arr = DB::table("nav")->where("menu_type", 1)->where("nav_type", 0)->where("menuid", 1)->orderBy("order")->get()->map(static fn ($row): array => (array) $row)->all();
 			foreach ($nav_arr as $key => $val) {
 				$nav_arr[$key]["order"] = $key;
 				$nav_arr[$key]["muti"] = $val["lang"] ? 1 : 0;
 			}
-			$model_id = \App\Support\ThinkDbBridge::name($this->menu_table)->insertGetId(["name" => "默认菜单(系统-多语言)", "type" => 1, "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
-			return \App\Support\ThinkDbBridge::name("menu_active")->where("type", "client")->update(["menuid" => $model_id]);
+			$model_id = DB::table($this->menu_table)->insertGetId(["name" => "默认菜单(系统-多语言)", "type" => 1, "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
+			return DB::table("menu_active")->where("type", "client")->update(["menuid" => $model_id]);
 		});
 	}
 	/**
@@ -765,8 +806,8 @@ class Menu
 			return self::SERVICE_NAME;
 		}
 		$ids = is_array($pIds) ? $pIds : explode(",", $pIds);
-		$info = \App\Support\ThinkDbBridge::name("products")->where("id", $ids[0])->find();
-		$tpl_name = config("product_type_tpl")[$info["type"]];
+		$type = DB::table("products")->where("id", $ids[0])->value("type");
+		$tpl_name = config("product_type_tpl")[$type] ?? "";
 		if (file_exists(CMF_ROOT . "public/themes/clientarea/" . configuration("clientarea_default_themes") . "/" . $tpl_name . ".tpl")) {
 			return $tpl_name;
 		}
@@ -785,7 +826,7 @@ class Menu
 				break;
 			}
 		}
-		$info = \App\Support\ThinkDbBridge::name("products")->where("id", $ids[0])->find();
+		$info = (array) DB::table("products")->where("id", $ids[0])->first(["gid"]);
 		$url_suffix = $info ? "?gid=" . $info["gid"] : "";
 		return $domain . "/" . self::ORDER_FUC . $url_suffix;
 	}

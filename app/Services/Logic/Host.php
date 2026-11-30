@@ -2,7 +2,9 @@
 
 namespace App\Services\Logic;
 
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class Host
 {
@@ -11,6 +13,16 @@ class Host
 	public function initialize()
 	{
 		$this->lang = get_system_langs();
+	}
+
+	public function clientDueSummary(int $uid, int $now): array
+	{
+		return (array) DB::table("host")->where("uid", $uid)
+			->where("nextduedate", ">", 0)->where("nextduedate", "<=", $now + 604800)
+			->selectRaw("COUNT(id) AS upcoming_count, SUM(firstpaymentamount) AS upcoming_amount")
+			->selectRaw("COUNT(CASE WHEN nextduedate <= ? AND domainstatus <> ? THEN id END) AS overdue_count", [$now, "Pending"])
+			->selectRaw("SUM(CASE WHEN nextduedate <= ? AND domainstatus <> ? THEN firstpaymentamount END) AS overdue_amount", [$now, "Pending"])
+			->first();
 	}
 	/**
 	 * 作者: huanghao
@@ -37,7 +49,7 @@ class Host
 			return $result;
 		}
 		try {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.orderid,b.server_group,a.id,a.uid,a.productid,a.domainstatus,a.regdate,a.dcimid,b.welcome_email,b.type,c.email,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.domain,a.username,a.password,a.os,a.assignedips,a.create_time,a.stream_info,b.api_type,b.zjmf_api_id,b.upstream_pid,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+			$host = (array) DB::table("host as a")->select("a.orderid", "b.server_group", "a.id", "a.uid", "a.productid", "a.domainstatus", "a.regdate", "a.dcimid", "b.welcome_email", "b.type", "c.email", "a.billingcycle", "b.pay_type", "b.name", "a.nextduedate", "a.billingcycle", "a.dedicatedip", "a.domain", "a.username", "a.password", "a.os", "a.assignedips", "a.create_time", "a.stream_info", "b.api_type", "b.zjmf_api_id", "b.upstream_pid", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 			if (!$host) {
 				return ["status" => 406, "msg" => lang("ID_ERROR")];
 			}
@@ -83,16 +95,16 @@ class Host
 		if ($host["api_type"] === "resource") {
 			$hostid = is_numeric($module_res["hostid"] ?? null) ? (int) $module_res["hostid"] : 0;
 			if ($hostid > 0 && ($module_res["domainstatus"] ?? null) === "Active") {
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("domainstatus", $host["domainstatus"])
+				DB::table("host")->where("id", $id)->where("domainstatus", $host["domainstatus"])
 					->where("dcimid", $host["dcimid"])->update(["dcimid" => $hostid, "domainstatus" => "Active"] + $binding);
 			}
 		}
 		if (HostDriverDispatcher::succeeded($module_res)) {
 			if ($binding && $host["api_type"] !== "zjmf_api" && !DcimCreationAllocation::tracks($host)) {
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("productid", $host["productid"])->update($binding);
+				DB::table("host")->where("id", $id)->where("productid", $host["productid"])->update($binding);
 			}
 			hook("after_module_create", ["params" => $hook_data]);
-			$host1 = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port")->field("a.id,a.uid,a.productid,a.domainstatus,a.regdate,b.welcome_email,b.type,c.email,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.username,a.password,a.os,a.assignedips,a.create_time")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+			$host1 = (array) DB::table("host as a")->select("a.id", "a.uid", "a.productid", "a.domainstatus", "a.regdate", "b.welcome_email", "b.type", "c.email", "a.billingcycle", "b.pay_type", "b.name", "a.nextduedate", "a.billingcycle", "a.dedicatedip", "a.username", "a.password", "a.os", "a.assignedips", "a.create_time")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: lang("MODULE_CREATE_SUCCESS");
 			if ($host["api_type"] == "resource" && $hostid > 0) {
@@ -103,9 +115,9 @@ class Host
 				$detail = is_array($data) ? ($data["host_data"] ?? null) : null;
 				$cost = is_array($detail) ? ($detail["order_amount"] ?? null) : null;
 				if (is_scalar($cost) && ($module_res["status"] ?? null) == 200 && preg_match('/^\d+(?:\.\d+)?$/D', (string) $cost)) {
-					$current_rate = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("res_products b", "a.productid=b.productid")->where("a.id", $id)->value("b.current_rate");
+					$current_rate = DB::table("host as a")->leftJoin("res_products as b", "a.productid", "=", "b.productid")->where("a.id", $id)->value("b.current_rate");
 					if (is_scalar($current_rate) && preg_match('/^\d+(?:\.\d+)?$/D', (string) $current_rate)) {
-						\App\Support\ThinkDbBridge::name("invoices")->alias("a")->leftJoin("orders b", "b.invoiceid=a.id")->where("b.id", $host["orderid"])->update(["cost" => bcmul((string) $cost, (string) $current_rate, 20)]);
+						DB::table("invoices as a")->leftJoin("orders as b", "b.invoiceid", "=", "a.id")->where("b.id", $host["orderid"])->update(["cost" => bcmul((string) $cost, (string) $current_rate, 20)]);
 					}
 				}
 			}
@@ -121,20 +133,20 @@ class Host
 						$time = date("Y-m-d H:i:s", $host1["nextduedate"]);
 					}
 					$params = ["product_name" => $host1["name"], "product_mainip" => $host1["dedicatedip"], "product_user" => $host1["username"], "product_passwd" => cmf_decrypt($host1["password"]), "product_dcimbms_os" => $host1["os"], "product_addonip" => $host1["assignedips"], "product_first_time" => date("Y-m-d H:i:s", $host1["create_time"]), "product_end_time" => $time, "product_binlly_cycle" => $billing_cycle[$host1["billingcycle"]]];
-					$params["product_mainip"] .= $host1["port"] ? ":" . $host1["port"] : "";
+					$params["product_mainip"] .= !empty($host1["port"]) ? ":" . $host1["port"] : "";
 					$sms->sendSms($message_template_type[strtolower("Default_Product_Welcome")], $client["phone_code"] . $client["phonenumber"], $params, false, $host1["uid"]);
 				}
 				if (!DcimCreationAllocation::tracks($host)
 					&& (HostDriverCapabilities::isLocalOnly($host, "create") || $host["type"] !== "dcimcloud")) {
-					\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["domainstatus" => "Active"] + $binding);
+					DB::table("host")->where("id", $id)->update(["domainstatus" => "Active"] + $binding);
 				}
 				if ($host["welcome_email"] > 0) {
 					$email = new Email();
 					$email->sendEmail($host["welcome_email"], $id, !empty($ip) ? $ip : get_client_ip6());
 				}
-				$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.dedicatedip,a.serverid,b.server_group")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id)->find();
-				$server_groups = \App\Support\ThinkDbBridge::name("server_groups")->where("id", $host["server_group"])->find();
-				$servers = \App\Support\ThinkDbBridge::name("servers")->where("id", $host["serverid"])->find();
+				$host = (array) DB::table("host as a")->select("a.id", "a.uid", "a.dedicatedip", "a.serverid", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $id)->first();
+				$server_groups = (array) DB::table("server_groups")->where("id", $host["server_group"])->first();
+				$servers = (array) DB::table("servers")->where("id", $host["serverid"])->first();
 				active_log_final(sprintf("开通host - User ID:%d - Host ID:%d - 服务器模块:%s - 接口:%s - IP:%s - 成功", $host["uid"], $id, $server_groups["name"] ?? "", $servers["name"] ?? "", $host["dedicatedip"]), $host["uid"], 2, $id);
 				pushHostInfo($id, "domainstatus", "create");
 			}
@@ -151,12 +163,12 @@ class Host
 	}
 	private function prepareZjmfDownstream($id): array
 	{
-		$stored = \App\Support\ThinkDbBridge::name("host")->where("id", $id)->value("stream_info");
+		$stored = DB::table("host")->where("id", $id)->value("stream_info");
 		$stream = json_decode((string) $stored, true);
 		$stream = is_array($stream) ? $stream : [];
 		if (!is_string($stream["token"] ?? null) || $stream["token"] === "") {
 			$stream["token"] = md5(randStr(16) . time() . $id);
-			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["stream_info" => json_encode($stream)]);
+			DB::table("host")->where("id", $id)->update(["stream_info" => json_encode($stream)]);
 		}
 
 		return [
@@ -168,9 +180,9 @@ class Host
 
 	private function rememberZjmfHost($id, array $host, array $binding, int $remoteId, bool $active): bool
 	{
-		return \App\Support\ThinkDbBridge::transaction(function () use ($id, $host, $binding, $remoteId, $active): bool {
-			$current = \App\Support\ThinkDbBridge::name("host")->where("id", $id)
-				->where("productid", $host["productid"])->lock()->find();
+		return DB::transaction(function () use ($id, $host, $binding, $remoteId, $active): bool {
+			$current = (array) DB::table("host")->where("id", $id)
+				->where("productid", $host["productid"])->lockForUpdate()->first();
 			$allowedStatus = $host["domainstatus"] === "Pending" ? ["Pending", "Active"] : [$host["domainstatus"]];
 			if (!$current || !in_array($current["domainstatus"], $allowedStatus, true)
 				|| !in_array((int) $current["dcimid"], [0, $remoteId], true)) {
@@ -183,7 +195,7 @@ class Host
 			if ($active) {
 				$update["domainstatus"] = "Active";
 			}
-			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+			DB::table("host")->where("id", $id)->update($update);
 
 			return true;
 		});
@@ -199,7 +211,7 @@ class Host
 	 */
 	public function suspend($id, $reason_type = "other", $reason = "", $send = 0)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.nextduedate,a.id,a.productid,a.domainstatus,a.dcimid,b.server_type,b.type,c.email,b.name,a.uid,a.domain,a.nextinvoicedate,b.api_type,b.zjmf_api_id,b.server_group,a.dedicatedip")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = (array) DB::table("host as a")->select("a.nextduedate", "a.id", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "c.email", "b.name", "a.uid", "a.domain", "a.nextinvoicedate", "b.api_type", "b.zjmf_api_id", "b.server_group", "a.dedicatedip")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = lang("ID_ERROR");
@@ -246,7 +258,7 @@ class Host
 		if (HostDriverDispatcher::succeeded($module_res)) {
 			hook("after_module_suspend", ["params" => $hook_data]);
 			$arr = ["flow" => "用量超额", "due" => "到期", "uncertifi" => "未实名认证", "self" => "代理商暂停"];
-			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["domainstatus" => "Suspended", "suspendreason" => $reason_type . "-" . $reason, "suspend_time" => time()]);
+			DB::table("host")->where("id", $id)->update(["domainstatus" => "Suspended", "suspendreason" => $reason_type . "-" . $reason, "suspend_time" => time()]);
 			if ($send) {
 				$email = new Email();
 				$email->sendEmailBase($id, "Service_Suspension_Notification", "product", true);
@@ -275,11 +287,11 @@ class Host
 	}
 	public function unsuspend($id, $send = 0, $type = "", $force_success = false)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port")->field("a.id,a.productid,a.domainstatus,a.dcimid,b.server_type,b.type,c.email,a.uid,a.domain,a.nextinvoicedate,a.suspendreason,b.api_type,b.zjmf_api_id,b.server_group,a.dedicatedip,b.name")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id);
+		$query = DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "c.email", "a.uid", "a.domain", "a.nextinvoicedate", "a.suspendreason", "b.api_type", "b.zjmf_api_id", "b.server_group", "a.dedicatedip", "b.name")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id);
 		if (in_array($type, ["flow", "用量超额"], true)) {
-			$query->field("a.serverid");
+			$query->addSelect("a.serverid");
 		}
-		$host = $query->find();
+		$host = (array) $query->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = lang("ID_ERROR");
@@ -294,11 +306,11 @@ class Host
 		}
 		$flowSuspension = null;
 		if (in_array($type, ["flow", "用量超额"], true)) {
-			$flowSuspension = \App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("uid", $host["uid"])
+			$flowSuspension = DB::table("host")->where("id", $id)->where("uid", $host["uid"])
 				->where("serverid", $host["serverid"])->where("dcimid", $host["dcimid"])->where("domainstatus", "Suspended")
 				->where("suspendreason", $host["suspendreason"])
-				->where(function (\think\db\Query $query): void {
-					$query->where("nextduedate", 0)->whereOr("nextduedate", ">", time());
+				->where(function (Builder $query): void {
+					$query->where("nextduedate", 0)->orWhere("nextduedate", ">", time());
 				});
 		}
 		if (!empty($type)) {
@@ -329,7 +341,7 @@ class Host
 				return $result;
 			}
 		}
-		if ($flowSuspension !== null && !$flowSuspension->find()) {
+		if ($flowSuspension !== null && !$flowSuspension->exists()) {
 			return ["status" => 400, "msg" => "不能解除该暂停"];
 		}
 		$module_res = HostDriverDispatcher::run("unsuspend", $host, $this->is_admin, provision: $provision);
@@ -341,7 +353,7 @@ class Host
 			} else {
 				$sms_template = "Service_Unsuspension_Notification";
 			}
-			$update = $flowSuspension ?? \App\Support\ThinkDbBridge::name("host")->where("id", $id);
+			$update = $flowSuspension ?? DB::table("host")->where("id", $id);
 			if ($update->update(["domainstatus" => "Active", "suspendreason" => ""]) !== 1 && $flowSuspension !== null) {
 				return ["status" => 409, "msg" => "实例暂停状态已变化，请核对"];
 			}
@@ -375,7 +387,7 @@ class Host
 	}
 	public function terminate($id, $cron = "")
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.productid,a.domainstatus,a.dcimid,a.domain,a.dedicatedip,a.assignedips,a.username,a.password,a.os,a.port,b.name,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email,b.auto_terminate_email,b.api_type,b.zjmf_api_id,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = (array) DB::table("host as a")->select("a.id", "a.uid", "a.productid", "a.domainstatus", "a.dcimid", "a.domain", "a.dedicatedip", "a.assignedips", "a.username", "a.password", "a.os", "a.port", "b.name", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "c.email", "b.auto_terminate_email", "b.api_type", "b.zjmf_api_id", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -412,7 +424,7 @@ class Host
 			$update["termination_date"] = time();
 			$update["dedicatedip"] = "";
 			$update["assignedips"] = "";
-			$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $host["zjmf_api_id"])->find();
+			$api = (array) DB::table("zjmf_finance_api")->where("id", $host["zjmf_api_id"])->first();
 			if ($host["api_type"] != "resource" && ($api["is_resource"] ?? 0) != 1) {
 				$update["dcimid"] = 0;
 			}
@@ -422,7 +434,7 @@ class Host
 			$update["dcim_area"] = 0;
 			$note = ["产品名称：" . $host["name"], "IP地址：" . $host["dedicatedip"], "附加IP：" . implode("/", explode(",", $host["assignedips"])), "主机名：" . $host["domain"], "用户名：" . $host["username"], "密码：" . cmf_decrypt($host["password"]), "操作系统：" . $host["os"], "端口：" . $host["port"], "ID：" . $host["dcimid"]];
 			$update["notes"] = implode("\r\n", $note);
-			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+			DB::table("host")->where("id", $id)->update($update);
 			if ($host["auto_terminate_email"]) {
 				$email = new Email();
 				$email->sendEmail($host["auto_terminate_email"], $id);
@@ -432,11 +444,11 @@ class Host
 			} else {
 				active_log_final(sprintf("模块命令:删除成功#User ID:%d - Host ID:%d - %s", $host["uid"], $id, $str), $host["uid"], 2, $id);
 			}
-			\App\Support\ThinkDbBridge::name("dcim_buy_record")->where("show_status", 0)->where("status", 1)->where("hostid", $id)->update(["show_status" => 1]);
+			DB::table("dcim_buy_record")->where("show_status", 0)->where("status", 1)->where("hostid", $id)->update(["show_status" => 1]);
 			$result["status"] = 200;
 			$result["msg"] = ($module_res["msg"] ?? "") ?: "删除成功";
 			pushHostInfo($id);
-			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["stream_info" => ""]);
+			DB::table("host")->where("id", $id)->update(["stream_info" => ""]);
 		} else {
 			hook("after_module_terminate_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			if ($cron == "cron") {
@@ -448,13 +460,13 @@ class Host
 			$result["msg"] = $module_res["msg"];
 		}
 		if ($result["status"] == 200 && in_array($host["domainstatus"], ["Pending", "Active", "Suspended"])) {
-			\App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->setInc("qty", 1);
+			DB::table("products")->where("id", $host["productid"])->increment("qty", 1);
 		}
 		return $result;
 	}
 	public function sync($id)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.productid,a.domainstatus,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email,b.auto_terminate_email,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = (array) DB::table("host as a")->select("a.id", "a.uid", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "c.email", "b.auto_terminate_email", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -543,7 +555,7 @@ class Host
 		if ($host["domainstatus"] === "Pending" && ($details["domainstatus"] ?? null) === "Active") {
 			$update["domainstatus"] = "Active";
 		}
-		\App\Support\ThinkDbBridge::name("host")->where("id", $host["id"])->where("dcimid", $host["dcimid"])
+		DB::table("host")->where("id", $host["id"])->where("dcimid", $host["dcimid"])
 			->where("domainstatus", $host["domainstatus"])->update($update);
 		return ["status" => 200, "msg" => is_string($response["msg"] ?? null) ? $response["msg"] : "同步成功"];
 	}
@@ -661,7 +673,7 @@ class Host
 	}
 	public function reinstall($id, $os, $port = 0, ?int $confirm = null, ?int $formatDataDisk = null)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.serverid,a.dcimid,a.os,a.username,b.server_type,b.type,b.api_type,b.zjmf_api_id,b.upstream_price_type,b.upstream_price_value,c.email,a.uid,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.serverid", "a.dcimid", "a.os", "a.username", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "b.upstream_price_type", "b.upstream_price_value", "c.email", "a.uid", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -675,13 +687,13 @@ class Host
 		if (!HostDriverDispatcher::supports($host, "reinstall")) {
 			return ["status" => 406, "msg" => lang("NO_SUPPORT_FUNCTION")];
 		}
-		$r = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.*")->leftJoin("product_config_options b", "a.config_id=b.id")->leftJoin("product_config_links c", "b.gid=c.gid")->where("c.pid", $host["productid"])->where("b.option_type", 5)->where("a.id", $os)->find();
+		$r = (array) DB::table("product_config_options_sub as a")->select("a.*")->leftJoin("product_config_options as b", "a.config_id", "=", "b.id")->leftJoin("product_config_links as c", "b.gid", "=", "c.gid")->where("c.pid", $host["productid"])->where("b.option_type", 5)->where("a.id", $os)->first();
 		if (empty($r)) {
 			$result["status"] = 406;
 			$result["msg"] = "操作系统错误";
 			return $result;
 		}
-		$configoption_res = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $id)->select()->toArray();
+		$configoption_res = DB::table("host_config_options")->where("relid", $id)->get()->map(static fn ($row) => (array) $row)->all();
 		$configoption = [];
 		foreach ($configoption_res as $k => $v) {
 			$configoption[$v["configid"]] = $v["qty"] ?: $v["optionid"];
@@ -764,7 +776,7 @@ class Host
 				$result["data"][$v] = $this->status($v, true);
 			}
 		} else {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+			$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.uid", "a.dcimid", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "c.email", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 			if (empty($host)) {
 				$result["status"] = 406;
 				$result["msg"] = "ID错误";
@@ -839,7 +851,7 @@ class Host
 		$resource = $host["api_type"] === "resource";
 		$route = $host;
 		if ($upstream && !$is_config && $is_upstream_product) {
-			$target = $hasTarget ? $target : \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->find();
+			$target = $hasTarget ? $target : (array) DB::table("products")->where("id", $host["productid"])->first();
 			if (!is_array($target) || (int) ($target["id"] ?? 0) !== (int) $host["productid"]
 				|| !Upgrade::canChangeProductBinding($host, $target)) {
 				return ["status" => 406, "msg" => Upgrade::INCOMPATIBLE_PRODUCT_BINDING];
@@ -921,12 +933,12 @@ class Host
 
 	private function upstreamUpgradeOptions(int $hostId): array
 	{
-		$options = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")
-			->field("a.qty,b.option_type,b.upstream_id config_upstream,c.upstream_id")
-			->leftJoin("product_config_options b", "a.configid=b.id")
-			->leftJoin("product_config_options_sub c", "a.optionid=c.id")
+		$options = DB::table("host_config_options as a")
+			->select("a.qty", "b.option_type", "b.upstream_id as config_upstream", "c.upstream_id")
+			->leftJoin("product_config_options as b", "a.configid", "=", "b.id")
+			->leftJoin("product_config_options_sub as c", "a.optionid", "=", "c.id")
 			->where("a.relid", $hostId)->where("b.upstream_id", ">", 0)->where("c.upstream_id", ">", 0)
-			->where("b.upgrade", 1)->select()->toArray();
+			->where("b.upgrade", 1)->get()->map(static fn ($row) => (array) $row)->all();
 		$payload = [];
 		foreach ($options as $option) {
 			$payload[$option["config_upstream"]] = judgeQuantity($option["option_type"]) ? $option["qty"] : $option["upstream_id"];
@@ -936,8 +948,8 @@ class Host
 
 	private function resourceUpgradePercent(int $hostId, int $productId): ?string
 	{
-		$product = \App\Support\ThinkDbBridge::name("res_products")->where("productid", $productId)
-			->field("price_type,percent_value")->find();
+		$product = (array) DB::table("res_products")->where("productid", $productId)
+			->select("price_type", "percent_value")->first();
 		$percent = match ($product["price_type"] ?? "") {
 			"supplier" => $product["percent_value"] ?: 100,
 			"handling" => function_exists("handlingPercent") ? handlingPercent($hostId) : null,
@@ -949,21 +961,21 @@ class Host
 
 	private function saveResourceUpgradeCost(array $route, int $upgradeId, int $supplierOrderId): void
 	{
-		$order = \App\Support\ThinkDbBridge::name("orders")->alias("a")->field("a.id,a.supplier_id,a.invoiceid")
-			->leftJoin("upgrades b", "a.id=b.order_id")->where("b.id", $upgradeId)->find();
+		$order = (array) DB::table("orders as a")->select("a.id", "a.supplier_id", "a.invoiceid")
+			->leftJoin("upgrades as b", "a.id", "=", "b.order_id")->where("b.id", $upgradeId)->first();
 		if (!$order) {
 			return;
 		}
 		$supplierOrders = empty($order["supplier_id"]) ? [] : explode(",", (string) $order["supplier_id"]);
 		if ($supplierOrderId > 0 && !in_array((string) $supplierOrderId, $supplierOrders, true)) {
 			$supplierOrders[] = $supplierOrderId;
-			\App\Support\ThinkDbBridge::name("orders")->where("id", $order["id"])->update(["supplier_id" => implode(",", $supplierOrders)]);
+			DB::table("orders")->where("id", $order["id"])->update(["supplier_id" => implode(",", $supplierOrders)]);
 		}
 
 		$amount = app(HostPackageChange::class)->resourceOrderAmount($route, $supplierOrders);
-		$rate = \App\Support\ThinkDbBridge::name("res_products")->where("productid", $route["productid"])->value("current_rate");
+		$rate = DB::table("res_products")->where("productid", $route["productid"])->value("current_rate");
 		if (self::isPackageDecimal($amount) && self::isPackageDecimal($rate) && bccomp((string) $rate, "0", 20) > 0) {
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $order["invoiceid"])
+			DB::table("invoices")->where("id", $order["invoiceid"])
 				->update(["cost" => bcmul((string) $amount, (string) $rate, 20)]);
 		}
 	}
@@ -976,7 +988,11 @@ class Host
 
 	public function crackPass($id, $new_pass = "")
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.productid,a.domainstatus,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email,b.server_group,b.config_option1")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = (array) DB::table("host as a")
+			->select("a.id", "a.uid", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type",
+				"b.type", "b.api_type", "b.zjmf_api_id", "c.email", "b.server_group", "b.config_option1")
+			->leftJoin("products as b", "a.productid", "=", "b.id")
+			->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -1027,7 +1043,7 @@ class Host
 		if (HostDriverDispatcher::succeeded($module_res)) {
 			hook("after_module_crack_password", ["hostid" => $id, "oldpassword" => $hook_data["password"], "newspassword" => $new_pass]);
 			if ($new_pass !== "") {
-				\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update(["password" => cmf_encrypt($new_pass)]);
+				DB::table("host")->where("id", $id)->update(["password" => cmf_encrypt($new_pass)]);
 			}
 			active_log_final(sprintf("模块命令:重置密码成功#Host ID:%d", $id), $host["uid"], 2, $id);
 			$result["status"] = 200;
@@ -1042,7 +1058,7 @@ class Host
 	}
 	public function panel($id)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.uid", "a.dcimid", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "c.email", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -1060,7 +1076,7 @@ class Host
 	}
 	public function renew($id)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,a.billingcycle,b.server_type,b.type,b.api_type,b.zjmf_api_id,b.server_group")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id)->find();
+		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.uid", "a.dcimid", "a.billingcycle", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -1091,7 +1107,7 @@ class Host
 			if (!function_exists("resourceCurl") || !HostUpstreamBinding::resourceMatchesProduct($host)) {
 				return ["status" => 406, "msg" => "资源池接口不可用或商品绑定已变更"];
 			}
-			$priceType = \App\Support\ThinkDbBridge::name("res_products")->where("productid", $host["productid"])->value("price_type");
+			$priceType = DB::table("res_products")->where("productid", $host["productid"])->value("price_type");
 			if ($priceType === "handling" && function_exists("handlingPercent")) {
 				$options["resource_handling"] = handlingPercent($id) / 100;
 			}
@@ -1120,21 +1136,21 @@ class Host
 	{
 		$detail = HostDriverDispatcher::remote($host, "/host/header", ["host_id" => $host["dcimid"]], 30, "GET");
 		$amount = $detail["data"]["host_data"]["amount"] ?? null;
-		$rate = \App\Support\ThinkDbBridge::name("res_products")->where("productid", $host["productid"])->value("current_rate");
+		$rate = DB::table("res_products")->where("productid", $host["productid"])->value("current_rate");
 		if (!HostDriverDispatcher::succeeded($detail) || !is_numeric($amount) || !is_numeric($rate)) {
 			return;
 		}
-		$invoiceId = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->leftJoin("invoices b", "a.invoice_id=b.id")
-			->where("a.type", "renew")->where("a.rel_id", $host["id"])->where("b.status", "Paid")->order("a.id", "desc")->value("a.invoice_id");
+		$invoiceId = DB::table("invoice_items as a")->leftJoin("invoices as b", "a.invoice_id", "=", "b.id")
+			->where("a.type", "renew")->where("a.rel_id", $host["id"])->where("b.status", "Paid")->orderBy("a.id", "desc")->value("a.invoice_id");
 		if ($invoiceId) {
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->update([
+			DB::table("invoices")->where("id", $invoiceId)->update([
 				"cost" => bcmul((string) $amount, (string) $rate, 20), "supplier_invoiceid" => $supplierInvoiceId,
 			]);
 		}
 	}
 	public function createTicket($id, $ticketid)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,a.billingcycle,b.server_type,b.type,b.api_type,b.zjmf_api_id,b.server_group")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id)->find();
+		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.uid", "a.dcimid", "a.billingcycle", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
@@ -1146,9 +1162,9 @@ class Host
 				if ($host["type"] == "dcim") {
 				} elseif ($host["type"] == "dcimcloud") {
 				} else {
-					$ticket_data = \App\Support\ThinkDbBridge::name("ticket")->field("id,tid,dptid,host_id,name,email,create_time,title,content,status,c,priority,attachment,last_reply_time,client_unread,admin_unread,star,is_auto_reply,token")->where("id", $ticketid)->find();
-					$ticket_data["department"] = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,name,description,email")->where("id", $ticket_data["dptid"])->find();
-					$ticket_data["status_desc"] = \App\Support\ThinkDbBridge::name("ticket_status")->where("id", $ticket_data["status"])->value("title");
+					$ticket_data = (array) DB::table("ticket")->select("id", "tid", "dptid", "host_id", "name", "email", "create_time", "title", "content", "status", "c", "priority", "attachment", "last_reply_time", "client_unread", "admin_unread", "star", "is_auto_reply", "token")->where("id", $ticketid)->first();
+					$ticket_data["department"] = $this->ticketDepartment($ticket_data["dptid"]);
+					$ticket_data["status_desc"] = DB::table("ticket_status")->where("id", $ticket_data["status"])->value("title");
 					$ticket_data["attachment"] = array_filter(explode(",", $ticket_data["attachment"]));
 					foreach ($ticket_data["attachment"] as $k => $v) {
 						$ticket_data["attachment"][$k] = config("ticket_attachments") . $v;
@@ -1159,19 +1175,25 @@ class Host
 			}
 		}
 	}
+	private function ticketDepartment($id): ?array
+	{
+		$row = DB::table("ticket_department")->where("id", $id)->first(["id", "name", "description", "email"]);
+		return $row === null ? null : (array) $row;
+	}
+
 	public function replyTicket($id, $reply_data)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.uid,a.dcimid,a.billingcycle,b.server_type,b.type,b.api_type,b.zjmf_api_id,b.server_group")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id)->find();
+		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.uid", "a.dcimid", "a.billingcycle", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";
 			return $result;
 		}
 		$params = [];
-		$params["ticket"] = \App\Support\ThinkDbBridge::name("ticket")->field("id,tid,dptid,host_id,name,email,create_time,title,content,status,priority,attachment,last_reply_time,client_unread,admin_unread,star,is_auto_reply,token")->where("id", $reply_data["tid"])->find();
+		$params["ticket"] = (array) DB::table("ticket")->select("id", "tid", "dptid", "host_id", "name", "email", "create_time", "title", "content", "status", "priority", "attachment", "last_reply_time", "client_unread", "admin_unread", "star", "is_auto_reply", "token")->where("id", $reply_data["tid"])->first();
 		if (empty($params["ticket"]["token"])) {
 			$params["ticket"]["token"] = md5(uniqid() . randStr() . $ticket_data["tid"] . mt_rand(100, 999));
-			\App\Support\ThinkDbBridge::name("ticket")->where("id", $reply_data["tid"])->update(["token" => $params["ticket"]["token"]]);
+			DB::table("ticket")->where("id", $reply_data["tid"])->update(["token" => $params["ticket"]["token"]]);
 		}
 		if ($host["api_type"] == "zjmf_api") {
 		} elseif ($host["api_type"] == "normal") {
@@ -1183,8 +1205,8 @@ class Host
 					foreach ($params["ticket"]["attachment"] as $k => $v) {
 						$params["ticket"]["attachment"][$k] = config("ticket_attachments") . $v;
 					}
-					$params["ticket"]["department"] = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,name,description,email")->where("id", $params["ticket"]["dptid"])->find();
-					$params["ticket"]["status_desc"] = \App\Support\ThinkDbBridge::name("ticket_status")->where("id", $params["ticket"]["status"])->value("title");
+					$params["ticket"]["department"] = $this->ticketDepartment($params["ticket"]["dptid"]);
+					$params["ticket"]["status_desc"] = DB::table("ticket_status")->where("id", $params["ticket"]["status"])->value("title");
 					$params["ticket_reply"] = ["id" => \intval($reply_data["id"]), "tid" => $reply_data["tid"], "create_time" => $reply_data["create_time"], "content" => $reply_data["content"], "attachment" => []];
 					$attachment = array_filter(explode(",", $reply_data["attachment"]));
 					foreach ($attachment as $v) {
@@ -1207,7 +1229,7 @@ class Host
 	}
 	public function rescueSystem($id, $system)
 	{
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.domainstatus,a.dcimid,b.server_type,b.type,b.api_type,b.zjmf_api_id,c.email,a.uid,b.server_group")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "c.email", "a.uid", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
 			$result["msg"] = "ID错误";

@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use Illuminate\Support\Facades\DB;
+
 class DcimCloud
 {
 	public $url = "";
@@ -89,7 +91,9 @@ class DcimCloud
 	public function setUrl($serverid)
 	{
 		if (!empty($serverid)) {
-			$server_info = \App\Support\ThinkDbBridge::name("servers")->field("id,hostname,username,password,secure,port,accesshash")->where("id", $serverid)->where("server_type", $this->server_type)->find();
+			$server_info = (array) DB::table("servers")->where("id", $serverid)
+				->where("server_type", $this->server_type)
+				->first(["id", "hostname", "username", "password", "secure", "port", "accesshash"]);
 			if (empty($server_info)) {
 				$this->error = true;
 			} else {
@@ -109,7 +113,10 @@ class DcimCloud
 	public function setUrlByHost($hostid)
 	{
 		if (!empty($hostid)) {
-			$server_info = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.dcimid,b.id,b.hostname,b.username,b.password,b.secure,b.port,b.accesshash")->leftJoin("servers b", "a.serverid=b.id")->where("a.id", $hostid)->where("b.server_type", $this->server_type)->find();
+			$server_info = (array) DB::table("host as a")
+				->leftJoin("servers as b", "a.serverid", "=", "b.id")
+				->where("a.id", $hostid)->where("b.server_type", $this->server_type)
+				->first(["a.dcimid", "b.id", "b.hostname", "b.username", "b.password", "b.secure", "b.port", "b.accesshash"]);
 			if (empty($server_info)) {
 				$this->error = true;
 			} else {
@@ -125,7 +132,7 @@ class DcimCloud
 				$this->formatAccesshash($server_info["accesshash"]);
 			}
 		}
-		return \intval($server_info["dcimid"]);
+		return (int) ($server_info["dcimid"] ?? 0);
 	}
 	public function setUrlByServer($server_info = [])
 	{
@@ -226,12 +233,22 @@ class DcimCloud
 		}
 		return $data;
 	}
+	private function findCloudHost($id, bool $allowUpstream = false, array $columns = ["a.serverid", "a.dcimid", "a.uid"]): ?array
+	{
+		$query = DB::table("host as a")
+			->leftJoin("products as b", "a.productid", "=", "b.id")
+			->where("a.id", $id)->select($columns);
+		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
+		if ($allowUpstream) {
+			HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
+		}
+		HostUpstreamBinding::where($query, "a", "b", "api_type", $allowUpstream ? ["normal", "zjmf_api"] : ["normal"]);
+		$host = $query->first();
+		return $host === null ? null : (array) $host;
+	}
 	public function moduleClientAreaDetail($id, $key, $api_url = "", $v10 = false)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			return "";
 		}
@@ -314,10 +331,7 @@ class DcimCloud
 	}
 	public function getNatInfo($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			return [];
 		}
@@ -344,10 +358,7 @@ class DcimCloud
 	}
 	public function supportReinstallRandomPort($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			return false;
 		}
@@ -372,11 +383,7 @@ class DcimCloud
     {
         $result = ["status" => 200, "msg" => "获取成功", "data" => []];
         $post = input("post.");
-        $query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-        HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-        HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-        HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-        $product = $query->find();
+        $product = $this->findCloudHost($id, true);
         if (empty($product)) {
             return $result;
         }
@@ -405,11 +412,7 @@ class DcimCloud
 	public function createSnap($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -463,11 +466,7 @@ class DcimCloud
 	public function deleteSnap($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -514,11 +513,7 @@ class DcimCloud
 	public function restoreSnap($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -565,11 +560,7 @@ class DcimCloud
 	public function createBackup($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -623,11 +614,7 @@ class DcimCloud
 	public function deleteBackup($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -674,11 +661,7 @@ class DcimCloud
 	public function restoreBackup($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -725,11 +708,7 @@ class DcimCloud
 	public function mountIso($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -776,11 +755,7 @@ class DcimCloud
 	public function unmountIso($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -827,11 +802,7 @@ class DcimCloud
 	public function setBootOrder($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -878,11 +849,7 @@ class DcimCloud
 	public function createSecurityGroup($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -934,11 +901,7 @@ class DcimCloud
 	public function showSecurityRules($id)
 	{
 		$security_group_id = input("post.id");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -980,11 +943,7 @@ class DcimCloud
 	public function createSecurityRule($id)
 	{
 		$post = input("post.");
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1045,11 +1004,7 @@ class DcimCloud
 	}
 	public function delSecurityGroup($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1109,11 +1064,7 @@ class DcimCloud
 	}
 	public function delSecurityRule($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1181,11 +1132,7 @@ class DcimCloud
 	}
 	public function linkSecurityGroup($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1234,11 +1181,7 @@ class DcimCloud
 	}
 	public function addNatAcl($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1292,11 +1235,7 @@ class DcimCloud
 	}
 	public function delNatAcl($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1338,11 +1277,7 @@ class DcimCloud
 	}
 	public function addNatWeb($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1384,11 +1319,7 @@ class DcimCloud
 	}
 	public function delNatWeb($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1430,11 +1361,7 @@ class DcimCloud
 	}
 	public function exitRescue($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1475,11 +1402,7 @@ class DcimCloud
 	}
 	public function remoteInfo($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal", "zjmf_api"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, true);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1513,10 +1436,7 @@ class DcimCloud
 	}
 	public function on($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1552,10 +1472,7 @@ class DcimCloud
 	}
 	public function off($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1591,10 +1508,7 @@ class DcimCloud
 	}
 	public function reboot($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1630,10 +1544,7 @@ class DcimCloud
 	}
 	public function hardOff($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1669,10 +1580,7 @@ class DcimCloud
 	}
 	public function hardReboot($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1780,7 +1688,7 @@ class DcimCloud
 		if (empty($host["dcimid"])) {
 			return ["status" => 400, "msg" => "云主机ID错误"];
 		}
-		$settings = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $host["serverid"])->find() ?? [];
+		$settings = (array) DB::table("dcim_servers")->where("serverid", $host["serverid"])->first();
 		if (!$this->is_admin) {
 			$allowance = HostReinstallState::allowance($host, $settings);
 			if ($allowance["status"] !== 200) {
@@ -1821,10 +1729,7 @@ class DcimCloud
 	}
 	public function sync($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid,a.productid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, false, ["a.serverid", "a.dcimid", "a.uid", "a.productid"]);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1854,11 +1759,13 @@ class DcimCloud
 				"bwlimit" => $limit == 0 ? 0 : $limit + $extra,
 				"domain" => $detail["hostname"],
 			];
-			$configoptions = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_options b", "a.gid=b.gid")->where("a.pid", $product["productid"])->where("b.option_type", 5)->value("b.id");
+			$configoptions = ConfigOptions::osOptionId($product["productid"]);
 			if (!empty($configoptions) && is_scalar($detail["system"] ?? null)) {
-				$sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->field("id,config_id,option_name")->whereLike("option_name", $detail["system"] . "|%")->where("config_id", $configoptions)->find();
+				$sub = (array) DB::table("product_config_options_sub")
+					->where("option_name", "like", $detail["system"] . "|%")
+					->where("config_id", $configoptions)->first(["id", "config_id", "option_name"]);
 				if (!empty($sub)) {
-					\App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $id)->where("configid", $configoptions)->update(["optionid" => $sub["id"], "qty" => 0]);
+					DB::table("host_config_options")->where("relid", $id)->where("configid", $configoptions)->update(["optionid" => $sub["id"], "qty" => 0]);
 					$os = explode("|", $sub["option_name"], 2)[1] ?? "";
 					if (strpos($os, "^") !== false) {
 						$os_arr = explode("^", $os);
@@ -1872,7 +1779,7 @@ class DcimCloud
 			if (is_numeric($detail["port"] ?? null)) {
 				$update["port"] = (int) $detail["port"];
 			}
-			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update($update);
+			DB::table("host")->where("id", $id)->update($update);
 			if (is_string($detail["panel_pass"] ?? null) && $detail["panel_pass"] !== "") {
 				$this->savePanelPass($id, $product["productid"], $detail["panel_pass"]);
 			}
@@ -1918,7 +1825,7 @@ class DcimCloud
 					);
 				}
 			}
-			$uid = \App\Support\ThinkDbBridge::name("host")->where("id", $params["hostid"])->value("uid");
+			$uid = DB::table("host")->where("id", $params["hostid"])->value("uid");
 			active_log_final(sprintf("流量包购买成功，已成功附加到产品。- Invoice ID:%d - Host ID:%d", $params["invoiceid"], $params["hostid"]), $uid, 2, $params["hostid"]);
 		} catch (\Throwable $e) {
 			report($e);
@@ -1927,10 +1834,7 @@ class DcimCloud
 	}
 	public function getCloudStatus($id, ?\Closure $canSend = null)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -1997,10 +1901,7 @@ class DcimCloud
 	}
 	public function suspend($id, $reason_type = "")
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -2054,10 +1955,7 @@ class DcimCloud
 	}
 	public function unsuspend($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -2089,10 +1987,7 @@ class DcimCloud
 	}
 	public function terminate($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid,a.productid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, false, ["a.serverid", "a.dcimid", "a.uid", "a.productid"]);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -2138,10 +2033,7 @@ class DcimCloud
 			$result["msg"] = lang("NO_SUPPORT_FUNCTION");
 			return $result;
 		}
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.domain,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, false, ["a.serverid", "a.domain", "a.dcimid", "a.uid"]);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -2410,7 +2302,7 @@ class DcimCloud
 		}
 
 		$progress->sync(function () use ($id, $params, $detail, $quota, $temporary, $panelPassword): void {
-			\App\Support\ThinkDbBridge::name("host")->where("id", $id)->update([
+			DB::table("host")->where("id", $id)->update([
 				"dedicatedip" => $detail["mainip"],
 				"assignedips" => DcimCloudConfiguration::addresses($detail),
 				"bwlimit" => $quota == 0 ? 0 : $quota + $temporary,
@@ -2467,10 +2359,7 @@ class DcimCloud
 	}
 	public function CrackPassword($id, $new_pass)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -2512,10 +2401,7 @@ class DcimCloud
 	}
 	public function managePanel($id)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id, false, ["a.serverid", "a.dcimid"]);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -2607,21 +2493,23 @@ class DcimCloud
 		if ($names === []) {
 			return [];
 		}
-		$options = \App\Support\ThinkDbBridge::name("host_config_options")->alias("a")
-			->field("a.qty,b.option_name,b.option_type,c.option_name sub_option")
-			->leftJoin("product_config_options b", "a.configid=b.id")
-			->leftJoin("product_config_options_sub c", "a.configid=c.config_id and a.optionid=c.id")
+		$options = DB::table("host_config_options as a")
+			->select("a.qty", "b.option_name", "b.option_type", "c.option_name as sub_option")
+			->leftJoin("product_config_options as b", "a.configid", "=", "b.id")
+			->leftJoin("product_config_options_sub as c", static function ($join): void {
+				$join->on("a.configid", "=", "c.config_id")->on("a.optionid", "=", "c.id");
+			})
 			->where("a.relid", $hostid)
 			->where(static function ($query) use ($names): void {
 				foreach ($names as $name) {
-					$query->whereLike("b.option_name", $name . "|%", "or");
+					$query->orWhere("b.option_name", "like", $name . "|%");
 				}
-			})->select();
+			})->get();
 
 		$selections = [];
 		foreach ($options as $option) {
-			$name = explode("|", $option["option_name"], 2)[0];
-			$selections[$name] ??= $option;
+			$name = explode("|", $option->option_name, 2)[0];
+			$selections[$name] ??= (array) $option;
 		}
 
 		return $selections;
@@ -2735,10 +2623,7 @@ class DcimCloud
 
 	public function getTrafficUsage($id, $start, $end, ?int $expectedUid = null)
 	{
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");
@@ -2777,22 +2662,23 @@ class DcimCloud
 	}
 	public function savePanelPass($hostid, $pid, $password)
 	{
-		$is_dcim = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->where("type", "dcimcloud")->value("id");
+		$is_dcim = DB::table("products")->where("id", $pid)->where("type", "dcimcloud")->value("id");
 		if (empty($is_dcim)) {
 			return false;
 		}
-		$customid = \App\Support\ThinkDbBridge::name("customfields")->where("type", "product")->where("relid", $pid)->where("fieldname='面板管理密码' OR fieldname='panel_passwd'")->value("id");
+		$customid = DB::table("customfields")->where("type", "product")->where("relid", $pid)
+			->whereIn("fieldname", ["面板管理密码", "panel_passwd"])->value("id");
 		if (empty($customid) && !empty($password)) {
 			$customfields = ["type" => "product", "relid" => $pid, "fieldname" => "面板管理密码", "fieldtype" => "password", "adminonly" => 1, "create_time" => time()];
-			$customid = \App\Support\ThinkDbBridge::name("customfields")->insertGetId($customfields);
+			$customid = DB::table("customfields")->insertGetId($customfields);
 		}
 		if (!empty($customid)) {
-			$exist = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $customid)->where("relid", $hostid)->find();
-			if (empty($exist)) {
+			$existingId = DB::table("customfieldsvalues")->where("fieldid", $customid)->where("relid", $hostid)->value("id");
+			if ($existingId === null) {
 				$data = ["fieldid" => $customid, "relid" => $hostid, "value" => $password, "create_time" => time()];
-				\App\Support\ThinkDbBridge::name("customfieldsvalues")->insert($data);
+				DB::table("customfieldsvalues")->insert($data);
 			} else {
-				\App\Support\ThinkDbBridge::name("customfieldsvalues")->where("id", $exist["id"])->update(["value" => $password]);
+				DB::table("customfieldsvalues")->where("id", $existingId)->update(["value" => $password]);
 			}
 		}
 		return true;
@@ -2808,8 +2694,8 @@ class DcimCloud
 			}
 			$update["bwusage"] = 0;
 			$update["lastupdate"] = time();
-			\App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->update($update);
-			$suspendreason = \App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->value("suspendreason");
+			DB::table("host")->where("id", $hostid)->update($update);
+			$suspendreason = DB::table("host")->where("id", $hostid)->value("suspendreason");
 			$suspendreason_type = explode("-", $suspendreason)[0];
 			if ($domainstatus == "Suspended" && ($nextduedate == 0 || date("Ymd") < date("Ymd", $nextduedate)) && $suspendreason_type == "flow") {
 				$host = new Host();
@@ -2853,8 +2739,8 @@ class DcimCloud
 				$res_data["msg"] = $res["msg"];
 			}
 		}
-		$reshost = \App\Support\ThinkDbBridge::name("host")->field("uid")->where("id", $hostid)->find();
-		active_log_final($description, $reshost["uid"], 2, $hostid);
+		$uid = DB::table("host")->where("id", $hostid)->value("uid");
+		active_log_final($description, $uid, 2, $hostid);
 		return $res_data;
 	}
 	public function updateResetFlowDay($hostid)
@@ -2894,10 +2780,7 @@ class DcimCloud
 			$result["msg"] = "请输入临时密码";
 			return $result;
 		}
-		$query = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.serverid,a.dcimid,a.uid")->leftJoin("products b", "a.productid=b.id")->where("a.id", $id);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		HostUpstreamBinding::where($query, "a", "b", "api_type", ["normal"]);
-		$product = $query->find();
+		$product = $this->findCloudHost($id);
 		if (empty($product)) {
 			$result["status"] = 400;
 			$result["msg"] = lang("ID_ERROR");

@@ -218,6 +218,23 @@ class DcimClientReadRoutesTest extends TestCase
         }
     }
 
+    public function test_physical_traffic_graph_preserves_the_json_body(): void
+    {
+        $start = strtotime('2025-04-03').'000';
+        $end = strtotime('2025-04-05').'000';
+        $this->partialMock(Dcim::class)->shouldReceive('post')->once()->with('traffic', [
+            'id' => 91, 'hostid' => 51, 'reverse' => 1, 'start_time' => $start, 'end_time' => $end,
+            'port_name' => 'eth0', 'switch_id' => 12, 'type' => '',
+        ])->andReturn([
+            'status' => 'success', 'y_unit' => 'Mbps',
+            'in' => ['2025-04-04 05:06:07' => 3.456], 'out' => ['2025-04-04 05:06:07' => 2],
+        ]);
+
+        $this->asClient(32)->postJson('/dcim/traffic', [
+            'id' => 51, 'start_time' => $start, 'end_time' => $end, 'port_name' => 'eth0', 'switch_id' => 12,
+        ])->assertOk()->assertContent('{"status":200,"data":{"unit":"Mbps","traffic":[{"time":"2025-04-04 05:06:07","value":3.46,"type":"in"},{"time":"2025-04-04 05:06:07","value":2,"type":"out"}]}}');
+    }
+
     private function asClient(int $contact): self
     {
         $token = JWT::encode([

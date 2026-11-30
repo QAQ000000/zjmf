@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\Menu;
+
 class MenusController extends AdminBaseController
 {
 	const SERVICE_NAME = "service";
@@ -320,18 +322,7 @@ class MenusController extends AdminBaseController
 	public function getSystemNav()
 	{
 		$param = $this->request->param();
-		return $this->tryCatch(function () use($param) {
-			$nav = \App\Support\ThinkDbBridge::name("nav")->field("id,name,pid")->where("menu_type", intval($param["menu_type"]))->where("nav_type", intval($param["nav_type"]))->where("menuid", 1)->order("order")->select()->toArray();
-			$displayNav = (new \app\common\logic\Menu())->getDisplayNav();
-			foreach ($nav as &$val) {
-				$val["is_display"] = 0;
-				if (in_array($val["id"], $displayNav)) {
-					$val["name"] .= "(该功能已停用)";
-					$val["is_display"] = 1;
-				}
-			}
-			return $this->getTree($nav);
-		});
+		return $this->tryCatch(fn () => app(Menu::class)->getSystemNav((int) $param["menu_type"], (int) $param["nav_type"]));
 	}
 	/**
 	 * @title 导航类型为产品管理时： 获取产品列表

@@ -123,7 +123,7 @@ final class AdminListQueryBudgetTest extends TestCase
         yield 'clients' => ['/admin/client_list?limit=20', 20, ['accounts' => 1, 'host' => 1, 'invoices' => 1, 'api_user_product' => 1]];
         yield 'services' => ['/admin/host/list?pagecount=20&page=1&uid=&name=&product_type=&server=&product=&payment=&billingcycle=&domainstatus=&domain=&ip=&start_time=', 14, ['host' => 3]];
         yield 'product groups' => ['/admin/clients_services/productlist', 12, ['product_groups' => 1, 'products' => 1]];
-        yield 'service details' => ['/admin/clients_services?uid=1&hostselect=1', 36, ['products' => 4]];
+        yield 'service details' => ['/admin/clients_services?uid=1&hostselect=1', 35, ['products' => 3]];
         yield 'order page' => ['/admin/orders', 33, ['sale_ladder' => 2]];
         yield 'invoice page' => ['/admin/invoices', 20, ['invoices' => 2]];
         yield 'client page' => ['/admin/clients', 20, ['accounts' => 1, 'host' => 1, 'invoices' => 1, 'api_user_product' => 1]];

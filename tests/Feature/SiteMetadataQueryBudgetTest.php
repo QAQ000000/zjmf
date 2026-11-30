@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Services\Logic\Currencies;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
@@ -68,6 +71,8 @@ final class SiteMetadataQueryBudgetTest extends TestCase
         $this->adminBootstrap()->assertJsonPath('status', 405)->assertSessionMissing('ADMIN_ID');
     }
 
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_customer_lists_reuse_public_dictionaries_and_keep_each_accounts_data_separate(): void
     {
         $tables = ['configuration', 'clients', 'currencies', 'plugin', 'hook_plugin', 'invoices', 'invoice_items',
@@ -109,10 +114,35 @@ final class SiteMetadataQueryBudgetTest extends TestCase
         $this->getJson($route, $first)->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.total', 1)->assertJsonPath('data.currency.code', 'CNY')
             ->assertJsonCount(1, 'data.invoices')->assertJsonPath('data.invoices.0.id', 10)
-            ->assertJsonPath('data.invoices.0.payment_zh', 'First label');
+            ->assertJsonPath('data.invoices.0.payment_zh', 'First label')
+            ->assertContent(json_encode([
+                'status' => 200,
+                'msg' => '请求成功',
+                'data' => [
+                    'currency' => ['id' => 1, 'code' => 'CNY', 'prefix' => '', 'suffix' => ''],
+                    'total' => 1,
+                    'invoices' => [[
+                        'id' => 10, 'invoice_num' => null, 'subtotal' => 0, 'type' => 'product',
+                        'paid_time' => 0, 'due_time' => 0, 'status' => 'Unpaid', 'use_credit_limit' => 0,
+                        'sub' => 0, 'payment' => 'FixturePay', 'status_zh' => ['name' => '未支付', 'color' => '#FF0000'],
+                        'payment_zh' => 'First label', 'type_zh' => '产品', 'credit' => 0,
+                    ]],
+                ],
+                'is_aff' => null,
+            ], JSON_THROW_ON_ERROR));
         $this->assertSame(1, $this->queriesFor('clients', 'shd_'));
         $this->assertSame(1, $this->queriesFor('currencies', 'shd_'));
         $this->assertSame(1, $this->queriesFor('plugin', 'shd_'));
+
+        $this->getJson('/get_gateways', $first)->assertOk()->assertContent(json_encode([
+            'status' => 200,
+            'data' => [[
+                'id' => 1, 'name' => 'FixturePay', 'title' => 'First label', 'status' => 1,
+                'module' => 'gateways', 'url' => 'upload/pay/FixturePay.png', 'author_url' => '',
+            ]],
+            'msg' => '请求成功',
+            'is_aff' => null,
+        ], JSON_THROW_ON_ERROR));
 
         DB::flushQueryLog();
         $this->getJson($route, $second)->assertJsonPath('data.currency.code', 'USD')
@@ -134,6 +164,33 @@ final class SiteMetadataQueryBudgetTest extends TestCase
 
         DB::table('ticket_status')->where('id', 1)->update(['title' => 'Changed status']);
         $this->getJson($ticketRoute, $first)->assertJsonPath('data.list.0.status.title', 'Changed status');
+    }
+
+    public function test_currency_projections_preserve_field_order_scalar_types_and_empty_results(): void
+    {
+        $this->createProductEditTables(['clients', 'currencies']);
+        Schema::rename('clients', 'fixture_clients');
+        Schema::rename('currencies', 'fixture_currencies');
+        DB::connection()->setTablePrefix('fixture_');
+        DB::table('currencies')->insert([
+            ['id' => 1, 'code' => 'CNY', 'default' => 1, 'prefix' => '&#039;', 'rate' => 1],
+            ['id' => 2, 'code' => 'USD', 'default' => 0, 'prefix' => '$', 'rate' => 0.14],
+        ]);
+        DB::table('clients')->insert(['id' => 7, 'currency' => 2]);
+
+        $currencies = app(Currencies::class);
+        $this->assertSame([['id' => 1, 'code' => 'CNY']], $currencies->getCurrencies('code, id', 1));
+        $this->assertSame([['label' => 'USD', 'id' => 2]], $currencies->getCurrencies(['code' => 'label', 'id'], 2));
+        $this->assertSame([], $currencies->getCurrencies('id', 99));
+        $this->assertSame("'", $currencies->getAllDecoded()[0]['prefix']);
+        $this->assertSame('0.14000', $currencies->getRateByUid(7));
+        $this->assertSame(1, $currencies->getRateByUid(99));
+        $this->assertSame(['amount' => '14.00', 'rate' => '0.140000000000'], $currencies->gatewayConversion('100', 'CNY', 'USD'));
+        $this->assertNull($currencies->gatewayConversion('100', 'CNY', 'JPY'));
+        $this->assertSame(14.0, $currencies->convertAmount(100, 1, 2));
+        DB::table('currencies')->delete();
+        $this->assertNull($currencies->getUserCurrency(7));
+        $this->assertSame([], $currencies->getCurrencies());
     }
 
     private function adminBootstrap(): \Illuminate\Testing\TestResponse

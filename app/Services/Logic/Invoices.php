@@ -4,12 +4,18 @@ namespace App\Services\Logic;
 
 use App\Jobs\SendMailJob;
 use App\Jobs\SendSmsJob;
-use App\Support\ThinkDbBridge;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 class Invoices
 {
 	public $is_admin = false;
+
+	public function clientSubtotal(int $uid, string $status): array
+	{
+		return (array) DB::table("invoices")->where("uid", $uid)->where("status", $status)
+			->where("delete_time", 0)->selectRaw("COUNT(id) AS count, SUM(subtotal) AS subtotal")->first();
+	}
 	/**
 	 * 作者: huanghao
 	 * 时间: 2019-12-12
@@ -22,8 +28,7 @@ class Invoices
 		if (empty($hostid)) {
 			return false;
 		}
-		$has = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("b.id")->leftJoin("invoices b", "a.invoice_id=b.id")->where("a.type", "renew")->where("a.rel_id", $hostid)->where("b.status", "Unpaid")->where("b.delete_time", 0)->where("a.delete_time", 0)->find();
-		return !empty($has);
+		return DB::table("invoice_items as a")->leftJoin("invoices as b", "a.invoice_id", "=", "b.id")->where("a.type", "renew")->where("a.rel_id", $hostid)->where("b.status", "Unpaid")->where("b.delete_time", 0)->where("a.delete_time", 0)->exists();
 	}
 	/**
 	 * 作者: huanghao
@@ -42,11 +47,11 @@ class Invoices
 		}
 
 		try {
-			$invoiceIds = $this->renewalInvoices($hostid)->whereIn("i.status", InvoiceBalance::PAYABLE_STATUSES)->column("i.id");
-			$result = ThinkDbBridge::transaction(function () use ($hostid, $is_cron, $expectedDue, $invoiceIds) {
+			$invoiceIds = $this->renewalInvoices($hostid)->whereIn("i.status", InvoiceBalance::PAYABLE_STATUSES)->pluck("i.id")->all();
+			$result = DB::transaction(function () use ($hostid, $is_cron, $expectedDue, $invoiceIds) {
 				// Payment and expiration also acquire existing invoice rows before the host.
-				$lockedInvoices = $invoiceIds ? ThinkDbBridge::name("invoices")->whereIn("id", $invoiceIds)->order("id")->lock()->select()->toArray() : [];
-				$host = ThinkDbBridge::name("host")->where("id", $hostid)->lock()->find();
+				$lockedInvoices = $invoiceIds ? DB::table("invoices")->whereIn("id", $invoiceIds)->orderBy("id")->lockForUpdate()->get()->map(static fn ($row) => (array) $row)->all() : [];
+				$host = (array) DB::table("host")->where("id", $hostid)->lockForUpdate()->first();
 				if (!$host) {
 					return ["status" => 400, "msg" => lang("ID_ERROR")];
 				}
@@ -59,7 +64,7 @@ class Invoices
 				if (in_array($billingcycle, ["free", "onetime", "ontrial"], true)) {
 					return ["status" => 400, "msg" => lang("SERVICE_IS_FREE")];
 				}
-				$productInvoice = ThinkDbBridge::name("orders")->alias("o")->join("invoices i", "o.invoiceid=i.id")
+				$productInvoice = DB::table("orders as o")->join("invoices as i", "o.invoiceid", "=", "i.id")
 					->where("o.id", $host["orderid"])->where("o.delete_time", 0)
 					->where("i.type", "product")->where("i.delete_time", 0)->value("i.status");
 				if ($productInvoice === "Unpaid") {
@@ -67,7 +72,7 @@ class Invoices
 				}
 
 				$unpaid = $this->renewalInvoices($hostid)->where("i.status", "Unpaid")
-					->field("i.id,i.is_cron,i.credit")->select()->toArray();
+					->select("i.id", "i.is_cron", "i.credit")->get()->map(static fn ($row) => (array) $row)->all();
 				if (in_array(1, array_map("intval", array_column($unpaid, "is_cron")), true)) {
 					return ["status" => 500, "msg" => "生成续费账单成功"];
 				}
@@ -82,17 +87,17 @@ class Invoices
 					}
 				}
 				foreach ($unpaid as $old) {
-					$hasReceipt = ThinkDbBridge::name("accounts")->where("invoice_id", $old["id"])->where("delete_time", 0)
-						->where(function (\think\db\Query $query) {
-							$query->where("amount_in", "<>", 0)->whereOr("amount_out", "<>", 0);
+					$hasReceipt = DB::table("accounts")->where("invoice_id", $old["id"])->where("delete_time", 0)
+						->where(function (Builder $query) {
+							$query->where("amount_in", "<>", 0)->orWhere("amount_out", "<>", 0);
 						})->value("id");
-					if (ThinkDbBridge::name("invoice_items")->where("invoice_id", $old["id"])->where("delete_time", 0)->count() !== 1
+					if (DB::table("invoice_items")->where("invoice_id", $old["id"])->where("delete_time", 0)->count() !== 1
 						|| $hasReceipt || bccomp((string) $old["credit"], "0", 2) !== 0
 						|| bccomp($this->creditRefund($old["id"]), "0", 2) !== 0) {
 						return ["status" => 400, "msg" => "请使用现有续费账单"];
 					}
 				}
-				$product = ThinkDbBridge::name("products")->where("id", $host["productid"])->find();
+				$product = (array) DB::table("products")->where("id", $host["productid"])->first();
 				if (!$product) {
 					return ["status" => 400, "msg" => lang("ID_ERROR")];
 				}
@@ -106,24 +111,24 @@ class Invoices
 					. ($cycles[$billingcycle] ?? $billingcycle) . "(" . date("Y/m/d", $nextTime) . "-" . date("Y/m/d", $endTime) . ")";
 
 				foreach ($unpaid as $old) {
-					$deleted = ThinkDbBridge::name("invoices")->where("id", $old["id"])->where("status", "Unpaid")
+					$deleted = DB::table("invoices")->where("id", $old["id"])->where("status", "Unpaid")
 						->where("payment_status", "<>", "Paid")->where("delete_time", 0)->delete();
 					if ($deleted !== 1) {
 						throw new \RuntimeException("Renewal invoice changed during replacement");
 					}
-					ThinkDbBridge::name("invoice_items")->where("invoice_id", $old["id"])->delete();
+					DB::table("invoice_items")->where("invoice_id", $old["id"])->delete();
 				}
 				$time = time();
-				$invoiceId = ThinkDbBridge::name("invoices")->insertGetId([
+				$invoiceId = DB::table("invoices")->insertGetId([
 					"uid" => $host["uid"], "create_time" => $time, "due_time" => $nextTime, "paid_time" => 0,
 					"subtotal" => $host["amount"], "credit" => 0, "total" => $host["amount"], "status" => "Unpaid",
 					"payment" => $host["payment"], "type" => "renew", "is_cron" => $is_cron ? 1 : 0,
 				]);
-				$itemId = ThinkDbBridge::name("invoice_items")->insertGetId([
+				$itemId = DB::table("invoice_items")->insertGetId([
 					"invoice_id" => $invoiceId, "uid" => $host["uid"], "type" => "renew", "rel_id" => $hostid,
 					"description" => $description, "amount" => $host["amount"],
 				]);
-				ThinkDbBridge::name("renew_cycle")->insert([
+				DB::table("renew_cycle")->insert([
 					"uid" => $host["uid"], "type" => "normal", "new_cycle" => $billingcycle,
 					"new_recurring_amount" => $host["amount"], "status" => "Pending", "paid" => "N",
 					"create_time" => $time, "expire_time" => $nextTime, "relid" => $itemId,
@@ -163,10 +168,10 @@ class Invoices
 		return $result;
 	}
 
-	private function renewalInvoices(int $hostid): \App\Support\ThinkQueryBuilder
+	private function renewalInvoices(int $hostid): Builder
 	{
-		return ThinkDbBridge::name("invoices")->alias("i")->distinct(true)
-			->join("invoice_items ii", "ii.invoice_id=i.id")->where("ii.rel_id", $hostid)
+		return DB::table("invoices as i")->distinct()
+			->join("invoice_items as ii", "ii.invoice_id", "=", "i.id")->where("ii.rel_id", $hostid)
 			->where("ii.type", "renew")->where("ii.delete_time", 0)
 			->where("i.type", "renew")->where("i.delete_time", 0);
 	}
@@ -201,7 +206,7 @@ class Invoices
 		$messageType = $messageTypes["credit_limit_invoice_notice"];
 		$sms = app(Sms::class);
 		if ($client = check_type_is_use($messageType, $uid, $sms)) {
-			$suffix = ThinkDbBridge::name("currencies")->where("id", $client["currency"])->value("suffix");
+			$suffix = DB::table("currencies")->where("id", $client["currency"])->value("suffix");
 			$params = ["invoiceid" => $invoiceId, "total" => $result["amount"] . $suffix];
 			$sms->sendSms($messageType, $client["phone_code"] . $client["phonenumber"], $params, false, $uid);
 		}
@@ -225,12 +230,12 @@ class Invoices
 
 	private function persistCreditLimitInvoice(int $uid, bool $prepayment): array
 	{
-		$sourceIds = $this->creditLimitDebt($uid)->order("id")->column("id");
-		return ThinkDbBridge::transaction(function () use ($uid, $prepayment, $sourceIds) {
+		$sourceIds = $this->creditLimitDebt($uid)->orderBy("id")->pluck("id")->all();
+		return DB::transaction(function () use ($uid, $prepayment, $sourceIds) {
 			// Only lock debts from the captured set. Later payments belong to the next bill.
-			$locked = $sourceIds ? ThinkDbBridge::name("invoices")->whereIn("id", $sourceIds)->order("id")->lock()->select()->toArray() : [];
+			$locked = $sourceIds ? DB::table("invoices")->whereIn("id", $sourceIds)->orderBy("id")->lockForUpdate()->get()->map(static fn ($row) => (array) $row)->all() : [];
 			if ($prepayment) {
-				$unpaid = ThinkDbBridge::name("invoices")->where("uid", $uid)->where("type", "credit_limit")
+				$unpaid = DB::table("invoices")->where("uid", $uid)->where("type", "credit_limit")
 					->where("status", "Unpaid")->where("is_delete", 0)->where("delete_time", 0)->sum("total");
 				if ($unpaid > 0) {
 					return ["status" => 400, "msg" => "当前有未还款信用额账单，不可提前还款"];
@@ -251,7 +256,7 @@ class Invoices
 			if ($prepayment && (bccomp($amount, "0", 2) <= 0 || bccomp($amount, "1000000", 2) > 0)) {
 				return $noDebt;
 			}
-			$client = ThinkDbBridge::name("clients")->field("defaultgateway,bill_repayment_period")->where("id", $uid)->find();
+			$client = (array) DB::table("clients")->select("defaultgateway", "bill_repayment_period")->where("id", $uid)->first();
 			if (!$client) {
 				return $noDebt;
 			}
@@ -268,8 +273,8 @@ class Invoices
 			} else {
 				$data["is_cron"] = 1;
 			}
-			$invoiceId = ThinkDbBridge::name("invoices")->insertGetId($data);
-			ThinkDbBridge::name("invoice_items")->insert($item + ["invoice_id" => $invoiceId]);
+			$invoiceId = DB::table("invoices")->insertGetId($data);
+			DB::table("invoice_items")->insert($item + ["invoice_id" => $invoiceId]);
 			if ($this->creditLimitDebt($uid)->whereIn("id", $sourceIds)->update(["invoice_id" => $invoiceId]) !== count($sourceIds)) {
 				throw new \RuntimeException("Credit debts changed before billing");
 			}
@@ -277,9 +282,9 @@ class Invoices
 		});
 	}
 
-	private function creditLimitDebt(int $uid): \App\Support\ThinkQueryBuilder
+	private function creditLimitDebt(int $uid): Builder
 	{
-		return ThinkDbBridge::name("invoices")->where("uid", $uid)->where("status", "Paid")
+		return DB::table("invoices")->where("uid", $uid)->where("status", "Paid")
 			->where("use_credit_limit", 1)->where("invoice_id", 0)->where("delete_time", 0)->where("is_delete", 0);
 	}
 	/**
@@ -292,8 +297,8 @@ class Invoices
 	public function useCreditPay($invoice_id)
 	{
 		try {
-			$payment = ThinkDbBridge::transaction(function () use ($invoice_id) {
-				$invoice = ThinkDbBridge::name("invoices")->where("id", $invoice_id)->lock()->find();
+			$payment = DB::transaction(function () use ($invoice_id) {
+				$invoice = (array) DB::table("invoices")->where("id", $invoice_id)->lockForUpdate()->first();
 				$invalid = ["status" => 400, "msg" => lang("ID_ERROR")];
 				if (!$invoice || $invoice["type"] !== "renew" || $invoice["status"] !== "Unpaid"
 					|| $invoice["payment_status"] === "Paid" || $invoice["delete_time"] || $invoice["is_delete"]
@@ -301,21 +306,21 @@ class Invoices
 					return $invalid;
 				}
 				$uid = $invoice["uid"];
-				$items = ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoice_id)
-					->where("delete_time", 0)->limit(2)->select()->toArray();
+				$items = DB::table("invoice_items")->where("invoice_id", $invoice_id)
+					->where("delete_time", 0)->limit(2)->get()->map(static fn ($row) => (array) $row)->all();
 				if (count($items) !== 1 || $items[0]["type"] !== "renew" || $items[0]["uid"] != $uid) {
 					return $invalid;
 				}
 				$item = $items[0];
 				$hostId = $item["rel_id"];
-				$host = ThinkDbBridge::name("host")->where("id", $hostId)->where("uid", $uid)->lock()->find();
-				$cycle = ThinkDbBridge::name("renew_cycle")->where("relid", $item["id"])->where("delete_time", 0)->find();
+				$host = (array) DB::table("host")->where("id", $hostId)->where("uid", $uid)->lockForUpdate()->first();
+				$cycle = (array) DB::table("renew_cycle")->where("relid", $item["id"])->where("delete_time", 0)->first();
 				if (!$host || !$cycle || $cycle["paid"] !== "N" || $cycle["status"] !== "Pending"
 					|| (int) $host["nextduedate"] !== (int) $cycle["expire_time"] || !$host["nextduedate"]
 					|| !in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
 					return $invalid;
 				}
-				$product = ThinkDbBridge::name("products")->where("id", $host["productid"])->find();
+				$product = (array) DB::table("products")->where("id", $host["productid"])->first();
 				$billingcycle = $cycle["new_cycle"];
 				if (!$product || $host["billingcycle"] !== $billingcycle || in_array($billingcycle, ["free", "onetime", "ontrial"], true)) {
 					return $invalid;
@@ -326,15 +331,15 @@ class Invoices
 					return $invalid;
 				}
 
-				$netGateway = ThinkDbBridge::name("accounts")->where("invoice_id", $invoice_id)->where("delete_time", 0)
-					->fieldRaw("COALESCE(SUM(amount_in - amount_out), 0) AS net")->find();
+				$netGateway = DB::table("accounts")->where("invoice_id", $invoice_id)->where("delete_time", 0)
+					->selectRaw("COALESCE(SUM(amount_in - amount_out), 0) AS net")->value("net");
 				$debited = (string) $invoice["credit"];
-				$charge = bcsub(bcsub((string) $invoice["subtotal"], $debited, 2), (string) $netGateway["net"], 2);
+				$charge = bcsub(bcsub((string) $invoice["subtotal"], $debited, 2), (string) $netGateway, 2);
 				if (bccomp($charge, "0", 2) < 0) {
 					return $invalid;
 				}
 				if (bccomp($charge, "0", 2) > 0) {
-					$charged = ThinkDbBridge::name("clients")->where("id", $uid)->where("credit", ">=", $charge)->setDec("credit", $charge);
+					$charged = DB::table("clients")->where("id", $uid)->where("credit", ">=", $charge)->decrement("credit", $charge);
 					if ($charged !== 1) {
 						return ["status" => 400, "msg" => lang("INSUFFICIENT_PAYMENT_BALANCE")];
 					}
@@ -344,13 +349,13 @@ class Invoices
 					}
 				}
 				$time = time();
-				$updated = ThinkDbBridge::name("invoices")->where("id", $invoice_id)->where("status", "Unpaid")
+				$updated = DB::table("invoices")->where("id", $invoice_id)->where("status", "Unpaid")
 					->where("payment_status", "<>", "Paid")->where("delete_time", 0)->update([
 						"paid_time" => $time, "update_time" => $time, "status" => "Paid", "payment_status" => "Paid",
 						"credit" => bcadd($debited, $charge, 2), "total" => "0.00",
 					]);
-				$cyclePaid = ThinkDbBridge::name("renew_cycle")->where("id", $cycle["id"])->where("paid", "N")->update(["paid" => "Y"]);
-				$renewed = ThinkDbBridge::name("host")->where("id", $hostId)->where("nextduedate", $host["nextduedate"])
+				$cyclePaid = DB::table("renew_cycle")->where("id", $cycle["id"])->where("paid", "N")->update(["paid" => "Y"]);
+				$renewed = DB::table("host")->where("id", $hostId)->where("nextduedate", $host["nextduedate"])
 					->update(["nextduedate" => $nextDue, "nextinvoicedate" => $nextDue]);
 				if ($updated !== 1 || $cyclePaid !== 1 || $renewed !== 1) {
 					throw new \RuntimeException("Renewal payment changed before settlement");
@@ -424,11 +429,11 @@ class Invoices
 
 	public function processPaidInvoiceFinal($invoiceid, $email = true, ?int $expectedPaidTime = null)
 	{
-		$query = ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("delete_time", 0);
+		$query = DB::table("invoices")->where("id", $invoiceid)->where("delete_time", 0);
 		if ($expectedPaidTime !== null) {
 			$query->where("paid_time", $expectedPaidTime);
 		}
-		$invoice_data = $query->find();
+		$invoice_data = (array) $query->first();
 		if (!$invoice_data || $invoice_data["status"] !== "Paid") {
 			return false;
 		}
@@ -442,9 +447,9 @@ class Invoices
 			$udata["invoice_num"] = $invoice_num;
 		}
 		$udata["is_delete"] = 0;
-		\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update($udata);
+		DB::table("invoices")->where("id", $invoiceid)->update($udata);
 		hook("invoice_paid_before_email", ["invoiceid" => $invoiceid]);
-		$invoice_item_data = ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("delete_time", 0)->order("id")->select()->toArray();
+		$invoice_item_data = DB::table("invoice_items")->where("invoice_id", $invoiceid)->where("delete_time", 0)->orderBy("id")->get()->map(static fn ($row) => (array) $row)->all();
         if ($invoice_data["type"] === "combine") {
             foreach (app(InvoiceCombination::class)->paidChildren($invoice_data, $this) as $childId) {
                 $this->processPaidInvoice($childId, $email);
@@ -459,15 +464,15 @@ class Invoices
 			$relid = $val["rel_id"];
 			$amount = $val["amount"];
 			if ($type == "host") {
-				$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,a.uid,a.orderid,o.amount,a.productid,a.domainstatus,a.nextduedate,a.regdate,b.welcome_email,b.type,c.email,a.billingcycle,b.pay_type,b.api_type")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->join("orders o", "a.orderid=o.id")->where("a.id", $relid)->find();
+				$host = (array) DB::table("host as a")->select("a.id", "a.uid", "a.orderid", "o.amount", "a.productid", "a.domainstatus", "a.nextduedate", "a.regdate", "b.welcome_email", "b.type", "c.email", "a.billingcycle", "b.pay_type", "b.api_type")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->join("orders as o", "a.orderid", "=", "o.id")->where("a.id", $relid)->first();
 				if (!empty($host)) {
 					$host = HostUpstreamBinding::apply($host);
 					$pay_type = json_decode($host["pay_type"], true);
 					if ($host["billingcycle"] == "onetime" || $host["billingcycle"] == "free") {
-						\App\Support\ThinkDbBridge::name("host")->where("id", $host["id"])->update(["nextduedate" => 0, "nextinvoicedate" => 0, "regdate" => time()]);
+						DB::table("host")->where("id", $host["id"])->update(["nextduedate" => 0, "nextinvoicedate" => 0, "regdate" => time()]);
 					} else {
 						$nextduedate = getNextTime($host["billingcycle"], $pay_type["pay_" . $host["billingcycle"] . "_cycle"], time(), $pay_type["pay_ontrial_cycle_type"] ?: "day");
-						\App\Support\ThinkDbBridge::name("host")->where("id", $host["id"])->update(["nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "regdate" => time()]);
+						DB::table("host")->where("id", $host["id"])->update(["nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "regdate" => time()]);
 					}
 				}
 				$arr_admin = ["relid" => $val["rel_id"], "name" => "【管理员】订单支付完成提示", "type" => "invoice", "sync" => true, "admin" => true, "ip" => get_client_ip6()];
@@ -507,7 +512,7 @@ class Invoices
 						$curl_multi_data[count($curl_multi_data)] = ["url" => "async_sms", "data" => $arr_sms];
 					}
 				}
-				$productid = \App\Support\ThinkDbBridge::name("host")->where("id", $relid)->value("productid");
+				$productid = DB::table("host")->where("id", $relid)->value("productid");
 				if (get_product_condition($productid) == "payment") {
 					if (configuration("shd_allow_auto_create_queue")) {
 						\app\queue\job\AutoCreate::push(["hid" => $relid, "is_admin" => $this->is_admin, "ip" => get_client_ip6()]);
@@ -562,8 +567,8 @@ class Invoices
 							->update(["invoice_id" => $invoiceid]);
 					}
 				}
-				$cli = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-				$host = \App\Support\ThinkDbBridge::name("host")->alias("b")->field("b.id,b.uid,b.domain,b.nextinvoicedate,e.name")->leftJoin("orders c", "c.id = b.orderid")->leftJoin("invoices d", "d.id=c.invoiceid")->leftJoin("products e", "e.id = b.productid")->where("b.domainstatus", "Suspended")->where("d.invoice_id", $invoice_data["id"])->select()->toArray();
+				$cli = (array) DB::table("clients")->where("id", $uid)->first();
+				$host = DB::table("host as b")->select("b.id", "b.uid", "b.domain", "b.nextinvoicedate", "e.name")->leftJoin("orders as c", "c.id", "=", "b.orderid")->leftJoin("invoices as d", "d.id", "=", "c.invoiceid")->leftJoin("products as e", "e.id", "=", "b.productid")->where("b.domainstatus", "Suspended")->where("d.invoice_id", $invoice_data["id"])->get()->map(static fn ($row) => (array) $row)->all();
 				foreach ($host as $hv) {
 					$Host = new Host();
 					$result = $Host->unsuspend($hv["id"], 1);
@@ -592,11 +597,11 @@ class Invoices
 					}
 				}
 			} elseif ($type == "voucher") {
-				\App\Support\ThinkDbBridge::name("voucher")->where("id", $relid)->update(["status" => "Pending", "update_time" => time()]);
+				DB::table("voucher")->where("id", $relid)->update(["status" => "Pending", "update_time" => time()]);
 			} elseif ($type == "contract") {
-				\App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $relid)->update(["status" => 3]);
+				DB::table("contract_pdf")->where("id", $relid)->update(["status" => 3]);
 			} elseif ($type == "user_grade") {
-				\App\Support\ThinkDbBridge::name("agent")->where("uid", $uid)->update(["user_grade" => $relid]);
+				DB::table("agent")->where("uid", $uid)->update(["user_grade" => $relid]);
 			}
 		}
 		if ($curl_multi_data) {
@@ -611,19 +616,19 @@ class Invoices
 		if (bccomp($amount, "0", 2) <= 0) {
 			return;
 		}
-		ThinkDbBridge::transaction(function () use ($invoiceId, $uid, $amount, $notes, $occurrence) {
-			$invoice = ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("delete_time", 0)->lock()->find();
+		DB::transaction(function () use ($invoiceId, $uid, $amount, $notes, $occurrence) {
+			$invoice = (array) DB::table("invoices")->where("id", $invoiceId)->where("delete_time", 0)->lockForUpdate()->first();
 			if (!$invoice || $invoice["status"] !== "Paid") {
 				return;
 			}
 			$description = "Add Funds Invoice #" . $invoiceId;
 			// Count matching ledger rows to retain the meaning of historical credits and identical items.
-			$posted = ThinkDbBridge::name("credit")->where("uid", $uid)->where("relid", $invoiceId)
+			$posted = DB::table("credit")->where("uid", $uid)->where("relid", $invoiceId)
 				->where("description", $description)->where("amount", $amount)->count();
 			if ($posted >= $occurrence) {
 				return;
 			}
-			if (ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $amount) !== 1) {
+			if (DB::table("clients")->where("id", $uid)->increment("credit", $amount) !== 1) {
 				throw new \RuntimeException("Recharge customer not found");
 			}
 			credit_log(["uid" => $uid, "desc" => $description, "amount" => $amount, "relid" => $invoiceId, "notes" => $notes]);
@@ -631,14 +636,14 @@ class Invoices
 	}
 	public function cancelInvoices($hid)
 	{
-		$Ins = ThinkDbBridge::name("invoices")->alias("a")->distinct(true)->field("a.id")
-			->join("invoice_items b", "a.id=b.invoice_id")->where("b.rel_id", $hid)->whereIn("b.type", ["host", "renew"])
-			->where("a.status", "Unpaid")->where("a.delete_time", 0)->where("b.delete_time", 0)->select()->toArray();
-		$ids = array_column($Ins, "id");
-        ThinkDbBridge::transaction(function () use ($ids): void {
-            $open = ThinkDbBridge::name("invoices")->whereIn("id", $ids)->where("status", "Unpaid")
+		$ids = DB::table("invoices as a")->distinct()
+			->join("invoice_items as b", "a.id", "=", "b.invoice_id")->where("b.rel_id", $hid)->whereIn("b.type", ["host", "renew"])
+			->where("a.status", "Unpaid")->where("a.delete_time", 0)->where("b.delete_time", 0)->pluck("a.id")->all();
+        DB::transaction(function () use ($ids): void {
+            $open = DB::table("invoices")->whereIn("id", $ids)->where("status", "Unpaid")
                 ->where("payment_status", "<>", "Paid")->where("delete_time", 0);
-            foreach ((clone $open)->order("id")->lock()->select() as $invoice) {
+            foreach ((clone $open)->orderBy("id")->lockForUpdate()->get() as $row) {
+                $invoice = (array) $row;
                 if (!app(InvoiceCombination::class)->isReserved($invoice)) {
                     (clone $open)->where("id", $invoice["id"])->update(["status" => "Cancelled", "update_time" => time()]);
                 }
@@ -649,7 +654,7 @@ class Invoices
 	public function refundAndApply($invoiceid)
 	{
 		$total = 0;
-		$accounts = \App\Support\ThinkDbBridge::name("accounts")->where("invoice_id", $invoiceid)->where("delete_time", 0)->select()->toArray();
+		$accounts = DB::table("accounts")->where("invoice_id", $invoiceid)->where("delete_time", 0)->get()->map(static fn ($row) => (array) $row)->all();
 		foreach ($accounts as $v1) {
 			$total += $v1["amount_in"];
 			$total -= $v1["amount_out"];
@@ -659,13 +664,13 @@ class Invoices
 	}
 	public function creditRefund($invoiceid)
 	{
-		$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->find();
-		$apply = \App\Support\ThinkDbBridge::name("credit")->where("description", "like", "%Credit Applied to Invoice #%")->where("relid", $invoiceid)->sum("amount");
+		$type = DB::table("invoices")->where("id", $invoiceid)->value("type");
+		$apply = DB::table("credit")->where("description", "like", "%Credit Applied to Invoice #%")->where("relid", $invoiceid)->sum("amount");
 		$renew_apply = 0;
-		if ($invoice["type"] == "renew") {
-			$renew_apply = \App\Support\ThinkDbBridge::name("credit")->where("description", "Credit Applied to Renew Invoice #{$invoiceid}")->sum("amount");
+		if ($type == "renew") {
+			$renew_apply = DB::table("credit")->where("description", "Credit Applied to Renew Invoice #{$invoiceid}")->sum("amount");
 		}
-		$remove = \App\Support\ThinkDbBridge::name("credit")->where("description", "like", "%Credit Removed from Invoice #%")->where("relid", $invoiceid)->sum("amount");
+		$remove = DB::table("credit")->where("description", "like", "%Credit Removed from Invoice #%")->where("relid", $invoiceid)->sum("amount");
 		return bcadd((string) $apply, bcadd((string) $renew_apply, (string) $remove, 2), 2);
 	}
 	public function productDivertCancelInvoices($hostid)
@@ -674,9 +679,10 @@ class Invoices
 		$renew_logic->deleteRenewInvoice($hostid);
 		$upgrade_logic = new Upgrade();
 		$upgrade_logic->deleteUpgradeInvoices($hostid);
-		$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("c.id as invoice_id")->leftJoin("orders b", "a.orderid = b.id")->leftJoin("invoices c", "b.invoiceid = c.id")->where("a.id", $hostid)->where("c.status", "Unpaid")->where("c.type", "<>", "credit_limit")->select()->toArray();
-		$invoice_ids = array_column($hosts, "invoice_id");
-		\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $invoice_ids)->useSoftDelete("delete_time", time())->delete();
+		$invoiceIds = DB::table("host as a")->leftJoin("orders as b", "a.orderid", "=", "b.id")
+			->leftJoin("invoices as c", "b.invoiceid", "=", "c.id")->where("a.id", $hostid)
+			->where("c.status", "Unpaid")->where("c.type", "<>", "credit_limit")->pluck("c.id")->all();
+		DB::table("invoices")->whereIn("id", $invoiceIds)->where("status", "Unpaid")->update(["delete_time" => time()]);
 		return true;
 	}
 }

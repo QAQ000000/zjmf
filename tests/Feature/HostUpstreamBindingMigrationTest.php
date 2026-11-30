@@ -103,6 +103,15 @@ class HostUpstreamBindingMigrationTest extends TestCase
         HostUpstreamBinding::where($owned, 'h', 'p', 'api_type', ['manual', 'normal']);
         HostUpstreamBinding::where($owned, 'h', 'p', 'type', 'dcim');
         $this->assertSame([11], $owned->column('h.id'));
+
+        $native = DB::table('host as h')->select('h.id')
+            ->leftJoin('products as p', 'p.id', '=', 'h.productid')->orderBy('h.id');
+        HostUpstreamBinding::project($native, 'h', 'p', ['api_type', 'zjmf_api_id', 'product_type' => 'type']);
+        $this->assertSame($rows, $native->get()->map(static fn ($row): array => (array) $row)->all());
+
+        HostUpstreamBinding::where($native, 'h', 'p', 'api_type', ['manual', 'normal']);
+        HostUpstreamBinding::where($native, 'h', 'p', 'type', 'dcim');
+        $this->assertSame([11], $native->get()->pluck('id')->all());
     }
 
     public function test_migration_supports_the_original_baseline_product_columns(): void

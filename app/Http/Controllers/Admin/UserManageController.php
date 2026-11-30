@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Support\AdminLogDescription;
 
 use App\Models\Customfield;
+use App\Services\Logic\Currencies;
+use App\Services\Logic\Host;
+use App\Services\Logic\Invoices;
 use App\Support\SiteDataCache;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
@@ -348,11 +351,7 @@ class UserManageController extends GetUserController
 		$summary["status"] = config("client_status")[$summary["status"]]["status"];
 		$summary["certifi_status"] = getClientCeritfi($clientId);
 		$currencyId = $summary["currency"];
-		if ($currencyId) {
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("id", $currencyId)->find();
-		} else {
-			$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("default", 1)->find();
-		}
+		$currency = app(Currencies::class)->displayCurrency($currencyId);
 		$currencyId = $currency["id"];
 		$re["currency"] = $currency;
 		$invoices = [];
@@ -385,10 +384,9 @@ class UserManageController extends GetUserController
 		$otherInfo["last_login_ip"] = $summary["lastloginip"];
 		$otherInfo["host"] = $summary["host"];
 		$re["other_info"] = $otherInfo;
-		$due_host_total = \App\Support\ThinkDbBridge::name("host")->field("sum(firstpaymentamount) as firstpaymentamount,count(id) as due_host_count")->where("uid", $clientId)->where("nextduedate", ">", 0)->where("nextduedate", "<=", time() + 604800)->find();
-		$re["being_due_host"] = ["count" => $due_host_total["due_host_count"] ?? 0, "total" => $currency["prefix"] . number_format(round($due_host_total["firstpaymentamount"] ?? 0.0, 2), 2)];
-		$due_total = \App\Support\ThinkDbBridge::name("host")->field("sum(firstpaymentamount) as firstpaymentamount,count(id) as due_host_count")->where("uid", $clientId)->where("nextduedate", ">", 0)->where("nextduedate", "<=", time())->where("domainstatus", "<>", "Pending")->find();
-		$re["due_host"] = ["count" => $due_total["due_host_count"] ?? 0, "total" => $currency["prefix"] . number_format(round($due_total["firstpaymentamount"] ?? 0.0, 2), 2)];
+		$due = app(Host::class)->clientDueSummary($clientId, time());
+		$re["being_due_host"] = ["count" => $due["upcoming_count"], "total" => $currency["prefix"] . number_format(round($due["upcoming_amount"] ?? 0.0, 2), 2)];
+		$re["due_host"] = ["count" => $due["overdue_count"], "total" => $currency["prefix"] . number_format(round($due["overdue_amount"] ?? 0.0, 2), 2)];
 		$hostserver = [];
 		$gethost = $this->getHost1($clientId);
 		$hostserver = $gethost;
@@ -744,9 +742,9 @@ class UserManageController extends GetUserController
 		$suffix = $currency["suffix"];
 		$re = [];
 		$re["status_zh"] = config("invoice_payment_status")[$status];
-		$subtotals = \App\Support\ThinkDbBridge::name("invoices")->field("count(id) as count,sum(subtotal) as subtotal,status")->where("uid", $clientId)->where("status", $status)->where("delete_time", 0)->find();
+		$subtotals = app(Invoices::class)->clientSubtotal($clientId, $status);
 		$re["num"] = $subtotals["count"];
-		$re["total"] = $prefix . number_format(round($subtotals["subtotal"], 2), 2);
+		$re["total"] = $prefix . number_format(round($subtotals["subtotal"] ?? 0.0, 2), 2);
 		return $re;
 	}
 	private function getInvoice1($clientId, $currency)
