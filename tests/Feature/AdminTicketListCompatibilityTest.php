@@ -36,11 +36,14 @@ class AdminTicketListCompatibilityTest extends TestCase
             ->assertJsonPath('status', 200);
 
         $this->assertSame([11], array_column($defaultResponse->json('data.list'), 'id'));
+        $defaultResponse->assertJsonPath('data.limit', 50)->assertJsonPath('data.page', 1);
 
         $filteredResponse = $this->withSession($session)
-            ->getJson('/admin/list_ticket?dptid=3&status=2&content=Needle')
+            ->getJson('/admin/list_ticket?dptid=3&status=2&content=Needle&limit=10&page=1')
             ->assertOk()
-            ->assertJsonPath('status', 200);
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('data.limit', '10')
+            ->assertJsonPath('data.page', '1');
 
         $this->assertSame([12], array_column($filteredResponse->json('data.list'), 'id'));
     }

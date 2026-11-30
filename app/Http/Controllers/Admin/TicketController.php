@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\TicketAttachmentRequest;
+use App\Http\Requests\Admin\TicketStoreRequest;
 use App\Support\SiteDataCache;
 use Illuminate\Support\Facades\DB;
 
@@ -11,6 +13,14 @@ use Illuminate\Support\Facades\DB;
  */
 class TicketController extends GetUserController
 {
+	private function requestBody(): array
+	{
+		$request = request();
+		$body = $request->request->all();
+
+		return $body === [] && $request->isJson() ? $request->json()->all() : $body;
+	}
+
 	/**
 	 * @title 新建工单页面
 	 * @param  .name:tid type:int require:1 default: other: desc:工单id
@@ -29,8 +39,7 @@ class TicketController extends GetUserController
 	 */
 	public function createPage()
 	{
-		$params = input("get.");
-		$id = intval($params["tid"]);
+		$id = intval(request()->query("tid"));
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->field("uid,id")->where("tid", $id)->find();
 		$data["client"] = \App\Support\ThinkDbBridge::name("clients")->field("id,username,email,companyname")->where("id", $ticket["uid"])->find();
 		$allow = model("TicketDepartmentAdmin")->getAllow();
@@ -61,16 +70,9 @@ class TicketController extends GetUserController
 	 * @method      POST
 	 * @time        2019-11-27
 	 */
-	public function add()
+	public function add(TicketStoreRequest $request)
 	{
-		$params = input("post.");
-		$rule = ["title" => "require", "dptid" => "require", "priority" => "in:high,medium,low", "content" => "require|length:0,10000", "email" => "email"];
-		$msg = ["title.require" => lang("TICKET_TITLE_EMPTY"), "dptid.require" => lang("TICKET_DEPARTMENT_EMPTY"), "priority.in" => lang("TICKET_PRIORITY_ERROR"), "content.require" => lang("TICKET_CONTENT_EMPTY"), "email.email" => lang("EMAIL_FORMAT_ERROR")];
-		$validate = new \think\Validate($rule, $msg);
-		$validate_result = $validate->check($params);
-		if (!$validate_result) {
-			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-		}
+		$params = $request->validated();
 		$params["dptid"] = intval($params["dptid"]);
 		$data = [];
 		if (!empty($params["uid"])) {
@@ -105,7 +107,7 @@ class TicketController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => $attachments["error"]]);
 		}
 		$params["attachment"] = $attachments;
-		$admin = cmf_get_current_admin_id();
+		$admin = $request->attributes->getInt("admin_id");
 		$admin_info = \App\Support\ThinkDbBridge::name("user")->field("id,user_login")->where("id", $admin)->find();
 		$data["dptid"] = $params["dptid"];
 		$data["attachment"] = implode(",", $attachments);
@@ -113,13 +115,13 @@ class TicketController extends GetUserController
 		$data["title"] = $params["title"];
 		$data["content"] = model("Ticket")->parse($params["content"], ["name" => $params["name"], "email" => $params["email"]]);
 		$data["status"] = 1;
-		$data["admin_id"] = cmf_get_current_admin_id();
+		$data["admin_id"] = $admin;
 		$data["priority"] = !empty($params["priority"]) ? $params["priority"] : "medium";
 		$data["admin"] = $admin_info["user_login"] ?: "";
 		$data["client_unread"] = 1;
 		$data["tid"] = model("Ticket")->getTid();
 		$data["c"] = cmf_random_str(8, "lower_upper_number");
-		$data["cc"] = $params["cc"] ?: "";
+		$data["cc"] = ($params["cc"] ?? "") ?: "";
 		$data["last_reply_time"] = time();
 		$r = \App\Support\ThinkDbBridge::name("ticket")->insertGetId($data);
 		if ($r) {
@@ -130,17 +132,18 @@ class TicketController extends GetUserController
 			}
 			$message_template_type = array_column(config("message_template_type"), "id", "name");
 			$sms = new \app\common\logic\Sms();
-			$client = check_type_is_use($message_template_type[strtolower("Support_Ticket_Opened")], $data["uid"], $sms);
+			$uid = $data["uid"] ?? 0;
+			$client = check_type_is_use($message_template_type[strtolower("Support_Ticket_Opened")], $uid, $sms);
 			if ($client) {
 				$params = ["ticket_createtime" => date("Y-m-d H:i:s", time()), "ticketnumber_tickettitle" => $data["title"]];
-				$sms->sendSms($message_template_type[strtolower("Support_Ticket_Opened")], $client["phone_code"] . $client["phonenumber"], $params, false, $data["uid"]);
+				$sms->sendSms($message_template_type[strtolower("Support_Ticket_Opened")], $client["phone_code"] . $client["phonenumber"], $params, false, $uid);
 			}
 			model("SystemLog")->log(lang("TICKET_ADD_SUCCESS_ADMIN", [$data["tid"]]), "ticket", $r);
 			$data["attachment"] = array_filter(explode(",", $data["attachment"]));
 			foreach ($data["attachment"] as $k => $v) {
 				$data["attachment"][$k] = config("ticket_attachments") . $v;
 			}
-			$hook_data = ["ticketid" => $r, "tid" => $data["tid"], "uid" => \intval($data["uid"]), "dptid" => $data["dptid"], "dptname" => \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $data["dptid"])->value("name"), "title" => html_entity_decode($data["title"], ENT_QUOTES), "content" => html_entity_decode($data["content"], ENT_QUOTES), "priority" => $data["priority"], "attachment" => $data["attachment"] ?: []];
+			$hook_data = ["ticketid" => $r, "tid" => $data["tid"], "uid" => \intval($uid), "dptid" => $data["dptid"], "dptname" => \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $data["dptid"])->value("name"), "title" => html_entity_decode($data["title"], ENT_QUOTES), "content" => html_entity_decode($data["content"], ENT_QUOTES), "priority" => $data["priority"], "attachment" => $data["attachment"] ?: []];
 			hook("ticket_open_admin", $hook_data);
 		}
 		$result["status"] = 200;
@@ -186,9 +189,10 @@ class TicketController extends GetUserController
 	 */
 	public function getList()
 	{
-		$params = $this->request->param();
-		$limit = input("get.limit", 50, "int");
-		$page = input("get.page", 1, "int");
+		$request = request();
+		$params = $request->all();
+		$limit = $request->query("limit", 50);
+		$page = $request->query("page", 1);
 		$order = isset($params["order"][0]) ? trim($params["order"]) : "a.last_reply_time";
 		$sort = isset($params["sort"][0]) ? trim($params["sort"]) : "DESC";
 		$where[] = ["merged_ticket_id", "=", "0"];
@@ -292,7 +296,7 @@ class TicketController extends GetUserController
 	 */
 	public function getClientTicketPage()
 	{
-		$params = $this->request->param();
+		$params = request()->all();
 		$uid = filter_var($params["uid"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
 		if ($uid === false) {
 			return jsonrule(["status" => 406, "msg" => "用户不能为空"]);
@@ -374,7 +378,7 @@ class TicketController extends GetUserController
 	 */
 	public function reply()
 	{
-		$params = input("post.");
+		$params = $this->requestBody();
 		if (empty($params["content"])) {
 			$result["status"] = 406;
 			$result["msg"] = lang("TICKET_REPLY_CONTENT_EMPTY");
@@ -457,9 +461,10 @@ class TicketController extends GetUserController
 	 */
 	public function saveReply()
 	{
-		$id = intval(input("post.id"));
-		$content = input("post.content", "");
-		$type = input("post.type");
+		$params = $this->requestBody();
+		$id = intval($params["id"] ?? null);
+		$content = $params["content"] ?? "";
+		$type = $params["type"] ?? null;
 		if (empty($content)) {
 			$result["status"] = 406;
 			$result["msg"] = lang("TICKET_REPLY_CONTENT_EMPTY");
@@ -514,7 +519,7 @@ class TicketController extends GetUserController
 	 */
 	public function mergeTicket()
 	{
-		$id = array_filter(array_unique((array) input("post.id", [])), function ($x) {
+		$id = array_filter(array_unique((array) ($this->requestBody()["id"] ?? [])), function ($x) {
 			return is_numeric($x) && $x > 0;
 		});
 		if (empty($id)) {
@@ -564,7 +569,7 @@ class TicketController extends GetUserController
 	 */
 	public function closeTicket()
 	{
-		$id = array_filter(array_unique((array) input("post.id", [])), function ($x) {
+		$id = array_filter(array_unique((array) ($this->requestBody()["id"] ?? [])), function ($x) {
 			return is_numeric($x) && $x > 0;
 		});
 		if (empty($id)) {
@@ -572,7 +577,7 @@ class TicketController extends GetUserController
 			$result["msg"] = lang("TICKET_CLOSE_NONE");
 			return jsonrule($result);
 		}
-		$status = $this->request->param("status", 4);
+		$status = request()->input("status") ?? 4;
 		$status = \App\Support\ThinkDbBridge::name("ticket_status")->where("id", $status)->find();
 		if (!isset($status["id"])) {
 			$result["status"] = 406;
@@ -611,7 +616,7 @@ class TicketController extends GetUserController
 	 */
 	public function deleteTicket()
 	{
-		$id = array_filter(array_unique((array) input("post.id", [])), function ($x) {
+		$id = array_filter(array_unique((array) ($this->requestBody()["id"] ?? [])), function ($x) {
 			return is_numeric($x) && $x > 0;
 		});
 		if (empty($id)) {
@@ -682,7 +687,7 @@ class TicketController extends GetUserController
 	 */
 	public function addNote()
 	{
-		$params = input("post.");
+		$params = $this->requestBody();
 		if (empty($params["content"]) || strlen($params["content"]) > 10000) {
 			$result["status"] = 406;
 			$result["msg"] = lang("TICKET_NOTE_CONTENT_EMPTY");
@@ -738,7 +743,7 @@ class TicketController extends GetUserController
 	 */
 	public function deleteNote()
 	{
-		$id = input("post.id");
+		$id = $this->requestBody()["id"] ?? null;
 		$info = \App\Support\ThinkDbBridge::name("ticket_note")->field("t.uid,tn.id,tn.attachment,t.tid,t.dptid,t.id ticketid")->alias("tn")->leftJoin("ticket t", "tn.tid=t.id")->where("tn.id", $id)->where("t.merged_ticket_id", 0)->find();
 		if (empty($info)) {
 			$result["status"] = 406;
@@ -772,7 +777,7 @@ class TicketController extends GetUserController
 	 */
 	public function deleteReply()
 	{
-		$id = input("post.id");
+		$id = $this->requestBody()["id"] ?? null;
 		$info = \App\Support\ThinkDbBridge::name("ticket_reply")->field("t.uid,tn.id,tn.attachment,t.tid,t.dptid,t.id ticketid")->alias("tn")->leftJoin("ticket t", "tn.tid=t.id")->where("tn.id", $id)->where("t.merged_ticket_id", 0)->find();
 		if (empty($info)) {
 			$result["status"] = 406;
@@ -808,16 +813,9 @@ class TicketController extends GetUserController
 	 * @method      POST
 	 * @time        2019-11-29
 	 */
-	public function deleteAttachment()
+	public function deleteAttachment(TicketAttachmentRequest $request)
 	{
-		$params = input("post.");
-		$rule = ["id" => "require", "type" => "require|in:r,n,t", "index" => "require|number"];
-		$msg = ["id.require" => lang("ID_ERROR"), "type.require" => lang("TYPE_ERROR"), "type.in" => lang("TYPE_ERROR"), "index.require" => lang("TICKET_ATTACHMENT_DELETE_EMPTY"), "index.number" => lang("TICKET_ATTACHMENT_ERROR")];
-		$validate = new \think\Validate($rule, $msg);
-		$validate_result = $validate->check($params);
-		if (!$validate_result) {
-			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-		}
+		$params = $request->validated();
 		$id = intval($params["id"]);
 		$index = intval($params["index"]);
 		if ($params["type"] == "r") {
@@ -871,16 +869,9 @@ class TicketController extends GetUserController
 	 * @method      GET
 	 * @time        2019-11-29
 	 */
-	public function downloadAttachment()
+	public function downloadAttachment(TicketAttachmentRequest $request)
 	{
-		$params = input("get.");
-		$rule = ["id" => "require", "type" => "require|in:r,n,t", "index" => "require|number"];
-		$msg = ["id.require" => lang("ID_ERROR"), "type.require" => lang("TYPE_ERROR"), "type.in" => lang("TYPE_ERROR"), "index.require" => lang("TICKET_ATTACHMENT_DOWNLOAD_EMPTY"), "index.number" => lang("TICKET_ATTACHMENT_ERROR")];
-		$validate = new \think\Validate($rule, $msg);
-		$validate_result = $validate->check($params);
-		if (!$validate_result) {
-			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-		}
+		$params = $request->validated();
 		$id = intval($params["id"]);
 		$index = intval($params["index"]);
 		if ($params["type"] == "r") {
@@ -976,11 +967,11 @@ class TicketController extends GetUserController
 			$result["msg"] = lang("TICKET_VIEW_NO_AUTH");
 			return jsonrule($result);
 		}
-		if ($this->request->isPost()) {
+		if (request()->isMethod("POST")) {
 			\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["admin_unread" => 0]);
 		}
 		$list = [];
-		$url = $this->request->host() . config("ticket_url");
+		$url = request()->getHttpHost() . config("ticket_url");
 		$list[] = ["id" => $id, "uid" => $ticket["uid"], "admin_id" => \intval($ticket["admin_id"]), "type" => "t", "content" => $ticket["content"], "attachment" => isset($ticket["attachment"][0]) ? array_map(function ($v) use($url) {
 			return $url . $v;
 		}, explode(",", $ticket["attachment"])) : [], "time" => $ticket["create_time"], "format_time" => date("Y-m-d H:i:s", $ticket["create_time"]), "is_deliver" => $ticket["is_deliver"], "is_receive" => $ticket["is_receive"]];
@@ -1146,7 +1137,7 @@ class TicketController extends GetUserController
 	 */
 	public function getTicketDetailHost()
 	{
-		$params = input("get.");
+		$params = request()->query();
 		$page = intval($params["page"]);
 		$uid = intval($params["uid"]);
 		$limit = intval($params["limit"]);
@@ -1193,7 +1184,7 @@ class TicketController extends GetUserController
 	 */
 	public function saveTicket()
 	{
-		$params = input("post.");
+		$params = $this->requestBody();
 		$id = intval($params["id"]);
 		$uid = intval($params["uid"]);
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->find();
@@ -1379,7 +1370,7 @@ class TicketController extends GetUserController
 	 */
 	public function ticketStatistics()
 	{
-		$params = input("get.");
+		$params = request()->query();
 		$page = intval($params["page"]);
 		$limit = intval($params["limit"]);
 		$page = $page ?? config("page");
@@ -1464,7 +1455,7 @@ class TicketController extends GetUserController
 	 */
 	public function ticketReceive()
 	{
-		$params = input("post.");
+		$params = $this->requestBody();
 		$id = intval($params["id"]);
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->find();
 		if (empty($ticket)) {
@@ -1499,7 +1490,7 @@ class TicketController extends GetUserController
 	 */
 	public function ticketTransferList()
 	{
-		$params = input("get.");
+		$params = request()->query();
 		$id = intval($params["id"]);
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->find();
 		$ticket_department = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,name")->where("id", "<>", $ticket["dptid"])->select()->toArray();
@@ -1529,7 +1520,7 @@ class TicketController extends GetUserController
 	 */
 	public function ticketTransfer()
 	{
-		$params = input("post.");
+		$params = $this->requestBody();
 		$id = intval($params["id"]);
 		$handle = intval($params["handle"]);
 		$dptid = intval($params["dptid"]);

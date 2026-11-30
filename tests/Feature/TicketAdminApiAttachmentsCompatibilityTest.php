@@ -147,6 +147,153 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         $this->assertSame($before, $this->snapshot());
     }
 
+    public function test_admin_attachment_validation_keeps_the_first_localized_error_and_response_metadata(): void
+    {
+        $before = $this->snapshot();
+        $this->withSession(['ADMIN_ID' => 1]);
+        foreach ([
+            ['/admin/delete_ticket_attachment', 'deleteAttachment', 'TICKET_ATTACHMENT_DELETE_EMPTY'],
+            ['/admin/download_ticket_attachment', 'downloadAttachment', 'TICKET_ATTACHMENT_DOWNLOAD_EMPTY'],
+        ] as [$path, $action, $missingIndexMessage]) {
+            foreach ([
+                [['type' => 'bad'], 'ID_ERROR'],
+                [['id' => 41, 'type' => 'bad'], 'TYPE_ERROR'],
+                [['id' => 41, 'type' => 't'], $missingIndexMessage],
+                [['id' => 41, 'type' => 't', 'index' => '-1'], 'TICKET_ATTACHMENT_ERROR'],
+                [['id' => 41, 'type' => 't', 'index' => '0.5'], 'TICKET_ATTACHMENT_ERROR'],
+            ] as [$data, $message]) {
+                $response = $action === 'deleteAttachment'
+                    ? $this->postJson($path, $data)
+                    : $this->getJson($path.'?'.http_build_query($data));
+                $response->assertOk()->assertExactJson([
+                    'status' => 406,
+                    'msg' => lang($message),
+                    'identify' => sub_strs(url($path)),
+                    'action' => $action,
+                    'is_sale' => 0,
+                    'per_page_limit' => '50',
+                ]);
+            }
+        }
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_admin_attachment_inputs_keep_the_query_and_request_body_separate(): void
+    {
+        DB::table('ticket')->where('id', 41)->update(['attachment' => 'first^one.txt']);
+        DB::table('configuration')->insert(['setting' => 'domain', 'value' => 'https://ticket.example.invalid']);
+        $query = '?id=41&type=t&index=0';
+        $this->withSession(['ADMIN_ID' => 1])
+            ->getJson('/admin/download_ticket_attachment'.$query)
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.filename', 'https://ticket.example.invalid'.config('ticket_url').'first^one.txt');
+        $this->postJson('/admin/delete_ticket_attachment'.$query, [])->assertOk()
+            ->assertJsonPath('status', 406)->assertJsonPath('msg', lang('ID_ERROR'));
+        $this->assertSame('first^one.txt', DB::table('ticket')->find(41)->attachment);
+
+        $this->post('/admin/delete_ticket_attachment', ['id' => 41, 'type' => 't', 'index' => '0'])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertSame('', DB::table('ticket')->find(41)->attachment);
+    }
+
+    public static function ticketStoreValidationErrors(): array
+    {
+        return [
+            'first error and body-only title' => [
+                '?title=Query+title', ['title' => '', 'dptid' => '', 'content' => ''], '主题不能为空',
+            ],
+            'department' => ['', ['dptid' => ''], '请选择部门'],
+            'priority before content' => ['', ['priority' => 'urgent', 'content' => ''], '优先级格式错误'],
+            'content' => ['', ['content' => ''], '工单内容不能为空'],
+            'content length' => ['', ['content' => str_repeat('测', 10001)], 'The content field must not be greater than 10000 characters.'],
+            'email' => ['', ['email' => 'missing-at-sign'], '邮箱格式错误'],
+        ];
+    }
+
+    #[DataProvider('ticketStoreValidationErrors')]
+    public function test_admin_ticket_validation_keeps_the_legacy_response(
+        string $query, array $invalid, string $message
+    ): void {
+        $this->withExceptionHandling();
+        $before = $this->snapshot();
+        $this->withSession(['ADMIN_ID' => 1])
+            ->postJson('/admin/add_ticket'.$query, array_replace($this->payload(), $invalid))
+            ->assertOk()
+            ->assertContent(json_encode([
+                'status' => 406,
+                'msg' => $message,
+                'identify' => 'http:',
+                'action' => 'add',
+                'is_sale' => 0,
+                'per_page_limit' => '50',
+            ], JSON_THROW_ON_ERROR));
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_admin_ticket_attachment_error_keeps_the_business_400_response(): void
+    {
+        $before = $this->snapshot();
+        $this->withSession(['ADMIN_ID' => 1])
+            ->postJson('/admin/add_ticket', $this->payload() + ['attachment' => [true]])
+            ->assertOk()
+            ->assertContent(json_encode([
+                'status' => 400,
+                'msg' => '移动失败',
+                'identify' => 'http:',
+                'action' => 'add',
+                'is_sale' => 0,
+                'per_page_limit' => '50',
+            ], JSON_THROW_ON_ERROR));
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_admin_ticket_uses_body_customer_and_session_admin_with_form_encoded_input(): void
+    {
+        $response = $this->withSession(['ADMIN_ID' => 1])->post('/admin/add_ticket?uid=8&admin_id=8', [
+            'uid' => '7',
+            'dptid' => '3',
+            'title' => 'Form ticket',
+            'content' => str_repeat('测', 10000),
+            'priority' => '',
+            'email' => '',
+            'cc' => '',
+            'admin_id' => '8',
+            'admin' => 'Spoofed admin',
+            'status' => '4',
+        ])->assertOk()->assertJsonPath('status', 200);
+
+        $ticket = DB::table('ticket')->find($response->json('data'));
+        $this->assertSame(7, $ticket->uid);
+        $this->assertSame(1, $ticket->admin_id);
+        $this->assertSame('synthetic-ticket-admin', $ticket->admin);
+        $this->assertSame(1, $ticket->status);
+        $this->assertSame('medium', $ticket->priority);
+        $this->assertSame(str_repeat('测', 10000), $ticket->content);
+    }
+
+    public function test_admin_ticket_ignores_query_fields_missing_from_the_body(): void
+    {
+        $this->withExceptionHandling();
+        $before = $this->snapshot();
+        $payload = $this->payload();
+        unset($payload['title']);
+        $this->withSession(['ADMIN_ID' => 1])
+            ->postJson('/admin/add_ticket?title=Query+title', $payload)
+            ->assertOk()
+            ->assertJsonPath('status', 406)
+            ->assertJsonPath('msg', '主题不能为空');
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_invalid_admin_ticket_payload_cannot_supply_its_own_admin_identity(): void
+    {
+        $before = $this->snapshot();
+        $this->postJson('/admin/add_ticket?admin_id=1', ['admin_id' => 1])
+            ->assertOk()
+            ->assertExactJson(['status' => 405, 'msg' => '您还没有登录']);
+        $this->assertSame($before, $this->snapshot());
+    }
+
     public function test_api_reply_rejects_wrong_token_before_processing_attachments(): void
     {
         $before = $this->snapshot();
