@@ -3,7 +3,9 @@
 use App\Http\Middleware\RequireContactPermission;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['user.check'])->group(function () {
+// Only the unified browser client tightens contact-principal lifetime checks.
+$clientSpa = trim((string) Route::getLastGroupPrefix(), '/') === 'v1/client';
+Route::middleware([$clientSpa ? App\Http\Middleware\ClientUserCheck::class : 'user.check'])->group(function () {
     Route::get("captcha", [App\Http\Controllers\OpenApi\PublicController::class, 'captcha']);
     Route::post("code", [App\Http\Controllers\OpenApi\PublicController::class, 'code']);
     Route::post("second_verify", [App\Http\Controllers\OpenApi\PublicController::class, 'secondVerify']);
@@ -37,7 +39,7 @@ Route::middleware(['user.check'])->group(function () {
     Route::get("cart/goods/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEditPage']);
     Route::put("cart/goods/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEdit']);
 });
-Route::middleware(['zjmf.check'])->group(function () {
+Route::middleware([$clientSpa ? App\Http\Middleware\ClientCheck::class : 'zjmf.check'])->group(function () {
     Route::middleware(RequireContactPermission::class.':profile')->group(function () {
         Route::get("user", [App\Http\Controllers\OpenApi\UserController::class, 'userPage']);
         Route::post("user", [App\Http\Controllers\OpenApi\UserController::class, 'user']);

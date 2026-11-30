@@ -6,7 +6,7 @@
 
 | 阶段 | 现有接口 | 输入与输出 | SPA 处理 |
 | --- | --- | --- | --- |
-| 目录 | `GET /goods/{fgid?}/{gid?}/{pid?}` | `data.first_group[].group[].products`、`currency`；组含 `order_frm_tpl`、`tpl_type` | 统一目录与分类；按服务端可见性过滤，不直接调用 V10 的缺失 URL。 |
+| 目录 | `GET /goods/{fgid?}/{gid?}/{pid?}` | `data.fgs[].group[].products`；组含 `order_frm_tpl`、`tpl_type` | 统一目录与分类；按服务端可见性过滤，不直接调用 V10 的缺失 URL。 |
 | 配置 | `GET /goodsconfig?pid=&billingcycle=` | `product.cycle[]`、`option`、`custom_fields`，高级版另有 `links` | 周期、选项、数量、联动与自定义字段渲染为 Vue 控件。读取失败/缺商品需明确 400/404，不能让旧方法的空数组访问变成 500。 |
 | 实时报价 | `POST /goods/total` | `{pid,billingcycle,configoption,qty}` → `data.products`，金额服务端重算 | 防抖、取消过期请求，只有最新报价生效；前端不计算最终可支付价。 |
 | 加入 | `POST /cart/goods` | `pid,billingcycle,serverid,configoption,customfield,qty,os,host,password,hostid,checkout` | 保留手机绑定、实名、库存、试用限制；开发者应用 hostid 必须由服务端查所有权。 |
@@ -51,3 +51,29 @@
 6. `/v1/spa/invoices/{id}/payment-status`：标准 `{state:'pending'|'paid'|'expired',host_ids}`，同时保留原 API 不改，按原服务端账单状态判定。
 
 所有写路径需 Feature 测试覆盖游客、主账号、无 `orders/invoices` 联系人、其他客户账单/hostid、显式空位置、陈旧位置、库存竞争/回滚、余额/信控混付、网关回调不匹配与重复提交。测试数据库使用内存 SQLite 或显式隔离 MySQL，不连接业务库执行写入。
+
+
+## 本轮交付的 SPA 商务接口
+
+相对 `/v1/client`：`GET commerce/catalog`；`GET commerce/products/{id}/configuration` 与 `POST .../quote`；`GET/DELETE commerce/cart`；`POST commerce/cart/items`；`GET/PUT/DELETE commerce/cart/items/{position}` 与 `PUT .../quantity`；`POST/DELETE commerce/cart/promotion`；`POST commerce/cart/checkout`；`GET commerce/invoices/{id}`，以及该账单的 `POST payment`、`GET status`、`POST/DELETE balance`、`POST credit`。
+
+目录缓存沿用原站点默认货币，并显式返回 `currency` 与 `checkout_currency`，不把默认价错误标记成客户货币。具体配置、报价、购物车及下单使用客户真实货币。购物车配置摘要使用两条批量查询补齐可读标签，不从不透明 OpenAPI 投影猜测配置。结账强制非空 `positions`、购物车 `revision`、条款确认；revision 在报价规范化内存副本之前计算，避免与实际存储状态不一致。Laravel JSON 与传统 POST InputBag 同步后再调用现有事务写链路，用户输入 `cart_data/uid/downstream_*` 不进入该委托。
+
+支付 `redirect` 只接受完整 HTTP(S) 地址；`qr` 为二维码数据；HTML 支付文档只能放入不含 `allow-same-origin` 的 iframe sandbox，不能使用主应用 `v-html` 执行。`status` 返回 `pending/paid/closed`，页面轮询有次数、页面隐藏及卸载边界。组件不会自动发起网关支付。
+
+验证包括真实配置→报价→购物车→账单/主机/库存落库、游客购物车数量修改→Bearer 登录合并、空/陈旧/部分陈旧结账选择、联系人无权限零写入、账单越权拒绝，以及支付沙箱、报价竞态、登录返回购物车、税务发票零费用/费用账单、续费折扣和合同申请等回归。V10 专属套餐、VPC、线路、磁盘和远程插件的运行能力仍以实际安装与业务接口为准，不能仅靠本轮统一配置控件声明完成。
+
+
+## 服务管理补充与验证
+
+统一服务列表现支持显式多选批量续费；预览只显示后端确认可续费的主机，金额以 `amount - saleproducts`、总额以 `total - totalsale` 展示。更改周期、筛选、页码和返回数据后清除旧确认；只有 `orders` 联系人才可创建续费账单，`products` 联系人仍可查看报价。
+
+`HostCategoryManager` 与 SPA 原生分类 API 只操作当前客户的分类/主机，删除空分类正常成功，删除分类仅将当前客户对应主机重置到默认分类。管理动作保留 `manageproducts`，展示保持 `products`。服务模块图表由后端真实 capability/select 定义驱动，原生 SVG 支持 line/area/bar 与数据明细；无定义不制造 CPU/流量请求。专用 DCIM 保留原有 `detail` 交换机端口与 `traffic` 进出流量链路：新 `/hosts/{id}/module/traffic/ports`、`/traffic` 适配只公开端口白名单，校验当前所有者、Active 状态、traffic 授权、端口归属和时间范围；复用 `Dcim` 服务的上游绑定及发送前所有权复核。电源状态仅在模块声明 status 能力时读取。
+
+支付页在切换账单或卸载后丢弃旧网关、二维码、余额/信控和轮询响应；旧账单请求不会覆盖新账单，也不会为新账单意外启动支付轮询。前端测试覆盖旧网关文档竞态、旧余额请求完成后不得刷新新账单，以及 HTML 网关的不透明 sandbox。该批次不包含远程模块安装或生产支付/SMTP/短信调用；已有 V10 配置能力按本地业务服务提供的真实选项处理。
+
+## 附加服务与 NAT
+
+新增 `/hosts/{id}/addons` 汇总现有 `Home\HostController::getFlowpacket()` 的可售包、当前流量及本期已购包，白名单投影并保留已有售罄/上游加价语义；本地重装次数展示实际本周已用及可用总额，重装报价沿用 `ClientDcimOperations`。`POST addons/flow` 与 `POST addons/reinstall` 均要求 `orders`，继续使用 `DcimAddOnOrders` 的事务、库存保留和支付后交付流程；`products/manageproducts` 权限不授予产生新订单的能力。无账单权限的联系人得到当前 SPA 内的订单结果回执，不跳转到无权限的支付页面。
+
+`GET /hosts/{id}/nat` 固定可信路由主机、强制 `nat=1` 读取既有模块接口，只返回 `dcimcloud.nat_acl/nat_web` 两个字符串；Vue 以插值显示，不执行供应商 HTML。所有附加读取与写入在调用旧业务前先检查当前客户所有权，忽略客户端 `uid/host_id/id` 覆盖。专项覆盖实际包与次数账单落库、只读联系人零写入、越权先拒绝、NAT 字段白名单及 HTML 作为文本显示。

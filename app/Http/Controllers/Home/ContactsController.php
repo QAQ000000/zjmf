@@ -148,7 +148,7 @@ class ContactsController extends CommonController
 				$udata["wechat_id"] = $wechatId;
 			}
 			$permissions = $param["permissions"] ?? [];
-			if (is_array($permissions) && !empty($permissions)) {
+			if (is_array($permissions) && array_key_exists("permissions", $param)) {
 				$allowedPermissions = array_values(array_filter(array_column(config("contact_permissions") ?? [], "name"), "is_string"));
 				foreach ($permissions as $permission) {
 					if (!is_string($permission) || !in_array($permission, $allowedPermissions, true)) {

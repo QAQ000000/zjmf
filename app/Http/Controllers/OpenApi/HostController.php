@@ -849,7 +849,7 @@ class HostController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "product", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "The current product cannot be upgraded or downgraded"]);
 			}
-			$currency = intval($param["currencyid"]);
+			$currency = intval($param["currencyid"] ?? 0);
 			$uid = request()->uid;
 			$currency_id = priorityCurrency($uid, $currency);
 			$oldhost = \App\Support\ThinkDbBridge::name("product_groups")->alias("pg")->field("p.name as host,h.domain,p.description,p.id as pid,h.uid,h.flag")->leftJoin("products p", "p.gid = pg.id")->leftJoin("host h", "h.productid = p.id")->where("h.id", $hid)->find();
@@ -865,7 +865,7 @@ class HostController extends \cmf\controller\HomeBaseController
 			foreach ($host as $k => $product) {
 				if ($product["pid"] != $oldhost["pid"] && in_array($product["pid"], $pids)) {
 					$product_model = new \app\common\model\ProductModel();
-					$cycle = $product_model->getProductCycle($product["pid"], $currency_id, "", "", "", $uid, "", "", $host["flag"], 1);
+					$cycle = $product_model->getProductCycle($product["pid"], $currency_id, "", "", "", $uid, "", "", $oldhost["flag"], 1);
 					foreach ($cycle as &$v) {
 						unset($v["billingcycle_zh"]);
 						unset($v["amount"]);

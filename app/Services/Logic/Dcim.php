@@ -1167,7 +1167,6 @@ class Dcim
 			$post_data["id"] = $product["dcimid"];
 			$post_data["hostid"] = $id;
 			$post_data["disk_part"] = $disk_part;
-			$post_data = array_merge($post_data, $params);
 			$res = $this->post("unsuspendReloadByServer", $post_data);
 			if ($res["status"] == "success") {
 				$result["status"] = 200;

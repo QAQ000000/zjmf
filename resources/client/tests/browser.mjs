@@ -1,0 +1,321 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, resolve, extname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright";
+import { fixtureState, fixtureResponse } from "./browser-fixtures.mjs";
+
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const repo = resolve(project, "../..");
+const origin = "http://127.0.0.1:4179";
+const output = resolve(repo, "output/playwright/client-spa");
+mkdirSync(output, { recursive: true });
+const server = spawn(
+  process.execPath,
+  [
+    resolve(project, "node_modules/vite/bin/vite.js"),
+    "preview",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "4179",
+    "--strictPort",
+  ],
+  { cwd: project, stdio: "pipe" },
+);
+let browser;
+let checks = 0;
+try {
+  for (let i = 0; i < 100; i++) {
+    try {
+      const response = await fetch(origin + "/client/");
+      if (response.ok) break;
+    } catch {
+      /* Wait for this isolated static server. */
+    }
+    if (i === 99) throw new Error("Preview server did not start");
+    await delay(100);
+  }
+  browser = await chromium.launch({ headless: true });
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 390, height: 844 },
+  ]) {
+    const context = await browser.newContext({
+      viewport,
+      locale: "zh-CN",
+      reducedMotion: "reduce",
+    });
+    const state = fixtureState();
+    const errors = [];
+    const page = await context.newPage();
+    page.on("pageerror", (error) => {
+      errors.push(error.message);
+      console.error("Browser error:", error.message);
+    });
+    page.on("console", (message) => {
+      if (["error", "warning"].includes(message.type()))
+        console.error("Browser console:", message.text());
+    });
+    page.on("dialog", (dialog) => dialog.accept());
+    await context.route("**/v1/client/**", async (route) => {
+      const request = route.request(),
+        url = new URL(request.url());
+      const body = request.postDataJSON() ?? {};
+      const payload = fixtureResponse(
+        url.pathname.slice("/v1/client".length),
+        request.method(),
+        body,
+        Boolean(request.headers().authorization),
+        state,
+      );
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(payload),
+      });
+    });
+    await context.route("**/themes/**", async (route) => {
+      const path = resolve(
+        repo,
+        "public" + decodeURI(new URL(route.request().url()).pathname),
+      );
+      if (
+        !path.startsWith(resolve(repo, "public/themes") + "/") ||
+        !existsSync(path)
+      )
+        throw new Error(`Theme asset missing: ${path}`);
+      const types = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".svg": "image/svg+xml",
+        ".webp": "image/webp",
+      };
+      await route.fulfill({
+        contentType: types[extname(path)] ?? "application/octet-stream",
+        body: readFileSync(path),
+      });
+    });
+    await page.goto(origin + "/client/login");
+    await page.getByRole("tab", { name: "邮箱登录", exact: true }).click();
+    await page.locator("#login-account").waitFor();
+    assert.equal(
+      await page
+        .locator(".auth-card")
+        .evaluate((node) => getComputedStyle(node).backdropFilter),
+      "blur(5px)",
+    );
+    await page.screenshot({
+      path: resolve(output, `login-${viewport.width}.png`),
+      fullPage: true,
+    });
+    checks++;
+
+    // The same guest cart survives logging in; the client submits explicit positions and a revision.
+    await page.goto(origin + "/client/catalog");
+    await page.getByRole("link", { name: /立即选购/ }).click();
+    await page
+      .getByRole("button", { name: /加入购物车/ })
+      .waitFor({ state: "visible" });
+    await page.waitForFunction(
+      () => !document.querySelector('button[type="submit"]')?.disabled,
+    );
+    await page.getByRole("button", { name: /加入购物车/ }).click();
+    await page.waitForURL("**/client/cart");
+    await page.getByRole("checkbox").check();
+    await page.screenshot({
+      path: resolve(output, `cart-${viewport.width}.png`),
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: /登录并结算/ }).click();
+    await page.waitForURL("**/client/login?**");
+    await page.getByRole("tab", { name: "邮箱登录", exact: true }).click();
+    await page.locator("#login-account").fill("client@example.test");
+    await page.locator("#login-password").fill("fixture-only-password");
+    await page
+      .locator("form")
+      .first()
+      .evaluate((form) => form.requestSubmit());
+    await page.waitForURL("**/client/cart");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: /提交订单/ }).click();
+    await page.waitForURL("**/client/payment/91");
+    assert.deepEqual(state.checkouts[0].positions, [0]);
+    assert.equal(state.checkouts[0].revision.length, 64);
+    checks++;
+    await page.getByRole("button", { name: "确认支付", exact: true }).click();
+    const payment = page.frameLocator('iframe[title="支付网关专用页面"]');
+    await payment.getByText("隔离支付文档").waitFor();
+    assert.equal(await page.evaluate(() => window.__paymentEscape), undefined);
+    assert.equal(
+      await payment.locator("body").getAttribute("data-isolated"),
+      "true",
+    );
+    checks++;
+    await page.getByRole("button", { name: "使用余额", exact: true }).click();
+    await page
+      .getByRole("heading", { name: "支付成功", exact: true })
+      .waitFor();
+    checks++;
+
+    const pages = [
+      "dashboard",
+      "services",
+      "services/1",
+      "services/1/renew",
+      "services/1/upgrade",
+      "services/1/cancel",
+      "services/1/logs",
+      "services/1/downloads",
+      "services/1/reinstall",
+      "services/1/password",
+      "services/renew/batch?ids=1",
+      "services/1/charts",
+      "services/1/addons",
+      "services/1/ssl",
+      "services/1/module/snapshot",
+      "services/1/cloud?section=snapshot",
+      "services/1/cloud?section=security_groups",
+      "services/1/cloud?section=setting",
+      "services/1/cloud?section=nat_acl",
+      "services/1/cloud?section=nat_web",
+      "services/1/billing",
+      "services/1/reinstall-status",
+      "transfers",
+      "checkout/complete",
+      "billing",
+      "balance/add",
+      "transactions",
+      "credit",
+      "invoices",
+      "contracts",
+      "contracts/1",
+      "tickets",
+      "tickets/new",
+      "tickets/1",
+      "profile",
+      "contacts",
+      "security",
+      "api",
+      "verification",
+      "affiliates",
+      "messages",
+      "logs",
+      "news",
+      "news/1",
+      "knowledgebase",
+      "knowledgebase/1",
+      "downloads",
+    ];
+    for (const path of pages) {
+      await page.goto(`${origin}/client/${path}`);
+      await page.locator(".client-topbar").waitFor();
+      await page.waitForLoadState("networkidle");
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth + 1,
+        ),
+        false,
+        `Horizontal page overflow: ${path} @${viewport.width}`,
+      );
+      assert.equal(
+        await page
+          .locator(".client-topbar")
+          .evaluate((node) => getComputedStyle(node).backdropFilter),
+        "blur(5px)",
+      );
+      assert.equal(
+        await page
+          .locator(".client-topbar")
+          .evaluate((node) => getComputedStyle(node).position),
+        "fixed",
+      );
+      checks++;
+      if (path === "dashboard")
+        await page.screenshot({
+          path: resolve(output, `dashboard-${viewport.width}.png`),
+          fullPage: true,
+        });
+      if (path === "news/1")
+        assert.equal(await page.evaluate(() => window.__xss), undefined);
+    }
+    await page.goto(origin + "/client/services/1/cloud?section=snapshot");
+    await page.getByRole("button", { name: "恢复", exact: true }).click();
+    await page.getByText("操作已提交", { exact: true }).waitFor();
+    assert.deepEqual(
+      state.requests.find((request) =>
+        request.path.endsWith("/cloud/actions/restoreSnap"),
+      )?.body,
+      { id: 71 },
+    );
+    checks++;
+    await page.getByRole("button", { name: "安全组", exact: true }).click();
+    await page.getByRole("button", { name: "查看规则", exact: true }).click();
+    await page
+      .getByRole("cell", { name: "192.0.2.0/24", exact: true })
+      .waitFor();
+    checks++;
+    await page.getByRole("button", { name: "启动与 ISO", exact: true }).click();
+    await page.getByRole("button", { name: "挂载 ISO", exact: true }).click();
+    await page.getByText("操作已提交", { exact: true }).waitFor();
+    assert.deepEqual(
+      state.requests.find((request) =>
+        request.path.endsWith("/cloud/actions/mountIso"),
+      )?.body,
+      { id: "91" },
+    );
+    checks++;
+    await page.getByRole("button", { name: "NAT 转发", exact: true }).click();
+    await page
+      .getByRole("textbox", { name: "名称", exact: true })
+      .fill("浏览器测试规则");
+    await page.getByRole("button", { name: "创建转发", exact: true }).click();
+    await page.getByText("操作已提交", { exact: true }).waitFor();
+    assert.deepEqual(
+      state.requests.find((request) =>
+        request.path.endsWith("/cloud/actions/addNatAcl"),
+      )?.body,
+      { name: "浏览器测试规则", ext_port: 0, int_port: 22, protocol: 1 },
+    );
+    checks++;
+    if (viewport.width < 900) {
+      await page.getByRole("button", { name: "打开导航菜单" }).click();
+      await page.waitForFunction(
+        () =>
+          Math.abs(
+            document.querySelector("#client-sidebar").getBoundingClientRect()
+              .left,
+          ) < 1,
+      );
+      assert.equal(
+        await page
+          .locator("#client-sidebar")
+          .evaluate((node) => Math.round(node.getBoundingClientRect().left)),
+        0,
+      );
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(100);
+      assert.equal(
+        await page
+          .locator("#client-sidebar")
+          .evaluate((node) => node.getBoundingClientRect().right <= 0),
+        true,
+      );
+      checks++;
+    }
+    assert.deepEqual(state.unhandled, []);
+    assert.deepEqual(errors, []);
+    console.log(
+      `Verified ${pages.length} pages and checkout at ${viewport.width}px`,
+    );
+    await context.close();
+  }
+  console.log(
+    `PASS ${checks} desktop/mobile checks; guest cart→login→checkout→isolated payment→balance; cloud restore/security/ISO/NAT actions; 47 module page states; no JS errors or page overflow.`,
+  );
+} finally {
+  await browser?.close();
+  server.kill("SIGTERM");
+}

@@ -70,3 +70,24 @@
 每个闭环同时验证 API 权限负对照、响应结构、Vue 请求参数与 UI 状态；后端只使用隔离测试库。新增 Feature 覆盖 bootstrap 客户隔离/脱敏、Bearer 鉴权、联系人权限、退出撤销；前端覆盖登录挑战、非法/过期购物车选择、报价竞态、重复提交与支付状态。桌面/移动浏览器检查毛玻璃布局、资源 404、控制台异常；真实供应商、短信/支付与 OAuth 仍需实际配置环境验收。
 
 旧路由与全量 PHPUnit 持续运行，不通过关停 CSRF、禁用权限、共享用户缓存或修改空字符串约定来适配 SPA。
+
+## 本轮实现的客户端接口约定
+
+`routes/client.php` 在独立的 `/v1/client` API 组复用原资源动作，新增客户端聚合与适配；原 `/v1` 和 `/openapi` 地址保留。新组采用 `ClientCheck` / `ClientUserCheck`，在可信身份附加后、执行 hook 和业务前检查联系人仍启用且属于该主账号。`SameOriginClientRequest` 拒绝跨来源请求；业务身份统一使用 Bearer，不接受登录 Cookie 或 GET/POST 的 uid。`/client/*` 仅提供构建产物静态壳，缺失 JS/CSS 不会回退为 HTML。
+
+| 新接口 | JSON / 行为约定 |
+| --- | --- |
+| `GET bootstrap` | `data.site/auth/user/currency/navigation/unread/features/locale`；显式公共配置白名单，客户摘要、权限与未读只按当前请求计算，不返回 API 密钥或密码 |
+| `GET dashboard` | `data.hosts/tickets/unpaid/balance/currency/unread`；无对应联系人权限的业务块为 null，避免摘要泄露 |
+| `GET invoices/messages` | `data.list/total/page/limit`；按可信 uid 收窄，分页最大 100；消息额外返回未读聚合 |
+| `GET profile/security` | 资料统一 `data` 包装，删除 `user.api_password`；安全配置只返回绑定状态、二次验证通道与能力，不返回凭据 |
+| `POST login/register/pwreset/code/second_verify/logout` | 保留嵌套登录方式与旧业务码；注册邮件进入原生 Job；找回改密撤销旧 Bearer；验证码只在发送成功时入缓存、按原缓存协议消费；退出只撤销当前 Token |
+| `GET/POST tickets`、`GET tickets/page`、`GET tickets/{id}`、`POST tickets/{id}/reply` | 新客户端 URL 的 id 统一为数据库内部 ID，tid 仅为显示工单号；详情 `data.ticket/replies/evaluate`；创建 `data.id/tid`，不返回访客凭据或上游 token |
+| `POST tickets/attachments` | multipart `file`，返回 `data.savename/name`；提交工单时 `attachment: [savename]` 必须持有当前客户的短期上传收据 |
+| `GET tickets/{id}/attachments/{filename}` | Bearer 文件流，校验当前客户工单及回复关联；不通过 URL 传 JWT |
+| `GET public/downloads/{id}/file` | 公开文件可游客访问；客户/产品文件校验登录、权限及激活产品；本地 realpath 限定根目录，远程文件只返回安全 HTTP(S) `data.redirect` |
+| `GET/POST oauth/*`、`oauth-bindings/*` | 现有 SDK 保留为边界。授权 state、HTTPOnly 浏览器 verifier、可信发起人绑定到短期服务器记录；原 callback 仅接管明确属于 SPA 的流程。回 SPA 只携带一次性 grant，JWT 由同源 POST exchange 返回。绑定只允许正常登录凭据的主账号，拒绝旧 Cookie 串号、联系人和 API 凭据；回调参数不能覆盖 SDK 配置密钥 |
+
+新工单写入先校验商品归属、部门自定义字段、附件收据与输入形状，再进入成熟 Home 工单创建/回复流程，保留通知、hook 与上游同步。新的 JSON 读接口批量读取关联数据，不沿用旧 OpenAPI 的 tid/id 混用。联系人编辑省略的字段保持原值，显式空权限数组可以撤销最后一项权限。
+
+OAuth 未关联身份需要先完成普通账号登录/注册，再显式确认关联；不会自动创建空邮箱、无密码账户。外部供应商、真实邮件/短信、支付网关和 OAuth 提供者的生产配置仍属于独立验收边界。接口回归使用隔离 SQLite、容器替身和临时文件；本轮没有向业务数据库或真实供应商提交写请求。具体回归覆盖见 `ClientSpaApiTest`、`ClientSpaTicketTest`、`ClientSpaOAuthTest`、`ClientSpaDownloadTest` 与 `ClientSpaResourceApiTest`。

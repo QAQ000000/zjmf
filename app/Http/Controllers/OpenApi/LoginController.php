@@ -301,14 +301,14 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$account = $client["id"];
 		}
 		if ($comparePasswordResult) {
-			$second_verify_action_home = explode(",", configuration("second_verify_action_home"));
+			$second_verify_action_home = explode(",", (string) (configuration("second_verify_action_home") ?? ""));
 			if (in_array("login", $second_verify_action_home)) {
 				$second_verify_login = 1;
 			} else {
 				$second_verify_login = 0;
 			}
 			$second_verify_home = configuration("second_verify_home");
-			$verification_success_1 = \think\facade\Cache::get("verification_success" . $client["phonenumber"]);
+			$verification_success_1 = \think\facade\Cache::get("verification_success" . $client["phone_code"] . $client["phonenumber"]);
 			$verification_success_2 = \think\facade\Cache::get("verification_success" . $client["email"]);
 			if (empty($param["phone_code"]) && $client["second_verify"] == 1 && !empty($second_verify_home) && !empty($second_verify_login)) {
 				if (empty($verification_success_1) && empty($verification_success_2)) {
@@ -754,7 +754,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 		if (!$sale_id) {
 			$sale_reg_setting = configuration("sale_reg_setting");
 			if ($sale_reg_setting == 0) {
-				return json(["status" => 200, "msg" => "设定成功"]);
+				return 0;
 			} elseif ($sale_reg_setting == 1) {
 				$sale_auto_setting = configuration("sale_auto_setting");
 				if ($sale_auto_setting == 1) {

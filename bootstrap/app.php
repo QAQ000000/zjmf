@@ -28,6 +28,12 @@ $app = Application::configure(basePath: dirname(__DIR__))
                 ->prefix(config('zjmf.admin_prefix', 'admin'))
                 ->group(base_path('routes/admin.php'));
 
+            // Unified static Vue client. API routing must precede legacy HTML catch-alls.
+            Route::middleware(['api', App\Http\Middleware\SameOriginClientRequest::class])
+                ->prefix('v1/client')->group(base_path('routes/client.php'));
+            Route::get('client/{path?}', App\Http\Controllers\Client\ApplicationController::class)
+                ->where('path', '.*');
+
             Route::middleware(['api', 'cross.domain'])
                 ->group(function () {
                     Route::post('zjmf_api_login', [App\Http\Controllers\Home\LoginController::class, 'zjmfApiLogin']);
@@ -50,6 +56,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->web(replace: [
             PreventRequestForgery::class => PreventBrowserRequestForgery::class,
         ]);
+        // The SPA OAuth handshake crosses the API and legacy web callback boundary.
+        // Its opaque verifier is independently bound to a short-lived server-side grant.
+        $middleware->encryptCookies(except: [\App\Services\Client\OAuthFlow::COOKIE]);
 
         // Preserve empty strings ("") like ThinkPHP 5.1 so NOT NULL columns don't receive NULL
         $middleware->remove(\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class);
