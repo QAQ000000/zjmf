@@ -7,6 +7,8 @@ use think\Request as LegacyRequest;
 
 final class BladeRenderer
 {
+    public const GENERATED_PREFIX = "\x1eQRUSER-BLADE\x1f";
+
     private const THEME = 'QRuser';
 
     public function tryRenderClientarea(string $tplName, array $data, array $config): ?string
@@ -27,6 +29,16 @@ final class BladeRenderer
             return null;
         }
 
+        return $this->renderBlade('clientarea.' . $tplName, $data, $theme, $config);
+    }
+
+    public function renderLegacy(string $tplName, array $data, array $config = []): string
+    {
+        return \think\View::init('Think', $config)->fetch($tplName, $data, $config);
+    }
+
+    public function renderBlade(string $viewName, array $data, string $theme = self::THEME, array $config = []): string
+    {
         $request = request();
         $data['Think'] = [
             'get' => $request->query(),
@@ -34,18 +46,78 @@ final class BladeRenderer
             'request' => (new LegacyRequest($request))->param(),
         ];
         $data['themeAssetRoot'] = '/themes/clientarea/' . $theme;
+        $data['themeAutoInclude'] = $config['autoinclude'] ?? (defined('VIEW_TEMPLATE_WEBSITE') && VIEW_TEMPLATE_WEBSITE);
+        $data['__includeAttrs'] = [];
 
         $previousThink = View::shared('Think');
+        $timezone = date_default_timezone_get();
         View::share('Think', $data['Think']);
         try {
-            return view('clientarea.' . $tplName, $data)->render();
+            $html = view($viewName, $data)->render();
         } finally {
             View::share('Think', $previousThink);
+            if (date_default_timezone_get() !== $timezone) {
+                date_default_timezone_set($timezone);
+            }
         }
+
+        // Generated views prefix their output so Blade retains legacy leading whitespace.
+        if (!str_starts_with($html, self::GENERATED_PREFIX)) {
+            return $html;
+        }
+        $html = str_replace(self::GENERATED_PREFIX, '', $html);
+        if (!$request->hasSession() || !preg_match('/<head(?:\s[^>]*)?>/i', $html, $head, PREG_OFFSET_CAPTURE)) {
+            return $html;
+        }
+
+        [$tag, $offset] = $head[0];
+        $csrf = '<meta name="csrf-token" content="'.e($request->session()->token()).'"><script src="/browser-csrf.js"></script>';
+
+        return substr_replace($html, $csrf, $offset + strlen($tag), 0);
     }
 
     public static function compileAsset(string $expression): string
     {
-        return '<?php echo e($themeAssetRoot . \'/\' . ltrim(' . $expression . ', \'/\')); ?>';
+        return '<?php echo e(\\App\\Services\\Theme\\BladeRenderer::assetUrl($themeAssetRoot, ' . $expression . ')); ?>';
+    }
+
+    public static function assetUrl(string $root, string $path, string $prefix = '/', ?string $sourceTheme = null): string
+    {
+        $root = $sourceTheme === null ? trim($root, '/') : 'themes/clientarea/' . $sourceTheme;
+
+        return $prefix . $root . '/' . ltrim($path, '/');
+    }
+
+    public static function text(mixed $value): string
+    {
+        return is_scalar($value) || $value instanceof \Stringable ? (string) $value : '';
+    }
+
+    public static function includeAttributes(array $attributes, array $scope): array
+    {
+        return array_map(static fn (string $value) => str_starts_with($value, '$')
+            ? data_get($scope, substr($value, 1), '')
+            : $value, $attributes);
+    }
+
+    public static function replaceIncludeAttributes(string $html, array $attributes): string
+    {
+        $replacements = [];
+        foreach ($attributes as $name => $value) {
+            $replacements['['.$name.']'] = \think\View::escapeText($value);
+        }
+
+        return strtr($html, $replacements);
+    }
+
+    public static function compiledLayout(string $viewName): string
+    {
+        $path = View::getFinder()->find($viewName);
+        $compiler = app('blade.compiler');
+        if ($compiler->isExpired($path)) {
+            $compiler->compile($path);
+        }
+
+        return $compiler->getCompiledPath($path);
     }
 }
