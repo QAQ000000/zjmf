@@ -310,7 +310,7 @@ class ViewBaseController extends CommonController
 		$_SESSION["view_tpl_data"] = $data;
 		$_SESSION["paramsData"] = [];
 		$tplName = !empty($tplName) ? $tplName : request()->action();
-		$template = $this instanceof ViewClientsController
+		$template = ($this instanceof ViewClientsController || $this instanceof ViewProductDivertController)
 			? app(BladeRenderer::class)->tryRenderClientarea($tplName, $data, $config)
 			: null;
 		if ($template === null) {

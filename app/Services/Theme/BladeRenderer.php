@@ -13,8 +13,9 @@ final class BladeRenderer
 
     public function tryRenderClientarea(string $tplName, array $data, array $config): ?string
     {
-        $autoInclude = $config['autoinclude'] ?? (defined('VIEW_TEMPLATE_WEBSITE') && VIEW_TEMPLATE_WEBSITE);
-        if ($tplName !== 'clientarea' || !$autoInclude || !empty($config['view_path'])
+        $tplName = ltrim($tplName, '/');
+        if (!preg_match('~\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\z~', $tplName) || !empty($config['view_path'])
+            || (defined('VIEW_TEMPLATE_SUFFIX') && VIEW_TEMPLATE_SUFFIX !== 'tpl')
             || ($data['Setting']['current_header'] ?? null) === 'web') {
             return null;
         }
@@ -29,7 +30,7 @@ final class BladeRenderer
             return null;
         }
 
-        return $this->renderBlade('clientarea.' . $tplName, $data, $theme, $config);
+        return $this->renderBlade('clientarea.' . str_replace('/', '.', $tplName), $data, $theme, $config);
     }
 
     public function renderLegacy(string $tplName, array $data, array $config = []): string
