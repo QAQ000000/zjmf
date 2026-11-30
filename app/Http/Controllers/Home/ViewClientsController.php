@@ -1624,8 +1624,7 @@ class ViewClientsController extends ViewBaseController
 		}
 		$theme = ThemeSelection::current("clientarea");
 		$pageTemplate = $nav_info["templatePage"] ?? "";
-		if (!is_file(public_path("themes/clientarea/" . $theme . "/" . $pageTemplate . ".tpl"))
-			&& !is_file(public_path("themes/clientarea/default/" . $pageTemplate . ".tpl"))) {
+		if (ThemeSelection::clientareaTemplateTheme($theme, $pageTemplate) === null) {
 			$nav_info["templatePage"] = "service";
 		}
 		$request->navRelid = explode(",", $nav_info["relid"] ?? "");

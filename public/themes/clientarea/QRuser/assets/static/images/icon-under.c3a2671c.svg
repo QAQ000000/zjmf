@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="16px" height="16px" viewBox="0 0 16 16" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>icon-under</title>
+    <g id="页面-1" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="画板">
+            <g id="icon-under">
+                <rect id="矩形" x="0" y="0" width="16" height="16"></rect>
+                <path d="M11.5355339,8.05025253 L12.2426407,8.75735931 L8,13 L3.75735931,8.75735931 L4.46446609,8.05025253 L7.99935931,11.5852525 L11.5355339,8.05025253 Z M11.5355339,2.78248558 L12.2426407,3.48959236 L8.70710678,7.02512627 L8,7.73223305 L3.75735931,3.48959236 L4.46446609,2.78248558 L7.99935931,6.31748558 L11.5355339,2.78248558 Z" id="形状结合" fill="#006EFF" fill-rule="nonzero"></path>
+            </g>
+        </g>
+    </g>
+</svg>

@@ -242,12 +242,15 @@ class ViewBaseController extends CommonController
 		$theme_name = VIEW_TEMPLATE_DIRECTORY === "clientarea"
 			? ThemeSelection::current("clientarea")
 			: ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
-		$custom_lang = get_custom_lang("clientarea", $theme_name, "all");
-		$lang = array_merge($lang, $custom_lang);
-		if (!empty($custom_lang)) {
-			$custom_language = customload_lang($custom_lang);
-			if (file_exists(CMF_ROOT . "public/themes/clientarea/" . $theme_name . "/language/" . $custom_language . ".php")) {
-				include CMF_ROOT . "public/themes/clientarea/" . $theme_name . "/language/" . $custom_language . ".php";
+		foreach (array_reverse(ThemeSelection::clientareaThemes($theme_name)) as $languageTheme) {
+			$custom_lang = get_custom_lang("clientarea", $languageTheme, "all");
+			$lang = array_merge($lang, $custom_lang);
+			if (!empty($custom_lang)) {
+				$custom_language = customload_lang($custom_lang);
+				$customLangFile = public_path("themes/clientarea/" . $languageTheme . "/language/" . $custom_language . ".php");
+				if (is_file($customLangFile)) {
+					include $customLangFile;
+				}
 			}
 		}
 		$data["Lang"] = $_LANG;

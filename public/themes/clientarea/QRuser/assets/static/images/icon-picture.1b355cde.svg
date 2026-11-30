@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="16px" height="17px" viewBox="0 0 16 17" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>icon/2/table/copy/normal</title>
+    <g id="页面-1" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="接入人工客服-图片发送" transform="translate(-618.000000, -727.000000)">
+            <g id="编组-28" transform="translate(560.000000, 711.000000)">
+                <g id="icon/1/pic" transform="translate(58.000000, 16.500000)">
+                    <g id="编组-12">
+                        <g id="icon/2/table/copy/normal">
+                            <g id="编组-8">
+                                <rect id="矩形备份" x="0" y="0" width="16" height="16"></rect>
+                                <polygon id="矩形" fill="#AAADB3" transform="translate(8.000000, 8.000000) rotate(-270.000000) translate(-8.000000, -8.000000) " points="1 0 15 0 15 16 1 16"></polygon>
+                            </g>
+                            <path d="M2,11.997927 L4.94407159,7.6917226 L6.916,10.576 L9.99105145,5.89724087 L14,11.997927 L2,11.997927 Z M4.83191648,4 C5.45133204,4 5.95346756,4.50213552 5.95346756,5.12155108 C5.95346756,5.74096664 5.45133204,6.24310216 4.83191648,6.24310216 C4.21250092,6.24310216 3.7103654,5.74096664 3.7103654,5.12155108 C3.7103654,4.50213552 4.21250092,4 4.83191648,4 Z" id="形状结合" fill="#FFFFFF"></path>
+                        </g>
+                    </g>
+                </g>
+            </g>
+        </g>
+    </g>
+</svg>

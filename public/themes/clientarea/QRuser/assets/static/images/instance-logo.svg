@@ -1,0 +1,43 @@
+<svg width="65" height="65" viewBox="0 0 65 65" fill="none" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32.082" cy="32.0322" r="32" fill="#262F3E"/>
+<path d="M31.5017 30.1605L49.2164 40.4894L31.0813 51.2105L13.0023 40.4894L31.5017 30.1605Z" fill="#C1CCDD"/>
+<path d="M31.5017 30.1605L49.2164 40.4894L31.0813 51.2105L13.0023 40.4894L31.5017 30.1605Z" fill="url(#paint0_linear)" fill-opacity="0.6"/>
+<path d="M38.8604 34.3652L49.2173 40.4898L43.9057 43.6149L31.0822 43.4045L38.8604 34.3652Z" fill="#9BADC9"/>
+<path d="M38.8604 34.3652L49.2173 40.4898L43.9057 43.6149L31.0822 43.4045L38.8604 34.3652Z" fill="url(#paint1_linear)" fill-opacity="0.6"/>
+<path d="M31.1424 29.8807L49.2215 40.4891L49.2216 32.6918L31.1424 22.363L31.1424 29.8807Z" fill="white"/>
+<path d="M31.0813 22.3828L49.2164 32.6837L31.0813 43.4049L13.0023 32.6838L31.0813 22.3828Z" fill="#C1CCDD"/>
+<path d="M31.0813 22.3828L49.2164 32.6837L31.0813 43.4049L13.0023 32.6838L31.0813 22.3828Z" fill="url(#paint2_linear)" fill-opacity="0.6"/>
+<path d="M13.0027 32.6835L31.0818 43.4048L31.0817 35.6545L13.0027 24.9334L13.0027 32.6835Z" fill="white"/>
+<path d="M31.0813 14.6323L49.2164 24.9332L31.0813 35.6544L13.0023 24.9333L31.0813 14.6323Z" fill="white"/>
+<path d="M31.0813 14.6323L49.2164 24.9332L31.0813 35.6544L13.0023 24.9333L31.0813 14.6323Z" fill="url(#paint3_linear)" fill-opacity="0.6"/>
+<g filter="url(#filter0_d)">
+<path d="M23.6544 36.5378L29.3456 39.9128L29.3456 37.473L23.6544 34.0981L23.6544 36.5378Z" fill="#559EFF"/>
+</g>
+<defs>
+<filter id="filter0_d" x="16.6543" y="27.0981" width="19.6913" height="19.8148" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset/>
+<feGaussianBlur stdDeviation="3.5"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0.431373 0 0 0 0 1 0 0 0 0.44 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow" result="shape"/>
+</filter>
+<linearGradient id="paint0_linear" x1="36.9885" y1="28.768" x2="21.9514" y2="60.4532" gradientUnits="userSpaceOnUse">
+<stop stop-color="#49658F"/>
+<stop offset="1" stop-color="#C1CCDD" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="paint1_linear" x1="34.3045" y1="44.3423" x2="52.4302" y2="35.8049" gradientUnits="userSpaceOnUse">
+<stop stop-color="#5A76A5"/>
+<stop offset="1" stop-color="#C1CCDD" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="paint2_linear" x1="31.6181" y1="40.0461" x2="40.2107" y2="30.3794" gradientUnits="userSpaceOnUse">
+<stop stop-color="#9BADC9"/>
+<stop offset="1" stop-color="#C1CCDD" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="paint3_linear" x1="26.7848" y1="34.6755" x2="31.0811" y2="20.7126" gradientUnits="userSpaceOnUse">
+<stop stop-color="#C1CCDD"/>
+<stop offset="1" stop-color="#C1CCDD" stop-opacity="0"/>
+</linearGradient>
+</defs>
+</svg>

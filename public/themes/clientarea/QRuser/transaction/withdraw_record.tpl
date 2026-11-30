@@ -1,0 +1,64 @@
+<table class="table tablelist">
+  <colgroup>
+<col>
+<col>
+<col>
+<col>
+<col>
+  </colgroup>
+  <thead class="bg-light">
+<tr>
+  <th class="pointer" prop="id">
+<span>ID</span>
+<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+  <i class="bx bx-caret-up"></i>
+  <i class="bx bx-caret-down"></i>
+</span>
+  </th>
+  <th class="pointer" prop="num">
+<span>{$Lang.amount_money}</span>
+<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+  <i class="bx bx-caret-up"></i>
+  <i class="bx bx-caret-down"></i>
+</span>
+  </th>
+  <th>
+<span>{$Lang.describe}</span>
+  </th>
+  <th>
+<span>{$Lang.source}</span>
+  </th>
+  <th class="pointer" prop="create_time">
+<span>{$Lang.withdrawal_time}</span>
+<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+  <i class="bx bx-caret-up"></i>
+  <i class="bx bx-caret-down"></i>
+</span>
+  </th>
+</tr>
+  </thead>
+  <tbody>
+{if $Transaction}
+{foreach $Transaction as $list}
+<tr>
+  <td>{$list.id}</td>
+  <td>{$list.num}</td>
+  <td>{$list.des}</td>
+  <td>{$list.reason}</td>
+  <td>{$list.create_time|date="Y-m-d H:i"}</td>
+</tr>
+{/foreach}
+{else}
+<tr>
+  <td colspan="8">
+<div class="no-data">
+<div class="empty">
+<img src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODAiIGhlaWdodD0iODAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGcgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj48Y2lyY2xlIGN4PSI0MCIgY3k9IjQwIiByPSI0MCIgZmlsbD0iI0VCRUZGNSIvPjxwYXRoIGZpbGw9IiNGRkYiIGQ9Ik0yMiA1N1Y0M2gxMnYxNHoiLz48cGF0aCBmaWxsPSIjQzFDQ0REIiBkPSJNMzQgNTdWMzNoMTJ2MjR6Ii8+PHBhdGggc3Ryb2tlPSIjQzFDQ0REIiBzdHJva2Utd2lkdGg9IjIiIGQ9Ik0xOCAzOC43NDdsMTItMTJoN0w0My43NDcgMjAiLz48cGF0aCBmaWxsPSIjRkZGIiBkPSJNNDYgNTdWMjFoMTJ2MzZ6Ii8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDggNDQpIj48Y2lyY2xlIGZpbGw9IiNGRkYiIGN4PSIxMCIgY3k9IjEwIiByPSI3Ii8+PHBhdGggZD0iTTEwIDJhOCA4IDAgMTEwIDE2IDggOCAwIDAxMC0xNnptMSAxMEg5djJoMnYtMnptMC02SDl2NWgyVjZ6IiBmaWxsPSIjMDA2RUZGIi8+PC9nPjwvZz48L3N2Zz4=">
+<b><p style="text-align:center;"><br>{$Lang.nothing}</p></b>
+</div>
+</div>
+  </td>
+</tr>
+{/if}
+  </tbody>
+</table>

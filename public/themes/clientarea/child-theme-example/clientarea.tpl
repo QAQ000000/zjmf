@@ -1,4 +1,4 @@
-<script src="/themes/clientarea/default/assets/libs/echarts/echarts.min.js?v={$Ver}"></script>
+<script src="/themes/clientarea/QRuser/assets/legacy-default/libs/echarts/echarts.min.js?v={$Ver}"></script>
 <script>
   $(function () {
     var credit = '{$ClientArea.index.client.credit}' // 余额

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="16px" height="16px" viewBox="0 0 16 16" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>形状结合</title>
+    <g id="页面-1" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <path d="M0,8 C0,3.581722 3.581722,9.09494702e-13 8,9.09494702e-13 C12.418278,9.09494702e-13 16,3.581722 16,8 C16,12.418278 12.418278,16 8,16 L0,16 L1.74154819,12.9836385 C0.651504121,11.6165687 0,9.88436784 0,8 Z" id="形状结合" fill="#333333" fill-rule="nonzero"></path>
+    </g>
+</svg>

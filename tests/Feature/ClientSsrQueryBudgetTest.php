@@ -173,12 +173,51 @@ final class ClientSsrQueryBudgetTest extends TestCase
         );
     }
 
+    public function test_example_child_theme_uses_its_dashboard_and_inherits_qruser_pages(): void
+    {
+        DB::table('configuration')->insert(['setting' => 'clientarea_default_themes', 'value' => 'child-theme-example']);
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+        $headers = ['Authorization' => 'Bearer '.$jwt];
+
+        $this->get('/clientarea?limit=20&orderby=nextduedate', $headers)->assertOk()
+            ->assertSee('/themes/clientarea/QRuser/assets/css/bootstrap.min.css', false)
+            ->assertSee('/themes/clientarea/child-theme-example/custom.css', false)
+            ->assertSee('id="balanceCharts"', false)
+            ->assertSee('/themes/clientarea/QRuser/assets/legacy-default/libs/echarts/echarts.min.js', false)
+            ->assertDontSee('/themes/clientarea/default/', false);
+
+        $lang = $_SESSION['view_tpl_data']['Lang'];
+        $this->assertStringContainsString('child-theme-example', $lang['demo']);
+        $this->assertSame('没有查询到符合条件的记录', $lang['nothing_contentts']);
+
+        $this->get('/security', $headers)->assertOk()
+            ->assertSee('/themes/clientarea/QRuser/assets/css/bootstrap.min.css', false)
+            ->assertSee('Fixture Client');
+        $this->assertSame('QRuser', $_SESSION['view_tpl_data']['Setting']['templates']);
+    }
+
+    public function test_guest_login_renders_the_shipped_qruser_theme_from_the_default_setting(): void
+    {
+        DB::table('configuration')->insert([
+            ['setting' => 'clientarea_default_themes', 'value' => 'default'],
+            ['setting' => 'clients_profoptional', 'value' => ''],
+            ['setting' => 'allow_login_email', 'value' => '1'],
+        ]);
+
+        $this->get('/login')->assertOk()
+            ->assertSee('id="emailPwdInp"', false)
+            ->assertSee('<meta name="csrf-token"', false)
+            ->assertSee('/themes/clientarea/QRuser/assets/js/public.js', false)
+            ->assertDontSee('/themes/clientarea/default/', false);
+    }
+
     public static function missingThemes(): iterable
     {
         yield 'stored default with debugging off' => ['default', 'default', false];
         yield 'stored empty with debugging on' => ['', '', true];
         yield 'removed cart theme with debugging off' => ['area', 'default', false];
         yield 'product configuration from a legacy cart link' => ['default', 'default', false, 'configureproduct'];
+        yield 'configured child theme inherits the QRuser layout' => ['area', 'child-theme-example', false];
     }
 
     #[DataProvider('missingThemes')]
@@ -202,6 +241,11 @@ final class ClientSsrQueryBudgetTest extends TestCase
             TPL);
         File::put($clientarea.'/includes/scripts.tpl', '<script src="/themes/clientarea/default/assets/js/public.js"></script>');
         File::put($clientarea.'/footer.tpl', '<script src="/themes/clientarea/QRuser/assets/js/app.js"></script></body></html>');
+        if ($clientTheme === 'child-theme-example') {
+            $child = 'themes/clientarea/'.$clientTheme;
+            File::ensureDirectoryExists($public.'/'.$child);
+            File::copy(public_path($child.'/theme.config'), $public.'/'.$child.'/theme.config');
+        }
         $this->app->usePublicPath($public);
         DB::table('configuration')->insert(['setting' => 'clientarea_default_themes', 'value' => $clientTheme]);
         DB::table('configuration')->where('setting', 'order_page_style')->update(['value' => $cartTheme]);

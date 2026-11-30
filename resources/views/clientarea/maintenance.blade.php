@@ -50,7 +50,7 @@ line-height: 24px;
 
 <body>
 <div class="maintain-box">
-<img src="/assets/static/images/maintain.png" alt="维护中...">
+<img src="/static/images/maintain.png" alt="维护中...">
 <div class="maintain-text">
 <p class="maintain-text-title">{{ \App\Services\Theme\BladeRenderer::text(($msg ?? null)) }}</p>
 </div>

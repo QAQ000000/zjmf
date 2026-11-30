@@ -34,4 +34,28 @@ final class ThemeSelection
         return is_string($theme) && preg_match('/\A[A-Za-z0-9_-]+\z/', $theme)
             && is_dir(public_path("themes/{$area}/{$theme}"));
     }
+
+    public static function clientareaThemes(string $theme): array
+    {
+        $themes = [];
+        while (self::exists('clientarea', $theme) && !in_array($theme, $themes, true)) {
+            $themes[] = $theme;
+            $config = view_tpl_yaml(public_path("themes/clientarea/{$theme}"));
+            $theme = $config['config-parent-theme'] ?? null;
+        }
+
+        return $themes;
+    }
+
+    public static function clientareaTemplateTheme(string $theme, string $template): ?string
+    {
+        foreach ([...self::clientareaThemes($theme), 'default'] as $candidate) {
+            $path = public_path("themes/clientarea/{$candidate}/{$template}");
+            if (is_file($path.'.tpl') || is_file($path.'.html')) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
 }

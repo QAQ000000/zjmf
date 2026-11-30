@@ -223,6 +223,39 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
         $this->assertSame(17, session('user.id'));
     }
 
+    public function test_example_child_uses_qruser_encryption_when_it_inherits_the_login_template(): void
+    {
+        DB::table('configuration')->where('setting', 'clientarea_default_themes')->update(['value' => 'child-theme-example']);
+        $password = 'Synthetic-inherited-login-password';
+        $this->seedClient($password);
+        $captcha = $this->prepareLogin('email', $password);
+
+        $this->postJson('/login_pass_email', $this->input('email', $this->browserCiphertext($password), $captcha))
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('msg', '登录成功');
+        $this->assertSame(17, session('user.id'));
+    }
+
+    public function test_child_owned_login_template_keeps_its_own_encryption_opt_in(): void
+    {
+        $public = sys_get_temp_dir().'/zjmf-child-login-'.bin2hex(random_bytes(8));
+        $themes = $public.'/themes/clientarea';
+        File::ensureDirectoryExists($themes.'/child-theme-example');
+        File::ensureDirectoryExists($themes.'/QRuser');
+        File::put($themes.'/QRuser/login.tpl', '<form></form>');
+        File::put($themes.'/child-theme-example/theme.config', "config-parent-theme:\"QRuser\"\r\n");
+        File::put($themes.'/child-theme-example/login.html', '<form></form>');
+        $this->app->usePublicPath($public);
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($public));
+        DB::table('configuration')->where('setting', 'clientarea_default_themes')->update(['value' => 'child-theme-example']);
+        $password = 'Synthetic-child-login-password';
+        $this->seedClient($password);
+        $captcha = $this->prepareLogin('email', $password);
+
+        $this->postJson('/login_pass_email', $this->input('email', $password, $captcha))
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('msg', '登录成功');
+        $this->assertSame(17, session('user.id'));
+    }
+
     public static function loginTypes(): array
     {
         return [['email'], ['phone']];

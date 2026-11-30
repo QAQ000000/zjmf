@@ -256,9 +256,6 @@ final class QruserBladeParityTest extends TestCase
     {
         $externalSource = getenv('ZJMF_QRUSER_TEMPLATE_DIR');
         $source = $externalSource ?: public_path('themes/clientarea/QRuser');
-        if (!$externalSource && !is_file($source.'/header.tpl')) {
-            $this->markTestSkipped('Install the QRuser theme or set ZJMF_QRUSER_TEMPLATE_DIR for its byte comparison.');
-        }
         $this->assertFileExists($source.'/header.tpl');
         define('VIEW_TEMPLATE_DEFAULT', 'QRuser');
 

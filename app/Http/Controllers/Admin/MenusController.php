@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Services\Logic\Menu;
+use App\Services\Theme\ThemeSelection;
 
 class MenusController extends AdminBaseController
 {
@@ -233,8 +234,11 @@ class MenusController extends AdminBaseController
 		$ids = is_array($pIds) ? $pIds : explode(",", $pIds);
 		$info = \App\Support\ThinkDbBridge::name("products")->where("id", $ids[0])->find();
 		$tpl_name = config("product_type_tpl")[$info["type"]];
-		if (file_exists(CMF_ROOT . "public/themes/clientarea/" . configuration("clientarea_default_themes") . "/" . $tpl_name . ".tpl")) {
-			return $tpl_name;
+		$theme = ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
+		foreach (ThemeSelection::clientareaThemes($theme) as $name) {
+			if (is_file(public_path("themes/clientarea/" . $name . "/" . $tpl_name . ".tpl"))) {
+				return $tpl_name;
+			}
 		}
 		return self::SERVICE_NAME;
 	}
@@ -392,28 +396,19 @@ class MenusController extends AdminBaseController
 	}
 	protected function getTplList()
 	{
-		$path = CMF_ROOT . "public/themes/clientarea/" . configuration("clientarea_default_themes");
-		if (!is_dir($path)) {
+		$theme = ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
+		$themes = ThemeSelection::clientareaThemes($theme);
+		if ($themes === []) {
 			return [];
 		}
 		$arr = [self::SERVICE_NAME => self::SERVICE_NAME . ".tpl"];
-		$handler = opendir($path);
-		while (($filename = readdir($handler)) !== false) {
-			if ($filename != "." && $filename != "..") {
-				if (is_dir($path . "/" . $filename)) {
-				} else {
-					$str = "service_";
-					$end = ".tpl";
-					$search = "/^{$str}.*?{$end}\$/";
-					if (!preg_match($search, $filename)) {
-					} else {
-						$key = explode(".", $filename);
-						$arr[$key[0]] = $filename;
-					}
+		foreach ($themes as $name) {
+			foreach (glob(public_path("themes/clientarea/" . $name . "/service_*.tpl")) ?: [] as $path) {
+				if (is_file($path)) {
+					$arr[pathinfo($path, PATHINFO_FILENAME)] ??= basename($path);
 				}
 			}
 		}
-		closedir($handler);
 		return $arr;
 	}
 	protected function getWebTplList()

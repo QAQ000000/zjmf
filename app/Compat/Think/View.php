@@ -78,7 +78,11 @@ class View
             $html = $bodyPath === null
                 ? $view->renderThinkTemplate($tplFile, $merged, autoInclude: $autoInclude)
                 : $view->renderTemplate($tplFile, $merged, 0, [], $autoInclude, $bodyPath);
-            if ($layout === public_path(QruserAssets::ROOT) || str_starts_with($tplFile, public_path(QruserAssets::ROOT).'/')) {
+            $clientareaRoot = public_path('themes/clientarea').'/';
+            $bodyThemes = str_starts_with($tplFile, $clientareaRoot)
+                ? ThemeSelection::clientareaThemes(explode('/', substr($tplFile, strlen($clientareaRoot)), 2)[0])
+                : [];
+            if ($layout === public_path(QruserAssets::ROOT) || in_array('QRuser', $bodyThemes, true)) {
                 $html = QruserAssets::relocateDefaultUrls($html);
             }
             if (!$request->hasSession() || !preg_match('/<head(?:\s[^>]*)?>/i', $html, $head, PREG_OFFSET_CAPTURE)) {
@@ -119,15 +123,19 @@ class View
             $theme = VIEW_TEMPLATE_DEFAULT;
         }
 
-        $dirs = [];
+        $areas = ['clientarea', 'cart', 'web'];
         if (defined('VIEW_TEMPLATE_DIRECTORY')) {
-            $resolvedTheme = ThemeSelection::resolve(VIEW_TEMPLATE_DIRECTORY, $theme);
-            $dirs[] = public_path('themes/' . VIEW_TEMPLATE_DIRECTORY . '/' . $resolvedTheme);
-            $dirs[] = public_path('themes/' . VIEW_TEMPLATE_DIRECTORY . '/default');
+            array_unshift($areas, VIEW_TEMPLATE_DIRECTORY);
         }
-        foreach (['clientarea', 'cart', 'web'] as $area) {
-            $areaTheme = defined('VIEW_TEMPLATE_DIRECTORY') ? $theme : ThemeSelection::resolve($area, $theme);
-            $dirs[] = public_path("themes/{$area}/{$areaTheme}");
+        $dirs = [];
+        foreach (array_unique($areas) as $area) {
+            $areaTheme = !defined('VIEW_TEMPLATE_DIRECTORY') || $area === VIEW_TEMPLATE_DIRECTORY
+                ? ThemeSelection::resolve($area, $theme)
+                : $theme;
+            $themes = $area === 'clientarea' ? ThemeSelection::clientareaThemes($areaTheme) : [$areaTheme];
+            foreach ($themes as $candidate) {
+                $dirs[] = public_path("themes/{$area}/{$candidate}");
+            }
             $dirs[] = public_path("themes/{$area}/default");
         }
         if (!empty($this->config['view_path'])) {
@@ -163,14 +171,13 @@ class View
         }
 
         // The cart template name stays scoped to the cart while the installed clientarea owns its shell and includes.
-        $configuredTheme = configuration('clientarea_default_themes');
+        $configuredTheme = ThemeSelection::resolve('clientarea', configuration('clientarea_default_themes'));
+        $themes = ThemeSelection::clientareaThemes($configuredTheme);
         $suffix = defined('VIEW_TEMPLATE_SUFFIX') ? VIEW_TEMPLATE_SUFFIX : 'tpl';
-        foreach ([$configuredTheme, 'QRuser'] as $theme) {
-            if (is_string($theme) && preg_match('/\A[A-Za-z0-9_-]+\z/', $theme)) {
-                $path = public_path('themes/clientarea/'.$theme);
-                if (is_file($path.'/header.'.$suffix) && is_file($path.'/footer.'.$suffix)) {
-                    return $path;
-                }
+        foreach (array_unique([...$themes, 'QRuser']) as $theme) {
+            $path = public_path('themes/clientarea/'.$theme);
+            if (is_file($path.'/header.'.$suffix) && is_file($path.'/footer.'.$suffix)) {
+                return $path;
             }
         }
 

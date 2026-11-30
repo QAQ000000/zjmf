@@ -5451,7 +5451,7 @@ function shd_certification_url($url, $vars = [], $home = false)
 }
 function pay($invoiceid)
 {
-	$paymodal = file_get_contents(WEB_ROOT . "themes/clientarea/default/includes/paymodal.tpl");
+	$paymodal = file_get_contents(public_path(\App\Services\Theme\QruserAssets::ROOT . "/includes/paymodal.tpl"));
 	return $paymodal . "<a href=\"javascript: payamount({$invoiceid});\" class=\"text-primary mr-2\" id=\"{$invoiceid}\"><i class=\"fas fa-check-circle\"></i>支付</a>";
 }
 function updatePersonalCertifiStatus($data)
@@ -6370,7 +6370,8 @@ function password_decrypt($password)
     $allow = explode(",", configuration("allow_new_login_template") ?? "");
     $use = \App\Services\Theme\ThemeSelection::resolve('clientarea', configuration("clientarea_default_themes"));
     $allow = array_merge($default, $allow);
-    if (!in_array($use, $allow)) {
+    if (!in_array($use, $allow, true)
+        && !in_array(\App\Services\Theme\ThemeSelection::clientareaTemplateTheme($use, 'login'), $allow, true)) {
         return $password;
     }
     $key = config("zjmf.aes.key");

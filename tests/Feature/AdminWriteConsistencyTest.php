@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ConfigGeneralController;
+use App\Http\Controllers\Admin\MenusController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\UserManageController;
 use App\Services\Logic\AdminClientService;
@@ -32,7 +33,7 @@ class AdminWriteConsistencyTest extends TestCase
         $this->withSession(['ADMIN_ID' => 1]);
         $this->createCommonTables();
 
-        foreach ([UserManageController::class, ProductController::class, ConfigGeneralController::class] as $class) {
+        foreach ([UserManageController::class, ProductController::class, ConfigGeneralController::class, MenusController::class] as $class) {
             $controller = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
             (new \ReflectionProperty(\think\Controller::class, 'request'))->setValue($controller, new \think\Request());
             $services = match ($class) {
@@ -102,6 +103,40 @@ class AdminWriteConsistencyTest extends TestCase
         $created = collect($this->events)->firstWhere('0', 'client_add');
         $this->assertSame($client->id, $created[1]['userid']);
         $this->assertSame(0, $created[2]);
+    }
+
+    public function test_admin_theme_settings_and_menu_discovery_use_the_shipped_themes(): void
+    {
+        DB::table('configuration')->insert([
+            ['setting' => 'clientarea_default_themes', 'value' => 'default'],
+            ['setting' => 'order_page_style', 'value' => 'province'],
+        ]);
+        Schema::create('products', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedInteger('gid');
+            $table->string('name');
+            $table->string('type');
+        });
+        Schema::create('menus', function (Blueprint $table): void {
+            $table->id();
+            $table->text('nav_list');
+        });
+        DB::table('products')->insert(['id' => 31, 'gid' => 1, 'name' => 'Fixture product', 'type' => 'fixture']);
+        config(['product_type_tpl' => ['fixture' => 'service_cloud']]);
+
+        $this->getJson('/admin/config_general/general')->assertOk()
+            ->assertJsonPath('data.config_value.clientarea_default_themes', 'QRuser');
+        $this->getJson('/admin/config_general/buy_product_page')->assertOk()
+            ->assertJsonPath('data.order_page_style', 'qrccart');
+        $this->assertDatabaseHas('configuration', ['setting' => 'clientarea_default_themes', 'value' => 'default']);
+
+        foreach (['default', 'child-theme-example'] as $theme) {
+            DB::table('configuration')->where('setting', 'clientarea_default_themes')->update(['value' => $theme]);
+            $this->postJson('/admin/menus/getDefaultSenior', ['pIds' => '31'])->assertOk()
+                ->assertJsonPath('data.templatePage', 'service_cloud');
+            $this->postJson('/admin/menus/getProductList', ['m_id' => 1, 'ids' => [31]])->assertOk()
+                ->assertJsonPath('data.tplList.service_cloud', 'service_cloud.tpl');
+        }
     }
 
     public function test_client_profile_rolls_back_on_custom_failure_and_keeps_existing_password(): void

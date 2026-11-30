@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Theme\ThemeSelection;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -399,6 +400,7 @@ class ConfigGeneralController extends AdminBaseController
 				$config_value[$val["setting"]] = $val["value"];
 			}
 		}
+		$config_value["clientarea_default_themes"] = ThemeSelection::resolve("clientarea", $config_value["clientarea_default_themes"]);
 		$returndata["config_value"] = $config_value;
 		$returndata["themes_templates"] = get_files(CMF_ROOT . "public/themes/web");
 		foreach ($returndata["themes_templates"] as $key => $value) {
@@ -2464,7 +2466,7 @@ class ConfigGeneralController extends AdminBaseController
 		$data = [];
 		$data["buy_product_must_bind_phone"] = configuration("buy_product_must_bind_phone") ?? 0;
 		$data["certifi_isrealname"] = configuration("certifi_isrealname") ?? 0;
-		$data["order_page_style"] = configuration("order_page_style") ?: "default";
+		$data["order_page_style"] = ThemeSelection::resolve("cart", configuration("order_page_style"));
 		$data["cart_themes"] = get_files(WEB_ROOT . "themes/cart");
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}

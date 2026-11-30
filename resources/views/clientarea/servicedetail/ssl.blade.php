@@ -477,7 +477,7 @@ color: #FCA426
   <div class="sslStatusOnediv">
 <div>
 <div>
-<img src="/assets/static/images/{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['domainstatus'] ?? null) ?? null)) }}.png" alt="">
+<img src="/static/images/{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['domainstatus'] ?? null) ?? null)) }}.png" alt="">
 </div>
 </div>
 <div class="sslStatusOne_status">
