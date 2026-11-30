@@ -113,7 +113,7 @@ class LegacyAttachmentDownloadCompatibilityTest extends TestCase
         (new \ReflectionProperty(UserManageController::class, 'saveImage'))
             ->setValue($controller, $this->directory.'/');
 
-        $response = $controller->certifiDownload();
+        $response = $controller->certifiDownload($this->app['request']);
 
         $this->assertInstanceOf(BinaryFileResponse::class, $response);
         $this->assertSame($this->directory.'/'.$storedName, $response->getFile()->getPathname());

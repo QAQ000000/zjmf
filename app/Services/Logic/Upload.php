@@ -213,7 +213,8 @@ class Upload
 			return false;
 		}
 		foreach ($files as $file) {
-			$data = ["file" => $file];
+			$uploadedFile = $file instanceof ThinkUploadedFile ? $file->getUploadedFile() : $file;
+			$data = ["file" => $uploadedFile];
 			$validate = new \app\common\validate\UploadValidate();
 			if (!$validate->scene("file")->check($data)) {
 				$re["status"] = 400;
@@ -231,6 +232,7 @@ class Upload
 				}
 				return $re;
 			}
+			$file = $file instanceof ThinkUploadedFile ? $file : new ThinkUploadedFile($uploadedFile);
 			if ($origin) {
 				$originalName = $file->getInfo("name");
 				$info = $file->rule("uniqid")->move($this->fileSave, md5(uniqid()) . time() . $split . $originalName);

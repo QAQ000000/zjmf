@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\UserManageController;
+use App\Services\Logic\AdminClientService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -30,6 +31,7 @@ class ClientStatusDisplayTest extends TestCase
         // Preserve the real actions while omitting constructor hooks unrelated to status display.
         $controller = (new \ReflectionClass(UserManageController::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(\think\Controller::class, 'request'))->setValue($controller, new ThinkRequest());
+        (new \ReflectionProperty(UserManageController::class, 'clients'))->setValue($controller, $this->app->make(AdminClientService::class));
         $this->app->instance(UserManageController::class, $controller);
         $this->withoutExceptionHandling();
     }

@@ -5,6 +5,10 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\ConfigGeneralController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\UserManageController;
+use App\Services\Logic\AdminClientService;
+use App\Services\Logic\AdminProductCatalog;
+use App\Services\Logic\AdminProductEditor;
+use App\Services\Logic\AdminProductWriter;
 use App\Services\Logic\Product;
 use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
@@ -31,6 +35,18 @@ class AdminWriteConsistencyTest extends TestCase
         foreach ([UserManageController::class, ProductController::class, ConfigGeneralController::class] as $class) {
             $controller = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
             (new \ReflectionProperty(\think\Controller::class, 'request'))->setValue($controller, new \think\Request());
+            $services = match ($class) {
+                UserManageController::class => ['clients' => AdminClientService::class],
+                ProductController::class => [
+                    'catalog' => AdminProductCatalog::class,
+                    'editor' => AdminProductEditor::class,
+                    'writer' => AdminProductWriter::class,
+                ],
+                default => [],
+            };
+            foreach ($services as $property => $service) {
+                (new \ReflectionProperty($class, $property))->setValue($controller, $this->app->make($service));
+            }
             (new \ReflectionProperty($class, 'lang'))->setValue($controller, [
                 'UserManage_user_createClientPost_success' => 'Created %s %d',
                 'UserManage_user_profilePost_success' => 'Updated %d %s',

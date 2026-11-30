@@ -35,7 +35,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["modalTitle"] = $result["btnText"];
 		$result["page"] = $param["page"] ? $param["page"] : 1;
 		$UserManage = controller("UserManage");
-		$res = $UserManage->clientList();
+		$res = $UserManage->clientList(request());
 		$result["search"] = $res["search"];
 		$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["total"]);
 		foreach ($res["list"] as &$item) {
@@ -57,7 +57,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["page"] = $param["page"] ? $param["page"] : 1;
 		$result["search"] = config("client_certifi_status");
 		$UserManage = controller("UserManage");
-		$res = $UserManage->cerifyLogList();
+		$res = $UserManage->cerifyLogList(request());
 		$result["pageSize"] = $this->ajaxPages($res["data"]["list"], 10, $result["page"], $res["data"]["total"]);
 		foreach ($res["data"]["list"] as &$item) {
 			$item["create_time"] = date("Y-m-d H:i:s", $item["create_time"]);
@@ -80,7 +80,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$saleList = $common->saleList();
 		$result["saleList"] = $saleList["data"];
 		$UserManage = controller("UserManage");
-		$res = $UserManage->clientListRe();
+		$res = $UserManage->clientListRe(request());
 		$result["pageSize"] = $this->ajaxPages($res["list"], 10, $result["page"], $res["total"]);
 		foreach ($res["list"] as &$item) {
 			$item["create_time"] = date("Y-m-d H:i:s", $item["create_time"]);
@@ -103,7 +103,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["modalTitle"] = $result["btnText"];
 		$result["page"] = $param["page"] ? $param["page"] : 1;
 		$UserManage = controller("UserManage");
-		$res = $UserManage->clientList();
+		$res = $UserManage->clientList(request());
 		$result["search"] = $res["search"];
 		$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["total"]);
 		foreach ($res["list"] as &$item) {
@@ -313,7 +313,7 @@ class ViewClientsController extends ViewAdminBaseController
 		}
 		$request->client_id = $param["uid"];
 		$UserManage = controller("UserManage");
-		$res = $this->unwrap($UserManage->profile());
+		$res = $this->unwrap($UserManage->profile(request()));
 		return $this->display($res);
 	}
 	/**
@@ -337,7 +337,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$smsCountryRes = $common->getSmsCountry();
 		$result["sms_country"] = $smsCountryRes["sms_country"];
 		$UserManage = controller("UserManage");
-		$res = $this->unwrap($UserManage->profile());
+		$res = $this->unwrap($UserManage->profile(request()));
 		$custom = $res["custom"] ?? [];
 		$custom_value = $res["custom_value"] ?? [];
 		foreach ((array) $custom as &$item) {
@@ -372,7 +372,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["page"] = $param["page"] ? $param["page"] : 1;
 		$result["total"] = 0;
 		$UserManage = controller("UserManage");
-		$res = $UserManage->hostByUid();
+		$res = $UserManage->hostByUid(request());
 		$result["pageSize"] = $this->ajaxPages($res["hosts"], 10, $result["page"], $result["total"]);
 		foreach ($res["hosts"] as &$item) {
 			$item["regdate"] = date("Y-m-d H:i:s", $item["regdate"]);
@@ -411,7 +411,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["page"] = $param["page"] ? $param["page"] : 1;
 		$result["total"] = 0;
 		$UserManage = controller("UserManage");
-		$res = $UserManage->userInvoice();
+		$res = $UserManage->userInvoice(request());
 		$result["pageSize"] = $this->ajaxPages($res["invocies"], 10, $result["page"], $result["total"]);
 		foreach ($res["invocies"] as &$item) {
 			$item["create_time"] = date("Y-m-d H:i:s", $item["create_time"]);
@@ -469,7 +469,7 @@ class ViewClientsController extends ViewAdminBaseController
 		}
 		$request->client_id = $param["uid"];
 		$UserManage = controller("UserManage");
-		$res = $UserManage->profile();
+		$res = $UserManage->profile(request());
 		return $this->display($res);
 	}
 	/**
@@ -516,7 +516,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["titleList"] = ["ID", "时间", "描述", "用户名", "IP地址"];
 		$result["page"] = $param["page"] ? $param["page"] : 1;
 		$UserManage = controller("UserManage");
-		$res = $UserManage->logRecord();
+		$res = $UserManage->logRecord(request());
 		$result["pageSize"] = $this->ajaxPages($res["log_list"], 10, $result["page"], $res["data"]["count"]);
 		$result["data"] = $res["log_list"];
 		$result["total"] = $res["data"]["count"];
@@ -606,7 +606,7 @@ class ViewClientsController extends ViewAdminBaseController
 		}
 		$request->client_id = $param["uid"];
 		$UserManage = controller("UserManage");
-		$res = $UserManage->profile();
+		$res = $UserManage->profile(request());
 		return $this->display($res);
 	}
 	/**
@@ -623,7 +623,7 @@ class ViewClientsController extends ViewAdminBaseController
 		}
 		$request->client_id = $param["uid"];
 		$UserManage = controller("UserManage");
-		$res = $UserManage->profile();
+		$res = $UserManage->profile(request());
 		return $this->display($res);
 	}
 	/**
@@ -662,7 +662,7 @@ class ViewClientsController extends ViewAdminBaseController
 		}
 		$request->client_id = $param["uid"];
 		$UserManage = controller("UserManage");
-		$res = $UserManage->profile();
+		$res = $UserManage->profile(request());
 		return $this->display($res);
 	}
 	/**
@@ -679,7 +679,7 @@ class ViewClientsController extends ViewAdminBaseController
 		}
 		$request->client_id = $param["uid"];
 		$UserManage = controller("UserManage");
-		$res = $UserManage->profile();
+		$res = $UserManage->profile(request());
 		return $this->display($res);
 	}
 	/**
@@ -706,7 +706,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$clients = $order->getClients();
 		$result["clients"] = $clients["data"];
 		$UserManage = controller("UserManage");
-		$res = $UserManage->profile();
+		$res = $UserManage->profile(request());
 		return $this->display($res);
 	}
 	/**
@@ -745,7 +745,7 @@ class ViewClientsController extends ViewAdminBaseController
 		}
 		$request->client_id = $param["uid"];
 		$UserManage = controller("UserManage");
-		$res = $UserManage->profile();
+		$res = $UserManage->profile(request());
 		return $this->display($res);
 	}
 }

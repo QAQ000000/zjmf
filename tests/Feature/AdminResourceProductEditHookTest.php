@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ProductController;
+use App\Services\Logic\AdminProductEditor;
 use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -107,6 +108,7 @@ class AdminResourceProductEditHookTest extends TestCase
 
         $controller = (new \ReflectionClass(ProductController::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(\think\Controller::class, 'request'))->setValue($controller, new ThinkRequest());
+        (new \ReflectionProperty(ProductController::class, 'editor'))->setValue($controller, $this->app->make(AdminProductEditor::class));
         $controller->lang = get_system_langs();
         $this->app->instance(ProductController::class, $controller);
     }

@@ -2,15 +2,17 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Support\AdminLogDescription;
-
+use App\Http\Requests\Admin\ClientCertificationRequest;
+use App\Http\Requests\Admin\ClientProfileRequest;
 use App\Models\Customfield;
+use App\Services\Logic\AdminClientService;
 use App\Services\Logic\Currencies;
 use App\Services\Logic\Host;
 use App\Services\Logic\Invoices;
-use App\Support\SiteDataCache;
+use App\Support\AdminLogDescription;
+use App\Support\AdminRequestInput;
 use App\Support\ThinkDbBridge;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 /**
  * @title 后台用户管理
@@ -23,18 +25,24 @@ class UserManageController extends GetUserController
 	private $cardType;
 	private $getAvatar;
 	private $saveAvatar;
+
+	public function __construct(private readonly AdminClientService $clients)
+	{
+		parent::__construct();
+	}
+
 	public function initialize()
 	{
 		parent::initialize();
 		$this->saveImage = config("certificate");
-		$this->getImage = $this->request->host() . config("certificate_url");
+		$this->getImage = request()->getHttpHost() . config("certificate_url");
 		$this->saveAvatar = config("client_avatar");
 		$this->getAvatar = config("client_avatar");
 		$this->cardType = [0, 1];
 	}
-	public function getUser()
+	public function getUser(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$uid = isset($params["uid"]) ? intval($params["uid"]) : "";
 		if (!$uid) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -100,12 +108,11 @@ class UserManageController extends GetUserController
 	 * @url /admin/client_list
 	 * @method POST
 	 */
-	public function clientList()
+	public function clientList(Request $request)
 	{
 		$search1 = ["username" => "姓名", "companyname" => "公司名", "email" => "邮件", "phonenumber" => "手机号", "status" => "客户状态", "qq" => "QQ", "api_status" => "API状态", "client_groups" => "客户分组", "sale" => "销售"];
 		$api_status = ["关闭", "开启", "锁定"];
-		$clientGroups = app(SiteDataCache::class)->remember("client_groups", static fn () =>
-			ThinkDbBridge::name("client_groups")->field("id,group_name,group_colour")->select()->toArray());
+		[$clientGroups, $customfields, $level_search] = $this->clients->listingMetadata();
 		$clientGroupsFilter = [];
 		foreach ($clientGroups as $key => $clientGroup) {
 			$clientGroupsFilter[$key] = array_map(function ($v) {
@@ -113,14 +120,12 @@ class UserManageController extends GetUserController
 			}, $clientGroup);
 		}
 		array_unshift($clientGroupsFilter, ["id" => 0, "group_name" => lang("NULL")]);
-		$customfields = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname")->where("type", "client")->select()->toArray();
 		$search2 = [];
 		foreach ($customfields as $customfield) {
 			$search2[$customfield["id"]] = $customfield["fieldname"];
 		}
 		$search = $search1 + $search2;
-		$level_search = \App\Support\ThinkDbBridge::name("clients_level_rule")->field("id,level_name")->select()->toArray();
-		$params = $data = $this->request->param();
+		$params = $data = AdminRequestInput::all($request);
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
 		$order = !empty($params["order"]) ? trim($params["order"]) : "id";
@@ -128,94 +133,18 @@ class UserManageController extends GetUserController
 		if ($order != "amount_in" && $order != "amount_out") {
 			$order = "cli." . $order;
 		}
-		$fun = function (\think\db\Query $query) use($data) {
-			if (!empty($data["username"])) {
-				$username = trim($data["username"]);
-				$certifiIds = DB::table("certifi_log")->where("certifi_name", "like", "%{$username}%")->where("status", 1)->select("uid");
-				$query->where(function (\think\db\Query $q) use($username, $certifiIds) {
-					$q->where("cli.username", "like", "%{$username}%");
-					$q->getBuilder()->orWhereIn(DB::raw("`cli`.`id`"), $certifiIds);
-				});
-			}
-			if (!empty($data["companyname"])) {
-				$query->where("cli.companyname", "like", "%" . trim($data["companyname"]) . "%");
-			}
-			if (!empty($data["email"])) {
-				$query->where("cli.email", "like", "%" . trim($data["email"]) . "%");
-			}
-			if (!empty($data["phonenumber"])) {
-				$query->where("cli.phonenumber", "like", "%" . trim($data["phonenumber"]) . "%");
-			}
-			if (isset($data["status"]) && $data["status"] != "") {
-				$status = $data["status"];
-				$query->where("cli.status", $status);
-			}
-			if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-				$query->whereIn("cli.id", $this->str);
-			}
-			if (!empty($data["qq"])) {
-				$query->where("cli.qq", "like", "%" . trim($data["qq"]) . "%");
-			}
-			if (isset($data["client_groups"]) && $data["client_groups"] != "") {
-				$query->where("cli.groupid", $data["client_groups"]);
-			}
-			if (isset($data["sale"]) && $data["sale"] != "") {
-				$query->where("cli.sale_id", $data["sale"]);
-			}
-			if (isset($data["api_status"]) && configuration("allow_resource_api")) {
-				$query->where("cli.api_open", intval($data["api_status"]));
-			}
-			$query->where("cli.usertype", "<>", 3);
-			if (isset($data["certifi"])) {
-				if ($data["certifi"] == 1) {
-					$query->where("cc.status|cp.status", 1);
-				} elseif ($data["certifi"] == 0) {
-					$query->where("cc.status<>1 OR cc.status is null")->where("cp.status<>1 OR cp.status is null");
-				}
-			}
-		};
-		$obj1 = \App\Support\ThinkDbBridge::name("clients")->alias("cli")->leftJoin("certifi_company cc", "cc.auth_user_id = cli.id")->leftJoin("certifi_person cp", "cp.auth_user_id = cli.id")->leftJoin("wechat_user wu", "cli.wechat_id = wu.id")->leftJoin("client_groups cg", "cg.id = cli.groupid")->leftJoin("user u", "cli.sale_id=u.id");
-		if (isset($params["custom"]) && !empty($params["custom"])) {
-			$obj1 = $obj1->leftJoin("customfieldsvalues cfv", "cfv.relid = cli.id")->leftJoin("customfields cf", "cf.id = cfv.fieldid")->where("cf.type", "client")->where("cf.id", array_keys($params["custom"])[0])->where("cfv.value", "like", "%" . array_values($params["custom"])[0] . "%");
-		}
-		$total = $obj1->group("cli.id")->where($fun)->count();
-		if ($order == "status") {
-			$order = "client_status";
-		}
-		if ($order == "sale") {
-			$order = "user_nickname";
-		}
-		$obj = \App\Support\ThinkDbBridge::name("clients")->alias("cli")->field("cli.id,cli.username,cli.sale_id,cg.group_colour,cli.companyname,cli.phonenumber,cli.email,cli.create_time,cli.qq,
-            cc.status as company_status,cp.status as person_status,wu.id as wechat_id,cli.lastlogin,cli.status as client_status,
-            u.user_nickname,cli.credit,cu.prefix,cu.id as currency_id,cli.track_status,cg.group_name,cg.group_colour,cli.api_open,cli.credit_limit,cli.api_create_time")->leftJoin("currencies cu", "cli.currency=cu.id")->leftJoin("certifi_company cc", "cc.auth_user_id = cli.id")->leftJoin("certifi_person cp", "cp.auth_user_id = cli.id")->leftJoin("wechat_user wu", "cli.wechat_id = wu.id")->leftJoin("client_groups cg", "cg.id = cli.groupid")->leftJoin("user u", "cli.sale_id=u.id");
-		if (isset($params["custom"]) && !empty($params["custom"])) {
-			$cli_ids = [];
-			foreach ($params["custom"] as $key => $val) {
-				$relid = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where("fieldid", $key)->whereLike("value", "%" . $val . "%")->column("relid");
-				$cli_ids[] = $relid;
-			}
-			if (count($cli_ids) == 1) {
-				$cli_ids = $cli_ids[0];
-			} else {
-				$cli_ids = array_intersect(...$cli_ids);
-			}
-			$obj->whereIn("cli.id", $cli_ids);
-		}
-		if (isset($params["level"])) {
-			$list = $obj->where($fun)->order($order, $sort)->group("cli.id")->select()->toArray();
-		} else {
-			$list = $obj->where($fun)->order($order, $sort)->group("cli.id")->page($page)->limit($limit)->select()->toArray();
-		}
+		$scope = $this->restrictsClientScope() ? $this->str : null;
+		[$total, $list] = $this->clients->clientPage($data, $scope, $page, $limit, $order, $sort);
 		$listFilter = [];
 		$salespeople = get_sale();
 		$sale = array_column($salespeople, "user_nickname", "id");
-		[$accounts, $hosts, $freeProducts, $balances] = $this->listClientTotals(array_column($list, "id"));
+		[$accounts, $hosts, $freeProducts, $balances] = $this->clients->listClientTotals(array_column($list, "id"));
 		foreach ($list as $key => $value) {
 			$uid = $value["id"];
-			$value["amount_in"] = round($accounts[$uid]->amount_in ?? 0, 2);
-			$value["amount_out"] = round($accounts[$uid]->amount_out ?? 0, 2);
-			$host_total = $hosts[$uid]->total ?? 0;
-			$host_active = $hosts[$uid]->active ?? 0;
+			$value["amount_in"] = round($accounts[$uid]["amount_in"] ?? 0, 2);
+			$value["amount_out"] = round($accounts[$uid]["amount_out"] ?? 0, 2);
+			$host_total = $hosts[$uid]["total"] ?? 0;
+			$host_active = $hosts[$uid]["active"] ?? 0;
 			$value["host_total"] = $host_active . "(" . $host_total . ")";
 			$value["status"] = $value["client_status"];
 			$value["sale"] = $sale[$value["sale_id"]] ?? (object) [];
@@ -226,8 +155,8 @@ class UserManageController extends GetUserController
 			$value["track_status_zh"] = config("client_track_status")[$value["track_status"]];
 			$value["api_open_zh"] = $api_status[$value["api_open"]];
 			$value["free_products"] = (int) ($freeProducts[$uid] ?? 0);
-			$value["amount_to_be_settled"] = ($balances[$uid]->unsettled ?? 0) + 0;
-			$unpaid = $balances[$uid]->unpaid ?? 0;
+			$value["amount_to_be_settled"] = ($balances[$uid]["unsettled"] ?? 0) + 0;
+			$unpaid = $balances[$uid]["unpaid"] ?? 0;
 			$value["credit_limit_used"] = round($value["amount_to_be_settled"] + $unpaid, 2);
 			$listFilter[$key] = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
@@ -236,28 +165,6 @@ class UserManageController extends GetUserController
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "total" => $total, "list" => $listFilter, "search" => $search ?? [], "level_search" => $level_search ?? [], "api_status" => $api_status, "seachData" => ["sale" => $salespeople, "client_groups" => $clientGroupsFilter], "allow_resource_api" => configuration("allow_resource_api") ?? 0]);
 	}
 
-	private function listClientTotals(array $clientIds): array
-	{
-		if ($clientIds === []) {
-			return [[], [], [], []];
-		}
-
-		$accounts = DB::table("accounts")->whereIn("uid", $clientIds)->where("delete_time", 0)->groupBy("uid")
-			->selectRaw("uid, SUM(amount_in) AS amount_in, SUM(amount_out) AS amount_out")->get()->keyBy("uid")->all();
-		$hosts = DB::table("host")->whereIn("uid", $clientIds)->groupBy("uid")
-			->selectRaw("uid, COUNT(*) AS total, COUNT(CASE WHEN domainstatus = ? THEN 1 END) AS active", ["Active"])
-			->get()->keyBy("uid")->all();
-		// Count entitlement rows as the legacy count query did.
-		$freeProducts = DB::table("api_user_product")->whereIn("uid", $clientIds)
-			->where(static fn ($query) => $query->where("ontrial", ">", 0)->orWhere("qty", ">", 0))
-			->groupBy("uid")->selectRaw("uid, COUNT(*) AS total")->pluck("total", "uid")->all();
-		$balances = DB::table("invoices")->whereIn("uid", $clientIds)->where("is_delete", 0)->groupBy("uid")
-			->selectRaw("uid, SUM(CASE WHEN status = ? AND use_credit_limit = 1 AND invoice_id = 0 THEN total END) AS unsettled", ["Paid"])
-			->selectRaw("SUM(CASE WHEN type = ? AND status = ? THEN total END) AS unpaid", ["credit_limit", "Unpaid"])
-			->get()->keyBy("uid")->all();
-
-		return [$accounts, $hosts, $freeProducts, $balances];
-	}
 	/**
 	 * @title 单个客户资料详情
 	 * @description 接口说明:单个客户资料详情
@@ -315,35 +222,16 @@ class UserManageController extends GetUserController
 	 * @url /admin/summary
 	 * @method GET
 	 */
-	public function summary()
+	public function summary(Request $request)
 	{
 		$re = [];
 		$re["status"] = 200;
 		$re["msg"] = lang("SUCCESS MESSAGE");
-		$clientId = input("param.client_id", 0, "intval");
+		$clientId = (int) ($request->input("client_id", $request->route("client_id")) ?? 0);
 		if (!$this->check1($clientId)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
 		}
-		$summary = \App\Support\ThinkDbBridge::name("clients")->alias("c")->leftJoin("client_groups cg", "c.groupid = cg.id")->field("username,companyname,country,province,city,address1,know_us,phone_code,phonenumber,email,currency,credit
-            ,status,create_time,lastlogin,lastloginip,host,cg.group_name,qq,sale_id,notes,api_open")->where("c.id", $clientId)->withAttr("phonenumber", function ($value, $data) {
-			if (empty($value)) {
-				return "";
-			} else {
-				return "+" . $data["phone_code"] . "." . $value;
-			}
-		})->find();
-		$aff_id = \App\Support\ThinkDbBridge::name("affiliates_user")->where("uid", $clientId)->value("affid");
-		if ($aff_id > 0) {
-			$aff_id_uid = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $aff_id)->value("uid");
-		} else {
-			$aff_id_uid = \App\Support\ThinkDbBridge::name("affiliates_user_temp")->where("uid", $clientId)->value("affid_uid");
-		}
-		if ($aff_id_uid > 0) {
-			$promoter = \App\Support\ThinkDbBridge::name("clients")->where("id", $aff_id_uid)->field("id,username")->find();
-		}
-		$summary["promoter"] = $promoter ?: [];
-		$summary["home_url"] = configuration("domain") . "/#/user-center";
-		$summary["saler"] = \App\Support\ThinkDbBridge::name("user")->where("id", $summary["sale_id"])->value("user_nickname");
+		$summary = $this->clients->summary($clientId);
 		if (!isset($summary["username"])) {
 			active_log(sprintf($this->lang["UserManage_user_summary_fail"], $clientId, lang("USER_NOT")));
 			return jsonrule(["status" => 404, "msg" => lang("USER_NOT"), "data" => (object) []]);
@@ -358,17 +246,12 @@ class UserManageController extends GetUserController
 		$unpaid = $this->getInvoice2($clientId, "Unpaid", $currency);
 		$invoices["unpaid"] = $unpaid;
 		$re["invoices"] = $invoices;
-		$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("amount_in,amount_out,fees")->where("uid", $clientId)->where("delete_time", 0)->select();
-		$inTotal = $outTotal = $feeTotal = 0;
-		foreach ($accounts as $account) {
-			$inTotal += $account["amount_in"];
-			$outTotal += $account["amount_out"];
-			$feeTotal += $account["fees"];
-		}
-		$accounts_count = \App\Support\ThinkDbBridge::name("accounts")->where("uid", $clientId)->where("amount_in", ">", 0)->where("delete_time", 0)->count();
-		$re["accounts_count"] = $accounts_count;
-		$accounts_out_count = \App\Support\ThinkDbBridge::name("accounts")->where("uid", $clientId)->where("amount_out", ">", 0)->where("delete_time", 0)->count();
-		$re["accounts_out_count"] = $accounts_out_count;
+		$accounts = $this->clients->accountSummary($clientId);
+		$inTotal = $accounts["amount_in"] ?? 0;
+		$outTotal = $accounts["amount_out"] ?? 0;
+		$feeTotal = $accounts["fees"] ?? 0;
+		$re["accounts_count"] = (int) $accounts["accounts_count"];
+		$re["accounts_out_count"] = (int) $accounts["accounts_out_count"];
 		$income = $inTotal - $outTotal - $feeTotal;
 		$credit = $summary["credit"];
 		$re["intotal"] = $currency["prefix"] . number_format(round($inTotal, 2), 2) ?? "0" . $currency["suffix"];
@@ -391,20 +274,17 @@ class UserManageController extends GetUserController
 		$gethost = $this->getHost1($clientId);
 		$hostserver = $gethost;
 		$ticket = [];
-		$ticketTotal = \App\Support\ThinkDbBridge::name("ticket")->where("uid", $clientId)->count();
-		$active = \App\Support\ThinkDbBridge::name("ticket")->where("uid", $clientId)->where("status", "<>", "Closed")->count();
-		$ticket["total"] = "总数量 " . $ticketTotal;
-		$ticket["active"] = $active;
+		$ticketCounts = $this->clients->ticketSummary($clientId);
+		$ticket["total"] = "总数量 " . $ticketCounts["total"];
+		$ticket["active"] = (int) $ticketCounts["active"];
 		$ticket["type_zh"] = "工单";
 		$hostserver["ticket"] = $ticket;
-		$ticket_total = \App\Support\ThinkDbBridge::name("ticket")->where("uid", $clientId)->count();
-		$deal_total = \App\Support\ThinkDbBridge::name("ticket")->where("uid", $clientId)->where("status", 1)->count();
-		$reply_total = \App\Support\ThinkDbBridge::name("ticket")->where("uid", $clientId)->where("status", 2)->count();
-		$close_total = \App\Support\ThinkDbBridge::name("ticket")->where("uid", $clientId)->where("status", 4)->count();
-		$re["ticket"] = ["total" => $ticket_total, "deal" => $deal_total, "reply" => $reply_total, "close" => $close_total];
+		$re["ticket"] = [
+			"total" => (int) $ticketCounts["total"], "deal" => (int) $ticketCounts["deal"],
+			"reply" => (int) $ticketCounts["reply"], "close" => (int) $ticketCounts["close"],
+		];
 		$re["host_server"] = $hostserver;
-		$contacts = \App\Support\ThinkDbBridge::name("contacts")->field("username,email,concat(username,\"-\",email) as contact")->where("uid", $clientId)->limit(5)->select();
-		$re["contacts"] = $contacts;
+		$re["contacts"] = $this->clients->contacts($clientId);
 		unset($summary["currency"]);
 		unset($summary["credit"]);
 		unset($summary["status"]);
@@ -416,14 +296,8 @@ class UserManageController extends GetUserController
 		$re["summary"] = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $summary);
-		$rh = \App\Support\ThinkDbBridge::name("host")->field("id")->where("uid", $clientId)->where("domainstatus", "Active")->order("id", "desc")->find();
-		if (!empty($rh)) {
-			$re["hid"] = $rh["id"];
-		} else {
-			$re["hid"] = 0;
-		}
-		$customfields = \App\Support\ThinkDbBridge::name("customfields")->alias("a")->field("a.fieldname,b.value")->leftJoin("customfieldsvalues b", "a.id = fieldid")->where("a.type", "client")->where("b.relid", $clientId)->select()->toArray();
-		$re["customfields"] = $customfields;
+		$re["hid"] = $this->clients->activeHostId($clientId);
+		$re["customfields"] = $this->clients->customValues($clientId, "fieldname");
 		$plugins_oauth = [];
 		$list = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => "oauth", "status" => 1])->order("order", "asc")->select();
 		$clients_oauth = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["uid" => $clientId])->select()->toArray();
@@ -480,9 +354,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/client_list_resource
 	 * @method GET
 	 */
-	public function clientListRe()
+	public function clientListRe(Request $request)
 	{
-		$params = $data = $this->request->param();
+		$params = $data = AdminRequestInput::all($request);
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
 		$order = !empty($params["order"]) ? trim($params["order"]) : "id";
@@ -490,66 +364,10 @@ class UserManageController extends GetUserController
 		if ($order != "amount_in" && $order != "amount_out") {
 			$order = "cli." . $order;
 		}
-		$total = \App\Support\ThinkDbBridge::name("clients")->alias("cli")->group("cli.id")->where(function (\think\db\Query $query) use($data) {
-			if (!empty($data["username"])) {
-				$query->where("cli.username", "like", "%" . trim($data["username"]) . "%");
-			}
-			if (!empty($data["companyname"])) {
-				$query->where("cli.companyname", "like", "%" . trim($data["companyname"]) . "%");
-			}
-			if (!empty($data["email"])) {
-				$query->where("cli.email", "like", "%" . trim($data["email"]) . "%");
-			}
-			if (!empty($data["phonenumber"])) {
-				$query->where("cli.phonenumber", "like", "%" . trim($data["phonenumber"]) . "%");
-			}
-			if (isset($data["status"]) && $data["status"] != "") {
-				$status = $data["status"];
-				$query->where("cli.status", $status);
-			}
-			if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-				$query->whereIn("cli.id", $this->str);
-			}
-			if (!empty($data["qq"])) {
-				$query->where("cli.qq", "like", "%" . trim($data["qq"]) . "%");
-			}
-		})->where(["cli.sale_id" => 0])->count();
-		$list = \App\Support\ThinkDbBridge::name("clients")->alias("cli")->field("cli.id,cli.credit,cli.username,cli.create_time")->where(function (\think\db\Query $query) use($data) {
-			if (!empty($data["username"])) {
-				$query->where("cli.username", "like", "%" . trim($data["username"]) . "%");
-			}
-			if (!empty($data["companyname"])) {
-				$query->where("cli.companyname", "like", "%" . trim($data["companyname"]) . "%");
-			}
-			if (!empty($data["email"])) {
-				$query->where("cli.email", "like", "%" . trim($data["email"]) . "%");
-			}
-			if (!empty($data["phonenumber"])) {
-				$query->where("cli.phonenumber", "like", "%" . trim($data["phonenumber"]) . "%");
-			}
-			if (isset($data["status"]) && $data["status"] != "") {
-				$status = $data["status"];
-				$query->where("cli.status", $status);
-			}
-			if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-				$query->whereIn("cli.id", $this->str);
-			}
-			if (!empty($data["qq"])) {
-				$query->where("cli.qq", "like", "%" . trim($data["qq"]) . "%");
-			}
-		})->where(["cli.sale_id" => 0])->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
+		$scope = $this->restrictsClientScope() ? $this->str : null;
+		[$total, $list] = $this->clients->resourceClientPage($data, $scope, $page, $limit, $order, $sort);
 		$listFilter = [];
 		foreach ($list as $key => $value) {
-			$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("amount_in")->where("uid", $value["id"])->where("delete_time", 0)->select();
-			if (!empty($accounts)) {
-				$inTotal = $outTotal = 0;
-				foreach ($accounts as $account) {
-					$inTotal += $account["amount_in"];
-				}
-				$value["amount_in"] = round($inTotal, 2);
-			} else {
-				$value["amount_in"] = 0.0;
-			}
 			$listFilter[$key] = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 			}, $value);
@@ -565,9 +383,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/bind_sale
 	 * @method POST
 	 */
-	public function hostBindSale()
+	public function hostBindSale(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$uid = $params["uid"];
 		$sale_id = $params["sale_id"];
 		if (empty($uid) || empty($sale_id)) {
@@ -602,28 +420,21 @@ class UserManageController extends GetUserController
 	 * @url /admin/hostbyuid
 	 * @method GET
 	 */
-	public function hostByUid()
+	public function hostByUid(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$uid = $params["uid"];
 		$page = intval($params["page"]);
 		$uid = intval($params["uid"]);
 		$page = $page ?? config("page");
 		$limit = $params["limit"] ?? config("limit");
-		$where = [];
-		if ($params["source"] == "ticket") {
-			$search_all = intval($params["search_all"]);
-			if ($search_all != 1) {
-				$fun = function (\think\db\Query $query) use($params) {
-					$query->where("h.domainstatus", "not in", "Cancelled,Deleted");
-				};
-			}
+		if (($params["source"] ?? null) == "ticket") {
+			$searchAll = (int) ($params["search_all"] ?? 0) === 1;
 			$order = $params["order"] ?? "h.id";
 			$sort = $params["sort"] ?? "desc";
-			$hostid = intval($params["hostid"]);
-			$host_list = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.initiative_renew,h.domain,h.uid,h.regdate as create_time,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.firstpaymentamount,h.amount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->where($fun)->where("h.uid", $uid)->order("h.id", "desc")->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
-			$count = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.initiative_renew,h.domain,h.uid,h.regdate as create_time,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.firstpaymentamount,h.amount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->where($fun)->where("h.uid", $uid)->order("h.id", "desc")->count();
-			$tmp = \App\Support\ThinkDbBridge::name("currencies")->select()->toArray();
+			$hostid = intval($params["hostid"] ?? 0);
+			[$count, $host_list] = $this->clients->ticketHostPage($uid, $searchAll, $page, $limit, $order, $sort);
+			$tmp = app(Currencies::class)->getCurrencies();
 			$currency = array_column($tmp, null, "id");
 			foreach ($host_list as &$v) {
 				if ($v["id"] == $hostid) {
@@ -663,12 +474,10 @@ class UserManageController extends GetUserController
 			$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("default", 1)->find();
 		}
 		$product_type = config("product_type");
-		$hosts = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.id as hid,p.name,h.domain,h.amount,h.firstpaymentamount,h.dedicatedip,h.billingcycle,h.regdate,h.nextduedate,h.domainstatus,p.type as host_type,p.type as ptype")->leftJoin("products p", "h.productid = p.id")->where("uid", $uid)->withAttr("host_type", function ($value) use($product_type) {
-			return $product_type[$value];
-		})->where($where)->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.id as hid,concat(p.name,\"-\",h.domain) as hostname,h.amount,h.firstpaymentamount,h.dedicatedip,h.billingcycle,h.regdate,h.nextduedate,h.domainstatus,p.type as host_type")->leftJoin("products p", "h.productid = p.id")->where($where)->where("uid", $uid)->count();
+		[$count, $hosts] = $this->clients->hostPage($uid, $page, $limit, $order, $sort);
 		$hostsFilter = [];
 		foreach ($hosts as $hkey => $host) {
+			$host["host_type"] = $product_type[$host["host_type"]];
 			$host["billingcycle"] = config("billing_cycle")[$host["billingcycle"]];
 			if ($host["billingcycle"] == "一次性") {
 				$host["amount"] = $currency["prefix"] . $host["firstpaymentamount"] . $currency["suffix"];
@@ -694,8 +503,7 @@ class UserManageController extends GetUserController
 	}
 	private function getHost($clientId, $type)
 	{
-		$total = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id = h.productid")->where("h.uid", $clientId)->where("p.type", $type)->count();
-		$active = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id = h.productid")->where("h.uid", $clientId)->where("p.type", $type)->where("h.domainstatus", "Active")->count();
+		[$total, $active] = $this->clients->countHostsByType($clientId, $type);
 		$re["total"] = "总数量 " . $total;
 		$re["active"] = $active;
 		$re["type_zh"] = config("product_type")[$type];
@@ -703,36 +511,15 @@ class UserManageController extends GetUserController
 	}
 	private function getHost1($clientId)
 	{
-		$active1 = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("count(h.id) as count,p.type")->leftJoin("products p", "p.id = h.productid")->where("h.uid", $clientId)->group("p.type")->select()->toArray();
-		$active = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("count(h.id) as count,p.type")->leftJoin("products p", "p.id = h.productid")->where("h.uid", $clientId)->whereIn("h.domainstatus", ["Active", "Verifiy_Active", "Issue_Active"])->group("p.type")->select()->toArray();
+		$counts = $this->clients->hostStatusByType($clientId);
 		$hostserver = ["server", "hostingaccount", "other", "dcimcloud", "dcim", "cdn", "software", "cloud", "ssl"];
 		$arr = [];
-		foreach ($hostserver as $value) {
-			$flag = false;
-			$flag1 = false;
-			foreach ($active as $k => $v) {
-				if ($v["type"] == $value) {
-					$flag = true;
-					$re["active"] = $v["count"];
-					$re["type_zh"] = config("product_type")[$value];
-					break;
-				}
-			}
-			foreach ($active1 as $k => $v) {
-				if ($v["type"] == $value) {
-					$flag1 = true;
-					$re["total"] = "总数量 " . $v["count"];
-					break;
-				}
-			}
-			if (!$flag) {
-				$re["active"] = 0;
-				$re["type_zh"] = config("product_type")[$value];
-			}
-			if (!$flag1) {
-				$re["total"] = "总数量 0";
-			}
-			$arr[$value] = $re;
+		foreach ($hostserver as $type) {
+			$arr[$type] = [
+				"active" => $counts[$type]["active"] ?? 0,
+				"type_zh" => config("product_type")[$type],
+				"total" => "总数量 " . ($counts[$type]["total"] ?? 0),
+			];
 		}
 		return $arr;
 	}
@@ -752,7 +539,7 @@ class UserManageController extends GetUserController
 		$prefix = $currency["prefix"];
 		$suffix = $currency["suffix"];
 		$re = [];
-		$subtotals = \App\Support\ThinkDbBridge::name("invoices")->field("count(id) as count,sum(subtotal) as subtotal,status")->where("uid", $clientId)->group("status")->where("delete_time", 0)->select()->toArray();
+		$subtotals = $this->clients->invoiceStatusTotals($clientId);
 		$arr = [];
 		foreach (config("invoice_payment_status") as $key => $value) {
 			$flag = false;
@@ -785,12 +572,9 @@ class UserManageController extends GetUserController
 		$suffix = $currency["suffix"];
 		$re = [];
 		$re["status_zh"] = config("invoice_payment_status")[$status];
-		$num = \App\Support\ThinkDbBridge::name("invoices")->where("uid", $clientId)->where("status", $status)->where("delete_time", 0)->count();
-		$subtotals = \App\Support\ThinkDbBridge::name("invoices")->field("subtotal")->where("uid", $clientId)->where("status", $status)->where("delete_time", 0)->select();
-		$total = 0;
-		foreach ($subtotals as $subtotal) {
-			$total += $subtotal["subtotal"];
-		}
+		$subtotals = app(Invoices::class)->clientSubtotal($clientId, $status);
+		$num = $subtotals["count"];
+		$total = $subtotals["subtotal"] ?? 0;
 		$re["num"] = $num;
 		$re["total"] = $prefix . number_format(round($total, 2), 2) . $suffix;
 		return $re;
@@ -848,17 +632,16 @@ class UserManageController extends GetUserController
 	 * @url /admin/profile/:client_id
 	 * @method GET
 	 */
-	public function profile()
+	public function profile(Request $request)
 	{
 		$re = [];
-		$clientId = $this->request->param("client_id");
+		$clientId = $request->input("client_id", $request->route("client_id"));
 		if (!$this->check1($clientId)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
 		}
-		$customs = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname,fieldtype,description,fieldoptions,regexpr,required,sortorder")->where("type", "client")->select()->toArray();
-		$client_customs = \App\Support\ThinkDbBridge::name("customfields")->alias("a")->field("a.id,b.value")->leftJoin("customfieldsvalues b", "a.id = b.fieldid")->where("a.type", "client")->where("b.relid", $clientId)->select()->toArray();
-		$profile = \App\Support\ThinkDbBridge::name("clients")->field("username,sex,profession,signature,companyname,country,province,address1,postcode,phone_code,phonenumber,email,currency,
-            defaultgateway,notes,groupid,status,language,know_us,qq,sale_id,marketing_emails_opt_in,send_close")->where("id", $clientId)->find();
+		$customs = $this->clients->customFields();
+		$client_customs = $this->clients->customValues($clientId);
+		$profile = $this->clients->clientProfile($clientId);
 		// 客户不存在时 find() 返回 null（PHP 8 下 array_map(null) 致命错误）
 		if (empty($profile)) {
 			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
@@ -867,12 +650,7 @@ class UserManageController extends GetUserController
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $profile);
 		$profileFilter["currency"] = empty($profileFilter["currency"]) ? "" : $profileFilter["currency"];
-		$aff_id = \App\Support\ThinkDbBridge::name("affiliates_user")->where("uid", $clientId)->value("affid");
-		if ($aff_id > 0) {
-			$profileFilter["aff_id_uid"] = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $aff_id)->value("uid");
-		} else {
-			$profileFilter["aff_id_uid"] = \App\Support\ThinkDbBridge::name("affiliates_user_temp")->where("uid", $clientId)->value("affid_uid");
-		}
+		$profileFilter["aff_id_uid"] = $this->clients->affiliateUid($clientId);
 		if ($profileFilter["aff_id_uid"] > 0) {
 			$profileFilter["aff_id_username"] = \App\Support\ThinkDbBridge::name("clients")->where("id", $profileFilter["aff_id_uid"])->value("username");
 		}
@@ -898,19 +676,13 @@ class UserManageController extends GetUserController
 	 * @url /admin/profile/getclients/:client_id
 	 * @method get
 	 */
-	public function getClients()
+	public function getClients(Request $request)
 	{
-		$clientId = $this->request->param("client_id");
+		$clientId = $request->input("client_id", $request->route("client_id"));
 		if (!$this->check1($clientId)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
 		}
-		$params = $this->request->param();
-		$aff_id = \App\Support\ThinkDbBridge::name("affiliates_user")->where("uid", $clientId)->value("affid");
-		if ($aff_id > 0) {
-			$aff_id_uid = \App\Support\ThinkDbBridge::name("affiliates")->where("id", $aff_id)->value("uid");
-		} else {
-			$aff_id_uid = \App\Support\ThinkDbBridge::name("affiliates_user_temp")->where("uid", $clientId)->value("affid_uid");
-		}
+		$params = AdminRequestInput::all($request);
 		$username = $params["username"];
 		$where[] = ["id", "<>", $clientId];
 		$clents = (new \app\common\model\ClientModel())->checkclient($username, $where);
@@ -949,10 +721,10 @@ class UserManageController extends GetUserController
 	 * @url /admin/profile_post
 	 * @method POST
 	 */
-	public function profilePost()
+	public function profilePost(ClientProfileRequest $request)
 	{
-		if ($this->request->isPost()) {
-			$params = $this->request->only(["client_id", "username", "password", "sex", "avatar", "profession", "signature", "companyname", "email", "country", "province", "city", "region", "address1", "postcode", "phone_code", "phonenumber", "currency", "defaultgateway", "notes", "qq", "sale_id", "groupid", "status", "language", "know_us", "custom", "marketing_emails_opt_in", "aff_id_uid", "send_close"]);
+		if ($request->isMethod("POST")) {
+			$params = $request->validationData();
 			$uid = filter_var($params["client_id"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
 			if ($uid === false) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -963,14 +735,14 @@ class UserManageController extends GetUserController
 			if ($this->hasInvalidClientFields($params)) {
 				return jsonrule(["status" => 400, "msg" => "客户资料格式错误"]);
 			}
-			$resultuid = ThinkDbBridge::name("clients")->where("id", $uid)->find();
+			$resultuid = $this->clients->client($uid);
 			if (!$resultuid) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
-			$validate = new \app\admin\validate\UserManageValidate();
-			if (!$validate->scene("put")->check($params)) {
-				return jsonrule(["status" => 400, "msg" => $validate->getError()]);
+			if (($error = $request->validationError()) !== null) {
+				return jsonrule(["status" => 400, "msg" => $error]);
 			}
+			$params = $request->validated();
 			if (empty($params["email"]) && empty($params["phonenumber"])) {
 				return jsonrule(["status" => 400, "msg" => lang("SERVER_USER_PHONE_EMAIL")]);
 			}
@@ -1032,26 +804,7 @@ class UserManageController extends GetUserController
 			}
 			$params["update_time"] = time();
 			try {
-				$saved = ThinkDbBridge::transaction(function () use ($uid, $currency, $params, $customs, $affiliate) {
-					$client = ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
-					if (!$client) {
-						return ["error" => lang("ID_ERROR")];
-					}
-					if ($client["currency"] != $currency && $client["credit"] > 0) {
-						return ["error" => lang("USER_CREDIT_GREATER_ZERO")];
-					}
-					ThinkDbBridge::name("clients")->where("id", $uid)->update($params);
-					if ($customs) {
-						(new Customfield())->updateCustomValue(0, $uid, $customs, "client");
-					}
-					if ($affiliate !== null) {
-						admin_update_aff($uid, (int) $affiliate);
-					}
-					if (isset($params["avatar"])) {
-						$this->moveClientAvatar($params["avatar"]);
-					}
-					return ["client" => $client];
-				});
+				$saved = $this->clients->updateClient($uid, $currency, $params, $customs, $affiliate, $this->moveClientAvatar(...));
 			} catch (\Throwable $e) {
 				report($e);
 				return jsonrule(["status" => 400, "msg" => $e instanceof \DomainException ? $e->getMessage() : lang("UPDATE FAIL")]);
@@ -1062,7 +815,7 @@ class UserManageController extends GetUserController
 			if ($resultuid = $saved["client"] ?? null) {
 				hook("client_edit", ["userid" => $uid] + $this->clientHookDetails($params + $resultuid));
 				if (isset($params["password"])) {
-					\think\facade\Cache::set("client_user_update_pass_" . $uid, $this->request->time(), 7200);
+					\think\facade\Cache::set("client_user_update_pass_" . $uid, ($_SERVER["REQUEST_TIME"] ?? time()), 7200);
 				}
 				$dec = "";
 				if (!empty($params["username"]) && $params["username"] != $resultuid["username"]) {
@@ -1214,7 +967,7 @@ class UserManageController extends GetUserController
 		}
 		$country = config("country.country");
 		$language = get_language_list();
-		$customs = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname,fieldtype,description,fieldoptions,regexpr,required,sortorder")->where("type", "client")->select()->toArray();
+		$customs = $this->clients->customFields();
 		$re["status"] = 200;
 		$re["msg"] = lang("SUCCESS MESSAGE");
 		$re["currencies"] = $currenciesFilter;
@@ -1258,10 +1011,10 @@ class UserManageController extends GetUserController
 	 * @url /admin/create_client_post
 	 * @method POST
 	 */
-	public function createClientPost()
+	public function createClientPost(ClientProfileRequest $request)
 	{
-		if ($this->request->isPost()) {
-			$params = $this->request->only(["username", "password", "sex", "avatar", "profession", "signature", "companyname", "email", "country", "province", "city", "region", "address1", "postcode", "phone_code", "phonenumber", "currency", "defaultgateway", "notes", "qq", "sale_id", "groupid", "status", "language", "know_us", "marketing_emails_opt_in", "custom"]);
+		if ($request->isMethod("POST")) {
+			$params = $request->validationData();
 			if ($this->hasInvalidClientFields($params)) {
 				return jsonrule(["status" => 400, "msg" => "客户资料格式错误"]);
 			}
@@ -1272,11 +1025,11 @@ class UserManageController extends GetUserController
 				active_log(sprintf($this->lang["UserManage_user_createClientPost_fail"], implode("\r\n", $hookreturns)));
 				return jsonrule(["status" => 400, "msg" => implode("\r\n", $hookreturns)]);
 			}
-			$validate = new \app\admin\validate\UserManageValidate();
-			if (!$validate->scene("usermanage")->check($params)) {
-				active_log(sprintf($this->lang["UserManage_user_createClientPost_fail"], $validate->getError()));
-				return jsonrule(["status" => 400, "msg" => $validate->getError()]);
+			if (($error = $request->validationError()) !== null) {
+				active_log(sprintf($this->lang["UserManage_user_createClientPost_fail"], $error));
+				return jsonrule(["status" => 400, "msg" => $error]);
 			}
+			$params = $request->validated();
 			if (empty($params["email"]) && empty($params["phonenumber"])) {
 				active_log(sprintf($this->lang["UserManage_user_createClientPost_fail"], lang("SERVER_USER_PHONE_EMAIL")));
 				return jsonrule(["status" => 400, "msg" => lang("SERVER_USER_PHONE_EMAIL")]);
@@ -1338,17 +1091,7 @@ class UserManageController extends GetUserController
 			$params["api_password"] = aesPasswordEncode(randStrToPass(12, 0));
 			$params["api_open"] = 0;
 			try {
-				$userid = ThinkDbBridge::transaction(function () use ($params, $customs, $hasAvatar) {
-					$id = ThinkDbBridge::name("clients")->insertGetId($params);
-					updateUgp($id);
-					if ($customs) {
-						(new Customfield())->updateCustomValue(0, $id, $customs, "client");
-					}
-					if ($hasAvatar) {
-						$this->moveClientAvatar($params["avatar"]);
-					}
-					return $id;
-				});
+				$userid = $this->clients->createClient($params, $customs, $hasAvatar, $this->moveClientAvatar(...));
 			} catch (\Throwable $e) {
 				report($e);
 				return jsonrule(["status" => 400, "msg" => $e instanceof \DomainException ? $e->getMessage() : lang("ADD FAIL")]);
@@ -1424,9 +1167,9 @@ class UserManageController extends GetUserController
 	 * @param .name:type type:string require:1 default:1 other: desc:类型：close关闭客户，open开启
 	 * @method GET
 	 */
-	public function closeClient()
+	public function closeClient(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$uid = isset($params["uid"]) ? intval($params["uid"]) : "";
 		if (!$uid) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -1436,15 +1179,11 @@ class UserManageController extends GetUserController
 		}
 		$type = isset($params["type"]) ? $params["type"] : "close";
 		if ($type == "close") {
-			\App\Support\ThinkDbBridge::startTrans();
 			try {
-				$clients = \App\Support\ThinkDbBridge::name("clients")->field("status,username")->where("id", $uid)->find();
-				\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->update(["status" => 0]);
-				\App\Support\ThinkDbBridge::commit();
+				$clients = $this->clients->closeClient($uid);
 				active_log(sprintf($this->lang["UserManage_user_closeClient_success"], $clients["username"], $uid), $uid);
 				hook("client_close", ["userid" => $uid]);
 			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
 				return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
 			}
 			return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
@@ -1465,9 +1204,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/delete_client/:uid
 	 * @method GET
 	 */
-	public function deleteClient()
+	public function deleteClient(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$uid = filter_var($params["uid"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
 		if ($uid === false) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -1476,69 +1215,7 @@ class UserManageController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
 		}
 		try {
-			$invoiceIds = ThinkDbBridge::name("invoices")->where("uid", $uid)->order("id")->column("id");
-			$result = ThinkDbBridge::transaction(function () use ($uid, $invoiceIds) {
-				$invoices = ThinkDbBridge::name("invoices")->whereIn("id", $invoiceIds)->where("uid", $uid)
-					->field("id,status,payment_status")->order("id")->lock()->select()->toArray();
-				$hosts = ThinkDbBridge::name("host")->where("uid", $uid)->field("id,productid,domainstatus")->order("id")->lock()->select()->toArray();
-				$client = ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
-				if (!$client) {
-					return ["status" => 400, "msg" => lang("ID_ERROR")];
-				}
-				if (array_diff(ThinkDbBridge::name("invoices")->where("uid", $uid)->column("id"), array_column($invoices, "id"))) {
-					return ["status" => 400, "msg" => "客户账单已变化，请刷新后重试"];
-				}
-				foreach ($hosts as $host) {
-					if (!in_array($host["domainstatus"], ["Cancelled", "Fraud", "Completed", "Deleted", "Terminated"], true)) {
-						return ["status" => 400, "msg" => "客户仍有关联服务，请先关闭服务"];
-					}
-				}
-				$hasFunds = bccomp((string) $client["credit"], "0", 2) !== 0
-					|| in_array("Paid", array_column($invoices, "payment_status"), true)
-					|| array_intersect(["Paid", "Refunded"], array_column($invoices, "status"))
-					|| ThinkDbBridge::name("credit")->where("uid", $uid)->where("amount", "<>", 0)->value("id")
-					|| ThinkDbBridge::name("accounts")->where("uid", $uid)->where(function (\think\db\Query $query) {
-						$query->where("amount_in", "<>", 0)->whereOr("amount_out", "<>", 0);
-					})->value("id");
-				if ($hasFunds) {
-					return ["status" => 400, "msg" => "客户存在已付款、退款或余额记录，请保留账户档案"];
-				}
-				if (ThinkDbBridge::name("affiliates")->where("uid", $uid)->value("id")) {
-					return ["status" => 400, "msg" => "客户存在推广账户，请保留账户档案"];
-				}
-
-				hook("pre_client_delete", ["userid" => $uid]);
-				$hostIds = array_column($hosts, "id");
-				foreach ($hosts as $host) {
-					$fields = ThinkDbBridge::name("customfields")->where("type", "product")->where("relid", $host["productid"])->column("id");
-					ThinkDbBridge::name("customfieldsvalues")->where("relid", $host["id"])->whereIn("fieldid", $fields)->delete();
-				}
-				$fields = ThinkDbBridge::name("customfields")->where("type", "client")->column("id");
-				ThinkDbBridge::name("customfieldsvalues")->where("relid", $uid)->whereIn("fieldid", $fields)->delete();
-				ThinkDbBridge::name("host_config_options")->whereIn("relid", $hostIds)->delete();
-				ThinkDbBridge::name("cancel_requests")->whereIn("relid", $hostIds)->delete();
-				ThinkDbBridge::name("upper_reaches_res")->whereIn("hid", $hostIds)->update(["hid" => 0]);
-				$invoiceIds = array_column($invoices, "id");
-				$renewItems = ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $invoiceIds)->where("type", "renew")->column("id");
-				ThinkDbBridge::name("renew_cycle")->whereIn("relid", $renewItems)->delete();
-				ThinkDbBridge::name("invoice_items")->whereIn("invoice_id", $invoiceIds)->delete();
-				ThinkDbBridge::name("invoices")->whereIn("id", $invoiceIds)->delete();
-				$ticketIds = ThinkDbBridge::name("ticket")->where("uid", $uid)->column("id");
-				ThinkDbBridge::name("ticket_reply")->whereIn("tid", $ticketIds)->delete();
-				ThinkDbBridge::name("ticket_note")->whereIn("tid", $ticketIds)->delete();
-				ThinkDbBridge::name("ticket")->whereIn("id", $ticketIds)->delete();
-				foreach (["contacts", "orders", "host", "accounts", "credit", "activity_log", "certifi_log",
-					"contract_pdf", "clients_oauth", "upgrades", "developer", "nav_group_user"] as $table) {
-					ThinkDbBridge::name($table)->where("uid", $uid)->delete();
-				}
-				ThinkDbBridge::name("certifi_company")->where("auth_user_id", $uid)->delete();
-				ThinkDbBridge::name("certifi_person")->where("auth_user_id", $uid)->delete();
-				admin_update_aff($uid, 0);
-				ThinkDbBridge::name("affiliates_user_temp")->where("affid_uid", $uid)->delete();
-				ThinkDbBridge::name("clients")->where("id", $uid)->delete();
-
-				return ["status" => 200, "client" => $client];
-			});
+			$result = $this->clients->deleteClient($uid);
 		} catch (\Throwable $e) {
 			report($e);
 			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
@@ -1582,9 +1259,9 @@ class UserManageController extends GetUserController
 	 * @log_list  ipaddr:ip地址
 	 * @return count:数量
 	 */
-	public function logRecord()
+	public function logRecord(Request $request)
 	{
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$uid = intval($param["uid"]);
 		if (!$this->check1($uid)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
@@ -1593,31 +1270,13 @@ class UserManageController extends GetUserController
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
 		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
 		$sorting = $param["sorting"] ?? "DESC";
-		$fun = function (\think\db\Query $query) use($uid, $param) {
-			$query->where("uid", $uid);
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("create_time", "<=", $end_time);
-				$query->where("create_time", ">=", $start_time);
+		[$count, $logs] = $this->clients->activityPage($uid, $param, $page, $limit, $orderby, $sorting);
+		foreach ($logs as &$log) {
+			if (!empty($log["port"])) {
+				$log["ipaddr"] .= ":" . $log["port"];
 			}
-			if (!empty($param["search_desc"])) {
-				$search_desc = $param["search_desc"];
-				$query->where("description", "like", "%{$search_desc}%");
-			}
-			if (!empty($param["search_ip"])) {
-				$search_ip = $param["search_ip"];
-				$query->where("ipaddr", "like", "%{$search_ip}%");
-			}
-		};
-		$logs = \App\Support\ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description,uid,user,port")->where($fun)->withAttr("ipaddr", function ($value, $data) {
-			if (empty($data["port"])) {
-				return $value;
-			} else {
-				return $value .= ":" . $data["port"];
-			}
-		})->order("{$orderby} {$sorting}")->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("activity_log")->where($fun)->count();
+		}
+		unset($log);
 		$returndata = [];
 		$returndata["count"] = $count;
 		$returndata["log_list"] = AdminLogDescription::rows($logs, "description");
@@ -1649,9 +1308,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/cerify_list
 	 * @method GET
 	 */
-	public function cerify_list()
+	public function cerify_list(Request $request)
 	{
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$page = isset($param["page"][0]) && $param["page"] >= 1 ? \intval($param["page"]) : 1;
 		$limit = isset($param["limit"][0]) && $param["limit"] >= 10 ? \intval($param["limit"]) : 10;
 		$order = isset($param["order"][0]) ? \strval($param["order"]) : "id";
@@ -1692,9 +1351,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/cerify_log_list
 	 * @method GET
 	 */
-	public function cerifyLogList22()
+	public function cerifyLogList22(Request $request)
 	{
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$page = isset($param["page"][0]) && $param["page"] >= 1 ? \intval($param["page"]) : 1;
 		$limit = isset($param["limit"][0]) && $param["limit"] >= 10 ? \intval($param["limit"]) : 10;
 		$order = isset($param["order"][0]) ? \strval($param["order"]) : "id";
@@ -1709,23 +1368,12 @@ class UserManageController extends GetUserController
 		if (isset($param["uid"]) && $param["uid"] > 0) {
 			$where[] = ["a.uid", "=", $param["uid"]];
 		}
-		$keywords = $param["keywords"];
-		$keywords_where = function (\think\db\Query $query) use($keywords) {
-			if (!empty($keywords)) {
-				$query->whereOr("username", "like", "%{$keywords}%");
-				$query->whereOr("certifi_name", "like", "%{$keywords}%");
-				$query->whereOr("idcard", "like", "%{$keywords}%");
-			}
-		};
-		$list = \App\Support\ThinkDbBridge::name("certifi_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->field("a.*,b.username")->where($where)->where($keywords_where)->order($order, $sort)->page($page, $limit)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("certifi_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->field("a.*,b.username")->where($where)->where($keywords_where)->count();
+		[$count, $list] = $this->clients->certificationLogDetails($where, $param["keywords"] ?? "", $page, $limit, $order, $sort);
+		[$latest, $clients, $plugins] = $this->clients->certificationRelations(array_column($list, "uid"));
 		$url = $this->getImage;
 		foreach ($list as &$v) {
 			$v["is_newest"] = false;
-			$tmp = \App\Support\ThinkDbBridge::name("certifi_log")->where(["uid" => $v["uid"]])->order("id", "desc")->find();
-			if ($v["id"] === $tmp["id"]) {
-				$v["is_newest"] = true;
-			}
+			$v["is_newest"] = $v["id"] === ($latest[$v["uid"]] ?? null);
 			if (isset($v["pic"][0])) {
 				$tmp = explode(",", $v["pic"]);
 				$v["pic"] = array_map(function ($v1) use($url) {
@@ -1734,12 +1382,8 @@ class UserManageController extends GetUserController
 			} else {
 				$v["pic"] = [];
 			}
-			$v["user"] = (object) [];
-			$tmp = \App\Support\ThinkDbBridge::name("clients")->field("id,username,avatar")->find($v["uid"]);
-			if (isset($tmp["id"])) {
-				$v["user"] = $tmp;
-			}
-			$name = \App\Support\ThinkDbBridge::name("plugin")->where("module", "certification")->where("name", $v["certifi_type"])->value("title");
+			$v["user"] = $clients[$v["uid"]] ?? (object) [];
+			$name = $plugins[$v["certifi_type"]] ?? null;
 			$v["certype"] = $name ?: "人工审核";
 			$v["custom_fields_log"] = json_decode($v["custom_fields_log"], true) ?: [];
 			$v["custom_fields_log_arr"] = [];
@@ -1782,27 +1426,12 @@ class UserManageController extends GetUserController
 	 * @url /admin/cerify_log_list
 	 * @method GET
 	 */
-	public function cerifyLogList()
+	public function cerifyLogList(Request $request)
 	{
-		$param = $this->request->param();
-		$ids = \App\Support\ThinkDbBridge::name("certifi_log")->field("max(id) as ids")->group("uid")->order("id", "desc")->select()->toArray();
-		$ids && ($ids = array_column($ids, "ids"));
-		$list = \App\Support\ThinkDbBridge::name("certifi_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->field("a.*,b.username")->whereIn("a.id", $ids);
-		$param["keywords"] = trim($param["keywords"]);
-		if ($param["keywords"]) {
-			$kw = $param["keywords"];
-			$list->where(function (\think\db\Query $q) use($kw) {
-				$q->where("username", "like", "%{$kw}%")->whereOr("certifi_name", "like", "%{$kw}%")->whereOr("idcard", "like", "%{$kw}%");
-			});
-		}
-		if (isset($param["type"]) && $param["type"] > 0) {
-			$list->where("a.type", $param["type"]);
-		}
-		if (isset($param["status"]) && $param["status"] > 0) {
-			$list->where("a.status", $param["status"]);
-		}
-		$count = $list->count();
-		$model = $list->order("id", "desc")->page(max(1, $param["page"]), max(1, $param["limit"]))->select()->toArray();
+		$param = AdminRequestInput::all($request);
+		$page = max(1, $param["page"]);
+		$limit = max(1, $param["limit"]);
+		[$count, $model] = $this->clients->certificationLogPage($param, $page, $limit);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["list" => $this->getCerifyPackData($model), "total" => $count, "page" => max(1, $param["page"]), "limit" => max(1, $param["limit"])]]);
 	}
 	/**
@@ -1825,13 +1454,10 @@ class UserManageController extends GetUserController
 	 * @url /admin/cerify_history_log
 	 * @method GET
 	 */
-	public function getCerifyHistoryLog()
+	public function getCerifyHistoryLog(Request $request)
 	{
-		$param = $this->request->param();
-		$ids = \App\Support\ThinkDbBridge::name("certifi_log")->where("id", intval($param["id"]))->value("uid");
-		$list = \App\Support\ThinkDbBridge::name("certifi_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->field("a.*,b.username")->where("a.uid", $ids)->where("a.id", "<>", intval($param["id"]));
-		$count = $list->count();
-		$model = $list->order("id", "desc")->select()->toArray();
+		$param = AdminRequestInput::all($request);
+		[$count, $model] = $this->clients->certificationHistory(intval($param["id"]));
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["list" => $this->getCerifyPackData($model), "total" => $count, "page" => max(1, $param["page"]), "limit" => max(1, $param["limit"])]]);
 	}
 	protected function getCerifyPackData($model)
@@ -1887,10 +1513,10 @@ class UserManageController extends GetUserController
 	 * @url /admin/certifi_person_detail/:client_id
 	 * @method GET
 	 */
-	public function certifiPersonDetail()
+	public function certifiPersonDetail(Request $request)
 	{
 		$data = ["status" => 0];
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$log = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", intval($params["client_id"]))->order("id", "DESC")->find();
 		if (!isset($log["id"])) {
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "certifi_message" => $data, "card_type" => $this->cardType]);
@@ -1946,57 +1572,50 @@ class UserManageController extends GetUserController
 	 * @url /admin/certifi_person_modify
 	 * @method POST
 	 */
-	public function certifiPersonModify()
+	public function certifiPersonModify(ClientCertificationRequest $request)
 	{
-		if ($this->request->isPost()) {
+		if ($request->isMethod("POST")) {
 			$re = [];
-			$params = $this->request->param();
-			$clientid = $params["client_id"];
+			$data = $request->validationData();
+			$clientid = $data["client_id"];
 			if (!$this->check1($clientid)) {
 				return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
 			}
-			$trim = array_map("trim", $params);
-			$data = array_map("htmlspecialchars", $trim);
 			$idcard = $data["idcard"];
+			if (!is_string($idcard)) {
+				return jsonrule(["status" => 406, "msg" => $request->validationError()]);
+			}
 			$result = checkOtherUsed($idcard, $clientid);
 			if ($result["status"] == 1001) {
 				return jsonrule(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
 			}
 			$certifi["auth_user_id"] = $clientid;
+			$cardtype = $data["card_type"] ?? 1;
+			if (!is_scalar($cardtype) || ($cardtype != 0 && $cardtype != 1)) {
+				return jsonrule(["status" => 400, "msg" => lang("CERTIFI_CARD_TYPE_INVALID")]);
+			}
+			if (($error = $request->validationError()) !== null) {
+				return jsonrule(["status" => 406, "msg" => $error]);
+			}
+			if ($cardtype == 0 && !preg_match("/^((\\s?[A-Za-z])|([A-Za-z]{2}))\\d{6}(\\([0−9aA]\\)|[0-9aA])\$/", $idcard) && !preg_match("/^[a-zA-Z][0-9]{9}\$/", $idcard) && !preg_match("/^[1|5|7][0-9]{6}\\([0-9Aa]\\)/", $idcard)) {
+				return jsonrule(["status" => 406, "msg" => lang("CERTIFI_CARD_INVALID")]);
+			}
+			$data = $request->validated();
 			$certifi["auth_real_name"] = $data["real_name"];
 			$certifi["auth_card_type"] = $data["card_type"];
 			$certifi["auth_card_number"] = $data["idcard"];
-			$validate = new \app\admin\validate\UserManageValidate();
-			$cardtype = isset($data["card_type"]) ? $data["card_type"] : 1;
-			if ($cardtype == 0) {
-				if (!$validate->scene("gatregion")->check($certifi)) {
-					$re["status"] = 406;
-					$re["msg"] = $validate->getError();
-					return jsonrule($re);
-				}
-				if (!preg_match("/^((\\s?[A-Za-z])|([A-Za-z]{2}))\\d{6}(\\([0−9aA]\\)|[0-9aA])\$/", $idcard) && !preg_match("/^[a-zA-Z][0-9]{9}\$/", $idcard) && !preg_match("/^[1|5|7][0-9]{6}\\([0-9Aa]\\)/", $idcard)) {
-					return jsonrule(["status" => 406, "msg" => lang("CERTIFI_CARD_INVALID")]);
-				}
-			} elseif ($cardtype == 1) {
-				if (!$validate->scene("personedit")->check($certifi)) {
-					$re["status"] = 406;
-					$re["msg"] = $validate->getError();
-					return jsonrule($re);
-				}
-			} else {
-				return jsonrule(["status" => 400, "msg" => lang("CERTIFI_CARD_TYPE_INVALID")]);
-			}
-			if (empty($_FILES["idimage"]["name"][0])) {
+			$files = $request->file("idimage", []);
+			$files = is_array($files) ? $files : [];
+			if (empty($files[0])) {
 				$re["status"] = 400;
 				$re["msg"] = lang("CERTIFI_CARD_FRONT");
 				return jsonrule($re);
 			}
-			if (empty($_FILES["idimage"]["name"][1])) {
+			if (empty($files[1])) {
 				$re["status"] = 400;
 				$re["msg"] = lang("CERTIFI_CARD_BACK");
 				return jsonrule($re);
 			}
-			$files = $this->request->file("idimage");
 			$upload = new \app\common\logic\Upload();
 			$result = $upload->uploadMultiHandle($files);
 			if ($result["status"] == 200) {
@@ -2024,14 +1643,14 @@ class UserManageController extends GetUserController
 				$res = \App\Support\ThinkDbBridge::name("certifi_person")->insertGetId($certifi);
 			}
 			if ($res) {
-				$description = "客户个人实名认证修改 -  User ID:" . $params["client_id"] . " - 修改前身份证:" . $certifi["auth_card_number"] . " - 真实姓名:" . $certifi["auth_real_name"] . " - 卡类型:" . $certifi["auth_card_type"] . " -- 修改后身份证:" . $data["idcard"] . " - 真实姓名:" . $data["real_name"] . " - 卡类型:" . $data["card_type"] . "- 成功";
-				active_log($description, $params["client_id"]);
+				$description = "客户个人实名认证修改 -  User ID:" . $clientid . " - 修改前身份证:" . $certifi["auth_card_number"] . " - 真实姓名:" . $certifi["auth_real_name"] . " - 卡类型:" . $certifi["auth_card_type"] . " -- 修改后身份证:" . $data["idcard"] . " - 真实姓名:" . $data["real_name"] . " - 卡类型:" . $data["card_type"] . "- 成功";
+				active_log($description, $clientid);
 				$re["status"] = 200;
 				$re["msg"] = lang("UPLOAD SUCCESS");
 				return jsonrule($re);
 			} else {
-				$description = "客户个人实名认证修改 -  User ID:" . $params["client_id"] . " - 修改前身份证:" . $certifi["auth_card_number"] . " - 真实姓名:" . $certifi["auth_real_name"] . " - 卡类型:" . $certifi["auth_card_type"] . " -- 修改后身份证:" . $data["idcard"] . " - 真实姓名:" . $data["real_name"] . " - 卡类型:" . $data["card_type"] . " - " . lang("UPLOAD FAIL");
-				active_log($description, $params["client_id"]);
+				$description = "客户个人实名认证修改 -  User ID:" . $clientid . " - 修改前身份证:" . $certifi["auth_card_number"] . " - 真实姓名:" . $certifi["auth_real_name"] . " - 卡类型:" . $certifi["auth_card_type"] . " -- 修改后身份证:" . $data["idcard"] . " - 真实姓名:" . $data["real_name"] . " - 卡类型:" . $data["card_type"] . " - " . lang("UPLOAD FAIL");
+				active_log($description, $clientid);
 				$re["status"] = 400;
 				$re["msg"] = lang("UPLOAD FAIL");
 				return jsonrule($re);
@@ -2061,9 +1680,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/certifi_company_detail/:client_id
 	 * @method GET
 	 */
-	public function certifiCompanyDetail()
+	public function certifiCompanyDetail(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		if (!$this->check1($params["client_id"])) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
 		}
@@ -2107,15 +1726,16 @@ class UserManageController extends GetUserController
 	 * @url /admin/certifi_company_modify
 	 * @method POST
 	 */
-	public function certifiCompanyModify()
+	public function certifiCompanyModify(ClientCertificationRequest $request)
 	{
-		if ($this->request->isPost()) {
+		if ($request->isMethod("POST")) {
 			$re = [];
-			$params = $this->request->param();
-			$clientid = $params["client_id"];
-			$trim = array_map("trim", $params);
-			$data = array_map("htmlspecialchars", $trim);
+			$data = $request->validationData();
+			$clientid = $data["client_id"];
 			$idcard = $data["idcard"];
+			if (!is_string($idcard)) {
+				return jsonrule(["status" => 406, "msg" => $request->validationError()]);
+			}
 			$result = checkOtherUsed($idcard, $clientid);
 			if ($result["status"] == 1001) {
 				return jsonrule(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
@@ -2124,47 +1744,39 @@ class UserManageController extends GetUserController
 			if (!$this->check1($clientid)) {
 				return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
 			}
+			$cardtype = $data["card_type"] ?? 1;
+			if (!is_scalar($cardtype) || ($cardtype != 0 && $cardtype != 1)) {
+				return jsonrule(["status" => 400, "msg" => lang("CERTIFI_CARD_TYPE_INVALID")]);
+			}
+			if (($error = $request->validationError()) !== null) {
+				return jsonrule(["status" => 406, "msg" => $error]);
+			}
+			if ($cardtype == 0 && !preg_match("/^((\\s?[A-Za-z])|([A-Za-z]{2}))\\d{6}(\\([0−9aA]\\)|[0-9aA])\$/", $idcard) && !preg_match("/^[a-zA-Z][0-9]{9}\$/", $idcard) && !preg_match("/^[1|5|7][0-9]{6}\\([0-9Aa]\\)/", $idcard)) {
+				return jsonrule(["status" => 406, "msg" => lang("CERTIFI_CARD_INVALID")]);
+			}
+			$data = $request->validated();
 			$certifi["company_name"] = $data["company_name"];
 			$certifi["company_organ_code"] = $data["company_organ_code"];
 			$certifi["auth_real_name"] = $data["real_name"];
 			$certifi["auth_card_number"] = $data["idcard"];
 			$certifi["auth_card_type"] = $data["card_type"];
-			$validate = new \app\admin\validate\UserManageValidate();
-			$cardtype = isset($data["card_type"]) ? $data["card_type"] : 1;
-			if ($cardtype == 0) {
-				if (!$validate->scene("companygatregion")->check($certifi)) {
-					$re["status"] = 406;
-					$re["msg"] = $validate->getError();
-					return jsonrule($re);
-				}
-				if (!preg_match("/^((\\s?[A-Za-z])|([A-Za-z]{2}))\\d{6}(\\([0−9aA]\\)|[0-9aA])\$/", $idcard) && !preg_match("/^[a-zA-Z][0-9]{9}\$/", $idcard) && !preg_match("/^[1|5|7][0-9]{6}\\([0-9Aa]\\)/", $idcard)) {
-					return jsonrule(["status" => 406, "msg" => lang("CERTIFI_CARD_INVALID")]);
-				}
-			} elseif ($cardtype == 1) {
-				if (!$validate->scene("companyedit")->check($certifi)) {
-					$re["status"] = 406;
-					$re["msg"] = $validate->getError();
-					return jsonrule($re);
-				}
-			} else {
-				return jsonrule(["status" => 400, "msg" => lang("CERTIFI_CARD_TYPE_INVALID")]);
-			}
-			if (empty($_FILES["idimage"]["name"][0])) {
+			$files = $request->file("idimage", []);
+			$files = is_array($files) ? $files : [];
+			if (empty($files[0])) {
 				$re["status"] = 400;
 				$re["msg"] = lang("CERTIFI_CARD_FRONT");
 				return jsonrule($re);
 			}
-			if (empty($_FILES["idimage"]["name"][1])) {
+			if (empty($files[1])) {
 				$re["status"] = 400;
 				$re["msg"] = lang("CERTIFI_CARD_BACK");
 				return jsonrule($re);
 			}
-			if (empty($_FILES["idimage"]["name"][2])) {
+			if (empty($files[2])) {
 				$re["status"] = 400;
 				$re["msg"] = lang("LICENSE_SCAN");
 				return $re;
 			}
-			$files = $this->request->file("idimage");
 			$upload = new \app\common\logic\Upload();
 			$result = $upload->uploadMultiHandle($files);
 			if ($result["status"] == 200) {
@@ -2197,14 +1809,14 @@ class UserManageController extends GetUserController
 				$res = \App\Support\ThinkDbBridge::name("certifi_company")->insertGetId($certifi);
 			}
 			if ($res) {
-				$description = "客户企业实名认证修改成功 -  User ID:" . $params["client_id"] . " - 修改前身份证:" . $certifi["auth_card_number"] . " -- 企业名称:" . $data["company_name"] . " -- 营业执照:" . $data["company_organ_code"] . " - 真实姓名:" . $certifi["auth_real_name"] . " - 卡类型:" . $certifi["auth_card_type"] . " -- 修改后身份证:" . $data["idcard"] . " -- 企业名称:" . $data["company_name"] . " -- 营业执照:" . $data["company_organ_code"] . " - 真实姓名:" . $data["real_name"] . " - 卡类型:" . $data["card_type"] . " - 成功";
-				active_log($description, $params["client_id"]);
+				$description = "客户企业实名认证修改成功 -  User ID:" . $clientid . " - 修改前身份证:" . $certifi["auth_card_number"] . " -- 企业名称:" . $data["company_name"] . " -- 营业执照:" . $data["company_organ_code"] . " - 真实姓名:" . $certifi["auth_real_name"] . " - 卡类型:" . $certifi["auth_card_type"] . " -- 修改后身份证:" . $data["idcard"] . " -- 企业名称:" . $data["company_name"] . " -- 营业执照:" . $data["company_organ_code"] . " - 真实姓名:" . $data["real_name"] . " - 卡类型:" . $data["card_type"] . " - 成功";
+				active_log($description, $clientid);
 				$re["status"] = 200;
 				$re["msg"] = lang("UPLOAD SUCCESS");
 				return jsonrule($re);
 			} else {
-				$description = "客户企业实名认证修改成功 -  User ID:" . $params["client_id"] . " - 修改前身份证:" . $certifi["auth_card_number"] . " -- 企业名称:" . $data["company_name"] . " -- 营业执照:" . $data["company_organ_code"] . " - 真实姓名:" . $certifi["auth_real_name"] . " - 卡类型:" . $certifi["auth_card_type"] . " -- 修改后身份证:" . $data["idcard"] . " -- 企业名称:" . $data["company_name"] . " -- 营业执照:" . $data["company_organ_code"] . " - 真实姓名:" . $data["real_name"] . " - 卡类型:" . $data["card_type"] . " - 错误:" . lang("UPLOAD FAIL");
-				active_log($description, $params["client_id"]);
+				$description = "客户企业实名认证修改成功 -  User ID:" . $clientid . " - 修改前身份证:" . $certifi["auth_card_number"] . " -- 企业名称:" . $data["company_name"] . " -- 营业执照:" . $data["company_organ_code"] . " - 真实姓名:" . $certifi["auth_real_name"] . " - 卡类型:" . $certifi["auth_card_type"] . " -- 修改后身份证:" . $data["idcard"] . " -- 企业名称:" . $data["company_name"] . " -- 营业执照:" . $data["company_organ_code"] . " - 真实姓名:" . $data["real_name"] . " - 卡类型:" . $data["card_type"] . " - 错误:" . lang("UPLOAD FAIL");
+				active_log($description, $clientid);
 				$re["status"] = 400;
 				$re["msg"] = lang("UPLOAD FAIL");
 				return jsonrule($re);
@@ -2221,9 +1833,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/certifi_person_download
 	 * @method GET
 	 */
-	public function certifiPersonDownload()
+	public function certifiPersonDownload(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$clientId = $params["client_id"];
 		if (!$this->check1($clientId)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
@@ -2253,9 +1865,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/certifi_download
 	 * @method GET
 	 */
-	public function certifiDownload()
+	public function certifiDownload(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$id = $params["id"];
 		$type = $params["type"];
 		$log = \App\Support\ThinkDbBridge::name("certifi_log")->where("id", $id)->find();
@@ -2279,9 +1891,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/certifi_status
 	 * @method POST
 	 */
-	public function certifiStatus()
+	public function certifiStatus(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$error = "";
 		if (isset($params["error"][0])) {
 			$error = $params["error"];
@@ -2313,23 +1925,9 @@ class UserManageController extends GetUserController
 			active_log($description, $params["uid"]);
 			return jsonrule(["status" => 406, "msg" => lang("CERTIFI_CARD_INVALID")]);
 		}
-		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			\App\Support\ThinkDbBridge::name($table)->where("id", $certifi["id"])->update(["status" => $params["status"], "auth_fail" => $error]);
-			$tmp = \App\Support\ThinkDbBridge::name("certifi_log")->where(["uid" => $uid, "type" => $params["type"]])->order("id", "DESC")->find();
-			\App\Support\ThinkDbBridge::name("certifi_log")->where("id", $tmp["id"])->update(["status" => $params["status"], "error" => $error]);
-			if ($params["status"] == 1) {
-				if ($table == "certifi_company") {
-					\App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $uid)->where("status", 1)->delete();
-				}
-				$this->passSendSms($tmp);
-			}
-			if ($params["status"] == 1 && configuration("certifi_realname") == 1) {
-				\App\Support\ThinkDbBridge::name("clients")->where("id", $tmp["uid"])->update(["username" => $tmp["certifi_name"]]);
-			}
-			\App\Support\ThinkDbBridge::commit();
+			$this->clients->setCertificationStatus($table, $uid, $certifi["id"], $params, $error, $this->passSendSms(...));
 		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
 			$description = "修改认证状态 -  User ID:" . $params["uid"] . " - 类型:" . $table . " - 变化前status:" . $certifi["status"] . " - 变化后:" . $params["status"] . " - certifi_log:(status)=>" . $params["status"] . " - 错误:" . $e->getMessage();
 			active_log($description, $params["uid"]);
 			return jsonrule(["status" => 406, "msg" => $e->getMessage()]);
@@ -2382,9 +1980,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/user_invoice
 	 * @method get
 	 */
-	public function userInvoice()
+	public function userInvoice(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$uid = isset($params["uid"]) ? intval($params["uid"]) : "";
 		if (!$this->check1($uid)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
@@ -2392,10 +1990,10 @@ class UserManageController extends GetUserController
 		if (!$uid) {
 			return jsonrule(["status" => 400, "msg" => "ID_ERROR"]);
 		}
-		$page = input("get.page", 1, "intval");
-		$limit = input("get.limit", 10, "intval");
-		$order = input("get.order", "id");
-		$sort = input("get.sort", "DESC");
+		$page = (int) ($request->query("page") ?? 1);
+		$limit = (int) ($request->query("limit") ?? 10);
+		$order = ($request->query("order") ?? "id");
+		$sort = ($request->query("sort") ?? "DESC");
 		$page = $page >= 1 ? $page : config("page");
 		$limit = $limit >= 1 ? $limit : config("limit");
 		if (!in_array($order, ["id", "create_time", "due_time", "paid_time", "subtotal", "payment", "status"])) {
@@ -2404,53 +2002,11 @@ class UserManageController extends GetUserController
 		if (!in_array($sort, ["asc", "desc"])) {
 			$sort = "asc";
 		}
-		$where = $this->get_search($params);
-		$count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.payment,i.status,cu.prefix,cu.suffix,i.type")->where($where)->group("i.id")->count();
+		[$count, $invocies] = $this->clients->invoicePage($params, $page, $limit, $order, $sort);
 		$type_arr = config("invoice_type_all");
-		$gateways = gateway_list();
-		$invocies = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit")->where($where)->withAttr("payment", function ($value, $data) use($gateways) {
-			if ($data["status"] == "Paid") {
-				if ($data["use_credit_limit"] == 1) {
-					return "信用额";
-				} else {
-					if ($data["sub"] == $data["credit"]) {
-						return "余额支付";
-					} else {
-						if ($data["sub"] > $data["credit"] && $data["credit"] > 0) {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return "部分余额支付+" . $v["title"];
-								}
-							}
-						} else {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return $v["title"];
-								}
-							}
-						}
-					}
-				}
-			} else {
-				foreach ($gateways as $v) {
-					if ($v["name"] == $value) {
-						return $v["title"];
-					}
-				}
-			}
-		})->withAttr("paid_time", function ($value, $data) {
-			if ($data["status"] == "Unpaid" || $data["status"] == "Cancelled") {
-				return "";
-			} else {
-				return $value;
-			}
-		})->withAttr("subtotal", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->withAttr("type", function ($value) use($type_arr) {
-			return $type_arr[$value];
-		})->order($order, $sort)->page($page)->limit($limit)->group("i.id")->select()->toArray();
-		$status = config("invoice_payment_status");
 		$gateway = gateway_list();
+		$invocies = $this->formatClientInvoices($invocies, $type_arr, $gateway);
+		$status = config("invoice_payment_status");
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "invocies" => $invocies, "invoice_status" => $status]);
 	}
 	/**
@@ -2474,9 +2030,9 @@ class UserManageController extends GetUserController
 	 * @param .name:gateway type:int require:0  other: desc:支付方式
 	 * @return
 	 */
-	public function userProductaccounts()
+	public function userProductaccounts(Request $request)
 	{
-		$data = $this->request->param();
+		$data = AdminRequestInput::all($request);
 		$order = isset($data["order"]) ? trim($data["order"]) : "id";
 		$sort = isset($data["sort"]) ? trim($data["sort"]) : "DESC";
 		if (!in_array($order, ["id", "username", "create_time", "gateway", "description", "amount_in", "fees", "amount_out"])) {
@@ -2484,73 +2040,26 @@ class UserManageController extends GetUserController
 		}
 		$limit = isset($data["limit"]) ? intval($data["limit"]) : config("limit");
 		$page = isset($data["page"]) ? intval($data["page"]) : config("page");
-		$start_time = isset($data["start_time"]) && !empty($data["start_time"]) ? $data["start_time"] : 0;
-		$end_time = isset($data["end_time"]) && !empty($data["end_time"]) ? $data["end_time"] : "2147483647";
-		$where = [];
-		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-			$where[] = ["c.id", "in", $this->str];
-		}
-		$fun = function (\think\db\Query $query) use($data) {
-			$query->where("a.delete_time", 0);
-			if (isset($data["uid"]) && !empty($data["uid"])) {
-				$query->where("a.uid", $data["uid"]);
-			}
-			if (isset($data["hid"]) && !empty($data["hid"])) {
-				$query->where("h.id", $data["hid"]);
-			}
-			if (isset($data["show"]) && !empty($data["show"])) {
-				$type = $data["show"];
-				if (in_array($type, ["amount_in", "amount_out", "fees"], true)) {
-					if (isset($data["amount"]) && !empty($data["amount"])) {
-						$query->where("a.{$type}", $data["amount"]);
-					}
-					$query->where("a.{$type}", ">", 0);
-				}
-			}
-			if (isset($data["amount"]) && !empty($data["amount"])) {
-				$query->where("a.amount_in", $data["amount"])->whereOr("a.amount_out", $data["amount"]);
-			}
-			if (isset($data["trans_id"]) && !empty($data["trans_id"])) {
-				$query->where("a.trans_id", "like", "%{$data["trans_id"]}%");
-			}
-			if (isset($data["description"]) && !empty($data["description"])) {
-				$query->where("a.description", "like", "%{$data["description"]}%");
-			}
-			if (isset($data["gateway"]) && !empty($data["gateway"])) {
-				$query->where("a.gateway", $data["gateway"]);
-			}
-		};
+		$scope = $this->restrictsClientScope() ? $this->str : null;
+		[$count, $rows] = $this->clients->accountPage($data, $scope, $page, $limit, $order, $sort);
 		$sale = array_column(get_sale(), "user_nickname", "id");
-		$rows = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->leftJoin("orders o", "o.invoiceid=a.invoice_id")->leftJoin("host h", "h.orderid=o.id")->leftjoin("clients c", "c.id=a.uid")->leftjoin("currencies cu", "cu.code = a.currency")->where($fun)->whereBetweenTime("a.pay_time", $start_time, $end_time)->field("a.id,c.id as uid,c.sale_id,c.username,a.currency,cu.prefix,cu.suffix,a.pay_time,a.update_time,a.gateway,a.description,a.amount_in,a.fees,a.amount_out,a.trans_id")->withAttr("amount_in", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->withAttr("fees", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->withAttr("amount_out", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->withAttr("gateway", function ($value) {
-			foreach (gateway_list() as $v) {
-				if ($v["name"] == $value) {
-					return $v["title"];
-				}
+		$gateways = array_column(gateway_list(), "title", "name");
+		foreach ($rows as &$row) {
+			foreach (["amount_in", "fees", "amount_out"] as $field) {
+				$row[$field] = $row["prefix"] . $row[$field] . $row["suffix"];
 			}
-		})->withAttr("sale_id", function ($value) use($sale) {
-			return $sale[$value];
-		})->where($where)->order($order, $sort)->page($page)->limit($limit)->select();
-		$count = db("accounts")->alias("a")->leftJoin("orders o", "o.invoiceid=a.invoice_id")->leftJoin("host h", "h.orderid=o.id")->leftjoin("clients c", "c.id=a.uid")->leftjoin("currencies cu", "cu.code = a.currency")->where($where)->where($fun)->whereBetweenTime("a.create_time", $start_time, $end_time)->count("a.id");
-		$currencys = db("currencies")->distinct(true)->field("id,code,prefix,suffix")->select()->toArray();
-		$currency_code = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("code");
+			$row["gateway"] = $gateways[$row["gateway"]] ?? null;
+			$row["sale_id"] = $sale[$row["sale_id"]] ?? null;
+		}
+		unset($row);
+		$currencies = app(Currencies::class);
+		$currency_code = $currencies->findDefault()["code"] ?? null;
+		$totals = $this->clients->accountTotalsByCurrency($data["uid"] ?? null);
 		$total = [];
-		foreach ($currencys as $item) {
-			$fun1 = function (\think\db\Query $query) use($data, $item) {
-				$query->where("delete_time", 0);
-				$query->where("currency", $item["code"]);
-				if (isset($data["uid"]) && !empty($data["uid"])) {
-					$query->where("uid", $data["uid"]);
-				}
-			};
-			$amount_in = db("accounts")->where($fun1)->sum("amount_in");
-			$amount_out = db("accounts")->where($fun1)->sum("amount_out");
-			$fees = db("accounts")->where($fun1)->sum("fees");
+		foreach ($currencies->getCurrencies("id,code,prefix,suffix") as $item) {
+			$amount_in = $totals[$item["code"]]["amount_in"] ?? 0;
+			$amount_out = $totals[$item["code"]]["amount_out"] ?? 0;
+			$fees = $totals[$item["code"]]["fees"] ?? 0;
 			$surplus = bcsub(bcsub($amount_in, $amount_out, 2), $fees, 2);
 			$total[$item["code"]] = ["amount_in" => $item["prefix"] . bcsub($amount_in, 0, 2) . $item["suffix"], "amount_out" => $item["prefix"] . bcsub($amount_out, 0, 2) . $item["suffix"], "fees" => $item["prefix"] . bcsub($fees, 0, 2) . $item["suffix"], "surplus" => $item["prefix"] . bcsub($surplus, 0, 2) . $item["suffix"]];
 		}
@@ -2587,9 +2096,9 @@ class UserManageController extends GetUserController
 	 * @url /admin/user_productinvoice
 	 * @method get
 	 */
-	public function userProductInvoice()
+	public function userProductInvoice(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$uid = isset($params["uid"]) ? intval($params["uid"]) : "";
 		if (!$this->check1($uid)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
@@ -2597,10 +2106,10 @@ class UserManageController extends GetUserController
 		if (!$uid) {
 			return jsonrule(["status" => 400, "msg" => "ID_ERROR"]);
 		}
-		$page = input("get.page", 1, "intval");
-		$limit = input("get.limit", 10, "intval");
-		$order = input("get.order", "id");
-		$sort = input("get.sort", "DESC");
+		$page = (int) ($request->query("page") ?? 1);
+		$limit = (int) ($request->query("limit") ?? 10);
+		$order = ($request->query("order") ?? "id");
+		$sort = ($request->query("sort") ?? "DESC");
 		$page = $page >= 1 ? $page : config("page");
 		$limit = $limit >= 1 ? $limit : config("limit");
 		if (!in_array($order, ["id", "create_time", "due_time", "paid_time", "subtotal", "payment", "status"])) {
@@ -2609,151 +2118,42 @@ class UserManageController extends GetUserController
 		if (!in_array($sort, ["asc", "desc"])) {
 			$sort = "asc";
 		}
-		$where = $this->get_search($params);
-		$count1 = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftJoin("invoice_items in", "in.invoice_id=i.id")->leftJoin("host h", "h.id=in.rel_id")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.payment,i.status,cu.prefix,cu.suffix,i.type")->group("i.id")->where($where)->count();
-		$count2 = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftJoin("invoice_items in", "in.invoice_id=i.id")->leftJoin("upgrades up", "up.id=in.rel_id")->leftJoin("host h", "h.id=up.relid")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.payment,i.status,cu.prefix,cu.suffix,i.type")->group("i.id")->where($where)->count();
-		$count = $count1 + $count2;
+		$invocies = $this->clients->productInvoices($params, $order, $sort);
+		$count = count($invocies);
 		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
-		$gateways = gateway_list();
-		$invocies1 = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftJoin("invoice_items in", "in.invoice_id=i.id")->leftJoin("host h", "h.id=in.rel_id")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->field("i.status,i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit")->where($where)->group("i.id")->withAttr("payment", function ($value, $data) use($gateways) {
-			if ($data["status"] == "Paid") {
-				if ($data["use_credit_limit"] == 1) {
-					return "信用额";
-				} else {
-					if ($data["sub"] == $data["credit"]) {
-						return "余额支付";
-					} else {
-						if ($data["sub"] > $data["credit"] && $data["credit"] > 0) {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return "部分余额支付+" . $v["title"];
-								}
-							}
-						} else {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return $v["title"];
-								}
-							}
-						}
-					}
-				}
-			} else {
-				foreach ($gateways as $v) {
-					if ($v["name"] == $value) {
-						return $v["title"];
-					}
-				}
-			}
-		})->withAttr("paid_time", function ($value, $data) {
-			if ($data["status"] == "Unpaid" || $data["status"] == "Cancelled") {
-				return "";
-			} else {
-				return $value;
-			}
-		})->withAttr("subtotal", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->withAttr("type", function ($value) use($type_arr) {
-			return $type_arr[$value];
-		})->order($order, $sort)->group("i.id")->select()->toArray();
-		$invocies2 = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftJoin("invoice_items in", "in.invoice_id=i.id")->leftJoin("upgrades up", "up.id=in.rel_id")->leftJoin("host h", "h.id=up.relid")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->field("i.status,i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit")->where($where)->group("i.id")->withAttr("payment", function ($value, $data) use($gateways) {
-			if ($data["status"] == "Paid") {
-				if ($data["use_credit_limit"] == 1) {
-					return "信用额";
-				} else {
-					if ($data["sub"] == $data["credit"]) {
-						return "余额支付";
-					} else {
-						if ($data["sub"] > $data["credit"] && $data["credit"] > 0) {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return "部分余额支付+" . $v["title"];
-								}
-							}
-						} else {
-							foreach ($gateways as $v) {
-								if ($v["name"] == $value) {
-									return $v["title"];
-								}
-							}
-						}
-					}
-				}
-			} else {
-				foreach ($gateways as $v) {
-					if ($v["name"] == $value) {
-						return $v["title"];
-					}
-				}
-			}
-		})->withAttr("paid_time", function ($value, $data) {
-			if ($data["status"] == "Unpaid" || $data["status"] == "Cancelled") {
-				return "";
-			} else {
-				return $value;
-			}
-		})->withAttr("subtotal", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->withAttr("type", function ($value) use($type_arr) {
-			return $type_arr[$value];
-		})->order($order, $sort)->group("i.id")->select()->toArray();
-		$invocies = array_merge($invocies1, $invocies2);
+		$invocies = $this->formatClientInvoices($invocies, $type_arr, gateway_list());
 		$status = config("invoice_payment_status");
 		$gateway = gateway_list();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "invocies" => $invocies, "gateway" => $gateway, "invoice_status" => $status]);
 	}
 	public function get_search($param)
 	{
-		$where = [["i.is_delete", "=", 0], ["i.delete_time", "=", 0]];
-		if (isset($param["uid"]) && $param["uid"] > 0) {
-			$where[] = ["i.uid", "=", $param["uid"]];
-		}
-		if (isset($param["hid"]) && $param["hid"] > 0) {
-			$where[] = ["h.id", "=", $param["hid"]];
-		}
-		if (!empty($param["payment"])) {
-			if ($param["payment"] == "creditLimitPay") {
-				$where[] = ["i.use_credit_limit", "=", 1];
-			} elseif ($param["payment"] == "creditPay") {
-				$where[] = ["i.credit", ">", 0];
-			} else {
-				$where[] = ["i.payment", "=", $param["payment"]];
+		return $this->clients->invoiceFilters($param);
+	}
+
+	private function formatClientInvoices(array $invoices, array $types, array $gateways): array
+	{
+		$titles = array_column($gateways, "title", "name");
+		foreach ($invoices as &$invoice) {
+			$payment = $titles[$invoice["payment"]] ?? null;
+			if ($invoice["status"] == "Paid") {
+				if ($invoice["use_credit_limit"] == 1) {
+					$payment = "信用额";
+				} elseif ($invoice["sub"] == $invoice["credit"]) {
+					$payment = "余额支付";
+				} elseif ($payment !== null && $invoice["sub"] > $invoice["credit"] && $invoice["credit"] > 0) {
+					$payment = "部分余额支付+" . $payment;
+				}
 			}
-		}
-		if (!empty($param["status"])) {
-			$where[] = ["i.status", "=", $param["status"]];
-		}
-		if (!empty($params["hostid"])) {
-			$where[] = ["t.rel_id", "=", $param["hostid"]];
-		}
-		if (isset($param["create_time"]) && $param["create_time"] > 0) {
-			$where[] = ["i.create_time", ">=", $param["create_time"]];
-			$where[] = ["i.create_time", "<", $param["create_time"] + 86400];
-		}
-		if (isset($param["due_time"])) {
-			$due_time = strtotime(date("Y-m-d", $param["due_time"]));
-			$where[] = ["i.due_time", ">=", $due_time];
-			$where[] = ["i.due_time", "<", $due_time + 86400];
-		}
-		if (isset($param["paid_time"])) {
-			$paid_time = strtotime(date("Y-m-d", $param["paid_time"]));
-			$where[] = ["i.paid_time", ">=", $paid_time];
-			$where[] = ["i.paid_time", "<", $paid_time + 86400];
-		}
-		if (!empty($param["lineitem_desc"])) {
-			$invoice_id = \App\Support\ThinkDbBridge::name("invoice_items")->whereLike("description", "%" . $param["lineitem_desc"] . "%")->column("invoice_id");
-			if (empty($invoice_id)) {
-				$invoice_id = [0];
+			$invoice["payment"] = $payment;
+			if ($invoice["status"] == "Unpaid" || $invoice["status"] == "Cancelled") {
+				$invoice["paid_time"] = "";
 			}
-			$where[] = ["i.id", "in", $invoice_id];
+			$invoice["subtotal"] = $invoice["prefix"] . $invoice["subtotal"] . $invoice["suffix"];
+			$invoice["type"] = $types[$invoice["type"]];
 		}
-		if (!empty($param["subtotal_small"]) && $param["subtotal_small"] > 0) {
-			$where[] = ["i.subtotal", ">=", $param["subtotal_small"]];
-		}
-		if (!empty($param["subtotal_big"]) && $param["subtotal_small"] > 0) {
-			$where[] = ["i.subtotal", "<=", $param["subtotal_big"]];
-		}
-		return $where;
+		unset($invoice);
+		return $invoices;
 	}
 	/**
 	 * @title  添加账单
@@ -2765,9 +2165,9 @@ class UserManageController extends GetUserController
 	 * @url admin/add_user_invoice
 	 * @method post
 	 */
-	public function addUserInvoice()
+	public function addUserInvoice(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$uid = $params["uid"];
 		if (!$uid) {
 			return jsonrule(["status" => 400, "msg" => \lang("ID_ERROR")]);
@@ -2802,9 +2202,9 @@ class UserManageController extends GetUserController
 	 * @url admin/login_by_user/:uid
 	 * @method get
 	 */
-	public function loginByUser()
+	public function loginByUser(Request $request)
 	{
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$uid = intval($param["uid"]);
 		if (!$this->check1($uid)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
@@ -2842,9 +2242,9 @@ class UserManageController extends GetUserController
 	 * @url admin/add_recharge_invoice/:uid
 	 * @method post
 	 */
-	public function addRechargeInvoice()
+	public function addRechargeInvoice(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$uid = intval($params["uid"]);
 		if (!$uid) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -2866,14 +2266,9 @@ class UserManageController extends GetUserController
 		$clients = \App\Support\ThinkDbBridge::name("clients")->field("defaultgateway")->where("id", $uid)->find();
 		$data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "subtotal" => $amount, "total" => $amount, "status" => "Unpaid", "payment" => $clients["defaultgateway"], "type" => "recharge", "notes" => trim($params["notes"])];
 		$data2 = ["uid" => $uid, "type" => "recharge", "description" => "用户充值", "amount" => $amount, "due_time" => strtotime("+365 day")];
-		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			$id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($data);
-			$data2["invoice_id"] = $id;
-			\App\Support\ThinkDbBridge::name("invoice_items")->insert($data2);
-			\App\Support\ThinkDbBridge::commit();
+			$id = $this->clients->createRechargeInvoice($data, $data2);
 		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
 			return jsonrule(["status" => 400, "msg" => lang("ADD FAIL")]);
 		}
 		return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS"), "invoiceid" => $id]);
@@ -2890,18 +2285,13 @@ class UserManageController extends GetUserController
 	 * @url admin/request_cancel_list
 	 * @method get
 	 */
-	public function requestCancelList()
+	public function requestCancelList(Request $request)
 	{
-		$params = $data = $this->request->param();
+		$params = $data = AdminRequestInput::all($request);
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
 		$order = !empty($params["order"]) ? trim($params["order"]) : "id";
 		$sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
-		$count = \App\Support\ThinkDbBridge::name("cancel_requests")->alias("a")->field("a.id,b.uid,b.id as hid,c.username,c.companyname,a.create_time,d.name,b.domain,b.dedicatedip,a.type,a.reason,b.domainstatus,a.delete_time as nextduedate")->leftJoin("host b", "a.relid = b.id")->leftJoin("clients c", "b.uid = c.id")->join("products d", "b.productid = d.id");
-		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-			$count->whereIn("c.id", $this->str);
-		}
-		$count = $count->count();
 		$type = ["Immediate" => "立即", "Endofbilling" => "到期"];
 		if (!in_array($order, ["username", "companyname", "create_time", "name", "domain", "dedicatedip", "type", "reason", "domainstatus", "nextduedate"])) {
 			$order = "a.id";
@@ -2917,31 +2307,23 @@ class UserManageController extends GetUserController
 		} elseif ($order == "domainstatus") {
 			$order = "b.domainstatus";
 		}
-		$list = \App\Support\ThinkDbBridge::name("cancel_requests")->alias("a")->field("a.id,b.uid,b.id as hid,c.username,c.companyname,a.create_time,d.name,b.domain,b.dedicatedip,a.type,a.reason,b.domainstatus,a.delete_time as nextduedate,cg.group_colour,cc.status as company_status,cp.status as person_status,a.status as cancel_status")->leftJoin("host b", "a.relid = b.id")->leftJoin("clients c", "b.uid = c.id")->leftJoin("client_groups cg", "cg.id = c.groupid")->leftJoin("certifi_company cc", "cc.auth_user_id = c.id")->leftJoin("certifi_person cp", "cp.auth_user_id = c.id")->join("products d", "b.productid = d.id")->withAttr("type", function ($value) use($type) {
-			return $type[$value] ?? "";
-		})->withAttr("company_status", function ($value) {
-			return config("client_certifi_status")[$value];
-		})->withAttr("person_status", function ($value) {
-			return config("client_certifi_status")[$value];
-		})->withAttr("cancel_status", function ($value) {
-			return config("cancel_requests_status")[$value];
-		})->withAttr("domainstatus", function ($value) {
-			return config("public.domainstatus")[$value] ?? [];
-		});
-		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-			$list->whereIn("c.id", $this->str);
-		}
-		$list = $list->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
+		$scope = $this->restrictsClientScope() ? $this->str : null;
+		[$count, $list, $hostsById] = $this->clients->cancelRequestPage($scope, $page, $limit, $order, $sort);
 		$billingcycle = config("billing_cycle");
-		$hosts = [];
-		foreach ($list as &$v) {
-			$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("upgrades u", "u.relid = a.id")->leftjoin("clients c", "a.uid = c.id")->leftjoin("currencies cu", "cu.id = c.currency")->field("a.uid,a.initiative_renew,a.id as hostid,b.id as invoice_type,b.name,a.domain,a.dedicatedip,a.billingcycle,a.firstpaymentamount,a.productid,cu.prefix,cu.suffix")->distinct(true)->where("a.id", $v["hid"])->withAttr("billingcycle", function ($value) use($billingcycle) {
-				return $billingcycle[$value];
-			})->withAttr("firstpaymentamount", function ($value, $row) {
-				return $row["prefix"] . $value . $row["suffix"];
-			})->order("a.id", "desc")->select()->toArray();
-			$v["hosts"] = $hosts;
+		foreach ($list as &$row) {
+			$row["type"] = $type[$row["type"]] ?? "";
+			$row["company_status"] = config("client_certifi_status")[$row["company_status"]];
+			$row["person_status"] = config("client_certifi_status")[$row["person_status"]];
+			$row["cancel_status"] = config("cancel_requests_status")[$row["cancel_status"]];
+			$row["domainstatus"] = config("public.domainstatus")[$row["domainstatus"]] ?? [];
+			$host = $hostsById[$row["hid"]] ?? null;
+			if ($host !== null) {
+				$host["billingcycle"] = $billingcycle[$host["billingcycle"]];
+				$host["firstpaymentamount"] = $host["prefix"] . $host["firstpaymentamount"] . $host["suffix"];
+			}
+			$row["hosts"] = $host === null ? [] : [$host];
 		}
+		unset($row);
 		$data = ["total" => $count ?? 0, "list" => $list ?? []];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
@@ -2969,9 +2351,9 @@ class UserManageController extends GetUserController
 	 * @url admin/request_cancel_reason_post
 	 * @method post
 	 */
-	public function requestCancelReasonPost()
+	public function requestCancelReasonPost(Request $request)
 	{
-		$params = $this->request->param();
+		$params = AdminRequestInput::all($request);
 		$data = $params["reason"];
 		foreach ($data as $key => $val) {
 			if ($val["id"] == 0 || $val["id"] == "") {
@@ -3007,9 +2389,9 @@ class UserManageController extends GetUserController
 	 * @url admin/del_reason
 	 * @method get
 	 */
-	public function DelReason()
+	public function DelReason(Request $request)
 	{
-		$params = $data = $this->request->param();
+		$params = $data = AdminRequestInput::all($request);
 		$id = $params["id"] ?? "";
 		$cancel = \App\Support\ThinkDbBridge::name("cancel_reason")->where("id", $id)->find();
 		active_log(sprintf($this->lang["Usermanage_del_reason"], $id, $cancel["reason"]));
@@ -3025,11 +2407,11 @@ class UserManageController extends GetUserController
 	 * @url admin/request_cancel_list/:id
 	 * @method DELETE
 	 */
-	public function deleteCancelRequest()
+	public function deleteCancelRequest(Request $request)
 	{
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$id = $param["id"];
-		$cancel = \App\Support\ThinkDbBridge::name("cancel_requests")->alias("a")->field("b.domainstatus")->leftJoin("host b", "a.relid = b.id")->where("a.id", $id)->find();
+		$cancel = $this->clients->cancelRequestHostStatus($id);
 		if ($cancel["domainstatus"] == "Deleted") {
 			return jsonrule(["status" => 400, "msg" => "取消已被删除"]);
 		}
@@ -3048,9 +2430,9 @@ class UserManageController extends GetUserController
 	 * @url admin/add_record_log
 	 * @method POST
 	 */
-	public function addRecordLog()
+	public function addRecordLog(Request $request)
 	{
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$uid = intval($param["uid"]);
 		$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		if (empty($client)) {
@@ -3079,9 +2461,9 @@ class UserManageController extends GetUserController
 	 * @url admin/add_remark_log
 	 * @method POST
 	 */
-	public function addRemarkLog()
+	public function addRemarkLog(Request $request)
 	{
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$id = intval($param["id"]);
 		$tmp = \App\Support\ThinkDbBridge::name("clients_track_record")->where("id", $id)->find();
 		if (empty($tmp)) {
@@ -3117,27 +2499,17 @@ class UserManageController extends GetUserController
 	 * @url admin/track_record
 	 * @method GET
 	 */
-	public function getTrackRecord()
+	public function getTrackRecord(Request $request)
 	{
 		$data = [];
 		$track_status = config("client_track_status");
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$uid = intval($param["uid"]);
 		$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		if (empty($client)) {
 			return jsonrule(["status" => 400, "msg" => "客户不存在"]);
 		}
-		$list = \App\Support\ThinkDbBridge::name("clients_track_record")->field("id,des,create_time")->where("uid", $uid)->where(function (\think\db\Query $query) use($param) {
-			if (isset($param["start_time"])) {
-				$query->where("create_time", ">=", intval($param["start_time"]));
-			}
-			if (isset($param["end_time"])) {
-				$query->where("create_time", "<=", intval($param["end_time"]));
-			}
-		})->select()->toArray();
-		foreach ($list as &$v) {
-			$v["remark"] = \App\Support\ThinkDbBridge::name("clients_track_remark")->field("id,remark,create_time")->where("track_id", $v["id"])->select()->toArray() ?: [];
-		}
+		$list = $this->clients->trackingRecords($uid, $param);
 		$data["list"] = $list;
 		$data["track_status"] = $client["track_status"];
 		$data["track_status_zh"] = $track_status[$client["track_status"]];
@@ -3154,9 +2526,9 @@ class UserManageController extends GetUserController
 	 * @url admin/track_status
 	 * @method POST
 	 */
-	public function clientTrackStatus()
+	public function clientTrackStatus(Request $request)
 	{
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$uid = intval($param["uid"]);
 		$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		if (empty($client)) {
@@ -3179,9 +2551,9 @@ class UserManageController extends GetUserController
 	 * @url admin/get_client_notes
 	 * @method GET
 	 */
-	public function getClientNotes()
+	public function getClientNotes(Request $request)
 	{
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$uid = intval($param["uid"]);
 		$notes = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("notes");
 		$data = ["notes" => $notes ?: ""];
@@ -3198,9 +2570,9 @@ class UserManageController extends GetUserController
 	 * @url admin/post_client_notes
 	 * @method POST
 	 */
-	public function postClientNotes()
+	public function postClientNotes(Request $request)
 	{
-		$param = $this->request->param();
+		$param = AdminRequestInput::all($request);
 		$uid = intval($param["uid"]);
 		$notes = $param["notes"];
 		if (strlen($notes) > 500) {
@@ -3219,10 +2591,10 @@ class UserManageController extends GetUserController
 	 * @url admin/post_client_notes
 	 * @method get
 	 */
-	public function authorInfo()
+	public function authorInfo(Request $request)
 	{
 		try {
-			$param = $this->request->param();
+			$param = AdminRequestInput::all($request);
 			$log = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $param["uid"])->order("id", "desc")->find();
 			if ($log) {
 				if ($log["pic"]) {
@@ -3276,10 +2648,10 @@ class UserManageController extends GetUserController
 	 * @url admin/authorSubmit
 	 * @method POST
 	 */
-	public function authorSubmit()
+	public function authorSubmit(Request $request)
 	{
 		try {
-			$param = $this->request->param();
+			$param = AdminRequestInput::all($request);
 			$user_info = \App\Support\ThinkDbBridge::name("clients")->where("id", $param["uid"])->find();
 			if (!$user_info) {
 				throw new \Exception("用户信息不存在");
@@ -3416,7 +2788,7 @@ class UserManageController extends GetUserController
 	private function save_log($arr, $type, $certifi_type, $status, $custom_fields_log = [])
 	{
 		$data = ["uid" => $arr["auth_user_id"], "certifi_name" => $arr["auth_real_name"], "card_type" => $arr["auth_card_type"], "idcard" => $arr["auth_card_number"], "company_name" => $arr["company_name"] ?? "", "bank" => $arr["bank"] ?? "", "phone" => $arr["phone"] ?? "", "company_organ_code" => $arr["company_organ_code"] ?? "", "pic" => $arr["pic"], "status" => $status, "type" => $type, "certifi_type" => $certifi_type, "custom_fields_log" => json_encode($custom_fields_log)];
-		$data["create_time"] = $this->request->time();
+		$data["create_time"] = ($_SERVER["REQUEST_TIME"] ?? time());
 		return \App\Support\ThinkDbBridge::name("certifi_log")->insert($data);
 	}
 	protected function checkOtherUsed($idcard, $clientid)

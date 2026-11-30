@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\ProductCreateRequest;
+use App\Services\Logic\AdminProductWriter;
 use App\Support\AdminLogDescription;
 
 use App\Services\Logic\HostUpstreamBinding;
@@ -1614,11 +1616,9 @@ class ZjmfFinanceApiController extends GetUserController
 	 * @param .name:zjmf_finance_api_id type:int  require:1  default: other: desc:魔方财务api ID
 	 * @param name:rate type:float  require:0  default: other: desc:汇率(上下游汇率不一样时,需要传此值)
 	 */
-	public function inputProduct(\think\Request $request)
+	public function inputProduct(\think\Request $request, AdminProductWriter $products)
 	{
 		$param = $request->param();
-		$pro = new ProductController();
-		$request->type = "hostingaccount";
 		if (!is_array($param["productnames"])) {
 			return jsonrule(["status" => 400, "msg" => "参数错误"]);
 		}
@@ -1626,16 +1626,24 @@ class ZjmfFinanceApiController extends GetUserController
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			foreach ($productnames as $k => $v) {
-				$request->productname = $v;
-				$res = json_decode($pro->create($request)->getContent(), true);
+				$validator = (new ProductCreateRequest())->importValidator(array_replace($param, [
+					"type" => "hostingaccount",
+					"productname" => $v,
+				]));
+				if ($validator->fails()) {
+					\App\Support\ThinkDbBridge::rollback();
+					return jsonrule(["status" => 400, "msg" => $validator->errors()->first()]);
+				}
+				$res = $products->create($validator->validated(), $request->domain(), $this->lang["Product_admin_create"]);
 				if ($res["status"] != 200) {
 					\App\Support\ThinkDbBridge::rollback();
 					return jsonrule(["status" => 400, "msg" => $res["msg"]]);
 				}
-				$request->pid = $res["id"];
-				$request->upstream_pid = $k;
-				$request->api_type = "zjmf_api";
-				$res1 = json_decode($pro->syncProductInfo()->getContent(), true);
+				$res1 = $products->syncProductInfo(array_replace($param, [
+					"pid" => $res["id"],
+					"upstream_pid" => $k,
+					"api_type" => "zjmf_api",
+				]));
 				if ($res1["status"] != 200) {
 					\App\Support\ThinkDbBridge::rollback();
 					return jsonrule(["status" => 400, "msg" => $res1["msg"]]);

@@ -2,12 +2,18 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\ProductCreateRequest;
+use App\Http\Requests\Admin\ProductDownloadCategoryRequest;
+use App\Http\Requests\Admin\ProductDownloadFileRequest;
+use App\Http\Requests\Admin\ProductEditRequest;
+use App\Http\Requests\Admin\ProductFirstGroupRequest;
+use App\Http\Requests\Admin\ProductGroupRequest;
+use App\Http\Requests\Admin\ProductManageDownloadsRequest;
+use App\Services\Logic\AdminProductCatalog;
+use App\Services\Logic\AdminProductEditor;
+use App\Services\Logic\AdminProductWriter;
 use App\Services\Logic\ProductEditException;
-use App\Services\Logic\ProductEditFields;
-use App\Services\Logic\ProductEditSupplier;
-use App\Services\Logic\ProductEditWriter;
-use App\Services\Logic\UpstreamProductPricing;
-use App\Support\ThinkDbBridge;
+use Illuminate\Http\Request;
 
 /**
  * @title 后台产品模块
@@ -15,6 +21,14 @@ use App\Support\ThinkDbBridge;
  */
 class ProductController extends AdminBaseController
 {
+	public function __construct(
+		private readonly AdminProductCatalog $catalog,
+		private readonly AdminProductWriter $writer,
+		private readonly AdminProductEditor $editor,
+	) {
+		parent::__construct();
+	}
+
 	/**
 	 * @title 产品服务列表页面
 	 * @description 接口说明:产品服务列表页面
@@ -40,76 +54,9 @@ class ProductController extends AdminBaseController
 	 * @products  qty:库存
 	 * @products  auto_setup:自动开通：order，下单后；payment：支付后；on：手动审核
 	 */
-	public function getProuductlistPage()
+	public function getProuductlistPage(Request $request)
 	{
-		$param = $this->request->param();
-		$page = !empty($param["page"]) ? intval($param["page"]) : config("page");
-		$limit = !empty($param["limit"]) ? intval($param["limit"]) : config("limit");
-		$order = isset($param["order"][0]) ? trim($param["order"]) : "id";
-		$sort = isset($param["sort"][0]) ? trim($param["sort"]) : "DESC";
-		$keywords = $param["keywords"];
-		$name = $param["name"] ?? "name";
-		if (!empty($keywords)) {
-			$where[] = ["a.name", "like", "%{$keywords}%"];
-		}
-		$group_where = function (\think\db\Query $query) {
-			if (file_exists(CMF_ROOT . "app/res/common.php") && function_exists("resourceCurl")) {
-				$query->where("g_type", "<>", "resource");
-			}
-		};
-		$first_group_data = \App\Support\ThinkDbBridge::name("product_first_groups")->where($group_where)->order("order", "asc")->select()->toArray();
-		$total = \App\Support\ThinkDbBridge::name("product_first_groups")->count();
-		foreach ($first_group_data as $key => $value) {
-			$re["data"][$key] = $value;
-			$re["data"][$key]["groups"] = [];
-			$group_data = \App\Support\ThinkDbBridge::name("product_groups")->where("gid", $value["id"])->where("order_frm_tpl", "<>", "uuid")->order("order", "asc")->select()->toArray();
-			$developer_app_product_type = config("developer_app_product_type");
-			foreach ($group_data as $k => $v) {
-				$product_data = \App\Support\ThinkDbBridge::name("products")->alias("a")->field("count(h.id) as count,a.id,a.name,a.gid,a.type,a.pay_method as type_zh,a.pay_type,a.qty,a.auto_setup,a.hidden,b.name as api_name,a.zjmf_api_id,a.stock_control")->leftJoin("zjmf_finance_api b", "a.zjmf_api_id = b.id")->leftJoin("host h", "h.productid = a.id")->group("a.id")->where("a.gid", $v["id"])->whereNotIn("a.type", array_keys($developer_app_product_type))->where($where)->withAttr("type_zh", function ($value, $data) {
-					$type = config("product_type")[$data["type"]];
-					if ($data["zjmf_api_id"] > 0) {
-						return "[" . $data["api_name"] . "]" . $type;
-					} else {
-						return $type;
-					}
-				})->withAttr("pay_type", function ($value, $data) {
-					return config("product_paytype")[json_decode($value, true)["pay_type"]] ?? "";
-				})->order("a.order", "asc")->select()->toArray();
-				$product_data1 = \App\Support\ThinkDbBridge::name("products")->alias("a")->field("count(h.id) as count_active,a.id")->leftJoin("zjmf_finance_api b", "a.zjmf_api_id = b.id")->leftJoin("host h", "h.productid = a.id")->group("a.id")->where("a.gid", $v["id"])->whereNotIn("a.type", array_keys($developer_app_product_type))->where($where)->where("h.domainstatus", "Active")->order("a.order", "asc")->select()->toArray();
-				foreach ($product_data as $p1 => $v1) {
-					$f = false;
-					foreach ($product_data1 as $k1 => $v2) {
-						if ($product_data1[$k1]["id"] == $product_data[$p1]["id"]) {
-							$f = true;
-							$product_data[$p1]["count_active"] = $product_data1[$k1]["count_active"];
-							break;
-						}
-					}
-					if (!$f) {
-						$product_data[$p1]["count_active"] = 0;
-					}
-				}
-				if (!empty($keywords)) {
-					if (!empty($product_data[0])) {
-						$re["data"][$key]["groups"][$k] = $v;
-						$re["data"][$key]["groups"][$k]["products"] = $product_data;
-					}
-				} else {
-					$re["data"][$key]["groups"][$k] = $v;
-					$re["data"][$key]["groups"][$k]["products"] = $product_data;
-				}
-			}
-			if (empty($re["data"][$key]["groups"]) && !empty($keywords)) {
-				unset($re["data"][$key]);
-			} else {
-				$re["data"][$key]["groups"] = dealarr($re["data"][$key]["groups"]);
-			}
-		}
-		$re["data"] = dealarr($re["data"]);
-		$re["total"] = $total;
-		$re["status"] = 200;
-		$re["msg"] = lang("SUCCESS MESSAGE");
-		return jsonrule($re);
+		return jsonrule($this->catalog->listProducts($request->input("keywords")));
 	}
 	/**
 	 * @title 一级分组排序修改
@@ -120,29 +67,10 @@ class ProductController extends AdminBaseController
 	 * @param  .name:gid type:int require:0 desc:组ID
 	 * @param  .name:pre_gid type:int require:0 desc:移动后前一个gid
 	 */
-	public function updateFirstGroupsort(\think\Request $request)
+	public function updateFirstGroupsort(Request $request)
 	{
-		if ($request->isPost()) {
-			$params = $this->request->param();
-			$gid = $params["gid"];
-			$pre_gid = $params["pre_gid"];
-			if ($pre_gid) {
-				$pre_order = \App\Support\ThinkDbBridge::name("product_first_groups")->where("id", $pre_gid)->value("order");
-				$product_first_groups = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id")->where("order", "<=", $pre_order)->select()->toArray();
-				foreach ($product_first_groups as $product_first_group) {
-					\App\Support\ThinkDbBridge::name("product_first_groups")->where("id", $product_first_group["id"])->setDec("order");
-				}
-				\App\Support\ThinkDbBridge::name("product_first_groups")->where("id", $gid)->update(["order" => $pre_order]);
-			} else {
-				$min_order = \App\Support\ThinkDbBridge::name("product_first_groups")->min("order");
-				\App\Support\ThinkDbBridge::name("product_first_groups")->where("id", $gid)->update(["order" => $min_order - 1]);
-			}
-			$re["status"] = 200;
-			$re["msg"] = lang("修改排序成功");
-			return jsonrule($re);
-		} else {
-			return jsonrule(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
-		}
+		$this->writer->reorder("product_first_groups", $request->input("gid"), $request->input("pre_gid"));
+		return jsonrule(["status" => 200, "msg" => lang("修改排序成功")]);
 	}
 	/**
 	 * @title 产品分组排序修改
@@ -155,45 +83,10 @@ class ProductController extends AdminBaseController
 	 * @param  .name:pre_pid type:int require:0 desc:移动后前一个产品组ID
 	 * @param  .name:current_gid type:int require:0 desc:当前一级组ID
 	 */
-	public function updateGroupsort(\think\Request $request)
+	public function updateGroupsort(Request $request)
 	{
-		if ($request->isPost()) {
-			$params = $this->request->param();
-			$pid = $params["pid"];
-			$gid = $params["gid"];
-			$pre_pid = $params["pre_pid"];
-			$current_gid = $params["current_gid"];
-			if ($gid == $current_gid) {
-				if ($pre_pid) {
-					$pre_order = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $pre_pid)->value("order");
-					$product_groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id")->where("gid", $gid)->where("order", "<=", $pre_order)->select()->toArray();
-					foreach ($product_groups as $product_group) {
-						\App\Support\ThinkDbBridge::name("product_groups")->where("id", $product_group["id"])->setDec("order");
-					}
-					\App\Support\ThinkDbBridge::name("product_groups")->where("id", $pid)->update(["order" => $pre_order]);
-				} else {
-					$min_order = \App\Support\ThinkDbBridge::name("product_groups")->where("gid", $gid)->min("order");
-					\App\Support\ThinkDbBridge::name("product_groups")->where("id", $pid)->update(["order" => $min_order - 1]);
-				}
-			} else {
-				if ($pre_pid) {
-					$pre_order = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $pre_pid)->value("order");
-					$product_groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id")->where("gid", $current_gid)->where("order", "<=", $pre_order)->select()->toArray();
-					foreach ($product_groups as $product_group) {
-						\App\Support\ThinkDbBridge::name("product_groups")->where("id", $product_group["id"])->setDec("order");
-					}
-					\App\Support\ThinkDbBridge::name("product_groups")->where("id", $pid)->update(["order" => $pre_order, "gid" => $current_gid]);
-				} else {
-					$min_order = \App\Support\ThinkDbBridge::name("product_groups")->where("gid", $current_gid)->min("order");
-					\App\Support\ThinkDbBridge::name("product_groups")->where("id", $pid)->update(["order" => $min_order - 1, "gid" => $current_gid]);
-				}
-			}
-			$re["status"] = 200;
-			$re["msg"] = lang("修改排序成功");
-			return jsonrule($re);
-		} else {
-			return jsonrule(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
-		}
+		$this->writer->reorder("product_groups", $request->input("pid"), $request->input("pre_pid"), $request->input("gid"), $request->input("current_gid"));
+		return jsonrule(["status" => 200, "msg" => lang("修改排序成功")]);
 	}
 	/**
 	 * @title 产品排序修改
@@ -206,45 +99,10 @@ class ProductController extends AdminBaseController
 	 * @param  .name:pre_pid type:int require:0 desc:移动后前一个产品ID
 	 * @param  .name:current_gid type:int require:0 desc:当前产品组ID
 	 */
-	public function updateProductsort(\think\Request $request)
+	public function updateProductsort(Request $request)
 	{
-		if ($request->isPost()) {
-			$params = $this->request->param();
-			$pid = $params["pid"];
-			$gid = $params["gid"];
-			$pre_pid = $params["pre_pid"];
-			$current_gid = $params["current_gid"];
-			if ($gid == $current_gid) {
-				if ($pre_pid) {
-					$pre_order = \App\Support\ThinkDbBridge::name("products")->where("id", $pre_pid)->value("order");
-					$products = \App\Support\ThinkDbBridge::name("products")->field("id")->where("gid", $gid)->where("order", "<=", $pre_order)->select()->toArray();
-					foreach ($products as $product) {
-						\App\Support\ThinkDbBridge::name("products")->where("id", $product["id"])->setDec("order");
-					}
-					\App\Support\ThinkDbBridge::name("products")->where("id", $pid)->update(["order" => $pre_order]);
-				} else {
-					$min_order = \App\Support\ThinkDbBridge::name("products")->where("gid", $gid)->min("order");
-					\App\Support\ThinkDbBridge::name("products")->where("id", $pid)->update(["order" => $min_order - 1]);
-				}
-			} else {
-				if ($pre_pid) {
-					$pre_order = \App\Support\ThinkDbBridge::name("products")->where("id", $pre_pid)->value("order");
-					$products = \App\Support\ThinkDbBridge::name("products")->field("id")->where("gid", $current_gid)->where("order", "<=", $pre_order)->select()->toArray();
-					foreach ($products as $product) {
-						\App\Support\ThinkDbBridge::name("products")->where("id", $product["id"])->setDec("order");
-					}
-					\App\Support\ThinkDbBridge::name("products")->where("id", $pid)->update(["order" => $pre_order, "gid" => $current_gid]);
-				} else {
-					$min_order = \App\Support\ThinkDbBridge::name("products")->where("gid", $current_gid)->min("order");
-					\App\Support\ThinkDbBridge::name("products")->where("id", $pid)->update(["order" => $min_order - 1, "gid" => $current_gid]);
-				}
-			}
-			$re["status"] = 200;
-			$re["msg"] = lang("修改排序成功");
-			return jsonrule($re);
-		} else {
-			return jsonrule(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
-		}
+		$this->writer->reorder("products", $request->input("pid"), $request->input("pre_pid"), $request->input("gid"), $request->input("current_gid"));
+		return jsonrule(["status" => 200, "msg" => lang("修改排序成功")]);
 	}
 	/**
 	 * @title 产品分组添加页
@@ -259,42 +117,9 @@ class ProductController extends AdminBaseController
 	 * @return firstGroups:一级分组数据@
 	 * @return default_page:系统默认
 	 */
-	public function editGroupPage(\think\Request $request)
+	public function editGroupPage(Request $request)
 	{
-		$param = $this->request->param();
-		$where = [];
-		if (isset($param["type"]) && $param["type"] > 0 && $param["type"] < 4) {
-			$where[] = ["type", "=", \intval($param["type"])];
-		}
-		$id = $request->id;
-		$gatewayPlugin = gateway_list("gateways");
-		$gatewayArr = [];
-		foreach ($gatewayPlugin as $key => $value) {
-			$gatewayArr[$value["name"]] = $value["title"];
-		}
-		if (is_numeric($id) && !empty($id)) {
-			$product_groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name,headline,tagline,order_frm_tpl,hidden,order,disabled_gateways,type,gid,tpl_type,alias,is_upstream,zjfm_api_id")->where("id", $id)->where($where)->find();
-			$product_groups["customfields"] = \App\Support\ThinkDbBridge::name("product_groups_customfields")->field("name,value")->where("relid", $id)->select()->toArray();
-			$re["data"]["productgroup"] = $product_groups;
-			$disabled_gateways = explode(",", $product_groups["disabled_gateways"]);
-			foreach ($gatewayArr as $k => $v) {
-				if (!in_array($k, $disabled_gateways)) {
-					$re["data"]["allgateways"][] = $k;
-				}
-			}
-		}
-		$re["data"]["activeGatewayArr"] = $gatewayArr;
-		$re["data"]["firstGroups"] = \App\Support\ThinkDbBridge::name("product_first_groups")->select()->toArray();
-		$re["data"]["default_page"] = configuration("order_page_style") ?: "default";
-		$re["data"]["cart_themes"] = get_files(WEB_ROOT . "themes/cart");
-		$resource = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
-		if ($resource) {
-			$re["data"]["resourceFirstGroups"] = \App\Support\ThinkDbBridge::name("product_first_groups")->where(["zjmf_api_id" => $resource["id"], "is_upstream" => 1])->select()->toArray();
-			$re["data"]["resource"] = $resource["id"];
-		}
-		$re["status"] = 200;
-		$re["msg"] = lang("SUCCESS MESSAGE");
-		return jsonrule($re);
+		return jsonrule($this->catalog->editGroupPage($request->only(["id", "type"])));
 	}
 	/**
 	 * @title 保存产品分组信息
@@ -317,146 +142,9 @@ class ProductController extends AdminBaseController
 	 * @param .name:is_resource type:string require:0 default:0 other:  desc:是否资源池分组
 	 * @param .name:customfields type:array require:0 default:0 other:  desc:是否资源池分组(name,value的对象组成的数组)
 	 */
-	public function saveProductGroup(\think\Request $request)
+	public function saveProductGroup(ProductGroupRequest $request)
 	{
-		if ($request->isPost()) {
-			$rule = ["id" => "number", "name" => "require|max:255", "headline" => "max:255", "tagline" => "max:255", "type" => "require|number", "order_frm_tpl" => "require", "gid" => "require|number", "tpl_type" => "require|in:default,custom"];
-			$msg = ["name.max" => lang("THE_NAME_CANNOT_EXCEED_CHARAC"), "headline.max" => lang("PRODUCT_GROUP_TITLE_CANNOT_EXC"), "tagline.max" => lang("PRODUCT_GROUP_SLOGAN_CANNOT_EX"), "order_frm_tpl.require" => lang("ORDER_FORM_TEMPLATE_CANNOT_BE"), "gid.require" => "一级分组不能为空"];
-			$des = "";
-			$param = $request->param();
-			$validate = new \think\Validate($rule, $msg);
-			$result = $validate->check($param);
-			if (!$result) {
-				return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-			}
-			$group_exist = \App\Support\ThinkDbBridge::name("product_first_groups")->where("id", $param["gid"])->find();
-			if (empty($group_exist)) {
-				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-			}
-			$gateways = gateway_list();
-			$gatewaysArr = array_column($gateways, "name");
-			// gateways 参数缺省时为 null，PHP 8 下 array_diff 第二个参数不接受 null
-			$allowGateways = is_array($param["gateways"] ?? null) ? $param["gateways"] : [];
-			$intersection = array_diff($gatewaysArr, $allowGateways);
-			$disabled_gateways = implode(",", $intersection);
-			if (!empty($param["id"])) {
-				$pg = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $param["id"])->find();
-				$old_customfields = \App\Support\ThinkDbBridge::name("product_groups_customfields")->where("relid", $param["id"])->select()->toArray();
-			}
-			$data["name"] = $param["name"] ?: "";
-			if (!empty($data["name"]) && $data["name"] != $pg["name"]) {
-				$des .= "产品组名称由“" . $pg["name"] . "”改为“" . $data["name"] . "”,";
-			}
-			$data["headline"] = $param["headline"] ?: "";
-			if (!empty($data["headline"]) && $data["headline"] != $pg["headline"]) {
-				$des .= "产品组标题由“" . $pg["headline"] . "”改为“" . $data["headline"] . "”,";
-			}
-			$data["tagline"] = $param["tagline"] ?: "";
-			if (!empty($data["headline"]) && $data["tagline"] != $pg["tagline"]) {
-				$des .= "产品组标语由“" . $pg["tagline"] . "”改为“" . $data["tagline"] . "”,";
-			}
-			$data["disabled_gateways"] = $disabled_gateways ?: "";
-			$data["hidden"] = isset($param["hidden"]) ? intval($param["hidden"]) : 0;
-			if ($data["hidden"] != $pg["hidden"]) {
-				if ($data["hidden"] == 1) {
-					$des .= "是否隐藏由“显示”改为“隐藏”，";
-				} else {
-					$des .= "是否隐藏由“隐藏”改为“显示”，";
-				}
-			}
-			$data["type"] = $param["type"];
-			$data["gid"] = $param["gid"];
-			if ($param["alias"]) {
-				$alias = str_replace(["/", "\\"], "", $param["alias"]);
-				$model = \App\Support\ThinkDbBridge::name("product_groups")->where("alias", $alias);
-				if ($param["id"]) {
-					$model = $model->where("id", "<>", $param["id"]);
-				}
-				$model = $model->find();
-				if ($model) {
-					return jsonrule(["status" => 400, "msg" => lang("ALIAS_IS_USE_ERROR")]);
-				}
-				$data["alias"] = $alias;
-			}
-			$data["update_time"] = time();
-			$data["tpl_type"] = $param["tpl_type"];
-			if ($data["tpl_type"] == "default") {
-			} else {
-				$data["order_frm_tpl"] = $param["order_frm_tpl"] ?: "default";
-				if (!empty($data["order_frm_tpl"]) && $data["order_frm_tpl"] != $pg["order_frm_tpl"]) {
-					$des .= "订购表格模板由“" . $pg["tagline"] . "”改为“" . $data["order_frm_tpl"] . "”,";
-				}
-			}
-			$data["is_upstream"] = intval($param["is_upstream"]);
-			if (!empty($param["is_resource"])) {
-				$resource = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
-				if (empty($resource)) {
-					return jsonrule(["status" => 400, "msg" => "资源池账户不存在"]);
-				}
-				$data["zjfm_api_id"] = intval($resource["id"]);
-			} else {
-				$data["zjfm_api_id"] = intval($param["zjfm_api_id"]);
-			}
-			if (!empty($param["customfields"])) {
-				if (count(array_filter(array_unique(array_column($param["customfields"], "name")))) != count($param["customfields"])) {
-					return jsonrule(["status" => 400, "msg" => "自定义字段参数错误"]);
-				}
-				$customfields_change = false;
-				if (!empty($old_customfields)) {
-					$old_customfields = array_column($old_customfields, "value", "name");
-					$new_customfields = array_column($param["customfields"], "value", "name");
-					if (count($old_customfields) != count($new_customfields)) {
-						$des .= "自定义字段修改，";
-						$customfields_change = true;
-					} else {
-						foreach ($old_customfields as $k => $v) {
-							if (!isset($new_customfields[$k]) || $v != $new_customfields[$k]) {
-								$des .= "自定义字段修改，";
-								$customfields_change = true;
-							}
-						}
-					}
-				} else {
-					$des .= "自定义字段添加，";
-					$customfields_change = true;
-				}
-			} else {
-				if (!empty($old_customfields)) {
-					$des .= "自定义字段移除，";
-					$customfields_change = true;
-				}
-			}
-			if (!empty($param["id"])) {
-				$id = $param["id"];
-				\App\Support\ThinkDbBridge::name("product_groups")->where("id='{$id}'")->update($data);
-				if (isset($customfields_change) && $customfields_change === true) {
-					\App\Support\ThinkDbBridge::name("product_groups_customfields")->where("relid", $id)->delete();
-					if (!empty($param["customfields"])) {
-						foreach ($param["customfields"] as $k => $v) {
-							\App\Support\ThinkDbBridge::name("product_groups_customfields")->insertGetId(["relid" => $id, "name" => $v["name"], "value" => $v["value"], "create_time" => time()]);
-						}
-					}
-				}
-				if (empty($des)) {
-					$des .= "未做任何修改";
-				}
-				active_log(sprintf($this->lang["Product_admin_saveProductGroup"], $id, $des));
-				return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
-			} else {
-				$maxorder = $this->getOrderId("product_groups");
-				$data["order"] = $maxorder;
-				$data["create_time"] = time();
-				$id = \App\Support\ThinkDbBridge::name("product_groups")->insertGetId($data);
-				if (!empty($param["customfields"])) {
-					foreach ($param["customfields"] as $k => $v) {
-						\App\Support\ThinkDbBridge::name("product_groups_customfields")->insertGetId(["relid" => $id, "name" => $v["name"], "value" => $v["value"], "create_time" => time()]);
-					}
-				}
-				active_log(sprintf($this->lang["Product_admin_saveProductGroup_add"], $data["name"], $id));
-				return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
-			}
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return jsonrule($this->writer->saveProductGroup($request->validated(), $this->lang));
 	}
 	/**
 	 * @title 验证产品分组别名
@@ -466,19 +154,14 @@ class ProductController extends AdminBaseController
 	 * @method post
 	 * @param .name:alias type:string require:1 default: other: desc:别名
 	 */
-	public function checkAlias(\think\Request $request)
+	public function checkAlias(Request $request)
 	{
-		$param = $request->param();
-		$alias = trim($param["alias"]);
+		$alias = trim($request->input("alias") ?? "");
 		if (!$alias) {
 			return json(["status" => 400, "msg" => "别名不能为空"]);
 		}
-		$model = \App\Support\ThinkDbBridge::name("product_groups")->where("alias", $alias);
-		if ($param["id"]) {
-			$model = $model->where("id", "<>", $param["id"]);
-		}
-		$model = $model->find();
-		return json(["status" => 200, "msg" => "success", "data" => $model ? 0 : 1]);
+
+		return json(["status" => 200, "msg" => "success", "data" => $this->catalog->aliasInUse($alias, $request->input("id")) ? 0 : 1]);
 	}
 	/**
 	 * @title 一级分组添加页
@@ -488,18 +171,9 @@ class ProductController extends AdminBaseController
 	 * @method GET
 	 * @param  .name:id type:number require:0 desc:传递时会获取该组数据
 	 */
-	public function editFirstGroupPage(\think\Request $request)
+	public function editFirstGroupPage(Request $request)
 	{
-		$param = $this->request->param();
-		$id = $request->id;
-		if (is_numeric($id) && !empty($id)) {
-			$product_first_groups = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id,name,hidden,order,is_upstream,zjmf_api_id")->where("id", $id)->find();
-			$product_first_groups["customfields"] = \App\Support\ThinkDbBridge::name("product_first_groups_customfields")->field("name,value")->where("relid", $id)->select()->toArray();
-			$re["data"]["productfirstgroup"] = $product_first_groups;
-		}
-		$re["status"] = 200;
-		$re["msg"] = lang("SUCCESS MESSAGE");
-		return jsonrule($re);
+		return jsonrule($this->catalog->editFirstGroupPage($request->input("id")));
 	}
 	/**
 	 * @title 保存一级分组信息
@@ -515,105 +189,9 @@ class ProductController extends AdminBaseController
 	 * @param .name:is_resource type:int require:0 default:0 other:  desc:是否资源池分组
 	 * @param .name:customfields type:array require:0 default:0 other:  desc:是否资源池分组(name,value的对象组成的数组)
 	 */
-	public function saveProductFirstGroup(\think\Request $request)
+	public function saveProductFirstGroup(ProductFirstGroupRequest $request)
 	{
-		if ($request->isPost()) {
-			$rule = ["id" => "number", "name" => "require|max:255"];
-			$msg = ["name.max" => lang("THE_NAME_CANNOT_EXCEED_CHARAC")];
-			$des = "";
-			$param = $request->param();
-			$validate = new \think\Validate($rule, $msg);
-			$result = $validate->check($param);
-			if (!$result) {
-				return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-			}
-			if (!empty($param["id"])) {
-				$pg = \App\Support\ThinkDbBridge::name("product_first_groups")->where("id", $param["id"])->find();
-				$old_customfields = \App\Support\ThinkDbBridge::name("product_first_groups_customfields")->where("relid", $param["id"])->select()->toArray();
-			}
-			$data["name"] = $param["name"] ?: "";
-			if (!empty($data["name"]) && $data["name"] != $pg["name"]) {
-				$des .= "一级组名称由“" . $pg["name"] . "”改为“" . $data["name"] . "”,";
-			}
-			$data["hidden"] = isset($param["hidden"]) ? intval($param["hidden"]) : 0;
-			if ($data["hidden"] != $pg["hidden"]) {
-				if ($data["hidden"] == 1) {
-					$des .= "是否隐藏由“显示”改为“隐藏”，";
-				} else {
-					$des .= "是否隐藏由“隐藏”改为“显示”，";
-				}
-			}
-			$data["update_time"] = time();
-			$data["is_upstream"] = intval($param["is_upstream"]);
-			if (!empty($param["is_resource"])) {
-				$resource = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->where("is_using", 1)->order("id", "desc")->find();
-				if (empty($resource)) {
-					return jsonrule(["status" => 400, "msg" => "资源池账户不存在"]);
-				}
-				$data["zjmf_api_id"] = intval($resource["id"]);
-			} else {
-				$data["zjmf_api_id"] = intval($param["zjmf_api_id"]);
-			}
-			if (!empty($param["customfields"])) {
-				if (count(array_filter(array_unique(array_column($param["customfields"], "name")))) != count($param["customfields"])) {
-					return jsonrule(["status" => 400, "msg" => "自定义字段参数错误"]);
-				}
-				$customfields_change = false;
-				if (!empty($old_customfields)) {
-					$old_customfields = array_column($old_customfields, "value", "name");
-					$new_customfields = array_column($param["customfields"], "value", "name");
-					if (count($old_customfields) != count($new_customfields)) {
-						$des .= "自定义字段修改，";
-						$customfields_change = true;
-					} else {
-						foreach ($old_customfields as $k => $v) {
-							if (!isset($new_customfields[$k]) || $v != $new_customfields[$k]) {
-								$des .= "自定义字段修改，";
-								$customfields_change = true;
-							}
-						}
-					}
-				} else {
-					$des .= "自定义字段添加，";
-					$customfields_change = true;
-				}
-			} else {
-				if (!empty($old_customfields)) {
-					$des .= "自定义字段移除，";
-					$customfields_change = true;
-				}
-			}
-			if (!empty($param["id"])) {
-				$id = $param["id"];
-				\App\Support\ThinkDbBridge::name("product_first_groups")->where("id='{$id}'")->update($data);
-				if (isset($customfields_change) && $customfields_change === true) {
-					\App\Support\ThinkDbBridge::name("product_first_groups_customfields")->where("relid", $id)->delete();
-					if (!empty($param["customfields"])) {
-						foreach ($param["customfields"] as $k => $v) {
-							\App\Support\ThinkDbBridge::name("product_first_groups_customfields")->insertGetId(["relid" => $id, "name" => $v["name"], "value" => $v["value"], "create_time" => time()]);
-						}
-					}
-				}
-				if (empty($des)) {
-					$des .= "未做任何修改";
-				}
-				active_log(sprintf("保存一级分组#ProductFirstGroup ID:%d，%s", $id, $des));
-				return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
-			} else {
-				$maxorder = $this->getOrderId("product_first_groups");
-				$data["order"] = $maxorder;
-				$data["create_time"] = time();
-				$id = \App\Support\ThinkDbBridge::name("product_first_groups")->insertGetId($data);
-				if (!empty($param["customfields"])) {
-					foreach ($param["customfields"] as $k => $v) {
-						\App\Support\ThinkDbBridge::name("product_first_groups_customfields")->insertGetId(["relid" => $id, "name" => $v["name"], "value" => $v["value"], "create_time" => time()]);
-					}
-				}
-				active_log(sprintf("添加一级分组:%s - ProductFirstGroup ID:%d", $data["name"], $id));
-				return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
-			}
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return jsonrule($this->writer->saveProductFirstGroup($request->validated()));
 	}
 	/**
 	 * @title 删除产品
@@ -623,52 +201,13 @@ class ProductController extends AdminBaseController
 	 * @method GET
 	 * @param .name:id type:number require:1 default: other: desc:产品ID
 	 */
-	public function delete(\think\Request $request)
+	public function delete(Request $request)
 	{
-		$id = filter_var($request->param("id"), FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		$id = filter_var($request->input("id"), FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
 		if ($id === false) {
 			return jsonrule(["status" => 400, "msg" => lang("PRODUCT_CANNOT_BE_EMPTY")]);
 		}
-		try {
-			$result = \App\Support\ThinkDbBridge::transaction(function () use ($id) {
-				$product = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->lock()->find();
-				if (!$product) {
-					return ["status" => 400, "msg" => lang("PRODUCT_CANNOT_BE_EMPTY")];
-				}
-				if (\App\Support\ThinkDbBridge::name("host")->where("productid", $id)->value("id")) {
-					return ["status" => 400, "msg" => lang("YOU_CANNOT_DELETE_A_PRODUCT_TH")];
-				}
-
-				$groupIds = \App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->column("gid");
-				$privateGroups = \App\Support\ThinkDbBridge::name("product_config_groups")->whereIn("id", $groupIds)
-					->where("global", 0)->order("id")->lock()->select()->toArray();
-				\App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->delete();
-				foreach ($privateGroups as $group) {
-					$gid = $group["id"];
-					if (\App\Support\ThinkDbBridge::name("product_config_links")->where("gid", $gid)->lock()->find()) {
-						continue;
-					}
-					$cids = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->column("id");
-					$subids = \App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("config_id", $cids)->column("id");
-					\App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->whereIn("relid", $subids)->delete();
-					\App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("config_id", $cids)->delete();
-					\App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->delete();
-					\App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->delete();
-				}
-				$evaluationIds = \App\Support\ThinkDbBridge::name("evaluation")->where("rid", $id)->where("type", "products")->column("id");
-				\App\Support\ThinkDbBridge::name("evaluation_like")->whereIn("eid", $evaluationIds)->delete();
-				\App\Support\ThinkDbBridge::name("evaluation")->whereIn("id", $evaluationIds)->delete();
-				\App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $id)->delete();
-				\App\Support\ThinkDbBridge::name("app_version")->where("pid", $id)->delete();
-				\App\Support\ThinkDbBridge::name("app_favorite")->where("pid", $id)->delete();
-				\App\Support\ThinkDbBridge::name("products")->where("id", $id)->delete();
-
-				return ["status" => 200, "name" => $product["name"]];
-			});
-		} catch (\Throwable $e) {
-			report($e);
-			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
-		}
+		$result = $this->writer->delete($id);
 		if ($result["status"] !== 200) {
 			return jsonrule($result);
 		}
@@ -688,21 +227,9 @@ class ProductController extends AdminBaseController
 	 * @method GET
 	 * @param .name:id type:number require:1 default: other: desc:产品组ID
 	 */
-	public function deleteGroup(\think\Request $request)
+	public function deleteGroup(Request $request)
 	{
-		$id = $request->param("id");
-		if (empty($id) || !is_numeric($id)) {
-			return jsonrule(["status" => 400, "msg" => lang("PRODUCT_CANNOT_BE_EMPTY")]);
-		}
-		$hosts = \App\Support\ThinkDbBridge::name("products")->where("gid", $id)->select()->toArray();
-		if (!empty($hosts)) {
-			return jsonrule(["status" => 400, "msg" => lang("THERE_ARE_PRODUCTS_UNDER_THIS")]);
-		}
-		$groups = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $id)->find();
-		\App\Support\ThinkDbBridge::name("product_groups")->where("id", $id)->delete();
-		\App\Support\ThinkDbBridge::name("product_groups_customfields")->where("relid", $id)->delete();
-		active_log(sprintf($this->lang["Product_admin_deleteGroup"], $groups["name"], $id));
-		return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
+		return jsonrule($this->writer->deleteGroup($request->input("id"), $this->lang["Product_admin_deleteGroup"]));
 	}
 	/**
 	 * @title 删除一级组
@@ -712,28 +239,9 @@ class ProductController extends AdminBaseController
 	 * @method GET
 	 * @param .name:id type:number require:1 default: other: desc:一级组ID
 	 */
-	public function deleteFirstGroup(\think\Request $request)
+	public function deleteFirstGroup(Request $request)
 	{
-		$id = $request->param("id");
-		if (empty($id) || !is_numeric($id)) {
-			return jsonrule(["status" => 400, "msg" => lang("PRODUCT_CANNOT_BE_EMPTY")]);
-		}
-		if ($id == 1) {
-			return jsonrule(["status" => 400, "msg" => "不能删除id为1的分组"]);
-		}
-		$product_first_groups = \App\Support\ThinkDbBridge::name("product_first_groups")->where("id", $id)->find();
-		if (empty($product_first_groups)) {
-			return jsonrule(["status" => 401, "msg" => "未找到一级分组"]);
-		}
-		$groups = \App\Support\ThinkDbBridge::name("product_groups")->where("gid", $id)->select()->toArray();
-		if (!empty($groups)) {
-			return jsonrule(["status" => 400, "msg" => "此一级分组下还有产品分组，无法删除"]);
-		}
-		$groups = \App\Support\ThinkDbBridge::name("product_first_groups")->where("id", $id)->find();
-		\App\Support\ThinkDbBridge::name("product_first_groups")->where("id", $id)->delete();
-		\App\Support\ThinkDbBridge::name("product_first_groups_customfields")->where("relid", $id)->delete();
-		active_log(sprintf("删除一级分组:%s - ProductFirstGroup ID:%d", $product_first_groups["name"], $id));
-		return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
+		return jsonrule($this->writer->deleteFirstGroup($request->input("id")));
 	}
 	/**
 	 * @title 复制产品页面
@@ -761,134 +269,9 @@ class ProductController extends AdminBaseController
 	 * @groupdata  name:组名称
 	 * @return pid:复制的产品ID
 	 */
-	public function duplicate()
+	public function duplicate(Request $request)
 	{
-		$existingproduct = $this->request->param("existingproduct");
-		$newproductname = $this->request->param("newproductname");
-		if (empty($existingproduct)) {
-			return jsonrule(["status" => 406, "msg" => lang("ORIGINAL_PRODUCT_ID_ERROR")]);
-		}
-		if (empty($newproductname)) {
-			return jsonrule(["status" => 406, "msg" => lang("NEW_PRODUCT_NAME_CANNOT_BE_EMP")]);
-		}
-		$existingproduct = intval($existingproduct);
-		$newproductname = strval($newproductname);
-		$product_data = \App\Support\ThinkDbBridge::name("products")->field("id,name,create_time,update_time,order", true)->where("id", $existingproduct)->find();
-		if (empty($product_data)) {
-			return jsonrule(["status" => 406, "msg" => lang("PRODUCT_DATA_TO_COPY_NOT_FOUND")]);
-		}
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			$time = time();
-			$product_data["name"] = $newproductname;
-			$maxsort = $this->getOrderId("products");
-			$product_data["order"] = $maxsort;
-			$product_data["create_time"] = $time;
-			unset($product_data["resource_pid"]);
-			$newpid = \App\Support\ThinkDbBridge::name("products")->insertGetId($product_data);
-			$gids = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->leftJoin("product_config_groups b", "a.gid = b.id")->where("a.pid", $existingproduct)->where("b.global", 1)->column("a.gid");
-			$links = [];
-			if (!empty($gids)) {
-				foreach ($gids as $v) {
-					$link = [];
-					$link["gid"] = $v;
-					$link["pid"] = $newpid;
-					$links[] = $link;
-				}
-				\App\Support\ThinkDbBridge::name("product_config_links")->insertAll($links);
-			}
-			$groups = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->field("b.id,b.name,b.description,b.upstream_id")->leftJoin("product_config_groups b", "a.gid = b.id")->where("a.pid", $existingproduct)->where("b.global", 0)->order("a.id", "asc")->select()->toArray();
-			foreach ($groups as $group) {
-				$new_gid = \App\Support\ThinkDbBridge::name("product_config_groups")->insertGetId(["name" => $newproductname . "配置项组", "description" => $group["description"] ?? "配置项组描述", "upstream_id" => $group["upstream_id"] ?? 0]);
-				\App\Support\ThinkDbBridge::name("product_config_links")->insertGetId(["gid" => $new_gid, "pid" => $newpid]);
-				break;
-			}
-			$options = \App\Support\ThinkDbBridge::name("product_config_options")->whereIn("gid", array_column($groups, "id"))->select()->toArray();
-			$lingAgeArr = [];
-			$map_link = [];
-			foreach ($options as $ov) {
-				$oid = $ov["id"];
-				unset($ov["id"]);
-				$ov["gid"] = $new_gid;
-				$ov["copy_id"] = $oid;
-				$new_oid = \App\Support\ThinkDbBridge::name("product_config_options")->insertGetId($ov);
-				$lingAgeArr[] = $new_oid;
-				$sub_options = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $oid)->select()->toArray();
-				$map = [];
-				foreach ($sub_options as $sv) {
-					$sub_id = $sv["id"];
-					unset($sv["id"]);
-					$sv["config_id"] = $new_oid;
-					$sv["copy_id"] = $sub_id;
-					$new_sub_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->insertGetId($sv);
-					$map[$sub_id] = $new_sub_id;
-					$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $sub_id)->select()->toArray();
-					$new_pricings = [];
-					foreach ($pricings as $pv) {
-						unset($pv["id"]);
-						$pv["relid"] = $new_sub_id;
-						$new_pricings[] = $pv;
-					}
-					\App\Support\ThinkDbBridge::name("pricing")->insertAll($new_pricings);
-				}
-				$advance_links = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("config_id", $oid)->order("id", "asc")->select()->toArray();
-				foreach ($advance_links as $advance_link) {
-					$advance_sub_ids = json_decode($advance_link["sub_id"], true);
-					$new_advance_sub_ids = [];
-					foreach ($advance_sub_ids as $k => $advance_sub_id) {
-						$new_advance_sub_ids[$map[$k]] = $advance_sub_id;
-					}
-					$link_id = \App\Support\ThinkDbBridge::name("product_config_options_links")->insertGetId(["config_id" => $new_oid, "sub_id" => json_encode($new_advance_sub_ids), "relation" => $advance_link["relation"], "type" => $advance_link["type"], "relation_id" => 0, "upstream_id" => 0]);
-					$map_link[$advance_link["id"]] = $link_id;
-				}
-			}
-			foreach ($map_link as $k1 => $v1) {
-				$tmp = \App\Support\ThinkDbBridge::name("product_config_options_links")->where("id", $k1)->find();
-				if ($tmp["type"] == "result") {
-					$old_relation_id = $tmp["relation_id"];
-					$new_relation_id = $map_link[$old_relation_id];
-					\App\Support\ThinkDbBridge::name("product_config_options_links")->where("id", $v1)->where("type", "result")->update(["relation_id" => $new_relation_id]);
-				}
-			}
-			(new \app\common\model\ProductModel())->setLinkAge("copy")->handleLingAge($lingAgeArr);
-			$pricing = \App\Support\ThinkDbBridge::name("pricing")->field("id,relid", true)->where("relid", $existingproduct)->where("type", "product")->select()->toArray();
-			if (!empty($pricing)) {
-				foreach ($pricing as $key => $value) {
-					$pricing[$key]["relid"] = $newpid;
-				}
-				\App\Support\ThinkDbBridge::name("pricing")->insertAll($pricing);
-			}
-			$customfields = \App\Support\ThinkDbBridge::name("customfields")->field("id,relid,create_time,update_time", true)->where("relid", $existingproduct)->where("type", "product")->select()->toArray();
-			if (!empty($customfields)) {
-				foreach ($customfields as $key => $value) {
-					$customfields[$key]["relid"] = $newpid;
-					$customfields[$key]["create_time"] = $time;
-				}
-				\App\Support\ThinkDbBridge::name("customfields")->insertAll($customfields);
-			}
-			$upgrade_products = \App\Support\ThinkDbBridge::name("product_upgrade_products")->field("product_id, upgrade_product_id")->where("product_id", $existingproduct)->select()->toArray();
-			if (!empty($upgrade_products)) {
-				foreach ($upgrade_products as $key => $value) {
-					$upgrade_products[$key]["product_id"] = $newpid;
-					$upgrade_products[$key]["create_time"] = $time;
-				}
-				\App\Support\ThinkDbBridge::name("product_upgrade_products")->insertAll($upgrade_products);
-			}
-			$download = \App\Support\ThinkDbBridge::name("product_downloads")->field("product_id,download_id")->where("product_id", $existingproduct)->select()->toArray();
-			if (!empty($download)) {
-				foreach ($download as $key => $value) {
-					$download[$key]["product_id"] = $newpid;
-				}
-				\App\Support\ThinkDbBridge::name("product_downloads")->insertAll($download);
-			}
-			active_log(sprintf($this->lang["Product_admin_duplicate"], $existingproduct, $newproductname));
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return jsonrule(["status" => 406, "msg" => lang("DUPLICATE FAIL") . $e->getMessage()]);
-		}
-		(new \app\common\logic\Product())->updateCache([$newpid]);
-		return jsonrule(["status" => 200, "msg" => lang("DUPLICATE SUCCESS"), "pid" => $newpid]);
+		return jsonrule($this->writer->duplicate($request->input("existingproduct"), $request->input("newproductname"), $this->lang["Product_admin_duplicate"]));
 	}
 	/**
 	 * @title 产品添加页面
@@ -904,39 +287,7 @@ class ProductController extends AdminBaseController
 	 */
 	public function addPage()
 	{
-		$param = $this->request->param();
-		$where = [];
-		$groupdata = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name")->where($where)->order("order", "asc")->select();
-		$re["status"] = 200;
-		$re["msg"] = lang("SUCCESS MESSAGE");
-		$re["data"]["groupdata"] = $groupdata;
-		$re["data"]["type"] = config("product_type");
-		$re["data"]["ptype"] = $this->getProductType();
-		return jsonrule($re);
-	}
-	private function getProductType($pid = 0)
-	{
-		$list = (new \app\common\logic\Menu())->getOneNavs("client", null);
-		$p_list = array_filter($list, function ($v) {
-			return $v["nav_type"] == 2;
-		});
-		if ($pid) {
-			foreach ($p_list as $key => $val) {
-				$p_list[$key]["is_active"] = 0;
-				if (in_array($pid, explode(",", $val["relid"]))) {
-					$p_list[$key]["is_active"] = 1;
-				}
-			}
-		}
-		return array_values($p_list);
-	}
-	private function getOrderId($table = "")
-	{
-		$ordermax = \App\Support\ThinkDbBridge::name(\strval($table))->max("order");
-		if ($ordermax) {
-			return $ordermax + 1;
-		}
-		return 1;
+		return jsonrule($this->catalog->addPage());
 	}
 	/**
 	 * @title 创建产品
@@ -950,78 +301,9 @@ class ProductController extends AdminBaseController
 	 * @param .name:upstream_price_value type:string require:0  default: other: desc:利润百分比
 	 * @param .name:ptype type:string require:0  default: other: desc:导航类型
 	 */
-	public function create(\think\Request $request)
+	public function create(ProductCreateRequest $request)
 	{
-		if ($request->isPost()) {
-			$rule = ["type" => "require|in:" . getProductTypeString(), "gid" => "require|number", "productname" => "require|max:255"];
-			$msg = ["type.require" => lang("PRODUCT_TYPE_CANNOT_BE_EMPTY"), "type.in" => lang("WRONG_PRODUCT_TYPE"), "gid.require" => lang("PRODUCT_GROUP_CANNOT_BE_EMPTY"), "gid.number" => lang("PRODUCT_GROUP_MUST_BE_A_NUMBER"), "productname.require" => lang("PRODUCT_NAME_CANNOT_BE_EMPTY"), "productname.max" => lang("PRODUCT_NAME_CANNOT_EXCEED_CH")];
-			$param = $request->param();
-			$validate = new \think\Validate($rule, $msg);
-			$result = $validate->check($param);
-			if (!$result) {
-				return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-			}
-			if (!$param["ptype"]) {
-				return jsonrule(["status" => 406, "msg" => "请选择前台导航页面"]);
-			}
-			$data["type"] = $param["type"];
-			$group_exist = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $param["gid"])->find();
-			if (empty($group_exist)) {
-				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-			}
-			$data["gid"] = $param["gid"];
-			$data["name"] = $param["productname"];
-			$maxsort = $this->getOrderId("products");
-			$data["order"] = $maxsort;
-			$data["create_time"] = time();
-			$data["affiliate_pay_type"] = "default";
-			$pay_type = ["pay_type" => "free", "pay_hour_cycle" => 0, "pay_day_cycle" => 0, "pay_ontrial_status" => 0, "pay_ontrial_cycle" => 0, "pay_ontrial_condition" => [], "pay_ontrial_cycle_type" => "day"];
-			$data["pay_type"] = json_encode($pay_type);
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				$id = \App\Support\ThinkDbBridge::name("products")->insertGetId($data);
-				$data1["product_shopping_url"] = request()->domain() . "/cart?action=configureproduct&pid=" . $id;
-				$first_gid = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $data["gid"])->value("gid");
-				$data1["product_group_url"] = request()->domain() . "/cart?gid=" . $data["gid"] . "&fid=" . $first_gid;
-				$data1["groupid"] = 0;
-				$this->setProToNav($param, $id);
-				\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update($data1);
-				\app\common\logic\Pricing::add($id, "product");
-				if (isset($param["upstream_price_value"])) {
-					\App\Support\ThinkDbBridge::name("products")->where("id", $id)->update(["upstream_price_value" => $param["upstream_price_value"]]);
-				}
-				\App\Support\ThinkDbBridge::commit();
-				active_log(sprintf($this->lang["Product_admin_create"], $data["name"], $id));
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsonrule(["status" => 400, "msg" => lang("ADD FAIL")]);
-			}
-			hook("product_create", ["pid" => $id]);
-			(new \app\common\logic\Product())->updateCache([$id]);
-			return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS"), "id" => $id]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-	}
-	private function setProToNav($param, $id)
-	{
-		$menu = new \app\common\logic\Menu();
-		$menu_list = $menu->getOneNavs("client", null);
-		if (empty($param["ptype"]) || ($menu_list[$param["ptype"]]["nav_type"] ?? null) != 2) {
-			throw new \Exception("前台导航页面不存在！");
-		}
-		foreach ($menu_list as $key => $val) {
-			if ($val["nav_type"] == 2) {
-				$relid = explode(",", $val["relid"]);
-				$is_exits = array_search($id, $relid);
-				if ($is_exits !== false) {
-					unset($relid[$is_exits]);
-					$menu_list[$key]["relid"] = implode(",", $relid);
-				}
-			}
-		}
-		$p_relid = explode(",", $menu_list[$param["ptype"]]["relid"]);
-		$menu_list[$param["ptype"]]["relid"] = implode(",", array_merge($p_relid, [$id]));
-		return $menu->editDefaultNav($menu_list);
+		return jsonrule($this->writer->create($request->validated(), $request->getScheme() . "://" . $request->getHost(), $this->lang["Product_admin_create"]));
 	}
 	/**
 	 * @title 获取上游产品
@@ -1034,27 +316,9 @@ class ProductController extends AdminBaseController
 	 * @return  currency:本地货币 CNY
 	 * @return  rate:建议汇率
 	 */
-	public function getUpstreamProducts()
+	public function getUpstreamProducts(Request $request)
 	{
-		$params = $this->request->param();
-		if (isset($params["id"])) {
-			$id = $params["id"] ?? "";
-		} else {
-			$id = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("is_resource", 1)->order("id", "desc")->value("id") ?: 0;
-		}
-		$list = getZjmfUpstreamProducts($id);
-		$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("code");
-		$upstream_currency = $list["currency"] ?? null;
-		$arr = getRate("json");
-		$rate = 1;
-		if ($currency != $upstream_currency) {
-			// 汇率接口不可用（离线/超时）时 $arr 为空，原实现会 bcdiv 除以 0；
-			// 这里退回 1 并保持接口可用，避免整页 500。
-			$base = is_array($arr) ? ($arr[$currency] ?? null) : null;
-			$quote = is_array($arr) ? ($arr[$upstream_currency] ?? null) : null;
-			$rate = (!empty($base) && !empty($quote)) ? bcdiv((string) $base, (string) $quote, 2) : 1;
-		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $list["products"] ?? [], "upstream_currency" => $upstream_currency ?? "", "currency" => $currency ?? "", "rate" => $rate, "product_type" => config("product_type")]);
+		return jsonrule($this->catalog->getUpstreamProducts($request->only(["id"])));
 	}
 	/**
 	 * @title 同步上游产品信息 TODO 基础信息同步,上游产品信息变更 无法 定位具体某个字段改变,所以只要满足同步条件,就会覆盖产品的所有信息(包括之前用户自己修改的)
@@ -1070,32 +334,12 @@ class ProductController extends AdminBaseController
 	 * @param name:upstream_price_type type:float  require:0  default: other: desc:价格方案
 	 * @param name:upstream_price_value type:float  require:0  default: other: desc:百分比
 	 */
-	public function syncProductInfo()
+	public function syncProductInfo(Request $request)
 	{
-		$param = $this->request->param();
-		$id = intval($param["pid"]);
-		$product = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->find();
-		if (empty($product)) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		$api_type = isset($param["api_type"]) ? $param["api_type"] : "";
-		if (empty($api_type)) {
-			return jsonrule(["status" => 400, "msg" => lang("接口类型非空")]);
-		}
-		if ($api_type != "zjmf_api") {
-			return jsonrule(["status" => 400, "msg" => lang("接口类型错误")]);
-		}
-		$zjmf_finance_api_id = intval($param["zjmf_finance_api_id"]);
-		$upstream_pid = intval($param["upstream_pid"]);
-		if (empty($zjmf_finance_api_id) || empty($upstream_pid)) {
-			return jsonrule(["status" => 400, "msg" => lang("缺少接口ID或上游产品ID")]);
-		}
-		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $zjmf_finance_api_id)->find();
-		if (empty($api)) {
-			return jsonrule(["status" => 400, "msg" => lang("接口不存在")]);
-		}
-		$res = (new \app\common\logic\Product())->syncProduct($param);
-		return jsonrule($res);
+		return jsonrule($this->writer->syncProductInfo($request->only([
+			"pid", "upstream_pid", "zjmf_finance_api_id", "api_type", "rate",
+			"upstream_price_type", "upstream_price_value", "timeout", "page_type",
+		])));
 	}
 	/**
 	 * @title 产品编辑页面
@@ -1236,193 +480,9 @@ class ProductController extends AdminBaseController
 	 * @pgrouplist  pgrouplist:显示分类列表@
 	 * @return  api_type:接口类型
 	 */
-	public function editPage()
+	public function editPage(Request $request)
 	{
-		$id = $this->request->param("id", 0, "intval");
-		$type_view = $this->request->param("type_view", 1, "intval");
-		if (!$id) {
-			return jsonrule(["status" => 400, "msg" => "ID_ERROR"]);
-		}
-		$re = [];
-		if ($type_view == 1) {
-			$re["data"]["type"] = config("product_type");
-		}
-		$product = \App\Support\ThinkDbBridge::name("products")->field("id,type,gid,groupid,name,description,hidden,welcome_email,stock_control,qty,tax
-            ,host,password,is_domain,is_bind_phone
-            ,pay_type,pay_method,allow_qty,auto_setup
-            ,api_type,upstream_price_type,upstream_price_value,zjmf_api_id,upstream_pid
-            ,server_group,auto_terminate_email
-            ,config_options_upgrade,upgrade_email,affiliateonetime,affiliate_pay_type
-            ,affiliate_pay_amount,order,retired,is_featured,config_option1,config_option2
-            ,config_option3,config_option4,config_option5,config_option6,config_option7
-            ,config_option8,config_option9,config_option10,config_option11,config_option12
-            ,config_option13,config_option14,config_option15,config_option16,config_option17
-            ,config_option18,config_option19,config_option20,config_option21,config_option22
-            ,config_option23,config_option24,is_truename,clientscount,product_shopping_url,product_group_url,upper_reaches_id,cancel_control,upstream_auto_setup,upstream_ontrial_status")->where("id", $id)->find();
-		if (empty($product)) {
-			$re["status"] = 406;
-			$re["msg"] = lang("PRODUCT_CAN_NOT_FIND");
-			return jsonrule($re);
-		}
-		if (!\is_profession()) {
-			$product["cancel_control"] = 1;
-		}
-		if ($product["type"] == "dcimcloud" && empty($product["config_option1"])) {
-			$product["config_option1"] = "month";
-		}
-		$product["is_resource"] = 0;
-		if (!empty($product["zjmf_api_id"])) {
-			$product["is_resource"] = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $product["zjmf_api_id"])->value("is_resource");
-		}
-		$where = [];
-		if (empty($product["product_shopping_url"])) {
-			$product["product_shopping_url"] = request()->domain() . "/cart?action=configureproduct&pid=" . $id;
-		}
-		$first_gid = \App\Support\ThinkDbBridge::name("product_groups")->where("id", $product["gid"])->value("gid");
-		$product["first_gid"] = $first_gid;
-		if (empty($product["product_group_url"])) {
-			$product["product_group_url"] = request()->domain() . "/cart?gid=" . $product["gid"] . "&fid=" . $first_gid;
-		}
-		$product["host"] = json_decode($product["host"], true);
-		$password = json_decode($product["password"], true);
-		$password["rule"]["upper"] = $password["rule"]["upper"] ?? 1;
-		$password["rule"]["lower"] = $password["rule"]["lower"] ?? 1;
-		$password["rule"]["num"] = $password["rule"]["num"] ?? 1;
-		$password["rule"]["special"] = $password["rule"]["special"] ?? 0;
-		$product["password"] = $password;
-		$product["server_group"] = !empty($product["server_group"]) ? $product["server_group"] : 0;
-		$product["welcome_email"] = empty($product["welcome_email"]) ? "" : $product["welcome_email"];
-		$product["auto_terminate_email"] = empty($product["auto_terminate_email"]) ? "" : $product["auto_terminate_email"];
-		$product["upgrade_email"] = empty($product["upgrade_email"]) ? "" : $product["upgrade_email"];
-		$re["data"]["product_paytype"] = config("product_paytype");
-		$product = array_map(function ($v) {
-			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-		}, $product);
-		$re["data"]["product"] = $product;
-		$re["data"]["product_group"] = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name")->where($where)->select();
-		$pay_type = $product["pay_type"];
-		$re["data"]["product"]["pay_type"] = [];
-		if (!empty($pay_type)) {
-			$pay_type = json_decode($pay_type, true);
-			$re["data"]["product"]["pay_type"] = ["pay_type" => !empty($pay_type["pay_type"]) ? $pay_type["pay_type"] : "free", "pay_hour_cycle" => !empty($pay_type["pay_hour_cycle"]) ? $pay_type["pay_hour_cycle"] : 720, "pay_day_cycle" => !empty($pay_type["pay_day_cycle"]) ? $pay_type["pay_day_cycle"] : 30, "pay_ontrial_status" => !empty($pay_type["pay_ontrial_status"]) ? 1 : 0, "pay_ontrial_cycle" => !empty($pay_type["pay_ontrial_cycle"]) ? $pay_type["pay_ontrial_cycle"] : 0, "pay_ontrial_num" => !empty($pay_type["pay_ontrial_num"]) ? $pay_type["pay_ontrial_num"] : 1, "pay_ontrial_condition" => $pay_type["pay_ontrial_condition"] ?? [], "pay_ontrial_cycle_type" => $pay_type["pay_ontrial_cycle_type"] ?? "day", "pay_ontrial_num_rule" => getEdition() ? $pay_type["pay_ontrial_num_rule"] ?: 0 : 0, "clientscount_rule" => getEdition() ? $pay_type["clientscount_rule"] ?: 0 : 0];
-		} else {
-			$re["data"]["product"]["pay_type"] = ["pay_type" => "free", "pay_hour_cycle" => 720, "pay_day_cycle" => 30, "pay_ontrial_status" => 0, "pay_ontrial_cycle" => 0, "pay_ontrial_condition" => [], "pay_ontrial_num" => 1, "pay_ontrial_cycle_type" => "day", "pay_ontrial_num_rule" => 0, "clientscount_rule" => 0];
-		}
-		$provision = new \app\common\logic\Provision();
-		$modules = $provision->getModules();
-		$re["data"]["modules"] = $modules;
-		$list = [];
-		$list["zjmf_api"] = getAddressByApiType("zjmf_api", $id);
-		$list["normal"] = getAddressByApiType("normal", $id);
-		$re["data"]["server_group"] = $list;
-		$re["data"]["currencies"] = (new \app\common\logic\Currencies())->getCurrencies("id,code");
-		$pricing_data = \App\Support\ThinkDbBridge::name("pricing")->where("relid", $id)->where("type", "product")->select()->toArray();
-		$diffs = array_diff(array_column($re["data"]["currencies"], "id"), array_column($pricing_data, "currency"));
-		foreach ($diffs as $diff) {
-			$data["type"] = "product";
-			$data["currency"] = $diff;
-			$data["relid"] = $id;
-			$data["osetupfee"] = 0.0;
-			$data["hsetupfee"] = 0.0;
-			$data["dsetupfee"] = 0.0;
-			$data["ontrialfee"] = 0.0;
-			$data["msetupfee"] = 0.0;
-			$data["qsetupfee"] = 0.0;
-			$data["ssetupfee"] = 0.0;
-			$data["asetupfee"] = 0.0;
-			$data["bsetupfee"] = 0.0;
-			$data["tsetupfee"] = 0.0;
-			$data["foursetupfee"] = 0.0;
-			$data["fivesetupfee"] = 0.0;
-			$data["sixsetupfee"] = 0.0;
-			$data["sevensetupfee"] = 0.0;
-			$data["eightsetupfee"] = 0.0;
-			$data["ninesetupfee"] = 0.0;
-			$data["tensetupfee"] = 0.0;
-			$data["onetime"] = -1.0;
-			$data["hour"] = -1.0;
-			$data["day"] = -1.0;
-			$data["ontrial"] = -1.0;
-			$data["monthly"] = -1.0;
-			$data["quarterly"] = -1.0;
-			$data["semiannually"] = -1.0;
-			$data["annually"] = -1.0;
-			$data["biennially"] = -1.0;
-			$data["triennially"] = -1.0;
-			$data["fourly"] = -1.0;
-			$data["fively"] = -1.0;
-			$data["sixly"] = -1.0;
-			$data["sevenly"] = -1.0;
-			$data["eightly"] = -1.0;
-			$data["ninely"] = -1.0;
-			$data["tenly"] = -1.0;
-			array_push($pricing_data, $data);
-		}
-		$re["data"]["pricing"] = $pricing_data;
-		$download = new \app\common\logic\Download();
-		$re["data"]["download_files"] = \app\common\model\DownloadsModel::getAssociatedfiles($id);
-		$re["data"]["hierarchy_cats"] = $download->getHierarchyCats();
-		$re["data"]["custom_brokerage"] = config("custom_brokerage");
-		$re["data"]["customfields_type"] = config("customfields");
-		$customfields = \App\Support\ThinkDbBridge::name("customfields")->field("type,relid,create_time,update_time", true)->where("type", "product")->where("relid", $id)->select()->toArray();
-		foreach ($customfields as $k => $customfield) {
-			$customfields[$k] = array_map(function ($v) {
-				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-			}, $customfield);
-		}
-		$re["data"]["customfields"] = $customfields;
-		$re["data"]["config_groups"] = \App\Support\ThinkDbBridge::name("product_config_groups")->field([0 => "id", "concat(name, \" - \", description)" => "name_desc"])->select()->toArray();
-		$config_links_data = \App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->select()->toArray();
-		$re["data"]["config_links"] = array_column($config_links_data, "gid");
-		$groups = get_product_groups();
-		foreach ($groups as $k => $v) {
-			$groupid = $v["id"];
-			$groups[$k]["product"] = db("products")->field("id,name,type")->withAttr("type", function ($value) {
-				return config("product_type")[$value];
-			})->where("id", "<>", $id)->where("gid", $groupid)->where("retired", 0)->order("order", "asc")->select()->toArray();
-		}
-		$re["data"]["all_product_data"] = $groups;
-		$upgrade_product_data = \App\Support\ThinkDbBridge::name("product_upgrade_products")->field("upgrade_product_id")->where("product_id", $id)->select()->toArray();
-		$rows = \App\Support\ThinkDbBridge::name("affiliates_products_setting")->where("pid", $id)->find();
-		$re["data"]["upgrade_product_ids"] = array_column($upgrade_product_data, "upgrade_product_id");
-		$re["data"]["pay_ontrial_condition"] = config("pay_ontrial_condition");
-		$re["rows"] = $rows;
-		$pgrouplist = $this->getProductType($id);
-		$ptype_arr = array_filter($pgrouplist, function ($v) {
-			return $v["is_active"] == 1 ? true : false;
-		});
-		$re["pgrouplist"] = $pgrouplist;
-		$re["ptype"] = empty($ptype_arr) ? "" : array_values($ptype_arr)[0]["id"];
-		$re["data"]["upstream_product_pricings"] = [];
-		$re["data"]["upstream_pay_ontrial_condition"] = [];
-		if ($product["api_type"] == "zjmf_api" && $product["upstream_pid"] > 0) {
-			$res = getZjmfUpstreamProductConfig($product["zjmf_api_id"], $product["upstream_pid"]);
-			if (($res["status"] ?? 0) == 200 && is_array($res["data"]["products"] ?? null)
-				&& is_array($res["data"]["product_pricings"] ?? null)) {
-				$upstream_product = $res["data"]["products"];
-				$upstream_product_pricings = array_filter($res["data"]["product_pricings"], 'is_array');
-				$price_type = config("price_type");
-				if (($upstream_product["api_type"] ?? null) === "zjmf_api" && ($upstream_product["upstream_pid"] ?? 0) > 0
-					&& ($upstream_product["upstream_price_type"] ?? null) === "percent") {
-					foreach ($upstream_product_pricings as $k => $v) {
-						foreach ($price_type as [$amount, $setup]) {
-							$multiplier = (float) ($upstream_product["upstream_price_value"] ?? 100) / 100;
-							$price = (float) ($v[$amount] ?? -1);
-							$upstream_product_pricings[$k][$amount] = $price < 0 ? -1 : $price * $multiplier;
-							$upstream_product_pricings[$k][$setup] = (float) ($v[$setup] ?? 0) * $multiplier;
-						}
-					}
-				}
-				$re["data"]["upstream_product_pricings"] = $upstream_product_pricings;
-				$upstreamPayType = json_decode((string) ($upstream_product["pay_type"] ?? ""), true);
-				$trialConditions = $upstreamPayType["pay_ontrial_condition"] ?? [];
-				$re["data"]["upstream_pay_ontrial_condition"] = is_array($trialConditions) ? $trialConditions : [];
-			}
-		}
-		$re["data"]["api_type"] = config("allow_api_type");
-		$re["status"] = 200;
-		$re["msg"] = lang("SUCCESS MESSAGE");
-		return jsonrule($re);
+		return jsonrule($this->catalog->editPage((int) $request->input("id", $request->route("id") ?? 0), (int) ($request->input("type_view") ?? 1), $request->getScheme() . "://" . $request->getHost()));
 	}
 	/**
 	 * @title 保存产品信息
@@ -1550,255 +610,33 @@ class ProductController extends AdminBaseController
 	 * @param .name:is_truename type:int require:0 default:0 other: desc:是否开启实名
 	 * @param .name:is_truename type:int require:0 default:0 other: desc:是否开启绑定手机
 	 */
-	public function edit(\think\Request $request)
+	public function edit(ProductEditRequest $request)
 	{
-		if (!$request->isPost()) {
-			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-		}
-		return $this->saveProductEdit($request);
+		return $this->saveProductEdit($request->validated());
 	}
 
-	public function editResProduct(\think\Request $request)
+	public function editResProduct(ProductEditRequest $request)
 	{
-		return $this->saveProductEdit($request, resource: true);
+		return $this->saveProductEdit($request->validated(), resource: true);
 	}
 
-	private function saveProductEdit(\think\Request $request, bool $resource = false)
+	private function saveProductEdit(array $data, bool $resource = false)
 	{
 		try {
-			$contentType = strtolower(request()->header("Content-Type", ""));
-			$legacyForm = str_starts_with($contentType, "application/x-www-form-urlencoded");
-			$param = ProductEditFields::validate($request->param(), $legacyForm);
-			$id = (int) $param["id"];
-			$product = ThinkDbBridge::name("products")->where("id", $id)->find();
-			if (!$product) {
-				throw new ProductEditException(lang("ID_ERROR"), 406);
-			}
-			$resource = $resource || (int) $product["resource_pid"] > 0;
-			$supplier = ProductEditSupplier::resolve($param, $resource);
-			$type = $supplier["api_type"];
-			$edit = ProductEditFields::prepare($param, $product, $supplier["check_local_server"]);
-			$fields = $edit["fields"];
-			$description = $edit["description"];
-			$fields["api_type"] = $type;
-			$fields["location_version"] = $product["location_version"] + 1;
-			$fields["upper_reaches_id"] = $supplier["upper_reaches_id"];
-
-			if ($type === "zjmf_api") {
-				$fields["upstream_pid"] = (int) ($param["upstream_pid"] ?? 0);
-				if (!(int) $fields["server_group"] || !$fields["upstream_pid"]) {
-					throw new ProductEditException(lang("缺少接口ID或上游产品ID"), 400);
-				}
-				$fields["upstream_price_type"] = $param["upstream_price_type"] ?? "percent";
-				if (!in_array($fields["upstream_price_type"], ["percent", "custom"], true)) {
-					throw new ProductEditException(lang("产品价格方案只能为百分比或自定义"), 400);
-				}
-			} else {
-				$fields["upstream_version"] = 0;
-				$fields["upstream_pid"] = 0;
-				$fields["zjmf_api_id"] = $type === "whmcs" ? (int) $fields["server_group"] : 0;
-			}
-			if (!$resource || $type === "zjmf_api") {
-				$fields["upstream_price_value"] = (float) ($param["upstream_price_value"] ?? 120);
-			}
-
-			$writer = new ProductEditWriter();
-			$autoCreateOptions = $edit["auto_create_config_options"];
-			if ($resource) {
-				$this->writeResourceProduct($writer, $product, $fields, $param, $description, $autoCreateOptions);
-			} elseif ($type === "zjmf_api") {
-				$this->writeOrdinaryUpstreamProduct($writer, $product, $fields, $param);
-			} else {
-				$description .= $this->writeOrdinaryLocalProduct($writer, $id, $fields, $param, $autoCreateOptions);
-			}
+			$result = $this->editor->save($data, $this->lang, $resource);
 		} catch (ProductEditException $e) {
-			return $this->productEditError($e, $resource);
-		} catch (\Throwable $e) {
-			if ($resource && $e instanceof \Exception) {
-				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-			}
-			report($e);
-			return jsonrule(["status" => $resource ? 400 : 406, "msg" => lang("UPDATE FAIL")]);
+			return $this->productEditError($e);
 		}
 
-		$this->afterProductEdit($id, $resource ? null : ($description ?: "什么都没修改"));
+		$resource = $result["resource"];
+		$this->afterProductEdit($result["id"], $resource ? null : ($result["description"] ?: "什么都没修改"));
 		return jsonrule(["status" => 200, "msg" => $resource ? "编辑成功" : lang("EDIT SUCCESS")]);
 	}
 
-	private function writeOrdinaryLocalProduct(ProductEditWriter $writer, int $id, array $fields, array $param, int $autoCreateOptions): string
-	{
-		return ThinkDbBridge::transaction(function () use ($writer, $id, $fields, $param, $autoCreateOptions) {
-			$this->saveEditNavigation($param, $id);
-			$writer->saveProduct($id, $fields);
-			if ($fields["api_type"] === "whmcs") {
-				$writer->saveWhmcsHostId($id);
-			}
-			$writer->savePrices($id, $param["currency"] ?? []);
-			$writer->saveUpgradePackages($id, $param["upgradepackages"] ?? null);
-			$description = $writer->saveLocalConfiguration($id, $param, $fields["config_option1"], $autoCreateOptions);
-			$description .= $writer->saveAffiliateSettings($id, $param, $fields["name"], $this->lang["Aff_admin_productaffiAdd"]);
-			return $description;
-		});
-	}
-
-	private function writeOrdinaryUpstreamProduct(ProductEditWriter $writer, array $product, array $fields, array $param): void
-	{
-		$id = (int) $product["id"];
-		$options = [
-			"pid" => $id, "zjmf_finance_api_id" => (int) $fields["server_group"], "upstream_pid" => $fields["upstream_pid"],
-			"upstream_price_type" => $fields["upstream_price_type"], "upstream_price_value" => $fields["upstream_price_value"],
-		];
-		if (!empty($param["rate"])) {
-			$options["rate"] = (float) $param["rate"];
-		}
-		$productLogic = new \App\Services\Logic\Product();
-		$prepared = $productLogic->prepareAdminEditSync($product, $options);
-		if ($prepared["status"] != 200) {
-			throw new ProductEditException($prepared["msg"], (int) $prepared["status"]);
-		}
-
-		ThinkDbBridge::transaction(function () use ($writer, $id, $param, $product, $productLogic, $fields, $options, $prepared) {
-			$baseFields = $fields;
-			unset($baseFields["upstream_pid"], $baseFields["upstream_price_type"]);
-			$this->saveEditNavigation($param, $id);
-			$writer->saveProduct($id, $baseFields);
-			$result = $productLogic->applyAdminEditSync(array_replace($product, $baseFields), $options, $prepared);
-			if ($result["status"] != 200) {
-				throw new ProductEditException($result["msg"], (int) $result["status"]);
-			}
-
-			$payType = json_decode((string) ThinkDbBridge::name("products")->where("id", $id)->value("pay_type"), true) ?? [];
-			$payType["clientscount_rule"] = (int) ($param["clientscount_rule"] ?? 0);
-			$writer->saveProduct($id, [
-				"name" => $fields["name"], "gid" => $fields["gid"], "description" => $fields["description"],
-				"is_truename" => (int) $fields["is_truename"], "is_bind_phone" => (int) $fields["is_bind_phone"],
-				"stock_control" => 0, "qty" => 0, "pay_type" => json_encode($payType),
-				"upstream_pid" => $options["upstream_pid"], "zjmf_api_id" => $options["zjmf_finance_api_id"],
-				"upstream_price_type" => $options["upstream_price_type"], "upstream_price_value" => $options["upstream_price_value"],
-			]);
-			if ($options["upstream_price_type"] === "custom") {
-				$writer->savePrices($id, UpstreamProductPricing::limitCustomCycles(
-					$param["currency"] ?? [], $prepared["detail"]["product_pricings"], $prepared["upstreamCurrency"]
-				));
-			}
-		});
-	}
-
-	private function writeResourceProduct(ProductEditWriter $writer, array $product, array $fields, array $param, string $description, int $autoCreateOptions): void
-	{
-		$id = (int) $product["id"];
-		$local = $fields["api_type"] !== "zjmf_api";
-		$supplierId = (int) $fields["server_group"];
-		$prepared = $productModel = null;
-		$changeSupplier = $rebuildPercent = false;
-		$firstSync = (int) $product["upstream_version"] === 0;
-		if (!$local) {
-			$productModel = new \app\common\model\ProductModel();
-			$changeSupplier = (int) $product["zjmf_api_id"] !== $supplierId || (int) $product["upstream_pid"] !== $fields["upstream_pid"];
-			$rate = !empty($param["rate"]) ? (float) $param["rate"] : ($changeSupplier ? 0 : (float) $product["rate"]);
-			$prepared = $productModel->prepareResourceEditSync($supplierId, $fields["upstream_pid"], $rate);
-			if ($prepared["status"] != 200) {
-				throw new ProductEditException(lang("同步信息失败,请检查接口是否可用"), 400);
-			}
-			$fields["rate"] = $prepared["rate"];
-			$rebuildPercent = $fields["upstream_price_type"] === "percent"
-				&& ($product["upstream_price_type"] !== "percent"
-					|| (float) $product["upstream_price_value"] !== $fields["upstream_price_value"]
-					|| round((float) $product["rate"], 2) !== round($fields["rate"], 2));
-			if (!$firstSync) {
-				$fields = $this->applyResourceProductRules($fields, $prepared["data"]["products"], $param["pay_ontrial_condition"] ?? []);
-			}
-		}
-
-		ThinkDbBridge::transaction(function () use (
-			$writer, $id, $param, $fields, $description, $autoCreateOptions, $local,
-			$supplierId, $prepared, $productModel, $changeSupplier, $rebuildPercent, $firstSync
-		) {
-			$this->saveEditNavigation($param, $id);
-			$writer->saveProduct($id, $fields);
-			$description .= $writer->saveAffiliateSettings($id, $param, $fields["name"], $this->lang["Aff_admin_productaffiAdd"]);
-			if ($prepared !== null && ($changeSupplier || $rebuildPercent || $firstSync)) {
-				$result = $productModel->syncProductInfoToResource(
-					$id, $fields["api_type"], $supplierId, $fields["upstream_pid"], $rebuildPercent,
-					$changeSupplier, false, $fields["rate"], $firstSync, $prepared
-				);
-				if ($result["status"] != 200) {
-					throw new ProductEditException($result["msg"], 400);
-				}
-			}
-			if ($local || $fields["upstream_price_type"] === "custom") {
-				$prices = $param["currency"] ?? [];
-				if ($prepared !== null) {
-					$prices = UpstreamProductPricing::limitCustomCycles(
-						$prices, $prepared["data"]["product_pricings"], $prepared["upstreamCurrency"]
-					);
-				}
-				$writer->savePrices($id, $prices);
-			}
-			$writer->saveUpgradePackages($id, $param["upgradepackages"] ?? null);
-			if ($local) {
-				$description .= $writer->saveLocalConfiguration($id, $param, $fields["config_option1"], $autoCreateOptions);
-			}
-			active_log(sprintf($this->lang["Product_admin_edit"], $id, $description ?: "什么都没修改"));
-			$this->syncProductEditHook($id);
-		});
-	}
-
-	private function syncProductEditHook(int $id): void
-	{
-		foreach (hook("product_edit", ["pid" => $id]) as $result) {
-			if (!is_array($result) || empty($result["is_resource"]) || in_array($result["status"] ?? null, [200, "200"], true)) {
-				continue;
-			}
-			$message = $result["msg"] ?? null;
-			$reason = is_string($message) && $message !== "" ? $message : "资源池未返回有效的状态";
-			throw new ProductEditException("商品同步至资源池失败,失败原因:" . $reason, 400);
-		}
-	}
-
-	private function saveEditNavigation(array $param, int $id): void
-	{
-		try {
-			$result = $this->setProToNav($param, $id);
-		} catch (\Throwable $e) {
-			throw new ProductEditException($e->getMessage(), 400, navigation: true, previous: $e);
-		}
-
-		if (is_array($result)) {
-			throw new ProductEditException($result[0] ?? "前台导航保存失败！", 400, navigation: true);
-		}
-	}
-
-	private function applyResourceProductRules(array $fields, array $upstream, array $trialConditions): array
-	{
-		if (($upstream["allow_qty"] ?? null) == 0) {
-			$fields["allow_qty"] = 0;
-		}
-		foreach (["stock_control", "qty", "password", "auto_terminate_days", "config_options_upgrade",
-			"down_configoption_refund", "retired", "is_featured"] as $key) {
-			if (isset($upstream[$key])) {
-				$fields[$key] = $upstream[$key];
-			}
-		}
-
-		$payType = json_decode((string) ($upstream["pay_type"] ?? ""), true);
-		$upstreamConditions = $payType["pay_ontrial_condition"] ?? [];
-		if (!is_array($upstreamConditions)) {
-			throw new ProductEditException("上游商品的试用条件无效", 400);
-		}
-		if (array_diff($upstreamConditions, $trialConditions)) {
-			if (in_array($payType["pay_type"] ?? null, ["day", "hour"], true)) {
-				$payType["pay_type"] = "recurring";
-			}
-			$fields["pay_type"] = json_encode($payType);
-		}
-		return $fields;
-	}
-
-	private function productEditError(ProductEditException $e, bool $resource = false)
+	private function productEditError(ProductEditException $e)
 	{
 		$error = ["status" => $e->getCode(), "msg" => $e->getMessage()];
-		return $e->navigation && !$resource ? jsons($error) : jsonrule($error);
+		return $e->navigation ? jsons($error) : jsonrule($error);
 	}
 
 	private function afterProductEdit(int $id, ?string $description = null): void
@@ -1832,20 +670,9 @@ class ProductController extends AdminBaseController
 	 * @param .name:id type:int require:1 default: other: desc:产品ID
 	 * @param .name:qty type:int require:1 default: other: desc:产品库存
 	 */
-	public function editStock(\think\Request $request)
+	public function editStock(Request $request)
 	{
-		$param = $request->param();
-		$id = intval($param["id"]);
-		$product = \App\Support\ThinkDbBridge::name("products")->field("api_type,upstream_pid")->where("id", $id)->find();
-		if (empty($product)) {
-			return jsonrule(["status" => 400, "msg" => "产品不存在"]);
-		}
-		if ($product["api_type"] == "zjmf_api" && $product["upstream_pid"] > 0) {
-			return jsonrule(["status" => 400, "msg" => "不可修改库存"]);
-		}
-		$re = \App\Support\ThinkDbBridge::name("products")->where("id", $id)->update(["qty" => $param["qty"]]);
-		(new \app\common\logic\Product())->updateCache([$id]);
-		return jsonrule(["status" => 200, "msg" => "修改库存成功"]);
+		return jsonrule($this->writer->editStock($request->only(["id", "qty"])));
 	}
 	/**
 	 * @title 获取上游产品成本价
@@ -1858,45 +685,9 @@ class ProductController extends AdminBaseController
 	 * @flag bates:折扣
 	 * @flag type:1百分比、2固定金额
 	 */
-	public function getUpstreamPrice()
+	public function getUpstreamPrice(Request $request)
 	{
-		$data = [];
-		$params = $this->request->param();
-		$pid = intval($params["pid"]);
-		$product = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
-		$zjmf_api_id = $product["zjmf_api_id"] ?? 0;
-		$upstream_pid = $product["upstream_pid"] ?? 0;
-		$res = getZjmfUpstreamProductConfig($zjmf_api_id, $upstream_pid);
-		if ($res["status"] == 200) {
-			$upstream_product = $res["data"]["products"];
-			$flag = $res["data"]["flag"];
-			$upstream_product_pricings = $res["data"]["product_pricings"];
-			if ($upstream_product["api_type"] == "zjmf_api" && $upstream_product["upstream_pid"] > 0 && $upstream_product["upstream_price_type"] == "percent") {
-				$price_type = config("price_type");
-				foreach ($upstream_product_pricings as $k => $v) {
-					foreach ($price_type as $kk => $vv) {
-						$upstream_product_pricings[$k][$vv[0]] = $v[$vv[0]] * $upstream_product["upstream_price_value"] / 100;
-						$upstream_product_pricings[$k][$vv[1]] = $v[$vv[1]] * $upstream_product["upstream_price_value"] / 100;
-						$new = upstreamBates($flag, $upstream_product_pricings[$k][$vv[0]], $upstream_product_pricings[$k][$vv[1]]);
-						$upstream_product_pricings[$k][$vv[0]] = $new[0];
-						$upstream_product_pricings[$k][$vv[1]] = $new[1];
-					}
-				}
-			} else {
-				$price_type = config("price_type");
-				foreach ($upstream_product_pricings as $k => $v) {
-					foreach ($price_type as $kk => $vv) {
-						$new = upstreamBates($flag, $upstream_product_pricings[$k][$vv[0]], $upstream_product_pricings[$k][$vv[1]]);
-						$upstream_product_pricings[$k][$vv[0]] = $new[0];
-						$upstream_product_pricings[$k][$vv[1]] = $new[1];
-					}
-				}
-			}
-		}
-		$data["flag"] = $flag ? $flag : [];
-		$data["product_pricing"] = $upstream_product_pricings ?? [];
-		$data["config_groups"] = $res["data"]["config_groups"] ?? [];
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+		return jsonrule($this->catalog->getUpstreamPrice((int) $request->input("pid")));
 	}
 	/**
 	 * @title 选择类型
@@ -1906,20 +697,9 @@ class ProductController extends AdminBaseController
 	 * @method POST
 	 * @param name:type type:int  require:0  default: other: desc:type
 	 */
-	public function selectType(\think\Request $request)
+	public function selectType(Request $request)
 	{
-		$type = $request->param("type");
-		if ($type == "dcim" || $type == "server") {
-			$basedata["groupid"] = 1;
-		} else {
-			if ($type == "clound" || $type == "dcimcloud") {
-				$basedata["groupid"] = 2;
-			} else {
-				$basedata["groupid"] = 3;
-			}
-		}
-		$d1 = \App\Support\ThinkDbBridge::name("nav_group")->where("id", $basedata["groupid"])->find();
-		return jsonrule(["status" => 200, "msg" => "成功", "data" => $d1]);
+		return jsonrule($this->catalog->selectType($request->input("type")));
 	}
 	/**
 	 * @title 删除自定义字段
@@ -1929,18 +709,9 @@ class ProductController extends AdminBaseController
 	 * @method POST
 	 * @param name:id type:int  require:0  default: other: desc:自定义字段id
 	 */
-	public function delCustomField(\think\Request $request)
+	public function delCustomField(Request $request)
 	{
-		$id = $request->param("id");
-		$id = intval($id);
-		if (empty($id)) {
-			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
-		}
-		$pid = \App\Support\ThinkDbBridge::name("customfields")->where("type", "product")->where("id", $id)->value("relid");
-		\App\Support\ThinkDbBridge::name("customfields")->where("type", "product")->where("id", $id)->delete();
-		\App\Support\ThinkDbBridge::name("products")->where("id", $pid)->setInc("location_version");
-		(new \app\common\logic\Product())->updateCache([$pid]);
-		return jsonrule(["status" => 200, "msg" => lang("DELETE_CUSTOM_FIELD_SUCCEEDED")]);
+		return jsonrule($this->writer->delCustomField($request->input("id")));
 	}
 	/**
 	 * @title 关联相关下载
@@ -1952,38 +723,10 @@ class ProductController extends AdminBaseController
 	 * @param name:adddl type:int  require:0  default: other: desc:添加关联ID
 	 * @param name:remdl type:int  require:0  default: other: desc:删除关联ID
 	 */
-	public function managedownloads(\think\Request $request)
+	public function managedownloads(ProductManageDownloadsRequest $request)
 	{
-		if ($request->isPost()) {
-			$rule = ["id" => "require|number", "remdl" => "number", "adddl" => "number"];
-			$msg = ["id.require" => lang("PRODUCT_ID_CANNOT_BE_EMPTY"), "id.number" => lang("PRODUCT_ID_MUST_BE_A_NUMBER"), "remdl.number" => lang("DISASSOCIATION_ID_MUST_BE_A_NU"), "adddl.number" => lang("ASSOCIATION_ID_MUST_BE_A_NUMBE")];
-			$param = $request->param();
-			$validate = new \think\Validate($rule, $msg);
-			$result = $validate->check($param);
-			if (!$result) {
-				return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-			}
-			$id = $param["id"];
-			$remdl = $param["remdl"];
-			$adddl = $param["adddl"];
-			$data = [];
-			if ($adddl) {
-				$data["product_id"] = $id;
-				$data["download_id"] = $adddl;
-				$data["create_time"] = time();
-				$file_exists = \App\Support\ThinkDbBridge::name("product_downloads")->where("product_id", $id)->where("download_id", $adddl)->find();
-				if (empty($file_exists)) {
-					\App\Support\ThinkDbBridge::name("product_downloads")->insert($data);
-				}
-				return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
-			}
-			if ($remdl) {
-				$data["product_id"] = $id;
-				$data["download_id"] = $remdl;
-				\App\Support\ThinkDbBridge::name("product_downloads")->where($data)->delete();
-				return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
-			}
-		}
+		$result = $this->writer->manageDownloads($request->validated());
+		return $result === null ? null : jsonrule($result);
 	}
 	/**
 	 * @title 返回可用文件列表
@@ -2004,10 +747,9 @@ class ProductController extends AdminBaseController
 	 * @downloads  downloads:下载数
 	 * @downloads  down_link:下载链接
 	 */
-	public function selectcates(\think\Request $request)
+	public function selectcates(Request $request)
 	{
-		$param = $request->param();
-		$productid = $param["productid"] ? intval($param["productid"]) : 0;
+		$productid = (int) $request->input("productid");
 		$logic_download = new \app\common\logic\Download();
 		$cats_data["selectno"] = $logic_download->getCatsProduct($productid);
 		$cats_data["select"] = $logic_download->getCatsProductselect($productid);
@@ -2032,16 +774,9 @@ class ProductController extends AdminBaseController
 	 * @downloads  downloads:下载数
 	 * @downloads  down_link:下载链接
 	 */
-	public function downloadcates(\think\Request $request)
+	public function downloadcates(Request $request)
 	{
-		$param = $request->param();
-		$productid = $param["productid"] ? intval($param["productid"]) : 0;
-		$download_data = [];
-		$download_data = \App\Support\ThinkDbBridge::name("downloads")->field("d.id,d.location,d.title,d.clientsonly,d.hidden,d.productdownload")->alias("d")->leftJoin("product_downloads p", "p.download_id=d.id")->where("p.product_id", $productid)->where("d.productdownload", 1)->select()->toArray();
-		foreach ($download_data as $key => $val) {
-			$download_data[$key]["down_link"] = "download/product_file?id=" . $val["id"];
-		}
-		return jsonrule(["status" => 200, "data" => $download_data]);
+		return jsonrule($this->catalog->downloadcates((int) $request->input("productid")));
 	}
 	/**
 	 * @title 添加分类
@@ -2053,23 +788,9 @@ class ProductController extends AdminBaseController
 	 * @param name:title type:string  require:0  default: other: desc:标题，名称
 	 * @param name:description type:int  require:0  default: other: desc:该下载分组的描述
 	 */
-	public function addDownloadcats(\think\Request $request)
+	public function addDownloadcats(ProductDownloadCategoryRequest $request)
 	{
-		$rule = ["catid" => "number", "title" => "require|max:255", "description" => "max:255"];
-		$msg = ["catid.number" => lang("GROUP_ID_MUST_BE_A_NUMBER"), "title.require" => lang("GROUP_NAME_CANNOT_BE_EMPTY"), "title.max" => lang("THE_TITLE_CANNOT_EXCEED_CHARA"), "title.description" => lang("DESCRIPTION_CANNOT_EXCEED__CHA")];
-		$param = $request->param();
-		$validate = new \think\Validate($rule, $msg);
-		$result = $validate->check($param);
-		if (!$result) {
-			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-		}
-		$data = [];
-		$data["parentid"] = $param["catid"];
-		$data["name"] = $param["title"];
-		$data["description"] = $param["description"] ?? "";
-		$data["create_time"] = time();
-		\App\Support\ThinkDbBridge::name("downloadcats")->insert($data);
-		return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
+		return jsonrule($this->writer->addDownloadCategory($request->validated()));
 	}
 	/**
 	 * @title 添加文件,同时关联到产品中
@@ -2083,44 +804,9 @@ class ProductController extends AdminBaseController
 	 * @param name:title type:int  require:1  default: other: desc:文件标题/名称
 	 * @param name:description type:int  require:0  default: other: desc:文件描述信息
 	 */
-	public function addDownloadFlie(\think\Request $request)
+	public function addDownloadFlie(ProductDownloadFileRequest $request)
 	{
-		$rule = ["id" => "require|number", "catid" => "require|number", "title" => "require|max:255", "description" => "max:255"];
-		$msg = ["id.require" => lang("PRODUCT_ID_CANNOT_BE_EMPTY"), "id.number" => lang("PRODUCT_ID_MUST_BE_A_NUMBER"), "catid.require" => lang("GROUP_NAME_CANNOT_BE_EMPTY"), "catid.number" => lang("GROUP_ID_MUST_BE_A_NUMBER"), "title.require" => lang("THE_TITLE_NOT_EMPTY"), "title.max" => lang("THE_TITLE_CANNOT_EXCEED_CHARA"), "title.description" => lang("DESCRIPTION_CANNOT_EXCEED__CHA")];
-		$param = $request->param();
-		$validate = new \think\Validate($rule, $msg);
-		$result = $validate->check($param);
-		if (!$result) {
-			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
-		}
-		$catid = $param["catid"];
-		if (empty($catid)) {
-			return jsonrule(["status" => 406, "msg" => "不能将文件添加到顶级分类，请先添加分类"]);
-		}
-		$logic_download = new \app\common\logic\Download();
-		$res = $logic_download->upload();
-		if ($res["status"] != 200) {
-			return jsonrule($res);
-		}
-		$filename = $res["data"]["filename"];
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			$pid = $param["id"];
-			$idata = ["category" => $param["catid"], "type" => "zip", "title" => $param["title"], "description" => $param["description"] ?: "", "location" => $filename ?: "", "clientsonly" => 1, "hidden" => 0, "productdownload" => 1, "create_time" => time()];
-			$did = \App\Support\ThinkDbBridge::name("downloads")->insertGetId($idata);
-			$pdata = [];
-			$pdata["product_id"] = $pid;
-			$pdata["download_id"] = $did;
-			$pdata["create_time"] = time();
-			\App\Support\ThinkDbBridge::name("product_downloads")->insert($pdata);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			$file_arr[] = $filename;
-			$logic_download->deleteFile($file_arr);
-			return jsonrule(["status" => 406, "msg" => lang("UPLOAD FAIL")]);
-		}
-		return jsonrule(["status" => 200, "msg" => lang("UPLOAD SUCCESS")]);
+		return jsonrule($this->writer->addDownloadFile($request->validated()));
 	}
 	/**
 	 * @title 产品分组列表页
@@ -2137,25 +823,9 @@ class ProductController extends AdminBaseController
 	 * @url /admin/product/productgroup
 	 * @method GET
 	 */
-	public function groupList()
+	public function groupList(Request $request)
 	{
-		$params = $data = $this->request->param();
-		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
-		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
-		$order = !empty($params["order"]) ? trim($params["order"]) : "id";
-		$sort = !empty($params["sort"]) ? trim($params["sort"]) : "ASC";
-		$data["group_name"] = !empty($params["group_name"]) ? trim($params["group_name"]) : "";
-		$total = \App\Support\ThinkDbBridge::name("user_product_groups")->where(function (\think\db\Query $query) use($data) {
-			if (!empty($data["group_name"])) {
-				$query->where("group_name", "like", "%" . trim($data["group_name"]) . "%");
-			}
-		})->count();
-		$list = \App\Support\ThinkDbBridge::name("user_product_groups")->where(function (\think\db\Query $query) use($data) {
-			if (!empty($data["group_name"])) {
-				$query->where("group_name", "like", "%" . trim($data["group_name"]) . "%");
-			}
-		})->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "total" => $total, "list" => $list]);
+		return jsonrule($this->catalog->listDiscountGroups($request->only(["page", "limit", "order", "sort", "group_name"])));
 	}
 	/**
 	 * @title 添加分组页面
@@ -2169,9 +839,7 @@ class ProductController extends AdminBaseController
 	 */
 	public function addProductgroupPage()
 	{
-		$groups = getuserProductLists();
-		$data = ["group" => $groups];
-		return jsonrule(["status" => 200, "data" => $data, "msg" => lang("SUCCESS MESSAGE")]);
+		return jsonrule($this->catalog->addProductgroupPage());
 	}
 	/**
 	 * @title 添加分组
@@ -2182,24 +850,9 @@ class ProductController extends AdminBaseController
 	 * @param .name:group_name type:string require:1 default:1 other: desc:分组名称
 	 * @param .name:pids type:float require:1 default:1 other: desc:产品集(1,2,3)
 	 */
-	public function addProductgroup()
+	public function addProductgroup(Request $request)
 	{
-		if ($this->request->isPost()) {
-			$param = $this->request->only(["group_name", "pids"]);
-			$pids = $param["pids"];
-			$param["pids"] = implode(",", $param["pids"]);
-			$cid = \App\Support\ThinkDbBridge::name("user_product_groups")->insertGetId($param);
-			foreach ($pids as $item) {
-				$data = ["pid" => $item, "gid" => $cid];
-				\App\Support\ThinkDbBridge::name("user_products")->insertGetId($data);
-			}
-			if (!$cid) {
-				return json(["status" => 400, "msg" => lang("ADD FAIL")]);
-			}
-			active_log(sprintf($this->lang["Product_admin_addProductgroup"], $param["group_name"], $cid));
-			return json(["status" => 200, "msg" => lang("ADD SUCCESS")]);
-		}
-		return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return json($this->writer->addDiscountGroup($request->only(["group_name", "pids"]), $this->lang["Product_admin_addProductgroup"]));
 	}
 	/**
 	 * @title 编辑分组页面
@@ -2215,18 +868,9 @@ class ProductController extends AdminBaseController
 	 * @return spg:分组@
 	 * @spg id:组id groupname:组名 pids:产品集(1,2,3)@
 	 */
-	public function editProductgroupPage()
+	public function editProductgroupPage(Request $request)
 	{
-		$params = $this->request->param();
-		$id = intval($params["id"]);
-		$groups = getUserProductListss($id);
-		$spg = \App\Support\ThinkDbBridge::name("user_product_groups")->where("id", $id)->find();
-		$spg["pids"] = explode(",", $spg["pids"]);
-		foreach ($spg["pids"] as $key => $val) {
-			$spg["pids"][$key] = \intval($val);
-		}
-		$data = ["group" => $groups, "spg" => $spg];
-		return jsonrule(["status" => 200, "data" => $data, "msg" => lang("SUCCESS MESSAGE")]);
+		return jsonrule($this->catalog->editProductgroupPage((int) $request->input("id")));
 	}
 	/**
 	 * @title 编辑分组
@@ -2239,48 +883,13 @@ class ProductController extends AdminBaseController
 	 * @url /admin/product/edit_productgroup
 	 * @method post
 	 */
-	public function editProductgroup()
+	public function editProductgroup(Request $request)
 	{
-		if ($this->request->isPost()) {
-			$param = $this->request->param();
-			if (empty($param["id"])) {
-				return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-			}
-			$desc = "";
-			$spg = \App\Support\ThinkDbBridge::name("user_product_groups")->where("id", $param["id"])->find();
-			$data["group_name"] = $param["group_name"];
-			if ($spg["group_name"] != $param["group_name"]) {
-				$desc .= "分组名由“" . $spg["group_name"] . "”改为“" . $param["group_name"] . "”";
-			}
-			$data["pids"] = implode(",", $param["pids"]);
-			\App\Support\ThinkDbBridge::startTrans();
-			try {
-				\App\Support\ThinkDbBridge::name("user_products")->where("gid", $param["id"])->delete();
-				\App\Support\ThinkDbBridge::name("user_product_groups")->where("id", $param["id"])->update($data);
-				if ($spg["pids"] != $data["pids"]) {
-					$desc .= "产品选择:";
-				}
-				foreach ($param["pids"] as $item) {
-					$datas = ["pid" => $item, "gid" => $param["id"]];
-					\App\Support\ThinkDbBridge::name("user_products")->insertGetId($datas);
-					if ($spg["pids"] != $data["pids"]) {
-						$p = \App\Support\ThinkDbBridge::name("products")->where("id", $item)->find();
-						$desc .= "“" . $p["name"] . "”，";
-					}
-				}
-				\App\Support\ThinkDbBridge::commit();
-			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
-				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-			}
-			if (empty($desc)) {
-				$desc .= "未做任何修改";
-			}
-			(new \app\common\logic\Product())->updateListCache($param["pids"]);
-			active_log(sprintf($this->lang["Product_admin_editProductgroup"], $param["id"], $desc));
-			return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		try {
+			return json($this->writer->editDiscountGroup($request->only(["id", "group_name", "pids"]), $this->lang["Product_admin_editProductgroup"]));
+		} catch (\Exception $e) {
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
 		}
-		return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 	}
 	/**
 	 * @title 删除分组
@@ -2291,20 +900,9 @@ class ProductController extends AdminBaseController
 	 * @url /admin/product/del_productgroup
 	 * @method get
 	 */
-	public function delProductgroup()
+	public function delProductgroup(Request $request)
 	{
-		$params = $this->request->param();
-		$id = intval($params["id"]);
-		$res = \App\Support\ThinkDbBridge::name("user_product_groups")->where("id", $id)->find();
-		if (!empty($res)) {
-			\App\Support\ThinkDbBridge::name("user_products")->where("gid", $id)->delete();
-			\App\Support\ThinkDbBridge::name("user_product_groups")->where("id", $id)->delete();
-			\App\Support\ThinkDbBridge::name("user_product_bates")->where("products", $id)->delete();
-			active_log(sprintf($this->lang["Product_admin_delProductgroup"], $res["group_name"], $id));
-			return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
-		} else {
-			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
-		}
+		return jsonrule($this->writer->deleteDiscountGroup((int) $request->input("id"), $this->lang["Product_admin_delProductgroup"]));
 	}
 	/**
 	 * @title 折扣列表
@@ -2322,18 +920,7 @@ class ProductController extends AdminBaseController
 	 */
 	public function zklistPage()
 	{
-		$upg = \App\Support\ThinkDbBridge::name("user_product_groups")->field("id as products,group_name")->select()->toArray();
-		$cg = \App\Support\ThinkDbBridge::name("client_groups")->field("id as user,group_name")->select()->toArray();
-		foreach ($upg as $key => $value) {
-			foreach ($cg as $k => $v) {
-				$spg = \App\Support\ThinkDbBridge::name("user_product_bates")->alias("u")->join("client_groups c", "c.id=u.user")->field("u.id,u.user,u.type,u.bates,c.group_name")->where("u.products", $value["products"])->where("u.user", $v["user"])->find();
-				$cg[$k]["id"] = $spg["id"];
-				$cg[$k]["type"] = $spg["type"];
-				$cg[$k]["bates"] = $spg["bates"];
-			}
-			$upg[$key]["child"] = $cg;
-		}
-		return jsonrule(["status" => 200, "clientsgroup" => $upg, "msg" => lang("SUCCESS MESSAGE")]);
+		return jsonrule(["status" => 200, "clientsgroup" => $this->catalog->discountGrid(), "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	/**
 	 * @title 编辑客户产品分组的金额
@@ -2348,101 +935,13 @@ class ProductController extends AdminBaseController
 	 * @url /admin/product/edit_userproductgroup
 	 * @method post
 	 */
-	public function editUserProductgroup()
+	public function editUserProductgroup(Request $request)
 	{
-		if ($this->request->isPost()) {
-			$param = $this->request->param();
-			if (empty($param["id"])) {
-				$data["type"] = $param["type"];
-				$data["bates"] = $param["bates"];
-				if ($data["type"] < 0 || $data["bates"] <= 0) {
-					return json(["status" => 400, "msg" => "参数不能小于0"]);
-				}
-				if ($data["type"] == 1 && $data["bates"] > 100) {
-					return json(["status" => 400, "msg" => "折扣参数不能大于100"]);
-				}
-				$data["products"] = $param["products"];
-				$data["user"] = $param["user"];
-				\App\Support\ThinkDbBridge::startTrans();
-				try {
-					if ($data["type"] != 0) {
-						$res = \App\Support\ThinkDbBridge::name("user_product_bates")->insertGetId($data);
-					}
-					\App\Support\ThinkDbBridge::commit();
-				} catch (\Exception $e) {
-					\App\Support\ThinkDbBridge::rollback();
-					return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-				}
-				active_log(sprintf($this->lang["Product_admin_UserProductgroup"], $res, $data["user"], $data["products"]));
-				return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
-			} else {
-				$desc = "";
-				$spg = \App\Support\ThinkDbBridge::name("user_product_bates")->where("id", $param["id"])->find();
-				$data["type"] = $param["type"];
-				if ($data["type"] == 0) {
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						$desc = "删除配置";
-						\App\Support\ThinkDbBridge::name("user_product_bates")->where("id", $param["id"])->delete();
-						\App\Support\ThinkDbBridge::commit();
-						active_log(sprintf($this->lang["Product_admin_UserProductgroupedit"], $param["id"], $desc, $data["user"], $data["products"]));
-						return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
-					} catch (\Exception $e) {
-						\App\Support\ThinkDbBridge::rollback();
-						return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-					}
-				}
-				if ($spg["type"] != $param["type"]) {
-					$str = "";
-					if ($spg["type"] == 1) {
-						$str .= "百分比";
-					} elseif ($spg["type"] == 2) {
-						$str .= "固定金额";
-					} else {
-						$str .= "优惠";
-					}
-					if ($param["type"] == 1) {
-						$desc .= "折扣类型由“" . $str . "”改为“百分比”";
-					} elseif ($param["type"] == 2) {
-						$desc .= "折扣类型由“" . $str . "”改为“固定金额”";
-					} else {
-						$desc .= "折扣类型由“" . $str . "”改为“优惠”";
-					}
-				}
-				$data["bates"] = $param["bates"];
-				if ($spg["bates"] != $param["bates"]) {
-					if ($spg["type"] == 1) {
-						$desc .= "折扣百分比";
-					} elseif ($spg["type"] == 2) {
-						$desc .= "折扣固定金额";
-					} else {
-						$desc .= "折扣优惠";
-					}
-					$desc .= "由“" . $spg["bates"] . "”改为“" . $param["bates"] . "”";
-				}
-				if ($data["type"] < 0 || $data["bates"] <= 0) {
-					return json(["status" => 400, "msg" => "参数不能小于0"]);
-				}
-				if ($data["type"] == 1 && $data["bates"] > 100) {
-					return json(["status" => 400, "msg" => "折扣参数不能大于100"]);
-				}
-				$data["products"] = $param["products"];
-				$data["user"] = $param["user"];
-				\App\Support\ThinkDbBridge::startTrans();
-				try {
-					\App\Support\ThinkDbBridge::name("user_product_bates")->where("id", $param["id"])->update($data);
-					\App\Support\ThinkDbBridge::commit();
-				} catch (\Exception $e) {
-					\App\Support\ThinkDbBridge::rollback();
-					return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-				}
-				$pids = \App\Support\ThinkDbBridge::name("user_products")->where("gid", $param["products"])->column("pid");
-				(new \app\common\logic\Product())->updateListCache($pids);
-				active_log(sprintf($this->lang["Product_admin_UserProductgroupedit"], $param["id"], $desc, $data["user"], $data["products"]));
-				return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
-			}
+		try {
+			return json($this->writer->editDiscount($request->only(["id", "type", "bates", "products", "user"]), $this->lang));
+		} catch (\Exception $e) {
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
 		}
-		return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 	}
 
 	/**

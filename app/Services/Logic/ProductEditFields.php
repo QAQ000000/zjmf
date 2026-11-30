@@ -2,38 +2,14 @@
 
 namespace App\Services\Logic;
 
-use App\Support\ThinkDbBridge as Db;
-use app\admin\validate\ProductsValidate;
+use Illuminate\Support\Facades\DB;
 
 final class ProductEditFields
 {
-    public static function validate(array $input, bool $legacyForm = false): array
-    {
-        if ($legacyForm) {
-            $input += ['upgradepackages' => [], 'configoptionlinks' => []];
-        }
-        if (empty($input['pay_type'])) {
-            throw new ProductEditException(lang('THERE_MUST_BE_A_VALID_PERIOD'), 406);
-        }
-        if (empty($input['password_show']) && isset($input['password_rule_len_num'])) {
-            unset($input['password_rule_len_num']);
-        }
-        if (empty($input['host_show']) && isset($input['host_rule_len_num'])) {
-            unset($input['host_rule_len_num']);
-        }
-
-        $validate = new ProductsValidate();
-        if (!$validate->check($input) || !$validate->checkEditFields($input)) {
-            throw new ProductEditException($validate->getError(), 406);
-        }
-
-        return $input;
-    }
-
     public static function prepare(array $input, array $product, bool $checkLocalServer): array
     {
         $autoConfiguration = self::configurationMode($input, $product, $checkLocalServer);
-        $firstGroup = Db::name('product_groups')->where('id', $input['gid'])->value('gid');
+        $firstGroup = DB::table('product_groups')->where('id', $input['gid'])->value('gid');
         $domain = request()->domain();
         $shopUrl = $domain.'/cart?action=configureproduct&pid='.$input['id'];
         $groupUrl = $domain.'/cart?gid='.$input['gid'].'&fid='.$firstGroup;
@@ -101,14 +77,14 @@ final class ProductEditFields
         }
 
         $type = $input['type'];
-        $server = Db::name('server_groups')->where('id', $input['server_group']);
+        $server = DB::table('server_groups')->where('id', $input['server_group']);
         if (in_array($type, ['dcim', 'dcimcloud'], true)) {
-            $matchingServer = $server->where('system_type', $type)->find();
+            $matchingServer = $server->where('system_type', $type)->first();
             if (!$matchingServer) {
                 throw new ProductEditException('产品类型和服务器不一致', 406);
             }
 
-            return $matchingServer['system_type'] === $type ? 1 : 0;
+            return $matchingServer->system_type === $type ? 1 : 0;
         }
 
         return $type === 'cloud' && $server->value('type') === 'nokvm' ? 2 : 0;
@@ -206,8 +182,8 @@ final class ProductEditFields
         }
         $description .= self::fieldChanges($input, $old, $fields, ['auto_setup' => '购买后动作设置', 'server_type' => '服务器模块类型']);
         if (!empty($fields['server_group']) && $fields['server_group'] != $old['server_group']) {
-            $oldServer = Db::name('server_groups')->where('id', (int) $old['server_group'])->value('name') ?? $old['server_group'];
-            $newServer = Db::name('server_groups')->where('id', (int) $fields['server_group'])->value('name') ?? $fields['server_group'];
+            $oldServer = DB::table('server_groups')->where('id', (int) $old['server_group'])->value('name') ?? $old['server_group'];
+            $newServer = DB::table('server_groups')->where('id', (int) $fields['server_group'])->value('name') ?? $fields['server_group'];
             $description .= self::change('服务器组', $oldServer, $newServer);
         }
         $description .= self::fieldChanges($input, $old, $fields, [

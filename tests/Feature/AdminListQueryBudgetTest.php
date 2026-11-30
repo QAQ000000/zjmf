@@ -226,6 +226,20 @@ final class AdminListQueryBudgetTest extends TestCase
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
+    public function test_resource_client_list_aggregates_balances_for_the_current_page(): void
+    {
+        DB::table('clients')->where('id', '>', 1)->update(['sale_id' => 0]);
+        DB::enableQueryLog();
+
+        $response = $this->adminGet('/admin/client_list_resource?limit=20');
+        $response->assertJsonPath('status', 200)->assertJsonPath('total', 19)->assertJsonCount(19, 'list')
+            ->assertJsonPath('list.0.id', 20)->assertJsonPath('list.0.amount_in', 4.35)
+            ->assertJsonPath('list.18.id', 2)->assertJsonPath('list.18.amount_in', 0);
+        $this->assertSame(1, $this->queryCount('accounts'));
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_order_and_invoice_associations_use_the_active_table_prefix(): void
     {
         foreach (Schema::getTableListing(schemaQualified: false) as $table) {

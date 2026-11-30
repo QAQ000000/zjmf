@@ -309,7 +309,7 @@ class ViewBusinessController extends ViewAdminBaseController
 		}
 		$request->page = $_GET["page"] ? $_GET["page"] : $page;
 		$request->limit = $_GET["limit"] ? $_GET["limit"] : $limit;
-		$res = $UserManage->requestCancelList();
+		$res = $UserManage->requestCancelList(request());
 		$result["total"] = $res["data"]["total"];
 		$pageSize = \intval($res["data"]["total"] / $limit) + ($res["data"]["total"] % $limit == 0 ? 0 : 1);
 		for ($i = 1; $i <= $pageSize; $i++) {
