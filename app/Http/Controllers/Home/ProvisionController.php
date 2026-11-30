@@ -35,7 +35,7 @@ class ProvisionController extends CommonController
 		$id = is_array($rawId) && is_string($func) && (isset($powerMethods[$func]) || $func === "status")
 			? array_unique(array_map(HostOperationRequest::id(...), $rawId))
 			: HostOperationRequest::id($rawId);
-		if (!$id || !HostOperationRequest::owns($this->request, $id)) {
+		if (!$id || !HostOperationRequest::owns(request(), $id)) {
 			return json(["status" => 406, "msg" => lang("ID_ERROR")]);
 		}
 		if (!is_string($func)) {
@@ -434,7 +434,7 @@ class ProvisionController extends CommonController
 	{
 		$id = HostOperationRequest::id($id);
 		$input = $this->request->get();
-		$host = ClientHostDetails::operationHost($this->request, $id);
+		$host = ClientHostDetails::operationHost(request(), $id);
 		if (!$host) {
 			return json(["status" => 406, "msg" => "ID错误"]);
 		}

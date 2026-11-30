@@ -3,6 +3,7 @@
 namespace App\Services\Logic;
 
 use Illuminate\Support\Facades\DB;
+// @deprecated Legacy contract template placeholder escaping.
 use think\View;
 
 class Contract

@@ -2,8 +2,11 @@
 
 namespace App\Services\Logic;
 
+use App\Support\UploadFilename;
+use App\Support\UploadInput;
 use Illuminate\Http\UploadedFile;
-use think\ThinkUploadedFile;
+use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpFoundation\File\Exception\FileException;
 
 /**
  * @title 文件上传公共类
@@ -11,6 +14,17 @@ use think\ThinkUploadedFile;
  */
 class Upload
 {
+	private const IMAGE_EXTENSIONS = "png,jpg,jpeg,gif";
+	private const IMAGE_MIMES = "image/jpeg,image/png,image/gif";
+	private const DOCUMENT_EXTENSIONS = self::IMAGE_EXTENSIONS . ",doc,docx,key,numbers,pages,pdf,ppt,pptx,txt,rtf,vcf,xls,xlsx";
+	private const ATTACHMENT_MIMES = self::IMAGE_MIMES
+		. ",image/bmp,application/vnd.ms-word,application/vnd.ms-excel,application/vnd.ms-powerpoint,application/pdf"
+		. ",application/xml,application/vnd.oasis.opendocument.text,application/x-shockwave-flash,application/x-gzip"
+		. ",application/x-bzip2,application/zip,application/x-rar,text/plain,text/html,text/rtf,text/rtfd"
+		. ",application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
+		. ",application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/x-markdown";
+	private const DOWNLOAD_EXTENSIONS = "rar,zip,png,jpg,jpeg,gif,doc,docx,key,number,pages,pdf,ppt,pptx,txt,rtf,vcf,xls,xlsx";
+
 	private $fileSave;
 	public function __construct($fileSave = "")
 	{
@@ -35,55 +49,19 @@ class Upload
 	 */
 	public function uploadHandle($file, $is_file = false, $origin = true, $split = "^")
 	{
-		$re = [];
-		$uploadedFile = $file instanceof ThinkUploadedFile ? $file->getUploadedFile() : $file;
-		if (!$uploadedFile instanceof UploadedFile) {
+		$uploaded = $this->uploadedFile($file);
+		if ($uploaded === null) {
 			return ["status" => 400, "msg" => lang("ERROR MESSAGE")];
 		}
-		$originalName = $uploadedFile->getClientOriginalName();
-		if (ThinkUploadedFile::hasDangerousFilename($originalName)) {
+		if (UploadFilename::isDangerous($uploaded->getClientOriginalName())) {
 			return ["status" => 400, "msg" => "不支持的附件格式"];
 		}
-		if ($is_file) {
-			$type = "file";
-			$data = ["file" => $uploadedFile];
-		} else {
-			$type = "image";
-			$data = ["image" => $uploadedFile];
+
+		$error = $this->validationError($uploaded, $is_file ? "attachment" : "image");
+		if ($error !== null) {
+			return ["status" => 400, "msg" => $error];
 		}
-		if ($is_file) {
-			$validate = new \app\admin\validate\EmailTemplateValidate();
-			if (!$validate->scene("upload")->check($data)) {
-				$re["status"] = 400;
-				$re["msg"] = $validate->getError();
-				return $re;
-			}
-		} else {
-			$validate = new \app\common\validate\UploadValidate();
-			if (!$validate->scene($type)->check($data)) {
-				$re["status"] = 400;
-				$re["msg"] = $validate->getError();
-				if ($re["msg"] === "image不是有效的图像文件") {
-					$re["msg"] = "不支持的附件格式";
-				}
-				return $re;
-			}
-		}
-		if ($origin) {
-			$info = $file->rule("uniqid")->move($this->fileSave, md5(uniqid()) . time() . $split . $originalName);
-		} else {
-			$info = $file->rule("uniqid")->move($this->fileSave, md5(uniqid()) . time());
-		}
-		if ($info) {
-			$savename = $info->getSaveName();
-			$re["status"] = 200;
-			$re["savename"] = $savename;
-			$re["origin_name"] = $originalName;
-		} else {
-			$re["status"] = 400;
-			$re["msg"] = $file->getError();
-		}
-		return $re;
+		return $this->store($uploaded, $origin, $split, $file instanceof UploadInput ? $file : null);
 	}
 	/**
 	 * 单文件上传
@@ -98,46 +76,7 @@ class Upload
 	 */
 	public function uploadHandles1($file, $is_file = false, $origin = true, $split = "^")
 	{
-		$re = [];
-		if (is_array($file)) {
-			return false;
-		}
-		if ($is_file) {
-			$type = "file";
-			$data = ["file" => $file];
-		} else {
-			$type = "image";
-			$data = ["image" => $file];
-		}
-		if ($is_file) {
-			$file = $file->validate(["size" => 52428800]);
-		} else {
-			$validate = new \app\common\validate\UploadValidate();
-			if (!$validate->scene($type)->check($data)) {
-				$re["status"] = 400;
-				$re["msg"] = $validate->getError();
-				if ($re["msg"] === "image不是有效的图像文件") {
-					$re["msg"] = "不支持的附件格式";
-				}
-				return $re;
-			}
-		}
-		$originalName = $file->getInfo("name");
-		if ($origin) {
-			$info = $file->rule("uniqid")->move($this->fileSave, md5(uniqid()) . time() . $split . $originalName);
-		} else {
-			$info = $file->rule("uniqid")->move($this->fileSave, md5(uniqid()) . time());
-		}
-		if ($info) {
-			$savename = $info->getSaveName();
-			$re["status"] = 200;
-			$re["savename"] = $savename;
-			$re["origin_name"] = $originalName;
-		} else {
-			$re["status"] = 400;
-			$re["msg"] = $file->getError();
-		}
-		return $re;
+		return $this->storeDownload($file, $is_file, $origin, $split, false);
 	}
 	/**
 	 * 单文件上传
@@ -152,49 +91,7 @@ class Upload
 	 */
 	public function uploadHandles($file, $is_file = false, $origin = true, $split = "^")
 	{
-		$re = [];
-		if (is_array($file)) {
-			return false;
-		}
-		if ($is_file) {
-			$type = "file";
-			$data = ["file" => $file];
-		} else {
-			$type = "image";
-			$data = ["image" => $file];
-		}
-		if ($is_file) {
-			$file = $file->validate([
-				"size" => 52428800,
-				"ext" => "rar,zip,png,jpg,jpeg,gif,doc,docx,key,number,pages,pdf,ppt,pptx,txt,rtf,vcf,xls,xlsx",
-			]);
-		} else {
-			$validate = new \app\common\validate\UploadValidate();
-			if (!$validate->scene($type)->check($data)) {
-				$re["status"] = 400;
-				$re["msg"] = $validate->getError();
-				if ($re["msg"] === "image不是有效的图像文件") {
-					$re["msg"] = "不支持的附件格式";
-				}
-				return $re;
-			}
-		}
-		$originalName = $file->getInfo("name");
-		if ($origin) {
-			$info = $file->rule("uniqid")->move($this->fileSave, md5(uniqid()) . time() . $split . $originalName);
-		} else {
-			$info = $file->rule("uniqid")->move($this->fileSave, md5(uniqid()) . time());
-		}
-		if ($info) {
-			$savename = $info->getSaveName();
-			$re["status"] = 200;
-			$re["savename"] = $savename;
-			$re["origin_name"] = $originalName;
-		} else {
-			$re["status"] = 400;
-			$re["msg"] = $file->getError();
-		}
-		return $re;
+		return $this->storeDownload($file, $is_file, $origin, $split, true);
 	}
 	/**
 	 * 多文件上传
@@ -208,51 +105,124 @@ class Upload
 	 */
 	public function uploadMultiHandle($files, $origin = true, $split = "^")
 	{
-		$re = [];
 		if (!is_array($files)) {
 			return false;
 		}
+		$names = [];
 		foreach ($files as $file) {
-			$uploadedFile = $file instanceof ThinkUploadedFile ? $file->getUploadedFile() : $file;
-			$data = ["file" => $uploadedFile];
-			$validate = new \app\common\validate\UploadValidate();
-			if (!$validate->scene("file")->check($data)) {
-				$re["status"] = 400;
-				$re["msg"] = $validate->getError();
-				if (!empty($re["savename"])) {
-					$addresses = explode(",", $re["savename"]);
-					foreach ($addresses as $address) {
-						$path = $this->fileSave . $address;
-						if (file_exists($path)) {
-							unset($info);
-							@unlink($path);
-							unset($re["savename"]);
-						}
+			$uploaded = $this->uploadedFile($file);
+			$error = $this->validationError($uploaded, "file");
+			$result = $error === null
+				? $this->store($uploaded, $origin, $split, $file instanceof UploadInput ? $file : null)
+				: ["status" => 400, "msg" => $error];
+
+			if ($result["status"] !== 200) {
+				foreach ($names as $name) {
+					$path = rtrim($this->fileSave, "/\\") . DIRECTORY_SEPARATOR . $name;
+					if (is_file($path)) {
+						@unlink($path);
 					}
 				}
-				return $re;
+				return $result;
 			}
-			$file = $file instanceof ThinkUploadedFile ? $file : new ThinkUploadedFile($uploadedFile);
-			if ($origin) {
-				$originalName = $file->getInfo("name");
-				$info = $file->rule("uniqid")->move($this->fileSave, md5(uniqid()) . time() . $split . $originalName);
-			} else {
-				$info = $file->rule("uniqid")->move($this->fileSave, md5(uniqid()) . time());
-			}
-			if ($info) {
-				if (!isset($savename)) {
-					$savename = $info->getSaveName();
-				} else {
-					$savename = $savename . "," . $info->getSaveName();
-				}
-				$re["status"] = 200;
-				$re["savename"] = $savename;
-			} else {
-				$re["status"] = 400;
-				$re["msg"] = $file->getError();
-			}
+			$names[] = $result["savename"];
 		}
-		return $re;
+		return $names === [] ? [] : ["status" => 200, "savename" => implode(",", $names)];
+	}
+
+	private function uploadedFile(mixed $file): ?UploadedFile
+	{
+		if ($file instanceof UploadInput) {
+			return $file->getUploadedFile();
+		}
+		return $file instanceof UploadedFile ? $file : null;
+	}
+
+	private function validationError(?UploadedFile $file, string $type): ?string
+	{
+		$field = $type === "image" ? "image" : "file";
+		$rules = match ($type) {
+			"image" => ["required", "image", "extensions:" . self::IMAGE_EXTENSIONS, "mimetypes:" . self::IMAGE_MIMES, "max:65536"],
+			"attachment" => ["extensions:" . self::DOCUMENT_EXTENSIONS . ",zip,md", "mimetypes:" . self::ATTACHMENT_MIMES, "max:65536"],
+			"file" => ["required", "extensions:" . self::DOCUMENT_EXTENSIONS, "mimetypes:" . self::IMAGE_MIMES, "max:65536"],
+		};
+		$messages = match ($type) {
+			"image" => ["image.max" => "上传文件大小不符"],
+			"attachment" => [
+				"file.mimetypes" => lang("EMAIL_TEMPLATE_FILE_MIME_ERROR"),
+				"file.max" => lang("EMAIL_TEMPLATE_FILE_MAX"),
+			],
+			"file" => [
+				"file.mimetypes" => lang("FILE_MIME_ERROR"),
+				"file.max" => lang("FILE_MAX_64"),
+			],
+		};
+		$validator = Validator::make([$field => $file], [$field => $rules], $messages);
+		$error = $validator->fails() ? $validator->errors()->first() : null;
+		return $error === "image不是有效的图像文件" ? "不支持的附件格式" : $error;
+	}
+
+	private function storeDownload(mixed $file, bool $isFile, bool $origin, string $split, bool $restrictExtension): array|false
+	{
+		if (is_array($file)) {
+			return false;
+		}
+		$uploaded = $this->uploadedFile($file);
+		if ($uploaded === null) {
+			return ["status" => 400, "msg" => lang("ERROR MESSAGE")];
+		}
+		if (!$isFile) {
+			$error = $this->validationError($uploaded, "image");
+			if ($error !== null) {
+				return ["status" => 400, "msg" => $error];
+			}
+			return $this->store($uploaded, $origin, $split, $file instanceof UploadInput ? $file : null);
+		}
+
+		if (!$uploaded->isValid()) {
+			return ["status" => 400, "msg" => $uploaded->getErrorMessage()];
+		}
+		if (UploadFilename::isDangerous($uploaded->getClientOriginalName())
+			|| ($restrictExtension && !in_array($this->extension($uploaded), explode(",", self::DOWNLOAD_EXTENSIONS), true))) {
+			return ["status" => 400, "msg" => "上传文件后缀不允许"];
+		}
+		$validator = Validator::make(["file" => $uploaded], ["file" => ["max:51200"]], ["file.max" => "上传文件大小不符"]);
+		if ($validator->fails()) {
+			return ["status" => 400, "msg" => $validator->errors()->first()];
+		}
+		return $this->store($uploaded, $origin, $split);
+	}
+
+	private function extension(UploadedFile $file): string
+	{
+		return strtolower($file->getClientOriginalExtension()) ?: ($file->guessExtension() ?? "");
+	}
+
+	private function store(UploadedFile $file, bool $origin, string $split, ?UploadInput $input = null): array
+	{
+		if (!$file->isValid()) {
+			return ["status" => 400, "msg" => $file->getErrorMessage()];
+		}
+		$originalName = $file->getClientOriginalName();
+		$extension = $this->extension($file);
+		$name = md5(uniqid()) . time() . ($origin ? $split . $originalName : "");
+		if ($extension !== "" && !str_contains($name, ".")) {
+			$name .= "." . $extension;
+		}
+		if (UploadFilename::isDangerous($originalName) || UploadFilename::isDangerous($name)) {
+			return ["status" => 400, "msg" => "上传文件后缀不允许"];
+		}
+		$error = $input?->getUploadValidationError(strtolower($file->getClientOriginalExtension()), $extension);
+		if ($error !== null) {
+			return ["status" => 400, "msg" => $error];
+		}
+
+		try {
+			$stored = $file->move($this->fileSave, $name);
+		} catch (FileException) {
+			return ["status" => 400, "msg" => lang("UPLOAD FAIL")];
+		}
+		return ["status" => 200, "savename" => $stored->getFilename(), "origin_name" => $originalName];
 	}
 	/**
 	 * 工单等多附件入口统一使用列表，保留 moveTo 的单文件返回契约。

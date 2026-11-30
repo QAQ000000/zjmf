@@ -94,6 +94,31 @@ class ClientActivityLogWorkflowTest extends TestCase
             ->assertJsonPath('data.count', 0)->assertJsonPath('data.log_list', []);
     }
 
+    public static function visibilitySchemas(): array
+    {
+        return ['legacy schema' => [false, 2, [13]], 'structured visibility' => [true, 1, [2]]];
+    }
+
+    #[DataProvider('visibilitySchemas')]
+    public function test_openapi_host_logs_apply_visibility_to_the_count_and_records(
+        bool $structuredVisibility, int $count, array $ids,
+    ): void {
+        foreach ([11 => '[internal:supplier]matching log', 12 => "Cron_同步供应商' matching log", 13 => 'matching log'] as $id => $description) {
+            DB::table('activity_log')->insert([
+                'id' => $id, 'description' => $description, 'uid' => 7, 'activeid' => 7,
+                'type' => 2, 'type_data_id' => 41, 'usertype' => 'Client', 'create_time' => 1795737600,
+            ]);
+        }
+        if ($structuredVisibility) {
+            Schema::table('activity_log', static fn (Blueprint $table) => $table->boolean('client_visible')->default(true));
+            DB::table('activity_log')->where('id', 13)->update(['client_visible' => false]);
+        }
+
+        $response = $this->getReadOnly('/openapi/hosts/41/logs?keywords=matching&orderby=create_time&sorting=asc&page=1&limit=1')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.count', $count);
+        $this->assertSame($ids, array_column($response->json('data.list'), 'id'));
+    }
+
     public function test_missing_or_invalid_host_id_does_not_return_unscoped_logs(): void
     {
         foreach (['', '?hid=0', '?id=-1'] as $query) {

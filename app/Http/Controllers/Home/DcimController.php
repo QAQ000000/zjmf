@@ -9,6 +9,7 @@ use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimAddOnOrders;
 use App\Services\Logic\HostUpstreamBinding;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\Request;
 
 /**
  * @title 前台对接DCIM管理
@@ -30,7 +31,7 @@ class DcimController extends CommonController
 		$operations = ["on", "off", "reboot", "bmc", "kvm", "ikvm", "reinstall", "getReinstallStatus", "rescue", "crack_pass",
 			"cancelReinstall", "unsuspendReload", "refreshServerPowerStatus", "novnc", "hideLastResult",
 			"buyFlowPacket", "buyReinstallTimes"];
-		if (in_array($action, $operations, true) && !HostOperationRequest::owns($this->request, $id)) {
+		if (in_array($action, $operations, true) && !HostOperationRequest::owns(request(), $id)) {
 			throw new HttpResponseException(json(["status" => 400, "msg" => lang("ID_ERROR")]));
 		}
 		if (!intval(request()->is_api)) {
@@ -114,7 +115,7 @@ class DcimController extends CommonController
 	 * @return  max_times:最大重装次数(0不限)
 	 * @return  price:重装次数价格(返回该参数说明已达上限并且可以购买重装次数)
 	 */
-	public function checkReinstall(\think\Request $request)
+	public function checkReinstall(Request $request)
 	{
 		$host = ClientDcimOperations::activeHost($request, HostOperationRequest::id($request->post("id")));
 		return json($host === null ? ClientDcimOperations::invalidHost() : app(ClientDcimOperations::class)->checkReinstall($host));
@@ -373,9 +374,9 @@ class DcimController extends CommonController
 	 * @return  last_result.act:上次执行操作
 	 * @return  last_result.status:上次执行结果(1成功2失败)
 	 */
-	public function getReinstallStatus(\think\Request $request)
+	public function getReinstallStatus(Request $request)
 	{
-		$host = ClientDcimOperations::activeHost($request, HostOperationRequest::id($request->get("id")));
+		$host = ClientDcimOperations::activeHost($request, HostOperationRequest::id($request->query("id")));
 		return json($host === null ? ClientDcimOperations::invalidHost() : app(ClientDcimOperations::class)->reinstallStatus($host));
 	}
 	/**
@@ -474,19 +475,19 @@ class DcimController extends CommonController
 	 * @0  time:横坐标值
 	 * @0  value:纵坐标值(单位Mbps)
 	 */
-	public function getTrafficUsage(\think\Request $request)
+	public function getTrafficUsage(Request $request)
 	{
-		$id = HostOperationRequest::id($request->get("id"));
+		$id = HostOperationRequest::id($request->query("id"));
 		$host = ClientHostDetails::operationHost($request, $id);
 		if (!$host || $host["type"] !== "dcim" || !in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$dates = HostOperationRequest::trafficDates($request->get("start"), $request->get("end"), (int) $host["regdate"]);
+		$dates = HostOperationRequest::trafficDates($request->query("start"), $request->query("end"), (int) $host["regdate"]);
 		if ($dates === null) {
 			return json(["status" => 400, "msg" => "开始时间不能大于结束时间"]);
 		}
 
-		return json(app(Dcim::class)->getTrafficUsage($id, $dates[0], $dates[1], (int) $request->uid));
+		return json(app(Dcim::class)->getTrafficUsage($id, $dates[0], $dates[1], (int) $request->attributes->get("uid")));
 	}
 	/**
 	 * @time 2020-05-18
@@ -556,7 +557,7 @@ class DcimController extends CommonController
 	 * @0  status:状态(on开机off关机error无法连接not_support不支持电源控制)
 	 * @0  msg:状态信息描述
 	 */
-	public function refreshPowerStatus(\think\Request $request)
+	public function refreshPowerStatus(Request $request)
 	{
 		if (!ClientHostDetails::canView($request)) {
 			return json(ClientDcimOperations::invalidHost());
@@ -590,10 +591,10 @@ class DcimController extends CommonController
 	 * @traffic  value:值
 	 * @traffic  type:类型(in进流量,out出流量)
 	 */
-	public function traffic(\think\Request $request)
+	public function traffic(Request $request)
 	{
 		$id = HostOperationRequest::id($request->post("id"));
-		$uid = (int) $request->uid;
+		$uid = (int) $request->attributes->get("uid");
 		$params = $request->post();
 		$host = ClientHostDetails::operationHost($request, $id);
 		if (!$host || $host["type"] !== "dcim" || $host["domainstatus"] !== "Active") {
@@ -632,7 +633,7 @@ class DcimController extends CommonController
 		$id = HostOperationRequest::id($request->post("id"));
 		$restart = HostOperationRequest::mode($request->post("restart", 0), 0, 1);
 		$uid = (int) $request->uid;
-		if ($restart === null || !HostOperationRequest::owns($request, $id)) {
+		if ($restart === null || !HostOperationRequest::owns(request(), $id)) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$check = check_dcim_auth($id, $uid, "novnc");
@@ -683,7 +684,7 @@ class DcimController extends CommonController
 	 * @return  0:列表数据@
 	 * @0  :正在重装的hostID
 	 */
-	public function checkAllReinstallStatus(\think\Request $request)
+	public function checkAllReinstallStatus(Request $request)
 	{
 		if (!ClientHostDetails::canView($request)) {
 			return json(ClientDcimOperations::invalidHost());
@@ -711,16 +712,16 @@ class DcimController extends CommonController
 	 * @switch  switch_id:连接的交换机ID
 	 * @switch  name:端口名称
 	 */
-	public function detail(\think\Request $request)
+	public function detail(Request $request)
 	{
-		$id = HostOperationRequest::id($request->get("id"));
+		$id = HostOperationRequest::id($request->query("id"));
 		$host = ClientDcimOperations::activeHost($request, $id);
 		if ($host === null || $host["type"] !== "dcim") {
 			return json(ClientDcimOperations::invalidHost());
 		}
 		$dcim = app(Dcim::class);
 		$dcim->is_admin = false;
-		return json($dcim->detail($id, (int) $request->uid));
+		return json($dcim->detail($id, (int) $request->attributes->get("uid")));
 	}
 	/**
 	 * @time 2020-05-26
@@ -766,9 +767,9 @@ class DcimController extends CommonController
 	 * @return  power:电源状态(on开机off关机error无法连接not_support不支持电源控制)
 	 * @return  msg:状态信息描述
 	 */
-	public function refreshServerPowerStatus()
+	public function refreshServerPowerStatus(Request $request)
 	{
-		$host = ClientDcimOperations::activeHost($this->request, HostOperationRequest::id($this->request->post("id")));
+		$host = ClientDcimOperations::activeHost($request, HostOperationRequest::id($request->post("id")));
 		return json($host === null ? ClientDcimOperations::invalidHost() : app(ClientDcimOperations::class)->power($host));
 	}
 }

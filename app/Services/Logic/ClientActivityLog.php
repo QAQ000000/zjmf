@@ -2,13 +2,17 @@
 
 namespace App\Services\Logic;
 
-use think\db\Query;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use WeakMap;
 
 class ClientActivityLog
 {
     private const INTERNAL_PREFIX = '[internal:';
 
-    private static $structuredVisibility;
+    /** @var WeakMap<Connection, bool>|null */
+    private static ?WeakMap $structuredVisibility = null;
 
     private const SUPPLIER_API_TYPES = ['zjmf_api', 'resource', 'manual', 'whmcs'];
 
@@ -27,9 +31,9 @@ class ClientActivityLog
         '%购物车%同步%失败%',
     ];
 
-    public static function applyVisibilityFilter(Query $query)
+    public static function applyVisibilityFilter(Builder $query): Builder
     {
-        if (self::hasStructuredVisibility()) {
+        if (self::hasStructuredVisibility($query->getConnection())) {
             $query->where('client_visible', 1);
         }
         $query->where('description', 'not like', self::INTERNAL_PREFIX . '%');
@@ -114,21 +118,17 @@ class ClientActivityLog
         ];
     }
 
-    public static function hasStructuredVisibility()
+    public static function hasStructuredVisibility(?Connection $connection = null): bool
     {
-        if (self::$structuredVisibility !== null) {
-            return self::$structuredVisibility;
-        }
         try {
-            $prefix = (string) (config('database.prefix') ?: 'shd_');
-            if (!preg_match('/^[a-z0-9_]+$/i', $prefix)) {
-                return self::$structuredVisibility = false;
-            }
-            $rows = \App\Support\ThinkDbBridge::query("SHOW COLUMNS FROM `{$prefix}activity_log` LIKE 'client_visible'");
-            return self::$structuredVisibility = !empty($rows);
+            $connection ??= DB::connection();
+            self::$structuredVisibility ??= new WeakMap();
+
+            return self::$structuredVisibility[$connection] ??= $connection->getSchemaBuilder()
+                ->hasColumn('activity_log', 'client_visible');
         } catch (\Throwable $e) {
             error_log('Failed to inspect activity log visibility schema: ' . $e->getMessage());
-            return self::$structuredVisibility = false;
+            return false;
         }
     }
 

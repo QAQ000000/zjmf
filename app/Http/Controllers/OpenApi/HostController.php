@@ -40,7 +40,7 @@ class HostController extends \cmf\controller\HomeBaseController
 		$needsVerification = in_array($action, $verifiedActions, true);
 		if ($needsVerification || in_array($action, ["status", "getReinstall", "reinstallBuy", "flowPacketBuy"], true)) {
 			$id = $this->operationHostId();
-			if (!HostOperationRequest::owns($this->request, $id)) {
+			if (!HostOperationRequest::owns(request(), $id)) {
 				$dedicatedAction = in_array($action, ["bmc", "kvm", "ikvm", "rescue", "getReinstall", "reinstallBuy", "flowPacketBuy"], true)
 					|| ($action === "status" && $this->request->get("type") !== "host");
 				$status = $dedicatedAction ? 400 : 406;
@@ -193,7 +193,7 @@ class HostController extends \cmf\controller\HomeBaseController
 		$uid = (int) $this->request->uid;
 		$hostId = ClientHostDetails::positiveId($id);
 		$details = new ClientHostDetails();
-		$host = $details->find($this->request, $hostId, ClientHostDetails::OPENAPI_HOST);
+		$host = $details->find(request(), $hostId, ClientHostDetails::OPENAPI_HOST);
 		if (!$host) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -254,7 +254,7 @@ class HostController extends \cmf\controller\HomeBaseController
 			$query->where("type_data_id", $id);
 		};
 		$visibility = function (\think\db\Query $query) {
-			ClientActivityLog::applyVisibilityFilter($query);
+			ClientActivityLog::applyVisibilityFilter($query->getBuilder());
 		};
 		$logs = \App\Support\ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description,uid,user,port")->where($fun)->where($visibility)->where(function (\think\db\Query $query) use($param) {
 			if (!empty($param["keywords"])) {
@@ -569,7 +569,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	}
 	public function renewBatchPage()
 	{
-		return json((new OpenApiBatchRenewalPreview())->quote($this->request));
+		return json((new OpenApiBatchRenewalPreview())->quote(request()));
 	}
 	public function renewBatch()
 	{
@@ -1041,7 +1041,7 @@ class HostController extends \cmf\controller\HomeBaseController
 		$hostId = $this->operationHostId();
 		$uid = (int) $this->request->uid;
 		$details = new ClientHostDetails();
-		$host = $details->find($this->request, $hostId, ClientHostDetails::MODULE);
+		$host = $details->find(request(), $hostId, ClientHostDetails::MODULE);
 		$notFound = ["status" => 404, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")];
 		if (!$host) {
 			return json($notFound);
@@ -1215,7 +1215,7 @@ class HostController extends \cmf\controller\HomeBaseController
 			$result = $host->status($host_id);
 			return json($result);
 		} elseif ($type == "reinstall") {
-			$host = ClientDcimOperations::activeHost($this->request, $host_id);
+			$host = ClientDcimOperations::activeHost(request(), $host_id);
 			if ($host === null) {
 				return json(ClientDcimOperations::invalidHost());
 			}
@@ -1597,7 +1597,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	{
 		$hostId = $this->operationHostId();
 		$input = $this->request->get();
-		$host = ClientHostDetails::operationHost($this->request, $hostId);
+		$host = ClientHostDetails::operationHost(request(), $hostId);
 		if (!$host) {
 			return json(["status" => 400, "msg" => "wrong ID"]);
 		}

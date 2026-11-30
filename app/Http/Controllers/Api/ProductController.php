@@ -5,11 +5,15 @@ use App\Services\Logic\Cart;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\Product;
 use App\Services\Logic\Provision;
-use App\Support\ThinkDbBridge as Db;
-use think\db\Query;
+use Illuminate\Support\Facades\DB;
 
 class ProductController
 {
+    private const PRODUCT_COLUMNS = [
+        'id', 'type', 'gid', 'name', 'description', 'pay_method', 'tax', 'order', 'pay_type', 'api_type',
+        'upstream_version', 'upstream_price_type', 'upstream_price_value', 'stock_control', 'qty',
+    ];
+
     /**
      * @time 2021-12-02
      * @title 获取所有(或者指定商品ID)商品的ID、名称、本地版本号,以及货币代码
@@ -79,7 +83,7 @@ class ProductController
             }
         }
 
-        $currency = Db::name('currencies')->where('default',1)->value('code');
+        $currency = DB::table('currencies')->where('default', 1)->value('code');
 
         $data = [
             'info' => $infos,
@@ -116,7 +120,7 @@ class ProductController
             }
 
         }else{
-            $pids = Db::name('products')->column('id')?:[];
+            $pids = DB::table('products')->pluck('id')->all();
         }
 
         $logic = new Product();
@@ -160,20 +164,15 @@ class ProductController
 
     public function proList()
     {
-        $filterproducts = Db::name('products')->field('id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty')
-            ->whereIn('type',['dcim','dcimcloud'])
-            ->select()->toArray();
+        $filterproducts = DB::table('products')->whereIn('type', ['dcim', 'dcimcloud'])
+            ->get(self::PRODUCT_COLUMNS)->map(static fn (object $row): array => (array) $row)->all();
         $currencyid = 1;
         $uid = !empty(request()->uid)?request()->uid:'';
         $newfilterproducts = [];
         foreach ($filterproducts as $key => $v){
             if (!empty($v)){
                 $paytype = (array)json_decode($v['pay_type']);
-                $pricing = Db::name('pricing')
-                    ->where('type','product')
-                    ->where('relid' , $v['id'])
-                    ->where('currency',$currencyid)
-                    ->find();
+                $pricing = $this->findPricing($v['id'], $currencyid);
                 if(!empty($paytype['pay_ontrial_status'])){
                     if ($pricing['ontrial'] >= 0){
                         $v['product_price'] = $pricing['ontrial'];
@@ -396,20 +395,14 @@ class ProductController
 
         $id = $param['id']??0;
 
-        $v = Db::name('products')->field('id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty')
-            ->where('id',$id)
-            ->find();
+        $v = (array) DB::table('products')->where('id', $id)->first(self::PRODUCT_COLUMNS);
 
         $currencyid = 1;
         $uid = !empty(request()->uid)?request()->uid:'';
 
         if (!empty($v)){
             $paytype = (array)json_decode($v['pay_type']);
-            $pricing = Db::name('pricing')
-                ->where('type','product')
-                ->where('relid' , $v['id'])
-                ->where('currency',$currencyid)
-                ->find();
+            $pricing = $this->findPricing($v['id'], $currencyid);
             if(!empty($paytype['pay_ontrial_status'])){
                 if ($pricing['ontrial'] >= 0){
                     $v['product_price'] = $pricing['ontrial'];
@@ -635,22 +628,20 @@ class ProductController
     {
         $param = request()->param();
         $id = (int) ($param['id'] ?? 0);
-        $pids = \App\Support\ThinkDbBridge::name('product_upgrade_products')
+        $pids = DB::table('product_upgrade_products')
             ->where('product_id', $id)
-            ->column('upgrade_product_id') ?: [];
-        $filterproducts = \App\Support\ThinkDbBridge::name('products')
-            ->alias('p')
-            ->leftJoin('product_groups g', 'g.id=p.gid')
-            ->leftJoin('product_first_groups fg', 'fg.id=g.gid')
-            ->field('p.id,p.type,p.gid,p.name,p.description,p.pay_method,p.tax,p.order,p.pay_type,p.api_type,p.upstream_version,p.upstream_price_type,p.upstream_price_value,p.stock_control,p.qty')
+            ->pluck('upgrade_product_id')->all();
+        $filterproducts = DB::table('products as p')
+            ->leftJoin('product_groups as g', 'g.id', '=', 'p.gid')
+            ->leftJoin('product_first_groups as fg', 'fg.id', '=', 'g.gid')
             ->whereIn('p.id', $pids)
             ->whereIn('p.type', ['dcim', 'dcimcloud'])
             ->where('p.hidden', 0)
             ->where('g.hidden', 0)
             ->where('fg.hidden', 0)
             ->where('p.api_type', '<>', 'resource')
-            ->select()
-            ->toArray();
+            ->get(array_map(static fn (string $column): string => 'p.'.$column, self::PRODUCT_COLUMNS))
+            ->map(static fn (object $row): array => (array) $row)->all();
         $currencyid = 1;
         $uid = !empty(request()->uid) ? request()->uid : '';
         $newfilterproducts = [];
@@ -675,11 +666,7 @@ class ProductController
             if (!empty($v)) {
                 $paytype = (array) json_decode($v['pay_type']);
                 $configuredPayType = $paytype['pay_type'] ?? '';
-                $pricing = \App\Support\ThinkDbBridge::name('pricing')
-                    ->where('type', 'product')
-                    ->where('relid', $v['id'])
-                    ->where('currency', $currencyid)
-                    ->find();
+                $pricing = $this->findPricing($v['id'], $currencyid);
                 if (!empty($paytype['pay_ontrial_status'])) {
                     if (!empty($pricing) && $pricing['ontrial'] >= 0) {
                         $v['product_price'] = $pricing['ontrial'];
@@ -815,6 +802,14 @@ class ProductController
             'msg' => '请求成功',
             'data' => ['list' => $newfilterproducts],
         ]);
+    }
+
+    private function findPricing(int $productId, int $currencyId): ?array
+    {
+        $pricing = DB::table('pricing')->where('type', 'product')->where('relid', $productId)
+            ->where('currency', $currencyId)->first();
+
+        return $pricing === null ? null : (array) $pricing;
     }
 
     public function downloadResource(){

@@ -2,12 +2,14 @@
 
 namespace think;
 
+use App\Support\UploadFilename;
+use App\Support\UploadInput;
 use Illuminate\Http\UploadedFile;
 
 /**
  * ThinkPHP 5.1 Uploaded File compatibility wrapper around Laravel's UploadedFile.
  */
-class ThinkUploadedFile
+class ThinkUploadedFile implements UploadInput
 {
     protected UploadedFile $file;
     protected array $rules = [];
@@ -54,7 +56,7 @@ class ThinkUploadedFile
 
         $clientExtension = strtolower($this->file->getClientOriginalExtension());
         $extension = $clientExtension ?: ($this->file->guessExtension() ?? '');
-        if (!$this->passesRules($clientExtension, $extension)) {
+        if ($this->getUploadValidationError($clientExtension, $extension) !== null) {
             return false;
         }
 
@@ -92,9 +94,13 @@ class ThinkUploadedFile
 
     public static function hasDangerousFilename(string $filename): bool
     {
-        $basename = rtrim(basename(str_replace('\\', '/', $filename)));
+        return UploadFilename::isDangerous($filename);
+    }
 
-        return preg_match('/\.(?:php\d*|phps|pht|phtml|phar|cgi|fcgi|pl|asp|aspx|jsp|jspx|shtml|htaccess|user\.ini)(?=\.|$)/i', $basename) === 1;
+    public function getUploadValidationError(string $clientExtension, string $extension): ?string
+    {
+        $this->error = '';
+        return $this->passesRules($clientExtension, $extension) ? null : $this->error;
     }
 
     private function passesRules(string $clientExtension, string $extension): bool

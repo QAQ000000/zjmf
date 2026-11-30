@@ -3,7 +3,7 @@
 namespace App\Services\Logic;
 
 use App\Support\ThinkDbBridge;
-use think\Request;
+use Illuminate\Http\Request;
 
 final class ClientHostDetails
 {
@@ -34,8 +34,8 @@ final class ClientHostDetails
 
     public static function canView(Request $request): bool
     {
-        $uid = (int) $request->uid;
-        $contactId = (int) $request->contactid;
+        $uid = (int) $request->attributes->get('uid');
+        $contactId = (int) $request->attributes->get('contactid');
         if ($uid <= 0) {
             return false;
         }
@@ -61,7 +61,7 @@ final class ClientHostDetails
             return null;
         }
         $host = HostUpstreamBinding::forHost($hostId);
-        if (!$host || (int) $host['uid'] !== (int) $request->uid) {
+        if (!$host || (int) $host['uid'] !== (int) $request->attributes->get('uid')) {
             return null;
         }
 
@@ -70,7 +70,7 @@ final class ClientHostDetails
 
     public static function moduleHost(Request $request): ?array
     {
-        $id = self::positiveId($request->param('host_id'));
+        $id = self::positiveId($request->input('host_id', $request->route('host_id')));
         if ($id <= 0 || !self::canView($request)) {
             return null;
         }
@@ -78,7 +78,7 @@ final class ClientHostDetails
         $query = ThinkDbBridge::name('host')->alias('h')
             ->field('h.id,h.productid,h.serverid,h.dcimid,h.domainstatus,h.bwlimit,h.bwusage,h.dcim_os,h.dcim_area,'
                 .'p.upstream_price_type,p.upstream_price_value')
-            ->join('products p', 'p.id=h.productid')->where('h.id', $id)->where('h.uid', (int) $request->uid);
+            ->join('products p', 'p.id=h.productid')->where('h.id', $id)->where('h.uid', (int) $request->attributes->get('uid'));
 
         return HostUpstreamBinding::project($query, 'h', 'p', ['api_type', 'type', 'zjmf_api_id', 'config_option1'])->find();
     }
@@ -97,10 +97,11 @@ final class ClientHostDetails
         if ($hostId <= 0 || !self::canView($request)) {
             return null;
         }
+        $uid = (int) $request->attributes->get('uid');
         if ($view === self::MODULE) {
             $query = ThinkDbBridge::name('host')->alias('h')
                 ->field('h.id,h.productid,h.serverid,h.dcimid,h.domainstatus,h.dedicatedip')
-                ->leftJoin('products p', 'p.id=h.productid')->where('h.id', $hostId)->where('h.uid', (int) $request->uid);
+                ->leftJoin('products p', 'p.id=h.productid')->where('h.id', $hostId)->where('h.uid', $uid);
 
             return HostUpstreamBinding::project($query, 'h', 'p', ['type', 'api_type', 'config_option1', 'zjmf_api_id', 'upper_reaches_id'])->find();
         }
@@ -135,7 +136,7 @@ final class ClientHostDetails
             ->leftJoin('products p', 'p.id=h.productid')
             ->leftJoin('product_groups g', 'g.id=p.gid')
             ->leftJoin('orders o', 'o.id=h.orderid')
-            ->where('h.id', $hostId)->where('h.uid', (int) $request->uid);
+            ->where('h.id', $hostId)->where('h.uid', $uid);
 
         return HostUpstreamBinding::project($query, 'h', 'p', $routingFields)->find();
     }

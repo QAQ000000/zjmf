@@ -1677,7 +1677,7 @@ class ViewClientsController extends ViewBaseController
 		$param = $request->param();
 		$hostId = ClientHostDetails::positiveId($param["id"] ?? null);
 		$uid = (int) $request->uid;
-		if (!ClientHostDetails::canView($request) || !ClientHostDetails::stillOwned($hostId, $uid)) {
+		if (!ClientHostDetails::canView(request()) || !ClientHostDetails::stillOwned($hostId, $uid)) {
 			return redirect("/service");
 		}
 		$request->host_id = $hostId;

@@ -6,7 +6,6 @@ use App\Support\ThinkDbBridge;
 use Closure;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
-use think\Request;
 use Throwable;
 
 final class HostReinstallState
@@ -16,9 +15,9 @@ final class HostReinstallState
         if ($admin) {
             return true;
         }
-        $request = new Request(request());
+        $request = request();
 
-        return $host['domainstatus'] === 'Active' && (int) $host['uid'] === (int) $request->uid
+        return $host['domainstatus'] === 'Active' && (int) $host['uid'] === (int) $request->attributes->get('uid')
             && ClientHostDetails::canView($request);
     }
 

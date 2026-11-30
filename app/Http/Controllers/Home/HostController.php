@@ -37,7 +37,7 @@ class HostController extends CommonController
 	public function getUpgradeHost()
 	{
 		$orderAmount = 0;
-		if (ClientHostDetails::canView($this->request)) {
+		if (ClientHostDetails::canView(request())) {
 			$requestedIds = $this->request->param("ids");
 			$ids = [];
 			foreach (is_array($requestedIds) ? $requestedIds : [$requestedIds] as $value) {
@@ -461,7 +461,7 @@ class HostController extends CommonController
 		$uid = (int) $request->uid;
 		$host_id = ClientHostDetails::positiveId($request->host_id);
 		$details = new ClientHostDetails();
-		$host_data = $details->find($request, $host_id, ClientHostDetails::DETAILS);
+		$host_data = $details->find(request(), $host_id, ClientHostDetails::DETAILS);
 		if (!$host_data) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -642,7 +642,7 @@ class HostController extends CommonController
 	{
 		$uid = (int) $request->uid;
 		$host_id = ClientHostDetails::positiveId($request->host_id);
-		if (!$host_id || !ClientHostDetails::canView($request)) {
+		if (!$host_id || !ClientHostDetails::canView(request())) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$query = \App\Support\ThinkDbBridge::name("host")->field("h.orderid,h.id as host_id,h.uid,h.initiative_renew,h.productid,h.serverid,h.regdate,h.domain,h.payment,p.groupid,h.promoid,
@@ -815,7 +815,7 @@ class HostController extends CommonController
 	 */
 	public function getChart(\think\Request $request)
 	{
-		$host = ClientHostDetails::moduleHost($request);
+		$host = ClientHostDetails::moduleHost(request());
 		if (!$host) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -850,7 +850,7 @@ class HostController extends CommonController
 	 */
 	public function getMoudle(\think\Request $request)
 	{
-		$host = ClientHostDetails::moduleHost($request);
+		$host = ClientHostDetails::moduleHost(request());
 		if (!$host) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -969,7 +969,7 @@ class HostController extends CommonController
 	 */
 	public function getFlowpacket(\think\Request $request)
 	{
-		$host = ClientHostDetails::moduleHost($request);
+		$host = ClientHostDetails::moduleHost(request());
 		if (!$host) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -1168,7 +1168,7 @@ class HostController extends CommonController
 		$uid = (int) $request->uid;
 		$host_id = ClientHostDetails::positiveId($request->host_id);
 		$details = new ClientHostDetails();
-		$host_data = $details->find($request, $host_id, ClientHostDetails::HEADER);
+		$host_data = $details->find(request(), $host_id, ClientHostDetails::HEADER);
 		if (!$host_data) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -1774,7 +1774,7 @@ class HostController extends CommonController
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$uid = (int) $this->request->uid;
-		if (!ClientHostDetails::canView($this->request)) {
+		if (!ClientHostDetails::canView(request())) {
 			return jsons(["status" => 400, "msg" => lang("产品不存在")]);
 		}
 		$host = ClientHostDetails::renewalHost($hid, $uid);
@@ -1900,7 +1900,7 @@ class HostController extends CommonController
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$uid = (int) $this->request->uid;
-		if (!ClientHostDetails::canView($this->request)) {
+		if (!ClientHostDetails::canView(request())) {
 			return jsons(["status" => 400, "msg" => lang("产品不存在")]);
 		}
 		$host = ClientHostDetails::renewalHost($hid, $uid);
@@ -1992,7 +1992,7 @@ class HostController extends CommonController
 		if (!$hostid) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		if (!ClientHostDetails::canView($this->request) || !ClientHostDetails::stillOwned($hostid, $uid)) {
+		if (!ClientHostDetails::canView(request()) || !ClientHostDetails::stillOwned($hostid, $uid)) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
@@ -2596,7 +2596,7 @@ class HostController extends CommonController
 	{
 		$id = HostOperationRequest::id($request->get("id"));
 		$uid = (int) $request->uid;
-		$host = ClientHostDetails::operationHost($request, $id);
+		$host = ClientHostDetails::operationHost(request(), $id);
 		if (!$host || !in_array($host["domainstatus"], ["Active", "Suspended"], true)) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -2779,7 +2779,7 @@ class HostController extends CommonController
 		$uid = (int) $request->uid;
 		$host_id = ClientHostDetails::positiveId($request->host_id);
 		$details = new ClientHostDetails();
-		$host_data = $details->find($request, $host_id, ClientHostDetails::DEDICATED);
+		$host_data = $details->find(request(), $host_id, ClientHostDetails::DEDICATED);
 		if (!$host_data) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -2991,7 +2991,7 @@ class HostController extends CommonController
 	{
 		try {
 			$id = ClientHostDetails::positiveId($request->param("hid"));
-			if ($id <= 0 || !ClientHostDetails::canView($request)) {
+			if ($id <= 0 || !ClientHostDetails::canView(request())) {
 				return jsons(["status" => 200, "msg" => "success", "data" => 0]);
 			}
 			$status = \App\Support\ThinkDbBridge::name("host")->where("id", $id)->where("uid", (int) $request->uid)->value("domainstatus");

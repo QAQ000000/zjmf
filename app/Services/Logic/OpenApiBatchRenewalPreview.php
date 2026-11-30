@@ -4,15 +4,14 @@ namespace App\Services\Logic;
 
 use App\Models\Product;
 use App\Support\ThinkDbBridge;
-use think\Request;
+use Illuminate\Http\Request;
 
 final class OpenApiBatchRenewalPreview
 {
     public function quote(Request $request): array
     {
-        $params = $request->param();
-        $hostIds = $params['ids'] ?? [];
-        $cycles = $params['billingcycles'] ?? [];
+        $hostIds = $request->input('ids', $request->route('ids')) ?? [];
+        $cycles = $request->input('billingcycles', $request->route('billingcycles')) ?? [];
         $cycles = $cycles === '' ? [] : $cycles;
         if (empty($hostIds)) {
             return ['status' => 400, 'msg' => lang('Host_EMPTY')];
@@ -32,7 +31,7 @@ final class OpenApiBatchRenewalPreview
             return ['status' => 400, 'msg' => lang('CYCLE_ERROR')];
         }
 
-        $uid = (int) $request->uid;
+        $uid = (int) $request->attributes->get('uid');
         $query = ThinkDbBridge::name('host')->alias('a')
             ->field('a.productid,a.dedicatedip,a.uid,a.id,a.domainstatus,b.id as pid,b.name,b.pay_type,b.pay_method,'
                 .'a.nextduedate,a.billingcycle,a.amount,a.flag,b.groupid,a.promoid')

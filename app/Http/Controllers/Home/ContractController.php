@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
+// @deprecated Legacy contract markup sanitization and escaping.
 use think\View;
 
 /**

@@ -221,7 +221,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 		$uid = (int) $this->request->uid;
 		$host_id = ClientHostDetails::positiveId($id);
 		$details = new ClientHostDetails();
-		$product = $details->find($this->request, $host_id, ClientHostDetails::OPENAPI_PRODUCT);
+		$product = $details->find(request(), $host_id, ClientHostDetails::OPENAPI_PRODUCT);
 		if (!$product) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
@@ -430,7 +430,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 	}
 	public function renewBatchPage()
 	{
-		return json((new OpenApiBatchRenewalPreview())->quote($this->request));
+		return json((new OpenApiBatchRenewalPreview())->quote(request()));
 	}
 	public function renewBatch()
 	{

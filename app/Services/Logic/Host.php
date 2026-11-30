@@ -630,8 +630,8 @@ class Host
 	{
 		$id = (int) $id;
 		$request = request();
-		$expectedUid = $this->is_admin ? null : (int) $request->uid;
-		$host = $this->is_admin ? HostUpstreamBinding::forHost($id) : ClientHostDetails::operationHost(new \think\Request($request), $id);
+		$expectedUid = $this->is_admin ? null : (int) $request->attributes->get('uid');
+		$host = $this->is_admin ? HostUpstreamBinding::forHost($id) : ClientHostDetails::operationHost($request, $id);
 		if (!$host) {
 			return ["status" => 406, "msg" => "ID错误"];
 		}

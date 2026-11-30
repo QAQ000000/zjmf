@@ -48,7 +48,7 @@ class SecurityHardeningTest extends TestCase
         $this->assertNotContains('resource_login_supplier', $uris);
     }
 
-    public function test_api_product_upgrade_product_route_dispatches_and_returns_upgrade_list(): void
+    public function test_api_product_routes_preserve_catalogue_data_with_a_table_prefix(): void
     {
         $matched = Route::getRoutes()->match(Request::create('/api/product/upgrade_product', 'GET'));
         $this->assertSame(
@@ -56,6 +56,7 @@ class SecurityHardeningTest extends TestCase
             $matched->getActionName()
         );
 
+        DB::connection()->setTablePrefix('catalogue_');
         Schema::create('configuration', function (Blueprint $table) {
             $table->string('setting');
             $table->text('value');
@@ -87,6 +88,10 @@ class SecurityHardeningTest extends TestCase
             $table->integer('qty')->default(0);
             $table->integer('hidden')->default(0);
         });
+        Schema::create('currencies', function (Blueprint $table) {
+            $table->string('code');
+            $table->boolean('default');
+        });
         Schema::create('product_upgrade_products', function (Blueprint $table) {
             $table->increments('id');
             $table->integer('product_id');
@@ -97,6 +102,8 @@ class SecurityHardeningTest extends TestCase
             $table->string('type')->default('product');
             $table->integer('currency')->default(1);
             $table->integer('relid');
+            $table->decimal('hour', 10, 2)->default(-1);
+            $table->decimal('day', 10, 2)->default(-1);
             $table->decimal('monthly', 10, 2)->default(-1);
             $table->decimal('msetupfee', 10, 2)->default(0);
         });
@@ -147,6 +154,7 @@ class SecurityHardeningTest extends TestCase
             'hidden' => 0,
         ]);
         DB::table('product_upgrade_products')->insert(['product_id' => 10, 'upgrade_product_id' => 11]);
+        DB::table('currencies')->insert(['code' => 'CNY', 'default' => true]);
         DB::table('pricing')->insert([
             'type' => 'product',
             'currency' => 1,
@@ -161,6 +169,19 @@ class SecurityHardeningTest extends TestCase
             ->assertJsonPath('data.list.0.id', 11)
             ->assertJsonPath('data.list.0.name', 'Upgraded Cloud VM')
             ->assertJsonPath('data.list.0.price', '120.00');
+        $this->getJson('/api/product/upgrade_product?id=99')->assertOk()->assertJsonPath('data.list', []);
+
+        $cachedInfo = ['id' => 11, 'name' => 'Upgraded Cloud VM', 'location_version' => 1];
+        $cachedDetail = $cachedInfo + ['customfields' => [['id' => 81, 'fieldname' => 'Server Label']]];
+        Cache::put('shd_all_products_info', json_encode([$cachedInfo], JSON_THROW_ON_ERROR));
+        Cache::put('shd_all_products_detail_11', json_encode([11 => $cachedDetail], JSON_THROW_ON_ERROR));
+
+        $this->getJson('/api/product/proinfo')->assertOk()
+            ->assertJsonPath('data.currency', 'CNY')->assertJsonPath('data.info', [$cachedInfo]);
+        $this->getJson('/api/product/prodetail')->assertOk()->assertJsonPath('data.detail.11', $cachedDetail);
+        $list = $this->getJson('/api/product/list')->assertOk()->assertJsonPath('data.list.0.price', '120.00');
+        $this->getJson('/api/product/11')->assertOk()
+            ->assertJsonPath('data.product', $list->json('data.list.0') + ['customfields' => $cachedDetail['customfields']]);
     }
 
     public function test_download_search_parameterizes_quotes_and_preserves_client_filter(): void

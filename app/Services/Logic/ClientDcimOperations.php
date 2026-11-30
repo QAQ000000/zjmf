@@ -4,7 +4,7 @@ namespace App\Services\Logic;
 
 use App\Http\HostOperationRequest;
 use App\Support\ThinkDbBridge;
-use think\Request;
+use Illuminate\Http\Request;
 
 final class ClientDcimOperations
 {

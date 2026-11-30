@@ -3,7 +3,7 @@
 namespace App\Http;
 
 use App\Services\Logic\ClientHostDetails;
-use think\Request;
+use Illuminate\Http\Request;
 
 final class HostOperationRequest
 {
@@ -13,8 +13,9 @@ final class HostOperationRequest
             return false;
         }
 
+        $uid = (int) $request->attributes->get('uid');
         foreach ((array) $ids as $id) {
-            if (!ClientHostDetails::stillOwned($id, (int) $request->uid)) {
+            if (!ClientHostDetails::stillOwned($id, $uid)) {
                 return false;
             }
         }

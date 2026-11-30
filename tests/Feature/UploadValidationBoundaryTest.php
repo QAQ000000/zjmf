@@ -101,6 +101,38 @@ class UploadValidationBoundaryTest extends TestCase
         $this->assertCount(1, glob($this->uploadDirectory.'*'));
     }
 
+    public function test_native_downloads_preserve_filtering_limits_and_filename_shape(): void
+    {
+        $service = new Upload($this->uploadDirectory);
+        $this->assertSame(
+            ['status' => 400, 'msg' => '上传文件后缀不允许'],
+            $service->uploadHandles($this->upload('notes.csv', 'text/plain', 'sample'), true)
+        );
+        $this->assertSame(
+            ['status' => 400, 'msg' => '上传文件大小不符'],
+            $service->uploadHandles1(UploadedFile::fake()->create('notes.txt', 51201), true)
+        );
+
+        $result = $service->uploadHandles1($this->upload('notes.CSV', 'text/plain', 'sample'), true, false);
+        $this->assertSame(200, $result['status']);
+        $this->assertSame('notes.CSV', $result['origin_name']);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}\d+\.csv$/', $result['savename']);
+        $this->assertSame('sample', file_get_contents($this->uploadDirectory.$result['savename']));
+    }
+
+    public function test_native_multi_upload_rolls_back_saved_files_after_validation_failure(): void
+    {
+        $service = new Upload(rtrim($this->uploadDirectory, '/'));
+        $contents = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWtQAAAAASUVORK5CYII=');
+        $result = $service->uploadMultiHandle([
+            $this->upload('first.png', 'image/png', $contents),
+            $this->upload('wrong.png', 'image/png', 'not an image'),
+        ]);
+
+        $this->assertSame(['status' => 400, 'msg' => lang('FILE_MIME_ERROR')], $result);
+        $this->assertSame([], glob($this->uploadDirectory.'*'));
+    }
+
     public function test_upload_wrapper_uses_cmf_file_type_extensions_and_kilobyte_limit(): void
     {
         Cache::put('cmf_options_upload_setting', [
