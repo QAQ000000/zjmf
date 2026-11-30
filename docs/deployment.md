@@ -12,6 +12,7 @@
 除标准 Laravel 数据库与 Redis 配置外，需重点确认以下兼容变量：
 
 ```dotenv
+APP_ENV=production
 APP_URL=http://your-domain
 APP_TIMEZONE=Asia/Shanghai
 ADMIN_PATH=admin
@@ -27,9 +28,13 @@ QUEUE_CONNECTION=database
 
 # ZJMF 历史数据加密密钥（需与原 3.5.8 库内数据一致）
 ZJMF_AUTHCODE=b9Ohn81DYxUy4qPluy
-ZJMF_AES_KEY=idcsmart.finance
-ZJMF_AES_IV=9311019310287172
-ZJMF_JWT_KEY=replace-with-a-deployment-specific-secret
+
+# 如已有自定义 AES 参数，沿用现有值。
+# ZJMF_AES_KEY=
+# ZJMF_AES_IV=
+
+# 发布前填入站点独有的随机密钥，见下文。
+ZJMF_JWT_KEY=
 ```
 
 全新部署在首次打开站点前生成 Laravel `APP_KEY`。已有部署保留当前密钥，供现有会话 Cookie 和加密数据继续使用。
@@ -39,7 +44,11 @@ cd /www/wwwroot/mf/zjmf-laravel13
 /www/server/php/84/bin/php artisan key:generate --force
 ```
 
-JWT 签发与验签均读取 `ZJMF_JWT_KEY`。切换签名密钥后，客户端需重新登录。沿用原密钥时，升级前签发的旧令牌在主账号改密前也需重新登录。
+JWT 签发与验签共用 `ZJMF_JWT_KEY`。`local` 与 `testing` 环境仍兼容旧配置。其他环境必须显式配置签名密钥，缺省值、原版公开值及旧部署文档中的占位值都会使客户端认证失败。首次部署和仍使用公开值的站点应在发布前运行 `openssl rand -hex 32`，将输出写入部署目录的 `.env`。已有独立密钥的站点可继续使用。多实例部署应配置相同的密钥并同时切换。修改后重建配置缓存并重启常驻 Worker。切换密钥后，客户端需要重新登录。沿用原密钥时，升级前签发的旧令牌在主账号改密前也需重新登录。
+
+AES 参数参与旧主题的浏览器密码格式，也用于读取已有主机密码、FTP 备份等凭据。保留既有参数，后续如需轮换，应同步迁移数据库加密值与主题端的密码传输协议。
+
+无状态 API 的浏览器调用应显式发送 `Authorization`，跨源请求使用 `credentials: 'omit'`。依赖后台会话的 `/api/upgrade/*` 继续使用同源请求。旧版资源接口以来源 IP 统计认证失败，60 秒内达到 20 次后返回 HTTP 429 和 `Retry-After`。升级后新建的手工 API 凭据使用 Argon2id，既有凭据和 DCIM 自动注册协议继续兼容。若回滚至仅支持旧摘要的版本，升级期间新建的手工凭据需要在回滚后重新生成。
 
 后台“清除缓存”只清理可重建的站点选项、商品数据、菜单和插件发现缓存。同一 Redis 连接上的会话、客户端令牌、业务锁和队列任务都会保留。应用升级可沿用现有 Redis 连接和缓存前缀。
 

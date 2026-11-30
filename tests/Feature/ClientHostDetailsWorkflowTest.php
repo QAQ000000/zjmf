@@ -133,6 +133,38 @@ class ClientHostDetailsWorkflowTest extends TestCase
         }
     }
 
+    public function test_host_details_bind_the_owned_product_when_selecting_flow_packages(): void
+    {
+        $this->createLegacyTables(['dcim_flow_packet']);
+        DB::connection()->getPdo()->sqliteCreateFunction('FIND_IN_SET', static fn ($id, $products) =>
+            (int) in_array((string) $id, explode(',', $products), true), 2);
+        DB::table('host')->where('id', 11)->update(['bwlimit' => 100]);
+        DB::table('dcim_flow_packet')->insert([
+            ['id' => 51, 'allow_products' => '20,21', 'status' => 1],
+            ['id' => 52, 'allow_products' => '22', 'status' => 1],
+        ]);
+
+        DB::enableQueryLog();
+        try {
+            foreach (['details', 'header', 'dedicatedserver'] as $route) {
+                $this->getJson('/host/'.$route.'?host_id=11', $this->identity(7, 0))
+                    ->assertOk()->assertJsonPath('status', 200)
+                    ->assertJsonCount(1, 'data.dcim.flowpacket')
+                    ->assertJsonPath('data.dcim.flowpacket.0.id', 51);
+            }
+
+            $queries = array_values(array_filter(DB::getQueryLog(), static fn (array $query) =>
+                str_contains($query['query'], 'FIND_IN_SET')));
+            $this->assertCount(3, $queries);
+            foreach ($queries as $query) {
+                $this->assertStringContainsString('FIND_IN_SET(?, allow_products)', $query['query']);
+                $this->assertSame([1, 21], $query['bindings']);
+            }
+        } finally {
+            DB::disableQueryLog();
+        }
+    }
+
     #[DataProvider('defaultOsDetails')]
     public function test_the_projected_os_drives_the_default_username_without_writing(string $route, ?int $storedOs): void
     {

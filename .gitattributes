@@ -1,0 +1,10 @@
+# Keep maintained configuration and build tooling consistent across platforms.
+.gitattributes text eol=lf
+.env.example text eol=lf
+composer.json text eol=lf
+composer.lock text eol=lf
+phpunit.xml text eol=lf
+/routes/*.php text eol=lf
+/resources/admin/*.json text eol=lf
+/resources/admin/tools/*.cjs text eol=lf
+/resources/admin/tests/*.cjs text eol=lf

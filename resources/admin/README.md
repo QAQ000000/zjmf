@@ -24,6 +24,8 @@ chmod 0755 "$admin_f2_work"
 
 生成的源码和候选目录对 Web 用户可读。通过 `mktemp` 创建外层目录时，示例显式开放其遍历权限。候选部署边界、内容哈希和产出统计记录在 `admin-build.json`。
 
+PostCSS 和 Vue 的样式编译器共用一份锁定版本。Axios、Lodash、Moment、QS 及其他冻结 vendor 模块随基线分包复制。TinyMCE 由发布脚本保护并独立部署。升级这些浏览器依赖时，需要替换实际下发的对应资源，重新核对模块注册、请求行为和编辑器交互。
+
 ## 源码定位
 
 - `src/restore-manifest.json` 记录每条路由的源码、懒加载 chunk、factory 位置与 SHA256，也记录样式与组件 scope 的配对。`src/coverage.md` 列出模板校验结果及逐条回退原因。

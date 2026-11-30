@@ -1,3 +1,7 @@
+function cartOsIcon(name) {
+    return "/themes/cart/qrccart/v10/img/" + (name === "其他" ? "other" : name) + ".svg";
+}
+
 //获取cookie、
 function getCookie(name) {
     var arr, reg = new RegExp("(^| )" + name + "=([^;]*)(;|$)");

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use Illuminate\Support\Facades\Hash;
+
 /**
  * @title 对外API
  * @description 接口说明: API管理
@@ -81,7 +83,7 @@ class ApiController extends AdminBaseController
 			$result["msg"] = "用户名已存在";
 			return jsonrule($result);
 		}
-		$insert = ["username" => $params["username"], "password" => md5($params["password"]), "ip" => $params["ip"], "create_time" => time()];
+		$insert = ["username" => $params["username"], "password" => Hash::driver('argon2id')->make($params["password"]), "ip" => $params["ip"], "create_time" => time()];
 		\App\Support\ThinkDbBridge::name("api")->insert($insert);
 		$result["status"] = 200;
 		$result["msg"] = lang("ADD SUCCESS");

@@ -810,6 +810,7 @@ new Vue({
     };
   },
   methods: {
+    cartOsIcon,
     // 处理结果的交集
     handleMixed (...arr) {
       if (arr.length === 0) {

@@ -35,6 +35,10 @@ const splitViews = {
     '538f': {renderExport: 'a', staticExport: 'b', scopeId: 'fb095eb0'},
 };
 
+const factoryNames = {
+    'TaskQueue~31ecd969': 'TaskQueue-admin~31ecd969',
+};
+
 function isApplicationFactory(definition) {
     return !definition.chunk.startsWith('vendors~') || definition.id === 'db4d';
 }
@@ -62,7 +66,7 @@ function targetSource(definition, routes, pairs, claimed) {
     }
     if (!filename) {
         return {
-            filename: 'factories/' + namingToken(chunk) + '.js',
+            filename: 'factories/' + namingToken(factoryNames[chunk] ?? chunk) + '.js',
             exportKey: registrationIndex + ':' + id,
         };
     }

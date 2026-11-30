@@ -484,7 +484,7 @@ class HostController extends CommonController
 		$returndata["dcim"]["flowpacket"] = [];
 		$returndata["dcim"]["flow_packet_use_list"] = [];
 		if ($host_data["bwlimit"] > 0) {
-			$flowpacket = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->field("id,name,capacity,price,sale_times,stock")->where("status", 1)->whereRaw("FIND_IN_SET('{$host_data["productid"]}', allow_products)")->select()->toArray();
+			$flowpacket = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->field("id,name,capacity,price,sale_times,stock")->where("status", 1)->whereRaw("FIND_IN_SET(?, allow_products)", [$productid])->select()->toArray();
 			if (!empty($flowpacket)) {
 				foreach ($flowpacket as $k => $v) {
 					$flowpacket[$k]["leave"] = 1;
@@ -1389,7 +1389,7 @@ class HostController extends CommonController
 			}
 		} else {
 			if ($host_data["bwlimit"] > 0) {
-				$flowpacket = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->field("id,name,capacity,price,sale_times,stock")->where("status", 1)->whereRaw("FIND_IN_SET('{$host_data["productid"]}', allow_products)")->select()->toArray();
+				$flowpacket = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->field("id,name,capacity,price,sale_times,stock")->where("status", 1)->whereRaw("FIND_IN_SET(?, allow_products)", [$productid])->select()->toArray();
 				if (!empty($flowpacket)) {
 					foreach ($flowpacket as $k => $v) {
 						$flowpacket[$k]["leave"] = 1;
@@ -2883,7 +2883,7 @@ class HostController extends CommonController
 			}
 		} else {
 			if ($host_data["bwlimit"] > 0) {
-				$flowpacket = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->field("id,name,capacity,price,sale_times,stock")->where("status", 1)->whereRaw("FIND_IN_SET('{$host_data["productid"]}', allow_products)")->select()->toArray();
+				$flowpacket = \App\Support\ThinkDbBridge::name("dcim_flow_packet")->field("id,name,capacity,price,sale_times,stock")->where("status", 1)->whereRaw("FIND_IN_SET(?, allow_products)", [$productid])->select()->toArray();
 				if (!empty($flowpacket)) {
 					foreach ($flowpacket as $k => $v) {
 						$flowpacket[$k]["leave"] = 1;

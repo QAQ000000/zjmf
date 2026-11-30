@@ -91,6 +91,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         recoverSources(directory, regenerated, revision);
         const sourceFiles = snapshot(regenerated, true);
         assert.deepEqual(Object.keys(sourceFiles), Object.keys(snapshot(checkedIn)), 'restored source paths match the project');
+        assert.equal(new Set(Object.keys(sourceFiles).map(file => file.toLowerCase())).size,
+            Object.keys(sourceFiles).length, 'restored source paths are unique on case-insensitive filesystems');
 
         const manifest = JSON.parse(fs.readFileSync(path.join(regenerated, 'restore-manifest.json'), 'utf8'));
         const checkedInManifest = JSON.parse(fs.readFileSync(path.join(checkedIn, 'restore-manifest.json'), 'utf8'));

@@ -257,7 +257,7 @@
                 <div class="image-item" v-for="(item,index) in calcImageList" :key="item.id"
                   :class="{hover: curImage===index, active: imageName === item.name}" @click="changeImage(item,index)"
                   @mouseenter="mouseenter(index)" @mouseleave="hover = false">
-                  <img :src="`/themes/cart/qrccart/v10/img/${item.icon}.svg`" alt="" class="icon" />
+                  <img :src="cartOsIcon(item.icon)" alt="" class="icon" />
                   <div class="r-info">
                     <p class="name">{{item.name}}</p>
                     <p class="version">{{curImageId === item.id ? version:

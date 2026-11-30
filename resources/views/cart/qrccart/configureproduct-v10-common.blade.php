@@ -32,7 +32,7 @@
                 <el-option v-for="items in item.subs" :key='items.os' :value="items.os" :label="items.os">
                   <div class="option-label">
                     <img class="option-img"
-                      :src="'@themeAsset('v10/img/')' + items.os + '.svg'"
+                      :src="cartOsIcon(items.os)"
                       alt="">
                     <span class="option-text">@{{items.os}}</span>
                   </div>

@@ -1679,12 +1679,6 @@ class Cron extends \think\console\Command
 		$config = array_merge($cron_config, $config);
 		return $config;
 	}
-	private function doSyustemqueue()
-	{
-		$sys = system("php -v", $retval);
-		var_dump($retval);
-		exit;
-	}
 	private function getAppHeat()
 	{
 		$app_get_heat_time = !!configuration("app_get_heat_time") ? strtotime(configuration("app_get_heat_time")) : 0;
