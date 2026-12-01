@@ -3434,7 +3434,8 @@ ul#side-menu li>a>i {
     padding-top: 20px;
 }
 
-.func-info-box a,.func-info-box-zh a {
+.func-info-box a,.func-info-box-zh a,
+.func-info-box button.dropdown-item {
     	-webkit-box-shadow: none;
 	box-shadow: none;
 	-webkit-box-sizing: border-box;
@@ -3453,7 +3454,8 @@ ul#side-menu li>a>i {
 	-ms-user-select: none;
 	user-select: none
 }
-.func-info-box a:hover,.func-info-box-zh  a:hover{
+.func-info-box a:hover,.func-info-box-zh a:hover,
+.func-info-box button.dropdown-item:hover,.func-info-box button.dropdown-item:focus {
     	background-color: #282c33;
 	color: #fff
 }

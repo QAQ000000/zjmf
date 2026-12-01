@@ -36,7 +36,8 @@ class ViewBaseController extends CommonController
 			exit;
 		}
 		if (VIEW_TEMPLATE_DIRECTORY === "clientarea" || VIEW_TEMPLATE_DIRECTORY === "cart") {
-			if (request()->isPost() && !request()->isAjax()) {
+			$action = request()->action();
+			if (request()->isPost() && !request()->isAjax() && $action !== "logout") {
 				$param = md5(json_encode($param));
 				if ($param == session("post")) {
 					if ($_SERVER["HTTP_REFERER"]) {
@@ -50,7 +51,6 @@ class ViewBaseController extends CommonController
 				session(["post" => $param]);
 			}
 			$uid = request()->uid;
-			$action = request()->action();
 			$controller = request()->controller();
 			$clients = ClientRequestRecord::read((int) $uid);
 			if (empty($clients["id"]) && $uid > 0) {
@@ -59,8 +59,7 @@ class ViewBaseController extends CommonController
 			}
 			$nologin = ["page", "login", "logout", "register", "pwreset", "bind", "downloads", "news", "newslist", "newsview", "knowledgebase", "knowledgebaselist", "knowledgebaseview", "loginaccesstoken"];
 			if (empty($uid) && !in_array($action, $nologin) && !in_array($controller, ["View", "ViewCart"])) {
-				header("location:{$this->ViewModel->domain}/login");
-				exit;
+				$this->redirect($this->ViewModel->domain . "/login");
 			}
 			if (empty($uid) && in_array($action, ["login", "logout", "register", "pwreset", "bind"])) {
 				session()->forget("bind_email_change");
@@ -104,9 +103,8 @@ class ViewBaseController extends CommonController
 	}
 	protected function userlogout()
 	{
-		userUnsetCookie();
-		header("location:/index.html");
-		exit;
+		return response()->view("home.logout")
+			->header("Cache-Control", "no-store, private");
 	}
 	protected function viewOutData($viewFile, $paramsData = [])
 	{

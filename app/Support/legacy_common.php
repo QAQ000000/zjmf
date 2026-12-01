@@ -101,16 +101,28 @@ function userGetCookie()
 	$userCreateCookie = usercreatecookie();
 	return $_COOKIE[$userCreateCookie] ?? "";
 }
-function userUnsetCookie()
+function userUnsetCookie(?\Illuminate\Http\RedirectResponse $response = null)
 {
-	$cookie = config("database.domain_cookie");
-	if (!empty($cookie)) {
-		setcookie("OrfLcI2IqQItv0vS", "", -3600, "/", $cookie);
-		setcookie(usercreatecookie(), "", -3600, "/", $cookie);
-	} else {
-		setcookie("OrfLcI2IqQItv0vS", "", -3600, "/");
-		setcookie(usercreatecookie(), "", -3600, "/");
+	$jwt = userGetCookie();
+	$uid = is_string($jwt) && $jwt !== ""
+		? \Illuminate\Support\Facades\Cache::pull("client_user_login_token_" . $jwt)
+		: null;
+	$domain = config("database.domain_cookie");
+	$expires = time() - 3600;
+	foreach ([usercreatecookie(), "OrfLcI2IqQItv0vS"] as $name) {
+		foreach ($domain ? [null, $domain] : [null] as $cookieDomain) {
+			if ($response) {
+				// A host-only cookie must bypass Laravel's default session cookie domain.
+				$response->withoutCookie(new \Symfony\Component\HttpFoundation\Cookie(
+					$name, null, $expires, "/", $cookieDomain
+				));
+			} else {
+				setcookie($name, "", $expires, "/", $cookieDomain ?? "");
+			}
+		}
 	}
+
+	return $uid;
 }
 function crossProductUpgrade($hostid, $new_productid)
 {

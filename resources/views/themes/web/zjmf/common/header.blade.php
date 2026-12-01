@@ -123,7 +123,7 @@
            @if($userInfo)
            <li class=""><a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/clients.html#/user-center">控制台</a></li>
             <li class="register">
-              <form action="/logout" method="post"><button class="btn btn-link" type="submit">退出账户</button></form>
+              <form action="/logout" method="post">@csrf<button class="btn btn-link" type="submit">退出账户</button></form>
             </li>
            @else()
             <li class=""><a href="{{ \App\Services\Theme\ThemeOutput::url($setting['web_url'] ?? null, false) }}/login">{{ $Lang['login'] ?? null }}</a></li>

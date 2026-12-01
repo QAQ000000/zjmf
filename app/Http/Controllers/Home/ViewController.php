@@ -30,7 +30,7 @@ class ViewController extends ViewBaseController
 			return $owner ? ThemeSelection::bladePath("web", $owner, $name) : null;
 		};
 		if ($request->html == "userlogout") {
-			$this->userlogout();
+			return $this->userlogout();
 		}
 		if (empty($request->html)) {
 			$request->html = "index";

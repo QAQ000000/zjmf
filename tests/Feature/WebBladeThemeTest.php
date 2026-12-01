@@ -188,6 +188,18 @@ final class WebBladeThemeTest extends TestCase
         $this->assertStringContainsString('<p>Safe text</p>', $html);
     }
 
+    public function test_authenticated_web_header_includes_the_logout_form_token(): void
+    {
+        $this->withSession(['_token' => 'web-logout-token']);
+        $html = app(BladeRenderer::class)->renderBlade('themes.web.zjmf.common.header', [
+            'setting' => [], 'userInfo' => ['user' => ['id' => 7]], 'www_top' => [], 'Lang' => [],
+        ]);
+        $document = new \DOMDocument();
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $this->assertCount(1, $xpath->query('//form[@action="/logout" and @method="post"]/input[@name="_token" and @value="web-logout-token"]'));
+    }
+
     private array $contractCalls = [];
 
     private function assertBladeContract(string $page, string $html): void

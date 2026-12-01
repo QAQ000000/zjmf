@@ -11,6 +11,7 @@ use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Theme\ThemeOutput;
 use App\Services\Theme\ThemeSelection;
 use App\Support\ClientRequestRecord;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\HtmlString;
 
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "clientarea");
@@ -236,8 +237,18 @@ class ViewClientsController extends ViewBaseController
 	}
 	public function logout(\think\Request $request)
 	{
-		userUnsetCookie();
-		return redirect("{$this->ViewModel->domain}/login");
+		$response = redirect("/login")->header("Cache-Control", "no-store, private");
+		$uid = userUnsetCookie($response);
+		$authorization = $request->header("authorization") ?? "";
+		if (preg_match('/\AJWT ([^\s]+)\z/i', $authorization, $matches)) {
+			$headerUid = Cache::pull("client_user_login_token_" . $matches[1]);
+			$uid ??= $headerUid;
+		}
+		session()->forget("user");
+		if ($uid) {
+			hook("client_logout", ["uid" => (int) $uid]);
+		}
+		return $response;
 	}
 	public function clientarea(\think\Request $request)
 	{

@@ -50,6 +50,19 @@ final class QruserBladeParityTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_header_and_sidebar_logout_submit_with_the_session_csrf_token(): void
+    {
+        $this->seedTemplateLookups();
+        foreach (['header', 'includes.side'] as $page) {
+            $html = app(BladeRenderer::class)->renderBlade('themes.clientarea.QRuser.'.$page, $this->qruserData());
+            $xpath = $this->htmlXPath($html);
+            $this->assertCount(0, $xpath->query('//a[@href="logout" or @href="/logout"]'));
+            $this->assertCount(1, $xpath->query('//form[@action="/logout" and @method="post"]'));
+            $this->assertCount(1, $xpath->query('//form[@action="/logout"]/input[@type="hidden" and @name="_token" and @value="parity-fixture-token"]'));
+            $this->assertCount(1, $xpath->query('//form[@action="/logout"]/button[@type="submit" and @class="dropdown-item text-danger"]//*[contains(@class, "bx-power-off")]'));
+        }
+    }
+
     public function test_bundled_default_asset_urls_preserve_theme_and_suffix_contracts(): void
     {
         $this->assertSame('/themes/clientarea/QRuser/assets/legacy-default/js/public.js?v=1',

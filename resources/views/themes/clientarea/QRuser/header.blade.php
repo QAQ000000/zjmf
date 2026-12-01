@@ -185,12 +185,13 @@ class="vertical-collpsed"@endif
                                 <span key="t-profile">{{ $Lang['real_name_authentications'] ?? '' }}</span>
                             </a>
 @endif
-                            <a class="dropdown-item text-danger" href="logout">
-                                <i
-                                   class="bx bx-power-off font-size-16 align-middle mr-1 text-danger"></i>
-                                <span
-                                      key="t-logout">{{ $Lang['log_out'] ?? '' }}</span>
-                            </a>
+                            <form action="/logout" method="post" class="m-0">
+                                @csrf
+                                <button type="submit" class="dropdown-item text-danger">
+                                    <i class="bx bx-power-off font-size-16 align-middle mr-1 text-danger"></i>
+                                    <span key="t-logout">{{ $Lang['log_out'] ?? '' }}</span>
+                                </button>
+                            </form>
                         </div>
                     </div>
 @else
