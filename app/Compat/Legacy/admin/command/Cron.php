@@ -8,6 +8,7 @@ use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\PaidInvoiceDispatches;
 use App\Services\Logic\ScheduledDatabaseBackup;
+use App\Services\Upstream\ExpiryMonitor;
 use App\Support\HostSyncSignature;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
@@ -43,6 +44,7 @@ class Cron extends \think\console\Command
 			$this->runCronStep("daily", fn () => $this->dailyCronJob($config));
 			$this->runCronStep("database-backup", fn () => $this->databaseBackup($config));
 			$this->runCronStep("hourly", fn () => $this->hourlyCronJob($config));
+			$this->runCronStep("upstream-expiry", fn () => app(ExpiryMonitor::class)->run());
 			$this->runCronStep("half-hour", fn () => $this->halfHourCronJob($config, $output));
 			$this->runCronStep("five-minute", fn () => $this->fiveMinuteCronJob($config));
 			$this->runCronStep("only-once", fn () => $this->onlyOnce());

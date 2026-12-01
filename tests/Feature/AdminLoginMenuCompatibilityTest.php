@@ -68,6 +68,10 @@ class AdminLoginMenuCompatibilityTest extends TestCase
     {
         $this->createSchema('options', withMenuMetadata: false);
         $this->seedMenuRules(withMenuMetadata: false);
+        DB::table('auth_rule')->insert([
+            ['id' => 2110, 'pid' => 0, 'name' => 'upstream', 'title' => '上游资源', 'is_display' => 1],
+            ['id' => 2112, 'pid' => 2110, 'name' => 'upstream-products', 'title' => '产品管理', 'is_display' => 1],
+        ]);
         $this->assertFalse(Schema::hasColumn('auth_rule', 'order'));
         $this->assertFalse(Schema::hasColumn('auth_rule', 'language_map'));
         DB::table('configuration')->insert(['setting' => 'system_install_last', 'value' => '1']);
@@ -81,17 +85,19 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $this->assertDatabaseHas('menus', ['id' => 53, 'name' => '默认导航', 'type' => 1]);
         $this->assertDatabaseHas('menu_active', ['type' => 'client', 'menuid' => 53]);
         $this->assertDatabaseHas('role_user', ['role_id' => 1, 'user_id' => 1]);
-        $this->assertDatabaseHas('role', ['id' => 1, 'auth_role' => '10,11,12,13,20,21']);
+        $newRules = DB::table('auth_rule')->where('name', 'like', '%UpstreamExpiryMonitorController%')->orderBy('id')->pluck('id')->all();
+        $this->assertCount(6, $newRules);
+        $this->assertDatabaseHas('role', ['id' => 1, 'auth_role' => implode(',', [10, 11, 12, 13, 20, 21, 2110, 2112, ...$newRules])]);
 
         $login = $this->login('fresh-admin');
-        $this->assertSame([10, 11, 20, 21], $this->ruleIds($login->json('data.rule')));
+        $this->assertSame([10, 11, 20, 21, 2110, 2112, $newRules[0]], $this->ruleIds($login->json('data.rule')));
         $login->assertJsonPath('data.rule.0.url', '/customer-list')
             ->assertJsonPath('data.rule.0.list.0.title', '客户列表');
 
         $navigation = $this->getJson('/admin/system/systemauthrulelanguage?languagesys=EN');
         $navigation->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.0.list.0.title', '客户列表');
-        $this->assertSame([10, 11, 20, 21], $this->ruleIds($navigation->json('data')));
+        $this->assertSame([10, 11, 20, 21, 2110, 2112, $newRules[0]], $this->ruleIds($navigation->json('data')));
     }
 
     public function test_migrated_database_keeps_assigned_menus_and_button_permissions(): void
@@ -578,9 +584,10 @@ class AdminLoginMenuCompatibilityTest extends TestCase
             $table->integer('pid');
             $table->integer('status')->default(1);
             $table->integer('is_display');
-            foreach (['name', 'title', 'url'] as $column) {
-                $table->string($column);
+            foreach (['name', 'title', 'app', 'type'] as $column) {
+                $table->string($column)->default('');
             }
+            $table->string('url')->nullable();
             if ($withMenuMetadata) {
                 $table->integer('order')->default(0);
                 $table->text('language_map')->nullable();

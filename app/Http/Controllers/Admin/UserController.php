@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Upstream\AdminAlertContact;
 use App\Support\AdminSession;
+use InvalidArgumentException;
 
 /**
  * @title 管理员管理
@@ -53,12 +55,13 @@ class UserController extends AdminBaseController
 				$q->where("user_nickname", "like", "%{$search}%")->whereOr("user_login", "like", "%{$search}%");
 			}
 		})->count();
-		$data = \App\Support\ThinkDbBridge::name("user")->alias("a")->leftJoin("role_user b", "b.user_id = a.id")->leftJoin("role c", "c.id = b.role_id")->field("a.id,a.user_login,a.user_nickname,a.user_email,a.create_time,a.user_status,a.last_login_time,a.last_login_ip,c.name as role,a.is_sale,a.sale_is_use")->where(function (\think\db\Query $q) use($search) {
+		$data = \App\Support\ThinkDbBridge::name("user")->alias("a")->leftJoin("role_user b", "b.user_id = a.id")->leftJoin("role c", "c.id = b.role_id")->field("a.id,a.user_login,a.user_nickname,a.user_email,a.create_time,a.user_status,a.last_login_time,a.last_login_ip,a.mobile,a.other_contact_type,a.other_contact,c.name as role,a.is_sale,a.sale_is_use")->where(function (\think\db\Query $q) use($search) {
 			if ($search !== "") {
 				$q->where("user_nickname", "like", "%{$search}%")->whereOr("user_login", "like", "%{$search}%");
 			}
 		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
 		foreach ($data as $k => $v) {
+			$data[$k] = array_replace($v, AdminAlertContact::summary($v));
 			$data[$k]["dept"] = implode("/", admin_dept($v["id"]));
 		}
 		$res["status"] = 200;
@@ -133,6 +136,11 @@ class UserController extends AdminBaseController
 			$exist = \App\Support\ThinkDbBridge::name("user")->where("user_login", $params["user_login"])->find();
 			if (!empty($exist)) {
 				return jsonrule(["status" => 406, "msg" => "用户名已存在"]);
+			}
+			try {
+				$insert = app(AdminAlertContact::class)->changes($params);
+			} catch (InvalidArgumentException $error) {
+				return jsonrule(["status" => 400, "msg" => $error->getMessage()]);
 			}
 			$insert["user_login"] = $params["user_login"];
 			$insert["user_pass"] = cmf_password($params["user_pass"]);
@@ -213,7 +221,7 @@ class UserController extends AdminBaseController
 		$roles = \App\Support\ThinkDbBridge::name("role")->field("id,name")->where("status", 1)->select()->toArray();
 		$depts = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,name")->select()->toArray();
 		$lang = get_language_list();
-		$user = \App\Support\ThinkDbBridge::name("user")->field("id,user_login,user_status,user_login,user_pass,user_nickname,user_email,signature,language,sale_is_use,is_sale,only_mine,is_receive")->where("id", $id)->find();
+		$user = \App\Support\ThinkDbBridge::name("user")->field("id,user_login,user_status,user_login,user_pass,user_nickname,user_email,signature,language,sale_is_use,is_sale,only_mine,is_receive,mobile,other_contact_type,other_contact")->where("id", $id)->find();
 		$dept_select = \App\Support\ThinkDbBridge::name("ticket_department_admin")->where("admin_id", $id)->column("dptid");
 		$role_id = \App\Support\ThinkDbBridge::name("role_user")->where("user_id", $id)->value("role_id");
 		$user["role_id"] = $role_id;
@@ -270,7 +278,16 @@ class UserController extends AdminBaseController
 			}
 			$exist2 = \App\Support\ThinkDbBridge::name("role_user")->where("user_id", "=", $uid)->find();
 			$exist = \App\Support\ThinkDbBridge::name("user")->where("id", "=", $uid)->find();
-			$dec = "";
+			if (!$exist) {
+				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+			}
+			try {
+				$insert = app(AdminAlertContact::class)->changes($params, $exist);
+			} catch (InvalidArgumentException $error) {
+				return jsonrule(["status" => 400, "msg" => $error->getMessage()]);
+			}
+			$dec = $insert === [] ? "" : "更新通知联系方式";
+
 			$rolename = \App\Support\ThinkDbBridge::name("role")->field("name")->where("id", $params["role_id"])->find();
 			$rolename1 = \App\Support\ThinkDbBridge::name("role")->field("name")->where("id", $exist2["role_id"])->find();
 			if ($rolename1["name"] != "超级管理员") {
@@ -509,7 +526,7 @@ class UserController extends AdminBaseController
 	public function editSelfInfoPage()
 	{
 		$id = cmf_get_current_admin_id();
-		$user = \App\Support\ThinkDbBridge::name("user")->field("id,user_login,user_nickname,user_email,language")->where("id", $id)->find();
+		$user = \App\Support\ThinkDbBridge::name("user")->field("id,user_login,user_nickname,user_email,language,mobile,other_contact_type,other_contact")->where("id", $id)->find();
 		$lang = get_language_list();
 		$data = ["user" => $user, "lang" => $lang];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
@@ -535,10 +552,18 @@ class UserController extends AdminBaseController
 		if ($this->request->isPost()) {
 			$params = $this->request->param();
 			$uid = cmf_get_current_admin_id();
-			if ($uid != $params["id"]) {
+			if ($uid != ($params["id"] ?? null)) {
 				return jsonrule(["status" => 400, "msg" => "非法操作"]);
 			}
-			$rule = ["user_login" => "max:15", "user_nickname" => "max:15", "user_email" => "require|email", "language" => "require", "user_pass" => "max:20", "re_user_pass" => "max:20|confirm:user_pass"];
+			$exist = \App\Support\ThinkDbBridge::name("user")->where("id", "=", $uid)->find();
+			if (!$exist) {
+				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+			}
+			$params += array_intersect_key($exist, array_flip(["user_login", "user_email", "language"]));
+			$rule = ["user_login" => "max:15", "user_nickname" => "max:15", "user_email" => "require|email", "language" => "require", "user_pass" => "max:20"];
+			if (($params["user_pass"] ?? "") !== "") {
+				$rule["re_user_pass"] = "require|max:20|confirm:user_pass";
+			}
 			$msg = ["user_email.require" => "邮箱不能为空", "language.require" => "语言不能为空", "re_user_pass.confirm" => "两次密码不一致"];
 			$validate = new \think\Validate($rule, $msg);
 			$validate_result = $validate->check($params);
@@ -552,9 +577,14 @@ class UserController extends AdminBaseController
 			if (!empty($exist1)) {
 				return jsonrule(["status" => 400, "msg" => "用户名已存在"]);
 			}
-			$exist = \App\Support\ThinkDbBridge::name("user")->where("id", "=", $uid)->find();
-			$dec = "";
-			$insert = ["user_login" => $params["user_login"], "user_email" => $params["user_email"], "language" => $params["language"]];
+			try {
+				$insert = app(AdminAlertContact::class)->changes($params, $exist);
+			} catch (InvalidArgumentException $error) {
+				return jsonrule(["status" => 400, "msg" => $error->getMessage()]);
+			}
+			$dec = $insert === [] ? "" : "更新通知联系方式";
+
+			$insert += ["user_login" => $params["user_login"], "user_email" => $params["user_email"], "language" => $params["language"]];
 			if (isset($params["user_pass"][0])) {
 				if (empty($params["original_pass"][0])) {
 					return jsonrule(["status" => 400, "msg" => "请输入原密码"]);

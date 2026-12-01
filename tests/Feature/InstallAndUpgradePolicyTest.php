@@ -148,7 +148,9 @@ class InstallAndUpgradePolicyTest extends TestCase
         $this->assertTrue(cmf_compare_password('StrongPass123!', $user->user_pass));
 
         $role = DB::table('role')->where('id', 1)->first();
-        $this->assertSame('1,2', $role->auth_role);
+        $newRules = DB::table('auth_rule')->where('name', 'like', '%UpstreamExpiryMonitorController%')->orderBy('id')->pluck('id')->all();
+        $this->assertCount(6, $newRules);
+        $this->assertSame(implode(',', [1, 2, ...$newRules]), $role->auth_role);
         $this->assertDatabaseHas('role_user', ['role_id' => 1, 'user_id' => $user->id]);
         $this->assertDatabaseHas('ticket_department_admin', ['admin_id' => $user->id, 'dptid' => 1]);
         $this->assertDatabaseHas('configuration', ['setting' => 'company_name', 'value' => 'Example Cloud']);
@@ -326,7 +328,13 @@ class InstallAndUpgradePolicyTest extends TestCase
         });
         Schema::create('auth_rule', function (Blueprint $table) {
             $table->increments('id');
-            $table->string('name')->default('');
+            foreach (['name', 'title', 'app', 'type'] as $column) {
+                $table->string($column)->default('');
+            }
+            $table->string('url')->nullable();
+            $table->integer('pid')->default(0);
+            $table->integer('is_display')->default(0);
+            $table->integer('status')->default(1);
         });
         Schema::create('auth_access', function (Blueprint $table) {
             $table->increments('id');

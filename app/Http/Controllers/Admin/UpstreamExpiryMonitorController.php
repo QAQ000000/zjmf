@@ -1,0 +1,192 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Services\Upstream\AdminAlertContact;
+use App\Services\Upstream\ExpiryAlerts;
+use App\Services\Upstream\ExpiryMonitor;
+use App\Services\Upstream\ExpiryMonitorSettings;
+use App\Support\AdminRequestRecord;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+
+final class UpstreamExpiryMonitorController extends AdminBaseController
+{
+    protected function checkAccess($userId, ?string $action = null)
+    {
+        if ((int) $userId === 1 || AdminRequestRecord::roleId((int) $userId) === 1) {
+            return parent::checkAccess($userId, $action);
+        }
+
+        // The compatibility cmf_auth_check helper has no role-grant lookup.
+        return DB::table('role_user as ru')
+            ->join('role as r', 'r.id', '=', 'ru.role_id')
+            ->join('auth_access as a', 'a.role_id', '=', 'r.id')
+            ->join('auth_rule as ar', 'ar.id', '=', 'a.rule_id')
+            ->where('ru.user_id', $userId)->where('r.status', 1)->where('ar.status', 1)
+            ->where('ar.app', 'admin')->where('ar.type', 'admin_url')
+            ->where('ar.name', 'app\\admin\\controller\\UpstreamExpiryMonitorController::'.($action ?? $this->request->action()))
+            ->exists();
+    }
+
+    public function config(ExpiryMonitorSettings $settings)
+    {
+        $admins = ExpiryAlerts::admins()->orderBy('id')->get([
+            'id', 'user_login', 'user_nickname', 'user_email', ...AdminAlertContact::FIELDS,
+        ])->map(static fn ($admin): array => array_intersect_key((array) $admin, array_flip(['id', 'user_login', 'user_nickname']))
+            + AdminAlertContact::summary((array) $admin));
+        $last = $settings->lastRun();
+
+        return jsonrule(['status' => 200, 'data' => [
+            'config' => $settings->rules() + ['last_run_at' => $last['last_run_at'] ?? 0],
+            'admins' => $admins,
+            'sms_templates' => ExpiryAlerts::smsTemplates()->orderBy('id')->get(['id', 'title', 'range_type', 'sms_operator']),
+            'last_run' => $last,
+        ]]);
+    }
+
+    public function saveConfig(Request $request, ExpiryMonitorSettings $settings)
+    {
+        $validator = Validator::make($request->all(), [
+            'enabled' => ['sometimes', 'required', 'boolean'],
+            'frequency' => ['sometimes', 'required', Rule::in(['hourly', 'daily'])],
+            'diff_days' => ['sometimes', 'required', 'integer', 'min:0'],
+            'direction' => ['sometimes', 'required', Rule::in(['both', ...ExpiryMonitorSettings::DIRECTIONS])],
+            'max_alerts' => ['sometimes', 'required', 'integer', 'min:0', 'max:4294967295'],
+            'host_statuses' => ['sometimes', 'required', 'array', 'list'],
+            'host_statuses.*' => ['required', 'string', 'distinct', Rule::in(array_diff(array_keys(config('public.domainstatus', [])), ['All']))],
+            'admin_ids' => ['sometimes', 'array', 'list'],
+            'admin_ids.*' => ['required', 'integer', 'min:1', 'distinct', Rule::exists('user', 'id')->where(fn (Builder $query) =>
+                $query->where('user_type', 1)->where('user_status', 1))],
+            'channels' => ['sometimes', 'array', 'list'],
+            'channels.*' => ['required', 'string', 'distinct', Rule::in(ExpiryMonitorSettings::CHANNELS)],
+            'sms_template_id' => ['sometimes', 'required', 'integer', 'min:0'],
+        ]);
+        return $this->validated($validator, function (array $data) use ($settings) {
+            foreach (['enabled', 'diff_days', 'max_alerts', 'sms_template_id'] as $key) {
+                if (isset($data[$key])) {
+                    $data[$key] = (int) $data[$key];
+                }
+            }
+            $template = $data['sms_template_id'] ?? 0;
+            if ($template > 0 && !ExpiryAlerts::smsTemplates()->where('id', $template)->exists()) {
+                return jsonrule(['status' => 400, 'msg' => '请选择已审核通过的短信模板']);
+            }
+            if (isset($data['admin_ids'])) {
+                $data['admin_ids'] = array_map('intval', $data['admin_ids']);
+            }
+
+            return jsonrule(['status' => 200, 'data' => $settings->save($data)]);
+        });
+    }
+
+    public function listing(Request $request)
+    {
+        $columns = ['host_id', 'local_nextduedate', 'upstream_nextduedate', 'diff_seconds', 'diff_days', 'status', 'direction',
+            'supplier_id', 'last_checked_at', 'last_alert_at', 'alert_count'];
+        $validator = Validator::make($request->query(), $this->paginationRules($columns) + [
+            'status' => ['sometimes', 'required', 'string', Rule::in(['normal', 'mismatch', 'error'])],
+            'direction' => ['sometimes', 'required', 'string', Rule::in([...ExpiryMonitorSettings::DIRECTIONS, 'normal', 'error'])],
+            'supplier_id' => ['sometimes', 'required', 'integer', 'min:1'],
+            'keyword' => ['sometimes', 'string', 'max:255'],
+        ]);
+
+        return $this->validated($validator, function (array $data) {
+            $query = DB::table('upstream_expiry_monitors as m')->leftJoin('host as h', 'h.id', '=', 'm.host_id')
+                ->leftJoin('products as p', 'p.id', '=', 'm.product_id')
+                ->leftJoin('clients as c', 'c.id', '=', 'm.uid')
+                ->leftJoin('zjmf_finance_api as s', 's.id', '=', 'm.supplier_id')
+                ->select('m.*', 'h.domain', 'h.dedicatedip', 'p.name as product_name', 'c.username', 's.name as supplier_name');
+            foreach (['status', 'direction', 'supplier_id'] as $field) {
+                if (isset($data[$field])) {
+                    $query->where('m.'.$field, $data[$field]);
+                }
+            }
+            if (($keyword = trim($data['keyword'] ?? '')) !== '') {
+                $query->where(function (Builder $search) use ($keyword): void {
+                    foreach (['h.domain', 'h.dedicatedip', 'h.assignedips', 'p.name', 'c.username'] as $column) {
+                        $search->orWhere($column, 'like', '%'.$keyword.'%');
+                    }
+                });
+            }
+            $order = $data['order'] ?? 'last_checked_at';
+            $query->orderBy('m.'.$order, strtolower($data['sort'] ?? 'desc'));
+            if ($order !== 'host_id') {
+                $query->orderByDesc('m.host_id');
+            }
+
+            return $this->paginated($query, $data);
+        });
+    }
+
+    public function run(ExpiryMonitor $monitor)
+    {
+        $result = $monitor->run(manual: true);
+
+        return $result['state'] === 'busy'
+            ? jsonrule(['status' => 409, 'msg' => '已有到期巡检正在运行', 'data' => $result])
+            : jsonrule(['status' => 200, 'data' => $result]);
+    }
+
+    public function logs(Request $request)
+    {
+        $validator = Validator::make($request->query(), $this->paginationRules(['id', 'created_at', 'host_count']) + [
+            'admin_id' => ['sometimes', 'required', 'integer', 'min:1'],
+            'channel' => ['sometimes', 'required', Rule::in(ExpiryMonitorSettings::CHANNELS)],
+            'status' => ['sometimes', 'required', Rule::in(['sent', 'failed', 'skipped'])],
+        ]);
+
+        return $this->validated($validator, function (array $data) {
+            $query = DB::table('upstream_expiry_alert_logs');
+            foreach (['admin_id', 'channel', 'status'] as $field) {
+                if (isset($data[$field])) {
+                    $query->where($field, $data[$field]);
+                }
+            }
+            $order = $data['order'] ?? 'id';
+            $query->orderBy($order, strtolower($data['sort'] ?? 'desc'));
+            if ($order !== 'id') {
+                $query->orderByDesc('id');
+            }
+
+            return $this->paginated($query, $data, static function ($row) {
+                $row->host_ids = json_decode($row->host_ids, true, flags: JSON_THROW_ON_ERROR);
+
+                return $row;
+            });
+        });
+    }
+
+    private function paginationRules(array $columns): array
+    {
+        return [
+            'page' => ['sometimes', 'required', 'integer', 'min:1'],
+            'limit' => ['sometimes', 'required', 'integer', 'between:1,100'],
+            'order' => ['sometimes', 'required', Rule::in($columns)],
+            'sort' => ['sometimes', 'required', Rule::in(['asc', 'desc', 'ASC', 'DESC'])],
+        ];
+    }
+
+    private function validated(\Illuminate\Contracts\Validation\Validator $validator, callable $action)
+    {
+        return $validator->fails()
+            ? jsonrule(['status' => 400, 'msg' => $validator->errors()->first()])
+            : $action($validator->validated());
+    }
+
+    private function paginated(Builder $query, array $data, ?callable $map = null)
+    {
+        $page = $query->paginate((int) ($data['limit'] ?? 20), ['*'], 'page', (int) ($data['page'] ?? 1));
+        if ($map !== null) {
+            $page->through($map);
+        }
+
+        return jsonrule(['status' => 200, 'data' => [
+            'list' => $page->items(), 'count' => $page->total(),
+            'page' => $page->currentPage(), 'limit' => $page->perPage(),
+        ]]);
+    }
+}

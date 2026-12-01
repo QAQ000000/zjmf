@@ -710,6 +710,12 @@ Route::post("upper/dcim_client/crack_pass", [App\Http\Controllers\Admin\UpperRea
 Route::post("upper/dcim_client/cancel_task", [App\Http\Controllers\Admin\UpperReachesController::class, 'dcimClientCancelReinstall']);
 Route::post("upper/dcim_client/resintall_status", [App\Http\Controllers\Admin\UpperReachesController::class, 'dcimClientReinstallStatus']);
 Route::post("upper/dcim_client/get_os", [App\Http\Controllers\Admin\UpperReachesController::class, 'dcimClientGetOs']);
+Route::get("upstream_expiry_monitor/config", [App\Http\Controllers\Admin\UpstreamExpiryMonitorController::class, 'config']);
+Route::post("upstream_expiry_monitor/config", [App\Http\Controllers\Admin\UpstreamExpiryMonitorController::class, 'saveConfig']);
+Route::get("upstream_expiry_monitor/list", [App\Http\Controllers\Admin\UpstreamExpiryMonitorController::class, 'listing']);
+Route::post("upstream_expiry_monitor/run", [App\Http\Controllers\Admin\UpstreamExpiryMonitorController::class, 'run']);
+Route::get("upstream_expiry_monitor/logs", [App\Http\Controllers\Admin\UpstreamExpiryMonitorController::class, 'logs']);
+
 Route::post("zjmf_finance_api", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'createApi']);
 Route::put("zjmf_finance_api", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'modifyApi']);
 Route::get("zjmf_finance_api/{id}", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'detail'])->whereNumber('id');
