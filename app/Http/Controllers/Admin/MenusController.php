@@ -399,30 +399,9 @@ class MenusController extends AdminBaseController
 	}
 	protected function getWebTplList()
 	{
-		$path = CMF_ROOT . "public/themes/web/" . configuration("themes_templates");
-		if (!is_dir($path)) {
-			return [];
-		}
-		$arr = [];
-		$handler = opendir($path);
-		while (($filename = readdir($handler)) !== false) {
-			if ($filename != "." && $filename != "..") {
-				if (is_dir($path . "/" . $filename)) {
-				} else {
-					$str = "";
-					$end = ".html";
-					$search = "/^{$str}.*?{$end}\$/";
-					if (!preg_match($search, $filename)) {
-					} else {
-						$key = explode(".", $filename);
-						$arr[$key[0]] = $filename;
-					}
-				}
-			}
-		}
-		closedir($handler);
-		return $arr;
+		return ThemeSelection::webTemplates(ThemeSelection::resolve("web", configuration("themes_templates")));
 	}
+
 	/**
 	 * @title 获取菜单项类型（会员中心菜单，头部菜单， 尾部菜单）
 	 * @description 接口说明:获取菜单项类型（会员中心菜单，头部菜单， 尾部菜单）

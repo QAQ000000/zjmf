@@ -1102,9 +1102,7 @@ class UpperReachesController extends AdminBaseController
 		$password = input("get.password");
 		$url = input("get.url", "");
 		$url = base64_decode($url);
-		$this->assign("url", $url);
-		$this->assign("password", $password);
-		return $this->fetch(resource_path("views/home/dcim/novnc.html"), [], ["autoinclude" => false]);
+		return view("home.dcim.novnc", ["url" => $url, "password" => $password])->render();
 	}
 	/**
 	 * @title DCIM客户端重装系统

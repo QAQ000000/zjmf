@@ -670,7 +670,7 @@ class DcimController extends CommonController
 		if ($type == "dcim") {
 			$data["restart_vnc"] = "<div id=\"restart_vnc\">强制刷新vnc</div>";
 		}
-		return $this->fetch(resource_path("views/home/dcim/novnc.html"), $data, ["autoinclude" => false]);
+		return view("home.dcim.novnc", $data)->render();
 	}
 	/**
 	 * @time 2020-05-19

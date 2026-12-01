@@ -19,13 +19,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
-        View::composer(['themes.clientarea.*', 'themes.cart.*', 'theme::*', 'cartTheme::*'], ThemeComposer::class);
+        View::composer(['themes.clientarea.*', 'themes.cart.*', 'theme::*', 'cartTheme::*', 'themes.web.*', 'webTheme::*'], ThemeComposer::class);
         View::composer(['themes.clientarea.*.includes.side', 'theme::includes.side'], ThemeComposer::class.'@navigation');
         View::composer(['themes.clientarea.*.supporttickets.supporttickets-one', 'theme::supporttickets.supporttickets-one'], ThemeComposer::class.'@ticketHelp');
         View::composer(['themes.cart.*.topbar-categories', 'cartTheme::topbar-categories'], ThemeComposer::class.'@cartNavigation');
         View::composer(['themes.cart.*.configureproduct', 'cartTheme::configureproduct'], ThemeComposer::class.'@cartConfiguration');
         $this->callAfterResolving('blade.compiler', static function (BladeCompiler $compiler): void {
             $compiler->directive('themeAsset', BladeRenderer::compileAsset(...));
+            $compiler->directive('tagdata', static fn (string $expression): string => '');
         });
     }
 }

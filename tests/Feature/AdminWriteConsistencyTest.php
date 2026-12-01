@@ -110,6 +110,7 @@ class AdminWriteConsistencyTest extends TestCase
         DB::table('configuration')->insert([
             ['setting' => 'clientarea_default_themes', 'value' => 'default'],
             ['setting' => 'order_page_style', 'value' => 'province'],
+            ['setting' => 'themes_templates', 'value' => 'zjmf'],
         ]);
         Schema::create('products', function (Blueprint $table): void {
             $table->id();
@@ -139,17 +140,24 @@ class AdminWriteConsistencyTest extends TestCase
         }
         $views = sys_get_temp_dir().'/zjmf-admin-blade-themes-'.bin2hex(random_bytes(8));
         $this->beforeApplicationDestroyed(fn () => \Illuminate\Support\Facades\File::deleteDirectory($views));
-        foreach (['clientarea', 'cart'] as $area) {
+        foreach (['clientarea', 'cart', 'web'] as $area) {
             \Illuminate\Support\Facades\File::ensureDirectoryExists($views.'/themes/'.$area.'/independent');
             \Illuminate\Support\Facades\File::put($views.'/themes/'.$area.'/independent/service_custom.blade.php', '<p>Independent</p>');
         }
         $this->app['view']->getFinder()->prependLocation($views);
         DB::table('configuration')->where('setting', 'clientarea_default_themes')->update(['value' => 'independent']);
         DB::table('configuration')->where('setting', 'order_page_style')->update(['value' => 'independent']);
+        DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'independent']);
         config(['product_type_tpl' => ['fixture' => 'service_custom']]);
         $this->getJson('/admin/config_general/general')->assertOk()
             ->assertJsonPath('data.config_value.clientarea_default_themes', 'independent')
-            ->assertJsonPath('data.clientarea_themes', ['QRuser', 'child-theme-example', 'independent']);
+            ->assertJsonPath('data.clientarea_themes', ['QRuser', 'child-theme-example', 'independent'])
+            ->assertJsonPath('data.themes_templates', ['clientareaonly', 'independent', 'zjmf']);
+        foreach (['product_first_groups', 'product_groups'] as $table) {
+            Schema::create($table, function (Blueprint $table): void { $table->id(); $table->string('name'); });
+        }
+        $this->getJson('/admin/menus/getCreateWebData')->assertOk()
+            ->assertJsonPath('data.all_tpl.service_custom', 'service_custom.html');
         $this->getJson('/admin/config_general/buy_product_page')->assertOk()
             ->assertJsonPath('data.order_page_style', 'independent')
             ->assertJsonPath('data.cart_themes', ['independent', 'qrccart']);

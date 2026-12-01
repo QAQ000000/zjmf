@@ -25,7 +25,7 @@ class ViewModel extends \think\Model
 		$directory = defined("VIEW_TEMPLATE_DIRECTORY") ? VIEW_TEMPLATE_DIRECTORY : "";
 		$themes_templates = ThemeSelection::current($directory);
 		$view_path = public_path("themes/" . $directory . "/" . $themes_templates . "/");
-		$yaml = in_array($directory, ["clientarea", "cart"], true)
+		$yaml = in_array($directory, ["clientarea", "cart", "web"], true)
 			? ThemeSelection::metadata($directory, $themes_templates) : view_tpl_yaml($view_path);
 		if (ThemeSelection::exists($directory, $yaml["config-parent-theme"] ?? null)) {
 			$themes_templates = $yaml["config-parent-theme"];
@@ -283,7 +283,7 @@ class ViewModel extends \think\Model
 			$where[] = ["content|title", "LIKE", "%" . $param["search"] . "%", "OR"];
 		}
 		$news_menu = \App\Support\ThinkDbBridge::name("news_menu as m")->field("m.*")->leftJoin("news", "m.id=news.relid")->where($where)->withAttr("news.content", function ($value) {
-			return mb_substr($value, 0, 50);
+			return mb_substr((string) ($value ?? ""), 0, 50);
 		})->order("push_time", $order)->page($page, $pagecount)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("news_menu as m")->leftJoin("news", "m.id=news.relid")->where($where)->count();
 		$url = $this->upload_url;
@@ -409,7 +409,7 @@ class ViewModel extends \think\Model
 	{
 		if (is_array($tagDataVal) && count($tagDataVal) > 0) {
 			$in = " AND gid IN (" . implode(",", $tagDataVal) . ")";
-			return $this->product($params, $in);
+			return $this->product($param, $in);
 		}
 	}
 	public function product($params, $tagDataVal)
@@ -612,7 +612,7 @@ class ViewModel extends \think\Model
 				unset($newfilterproducts[$key]);
 			}
 		}
-		$newfilterproducts = array_values($newfilterproducts);
+		$newfilterproducts = array_values($newfilterproducts ?? []);
 		$array = ["default_currency" => $currency, "products" => $newfilterproducts];
 		return $array;
 	}

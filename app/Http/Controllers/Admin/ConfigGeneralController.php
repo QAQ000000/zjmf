@@ -402,11 +402,7 @@ class ConfigGeneralController extends AdminBaseController
 		}
 		$config_value["clientarea_default_themes"] = ThemeSelection::resolve("clientarea", $config_value["clientarea_default_themes"]);
 		$returndata["config_value"] = $config_value;
-		$returndata["themes_templates"] = get_files(CMF_ROOT . "public/themes/web");
-		foreach ($returndata["themes_templates"] as $key => $value) {
-			if ($value = true) {
-			}
-		}
+		$returndata["themes_templates"] = ThemeSelection::installed("web");
 		$returndata["clientarea_themes"] = ThemeSelection::installed("clientarea");
 		$res = [];
 		return jsonrule(["status" => 200, "data" => $returndata]);

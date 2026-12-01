@@ -1344,21 +1344,10 @@ class DcimController extends AdminBaseController
 		$host_token = input("get.host_token");
 		$type = input("get.type");
 		$id = input("get.id", 0, "intval");
-		$this->assign("url", $url);
-		$this->assign("password", $password);
-		$this->assign("host_token", !empty($host_token) ? aesPasswordDecode($host_token) : "");
-		$this->assign("id", $id);
-		if (!empty($host_token)) {
-			$this->assign("paste_button", "<div id=\"pastePassword\">粘贴密码</div>");
-		} else {
-			$this->assign("paste_button", "");
-		}
-		if ($type == "dcim") {
-			$this->assign("restart_vnc", "<div id=\"restart_vnc\">强制刷新vnc</div>");
-		} else {
-			$this->assign("restart_vnc", "");
-		}
-		return $this->fetch(resource_path("views/home/dcim/novnc.html"), [], ["autoinclude" => false]);
+		return view("home.dcim.novnc", [
+			"url" => $url, "password" => $password,
+			"host_token" => !empty($host_token) ? aesPasswordDecode($host_token) : "",
+		])->render();
 	}
 	/**
 	 * @time 2020-05-26

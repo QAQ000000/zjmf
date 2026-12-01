@@ -67,3 +67,5 @@ config-parent-theme:"QRuser"
 - 真实站点 HTTP 检查：`/login`、`/cart` 均 200，各有一份 CSRF meta 与 `browser-csrf.js`；分别检查 33、32 个本地静态引用，缺失文件为 0。该检查不等同于本批重新执行浏览器视觉验收。
 - `storage/`、`bootstrap/cache/` 与 `.phpunit.result.cache` 均归 `www:www` 且可写，无非 www 属主的运行文件。
 - 日志：`/tmp/zjmf-multitheme-final-full.{log,xml}`、`/tmp/zjmf-multitheme-view-cache.log`、`/tmp/zjmf-multitheme-final-routes.json`，均不纳入 Git。
+
+后续状态：官网主题与 noVNC 已在第 2 批迁入原生 Blade；详见 [native-blade-web.md](native-blade-web.md)。上文 `web` 保留说明描述的是第 1 批交付边界。

@@ -20,10 +20,10 @@ final class ThemeSelection
     public static function resolve(string $area, mixed $preferred): string
     {
         $preferred = is_string($preferred) && self::valid($preferred) ? $preferred : 'default';
-        if (!in_array($area, ['clientarea', 'cart'], true) || self::exists($area, $preferred)) {
+        if (!in_array($area, ['clientarea', 'cart', 'web'], true) || self::exists($area, $preferred)) {
             return $preferred;
         }
-        foreach (['default', $area === 'clientarea' ? 'QRuser' : 'qrccart', ...self::installed($area)] as $fallback) {
+        foreach (['default', match ($area) { 'clientarea' => 'QRuser', 'cart' => 'qrccart', 'web' => 'clientareaonly' }, ...self::installed($area)] as $fallback) {
             if (self::exists($area, $fallback)) {
                 return $fallback;
             }
@@ -34,10 +34,7 @@ final class ThemeSelection
 
     public static function exists(string $area, mixed $theme): bool
     {
-        if ($area === 'web') {
-            return is_string($theme) && self::valid($theme) && is_dir(public_path("themes/web/{$theme}"));
-        }
-        if (!in_array($area, ['clientarea', 'cart'], true) || !is_string($theme) || !self::valid($theme)) {
+        if (!in_array($area, ['clientarea', 'cart', 'web'], true) || !is_string($theme) || !self::valid($theme)) {
             return false;
         }
 
@@ -48,7 +45,7 @@ final class ThemeSelection
     /** Finder paths are consulted too, so isolated fixtures and application view overrides work normally. */
     public static function viewDirectories(string $area, string $theme): array
     {
-        if (!in_array($area, ['clientarea', 'cart'], true) || !self::valid($theme)) {
+        if (!in_array($area, ['clientarea', 'cart', 'web'], true) || !self::valid($theme)) {
             return [];
         }
         $paths = [...app('view')->getFinder()->getPaths(), resource_path('views')];
@@ -60,7 +57,7 @@ final class ThemeSelection
 
     public static function installed(string $area): array
     {
-        if (!in_array($area, ['clientarea', 'cart'], true)) {
+        if (!in_array($area, ['clientarea', 'cart', 'web'], true)) {
             return [];
         }
         $names = [];
@@ -80,7 +77,7 @@ final class ThemeSelection
 
     public static function metadata(string $area, string $theme): array
     {
-        if (!in_array($area, ['clientarea', 'cart'], true) || !self::valid($theme)) {
+        if (!in_array($area, ['clientarea', 'cart', 'web'], true) || !self::valid($theme)) {
             return [];
         }
         $file = public_path("themes/{$area}/{$theme}/theme.config");
@@ -150,6 +147,27 @@ final class ThemeSelection
         }
 
         return null;
+    }
+
+    /** Historical menu labels remain name.html; only native page views are scanned. */
+    public static function webTemplates(string $theme): array
+    {
+        $templates = [];
+        foreach (self::themes('web', $theme) as $candidate) {
+            foreach (self::viewDirectories('web', $candidate) as $directory) {
+                $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS));
+                foreach ($files as $file) {
+                    $relative = substr($file->getPathname(), strlen($directory) + 1);
+                    if (!$file->isFile() || !str_ends_with($relative, '.blade.php') || preg_match('~^(common|layouts|includes|components)/~', $relative)) {
+                        continue;
+                    }
+                    $name = substr($relative, 0, -10);
+                    $templates[$name] ??= $name.'.html';
+                }
+            }
+        }
+        ksort($templates);
+        return $templates;
     }
 
     /** Keep the admin menu's historical name => name.tpl JSON contract, without reading TPL files. */

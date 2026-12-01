@@ -54,3 +54,5 @@ QRuser 与 qrccart 随后的原生 Blade 重构已解除对 TPL 源文件和机�
 当前客户中心与购物车以 `resources/views/themes/{clientarea,cart}/{theme}/` 为视图来源。
 公共主题目录仅提供资产、`theme.config` 和语言包，不再根据 TPL 文件识别主题。
 多主题继承、命名空间、资产回落与验收记录见 [多主题迁移说明](theme/native-blade-multitheme.md)。
+
+官网 `zjmf` / `clientareaonly` 与 noVNC 的原生 Blade 路径、数据声明及继承机制见 [第 2 批迁移说明](theme/native-blade-web.md)。

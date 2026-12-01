@@ -37,6 +37,32 @@ final class ThemeOutput
         );
     }
 
+    public static function html(mixed $value): string
+    {
+        static $purifier;
+        if ($purifier === null) {
+            $config = \HTMLPurifier_Config::createDefault();
+            $config->set('Cache.DefinitionImpl', null);
+            $config->set('HTML.Allowed', 'p,br,div,span,b,strong,i,em,u,s,blockquote,code,pre,ol,ul,li,dl,dt,dd,h1,h2,h3,h4,h5,h6,hr,a[href|title],img[src|alt|width|height],table,thead,tbody,tfoot,tr,th[colspan|rowspan],td[colspan|rowspan]');
+            $config->set('URI.AllowedSchemes', ['http' => true, 'https' => true, 'mailto' => true]);
+            $purifier = new \HTMLPurifier($config);
+        }
+        return $purifier->purify(self::textValue($value));
+    }
+
+    /** Menu services historically return target/rel as an attribute string. */
+    public static function linkAttributes(mixed $value): string
+    {
+        $attributes = '';
+        if (preg_match('/\btarget\s*=\s*[\'\"](_blank|_self|_parent|_top)[\'\"]/i', self::textValue($value), $target)) {
+            $attributes = 'target="'.strtolower($target[1]).'"';
+            if (strtolower($target[1]) === '_blank') {
+                $attributes .= ' rel="noopener noreferrer"';
+            }
+        }
+        return $attributes;
+    }
+
     public static function url(mixed $value, bool $image = false): string
     {
         $url = trim(self::textValue($value));

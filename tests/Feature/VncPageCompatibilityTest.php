@@ -74,7 +74,7 @@ class VncPageCompatibilityTest extends TestCase
 
         $this->assertStringContainsString('id="screen"', $html);
         $this->assertStringContainsString('Send CtrlAltDel', $html);
-        $this->assertStringContainsString('/vendor/noVNC/core/rfb.js', $html);
+        $this->assertStringContainsString('vendor/noVNC/core/rfb.js', str_replace('\\/', '/', $html));
         $this->assertDoesNotMatchRegularExpression('/\{\$[A-Za-z_]/', $html);
         $this->assertStringNotContainsString('auth-full-bg', $html);
         $this->assertSame(['url' => $url, 'password' => $password], $this->consoleArguments($html));
@@ -246,13 +246,14 @@ class VncPageCompatibilityTest extends TestCase
         $html = $this->page('/dcim/novnc', false, 'wss://console.example.invalid/websockify', 'Synthetic-password');
         preg_match_all('~\b(?:src|href)=["\']([^"\']+)["\']~', $html, $htmlAssets);
         preg_match_all('~\bimport\s+(?:[^;"\']+?\s+from\s+)?["\']([^"\']+)["\']~', $html, $moduleAssets);
-        $assets = array_merge($htmlAssets[1], $moduleAssets[1]);
+        $decodeJs = static fn (string $literal): string => json_decode('"'.$literal.'"', true, flags: JSON_THROW_ON_ERROR);
+        $assets = array_merge($htmlAssets[1], array_map($decodeJs, $moduleAssets[1]));
         $this->assertNotEmpty($assets);
 
         // The old-browser fallback constructs its URL from a directory literal.
         $this->assertSame(1, preg_match('~loader\.src\s*=\s*["\']([^"\']+)["\']~', $html, $loader));
-        $assets[] = $loader[1].'browser-es-module-loader.js';
-        $assets[] = $loader[1].'babel-worker.js';
+        $assets[] = $decodeJs($loader[1]).'browser-es-module-loader.js';
+        $assets[] = $decodeJs($loader[1]).'babel-worker.js';
         $visited = [];
         foreach (array_unique($assets) as $asset) {
             $path = parse_url($asset, PHP_URL_PATH);
@@ -267,7 +268,7 @@ class VncPageCompatibilityTest extends TestCase
         }
     }
 
-    public function test_absolute_console_template_renders_under_the_sites_open_basedir_boundary(): void
+    public function test_native_console_template_renders_under_the_sites_open_basedir_boundary(): void
     {
         $script = <<<'PHP'
         require 'vendor/autoload.php';
@@ -279,10 +280,10 @@ class VncPageCompatibilityTest extends TestCase
             }
             return false;
         });
-        echo json_encode((new think\View())->fetch(resource_path('views/home/dcim/novnc.html'), [
+        echo json_encode(view('home.dcim.novnc', [
             'url' => 'wss://console.example.invalid/websockify',
             'password' => 'Synthetic-password', 'msg' => '',
-        ], ['autoinclude' => false]), JSON_THROW_ON_ERROR);
+        ])->render(), JSON_THROW_ON_ERROR);
         PHP;
         $process = new Process([
             PHP_BINARY, '-d', 'open_basedir='.base_path().PATH_SEPARATOR.'/tmp', '-r', $script,

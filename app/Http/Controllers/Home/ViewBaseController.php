@@ -108,98 +108,10 @@ class ViewBaseController extends CommonController
 	}
 	protected function viewOutData($view_tpl_file, $paramsData = [])
 	{
-		if (!session_id()) {
-			session_start();
-		}
-		$_SESSION["view_tpl_tagdata"] = "";
-		$_SESSION["view_tpl_debug"] = "";
-		$_SESSION["view_tpl_debug_include"] = "";
-		$view_html = (!empty($view_tpl_file) && is_file($view_tpl_file)) ? file_get_contents($view_tpl_file) : "";
-		$view_html_arr = [];
-		preg_match_all("/{\\s*include.*?file\\s*?=\\s*?[\"\\'](.*?)[\"\\'].*?\\/}/is", $view_html, $view_common);
-		foreach ($view_common[1] as $v) {
-			if (!empty($v)) {
-				$common_tpl_path = view_tpl_file($v);
-				$common_view_html = ($common_tpl_path && is_file($common_tpl_path)) ? file_get_contents($common_tpl_path) : "";
-				$tagdata = view_tpl_common($common_view_html, $v);
-				if (!empty($tagdata)) {
-					$view_html_arr[] = $tagdata;
-				}
-			}
-		}
-		$view_html_arr[] = view_tpl_common($view_html);
-		$tagArray = [];
-		$tagDataArray = [];
-		foreach ($view_html_arr as $tag) {
-			$tagArr = explode(",", str_replace(" ", "", $tag));
-			$tagArray = array_merge($tagArray, $tagArr);
-		}
-		$tagArray = array_filter($tagArray);
-		$tagArray = array_unique($tagArray);
-		$paramsID = [];
-		foreach ($tagArray as $v) {
-			if (stripos($v, "firstGroups") !== false) {
-				$result = $this->paramsReplace($v, "firstGroups");
-				$v = "firstGroups";
-			} elseif (stripos($v, "secondGroups") !== false) {
-				$result = $this->paramsReplace($v, "secondGroups");
-				$v = "secondGroups";
-			} elseif (stripos($v, "product[") !== false) {
-				$result = $this->paramsReplace($v, "product");
-				$v = "product";
-			} elseif (stripos($v, "productGroups[") !== false) {
-				$result = $this->paramsReplace($v, "productGroups");
-				$v = "productGroups";
-			} elseif (stripos($v, "newsList[") !== false) {
-				$result = $this->paramsReplace($v, "newsList");
-				$v = "newsList";
-			} elseif (stripos($v, "helpList[") !== false) {
-				$result = $this->paramsReplace($v, "helpList");
-				$v = "helpList";
-			}
-			if ($paramsData[trim($v)]) {
-				if ($v == "firstGroups" || $v == "secondGroups" || $v == "product" || $v == "productGroups") {
-					foreach ($result as $rk => $re) {
-						$pid = $re;
-					}
-					$paramsID = array_merge($paramsID, $pid);
-					$paramsID = array_filter($paramsID);
-					$paramsID = array_unique($paramsID);
-					$tagDataArray[trim($v)] = $paramsID;
-				} else {
-					if ($v == "newsList" || $v == "helpList") {
-						$arr = [];
-						foreach ($result as $list_key => $list_val) {
-							foreach ($list_val as $kkey => $vval) {
-								if ($list_key == "num" || $list_key == "order") {
-									$arr[$list_key] = $vval;
-								} else {
-									$arr[$list_key][$kkey] = $vval;
-								}
-							}
-						}
-						$tagDataArray[trim($v)] = $arr;
-					} else {
-						$tagDataArray[trim($v)] = $paramsData[trim($v)];
-					}
-				}
-			}
-		}
-		return $tagDataArray;
-	}
-	protected function paramsReplace($params, $replace)
-	{
-		$product = str_replace($replace, "", $params);
-		$product = str_replace("[", "", $product);
-		$product = str_replace("]", "", $product);
-		$product = explode("|", $product);
-		$product = array_filter($product);
-		$product = array_unique($product);
-		foreach ($product as $k => $p) {
-			list($name, $id) = explode(":", $p);
-			$arr[$name][$k] = $id;
-		}
-		return $arr;
+		$area = defined("VIEW_TEMPLATE_DIRECTORY") ? VIEW_TEMPLATE_DIRECTORY : "web";
+		return app(\App\Services\Theme\BladeTagData::class)->declarations(
+			$view_tpl_file, $area, ThemeSelection::current($area), $paramsData,
+		);
 	}
 	protected function ajaxPages($showdata = [], $listRow = 10, $curpage = 1, $total = 0)
 	{
@@ -215,8 +127,7 @@ class ViewBaseController extends CommonController
 	public function view($tplName, $data = [], $config = [])
 	{
 		$view_tpl_file = (defined("VIEW_TEMPLATE_DIRECTORY")
-			? ThemeSelection::bladePath(VIEW_TEMPLATE_DIRECTORY, ThemeSelection::templateTheme(VIEW_TEMPLATE_DIRECTORY, ThemeSelection::current(VIEW_TEMPLATE_DIRECTORY), $tplName) ?? "", $tplName) : null)
-			?? view_tpl_file($tplName);
+			? ThemeSelection::bladePath(VIEW_TEMPLATE_DIRECTORY, ThemeSelection::templateTheme(VIEW_TEMPLATE_DIRECTORY, ThemeSelection::current(VIEW_TEMPLATE_DIRECTORY), $tplName) ?? "", $tplName) : null);
 		$tagDataArray = $this->viewOutData($view_tpl_file);
 		$setting["Setting"] = $this->ViewModel->setting();
 		$User = controller("User");
@@ -292,21 +203,24 @@ class ViewBaseController extends CommonController
 			}
 		}
 		if ($view_header_and_footer == "web") {
-			$webtplname = configuration("themes_templates");
-			if (empty($webtplname)) {
-				$webtplname = "clientareaonly";
-			}
+			$webtplname = ThemeSelection::resolve("web", configuration("themes_templates"));
 			$data["userInfo"] = $this->ViewModel->userinfo();
 			$data["setting"] = $setting["Setting"];
 			$data["setting"]["web_view"] = $this->ViewModel->domain . "/themes/web/" . $webtplname;
-			$custom_lang = get_custom_lang("web", $webtplname, "all");
-			if (!empty($custom_lang)) {
-				$custom_language = customload_lang($custom_lang);
-				if (file_exists(CMF_ROOT . "public/themes/web/" . $webtplname . "/language/" . $custom_language . ".php")) {
-					include CMF_ROOT . "public/themes/web/" . $webtplname . "/language/" . $custom_language . ".php";
-					$data["Lang"] = array_merge($_LANG, $data["Lang"]);
+			$webLanguage = [];
+			foreach (array_reverse(ThemeSelection::themes("web", $webtplname)) as $candidate) {
+				$custom_lang = get_custom_lang("web", $candidate, "all");
+				if (!empty($custom_lang)) {
+					$custom_language = customload_lang($custom_lang);
+					$file = public_path("themes/web/{$candidate}/language/{$custom_language}.php");
+					if (is_file($file)) {
+						$_LANG = [];
+						include $file;
+						$webLanguage = array_replace($webLanguage, $_LANG);
+					}
 				}
 			}
+			$data["Lang"] = array_merge($webLanguage, $data["Lang"]);
 			$setting["Setting"]["current_header"] = "web";
 		} else {
 			if (!empty($view_header_and_footer)) {

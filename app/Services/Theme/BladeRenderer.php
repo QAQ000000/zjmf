@@ -22,6 +22,15 @@ final class BladeRenderer
         return $this->tryRender('cart', $tplName, $data, $config);
     }
 
+    public function tryRenderWeb(string $template, array $data, ?string $theme = null): ?string
+    {
+        $theme = ThemeSelection::resolve('web', $theme ?? configuration('themes_templates'));
+        if (ThemeSelection::templateTheme('web', $theme, $template) === null) {
+            return null;
+        }
+        return $this->renderBlade('themes.web.'.$theme.'.'.str_replace('/', '.', $template), $data, $theme);
+    }
+
     private function tryRender(string $area, string $template, array $data, array $config): ?string
     {
         $template = ltrim($template, '/');
@@ -35,13 +44,14 @@ final class BladeRenderer
 
     public function renderBlade(string $viewName, array $data, ?string $theme = null, array $config = []): string
     {
-        if (!preg_match('/\Athemes\.(clientarea|cart)\.([A-Za-z0-9_-]+)\.(.+)\z/', $viewName, $match)) {
-            throw new \InvalidArgumentException('Expected a themes.clientarea or themes.cart Blade view.');
+        if (!preg_match('/\Athemes\.(clientarea|cart|web)\.([A-Za-z0-9_-]+)\.(.+)\z/', $viewName, $match)) {
+            throw new \InvalidArgumentException('Expected a native theme Blade view.');
         }
         [, $area, $selectedTheme, $template] = $match;
         $theme ??= $selectedTheme;
         $isCart = $area === 'cart';
-        $clientTheme = $isCart
+        $isWeb = $area === 'web';
+        $clientTheme = ($isCart || $isWeb)
             ? ThemeSelection::resolve('clientarea', configuration('clientarea_default_themes')) : $theme;
         $finder = app('view')->getFinder();
         $hints = $finder->getHints();
@@ -52,6 +62,7 @@ final class BladeRenderer
         // Namespace lookup is child-first. Flush resolved paths before AND after each render.
         $finder->replaceNamespace('theme', $paths('clientarea', $clientTheme));
         $finder->replaceNamespace('cartTheme', $isCart ? $paths('cart', $theme) : []);
+        $finder->replaceNamespace('webTheme', $isWeb ? $paths('web', $theme) : []);
         $finder->flush();
         $request = request();
         $data['themeAssetRoot'] = '/themes/'.$area.'/'.$theme;
@@ -61,13 +72,20 @@ final class BladeRenderer
         $data['themeQuery'] = $request->query();
         $data['themePost'] = $request->post();
         $data['themeInput'] = array_merge($request->route()?->parameters() ?? [], $request->all());
-        $data['themeLayout'] = $withLayout
+        $data['themeLayout'] = $withLayout && !$isWeb
             ? ($isCart ? 'cartTheme::layouts.app' : (in_array($template, ['login', 'register', 'pwreset', 'bind', 'loginaccesstoken'], true) ? 'theme::layouts.auth' : 'theme::layouts.app'))
             : null;
         try {
-            return view(($isCart ? 'cartTheme::' : 'theme::').$template, $data)->render();
+            $html = view(($isWeb ? 'webTheme::' : ($isCart ? 'cartTheme::' : 'theme::')).$template, $data)->render();
+            // Independent web themes receive the same CSRF bootstrap as the shipped header.
+            if ($isWeb && $request->hasSession() && !str_contains($html, 'name="csrf-token"')
+                && preg_match('/<head(?:\s[^>]*)?>/i', $html, $head, PREG_OFFSET_CAPTURE)) {
+                $csrf = view('themes.shared.csrf')->render();
+                $html = substr_replace($html, $csrf, $head[0][1] + strlen($head[0][0]), 0);
+            }
+            return $html;
         } finally {
-            foreach (['theme', 'cartTheme'] as $namespace) {
+            foreach (['theme', 'cartTheme', 'webTheme'] as $namespace) {
                 $finder->replaceNamespace($namespace, $hints[$namespace] ?? []);
             }
             $finder->flush();
@@ -88,7 +106,7 @@ final class BladeRenderer
             return $bundled;
         }
         $root = $sourceTheme === null ? trim($root, '/') : 'themes/'.$sourceArea.'/'.$sourceTheme;
-        if (preg_match('~\Athemes/(clientarea|cart)/([A-Za-z0-9_-]+)\z~', $root, $match)
+        if (preg_match('~\Athemes/(clientarea|cart|web)/([A-Za-z0-9_-]+)\z~', $root, $match)
             && !preg_match('~(?:^|/)\.\.(?:/|$)~', $path)) {
             // URL suffixes are retained, but never used in filesystem existence checks.
             $file = preg_split('/[?#]/', ltrim($path, '/'), 2)[0];

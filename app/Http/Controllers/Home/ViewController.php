@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Theme\ThemeSelection;
+use App\Services\Theme\BladeRenderer;
+
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "web");
 defined("VIEW_TEMPLATE_WEBSITE") || define("VIEW_TEMPLATE_WEBSITE", true);
 defined("VIEW_TEMPLATE_RETURN_ARRAY") || define("VIEW_TEMPLATE_RETURN_ARRAY", true);
@@ -14,6 +17,19 @@ class ViewController extends ViewBaseController
 	{
 		$request = $request ?? $this->request ?? new \think\Request();
 		$param = $request->param();
+		// Legacy links carry .html on the final path segment; native view names do not.
+		foreach (["html", "html2", "html3"] as $segment) {
+			$value = $request->{$segment};
+			if (is_string($value) && str_ends_with($value, ".html")) {
+				$request->{$segment} = substr($value, 0, -5);
+				$param[$segment] = substr($value, 0, -5);
+			}
+		}
+		$theme = ThemeSelection::resolve("web", configuration("themes_templates"));
+		$locate = static function ($name) use ($theme) {
+			$owner = ThemeSelection::templateTheme("web", $theme, $name);
+			return $owner ? ThemeSelection::bladePath("web", $owner, $name) : null;
+		};
 		if ($request->html == "userlogout") {
 			$this->userlogout();
 		}
@@ -22,14 +38,14 @@ class ViewController extends ViewBaseController
 		} else {
 			if (!empty($request->html3)) {
 				$fileHtml3 = $request->html . "/" . $request->html2 . "/" . $request->html3;
-				$view_tpl_file = view_tpl_file($fileHtml3);
+				$view_tpl_file = $locate($fileHtml3);
 				if (!empty($view_tpl_file)) {
 					$request->html = $fileHtml3;
 				}
 			} else {
 				if (!empty($request->html2)) {
 					$fileHtml2 = $request->html . "/" . $request->html2;
-					$view_tpl_file = view_tpl_file($fileHtml2);
+					$view_tpl_file = $locate($fileHtml2);
 					if (!empty($view_tpl_file)) {
 						$request->html = $fileHtml2;
 					}
@@ -37,15 +53,14 @@ class ViewController extends ViewBaseController
 			}
 		}
 		if (empty($view_tpl_file)) {
-			$view_tpl_file = view_tpl_file($request->html);
+			$view_tpl_file = $locate($request->html);
 			if (empty($view_tpl_file)) {
-				header("location:{$this->ViewModel->domain}/clientarea");
-				exit;
+				return redirect($this->ViewModel->domain . "/clientarea");
 			}
 			if ($request->html2 && !is_numeric($request->html2) || $request->html3 && !is_numeric($request->html3)) {
 				return $this->webview("404", ["setting" => $this->ViewModel->setting()]);
 			}
-			if ($param["page"] && !is_numeric($param["page"])) {
+			if (($param["page"] ?? null) && !is_numeric($param["page"])) {
 				return $this->webview("404", ["setting" => $this->ViewModel->setting()]);
 			}
 		}
@@ -65,7 +80,7 @@ class ViewController extends ViewBaseController
 				}
 			} else {
 				if (isset($paramsData404[$tagDataKey])) {
-					if ($return[$tagDataKey]["total_page"] && $param["page"] > $return[$tagDataKey]["total_page"]) {
+					if (($return[$tagDataKey]["total_page"] ?? 0) && ($param["page"] ?? 1) > $return[$tagDataKey]["total_page"]) {
 						$r404++;
 					}
 					if (empty($return[$tagDataKey]["page"])) {
@@ -77,7 +92,7 @@ class ViewController extends ViewBaseController
 		if ($r404 > 0) {
 			return $this->webview("404", ["setting" => $this->ViewModel->setting()]);
 		}
-		if ($return["userInfo"]) {
+		if (!empty($return["userInfo"])) {
 			$return["username"] = $return["userInfo"]["username"];
 			$return["email"] = $return["userInfo"]["email"];
 			$return["phonenumber"] = $return["userInfo"]["phonenumber"];
@@ -91,19 +106,19 @@ class ViewController extends ViewBaseController
 	}
 	public function webview($tplName, $data)
 	{
-		$view = new \think\View();
-		$view->init("Think");
+		$theme_name = ThemeSelection::resolve("web", configuration("themes_templates"));
 		$_LANG = [];
 		$custom_language = "";
-		$theme_name = configuration(VIEW_TEMPLATE_SETTING_NAME);
-		if (!$theme_name) {
-			$theme_name = VIEW_TEMPLATE_DEFAULT;
-		}
-		$custom_lang = get_custom_lang("web", $theme_name, "all");
-		if (!empty($custom_lang)) {
-			$custom_language = customload_lang($custom_lang);
-			if (file_exists(CMF_ROOT . "public/themes/web/" . $theme_name . "/language/" . $custom_language . ".php")) {
-				include CMF_ROOT . "public/themes/web/" . $theme_name . "/language/" . $custom_language . ".php";
+		foreach (array_reverse(ThemeSelection::themes("web", $theme_name)) as $candidate) {
+			$custom_lang = get_custom_lang("web", $candidate, "all");
+			if (!empty($custom_lang)) {
+				$custom_language = customload_lang($custom_lang);
+				$file = public_path("themes/web/{$candidate}/language/{$custom_language}.php");
+				if (is_file($file)) {
+					$parentLanguage = $_LANG;
+					include $file;
+					$_LANG = array_replace($parentLanguage, $_LANG);
+				}
 			}
 		}
 		$menu_model = new \app\common\logic\Menu();
@@ -114,9 +129,9 @@ class ViewController extends ViewBaseController
 		$data["CustomDepot"] = $this->ViewModel->getDepot();
 		$_SESSION["view_tpl_data"] = $data;
 		if (!configuration("is_themes")) {
-			header("location:{$this->ViewModel->domain}/clientarea");
-			exit;
+			return redirect($this->ViewModel->domain . "/clientarea");
 		}
-		return $view->fetch($tplName, $data);
+		return app(BladeRenderer::class)->tryRenderWeb($tplName, $data, $theme_name)
+			?? redirect($this->ViewModel->domain . "/clientarea");
 	}
 }
