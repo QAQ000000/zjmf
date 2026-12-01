@@ -39,16 +39,16 @@ final class ThemeAssetAvailabilityTest extends TestCase
         $this->assertFileIsReadable(public_path('static/images/logo.png'));
         $this->assertStringContainsString(
             'src="{$Setting.system_url}/static/images/logo.png"',
-            file_get_contents(public_path('themes/clientarea/QRuser/viewbilling.tpl')),
+            file_get_contents(base_path('tests/Fixtures/legacy-themes/clientarea/QRuser/viewbilling.tpl')),
         );
 
         $renderer = app(BladeRenderer::class);
         $data = ['Setting' => ['system_url' => 'https://billing.example.test', 'logo_url_bill' => '']];
-        $html = $renderer->renderBlade('clientarea.viewbilling', $data, config: ['autoinclude' => false]);
+        $html = $renderer->renderBlade('themes.clientarea.QRuser.viewbilling', $data, config: ['autoinclude' => false]);
         $this->assertStringContainsString('class="head-img" src="https://billing.example.test/static/images/logo.png"', $html);
 
         $data['Setting']['logo_url_bill'] = '/upload/company-logo.png';
-        $html = $renderer->renderBlade('clientarea.viewbilling', $data, config: ['autoinclude' => false]);
+        $html = $renderer->renderBlade('themes.clientarea.QRuser.viewbilling', $data, config: ['autoinclude' => false]);
         $this->assertStringContainsString('class="head-img" src="/upload/company-logo.png"', $html);
         $this->assertStringNotContainsString('/static/images/logo.png', $html);
     }

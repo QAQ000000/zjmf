@@ -92,13 +92,13 @@ final class TplToBladeConverter extends \think\View
 
         // This tool is offline-only. Installed Blade views are maintained by hand.
         $blade = $this->nativeExpressions($blade);
-        $blade = preg_replace('~<head>~i', "<head>@include('clientarea.includes.csrf')", $blade, 1);
+        $blade = preg_replace('~<head>~i', "<head>@include('theme::includes.csrf')", $blade, 1);
         if ($usesLegacyDb) {
             $blade = '<?php use App\\Support\\ThinkDbBridge as Db; ?>'.$blade;
         }
         $relative = substr($file, strlen($root) + 1);
         if (($layout('header') !== '' || $this->cart) && !str_contains($relative, '/')) {
-            $blade = "@extends(\$themeLayout ?? 'clientarea.layouts.fragment')\n@section('content')\n".$blade."\n@endsection";
+            $blade = "@extends(\$themeLayout ?? 'theme::layouts.fragment')\n@section('content')\n".$blade."\n@endsection";
         }
         $prefix = '';
         if ($this->cart) {
@@ -211,7 +211,7 @@ final class TplToBladeConverter extends \think\View
 
     private function viewName(string $path): string
     {
-        $namespace = $this->cart ? 'cart.qrccart.' : 'clientarea.';
+        $namespace = $this->cart ? 'cartTheme::' : 'theme::';
 
         return $namespace.str_replace('/', '.', $path);
     }

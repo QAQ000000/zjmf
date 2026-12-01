@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Theme\ThemeSelection;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostListRelations;
 use App\Services\Logic\ConfigOptions;
@@ -42,7 +43,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 		if (!getEdition()) {
 			$nav_info["orderFuc"] = 0;
 		}
-		if (!file_exists(CMF_ROOT . "public/themes/clientarea/" . configuration("clientarea_default_themes") . "/" . ($nav_info["templatePage"] ?? "") . ".tpl")) {
+		if (ThemeSelection::clientareaTemplateTheme(ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes")), $nav_info["templatePage"] ?? "") === null) {
 			$nav_info["templatePage"] = "service";
 		}
 		$request->navRelid = explode(",", $nav_info["relid"] ?? "");

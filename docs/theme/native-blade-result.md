@@ -1,5 +1,7 @@
 # QRuser / qrccart 原生 Blade 交付说明
 
+> 本文记录 `5fb041a` 的首次原生化交付。后续多主题第 1 批已将视图移至 `resources/views/themes/`，并清理 public 下的主题 TPL；当前安装与继承约定见 [多主题说明](native-blade-multitheme.md)。
+
 ## 模板维护入口
 
 `resources/views/clientarea/` 与 `resources/views/cart/qrccart/` 为这两个主题的模板真相源。

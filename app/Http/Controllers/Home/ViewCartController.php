@@ -706,7 +706,7 @@ class ViewCartController extends ViewBaseController
 	public function cartGroupTpl($order_frm_tpl = "", $tpl_type = "")
 	{
 		$param = \request()->param();
-		$theme = $param["carttheme"];
+		$theme = $param["carttheme"] ?? "";
 		if (ThemeSelection::exists("cart", $theme)) {
 			think_cookie("cart_theme", $theme);
 			defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", $theme);
@@ -732,21 +732,9 @@ class ViewCartController extends ViewBaseController
 			$tplName = $default;
 		}
 		$tplName = ThemeSelection::resolve("cart", $tplName);
-		$view_path = public_path("themes/cart/" . $tplName . "/");
-		$yaml = view_tpl_yaml($view_path);
-		$parent = $yaml["config-parent-theme"] ?? null;
-		if (ThemeSelection::exists("cart", $parent)) {
-			$view_path_parent = public_path("themes/cart/" . $parent . "/");
-			$action = $param["action"] . ".tpl";
-			if (!file_exists($view_path . $action) && file_exists($view_path_parent . $action)) {
-				$tplName = trim($parent);
-			}
-		}
-		if ($param["action"] == "ordersummary" && empty($order_frm_tpl) && empty($tpl_type)) {
-			$view_path = public_path("themes/cart/" . $tplName . "/configureproduct.tpl");
-			if (ThemeSelection::bladePath('cart', $tplName, 'configureproduct') === null && !file_exists($view_path)) {
-				$tplName = ThemeSelection::resolve("cart", "default");
-			}
+		if (($param["action"] ?? "") === "ordersummary" && empty($order_frm_tpl) && empty($tpl_type)
+			&& ThemeSelection::templateTheme('cart', $tplName, 'configureproduct') === null) {
+			$tplName = ThemeSelection::resolve("cart", "default");
 		}
 		defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", $tplName);
 	}

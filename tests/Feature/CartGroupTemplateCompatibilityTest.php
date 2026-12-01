@@ -16,9 +16,12 @@ use Tests\TestCase;
 #[PreserveGlobalState(false)]
 class CartGroupTemplateCompatibilityTest extends TestCase
 {
+    use \Tests\Support\ProductEditDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->createProductEditTables(['configuration']);
         $this->assertSame('sqlite', config('database.default'));
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
         $this->assertSame('array', config('cache.default'));
@@ -55,8 +58,8 @@ class CartGroupTemplateCompatibilityTest extends TestCase
     private function renderPage(BladeRenderer $view, bool $blade, string $name, array $vars): string
     {
         return $blade
-            ? $view->renderBlade('cart.qrccart.'.$name, $vars, config: ['autoinclude' => false])
-            : \Tests\Support\LegacyTheme::render(public_path('themes/cart/qrccart/'.$name.'.tpl'), $vars, ['autoinclude' => false]);
+            ? $view->renderBlade('themes.cart.qrccart.'.$name, $vars, config: ['autoinclude' => false])
+            : \Tests\Support\LegacyTheme::render(base_path('tests/Fixtures/legacy-themes/cart/qrccart/'.$name.'.tpl'), $vars, ['autoinclude' => false]);
     }
 
     public function test_qualified_theme_includes_render_inside_the_sites_open_basedir_boundary(): void
@@ -73,7 +76,7 @@ class CartGroupTemplateCompatibilityTest extends TestCase
         });
         $vars = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
         $app->instance('request', Illuminate\Http\Request::create('/cart', 'GET', $vars['Get']));
-        echo json_encode((new think\View())->fetch(public_path('themes/cart/qrccart/product.tpl'),
+        echo json_encode(\Tests\Support\LegacyTheme::render(base_path('tests/Fixtures/legacy-themes/cart/qrccart/product.tpl'),
             $vars, ['autoinclude' => false]), JSON_THROW_ON_ERROR);
         PHP;
         $process = new Process([

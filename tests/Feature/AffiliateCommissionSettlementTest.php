@@ -178,8 +178,8 @@ class AffiliateCommissionSettlementTest extends TestCase
         ];
         $renderer = app(BladeRenderer::class);
         foreach ([
-            $renderer->renderBlade('clientarea.affiliates.affbuyrecord', $data),
-            \Tests\Support\LegacyTheme::render(public_path('themes/clientarea/QRuser/affiliates/affbuyrecord.tpl'), $data),
+            $renderer->renderBlade('themes.clientarea.QRuser.affiliates.affbuyrecord', $data),
+            \Tests\Support\LegacyTheme::render(base_path('tests/Fixtures/legacy-themes/clientarea/QRuser/affiliates/affbuyrecord.tpl'), $data),
         ] as $html) {
             $this->assertStringNotContainsString('1970-01-01', $html);
             $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 86400), $html);

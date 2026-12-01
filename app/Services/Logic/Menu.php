@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Theme\ThemeSelection;
 use App\Support\ClientRequestRecord;
 use App\Support\SiteDataCache;
 use Illuminate\Database\Query\Builder;
@@ -808,7 +809,7 @@ class Menu
 		$ids = is_array($pIds) ? $pIds : explode(",", $pIds);
 		$type = DB::table("products")->where("id", $ids[0])->value("type");
 		$tpl_name = config("product_type_tpl")[$type] ?? "";
-		if (file_exists(CMF_ROOT . "public/themes/clientarea/" . configuration("clientarea_default_themes") . "/" . $tpl_name . ".tpl")) {
+		if (ThemeSelection::clientareaTemplateTheme(ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes")), $tpl_name) !== null) {
 			return $tpl_name;
 		}
 		return self::SERVICE_NAME;

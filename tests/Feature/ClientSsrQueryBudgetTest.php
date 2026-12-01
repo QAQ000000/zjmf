@@ -156,7 +156,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
         File::ensureDirectoryExists($compiled);
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($compiled));
         config(['view.compiled' => $compiled]);
-        $bladePath = app('blade.compiler')->getCompiledPath(resource_path('views/cart/qrccart/product.blade.php'));
+        $bladePath = app('blade.compiler')->getCompiledPath(resource_path('views/themes/cart/qrccart/product.blade.php'));
         $this->assertFileDoesNotExist($bladePath);
 
         $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
@@ -196,6 +196,58 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $this->assertSame('QRuser', $_SESSION['view_tpl_data']['Setting']['templates']);
     }
 
+    #[DataProvider('independentThemeRoutes')]
+    public function test_independent_blade_only_themes_render_through_real_routes(string $area, string $url, string $page): void
+    {
+        $views = sys_get_temp_dir().'/zjmf-independent-views-'.bin2hex(random_bytes(8));
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($views));
+        $root = $views.'/themes/'.$area.'/independent';
+        File::ensureDirectoryExists($root.'/layouts');
+        File::put($root.'/layouts/app.blade.php', "<main>@yield('content')</main>");
+        File::put($root.'/'.$page.'.blade.php', "@extends(\$themeLayout)@section('content')Independent {{ \$Userinfo['user']['username'] }}@endsection");
+        $this->app['view']->getFinder()->prependLocation($views);
+        DB::table('configuration')->updateOrInsert(['setting' => $area === 'cart' ? 'order_page_style' : 'clientarea_default_themes'], ['value' => 'independent']);
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+        $response = $this->get($url, ['Authorization' => 'Bearer '.$jwt])->assertOk();
+        $this->assertSame('<main>Independent Fixture Client</main>', $response->getContent());
+        $this->assertSame('independent', $_SESSION['view_tpl_data']['Setting']['templates']);
+    }
+
+    public function test_cart_theme_languages_follow_its_own_parent_chain(): void
+    {
+        $workspace = sys_get_temp_dir().'/zjmf-cart-language-'.bin2hex(random_bytes(8));
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($workspace));
+        $views = $workspace.'/views';
+        File::ensureDirectoryExists($views.'/themes/cart/independent/layouts');
+        File::put($views.'/themes/cart/independent/layouts/app.blade.php', "<main>@yield('content')</main>");
+        File::put($views.'/themes/cart/independent/product.blade.php', "@extends(\$themeLayout)@section('content'){{ \$Lang['theme_marker'] }}|{{ \$Lang['parent_marker'] }}@endsection");
+        foreach (['parent', 'independent'] as $theme) {
+            $root = $workspace.'/public/themes/cart/'.$theme;
+            File::ensureDirectoryExists($root.'/language');
+            File::put($root.'/theme.config', $theme === 'independent' ? 'config-parent-theme:"parent"' : 'name:"Parent"');
+            $dictionary = ['display_name' => 'Chinese', 'display_flag' => 'CN', 'theme_marker' => $theme];
+            if ($theme === 'parent') {
+                $dictionary['parent_marker'] = 'inherited';
+            }
+            $source = "<?php\n";
+            foreach ($dictionary as $key => $value) {
+                $source .= "\$_LANG[".var_export($key, true)."] = ".var_export($value, true).";\n";
+            }
+            File::put($root.'/language/chinese.php', $source);
+        }
+        $this->app['view']->getFinder()->prependLocation($views);
+        $this->app->usePublicPath($workspace.'/public');
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+        $this->get('/cart?carttheme=independent', ['Authorization' => 'Bearer '.$jwt])->assertOk()
+            ->assertContent('<main>independent|inherited</main>');
+    }
+
+    public static function independentThemeRoutes(): iterable
+    {
+        yield 'clientarea' => ['clientarea', '/clientarea?orderby=nextduedate', 'clientarea'];
+        yield 'cart' => ['cart', '/cart?carttheme=independent', 'product'];
+    }
+
     public function test_guest_login_renders_the_shipped_qruser_theme_from_the_default_setting(): void
     {
         DB::table('configuration')->insert([
@@ -209,6 +261,26 @@ final class ClientSsrQueryBudgetTest extends TestCase
             ->assertSee('<meta name="csrf-token"', false)
             ->assertSee('/themes/clientarea/QRuser/assets/js/public.js', false)
             ->assertDontSee('/themes/clientarea/default/', false);
+    }
+
+    public function test_cart_keeps_child_shell_css_and_parent_scripts_without_tpl(): void
+    {
+        DB::table('configuration')->insert(['setting' => 'clientarea_default_themes', 'value' => 'child-theme-example']);
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+        $this->get('/cart', ['Authorization' => 'Bearer '.$jwt])->assertOk()
+            ->assertSee('/themes/clientarea/child-theme-example/custom.css', false)
+            ->assertSee('/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js', false)
+            ->assertSee('/themes/cart/qrccart/assets/css/topbar.css', false);
+    }
+
+    public function test_clientarea_page_with_web_header_metadata_keeps_its_native_body(): void
+    {
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+        $this->get('/security?site=web', ['Authorization' => 'Bearer '.$jwt])->assertOk()
+            ->assertSee('Fixture Client')
+            ->assertSee('<meta name="csrf-token"', false)
+            ->assertSee('/themes/clientarea/QRuser/assets/css/bootstrap.min.css', false);
+        $this->assertSame('web', $_SESSION['view_tpl_data']['Setting']['current_header']);
     }
 
     public static function missingThemes(): iterable
@@ -228,31 +300,18 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $public = sys_get_temp_dir().'/zjmf-cart-theme-'.bin2hex(random_bytes(8));
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($public));
         File::ensureDirectoryExists($public.'/themes/cart/qrccart');
-        foreach (glob(public_path('themes/cart/qrccart/*.tpl')) as $template) {
-            File::copy($template, $public.'/themes/cart/qrccart/'.basename($template));
-        }
-
-        $clientarea = $public.'/themes/clientarea/QRuser';
-        File::ensureDirectoryExists($clientarea.'/includes');
-        File::put($clientarea.'/header.tpl', '<html><head>{include file="includes/head"}</head><body>');
-        File::put($clientarea.'/includes/head.tpl', <<<'TPL'
-            <script src="/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js"></script>
-            {include file="includes/scripts"}
-            TPL);
-        File::put($clientarea.'/includes/scripts.tpl', '<script src="/themes/clientarea/default/assets/js/public.js"></script>');
-        File::put($clientarea.'/footer.tpl', '<script src="/themes/clientarea/QRuser/assets/js/app.js"></script></body></html>');
         if ($clientTheme === 'child-theme-example') {
             $child = 'themes/clientarea/'.$clientTheme;
             File::ensureDirectoryExists($public.'/'.$child);
             File::copy(public_path($child.'/theme.config'), $public.'/'.$child.'/theme.config');
         }
-        // The installed themes use Blade layouts; fake TPL files only define the comparison baseline.
+        // Test a Blade-only installed shell with no production TPL sources.
         $views = $public.'/views';
-        File::ensureDirectoryExists($views.'/clientarea/includes');
-        File::put($views.'/clientarea/header.blade.php', '<html><head>@include(\'clientarea.includes.csrf\')@include(\'clientarea.includes.head\')</head><body>');
-        File::put($views.'/clientarea/includes/head.blade.php', '<script src="/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js"></script>@include(\'clientarea.includes.scripts\')');
-        File::put($views.'/clientarea/includes/scripts.blade.php', '<script src="/themes/clientarea/QRuser/assets/legacy-default/js/public.js"></script>');
-        File::put($views.'/clientarea/footer.blade.php', '<script src="/themes/clientarea/QRuser/assets/js/app.js"></script></body></html>');
+        File::ensureDirectoryExists($views.'/themes/clientarea/QRuser/includes');
+        File::put($views.'/themes/clientarea/QRuser/header.blade.php', '<html><head>@include(\'theme::includes.csrf\')@include(\'theme::includes.head\')</head><body>');
+        File::put($views.'/themes/clientarea/QRuser/includes/head.blade.php', '<script src="/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js"></script>@include(\'theme::includes.scripts\')');
+        File::put($views.'/themes/clientarea/QRuser/includes/scripts.blade.php', '<script src="/themes/clientarea/QRuser/assets/legacy-default/js/public.js"></script>');
+        File::put($views.'/themes/clientarea/QRuser/footer.blade.php', '<script src="/themes/clientarea/QRuser/assets/js/app.js"></script></body></html>');
         $this->app['view']->getFinder()->prependLocation($views);
         $this->app->usePublicPath($public);
         DB::table('configuration')->insert(['setting' => 'clientarea_default_themes', 'value' => $clientTheme]);
@@ -280,10 +339,10 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $metricPattern = '~<script>console\.info\("\[ZJMF\] 页面性能", \{[^<]+\}\);</script>~';
         $html = preg_replace($metricPattern, '', $html, -1, $metrics);
         $this->assertSame($debug ? 1 : 0, $metrics);
-        $this->assertSame(
-            \Tests\Support\ThemeHtmlContract::normalize(\Tests\Support\LegacyTheme::render($page, $_SESSION['view_tpl_data'])),
-            \Tests\Support\ThemeHtmlContract::normalize($html),
-        );
+        $this->assertSame(1, substr_count($html, '<meta name="csrf-token"'));
+        $this->assertStringStartsWith('<html><head>', $html);
+        $this->assertStringEndsWith('</body></html>', trim($html));
+        $this->assertSame([], File::allFiles($public.'/themes/cart/qrccart'));
     }
 
     #[DataProvider('pages')]

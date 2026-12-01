@@ -72,7 +72,7 @@ class ViewBaseController extends CommonController
 		}
 		if (VIEW_TEMPLATE_DIRECTORY === "clientarea") {
 			$theme = \request()->param()["theme"];
-			$path_arr = get_files(CMF_ROOT . "public/themes/clientarea");
+			$path_arr = ThemeSelection::installed("clientarea");
 			if ($theme && in_array($theme, $path_arr) || think_cookie("clientarea_theme") && in_array(think_cookie("clientarea_theme"), $path_arr)) {
 				if ($theme) {
 					think_cookie("clientarea_theme", $theme);
@@ -215,7 +215,7 @@ class ViewBaseController extends CommonController
 	public function view($tplName, $data = [], $config = [])
 	{
 		$view_tpl_file = (defined("VIEW_TEMPLATE_DIRECTORY")
-			? ThemeSelection::bladePath(VIEW_TEMPLATE_DIRECTORY, ThemeSelection::current(VIEW_TEMPLATE_DIRECTORY), $tplName) : null)
+			? ThemeSelection::bladePath(VIEW_TEMPLATE_DIRECTORY, ThemeSelection::templateTheme(VIEW_TEMPLATE_DIRECTORY, ThemeSelection::current(VIEW_TEMPLATE_DIRECTORY), $tplName) ?? "", $tplName) : null)
 			?? view_tpl_file($tplName);
 		$tagDataArray = $this->viewOutData($view_tpl_file);
 		$setting["Setting"] = $this->ViewModel->setting();
@@ -244,14 +244,20 @@ class ViewBaseController extends CommonController
 		$theme_name = VIEW_TEMPLATE_DIRECTORY === "clientarea"
 			? ThemeSelection::current("clientarea")
 			: ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
-		foreach (array_reverse(ThemeSelection::clientareaThemes($theme_name)) as $languageTheme) {
-			$custom_lang = get_custom_lang("clientarea", $languageTheme, "all");
-			$lang = array_merge($lang, $custom_lang);
-			if (!empty($custom_lang)) {
-				$custom_language = customload_lang($custom_lang);
-				$customLangFile = public_path("themes/clientarea/" . $languageTheme . "/language/" . $custom_language . ".php");
-				if (is_file($customLangFile)) {
-					include $customLangFile;
+		$languageAreas = ["clientarea" => ThemeSelection::clientareaThemes($theme_name)];
+		if (VIEW_TEMPLATE_DIRECTORY === "cart") {
+			$languageAreas["cart"] = ThemeSelection::themes("cart", ThemeSelection::current("cart"));
+		}
+		foreach ($languageAreas as $languageArea => $languageThemes) {
+			foreach (array_reverse($languageThemes) as $languageTheme) {
+				$custom_lang = get_custom_lang($languageArea, $languageTheme, "all");
+				$lang = array_merge($lang, $custom_lang);
+				if (!empty($custom_lang)) {
+					$custom_language = customload_lang($custom_lang);
+					$customLangFile = public_path("themes/" . $languageArea . "/" . $languageTheme . "/language/" . $custom_language . ".php");
+					if (is_file($customLangFile)) {
+						include $customLangFile;
+					}
 				}
 			}
 		}
@@ -273,16 +279,16 @@ class ViewBaseController extends CommonController
 		unset($post["token"]);
 		$data["Post"] = $post;
 		$data["Nav"] = (new \app\common\logic\Menu())->getNavs("client", $setting["Setting"]["web_url"], $language);
-		$themes_templates = ThemeSelection::current(VIEW_TEMPLATE_DIRECTORY);
-		$yaml = view_tpl_yaml(public_path("themes/cart/" . $themes_templates . "/"));
+		$themes_templates = ThemeSelection::resolve("cart", defined("VIEW_TEMPLATE_DIRECTORY") && VIEW_TEMPLATE_DIRECTORY === "cart" ? ThemeSelection::current("cart") : configuration("order_page_style"));
+		$yaml = ThemeSelection::configuration("cart", $themes_templates);
 		$site = request()->query("site");
 		if ($site) {
 			$view_header_and_footer = $site;
 		} else {
 			if (request()->uid) {
-				$view_header_and_footer = $yaml["loggedheader"];
+				$view_header_and_footer = $yaml["loggedheader"] ?? "clientarea";
 			} else {
-				$view_header_and_footer = $yaml["nologinheader"];
+				$view_header_and_footer = $yaml["nologinheader"] ?? "clientarea";
 			}
 		}
 		if ($view_header_and_footer == "web") {

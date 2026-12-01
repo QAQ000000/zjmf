@@ -1,0 +1,307 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
+@extends($themeLayout ?? 'theme::layouts.fragment')
+@section('content')
+
+@if($ErrorMsg)
+@include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])
+@endif()
+@if($SuccessMsg)
+@include('theme::error.notifications', ['value' => ($SuccessMsg ?? '')])
+@endif()
+<link rel="stylesheet" href="@themeAsset('assets_custom/login/css/user.css', '../')">
+@if(($CustomDepot['tfs'] ?? null) != '1')
+<script src="@themeAsset('assets/js/public.js', '../')?compat=4bc8738d6859" type="text/javascript"></script>
+@else()
+<script src="@themeAsset('assets/js/publictfs.js', '../')?compat=4bc8738d6859" type="text/javascript"></script>
+<script src="@themeAsset('assets/js/crypto-js.min.js', '../')" type="text/javascript"></script>
+@endif()
+<script type="text/javascript">
+var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
+</script>
+<style>
+@media (max-width: 500px){
+.page-content {
+    padding-left: 0px;
+    padding-right: 0px;
+    padding-bottom: 0px;
+}
+}
+.txrhir{
+    color:#555!important;
+}
+.pep-ad-img-wrapper {
+    box-sizing: border-box;
+    display: block;
+    position: relative;
+    text-decoration: none;
+    overflow: hidden;
+    margin: 0px auto;
+}
+.pep-smart-recommend-img-card img {
+    width: 100%;
+    height: auto;
+}
+.right-bar{
+    display: none !important;
+}
+.logint{
+    position: absolute;
+    left:50%;
+    top:45%;
+    transform: translate(-50%, -50%);
+}
+@media (max-width:768px) {
+.logint {
+    position: unset;
+    left: 0;
+    top: 0;
+    transform: none;
+}
+}
+@if(($Login['allow_login_phone'] ?? null)==0)
+.ng-hide{
+    display: block!important;
+}
+#email{
+    display: block!important;
+}
+.checkboxDiv,.checkArea{
+    display: none;
+}
+@else()
+@endif()
+.QRLoginSwitchDiv .intervalDiv{
+    display: none;
+}
+@if($Night)
+@else()
+@if(($CustomDepot['LoginBackground'] ?? null))
+body{
+    background: url({{ $CustomDepot['LoginBackground'] ?? '' }})no-repeat left top / 100% 1400px;
+    background-size: cover;
+    opacity:1;
+    background-attachment: fixed;
+}
+@else()@endif()
+@if(($CustomDepot['PhoneBackground'] ?? null))
+@media screen and (max-width:768px) {
+    body{
+        background: url({{ $CustomDepot['PhoneBackground'] ?? '' }})no-repeat left top / 100% 1400px;
+        background-size: cover;
+        opacity:1;
+        background-attachment: fixed;
+    }
+}
+@else()
+@endif()
+@endif()
+</style>
+<div id="content">
+    <div class="widthLimit ng-scope zdlogin">
+        <div id="loginAdv" class="ng-scope">
+            <div>
+                <div class="pep-ad-img" data-mod-name="pep-ad-img">
+                    <div>
+                        <div class="pep-ad-img-wrapper">
+                            <a class="pep-smart-recommend-img-card" href="">
+                                <img class="portal-smart-recommends-card-title" src="@themeAsset('assets/images/loginleft.png', '../')">
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="loginDiv ng-scope">
+            <div class="QRLoginSwitchDiv ng-scope">
+@if(($Login['allow_login_phone'] ?? null)==1)
+                <div class="accountLogin">
+                    <div class="ng-binding selectedType">{{ $Lang['mobile_login'] ?? '' }}</div>
+                </div>
+@endif()
+                <div class="intervalDiv"></div>
+@if(($Login['allow_login_email'] ?? null) || ($Login['allow_id'] ?? null)==1)
+                <div id="IAMLinkDiv" class="QRLogin">
+                    <div class="ng-binding {{ (($Login['allow_login_phone'] ?? null)==0) ? ('selectedType') : '' }}"> {{ (($Login['allow_id'] ?? null)==1) ? (($Lang['id_login'] ?? null)) : '' }} {{ (($Login['allow_login_email'] ?? null) && ($Login['allow_id'] ?? null)==1) ? (' / ') : '' }} {{ (($Login['allow_login_email'] ?? null)) ? (($Lang['email_login'] ?? null)) : '' }}</div>
+                </div>
+@endif()
+            </div>
+            <div id="hwLoginDivId" class="">
+@if(($Login['allow_login_email'] ?? null) || ($Login['allow_id'] ?? null))
+                <div id="email" class="ng-hide {{ ((($Login['allow_login_phone'] ?? null)==0 && (($Login['allow_login_email'] ?? null) == 1  || ($Login['allow_id'] ?? null) == 1)) || ($Get['action'] ?? null)=="email") ? ('active') : '' }}" role="tabpanel"">
+                    <form method="post" action="/login?action=email" @if(($CustomDepot['tfs'] ?? null) != '1')@else()onsubmit="return encryptPass('emailPwdInp');" @endif()>
+                        <div class="loginFormDiv">
+                            <div class="inputField" style="position:relative">
+                                <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="emailInp" name="email" value="{{ $Post['email'] ?? '' }}" placeholder="{{ $Lang['please_enter_your'] ?? '' }}{{ (($Login['allow_login_email'] ?? null)) ? (($Lang['mailbox'] ?? null)) . ((($Login['allow_id'] ?? null)==1) ? (($Lang['ors'] ?? null)) : '') : '' }}{{ (($Login['allow_id'] ?? null)==1) ? ('ID') : '' }}">
+                            </div>
+                            <div class="inputField pwdInputField">
+                                <input type="password" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="emailPwdInp" name="password" placeholder="{{ $Lang['please_enter_password'] ?? '' }}">
+                            </div>
+                        </div>
+@if(($Login['allow_login_email_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
+@include('theme::includes.verify', ['type' => 'allow_login_email_captcha', 'positon' => 'top'])
+@endif()
+                        <div class="buttonAreaDiv">
+                            <div id="buttonArea">
+                                <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbtn loginBtn') : ('zdbtn loginBtn loginBtnDisabled ng-hide') }}">
+@if(($Login['second_verify_action_home_login'] ?? null)==1)
+                                    <button class="ng-binding align-items-center" type="button" onclick="loginBefore('email');">{{ $Lang['sign_in'] ?? '' }}</button>
+@else()
+                                    <button class="ng-binding align-items-center" type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
+@endif()
+                                </div>
+                                <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbt loginBtn loginBtnDisabled ng-hide') : ('zdbt loginBtn loginBtnDisabled') }}">
+                                    <span class="ng-binding">{{ $Lang['sign_in'] ?? '' }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+@endif()
+@if(($Login['allow_login_phone'] ?? null))
+                <div id="phone">
+                    <form method="post" action="/login?action=phone" @if(($CustomDepot['tfs'] ?? null) != '1')@else()onsubmit="return encryptPass('phonePwdInp');" @endif()>
+                        <div class="loginFormDiv">
+@if(($Login['allow_login_register_sms_global'] ?? null)==1)
+                            <div class="guobie">
+                                <select class="form-control iam-input-text select2 select2-hidden-accessible"
+                                        data-select2-id="1" tabindex="-1" aria-hidden="true"
+                                        name="phone_code" value="{{ $Post['phone_code'] ?? '' }}" id="phoneCodeSel">
+@foreach(($SmsCountry ?? []) as $list)
+                                    <option value="{{ $list['phone_code'] ?? '' }}" {{ (($list['phone_code'] ?? null)=="+86") ? ('selected ') : '' }}>
+                                            {{ $list['link'] ?? '' }}                                            </option>
+@endforeach()
+                                            </select>
+                                            </div>
+@endif()
+                                            <div class="inputField {{ (($Login['allow_login_register_sms_global'] ?? null)==1) ? ('gbjj') : '' }}">
+                                        <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="phoneInp" name="phone" value="{{ $Post['phone'] ?? '' }}" placeholder="{{ $Lang['please_enter_your_mobile_phone_number'] ?? '' }}" maxlength="255" autocomplete="off">
+                            </div>
+                            <div class="inputField pwdInputField allow_login_phone_captcha">
+                                <input type="password" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="phonePwdInp" name="password" placeholder="{{ $Lang['please_enter_password'] ?? '' }}" maxlength="128" autocomplete="new-password">
+                            </div>
+                        </div>
+@if(($Login['allow_login_phone_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
+@include('theme::includes.verify', ['type' => 'allow_login_phone_captcha', 'positon' => 'top'])
+@endif()
+@if(($Login['allow_login_code_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
+@include('theme::includes.verify', ['type' => 'allow_login_code_captcha', 'positon' => 'top'])
+@endif()
+                        <div class="inputField pwdInputField zdjj allow_login_code_captcha">
+                            <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength captcha" id="phoneCodeInp" name="code" value="{{ $Post['code'] ?? '' }}" placeholder="{{ $Lang['please_enter_code'] ?? '' }}">
+                            <div class="input-group-append" style="height:46px;">
+                                <button class="btn btn-primary" type="button" onclick="getCode(this,'login_send','allow_login_code_captcha')">{{ $Lang['get_code'] ?? '' }}</button>
+                            </div>
+                        </div>
+                        <div class="buttonAreaDiv">
+                            <div id="button">
+                                <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbtn loginBtn') : ('zdbtn loginBtn loginBtnDisabled ng-hide') }}">
+@if(($Login['second_verify_action_home_login'] ?? null)==1)
+                                    <button class="ng-binding align-items-center allow_login_phone_captcha" type="button" onclick="loginBefore('phone');">{{ $Lang['sign_in'] ?? '' }}</button>
+                                    <button class="ng-binding align-items-center allow_login_code_captcha" type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
+@else()
+                                    <button class="ng-binding" type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
+@endif()
+                                </div>
+                                <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbt loginBtn loginBtnDisabled ng-hide') : ('zdbt loginBtn loginBtnDisabled') }}">
+                                    <span class="ng-binding">{{ $Lang['sign_in'] ?? '' }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+@endif()
+                <div id="bottomBtns">
+                    <div class="forgetPwdLink commonLinkDiv">
+                        <span class="hwid-link hwid-link-primary">
+                            <a href="register" class="hwid-text-container hwid-link-login">{{ $Lang['register_now'] ?? '' }}</a>
+                        </span>
+                    </div>
+                    <div class="forgetPwdLink commonLinkDiv">
+                        <a href="pwreset">
+                            <span class="loginswap loginBottomColor ng-binding">{{ $Lang['forget_the_password'] ?? '' }}</span>
+                        </a>
+                    </div>
+                    <div id="iamCheckArea" class="checkboxDiv checkArea ">
+                        <span onclick="phoneCheck(this,'allow_login_phone_captcha')" class="ng-binding" @if(($Get['action'] ?? null)=="phone_code") style="display:none;" @endif()>
+                              {{ $Lang['verification_code_login'] ?? '' }} 》
+                              </span>
+                              <span onclick="phoneCheck(this,'allow_login_code_captcha')" class="ng-binding" @if(($Get['action'] ?? null)!="phone_code") style="display:none;" @endif()>
+                              {{ $Lang['password_login'] ?? '' }} 》
+                              </span>
+                        </div>
+                    </div>
+@if($Oauth)
+                              <div class="otherLoginWays">
+                            <div class="otherLoginTip">
+                                <span class="ng-binding">{{ $Lang['use_other_login'] ?? '' }}</span>
+                            </div>
+                            <div class="mt-4 text-center">
+                                <ul class="list-inline">
+@foreach(($Oauth ?? []) as $list)
+                                    <li class="list-inline-item">
+                                        <a href="{{ Theme::url(($list['url'] ?? null), false) }}" class="social-list-item text-white" target="blank">
+                                            {{ $list['img'] ?? '' }}                                        </a>
+                                    </li>
+@endforeach()
+                                </ul>
+                            </div>
+                    </div>
+@endif()
+                </div>
+            </div>
+        </div>
+    </div>
+@if(($Login['second_verify_action_home_login'] ?? null)==1)
+    <div class="modal" id="secondVerifyModal" tabindex="-1" role="dialog" aria-labelledby="secondVerifyModal" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">{{ $Lang['secondary_verification'] ?? '' }}</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <form>
+                        <input type="hidden" value="{{ $Token ?? '' }}" />
+                        <input type="hidden" value="closed" name="action" />
+                        <div class="form-group row mb-4">
+                            <label class="col-sm-2 col-form-label text-right">{{ $Lang['verification_method'] ?? '' }}</label>
+                            <div class="col-sm-6">
+                                <select class="form-control" class="second_type" name="type" id="secondVerifyType">
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group row mb-0">
+                            <label class="col-sm-2 col-form-label text-right">{{ $Lang['verification_code'] ?? '' }}</label>
+                            <div class="col-sm-7">
+                                <div class="input-group">
+                                    <input type="text" name="code" id="secondVerifyCode" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength captcha" placeholder="{{ $Lang['please_enter_code'] ?? '' }}" />
+                                    <div class="input-group-append" style="height:46px;" id="getCodeBox">
+                                        <button class="btn btn-primary" type="button" onclick="getCode(this,'login/second_verify_send')" type="button">{{ $Lang['get_code'] ?? '' }}</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
+                    <button type="button" class="btn btn-primary mr-2" id="secondVerifySubmit" style="width: 10%;">{{ $Lang['determine'] ?? '' }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+@endif()
+@if(($CustomDepot['LoginBtn'] ?? null) != '1')@else()
+    <script src="@themeAsset('assets_custom/login/js/common.js', '../')" type="text/javascript"></script>
+@endif()
+    <script src="@themeAsset('assets_custom/login/js/key.js', '../')" type="text/javascript"></script>
+    <script type="text/javascript">
+@if(($Get['action'] ?? null)=="phone_code") 
+        phoneCheck("","allow_login_phone_captcha")
+@else() 
+        phoneCheck("","allow_login_code_captcha")
+@endif()
+    </script>
+@endsection

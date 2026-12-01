@@ -8,7 +8,7 @@ const script = process.env.LOGIN_SECOND_TEST_SCRIPT || path.resolve(__dirname,
     '../../public/themes/clientarea/QRuser/assets/js/public.js');
 const source = fs.readFileSync(script, 'utf8');
 const template = fs.readFileSync(path.resolve(__dirname,
-    '../../public/themes/clientarea/QRuser/login.tpl'), 'utf8');
+    '../../resources/views/themes/clientarea/QRuser/login.blade.php'), 'utf8');
 const cryptoSource = fs.readFileSync(path.resolve(__dirname,
     '../../public/themes/clientarea/QRuser/assets/js/crypto-js.min.js'), 'utf8');
 const submitHandlers = Object.fromEntries([...template.matchAll(

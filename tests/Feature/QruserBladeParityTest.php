@@ -67,6 +67,7 @@ final class QruserBladeParityTest extends TestCase
         File::put($source.'/page.tpl', $template);
         File::put($otherTheme.'/page.tpl', $template);
         $this->convert($source);
+        File::copyDirectory($this->workspace.'/views/themes/clientarea/QRuser', $this->workspace.'/views/themes/clientarea/other');
 
         $expected = <<<'HTML'
             <script src="/themes/clientarea/QRuser/assets/legacy-default/js/public.js?v=1"></script>
@@ -79,9 +80,9 @@ final class QruserBladeParityTest extends TestCase
         $options = ['autoinclude' => false];
 
         $this->assertSame($expected, \Tests\Support\LegacyTheme::render($source.'/page.tpl', [], $options));
-        $this->assertSame($expected, $renderer->renderBlade('clientarea.page', [], config: $options));
+        $this->assertSame($expected, $renderer->renderBlade('themes.clientarea.QRuser.page', [], config: $options));
         $this->assertSame($template, \Tests\Support\LegacyTheme::render($otherTheme.'/page.tpl', [], $options));
-        $this->assertSame($template, $renderer->renderBlade('clientarea.page', [], 'other', $options));
+        $this->assertSame($template, $renderer->renderBlade('themes.clientarea.other.page', [], 'other', $options));
     }
 
     #[RunInSeparateProcess]
@@ -201,7 +202,7 @@ final class QruserBladeParityTest extends TestCase
         // Generated lookup templates resolve Db before the legacy fixture introduces its alias.
         $renderer = $this->app->make(BladeRenderer::class);
         foreach (['includes.side' => 'Cloud Instances', 'supporttickets.supporttickets-one' => 'Getting started'] as $partial => $text) {
-            $this->assertStringContainsString($text, $renderer->renderBlade('clientarea.'.$partial, $data));
+            $this->assertStringContainsString($text, $renderer->renderBlade('themes.clientarea.QRuser.'.$partial, $data));
         }
         if (!class_exists('Db', false)) {
             class_alias(\think\Db::class, 'Db');
@@ -248,7 +249,7 @@ final class QruserBladeParityTest extends TestCase
     private function qruserSource(): string
     {
         $externalSource = getenv('ZJMF_QRUSER_TEMPLATE_DIR');
-        $source = $externalSource ?: public_path('themes/clientarea/QRuser');
+        $source = $externalSource ?: base_path('tests/Fixtures/legacy-themes/clientarea/QRuser');
         $this->assertFileExists($source.'/header.tpl');
         define('VIEW_TEMPLATE_DEFAULT', 'QRuser');
 
@@ -266,7 +267,7 @@ final class QruserBladeParityTest extends TestCase
     private function convert(string $source, array $files = []): void
     {
         $views = $this->workspace.'/views';
-        $process = new Process([PHP_BINARY, base_path('scripts/tpl-to-blade.php'), $source, $views.'/clientarea', ...$files]);
+        $process = new Process([PHP_BINARY, base_path('scripts/tpl-to-blade.php'), $source, $views.'/themes/clientarea/QRuser', ...$files]);
         $process->run();
         $this->assertTrue($process->isSuccessful(), $process->getOutput().$process->getErrorOutput());
         $this->app['view']->getFinder()->prependLocation($views);
@@ -296,7 +297,7 @@ final class QruserBladeParityTest extends TestCase
             }
         }
 
-        $candidate = $renderer->renderBlade('clientarea.'.str_replace('/', '.', $page), $data, 'QRuser', $options);
+        $candidate = $renderer->renderBlade('themes.clientarea.QRuser.'.str_replace('/', '.', $page), $data, 'QRuser', $options);
         // An externally supplied QRuser tree may live outside Laravel's public path.
         $this->assertHtmlOutputEqual(QruserAssets::relocateDefaultUrls($baseline), $candidate, $page);
 

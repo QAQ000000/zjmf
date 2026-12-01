@@ -229,7 +229,7 @@ class FrontendTemplateTest extends TestCase
     public function test_service_templates_keep_note_values_out_of_the_inline_handler_source(): void
     {
         $notesTemplates = [];
-        foreach (glob(resource_path('views/clientarea/service*.blade.php')) as $file) {
+        foreach (glob(resource_path('views/themes/clientarea/QRuser/service*.blade.php')) as $file) {
             $source = file_get_contents($file);
             if (!str_contains($source, 'function editNotesHandleClick')) {
                 continue;
@@ -237,7 +237,7 @@ class FrontendTemplateTest extends TestCase
 
             $notesTemplates[] = $file;
             $template = basename($file, '.blade.php');
-            $fallback = file_get_contents(public_path('themes/clientarea/QRuser/'.$template.'.tpl'));
+            $fallback = file_get_contents(base_path('tests/Fixtures/legacy-themes/clientarea/QRuser/'.$template.'.tpl'));
             $handler = 'onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"';
 
             $this->assertStringContainsString('data-host-id="{$list.id|attr}" data-note="{$list.notes|attr}"', $fallback, $file);

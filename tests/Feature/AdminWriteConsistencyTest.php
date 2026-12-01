@@ -137,6 +137,27 @@ class AdminWriteConsistencyTest extends TestCase
             $this->postJson('/admin/menus/getProductList', ['m_id' => 1, 'ids' => [31]])->assertOk()
                 ->assertJsonPath('data.tplList.service_cloud', 'service_cloud.tpl');
         }
+        $views = sys_get_temp_dir().'/zjmf-admin-blade-themes-'.bin2hex(random_bytes(8));
+        $this->beforeApplicationDestroyed(fn () => \Illuminate\Support\Facades\File::deleteDirectory($views));
+        foreach (['clientarea', 'cart'] as $area) {
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($views.'/themes/'.$area.'/independent');
+            \Illuminate\Support\Facades\File::put($views.'/themes/'.$area.'/independent/service_custom.blade.php', '<p>Independent</p>');
+        }
+        $this->app['view']->getFinder()->prependLocation($views);
+        DB::table('configuration')->where('setting', 'clientarea_default_themes')->update(['value' => 'independent']);
+        DB::table('configuration')->where('setting', 'order_page_style')->update(['value' => 'independent']);
+        config(['product_type_tpl' => ['fixture' => 'service_custom']]);
+        $this->getJson('/admin/config_general/general')->assertOk()
+            ->assertJsonPath('data.config_value.clientarea_default_themes', 'independent')
+            ->assertJsonPath('data.clientarea_themes', ['QRuser', 'child-theme-example', 'independent']);
+        $this->getJson('/admin/config_general/buy_product_page')->assertOk()
+            ->assertJsonPath('data.order_page_style', 'independent')
+            ->assertJsonPath('data.cart_themes', ['independent', 'qrccart']);
+        $this->postJson('/admin/menus/getDefaultSenior', ['pIds' => '31'])->assertOk()
+            ->assertJsonPath('data.templatePage', 'service_custom');
+        $this->postJson('/admin/menus/getProductList', ['m_id' => 1, 'ids' => [31]])->assertOk()
+            ->assertJsonPath('data.tplList.service_custom', 'service_custom.tpl');
+
     }
 
     public function test_client_profile_rolls_back_on_custom_failure_and_keeps_existing_password(): void

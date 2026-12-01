@@ -20,7 +20,7 @@ class ThemeTplToBladeConverterTest extends TestCase
 
         $this->workspace = sys_get_temp_dir().'/zjmf-tpl-converter-'.bin2hex(random_bytes(8));
         $this->source = $this->workspace.'/theme';
-        $this->destination = $this->workspace.'/views/clientarea';
+        $this->destination = $this->workspace.'/views/themes/clientarea/QRuser';
         File::ensureDirectoryExists($this->source);
     }
 
@@ -63,7 +63,7 @@ class ThemeTplToBladeConverterTest extends TestCase
         $this->assertStringContainsString('@endif', $source);
         $this->assertMatchesRegularExpression('/@foreach\s*\([^\n]*\$rows[^\n]*as\s+(?:\$key\s*=>\s*)?\$row/', $source);
         $this->assertStringContainsString('@endforeach', $source);
-        $this->assertMatchesRegularExpression('/@include(?:If)?\s*\(\s*[\'"]clientarea\.includes\.head[\'"]/', $source);
+        $this->assertMatchesRegularExpression('/@include(?:If)?\s*\(\s*[\'"]theme::includes\.head[\'"]/', $source);
         $this->assertStringContainsString("@themeAsset('assets/js/app.js')", $source);
         $this->assertMatchesRegularExpression('/@themeAsset\([^\n]*assets\/js\/public\.js/', $source);
         $this->assertStringContainsString("@themeAsset('assets_custom/css/global.css')", $source);
@@ -124,7 +124,7 @@ class ThemeTplToBladeConverterTest extends TestCase
 
     public function test_qruser_header_dashboard_login_and_registration_compile_in_isolation(): void
     {
-        $theme = public_path('themes/clientarea/QRuser');
+        $theme = base_path('tests/Fixtures/legacy-themes/clientarea/QRuser');
         $templates = ['header.tpl', 'clientarea.tpl', 'login.tpl', 'register.tpl'];
         if (!is_file($theme.'/header.tpl')) {
             $this->markTestSkipped('QRuser source theme is required for the integration samples.');

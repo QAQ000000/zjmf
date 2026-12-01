@@ -65,7 +65,7 @@ class TemplatePaymentWorkflowTest extends TestCase
             public function view($tplName, $data = [], $config = [])
             {
                 if ($this->renderShippedTemplate) {
-                    return app(BladeRenderer::class)->renderBlade('clientarea.'.str_replace('/', '.', $tplName), $data, config: $config);
+                    return app(BladeRenderer::class)->renderBlade('themes.clientarea.QRuser.'.str_replace('/', '.', $tplName), $data, config: $config);
                 }
                 return '<article data-template="'.e($tplName).'">'.e(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)).'</article>';
             }

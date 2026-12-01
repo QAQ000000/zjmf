@@ -48,7 +48,7 @@ class ProductDetailTemplateCompatibilityTest extends TestCase
         $view = app(BladeRenderer::class);
         // Render the actual parent and included product template twice to exercise the cache.
         for ($render = 0; $render < 2; $render++) {
-            $xpath = $this->xpath($view->renderBlade('clientarea.servicedetail', $vars, config: ['autoinclude' => false]));
+            $xpath = $this->xpath($view->renderBlade('themes.clientarea.QRuser.servicedetail', $vars, config: ['autoinclude' => false]));
             $switches = $xpath->query('//input[@id="automaticRenewal"]');
             $this->assertCount($visible ? 1 : 0, $switches);
             if ($visible) {
@@ -85,7 +85,7 @@ class ProductDetailTemplateCompatibilityTest extends TestCase
         }
         $view = app(BladeRenderer::class);
         for ($render = 0; $render < 2; $render++) {
-            $xpath = $this->xpath($view->renderBlade('clientarea.servicedetail', $vars, config: ['autoinclude' => false]));
+            $xpath = $this->xpath($view->renderBlade('themes.clientarea.QRuser.servicedetail', $vars, config: ['autoinclude' => false]));
             $actions = $xpath->query('//a[starts-with(@data-func,"test_console_")]');
             $this->assertCount($count, $actions);
             foreach ($actions as $action) {

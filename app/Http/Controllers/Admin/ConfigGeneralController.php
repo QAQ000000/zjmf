@@ -407,7 +407,7 @@ class ConfigGeneralController extends AdminBaseController
 			if ($value = true) {
 			}
 		}
-		$returndata["clientarea_themes"] = get_files(CMF_ROOT . "public/themes/clientarea");
+		$returndata["clientarea_themes"] = ThemeSelection::installed("clientarea");
 		$res = [];
 		return jsonrule(["status" => 200, "data" => $returndata]);
 	}
@@ -2467,7 +2467,7 @@ class ConfigGeneralController extends AdminBaseController
 		$data["buy_product_must_bind_phone"] = configuration("buy_product_must_bind_phone") ?? 0;
 		$data["certifi_isrealname"] = configuration("certifi_isrealname") ?? 0;
 		$data["order_page_style"] = ThemeSelection::resolve("cart", configuration("order_page_style"));
-		$data["cart_themes"] = get_files(WEB_ROOT . "themes/cart");
+		$data["cart_themes"] = ThemeSelection::installed("cart");
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**

@@ -1,0 +1,5 @@
+@include('theme::header', ['themeAssetRoot' => $clientareaAssetRoot])
+@stack('styles')
+@yield('content')
+@stack('scripts')
+@include('theme::footer', ['themeAssetRoot' => $clientareaAssetRoot])

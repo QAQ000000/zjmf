@@ -13,6 +13,8 @@ use Tests\TestCase;
 #[PreserveGlobalState(false)]
 final class QrccartBladeParityTest extends TestCase
 {
+    use \Tests\Support\ProductEditDatabase;
+
     private const SOURCE = 'themes/cart/qrccart';
 
     private string $workspace;
@@ -20,6 +22,7 @@ final class QrccartBladeParityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->createProductEditTables(['configuration']);
 
         $this->workspace = sys_get_temp_dir().'/zjmf-qrccart-parity-'.bin2hex(random_bytes(8));
         File::ensureDirectoryExists($this->workspace.'/storage/framework/views');
@@ -53,7 +56,7 @@ final class QrccartBladeParityTest extends TestCase
         ];
         $this->assertSame(array_keys($pages), array_map(
             static fn (string $path) => basename($path, '.blade.php'),
-            glob(resource_path('views/cart/qrccart/*.blade.php')),
+            glob(resource_path('views/themes/cart/qrccart/*.blade.php')),
         ));
 
         foreach ($pages as $page => $expected) {
@@ -186,9 +189,9 @@ final class QrccartBladeParityTest extends TestCase
         $this->selectTheme('qrccart');
         $data = $this->cartData();
         $views = $this->workspace.'/views';
-        File::ensureDirectoryExists($views.'/clientarea');
-        File::put($views.'/clientarea/header.blade.php', '<!doctype html><html><head>@include(\'clientarea.includes.csrf\')<title>{{ $Title }}</title></head><body>');
-        File::put($views.'/clientarea/footer.blade.php', '<footer>{{ $Title }}</footer></body></html>');
+        File::ensureDirectoryExists($views.'/themes/clientarea/QRuser');
+        File::put($views.'/themes/clientarea/QRuser/header.blade.php', '<!doctype html><html><head>@include(\'theme::includes.csrf\')<title>{{ $Title }}</title></head><body>');
+        File::put($views.'/themes/clientarea/QRuser/footer.blade.php', '<footer>{{ $Title }}</footer></body></html>');
         $this->app['view']->getFinder()->prependLocation($views);
         $data['CustomDepot'] = ['OpenNight' => '1', 'QJNight' => '1'];
         $this->bindRequest('product', $data['Get']);
@@ -207,19 +210,18 @@ final class QrccartBladeParityTest extends TestCase
         $this->assertStringContainsString('border-color: #303243', $fragment);
     }
 
-    public function test_another_cart_theme_keeps_the_legacy_rendering_path(): void
+    public function test_public_tpl_only_directory_is_not_an_installed_blade_theme(): void
     {
         $this->selectTheme('default');
+        $data = $this->cartData();
         $public = $this->workspace.'/public';
         File::ensureDirectoryExists($public.'/themes/cart/default');
-        File::put($public.'/themes/cart/default/product.tpl', '<p>Default cart catalog</p>');
+        File::put($public.'/themes/cart/default/product.tpl', '<p>Obsolete cart catalog</p>');
         $this->app->usePublicPath($public);
         $this->bindRequest('product', []);
-        $renderer = $this->app->make(BladeRenderer::class);
-        $config = ['autoinclude' => false];
-
-        $this->assertNull($renderer->tryRenderCart('product', [], $config));
-        $this->assertSame('<p>Default cart catalog</p>', \Tests\Support\LegacyTheme::render('product', [], $config));
+        $this->assertFalse(\App\Services\Theme\ThemeSelection::exists('cart', 'default'));
+        $this->assertSame('qrccart', \App\Services\Theme\ThemeSelection::resolve('cart', 'default'));
+        $this->assertStringNotContainsString('Obsolete', app(BladeRenderer::class)->tryRenderCart('product', $data, ['autoinclude' => false]));
     }
 
     public function test_custom_view_paths_and_unconverted_cart_partials_can_use_the_legacy_engine(): void
@@ -231,7 +233,7 @@ final class QrccartBladeParityTest extends TestCase
         File::ensureDirectoryExists($public.'/'.self::SOURCE);
         File::put($custom.'/product.tpl', '<p>Custom catalog</p>');
         File::put($public.'/'.self::SOURCE.'/external.tpl', '<aside>Unconverted partial</aside>');
-        File::copy(public_path(self::SOURCE.'/product.tpl'), $public.'/'.self::SOURCE.'/product.tpl');
+        File::copy(base_path('tests/Fixtures/legacy-'.self::SOURCE.'/product.tpl'), $public.'/'.self::SOURCE.'/product.tpl');
         $this->app->usePublicPath($public);
         $this->bindRequest('product', []);
         $renderer = $this->app->make(BladeRenderer::class);
@@ -241,7 +243,7 @@ final class QrccartBladeParityTest extends TestCase
         $this->assertNull($renderer->tryRenderCart('product', [], $customView));
         $this->assertSame('<p>Custom catalog</p>', \Tests\Support\LegacyTheme::render('product', [], $customView));
         $this->assertNull($renderer->tryRenderCart('external', [], $partial));
-        $this->assertSame('<aside>Unconverted partial</aside>', \Tests\Support\LegacyTheme::render('external', [], $partial));
+        $this->assertSame('<aside>Unconverted partial</aside>', \Tests\Support\LegacyTheme::render('external', [], $partial + ['view_path' => $public.'/'.self::SOURCE]));
     }
 
     private function selectTheme(string $theme): void

@@ -322,7 +322,7 @@ function strSubstrOmit($name)
 }
 function get_custom_lang($_path = "web", $theme_name = "", $display = "")
 {
-	$path = CMF_ROOT . "public/themes/" . $_path . "/" . $theme_name . "/language";
+	$path = public_path("themes/" . $_path . "/" . $theme_name . "/language");
 	if (!is_dir($path)) {
 		return [];
 	}
@@ -373,12 +373,11 @@ function app_lang($name = "")
 		return $_LANG;
 	}
 }
-function load_css($fileName)
+function load_css($fileName, ?string $theme = null)
 {
-	$theme_name = \App\Services\Theme\ThemeSelection::current("clientarea");
-	$path = "themes/clientarea/" . $theme_name . "/" . $fileName;
-	$pos_path = public_path($path);
-	return file_exists($pos_path) ? configuration("domain") . "/" . $path : false;
+	$theme_name = $theme ?? \App\Services\Theme\ThemeSelection::current("clientarea");
+	$url = \App\Services\Theme\BladeRenderer::assetUrl('/themes/clientarea/'.$theme_name, $fileName);
+	return is_file(public_path(ltrim($url, '/'))) ? rtrim((string) configuration("domain"), '/').$url : false;
 }
 function get_title_lang($name)
 {
@@ -4358,21 +4357,7 @@ function deleteUnusedFile()
 	if (strpos($_SERVER["HTTP_HOST"], "idcsmart.com") !== false) {
 		return false;
 	}
-	if (file_exists(CMF_ROOT . "public/themes/clientarea/default/apps.tpl")) {
-		@unlink(CMF_ROOT . "public/themes/clientarea/default/apps.tpl");
-	}
-	if (file_exists(CMF_ROOT . "public/themes/clientarea/default/appincome.tpl")) {
-		@unlink(CMF_ROOT . "public/themes/clientarea/default/appincome.tpl");
-	}
-	if (file_exists(CMF_ROOT . "public/themes/clientarea/default/applog.tpl")) {
-		@unlink(CMF_ROOT . "public/themes/clientarea/default/applog.tpl");
-	}
-	if (file_exists(CMF_ROOT . "public/themes/clientarea/default/apptransaction.tpl")) {
-		@unlink(CMF_ROOT . "public/themes/clientarea/default/apptransaction.tpl");
-	}
-	if (file_exists(CMF_ROOT . "public/themes/clientarea/default/apps/appsinner.tpl")) {
-		@unlink(CMF_ROOT . "public/themes/clientarea/default/apps/appsinner.tpl");
-	}
+
 	if (file_exists(plugin_root() . "addons/client_care")) {
 		deletedir(plugin_root() . "addons/client_care");
 	}
@@ -5451,7 +5436,8 @@ function shd_certification_url($url, $vars = [], $home = false)
 }
 function pay($invoiceid)
 {
-	$paymodal = file_get_contents(public_path(\App\Services\Theme\QruserAssets::ROOT . "/includes/paymodal.tpl"));
+	$theme = \App\Services\Theme\ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
+	$paymodal = app(\App\Services\Theme\BladeRenderer::class)->renderBlade("themes.clientarea.".$theme.".includes.paymodal", [], $theme, ["autoinclude" => false]);
 	return $paymodal . "<a href=\"javascript: payamount({$invoiceid});\" class=\"text-primary mr-2\" id=\"{$invoiceid}\"><i class=\"fas fa-check-circle\"></i>支付</a>";
 }
 function updatePersonalCertifiStatus($data)

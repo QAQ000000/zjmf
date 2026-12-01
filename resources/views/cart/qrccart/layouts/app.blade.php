@@ -1,1 +1,0 @@
-@extends('clientarea.layouts.app')

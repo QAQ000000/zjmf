@@ -44,11 +44,11 @@ final class BladeFrontendRoutingTest extends TestCase
 
     public function test_installed_blade_themes_remain_available_without_the_withdrawn_application(): void
     {
-        $this->assertFileExists(resource_path('views/clientarea/clientarea.blade.php'));
-        $this->assertFileExists(resource_path('views/clientarea/servicedetail.blade.php'));
-        $this->assertFileExists(resource_path('views/cart/qrccart/product.blade.php'));
-        $this->assertFileExists(public_path('themes/clientarea/QRuser/header.tpl'));
-        $this->assertFileExists(public_path('themes/cart/qrccart/product.tpl'));
+        $this->assertFileExists(resource_path('views/themes/clientarea/QRuser/clientarea.blade.php'));
+        $this->assertFileExists(resource_path('views/themes/clientarea/QRuser/servicedetail.blade.php'));
+        $this->assertFileExists(resource_path('views/themes/cart/qrccart/product.blade.php'));
+        $this->assertFileDoesNotExist(public_path('themes/clientarea/QRuser/header.tpl'));
+        $this->assertFileDoesNotExist(public_path('themes/cart/qrccart/product.tpl'));
         $this->assertDirectoryDoesNotExist(resource_path('client'));
         $this->assertDirectoryDoesNotExist(public_path('client'));
         $this->getJson('/v1/client/hosts/1/presentation')->assertNotFound();

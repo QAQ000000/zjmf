@@ -208,7 +208,6 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
     {
         $public = sys_get_temp_dir().'/zjmf-login-theme-'.bin2hex(random_bytes(8));
         File::ensureDirectoryExists($public.'/themes/clientarea/QRuser');
-        File::put($public.'/themes/clientarea/QRuser/header.tpl', '<header></header>');
         $this->app->usePublicPath($public);
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($public));
         DB::table('configuration')->where('setting', 'clientarea_default_themes')->update(['value' => 'default']);
@@ -241,9 +240,11 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
         $themes = $public.'/themes/clientarea';
         File::ensureDirectoryExists($themes.'/child-theme-example');
         File::ensureDirectoryExists($themes.'/QRuser');
-        File::put($themes.'/QRuser/login.tpl', '<form></form>');
         File::put($themes.'/child-theme-example/theme.config', "config-parent-theme:\"QRuser\"\r\n");
-        File::put($themes.'/child-theme-example/login.html', '<form></form>');
+        $views = $public.'/views';
+        File::ensureDirectoryExists($views.'/themes/clientarea/child-theme-example');
+        File::put($views.'/themes/clientarea/child-theme-example/login.blade.php', '<form></form>');
+        $this->app['view']->getFinder()->prependLocation($views);
         $this->app->usePublicPath($public);
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($public));
         DB::table('configuration')->where('setting', 'clientarea_default_themes')->update(['value' => 'child-theme-example']);

@@ -194,9 +194,9 @@ test('explicit request data is preserved when the modal has no serialized form',
 });
 
 test('the template cache key matches the actual modal script content', () => {
-    const template = fs.readFileSync(path.join(root, 'public/themes/clientarea/QRuser/includes/modal.tpl'), 'utf8');
+    const template = fs.readFileSync(path.join(root, 'resources/views/themes/clientarea/QRuser/includes/modal.blade.php'), 'utf8');
     const hash = crypto.createHash('sha256').update(source).digest('hex').slice(0, 12);
-    assert.ok(template.includes(`modal.js?v={$Ver}&amp;compat=${hash}`));
+    assert.ok(template.includes(`modal.js')?v={{ $Ver ?? '' }}&amp;compat=${hash}`));
 });
 
 let failed = 0;

@@ -35,8 +35,8 @@ final class ClientContractMarkupTest extends TestCase
     {
         foreach (['contract', 'contracthost'] as $template) {
             foreach ([
-                public_path('themes/clientarea/QRuser/'.$template.'.tpl'),
-                resource_path('views/clientarea/'.$template.'.blade.php'),
+                base_path('tests/Fixtures/legacy-themes/clientarea/QRuser/'.$template.'.tpl'),
+                resource_path('views/themes/clientarea/QRuser/'.$template.'.blade.php'),
             ] as $file) {
                 $source = file_get_contents($file);
                 $this->assertStringContainsString('.text(resData.party.username)', $source, $file);

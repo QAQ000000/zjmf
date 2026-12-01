@@ -125,7 +125,7 @@ class FrontendTemplatePathCompatibilityTest extends TestCase
             ])->fetch($argv[1], $vars);
         } else {
             $html = app(App\Services\Theme\BladeRenderer::class)->renderBlade(
-                'clientarea.'.ltrim($argv[1], '/'), $vars, config: ['autoinclude' => false],
+                'themes.clientarea.QRuser.'.ltrim($argv[1], '/'), $vars, config: ['autoinclude' => false],
             );
         }
         echo json_encode($html, JSON_THROW_ON_ERROR);

@@ -235,10 +235,8 @@ class MenusController extends AdminBaseController
 		$info = \App\Support\ThinkDbBridge::name("products")->where("id", $ids[0])->find();
 		$tpl_name = config("product_type_tpl")[$info["type"]];
 		$theme = ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
-		foreach (ThemeSelection::clientareaThemes($theme) as $name) {
-			if (is_file(public_path("themes/clientarea/" . $name . "/" . $tpl_name . ".tpl"))) {
-				return $tpl_name;
-			}
+		if (ThemeSelection::clientareaTemplateTheme($theme, $tpl_name) !== null) {
+			return $tpl_name;
 		}
 		return self::SERVICE_NAME;
 	}
@@ -397,19 +395,7 @@ class MenusController extends AdminBaseController
 	protected function getTplList()
 	{
 		$theme = ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
-		$themes = ThemeSelection::clientareaThemes($theme);
-		if ($themes === []) {
-			return [];
-		}
-		$arr = [self::SERVICE_NAME => self::SERVICE_NAME . ".tpl"];
-		foreach ($themes as $name) {
-			foreach (glob(public_path("themes/clientarea/" . $name . "/service_*.tpl")) ?: [] as $path) {
-				if (is_file($path)) {
-					$arr[pathinfo($path, PATHINFO_FILENAME)] ??= basename($path);
-				}
-			}
-		}
-		return $arr;
+		return ThemeSelection::serviceTemplates($theme);
 	}
 	protected function getWebTplList()
 	{

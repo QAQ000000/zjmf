@@ -12,7 +12,7 @@ final class NativeBladeThemeTest extends TestCase
     public function test_delivered_views_compile_without_generated_or_think_runtime_dependencies(): void
     {
         $count = 0;
-        foreach (['clientarea', 'cart/qrccart'] as $directory) {
+        foreach (['themes'] as $directory) {
             foreach (\Illuminate\Support\Facades\File::allFiles(resource_path('views/'.$directory)) as $file) {
                 $source = $file->getContents();
                 foreach (['GENERATED_PREFIX', 'includeAttributes', 'replaceIncludeAttributes', 'compiledLayout', 'ob_start', '\\think\\', '<?php', '$Think', "{{ '' }}"] as $obsolete) {
@@ -30,8 +30,8 @@ final class NativeBladeThemeTest extends TestCase
     public function test_native_context_does_not_share_request_values_between_renders(): void
     {
         $view = app(BladeRenderer::class);
-        $view->renderBlade('clientarea.error.alert', ['value' => 'first request', 'Lang' => []]);
-        $html = $view->renderBlade('clientarea.error.alert', ['value' => 'second request', 'Lang' => []]);
+        $view->renderBlade('themes.clientarea.QRuser.error.alert', ['value' => 'first request', 'Lang' => []]);
+        $html = $view->renderBlade('themes.clientarea.QRuser.error.alert', ['value' => 'second request', 'Lang' => []]);
         $this->assertStringNotContainsString('first', $html);
         $this->assertNull(view()->shared('Think'));
     }
@@ -39,7 +39,7 @@ final class NativeBladeThemeTest extends TestCase
     public function test_captcha_parameters_cannot_break_out_of_inline_javascript(): void
     {
         $payload = "x');alert(1);//";
-        $html = app(BladeRenderer::class)->renderBlade('clientarea.includes.verify', [
+        $html = app(BladeRenderer::class)->renderBlade('themes.clientarea.QRuser.includes.verify', [
             'Verify' => ['is_captcha' => 1], 'TplName' => 'login', 'Lang' => [],
             'type' => $payload, 'id' => 'fixture', 'positon' => 'top',
         ]);
@@ -52,7 +52,7 @@ final class NativeBladeThemeTest extends TestCase
 
     public function test_shared_partials_accept_explicit_parameters_and_escape_inline_scripts(): void
     {
-        $html = app(BladeRenderer::class)->renderBlade('clientarea.error.alert', [
+        $html = app(BladeRenderer::class)->renderBlade('themes.clientarea.QRuser.error.alert', [
             'value' => "</script><script>alert('x')</script>",
             'Lang' => ['alert' => 'Error'],
         ]);
@@ -69,7 +69,7 @@ final class NativeBladeThemeTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-12-01 21:00:00', 'Asia/Shanghai'));
         $timezone = date_default_timezone_get();
         try {
-            $view = view('clientarea.layouts.fragment', ['CustomDepot' => ['OpenNight' => '1']]);
+            $view = view('themes.clientarea.QRuser.layouts.fragment', ['CustomDepot' => ['OpenNight' => '1']]);
             $view->render();
             $this->assertSame(' data-theme="dark"', $view->getData()['Night']);
             $this->assertSame($timezone, date_default_timezone_get());

@@ -91,7 +91,7 @@ class BillingEmptyCartTemplateCompatibilityTest extends TestCase
             // Read the real empty cart, then render the shipped invoice, header and footer.
             $vars = $this->variables($status);
             $vars['CartShopData'] = (new Shop(7))->getShoppingCart();
-            $html = $view->renderBlade('clientarea.viewbilling', $vars, config: ['autoinclude' => true]);
+            $html = $view->renderBlade('themes.clientarea.QRuser.viewbilling', $vars, config: ['autoinclude' => true]);
 
             $document = new DOMDocument();
             $before = libxml_use_internal_errors(true);
