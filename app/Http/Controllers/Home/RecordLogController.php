@@ -56,6 +56,7 @@ class RecordLogController extends CommonController
 				$query->whereOr("ipaddr", "like", "%{$search_desc}%");
 			}
 		})->withAttr("description", function ($value, $data) {
+			$value = e($value);
 			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
 			preg_match_all($pattern, $value, $matches);
 			$name = $matches["name"];
@@ -181,6 +182,7 @@ class RecordLogController extends CommonController
 				$query->whereOr("ipaddr", "like", "%{$search_desc}%");
 			}
 		})->withAttr("description", function ($value, $data) {
+			$value = e($value);
 			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
 			preg_match_all($pattern, $value, $matches);
 			$name = $matches["name"];

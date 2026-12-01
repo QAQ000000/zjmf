@@ -136,4 +136,4 @@
         }
         });
         }
-    </script>
+    </script>@include('theme::partials.servicedetail.script', ['script' => 'log-pagination'])

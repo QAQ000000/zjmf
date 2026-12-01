@@ -1,7 +1,6 @@
 @use('Illuminate\Support\Js', 'Js')
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 
-<form>
 <input type="hidden" value="{{ $Token ?? '' }}" />
 <div class="pay-body">
 
@@ -51,10 +50,7 @@
 </div>
 @elseif(($Pay['pay_html']['type'] ?? null)=='html')
 
-<!--{{ $Pay['pay_html']['data'] ?? '' }}-->
-<div class="add-html" id="pay-type">
-
-</div>
+<div class="add-html">{!! Theme::installedPluginHtml($Pay['pay_html']['data'] ?? '') !!}</div>
 <div class="pay-tools" style="margin-top:10px">
 {{--@if($Action!='recharge')
 <select class="form-control select-pay" >
@@ -124,10 +120,7 @@
 </select>
 </div>
 @elseif(($Pay['pay_html']['type'] ?? null)=='html')
-<!--{{ $Pay['pay_html']['data'] ?? '' }}-->
-<div class="add-html" id="pay-type">
-
-</div>
+<div class="add-html">{!! Theme::installedPluginHtml($Pay['pay_html']['data'] ?? '') !!}</div>
 <div class="pay-tools" style="margin-top:10px">
 {{--@if($Action!='recharge')
 <select class="form-control select-pay" >
@@ -165,4 +158,3 @@
 @endif
 @endif
 </div>
-</form>

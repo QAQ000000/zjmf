@@ -1,6 +1,6 @@
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 @if(($Setting['cart_product_description'] ?? null))
-<div class="alert alert-success alert-dismissable mt-5">{{ $Setting['cart_product_description'] ?? '' }}</div>
+<div class="alert alert-success alert-dismissable mt-5">{!! Theme::html($Setting['cart_product_description'] ?? '') !!}</div>
 @endif
 <!--销售-->
 @if($Userinfo && ($Userinfo['user']['sale_id'] ?? null) == '0' && $sale_setting == '2')

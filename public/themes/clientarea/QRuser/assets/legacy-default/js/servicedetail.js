@@ -613,58 +613,46 @@ function getGeneralLog (id, page) {
 
 // 日志
 function getLogList (id) {
-  var tableDataHtml = ''
   $.ajax({
-    type: "get",
+    type: 'GET',
     url: '/user_logdcims',
-    data: {
-      hid: id,
-      // keywords: $('#transactionsearchInp').val()
-    },
-    success: function (data) {
-      if (data.status != 200) return false
-      data.data.log_list.forEach(function (item) {
-        tableDataHtml += `
-            <tr>
-              <td>${moment(item.create_time * 1000).format('YYYY-MM-DD HH:m:s')}</td>
-              <td>${item.description}</td>
-              <td>${item.user}</td>
-              <td>${item.ipaddr}</td>
-            </tr>
-          `
+    data: { hid: id },
+    success: function (response) {
+      if (response.status != 200) return
+      const rows = response.data.log_list.map(function (item) {
+        return $('<tr>').append(
+          $('<td>').text(moment(item.create_time * 1000).format('YYYY-MM-DD HH:m:s')),
+          // The log controller escapes the description and adds framework-generated reference links.
+          $('<td>').html(item.description),
+          $('<td>').text(item.user),
+          $('<td>').text(item.ipaddr)
+        )
       })
-      $('#logTableData').html(tableDataHtml)
+      $('#logTableData').empty().append(rows)
     }
-  });
+  })
 }
-
 
 // 交易记录
 function getRechargeList (id) {
-  var tableDataHtml = ''
   $.ajax({
-    type: "get",
+    type: 'GET',
     url: '/host/hostrecharge',
-    data: {
-      hostid: id,
-      keywords: $('#transactionsearchInp').val()
-    },
-    success: function (data) {
-      if (data.status != 200) return false
-      data.data.invoices.forEach(function (item) {
-        tableDataHtml += `
-              <tr>
-                <td>${moment(item.pay_time * 1000).format('YYYY-MM-DD')}</td>
-                <td>${item.type}</td>
-                <td>${item.amount_in}</td>
-                <td>${item.trans_id}</td>
-                <td>${item.gateway}</td>
-              </tr>
-          `
+    data: { hostid: id, keywords: $('#transactionsearchInp').val() },
+    success: function (response) {
+      if (response.status != 200) return
+      const rows = response.data.invoices.map(function (item) {
+        return $('<tr>').append(
+          $('<td>').text(moment(item.pay_time * 1000).format('YYYY-MM-DD')),
+          $('<td>').text(item.type),
+          $('<td>').text(item.amount_in),
+          $('<td>').text(item.trans_id),
+          $('<td>').text(item.gateway)
+        )
       })
-      $('#transactionTableData').html(tableDataHtml)
+      $('#transactionTableData').empty().append(rows)
     }
-  });
+  })
 }
 
 // 重置授权后 获取新数据

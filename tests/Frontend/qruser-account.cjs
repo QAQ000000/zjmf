@@ -17,6 +17,7 @@ function fixture(config = {}, deferReady = false) {
     const source = {
         textContent: JSON.stringify(config),
         parentNode: {querySelector: () => ({content: {textContent: config.target}})},
+        closest: () => config.paymentContainer,
         remove() {},
     };
     function $(selector) {
@@ -94,6 +95,18 @@ function fixture(config = {}, deferReady = false) {
     poll.success({status: 1000, data: 'javascript:invalid',});
     assert.equal(f.timers.size, 0);
     assert.equal(f.globals.location.href, 'servicedetail?id=8');
+}
+
+{
+    const f = fixture({invoiceId: '23', gatewayType: 'html', paymentContainer: '#pay-content'});
+    const mounts = [];
+    f.$('#pay-content').html = markup => mounts.push(markup);
+    load('payment', f.globals);
+    f.globals.window.payNow();
+    const fragment = '<div class="add-html"><form action="/gateway"><button>Pay</button></form></div>';
+    f.requests.shift().success(fragment);
+    assert.deepEqual(mounts, [fragment]);
+    assert.equal(f.timers.size, 0, 'Replacing the payment fragment stops the previous poll');
 }
 
 {

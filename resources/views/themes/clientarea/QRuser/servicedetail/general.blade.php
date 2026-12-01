@@ -101,7 +101,7 @@ data-target=".cancelrequire">{{ $Lang['out_service'] ?? '' }}</button>
 @foreach(hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_data']['id']]) as $item)
 <div class="btn-group ml-0 mr-2">
   <span>
-  {{ $item ?? '' }}  </span>
+  {!! \App\Services\Theme\ThemeOutput::installedPluginHtml($item) !!}  </span>
 </div>
   @endforeach
 <!-- 结束 -->

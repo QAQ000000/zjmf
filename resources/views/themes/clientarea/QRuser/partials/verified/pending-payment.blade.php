@@ -21,8 +21,9 @@
 <div><b>本次认证免费！</b> <span class="text-muted"> 剩余免费次数： {{ $Verified['freetimes_use'] ?? '' }}/{{ $Verified['freetimes'] ?? '' }}</span></div>
 </div>
 <div class="card-body text-center border-top">
-@if($CertifiHtml)
-{{ $CertifiHtml ?? '' }}@endif
+@if(!empty($CertifiHtml))
+{!! Theme::installedPluginHtml($CertifiHtml) !!}
+@endif
 @if($QrcodeUrl) <!-- 支付宝做特殊处理 -->
 <h5 class="pt-2 font-weight-bold h5 py-4">请使用支付宝扫描二维码</h5>
 <a href="" id="qrcodeUrl"><div id="qrcode" class="d-flex justify-content-center"></div></a>
@@ -63,8 +64,9 @@
 </div>
 @endif
 <div class="card-body text-center border-top">
-@if($CertifiHtml)
-{{ $CertifiHtml ?? '' }}@endif
+@if(!empty($CertifiHtml))
+{!! Theme::installedPluginHtml($CertifiHtml) !!}
+@endif
 @if($QrcodeUrl) <!-- 支付宝做特殊处理 -->
 <h5 class="pt-2 font-weight-bold h5 py-4">请使用支付宝扫描二维码</h5>
 <a href="" id="qrcodeUrl"><div id="qrcode" class="d-flex justify-content-center"></div></a>

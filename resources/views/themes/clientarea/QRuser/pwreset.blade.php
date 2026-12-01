@@ -62,6 +62,7 @@ input{
             <div class="item">
               <p class="text-left">{{ $Setting['company_name'] ?? '' }}找回密码</p>
             </div>
+@include('theme::partials.security.login-custom-content', ['content' => $Setting['login_header'] ?? ''])
             <div class="qregb">
               <ul class="affs-nav nav nav-tabs nav-tabs-custom nav-justified" role="tablist">
 @if(($Pwreset['allow_login_phone'] ?? null))
@@ -159,7 +160,7 @@ input{
     </div>
   </div>
 @if(($Setting['login_footer'] ?? null))
-  <div class="text-center">{{ $Setting['login_footer'] ?? '' }}</div>
+  <div class="text-center">{!! Theme::html($Setting['login_footer'] ?? '') !!}</div>
 @endif
 </div>
 

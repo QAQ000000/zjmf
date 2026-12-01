@@ -36,6 +36,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
             'product_config_groups', 'product_config_links', 'product_config_options', 'product_config_options_sub',
             'product_config_options_links', 'host_config_options', 'promo_code', 'downloads', 'product_downloads',
             'cancel_reason', 'contract', 'contract_pdf', 'user_product_bates', 'user_products', 'servers', 'server_groups',
+            'activity_log', 'api_resource_log',
         ];
         $socket = getenv('ZJMF_SSR_QUERY_MYSQL_SOCKET');
         if ($socket) {
@@ -70,6 +71,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
             'cookie_clientarea_nmae' => 'ssr-query-budget', 'order_page_style' => 'area',
             'domain' => 'http://localhost', 'company_name' => 'SSR Query Cloud',
             'contract_open' => '1', 'second_verify_action_home' => '', 'second_verify_action_home_type' => '',
+            'clients_profoptional' => '',
             'company_email' => '', 'company_profile' => '', 'main_address' => '', 'main_phone' => '',
             'company_qq' => '', 'beta_version' => 'fixture',
         ] as $key => $value) {
@@ -487,6 +489,75 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $this->assertCount(20, $config['hostIds']);
         $this->assertCount(1, $xpath->query('//script[contains(@src, "/clipboard.min.js")]'));
         $this->assertCount(0, $xpath->query('//script[contains(@src, "/clipboard.min.js}")]'));
+    }
+
+    public function test_service_pagination_links_preserve_filters_and_open_the_next_page(): void
+    {
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+        $headers = ['Authorization' => 'Bearer '.$jwt];
+        $query = ['groupid' => 29, 'limit' => 1, 'domain_status' => ['Active'], 'sample' => 'A & "B"'];
+        $html = $this->get('/service?'.http_build_query($query), $headers)->assertOk()->getContent();
+        $document = new \DOMDocument();
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $link = $xpath->query('//ul[contains(@class, "pagination")]/li/a[@class="page-link" and text()="2"]')->item(0);
+        $this->assertNotNull($link);
+        $href = $link->getAttribute('href');
+        $this->assertSame('/service', parse_url($href, PHP_URL_PATH));
+        parse_str(parse_url($href, PHP_URL_QUERY), $nextQuery);
+        $this->assertEquals($query + ['page' => 2], $nextQuery);
+        $this->assertStringContainsString('&amp;', $html);
+        $firstHost = $xpath->query('//tbody[@id="serviceTbody"]//input[@data-status]')->item(0)->getAttribute('id');
+        $nextHtml = $this->get($href, $headers)->assertOk()->getContent();
+        $document->loadHTML($nextHtml, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $this->assertSame('2', trim($xpath->query('//li[contains(@class, "active")]/a[@class="page-link"]')->item(0)->textContent));
+        $this->assertNotSame($firstHost, $xpath->query('//tbody[@id="serviceTbody"]//input[@data-status]')->item(0)->getAttribute('id'));
+    }
+
+    public function test_log_pages_generate_reference_links_and_keep_description_text_inert(): void
+    {
+        $description = 'Host ID:11 & <em>literal</em> <script>fixtureUnexpected()</script>';
+        DB::table('activity_log')->insert(['uid' => 7, 'usertype' => 'Client', 'type' => 0, 'description' => $description]);
+        DB::table('api_resource_log')->insert(['uid' => 7, 'description' => $description]);
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+
+        foreach (['/systemlog', '/apilog'] as $url) {
+            $html = $this->get($url, ['Authorization' => 'Bearer '.$jwt])->assertOk()->getContent();
+            $document = new \DOMDocument();
+            $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new \DOMXPath($document);
+            $this->assertCount(1, $xpath->query('//td/a[@href="/servicedetail?id=11" and contains(@class, "el-link")]'));
+            $this->assertCount(0, $xpath->query('//td//em | //script[text()="fixtureUnexpected()"]'));
+        }
+    }
+
+    public function test_cart_checkout_notice_turns_only_the_system_actions_into_links(): void
+    {
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+        $message = 'Verify & continue <em>literal</em>';
+        $cart = $this->partialMock(\App\Http\Controllers\Home\CartController::class);
+        $cart->shouldReceive('settle')->once()->andReturn(['status' => 410, 'msg' => $message, 'msg_phone' => 'Bind phone']);
+        $html = $this->post('/cart?action=viewcart&statuscart=checkout&carttheme=qrccart', ['terms' => 'on'], ['Authorization' => 'Bearer '.$jwt])
+            ->assertOk()->getContent();
+        $document = new \DOMDocument();
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $this->assertCount(1, $xpath->query('//strong/a[@href="/verified"]'));
+        $this->assertCount(1, $xpath->query('//strong/a[@href="/security"]'));
+        $this->assertCount(0, $xpath->query('//strong/em'));
+        $this->assertStringContainsString(e($message), $html);
+    }
+
+    public function test_direct_download_errors_return_plain_text(): void
+    {
+        $down = $this->partialMock(\App\Http\Controllers\Home\DownController::class);
+        $message = 'Download unavailable for product <em>Literal</em>';
+        $down->shouldReceive('productFile')->once()->andReturn(['status' => 406, 'msg' => $message]);
+
+        $this->get('/downloads?action=download&type=0&id=1')->assertOk()
+            ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
+            ->assertContent($message);
     }
 
     #[DataProvider('pages')]

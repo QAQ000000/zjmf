@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
 <style>
@@ -36,7 +37,7 @@ white-space: normal;
 <div class="mt-4">
   <div class="text-muted font-size-14">
 <div class="mb-4">
-  <iframe id="viewcontent" scrolling="no" style="border: none; width: 100%"></iframe>
+  <iframe id="viewcontent" sandbox="allow-same-origin allow-top-navigation-by-user-activation" scrolling="no" style="border: none; width: 100%"></iframe>
 </div>
   </div>
   <hr />
@@ -98,12 +99,11 @@ table { width: 100%; }
 img { width: 100%; height: auto; }
 p { display: block !important; white-space: normal; }
 </style>`
-let content = `{!! ($ViewAnnouncement['content'] ?? null) !!}`
-content = content.indexOf('</head>') > 0 ? content.replace('</head>', `${viewstyle}</head>`) : `${content}${viewstyle}`
+const content = @js(Theme::html($ViewAnnouncement['content'] ?? null));
 const iframe = document.querySelector('#viewcontent')
 const viewdoc = iframe.contentDocument
 viewdoc.open()
-viewdoc.write(content)
+viewdoc.write(viewstyle + content)
 viewdoc.close()
 iframe.height = viewdoc.body.scrollHeight + 20
   })

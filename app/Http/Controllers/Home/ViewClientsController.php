@@ -6,8 +6,10 @@ use App\Services\Logic\CertificationSubmission;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\HostHeaderUpstream;
+use App\Services\Theme\ThemeOutput;
 use App\Services\Theme\ThemeSelection;
 use App\Support\ClientRequestRecord;
+use Illuminate\Support\HtmlString;
 
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "clientarea");
 defined("VIEW_TEMPLATE_WEBSITE") || define("VIEW_TEMPLATE_WEBSITE", true);
@@ -1126,7 +1128,7 @@ class ViewClientsController extends ViewBaseController
 				$this->redirect("/downloads");
 			} else {
 				if (is_array($download)) {
-					if ($download["type"] == 1) {
+					if (($download["type"] ?? 0) == 1) {
 						header("location:{$this->ViewModel->domain}/login");
 						exit;
 					} else {
@@ -1142,7 +1144,7 @@ class ViewClientsController extends ViewBaseController
 				} else {
 					$msg = "";
 				}
-				exit($msg);
+				return response($msg)->header("Content-Type", "text/plain; charset=UTF-8");
 			}
 		}
 		$cates = $Down->cates($request);
@@ -1172,7 +1174,7 @@ class ViewClientsController extends ViewBaseController
 		$RecordLog = controller("RecordLog");
 		$getUserLogs = $RecordLog->getUserLogs($request);
 		$dataSystemlog = $getUserLogs["data"]["log_list"];
-		$data["SystemLog"] = $dataSystemlog;
+		$data["SystemLog"] = $this->recordLogViewRows($dataSystemlog);
 		$data["Title"] = get_title_lang("title_systemlog");
 		$data["Total"] = $getUserLogs["data"]["count"];
 		$data["Pages"] = $this->ajaxPages($dataSystemlog, $limit, $page, $getUserLogs["data"]["count"]);
@@ -1218,13 +1220,13 @@ class ViewClientsController extends ViewBaseController
 		}
 		$request->page = $page;
 		$request->limit = $limit;
-		$request->order = $orderby;
+		$request->order = $orderby === "user" ? "b.username" : "a." . $orderby;
 		$request->sort = $sort;
 		$User = controller("ZjmfFinanceApi");
 		$user_action_log = $User->apiLog($request);
 		$dataLoginlog = $user_action_log["data"]["logs"];
 		foreach ($dataLoginlog as &$value) {
-			$value = ["create_time" => $value["create_time"], "description" => $value["description"], "user" => $value["username"], "ipaddr" => $value["ip"]];
+			$value = ["create_time" => $value["create_time"], "description" => $value["description"], "description_parts" => $value["description_parts"] ?? [], "user" => $value["username"], "ipaddr" => $value["ip"]];
 		}
 		$data["APILog"] = $dataLoginlog;
 		$data["Title"] = get_title_lang("title_apilog");
@@ -1846,7 +1848,7 @@ class ViewClientsController extends ViewBaseController
 				$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
 				$sort = $param["sort"] ?? "DESC";
 				$getUserLogDcs = $RecordLog->getUserLogDcs($request);
-				$data["RecordLog"] = $getUserLogDcs["data"]["log_list"];
+				$data["RecordLog"] = $this->recordLogViewRows($getUserLogDcs["data"]["log_list"]);
 				$data["Total"] = $getUserLogDcs["data"]["count"];
 				$data["Pages"] = $this->ajaxPages($getUserLogDcs["data"]["log_list"], $limit, $page, $getUserLogDcs["data"]["count"]);
 				$data["Limit"] = $limit;
@@ -2081,6 +2083,14 @@ class ViewClientsController extends ViewBaseController
 		} else {
 			$data["ErrorMsg"] = $result["msg"] ?? "启动支付失败";
 		}
+	}
+
+	private function recordLogViewRows(array $rows): array
+	{
+		return array_map(static function (array $row): array {
+			$row["description"] = new HtmlString(ThemeOutput::html($row["description"] ?? ""));
+			return $row;
+		}, $rows);
 	}
 
 	private function renderPaymentFragment(array $data)

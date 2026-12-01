@@ -76,7 +76,13 @@
 
 <script>
   // 打开详情
-var message={!! (Js::encode($Message) ?? null) !!};
+var message = @js(array_map(static function ($item) {
+    $item['content'] = Theme::html($item['content'] ?? '');
+    $item['attachment'] = array_map(static function ($attachment) {
+        return ['path' => Theme::url($attachment['path'] ?? ''), 'name' => $attachment['name'] ?? ''];
+    }, is_array($item['attachment'] ?? null) ? $item['attachment'] : []);
+    return $item;
+}, $Message ?? []));
 function openContent(key,ids) {
   $('#msgContent').html(message[key].content);
   if (message[key].attachment?.length) {
@@ -86,15 +92,13 @@ const str = `
 `
 $("#msgContent").append(str);
   }
-$.each(message[key].attachment,function(k,v){
-down=`
-<div class="mb-1">
-  <a href="${v.path}" target="_blank">${v.name}</a>
-</div>
-`;
-$("#msgContent").append(down);
-  });
-  
+$.each(message[key].attachment, function (key, attachment) {
+  if (!attachment.path) return;
+  $('<div>').addClass('mb-1').append(
+    $('<a>').attr({ href: attachment.path, target: '_blank', rel: 'noopener' }).text(attachment.name)
+  ).appendTo('#msgContent');
+});
+
   $.get('' + '/read_messgage', {ids},
 function (data, textStatus, jqXHR) {},
 "dataType"

@@ -6,7 +6,9 @@ use App\Services\Theme\BladeRenderer;
 use App\Services\Theme\ThemeSelection;
 use App\Support\ClientRequestRecord;
 use App\Support\SiteDataCache;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
 
 class ViewBaseController extends CommonController
 {
@@ -115,14 +117,21 @@ class ViewBaseController extends CommonController
 	}
 	protected function ajaxPages($showdata = [], $listRow = 10, $curpage = 1, $total = 0)
 	{
-		$url = "/" . request()->action();
-		$p = \think\paginator\driver\Bootstrap::make($showdata, $listRow, $curpage, $total, false, ["var_page" => "page", "path" => $url, "fragment" => "", "query" => $_GET]);
-		$pages = $p->render();
-		$default_pages = "<li class=\"page-item disabled\"><a class=\"page-link\" href=\"#\">&laquo;</a></li>
-	<li class=\"page-item active\"><a class=\"page-link\" href=\"#\">1</a></li>
-	<li class=\"page-item disabled\"><a class=\"page-link\" href=\"#\">&raquo;</a></li>";
-		$pages = !empty($pages) ? $pages : $default_pages;
-		return $pages;
+		$request = request();
+		$listRow = max(1, (int) $listRow);
+		$lastPage = max(1, (int) ceil($total / $listRow));
+		$paginator = new LengthAwarePaginator(
+			$showdata,
+			$total,
+			$listRow,
+			max(1, min((int) $curpage, $lastPage)),
+			["path" => "/" . ltrim($request->getPathInfo(), "/")],
+		);
+		// Controllers add internal filters to the request bag while preparing their queries.
+		parse_str((string) $request->server("QUERY_STRING", ""), $query);
+		$paginator->appends($query);
+
+		return new HtmlString($paginator->render("pagination.bootstrap-items"));
 	}
 	public function view($tplName, $data = [], $config = [])
 	{

@@ -30,7 +30,7 @@ var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 </script>
 <div class="container-fluid p-0">
   @if(($Setting['login_header'] ?? null))
-  <div class="text-center">{{ $Setting['login_header'] ?? '' }}</div>
+  <div class="text-center">{!! Theme::html($Setting['login_header'] ?? '') !!}</div>
   @endif
   <div class="row no-gutters">
 <div class="col-xl-7 bglogo">
@@ -172,7 +172,7 @@ required>
   </div>
 
 @if(($Setting['login_footer'] ?? null))
-<div class="text-center">{{ $Setting['login_footer'] ?? '' }}</div>
+<div class="text-center">{!! Theme::html($Setting['login_footer'] ?? '') !!}</div>
 @endif
   <!-- end row -->
 </div>

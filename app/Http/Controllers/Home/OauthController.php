@@ -44,17 +44,14 @@ class OauthController extends CommonController
 			$class = cmf_get_oauthPlugin_class_shd($plugin["name"], $this->modules);
 			$obj = new $class();
 			$meta = $obj->meta();
+			$oauth_img = null;
 			if (in_array($plugin["name"], $oauth)) {
 				$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 			}
 			if (in_array($plugin["name"], $oauth2)) {
 				$oauth_img = WEB_ROOT . "plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 			}
-			if (stripos($oauth_img, ".svg") === false) {
-				$plugins[$k]["img"] = "<img width=40 height=40 src=\"" . base64EncodeImage($oauth_img) . "\" />";
-			} else {
-				$plugins[$k]["img"] = file_get_contents($oauth_img);
-			}
+			$plugins[$k]["img"] = \App\Services\Theme\ThemeOutput::oauthImage(base64EncodeImage($oauth_img), 40);
 		}
 		return jsonrule(["data" => $plugins, "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}

@@ -113,6 +113,7 @@ body{
             </div>
         </div>
         <div class="loginDiv ng-scope">
+@include('theme::partials.security.login-custom-content', ['content' => $Setting['login_header'] ?? ''])
             <div class="QRLoginSwitchDiv ng-scope">
 @if(($Login['allow_login_phone'] ?? null)==1)
                 <div class="accountLogin">
@@ -243,7 +244,7 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
 @foreach(($Oauth ?? []) as $list)
                                     <li class="list-inline-item">
                                         <a href="{{ Theme::url(($list['url'] ?? null), false) }}" class="social-list-item text-white" target="blank">
-                                            {{ $list['img'] ?? '' }}                                        </a>
+                                            {!! Theme::oauthIcon($list['img'] ?? '') !!}                                        </a>
                                     </li>
 @endforeach
                                 </ul>
@@ -252,6 +253,7 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
 @endif
                 </div>
             </div>
+@include('theme::partials.security.login-custom-content', ['content' => $Setting['login_footer'] ?? ''])
         </div>
     </div>
 @if(($Login['second_verify_action_home_login'] ?? null)==1)

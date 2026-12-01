@@ -350,7 +350,7 @@ API
                 @foreach(($Security['oauthBind'] ?? []) as $oauth)
                 <div class="security-item">
                     <div class="security-item-icon">
-                        {{ $oauth['img'] ?? '' }}                    </div>
+                        {!! Theme::oauthIcon($oauth['img'] ?? '') !!}                    </div>
                     <div class="security-item-info">
                         <div class="security-item-text">
                             <h4 class="security-item-title">

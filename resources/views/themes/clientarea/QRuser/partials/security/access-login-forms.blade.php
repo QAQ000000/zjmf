@@ -2,7 +2,7 @@
 
 <div class="container-fluid p-0">
 @if(($Setting['login_header'] ?? null))
-<div class="text-center">{{ $Setting['login_header'] ?? '' }}</div>
+<div class="text-center">{!! Theme::html($Setting['login_header'] ?? '') !!}</div>
 @endif
 <div class="row no-gutters">
 
@@ -179,7 +179,7 @@ type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
 @foreach(($Oauth ?? []) as $list)
 <li class="list-inline-item">
 <a href="{{ Theme::url(($list['url'] ?? null), false) }}" class="social-list-item text-white" target="blank">
-{{ $list['img'] ?? '' }}</a>
+{!! Theme::oauthIcon($list['img'] ?? '') !!}</a>
 </li>
 @endforeach
 </ul>
@@ -198,7 +198,7 @@ type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
 </div>
 
 @if(($Setting['login_footer'] ?? null))
-<div class="text-center">{{ $Setting['login_footer'] ?? '' }}</div>
+<div class="text-center">{!! Theme::html($Setting['login_footer'] ?? '') !!}</div>
 @endif
 <!-- end row -->
 </div>

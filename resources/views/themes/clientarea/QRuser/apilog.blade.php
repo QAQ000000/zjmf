@@ -92,7 +92,7 @@
 <tbody>
 @foreach(($APILog ?? []) as $list)
 <tr>
-<td class="d-flex">{{ $list['description'] ?? '' }}</td>
+<td class="d-flex">@include('theme::partials.api-log-description', ['log' => $list])</td>
 <td>{{ date("Y-m-d H:i", is_numeric(($list['create_time'] ?? null)) ? (int)($list['create_time'] ?? null) : (int)strtotime((string)($list['create_time'] ?? null))) }}</td>
 <td>{{ $list['ipaddr'] ?? '' }}</td>
 <td>{{ $list['user'] ?? '' }}</td>

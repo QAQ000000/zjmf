@@ -216,8 +216,12 @@ class TemplatePaymentWorkflowTest extends TestCase
     {
         $this->seedInvoice(['subtotal' => 10, 'total' => 6]);
         $this->renderShippedTemplate = true;
-        $this->billing(['use_credit' => 0, 'use_credit_limit' => 0])->assertOk()
+        $response = $this->billing(['use_credit' => 0, 'use_credit_limit' => 0])->assertOk()
             ->assertSee('Synthetic gateway output')->assertDontSee('<button type="button" class="btn btn-primary  waves-effect pay-now"', false);
+        $document = new \DOMDocument();
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $this->assertCount(1, $xpath->query('//div[@class="add-html"]/form[@action="/fixture/gateway" and @method="post"]/button'));
         $this->assertCount(1, DpaymentPlugin::$calls);
         $this->assertEquals(10, DpaymentPlugin::$calls[0]['total_fee']);
         $this->assertDatabaseHas('invoices', ['id' => 71, 'total' => 10, 'status' => 'Unpaid']);
@@ -441,6 +445,6 @@ class DpaymentPlugin
         if (self::$fail) {
             throw new \RuntimeException('Synthetic gateway failure');
         }
-        return ['type' => 'html', 'data' => 'Synthetic gateway output'];
+        return ['type' => 'html', 'data' => '<form method="post" action="/fixture/gateway"><button>Synthetic gateway output</button></form>'];
     }
 }

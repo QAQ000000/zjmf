@@ -123,6 +123,31 @@ final class QrccartBladeParityTest extends TestCase
         }
     }
 
+    public function test_checkout_notice_and_product_rich_text_keep_safe_links(): void
+    {
+        $this->selectTheme('qrccart');
+        $data = $this->cartData();
+        $unsafe = '<script>window.fixtureUnexpected()</script><a href="javascript:fixtureUnexpected()">Bad</a><img src="/logo.png" onerror="fixtureUnexpected()">';
+        $rich = '<a href="/terms">Terms</a>'.$unsafe;
+        $data['Cart']['products'][0]['description'] = '<li>'.$rich.'</li>';
+        $data['CartConfig']['product']['description'] = $rich;
+        $data['Setting']['cart_product_description'] = $rich;
+        $data['ErrorMsg'] = new \Illuminate\Support\HtmlString(e($unsafe).'<a href="/verified">Verify</a>');
+
+        foreach (['product', 'configureproduct', 'viewcart'] as $page) {
+            $this->bindRequest($page, $data['Get']);
+            $html = $this->compareTemplate($page, $data, ['autoinclude' => false]);
+            $dom = $this->xpath($html);
+            $this->assertGreaterThan(0, $dom->query('//a[@href="/terms" and text()="Terms"]')->length);
+            $this->assertCount(0, $dom->query('//*[@onerror] | //a[starts-with(@href, "javascript:fixture")]'));
+            $this->assertStringNotContainsString('<script>window.fixtureUnexpected()', $html);
+            if ($page === 'viewcart') {
+                $this->assertCount(1, $dom->query('//strong/a[@href="/verified"]'));
+                $this->assertStringContainsString(e($unsafe), $html);
+            }
+        }
+    }
+
     public function test_os_group_selection_and_icons_keep_the_configurator_contract(): void
     {
         $this->selectTheme('qrccart');

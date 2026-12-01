@@ -76,7 +76,7 @@ class="btn btn-danger btn-sm">
 {{ $reply['format_time'] ?? '' }}</div>
 </div>
 <div class="message p-3">
-<div>{{ $reply['content'] ?? '' }}</div>
+<div style="white-space: pre-wrap">{!! Theme::html($reply['content'] ?? '') !!}</div>
 @if(($reply['attachment'] ?? null))
 <div>{{ $Lang['enclosure'] ?? '' }}：</div>
 @foreach(($reply['attachment'] ?? []) as $attachments)

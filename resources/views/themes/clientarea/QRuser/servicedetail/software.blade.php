@@ -50,7 +50,7 @@ data-target=".cancelrequire">{{ $Lang['out_service'] ?? '' }}</button>
 <!--  20210331 增加产品转移hook输出按钮template_after_servicedetail_suspended.5-->
 @foreach(hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_data']['id']]) as $item)
   <span class="btnzhuanyi">
-  {{ $item ?? '' }}  </span>
+  {!! \App\Services\Theme\ThemeOutput::installedPluginHtml($item) !!}  </span>
   @endforeach
 <!-- 结束 -->
   </div>

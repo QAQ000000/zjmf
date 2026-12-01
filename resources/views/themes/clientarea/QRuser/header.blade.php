@@ -16,7 +16,7 @@
         var language=null;
         </script>
 @foreach(hook('client_area_head_output') as $item)
-        {{ $item ?? '' }}@endforeach
+        {!! \App\Services\Theme\ThemeOutput::installedPluginHtml($item) !!}@endforeach
 @if(($CustomDepot['web_css'] ?? null))
     <style>
     {{ $CustomDepot['web_css'] ?? '' }}    </style>

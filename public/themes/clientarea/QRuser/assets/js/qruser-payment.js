@@ -4,6 +4,7 @@
     if (!source) return;
     const config = JSON.parse(source.textContent);
     const gateway = source.parentNode.querySelector('[data-qruser-gateway]');
+    const paymentContent = $(source.closest('#pay-content, #pay .modal-body') || '#pay .modal-body');
     source.remove();
     const modal = $('#pay');
     let timer = null;
@@ -60,7 +61,8 @@
             success: (markup) => {
                 if (!mounted) return;
                 stopPolling();
-                $('#pay-content,#pay .modal-body').html(markup);
+                // The payment endpoint returns Blade and installed gateway markup, including gateway scripts.
+                paymentContent.html(markup);
                 $('.pay').modal('show');
                 if (ready) ready();
             },
@@ -83,7 +85,7 @@
             success: (markup) => {
                 if (!mounted) return;
                 stopPolling();
-                $('#pay .modal-body').html(markup);
+                paymentContent.html(markup);
                 $('.pay').modal('show');
             },
         });
@@ -92,7 +94,7 @@
     function refreshInvoice() {
         const useCredit = $('input[name=use_credit]').prop('checked') ? 1 : 0;
         const payment = $('.select-pay').val();
-        $('#pay-content,#pay .modal-body').html($('#loading-icon').html());
+        paymentContent.html($('#loading-icon').html());
         replacePayment('/pay?action=billing', {
             invoiceid: config.invoiceId,
             use_credit: useCredit,

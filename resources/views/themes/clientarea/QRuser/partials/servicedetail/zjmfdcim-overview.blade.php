@@ -201,7 +201,7 @@ data-func="{{ $item['func'] ?? '' }}" data-type="{{ $item['type'] ?? '' }}" data
   @foreach(hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_data']['id']]) as $item)
   <div class="btn-group ml-2 mr-2 mt-2">
 <span>
-  {{ $item ?? '' }}</span>
+  {!! \App\Services\Theme\ThemeOutput::installedPluginHtml($item) !!}</span>
   </div>
   @endforeach
   <!-- 结束 -->

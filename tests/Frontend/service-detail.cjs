@@ -32,6 +32,10 @@ function fixture(overrides = {}) {
                     handlers.set(JSON.stringify([selector, event, filter]), args.at(-1));
                     return this;
                 },
+                off(event, filter = '') {
+                    handlers.delete(JSON.stringify([selector, event, filter]));
+                    return this;
+                },
                 trigger() { return this; },
                 change(handler) { return this.on('change', handler); },
                 click(handler) { return this.on('click', handler); },
@@ -41,6 +45,7 @@ function fixture(overrides = {}) {
                     this.attrs[key] = args[0]; return this;
                 },
                 attr(key, value) {
+                    if (arguments.length === 1 && typeof key === 'string') return this.attrs[key];
                     Object.assign(this.attrs, typeof key === 'object' ? key : { [key]: value }); return this;
                 },
                 data(key, ...args) {
@@ -89,6 +94,7 @@ function fixture(overrides = {}) {
 
     const sandbox = vm.createContext({
         $: jquery, document, URLSearchParams, console: { log() {} },
+        moment: () => ({ format: () => 'Fixture date' }),
         window: { open() {} },
         location: { reload() {} },
         ClipboardJS: function () { this.on = () => {}; },
@@ -110,11 +116,67 @@ function fixture(overrides = {}) {
     load('config');
     return {
         sandbox, requests, toasts, get, load, ready,
-        fire: (selector, event, filter = '', node = get(selector)) =>
-            handlers.get(JSON.stringify([selector, event, filter])).call(node),
+        fire: (selector, event, filter = '', node = get(selector), eventObject) =>
+            handlers.get(JSON.stringify([selector, event, filter])).call(node, eventObject),
         invoke(code) { vm.runInContext(code, sandbox); },
     };
 }
+
+test('fragment pagination fetches the next page once and updates its own container', () => {
+    const f = fixture();
+    f.load('log-pagination');
+    f.load('log-pagination');
+    const selector = '#sourceListBox .pagination a.page-link, #finance .pagination a.page-link, #settings1 .pagination a.page-link';
+    const link = f.get('a').attr('href', '/servicedetail?action=billing_page&page=2');
+    const finance = f.get('#finance');
+    link.closest = () => finance;
+    let mounted;
+    finance.html = markup => { mounted = markup; };
+    const event = { prevented: 0, preventDefault() { this.prevented++; } };
+    f.fire('document', 'click.qrFragmentPagination', selector, link, event);
+    assert.equal(event.prevented, 1);
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.requests[0].url, '/servicedetail?action=billing_page&page=2');
+    f.requests[0].success('<table id="next"></table>');
+    assert.equal(mounted, '<table id="next"></table>');
+    link.attr('href', '#');
+    f.fire('document', 'click.qrFragmentPagination', selector, link, event);
+    assert.equal(f.requests.length, 1);
+});
+
+test('software activity and finance tables separate server links from plain text fields', () => {
+    const f = fixture();
+    f.load('servicedetail', true);
+    const payload = '<em>Literal field</em>';
+    const markup = '<a href="/billing">Invoice ID:1</a>';
+    const original = f.sandbox.$;
+    const jquery = selector => {
+        const node = original(selector);
+        if (selector === '<td>') {
+            node.html = value => {
+                assert.equal(value, markup);
+                node.markup = value;
+                return node;
+            };
+        }
+        return node;
+    };
+    jquery.ajax = original.ajax;
+    f.sandbox.$ = jquery;
+    f.invoke('getLogList(71)');
+    f.requests.shift().success({status: 200, data: {log_list: [{description: markup, user: payload, ipaddr: payload}]}});
+    const log = f.get('#logTableData').children[0][0].children;
+    assert.equal(log[1].markup, markup);
+    assert.equal(log[2].content, payload);
+    assert.equal(log[3].content, payload);
+
+    f.invoke('getRechargeList(71)');
+    f.requests.shift().success({status: 200, data: {invoices: [{type: payload, trans_id: payload, gateway: payload}]}});
+    const finance = f.get('#transactionTableData').children[0][0].children;
+    assert.equal(finance[1].content, payload);
+    assert.equal(finance[3].content, payload);
+    assert.equal(finance[4].content, payload);
+});
 
 test('cloud power status and certificate payment keep their polling lifecycle', () => {
     const f = fixture();

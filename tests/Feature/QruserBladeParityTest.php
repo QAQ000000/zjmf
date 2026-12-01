@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Services\PluginManager;
 use App\Services\Theme\BladeRenderer;
 use App\Services\Theme\ThemeSelection;
+use App\Services\Theme\ThemeOutput;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Http\Request;
@@ -35,7 +36,7 @@ final class QruserBladeParityTest extends TestCase
         $this->app->instance(PluginManager::class, new class('') extends PluginManager {
             public function hook(string $hookName, mixed $params = null): array
             {
-                return ["Hook <$hookName>"];
+                return [e("Hook <$hookName>")];
             }
         });
     }
@@ -55,6 +56,117 @@ final class QruserBladeParityTest extends TestCase
             BladeRenderer::assetUrl('/themes/clientarea/QRuser', 'assets/js/public.js?v=1', sourceTheme: 'default'));
         $this->assertSame('/themes/clientarea/default/assets/js/other.js',
             BladeRenderer::assetUrl('/themes/clientarea/other', 'assets/js/other.js', sourceTheme: 'default'));
+    }
+
+    public function test_plugin_hooks_and_gateway_fragments_render_controls_and_keep_scripts(): void
+    {
+        $this->seedTemplateLookups();
+        $this->app->instance(PluginManager::class, new class('') extends PluginManager {
+            public function hook(string $hookName, mixed $params = null): array
+            {
+                return match ($hookName) {
+                    'client_area_head_output' => ['<meta name="fixture-plugin" content="loaded">'],
+                    default => ['<button type="button" data-fixture-hook="'.e($hookName).'">Control</button>'],
+                };
+            }
+        });
+        $renderer = app(BladeRenderer::class);
+        $data = array_replace($this->qruserData(), [
+            'ErrorMsg' => '',
+            'Action' => 'billing',
+            'Url' => false,
+            'QrcodeUrl' => '',
+            'CertifiHtml' => '<form action="/fixture/verify"><button>Verify</button></form>',
+            'Pay' => ['pay_html' => [
+                'type' => 'html',
+                'data' => '<form id="fixture-gateway" method="post" action="/fixture/pay"><input name="order" value="8"><button>Pay</button></form><script>window.fixturePaymentReady = true;</script>',
+            ]],
+        ]);
+        foreach (['header' => '//meta[@name="fixture-plugin"]', 'footer' => '//button[@data-fixture-hook="client_area_footer_output"]',
+            'partials.service-list-filters' => '//button[@data-fixture-hook="template_after_service_domainstatus_selected"]',
+            'partials.verified.pending-payment' => '//form[@action="/fixture/verify"]/button',
+        ] as $page => $selector) {
+            $html = $renderer->renderBlade('themes.clientarea.QRuser.'.$page, $data, config: ['autoinclude' => false]);
+            $this->assertCount(1, $this->htmlXPath($html)->query($selector), $page);
+        }
+
+        foreach ([0, 1] as $creditLimit) {
+            $data['Pay']['use_credit_limit'] = $creditLimit;
+            $html = $renderer->renderBlade('themes.clientarea.QRuser.includes.pay', $data, config: ['autoinclude' => false]);
+            $xpath = $this->htmlXPath($html);
+            $this->assertCount(1, $xpath->query('//*[@class="add-html"]/form[@id="fixture-gateway" and @action="/fixture/pay"]/input[@name="order"]'));
+            $this->assertCount(0, $xpath->query('//form//form'));
+            $this->assertCount(1, $xpath->query('//*[@class="add-html"]/script[contains(., "fixturePaymentReady")]'));
+            $this->assertCount(1, $xpath->query('//script[contains(@src, "/qruser-payment.js?v=")]'));
+        }
+    }
+
+    public function test_configured_rich_content_and_oauth_render_with_context_specific_safety(): void
+    {
+        $this->seedTemplateLookups();
+        $unsafe = '<script>window.fixtureUnexpected()</script><img src="/logo.png" onerror="fixtureUnexpected()"><a href="javascript:fixtureUnexpected()">Bad</a>';
+        $rich = '<a href="/security" class="el-link">Continue</a>'.$unsafe;
+        $icon = ThemeOutput::oauthImage('data:image/svg+xml;base64,'.base64_encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), 40);
+        $data = $this->qruserData();
+        $data['Userinfo'] = [];
+        $data['ErrorMsg'] = $unsafe;
+        $data['Login']['oauth'] = true;
+        $data['Oauth'] = [
+            ['url' => '/oauth/url/qq', 'img' => $icon],
+            ['url' => '/oauth/url/weibo', 'img' => $unsafe],
+        ];
+        $data['Setting']['login_header'] = $rich;
+        $data['Setting']['login_footer'] = $rich;
+        $renderer = app(BladeRenderer::class);
+        foreach (['login', 'register', 'pwreset', 'bind', 'loginaccesstoken'] as $page) {
+            $this->bindRequest($page);
+            $html = $renderer->renderBlade('themes.clientarea.QRuser.'.$page, $data, config: ['autoinclude' => true]);
+            $xpath = $this->htmlXPath($html);
+            $this->assertCount(2, $xpath->query('//a[@href="/security" and @class="el-link"]'), $page);
+            $this->assertCount(0, $xpath->query('//*[@onerror] | //a[starts-with(@href, "javascript:fixture")]'));
+            $this->assertStringNotContainsString('<script>window.fixtureUnexpected()', $html);
+            if ($page === 'login') {
+                $this->assertCount(1, $xpath->query('//a[@href="/oauth/url/qq"]/img[starts-with(@src, "data:image/svg+xml;base64,")]'));
+                $this->assertCount(0, $xpath->query('//a[@href="/oauth/url/weibo"]/*'));
+            }
+        }
+
+        $this->bindRequest('security');
+        $data['Userinfo']['user']['username'] = 'Fixture client';
+        $data['Security']['oauthBind'] = [[
+            'name' => 'Fixture OAuth', 'oauth' => 'unbind', 'url' => '/oauth/url/qq',
+            'img' => ThemeOutput::oauthImage('data:image/svg+xml;base64,'.base64_encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), 30),
+        ]];
+        $html = $renderer->renderBlade('themes.clientarea.QRuser.partials.security.settings', $data, config: ['autoinclude' => false]);
+        $xpath = $this->htmlXPath($html);
+        $this->assertCount(1, $xpath->query('//*[@class="security-item-icon"]/img[@width="30"]'));
+        $this->assertCount(1, $xpath->query('//*[@class="security-item"]//a[@href="/oauth/url/qq"]'));
+    }
+
+    public function test_ticket_and_article_rich_text_preserve_links_without_active_markup(): void
+    {
+        $this->seedTemplateLookups();
+        $rich = '<a href="/supporttickets">Support</a><script>fixtureUnexpected()</script><a href="javascript:fixtureUnexpected()" onclick="fixtureUnexpected()">Bad</a>';
+        $data = array_replace($this->qruserData(), [
+            'ViewTicket' => ['ticket' => ['tid' => 7], 'list' => [['content' => $rich]]],
+            'KnowledgeBaseArticle' => ['content' => $rich],
+            'ViewAnnouncement' => ['content' => $rich],
+        ]);
+        $renderer = app(BladeRenderer::class);
+        foreach (['viewticket', 'knowledgebaseview', 'newsview'] as $page) {
+            $html = $renderer->renderBlade('themes.clientarea.QRuser.'.$page, $data, config: ['autoinclude' => false]);
+            $xpath = $this->htmlXPath($html);
+            $this->assertCount(0, $xpath->query('//a[starts-with(@href, "javascript:fixture") or contains(@onclick, "fixtureUnexpected")]'));
+            $this->assertStringNotContainsString('fixtureUnexpected()', $html);
+            if ($page === 'newsview') {
+                $this->assertCount(1, $xpath->query('//iframe[@id="viewcontent" and @sandbox]'));
+                $this->assertMatchesRegularExpression('~(?:/|\\\\/)supporttickets~', $html);
+                $this->assertMatchesRegularExpression('/const content = [^\r\n]+;\Rconst iframe/', $html);
+                $this->assertStringContainsString('viewdoc.write(viewstyle + content)', $html);
+            } else {
+                $this->assertCount(1, $xpath->query('//a[@href="/supporttickets" and text()="Support"]'));
+            }
+        }
     }
 
     #[RunInSeparateProcess]
@@ -338,6 +450,14 @@ final class QruserBladeParityTest extends TestCase
     public function test_service_detail_panels_keep_controls_fields_assets_and_context(): void
     {
         $this->seedTemplateLookups();
+        $this->app->instance(PluginManager::class, new class('') extends PluginManager {
+            public function hook(string $hookName, mixed $params = null): array
+            {
+                return $hookName === 'template_after_servicedetail_suspended'
+                    ? ['<button data-host="'.(int) $params['hostid'].'">Plugin control</button>']
+                    : [];
+            }
+        });
         $renderer = app(BladeRenderer::class);
         $marker = 'Rack & "</script><em data-detail-marker>plain text</em>';
         $this->bindRequest('servicedetail', ['id' => '71']);
@@ -384,6 +504,9 @@ final class QruserBladeParityTest extends TestCase
             $data['Lang']['copy_succeeded'] = $marker;
             $html = $renderer->renderBlade('themes.clientarea.QRuser.servicedetail', $data, config: ['autoinclude' => true]);
             $xpath = $this->htmlXPath($html);
+            if (in_array($type, ['other', 'hostingaccount', 'cdn', 'cloud', 'dcimcloud', 'server', 'dcim', 'software'], true)) {
+                $this->assertCount(1, $xpath->query('//button[@data-host="71" and text()="Plugin control"]'), $type);
+            }
             foreach ($ids as $id) {
                 $this->assertCount(1, $xpath->query('//*[@id="'.$id.'"]'), $type.' #'.$id);
             }
@@ -474,7 +597,7 @@ final class QruserBladeParityTest extends TestCase
             $this->assertCount(0, $xpath->query('//tbody//em'));
             $this->assertStringContainsString('Pages fixture', $html);
             $this->assertSame($page === 'general-table-billing', str_contains($html, 'General billing label'));
-            $this->assertSame($page === 'servicedetail-log' ? ['service-detail-log-pagination.js'] : [], $this->detailAssetNames($xpath));
+            $this->assertSame(['service-detail-log-pagination.js'], $this->detailAssetNames($xpath));
         }
     }
 

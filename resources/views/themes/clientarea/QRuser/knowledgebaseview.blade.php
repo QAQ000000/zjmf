@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
 <style>
@@ -36,7 +37,7 @@ class="bx bx-purchase-tag-alt align-middle text-muted mr-1"></i>{{ $KnowledgeBas
 
 <div class="mb-4">
 <pre class="newscontent">
-{!! ($KnowledgeBaseArticle['content'] ?? null) !!}</pre>
+{!! Theme::html($KnowledgeBaseArticle['content'] ?? null) !!}</pre>
 </div>
 </div>
 <hr>

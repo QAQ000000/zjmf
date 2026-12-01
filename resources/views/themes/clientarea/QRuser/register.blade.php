@@ -77,6 +77,7 @@ body{
                         <div class="item">
                             <p class="text-left">{{ $Setting['company_name'] ?? '' }}账号注册</p>
                         </div>
+@include('theme::partials.security.login-custom-content', ['content' => $Setting['login_header'] ?? ''])
                         <div class="qrebg">
                             <ul class="affs-nav nav nav-tabs nav-tabs-custom nav-justified" role="tablist">
 @if(($Register['allow_register_phone'] ?? null))
@@ -272,7 +273,7 @@ class="form-control" placeholder="{{ $Lang['custom_password_box'] ?? '' }}" />
         </div>
     </div>
 @if(($Setting['login_footer'] ?? null))
-    <div class="text-center">{{ $Setting['login_footer'] ?? '' }}</div>
+    <div class="text-center">{!! Theme::html($Setting['login_footer'] ?? '') !!}</div>
 @endif
 </div>
 <script src="@themeAsset('assets/js/public.js', '../')"></script>

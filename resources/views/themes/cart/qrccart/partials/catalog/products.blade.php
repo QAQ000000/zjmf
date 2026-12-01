@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 <div class="row">
 @if(!empty($Cart['products']))
 @foreach(($Cart['products'] ?? []) as $list)
@@ -45,7 +46,7 @@
 @endif
 @endif
         <ul class="product-wrap-desc">
-        {{ $list['description'] ?? '' }}        </ul>
+        {!! Theme::html($list['description'] ?? '') !!}        </ul>
       </div>
 @if(($list['stock_control'] ?? null)==1 && ($list['qty'] ?? null)<1)
           <img src="@themeAsset('assets/img/saleout.svg')" style="position: absolute;top: 35px;right: 20px;width: 50px;" alt="">

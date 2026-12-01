@@ -39,15 +39,48 @@ final class ThemeOutput
 
     public static function html(mixed $value): string
     {
+        $value = self::textValue($value);
+        if ($value === '') {
+            return '';
+        }
+
         static $purifier;
         if ($purifier === null) {
             $config = \HTMLPurifier_Config::createDefault();
             $config->set('Cache.DefinitionImpl', null);
-            $config->set('HTML.Allowed', 'p,br,div,span,b,strong,i,em,u,s,blockquote,code,pre,ol,ul,li,dl,dt,dd,h1,h2,h3,h4,h5,h6,hr,a[href|title],img[src|alt|width|height],table,thead,tbody,tfoot,tr,th[colspan|rowspan],td[colspan|rowspan]');
+            $config->set('HTML.Allowed', 'p,br,div,span[class],b,strong,i,em,u,s,blockquote,code,pre,ol,ul,li,dl,dt,dd,h1,h2,h3,h4,h5,h6,hr,a[href|title|class],img[src|alt|width|height],table,thead,tbody,tfoot,tr,th[colspan|rowspan],td[colspan|rowspan]');
             $config->set('URI.AllowedSchemes', ['http' => true, 'https' => true, 'mailto' => true]);
             $purifier = new \HTMLPurifier($config);
         }
-        return $purifier->purify(self::textValue($value));
+        return $purifier->purify($value);
+    }
+
+    /** Only for markup supplied by installed PHP plugins through their rendering hooks. */
+    public static function installedPluginHtml(mixed $value): string
+    {
+        return $value instanceof \Illuminate\Contracts\Support\Htmlable
+            ? $value->toHtml()
+            : (is_string($value) ? $value : '');
+    }
+
+    public static function oauthImage(string $source, int $size): string
+    {
+        $source = preg_replace('/\s+/', '', $source);
+        if (!preg_match('~\Adata:image/(?:svg\+xml|png|gif|jpeg|webp|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/]+={0,2}\z~i', $source)) {
+            return '';
+        }
+
+        // An SVG loaded as an image is inert. Inline SVG can execute script.
+        return '<img width="'.$size.'" height="'.$size.'" src="'.e($source).'" alt="" />';
+    }
+
+    public static function oauthIcon(mixed $markup): string
+    {
+        if (!preg_match('/\A<img width="(30|40)" height="\1" src="([^"]+)" alt="" \/>\z/', self::textValue($markup), $image)) {
+            return '';
+        }
+
+        return self::oauthImage($image[2], (int) $image[1]);
     }
 
     /** Menu services historically return target/rel as an attribute string. */

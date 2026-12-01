@@ -49,20 +49,17 @@ class OauthBindController extends CommonController
 			$class = "{$this->modules}\\{$plugin["name"]}\\{$plugin["name"]}";
 			$obj = new $class();
 			$meta = $obj->meta();
+			$oauth_img = null;
 			if (in_array($plugin["name"], $oauth)) {
 				$oauth_img = plugin_root() . "oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 			}
 			if (in_array($plugin["name"], $oauth2)) {
 				$oauth_img = WEB_ROOT . "plugins/oauth/{$plugin["name"]}/{$meta["logo_url"]}";
 			}
-			if (stripos($oauth_img, ".svg") === false) {
-				$plugins[$k]["img"] = "<img width=30 height=30 src=\"" . base64EncodeImage($oauth_img) . "\" />";
-			} else {
-				$plugins[$k]["img"] = file_get_contents($oauth_img);
-			}
+			$plugins[$k]["img"] = \App\Services\Theme\ThemeOutput::oauthImage(base64EncodeImage($oauth_img), 30);
 			if (!empty($clients_oauth[$plugin["name"]])) {
-				$oauth = json_decode($clients_oauth[$plugin["name"]], true);
-				$plugins[$k]["username"] = $oauth["username"];
+				$binding = json_decode($clients_oauth[$plugin["name"]], true);
+				$plugins[$k]["username"] = $binding["username"];
 				$plugins[$k]["oauth"] = "bind";
 			} else {
 				$plugins[$k]["url"] = $this->domain . "/oauth/url/" . $plugin["name"];

@@ -368,12 +368,13 @@ class ViewCartController extends ViewBaseController
 						header("location:{$this->ViewModel->domain}/servicedetail?id=" . $settle["data"]["hostid"][0]);
 						exit;
 					} elseif ($settle["status"] == 410) {
-						$data["ErrorMsg"] = $settle["msg"] . "<a href=\"" . $this->ViewModel->domain . "/verified\">去认证</a>";
-						if ($settle["msg_phone"]) {
-							$data["ErrorMsg"] .= "<br>" . $settle["msg_phone"] . "<a href=\"" . $this->ViewModel->domain . "/security\">去绑定</a>";
+						$notice = e($settle["msg"]) . '<a href="/verified">去认证</a>';
+						if (!empty($settle["msg_phone"])) {
+							$notice .= '<br>' . e($settle["msg_phone"]) . '<a href="/security">去绑定</a>';
 						}
+						$data["ErrorMsg"] = new \Illuminate\Support\HtmlString($notice);
 					} elseif ($settle["status"] == 415) {
-						$data["ErrorMsg"] = $settle["msg"] . "<a href=\"" . $this->ViewModel->domain . "/security\">去绑定</a>";
+						$data["ErrorMsg"] = new \Illuminate\Support\HtmlString(e($settle["msg"]) . '<a href="/security">去绑定</a>');
 					} else {
 						$data["ErrorMsg"] = $settle["msg"];
 					}
