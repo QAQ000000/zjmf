@@ -337,7 +337,7 @@ function nokvm_ClientAreaOutput($params, $key){
 			$res['data'][$k]['created_at'] = date("Y-m-d H:i:s",strtotime($v['created_at']));
 		}
 		return [
-			'template'=>'templates/snapshot.html',
+			'template'=>'templates/snapshot.blade.php',
 			'vars'=>[
 				'list'=>$res['data']
 			]
@@ -358,7 +358,7 @@ function nokvm_ClientAreaOutput($params, $key){
 		$res = nokvm_Curl($url, [], 30, 'GET');
 		
 		return [
-			'template'=>'templates/security_group.html',
+			'template'=>'templates/security_group.blade.php',
 			'vars'=>[
 				'list'=>$res['data'],
 				'used'=>$used['data'][0]['id'],
@@ -374,7 +374,7 @@ function nokvm_ClientAreaOutput($params, $key){
 			$res['data'][$k]['created_at'] = date("Y-m-d H:i:s",strtotime($v['created_at']));
 		}
 		return [
-			'template'=>'templates/backups.html',
+			'template'=>'templates/backups.blade.php',
 			'vars'=>[
 				'list'=>$res['data']
 			]
@@ -391,7 +391,7 @@ function nokvm_ClientAreaOutput($params, $key){
 		$res = nokvm_Curl($url, [], 30, 'GET');
 
 		return [
-			'template'=>'templates/cd_rom.html',
+			'template'=>'templates/cd_rom.blade.php',
 			'vars'=>[
 				'list'=>$res['data'],
 				'host'=>$host['data']
@@ -404,7 +404,7 @@ function nokvm_ClientAreaOutput($params, $key){
 		
 		$res = nokvm_Curl($url, [], 30, 'GET');
 		return [
-			'template'=>'templates/nat_acl.html',
+			'template'=>'templates/nat_acl.blade.php',
 			'vars'=>[
 				'list'=>$res['data']
 			]
@@ -416,7 +416,7 @@ function nokvm_ClientAreaOutput($params, $key){
 		
 		$res = nokvm_Curl($url, [], 30, 'GET');
 		return [
-			'template'=>'templates/nat_web.html',
+			'template'=>'templates/nat_web.blade.php',
 			'vars'=>[
 				'list'=>$res['data']
 			]

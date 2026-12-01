@@ -599,10 +599,12 @@ function bthosts_ClientAreaOutput($params, $key)
     }
     $info = bthosts_hostinfo($params, $hostid);
     if ($key == 'index') {
-        return ['template' => 'templates/information.html', 'vars' => ['params' => $params, 'info' => $info]];
+        return ['template' => 'templates/information.blade.php', 'vars' => ['params' => $params, 'info' => $info]];
     }
     if ($key == 'status') {
-        return ['template' => 'templates/status.html', 'vars' => ['params' => $params, 'info' => $info]];
+        // HostInfo generates this button from a fixed set of local status labels.
+        $info['status'] = new \Illuminate\Support\HtmlString($info['status']);
+        return ['template' => 'templates/status.blade.php', 'vars' => ['params' => $params, 'info' => $info]];
     }
 }
 function bthosts_AllowFunction()

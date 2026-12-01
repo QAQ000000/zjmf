@@ -187,9 +187,9 @@ function wlkanglepro_ClientAreaOutput($params, $key)
 {
     $result = wlkanglepro_gethostinfo($params);
     if ($key == 'index') {
-        return ['template' => 'templates/information.html', 'vars' => ['params' => $params, 'info' => $result]];
+        return ['template' => 'templates/information.blade.php', 'vars' => ['params' => $params, 'info' => $result]];
     }
     if ($key == 'tips') {
-        return ['template' => 'templates/tips.html', 'vars' => ['params' => $params, 'info' => $result]];
+        return ['template' => 'templates/tips.blade.php', 'vars' => ['params' => $params, 'info' => $result]];
     }
 }

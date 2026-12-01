@@ -19,6 +19,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
+        if (is_dir(public_path('plugins'))) {
+            View::addNamespace('plugins', public_path('plugins'));
+        }
         View::composer(['themes.clientarea.*', 'themes.cart.*', 'theme::*', 'cartTheme::*', 'themes.web.*', 'webTheme::*'], ThemeComposer::class);
         View::composer(['themes.clientarea.*.includes.side', 'theme::includes.side'], ThemeComposer::class.'@navigation');
         View::composer(['themes.clientarea.*.supporttickets.supporttickets-one', 'theme::supporttickets.supporttickets-one'], ThemeComposer::class.'@ticketHelp');

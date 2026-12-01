@@ -1,7 +1,7 @@
 <?php
 namespace addons\demo_style\controller;
 
-use app\admin\controller\PluginAdminBaseController;
+use App\Http\Controllers\Admin\PluginAdminBaseController;
 
 /*
  *  @author 顺戴
@@ -12,8 +12,6 @@ class AdminIndexController extends PluginAdminBaseController
 {
     # 配置
     private $_config = [];
-
-    private $lang;
 
     public function initialize()
     {

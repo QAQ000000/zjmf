@@ -2,6 +2,8 @@
 
 namespace app\admin\lib;
 
+use App\Services\Theme\PluginBladeView;
+
 /**
  * 插件类
  */
@@ -12,9 +14,9 @@ abstract class Plugin
 	 * @var view
 	 * @access protected
 	 */
-	private $view;
+	private PluginBladeView $view;
 	private $template = "template";
-	public $suffix = "tpl";
+	public $suffix = "blade.php";
 	public static $vendorLoaded = [];
 	/**
 	 * $info = array(
@@ -40,8 +42,6 @@ abstract class Plugin
 		defined("VIEW_TEMPLATE_SETTING_NAME") || define("VIEW_TEMPLATE_SETTING_NAME", "admin_default_theme");
 		defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", "default");
 		defined("VIEW_TEMPLATE_SUFFIX") || define("VIEW_TEMPLATE_SUFFIX", "tpl");
-		$request = request();
-		$engineConfig = \think\facade\Config::pull("template");
 		$this->name = $this->getName();
 		$nameCStyle = \think\Loader::parseName($this->name);
 		$module = explode("\\", get_class($this))[0] ?: "addons";
@@ -59,12 +59,14 @@ abstract class Plugin
 			self::$vendorLoaded[$this->name] = true;
 		}
 		$config = $this->getConfig();
-		$theme = isset($config["theme"]) ? $config["theme"] : "";
+		$theme = $config["theme"] ?? "";
+		if ($theme !== "" && (!is_string($theme) || !preg_match('~\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\z~', $theme))) {
+			throw new \InvalidArgumentException("Invalid plugin theme path.");
+		}
 		$root = cmf_get_root();
 		$themeDir = empty($theme) ? "" : "/" . $theme;
 		$themePath = $this->template . $themeDir;
 		$this->themeRoot = $this->pluginPath . $themePath . "/";
-		$engineConfig["view_base"] = $this->themeRoot;
 		$pluginRoot = "plugins/{$nameCStyle}";
 		$adminTheme = adminTheme();
 		$adminThemePath = adminAddress() . "/themes/" . $adminTheme;
@@ -75,10 +77,7 @@ abstract class Plugin
 			$cdnStaticRoot = rtrim($cdnSettings["cdn_static_root"], "/");
 			$replaceConfig = ["__ROOT__" => $root, "__PLUGIN_TMPL__" => $cdnStaticRoot . "/" . $pluginRoot . "/" . $themePath, "__PLUGIN_ROOT__" => $cdnStaticRoot . "/" . $pluginRoot, "__ADMIN_TMPL__" => "{$cdnStaticRoot}/{$adminThemePath}", "__PLUGIN_ADMIN_TMPL__" => $root . "/" . $pluginRoot . "/" . $themePath . "/admin", "__PLUGIN_CLIENTAREA_TMPL__" => $root . "/" . $pluginRoot . "/" . $themePath . "/clientarea", "__STATIC__" => "{$cdnStaticRoot}/static", "__WEB_ROOT__" => $cdnStaticRoot];
 		}
-		$view = new \think\View();
-		$engineConfig["view_suffix"] = $this->suffix;
-		$this->view = $view->init($engineConfig);
-		$this->view->config("tpl_replace_string", $replaceConfig);
+		$this->view = new PluginBladeView($this->themeRoot, $replaceConfig);
 		$lang = request()->param("language");
 		if ($lang == "chinese") {
 			$langSet = "zh-cn";
@@ -101,12 +100,9 @@ abstract class Plugin
 	 */
 	protected final function fetch($template)
 	{
-		if (!is_file($template)) {
-			$engineConfig = \think\facade\Config::pull("template");
-			$template = $this->themeRoot . $template . ".tpl";
-		}
-		if (!is_file($template)) {
-			throw new \think\exception\TemplateNotFoundException("template not exists:" . $template, $template);
+		// Absolute plugin-local paths and template names share the same Blade lookup.
+		if (str_starts_with($template, $this->themeRoot)) {
+			$template = substr($template, strlen($this->themeRoot));
 		}
 		return $this->view->fetch($template);
 	}
@@ -182,7 +178,7 @@ abstract class Plugin
 		return $this->themeRoot;
 	}
 	/**
-	 * @return View
+	 * @return PluginBladeView
 	 */
 	public function getView()
 	{

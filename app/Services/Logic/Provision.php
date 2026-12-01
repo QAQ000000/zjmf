@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Theme\PluginBladeView;
+
 class Provision
 {
 	public $modules = [];
@@ -209,23 +211,11 @@ class Provision
 				if (isset($data[$key]) && function_exists($detail_func)) {
 					$res = call_user_func($detail_func, $params, $key);
 					if (is_array($res)) {
-						if (file_exists($this->dir . $module . "/" . $res["template"]) || file_exists($this->dir2 . $module . "/" . $res["template"])) {
-							$view = new \think\View();
-							$view->init("Think");
-							foreach ($res["vars"] as $k => $v) {
-								$view->assign($k, $v);
-							}
-							if (!empty($api_url)) {
-								$view->assign("MODULE_CUSTOM_API", $api_url);
-							} else {
-								$view->assign("MODULE_CUSTOM_API", request()->domain() . request()->rootUrl() . "/provision/custom/" . $hostid);
-							}
-							if (file_exists($this->dir . $module . "/" . $res["template"])) {
-								$html = $view->fetch($this->dir . $module . "/" . $res["template"]);
-							} else {
-								$html = $view->fetch($this->dir2 . $module . "/" . $res["template"]);
-							}
-						}
+						$html = PluginBladeView::renderModule(
+							[$this->dir . $module, $this->dir2 . $module],
+							$res,
+							$api_url ?: request()->domain() . request()->rootUrl() . "/provision/custom/" . $hostid,
+						) ?? $html;
 					} else {
 						if (is_string($res)) {
 							$html = $res;

@@ -48,7 +48,16 @@ final class BladeRenderer
             throw new \InvalidArgumentException('Expected a native theme Blade view.');
         }
         [, $area, $selectedTheme, $template] = $match;
-        $theme ??= $selectedTheme;
+        return $this->renderTheme($area, $theme ?? $selectedTheme, $template, $data, $config);
+    }
+
+    public function renderClientPlugin(string $path, array $data, string $theme): string
+    {
+        return $this->renderTheme('clientarea', $theme, '', $data, [], $path);
+    }
+
+    private function renderTheme(string $area, string $theme, string $template, array $data, array $config, ?string $pluginPath = null): string
+    {
         $isCart = $area === 'cart';
         $isWeb = $area === 'web';
         $clientTheme = ($isCart || $isWeb)
@@ -76,6 +85,12 @@ final class BladeRenderer
             ? ($isCart ? 'cartTheme::layouts.app' : (in_array($template, ['login', 'register', 'pwreset', 'bind', 'loginaccesstoken'], true) ? 'theme::layouts.auth' : 'theme::layouts.app'))
             : null;
         try {
+            if ($pluginPath !== null) {
+                $data['pluginBody'] = new \Illuminate\Support\HtmlString(view()->file($pluginPath, $data)->render());
+
+                return view('themes.shared.plugin', $data)->render();
+            }
+
             $html = view(($isWeb ? 'webTheme::' : ($isCart ? 'cartTheme::' : 'theme::')).$template, $data)->render();
             // Independent web themes receive the same CSRF bootstrap as the shipped header.
             if ($isWeb && $request->hasSession() && !str_contains($html, 'name="csrf-token"')

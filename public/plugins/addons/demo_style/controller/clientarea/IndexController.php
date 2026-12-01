@@ -1,7 +1,7 @@
 <?php
 namespace addons\demo_style\controller\clientarea;
 
-use app\home\controller\PluginHomeBaseController;
+use App\Http\Controllers\Home\PluginHomeBaseController;
 
 /*
  *  @author 顺戴

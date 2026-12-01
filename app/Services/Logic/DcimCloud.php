@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Theme\PluginBladeView;
+
 use Illuminate\Support\Facades\DB;
 
 class DcimCloud
@@ -312,21 +314,11 @@ class DcimCloud
 			$data = $this->curl("/clouds/" . $product["dcimid"] . "/nat_web", ["list_type" => "all"], 30, "GET");
 			$res = ["template" => "nat_web.html", "vars" => ["list" => $data["data"]["data"] ?: [], "nat_host_ip" => $data["data"]["nat_host_ip"]]];
 		}
-		if (file_exists($this->dir . "/" . $res["template"])) {
-			$view = new \think\View();
-			$view->init("Think");
-			foreach ($res["vars"] as $k => $v) {
-				$view->assign($k, $v);
-			}
-			if (!empty($api_url)) {
-				$view->assign("MODULE_CUSTOM_API", $api_url);
-			} else {
-				$view->assign("MODULE_CUSTOM_API", request()->domain() . request()->rootUrl() . "/provision/custom/" . $id);
-			}
-			$html = $view->fetch($this->dir . "/" . $res["template"]);
-		} else {
-			$html = "";
-		}
+		$html = PluginBladeView::renderModule(
+			[$this->dir],
+			$res ?? [],
+			$api_url ?: request()->domain() . request()->rootUrl() . "/provision/custom/" . $id,
+		) ?? "";
 		return $html;
 	}
 	public function getNatInfo($id)

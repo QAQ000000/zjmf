@@ -549,10 +549,6 @@ class View
 
         foreach ($outputs as $token => $source) {
             $context = $contexts[$token] ?? 'text';
-            if (str_ends_with($filePath, '/gateways/wx_pay/template/jsapipay.tpl') && trim($source) === '$jsapidata') {
-                // The bundled gateway passes an already-encoded JSON options object.
-                $source = 'json_decode((string) ($jsapidata ?? ""), true)';
-            }
             $outputs[$token] = '<?= ' . $this->compileOutputExpression($source, $context) . ' ?? "" ?>';
         }
 

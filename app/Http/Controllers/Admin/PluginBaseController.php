@@ -39,6 +39,7 @@ class PluginBaseController extends BaseController
 			$class = cmf_get_plugin_class_shd($pluginName, $this->module);
 			$this->plugin = new $class();
 		}
+		$pluginName = $this->plugin->getName();
 		$methods = get_class_methods($this->plugin);
 		if (in_array(lcfirst($pluginName) . "idcsmartauthorize", $methods) || in_array($pluginName . "idcsmartauthorize", $methods)) {
 			$res = pluginIdcsmartauthorize($pluginName);
@@ -64,11 +65,7 @@ class PluginBaseController extends BaseController
 	 */
 	protected function fetch($template = "", $vars = [], $replace = [], $config = [])
 	{
-		$template = $this->parseTemplate($template);
-		if (!is_file($template)) {
-			throw new \think\exception\TemplateNotFoundException("template not exists:" . $template, $template);
-		}
-		return $this->view->fetch($template, $vars, $replace, $config);
+		return $this->view->fetch($this->parseTemplate($template), $vars, $replace, $config);
 	}
 	/**
 	 * 自动定位模板文件
@@ -78,29 +75,14 @@ class PluginBaseController extends BaseController
 	 */
 	private function parseTemplate($template)
 	{
-		$viewEngineConfig = \think\facade\Config::get("template.");
-		$path = $this->plugin->getThemeRoot();
-		$depr = $viewEngineConfig["view_depr"];
-		$data = $this->request->param();
-		$controller = $data["_controller"];
-		$action = $data["_action"];
-		if (0 !== strpos($template, "/")) {
-			$template = str_replace(["/", ":"], $depr, $template);
-			$controller = \think\Loader::parseName($controller);
-			if ($controller) {
-				if ("" == $template) {
-					$template = str_replace(".", DIRECTORY_SEPARATOR, $controller) . $depr . $action;
-				} else {
-					if (false === strpos($template, $depr)) {
-						$template = str_replace(".", DIRECTORY_SEPARATOR, $controller) . $depr . $template;
-					}
-				}
-			}
-		} else {
-			$template = str_replace(["/", ":"], $depr, substr($template, 1));
+		$name = str_replace(":", "/", $template);
+		if (str_starts_with($name, "/")) {
+			return ltrim($name, "/");
 		}
-		$viewEngineConfig["view_suffix"] = $this->plugin->suffix;
-		return $path . ltrim($template, "/") . "." . ltrim($viewEngineConfig["view_suffix"], ".");
+
+				$controller = \think\Loader::parseName((string) $this->request->param("_controller", ""));
+		$name = $name !== "" ? $name : (string) $this->request->param("_action", "");
+		return $controller && !str_contains($name, "/") ? str_replace(".", "/", $controller)."/".$name : $name;
 	}
 	/**
 	 * 渲染内容输出

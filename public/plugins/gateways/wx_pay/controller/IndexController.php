@@ -46,22 +46,21 @@ class IndexController extends Controller
         $client = new PaymentService($config);
         try{
             $result = $client->jsapiPay($params);
-            $jsapidata = json_encode($result);
         }catch(\Exception $e){
             return $this->showerrmsg('微信支付下单失败:'.$e->getMessage());
         }
 
-        $this->assign('company_name', configuration('company_name'));
-        $this->assign('jsapidata', $jsapidata);
-        $tpl_path = CMF_ROOT.'public/plugins/gateways/wx_pay/template/jsapipay.tpl';
-        return $this->fetch($tpl_path);
+        return view()->file(public_path('plugins/gateways/wx_pay/template/jsapipay.blade.php'), [
+            'company_name' => configuration('company_name'),
+            'jsapidata' => $result,
+        ])->render();
     }
 
     private function showerrmsg($msg){
-        $this->assign('company_name', configuration('company_name'));
-        $this->assign('msg', $msg);
-        $tpl_path = CMF_ROOT.'public/plugins/gateways/wx_pay/template/errmsg.tpl';
-        return $this->fetch($tpl_path);
+        return view()->file(public_path('plugins/gateways/wx_pay/template/errmsg.blade.php'), [
+            'company_name' => configuration('company_name'),
+            'msg' => $msg,
+        ])->render();
     }
 
     /**
