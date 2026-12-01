@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Captcha\CaptchaManager;
+
 use App\Services\Logic\ClientPasswordChange;
 use App\Support\ClientRequestRecord;
 
@@ -637,6 +639,11 @@ class UserController extends CommonController
 	 */
 	public function bind_phone_send()
 	{
+		return app(CaptchaManager::class)->track("allow_phone_bind_captcha", $this->attemptBindPhoneSend(...), clearOnSuccess: false);
+	}
+
+	private function attemptBindPhoneSend()
+	{
 		$agent = $this->request->header("user-agent");
 		if (strpos($agent, "Mozilla") === false) {
 			return json(["status" => 400, "msg" => "短信发送失败1"]);
@@ -644,8 +651,8 @@ class UserController extends CommonController
 		if ($this->request->isPost()) {
 			$validate = new \think\Validate(["phone" => "require"]);
 			$data = $this->request->param();
-			if (!captcha_check($data["captcha"], "allow_phone_bind_captcha") && configuration("allow_phone_bind_captcha") == 1 && configuration("is_captcha") == 1) {
-				return json(["status" => 400, "msg" => "图形验证码有误"]);
+			if (!app(CaptchaManager::class)->verifyIfRequired("allow_phone_bind_captcha")) {
+				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
 			if (think_cookie("msfntk") != $data["mk"] || !think_cookie("msfntk")) {
 			}
@@ -753,13 +760,18 @@ class UserController extends CommonController
 	 */
 	public function bind_phone_code(\think\Request $request)
 	{
+		return app(CaptchaManager::class)->track("allow_phone_bind_captcha", fn () => $this->attemptBindPhoneCode($request), clearOnSuccess: false);
+	}
+
+	private function attemptBindPhoneCode(\think\Request $request)
+	{
 		$agent = $this->request->header("user-agent");
 		if (strpos($agent, "Mozilla") === false) {
 			return json(["status" => 400, "msg" => "短信发送失败"]);
 		}
 		$data = $this->request->param();
-		if (!captcha_check($data["captcha"], "allow_phone_bind_captcha") && configuration("allow_phone_bind_captcha") == 1 && configuration("is_captcha") == 1) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		if (!app(CaptchaManager::class)->verifyIfRequired("allow_phone_bind_captcha")) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		if (think_cookie("msfntk") != $data["mk"] || !think_cookie("msfntk")) {
 		}
@@ -1076,13 +1088,18 @@ class UserController extends CommonController
 	 */
 	public function bind_email(\think\Request $request)
 	{
+		return app(CaptchaManager::class)->track("allow_email_bind_captcha", fn () => $this->attemptBindEmail($request), clearOnSuccess: false);
+	}
+
+	private function attemptBindEmail(\think\Request $request)
+	{
 		if (configuration("shd_allow_email_send") == 0) {
 			return jsonrule(["status" => 400, "msg" => "邮箱发送功能已关闭"]);
 		}
 		$id = $request->uid;
 		$data = $this->request->param();
-		if (!captcha_check($data["captcha"], "allow_email_bind_captcha") && configuration("allow_email_bind_captcha") == 1 && configuration("is_captcha") == 1) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		if (!app(CaptchaManager::class)->verifyIfRequired("allow_email_bind_captcha")) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		$key = "home_client_" . $id;
 		if (\think\facade\Cache::has($key)) {
@@ -1187,14 +1204,19 @@ class UserController extends CommonController
 	 */
 	public function change_email(\think\Request $request)
 	{
+		return app(CaptchaManager::class)->track("allow_email_bind_captcha", fn () => $this->attemptChangeEmail($request), clearOnSuccess: false);
+	}
+
+	private function attemptChangeEmail(\think\Request $request)
+	{
 		if (configuration("shd_allow_email_send") == 0) {
 			return jsonrule(["status" => 400, "msg" => "邮箱发送功能已关闭"]);
 		}
 		$type = $request->type ?? 1;
 		$id = $request->uid;
 		$data = $this->request->param();
-		if (!captcha_check($data["captcha"], "allow_email_bind_captcha") && configuration("allow_email_bind_captcha") == 1 && configuration("is_captcha") == 1) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		if (!app(CaptchaManager::class)->verifyIfRequired("allow_email_bind_captcha")) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		$key = "home_client_" . $id;
 		if (\think\facade\Cache::has($key)) {
@@ -1448,10 +1470,13 @@ class UserController extends CommonController
 		$data = $this->request->param();
 		$hasPassword = (string) $account["password"] !== "";
 		$captchaAction = $hasPassword ? "allow_resetpwd_captcha" : "allow_setpwd_captcha";
-		$captcha = $data["captcha"] ?? "";
-		if (configuration($captchaAction) == 1 && configuration("is_captcha") == 1
-			&& (!is_string($captcha) || !captcha_check($captcha, $captchaAction))) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		return app(CaptchaManager::class)->track($captchaAction, fn () => $this->changePassword($account, $data, $hasPassword, $captchaAction));
+	}
+
+	private function changePassword(array $account, array $data, bool $hasPassword, string $captchaAction)
+	{
+		if (!app(CaptchaManager::class)->verifyIfRequired($captchaAction)) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		$rules = ["password" => "require|min:6|max:32", "re_password" => "require|min:6|max:32"];
 		if ($hasPassword) {
@@ -1549,9 +1574,13 @@ class UserController extends CommonController
 	 */
 	public function remindSend()
 	{
-		$data = $this->request->param();
-		if (!captcha_check($data["captcha"], "allow_cancel_sms_captcha") && configuration("allow_cancel_sms_captcha") == 1 && configuration("is_captcha") == 1) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		return app(CaptchaManager::class)->track("allow_cancel_sms_captcha", $this->attemptRemindSend(...), clearOnSuccess: false);
+	}
+
+	private function attemptRemindSend()
+	{
+		if (!app(CaptchaManager::class)->verifyIfRequired("allow_cancel_sms_captcha")) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		$client = \App\Support\ThinkDbBridge::name("clients")->find($this->request->uid);
 		$mobile = $client["phone_code"] . "-" . $client["phonenumber"];
@@ -1600,9 +1629,13 @@ class UserController extends CommonController
 	 */
 	public function remindEmailSend()
 	{
-		$data = $this->request->param();
-		if (!captcha_check($data["captcha"], "allow_cancel_email_captcha") && configuration("allow_cancel_email_captcha") == 1 && configuration("is_captcha") == 1) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		return app(CaptchaManager::class)->track("allow_cancel_email_captcha", $this->attemptRemindEmailSend(...), clearOnSuccess: false);
+	}
+
+	private function attemptRemindEmailSend()
+	{
+		if (!app(CaptchaManager::class)->verifyIfRequired("allow_cancel_email_captcha")) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		$data = \App\Support\ThinkDbBridge::name("clients")->find($this->request->uid);
 		$validate = new \think\Validate(["email" => "require"]);

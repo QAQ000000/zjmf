@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Captcha\CaptchaManager;
+
 /**
  * @title 公共接口
  * @description 接口说明
@@ -65,11 +67,35 @@ class PublicController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => "request error"]);
 		}
 		$data = $this->request->param();
-		$action = ["login_phone_code" => intval(configuration("allow_login_code_captcha")), "register_phone" => intval(configuration("allow_register_phone_captcha")), "register_email" => intval(configuration("allow_register_email_captcha")), "pwreset_phone" => intval(configuration("allow_phone_forgetpwd_captcha")), "pwreset_email" => intval(configuration("allow_email_forgetpwd_captcha")), "second_phone" => 0, "second_email" => 0, "bind_phone" => intval(configuration("allow_phone_bind_captcha")), "bind_email" => intval(configuration("allow_email_bind_captcha")), "login_notice_phone" => intval(configuration("allow_cancel_sms_captcha")), "login_notice_email" => intval(configuration("allow_cancel_email_captcha"))];
+		$actions = [
+			"login_phone_code" => "allow_login_code_captcha",
+			"register_phone" => "allow_register_phone_captcha", "register_email" => "allow_register_email_captcha",
+			"pwreset_phone" => "allow_phone_forgetpwd_captcha", "pwreset_email" => "allow_email_forgetpwd_captcha",
+			"second_phone" => null, "second_email" => null,
+			"bind_phone" => "allow_phone_bind_captcha", "bind_email" => "allow_email_bind_captcha",
+			"login_notice_phone" => "allow_cancel_sms_captcha", "login_notice_email" => "allow_cancel_email_captcha",
+		];
+		$action = $data["action"] ?? "";
+		if (!is_string($action)) {
+			return json(["status" => 400, "msg" => "Captcha supported method does not exist"]);
+		}
+		$purpose = $actions[$action] ?? null;
+		if ($purpose === null) {
+			return $this->sendCode($data, array_key_exists($action, $actions), null);
+		}
+		$account = $data["account"] ?? null;
+		return app(CaptchaManager::class)->track(
+			$purpose, fn () => $this->sendCode($data, true, $purpose),
+			is_string($account) ? $account : null, clearOnSuccess: false,
+		);
+	}
+
+	private function sendCode(array $data, bool $knownAction, ?string $purpose)
+	{
 		if (empty($data["uid"]) && empty($data["action"])) {
 			return json(["status" => 400, "msg" => "Captcha supported methods are required"]);
 		}
-		if (empty($data["uid"]) && $action[$data["action"]] === null) {
+		if (empty($data["uid"]) && !$knownAction) {
 			return json(["status" => 400, "msg" => "Captcha supported method does not exist"]);
 		}
 		if ($data["action"] != "bind_phone" && $data["action"] != "bind_email") {
@@ -114,18 +140,8 @@ class PublicController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if (!!configuration("is_captcha") && $action[$data["action"]] === 1) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			if ($purpose !== null && ($error = app(CaptchaManager::class)->openApiError($purpose, $data, $data["account"] ?? null))) {
+				return json($error);
 			}
 			$clients = \App\Support\ThinkDbBridge::name("clients")->where("phonenumber", $phone)->find();
 			if ($phone_code == "+86" || $phone_code == "86" || empty($phone_code)) {
@@ -181,18 +197,8 @@ class PublicController extends \cmf\controller\HomeBaseController
 			} else {
 				\think\facade\Cache::set($key, 1, 300);
 			}
-			if (!!configuration("is_captcha") && $action[$data["action"]] === 1) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			if ($purpose !== null && ($error = app(CaptchaManager::class)->openApiError($purpose, $data, $data["account"] ?? null))) {
+				return json($error);
 			}
 			if (\think\facade\Validate::isEmail($email)) {
 				$code = mt_rand(100000, 999999);
@@ -221,27 +227,16 @@ class PublicController extends \cmf\controller\HomeBaseController
 	 */
 	public function captcha()
 	{
-		$is_captcha = configuration("is_captcha");
-		if (empty($is_captcha)) {
+		if (app(CaptchaManager::class)->triggerMode() === "off") {
 			return json(["status" => 400, "msg" => "Verification code is not turned on"]);
 		} else {
 			$idtoken = md5(microtime() . rand(10000000, 99999999));
 			\think\facade\Cache::set($idtoken, $idtoken, 1800);
-			$captcha_length = configuration("captcha_length");
-			$captcha_combination = configuration("captcha_combination");
-			$config = json_decode(configuration("captcha_configuration"), true) ?: [];
-			$captcha = new \think\captcha\Captcha($config);
-			if ($captcha_combination == 1) {
-				$captcha->__set("codeSet", "2345678");
-			} elseif ($captcha_combination == 2) {
-				$captcha->__set("codeSet", "2345678abcdefhijkmnpqrstuvwxyzABCDEFGHJKLMNPQRTUVWXY");
-			} elseif ($captcha_combination == 3) {
-				$captcha->__set("codeSet", "abcdefhijkmnpqrstuvwxyzABCDEFGHJKLMNPQRTUVWXY");
-			}
-			$captcha->__set("length", $captcha_length);
-			$re = $captcha->entry("code_" . $idtoken);
+			$driver = app(\App\Services\Captcha\CaptchaDriverRegistry::class)->get("image");
+			$config = app(CaptchaManager::class)->config($driver);
+			$re = $driver->challenge("code_" . $idtoken, request(), $config)["response"];
 			\think\facade\Cache::set("code_" . $idtoken, $GLOBALS["code"], 1800);
-			$data["img"] = "data:png;base64," . base64_encode($re->getData());
+			$data["img"] = "data:png;base64," . base64_encode($re->getContent());
 			$data["idtoken"] = $idtoken;
 			return json(["status" => 200, "data" => $data]);
 		}

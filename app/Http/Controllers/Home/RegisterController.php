@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Captcha\CaptchaManager;
+
 /**
  * @title 前台注册和密码重置
  * @description 接口说明
@@ -38,6 +40,11 @@ class RegisterController extends \cmf\controller\HomeBaseController
 	 */
 	public function registerPhoneSend()
 	{
+		return app(CaptchaManager::class)->track("allow_register_phone_captcha", $this->attemptRegisterPhoneSend(...), clearOnSuccess: false);
+	}
+
+	private function attemptRegisterPhoneSend()
+	{
 		$ip = $this->request->ip();
 		$key = "home_client_register_phone_" . $ip;
 		if (\think\facade\Cache::has($key)) {
@@ -56,8 +63,8 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => lang("未开启手机登录注册功能，不能发送验证码")]);
 		}
 		$data = $this->request->param();
-		if (!captcha_check($data["captcha"], "allow_register_phone_captcha") && configuration("allow_register_phone_captcha") == 1 && configuration("is_captcha") == 1) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		if (!app(CaptchaManager::class)->verifyIfRequired("allow_register_phone_captcha")) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		$agent = $this->request->header("user-agent");
 		if (strpos($agent, "Mozilla") === false) {
@@ -136,6 +143,11 @@ class RegisterController extends \cmf\controller\HomeBaseController
 	 */
 	public function registerEmailSend()
 	{
+		return app(CaptchaManager::class)->track("allow_register_email_captcha", $this->attemptRegisterEmailSend(...), clearOnSuccess: false);
+	}
+
+	private function attemptRegisterEmailSend()
+	{
 		if (configuration("shd_allow_email_send") == 0) {
 			return jsonrule(["status" => 400, "msg" => "邮箱发送功能已关闭"]);
 		}
@@ -151,8 +163,8 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			\think\facade\Cache::set($key, 1, 300);
 		}
 		$data = $this->request->param();
-		if (!captcha_check($data["captcha"], "allow_register_email_captcha") && configuration("allow_register_email_captcha") == 1 && configuration("is_captcha") == 1) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		if (!app(CaptchaManager::class)->verifyIfRequired("allow_register_email_captcha")) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		if ($this->request->isPost()) {
 			$validate = new \think\Validate(["email" => "require"]);
@@ -388,6 +400,11 @@ class RegisterController extends \cmf\controller\HomeBaseController
 	 */
 	public function resetPhoneSend()
 	{
+		return app(CaptchaManager::class)->track("allow_phone_forgetpwd_captcha", $this->sendPhoneResetCode(...), clearOnSuccess: false);
+	}
+
+	private function sendPhoneResetCode()
+	{
 		if (!checkPhoneLogin()) {
 			return json(["status" => 400, "msg" => lang("未开启手机登录注册功能，不能发送验证码")]);
 		}
@@ -399,8 +416,8 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			$validate = new \think\Validate(["phone" => "require|length:4,11"]);
 			$validate->message(["phone.require" => "手机号不能为空", "phone.length" => "手机长度为4-11位"]);
 			$data = $this->request->param();
-			if (!captcha_check($data["captcha"], "allow_phone_forgetpwd_captcha") && configuration("allow_phone_forgetpwd_captcha") == 1 && configuration("is_captcha") == 1) {
-				return json(["status" => 400, "msg" => "图形验证码有误"]);
+			if (!app(CaptchaManager::class)->verifyIfRequired("allow_phone_forgetpwd_captcha")) {
+				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
 			if (think_cookie("msfntk") != $data["mk"] || !think_cookie("msfntk")) {
 			}
@@ -477,6 +494,11 @@ class RegisterController extends \cmf\controller\HomeBaseController
 	 */
 	public function resetEmailSend()
 	{
+		return app(CaptchaManager::class)->track("allow_email_forgetpwd_captcha", $this->sendEmailResetCode(...), clearOnSuccess: false);
+	}
+
+	private function sendEmailResetCode()
+	{
 		if (!checkEmailLogin()) {
 			return json(["status" => 400, "msg" => lang("未开启邮箱登录注册功能，不能发送验证码")]);
 		}
@@ -484,8 +506,8 @@ class RegisterController extends \cmf\controller\HomeBaseController
 			$validate = new \think\Validate(["email" => "require"]);
 			$validate->message(["email.require" => "邮箱不能为空"]);
 			$data = $this->request->param();
-			if (!captcha_check($data["captcha"], "allow_email_forgetpwd_captcha") && configuration("allow_email_forgetpwd_captcha") == 1 && configuration("is_captcha") == 1) {
-				return json(["status" => 400, "msg" => "图形验证码有误"]);
+			if (!app(CaptchaManager::class)->verifyIfRequired("allow_email_forgetpwd_captcha")) {
+				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);

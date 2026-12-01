@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Services\Captcha\CaptchaManager;
+
 class OauthController
 {
 	/**
@@ -13,35 +15,17 @@ class OauthController
 		$Login = new \App\Http\Controllers\Home\LoginController();
 		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
 		if (is_object($mobileLoginVerifyPage)) {
-			$mobileLoginVerifyPage = $mobileLoginVerifyPage->getData();
+			$mobileLoginVerifyPage = $mobileLoginVerifyPage->getData(true);
 		}
 		$LoginRegisterIndex = $Login->LoginRegisterIndex();
 		if (is_object($LoginRegisterIndex)) {
-			$LoginRegisterIndex = $LoginRegisterIndex->getData();
+			$LoginRegisterIndex = $LoginRegisterIndex->getData(true);
 		}
 		$dataLogin["allow_login_register_sms_global"] = $LoginRegisterIndex["data"]["allow_login_register_sms_global"];
 		$dataLogin["allow_login_email"] = $LoginRegisterIndex["data"]["allow_login_email"];
 		$dataLogin["allow_login_phone"] = $LoginRegisterIndex["data"]["allow_login_phone"];
 		$dataLogin["allow_id"] = $LoginRegisterIndex["data"]["allow_id"];
-		$dataLogin["is_captcha"] = intval(configuration("is_captcha"));
-		if (configuration("login_error_switch")) {
-			$login_error_max_num = configuration("login_error_max_num");
-			if ($login_error_max_num) {
-				$dataLogin["is_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["is_captcha"];
-			}
-		}
-		if (!empty($dataLogin["is_captcha"])) {
-			$dataLogin["allow_login_phone_captcha"] = intval(configuration("allow_login_phone_captcha"));
-			$dataLogin["allow_login_email_captcha"] = intval(configuration("allow_login_email_captcha"));
-			$dataLogin["allow_login_id_captcha"] = intval(configuration("allow_login_id_captcha"));
-			$dataLogin["allow_login_code_captcha"] = intval(configuration("allow_login_code_captcha"));
-			if (configuration("login_error_switch") && $login_error_max_num) {
-				$dataLogin["allow_login_phone_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_phone_captcha"];
-				$dataLogin["allow_login_email_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_email_captcha"];
-				$dataLogin["allow_login_id_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_id_captcha"];
-				$dataLogin["allow_login_code_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_code_captcha"];
-			}
-		}
+		$dataLogin += app(CaptchaManager::class)->flags(CaptchaManager::LOGIN_PURPOSES);
 		$dataLogin["second_verify_action_home_login"] = 0;
 		if ($LoginRegisterIndex["data"]["allow_second_verify"] == 1) {
 			if (in_array("login", $LoginRegisterIndex["data"]["second_verify_action_home"])) {
@@ -84,11 +68,11 @@ class OauthController
 			$result = $Login->emailLogin();
 		}
 		if (is_object($result)) {
-			$result = $result->getData();
+			$result = $result->getData(true);
 		}
 		if ($result["status"] == 200) {
 			userSetCookie($result["jwt"]);
-			\think\facade\Cookie::set("login_error_log", null);
+
 			$token = md5($result["jwt"]);
 			$res_check = strpos($redirect_url, "?");
 			if ($res_check === false) {
@@ -99,10 +83,8 @@ class OauthController
 			$this->storeAccessToken($token);
 			return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["redirect_url" => $redirect_url]]);
 		}
-		$error_num = \think\facade\Cookie::has("login_error_log") ? \think\facade\Cookie::get("login_error_log") : 0;
-		\think\facade\Cookie::set("login_error_log", ++$error_num, 900);
 		$data["ErrorMsg"] = $result["msg"];
-		return json(["status" => $result["status"], "msg" => $result["msg"], "data" => []]);
+		return json(["status" => $result["status"], "msg" => $result["msg"], "data" => []] + array_intersect_key($result, ["require_captcha" => true]));
 	}
 	/**
 	 * @title 自动授权获取AccessToken

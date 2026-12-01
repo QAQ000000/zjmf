@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Captcha\CaptchaManager;
+
 /**
  * @title 前台登录
  * @description 接口说明
@@ -86,6 +88,11 @@ class LoginController extends \cmf\controller\HomeBaseController
 	 */
 	public function mobileSend()
 	{
+		return app(CaptchaManager::class)->track("allow_login_code_captcha", $this->sendLoginCode(...), clearOnSuccess: false);
+	}
+
+	private function sendLoginCode()
+	{
 		if (!checkPhoneLogin()) {
 			return jsons(["status" => 400, "msg" => lang("未开启手机登录注册功能，不能发送验证码")]);
 		}
@@ -97,8 +104,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$validate = new \think\Validate(["phone" => "require|length:4,11"]);
 			$validate->message(["phone.require" => "手机号不能为空", "phone.length" => "手机长度为4-11位"]);
 			$data = $this->request->param();
-			if (!captcha_check($data["captcha"], "allow_login_code_captcha") && configuration("allow_login_code_captcha") == 1 && configuration("is_captcha") == 1) {
-				return json(["status" => 400, "msg" => "图形验证码有误"]);
+			if (!app(CaptchaManager::class)->verifyIfRequired("allow_login_code_captcha")) {
+				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
 			if (think_cookie("msfntk") != $data["mk"] || !think_cookie("msfntk")) {
 			}
@@ -186,6 +193,11 @@ class LoginController extends \cmf\controller\HomeBaseController
 	 */
 	public function mobileLoginVerify()
 	{
+		return app(CaptchaManager::class)->track("allow_login_code_captcha", $this->attemptMobileLoginVerify(...));
+	}
+
+	private function attemptMobileLoginVerify()
+	{
 		if (!checkPhoneLogin()) {
 			return jsons(["status" => 400, "msg" => lang("未开启手机登录注册功能，不能发送验证码")]);
 		}
@@ -195,6 +207,11 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$data = $this->request->param();
 			if (!$validate->check($data)) {
 				return jsons(["status" => 400, "msg" => "登录失败"]);
+			}
+			$captcha = app(CaptchaManager::class);
+			// In always mode the existing SMS send action is the captcha gate.
+			if ($captcha->triggerMode() === "threshold" && !$captcha->verifyIfRequired("allow_login_code_captcha")) {
+				return jsons(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
 			$phone_code = trim($data["phone_code"]);
 			$mobile = trim($data["phone"]);
@@ -246,6 +263,11 @@ class LoginController extends \cmf\controller\HomeBaseController
 	 */
 	public function phonePassLogin()
 	{
+		return app(CaptchaManager::class)->track("allow_login_phone_captcha", $this->attemptPhonePassLogin(...));
+	}
+
+	private function attemptPhonePassLogin()
+	{
 		if (!checkPhoneLogin()) {
 			return jsons(["status" => 400, "msg" => lang("未开启手机登录注册功能，不能发送验证码")]);
 		}
@@ -261,8 +283,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return jsons(["status" => 400, "msg" => "账号或密码错误"]);
 			}
-			if (!captcha_check($data["captcha"], "allow_login_phone_captcha") && configuration("allow_login_phone_captcha") == 1 && configuration("is_captcha") == 1) {
-				return json(["status" => 400, "msg" => "图形验证码有误"]);
+			if (!app(CaptchaManager::class)->verifyIfRequired("allow_login_phone_captcha")) {
+				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
 			$phone = trim($data["phone"]);
 			$phone_code = trim($data["phone_code"]);
@@ -330,6 +352,13 @@ class LoginController extends \cmf\controller\HomeBaseController
 	 */
 	public function emailLogin()
 	{
+		$email = request()->input("email");
+		$purpose = is_string($email) && !str_contains($email, "@") ? "allow_login_id_captcha" : "allow_login_email_captcha";
+		return app(CaptchaManager::class)->track($purpose, $this->attemptEmailLogin(...));
+	}
+
+	private function attemptEmailLogin()
+	{
 		if ($this->request->isPost()) {
 			$data = $this->request->param();
 			// The default theme submits AES/Base64 here; match TP5's transport limit.
@@ -348,8 +377,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 					return jsons($check_code);
 				}
 				$validate->message(["email.require" => "邮箱不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多255位"]);
-				if (!captcha_check($data["captcha"], "allow_login_email_captcha") && configuration("allow_login_email_captcha") == 1 && configuration("is_captcha") == 1) {
-					return json(["status" => 400, "msg" => "图形验证码有误"]);
+				if (!app(CaptchaManager::class)->verifyIfRequired("allow_login_email_captcha")) {
+					return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 				}
 				if (!$this->checkEmailRegister($email)) {
 					return jsons(["status" => 400, "msg" => lang("邮箱未注册")]);
@@ -359,8 +388,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 					return jsons(["status" => 400, "msg" => lang("未开启ID登录功能")]);
 				}
 				$validate->message(["email.require" => "ID不能为空", "password.require" => "密码必填", "password.min" => "密码至少6位", "password.max" => "密码最多255位"]);
-				if (!captcha_check($data["captcha"], "allow_login_email_captcha") && configuration("allow_login_email_captcha") == 1 && configuration("is_captcha") == 1) {
-					return json(["status" => 400, "msg" => "图形验证码有误"]);
+				if (!app(CaptchaManager::class)->verifyIfRequired("allow_login_id_captcha")) {
+					return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 				}
 				if (!$this->checkIdRegister($email)) {
 					return jsons(["status" => 400, "msg" => lang("ID账号未注册")]);
@@ -694,37 +723,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 	 */
 	public function verify()
 	{
-		$param = $this->request->param();
-		$data["is_captcha"] = !configuration("is_captcha") ? 0 : 1;
-		$login_error_log = 0;
-		if (configuration("login_error_switch")) {
-			$login_error_max_num = configuration("login_error_max_num");
-			if ($login_error_max_num) {
-				$login_error_log = $login_error_max_num < intval(think_cookie("login_error_log")) ? 1 : 0;
-			}
-		}
-		!$data["is_captcha"] && ($data["is_captcha"] = $login_error_log);
-		if ($data["is_captcha"] == 1) {
-			$data[$param["name"]] = !configuration($param["name"]) ? 0 : 1;
-			!$data[$param["name"]] && ($data[$param["name"]] = $login_error_log);
-			if ($data[$param["name"]] != 1) {
-				return jsons(["status" => 400, "msg" => "未开启验证码"]);
-			}
-			$data["captcha_length"] = configuration("captcha_length");
-			$data["captcha_combination"] = configuration("captcha_combination");
-			$config = json_decode(configuration("captcha_configuration"), true) ?: [];
-			$captcha = new \think\captcha\Captcha($config);
-			if ($data["captcha_combination"] == 1) {
-				$captcha->__set("codeSet", "2345678");
-			} elseif ($data["captcha_combination"] == 2) {
-				$captcha->__set("codeSet", "2345678abcdefhijkmnpqrstuvwxyzABCDEFGHJKLMNPQRTUVWXY");
-			} elseif ($data["captcha_combination"] == 3) {
-				$captcha->__set("codeSet", "abcdefhijkmnpqrstuvwxyzABCDEFGHJKLMNPQRTUVWXY");
-			}
-			$captcha->__set("length", $data["captcha_length"]);
-			return $captcha->entry($param["name"]);
-		} else {
-			return jsons(["status" => 400, "msg" => "未开启验证码"]);
-		}
+		return app(CaptchaManager::class)->challengeResponse(request());
 	}
 }

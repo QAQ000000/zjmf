@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Captcha\CaptchaManager;
+
 /**
  * @title 前台三方登录接口
  * @description 三方登录接口说明
@@ -378,6 +380,11 @@ class OauthController extends CommonController
 	 */
 	public function bindEmailSend(\think\Request $request)
 	{
+		return app(CaptchaManager::class)->track("allow_register_email_captcha", fn () => $this->attemptBindEmailSend($request), clearOnSuccess: false);
+	}
+
+	private function attemptBindEmailSend(\think\Request $request)
+	{
 		if (configuration("shd_allow_email_send") == 0) {
 			return jsonrule(["status" => 400, "msg" => "邮箱发送功能已关闭"]);
 		}
@@ -393,8 +400,8 @@ class OauthController extends CommonController
 			\think\facade\Cache::set($key, 1, 300);
 		}
 		$data = $request->param();
-		if (!captcha_check($data["captcha"], "allow_register_email_captcha") && configuration("allow_register_email_captcha") == 1 && configuration("is_captcha") == 1) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		if (!app(CaptchaManager::class)->verifyIfRequired("allow_register_email_captcha")) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		if ($request->isPost()) {
 			$validate = new \think\Validate(["email" => "require"]);
@@ -436,6 +443,11 @@ class OauthController extends CommonController
 	 */
 	public function bindPhoneSend(\think\Request $request)
 	{
+		return app(CaptchaManager::class)->track("allow_register_phone_captcha", fn () => $this->attemptBindPhoneSend($request), clearOnSuccess: false);
+	}
+
+	private function attemptBindPhoneSend(\think\Request $request)
+	{
 		$ip = $request->ip();
 		$key = "home_client_register_phone_" . $ip;
 		if (\think\facade\Cache::has($key)) {
@@ -454,8 +466,8 @@ class OauthController extends CommonController
 			return json(["status" => 400, "msg" => lang("未开启手机登录注册功能，不能发送验证码")]);
 		}
 		$data = $request->param();
-		if (!captcha_check($data["captcha"], "allow_register_phone_captcha") && configuration("allow_register_phone_captcha") == 1 && configuration("is_captcha") == 1) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		if (!app(CaptchaManager::class)->verifyIfRequired("allow_register_phone_captcha")) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		$agent = $request->header("user-agent");
 		if (strpos($agent, "Mozilla") === false) {

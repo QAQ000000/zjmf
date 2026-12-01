@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Captcha\CaptchaManager;
+
 /**
  * @title 前台登录
  * @description 接口说明
@@ -79,13 +81,10 @@ class LoginController extends \cmf\controller\HomeBaseController
 		$login_email = intval(configuration("allow_login_email"));
 		$login_phone = intval(configuration("allow_login_phone"));
 		$login_id = intval(configuration("allow_id"));
-		$is_captcha = intval(configuration("is_captcha"));
-		if (!empty($is_captcha)) {
-			$login_phone_captcha = intval(configuration("allow_login_phone_captcha"));
-			$login_email_captcha = intval(configuration("allow_login_email_captcha"));
-			$login_id_captcha = intval(configuration("allow_login_email_captcha"));
-			$login_code_captcha = intval(configuration("allow_login_code_captcha"));
-		}
+		$login_phone_captcha = (int) app(CaptchaManager::class)->isRequired("allow_login_phone_captcha");
+		$login_email_captcha = (int) app(CaptchaManager::class)->isRequired("allow_login_email_captcha");
+		$login_id_captcha = (int) app(CaptchaManager::class)->isRequired("allow_login_id_captcha");
+		$login_code_captcha = (int) app(CaptchaManager::class)->isRequired("allow_login_code_captcha");
 		if ($login_email) {
 			$dataLogin["login_email"]["captcha"] = intval($login_email_captcha);
 		}
@@ -151,6 +150,24 @@ class LoginController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => "illegal parameter"]);
 		}
 		$param = $this->request->param();
+		$purposes = [
+			"phone" => "allow_login_phone_captcha", "phone_code" => "allow_login_code_captcha",
+			"email" => "allow_login_email_captcha", "id" => "allow_login_id_captcha",
+		];
+		foreach ($purposes as $field => $purpose) {
+			$data = $param[$field] ?? null;
+			if (!is_array($data) || $data === []) {
+				continue;
+			}
+			$account = $data[$field === "phone_code" ? "phone" : $field] ?? null;
+			$account = is_scalar($account) ? (string) $account : null;
+			return app(CaptchaManager::class)->track($purpose, fn () => $this->attemptLogin([$field => $data]), $account);
+		}
+		return json(["status" => 400, "msg" => "illegal parameter"]);
+	}
+
+	private function attemptLogin(array $param)
+	{
 		$clients = \App\Support\ThinkDbBridge::name("clients");
 		$loginFields = "id,phone_code,phonenumber,email,password,second_verify,status,username,usertype,email_remind,is_login_sms_reminder";
 		$second_verify = false;
@@ -160,7 +177,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 		if ($ip_restriction["status"] == 400) {
 			return json($ip_restriction);
 		}
-		if ($param["phone"]) {
+		if (!empty($param["phone"])) {
 			$data = $param["phone"];
 			if (!configuration("allow_login_phone")) {
 				return json(["status" => 400, "msg" => "Mobile login is not enabled"]);
@@ -170,18 +187,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if (!!configuration("is_captcha") && !!configuration("allow_login_phone_captcha")) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			if ($error = app(CaptchaManager::class)->openApiError("allow_login_phone_captcha", $data, $data["phone"] ?? null)) {
+				return json($error);
 			}
 			$client = $clients->field($loginFields)->where("phonenumber", $data["phone"])->find();
 			if (empty($client)) {
@@ -197,7 +204,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$comparePasswordResult = cmf_compare_password($data["password"], $client["password"]);
 			$active_log_final = "手机密码";
 			$account = $client["phonenumber"];
-		} elseif ($param["phone_code"]) {
+		} elseif (!empty($param["phone_code"])) {
 			$data = $param["phone_code"];
 			if (!configuration("allow_login_phone")) {
 				return json(["status" => 400, "msg" => "Mobile login is not enabled"]);
@@ -207,18 +214,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if (!!configuration("is_captcha") && !!configuration("allow_login_code_captcha")) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			if ($error = app(CaptchaManager::class)->openApiError("allow_login_code_captcha", $data, $data["phone"] ?? null)) {
+				return json($error);
 			}
 			$client = $clients->field($loginFields)->where("phonenumber", $data["phone"])->find();
 			if (empty($client)) {
@@ -233,7 +230,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$comparePasswordResult = true;
 			$active_log_final = "手机验证码";
 			$account = $client["phonenumber"];
-		} elseif ($param["email"]) {
+		} elseif (!empty($param["email"])) {
 			$data = $param["email"];
 			if (!configuration("allow_login_email")) {
 				return json(["status" => 400, "msg" => "Email login is not enabled"]);
@@ -243,18 +240,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if (!!configuration("is_captcha") && !!configuration("allow_login_email_captcha")) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			if ($error = app(CaptchaManager::class)->openApiError("allow_login_email_captcha", $data, $data["email"] ?? null)) {
+				return json($error);
 			}
 			$client = $clients->field($loginFields)->where("email", $data["email"])->find();
 			if (empty($client)) {
@@ -266,7 +253,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$comparePasswordResult = cmf_compare_password($data["password"], $client["password"]);
 			$active_log_final = "邮箱密码";
 			$account = $client["email"];
-		} elseif ($param["id"]) {
+		} elseif (!empty($param["id"])) {
 			$data = $param["id"];
 			if (!configuration("allow_id")) {
 				return json(["status" => 400, "msg" => "ID login function is not enabled"]);
@@ -276,18 +263,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if (!!configuration("is_captcha") && !!configuration("allow_login_email_captcha")) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			if ($error = app(CaptchaManager::class)->openApiError("allow_login_id_captcha", $data, $data["id"] ?? null)) {
+				return json($error);
 			}
 			$client = $clients->field($loginFields)->where("id", $data["id"])->find();
 			if (empty($client)) {
@@ -316,7 +293,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 					return json(["status" => 400, "msg" => $result]);
 				}
 			}
-			\think\facade\Cache::rm("code_" . $data["idtoken"]);
+			\think\facade\Cache::rm("code_" . ($data["idtoken"] ?? ""));
 			$_data = ["lastlogin" => time(), "lastloginip" => $clientIP];
 			\App\Support\ThinkDbBridge::name("clients")->where("id", $client["id"])->update($_data);
 			$userinfo["id"] = $client["id"];
@@ -345,13 +322,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 		$register_email = intval(configuration("allow_register_email"));
 		$register_email_register_code = intval(configuration("allow_email_register_code"));
 		$register_phone = intval(configuration("allow_register_phone"));
-		$register_email_captcha = 0;
-		$register_phone_captcha = 0;
-		$is_captcha = intval(configuration("is_captcha"));
-		if (!empty($is_captcha)) {
-			$register_email_captcha = intval(configuration("allow_register_email_captcha"));
-			$register_phone_captcha = intval(configuration("allow_register_phone_captcha"));
-		}
+		$register_email_captcha = (int) app(CaptchaManager::class)->isRequired("allow_register_email_captcha");
+		$register_phone_captcha = (int) app(CaptchaManager::class)->isRequired("allow_register_phone_captcha");
 		if ($register_email) {
 			$dataRegister["register_email"]["captcha"] = intval($register_email_captcha);
 			$dataRegister["register_email"]["code"] = $register_email_register_code;
@@ -402,18 +374,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if (!!configuration("is_captcha") && !!configuration("allow_register_phone_captcha")) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			if ($error = app(CaptchaManager::class)->openApiError("allow_register_phone_captcha", $data, $data["phone"] ?? null)) {
+				return json($error);
 			}
 			if (empty($data["phone_code"])) {
 				$account = "86" . $data["phone"];
@@ -442,18 +404,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if (!!configuration("is_captcha") && !!configuration("allow_register_email_captcha")) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			if ($error = app(CaptchaManager::class)->openApiError("allow_register_email_captcha", $data, $data["email"] ?? null)) {
+				return json($error);
 			}
 			if (configuration("allow_email_register_code")) {
 				$verification_code_key = "verification_code_register_email" . $data["email"];
@@ -523,7 +475,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			\think\facade\Cache::rm($verification_code_key);
 		}
 		if (!empty($data["idtoken"])) {
-			\think\facade\Cache::rm("code_" . $data["idtoken"]);
+			\think\facade\Cache::rm("code_" . ($data["idtoken"] ?? ""));
 		}
 		return json(["jwt" => $jwt, "status" => 200, "msg" => "registration success"]);
 	}
@@ -539,11 +491,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 	{
 		$login_email = intval(configuration("allow_login_email"));
 		$login_phone = intval(configuration("allow_login_phone"));
-		$is_captcha = intval(configuration("is_captcha"));
-		if (!empty($is_captcha)) {
-			$allow_phone_forgetpwd_captcha = intval(configuration("allow_phone_forgetpwd_captcha"));
-			$allow_email_forgetpwd_captcha = intval(configuration("allow_email_forgetpwd_captcha"));
-		}
+		$allow_phone_forgetpwd_captcha = (int) app(CaptchaManager::class)->isRequired("allow_phone_forgetpwd_captcha");
+		$allow_email_forgetpwd_captcha = (int) app(CaptchaManager::class)->isRequired("allow_email_forgetpwd_captcha");
 		if ($login_email) {
 			$dataPwreset["pwreset_email"]["captcha"] = $allow_email_forgetpwd_captcha;
 		}
@@ -593,18 +542,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if (!!configuration("is_captcha") && !!configuration("allow_phone_forgetpwd_captcha")) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			if ($error = app(CaptchaManager::class)->openApiError("allow_phone_forgetpwd_captcha", $data, $data["phone"] ?? null)) {
+				return json($error);
 			}
 			if (empty($data["phone_code"])) {
 				$account_phone = "86" . $data["phone"];
@@ -634,18 +573,8 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if (!!configuration("is_captcha") && !!configuration("allow_email_forgetpwd_captcha")) {
-				if (empty($data["captcha"])) {
-					return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
-				} else {
-					if (!\think\facade\Cache::get("code_" . $data["idtoken"])) {
-						return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
-					} else {
-						if (\think\facade\Cache::get("code_" . $data["idtoken"]) != strtoupper($data["captcha"])) {
-							return json(["status" => 400, "msg" => "Graphic verification code is wrong"]);
-						}
-					}
-				}
+			if ($error = app(CaptchaManager::class)->openApiError("allow_email_forgetpwd_captcha", $data, $data["email"] ?? null)) {
+				return json($error);
 			}
 			$verification_code_key = "verification_code_pwreset_email" . $data["email"];
 			if (!$this->verificationCodeMatches($verification_code_key, $data["code"] ?? null)) {
@@ -662,7 +591,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 		hook("client_reset_password", ["uid" => $client["id"], "password" => html_entity_decode($data["password"], ENT_QUOTES)]);
 		\think\facade\Cache::rm($verification_code_key);
 		if (!empty($data["idtoken"])) {
-			\think\facade\Cache::rm("code_" . $data["idtoken"]);
+			\think\facade\Cache::rm("code_" . ($data["idtoken"] ?? ""));
 		}
 		return json(["status" => 200, "msg" => "Password reset successful"]);
 	}

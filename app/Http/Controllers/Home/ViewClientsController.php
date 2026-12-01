@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Captcha\CaptchaManager;
+
 use App\Services\Logic\CertificationSubmission;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\InvoiceBalance;
@@ -35,12 +37,10 @@ class ViewClientsController extends ViewBaseController
 			}
 			if ($result["status"] == 200) {
 				userSetCookie($result["jwt"]);
-				\think\facade\Cookie::set("login_error_log", null);
+
 				header("location:/clientarea");
 				exit;
 			} else {
-				$error_num = \think\facade\Cookie::has("login_error_log") ? \think\facade\Cookie::get("login_error_log") : 0;
-				\think\facade\Cookie::set("login_error_log", ++$error_num, 900);
 				$data["ErrorMsg"] = $result["msg"];
 			}
 		}
@@ -50,25 +50,7 @@ class ViewClientsController extends ViewBaseController
 		$dataLogin["allow_login_email"] = $LoginRegisterIndex["data"]["allow_login_email"];
 		$dataLogin["allow_login_phone"] = $LoginRegisterIndex["data"]["allow_login_phone"];
 		$dataLogin["allow_id"] = $LoginRegisterIndex["data"]["allow_id"];
-		$dataLogin["is_captcha"] = intval(configuration("is_captcha"));
-		if (configuration("login_error_switch")) {
-			$login_error_max_num = configuration("login_error_max_num");
-			if ($login_error_max_num) {
-				$dataLogin["is_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["is_captcha"];
-			}
-		}
-		if (!empty($dataLogin["is_captcha"])) {
-			$dataLogin["allow_login_phone_captcha"] = intval(configuration("allow_login_phone_captcha"));
-			$dataLogin["allow_login_email_captcha"] = intval(configuration("allow_login_email_captcha"));
-			$dataLogin["allow_login_id_captcha"] = intval(configuration("allow_login_id_captcha"));
-			$dataLogin["allow_login_code_captcha"] = intval(configuration("allow_login_code_captcha"));
-			if (configuration("login_error_switch") && $login_error_max_num) {
-				$dataLogin["allow_login_phone_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_phone_captcha"];
-				$dataLogin["allow_login_email_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_email_captcha"];
-				$dataLogin["allow_login_id_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_id_captcha"];
-				$dataLogin["allow_login_code_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_code_captcha"];
-			}
-		}
+		$dataLogin += app(CaptchaManager::class)->flags(CaptchaManager::LOGIN_PURPOSES);
 		$dataLogin["second_verify_action_home_login"] = 0;
 		if ($LoginRegisterIndex["data"]["allow_second_verify"] == 1) {
 			if (in_array("login", $LoginRegisterIndex["data"]["second_verify_action_home"])) {
@@ -105,7 +87,7 @@ class ViewClientsController extends ViewBaseController
 			}
 			if ($result["status"] == 200) {
 				userSetCookie($result["jwt"]);
-				\think\facade\Cookie::set("login_error_log", null);
+
 				$token = md5($result["jwt"]);
 				$res_check = strpos($redirect_url, "?");
 				if ($res_check === false) {
@@ -117,8 +99,6 @@ class ViewClientsController extends ViewBaseController
 				header("location: {$redirect_url}");
 				exit;
 			} else {
-				$error_num = \think\facade\Cookie::has("login_error_log") ? \think\facade\Cookie::get("login_error_log") : 0;
-				\think\facade\Cookie::set("login_error_log", ++$error_num, 900);
 				$data["ErrorMsg"] = $result["msg"];
 			}
 		}
@@ -128,25 +108,7 @@ class ViewClientsController extends ViewBaseController
 		$dataLogin["allow_login_email"] = $LoginRegisterIndex["data"]["allow_login_email"];
 		$dataLogin["allow_login_phone"] = $LoginRegisterIndex["data"]["allow_login_phone"];
 		$dataLogin["allow_id"] = $LoginRegisterIndex["data"]["allow_id"];
-		$dataLogin["is_captcha"] = intval(configuration("is_captcha"));
-		if (configuration("login_error_switch")) {
-			$login_error_max_num = configuration("login_error_max_num");
-			if ($login_error_max_num) {
-				$dataLogin["is_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["is_captcha"];
-			}
-		}
-		if (!empty($dataLogin["is_captcha"])) {
-			$dataLogin["allow_login_phone_captcha"] = intval(configuration("allow_login_phone_captcha"));
-			$dataLogin["allow_login_email_captcha"] = intval(configuration("allow_login_email_captcha"));
-			$dataLogin["allow_login_id_captcha"] = intval(configuration("allow_login_id_captcha"));
-			$dataLogin["allow_login_code_captcha"] = intval(configuration("allow_login_code_captcha"));
-			if (configuration("login_error_switch") && $login_error_max_num) {
-				$dataLogin["allow_login_phone_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_phone_captcha"];
-				$dataLogin["allow_login_email_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_email_captcha"];
-				$dataLogin["allow_login_id_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_id_captcha"];
-				$dataLogin["allow_login_code_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $dataLogin["allow_login_code_captcha"];
-			}
-		}
+		$dataLogin += app(CaptchaManager::class)->flags(CaptchaManager::LOGIN_PURPOSES);
 		$dataLogin["second_verify_action_home_login"] = 0;
 		if ($LoginRegisterIndex["data"]["allow_second_verify"] == 1) {
 			if (in_array("login", $LoginRegisterIndex["data"]["second_verify_action_home"])) {
@@ -189,11 +151,7 @@ class ViewClientsController extends ViewBaseController
 		$dataRegister["allow_register_email"] = $LoginRegisterIndex["data"]["allow_register_email"];
 		$dataRegister["allow_register_phone"] = $LoginRegisterIndex["data"]["allow_register_phone"];
 		$dataRegister["allow_email_register_code"] = $LoginRegisterIndex["data"]["allow_email_register_code"];
-		$dataRegister["is_captcha"] = intval(configuration("is_captcha"));
-		if (!empty($dataRegister["is_captcha"])) {
-			$dataRegister["allow_register_phone_captcha"] = intval(configuration("allow_register_phone_captcha"));
-			$dataRegister["allow_register_email_captcha"] = intval(configuration("allow_register_email_captcha"));
-		}
+		$dataRegister += app(CaptchaManager::class)->flags(["allow_register_phone_captcha", "allow_register_email_captcha"]);
 		$dataRegister["fields"] = $LoginRegisterIndex["data"]["fields"];
 		$dataRegister["login_register_custom_require"] = $LoginRegisterIndex["data"]["login_register_custom_require"];
 		$dataRegister["login_register_custom_require_list"] = config("login_register_custom_require");
@@ -237,13 +195,7 @@ class ViewClientsController extends ViewBaseController
 		$dataLogin["allow_login_email"] = $LoginRegisterIndex["data"]["allow_login_email"];
 		$dataLogin["allow_login_phone"] = $LoginRegisterIndex["data"]["allow_login_phone"];
 		$dataLogin["allow_id"] = $LoginRegisterIndex["data"]["allow_id"];
-		$dataLogin["is_captcha"] = intval(configuration("is_captcha"));
-		if (!empty($dataLogin["is_captcha"])) {
-			$dataLogin["allow_login_phone_captcha"] = intval(configuration("allow_login_phone_captcha"));
-			$dataLogin["allow_login_email_captcha"] = intval(configuration("allow_login_email_captcha"));
-			$dataLogin["allow_login_id_captcha"] = intval(configuration("allow_login_id_captcha"));
-			$dataLogin["allow_login_code_captcha"] = intval(configuration("allow_login_code_captcha"));
-		}
+		$dataLogin += app(CaptchaManager::class)->flags(CaptchaManager::LOGIN_PURPOSES);
 		$data["SmsCountry"] = $mobileLoginVerifyPage["data"];
 		$data["Pwreset"] = $dataLogin;
 		$data["Title"] = get_title_lang("title_pwreset");
@@ -2101,14 +2053,12 @@ class ViewClientsController extends ViewBaseController
 	{
 		$login = controller("Login");
 		$res = $login->verify();
-		if ($res["status"] == 400) {
+		if (is_array($res) && $res["status"] == 400) {
 			$data["ErrorMsg"] = $res["msg"];
 			echo $this->view("includes/verify", $data);
 			exit;
-		} else {
-			$data["Captcha"] = $res;
-			return $res;
 		}
+		return $res;
 	}
 	public function apiManage()
 	{

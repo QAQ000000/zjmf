@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Captcha\CaptchaManager;
+
 use App\Services\Logic\CertificationMethod;
 use App\Services\Logic\CertificationSubmission;
 use App\Services\Logic\ClientPasswordChange;
@@ -184,19 +186,24 @@ class UserController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
 
+		return app(CaptchaManager::class)->track("allow_resetpwd_captcha", fn () => $this->changePassword($account));
+	}
+
+	private function changePassword(array $account)
+	{
 		$data = $this->request->param();
 		$hasPassword = (string) $account["password"] !== "";
 		$captchaKey = null;
-		if (configuration("allow_resetpwd_captcha") == 1 && configuration("is_captcha") == 1) {
+		if (app(CaptchaManager::class)->isRequired("allow_resetpwd_captcha")) {
 			$captcha = $data["captcha"] ?? "";
 			$captchaId = $data["idtoken"] ?? "";
 			if (!is_string($captcha) || $captcha === "" || !is_string($captchaId) || $captchaId === "") {
-				return json(["status" => 400, "msg" => "Graphic verification code cannot be empty"]);
+				return json(["status" => 400, "msg" => "Graphic verification code cannot be empty", "require_captcha" => true]);
 			}
 			$captchaKey = "code_" . $captchaId;
 			$expected = \think\facade\Cache::get($captchaKey);
 			if (!is_scalar($expected) || !hash_equals((string) $expected, strtoupper($captcha))) {
-				return json(["status" => 400, "msg" => "Graphic verification code is invalid"]);
+				return json(["status" => 400, "msg" => "Graphic verification code is invalid", "require_captcha" => true]);
 			}
 		}
 		$rules = ["new_password" => "require|min:6|max:32"];

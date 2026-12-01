@@ -23,6 +23,7 @@ class ZjmfServiceProvider extends ServiceProvider
     {
         $this->app->singleton(HostDriverDispatcher::class);
         $this->app->singleton(SiteDataCache::class);
+        $this->app->scoped(\App\Services\Captcha\CaptchaDriverRegistry::class);
         $this->app->singleton(PluginManager::class, function () {
             return new PluginManager(config('zjmf.paths.plugins'));
         });

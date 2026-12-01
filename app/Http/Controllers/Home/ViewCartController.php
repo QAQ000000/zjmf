@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Captcha\CaptchaManager;
+
 use App\Services\Theme\ThemeSelection;
 
 defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "cart");
@@ -392,13 +394,7 @@ class ViewCartController extends ViewBaseController
 			$dataLogin["allow_login_email"] = $LoginRegisterIndex["data"]["allow_login_email"];
 			$dataLogin["allow_login_phone"] = $LoginRegisterIndex["data"]["allow_login_phone"];
 			$dataLogin["allow_id"] = $LoginRegisterIndex["data"]["allow_id"];
-			$dataLogin["is_captcha"] = intval(configuration("is_captcha"));
-			if (!empty($dataLogin["is_captcha"])) {
-				$dataLogin["allow_login_phone_captcha"] = intval(configuration("allow_login_phone_captcha"));
-				$dataLogin["allow_login_email_captcha"] = intval(configuration("allow_login_email_captcha"));
-				$dataLogin["allow_login_id_captcha"] = intval(configuration("allow_login_id_captcha"));
-				$dataLogin["allow_login_code_captcha"] = intval(configuration("allow_login_code_captcha"));
-			}
+			$dataLogin += app(CaptchaManager::class)->flags(CaptchaManager::LOGIN_PURPOSES);
 			$dataLogin["allow_second_verify"] = $LoginRegisterIndex["data"]["allow_second_verify"];
 			$dataLogin["second_verify_action_home"] = $LoginRegisterIndex["data"]["second_verify_action_home"];
 			$data["Oauth"] = $OauthListing["data"];
@@ -406,11 +402,7 @@ class ViewCartController extends ViewBaseController
 			$dataRegister["allow_register_email"] = $LoginRegisterIndex["data"]["allow_register_email"];
 			$dataRegister["allow_register_phone"] = $LoginRegisterIndex["data"]["allow_register_phone"];
 			$dataRegister["allow_email_register_code"] = $LoginRegisterIndex["data"]["allow_email_register_code"];
-			$dataRegister["is_captcha"] = intval(configuration("is_captcha"));
-			if (!empty($dataRegister["is_captcha"])) {
-				$dataRegister["allow_register_phone_captcha"] = intval(configuration("allow_register_phone_captcha"));
-				$dataRegister["allow_register_email_captcha"] = intval(configuration("allow_register_email_captcha"));
-			}
+			$dataRegister += app(CaptchaManager::class)->flags(["allow_register_phone_captcha", "allow_register_email_captcha"]);
 			$dataRegister["fields"] = $LoginRegisterIndex["data"]["fields"];
 			$dataRegister["login_register_custom_require"] = $LoginRegisterIndex["data"]["login_register_custom_require"];
 			$dataRegister["login_register_custom_require_list"] = config("login_register_custom_require");

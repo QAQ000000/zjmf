@@ -387,16 +387,7 @@ if (!function_exists('lang')) {
 if (!function_exists('captcha_check')) {
     function captcha_check(?string $value, string $id = ''): bool
     {
-        if (empty($value)) {
-            return false;
-        }
-        $config = [];
-        if ($id !== '') {
-            // Named login/register challenges use the saved configuration when generated.
-            $saved = json_decode((string) configuration('captcha_configuration'), true);
-            $config = is_array($saved) ? $saved : [];
-        }
-        return (new \think\captcha\Captcha($config))->check($value, $id);
+        return app(\App\Services\Captcha\CaptchaManager::class)->verifyLegacyImage($value, $id);
     }
 }
 

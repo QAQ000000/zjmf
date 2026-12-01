@@ -2,6 +2,8 @@
 
 namespace app\home\model;
 
+use App\Services\Captcha\CaptchaManager;
+
 use App\Support\ClientRequestRecord;
 use App\Services\Logic\Currencies;
 use App\Services\Theme\ThemeSelection;
@@ -101,34 +103,8 @@ class ViewModel extends \think\Model
 	}
 	public function verify()
 	{
-		$verify["is_captcha"] = configuration("is_captcha");
-		$verify["allow_register_email_captcha"] = configuration("allow_register_email_captcha");
-		$verify["allow_register_phone_captcha"] = configuration("allow_register_phone_captcha");
-		$verify["allow_login_phone_captcha"] = configuration("allow_login_phone_captcha");
-		$verify["allow_login_email_captcha"] = configuration("allow_login_email_captcha");
-		$verify["allow_login_code_captcha"] = configuration("allow_login_code_captcha");
-		$verify["allow_login_id_captcha"] = configuration("allow_login_id_captcha");
-		$verify["allow_phone_forgetpwd_captcha"] = configuration("allow_phone_forgetpwd_captcha");
-		$verify["allow_email_forgetpwd_captcha"] = configuration("allow_email_forgetpwd_captcha");
-		$verify["allow_resetpwd_captcha"] = configuration("allow_resetpwd_captcha");
-		$verify["allow_phone_bind_captcha"] = configuration("allow_phone_bind_captcha");
-		$verify["allow_email_bind_captcha"] = configuration("allow_email_bind_captcha");
-		$verify["allow_cancel_captcha"] = configuration("allow_cancel_captcha");
-		$verify["allow_login_admin_captcha"] = configuration("allow_login_admin_captcha");
-		$verify["allow_cancel_sms_captcha"] = configuration("allow_cancel_sms_captcha");
-		$verify["allow_cancel_email_captcha"] = configuration("allow_cancel_email_captcha");
-		$verify["allow_setpwd_captcha"] = configuration("allow_setpwd_captcha");
-		if (configuration("login_error_switch")) {
-			$login_error_max_num = configuration("login_error_max_num");
-			if ($login_error_max_num) {
-				$verify["is_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $verify["is_captcha"];
-				$verify["allow_login_phone_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $verify["allow_login_phone_captcha"];
-				$verify["allow_login_email_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $verify["allow_login_email_captcha"];
-				$verify["allow_login_id_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $verify["allow_login_id_captcha"];
-				$verify["allow_login_code_captcha"] = $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $verify["allow_login_code_captcha"];
-			}
-		}
-		return $verify;
+		return app(CaptchaManager::class)->flags(CaptchaManager::PURPOSES)
+			+ ["allow_cancel_captcha" => configuration("allow_cancel_captcha")];
 	}
 	public function userinfo($strjwt = "")
 	{

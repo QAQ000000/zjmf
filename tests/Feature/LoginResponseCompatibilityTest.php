@@ -25,6 +25,7 @@ class LoginResponseCompatibilityTest extends TestCase
         $this->assertIsArray($result);
         $this->assertSame(400, $result['status']);
         $this->assertSame('图形验证码有误', $result['msg']);
+        $this->assertTrue($result['require_captcha']);
     }
 
     public function test_api_login_captcha_error_remains_a_json_response(): void
@@ -33,7 +34,7 @@ class LoginResponseCompatibilityTest extends TestCase
 
         $result = (new LoginController())->emailLogin();
         $this->assertInstanceOf(JsonResponse::class, $result);
-        $this->assertSame(['status' => 400, 'msg' => '图形验证码有误'], $result->getData(true));
+        $this->assertSame(['status' => 400, 'msg' => '图形验证码有误', 'require_captcha' => true], $result->getData(true));
     }
 
     public function test_explicit_non_template_json_keeps_http_status_and_headers(): void

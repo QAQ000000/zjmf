@@ -668,21 +668,7 @@ function getNextTime($type, $number = 0, $start = 0, $ontrial = "day")
 }
 function configuration($config, $default = [])
 {
-	$re = getConfig($config);
-	if (is_array($config)) {
-		return $re;
-	} else {
-		$data["controller"] = request()->controller();
-		$data["action"] = request()->action();
-		$change_arr = ["is_captcha", "allow_login_phone_captcha", "allow_login_email_captcha", "allow_login_id_captcha", "allow_login_code_captcha"];
-		if (implode("/", $data) == "ViewClients/login" && in_array($config, $change_arr)) {
-			$login_error_max_num = configuration("login_error_max_num");
-			if (configuration("login_error_switch") && $login_error_max_num) {
-				return $login_error_max_num < intval(\think\facade\Cookie::get("login_error_log")) ? 1 : $re;
-			}
-		}
-		return $re;
-	}
+	return getConfig($config);
 }
 function updateConfiguration($setting, $value)
 {

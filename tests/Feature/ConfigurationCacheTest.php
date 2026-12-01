@@ -107,7 +107,7 @@ final class ConfigurationCacheTest extends TestCase
         $this->assertCount(3, $this->configurationSelects());
     }
 
-    public function test_login_captcha_cookie_override_is_applied_to_scalar_reads_only(): void
+    public function test_login_captcha_cookie_does_not_change_configuration_reads(): void
     {
         DB::table('configuration')->insert([
             ['setting' => 'is_captcha', 'value' => '0'],
@@ -120,7 +120,7 @@ final class ConfigurationCacheTest extends TestCase
         $request->setRouteResolver(static fn () => $route);
         $this->app->instance('request', $request);
 
-        $this->assertSame(1, configuration('is_captcha'));
+        $this->assertSame('0', configuration('is_captcha'));
         $this->assertSame(['is_captcha' => '0'], configuration(['is_captcha']));
         $request->cookies->set('login_error_log', '2');
         $this->assertSame('0', configuration('is_captcha'));

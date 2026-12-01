@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Captcha\CaptchaManager;
+
 use App\Jobs\SendMailJob;
 use App\Support\AdminSession;
 use App\Support\ResourcePoolEndpoint;
@@ -660,6 +662,11 @@ class PublicController extends BaseController
 	 */
 	public function ad_login()
 	{
+		return app(CaptchaManager::class)->track(CaptchaManager::ADMIN, $this->attemptAdminLogin(...));
+	}
+
+	private function attemptAdminLogin()
+	{
 		$data = ["data" => [], "status" => 400, "msg" => ""];
 		if (hook_one("admin_custom_login_open")) {
 			$data["msg"] = "您已经通过插件自定义后台登录";
@@ -672,8 +679,8 @@ class PublicController extends BaseController
 			return json($data);
 		}
 		$data = $this->request->param();
-		if (!captcha_check($data["captcha"], "allow_login_admin_captcha") && configuration("allow_login_admin_captcha") == 1 && configuration("is_captcha") == 1) {
-			return json(["status" => 400, "msg" => "图形验证码有误"]);
+		if (!app(CaptchaManager::class)->verifyIfRequired(CaptchaManager::ADMIN)) {
+			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		$name = $this->request->param("username");
 		if (empty($name)) {
@@ -921,29 +928,7 @@ class PublicController extends BaseController
 	 */
 	public function verify()
 	{
-		$param = $this->request->param();
-		$data["is_captcha"] = !configuration("is_captcha") ? 0 : 1;
-		if ($data["is_captcha"] == 1) {
-			$data[$param["name"]] = !configuration($param["name"]) ? 0 : 1;
-			if ($data[$param["name"]] != 1) {
-				return jsons(["status" => 400, "msg" => "未开启验证码"]);
-			}
-			$data["captcha_length"] = configuration("captcha_length");
-			$data["captcha_combination"] = configuration("captcha_combination");
-			$config = json_decode((string) configuration("captcha_configuration"), true) ?: [];
-			$captcha = new \think\captcha\Captcha($config);
-			if ($data["captcha_combination"] == 1) {
-				$captcha->__set("codeSet", "2345678");
-			} elseif ($data["captcha_combination"] == 2) {
-				$captcha->__set("codeSet", "2345678abcdefhijkmnpqrstuvwxyzABCDEFGHJKLMNPQRTUVWXY");
-			} elseif ($data["captcha_combination"] == 3) {
-				$captcha->__set("codeSet", "abcdefhijkmnpqrstuvwxyzABCDEFGHJKLMNPQRTUVWXY");
-			}
-			$captcha->__set("length", $data["captcha_length"]);
-			return $captcha->entry($param["name"]);
-		} else {
-			return jsons(["status" => 400, "msg" => "未开启验证码"]);
-		}
+		return app(CaptchaManager::class)->challengeResponse(request(), admin: true);
 	}
 	/**
 	 * 时间 2021-09-02
