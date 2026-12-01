@@ -19,6 +19,13 @@ interface Definition {
   switch_id?: number | string;
   port_name?: string;
 }
+const props = withDefaults(
+  defineProps<{
+    embedded?: boolean;
+    capabilities?: { function: string; select?: Definition[] }[];
+  }>(),
+  { embedded: false },
+);
 const route = useRoute(),
   id = computed(() => String(route.params.id)),
   definitions = ref<Definition[]>([]),
@@ -74,11 +81,15 @@ async function load() {
   chart.value = null;
   definitions.value = [];
   try {
-    const result = await request<{ function: string; select?: Definition[] }[]>(
-      `/hosts/${hostId}/module`,
-    );
+    const capabilities =
+      props.capabilities ??
+      (
+        await request<{ function: string; select?: Definition[] }[]>(
+          `/hosts/${hostId}/module`,
+        )
+      ).data;
     if (version !== lifecycle) return;
-    const capability = result.data.find(
+    const capability = capabilities.find(
       (row) => row.function === "module_chart",
     );
     definitions.value = (capability?.select ?? []).filter(
@@ -167,14 +178,14 @@ function changeType() {
   selection.value = definition.value?.select?.[0]?.value ?? "";
   void refresh();
 }
-watch(id, load, { immediate: true });
+watch([id, () => props.capabilities], load, { immediate: true });
 onBeforeUnmount(() => {
   lifecycle++;
   latest.invalidate();
 });
 </script>
 <template>
-  <header class="ui-page-heading">
+  <header v-if="!embedded" class="ui-page-heading">
     <div>
       <RouterLink class="ui-muted" :to="`/services/${id}`"
         ><ArrowLeft :size="14" /> 服务详情</RouterLink

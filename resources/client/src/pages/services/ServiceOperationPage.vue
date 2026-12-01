@@ -28,10 +28,15 @@ interface Os {
   name: string;
   group_name: string;
 }
+const props = withDefaults(
+  defineProps<{ embedded?: boolean; operation?: string }>(),
+  { embedded: false },
+);
+const emit = defineEmits<{ submitted: [kind: string, hostId: string] }>();
 const route = useRoute(),
   auth = useAuthStore(),
   id = computed(() => String(route.params.id)),
-  operation = computed(() => String(route.params.operation));
+  operation = computed(() => String(props.operation ?? route.params.operation));
 const title = computed(
   () =>
     ({
@@ -119,7 +124,9 @@ async function load() {
   }
 }
 async function submit() {
-  const version=loadVersion,hostId=id.value,kind=operation.value;
+  const version = loadVersion,
+    hostId = id.value,
+    kind = operation.value;
   if (busy.value || loading.value || !permitted.value) return;
   if (password.value !== confirmation.value) {
     error.value = "两次输入的密码不一致";
@@ -128,12 +135,27 @@ async function submit() {
   if (operation.value === "reinstall" && (!acknowledge.value || !osId.value))
     return;
   if (
-    !(await confirmAction({title:title.value,message:operation.value === "reinstall"
-        ? "重装系统会清除系统盘数据，确认已备份并继续？"
-        : "确认重置此服务的登录密码？",detail:`服务 #${id.value}。${operation.value === "reinstall" ? `系统：${systems.value.find(item => item.os_id === osId.value)?.name ?? osId.value}；安装磁盘：disk${disk.value}。` : "原登录密码将在模块执行成功后失效。"}`,confirmLabel:`确认${title.value}`,tone:operation.value === "reinstall" ? "danger" : "warning"}))
+    !(await confirmAction({
+      title: title.value,
+      message:
+        operation.value === "reinstall"
+          ? "重装系统会清除系统盘数据，确认已备份并继续？"
+          : "确认重置此服务的登录密码？",
+      detail: `服务 #${id.value}。${operation.value === "reinstall" ? `系统：${systems.value.find((item) => item.os_id === osId.value)?.name ?? osId.value}；安装磁盘：disk${disk.value}。` : "原登录密码将在模块执行成功后失效。"}`,
+      confirmLabel: `确认${title.value}`,
+      tone: operation.value === "reinstall" ? "danger" : "warning",
+    }))
   )
     return;
-  if(version!==loadVersion||hostId!==id.value||kind!==operation.value||busy.value||loading.value||!permitted.value)return;
+  if (
+    version !== loadVersion ||
+    hostId !== id.value ||
+    kind !== operation.value ||
+    busy.value ||
+    loading.value ||
+    !permitted.value
+  )
+    return;
   busy.value = true;
   error.value = "";
   success.value = "";
@@ -162,6 +184,7 @@ async function submit() {
     password.value = "";
     confirmation.value = "";
     acknowledge.value = false;
+    emit("submitted", kind, hostId);
   } catch (failure) {
     if (version !== loadVersion) return;
     error.value = errorMessage(failure);
@@ -214,7 +237,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <header class="ui-page-heading">
+  <header v-if="!embedded" class="ui-page-heading">
     <div>
       <RouterLink class="ui-muted" :to="`/services/${id}`"
         ><ArrowLeft :size="14" /> 服务详情</RouterLink

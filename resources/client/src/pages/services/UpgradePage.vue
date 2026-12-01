@@ -43,7 +43,9 @@ const route = useRoute(),
   auth = useAuthStore(),
   checkoutStore = useCheckoutStore();
 const hostId = computed(() => String(route.params.id)),
-  mode = ref<"configuration" | "product">("configuration");
+  mode = ref<"configuration" | "product">(
+    route.query.mode === "product" ? "product" : "configuration",
+  );
 const data = ref<UpgradePageData | null>(null),
   quote = ref<UpgradeQuote | null>(null),
   loading = ref(false),

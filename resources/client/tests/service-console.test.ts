@@ -1,11 +1,30 @@
 import { confirmAction } from "../src/composables/useOverlay";
 import { mount, flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reactive } from "vue";
+import {
+  serviceDetailFixture,
+  servicePanelFixture,
+} from "./service-detail-fixtures";
 import ServiceDetailPage from "../src/pages/services/ServiceDetailPage.vue";
 import { consoleLaunch, consolePageUrl } from "../src/modules/services/console";
 
 const state = vi.hoisted(() => ({ request: vi.fn(), can: vi.fn() }));
-vi.mock("vue-router", () => ({ useRoute: () => ({ params: { id: "41" } }) }));
+const route = reactive({
+  params: { id: "41" },
+  query: {} as Record<string, unknown>,
+});
+vi.mock("vue-router", () => ({
+  useRoute: () => route,
+  useRouter: () => ({
+    push: vi.fn(async (to) => {
+      route.query = to.query;
+    }),
+    replace: vi.fn(async (to) => {
+      route.query = to.query;
+    }),
+  }),
+}));
 vi.mock("../src/api/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/api/http")>()),
   request: state.request,
@@ -29,9 +48,24 @@ const password = "Synthetic+VNC&password/=";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  route.query = {};
   state.can.mockReturnValue(true);
   vi.mocked(confirmAction).mockResolvedValue(true);
   state.request.mockImplementation(async (path: string) => {
+    if (path === "/hosts/41/presentation")
+      return { status: 200, data: serviceDetailFixture("dcim") };
+    if (path === "/hosts/41/panel")
+      return {
+        status: 200,
+        data: {
+          ...servicePanelFixture(),
+          controls: [{ function: "rescue", name: "救援系统" }],
+          console: [
+            { function: "vnc", name: "VNC" },
+            { function: "kvm", name: "KVM" },
+          ],
+        },
+      };
     if (path === "/hosts/41")
       return {
         status: 200,
@@ -156,6 +190,22 @@ describe("console target contracts", () => {
 describe("explicit console and rescue interactions", () => {
   it("keeps the delivered module description in the theme confirmation without executing its markup", async () => {
     state.request.mockImplementation(async (path: string) => {
+      if (path === "/hosts/41/presentation")
+        return { status: 200, data: serviceDetailFixture("dcim") };
+      if (path === "/hosts/41/panel")
+        return {
+          status: 200,
+          data: {
+            ...servicePanelFixture(),
+            controls: [
+              {
+                function: "off",
+                name: "关机",
+                desc: "请先保存<b>运行任务</b>，然后关机",
+              },
+            ],
+          },
+        };
       if (path === "/hosts/41")
         return {
           status: 200,

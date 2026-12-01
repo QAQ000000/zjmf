@@ -5,6 +5,10 @@ import { createPinia, setActivePinia } from "pinia";
 import BatchRenewPage from "../src/pages/services/BatchRenewPage.vue";
 import ServiceChartsPage from "../src/pages/services/ServiceChartsPage.vue";
 import ServiceDetailPage from "../src/pages/services/ServiceDetailPage.vue";
+import {
+  serviceDetailFixture,
+  servicePanelFixture,
+} from "./service-detail-fixtures";
 import { chartGeometry, normalizeSeries } from "../src/modules/services/charts";
 
 const api = vi.hoisted(() => ({
@@ -13,10 +17,18 @@ const api = vi.hoisted(() => ({
   permissions: ["products", "manageproducts", "orders"],
   definitions: true as boolean | "dedicated",
 }));
-const route = reactive({ params: { id: "41" }, query: { ids: "41,42" } });
+const route = reactive({
+  params: { id: "41" },
+  query: { ids: "41,42" } as Record<string, unknown>,
+});
 vi.mock("vue-router", () => ({
   useRoute: () => route,
-  useRouter: () => ({ push: api.push }),
+  useRouter: () => ({
+    push: api.push,
+    replace: vi.fn(async (to) => {
+      route.query = to.query;
+    }),
+  }),
 }));
 vi.mock("../src/api/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/api/http")>()),
@@ -35,10 +47,13 @@ const global = {
 beforeEach(() => {
   setActivePinia(createPinia());
   vi.clearAllMocks();
+  api.push.mockImplementation(async (to) => {
+    if (to?.query) route.query = to.query;
+  });
   api.permissions = ["products", "manageproducts", "orders", "invoices"];
   api.definitions = true;
   route.params.id = "41";
-  route.query.ids = "41,42";
+  route.query = { ids: "41,42" };
   api.request.mockImplementation(
     async (path: string, options?: { method?: string }) => {
       if (path === "/hosts/renew/batch" && options?.method === "POST")
@@ -76,6 +91,17 @@ beforeEach(() => {
             total: "100",
             totalsale: "20",
             currency: { prefix: "￥", suffix: "元" },
+          },
+        };
+      if (path === "/hosts/41/presentation")
+        return { status: 200, data: serviceDetailFixture("dedicated") };
+      if (path === "/hosts/41/panel")
+        return {
+          status: 200,
+          data: {
+            ...servicePanelFixture(),
+            power: true,
+            controls: [{ type: "default", function: "on", name: "开机" }],
           },
         };
       if (path === "/hosts/41/module")
@@ -262,9 +288,12 @@ describe("module charts and power are driven by existing server capabilities", (
       .find((button) => button.text() === "控制面板")!
       .trigger("click");
     await flushPromises();
-    expect(api.request).toHaveBeenCalledWith("/hosts/41/module/status", {
-      query: { type: "host" },
-    });
+    expect(api.request).toHaveBeenCalledWith(
+      "/hosts/41/module/status",
+      expect.objectContaining({
+        query: { type: "host" },
+      }),
+    );
     expect(wrapper.text()).toContain("电源状态：运行中");
     expect(wrapper.text()).toContain("运行正常");
     wrapper.unmount();

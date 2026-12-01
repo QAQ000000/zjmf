@@ -4,16 +4,28 @@ import { reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AddOnsPage from "../src/pages/services/AddOnsPage.vue";
 import ServiceDetailPage from "../src/pages/services/ServiceDetailPage.vue";
+import {
+  serviceDetailFixture,
+  servicePanelFixture,
+} from "./service-detail-fixtures";
 const state = vi.hoisted(() => ({
   request: vi.fn(),
   push: vi.fn(),
   capture: vi.fn(),
   permissions: ["products", "orders", "invoices"],
 }));
-const route = reactive({ params: { id: "41" } });
+const route = reactive({
+  params: { id: "41" },
+  query: {} as Record<string, unknown>,
+});
 vi.mock("vue-router", () => ({
   useRoute: () => route,
-  useRouter: () => ({ push: state.push }),
+  useRouter: () => ({
+    push: state.push,
+    replace: vi.fn(async (to) => {
+      route.query = to.query;
+    }),
+  }),
 }));
 vi.mock("../src/api/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/api/http")>()),
@@ -33,7 +45,11 @@ const global = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  state.push.mockImplementation(async (to) => {
+    if (to?.query) route.query = to.query;
+  });
   route.params.id = "41";
+  route.query = {};
   state.permissions = ["products", "orders", "invoices"];
   vi.mocked(confirmAction).mockResolvedValue(true);
   state.request.mockImplementation(
@@ -88,6 +104,19 @@ beforeEach(() => {
         return { status: 200, data: { invoiceid: 91 } };
       if (path.endsWith("/addons/reinstall") && options?.method === "POST")
         return { status: 200, data: { invoiceid: 92 } };
+      if (path === "/hosts/41/presentation") {
+        const data = serviceDetailFixture();
+        data.presentation.nat = true;
+        return { status: 200, data };
+      }
+      if (path === "/hosts/41/panel")
+        return {
+          status: 200,
+          data: {
+            ...servicePanelFixture(),
+            areas: [{ key: "nat_acl", name: "NAT 转发", renderer: "cloud" }],
+          },
+        };
       if (path === "/hosts/41")
         return {
           status: 200,
@@ -192,7 +221,10 @@ describe("NAT is projected as escaped text", () => {
       .find((button) => button.text() === "读取连接信息")!
       .trigger("click");
     await flushPromises();
-    expect(state.request).toHaveBeenCalledWith("/hosts/41/nat");
+    expect(state.request).toHaveBeenCalledWith(
+      "/hosts/41/nat",
+      expect.anything(),
+    );
     expect(wrapper.text()).toContain("192.0.2.1:2200");
     expect(wrapper.text()).toContain("<script>window.leak()</script>");
     expect(wrapper.find("script").exists()).toBe(false);

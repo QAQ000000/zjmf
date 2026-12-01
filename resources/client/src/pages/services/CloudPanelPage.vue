@@ -36,6 +36,14 @@ interface Panel {
   iso2?: { id: number | string; name: string }[];
   nat_host_ip?: string;
 }
+const props = withDefaults(
+  defineProps<{
+    embedded?: boolean;
+    section?: string;
+    capabilities?: { type?: string; function: string }[];
+  }>(),
+  { embedded: false },
+);
 const route = useRoute(),
   auth = useAuthStore(),
   id = computed(() => String(route.params.id)),
@@ -71,7 +79,8 @@ const rule = reactive({
 });
 let controller: AbortController | undefined,
   epoch = 0,
-  ruleEpoch = 0;
+  ruleEpoch = 0,
+  mutationEpoch = 0;
 const rows = computed(() => data.value?.list ?? []),
   can = (action: string) =>
     auth.can("manageproducts") && Boolean(data.value?.actions.includes(action));
@@ -118,12 +127,14 @@ async function load(section?: Section) {
   try {
     let choice = section;
     if (!choice) {
-      const capabilities = (
-        await request<{ type: string; function: string }[]>(
-          `/hosts/${hostId}/module`,
-          { signal },
-        )
-      ).data;
+      const capabilities =
+        props.capabilities ??
+        (
+          await request<{ type: string; function: string }[]>(
+            `/hosts/${hostId}/module`,
+            { signal },
+          )
+        ).data;
       if (current !== epoch) return;
       sections.value = [
         ...new Set(
@@ -132,7 +143,7 @@ async function load(section?: Section) {
             .map((item) => item.function as Section),
         ),
       ];
-      const query = String(route.query.section ?? "");
+      const query = String(props.section ?? route.query.section ?? "");
       choice =
         known(query) && sections.value.includes(query)
           ? query
@@ -169,10 +180,33 @@ async function act(
   body: Record<string, unknown>,
   question: string,
 ) {
-  const hostId=id.value,current=epoch;
-  if (busy.value || loading.value || !can(action) || !(await confirmAction({title:"云服务操作确认",message:question,detail:`服务 #${id.value}。${action.startsWith("restore") ? "恢复可能覆盖现有磁盘数据，请先完成备份。" : action.startsWith("del") ? "删除将移除所选资源，请确认目标资源无误。" : "确认后将把此配置应用到当前服务。"}`,confirmLabel:"确认操作",tone:action.startsWith("del") || action.startsWith("restore") ? "danger" : "warning"})))
+  const hostId = id.value,
+    current = epoch,
+    mutation = mutationEpoch;
+  if (
+    busy.value ||
+    loading.value ||
+    !can(action) ||
+    !(await confirmAction({
+      title: "云服务操作确认",
+      message: question,
+      detail: `服务 #${id.value}。${action.startsWith("restore") ? "恢复可能覆盖现有磁盘数据，请先完成备份。" : action.startsWith("del") ? "删除将移除所选资源，请确认目标资源无误。" : "确认后将把此配置应用到当前服务。"}`,
+      confirmLabel: "确认操作",
+      tone:
+        action.startsWith("del") || action.startsWith("restore")
+          ? "danger"
+          : "warning",
+    }))
+  )
     return false;
-  if(current!==epoch||hostId!==id.value||busy.value||loading.value||!can(action))return false;
+  if (
+    current !== epoch ||
+    hostId !== id.value ||
+    busy.value ||
+    loading.value ||
+    !can(action)
+  )
+    return false;
   busy.value = true;
   error.value = "";
   success.value = "";
@@ -199,7 +233,7 @@ async function act(
     }
     return false;
   } finally {
-    if (hostId === id.value) busy.value = false;
+    if (mutation === mutationEpoch) busy.value = false;
   }
 }
 async function createSnapshot() {
@@ -261,8 +295,9 @@ async function createRule() {
   );
 }
 watch(
-  [id, () => route.query.section],
+  [id, () => props.section ?? route.query.section, () => props.capabilities],
   () => {
+    mutationEpoch++;
     busy.value = false;
     success.value = "";
     sections.value = [];
@@ -273,11 +308,12 @@ watch(
 onBeforeUnmount(() => {
   epoch++;
   ruleEpoch++;
+  mutationEpoch++;
   controller?.abort();
 });
 </script>
 <template>
-  <header class="ui-page-heading">
+  <header v-if="!embedded" class="ui-page-heading">
     <div>
       <RouterLink class="ui-muted" :to="`/services/${id}`"
         ><ArrowLeft :size="14" /> 服务详情</RouterLink
@@ -293,11 +329,12 @@ onBeforeUnmount(() => {
       <RefreshCw :size="14" /> 刷新
     </button>
   </header>
-  <nav class="ui-tabs ui-card" v-if="sections.length">
+  <nav class="ui-tabs ui-card" v-if="!embedded && sections.length">
     <button
       v-for="section in sections"
       :key="section"
-      class="ui-tab" :class="{ active: selected === section }"
+      class="ui-tab"
+      :class="{ active: selected === section }"
       :disabled="busy || loading"
       @click="load(section)"
     >
@@ -312,7 +349,17 @@ onBeforeUnmount(() => {
       <p>可返回服务详情查看该模块支持的操作。</p>
     </section>
     <section class="ui-card cloud-panel" v-if="data">
-      <h2>{{ names[selected] }}</h2>
+      <div class="ui-section-heading">
+        <h2>{{ names[selected] }}</h2>
+        <button
+          v-if="embedded"
+          class="ui-button"
+          :disabled="busy || loading"
+          @click="load(selected)"
+        >
+          <RefreshCw :size="14" /> 刷新
+        </button>
+      </div>
       <p v-if="!auth.can('manageproducts')" class="ui-notice">
         当前子账户可查看配置，修改需要产品管理权限。
       </p>

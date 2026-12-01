@@ -35,10 +35,16 @@ interface Status {
   can_cancel: boolean;
   can_resume: boolean;
 }
+const props = withDefaults(
+  defineProps<{ embedded?: boolean; lifecycle?: string }>(),
+  { embedded: false },
+);
 const route = useRoute(),
   auth = useAuthStore(),
   id = computed(() => String(route.params.id)),
-  billing = computed(() => route.params.lifecycle === "billing");
+  billing = computed(
+    () => (props.lifecycle ?? route.params.lifecycle) === "billing",
+  );
 const page = ref(1),
   total = ref(0),
   payments = ref<Payment[]>([]),
@@ -54,7 +60,8 @@ const loading = ref(false),
   auto = ref(true);
 let timer: ReturnType<typeof setTimeout> | undefined,
   controller: AbortController | undefined,
-  version = 0;
+  version = 0,
+  contextVersion = 0;
 function stop() {
   if (timer) clearTimeout(timer);
   timer = undefined;
@@ -118,7 +125,8 @@ function toggle() {
   else stop();
 }
 async function act(action: "cancel" | "resume") {
-  const hostId=id.value;
+  const hostId = id.value,
+    context = contextVersion;
   if (
     busy.value ||
     !auth.can("manageproducts") ||
@@ -134,12 +142,26 @@ async function act(action: "cancel" | "resume") {
     return;
   }
   if (
-    !(await confirmAction({title:action === "cancel" ? "取消当前服务任务" : "继续重装系统",message:action === "cancel"
-        ? "确认取消当前任务？供应商已执行的数据变更无法撤回。"
-        : "确认使用上述分区参数继续重装？请确认已完成备份。",detail:`服务 #${id.value}。${action === "cancel" ? "设备已执行的数据变更无法撤回。" : "将使用当前填写的分区参数继续安装，请核对磁盘并确认备份。"}`,confirmLabel:action === "cancel" ? "取消任务" : "继续重装",tone:"danger"}))
+    !(await confirmAction({
+      title: action === "cancel" ? "取消当前服务任务" : "继续重装系统",
+      message:
+        action === "cancel"
+          ? "确认取消当前任务？供应商已执行的数据变更无法撤回。"
+          : "确认使用上述分区参数继续重装？请确认已完成备份。",
+      detail: `服务 #${id.value}。${action === "cancel" ? "设备已执行的数据变更无法撤回。" : "将使用当前填写的分区参数继续安装，请核对磁盘并确认备份。"}`,
+      confirmLabel: action === "cancel" ? "取消任务" : "继续重装",
+      tone: "danger",
+    }))
   )
     return;
-  if(hostId!==id.value||busy.value||!auth.can("manageproducts")||!status.value?.[action==="cancel"?"can_cancel":"can_resume"])return;
+  if (
+    context !== contextVersion ||
+    hostId !== id.value ||
+    busy.value ||
+    !auth.can("manageproducts") ||
+    !status.value?.[action === "cancel" ? "can_cancel" : "can_resume"]
+  )
+    return;
   stop();
   busy.value = true;
   error.value = "";
@@ -149,9 +171,11 @@ async function act(action: "cancel" | "resume") {
       method: "POST",
       body,
     });
+    if (context !== contextVersion) return;
     success.value = typeof result.msg === "string" ? result.msg : "操作已提交";
     await load(true);
   } catch (failure) {
+    if (context !== contextVersion) return;
     error.value = errorMessage(failure);
     if (
       failure instanceof ApiError &&
@@ -161,12 +185,14 @@ async function act(action: "cancel" | "resume") {
     )
       verify.value = true;
   } finally {
-    busy.value = false;
+    if (context === contextVersion) busy.value = false;
   }
 }
 watch(
   [id, billing, page],
   () => {
+    contextVersion++;
+    busy.value = false;
     status.value = null;
     payments.value = [];
     success.value = "";
@@ -179,11 +205,12 @@ watch(
 );
 onBeforeUnmount(() => {
   version++;
+  contextVersion++;
   stop();
 });
 </script>
 <template>
-  <header class="ui-page-heading">
+  <header v-if="!embedded" class="ui-page-heading">
     <div>
       <RouterLink class="ui-muted" :to="`/services/${id}`"
         ><ArrowLeft :size="14" />服务详情</RouterLink
@@ -196,6 +223,11 @@ onBeforeUnmount(() => {
       <RefreshCw :size="16" />刷新
     </button>
   </header>
+  <div v-if="embedded" class="ui-actions">
+    <button class="ui-button" :disabled="loading || busy" @click="load(true)">
+      <RefreshCw :size="16" />{{ billing ? "刷新账务记录" : "刷新任务状态" }}
+    </button>
+  </div>
   <ActionFeedback :error="error" :success="success" />
   <PageState :loading="loading" :error="''" @retry="load(true)">
     <section v-if="billing && !auth.can('invoices')" class="ui-card">

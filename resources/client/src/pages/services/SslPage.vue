@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { confirmAction } from "@/composables/useOverlay";
-import { computed, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { Download, KeyRound, RefreshCw, ShieldCheck } from "@lucide/vue";
 import { request, downloadFile, errorMessage } from "@/api/http";
@@ -36,6 +36,7 @@ interface Verification {
     availableMethods?: string[];
   };
 }
+withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 const route = useRoute();
 const auth = useAuthStore();
 const endpoint = computed(() => `/hosts/${Number(route.params.id)}/ssl`);
@@ -61,6 +62,24 @@ const form = reactive<Record<string, string | number>>({
   is_csr: 0,
   country: "CN",
   joiCountry: "CN",
+});
+let actionVersion = 0;
+watch(
+  endpoint,
+  () => {
+    actionVersion++;
+    busy.value = false;
+    editing.value = false;
+    verification.value = null;
+    precheck.value = {};
+    error.value = success.value = domain.value = "";
+    for (const key of Object.keys(form)) delete form[key];
+    Object.assign(form, { is_csr: 0, country: "CN", joiCountry: "CN" });
+  },
+  { flush: "sync" },
+);
+onBeforeUnmount(() => {
+  actionVersion++;
 });
 const canManage = computed(
   () =>
@@ -117,13 +136,17 @@ async function execute<T>(
   action: string,
   body: Record<string, unknown> = {},
 ): Promise<T> {
+  const version = actionVersion;
   const result = await request<T>(`${endpoint.value}/actions/${action}`, {
     method: "POST",
     body,
   });
+  if (version !== actionVersion)
+    throw new DOMException("服务已切换", "AbortError");
   return result.data;
 }
 async function prepareIssue() {
+  const version = actionVersion;
   if (busy.value || !canManage.value) return;
   busy.value = true;
   error.value = "";
@@ -144,13 +167,15 @@ async function prepareIssue() {
     form.csr_text = "";
     editing.value = true;
   } catch (failure) {
+    if (version !== actionVersion) return;
     error.value = errorMessage(failure);
   } finally {
-    busy.value = false;
+    if (version === actionVersion) busy.value = false;
   }
 }
 async function issue() {
-  const target=endpoint.value;
+  const target = endpoint.value,
+    version = actionVersion;
   if (busy.value || !canManage.value) return;
   const extras = String(form.domainNames || "")
     .split(/[\r\n]+/)
@@ -159,9 +184,23 @@ async function issue() {
     error.value = `最多可添加 ${precheck.value.flex_num - 1} 个附加域名`;
     return;
   }
-  if (!(await confirmAction({title:"提交证书签发申请",message:"确认提交证书签发申请？请核对域名、联系人与 CSR 信息。",detail:`服务 #${Number(route.params.id)}，主域名：${form.used_domainNames || "请核对表单"}。请再次检查域名、联系人与 CSR 信息。`,confirmLabel:"提交签发",tone:"warning"})))
+  if (
+    !(await confirmAction({
+      title: "提交证书签发申请",
+      message: "确认提交证书签发申请？请核对域名、联系人与 CSR 信息。",
+      detail: `服务 #${Number(route.params.id)}，主域名：${form.used_domainNames || "请核对表单"}。请再次检查域名、联系人与 CSR 信息。`,
+      confirmLabel: "提交签发",
+      tone: "warning",
+    }))
+  )
     return;
-  if(target!==endpoint.value||busy.value||!canManage.value)return;
+  if (
+    version !== actionVersion ||
+    target !== endpoint.value ||
+    busy.value ||
+    !canManage.value
+  )
+    return;
   busy.value = true;
   error.value = "";
   success.value = "";
@@ -171,12 +210,14 @@ async function issue() {
     success.value = "证书申请已提交";
     await reload();
   } catch (failure) {
+    if (version !== actionVersion) return;
     error.value = errorMessage(failure);
   } finally {
-    busy.value = false;
+    if (version === actionVersion) busy.value = false;
   }
 }
 async function verify() {
+  const version = actionVersion;
   if (busy.value || !canManage.value) return;
   busy.value = true;
   error.value = "";
@@ -190,12 +231,14 @@ async function verify() {
       domain.value;
     method.value = verification.value?.info?.dcvMethod || "dns";
   } catch (failure) {
+    if (version !== actionVersion) return;
     error.value = errorMessage(failure);
   } finally {
-    busy.value = false;
+    if (version === actionVersion) busy.value = false;
   }
 }
 async function changeMethod() {
+  const version = actionVersion;
   if (busy.value || !canManage.value) return;
   busy.value = true;
   error.value = "";
@@ -208,16 +251,34 @@ async function changeMethod() {
       domainName: domain.value,
     });
   } catch (failure) {
+    if (version !== actionVersion) return;
     error.value = errorMessage(failure);
   } finally {
-    busy.value = false;
+    if (version === actionVersion) busy.value = false;
   }
 }
 async function refreshVerification(cancel = false) {
-  const target=endpoint.value;
+  const target = endpoint.value,
+    version = actionVersion;
   if (busy.value || !canManage.value) return;
-  if (cancel && !(await confirmAction({title:"取消证书审核",message:"确认取消当前证书审核？",detail:`服务 #${Number(route.params.id)}。取消后当前证书审核流程将终止，需要重新发起申请。`,confirmLabel:"取消审核",tone:"danger"}))) return;
-  if(target!==endpoint.value||busy.value||!canManage.value)return;
+  if (
+    cancel &&
+    !(await confirmAction({
+      title: "取消证书审核",
+      message: "确认取消当前证书审核？",
+      detail: `服务 #${Number(route.params.id)}。取消后当前证书审核流程将终止，需要重新发起申请。`,
+      confirmLabel: "取消审核",
+      tone: "danger",
+    }))
+  )
+    return;
+  if (
+    version !== actionVersion ||
+    target !== endpoint.value ||
+    busy.value ||
+    !canManage.value
+  )
+    return;
   busy.value = true;
   error.value = "";
   success.value = "";
@@ -227,12 +288,14 @@ async function refreshVerification(cancel = false) {
     success.value = cancel ? "审核已取消" : "验证状态已刷新";
     await reload();
   } catch (failure) {
+    if (version !== actionVersion) return;
     error.value = errorMessage(failure);
   } finally {
-    busy.value = false;
+    if (version === actionVersion) busy.value = false;
   }
 }
 async function download() {
+  const version = actionVersion;
   if (busy.value || !canManage.value) return;
   busy.value = true;
   error.value = "";
@@ -242,15 +305,16 @@ async function download() {
       `ssl-certificate-${Number(route.params.id)}.zip`,
     );
   } catch (failure) {
+    if (version !== actionVersion) return;
     error.value = errorMessage(failure);
   } finally {
-    busy.value = false;
+    if (version === actionVersion) busy.value = false;
   }
 }
 </script>
 <template>
   <div class="ui-page">
-    <header class="ui-page-title">
+    <header v-if="!embedded" class="ui-page-title">
       <div>
         <RouterLink :to="`/services/${Number(route.params.id)}`" class="ui-back"
           >← 服务详情</RouterLink

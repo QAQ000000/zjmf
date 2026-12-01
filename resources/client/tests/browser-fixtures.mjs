@@ -36,6 +36,15 @@ export const bootstrap = (authenticated) => ({
   navigation: [],
   unread: { total: authenticated ? 2 : 0, types: [] },
   features: { contracts: true, recharge: true, registration: true },
+  labels: {
+    billing_cycle: {
+      monthly: "月付",
+      annually: "年付",
+      onetime: "一次性",
+      free: "免费",
+    },
+    invoice_type: { product: "产品", renew: "续费", upgrade: "产品升降级" },
+  },
   locale: "chinese",
 });
 export const configuration = {
@@ -380,6 +389,53 @@ export function fixtureResponse(path, method, body, authenticated, state) {
   if (path === "/hosts")
     return ok({ host: [host], total: 1, domainstatus: { Active: "使用中" } });
   if (path === "/hosts/1") return ok({ host });
+  if (path === "/hosts/1/presentation")
+    return ok({
+      host,
+      presentation: {
+        kind: "dcimcloud",
+        label: "云服务器",
+        module_candidate: true,
+        downloads: false,
+        usage: true,
+        addons: true,
+        nat: false,
+        actions: {
+          renew: true,
+          upgrade_configuration: true,
+          upgrade_product: false,
+          cancel: true,
+          auto_renew: true,
+          transfer: true,
+        },
+        main: [],
+      },
+    });
+  if (path === "/hosts/1/panel")
+    return ok({
+      controls: [
+        { type: "default", function: "on", name: "开机" },
+        { type: "default", function: "reboot", name: "重启" },
+      ],
+      console: [],
+      areas: Object.keys(cloudSections).map((key) => ({
+        key,
+        name: {
+          snapshot: "快照 / 备份",
+          security_groups: "安全组",
+          setting: "启动与 ISO",
+          nat_acl: "NAT 转发",
+          nat_web: "共享建站",
+        }[key],
+        renderer: "cloud",
+      })),
+      charts: [],
+      chart_available: false,
+      power: true,
+      main: [],
+    });
+  if (path === "/hosts/1/module/status")
+    return ok({ status: "on", des: "运行正常" });
   if (path === "/host/categories")
     return ok({
       categories: [{ id: 1, cate_id: 1, name: "云服务器" }],

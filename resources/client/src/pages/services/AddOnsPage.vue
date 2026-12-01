@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { confirmAction } from "@/composables/useOverlay";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowLeft } from "@lucide/vue";
 import { request, errorMessage } from "@/api/http";
@@ -42,6 +42,7 @@ interface AddOns {
     message: string;
   };
 }
+withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 const route = useRoute(),
   router = useRouter(),
   auth = useAuthStore(),
@@ -52,11 +53,35 @@ const route = useRoute(),
 const { data, loading, error, reload } = useResource<AddOns>(
   computed(() => `/hosts/${id.value}/addons`),
 );
+const hasFlow = computed(() =>
+  Boolean(
+    data.value &&
+    (data.value.usage.limit > 0 ||
+      data.value.usage.packets.length ||
+      data.value.packets.length),
+  ),
+);
+const hasReinstall = computed(() =>
+  Boolean(
+    data.value &&
+    (data.value.reinstall.available ||
+      data.value.reinstall.allowed ||
+      data.value.reinstall.used !== null ||
+      data.value.reinstall.maximum !== null),
+  ),
+);
 let version = 0;
-watch(id, () => {
+watch(
+  id,
+  () => {
+    version++;
+    busy.value = false;
+    failure.value = "";
+  },
+  { flush: "sync" },
+);
+onBeforeUnmount(() => {
   version++;
-  busy.value = false;
-  failure.value = "";
 });
 async function buy(kind: "flow" | "reinstall", packet?: Packet) {
   if (busy.value || loading.value || !data.value || !auth.can("orders")) return;
@@ -68,14 +93,28 @@ async function buy(kind: "flow" | "reinstall", packet?: Packet) {
   )
     return;
   if (kind === "reinstall" && !data.value.reinstall.available) return;
-  const current=version,hostId=id.value;
+  const current = version,
+    hostId = id.value;
   const label = kind === "flow" ? `流量包“${packet!.name}”` : "1 次重装次数",
     price = kind === "flow" ? packet!.price : data.value.reinstall.price;
   if (
-    !(await confirmAction({title:"订购服务增值项目",message:`确认订购${label}，金额 ${data.value.currency.prefix}${money(price)}${data.value.currency.suffix}？将生成待支付账单，付款后由服务端发放。`,detail:`服务 #${id.value}。费用与发放结果以服务器确认记录为准。`,confirmLabel:"确认订购",tone:"primary"}))
+    !(await confirmAction({
+      title: "订购服务增值项目",
+      message: `确认订购${label}，金额 ${data.value.currency.prefix}${money(price)}${data.value.currency.suffix}？将生成待支付账单，付款后由服务端发放。`,
+      detail: `服务 #${id.value}。费用与发放结果以服务器确认记录为准。`,
+      confirmLabel: "确认订购",
+      tone: "primary",
+    }))
   )
     return;
-  if(current!==version||hostId!==id.value||busy.value||loading.value||!auth.can("orders"))return;
+  if (
+    current !== version ||
+    hostId !== id.value ||
+    busy.value ||
+    loading.value ||
+    !auth.can("orders")
+  )
+    return;
   busy.value = true;
   failure.value = "";
   try {
@@ -104,7 +143,7 @@ async function buy(kind: "flow" | "reinstall", packet?: Packet) {
 }
 </script>
 <template>
-  <header class="ui-page-heading">
+  <header v-if="!embedded" class="ui-page-heading">
     <div>
       <RouterLink :to="`/services/${id}`" class="ui-muted"
         ><ArrowLeft :size="14" /> 服务详情</RouterLink
@@ -118,7 +157,7 @@ async function buy(kind: "flow" | "reinstall", packet?: Packet) {
     :error="error"
     @retry="reload"
     ><div v-if="data" class="addons-grid">
-      <section class="ui-card">
+      <section v-if="hasFlow" class="ui-card">
         <h2>流量使用情况</h2>
         <dl class="ui-description">
           <dt>本期配额</dt>
@@ -159,7 +198,7 @@ async function buy(kind: "flow" | "reinstall", packet?: Packet) {
         </div>
         <p v-else class="ui-muted">本期暂无已购流量包。</p>
       </section>
-      <section class="ui-card">
+      <section v-if="data.packets.length" class="ui-card">
         <h2>订购流量包</h2>
         <p v-if="!auth.can('orders')" class="ui-notice">
           当前子账户可查看报价，订购附加服务需要订单权限。
@@ -182,11 +221,8 @@ async function buy(kind: "flow" | "reinstall", packet?: Packet) {
             </button>
           </article>
         </div>
-        <p v-if="!data.packets.length" class="ui-muted">
-          当前服务暂无可订购的流量包。
-        </p>
       </section>
-      <section class="ui-card">
+      <section v-if="hasReinstall" class="ui-card">
         <h2>重装次数</h2>
         <p>{{ data.reinstall.message }}</p>
         <dl class="ui-description">
@@ -223,6 +259,12 @@ async function buy(kind: "flow" | "reinstall", packet?: Packet) {
           >前往重装系统</RouterLink
         >
       </section>
+      <section
+        v-if="!hasFlow && !hasReinstall"
+        class="ui-card ui-state addons-empty"
+      >
+        当前产品暂无可用附加服务。
+      </section>
     </div></PageState
   >
 </template>
@@ -231,6 +273,9 @@ async function buy(kind: "flow" | "reinstall", packet?: Packet) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-6);
+}
+.addons-empty {
+  grid-column: 1 / -1;
 }
 .packet-list article {
   display: flex;

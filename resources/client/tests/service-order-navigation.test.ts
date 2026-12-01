@@ -21,7 +21,11 @@ const state = vi.hoisted(() => ({
 }));
 const route = reactive({
   params: { id: "41", operation: "reinstall" },
-  query: { ids: "41", domainstatus: undefined as string | undefined },
+  query: {
+    ids: "41",
+    domainstatus: undefined as string | undefined,
+    mode: undefined as string | undefined,
+  },
 });
 vi.mock("vue-router", () => ({
   useRoute: () => route,
@@ -45,6 +49,7 @@ beforeEach(() => {
   route.params.id = "41";
   route.params.operation = "reinstall";
   route.query.domainstatus = undefined;
+  route.query.mode = undefined;
   state.permissions = ["orders", "products"];
   state.result = { status: 200, data: { invoiceid: 93 } };
   vi.mocked(confirmAction).mockResolvedValue(true);
@@ -145,6 +150,50 @@ async function submit(kind: "renew" | "batch" | "upgrade") {
     await flushPromises();
   }
 }
+describe("Product-only upgrade entry", () => {
+  it("loads product upgrade choices directly when the detail link selects mode=product", async () => {
+    route.query.mode = "product";
+    const original = state.request.getMockImplementation()!;
+    state.request.mockImplementation(
+      (path: string, options?: { method?: string }) =>
+        path === "/hosts/41/actions/upgrade" && !options?.method
+          ? Promise.resolve({
+              status: 200,
+              data: {
+                host: [
+                  {
+                    pid: 22,
+                    host: "可升级商品方案",
+                    cycle: [
+                      {
+                        billingcycle: "monthly",
+                        price: "40.00",
+                        setup_fee: "0.00",
+                      },
+                    ],
+                  },
+                ],
+                old_host: { host: "当前商品", domain: "owned.example.test" },
+                currency: { id: 1, prefix: "￥", suffix: "元" },
+              },
+            })
+          : original(path, options),
+    );
+    wrapper = mount(UpgradePage, { global });
+    await flushPromises();
+    expect(state.request).toHaveBeenCalledWith(
+      "/hosts/41/actions/upgrade",
+      expect.objectContaining({ query: { currencyid: 1 } }),
+    );
+    expect(
+      state.request.mock.calls.some(([path]) => path.endsWith("upgradeconfig")),
+    ).toBe(false);
+    expect(wrapper.text()).toContain("可升级商品方案");
+    expect(
+      wrapper.get<HTMLInputElement>('input[type="radio"]').element.value,
+    ).toBe("22");
+  });
+});
 describe("Renewal and upgrade checkout permission boundary", () => {
   for (const kind of ["renew", "batch", "upgrade"] as const) {
     for (const invoices of [false, true])

@@ -4,6 +4,10 @@ import { useRoute } from "vue-router";
 import { useResource } from "@/composables/useResource";
 import PageState from "@/components/PageState.vue";
 
+const props = withDefaults(
+  defineProps<{ embedded?: boolean; panelKey?: string }>(),
+  { embedded: false },
+);
 const route = useRoute();
 const { data, loading, error, reload } = useResource<{
   document: string;
@@ -11,11 +15,11 @@ const { data, loading, error, reload } = useResource<{
   notice: string;
 }>(
   computed(() => `/hosts/${route.params.id}/module/custom`),
-  computed(() => ({ key: String(route.params.key) })),
+  computed(() => ({ key: String(props.panelKey ?? route.params.key) })),
 );
 </script>
 <template>
-  <header class="ui-page-heading">
+  <header v-if="!embedded" class="ui-page-heading">
     <div>
       <h1 class="ui-page-title">模块扩展区域</h1>
       <p>当前服务发布的模块内容</p>
