@@ -397,7 +397,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
         DB::enableQueryLog();
         $start = hrtime(true);
-        $this->get($url, ['Authorization' => 'Bearer '.$jwt])->assertOk();
+        $response = $this->get($url, ['Authorization' => 'Bearer '.$jwt])->assertOk();
         $elapsedMs = (hrtime(true) - $start) / 1e6;
         $queries = DB::getQueryLog();
 
@@ -435,6 +435,14 @@ final class ClientSsrQueryBudgetTest extends TestCase
             $this->assertSame(1, $this->selectsFrom($queries, 'accounts'));
             $this->assertSame(1, $this->selectsFrom($queries, 'invoice_items'));
         } elseif ($section === 'Detail') {
+            $response->assertSee('id="moduleReinstall"', false)->assertSee('id="modifyRemarkModal"', false);
+            $dom = new \DOMDocument();
+            $dom->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new \DOMXPath($dom);
+            $config = $xpath->query('//script[@data-service-detail]');
+            $this->assertCount(1, $config);
+            $this->assertSame('11', json_decode($config->item(0)->getAttribute('data-service-detail'), true, flags: JSON_THROW_ON_ERROR)['id']);
+            $this->assertCount(1, $xpath->query('//script[contains(@src, "/service-detail-shell.js?v=")]/following-sibling::script[1][contains(@src, "/servicedetail.js")]'));
             $this->assertSame(2, $this->selectsFrom($queries, 'contract_pdf'));
         } elseif ($section === 'Cart') {
             $this->assertSame(2, $this->selectsFrom($queries, 'user_product_bates'));

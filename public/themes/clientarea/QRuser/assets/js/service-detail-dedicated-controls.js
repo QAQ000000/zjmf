@@ -1,0 +1,74 @@
+var showPWd = false;
+$(function () {
+    $('.nav-tabs-custom').find('.nav-item').find('a').removeClass('active');
+    $('.nav-tabs-custom').find('.nav-item').eq(0).find('a').addClass('active');
+    // 暂停状态悬浮原因
+    $('.container-fluid').on('mouseover', '.status-suspended', function () {
+        $('.xf-bg').show();
+    });
+    $('.container-fluid').on('mouseout', '.status-suspended', function () {
+        $('.xf-bg').hide();
+    });
+    // 查看密码
+    // $('#copyPwdContent').hide()
+
+    // 复制IP
+    var clipboard = new ClipboardJS('.btn-copy-ip', {
+        text: function (trigger) {
+            return $('#copyIPContent').text();
+        },
+    });
+    clipboard.on('success', function (e) {
+        toastr.success(serviceDetailLabel('copy_succeeded'), undefined, { escapeHtml: true });
+    });
+    // 一个ip时，不弹框，复制ip
+    var clipboard = new ClipboardJS('.copyOneIp', {
+        text: function (trigger) {
+            return $('#copyOneIp').text();
+        },
+    });
+    clipboard.on('success', function (e) {
+        toastr.success(serviceDetailLabel('copy_succeeded'), undefined, { escapeHtml: true });
+    });
+    // 复制密码
+    var clipboard = new ClipboardJS('.btn-copy-pwd', {
+        text: function (trigger) {
+            return $('#copyPwdContent').text();
+        },
+    });
+    clipboard.on('success', function (e) {
+        toastr.success(serviceDetailLabel('copy_succeeded'), undefined, { escapeHtml: true });
+    });
+});
+
+function togglePwd() {
+    showPWd = !showPWd;
+
+    if (showPWd) {
+        $('#copyPwdContent').show();
+        $('#hidePwdBox').hide();
+    }
+    if (!showPWd) {
+        $('#copyPwdContent').hide();
+        $('#hidePwdBox').show();
+    }
+}
+//点击更多信息
+function isShowConfiguration(first = true) {
+    let time = 0;
+    if (first) {
+        time = 500;
+    }
+    for (let i = 0; i < 99; i++) {
+        if (i > 3) {
+            $('.configuration').eq(i).toggle(time);
+        }
+    }
+    $('.configuration-btn-down').toggleClass('isClick');
+    $('.configuration-btn-down').text('查看更多信息');
+    $('.configuration-btn-down.isClick').text('收起更多信息');
+    if ($('.configuration_list').length < 4) {
+        $('.configuration-btn-down').hide();
+    }
+}
+isShowConfiguration(false);

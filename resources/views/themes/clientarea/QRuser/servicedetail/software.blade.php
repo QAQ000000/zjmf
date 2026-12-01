@@ -1,21 +1,12 @@
+@include('theme::partials.servicedetail.config')
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 
 @include('theme::includes.modal')
 @include('theme::includes.cancelrequire')
 @include('theme::includes.tablestyle')
 <script src="@themeAsset('assets/legacy-default/libs/moment/moment.js')"></script>
-<style>
-  .btnzhuanyi a{
-color: #fff;
-background-color: #50a5f1;
-border-color: #50a5f1;
-padding: 4px 20px;
-  }
-  .btnzhuanyi a:hover{
- background-color: #50a5f1a6;
- border-color:#50a5f1a6;
-  }
-</style>
+@include('theme::partials.servicedetail.software-styles')
+
 <div class="container-fluid">
   <div class="row">
 <div class="col-12 col-sm-8">
@@ -97,9 +88,9 @@ data-target=".cancelrequire">{{ $Lang['out_service'] ?? '' }}</button>
 ($Detail['module_client_main_area'][0]['name'] ?? null) :($Lang['valid_domain_name'] ?? null) ?? null) }}</span>
   <span id="validDomain">{{ (($Detail['module_client_main_area'][0] ?? null) ? ($Detail['module_client_main_area'][0]['value'] ?? null) : '-' ?? null) }}</span>
 </div>
-<!-- @if(($Detail['module_client_main_area'][0] ?? null)) -->
+@if($Detail['module_client_main_area'][0] ?? null)
 <button id="resetBtn" onclick="resetAuth('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')" class="btn btn-info px-3 py-1 rounded-sm">{{ $Lang['reset_authorization'] ?? '' }}</button>
-<!-- @endif -->
+@endif
   </div>
   <div class="d-flex justify-content-between align-items-center mb-3">
 <div>
@@ -304,7 +295,6 @@ data-target=".cancelrequire">{{ $Lang['out_service'] ?? '' }}</button>
 </table>
   </div>
   <!-- 表单底部调用开始 -->
-  <!-- @include('theme::includes.tablefooter') -->
 </div>
   </div>
   <div class="tab-pane" id="transaction" role="tabpanel">
@@ -347,7 +337,6 @@ placeholder="{{ $Lang['search_by_keyword'] ?? '' }}">
 </table>
   </div>
   <!-- 表单底部调用开始 -->
-  <!-- @include('theme::includes.tablefooter') -->
 </div>
   </div>
   <div class="tab-pane" id="filelist" role="tabpanel">
@@ -441,16 +430,10 @@ placeholder="{{ $Lang['search_by_keyword'] ?? '' }}">
   @endif
   @foreach(($Detail['module_client_area'] ?? []) as $key=>$item)
 <div class="tab-pane" role="tabpanel" id="module_client_area_{{ $item['key'] ?? '' }}">
-  <div style="min-height: 550px;width:100%">
-<script>
-  $.ajax({
-url : '/provision/custom/content?id={!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}&key={!! Theme::jsFragment(($item['key'] ?? null)) !!}&date='+Date.parse(new Date()) 
-,type : 'get'
-,success : function(res) {
-$('#module_client_area_{!! Theme::jsFragment(($item['key'] ?? null)) !!} > div').html(res);
-}
-  })
-</script>
+  <div style="min-height: 550px;width:100%" data-service-detail-module="{{ $item['key'] ?? '' }}" data-service-detail-module-uncached>
+@once
+    @include('theme::partials.servicedetail.script', ['script' => 'module-tabs'])
+@endonce
   </div>
   <!-- <iframe src="/provision/custom/content?id={{ $themeQuery['id'] ?? '' }}&key={{ $item['key'] ?? '' }}"
 onload="this.height=$($('.main-content .card-body')[1]).height()-72" frameborder="0"
@@ -469,28 +452,4 @@ frameborder="0" width="100%" style="min-height: 550px;"></iframe> -->
 </div>
 
 <script src="@themeAsset('assets/legacy-default/libs/clipboard/clipboard.min.js')"></script>
-<script>
-  $(function () {
-getLogList('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')
-
-if ('{!! Theme::jsFragment(($Detail['module_power_status'] ?? null)) !!}' == '1') {
-  getNewStatus('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')
-}
-  })
-  // 复制授权码
-  var clipboard = new ClipboardJS('.btn-copy', {
-text: function (trigger) {
-  return $('#copyCodeContent').text()
-}
-  });
-  clipboard.on('success', function (e) {
-toastr.success('{!! Theme::jsFragment(($Lang['copy_succeeded'] ?? null)) !!}');
-  })
-
-  $('#transactionsearchInp').on('keydown', function (e) {
-if (e.keyCode == 13) {
-  getRechargeList('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')
-}
-  })
-
-</script>
+@include('theme::partials.servicedetail.script', ['script' => 'software'])

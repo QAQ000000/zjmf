@@ -1,3 +1,4 @@
+@include('theme::partials.servicedetail.config')
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 
 @include('theme::includes.modal')
@@ -316,16 +317,10 @@ onclick="upgradeConfig($(this), '{!! Theme::jsFragment(($themeQuery['id'] ?? nul
 <div class="tab-pane {{ ($key==0) ? ('active') : '' }}" role="tabpanel"
   id="module_client_area_{{ $item['key'] ?? '' }}">
 
-  <div class="width:100%">
-<script>
-  $.ajax({
-url : '/provision/custom/content?id={!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}&key={!! Theme::jsFragment(($item['key'] ?? null)) !!}&date='+Date.parse(new Date()) 
-,type : 'get'
-,success : function(res) {
-  $('#module_client_area_{!! Theme::jsFragment(($item['key'] ?? null)) !!} > div').html(res);
-}
-  })
-</script>
+  <div class="width:100%" data-service-detail-module="{{ $item['key'] ?? '' }}" data-service-detail-module-uncached>
+@once
+    @include('theme::partials.servicedetail.script', ['script' => 'module-tabs'])
+@endonce
   </div>
 
   <!-- <iframe src="/provision/custom/content?id={{ $themeQuery['id'] ?? '' }}&key={{ $item['key'] ?? '' }}"
@@ -370,94 +365,7 @@ width="100%"></iframe> -->
 
 @include('theme::includes.cancelrequire')
 <script src="@themeAsset('assets/legacy-default/libs/clipboard/clipboard.min.js')"></script>
-<script>
-  function refresh(type) {
-location.reload();
-  }
-
-
-  // 查看密码
-  var showPWd = false
-  $('#copyPwdContent').hide()
-  function togglePwd() {
-showPWd = !showPWd
-
-if (showPWd) {
-  $('#copyPwdContent').show()
-  $('#hidePwdBox').hide()
-}
-if (!showPWd) {
-  $('#copyPwdContent').hide()
-  $('#hidePwdBox').show()
-}
-  }
-
-  // 复制密码
-  var clipboard = new ClipboardJS('.btn-copy', {
-text: function (trigger) {
-  return $('#copyPwdContent').text()
-}
-  });
-  clipboard.on('success', function (e) {
-toastr.success('{!! Theme::jsFragment(($Lang['copy_succeeded'] ?? null)) !!}');
-  })
-
-</script>
-<script>
-  const logObj = {
-id: '{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}',
-action: 'log_page'
-  }
-  $.ajax({
-type: "get",
-url: '' + '/servicedetail',
-data: logObj,
-success: function (data) {
-  $(data).appendTo('#settings1');
-}
-  });
-  const financialObj = {
-id: '{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}',
-action: 'billing_page'
-  }
-  $.ajax({
-type: "get",
-url: '' + '/servicedetail',
-data: financialObj,
-success: function (data) {
-  $(data).appendTo('#finance');
-}
-  });
-
-  // 复制用户密码
-  $(document).on('click', '#logininfo', function () {
-$('#popModal').modal('show')
-$('#popTitle').text('登录信息')
-
-$('#popContent').html(`
-  <div>{!! Theme::jsFragment(e(($Lang['user_name'] ?? null))) !!}：{!! Theme::jsFragment(e(($Detail['host_data']['username'] ?? null))) !!}</div>
-  <div>
-{!! Theme::jsFragment(e(($Lang['password'] ?? null))) !!}：<span id="poppwd">{!! Theme::jsFragment(e(($Detail['host_data']['password'] ?? null))) !!}</span>
-<i class="bx bx-copy pointer text-primary ml-1 btn-copy" id="poppwdcopy" data-clipboard-action="copy" data-clipboard-target="#poppwd"></i>
-  </div>
-  <div>{!! Theme::jsFragment(e(($Lang['port'] ?? null))) !!}：@if(($Detail['host_data']['port'] ?? null) == '0'){!! Theme::jsFragment(e(($Lang['defaults'] ?? null))) !!}@else{!! Theme::jsFragment(e(($Detail['host_data']['port'] ?? null))) !!}@endif</div>
-  
-`)
-  });
-
-
-  $('#popModal').on('shown.bs.modal',function() {
-if (clipboardpoppwd) {
-clipboardpoppwd.destroy()
-  }
- clipboardpoppwd = new ClipboardJS('#poppwdcopy', {
-  text: function (trigger) {
-return $('#poppwd').text()
-  },
-  container: document.getElementById('popModal')
-});
-clipboardpoppwd.on('success', function (e) {
-  toastr.success('{!! Theme::jsFragment(($Lang['copy_succeeded'] ?? null)) !!}');
-})
-  })
-</script>
+@include('theme::partials.servicedetail.script', ['script' => 'general-controls'])
+@include('theme::partials.servicedetail.script', ['script' => 'tables'])
+@include('theme::partials.servicedetail.login-information', ['loginPanel' => 'general'])
+@include('theme::partials.servicedetail.script', ['script' => 'login'])
