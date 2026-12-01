@@ -65,13 +65,22 @@ final class ThemeOutput
 
     public static function oauthImage(string $source, int $size): string
     {
-        $source = preg_replace('/\s+/', '', $source);
-        if (!preg_match('~\Adata:image/(?:svg\+xml|png|gif|jpeg|webp|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/]+={0,2}\z~i', $source)) {
+        $source = self::imageDataUrl($source);
+        if ($source === '') {
             return '';
         }
 
         // An SVG loaded as an image is inert. Inline SVG can execute script.
         return '<img width="'.$size.'" height="'.$size.'" src="'.e($source).'" alt="" />';
+    }
+
+    private static function imageDataUrl(string $source): string
+    {
+        $source = preg_replace('/\s+/', '', $source);
+
+        return preg_match('~\Adata:image/(?:svg\+xml|png|gif|jpeg|webp|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/]+={0,2}\z~i', $source)
+            ? $source
+            : '';
     }
 
     public static function oauthIcon(mixed $markup): string
@@ -98,12 +107,12 @@ final class ThemeOutput
 
     public static function url(mixed $value, bool $image = false): string
     {
-        $url = trim(self::textValue($value));
+        $url = trim(self::textValue($value), ' ');
+        if ($image && preg_match('/\A\s*data:/i', $url)) {
+            return self::imageDataUrl($url);
+        }
         if (preg_match('/[\x00-\x20\x7f]/', $url) || str_contains($url, '\\')) {
             return '';
-        }
-        if ($image && preg_match('~\Adata:image/(?:png|gif|jpeg|webp|x-icon);base64,[a-z0-9+/=]+\z~i', $url)) {
-            return $url;
         }
         if (preg_match('/\A[a-z][a-z0-9+.-]*:/i', $url, $scheme)
             && !in_array(strtolower($scheme[0]), ['http:', 'https:', 'mailto:', 'tel:'], true)) {

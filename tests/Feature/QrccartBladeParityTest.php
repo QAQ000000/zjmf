@@ -123,6 +123,21 @@ final class QrccartBladeParityTest extends TestCase
         }
     }
 
+    public function test_checkout_renders_line_wrapped_gateway_icons(): void
+    {
+        $this->selectTheme('qrccart');
+        $data = $this->cartData();
+        $encoded = base64_encode(file_get_contents(public_path('plugins/gateways/wx_pay/WxPay.png')));
+        $icon = 'data:image/png;base64,'.chunk_split($encoded);
+        $this->assertStringContainsString("\r\n", $icon);
+        $data['ShopData']['gateway_list'][0]['author_url'] = $icon;
+        $this->bindRequest('viewcart', $data['Get']);
+        $html = $this->compareTemplate('viewcart', $data, ['autoinclude' => true]);
+        $image = $this->xpath($html)->query('//form[@id="submit-form"]//*[@data-payment="fixture"]/img')->item(0);
+        $this->assertNotNull($image);
+        $this->assertSame('data:image/png;base64,'.$encoded, $image->getAttribute('src'));
+    }
+
     public function test_checkout_notice_and_product_rich_text_keep_safe_links(): void
     {
         $this->selectTheme('qrccart');

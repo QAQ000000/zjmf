@@ -100,6 +100,35 @@ final class NativeBladeThemeTest extends TestCase
         $this->assertSame('/cart', ThemeOutput::url('/cart'));
     }
 
+    public function test_only_image_data_urls_allow_base64_line_wrapping(): void
+    {
+        $encoded = base64_encode(str_repeat('image', 32));
+        foreach (['png', 'gif', 'jpeg', 'webp', 'x-icon', 'vnd.microsoft.icon', 'svg+xml'] as $mime) {
+            $prefix = "data:image/$mime;base64,";
+            $wrapped = $prefix.chunk_split($encoded);
+            $this->assertSame($prefix.$encoded, ThemeOutput::url($wrapped, true));
+            $this->assertSame($prefix.$encoded, ThemeOutput::url("\r\n".$wrapped, true));
+            $this->assertSame('', ThemeOutput::url($wrapped));
+        }
+
+        foreach ([
+            "https://example.test\r\n/",
+            "https://example.test/\r",
+            "https://example.test/\0",
+            'https://example.test\\logo.png',
+            'javascript:alert(1)',
+            'data:image/png;base64,invalid<script>',
+            'data:image/png;base64,ab=c',
+            "data:image/png;base64,abc\0d",
+            'data:text/html;base64,PHNjcmlwdD4=',
+        ] as $unsafe) {
+            $this->assertSame('', ThemeOutput::url($unsafe, true));
+            $this->assertSame('', ThemeOutput::url($unsafe));
+        }
+        $this->assertSame('/avatars/client.png', ThemeOutput::url('/avatars/client.png', true));
+        $this->assertSame('https://example.test/logo.svg', ThemeOutput::url('https://example.test/logo.svg', true));
+    }
+
     public function test_night_mode_is_composed_without_changing_the_process_timezone(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-01 21:00:00', 'Asia/Shanghai'));

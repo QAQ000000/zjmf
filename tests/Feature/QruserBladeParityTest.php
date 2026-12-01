@@ -58,6 +58,23 @@ final class QruserBladeParityTest extends TestCase
             BladeRenderer::assetUrl('/themes/clientarea/other', 'assets/js/other.js', sourceTheme: 'default'));
     }
 
+    public function test_addfunds_renders_line_wrapped_gateway_icons(): void
+    {
+        $this->seedTemplateLookups();
+        $this->bindRequest('addfunds');
+        $encoded = base64_encode(file_get_contents(public_path('plugins/gateways/wx_pay/WxPay.png')));
+        $icon = 'data:image/png;base64,'.chunk_split($encoded);
+        $this->assertStringContainsString("\r\n", $icon);
+        $data = $this->qruserData();
+        $data['Addfunds']['addfunds']['gateways'] = [
+            ['name' => 'wx_pay', 'title' => 'WeChat Pay', 'author_url' => $icon],
+        ];
+        $html = $this->renderAccountTemplate('addfunds', $data, autoinclude: true);
+        $image = $this->htmlXPath($html)->query('//*[@data-payment="wx_pay"]/img')->item(0);
+        $this->assertNotNull($image);
+        $this->assertSame('data:image/png;base64,'.$encoded, $image->getAttribute('src'));
+    }
+
     public function test_plugin_hooks_and_gateway_fragments_render_controls_and_keep_scripts(): void
     {
         $this->seedTemplateLookups();
