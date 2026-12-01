@@ -367,6 +367,30 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $this->assertSame([], File::allFiles($public));
     }
 
+    public function test_classified_service_list_renders_through_its_navigation_entry(): void
+    {
+        $navigation = json_decode(DB::table('menus')->where('id', 1)->value('nav_list'), true);
+        $navigation[0]['templatePage'] = 'service_server';
+        DB::table('menus')->where('id', 1)->update(['nav_list' => json_encode($navigation)]);
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+
+        $response = $this->get('/service?groupid=29&orderby=nextduedate', ['Authorization' => 'Bearer '.$jwt])
+            ->assertOk()->assertSee('id="serviceTbody"', false);
+        $dom = new \DOMDocument();
+        $dom->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($dom);
+        $this->assertCount(20, $xpath->query('//tbody[@id="serviceTbody"]//input[@data-status]'));
+        $script = $xpath->query('//script[contains(@src, "/service-list.js?v=")]')->item(0);
+        $this->assertNotNull($script);
+        $config = json_decode($script->getAttribute('data-service-list'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('29', $config['query']['groupid']);
+        $this->assertSame(['Pending', 'Active', 'Suspended'], $config['statuses']);
+        $this->assertSame(['已激活'], $config['labels']['powerAllowed']);
+        $this->assertCount(20, $config['hostIds']);
+        $this->assertCount(1, $xpath->query('//script[contains(@src, "/clipboard.min.js")]'));
+        $this->assertCount(0, $xpath->query('//script[contains(@src, "/clipboard.min.js}")]'));
+    }
+
     #[DataProvider('pages')]
     public function test_signed_in_ssr_queries_and_template_projection(string $url, string $section): void
     {

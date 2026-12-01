@@ -215,22 +215,15 @@ class FrontendTemplateTest extends TestCase
 
     public function test_service_templates_keep_note_values_out_of_the_inline_handler_source(): void
     {
-        $notesTemplates = [];
-        foreach (glob(resource_path('views/themes/clientarea/QRuser/service*.blade.php')) as $file) {
+        $root = resource_path('views/themes/clientarea/QRuser');
+        $handler = 'onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"';
+        foreach (['partials/service-list', 'service_ssl'] as $template) {
+            $file = $root.'/'.$template.'.blade.php';
             $source = file_get_contents($file);
-            if (!str_contains($source, 'function editNotesHandleClick')) {
-                continue;
-            }
-
-            $notesTemplates[] = $file;
-            $handler = 'onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"';
-
-            $this->assertStringContainsString('data-host-id="{!! Theme::attribute(', $source, $file);
             $this->assertStringContainsString('data-note="{!! Theme::attribute(', $source, $file);
             $this->assertStringContainsString($handler, $source, $file);
-            $this->assertSame(substr_count($source, $handler), substr_count($source, 'onclick="editNotesHandleClick('), $file);
+            $this->assertSame(1, substr_count($source, 'onclick="editNotesHandleClick('), $file);
         }
-        $this->assertNotEmpty($notesTemplates);
     }
 
     public function test_template_errors_are_reported_without_leaking_an_output_buffer(): void

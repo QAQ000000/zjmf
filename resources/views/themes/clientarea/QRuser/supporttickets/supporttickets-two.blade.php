@@ -70,7 +70,8 @@ padding-right: 24px;
 </select>
 @elseif(($list['fieldtype'] ?? null) == 'password')
 <!-- 密码 -->
-<input name="customfield[{{ $list['id'] ?? '' }}]" type="password" @if((isset($_fields[($list['id'] ?? null)]))) value="{{ (($_fields[($list['id'] ?? null)] ?? null) ?? null) }}" @endif()class="form-control" placeholder="{{ $Lang['custom_password_box'] ?? '' }}" {{ (($list['required'] ?? null) ? 'required' : '' ?? null) }}/>
+<input name="customfield[{{ $list['id'] ?? '' }}]" type="password" @if((isset($_fields[($list['id'] ?? null)]))) value="{{ (($_fields[($list['id'] ?? null)] ?? null) ?? null) }}" @endif
+class="form-control" placeholder="{{ $Lang['custom_password_box'] ?? '' }}" {{ (($list['required'] ?? null) ? 'required' : '' ?? null) }}/>
 @elseif(($list['fieldtype'] ?? null) == 'text' || ($list['fieldtype'] ?? null) == 'link')
 <!-- 文本框、链接 -->
 <input name="customfield[{{ $list['id'] ?? '' }}]" type="text" class="form-control" @if((isset($_fields[($list['id'] ?? null)]))) value="{{ (($_fields[($list['id'] ?? null)] ?? null) ?? null) }}" @endif placeholder="{{ $list['fieldname'] ?? '' }}" {{ (($list['required'] ?? null) ? 'required' : '' ?? null) }}/>

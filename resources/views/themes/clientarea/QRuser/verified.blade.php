@@ -51,7 +51,8 @@ var _url = '';
 
 <!-- 开始认证页面 新增 20210419 已提交资料-->
 @if(($Verified['certifi_message']['status'] ?? null) == '4' && ($Verified['plugin'] ?? null) != 'artificial')
-@if($ErrorMsg)@include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])@endif
+@if($ErrorMsg)@include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])
+@endif
 <script>
 $(function () {
 var url = '{!! Theme::jsFragment(($Url ?? null)) !!}'
@@ -139,7 +140,8 @@ startInterval(type)
   </div>
 <!-- 2、个人认证 -->
 @elseif(($themeQuery['action'] ?? null) == 'personal' && ($themeQuery['step'] ?? null) == 'info')
-@if($ErrorMsg)@include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])@endif
+@if($ErrorMsg)@include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])
+@endif
 @if($SuccessMsg)
 <script>
 $(function () {
@@ -202,46 +204,6 @@ $(".idcardImg").find("input").removeAttr("disabled");
 }
 }
 
-/*function setFieldsShow() {
-var verifType = $('#verifiType').val()
-console.log('verifType: ', verifType);
-// console.log($(".rzfsSelect option:selected").attr("custom_fields");
-$('.selectShow').remove();
-var rzfsObj={!! (Js::encode(($Verified['certifi_select'] ?? null)) ?? null) !!};
-rzfsObj.map(res=>{
-if(res.value === verifType){
-res.custom_fields.map(cField=>{
-if(cField.type=="text"){
-$(".idcardLocation").after(`<div class="form-group row mb-4 w-100 selectShow">
-<label class="col-md-6 offset-md-3 col-form-label">${cField.title}</label>
-<div class="col-md-6 offset-md-3">
-<input type="text" class="form-control" placeholder="${cField.tip}" name="idcard" value="${cField.value}" required>
-</div>
-</div>`)
-}
-})
-}
-})
-if (verifType == 'three') {
-$('#bankForm').show()
-$('#phoneForm').hide()
-$('#phoneForm').attr('required', false)
-// console.log('$phoneForm: ', $('#phoneForm'));
-var three = '{!! Js::encode(($Verified['three'] ?? null)) !!}'
-if (three == 'four') {
-$('#phoneForm').show()
-$('#phoneForm').attr('required', true)
-}
-} else if (verifType == 'phonethree') {
-$('#phoneForm').show()
-$('#bankForm').hide()
-$('#bankForm').attr('required', false)
-} else if (verifType == 'ali') {
-$('#bankForm, #phoneForm').hide()
-$('#phoneForm').attr('required', false)
-$('#bankForm').attr('required', false)
-}
-}*/
 
 
 // ======= 身份证上传 start
@@ -540,32 +502,6 @@ $("#certifi_select"+id).find("input").removeAttr("disabled");
 $("#certifi_select"+id).show();
 }
 
-/*setFieldsShow()
-$('#verifiType').on('change', function () {
-setFieldsShow()
-})
-
-function setFieldsShow() {
-var verifType = $('#verifiType').val()
-if (verifType == 'three') {
-$('#bankForm').show()
-$('#phoneForm').hide()
-$('#phoneForm').attr('required', false)
-var three = '{!! Js::encode(($Verified['three'] ?? null)) !!}'
-if (three == 'four') {
-$('#phoneForm').show()
-$('#phoneForm').attr('required', true)
-}
-} else if (verifType == 'phonethree') {
-$('#phoneForm').show()
-$('#bankForm').hide()
-$('#bankForm').attr('required', false)
-} else if (verifType == 'ali' || verifType == 'artificial') {
-$('#bankForm, #phoneForm').hide()
-$('#bankForm').attr('required', false)
-$('#phoneForm').attr('required', false)
-}
-}*/
 
 //企业认证：建立一可存取到file的url
 function getObjectURL(file) {

@@ -4,8 +4,11 @@
         </div>
     </div>
     <a class="pls-back2top" tabindex="0" data-toggle="tooltip" data-original-title="{{ $Lang['back_top'] ?? '' }}" aria-label="{{ $Lang['back_top'] ?? '' }}" style="transition: opacity 600ms ease-in-out 0s; opacity: 1;" id="tthetop">{{ $Lang['back_top'] ?? '' }}</a>
-    @endif()
-@if(($CustomDepot['imenu'] ?? null) != '1')@if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart')@if($TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset')@if(($CustomDepot['MenuOpen'] ?? null) != '1')
+    @endif
+@if(($CustomDepot['imenu'] ?? null) != '1'
+    && $TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'
+    && $TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset'
+    && ($CustomDepot['MenuOpen'] ?? null) != '1')
 <footer class="footer">
 	<div class="container-fluid">
 		<div class="row">
@@ -18,11 +21,11 @@
 	</div>
 </footer>
 
-@else()@endif()@else()@endif()@else()@endif()@else()@endif()
+@endif
 
     <script src="@themeAsset('assets/js/app.js')"></script>
 @foreach(hook('client_area_footer_output') as $item)
-    {{ $item ?? '' }}@endforeach()
+    {{ $item ?? '' }}@endforeach
     <script type="text/javascript">
     $(function() {$("a").each(function() {$(this).text() === " Powered by ©樱花云" && $(this).remove();});});
     $(function() {$("a").each(function() {$(this).text() === " Powered by ©sakuraidc.cc" && $(this).remove();});});
@@ -45,13 +48,13 @@
             $('body').addClass('vertical-collpsed');
         });
     });
-@endif()
+@endif
     </script>
 @if(($CustomDepot['web_js'] ?? null))
     <script>
     {!! Js::encode(($CustomDepot['web_js'] ?? null)) !!}    </script>
-@else()
-@endif()
+@else
+@endif
 
     </body>
 </html>

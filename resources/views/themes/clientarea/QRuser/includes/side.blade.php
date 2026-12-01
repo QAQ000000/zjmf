@@ -35,13 +35,13 @@
   <i class="pls-nav-p-rank-panel-order"></i>
   <h3 class="pls-nav-p-rank-panel-title">{{ $t['name'] ?? '' }}</h3>
   <div class="pls-nav-p-rank-panel-desc">{{ $t['tagline'] ?? '' }}</div></a>
- @endforeach()   
+ @endforeach
   </nav>
   <nav class="pls-nav-p-rank-links">
   @foreach($firstGroups as $v) 
    <a href="cart?fid={{ $v['id'] ?? '' }}" class="pls-nav-p-rank-link">
   <span class="pls-nav-p-rank-link-order"></span>{{ $v['name'] ?? '' }}</a>
-   @endforeach()  
+   @endforeach
 </nav>
 </div>
 <a  class="pls-nav-p-event">
@@ -70,7 +70,7 @@
  @foreach($newsTypes as $n) 
 <div class="pls-nav-p-menu-card">
   <a href="news?cate={{ $n['id'] ?? '' }}" class="pls-nav-p-menu-card-hd" >{{ $n['title'] ?? '' }}</a></div>
- @endforeach() 
+ @endforeach
 <div class="pls-nav-p-menu-card">
   <a href="submitticket" class="pls-nav-p-menu-card-hd" >{{ $Lang['ost_invoice'] ?? '' }}</a></div>
 <div class="pls-nav-p-menu-card">
@@ -154,7 +154,8 @@
 </ul>
 </div>
 </div>
-@else()@endif()
+@else
+@endif
 
 <div class="dropdown d-inline-block func-info-row-zh" >
 <a class="sideafter">
@@ -169,21 +170,21 @@
 <img src="{{ Theme::url(($Setting['web_url'] ?? null), true) }}/upload/common/country/{{ $list['display_flag'] ?? '' }}.png" alt="user-image"
  class="mr-1" height="12"> <span class="align-middle">{{ $list['display_name'] ?? '' }}</span>
 </a>
-@endforeach()
-@else()
+@endforeach
+@else
 @foreach(($Language ?? []) as $key=>$list)
 <a href="?language={{ $key ?? '' }}" class="dropdown-item notify-item language" data-lang="zh-cn">
 <img src="{{ Theme::url(($Setting['web_url'] ?? null), true) }}/upload/common/country/{{ $list['display_flag'] ?? '' }}.png" alt="user-image"
  class="mr-1" height="12"> <span class="align-middle">{{ $list['display_name'] ?? '' }}</span>
 </a>
-@endforeach()
-@endif()
+@endforeach
+@endif
   </div>
   </div>
 
 <div class="dropdown d-inline-block func-info-row">
 <span class="text-dark-50">
-<font class="d-inline-font" style="vertical-align: inherit;">{{ $Lang['hello'] ?? '' }}，</font><span class="waves-span">@if($Userinfo){{ $Userinfo['user']['username'] ?? '' }}@else()<style>.waves-span:after {content: ""!important;font-family: "ky";font-size: 0.6rem;}</style><a href="login">请先登录！</a>@endif()</span><img src="{{ Theme::url(($qqimage ?? null), true) }}" width="15px";></span>
+<font class="d-inline-font" style="vertical-align: inherit;">{{ $Lang['hello'] ?? '' }}，</font><span class="waves-span">@if($Userinfo){{ $Userinfo['user']['username'] ?? '' }}@else<style>.waves-span:after {content: ""!important;font-family: "ky";font-size: 0.6rem;}</style><a href="login">请先登录！</a>@endif</span><img src="{{ Theme::url(($qqimage ?? null), true) }}" width="15px";></span>
 @if($Userinfo)
  <div class="func-info-box">
 <a class="dropdown-item" href="details">
@@ -206,7 +207,8 @@
 class="bx bx-power-off font-size-16 align-middle mr-1 text-danger"></i> <span
 key="t-logout">{{ $Lang['log_out'] ?? '' }}</span></a>
    </div> 
-   @else()@endif()
+   @else
+   @endif
 </div>
 </div>
 </div>

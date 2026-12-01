@@ -4,17 +4,17 @@
 
 @if($ErrorMsg)
 @include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])
-@endif()
+@endif
 @if($SuccessMsg)
 @include('theme::error.notifications', ['value' => ($SuccessMsg ?? '')])
-@endif()
+@endif
 <link rel="stylesheet" href="@themeAsset('assets_custom/login/css/user.css', '../')">
 @if(($CustomDepot['tfs'] ?? null) != '1')
 <script src="@themeAsset('assets/js/public.js', '../')?compat=4bc8738d6859" type="text/javascript"></script>
-@else()
+@else
 <script src="@themeAsset('assets/js/publictfs.js', '../')?compat=4bc8738d6859" type="text/javascript"></script>
 <script src="@themeAsset('assets/js/crypto-js.min.js', '../')" type="text/javascript"></script>
-@endif()
+@endif
 <script type="text/javascript">
 var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 </script>
@@ -68,13 +68,13 @@ var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 .checkboxDiv,.checkArea{
     display: none;
 }
-@else()
-@endif()
+@else
+@endif
 .QRLoginSwitchDiv .intervalDiv{
     display: none;
 }
 @if($Night)
-@else()
+@else
 @if(($CustomDepot['LoginBackground'] ?? null))
 body{
     background: url({{ $CustomDepot['LoginBackground'] ?? '' }})no-repeat left top / 100% 1400px;
@@ -82,7 +82,8 @@ body{
     opacity:1;
     background-attachment: fixed;
 }
-@else()@endif()
+@else
+@endif
 @if(($CustomDepot['PhoneBackground'] ?? null))
 @media screen and (max-width:768px) {
     body{
@@ -92,9 +93,9 @@ body{
         background-attachment: fixed;
     }
 }
-@else()
-@endif()
-@endif()
+@else
+@endif
+@endif
 </style>
 <div id="content">
     <div class="widthLimit ng-scope zdlogin">
@@ -117,18 +118,19 @@ body{
                 <div class="accountLogin">
                     <div class="ng-binding selectedType">{{ $Lang['mobile_login'] ?? '' }}</div>
                 </div>
-@endif()
+@endif
                 <div class="intervalDiv"></div>
 @if(($Login['allow_login_email'] ?? null) || ($Login['allow_id'] ?? null)==1)
                 <div id="IAMLinkDiv" class="QRLogin">
                     <div class="ng-binding {{ (($Login['allow_login_phone'] ?? null)==0) ? ('selectedType') : '' }}"> {{ (($Login['allow_id'] ?? null)==1) ? (($Lang['id_login'] ?? null)) : '' }} {{ (($Login['allow_login_email'] ?? null) && ($Login['allow_id'] ?? null)==1) ? (' / ') : '' }} {{ (($Login['allow_login_email'] ?? null)) ? (($Lang['email_login'] ?? null)) : '' }}</div>
                 </div>
-@endif()
+@endif
             </div>
             <div id="hwLoginDivId" class="">
 @if(($Login['allow_login_email'] ?? null) || ($Login['allow_id'] ?? null))
                 <div id="email" class="ng-hide {{ ((($Login['allow_login_phone'] ?? null)==0 && (($Login['allow_login_email'] ?? null) == 1  || ($Login['allow_id'] ?? null) == 1)) || ($Get['action'] ?? null)=="email") ? ('active') : '' }}" role="tabpanel"">
-                    <form method="post" action="/login?action=email" @if(($CustomDepot['tfs'] ?? null) != '1')@else()onsubmit="return encryptPass('emailPwdInp');" @endif()>
+                    <form method="post" action="/login?action=email" @if(($CustomDepot['tfs'] ?? null) != '1')@else
+onsubmit="return encryptPass('emailPwdInp');" @endif>
                         <div class="loginFormDiv">
                             <div class="inputField" style="position:relative">
                                 <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="emailInp" name="email" value="{{ $Post['email'] ?? '' }}" placeholder="{{ $Lang['please_enter_your'] ?? '' }}{{ (($Login['allow_login_email'] ?? null)) ? (($Lang['mailbox'] ?? null)) . ((($Login['allow_id'] ?? null)==1) ? (($Lang['ors'] ?? null)) : '') : '' }}{{ (($Login['allow_id'] ?? null)==1) ? ('ID') : '' }}">
@@ -139,15 +141,15 @@ body{
                         </div>
 @if(($Login['allow_login_email_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_login_email_captcha', 'positon' => 'top'])
-@endif()
+@endif
                         <div class="buttonAreaDiv">
                             <div id="buttonArea">
                                 <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbtn loginBtn') : ('zdbtn loginBtn loginBtnDisabled ng-hide') }}">
 @if(($Login['second_verify_action_home_login'] ?? null)==1)
                                     <button class="ng-binding align-items-center" type="button" onclick="loginBefore('email');">{{ $Lang['sign_in'] ?? '' }}</button>
-@else()
+@else
                                     <button class="ng-binding align-items-center" type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
-@endif()
+@endif
                                 </div>
                                 <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbt loginBtn loginBtnDisabled ng-hide') : ('zdbt loginBtn loginBtnDisabled') }}">
                                     <span class="ng-binding">{{ $Lang['sign_in'] ?? '' }}</span>
@@ -156,10 +158,11 @@ body{
                         </div>
                     </form>
                 </div>
-@endif()
+@endif
 @if(($Login['allow_login_phone'] ?? null))
                 <div id="phone">
-                    <form method="post" action="/login?action=phone" @if(($CustomDepot['tfs'] ?? null) != '1')@else()onsubmit="return encryptPass('phonePwdInp');" @endif()>
+                    <form method="post" action="/login?action=phone" @if(($CustomDepot['tfs'] ?? null) != '1')@else
+onsubmit="return encryptPass('phonePwdInp');" @endif>
                         <div class="loginFormDiv">
 @if(($Login['allow_login_register_sms_global'] ?? null)==1)
                             <div class="guobie">
@@ -169,10 +172,10 @@ body{
 @foreach(($SmsCountry ?? []) as $list)
                                     <option value="{{ $list['phone_code'] ?? '' }}" {{ (($list['phone_code'] ?? null)=="+86") ? ('selected ') : '' }}>
                                             {{ $list['link'] ?? '' }}                                            </option>
-@endforeach()
+@endforeach
                                             </select>
                                             </div>
-@endif()
+@endif
                                             <div class="inputField {{ (($Login['allow_login_register_sms_global'] ?? null)==1) ? ('gbjj') : '' }}">
                                         <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="phoneInp" name="phone" value="{{ $Post['phone'] ?? '' }}" placeholder="{{ $Lang['please_enter_your_mobile_phone_number'] ?? '' }}" maxlength="255" autocomplete="off">
                             </div>
@@ -182,10 +185,10 @@ body{
                         </div>
 @if(($Login['allow_login_phone_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_login_phone_captcha', 'positon' => 'top'])
-@endif()
+@endif
 @if(($Login['allow_login_code_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_login_code_captcha', 'positon' => 'top'])
-@endif()
+@endif
                         <div class="inputField pwdInputField zdjj allow_login_code_captcha">
                             <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength captcha" id="phoneCodeInp" name="code" value="{{ $Post['code'] ?? '' }}" placeholder="{{ $Lang['please_enter_code'] ?? '' }}">
                             <div class="input-group-append" style="height:46px;">
@@ -198,9 +201,9 @@ body{
 @if(($Login['second_verify_action_home_login'] ?? null)==1)
                                     <button class="ng-binding align-items-center allow_login_phone_captcha" type="button" onclick="loginBefore('phone');">{{ $Lang['sign_in'] ?? '' }}</button>
                                     <button class="ng-binding align-items-center allow_login_code_captcha" type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
-@else()
+@else
                                     <button class="ng-binding" type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
-@endif()
+@endif
                                 </div>
                                 <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbt loginBtn loginBtnDisabled ng-hide') : ('zdbt loginBtn loginBtnDisabled') }}">
                                     <span class="ng-binding">{{ $Lang['sign_in'] ?? '' }}</span>
@@ -209,7 +212,7 @@ body{
                         </div>
                     </form>
                 </div>
-@endif()
+@endif
                 <div id="bottomBtns">
                     <div class="forgetPwdLink commonLinkDiv">
                         <span class="hwid-link hwid-link-primary">
@@ -222,10 +225,10 @@ body{
                         </a>
                     </div>
                     <div id="iamCheckArea" class="checkboxDiv checkArea ">
-                        <span onclick="phoneCheck(this,'allow_login_phone_captcha')" class="ng-binding" @if(($Get['action'] ?? null)=="phone_code") style="display:none;" @endif()>
+                        <span onclick="phoneCheck(this,'allow_login_phone_captcha')" class="ng-binding" @if(($Get['action'] ?? null)=="phone_code") style="display:none;" @endif>
                               {{ $Lang['verification_code_login'] ?? '' }} 》
                               </span>
-                              <span onclick="phoneCheck(this,'allow_login_code_captcha')" class="ng-binding" @if(($Get['action'] ?? null)!="phone_code") style="display:none;" @endif()>
+                              <span onclick="phoneCheck(this,'allow_login_code_captcha')" class="ng-binding" @if(($Get['action'] ?? null)!="phone_code") style="display:none;" @endif>
                               {{ $Lang['password_login'] ?? '' }} 》
                               </span>
                         </div>
@@ -242,11 +245,11 @@ body{
                                         <a href="{{ Theme::url(($list['url'] ?? null), false) }}" class="social-list-item text-white" target="blank">
                                             {{ $list['img'] ?? '' }}                                        </a>
                                     </li>
-@endforeach()
+@endforeach
                                 </ul>
                             </div>
                     </div>
-@endif()
+@endif
                 </div>
             </div>
         </div>
@@ -292,16 +295,17 @@ body{
             </div>
         </div>
     </div>
-@endif()
-@if(($CustomDepot['LoginBtn'] ?? null) != '1')@else()
+@endif
+@if(($CustomDepot['LoginBtn'] ?? null) != '1')
+@else
     <script src="@themeAsset('assets_custom/login/js/common.js', '../')" type="text/javascript"></script>
-@endif()
+@endif
     <script src="@themeAsset('assets_custom/login/js/key.js', '../')" type="text/javascript"></script>
     <script type="text/javascript">
 @if(($Get['action'] ?? null)=="phone_code") 
         phoneCheck("","allow_login_phone_captcha")
-@else() 
+@else{{ ' ' }}
         phoneCheck("","allow_login_code_captcha")
-@endif()
+@endif
     </script>
 @endsection

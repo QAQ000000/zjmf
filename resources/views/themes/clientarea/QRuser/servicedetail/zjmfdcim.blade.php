@@ -1870,26 +1870,5 @@ $("#crackPsdForm").on('click', ".create_random_pass", function (e) {
 $("#rebuildPsdForm").on('click', ".create_random_pass", function (e) {
   veriRebuildPsd()
 })
-getOsConf()
   })
-
-  function getOsConf() {
-/*
-$.ajax({
-  type: "POST",
-  url: setting_web_url + '/provision/custom/{!! Js::encode(($themeQuery['id'] ?? null)) !!}',
-  data: {
-func: 'getMirrorOsConfig',
-  },
-  success: function (res) {
-if(typeof res.data != 'undefined'){
-  $('#dcimModuleReinstallPartSetting').data('data', res.data)
-}
-  },
-  error: function () {
-
-  }
-})
-*/
-  }
 </script>

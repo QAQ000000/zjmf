@@ -127,7 +127,8 @@
     @include('theme::servicedetail.ssl')
 @else
 @endif
-@if($ErrorMsg)@include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])@endif
+@if($ErrorMsg)@include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])
+@endif
 @include('theme::includes.modal')
 @include('theme::servicedetail.upgrade')
 @include('theme::servicedetail.upgrade-configoptions')

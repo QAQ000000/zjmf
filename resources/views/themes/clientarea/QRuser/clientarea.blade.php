@@ -121,7 +121,8 @@ $.confirm({
     }
 });
 </script>
-@else()@endif()
+@else
+@endif
 <script>
     $(function () {
     var credit = '{!! Theme::jsFragment(($ClientArea['index']['client']['credit'] ?? null)) !!}' // 余额
@@ -237,16 +238,17 @@ $.confirm({
                 <a href="security">
                     {{ $Lang['name_no'] ?? '' }}（
 @if(($Userinfo['user']['certifi']['status'] ?? null)!=1)
-                    {{ $Lang['name_real'] ?? '' }}@else()
-@endif()
+                    {{ $Lang['name_real'] ?? '' }}@else
+@endif
 @if(!($Userinfo['user']['email'] ?? null))
-                    {{ $Lang['name_email'] ?? '' }} @else()@endif()
+                    {{ $Lang['name_email'] ?? '' }} @else
+@endif
 @if(($Userinfo['user']['phonenumber'] ?? null))
-@else(){{ $Lang['phone_number'] ?? '' }}@endif()
+@else{{ $Lang['phone_number'] ?? '' }}@endif
                     ）{{ $Lang['name_travel'] ?? '' }}！
                 </a>
-@else()
-                {{ $Lang['name_yes'] ?? '' }}@endif()
+@else
+                {{ $Lang['name_yes'] ?? '' }}@endif
 
             </div>
         </div>
@@ -259,7 +261,7 @@ $.confirm({
                         <div class="funds-item-info">
                             <div>
                                 <div class="zdusertx">
-                                    <div class="d-flex align-items-center justify-content-center user-center_header">@if(preg_match("/^[0-9]*[A-Za-z]+$/is", substr(($Userinfo['user']['username'] ?? null),0,1))){{ strtoupper((string)substr((string)($Userinfo['user']['username'] ?? null), 0,1)) }}@elseif(preg_match("/^[\x7f-\xff]*$/", substr(($Userinfo['user']['username'] ?? null),0,3))){{ substr((string)($Userinfo['user']['username'] ?? null), 0,3) }}@else(){{ strtoupper((string)substr((string)($Userinfo['user']['username'] ?? null), 0,1)) }}@endif()</div>
+                                    <div class="d-flex align-items-center justify-content-center user-center_header">@if(preg_match("/^[0-9]*[A-Za-z]+$/is", substr(($Userinfo['user']['username'] ?? null),0,1))){{ strtoupper((string)substr((string)($Userinfo['user']['username'] ?? null), 0,1)) }}@elseif(preg_match("/^[\x7f-\xff]*$/", substr(($Userinfo['user']['username'] ?? null),0,3))){{ substr((string)($Userinfo['user']['username'] ?? null), 0,3) }}@else{{ strtoupper((string)substr((string)($Userinfo['user']['username'] ?? null), 0,1)) }}@endif</div>
                                 </div>
                             </div>
                             <div class="ml-3 zduxx">
@@ -273,7 +275,7 @@ $.confirm({
                                             <i class="bx bxs-user-detail"></i>{{ (($Userinfo['client_group']['group_name'] ?? null)) ? (($Userinfo['client_group']['group_name'] ?? null)) : (($Lang['ptyh'] ?? null)) }}
                                         </a>
                                     </span>
-                                    @if(($Userinfo['user']['phonenumber'] ?? null))<span>{{ $Lang['login_account'] ?? '' }}：{{ (($Userinfo['user']['phonenumber'] ?? null)) ? (substr((string)($Userinfo['user']['phonenumber'] ?? null), 0,3)) . ('****') . (substr((string)($Userinfo['user']['phonenumber'] ?? null), 7)) : '' }}</span>@else()<span>{{ $Lang['login_account'] ?? '' }}：{{ $Userinfo['user']['email'] ?? '' }}</span>@endif()
+                                    @if(($Userinfo['user']['phonenumber'] ?? null))<span>{{ $Lang['login_account'] ?? '' }}：{{ (($Userinfo['user']['phonenumber'] ?? null)) ? (substr((string)($Userinfo['user']['phonenumber'] ?? null), 0,3)) . ('****') . (substr((string)($Userinfo['user']['phonenumber'] ?? null), 7)) : '' }}</span>@else<span>{{ $Lang['login_account'] ?? '' }}：{{ $Userinfo['user']['email'] ?? '' }}</span>@endif
 
                                     <span>{{ $Lang['account_id'] ?? '' }}:{{ $Userinfo['user']['id'] ?? '' }}</span>
                                 </div>
@@ -362,7 +364,7 @@ $.confirm({
                                 {{ $list['groupname'] ?? '' }}                            </span>
                             <span>({{ $list['count'] ?? '' }})</span>
                         </a>
-@endforeach()
+@endforeach
                     </div>
                 </div>
             </section>
@@ -486,7 +488,7 @@ $.confirm({
                             <span class="d-inline-flex fz-14 text-black-80">{{ $Lang['unpaid'] ?? '' }}：{{ $ClientArea['index']['invoice_unpaid'] ?? '' }}</span>
 @if(($ClientArea['index']['allow_recharge'] ?? null) == '1')
                             <a href="/addfunds" class="btn btn-primary mt-5 w-50">{{ $Lang['recharge'] ?? '' }}</a>
-@endif()
+@endif
                         </div>
                     </div>
                 </div>
@@ -517,8 +519,8 @@ $.confirm({
                                 </div>
                             </div>
                         </li>
-@endforeach()
-@else()
+@endforeach
+@else
                         <tr>
                             <td colspan="2">
                                 <div class="no-data">
@@ -529,7 +531,7 @@ $.confirm({
                                 </div>
                             </td>
                         </tr>
-@endif()
+@endif
                     </ul>
                 </div>
             </section>

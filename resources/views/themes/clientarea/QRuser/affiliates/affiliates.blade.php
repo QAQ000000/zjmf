@@ -43,7 +43,8 @@
 <button onClick="getModal('withdraw', '{!! Theme::jsFragment(($Lang['immediate_withdrawal'] ?? null)) !!}',undefined,undefined,
 refresh)" class="btn bg-white px-3" id="withdrawNow"
 
- {{ (($Affiliates['affiliate_withdraw'] ?? null)>($Affiliates['data']['balance'] ?? null)) ? ('disabled') : '' }} @if($Night)@else()style="color: #f7a200;@endif">{{ $Lang['immediate_withdrawal'] ?? '' }}</button>
+ {{ (($Affiliates['affiliate_withdraw'] ?? null)>($Affiliates['data']['balance'] ?? null)) ? ('disabled') : '' }} @if($Night)@else
+style="color: #f7a200;@endif">{{ $Lang['immediate_withdrawal'] ?? '' }}</button>
 
 
 </div> 

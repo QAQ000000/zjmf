@@ -8,9 +8,9 @@
 @foreach(($Nav ?? []) as $nv)
                 <li>
                     <a href="{{ (($nv['child'] ?? null)) ? ('javascript: ;') : (Theme::url(($nv['url'] ?? null), false)) }}" class="{{ (($nv['child'] ?? null)) ? ('has-arrow') : '' }} waves-effect">
-@if(($nv['fa_icon'] ?? null))<i class="{{ $nv['fa_icon'] ?? '' }}"></i>@endif()
+@if(($nv['fa_icon'] ?? null))<i class="{{ $nv['fa_icon'] ?? '' }}"></i>@endif
 @if((isset($nv['tag'])))
-                        {{ $nv['tag'] ?? '' }}@endif()
+                        {{ $nv['tag'] ?? '' }}@endif
 <span>{{ $nv['name'] ?? '' }}</span>
                     </a>
 @if(($nv['child'] ?? null))
@@ -19,9 +19,9 @@
                         <li>
                             <a href="{{ (($subnav['child'] ?? null)) ? ('javascript: ;') : (Theme::url(($subnav['url'] ?? null), false)) }}"
                                class="{{ (($subnav['child'] ?? null)) ? ('has-arrow') : '' }} waves-effect">
-@if(($subnav['fa_icon'] ?? null))                            <i class="{{ $subnav['fa_icon'] ?? '' }}"></i>@endif()
+@if(($subnav['fa_icon'] ?? null))                            <i class="{{ $subnav['fa_icon'] ?? '' }}"></i>@endif
 @if((isset($subnav['tag'])))
-                                {{ $subnav['tag'] ?? '' }}@endif()
+                                {{ $subnav['tag'] ?? '' }}@endif
 <span>{{ $subnav['name'] ?? '' }}</span>
                             </a>
 @if(($subnav['child'] ?? null))
@@ -30,28 +30,31 @@
                                 <li>
                                     <a href="{{ (($submenu['child'] ?? null)) ? ('javascript: ;') : (Theme::url(($submenu['url'] ?? null), false)) }}"
                                        class="{{ (($submenu['child'] ?? null)) ? ('has-arrow') : '' }} waves-effect">
-@if(($submenu['fa_icon'] ?? null))                                        <i class="{{ $submenu['fa_icon'] ?? '' }}"></i>@endif()
+@if(($submenu['fa_icon'] ?? null))                                        <i class="{{ $submenu['fa_icon'] ?? '' }}"></i>@endif
 @if((isset($submenu['tag'])))
-                                        {{ $submenu['tag'] ?? '' }}@endif()
+                                        {{ $submenu['tag'] ?? '' }}@endif
 <span>{{ $submenu['name'] ?? '' }}</span>
                                     </a>
                                 </li>
-@endforeach()
+@endforeach
                             </ul>
-@endif()
+@endif
                         </li>
-@endforeach()
+@endforeach
                     </ul>
-@endif()
+@endif
                 </li>
-@endforeach()
-@else()
+@endforeach
+@else
 @foreach(($Nav ?? []) as $nv)
                 <li>
-                    <a @if(empty($nv['child']))href="{{ $nv['url'] ?? '' }}" class="waves-effect"@endif()>
-@if(($nv['child'] ?? null))@else()@if(($nv['fa_icon'] ?? null))<i class="{{ $nv['fa_icon'] ?? '' }}"></i>@endif()@endif()
+                    <a @if(empty($nv['child']))href="{{ $nv['url'] ?? '' }}" class="waves-effect"@endif>
+@if(($nv['child'] ?? null))
+@else
+@if(($nv['fa_icon'] ?? null))<i class="{{ $nv['fa_icon'] ?? '' }}"></i>@endif
+@endif
 @if((isset($nv['tag'])))
-                        {{ $nv['tag'] ?? '' }}@endif()
+                        {{ $nv['tag'] ?? '' }}@endif
 <span>{{ $nv['name'] ?? '' }}</span>
                     </a>
 @if(($nv['child'] ?? null))
@@ -59,9 +62,9 @@
                         <li>
                             <a href="{{ (($subnav['child'] ?? null)) ? ('javascript: ;') : (Theme::url(($subnav['url'] ?? null), false)) }}"
                                class="{{ (($subnav['child'] ?? null)) ? ('has-arrow') : '' }} waves-effect">
-@if(($subnav['fa_icon'] ?? null))                            <i class="{{ $subnav['fa_icon'] ?? '' }}"></i>@endif()
+@if(($subnav['fa_icon'] ?? null))                            <i class="{{ $subnav['fa_icon'] ?? '' }}"></i>@endif
 @if((isset($subnav['tag'])))
-                                {{ $subnav['tag'] ?? '' }}@endif()
+                                {{ $subnav['tag'] ?? '' }}@endif
 <span>{{ $subnav['name'] ?? '' }}</span>
                             </a>
 @if(($subnav['child'] ?? null))
@@ -69,32 +72,33 @@
                                 <li>
                                     <a href="{{ (($submenu['child'] ?? null)) ? ('javascript: ;') : (Theme::url(($submenu['url'] ?? null), false)) }}"
                                        class="{{ (($submenu['child'] ?? null)) ? ('has-arrow') : '' }} waves-effect">
-@if(($submenu['fa_icon'] ?? null))                                        <i class="{{ $submenu['fa_icon'] ?? '' }}"></i>@endif()
+@if(($submenu['fa_icon'] ?? null))                                        <i class="{{ $submenu['fa_icon'] ?? '' }}"></i>@endif
 @if((isset($submenu['tag'])))
-                                        {{ $submenu['tag'] ?? '' }}@endif()
+                                        {{ $submenu['tag'] ?? '' }}@endif
 <span>{{ $submenu['name'] ?? '' }}</span>
                                     </a>
                                 </li>
-@endforeach()
-@endif()
+@endforeach
+@endif
                         </li>
-@endforeach()
-@endif()
+@endforeach
+@endif
                 </li>
-@endforeach()
-@endif()
-@if(($CustomDepot['LeftImage'] ?? null) != '1')@else()
+@endforeach
+@endif
+@if(($CustomDepot['LeftImage'] ?? null) != '1')
+@else
                 <li>
                     <a href="#" class="waves-effect">
                        <img src="{{ (($CustomDepot['LeftImages'] ?? null)) ? (Theme::url(($CustomDepot['LeftImages'] ?? null), true)) : (Theme::url(($Setting['web_logo'] ?? null), true)) }}" width="{{ (($CustomDepot['LeftWeightI'] ?? null)) ? (($CustomDepot['LeftWeightI'] ?? null)) : ('150') }}" height="{{ (($CustomDepot['LeftHeightI'] ?? null)) ? (($CustomDepot['LeftHeightI'] ?? null)) : ('150') }}">
                     </a>
                 </li>
-@endif()
+@endif
             </ul>
         </div>
     </div>
 </div>
-@else()
+@else
 <div class="vertical-menu menu-js">
     <div data-simplebar class="h-100">
         <div id="sidebar-menu" class="menu-js">
@@ -102,24 +106,24 @@
                 <li>
                     <a href="/clientarea" class="waves-effect">
                         <i class="bx bx-customize bx-tada"></i>
-                        <span>@if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ $Lang['syea'] ?? '' }}@else()
-                        {{ $Lang['home'] ?? '' }}                        @endif()</span>
+                        <span>@if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ $Lang['syea'] ?? '' }}@else
+                        {{ $Lang['home'] ?? '' }}                        @endif</span>
                     </a>
                 </li>
                 <li>
                     <a href="/login" class="waves-effect">
                         <i class="bx bx-user"></i>
-                        <span>@if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ $Lang['loginn'] ?? '' }}@else()
-                        {{ $Lang['sign_in'] ?? '' }}                        @endif()</span>
+                        <span>@if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ $Lang['loginn'] ?? '' }}@else
+                        {{ $Lang['sign_in'] ?? '' }}                        @endif</span>
                     </a>
                 </li>
                 <li>
                     <a href="/register" class="waves-effect">
                         <i class="bx bx-user"></i>
-                        <span>@if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ $Lang['reg'] ?? '' }}@else()
+                        <span>@if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ $Lang['reg'] ?? '' }}@else
                         
                         {{ $Lang['register'] ?? '' }}                        
-                        @endif()</span>
+                        @endif</span>
                     </a>
                 </li>
                 <li>
@@ -146,15 +150,16 @@
                         <span>{{ ($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart') ? (($Lang['resourcedown'] ?? null)) : (($Lang['title_downloads'] ?? null)) }}</span>
                     </a>
                 </li>
-@if(($CustomDepot['LeftImage'] ?? null) != '1')@else()
+@if(($CustomDepot['LeftImage'] ?? null) != '1')
+@else
                 <li>
                     <a href="#" class="waves-effect">
                        <img src="{{ (($CustomDepot['LeftImages'] ?? null)) ? (Theme::url(($CustomDepot['LeftImages'] ?? null), true)) : (Theme::url(($Setting['web_logo'] ?? null), true)) }}" width="{{ (($CustomDepot['LeftWeightI'] ?? null)) ? (($CustomDepot['LeftWeightI'] ?? null)) : ('150') }}" height="{{ (($CustomDepot['LeftHeightI'] ?? null)) ? (($CustomDepot['LeftHeightI'] ?? null)) : ('150') }}">
                     </a>
                 </li>
-@endif()
+@endif
             </ul>
         </div>
     </div>
 </div>
-@endif()
+@endif

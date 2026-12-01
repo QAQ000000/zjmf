@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Services\PluginManager;
 use App\Services\Theme\BladeRenderer;
+use App\Services\Theme\ThemeSelection;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -100,20 +103,6 @@ final class QruserBladeParityTest extends TestCase
                 'status_zh' => ['name' => 'Unpaid'],
                 'due_time' => 1760000000,
             ]],
-            'Service' => [
-                'domainstatus' => ['Active' => 'Active'],
-                'list' => [[
-                    'id' => 22,
-                    'domainstatus' => 'Active',
-                    'productname' => 'Application & Hosting',
-                    'domain' => 'host.example.test',
-                    'dedicatedip' => '192.0.2.1',
-                    'assignedips' => ['192.0.2.1', '192.0.2.2'],
-                    'domainNames_arr' => [],
-                    'billingcycle' => 'monthly',
-                    'notes' => "Desk's service",
-                ]],
-            ],
             'SupportTickets' => [[
                 'tid' => 42,
                 'c' => 'fixture-ticket-code',
@@ -144,9 +133,105 @@ final class QruserBladeParityTest extends TestCase
         }
     }
 
-    private function bindRequest(string $name): void
+    public function test_all_service_entries_render_their_list_contract(): void
     {
-        $request = Request::create('/'.$name.'?sample=first%20%26%20second&domain_status[]=Active', 'POST', [
+        $this->seedTemplateLookups();
+        $pages = ['service', 'service_cdn', 'service_cloud', 'service_cloud_server', 'service_domain',
+            'service_hosting', 'service_product', 'service_server', 'service_sms', 'service_soft', 'service_ssl'];
+        $this->assertSame(array_combine($pages, array_map(static fn ($page) => $page.'.tpl', $pages)),
+            ThemeSelection::serviceTemplates('QRuser'));
+
+        $hostileText = 'Desk & Rack "</script><em data-fixture-marker>plain text</em>';
+        $scriptPath = 'themes/clientarea/QRuser/assets/js/service-list.js';
+        $this->assertFileExists(public_path($scriptPath));
+        $scriptUrl = '/'.$scriptPath.'?v='.substr(hash_file('sha256', public_path($scriptPath)), 0, 12);
+        foreach ($pages as $page) {
+            $ssl = $page === 'service_ssl';
+            $query = ['groupid' => 4, 'keywords' => $hostileText, 'sort' => 'desc',
+                'orderby' => 'nextduedate', 'page' => 2, 'limit' => 15];
+            // Cover omitted, scalar and nested status inputs as well as the usual array.
+            $query += match ($page) {
+                'service' => [],
+                'service_cloud' => ['domain_status' => 'Active'],
+                default => ['domain_status' => ['Active', ['invalid']]],
+            };
+            $this->bindRequest($page, $query);
+            $data = array_replace($this->qruserData(), [
+                'TplName' => $page, 'isSslPage' => $ssl, 'Total' => 1, 'Limit' => 15,
+                'Service' => [
+                    'domainstatus' => $ssl ? ['Active' => ['name' => 'Certificate active']] : ['Active' => 'Active'],
+                    'list' => [[
+                        'id' => 22, 'domainstatus' => 'Active', 'productname' => 'Application & Hosting',
+                        'domain' => 'host.example.test', 'dedicatedip' => '192.0.2.1',
+                        'assignedips' => ['192.0.2.1', '192.0.2.2'], 'billingcycle' => 'monthly',
+                        'domainNames_arr' => ['host.example.test'], 'used_domainNames' => 1,
+                        'certssl_cert_type' => 'DV', 'notes' => $hostileText,
+                    ]],
+                ],
+            ]);
+            $html = app(BladeRenderer::class)->renderBlade('themes.clientarea.QRuser.'.$page, $data, config: ['autoinclude' => true]);
+            $xpath = $this->htmlXPath($html);
+            $this->assertCount(1, $xpath->query('//meta[@name="csrf-token"]'), $page);
+            $this->assertCount(1, $xpath->query('//script[@src="/browser-csrf.js"]'), $page);
+            foreach ([
+                '//select[@id="statusSel" and @multiple]/option[@value="Active"]',
+                '//input[@id="searchInp"]', '//*[@id="searchIcon"]',
+                '//table/thead//th[@prop="domainstatus"]', '//table/thead//th[@prop="nextduedate"]',
+                '//input[@id="customCheck" and @name="headCheckbox"]',
+                '//tbody[@id="serviceTbody"]//input[@id="customCheck22" and @data-status="Active"]',
+                '//tbody[@id="serviceTbody"]//a[contains(@href, "servicedetail?id=22") and @class="text-dark"]',
+                '//select[@id="limitSel"]/option[@value="15" and @selected]',
+                '//form[@id="modifyNotesForm"]//input[@id="notesInp"]',
+                '//button[@id="modifyNotesSubmit"]',
+                '//*[@id="service22" and @onclick="getSingleStatus(this.dataset.hostId)"]',
+            ] as $selector) {
+                $this->assertCount(1, $xpath->query($selector), $page.' '.$selector);
+            }
+            $this->assertCount(0, $xpath->query('//*[@data-fixture-marker]'));
+            $this->assertSame($hostileText, $xpath->query('//*[@data-note]/@data-note')->item(0)?->nodeValue);
+            $scripts = $xpath->query('//script[@src="'.$scriptUrl.'"]');
+            $this->assertCount(1, $scripts);
+            $this->assertCount(1, $xpath->query('//script[@data-service-list]/preceding-sibling::script[1][contains(@src, "/clipboard.min.js")]'));
+            $this->assertCount(0, $xpath->query('//script[contains(@src, "clipboard.min.js}")]'));
+            $config = json_decode($scripts->item(0)->getAttribute('data-service-list'), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame(array_map('strval', array_intersect_key($query, $config['query'])), $config['query']);
+            $this->assertSame(is_array($query['domain_status'] ?? null) ? ['Active'] : [], $config['statuses']);
+            $this->assertSame([22], $config['hostIds']);
+            $this->assertSame($ssl ? ['Pending', 'Active', 'Verifiy_Active', 'Overdue_Active', 'Issue_Active', 'Cancelled', 'Deleted']
+                : ['Pending', 'Active', 'Suspended'], $config['defaultStatuses']);
+
+            if ($ssl) {
+                $this->assertCount(1, $xpath->query('//th[normalize-space(.)="域名"]'));
+                $this->assertCount(1, $xpath->query('//select[@id="statusSel"]/option[@value="Active" and @selected]'));
+                $this->assertCount(1, $xpath->query('//*[@id="sslIssue"]'));
+                $this->assertCount(1, $xpath->query('//a[contains(@class, "issueCertBtn") and @data-hostid="22"]'));
+                $this->assertStringContainsString('host.example.test', $xpath->query('//tbody[@id="serviceTbody"]//*[@data-content]/@data-content')->item(0)->nodeValue);
+                $this->assertCount(1, $xpath->query('//script[contains(@src, "/billing.js")]'));
+                $this->assertCount(0, $xpath->query('//*[@id="bulkOperation"]'));
+            } else {
+                $this->assertCount(1, $xpath->query('//button[@id="readBtn" and @disabled]'));
+                $this->assertCount(1, $xpath->query('//button[@id="bulkOperation" and @disabled]'));
+                $this->assertCount(5, $xpath->query('//a[starts-with(@onclick, "handleOperating(")]'));
+                $this->assertCount(1, $xpath->query('//*[@id="ips22" and @data-service-ips]'));
+            }
+            $data['Service']['list'] = [];
+            $empty = $this->htmlXPath(app(BladeRenderer::class)->renderBlade('themes.clientarea.QRuser.'.$page, $data));
+            $this->assertCount(1, $empty->query('//*[@id="serviceTbody"]//div[@class="no-data"]'));
+            $this->assertCount($page === 'service' ? 1 : 0, $empty->query('//*[@id="serviceTbody"]//div[@class="empty"]/img'));
+        }
+    }
+
+    private function htmlXPath(string $html): DOMXPath
+    {
+        $dom = new DOMDocument();
+        $dom->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NOERROR | LIBXML_NOWARNING);
+
+        return new DOMXPath($dom);
+    }
+
+    private function bindRequest(string $name, ?array $query = null): void
+    {
+        $request = Request::create('/'.$name.'?'.($query === null ? 'sample=first%20%26%20second&domain_status[]=Active' : http_build_query($query)), 'POST', [
             'message' => 'Test & confirm',
         ]);
         $request->setLaravelSession($this->app['session']->driver('array'));
@@ -227,6 +312,33 @@ final class QruserBladeParityTest extends TestCase
         $index = $this->contractCalls[$case] = ($this->contractCalls[$case] ?? 0) + 1;
         $key = $case.'/'.$index;
         $expected = \Tests\Support\ThemeHtmlContract::baseline(static::class, $key);
-        $this->assertSame($expected, \Tests\Support\ThemeHtmlContract::describe($html), $key);
+        $actual = \Tests\Support\ThemeHtmlContract::describe($html);
+        if ($page === 'servicedetail/zjmfdcim') {
+            // The last script lost an unused AJAX block. Check the surviving handlers explicitly.
+            $this->assertCount(count($expected['scripts']), $actual['scripts']);
+            $xpath = $this->htmlXPath($html);
+            $this->assertCount(1, $xpath->query('//script[contains(., "function veriCrackPsd()") and contains(., "function veriRebuildPsd()") and contains(., "#copyIPContent") and contains(., "#rebuildPsdForm")]'));
+            $this->assertStringNotContainsString('getMirrorOsConfig', $html);
+            array_pop($expected['scripts']);
+            array_pop($actual['scripts']);
+        } elseif ($page === 'viewbilling') {
+            // Removing the comment-only script shifts the script placeholders in the markup digest.
+            $xpath = $this->htmlXPath($html);
+            $this->assertCount(1, $xpath->query('//*[@id="pdfCentent"]'));
+            $this->assertCount(1, $xpath->query('//a[contains(@class, "pdfdownload")]'));
+            $this->assertCount(1, $xpath->query('//script[contains(., "html2canvas(document.getElementById") and contains(., "PDF.save(")]'));
+            $this->assertStringNotContainsString('原HTML代码', $html);
+            $markupWithPlaceholder = preg_replace(
+                '~(<script src="[^"]*/jspdf\.umd\.min\.js"></script>)~',
+                '$1<script></script>',
+                $html,
+                1,
+                $count,
+            );
+            $this->assertSame(1, $count);
+            $actual['markup'] = \Tests\Support\ThemeHtmlContract::describe($markupWithPlaceholder)['markup'];
+            array_splice($expected['scripts'], 18, 1);
+        }
+        $this->assertSame($expected, $actual, $key);
     }
 }

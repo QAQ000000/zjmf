@@ -94,7 +94,8 @@ body{
                                 <div class="tab-content">
 @if(($Register['allow_register_email'] ?? null))
                                     <div id="email" class="tab-pane {{ ((($Register['allow_register_email'] ?? null) && !($Register['allow_register_phone'] ?? null)) || ($Get['action'] ?? null)=="email") ? ('active') : '' }}" role="tabpanel">
-                                        <form class="needs-validation" novalidate method="post" action="/register?action=email" @if(($CustomDepot['tfs'] ?? null) != '1')@else()onsubmit="encryptPass('phonePwd');encryptPass('phonePwdCheck');" @endif>
+                                        <form class="needs-validation" novalidate method="post" action="/register?action=email" @if(($CustomDepot['tfs'] ?? null) != '1')@else
+onsubmit="encryptPass('phonePwd');encryptPass('phonePwdCheck');" @endif>
                                             <div class="form-group">
                                                 <input type="text" class="form-control" id="emailInp" name="email"
                                                        placeholder="{{ $Lang['please_input_email'] ?? '' }}" value="{{ $Post['email'] ?? '' }}" required>
@@ -138,7 +139,8 @@ body{
 @endforeach
                                                             </select>
 @elseif(($list['fieldtype'] ?? null)=='password')
-                                                        <input name="fields[{{ $list['id'] ?? '' }}]" type="password" @if((isset($_fields[($list['id'] ?? null)]))) value="{{ (($_fields[($list['id'] ?? null)] ?? null) ?? null) }}" @endif()class="form-control" placeholder="{{ $Lang['custom_password_box'] ?? '' }}" />
+                                                        <input name="fields[{{ $list['id'] ?? '' }}]" type="password" @if((isset($_fields[($list['id'] ?? null)]))) value="{{ (($_fields[($list['id'] ?? null)] ?? null) ?? null) }}" @endif
+class="form-control" placeholder="{{ $Lang['custom_password_box'] ?? '' }}" />
 @elseif(($list['fieldtype'] ?? null) == 'text' || ($list['fieldtype'] ?? null) == 'link')
                                                         <input name="fields[{{ $list['id'] ?? '' }}]" type="text" class="form-control" @if((isset($_fields[($list['id'] ?? null)]))) value="{{ (($_fields[($list['id'] ?? null)] ?? null) ?? null) }}" @endif placeholder="{{ $list['fieldname'] ?? '' }}" />
 @elseif(($list['fieldtype'] ?? null) == 'tickbox')
@@ -167,7 +169,8 @@ body{
 @endif
 @if(($Register['allow_register_phone'] ?? null))
                                     <div id="phone" class="tab-pane {{ (($Get['action'] ?? null)=="phone" || !($Get['action'] ?? null)) ? ('active') : '' }}" role="tabpanel">
-                                        <form class="needs-validation" novalidate method="post" action="/register?action=phone" @if(($CustomDepot['tfs'] ?? null) != '1')@else()onsubmit="encryptPass('emailPwd');encryptPass('emailPwdCheck');" @endif>
+                                        <form class="needs-validation" novalidate method="post" action="/register?action=phone" @if(($CustomDepot['tfs'] ?? null) != '1')@else
+onsubmit="encryptPass('emailPwd');encryptPass('emailPwdCheck');" @endif>
                                             <div class="form-group">
                                                 <div class="input-group">
 @if(($Register['allow_login_register_sms_global'] ?? null)==1)
@@ -218,7 +221,8 @@ body{
 @endforeach
                                                                 </select>
 @elseif(($list['fieldtype'] ?? null)=='password')
-                                                            <input name="fields[{{ $list['id'] ?? '' }}]" type="password" @if((isset($_fields[($list['id'] ?? null)]))) value="{{ (($_fields[($list['id'] ?? null)] ?? null) ?? null) }}" @endif()class="form-control" placeholder="{{ $Lang['custom_password_box'] ?? '' }}" />
+                                                            <input name="fields[{{ $list['id'] ?? '' }}]" type="password" @if((isset($_fields[($list['id'] ?? null)]))) value="{{ (($_fields[($list['id'] ?? null)] ?? null) ?? null) }}" @endif
+class="form-control" placeholder="{{ $Lang['custom_password_box'] ?? '' }}" />
 @elseif(($list['fieldtype'] ?? null) == 'text' || ($list['fieldtype'] ?? null) == 'link')
                                                             <input name="fields[{{ $list['id'] ?? '' }}]" type="text" class="form-control" @if((isset($_fields[($list['id'] ?? null)]))) value="{{ (($_fields[($list['id'] ?? null)] ?? null) ?? null) }}" @endif placeholder="{{ $list['fieldname'] ?? '' }}" />
 @elseif(($list['fieldtype'] ?? null) == 'tickbox')
