@@ -1,0 +1,1200 @@
+[
+  {
+    "view": "resources/views/clientarea/404.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/addfunds.blade.php",
+    "includes": [
+      "clientarea.includes.paymodal"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 3,
+    "php_blocks": 5
+  },
+  {
+    "view": "resources/views/clientarea/affiliates/affbuyrecord.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 1,
+    "think_calls": 1,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/affiliates/affiliates.blade.php",
+    "includes": [
+      "clientarea.includes.modal"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 5,
+    "php_blocks": 7
+  },
+  {
+    "view": "resources/views/clientarea/affiliates/unaffiliates.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 3,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/affiliates/useraffilist.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 1,
+    "think_calls": 0,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/affiliates/withdrawrecord.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 1,
+    "think_calls": 0,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/affiliates.blade.php",
+    "includes": [
+      "clientarea.affiliates.unaffiliates",
+      "clientarea.affiliates.affiliates"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 4
+  },
+  {
+    "view": "resources/views/clientarea/apilog.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablesearch",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 2,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/apimanage.blade.php",
+    "includes": [
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 1,
+    "think_calls": 3,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/billing.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.deleteConfirm",
+      "clientarea.includes.paymodal"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 19,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/bind.blade.php",
+    "includes": [
+      "clientarea.error.alert",
+      "clientarea.error.notifications",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify"
+    ],
+    "buffered_includes": 4,
+    "think_calls": 3,
+    "php_blocks": 5
+  },
+  {
+    "view": "resources/views/clientarea/clientarea.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 21,
+    "php_blocks": 11
+  },
+  {
+    "view": "resources/views/clientarea/combinebilling.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/contract.blade.php",
+    "includes": [
+      "clientarea.includes.paymodal"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 31,
+    "php_blocks": 11
+  },
+  {
+    "view": "resources/views/clientarea/contracthost.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 4,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/credit.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.paymodal"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 2,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/creditdetail.blade.php",
+    "includes": [
+      "clientarea.includes.pay"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 3,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/details.blade.php",
+    "includes": [
+      "clientarea.error.alert",
+      "clientarea.error.notifications"
+    ],
+    "buffered_includes": 2,
+    "think_calls": 0,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/downloads.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 3,
+    "php_blocks": 6
+  },
+  {
+    "view": "resources/views/clientarea/downloadscate.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/clientarea/error/alert.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 1,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/error/notifications.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 1,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/error/page-not-found.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/clientarea/error/unknown-routepath.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/clientarea/footer.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 1,
+    "php_blocks": 11
+  },
+  {
+    "view": "resources/views/clientarea/header.blade.php",
+    "includes": [
+      "clientarea.includes.head",
+      "clientarea.includes.menu",
+      "clientarea.includes.pageheader"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 11,
+    "php_blocks": 27
+  },
+  {
+    "view": "resources/views/clientarea/includes/breadcrumb.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/cancelrequire.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/chart.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 9,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/clientarea-list.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/includes/clientarea.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 36,
+    "php_blocks": 4
+  },
+  {
+    "view": "resources/views/clientarea/includes/deleteConfirm.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 1,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/head.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 1,
+    "php_blocks": 22
+  },
+  {
+    "view": "resources/views/clientarea/includes/markdown.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/menu.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 9,
+    "php_blocks": 20
+  },
+  {
+    "view": "resources/views/clientarea/includes/modal.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 5,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/orderflow.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 1,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/pageheader.blade.php",
+    "includes": [
+      "clientarea.includes.breadcrumb"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/pay.blade.php",
+    "includes": [
+      "clientarea.error.alert"
+    ],
+    "buffered_includes": 1,
+    "think_calls": 39,
+    "php_blocks": 14
+  },
+  {
+    "view": "resources/views/clientarea/includes/paymodal.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 1,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/pop.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/renew.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 5
+  },
+  {
+    "view": "resources/views/clientarea/includes/secondVerify.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/side.blade.php",
+    "includes": [
+      "clientarea.includes.subtop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 5,
+    "php_blocks": 12
+  },
+  {
+    "view": "resources/views/clientarea/includes/subtop.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/summernote.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/tablefooter.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 8,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/includes/tablesearch.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 14,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/tablesort.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 13,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/tablestyle.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/includes/upgrade.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 6,
+    "php_blocks": 7
+  },
+  {
+    "view": "resources/views/clientarea/includes/upgradeoption.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 15,
+    "php_blocks": 7
+  },
+  {
+    "view": "resources/views/clientarea/includes/verify-login.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 7
+  },
+  {
+    "view": "resources/views/clientarea/includes/verify.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 15
+  },
+  {
+    "view": "resources/views/clientarea/invoiceaddress.blade.php",
+    "includes": [
+      "clientarea.error.alert",
+      "clientarea.error.notifications",
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 3,
+    "think_calls": 14,
+    "php_blocks": 4
+  },
+  {
+    "view": "resources/views/clientarea/invoiceapply.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/invoicecompany.blade.php",
+    "includes": [
+      "clientarea.error.alert",
+      "clientarea.error.notifications",
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 3,
+    "think_calls": 7,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/invoicelist.blade.php",
+    "includes": [
+      "clientarea.includes.paymodal",
+      "clientarea.error.alert",
+      "clientarea.error.notifications",
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablefooter",
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 4,
+    "think_calls": 24,
+    "php_blocks": 7
+  },
+  {
+    "view": "resources/views/clientarea/knowledgebase.blade.php",
+    "includes": [
+      "clientarea.includes.tablefooter",
+      "clientarea.includes.tablesearch"
+    ],
+    "buffered_includes": 2,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/knowledgebaselist.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/clientarea/knowledgebaseview.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/login.blade.php",
+    "includes": [
+      "clientarea.error.alert",
+      "clientarea.error.notifications",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify"
+    ],
+    "buffered_includes": 5,
+    "think_calls": 2,
+    "php_blocks": 24
+  },
+  {
+    "view": "resources/views/clientarea/loginaccesstoken.blade.php",
+    "includes": [
+      "clientarea.error.alert",
+      "clientarea.error.notifications",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify"
+    ],
+    "buffered_includes": 5,
+    "think_calls": 4,
+    "php_blocks": 12
+  },
+  {
+    "view": "resources/views/clientarea/loginlog.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablesearch",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 2,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/logout.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/clientarea/maintenance.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/message/messagetabledata.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 5,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/message.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.message.messagetabledata",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 1,
+    "think_calls": 0,
+    "php_blocks": 5
+  },
+  {
+    "view": "resources/views/clientarea/mulitrenew.blade.php",
+    "includes": [
+      "clientarea.error.alert"
+    ],
+    "buffered_includes": 1,
+    "think_calls": 0,
+    "php_blocks": 4
+  },
+  {
+    "view": "resources/views/clientarea/news.blade.php",
+    "includes": [
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 1,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/newsview.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 6
+  },
+  {
+    "view": "resources/views/clientarea/product_divert/pullserver.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/product_divert/pushpulllist.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.deleteConfirm",
+      "clientarea.includes.paymodal"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 14,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/product_divert/pushserver.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/pwreset.blade.php",
+    "includes": [
+      "clientarea.error.alert",
+      "clientarea.error.notifications",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify"
+    ],
+    "buffered_includes": 4,
+    "think_calls": 1,
+    "php_blocks": 5
+  },
+  {
+    "view": "resources/views/clientarea/register.blade.php",
+    "includes": [
+      "clientarea.error.alert",
+      "clientarea.error.notifications",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify"
+    ],
+    "buffered_includes": 4,
+    "think_calls": 4,
+    "php_blocks": 19
+  },
+  {
+    "view": "resources/views/clientarea/security.blade.php",
+    "includes": [
+      "clientarea.includes.modal",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify",
+      "clientarea.includes.verify"
+    ],
+    "buffered_includes": 10,
+    "think_calls": 8,
+    "php_blocks": 15
+  },
+  {
+    "view": "resources/views/clientarea/service.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 37,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/service_cdn.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 37,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/service_cloud.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 37,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/service_cloud_server.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 37,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/service_domain.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 37,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/service_hosting.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 37,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/service_product.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 37,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/service_server.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 37,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/service_sms.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 37,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/service_soft.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 37,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/service_ssl.blade.php",
+    "includes": [
+      "clientarea.includes.paymodal",
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.pop"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 34,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/cdn.blade.php",
+    "includes": [
+      "clientarea.servicedetail.general"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/cloud.blade.php",
+    "includes": [
+      "clientarea.includes.cancelrequire",
+      "clientarea.includes.pop",
+      "clientarea.includes.chart",
+      "clientarea.servicedetail.servicedetail-download"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 82,
+    "php_blocks": 15
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/dedicated.blade.php",
+    "includes": [
+      "clientarea.includes.cancelrequire",
+      "clientarea.includes.pop",
+      "clientarea.servicedetail.servicedetail-download",
+      "clientarea.includes.modal"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 85,
+    "php_blocks": 22
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/general-table-billing.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 2,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/general-table-log.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 2,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/general.blade.php",
+    "includes": [
+      "clientarea.includes.modal",
+      "clientarea.includes.pop",
+      "clientarea.servicedetail.servicedetail-download",
+      "clientarea.includes.cancelrequire"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 33,
+    "php_blocks": 11
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/hosting.blade.php",
+    "includes": [
+      "clientarea.servicedetail.general"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/nat.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 4
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/servicedetail-billing.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 2,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/servicedetail-download.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 2,
+    "php_blocks": 6
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/servicedetail-log.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 2,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/software.blade.php",
+    "includes": [
+      "clientarea.includes.modal",
+      "clientarea.includes.cancelrequire",
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablefooter",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 20,
+    "php_blocks": 6
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/ssl.blade.php",
+    "includes": [
+      "clientarea.includes.paymodal"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 10,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/upgrade-configoptions.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/upgrade.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/zjmfcloud.blade.php",
+    "includes": [
+      "clientarea.includes.cancelrequire",
+      "clientarea.includes.pop",
+      "clientarea.includes.chart",
+      "clientarea.servicedetail.servicedetail-download"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 79,
+    "php_blocks": 13
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail/zjmfdcim.blade.php",
+    "includes": [
+      "clientarea.includes.cancelrequire",
+      "clientarea.includes.pop",
+      "clientarea.servicedetail.servicedetail-download",
+      "clientarea.includes.modal"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 98,
+    "php_blocks": 22
+  },
+  {
+    "view": "resources/views/clientarea/servicedetail.blade.php",
+    "includes": [
+      "clientarea.servicedetail.hosting",
+      "clientarea.servicedetail.dedicated",
+      "clientarea.servicedetail.cloud",
+      "clientarea.servicedetail.zjmfcloud",
+      "clientarea.servicedetail.zjmfdcim",
+      "clientarea.servicedetail.software",
+      "clientarea.servicedetail.cdn",
+      "clientarea.servicedetail.general",
+      "clientarea.servicedetail.ssl",
+      "clientarea.error.alert",
+      "clientarea.includes.modal",
+      "clientarea.servicedetail.upgrade",
+      "clientarea.servicedetail.upgrade-configoptions"
+    ],
+    "buffered_includes": 1,
+    "think_calls": 10,
+    "php_blocks": 12
+  },
+  {
+    "view": "resources/views/clientarea/submitticket.blade.php",
+    "includes": [
+      "clientarea.error.alert",
+      "clientarea.error.notifications",
+      "clientarea.supporttickets.supporttickets-one",
+      "clientarea.supporttickets.supporttickets-two",
+      "clientarea.supporttickets.supporttickets-two"
+    ],
+    "buffered_includes": 2,
+    "think_calls": 0,
+    "php_blocks": 4
+  },
+  {
+    "view": "resources/views/clientarea/supporttickets/supporttickets-confirm.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/clientarea/supporttickets/supporttickets-customfields.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/supporttickets/supporttickets-one.blade.php",
+    "includes": [
+      "clientarea.error.alert"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 7
+  },
+  {
+    "view": "resources/views/clientarea/supporttickets/supporttickets-two.blade.php",
+    "includes": [
+      "clientarea.includes.summernote",
+      "clientarea.includes.markdown"
+    ],
+    "buffered_includes": 2,
+    "think_calls": 0,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/clientarea/supporttickets.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/systemlog.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.tablesearch",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 2,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/transaction/accounts_record.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/transaction/credit_limit.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/transaction/credit_record.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/transaction/recharge_record.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/transaction/refund_record.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/transaction/withdraw_record.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/transaction.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.transaction.accounts_record",
+      "clientarea.transaction.credit_record",
+      "clientarea.transaction.credit_limit",
+      "clientarea.transaction.recharge_record",
+      "clientarea.transaction.refund_record",
+      "clientarea.transaction.withdraw_record",
+      "clientarea.includes.tablefooter"
+    ],
+    "buffered_includes": 1,
+    "think_calls": 7,
+    "php_blocks": 7
+  },
+  {
+    "view": "resources/views/clientarea/verified.blade.php",
+    "includes": [
+      "clientarea.includes.paymodal",
+      "clientarea.error.alert",
+      "clientarea.error.alert",
+      "clientarea.error.alert"
+    ],
+    "buffered_includes": 3,
+    "think_calls": 43,
+    "php_blocks": 8
+  },
+  {
+    "view": "resources/views/clientarea/verifiedenterprises.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/verifiedpersonal.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/viewbilling.blade.php",
+    "includes": [
+      "clientarea.includes.tablestyle",
+      "clientarea.includes.deleteConfirm",
+      "clientarea.includes.paymodal"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 44,
+    "php_blocks": 3
+  },
+  {
+    "view": "resources/views/clientarea/viewticket.blade.php",
+    "includes": [
+      "clientarea.error.alert",
+      "clientarea.error.notifications",
+      "clientarea.includes.modal",
+      "clientarea.includes.summernote",
+      "clientarea.supporttickets.supporttickets-customfields"
+    ],
+    "buffered_includes": 3,
+    "think_calls": 9,
+    "php_blocks": 7
+  },
+  {
+    "view": "resources/views/cart/qrccart/complete.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/cart/qrccart/configureproduct-v10-cloud.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/cart/qrccart/configureproduct-v10-common.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/cart/qrccart/configureproduct-v10-dcim.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/cart/qrccart/configureproduct.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 18,
+    "php_blocks": 20
+  },
+  {
+    "view": "resources/views/cart/qrccart/ordersummary.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 2,
+    "php_blocks": 1
+  },
+  {
+    "view": "resources/views/cart/qrccart/product.blade.php",
+    "includes": [
+      "cart.qrccart.topbar-categories"
+    ],
+    "buffered_includes": 0,
+    "think_calls": 0,
+    "php_blocks": 6
+  },
+  {
+    "view": "resources/views/cart/qrccart/topbar-categories.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 6,
+    "php_blocks": 9
+  },
+  {
+    "view": "resources/views/cart/qrccart/viewcart.blade.php",
+    "includes": [],
+    "buffered_includes": 0,
+    "think_calls": 9,
+    "php_blocks": 6
+  }
+]
