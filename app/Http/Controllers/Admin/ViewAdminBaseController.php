@@ -20,41 +20,6 @@ class ViewAdminBaseController extends BaseController
 		header("location:/admin/login");
 		exit;
 	}
-	protected function viewOutData($view_tpl_file, $paramsData = [])
-	{
-		if (empty($view_tpl_file) || !is_file($view_tpl_file)) {
-			return [];
-		}
-		$_SESSION["view_tpl_tagdata"] = "";
-		$_SESSION["view_tpl_debug"] = "";
-		$_SESSION["view_tpl_debug_include"] = "";
-		$view_html = file_get_contents($view_tpl_file);
-		preg_match_all("/{\\s*include.*?file\\s*?=\\s*?[\"\\'](.*?)[\"\\'].*?\\/}/is", $view_html, $view_common);
-		foreach ($view_common[1] as $v) {
-			if (!empty($v)) {
-				$common_view_html = file_get_contents(view_tpl_file($v));
-				$tagdata = view_tpl_common($common_view_html, $v);
-				if (!empty($tagdata)) {
-					$view_html_arr[] = $tagdata;
-				}
-			}
-		}
-		$view_html_arr[] = view_tpl_common($view_html);
-		$tagArray = [];
-		$tagDataArray = [];
-		foreach ($view_html_arr as $tag) {
-			$tagArr = explode(",", str_replace(" ", "", $tag));
-			$tagArray = array_merge($tagArray, $tagArr);
-		}
-		$tagArray = array_filter($tagArray);
-		$tagArray = array_unique($tagArray);
-		foreach ($tagArray as $v) {
-			if ($paramsData[trim($v)]) {
-				$tagDataArray[trim($v)] = $paramsData[trim($v)];
-			}
-		}
-		return $tagDataArray;
-	}
 	protected function ajaxPages($showdata = [], $listRow = 10, $curpage = 1, $total = 0)
 	{
 		$url = "/" . adminAddress() . "/" . request()->action();
@@ -66,7 +31,7 @@ class ViewAdminBaseController extends BaseController
 		$pages = !empty($pages) ? $pages : $default_pages;
 		return $pages;
 	}
-	protected function view($tplName, $data = [], $config = [])
+	protected function view($tplName, $data = [])
 	{
 		// 旧代码用 $_SERVER["REDIRECT_URL"] 推导模板名，但那是 Apache mod_rewrite
 		// 专有变量；nginx / PHP 内置服务器下不存在，会导致模板名为空、渲染出空白页
@@ -75,28 +40,33 @@ class ViewAdminBaseController extends BaseController
 			$tplName = $this->resolveTplName();
 		}
 
-		$view_tpl_file = view_tpl_file($tplName);
-		$tagDataArray = $this->viewOutData($view_tpl_file);
-		$lang = request()->languagesys;
-		if (empty($lang)) {
-			$lang = configuration("language") ? configuration("language") : config("default_lang");
-		}
-		if ($lang == "CN") {
+		$language = request()->languagesys ?: (configuration("language") ?: config("default_lang"));
+		$lang = match ($language) {
+			"CN", "zh-cn" => "chinese",
+			"US", "en-us" => "english",
+			"HK", "zh-xg" => "chinese_tw",
+			default => is_string($language) && preg_match('/\A[a-z_]+\z/', $language) ? $language : "chinese",
+		};
+		$_LANG = [];
+		$languageFile = CMF_ROOT . "public/language/{$lang}.php";
+		if (!is_file($languageFile)) {
 			$lang = "chinese";
-		} elseif ($lang == "US") {
-			$lang = "english";
-		} elseif ($lang == "HK") {
-			$lang = "chinese_tw";
+			$languageFile = CMF_ROOT . "public/language/chinese.php";
 		}
-		include CMF_ROOT . "public/language/" . $lang . ".php";
-		$data["ShowBreadcrumb"] = $data["Breadcrumb"] ? true : false;
+		include $languageFile;
+		$data["ShowBreadcrumb"] = !empty($data["Breadcrumb"]);
 		$data["Lang"] = $_LANG;
 		$data["TplName"] = $tplName;
 		$data["RouteName"] = $tplName;
 		$data["Date"] = date("Y-m-d H:i:s");
 		$data["Token"] = md5(time());
-		$data["Get"] = $_GET;
-		$data["Themes"] = cmf_get_root() . "/" . adminAddress() . "/themes/" . adminTheme();
+		$data["Get"] = request()->query();
+		$theme = adminTheme();
+		if (!preg_match('/\A[A-Za-z0-9_-]+\z/', $theme) || !is_dir(public_path("admin/themes/{$theme}/assets"))) {
+			$theme = "default";
+		}
+		$data["Themes"] = cmf_get_root() . "/" . adminAddress() . "/themes/" . $theme;
+		$data["svg_menu"] = svgBase64EncodeImage(public_path("admin/themes/{$theme}/assets/images/arrow.svg"));
 		$data["Admin"] = adminAddress();
 		$data["Weburl"] = request()->domain();
 		$data["PluginsMenu"] = (new \app\admin\model\PluginModel())->getPluginsMeun("addons", $lang);
@@ -104,9 +74,11 @@ class ViewAdminBaseController extends BaseController
 		$data["PluginUrl"] = request()->url();
 		$_SESSION["view_tpl_data"] = $data;
 		$_SESSION["paramsData"] = [];
-		$tplName = !empty($tplName) ? $tplName : request()->action();
-		$view = \think\View::init("Think", $config);
-		return $view->fetch($tplName, $data, $config);
+		$view = 'admin.'.str_replace('/', '.', $tplName);
+		if (!preg_match('~\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\z~', $tplName) || !view()->exists($view)) {
+			return '';
+		}
+		return view($view, $data)->render();
 	}
 
 	/**

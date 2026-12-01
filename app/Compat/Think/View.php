@@ -553,9 +553,6 @@ class View
                 // The bundled gateway passes an already-encoded JSON options object.
                 $source = 'json_decode((string) ($jsapidata ?? ""), true)';
             }
-            if (trim($source) === '$pageInfo.pages' && preg_match('~/admin/themes/[^/]+/plugins\.tpl$~', $filePath)) {
-                $context = 'raw';
-            }
             $outputs[$token] = '<?= ' . $this->compileOutputExpression($source, $context) . ' ?? "" ?>';
         }
 
