@@ -97,69 +97,6 @@ class IndexController extends CommonController
 		return jsons(["status" => 200, "data" => $data]);
 	}
 	/**
-	 * 时间 2020/6/23 16:48
-	 * @title 公共配置
-	 * @desc void
-	 * @url common_list
-	 * @method  get
-	 * @return  string logo_url - Logo地址1(登录页)
-	 * @return  string logo_url_home - Logo地址2(客户中心)
-	 * @return  string main_tenance_mode - 维护模式1=开启 0=关闭
-	 * @return  string main_tenance_mode_message - 维护模式提示
-	 * @return  string main_tenance_mode_url - 维护模式跳转地址
-	 * @return  string language - 语言
-	 * @return  string company_name - 公司名称
-	 * @return  string domain - 网站域名
-	 * @return  string system_url - 系统链接
-	 * @return  string company_email - 公司邮箱
-	 * @return  string certifi_open - 身份认证是否开启1=开启2=关闭
-	 * @return  string map - 坐标
-	 * @return  string company_profile - 公司简介
-	 * @return  string msfntk - 作为cookie写入,并在发送短信时作为token传入
-	 * @return  string main_phone - 手机
-	 * @return  string main_address -地址
-	 * @author 菜鸟
-	 * @version v1
-	 */
-	public function common_list()
-	{
-		$zjmf_authorize = configuration("zjmf_authorize");
-		// 授权检查已禁用：前台始终视为专业版
-		$is_profession = true;
-		/* if (empty($zjmf_authorize)) {
-			$is_profession = false;
-		} else {
-			$_strcode = _strcode($zjmf_authorize, "DECODE", "zjmf_key_strcode");
-			$_strcode = explode("|zjmf|", $_strcode);
-			$authkey = "-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDg6DKmQVwkQCzKcFYb0BBW7N2f\nI7DqL4MaiT6vibgEzH3EUFuBCRg3cXqCplJlk13PPbKMWMYsrc5cz7+k08kgTpD4\ntevlKOMNhYeXNk5ftZ0b6MAR0u5tiyEiATAjRwTpVmhOHOOh32MMBkf+NNWrZA/n\nzcLRV8GU7+LcJ8AH/QIDAQAB\n-----END PUBLIC KEY-----";
-			$pu_key = openssl_pkey_get_public($authkey);
-			foreach ($_strcode as $v) {
-				openssl_public_decrypt(base64_decode($v), $de, $pu_key);
-				$de_str .= $de;
-			}
-			$auth = json_decode($de_str, true);
-			if (time() > $auth["last_license_time"] + 1296000 || ltrim(str_replace("https://", "", str_replace("http://", "", $auth["domain"])), "www.") != ltrim(str_replace("https://", "", str_replace("http://", "", $_SERVER["HTTP_HOST"])), "www.") || $auth["installation_path"] != CMF_ROOT || $auth["license"] != configuration("system_license")) {
-				$is_profession = false;
-			} else {
-				$is_profession = $auth["edition"] == 1 ? true : false;
-			}
-		} */
-		$logo_url = configuration("logo_url");
-		$logo_url_home = configuration("logo_url_home");
-		$login_header_footer = configuration("login_header_footer");
-		$ret = ["logo_url" => $logo_url, "main_tenance_mode" => configuration("main_tenance_mode"), "main_tenance_mode_message" => configuration("main_tenance_mode_message"), "main_tenance_mode_url" => configuration("main_tenance_mode_url"), "allow_user_language" => configuration("allow_user_language") ?? 0, "language" => configuration("language") ?? "zh-hk", "company_name" => configuration("company_name") ?? "顺戴财务", "domain" => configuration("domain") ?? cmf_get_domain(), "system_url" => configuration("system_url") ?? cmf_get_domain(), "logo_url_home" => $logo_url_home ?? "/img/logo2.png", "company_email" => configuration("company_email") ?? "", "certifi_open" => configuration("certifi_open") ?? 1, "main_phone" => configuration("main_phone") ?? "", "main_address" => configuration("main_address") ?? "", "record_no" => configuration("record_no") ?? 1, "map" => configuration("map") ?? "1,1", "company_profile" => configuration("company_profile") ?? "", "msfntk" => md5(time() + rand(0, 9999)), "is_themes" => configuration("is_themes"), "themes_templates" => configuration("themes_templates"), "login_header_footer" => $login_header_footer, "is_profession" => $is_profession, "order_page_style" => \intval(configuration("order_page_style")), "custom_login_background_img" => configuration("custom_login_background_img") ?? "", "custom_login_background_char" => configuration("custom_login_background_char") ?? "", "custom_login_background_description" => configuration("custom_login_background_description") ?? "", "enable_file_download" => configuration("enable_file_download") ?? 0];
-		if ($login_header_footer) {
-			$ret["login_header"] = configuration("login_header") ? htmlspecialchars_decode(configuration("login_header"), ENT_QUOTES) : "";
-			$ret["login_footer"] = configuration("login_footer") ? htmlspecialchars_decode(configuration("login_footer"), ENT_QUOTES) : "";
-		}
-		$ret["tpl_header"] = file_exists(CMF_ROOT . "/public/themes/clients/header.html") ? file_get_contents(CMF_ROOT . "/public/themes/clients/header.html") : "";
-		$ret["tpl_aside"] = file_exists(CMF_ROOT . "/public/themes/clients/aside.html") ? file_get_contents(CMF_ROOT . "/public/themes/clients/aside.html") : "";
-		$this->domain = configuration("domain");
-		$ret["tpl_header"] = str_replace("assets/", "/api/themes/clients/assets/", $ret["tpl_header"]);
-		$ret["tpl_aside"] = str_replace("assets/", "/api/themes/clients/assets/", $ret["tpl_aside"]);
-		return json(["status" => 200, "msg" => "请求成功", "data" => $ret]);
-	}
-	/**
 	 * @title 已开通列表
 	 * @description 接口说明:已开通列表
 	 * @return data:销售列表@

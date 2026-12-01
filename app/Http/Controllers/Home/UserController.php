@@ -630,7 +630,7 @@ class UserController extends CommonController
 	 * @description 接口说明: 绑定手机:发送验证码
 	 * @param .name:phone_code type:string require:1 default:1 other: desc:国际手机区号
 	 * @param .name:phone type:string require:1 default:1 other: desc:手机号
-	 * @param .name:mk type:string require:1  other: desc:common_list接口返回的msfntk作为cookie写入,并在发送短信时作为token传入
+	 * @param .name:mk type:string require:1  other: desc:页面渲染时写入的msfntk cookie,并在发送短信时作为token传入
 	 * @author wyh
 	 * @url /bind_phone
 	 * @method POST
@@ -745,7 +745,7 @@ class UserController extends CommonController
 	 * @description 接口说明
 	 * @param .name:phone_code type:int require:1  other: desc:区号
 	 * @param .name:tel type:int require:1  other: desc:手机号
-	 * @param .name:mk type:string require:1  other: desc:common_list接口返回的msfntk作为cookie写入,并在发送短信时作为token传入
+	 * @param .name:mk type:string require:1  other: desc:页面渲染时写入的msfntk cookie,并在发送短信时作为token传入
 	 * @param .name:type type:int require:0 default: 1 other: desc:1为原手机验证，2为新手机验证
 	 * @author 上官🔪
 	 * @url /bind_phone_code

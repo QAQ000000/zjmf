@@ -37,9 +37,9 @@ final class BladeFrontendRoutingTest extends TestCase
             $count++;
         }
         fclose($file);
-        $this->assertSame(1664, $count);
+        $this->assertSame(1663, $count);
         Artisan::call('route:list', ['--except-vendor' => true, '--json' => true]);
-        $this->assertCount(1664, json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR));
+        $this->assertCount(1663, json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR));
     }
 
     public function test_installed_blade_themes_remain_available_without_the_withdrawn_application(): void

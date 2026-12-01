@@ -34,7 +34,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 	 * @method POST
 	 * @param .name:phone_code type:string require:1 default:1 other: desc:国际手机区号
 	 * @param .name:phone type:string require:1 default:1 other: desc:手机号
-	 * @param .name:mk type:string require:1  other: desc:common_list接口返回的msfntk作为cookie写入,并在发送短信时作为token传入
+	 * @param .name:mk type:string require:1  other: desc:页面渲染时写入的msfntk cookie,并在发送短信时作为token传入
 	 */
 	public function registerPhoneSend()
 	{
@@ -384,7 +384,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 	 * @method POST
 	 * @param .name:phone_code type:string require:1 default:1 other: desc:区号
 	 * @param .name:phone type:string require:1 default:1 other: desc:手机号
-	 * @param .name:mk type:string require:1  other: desc:common_list接口返回的msfntk作为cookie写入,并在发送短信时作为token传入
+	 * @param .name:mk type:string require:1  other: desc:页面渲染时写入的msfntk cookie,并在发送短信时作为token传入
 	 */
 	public function resetPhoneSend()
 	{

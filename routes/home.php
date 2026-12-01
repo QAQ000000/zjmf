@@ -333,7 +333,6 @@ Route::middleware(['zjmf.check'])->group(function () {
     Route::post("change_paymt", [App\Http\Controllers\Home\PayController::class, 'changePaymt']);
 });
 Route::middleware(['user.check'])->group(function () {
-    Route::get("common_list", [App\Http\Controllers\Home\IndexController::class, 'common_list']);
     Route::get("login_register_index", [App\Http\Controllers\Home\LoginController::class, 'LoginRegisterIndex']);
     Route::post("register_phone_send", [App\Http\Controllers\Home\RegisterController::class, 'registerPhoneSend']);
     Route::post("register_email_send", [App\Http\Controllers\Home\RegisterController::class, 'registerEmailSend']);
