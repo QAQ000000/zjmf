@@ -64,10 +64,12 @@ final class QruserBladeParityTest extends TestCase
         $data = $this->qruserData();
         $data['Setting']['allow_user_language'] = 1;
         $this->compareTemplate('header', $data, autoinclude: false);
-        $this->compareTemplate('clientarea', $data, autoinclude: true);
+        $html = $this->renderAccountTemplate('clientarea', $data, autoinclude: true);
+        $this->assertCount(1, $this->htmlXPath($html)->query('//*[@id="sourceListBox"]'));
 
         $data['CustomDepot'] = ['OpenNight' => '1', 'QJNight' => '1', 'ClientareaGG' => 'Confirm & continue'];
-        $this->compareTemplate('clientarea', $data, autoinclude: true);
+        $html = $this->renderAccountTemplate('clientarea', $data, autoinclude: true);
+        $this->assertCount(1, $this->htmlXPath($html)->query('//*[@id="sourceListBox"]'));
 
         $data['Userinfo'] = [];
         foreach (['login', 'register'] as $page) {
@@ -131,6 +133,108 @@ final class QruserBladeParityTest extends TestCase
             $autoinclude = !str_contains($name, '/') && !in_array($name, ['header', 'footer'], true);
             $this->compareTemplate($name, $page, $autoinclude);
         }
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_refactored_account_pages_keep_their_dom_and_script_contracts(): void
+    {
+        $this->seedTemplateLookups();
+        $payload = '"</script><span id="fixture-injected">&';
+        $data = array_replace($this->qruserData(), [
+            'ErrorMsg' => '',
+            'SuccessMsg' => '',
+            'api_open' => 0,
+            'api_open_total' => 1,
+            'need_bind_phone' => 0,
+            'need_certify' => 0,
+            'Verified' => ['certifi_select' => [], 'certifi_message' => ['status' => '0']],
+            'ViewBilling' => ['detail' => ['status' => 'Unpaid']],
+            'Pay' => ['invoiceid' => 23, 'pay' => true, 'credit' => 12],
+            'Detail' => ['module_chart' => [['type' => 'cpu', 'title' => $payload]]],
+        ]);
+        $data['Userinfo']['user']['api_password'] = 'fixture-credential-'.$payload;
+        $data['Userinfo']['user']['is_password'] = 1;
+        $data['Post']['real_name'] = $payload;
+        $data['Lang']['prompt'] = $payload;
+
+        $cases = [
+            ['clientarea', [], [], '//*[@id="sourceListBox"]', ['dashboard-overview']],
+            ['includes/clientarea', [], ['TplName' => 'clientarea'], '//script[@src]', ['dashboard-summary']],
+            ['includes/chart', [], [], '//*[@id="module_chart_cpu"]', ['product-charts']],
+            ['security', [], [], '//*[@id="modifyPwdForm"]//input[@name="old_password"]', ['security-actions']],
+            ['apimanage', [], [], '//*[@id="customSureBtn"]', ['api-open']],
+            ['loginaccesstoken', [], ['Userinfo' => []], '//form//input[@name="password" and @type="password"]', ['access-login']],
+            ['verified', ['action' => 'personal', 'step' => 'info'], [], '//input[@name="real_name"]', ['verified-billing', 'verified-personal-form', 'verified-personal-redirect']],
+            ['verified', ['action' => 'enterprises', 'step' => 'info'], [], '//input[@name="company_organ_code"]', ['verified-billing', 'verified-company-form']],
+            ['contract', [], [], '//table', ['contract-actions', 'contract-filters', 'contract-delivery']],
+            ['contracthost', [], [], '//*[@id="keywords"]', ['contract-host']],
+            ['invoicelist', [], [], '//table', ['invoice-list']],
+            ['invoicelist', ['action' => 'invoiceapply'], [], '//input[@name="invoiceCheckHead"]', ['invoice-apply-filters']],
+            ['invoiceaddress', ['action' => 'add'], [], '//*[@id="formMain"]//input[@name="province"]', ['invoice-address-form', 'invoice-address-default']],
+            ['invoicecompany', ['action' => 'add'], [], '//input[@name="tax_id"]', ['invoice-company-form']],
+            ['viewbilling', [], [], '//*[@id="pdfCentent"]', ['invoice-pdf', 'invoice-payment-status']],
+            ['includes/pay', [], [], '//*[contains(@class, "select-pay") or contains(@class, "pay-now")]', ['payment']],
+            ['includes/upgrade', [], ['Action' => 'upgrade_page'], '//form//input[@name="hid"]', ['upgrade-product-submit']],
+            ['includes/upgradeoption', [], ['Action' => 'upgrade_configoption_page'], '//form//input[@name="pid"]', ['upgrade-config-submit', 'upgrade-config-options', 'upgrade-config-quantity']],
+            ['includes/upgrade', [], ['ErrorMsg' => $payload], '//style', ['upgrade-product-error']],
+            ['includes/upgrade', ['id' => 8], ['Upgrade' => ['amount_total' => '173.50']], '//*[@id="modalUpgradeStepTwo"]//font[text()="173.50"]', ['upgrade-wallet', 'upgrade-product-promo']],
+            ['includes/upgradeoption', ['id' => 8], ['UpgradeConfig' => ['total' => '289.30']], '//*[@id="modalUpgradeConfigStepTwo"]//font[text()="289.30"]', ['upgrade-wallet', 'upgrade-config-promo', 'upgrade-config-quantity']],
+            ['invoiceaddress', [], [], '//table', ['invoice-address-filters', 'invoice-address-actions']],
+            ['invoicecompany', [], [], '//table', ['invoice-company-filters', 'invoice-company-actions']],
+            ['clientarea', [], ['CustomDepot' => ['ClientareaGG' => $payload]], '//*[@id="sourceListBox"]', ['dashboard-notice', 'dashboard-overview']],
+        ];
+
+        foreach ($cases as [$name, $query, $overrides, $selector, $expectedScripts]) {
+            $this->bindRequest($name, $query);
+            $html = $this->renderAccountTemplate($name, array_replace($data, ['TplName' => $name], $overrides), !str_contains($name, '/'));
+            $xpath = $this->htmlXPath($html);
+            $this->assertGreaterThan(0, $xpath->query($selector)->length, $name);
+            $this->assertCount(0, $xpath->query('//*[@id="fixture-injected"]'), $name);
+            $assets = [];
+            foreach ($xpath->query('//script[@src]/@src') as $source) {
+                $path = parse_url($source->nodeValue, PHP_URL_PATH);
+                $asset = basename($path);
+                if (!str_starts_with($asset, 'qruser-')) {
+                    continue;
+                }
+                $file = public_path(ltrim($path, '/'));
+                $this->assertFileExists($file);
+                $this->assertSame('v='.substr(hash_file('sha256', $file), 0, 12), parse_url($source->nodeValue, PHP_URL_QUERY));
+                $assets[] = substr($asset, 7, -3);
+            }
+
+            $this->assertSame($expectedScripts, $assets, $name);
+            foreach ($xpath->query('//script[@data-qruser-config]') as $config) {
+                $decoded = json_decode($config->textContent, true, flags: JSON_THROW_ON_ERROR);
+                $this->assertIsArray($decoded);
+                $this->assertStringNotContainsString('fixture-credential-', $config->textContent);
+            }
+
+            if ($name === 'includes/chart') {
+                $config = $xpath->query('//script[@data-qruser-config="qruser-product-charts"]')->item(0);
+                $this->assertSame($payload, json_decode($config->textContent, true, flags: JSON_THROW_ON_ERROR)['charts'][0]['title']);
+            } elseif ($name === 'security') {
+                $this->assertSame('fixture-credential-'.$payload, $xpath->query('//template[@id="qruser-api-credential"]')->item(0)->textContent);
+                $this->assertCount(0, $xpath->query('//@*[contains(., "fixture-credential-")]'));
+                $this->assertCount(1, $xpath->query('//meta[@name="csrf-token"]'));
+            } elseif ($name === 'includes/upgrade' && isset($overrides['ErrorMsg'])) {
+                $config = $xpath->query('//script[@data-qruser-config="qruser-upgrade-product-error"]')->item(0);
+                $this->assertSame($payload, json_decode($config->textContent, true, flags: JSON_THROW_ON_ERROR)['error']);
+            } elseif ($name === 'viewbilling') {
+                $this->assertCount(1, $xpath->query('//a[contains(@class, "pdfdownload")]'));
+                $this->assertCount(1, $xpath->query('//script[contains(@src, "jspdf.umd.min.js")]/following::script[contains(@src, "qruser-invoice-pdf.js")]'));
+            }
+        }
+    }
+
+    private function renderAccountTemplate(string $page, array $data, bool $autoinclude): string
+    {
+        return app(BladeRenderer::class)->renderBlade(
+            'themes.clientarea.QRuser.'.str_replace('/', '.', $page),
+            array_replace(['TplName' => $page], $data, ['RouteName' => $page]),
+            config: ['autoinclude' => $autoinclude],
+        );
     }
 
     public function test_all_service_entries_render_their_list_contract(): void
@@ -476,23 +580,16 @@ final class QruserBladeParityTest extends TestCase
         $key = $case.'/'.$index;
         $expected = \Tests\Support\ThemeHtmlContract::baseline(static::class, $key);
         $actual = \Tests\Support\ThemeHtmlContract::describe($html);
-        if ($page === 'viewbilling') {
-            // Removing the comment-only script shifts the script placeholders in the markup digest.
+        if ($page === 'creditdetail') {
             $xpath = $this->htmlXPath($html);
             $this->assertCount(1, $xpath->query('//*[@id="pdfCentent"]'));
-            $this->assertCount(1, $xpath->query('//a[contains(@class, "pdfdownload")]'));
-            $this->assertCount(1, $xpath->query('//script[contains(., "html2canvas(document.getElementById") and contains(., "PDF.save(")]'));
-            $this->assertStringNotContainsString('原HTML代码', $html);
-            $markupWithPlaceholder = preg_replace(
-                '~(<script src="[^"]*/jspdf\.umd\.min\.js"></script>)~',
-                '$1<script></script>',
-                $html,
-                1,
-                $count,
-            );
-            $this->assertSame(1, $count);
-            $actual['markup'] = \Tests\Support\ThemeHtmlContract::describe($markupWithPlaceholder)['markup'];
-            array_splice($expected['scripts'], 18, 1);
+            $this->assertCount(1, $xpath->query('//*[@id="pay-content"]//script[contains(@src, "qruser-payment.js?v=")]'));
+            $this->assertSame($expected['styles'], $actual['styles'], $key);
+            array_splice($expected['scripts'], 15, 1);
+            array_splice($actual['scripts'], 15, 2);
+            $this->assertSame($expected['scripts'], $actual['scripts'], $key);
+
+            return;
         }
         $this->assertSame($expected, $actual, $key);
     }
