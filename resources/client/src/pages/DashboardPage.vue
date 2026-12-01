@@ -874,13 +874,13 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
 }
 .dashboard-activity {
   display: grid;
-  /* The monetary column needs room for a full amount at 26px (a 128.1px
-     string plus the 2px border); the two counts only hold short integers, so
+  /* The monetary column needs room for a full amount at 26px (a 130.2px
+     string plus the 2px border and rounding room); the two counts only hold short integers, so
      they take whatever is left. */
   grid-template-columns:
     minmax(0, 1fr)
     minmax(0, 1fr)
-    minmax(132px, 1.4fr);
+    minmax(134px, 1.4fr);
   gap: 20px;
   align-items: center;
   min-height: 100px;
@@ -915,8 +915,8 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
 .dashboard-activity-amount strong {
   font-size: 26px;
   min-width: 0;
-  white-space: nowrap;
-  overflow-wrap: normal;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 @container dashboard-side (max-width: 340px) {

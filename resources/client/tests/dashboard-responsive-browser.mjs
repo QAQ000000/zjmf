@@ -70,6 +70,74 @@ await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const origin = `http://127.0.0.1:${server.address().port}`;
 let browser;
 let cases = 0;
+async function readGeometry(page) {
+  return page.evaluate(() => {
+    const box = (node) => {
+      const rect = node.getBoundingClientRect();
+      return {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        right: rect.right,
+        bottom: rect.bottom,
+      };
+    };
+    const value = (selector) => {
+      const node = document.querySelector(selector);
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const style = getComputedStyle(node);
+      return {
+        text: node.textContent.trim(),
+        font: parseFloat(style.fontSize),
+        box: box(node),
+        parent: box(node.parentElement),
+        lines: [...range.getClientRects()].map((rect) => ({
+          x: rect.x,
+          right: rect.right,
+        })),
+        clipped: node.scrollWidth > node.clientWidth + 1,
+        overflow: style.textOverflow,
+        whiteSpace: style.whiteSpace,
+      };
+    };
+    return {
+      balance: value(".dashboard-fund.is-amount > strong"),
+      activity: value(".dashboard-activity-amount strong"),
+      side: box(document.querySelector(".dashboard-side")),
+      grid: box(document.querySelector(".dashboard-activity")),
+      amountTile: box(document.querySelector(".dashboard-activity-amount")),
+      firstTile: box(document.querySelector(".dashboard-activity > a")),
+      pageOverflow:
+        document.documentElement.scrollWidth > window.innerWidth + 1,
+    };
+  });
+}
+async function waitForFit(page) {
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".dashboard-activity-amount strong")?.dataset
+        .fitted === "1",
+  );
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+}
+function assertValue(value, label) {
+  assert.ok(value.font >= 16, `${label}: remains readable`);
+  assert.equal(value.clipped, false, `${label}: is not clipped`);
+  assert.notEqual(value.overflow, "ellipsis", `${label}: no abbreviation`);
+  assert.ok(value.lines.length > 0, `${label}: remains visible`);
+  for (const line of value.lines)
+    assert.ok(
+      line.x >= value.parent.x - 1 && line.right <= value.parent.right + 1,
+      `${label}: stays in its own column`,
+    );
+}
+
 try {
   browser = await chromium.launch({
     headless: true,
@@ -98,49 +166,11 @@ try {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    for (amount of ["128.00", "100013.98", "99999999.99"]) {
+    for (amount of ["128.00", "100013.98", "99999999.99", "999999999999.99"]) {
       await page.goto(`${origin}/client/dashboard`);
       await page.locator(".dashboard-activity-amount strong").waitFor();
-      const geometry = await page.evaluate(() => {
-        const box = (node) => {
-          const rect = node.getBoundingClientRect();
-          return {
-            x: rect.x,
-            y: rect.y,
-            width: rect.width,
-            right: rect.right,
-            bottom: rect.bottom,
-          };
-        };
-        const value = (selector) => {
-          const node = document.querySelector(selector);
-          const range = document.createRange();
-          range.selectNodeContents(node);
-          const style = getComputedStyle(node);
-          return {
-            text: node.textContent.trim(),
-            font: parseFloat(style.fontSize),
-            box: box(node),
-            parent: box(node.parentElement),
-            lines: [...range.getClientRects()].map((rect) => ({
-              x: rect.x,
-              right: rect.right,
-            })),
-            clipped: node.scrollWidth > node.clientWidth + 1,
-            overflow: style.textOverflow,
-          };
-        };
-        return {
-          balance: value(".dashboard-fund.is-amount > strong"),
-          activity: value(".dashboard-activity-amount strong"),
-          side: box(document.querySelector(".dashboard-side")),
-          grid: box(document.querySelector(".dashboard-activity")),
-          amountTile: box(document.querySelector(".dashboard-activity-amount")),
-          firstTile: box(document.querySelector(".dashboard-activity > a")),
-          pageOverflow:
-            document.documentElement.scrollWidth > window.innerWidth + 1,
-        };
-      });
+      await waitForFit(page);
+      const geometry = await readGeometry(page);
       const label = `${width}px / ${amount}`;
       const formatted = Number(amount).toLocaleString("zh-CN", {
         minimumFractionDigits: 2,
@@ -153,21 +183,7 @@ try {
         balance: geometry.balance,
         activity: geometry.activity,
       })) {
-        assert.ok(value.font >= 16, `${label}: ${key} must remain readable`);
-        assert.equal(value.clipped, false, `${label}: ${key} is not clipped`);
-        assert.notEqual(
-          value.overflow,
-          "ellipsis",
-          `${label}: no abbreviation`,
-        );
-        assert.ok(value.lines.length > 0, `${label}: ${key} remains visible`);
-        for (const line of value.lines) {
-          assert.ok(
-            line.x >= value.parent.x - 1 &&
-              line.right <= value.parent.right + 1,
-            `${label}: ${key} text stays in its own column`,
-          );
-        }
+        assertValue(value, `${label}: ${key}`);
       }
       if (geometry.side.width <= 340) {
         assert.ok(
@@ -189,8 +205,24 @@ try {
         // Side by side, the monetary column must stay wide enough to show a
         // full amount at the preferred size instead of shrinking the text.
         assert.ok(
-          geometry.amountTile.width >= 132,
-          `${label}: the monetary column keeps at least 132px`,
+          geometry.amountTile.width >= 134,
+          `${label}: the monetary column keeps at least 134px`,
+        );
+      }
+      if (width === 1440 && amount === "999999999999.99") {
+        assert.equal(
+          geometry.activity.font,
+          16,
+          `${label}: stop at the readable floor`,
+        );
+        assert.equal(
+          geometry.activity.whiteSpace,
+          "normal",
+          `${label}: wrap at the floor`,
+        );
+        assert.ok(
+          geometry.activity.lines.length > 1,
+          `${label}: the full amount spans lines`,
         );
       }
       // Ordinary amounts read at the same size as the neighbouring counts.
@@ -206,6 +238,78 @@ try {
       );
       cases++;
     }
+    await context.close();
+  }
+  for (const width of [1200, 1280, 1440]) {
+    amount = "99999999.99";
+    const context = await browser.newContext({
+      viewport: { width, height: 844 },
+      locale: "zh-CN",
+      reducedMotion: "reduce",
+    });
+    await context.addInitScript(() =>
+      sessionStorage.setItem("zjmf.client.bearer", "fixture.bearer"),
+    );
+    await context.route("**/*", (route) =>
+      new URL(route.request().url()).origin === origin
+        ? route.continue()
+        : route.abort(),
+    );
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`${origin}/client/dashboard`);
+    await waitForFit(page);
+    const before = await readGeometry(page);
+    assertValue(before.activity, `${width}px initial`);
+    await page
+      .getByRole("button", { name: "收起导航菜单", exact: true })
+      .click();
+    await page.waitForFunction(
+      () =>
+        Math.abs(
+          document.querySelector("#client-sidebar").getBoundingClientRect()
+            .width - 70,
+        ) < 0.1,
+    );
+    await waitForFit(page);
+    const collapsed = await readGeometry(page);
+    assertValue(collapsed.activity, `${width}px collapsed`);
+    assert.equal(collapsed.pageOverflow, false);
+    assert.equal(collapsed.activity.text, "99,999,999.99");
+    if (before.side.width <= 340)
+      assert.ok(
+        collapsed.activity.font < before.activity.font,
+        `${width}px: refit when the amount moves into a narrower column`,
+      );
+    else
+      assert.ok(
+        collapsed.activity.font > before.activity.font,
+        `${width}px: restore a larger font when room increases`,
+      );
+    await page
+      .getByRole("button", { name: "展开导航菜单", exact: true })
+      .click();
+    await page.waitForFunction(
+      () =>
+        Math.abs(
+          document.querySelector("#client-sidebar").getBoundingClientRect()
+            .width - 230,
+        ) < 0.1,
+    );
+    await waitForFit(page);
+    const expanded = await readGeometry(page);
+    assertValue(expanded.activity, `${width}px expanded`);
+    assert.equal(expanded.pageOverflow, false);
+    assert.ok(
+      Math.abs(expanded.activity.font - before.activity.font) < 0.15,
+      `${width}px: recover the initial size without a window resize`,
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      `${width}px sidebar: ${before.activity.font.toFixed(2)} → ${collapsed.activity.font.toFixed(2)} → ${expanded.activity.font.toFixed(2)}px`,
+    );
+    cases++;
     await context.close();
   }
   console.log(`PASS ${cases} responsive dashboard amount cases`);
