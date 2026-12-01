@@ -122,7 +122,8 @@ async function startSite(root, frozen) {
                 response.end(await readFile(path.resolve(__dirname, '../../../public/browser-csrf.js')));
                 return;
             }
-            if (url.pathname === '/admin/favicon.ico' && !(await stat(path.join(root, 'favicon.ico')).catch(() => null))) {
+            if (url.pathname === '/favicon.ico' ||
+                (url.pathname === '/admin/favicon.ico' && !(await stat(path.join(root, 'favicon.ico')).catch(() => null)))) {
                 response.writeHead(200, {'Content-Type': 'image/png'}).end(pixel);
                 return;
             }
@@ -146,8 +147,14 @@ async function startSite(root, frozen) {
                 }
             }
             const endpoint = request.method + ' ' + relative;
-            if (endpoint === 'GET verify') {
+            if (endpoint === 'GET verify' && !flow.fixtures?.[endpoint]) {
                 calls.push({endpoint, query: Object.fromEntries(url.searchParams)});
+                if (url.searchParams.get('format') === 'json') {
+                    response.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify({
+                        status: 200, data: {required: true, driver: 'image', challenge: {image: 'data:image/png;base64,' + pixel.toString('base64')}},
+                    }));
+                    return;
+                }
                 response.writeHead(200, {'Content-Type': 'image/png'}).end(pixel);
                 return;
             }
@@ -480,4 +487,5 @@ async function main() {
     }
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = {startSite};

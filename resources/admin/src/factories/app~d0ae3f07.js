@@ -366,7 +366,6 @@ export default {
     return Object(e["a"])({
       url: "/verify",
       params: a,
-      responseType: "arraybuffer",
       noLogin: !0
     });
   }

@@ -184,7 +184,13 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     fs.chmodSync(target, 0o755);
     for (const asset of preservedAssets) {
         const original = path.join(directory, asset);
-        if (fs.existsSync(original)) fs.cpSync(original, path.join(target, asset), {recursive: true});
+        if (fs.existsSync(original)) {
+            fs.cpSync(original, path.join(target, asset), {
+                recursive: true,
+                // The frozen admin themes predate the Blade migration.
+                filter: filename => asset !== 'themes' || !filename.endsWith('.tpl'),
+            });
+        }
     }
     const assets = new Set([
         ...index.initialAssets.map(asset => asset.file),

@@ -248,7 +248,7 @@ final class QrccartBladeParityTest extends TestCase
         $html = $this->compareTemplate('viewcart', $data, ['autoinclude' => false]);
 
         foreach (['register_phone', 'register_email', 'login_phone', 'login_email'] as $kind) {
-            $this->assertStringContainsString('/verify?name=allow_'.$kind.'_captcha', $html);
+            $this->assertStringContainsString('data-captcha-purpose="allow_'.$kind.'_captcha"', $html);
         }
         $this->assertStringContainsString('name="register_or_login" value="register"', $html);
         $this->assertStringContainsString('id="register_email_get_code"', $html);

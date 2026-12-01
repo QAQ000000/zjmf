@@ -30,10 +30,10 @@
             </el-form-item>
           </el-col>
         </el-row>
-        <el-row style="margin-bottom: 30px" :gutter="24">
+        <el-row style="margin-bottom: 30px" :gutter="24" v-show="formLabelAlignCaptcha">
           <el-col :span="24">
-            <el-form-item v-show="formLabelAlignCaptcha" prop="captcha" :rules="{   required: formLabelAlignCaptcha,   message: $lang.enter_verification_code }">
-              <captcha ref="formLabelAlignCaptcha" name="allow_login_admin_captcha" :isCaptcha="formLabelAlignCaptcha" @login="login" @update:isCaptcha="formLabelAlignCaptcha = $event" @update:is-captcha="formLabelAlignCaptcha = $event" v-model="formLabelAlign.captcha"></captcha>
+            <el-form-item prop="captcha" :rules="{   required: formLabelAlignCaptcha === 'image',   message: $lang.enter_verification_code }">
+              <captcha ref="formLabelAlignCaptcha" name="allow_login_admin_captcha" :username="formLabelAlign.username" @payload="formLabelAlign.captcha_payload = $event" @login="login" @update:isCaptcha="formLabelAlignCaptcha = $event" @update:is-captcha="formLabelAlignCaptcha = $event" v-model="formLabelAlign.captcha"></captcha>
             </el-form-item>
           </el-col>
         </el-row>
@@ -67,8 +67,13 @@
 
 <legacy-template index="1">
 <div class="captcha">
-  <el-input @keyup.enter.native="login" v-model="captchaValue"></el-input>
-  <img v-if="!$valIsNull(captchaImage)" class="yzm-img" :src="captchaImage" @click="getVerify">
+  <el-input v-if="driver === 'image'" @keyup.enter.native="login" v-model="captchaValue"></el-input>
+  <button v-if="driver === 'image' && captchaImage" type="button" style="padding:0;border:0;background:transparent" @click="getVerify()">
+    <img class="yzm-img" :src="captchaImage" :alt="$lang.enter_verification_code">
+  </button>
+  <div ref="widget"></div>
+  <el-button v-if="showWidget" type="button" @click="openWidget">{{ $lang.verification_code }}</el-button>
+  <el-button v-if="retry" type="button" @click="getVerify(true)">{{ $lang.verification_code }}</el-button>
 </div>
 </legacy-template>
 
@@ -87,58 +92,103 @@ export default function (module, exports, requireModule) {
     l = __adminRender1,
     u = __adminStaticRenderFns1,
     f = (requireModule("c975"), requireModule("13d5"), requireModule("ace4"), requireModule("b0c0"), requireModule("d3b7"), requireModule("5cc6"), requireModule("9a8c"), requireModule("a975"), requireModule("735e"), requireModule("c1ac"), requireModule("d139"), requireModule("3a7b"), requireModule("d5d6"), requireModule("82f8"), requireModule("e91f"), requireModule("60bd"), requireModule("5f96"), requireModule("3280"), requireModule("3fcc"), requireModule("ca91"), requireModule("25a1"), requireModule("cd26"), requireModule("3c5d"), requireModule("2954"), requireModule("649e"), requireModule("219c"), requireModule("170b"), requireModule("b39a"), requireModule("72f7"), requireModule("2ef0")),
+    geetestScript = null,
     m = {
       name: "captcha",
-      props: {
-        name: {
-          type: String,
-          default: ""
-        },
-        captcha: {
-          type: String,
-          default: ""
-        },
-        isCaptcha: {
-          type: Boolean,
-          defaul: !1
-        }
-      },
+      props: {name: String, username: String},
       data: function () {
-        return {
-          captchaImage: null,
-          captchaValue: ""
-        };
+        return {captchaImage: "", captchaValue: "", driver: "", revision: 0, retry: false, showWidget: false};
       },
       watch: {
-        captchaValue: function (e) {
-          this.$emit("input", e);
+        captchaValue: function (value) {
+          this.$emit("input", value);
         }
       },
       methods: {
-        getVerify: f.throttle(Object(s["a"])(regeneratorRuntime.mark(function e() {
-          var t, a, n, r, s;
-          return regeneratorRuntime.wrap(function (e) {
-            while (1) switch (e.prev = e.next) {
-              case 0:
-                return e.next = 2, Object(o["f"])({
-                  name: this.name
-                });
-              case 2:
-                t = e.sent, a = t.data, n = !1, r = String.fromCharCode.apply(null, new Uint8Array(a)), -1 !== r.indexOf("400") ? n = !1 : (n = !0, s = "data:image/png;base64," + btoa(new Uint8Array(a).reduce(function (e, t) {
-                  return e + String.fromCharCode(t);
-                }, "")), this.captchaImage = s), this.$emit("update:isCaptcha", n);
-              case 8:
-              case "end":
-                return e.stop();
+        getVerify: async function (force) {
+          var revision = ++this.revision;
+          this.widget?.reset?.();
+          this.widget?.destroy?.();
+          this.widget = null;
+          this.captchaImage = this.captchaValue = "";
+          this.$emit("payload", "");
+          this.showWidget = this.retry = false;
+          this.$refs.widget.replaceChildren();
+          try {
+            var {data: response} = await o["f"]({format: "json", name: this.name, account: this.username});
+            if (revision !== this.revision) return;
+            if (response.status !== 200 || !response.data) throw new Error("Challenge unavailable");
+            var {required, driver, challenge} = response.data;
+            this.driver = required ? driver : "";
+            this.$emit("update:isCaptcha", this.driver);
+            if (!required) return;
+            if (driver === "image" && /^data:image\/png;base64,[a-z0-9+/]+={0,2}$/i.test(challenge.image || "")) {
+              this.captchaImage = challenge.image;
+              return;
             }
-          }, e, this);
-        })), 1e3),
+            if (driver !== "geetest" || challenge.script_url !== "https://static.geetest.com/v4/gt4.js") {
+              throw new Error("Unsupported captcha");
+            }
+            if (!geetestScript) {
+              geetestScript = new Promise(function (resolve, reject) {
+                var script = document.createElement("script");
+                script.src = challenge.script_url;
+                script.onload = () => typeof window.initGeetest4 === "function" ? resolve(window.initGeetest4) : reject();
+                script.onerror = reject;
+                document.head.appendChild(script);
+              }).catch(function (error) {
+                geetestScript = null;
+                throw error;
+              });
+            }
+            var init = await geetestScript;
+            if (revision !== this.revision) return;
+            var product = ["float", "popup", "bind"].includes(challenge.product) ? challenge.product : "float";
+            init({captchaId: challenge.captcha_id, product}, widget => {
+              if (revision !== this.revision) {
+                widget.destroy?.();
+                return;
+              }
+              this.widget = widget;
+              this.showWidget = product === "bind";
+              if (!this.showWidget) widget.appendTo(this.$refs.widget);
+              widget.onSuccess(() => {
+                if (revision !== this.revision) return;
+                var result = widget.getValidate();
+                var proof = {};
+                for (var key of ["lot_number", "captcha_output", "pass_token", "gen_time"]) {
+                  var value = result && result[key];
+                  if (typeof value !== "string" && !(key === "gen_time" && Number.isInteger(value))) return;
+                  if (!String(value).trim()) return;
+                  proof[key] = value;
+                }
+                this.$emit("payload", JSON.stringify(proof));
+              });
+              widget.onError?.(() => {
+                if (revision !== this.revision) return;
+                this.$emit("payload", "");
+                this.retry = true;
+              });
+            });
+          } catch {
+            if (revision !== this.revision) return;
+            this.retry = true;
+            this.$emit("update:isCaptcha", this.driver || (force ? "unavailable" : ""));
+          }
+        },
+        openWidget: function () {
+          this.widget?.showCaptcha();
+        },
         login: function () {
           this.$emit("login");
         }
       },
       mounted: function () {
         this.getVerify();
+      },
+      beforeDestroy: function () {
+        this.revision++;
+        this.widget?.destroy?.();
       }
     },
     d = m,
@@ -158,9 +208,10 @@ export default function (module, exports, requireModule) {
             username: "",
             password: "",
             code: void 0,
-            captcha: ""
+            captcha: "",
+            captcha_payload: ""
           },
-          formLabelAlignCaptcha: !1,
+          formLabelAlignCaptcha: "",
           formDataRules: {
             username: [{
               required: !0,
@@ -201,6 +252,11 @@ export default function (module, exports, requireModule) {
                     }
                     return t.abrupt("return", !1);
                   case 2:
+                    if (e.formLabelAlignCaptcha === "geetest" && !e.formLabelAlign.captcha_payload) {
+                      e.$refs.formLabelAlignCaptcha.openWidget();
+                      e.$message.error(e.$lang.enter_verification_code);
+                      return t.abrupt("return", !1);
+                    }
                     return e.loginLoading = !0, t.next = 5, Object(o["g"])(e.formLabelAlign);
                   case 5:
                     if (n = t.sent, r = n.data, e.loginLoading = !1, 200 !== r.status && 307 !== r.status) {
@@ -247,6 +303,9 @@ export default function (module, exports, requireModule) {
                     t.next = 37;
                     break;
                   case 36:
+                    if (r.require_captcha === true || e.formLabelAlignCaptcha) {
+                      e.$refs.formLabelAlignCaptcha.getVerify(r.require_captcha === true);
+                    }
                     1001 === r.status ? (e.$message.error(r.msg), location.href = r.data.url) : e.$message.error(r.msg);
                   case 37:
                   case "end":
@@ -255,7 +314,10 @@ export default function (module, exports, requireModule) {
               }, t);
             }));
             return function (e) {
-              return t.apply(this, arguments);
+              return t.apply(this, arguments).catch(function () {
+                e.loginLoading = false;
+                if (e.formLabelAlignCaptcha) e.$refs.formLabelAlignCaptcha.getVerify(true);
+              });
             };
           }());
         },

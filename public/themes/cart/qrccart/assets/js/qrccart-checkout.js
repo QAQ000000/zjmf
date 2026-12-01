@@ -11,13 +11,16 @@ function init_tpl() {
 // Keep the registration endpoint and countdown provided by viewcart.js.
 function getCode(type, button) {
     if (type !== 'phone' && type !== 'email') return;
-    const input = $('#register_' + type);
+    const purpose = 'allow_register_' + type + '_captcha';
+    const scope = button?.closest?.('form') || document;
+    const registerArea = button?.closest?.('.old-user');
     const data = {
         mk: qrccartCheckout.smsChallenge,
         captcha: $('.register' + type + ' input[name="captcha"]').val(),
-        [type]: input.val(),
+        ...window.ZjmfCaptcha?.values(purpose, scope),
+        [type]: registerArea?.querySelector('[name="' + type + '"]:not(:disabled)')?.value ?? $('#register_' + type).val(),
     };
-    if (type === 'phone') data.phone_code = $('#phoneCodeSel').val();
+    if (type === 'phone') data.phone_code = registerArea?.querySelector('[name="phone_code"]')?.value ?? $('#phoneCodeSel').val();
     setCutdown(type);
 
     function resetCountdown() {
@@ -33,7 +36,7 @@ function getCode(type, button) {
         data,
         dataType: 'json',
         success(response) {
-            $(button).parent().parent().parent().prev().find('img').click();
+            window.ZjmfCaptcha?.after(purpose, scope, response);
             if (response.status === 200) {
                 setCutdown(type);
                 toastr.success(response.msg, undefined, { escapeHtml: true });
@@ -43,6 +46,7 @@ function getCode(type, button) {
             }
         },
         error(xhr) {
+            window.ZjmfCaptcha?.after(purpose, scope, xhr.responseJSON);
             resetCountdown();
             toastr.error(xhr.responseJSON?.msg || '验证码发送失败', undefined, { escapeHtml: true });
         },
@@ -50,6 +54,12 @@ function getCode(type, button) {
 }
 
 (function () {
+    $(function () {
+        if (qrccartCheckout.guestAction === 'login') changeType('old');
+        if (['phone', 'email'].includes(qrccartCheckout.guestMethod)) {
+            $('#' + qrccartCheckout.guestAction + ' input[value="' + qrccartCheckout.guestMethod + '"]').trigger('click');
+        }
+    });
     const items = () => $('.son_check');
     function updateSelection() {
         const checked = items().filter(':checked');

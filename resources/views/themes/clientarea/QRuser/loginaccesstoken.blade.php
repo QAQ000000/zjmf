@@ -10,7 +10,7 @@
 @endif
 
 
-<script src="@themeAsset('assets/js/public.js')" type="text/javascript"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/public.js') }}" type="text/javascript"></script>
 
 @include('theme::partials.security.access-login-styles')
 

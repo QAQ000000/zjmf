@@ -19,9 +19,7 @@
                                    id="bindEmailHandleEmail" />
                         </div>
                     </div>
-                    @if(($Verify['allow_email_bind_captcha'] ?? null)==1)
                     @include('theme::includes.verify', ['type' => 'allow_email_bind_captcha', 'id' => 'captchaEmail1'])
-                    @endif
                     <div class="form-group row mb-0">
                         <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
@@ -69,9 +67,7 @@
                                    class="form-control" placeholder="{{ $Lang['please_input_email'] ?? '' }}" />
                         </div>
                     </div>
-                    @if(($Verify['allow_email_bind_captcha'] ?? null)==1)
                     @include('theme::includes.verify', ['type' => 'allow_email_bind_captcha', 'id' => 'captchaEmail2'])
-                    @endif
                     <div class="form-group row mb-0">
                         <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
@@ -117,9 +113,7 @@
                                    placeholder="{{ $Lang['please_input_email'] ?? '' }}" />
                         </div>
                     </div>
-                    @if(($Verify['allow_email_bind_captcha'] ?? null)==1)
                     @include('theme::includes.verify', ['type' => 'allow_email_bind_captcha', 'id' => 'captchaEmail3'])
-                    @endif
                     <div class="form-group row mb-0">
                         <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">

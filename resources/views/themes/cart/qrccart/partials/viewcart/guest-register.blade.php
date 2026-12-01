@@ -22,20 +22,11 @@ value="phone">{{ $Lang['mobile_registration'] ?? '' }}</label>
 </div>
 <input class="form-control col-sm-9" name="phone" id="register_phone" placeholder="{{ $Lang['phone_number'] ?? '' }}" />
 </div>
-@if(($Register['is_captcha'] ?? null)==1 && ($Register['allow_register_phone_captcha'] ?? null)==1)
-<div class="col-sm-6 mb-3 registerphone">
-<div class="input-group">
-<div class="custom-file">
-<input class="form-control" name="captcha" placeholder="{{ $Lang['graphic_verification_code'] ?? '' }}" />
+<div class="registerphone" data-captcha-cart data-captcha-purpose="allow_register_phone_captcha">
+    <div data-captcha-layout hidden class="mb-3">
+        @include('themes.clientarea.QRuser.includes.captcha-fields', ['type' => 'allow_register_phone_captcha'])
+    </div>
 </div>
-<div class="input-group-append ml-2">
-<img onclick="reloadcode(this,'allow_register_phone_captcha')"
-src="/verify?name=allow_register_phone_captcha" alt="" height="36px">
-
-</div>
-</div>
-</div>
-@endif
 <div class="col-sm-6 mb-3 registerphone">
 <div class="input-group">
 <div class="custom-file">
@@ -57,21 +48,12 @@ onclick="getCode('phone',this)">{{ $Lang['get_mobile_phone_verification_code'] ?
 </div>
 </div>
 </div>
-@if(($Register['is_captcha'] ?? null)==1 && ($Register['allow_register_email_captcha'] ?? null)==1)
-<div class="col-sm-6 mb-3 registeremail" @if(($Register['allow_register_phone'] ?? null)==1 &&
+<div class="registeremail" data-captcha-cart data-captcha-purpose="allow_register_email_captcha" @if(($Register['allow_register_phone'] ?? null)==1 &&
 ($Register['allow_register_email'] ?? null)==1) style="display:none;" @endif>
-<div class="input-group">
-<div class="custom-file">
-<input class="form-control" name="captcha" placeholder="{{ $Lang['graphic_verification_code'] ?? '' }}" />
+    <div data-captcha-layout hidden class="mb-3">
+        @include('themes.clientarea.QRuser.includes.captcha-fields', ['type' => 'allow_register_email_captcha'])
+    </div>
 </div>
-<div class="input-group-append ml-2">
-<img onclick="reloadcode(this,'allow_register_email_captcha')"
-src="/verify?name=allow_register_email_captcha" alt="" height="36px">
-
-</div>
-</div>
-</div>
-@endif
 @if(($Register['allow_email_register_code'] ?? null)==1)
 <div class="col-sm-6 mb-3 registeremail" @if(($Register['allow_register_phone'] ?? null)==1 &&
 ($Register['allow_register_email'] ?? null)==1) style="display:none;" @endif>

@@ -72,7 +72,7 @@ final class NativeBladeThemeTest extends TestCase
         $this->assertNull(view()->shared('Think'));
     }
 
-    public function test_captcha_parameters_cannot_break_out_of_inline_javascript(): void
+    public function test_captcha_parameters_are_encoded_as_data_attributes(): void
     {
         $payload = "x');alert(1);//";
         $html = app(BladeRenderer::class)->renderBlade('themes.clientarea.QRuser.includes.verify', [
@@ -80,9 +80,14 @@ final class NativeBladeThemeTest extends TestCase
             'type' => $payload, 'id' => 'fixture', 'positon' => 'top',
         ]);
         $this->assertStringNotContainsString("getVerify('".$payload, $html);
-        $this->assertStringContainsString('getVerify(\'x\\u0027\\u0029', $html);
+        $this->assertStringNotContainsString('onclick=', strtolower($html));
+        $version = substr(hash_file('sha256', public_path('themes/clientarea/QRuser/assets/js/captcha.js')), 0, 12);
+        $this->assertStringContainsString('/assets/js/captcha.js?v='.$version, $html);
+        $this->assertStringNotContainsString('captcha_key', $html);
         $dom = new \DOMDocument();
         $dom->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($dom);
+        $this->assertSame($payload, $xpath->query('//*[@data-captcha-purpose]')->item(0)->getAttribute('data-captcha-purpose'));
         $this->assertSame('captcha_'.$payload.'fixture', $dom->getElementsByTagName('input')->item(0)->getAttribute('id'));
     }
 

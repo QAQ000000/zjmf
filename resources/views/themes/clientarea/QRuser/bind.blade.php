@@ -10,7 +10,7 @@
 @include('theme::error.notifications', ['value' => ($SuccessMsg ?? ''), 'url' => '/clientarea'])
 @endif
 
-<script src="@themeAsset('assets/js/public.js')"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/public.js') }}"></script>
 
 <style>
 .input-group-prepend {
@@ -97,9 +97,7 @@ var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 <label for="username">{{ $Lang['mailbox'] ?? '' }}</label>
 <input type="text" class="form-control" id="emailInp" name="email" placeholder="{{ $Lang['please_input_email'] ?? '' }}" required>
 </div>
-@if(($Verify['allow_register_email_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_register_email_captcha', 'positon' => 'top'])
-@endif
 <div class="form-group">
 <label for="code">{{ $Lang['verification_code'] ?? '' }}</label>
 <div class="input-group">
@@ -136,9 +134,7 @@ var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 required>
 </div>
 </div>
-@if(($Verify['allow_register_phone_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_register_phone_captcha', 'positon' => 'top'])
-@endif
 <div class="form-group">
 <label for="code">{{ $Lang['verification_code'] ?? '' }}</label>
 <div class="input-group">

@@ -22,20 +22,11 @@ value="phone">{{ $Lang['mobile_login'] ?? '' }}</label>
 </div>
 <input class="form-control col-sm-9" name="phone" id="register_phone" placeholder="{{ $Lang['phone_number'] ?? '' }}" />
 </div>
-@if(($Login['is_captcha'] ?? null)==1 && ($Login['allow_login_phone_captcha'] ?? null)==1)
-<div class="col-sm-6 mb-3 loginphone">
-<div class="input-group">
-<div class="custom-file">
-<input class="form-control" name="captcha" placeholder="{{ $Lang['graphic_verification_code'] ?? '' }}" />
+<div class="loginphone" data-captcha-cart data-captcha-purpose="allow_login_phone_captcha">
+    <div data-captcha-layout hidden class="mb-3">
+        @include('themes.clientarea.QRuser.includes.captcha-fields', ['type' => 'allow_login_phone_captcha'])
+    </div>
 </div>
-<div class="input-group-append ml-2">
-<img onclick="reloadcode(this,'allow_login_phone_captcha')"
-src="/verify?name=allow_login_phone_captcha" alt="" height="36px">
-
-</div>
-</div>
-</div>
-@endif
 <!--<div class="col-sm-6 mb-3 loginphone">
 <div class="input-group">
 <div class="custom-file">
@@ -57,21 +48,12 @@ placeholder="@if(($Login['allow_login_email'] ?? null) && ($Login['allow_id'] ??
 </div>
 </div>
 </div>
-@if(($Login['is_captcha'] ?? null)==1 && ($Login['allow_login_email_captcha'] ?? null)==1)
-<div class="col-sm-6 mb-3 loginemail" @if(($Login['allow_login_phone'] ?? null)==1 && ($Login['allow_login_email'] ?? null)==1)
+<div class="loginemail" data-captcha-cart data-captcha-purpose="allow_login_email_captcha" @if(($Login['allow_login_phone'] ?? null)==1 && ($Login['allow_login_email'] ?? null)==1)
 style="display:none;" @endif>
-<div class="input-group">
-<div class="custom-file">
-<input class="form-control" name="captcha" placeholder="{{ $Lang['graphic_verification_code'] ?? '' }}" />
+    <div data-captcha-layout hidden class="mb-3">
+        @include('themes.clientarea.QRuser.includes.captcha-fields', ['type' => 'allow_login_email_captcha'])
+    </div>
 </div>
-<div class="input-group-append ml-2">
-<img onclick="reloadcode(this,'allow_login_email_captcha')"
-src="/verify?name=allow_login_email_captcha" alt="" height="36px">
-
-</div>
-</div>
-</div>
-@endif
 @endif
 
 

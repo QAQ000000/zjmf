@@ -104,6 +104,14 @@ final class BladeRenderer
         return '<?php echo e(\\App\\Services\\Theme\\BladeRenderer::assetUrl($themeAssetRoot, ' . $expression . ')); ?>';
     }
 
+    public static function versionedAssetUrl(string $root, string $path, string $prefix = '/'): string
+    {
+        $url = self::assetUrl($root, $path);
+        $file = public_path(ltrim($url, '/'));
+        $version = is_file($file) ? substr(hash_file('sha256', $file), 0, 12) : '';
+        return $prefix . ltrim($url, '/') . ($version !== '' ? '?v=' . $version : '');
+    }
+
     public static function assetUrl(string $root, string $path, string $prefix = '/', ?string $sourceTheme = null, string $sourceArea = 'clientarea'): string
     {
         if ($sourceTheme === 'default' && $sourceArea === 'clientarea'

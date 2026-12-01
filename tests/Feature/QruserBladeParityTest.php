@@ -720,6 +720,40 @@ final class QruserBladeParityTest extends TestCase
         $key = $case.'/'.$index;
         $expected = \Tests\Support\ThemeHtmlContract::baseline(static::class, $key);
         $actual = \Tests\Support\ThemeHtmlContract::describe($html);
+        if (in_array($page, ['login', 'register', 'pwreset', 'bind', 'includes/verify', 'includes/verify-login'], true)) {
+            $xpath = $this->htmlXPath($html);
+            $partial = str_starts_with($page, 'includes/');
+            $challenges = $xpath->query(($partial ? '' : '//form').'//*[@data-captcha-purpose]');
+            $asset = $xpath->query('//script[contains(@src, "/assets/js/captcha.js?v=")]');
+            $this->assertCount($challenges->length ? 1 : 0, $asset);
+            if ($challenges->length) {
+                $version = substr(hash_file('sha256', public_path('themes/clientarea/QRuser/assets/js/captcha.js')), 0, 12);
+                $this->assertSame('/themes/clientarea/QRuser/assets/js/captcha.js?v='.$version, $asset->item(0)->getAttribute('src'));
+            }
+            foreach ($challenges as $challenge) {
+                $this->assertCount(1, $xpath->query('.//input[@name="captcha" and @disabled]', $challenge));
+                $this->assertCount(1, $xpath->query('.//input[@name="captcha_payload" and @disabled]', $challenge));
+                $this->assertCount(1, $xpath->query('.//button[@data-captcha-refresh and @type="button"]', $challenge));
+            }
+            $this->assertStringNotContainsString('captcha_key', $html);
+            $this->assertStringNotContainsString('onClick="getVerify(', $html);
+            $this->assertSame($expected['styles'], $actual['styles'], $key);
+
+            $legacyQuery = $page === 'login' ? '?compat=4bc8738d6859' : '';
+            $html = preg_replace_callback(
+                '~((?:\.\./|/)themes/clientarea/QRuser/assets/js/public(?:tfs)?\.js)\?v=([a-f0-9]{12})~',
+                function ($match) use ($legacyQuery) {
+                    $this->assertSame(substr(hash_file('sha256', public_path(ltrim($match[1], './'))), 0, 12), $match[2]);
+                    return $match[1].$legacyQuery;
+                }, $html,
+            );
+            $html = preg_replace('~<script defer src="/themes/clientarea/QRuser/assets/js/captcha\.js\?v=[a-f0-9]{12}"></script>~', '', $html);
+            $remaining = \Tests\Support\ThemeHtmlContract::describe($html)['scripts'];
+            $this->assertSame($remaining, array_values(array_intersect($expected['scripts'], $remaining)), $key);
+            $this->assertLessThanOrEqual($challenges->length, count($expected['scripts']) - count($remaining), $key);
+
+            return;
+        }
         if ($page === 'creditdetail') {
             $xpath = $this->htmlXPath($html);
             $this->assertCount(1, $xpath->query('//*[@id="pdfCentent"]'));

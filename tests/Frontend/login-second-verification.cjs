@@ -62,7 +62,7 @@ function fixture(passwords = {}) {
             },
             removeAttr(key) { targets.forEach(target => { delete target.attrs[key]; }); return this; },
             text(value) { targets.forEach(target => { target.text = value; }); return this; },
-            html(value) { targets.forEach(target => { target.html = value; }); return this; },
+            empty() { targets.forEach(target => { target.inputs = []; }); return this; },
             modal(action) { targets.forEach(target => { target.modal = action; }); return this; },
             on(event, handler) { targets.forEach(target => { target[event] = handler; }); return this; },
             find(selector) {

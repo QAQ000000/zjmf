@@ -10,9 +10,9 @@
 @endif
 <link rel="stylesheet" href="@themeAsset('assets_custom/login/css/user.css', '../')">
 @if(($CustomDepot['tfs'] ?? null) != '1')
-<script src="@themeAsset('assets/js/public.js', '../')?compat=4bc8738d6859" type="text/javascript"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/public.js', '../') }}" type="text/javascript"></script>
 @else
-<script src="@themeAsset('assets/js/publictfs.js', '../')?compat=4bc8738d6859" type="text/javascript"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/publictfs.js', '../') }}" type="text/javascript"></script>
 <script src="@themeAsset('assets/js/crypto-js.min.js', '../')" type="text/javascript"></script>
 @endif
 <script type="text/javascript">
@@ -140,9 +140,7 @@ onsubmit="return encryptPass('emailPwdInp');" @endif>
                                 <input type="password" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="emailPwdInp" name="password" placeholder="{{ $Lang['please_enter_password'] ?? '' }}">
                             </div>
                         </div>
-@if(($Login['allow_login_email_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_login_email_captcha', 'positon' => 'top'])
-@endif
                         <div class="buttonAreaDiv">
                             <div id="buttonArea">
                                 <div class="{{ (($CustomDepot['LoginBtn'] ?? null) != '1') ? ('zdbtn loginBtn') : ('zdbtn loginBtn loginBtnDisabled ng-hide') }}">
@@ -184,12 +182,8 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
                                 <input type="password" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength" id="phonePwdInp" name="password" placeholder="{{ $Lang['please_enter_password'] ?? '' }}" maxlength="128" autocomplete="new-password">
                             </div>
                         </div>
-@if(($Login['allow_login_phone_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_login_phone_captcha', 'positon' => 'top'])
-@endif
-@if(($Login['allow_login_code_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_login_code_captcha', 'positon' => 'top'])
-@endif
                         <div class="inputField pwdInputField zdjj allow_login_code_captcha">
                             <input type="text" class="iam-input-text ng-pristine ng-untouched ng-valid ng-valid-maxlength captcha" id="phoneCodeInp" name="code" value="{{ $Post['code'] ?? '' }}" placeholder="{{ $Lang['please_enter_code'] ?? '' }}">
                             <div class="input-group-append" style="height:46px;">

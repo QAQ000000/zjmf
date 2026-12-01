@@ -21,9 +21,7 @@
                                    class="form-control" placeholder="{{ $Lang['input_mobile'] ?? '' }}" />
                         </div>
                     </div>
-                    @if(($Verify['allow_cancel_sms_captcha'] ?? null)==1)
                     @include('theme::includes.verify', ['type' => 'allow_cancel_sms_captcha', 'id' => 'captchaSms1'])
-                    @endif
                     <div class="form-group row">
                         <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">

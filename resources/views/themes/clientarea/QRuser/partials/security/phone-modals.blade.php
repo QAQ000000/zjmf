@@ -19,9 +19,7 @@
                             <input type="text" name="phone" class="form-control" id="phoneNum" placeholder="{{ $Lang['input_mobile'] ?? '' }}" />
                         </div>
                     </div>
-                    @if(($Verify['allow_phone_bind_captcha'] ?? null)==1)
                     @include('theme::includes.verify', ['type' => 'allow_phone_bind_captcha', 'id' => 'captchaPhone1'])
-                    @endif
                     <div class="form-group row">
                         <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
@@ -71,9 +69,7 @@
                             @endif
                         </div>
                     </div>
-                    @if(($Verify['allow_phone_bind_captcha'] ?? null)==1)
                     @include('theme::includes.verify', ['type' => 'allow_phone_bind_captcha', 'id' => 'captchaPhone2'])
-                    @endif
                     <div class="form-group row mb-0">
                         <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
@@ -119,9 +115,7 @@
                             <input type="text" name="tel" id="newTel" class="form-control" placeholder="{{ $Lang['input_mobile'] ?? '' }}" />
                         </div>
                     </div>
-                    @if(($Verify['allow_phone_bind_captcha'] ?? null)==1)
                     @include('theme::includes.verify', ['type' => 'allow_phone_bind_captcha', 'id' => 'captchaPhone3'])
-                    @endif
                     <div class="form-group row mb-0">
                         <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">

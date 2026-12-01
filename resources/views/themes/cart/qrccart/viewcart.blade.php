@@ -2,6 +2,7 @@
 @section('content')
 <link type="text/css" href="@themeAsset('assets/js/toastr/build/toastr.min.css')"
 rel="stylesheet" />
+@include('themes.clientarea.QRuser.includes.captcha-script')
 <script src="@themeAsset('assets/js/toastr/build/toastr.min.js')"></script>
 <script src="@themeAsset('assets/js/viewcart.js')"></script>
 @include('cartTheme::partials.viewcart.styles')
@@ -65,6 +66,8 @@ rel="stylesheet" />
     'cartConfig' => [
         'deleteTitle' => $Lang['delete_item'] ?? '',
         'deleteText' => $Lang['sure_delete'] ?? '',
+        'guestAction' => ($Post['register_or_login'] ?? '') === 'login' ? 'login' : 'register',
+        'guestMethod' => !empty($Post['email']) ? 'email' : (!empty($Post['phone']) ? 'phone' : ''),
         'smsChallenge' => empty($Userinfo) ? ($Setting['msfntk'] ?? '') : '',
     ],
 ])

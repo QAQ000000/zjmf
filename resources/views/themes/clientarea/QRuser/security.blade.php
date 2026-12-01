@@ -2,7 +2,7 @@
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
 @include('theme::includes.modal')
-<script src="@themeAsset('assets/js/public.js')"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/public.js') }}"></script>
 @include('theme::partials.security.styles')
 @include('theme::partials.security.settings')
 @include('theme::partials.security.password-modal')
@@ -13,5 +13,5 @@
 @include('theme::partials.security.second-verification-modal')
 @include('theme::partials.security.api-credential-modal')
 @include('theme::partials.security.community-modal')
-<script src="@themeAsset('assets/js/security.js')"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/security.js') }}"></script>
 @endsection

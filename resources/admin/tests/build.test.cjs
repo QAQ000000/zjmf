@@ -178,6 +178,10 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.ok(fs.statSync(candidate).mode & 0o001, 'Web user can traverse candidate root');
         for (const [file, digest] of Object.entries(filesBefore)) {
             if (file === 'index.html' || file.startsWith('js/') || file.startsWith('css/')) continue;
+            if (file.startsWith('themes/') && file.endsWith('.tpl')) {
+                assert.ok(!Object.hasOwn(filesAfter, file), 'Retired template excluded from the release: ' + file);
+                continue;
+            }
             assert.equal(filesAfter[file], digest, file);
         }
 

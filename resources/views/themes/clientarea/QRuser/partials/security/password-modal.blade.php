@@ -61,9 +61,9 @@
                             </div>
                         </div>
                     </div>
-                    @if(($Verify['allow_resetpwd_captcha'] ?? null)==1&&($Userinfo['user']['is_password'] ?? null))
+                    @if($Userinfo['user']['is_password'] ?? null)
                     @include('theme::includes.verify', ['type' => 'allow_resetpwd_captcha'])
-                    @elseif(($Verify['allow_setpwd_captcha'] ?? null)==1&&!($Userinfo['user']['is_password'] ?? null))
+                    @else
                     @include('theme::includes.verify', ['type' => 'allow_setpwd_captcha'])
                     @endif
                 </form>

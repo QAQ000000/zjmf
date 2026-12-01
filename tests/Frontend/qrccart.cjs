@@ -88,7 +88,7 @@ function fixture(config, userAgent = 'Desktop') {
         createTextNode: content => ({content}),
     };
     const context = vm.createContext({
-        $, document,
+        $, document, window: {},
         navigator: {userAgent},
         setTimeout: callback => callback(),
         timer: 12,

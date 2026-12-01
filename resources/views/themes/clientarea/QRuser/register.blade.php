@@ -10,9 +10,9 @@
 @endif
 
 @if(($CustomDepot['tfs'] ?? null) != '1')
-<script src="@themeAsset('assets/js/public.js', '../')" type="text/javascript"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/public.js', '../') }}" type="text/javascript"></script>
 @else
-<script src="@themeAsset('assets/js/publictfs.js', '../')" type="text/javascript"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/publictfs.js', '../') }}" type="text/javascript"></script>
 <script src="@themeAsset('assets/js/crypto-js.min.js', '../')" type="text/javascript"></script>
 @endif
 <style>
@@ -102,9 +102,7 @@ onsubmit="encryptPass('phonePwd');encryptPass('phonePwdCheck');" @endif>
                                                        placeholder="{{ $Lang['please_input_email'] ?? '' }}" value="{{ $Post['email'] ?? '' }}" required>
                                                 <div class="invalid-feedback">{{ $Lang['please_input_email'] ?? '' }}</div>
                                             </div>
-@if(($Verify['allow_register_email_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_register_email_captcha', 'positon' => 'top'])
-@endif
 @if(($Register['allow_email_register_code'] ?? null)==1)
                                             <div class="form-group">
                                                 <div class="input-group">
@@ -187,9 +185,7 @@ onsubmit="encryptPass('emailPwd');encryptPass('emailPwdCheck');" @endif>
                                                                     <input type="text" class="form-control" id="phoneInp" name="phone" placeholder="{{ $Lang['please_enter_your_mobile_phone_number'] ?? '' }}" value="{{ $Post['phone'] ?? '' }}" required>
                                                     </div>
                                                 </div>
-@if(($Verify['allow_register_phone_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_register_phone_captcha', 'positon' => 'top'])
-@endif
                                                 <div class="form-group">
                                                     <div class="input-group">
                                                         <input type="text" class="form-control" id="code" name="code"
@@ -276,7 +272,7 @@ class="form-control" placeholder="{{ $Lang['custom_password_box'] ?? '' }}" />
     <div class="text-center">{!! Theme::html($Setting['login_footer'] ?? '') !!}</div>
 @endif
 </div>
-<script src="@themeAsset('assets/js/public.js', '../')"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/public.js', '../') }}"></script>
 <script>
     function beforeSubmit(_this)
     {

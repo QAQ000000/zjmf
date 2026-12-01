@@ -160,9 +160,9 @@ class CaptchaManager
         $driver = $this->driver($purpose);
         $request = request();
         $config = $this->config($driver);
-        $verified = $driver->verify($request, $purpose, $config);
+        $verified = $driver->verify($request, $this->imagePurpose($driver, $purpose, $request->input('captcha_instance')), $config);
         if (!$verified && $driver->key() === 'image' && $purpose === 'allow_login_id_captcha') {
-            $verified = $driver->verify($request, 'allow_login_email_captcha', $config);
+            $verified = $driver->verify($request, $this->imagePurpose($driver, 'allow_login_email_captcha', $request->input('captcha_instance')), $config);
         }
         if ($verified && $this->triggerMode() === 'threshold') {
             $this->clearFailures($purpose);
@@ -178,6 +178,15 @@ class CaptchaManager
         }
         $driver = $this->registry->get('image');
         return $driver->verifyCode($code, $purpose, $purpose === '' ? [] : $this->config($driver));
+    }
+
+    private function imagePurpose(CaptchaDriver $driver, string $purpose, mixed $instance): string
+    {
+        if ($driver->key() === 'image' && is_string($instance) && preg_match('/\A[a-f0-9]{32}\z/', $instance)) {
+            return $purpose . ':' . $instance;
+        }
+
+        return $purpose;
     }
 
     public function challengeResponse(Request $request, bool $admin = false): Response|array
@@ -202,7 +211,7 @@ class CaptchaManager
         }
 
         $challenge = $required || $legacyImage
-            ? $driver->challenge($purpose, $request, $this->config($driver))
+            ? $driver->challenge($this->imagePurpose($driver, $purpose, $request->query('captcha_instance')), $request, $this->config($driver))
             : [];
         $image = $challenge['response'] ?? null;
         unset($challenge['response']);

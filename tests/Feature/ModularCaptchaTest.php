@@ -116,6 +116,28 @@ class ModularCaptchaTest extends TestCase
         $this->assertFalse($driver->verify($input, self::EMAIL, $config));
     }
 
+    public function test_two_image_challenges_for_the_same_purpose_are_independent(): void
+    {
+        $this->withCredentials();
+        $endpoint = '/verify?format=json&name=' . self::EMAIL . '&captcha_instance=';
+        $first = str_repeat('a', 32);
+        $second = str_repeat('b', 32);
+        $response = $this->getJson($endpoint . $first)->assertJsonPath('data.required', true);
+        $firstCode = $GLOBALS['code'];
+        $session = $response->getCookie(config('session.cookie'), decrypt: false);
+        $this->withUnencryptedCookie($session->getName(), $session->getValue());
+        $this->getJson($endpoint . $second)->assertJsonPath('data.required', true);
+        $secondCode = $GLOBALS['code'];
+        $login = ['email' => 'missing@example.test', 'password' => 'fixture-password'];
+
+        foreach ([$first => $firstCode, $second => $secondCode] as $instance => $code) {
+            $input = $login + ['captcha_instance' => $instance, 'captcha' => $code];
+            $this->postJson('/login_pass_email', $input)
+                ->assertJsonPath('msg', lang('邮箱未注册'))->assertJsonMissingPath('require_captcha');
+            $this->postJson('/login_pass_email', $input)->assertJsonPath('require_captcha', true);
+        }
+    }
+
     public function test_geetest_settings_and_challenge_keep_the_key_private_and_allow_admin_image_fallback(): void
     {
         $this->activateGeetest();

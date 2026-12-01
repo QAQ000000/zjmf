@@ -3,6 +3,8 @@
 var timer// 设置倒计时
 function getCode (getCodeBtn, url, code_captcha) {
   if (!url) return false
+  var captchaScope = getCodeBtn.closest?.("form") || document
+  var formdata
   if ($(getCodeBtn).data("disabled")) return false
   if (url == "register_email_send") {
     if (!$('#emailInp').val().trim()) {
@@ -34,6 +36,7 @@ function getCode (getCodeBtn, url, code_captcha) {
   } else if (url == "oauth/bind_email_send") {
     formdata = { mk: mk, email: $('#emailInp').val(), captcha: $('#captcha_allow_register_email_captcha').val() }
   }
+  if (code_captcha) Object.assign(formdata, window.ZjmfCaptcha?.values(code_captcha, captchaScope))
   $(getCodeBtn).data("disabled", true)
   $.ajax({
     type: "POST",
@@ -44,12 +47,13 @@ function getCode (getCodeBtn, url, code_captcha) {
       if (res.status !== 200) {
         $(getCodeBtn).text('获取验证码')
         clearInterval(timer)
-        toastr.error(res.msg)
-        if (code_captcha) getVerify(code_captcha)
+        toastr.error(res.msg, undefined, {escapeHtml: true})
+        if (code_captcha) window.ZjmfCaptcha?.after(code_captcha, captchaScope, res)
         $(getCodeBtn).removeData("disabled")
       } else {
         setCutdown(getCodeBtn)
-        toastr.success(res.msg)
+        toastr.success(res.msg, undefined, {escapeHtml: true})
+        if (code_captcha) window.ZjmfCaptcha?.after(code_captcha, captchaScope, res)
       }
 
     },
@@ -57,7 +61,7 @@ function getCode (getCodeBtn, url, code_captcha) {
       clearInterval(timer)
       $(getCodeBtn).text('获取验证码').removeAttr('disabled').removeData("disabled")
       toastr.error(e.responseJSON && e.responseJSON.msg || '验证码发送失败，请重试')
-      if (code_captcha) getVerify(code_captcha)
+      if (code_captcha) window.ZjmfCaptcha?.after(code_captcha, captchaScope, e.responseJSON)
     }
   })
 }
@@ -80,17 +84,18 @@ function setCutdown (getCodeBtn) {
 }
 //二次验证模态框
 function loginBefore (loginType) {
-  $.get("login/second_verify_page", { "username": $("input[name='" + loginType + "']").val(), "password": $("#" + loginType + " input[name='password']").val(), "captcha": $("#" + loginType + " input[name='captcha']").val() }, function (res) {
+  var loginForm = $("#" + loginType + " form")
+  var purpose = "allow_login_" + loginType + "_captcha"
+  $.get("login/second_verify_page", { "username": loginForm.find("input[name='" + loginType + "']").val(), "password": loginForm.find("input[name='password']").val() }, function (res) {
     if (res.status == 200) {
       $('#secondVerifyModal').data("loginType", loginType).modal('show')
-      var option = ''
+      var select = $("#secondVerifyModal select").empty()
       $.each(res.data.allow_type, function (i, v) {
-        //if(loginType==v.name)
-        option += '<option value="' + v.name + '">' + v.name_zh + ':' + v.account + '</option>'
+        select.append($('<option>').val(v.name).text(v.name_zh + ':' + v.account))
       })
-      $("#secondVerifyModal select").html(option)
     } else {
-      toastr.error(res.msg)
+      toastr.error(res.msg, undefined, {escapeHtml: true})
+      window.ZjmfCaptcha?.after(purpose, loginForm[0], res)
     }
   }, 'json')
 }
@@ -129,25 +134,7 @@ function phoneCheck (button, phone) {
 
 //获取验证码
 function getVerify (type, id) {
-  $.ajax({
-    url: setting_web_url + '/verify',
-    type: 'GET',
-    xhrFields: { responseType: "arraybuffer" },
-    data: { name: type },
-    success (data) {
-      var isCaptcha = false
-      //转换图片数据
-      var str = String.fromCharCode.apply(null, new Uint8Array(data))
-      if (str.indexOf('400') !== -1) {
-        isCaptcha = false
-      } else {
-        isCaptcha = true
-        var imgUrl = 'data:image/png;base64,' + btoa(new Uint8Array(data).reduce((data, byte) => data + String.fromCharCode(byte), ''))
-        $('#' + type).attr('src', imgUrl)
-        $('#' + type + id).attr('src', imgUrl)
-      }
-    }
-  })
+  return window.ZjmfCaptcha?.refresh(type, id)
 }
 
 function encrypt (str) {

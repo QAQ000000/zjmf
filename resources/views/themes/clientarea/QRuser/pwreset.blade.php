@@ -8,7 +8,7 @@
 @if($SuccessMsg)
 @include('theme::error.notifications', ['value' => ($SuccessMsg ?? ''), 'url' => '/clientarea'])
 @endif
-<script src="@themeAsset('assets/js/public.js', '../')"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/public.js', '../') }}"></script>
 <style>
 .txrhir{
     color:#555!important;
@@ -84,9 +84,7 @@ input{
                       <div class="form-group">
                         <input type="text" class="form-control" id="emailInp" name="email" placeholder="{{ $Lang['please_input_email'] ?? '' }}" required>
                       </div>
-@if(($Verify['allow_email_forgetpwd_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_email_forgetpwd_captcha', 'positon' => 'top'])
-@endif
                       <div class="form-group">
                         <div class="input-group">
                           <input type="text" class="form-control" id="code" name="code" placeholder="{{ $Lang['please_enter_code'] ?? '' }}" required>
@@ -124,9 +122,7 @@ input{
                                       <input type="text" class="form-control" id="phoneInp" name="phone" placeholder="{{ $Lang['please_enter_your_mobile_phone_number'] ?? '' }}" required>
                           </div>
                         </div>
-@if(($Verify['allow_phone_forgetpwd_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_phone_forgetpwd_captcha', 'positon' => 'top'])
-@endif
                         <div class="form-group">
                           <div class="input-group">
                             <input type="text" class="form-control" id="code" name="code" placeholder="{{ $Lang['please_enter_code'] ?? '' }}" required>

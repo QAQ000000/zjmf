@@ -586,6 +586,14 @@ class LoginController extends \cmf\controller\HomeBaseController
 	 */
 	public function getSecondVerifyPage()
 	{
+		$account = request()->input("username");
+		$account = is_string($account) ? trim($account) : "";
+		$purpose = str_contains($account, "@") ? "allow_login_email_captcha" : "allow_login_phone_captcha";
+		return app(CaptchaManager::class)->track($purpose, $this->loginSecondVerifyPage(...), $account, clearOnSuccess: false);
+	}
+
+	private function loginSecondVerifyPage()
+	{
 		$params = $this->request->param();
 		$username = $params["username"] ? trim($params["username"]) : "";
 		$password = $params["password"] ? trim($params["password"]) : "";

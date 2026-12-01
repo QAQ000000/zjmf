@@ -85,9 +85,7 @@
 </div>
 <input type="password" class="form-control" id="emailPwdInp" name="password" placeholder="{{ $Lang['please_enter_password'] ?? '' }}">
 </div>
-@if(($Login['allow_login_email_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_login_email_captcha', 'positon' => 'top'])
-@endif
 
 <div class="mt-3">
 @if(($Login['second_verify_action_home_login'] ?? null)==1)
@@ -130,12 +128,8 @@ name="phone_code"  value="{{ $Post['phone_code'] ?? '' }}"  id="phoneCodeSel">
 </div>
 <input type="password" class="form-control" id="phonePwdInp" name="password" placeholder="{{ $Lang['please_enter_password'] ?? '' }}">
 </div>
-@if(($Login['allow_login_phone_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_login_phone_captcha', 'positon' => 'top'])
-@endif
-@if(($Login['allow_login_code_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('theme::includes.verify', ['type' => 'allow_login_code_captcha', 'positon' => 'top'])
-@endif
 
 <div class="form-group allow_login_code_captcha">
 <label for="code">{{ $Lang['verification_code'] ?? '' }}</label>

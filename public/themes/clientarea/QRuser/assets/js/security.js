@@ -94,11 +94,12 @@ function modifyPwdCheckForm () {
 }
 
 function modifyPwdApi (type, code) {
-    var captcha = is_password == 1 ? $('#captcha_allow_resetpwd_captcha').val() : $('#captcha_allow_setpwd_captcha').val();
+    var purpose = is_password == 1 ? 'allow_resetpwd_captcha' : 'allow_setpwd_captcha';
+    var captcha = window.ZjmfCaptcha?.values(purpose);
     $.ajax({
         url: _url + '/modify_password',
         type: 'POST',
-        data: { flag: is_password == 1 ? 1 : 2, old_password: is_password == 1 ? oldPwd.value : '', password: pwd.value, re_password: rePwd.value, code: code, captcha: captcha },
+        data: { flag: is_password == 1 ? 1 : 2, old_password: is_password == 1 ? oldPwd.value : '', password: pwd.value, re_password: rePwd.value, code: code, ...captcha },
         dataType: 'json',
         beforeSend: function () { },
         success: function (data) {
@@ -108,11 +109,8 @@ function modifyPwdApi (type, code) {
                     location.href = _url + '/login';
                 }, 2000);
             } else {
-                if (is_password == 1)
-                    $('#allow_setpwd_captcha').click()
-                else
-                    $('#allow_resetpwd_captcha').click()
-                toastr.error(data.msg);
+                window.ZjmfCaptcha?.after(purpose, document, data);
+                toastr.error(data.msg, undefined, {escapeHtml: true});
             }
         }
     });
@@ -586,7 +584,8 @@ function getCheckCode (action, name, button, method = "get", type, modal, captch
     // 	formData[name] = $("input[name=" + name + "]")[$("input[name=" + name + "]").length - 1].value
     // }
     formData[name] = $("#" + modal + " input[name=" + name + "]").val()
-    formData.captcha = $("#" + captcha).val()
+    var challenge = document.getElementById(captcha)?.closest('[data-captcha-purpose]');
+    if (challenge) Object.assign(formData, window.ZjmfCaptcha?.values(challenge));
     if (action == "second_verify_send") {
         formData[name] = $("select[name=" + name + "]")[$("select[name=" + name + "]").length - 1].value
         formData.action = 'closed'
@@ -599,11 +598,12 @@ function getCheckCode (action, name, button, method = "get", type, modal, captch
         type: method,
         data: formData,
         success: function (data) {
+            if (challenge) window.ZjmfCaptcha?.after(challenge, null, data);
             if (data.status == '200') {
                 toastr.success(data.msg);
                 setCutdown("." + button);
             } else {
-                toastr.error(data.msg);
+                toastr.error(data.msg, undefined, {escapeHtml: true});
                 //clearInterval(timer)
                 $("." + button).text('获取验证码')
                 $("." + button).removeAttr('disabled')
