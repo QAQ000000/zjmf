@@ -6,6 +6,8 @@
 
 从仓库根目录执行，使用 Node 22.12 或更新版本：
 
+先完成本轮源码与测试的验证并创建源码提交，再构建和发布静态包。发布脚本会拒绝 `resources/client/` 内未提交或未追踪的源码变更，确保 `release.json` 的 `revision` 对应实际交付的源码；忽略的 `dist/`、`node_modules/` 及目录外的部署配置、静态产物不参与该检查。
+
 ```sh
 npm --prefix resources/client ci
 npm --prefix resources/client test
@@ -36,6 +38,8 @@ php artisan route:list --except-vendor
 ```
 
 浏览器测试使用 Chromium；首次安装可在前端目录执行 `npx playwright install chromium`。测试启动临时本机静态服务，使用隔离 API 夹具及实际主题图片，不操作业务数据库。真实 Laravel 控制器、权限、归属、下单及队列契约由 PHP Feature 测试覆盖，供应商外部操作使用替身。
+
+`test:browser` 同时检查 320、390、768、992、1440px 下的仪表盘普通及长金额：字号至少16px，完整金额不截断、不越出所属列；窄侧栏为金额提供独立一行。
 
 如果本机 CLI 开启 OPcache/JIT，需复制 CLI INI 到临时文件，在文件末尾设置 `opcache.enable_cli=0`、`opcache.jit=0` 和 `memory_limit=512M`，以 `PHPRC` 指向该文件再运行 www 测试，确保隔离子进程继承相同设置；不要修改线上 FPM 配置。子进程测试还需要 CLI 允许 `proc_open`。
 

@@ -58,7 +58,7 @@ location / {
 }
 ```
 
-**`/v1/` 必须关闭 `fastcgi_intercept_errors`。** 宝塔默认在 `nginx.conf` 打开 `fastcgi_intercept_errors on`，并在站点 `error_page 404 /404.html`。客户端 API 用真实 4xx 表达业务结果（工单不存在、SSL 服务不存在、模块未交付等），一旦被 Nginx 截获就会变成英文 404 HTML，前端只能显示「接口未返回有效 JSON」。站点配置需为 `/v1/` 单独指定 PHP 处理并关闭拦截：
+**`/v1/` 与 `/openapi/` 必须关闭 `fastcgi_intercept_errors`。** 宝塔默认在 `nginx.conf` 打开 `fastcgi_intercept_errors on`，并在站点 `error_page 404 /404.html`。客户端 API 用真实 4xx 表达业务结果（工单不存在、SSL 服务不存在、模块未交付等），一旦被 Nginx 截获就会变成英文 404 HTML，前端只能显示「接口未返回有效 JSON」。站点配置需为两个 API 前缀单独指定固定的 Laravel 入口并关闭拦截：
 
 ```nginx
 location ^~ /v1/ {
@@ -68,9 +68,25 @@ location ^~ /v1/ {
     fastcgi_param SCRIPT_FILENAME $document_root/index.php;
     fastcgi_param SCRIPT_NAME     /index.php;
 }
+
+location ^~ /openapi/ {
+    fastcgi_intercept_errors off;
+    fastcgi_pass  unix:/tmp/php-cgi-84.sock;
+    include fastcgi.conf;
+    fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+    fastcgi_param SCRIPT_NAME     /index.php;
+}
 ```
 
-`fastcgi_pass` 的 socket 路径需与所用 PHP 版本的 `enable-php-XX.conf` 保持一致。修改后执行 `nginx -t && nginx -s reload`，并用带 Bearer 的请求核对 `/v1/client/tickets/999999` 返回 `application/json` 而非 `text/html`。
+`fastcgi_pass` 的 socket 路径需与所用 PHP 版本的 `enable-php-XX.conf` 保持一致。修改前备份该站点配置；执行 `nginx -t` 成功后再用 `nginx -s reload` 平滑加载。以下只读请求不需要登录：两个不存在的深路径均应返回 HTTP 404 和 `Content-Type: application/json`，不会命中旧主题的三段 HTML 路由；跨站 SPA 请求应返回 HTTP 403 JSON。仅输出响应头，避免调试环境的异常堆栈进入终端：
+
+```sh
+curl -sS -D - -o /dev/null -H 'Accept: application/json' 'http://127.0.0.1/v1/audit/no/such/deep/path'
+curl -sS -D - -o /dev/null -H 'Accept: application/json' 'http://127.0.0.1/openapi/audit/no/such/deep/path'
+curl -sS -D - -o /dev/null -H 'Origin: https://cross-origin.invalid' 'http://127.0.0.1/v1/client/login'
+```
+
+正常公共读取可用 `GET /v1/client/login` 和 `GET /openapi/login` 核对 HTTP 200 JSON。登录后还应使用有效 Bearer 核对不存在且无权访问的工单、主机等返回业务 JSON；不要把令牌写入文档或终端日志。
 
 使用非默认后台入口时，在 PHP-FPM 和 CLI 使用相同的 `ADMIN_PATH`，例如 `ADMIN_PATH=backoffice`。发布工具仍以 `public/admin/` 为产物目录。可在 `public/backoffice` 尚未被占用时执行 `ln -s admin public/backoffice`，也可在 Web 服务器将该 URI 映射到同一目录，并将不存在的文件交由 Laravel 处理。浏览器从 `/backoffice/` 进入，尾部斜杠用于解析相对的 `config.js`、语言包、插件主题、TinyMCE 和 API 请求。修改后更新现有路由与配置缓存。`config.js` 默认沿用当前同源路径，自定义注入继续使用同源地址。
 

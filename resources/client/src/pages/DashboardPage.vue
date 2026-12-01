@@ -661,8 +661,8 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
   color: var(--color-text-strong);
   padding: 0 20px;
   border-left: 1px solid var(--color-border);
-  /* Size the amount from the column, not the viewport: a long balance such as
-     ¥100,013.98元 must shrink instead of running into the next column. */
+  /* Keep ordinary amounts at the legacy size and wrap long values inside
+     their own column rather than reducing financial text below 16px. */
   container-type: inline-size;
 }
 /* The balance is the longest value; give it extra room instead of shrinking
@@ -671,7 +671,10 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
   flex-grow: 1.6;
 }
 .dashboard-fund.is-amount > strong {
-  font-size: min(28px, 13cqw);
+  font-size: clamp(16px, 13cqw, 28px);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .dashboard-fund > span {
   display: block;
@@ -700,6 +703,9 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
   display: grid;
   gap: var(--section-gap);
   min-width: 0;
+}
+.dashboard-side {
+  container: dashboard-side / inline-size;
 }
 .dashboard-security {
   display: grid;
@@ -894,7 +900,18 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
   grid-column: auto;
 }
 .dashboard-activity-amount strong {
-  font-size: min(26px, 15cqw);
+  font-size: clamp(16px, 15cqw, 26px);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container dashboard-side (max-width: 340px) {
+  .dashboard-activity {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard-activity-amount {
+    grid-column: 1 / -1;
+  }
 }
 .dashboard-finance {
   display: grid;
@@ -1003,7 +1020,7 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
     font-size: 24px;
   }
   .dashboard-fund.is-amount > strong {
-    font-size: min(24px, 13cqw);
+    font-size: clamp(16px, 13cqw, 24px);
   }
   .dashboard-security {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1038,7 +1055,8 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
     font-size: 18px;
   }
   .dashboard-fund.is-amount > strong {
-    font-size: min(18px, 12cqw);
+    font-size: clamp(16px, 12cqw, 18px);
+    text-align: right;
   }
   .dashboard-mobile-created {
     display: flex;

@@ -78,14 +78,38 @@ function copyRelease(source) {
       throw new Error(`Hash mismatch: ${path}`);
 }
 
-const command = process.argv[2];
-if (command === "publish") {
-  const source = join(project, "dist");
-  const fingerprints = validate(source);
-  const revision = execFileSync("git", ["rev-parse", "HEAD"], {
+function sourceRevision() {
+  const changes = execFileSync(
+    "git",
+    [
+      "-c",
+      "core.filemode=false",
+      "status",
+      "--porcelain=v1",
+      "--untracked-files=all",
+      "--",
+      relative(repo, project),
+    ],
+    { cwd: repo, encoding: "utf8" },
+  ).trim();
+  if (changes)
+    throw new Error(
+      "Client source has uncommitted changes. Commit resources/client before publishing so release.json identifies the published source revision.\n" +
+        changes,
+    );
+
+  return execFileSync("git", ["rev-parse", "HEAD"], {
     cwd: repo,
     encoding: "utf8",
   }).trim();
+}
+
+const command = process.argv[2];
+if (command === "publish") {
+  // Check source provenance before writing release metadata, backups or public assets.
+  const revision = sourceRevision();
+  const source = join(project, "dist");
+  const fingerprints = validate(source);
   writeFileSync(
     join(source, "release.json"),
     JSON.stringify(
