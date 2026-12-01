@@ -7,9 +7,9 @@
 {/if}
 <link rel="stylesheet" href="../themes/clientarea/QRuser/assets_custom/login/css/user.css">
 {if $CustomDepot.tfs != '1'}
-<script src="../themes/clientarea/QRuser/assets/js/public.js" type="text/javascript"></script>
+<script src="../themes/clientarea/QRuser/assets/js/public.js?compat=4bc8738d6859" type="text/javascript"></script>
 {else/}
-<script src="../themes/clientarea/QRuser/assets/js/publictfs.js" type="text/javascript"></script>
+<script src="../themes/clientarea/QRuser/assets/js/publictfs.js?compat=4bc8738d6859" type="text/javascript"></script>
 <script src="../themes/clientarea/QRuser/assets/js/crypto-js.min.js" type="text/javascript"></script>
 {/if}
 <script type="text/javascript">

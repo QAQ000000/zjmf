@@ -248,85 +248,86 @@ class DcimCloud
 	}
 	public function moduleClientAreaDetail($id, $key, $api_url = "", $v10 = false)
 	{
-		$result = $this->moduleClientAreaData($id, $key);
-		if ($v10) {
-			return $result;
-		}
-		if (($result["status"] ?? null) !== 200 || !file_exists($this->dir . "/" . $key . ".html")) {
-			return "";
-		}
-		$view = new \think\View();
-		$view->init("Think");
-		foreach ($result["data"] as $name => $value) {
-			$view->assign($name, $value);
-		}
-		$view->assign("MODULE_CUSTOM_API", !empty($api_url) ? $api_url : request()->domain() . request()->rootUrl() . "/provision/custom/" . $id);
-		return $view->fetch($this->dir . "/" . $key . ".html");
-	}
-
-	/** Structured form of the same five legacy module views; provider credentials stay internal. */
-	public function moduleClientAreaData($id, $key, ?\Closure $canSend = null, int $snapshotLimit = 100): array
-	{
-		if (!in_array($key, ["snapshot", "setting", "security_groups", "nat_acl", "nat_web"], true)) {
-			return ["status" => 400, "msg" => "不支持的云服务面板"];
-		}
 		$product = $this->findCloudHost($id);
-		if (!$product || empty($product["dcimid"])) {
-			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		if (empty($product)) {
+			return "";
 		}
 		$this->setUrl($product["serverid"]);
 		if ($this->error) {
-			return ["status" => 400, "msg" => "云服务接口不可用"];
+			return "";
 		}
-		$read = function (string $path, array $query = []) use ($canSend): array {
-			if ($canSend !== null && !$canSend()) {
-				throw new \RuntimeException("服务已不可用");
+		if (empty($product["dcimid"])) {
+			return "";
+		}
+		$cloud = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
+		if ($key == "snapshot") {
+			$mod = new \app\common\model\HostModel();
+			$params = $mod->getProvisionConfigOption($id);
+			$support_snap = \intval($params["configoptions"]["snap_num"]) >= 0;
+			$support_backup = \intval($params["configoptions"]["backup_num"]) >= 0;
+			$detail = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
+			$host_type = $detail["data"]["type"] ?: "host";
+			if ($host_type == "hyperv") {
+				$support_snap = false;
 			}
-			$result = $this->curl($path, $query, 30, "GET");
-			if (!is_array($result) || !HostDriverDispatcher::succeeded($result) || !is_array($result["data"] ?? null)) {
-				throw new \RuntimeException("获取云服务信息失败");
+			$res = $this->curl("/clouds/" . $product["dcimid"] . "/snapshots", ["per_page" => 100], 30, "GET");
+			$res = ["template" => "snapshot.html", "vars" => ["list" => $res["data"]["data"], "disk" => $cloud["data"]["disk"], "support_snap" => $support_snap, "support_backup" => $support_backup, "host_type" => $host_type]];
+			if ($v10) {
+				return ["status" => 200, "msg" => "请求成功", "data" => ["list" => $res["vars"]["list"], "disk" => $cloud["data"]["disk"], "support_snap" => $support_snap, "support_backup" => $support_backup, "host_type" => $host_type, "backup_num" => isset($params["configoptions"]["backup_num"]) ? \intval($params["configoptions"]["backup_num"]) : -1, "snap_num" => isset($params["configoptions"]["snap_num"]) ? \intval($params["configoptions"]["snap_num"]) : -1]];
 			}
-			return $result["data"];
-		};
-		try {
-			$cloud = $read("/clouds/" . $product["dcimid"]);
-			$hostType = is_string($cloud["type"] ?? null) && $cloud["type"] !== "" ? $cloud["type"] : "host";
-			if ($key === "snapshot") {
-				$params = app(\App\Models\Host::class)->getProvisionConfigOption($id)["configoptions"];
-				$snap = isset($params["snap_num"]) ? (int) $params["snap_num"] : -1;
-				$backup = isset($params["backup_num"]) ? (int) $params["backup_num"] : -1;
-				$records = $read("/clouds/" . $product["dcimid"] . "/snapshots", ["per_page" => $snapshotLimit]);
-				$vars = ["list" => $records["data"] ?? [], "disk" => $cloud["disk"] ?? [], "support_snap" => (int) ($params["snap_num"] ?? 0) >= 0 && $hostType !== "hyperv",
-					"support_backup" => (int) ($params["backup_num"] ?? 0) >= 0, "host_type" => $hostType, "backup_num" => $backup, "snap_num" => $snap];
-			} elseif ($key === "setting") {
-				$isos = $read("/node_isos", ["id" => $cloud["node_id"] ?? 0, "type" => "node"]);
-				$list = [];
-				foreach ($isos as $group) {
-					foreach (is_array($group["info"] ?? null) ? $group["info"] : [] as $iso) {
-						if (is_array($iso)) {
-							$list[] = ["id" => $iso["id"] ?? "", "name" => $iso["name"] ?? ""];
-						}
-					}
+		} elseif ($key == "setting") {
+			$res = $this->curl("/node_isos", ["id" => $cloud["data"]["node_id"], "type" => "node"], 30, "GET");
+			$iso2 = [];
+			foreach ($res["data"] as $k => $v) {
+				foreach ($v["info"] as $kk => $vv) {
+					$iso2[] = ["id" => $vv["id"], "name" => $vv["name"]];
 				}
-				$vars = ["iso" => $cloud["iso"] ?? "", "bootorder" => $cloud["bootorder"] ?? "", "iso2" => $list ?: [["id" => "", "name" => "无"]], "host_type" => $hostType];
-			} elseif ($key === "security_groups") {
-				$list = empty($cloud["user_id"]) ? [] : ($read("/security_groups", ["list_type" => "all", "user" => $cloud["user_id"], "type" => $hostType])["data"] ?? []);
-				$protocols = $read("/security_group_rule_protocols");
-				if ($protocols === []) {
-					$protocols = [["name" => "全部", "port" => "1-65535", "value" => "all"], ["name" => "全部TCP", "port" => "1-65535", "value" => "all_tcp"], ["name" => "全部UDP", "port" => "1-65535", "value" => "all_udp"], ["name" => "自定义TCP", "port" => "", "value" => "tcp"], ["name" => "自定义UDP", "port" => "", "value" => "udp"], ["name" => "ICMP", "port" => "1-65535", "value" => "icmp"], ["name" => "SSH (22)", "port" => "22", "value" => "ssh"], ["name" => "telnet (23)", "port" => "23", "value" => "telnet"], ["name" => "HTTP (80)", "port" => "80", "value" => "http"], ["name" => "HTTPS (443)", "port" => "443", "value" => "https"], ["name" => "MS SQL(1433)", "port" => "1433", "value" => "mssql"], ["name" => "Oracle (1521)", "port" => "1521", "value" => "oracle"], ["name" => "MySQL (3306)", "port" => "3306", "value" => "mysql"], ["name" => "RDP (3389)", "port" => "3389", "value" => "rdp"], ["name" => "PostgreSQL (5432)", "port" => "5432", "value" => "postgresql"], ["name" => "Redis (6379)", "port" => "6379", "value" => "redis"]];
-				}
-				$vars = ["list" => $list, "used" => $cloud["security"] ?? "", "protocols" => $protocols, "host_type" => $hostType];
+			}
+			if (count($iso2) == 0) {
+				$iso2[] = ["id" => "", "name" => "无"];
+			}
+			$detail = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
+			$host_type = $detail["data"]["type"] ?: "host";
+			$res = ["template" => "setting.html", "vars" => ["iso" => $cloud["data"]["iso"], "bootorder" => $cloud["data"]["bootorder"], "iso2" => $iso2, "host_type" => $host_type]];
+		} elseif ($key == "security_groups") {
+			$detail = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
+			if (!empty($detail["data"]["user_id"])) {
+				$data = $this->curl("/security_groups", ["list_type" => "all", "user" => $detail["data"]["user_id"], "type" => $detail["data"]["type"]], 30, "GET");
+				$list = $data["data"]["data"] ?: [];
+				$host_type = $detail["data"]["type"] ?: "host";
 			} else {
-				$records = $read("/clouds/" . $product["dcimid"] . "/" . $key, ["list_type" => "all"]);
-				$vars = ["list" => $records["data"] ?? [], "nat_host_ip" => $records["nat_host_ip"] ?? ""];
+				$list = [];
+				$host_type = "host";
 			}
-			if ($canSend !== null && !$canSend()) {
-				return ["status" => 400, "msg" => "服务已不可用"];
+			$protocols = $this->curl("/security_group_rule_protocols", [], 15, "GET");
+			$protocols = $protocols["data"];
+			if (empty($protocols)) {
+				$protocols = [["name" => "全部", "port" => "1-65535", "value" => "all"], ["name" => "全部TCP", "port" => "1-65535", "value" => "all_tcp"], ["name" => "全部UDP", "port" => "1-65535", "value" => "all_udp"], ["name" => "自定义TCP", "port" => "", "value" => "tcp"], ["name" => "自定义UDP", "port" => "", "value" => "udp"], ["name" => "ICMP", "port" => "1-65535", "value" => "icmp"], ["name" => "SSH (22)", "port" => "22", "value" => "ssh"], ["name" => "telnet (23)", "port" => "23", "value" => "telnet"], ["name" => "HTTP (80)", "port" => "80", "value" => "http"], ["name" => "HTTPS (443)", "port" => "443", "value" => "https"], ["name" => "MS SQL(1433)", "port" => "1433", "value" => "mssql"], ["name" => "Oracle (1521)", "port" => "1521", "value" => "oracle"], ["name" => "MySQL (3306)", "port" => "3306", "value" => "mysql"], ["name" => "RDP (3389)", "port" => "3389", "value" => "rdp"], ["name" => "PostgreSQL (5432)", "port" => "5432", "value" => "postgresql"], ["name" => "Redis (6379)", "port" => "6379", "value" => "redis"]];
 			}
-			return ["status" => 200, "msg" => "请求成功", "data" => $vars];
-		} catch (\RuntimeException $error) {
-			return ["status" => 400, "msg" => $error->getMessage()];
+			$res = ["template" => "security_groups.html", "vars" => ["list" => $list, "used" => $detail["data"]["security"], "protocols" => $protocols, "host_type" => $host_type]];
+		} elseif ($key == "nat_acl") {
+			$data = $this->curl("/clouds/" . $product["dcimid"] . "/nat_acl", ["list_type" => "all"], 30, "GET");
+			$res = ["template" => "nat_acl.html", "vars" => ["list" => $data["data"]["data"] ?: [], "nat_host_ip" => $data["data"]["nat_host_ip"]]];
+		} elseif ($key == "nat_web") {
+			$data = $this->curl("/clouds/" . $product["dcimid"] . "/nat_web", ["list_type" => "all"], 30, "GET");
+			$res = ["template" => "nat_web.html", "vars" => ["list" => $data["data"]["data"] ?: [], "nat_host_ip" => $data["data"]["nat_host_ip"]]];
 		}
+		if (file_exists($this->dir . "/" . $res["template"])) {
+			$view = new \think\View();
+			$view->init("Think");
+			foreach ($res["vars"] as $k => $v) {
+				$view->assign($k, $v);
+			}
+			if (!empty($api_url)) {
+				$view->assign("MODULE_CUSTOM_API", $api_url);
+			} else {
+				$view->assign("MODULE_CUSTOM_API", request()->domain() . request()->rootUrl() . "/provision/custom/" . $id);
+			}
+			$html = $view->fetch($this->dir . "/" . $res["template"]);
+		} else {
+			$html = "";
+		}
+		return $html;
 	}
 	public function getNatInfo($id)
 	{

@@ -27,14 +27,6 @@ class Download
 		return $this->withFileCounts($categories, collect($categories)->groupBy("parentid")->toArray(), true);
 	}
 
-	public function getClientCategorySummaries(): array
-	{
-		// The portable legacy schema has no downloadcats.sort column; the SPA uses stable IDs.
-		$categories = Downloadcat::query()->where("hidden", 0)->orderBy("id")
-			->get(["id", "parentid", "name", "description"])->toArray();
-		return $categories === [] ? [] : $this->withFileCounts($categories, collect($categories)->groupBy("parentid")->toArray(), true);
-	}
-
 	private function withFileCounts(array $categories, array $categoriesByParent, bool $visibleOnly): array
 	{
 		$directCounts = DownloadFile::query()->when($visibleOnly, fn ($query) => $query->where("hidden", 0))

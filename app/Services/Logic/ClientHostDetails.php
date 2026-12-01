@@ -100,7 +100,7 @@ final class ClientHostDetails
         $uid = (int) $request->attributes->get('uid');
         if ($view === self::MODULE) {
             $query = ThinkDbBridge::name('host')->alias('h')
-                ->field('h.id,h.productid,h.serverid,h.dcimid,h.domainstatus,h.dedicatedip,h.bwlimit')
+                ->field('h.id,h.productid,h.serverid,h.dcimid,h.domainstatus,h.dedicatedip')
                 ->leftJoin('products p', 'p.id=h.productid')->where('h.id', $hostId)->where('h.uid', $uid);
 
             return HostUpstreamBinding::project($query, 'h', 'p', ['type', 'api_type', 'config_option1', 'zjmf_api_id', 'upper_reaches_id'])->find();

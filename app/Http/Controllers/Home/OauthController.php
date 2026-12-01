@@ -68,8 +68,6 @@ class OauthController extends CommonController
 	 */
 	public function url(\think\Request $request)
 	{
-		// Starting a legacy flow explicitly leaves the separate SPA OAuth handshake.
-		unset($_SESSION["client_spa_oauth"]);
 		if (empty($request->dirName)) {
 		}
 		$pluginDb = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules, "name" => $request->dirName])->field("config")->find();
@@ -105,11 +103,6 @@ class OauthController extends CommonController
 	 */
 	public function callback(\think\Request $request)
 	{
-		// The unified client owns only handshakes it started; all other plugin flows stay unchanged.
-		$spaFlow = app(\App\Services\Client\OAuthFlow::class);
-		if ($spaFlow->ownsCallback((string) $request->dirName, request()->query("state"))) {
-			return app(\App\Http\Controllers\Client\OAuthController::class)->callback(request(), (string) $request->dirName);
-		}
 		$headerLoginUrl = $_SESSION["oauth"]["headerLoginUrl"];
 		$headerClientsUrl = $_SESSION["oauth"]["headerClientsUrl"];
 		unset($_SESSION["oauth"]["headerLoginUrl"]);

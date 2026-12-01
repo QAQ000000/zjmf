@@ -30,7 +30,7 @@
     $(function() {$("a").each(function() {$(this).text() === " Powered by ©樱花云" && $(this).remove();});});
     $(function() {$("a").each(function() {$(this).text() === " Powered by ©sakuraidc.cc" && $(this).remove();});});
     var tthetop = document.getElementById('tthetop');
-    tthetop.addEventListener('click', function () {
+    if (tthetop) tthetop.addEventListener('click', function () {
       var timer = setInterval(function () {
         var left = window.pageYOffset;
         var step = Math.ceil((left - 0) / 10);

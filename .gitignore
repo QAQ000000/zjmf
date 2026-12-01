@@ -40,7 +40,4 @@ yarn-error.log
 /resources/admin/.work/
 /resources/admin/dist/
 
-/resources/client/node_modules/
-/resources/client/dist/
-/resources/client/.vite/
 /output/playwright/

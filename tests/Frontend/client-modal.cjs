@@ -5,22 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-// The retired default theme is absent on current installations. Exercise the actual
-// delivered Vue components, preserving duplicate-submit, verification and failure
-// contracts instead of restoring an uninstalled theme solely for this harness.
-const installedRoot = path.resolve(__dirname, '../..');
-if (!fs.existsSync(path.join(installedRoot, 'public/themes/clientarea/default/assets/js/modal.js'))) {
-    const {spawnSync} = require('node:child_process');
-    const result = spawnSync(process.execPath, [
-        path.join(installedRoot, 'resources/client/node_modules/vitest/vitest.mjs'),
-        'run', 'tests/commerce-ui.test.ts', 'tests/finance-services.test.ts', 'tests/account-support.test.ts',
-    ], {cwd: path.join(installedRoot, 'resources/client'), stdio: 'inherit'});
-    if (result.error) console.error(result.error.message);
-    process.exit(result.status ?? 1);
-}
-
 const root = path.resolve(__dirname, '../..');
-const script = path.join(root, 'public/themes/clientarea/default/assets/js/modal.js');
+const script = path.join(root, 'public/themes/clientarea/QRuser/assets/js/modal.js');
 const source = fs.readFileSync(script, 'utf8');
 const tests = [], test = (name, run) => tests.push({name, run});
 
@@ -208,7 +194,7 @@ test('explicit request data is preserved when the modal has no serialized form',
 });
 
 test('the template cache key matches the actual modal script content', () => {
-    const template = fs.readFileSync(path.join(root, 'public/themes/clientarea/default/includes/modal.tpl'), 'utf8');
+    const template = fs.readFileSync(path.join(root, 'public/themes/clientarea/QRuser/includes/modal.tpl'), 'utf8');
     const hash = crypto.createHash('sha256').update(source).digest('hex').slice(0, 12);
     assert.ok(template.includes(`modal.js?v={$Ver}&amp;compat=${hash}`));
 });

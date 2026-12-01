@@ -13,9 +13,9 @@
 @endif
 <link rel="stylesheet" href="@themeAsset('assets_custom/login/css/user.css', '../')">
 @if(($CustomDepot['tfs'] ?? null) != '1')
-<script src="@themeAsset('assets/js/public.js', '../')" type="text/javascript"></script>
+<script src="@themeAsset('assets/js/public.js', '../')?compat=4bc8738d6859" type="text/javascript"></script>
 @else
-<script src="@themeAsset('assets/js/publictfs.js', '../')" type="text/javascript"></script>
+<script src="@themeAsset('assets/js/publictfs.js', '../')?compat=4bc8738d6859" type="text/javascript"></script>
 <script src="@themeAsset('assets/js/crypto-js.min.js', '../')" type="text/javascript"></script>
 @endif
 <script type="text/javascript">

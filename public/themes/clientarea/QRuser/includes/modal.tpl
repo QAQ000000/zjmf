@@ -95,6 +95,6 @@ var Userinfo_allow_second_verify = '{$Userinfo.allow_second_verify}'
 ,Login_allow_second_verify = '{$Login.allow_second_verify}'
 ,Login_second_verify_action_home = {:json_encode($Login.second_verify_action_home)};
 </script>
-<script src="/themes/clientarea/QRuser/assets/js/modal.js"></script>
+<script src="/themes/clientarea/QRuser/assets/js/modal.js?v={$Ver}&amp;compat=e883ff22b6d4"></script>
 
 

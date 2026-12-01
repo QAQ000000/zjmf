@@ -4,27 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-// The retired default theme is absent on current installations. Exercise the actual
-// delivered Vue components, preserving duplicate-submit, verification and failure
-// contracts instead of restoring an uninstalled theme solely for this harness.
-const installedRoot = path.resolve(__dirname, '../..');
-if (!fs.existsSync(path.join(installedRoot, 'public/themes/clientarea/default/assets/js/public.js'))) {
-    const {spawnSync} = require('node:child_process');
-    const result = spawnSync(process.execPath, [
-        path.join(installedRoot, 'resources/client/node_modules/vitest/vitest.mjs'),
-        'run', 'tests/auth.test.ts', 'tests/auth-store.test.ts', 'tests/oauth-resource.test.ts',
-    ], {cwd: path.join(installedRoot, 'resources/client'), stdio: 'inherit'});
-    if (result.error) console.error(result.error.message);
-    process.exit(result.status ?? 1);
-}
-
 const script = process.env.LOGIN_SECOND_TEST_SCRIPT || path.resolve(__dirname,
-    '../../public/themes/clientarea/default/assets/js/public.js');
+    '../../public/themes/clientarea/QRuser/assets/js/public.js');
 const source = fs.readFileSync(script, 'utf8');
 const template = fs.readFileSync(path.resolve(__dirname,
-    '../../public/themes/clientarea/default/login.tpl'), 'utf8');
+    '../../public/themes/clientarea/QRuser/login.tpl'), 'utf8');
 const cryptoSource = fs.readFileSync(path.resolve(__dirname,
-    '../../public/themes/clientarea/default/assets/js/crypto-js.min.js'), 'utf8');
+    '../../public/themes/clientarea/QRuser/assets/js/crypto-js.min.js'), 'utf8');
 const submitHandlers = Object.fromEntries([...template.matchAll(
     /<form\b[^>]*action="\/login\?action=(email|phone)"[^>]*onsubmit="([^"]*)"[^>]*>/g
 )].map(([, type, handler]) => [type, handler]));

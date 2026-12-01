@@ -849,7 +849,7 @@ class HostController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "product", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "The current product cannot be upgraded or downgraded"]);
 			}
-			$currency = intval($param["currencyid"] ?? 0);
+			$currency = intval($param["currencyid"]);
 			$uid = request()->uid;
 			$currency_id = priorityCurrency($uid, $currency);
 			$oldhost = \App\Support\ThinkDbBridge::name("product_groups")->alias("pg")->field("p.name as host,h.domain,p.description,p.id as pid,h.uid,h.flag")->leftJoin("products p", "p.gid = pg.id")->leftJoin("host h", "h.productid = p.id")->where("h.id", $hid)->find();
@@ -865,7 +865,7 @@ class HostController extends \cmf\controller\HomeBaseController
 			foreach ($host as $k => $product) {
 				if ($product["pid"] != $oldhost["pid"] && in_array($product["pid"], $pids)) {
 					$product_model = new \app\common\model\ProductModel();
-					$cycle = $product_model->getProductCycle($product["pid"], $currency_id, "", "", "", $uid, "", "", $oldhost["flag"], 1);
+					$cycle = $product_model->getProductCycle($product["pid"], $currency_id, "", "", "", $uid, "", "", $host["flag"], 1);
 					foreach ($cycle as &$v) {
 						unset($v["billingcycle_zh"]);
 						unset($v["amount"]);
@@ -1038,16 +1038,6 @@ class HostController extends \cmf\controller\HomeBaseController
 	 */
 	public function module()
 	{
-		return $this->readModule();
-	}
-
-	public function modulePresentation()
-	{
-		return $this->readModule(true);
-	}
-
-	private function readModule(bool $presentation = false)
-	{
 		$hostId = $this->operationHostId();
 		$uid = (int) $this->request->uid;
 		$details = new ClientHostDetails();
@@ -1057,19 +1047,13 @@ class HostController extends \cmf\controller\HomeBaseController
 			return json($notFound);
 		}
 		if ($host["type"] === "ssl") {
-			if ($presentation) {
-				return json(["status" => 200, "data" => app(\App\Services\Client\HostPresentation::class)->panel($host, [], null)]);
-			}
 			return json(["status" => 400, "data" => "The host has no server module interface"]);
-		}
-		if ($presentation && $host["domainstatus"] !== "Active") {
-			return json(["status" => 200, "data" => app(\App\Services\Client\HostPresentation::class)->panel($host, [], null)]);
 		}
 
 		$modules = new ClientHostModuleDetails();
 		$sections = HostHeaderUpstream::moduleSections([]);
 		$isDedicated = $host["type"] === "dcim" && $host["config_option1"] !== "bms";
-		$natRequested = !$presentation && (bool) $this->request->nat;
+		$natRequested = (bool) $this->request->nat;
 		$natResponse = false;
 		$dedicatedAuth = null;
 		switch ($host["api_type"]) {
@@ -1081,25 +1065,11 @@ class HostController extends \cmf\controller\HomeBaseController
 				if (!ClientHostDetails::stillOwned($hostId, $uid)) {
 					return json($notFound);
 				}
-				if ($presentation && $upstream === []) {
-					return json(["status" => 400, "msg" => "获取控制面板信息失败，请稍后重试"]);
-				}
 				$sections = HostHeaderUpstream::moduleSections($upstream);
-				if ($presentation) {
-					$sections["show_traffic_usage"] = (bool) ($upstream["host_data"]["show_traffic_usage"] ?? false);
-					$sections["addons"] = false;
-					foreach (HostHeaderUpstream::arraySection($upstream["dcim"]["flowpacket"] ?? null) as $packet) {
-						if (is_array($packet) && (int) ($packet["leave"] ?? 0) === 1 && is_numeric($packet["capacity"] ?? null)
-							&& $packet["capacity"] > 0 && is_numeric($packet["price"] ?? null) && $packet["price"] > 0) {
-							$sections["addons"] = true;
-							break;
-						}
-					}
-				}
 				if ($natResponse) {
 					$sections["host_data"]["serverid"] = $host["zjmf_api_id"];
 				}
-				if (!$presentation && empty($host["dedicatedip"])) {
+				if (empty($host["dedicatedip"])) {
 					$connection = HostHeaderUpstream::backfill($hostId, $uid, (int) $host["dcimid"], $upstream["host_data"] ?? []);
 					if ($natResponse && $connection) {
 						$sections["host_data"] = array_replace($sections["host_data"], $connection);
@@ -1127,10 +1097,6 @@ class HostController extends \cmf\controller\HomeBaseController
 			case "normal":
 				$natResponse = $natRequested && $host["type"] === "dcimcloud" && $host["domainstatus"] === "Active";
 				$sections = array_replace($sections, $modules->activeLocal($hostId, $host, $natResponse));
-				if ($presentation && (float) $host["bwlimit"] > 0) {
-					$sections["show_traffic_usage"] = $host["type"] === "dcimcloud"
-						|| ($host["type"] === "dcim" ? $host["config_option1"] !== "bms" : $modules->showsUsage($hostId));
-				}
 				if ($natResponse) {
 					$names = array_column($details->customFields((int) $host["productid"], $hostId), "fieldname");
 					$sections["reinstall_random_port"] = (bool) array_intersect($names, ["port", "端口"]);
@@ -1151,9 +1117,6 @@ class HostController extends \cmf\controller\HomeBaseController
 		}
 		if ($natResponse) {
 			return json(["status" => 200, "data" => $sections]);
-		}
-		if ($presentation) {
-			return json(["status" => 200, "data" => app(\App\Services\Client\HostPresentation::class)->panel($host, $sections, $dedicatedAuth)]);
 		}
 		return json(["status" => 200, "data" => $this->moduleCapabilities($sections, $dedicatedAuth)]);
 	}

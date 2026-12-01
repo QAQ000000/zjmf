@@ -103,29 +103,3 @@ require_once __DIR__ . '/legacy_admin_common.php';
 if (file_exists(__DIR__ . '/legacy_home_common.php')) {
     require_once __DIR__ . '/legacy_home_common.php';
 }
-
-if (!function_exists('db_alias')) {
-    /**
-     * Qualify a raw SQL column reference with the real table prefix.
-     *
-     * Laravel only prefixes table names it builds itself; a hand-written
-     * `orderByRaw('t.status')` or `selectRaw('a.id')` keeps the bare alias and
-     * fails with "Unknown column" once the connection uses a prefix (shd_).
-     * Build those fragments through this helper instead of hard-coding aliases:
-     * `db_alias('t.status')` returns `shd_t.status`.
-     */
-    function db_alias(string $column, ?string $connection = null): string
-    {
-        $column = trim($column);
-        $prefix = (string) \Illuminate\Support\Facades\DB::connection($connection)->getTablePrefix();
-        if ($prefix === '') {
-            return $column;
-        }
-        $alias = strtok($column, '.');
-        if ($alias !== false && str_starts_with($alias, $prefix)) {
-            return $column;
-        }
-
-        return $prefix.$column;
-    }
-}

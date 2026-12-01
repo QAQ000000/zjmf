@@ -96,7 +96,7 @@ var Userinfo_allow_second_verify = '{!! \think\View::scriptString((($Userinfo['a
 ,Userinfo_second_verify_action_home = {!! (\think\View::scriptJson(($Userinfo['second_verify_action_home'] ?? null)) ?? null) !!},Login_allow_second_verify = '{!! \think\View::scriptString((($Login['allow_second_verify'] ?? null) ?? null)) !!}'
 ,Login_second_verify_action_home = {!! (\think\View::scriptJson(($Login['second_verify_action_home'] ?? null)) ?? null) !!};
 </script>
-<script src="@themeAsset('assets/js/modal.js')"></script>
+<script src="@themeAsset('assets/js/modal.js')?v={{ \App\Services\Theme\BladeRenderer::text(($Ver ?? null)) }}&amp;compat=e883ff22b6d4"></script>
 
 
 <?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
