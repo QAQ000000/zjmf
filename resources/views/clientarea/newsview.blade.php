@@ -1,5 +1,5 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
+@extends($themeLayout ?? 'clientarea.layouts.fragment')
+@section('content')
 <style>
   .newscontent pre,
   .newscontent .newscontent {
@@ -27,10 +27,10 @@ white-space: normal;
   <div>
 <div class="text-center">
   <div class="mb-4">
-<span class="badge badge-light font-size-12"> <i class="bx bx-purchase-tag-alt align-middle text-muted mr-1"></i>{{ \App\Services\Theme\BladeRenderer::text((($ViewAnnouncement['cate_name'] ?? null) ?? null)) }} </span>
+<span class="badge badge-light font-size-12"> <i class="bx bx-purchase-tag-alt align-middle text-muted mr-1"></i>{{ (($ViewAnnouncement['cate_name'] ?? null) ?? null) }} </span>
   </div>
-  <h4>{{ \App\Services\Theme\BladeRenderer::text((($ViewAnnouncement['title'] ?? null) ?? null)) }}</h4>
-  <p class="text-muted mb-4"><i class="mdi mdi-calendar mr-1"></i> {{ \App\Services\Theme\BladeRenderer::text(date('Y-m-d H:i', is_numeric((($ViewAnnouncement['push_time'] ?? null) ?? null)) ? (int)(($ViewAnnouncement['push_time'] ?? null) ?? null) : (int)strtotime((string)(($ViewAnnouncement['push_time'] ?? null) ?? null)))) }}</p>
+  <h4>{{ (($ViewAnnouncement['title'] ?? null) ?? null) }}</h4>
+  <p class="text-muted mb-4"><i class="mdi mdi-calendar mr-1"></i> {{ date('Y-m-d H:i', is_numeric((($ViewAnnouncement['push_time'] ?? null) ?? null)) ? (int)(($ViewAnnouncement['push_time'] ?? null) ?? null) : (int)strtotime((string)(($ViewAnnouncement['push_time'] ?? null) ?? null))) }}</p>
 </div>
 <hr />
 <div class="mt-4">
@@ -44,22 +44,22 @@ white-space: normal;
 
 @if(($ViewAnnouncement['label'] ?? null))
 <div class="mt-4">
-  <h5 class="mb-3">{{ \App\Services\Theme\BladeRenderer::text((($Lang['label'] ?? null) ?? null)) }}: 
+  <h5 class="mb-3">{{ (($Lang['label'] ?? null) ?? null) }}: 
 @foreach((($ViewAnnouncement['label'] ?? null) ?? []) as $label)
 <span class="badge bg-info" style="color:#fff;">
-{{ \App\Services\Theme\BladeRenderer::text(($label ?? null)) }}</span>
-@endforeach</h5>
+{{ ($label ?? null) }}</span>
+@endforeach()</h5>
   <div>
   </div>
 </div>
-@endif
+@endif()
 
-<div class="mt-4 d-flex @if(!($ViewAnnouncement['prev'] ?? null) && ($ViewAnnouncement['next'] ?? null))justify-content-end<?php ?>@else<?php ?>justify-content-between<?php ?>@endif">
+<div class="mt-4 d-flex @if(!($ViewAnnouncement['prev'] ?? null) && ($ViewAnnouncement['next'] ?? null))justify-content-end{{ '' }}@else()justify-content-between{{ '' }}@endif()">
   @if(($ViewAnnouncement['prev'] ?? null))
-  <a href="newsview?id={{ \App\Services\Theme\BladeRenderer::text((($ViewAnnouncement['prev']['id'] ?? null) ?? null)) }}" class="btn btn-primary"><i class="bx bx-left-arrow-alt font-size-16 align-middle mr-2"></i> {{ \App\Services\Theme\BladeRenderer::text((($ViewAnnouncement['prev']['title'] ?? null) ?? null)) }}</a>
-  @endif @if(($ViewAnnouncement['next'] ?? null))
-  <a href="newsview?id={{ \App\Services\Theme\BladeRenderer::text((($ViewAnnouncement['next']['id'] ?? null) ?? null)) }}" class="btn btn-primary"> {{ \App\Services\Theme\BladeRenderer::text((($ViewAnnouncement['next']['title'] ?? null) ?? null)) }}<i class="bx bx-right-arrow-alt font-size-16 align-middle mr-2"></i></a>
-  @endif
+  <a href="newsview?id={{ (($ViewAnnouncement['prev']['id'] ?? null) ?? null) }}" class="btn btn-primary"><i class="bx bx-left-arrow-alt font-size-16 align-middle mr-2"></i> {{ (($ViewAnnouncement['prev']['title'] ?? null) ?? null) }}</a>
+  @endif() @if(($ViewAnnouncement['next'] ?? null))
+  <a href="newsview?id={{ (($ViewAnnouncement['next']['id'] ?? null) ?? null) }}" class="btn btn-primary"> {{ (($ViewAnnouncement['next']['title'] ?? null) ?? null) }}<i class="bx bx-right-arrow-alt font-size-16 align-middle mr-2"></i></a>
+  @endif()
 </div>
   </div>
 </div>
@@ -108,4 +108,5 @@ viewdoc.close()
 iframe.height = viewdoc.body.scrollHeight + 20
   })
 </script>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+
+@endsection

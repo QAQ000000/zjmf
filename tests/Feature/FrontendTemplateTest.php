@@ -241,8 +241,8 @@ class FrontendTemplateTest extends TestCase
             $handler = 'onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"';
 
             $this->assertStringContainsString('data-host-id="{$list.id|attr}" data-note="{$list.notes|attr}"', $fallback, $file);
-            $this->assertStringContainsString('data-host-id="{!! \think\View::escapeAttribute(', $source, $file);
-            $this->assertStringContainsString('data-note="{!! \think\View::escapeAttribute(', $source, $file);
+            $this->assertStringContainsString('data-host-id="{!! \App\Services\Theme\ThemeOutput::attribute(', $source, $file);
+            $this->assertStringContainsString('data-note="{!! \App\Services\Theme\ThemeOutput::attribute(', $source, $file);
             foreach ([$source, $fallback] as $markup) {
                 $this->assertStringContainsString($handler, $markup, $file);
                 $this->assertSame(substr_count($markup, $handler), substr_count($markup, 'onclick="editNotesHandleClick('), $file);

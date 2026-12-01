@@ -1,5 +1,5 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
+@extends($themeLayout ?? 'clientarea.layouts.fragment')
+@section('content')
 <!DOCTYPE html>
 <html lang="en">
 
@@ -52,9 +52,10 @@ line-height: 24px;
 <div class="maintain-box">
 <img src="/static/images/maintain.png" alt="维护中...">
 <div class="maintain-text">
-<p class="maintain-text-title">{{ \App\Services\Theme\BladeRenderer::text(($msg ?? null)) }}</p>
+<p class="maintain-text-title">{{ ($msg ?? null) }}</p>
 </div>
 </div>
 </body>
 
-</html><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+</html>
+@endsection

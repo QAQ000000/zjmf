@@ -5,7 +5,7 @@
 $(document).ready(function(){
 $(".summernote").summernote({
 placeholder: '请输入您的问题',
-height: [height],
+height: {{ isset($height) ? (int) $height : '[height]' }},
 lang: 'zh-CN',
 tabsize: 4,
 minHeight: null,
