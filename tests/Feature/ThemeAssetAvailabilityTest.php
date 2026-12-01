@@ -37,10 +37,6 @@ final class ThemeAssetAvailabilityTest extends TestCase
     public function test_qruser_invoice_uses_a_shipped_logo_when_no_logo_is_configured(): void
     {
         $this->assertFileIsReadable(public_path('static/images/logo.png'));
-        $this->assertStringContainsString(
-            'src="{$Setting.system_url}/static/images/logo.png"',
-            file_get_contents(base_path('tests/Fixtures/legacy-themes/clientarea/QRuser/viewbilling.tpl')),
-        );
 
         $renderer = app(BladeRenderer::class);
         $data = ['Setting' => ['system_url' => 'https://billing.example.test', 'logo_url_bill' => '']];

@@ -3,8 +3,6 @@
 namespace App\Services\Logic;
 
 use Illuminate\Support\Facades\DB;
-// @deprecated Legacy contract template placeholder escaping.
-use think\View;
 
 class Contract
 {
@@ -114,7 +112,7 @@ class Contract
 		$replace = [$client["username"], $client["companyname"], $client["phonenumber"], $client["email"], $client["address1"], ...$hostValues];
 		if ($forHtml) {
 			$content = html_entity_decode((string) $content, ENT_QUOTES | ENT_HTML5, "UTF-8");
-			$replace = array_map(View::escapeText(...), $replace);
+			$replace = array_map(e(...), $replace);
 		}
 		return strtr((string) $content, array_combine($search, $replace));
 	}

@@ -422,6 +422,7 @@ export default function (module, exports, requireModule) {
 }
 .log_file {
   width: 400px;
+  max-width: 100%;
   position: absolute;
   left: 50%;
   top: 50%;

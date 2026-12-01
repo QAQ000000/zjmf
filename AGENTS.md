@@ -13,7 +13,7 @@ This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, o
   - `Controller.php`: Base controller compatibility (`assign`, `fetch`, `validate`, `redirect` via `HttpResponseException`). Note `App\Http\Controllers\Controller::error()` throws `HttpResponseException` to preserve ThinkPHP's abort-on-error semantics.
   - `Model.php` & `app/Support/ThinkQueryBuilder.php`: Emulates ThinkPHP 5.1 query builder (`alias`, `field`, `where` closures, `leftJoin` with `__TABLE__`, `orderField`, `orderRaw`, `page`/`limit` order-independent pagination, `update(['id' => ...])` PK auto-targeting, `cursor()` yielding arrays, `Model::get()`, `Model::save($data, $where)`).
   - `Validate.php`: Translates ThinkPHP rules (`require`, `number`, `integer`, `length:m,n`, `scene<Name>()`, `only()`, `remove()`, `{%LANG_KEY}`) to Laravel `Validator`.
-  - `View.php`: Compiles and caches ThinkPHP `.tpl` / `.html` themes under `public/themes/{clientarea,cart,web}/` into `storage/framework/views/tp_*.php`.
+  - **Views**: Laravel Blade renders site themes, admin SSR, noVNC, and plugin/module templates. See [the Blade migration summary](docs/theme/native-blade-final.md).
   - `Queue.php`, `queue/Job.php`, `App\Jobs\LegacyThinkJob`: Adapts legacy `fire(\think\queue\Job $job, $data)` jobs for Laravel's queue worker.
   - `console/{Command,Input,Output}.php`: Backs `artisan zjmf:cron` (`app\admin\command\Cron`) and `artisan zjmf:create`.
 - **Helpers & Config**:

@@ -106,11 +106,11 @@ class ViewBaseController extends CommonController
 		header("location:/index.html");
 		exit;
 	}
-	protected function viewOutData($view_tpl_file, $paramsData = [])
+	protected function viewOutData($viewFile, $paramsData = [])
 	{
 		$area = defined("VIEW_TEMPLATE_DIRECTORY") ? VIEW_TEMPLATE_DIRECTORY : "web";
 		return app(\App\Services\Theme\BladeTagData::class)->declarations(
-			$view_tpl_file, $area, ThemeSelection::current($area), $paramsData,
+			$viewFile, $area, ThemeSelection::current($area), $paramsData,
 		);
 	}
 	protected function ajaxPages($showdata = [], $listRow = 10, $curpage = 1, $total = 0)
@@ -126,9 +126,6 @@ class ViewBaseController extends CommonController
 	}
 	public function view($tplName, $data = [], $config = [])
 	{
-		$view_tpl_file = (defined("VIEW_TEMPLATE_DIRECTORY")
-			? ThemeSelection::bladePath(VIEW_TEMPLATE_DIRECTORY, ThemeSelection::templateTheme(VIEW_TEMPLATE_DIRECTORY, ThemeSelection::current(VIEW_TEMPLATE_DIRECTORY), $tplName) ?? "", $tplName) : null);
-		$tagDataArray = $this->viewOutData($view_tpl_file);
 		$setting["Setting"] = $this->ViewModel->setting();
 		$User = controller("User");
 		$data["Userinfo"] = request()->uid ? $User->index(new \think\Request(request())) : [];
@@ -234,8 +231,6 @@ class ViewBaseController extends CommonController
 			static fn () => \App\Support\ThinkDbBridge::name("friendly_links")->where("is_open", 1)->select()->toArray());
 		$data = array_merge($verify, $data);
 		$data = array_merge($setting, $data);
-		$_SESSION["view_tpl_data"] = $data;
-		$_SESSION["paramsData"] = [];
 		$tplName = !empty($tplName) ? $tplName : request()->action();
 		$template = match (true) {
 			$this instanceof ViewCartController => app(BladeRenderer::class)->tryRenderCart($tplName, $data, $config),
@@ -244,9 +239,7 @@ class ViewBaseController extends CommonController
 			default => null,
 		};
 		if ($template === null) {
-			$view = new \think\View();
-			$view->init("Think");
-			$template = $view->fetch($tplName, $data, $config);
+			return "";
 		}
 		if (!$this->zjmf_authorize() && strtolower((string) ($_SERVER["HTTP_X_REQUESTED_WITH"] ?? "")) != "xmlhttprequest") {
 			if ($language != "chinese") {

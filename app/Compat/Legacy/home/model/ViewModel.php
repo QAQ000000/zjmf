@@ -24,9 +24,7 @@ class ViewModel extends \think\Model
 		// 未定义时直接引用会抛 "Undefined constant"，这里统一按未定义处理。
 		$directory = defined("VIEW_TEMPLATE_DIRECTORY") ? VIEW_TEMPLATE_DIRECTORY : "";
 		$themes_templates = ThemeSelection::current($directory);
-		$view_path = public_path("themes/" . $directory . "/" . $themes_templates . "/");
-		$yaml = in_array($directory, ["clientarea", "cart", "web"], true)
-			? ThemeSelection::metadata($directory, $themes_templates) : view_tpl_yaml($view_path);
+		$yaml = ThemeSelection::metadata($directory, $themes_templates);
 		if (ThemeSelection::exists($directory, $yaml["config-parent-theme"] ?? null)) {
 			$themes_templates = $yaml["config-parent-theme"];
 		}

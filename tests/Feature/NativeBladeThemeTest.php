@@ -11,12 +11,19 @@ final class NativeBladeThemeTest extends TestCase
 {
     public function test_delivered_views_compile_without_generated_or_think_runtime_dependencies(): void
     {
+        $paths = [
+            resource_path('views/themes'), resource_path('views/admin'),
+            resource_path('views/home/dcim/novnc.blade.php'), public_path('plugins'),
+        ];
         $count = 0;
-        foreach (['themes'] as $directory) {
-            foreach (\Illuminate\Support\Facades\File::allFiles(resource_path('views/'.$directory)) as $file) {
-                $source = $file->getContents();
+        foreach ($paths as $path) {
+            foreach (is_file($path) ? [new \SplFileInfo($path)] : self::tree($path) as $file) {
+                if (!str_ends_with($file->getFilename(), '.blade.php')) {
+                    continue;
+                }
+                $source = file_get_contents($file->getPathname());
                 foreach (['GENERATED_PREFIX', 'includeAttributes', 'replaceIncludeAttributes', 'compiledLayout', 'ob_start', '\\think\\', '<?php', '$Think', "{{ '' }}"] as $obsolete) {
-                    $this->assertStringNotContainsString($obsolete, $source, $file->getRelativePathname());
+                    $this->assertStringNotContainsString($obsolete, $source, $file->getPathname());
                 }
                 $this->assertDoesNotMatchRegularExpression('/<!--(?:(?!-->).)*@php/s', $source);
                 $compiled = app('blade.compiler')->compileString($source);
@@ -25,6 +32,35 @@ final class NativeBladeThemeTest extends TestCase
             }
         }
         $this->assertGreaterThanOrEqual(135, $count);
+    }
+
+    public function test_legacy_engine_and_template_sources_have_been_removed(): void
+    {
+        $this->assertFalse(class_exists(\think\View::class));
+        $this->assertFalse(class_exists(\think\facade\View::class));
+        foreach (['app/Compat/Think/View.php', 'app/Compat/Think/facade/View.php',
+            'scripts/tpl-to-blade.php', 'tests/Fixtures/legacy-themes'] as $path) {
+            $this->assertFalse(file_exists(base_path($path)), $path);
+        }
+
+        $legacy = [];
+        foreach (['app', 'resources', 'public/themes', 'public/admin/themes', 'public/plugins'] as $directory) {
+            foreach (self::tree(base_path($directory)) as $file) {
+                if (strtolower($file->getExtension()) === 'tpl') {
+                    $legacy[] = $file->getPathname();
+                }
+            }
+        }
+        $this->assertSame([], $legacy);
+    }
+
+    private static function tree(string $path): iterable
+    {
+        $entries = new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS);
+        $filtered = new \RecursiveCallbackFilterIterator($entries, static fn ($file) =>
+            !$file->isDir() || !in_array($file->getFilename(), ['vendor', 'node_modules', '.git'], true));
+
+        return new \RecursiveIteratorIterator($filtered);
     }
 
     public function test_native_context_does_not_share_request_values_between_renders(): void

@@ -41,7 +41,6 @@ abstract class Plugin
 		defined("VIEW_TEMPLATE_ADMIN_PLUGINS") || define("VIEW_TEMPLATE_ADMIN_PLUGINS", true);
 		defined("VIEW_TEMPLATE_SETTING_NAME") || define("VIEW_TEMPLATE_SETTING_NAME", "admin_default_theme");
 		defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", "default");
-		defined("VIEW_TEMPLATE_SUFFIX") || define("VIEW_TEMPLATE_SUFFIX", "tpl");
 		$this->name = $this->getName();
 		$nameCStyle = \think\Loader::parseName($this->name);
 		$module = explode("\\", get_class($this))[0] ?: "addons";

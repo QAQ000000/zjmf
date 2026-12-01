@@ -25,7 +25,7 @@ class BaseController extends \think\Controller
 			}
 		}
 		$this->_initializeView();
-		$this->view = \think\facade\View::init(\think\facade\Config::get("template."));
+
 		$this->initialize();
 		if ($this->request->get("page") && $this->request->get("page") >= 1) {
 			$this->page = $this->request->get("page");

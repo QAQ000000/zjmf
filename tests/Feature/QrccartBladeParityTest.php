@@ -224,32 +224,17 @@ final class QrccartBladeParityTest extends TestCase
         $this->assertStringNotContainsString('Obsolete', app(BladeRenderer::class)->tryRenderCart('product', $data, ['autoinclude' => false]));
     }
 
-    public function test_custom_view_paths_and_unconverted_cart_partials_can_use_the_legacy_engine(): void
+    public function test_missing_native_cart_template_returns_null(): void
     {
         $this->selectTheme('qrccart');
-        $custom = $this->workspace.'/custom';
-        $public = $this->workspace.'/public';
-        File::ensureDirectoryExists($custom);
-        File::ensureDirectoryExists($public.'/'.self::SOURCE);
-        File::put($custom.'/product.tpl', '<p>Custom catalog</p>');
-        File::put($public.'/'.self::SOURCE.'/external.tpl', '<aside>Unconverted partial</aside>');
-        File::copy(base_path('tests/Fixtures/legacy-'.self::SOURCE.'/product.tpl'), $public.'/'.self::SOURCE.'/product.tpl');
-        $this->app->usePublicPath($public);
-        $this->bindRequest('product', []);
-        $renderer = $this->app->make(BladeRenderer::class);
-        $partial = ['autoinclude' => false];
-        $customView = $partial + ['view_path' => $custom];
-
-        $this->assertNull($renderer->tryRenderCart('product', [], $customView));
-        $this->assertSame('<p>Custom catalog</p>', \Tests\Support\LegacyTheme::render('product', [], $customView));
-        $this->assertNull($renderer->tryRenderCart('external', [], $partial));
-        $this->assertSame('<aside>Unconverted partial</aside>', \Tests\Support\LegacyTheme::render('external', [], $partial + ['view_path' => $public.'/'.self::SOURCE]));
+        $renderer = app(BladeRenderer::class);
+        $this->assertNull($renderer->tryRenderCart('external', [], ['autoinclude' => false]));
+        $this->assertNull($renderer->tryRenderCart('../external', [], ['autoinclude' => false]));
     }
 
     private function selectTheme(string $theme): void
     {
         define('VIEW_TEMPLATE_DIRECTORY', 'cart');
-        define('VIEW_TEMPLATE_SUFFIX', 'tpl');
         define('VIEW_TEMPLATE_WEBSITE', true);
         define('VIEW_TEMPLATE_DEFAULT', $theme);
     }
@@ -265,13 +250,11 @@ final class QrccartBladeParityTest extends TestCase
     private function compareTemplate(string $page, array $data, array $config): string
     {
         $renderer = $this->app->make(BladeRenderer::class);
-        $legacy = \Tests\Support\LegacyTheme::render($page, $data, $config);
         $blade = $renderer->tryRenderCart($page, $data, $config);
 
         $this->assertNotNull($blade, $page.' must use the Blade bridge');
-        $this->assertNotSame('', $legacy, $page.' must render in the legacy engine');
-        $this->assertSame(\Tests\Support\ThemeHtmlContract::normalize($legacy), \Tests\Support\ThemeHtmlContract::normalize($blade), $page.' HTML differs');
 
+        $this->assertBladeContract($page, $blade);
         return $blade;
     }
 
@@ -341,5 +324,16 @@ final class QrccartBladeParityTest extends TestCase
             'ErrorMsg' => '', 'sale_setting' => '', 'promocode' => '', 'order_frm_tpl' => 'qrccart', 'tpl_type' => 'custom',
             'addParam' => [], 'getUrlConfig' => ['config_options' => []],
         ];
+    }
+
+    private array $contractCalls = [];
+
+    private function assertBladeContract(string $page, string $html): void
+    {
+        $case = $this->name().'/'.$page;
+        $index = $this->contractCalls[$case] = ($this->contractCalls[$case] ?? 0) + 1;
+        $key = $case.'/'.$index;
+        $expected = \Tests\Support\ThemeHtmlContract::baseline(static::class, $key);
+        $this->assertSame($expected, \Tests\Support\ThemeHtmlContract::describe($html), $key);
     }
 }

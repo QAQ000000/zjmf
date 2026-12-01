@@ -8,7 +8,6 @@ defined("VIEW_TEMPLATE_DIRECTORY") || define("VIEW_TEMPLATE_DIRECTORY", "clienta
 defined("VIEW_TEMPLATE_HOME_PLUGINS") || define("VIEW_TEMPLATE_HOME_PLUGINS", true);
 defined("VIEW_TEMPLATE_WEBSITE") || define("VIEW_TEMPLATE_WEBSITE", true);
 defined("VIEW_TEMPLATE_RETURN_ARRAY") || define("VIEW_TEMPLATE_RETURN_ARRAY", true);
-defined("VIEW_TEMPLATE_SUFFIX") || define("VIEW_TEMPLATE_SUFFIX", "tpl");
 defined("VIEW_TEMPLATE_SETTING_NAME") || define("VIEW_TEMPLATE_SETTING_NAME", "clientarea_default_themes");
 class PluginHomeBaseController extends \App\Http\Controllers\Admin\PluginBaseController
 {
@@ -89,8 +88,6 @@ class PluginHomeBaseController extends \App\Http\Controllers\Admin\PluginBaseCon
 		$data = array_merge($verify, $data);
 		$data = array_merge($setting, $data);
 		$data = array_merge($vars, $data);
-		$_SESSION["view_tpl_data"] = $data;
-		$_SESSION["paramsData"] = [];
 		$config["clientarea_theme"] = $theme;
 		$template = parent::fetch($template, $data, $replace, $config);
 		if (strtolower($_SERVER["HTTP_X_REQUESTED_WITH"] ?? "") != "xmlhttprequest" && !(new ViewBaseController())->zjmf_authorize()) {

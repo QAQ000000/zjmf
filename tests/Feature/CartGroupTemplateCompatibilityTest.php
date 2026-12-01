@@ -30,36 +30,32 @@ class CartGroupTemplateCompatibilityTest extends TestCase
 
     public static function catalogs(): array
     {
-        $cases = [];
-        foreach (['Think' => false, 'Blade' => true] as $engine => $blade) {
-            $cases[$engine.' single default group'] = [$blade, false, false];
-            $cases[$engine.' multiple groups with default selection'] = [$blade, true, false];
-            $cases[$engine.' explicitly selected group'] = [$blade, true, true];
-        }
-        return $cases;
+        return [
+            'single default group' => [false, false],
+            'multiple groups with default selection' => [true, false],
+            'explicitly selected group' => [true, true],
+        ];
     }
 
     #[DataProvider('catalogs')]
     public function test_real_cart_parent_templates_render_group_navigation_and_product_content(
-        bool $blade, bool $multiple, bool $explicit
+        bool $multiple, bool $explicit
     ): void {
         $vars = $this->variables($multiple, $explicit);
         $this->app->instance('request', Request::create('/cart', 'GET', $vars['Get']));
         $view = app(BladeRenderer::class);
         for ($render = 0; $render < 2; $render++) {
             // QRccart renders its catalog and product configuration as separate pages.
-            $catalog = $this->renderPage($view, $blade, 'product', $vars);
+            $catalog = $this->renderPage($view, 'product', $vars);
             $this->assertCartContent($catalog, $multiple, $explicit);
-            $configuration = $this->renderPage($view, $blade, 'configureproduct', $vars);
+            $configuration = $this->renderPage($view, 'configureproduct', $vars);
             $this->assertProductConfiguration($configuration, $vars['CartConfig']['product']['id']);
         }
     }
 
-    private function renderPage(BladeRenderer $view, bool $blade, string $name, array $vars): string
+    private function renderPage(BladeRenderer $view, string $name, array $vars): string
     {
-        return $blade
-            ? $view->renderBlade('themes.cart.qrccart.'.$name, $vars, config: ['autoinclude' => false])
-            : \Tests\Support\LegacyTheme::render(base_path('tests/Fixtures/legacy-themes/cart/qrccart/'.$name.'.tpl'), $vars, ['autoinclude' => false]);
+        return $view->renderBlade('themes.cart.qrccart.'.$name, $vars, config: ['autoinclude' => false]);
     }
 
     public function test_qualified_theme_includes_render_inside_the_sites_open_basedir_boundary(): void
@@ -74,10 +70,12 @@ class CartGroupTemplateCompatibilityTest extends TestCase
             }
             return false;
         });
+        \Illuminate\Support\Facades\DB::statement('CREATE TABLE configuration (setting TEXT, value TEXT)');
         $vars = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
         $app->instance('request', Illuminate\Http\Request::create('/cart', 'GET', $vars['Get']));
-        echo json_encode(\Tests\Support\LegacyTheme::render(base_path('tests/Fixtures/legacy-themes/cart/qrccart/product.tpl'),
-            $vars, ['autoinclude' => false]), JSON_THROW_ON_ERROR);
+        echo json_encode(app(\App\Services\Theme\BladeRenderer::class)->renderBlade(
+            'themes.cart.qrccart.product', $vars, config: ['autoinclude' => false],
+        ), JSON_THROW_ON_ERROR);
         PHP;
         $process = new Process([
             PHP_BINARY, '-d', 'open_basedir='.base_path().PATH_SEPARATOR.'/tmp', '-r', $script,

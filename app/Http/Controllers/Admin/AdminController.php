@@ -54,7 +54,7 @@ class AdminController extends AdminBaseController
 		$this->assign("users", $users);
 		$description = "查看管理员列表 - 用户关键字:" . $userLogin . ",邮箱:" . $userEmail;
 		active_log_final($description);
-		return $this->fetch();
+		return "";
 	}
 	/**
 	 *
@@ -78,7 +78,7 @@ class AdminController extends AdminBaseController
 		$this->assign("roles", $roles);
 		$description = "进入管理员添加页面";
 		active_log_final($description);
-		return $this->fetch();
+		return "";
 	}
 	/**
 	 * 管理员添加提交
@@ -173,7 +173,7 @@ class AdminController extends AdminBaseController
 		$this->assign($user);
 		$description = "进入管理员编辑页面";
 		active_log_final($description);
-		return $this->fetch();
+		return "";
 	}
 	/**
 	 * 管理员编辑提交
@@ -246,7 +246,7 @@ class AdminController extends AdminBaseController
 		$user = \App\Support\ThinkDbBridge::name("user")->where("id", $id)->find();
 		$this->assign($user);
 		active_log_final("进入管理员个人信息修改界面");
-		return $this->fetch();
+		return "";
 	}
 	/**
 	 * 管理员个人信息修改提交
@@ -398,6 +398,6 @@ class AdminController extends AdminBaseController
 		$this->assign("content", array_reverse($logs, true));
 		$this->assign("time", $date);
 		$this->assign("num", $num);
-		return $this->fetch("/admin_index");
+		return "";
 	}
 }

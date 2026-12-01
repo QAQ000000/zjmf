@@ -2,8 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
-// @deprecated Legacy contract markup sanitization and escaping.
-use think\View;
+use App\Services\Theme\ThemeOutput;
 
 /**
  * @title 前台合同模块
@@ -290,8 +289,8 @@ class ContractController extends CommonController
 			$host = [];
 			$markup = $contract_logic->replaceArg($contract["content"], $hid, 1, $uid, forHtml: true);
 		}
-		$contract["content_html"] = View::safeHtml($markup);
-		$contract["content"] = View::escapeText($contract["content_html"]);
+		$contract["content_html"] = ThemeOutput::html($markup);
+		$contract["content"] = e($contract["content_html"]);
 		if ($contract["inscribe_custom"]) {
 			$party_b = ["institutions" => $contract["represent"], "addr" => configuration("contract_address"), "username" => configuration("contract_username"), "phone" => $contract["phonenumber"], "email" => $contract["email"]];
 		} else {

@@ -21,9 +21,14 @@ class LegacyControllerInitializationTest extends TestCase
         $controller = new class extends \think\Controller {
             public array $initialized = [];
 
+            public function renderInitialization(): string
+            {
+                return $this->fetch('initialization');
+            }
+
             protected function initialize()
             {
-                $this->initialized[] = [$this->app, $this->request->uid, $this->view];
+                $this->initialized[] = [$this->app, $this->request->uid];
                 $this->assign('initialized', true);
             }
         };
@@ -31,7 +36,12 @@ class LegacyControllerInitializationTest extends TestCase
         $this->assertCount(1, $controller->initialized);
         $this->assertSame($this->app, $controller->initialized[0][0]);
         $this->assertSame(7, $controller->initialized[0][1]);
-        $this->assertInstanceOf(\think\View::class, $controller->initialized[0][2]);
+        $directory = sys_get_temp_dir().'/controller-view-'.bin2hex(random_bytes(8));
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        $this->beforeApplicationDestroyed(fn () => \Illuminate\Support\Facades\File::deleteDirectory($directory));
+        file_put_contents($directory.'/initialization.blade.php', '@if($initialized) initialized @endif');
+        view()->getFinder()->prependLocation($directory);
+        $this->assertSame('initialized', trim($controller->renderInitialization()));
     }
 
     public function test_admin_initializes_once_after_its_view_is_prepared(): void

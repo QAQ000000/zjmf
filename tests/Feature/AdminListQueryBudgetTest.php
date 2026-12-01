@@ -21,6 +21,7 @@ final class AdminListQueryBudgetTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Tests\Support\RenderedViewData::observe();
         config(['app.key' => 'base64:'.base64_encode(str_repeat('k', 32)), 'zjmf.admin_prefix' => 'admin']);
 
         $this->createProductEditTables([
@@ -140,6 +141,14 @@ final class AdminListQueryBudgetTest extends TestCase
             $_GET['startTime'] = '0';
         }
 
+        if (in_array($url, ['/admin/orders', '/admin/invoices', '/admin/clients'], true)) {
+            $directory = sys_get_temp_dir().'/admin-list-view-'.bin2hex(random_bytes(8));
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory.'/admin');
+            $this->beforeApplicationDestroyed(fn () => \Illuminate\Support\Facades\File::deleteDirectory($directory));
+            file_put_contents($directory.'/admin/'.basename($url).'.blade.php', '<p>List fixture</p>');
+            view()->getFinder()->prependLocation($directory);
+        }
+
         DB::enableQueryLog();
         $response = $this->adminGet($url);
         $queries = DB::getQueryLog();
@@ -155,7 +164,7 @@ final class AdminListQueryBudgetTest extends TestCase
         }
 
         // Legacy view routes prepare template data even when only plugin themes are installed.
-        $templateData = $_SESSION['view_tpl_data'];
+        $templateData = \Tests\Support\RenderedViewData::first();
         match ($url) {
             '/admin/orders' => $this->assertCount(10, $templateData['datalist']),
             '/admin/invoices' => $this->assertSame(21, $templateData['total']),

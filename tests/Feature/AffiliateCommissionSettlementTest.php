@@ -177,14 +177,10 @@ class AffiliateCommissionSettlementTest extends TestCase
             'AffBuyRecord' => $records, 'Lang' => get_lang('chinese'), 'Pages' => '', 'Total' => 4, 'Limit' => 10,
         ];
         $renderer = app(BladeRenderer::class);
-        foreach ([
-            $renderer->renderBlade('themes.clientarea.QRuser.affiliates.affbuyrecord', $data),
-            \Tests\Support\LegacyTheme::render(base_path('tests/Fixtures/legacy-themes/clientarea/QRuser/affiliates/affbuyrecord.tpl'), $data),
-        ] as $html) {
-            $this->assertStringNotContainsString('1970-01-01', $html);
-            $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 86400), $html);
-            $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 600), $html);
-        }
+        $html = $renderer->renderBlade('themes.clientarea.QRuser.affiliates.affbuyrecord', $data);
+        $this->assertStringNotContainsString('1970-01-01', $html);
+        $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 86400), $html);
+        $this->assertStringContainsString(date('Y-m-d H:i', $this->now - 600), $html);
     }
 
     public function test_refund_reconciliation_claws_back_only_against_the_recommender_and_is_repeatable(): void

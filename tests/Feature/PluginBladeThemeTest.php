@@ -12,13 +12,18 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use Tests\Support\ProductEditDatabase;
-use Tests\Support\ThemeHtmlContract;
 use Tests\TestCase;
 use think\exception\TemplateNotFoundException;
 
 final class PluginBladeThemeTest extends TestCase
 {
     use ProductEditDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \Tests\Support\RenderedViewData::observe();
+    }
 
     public static function moduleTemplates(): array
     {
@@ -40,7 +45,6 @@ final class PluginBladeThemeTest extends TestCase
             'list' => [['id' => 9, 'name' => 'Fixture entry', 'created_at' => '2026-01-01']],
             'used' => 9, 'host' => [], 'MODULE_CUSTOM_API' => '/provision/custom/123',
         ];
-        $legacy = (new \think\View())->fetch(base_path("tests/Fixtures/legacy-themes/plugins/{$path}.html"), $data, ['autoinclude' => false]);
         if ($module === 'bthosts') {
             $data['info']['status'] = new HtmlString($button);
         }
@@ -55,7 +59,7 @@ final class PluginBladeThemeTest extends TestCase
         $this->assertNotNull($results[0]);
         $this->assertSame($results[0], $results[1]);
         $this->assertSame($results[0], $results[2]);
-        $this->assertSame(ThemeHtmlContract::normalize($legacy), ThemeHtmlContract::normalize($results[0]), $path);
+        $this->assertBladeContract($path, $results[0]);
     }
 
     #[RunInSeparateProcess]
@@ -109,7 +113,7 @@ final class PluginBladeThemeTest extends TestCase
         $this->assertStringContainsString('Demo样式1', $html);
         $this->assertStringContainsString('/themes/clientarea/QRuser/', $html);
         $this->assertStringContainsString('/themes/clientarea/child-theme-example/', $html);
-        $this->assertStringContainsString('child-theme-example 的 语言包', $_SESSION['view_tpl_data']['Lang']['demo']);
+        $this->assertStringContainsString('child-theme-example 的 语言包', \Tests\Support\RenderedViewData::first()['Lang']['demo']);
         $this->assertSame(1, substr_count($html, 'name="csrf-token"'));
     }
 
@@ -165,5 +169,16 @@ final class PluginBladeThemeTest extends TestCase
             $this->assertNotEmpty(\PhpToken::tokenize(app('blade.compiler')->compileString($source), TOKEN_PARSE));
         }
         $this->assertCount(6, glob(public_path('plugins/sms/*/config/description.html')));
+    }
+
+    private array $contractCalls = [];
+
+    private function assertBladeContract(string $page, string $html): void
+    {
+        $case = $this->name().'/'.$page;
+        $index = $this->contractCalls[$case] = ($this->contractCalls[$case] ?? 0) + 1;
+        $key = $case.'/'.$index;
+        $expected = \Tests\Support\ThemeHtmlContract::baseline(static::class, $key);
+        $this->assertSame($expected, \Tests\Support\ThemeHtmlContract::describe($html), $key);
     }
 }

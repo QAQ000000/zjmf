@@ -20,6 +20,7 @@ final class ClientPageQueryBudgetTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Tests\Support\RenderedViewData::observe();
 
         $tables = [
             'configuration', 'clients', 'system_message', 'hook_plugin', 'plugin',
@@ -76,7 +77,7 @@ final class ClientPageQueryBudgetTest extends TestCase
             ->assertSee('Fixture Client')
             ->assertSee('console.info("[ZJMF] 页面性能"', escape: false);
 
-        $setting = $_SESSION['view_tpl_data']['Setting'];
+        $setting = \Tests\Support\RenderedViewData::first()['Setting'];
         $this->assertSame('Query Budget Cloud', $setting['company_name']);
         $this->assertSame(3, $setting['unread_num']);
         $this->assertSame([

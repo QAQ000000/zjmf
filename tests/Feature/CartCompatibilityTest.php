@@ -73,8 +73,7 @@ class CartCompatibilityTest extends TestCase
     public function test_cart_template_lookup_uses_default_without_a_setting_constant(): void
     {
         define('VIEW_TEMPLATE_DEFAULT', 'default');
-        define('VIEW_TEMPLATE_SUFFIX', 'tpl');
         $this->assertFalse(defined('VIEW_TEMPLATE_SETTING_NAME'));
-        $this->assertFalse(view_tpl_file('missing-template'));
+        $this->assertNull(\App\Services\Theme\ThemeSelection::bladePath('cart', 'qrccart', 'missing-template'));
     }
 }

@@ -6,7 +6,6 @@ defined("VIEW_TEMPLATE_ADMIN") || define("VIEW_TEMPLATE_ADMIN", true);
 defined("VIEW_TEMPLATE_RETURN_ARRAY") || define("VIEW_TEMPLATE_RETURN_ARRAY", true);
 defined("VIEW_TEMPLATE_SETTING_NAME") || define("VIEW_TEMPLATE_SETTING_NAME", "admin_default_theme");
 defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", "default");
-defined("VIEW_TEMPLATE_SUFFIX") || define("VIEW_TEMPLATE_SUFFIX", "tpl");
 class ViewAdminBaseController extends BaseController
 {
 	public function __construct()
@@ -72,8 +71,6 @@ class ViewAdminBaseController extends BaseController
 		$data["PluginsMenu"] = (new \app\admin\model\PluginModel())->getPluginsMeun("addons", $lang);
 		$data["Addons"] = "PluginsList";
 		$data["PluginUrl"] = request()->url();
-		$_SESSION["view_tpl_data"] = $data;
-		$_SESSION["paramsData"] = [];
 		$view = 'admin.'.str_replace('/', '.', $tplName);
 		if (!preg_match('~\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\z~', $tplName) || !view()->exists($view)) {
 			return '';

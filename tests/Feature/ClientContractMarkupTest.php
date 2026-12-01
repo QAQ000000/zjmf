@@ -6,7 +6,7 @@ use App\Services\Logic\Contract;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
-use think\View;
+use App\Services\Theme\ThemeOutput;
 
 final class ClientContractMarkupTest extends TestCase
 {
@@ -24,7 +24,7 @@ final class ClientContractMarkupTest extends TestCase
         ]);
         $template = htmlspecialchars('<h2>{$client_username}</h2><p><strong>{$client_product_name}</strong></p>', ENT_QUOTES, 'UTF-8');
 
-        $markup = View::safeHtml((new Contract())->replaceArg($template, 9, forHtml: true));
+        $markup = ThemeOutput::html((new Contract())->replaceArg($template, 9, forHtml: true));
 
         $this->assertStringContainsString('<h2>&lt;em&gt;Customer &amp; Company&lt;/em&gt;</h2>', $markup);
         $this->assertStringContainsString('<strong>Fixture product</strong>', $markup);
@@ -35,7 +35,6 @@ final class ClientContractMarkupTest extends TestCase
     {
         foreach (['contract', 'contracthost'] as $template) {
             foreach ([
-                base_path('tests/Fixtures/legacy-themes/clientarea/QRuser/'.$template.'.tpl'),
                 resource_path('views/themes/clientarea/QRuser/'.$template.'.blade.php'),
             ] as $file) {
                 $source = file_get_contents($file);

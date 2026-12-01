@@ -94,9 +94,9 @@ if ($initialize) {
     DB::table('role')->insert(['id' => 1, 'status' => 1]);
     DB::table('role_user')->insert(['user_id' => 1, 'role_id' => 1]);
 
-    file_put_contents($fixture.'/form.html', <<<'HTML'
+    file_put_contents($fixture.'/form.blade.php', <<<'HTML'
 <!doctype html>
-<html><head><title>Isolated Laravel CSRF fixture</title></head>
+<html><head>@include('themes.shared.csrf')<title>Isolated Laravel CSRF fixture</title></head>
 <body><form action="/admin/login" method="post">
 <input name="username" value="csrf-fixture">
 <input name="password" type="password" value="fixture-password">
@@ -107,7 +107,7 @@ HTML);
 }
 
 Route::middleware('web')->get('/__test__/browser/csrf/form', static fn () =>
-    (new \think\View())->fetch($fixture.'/form.html')
+    view()->file($fixture.'/form.blade.php')->render()
 );
 $response = $kernel->handle($request);
 echo json_encode([

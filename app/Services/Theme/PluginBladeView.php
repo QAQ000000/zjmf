@@ -85,6 +85,6 @@ final class PluginBladeView
 
     private static function bladeName(string $template): string
     {
-        return preg_replace('/\.(?:blade\.php|tpl|html)$/i', '', ltrim($template, '/')).'.blade.php';
+        return preg_replace('/\.(?:blade\.php|html)$/i', '', ltrim($template, '/')).'.blade.php';
     }
 }

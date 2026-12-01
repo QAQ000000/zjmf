@@ -1,5 +1,7 @@
 # 第 4 批插件和模块原生 Blade
 
+> 本文记录该批次的交付状态。旧渲染器与冻结夹具的后续清理见[第 5 批收口](native-blade-final.md)。
+
 `PluginBladeView` 负责插件视图的文件定位、实例级变量和内联 Blade 渲染。文件名可用无后缀、`.tpl`、`.html` 或 `.blade.php` 表达，最终在插件的模板根目录内查找 `.blade.php`。缺失插件视图继续抛出 `TemplateNotFoundException`，其中包含预期 Blade 路径。`user_custom` 和 `user_custom16` 未交付 `admin_index` 模板。
 
 历史资产占位符通过 Blade 变量注入，可写成 `{{ $__PLUGIN_TMPL__ }}`，也可通过 `$pluginAssets` 读取。变量包括 `__ROOT__`、`__PLUGIN_TMPL__`、`__PLUGIN_ROOT__`、`__ADMIN_TMPL__`、`__PLUGIN_ADMIN_TMPL__`、`__PLUGIN_CLIENTAREA_TMPL__`、`__STATIC__` 和 `__WEB_ROOT__`，保留已有 CDN 选择规则。插件目录纳入 Laravel `view:cache` 的视图查找路径。

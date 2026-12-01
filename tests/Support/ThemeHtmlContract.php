@@ -5,6 +5,24 @@ namespace Tests\Support;
 /** Compare delivered markup; ignore formatting whitespace, never discard script/style bodies. */
 final class ThemeHtmlContract
 {
+    public static function keys(string $test): array
+    {
+        return array_keys(self::baselines($test));
+    }
+
+    public static function baseline(string $test, string $key): array
+    {
+        return self::baselines($test)[$key] ?? throw new \LogicException("Missing theme contract: {$test}/{$key}");
+    }
+
+    private static function baselines(string $test): array
+    {
+        static $fixtures;
+        $fixtures ??= json_decode(file_get_contents(__DIR__.'/../Fixtures/native-theme-contracts.json'), true, flags: JSON_THROW_ON_ERROR);
+
+        return $fixtures[class_basename($test)];
+    }
+
     public static function normalize(string $html): string
     {
         // HTML comments are inert DOM content; native templates remove executable dead directives.
@@ -21,5 +39,26 @@ final class ThemeHtmlContract
         $html = preg_replace('/\s+/', ' ', str_replace(["\r\n", "\r"], "\n", $html));
         $html = preg_replace('/>\s+</', '><', $html);
         return strtr(trim($html), $protected);
+    }
+
+    public static function describe(string $html): array
+    {
+        $html = preg_replace([
+            '~(<meta name="csrf-token" content=")[^"]+(">)~',
+            '~(<input\b[^>]*\bname="_token"[^>]*\bvalue=")[^"]+(")~',
+        ], '${1}fixture-csrf-token${2}', $html);
+        $html = self::normalize($html);
+        $scripts = $styles = [];
+        $markup = preg_replace_callback('~<(script|style)\b[^>]*>.*?</\1\s*>~is', static function ($match) use (&$scripts, &$styles): string {
+            $digest = hash('sha256', $match[0]);
+            if (strtolower($match[1]) === 'script') {
+                $scripts[] = $digest;
+                return '<script-'.count($scripts).'></script-'.count($scripts).'>';
+            }
+            $styles[] = $digest;
+            return '<style-'.count($styles).'></style-'.count($styles).'>';
+        }, $html);
+
+        return ['markup' => hash('sha256', $markup), 'scripts' => $scripts, 'styles' => $styles];
     }
 }

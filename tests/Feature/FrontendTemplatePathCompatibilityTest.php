@@ -17,10 +17,10 @@ class FrontendTemplatePathCompatibilityTest extends TestCase
         $this->fixtures = sys_get_temp_dir().'/zjmf-template-path-'.bin2hex(random_bytes(8));
         mkdir($this->fixtures.'/nested', 0775, true);
         foreach (['contract', 'contracthost', 'apimanage', 'admin_index', 'nested/summary'] as $name) {
-            file_put_contents($this->fixtures.'/'.$name.'.tpl', 'template:'.$name.'|{include file="/nested/child"}');
+            file_put_contents($this->fixtures.'/'.$name.'.blade.php', 'template:'.$name.'|@include(\'fixture::nested.child\')');
         }
-        file_put_contents($this->fixtures.'/nested/child.tpl', '{$message}');
-        file_put_contents($this->fixtures.'/absolute.tpl', '<main>{$message}</main>');
+        file_put_contents($this->fixtures.'/nested/child.blade.php', '{{ $message }}');
+        file_put_contents($this->fixtures.'/absolute.blade.php', '<main>{{ $message }}</main>');
     }
 
     protected function tearDown(): void
@@ -49,7 +49,7 @@ class FrontendTemplatePathCompatibilityTest extends TestCase
     public function test_explicit_absolute_template_files_remain_supported_under_open_basedir(): void
     {
         $this->assertSame('<main>explicit template</main>', $this->renderRestricted(
-            $this->fixtures.'/absolute.tpl', ['message' => 'explicit template'], $this->fixtures
+            $this->fixtures.'/absolute.blade.php', ['message' => 'explicit template'], $this->fixtures
         ));
     }
 
@@ -120,9 +120,13 @@ class FrontendTemplatePathCompatibilityTest extends TestCase
         });
         $vars = json_decode($argv[2], true, flags: JSON_THROW_ON_ERROR);
         if ($argv[3] !== '') {
-            $html = (new think\View())->engine([
-                'view_path' => $argv[3], 'autoinclude' => false,
-            ])->fetch($argv[1], $vars);
+            view()->addNamespace('fixture', $argv[3]);
+            if ($argv[1] === $argv[3].'/absolute.blade.php') {
+                $html = view()->file($argv[1], $vars)->render();
+            } else {
+                $name = 'fixture::'.str_replace('/', '.', ltrim($argv[1], '/'));
+                $html = view()->exists($name) ? view($name, $vars)->render() : '';
+            }
         } else {
             $html = app(App\Services\Theme\BladeRenderer::class)->renderBlade(
                 'themes.clientarea.QRuser.'.ltrim($argv[1], '/'), $vars, config: ['autoinclude' => false],

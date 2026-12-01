@@ -14,7 +14,6 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 use think\Request as ThinkRequest;
-use think\View;
 
 #[RunTestsInSeparateProcesses]
 #[PreserveGlobalState(false)]
@@ -49,8 +48,6 @@ class VncPageCompatibilityTest extends TestCase
             $controller = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
             (new \ReflectionProperty(\think\Controller::class, 'request'))
                 ->setValue($controller, new ThinkRequest());
-            (new \ReflectionProperty(\think\Controller::class, 'view'))
-                ->setValue($controller, new View());
             $this->app->instance($class, $controller);
         }
         $this->withoutExceptionHandling();

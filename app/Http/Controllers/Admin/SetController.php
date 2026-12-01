@@ -57,7 +57,7 @@ class SetController extends AdminBaseController
 		$this->assign("cdn_settings", $cdnSettings);
 		$this->assign("admin_settings", $adminSettings);
 		$this->assign("cmf_settings", $cmfSettings);
-		return $this->fetch();
+		return "";
 	}
 	/**
 	 * 网站信息设置提交
@@ -120,7 +120,7 @@ class SetController extends AdminBaseController
 	 */
 	public function password()
 	{
-		return $this->fetch();
+		return "";
 	}
 	/**
 	 * @title 管理员密码修改
@@ -181,7 +181,7 @@ class SetController extends AdminBaseController
 	{
 		$uploadSetting = cmf_get_upload_setting();
 		$this->assign("upload_setting", $uploadSetting);
-		return $this->fetch();
+		return "";
 	}
 	/**
 	 * 上传限制设置界面提交

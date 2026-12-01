@@ -107,22 +107,7 @@ class AdminBaseController extends BaseController
 			}
 		}
 	}
-	public function _initializeView()
-	{
-		$cmfAdminThemePath = config("template.cmf_admin_theme_path");
-		$cmfAdminDefaultTheme = cmf_get_current_admin_theme();
-		$themePath = "{$cmfAdminThemePath}{$cmfAdminDefaultTheme}";
-		$root = cmf_get_root();
-		$cdnSettings = cmf_get_option("cdn_settings");
-		if (empty($cdnSettings["cdn_static_root"])) {
-			$viewReplaceStr = ["__ROOT__" => $root, "__TMPL__" => "{$root}/{$themePath}", "__STATIC__" => "{$root}/static", "__WEB_ROOT__" => $root];
-		} else {
-			$cdnStaticRoot = rtrim($cdnSettings["cdn_static_root"], "/");
-			$viewReplaceStr = ["__ROOT__" => $root, "__TMPL__" => "{$cdnStaticRoot}/{$themePath}", "__STATIC__" => "{$cdnStaticRoot}/static", "__WEB_ROOT__" => $cdnStaticRoot];
-		}
-		config("template.view_base", WEB_ROOT . "{$themePath}/");
-		config("template.tpl_replace_string", $viewReplaceStr);
-	}
+
 	/**
 	 * 初始化后台菜单
 	 */

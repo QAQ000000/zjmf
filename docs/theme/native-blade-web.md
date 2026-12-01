@@ -1,5 +1,7 @@
 # Native Blade website themes and noVNC (batch 2)
 
+> This record describes its original migration batch. See [the final Blade migration](native-blade-final.md) for the removal of the legacy renderer and frozen fixtures.
+
 The website uses the same native theme discovery and inheritance mechanism as clientarea/cart. Runtime templates live exclusively in `resources/views/themes/web/{theme}/`. Public theme directories contain assets, language packs and optional metadata; public HTML files are not installation markers or rendering inputs.
 
 ## Website rendering

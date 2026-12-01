@@ -8,7 +8,7 @@
   - [Request.php](file:///www/wwwroot/mf/zjmf-laravel13/app/Compat/Think/Request.php) 支持 `/a`、`/d`、`/f`、`/b`、`/s` 类型修饰符，且 `uid`、`contactid`、`uname`、`is_api`、`admin_id` 等身份字段只读取可信上下文，不接受输入参数伪造。
   - [Validate.php](file:///www/wwwroot/mf/zjmf-laravel13/app/Compat/Think/Validate.php) 兼容数组规则、动态场景方法（`scene<Name>()`）、`only()`/`remove()`、`{%LANG_KEY}` 翻译，以及 `number|max:N` 按字符长度校验。
 - **模板与插件**：
-  - [View.php](file:///www/wwwroot/mf/zjmf-laravel13/app/Compat/Think/View.php) 编译并缓存 `public/themes/{clientarea,cart,web}/` 下的 `.tpl`/`.html` 模板。
+  - Laravel Blade 渲染官网、客户中心、购物车、后台 SSR、noVNC 及插件模块。主题视图位于 `resources/views/themes/`，插件视图随插件存放。见[原生 Blade 迁移收口](theme/native-blade-final.md)。
   - [PluginManager.php](file:///www/wwwroot/mf/zjmf-laravel13/app/Services/PluginManager.php) 通过 `shd_hook_plugin` + `shd_plugin` 分发已启用插件的 Hook。
 - **队列与命令**：[Queue.php](file:///www/wwwroot/mf/zjmf-laravel13/app/Compat/Think/Queue.php) 与 [LegacyThinkJob.php](file:///www/wwwroot/mf/zjmf-laravel13/app/Jobs/LegacyThinkJob.php) 适配旧版 `fire(\think\queue\Job $job, $data)` 任务；`zjmf:cron` 接入旧 `Cron::execute()`。
 

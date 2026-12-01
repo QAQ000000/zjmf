@@ -1,5 +1,7 @@
 # 客户中心 / 购物车原生 Blade 多主题（第 1 批）
 
+> 本文记录该批次的交付状态。旧渲染器与冻结夹具的后续清理见[第 5 批收口](native-blade-final.md)。
+
 ## 视图与资产
 
 - 客户中心：`resources/views/themes/clientarea/{theme}/`。

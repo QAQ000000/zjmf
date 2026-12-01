@@ -163,7 +163,14 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             const actual = sha256(content).slice(0, 8);
             assert.ok(after.includes('.' + actual + '.'), after);
             if (after.endsWith('.css')) {
-                assert.deepEqual(content, fs.readFileSync(path.join(directory, before)));
+                const original = fs.readFileSync(path.join(directory, before));
+                if (before === 'css/Login~f71cff67.f34aca91.css') {
+                    const rule = '.log_file[data-v-7d93d0fc]{width:400px;';
+                    assert.ok(original.toString().includes(rule));
+                    assert.deepEqual(content, Buffer.from(original.toString().replace(rule, rule + 'max-width:100%;')));
+                } else {
+                    assert.deepEqual(content, original);
+                }
             }
         }
         const filesBefore = snapshot(directory);

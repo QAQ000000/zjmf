@@ -6,19 +6,11 @@ final class BladeRenderer
 {
     public function tryRenderClientarea(string $tplName, array $data, array $config): ?string
     {
-        if (!empty($config['view_path'])) {
-            return null;
-        }
-
         return $this->tryRender('clientarea', $tplName, $data, $config);
     }
 
     public function tryRenderCart(string $tplName, array $data, array $config): ?string
     {
-        if (!empty($config['view_path'])) {
-            return null;
-        }
-
         return $this->tryRender('cart', $tplName, $data, $config);
     }
 

@@ -21,6 +21,7 @@ final class AdminBladeThemeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Tests\Support\RenderedViewData::observe();
         $this->createProductEditTables(['configuration', 'user', 'plugin', 'auth_rule']);
         DB::table('user')->insert(['id' => 1, 'user_status' => 1, 'user_login' => self::UNTRUSTED_TEXT]);
         DB::table('configuration')->insert(['setting' => 'domain', 'value' => 'http://localhost']);
@@ -45,7 +46,7 @@ final class AdminBladeThemeTest extends TestCase
         $this->assertStringNotContainsString(self::UNTRUSTED_TEXT, $html);
         $this->assertSame(1, substr_count($html, 'name="csrf-token"'));
         $this->assertSame(1, substr_count($html, 'src="/browser-csrf.js"'));
-        $this->assertSame('首页', $_SESSION['view_tpl_data']['Title']);
+        $this->assertSame('首页', \Tests\Support\RenderedViewData::first()['Title']);
     }
 
     public function test_plugins_search_top_menu_and_native_pagination_after_authentication(): void

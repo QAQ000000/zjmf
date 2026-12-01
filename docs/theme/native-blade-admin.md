@@ -1,5 +1,7 @@
 # 第 3 批后台原生 Blade
 
+> 本文记录该批次的交付状态。旧渲染器与冻结夹具的后续清理见[第 5 批收口](native-blade-final.md)。
+
 `/admin/index` 和 `/admin/plugins` 使用 `resources/views/admin/` 下的 Blade 视图。共享布局按页头、侧栏、正文、页尾排列。首页正文沿用原空白占位。插件列表使用 Blade 分页片段构造链接，携带搜索词、每页条数和语言。原控件 ID、操作入口和静态资源路径继续使用。页头注入 CSRF，动态链接和提示分别按 URL、HTML、JavaScript 上下文处理。
 
 路由清单中的后台 `View*` 类共有 76 个入口。除首页和插件页，客户、业务、商品、资源、系统、统计、财务、工单等控制器仍按原路由调用业务代码。缺少配套视图的入口保留空模板响应。`Admin\\ViewController` 没有注册路由，其保留的方法改用共享 Blade 入口。`/admin/ad_index` 返回日志与菜单 JSON。`/admin/ad_login` 保留会话门槛、跳转和登录钩子，仓库没有它的 `:login` 模板。`AdminController`、`SetController` 和 `IndexController::index()` 中未被路由使用的旧页面 `fetch()` 留给兼容层收尾。

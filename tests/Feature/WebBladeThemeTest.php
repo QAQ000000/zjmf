@@ -25,6 +25,7 @@ final class WebBladeThemeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Tests\Support\RenderedViewData::observe();
         $tables = ['configuration', 'system_message', 'clients', 'currencies', 'customfields', 'customfieldsvalues',
             'menu_active', 'menus', 'nav', 'friendly_links', 'news_type', 'news_menu', 'news', 'user',
             'products', 'product_groups', 'product_first_groups', 'pricing', 'user_product_bates', 'user_products',
@@ -104,13 +105,7 @@ final class WebBladeThemeTest extends TestCase
         $this->assertSame(1, substr_count($html, 'name="csrf-token"'));
         $this->assertSame(1, substr_count($html, 'src="/browser-csrf.js"'));
         $this->assertStringContainsString('<', $html);
-        $legacy = \Tests\Support\LegacyWebTheme::render($page, $_SESSION['view_tpl_data']);
-        $normalize = static function (string $markup): string {
-            $markup = preg_replace('~<meta name="csrf-token"[^>]*>|<script src="/browser-csrf.js"></script>~', '', $markup);
-            $markup = str_replace('http://localhost/themes/web/', '/themes/web/', $markup);
-            return \Tests\Support\ThemeHtmlContract::normalize($markup);
-        };
-        $this->assertSame($normalize($legacy), $normalize($html), $page.' markup and script contract');
+        $this->assertBladeContract($page, $html);
     }
 
     public function test_clientareaonly_and_missing_or_invalid_paths_keep_redirect_and_404_contracts(): void
@@ -139,7 +134,7 @@ final class WebBladeThemeTest extends TestCase
         $html = $this->get('/')->assertOk()->getContent();
         $this->assertStringNotContainsString('@tagdata', $html);
         $this->assertSame(1, substr_count($html, 'name="csrf-token"'));
-        $data = $_SESSION['view_tpl_data'];
+        $data = \Tests\Support\RenderedViewData::first();
         $this->assertCount(1, $data['newsCate']);
         $this->assertCount(1, $data['helpCate']);
         $this->assertArrayHasKey('product', $data);
@@ -191,5 +186,16 @@ final class WebBladeThemeTest extends TestCase
         $this->assertStringNotContainsString('<script>bad()', $html);
         $this->assertStringNotContainsString('onerror', $html);
         $this->assertStringContainsString('<p>Safe text</p>', $html);
+    }
+
+    private array $contractCalls = [];
+
+    private function assertBladeContract(string $page, string $html): void
+    {
+        $case = $this->name().'/'.$page;
+        $index = $this->contractCalls[$case] = ($this->contractCalls[$case] ?? 0) + 1;
+        $key = $case.'/'.$index;
+        $expected = \Tests\Support\ThemeHtmlContract::baseline(static::class, $key);
+        $this->assertSame($expected, \Tests\Support\ThemeHtmlContract::describe($html), $key);
     }
 }

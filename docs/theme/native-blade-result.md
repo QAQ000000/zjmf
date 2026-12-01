@@ -1,5 +1,7 @@
 # QRuser / qrccart 原生 Blade 交付说明
 
+> 本文记录该批次的交付状态。旧渲染器与冻结夹具的后续清理见[第 5 批收口](native-blade-final.md)。
+
 > 本文记录 `5fb041a` 的首次原生化交付。后续多主题第 1 批已将视图移至 `resources/views/themes/`，并清理 public 下的主题 TPL；当前安装与继承约定见 [多主题说明](native-blade-multitheme.md)。
 
 ## 模板维护入口

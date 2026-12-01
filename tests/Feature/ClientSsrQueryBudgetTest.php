@@ -23,6 +23,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Tests\Support\RenderedViewData::observe();
 
         $tables = [
             'configuration', 'clients', 'currencies', 'system_message', 'hook_plugin', 'plugin',
@@ -167,10 +168,12 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $html = $response->getContent();
         $this->assertSame(1, substr_count($html, '<meta name="csrf-token"'));
         $response->assertDontSee('console.info("[ZJMF] 页面性能"', false);
-        $this->assertSame(
-            \Tests\Support\ThemeHtmlContract::normalize(\Tests\Support\LegacyTheme::render('product', $_SESSION['view_tpl_data'])),
-            \Tests\Support\ThemeHtmlContract::normalize($html),
-        );
+        $dom = new \DOMDocument();
+        $dom->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($dom);
+        $this->assertGreaterThan(0, $xpath->query('//a[contains(@href, "action=configureproduct")]')->length);
+        $this->assertCount(1, $xpath->query('//script[@src="/browser-csrf.js"]'));
+        $this->assertCount(1, $xpath->query('//link[contains(@href, "topbar.css")]'));
     }
 
     public function test_example_child_theme_uses_its_dashboard_and_inherits_qruser_pages(): void
@@ -186,14 +189,14 @@ final class ClientSsrQueryBudgetTest extends TestCase
             ->assertSee('/themes/clientarea/QRuser/assets/legacy-default/libs/echarts/echarts.min.js', false)
             ->assertDontSee('/themes/clientarea/default/', false);
 
-        $lang = $_SESSION['view_tpl_data']['Lang'];
+        $lang = \Tests\Support\RenderedViewData::first()['Lang'];
         $this->assertStringContainsString('child-theme-example', $lang['demo']);
         $this->assertSame('没有查询到符合条件的记录', $lang['nothing_contentts']);
 
         $this->get('/security', $headers)->assertOk()
             ->assertSee('/themes/clientarea/QRuser/assets/css/bootstrap.min.css', false)
             ->assertSee('Fixture Client');
-        $this->assertSame('QRuser', $_SESSION['view_tpl_data']['Setting']['templates']);
+        $this->assertSame('QRuser', \Tests\Support\RenderedViewData::first()['Setting']['templates']);
     }
 
     #[DataProvider('independentThemeRoutes')]
@@ -210,7 +213,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
         $response = $this->get($url, ['Authorization' => 'Bearer '.$jwt])->assertOk();
         $this->assertSame('<main>Independent Fixture Client</main>', $response->getContent());
-        $this->assertSame('independent', $_SESSION['view_tpl_data']['Setting']['templates']);
+        $this->assertSame('independent', \Tests\Support\RenderedViewData::first()['Setting']['templates']);
     }
 
     public function test_cart_theme_languages_follow_its_own_parent_chain(): void
@@ -280,7 +283,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
             ->assertSee('Fixture Client')
             ->assertSee('<meta name="csrf-token"', false)
             ->assertSee('/themes/clientarea/QRuser/assets/css/bootstrap.min.css', false);
-        $this->assertSame('web', $_SESSION['view_tpl_data']['Setting']['current_header']);
+        $this->assertSame('web', \Tests\Support\RenderedViewData::first()['Setting']['current_header']);
     }
 
     public static function missingThemes(): iterable
@@ -331,7 +334,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
             'Fixture product 1',
             '/themes/clientarea/QRuser/assets/js/app.js',
         ], false);
-        $this->assertSame('qrccart', $_SESSION['view_tpl_data']['Setting']['templates']);
+        $this->assertSame('qrccart', \Tests\Support\RenderedViewData::first()['Setting']['templates']);
         if ($page === 'configureproduct') {
             $response->assertSee('name="pid" value="21"', false);
         }
@@ -360,7 +363,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
 
         $this->assertStringContainsString('SSR Query Cloud', $html);
         $this->assertSame(1, substr_count($html, '<meta name="csrf-token"'));
-        $this->assertArrayHasKey($section, $_SESSION['view_tpl_data']);
+        $this->assertArrayHasKey($section, \Tests\Support\RenderedViewData::first());
         $this->assertSame([], File::allFiles($public));
     }
 
@@ -374,7 +377,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $elapsedMs = (hrtime(true) - $start) / 1e6;
         $queries = DB::getQueryLog();
 
-        $data = $_SESSION['view_tpl_data'];
+        $data = \Tests\Support\RenderedViewData::first();
         $this->assertArrayHasKey($section, $data);
         $this->assertSame('SSR Query Cloud', $data['Setting']['company_name']);
         $this->assertSame(1, $data['Setting']['unread_num']);

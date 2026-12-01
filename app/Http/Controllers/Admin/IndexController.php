@@ -62,7 +62,7 @@ class IndexController extends AdminBaseController
 		$this->assign("content", $logs);
 		$this->assign("time", $date);
 		$this->assign("num", $num);
-		return $this->fetch();
+		return "";
 	}
 	/**
 	 * @title 后台 首页菜单

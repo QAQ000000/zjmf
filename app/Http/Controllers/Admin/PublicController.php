@@ -487,7 +487,7 @@ class PublicController extends BaseController
 			if (!empty($result)) {
 				return $result;
 			}
-			return $this->fetch(":login");
+			return "";
 		}
 	}
 	/**
