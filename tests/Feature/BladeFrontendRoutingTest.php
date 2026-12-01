@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Home\ViewController;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -53,6 +54,19 @@ final class BladeFrontendRoutingTest extends TestCase
         $this->assertDirectoryDoesNotExist(public_path('client'));
         $this->getJson('/v1/client/hosts/1/presentation')->assertNotFound();
         $this->assertSame(ViewController::class.'@index', Route::getRoutes()->match(Request::create('/'))->getActionName());
+    }
+
+    public function test_web_route_file_declares_the_clientarea_redirect_for_get_and_head(): void
+    {
+        $router = new Router($this->app['events'], $this->app);
+        Route::swap($router);
+        require base_path('routes/web.php');
+
+        $route = $router->getRoutes()->match(Request::create('/'));
+        $this->assertSame(['GET', 'HEAD'], $route->methods());
+        $response = $router->dispatch(Request::create('/'));
+        $this->assertSame(302, $response->getStatusCode());
+        $this->assertSame('http://localhost/clientarea', $response->headers->get('Location'));
     }
 
     public function test_shipped_blade_scripts_preserve_login_verification_and_single_modal_submission(): void

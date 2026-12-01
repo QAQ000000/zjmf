@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Console\RouteListCommand;
 use App\Services\Theme\BladeRenderer;
 use App\Services\Theme\ThemeComposer;
+use Illuminate\Foundation\Console\RouteListCommand as LaravelRouteListCommand;
 use Illuminate\Support\Facades\View;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\ServiceProvider;
@@ -13,7 +15,9 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        if ($this->app->runningInConsole()) {
+            $this->app->extend(LaravelRouteListCommand::class, static fn ($command, $app) => new RouteListCommand($app['router']));
+        }
     }
 
     public function boot(): void

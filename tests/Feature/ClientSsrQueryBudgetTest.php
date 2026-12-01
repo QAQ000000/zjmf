@@ -11,6 +11,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\Process\Process;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
@@ -139,6 +140,103 @@ final class ClientSsrQueryBudgetTest extends TestCase
             ['uid' => 7, 'create_time' => $now - 14 * 86400, 'amount_in' => 25, 'amount_out' => 0, 'invoice_id' => 41, 'delete_time' => 1],
             ['uid' => 8, 'create_time' => $now - 86400, 'amount_in' => 50, 'amount_out' => 0, 'invoice_id' => 0, 'delete_time' => 0],
         ]);
+    }
+
+    public function test_production_caches_preserve_frontend_routes_in_separate_processes(): void
+    {
+        $directory = sys_get_temp_dir().'/zjmf-cached-frontend-'.bin2hex(random_bytes(8));
+        File::ensureDirectoryExists($directory.'/storage/framework/views');
+        File::ensureDirectoryExists($directory.'/storage/framework/sessions');
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($directory));
+
+        DB::table('configuration')->insert(['setting' => 'allow_login_email', 'value' => '1']);
+        $connection = DB::connection();
+        $database = $connection->getDatabaseName();
+        if ($connection->getDriverName() === 'sqlite') {
+            $database = $directory.'/fixture.sqlite';
+            $pdo = $connection->getPdo();
+            $pdo->exec('VACUUM INTO '.$pdo->quote($database));
+        }
+        $env = [
+            'APP_ENV' => 'testing',
+            'APP_DEBUG' => 'false',
+            'APP_URL' => 'http://localhost',
+            'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
+            'APP_CONFIG_CACHE' => $directory.'/config.php',
+            'APP_ROUTES_CACHE' => $directory.'/routes.php',
+            'APP_EVENTS_CACHE' => $directory.'/events.php',
+            'APP_SERVICES_CACHE' => $directory.'/services.php',
+            'APP_PACKAGES_CACHE' => $directory.'/packages.php',
+            'LARAVEL_STORAGE_PATH' => $directory.'/storage',
+            'VIEW_COMPILED_PATH' => $directory.'/storage/framework/views',
+            'DB_CONNECTION' => $connection->getDriverName(),
+            'DB_DATABASE' => $database,
+            'DB_URL' => $connection->getDriverName() === 'sqlite' ? 'sqlite://localhost?prefix=shd_' : '',
+            'DB_SOCKET' => $connection->getConfig('unix_socket') ?? '',
+            'DB_USERNAME' => $connection->getConfig('username') ?? '',
+            'DB_PASSWORD' => $connection->getConfig('password') ?? '',
+            'CACHE_STORE' => 'file',
+            'SESSION_DRIVER' => 'file',
+            'ZJMF_TRUSTED_PROXIES' => '127.0.0.1,::1/128,invalid',
+        ];
+        $run = static fn (array $command): string => (new Process([PHP_BINARY, ...$command], base_path(), $env))
+            ->mustRun()->getOutput();
+
+        $listing = static function (string $json): array {
+            $routes = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            foreach ($routes as &$route) {
+                if (str_starts_with($route['name'] ?? '', 'generated::')) {
+                    $route['name'] = null;
+                }
+            }
+            return $routes;
+        };
+        $list = ['artisan', 'route:list', '--except-vendor', '--json'];
+        $before = $listing($run($list));
+        foreach (['config:cache', 'route:cache', 'event:cache', 'view:cache'] as $command) {
+            $run(['artisan', $command]);
+        }
+        $this->assertCount(1663, $before);
+        $this->assertSame($before, $listing($run($list)));
+
+        $probe = <<<'PHP'
+            require 'vendor/autoload.php';
+            $app = require 'bootstrap/app.php';
+            $request = Illuminate\Http\Request::create($argv[1]);
+            $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+            ob_start();
+            try {
+                $response = $kernel->handle($request);
+            } finally {
+                $output = ob_get_clean();
+            }
+            echo json_encode([
+                'configCached' => $app->configurationIsCached(),
+                'routesCached' => $app->routesAreCached(),
+                'eventsCached' => $app->eventsAreCached(),
+                'proxies' => config('trustedproxy.proxies'),
+                'action' => $app['request']->route()?->getActionName(),
+                'status' => $response->getStatusCode(),
+                'location' => $response->headers->get('Location'),
+                'body' => $output.$response->getContent(),
+            ], JSON_THROW_ON_ERROR);
+            PHP;
+        foreach (['/', '/login', '/cart'] as $path) {
+            $result = json_decode($run(['-r', $probe, $path]), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertTrue($result['configCached']);
+            $this->assertTrue($result['routesCached']);
+            $this->assertTrue($result['eventsCached']);
+            $this->assertSame(['127.0.0.1', '::1/128'], $result['proxies']);
+            if ($path === '/') {
+                $this->assertSame(\App\Http\Controllers\Home\ViewController::class.'@index', $result['action']);
+                $this->assertSame(302, $result['status']);
+                $this->assertSame('http://localhost/clientarea', $result['location']);
+            } else {
+                $this->assertSame(200, $result['status'], $path);
+                $this->assertSame(1, substr_count($result['body'], '<meta name="csrf-token"'), $path);
+                $this->assertStringContainsString($path === '/login' ? 'type="password"' : 'Fixture product 1', $result['body']);
+            }
+        }
     }
 
     public static function pages(): iterable
