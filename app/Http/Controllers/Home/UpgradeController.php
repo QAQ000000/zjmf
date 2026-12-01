@@ -350,7 +350,7 @@ class UpgradeController extends CommonController
 			foreach ($host as $k => $product) {
 				if ($product["pid"] != $oldhost["pid"] && in_array($product["pid"], $pids) && (!isset($params["need_pids"]) || isset($params["need_pids"]) && is_array($params["need_pids"]) && in_array($product["pid"], $params["need_pids"]))) {
 					$product_model = new \app\common\model\ProductModel();
-					$cycle = $product_model->getProductCycle($product["pid"], $currency_id, "", "", "", $uid, "", "", $host["flag"], 1);
+					$cycle = $product_model->getProductCycle($product["pid"], $currency_id, "", "", "", $uid, "", "", $oldhost["flag"] ?? "", 1);
 					$product["cycle"] = $cycle;
 					$host_filter[] = $product;
 				}

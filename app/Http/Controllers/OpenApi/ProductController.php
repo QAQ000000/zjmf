@@ -712,7 +712,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$re["status"] = 200;
 			$re["msg"] = "Success message";
 			$param = $this->request->param();
-			$hid = intval($param["id"]);
+			$hid = intval($param["id"] ?? 0);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => "ID error"]);
 			}
@@ -735,7 +735,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			foreach ($host as $k => $product) {
 				if ($product["pid"] != $oldhost["pid"] && in_array($product["pid"], $pids)) {
 					$product_model = new \app\common\model\ProductModel();
-					$cycle = $product_model->getProductCycle($product["pid"], $currency_id, "", "", "", $uid, "", "", $host["flag"], 1);
+					$cycle = $product_model->getProductCycle($product["pid"], $currency_id, "", "", "", $uid, "", "", $oldhost["flag"] ?? "", 1);
 					$product["cycle"] = $cycle;
 					$host_filter[] = $product;
 				}
