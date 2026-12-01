@@ -1,5 +1,3 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 
 <div class="modal fade secondVerify" tabindex="-1" role="dialog" aria-labelledby="myLargeModalLabel" aria-hidden="true">
 <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -12,15 +10,15 @@
 </div>
 <div class="modal-body">
 <form>
-  <input type="hidden" value="{{ \App\Services\Theme\BladeRenderer::text(($Token ?? null)) }}" />
-  <input type="hidden" name="action" value="{{ \App\Services\Theme\BladeRenderer::text(($Token ?? null)) }}" />
+  <input type="hidden" value="{{ ($Token ?? null) }}" />
+  <input type="hidden" name="action" value="{{ ($Token ?? null) }}" />
 
   <div class="form-group row mb-4">
 <label class="col-sm-3 col-form-label text-right">验证方式</label>
 <div class="col-sm-8">
   <select class="form-control" class="second_type" name="type">
 @foreach(($AllowType ?? []) as $type)
-<option value="{{ \App\Services\Theme\BladeRenderer::text((($type['name'] ?? null) ?? null)) }}">{{ \App\Services\Theme\BladeRenderer::text((($type['name_zh'] ?? null) ?? null)) }}：{{ \App\Services\Theme\BladeRenderer::text((($type['account'] ?? null) ?? null)) }}</option>
+<option value="{{ (($type['name'] ?? null) ?? null) }}">{{ (($type['name_zh'] ?? null) ?? null) }}：{{ (($type['account'] ?? null) ?? null) }}</option>
 @endforeach
   </select>
 </div>
@@ -86,4 +84,3 @@ fn(code);
 $('.secondVerify').modal('hide');
   }
 </script>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>

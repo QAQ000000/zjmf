@@ -1,12 +1,10 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 <!-- getModal 自定义body弹窗 -->
 <div class="modal fade" id="customModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalCenterTitle"
 aria-hidden="true">
 <div class="modal-dialog modal-dialog-centered" role="document">
 <div class="modal-content">
 <div class="modal-header">
-<h5 class="modal-title" id="customTitle">{{ \App\Services\Theme\BladeRenderer::text((($Lang['prompt'] ?? null) ?? null)) }}</h5>
+<h5 class="modal-title" id="customTitle">{{ (($Lang['prompt'] ?? null) ?? null) }}</h5>
 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
 <span aria-hidden="true">&times;</span>
 </button>
@@ -15,8 +13,8 @@ aria-hidden="true">
 
 </div>
 <div class="modal-footer">
-<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ \App\Services\Theme\BladeRenderer::text((($Lang['cancel'] ?? null) ?? null)) }}</button>
-<button type="button" class="btn btn-primary" id="customSureBtn">{{ \App\Services\Theme\BladeRenderer::text((($Lang['determine'] ?? null) ?? null)) }}</button>
+<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+<button type="button" class="btn btn-primary" id="customSureBtn">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
 </div>
 </div>
 </div>
@@ -27,7 +25,7 @@ aria-hidden="true">
   });
   function deleteConfirm(action, title, text, data) {
 if (!title) {
-  title = '{!! \think\View::scriptString((($Lang['prompt'] ?? null) ?? null)) !!}';
+  title = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['prompt'] ?? null) ?? null)) !!}';
 }
 if (text) {
   content = '<div class="d-flex align-items-center"><i class="fas fa-exclamation-circle fs-20 text-warning mr-2"></i> ' + text + '</div>';
@@ -65,4 +63,4 @@ toastr.error(data.msg);
 });
 
   }
-</script><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+</script>

@@ -1,0 +1,5 @@
+@include('clientarea.header')
+@stack('styles')
+@yield('content')
+@stack('scripts')
+@include('clientarea.footer')

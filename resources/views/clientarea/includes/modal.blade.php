@@ -1,5 +1,3 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 <!-- 二次验证 -->
 <div class="modal fade" id="secondVerifyModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalCenterTitle"
 aria-hidden="true">
@@ -13,14 +11,14 @@ aria-hidden="true">
 </div>
 <div class="modal-body">
 <form>
-<input type="hidden" value="{{ \App\Services\Theme\BladeRenderer::text(($Token ?? null)) }}" />
+<input type="hidden" value="{{ ($Token ?? null) }}" />
 <input type="hidden" value="closed" name="action" />
 <div class="form-group row mb-4">
 <label class="col-sm-3 col-form-label text-right">验证方式</label>
 <div class="col-sm-8">
 <select class="form-control" class="second_type" name="type" id="secondVerifyType">
 @foreach(($AllowType ?? []) as $type)
-<option value="{{ \App\Services\Theme\BladeRenderer::text((($type['name'] ?? null) ?? null)) }}">{{ \App\Services\Theme\BladeRenderer::text((($type['name_zh'] ?? null) ?? null)) }}：{{ \App\Services\Theme\BladeRenderer::text((($type['account'] ?? null) ?? null)) }}</option>
+<option value="{{ (($type['name'] ?? null) ?? null) }}">{{ (($type['name_zh'] ?? null) ?? null) }}：{{ (($type['account'] ?? null) ?? null) }}</option>
 @endforeach
 </select>
 </div>
@@ -91,12 +89,11 @@ aria-hidden="true">
 </div>
 
 <script>
-var Userinfo_allow_second_verify = '{!! \think\View::scriptString((($Userinfo['allow_second_verify'] ?? null) ?? null)) !!}'
-,Userinfo_user_second_verify = '{!! \think\View::scriptString((($Userinfo['user']['second_verify'] ?? null) ?? null)) !!}'
-,Userinfo_second_verify_action_home = {!! (\think\View::scriptJson(($Userinfo['second_verify_action_home'] ?? null)) ?? null) !!},Login_allow_second_verify = '{!! \think\View::scriptString((($Login['allow_second_verify'] ?? null) ?? null)) !!}'
-,Login_second_verify_action_home = {!! (\think\View::scriptJson(($Login['second_verify_action_home'] ?? null)) ?? null) !!};
+var Userinfo_allow_second_verify = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Userinfo['allow_second_verify'] ?? null) ?? null)) !!}'
+,Userinfo_user_second_verify = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Userinfo['user']['second_verify'] ?? null) ?? null)) !!}'
+,Userinfo_second_verify_action_home = {!! (\App\Services\Theme\ThemeOutput::json(($Userinfo['second_verify_action_home'] ?? null)) ?? null) !!},Login_allow_second_verify = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Login['allow_second_verify'] ?? null) ?? null)) !!}'
+,Login_second_verify_action_home = {!! (\App\Services\Theme\ThemeOutput::json(($Login['second_verify_action_home'] ?? null)) ?? null) !!};
 </script>
-<script src="@themeAsset('assets/js/modal.js')?v={{ \App\Services\Theme\BladeRenderer::text(($Ver ?? null)) }}&amp;compat=e883ff22b6d4"></script>
+<script src="@themeAsset('assets/js/modal.js')?v={{ ($Ver ?? null) }}&amp;compat=e883ff22b6d4"></script>
 
 
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>

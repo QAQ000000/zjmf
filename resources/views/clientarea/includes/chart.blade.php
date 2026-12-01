@@ -1,5 +1,3 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 <style>
 .chartbox {
   width: 50%!important;
@@ -14,30 +12,30 @@ width: 100%!important;
 @foreach((($Detail['module_chart'] ?? null) ?? []) as $key=>$item)
 
   <div class="chartbox">
-<div class="module_chart module_chart_{{ \App\Services\Theme\BladeRenderer::text((($item['type'] ?? null) ?? null)) }}" data-type="{{ \App\Services\Theme\BladeRenderer::text((($item['type'] ?? null) ?? null)) }}" data-title="{{ \App\Services\Theme\BladeRenderer::text((($item['title'] ?? null) ?? null)) }}">
+<div class="module_chart module_chart_{{ (($item['type'] ?? null) ?? null) }}" data-type="{{ (($item['type'] ?? null) ?? null) }}" data-title="{{ (($item['title'] ?? null) ?? null) }}">
   <div style="height: 60px;">
-<h4 style="float: left;">{{ \App\Services\Theme\BladeRenderer::text((($item['title'] ?? null) ?? null)) }}</h4>
+<h4 style="float: left;">{{ (($item['title'] ?? null) ?? null) }}</h4>
 @if(($item['select'] ?? null))
 <div style="width:200px;float: right;margin-right: 20px;">
-  <select class="module_chart_select_{{ \App\Services\Theme\BladeRenderer::text((($item['type'] ?? null) ?? null)) }} form-control selectpicker_refresh" onchange="getChartDataFn('','{!! \think\View::scriptString(($key ?? null)) !!}')">
+  <select class="module_chart_select_{{ (($item['type'] ?? null) ?? null) }} form-control selectpicker_refresh" onchange="getChartDataFn('','{!! \App\Services\Theme\ThemeOutput::jsFragment(($key ?? null)) !!}')">
 @foreach((($item['select'] ?? null) ?? []) as $item2)
-<option value="{{ \App\Services\Theme\BladeRenderer::text((($item2['value'] ?? null) ?? null)) }}">{{ \App\Services\Theme\BladeRenderer::text((($item2['name'] ?? null) ?? null)) }}</option>
+<option value="{{ (($item2['value'] ?? null) ?? null) }}">{{ (($item2['name'] ?? null) ?? null) }}</option>
 @endforeach
   </select>
 </div>
 @endif
   </div>
   <div class="module_chart_date">
-<input class="form-control startTime" type="datetime-local" onchange="getChartDataFn('','{!! \think\View::scriptString(($key ?? null)) !!}')">
-<span class="ml-1 mr-1">{{ \App\Services\Theme\BladeRenderer::text((($Lang['reach'] ?? null) ?? null)) }}</span>
-<input class="form-control endTime mr-3" type="datetime-local" onchange="getChartDataFn('','{!! \think\View::scriptString(($key ?? null)) !!}')">
+<input class="form-control startTime" type="datetime-local" onchange="getChartDataFn('','{!! \App\Services\Theme\ThemeOutput::jsFragment(($key ?? null)) !!}')">
+<span class="ml-1 mr-1">{{ (($Lang['reach'] ?? null) ?? null) }}</span>
+<input class="form-control endTime mr-3" type="datetime-local" onchange="getChartDataFn('','{!! \App\Services\Theme\ThemeOutput::jsFragment(($key ?? null)) !!}')">
   </div>
 
 </div>
 
 <div class="w-100 h-100 ">
 
-  <div style="height: 500px" class="chart_content_box w-100" id="module_chart_{{ \App\Services\Theme\BladeRenderer::text((($item['type'] ?? null) ?? null)) }}"></div>
+  <div style="height: 500px" class="chart_content_box w-100" id="module_chart_{{ (($item['type'] ?? null) ?? null) }}"></div>
 
 </div>
   </div>
@@ -53,7 +51,7 @@ width: 100%!important;
 <script>
   // 图表tabs
   $(document).ready(function () {
-var arr = JSON.parse('{!! \think\View::scriptString((\think\View::scriptJson(($Detail['module_chart'] ?? null)) ?? null)) !!}')
+var arr = JSON.parse('{!! \App\Services\Theme\ThemeOutput::jsFragment((\App\Services\Theme\ThemeOutput::json(($Detail['module_chart'] ?? null)) ?? null)) !!}')
 setTimeout(function(){
   arr.forEach(function(item){
 getChartDataFn(item)
@@ -496,7 +494,7 @@ window.addEventListener('resize', function () {
   async function getChartDataFn(e,index) {
 
 
-var arr = JSON.parse('{!! \think\View::scriptString((\think\View::scriptJson(($Detail['module_chart'] ?? null)) ?? null)) !!}')
+var arr = JSON.parse('{!! \App\Services\Theme\ThemeOutput::jsFragment((\App\Services\Theme\ThemeOutput::json(($Detail['module_chart'] ?? null)) ?? null)) !!}')
 if(index){e = arr[index]}
 var echartTT = echarts.init(document.getElementById('module_chart_'+e.type))
 echartTT.showLoading({
@@ -511,7 +509,7 @@ backgroundColor: 'rgba(0, 0, 0, 0)'
   }
 })
 const queryObj = {
-  id: '{!! \think\View::scriptString((($Think['get']['id'] ?? null) ?? null)) !!}',
+  id: '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}',
   type: e.type,
   start: new Date($('.module_chart_'+e.type+' .startTime').val()).getTime(),
   end:new Date($('.module_chart_'+e.type+' .endTime').val()).getTime(),
@@ -519,7 +517,7 @@ const queryObj = {
 }
 $.ajax({
   type: "GET",
-  url: '' + '/provision/chart/{!! \think\View::scriptString((($Think['get']['id'] ?? null) ?? null)) !!}',
+  url: '' + '/provision/chart/{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}',
   data: queryObj,
   success: function (data) {
 echartTT.hideLoading()
@@ -565,4 +563,4 @@ $('.module_chart_'+e.type+' .endTime').val(moment(end).format('YYYY-MM-DDTHH:mm'
 
 
 
-</script><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+</script>

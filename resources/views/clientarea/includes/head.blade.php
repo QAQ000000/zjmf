@@ -1,14 +1,12 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/bootstrap.min.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/icons.min.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/app.min.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/js/bootstrap-select/css/bootstrap-select.min.css')" />
 @if(($CustomDepot['ClientareaGG'] ?? null))
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/static/jconfirm/jquery-confirm.min.css')" />
-@else<?php ?>@endif
+@else()@endif
 @if(($load_css=load_css('custom.css')))
-        <link rel="stylesheet" type="text/css" href="{{ \App\Services\Theme\BladeRenderer::text(\think\View::safeUrl(($load_css ?? null), false)) }}" />
+        <link rel="stylesheet" type="text/css" href="{{ \App\Services\Theme\ThemeOutput::url(($load_css ?? null), false) }}" />
 @endif
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/global.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/responsive.css')" />
@@ -51,13 +49,13 @@
         #page-topbar:hover, #page-topbar:active{
 @if(($CustomDepot['LazCh'] ?? null) != '1')
 @else
-            transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ \App\Services\Theme\BladeRenderer::text((($CustomDepot['LazChSe'] ?? null) ?? null)) }}s<?php ?>@else<?php ?>0.5s<?php ?>@endif ease-out;
-            -ms-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ \App\Services\Theme\BladeRenderer::text((($CustomDepot['LazChSe'] ?? null) ?? null)) }}s<?php ?>@else<?php ?>0.5s<?php ?>@endif ease-out;
-            -o-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ \App\Services\Theme\BladeRenderer::text((($CustomDepot['LazChSe'] ?? null) ?? null)) }}s<?php ?>@else<?php ?>0.5s<?php ?>@endif ease-out;
-            -moz-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ \App\Services\Theme\BladeRenderer::text((($CustomDepot['LazChSe'] ?? null) ?? null)) }}s<?php ?>@else<?php ?>0.5s<?php ?>@endif ease-out;
-            -webkit-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ \App\Services\Theme\BladeRenderer::text((($CustomDepot['LazChSe'] ?? null) ?? null)) }}s<?php ?>@else<?php ?>0.5s<?php ?>@endif ease-out;
+            transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s@else()0.5s@endif ease-out;
+            -ms-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s@else()0.5s@endif ease-out;
+            -o-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s@else()0.5s@endif ease-out;
+            -moz-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s@else()0.5s@endif ease-out;
+            -webkit-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s@else()0.5s@endif ease-out;
 @endif
-            background-color: @if($Night)#2e3044<?php ?>@else#fff<?php ?>@endif!important;
+            background-color: @if($Night)#2e3044@else#fff@endif!important;
             box-shadow: 8px 8px 20px 0 rgba(55,99,170,.1)!important;
         }
 @endif
@@ -119,7 +117,7 @@
 @else
 @if(($CustomDepot['Topbarbackcolor'] ?? null))
         #page-topbar {
-            background-color: {{ \App\Services\Theme\BladeRenderer::text((($CustomDepot['Topbarbackcolor'] ?? null) ?? null)) }};
+            background-color: {{ (($CustomDepot['Topbarbackcolor'] ?? null) ?? null) }};
         }
 @else
         #page-topbar {
@@ -166,7 +164,7 @@
         
 @if(($CustomDepot['ClientareaGG'] ?? null))
         <script type="text/javascript" src="@themeAsset('assets/static/jconfirm/jquery-confirm.min.js')"></script>
-@else<?php ?>@endif
+@else()@endif
         <script type="text/javascript" src="@themeAsset('assets/libs/bootstrap/js/bootstrap.bundle.min.js')"></script>
         <script type="text/javascript" src="@themeAsset('assets/libs/metismenu/metisMenu.min.js')"></script>
         <script type="text/javascript" src="@themeAsset('assets/libs/simplebar/simplebar.min.js')"></script>
@@ -174,4 +172,4 @@
         <script type="text/javascript" src="@themeAsset('assets/libs/error-all/solve-error.js')"></script>
         <script type="text/javascript" src="@themeAsset('assets_custom/js/throttle.js')"></script>
         <script type="text/javascript" src="@themeAsset('assets/libs/toastr/build/toastr.min.js')"></script>
-        <script type="text/javascript" src="@themeAsset('assets/js/bootstrap-select/js/bootstrap-select.min.js')"></script><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+        <script type="text/javascript" src="@themeAsset('assets/js/bootstrap-select/js/bootstrap-select.min.js')"></script>

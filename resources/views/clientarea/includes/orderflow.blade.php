@@ -1,5 +1,3 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 <div class="modal fade" id="modalOrderFlow" tabindex="-1" role="dialog" aria-labelledby="myLargeModalLabel" aria-hidden="true">
 <div class="modal-dialog modal-dialog-centered  modal-lg">
 <div class="modal-content">
@@ -23,12 +21,12 @@
 <tbody>
 @foreach(($Flowpacket ?? []) as $item)
 <tr>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($item['name'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($item['capacity'] ?? null) ?? null)) }}GB</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($item['price'] ?? null) ?? null)) }}</td>
+<td>{{ (($item['name'] ?? null) ?? null) }}</td>
+<td>{{ (($item['capacity'] ?? null) ?? null) }}GB</td>
+<td>{{ (($item['price'] ?? null) ?? null) }}</td>
 <td>
 @if(($item['leave'] ?? null))
-<a class="text-primary buy_flowpacket" href="javascript:void(0)" data-id="{{ \App\Services\Theme\BladeRenderer::text((($item['id'] ?? null) ?? null)) }}">订购</a>
+<a class="text-primary buy_flowpacket" href="javascript:void(0)" data-id="{{ (($item['id'] ?? null) ?? null) }}">订购</a>
 @endif
 </td>
 </tr>
@@ -42,10 +40,10 @@
 </div>
 <div class="table-pagination">
 <div class="table-pageinfo mr-2">
-<span>共 {{ \App\Services\Theme\BladeRenderer::text(($Total ?? null)) }} 条</span>
+<span>共 {{ ($Total ?? null) }} 条</span>
 </div>
 <ul class="pagination pagination-sm">
-{{ \App\Services\Theme\BladeRenderer::text(($Pages ?? null)) }}</ul>
+{{ ($Pages ?? null) }}</ul>
 </div>
 </div>
 </div>
@@ -63,7 +61,7 @@ $.ajax({
 url: "/dcim/buy_flow_packet",
 type: "POST",
 data: {
-id: '{!! \think\View::scriptString((($Think['get']['id'] ?? null) ?? null)) !!}',
+id: '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}',
 fid: fid,
 },
 success: function(res){
@@ -85,4 +83,3 @@ _this.removeData('submit')
 </script>
 
 
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>

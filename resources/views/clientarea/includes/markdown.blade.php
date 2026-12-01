@@ -1,5 +1,3 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 <!-- markdown 存在的问题: class名称和项目名称冲突 导致工具栏字体图标无法显示 -->
 
 <!-- <link href="@themeAsset('assets/libs/markdown/css/bootstrap-markdown.min.css')" rel="stylesheet" type="text/css">
@@ -26,4 +24,4 @@ callback(marked(content));
 }
 })
   })
-</script><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+</script>

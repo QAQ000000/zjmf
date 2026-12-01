@@ -1,5 +1,3 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 
 <style>
   .paySelect {
@@ -71,7 +69,7 @@ aria-hidden="true">
 <div class="modal-header">
   <h6 class="modal-title mt-0" id="myLargeModalLabel"></h6>
   <!--@if($Action != 'recharge')
-<select class="paySelect selectpicker" data-style="btn-default" onchange="payTypeChange({{ \App\Services\Theme\BladeRenderer::text(\think\View::scriptJson((($Pay['invoiceid'] ?? null) ?? null))) }})">
+<select class="paySelect selectpicker" data-style="btn-default" onchange="payTypeChange({{ \App\Services\Theme\ThemeOutput::json((($Pay['invoiceid'] ?? null) ?? null)) }})">
   <option value="0">现金支付</option>
 @if((!empty($paymt['is_open_credit_limit']) && ($paymt['credit_limit_balance'] ?? null) >= ($paymt['subtotal'] ?? null)))
 <option value="1">信用额支付</option>
@@ -142,4 +140,4 @@ keySplines="0.5 0 0.5 1" repeatCount="indefinite" dur="1.4925373134328357s">
   </animateTransform>
 </g>
   </svg>
-</div><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+</div>

@@ -1,12 +1,10 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 <!-- start：资源列表 -->
 <h4 class="mb-4 card-title d-flex justify-content-between">
-    <span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['resource_list'] ?? null) ?? null)) }}</span>
+    <span>{{ (($Lang['resource_list'] ?? null) ?? null) }}</span>
     @if(($ClientArea['hostlist'] ?? null))
-    <a class="fs-12 font-weight-normal" href="service">{{ \App\Services\Theme\BladeRenderer::text((($Lang['nothing_instances'] ?? null) ?? null)) }}</a>
+    <a class="fs-12 font-weight-normal" href="service">{{ (($Lang['nothing_instances'] ?? null) ?? null) }}</a>
     @else
-    <a class="fs-12 font-weight-normal" href="cart">{{ \App\Services\Theme\BladeRenderer::text((($Lang['nothing_Create'] ?? null) ?? null)) }}</a>
+    <a class="fs-12 font-weight-normal" href="cart">{{ (($Lang['nothing_Create'] ?? null) ?? null) }}</a>
     @endif
 </h4>
 <div class="h100p user-center_resources table-responsive">
@@ -20,14 +18,14 @@
         </colgroup>
         <thead class="bg-light">
             <tr>
-                <th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['machine_status'] ?? null) ?? null)) }}</th>
-                <th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['host_name'] ?? null) ?? null)) }}</th>
-                <th class="pointer" prop="nextduedate">{{ \App\Services\Theme\BladeRenderer::text((($Lang['due_date'] ?? null) ?? null)) }}                    <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+                <th>{{ (($Lang['machine_status'] ?? null) ?? null) }}</th>
+                <th>{{ (($Lang['host_name'] ?? null) ?? null) }}</th>
+                <th class="pointer" prop="nextduedate">{{ (($Lang['due_date'] ?? null) ?? null) }}                    <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
                         <i class="bx bx-caret-up"></i>
                         <i class="bx bx-caret-down"></i>
                     </span>
                 </th>
-                <th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['cost'] ?? null) ?? null)) }}</th>
+                <th>{{ (($Lang['cost'] ?? null) ?? null) }}</th>
                 <th>IP</th>
             </tr>
         </thead>
@@ -37,13 +35,13 @@
             <tr>
                 <td scope="row">
                     <span class="user-center_dot mr-1 bg-success"></span>
-                    {{ \App\Services\Theme\BladeRenderer::text((($list['domainstatus_desc'] ?? null) ?? null)) }}                </td>
+                    {{ (($list['domainstatus_desc'] ?? null) ?? null) }}                </td>
                 <td>
-                    <a href="servicedetail?id={{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}" class="text-dark">{{ \App\Services\Theme\BladeRenderer::text((($list['productname'] ?? null) ?? null)) }}({{ \App\Services\Theme\BladeRenderer::text((($list['domain'] ?? null) ?? null)) }})</a>
+                    <a href="servicedetail?id={{ (($list['id'] ?? null) ?? null) }}" class="text-dark">{{ (($list['productname'] ?? null) ?? null) }}({{ (($list['domain'] ?? null) ?? null) }})</a>
                 </td>
-                <td>@if(($list['billingcycle'] ?? null)!="free" && ($list['cycle_desc'] ?? null)!='一次性'){{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($list['nextduedate'] ?? null) ?? null)) ? (int)(($list['nextduedate'] ?? null) ?? null) : (int)strtotime((string)(($list['nextduedate'] ?? null) ?? null)))) }}@else - @endif</td>
-                <td>@if(($list['billingcycle'] ?? null)!="free"){{ \App\Services\Theme\BladeRenderer::text((($list['price_desc'] ?? null) ?? null)) }}/{{ \App\Services\Theme\BladeRenderer::text((($list['cycle_desc'] ?? null) ?? null)) }}@else{{ \App\Services\Theme\BladeRenderer::text((($list['cycle_desc'] ?? null) ?? null)) }}@endif</td>
-                <td>{{ \App\Services\Theme\BladeRenderer::text((($list['dedicatedip'] ?? null) ?? null)) }}</td>
+                <td>@if(($list['billingcycle'] ?? null)!="free" && ($list['cycle_desc'] ?? null)!='一次性'){{ date("Y-m-d H:i", is_numeric((($list['nextduedate'] ?? null) ?? null)) ? (int)(($list['nextduedate'] ?? null) ?? null) : (int)strtotime((string)(($list['nextduedate'] ?? null) ?? null))) }}@else - @endif</td>
+                <td>@if(($list['billingcycle'] ?? null)!="free"){{ (($list['price_desc'] ?? null) ?? null) }}/{{ (($list['cycle_desc'] ?? null) ?? null) }}@else{{ (($list['cycle_desc'] ?? null) ?? null) }}@endif</td>
+                <td>{{ (($list['dedicatedip'] ?? null) ?? null) }}</td>
             </tr>
             @endforeach
             @else
@@ -52,7 +50,7 @@
                     <div class="no-data">
                         <div class="empty">
                             <img src="@themeAsset('assets/static/images/empty.svg')">
-                            <p style="text-align:center;">{{ \App\Services\Theme\BladeRenderer::text((($Lang['nothing_content'] ?? null) ?? null)) }}</p>
+                            <p style="text-align:center;">{{ (($Lang['nothing_content'] ?? null) ?? null) }}</p>
                         </div>
                     </div>
                 </td>
@@ -67,20 +65,20 @@
     </div>
     <div class="table-pagination">
         <div class="table-pageinfo mr-2">
-            <span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['common'] ?? null) ?? null)) }} {{ \App\Services\Theme\BladeRenderer::text((($ClientArea['Total'] ?? null) ?? null)) }} {{ \App\Services\Theme\BladeRenderer::text((($Lang['strips'] ?? null) ?? null)) }}</span>
+            <span>{{ (($Lang['common'] ?? null) ?? null) }} {{ (($ClientArea['Total'] ?? null) ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
             <span class="mx-2">
-                {{ \App\Services\Theme\BladeRenderer::text((($Lang['each_page'] ?? null) ?? null)) }}                <select name="" id="sourcelimitSel">
-                    <option value="5" @if(($ClientArea['Limit'] ?? null)==5)selected<?php ?>@endif>5 </option>
-                            <option value="10" @if(($ClientArea['Limit'] ?? null)==10)selected<?php ?>@endif>10 </option>
-                            <option value="15" @if(($ClientArea['Limit'] ?? null)==15)selected<?php ?>@endif>15 </option>
-                            <option value="20" @if(($ClientArea['Limit'] ?? null)==20)selected<?php ?>@endif>20 </option>
-                            <option value="50" @if(($ClientArea['Limit'] ?? null)==50)selected<?php ?>@endif>50 </option>
-                            <option value="100" @if(($ClientArea['Limit'] ?? null)==100)selected<?php ?>@endif>100
+                {{ (($Lang['each_page'] ?? null) ?? null) }}                <select name="" id="sourcelimitSel">
+                    <option value="5" @if(($ClientArea['Limit'] ?? null)==5)selected@endif>5 </option>
+                            <option value="10" @if(($ClientArea['Limit'] ?? null)==10)selected@endif>10 </option>
+                            <option value="15" @if(($ClientArea['Limit'] ?? null)==15)selected@endif>15 </option>
+                            <option value="20" @if(($ClientArea['Limit'] ?? null)==20)selected@endif>20 </option>
+                            <option value="50" @if(($ClientArea['Limit'] ?? null)==50)selected@endif>50 </option>
+                            <option value="100" @if(($ClientArea['Limit'] ?? null)==100)selected@endif>100
                             </option>
-                            </select> {{ \App\Services\Theme\BladeRenderer::text((($Lang['strips'] ?? null) ?? null)) }}</span>
+                            </select> {{ (($Lang['strips'] ?? null) ?? null) }}</span>
                             </div>
                             <ul class="pagination pagination-sm">
-                        {{ \App\Services\Theme\BladeRenderer::text((($ClientArea['Pages'] ?? null) ?? null)) }}                        </ul>
+                        {{ (($ClientArea['Pages'] ?? null) ?? null) }}                        </ul>
         </div>
     </div>
     <script>
@@ -138,4 +136,4 @@
         }
         });
         }
-    </script><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+    </script>

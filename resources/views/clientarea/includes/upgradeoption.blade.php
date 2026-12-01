@@ -1,10 +1,8 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 
 @if($ErrorMsg)
 <script>
 $(function () {
-  toastr.error('{!! \think\View::scriptString(($ErrorMsg ?? null)) !!}');
+  toastr.error('{!! \App\Services\Theme\ThemeOutput::jsFragment(($ErrorMsg ?? null)) !!}');
 });
 </script>
 @else
@@ -13,7 +11,7 @@ $(function () {
 @foreach((($UpgradeConfig['host_config_options'] ?? null) ?? []) as $host_config)
 <div class="form-group row configureproduct" style="display:none;">   
 <label class="btn btn-primary btn-sm active">
-<input id="config{{ \App\Services\Theme\BladeRenderer::text((($host_config['configid'] ?? null) ?? null)) }}_{{ \App\Services\Theme\BladeRenderer::text((($host_config['optionid'] ?? null) ?? null)) }}" type="radio" checked="" name="configoption[{{ \App\Services\Theme\BladeRenderer::text((($host_config['configid'] ?? null) ?? null)) }}]"  value="@if(($host_config['qty'] ?? null)>0){{ \App\Services\Theme\BladeRenderer::text((($host_config['qty'] ?? null) ?? null)) }}@else{{ \App\Services\Theme\BladeRenderer::text((($host_config['optionid'] ?? null) ?? null)) }}@endif" >
+<input id="config{{ (($host_config['configid'] ?? null) ?? null) }}_{{ (($host_config['optionid'] ?? null) ?? null) }}" type="radio" checked="" name="configoption[{{ (($host_config['configid'] ?? null) ?? null) }}]"  value="@if(($host_config['qty'] ?? null)>0){{ (($host_config['qty'] ?? null) ?? null) }}@else{{ (($host_config['optionid'] ?? null) ?? null) }}@endif" >
 </label>
 </div>  
 @endforeach
@@ -22,47 +20,47 @@ $(function () {
 @foreach((($UpgradeConfig['host'] ?? null) ?? []) as $option)
 @if(($option['option_type'] ?? null)==1)
   <div class="form-group row configureproduct">
-<label for="example-search-input" class="col-md-2 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($option['option_name'] ?? null) ?? null)) }}</label>
+<label for="example-search-input" class="col-md-2 col-form-label">{{ (($option['option_name'] ?? null) ?? null) }}</label>
 <div class="col-md-3">
-  <select id="config{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}" name="configoption[{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}]" class="form-control selectpicker" data-style="btn-default">
+  <select id="config{{ (($option['oid'] ?? null) ?? null) }}" name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]" class="form-control selectpicker" data-style="btn-default">
 @foreach((($option['sub'] ?? null) ?? []) as $sub)
-<option id="sub{{ \App\Services\Theme\BladeRenderer::text((($sub['id'] ?? null) ?? null)) }}" @if(($option['subid'] ?? null)==($sub['id'] ?? null)) selected="" @endif value="{{ \App\Services\Theme\BladeRenderer::text((($sub['id'] ?? null) ?? null)) }}">{{ \App\Services\Theme\BladeRenderer::text((($sub['option_name'] ?? null) ?? null)) }}</option>
+<option id="sub{{ (($sub['id'] ?? null) ?? null) }}" @if(($option['subid'] ?? null)==($sub['id'] ?? null)) selected="" @endif value="{{ (($sub['id'] ?? null) ?? null) }}">{{ (($sub['option_name'] ?? null) ?? null) }}</option>
 @endforeach
   </select>
 </div>
   </div>
   @elseif(($option['option_type'] ?? null)==2)
   <div class="form-group row configureproduct">   
-<label for="example-search-input" class="col-md-2 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($option['option_name'] ?? null) ?? null)) }}</label> 
+<label for="example-search-input" class="col-md-2 col-form-label">{{ (($option['option_name'] ?? null) ?? null) }}</label> 
 <div class="col-md-10"> 
   @foreach((($option['sub'] ?? null) ?? []) as $sub_key=>$sub_val)
   <div class="form-check mb-3">
-<input id="config{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}_{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}" type="radio" name="configoption[{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}]" value="{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}" class="form-check-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked=""@endif>
-<label class="form-check-label" for="config{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}_{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}">{{ \App\Services\Theme\BladeRenderer::text((($sub_val['option_name'] ?? null) ?? null)) }}</label>
+<input id="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="radio" name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]" value="{{ (($sub_val['id'] ?? null) ?? null) }}" class="form-check-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked=""@endif>
+<label class="form-check-label" for="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}">{{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
 </div>
   @endforeach
 </div>  
   </div>
   @elseif(($option['option_type'] ?? null)==3)
   <div class="form-group row configureproduct">   
-<label for="example-search-input" class="col-md-2 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($option['option_name'] ?? null) ?? null)) }}</label> 
+<label for="example-search-input" class="col-md-2 col-form-label">{{ (($option['option_name'] ?? null) ?? null) }}</label> 
 <div class="col-md-10"> 
   @foreach((($option['sub'] ?? null) ?? []) as $sub_key=>$sub_val)
   <div class="custom-control custom-checkbox mb-3">
-<input id="config{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}_{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}" type="checkbox" name="configoption[{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}]" class="custom-control-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null)) checked="" @endif  value="{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}">
-<label class="custom-control-label" for="config{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}_{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}">{{ \App\Services\Theme\BladeRenderer::text((($sub_val['option_name'] ?? null) ?? null)) }}</label>
+<input id="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="checkbox" name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]" class="custom-control-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null)) checked="" @endif  value="{{ (($sub_val['id'] ?? null) ?? null) }}">
+<label class="custom-control-label" for="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}">{{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
   </div>
   @endforeach
 </div>  
   </div>
   @elseif(($option['option_type'] ?? null)==4 || ($option['option_type'] ?? null)==7 || ($option['option_type'] ?? null)==9 || ($option['option_type'] ?? null)==11 || ($option['option_type'] ?? null)==14 || ($option['option_type'] ?? null)==15 || ($option['option_type'] ?? null)==16 || ($option['option_type'] ?? null)==17 || ($option['option_type'] ?? null)==18 || ($option['option_type'] ?? null)==19)
   <div class="form-group row configureproduct">
-<label for="example-search-input" class="col-md-2 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($option['option_name'] ?? null) ?? null)) }}</label>
+<label for="example-search-input" class="col-md-2 col-form-label">{{ (($option['option_name'] ?? null) ?? null) }}</label>
 <div class="col-md-10 d-flex align-items-center" style="padding:0px">
-  <!-- <input type="range" min="{{ \App\Services\Theme\BladeRenderer::text((($option['qty_minimum'] ?? null) ?? null)) }}" max="{{ \App\Services\Theme\BladeRenderer::text((($option['qty_maximum'] ?? null) ?? null)) }}" value="{{ \App\Services\Theme\BladeRenderer::text((($option['qty'] ?? null) ?? null)) }}" data-sub='{{ \App\Services\Theme\BladeRenderer::text((\think\View::scriptJson(($option['sub'] ?? null)) ?? null)) }}'  class="form-control-range configoption_range"> -->
-  <input type="range" min="{{ \App\Services\Theme\BladeRenderer::text((($option['qty_minimum'] ?? null) ?? null)) }}" max="{{ \App\Services\Theme\BladeRenderer::text((($option['qty_maximum'] ?? null) ?? null)) }}" qty_stage="{{ \App\Services\Theme\BladeRenderer::text((($option['qty_stage'] ?? null) == 0 ? 1 : ($option['qty_stage'] ?? null) ?? null)) }}" value="{{ \App\Services\Theme\BladeRenderer::text((($option['qty'] ?? null) ?? null)) }}" data-sub='{{ \App\Services\Theme\BladeRenderer::text((\think\View::scriptJson(($option['sub'] ?? null)) ?? null)) }}'  class="form-control-range configoption_range float-left mr-2"  style="width: 80%;">
-  <input id="config{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}" data-type="number" class="col-md-1 form-control form-control-sm configoption_range_val" name="configoption[{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}]"  onblur="numberKeyup(this)" type="text" min="{{ \App\Services\Theme\BladeRenderer::text((($option['qty_minimum'] ?? null) ?? null)) }}" max="{{ \App\Services\Theme\BladeRenderer::text((($option['qty_maximum'] ?? null) ?? null)) }}" qty_stage="{{ \App\Services\Theme\BladeRenderer::text((($option['qty_stage'] ?? null) == 0 ? 1 : ($option['qty_stage'] ?? null) ?? null)) }}"  value="{{ \App\Services\Theme\BladeRenderer::text((($option['qty'] ?? null) ?? null)) }}" >
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($option['unit'] ?? null) ?? null)) }}</span>
+  <!-- <input type="range" min="{{ (($option['qty_minimum'] ?? null) ?? null) }}" max="{{ (($option['qty_maximum'] ?? null) ?? null) }}" value="{{ (($option['qty'] ?? null) ?? null) }}" data-sub='{{ (\App\Services\Theme\ThemeOutput::json(($option['sub'] ?? null)) ?? null) }}'  class="form-control-range configoption_range"> -->
+  <input type="range" min="{{ (($option['qty_minimum'] ?? null) ?? null) }}" max="{{ (($option['qty_maximum'] ?? null) ?? null) }}" qty_stage="{{ (($option['qty_stage'] ?? null) == 0 ? 1 : ($option['qty_stage'] ?? null) ?? null) }}" value="{{ (($option['qty'] ?? null) ?? null) }}" data-sub='{{ (\App\Services\Theme\ThemeOutput::json(($option['sub'] ?? null)) ?? null) }}'  class="form-control-range configoption_range float-left mr-2"  style="width: 80%;">
+  <input id="config{{ (($option['oid'] ?? null) ?? null) }}" data-type="number" class="col-md-1 form-control form-control-sm configoption_range_val" name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]"  onblur="numberKeyup(this)" type="text" min="{{ (($option['qty_minimum'] ?? null) ?? null) }}" max="{{ (($option['qty_maximum'] ?? null) ?? null) }}" qty_stage="{{ (($option['qty_stage'] ?? null) == 0 ? 1 : ($option['qty_stage'] ?? null) ?? null) }}"  value="{{ (($option['qty'] ?? null) ?? null) }}" >
+  <span>{{ (($option['unit'] ?? null) ?? null) }}</span>
 <!--@if(($option['option_type'] ?? null) == '4' || ($option['option_type'] ?? null) == '15')
 <span>个</span>
   @elseif(($option['option_type'] ?? null) == '7' || ($option['option_type'] ?? null) == '16')
@@ -78,12 +76,12 @@ $(function () {
   </div>
   @elseif(($option['option_type'] ?? null)==6 || ($option['option_type'] ?? null)==8 || ($option['option_type'] ?? null)==10 || ($option['option_type'] ?? null)==13)
   <div class="form-group row configureproduct">   
-<label for="example-search-input" class="col-md-2 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($option['option_name'] ?? null) ?? null)) }}</label> 
+<label for="example-search-input" class="col-md-2 col-form-label">{{ (($option['option_name'] ?? null) ?? null) }}</label> 
 <div class="col-md-10"> 
   <div class="btn-group btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
 @foreach((($option['sub'] ?? null) ?? []) as $sub_key=>$sub_val)
-<label class="btn btn-primary btn-sm @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))active<?php ?>@endif">
-  <input id="config{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}_{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}" type="radio" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked="" @endif name="configoption[{{ \App\Services\Theme\BladeRenderer::text((($option['oid'] ?? null) ?? null)) }}]"  value="{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}" > {{ \App\Services\Theme\BladeRenderer::text((($sub_val['option_name'] ?? null) ?? null)) }}</label>
+<label class="btn btn-primary btn-sm @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))active@endif">
+  <input id="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="radio" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked="" @endif name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]"  value="{{ (($sub_val['id'] ?? null) ?? null) }}" > {{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
 @endforeach
   </div>
 </div>  
@@ -91,9 +89,9 @@ $(function () {
 
 @elseif(($option['option_type'] ?? null)==20)
 
-<div class="form-group row configureproduct lingAge-{{ \App\Services\Theme\BladeRenderer::text((($option['id'] ?? null) ?? null)) }}">
-<label for="example-search-input" class="col-md-2 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($option['option_name'] ?? null) ?? null)) }}@if(($option['notes'] ?? null))
-<span data-toggle="tooltip" data-placement="right" title="{{ \App\Services\Theme\BladeRenderer::text((($option['notes'] ?? null) ?? null)) }}">
+<div class="form-group row configureproduct lingAge-{{ (($option['id'] ?? null) ?? null) }}">
+<label for="example-search-input" class="col-md-2 col-form-label">{{ (($option['option_name'] ?? null) ?? null) }}@if(($option['notes'] ?? null))
+<span data-toggle="tooltip" data-placement="right" title="{{ (($option['notes'] ?? null) ?? null) }}">
 <i class="bx bxs-help-circle pointer text-primary"></i>
 </span>
 @endif
@@ -101,20 +99,20 @@ $(function () {
 <div class="col-md-10">
 <div class="btn-group btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
 @foreach((($option['sub'] ?? null) ?? []) as $sub_key=>$sub_val)
-<label class="btn btn-primary btn-sm @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))active<?php ?>@endif">
-<input id="config{{ \App\Services\Theme\BladeRenderer::text((($option['id'] ?? null) ?? null)) }}_{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}" type="radio" data-optionid="{{ \App\Services\Theme\BladeRenderer::text((($option['id'] ?? null) ?? null)) }}"
-   data-subid="{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}" name="configoption[{{ \App\Services\Theme\BladeRenderer::text((($option['id'] ?? null) ?? null)) }}]" value="{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}"
-   class="form-check-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked<?php ?>@endif> {{ \App\Services\Theme\BladeRenderer::text((($sub_val['option_name'] ?? null) ?? null)) }}</label>
+<label class="btn btn-primary btn-sm @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))active@endif">
+<input id="config{{ (($option['id'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="radio" data-optionid="{{ (($option['id'] ?? null) ?? null) }}"
+   data-subid="{{ (($sub_val['id'] ?? null) ?? null) }}" name="configoption[{{ (($option['id'] ?? null) ?? null) }}]" value="{{ (($sub_val['id'] ?? null) ?? null) }}"
+   class="form-check-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked@endif> {{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
 @endforeach
 </div>
 </div>
 </div>
-<div class="lingAge-{{ \App\Services\Theme\BladeRenderer::text((($option['id'] ?? null) ?? null)) }}-son">
+<div class="lingAge-{{ (($option['id'] ?? null) ?? null) }}-son">
 @if((isset($option['son']) && ($option['son'] ?? null)))
 @foreach((($option['son'] ?? null) ?? []) as $son_k1 => $son_v1)
 <div class="form-group row configureproduct">
-<label for="example-search-input" class="col-md-2 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($son_v1['option_name'] ?? null) ?? null)) }}@if(($son_v1['notes'] ?? null))
-<span data-toggle="tooltip" data-placement="right" title="{{ \App\Services\Theme\BladeRenderer::text((($son_v1['notes'] ?? null) ?? null)) }}">
+<label for="example-search-input" class="col-md-2 col-form-label">{{ (($son_v1['option_name'] ?? null) ?? null) }}@if(($son_v1['notes'] ?? null))
+<span data-toggle="tooltip" data-placement="right" title="{{ (($son_v1['notes'] ?? null) ?? null) }}">
 <i class="bx bxs-help-circle pointer text-primary"></i>
 </span>
 @endif
@@ -122,10 +120,10 @@ $(function () {
 <div class="col-md-10">
 <div class="btn-group btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
 @foreach((($son_v1['sub'] ?? null) ?? []) as $sub_key=>$sub_val)
-<label class="btn btn-primary btn-sm @if(($son_v1['subid'] ?? null)==($sub_val['id'] ?? null))active<?php ?>@endif">
-<input id="config{{ \App\Services\Theme\BladeRenderer::text((($son_v1['id'] ?? null) ?? null)) }}_{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}" type="radio" data-optionid="{{ \App\Services\Theme\BladeRenderer::text((($option['id'] ?? null) ?? null)) }}"
-   data-subid="{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}" name="configoption[{{ \App\Services\Theme\BladeRenderer::text((($son_v1['id'] ?? null) ?? null)) }}]" value="{{ \App\Services\Theme\BladeRenderer::text((($sub_val['id'] ?? null) ?? null)) }}"
-   class="form-check-input" @if(($son_v1['subid'] ?? null)==($sub_val['id'] ?? null)) checked @endif> {{ \App\Services\Theme\BladeRenderer::text((($sub_val['option_name'] ?? null) ?? null)) }}</label>
+<label class="btn btn-primary btn-sm @if(($son_v1['subid'] ?? null)==($sub_val['id'] ?? null))active@endif">
+<input id="config{{ (($son_v1['id'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="radio" data-optionid="{{ (($option['id'] ?? null) ?? null) }}"
+   data-subid="{{ (($sub_val['id'] ?? null) ?? null) }}" name="configoption[{{ (($son_v1['id'] ?? null) ?? null) }}]" value="{{ (($sub_val['id'] ?? null) ?? null) }}"
+   class="form-check-input" @if(($son_v1['subid'] ?? null)==($sub_val['id'] ?? null)) checked @endif> {{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
 @endforeach
 </div>
 </div>
@@ -137,11 +135,11 @@ $(function () {
 @endforeach
 
 
-<input type="hidden" name="pid" value="{{ \App\Services\Theme\BladeRenderer::text((($UpgradeConfig['pid'] ?? null) ?? null)) }}">
+<input type="hidden" name="pid" value="{{ (($UpgradeConfig['pid'] ?? null) ?? null) }}">
 </form>
    <div class="modal-footer">
-  <button type="button" class="btn btn-primary waves-effect waves-light submit">{{ \App\Services\Theme\BladeRenderer::text((($Lang['upgrade_next_step'] ?? null) ?? null)) }}</button>
-  <button type="button" class="btn btn-secondary waves-effect" data-dismiss="modal">{{ \App\Services\Theme\BladeRenderer::text((($Lang['return'] ?? null) ?? null)) }}</button>
+  <button type="button" class="btn btn-primary waves-effect waves-light submit">{{ (($Lang['upgrade_next_step'] ?? null) ?? null) }}</button>
+  <button type="button" class="btn btn-secondary waves-effect" data-dismiss="modal">{{ (($Lang['return'] ?? null) ?? null) }}</button>
   </div>
 
 
@@ -156,7 +154,7 @@ $(this).data('submit', 1);
 $(this).prepend('<i class="bx bx-loader bx-spin font-size-16 align-middle mr-2"></i>')
 let _this = $(this);
 $.ajax({
-url: "/servicedetail?id={!! \think\View::scriptString((($Think['get']['id'] ?? null) ?? null)) !!}&action=upgrade_config",
+url: "/servicedetail?id={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}&action=upgrade_config",
 type: 'POST',
 data: $('#modalUpgradeConfigStepOne form').serialize() + '&action=upgrade_config',
 success: function(res){
@@ -175,11 +173,11 @@ $('#modalUpgradeConfigStepTwo').modal("show");
 $("#upgradeConfigDiv").append(res);
 }
 _this.removeData('submit')
-_this.html("{!! \think\View::scriptString((($Lang['upgrade_next_step'] ?? null) ?? null)) !!}");
+_this.html("{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['upgrade_next_step'] ?? null) ?? null)) !!}");
 },
 error: function(){
 _this.removeData('submit')
-_this.html("{!! \think\View::scriptString((($Lang['upgrade_next_step'] ?? null) ?? null)) !!}");
+_this.html("{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['upgrade_next_step'] ?? null) ?? null)) !!}");
 }
 })
 }
@@ -264,7 +262,7 @@ $('.lingAge-' + data.cid + '-son').html(html);
 <link rel="stylesheet" href="@themeAsset('assets/libs/bootstrap-select/css/bootstrap-select.min.css')">
 <script src="@themeAsset('assets/libs/bootstrap-select/js/bootstrap-select.min.js')"></script>
 <script>
-var links={!! (\think\View::scriptJson(($UpgradeConfig['links'] ?? null)) ?? null) !!};
+var links={!! (\App\Services\Theme\ThemeOutput::json(($UpgradeConfig['links'] ?? null)) ?? null) !!};
 $('.selectpicker').selectpicker();
 //下拉
 $("form[data-class=\"configoption_form\"] select").change(function(){
@@ -737,51 +735,51 @@ checkedSnubSeq=true;
 <div class="modal-dialog modal-dialog-centered " style="min-width: 42%;">
 <div class="modal-content">
 <div class="modal-header">
-<h5 class="modal-title mt-0" id="myLargeModalLabel">{{ \App\Services\Theme\BladeRenderer::text((($Lang['upgrade_settlement'] ?? null) ?? null)) }}</h5>
+<h5 class="modal-title mt-0" id="myLargeModalLabel">{{ (($Lang['upgrade_settlement'] ?? null) ?? null) }}</h5>
 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
 <span aria-hidden="true">&times;</span>
 </button>
 </div>
 <div class="modal-body">
 <form>
-<input type="hidden" value="{{ \App\Services\Theme\BladeRenderer::text(($Token ?? null)) }}" style="display: none;" />
+<input type="hidden" value="{{ ($Token ?? null) }}" style="display: none;" />
 
 <div class="table-responsive">
 <table class="table table-centered mb-0 table-nowrap">
 <thead class="thead-light">
 <tr>
-<th scope="col">{{ \App\Services\Theme\BladeRenderer::text((($Lang['upgrade_original_configuration'] ?? null) ?? null)) }}</th>
-<th scope="col">{{ \App\Services\Theme\BladeRenderer::text((($Lang['price'] ?? null) ?? null)) }}</th>
-<th scope="col">{{ \App\Services\Theme\BladeRenderer::text((($Lang['upgrade_after_discount'] ?? null) ?? null)) }}</th>
+<th scope="col">{{ (($Lang['upgrade_original_configuration'] ?? null) ?? null) }}</th>
+<th scope="col">{{ (($Lang['price'] ?? null) ?? null) }}</th>
+<th scope="col">{{ (($Lang['upgrade_after_discount'] ?? null) ?? null) }}</th>
 <th scope="col"></th>
-<th scope="col">{{ \App\Services\Theme\BladeRenderer::text((($Lang['upgrade_new_configuration'] ?? null) ?? null)) }}</th>
-<th scope="col">{{ \App\Services\Theme\BladeRenderer::text((($Lang['price'] ?? null) ?? null)) }}</th>
-<th scope="col">{{ \App\Services\Theme\BladeRenderer::text((($Lang['upgrade_after_discount'] ?? null) ?? null)) }}</th>
+<th scope="col">{{ (($Lang['upgrade_new_configuration'] ?? null) ?? null) }}</th>
+<th scope="col">{{ (($Lang['price'] ?? null) ?? null) }}</th>
+<th scope="col">{{ (($Lang['upgrade_after_discount'] ?? null) ?? null) }}</th>
 </tr>
 </thead>
 <tbody>
 @foreach((($UpgradeConfig['alloption'] ?? null) ?? []) as $item)
 <tr>
 <td scope="row">
-<h5 class="font-size-14 text-truncate" style="position: relative;">{{ \App\Services\Theme\BladeRenderer::text((($item['option_name'] ?? null) ?? null)) }}:@if(($item['option_type'] ?? null)==4 || ($item['option_type'] ?? null)==7 || ($item['option_type'] ?? null)==9 || ($item['option_type'] ?? null)==11 || ($item['option_type'] ?? null)==14 || ($item['option_type'] ?? null)==15 || ($item['option_type'] ?? null)==16 || ($item['option_type'] ?? null)==17 || ($item['option_type'] ?? null)==18 || ($item['option_type'] ?? null)==19) {{ \App\Services\Theme\BladeRenderer::text((($item['old_qty'] ?? null) ?? null)) }} @else{{ \App\Services\Theme\BladeRenderer::text((($item['old_suboption_name'] ?? null) ?? null)) }}@endif</h5>
+<h5 class="font-size-14 text-truncate" style="position: relative;">{{ (($item['option_name'] ?? null) ?? null) }}:@if(($item['option_type'] ?? null)==4 || ($item['option_type'] ?? null)==7 || ($item['option_type'] ?? null)==9 || ($item['option_type'] ?? null)==11 || ($item['option_type'] ?? null)==14 || ($item['option_type'] ?? null)==15 || ($item['option_type'] ?? null)==16 || ($item['option_type'] ?? null)==17 || ($item['option_type'] ?? null)==18 || ($item['option_type'] ?? null)==19) {{ (($item['old_qty'] ?? null) ?? null) }} @else{{ (($item['old_suboption_name'] ?? null) ?? null) }}@endif</h5>
 </td>
 <td>
-<h5 class="font-size-14 text-truncate" style="position: relative;">{{ \App\Services\Theme\BladeRenderer::text((($item['old_sub_pricing_base'] ?? null) ?? null)) }}</h5>
+<h5 class="font-size-14 text-truncate" style="position: relative;">{{ (($item['old_sub_pricing_base'] ?? null) ?? null) }}</h5>
 </td>
 <td>
-<h5 class="font-size-14 text-truncate" style="position: relative;">{{ \App\Services\Theme\BladeRenderer::text((($item['old_sub_pricing'] ?? null) ?? null)) }}</h5>
+<h5 class="font-size-14 text-truncate" style="position: relative;">{{ (($item['old_sub_pricing'] ?? null) ?? null) }}</h5>
 </td>
 <td>
 <img style="width:16px; right:20%;margin-top: -10px;" src="@themeAsset('assets/images/left-icon.png')" />
 </td>
 <td>
-<h5 class="font-size-14 text-truncate">{{ \App\Services\Theme\BladeRenderer::text((($item['option_name'] ?? null) ?? null)) }}:@if(($item['option_type'] ?? null)==4 || ($item['option_type'] ?? null)==7 || ($item['option_type'] ?? null)==9 || ($item['option_type'] ?? null)==11 || ($item['option_type'] ?? null)==14 || ($item['option_type'] ?? null)==15 || ($item['option_type'] ?? null)==16 || ($item['option_type'] ?? null)==17 || ($item['option_type'] ?? null)==18 || ($item['option_type'] ?? null)==19) {{ \App\Services\Theme\BladeRenderer::text((($item['qty'] ?? null) ?? null)) }} @else{{ \App\Services\Theme\BladeRenderer::text((($item['suboption_name'] ?? null) ?? null)) }}@endif</h5>
+<h5 class="font-size-14 text-truncate">{{ (($item['option_name'] ?? null) ?? null) }}:@if(($item['option_type'] ?? null)==4 || ($item['option_type'] ?? null)==7 || ($item['option_type'] ?? null)==9 || ($item['option_type'] ?? null)==11 || ($item['option_type'] ?? null)==14 || ($item['option_type'] ?? null)==15 || ($item['option_type'] ?? null)==16 || ($item['option_type'] ?? null)==17 || ($item['option_type'] ?? null)==18 || ($item['option_type'] ?? null)==19) {{ (($item['qty'] ?? null) ?? null) }} @else{{ (($item['suboption_name'] ?? null) ?? null) }}@endif</h5>
 </td>
 <td>
-<h5 class="font-size-14 text-truncate" style="position: relative;">{{ \App\Services\Theme\BladeRenderer::text((($item['new_sub_pricing_base'] ?? null) ?? null)) }}</h5>
+<h5 class="font-size-14 text-truncate" style="position: relative;">{{ (($item['new_sub_pricing_base'] ?? null) ?? null) }}</h5>
 </td>
 <td>
-<h5 class="font-size-14 text-truncate" style="position: relative;">{{ \App\Services\Theme\BladeRenderer::text((($item['new_sub_pricing'] ?? null) ?? null)) }}</h5>
+<h5 class="font-size-14 text-truncate" style="position: relative;">{{ (($item['new_sub_pricing'] ?? null) ?? null) }}</h5>
 </td>
 
 </tr>
@@ -816,37 +814,37 @@ $('.get-input-focus').val('').focus();
 <div class="yhm-flex">
 <div style="width:60%">
 <div class="d-flex mb-3 change-height" style="position:relative; margin-bottom: 0px !important">
-<span class="tips-text">{{ \App\Services\Theme\BladeRenderer::text((($Lang['discount_code'] ?? null) ?? null)) }}</span>
+<span class="tips-text">{{ (($Lang['discount_code'] ?? null) ?? null) }}</span>
 <img class="clear-icon" src="@themeAsset('assets/images/clear-icon.png')" />
 <span class="error-text"></span>
 @if(!($UpgradeConfig['promo_code'] ?? null))
-<input type="text" name="pormo_code" class="form-control get-input-focus" value="{{ \App\Services\Theme\BladeRenderer::text((($UpgradeConfig['promo_code'] ?? null) ?? null)) }}" placeholder="{{ \App\Services\Theme\BladeRenderer::text((($Lang['discount_code'] ?? null) ?? null)) }}" style="width:108px"/>
+<input type="text" name="pormo_code" class="form-control get-input-focus" value="{{ (($UpgradeConfig['promo_code'] ?? null) ?? null) }}" placeholder="{{ (($Lang['discount_code'] ?? null) ?? null) }}" style="width:108px"/>
 <button class="btn btn-primary ml-2 use_promo_code focus-button" disabled
-type="button" style="width: auto; height:38px">{{ \App\Services\Theme\BladeRenderer::text((($Lang['application'] ?? null) ?? null)) }}</button>
+type="button" style="width: auto; height:38px">{{ (($Lang['application'] ?? null) ?? null) }}</button>
 @else
-<span class="tips-text" style="display: block;">{{ \App\Services\Theme\BladeRenderer::text((($Lang['discount_code'] ?? null) ?? null)) }}</span>
-<span class="form-control" style="width:108px">{{ \App\Services\Theme\BladeRenderer::text((($UpgradeConfig['promo_code'] ?? null) ?? null)) }}</span>
-<button class="btn btn-primary ml-2 remove_promo_code" type="button" style="width: auto; height:38px" >{{ \App\Services\Theme\BladeRenderer::text((($Lang['remove'] ?? null) ?? null)) }}</button>
+<span class="tips-text" style="display: block;">{{ (($Lang['discount_code'] ?? null) ?? null) }}</span>
+<span class="form-control" style="width:108px">{{ (($UpgradeConfig['promo_code'] ?? null) ?? null) }}</span>
+<button class="btn btn-primary ml-2 remove_promo_code" type="button" style="width: auto; height:38px" >{{ (($Lang['remove'] ?? null) ?? null) }}</button>
 @endif
 </div>
 @if(($UpgradeConfig['has_renew'] ?? null) == true)
-<div class="tips-div"><img src="@themeAsset('assets/images/warning-icon.png')">{{ \App\Services\Theme\BladeRenderer::text((($Lang['invoice_error'] ?? null) ?? null)) }}<font>x</font></div>
+<div class="tips-div"><img src="@themeAsset('assets/images/warning-icon.png')">{{ (($Lang['invoice_error'] ?? null) ?? null) }}<font>x</font></div>
 @endif
 </div>
 <div style="width: 40%;">
 <div class="text-right font-size-18" style="font-size: 12px !important; color:#999 !important; margin-bottom:10px !important">
-{{ \App\Services\Theme\BladeRenderer::text((($Lang['total'] ?? null) ?? null)) }}：<span class="text-primary" style="color:#6064FF !important;font-size:12px !important">{{ \App\Services\Theme\BladeRenderer::text((($UpgradeConfig['currency']['prefix'] ?? null) ?? null)) }}<font style="font-weight: bold !important; font-size:18px !important">{{ \App\Services\Theme\BladeRenderer::text((($UpgradeConfig['total'] ?? null) ?? null)) }}</font>{{ \App\Services\Theme\BladeRenderer::text((($UpgradeConfig['currency']['suffix'] ?? null) ?? null)) }}/{{ \App\Services\Theme\BladeRenderer::text((($UpgradeConfig['billingcycle_zh'] ?? null) ?? null)) }}</span>
+{{ (($Lang['total'] ?? null) ?? null) }}：<span class="text-primary" style="color:#6064FF !important;font-size:12px !important">{{ (($UpgradeConfig['currency']['prefix'] ?? null) ?? null) }}<font style="font-weight: bold !important; font-size:18px !important">{{ (($UpgradeConfig['total'] ?? null) ?? null) }}</font>{{ (($UpgradeConfig['currency']['suffix'] ?? null) ?? null) }}/{{ (($UpgradeConfig['billingcycle_zh'] ?? null) ?? null) }}</span>
 </div>
 </div>
 </div>
-<input type="hidden" name="hid" style="display: none;" value="{{ \App\Services\Theme\BladeRenderer::text((($Think['get']['id'] ?? null) ?? null)) }}">
+<input type="hidden" name="hid" style="display: none;" value="{{ (($themeQuery['id'] ?? null) ?? null) }}">
 @foreach((($UpgradeConfig['configoptions'] ?? null) ?? []) as $key=>$item)
-<input type="hidden" style="display: none;" name="configoption[{{ \App\Services\Theme\BladeRenderer::text(($key ?? null)) }}]" value="{{ \App\Services\Theme\BladeRenderer::text(($item ?? null)) }}">
+<input type="hidden" style="display: none;" name="configoption[{{ ($key ?? null) }}]" value="{{ ($item ?? null) }}">
 @endforeach
 </form>
 <div class="modal-footer">
-<button type="button" class="btn btn-primary waves-effect waves-light submit">{{ \App\Services\Theme\BladeRenderer::text((($Lang['upgrade_next_step'] ?? null) ?? null)) }}</button>
-<button type="button" class="btn btn-secondary waves-effect goback">{{ \App\Services\Theme\BladeRenderer::text((($Lang['return'] ?? null) ?? null)) }}</button>
+<button type="button" class="btn btn-primary waves-effect waves-light submit">{{ (($Lang['upgrade_next_step'] ?? null) ?? null) }}</button>
+<button type="button" class="btn btn-secondary waves-effect goback">{{ (($Lang['return'] ?? null) ?? null) }}</button>
 </div>
 </div>
 </div>
@@ -865,7 +863,7 @@ type="button" style="width: auto; height:38px">{{ \App\Services\Theme\BladeRende
 <p style="line-height: 100px;">您正在修改该产品的配置信息，请确认是否继续操作</p>
 <div class="modal-footer">
 <button type="button" class="btn btn-primary waves-effect waves-light submit">确认</button>
-<button type="button" class="btn btn-secondary waves-effect goback">{{ \App\Services\Theme\BladeRenderer::text((($Lang['return'] ?? null) ?? null)) }}</button>
+<button type="button" class="btn btn-secondary waves-effect goback">{{ (($Lang['return'] ?? null) ?? null) }}</button>
 </div>
 </div>
 </div>
@@ -881,10 +879,10 @@ var r = window.location.search.substr(1).match(reg); //匹配目标参数
 
 if (r != null) return unescape(r[2]);
 
-return null; //{!! \think\View::scriptJson((($Lang['return'] ?? null) ?? null)) !!}参数值
+return null; //{!! \App\Services\Theme\ThemeOutput::json((($Lang['return'] ?? null) ?? null)) !!}参数值
 
 }
-  var product_type = '{!! \think\View::scriptString((($Detail['host_data']['type'] ?? null) ?? null)) !!}'
+  var product_type = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Detail['host_data']['type'] ?? null) ?? null)) !!}'
  var flag = true
    $('#modalUpgradeConfigStepTwo .submit').on('click', function(){
  if(flag){
@@ -946,7 +944,7 @@ $(this).data('submit', 1)
 /* $(this).prepend('<i class="bx bx-loader bx-spin font-size-16 align-middle mr-2"></i>'); */
 let _this = $(this)
 $.ajax({
-url: "/servicedetail?id={!! \think\View::scriptString((($Think['get']['id'] ?? null) ?? null)) !!}&action=upgrade_config_use_promo_code",
+url: "/servicedetail?id={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}&action=upgrade_config_use_promo_code",
 type: 'POST',
 data: $('#modalUpgradeConfigStepTwo form').serialize(),
 success: function(res){
@@ -959,11 +957,11 @@ $('#modalUpgradeConfigStepTwo').modal("show");
 $("#upgradeConfigDiv").append(res);
 }
 _this.removeData('submit')
-_this.html("{!! \think\View::scriptString((($Lang['application'] ?? null) ?? null)) !!}");
+_this.html("{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['application'] ?? null) ?? null)) !!}");
 },
 error: function(){
 _this.removeData('submit')
-_this.html("{!! \think\View::scriptString((($Lang['application'] ?? null) ?? null)) !!}");
+_this.html("{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['application'] ?? null) ?? null)) !!}");
 }
 })
 $.ajax({
@@ -993,7 +991,7 @@ $(this).data('submit', 1)
 $(this).prepend('<i class="bx bx-loader bx-spin font-size-16 align-middle mr-2"></i>');
 let _this = $(this)
 $.ajax({
-url: "/servicedetail?id={!! \think\View::scriptString((($Think['get']['id'] ?? null) ?? null)) !!}&action=upgrade_config_remove_promo_code",
+url: "/servicedetail?id={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}&action=upgrade_config_remove_promo_code",
 type: 'POST',
 data: $('#modalUpgradeConfigStepTwo form').serialize(),
 success: function(res){
@@ -1006,11 +1004,11 @@ $('#modalUpgradeConfigStepTwo').modal("show");
 $("#upgradeConfigDiv").append(res);
 }
 _this.removeData('submit')
-_this.html("{!! \think\View::scriptString((($Lang['remove'] ?? null) ?? null)) !!}");
+_this.html("{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['remove'] ?? null) ?? null)) !!}");
 },
 error: function(){
 _this.removeData('submit')
-_this.html("{!! \think\View::scriptString((($Lang['remove'] ?? null) ?? null)) !!}");
+_this.html("{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['remove'] ?? null) ?? null)) !!}");
 }
 })
 }
@@ -1168,4 +1166,3 @@ $(this).after('<span class="range_none" title="'+t+'" style="width: '+oneWidth+'
 }
 })
 </script>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>

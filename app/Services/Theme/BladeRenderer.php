@@ -25,7 +25,7 @@ final class BladeRenderer
 
         if ($theme !== self::THEME
             || !is_file(resource_path("views/clientarea/{$tplName}.blade.php"))
-            || !is_file(public_path("themes/clientarea/{$theme}/{$tplName}.tpl"))) {
+           ) {
             return null;
         }
 
@@ -46,7 +46,7 @@ final class BladeRenderer
 
         if ($theme !== self::CART_THEME
             || !is_file(resource_path("views/cart/{$theme}/{$tplName}.blade.php"))
-            || !is_file(public_path("themes/cart/{$theme}/{$tplName}.tpl"))) {
+           ) {
             return null;
         }
 
@@ -71,6 +71,12 @@ final class BladeRenderer
         $data['themeAssetRoot'] = $isCart ? '/themes/cart/'.self::CART_THEME : '/themes/clientarea/'.$theme;
         $data['themeAutoInclude'] = $config['autoinclude'] ?? (defined('VIEW_TEMPLATE_WEBSITE') && VIEW_TEMPLATE_WEBSITE);
         $data['__includeAttrs'] = [];
+        $data['themeQuery'] = $request->query();
+        $data['themePost'] = $request->post();
+        $data['themeInput'] = $data['Think']['request'];
+        $data['themeLayout'] = $data['themeAutoInclude']
+            ? ($isCart ? 'cart.qrccart.layouts.app' : (in_array(basename(str_replace('.', '/', $viewName)), ['login', 'register', 'pwreset', 'bind', 'loginaccesstoken'], true) ? 'clientarea.layouts.auth' : 'clientarea.layouts.app'))
+            : null;
 
         $previousThink = View::shared('Think');
         $timezone = date_default_timezone_get();
@@ -103,9 +109,6 @@ final class BladeRenderer
         }
 
         // Generated views prefix their output so Blade retains legacy leading whitespace.
-        if (!str_starts_with($html, self::GENERATED_PREFIX)) {
-            return $html;
-        }
         $html = str_replace(self::GENERATED_PREFIX, '', $html);
         if (!$request->hasSession() || !preg_match('/<head(?:\s[^>]*)?>/i', $html, $head, PREG_OFFSET_CAPTURE)) {
             return $html;

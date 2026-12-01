@@ -1,5 +1,3 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 <link href="@themeAsset('assets/libs/summernote/summernote-bs4.min.css')" rel="stylesheet" type="text/css">
 <script src="@themeAsset('assets/libs/summernote/summernote-bs4.min.js')"></script>
 <script src="@themeAsset('assets/libs/summernote/lang/summernote-zh-CN.min.js')"></script>
@@ -19,4 +17,4 @@ toolbar: [//工具栏配置
 ],
 })
 });
-</script><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+</script>
