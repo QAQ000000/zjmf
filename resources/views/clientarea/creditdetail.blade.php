@@ -1,5 +1,5 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
+@extends($themeLayout ?? 'clientarea.layouts.fragment')
+@section('content')
 
 
 <style>
@@ -90,17 +90,17 @@ float: right;
 <div class="col-md-9">
   <div class="d-flex justify-content-between align-items-md-center flex-column flex-md-row" >
 <div class="d-flex flex-column px-0 order-2 order-md-1" style="z-index:2">
-  <span class="font-size-20 font-weight-bold text-white mb-3">{{ \App\Services\Theme\BladeRenderer::text((($ViewBilling['detail']['username'] ?? null) ?? null)) }}</span>
+  <span class="font-size-20 font-weight-bold text-white mb-3">{{ (($ViewBilling['detail']['username'] ?? null) ?? null) }}</span>
 
   <span class="d-flex flex-column font-size-16 font-weight-bold text-white">
-<span>{{ \App\Services\Theme\BladeRenderer::text((($ViewBilling['detail']['companyname'] ?? null) ?? null)) }}</span>
-<span>{{ \App\Services\Theme\BladeRenderer::text((($UserInfo['user']['address1'] ?? null) ?? null)) }}</span>
+<span>{{ (($ViewBilling['detail']['companyname'] ?? null) ?? null) }}</span>
+<span>{{ (($UserInfo['user']['address1'] ?? null) ?? null) }}</span>
   </span>
 </div>
 <h3 class="display-4 font-weight-bold text-white order-1 order-md-2">
 @if(($Pay['PayStatus'] ?? null)=='Paid')
-{{ \App\Services\Theme\BladeRenderer::text((($Lang['paid'] ?? null) ?? null)) }}@else
-{{ \App\Services\Theme\BladeRenderer::text((($Lang['unpaid'] ?? null) ?? null)) }}@endif
+{{ (($Lang['paid'] ?? null) ?? null) }}@else()
+{{ (($Lang['unpaid'] ?? null) ?? null) }}@endif()
 </h3>
   </div>
 </div>
@@ -125,16 +125,16 @@ float: right;
   <div class="table-responsive" style="padding: 0 20px;">
 @if(($CreditDetail['invoices'] ?? null))
 @foreach((($CreditDetail['invoices'] ?? null) ?? []) as $item)
-<h5 class="title_h4">账单#{{ \App\Services\Theme\BladeRenderer::text((($item['id'] ?? null) ?? null)) }} <span>{{ \App\Services\Theme\BladeRenderer::text((($item['subtotal'] ?? null) ?? null)) }}</span></h5>
+<h5 class="title_h4">账单#{{ (($item['id'] ?? null) ?? null) }} <span>{{ (($item['subtotal'] ?? null) ?? null) }}</span></h5>
   <ul class="order_title">
 @foreach((($item['invoice_items'] ?? null) ?? []) as $list)
 <li>
-  <p style="width:70%">{{ \App\Services\Theme\BladeRenderer::text((($list['description'] ?? null) ?? null)) }}</p><p style="text-align: right;width:30%">{{ \App\Services\Theme\BladeRenderer::text((($CreditDetail['currency']['prefix'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['amount'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($CreditDetail['currency']['suffix'] ?? null) ?? null)) }}</p>
+  <p style="width:70%">{{ (($list['description'] ?? null) ?? null) }}</p><p style="text-align: right;width:30%">{{ (($CreditDetail['currency']['prefix'] ?? null) ?? null) }}{{ (($list['amount'] ?? null) ?? null) }}{{ (($CreditDetail['currency']['suffix'] ?? null) ?? null) }}</p>
 </li>
-@endforeach
+@endforeach()
   </ul>
-@endforeach
-@endif
+@endforeach()
+@endif()
   </div>
 </div>
   </div>
@@ -147,26 +147,26 @@ float: right;
 
   <thead>
   <tr>
-  <th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['transaction_date'] ?? null) ?? null)) }}</th>
-  <th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['payment_method'] ?? null) ?? null)) }}</th>
-  <th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['transaction_serial_number'] ?? null) ?? null)) }}</th>
-  <th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['amount_money'] ?? null) ?? null)) }}</th>
+  <th>{{ (($Lang['transaction_date'] ?? null) ?? null) }}</th>
+  <th>{{ (($Lang['payment_method'] ?? null) ?? null) }}</th>
+  <th>{{ (($Lang['transaction_serial_number'] ?? null) ?? null) }}</th>
+  <th>{{ (($Lang['amount_money'] ?? null) ?? null) }}</th>
   </tr>
   </thead>
   <tbody>
 @foreach((($ViewBilling['accounts'] ?? null) ?? []) as $accounts)
   <tr class="table-light">
-  <td>{{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i:s", is_numeric((($accounts['pay_time'] ?? null) ?? null)) ? (int)(($accounts['pay_time'] ?? null) ?? null) : (int)strtotime((string)(($accounts['pay_time'] ?? null) ?? null)))) }}</td>
-  <td>{{ \App\Services\Theme\BladeRenderer::text((($accounts['gateway'] ?? null) ?? null)) }}</td>
-  <td>@if(($accounts['trans_id'] ?? null)){{ \App\Services\Theme\BladeRenderer::text((($accounts['trans_id'] ?? null) ?? null)) }}@else-@endif</td>
-  <td>{{ \App\Services\Theme\BladeRenderer::text((($accounts['amount_in'] ?? null) ?? null)) }}</td>
+  <td>{{ date("Y-m-d H:i:s", is_numeric((($accounts['pay_time'] ?? null) ?? null)) ? (int)(($accounts['pay_time'] ?? null) ?? null) : (int)strtotime((string)(($accounts['pay_time'] ?? null) ?? null))) }}</td>
+  <td>{{ (($accounts['gateway'] ?? null) ?? null) }}</td>
+  <td>@if(($accounts['trans_id'] ?? null)){{ (($accounts['trans_id'] ?? null) ?? null) }}@else()-@endif()</td>
+  <td>{{ (($accounts['amount_in'] ?? null) ?? null) }}</td>
   </tr>
-@endforeach
+@endforeach()
 
   </tbody>
   </table>
   </div>
-  @endif
+  @endif()
 </div>
   </div>
 
@@ -183,7 +183,7 @@ float: right;
 <div class="card-body">
   
    <div id="pay-content">
-  @include('clientarea.includes.pay', ['themeAutoInclude' => false, '__includeAttrs' => []])
+  @include('clientarea.includes.pay')
 </div>
 </div>
 </div>
@@ -201,7 +201,7 @@ $(document).on('click', '.pdfdownload', function () {
   setTimeout(function(){
 $(this).show()
   }, 50);
-  toastr.success('{!! \think\View::scriptString((($Lang['please_wait_while_building'] ?? null) ?? null)) !!}...')
+  toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['please_wait_while_building'] ?? null) ?? null)) !!}...')
   html2canvas(document.getElementById('pdfCentent'), {
 logging: false
   }).then(function (canvas) {
@@ -224,10 +224,11 @@ while (renderedHeight < canvas.height) {
   if (renderedHeight < canvas.height) { pdf.addPage() }// 如果后面还有内容，添加一个空页
   // delete page;
 }
-pdf.save('{!! \think\View::scriptString((($Lang['bill'] ?? null) ?? null)) !!}#{!! \think\View::scriptString((($Think['get']['id'] ?? null) ?? null)) !!}_' + new Date().getTime())
+pdf.save('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['bill'] ?? null) ?? null)) !!}#{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}_' + new Date().getTime())
   })
 });
   })
 </script>
 
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+
+@endsection

@@ -7,6 +7,8 @@ final class ThemeHtmlContract
 {
     public static function normalize(string $html): string
     {
+        // HTML comments are inert DOM content; native templates remove executable dead directives.
+        $html = preg_replace('/<!--.*?-->/s', '', $html);
         $protected = [];
         $html = preg_replace_callback('~<(script|style|pre|textarea)\b[^>]*>.*?</\1\s*>~is', static function ($match) use (&$protected) {
             $key = '<THEMEPROTECTED'.count($protected).'END>';

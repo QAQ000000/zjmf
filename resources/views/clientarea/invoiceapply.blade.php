@@ -1,6 +1,6 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
-@include('clientarea.includes.tablestyle', ['themeAutoInclude' => false, '__includeAttrs' => []])
+@extends($themeLayout ?? 'clientarea.layouts.fragment')
+@section('content')
+@include('clientarea.includes.tablestyle')
 
 <div class="card">
 <div class="card-body">
@@ -38,11 +38,11 @@
 <thead class="thead-light">
 <tr>
 <th><input type="checkbox" /></th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['bill_no'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['amount_money'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['type'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['payment_time'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['operating'] ?? null) ?? null)) }}</th>
+<th>{{ (($Lang['bill_no'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['amount_money'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['type'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['payment_time'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['operating'] ?? null) ?? null) }}</th>
 </tr>
 </thead>
 <tbody>
@@ -50,27 +50,28 @@
 @foreach(($Invoiceapply ?? []) as $list)
 <tr>
 <td><input type="checkbox" /></td>
-<td><span class="badge badge-light"># {{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}</span></td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($list['subtotal'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($list['type_zh'] ?? null) ?? null)) }}</td>
-<td>@if(($list['paid_time'] ?? null)){{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($list['paid_time'] ?? null) ?? null)) ? (int)(($list['paid_time'] ?? null) ?? null) : (int)strtotime((string)(($list['paid_time'] ?? null) ?? null)))) }}@else-@endif</td>
+<td><span class="badge badge-light"># {{ (($list['id'] ?? null) ?? null) }}</span></td>
+<td>{{ (($list['subtotal'] ?? null) ?? null) }}</td>
+<td>{{ (($list['type_zh'] ?? null) ?? null) }}</td>
+<td>@if(($list['paid_time'] ?? null)){{ date("Y-m-d H:i", is_numeric((($list['paid_time'] ?? null) ?? null)) ? (int)(($list['paid_time'] ?? null) ?? null) : (int)strtotime((string)(($list['paid_time'] ?? null) ?? null))) }}@else()-@endif()</td>
 <td>
-<a href="#" class="text-primary mr-2">{{ \App\Services\Theme\BladeRenderer::text((($Lang['invoice'] ?? null) ?? null)) }}</a>
+<a href="#" class="text-primary mr-2">{{ (($Lang['invoice'] ?? null) ?? null) }}</a>
 </td>
 </tr>
-@endforeach
-@else
+@endforeach()
+@else()
 <tr>
 <td colspan="12">
-<div class="no-data">{{ \App\Services\Theme\BladeRenderer::text((($Lang['nothing'] ?? null) ?? null)) }}</div>
+<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
 </td>
 </tr>
-@endif
+@endif()
 </tbody>
 </table>
 </div>
 <!-- 表单底部调用开始 -->
-@include('clientarea.includes.tablefooter', ['themeAutoInclude' => false, '__includeAttrs' => []])
+@include('clientarea.includes.tablefooter')
 </div>
 </div>
-</div><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+</div>
+@endsection

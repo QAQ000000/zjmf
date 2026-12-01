@@ -1,9 +1,9 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
-@include('clientarea.includes.tablestyle', ['themeAutoInclude' => false, '__includeAttrs' => []])
+@extends($themeLayout ?? 'clientarea.layouts.fragment')
+@section('content')
+@include('clientarea.includes.tablestyle')
 <script>
 $(function () {
-var action = '{!! \think\View::scriptString((($Think['get']['action'] ?? null) ?? null)) !!}'
+var action = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['action'] ?? null) ?? null)) !!}'
 $('#accountsRecordSel').val(action == 'credit_record' ? 'credit_record' : (action == 'credit_limit' ? 'credit_limit' : 'accounts_record'))
 // $('input[name="expenseRecord"]').on('change', function () {
 // location.href = 'transaction?action=' + $("input[name='expenseRecord']:checked").val()
@@ -13,17 +13,17 @@ location.href = 'transaction?action=' + $('#accountsRecordSel').val()
 });
 
 // 排序
-var action = '{!! \think\View::scriptString((($Think['get']['action'] ?? null) ?? null)) !!}'
+var action = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['action'] ?? null) ?? null)) !!}'
 $('.bg-light th').on('click', function () {
-var sort = '{!! \think\View::scriptString((($Think['get']['sort'] ?? null) ?? null)) !!}'
-location.href = 'transaction?action=' + (action || 'accounts_record') + '&sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') + '&page={!! \think\View::scriptString((($Think['get']['page'] ?? null) ?? null)) !!}&limit={!! \think\View::scriptString((($Think['get']['limit'] ?? null) ?? null)) !!}'
+var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
+location.href = 'transaction?action=' + (action || 'accounts_record') + '&sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') + '&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
 })
 //排序样式
 changeStyle()
 function changeStyle() {
 $('.bg-light th.pointer').children().children().css('color','rgba(0, 0, 0, 0.1)')
-var sort = '{!! \think\View::scriptString((($Think['get']['sort'] ?? null) ?? null)) !!}'
-let orderby = '{!! \think\View::scriptString((($Think['get']['orderby'] ?? null) ?? null)) !!}'
+var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
+let orderby = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}'
 let index,
 n
 if(orderby === 'id') {
@@ -52,24 +52,24 @@ $('.bg-light th.pointer').children().children().eq(index).css('color','rgba(0, 0
 <div class="table-container">
 <ul class="nav nav-tabs" role="tablist">
 <li class="nav-item waves-effect waves-light">
-<a class="nav-link @if(($Think['get']['action'] ?? null)=='accounts_record' or ($Think['get']['action'] ?? null)=='credit_record' or ($Think['get']['action'] ?? null)=='credit_limit' or !($Think['get']['action'] ?? null))active<?php ?>@endif"
-href="transaction?action=accounts_record&sort={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['sort'] ?? null) ?? null)) }}&orderby={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['orderby'] ?? null) ?? null)) }}&page={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['page'] ?? null) ?? null)) }}&limit={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['limit'] ?? null) ?? null)) }}"
-role="tab">{{ \App\Services\Theme\BladeRenderer::text((($Lang['records_of_consumption'] ?? null) ?? null)) }}</a>
+<a class="nav-link @if(($themeQuery['action'] ?? null)=='accounts_record' or ($themeQuery['action'] ?? null)=='credit_record' or ($themeQuery['action'] ?? null)=='credit_limit' or !($themeQuery['action'] ?? null))active{{ '' }}@endif()"
+href="transaction?action=accounts_record&sort={{ (($themeQuery['sort'] ?? null) ?? null) }}&orderby={{ (($themeQuery['orderby'] ?? null) ?? null) }}&page={{ (($themeQuery['page'] ?? null) ?? null) }}&limit={{ (($themeQuery['limit'] ?? null) ?? null) }}"
+role="tab">{{ (($Lang['records_of_consumption'] ?? null) ?? null) }}</a>
 </li>
 <li class="nav-item waves-effect waves-light">
-<a class="nav-link @if(($Think['get']['action'] ?? null)=='recharge_record')active<?php ?>@endif"
-href="transaction?action=recharge_record&sort={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['sort'] ?? null) ?? null)) }}&orderby={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['orderby'] ?? null) ?? null)) }}&page={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['page'] ?? null) ?? null)) }}&limit={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['limit'] ?? null) ?? null)) }}"
-role="tab">{{ \App\Services\Theme\BladeRenderer::text((($Lang['recharge_record'] ?? null) ?? null)) }}</a>
+<a class="nav-link @if(($themeQuery['action'] ?? null)=='recharge_record')active{{ '' }}@endif()"
+href="transaction?action=recharge_record&sort={{ (($themeQuery['sort'] ?? null) ?? null) }}&orderby={{ (($themeQuery['orderby'] ?? null) ?? null) }}&page={{ (($themeQuery['page'] ?? null) ?? null) }}&limit={{ (($themeQuery['limit'] ?? null) ?? null) }}"
+role="tab">{{ (($Lang['recharge_record'] ?? null) ?? null) }}</a>
 </li>
 <li class="nav-item waves-effect waves-light">
-<a class="nav-link @if(($Think['get']['action'] ?? null)=='refund_record')active<?php ?>@endif"
-href="transaction?action=refund_record&sort={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['sort'] ?? null) ?? null)) }}&orderby={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['orderby'] ?? null) ?? null)) }}&page={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['page'] ?? null) ?? null)) }}&limit={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['limit'] ?? null) ?? null)) }}"
-role="tab">{{ \App\Services\Theme\BladeRenderer::text((($Lang['refund_record'] ?? null) ?? null)) }}</a>
+<a class="nav-link @if(($themeQuery['action'] ?? null)=='refund_record')active{{ '' }}@endif()"
+href="transaction?action=refund_record&sort={{ (($themeQuery['sort'] ?? null) ?? null) }}&orderby={{ (($themeQuery['orderby'] ?? null) ?? null) }}&page={{ (($themeQuery['page'] ?? null) ?? null) }}&limit={{ (($themeQuery['limit'] ?? null) ?? null) }}"
+role="tab">{{ (($Lang['refund_record'] ?? null) ?? null) }}</a>
 </li>
 <li class="nav-item waves-effect waves-light">
-<a class="nav-link @if(($Think['get']['action'] ?? null)=='withdraw_record')active<?php ?>@endif"
-href="transaction?action=withdraw_record&sort={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['sort'] ?? null) ?? null)) }}&orderby={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['orderby'] ?? null) ?? null)) }}&page={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['page'] ?? null) ?? null)) }}&limit={{ \App\Services\Theme\BladeRenderer::text((($Think['get']['limit'] ?? null) ?? null)) }}"
-role="tab">{{ \App\Services\Theme\BladeRenderer::text((($Lang['withdrawal_record'] ?? null) ?? null)) }}</a>
+<a class="nav-link @if(($themeQuery['action'] ?? null)=='withdraw_record')active{{ '' }}@endif()"
+href="transaction?action=withdraw_record&sort={{ (($themeQuery['sort'] ?? null) ?? null) }}&orderby={{ (($themeQuery['orderby'] ?? null) ?? null) }}&page={{ (($themeQuery['page'] ?? null) ?? null) }}&limit={{ (($themeQuery['limit'] ?? null) ?? null) }}"
+role="tab">{{ (($Lang['withdrawal_record'] ?? null) ?? null) }}</a>
 </li>
 
 </ul>
@@ -78,37 +78,36 @@ role="tab">{{ \App\Services\Theme\BladeRenderer::text((($Lang['withdrawal_record
 
 </div>
 <div class="table-search d-flex justify-content-end">
-@if(($Think['get']['action'] ?? null)=='accounts_record' || ($Think['get']['action'] ?? null)=='credit_record' || ($Think['get']['action'] ?? null)=='credit_limit' || !($Think['get']['action'] ?? null))
+@if(($themeQuery['action'] ?? null)=='accounts_record' || ($themeQuery['action'] ?? null)=='credit_record' || ($themeQuery['action'] ?? null)=='credit_limit' || !($themeQuery['action'] ?? null))
 <select class="selectpicker mt-2" id="accountsRecordSel" name="accountsRecordSel" data-style="btn-default" style="width: 150px">
-<option value="accounts_record">{{ \App\Services\Theme\BladeRenderer::text((($Lang['transaction_flow'] ?? null) ?? null)) }}</option>
-<option value="credit_record">{{ \App\Services\Theme\BladeRenderer::text((($Lang['balance'] ?? null) ?? null)) }}</option>
+<option value="accounts_record">{{ (($Lang['transaction_flow'] ?? null) ?? null) }}</option>
+<option value="credit_record">{{ (($Lang['balance'] ?? null) ?? null) }}</option>
 @if(($Userinfo['user']['is_open_credit_limit'] ?? null)==1)
-<option value="credit_limit">{{ \App\Services\Theme\BladeRenderer::text((($Lang['credit_amount'] ?? null) ?? null)) }}</option>
-@endif
+<option value="credit_limit">{{ (($Lang['credit_amount'] ?? null) ?? null) }}</option>
+@endif()
 </select>
-@endif
+@endif()
 </div>
 </div>
 
 <div class="table-responsive">
-@if(($Think['get']['action'] ?? null)=='accounts_record' or !($Think['get']['action'] ?? null))
-@include('clientarea.transaction.accounts_record', ['themeAutoInclude' => false, '__includeAttrs' => []])
-@elseif(($Think['get']['action'] ?? null)=='credit_record')
-@include('clientarea.transaction.credit_record', ['themeAutoInclude' => false, '__includeAttrs' => []])
-@elseif(($Think['get']['action'] ?? null)=='credit_limit')
-@include('clientarea.transaction.credit_limit', ['themeAutoInclude' => false, '__includeAttrs' => []])
-@elseif(($Think['get']['action'] ?? null)=='recharge_record')
-@include('clientarea.transaction.recharge_record', ['themeAutoInclude' => false, '__includeAttrs' => []])
-@elseif(($Think['get']['action'] ?? null)=='refund_record')
-@include('clientarea.transaction.refund_record', ['themeAutoInclude' => false, '__includeAttrs' => []])
-@elseif(($Think['get']['action'] ?? null)=='withdraw_record')
-@include('clientarea.transaction.withdraw_record', ['themeAutoInclude' => false, '__includeAttrs' => []])
-@endif
+@if(($themeQuery['action'] ?? null)=='accounts_record' or !($themeQuery['action'] ?? null))
+@include('clientarea.transaction.accounts_record')
+@elseif(($themeQuery['action'] ?? null)=='credit_record')
+@include('clientarea.transaction.credit_record')
+@elseif(($themeQuery['action'] ?? null)=='credit_limit')
+@include('clientarea.transaction.credit_limit')
+@elseif(($themeQuery['action'] ?? null)=='recharge_record')
+@include('clientarea.transaction.recharge_record')
+@elseif(($themeQuery['action'] ?? null)=='refund_record')
+@include('clientarea.transaction.refund_record')
+@elseif(($themeQuery['action'] ?? null)=='withdraw_record')
+@include('clientarea.transaction.withdraw_record')
+@endif()
 </div>
 <!-- 表单底部调用开始 -->
-@php($themeIncludeAttrs = \App\Services\Theme\BladeRenderer::includeAttributes(array (
-  'url' => 'transaction',
-), get_defined_vars()))@php(ob_start())@include('clientarea.includes.tablefooter', ['themeAutoInclude' => false, '__includeAttrs' => $themeIncludeAttrs] + $themeIncludeAttrs)<?= \App\Services\Theme\BladeRenderer::replaceIncludeAttributes(ob_get_clean(), $themeIncludeAttrs) ?>
+@include('clientarea.includes.tablefooter', ['url' => 'transaction'])
 </div>
 </div>
-</div><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+</div>
+@endsection

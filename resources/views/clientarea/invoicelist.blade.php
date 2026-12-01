@@ -1,43 +1,43 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
+@extends($themeLayout ?? 'clientarea.layouts.fragment')
+@section('content')
 <!-- 发票查看 -->
 <!-- select -->
 <link rel="stylesheet"
 href="@themeAsset('assets/libs/bootstrap-select/css/bootstrap-select.min.css')">
 <script src="@themeAsset('assets/libs/bootstrap-select/js/bootstrap-select.min.js')"></script>
-@include('clientarea.includes.paymodal', ['themeAutoInclude' => false, '__includeAttrs' => []])
+@include('clientarea.includes.paymodal')
 
-@if(($Think['get']['action'] ?? null) == 'check')
+@if(($themeQuery['action'] ?? null) == 'check')
 <div class="card">
 <div class="card-body">
 <div class="container-fluid">
 <div class="row mb-3">
 <div class="col-12">
-<label class="text-black-50">{{ \App\Services\Theme\BladeRenderer::text((($Lang['issue_type'] ?? null) ?? null)) }}：</label>
-<span class="text-black">{{ \App\Services\Theme\BladeRenderer::text((($Invoicedetail['voucher']['issue_type_zh'] ?? null) ?? null)) }}</span>
+<label class="text-black-50">{{ (($Lang['issue_type'] ?? null) ?? null) }}：</label>
+<span class="text-black">{{ (($Invoicedetail['voucher']['issue_type_zh'] ?? null) ?? null) }}</span>
 </div>
 <div class="col-xs-12 col-lg-6">
-<label class="text-black-50">{{ \App\Services\Theme\BladeRenderer::text((($Lang['header_information'] ?? null) ?? null)) }}：</label>
-<span class="text-black">{{ \App\Services\Theme\BladeRenderer::text((($Invoicedetail['voucher']['title'] ?? null) ?? null)) }}</span>
+<label class="text-black-50">{{ (($Lang['header_information'] ?? null) ?? null) }}：</label>
+<span class="text-black">{{ (($Invoicedetail['voucher']['title'] ?? null) ?? null) }}</span>
 </div>
 <div class="col-xs-12 col-lg-6">
-<label class="text-black-50">{{ \App\Services\Theme\BladeRenderer::text((($Lang['express_information'] ?? null) ?? null)) }}：</label>
-<span class="text-black">{{ \App\Services\Theme\BladeRenderer::text((($Invoicedetail['voucher']['name'] ?? null) ?? null)) }}</span>
+<label class="text-black-50">{{ (($Lang['express_information'] ?? null) ?? null) }}：</label>
+<span class="text-black">{{ (($Invoicedetail['voucher']['name'] ?? null) ?? null) }}</span>
 </div>
 <div class="col-12">
-<label class="text-black-50">{{ \App\Services\Theme\BladeRenderer::text((($Lang['mailing_address'] ?? null) ?? null)) }}：</label>
+<label class="text-black-50">{{ (($Lang['mailing_address'] ?? null) ?? null) }}：</label>
 <span
-class="text-black">{{ \App\Services\Theme\BladeRenderer::text((($Invoicedetail['voucher']['province'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($Invoicedetail['voucher']['city'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($Invoicedetail['voucher']['region'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($Invoicedetail['voucher']['detail'] ?? null) ?? null)) }}</span>
+class="text-black">{{ (($Invoicedetail['voucher']['province'] ?? null) ?? null) }}{{ (($Invoicedetail['voucher']['city'] ?? null) ?? null) }}{{ (($Invoicedetail['voucher']['region'] ?? null) ?? null) }}{{ (($Invoicedetail['voucher']['detail'] ?? null) ?? null) }}</span>
 </div>
 </div>
 </div>
 <table class="table mb-0">
 <thead>
 <tr>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['product_name'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['amount_money'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['tax_rate'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['tax_amount'] ?? null) ?? null)) }}</th>
+<th>{{ (($Lang['product_name'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['amount_money'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['tax_rate'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['tax_amount'] ?? null) ?? null) }}</th>
 </tr>
 </thead>
 <tbody>
@@ -46,46 +46,41 @@ class="text-black">{{ \App\Services\Theme\BladeRenderer::text((($Invoicedetail['
 <tr>
 <td>
 @foreach((($list['items'] ?? null) ?? []) as $sublist)
-<pre>{{ \App\Services\Theme\BladeRenderer::text((($sublist['description'] ?? null) ?? null)) }}</pre>
-@endforeach
+<pre>{{ (($sublist['description'] ?? null) ?? null) }}</pre>
+@endforeach()
 </td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($Currency['prefix'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['subtotal'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($list['taxed'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($Currency['prefix'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['taxed_amount'] ?? null) ?? null)) }}</td>
+<td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['subtotal'] ?? null) ?? null) }}</td>
+<td>{{ (($list['taxed'] ?? null) ?? null) }}</td>
+<td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['taxed_amount'] ?? null) ?? null) }}</td>
 </tr>
-@endforeach
-@else
+@endforeach()
+@else()
 <tr>
 <td colspan="8">
-<div class="no-data">{{ \App\Services\Theme\BladeRenderer::text((($Lang['nothing'] ?? null) ?? null)) }}</div>
+<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
 </td>
 </tr>
-@endif
+@endif()
 
 </tbody>
 </table>
-<div>{{ \App\Services\Theme\BladeRenderer::text((($Lang['deduction_invoice'] ?? null) ?? null)) }}：{{ \App\Services\Theme\BladeRenderer::text((($Currency['prefix'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($Invoicedetail['voucher_amount'] ?? null) ?? null)) }} +
-{{ \App\Services\Theme\BladeRenderer::text((($Lang['invoice_mailing_express_fee'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($Currency['prefix'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($Invoicedetail['voucher']['price'] ?? null) ?? null)) }}</div>
+<div>{{ (($Lang['deduction_invoice'] ?? null) ?? null) }}：{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($Invoicedetail['voucher_amount'] ?? null) ?? null) }} +
+{{ (($Lang['invoice_mailing_express_fee'] ?? null) ?? null) }}{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($Invoicedetail['voucher']['price'] ?? null) ?? null) }}</div>
 </div>
 </div>
 
-@elseif(($Think['get']['action'] ?? null) == 'invoiceapply')
+@elseif(($themeQuery['action'] ?? null) == 'invoiceapply')
 
 <!-- 开具发票 -->
-@if(($Think['get']['type'] ?? null) == 'issue')
+@if(($themeQuery['type'] ?? null) == 'issue')
 
 @if($ErrorMsg)
-@php($themeIncludeAttrs = \App\Services\Theme\BladeRenderer::includeAttributes(array (
-  'value' => '$ErrorMsg',
-), get_defined_vars()))@php(ob_start())@include('clientarea.error.alert', ['themeAutoInclude' => false, '__includeAttrs' => $themeIncludeAttrs] + $themeIncludeAttrs)<?= \App\Services\Theme\BladeRenderer::replaceIncludeAttributes(ob_get_clean(), $themeIncludeAttrs) ?>
-@endif
+@include('clientarea.error.alert', ['value' => ($ErrorMsg ?? '')])
+@endif()
 
 @if($SuccessMsg)
-@php($themeIncludeAttrs = \App\Services\Theme\BladeRenderer::includeAttributes(array (
-  'value' => '$SuccessMsg',
-  'url' => 'invoicelists',
-), get_defined_vars()))@php(ob_start())@include('clientarea.error.notifications', ['themeAutoInclude' => false, '__includeAttrs' => $themeIncludeAttrs] + $themeIncludeAttrs)<?= \App\Services\Theme\BladeRenderer::replaceIncludeAttributes(ob_get_clean(), $themeIncludeAttrs) ?>
-@endif
+@include('clientarea.error.notifications', ['value' => ($SuccessMsg ?? ''), 'url' => 'invoicelists'])
+@endif()
 
 <script type="text/javascript">
 $('.selectpicker').selectpicker();
@@ -111,57 +106,57 @@ $('#companyTitle').show()
 <div class="card-body">
 <form method="post" class="needs-validation" novalidate>
 <div class="form-group row mb-4">
-<label for="horizontal-firstname-input" class="col-sm-1 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($Lang['issue_type'] ?? null) ?? null)) }}</label>
+<label for="horizontal-firstname-input" class="col-sm-1 col-form-label">{{ (($Lang['issue_type'] ?? null) ?? null) }}</label>
 <div class="col-sm-11">
 <div class="custom-control custom-radio">
 <span class="mr-5">
 <input class="custom-control-input" type="radio" id="personRadio" name="type" value="person">
-<label class="custom-control-label" for="personRadio">{{ \App\Services\Theme\BladeRenderer::text((($Lang['personal'] ?? null) ?? null)) }}</label>
+<label class="custom-control-label" for="personRadio">{{ (($Lang['personal'] ?? null) ?? null) }}</label>
 </span>
 <span>
 <input class="custom-control-input" type="radio" id="companyRadio" name="type" value="company" checked>
-<label class="custom-control-label" for="companyRadio">{{ \App\Services\Theme\BladeRenderer::text((($Lang['company'] ?? null) ?? null)) }}</label>
+<label class="custom-control-label" for="companyRadio">{{ (($Lang['company'] ?? null) ?? null) }}</label>
 </span>
 </div>
 </div>
 </div>
 <div class="form-group row mb-4">
-<label for="horizontal-email-input" class="col-sm-1 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($Lang['header_information'] ?? null) ?? null)) }}</label>
+<label for="horizontal-email-input" class="col-sm-1 col-form-label">{{ (($Lang['header_information'] ?? null) ?? null) }}</label>
 <div class="col-sm-5">
 <select id="personTitle" class="form-control select2 select2-hidden-accessible" data-select2-id="1"
 tabindex="-1" aria-hidden="true">
 @foreach((($Issuevoucher['title']['person'] ?? null) ?? []) as $list)
-<option value="CA" data-persontitleid="{{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}">{{ \App\Services\Theme\BladeRenderer::text((($list['title'] ?? null) ?? null)) }}</option>
-@endforeach
+<option value="CA" data-persontitleid="{{ (($list['id'] ?? null) ?? null) }}">{{ (($list['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
 <select id="companyTitle" class="form-control select2 select2-hidden-accessible" data-select2-id="1"
 tabindex="-1" aria-hidden="true">
 @foreach((($Issuevoucher['title']['company'] ?? null) ?? []) as $list)
-<option value="CA" data-companytitleid="{{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}">{{ \App\Services\Theme\BladeRenderer::text((($list['title'] ?? null) ?? null)) }}</option>
-@endforeach
+<option value="CA" data-companytitleid="{{ (($list['id'] ?? null) ?? null) }}">{{ (($list['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
 </div>
-<label for="horizontal-email-input" class="col-sm-1 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($Lang['express_information'] ?? null) ?? null)) }}</label>
+<label for="horizontal-email-input" class="col-sm-1 col-form-label">{{ (($Lang['express_information'] ?? null) ?? null) }}</label>
 <div class="col-sm-5">
 <select class="form-control select2 select2-hidden-accessible" id="courierOptions" data-select2-id="1"
 tabindex="-1" aria-hidden="true">
 @foreach((($Issuevoucher['express'] ?? null) ?? []) as $list)
-<option value="{{ \App\Services\Theme\BladeRenderer::text((($list['price'] ?? null) ?? null)) }}" data-courierid="{{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}">{{ \App\Services\Theme\BladeRenderer::text((($list['name'] ?? null) ?? null)) }}({{ \App\Services\Theme\BladeRenderer::text((($Lang['postage'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['price'] ?? null) ?? null)) }})
+<option value="{{ (($list['price'] ?? null) ?? null) }}" data-courierid="{{ (($list['id'] ?? null) ?? null) }}">{{ (($list['name'] ?? null) ?? null) }}({{ (($Lang['postage'] ?? null) ?? null) }}{{ (($list['price'] ?? null) ?? null) }})
 </option>
-@endforeach
+@endforeach()
 </select>
 </div>
 </div>
 <div class="form-group row mb-4">
-<label for="horizontal-password-input" class="col-sm-1 col-form-label">{{ \App\Services\Theme\BladeRenderer::text((($Lang['mailing_address'] ?? null) ?? null)) }}</label>
+<label for="horizontal-password-input" class="col-sm-1 col-form-label">{{ (($Lang['mailing_address'] ?? null) ?? null) }}</label>
 <div class="col-sm-11">
 <select class="form-control select2 select2-hidden-accessible selectpicker" id="mailingAddress"
 data-select2-id="1" tabindex="-1" aria-hidden="true">
 @foreach((($Issuevoucher['post'] ?? null) ?? []) as $list)
-<option value="CA" selected="@if(($list['default'] ?? null) == '1')true<?php ?>@else<?php ?>false<?php ?>@endif" data-addressid="{{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}"
-data-content="@if(($list['default'] ?? null) == '1')<i class='fas fa-star text-warning mr-2'></i>@else<i class='fas fa-star text-warning mr-2' style='opacity: 0;'></i>@endif{{ \App\Services\Theme\BladeRenderer::text(\think\View::escapeText((($list['province'] ?? null) ?? null))) }}{{ \App\Services\Theme\BladeRenderer::text(\think\View::escapeText((($list['city'] ?? null) ?? null))) }}{{ \App\Services\Theme\BladeRenderer::text(\think\View::escapeText((($list['region'] ?? null) ?? null))) }}">
-{{ \App\Services\Theme\BladeRenderer::text((($list['province'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['city'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['region'] ?? null) ?? null)) }}</option>
-@endforeach
+<option value="CA" selected="@if(($list['default'] ?? null) == '1')true{{ '' }}@else()false{{ '' }}@endif()" data-addressid="{{ (($list['id'] ?? null) ?? null) }}"
+data-content="@if(($list['default'] ?? null) == '1')<i class='fas fa-star text-warning mr-2'></i>@else()<i class='fas fa-star text-warning mr-2' style='opacity: 0;'></i>@endif(){{ e((($list['province'] ?? null) ?? null)) }}{{ e((($list['city'] ?? null) ?? null)) }}{{ e((($list['region'] ?? null) ?? null)) }}">
+{{ (($list['province'] ?? null) ?? null) }}{{ (($list['city'] ?? null) ?? null) }}{{ (($list['region'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
 </div>
 </div>
@@ -171,10 +166,10 @@ data-content="@if(($list['default'] ?? null) == '1')<i class='fas fa-star text-w
 <table class="table mb-0">
 <thead>
 <tr>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['product_name'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['amount_money'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['tax_rate'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['tax_amount'] ?? null) ?? null)) }}</th>
+<th>{{ (($Lang['product_name'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['amount_money'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['tax_rate'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['tax_amount'] ?? null) ?? null) }}</th>
 </tr>
 </thead>
 <tbody>
@@ -183,36 +178,36 @@ data-content="@if(($list['default'] ?? null) == '1')<i class='fas fa-star text-w
 <tr>
 <td>
 @foreach((($list['items'] ?? null) ?? []) as $sublist)
-<pre>{{ \App\Services\Theme\BladeRenderer::text((($sublist['description'] ?? null) ?? null)) }}</pre>
-@endforeach
+<pre>{{ (($sublist['description'] ?? null) ?? null) }}</pre>
+@endforeach()
 </td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($Currency['prefix'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['subtotal'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($list['taxed'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($Currency['prefix'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['taxed_amount'] ?? null) ?? null)) }}</td>
+<td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['subtotal'] ?? null) ?? null) }}</td>
+<td>{{ (($list['taxed'] ?? null) ?? null) }}</td>
+<td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['taxed_amount'] ?? null) ?? null) }}</td>
 </tr>
-@endforeach
-@else
+@endforeach()
+@else()
 <tr>
 <td colspan="8">
-<div class="no-data">{{ \App\Services\Theme\BladeRenderer::text((($Lang['nothing'] ?? null) ?? null)) }}</div>
+<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
 </td>
 </tr>
-@endif
+@endif()
 
 </tbody>
 </table>
 </div>
 </div>
 <div class="form-group row justify-content-between px-4">
-<div>{{ \App\Services\Theme\BladeRenderer::text((($Lang['deduction_invoice'] ?? null) ?? null)) }}：{{ \App\Services\Theme\BladeRenderer::text((($Currency['prefix'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($Issuevoucher['voucher_amount'] ?? null) ?? null)) }} +
-{{ \App\Services\Theme\BladeRenderer::text((($Lang['invoice_mailing_express_fee'] ?? null) ?? null)) }}<span id="courierFees"></span>
+<div>{{ (($Lang['deduction_invoice'] ?? null) ?? null) }}：{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($Issuevoucher['voucher_amount'] ?? null) ?? null) }} +
+{{ (($Lang['invoice_mailing_express_fee'] ?? null) ?? null) }}<span id="courierFees"></span>
 </div>
 
 </div>
 <div>
 <!-- 跳账单页进行支付 -->
-<button type="button" class="btn btn-primary w-md" onclick="confirmPayment()">{{ \App\Services\Theme\BladeRenderer::text((($Lang['confirm_payment'] ?? null) ?? null)) }}</button>
-<button type="button" class="btn border w-md" onclick="goBack()">{{ \App\Services\Theme\BladeRenderer::text((($Lang['return'] ?? null) ?? null)) }}</button>
+<button type="button" class="btn btn-primary w-md" onclick="confirmPayment()">{{ (($Lang['confirm_payment'] ?? null) ?? null) }}</button>
+<button type="button" class="btn border w-md" onclick="goBack()">{{ (($Lang['return'] ?? null) ?? null) }}</button>
 </div>
 </form>
 </div>
@@ -288,7 +283,7 @@ mailingAddress.classList.add("is-valid");
 
 const queryObj = {
 express_id: $("#courierOptions option:selected").attr("data-courierid"),
-invoice_ids: {!! (\think\View::scriptJson(($Think['get']['invoice_ids'] ?? null)) ?? null) !!},
+invoice_ids: {!! (\App\Services\Theme\ThemeOutput::json(($themeQuery['invoice_ids'] ?? null)) ?? null) !!},
 post_id: $("#mailingAddress option:selected").attr("data-addressid"),
 type: $("input[name='type']:checked").val(),
 type_id: '',
@@ -322,29 +317,29 @@ location.replace(`/viewbilling?id=${data.data.invoice_id}`)
 </script>
 
 <!-- 发票申请列表 -->
-@else
+@else()
 <script>
 $(function () {
 // 关键字搜索
-$('#searchInp').val('{!! \think\View::scriptString((($Think['get']['keywords'] ?? null) ?? null)) !!}')
+$('#searchInp').val('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}')
 
 $('#searchInp').on('keydown', function (e) {
 if (e.keyCode == 13) {
 location.href = 'invoicelist?action=invoiceapply&keywords=' + $('#searchInp').val() +
-'&sort={!! \think\View::scriptString((($Think['get']['sort'] ?? null) ?? null)) !!}&orderby={!! \think\View::scriptString((($Think['get']['orderby'] ?? null) ?? null)) !!}&page={!! \think\View::scriptString((($Think['get']['page'] ?? null) ?? null)) !!}&limit={!! \think\View::scriptString((($Think['get']['limit'] ?? null) ?? null)) !!}'
+'&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
 }
 })
 $('#searchIcon').on('click', function () {
 location.href = 'invoicelist?action=invoiceapply&keywords=' + $('#searchInp').val() +
-'&sort={!! \think\View::scriptString((($Think['get']['sort'] ?? null) ?? null)) !!}&orderby={!! \think\View::scriptString((($Think['get']['orderby'] ?? null) ?? null)) !!}&page={!! \think\View::scriptString((($Think['get']['page'] ?? null) ?? null)) !!}&limit={!! \think\View::scriptString((($Think['get']['limit'] ?? null) ?? null)) !!}'
+'&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
 });
 
 // 排序
 $('.bg-light th:not(.checkbox)').on('click', function () {
-var sort = '{!! \think\View::scriptString((($Think['get']['sort'] ?? null) ?? null)) !!}'
-location.href = 'invoicelist?action=invoiceapply&keywords={!! \think\View::scriptString((($Think['get']['keywords'] ?? null) ?? null)) !!}&sort=' + (sort == 'desc' ?
+var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
+location.href = 'invoicelist?action=invoiceapply&keywords={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}&sort=' + (sort == 'desc' ?
 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') +
-'&page={!! \think\View::scriptString((($Think['get']['page'] ?? null) ?? null)) !!}&limit={!! \think\View::scriptString((($Think['get']['limit'] ?? null) ?? null)) !!}'
+'&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
 })
 
 // 多选开具发票
@@ -392,7 +387,7 @@ location.href = 'invoicelist?action=invoiceapply&type=issue' + params
 
 })
 </script>
-@include('clientarea.includes.tablestyle', ['themeAutoInclude' => false, '__includeAttrs' => []])
+@include('clientarea.includes.tablestyle')
 <div class="card">
 <div class="card-body">
 <div class="table-container">
@@ -408,7 +403,7 @@ location.href = 'invoicelist?action=invoiceapply&type=issue' + params
 <div class="col-sm-6">
 <div class="search-box">
 <div class="position-relative">
-<input type="text" class="form-control" id="searchInp" placeholder="{{ \App\Services\Theme\BladeRenderer::text((($Lang['search_by_keyword'] ?? null) ?? null)) }}">
+<input type="text" class="form-control" id="searchInp" placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
 <i class="bx bx-search-alt search-icon" id="searchIcon"></i>
 </div>
 </div>
@@ -430,92 +425,90 @@ location.href = 'invoicelist?action=invoiceapply&type=issue' + params
 <tr>
 <th class="checkbox"><input type="checkbox" name="invoiceCheckHead" /></th>
 <th class="pointer" prop="id">
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['bill_no'] ?? null) ?? null)) }}</span>
+<span>{{ (($Lang['bill_no'] ?? null) ?? null) }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="subtotal">
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['amount_money'] ?? null) ?? null)) }}</span>
+<span>{{ (($Lang['amount_money'] ?? null) ?? null) }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="type">
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['type'] ?? null) ?? null)) }}</span>
+<span>{{ (($Lang['type'] ?? null) ?? null) }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="paid_time">
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['payment_time'] ?? null) ?? null)) }}</span>
+<span>{{ (($Lang['payment_time'] ?? null) ?? null) }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['operating'] ?? null) ?? null)) }}</th>
+<th>{{ (($Lang['operating'] ?? null) ?? null) }}</th>
 </tr>
 </thead>
 <tbody>
 @if($Invoiceapply)
 @foreach(($Invoiceapply ?? []) as $list)
 <tr>
-<td><input class="row-checkbox" type="checkbox" name="invoiceCheckRow" value="{{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}" /></td>
-<td><span class="badge badge-light"># {{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}</span></td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($Currency['prefix'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['subtotal'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($list['type_zh'] ?? null) ?? null)) }}</td>
-<td>@if(($list['paid_time'] ?? null)){{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($list['paid_time'] ?? null) ?? null)) ? (int)(($list['paid_time'] ?? null) ?? null) : (int)strtotime((string)(($list['paid_time'] ?? null) ?? null)))) }}@else-@endif</td>
+<td><input class="row-checkbox" type="checkbox" name="invoiceCheckRow" value="{{ (($list['id'] ?? null) ?? null) }}" /></td>
+<td><span class="badge badge-light"># {{ (($list['id'] ?? null) ?? null) }}</span></td>
+<td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['subtotal'] ?? null) ?? null) }}</td>
+<td>{{ (($list['type_zh'] ?? null) ?? null) }}</td>
+<td>@if(($list['paid_time'] ?? null)){{ date("Y-m-d H:i", is_numeric((($list['paid_time'] ?? null) ?? null)) ? (int)(($list['paid_time'] ?? null) ?? null) : (int)strtotime((string)(($list['paid_time'] ?? null) ?? null))) }}@else()-@endif()</td>
 <td>
-<a href="invoicelist?action=invoiceapply&type=issue&invoice_ids={{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}"
-class="text-primary mr-2">{{ \App\Services\Theme\BladeRenderer::text((($Lang['invoice'] ?? null) ?? null)) }}</a>
+<a href="invoicelist?action=invoiceapply&type=issue&invoice_ids={{ (($list['id'] ?? null) ?? null) }}"
+class="text-primary mr-2">{{ (($Lang['invoice'] ?? null) ?? null) }}</a>
 </td>
 </tr>
-@endforeach
-@else
+@endforeach()
+@else()
 <tr>
 <td colspan="12">
-<div class="no-data">{{ \App\Services\Theme\BladeRenderer::text((($Lang['nothing'] ?? null) ?? null)) }}</div>
+<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
 </td>
 </tr>
-@endif
+@endif()
 </tbody>
 </table>
-<button class="btn btn-primary btn-sm" id="issueBtn">{{ \App\Services\Theme\BladeRenderer::text((($Lang['invoice'] ?? null) ?? null)) }}</button>
+<button class="btn btn-primary btn-sm" id="issueBtn">{{ (($Lang['invoice'] ?? null) ?? null) }}</button>
 </div>
 <!-- 表单底部调用开始 -->
-@php($themeIncludeAttrs = \App\Services\Theme\BladeRenderer::includeAttributes(array (
-  'url' => 'invoicelist',
-), get_defined_vars()))@php(ob_start())@include('clientarea.includes.tablefooter', ['themeAutoInclude' => false, '__includeAttrs' => $themeIncludeAttrs] + $themeIncludeAttrs)<?= \App\Services\Theme\BladeRenderer::replaceIncludeAttributes(ob_get_clean(), $themeIncludeAttrs) ?>
+@include('clientarea.includes.tablefooter', ['url' => 'invoicelist'])
 </div>
 </div>
 </div>
 
-@endif
+@endif()
 
 <!-- 发票列表 -->
-@else
+@else()
 
-@include('clientarea.includes.tablestyle', ['themeAutoInclude' => false, '__includeAttrs' => []])
+@include('clientarea.includes.tablestyle')
 <script>
 $(function () {
 // 排序
-var status = '{!! \think\View::scriptString((($Think['get']['status'] ?? null) ?? null)) !!}'
+var status = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['status'] ?? null) ?? null)) !!}'
 $('.bg-light th').on('click', function () {
-var sort = '{!! \think\View::scriptString((($Think['get']['sort'] ?? null) ?? null)) !!}'
+var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
 location.href = 'invoicelist?sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr(
-'prop') + '&page={!! \think\View::scriptString((($Think['get']['page'] ?? null) ?? null)) !!}&limit={!! \think\View::scriptString((($Think['get']['limit'] ?? null) ?? null)) !!}'
+'prop') + '&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
 })
 //排序样式
 changeStyle()
 
 function changeStyle() {
 $('.bg-light th.pointer').children().children().css('color', 'rgba(0, 0, 0, 0.1)')
-var sort = '{!! \think\View::scriptString((($Think['get']['sort'] ?? null) ?? null)) !!}'
-let orderby = '{!! \think\View::scriptString((($Think['get']['orderby'] ?? null) ?? null)) !!}'
+var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
+let orderby = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}'
 let index,
 n
 if (orderby === 'create_time') {
@@ -554,7 +547,7 @@ $('.pay').modal('show');
 <div class="card-body">
 <a href="invoicelist?action=invoiceapply">
 <button type="button"
-class="btn btn-success btn-sm waves-effect waves-light mb-2">{{ \App\Services\Theme\BladeRenderer::text((($Lang['invoice_application'] ?? null) ?? null)) }}</button>
+class="btn btn-success btn-sm waves-effect waves-light mb-2">{{ (($Lang['invoice_application'] ?? null) ?? null) }}</button>
 </a>
 <div class="table-container">
 
@@ -572,77 +565,76 @@ class="btn btn-success btn-sm waves-effect waves-light mb-2">{{ \App\Services\Th
 <thead class="bg-light">
 <tr>
 <th class="pointer" prop="create_time">
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['application_time'] ?? null) ?? null)) }}</span>
+<span>{{ (($Lang['application_time'] ?? null) ?? null) }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th>
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['invoice_title'] ?? null) ?? null)) }}</span>
+<span>{{ (($Lang['invoice_title'] ?? null) ?? null) }}</span>
 </th>
 <th class="pointer" prop="amount">
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['total_invoice_amount'] ?? null) ?? null)) }}</span>
+<span>{{ (($Lang['total_invoice_amount'] ?? null) ?? null) }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="status">
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['invoice_status'] ?? null) ?? null)) }}</span>
+<span>{{ (($Lang['invoice_status'] ?? null) ?? null) }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['mailing_address'] ?? null) ?? null)) }}</th>
+<th>{{ (($Lang['mailing_address'] ?? null) ?? null) }}</th>
 <th>
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['express'] ?? null) ?? null)) }}</span>
+<span>{{ (($Lang['express'] ?? null) ?? null) }}</span>
 </th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['operating'] ?? null) ?? null)) }}</th>
+<th>{{ (($Lang['operating'] ?? null) ?? null) }}</th>
 </tr>
 </thead>
 <tbody>
 @if($Invoicelist)
 @foreach(($Invoicelist ?? []) as $list)
 <tr>
-<td>@if(($list['create_time'] ?? null)){{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($list['create_time'] ?? null) ?? null)) ? (int)(($list['create_time'] ?? null) ?? null) : (int)strtotime((string)(($list['create_time'] ?? null) ?? null)))) }}@else-@endif</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($list['title'] ?? null) ?? null)) }}</td>
+<td>@if(($list['create_time'] ?? null)){{ date("Y-m-d H:i", is_numeric((($list['create_time'] ?? null) ?? null)) ? (int)(($list['create_time'] ?? null) ?? null) : (int)strtotime((string)(($list['create_time'] ?? null) ?? null))) }}@else()-@endif()</td>
+<td>{{ (($list['title'] ?? null) ?? null) }}</td>
 <td>
 @if(($list['invoices_subtotal'] ?? null))
-{{ \App\Services\Theme\BladeRenderer::text((($Currency['prefix'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['invoices_subtotal'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($Currency['suffix'] ?? null) ?? null)) }}@else-
-@endif
+{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['invoices_subtotal'] ?? null) ?? null) }}{{ (($Currency['suffix'] ?? null) ?? null) }}@else()-
+@endif()
 </td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($list['status_zh'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($list['province'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['city'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['region'] ?? null) ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($list['detail'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($list['name'] ?? null) ?? null)) }}</td>
+<td>{{ (($list['status_zh'] ?? null) ?? null) }}</td>
+<td>{{ (($list['province'] ?? null) ?? null) }}{{ (($list['city'] ?? null) ?? null) }}{{ (($list['region'] ?? null) ?? null) }}{{ (($list['detail'] ?? null) ?? null) }}</td>
+<td>{{ (($list['name'] ?? null) ?? null) }}</td>
 <td>
-<a href="invoicelist?action=check&id={{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}" class="text-success mr-2"><i class="fas fa-eye"></i>
-{{ \App\Services\Theme\BladeRenderer::text((($Lang['see'] ?? null) ?? null)) }}</a>
+<a href="invoicelist?action=check&id={{ (($list['id'] ?? null) ?? null) }}" class="text-success mr-2"><i class="fas fa-eye"></i>
+{{ (($Lang['see'] ?? null) ?? null) }}</a>
 @if(($list['status'] ?? null) == 'Unpaid')
-<a href="javascript: payamount({{ \App\Services\Theme\BladeRenderer::text(\think\View::scriptJson((($list['invoice_id'] ?? null) ?? null))) }});" class="text-primary mr-2"><i
-class="fas fa-check-circle"></i> {{ \App\Services\Theme\BladeRenderer::text((($Lang['payment'] ?? null) ?? null)) }}</a>
-@endif
+<a href="javascript: payamount({{ \App\Services\Theme\ThemeOutput::json((($list['invoice_id'] ?? null) ?? null)) }});" class="text-primary mr-2"><i
+class="fas fa-check-circle"></i> {{ (($Lang['payment'] ?? null) ?? null) }}</a>
+@endif()
 </td>
 </tr>
-@endforeach
-@else
+@endforeach()
+@else()
 <tr>
 <td colspan="12">
-<div class="no-data">{{ \App\Services\Theme\BladeRenderer::text((($Lang['nothing'] ?? null) ?? null)) }}</div>
+<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
 </td>
 </tr>
-@endif
+@endif()
 </tbody>
 </table>
 </div>
 <!-- 表单底部调用开始 -->
-@php($themeIncludeAttrs = \App\Services\Theme\BladeRenderer::includeAttributes(array (
-  'url' => 'invoicelist',
-), get_defined_vars()))@php(ob_start())@include('clientarea.includes.tablefooter', ['themeAutoInclude' => false, '__includeAttrs' => $themeIncludeAttrs] + $themeIncludeAttrs)<?= \App\Services\Theme\BladeRenderer::replaceIncludeAttributes(ob_get_clean(), $themeIncludeAttrs) ?>
+@include('clientarea.includes.tablefooter', ['url' => 'invoicelist'])
 </div>
 </div>
 </div>
 
 
-@endif<?php ?><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+@endif()
+@endsection

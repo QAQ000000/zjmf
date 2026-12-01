@@ -1,5 +1,5 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
+@extends($themeLayout ?? 'clientarea.layouts.fragment')
+@section('content')
 <style>
   .table-responsive{
 overflow: visible;
@@ -17,25 +17,25 @@ white-space: unset;
 <table class="table mb-0">
 <thead>
 <tr>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['describe'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['amount_money'] ?? null) ?? null)) }}</th>
+<th>{{ (($Lang['describe'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['amount_money'] ?? null) ?? null) }}</th>
 </tr>
 </thead>
 <tbody>
 @foreach(($Combine_billing ?? []) as $index => $list)
   <tr class="table-secondary">
   <td>
-<input type="hidden" name="ids[{{ \App\Services\Theme\BladeRenderer::text(($index ?? null)) }}]" value="{{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}"/>
-{{ \App\Services\Theme\BladeRenderer::text((($Lang['bill'] ?? null) ?? null)) }}#{{ \App\Services\Theme\BladeRenderer::text((($list['id'] ?? null) ?? null)) }}  </td>
-  <td>￥{{ \App\Services\Theme\BladeRenderer::text((($list['total'] ?? null) ?? null)) }}</td>
+<input type="hidden" name="ids[{{ ($index ?? null) }}]" value="{{ (($list['id'] ?? null) ?? null) }}"/>
+{{ (($Lang['bill'] ?? null) ?? null) }}#{{ (($list['id'] ?? null) ?? null) }}  </td>
+  <td>￥{{ (($list['total'] ?? null) ?? null) }}</td>
   </tr>
   @foreach((($list['items'] ?? null) ?? []) as $item)
   <tr>
-  <td>{{ \App\Services\Theme\BladeRenderer::text((($item['description'] ?? null) ?? null)) }}</td>
-  <td>￥{{ \App\Services\Theme\BladeRenderer::text((($item['amount'] ?? null) ?? null)) }}</td>
+  <td>{{ (($item['description'] ?? null) ?? null) }}</td>
+  <td>￥{{ (($item['amount'] ?? null) ?? null) }}</td>
   </tr>
-  @endforeach
-@endforeach
+  @endforeach()
+@endforeach()
 
 </tbody>
 </table>
@@ -45,8 +45,8 @@ white-space: unset;
   <!-- 表单底部调用开始 -->
 <div class="table-footer">
 <div class="table-tools">
-  <button class="btn btn-primary mr-1" type="submit">{{ \App\Services\Theme\BladeRenderer::text((($Lang['pay_immediately'] ?? null) ?? null)) }}</button>
-  <button class="btn btn-outline-light " type="button" id="rebackd" onClick="rebackd">{{ \App\Services\Theme\BladeRenderer::text((($Lang['return'] ?? null) ?? null)) }}</button>
+  <button class="btn btn-primary mr-1" type="submit">{{ (($Lang['pay_immediately'] ?? null) ?? null) }}</button>
+  <button class="btn btn-outline-light " type="button" id="rebackd" onClick="rebackd">{{ (($Lang['return'] ?? null) ?? null) }}</button>
 </div>
   </div>
 
@@ -65,4 +65,5 @@ $('#rebackd').click(function(){
 
 
 
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+
+@endsection

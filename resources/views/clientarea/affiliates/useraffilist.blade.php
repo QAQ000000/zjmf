@@ -1,6 +1,4 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
-@include('clientarea.includes.tablestyle', ['themeAutoInclude' => false, '__includeAttrs' => []])
+@include('clientarea.includes.tablestyle')
 
 <div class="table-container">
 <div class="table-header">
@@ -16,7 +14,7 @@
 <div class="search-box">
 <div class="position-relative">
 <input type="text" class="form-control" id="useraffilistSearchInp"
-placeholder="{{ \App\Services\Theme\BladeRenderer::text((($Lang['search_by_keyword'] ?? null) ?? null)) }}">
+placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
 <i class="bx bx-search-alt search-icon" id="useraffilistSearchIcon"></i>
 </div>
 </div>
@@ -33,15 +31,15 @@ placeholder="{{ \App\Services\Theme\BladeRenderer::text((($Lang['search_by_keywo
 </colgroup>
 <thead class="bg-light">
 <tr>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['user_name'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['mailbox'] ?? null) ?? null)) }}</th>
-<th>{{ \App\Services\Theme\BladeRenderer::text((($Lang['mobile_phone'] ?? null) ?? null)) }}</th>
-<th class="pointer" prop="create_time">{{ \App\Services\Theme\BladeRenderer::text((($Lang['registration_time'] ?? null) ?? null)) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<th>{{ (($Lang['user_name'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['mailbox'] ?? null) ?? null) }}</th>
+<th>{{ (($Lang['mobile_phone'] ?? null) ?? null) }}</th>
+<th class="pointer" prop="create_time">{{ (($Lang['registration_time'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th class="pointer" prop="lastlogin">{{ \App\Services\Theme\BladeRenderer::text((($Lang['login_last'] ?? null) ?? null)) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<th class="pointer" prop="lastlogin">{{ (($Lang['login_last'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
@@ -51,34 +49,31 @@ placeholder="{{ \App\Services\Theme\BladeRenderer::text((($Lang['search_by_keywo
 <tbody>
 @foreach(($UserAffilist ?? []) as $value)
 <tr>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($value['username'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($value['email'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text((($value['phonenumber'] ?? null) ?? null)) }}</td>
-<td>{{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($value['create_time'] ?? null) ?? null)) ? (int)(($value['create_time'] ?? null) ?? null) : (int)strtotime((string)(($value['create_time'] ?? null) ?? null)))) }}</td>
-<td>@if(($value['lastlogin'] ?? null)){{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($value['lastlogin'] ?? null) ?? null)) ? (int)(($value['lastlogin'] ?? null) ?? null) : (int)strtotime((string)(($value['lastlogin'] ?? null) ?? null)))) }}@else-@endif</td>
+<td>{{ (($value['username'] ?? null) ?? null) }}</td>
+<td>{{ (($value['email'] ?? null) ?? null) }}</td>
+<td>{{ (($value['phonenumber'] ?? null) ?? null) }}</td>
+<td>{{ date("Y-m-d H:i", is_numeric((($value['create_time'] ?? null) ?? null)) ? (int)(($value['create_time'] ?? null) ?? null) : (int)strtotime((string)(($value['create_time'] ?? null) ?? null))) }}</td>
+<td>@if(($value['lastlogin'] ?? null)){{ date("Y-m-d H:i", is_numeric((($value['lastlogin'] ?? null) ?? null)) ? (int)(($value['lastlogin'] ?? null) ?? null) : (int)strtotime((string)(($value['lastlogin'] ?? null) ?? null))) }}@else()-@endif()</td>
 </tr>
-@endforeach
+@endforeach()
 </tbody>
 </table>
 </div>
 <!-- 表单底部调用开始 -->
-<!-- @php($themeIncludeAttrs = \App\Services\Theme\BladeRenderer::includeAttributes(array (
-  'url' => 'affiliates',
-  'action' => 'useraffilist',
-), get_defined_vars()))@php(ob_start())@include('clientarea.includes.tablefooter', ['themeAutoInclude' => false, '__includeAttrs' => $themeIncludeAttrs] + $themeIncludeAttrs)<?= \App\Services\Theme\BladeRenderer::replaceIncludeAttributes(ob_get_clean(), $themeIncludeAttrs) ?> -->
+{{-- @include('clientarea.includes.tablefooter', ['url' => 'affiliates', 'action' => 'useraffilist']) --}}
 <div class="table-footer">
 <div class="table-tools">
 
 </div>
 <div class="table-pagination">
 <div class="table-pageinfo mr-2">
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Lang['common'] ?? null) ?? null)) }} {{ \App\Services\Theme\BladeRenderer::text(($Total ?? null)) }} {{ \App\Services\Theme\BladeRenderer::text((($Lang['strips'] ?? null) ?? null)) }}</span>
+<span>{{ (($Lang['common'] ?? null) ?? null) }} {{ ($Total ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
 <span class="mx-2">
-{{ \App\Services\Theme\BladeRenderer::text((($Lang['each_page'] ?? null) ?? null)) }}<select name="" id="useraffilistlimitSel">
-<option value="10" @if($Limit==10)selected<?php ?>@endif>10 </option> <option value="15" @if($Limit==15)selected<?php ?>@endif>15 </option> <option value="20" @if($Limit==20)selected<?php ?>@endif>20 </option> <option
-value="50" @if($Limit==50)selected<?php ?>@endif>50 </option> <option value="100" @if($Limit==100)selected<?php ?>@endif>100
-</option> </select> {{ \App\Services\Theme\BladeRenderer::text((($Lang['strips'] ?? null) ?? null)) }} </span> </div> <ul class="pagination pagination-sm">
-{{ \App\Services\Theme\BladeRenderer::text(($Pages ?? null)) }}</ul>
+{{ (($Lang['each_page'] ?? null) ?? null) }}<select name="" id="useraffilistlimitSel">
+<option value="10" @if($Limit==10)selected{{ '' }}@endif()>10 </option> <option value="15" @if($Limit==15)selected{{ '' }}@endif()>15 </option> <option value="20" @if($Limit==20)selected{{ '' }}@endif()>20 </option> <option
+value="50" @if($Limit==50)selected{{ '' }}@endif()>50 </option> <option value="100" @if($Limit==100)selected{{ '' }}@endif()>100
+</option> </select> {{ (($Lang['strips'] ?? null) ?? null) }} </span> </div> <ul class="pagination pagination-sm">
+{{ ($Pages ?? null) }}</ul>
 </div>
 </div>
 
@@ -161,4 +156,4 @@ changeStyle(searchObj.orderby, localStorage.getItem('sort'))
 }
 });
 }
-</script><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+</script>
