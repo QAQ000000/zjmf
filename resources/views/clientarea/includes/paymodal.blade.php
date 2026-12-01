@@ -73,9 +73,9 @@ aria-hidden="true">
   <option value="0">现金支付</option>
 @if((!empty($paymt['is_open_credit_limit']) && ($paymt['credit_limit_balance'] ?? null) >= ($paymt['subtotal'] ?? null)))
 <option value="1">信用额支付</option>
-@endif
+@endif()
 </select>
-@endif-->
+@endif()-->
   <button type="button" class="close" data-dismiss="modal" aria-label="Close">
 <span aria-hidden="true">&times;</span>
   </button>

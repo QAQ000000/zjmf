@@ -5,16 +5,16 @@ $(function () {
   toastr.error('{!! \App\Services\Theme\ThemeOutput::jsFragment(($ErrorMsg ?? null)) !!}');
 });
 </script>
-@else
+@else()
 
 @if($Action == "upgrade_configoption_page")
 @foreach((($UpgradeConfig['host_config_options'] ?? null) ?? []) as $host_config)
 <div class="form-group row configureproduct" style="display:none;">   
 <label class="btn btn-primary btn-sm active">
-<input id="config{{ (($host_config['configid'] ?? null) ?? null) }}_{{ (($host_config['optionid'] ?? null) ?? null) }}" type="radio" checked="" name="configoption[{{ (($host_config['configid'] ?? null) ?? null) }}]"  value="@if(($host_config['qty'] ?? null)>0){{ (($host_config['qty'] ?? null) ?? null) }}@else{{ (($host_config['optionid'] ?? null) ?? null) }}@endif" >
+<input id="config{{ (($host_config['configid'] ?? null) ?? null) }}_{{ (($host_config['optionid'] ?? null) ?? null) }}" type="radio" checked="" name="configoption[{{ (($host_config['configid'] ?? null) ?? null) }}]"  value="@if(($host_config['qty'] ?? null)>0){{ (($host_config['qty'] ?? null) ?? null) }}@else(){{ (($host_config['optionid'] ?? null) ?? null) }}@endif()" >
 </label>
 </div>  
-@endforeach
+@endforeach()
 <form data-class="configoption_form" class="configoption_form">
 
 @foreach((($UpgradeConfig['host'] ?? null) ?? []) as $option)
@@ -24,8 +24,8 @@ $(function () {
 <div class="col-md-3">
   <select id="config{{ (($option['oid'] ?? null) ?? null) }}" name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]" class="form-control selectpicker" data-style="btn-default">
 @foreach((($option['sub'] ?? null) ?? []) as $sub)
-<option id="sub{{ (($sub['id'] ?? null) ?? null) }}" @if(($option['subid'] ?? null)==($sub['id'] ?? null)) selected="" @endif value="{{ (($sub['id'] ?? null) ?? null) }}">{{ (($sub['option_name'] ?? null) ?? null) }}</option>
-@endforeach
+<option id="sub{{ (($sub['id'] ?? null) ?? null) }}" @if(($option['subid'] ?? null)==($sub['id'] ?? null)) selected="" @endif() value="{{ (($sub['id'] ?? null) ?? null) }}">{{ (($sub['option_name'] ?? null) ?? null) }}</option>
+@endforeach()
   </select>
 </div>
   </div>
@@ -35,10 +35,10 @@ $(function () {
 <div class="col-md-10"> 
   @foreach((($option['sub'] ?? null) ?? []) as $sub_key=>$sub_val)
   <div class="form-check mb-3">
-<input id="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="radio" name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]" value="{{ (($sub_val['id'] ?? null) ?? null) }}" class="form-check-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked=""@endif>
+<input id="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="radio" name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]" value="{{ (($sub_val['id'] ?? null) ?? null) }}" class="form-check-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked=""@endif()>
 <label class="form-check-label" for="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}">{{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
 </div>
-  @endforeach
+  @endforeach()
 </div>  
   </div>
   @elseif(($option['option_type'] ?? null)==3)
@@ -47,10 +47,10 @@ $(function () {
 <div class="col-md-10"> 
   @foreach((($option['sub'] ?? null) ?? []) as $sub_key=>$sub_val)
   <div class="custom-control custom-checkbox mb-3">
-<input id="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="checkbox" name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]" class="custom-control-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null)) checked="" @endif  value="{{ (($sub_val['id'] ?? null) ?? null) }}">
+<input id="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="checkbox" name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]" class="custom-control-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null)) checked="" @endif()  value="{{ (($sub_val['id'] ?? null) ?? null) }}">
 <label class="custom-control-label" for="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}">{{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
   </div>
-  @endforeach
+  @endforeach()
 </div>  
   </div>
   @elseif(($option['option_type'] ?? null)==4 || ($option['option_type'] ?? null)==7 || ($option['option_type'] ?? null)==9 || ($option['option_type'] ?? null)==11 || ($option['option_type'] ?? null)==14 || ($option['option_type'] ?? null)==15 || ($option['option_type'] ?? null)==16 || ($option['option_type'] ?? null)==17 || ($option['option_type'] ?? null)==18 || ($option['option_type'] ?? null)==19)
@@ -71,7 +71,7 @@ $(function () {
 <span>Mbps</span>
   @elseif(($option['option_type'] ?? null) == '14' || ($option['option_type'] ?? null) == '19')
 <span>GB</span>
-  @endif-->
+  @endif()-->
 </div>
   </div>
   @elseif(($option['option_type'] ?? null)==6 || ($option['option_type'] ?? null)==8 || ($option['option_type'] ?? null)==10 || ($option['option_type'] ?? null)==13)
@@ -80,9 +80,9 @@ $(function () {
 <div class="col-md-10"> 
   <div class="btn-group btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
 @foreach((($option['sub'] ?? null) ?? []) as $sub_key=>$sub_val)
-<label class="btn btn-primary btn-sm @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))active@endif">
-  <input id="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="radio" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked="" @endif name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]"  value="{{ (($sub_val['id'] ?? null) ?? null) }}" > {{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
-@endforeach
+<label class="btn btn-primary btn-sm @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))active{{ '' }}@endif()">
+  <input id="config{{ (($option['oid'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="radio" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked="" @endif() name="configoption[{{ (($option['oid'] ?? null) ?? null) }}]"  value="{{ (($sub_val['id'] ?? null) ?? null) }}" > {{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
+@endforeach()
   </div>
 </div>  
   </div>
@@ -94,16 +94,16 @@ $(function () {
 <span data-toggle="tooltip" data-placement="right" title="{{ (($option['notes'] ?? null) ?? null) }}">
 <i class="bx bxs-help-circle pointer text-primary"></i>
 </span>
-@endif
+@endif()
 </label>
 <div class="col-md-10">
 <div class="btn-group btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
 @foreach((($option['sub'] ?? null) ?? []) as $sub_key=>$sub_val)
-<label class="btn btn-primary btn-sm @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))active@endif">
+<label class="btn btn-primary btn-sm @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))active{{ '' }}@endif()">
 <input id="config{{ (($option['id'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="radio" data-optionid="{{ (($option['id'] ?? null) ?? null) }}"
    data-subid="{{ (($sub_val['id'] ?? null) ?? null) }}" name="configoption[{{ (($option['id'] ?? null) ?? null) }}]" value="{{ (($sub_val['id'] ?? null) ?? null) }}"
-   class="form-check-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked@endif> {{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
-@endforeach
+   class="form-check-input" @if(($option['subid'] ?? null)==($sub_val['id'] ?? null))checked{{ '' }}@endif()> {{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
+@endforeach()
 </div>
 </div>
 </div>
@@ -115,24 +115,24 @@ $(function () {
 <span data-toggle="tooltip" data-placement="right" title="{{ (($son_v1['notes'] ?? null) ?? null) }}">
 <i class="bx bxs-help-circle pointer text-primary"></i>
 </span>
-@endif
+@endif()
 </label>
 <div class="col-md-10">
 <div class="btn-group btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
 @foreach((($son_v1['sub'] ?? null) ?? []) as $sub_key=>$sub_val)
-<label class="btn btn-primary btn-sm @if(($son_v1['subid'] ?? null)==($sub_val['id'] ?? null))active@endif">
+<label class="btn btn-primary btn-sm @if(($son_v1['subid'] ?? null)==($sub_val['id'] ?? null))active{{ '' }}@endif()">
 <input id="config{{ (($son_v1['id'] ?? null) ?? null) }}_{{ (($sub_val['id'] ?? null) ?? null) }}" type="radio" data-optionid="{{ (($option['id'] ?? null) ?? null) }}"
    data-subid="{{ (($sub_val['id'] ?? null) ?? null) }}" name="configoption[{{ (($son_v1['id'] ?? null) ?? null) }}]" value="{{ (($sub_val['id'] ?? null) ?? null) }}"
-   class="form-check-input" @if(($son_v1['subid'] ?? null)==($sub_val['id'] ?? null)) checked @endif> {{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
-@endforeach
+   class="form-check-input" @if(($son_v1['subid'] ?? null)==($sub_val['id'] ?? null)) checked @endif()> {{ (($sub_val['option_name'] ?? null) ?? null) }}</label>
+@endforeach()
 </div>
 </div>
 </div>
-@endforeach
-@endif
+@endforeach()
+@endif()
 </div>
-  @endif
-@endforeach
+  @endif()
+@endforeach()
 
 
 <input type="hidden" name="pid" value="{{ (($UpgradeConfig['pid'] ?? null) ?? null) }}">
@@ -730,7 +730,7 @@ checkedSnubSeq=true;
 </script>
 
 
-@else
+@else()
 <div class="modal fade" id="modalUpgradeConfigStepTwo" tabindex="-1" role="dialog" aria-labelledby="myLargeModalLabel" aria-hidden="true">
 <div class="modal-dialog modal-dialog-centered " style="min-width: 42%;">
 <div class="modal-content">
@@ -761,7 +761,7 @@ checkedSnubSeq=true;
 @foreach((($UpgradeConfig['alloption'] ?? null) ?? []) as $item)
 <tr>
 <td scope="row">
-<h5 class="font-size-14 text-truncate" style="position: relative;">{{ (($item['option_name'] ?? null) ?? null) }}:@if(($item['option_type'] ?? null)==4 || ($item['option_type'] ?? null)==7 || ($item['option_type'] ?? null)==9 || ($item['option_type'] ?? null)==11 || ($item['option_type'] ?? null)==14 || ($item['option_type'] ?? null)==15 || ($item['option_type'] ?? null)==16 || ($item['option_type'] ?? null)==17 || ($item['option_type'] ?? null)==18 || ($item['option_type'] ?? null)==19) {{ (($item['old_qty'] ?? null) ?? null) }} @else{{ (($item['old_suboption_name'] ?? null) ?? null) }}@endif</h5>
+<h5 class="font-size-14 text-truncate" style="position: relative;">{{ (($item['option_name'] ?? null) ?? null) }}:@if(($item['option_type'] ?? null)==4 || ($item['option_type'] ?? null)==7 || ($item['option_type'] ?? null)==9 || ($item['option_type'] ?? null)==11 || ($item['option_type'] ?? null)==14 || ($item['option_type'] ?? null)==15 || ($item['option_type'] ?? null)==16 || ($item['option_type'] ?? null)==17 || ($item['option_type'] ?? null)==18 || ($item['option_type'] ?? null)==19) {{ (($item['old_qty'] ?? null) ?? null) }} @else(){{ (($item['old_suboption_name'] ?? null) ?? null) }}@endif()</h5>
 </td>
 <td>
 <h5 class="font-size-14 text-truncate" style="position: relative;">{{ (($item['old_sub_pricing_base'] ?? null) ?? null) }}</h5>
@@ -773,7 +773,7 @@ checkedSnubSeq=true;
 <img style="width:16px; right:20%;margin-top: -10px;" src="@themeAsset('assets/images/left-icon.png')" />
 </td>
 <td>
-<h5 class="font-size-14 text-truncate">{{ (($item['option_name'] ?? null) ?? null) }}:@if(($item['option_type'] ?? null)==4 || ($item['option_type'] ?? null)==7 || ($item['option_type'] ?? null)==9 || ($item['option_type'] ?? null)==11 || ($item['option_type'] ?? null)==14 || ($item['option_type'] ?? null)==15 || ($item['option_type'] ?? null)==16 || ($item['option_type'] ?? null)==17 || ($item['option_type'] ?? null)==18 || ($item['option_type'] ?? null)==19) {{ (($item['qty'] ?? null) ?? null) }} @else{{ (($item['suboption_name'] ?? null) ?? null) }}@endif</h5>
+<h5 class="font-size-14 text-truncate">{{ (($item['option_name'] ?? null) ?? null) }}:@if(($item['option_type'] ?? null)==4 || ($item['option_type'] ?? null)==7 || ($item['option_type'] ?? null)==9 || ($item['option_type'] ?? null)==11 || ($item['option_type'] ?? null)==14 || ($item['option_type'] ?? null)==15 || ($item['option_type'] ?? null)==16 || ($item['option_type'] ?? null)==17 || ($item['option_type'] ?? null)==18 || ($item['option_type'] ?? null)==19) {{ (($item['qty'] ?? null) ?? null) }} @else(){{ (($item['suboption_name'] ?? null) ?? null) }}@endif()</h5>
 </td>
 <td>
 <h5 class="font-size-14 text-truncate" style="position: relative;">{{ (($item['new_sub_pricing_base'] ?? null) ?? null) }}</h5>
@@ -783,7 +783,7 @@ checkedSnubSeq=true;
 </td>
 
 </tr>
-@endforeach
+@endforeach()
 
 </tbody>
 </table>
@@ -821,15 +821,15 @@ $('.get-input-focus').val('').focus();
 <input type="text" name="pormo_code" class="form-control get-input-focus" value="{{ (($UpgradeConfig['promo_code'] ?? null) ?? null) }}" placeholder="{{ (($Lang['discount_code'] ?? null) ?? null) }}" style="width:108px"/>
 <button class="btn btn-primary ml-2 use_promo_code focus-button" disabled
 type="button" style="width: auto; height:38px">{{ (($Lang['application'] ?? null) ?? null) }}</button>
-@else
+@else()
 <span class="tips-text" style="display: block;">{{ (($Lang['discount_code'] ?? null) ?? null) }}</span>
 <span class="form-control" style="width:108px">{{ (($UpgradeConfig['promo_code'] ?? null) ?? null) }}</span>
 <button class="btn btn-primary ml-2 remove_promo_code" type="button" style="width: auto; height:38px" >{{ (($Lang['remove'] ?? null) ?? null) }}</button>
-@endif
+@endif()
 </div>
 @if(($UpgradeConfig['has_renew'] ?? null) == true)
 <div class="tips-div"><img src="@themeAsset('assets/images/warning-icon.png')">{{ (($Lang['invoice_error'] ?? null) ?? null) }}<font>x</font></div>
-@endif
+@endif()
 </div>
 <div style="width: 40%;">
 <div class="text-right font-size-18" style="font-size: 12px !important; color:#999 !important; margin-bottom:10px !important">
@@ -840,7 +840,7 @@ type="button" style="width: auto; height:38px">{{ (($Lang['application'] ?? null
 <input type="hidden" name="hid" style="display: none;" value="{{ (($themeQuery['id'] ?? null) ?? null) }}">
 @foreach((($UpgradeConfig['configoptions'] ?? null) ?? []) as $key=>$item)
 <input type="hidden" style="display: none;" name="configoption[{{ ($key ?? null) }}]" value="{{ ($item ?? null) }}">
-@endforeach
+@endforeach()
 </form>
 <div class="modal-footer">
 <button type="button" class="btn btn-primary waves-effect waves-light submit">{{ (($Lang['upgrade_next_step'] ?? null) ?? null) }}</button>
@@ -1029,8 +1029,8 @@ $('.modal-backdrop.fade.show').remove()
 $('#modalUpgradeConfigStepTwo').modal('show');
 })
 </script>
-@endif
-@endif
+@endif()
+@endif()
 <style>
 .focus-button:disabled{
 background: #DFDFDF;

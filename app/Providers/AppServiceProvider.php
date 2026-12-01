@@ -20,8 +20,8 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::useBootstrapFive();
         View::composer(['clientarea.*', 'cart.qrccart.*'], ThemeComposer::class);
-        View::composer('clientarea.includes.side', [ThemeComposer::class, 'navigation']);
-        View::composer('clientarea.supporttickets.supporttickets-one', [ThemeComposer::class, 'ticketHelp']);
+        View::composer('clientarea.includes.side', ThemeComposer::class.'@navigation');
+        View::composer('clientarea.supporttickets.supporttickets-one', ThemeComposer::class.'@ticketHelp');
         $this->callAfterResolving('blade.compiler', static function (BladeCompiler $compiler): void {
             $compiler->directive('themeAsset', BladeRenderer::compileAsset(...));
         });

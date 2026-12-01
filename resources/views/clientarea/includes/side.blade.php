@@ -153,7 +153,7 @@
 </ul>
 </div>
 </div>
-@else()@endif
+@else()@endif()
 
 <div class="dropdown d-inline-block func-info-row-zh" >
 <a class="sideafter">
@@ -168,21 +168,21 @@
 <img src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_url'] ?? null) ?? null), true) }}/upload/common/country/{{ (($list['display_flag'] ?? null) ?? null) }}.png" alt="user-image"
  class="mr-1" height="12"> <span class="align-middle">{{ (($list['display_name'] ?? null) ?? null) }}</span>
 </a>
-@endforeach
-@else
+@endforeach()
+@else()
 @foreach(($Language ?? []) as $key=>$list)
 <a href="?language={{ ($key ?? null) }}" class="dropdown-item notify-item language" data-lang="zh-cn">
 <img src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_url'] ?? null) ?? null), true) }}/upload/common/country/{{ (($list['display_flag'] ?? null) ?? null) }}.png" alt="user-image"
  class="mr-1" height="12"> <span class="align-middle">{{ (($list['display_name'] ?? null) ?? null) }}</span>
 </a>
-@endforeach
-@endif
+@endforeach()
+@endif()
   </div>
   </div>
 
 <div class="dropdown d-inline-block func-info-row">
 <span class="text-dark-50">
-<font class="d-inline-font" style="vertical-align: inherit;">{{ (($Lang['hello'] ?? null) ?? null) }}，</font><span class="waves-span">@if($Userinfo){{ (($Userinfo['user']['username'] ?? null) ?? null) }}@else<style>.waves-span:after {content: ""!important;font-family: "ky";font-size: 0.6rem;}</style><a href="login">请先登录！</a>@endif</span><img src="{{ \App\Services\Theme\ThemeOutput::url(($qqimage ?? null), true) }}" width="15px";></span>
+<font class="d-inline-font" style="vertical-align: inherit;">{{ (($Lang['hello'] ?? null) ?? null) }}，</font><span class="waves-span">@if($Userinfo){{ (($Userinfo['user']['username'] ?? null) ?? null) }}@else()<style>.waves-span:after {content: ""!important;font-family: "ky";font-size: 0.6rem;}</style><a href="login">请先登录！</a>@endif()</span><img src="{{ \App\Services\Theme\ThemeOutput::url(($qqimage ?? null), true) }}" width="15px";></span>
 @if($Userinfo)
  <div class="func-info-box">
 <a class="dropdown-item" href="details">
@@ -205,7 +205,7 @@
 class="bx bx-power-off font-size-16 align-middle mr-1 text-danger"></i> <span
 key="t-logout">{{ (($Lang['log_out'] ?? null) ?? null) }}</span></a>
    </div> 
-   @else()@endif
+   @else()@endif()
 </div>
 </div>
 </div>

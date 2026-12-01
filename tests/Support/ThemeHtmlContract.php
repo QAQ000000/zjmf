@@ -1,0 +1,23 @@
+<?php
+
+namespace Tests\Support;
+
+/** Compare delivered markup; ignore formatting whitespace, never discard script/style bodies. */
+final class ThemeHtmlContract
+{
+    public static function normalize(string $html): string
+    {
+        $protected = [];
+        $html = preg_replace_callback('~<(script|style|pre|textarea)\b[^>]*>.*?</\1\s*>~is', static function ($match) use (&$protected) {
+            $key = '<THEMEPROTECTED'.count($protected).'END>';
+            // Unicode/slash encodings in inline JS are semantically equal; no script is removed.
+            $markup = preg_replace_callback('/\\\\u00([0-9a-f]{2})/i', static fn ($m) => chr(hexdec($m[1])), $match[0]);
+            $markup = str_replace('\\/', '/', $markup);
+            $protected[$key] = str_replace(["\r\n", "\r"], "\n", trim($markup));
+            return $key;
+        }, $html);
+        $html = preg_replace('/\s+/', ' ', str_replace(["\r\n", "\r"], "\n", $html));
+        $html = preg_replace('/>\s+</', '><', $html);
+        return strtr(trim($html), $protected);
+    }
+}

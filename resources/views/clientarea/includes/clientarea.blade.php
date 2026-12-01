@@ -1,6 +1,6 @@
 
 @if($TplName != 'clientarea')
-@else
+@else()
 <script>
   $(function () {
 var credit = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ClientArea['index']['client']['credit'] ?? null) ?? null)) !!}' // 余额

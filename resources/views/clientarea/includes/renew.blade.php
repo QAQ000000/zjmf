@@ -15,10 +15,10 @@
 <div class="col-sm-9">
 <div class="btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
 @foreach((($Renew['cycle'] ?? null) ?? []) as $key=>$item)
-<label class="btn btn-primary @if($key==0)active@endif btn-radio-bill gr" data-billingcycle="{{ (($item['billingcycle_zh'] ?? null) ?? null) }}"
+<label class="btn btn-primary @if($key==0)active{{ '' }}@endif() btn-radio-bill gr" data-billingcycle="{{ (($item['billingcycle_zh'] ?? null) ?? null) }}"
    data-amount="{{ (($item['amount'] ?? null) ?? null) }}" data-billingcycleId="{{ (($item['billingcycle'] ?? null) ?? null) }}">
-<input type="radio" name="billingcycles" value="{{ (($item['billingcycle'] ?? null) ?? null) }}" @if($key==0)checked@endif>{{ (($item['billingcycle_zh'] ?? null) ?? null) }}</label>
-@endforeach
+<input type="radio" name="billingcycles" value="{{ (($item['billingcycle'] ?? null) ?? null) }}" @if($key==0)checked{{ '' }}@endif()>{{ (($item['billingcycle_zh'] ?? null) ?? null) }}</label>
+@endforeach()
 </div>
 </div>
 </div>

@@ -4,10 +4,10 @@
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/js/bootstrap-select/css/bootstrap-select.min.css')" />
 @if(($CustomDepot['ClientareaGG'] ?? null))
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/static/jconfirm/jquery-confirm.min.css')" />
-@else()@endif
+@else()@endif()
 @if(($load_css=load_css('custom.css')))
         <link rel="stylesheet" type="text/css" href="{{ \App\Services\Theme\ThemeOutput::url(($load_css ?? null), false) }}" />
-@endif
+@endif()
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/global.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/responsive.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/change.qr.css')" />
@@ -15,30 +15,30 @@
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/fonts/iconfont.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/libs/toastr/build/toastr.min.css')" />
 @if($Night)
-@else
-@if(($CustomDepot['round'] ?? null) != '1')@else
+@else()
+@if(($CustomDepot['round'] ?? null) != '1')@else()
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/round.qr.css')" />
-@endif
-@endif
+@endif()
+@endif()
 @if($Night)
-@else
-@if(($CustomDepot['Nitai'] ?? null) != '1')@else
+@else()
+@if(($CustomDepot['Nitai'] ?? null) != '1')@else()
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/Nitai.qr.css')" />
-@endif
-@endif
+@endif()
+@endif()
 @if($Night)
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/Dark-Theme.css')" />
-@else
-@endif
+@else()
+@endif()
         <style type="text/css">
         @if(($CustomDepot['MenuOpen'] ?? null) != '1')
-        @else
+        @else()
         .vertical-collpsed .vertical-menu {
             position: fixed;
         }
-        @endif
+        @endif()
 @if(($CustomDepot['Xuhua'] ?? null) != '1')
-@else
+@else()
         #page-topbar{
             background:none!important;
             box-shadow:none!important;
@@ -48,26 +48,26 @@
         }
         #page-topbar:hover, #page-topbar:active{
 @if(($CustomDepot['LazCh'] ?? null) != '1')
-@else
-            transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s@else()0.5s@endif ease-out;
-            -ms-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s@else()0.5s@endif ease-out;
-            -o-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s@else()0.5s@endif ease-out;
-            -moz-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s@else()0.5s@endif ease-out;
-            -webkit-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s@else()0.5s@endif ease-out;
-@endif
-            background-color: @if($Night)#2e3044@else#fff@endif!important;
+@else()
+            transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s{{ '' }}@else()0.5s{{ '' }}@endif() ease-out;
+            -ms-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s{{ '' }}@else()0.5s{{ '' }}@endif() ease-out;
+            -o-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s{{ '' }}@else()0.5s{{ '' }}@endif() ease-out;
+            -moz-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s{{ '' }}@else()0.5s{{ '' }}@endif() ease-out;
+            -webkit-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s{{ '' }}@else()0.5s{{ '' }}@endif() ease-out;
+@endif()
+            background-color: @if($Night)#2e3044{{ '' }}@else()#fff{{ '' }}@endif()!important;
             box-shadow: 8px 8px 20px 0 rgba(55,99,170,.1)!important;
         }
-@endif
+@endif()
 
 @if($TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset' && $TplName != 'bind' && $TplName != 'loginaccesstoken')
-@else
+@else()
 @if(($CustomDepot['LoginCardXuhua'] ?? null) != '1')
-@else
+@else()
 @if(($CustomDepot['OnPhone'] ?? null) != '1')
-@else
+@else()
         @media screen and (max-width:768px) {
-@endif
+@endif()
             .loginDiv{
                 background:none!important;
                 box-shadow:none!important;
@@ -99,44 +99,44 @@
             }
 
 @if(($CustomDepot['OnPhone'] ?? null) != '1')
-@else
+@else()
         }
-@endif
-@endif
-@endif
+@endif()
+@endif()
+@endif()
 @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart')
         .text-white{
             color: #555!important;
         }
-@else
+@else()
         .txrhir{
             color: #555!important;
         }
-@endif
+@endif()
 @if(($CustomDepot['Topbarbackground'] ?? null) != '1')
-@else
+@else()
 @if(($CustomDepot['Topbarbackcolor'] ?? null))
         #page-topbar {
             background-color: {{ (($CustomDepot['Topbarbackcolor'] ?? null) ?? null) }};
         }
-@else
+@else()
         #page-topbar {
             background-color: #0064ff;
         }
-@endif
+@endif()
         .header-item, .d-lg-inline-block a,.header-item, .noti-icon i, .txrhir {
             color:#fff!important;
         }
-@endif
+@endif()
 @if($TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset' && $TplName != 'bind' && $TplName != 'loginaccesstoken')
-@else
+@else()
 @if(( ($CustomDepot['LoginNo'] ?? null) != '1' ) or ( $TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset' && $TplName != 'bind' && $TplName != 'loginaccesstoken' ))
         @media (max-width: 500px) {
             .loginDiv {
                 height: 700px;
             }
         }
-@else
+@else()
         .main-content {
             margin-left: 0px!important;
         }
@@ -150,13 +150,13 @@
             left:0;
             right: 0;
 @if($TplName != 'login')
-@else
+@else()
             bottom: 0;
-@endif
+@endif()
             margin: auto;
         }
-@endif
-@endif
+@endif()
+@endif()
         </style>
        
         
@@ -164,7 +164,7 @@
         
 @if(($CustomDepot['ClientareaGG'] ?? null))
         <script type="text/javascript" src="@themeAsset('assets/static/jconfirm/jquery-confirm.min.js')"></script>
-@else()@endif
+@else()@endif()
         <script type="text/javascript" src="@themeAsset('assets/libs/bootstrap/js/bootstrap.bundle.min.js')"></script>
         <script type="text/javascript" src="@themeAsset('assets/libs/metismenu/metisMenu.min.js')"></script>
         <script type="text/javascript" src="@themeAsset('assets/libs/simplebar/simplebar.min.js')"></script>

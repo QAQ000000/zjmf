@@ -34,7 +34,7 @@ width: 100%;
   <select class="form-control selectpicker second_type w-100" data-style="btn-default" name="temp_reason">
 @foreach((($Cancel['cancelist'] ?? null) ?? []) as $item)
 <option value="{{ (($item['reason'] ?? null) ?? null) }}">{{ (($item['reason'] ?? null) ?? null) }}</option>
-@endforeach
+@endforeach()
 <option value="other">{{ (($Lang['other'] ?? null) ?? null) }}</option>
   </select>
 </div>

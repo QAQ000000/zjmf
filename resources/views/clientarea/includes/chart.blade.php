@@ -20,10 +20,10 @@ width: 100%!important;
   <select class="module_chart_select_{{ (($item['type'] ?? null) ?? null) }} form-control selectpicker_refresh" onchange="getChartDataFn('','{!! \App\Services\Theme\ThemeOutput::jsFragment(($key ?? null)) !!}')">
 @foreach((($item['select'] ?? null) ?? []) as $item2)
 <option value="{{ (($item2['value'] ?? null) ?? null) }}">{{ (($item2['name'] ?? null) ?? null) }}</option>
-@endforeach
+@endforeach()
   </select>
 </div>
-@endif
+@endif()
   </div>
   <div class="module_chart_date">
 <input class="form-control startTime" type="datetime-local" onchange="getChartDataFn('','{!! \App\Services\Theme\ThemeOutput::jsFragment(($key ?? null)) !!}')">
@@ -39,7 +39,7 @@ width: 100%!important;
 
 </div>
   </div>
-@endforeach
+@endforeach()
 
 </div>
 

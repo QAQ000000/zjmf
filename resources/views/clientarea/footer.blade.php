@@ -3,7 +3,7 @@
         </div>
     </div>
     <a class="pls-back2top" tabindex="0" data-toggle="tooltip" data-original-title="{{ (($Lang['back_top'] ?? null) ?? null) }}" aria-label="{{ (($Lang['back_top'] ?? null) ?? null) }}" style="transition: opacity 600ms ease-in-out 0s; opacity: 1;" id="tthetop">{{ (($Lang['back_top'] ?? null) ?? null) }}</a>
-    @endif
+    @endif()
 @if(($CustomDepot['imenu'] ?? null) != '1')@if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart')@if($TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset')@if(($CustomDepot['MenuOpen'] ?? null) != '1')
 <footer class="footer">
 	<div class="container-fluid">
@@ -17,7 +17,7 @@
 	</div>
 </footer>
 
-@else()@endif()@else()@endif()@else()@endif()@else()@endif
+@else()@endif()@else()@endif()@else()@endif()@else()@endif()
 
     <script src="@themeAsset('assets/js/app.js')"></script>
 @php
@@ -25,8 +25,8 @@ $hooks=hook('client_area_footer_output');
 @endphp
 @if($hooks)
 @foreach(($hooks ?? []) as $item)
-    {{ ($item ?? null) }}@endforeach
-@endif
+    {{ ($item ?? null) }}@endforeach()
+@endif()
     <script type="text/javascript">
     $(function() {$("a").each(function() {$(this).text() === " Powered by ©樱花云" && $(this).remove();});});
     $(function() {$("a").each(function() {$(this).text() === " Powered by ©sakuraidc.cc" && $(this).remove();});});
@@ -42,19 +42,19 @@ $hooks=hook('client_area_footer_output');
       }, 30)
     })
 @if(($CustomDepot['MenuOpen'] ?? null) != '1')
-@else
+@else()
 @php
 $Xt = '1';
 @endphp
-@endif
+@endif()
 @if(($CustomDepot['imenu'] ?? null) != '1')
-@else
+@else()
 @php
 $Xt = '1';
 @endphp
-@endif
+@endif()
 @if($Xt != '1')
-@else
+@else()
     $(function(){
         $('.vertical-menu').hover(function() {
             $('body').removeClass('vertical-collpsed');
@@ -62,13 +62,13 @@ $Xt = '1';
             $('body').addClass('vertical-collpsed');
         });
     });
-@endif
+@endif()
     </script>
 @if(($CustomDepot['web_js'] ?? null))
     <script>
     {!! \App\Services\Theme\ThemeOutput::json((($CustomDepot['web_js'] ?? null) ?? null)) !!}    </script>
-@else
-@endif
+@else()
+@endif()
 
     </body>
 </html>

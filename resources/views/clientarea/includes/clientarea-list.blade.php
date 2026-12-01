@@ -3,9 +3,9 @@
     <span>{{ (($Lang['resource_list'] ?? null) ?? null) }}</span>
     @if(($ClientArea['hostlist'] ?? null))
     <a class="fs-12 font-weight-normal" href="service">{{ (($Lang['nothing_instances'] ?? null) ?? null) }}</a>
-    @else
+    @else()
     <a class="fs-12 font-weight-normal" href="cart">{{ (($Lang['nothing_Create'] ?? null) ?? null) }}</a>
-    @endif
+    @endif()
 </h4>
 <div class="h100p user-center_resources table-responsive">
     <table class="table table-bordered mb-0">
@@ -39,12 +39,12 @@
                 <td>
                     <a href="servicedetail?id={{ (($list['id'] ?? null) ?? null) }}" class="text-dark">{{ (($list['productname'] ?? null) ?? null) }}({{ (($list['domain'] ?? null) ?? null) }})</a>
                 </td>
-                <td>@if(($list['billingcycle'] ?? null)!="free" && ($list['cycle_desc'] ?? null)!='一次性'){{ date("Y-m-d H:i", is_numeric((($list['nextduedate'] ?? null) ?? null)) ? (int)(($list['nextduedate'] ?? null) ?? null) : (int)strtotime((string)(($list['nextduedate'] ?? null) ?? null))) }}@else - @endif</td>
-                <td>@if(($list['billingcycle'] ?? null)!="free"){{ (($list['price_desc'] ?? null) ?? null) }}/{{ (($list['cycle_desc'] ?? null) ?? null) }}@else{{ (($list['cycle_desc'] ?? null) ?? null) }}@endif</td>
+                <td>@if(($list['billingcycle'] ?? null)!="free" && ($list['cycle_desc'] ?? null)!='一次性'){{ date("Y-m-d H:i", is_numeric((($list['nextduedate'] ?? null) ?? null)) ? (int)(($list['nextduedate'] ?? null) ?? null) : (int)strtotime((string)(($list['nextduedate'] ?? null) ?? null))) }}@else() - @endif()</td>
+                <td>@if(($list['billingcycle'] ?? null)!="free"){{ (($list['price_desc'] ?? null) ?? null) }}/{{ (($list['cycle_desc'] ?? null) ?? null) }}@else(){{ (($list['cycle_desc'] ?? null) ?? null) }}@endif()</td>
                 <td>{{ (($list['dedicatedip'] ?? null) ?? null) }}</td>
             </tr>
-            @endforeach
-            @else
+            @endforeach()
+            @else()
             <tr>
                 <td colspan="8">
                     <div class="no-data">
@@ -55,7 +55,7 @@
                     </div>
                 </td>
             </tr>
-            @endif
+            @endif()
         </tbody>
     </table>
 </div>
@@ -68,12 +68,12 @@
             <span>{{ (($Lang['common'] ?? null) ?? null) }} {{ (($ClientArea['Total'] ?? null) ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
             <span class="mx-2">
                 {{ (($Lang['each_page'] ?? null) ?? null) }}                <select name="" id="sourcelimitSel">
-                    <option value="5" @if(($ClientArea['Limit'] ?? null)==5)selected@endif>5 </option>
-                            <option value="10" @if(($ClientArea['Limit'] ?? null)==10)selected@endif>10 </option>
-                            <option value="15" @if(($ClientArea['Limit'] ?? null)==15)selected@endif>15 </option>
-                            <option value="20" @if(($ClientArea['Limit'] ?? null)==20)selected@endif>20 </option>
-                            <option value="50" @if(($ClientArea['Limit'] ?? null)==50)selected@endif>50 </option>
-                            <option value="100" @if(($ClientArea['Limit'] ?? null)==100)selected@endif>100
+                    <option value="5" @if(($ClientArea['Limit'] ?? null)==5)selected{{ '' }}@endif()>5 </option>
+                            <option value="10" @if(($ClientArea['Limit'] ?? null)==10)selected{{ '' }}@endif()>10 </option>
+                            <option value="15" @if(($ClientArea['Limit'] ?? null)==15)selected{{ '' }}@endif()>15 </option>
+                            <option value="20" @if(($ClientArea['Limit'] ?? null)==20)selected{{ '' }}@endif()>20 </option>
+                            <option value="50" @if(($ClientArea['Limit'] ?? null)==50)selected{{ '' }}@endif()>50 </option>
+                            <option value="100" @if(($ClientArea['Limit'] ?? null)==100)selected{{ '' }}@endif()>100
                             </option>
                             </select> {{ (($Lang['strips'] ?? null) ?? null) }}</span>
                             </div>

@@ -7,17 +7,17 @@
 <div class="page-title-box d-flex align-items-center justify-content-between">
 @if($TplName == 'viewbilling')
 <h4 class="mb-0 font-size-18">{{ ($Title ?? null) }} - {{ (($Get['id'] ?? null) ?? null) }}</h4>
-@else
+@else()
 <div style="display:flex;">
 
 <a href="javascript:history.go(-1)" class="backBtn" style="display: none;"><i class="bx bx-chevron-left" style="font-size: 32px;margin-top: 1px;color: #555b6d;"></i></a>
 <h4 class="mb-0 font-size-18">{{ ($Title ?? null) }}</h4>
 </div>
-@endif
+@endif()
 <div class="page-title-right">
 @if(!$ShowBreadcrumb)
 @include('clientarea.includes.breadcrumb')
-@endif
+@endif()
 </div>
 
 </div>

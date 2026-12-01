@@ -1,7 +1,7 @@
 
 @if($ErrorMsg)
 @include('clientarea.error.alert', ['value' => ($ErrorMsg ?? '')])
-@endif
+@endif()
 
 <div>
 <form>
@@ -15,26 +15,26 @@
 总价{{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['total'] ?? null) ?? null) }}，还需支付：
 <!-- @if(($Pay['use_credit_limit'] ?? null))
 ，还需支付：
-@else
+@else()
 @if(($Pay['deduction'] ?? null))
 ，还需支付：
-@endif
-@endif -->
-@endif
+@endif()
+@endif() -->
+@endif()
 </h4>
   @if(($Pay['pay_html']['type'] ?? null)=='url')
 <h2 style="margin-top:10px">
 {{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['total'] ?? null) ?? null) }}{{ (($ViewBilling['currency']['suffix'] ?? null) ?? null) }}</h2>
- @endif
+ @endif()
 <!-- <div class="pay-amount">{{ (($Pay['total_desc'] ?? null) ?? null) }}</div> -->
 @if(($Pay['use_credit_limit'] ?? null))
 <!-- <div class="btn-group">
 <button type="button" class="btn btn-primary active">信用额支付</button>
 @if(($Pay['action'] ?? null) == 'viewbilling')
 <a href="/viewbilling?id={{ (($Pay['invoiceid'] ?? null) ?? null) }}&use_credit_limit=0" class="btn btn-default active" role="button">现金支付</a>
-@else
+@else()
 <a href="javascript: payamount({{ \App\Services\Theme\ThemeOutput::json((($Pay['invoiceid'] ?? null) ?? null)) }},0);" class="btn btn-default active" role="button">现金支付</a>
-@endif
+@endif()
 </div> -->
 <div class="pay-area">
 <div id="pay-type">
@@ -48,8 +48,8 @@
 <div class="pay-tools" style="margin-top:10px">
 <select class="form-control select-pay" >
 @foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected@endif>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach
+<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
 </div>
 @elseif(($Pay['pay_html']['type'] ?? null)=='html')
@@ -62,17 +62,17 @@
 {{--@if($Action!='recharge')
 <select class="form-control select-pay" >
 @foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected@endif>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach
+<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
-@endif--}}
+@endif()--}}
 <select class="form-control select-pay" >
 @foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected@endif>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach
+<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
 </div>
-@endif
+@endif()
 
 </div>
 
@@ -81,14 +81,14 @@
 <img src="@themeAsset('assets/images/xinyong-bg.png')" alt="">
 <span class="balance_money" style="color:#1676FE"> {{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['total'] ?? null) ?? null) }}{{ (($ViewBilling['currency']['suffix'] ?? null) ?? null) }}</span>
 </div>
-@endif
+@endif()
 <!-- 支付成功遮罩层 -->
 <div class="pay_area_mask" >
 <img src="@themeAsset('assets/images/paySuccess.svg')" alt="" width="100px">
 <h4>支付成功</h4>
 </div>
 </div>
-@else
+@else()
 <div class="pay-area">
 <div id="pay-type">
 
@@ -97,8 +97,8 @@
 <div class="pay-tools" style="margin-top:10px">
 <select class="form-control select-pay" >
 @foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected@endif>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach
+<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
 </div>
 @elseif(($Pay['pay_html']['type'] ?? null)=='insert'&&($Pay['PayStatus'] ?? null)!='Paid')
@@ -106,8 +106,8 @@
 <div class="pay-tools" style="margin-top:10px">   
 <select class="form-control select-pay" >
 @foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected@endif>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach
+<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
 </div>
 @elseif(($Pay['pay_html']['type'] ?? null)=='jump')
@@ -116,14 +116,14 @@
 {{--@if($Action!='recharge')
 <select class="form-control select-pay" >
 @foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected@endif>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach
+<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
-@endif--}}
+@endif()--}}
 <select class="form-control select-pay" >
 @foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected@endif>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach
+<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
 </div>
 @elseif(($Pay['pay_html']['type'] ?? null)=='html')
@@ -135,17 +135,17 @@
 {{--@if($Action!='recharge')
 <select class="form-control select-pay" >
 @foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected@endif>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach
+<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
-@endif--}}
+@endif()--}}
 <select class="form-control select-pay" >
 @foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected@endif>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach
+<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
+@endforeach()
 </select>
 </div>
-@endif
+@endif()
 
 </div>
 @if(($Pay['PayStatus'] ?? null)!='Paid')
@@ -154,8 +154,8 @@
 <img src="@themeAsset('assets/images/xianjin-bg.png')" alt="">
 <span class="balance_money"> {{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['total'] ?? null) ?? null) }}{{ (($ViewBilling['currency']['suffix'] ?? null) ?? null) }}</span>
 </div>
-@endif
-@endif
+@endif()
+@endif()
 
 <!-- 支付成功遮罩层 -->
 <div class="pay_area_mask" >
@@ -165,8 +165,8 @@
 </div>
 @if(($Pay['use_credit_limit'] ?? null) == 1)
 
-@endif
-@endif
+@endif()
+@endif()
 </div>
 </form>
 
@@ -179,19 +179,19 @@
 <span class="font-weight-bold mr-2">
    可用信用额 {{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['credit_limit_balance'] ?? null) ?? null) }}</span>
 {{-- <div class="custom-control custom-checkbox">
-<input type="checkbox" name="use_credit_limit" class="custom-control-input use_credit_limit" id="customCheck1" @if(($Pay['use_credit_limit'] ?? null)==1)checked@endif disabled>
+<input type="checkbox" name="use_credit_limit" class="custom-control-input use_credit_limit" id="customCheck1" @if(($Pay['use_credit_limit'] ?? null)==1)checked{{ '' }}@endif() disabled>
 <label class="custom-control-label" for="customCheck1">使用信用额支付</label>
 </div> --}}
 </div>
 <div>
 @if(($Pay['use_credit_limit'] ?? null)==1 || ($Pay['pay'] ?? null)==true)
 <button type="button" class="btn btn-primary  waves-effect pay-now" onclick="payNow()">信用额支付</button>
-@endif
+@endif()
 
 </div>
 </div>
 
-@else
+@else()
 <div class="modal-footer mt-2 d-flex justify-content-between ">
 <div class="d-flex align-items-center footer-pay-balance ">
 
@@ -203,22 +203,22 @@
 <span class="font-weight-bold mr-2">
 当前余额{{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['credit'] ?? null) ?? null) }}</span>
 <div class="custom-control custom-checkbox">
-<input type="checkbox" name="use_credit" class="custom-control-input use_credit" id="customCheckPay" @if(($Pay['use_credit'] ?? null)==1)checked@endif>
+<input type="checkbox" name="use_credit" class="custom-control-input use_credit" id="customCheckPay" @if(($Pay['use_credit'] ?? null)==1)checked{{ '' }}@endif()>
 <label class="custom-control-label" for="customCheckPay">使用余额支付</label>
 </div>
-@endif
-@endif
+@endif()
+@endif()
 
 </div>
 <div>
 
 @if((($Pay['use_credit'] ?? null)==1&&($Pay['credit_enough'] ?? null)==1) || ($Pay['pay'] ?? null)==true)
 <button type="button" class="btn btn-primary  waves-effect pay-now" onclick="payNow()">立即支付</button>
-@endif
+@endif()
 
 </div>
 </div>
-@endif
+@endif()
 
 </div>
 <script type="text/javascript" src="@themeAsset('assets/libs/qrcode/qrcode.min.js')"></script>

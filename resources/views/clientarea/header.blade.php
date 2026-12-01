@@ -3,7 +3,7 @@
     <head>
         <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
         <title>{{ ($Title ?? null) }} | {{ (($Setting['company_name'] ?? null) ?? null) }}</title>
-        <link rel="shortcut icon" type="image/x-icon" href="@if(($CustomDepot['favicon'] ?? null)){{ \App\Services\Theme\ThemeOutput::url((($CustomDepot['favicon'] ?? null) ?? null), false) }}@else()@themeAsset('favicon.ico')@endif" />
+        <link rel="shortcut icon" type="image/x-icon" href="@if(($CustomDepot['favicon'] ?? null)){{ \App\Services\Theme\ThemeOutput::url((($CustomDepot['favicon'] ?? null) ?? null), false) }}@else()@themeAsset('favicon.ico')@endif()" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="keywords" content="{{ (($Setting['web_seo_keywords'] ?? null) ?? null) }}" />
         <meta name="description" content="{{ (($Setting['web_seo_desc'] ?? null) ?? null) }}" />
@@ -18,14 +18,14 @@ $hooks=hook('client_area_head_output');
 @endphp
 @if($hooks)
 @foreach(($hooks ?? []) as $item)
-        {{ ($item ?? null) }}@endforeach
-@endif
+        {{ ($item ?? null) }}@endforeach()
+@endif()
 @if(($CustomDepot['web_css'] ?? null))
     <style>
     {{ (($CustomDepot['web_css'] ?? null) ?? null) }}    </style>
-@else
-@endif
-@if(($CustomDepot['Loading'] ?? null) != '1')@else
+@else()
+@endif()
+@if(($CustomDepot['Loading'] ?? null) != '1')@else()
 <div id="preloader">
     <div id="status">
         <div class="spinner-chase">
@@ -38,9 +38,9 @@ $hooks=hook('client_area_head_output');
         </div>
     </div>
 </div>
-@endif
+@endif()
     </head>
-    <body data-sidebar="light" data-topbar="light" @if(($CustomDepot['Outmenu'] ?? null) != '1') @if(($CustomDepot['imenu'] ?? null) != '1')@else()class="vertical-collpsed"@endif()@else()@endif @if($Night)@else()@if($TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset') @if(($CustomDepot['Background'] ?? null)) style="background: url({{ (($CustomDepot['Background'] ?? null) ?? null) }})no-repeat left top / 100% 1400px;background-size: cover;opacity:1;background-attachment: fixed;" @else()@endif()@else()@endif()@endif{{ ($Night ?? null) }}>
+    <body data-sidebar="light" data-topbar="light" @if(($CustomDepot['Outmenu'] ?? null) != '1') @if(($CustomDepot['imenu'] ?? null) != '1')@else()class="vertical-collpsed"@endif()@else()@endif() @if($Night)@else()@if($TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset') @if(($CustomDepot['Background'] ?? null)) style="background: url({{ (($CustomDepot['Background'] ?? null) ?? null) }})no-repeat left top / 100% 1400px;background-size: cover;opacity:1;background-attachment: fixed;" @else()@endif()@else()@endif()@endif(){{ ($Night ?? null) }}>
 @if(( ($CustomDepot['LoginNo'] ?? null) != '1' ) or ( $TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset' && $TplName != 'bind' && $TplName != 'loginaccesstoken' ))
         <header id="page-topbar">
             <div class="navbar-header">
@@ -51,7 +51,7 @@ $hooks=hook('client_area_head_output');
                         <span class="logo-sm">
                         <img src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['logo_url_home_mini'] ?? null) ?? null), true) }}" alt="Logo" height="32">
                         </span>
-@endif
+@endif()
                             <span class="logo-lg">
                                 <img src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_logo'] ?? null) ?? null), true) }}" alt="Logo" height="17">
                             </span>
@@ -61,7 +61,7 @@ $hooks=hook('client_area_head_output');
                         <span class="logo-sm" style="overflow: hidden;">
                         <img src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['logo_url_home_mini'] ?? null) ?? null), true) }}" alt="Logo" height="32">
                         </span>
-@endif
+@endif()
                             <span class="logo-lg">
                                 <img src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_logo'] ?? null) ?? null), true) }}" alt="Logo">
                             </span>
@@ -72,8 +72,8 @@ $hooks=hook('client_area_head_output');
                     </button>
                     <a href="clientarea" data-toggle="tooltip" data-original-title="{{ (($Lang['name_all'] ?? null) ?? null) }}">
                         <button type="button" class="btn btn-sm ml-3 px-3 font-size-16 header-item">
-                            <i class="far fa-desktop"></i> @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_all'] ?? null) ?? null) }}@else
-                            {{ (($Lang['home'] ?? null) ?? null) }}                            @endif
+                            <i class="far fa-desktop"></i> @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_all'] ?? null) ?? null) }}@else()
+                            {{ (($Lang['home'] ?? null) ?? null) }}                            @endif()
                         </button>
                     </a>
                 </div>
@@ -83,7 +83,7 @@ $hooks=hook('client_area_head_output');
                             <button type="button" class="btn header-item noti-icon">
                                 <i class="bx bx-chalkboard"></i>
                             </button>
-                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['syea'] ?? null) ?? null) }}@else首页@endif
+                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['syea'] ?? null) ?? null) }}@else()首页{{ '' }}@endif()
                         </a>
                     </div>
                     <div class="dropdown d-none d-lg-inline-block ml-1" data-toggle="tooltip" data-original-title="{{ (($Lang['name_help'] ?? null) ?? null) }}">
@@ -91,7 +91,7 @@ $hooks=hook('client_area_head_output');
                             <button type="button" class="btn header-item noti-icon">
                                 <i class="bx bx-help-circle"></i>
                             </button>
-                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_help'] ?? null) ?? null) }}@else帮助@endif
+                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_help'] ?? null) ?? null) }}@else()帮助{{ '' }}@endif()
                         </a>
                     </div>
                     <div class="dropdown d-none d-lg-inline-block ml-1" data-toggle="tooltip" data-original-title="{{ (($Lang['name_submitts'] ?? null) ?? null) }}">
@@ -99,18 +99,18 @@ $hooks=hook('client_area_head_output');
                             <button type="button" class="btn header-item noti-icon">
                                 <i class="bx bx-detail"></i>
                             </button>
-                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_submitts'] ?? null) ?? null) }}@else工单@endif
+                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_submitts'] ?? null) ?? null) }}@else()工单{{ '' }}@endif()
                         </a>
                     </div>
                     <div class="dropdown d-none d-lg-inline-block ml-1" data-toggle="tooltip" data-original-title="{{ (($Lang['name_meesages'] ?? null) ?? null) }}">
                         <a href="message">
                             <button type="button" class="btn header-item noti-icon">
-                                <i class="bx bx-bell @if(($Setting['unread_num'] ?? null))bx-tada@endif" style="margin-top: 6px;"></i>
+                                <i class="bx bx-bell @if(($Setting['unread_num'] ?? null))bx-tada{{ '' }}@endif()" style="margin-top: 6px;"></i>
 @if(($Setting['unread_num'] ?? null) != '0')
                                 <span class="badge badge-danger badge-pill">{{ (($Setting['unread_num'] ?? null) ?? null) }}</span>
-@endif
+@endif()
                             </button>
-                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_meesages'] ?? null) ?? null) }}@else消息@endif
+                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_meesages'] ?? null) ?? null) }}@else()消息{{ '' }}@endif()
                         </a>
                     </div>
                     <div class="dropdown d-none d-lg-inline-block ml-1" data-toggle="tooltip" data-original-title="{{ (($Lang['name_bill'] ?? null) ?? null) }}">
@@ -118,7 +118,7 @@ $hooks=hook('client_area_head_output');
                             <button type="button" class="btn header-item noti-icon">
                                 <i class="bx bx-dollar-circle"></i>
                             </button>
-                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_bill'] ?? null) ?? null) }}@else账单@endif
+                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_bill'] ?? null) ?? null) }}@else()账单{{ '' }}@endif()
                         </a>
                     </div>
                     <div class="dropdown d-none d-lg-inline-block ml-1" data-toggle="tooltip" data-original-title="{{ (($Lang['name_cart'] ?? null) ?? null) }}">
@@ -126,7 +126,7 @@ $hooks=hook('client_area_head_output');
                             <button type="button" class="btn header-item noti-icon">
                                 <i class="bx bx-cart-alt" style="margin-top: 6px;"></i>
                             </button>
-                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_cart'] ?? null) ?? null) }}@else购物车@endif
+                            @if($TplName != 'product' && $TplName != 'configureproduct' && $TplName != 'viewcart'){{ (($Lang['name_cart'] ?? null) ?? null) }}@else()购物车{{ '' }}@endif()
                         </a>
                     </div>
 @if(($Setting['allow_user_language'] ?? null))
@@ -146,23 +146,23 @@ $hooks=hook('client_area_head_output');
                                      class="mr-1" height="12">
                                 <span class="align-middle">{{ (($list['display_name'] ?? null) ?? null) }}</span>
                             </a>
-@endforeach
-@else
+@endforeach()
+@else()
 @foreach(($Language ?? []) as $key=>$list)
                             <a href="?@if($query){{ \App\Services\Theme\ThemeOutput::url(($query ?? null), false) }}&@endif()language={{ ($key ?? null) }}" class="dropdown-item notify-item language" data-lang="zh-cn">
                                 <img src="/upload/common/country/{{ (($list['display_flag'] ?? null) ?? null) }}.png" alt="user-image"
                                      class="mr-1" height="12">
                                 <span class="align-middle">{{ (($list['display_name'] ?? null) ?? null) }}</span>
                             </a>
-@endforeach
-@endif
+@endforeach()
+@endif()
                         </div>
                     </div>
-@endif
+@endif()
 @if($Userinfo)
                     <div class="dropdown d-inline-block">
                         <button type="button" class="btn header-item d-inline-flex align-items-center" id="page-header-user-dropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                            <img class="rounded-circle header-profile-user" src="@if(($CustomDepot['Ava'] ?? null) != '1')@if(($Userinfo['user']['qq'] ?? null))//q2.qlogo.cn/headimg_dl?dst_uin={{ (($Userinfo['user']['qq'] ?? null) ?? null) }}&spec=100@else()@if(($CustomDepot['Avatar'] ?? null)){{ \App\Services\Theme\ThemeOutput::url((($CustomDepot['Avatar'] ?? null) ?? null), true) }}@else()@themeAsset('assets/images/avatar.svg')@endif()@endif()@else{{ \App\Services\Theme\ThemeOutput::url((($CustomDepot['Avatar'] ?? null) ?? null), true) }}@endif">
+                            <img class="rounded-circle header-profile-user" src="@if(($CustomDepot['Ava'] ?? null) != '1')@if(($Userinfo['user']['qq'] ?? null))//q2.qlogo.cn/headimg_dl?dst_uin={{ (($Userinfo['user']['qq'] ?? null) ?? null) }}&spec=100{{ '' }}@else()@if(($CustomDepot['Avatar'] ?? null)){{ \App\Services\Theme\ThemeOutput::url((($CustomDepot['Avatar'] ?? null) ?? null), true) }}@else()@themeAsset('assets/images/avatar.svg')@endif()@endif()@else(){{ \App\Services\Theme\ThemeOutput::url((($CustomDepot['Avatar'] ?? null) ?? null), true) }}@endif()">
                             <span class="d-none d-xl-inline-block ml-1" key="t-henry">{{ (($Userinfo['user']['username'] ?? null) ?? null) }}</span>
                             <i class="mdi mdi-chevron-down d-none d-xl-inline-block"></i>
                         </button>
@@ -184,7 +184,7 @@ $hooks=hook('client_area_head_output');
                                 <i class="bx bxs-id-card font-size-16 align-middle mr-1"></i>
                                 <span key="t-profile">{{ (($Lang['real_name_authentications'] ?? null) ?? null) }}</span>
                             </a>
-@endif
+@endif()
                             <a class="dropdown-item text-danger" href="logout">
                                 <i
                                    class="bx bx-power-off font-size-16 align-middle mr-1 text-danger"></i>
@@ -193,19 +193,19 @@ $hooks=hook('client_area_head_output');
                             </a>
                         </div>
                     </div>
-@else
+@else()
                     <div class="pointer d-flex align-items-center">
                         <a href="/login" class="txrhir">{{ (($Lang['please_login'] ?? null) ?? null) }}</a>
                     </div>
-@endif
+@endif()
                 </div>
             </div>
         </header>
 @include('clientarea.includes.menu')
-@else()@endif
+@else()@endif()
         <div class="main-content">
             <div class="page-content">
 @if($TplName != 'clientarea' && $TplName != 'login' && $TplName != 'register' && $TplName != 'pwreset' && $TplName != 'bind' && $TplName != 'loginaccesstoken')
 @include('clientarea.includes.pageheader')
-@endif
+@endif()
                 <div class="container-fluid">

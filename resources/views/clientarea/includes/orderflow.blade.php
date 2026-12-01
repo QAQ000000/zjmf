@@ -27,10 +27,10 @@
 <td>
 @if(($item['leave'] ?? null))
 <a class="text-primary buy_flowpacket" href="javascript:void(0)" data-id="{{ (($item['id'] ?? null) ?? null) }}">订购</a>
-@endif
+@endif()
 </td>
 </tr>
-@endforeach
+@endforeach()
 </tbody>
 </table>
 </div>

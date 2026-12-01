@@ -19,7 +19,7 @@ aria-hidden="true">
 <select class="form-control" class="second_type" name="type" id="secondVerifyType">
 @foreach(($AllowType ?? []) as $type)
 <option value="{{ (($type['name'] ?? null) ?? null) }}">{{ (($type['name_zh'] ?? null) ?? null) }}：{{ (($type['account'] ?? null) ?? null) }}</option>
-@endforeach
+@endforeach()
 </select>
 </div>
 </div>

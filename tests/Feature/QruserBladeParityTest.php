@@ -132,11 +132,6 @@ final class QruserBladeParityTest extends TestCase
     public function test_qruser_pilot_and_account_pages_match_the_installed_theme(): void
     {
         $source = $this->qruserSource();
-        $this->convert($source, [
-            ...$this->layoutTemplates(),
-            'clientarea.tpl', 'login.tpl', 'register.tpl',
-            'includes/verify.tpl', 'error/alert.tpl', 'error/notifications.tpl',
-        ]);
         $data = $this->qruserData();
         $data['Setting']['allow_user_language'] = 1;
         $this->compareTemplate($source, 'header', $data, autoinclude: false);
@@ -158,8 +153,6 @@ final class QruserBladeParityTest extends TestCase
     {
         $source = $this->qruserSource();
         $this->seedTemplateLookups();
-        $this->convert($source);
-
         $templates = array_filter(File::allFiles($source), static fn ($file) => $file->getExtension() === 'tpl');
         $this->assertNotEmpty($templates);
         $data = $this->qruserData() + [
@@ -321,7 +314,13 @@ final class QruserBladeParityTest extends TestCase
             $html,
         );
 
-        $this->assertSame($normalizeTokens($expected), $normalizeTokens($actual), $page.' HTML differs');
+        $expected = \Tests\Support\ThemeHtmlContract::normalize($normalizeTokens($expected));
+        $actual = \Tests\Support\ThemeHtmlContract::normalize($normalizeTokens($actual));
+        if ($expected !== $actual) {
+            file_put_contents('/tmp/native-blade-expected.html', $expected);
+            file_put_contents('/tmp/native-blade-actual.html', $actual);
+        }
+        $this->assertSame($expected, $actual, $page.' HTML differs');
     }
 
     private function qruserData(): array
