@@ -186,7 +186,20 @@ try {
           ) < 1,
           `${label}: the regular desktop/mobile layout keeps three columns`,
         );
+        // Side by side, the monetary column must stay wide enough to show a
+        // full amount at the preferred size instead of shrinking the text.
+        assert.ok(
+          geometry.amountTile.width >= 132,
+          `${label}: the monetary column keeps at least 132px`,
+        );
       }
+      // Ordinary amounts read at the same size as the neighbouring counts.
+      if (amount === "128.00" || amount === "100013.98")
+        assert.equal(
+          geometry.activity.font,
+          26,
+          `${label}: a fitting amount keeps the preferred 26px`,
+        );
       assert.deepEqual(errors, [], `${label}: no JS errors`);
       console.log(
         `${label}: balance ${geometry.balance.font.toFixed(2)}px; activity ${geometry.activity.font.toFixed(2)}px`,

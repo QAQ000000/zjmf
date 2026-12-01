@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from "@lucide/vue";
 import { useResource } from "@/composables/useResource";
+import { useFitText } from "@/composables/useFitText";
 import { useAuthStore } from "@/stores/auth";
 import PageState from "@/components/PageState.vue";
 import StatusBadge from "@/components/StatusBadge.vue";
@@ -55,6 +56,9 @@ interface Dashboard {
   currency?: { prefix?: string; suffix?: string } | null;
 }
 const auth = useAuthStore();
+// The dashboard amount is the only value that can outgrow its column.
+const activityAmount = ref<HTMLElement | null>(null);
+useFitText(activityAmount, { max: 26, min: 16 });
 const { data, loading, error, reload } = useResource<Dashboard>(
   ref("/dashboard"),
 );
@@ -467,9 +471,10 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
                 v-if="auth.can('invoices')"
                 class="dashboard-activity-amount"
               >
-                <strong :aria-label="amount(data.activity.payments30)">{{
-                  amount(data.activity.payments30, false)
-                }}</strong
+                <strong
+                  ref="activityAmount"
+                  :aria-label="amount(data.activity.payments30)"
+                  >{{ amount(data.activity.payments30, false) }}</strong
                 ><span>30天内入账金额</span>
               </div>
             </div>
@@ -869,7 +874,13 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
 }
 .dashboard-activity {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* The monetary column needs room for a full amount at 26px (a 128.1px
+     string plus the 2px border); the two counts only hold short integers, so
+     they take whatever is left. */
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(132px, 1.4fr);
   gap: 20px;
   align-items: center;
   min-height: 100px;
@@ -899,11 +910,14 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
 .dashboard-activity-amount {
   grid-column: auto;
 }
+/* useFitText sets the exact size for the rendered string. The fallback keeps
+   the value readable and complete even before (or without) that measurement. */
 .dashboard-activity-amount strong {
-  font-size: clamp(16px, 15cqw, 26px);
+  font-size: 26px;
   min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
 }
 @container dashboard-side (max-width: 340px) {
   .dashboard-activity {
