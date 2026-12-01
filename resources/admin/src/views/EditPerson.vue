@@ -36,6 +36,9 @@
           <el-input :style='{   width: "100%" }' size="small" :placeholder="$lang.please_enter_confirm_password" clearable="" show-password="" v-model="formData.re_user_pass"></el-input>
         </el-form-item>
       </el-col>
+      <el-col :span="16" :xs="24" :md="16">
+        <admin-alert-contact :form="formData" />
+      </el-col>
     </el-row>
     <el-col class="tac" :span="24">
       <el-form-item size="large">
@@ -60,6 +63,7 @@ export default function (e, a, t) {
     i = t("4aaa"),
     o = t("7ded"),
     l = t("bbcf"),
+    alertContact = t("admin-alert-contact"),
     c = {
       inject: ["reload"],
       data: function () {
@@ -74,6 +78,7 @@ export default function (e, a, t) {
           labelWidth: window.document.body.clientWidth > 768 ? "120px" : null,
           loading: !1,
           formData: {
+            ...alertContact.values(),
             user_login: void 0,
             user_email: void 0,
             language: void 0,
@@ -81,6 +86,7 @@ export default function (e, a, t) {
             user_pass: void 0,
             re_user_pass: void 0
           },
+          savedForm: null,
           rules: {
             user_login: [{
               required: !0,
@@ -120,83 +126,59 @@ export default function (e, a, t) {
       },
       mounted: function () {},
       components: {
-        second: l["a"]
+        second: l["a"],
+        AdminAlertContact: alertContact.default
       },
       methods: {
-        getAdminData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var t, r, s, n, o;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return a.next = 2, Object(i["b"])();
-                case 2:
-                  if (t = a.sent, r = t.data, 200 === r.status) {
-                    a.next = 7;
-                    break;
-                  }
-                  return e.$message.error(r.msg), a.abrupt("return");
-                case 7:
-                  for (n in s = [], r.data.lang) o = {}, o.label = r.data.lang[n], o.value = n, s.push(o);
-                  e.languageOptions = JSON.parse(localStorage.getItem("zjmf_cw_lang_obj")), e.formData = r.data.user;
-                case 11:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
-        },
-        submitForm: function () {
-          var e = this;
-          this.$refs.elForm.validate(function () {
-            var a = Object(n["a"])(regeneratorRuntime.mark(function a(t) {
-              return regeneratorRuntime.wrap(function (a) {
-                while (1) switch (a.prev = a.next) {
-                  case 0:
-                    if (t) {
-                      a.next = 2;
-                      break;
-                    }
-                    return a.abrupt("return", !1);
-                  case 2:
-                    1 === e.second_verify_admin && e.second_verify_action_admin.includes("modify_password") ? e.secondVerifyVis = !0 : e.editAdminDataApi();
-                  case 3:
-                  case "end":
-                    return a.stop();
-                }
-              }, a);
-            }));
-            return function (e) {
-              return a.apply(this, arguments);
+        async getAdminData() {
+          try {
+            const {data: response} = await i.b();
+            if (response.status !== 200) {
+              this.$message.error(response.msg);
+              return;
+            }
+            const {user, lang} = response.data;
+            this.languageOptions = JSON.parse(localStorage.getItem("zjmf_cw_lang_obj") || "null") ||
+              Object.entries(lang).map(([display_flag, display_name]) => ({display_flag, display_name}));
+            this.savedForm = {
+              ...user, ...alertContact.values(user), original_pass: "", user_pass: "", re_user_pass: ""
             };
-          }());
+            this.formData = {...this.savedForm};
+          } catch (error) {
+            this.$message.error(error.message);
+          }
         },
-        editAdminDataApi: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var t, r;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return e.loading = !0, a.next = 3, Object(i["a"])(e.formData);
-                case 3:
-                  if (t = a.sent, r = t.data, 200 === r.status) {
-                    a.next = 9;
-                    break;
-                  }
-                  return e.$message.error(r.msg), e.loading = !1, a.abrupt("return");
-                case 9:
-                  e.$message.success(r.msg), e.loading = !1, e.reload();
-                case 12:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        submitForm() {
+          if (this.loading || !this.savedForm) return;
+          this.$refs.elForm.validate(valid => {
+            if (!valid) return;
+            if (this.second_verify_admin === 1 && this.second_verify_action_admin.includes("modify_password")) {
+              this.secondVerifyVis = true;
+            } else {
+              this.editAdminDataApi();
+            }
+          });
+        },
+        async editAdminDataApi(code) {
+          if (this.loading) return;
+          this.loading = true;
+          try {
+            const {data: response} = await i.a({...this.formData, code});
+            if (response.status !== 200) {
+              this.$message.error(response.msg);
+              return;
+            }
+            this.$message.success(response.msg);
+            this.reload();
+          } catch (error) {
+            this.$message.error(error.message);
+          } finally {
+            this.loading = false;
+          }
         },
         resetForm: function () {
-          this.$refs.elForm.resetFields();
+          if (this.savedForm) this.formData = {...this.savedForm};
+          this.$refs.elForm.clearValidate();
         },
         getCommonData: function () {
           var e = this;
@@ -222,7 +204,7 @@ export default function (e, a, t) {
           }))();
         },
         secondeVerifySuccess: function (e) {
-          this.formData.code = e, this.editAdminDataApi();
+          return this.editAdminDataApi(e);
         }
       },
       computed: {},

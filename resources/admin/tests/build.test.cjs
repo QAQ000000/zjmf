@@ -87,10 +87,13 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
     await selectBaseline({}, async (directory, revision) => {
         const regenerated = path.join(scratch, 'regenerated');
         const checkedIn = path.join(__dirname, '../src');
+        const extensions = require('../src/admin-extensions.json').modules;
         assert.throws(() => recoverSources(directory, checkedIn, revision), /empty output directory/);
         recoverSources(directory, regenerated, revision);
         const sourceFiles = snapshot(regenerated, true);
-        assert.deepEqual(Object.keys(sourceFiles), Object.keys(snapshot(checkedIn)), 'restored source paths match the project');
+        const addedSources = ['admin-extensions.json', ...extensions.map(extension => extension.source)];
+        assert.deepEqual(Object.keys(snapshot(checkedIn)).sort(), [...Object.keys(sourceFiles), ...addedSources].sort(),
+            'checked-in sources contain the frozen restore plus the declared extensions');
 
         const manifest = JSON.parse(fs.readFileSync(path.join(regenerated, 'restore-manifest.json'), 'utf8'));
         const checkedInManifest = JSON.parse(fs.readFileSync(path.join(checkedIn, 'restore-manifest.json'), 'utf8'));
@@ -132,10 +135,17 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.deepEqual(compiled.missingRequires, []);
         assert.deepEqual(compiled.orphans, []);
         const routes = routeContracts(compiled);
-        assert.equal(routes.length, 229);
-        assert.deepEqual(routes, routeContracts(baseline));
+        assert.deepEqual(result.extensions, extensions);
+        assert.equal(routes.length, 230);
+        assert.deepEqual(routes.filter(route => route.fullPath !== '/upstream-expiry-monitor'), routeContracts(baseline));
+        assert.deepEqual(routes.find(route => route.fullPath === '/upstream-expiry-monitor'), {
+            fullPath: '/upstream-expiry-monitor', name: 'UpstreamExpiryMonitor', redirect: undefined, meta: undefined,
+            moduleId: 'upstream-expiry-monitor', loadChunk: ['ZjmfApi~31ecd969'],
+        });
+        assert.ok(compiled.routes.some(route => route.children?.some(child => child.fullPath === '/upstream-expiry-monitor')));
         for (const route of routes) {
-            if (route.moduleId) assert.ok(restoredIds.has(route.moduleId), 'Restored component for ' + route.fullPath);
+            if (route.moduleId) assert.ok(restoredIds.has(route.moduleId) || extensions.some(extension =>
+                extension.id === route.moduleId && extension.route === route.fullPath), 'Component for ' + route.fullPath);
             for (const chunk of route.loadChunk ?? []) {
                 assert.ok(compiled.chunks[chunk]?.file, 'Emitted async chunk ' + chunk + ' for ' + route.fullPath);
                 if (compiled.chunks[chunk].css) assert.equal(compiled.chunks[chunk].emittedCss, true);
@@ -144,10 +154,20 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.deepEqual(compiled.initialAssets.map(asset => asset.file), baseline.initialAssets.map(asset =>
             result.rebuilt[asset.file] ?? asset.file
         ));
-        assert.deepEqual(registrationContracts(compiled), registrationContracts(baseline));
+        const registrations = registrationContracts(baseline);
+        for (const {id, chunk} of extensions) registrations[chunk].at(-1).modules.push(id);
+        assert.deepEqual(registrationContracts(compiled), registrations);
         const baselineFactories = moduleContracts(baseline);
         const candidateFactories = moduleContracts(compiled);
-        assert.deepEqual(Object.keys(candidateFactories), Object.keys(baselineFactories));
+        assert.deepEqual(Object.keys(candidateFactories).sort(),
+            [...Object.keys(baselineFactories), ...extensions.map(extension => extension.id)].sort());
+        assert.deepEqual(candidateFactories['upstream-expiry-monitor'][0].require, ['a27e']);
+        assert.deepEqual(candidateFactories['admin-alert-contact'][0].require, []);
+        for (const id of ['343a', '92cc']) {
+            for (const factory of baselineFactories[id]) factory.require = [...factory.require, 'admin-alert-contact'].sort();
+        }
+        const router = baselineFactories.a18c[0];
+        router.asyncModule = [...router.asyncModule, 'upstream-expiry-monitor'].sort();
         // Module 71bc uses the already-loaded admin client to POST the JNLP download.
         const jnlpModule = baselineFactories['71bc'].find(factory => factory.chunk === 'CustomerProductInnerpage~7d49c497');
         jnlpModule.require = [...jnlpModule.require, 'a27e'].sort();

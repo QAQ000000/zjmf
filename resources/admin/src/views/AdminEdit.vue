@@ -20,6 +20,7 @@
           <el-form-item :label="$lang.email" prop="email">
             <el-input :style='{   width: "200px" }' size="small" autocomplete="off" :placeholder="$lang.enter_email" clearable="" v-model="formData.email"></el-input>
           </el-form-item>
+          <admin-alert-contact :form="formData" />
           <el-form-item :label="$lang.password" prop="pwd">
             <el-input :style='{   width: "200px" }' size="small" type="password" maxlength="64" autocomplete="new-password" :placeholder="$lang.please_enter_password" clearable="" v-model="formData.pwd"></el-input>
           </el-form-item>
@@ -74,6 +75,7 @@ export default function (e, t, a) {
     s = a("c9da"),
     o = a("bbcf"),
     l = a("7ded"),
+    alertContact = a("admin-alert-contact"),
     c = {
       metaInfo: {
         title: window.zjmf_cw_lang.employee_edit
@@ -88,6 +90,7 @@ export default function (e, t, a) {
           textareaWidth: window.document.body.clientWidth > 768 ? "640px" : "200px",
           submitFormInfo: {},
           formData: {
+            ...alertContact.values(),
             is_receive: 0,
             adminName: void 0,
             userName: void 0,
@@ -105,6 +108,7 @@ export default function (e, t, a) {
             sale_is_use: 0,
             only_mine: 0
           },
+          savedContact: alertContact.values(),
           rules: {
             adminName: [{
               required: !0,
@@ -191,7 +195,8 @@ export default function (e, t, a) {
         };
       },
       components: {
-        second: o["a"]
+        second: o["a"],
+        AdminAlertContact: alertContact.default
       },
       methods: {
         submitForm: function () {
@@ -269,11 +274,13 @@ export default function (e, t, a) {
         },
         resetForm: function () {
           this.$refs.elForm.resetFields();
+          Object.assign(this.formData, this.savedContact);
         },
         goBack: function () {
           this.$router.go(-1);
         },
         assignment: function () {
+          Object.assign(this.submitFormInfo, alertContact.values(this.formData));
           this.submitFormInfo.role_id = this.formData.adminName, this.submitFormInfo.user_login = this.formData.userName, this.submitFormInfo.user_nickname = this.formData.realName, this.submitFormInfo.user_email = this.formData.email, this.submitFormInfo.user_pass = this.formData.pwd, this.submitFormInfo.signature = this.formData.signature, this.submitFormInfo.user_status = this.formData.disable ? 0 : 1, this.submitFormInfo.language = this.formData.language, this.submitFormInfo.dept_id = this.formData.department, this.submitFormInfo.is_sale = this.formData.is_sale, this.submitFormInfo.sale_is_use = this.formData.sale_is_use, this.submitFormInfo.only_mine = this.formData.only_mine, this.submitFormInfo.is_receive = this.formData.is_receive;
         },
         editInit: function () {
@@ -291,7 +298,14 @@ export default function (e, t, a) {
                   }
                   return e.$message.error(n.msg), t.abrupt("return");
                 case 9:
-                  e.departmentOptions = n.depts, e.adminNameOptions = n.roles, e.formData.id = i.id, e.formData.realName = i.user_nickname, e.formData.adminName = i.role_id, e.formData.userName = i.user_login, e.formData.email = i.user_email, e.formData.signature = i.signature, e.formData.language = i.language, e.formData.disable = Boolean(!i.user_status), e.formData.is_sale = i.is_sale, e.formData.sale_is_use = i.sale_is_use, e.formData.only_mine = i.only_mine, e.formData.is_receive = i.is_receive, e.$set(e.formData, "department", n.dept_select), o = localStorage.getItem("userInfo"), "undefined" !== o ? JSON.parse(o).id === i.id && localStorage.setItem("userInfo", JSON.stringify(i)) : localStorage.setItem("userInfo", JSON.stringify(i)), e.$store.state.managerInfo, JSON.parse(o).id === i.id && e.$store.dispatch("addmanagerInfo", i);
+                  e.departmentOptions = n.depts, e.adminNameOptions = n.roles, e.formData.id = i.id, e.formData.realName = i.user_nickname, e.formData.adminName = i.role_id, e.formData.userName = i.user_login, e.formData.email = i.user_email, e.formData.signature = i.signature, e.formData.language = i.language, e.formData.disable = Boolean(!i.user_status), e.formData.is_sale = i.is_sale, e.formData.sale_is_use = i.sale_is_use, e.formData.only_mine = i.only_mine, e.formData.is_receive = i.is_receive, e.$set(e.formData, "department", n.dept_select), o = JSON.parse(localStorage.getItem("userInfo") || "null");
+                  e.savedContact = alertContact.values(i);
+                  Object.assign(e.formData, e.savedContact);
+                  if (o && o.id === i.id) {
+                    const {other_contact, ...profile} = i;
+                    localStorage.setItem("userInfo", JSON.stringify(profile));
+                    e.$store.dispatch("addmanagerInfo", profile);
+                  }
                 case 28:
                 case "end":
                   return t.stop();

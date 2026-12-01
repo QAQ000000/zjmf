@@ -1,0 +1,15 @@
+{
+  "modules": [
+    {
+      "id": "admin-alert-contact",
+      "chunk": "app~5a11b65b",
+      "source": "components/AdminAlertContact.vue"
+    },
+    {
+      "id": "upstream-expiry-monitor",
+      "chunk": "ZjmfApi~31ecd969",
+      "source": "views/UpstreamExpiryMonitor.vue",
+      "route": "/upstream-expiry-monitor"
+    }
+  ]
+}

@@ -345,6 +345,7 @@ export default function (module, exports, requireModule) {
           deep: !0
         },
         $route: function (t) {
+          if (t.name === "UpstreamExpiryMonitor" && this.activateExpiryMenu(this.menuList)) return;
           var e = this;
           (this.menuList || []).forEach(function (a) {
             "homePage" === t.name && e.$set(a, "active", !1), e.setAsideMenu(a, t);
@@ -352,6 +353,29 @@ export default function (module, exports, requireModule) {
         }
       },
       methods: {
+        activateExpiryMenu(menu) {
+          const find = items => {
+            for (const item of items || []) {
+              if (item.url === "/upstream-expiry-monitor") return [item];
+              const trail = find(item.list);
+              if (trail) return [item, ...trail];
+            }
+          };
+          const trail = find(menu);
+          if (!trail || trail.length < 2) return false;
+
+          const [top, section] = trail;
+          for (const item of menu) {
+            this.$set(item, "active", item === top);
+            for (const child of item.list || []) this.$set(child, "active", item === top && child === section);
+          }
+          const sidebar = section.list || top.list;
+          localStorage.setItem("activeNav", JSON.stringify(sidebar));
+          localStorage.setItem("showAside", "true");
+          this.$store.dispatch("addsubMenu", sidebar);
+          this.$store.dispatch("addshowAside", true);
+          return true;
+        },
         setAsideMenu: function (t, e) {
           "/customer-list" === t.url && 1 === e.fullPath.indexOf("customer") && "/customer-product" !== e.fullPath && "/customer-custom" !== e.fullPath && "/customer-cancelreq" !== e.fullPath && "/new-customer" !== e.fullPath && "/customer-withdrawal" !== e.fullPath && "/customer-level" !== e.fullPath && "/customer-group" !== e.fullPath && this.navHandleClick(t, "page"), 1 === t.name.indexOf("Support") && 1 === e.fullPath.indexOf("ticket") && this.navHandleClick(t, "page"), "/business-statement" !== t.url || 1 !== e.fullPath.indexOf("business-statement") && 1 !== e.fullPath.indexOf("bill-management") && 1 !== e.fullPath.indexOf("customer-withdrawal") && 1 !== e.fullPath.indexOf("invoice-audit") && 1 !== e.fullPath.indexOf("contracts_audit") || this.navHandleClick(t, "page"), "/support-ticket" === t.url && 1 === e.fullPath.indexOf("support-ticket") && this.navHandleClick(t, "page"), "/general-settings/general" !== t.url || 1 !== e.fullPath.indexOf("sms-log") && 1 !== e.fullPath.indexOf("station-letter-log") && 1 !== e.fullPath.indexOf("api-log") && 1 !== e.fullPath.indexOf("system-log") && 1 !== e.fullPath.indexOf("system-admin-log") && 1 !== e.fullPath.indexOf("automatic-task-log") || this.navHandleClick(t, "page"), "/order-list" !== t.url || 1 !== e.fullPath.indexOf("customer-product") && 1 !== e.fullPath.indexOf("renewal-order") && 1 !== e.fullPath.indexOf("order-list") && 1 !== e.fullPath.indexOf("dcim-traffic-log") && 1 !== e.fullPath.indexOf("customer-cancelreq") || this.navHandleClick(t, "page"), "/timing-results" !== t.url || 1 !== e.fullPath.indexOf("statistics-taskQueue") && 1 !== e.fullPath.indexOf("revenue-ranking") || this.navHandleClick(t, "page"), "/zjmf-api" !== t.url || 1 !== e.fullPath.indexOf("resourcePool-taskQueue") && 1 !== e.fullPath.indexOf("configure-edit") && 1 !== e.fullPath.indexOf("commodity-product") && 1 !== e.fullPath.indexOf("commodity-taskQueue") && 1 !== e.fullPath.indexOf("munual-resource") && 1 !== e.fullPath.indexOf("supplier-order-list") && 1 !== e.fullPath.indexOf("task-queue") || this.navHandleClick(t, "page");
         },
@@ -511,6 +535,9 @@ export default function (module, exports, requireModule) {
       },
       created: function () {
         this.zjmf_lang_type = localStorage.getItem("zjmf_lang_type"), this.langList = JSON.parse(localStorage.getItem("zjmf_cw_lang_obj")), this.setActiveNav(), this.$valIsNull(localStorage.getItem("zjmf_lang_country_imgUrl")) || (this.showCountryImg = localStorage.getItem("zjmf_lang_country_imgUrl")), this.screenWidth < 1620 && "US" == this.zjmf_lang_type && (this.isPhoneNav = !0);
+        if (this.$route.name === "UpstreamExpiryMonitor") {
+          this.activateExpiryMenu(JSON.parse(localStorage.getItem("menuList") || "[]"));
+        }
       },
       updated: function () {
         this.$route.path !== this.path && this.isShowPhoneNav && (this.path = this.$route.path, this.isShowPhoneNav = !1), this.path = this.$route.path;
@@ -529,6 +556,7 @@ export default function (module, exports, requireModule) {
               e.active = !1, t.subActiveId === e.id && (e.active = !0);
             });
           });
+          if (t.$route.name === "UpstreamExpiryMonitor") t.activateExpiryMenu(t.menuList);
         }, 200), this.path = this.$route.path, window.addEventListener("resize", this.resize);
       }
     }),

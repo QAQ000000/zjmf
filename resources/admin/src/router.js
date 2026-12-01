@@ -1363,6 +1363,12 @@ export default function (module, exports, requireModule) {
         name: "commodityProduct",
         component: sc
       }, {
+        path: "upstream-expiry-monitor",
+        name: "UpstreamExpiryMonitor",
+        component: function () {
+          return requireModule.e("ZjmfApi~31ecd969").then(requireModule.bind(null, "upstream-expiry-monitor"));
+        }
+      }, {
         path: "commodity-taskQueue",
         name: "commodityTaskQueue",
         component: lc

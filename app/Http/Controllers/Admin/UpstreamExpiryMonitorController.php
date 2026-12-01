@@ -39,11 +39,20 @@ final class UpstreamExpiryMonitorController extends AdminBaseController
         ])->map(static fn ($admin): array => array_intersect_key((array) $admin, array_flip(['id', 'user_login', 'user_nickname']))
             + AdminAlertContact::summary((array) $admin));
         $last = $settings->lastRun();
+        $suppliers = DB::table('zjmf_finance_api')
+            ->where(fn (Builder $query) => $query->where('type', '<>', 'manual')->orWhere('is_resource', 1))
+            ->orderBy('name')->orderBy('id')->get(['id', 'name', 'type', 'is_resource'])
+            ->map(static fn ($supplier) => [
+                'id' => $supplier->id, 'name' => $supplier->name,
+                'type' => $supplier->is_resource ? 'resource' : $supplier->type,
+            ]);
 
         return jsonrule(['status' => 200, 'data' => [
             'config' => $settings->rules() + ['last_run_at' => $last['last_run_at'] ?? 0],
             'admins' => $admins,
             'sms_templates' => ExpiryAlerts::smsTemplates()->orderBy('id')->get(['id', 'title', 'range_type', 'sms_operator']),
+            'suppliers' => $suppliers,
+            'host_status_options' => $this->hostStatusOptions(),
             'last_run' => $last,
         ]]);
     }
@@ -57,7 +66,7 @@ final class UpstreamExpiryMonitorController extends AdminBaseController
             'direction' => ['sometimes', 'required', Rule::in(['both', ...ExpiryMonitorSettings::DIRECTIONS])],
             'max_alerts' => ['sometimes', 'required', 'integer', 'min:0', 'max:4294967295'],
             'host_statuses' => ['sometimes', 'required', 'array', 'list'],
-            'host_statuses.*' => ['required', 'string', 'distinct', Rule::in(array_diff(array_keys(config('public.domainstatus', [])), ['All']))],
+            'host_statuses.*' => ['required', 'string', 'distinct', Rule::in(array_column($this->hostStatusOptions(), 'value'))],
             'admin_ids' => ['sometimes', 'array', 'list'],
             'admin_ids.*' => ['required', 'integer', 'min:1', 'distinct', Rule::exists('user', 'id')->where(fn (Builder $query) =>
                 $query->where('user_type', 1)->where('user_status', 1))],
@@ -99,7 +108,7 @@ final class UpstreamExpiryMonitorController extends AdminBaseController
                 ->leftJoin('products as p', 'p.id', '=', 'm.product_id')
                 ->leftJoin('clients as c', 'c.id', '=', 'm.uid')
                 ->leftJoin('zjmf_finance_api as s', 's.id', '=', 'm.supplier_id')
-                ->select('m.*', 'h.domain', 'h.dedicatedip', 'p.name as product_name', 'c.username', 's.name as supplier_name');
+                ->select('m.*', 'h.domain', 'h.dedicatedip', 'h.assignedips', 'p.name as product_name', 'c.username', 's.name as supplier_name');
             foreach (['status', 'direction', 'supplier_id'] as $field) {
                 if (isset($data[$field])) {
                     $query->where('m.'.$field, $data[$field]);
@@ -168,6 +177,19 @@ final class UpstreamExpiryMonitorController extends AdminBaseController
             'order' => ['sometimes', 'required', Rule::in($columns)],
             'sort' => ['sometimes', 'required', Rule::in(['asc', 'desc', 'ASC', 'DESC'])],
         ];
+    }
+
+    private function hostStatusOptions(): array
+    {
+        $labels = [
+            'Pending' => '待开通', 'Active' => '使用中', 'Cancelled' => '已取消',
+            'Fraud' => '欺诈', 'Deleted' => '已删除', 'Suspended' => '已暂停',
+        ];
+
+        return collect(config('public.domainstatus', []))->except('All')
+            ->map(static fn ($label, $value) => [
+                'value' => $value, 'label' => $label, 'label_zh' => $labels[$value] ?? $value, 'label_en' => $value,
+            ])->values()->all();
     }
 
     private function validated(\Illuminate\Contracts\Validation\Validator $validator, callable $action)

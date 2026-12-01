@@ -1,6 +1,6 @@
 {
   "baseline": "2012eacff48761c8a702f2ada13a3c1bd76e5d4a",
-  "entrySha256": "a7353a81ee48cbe08c5a232f9f2c79c5347fb562c43bd16588b2705a4eab7e24",
+  "entrySha256": "7d5913bb71861354a81ea70b212ab1b15ff55f1044309dfe1e8d9d8fc79f03f8",
   "assets": {
     "css/About~f71cff67.afd188db.css": "afd188db881bfe6fbca73760338d22b204ce68bcbbbad49b0fac094a863607ea",
     "css/AddCustomFields~f71cff67.d6dc8968.css": "d6dc8968d2545e8803386409dfdcd849129295dc695a8106f4a29fabb936cddd",
@@ -249,8 +249,8 @@
     "js/AddServer~31ecd969.570ddd7f.js": "570ddd7f9f2199d9b1136741a12ac01a04267b8772db8a895e8900e65c142015",
     "js/AddSupportTicket~f71cff67.48b32389.js": "48b323892ff52141447f560fc47a18629101aac31223ab350723fdbd47ee4cbc",
     "js/AddeditPreReply~f71cff67.6eb973cf.js": "6eb973cf7c79b1e979e61849c2725a385454a0871914619f67d3f5b94bce32df",
-    "js/AdminEdit~31ecd969.45bdcac7.js": "45bdcac7cc37649e93995e68dcd8a893c855ce7ad5a307d26895daafefe2deef",
-    "js/AdminManagement~f71cff67.87a31b74.js": "87a31b74e0842869cc10d9d66cc3878e56655261191ca09470f03e7a4349c347",
+    "js/AdminEdit~31ecd969.7fd1f775.js": "7fd1f775a5e2c22eeb50d42b025536199bc700dfc1b64316834df48fe3be66b7",
+    "js/AdminManagement~f71cff67.e7c905af.js": "e7c905afd6534d984bd732e41eab5a1330dd1ea4df77c75ebe606203abb99710",
     "js/AnnualStatistics~31ecd969.2e071d41.js": "2e071d41b3dab9e429f24f15d3ddb75c170f0b020978e514658c138fde8357c0",
     "js/ApiLog~31ecd969.d5ca0b6f.js": "d5ca0b6fb5b9e3b372c15399b45115dc96dfdee384b346fabd633207ad4fa3da",
     "js/ApiSetUp~f71cff67.c0bf03d4.js": "c0bf03d41159ad933b0d3ed70ba6219ca4aeafbad170a7eaefb0fec29b763263",
@@ -313,7 +313,7 @@
     "js/DcimTraffic~31ecd969.6d3c73e9.js": "6d3c73e9e66b7e08db4fef8ff6ecc5ba320e73baa0f75bda7fa68f6838ed08bf",
     "js/EditConfigurableOption1~31ecd969.2041e434.js": "2041e434171f43eeda8fb27f70c84c6f8bc00e567d1e0d9bd6d6cd49c0e0dca6",
     "js/EditConfigurableOptionGroup~31ecd969.70206d35.js": "70206d35d946682ff01c7582d8999dd61dd1195df5b3e328eb9b4af3ee2c8b83",
-    "js/EditPerson~31ecd969.f1312aec.js": "f1312aecf11aa998a07616ee99cc850bd62418090ee3beda21c5c4bd10712163",
+    "js/EditPerson~31ecd969.371d072a.js": "371d072a7febc26461c911067764245a2e4c83b86e723e708399914662478a39",
     "js/EditProduct~31ecd969.109ec65e.js": "109ec65e1c97a25ca3156a3104027dacbc9e71fe73a3293e6bdc820eb20dea8d",
     "js/EditProduct~3b812b8f.3c98299a.js": "3c98299a2c2c95894b687a90a339e8ad594d8984cefbfeef1e4cde0c2713f5e9",
     "js/EditProduct~ca2dc83e.de8c3403.js": "de8c3403696a85341f637ffe51541fe8e1836d3cbc15dfb6dff0501f7181b55b",
@@ -332,7 +332,7 @@
     "js/HelpCategory~31ecd969.6b2a7367.js": "6b2a7367e31d48cdb473dda27df079192cfb2b3d531fe7a1a8171b0d1cd61d2e",
     "js/HelpList~f71cff67.451f453f.js": "451f453fbd4658f1035fc20bebd214f02d0968ad052bca1932882d54513e3deb",
     "js/Home~31ecd969.b79092d9.js": "b79092d936335de3bbc0c92c6cd0b04cb5304fe2b81bc82c9c3df41c192d2d81",
-    "js/Home~f71cff67.ff4ad412.js": "ff4ad412a8149b68a9d2e3185182b01eb68b2334a5f374314b07ae469078beb6",
+    "js/Home~f71cff67.22e24c8f.js": "22e24c8fad02df9d4a1836c1423d34796829e5a4b86cb4988b312161c59a8cb1",
     "js/InformLog~31ecd969.1743cccc.js": "1743cccccbc3e959aab7eeb0f9b3dd6e8fe98e5fae8f4f652583146be961c3a8",
     "js/InvoiceAudit~31ecd969.aa14f9ad.js": "aa14f9adcf1a453a7a82bf75153cfb20640d48b2671b594e85dfd0d77c5abf18",
     "js/InvoiceSetting~31ecd969.757856b7.js": "757856b79aea02228285345c3af5eee88c04f3612ee5ef589f4bc0b44ad5c9f4",
@@ -404,7 +404,7 @@
     "js/WorkOrderDept~f71cff67.8e6a227d.js": "8e6a227dd5502782594b423521fe770133ff374777f85c9fead05353c70abe47",
     "js/WorkOrderRules~31ecd969.b16ce309.js": "b16ce309008d0a4e95c16c422fe14283bdc06e3c9e0e3dadb27b68dc1c156501",
     "js/WorkOrderStatus~f71cff67.55e900ee.js": "55e900ee78d3966a779b364c2ae49b8c57b5f823ea564a5a1f0830a7d6556528",
-    "js/ZjmfApi~31ecd969.f925d233.js": "f925d233abafb47eb593d17714176cc886ad83d9edce187784ccd5ac14cda46f",
+    "js/ZjmfApi~31ecd969.898a2e7c.js": "898a2e7c1a3606efd03382ee4c2de04832ae6dcc58fa70c02ec4c760790bfe63",
     "js/addSupplier~f71cff67.ecd79f90.js": "ecd79f9091b29f5b2f3a45095b1782c7ad37aa48af01d0957b22d27ae4ed1663",
     "js/appCheckList~31ecd969.a2be8c87.js": "a2be8c87b0c690bd3bda4de3f0bf2039d77be5eced8233bff73ab99ad7f3e749",
     "js/appDetail~appInner~f71cff67.865b9235.js": "865b9235ff3673c5b819da6d2677764f53eda949889dade3a7774f98462d2566",
@@ -417,7 +417,7 @@
     "js/appStore~f71cff67.240f8426.js": "240f8426384451f361d786811bb67efed16005a768c2a75f6a788414c2ba60cc",
     "js/applicationDetail~f71cff67.509c9fd2.js": "509c9fd2b56c8aaad71d76aed7fdf46f00def3ac7cdade803394bb0a5eeba984",
     "js/app~40302777.2c46df08.js": "ea5a5800f91152e4dbb2e2bc9ad3f35dfec5ce07cb8e2241b2180e645ac27518",
-    "js/app~5a11b65b.14f9f374.js": "14f9f3743f26864e75d988fcc4648b75d65b796542cfbbe7d655ee0d2c99e089",
+    "js/app~5a11b65b.32ebad53.js": "32ebad535568be8274234717212c1201a44acbb84d0e7178d44b17a3aae23392",
     "js/app~d0ae3f07.39fae96a.js": "39fae96a32bc92c4e255cf330f7092bb573e3dc06b72c7125dd6bcd1c3a39aa9",
     "js/assistApply~f71cff67.92b63dab.js": "92b63dabaa0da8f6e8684d84b277fa36064f7d9f3f7c5d8424105b237585bec5",
     "js/assistDetail~f71cff67.f7f0dba0.js": "f7f0dba0cb193eaae154145698e9a3b735f0fe184e59b4e1bc2c8fb27a1875e6",
@@ -955,12 +955,12 @@
     "mappedJsFiles": 275,
     "selectedJsFiles": 275,
     "selectedCssFiles": 171,
-    "routeRecords": 229,
+    "routeRecords": 230,
     "routeRootRecords": 11,
-    "uniqueRouteModules": 226,
+    "uniqueRouteModules": 227,
     "uniqueRouteChunks": 220,
-    "factories": 3214,
-    "uniqueModuleIds": 2379,
+    "factories": 3216,
+    "uniqueModuleIds": 2381,
     "duplicatedFactoryIds": 109,
     "nonidenticalDuplicateIds": 105,
     "uniqueScopeIdsByCss": 193,
@@ -1182,8 +1182,8 @@
     "js/AddServer~31ecd969.d79cefa2.js": "js/AddServer~31ecd969.570ddd7f.js",
     "js/AddSupportTicket~f71cff67.480a5ee3.js": "js/AddSupportTicket~f71cff67.48b32389.js",
     "js/AddeditPreReply~f71cff67.7a9e347a.js": "js/AddeditPreReply~f71cff67.6eb973cf.js",
-    "js/AdminEdit~31ecd969.ac1f09fd.js": "js/AdminEdit~31ecd969.45bdcac7.js",
-    "js/AdminManagement~f71cff67.b55158ee.js": "js/AdminManagement~f71cff67.87a31b74.js",
+    "js/AdminEdit~31ecd969.ac1f09fd.js": "js/AdminEdit~31ecd969.7fd1f775.js",
+    "js/AdminManagement~f71cff67.b55158ee.js": "js/AdminManagement~f71cff67.e7c905af.js",
     "js/AnnualStatistics~31ecd969.07ecd9f1.js": "js/AnnualStatistics~31ecd969.2e071d41.js",
     "js/ApiLog~31ecd969.0d71d5a7.js": "js/ApiLog~31ecd969.d5ca0b6f.js",
     "js/ApiSetUp~f71cff67.2fe5868f.js": "js/ApiSetUp~f71cff67.c0bf03d4.js",
@@ -1246,7 +1246,7 @@
     "js/DcimTraffic~31ecd969.41484962.js": "js/DcimTraffic~31ecd969.6d3c73e9.js",
     "js/EditConfigurableOption1~31ecd969.8ea9d53c.js": "js/EditConfigurableOption1~31ecd969.2041e434.js",
     "js/EditConfigurableOptionGroup~31ecd969.d35925c0.js": "js/EditConfigurableOptionGroup~31ecd969.70206d35.js",
-    "js/EditPerson~31ecd969.cb5f7a14.js": "js/EditPerson~31ecd969.f1312aec.js",
+    "js/EditPerson~31ecd969.cb5f7a14.js": "js/EditPerson~31ecd969.371d072a.js",
     "js/EditProduct~31ecd969.1e7b9aef.js": "js/EditProduct~31ecd969.109ec65e.js",
     "js/EditProduct~3b812b8f.a200485a.js": "js/EditProduct~3b812b8f.3c98299a.js",
     "js/EditProduct~ca2dc83e.8e0820b5.js": "js/EditProduct~ca2dc83e.de8c3403.js",
@@ -1265,7 +1265,7 @@
     "js/HelpCategory~31ecd969.8d29a18a.js": "js/HelpCategory~31ecd969.6b2a7367.js",
     "js/HelpList~f71cff67.50f882d7.js": "js/HelpList~f71cff67.451f453f.js",
     "js/Home~31ecd969.ffa476d7.js": "js/Home~31ecd969.b79092d9.js",
-    "js/Home~f71cff67.2d110421.js": "js/Home~f71cff67.ff4ad412.js",
+    "js/Home~f71cff67.2d110421.js": "js/Home~f71cff67.22e24c8f.js",
     "js/InformLog~31ecd969.01a0d3c2.js": "js/InformLog~31ecd969.1743cccc.js",
     "js/InvoiceAudit~31ecd969.7416113a.js": "js/InvoiceAudit~31ecd969.aa14f9ad.js",
     "js/InvoiceSetting~31ecd969.aea1c35e.js": "js/InvoiceSetting~31ecd969.757856b7.js",
@@ -1337,7 +1337,7 @@
     "js/WorkOrderDept~f71cff67.a5151496.js": "js/WorkOrderDept~f71cff67.8e6a227d.js",
     "js/WorkOrderRules~31ecd969.7b6cea4b.js": "js/WorkOrderRules~31ecd969.b16ce309.js",
     "js/WorkOrderStatus~f71cff67.3b03ebaa.js": "js/WorkOrderStatus~f71cff67.55e900ee.js",
-    "js/ZjmfApi~31ecd969.a1bf15c6.js": "js/ZjmfApi~31ecd969.f925d233.js",
+    "js/ZjmfApi~31ecd969.a1bf15c6.js": "js/ZjmfApi~31ecd969.898a2e7c.js",
     "js/addSupplier~f71cff67.cbc03931.js": "js/addSupplier~f71cff67.ecd79f90.js",
     "js/appCheckList~31ecd969.179127dd.js": "js/appCheckList~31ecd969.a2be8c87.js",
     "js/appDetail~appInner~f71cff67.83c3551c.js": "js/appDetail~appInner~f71cff67.865b9235.js",
@@ -1386,7 +1386,7 @@
     "js/statisticstaskQueue~31ecd969.a015e876.js": "js/statisticstaskQueue~31ecd969.9f09746a.js",
     "js/taskQueue~31ecd969.cd10ea73.js": "js/taskQueue~31ecd969.47b989e8.js",
     "js/vendors~index~5d5f8003.0edd28d4.js": "js/vendors~index~5d5f8003.7bc3af2e.js",
-    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.14f9f374.js"
+    "js/app~5a11b65b.94a330a1.js": "js/app~5a11b65b.32ebad53.js"
   },
   "restoredModules": [
     "4c5e",
@@ -3067,5 +3067,18 @@
     "f32a",
     "fb46",
     "db4d"
+  ],
+  "extensions": [
+    {
+      "id": "admin-alert-contact",
+      "chunk": "app~5a11b65b",
+      "source": "components/AdminAlertContact.vue"
+    },
+    {
+      "id": "upstream-expiry-monitor",
+      "chunk": "ZjmfApi~31ecd969",
+      "source": "views/UpstreamExpiryMonitor.vue",
+      "route": "/upstream-expiry-monitor"
+    }
   ]
 }

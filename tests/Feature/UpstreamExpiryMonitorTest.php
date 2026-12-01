@@ -250,7 +250,14 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $this->withSession(['ADMIN_ID' => 2])->getJson(self::API.'config')->assertJsonPath('status', 401);
         $rule = DB::table('auth_rule')->where('name', self::RULE.'::config')->value('id');
         DB::table('auth_access')->insert(['role_id' => 2, 'rule_id' => $rule]);
-        $this->getJson(self::API.'config')->assertJsonPath('status', 200);
+        DB::table('zjmf_finance_api')->insert([
+            ['id' => 7, 'name' => 'Manual fixture', 'type' => 'manual', 'is_resource' => 0],
+            ['id' => 8, 'name' => 'Resource fixture', 'type' => 'zjmf_api', 'is_resource' => 1],
+        ]);
+        $this->getJson(self::API.'config')->assertJsonPath('status', 200)
+            ->assertJsonFragment(['value' => 'Active', 'label_zh' => '使用中', 'label_en' => 'Active'])
+            ->assertJsonFragment(['id' => 8, 'name' => 'Resource fixture', 'type' => 'resource'])
+            ->assertDontSee('Manual fixture');
         $this->getJson(self::API.'logs')->assertJsonPath('status', 401);
         $this->postJson(self::API.'run')->assertJsonPath('status', 401);
         DB::table('role')->where('id', 2)->update(['status' => 0]);
@@ -285,10 +292,16 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $id = DB::table('user')->where('user_login', 'newadmin')->value('id');
         $this->getJson('/admin/adminuser/'.$id)->assertJsonPath('user.mobile', '+12025550150');
         $this->postJson('/admin/adminuser/update', array_replace($other, [
-            'id' => $id, 'mobile' => '', 'other_contact' => '', 'user_pass' => '',
+            'id' => $id, 'mobile' => '', 'other_contact_type' => '', 'other_contact' => '', 'user_pass' => '',
         ]))->assertJsonPath('status', 200);
         $this->getJson('/admin/adminuser/'.$id)->assertJsonPath('user.mobile', '')
-            ->assertJsonPath('user.other_contact_type', 'text')->assertJsonPath('user.other_contact', '');
+            ->assertJsonPath('user.other_contact_type', '')->assertJsonPath('user.other_contact', '');
+        tp_cache('modify_password_admin_root@example.test', '135791');
+        $this->postJson('/admin/user/edit_self_info', array_replace($payload, [
+            'mobile' => '', 'other_contact_type' => '', 'other_contact' => '', 'code' => '135791',
+        ]))->assertJsonPath('status', 200);
+        $this->getJson('/admin/user/edit_self_info_page')->assertJsonPath('data.user.other_contact_type', '')
+            ->assertJsonPath('data.user.other_contact', '')->assertJsonPath('data.user.mobile', '');
         $this->postJson('/admin/user/edit_self_info', array_replace($payload, [
             'other_contact' => 'https://mixed.example.test/receiver',
         ]))->assertJsonPath('status', 400);
@@ -460,7 +473,7 @@ final class UpstreamExpiryMonitorTest extends TestCase
         });
         Schema::create('zjmf_finance_api', function (Blueprint $table): void {
             $table->id();
-            foreach (['name', 'hostname', 'username', 'password'] as $column) {
+            foreach (['name', 'hostname', 'username', 'password', 'type'] as $column) {
                 $table->string($column)->default('');
             }
             $table->integer('is_resource')->default(0);

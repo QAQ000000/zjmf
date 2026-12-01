@@ -5,7 +5,7 @@ const {parse} = require('@babel/parser');
 const {minify} = require('terser');
 const {parseComponent} = require('vue-template-compiler');
 const {assertOutputDirectory, inspectBaseline, readFactory, selectBaseline} = require('./baseline.cjs');
-const {sha256} = require('./webpack-inventory.cjs');
+const {flattenRoutes, sha256} = require('./webpack-inventory.cjs');
 const {expectedFiles, snapshot} = require('./release-assets.cjs');
 const {compileTemplate} = require('./vue-restore.cjs');
 const {compileStylesheet, parseStyleSource} = require('./styles.cjs');
@@ -156,6 +156,23 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     if (expectedDefinitions.length !== sourceManifest.modules.length) {
         throw new Error('Source manifest does not cover every application factory');
     }
+    const extensionManifest = path.join(sources, 'admin-extensions.json');
+    const extensions = fs.existsSync(extensionManifest)
+        ? JSON.parse(fs.readFileSync(extensionManifest, 'utf8')).modules : [];
+    for (const extension of extensions) {
+        const {id, chunk, source} = extension;
+        const targetChunk = index.chunks[chunk];
+        const registration = targetChunk?.registrations.at(-1);
+        const anchor = index.modules[registration?.modules.at(-1)]?.find(definition =>
+            definition.chunk === chunk && definition.registrationIndex === targetChunk.registrations.length - 1
+        );
+        if (!anchor || index.modules[id]) throw new Error('Invalid extension registration for ' + id);
+        const factory = readFactories(path.join(sources, source), {component: {views: [{index: 0, template: true}]}}).get(null);
+        const changes = factoryChanges.get(anchor.file) ?? [];
+        const offset = anchor.range.end[2];
+        changes.push({start: offset, end: offset, text: ',' + JSON.stringify(id) + ':' + await compileFactory(factory)});
+        factoryChanges.set(anchor.file, changes);
+    }
 
     for (const stylesheet of sourceManifest.styles) {
         const {original, sha256: fingerprint, source} = stylesheet;
@@ -208,9 +225,14 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     );
     writeAsset(target, 'index.html', html);
     const candidate = inspectBaseline(target);
+    const routes = flattenRoutes(candidate.routes);
+    const addedRoutes = extensions.filter(extension => extension.route);
     if (candidate.missing.length || candidate.missingRequires.length ||
-        candidate.count.routeRecords !== index.count.routeRecords ||
-        candidate.count.factories !== index.count.factories ||
+        candidate.count.routeRecords !== index.count.routeRecords + addedRoutes.length ||
+        candidate.count.factories !== index.count.factories + extensions.length ||
+        extensions.some(({id, chunk}) => candidate.modules[id]?.length !== 1 || candidate.modules[id][0].chunk !== chunk) ||
+        addedRoutes.some(({id, chunk, route}) => !routes.some(({fullPath, moduleId, loadChunk}) =>
+            fullPath === route && moduleId === id && loadChunk.includes(chunk))) ||
         candidate.count.selectedCssFiles !== index.count.selectedCssFiles || candidate.targetMismatch.length) {
         throw new Error('Candidate changed or lost required routes, modules or assets');
     }
@@ -226,6 +248,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         staticAssets: preservedAssets.filter(asset => fs.existsSync(path.join(target, asset))),
         rebuilt: Object.fromEntries([...replacements].map(([old, value]) => [old, value.file])),
         restoredModules: sourceManifest.modules.map(module => module.id),
+        extensions,
     };
     writeAsset(target, 'admin-build.json', JSON.stringify(manifest, null, 2) + '\n');
     return manifest;

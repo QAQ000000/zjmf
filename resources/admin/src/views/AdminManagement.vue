@@ -10,6 +10,15 @@
     <el-table-column label="ID" prop="id" width="70" align="center"></el-table-column>
     <el-table-column :label="$lang.real_name_des" prop="user_nickname"></el-table-column>
     <el-table-column :label="$lang.email_address_text" prop="user_email"></el-table-column>
+    <el-table-column label="手机号" prop="mobile" width="110">
+      <template slot-scope="{row}">{{ row.mobile || '—' }}</template>
+    </el-table-column>
+    <el-table-column label="通知渠道" width="160">
+      <template slot-scope="{row}">
+        <el-tag v-for="channel in readyChannels(row)" :key="channel" size="mini">{{ channel }}</el-tag>
+        <span v-if="!readyChannels(row).length">—</span>
+      </template>
+    </el-table-column>
     <el-table-column :label="$lang.user_name" prop="user_login"></el-table-column>
     <el-table-column :label="$lang.management_role" prop="role"></el-table-column>
     <el-table-column :label="$lang.fpddbm" prop="dept"></el-table-column>
@@ -62,6 +71,11 @@ export default function (e, t, n) {
         };
       },
       methods: {
+        readyChannels(row) {
+          const channels = row.notification_channels || {};
+          return Object.entries({email: "邮件", sms: "短信", webhook: "Webhook"})
+            .filter(([key]) => channels[key]).map(([, label]) => label);
+        },
         editAdmin: function (e, t) {
           var n = this;
           return Object(i["a"])(regeneratorRuntime.mark(function e() {
