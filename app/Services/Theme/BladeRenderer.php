@@ -82,20 +82,6 @@ final class BladeRenderer
         $timezone = date_default_timezone_get();
         View::share('Think', $data['Think']);
         try {
-            if ($isCart && $data['themeAutoInclude']) {
-                $tplName = str_replace('.', '/', substr($viewName, strlen($cartNamespace)));
-                $template = public_path('themes/cart/'.self::CART_THEME.'/'.$tplName.'.tpl');
-                $data['themeAutoInclude'] = false;
-                $data['__env'] = View::getFacadeRoot();
-
-                return \think\View::init('Think', $config)->fetchWithCompiledBody(
-                    $template,
-                    $data,
-                    $config,
-                    self::compiledLayout($viewName),
-                );
-            }
-
             $html = view($viewName, $data)->render();
         } finally {
             View::share('Think', $previousThink);

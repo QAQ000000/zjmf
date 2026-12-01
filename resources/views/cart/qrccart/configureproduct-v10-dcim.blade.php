@@ -1,4 +1,5 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
+@extends($themeLayout ?? 'clientarea.layouts.fragment')
+@section('content')
 <!DOCTYPE html>
 <html lang="en">
 
@@ -9,7 +10,7 @@
   <title></title>
   <link rel="stylesheet" href="@themeAsset('v10/resource/element.css')">
   <link rel="stylesheet" href="@themeAsset('v10/css/mf_dcim.css')">
-  <script src="@themeAsset('v10/lang/'){{ \App\Services\Theme\BladeRenderer::text((($LanguageCheck['display_flag'] ?? null) ?? null)) }}.js"></script>
+  <script src="@themeAsset('v10/lang/'){{ (($LanguageCheck['display_flag'] ?? null) ?? null) }}.js"></script>
 </head>
 
 <body>
@@ -473,3 +474,5 @@
 </body>
 
 </html>
+
+@endsection

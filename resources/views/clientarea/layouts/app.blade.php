@@ -1,5 +1,5 @@
-@include('clientarea.header')
+@include('clientarea.header', ['themeAssetRoot' => '/themes/clientarea/QRuser'])
 @stack('styles')
 @yield('content')
 @stack('scripts')
-@include('clientarea.footer')
+@include('clientarea.footer', ['themeAssetRoot' => '/themes/clientarea/QRuser'])

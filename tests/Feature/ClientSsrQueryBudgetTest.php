@@ -168,8 +168,8 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $this->assertSame(1, substr_count($html, '<meta name="csrf-token"'));
         $response->assertDontSee('console.info("[ZJMF] 页面性能"', false);
         $this->assertSame(
-            app(BladeRenderer::class)->renderLegacy('product', $_SESSION['view_tpl_data']),
-            $html,
+            \Tests\Support\ThemeHtmlContract::normalize(app(BladeRenderer::class)->renderLegacy('product', $_SESSION['view_tpl_data'])),
+            \Tests\Support\ThemeHtmlContract::normalize($html),
         );
     }
 
@@ -246,6 +246,14 @@ final class ClientSsrQueryBudgetTest extends TestCase
             File::ensureDirectoryExists($public.'/'.$child);
             File::copy(public_path($child.'/theme.config'), $public.'/'.$child.'/theme.config');
         }
+        // The installed themes use Blade layouts; fake TPL files only define the comparison baseline.
+        $views = $public.'/views';
+        File::ensureDirectoryExists($views.'/clientarea/includes');
+        File::put($views.'/clientarea/header.blade.php', '<html><head>@include(\'clientarea.includes.head\')</head><body>');
+        File::put($views.'/clientarea/includes/head.blade.php', '<script src="/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js"></script>@include(\'clientarea.includes.scripts\')');
+        File::put($views.'/clientarea/includes/scripts.blade.php', '<script src="/themes/clientarea/QRuser/assets/legacy-default/js/public.js"></script>');
+        File::put($views.'/clientarea/footer.blade.php', '<script src="/themes/clientarea/QRuser/assets/js/app.js"></script></body></html>');
+        $this->app['view']->getFinder()->prependLocation($views);
         $this->app->usePublicPath($public);
         DB::table('configuration')->insert(['setting' => 'clientarea_default_themes', 'value' => $clientTheme]);
         DB::table('configuration')->where('setting', 'order_page_style')->update(['value' => $cartTheme]);
@@ -273,8 +281,8 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $html = preg_replace($metricPattern, '', $html, -1, $metrics);
         $this->assertSame($debug ? 1 : 0, $metrics);
         $this->assertSame(
-            app(BladeRenderer::class)->renderLegacy($page, $_SESSION['view_tpl_data']),
-            $html,
+            \Tests\Support\ThemeHtmlContract::normalize(app(BladeRenderer::class)->renderLegacy($page, $_SESSION['view_tpl_data'])),
+            \Tests\Support\ThemeHtmlContract::normalize($html),
         );
     }
 

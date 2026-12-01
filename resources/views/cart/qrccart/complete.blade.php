@@ -1,4 +1,5 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
+@extends($themeLayout ?? 'clientarea.layouts.fragment')
+@section('content')
 <div class="card">
 <div class="card-body">
 
@@ -54,3 +55,4 @@ Confirm Detail
 </div>
 </div>
 </div>
+@endsection
