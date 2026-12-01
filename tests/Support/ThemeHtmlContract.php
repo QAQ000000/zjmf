@@ -13,7 +13,7 @@ final class ThemeHtmlContract
         $html = preg_replace_callback('~<(script|style|pre|textarea)\b[^>]*>.*?</\1\s*>~is', static function ($match) use (&$protected) {
             $key = '<THEMEPROTECTED'.count($protected).'END>';
             // Unicode/slash encodings in inline JS are semantically equal; no script is removed.
-            $markup = preg_replace_callback('/\\\\u00([0-9a-f]{2})/i', static fn ($m) => chr(hexdec($m[1])), $match[0]);
+            $markup = preg_replace_callback('/\\\\u([0-9a-f]{4})/i', static fn ($m) => mb_chr(hexdec($m[1]), 'UTF-8'), $match[0]);
             $markup = str_replace('\\/', '/', $markup);
             $protected[$key] = str_replace(["\r\n", "\r"], "\n", trim($markup));
             return $key;

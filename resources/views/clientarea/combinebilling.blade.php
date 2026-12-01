@@ -17,25 +17,25 @@ white-space: unset;
 <table class="table mb-0">
 <thead>
 <tr>
-<th>{{ (($Lang['describe'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['amount_money'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['describe'] ?? '' }}</th>
+<th>{{ $Lang['amount_money'] ?? '' }}</th>
 </tr>
 </thead>
 <tbody>
 @foreach(($Combine_billing ?? []) as $index => $list)
   <tr class="table-secondary">
   <td>
-<input type="hidden" name="ids[{{ ($index ?? null) }}]" value="{{ (($list['id'] ?? null) ?? null) }}"/>
-{{ (($Lang['bill'] ?? null) ?? null) }}#{{ (($list['id'] ?? null) ?? null) }}  </td>
-  <td>￥{{ (($list['total'] ?? null) ?? null) }}</td>
+<input type="hidden" name="ids[{{ $index ?? '' }}]" value="{{ $list['id'] ?? '' }}"/>
+{{ $Lang['bill'] ?? '' }}#{{ $list['id'] ?? '' }}  </td>
+  <td>￥{{ $list['total'] ?? '' }}</td>
   </tr>
-  @foreach((($list['items'] ?? null) ?? []) as $item)
+  @foreach(($list['items'] ?? []) as $item)
   <tr>
-  <td>{{ (($item['description'] ?? null) ?? null) }}</td>
-  <td>￥{{ (($item['amount'] ?? null) ?? null) }}</td>
+  <td>{{ $item['description'] ?? '' }}</td>
+  <td>￥{{ $item['amount'] ?? '' }}</td>
   </tr>
-  @endforeach()
-@endforeach()
+  @endforeach
+@endforeach
 
 </tbody>
 </table>
@@ -45,8 +45,8 @@ white-space: unset;
   <!-- 表单底部调用开始 -->
 <div class="table-footer">
 <div class="table-tools">
-  <button class="btn btn-primary mr-1" type="submit">{{ (($Lang['pay_immediately'] ?? null) ?? null) }}</button>
-  <button class="btn btn-outline-light " type="button" id="rebackd" onClick="rebackd">{{ (($Lang['return'] ?? null) ?? null) }}</button>
+  <button class="btn btn-primary mr-1" type="submit">{{ $Lang['pay_immediately'] ?? '' }}</button>
+  <button class="btn btn-outline-light " type="button" id="rebackd" onClick="rebackd">{{ $Lang['return'] ?? '' }}</button>
 </div>
   </div>
 

@@ -2,13 +2,8 @@
 
 namespace App\Services\Theme;
 
-use Illuminate\Support\Facades\View;
-use think\Request as LegacyRequest;
-
 final class BladeRenderer
 {
-    public const GENERATED_PREFIX = "\x1eQRUSER-BLADE\x1f";
-
     private const THEME = 'QRuser';
     private const CART_THEME = 'qrccart';
 
@@ -25,7 +20,7 @@ final class BladeRenderer
 
         if ($theme !== self::THEME
             || !is_file(resource_path("views/clientarea/{$tplName}.blade.php"))
-           ) {
+        ) {
             return null;
         }
 
@@ -46,16 +41,11 @@ final class BladeRenderer
 
         if ($theme !== self::CART_THEME
             || !is_file(resource_path("views/cart/{$theme}/{$tplName}.blade.php"))
-           ) {
+        ) {
             return null;
         }
 
         return $this->renderBlade('cart.'.$theme.'.'.str_replace('/', '.', $tplName), $data, $theme, $config);
-    }
-
-    public function renderLegacy(string $tplName, array $data, array $config = []): string
-    {
-        return \think\View::init('Think', $config)->fetch($tplName, $data, $config);
     }
 
     public function renderBlade(string $viewName, array $data, string $theme = self::THEME, array $config = []): string
@@ -63,47 +53,16 @@ final class BladeRenderer
         $cartNamespace = 'cart.'.self::CART_THEME.'.';
         $isCart = str_starts_with($viewName, $cartNamespace);
         $request = request();
-        $data['Think'] = [
-            'get' => $request->query(),
-            'post' => $request->post(),
-            'request' => (new LegacyRequest($request))->param(),
-        ];
         $data['themeAssetRoot'] = $isCart ? '/themes/cart/'.self::CART_THEME : '/themes/clientarea/'.$theme;
-        $data['themeAutoInclude'] = $config['autoinclude'] ?? (defined('VIEW_TEMPLATE_WEBSITE') && VIEW_TEMPLATE_WEBSITE);
-        $data['__includeAttrs'] = [];
+        $withLayout = $config['autoinclude'] ?? (defined('VIEW_TEMPLATE_WEBSITE') && VIEW_TEMPLATE_WEBSITE);
         $data['themeQuery'] = $request->query();
         $data['themePost'] = $request->post();
-        $data['themeInput'] = $data['Think']['request'];
-        $data['themeLayout'] = $data['themeAutoInclude']
+        $data['themeInput'] = array_merge($request->route()?->parameters() ?? [], $request->all());
+        $data['themeLayout'] = $withLayout
             ? ($isCart ? 'cart.qrccart.layouts.app' : (in_array(basename(str_replace('.', '/', $viewName)), ['login', 'register', 'pwreset', 'bind', 'loginaccesstoken'], true) ? 'clientarea.layouts.auth' : 'clientarea.layouts.app'))
             : null;
 
-        $previousThink = View::shared('Think');
-        $timezone = date_default_timezone_get();
-        View::share('Think', $data['Think']);
-        try {
-            $html = view($viewName, $data)->render();
-        } finally {
-            View::share('Think', $previousThink);
-            if (date_default_timezone_get() !== $timezone) {
-                date_default_timezone_set($timezone);
-            }
-        }
-
-        if (!$isCart && $theme === self::THEME) {
-            $html = QruserAssets::relocateDefaultUrls($html);
-        }
-
-        // Generated views prefix their output so Blade retains legacy leading whitespace.
-        $html = str_replace(self::GENERATED_PREFIX, '', $html);
-        if (!$request->hasSession() || !preg_match('/<head(?:\s[^>]*)?>/i', $html, $head, PREG_OFFSET_CAPTURE)) {
-            return $html;
-        }
-
-        [$tag, $offset] = $head[0];
-        $csrf = '<meta name="csrf-token" content="'.e($request->session()->token()).'"><script src="/browser-csrf.js"></script>';
-
-        return substr_replace($html, $csrf, $offset + strlen($tag), 0);
+        return view($viewName, $data)->render();
     }
 
     public static function compileAsset(string $expression): string
@@ -113,48 +72,14 @@ final class BladeRenderer
 
     public static function assetUrl(string $root, string $path, string $prefix = '/', ?string $sourceTheme = null, string $sourceArea = 'clientarea'): string
     {
+        if ($sourceTheme === 'default' && $sourceArea === 'clientarea'
+            && in_array(trim($root, '/'), ['themes/clientarea/QRuser', 'themes/cart/qrccart'], true)
+            && ($bundled = QruserAssets::bundledAssetUrl($path)) !== null) {
+            return $bundled;
+        }
         $root = $sourceTheme === null ? trim($root, '/') : 'themes/'.$sourceArea.'/'.$sourceTheme;
 
         return $prefix . $root . '/' . ltrim($path, '/');
     }
 
-    public static function stripBodyPrefix(string $html, string $leadingLineBreak): string
-    {
-        $html = str_replace(self::GENERATED_PREFIX, '', $html);
-
-        return str_starts_with($html, $leadingLineBreak) ? substr($html, strlen($leadingLineBreak)) : $html;
-    }
-
-    public static function text(mixed $value): string
-    {
-        return is_scalar($value) || $value instanceof \Stringable ? (string) $value : '';
-    }
-
-    public static function includeAttributes(array $attributes, array $scope): array
-    {
-        return array_map(static fn (string $value) => str_starts_with($value, '$')
-            ? data_get($scope, substr($value, 1), '')
-            : $value, $attributes);
-    }
-
-    public static function replaceIncludeAttributes(string $html, array $attributes): string
-    {
-        $replacements = [];
-        foreach ($attributes as $name => $value) {
-            $replacements['['.$name.']'] = \think\View::escapeText($value);
-        }
-
-        return strtr($html, $replacements);
-    }
-
-    public static function compiledLayout(string $viewName): string
-    {
-        $path = View::getFinder()->find($viewName);
-        $compiler = app('blade.compiler');
-        if ($compiler->isExpired($path)) {
-            $compiler->compile($path);
-        }
-
-        return $compiler->getCompiledPath($path);
-    }
 }

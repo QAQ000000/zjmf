@@ -1,8 +1,9 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 
 @include('clientarea.includes.modal')
 @include('clientarea.includes.cancelrequire')
 @include('clientarea.includes.tablestyle')
-<script src="@themeAsset('assets/libs/moment/moment.js', '/', 'default')"></script>
+<script src="@themeAsset('assets/legacy-default/libs/moment/moment.js')"></script>
 <style>
   .btnzhuanyi a{
 color: #fff;
@@ -24,24 +25,24 @@ padding: 4px 20px;
 <div class="card card_body bg-primary p-4">
   <div class="mb-4">
 <span
-  class="status-{{ strtolower((string)(($Detail['host_data']['domainstatus'] ?? null) ?? null)) }} px-2 py-0 rounded-sm fs-12">
-  {{ (($Detail['host_data']['domainstatus_desc'] ?? null) ?? null) }}</span>
+  class="status-{{ strtolower((string)($Detail['host_data']['domainstatus'] ?? null)) }} px-2 py-0 rounded-sm fs-12">
+  {{ $Detail['host_data']['domainstatus_desc'] ?? '' }}</span>
   </div>
-  <div class="mb-4">{{ (($Detail['host_data']['productname'] ?? null) ?? null) }}</div>
-  <div class="mb-4 text-white-50">{{ (($Detail['host_data']['domain'] ?? null) ?? null) }}</div>
+  <div class="mb-4">{{ $Detail['host_data']['productname'] ?? '' }}</div>
+  <div class="mb-4 text-white-50">{{ $Detail['host_data']['domain'] ?? '' }}</div>
   <div class="mb-4">
 <ul class="pl-4">
-  @foreach((($Detail['config_options'] ?? null) ?? []) as $configs)
-  <li>{{ (($configs['name'] ?? null) ?? null) }}: {{ (($configs['sub_name'] ?? null) ?? null) }}</li>
-  @endforeach()
-  @foreach((($Detail['custom_field_data'] ?? null) ?? []) as $fields)
+  @foreach(($Detail['config_options'] ?? []) as $configs)
+  <li>{{ $configs['name'] ?? '' }}: {{ $configs['sub_name'] ?? '' }}</li>
+  @endforeach
+  @foreach(($Detail['custom_field_data'] ?? []) as $fields)
   @if(($fields['showdetail'] ?? null) == 1)
-  <li>{{ (($fields['fieldname'] ?? null) ?? null) }}: {{ (($fields['value'] ?? null) ?? null) }}</li>
-  @endif()
-  @endforeach()
+  <li>{{ $fields['fieldname'] ?? '' }}: {{ $fields['value'] ?? '' }}</li>
+  @endif
+  @endforeach
 </ul>
 <div>
-  <span class="text-white-50">{{ (($Lang['remarks_infors'] ?? null) ?? null) }}： @if(($Detail['host_data']['remark'] ?? null)){{ (($Detail['host_data']['remark'] ?? null) ?? null) }}@else()-@endif()</span>
+  <span class="text-white-50">{{ $Lang['remarks_infors'] ?? '' }}： {{ (($Detail['host_data']['remark'] ?? null)) ? (($Detail['host_data']['remark'] ?? null)) : ('-') }}</span>
   <span class="bx bx-edit-alt pointer ml-2" data-toggle="modal" data-target="#modifyRemarkModal"></span>
 </div>
   </div>
@@ -49,25 +50,20 @@ padding: 4px 20px;
   <div class="mb-4">
 @if(($Detail['host_data']['cancel_control'] ?? null))
   @if(($Cancel['host_cancel'] ?? null))
-  <button class="btn btn-danger mb-1" id="cancelStopBtn" onclick="cancelStop('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Cancel['host_cancel']['type'] ?? null) ?? null)) !!}', '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')">{{ (($Lang['stop_when_due'] ?? null) ?? null) }}</button>
-  @else()
+  <button class="btn btn-danger mb-1" id="cancelStopBtn" onclick="cancelStop('{!! Theme::jsFragment(($Cancel['host_cancel']['type'] ?? null)) !!}', '{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')">{{ $Lang['stop_when_due'] ?? '' }}</button>
+  @else
   <button class="btn btn-info px-4 py-1 rounded-sm" data-toggle="modal"
-data-target=".cancelrequire">{{ (($Lang['out_service'] ?? null) ?? null) }}</button>
-  @endif()
-@endif()
+data-target=".cancelrequire">{{ $Lang['out_service'] ?? '' }}</button>
+  @endif
+@endif
 <!--  20210331 增加产品转移hook输出按钮template_after_servicedetail_suspended.5-->
-@php
-$hooks=hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_data']['id']]);
-@endphp
-@if($hooks)
-  @foreach(($hooks ?? []) as $item)
+@foreach(hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_data']['id']]) as $item)
   <span class="btnzhuanyi">
-  {{ ($item ?? null) }}  </span>
-  @endforeach()
-@endif()
+  {{ $item ?? '' }}  </span>
+  @endforeach
 <!-- 结束 -->
   </div>
-  @endif()
+  @endif
 </div>
   </div>
   <div class="col-12 col-sm-4 text-white">
@@ -75,9 +71,9 @@ $hooks=hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_da
   <div>
 <i class="bx bx-shield"></i>
   </div>
-  <div class="my-1">{{ (($Lang['authorization_code'] ?? null) ?? null) }}</div>
+  <div class="my-1">{{ $Lang['authorization_code'] ?? '' }}</div>
   <div>
-<span id="copyCodeContent">{{ (($Detail['host_data']['domain'] ?? null) ?? null) }}</span>
+<span id="copyCodeContent">{{ $Detail['host_data']['domain'] ?? '' }}</span>
 <i class="bx bx-copy pointer text-white btn-copy" data-clipboard-action="copy"
   data-clipboard-target="#copyCodeContent"></i>
   </div>
@@ -86,7 +82,7 @@ $hooks=hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_da
   <div>
 <i class="bx bx-shield"></i>
   </div>
-  <div class="my-1">{{ (($Lang['ip_address'] ?? null) ?? null) }}</div>
+  <div class="my-1">{{ $Lang['ip_address'] ?? '' }}</div>
   <div id="ipAddress">{{ (($Detail['host_data']['dedicatedip'] ?? null) ? ($Detail['host_data']['dedicatedip'] ?? null) : '-' ?? null) }}</div>
 </div>
   </div>
@@ -102,8 +98,8 @@ $hooks=hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_da
   <span id="validDomain">{{ (($Detail['module_client_main_area'][0] ?? null) ? ($Detail['module_client_main_area'][0]['value'] ?? null) : '-' ?? null) }}</span>
 </div>
 <!-- @if(($Detail['module_client_main_area'][0] ?? null)) -->
-<button id="resetBtn" onclick="resetAuth('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')" class="btn btn-info px-3 py-1 rounded-sm">{{ (($Lang['reset_authorization'] ?? null) ?? null) }}</button>
-<!-- @endif() -->
+<button id="resetBtn" onclick="resetAuth('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')" class="btn btn-info px-3 py-1 rounded-sm">{{ $Lang['reset_authorization'] ?? '' }}</button>
+<!-- @endif -->
   </div>
   <div class="d-flex justify-content-between align-items-center mb-3">
 <div>
@@ -113,8 +109,8 @@ $hooks=hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_da
   <span id="validPath">{{ (($Detail['module_client_main_area'][1] ?? null) ? ($Detail['module_client_main_area'][1]['value'] ?? null) : '-' ?? null) }}</span>
 </div>
 @if(($Detail['download_data'] ?? null))
-<a href="{{ \App\Services\Theme\ThemeOutput::url((($Detail['download_data']['0']['down_link'] ?? null) ?? null), false) }}" class="bg-info px-3 py-1 rounded-sm text-white">下载文件</a>
-@endif()
+<a href="{{ Theme::url(($Detail['download_data']['0']['down_link'] ?? null), false) }}" class="bg-info px-3 py-1 rounded-sm text-white">下载文件</a>
+@endif
   </div>
 </div>
   </div>
@@ -127,30 +123,30 @@ $hooks=hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_da
   @if(($Renew['host']['billingcycle'] ?? null) != 'free' && ($Renew['host']['billingcycle'] ?? null) != 'onetime')
   <div class="mt-4 ml-4">
 @if(($Renew['host']['status'] ?? null) == 'Unpaid')
-<span class="px-2 bg-danger rounded-sm fs-12 text-white">{{ (($Lang['unpaid'] ?? null) ?? null) }}</span>
-@endif()
+<span class="px-2 bg-danger rounded-sm fs-12 text-white">{{ $Lang['unpaid'] ?? '' }}</span>
+@endif
 @if(($Renew['host']['status'] ?? null) == 'Paid')
 <span
-  class="px-2 rounded-sm fs-12 text-white {{ (($Detail['host_data']['format_nextduedate']['class'] ?? null) ?? null) }}">@if(($Detail['host_data']['format_nextduedate']['msg'] ?? null) == '不到期') - @else() {{ (($Detail['host_data']['format_nextduedate']['msg'] ?? null) ?? null) }} @endif()</span>
-@endif()
+  class="px-2 rounded-sm fs-12 text-white {{ $Detail['host_data']['format_nextduedate']['class'] ?? '' }}">{{ (($Detail['host_data']['format_nextduedate']['msg'] ?? null) == '不到期') ? (' - ') : (' ') . (($Detail['host_data']['format_nextduedate']['msg'] ?? null)) . (' ') }}</span>
+@endif
   </div>
-  @endif()
+  @endif
   <div class="my-2 ml-4">
 <span
-  class="font-weight-bold text-dark fs-18 mr-1">{{ (($Renew['currency']['prefix'] ?? null) ?? null) }}{{ (($Renew['host']['firstpaymentamount'] ?? null) ?? null) }}</span>
-<label for="" class="text-black-50 fz-12">{{ (($Lang['first_order_price'] ?? null) ?? null) }}</label>
+  class="font-weight-bold text-dark fs-18 mr-1">{{ $Renew['currency']['prefix'] ?? '' }}{{ $Renew['host']['firstpaymentamount'] ?? '' }}</span>
+<label for="" class="text-black-50 fz-12">{{ $Lang['first_order_price'] ?? '' }}</label>
   </div>
   <ul class="text-black-50 fz-12">
-<li class="mb-2">{{ (($Lang['ordering_time'] ?? null) ?? null) }}： {{ date("Y-m-d H:i", is_numeric((($Detail['host_data']['regdate'] ?? null) ?? null)) ? (int)(($Detail['host_data']['regdate'] ?? null) ?? null) : (int)strtotime((string)(($Detail['host_data']['regdate'] ?? null) ?? null))) }}</li>
+<li class="mb-2">{{ $Lang['ordering_time'] ?? '' }}： {{ date("Y-m-d H:i", is_numeric(($Detail['host_data']['regdate'] ?? null)) ? (int)($Detail['host_data']['regdate'] ?? null) : (int)strtotime((string)($Detail['host_data']['regdate'] ?? null))) }}</li>
 
-<li>{{ (($Lang['due_date'] ?? null) ?? null) }}：
+<li>{{ $Lang['due_date'] ?? '' }}：
   @if(($Renew['host']['status'] ?? null) === 'Unpaid')-
-  @else()
+  @else
 @if(($Detail['host_data']['nextduedate'] ?? null) && ($Detail['host_data']['billingcycle'] ?? null) != 'free' &&
 ($Detail['host_data']['billingcycle'] ?? null) != 'onetime')
-  {{ date("Y-m-d H:i", is_numeric((($Detail['host_data']['nextduedate'] ?? null) ?? null)) ? (int)(($Detail['host_data']['nextduedate'] ?? null) ?? null) : (int)strtotime((string)(($Detail['host_data']['nextduedate'] ?? null) ?? null))) }}@else()
-  {{ (($Lang['not_due'] ?? null) ?? null) }}@endif()
-  @endif()
+  {{ date("Y-m-d H:i", is_numeric(($Detail['host_data']['nextduedate'] ?? null)) ? (int)($Detail['host_data']['nextduedate'] ?? null) : (int)strtotime((string)($Detail['host_data']['nextduedate'] ?? null))) }}@else
+  {{ $Lang['not_due'] ?? '' }}@endif
+  @endif
 </li>
 
   </ul>
@@ -159,84 +155,84 @@ $hooks=hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_da
 @if(($Renew['host']['billingcycle'] ?? null) != 'free')
 <div class="font-weight-bold text-dark fs-14 mb-3">{{ (($Renew['host']['status'] ?? null) == 'Unpaid' ? ($Lang['payment_information'] ?? null) : ($Lang['renewal_information'] ?? null) ?? null) }}</div>
 <div>
-  <label class="text-black-50 fs-12 mr-2">{{ (($Lang['pay_price'] ?? null) ?? null) }}</label>
-  <span class="font-weight-bold text-dark fs-14">{{ (($Renew['currency']['prefix'] ?? null) ?? null) }}{{ (($Renew['host']['firstpaymentamount'] ?? null) ?? null) }}</span>
+  <label class="text-black-50 fs-12 mr-2">{{ $Lang['pay_price'] ?? '' }}</label>
+  <span class="font-weight-bold text-dark fs-14">{{ $Renew['currency']['prefix'] ?? '' }}{{ $Renew['host']['firstpaymentamount'] ?? '' }}</span>
 </div>
 <div class="mb-2">
-  <label class="text-black-50 fs-12 mr-2">{{ (($Lang['payment_cycle'] ?? null) ?? null) }}</label>
+  <label class="text-black-50 fs-12 mr-2">{{ $Lang['payment_cycle'] ?? '' }}</label>
   @if(($Renew['host']['status'] ?? null) == 'Unpaid')
-  <span class="font-weight-bold text-dark fs-14">{{ (($Renew['host']['billingcycle_zh'] ?? null) ?? null) }}</span>
-  @endif()
+  <span class="font-weight-bold text-dark fs-14">{{ $Renew['host']['billingcycle_zh'] ?? '' }}</span>
+  @endif
   @if(($Renew['host']['status'] ?? null) == 'Paid')
   <select class="form-control form-control-sm w-50 d-inline-block" name="" id="">
-@foreach((($Renew['cycle'] ?? null) ?? []) as $cycle)
-<option value="{{ (($cycle['billingcycle'] ?? null) ?? null) }}">{{ (($cycle['billingcycle_zh'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Renew['cycle'] ?? []) as $cycle)
+<option value="{{ $cycle['billingcycle'] ?? '' }}">{{ $cycle['billingcycle_zh'] ?? '' }}</option>
+@endforeach
   </select>
-  @endif()
+  @endif
 </div>
 @if(($Renew['host']['billingcycle'] ?? null) != 'onetime' && ($Renew['host']['status'] ?? null) == 'Paid' && ($Renew['host']['billingcycle'] ?? null) != 'free')
 <div>
-  <label class="text-black-50 fs-12 mr-2">{{ (($Lang['automatic_balance_renewal'] ?? null) ?? null) }}</label>
+  <label class="text-black-50 fs-12 mr-2">{{ $Lang['automatic_balance_renewal'] ?? '' }}</label>
   <div class="d-inline-block custom-control custom-switch custom-switch-md" dir="ltr">
-<input type="checkbox" class="custom-control-input" id="automaticRenewal" onchange="automaticRenewal('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')" @if(($Detail['host_data']['initiative_renew'] ?? null) !=0)checked @endif()>
+<input type="checkbox" class="custom-control-input" id="automaticRenewal" onchange="automaticRenewal('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')" {{ (($Detail['host_data']['initiative_renew'] ?? null) !=0) ? ('checked ') : '' }}>
 <label class="custom-control-label" for="automaticRenewal"></label>
   </div>
 </div>
-@endif()
+@endif
 <div>
   @if(($Renew['host']['status'] ?? null) == 'Paid')
-  <span class="bg-primary px-3 py-1 pointer rounded-sm text-white" id="renew" onclick="renew($(this), '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')">{{ (($Lang['immediate_renewal'] ?? null) ?? null) }}</span>
-  @endif()
+  <span class="bg-primary px-3 py-1 pointer rounded-sm text-white" id="renew" onclick="renew($(this), '{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')">{{ $Lang['immediate_renewal'] ?? '' }}</span>
+  @endif
 </div>
-@endif()
+@endif
 <!-- end:非免费 -->
   </div>
 </div>
 <div class="col-12">
   <div class="card card_body p-4">
 <ul class="nav nav-tabs nav-tabs-custom" role="tablist">
-  <li class="nav-item" onclick="getRechargeList('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')">
+  <li class="nav-item" onclick="getRechargeList('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')">
 <a class="nav-link active" data-toggle="tab" href="#transaction" role="tab">  
-  <span>{{ (($Lang['transaction_records'] ?? null) ?? null) }}</span>
+  <span>{{ $Lang['transaction_records'] ?? '' }}</span>
 </a>
   </li>
   
   @if(($Detail['host_data']['allow_upgrade_config'] ?? null) || ($Detail['host_data']['allow_upgrade_product'] ?? null))
   <li class="nav-item">
 <a class="nav-link" data-toggle="tab" href="#downgrade" role="tab">
-  <span>{{ (($Lang['upgrade_downgrade'] ?? null) ?? null) }}</span>
+  <span>{{ $Lang['upgrade_downgrade'] ?? '' }}</span>
 </a>
   </li>
-  @endif()
+  @endif
   
   @if(($Detail['download_data'] ?? null))
   <li class="nav-item">
 <a class="nav-link" data-toggle="tab" href="#filelist" role="tab">
-  <span>{{ (($Lang['file_download'] ?? null) ?? null) }}</span>
+  <span>{{ $Lang['file_download'] ?? '' }}</span>
 </a>
   </li>
-  @endif()
+  @endif
 
-  @foreach((($Detail['module_client_area'] ?? null) ?? []) as $item)
+  @foreach(($Detail['module_client_area'] ?? []) as $item)
 
   <li class="nav-item">
 
-<a class="nav-link" data-toggle="tab" href="#module_client_area_{{ (($item['key'] ?? null) ?? null) }}" role="tab">
+<a class="nav-link" data-toggle="tab" href="#module_client_area_{{ $item['key'] ?? '' }}" role="tab">
 
   <!-- <span class="d-block d-sm-none"><i class="fas fa-cog"></i></span> -->
 
-  <span>{{ (($item['name'] ?? null) ?? null) }}</span>
+  <span>{{ $item['name'] ?? '' }}</span>
 
 </a>
 
   </li>
 
-  @endforeach()
+  @endforeach
   
-  <li class="nav-item" onclick="getLogList('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')">
+  <li class="nav-item" onclick="getLogList('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')">
 <a class="nav-link" data-toggle="tab" href="#log" role="tab">
-  <span>{{ (($Lang['journal'] ?? null) ?? null) }}</span>
+  <span>{{ $Lang['journal'] ?? '' }}</span>
 </a>
   </li>
 </ul>
@@ -252,7 +248,7 @@ $hooks=hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_da
 <div class="table-search">
   <div class="row justify-content-end">
 <div class="col-sm-6">
-  <!-- <input type="text" class="form-control form-control-sm" id="logsearchInp" placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}"> -->
+  <!-- <input type="text" class="form-control form-control-sm" id="logsearchInp" placeholder="{{ $Lang['search_by_keyword'] ?? '' }}"> -->
 </div>
   </div>
 </div>
@@ -268,28 +264,28 @@ $hooks=hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_da
   <thead class="bg-light">
 <tr>
   <th class="pointer" prop="create_time">
-<span>{{ (($Lang['operation_time'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['operation_time'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
   <i class="bx bx-caret-up"></i>
   <i class="bx bx-caret-down"></i>
 </span>
   </th>
   <th class="pointer" prop="detail">
-<span>{{ (($Lang['operation_details'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['operation_details'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
   <i class="bx bx-caret-up"></i>
   <i class="bx bx-caret-down"></i>
 </span>
   </th>
   <th class="pointer" prop="type">
-<span>{{ (($Lang['operator'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['operator'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
   <i class="bx bx-caret-up"></i>
   <i class="bx bx-caret-down"></i>
 </span>
   </th>
   <th class="pointer" prop="ip">
-<span>{{ (($Lang['ip_address'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['ip_address'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
   <i class="bx bx-caret-up"></i>
   <i class="bx bx-caret-down"></i>
@@ -323,20 +319,20 @@ $hooks=hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_da
   <div class="row justify-content-end">
 <div class="col-sm-6">
   <input type="text" class="form-control form-control-sm" id="transactionsearchInp"
-placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
+placeholder="{{ $Lang['search_by_keyword'] ?? '' }}">
 </div>
   </div>
 </div>
   </div>
   <div class="table-responsive">
 <table class="table mb-0">
-  <thead class="@if($Night)@else()thead-light{{ '' }}@endif()">
+  <thead class="{{ ($Night) ? '' : ('thead-light') }}">
 <tr>
-  <th>{{ (($Lang['payment_time'] ?? null) ?? null) }}</th>
-  <th>{{ (($Lang['source'] ?? null) ?? null) }}</th>
-  <th>{{ (($Lang['payment_amount'] ?? null) ?? null) }}</th>
-  <th>{{ (($Lang['serial_number'] ?? null) ?? null) }}</th>
-  <th>{{ (($Lang['payment_method'] ?? null) ?? null) }}</th>
+  <th>{{ $Lang['payment_time'] ?? '' }}</th>
+  <th>{{ $Lang['source'] ?? '' }}</th>
+  <th>{{ $Lang['payment_amount'] ?? '' }}</th>
+  <th>{{ $Lang['serial_number'] ?? '' }}</th>
+  <th>{{ $Lang['payment_method'] ?? '' }}</th>
 </tr>
   </thead>
   <tbody id="transactionTableData">
@@ -360,38 +356,38 @@ placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
 <table class="table table-centered table-nowrap table-hover mb-0">
   <thead>
 <tr>
-  <th scope="col">{{ (($Lang['file_name'] ?? null) ?? null) }}</th>
-  <th scope="col">{{ (($Lang['upload_time'] ?? null) ?? null) }}</th>
-  <th scope="col" colspan="2">{{ (($Lang['amount_downloads'] ?? null) ?? null) }}</th>
+  <th scope="col">{{ $Lang['file_name'] ?? '' }}</th>
+  <th scope="col">{{ $Lang['upload_time'] ?? '' }}</th>
+  <th scope="col" colspan="2">{{ $Lang['amount_downloads'] ?? '' }}</th>
 </tr>
   </thead>
   <tbody>
 @if(($Detail['download_data'] ?? null))
-@foreach((($Detail['download_data'] ?? null) ?? []) as $item)
+@foreach(($Detail['download_data'] ?? []) as $item)
 <tr>
   <td>
-<a href="{{ \App\Services\Theme\ThemeOutput::url((($item['down_link'] ?? null) ?? null), false) }}" class="text-dark font-weight-medium">
+<a href="{{ Theme::url(($item['down_link'] ?? null), false) }}" class="text-dark font-weight-medium">
   <i class="mdi mdi-folder font-size-16 text-warning mr-2"></i>
-  {{ (($item['title'] ?? null) ?? null) }}</a>
+  {{ $item['title'] ?? '' }}</a>
   </td>
-  <td>{{ date('Y-m-d H:i', is_numeric((($item['create_time'] ?? null) ?? null)) ? (int)(($item['create_time'] ?? null) ?? null) : (int)strtotime((string)(($item['create_time'] ?? null) ?? null))) }}</td>
-  <td>{{ (($item['downloads'] ?? null) ?? null) }}</td>
+  <td>{{ date('Y-m-d H:i', is_numeric(($item['create_time'] ?? null)) ? (int)($item['create_time'] ?? null) : (int)strtotime((string)($item['create_time'] ?? null))) }}</td>
+  <td>{{ $item['downloads'] ?? '' }}</td>
   <td>
 <div class="dropdown">
-  <a href="{{ \App\Services\Theme\ThemeOutput::url((($item['down_link'] ?? null) ?? null), false) }}" class="font-size-16 text-primary">
+  <a href="{{ Theme::url(($item['down_link'] ?? null), false) }}" class="font-size-16 text-primary">
 <i class="bx bx-cloud-download"></i>
   </a>
 </div>
   </td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
   <td colspan="12">
-<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
   </td>
 </tr>
-@endif()
+@endif
   </tbody>
 </table>
   </div>
@@ -406,65 +402,65 @@ placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
   <div class="bg-light  rounded card-body">
 <div class="row">
   <div class="col-md-3">
-<h5>{{ (($Lang['upgrade_downgrade'] ?? null) ?? null) }}</h5>
+<h5>{{ $Lang['upgrade_downgrade'] ?? '' }}</h5>
   </div>
   <div class="col-md-6">
-<span class="text-muted ">{{ (($Lang['upgrade_downgrade_two'] ?? null) ?? null) }}</span>
+<span class="text-muted ">{{ $Lang['upgrade_downgrade_two'] ?? '' }}</span>
   </div>
   <div class="col-md-3">
 <button type="button" class="btn btn-primary waves-effect waves-light float-right"
-  id="upgradeProductBtn" onclick="upgradeProduct($(this), '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')">{{ (($Lang['upgrade_downgrade'] ?? null) ?? null) }}</button>
+  id="upgradeProductBtn" onclick="upgradeProduct($(this), '{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')">{{ $Lang['upgrade_downgrade'] ?? '' }}</button>
   </div>
 </div>
   </div>
 </div>
   </div>
-  @endif()
+  @endif
   @if(($Detail['host_data']['allow_upgrade_config'] ?? null))
   <div class="row mb-3">
 <div class="col-12">
   <div class="bg-light  rounded card-body">
 <div class="row">
   <div class="col-md-3">
-<h5>{{ (($Lang['upgrade_downgrade_options'] ?? null) ?? null) }}</h5>
+<h5>{{ $Lang['upgrade_downgrade_options'] ?? '' }}</h5>
   </div>
   <div class="col-md-6">
-<span class="text-muted ">{{ (($Lang['upgrade_downgrade_description'] ?? null) ?? null) }}</span>
+<span class="text-muted ">{{ $Lang['upgrade_downgrade_description'] ?? '' }}</span>
   </div>
   <div class="col-md-3">
 <button type="button" class="btn btn-primary waves-effect waves-light float-right"
-  id="upgradeConfigBtn" onclick="upgradeConfig($(this), '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')">{{ (($Lang['upgrade_downgrade_options'] ?? null) ?? null) }}</button>
+  id="upgradeConfigBtn" onclick="upgradeConfig($(this), '{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')">{{ $Lang['upgrade_downgrade_options'] ?? '' }}</button>
   </div>
 </div>
   </div>
 </div>
   </div>
-  @endif()
+  @endif
 </div>
   </div>
-  @endif()
-  @foreach((($Detail['module_client_area'] ?? null) ?? []) as $key=>$item)
-<div class="tab-pane" role="tabpanel" id="module_client_area_{{ (($item['key'] ?? null) ?? null) }}">
+  @endif
+  @foreach(($Detail['module_client_area'] ?? []) as $key=>$item)
+<div class="tab-pane" role="tabpanel" id="module_client_area_{{ $item['key'] ?? '' }}">
   <div style="min-height: 550px;width:100%">
 <script>
   $.ajax({
-url : '/provision/custom/content?id={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}&key={!! \App\Services\Theme\ThemeOutput::jsFragment((($item['key'] ?? null) ?? null)) !!}&date='+Date.parse(new Date()) 
+url : '/provision/custom/content?id={!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}&key={!! Theme::jsFragment(($item['key'] ?? null)) !!}&date='+Date.parse(new Date()) 
 ,type : 'get'
 ,success : function(res) {
-$('#module_client_area_{!! \App\Services\Theme\ThemeOutput::jsFragment((($item['key'] ?? null) ?? null)) !!} > div').html(res);
+$('#module_client_area_{!! Theme::jsFragment(($item['key'] ?? null)) !!} > div').html(res);
 }
   })
 </script>
   </div>
-  <!-- <iframe src="/provision/custom/content?id={{ (($themeQuery['id'] ?? null) ?? null) }}&key={{ (($item['key'] ?? null) ?? null) }}"
+  <!-- <iframe src="/provision/custom/content?id={{ $themeQuery['id'] ?? '' }}&key={{ $item['key'] ?? '' }}"
 onload="this.height=$($('.main-content .card-body')[1]).height()-72" frameborder="0"
 width="100%"></iframe> -->
-  <!-- <iframe src="/provision/custom/content?id={{ (($themeQuery['id'] ?? null) ?? null) }}&key={{ (($item['key'] ?? null) ?? null) }}"
+  <!-- <iframe src="/provision/custom/content?id={{ $themeQuery['id'] ?? '' }}&key={{ $item['key'] ?? '' }}"
 frameborder="0" width="100%" style="min-height: 550px;"></iframe> -->
 
 </div>
 
-  @endforeach()
+  @endforeach
 </div>
 
   </div>
@@ -472,13 +468,13 @@ frameborder="0" width="100%" style="min-height: 550px;"></iframe> -->
   </div>
 </div>
 
-<script src="@themeAsset('assets/libs/clipboard/clipboard.min.js', '/', 'default')"></script>
+<script src="@themeAsset('assets/legacy-default/libs/clipboard/clipboard.min.js')"></script>
 <script>
   $(function () {
-getLogList('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')
+getLogList('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')
 
-if ('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Detail['module_power_status'] ?? null) ?? null)) !!}' == '1') {
-  getNewStatus('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')
+if ('{!! Theme::jsFragment(($Detail['module_power_status'] ?? null)) !!}' == '1') {
+  getNewStatus('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')
 }
   })
   // 复制授权码
@@ -488,12 +484,12 @@ text: function (trigger) {
 }
   });
   clipboard.on('success', function (e) {
-toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
+toastr.success('{!! Theme::jsFragment(($Lang['copy_succeeded'] ?? null)) !!}');
   })
 
   $('#transactionsearchInp').on('keydown', function (e) {
 if (e.keyCode == 13) {
-  getRechargeList('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}')
+  getRechargeList('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}')
 }
   })
 

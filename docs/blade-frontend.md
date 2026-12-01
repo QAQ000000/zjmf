@@ -13,6 +13,9 @@
 
 `ViewBaseController` 仍通过 `BladeRenderer` 优先渲染已迁移模板。现有 TPL / 插件渲染桥保留，本轮没有重新安装已删除的 default、area、province 主题，也没有改动后台 Vue 工程。
 
+QRuser 与 qrccart 随后的原生 Blade 重构已解除对 TPL 源文件和机器转换产物的运行时依赖；
+当前布局、Composer、上下文编码与回归边界见 [原生 Blade 交付说明](theme/native-blade-result.md)。
+
 ## 已撤回的 SPA 范围
 
 - `resources/client/`：Vue 工程、测试、构建工具以及本地 node_modules / dist。

@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/bootstrap.min.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/icons.min.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/app.min.css')" />
@@ -6,7 +7,7 @@
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets/static/jconfirm/jquery-confirm.min.css')" />
 @else()@endif()
 @if(($load_css=load_css('custom.css')))
-        <link rel="stylesheet" type="text/css" href="{{ \App\Services\Theme\ThemeOutput::url(($load_css ?? null), false) }}" />
+        <link rel="stylesheet" type="text/css" href="{{ Theme::url(($load_css ?? null), false) }}" />
 @endif()
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/global.css')" />
         <link rel="stylesheet" type="text/css" href="@themeAsset('assets_custom/css/responsive.css')" />
@@ -49,13 +50,13 @@
         #page-topbar:hover, #page-topbar:active{
 @if(($CustomDepot['LazCh'] ?? null) != '1')
 @else()
-            transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s{{ '' }}@else()0.5s{{ '' }}@endif() ease-out;
-            -ms-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s{{ '' }}@else()0.5s{{ '' }}@endif() ease-out;
-            -o-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s{{ '' }}@else()0.5s{{ '' }}@endif() ease-out;
-            -moz-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s{{ '' }}@else()0.5s{{ '' }}@endif() ease-out;
-            -webkit-transition: background-color @if(($CustomDepot['LazChSe'] ?? null)){{ (($CustomDepot['LazChSe'] ?? null) ?? null) }}s{{ '' }}@else()0.5s{{ '' }}@endif() ease-out;
+            transition: background-color {{ (($CustomDepot['LazChSe'] ?? null)) ? (($CustomDepot['LazChSe'] ?? null)) . ('s') : ('0.5s') }} ease-out;
+            -ms-transition: background-color {{ (($CustomDepot['LazChSe'] ?? null)) ? (($CustomDepot['LazChSe'] ?? null)) . ('s') : ('0.5s') }} ease-out;
+            -o-transition: background-color {{ (($CustomDepot['LazChSe'] ?? null)) ? (($CustomDepot['LazChSe'] ?? null)) . ('s') : ('0.5s') }} ease-out;
+            -moz-transition: background-color {{ (($CustomDepot['LazChSe'] ?? null)) ? (($CustomDepot['LazChSe'] ?? null)) . ('s') : ('0.5s') }} ease-out;
+            -webkit-transition: background-color {{ (($CustomDepot['LazChSe'] ?? null)) ? (($CustomDepot['LazChSe'] ?? null)) . ('s') : ('0.5s') }} ease-out;
 @endif()
-            background-color: @if($Night)#2e3044{{ '' }}@else()#fff{{ '' }}@endif()!important;
+            background-color: {{ ($Night) ? ('#2e3044') : ('#fff') }}!important;
             box-shadow: 8px 8px 20px 0 rgba(55,99,170,.1)!important;
         }
 @endif()
@@ -117,7 +118,7 @@
 @else()
 @if(($CustomDepot['Topbarbackcolor'] ?? null))
         #page-topbar {
-            background-color: {{ (($CustomDepot['Topbarbackcolor'] ?? null) ?? null) }};
+            background-color: {{ $CustomDepot['Topbarbackcolor'] ?? '' }};
         }
 @else()
         #page-topbar {

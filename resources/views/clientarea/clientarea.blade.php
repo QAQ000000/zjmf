@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 
@@ -108,14 +109,14 @@
 @if(($CustomDepot['ClientareaGG'] ?? null))
 <script>
 $.confirm({
-    title: '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Setting['company_name'] ?? null) ?? null)) !!}{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['gongg'] ?? null) ?? null)) !!}',
-    content: '<b>{!! \App\Services\Theme\ThemeOutput::jsFragment(e((($CustomDepot['ClientareaGG'] ?? null) ?? null))) !!}</b><br>本站唯一域名：{!! \App\Services\Theme\ThemeOutput::jsFragment(e((($CustomDepot['YM'] ?? null) ?? null))) !!}<br>客服在线时间：{!! \App\Services\Theme\ThemeOutput::jsFragment(e((($CustomDepot['KFZX'] ?? null) ?? null))) !!}<br>其它：{!! \App\Services\Theme\ThemeOutput::jsFragment(e((($CustomDepot['QT'] ?? null) ?? null))) !!}',
+    title: '{!! Theme::jsFragment(($Setting['company_name'] ?? null)) !!}{!! Theme::jsFragment(($Lang['gongg'] ?? null)) !!}',
+    content: '<b>{!! Theme::jsFragment(e(($CustomDepot['ClientareaGG'] ?? null))) !!}</b><br>本站唯一域名：{!! Theme::jsFragment(e(($CustomDepot['YM'] ?? null))) !!}<br>客服在线时间：{!! Theme::jsFragment(e(($CustomDepot['KFZX'] ?? null))) !!}<br>其它：{!! Theme::jsFragment(e(($CustomDepot['QT'] ?? null))) !!}',
   
-    type: '@if(($CustomDepot['confirmcolor'] ?? null)){!! \App\Services\Theme\ThemeOutput::jsFragment((($CustomDepot['confirmcolor'] ?? null) ?? null)) !!}@else()default{{ '' }}@endif()',
+    type: '{!! Theme::jsFragment(($CustomDepot['confirmcolor'] ?? null) ?: 'default') !!}',
     buttons: {
         omg: {
-            text: '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['closeit'] ?? null) ?? null)) !!}',
-            btnClass: 'btn-@if(($CustomDepot['confirmcolor'] ?? null)){!! \App\Services\Theme\ThemeOutput::jsFragment((($CustomDepot['confirmcolor'] ?? null) ?? null)) !!}@else()default{{ '' }}@endif()',
+            text: '{!! Theme::jsFragment(($Lang['closeit'] ?? null)) !!}',
+            btnClass: 'btn-{!! Theme::jsFragment(($CustomDepot['confirmcolor'] ?? null) ?: 'default') !!}',
         },
     }
 });
@@ -123,10 +124,10 @@ $.confirm({
 @else()@endif()
 <script>
     $(function () {
-    var credit = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ClientArea['index']['client']['credit'] ?? null) ?? null)) !!}' // 余额
-    var unpaid = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ClientArea['index']['invoice_unpaid'] ?? null) ?? null)) !!}' // 未支付
-    var creditNum = parseFloat(credit.replace('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['element'] ?? null) ?? null)) !!}', ''))
-    var unpaidNum = parseFloat(unpaid.replace('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['element'] ?? null) ?? null)) !!}', ''))
+    var credit = '{!! Theme::jsFragment(($ClientArea['index']['client']['credit'] ?? null)) !!}' // 余额
+    var unpaid = '{!! Theme::jsFragment(($ClientArea['index']['invoice_unpaid'] ?? null)) !!}' // 未支付
+    var creditNum = parseFloat(credit.replace('{!! Theme::jsFragment(($Lang['element'] ?? null)) !!}', ''))
+    var unpaidNum = parseFloat(unpaid.replace('{!! Theme::jsFragment(($Lang['element'] ?? null)) !!}', ''))
     var percentage = parseFloat(creditNum / (creditNum + unpaidNum)).toFixed(2)
     if (creditNum === 0 || (creditNum === 0 && unpaidNum === 0)) {
     percentage = 0
@@ -135,7 +136,7 @@ $.confirm({
     var
     option = {
     title: {
-    text: '{a|' + credit + '}\n\n{c|' + '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['current_balance'] ?? null) ?? null)) !!}' + '}',
+    text: '{a|' + credit + '}\n\n{c|' + '{!! Theme::jsFragment(($Lang['current_balance'] ?? null)) !!}' + '}',
     x: 'center',
     y: 'center',
     textStyle: {
@@ -146,7 +147,7 @@ $.confirm({
     },
     c: {
     fontSize: 12,
-    color: '@if($Night)#8c909a{{ '' }}@else()#000000{{ '' }}@endif()',
+    color: '{{ ($Night) ? ('#8c909a') : ('#000000') }}',
     padding: [5, 0]
     },
     }
@@ -206,7 +207,7 @@ $.confirm({
     getSourceList()
     })
     function getSourceList() {
-    $('#sourceListBox').html(`<div class="h-100 d-flex align-items-center justify-content-center">{!! \App\Services\Theme\ThemeOutput::jsFragment(e((($Lang['data_loading'] ?? null) ?? null))) !!}......</div>`)
+    $('#sourceListBox').html(`<div class="h-100 d-flex align-items-center justify-content-center">{!! Theme::jsFragment(e(($Lang['data_loading'] ?? null))) !!}......</div>`)
     $.ajax({
     type: "get",
     url: '/clientarea',
@@ -227,25 +228,25 @@ $.confirm({
                 </i>
             </span>
             <div class="app-expense-alert__info">
-                {{ (($Lang['opening_time'] ?? null) ?? null) }}：{{ date("Y-m-d H:i:s", is_numeric((($Userinfo['user']['create_time'] ?? null) ?? null)) ? (int)(($Userinfo['user']['create_time'] ?? null) ?? null) : (int)strtotime((string)(($Userinfo['user']['create_time'] ?? null) ?? null))) }} 
+                {{ $Lang['opening_time'] ?? '' }}：{{ date("Y-m-d H:i:s", is_numeric(($Userinfo['user']['create_time'] ?? null)) ? (int)($Userinfo['user']['create_time'] ?? null) : (int)strtotime((string)($Userinfo['user']['create_time'] ?? null))) }} 
                 <a href="loginlog" class="btn btn-sm btn-primary">
-                    <i class="bx bx-paper-plane"></i>{{ (($Lang['log_in'] ?? null) ?? null) }}
+                    <i class="bx bx-paper-plane"></i>{{ $Lang['log_in'] ?? '' }}
                 </a>
                 <br /><br />
 @if(($Userinfo['user']['certifi']['status'] ?? null)!=1 || ($Userinfo['user']['phonenumber'] ?? null) != ($ClientArea['index']['client']['phonenumber'] ?? null))
                 <a href="security">
-                    {{ (($Lang['name_no'] ?? null) ?? null) }}（
+                    {{ $Lang['name_no'] ?? '' }}（
 @if(($Userinfo['user']['certifi']['status'] ?? null)!=1)
-                    {{ (($Lang['name_real'] ?? null) ?? null) }}@else()
+                    {{ $Lang['name_real'] ?? '' }}@else()
 @endif()
 @if(!($Userinfo['user']['email'] ?? null))
-                    {{ (($Lang['name_email'] ?? null) ?? null) }} @else()@endif()
+                    {{ $Lang['name_email'] ?? '' }} @else()@endif()
 @if(($Userinfo['user']['phonenumber'] ?? null))
-@else(){{ (($Lang['phone_number'] ?? null) ?? null) }}@endif()
-                    ）{{ (($Lang['name_travel'] ?? null) ?? null) }}！
+@else(){{ $Lang['phone_number'] ?? '' }}@endif()
+                    ）{{ $Lang['name_travel'] ?? '' }}！
                 </a>
 @else()
-                {{ (($Lang['name_yes'] ?? null) ?? null) }}@endif()
+                {{ $Lang['name_yes'] ?? '' }}@endif()
 
             </div>
         </div>
@@ -258,43 +259,42 @@ $.confirm({
                         <div class="funds-item-info">
                             <div>
                                 <div class="zdusertx">
-                                    <div class="d-flex align-items-center justify-content-center user-center_header">@if(preg_match("/^[0-9]*[A-Za-z]+$/is", substr(($Userinfo['user']['username'] ?? null),0,1))){{ strtoupper((string)substr((string)(($Userinfo['user']['username'] ?? null) ?? null), 0,1)) }}@elseif(preg_match("/^[\x7f-\xff]*$/", substr(($Userinfo['user']['username'] ?? null),0,3))){{ substr((string)(($Userinfo['user']['username'] ?? null) ?? null), 0,3) }}@else(){{ strtoupper((string)substr((string)(($Userinfo['user']['username'] ?? null) ?? null), 0,1)) }}@endif()</div>
+                                    <div class="d-flex align-items-center justify-content-center user-center_header">@if(preg_match("/^[0-9]*[A-Za-z]+$/is", substr(($Userinfo['user']['username'] ?? null),0,1))){{ strtoupper((string)substr((string)($Userinfo['user']['username'] ?? null), 0,1)) }}@elseif(preg_match("/^[\x7f-\xff]*$/", substr(($Userinfo['user']['username'] ?? null),0,3))){{ substr((string)($Userinfo['user']['username'] ?? null), 0,3) }}@else(){{ strtoupper((string)substr((string)($Userinfo['user']['username'] ?? null), 0,1)) }}@endif()</div>
                                 </div>
                             </div>
                             <div class="ml-3 zduxx">
                                 <div class="zduserxx">
-                                    <span><b>{{ (($Lang['welcomeyoubeback'] ?? null) ?? null) }}</b></span>
+                                    <span><b>{{ $Lang['welcomeyoubeback'] ?? '' }}</b></span>
                                     <span class="user-center_name">
-                                        <a href="/details">{{ (($Userinfo['user']['username'] ?? null) ?? null) }}</a>
+                                        <a href="/details">{{ $Userinfo['user']['username'] ?? '' }}</a>
                                     </span>
                                     <span>
-                                        <a data-toggle="tooltip" data-original-title="{{ (($Lang['usergroup'] ?? null) ?? null) }}@if(($Userinfo['client_group']['group_name'] ?? null)){{ (($Userinfo['client_group']['group_name'] ?? null) ?? null) }}@else(){{ (($Lang['ptyh'] ?? null) ?? null) }}@endif()" class="zdyhz" style="background:{{ ((($Userinfo['client_group']['group_colour'] ?? null) ?? null) !== null && (($Userinfo['client_group']['group_colour'] ?? null) ?? null) !== '' ? (($Userinfo['client_group']['group_colour'] ?? null) ?? null) : " #666") }};">
-                                            <i class="bx bxs-user-detail"></i>@if(($Userinfo['client_group']['group_name'] ?? null)){{ (($Userinfo['client_group']['group_name'] ?? null) ?? null) }}@else(){{ (($Lang['ptyh'] ?? null) ?? null) }}@endif()
-
+                                        <a data-toggle="tooltip" data-original-title="{{ $Lang['usergroup'] ?? '' }}{{ (($Userinfo['client_group']['group_name'] ?? null)) ? (($Userinfo['client_group']['group_name'] ?? null)) : (($Lang['ptyh'] ?? null)) }}" class="zdyhz" style="background:{{ (($Userinfo['client_group']['group_colour'] ?? null) !== null && ($Userinfo['client_group']['group_colour'] ?? null) !== '' ? ($Userinfo['client_group']['group_colour'] ?? null) : " #666") }};">
+                                            <i class="bx bxs-user-detail"></i>{{ (($Userinfo['client_group']['group_name'] ?? null)) ? (($Userinfo['client_group']['group_name'] ?? null)) : (($Lang['ptyh'] ?? null)) }}
                                         </a>
                                     </span>
-                                    @if(($Userinfo['user']['phonenumber'] ?? null))<span>{{ (($Lang['login_account'] ?? null) ?? null) }}：@if(($Userinfo['user']['phonenumber'] ?? null)){{ substr((string)(($Userinfo['user']['phonenumber'] ?? null) ?? null), 0,3) }}****{{ substr((string)(($Userinfo['user']['phonenumber'] ?? null) ?? null), 7) }}@endif()</span>@else()<span>{{ (($Lang['login_account'] ?? null) ?? null) }}：{{ (($Userinfo['user']['email'] ?? null) ?? null) }}</span>@endif()
+                                    @if(($Userinfo['user']['phonenumber'] ?? null))<span>{{ $Lang['login_account'] ?? '' }}：{{ (($Userinfo['user']['phonenumber'] ?? null)) ? (substr((string)($Userinfo['user']['phonenumber'] ?? null), 0,3)) . ('****') . (substr((string)($Userinfo['user']['phonenumber'] ?? null), 7)) : '' }}</span>@else()<span>{{ $Lang['login_account'] ?? '' }}：{{ $Userinfo['user']['email'] ?? '' }}</span>@endif()
 
-                                    <span>{{ (($Lang['account_id'] ?? null) ?? null) }}:{{ (($Userinfo['user']['id'] ?? null) ?? null) }}</span>
+                                    <span>{{ $Lang['account_id'] ?? '' }}:{{ $Userinfo['user']['id'] ?? '' }}</span>
                                 </div>
                             </div>
                         </div>
                         <div class="funds-item-other">
                             <a href="addfunds" class="funds-item">
-                                <div class="funds-item-header">{{ (($Lang['current_balance'] ?? null) ?? null) }}</div>
-                                <div class="funds-num">{{ (($ClientArea['index']['client']['credit'] ?? null) ?? null) }}</div>
+                                <div class="funds-item-header">{{ $Lang['current_balance'] ?? '' }}</div>
+                                <div class="funds-num">{{ $ClientArea['index']['client']['credit'] ?? '' }}</div>
                             </a>
                             <a href="supporttickets" class="funds-item">
-                                <div class="funds-item-header">{{ (($Lang['pending_work_order'] ?? null) ?? null) }}</div>
-                                <div class="funds-num">{{ (($ClientArea['index']['ticket_count'] ?? null) ?? null) }}</div>
+                                <div class="funds-item-header">{{ $Lang['pending_work_order'] ?? '' }}</div>
+                                <div class="funds-num">{{ $ClientArea['index']['ticket_count'] ?? '' }}</div>
                             </a>
                             <a href="billing" class="funds-item">
-                                <div class="funds-item-header">{{ (($Lang['unpaid_order'] ?? null) ?? null) }}</div>
-                                <div class="funds-num">{{ (($ClientArea['index']['order_count'] ?? null) ?? null) }}</div>
+                                <div class="funds-item-header">{{ $Lang['unpaid_order'] ?? '' }}</div>
+                                <div class="funds-num">{{ $ClientArea['index']['order_count'] ?? '' }}</div>
                             </a>
                             <a href="service?groupid=340" class="funds-item">
-                                <div class="funds-item-header">{{ (($Lang['number_of_products'] ?? null) ?? null) }}</div>
-                                <div class="funds-num">{{ (($ClientArea['index']['host'] ?? null) ?? null) }}</div>
+                                <div class="funds-item-header">{{ $Lang['number_of_products'] ?? '' }}</div>
+                                <div class="funds-num">{{ $ClientArea['index']['host'] ?? '' }}</div>
                             </a>
                         </div>
                     </div>
@@ -306,46 +306,42 @@ $.confirm({
         <div class="row">
             <section class="col-md-12 col-xl-12 b-1">
                 <div class="card card-body">
-                    <h4 class="card-title mt-0">{{ (($Lang['safety_center'] ?? null) ?? null) }}</h4>
+                    <h4 class="card-title mt-0">{{ $Lang['safety_center'] ?? '' }}</h4>
                     <div class=" align-items-center justify-content-between zduserlj mt-020">
                         <div class="app-overview-card__content">
                             <div class="app-overview-row app-overview-grid _ov-history">
                                 <div class="app-overview-col app-overview-grid__item-6">
                                     <div class="app-overview-grid__box">
-                                        <a class="_ov-block-item _ov-block-item--hover" href="/verified" data-toggle="tooltip" data-original-title="@if(($Userinfo['user']['certifi']['status'] ?? null)!=1){{ (($Lang['mybd'] ?? null) ?? null) }}{{ (($Lang['smrz'] ?? null) ?? null) }}@else(){{ (($Lang['yj'] ?? null) ?? null) }}{{ (($Lang['smrz'] ?? null) ?? null) }}@endif()">
+                                        <a class="_ov-block-item _ov-block-item--hover" href="/verified" data-toggle="tooltip" data-original-title="{{ (($Userinfo['user']['certifi']['status'] ?? null)!=1) ? (($Lang['mybd'] ?? null)) . (($Lang['smrz'] ?? null)) : (($Lang['yj'] ?? null)) . (($Lang['smrz'] ?? null)) }}">
                                             <i class="bx bx-id-card"></i>
-                                            @if(($Userinfo['user']['certifi']['status'] ?? null)!=1){{ (($Lang['mybd'] ?? null) ?? null) }}{{ (($Lang['smrz'] ?? null) ?? null) }}@else(){{ (($Lang['yj'] ?? null) ?? null) }}{{ (($Lang['smrz'] ?? null) ?? null) }}@endif()
-
+                                            {{ (($Userinfo['user']['certifi']['status'] ?? null)!=1) ? (($Lang['mybd'] ?? null)) . (($Lang['smrz'] ?? null)) : (($Lang['yj'] ?? null)) . (($Lang['smrz'] ?? null)) }}
                                             <i class="app-overview-icon app-overview-icon-externallink" role="img" aria-label="externallink"></i>
                                         </a>
                                     </div>
                                 </div>
                                 <div class="app-overview-col app-overview-grid__item-6">
                                     <div class="app-overview-grid__box">
-                                        <a class="_ov-block-item _ov-block-item--hover" href="security" data-toggle="tooltip" data-original-title="@if(($Userinfo['user']['certifi']['status'] ?? null)==1){{ (($Lang['yj'] ?? null) ?? null) }}{{ (($Lang['setpwd'] ?? null) ?? null) }}@else(){{ (($Lang['mybd'] ?? null) ?? null) }}{{ (($Lang['setpwd'] ?? null) ?? null) }}@endif()">
+                                        <a class="_ov-block-item _ov-block-item--hover" href="security" data-toggle="tooltip" data-original-title="{{ (($Userinfo['user']['certifi']['status'] ?? null)==1) ? (($Lang['yj'] ?? null)) . (($Lang['setpwd'] ?? null)) : (($Lang['mybd'] ?? null)) . (($Lang['setpwd'] ?? null)) }}">
                                             <i class="bx bx-check-shield"></i>
-                                            @if(($Userinfo['user']['certifi']['status'] ?? null)==1){{ (($Lang['yj'] ?? null) ?? null) }}{{ (($Lang['setpwd'] ?? null) ?? null) }}@else(){{ (($Lang['mybd'] ?? null) ?? null) }}{{ (($Lang['setpwd'] ?? null) ?? null) }}@endif()
-
+                                            {{ (($Userinfo['user']['certifi']['status'] ?? null)==1) ? (($Lang['yj'] ?? null)) . (($Lang['setpwd'] ?? null)) : (($Lang['mybd'] ?? null)) . (($Lang['setpwd'] ?? null)) }}
                                             <i class="app-overview-icon app-overview-icon-externallink" role="img" aria-label="externallink"></i>
                                         </a>
                                     </div>
                                 </div>
                                 <div class="app-overview-col app-overview-grid__item-6">
                                     <div class="app-overview-grid__box">
-                                        <a class="_ov-block-item _ov-block-item--hover" href="security" data-toggle="tooltip" data-original-title="@if(($Userinfo['user']['phonenumber'] ?? null)){{ (($Lang['yj'] ?? null) ?? null) }}{{ (($Lang['bindphone'] ?? null) ?? null) }}@else(){{ (($Lang['mybd'] ?? null) ?? null) }}{{ (($Lang['bindphone'] ?? null) ?? null) }}@endif()">
+                                        <a class="_ov-block-item _ov-block-item--hover" href="security" data-toggle="tooltip" data-original-title="{{ (($Userinfo['user']['phonenumber'] ?? null)) ? (($Lang['yj'] ?? null)) . (($Lang['bindphone'] ?? null)) : (($Lang['mybd'] ?? null)) . (($Lang['bindphone'] ?? null)) }}">
                                             <i class="bx bx-phone-call"></i>
-                                            @if(($Userinfo['user']['phonenumber'] ?? null)){{ (($Lang['yj'] ?? null) ?? null) }}{{ (($Lang['bindphone'] ?? null) ?? null) }}@else(){{ (($Lang['mybd'] ?? null) ?? null) }}{{ (($Lang['bindphone'] ?? null) ?? null) }}@endif()
-
+                                            {{ (($Userinfo['user']['phonenumber'] ?? null)) ? (($Lang['yj'] ?? null)) . (($Lang['bindphone'] ?? null)) : (($Lang['mybd'] ?? null)) . (($Lang['bindphone'] ?? null)) }}
                                             <i class="app-overview-icon app-overview-icon-externallink" role="img" aria-label="externallink"></i>
                                         </a>
                                     </div>
                                 </div>
                                 <div class="app-overview-col app-overview-grid__item-6">
                                     <div class="app-overview-grid__box">
-                                        <a class="_ov-block-item _ov-block-item--hover" href="security" data-toggle="tooltip" data-original-title="@if(($Userinfo['user']['email'] ?? null)){{ (($Lang['yj'] ?? null) ?? null) }}{{ (($Lang['bindemail'] ?? null) ?? null) }}@else(){{ (($Lang['mybd'] ?? null) ?? null) }}{{ (($Lang['bindemail'] ?? null) ?? null) }}@endif()">
+                                        <a class="_ov-block-item _ov-block-item--hover" href="security" data-toggle="tooltip" data-original-title="{{ (($Userinfo['user']['email'] ?? null)) ? (($Lang['yj'] ?? null)) . (($Lang['bindemail'] ?? null)) : (($Lang['mybd'] ?? null)) . (($Lang['bindemail'] ?? null)) }}">
                                             <i class="bx bx-mail-send"></i>
-                                            @if(($Userinfo['user']['email'] ?? null)){{ (($Lang['yj'] ?? null) ?? null) }}{{ (($Lang['bindemail'] ?? null) ?? null) }}@else(){{ (($Lang['mybd'] ?? null) ?? null) }}{{ (($Lang['bindemail'] ?? null) ?? null) }}@endif()
-
+                                            {{ (($Userinfo['user']['email'] ?? null)) ? (($Lang['yj'] ?? null)) . (($Lang['bindemail'] ?? null)) : (($Lang['mybd'] ?? null)) . (($Lang['bindemail'] ?? null)) }}
                                             <i class="app-overview-icon app-overview-icon-externallink" role="img" aria-label="externallink"></i>
                                         </a>
                                     </div>
@@ -357,14 +353,14 @@ $.confirm({
             </section>
             <section class="col-md-12 col-xl-12">
                 <div class="card card-body">
-                    <h4 class="card-title mb-4">{{ (($Lang['products_launched_all'] ?? null) ?? null) }}</h4>
+                    <h4 class="card-title mb-4">{{ $Lang['products_launched_all'] ?? '' }}</h4>
                     <div class="user-center_product_grid user-center_product_grid-d mt-3 mb-2" style="overflow-y: auto;width:100%">
-@foreach((($ClientArea['index']['host_nav'] ?? null) ?? []) as $list)
+@foreach(($ClientArea['index']['host_nav'] ?? []) as $list)
                         <a href="service?groupid=340" class="user-center_product">
                             <span>
                                 <i class="bx bxs-grid-alt"></i>
-                                {{ (($list['groupname'] ?? null) ?? null) }}                            </span>
-                            <span>({{ (($list['count'] ?? null) ?? null) }})</span>
+                                {{ $list['groupname'] ?? '' }}                            </span>
+                            <span>({{ $list['count'] ?? '' }})</span>
                         </a>
 @endforeach()
                     </div>
@@ -376,14 +372,14 @@ $.confirm({
             </section>
             <section class="col-md-6 col-xl-6">
                 <div class="card card-body">
-                    <h4 class="card-title mb-4">{{ (($Lang['rebate'] ?? null) ?? null) }}</h4>
+                    <h4 class="card-title mb-4">{{ $Lang['rebate'] ?? '' }}</h4>
                     <div class="app-overview-card__content">
                         <div class="_ov-disk-snapshot" style="background-image: url(&quot;@themeAsset('assets/static/images/cm.svg')&quot;);">
                             <div class="_ov-disk-snapshot__inner">
-                                <h5 class="app-overview-mb-3n">{{ (($Lang['consumptiony'] ?? null) ?? null) }}</h5>
-                                <p class="_ov-disk-snapshot__info">{{ (($Lang['Become'] ?? null) ?? null) }}{{ (($Setting['company_name'] ?? null) ?? null) }}{{ (($Lang['messenger'] ?? null) ?? null) }}，{{ (($Lang['register_through_promotion'] ?? null) ?? null) }}{{ (($Lang['successful_promotion'] ?? null) ?? null) }}</p>
+                                <h5 class="app-overview-mb-3n">{{ $Lang['consumptiony'] ?? '' }}</h5>
+                                <p class="_ov-disk-snapshot__info">{{ $Lang['Become'] ?? '' }}{{ $Setting['company_name'] ?? '' }}{{ $Lang['messenger'] ?? '' }}，{{ $Lang['register_through_promotion'] ?? '' }}{{ $Lang['successful_promotion'] ?? '' }}</p>
                                 <div class="_ov-disk-snapshot__op">
-                                    <a class="app-overview-link-external" href="affiliates">@if(($ClientArea['aff_msg']['affStatus'] ?? null) == 1){{ (($Lang['affyes'] ?? null) ?? null) }}@else(){{ (($Lang['promoter_immediately'] ?? null) ?? null) }}@endif()</a>
+                                    <a class="app-overview-link-external" href="affiliates">{{ (($ClientArea['aff_msg']['affStatus'] ?? null) == 1) ? (($Lang['affyes'] ?? null)) : (($Lang['promoter_immediately'] ?? null)) }}</a>
                                 </div>
                             </div>
                         </div>
@@ -392,13 +388,13 @@ $.confirm({
             </section>
             <section class="col-md-6 col-xl-6">
                 <div class="card card-body">
-                    <h4 class="card-title mb-4">{{ (($Lang['tjserve'] ?? null) ?? null) }}</h4>
+                    <h4 class="card-title mb-4">{{ $Lang['tjserve'] ?? '' }}</h4>
                     <div class="app-overview-card__content">
                         <div class="app-overview-row app-overview-grid _ov-history">
                             <div class="app-overview-grid__item-12">
                                 <div class="app-overview-grid__box">
                                     <a href="news" target="_self" class="_ov-block-item _ov-block-item--hover">
-                                        <div class="_ov-block-item__inner">{{ (($Lang['title_news'] ?? null) ?? null) }}
+                                        <div class="_ov-block-item__inner">{{ $Lang['title_news'] ?? '' }}
                                             <i class="app-overview-icon app-overview-icon-externallink" role="img" aria-label="externallink"></i>
                                         </div>
                                     </a>
@@ -407,7 +403,7 @@ $.confirm({
                             <div class="app-overview-grid__item-12">
                                 <div class="app-overview-grid__box">
                                     <a href="knowledgebase" target="_blank" class="_ov-block-item _ov-block-item--hover">
-                                        <div class="_ov-block-item__inner">{{ (($Lang['title_knowledgebase'] ?? null) ?? null) }}
+                                        <div class="_ov-block-item__inner">{{ $Lang['title_knowledgebase'] ?? '' }}
                                             <i class="app-overview-icon app-overview-icon-externallink" role="img" aria-label="externallink"></i>
                                         </div>
                                     </a>
@@ -415,8 +411,8 @@ $.confirm({
                             </div>
                             <div class="app-overview-grid__item-12">
                                 <div class="app-overview-grid__box">
-                                    <a href="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_tos_url'] ?? null) ?? null), false) }}" target="_blank" class="_ov-block-item _ov-block-item--hover">
-                                        <div class="_ov-block-item__inner">{{ (($Lang['terms_service'] ?? null) ?? null) }}
+                                    <a href="{{ Theme::url(($Setting['web_tos_url'] ?? null), false) }}" target="_blank" class="_ov-block-item _ov-block-item--hover">
+                                        <div class="_ov-block-item__inner">{{ $Lang['terms_service'] ?? '' }}
                                             <i class="app-overview-icon app-overview-icon-externallink" role="img" aria-label="externallink"></i>
                                         </div>
                                     </a>
@@ -425,7 +421,7 @@ $.confirm({
                             <div class="app-overview-grid__item-12">
                                 <div class="app-overview-grid__box">
                                     <a href="downloads" target="_blank" class="_ov-block-item _ov-block-item--hover">
-                                        <div class="_ov-block-item__inner">{{ (($Lang['file_download'] ?? null) ?? null) }}
+                                        <div class="_ov-block-item__inner">{{ $Lang['file_download'] ?? '' }}
                                             <i class="app-overview-icon app-overview-icon-externallink" role="img" aria-label="externallink"></i>
                                         </div>
                                     </a>
@@ -434,7 +430,7 @@ $.confirm({
                             <div class="app-overview-grid__item-24">
                                 <div class="app-overview-grid__box">
                                     <a href="affiliates" target="_blank" class="_ov-block-item _ov-block-item--hover">
-                                        <div class="_ov-block-item__inner">{{ (($Lang['title_affiliates'] ?? null) ?? null) }}：(@if(($ClientArea['aff_msg']['affStatus'] ?? null) == 1){{ (($Lang['isactive'] ?? null) ?? null) }}@else(){{ (($Lang['noactive'] ?? null) ?? null) }}@endif())
+                                        <div class="_ov-block-item__inner">{{ $Lang['title_affiliates'] ?? '' }}：({{ (($ClientArea['aff_msg']['affStatus'] ?? null) == 1) ? (($Lang['isactive'] ?? null)) : (($Lang['noactive'] ?? null)) }})
                                             <i class="app-overview-icon app-overview-icon-externallink" role="img" aria-label="externallink"></i>
                                         </div>
                                     </a>
@@ -443,7 +439,7 @@ $.confirm({
                             <div class="app-overview-grid__item-24">
                                 <div class="app-overview-grid__box">
                                     <a href="apimanage" target="_blank" class="_ov-block-item _ov-block-item--hover">
-                                        <div class="_ov-block-item__inner">{{ (($Lang['API_management'] ?? null) ?? null) }}：(@if(($Userinfo['user']['api_open'] ?? null) == 1){{ (($Lang['isactive'] ?? null) ?? null) }}@else(){{ (($Lang['noactive'] ?? null) ?? null) }}@endif())
+                                        <div class="_ov-block-item__inner">{{ $Lang['API_management'] ?? '' }}：({{ (($Userinfo['user']['api_open'] ?? null) == 1) ? (($Lang['isactive'] ?? null)) : (($Lang['noactive'] ?? null)) }})
                                             <i class="app-overview-icon app-overview-icon-externallink" role="img" aria-label="externallink"></i>
                                         </div>
                                     </a>
@@ -459,37 +455,37 @@ $.confirm({
         <div class="row">
             <section class="col-md-12 col-xl-12">
                 <div class="card card-body">
-                    <h4 class="card-title mb-4">{{ (($Lang['daiban'] ?? null) ?? null) }}</h4>
+                    <h4 class="card-title mb-4">{{ $Lang['daiban'] ?? '' }}</h4>
                     <div class="user-center_product_grid justify-content-around align-items-center zddbsx mt-3 mb-2">
                         <a class="std-1" href="service?groupid=340">
-                            <div class="text-center text-warning">{{ (($ClientArea['product_num_day_7'] ?? null) ?? null) }}</div>
-                            <span>{{ (($Lang['7day'] ?? null) ?? null) }}</span>
+                            <div class="text-center text-warning">{{ $ClientArea['product_num_day_7'] ?? '' }}</div>
+                            <span>{{ $Lang['7day'] ?? '' }}</span>
                         </a>
                         <a class="std-1" href="service?groupid=340">
-                            <div class="text-center text-warning">{{ (($ClientArea['product_num_day_30'] ?? null) ?? null) }}</div>
-                            <span>{{ (($Lang['30day'] ?? null) ?? null) }}</span>
+                            <div class="text-center text-warning">{{ $ClientArea['product_num_day_30'] ?? '' }}</div>
+                            <span>{{ $Lang['30day'] ?? '' }}</span>
                         </a>
                         <a class="std-2" href="service?groupid=340">
-                            <div class="text-center text-warning">{{ (($ClientArea['product_money_day_30'] ?? null) ?? null) }}</div>
-                            <span>{{ (($Lang['30day2'] ?? null) ?? null) }}</span>
+                            <div class="text-center text-warning">{{ $ClientArea['product_money_day_30'] ?? '' }}</div>
+                            <span>{{ $Lang['30day2'] ?? '' }}</span>
                         </a>
                     </div>
                 </div>
             </section>
             <section class="col-md-12 col-xl-12">
                 <div class="card card-body">
-                    <h4 class="card-title mb-4">{{ (($Lang['billinfo'] ?? null) ?? null) }}</h4>
+                    <h4 class="card-title mb-4">{{ $Lang['billinfo'] ?? '' }}</h4>
                     <div class="d-flex h100p">
                         <div class="d-flex flex-column align-items-center justify-content-center flex1">
                             <div class="w-100 h-100 d-flex justify-content-center" id="balanceCharts"></div>
                         </div>
                         <div class="d-flex flex-column justify-content-center flex1">
-                            <span class="d-inline-flex fz-12 text-black-50 mb-2">{{ (($Lang['records_of_consumption'] ?? null) ?? null) }}</span>
-                            <span class="d-inline-flex fz-14 text-black-80">{{ (($Lang['consumption_this_month'] ?? null) ?? null) }}：{{ (($ClientArea['index']['intotal'] ?? null) ?? null) }}</span>
-                            <span class="d-inline-flex fz-12 text-black-50 mt-4 mb-2">{{ (($Lang['order_records'] ?? null) ?? null) }}</span>
-                            <span class="d-inline-flex fz-14 text-black-80">{{ (($Lang['unpaid'] ?? null) ?? null) }}：{{ (($ClientArea['index']['invoice_unpaid'] ?? null) ?? null) }}</span>
+                            <span class="d-inline-flex fz-12 text-black-50 mb-2">{{ $Lang['records_of_consumption'] ?? '' }}</span>
+                            <span class="d-inline-flex fz-14 text-black-80">{{ $Lang['consumption_this_month'] ?? '' }}：{{ $ClientArea['index']['intotal'] ?? '' }}</span>
+                            <span class="d-inline-flex fz-12 text-black-50 mt-4 mb-2">{{ $Lang['order_records'] ?? '' }}</span>
+                            <span class="d-inline-flex fz-14 text-black-80">{{ $Lang['unpaid'] ?? '' }}：{{ $ClientArea['index']['invoice_unpaid'] ?? '' }}</span>
 @if(($ClientArea['index']['allow_recharge'] ?? null) == '1')
-                            <a href="/addfunds" class="btn btn-primary mt-5 w-50">{{ (($Lang['recharge'] ?? null) ?? null) }}</a>
+                            <a href="/addfunds" class="btn btn-primary mt-5 w-50">{{ $Lang['recharge'] ?? '' }}</a>
 @endif()
                         </div>
                     </div>
@@ -498,25 +494,25 @@ $.confirm({
             <section class="col-md-12 col-xl-12">
                 <div class="card card-body">
                     <h4 class="mb-4 card-title d-flex justify-content-between">
-                        <span>{{ (($Lang['announcement'] ?? null) ?? null) }}</span>
-                        <a href="news" class="fs-12 font-weight-normal app-overview-b">{{ (($Lang['view_more'] ?? null) ?? null) }}</a>
+                        <span>{{ $Lang['announcement'] ?? '' }}</span>
+                        <a href="news" class="fs-12 font-weight-normal app-overview-b">{{ $Lang['view_more'] ?? '' }}</a>
                     </h4>
 @if(($ClientArea['index']['news'] ?? null))
                     <ul class="verti-timeline list-unstyled">
-@foreach((($ClientArea['index']['news'] ?? null) ?? []) as $list)
-                        <li class="event-list active" href="newsview?id={{ (($list['id'] ?? null) ?? null) }}">
+@foreach(($ClientArea['index']['news'] ?? []) as $list)
+                        <li class="event-list active" href="newsview?id={{ $list['id'] ?? '' }}">
                             <div class="event-timeline-dot">
                                 <i class="bx bx-right-arrow-circle font-size-18"></i>
                             </div>
                             <div class="d-flex">
                                 <div class="flex-shrink-0 me-3">
-                                    <h5 href="newsview?id={{ (($list['id'] ?? null) ?? null) }}" class="font-size-14">{{ date("Y-m-d H:i", is_numeric((($list['push_time'] ?? null) ?? null)) ? (int)(($list['push_time'] ?? null) ?? null) : (int)strtotime((string)(($list['push_time'] ?? null) ?? null))) }} <i class="bx bx-right-arrow-alt font-size-16 text-primary align-middle ms-2"></i>
+                                    <h5 href="newsview?id={{ $list['id'] ?? '' }}" class="font-size-14">{{ date("Y-m-d H:i", is_numeric(($list['push_time'] ?? null)) ? (int)($list['push_time'] ?? null) : (int)strtotime((string)($list['push_time'] ?? null))) }} <i class="bx bx-right-arrow-alt font-size-16 text-primary align-middle ms-2"></i>
                                     </h5>
                                 </div>
                                 <div class="flex-grow-1">
                                     <div>
-                                        <a href="newsview?id={{ (($list['id'] ?? null) ?? null) }}">
-                                            {{ (($list['title'] ?? null) ?? null) }}                                        </a>
+                                        <a href="newsview?id={{ $list['id'] ?? '' }}">
+                                            {{ $list['title'] ?? '' }}                                        </a>
                                     </div>
                                 </div>
                             </div>
@@ -528,7 +524,7 @@ $.confirm({
                                 <div class="no-data">
                                 <div class="empty">
                                 <img src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODAiIGhlaWdodD0iODAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGcgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj48Y2lyY2xlIGN4PSI0MCIgY3k9IjQwIiByPSI0MCIgZmlsbD0iI0VCRUZGNSIvPjxwYXRoIGZpbGw9IiNGRkYiIGQ9Ik0yMCA1NlYyNGg0MHYzMnoiLz48cGF0aCBmaWxsPSIjQzFDQ0REIiBkPSJNMjYgMzdoMjh2MkgyNnptMCA3aDIwdjJIMjZ6bS02LTIwaDQwdjdIMjB6Ii8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDggNDQpIj48Y2lyY2xlIGZpbGw9IiNGRkYiIGN4PSIxMCIgY3k9IjEwIiByPSI3Ii8+PHBhdGggZD0iTTEwIDJhOCA4IDAgMTEwIDE2IDggOCAwIDAxMC0xNnptMSAxMEg5djJoMnYtMnptMC02SDl2NWgyVjZ6IiBmaWxsPSIjMDA2RUZGIi8+PC9nPjwvZz48L3N2Zz4=">
-                                <b><p style="text-align:center;"><br>{{ (($Lang['nothing'] ?? null) ?? null) }}</p></b>
+                                <b><p style="text-align:center;"><br>{{ $Lang['nothing'] ?? '' }}</p></b>
                                 </div>
                                 </div>
                             </td>

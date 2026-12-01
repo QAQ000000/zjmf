@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 @include('clientarea.includes.modal')
@@ -48,32 +49,32 @@ height:40px;
                 <div class="security-avatar">
                     <div class="security-logo p-4 rounded-circle bg-info">
                         @if(preg_match("/^[0-9]*[A-Za-z]+$/is", substr(($Userinfo['user']['username'] ?? null),0,1)))
-                        {{ strtoupper((string)substr((string)(($Userinfo['user']['username'] ?? null) ?? null), 0,1)) }}                        @elseif(preg_match("/^[\x7f-\xff]*$/", substr(($Userinfo['user']['username'] ?? null),0,3)))
-                        {{ substr((string)(($Userinfo['user']['username'] ?? null) ?? null), 0,3) }}                        @else()
-                        {{ strtoupper((string)substr((string)(($Userinfo['user']['username'] ?? null) ?? null), 0,1)) }}                        @endif()
+                        {{ strtoupper((string)substr((string)($Userinfo['user']['username'] ?? null), 0,1)) }}                        @elseif(preg_match("/^[\x7f-\xff]*$/", substr(($Userinfo['user']['username'] ?? null),0,3)))
+                        {{ substr((string)($Userinfo['user']['username'] ?? null), 0,3) }}                        @else
+                        {{ strtoupper((string)substr((string)($Userinfo['user']['username'] ?? null), 0,1)) }}                        @endif
                     </div>
                 </div>
             </div>
             <div class="col-sm-3 ml-3" style="margin-left: 0rem!important;">
                 <div class="security-info">
                     <div class="security-username">
-                        {{ (($Userinfo['user']['username'] ?? null) ?? null) }}                        @if(($Setting['certifi_open'] ?? null)==1)
+                        {{ $Userinfo['user']['username'] ?? '' }}                        @if(($Setting['certifi_open'] ?? null)==1)
                         @if(($Userinfo['user']['certifi']['status'] ?? null) == '1')
-                        <span class="badge badge-success">{{ (($Lang['real_name_authentication'] ?? null) ?? null) }}</span>
-                        @else()
-                        <span class="badge badge-dark">{{ (($Lang['no_real_name_authentication'] ?? null) ?? null) }}</span>
-                        @endif()
-                        @endif()
+                        <span class="badge badge-success">{{ $Lang['real_name_authentication'] ?? '' }}</span>
+                        @else
+                        <span class="badge badge-dark">{{ $Lang['no_real_name_authentication'] ?? '' }}</span>
+                        @endif
+                        @endif
                     </div>
                     <div class="security-strength">
                         <div class="security-label">
-                            {{ (($Lang['account_security_strength'] ?? null) ?? null) }}:
+                            {{ $Lang['account_security_strength'] ?? '' }}:
                             <span class="security-text">
-                                {{ (($percentage[0] ?? null) ?? null) }}                            </span>
+                                {{ $percentage[0] ?? '' }}                            </span>
                         </div>
                         <div class="security-text">
                             <div class="progress">
-                                <div class="progress-bar bg-danger" role="progressbar" style="width: {{ (($percentage[1] ?? null) ?? null) }}%"
+                                <div class="progress-bar bg-danger" role="progressbar" style="width: {{ $percentage[1] ?? '' }}%"
                                      aria-valuenow="25" aria-valuemin="0" aria-valuemax="100"></div>
                             </div>
                         </div>
@@ -84,21 +85,21 @@ height:40px;
                 <div class="security-meta">
                     <ul class="list-inline mb-2">
                         <li class="list-inline-item">
-                            <label class="mb-0">{{ (($Lang['mailbox'] ?? null) ?? null) }}：</label>
+                            <label class="mb-0">{{ $Lang['mailbox'] ?? '' }}：</label>
                             @if(($Userinfo['user']['email'] ?? null))
-                            {{ (($Userinfo['user']['email'] ?? null) ?? null) }}                            @else()
-                            {{ (($Lang['unbound'] ?? null) ?? null) }}                            @endif()
+                            {{ $Userinfo['user']['email'] ?? '' }}                            @else
+                            {{ $Lang['unbound'] ?? '' }}                            @endif
                         </li>
 
                         <li class="list-inline-item">
-                            <label class="mb-0">{{ (($Lang['opening_time'] ?? null) ?? null) }}：</label>
-                            {{ date("Y-m-d H:i:s", is_numeric((($Userinfo['user']['create_time'] ?? null) ?? null)) ? (int)(($Userinfo['user']['create_time'] ?? null) ?? null) : (int)strtotime((string)(($Userinfo['user']['create_time'] ?? null) ?? null))) }}                        </li>
+                            <label class="mb-0">{{ $Lang['opening_time'] ?? '' }}：</label>
+                            {{ date("Y-m-d H:i:s", is_numeric(($Userinfo['user']['create_time'] ?? null)) ? (int)($Userinfo['user']['create_time'] ?? null) : (int)strtotime((string)($Userinfo['user']['create_time'] ?? null))) }}                        </li>
                         <ul class="list-inline mb-0">
                             <li class="list-inline-item">
-                                <label class="mb-0">{{ (($Lang['mobile_phone'] ?? null) ?? null) }}：</label>
+                                <label class="mb-0">{{ $Lang['mobile_phone'] ?? '' }}：</label>
                                 @if(($Userinfo['user']['phonenumber'] ?? null))
-                                {{ (($Userinfo['user']['phonenumber'] ?? null) ?? null) }}                                @else()
-                                {{ (($Lang['unbound'] ?? null) ?? null) }}                                @endif()
+                                {{ $Userinfo['user']['phonenumber'] ?? '' }}                                @else
+                                {{ $Lang['unbound'] ?? '' }}                                @endif
                             </li>
                         </ul>
                     </ul>
@@ -121,22 +122,22 @@ height:40px;
                         <div class="security-item-info">
                             <div class="security-item-text">
                                 <h4 class="security-item-title">
-                                    {{ (($Lang['login_password'] ?? null) ?? null) }}                                    @if(($Userinfo['user']['is_password'] ?? null))
+                                    {{ $Lang['login_password'] ?? '' }}                                    @if(($Userinfo['user']['is_password'] ?? null))
                                     <small style="white-space: nowrap;">
                                         <i class="fas fa-check-circle"></i>
-                                        {{ (($Lang['set'] ?? null) ?? null) }}                                    </small>
-                                    @endif()
+                                        {{ $Lang['set'] ?? '' }}                                    </small>
+                                    @endif
                                 </h4>
                                 <div class="security-item-desc">
-                                    {{ (($Lang['regularly_details'] ?? null) ?? null) }}                                </div>
+                                    {{ $Lang['regularly_details'] ?? '' }}                                </div>
                             </div>
                             @if(($Userinfo['user']['is_password'] ?? null))
                             <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                               data-target="#modifyPasswordModal" onclick="showPassword()">{{ (($Lang['modify'] ?? null) ?? null) }}</a>
-                            @else()
+                               data-target="#modifyPasswordModal" onclick="showPassword()">{{ $Lang['modify'] ?? '' }}</a>
+                            @else
                             <a data-target="#modifyPasswordModal" onclick="showPassword()" data-toggle="modal"
-                               class="btn btn-outline-primary w-md waves-effect waves-light">{{ (($Lang['set_password'] ?? null) ?? null) }}</a>
-                            @endif()
+                               class="btn btn-outline-primary w-md waves-effect waves-light">{{ $Lang['set_password'] ?? '' }}</a>
+                            @endif
                         </div>
                     </div>
                     <!-- Security-item END -->
@@ -148,32 +149,32 @@ height:40px;
                         <div class="security-item-info">
                             <div class="security-item-text">
                                 <h4 class="security-item-title">
-                                    {{ (($Lang['mobile_phone_binding'] ?? null) ?? null) }}                                    @if(($Userinfo['user']['phonenumber'] ?? null))
+                                    {{ $Lang['mobile_phone_binding'] ?? '' }}                                    @if(($Userinfo['user']['phonenumber'] ?? null))
                                     <small style="white-space: nowrap;">
                                         <span
-                                              class="phonehide">{{ substr((string)(($Userinfo['user']['phonenumber'] ?? null) ?? null), 0,3) }}****{{ substr((string)(($Userinfo['user']['phonenumber'] ?? null) ?? null), 7,11) }}</span>
+                                              class="phonehide">{{ substr((string)($Userinfo['user']['phonenumber'] ?? null), 0,3) }}****{{ substr((string)($Userinfo['user']['phonenumber'] ?? null), 7,11) }}</span>
                                         <i class="fas fa-check-circle"></i>
-                                        {{ (($Lang['set'] ?? null) ?? null) }}                                    </small>
-                                    @endif()
+                                        {{ $Lang['set'] ?? '' }}                                    </small>
+                                    @endif
                                 </h4>
                                 <div class="security-item-desc">
-                                    {{ (($Lang['regularly_details'] ?? null) ?? null) }}                                </div>
+                                    {{ $Lang['regularly_details'] ?? '' }}                                </div>
                             </div>
                             @if(($Userinfo['user']['phonenumber'] ?? null)&&$BindPhoneChange==0)
                             <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                               data-target="#bindPhoneChangeModal1" id="bindPhoneChangeBtn1">{{ (($Lang['modify'] ?? null) ?? null) }}</a>
+                               data-target="#bindPhoneChangeModal1" id="bindPhoneChangeBtn1">{{ $Lang['modify'] ?? '' }}</a>
                             @elseif(($Userinfo['user']['phonenumber'] ?? null)&&$BindPhoneChange==1)
 
                             <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                               data-target="#bindPhoneChangeModal2" id="bindPhoneChangeBtn2">{{ (($Lang['modify'] ?? null) ?? null) }}</a>
-                            @else()
+                               data-target="#bindPhoneChangeModal2" id="bindPhoneChangeBtn2">{{ $Lang['modify'] ?? '' }}</a>
+                            @else
 
                             <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                               data-target="#bindPhoneModal">{{ (($Lang['bind_now'] ?? null) ?? null) }}</a>
-                            @endif()
+                               data-target="#bindPhoneModal">{{ $Lang['bind_now'] ?? '' }}</a>
+                            @endif
                         </div>
                     </div>
-                    @endif()
+                    @endif
                     <!-- Security-item END -->
 
                     @if(($Userinfo['shd_allow_email_send'] ?? null))
@@ -184,32 +185,32 @@ height:40px;
                         <div class="security-item-info">
                             <div class="security-item-text">
                                 <h4 class="security-item-title">
-                                    {{ (($Lang['mailbox_binding'] ?? null) ?? null) }}                                    @if(($Userinfo['user']['email'] ?? null))
+                                    {{ $Lang['mailbox_binding'] ?? '' }}                                    @if(($Userinfo['user']['email'] ?? null))
                                     <small style="white-space: nowrap;">
-                                        <span class="phonehide">{{ (($Userinfo['user']['email'] ?? null) ?? null) }}</span>
+                                        <span class="phonehide">{{ $Userinfo['user']['email'] ?? '' }}</span>
                                         <i class="fas fa-check-circle"></i>
-                                        {{ (($Lang['set'] ?? null) ?? null) }}                                    </small>
-                                    @endif()
+                                        {{ $Lang['set'] ?? '' }}                                    </small>
+                                    @endif
                                 </h4>
                                 <div class="security-item-desc">
-                                    {{ (($Lang['reset_password_notice'] ?? null) ?? null) }}                                </div>
+                                    {{ $Lang['reset_password_notice'] ?? '' }}                                </div>
                             </div>
                             @if(($Userinfo['user']['email'] ?? null)&&$BindEmailChange==0)
 
                             <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                               data-target="#changeEmailHandleModal1">{{ (($Lang['modify'] ?? null) ?? null) }}</a>
+                               data-target="#changeEmailHandleModal1">{{ $Lang['modify'] ?? '' }}</a>
                             @elseif(($Userinfo['user']['email'] ?? null)&&$BindEmailChange==1)
 
                             <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                               data-target="#changeEmailHandleModal2">{{ (($Lang['modify'] ?? null) ?? null) }}</a>
-                            @else()
+                               data-target="#changeEmailHandleModal2">{{ $Lang['modify'] ?? '' }}</a>
+                            @else
 
                             <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                               data-target="#bindEmailHandleModal">{{ (($Lang['mailbox_binding'] ?? null) ?? null) }}</a>
-                            @endif()
+                               data-target="#bindEmailHandleModal">{{ $Lang['mailbox_binding'] ?? '' }}</a>
+                            @endif
                         </div>
                     </div>
-                    @endif()
+                    @endif
                     <!-- Security-item END -->
 
                     @if(($Setting['certifi_open'] ?? null)==1)
@@ -220,30 +221,30 @@ height:40px;
                         <div class="security-item-info">
                             <div class="security-item-text">
                                 <h4 class="security-item-title">
-                                    {{ (($Lang['real_name_authentications'] ?? null) ?? null) }}                                    @if(($Userinfo['user']['certifi']['status'] ?? null)==1)
+                                    {{ $Lang['real_name_authentications'] ?? '' }}                                    @if(($Userinfo['user']['certifi']['status'] ?? null)==1)
                                     <small style="white-space: nowrap;">
                                         <i class="fas fa-check-circle"></i>
-                                        {{ (($Lang['set'] ?? null) ?? null) }}                                    </small>
-                                    @endif()
+                                        {{ $Lang['set'] ?? '' }}                                    </small>
+                                    @endif
                                 </h4>
                                 <div class="security-item-desc">
-                                    {{ (($Lang['personal_security'] ?? null) ?? null) }}                                </div>
+                                    {{ $Lang['personal_security'] ?? '' }}                                </div>
                             </div>
                             @if(($Userinfo['user']['certifi']['status'] ?? null) == 1)
                             @if(($Userinfo['user']['certifi']['type'] ?? null) == 'certifi_person')
                             <a href="verified?action=enterprises&step=info"
                                class="btn btn-outline-primary w-md waves-effect waves-light">去企业认证</a>
-                            @else()
-                            <a href="verified" class="btn btn-outline-primary w-md waves-effect waves-light">{{ (($Lang['certified'] ?? null) ?? null) }}</a>
-                            @endif()
-                            @else()
-                            <a href="verified" class="btn btn-primary w-md waves-effect waves-light">{{ (($Lang['not_certified'] ?? null) ?? null) }}</a>
+                            @else
+                            <a href="verified" class="btn btn-outline-primary w-md waves-effect waves-light">{{ $Lang['certified'] ?? '' }}</a>
+                            @endif
+                            @else
+                            <a href="verified" class="btn btn-primary w-md waves-effect waves-light">{{ $Lang['not_certified'] ?? '' }}</a>
 
-                            @endif()
+                            @endif
                         </div>
                     </div>
                     <!-- Security-item END -->
-                    @endif()
+                    @endif
 
                     @if(($Userinfo['allow_second_verify'] ?? null))
                     <div class="security-item">
@@ -253,28 +254,28 @@ height:40px;
                         <div class="security-item-info">
                             <div class="security-item-text">
                                 <h4 class="security-item-title">
-                                    {{ (($Lang['secondary_verification'] ?? null) ?? null) }}                                    @if(($Userinfo['user']['second_verify'] ?? null))
+                                    {{ $Lang['secondary_verification'] ?? '' }}                                    @if(($Userinfo['user']['second_verify'] ?? null))
                                     <small style="white-space: nowrap;">
                                         <i class="fas fa-check-circle"></i>
-                                        {{ (($Lang['set'] ?? null) ?? null) }}                                    </small>
-                                    @endif()
+                                        {{ $Lang['set'] ?? '' }}                                    </small>
+                                    @endif
                                 </h4>
                                 <div class="security-item-desc">
-                                    {{ (($Lang['secondary_verification_details'] ?? null) ?? null) }}                                </div>
+                                    {{ $Lang['secondary_verification_details'] ?? '' }}                                </div>
                             </div>
                             @if(($Userinfo['user']['second_verify'] ?? null))
 
                             <a class="btn btn-primary w-md waves-effect waves-light"
-                               onclick="closeSecondHandleClick()">{{ (($Lang['close'] ?? null) ?? null) }}</a>
-                            @else()
+                               onclick="closeSecondHandleClick()">{{ $Lang['close'] ?? '' }}</a>
+                            @else
 
                             <a class="btn btn-primary w-md waves-effect waves-light" data-toggle="modal"
-                               data-target="#toggleSecondVerifyModalOpen">{{ (($Lang['opens_two'] ?? null) ?? null) }}</a>
-                            @endif()
+                               data-target="#toggleSecondVerifyModalOpen">{{ $Lang['opens_two'] ?? '' }}</a>
+                            @endif
                         </div>
                     </div>
                     <!-- Security-item END -->
-                    @endif()
+                    @endif
 
                     @if(($Userinfo['allow_resource_api'] ?? null))
                     <!-- <div class="security-item">
@@ -287,14 +288,14 @@ height:40px;
 API
 </h4>
 <div class="security-item-desc">
-{{ (($Lang['administration_details'] ?? null) ?? null) }}</div>
+{{ $Lang['administration_details'] ?? '' }}</div>
 </div>
 
-<a class="btn btn-primary w-md waves-effect waves-light" onclick="showApiPwdHandleClick()">{{ (($Lang['view_secret_key'] ?? null) ?? null) }}</a>
+<a class="btn btn-primary w-md waves-effect waves-light" onclick="showApiPwdHandleClick()">{{ $Lang['view_secret_key'] ?? '' }}</a>
 </div>
 </div> -->
                     <!-- Security-item END -->
-                    @endif()
+                    @endif
 
                     @if($Bot==1)
                     <div class="security-item">
@@ -304,17 +305,17 @@ API
                         <div class="security-item-info">
                             <div class="security-item-text">
                                 <h4 class="security-item-title">
-                                    {{ (($Lang['interflow_license'] ?? null) ?? null) }}                                </h4>
+                                    {{ $Lang['interflow_license'] ?? '' }}                                </h4>
                                 <div class="security-item-desc">
-                                    {{ (($Lang['interflow_license_details'] ?? null) ?? null) }}                                </div>
+                                    {{ $Lang['interflow_license_details'] ?? '' }}                                </div>
                             </div>
 
                             <a class="btn btn-primary w-md waves-effect waves-light"
-                               onclick="showInterflowlicenseHandleClick()">{{ (($Lang['license'] ?? null) ?? null) }}</a>
+                               onclick="showInterflowlicenseHandleClick()">{{ $Lang['license'] ?? '' }}</a>
                         </div>
                     </div>
                     <!-- Security-item END -->
-                    @endif()
+                    @endif
                 </div>
             </div>
         </div>
@@ -329,29 +330,29 @@ API
                     <div class="security-item-info">
                         <div class="security-item-text">
                             <h4 class="security-item-title">
-                                {{ (($Lang['sms_reminder'] ?? null) ?? null) }}                            </h4>
+                                {{ $Lang['sms_reminder'] ?? '' }}                            </h4>
                             <div class="security-item-desc">
-                                {{ (($Lang['sms_settings'] ?? null) ?? null) }}                            </div>
+                                {{ $Lang['sms_settings'] ?? '' }}                            </div>
                         </div>
                         @if(!($Userinfo['user']['phonenumber'] ?? null))
                         <button data-v-2d646d70="" disabled="disabled" type="button"
-                                class="btn btn-outline-primary w-md waves-effect waves-light">{{ (($Lang['need_bind_mobile_phone'] ?? null) ?? null) }}</button>
+                                class="btn btn-outline-primary w-md waves-effect waves-light">{{ $Lang['need_bind_mobile_phone'] ?? '' }}</button>
                         @elseif(($Userinfo['user']['is_login_sms_reminder'] ?? null)==1)
 
                         <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                           data-target="#loginSmsReminderModal">{{ (($Lang['cancel'] ?? null) ?? null) }}</a>
-                        @else()
+                           data-target="#loginSmsReminderModal">{{ $Lang['cancel'] ?? '' }}</a>
+                        @else
 
                         <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                           data-target="#loginSmsReminderModalOpen">{{ (($Lang['opens_two'] ?? null) ?? null) }}</a>
-                        @endif()
+                           data-target="#loginSmsReminderModalOpen">{{ $Lang['opens_two'] ?? '' }}</a>
+                        @endif
                     </div>
                 </div>
                 <!-- Security-item END -->
 
             </div>
         </div>
-        @endif()
+        @endif
 
         @if(($Userinfo['shd_allow_email_send'] ?? null))
         <div class="card mb-3">
@@ -360,66 +361,66 @@ API
                     <div class="security-item-info">
                         <div class="security-item-text">
                             <h4 class="security-item-title">
-                                {{ (($Lang['email_reminder'] ?? null) ?? null) }}                            </h4>
+                                {{ $Lang['email_reminder'] ?? '' }}                            </h4>
                             <div class="security-item-desc">
-                                {{ (($Lang['mailbox_settings'] ?? null) ?? null) }}                            </div>
+                                {{ $Lang['mailbox_settings'] ?? '' }}                            </div>
                         </div>
                         @if(!($Userinfo['user']['email'] ?? null))
                         <button data-v-2d646d70="" disabled="disabled" type="button"
-                                class="btn btn-outline-primary w-md waves-effect waves-light">{{ (($Lang['need_bind_mailbox'] ?? null) ?? null) }}</button>
+                                class="btn btn-outline-primary w-md waves-effect waves-light">{{ $Lang['need_bind_mailbox'] ?? '' }}</button>
                         @elseif(($Userinfo['user']['email_remind'] ?? null)==1)
 
                         <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                           data-target="#loginEmailReminderModal">{{ (($Lang['cancel'] ?? null) ?? null) }}</a>
-                        @else()
+                           data-target="#loginEmailReminderModal">{{ $Lang['cancel'] ?? '' }}</a>
+                        @else
 
                         <a class="btn btn-outline-primary w-md waves-effect waves-light" data-toggle="modal"
-                           data-target="#loginEmailReminderModalOpen">{{ (($Lang['set_up_now'] ?? null) ?? null) }}</a>
-                        @endif()
+                           data-target="#loginEmailReminderModalOpen">{{ $Lang['set_up_now'] ?? '' }}</a>
+                        @endif
                     </div>
                 </div>
                 <!-- Security-item END -->
 
             </div>
         </div>
-        @endif()
+        @endif
 
         @if(($Security['oauthBind'] ?? null))
         <div class="card">
             <div class="card-body">
-                <h4 class="card-title mb-4">{{ (($Lang['third_party_login'] ?? null) ?? null) }}</h4>
-                @foreach((($Security['oauthBind'] ?? null) ?? []) as $oauth)
+                <h4 class="card-title mb-4">{{ $Lang['third_party_login'] ?? '' }}</h4>
+                @foreach(($Security['oauthBind'] ?? []) as $oauth)
                 <div class="security-item">
                     <div class="security-item-icon">
-                        {{ (($oauth['img'] ?? null) ?? null) }}                    </div>
+                        {{ $oauth['img'] ?? '' }}                    </div>
                     <div class="security-item-info">
                         <div class="security-item-text">
                             <h4 class="security-item-title">
-                                {{ (($oauth['name'] ?? null) ?? null) }}
+                                {{ $oauth['name'] ?? '' }}
                             </h4>
                             <div class="security-item-desc">
                                 @if(($oauth['oauth'] ?? null)=="bind")
-                                {{ (($Lang['nickname'] ?? null) ?? null) }}：{{ (($oauth['username'] ?? null) ?? null) }}                                @elseif(($oauth['oauth'] ?? null) == 'unbind')
-                                {{ (($Lang['unbound'] ?? null) ?? null) }}                                @endif()
+                                {{ $Lang['nickname'] ?? '' }}：{{ $oauth['username'] ?? '' }}                                @elseif(($oauth['oauth'] ?? null) == 'unbind')
+                                {{ $Lang['unbound'] ?? '' }}                                @endif
                             </div>
                         </div>
                         @if(($oauth['oauth'] ?? null) == 'unbind')
-                        <a href="{{ \App\Services\Theme\ThemeOutput::url((($oauth['url'] ?? null) ?? null), false) }}" class="btn btn-primary w-md waves-effect waves-light">{{ (($Lang['binding'] ?? null) ?? null) }}</a>
+                        <a href="{{ Theme::url(($oauth['url'] ?? null), false) }}" class="btn btn-primary w-md waves-effect waves-light">{{ $Lang['binding'] ?? '' }}</a>
                         @elseif(($oauth['oauth'] ?? null) == 'bind')
-                        <a href="javascript: getModal('oauthBind/untie/{!! \App\Services\Theme\ThemeOutput::jsFragment((($oauth['dirName'] ?? null) ?? null)) !!}', '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['prompt'] ?? null) ?? null)) !!}', '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['make_sure_unbind'] ?? null) ?? null)) !!}{!! \App\Services\Theme\ThemeOutput::jsFragment((($oauth['name'] ?? null) ?? null)) !!}?', {status: 1});"
-                           class="btn btn-outline-primary w-md waves-effect waves-light">{{ (($Lang['solution'] ?? null) ?? null) }}</a>
-                        @endif()
+                        <a href="javascript: getModal('oauthBind/untie/{!! Theme::jsFragment(($oauth['dirName'] ?? null)) !!}', '{!! Theme::jsFragment(($Lang['prompt'] ?? null)) !!}', '{!! Theme::jsFragment(($Lang['make_sure_unbind'] ?? null)) !!}{!! Theme::jsFragment(($oauth['name'] ?? null)) !!}?', {status: 1});"
+                           class="btn btn-outline-primary w-md waves-effect waves-light">{{ $Lang['solution'] ?? '' }}</a>
+                        @endif
                     </div>
                 </div>
                 <!-- Security-item END -->
 
-                @endforeach()
+                @endforeach
 
             </div>
         </div>
-        @else()
+        @else
         <div class="security-item-image"></div>
-        @endif()
+        @endif
     </div>
 </div>
 
@@ -430,7 +431,7 @@ API
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="exampleModalCenterTitle">@if(($Userinfo['user']['is_password'] ?? null)){{ (($Lang['change_password'] ?? null) ?? null) }}@else(){{ (($Lang['set_password'] ?? null) ?? null) }}@endif()</h5>
+                <h5 class="modal-title" id="exampleModalCenterTitle">{{ (($Userinfo['user']['is_password'] ?? null)) ? (($Lang['change_password'] ?? null)) : (($Lang['set_password'] ?? null)) }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -439,11 +440,11 @@ API
                 <form id="modifyPwdForm" class="needs-validation" novalidate>
                     @if(($Userinfo['user']['is_password'] ?? null))
                     <div class="form-group row">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['original_password'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['original_password'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <div class="input-group auth-pass-inputgroup">
                                 <input type="password" name="old_password" class="form-control old_password" id="oldPwd"
-                                       onblur="oldPwdBlur()" placeholder="{{ (($Lang['security_please_enter_password'] ?? null) ?? null) }}" required />
+                                       onblur="oldPwdBlur()" placeholder="{{ $Lang['security_please_enter_password'] ?? '' }}" required />
                                 <div class="input-group-append">
                                     <button type="button" class="btn btn-secondary  old_password_btn">
                                         <i class="fas fa-eye"></i>
@@ -453,15 +454,15 @@ API
                             <input type="hidden" name="flag" vaule="1" />
                         </div>
                     </div>
-                    @else()
+                    @else
                     <input type="hidden" name="flag" vaule="2" />
-                    @endif()
+                    @endif
                     <div class="form-group row">
-                        <label class="col-sm-3 col-form-label">@if(($Userinfo['user']['is_password'] ?? null)){{ (($Lang['new_password'] ?? null) ?? null) }}@else(){{ (($Lang['password'] ?? null) ?? null) }}@endif()</label>
+                        <label class="col-sm-3 col-form-label">{{ (($Userinfo['user']['is_password'] ?? null)) ? (($Lang['new_password'] ?? null)) : (($Lang['password'] ?? null)) }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
                                 <input type="password" name="password" class="form-control password" id="pwd" onblur="pwdBlur()"
-                                       placeholder="@if(($Userinfo['user']['is_password'] ?? null)){{ (($Lang['security_please_new_password'] ?? null) ?? null) }}@else(){{ (($Lang['security_please_password'] ?? null) ?? null) }}@endif()"
+                                       placeholder="{{ (($Userinfo['user']['is_password'] ?? null)) ? (($Lang['security_please_new_password'] ?? null)) : (($Lang['security_please_password'] ?? null)) }}"
                                        required />
                                 <div class="input-group-append">
                                     <button type="button" class="btn btn-secondary  password_btn">
@@ -472,12 +473,12 @@ API
                         </div>
                     </div>
                     <div class="form-group row">
-                        <label class="col-sm-3 col-form-label">@if(($Userinfo['user']['is_password'] ?? null)){{ (($Lang['repeat_new_password'] ?? null) ?? null) }}@else(){{ (($Lang['repeat_then_password'] ?? null) ?? null) }}@endif()</label>
+                        <label class="col-sm-3 col-form-label">{{ (($Userinfo['user']['is_password'] ?? null)) ? (($Lang['repeat_new_password'] ?? null)) : (($Lang['repeat_then_password'] ?? null)) }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
                                 <input type="password" name="re_password" class="form-control re_password" id="rePwd"
                                        onblur="rePwdBlur()"
-                                       placeholder="@if(($Userinfo['user']['is_password'] ?? null)){{ (($Lang['repeat_new_password'] ?? null) ?? null) }}@else(){{ (($Lang['repeat_password'] ?? null) ?? null) }}@endif()"
+                                       placeholder="{{ (($Userinfo['user']['is_password'] ?? null)) ? (($Lang['repeat_new_password'] ?? null)) : (($Lang['repeat_password'] ?? null)) }}"
                                        required />
                                 <div class="input-group-append">
                                     <button type="button" class="btn btn-secondary  re_password_btn">
@@ -491,22 +492,22 @@ API
                     @include('clientarea.includes.verify', ['type' => 'allow_resetpwd_captcha'])
                     @elseif(($Verify['allow_setpwd_captcha'] ?? null)==1&&!($Userinfo['user']['is_password'] ?? null))
                     @include('clientarea.includes.verify', ['type' => 'allow_setpwd_captcha'])
-                    @endif()
+                    @endif
                 </form>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="modifyPwdSubmit"
-                        onclick="modifyPwdCheckForm()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="modifyPwdCheckForm()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
 </div>
 <script>
     var _url = '';
-var phoneType = '{!! \App\Services\Theme\ThemeOutput::jsFragment(($BindPhoneChange ?? null)) !!}'
-var is_password = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Userinfo['user']['is_password'] ?? null) ?? null)) !!}';
-var emailType = '{!! \App\Services\Theme\ThemeOutput::jsFragment(($BindEmailChange ?? null)) !!}'
+var phoneType = '{!! Theme::jsFragment(($BindPhoneChange ?? null)) !!}'
+var is_password = '{!! Theme::jsFragment(($Userinfo['user']['is_password'] ?? null)) !!}';
+var emailType = '{!! Theme::jsFragment(($BindEmailChange ?? null)) !!}'
 var WebUrl = '/';
 //修改密码input事件
 function oldPwdBlur() {
@@ -601,32 +602,32 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="exampleModalCenterTitle">{{ (($Lang['mobile_phone_binding'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title" id="exampleModalCenterTitle">{{ $Lang['mobile_phone_binding'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
                 <form>
-                    <input type="hidden" value="{{ ($Token ?? null) }}" />
+                    <input type="hidden" value="{{ $Token ?? '' }}" />
                     <input type="hidden" name="phone_code" value="+86" />
                     <div class="form-group row">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['phone_number'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['phone_number'] ?? '' }}</label>
                         <div class="col-sm-8">
-                            <input type="text" name="phone" class="form-control" id="phoneNum" placeholder="{{ (($Lang['input_mobile'] ?? null) ?? null) }}" />
+                            <input type="text" name="phone" class="form-control" id="phoneNum" placeholder="{{ $Lang['input_mobile'] ?? '' }}" />
                         </div>
                     </div>
                     @if(($Verify['allow_phone_bind_captcha'] ?? null)==1)
                     @include('clientarea.includes.verify', ['type' => 'allow_phone_bind_captcha', 'id' => 'captchaPhone1'])
-                    @endif()
+                    @endif
                     <div class="form-group row">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['verification_code'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
                                 <input type="text" name="code" class="form-control " id="code"
-                                       placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}" />
+                                       placeholder="{{ $Lang['please_enter_code'] ?? '' }}" />
                                 <div class="input-group-append">
-                                    <button onclick="getCheckCode('bind_phone','phone','bind-phone-button','post', undefined, 'bindPhoneModal','captcha_allow_phone_bind_captchacaptchaPhone1')" class="btn btn-primary bind-phone-button" type="button">{{ (($Lang['get_code'] ?? null) ?? null) }}</button>
+                                    <button onclick="getCheckCode('bind_phone','phone','bind-phone-button','post', undefined, 'bindPhoneModal','captcha_allow_phone_bind_captchacaptchaPhone1')" class="btn btn-primary bind-phone-button" type="button">{{ $Lang['get_code'] ?? '' }}</button>
                                 </div>
                             </div>
                         </div>
@@ -636,8 +637,8 @@ code1.classList.add("is-valid");
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="bindPhoneSubmit"
-                        onclick="bindPhoneCheckForm()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="bindPhoneCheckForm()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -648,39 +649,39 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="exampleModalCenterTitle">{{ (($Lang['verify_original_phone'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title" id="exampleModalCenterTitle">{{ $Lang['verify_original_phone'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
                 <form>
-                    <input type="hidden" value="{{ ($Token ?? null) }}" />
-                    <input type="hidden" name="type" value="@if($BindPhoneChange==0)1{{ '' }}@else()2{{ '' }}@endif()" />
+                    <input type="hidden" value="{{ $Token ?? '' }}" />
+                    <input type="hidden" name="type" value="{{ ($BindPhoneChange==0) ? ('1') : ('2') }}" />
                     <input type="hidden" name="phone_code" value="+86" />
                     <div class="form-group row mb-4">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['phone_number'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['phone_number'] ?? '' }}</label>
                         <div class="col-sm-8">
                             @if(($Userinfo['user']['phonenumber'] ?? null))
                             <input type="text" name="tel" readonly id="oldTel"
-                                   value="{{ substr((string)(($Userinfo['user']['phonenumber'] ?? null) ?? null), 0,3) }}****{{ substr((string)(($Userinfo['user']['phonenumber'] ?? null) ?? null), 7,11) }}"
-                                   class="form-control" placeholder="{{ (($Lang['input_mobile'] ?? null) ?? null) }}" />
-                            @endif()
+                                   value="{{ substr((string)($Userinfo['user']['phonenumber'] ?? null), 0,3) }}****{{ substr((string)($Userinfo['user']['phonenumber'] ?? null), 7,11) }}"
+                                   class="form-control" placeholder="{{ $Lang['input_mobile'] ?? '' }}" />
+                            @endif
                         </div>
                     </div>
                     @if(($Verify['allow_phone_bind_captcha'] ?? null)==1)
                     @include('clientarea.includes.verify', ['type' => 'allow_phone_bind_captcha', 'id' => 'captchaPhone2'])
-                    @endif()
+                    @endif
                     <div class="form-group row mb-0">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['verification_code'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
                                 <input type="text" name="code" id="bindPhoneChangeCode1" class="form-control "
-                                       onblur="bindPhoneChangeCode1Blur()" placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}" />
+                                       onblur="bindPhoneChangeCode1Blur()" placeholder="{{ $Lang['please_enter_code'] ?? '' }}" />
                                 <div class="input-group-append">
                                     <button
                                             onclick="getCheckCode('bind_phone_code','tel','bind-phone-button1','get',1, 'bindPhoneChangeModal1','captcha_allow_phone_bind_captchacaptchaPhone2')"
-                                            class="btn btn-primary bind-phone-button1" type="button">{{ (($Lang['get_code'] ?? null) ?? null) }}</button>
+                                            class="btn btn-primary bind-phone-button1" type="button">{{ $Lang['get_code'] ?? '' }}</button>
                                 </div>
                             </div>
                         </div>
@@ -689,8 +690,8 @@ code1.classList.add("is-valid");
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="bindPhoneChangeSubmit1"
-                        onclick="phoneChangeBtn()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="phoneChangeBtn()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -700,35 +701,35 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="exampleModalCenterTitle">{{ (($Lang['bind_mobile_phone'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title" id="exampleModalCenterTitle">{{ $Lang['bind_mobile_phone'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
                 <form>
-                    <input type="hidden" value="{{ ($Token ?? null) }}" />
-                    <input type="hidden" name="type" value="@if($BindPhoneChange==0)1{{ '' }}@else()2{{ '' }}@endif()" />
+                    <input type="hidden" value="{{ $Token ?? '' }}" />
+                    <input type="hidden" name="type" value="{{ ($BindPhoneChange==0) ? ('1') : ('2') }}" />
                     <input type="hidden" name="phone_code" value="+86" />
                     <div class="form-group row mb-4">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['phone_number'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['phone_number'] ?? '' }}</label>
                         <div class="col-sm-8">
-                            <input type="text" name="tel" id="newTel" class="form-control" placeholder="{{ (($Lang['input_mobile'] ?? null) ?? null) }}" />
+                            <input type="text" name="tel" id="newTel" class="form-control" placeholder="{{ $Lang['input_mobile'] ?? '' }}" />
                         </div>
                     </div>
                     @if(($Verify['allow_phone_bind_captcha'] ?? null)==1)
                     @include('clientarea.includes.verify', ['type' => 'allow_phone_bind_captcha', 'id' => 'captchaPhone3'])
-                    @endif()
+                    @endif
                     <div class="form-group row mb-0">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['verification_code'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
                                 <input type="text" name="code" id="bindPhoneChangeCode2" class="form-control "
-                                       placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}" />
+                                       placeholder="{{ $Lang['please_enter_code'] ?? '' }}" />
                                 <div class="input-group-append">
                                     <button id="bindPhoneChangeCodeBtn2"
                                             onclick="getCheckCode('bind_phone_code','tel','bind-phone-button2','get',2, 'bindPhoneChangeModal2','captcha_allow_phone_bind_captchacaptchaPhone3')"
-                                            class="btn btn-primary bind-phone-button2" type="button">{{ (($Lang['get_code'] ?? null) ?? null) }}</button>
+                                            class="btn btn-primary bind-phone-button2" type="button">{{ $Lang['get_code'] ?? '' }}</button>
                                 </div>
                             </div>
                         </div>
@@ -737,8 +738,8 @@ code1.classList.add("is-valid");
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="bindPhoneChangeSubmit2"
-                        onclick="phoneChangeBtn2()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="phoneChangeBtn2()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -749,36 +750,36 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="exampleModalCenterTitle">{{ (($Lang['turn_off_sms_alert'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title" id="exampleModalCenterTitle">{{ $Lang['turn_off_sms_alert'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
                 <form>
-                    <input type="hidden" value="{{ ($Token ?? null) }}" />
+                    <input type="hidden" value="{{ $Token ?? '' }}" />
                     <input type="hidden" name="phone_code" value="+86" />
                     <div class="form-group row">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['phone_number'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['phone_number'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <input type="text" name="name" readonly
-                                   value="{{ substr((string)(($Userinfo['user']['phonenumber'] ?? null) ?? null), 0,3) }}****{{ substr((string)(($Userinfo['user']['phonenumber'] ?? null) ?? null), 7,11) }}"
-                                   class="form-control" placeholder="{{ (($Lang['input_mobile'] ?? null) ?? null) }}" />
+                                   value="{{ substr((string)($Userinfo['user']['phonenumber'] ?? null), 0,3) }}****{{ substr((string)($Userinfo['user']['phonenumber'] ?? null), 7,11) }}"
+                                   class="form-control" placeholder="{{ $Lang['input_mobile'] ?? '' }}" />
                         </div>
                     </div>
                     @if(($Verify['allow_cancel_sms_captcha'] ?? null)==1)
                     @include('clientarea.includes.verify', ['type' => 'allow_cancel_sms_captcha', 'id' => 'captchaSms1'])
-                    @endif()
+                    @endif
                     <div class="form-group row">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['verification_code'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
                                 <input type="text" name="code" class="form-control " id="loginSmsReminderCode"
-                                       placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}" onblur="validateCode()" />
+                                       placeholder="{{ $Lang['please_enter_code'] ?? '' }}" onblur="validateCode()" />
                                 <div class="input-group-append">
                                     <button
                                             onclick="getCheckCode('remind_send','phone','bind-phone-button','get', undefined, 'loginSmsReminderModal',id='captcha_allow_cancel_sms_captchacaptchaSms1')"
-                                            class="btn btn-primary bind-phone-button" type="button">{{ (($Lang['get_code'] ?? null) ?? null) }}</button>
+                                            class="btn btn-primary bind-phone-button" type="button">{{ $Lang['get_code'] ?? '' }}</button>
                                 </div>
 
                             </div>
@@ -789,8 +790,8 @@ code1.classList.add("is-valid");
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="loginSmsReminderSubmit"
-                        onclick="loginSmsReminderCheckForm()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="loginSmsReminderCheckForm()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -801,7 +802,7 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ (($Lang['prompt'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title">{{ $Lang['prompt'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -809,12 +810,12 @@ code1.classList.add("is-valid");
             <div class="modal-body">
                 <div class="d-flex align-items-center">
                     <i class="fas fa-exclamation-circle fs-20 text-warning mr-2"></i>
-                    {{ (($Lang['on_reminder'] ?? null) ?? null) }}                </div>
+                    {{ $Lang['on_reminder'] ?? '' }}                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="loginSmsReminderSubmitOpen"
-                        onclick="smsSubmitOpenBtn()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="smsSubmitOpenBtn()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -829,34 +830,34 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ (($Lang['mailbox_binding'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title">{{ $Lang['mailbox_binding'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
                 <form>
-                    <input type="hidden" value="{{ ($Token ?? null) }}" />
+                    <input type="hidden" value="{{ $Token ?? '' }}" />
                     <div class="form-group row mb-4">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['mailbox'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['mailbox'] ?? '' }}</label>
                         <div class="col-sm-8">
-                            <input type="text" name="email" class="form-control" placeholder="{{ (($Lang['please_input_email'] ?? null) ?? null) }}"
+                            <input type="text" name="email" class="form-control" placeholder="{{ $Lang['please_input_email'] ?? '' }}"
                                    id="bindEmailHandleEmail" />
                         </div>
                     </div>
                     @if(($Verify['allow_email_bind_captcha'] ?? null)==1)
                     @include('clientarea.includes.verify', ['type' => 'allow_email_bind_captcha', 'id' => 'captchaEmail1'])
-                    @endif()
+                    @endif
                     <div class="form-group row mb-0">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['verification_code'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
-                                <input type="text" name="code" class="form-control" placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}"
+                                <input type="text" name="code" class="form-control" placeholder="{{ $Lang['please_enter_code'] ?? '' }}"
                                        id="bindEmailHandleCode" />
                                 <div class="input-group-append">
                                     <button class="btn btn-primary bind-email-button"
                                             onclick="getCheckCode('bind_email','email','bind-email-button','post', undefined, 'bindEmailHandleModal','captcha_allow_email_bind_captchacaptchaEmail1')"
-                                            type="button" id="button-addon2">{{ (($Lang['get_code'] ?? null) ?? null) }}</button>
+                                            type="button" id="button-addon2">{{ $Lang['get_code'] ?? '' }}</button>
                                 </div>
                             </div>
                         </div>
@@ -866,8 +867,8 @@ code1.classList.add("is-valid");
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="bindEmailHandleSubmit"
-                        onclick="bindEmailHandleCheckForm()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="bindEmailHandleCheckForm()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -878,35 +879,35 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ (($Lang['verify_original_email'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title">{{ $Lang['verify_original_email'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
                 <form>
-                    <input type="hidden" value="{{ ($Token ?? null) }}" />
-                    <input type="hidden" name="type" value="@if($BindEmailChange==0)1{{ '' }}@else()2{{ '' }}@endif()" />
+                    <input type="hidden" value="{{ $Token ?? '' }}" />
+                    <input type="hidden" name="type" value="{{ ($BindEmailChange==0) ? ('1') : ('2') }}" />
                     <div class="form-group row mb-4">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['mailbox'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['mailbox'] ?? '' }}</label>
                         <div class="col-sm-8">
-                            <input type="text" name="email" id="changeEmailHandleEmail1" readonly value="{{ (($Userinfo['user']['email'] ?? null) ?? null) }}"
-                                   class="form-control" placeholder="{{ (($Lang['please_input_email'] ?? null) ?? null) }}" />
+                            <input type="text" name="email" id="changeEmailHandleEmail1" readonly value="{{ $Userinfo['user']['email'] ?? '' }}"
+                                   class="form-control" placeholder="{{ $Lang['please_input_email'] ?? '' }}" />
                         </div>
                     </div>
                     @if(($Verify['allow_email_bind_captcha'] ?? null)==1)
                     @include('clientarea.includes.verify', ['type' => 'allow_email_bind_captcha', 'id' => 'captchaEmail2'])
-                    @endif()
+                    @endif
                     <div class="form-group row mb-0">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['verification_code'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
                                 <input type="text" name="code" id="changeEmailHandleCode1" onblur="changeEmailHandleCodeBlur()"
-                                       class="form-control" placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}" />
+                                       class="form-control" placeholder="{{ $Lang['please_enter_code'] ?? '' }}" />
                                 <div class="input-group-append">
                                     <button class="btn btn-primary bind-email-button1"
                                             onclick="getCheckCode('change_email','email','bind-email-button1','post',1, 'changeEmailHandleModal1','captcha_allow_email_bind_captchacaptchaEmail2')"
-                                            type="button" id="button-addon2">{{ (($Lang['get_code'] ?? null) ?? null) }}</button>
+                                            type="button" id="button-addon2">{{ $Lang['get_code'] ?? '' }}</button>
                                 </div>
                             </div>
                         </div>
@@ -915,8 +916,8 @@ code1.classList.add("is-valid");
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="changeEmailHandleSubmit1"
-                        onclick="changeEmailBtn()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="changeEmailBtn()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -926,35 +927,35 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ (($Lang['bind_new_mailbox'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title">{{ $Lang['bind_new_mailbox'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
                 <form>
-                    <input type="hidden" value="{{ ($Token ?? null) }}" />
-                    <input type="hidden" name="type" value="@if($BindEmailChange==0)1{{ '' }}@else()2{{ '' }}@endif()" id="captcha3" />
+                    <input type="hidden" value="{{ $Token ?? '' }}" />
+                    <input type="hidden" name="type" value="{{ ($BindEmailChange==0) ? ('1') : ('2') }}" id="captcha3" />
                     <div class="form-group row mb-4">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['mailbox'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['mailbox'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <input type="text" name="email" id="changeEmailHandleEmail2" class="form-control"
-                                   placeholder="{{ (($Lang['please_input_email'] ?? null) ?? null) }}" />
+                                   placeholder="{{ $Lang['please_input_email'] ?? '' }}" />
                         </div>
                     </div>
                     @if(($Verify['allow_email_bind_captcha'] ?? null)==1)
                     @include('clientarea.includes.verify', ['type' => 'allow_email_bind_captcha', 'id' => 'captchaEmail3'])
-                    @endif()
+                    @endif
                     <div class="form-group row mb-0">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['verification_code'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
                                 <input type="text" name="code" id="changeEmailHandleCode2" class="form-control"
-                                       placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}" />
+                                       placeholder="{{ $Lang['please_enter_code'] ?? '' }}" />
                                 <div class="input-group-append">
                                     <button class="btn btn-primary bind-email-button2"
                                             onclick="getCheckCode('change_email','email','bind-email-button2','post',2, 'changeEmailHandleModal2','captcha_allow_email_bind_captchacaptchaEmail3')"
-                                            type="button" id="button-addon2">{{ (($Lang['get_code'] ?? null) ?? null) }}</button>
+                                            type="button" id="button-addon2">{{ $Lang['get_code'] ?? '' }}</button>
                                 </div>
                             </div>
                         </div>
@@ -963,8 +964,8 @@ code1.classList.add("is-valid");
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="changeEmailHandleSubmit2"
-                        onclick="changeEmailBtn2()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="changeEmailBtn2()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -975,34 +976,34 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ (($Lang['off_reminder'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title">{{ $Lang['off_reminder'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
                 <form>
-                    <input type="hidden" value="{{ ($Token ?? null) }}" />
+                    <input type="hidden" value="{{ $Token ?? '' }}" />
                     <div class="form-group row mb-4">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['mailbox'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['mailbox'] ?? '' }}</label>
                         <div class="col-sm-8">
-                            <input type="text" name="email" readonly value="{{ (($Userinfo['user']['email'] ?? null) ?? null) }}" class="form-control"
-                                   placeholder="{{ (($Lang['please_input_email'] ?? null) ?? null) }}" />
+                            <input type="text" name="email" readonly value="{{ $Userinfo['user']['email'] ?? '' }}" class="form-control"
+                                   placeholder="{{ $Lang['please_input_email'] ?? '' }}" />
                         </div>
                     </div>
                     @if(($Verify['allow_cancel_email_captcha'] ?? null)==1)
                     @include('clientarea.includes.verify', ['type' => 'allow_cancel_email_captcha'])
-                    @endif()
+                    @endif
                     <div class="form-group row mb-0">
-                        <label class="col-sm-3 col-form-label">{{ (($Lang['verification_code'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-3 col-form-label">{{ $Lang['verification_code'] ?? '' }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
                                 <input type="text" name="code" id="loginEmailReminderCode" class="form-control"
-                                       placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}" onblur="emailReminderCode()" />
+                                       placeholder="{{ $Lang['please_enter_code'] ?? '' }}" onblur="emailReminderCode()" />
                                 <div class="input-group-append">
                                     <button class="btn btn-primary bind-email-button"
                                             onclick="getCheckCode('remind_email_send','email','bind-email-button','get', undefined, 'loginEmailReminderModal','captcha_allow_cancel_email_captcha')"
-                                            type="button" id="button-addon2">{{ (($Lang['get_code'] ?? null) ?? null) }}</button>
+                                            type="button" id="button-addon2">{{ $Lang['get_code'] ?? '' }}</button>
                                 </div>
                             </div>
                         </div>
@@ -1012,8 +1013,8 @@ code1.classList.add("is-valid");
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="loginEmailReminderSubmit"
-                        onclick="loginEmailReminderCheckForm()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="loginEmailReminderCheckForm()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -1024,7 +1025,7 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ (($Lang['prompt'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title">{{ $Lang['prompt'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -1032,12 +1033,12 @@ code1.classList.add("is-valid");
             <div class="modal-body">
                 <div class="d-flex align-items-center">
                     <i class="fas fa-exclamation-circle fs-20 text-warning mr-2"></i>
-                    {{ (($Lang['open_mailbox_reminder'] ?? null) ?? null) }}                </div>
+                    {{ $Lang['open_mailbox_reminder'] ?? '' }}                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="loginEmailReminderSubmitOpen"
-                        onclick="loginEmailReminderSubmitOpen()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="loginEmailReminderSubmitOpen()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -1048,7 +1049,7 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ (($Lang['prompt'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title">{{ $Lang['prompt'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -1056,12 +1057,12 @@ code1.classList.add("is-valid");
             <div class="modal-body">
                 <div class="d-flex align-items-center">
                     <i class="fas fa-exclamation-circle fs-20 text-warning mr-2"></i>
-                    {{ (($Lang['determine_verification'] ?? null) ?? null) }}                </div>
+                    {{ $Lang['determine_verification'] ?? '' }}                </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
                 <button type="button" class="btn btn-primary mr-2" id="toggleSecondVerifySubmitOpen"
-                        onclick="toggleSecondVerifySubmitOpen()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
+                        onclick="toggleSecondVerifySubmitOpen()">{{ $Lang['determine'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -1073,7 +1074,7 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ (($Lang['modify_key'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title">{{ $Lang['modify_key'] ?? '' }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -1081,12 +1082,12 @@ code1.classList.add("is-valid");
             <div class="modal-body">
                 <form>
                     <div class="form-group row">
-                        <label class="col-sm-2 col-form-label">{{ (($Lang['api_key'] ?? null) ?? null) }}</label>
+                        <label class="col-sm-2 col-form-label">{{ $Lang['api_key'] ?? '' }}</label>
                         <div class="col-sm-9">
                             <div class="input-group">
-                                <input id="copy-apiss" type="password" name="api" value="{{ (($Userinfo['user']['api_password'] ?? null) ?? null) }}"
-                                       data-clipboard-text="{{ (($Userinfo['user']['api_password'] ?? null) ?? null) }}" class="form-control api_passwordss"
-                                       placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}" />
+                                <input id="copy-apiss" type="password" name="api" value="{{ $Userinfo['user']['api_password'] ?? '' }}"
+                                       data-clipboard-text="{{ $Userinfo['user']['api_password'] ?? '' }}" class="form-control api_passwordss"
+                                       placeholder="{{ $Lang['please_enter_code'] ?? '' }}" />
                                 <div class="input-group-append">
                                     <button type="button" class="btn btn-secondary btn-password">
                                         <i class="fas fa-eye"></i>
@@ -1100,9 +1101,9 @@ code1.classList.add("is-valid");
                         <div class="col-sm-8">
                             <button type="button" class="btn btn-default btn-sm btn-copies w-xs mr-1"
                                     data-clipboard-target="#copy-apiss" id="btn-copies" onclick="cpBtn()">
-                                {{ (($Lang['copy'] ?? null) ?? null) }}                            </button>
+                                {{ $Lang['copy'] ?? '' }}                            </button>
                             <button type="button" onClick="getApiPwd()" class="btn btn-default btn-sm btn-random w-xs">
-                                {{ (($Lang['reset'] ?? null) ?? null) }}                            </button>
+                                {{ $Lang['reset'] ?? '' }}                            </button>
                         </div>
                     </div>
                 </form>
@@ -1110,8 +1111,8 @@ code1.classList.add("is-valid");
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="getapiModalSubmit"
-                        onclick="getapiModalCheckForm()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="getapiModalCheckForm()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>
@@ -1123,7 +1124,7 @@ code1.classList.add("is-valid");
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ (($Lang['seting_license'] ?? null) ?? null) }}</h5>
+                <h5 class="modal-title">{{ $Lang['seting_license'] ?? '' }}</h5>
 
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
@@ -1147,8 +1148,8 @@ code1.classList.add("is-valid");
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary mr-2" id="getapiModalSubmit"
-                        onclick="getapiModalCheckForm()">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
-                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                        onclick="getapiModalCheckForm()">{{ $Lang['determine'] ?? '' }}</button>
+                <button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
             </div>
         </div>
     </div>

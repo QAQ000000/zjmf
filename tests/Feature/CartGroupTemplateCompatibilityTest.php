@@ -56,7 +56,7 @@ class CartGroupTemplateCompatibilityTest extends TestCase
     {
         return $blade
             ? $view->renderBlade('cart.qrccart.'.$name, $vars, config: ['autoinclude' => false])
-            : $view->renderLegacy(public_path('themes/cart/qrccart/'.$name.'.tpl'), $vars, ['autoinclude' => false]);
+            : \Tests\Support\LegacyTheme::render(public_path('themes/cart/qrccart/'.$name.'.tpl'), $vars, ['autoinclude' => false]);
     }
 
     public function test_qualified_theme_includes_render_inside_the_sites_open_basedir_boundary(): void

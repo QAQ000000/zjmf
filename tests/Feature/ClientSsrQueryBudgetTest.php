@@ -168,7 +168,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $this->assertSame(1, substr_count($html, '<meta name="csrf-token"'));
         $response->assertDontSee('console.info("[ZJMF] 页面性能"', false);
         $this->assertSame(
-            \Tests\Support\ThemeHtmlContract::normalize(app(BladeRenderer::class)->renderLegacy('product', $_SESSION['view_tpl_data'])),
+            \Tests\Support\ThemeHtmlContract::normalize(\Tests\Support\LegacyTheme::render('product', $_SESSION['view_tpl_data'])),
             \Tests\Support\ThemeHtmlContract::normalize($html),
         );
     }
@@ -249,7 +249,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
         // The installed themes use Blade layouts; fake TPL files only define the comparison baseline.
         $views = $public.'/views';
         File::ensureDirectoryExists($views.'/clientarea/includes');
-        File::put($views.'/clientarea/header.blade.php', '<html><head>@include(\'clientarea.includes.head\')</head><body>');
+        File::put($views.'/clientarea/header.blade.php', '<html><head>@include(\'clientarea.includes.csrf\')@include(\'clientarea.includes.head\')</head><body>');
         File::put($views.'/clientarea/includes/head.blade.php', '<script src="/themes/clientarea/QRuser/assets/libs/jquery/jquery.min.js"></script>@include(\'clientarea.includes.scripts\')');
         File::put($views.'/clientarea/includes/scripts.blade.php', '<script src="/themes/clientarea/QRuser/assets/legacy-default/js/public.js"></script>');
         File::put($views.'/clientarea/footer.blade.php', '<script src="/themes/clientarea/QRuser/assets/js/app.js"></script></body></html>');
@@ -281,9 +281,28 @@ final class ClientSsrQueryBudgetTest extends TestCase
         $html = preg_replace($metricPattern, '', $html, -1, $metrics);
         $this->assertSame($debug ? 1 : 0, $metrics);
         $this->assertSame(
-            \Tests\Support\ThemeHtmlContract::normalize(app(BladeRenderer::class)->renderLegacy($page, $_SESSION['view_tpl_data'])),
+            \Tests\Support\ThemeHtmlContract::normalize(\Tests\Support\LegacyTheme::render($page, $_SESSION['view_tpl_data'])),
             \Tests\Support\ThemeHtmlContract::normalize($html),
         );
+    }
+
+    #[DataProvider('pages')]
+    public function test_installed_blade_pages_render_without_any_theme_tpl_sources(string $url, string $section): void
+    {
+        $public = sys_get_temp_dir().'/zjmf-native-blade-'.bin2hex(random_bytes(8));
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($public));
+        File::ensureDirectoryExists($public.'/themes/clientarea/QRuser');
+        File::ensureDirectoryExists($public.'/themes/cart/qrccart');
+        $this->app->usePublicPath($public);
+        DB::table('configuration')->insert(['setting' => 'clientarea_default_themes', 'value' => 'default']);
+        $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+
+        $html = $this->get($url, ['Authorization' => 'Bearer '.$jwt])->assertOk()->getContent();
+
+        $this->assertStringContainsString('SSR Query Cloud', $html);
+        $this->assertSame(1, substr_count($html, '<meta name="csrf-token"'));
+        $this->assertArrayHasKey($section, $_SESSION['view_tpl_data']);
+        $this->assertSame([], File::allFiles($public));
     }
 
     #[DataProvider('pages')]

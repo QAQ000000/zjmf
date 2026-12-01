@@ -1,11 +1,11 @@
 <!-- start：资源列表 -->
 <h4 class="mb-4 card-title d-flex justify-content-between">
-    <span>{{ (($Lang['resource_list'] ?? null) ?? null) }}</span>
+    <span>{{ $Lang['resource_list'] ?? '' }}</span>
     @if(($ClientArea['hostlist'] ?? null))
-    <a class="fs-12 font-weight-normal" href="service">{{ (($Lang['nothing_instances'] ?? null) ?? null) }}</a>
-    @else()
-    <a class="fs-12 font-weight-normal" href="cart">{{ (($Lang['nothing_Create'] ?? null) ?? null) }}</a>
-    @endif()
+    <a class="fs-12 font-weight-normal" href="service">{{ $Lang['nothing_instances'] ?? '' }}</a>
+    @else
+    <a class="fs-12 font-weight-normal" href="cart">{{ $Lang['nothing_Create'] ?? '' }}</a>
+    @endif
 </h4>
 <div class="h100p user-center_resources table-responsive">
     <table class="table table-bordered mb-0">
@@ -18,44 +18,44 @@
         </colgroup>
         <thead class="bg-light">
             <tr>
-                <th>{{ (($Lang['machine_status'] ?? null) ?? null) }}</th>
-                <th>{{ (($Lang['host_name'] ?? null) ?? null) }}</th>
-                <th class="pointer" prop="nextduedate">{{ (($Lang['due_date'] ?? null) ?? null) }}                    <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+                <th>{{ $Lang['machine_status'] ?? '' }}</th>
+                <th>{{ $Lang['host_name'] ?? '' }}</th>
+                <th class="pointer" prop="nextduedate">{{ $Lang['due_date'] ?? '' }}                    <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
                         <i class="bx bx-caret-up"></i>
                         <i class="bx bx-caret-down"></i>
                     </span>
                 </th>
-                <th>{{ (($Lang['cost'] ?? null) ?? null) }}</th>
+                <th>{{ $Lang['cost'] ?? '' }}</th>
                 <th>IP</th>
             </tr>
         </thead>
         <tbody>
             @if(($ClientArea['hostlist'] ?? null))
-            @foreach((($ClientArea['hostlist'] ?? null) ?? []) as $list)
+            @foreach(($ClientArea['hostlist'] ?? []) as $list)
             <tr>
                 <td scope="row">
                     <span class="user-center_dot mr-1 bg-success"></span>
-                    {{ (($list['domainstatus_desc'] ?? null) ?? null) }}                </td>
+                    {{ $list['domainstatus_desc'] ?? '' }}                </td>
                 <td>
-                    <a href="servicedetail?id={{ (($list['id'] ?? null) ?? null) }}" class="text-dark">{{ (($list['productname'] ?? null) ?? null) }}({{ (($list['domain'] ?? null) ?? null) }})</a>
+                    <a href="servicedetail?id={{ $list['id'] ?? '' }}" class="text-dark">{{ $list['productname'] ?? '' }}({{ $list['domain'] ?? '' }})</a>
                 </td>
-                <td>@if(($list['billingcycle'] ?? null)!="free" && ($list['cycle_desc'] ?? null)!='一次性'){{ date("Y-m-d H:i", is_numeric((($list['nextduedate'] ?? null) ?? null)) ? (int)(($list['nextduedate'] ?? null) ?? null) : (int)strtotime((string)(($list['nextduedate'] ?? null) ?? null))) }}@else() - @endif()</td>
-                <td>@if(($list['billingcycle'] ?? null)!="free"){{ (($list['price_desc'] ?? null) ?? null) }}/{{ (($list['cycle_desc'] ?? null) ?? null) }}@else(){{ (($list['cycle_desc'] ?? null) ?? null) }}@endif()</td>
-                <td>{{ (($list['dedicatedip'] ?? null) ?? null) }}</td>
+                <td>{{ (($list['billingcycle'] ?? null)!="free" && ($list['cycle_desc'] ?? null)!='一次性') ? (date("Y-m-d H:i", is_numeric(($list['nextduedate'] ?? null)) ? (int)($list['nextduedate'] ?? null) : (int)strtotime((string)($list['nextduedate'] ?? null)))) : (' - ') }}</td>
+                <td>{{ (($list['billingcycle'] ?? null)!="free") ? (($list['price_desc'] ?? null)) . ('/') . (($list['cycle_desc'] ?? null)) : (($list['cycle_desc'] ?? null)) }}</td>
+                <td>{{ $list['dedicatedip'] ?? '' }}</td>
             </tr>
-            @endforeach()
-            @else()
+            @endforeach
+            @else
             <tr>
                 <td colspan="8">
                     <div class="no-data">
                         <div class="empty">
                             <img src="@themeAsset('assets/static/images/empty.svg')">
-                            <p style="text-align:center;">{{ (($Lang['nothing_content'] ?? null) ?? null) }}</p>
+                            <p style="text-align:center;">{{ $Lang['nothing_content'] ?? '' }}</p>
                         </div>
                     </div>
                 </td>
             </tr>
-            @endif()
+            @endif
         </tbody>
     </table>
 </div>
@@ -65,20 +65,20 @@
     </div>
     <div class="table-pagination">
         <div class="table-pageinfo mr-2">
-            <span>{{ (($Lang['common'] ?? null) ?? null) }} {{ (($ClientArea['Total'] ?? null) ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
+            <span>{{ $Lang['common'] ?? '' }} {{ $ClientArea['Total'] ?? '' }} {{ $Lang['strips'] ?? '' }}</span>
             <span class="mx-2">
-                {{ (($Lang['each_page'] ?? null) ?? null) }}                <select name="" id="sourcelimitSel">
-                    <option value="5" @if(($ClientArea['Limit'] ?? null)==5)selected{{ '' }}@endif()>5 </option>
-                            <option value="10" @if(($ClientArea['Limit'] ?? null)==10)selected{{ '' }}@endif()>10 </option>
-                            <option value="15" @if(($ClientArea['Limit'] ?? null)==15)selected{{ '' }}@endif()>15 </option>
-                            <option value="20" @if(($ClientArea['Limit'] ?? null)==20)selected{{ '' }}@endif()>20 </option>
-                            <option value="50" @if(($ClientArea['Limit'] ?? null)==50)selected{{ '' }}@endif()>50 </option>
-                            <option value="100" @if(($ClientArea['Limit'] ?? null)==100)selected{{ '' }}@endif()>100
+                {{ $Lang['each_page'] ?? '' }}                <select name="" id="sourcelimitSel">
+                    <option value="5" @selected(($ClientArea['Limit'] ?? null)==5)>5 </option>
+                            <option value="10" @selected(($ClientArea['Limit'] ?? null)==10)>10 </option>
+                            <option value="15" @selected(($ClientArea['Limit'] ?? null)==15)>15 </option>
+                            <option value="20" @selected(($ClientArea['Limit'] ?? null)==20)>20 </option>
+                            <option value="50" @selected(($ClientArea['Limit'] ?? null)==50)>50 </option>
+                            <option value="100" @selected(($ClientArea['Limit'] ?? null)==100)>100
                             </option>
-                            </select> {{ (($Lang['strips'] ?? null) ?? null) }}</span>
+                            </select> {{ $Lang['strips'] ?? '' }}</span>
                             </div>
                             <ul class="pagination pagination-sm">
-                        {{ (($ClientArea['Pages'] ?? null) ?? null) }}                        </ul>
+                        {{ $ClientArea['Pages'] ?? '' }}                        </ul>
         </div>
     </div>
     <script>

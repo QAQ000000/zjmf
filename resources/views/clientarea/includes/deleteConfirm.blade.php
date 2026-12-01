@@ -1,10 +1,11 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 <!-- getModal 自定义body弹窗 -->
 <div class="modal fade" id="customModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalCenterTitle"
 aria-hidden="true">
 <div class="modal-dialog modal-dialog-centered" role="document">
 <div class="modal-content">
 <div class="modal-header">
-<h5 class="modal-title" id="customTitle">{{ (($Lang['prompt'] ?? null) ?? null) }}</h5>
+<h5 class="modal-title" id="customTitle">{{ $Lang['prompt'] ?? '' }}</h5>
 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
 <span aria-hidden="true">&times;</span>
 </button>
@@ -13,8 +14,8 @@ aria-hidden="true">
 
 </div>
 <div class="modal-footer">
-<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
-<button type="button" class="btn btn-primary" id="customSureBtn">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
+<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
+<button type="button" class="btn btn-primary" id="customSureBtn">{{ $Lang['determine'] ?? '' }}</button>
 </div>
 </div>
 </div>
@@ -25,7 +26,7 @@ aria-hidden="true">
   });
   function deleteConfirm(action, title, text, data) {
 if (!title) {
-  title = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['prompt'] ?? null) ?? null)) !!}';
+  title = '{!! Theme::jsFragment(($Lang['prompt'] ?? null)) !!}';
 }
 if (text) {
   content = '<div class="d-flex align-items-center"><i class="fas fa-exclamation-circle fs-20 text-warning mr-2"></i> ' + text + '</div>';

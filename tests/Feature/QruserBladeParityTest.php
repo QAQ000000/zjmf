@@ -78,9 +78,9 @@ final class QruserBladeParityTest extends TestCase
         $renderer = $this->app->make(BladeRenderer::class);
         $options = ['autoinclude' => false];
 
-        $this->assertSame($expected, $renderer->renderLegacy($source.'/page.tpl', [], $options));
+        $this->assertSame($expected, \Tests\Support\LegacyTheme::render($source.'/page.tpl', [], $options));
         $this->assertSame($expected, $renderer->renderBlade('clientarea.page', [], config: $options));
-        $this->assertSame($template, $renderer->renderLegacy($otherTheme.'/page.tpl', [], $options));
+        $this->assertSame($template, \Tests\Support\LegacyTheme::render($otherTheme.'/page.tpl', [], $options));
         $this->assertSame($template, $renderer->renderBlade('clientarea.page', [], 'other', $options));
     }
 
@@ -289,7 +289,7 @@ final class QruserBladeParityTest extends TestCase
         }
 
         try {
-            $baseline = $renderer->renderLegacy($source.'/'.$page.'.tpl', $data, $options);
+            $baseline = \Tests\Support\LegacyTheme::render($source.'/'.$page.'.tpl', $data, $options);
         } finally {
             if ($legacyReadsOptionalQuery) {
                 restore_error_handler();

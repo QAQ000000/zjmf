@@ -17,12 +17,12 @@ location.reload();
 @if(($Affiliates['is_open'] ?? null) == 1)
 @if(!($Affiliates['aff'] ?? null))
 @include('clientarea.affiliates.unaffiliates')
-@else()
+@else
 @include('clientarea.affiliates.affiliates')
-@endif()
-@else()
+@endif
+@else
 <script type="text/javascript">
 location.href = '/404.html';
 </script>
-@endif()
+@endif
 @endsection

@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 <div class="modal fade" id="modalOrderFlow" tabindex="-1" role="dialog" aria-labelledby="myLargeModalLabel" aria-hidden="true">
 <div class="modal-dialog modal-dialog-centered  modal-lg">
 <div class="modal-content">
@@ -21,16 +22,16 @@
 <tbody>
 @foreach(($Flowpacket ?? []) as $item)
 <tr>
-<td>{{ (($item['name'] ?? null) ?? null) }}</td>
-<td>{{ (($item['capacity'] ?? null) ?? null) }}GB</td>
-<td>{{ (($item['price'] ?? null) ?? null) }}</td>
+<td>{{ $item['name'] ?? '' }}</td>
+<td>{{ $item['capacity'] ?? '' }}GB</td>
+<td>{{ $item['price'] ?? '' }}</td>
 <td>
 @if(($item['leave'] ?? null))
-<a class="text-primary buy_flowpacket" href="javascript:void(0)" data-id="{{ (($item['id'] ?? null) ?? null) }}">订购</a>
-@endif()
+<a class="text-primary buy_flowpacket" href="javascript:void(0)" data-id="{{ $item['id'] ?? '' }}">订购</a>
+@endif
 </td>
 </tr>
-@endforeach()
+@endforeach
 </tbody>
 </table>
 </div>
@@ -40,10 +41,10 @@
 </div>
 <div class="table-pagination">
 <div class="table-pageinfo mr-2">
-<span>共 {{ ($Total ?? null) }} 条</span>
+<span>共 {{ $Total ?? '' }} 条</span>
 </div>
 <ul class="pagination pagination-sm">
-{{ ($Pages ?? null) }}</ul>
+{{ $Pages ?? '' }}</ul>
 </div>
 </div>
 </div>
@@ -61,7 +62,7 @@ $.ajax({
 url: "/dcim/buy_flow_packet",
 type: "POST",
 data: {
-id: '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}',
+id: '{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}',
 fid: fid,
 },
 success: function(res){

@@ -8,17 +8,17 @@
 </button>
 </div>
 <div class="modal-body">
-<form method="post" action="/servicedetail?id={{ (($themeQuery['id'] ?? null) ?? null) }}&action=renew">
-<input type="hidden" value="{{ ($Token ?? null) }}" />
+<form method="post" action="/servicedetail?id={{ $themeQuery['id'] ?? '' }}&action=renew">
+<input type="hidden" value="{{ $Token ?? '' }}" />
 <div class="form-group row mb-4">
 <label class="col-sm-2 col-form-label">付款周期</label>
 <div class="col-sm-9">
 <div class="btn-group-toggle mt-2 mt-xl-0" data-toggle="buttons">
-@foreach((($Renew['cycle'] ?? null) ?? []) as $key=>$item)
-<label class="btn btn-primary @if($key==0)active{{ '' }}@endif() btn-radio-bill gr" data-billingcycle="{{ (($item['billingcycle_zh'] ?? null) ?? null) }}"
-   data-amount="{{ (($item['amount'] ?? null) ?? null) }}" data-billingcycleId="{{ (($item['billingcycle'] ?? null) ?? null) }}">
-<input type="radio" name="billingcycles" value="{{ (($item['billingcycle'] ?? null) ?? null) }}" @if($key==0)checked{{ '' }}@endif()>{{ (($item['billingcycle_zh'] ?? null) ?? null) }}</label>
-@endforeach()
+@foreach(($Renew['cycle'] ?? []) as $key=>$item)
+<label class="btn btn-primary {{ ($key==0) ? ('active') : '' }} btn-radio-bill gr" data-billingcycle="{{ $item['billingcycle_zh'] ?? '' }}"
+   data-amount="{{ $item['amount'] ?? '' }}" data-billingcycleId="{{ $item['billingcycle'] ?? '' }}">
+<input type="radio" name="billingcycles" value="{{ $item['billingcycle'] ?? '' }}" @checked($key==0)>{{ $item['billingcycle_zh'] ?? '' }}</label>
+@endforeach
 </div>
 </div>
 </div>
@@ -26,10 +26,10 @@
 <label class="col-sm-2 col-form-label">金额</label>
 <div class="col-sm-9 d-flex align-items-baseline">
 <span class="text-primary font-size-24 mr-2">
-  {{ (($Renew['currency']['prefix'] ?? null) ?? null) }}  <span id="cycle-amount">{{ (($Renew['cycle'][0]['amount'] ?? null) ?? null) }}</span>
+  {{ $Renew['currency']['prefix'] ?? '' }}  <span id="cycle-amount">{{ $Renew['cycle'][0]['amount'] ?? '' }}</span>
 </span>
-{{ (($Renew['currency']['suffix'] ?? null) ?? null) }}/
-<span id="billingcycle" data-billingcycleId="{{ (($Renew['cycle'][0]['billingcycle'] ?? null) ?? null) }}">{{ (($Renew['cycle'][0]['billingcycle_zh'] ?? null) ?? null) }}</span>
+{{ $Renew['currency']['suffix'] ?? '' }}/
+<span id="billingcycle" data-billingcycleId="{{ $Renew['cycle'][0]['billingcycle'] ?? '' }}">{{ $Renew['cycle'][0]['billingcycle_zh'] ?? '' }}</span>
 </div>
 </div>
 <div class="form-group  row">

@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 
 <style>
 .focus-button:disabled{
@@ -88,56 +89,56 @@ width: 100% !important;
 <!-- @if($ErrorMsg)
 <script>
 $(function () {
-  toastr.error('{!! \App\Services\Theme\ThemeOutput::jsFragment(($ErrorMsg ?? null)) !!}');
+  toastr.error('{!! Theme::jsFragment(($ErrorMsg ?? null)) !!}');
 });
 </script>
-@else() -->
+@else -->
 @if($Action == "upgrade_page")
 
 <form>
-  <input type="hidden" style="display: none;" value="{{ ($Token ?? null) }}" />
-  <input type="hidden" style="display: none;" name="hid" value="{{ (($themeQuery['id'] ?? null) ?? null) }}" />
+  <input type="hidden" style="display: none;" value="{{ $Token ?? '' }}" />
+  <input type="hidden" style="display: none;" name="hid" value="{{ $themeQuery['id'] ?? '' }}" />
 
   <div class="offset-md-2 col-md-8">
-@foreach((($UpgradeProduct['host'] ?? null) ?? []) as $key=>$item)
+@foreach(($UpgradeProduct['host'] ?? []) as $key=>$item)
 <div class="flex-between row">
-<div class="col-lg-6 custom-control custom-radio upgradeRadio" data-key="{{ ($key ?? null) }}">
-<input type="radio" id="upgradeRadio{{ ($key ?? null) }}" name="pid" class="custom-control-input" @if($key==0)checked{{ '' }}@endif() value="{{ (($item['pid'] ?? null) ?? null) }}">
-<label class="custom-control-label reset-label" for="upgradeRadio{{ ($key ?? null) }}">{{ (($item['host'] ?? null) ?? null) }}</label>
+<div class="col-lg-6 custom-control custom-radio upgradeRadio" data-key="{{ $key ?? '' }}">
+<input type="radio" id="upgradeRadio{{ $key ?? '' }}" name="pid" class="custom-control-input" @checked($key==0) value="{{ $item['pid'] ?? '' }}">
+<label class="custom-control-label reset-label" for="upgradeRadio{{ $key ?? '' }}">{{ $item['host'] ?? '' }}</label>
 </div>
 <div class="col-lg-6">
-<select class="form-control upgradeSelect{{ ($key ?? null) }} w-100" class="second_type" name="billingcycle" @if($key>0)disabled{{ '' }}@endif()>
-@foreach((($item['cycle'] ?? null) ?? []) as $sub_item)
-<option value="{{ (($sub_item['billingcycle'] ?? null) ?? null) }}">初装费{{ (($UpgradeProduct['currency']['prefix'] ?? null) ?? null) }}{{ (($sub_item['setup_fee'] ?? null) ?? null) }},{{ (($UpgradeProduct['currency']['prefix'] ?? null) ?? null) }}{{ (($sub_item['price'] ?? null) ?? null) }}{{ (($UpgradeProduct['currency']['suffix'] ?? null) ?? null) }}/{{ (($sub_item['billingcycle_zh'] ?? null) ?? null) }}</option>
-@endforeach()
+<select class="form-control upgradeSelect{{ $key ?? '' }} w-100" class="second_type" name="billingcycle" {{ ($key>0) ? ('disabled') : '' }}>
+@foreach(($item['cycle'] ?? []) as $sub_item)
+<option value="{{ $sub_item['billingcycle'] ?? '' }}">初装费{{ $UpgradeProduct['currency']['prefix'] ?? '' }}{{ $sub_item['setup_fee'] ?? '' }},{{ $UpgradeProduct['currency']['prefix'] ?? '' }}{{ $sub_item['price'] ?? '' }}{{ $UpgradeProduct['currency']['suffix'] ?? '' }}/{{ $sub_item['billingcycle_zh'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
 </div>
-@endforeach()
+@endforeach
 {{-- <table class="table table-nowrap table-centered mb-0">
 <tbody>
-@foreach((($UpgradeProduct['host'] ?? null) ?? []) as $key=>$item)
+@foreach(($UpgradeProduct['host'] ?? []) as $key=>$item)
 <tr>
 <td style="width: 60px;">
-<div class="custom-control custom-radio mb-3 upgradeRadio" data-key="{{ ($key ?? null) }}">
-<input type="radio" id="upgradeRadio{{ ($key ?? null) }}" name="pid" class="custom-control-input" @if($key==0)checked{{ '' }}@endif() value="{{ (($item['pid'] ?? null) ?? null) }}">
-<label class="custom-control-label" for="upgradeRadio{{ ($key ?? null) }}"></label>
+<div class="custom-control custom-radio mb-3 upgradeRadio" data-key="{{ $key ?? '' }}">
+<input type="radio" id="upgradeRadio{{ $key ?? '' }}" name="pid" class="custom-control-input" @checked($key==0) value="{{ $item['pid'] ?? '' }}">
+<label class="custom-control-label" for="upgradeRadio{{ $key ?? '' }}"></label>
 </div>
 </td>
 <td>
 <h5 class="text-truncate font-size-14 m-0">
-<label class="reset-label" for="upgradeRadio{{ ($key ?? null) }}">{{ (($item['host'] ?? null) ?? null) }}</label>
+<label class="reset-label" for="upgradeRadio{{ $key ?? '' }}">{{ $item['host'] ?? '' }}</label>
 </h5>
 </td>
 <td>
-<select class="form-control upgradeSelect{{ ($key ?? null) }}" class="second_type" name="billingcycle" @if($key>0)disabled{{ '' }}@endif()>
-  @foreach((($item['cycle'] ?? null) ?? []) as $sub_item)
-  <option value="{{ (($sub_item['billingcycle'] ?? null) ?? null) }}">初装费{{ (($UpgradeProduct['currency']['prefix'] ?? null) ?? null) }}{{ (($sub_item['setup_fee'] ?? null) ?? null) }},{{ (($UpgradeProduct['currency']['prefix'] ?? null) ?? null) }}{{ (($sub_item['price'] ?? null) ?? null) }}{{ (($UpgradeProduct['currency']['suffix'] ?? null) ?? null) }}/{{ (($sub_item['billingcycle_zh'] ?? null) ?? null) }}</option>
-  @endforeach()
+<select class="form-control upgradeSelect{{ $key ?? '' }}" class="second_type" name="billingcycle" {{ ($key>0) ? ('disabled') : '' }}>
+  @foreach(($item['cycle'] ?? []) as $sub_item)
+  <option value="{{ $sub_item['billingcycle'] ?? '' }}">初装费{{ $UpgradeProduct['currency']['prefix'] ?? '' }}{{ $sub_item['setup_fee'] ?? '' }},{{ $UpgradeProduct['currency']['prefix'] ?? '' }}{{ $sub_item['price'] ?? '' }}{{ $UpgradeProduct['currency']['suffix'] ?? '' }}/{{ $sub_item['billingcycle_zh'] ?? '' }}</option>
+  @endforeach
 </select>
 </td>
 </tr>
-@endforeach()
+@endforeach
 </tbody>
 </table> --}}
   </div>
@@ -160,7 +161,7 @@ $(this).data('submit', 1)
 let _this = $(this)
 $(this).prepend('<i class="bx bx-loader bx-spin font-size-16 align-middle mr-2"></i>')
 $.ajax({
-url: "/servicedetail?id={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}&action=upgrade",
+url: "/servicedetail?id={!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}&action=upgrade",
 type: 'POST',
 data: $('#modalUpgradeStepOne form').serialize(),
 success: function(res){
@@ -191,7 +192,7 @@ _this.html("下一步");
 
 </script>
 
-@else()
+@else
 
 <div class="modal fade" id="modalUpgradeStepTwo" tabindex="-1" role="dialog" aria-labelledby="myLargeModalLabel" aria-hidden="true">
 <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -204,7 +205,7 @@ _this.html("下一步");
 </div>
 <div class="modal-body">
 <form>
-<input type="hidden" style="display: none;" value="{{ ($Token ?? null) }}" />
+<input type="hidden" style="display: none;" value="{{ $Token ?? '' }}" />
 
 <div class="table-responsive">
 <table class="table table-centered mb-0 table-nowrap">
@@ -219,15 +220,15 @@ _this.html("下一步");
 <tbody>
 <tr>
 <td>
-  <h5 class="font-size-14 text-truncate" style="position: relative;">{{ (($Upgrade['old_host']['host'] ?? null) ?? null) }}</h5>
+  <h5 class="font-size-14 text-truncate" style="position: relative;">{{ $Upgrade['old_host']['host'] ?? '' }}</h5>
 </td>
 <td>
 <img style="width:16px;" src="@themeAsset('assets/images/left-icon.png')" />
 </td>
 <td>
-<h5 class="font-size-14 text-truncate">{{ (($Upgrade['des'] ?? null) ?? null) }}</h5>
+<h5 class="font-size-14 text-truncate">{{ $Upgrade['des'] ?? '' }}</h5>
 </td>
-<td>{{ (($Upgrade['currency']['prefix'] ?? null) ?? null) }}{{ (($Upgrade['amount'] ?? null) ?? null) }}{{ (($Upgrade['currency']['suffix'] ?? null) ?? null) }}/{{ (($Upgrade['billingcycle_zh'] ?? null) ?? null) }}</td>
+<td>{{ $Upgrade['currency']['prefix'] ?? '' }}{{ $Upgrade['amount'] ?? '' }}{{ $Upgrade['currency']['suffix'] ?? '' }}/{{ $Upgrade['billingcycle_zh'] ?? '' }}</td>
 </tr>
 </tbody>
 </table>
@@ -263,47 +264,47 @@ $('.get-input-focus').val('').focus();
 <img class="clear-icon" src="@themeAsset('assets/images/clear-icon.png')" />
 <span class="error-text"></span>
 @if(!($Upgrade['promo_code'] ?? null))
-<input type="text" name="pormo_code" class="form-control get-input-focus" value="{{ (($Upgrade['promo_code'] ?? null) ?? null) }}" placeholder="优惠码" style="width:108px"/>
+<input type="text" name="pormo_code" class="form-control get-input-focus" value="{{ $Upgrade['promo_code'] ?? '' }}" placeholder="优惠码" style="width:108px"/>
 <button class="btn btn-primary ml-2 use_promo_code focus-button" disabled
-type="button" style="width: auto;  height:38px">{{ (($Lang['verification'] ?? null) ?? null) }}</button>
-@else()
+type="button" style="width: auto;  height:38px">{{ $Lang['verification'] ?? '' }}</button>
+@else
 <span class="tips-text" style="display: block;">优惠码</span>
-<span class="form-control" style="width:108px">{{ (($Upgrade['promo_code'] ?? null) ?? null) }}</span>
-<button class="btn btn-primary ml-2 remove_promo_code" type="button" style="width: 56px; height:38px">{{ (($Lang['modify'] ?? null) ?? null) }}</button>
-@endif()
+<span class="form-control" style="width:108px">{{ $Upgrade['promo_code'] ?? '' }}</span>
+<button class="btn btn-primary ml-2 remove_promo_code" type="button" style="width: 56px; height:38px">{{ $Lang['modify'] ?? '' }}</button>
+@endif
 </div>
 
 @if(($Upgrade['has_renew'] ?? null) == true)
 <div class="tips-div"><img src="@themeAsset('assets/images/warning-icon.png')">发现尚未支付的续费账单，续费账单将会被删除<font>x</font></div>
-@endif()
+@endif
 </div>
 <div class="col-lg-6">
 <!-- 优惠码 -->
 @if(($Upgrade['promo_msg'] ?? null))
 <div class="text-right font-size-18" style="font-size: 12px !important; color:#999 !important; margin-bottom:10px !important">
 @if(($Upgrade['promo_msg']['type'] ?? null) == 'percent')
-{{ (($Lang['discount_code'] ?? null) ?? null) }}({{ (($Upgrade['promo_msg']['value'] ?? null) / 10 ?? null) }}{{ (($Lang['fracture'] ?? null) ?? null) }})：<span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ (($Upgrade['currency']['prefix'] ?? null) ?? null) }}{{ (($Upgrade['discount'] ?? null) ?? null) }}{{ (($Upgrade['currency']['suffix'] ?? null) ?? null) }}</span>
+{{ $Lang['discount_code'] ?? '' }}({{ (($Upgrade['promo_msg']['value'] ?? null) / 10 ?? null) }}{{ $Lang['fracture'] ?? '' }})：<span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ $Upgrade['currency']['prefix'] ?? '' }}{{ $Upgrade['discount'] ?? '' }}{{ $Upgrade['currency']['suffix'] ?? '' }}</span>
 @elseif(($Upgrade['promo_msg']['type'] ?? null) == 'fixed')
-{{ (($Lang['discount_code'] ?? null) ?? null) }}({{ (($Lang['reduction'] ?? null) ?? null) }}{{ (($Upgrade['currency']['prefix'] ?? null) ?? null) }}{{ (($Upgrade['promo_msg']['value'] ?? null) ?? null) }}{{ (($Upgrade['currency']['suffix'] ?? null) ?? null) }}): <span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ (($Upgrade['currency']['prefix'] ?? null) ?? null) }}{{ (($Upgrade['discount'] ?? null) ?? null) }}{{ (($Upgrade['currency']['suffix'] ?? null) ?? null) }}</span>
+{{ $Lang['discount_code'] ?? '' }}({{ $Lang['reduction'] ?? '' }}{{ $Upgrade['currency']['prefix'] ?? '' }}{{ $Upgrade['promo_msg']['value'] ?? '' }}{{ $Upgrade['currency']['suffix'] ?? '' }}): <span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ $Upgrade['currency']['prefix'] ?? '' }}{{ $Upgrade['discount'] ?? '' }}{{ $Upgrade['currency']['suffix'] ?? '' }}</span>
 @elseif(($Upgrade['promo_msg']['type'] ?? null) == 'override')
-{{ (($Lang['discount_code'] ?? null) ?? null) }}({{ (($Lang['replacement_price'] ?? null) ?? null) }}): <span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ (($Upgrade['currency']['prefix'] ?? null) ?? null) }}{{ (($Upgrade['discount'] ?? null) ?? null) }}{{ (($Upgrade['currency']['suffix'] ?? null) ?? null) }}</span>
+{{ $Lang['discount_code'] ?? '' }}({{ $Lang['replacement_price'] ?? '' }}): <span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ $Upgrade['currency']['prefix'] ?? '' }}{{ $Upgrade['discount'] ?? '' }}{{ $Upgrade['currency']['suffix'] ?? '' }}</span>
 @elseif(($Upgrade['promo_msg']['type'] ?? null) == 'free')
-{{ (($Lang['discount_code'] ?? null) ?? null) }}（{{ (($Lang['free_installation'] ?? null) ?? null) }}）: <span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ (($Upgrade['currency']['prefix'] ?? null) ?? null) }}{{ (($Upgrade['discount'] ?? null) ?? null) }}{{ (($Upgrade['currency']['suffix'] ?? null) ?? null) }}</span>
-@endif()
+{{ $Lang['discount_code'] ?? '' }}（{{ $Lang['free_installation'] ?? '' }}）: <span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ $Upgrade['currency']['prefix'] ?? '' }}{{ $Upgrade['discount'] ?? '' }}{{ $Upgrade['currency']['suffix'] ?? '' }}</span>
+@endif
 </div>
-@endif()
+@endif
 <!-- 用户有折扣时 -->
 @if(($Upgrade['type'] ?? null))
 <div class="text-right font-size-18" style="font-size: 12px !important; color:#999 !important; margin-bottom:10px !important">
 @if(($Upgrade['type']['type'] ?? null) == '1')
-{{ (($Lang['customer_discount_price'] ?? null) ?? null) }}({{ (($Upgrade['type']['bates'] ?? null) ?? null) }}{{ (($Lang['fracture'] ?? null) ?? null) }})：<span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ (($Upgrade['currency']['prefix'] ?? null) ?? null) }}{{ (($Upgrade['saleproducts'] ?? null) ?? null) }}{{ (($Upgrade['currency']['suffix'] ?? null) ?? null) }}</span>
+{{ $Lang['customer_discount_price'] ?? '' }}({{ $Upgrade['type']['bates'] ?? '' }}{{ $Lang['fracture'] ?? '' }})：<span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ $Upgrade['currency']['prefix'] ?? '' }}{{ $Upgrade['saleproducts'] ?? '' }}{{ $Upgrade['currency']['suffix'] ?? '' }}</span>
 @elseif(($Upgrade['type']['type'] ?? null) == '2')
-{{ (($Lang['customer_discount_province'] ?? null) ?? null) }}{{ (($Upgrade['currency']['prefix'] ?? null) ?? null) }}{{ (($Upgrade['type']['bates'] ?? null) ?? null) }}{{ (($Upgrade['currency']['suffix'] ?? null) ?? null) }}): <span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ (($Upgrade['currency']['prefix'] ?? null) ?? null) }}{{ (($Upgrade['saleproducts'] ?? null) ?? null) }}{{ (($Upgrade['currency']['suffix'] ?? null) ?? null) }}</span>
-@endif()
+{{ $Lang['customer_discount_province'] ?? '' }}{{ $Upgrade['currency']['prefix'] ?? '' }}{{ $Upgrade['type']['bates'] ?? '' }}{{ $Upgrade['currency']['suffix'] ?? '' }}): <span class="text-primary" style="font-size: 12px !important; color:#333 !important">-{{ $Upgrade['currency']['prefix'] ?? '' }}{{ $Upgrade['saleproducts'] ?? '' }}{{ $Upgrade['currency']['suffix'] ?? '' }}</span>
+@endif
 </div>
-@endif()
+@endif
 <div class="text-right font-size-18" style="font-size: 12px !important; color:#999 !important; margin-bottom:10px !important">
-总计：<span class="text-primary" style="color:#6064FF !important;font-size:12px !important">{{ (($Upgrade['currency']['prefix'] ?? null) ?? null) }}<font style="font-weight: bold !important; font-size:18px !important">{{ (($Upgrade['amount_total'] ?? null) ?? null) }}</font>{{ (($Upgrade['currency']['suffix'] ?? null) ?? null) }}/{{ (($Upgrade['billingcycle_zh'] ?? null) ?? null) }}</span>
+总计：<span class="text-primary" style="color:#6064FF !important;font-size:12px !important">{{ $Upgrade['currency']['prefix'] ?? '' }}<font style="font-weight: bold !important; font-size:18px !important">{{ $Upgrade['amount_total'] ?? '' }}</font>{{ $Upgrade['currency']['suffix'] ?? '' }}/{{ $Upgrade['billingcycle_zh'] ?? '' }}</span>
 </div>
 </div>
 </div>
@@ -329,13 +330,13 @@ if (r != null) return unescape(r[2]);
 return null; //返回参数值
 
 }
-var product_type = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Detail['host_data']['type'] ?? null) ?? null)) !!}'
+var product_type = '{!! Theme::jsFragment(($Detail['host_data']['type'] ?? null)) !!}'
 $('#modalUpgradeStepTwo .submit').on('click', function(){
 let postRequest = function(){
 $.ajax({
 url: "/upgrade/checkout_upgrade_product",
 data: {
-hid: '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}'
+hid: '{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}'
 },
 type: "POST",
 success: function(res){
@@ -373,7 +374,7 @@ $('#modalUpgradeStepTwo .use_promo_code').on('click', function(){
 let _this = $(this)
 if(!$(this).data('submit')){
 $.ajax({
-url: "/servicedetail?id={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}&action=upgrade_use_promo_code",
+url: "/servicedetail?id={!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}&action=upgrade_use_promo_code",
 type: 'POST',
 data: $('#modalUpgradeStepTwo form').serialize(),
 success: function(res){
@@ -412,7 +413,7 @@ $('#modalUpgradeStepTwo .remove_promo_code').on('click', function(){
 let _this = $(this)
 if(!$(this).data('submit')){
 $.ajax({
-url: "/servicedetail?id={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}&action=upgrade_remove_promo_code",
+url: "/servicedetail?id={!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}&action=upgrade_remove_promo_code",
 type: 'POST',
 data: $('#modalUpgradeStepTwo form').serialize(),
 success: function(res){
@@ -437,6 +438,6 @@ $('#modalUpgradeStepTwoDiv').html('');
 $('#modalUpgradeStepOne').modal('show');
 })
 </script>
-@endif()
-@endif()
+@endif
+@endif
 

@@ -48,16 +48,16 @@ border-radius: 3px;
 <div class="digbox">
 <h5>转入产品</h5>
 <div class="font_text">
-<p>>{{ (($product['product_name'] ?? null) ?? null) }} {{ (($product['product_domain'] ?? null) ?? null) }} {{ (($product['product_ip'] ?? null) ?? null) }}</p>
-<p>转出方: {{ (($product['push_username'] ?? null) ?? null) }}</p>
+<p>>{{ $product['product_name'] ?? '' }} {{ $product['product_domain'] ?? '' }} {{ $product['product_ip'] ?? '' }}</p>
+<p>转出方: {{ $product['push_username'] ?? '' }}</p>
 @if(($product['pull_cost'] ?? null) > 0)
-<p>转入费用：{{ (($product['pull_cost'] ?? null) ?? null) }}元</p>
-@endif()
-<div>本次转移您需要支付{{ (($product['pull_cost'] ?? null) ?? null) }}元，支付后,产品将会立刻转到您的账户中</div>
-<input type="hidden" name="id" id="id" value="{{ (($product['id'] ?? null) ?? null) }}" class="form-control">
+<p>转入费用：{{ $product['pull_cost'] ?? '' }}元</p>
+@endif
+<div>本次转移您需要支付{{ $product['pull_cost'] ?? '' }}元，支付后,产品将会立刻转到您的账户中</div>
+<input type="hidden" name="id" id="id" value="{{ $product['id'] ?? '' }}" class="form-control">
 </div>
 <div class="button_box">
-<button> <a href="/product_divert/pullrefuse?id={{ (($product['id'] ?? null) ?? null) }}" class="text-primary mr-2">拒绝接收</a></button>
+<button> <a href="/product_divert/pullrefuse?id={{ $product['id'] ?? '' }}" class="text-primary mr-2">拒绝接收</a></button>
 <button type="submit" id="submit">立即接收</button>
 </div>
 </div>

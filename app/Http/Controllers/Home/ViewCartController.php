@@ -744,7 +744,7 @@ class ViewCartController extends ViewBaseController
 		}
 		if ($param["action"] == "ordersummary" && empty($order_frm_tpl) && empty($tpl_type)) {
 			$view_path = public_path("themes/cart/" . $tplName . "/configureproduct.tpl");
-			if (!file_exists($view_path)) {
+			if (ThemeSelection::bladePath('cart', $tplName, 'configureproduct') === null && !file_exists($view_path)) {
 				$tplName = ThemeSelection::resolve("cart", "default");
 			}
 		}

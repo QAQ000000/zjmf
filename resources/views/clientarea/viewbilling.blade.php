@@ -1,3 +1,5 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 
@@ -69,46 +71,46 @@ padding-top: 1.25rem
   <div class="row align-items-center">
 <div class="col-sm-7 text-center text-sm-left mb-3 mb-sm-0"> 
   @if(($Setting['logo_url_bill'] ?? null) !='')
-  <img class="head-img" src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['logo_url_bill'] ?? null) ?? null), true) }}"> 
-  @else()
-<img class="head-img" src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['system_url'] ?? null) ?? null), true) }}/static/images/logo.png">
-  @endif()
+  <img class="head-img" src="{{ Theme::url(($Setting['logo_url_bill'] ?? null), true) }}"> 
+  @else
+<img class="head-img" src="{{ Theme::url(($Setting['system_url'] ?? null), true) }}/static/images/logo.png">
+  @endif
 </div>
 <div class="col-sm-5 text-center text-sm-right">
   @if(($ViewBilling['detail']['status'] ?? null) == 'Paid')
-  <p class="mb-0"><h3 class="text-success btnWidth text-style text-img-center">{{ (($Lang['paid'] ?? null) ?? null) }}</h3></p>
-<p class="mb-0" style="display: none;"><button class="btn btn-primary btnWidth" id="payamount" onclick="javascript: payamount({{ \App\Services\Theme\ThemeOutput::json((($Pay['invoiceid'] ?? null) ?? null)) }});">{{ (($Lang['pay_immediately'] ?? null) ?? null) }}</button></p>
+  <p class="mb-0"><h3 class="text-success btnWidth text-style text-img-center">{{ $Lang['paid'] ?? '' }}</h3></p>
+<p class="mb-0" style="display: none;"><button class="btn btn-primary btnWidth" id="payamount" onclick="javascript: payamount({{ Js::encode(($Pay['invoiceid'] ?? null)) }});">{{ $Lang['pay_immediately'] ?? '' }}</button></p>
 
   @elseif(($ViewBilling['detail']['status'] ?? null) == 'Unpaid')
-  <p class="mb-0"><h3 class="text-danger btnWidth text-style" style="margin-bottom:.25rem">{{ (($Lang['unpaid'] ?? null) ?? null) }}</h3></p>
-<p class="mb-0"><button class="btn btn-primary btnWidth" id="payamount" onclick="javascript: payamount({{ \App\Services\Theme\ThemeOutput::json((($Pay['invoiceid'] ?? null) ?? null)) }});">{{ (($Lang['pay_immediately'] ?? null) ?? null) }}</button></p>
+  <p class="mb-0"><h3 class="text-danger btnWidth text-style" style="margin-bottom:.25rem">{{ $Lang['unpaid'] ?? '' }}</h3></p>
+<p class="mb-0"><button class="btn btn-primary btnWidth" id="payamount" onclick="javascript: payamount({{ Js::encode(($Pay['invoiceid'] ?? null)) }});">{{ $Lang['pay_immediately'] ?? '' }}</button></p>
   @elseif(($ViewBilling['detail']['status'] ?? null) == 'Cancelled')
-<p class="mb-0"><h5 class="text-success btnWidth text-style text-img-center">{{ (($Lang['cancelled'] ?? null) ?? null) }}</h5></p>
+<p class="mb-0"><h5 class="text-success btnWidth text-style text-img-center">{{ $Lang['cancelled'] ?? '' }}</h5></p>
   @elseif(($ViewBilling['detail']['status'] ?? null) == 'Refunded')
-<p class="mb-0"><h5 class="text-success btnWidth text-style text-img-center">{{ (($Lang['refunded'] ?? null) ?? null) }}</h5></p>
-  @endif()
+<p class="mb-0"><h5 class="text-success btnWidth text-style text-img-center">{{ $Lang['refunded'] ?? '' }}</h5></p>
+  @endif
 </div>
   </div>
   <hr>
 </header>
 <main>
   <div class="row">
-<div class="col-sm-6 text-sm-right order-sm-1"> <strong>{{ (($Lang['payee_information'] ?? null) ?? null) }}:</strong>
+<div class="col-sm-6 text-sm-right order-sm-1"> <strong>{{ $Lang['payee_information'] ?? '' }}:</strong>
   <address>
-{{ (($ViewBilling['payee'] ?? null) ?? null) }}  </address>
+{{ $ViewBilling['payee'] ?? '' }}  </address>
 </div>
-<div class="col-sm-6 order-sm-0"> <strong>{{ (($Lang['payer_information'] ?? null) ?? null) }}:</strong>
+<div class="col-sm-6 order-sm-0"> <strong>{{ $Lang['payer_information'] ?? '' }}:</strong>
   <address>
-{{ (($ViewBilling['detail']['companyname'] ?? null) ?? null) }}<br>
-  {{ (($Lang['full_name'] ?? null) ?? null) }}：{{ (($ViewBilling['detail']['username'] ?? null) ?? null) }}<br>
-  {{ (($Lang['telephone'] ?? null) ?? null) }}：@if(($ViewBilling['detail']['phonenumber'] ?? null) == "")-
-@else(){{ (($ViewBilling['detail']['phonenumber'] ?? null) ?? null) }}@endif()
+{{ $ViewBilling['detail']['companyname'] ?? '' }}<br>
+  {{ $Lang['full_name'] ?? '' }}：{{ $ViewBilling['detail']['username'] ?? '' }}<br>
+  {{ $Lang['telephone'] ?? '' }}：@if(($ViewBilling['detail']['phonenumber'] ?? null) == "")-
+@else{{ $ViewBilling['detail']['phonenumber'] ?? '' }}@endif
   </address>
 </div>
   </div>
   <div class="row">
-<div class="col-sm-6"> <strong>{{ (($Lang['creation_time'] ?? null) ?? null) }}:</strong><br>
-  <span> {{ date("Y-m-d H:i:s", is_numeric((($ViewBilling['detail']['create_time'] ?? null) ?? null)) ? (int)(($ViewBilling['detail']['create_time'] ?? null) ?? null) : (int)strtotime((string)(($ViewBilling['detail']['create_time'] ?? null) ?? null))) }} </span> <br>
+<div class="col-sm-6"> <strong>{{ $Lang['creation_time'] ?? '' }}:</strong><br>
+  <span> {{ date("Y-m-d H:i:s", is_numeric(($ViewBilling['detail']['create_time'] ?? null)) ? (int)($ViewBilling['detail']['create_time'] ?? null) : (int)strtotime((string)($ViewBilling['detail']['create_time'] ?? null))) }} </span> <br>
   <br>
 </div>
   </div>
@@ -118,29 +120,29 @@ padding-top: 1.25rem
 <table class="table mb-0" style="border:#ddd 1px solid">
   <thead class="card-header px-3">
 <tr>
-  <td class="border-top-0" style="width:80%"><strong>{{ (($Lang['bill_details'] ?? null) ?? null) }}</strong></td>
-  <td class="text-center border-top-0" style="width:5%"><strong>{{ (($Lang['table_title_divert_type'] ?? null) ?? null) }}</strong></td>
-  <td class="text-center border-top-0" style="width:15%"><strong>{{ (($Lang['amount_money'] ?? null) ?? null) }}</strong></td>
+  <td class="border-top-0" style="width:80%"><strong>{{ $Lang['bill_details'] ?? '' }}</strong></td>
+  <td class="text-center border-top-0" style="width:5%"><strong>{{ $Lang['table_title_divert_type'] ?? '' }}</strong></td>
+  <td class="text-center border-top-0" style="width:15%"><strong>{{ $Lang['amount_money'] ?? '' }}</strong></td>
 </tr>
   </thead>
   <tbody>
-  @foreach((($ViewBilling['invoice_items'] ?? null) ?? []) as $item)
+  @foreach(($ViewBilling['invoice_items'] ?? []) as $item)
 <tr>
   <td>
 @foreach((explode("\n", ($item['description'] ?? null)) ?? []) as $desc)
-  <div>{{ ($desc ?? null) }}</div>
-@endforeach()
+  <div>{{ $desc ?? '' }}</div>
+@endforeach
   </td>
-  <td class="text-center">{{ (($item['type_zh'] ?? null) ?? null) }}</td>
-  <td class="text-center">{{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($item['amount'] ?? null) ?? null) }}{{ (($ViewBilling['currency']['suffix'] ?? null) ?? null) }}</td>
+  <td class="text-center">{{ $item['type_zh'] ?? '' }}</td>
+  <td class="text-center">{{ $ViewBilling['currency']['prefix'] ?? '' }}{{ $item['amount'] ?? '' }}{{ $ViewBilling['currency']['suffix'] ?? '' }}</td>
 </tr>
-  @endforeach()
+  @endforeach
   </tbody>
 <tfoot class="card-footer">
   <tr>
   <td class="text-left"></td>
-  <td class="text-center"><strong>{{ (($Lang['total'] ?? null) ?? null) }}</strong></td>
-  <td class="text-center"><strong>{{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['total'] ?? null) ?? null) }}{{ (($ViewBilling['currency']['suffix'] ?? null) ?? null) }}</strong></td>
+  <td class="text-center"><strong>{{ $Lang['total'] ?? '' }}</strong></td>
+  <td class="text-center"><strong>{{ $ViewBilling['currency']['prefix'] ?? '' }}{{ $Pay['total'] ?? '' }}{{ $ViewBilling['currency']['suffix'] ?? '' }}</strong></td>
 </tr>
 </tfoot>
 </table>
@@ -154,26 +156,26 @@ padding-top: 1.25rem
   @if(($ViewBilling['accounts'] ?? null))
   <thead>
 <tr>
-  <td class="text-center"><strong>{{ (($Lang['transaction_serial_number'] ?? null) ?? null) }}</strong></td>
-  <td class="text-center"><strong>{{ (($Lang['amount_money'] ?? null) ?? null) }}</strong></td>
-  <td class="text-center"><strong>{{ (($Lang['payment_zh'] ?? null) ?? null) }}</strong></td>
-  <td class="text-center"><strong>{{ (($Lang['payment_time'] ?? null) ?? null) }}</strong></td>
+  <td class="text-center"><strong>{{ $Lang['transaction_serial_number'] ?? '' }}</strong></td>
+  <td class="text-center"><strong>{{ $Lang['amount_money'] ?? '' }}</strong></td>
+  <td class="text-center"><strong>{{ $Lang['payment_zh'] ?? '' }}</strong></td>
+  <td class="text-center"><strong>{{ $Lang['payment_time'] ?? '' }}</strong></td>
 </tr>
   </thead>
   <tbody>
-@foreach((($ViewBilling['accounts'] ?? null) ?? []) as $var)
+@foreach(($ViewBilling['accounts'] ?? []) as $var)
   <tr>
-<td class="text-center">{{ (($var['trans_id'] ?? null) ?? null) }}</td>
-<td class="text-center">{{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($var['amount_in'] ?? null) ?? null) }}{{ (($ViewBilling['currency']['suffix'] ?? null) ?? null) }}</td>
-<td class="text-center">{{ (($var['gateway'] ?? null) ?? null) }}</td>
-<td class="text-center">{{ date("Y-m-d H:i:s", is_numeric((($var['pay_time'] ?? null) ?? null)) ? (int)(($var['pay_time'] ?? null) ?? null) : (int)strtotime((string)(($var['pay_time'] ?? null) ?? null))) }}</td>
+<td class="text-center">{{ $var['trans_id'] ?? '' }}</td>
+<td class="text-center">{{ $ViewBilling['currency']['prefix'] ?? '' }}{{ $var['amount_in'] ?? '' }}{{ $ViewBilling['currency']['suffix'] ?? '' }}</td>
+<td class="text-center">{{ $var['gateway'] ?? '' }}</td>
+<td class="text-center">{{ date("Y-m-d H:i:s", is_numeric(($var['pay_time'] ?? null)) ? (int)($var['pay_time'] ?? null) : (int)strtotime((string)($var['pay_time'] ?? null))) }}</td>
   </tr>
-@endforeach()
+@endforeach
   </tbody>
-  @endif()
+  @endif
 </table>
   </div>
-  @endif()
+  @endif
 </main>
   <!-- Footer -->
   <footer class="text-center">
@@ -211,17 +213,17 @@ padding-top: 1.25rem
 <div class="col-md-9">
   <div class="d-flex justify-content-between align-items-md-center flex-column flex-md-row" >
 <div class="d-flex flex-column px-0 order-2 order-md-1" style="z-index:2">
-  <span class="font-size-20 font-weight-bold text-white mb-3">{!! \App\Services\Theme\ThemeOutput::json((($ViewBilling['detail']['username'] ?? null) ?? null)) !!}</span>
+  <span class="font-size-20 font-weight-bold text-white mb-3">{!! Js::encode(($ViewBilling['detail']['username'] ?? null)) !!}</span>
 
   <span class="d-flex flex-column font-size-16 font-weight-bold text-white">
-<span>{!! \App\Services\Theme\ThemeOutput::json((($ViewBilling['detail']['companyname'] ?? null) ?? null)) !!}</span>
-<span>{!! \App\Services\Theme\ThemeOutput::json((($UserInfo['user']['address1'] ?? null) ?? null)) !!}</span>
+<span>{!! Js::encode(($ViewBilling['detail']['companyname'] ?? null)) !!}</span>
+<span>{!! Js::encode(($UserInfo['user']['address1'] ?? null)) !!}</span>
   </span>
 </div>
 <h3 class="display-4 font-weight-bold text-white order-1 order-md-2">
 @if(($Pay['PayStatus'] ?? null)=='Paid')
-{!! \App\Services\Theme\ThemeOutput::json((($Lang['paid'] ?? null) ?? null)) !!}@else()
-{!! \App\Services\Theme\ThemeOutput::json((($Lang['unpaid'] ?? null) ?? null)) !!}@endif()
+{!! Js::encode(($Lang['paid'] ?? null)) !!}@else
+{!! Js::encode(($Lang['unpaid'] ?? null)) !!}@endif
 </h3>
   </div>
 </div>
@@ -244,20 +246,20 @@ padding-top: 1.25rem
   <div class="row pb-26">
 <div class="col-md-3 border-right-md pr-md-10 py-md-10">
   <!--begin::Invoice To-->
-  <div class="text-dark-50 font-size-lg font-weight-bold mb-3">{!! \App\Services\Theme\ThemeOutput::json((($Lang['payment_to'] ?? null) ?? null)) !!}:</div>
-  <div class="font-size-lg font-weight-bold mb-10">{!! \App\Services\Theme\ThemeOutput::json((($ViewBilling['payee'] ?? null) ?? null)) !!}</div>
+  <div class="text-dark-50 font-size-lg font-weight-bold mb-3">{!! Js::encode(($Lang['payment_to'] ?? null)) !!}:</div>
+  <div class="font-size-lg font-weight-bold mb-10">{!! Js::encode(($ViewBilling['payee'] ?? null)) !!}</div>
   <!--end::Invoice To-->
   <!--begin::Invoice No-->
-  <div class="text-dark-50 font-size-lg font-weight-bold mb-3">{!! \App\Services\Theme\ThemeOutput::json((($Lang['payment_method'] ?? null) ?? null)) !!}:</div>
-  <div class="font-size-lg font-weight-bold mb-10">{!! \App\Services\Theme\ThemeOutput::json((($ViewBilling['detail']['payment_zh'] ?? null) ?? null)) !!}</div>
+  <div class="text-dark-50 font-size-lg font-weight-bold mb-3">{!! Js::encode(($Lang['payment_method'] ?? null)) !!}:</div>
+  <div class="font-size-lg font-weight-bold mb-10">{!! Js::encode(($ViewBilling['detail']['payment_zh'] ?? null)) !!}</div>
   <!--end::Invoice No-->
   <!--begin::Invoice Date-->
-  <div class="text-dark-50 font-size-lg font-weight-bold mb-3">{!! \App\Services\Theme\ThemeOutput::json((($Lang['billing_time'] ?? null) ?? null)) !!}:</div>
+  <div class="text-dark-50 font-size-lg font-weight-bold mb-3">{!! Js::encode(($Lang['billing_time'] ?? null)) !!}:</div>
   <div class="font-size-lg font-weight-bold">@if(($ViewBilling['detail']['paid_time'] ?? null))
-  {!! \App\Services\Theme\ThemeOutput::json(date("Y-m-d H:i:s", is_numeric((($ViewBilling['detail']['paid_time'] ?? null) ?? null)) ? (int)(($ViewBilling['detail']['paid_time'] ?? null) ?? null) : (int)strtotime((string)(($ViewBilling['detail']['paid_time'] ?? null) ?? null)))) !!}<br><br>
-@else()
+  {!! Js::encode(date("Y-m-d H:i:s", is_numeric(($ViewBilling['detail']['paid_time'] ?? null)) ? (int)($ViewBilling['detail']['paid_time'] ?? null) : (int)strtotime((string)($ViewBilling['detail']['paid_time'] ?? null)))) !!}<br><br>
+@else
   -
-@endif()</div>
+@endif</div>
   <!--end::Invoice Date-->
 </div>
 <div class="col-md-9 py-10 pl-md-10">
@@ -270,22 +272,22 @@ padding-top: 1.25rem
   </colgroup>
   <thead>
 <tr>
-  <th class="pt-1 pb-9 pl-0 pl-md-5 font-weight-bolder text-muted font-size-lg text-uppercase">{!! \App\Services\Theme\ThemeOutput::json((($Lang['type'] ?? null) ?? null)) !!}</th>
-  <th class="pt-1 pb-9 text-left font-weight-bolder text-muted font-size-lg text-uppercase">{!! \App\Services\Theme\ThemeOutput::json((($Lang['project'] ?? null) ?? null)) !!}</th>
-  <th class="pt-1 pb-9 text-right font-weight-bolder text-muted font-size-lg text-uppercase">{!! \App\Services\Theme\ThemeOutput::json((($Lang['amount_money'] ?? null) ?? null)) !!}</th>
+  <th class="pt-1 pb-9 pl-0 pl-md-5 font-weight-bolder text-muted font-size-lg text-uppercase">{!! Js::encode(($Lang['type'] ?? null)) !!}</th>
+  <th class="pt-1 pb-9 text-left font-weight-bolder text-muted font-size-lg text-uppercase">{!! Js::encode(($Lang['project'] ?? null)) !!}</th>
+  <th class="pt-1 pb-9 text-right font-weight-bolder text-muted font-size-lg text-uppercase">{!! Js::encode(($Lang['amount_money'] ?? null)) !!}</th>
 </tr>
   </thead>
   <tbody>
-  @foreach((($ViewBilling['invoice_items'] ?? null) ?? []) as $item)
+  @foreach(($ViewBilling['invoice_items'] ?? []) as $item)
   <tr>
-  <td class="font-weight-bold pl-0 pl-md-5 pt-7 d-flex align-items-center">{!! \App\Services\Theme\ThemeOutput::json((($item['type_zh'] ?? null) ?? null)) !!}</td>
+  <td class="font-weight-bold pl-0 pl-md-5 pt-7 d-flex align-items-center">{!! Js::encode(($item['type_zh'] ?? null)) !!}</td>
   <td class="text-left pt-7">
   @foreach((explode("\n", ($item['description'] ?? null)) ?? []) as $desc)
-<div class="font-weight-bold">{!! \App\Services\Theme\ThemeOutput::json(($desc ?? null)) !!}</div>
-  @endforeach()</td>
-  <td class="text-right pt-7 font-weight-bold">{!! \App\Services\Theme\ThemeOutput::json((($ViewBilling['currency']['prefix'] ?? null) ?? null)) !!}{!! \App\Services\Theme\ThemeOutput::json((($item['amount'] ?? null) ?? null)) !!}{!! \App\Services\Theme\ThemeOutput::json((($ViewBilling['currency']['suffix'] ?? null) ?? null)) !!}</td>
+<div class="font-weight-bold">{!! Js::encode(($desc ?? null)) !!}</div>
+  @endforeach</td>
+  <td class="text-right pt-7 font-weight-bold">{!! Js::encode(($ViewBilling['currency']['prefix'] ?? null)) !!}{!! Js::encode(($item['amount'] ?? null)) !!}{!! Js::encode(($ViewBilling['currency']['suffix'] ?? null)) !!}</td>
   </tr>
-  @endforeach()
+  @endforeach
   
   </tbody>
 </table>
@@ -301,26 +303,26 @@ padding-top: 1.25rem
 
   <thead>
   <tr>
-  <th>{!! \App\Services\Theme\ThemeOutput::json((($Lang['transaction_date'] ?? null) ?? null)) !!}</th>
-  <th>{!! \App\Services\Theme\ThemeOutput::json((($Lang['payment_method'] ?? null) ?? null)) !!}</th>
-  <th>{!! \App\Services\Theme\ThemeOutput::json((($Lang['transaction_serial_number'] ?? null) ?? null)) !!}</th>
-  <th>{!! \App\Services\Theme\ThemeOutput::json((($Lang['amount_money'] ?? null) ?? null)) !!}</th>
+  <th>{!! Js::encode(($Lang['transaction_date'] ?? null)) !!}</th>
+  <th>{!! Js::encode(($Lang['payment_method'] ?? null)) !!}</th>
+  <th>{!! Js::encode(($Lang['transaction_serial_number'] ?? null)) !!}</th>
+  <th>{!! Js::encode(($Lang['amount_money'] ?? null)) !!}</th>
   </tr>
   </thead>
   <tbody>
-@foreach((($ViewBilling['accounts'] ?? null) ?? []) as $accounts)
+@foreach(($ViewBilling['accounts'] ?? []) as $accounts)
   <tr class="table-light">
-  <td>{!! \App\Services\Theme\ThemeOutput::json(date("Y-m-d H:i:s", is_numeric((($accounts['pay_time'] ?? null) ?? null)) ? (int)(($accounts['pay_time'] ?? null) ?? null) : (int)strtotime((string)(($accounts['pay_time'] ?? null) ?? null)))) !!}</td>
-  <td>{!! \App\Services\Theme\ThemeOutput::json((($accounts['gateway'] ?? null) ?? null)) !!}</td>
-  <td>@if(($accounts['trans_id'] ?? null)){!! \App\Services\Theme\ThemeOutput::json((($accounts['trans_id'] ?? null) ?? null)) !!}@else()-@endif()</td>
-  <td>{!! \App\Services\Theme\ThemeOutput::json((($accounts['amount_in'] ?? null) ?? null)) !!}</td>
+  <td>{!! Js::encode(date("Y-m-d H:i:s", is_numeric(($accounts['pay_time'] ?? null)) ? (int)($accounts['pay_time'] ?? null) : (int)strtotime((string)($accounts['pay_time'] ?? null)))) !!}</td>
+  <td>{!! Js::encode(($accounts['gateway'] ?? null)) !!}</td>
+  <td>@if(($accounts['trans_id'] ?? null)){!! Js::encode(($accounts['trans_id'] ?? null)) !!}@else-@endif</td>
+  <td>{!! Js::encode(($accounts['amount_in'] ?? null)) !!}</td>
   </tr>
-@endforeach()
+@endforeach
 
   </tbody>
   </table>
   </div>
-  @endif()
+  @endif
 </div>
   </div>
 
@@ -361,7 +363,7 @@ top: scrollHeight
 $(".pdfdownload").show();
 $(".printicon").show();
   }, 100);
-  toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['please_wait_while_building'] ?? null) ?? null)) !!}...')
+  toastr.success('{!! Theme::jsFragment(($Lang['please_wait_while_building'] ?? null)) !!}...')
   html2canvas(document.getElementById('pdfCentent'), {
 allowTaint: true
   }).then(function (canvas) {
@@ -386,7 +388,7 @@ if (leftHeight > 0) {
 }
   }
 }
-PDF.save('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['bill'] ?? null) ?? null)) !!}#{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}_' + new Date().getTime())
+PDF.save('{!! Theme::jsFragment(($Lang['bill'] ?? null)) !!}#{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}_' + new Date().getTime())
   })
 });
   })
@@ -404,26 +406,26 @@ return null;
 var wakeup = getQueryString("wakeup");
 if (wakeup == 1) {
 $("#payamount").click();
-var payStatus = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['detail']['status'] ?? null) ?? null)) !!}';
+var payStatus = '{!! Theme::jsFragment(($ViewBilling['detail']['status'] ?? null)) !!}';
 if(payStatus == 'Paid'){
   setTimeout(function () {
 $('#pay').hide();
 $('.modal-backdrop').hide();
-let invoiceid = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['invoiceid'] ?? null) ?? null)) !!}'
-$.post('/check_order', {id:'{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['invoiceid'] ?? null) ?? null)) !!}'},
+let invoiceid = '{!! Theme::jsFragment(($Pay['invoiceid'] ?? null)) !!}'
+$.post('/check_order', {id:'{!! Theme::jsFragment(($Pay['invoiceid'] ?? null)) !!}'},
 function(data){
 if(data.status==1000){
 $("#myLargeModalLabel").html("账单 - "+invoiceid);
 if (data.data){
 location.href = data.data
-} else if ('{!! \App\Services\Theme\ThemeOutput::jsFragment(($ReturnUrl ?? null)) !!}') {
-location.href = '{!! \App\Services\Theme\ThemeOutput::jsFragment(($ReturnUrl ?? null)) !!}'
-} else if ('{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['detail']['url'] ?? null) ?? null)) !!}') { // 账单有回跳地址 优先处理
-location.href = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['detail']['url'] ?? null) ?? null)) !!}'
-} else if ('{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['invoice_items']['0']['hid'] ?? null) ?? null)) !!}' == '0') {
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['invoice_items']['0']['groupid'] ?? null) ?? null)) !!}'
+} else if ('{!! Theme::jsFragment(($ReturnUrl ?? null)) !!}') {
+location.href = '{!! Theme::jsFragment(($ReturnUrl ?? null)) !!}'
+} else if ('{!! Theme::jsFragment(($ViewBilling['detail']['url'] ?? null)) !!}') { // 账单有回跳地址 优先处理
+location.href = '{!! Theme::jsFragment(($ViewBilling['detail']['url'] ?? null)) !!}'
+} else if ('{!! Theme::jsFragment(($ViewBilling['invoice_items']['0']['hid'] ?? null)) !!}' == '0') {
+location.href = 'service?groupid={!! Theme::jsFragment(($ViewBilling['invoice_items']['0']['groupid'] ?? null)) !!}'
 } else {
-location.href = 'servicedetail?id={!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['invoice_items']['0']['hid'] ?? null) ?? null)) !!}'
+location.href = 'servicedetail?id={!! Theme::jsFragment(($ViewBilling['invoice_items']['0']['hid'] ?? null)) !!}'
 }
 }
 

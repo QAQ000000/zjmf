@@ -1,40 +1,42 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 
 @if($ErrorMsg)
 @include('clientarea.error.alert', ['value' => ($ErrorMsg ?? '')])
-@endif()
+@endif
 
 <div>
 <form>
-<input type="hidden" value="{{ ($Token ?? null) }}" />
+<input type="hidden" value="{{ $Token ?? '' }}" />
 <div class="pay-body">
 
 <h4 class="pay-title">
 @if($Action=='recharge')
 充值账单
 @elseif(($Pay['PayStatus'] ?? null) !=='Paid')
-总价{{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['total'] ?? null) ?? null) }}，还需支付：
+总价{{ $ViewBilling['currency']['prefix'] ?? '' }}{{ $Pay['total'] ?? '' }}，还需支付：
 <!-- @if(($Pay['use_credit_limit'] ?? null))
 ，还需支付：
-@else()
+@else
 @if(($Pay['deduction'] ?? null))
 ，还需支付：
-@endif()
-@endif() -->
-@endif()
+@endif
+@endif -->
+@endif
 </h4>
   @if(($Pay['pay_html']['type'] ?? null)=='url')
 <h2 style="margin-top:10px">
-{{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['total'] ?? null) ?? null) }}{{ (($ViewBilling['currency']['suffix'] ?? null) ?? null) }}</h2>
- @endif()
-<!-- <div class="pay-amount">{{ (($Pay['total_desc'] ?? null) ?? null) }}</div> -->
+{{ $ViewBilling['currency']['prefix'] ?? '' }}{{ $Pay['total'] ?? '' }}{{ $ViewBilling['currency']['suffix'] ?? '' }}</h2>
+ @endif
+<!-- <div class="pay-amount">{{ $Pay['total_desc'] ?? '' }}</div> -->
 @if(($Pay['use_credit_limit'] ?? null))
 <!-- <div class="btn-group">
 <button type="button" class="btn btn-primary active">信用额支付</button>
 @if(($Pay['action'] ?? null) == 'viewbilling')
-<a href="/viewbilling?id={{ (($Pay['invoiceid'] ?? null) ?? null) }}&use_credit_limit=0" class="btn btn-default active" role="button">现金支付</a>
-@else()
-<a href="javascript: payamount({{ \App\Services\Theme\ThemeOutput::json((($Pay['invoiceid'] ?? null) ?? null)) }},0);" class="btn btn-default active" role="button">现金支付</a>
-@endif()
+<a href="/viewbilling?id={{ $Pay['invoiceid'] ?? '' }}&use_credit_limit=0" class="btn btn-default active" role="button">现金支付</a>
+@else
+<a href="javascript: payamount({{ Js::encode(($Pay['invoiceid'] ?? null)) }},0);" class="btn btn-default active" role="button">现金支付</a>
+@endif
 </div> -->
 <div class="pay-area">
 <div id="pay-type">
@@ -42,53 +44,53 @@
 @if(($Pay['pay_html']['type'] ?? null)=='url')
 <a href="" target="_blank" id="canvas"></a>
 @elseif(($Pay['pay_html']['type'] ?? null)=='insert'&&($Pay['PayStatus'] ?? null)!='Paid')
-<object data="{{ (($Pay['pay_html']['data'] ?? null) ?? null) }}" style="width: 200px; height: 210px;"></object>
+<object data="{{ $Pay['pay_html']['data'] ?? '' }}" style="width: 200px; height: 210px;"></object>
 @elseif(($Pay['pay_html']['type'] ?? null)=='jump')
-<div class="pay-text"><p>请在新页面进行支付<br/>如跳转失败，请点击<a href="{{ \App\Services\Theme\ThemeOutput::url((($Pay['pay_html']['data'] ?? null) ?? null), false) }}">去支付</a></p></div>
+<div class="pay-text"><p>请在新页面进行支付<br/>如跳转失败，请点击<a href="{{ Theme::url(($Pay['pay_html']['data'] ?? null), false) }}">去支付</a></p></div>
 <div class="pay-tools" style="margin-top:10px">
 <select class="form-control select-pay" >
-@foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Pay['gateway_list'] ?? []) as $item)
+<option value="{{ $item['name'] ?? '' }}" @selected(($item['name'] ?? null)==($Pay['payment'] ?? null))>{{ $item['title'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
 @elseif(($Pay['pay_html']['type'] ?? null)=='html')
 
-<!--{{ (($Pay['pay_html']['data'] ?? null) ?? null) }}-->
+<!--{{ $Pay['pay_html']['data'] ?? '' }}-->
 <div class="add-html" id="pay-type">
 
 </div>
 <div class="pay-tools" style="margin-top:10px">
 {{--@if($Action!='recharge')
 <select class="form-control select-pay" >
-@foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Pay['gateway_list'] ?? []) as $item)
+<option value="{{ $item['name'] ?? '' }}" @selected(($item['name'] ?? null)==($Pay['payment'] ?? null))>{{ $item['title'] ?? '' }}</option>
+@endforeach
 </select>
-@endif()--}}
+@endif--}}
 <select class="form-control select-pay" >
-@foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Pay['gateway_list'] ?? []) as $item)
+<option value="{{ $item['name'] ?? '' }}" @selected(($item['name'] ?? null)==($Pay['payment'] ?? null))>{{ $item['title'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
-@endif()
+@endif
 
 </div>
 
 @if(($Pay['PayStatus'] ?? null)!='Paid')
 <div class="par_balance">
 <img src="@themeAsset('assets/images/xinyong-bg.png')" alt="">
-<span class="balance_money" style="color:#1676FE"> {{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['total'] ?? null) ?? null) }}{{ (($ViewBilling['currency']['suffix'] ?? null) ?? null) }}</span>
+<span class="balance_money" style="color:#1676FE"> {{ $ViewBilling['currency']['prefix'] ?? '' }}{{ $Pay['total'] ?? '' }}{{ $ViewBilling['currency']['suffix'] ?? '' }}</span>
 </div>
-@endif()
+@endif
 <!-- 支付成功遮罩层 -->
 <div class="pay_area_mask" >
 <img src="@themeAsset('assets/images/paySuccess.svg')" alt="" width="100px">
 <h4>支付成功</h4>
 </div>
 </div>
-@else()
+@else
 <div class="pay-area">
 <div id="pay-type">
 
@@ -96,66 +98,66 @@
 <a href="" target="_blank" id="canvas"></a>
 <div class="pay-tools" style="margin-top:10px">
 <select class="form-control select-pay" >
-@foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Pay['gateway_list'] ?? []) as $item)
+<option value="{{ $item['name'] ?? '' }}" @selected(($item['name'] ?? null)==($Pay['payment'] ?? null))>{{ $item['title'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
 @elseif(($Pay['pay_html']['type'] ?? null)=='insert'&&($Pay['PayStatus'] ?? null)!='Paid')
-<object data="{{ (($Pay['pay_html']['data'] ?? null) ?? null) }}" style="width: 200px; height: 210px;"></object>
+<object data="{{ $Pay['pay_html']['data'] ?? '' }}" style="width: 200px; height: 210px;"></object>
 <div class="pay-tools" style="margin-top:10px">   
 <select class="form-control select-pay" >
-@foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Pay['gateway_list'] ?? []) as $item)
+<option value="{{ $item['name'] ?? '' }}" @selected(($item['name'] ?? null)==($Pay['payment'] ?? null))>{{ $item['title'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
 @elseif(($Pay['pay_html']['type'] ?? null)=='jump')
-<div class="pay-text"><p>请在新页面进行支付<br/>如跳转失败，请点击<a href="{{ \App\Services\Theme\ThemeOutput::url((($Pay['pay_html']['data'] ?? null) ?? null), false) }}">去支付</a></p></div>
+<div class="pay-text"><p>请在新页面进行支付<br/>如跳转失败，请点击<a href="{{ Theme::url(($Pay['pay_html']['data'] ?? null), false) }}">去支付</a></p></div>
 <div class="pay-tools" style="margin-top:10px">
 {{--@if($Action!='recharge')
 <select class="form-control select-pay" >
-@foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Pay['gateway_list'] ?? []) as $item)
+<option value="{{ $item['name'] ?? '' }}" @selected(($item['name'] ?? null)==($Pay['payment'] ?? null))>{{ $item['title'] ?? '' }}</option>
+@endforeach
 </select>
-@endif()--}}
+@endif--}}
 <select class="form-control select-pay" >
-@foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Pay['gateway_list'] ?? []) as $item)
+<option value="{{ $item['name'] ?? '' }}" @selected(($item['name'] ?? null)==($Pay['payment'] ?? null))>{{ $item['title'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
 @elseif(($Pay['pay_html']['type'] ?? null)=='html')
-<!--{{ (($Pay['pay_html']['data'] ?? null) ?? null) }}-->
+<!--{{ $Pay['pay_html']['data'] ?? '' }}-->
 <div class="add-html" id="pay-type">
 
 </div>
 <div class="pay-tools" style="margin-top:10px">
 {{--@if($Action!='recharge')
 <select class="form-control select-pay" >
-@foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Pay['gateway_list'] ?? []) as $item)
+<option value="{{ $item['name'] ?? '' }}" @selected(($item['name'] ?? null)==($Pay['payment'] ?? null))>{{ $item['title'] ?? '' }}</option>
+@endforeach
 </select>
-@endif()--}}
+@endif--}}
 <select class="form-control select-pay" >
-@foreach((($Pay['gateway_list'] ?? null) ?? []) as $item)
-<option value="{{ (($item['name'] ?? null) ?? null) }}" @if(($item['name'] ?? null)==($Pay['payment'] ?? null))selected{{ '' }}@endif()>{{ (($item['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Pay['gateway_list'] ?? []) as $item)
+<option value="{{ $item['name'] ?? '' }}" @selected(($item['name'] ?? null)==($Pay['payment'] ?? null))>{{ $item['title'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
-@endif()
+@endif
 
 </div>
 @if(($Pay['PayStatus'] ?? null)!='Paid')
 @if(($Pay['use_credit'] ?? null)==1&&($Pay['credit_enough'] ?? null)==1)
 <div class="par_balance">
 <img src="@themeAsset('assets/images/xianjin-bg.png')" alt="">
-<span class="balance_money"> {{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['total'] ?? null) ?? null) }}{{ (($ViewBilling['currency']['suffix'] ?? null) ?? null) }}</span>
+<span class="balance_money"> {{ $ViewBilling['currency']['prefix'] ?? '' }}{{ $Pay['total'] ?? '' }}{{ $ViewBilling['currency']['suffix'] ?? '' }}</span>
 </div>
-@endif()
-@endif()
+@endif
+@endif
 
 <!-- 支付成功遮罩层 -->
 <div class="pay_area_mask" >
@@ -165,8 +167,8 @@
 </div>
 @if(($Pay['use_credit_limit'] ?? null) == 1)
 
-@endif()
-@endif()
+@endif
+@endif
 </div>
 </form>
 
@@ -177,21 +179,21 @@
 <img width="20" src="@themeAsset('assets/images/CreditCard.png')" alt="">
 </span>
 <span class="font-weight-bold mr-2">
-   可用信用额 {{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['credit_limit_balance'] ?? null) ?? null) }}</span>
+   可用信用额 {{ $ViewBilling['currency']['prefix'] ?? '' }}{{ $Pay['credit_limit_balance'] ?? '' }}</span>
 {{-- <div class="custom-control custom-checkbox">
-<input type="checkbox" name="use_credit_limit" class="custom-control-input use_credit_limit" id="customCheck1" @if(($Pay['use_credit_limit'] ?? null)==1)checked{{ '' }}@endif() disabled>
+<input type="checkbox" name="use_credit_limit" class="custom-control-input use_credit_limit" id="customCheck1" @checked(($Pay['use_credit_limit'] ?? null)==1) disabled>
 <label class="custom-control-label" for="customCheck1">使用信用额支付</label>
 </div> --}}
 </div>
 <div>
 @if(($Pay['use_credit_limit'] ?? null)==1 || ($Pay['pay'] ?? null)==true)
 <button type="button" class="btn btn-primary  waves-effect pay-now" onclick="payNow()">信用额支付</button>
-@endif()
+@endif
 
 </div>
 </div>
 
-@else()
+@else
 <div class="modal-footer mt-2 d-flex justify-content-between ">
 <div class="d-flex align-items-center footer-pay-balance ">
 
@@ -201,24 +203,24 @@
 <img width="20" src="@themeAsset('assets/images/gold.svg')" alt="">
 </span>
 <span class="font-weight-bold mr-2">
-当前余额{{ (($ViewBilling['currency']['prefix'] ?? null) ?? null) }}{{ (($Pay['credit'] ?? null) ?? null) }}</span>
+当前余额{{ $ViewBilling['currency']['prefix'] ?? '' }}{{ $Pay['credit'] ?? '' }}</span>
 <div class="custom-control custom-checkbox">
-<input type="checkbox" name="use_credit" class="custom-control-input use_credit" id="customCheckPay" @if(($Pay['use_credit'] ?? null)==1)checked{{ '' }}@endif()>
+<input type="checkbox" name="use_credit" class="custom-control-input use_credit" id="customCheckPay" @checked(($Pay['use_credit'] ?? null)==1)>
 <label class="custom-control-label" for="customCheckPay">使用余额支付</label>
 </div>
-@endif()
-@endif()
+@endif
+@endif
 
 </div>
 <div>
 
 @if((($Pay['use_credit'] ?? null)==1&&($Pay['credit_enough'] ?? null)==1) || ($Pay['pay'] ?? null)==true)
 <button type="button" class="btn btn-primary  waves-effect pay-now" onclick="payNow()">立即支付</button>
-@endif()
+@endif
 
 </div>
 </div>
-@endif()
+@endif
 
 </div>
 <script type="text/javascript" src="@themeAsset('assets/libs/qrcode/qrcode.min.js')"></script>
@@ -227,23 +229,23 @@
 <script>
 var timer = null
 $(function(){
-let payStatus = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['detail']['status'] ?? null) ?? null)) !!}';
-let orderNum = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['detail']['id'] ?? null) ?? null)) !!}';
-let invoiceid = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['invoiceid'] ?? null) ?? null)) !!}';
+let payStatus = '{!! Theme::jsFragment(($ViewBilling['detail']['status'] ?? null)) !!}';
+let orderNum = '{!! Theme::jsFragment(($ViewBilling['detail']['id'] ?? null)) !!}';
+let invoiceid = '{!! Theme::jsFragment(($Pay['invoiceid'] ?? null)) !!}';
 if(invoiceid == "" || invoiceid == null || invoiceid == undefined){
-invoiceid = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Post['invoiceid'] ?? null) ?? null)) !!}';
+invoiceid = '{!! Theme::jsFragment(($Post['invoiceid'] ?? null)) !!}';
 }
 $("#myLargeModalLabel").html("账单 - "+invoiceid);
 // 动态添加支付方式下拉
 if($(".modal-header .paySelect").length == 0 && payStatus!='Paid'){
-let pmAction = '{!! \App\Services\Theme\ThemeOutput::jsFragment(($Action ?? null)) !!}';
-let is_open_credit_limit = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($paymt['is_open_credit_limit'] ?? null) ?? null)) !!}';
-let credit_limit_balance = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($paymt['credit_limit_balance'] ?? null) ?? null)) !!}';
-let is_open_shd_credit_limit = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($paymt['is_open_shd_credit_limit'] ?? null) ?? null)) !!}';
-let subtotal = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($paymt['subtotal'] ?? null) ?? null)) !!}';
-let invoiceid = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['invoiceid'] ?? null) ?? null)) !!}';
+let pmAction = '{!! Theme::jsFragment(($Action ?? null)) !!}';
+let is_open_credit_limit = '{!! Theme::jsFragment(($paymt['is_open_credit_limit'] ?? null)) !!}';
+let credit_limit_balance = '{!! Theme::jsFragment(($paymt['credit_limit_balance'] ?? null)) !!}';
+let is_open_shd_credit_limit = '{!! Theme::jsFragment(($paymt['is_open_shd_credit_limit'] ?? null)) !!}';
+let subtotal = '{!! Theme::jsFragment(($paymt['subtotal'] ?? null)) !!}';
+let invoiceid = '{!! Theme::jsFragment(($Pay['invoiceid'] ?? null)) !!}';
 let xyeHtml = '';
-let selectChecked = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['use_credit_limit'] ?? null) ?? null)) !!}'
+let selectChecked = '{!! Theme::jsFragment(($Pay['use_credit_limit'] ?? null)) !!}'
 if(selectChecked==1){
 selectChecked = "selected"
 }else{
@@ -259,8 +261,8 @@ ${xyeHtml}
 </select>`)
 }
 }
-var pay_html = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['pay_html'] ?? null) ?? null)) !!}'
-var patStatus = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['PayStatus'] ?? null) ?? null)) !!}'
+var pay_html = '{!! Theme::jsFragment(($Pay['pay_html'] ?? null)) !!}'
+var patStatus = '{!! Theme::jsFragment(($Pay['PayStatus'] ?? null)) !!}'
 if(patStatus=='Paid'){
 $('.pay_area_mask').css({'display':'flex','flex-flow':'column'});
 $('.pay-amount').text('支付成功')
@@ -268,7 +270,7 @@ $('.select-pay').remove()
 $('.pay-now').remove()
 $('.footer-pay-balance').remove()
 
-}else if('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['credit_enough'] ?? null) ?? null)) !!}'==1&&'{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['use_credit'] ?? null) ?? null)) !!}'==1||!pay_html){
+}else if('{!! Theme::jsFragment(($Pay['credit_enough'] ?? null)) !!}'==1&&'{!! Theme::jsFragment(($Pay['use_credit'] ?? null)) !!}'==1||!pay_html){
 let id = setTimeout(() => {  }, 0);
 while(id > 0){
 window.clearTimeout(id)
@@ -280,7 +282,7 @@ else {
 init()
 }
 function init(){
-var pay = '{!! \App\Services\Theme\ThemeOutput::jsFragment((\App\Services\Theme\ThemeOutput::json(($Pay['pay_html'] ?? null)) ?? null)) !!}';
+var pay = '{!! Theme::jsFragment((Js::encode(($Pay['pay_html'] ?? null)) ?? null)) !!}';
 let splitHtml = pay.split('"html","data":"');
 let addHtml = "";
 if(pay.indexOf('"html","data":"') == -1){
@@ -302,7 +304,7 @@ $('#pay-type .add-html').html(addHtml);
 
 
    var timer = setInterval(function(){
-$.post('/check_order', {id:'{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['invoiceid'] ?? null) ?? null)) !!}'},
+$.post('/check_order', {id:'{!! Theme::jsFragment(($Pay['invoiceid'] ?? null)) !!}'},
 function(data){
 console.log('data: ', data);
 if(data.status==1000){
@@ -313,14 +315,14 @@ if(data.status==1000){
 clearInterval(timer)
 if (data.data){
 location.href = data.data
-} else if ('{!! \App\Services\Theme\ThemeOutput::jsFragment(($ReturnUrl ?? null)) !!}') {
-location.href = '{!! \App\Services\Theme\ThemeOutput::jsFragment(($ReturnUrl ?? null)) !!}'
-} else if ('{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['detail']['url'] ?? null) ?? null)) !!}') { // 账单有回跳地址 优先处理
-location.href = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['detail']['url'] ?? null) ?? null)) !!}'
-} else if ('{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['invoice_items']['0']['hid'] ?? null) ?? null)) !!}' == '0') {
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['invoice_items']['0']['groupid'] ?? null) ?? null)) !!}'
+} else if ('{!! Theme::jsFragment(($ReturnUrl ?? null)) !!}') {
+location.href = '{!! Theme::jsFragment(($ReturnUrl ?? null)) !!}'
+} else if ('{!! Theme::jsFragment(($ViewBilling['detail']['url'] ?? null)) !!}') { // 账单有回跳地址 优先处理
+location.href = '{!! Theme::jsFragment(($ViewBilling['detail']['url'] ?? null)) !!}'
+} else if ('{!! Theme::jsFragment(($ViewBilling['invoice_items']['0']['hid'] ?? null)) !!}' == '0') {
+location.href = 'service?groupid={!! Theme::jsFragment(($ViewBilling['invoice_items']['0']['groupid'] ?? null)) !!}'
 } else {
-location.href = 'servicedetail?id={!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['invoice_items']['0']['hid'] ?? null) ?? null)) !!}'
+location.href = 'servicedetail?id={!! Theme::jsFragment(($ViewBilling['invoice_items']['0']['hid'] ?? null)) !!}'
 }
 
 // $('.pay').modal('hide');
@@ -386,7 +388,7 @@ var payment = $('.select-pay').val();
 $("#pay-content,#pay .modal-body").html($('#loading-icon').html());
 $.ajax({
 type: "POST",
-data: { invoiceid: '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['invoiceid'] ?? null) ?? null)) !!}', use_credit:use_credit?1:0,payment: payment, use_credit_limit:0},
+data: { invoiceid: '{!! Theme::jsFragment(($Pay['invoiceid'] ?? null)) !!}', use_credit:use_credit?1:0,payment: payment, use_credit_limit:0},
 url: url,
 success: function (data) {
 
@@ -407,23 +409,23 @@ var selectType = $('.paySelect option:selected').val();
 var payment = $('.select-pay').val();
 $.ajax({
 type: "POST",
-data: { invoiceid: '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['invoiceid'] ?? null) ?? null)) !!}', use_credit:selectType == 0 ?1:0,payment: payment,use_credit_limit:selectType == 1 ?1:0},
+data: { invoiceid: '{!! Theme::jsFragment(($Pay['invoiceid'] ?? null)) !!}', use_credit:selectType == 0 ?1:0,payment: payment,use_credit_limit:selectType == 1 ?1:0},
 url: url,
 success: function (data) {
 clearInterval(timer)
 $("#pay-content,#pay .modal-body").html(data);
 $('.pay').modal('show');
 
-if ('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['credit_enough'] ?? null) ?? null)) !!}' == 1 || '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Pay['use_credit_limit'] ?? null) ?? null)) !!}') { // 余额足够 或者 使用信用额
-if ('{!! \App\Services\Theme\ThemeOutput::jsFragment(($ReturnUrl ?? null)) !!}') {
+if ('{!! Theme::jsFragment(($Pay['credit_enough'] ?? null)) !!}' == 1 || '{!! Theme::jsFragment(($Pay['use_credit_limit'] ?? null)) !!}') { // 余额足够 或者 使用信用额
+if ('{!! Theme::jsFragment(($ReturnUrl ?? null)) !!}') {
    
-location.href = '{!! \App\Services\Theme\ThemeOutput::jsFragment(($ReturnUrl ?? null)) !!}'
-} else if ('{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['detail']['url'] ?? null) ?? null)) !!}') { // 账单有回跳地址 优先处理
-location.href = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['detail']['url'] ?? null) ?? null)) !!}'
-} else if ('{!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['invoice_items']['0']['hid'] ?? null) ?? null)) !!}' == '0') {
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['invoice_items']['0']['groupid'] ?? null) ?? null)) !!}'
+location.href = '{!! Theme::jsFragment(($ReturnUrl ?? null)) !!}'
+} else if ('{!! Theme::jsFragment(($ViewBilling['detail']['url'] ?? null)) !!}') { // 账单有回跳地址 优先处理
+location.href = '{!! Theme::jsFragment(($ViewBilling['detail']['url'] ?? null)) !!}'
+} else if ('{!! Theme::jsFragment(($ViewBilling['invoice_items']['0']['hid'] ?? null)) !!}' == '0') {
+location.href = 'service?groupid={!! Theme::jsFragment(($ViewBilling['invoice_items']['0']['groupid'] ?? null)) !!}'
 } else {
-location.href = 'servicedetail?id={!! \App\Services\Theme\ThemeOutput::jsFragment((($ViewBilling['invoice_items']['0']['hid'] ?? null) ?? null)) !!}'
+location.href = 'servicedetail?id={!! Theme::jsFragment(($ViewBilling['invoice_items']['0']['hid'] ?? null)) !!}'
 }
 }
 }

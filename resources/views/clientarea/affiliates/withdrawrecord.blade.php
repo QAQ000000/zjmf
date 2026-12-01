@@ -12,7 +12,7 @@
 <div class="col-sm-6">
 <div class="search-box">
 <div class="position-relative">
-<input type="text" class="form-control" id="withdrawrecordSearchInp" placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
+<input type="text" class="form-control" id="withdrawrecordSearchInp" placeholder="{{ $Lang['search_by_keyword'] ?? '' }}">
 <i class="bx bx-search-alt search-icon" id="withdrawrecordSearchIcon"></i>
 </div>
 </div>
@@ -31,41 +31,40 @@
 </colgroup>
 <thead class="bg-light">
 <tr>
-<th class="pointer" prop="create_time">{{ (($Lang['withdrawal_time'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<th class="pointer" prop="create_time">{{ $Lang['withdrawal_time'] ?? '' }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th class="pointer" prop="num">{{ (($Lang['withdrawal_amount'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<th class="pointer" prop="num">{{ $Lang['withdrawal_amount'] ?? '' }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th prop="type">{{ (($Lang['mode'] ?? null) ?? null) }}</th>
-<th class="pointer" prop="status">{{ (($Lang['state'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<th prop="type">{{ $Lang['mode'] ?? '' }}</th>
+<th class="pointer" prop="status">{{ $Lang['state'] ?? '' }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th prop="opt">{{ (($Lang['operator'] ?? null) ?? null) }}</th>
+<th prop="opt">{{ $Lang['operator'] ?? '' }}</th>
 </tr>
 </thead>
 <tbody>
 @foreach(($WithdrawRecord ?? []) as $value)
 <tr>
-<td>{{ date("Y-m-d H:i", is_numeric((($value['create_time'] ?? null) ?? null)) ? (int)(($value['create_time'] ?? null) ?? null) : (int)strtotime((string)(($value['create_time'] ?? null) ?? null))) }}</td>
-<td>{{ (($value['prefix'] ?? null) ?? null) }}{{ (($value['num'] ?? null) ?? null) }}{{ (($value['suffix'] ?? null) ?? null) }}</td>
+<td>{{ date("Y-m-d H:i", is_numeric(($value['create_time'] ?? null)) ? (int)($value['create_time'] ?? null) : (int)strtotime((string)($value['create_time'] ?? null))) }}</td>
+<td>{{ $value['prefix'] ?? '' }}{{ $value['num'] ?? '' }}{{ $value['suffix'] ?? '' }}</td>
 <td>
-@if(($value['type'] ?? null) == 1){{ (($Lang['balance'] ?? null) ?? null) }}@elseif(($value['type'] ?? null) == 2){{ (($Lang['record_only'] ?? null) ?? null) }}@elseif(($value['type'] ?? null) == 3){{ (($Lang['flow_support'] ?? null) ?? null) }}@else()-
-@endif()
+@if(($value['type'] ?? null) == 1){{ $Lang['balance'] ?? '' }}@elseif(($value['type'] ?? null) == 2){{ $Lang['record_only'] ?? '' }}@elseif(($value['type'] ?? null) == 3){{ $Lang['flow_support'] ?? '' }}@else-
+@endif
 </td>
 <td>
-@if(($value['status'] ?? null) == 1){{ (($Lang['to_be_reviewed'] ?? null) ?? null) }}@elseif(($value['status'] ?? null) == 2){{ (($Lang['approved'] ?? null) ?? null) }}@elseif(($value['status'] ?? null) == 3){{ (($Lang['refuse'] ?? null) ?? null) }}@if(($value['reason'] ?? null))({{ (($value['reason'] ?? null) ?? null) }})@endif()
-@endif()
+@if(($value['status'] ?? null) == 1){{ $Lang['to_be_reviewed'] ?? '' }}@elseif(($value['status'] ?? null) == 2){{ $Lang['approved'] ?? '' }}@elseif(($value['status'] ?? null) == 3){{ $Lang['refuse'] ?? '' }}{{ (($value['reason'] ?? null)) ? ('(') . (($value['reason'] ?? null)) . (')') : '' }}@endif
 </td>
 <td>{{ (($value['user_nickname'] ?? null)?($value['user_nickname'] ?? null):'-' ?? null) }}</td>
 </tr>
-@endforeach()
+@endforeach
 </tbody>
 </table>
 </div>
@@ -77,19 +76,19 @@
 </div>
 <div class="table-pagination">
 <div class="table-pageinfo mr-2">
-<span>{{ (($Lang['common'] ?? null) ?? null) }} {{ ($Total ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['common'] ?? '' }} {{ $Total ?? '' }} {{ $Lang['strips'] ?? '' }}</span>
 <span class="mx-2">
-{{ (($Lang['each_page'] ?? null) ?? null) }}<select name="" id="withdrawrecordlimitSel">
-<option value="10" @if($Limit==10)selected{{ '' }}@endif()>10</option>
-<option value="15" @if($Limit==15)selected{{ '' }}@endif()>15</option>
-<option value="20" @if($Limit==20)selected{{ '' }}@endif()>20</option>
-<option value="50" @if($Limit==50)selected{{ '' }}@endif()>50</option>
-<option value="100" @if($Limit==100)selected{{ '' }}@endif()>100</option>
+{{ $Lang['each_page'] ?? '' }}<select name="" id="withdrawrecordlimitSel">
+<option value="10" @selected($Limit==10)>10</option>
+<option value="15" @selected($Limit==15)>15</option>
+<option value="20" @selected($Limit==20)>20</option>
+<option value="50" @selected($Limit==50)>50</option>
+<option value="100" @selected($Limit==100)>100</option>
 </select>
-{{ (($Lang['strips'] ?? null) ?? null) }}</span>
+{{ $Lang['strips'] ?? '' }}</span>
 </div>
 <ul class="pagination pagination-sm">
-{{ ($Pages ?? null) }}</ul>
+{{ $Pages ?? '' }}</ul>
 </div>
 </div>
 

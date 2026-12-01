@@ -1,3 +1,4 @@
+@use('Illuminate\Support\Js', 'Js')
 @include('clientarea.includes.tablestyle')
 
 <div class="table-container">
@@ -14,7 +15,7 @@
 <div class="search-box">
 <div class="position-relative">
 <input type="text" class="form-control" id="affbuyrecordSearchInp"
-placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
+placeholder="{{ $Lang['search_by_keyword'] ?? '' }}">
 <i class="bx bx-search-alt search-icon" id="affbuyrecordSearchIcon"></i>
 </div>
 </div>
@@ -35,26 +36,26 @@ placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
 </colgroup>
 <thead class="bg-light">
 <tr>
-<th class="pointer" prop="create_time">{{ (($Lang['ordering_time'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<th class="pointer" prop="create_time">{{ $Lang['ordering_time'] ?? '' }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th class="pointer" prop="subtotal">{{ (($Lang['order_amount'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<th class="pointer" prop="subtotal">{{ $Lang['order_amount'] ?? '' }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th>{{ (($Lang['type'] ?? null) ?? null) }}</th>
-<th prop="aff_type">{{ (($Lang['mode'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['confirmation_time'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['state'] ?? null) ?? null) }}</th>
-<th class="pointer" prop="aff_commission">{{ (($Lang['commission'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<th>{{ $Lang['type'] ?? '' }}</th>
+<th prop="aff_type">{{ $Lang['mode'] ?? '' }}</th>
+<th>{{ $Lang['confirmation_time'] ?? '' }}</th>
+<th>{{ $Lang['state'] ?? '' }}</th>
+<th class="pointer" prop="aff_commission">{{ $Lang['commission'] ?? '' }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<!-- <th class="pointer" prop="aff_commmission_bates">{{ (($Lang['commission_rate'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<!-- <th class="pointer" prop="aff_commmission_bates">{{ $Lang['commission_rate'] ?? '' }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
@@ -64,28 +65,28 @@ placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
 <tbody>
 @foreach(($AffBuyRecord ?? []) as $value)
 <tr>
-<td>{{ date("Y-m-d H:i", is_numeric((($value['create_time'] ?? null) ?? null)) ? (int)(($value['create_time'] ?? null) ?? null) : (int)strtotime((string)(($value['create_time'] ?? null) ?? null))) }}</td>
-<td>{{ (($value['prefix'] ?? null) ?? null) }}{{ (($value['subtotal'] ?? null) ?? null) }}{{ (($value['suffix'] ?? null) ?? null) }}</td>
-<td>{{ (($value['type'] ?? null) ?? null) }}</td>
-<td>{{ (($value['aff_type'] ?? null) ?? null) }}</td>
+<td>{{ date("Y-m-d H:i", is_numeric(($value['create_time'] ?? null)) ? (int)($value['create_time'] ?? null) : (int)strtotime((string)($value['create_time'] ?? null))) }}</td>
+<td>{{ $value['prefix'] ?? '' }}{{ $value['subtotal'] ?? '' }}{{ $value['suffix'] ?? '' }}</td>
+<td>{{ $value['type'] ?? '' }}</td>
+<td>{{ $value['aff_type'] ?? '' }}</td>
 <td>
 @if(($value['is_aff'] ?? null) && ($value['aff_sure_time'] ?? null) > 0)
-{{ date("Y-m-d H:i", is_numeric((($value['aff_sure_time'] ?? null) ?? null)) ? (int)(($value['aff_sure_time'] ?? null) ?? null) : (int)strtotime((string)(($value['aff_sure_time'] ?? null) ?? null))) }}@elseif(!($value['is_aff'] ?? null) && is_numeric(($value['paid_time'] ?? null)) && ($value['paid_time'] ?? null) > 0)
-{{ date("Y-m-d H:i", is_numeric((($value['paid_time'] ?? null) ?? null)) ? (int)(($value['paid_time'] ?? null) ?? null) : (int)strtotime((string)(($value['paid_time'] ?? null) ?? null))) }}@else()
+{{ date("Y-m-d H:i", is_numeric(($value['aff_sure_time'] ?? null)) ? (int)($value['aff_sure_time'] ?? null) : (int)strtotime((string)($value['aff_sure_time'] ?? null))) }}@elseif(!($value['is_aff'] ?? null) && is_numeric(($value['paid_time'] ?? null)) && ($value['paid_time'] ?? null) > 0)
+{{ date("Y-m-d H:i", is_numeric(($value['paid_time'] ?? null)) ? (int)($value['paid_time'] ?? null) : (int)strtotime((string)($value['paid_time'] ?? null))) }}@else
 —
-@endif()
+@endif
 </td>
 <td>
 @if(($value['is_aff'] ?? null))
 <span style="color: #34c38f;">
-{{ (($Lang['confirmed'] ?? null) ?? null) }}</span>
-@else()
-{{ (($Lang['no_confirmed'] ?? null) ?? null) }}@endif()
+{{ $Lang['confirmed'] ?? '' }}</span>
+@else
+{{ $Lang['no_confirmed'] ?? '' }}@endif
 </td>
-<td>{{ (($value['prefix'] ?? null) ?? null) }}{{ (($value['commission'] ?? null) ?? null) }}{{ (($value['suffix'] ?? null) ?? null) }}</td>
-<!-- <td>{{ (($value['commission_bates'] ?? null) ?? null) }}@if(($value['commission_bates_type'] ?? null) == 2)%@endif()</td> -->
+<td>{{ $value['prefix'] ?? '' }}{{ $value['commission'] ?? '' }}{{ $value['suffix'] ?? '' }}</td>
+<!-- <td>{{ $value['commission_bates'] ?? '' }}{{ (($value['commission_bates_type'] ?? null) == 2) ? ('%') : '' }}</td> -->
 </tr>
-@endforeach()
+@endforeach
 </tbody>
 </table>
 </div>
@@ -97,13 +98,13 @@ placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
 </div>
 <div class="table-pagination">
 <div class="table-pageinfo mr-2">
-<span>{{ (($Lang['common'] ?? null) ?? null) }} {{ ($Total ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['common'] ?? '' }} {{ $Total ?? '' }} {{ $Lang['strips'] ?? '' }}</span>
 <span class="mx-2">
-{{ (($Lang['each_page'] ?? null) ?? null) }}<select name="" id="affbuyrecordlimitSel">
-<option value="10" @if($Limit==10)selected{{ '' }}@endif()>10 </option> <option value="15" @if($Limit==15)selected{{ '' }}@endif()>15 </option> <option value="20" @if($Limit==20)selected{{ '' }}@endif()>20 </option> <option
-value="50" @if($Limit==50)selected{{ '' }}@endif()>50 </option> <option value="100" @if($Limit==100)selected{{ '' }}@endif()>100
-</option> </select> {{ (($Lang['strips'] ?? null) ?? null) }} </span> </div> <ul class="pagination pagination-sm">
-{{ ($Pages ?? null) }}</ul>
+{{ $Lang['each_page'] ?? '' }}<select name="" id="affbuyrecordlimitSel">
+<option value="10" @selected($Limit==10)>10 </option> <option value="15" @selected($Limit==15)>15 </option> <option value="20" @selected($Limit==20)>20 </option> <option
+value="50" @selected($Limit==50)>50 </option> <option value="100" @selected($Limit==100)>100
+</option> </select> {{ $Lang['strips'] ?? '' }} </span> </div> <ul class="pagination pagination-sm">
+{{ $Pages ?? '' }}</ul>
 </div>
 </div>
 
@@ -112,7 +113,7 @@ value="50" @if($Limit==50)selected{{ '' }}@endif()>50 </option> <option value="1
 <script>
 $(function () {
 // 关键字搜索
-// $('#searchInp').val('{!! \App\Services\Theme\ThemeOutput::json((($themeQuery['keywords'] ?? null) ?? null)) !!}')
+// $('#searchInp').val('{!! Js::encode(($themeQuery['keywords'] ?? null)) !!}')
 
 $('#affbuyrecordSearchInp').on('keydown', function (e) {
 if (e.keyCode == 13) {

@@ -21,7 +21,8 @@ final class ThemeSelection
         if (!self::exists($area, 'default')) {
             $fallback = $area === 'clientarea' ? 'QRuser' : 'qrccart';
             $entry = $area === 'clientarea' ? 'header.tpl' : 'product.tpl';
-            if (is_file(public_path("themes/{$area}/{$fallback}/{$entry}"))) {
+            if (is_file(public_path("themes/{$area}/{$fallback}/{$entry}"))
+                || self::bladePath($area, $fallback, pathinfo($entry, PATHINFO_FILENAME)) !== null) {
                 return $fallback;
             }
         }
@@ -50,6 +51,9 @@ final class ThemeSelection
     public static function clientareaTemplateTheme(string $theme, string $template): ?string
     {
         foreach ([...self::clientareaThemes($theme), 'default'] as $candidate) {
+            if (self::bladePath('clientarea', $candidate, $template) !== null) {
+                return $candidate;
+            }
             $path = public_path("themes/clientarea/{$candidate}/{$template}");
             if (is_file($path.'.tpl') || is_file($path.'.html')) {
                 return $candidate;
@@ -57,5 +61,20 @@ final class ThemeSelection
         }
 
         return null;
+    }
+
+    public static function bladePath(string $area, string $theme, string $template): ?string
+    {
+        if (!preg_match('~\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\z~', $template)) {
+            return null;
+        }
+        $namespace = match ([$area, $theme]) {
+            ['clientarea', 'QRuser'] => 'clientarea',
+            ['cart', 'qrccart'] => 'cart/qrccart',
+            default => null,
+        };
+        $path = $namespace === null ? null : resource_path("views/{$namespace}/{$template}.blade.php");
+
+        return $path !== null && is_file($path) ? $path : null;
     }
 }

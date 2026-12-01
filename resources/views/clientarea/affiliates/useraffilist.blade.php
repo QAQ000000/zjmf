@@ -14,7 +14,7 @@
 <div class="search-box">
 <div class="position-relative">
 <input type="text" class="form-control" id="useraffilistSearchInp"
-placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
+placeholder="{{ $Lang['search_by_keyword'] ?? '' }}">
 <i class="bx bx-search-alt search-icon" id="useraffilistSearchIcon"></i>
 </div>
 </div>
@@ -31,15 +31,15 @@ placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
 </colgroup>
 <thead class="bg-light">
 <tr>
-<th>{{ (($Lang['user_name'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['mailbox'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['mobile_phone'] ?? null) ?? null) }}</th>
-<th class="pointer" prop="create_time">{{ (($Lang['registration_time'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<th>{{ $Lang['user_name'] ?? '' }}</th>
+<th>{{ $Lang['mailbox'] ?? '' }}</th>
+<th>{{ $Lang['mobile_phone'] ?? '' }}</th>
+<th class="pointer" prop="create_time">{{ $Lang['registration_time'] ?? '' }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th class="pointer" prop="lastlogin">{{ (($Lang['login_last'] ?? null) ?? null) }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
+<th class="pointer" prop="lastlogin">{{ $Lang['login_last'] ?? '' }}<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
@@ -49,13 +49,13 @@ placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
 <tbody>
 @foreach(($UserAffilist ?? []) as $value)
 <tr>
-<td>{{ (($value['username'] ?? null) ?? null) }}</td>
-<td>{{ (($value['email'] ?? null) ?? null) }}</td>
-<td>{{ (($value['phonenumber'] ?? null) ?? null) }}</td>
-<td>{{ date("Y-m-d H:i", is_numeric((($value['create_time'] ?? null) ?? null)) ? (int)(($value['create_time'] ?? null) ?? null) : (int)strtotime((string)(($value['create_time'] ?? null) ?? null))) }}</td>
-<td>@if(($value['lastlogin'] ?? null)){{ date("Y-m-d H:i", is_numeric((($value['lastlogin'] ?? null) ?? null)) ? (int)(($value['lastlogin'] ?? null) ?? null) : (int)strtotime((string)(($value['lastlogin'] ?? null) ?? null))) }}@else()-@endif()</td>
+<td>{{ $value['username'] ?? '' }}</td>
+<td>{{ $value['email'] ?? '' }}</td>
+<td>{{ $value['phonenumber'] ?? '' }}</td>
+<td>{{ date("Y-m-d H:i", is_numeric(($value['create_time'] ?? null)) ? (int)($value['create_time'] ?? null) : (int)strtotime((string)($value['create_time'] ?? null))) }}</td>
+<td>{{ (($value['lastlogin'] ?? null)) ? (date("Y-m-d H:i", is_numeric(($value['lastlogin'] ?? null)) ? (int)($value['lastlogin'] ?? null) : (int)strtotime((string)($value['lastlogin'] ?? null)))) : ('-') }}</td>
 </tr>
-@endforeach()
+@endforeach
 </tbody>
 </table>
 </div>
@@ -67,13 +67,13 @@ placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
 </div>
 <div class="table-pagination">
 <div class="table-pageinfo mr-2">
-<span>{{ (($Lang['common'] ?? null) ?? null) }} {{ ($Total ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['common'] ?? '' }} {{ $Total ?? '' }} {{ $Lang['strips'] ?? '' }}</span>
 <span class="mx-2">
-{{ (($Lang['each_page'] ?? null) ?? null) }}<select name="" id="useraffilistlimitSel">
-<option value="10" @if($Limit==10)selected{{ '' }}@endif()>10 </option> <option value="15" @if($Limit==15)selected{{ '' }}@endif()>15 </option> <option value="20" @if($Limit==20)selected{{ '' }}@endif()>20 </option> <option
-value="50" @if($Limit==50)selected{{ '' }}@endif()>50 </option> <option value="100" @if($Limit==100)selected{{ '' }}@endif()>100
-</option> </select> {{ (($Lang['strips'] ?? null) ?? null) }} </span> </div> <ul class="pagination pagination-sm">
-{{ ($Pages ?? null) }}</ul>
+{{ $Lang['each_page'] ?? '' }}<select name="" id="useraffilistlimitSel">
+<option value="10" @selected($Limit==10)>10 </option> <option value="15" @selected($Limit==15)>15 </option> <option value="20" @selected($Limit==20)>20 </option> <option
+value="50" @selected($Limit==50)>50 </option> <option value="100" @selected($Limit==100)>100
+</option> </select> {{ $Lang['strips'] ?? '' }} </span> </div> <ul class="pagination pagination-sm">
+{{ $Pages ?? '' }}</ul>
 </div>
 </div>
 

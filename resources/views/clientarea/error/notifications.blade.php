@@ -1,8 +1,9 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 <script type="text/javascript">
 $(function () {
-toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment(e($value ?? '[value]')) !!}' , '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['alert'] ?? null) ?? null)) !!}');
+toastr.success('{!! Theme::jsFragment(e($value ?? '[value]')) !!}' , '{!! Theme::jsFragment(($Lang['alert'] ?? null)) !!}');
 setTimeout(function () {
-var url = '{!! \App\Services\Theme\ThemeOutput::jsFragment(\App\Services\Theme\ThemeOutput::url($url ?? '[url]')) !!}'
+var url = '{!! Theme::jsFragment(Theme::url($url ?? '[url]')) !!}'
 if (url) {
 location.href = url
 }

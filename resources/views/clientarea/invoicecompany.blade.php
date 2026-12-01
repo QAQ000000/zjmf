@@ -1,14 +1,15 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 @if(($themeQuery['action'] ?? null) == 'add' || ($themeQuery['action'] ?? null) == 'edit')
 
 @if($ErrorMsg)
 @include('clientarea.error.alert', ['value' => ($ErrorMsg ?? '')])
-@endif()
+@endif
 
 @if($SuccessMsg)
 @include('clientarea.error.notifications', ['value' => ($SuccessMsg ?? ''), 'url' => 'invoicecompany'])
-@endif()
+@endif
 
 <script type="text/javascript">
 $(function () {
@@ -57,24 +58,24 @@ $('#companyType').show()
 <div class="row">
 <div class="col-md-6">
 <div class="form-group">
-<label for="formrow-email-input">{{ (($Lang['issue_type'] ?? null) ?? null) }}</label>
+<label for="formrow-email-input">{{ $Lang['issue_type'] ?? '' }}</label>
 <div class="custom-control custom-radio">
 <span class="mr-5">
 <input type="radio" id="personRadio" name="issue_type" value="person" class="custom-control-input"
-@if(($Invoicecompany['voucher_info']['issue_type'] ?? null)=='person')checked{{ '' }}@endif()> <label
-class="custom-control-label" for="personRadio">{{ (($Lang['personal'] ?? null) ?? null) }}</label>
+@checked(($Invoicecompany['voucher_info']['issue_type'] ?? null)=='person')> <label
+class="custom-control-label" for="personRadio">{{ $Lang['personal'] ?? '' }}</label>
 </span>
 <span>
 <input type="radio" id="companyRadio" name="issue_type" value="company" class="custom-control-input"
-@if(($Invoicecompany['voucher_info']['issue_type'] ?? null)=='company' || ($themeQuery['action'] ?? null) !='edit')checked{{ '' }}@endif()> <label class="custom-control-label" for="companyRadio">{{ (($Lang['company'] ?? null) ?? null) }}</label>
+@checked(($Invoicecompany['voucher_info']['issue_type'] ?? null)=='company' || ($themeQuery['action'] ?? null) !='edit')> <label class="custom-control-label" for="companyRadio">{{ $Lang['company'] ?? '' }}</label>
 </span>
 </div>
 </div>
 </div>
 <div class="col-md-6">
 <div class="form-group">
-<label>{{ (($Lang['invoice_title'] ?? null) ?? null) }}</label>
-<input type="text" class="form-control" name="title" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ (($Invoicecompany['voucher_info']['title'] ?? null) ?? null) }}" @endif() required>
+<label>{{ $Lang['invoice_title'] ?? '' }}</label>
+<input type="text" class="form-control" name="title" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ $Invoicecompany['voucher_info']['title'] ?? '' }}" @endif required>
 </div>
 </div>
 </div>
@@ -83,37 +84,37 @@ class="custom-control-label" for="personRadio">{{ (($Lang['personal'] ?? null) ?
 <div class="row">
 <div class="col-md-6">
 <div class="form-group">
-<label for="formrow-email-input">{{ (($Lang['invoice_type'] ?? null) ?? null) }}</label>
+<label for="formrow-email-input">{{ $Lang['invoice_type'] ?? '' }}</label>
 <div class="custom-control custom-radio">
 <span class="mr-5">
 <input type="radio" id="addedTaxCommon" name="voucher_type" value="common"
-class="custom-control-input" @if(($Invoicecompany['voucher_info']['voucher_type'] ?? null)=='common' ||
-($themeQuery['action'] ?? null)=='add')checked{{ '' }}@endif()> <label class="custom-control-label"
-for="addedTaxCommon">{{ (($Lang['vat_invoice'] ?? null) ?? null) }}</label>
+class="custom-control-input" @checked(($Invoicecompany['voucher_info']['voucher_type'] ?? null)=='common' ||
+($themeQuery['action'] ?? null)=='add')> <label class="custom-control-label"
+for="addedTaxCommon">{{ $Lang['vat_invoice'] ?? '' }}</label>
 </span>
 <span>
 <input type="radio" id="addedTaxDedicated" name="voucher_type" value="dedicated"
-class="custom-control-input" @if(($Invoicecompany['voucher_info']['voucher_type'] ?? null)=='dedicated')checked{{ '' }}@endif()> <label class="custom-control-label" for="addedTaxDedicated">{{ (($Lang['special_vat_invoice'] ?? null) ?? null) }}</label>
+class="custom-control-input" @checked(($Invoicecompany['voucher_info']['voucher_type'] ?? null)=='dedicated')> <label class="custom-control-label" for="addedTaxDedicated">{{ $Lang['special_vat_invoice'] ?? '' }}</label>
 </span>
 </div>
 </div>
 </div>
 <div class="col-md-6">
 <div class="form-group">
-<label>{{ (($Lang['tax_registration_number'] ?? null) ?? null) }}</label>
-<input type="text" class="form-control" name="tax_id" id="loginID" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ (($Invoicecompany['voucher_info']['tax_id'] ?? null) ?? null) }}" @endif() required>
+<label>{{ $Lang['tax_registration_number'] ?? '' }}</label>
+<input type="text" class="form-control" name="tax_id" id="loginID" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ $Invoicecompany['voucher_info']['tax_id'] ?? '' }}" @endif required>
 </div>
 </div>
 </div>
 <div class="row">
 <div class="col-md-6">
 <div class="form-group">
-<label>{{ (($Lang['name_deposit_bank'] ?? null) ?? null) }}</label>
-<input type="text" class="form-control" name="bank" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ (($Invoicecompany['voucher_info']['bank'] ?? null) ?? null) }}" @endif()> </div> </div>
+<label>{{ $Lang['name_deposit_bank'] ?? '' }}</label>
+<input type="text" class="form-control" name="bank" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ $Invoicecompany['voucher_info']['bank'] ?? '' }}" @endif> </div> </div>
 <div class="col-md-6">
 <div class="form-group">
-<label>{{ (($Lang['account_number_deposit'] ?? null) ?? null) }}</label>
-<input type="text" class="form-control" name="account" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ (($Invoicecompany['voucher_info']['account'] ?? null) ?? null) }}" @endif()
+<label>{{ $Lang['account_number_deposit'] ?? '' }}</label>
+<input type="text" class="form-control" name="account" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ $Invoicecompany['voucher_info']['account'] ?? '' }}" @endif
 oninput="value=value.replace(/[^\d]/g,'')">
 </div>
 </div>
@@ -121,12 +122,12 @@ oninput="value=value.replace(/[^\d]/g,'')">
 <div class="row">
 <div class="col-md-6">
 <div class="form-group">
-<label>{{ (($Lang['company_address'] ?? null) ?? null) }}</label>
-<input type="text" class="form-control" name="address" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ (($Invoicecompany['voucher_info']['address'] ?? null) ?? null) }}" @endif()> </div>
+<label>{{ $Lang['company_address'] ?? '' }}</label>
+<input type="text" class="form-control" name="address" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ $Invoicecompany['voucher_info']['address'] ?? '' }}" @endif> </div>
 </div> <div class="col-md-6">
 <div class="form-group">
-<label>{{ (($Lang['contact_number'] ?? null) ?? null) }}</label>
-<input type="text" class="form-control" name="phone" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ (($Invoicecompany['voucher_info']['phone'] ?? null) ?? null) }}" @endif()
+<label>{{ $Lang['contact_number'] ?? '' }}</label>
+<input type="text" class="form-control" name="phone" @if(($Invoicecompany['voucher_info']['title'] ?? null))value="{{ $Invoicecompany['voucher_info']['phone'] ?? '' }}" @endif
 oninput="value=value.replace(/[^\d]/g,'');if(value.length>11)value=value.slice(0,11)">
 </div>
 </div>
@@ -143,7 +144,7 @@ oninput="value=value.replace(/[^\d]/g,'');if(value.length>11)value=value.slice(0
 </div>
 <div class="col-md-3">
 <div class="form-group">
-<a href="invoicecompany" class="btn btn-outline-light w-md w-100">{{ (($Lang['return'] ?? null) ?? null) }}</a>
+<a href="invoicecompany" class="btn btn-outline-light w-md w-100">{{ $Lang['return'] ?? '' }}</a>
 </div>
 </div>
 </div>
@@ -153,25 +154,25 @@ oninput="value=value.replace(/[^\d]/g,'');if(value.length>11)value=value.slice(0
 </div>
 </div>
 
-@else()
+@else
 
 @include('clientarea.includes.tablestyle')
 
 <script>
 $(function () {
 // 排序
-var status = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['status'] ?? null) ?? null)) !!}'
+var status = '{!! Theme::jsFragment(($themeQuery['status'] ?? null)) !!}'
 $('.bg-light th').on('click', function () {
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
 location.href = 'invoicecompany?sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr(
-'prop') + '&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+'prop') + '&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 })
 //排序样式
 changeStyle()
 function changeStyle() {
 $('.bg-light th.pointer').children().children().css('color','rgba(0, 0, 0, 0.1)')
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-let orderby = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}'
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+let orderby = '{!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}'
 let index,
 n
 if(orderby === 'id') {
@@ -194,7 +195,7 @@ $('.bg-light th.pointer').children().children().eq(index).css('color','rgba(0, 0
 
 <div class="table-header">
 <div class="table-tools">
-<a href="invoicecompany?action=add" class="btn btn-primary btn-sm waves-effect waves-light">{{ (($Lang['add_invoice_information'] ?? null) ?? null) }}</a>
+<a href="invoicecompany?action=add" class="btn btn-primary btn-sm waves-effect waves-light">{{ $Lang['add_invoice_information'] ?? '' }}</a>
 </div>
 <div class="table-tools">
 </div>
@@ -220,48 +221,48 @@ $('.bg-light th.pointer').children().children().eq(index).css('color','rgba(0, 0
 </span>
 </th>
 <th>
-<span>{{ (($Lang['header_information'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['header_information'] ?? '' }}</span>
 </th>
 <th>
-<span>{{ (($Lang['issue_type'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['issue_type'] ?? '' }}</span>
 </th>
 <th>
-<span>{{ (($Lang['invoice_type'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['invoice_type'] ?? '' }}</span>
 </th>
 <th class="pointer" prop="tax_id">
-<span>{{ (($Lang['tax_registration_number'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['tax_registration_number'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th>{{ (($Lang['operating'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['operating'] ?? '' }}</th>
 </tr>
 </thead>
 <tbody>
 @if($Invoicecompany)
 @foreach(($Invoicecompany ?? []) as $list)
 <tr>
-<td>{{ (($list['id'] ?? null) ?? null) }}</td>
-<td>{{ (($list['title'] ?? null) ?? null) }}</td>
-<td>{{ (($list['issue_type_zh'] ?? null) ?? null) }}</td>
-<td>{{ (($list['voucher_type_zh'] ?? null) ?? null) }}</td>
-<td>{{ (($list['tax_id'] ?? null) ?? null) }}</td>
+<td>{{ $list['id'] ?? '' }}</td>
+<td>{{ $list['title'] ?? '' }}</td>
+<td>{{ $list['issue_type_zh'] ?? '' }}</td>
+<td>{{ $list['voucher_type_zh'] ?? '' }}</td>
+<td>{{ $list['tax_id'] ?? '' }}</td>
 <td>
-<a href="invoicecompany?action=edit&id={{ (($list['id'] ?? null) ?? null) }}" class="text-primary mr-2"><i
-class="bx bx-edit-alt"></i> {{ (($Lang['modify'] ?? null) ?? null) }}</a>
-<a href="javascript:void(0)" class="text-danger" onclick="delTitle('{!! \App\Services\Theme\ThemeOutput::jsFragment((($list['id'] ?? null) ?? null)) !!}')"><i
-class="fas fa-times-circle"></i> {{ (($Lang['delete'] ?? null) ?? null) }}</a>
+<a href="invoicecompany?action=edit&id={{ $list['id'] ?? '' }}" class="text-primary mr-2"><i
+class="bx bx-edit-alt"></i> {{ $Lang['modify'] ?? '' }}</a>
+<a href="javascript:void(0)" class="text-danger" onclick="delTitle('{!! Theme::jsFragment(($list['id'] ?? null)) !!}')"><i
+class="fas fa-times-circle"></i> {{ $Lang['delete'] ?? '' }}</a>
 </td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
 <td colspan="8">
-<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
 </td>
 </tr>
-@endif()
+@endif
 </tbody>
 </table>
 </div>
@@ -290,5 +291,5 @@ location.reload()
 });
 }
 </script>
-@endif()
+@endif
 @endsection

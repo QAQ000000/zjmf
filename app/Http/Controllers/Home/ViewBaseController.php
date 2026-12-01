@@ -214,7 +214,9 @@ class ViewBaseController extends CommonController
 	}
 	public function view($tplName, $data = [], $config = [])
 	{
-		$view_tpl_file = view_tpl_file($tplName);
+		$view_tpl_file = (defined("VIEW_TEMPLATE_DIRECTORY")
+			? ThemeSelection::bladePath(VIEW_TEMPLATE_DIRECTORY, ThemeSelection::current(VIEW_TEMPLATE_DIRECTORY), $tplName) : null)
+			?? view_tpl_file($tplName);
 		$tagDataArray = $this->viewOutData($view_tpl_file);
 		$setting["Setting"] = $this->ViewModel->setting();
 		$User = controller("User");

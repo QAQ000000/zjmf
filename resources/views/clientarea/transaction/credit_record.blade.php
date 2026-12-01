@@ -16,28 +16,28 @@
 </span>
   </th>
   <th class="pointer" prop="amount">
-<span>{{ (($Lang['amount_money'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['amount_money'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
   <i class="bx bx-caret-up"></i>
   <i class="bx bx-caret-down"></i>
 </span>
   </th>
   <th class="pointer" prop="description">
-<span>{{ (($Lang['describe'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['describe'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
   <i class="bx bx-caret-up"></i>
   <i class="bx bx-caret-down"></i>
 </span>
   </th>
   <th class="pointer" prop="type">
-<span>{{ (($Lang['type'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['type'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
   <i class="bx bx-caret-up"></i>
   <i class="bx bx-caret-down"></i>
 </span>
   </th>
   <th class="pointer" prop="create_time">
-<span>{{ (($Lang['payment_time'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['payment_time'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
   <i class="bx bx-caret-up"></i>
   <i class="bx bx-caret-down"></i>
@@ -49,24 +49,24 @@
 @if($Transaction)
 @foreach(($Transaction ?? []) as $list)
 <tr>
-  <td>{{ (($list['id'] ?? null) ?? null) }}</td>
-  <td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['amount'] ?? null) ?? null) }}</td>
-  <td>{{ (($list['description'] ?? null) ?? null) }}</td>
-  <td>{{ (($list['type'] ?? null) ?? null) }}</td>
-  <td>{{ date("Y-m-d H:i:s", is_numeric((($list['create_time'] ?? null) ?? null)) ? (int)(($list['create_time'] ?? null) ?? null) : (int)strtotime((string)(($list['create_time'] ?? null) ?? null))) }}</td>
+  <td>{{ $list['id'] ?? '' }}</td>
+  <td>{{ $Currency['prefix'] ?? '' }}{{ $list['amount'] ?? '' }}</td>
+  <td>{{ $list['description'] ?? '' }}</td>
+  <td>{{ $list['type'] ?? '' }}</td>
+  <td>{{ date("Y-m-d H:i:s", is_numeric(($list['create_time'] ?? null)) ? (int)($list['create_time'] ?? null) : (int)strtotime((string)($list['create_time'] ?? null))) }}</td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
   <td colspan="8">
 <div class="no-data">
 <div class="empty">
 <img src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODAiIGhlaWdodD0iODAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGcgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj48Y2lyY2xlIGN4PSI0MCIgY3k9IjQwIiByPSI0MCIgZmlsbD0iI0VCRUZGNSIvPjxwYXRoIGZpbGw9IiNGRkYiIGQ9Ik0yMiA1N1Y0M2gxMnYxNHoiLz48cGF0aCBmaWxsPSIjQzFDQ0REIiBkPSJNMzQgNTdWMzNoMTJ2MjR6Ii8+PHBhdGggc3Ryb2tlPSIjQzFDQ0REIiBzdHJva2Utd2lkdGg9IjIiIGQ9Ik0xOCAzOC43NDdsMTItMTJoN0w0My43NDcgMjAiLz48cGF0aCBmaWxsPSIjRkZGIiBkPSJNNDYgNTdWMjFoMTJ2MzZ6Ii8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDggNDQpIj48Y2lyY2xlIGZpbGw9IiNGRkYiIGN4PSIxMCIgY3k9IjEwIiByPSI3Ii8+PHBhdGggZD0iTTEwIDJhOCA4IDAgMTEwIDE2IDggOCAwIDAxMC0xNnptMSAxMEg5djJoMnYtMnptMC02SDl2NWgyVjZ6IiBmaWxsPSIjMDA2RUZGIi8+PC9nPjwvZz48L3N2Zz4=">
-<b><p style="text-align:center;"><br>{{ (($Lang['nothing'] ?? null) ?? null) }}</p></b>
+<b><p style="text-align:center;"><br>{{ $Lang['nothing'] ?? '' }}</p></b>
 </div>
 </div>
   </td>
 </tr>
-@endif()
+@endif
   </tbody>
 </table>

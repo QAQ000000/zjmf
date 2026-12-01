@@ -1,12 +1,13 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 @if($ErrorMsg)
 @include('clientarea.error.alert', ['value' => ($ErrorMsg ?? '')])
-@endif()
+@endif
 
 @if($SuccessMsg)
 @include('clientarea.error.notifications', ['value' => ($SuccessMsg ?? '')])
-@endif()
+@endif
 
 
 <script src="@themeAsset('assets/js/public.js')" type="text/javascript"></script>
@@ -33,12 +34,12 @@ height: 46px;
 }
 </style>
 <script type="text/javascript">
-var mk = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Setting['msfntk'] ?? null) ?? null)) !!}';
+var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 </script>
 <div class="container-fluid p-0">
 @if(($Setting['login_header'] ?? null))
-<div class="text-center">{{ (($Setting['login_header'] ?? null) ?? null) }}</div>
-@endif()
+<div class="text-center">{{ $Setting['login_header'] ?? '' }}</div>
+@endif
 <div class="row no-gutters">
 
 <div class="col-xl-7 bglogo">
@@ -46,10 +47,10 @@ var mk = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Setting['msfntk'] ?
 <div class="w-100">
 
 @if(($Setting['custom_login_background_img'] ?? null))
-<div class="bg-overlay" style="background: url({{ (($Setting['custom_login_background_img'] ?? null) ?? null) }}) center no-repeat !important; background-size:cover !important;"></div>
-@else()
+<div class="bg-overlay" style="background: url({{ $Setting['custom_login_background_img'] ?? '' }}) center no-repeat !important; background-size:cover !important;"></div>
+@else
 <div class="bg-overlay"></div>
-@endif()
+@endif
 <div class="d-flex h-100 flex-column justify-content-center">
 <div class="row justify-content-center">
 <div class="col-lg-7">
@@ -60,9 +61,9 @@ var mk = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Setting['msfntk'] ?
 <div class="item">
 <div class="py-3">
 <h1 class="text-white text-left">
-{{ (($Setting['custom_login_background_char'] ?? null) ?? null) }}</h1>
+{{ $Setting['custom_login_background_char'] ?? '' }}</h1>
 <p class="text-white-50 text-left">
-{{ (($Setting['custom_login_background_description'] ?? null) ?? null) }}</p>
+{{ $Setting['custom_login_background_description'] ?? '' }}</p>
 </div>
 
 </div>
@@ -83,101 +84,101 @@ var mk = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Setting['msfntk'] ?
 <div class="d-flex flex-column h-100">
 <div class="my-auto">
 <div  class="logo text-center" >
-<a href="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_jump_url'] ?? null) ?? null), false) }}"><img  src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_logo'] ?? null) ?? null), true) }}" alt="" class="cursor"></a>
+<a href="{{ Theme::url(($Setting['web_jump_url'] ?? null), false) }}"><img  src="{{ Theme::url(($Setting['web_logo'] ?? null), true) }}" alt="" class="cursor"></a>
 </div>
 <ul class="affs-nav nav nav-tabs nav-tabs-custom nav-justified" role="tablist">
 @if(($Login['allow_login_email'] ?? null))
 <li class="nav-item">
-<a class="nav-link fs-14 bg-transparent @if(($Get['action'] ?? null)=="email" || !($Get['action'] ?? null))active{{ '' }}@endif() " data-toggle="tab" href="#email" role="tab" aria-selected="true">{{ (($Lang['email_login'] ?? null) ?? null) }}</a>
+<a class="nav-link fs-14 bg-transparent {{ (($Get['action'] ?? null)=="email" || !($Get['action'] ?? null)) ? ('active') : '' }} " data-toggle="tab" href="#email" role="tab" aria-selected="true">{{ $Lang['email_login'] ?? '' }}</a>
 </li>
-@endif()
+@endif
 @if(($Login['allow_login_email'] ?? null)==0 && ($Login['allow_id'] ?? null)==1)
 <li class="nav-item">
-<a class="nav-link fs-14 bg-transparent active" data-toggle="tab" href="#email" role="tab" aria-selected="false">{{ (($Lang['id_login'] ?? null) ?? null) }}</a>
+<a class="nav-link fs-14 bg-transparent active" data-toggle="tab" href="#email" role="tab" aria-selected="false">{{ $Lang['id_login'] ?? '' }}</a>
 </li>
-@endif()
+@endif
 @if(($Login['allow_login_phone'] ?? null)==1)
 <li class="nav-item">
-<a class="nav-link fs-14 bg-transparent @if((($Login['allow_login_phone'] ?? null)==1 && ($Login['allow_login_email'] ?? null) == 0  && ($Login['allow_id'] ?? null) == 0) || ($Get['action'] ?? null)=="phone" || ($Get['action'] ?? null)=="phone_code")active{{ '' }}@endif()" data-toggle="tab" href="#phone" role="tab" aria-selected="false">{{ (($Lang['mobile_login'] ?? null) ?? null) }}</a>
+<a class="nav-link fs-14 bg-transparent {{ ((($Login['allow_login_phone'] ?? null)==1 && ($Login['allow_login_email'] ?? null) == 0  && ($Login['allow_id'] ?? null) == 0) || ($Get['action'] ?? null)=="phone" || ($Get['action'] ?? null)=="phone_code") ? ('active') : '' }}" data-toggle="tab" href="#phone" role="tab" aria-selected="false">{{ $Lang['mobile_login'] ?? '' }}</a>
 </li>
-@endif()
+@endif
 
 </ul>
 
 <div class="mt-4">
 <div class="tab-content">
 @if(($Login['allow_login_email'] ?? null) || ($Login['allow_id'] ?? null))
-<div id="email" class="tab-pane  @if(($Get['action'] ?? null)=="email" || !($Get['action'] ?? null))active{{ '' }}@endif()" role="tabpanel">
+<div id="email" class="tab-pane  {{ (($Get['action'] ?? null)=="email" || !($Get['action'] ?? null)) ? ('active') : '' }}" role="tabpanel">
 <form method="post" action="/loginAccessToken?action=email">
-<input type="hidden" class="form-control" name="redirect_url" value="{{ ($redirect_url ?? null) }}">
+<input type="hidden" class="form-control" name="redirect_url" value="{{ $redirect_url ?? '' }}">
 <div class="form-group">
-<label for="username">@if(($Login['allow_login_email'] ?? null)){{ (($Lang['mailbox'] ?? null) ?? null) }}@else()ID{{ '' }}@endif()</label>
-<input type="text" class="form-control" id="emailInp" name="email" value="{{ (($Post['email'] ?? null) ?? null) }}" placeholder="{{ (($Lang['please_enter_your'] ?? null) ?? null) }}@if(($Login['allow_login_email'] ?? null)){{ (($Lang['mailbox'] ?? null) ?? null) }}@if(($Login['allow_id'] ?? null)==1){{ (($Lang['ors'] ?? null) ?? null) }}@endif()@endif()@if(($Login['allow_id'] ?? null)==1)ID{{ '' }}@endif()">
+<label for="username">{{ (($Login['allow_login_email'] ?? null)) ? (($Lang['mailbox'] ?? null)) : ('ID') }}</label>
+<input type="text" class="form-control" id="emailInp" name="email" value="{{ $Post['email'] ?? '' }}" placeholder="{{ $Lang['please_enter_your'] ?? '' }}{{ (($Login['allow_login_email'] ?? null)) ? (($Lang['mailbox'] ?? null)) . ((($Login['allow_id'] ?? null)==1) ? (($Lang['ors'] ?? null)) : '') : '' }}{{ (($Login['allow_id'] ?? null)==1) ? ('ID') : '' }}">
 </div>
 <div class="form-group">
 <div class="d-flex justify-content-between">
-<label for="userpassword">{{ (($Lang['password'] ?? null) ?? null) }}</label>
+<label for="userpassword">{{ $Lang['password'] ?? '' }}</label>
 </div>
-<input type="password" class="form-control" id="emailPwdInp" name="password" placeholder="{{ (($Lang['please_enter_password'] ?? null) ?? null) }}">
+<input type="password" class="form-control" id="emailPwdInp" name="password" placeholder="{{ $Lang['please_enter_password'] ?? '' }}">
 </div>
 @if(($Login['allow_login_email_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('clientarea.includes.verify', ['type' => 'allow_login_email_captcha', 'positon' => 'top'])
-@endif()
+@endif
 
 <div class="mt-3">
 @if(($Login['second_verify_action_home_login'] ?? null)==1)
 <!--二次登录验证-->
 <button class="btn btn-primary py-2 fs-14 btn-block waves-effect waves-light  d-flex justify-content-center align-items-center"
-type="button"  onclick="loginBefore('email');">{{ (($Lang['sign_in'] ?? null) ?? null) }}</button>
-@else()
+type="button"  onclick="loginBefore('email');">{{ $Lang['sign_in'] ?? '' }}</button>
+@else
 <button class="btn btn-primary py-2 fs-14 btn-block waves-effect waves-light  d-flex justify-content-center align-items-center"
-type="submit">{{ (($Lang['sign_in'] ?? null) ?? null) }}</button>
-@endif()
+type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
+@endif
 </div>
 </form>
 </div>
-@endif()
+@endif
 @if(($Login['allow_login_phone'] ?? null))
-<div id="phone" class="tab-pane @if((($Login['allow_login_phone'] ?? null)==1 && ($Login['allow_login_email'] ?? null) == 0  && ($Login['allow_id'] ?? null) == 0) || ($Get['action'] ?? null)=="phone" || ($Get['action'] ?? null)=="phone_code")active{{ '' }}@endif()" role="tabpanel">
+<div id="phone" class="tab-pane {{ ((($Login['allow_login_phone'] ?? null)==1 && ($Login['allow_login_email'] ?? null) == 0  && ($Login['allow_id'] ?? null) == 0) || ($Get['action'] ?? null)=="phone" || ($Get['action'] ?? null)=="phone_code") ? ('active') : '' }}" role="tabpanel">
 <form method="post" action="/loginAccessToken?action=phone" >
-<input type="hidden" class="form-control" name="redirect_url" value="{{ ($redirect_url ?? null) }}">
+<input type="hidden" class="form-control" name="redirect_url" value="{{ $redirect_url ?? '' }}">
 <div class="form-group">
-<label for="username">{{ (($Lang['phone_number'] ?? null) ?? null) }}</label>
+<label for="username">{{ $Lang['phone_number'] ?? '' }}</label>
 <div class="input-group">
 @if(($Login['allow_login_register_sms_global'] ?? null)==1)
 <div class="input-group-prepend">
 <select class="form-control select2 select2-hidden-accessible"
 data-select2-id="1" tabindex="-1" aria-hidden="true"
-name="phone_code"  value="{{ (($Post['phone_code'] ?? null) ?? null) }}"  id="phoneCodeSel">
+name="phone_code"  value="{{ $Post['phone_code'] ?? '' }}"  id="phoneCodeSel">
 @foreach(($SmsCountry ?? []) as $list)
-<option value="{{ (($list['phone_code'] ?? null) ?? null) }}" @if(($list['phone_code'] ?? null)=="+86")selected @endif()>
-{{ (($list['link'] ?? null) ?? null) }}</option>
-@endforeach()
+<option value="{{ $list['phone_code'] ?? '' }}" {{ (($list['phone_code'] ?? null)=="+86") ? ('selected ') : '' }}>
+{{ $list['link'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
-@endif()
-<input type="text" class="form-control" id="phoneInp" name="phone"  value="{{ (($Post['phone'] ?? null) ?? null) }}"  placeholder="{{ (($Lang['please_enter_your_mobile_phone_number'] ?? null) ?? null) }}">
+@endif
+<input type="text" class="form-control" id="phoneInp" name="phone"  value="{{ $Post['phone'] ?? '' }}"  placeholder="{{ $Lang['please_enter_your_mobile_phone_number'] ?? '' }}">
 </div>
 </div>
 <div class="form-group allow_login_phone_captcha">
 <div class="d-flex justify-content-between">
-<label for="userpassword">{{ (($Lang['password'] ?? null) ?? null) }}</label>
+<label for="userpassword">{{ $Lang['password'] ?? '' }}</label>
 </div>
-<input type="password" class="form-control" id="phonePwdInp" name="password" placeholder="{{ (($Lang['please_enter_password'] ?? null) ?? null) }}">
+<input type="password" class="form-control" id="phonePwdInp" name="password" placeholder="{{ $Lang['please_enter_password'] ?? '' }}">
 </div>
 @if(($Login['allow_login_phone_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('clientarea.includes.verify', ['type' => 'allow_login_phone_captcha', 'positon' => 'top'])
-@endif()
+@endif
 @if(($Login['allow_login_code_captcha'] ?? null)==1 && ($Login['is_captcha'] ?? null)==1)
 @include('clientarea.includes.verify', ['type' => 'allow_login_code_captcha', 'positon' => 'top'])
-@endif()
+@endif
 
 <div class="form-group allow_login_code_captcha">
-<label for="code">{{ (($Lang['verification_code'] ?? null) ?? null) }}</label>
+<label for="code">{{ $Lang['verification_code'] ?? '' }}</label>
 <div class="input-group">
-<input type="text" class="form-control" id="phoneCodeInp" name="code"  value="{{ (($Post['code'] ?? null) ?? null) }}" placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}">
+<input type="text" class="form-control" id="phoneCodeInp" name="code"  value="{{ $Post['code'] ?? '' }}" placeholder="{{ $Lang['please_enter_code'] ?? '' }}">
 <div class="input-group-append"  style="height:46px;">
-<button class="btn btn-primary" type="button" style="line-height:33px;"  onclick="getCode(this,'login_send','allow_login_code_captcha')">{{ (($Lang['get_code'] ?? null) ?? null) }}</button>
+<button class="btn btn-primary" type="button" style="line-height:33px;"  onclick="getCode(this,'login_send','allow_login_code_captcha')">{{ $Lang['get_code'] ?? '' }}</button>
 </div>
 </div>
 </div>
@@ -185,41 +186,41 @@ name="phone_code"  value="{{ (($Post['phone_code'] ?? null) ?? null) }}"  id="ph
 
 
 <div class="d-flex justify-content-between align-items-center">
-<div onclick="phoneCheckToken(this,'allow_login_phone_captcha')" class="text-primary mr-0 pointer" @if(($Get['action'] ?? null)=="phone_code") style="display:none;" @endif()>
-{{ (($Lang['verification_code_login'] ?? null) ?? null) }}</div>
-<div onclick="phoneCheckToken(this,'allow_login_code_captcha')" class="text-primary mr-0 pointer" @if(($Get['action'] ?? null)!="phone_code") style="display:none;" @endif()>
-{{ (($Lang['password_login'] ?? null) ?? null) }}</div>
+<div onclick="phoneCheckToken(this,'allow_login_phone_captcha')" class="text-primary mr-0 pointer" @if(($Get['action'] ?? null)=="phone_code") style="display:none;" @endif>
+{{ $Lang['verification_code_login'] ?? '' }}</div>
+<div onclick="phoneCheckToken(this,'allow_login_code_captcha')" class="text-primary mr-0 pointer" @if(($Get['action'] ?? null)!="phone_code") style="display:none;" @endif>
+{{ $Lang['password_login'] ?? '' }}</div>
 </div>
 <div class="mt-3">
 @if(($Login['second_verify_action_home_login'] ?? null)==1)
 <!--二次登录验证-->
-<button class="btn btn-primary py-2 fs-14 btn-block waves-effect waves-light  justify-content-center align-items-center allow_login_phone_captcha" type="button"  onclick="loginBefore('phone');">{{ (($Lang['sign_in'] ?? null) ?? null) }}</button>
-<button class="btn btn-primary py-2 fs-14 btn-block waves-effect waves-light  justify-content-center align-items-center allow_login_code_captcha" type="submit">{{ (($Lang['sign_in'] ?? null) ?? null) }}</button>
-@else()
+<button class="btn btn-primary py-2 fs-14 btn-block waves-effect waves-light  justify-content-center align-items-center allow_login_phone_captcha" type="button"  onclick="loginBefore('phone');">{{ $Lang['sign_in'] ?? '' }}</button>
+<button class="btn btn-primary py-2 fs-14 btn-block waves-effect waves-light  justify-content-center align-items-center allow_login_code_captcha" type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
+@else
 <button class="btn btn-primary py-2 fs-14 btn-block waves-effect waves-light  justify-content-center align-items-center"
-type="submit">{{ (($Lang['sign_in'] ?? null) ?? null) }}</button>
-@endif()
+type="submit">{{ $Lang['sign_in'] ?? '' }}</button>
+@endif
 </div>
 </form>
 </div>
-@endif()
+@endif
 </div>
 </div>
 
 @if($Oauth)
 <div class="mt-4 text-center">
-<h5 class="font-size-14 mb-3">{{ (($Lang['use_other_login'] ?? null) ?? null) }}</h5>
+<h5 class="font-size-14 mb-3">{{ $Lang['use_other_login'] ?? '' }}</h5>
 
 <ul class="list-inline">
 @foreach(($Oauth ?? []) as $list)
 <li class="list-inline-item">
-<a href="{{ \App\Services\Theme\ThemeOutput::url((($list['url'] ?? null) ?? null), false) }}" class="social-list-item text-white" target="blank">
-{{ (($list['img'] ?? null) ?? null) }}</a>
+<a href="{{ Theme::url(($list['url'] ?? null), false) }}" class="social-list-item text-white" target="blank">
+{{ $list['img'] ?? '' }}</a>
 </li>
-@endforeach()
+@endforeach
 </ul>
 </div>
-@endif()
+@endif
 
 </div>
 
@@ -233,8 +234,8 @@ type="submit">{{ (($Lang['sign_in'] ?? null) ?? null) }}</button>
 </div>
 
 @if(($Setting['login_footer'] ?? null))
-<div class="text-center">{{ (($Setting['login_footer'] ?? null) ?? null) }}</div>
-@endif()
+<div class="text-center">{{ $Setting['login_footer'] ?? '' }}</div>
+@endif
 <!-- end row -->
 </div>
 <!-- end container-fluid -->
@@ -246,17 +247,17 @@ type="submit">{{ (($Lang['sign_in'] ?? null) ?? null) }}</button>
 <div class="modal-dialog modal-dialog-centered" role="document">
 <div class="modal-content">
 <div class="modal-header">
-<h5 class="modal-title">{{ (($Lang['secondary_verification'] ?? null) ?? null) }}</h5>
+<h5 class="modal-title">{{ $Lang['secondary_verification'] ?? '' }}</h5>
 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
 <span aria-hidden="true">&times;</span>
 </button>
 </div>
 <div class="modal-body">
 <form>
-<input type="hidden" value="{{ ($Token ?? null) }}" />
+<input type="hidden" value="{{ $Token ?? '' }}" />
 <input type="hidden" value="closed" name="action" />
 <div class="form-group row mb-4">
-<label class="col-sm-3 col-form-label text-right">{{ (($Lang['verification_method'] ?? null) ?? null) }}</label>
+<label class="col-sm-3 col-form-label text-right">{{ $Lang['verification_method'] ?? '' }}</label>
 <div class="col-sm-8">
 <select class="form-control" class="second_type" name="type" id="secondVerifyType">
 
@@ -266,12 +267,12 @@ type="submit">{{ (($Lang['sign_in'] ?? null) ?? null) }}</button>
 <!--忘记密码-->
 
 <div class="form-group row mb-0">
-<label class="col-sm-3 col-form-label text-right">{{ (($Lang['verification_code'] ?? null) ?? null) }}</label>
+<label class="col-sm-3 col-form-label text-right">{{ $Lang['verification_code'] ?? '' }}</label>
 <div class="col-sm-8">
 <div class="input-group">
-<input type="text" name="code" id="secondVerifyCode" class="form-control" placeholder="{{ (($Lang['please_enter_code'] ?? null) ?? null) }}" />
+<input type="text" name="code" id="secondVerifyCode" class="form-control" placeholder="{{ $Lang['please_enter_code'] ?? '' }}" />
 <div class="input-group-append" style="height:46px;" id="getCodeBox">
-<button class="btn btn-secondary"  type="button"  onclick="getCode(this,'login/second_verify_send')"  style="line-height:33px;" type="button">{{ (($Lang['get_code'] ?? null) ?? null) }}</button>
+<button class="btn btn-secondary"  type="button"  onclick="getCode(this,'login/second_verify_send')"  style="line-height:33px;" type="button">{{ $Lang['get_code'] ?? '' }}</button>
 </div>
 </div>
 </div>
@@ -279,13 +280,13 @@ type="submit">{{ (($Lang['sign_in'] ?? null) ?? null) }}</button>
 </form>
 </div>
 <div class="modal-footer">
-<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
-<button type="button" class="btn btn-primary mr-2" id="secondVerifySubmit">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
+<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
+<button type="button" class="btn btn-primary mr-2" id="secondVerifySubmit">{{ $Lang['determine'] ?? '' }}</button>
 </div>
 </div>
 </div>
 </div>
-@endif()
+@endif
 
 <script type="text/javascript">
 
@@ -308,9 +309,9 @@ $(".allow_login_phone_captcha input").removeAttr("disabled");
 
 @if(($Get['action'] ?? null)=="phone_code")
 phoneCheckToken("","allow_login_phone_captcha")
-@else()
+@else
 phoneCheckToken("","allow_login_code_captcha")
-@endif()
+@endif
 </script>
 
 @endsection

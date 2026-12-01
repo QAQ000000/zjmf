@@ -10,19 +10,19 @@
   <li class="os-menu__item is-active">
 <a >
   <i class="os-icon-menu-message os-icon-16" style="background-image:"></i>
-  <span class="os-text os-text--middle">{{ (($Lang['submit_work_order'] ?? null) ?? null) }}</span></a>
+  <span class="os-text os-text--middle">{{ $Lang['submit_work_order'] ?? '' }}</span></a>
   </li>
   <li class="os-menu__item">
 <a  href="supporttickets" >
   <i class="os-icon-menu-order os-icon-16" style="background-image:"></i>
-  <span class="os-text os-text--middle">{{ (($Lang['title_supporttickets'] ?? null) ?? null) }}</span>
+  <span class="os-text os-text--middle">{{ $Lang['title_supporttickets'] ?? '' }}</span>
   <i class="os-icon-link os-icon-16" style="background-image:"></i>
 </a>
   </li>
   <li class="os-menu__item">
 <a href="knowledgebase" >
   <i class="os-icon-menu-tool os-icon-16" style="background-image:"></i>
-  <span class="os-text os-text--middle">{{ (($Lang['title_knowledgebase'] ?? null) ?? null) }}</span>
+  <span class="os-text os-text--middle">{{ $Lang['title_knowledgebase'] ?? '' }}</span>
   <i class="os-icon-link os-icon-16" style="background-image:"></i>
 </a>
   </li>
@@ -37,17 +37,17 @@
 <div class="os-chat__header">
   <div class="col">
 <div class="left-title">
-  <span class="os-text os-text--middle">{{ (($Lang['The_sessionsq'] ?? null) ?? null) }}</span>
+  <span class="os-text os-text--middle">{{ $Lang['The_sessionsq'] ?? '' }}</span>
   <i class="os-icon-dropdown os-icon-16 total-icon" style="background-image:"></i>
 </div>
 <div class="left-desc">
-  <span class="os-text os-text--weak">{{ (($Lang['ticket_top_five'] ?? null) ?? null) }}</span></div>
+  <span class="os-text os-text--weak">{{ $Lang['ticket_top_five'] ?? '' }}</span></div>
   </div>
   <div class="col colsubmitticket">
 <div class="os-badge">
 <a href="supporttickets">
   <i class="os-icon-badge-normal os-icon-16" style="background-image:"></i>
-  <span class="os-text os-text--middle">{{ (($Lang['The_session'] ?? null) ?? null) }}</span></a></div>
+  <span class="os-text os-text--middle">{{ $Lang['The_session'] ?? '' }}</span></a></div>
   </div>
 </div>
 <div class="os-chat__body">
@@ -62,21 +62,21 @@
   <div class="os-message__body">
 <div class="os-message__smart-push">
   <div class="os-message__smart-push__header">
-<span class="os-text title">{{ (($Userinfo['user']['username'] ?? null) ?? null) }},{{ (($Lang['hello'] ?? null) ?? null) }}</span>
+<span class="os-text title">{{ $Userinfo['user']['username'] ?? '' }},{{ $Lang['hello'] ?? '' }}</span>
 <span class="os-text desc">
-  <p>{{ (($Lang['ticket_top_one'] ?? null) ?? null) }}</p>
+  <p>{{ $Lang['ticket_top_one'] ?? '' }}</p>
 </span>
   </div>
   <div class="os-message__smart-push__body">
-<span class="os-text tips">{{ (($Lang['ticket_top_three'] ?? null) ?? null) }}：</span>
+<span class="os-text tips">{{ $Lang['ticket_top_three'] ?? '' }}：</span>
 <div class="list">
   <ul class="item">
   <!--处理逻辑  数据表parent_id为1= 新闻中心  2= 帮助中心 只循环显示ID=2下的文章(帮助中心) 并排除hidden = 0(是否隐藏的文章)-->
 @foreach($helpArticles as $t)
 <li >
-   <a href="knowledgebaseview?id={{ (($t['id'] ?? null) ?? null) }}">
-  <span class="os-text os-text--weak lable"></span>{{ (($t['title'] ?? null) ?? null) }}</span></a></li>
- @endforeach() 
+   <a href="knowledgebaseview?id={{ $t['id'] ?? '' }}">
+  <span class="os-text os-text--weak lable"></span>{{ $t['title'] ?? '' }}</span></a></li>
+ @endforeach 
   </ul>
 </div>
   </div>
@@ -89,34 +89,34 @@
 </div>
 <div class="os-chat__footer">
   <div class="os-keywords__list">
-  <span>{{ (($Lang['ticket_top_eight'] ?? null) ?? null) }}</span>
+  <span>{{ $Lang['ticket_top_eight'] ?? '' }}</span>
  @if(($SubmitTicket['department'] ?? null))
-@foreach((($SubmitTicket['department'] ?? null) ?? []) as $department)   
-<a href="submitticket?step=2&dptid={{ (($department['id'] ?? null) ?? null) }}">
+@foreach(($SubmitTicket['department'] ?? []) as $department)   
+<a href="submitticket?step=2&dptid={{ $department['id'] ?? '' }}">
 <div class="os-tag">
   <span class="os-text"><i class="bx bx-paper-plane">
-</i>{{ (($department['name'] ?? null) ?? null) }}</span></div>
+</i>{{ $department['name'] ?? '' }}</span></div>
 </a>
-@endforeach()
+@endforeach
 <a href="https://baidu.com" target="_blank">
 <div class="os-tag" style="color: #FFEB3B!important;height: 30px; line-height: 16px;">
   <span class="os-text"><i class="ky kysousuo">
 </i>百度一下</span></div>
 </a>
-@else()
+@else
 @include('clientarea.error.alert')"}
-@endif()
+@endif
 
 <a href="submitticket"><i class="os-icon-refresh os-icon-15" style="background-image:"></i></a>
   </div>
   <div class="os-chat__textarea-area" >
 <div class="os-chat__textarea-box" ">
-<div>{{ (($Lang['ticket_top_seven'] ?? null) ?? null) }}</div>
+<div>{{ $Lang['ticket_top_seven'] ?? '' }}</div>
 </div>
    
 <div class="os-chat__send-btn">
 <a href="clientarea">
-  <button class="os-button os-button--primary" type="button">{{ (($Lang['close'] ?? null) ?? null) }}</button></a></div>
+  <button class="os-button os-button--primary" type="button">{{ $Lang['close'] ?? '' }}</button></a></div>
 <div class="os-chat__textarea-area--zoom"></div>
   </div>
 </div>

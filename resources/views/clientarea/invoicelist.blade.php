@@ -1,3 +1,5 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 <!-- 发票查看 -->
@@ -13,59 +15,59 @@ href="@themeAsset('assets/libs/bootstrap-select/css/bootstrap-select.min.css')">
 <div class="container-fluid">
 <div class="row mb-3">
 <div class="col-12">
-<label class="text-black-50">{{ (($Lang['issue_type'] ?? null) ?? null) }}：</label>
-<span class="text-black">{{ (($Invoicedetail['voucher']['issue_type_zh'] ?? null) ?? null) }}</span>
+<label class="text-black-50">{{ $Lang['issue_type'] ?? '' }}：</label>
+<span class="text-black">{{ $Invoicedetail['voucher']['issue_type_zh'] ?? '' }}</span>
 </div>
 <div class="col-xs-12 col-lg-6">
-<label class="text-black-50">{{ (($Lang['header_information'] ?? null) ?? null) }}：</label>
-<span class="text-black">{{ (($Invoicedetail['voucher']['title'] ?? null) ?? null) }}</span>
+<label class="text-black-50">{{ $Lang['header_information'] ?? '' }}：</label>
+<span class="text-black">{{ $Invoicedetail['voucher']['title'] ?? '' }}</span>
 </div>
 <div class="col-xs-12 col-lg-6">
-<label class="text-black-50">{{ (($Lang['express_information'] ?? null) ?? null) }}：</label>
-<span class="text-black">{{ (($Invoicedetail['voucher']['name'] ?? null) ?? null) }}</span>
+<label class="text-black-50">{{ $Lang['express_information'] ?? '' }}：</label>
+<span class="text-black">{{ $Invoicedetail['voucher']['name'] ?? '' }}</span>
 </div>
 <div class="col-12">
-<label class="text-black-50">{{ (($Lang['mailing_address'] ?? null) ?? null) }}：</label>
+<label class="text-black-50">{{ $Lang['mailing_address'] ?? '' }}：</label>
 <span
-class="text-black">{{ (($Invoicedetail['voucher']['province'] ?? null) ?? null) }}{{ (($Invoicedetail['voucher']['city'] ?? null) ?? null) }}{{ (($Invoicedetail['voucher']['region'] ?? null) ?? null) }}{{ (($Invoicedetail['voucher']['detail'] ?? null) ?? null) }}</span>
+class="text-black">{{ $Invoicedetail['voucher']['province'] ?? '' }}{{ $Invoicedetail['voucher']['city'] ?? '' }}{{ $Invoicedetail['voucher']['region'] ?? '' }}{{ $Invoicedetail['voucher']['detail'] ?? '' }}</span>
 </div>
 </div>
 </div>
 <table class="table mb-0">
 <thead>
 <tr>
-<th>{{ (($Lang['product_name'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['amount_money'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['tax_rate'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['tax_amount'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['product_name'] ?? '' }}</th>
+<th>{{ $Lang['amount_money'] ?? '' }}</th>
+<th>{{ $Lang['tax_rate'] ?? '' }}</th>
+<th>{{ $Lang['tax_amount'] ?? '' }}</th>
 </tr>
 </thead>
 <tbody>
 @if(($Invoicedetail['invoices'] ?? null))
-@foreach((($Invoicedetail['invoices'] ?? null) ?? []) as $list)
+@foreach(($Invoicedetail['invoices'] ?? []) as $list)
 <tr>
 <td>
-@foreach((($list['items'] ?? null) ?? []) as $sublist)
-<pre>{{ (($sublist['description'] ?? null) ?? null) }}</pre>
-@endforeach()
+@foreach(($list['items'] ?? []) as $sublist)
+<pre>{{ $sublist['description'] ?? '' }}</pre>
+@endforeach
 </td>
-<td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['subtotal'] ?? null) ?? null) }}</td>
-<td>{{ (($list['taxed'] ?? null) ?? null) }}</td>
-<td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['taxed_amount'] ?? null) ?? null) }}</td>
+<td>{{ $Currency['prefix'] ?? '' }}{{ $list['subtotal'] ?? '' }}</td>
+<td>{{ $list['taxed'] ?? '' }}</td>
+<td>{{ $Currency['prefix'] ?? '' }}{{ $list['taxed_amount'] ?? '' }}</td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
 <td colspan="8">
-<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
 </td>
 </tr>
-@endif()
+@endif
 
 </tbody>
 </table>
-<div>{{ (($Lang['deduction_invoice'] ?? null) ?? null) }}：{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($Invoicedetail['voucher_amount'] ?? null) ?? null) }} +
-{{ (($Lang['invoice_mailing_express_fee'] ?? null) ?? null) }}{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($Invoicedetail['voucher']['price'] ?? null) ?? null) }}</div>
+<div>{{ $Lang['deduction_invoice'] ?? '' }}：{{ $Currency['prefix'] ?? '' }}{{ $Invoicedetail['voucher_amount'] ?? '' }} +
+{{ $Lang['invoice_mailing_express_fee'] ?? '' }}{{ $Currency['prefix'] ?? '' }}{{ $Invoicedetail['voucher']['price'] ?? '' }}</div>
 </div>
 </div>
 
@@ -76,11 +78,11 @@ class="text-black">{{ (($Invoicedetail['voucher']['province'] ?? null) ?? null) 
 
 @if($ErrorMsg)
 @include('clientarea.error.alert', ['value' => ($ErrorMsg ?? '')])
-@endif()
+@endif
 
 @if($SuccessMsg)
 @include('clientarea.error.notifications', ['value' => ($SuccessMsg ?? ''), 'url' => 'invoicelists'])
-@endif()
+@endif
 
 <script type="text/javascript">
 $('.selectpicker').selectpicker();
@@ -106,57 +108,57 @@ $('#companyTitle').show()
 <div class="card-body">
 <form method="post" class="needs-validation" novalidate>
 <div class="form-group row mb-4">
-<label for="horizontal-firstname-input" class="col-sm-1 col-form-label">{{ (($Lang['issue_type'] ?? null) ?? null) }}</label>
+<label for="horizontal-firstname-input" class="col-sm-1 col-form-label">{{ $Lang['issue_type'] ?? '' }}</label>
 <div class="col-sm-11">
 <div class="custom-control custom-radio">
 <span class="mr-5">
 <input class="custom-control-input" type="radio" id="personRadio" name="type" value="person">
-<label class="custom-control-label" for="personRadio">{{ (($Lang['personal'] ?? null) ?? null) }}</label>
+<label class="custom-control-label" for="personRadio">{{ $Lang['personal'] ?? '' }}</label>
 </span>
 <span>
 <input class="custom-control-input" type="radio" id="companyRadio" name="type" value="company" checked>
-<label class="custom-control-label" for="companyRadio">{{ (($Lang['company'] ?? null) ?? null) }}</label>
+<label class="custom-control-label" for="companyRadio">{{ $Lang['company'] ?? '' }}</label>
 </span>
 </div>
 </div>
 </div>
 <div class="form-group row mb-4">
-<label for="horizontal-email-input" class="col-sm-1 col-form-label">{{ (($Lang['header_information'] ?? null) ?? null) }}</label>
+<label for="horizontal-email-input" class="col-sm-1 col-form-label">{{ $Lang['header_information'] ?? '' }}</label>
 <div class="col-sm-5">
 <select id="personTitle" class="form-control select2 select2-hidden-accessible" data-select2-id="1"
 tabindex="-1" aria-hidden="true">
-@foreach((($Issuevoucher['title']['person'] ?? null) ?? []) as $list)
-<option value="CA" data-persontitleid="{{ (($list['id'] ?? null) ?? null) }}">{{ (($list['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Issuevoucher['title']['person'] ?? []) as $list)
+<option value="CA" data-persontitleid="{{ $list['id'] ?? '' }}">{{ $list['title'] ?? '' }}</option>
+@endforeach
 </select>
 <select id="companyTitle" class="form-control select2 select2-hidden-accessible" data-select2-id="1"
 tabindex="-1" aria-hidden="true">
-@foreach((($Issuevoucher['title']['company'] ?? null) ?? []) as $list)
-<option value="CA" data-companytitleid="{{ (($list['id'] ?? null) ?? null) }}">{{ (($list['title'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Issuevoucher['title']['company'] ?? []) as $list)
+<option value="CA" data-companytitleid="{{ $list['id'] ?? '' }}">{{ $list['title'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
-<label for="horizontal-email-input" class="col-sm-1 col-form-label">{{ (($Lang['express_information'] ?? null) ?? null) }}</label>
+<label for="horizontal-email-input" class="col-sm-1 col-form-label">{{ $Lang['express_information'] ?? '' }}</label>
 <div class="col-sm-5">
 <select class="form-control select2 select2-hidden-accessible" id="courierOptions" data-select2-id="1"
 tabindex="-1" aria-hidden="true">
-@foreach((($Issuevoucher['express'] ?? null) ?? []) as $list)
-<option value="{{ (($list['price'] ?? null) ?? null) }}" data-courierid="{{ (($list['id'] ?? null) ?? null) }}">{{ (($list['name'] ?? null) ?? null) }}({{ (($Lang['postage'] ?? null) ?? null) }}{{ (($list['price'] ?? null) ?? null) }})
+@foreach(($Issuevoucher['express'] ?? []) as $list)
+<option value="{{ $list['price'] ?? '' }}" data-courierid="{{ $list['id'] ?? '' }}">{{ $list['name'] ?? '' }}({{ $Lang['postage'] ?? '' }}{{ $list['price'] ?? '' }})
 </option>
-@endforeach()
+@endforeach
 </select>
 </div>
 </div>
 <div class="form-group row mb-4">
-<label for="horizontal-password-input" class="col-sm-1 col-form-label">{{ (($Lang['mailing_address'] ?? null) ?? null) }}</label>
+<label for="horizontal-password-input" class="col-sm-1 col-form-label">{{ $Lang['mailing_address'] ?? '' }}</label>
 <div class="col-sm-11">
 <select class="form-control select2 select2-hidden-accessible selectpicker" id="mailingAddress"
 data-select2-id="1" tabindex="-1" aria-hidden="true">
-@foreach((($Issuevoucher['post'] ?? null) ?? []) as $list)
-<option value="CA" selected="@if(($list['default'] ?? null) == '1')true{{ '' }}@else()false{{ '' }}@endif()" data-addressid="{{ (($list['id'] ?? null) ?? null) }}"
-data-content="@if(($list['default'] ?? null) == '1')<i class='fas fa-star text-warning mr-2'></i>@else()<i class='fas fa-star text-warning mr-2' style='opacity: 0;'></i>@endif(){{ e((($list['province'] ?? null) ?? null)) }}{{ e((($list['city'] ?? null) ?? null)) }}{{ e((($list['region'] ?? null) ?? null)) }}">
-{{ (($list['province'] ?? null) ?? null) }}{{ (($list['city'] ?? null) ?? null) }}{{ (($list['region'] ?? null) ?? null) }}</option>
-@endforeach()
+@foreach(($Issuevoucher['post'] ?? []) as $list)
+<option value="CA" selected="{{ (($list['default'] ?? null) == '1') ? ('true') : ('false') }}" data-addressid="{{ $list['id'] ?? '' }}"
+data-content="@if(($list['default'] ?? null) == '1')<i class='fas fa-star text-warning mr-2'></i>@else<i class='fas fa-star text-warning mr-2' style='opacity: 0;'></i>@endif{{ e(($list['province'] ?? null)) }}{{ e(($list['city'] ?? null)) }}{{ e(($list['region'] ?? null)) }}">
+{{ $list['province'] ?? '' }}{{ $list['city'] ?? '' }}{{ $list['region'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
 </div>
@@ -166,48 +168,48 @@ data-content="@if(($list['default'] ?? null) == '1')<i class='fas fa-star text-w
 <table class="table mb-0">
 <thead>
 <tr>
-<th>{{ (($Lang['product_name'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['amount_money'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['tax_rate'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['tax_amount'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['product_name'] ?? '' }}</th>
+<th>{{ $Lang['amount_money'] ?? '' }}</th>
+<th>{{ $Lang['tax_rate'] ?? '' }}</th>
+<th>{{ $Lang['tax_amount'] ?? '' }}</th>
 </tr>
 </thead>
 <tbody>
 @if(($Issuevoucher['invoices'] ?? null))
-@foreach((($Issuevoucher['invoices'] ?? null) ?? []) as $list)
+@foreach(($Issuevoucher['invoices'] ?? []) as $list)
 <tr>
 <td>
-@foreach((($list['items'] ?? null) ?? []) as $sublist)
-<pre>{{ (($sublist['description'] ?? null) ?? null) }}</pre>
-@endforeach()
+@foreach(($list['items'] ?? []) as $sublist)
+<pre>{{ $sublist['description'] ?? '' }}</pre>
+@endforeach
 </td>
-<td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['subtotal'] ?? null) ?? null) }}</td>
-<td>{{ (($list['taxed'] ?? null) ?? null) }}</td>
-<td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['taxed_amount'] ?? null) ?? null) }}</td>
+<td>{{ $Currency['prefix'] ?? '' }}{{ $list['subtotal'] ?? '' }}</td>
+<td>{{ $list['taxed'] ?? '' }}</td>
+<td>{{ $Currency['prefix'] ?? '' }}{{ $list['taxed_amount'] ?? '' }}</td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
 <td colspan="8">
-<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
 </td>
 </tr>
-@endif()
+@endif
 
 </tbody>
 </table>
 </div>
 </div>
 <div class="form-group row justify-content-between px-4">
-<div>{{ (($Lang['deduction_invoice'] ?? null) ?? null) }}：{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($Issuevoucher['voucher_amount'] ?? null) ?? null) }} +
-{{ (($Lang['invoice_mailing_express_fee'] ?? null) ?? null) }}<span id="courierFees"></span>
+<div>{{ $Lang['deduction_invoice'] ?? '' }}：{{ $Currency['prefix'] ?? '' }}{{ $Issuevoucher['voucher_amount'] ?? '' }} +
+{{ $Lang['invoice_mailing_express_fee'] ?? '' }}<span id="courierFees"></span>
 </div>
 
 </div>
 <div>
 <!-- 跳账单页进行支付 -->
-<button type="button" class="btn btn-primary w-md" onclick="confirmPayment()">{{ (($Lang['confirm_payment'] ?? null) ?? null) }}</button>
-<button type="button" class="btn border w-md" onclick="goBack()">{{ (($Lang['return'] ?? null) ?? null) }}</button>
+<button type="button" class="btn btn-primary w-md" onclick="confirmPayment()">{{ $Lang['confirm_payment'] ?? '' }}</button>
+<button type="button" class="btn border w-md" onclick="goBack()">{{ $Lang['return'] ?? '' }}</button>
 </div>
 </form>
 </div>
@@ -283,7 +285,7 @@ mailingAddress.classList.add("is-valid");
 
 const queryObj = {
 express_id: $("#courierOptions option:selected").attr("data-courierid"),
-invoice_ids: {!! (\App\Services\Theme\ThemeOutput::json(($themeQuery['invoice_ids'] ?? null)) ?? null) !!},
+invoice_ids: {!! (Js::encode(($themeQuery['invoice_ids'] ?? null)) ?? null) !!},
 post_id: $("#mailingAddress option:selected").attr("data-addressid"),
 type: $("input[name='type']:checked").val(),
 type_id: '',
@@ -317,29 +319,29 @@ location.replace(`/viewbilling?id=${data.data.invoice_id}`)
 </script>
 
 <!-- 发票申请列表 -->
-@else()
+@else
 <script>
 $(function () {
 // 关键字搜索
-$('#searchInp').val('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}')
+$('#searchInp').val('{!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}')
 
 $('#searchInp').on('keydown', function (e) {
 if (e.keyCode == 13) {
 location.href = 'invoicelist?action=invoiceapply&keywords=' + $('#searchInp').val() +
-'&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+'&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 }
 })
 $('#searchIcon').on('click', function () {
 location.href = 'invoicelist?action=invoiceapply&keywords=' + $('#searchInp').val() +
-'&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+'&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 });
 
 // 排序
 $('.bg-light th:not(.checkbox)').on('click', function () {
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-location.href = 'invoicelist?action=invoiceapply&keywords={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}&sort=' + (sort == 'desc' ?
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+location.href = 'invoicelist?action=invoiceapply&keywords={!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}&sort=' + (sort == 'desc' ?
 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') +
-'&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+'&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 })
 
 // 多选开具发票
@@ -403,7 +405,7 @@ location.href = 'invoicelist?action=invoiceapply&type=issue' + params
 <div class="col-sm-6">
 <div class="search-box">
 <div class="position-relative">
-<input type="text" class="form-control" id="searchInp" placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
+<input type="text" class="form-control" id="searchInp" placeholder="{{ $Lang['search_by_keyword'] ?? '' }}">
 <i class="bx bx-search-alt search-icon" id="searchIcon"></i>
 </div>
 </div>
@@ -425,61 +427,61 @@ location.href = 'invoicelist?action=invoiceapply&type=issue' + params
 <tr>
 <th class="checkbox"><input type="checkbox" name="invoiceCheckHead" /></th>
 <th class="pointer" prop="id">
-<span>{{ (($Lang['bill_no'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['bill_no'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="subtotal">
-<span>{{ (($Lang['amount_money'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['amount_money'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="type">
-<span>{{ (($Lang['type'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['type'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="paid_time">
-<span>{{ (($Lang['payment_time'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['payment_time'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th>{{ (($Lang['operating'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['operating'] ?? '' }}</th>
 </tr>
 </thead>
 <tbody>
 @if($Invoiceapply)
 @foreach(($Invoiceapply ?? []) as $list)
 <tr>
-<td><input class="row-checkbox" type="checkbox" name="invoiceCheckRow" value="{{ (($list['id'] ?? null) ?? null) }}" /></td>
-<td><span class="badge badge-light"># {{ (($list['id'] ?? null) ?? null) }}</span></td>
-<td>{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['subtotal'] ?? null) ?? null) }}</td>
-<td>{{ (($list['type_zh'] ?? null) ?? null) }}</td>
-<td>@if(($list['paid_time'] ?? null)){{ date("Y-m-d H:i", is_numeric((($list['paid_time'] ?? null) ?? null)) ? (int)(($list['paid_time'] ?? null) ?? null) : (int)strtotime((string)(($list['paid_time'] ?? null) ?? null))) }}@else()-@endif()</td>
+<td><input class="row-checkbox" type="checkbox" name="invoiceCheckRow" value="{{ $list['id'] ?? '' }}" /></td>
+<td><span class="badge badge-light"># {{ $list['id'] ?? '' }}</span></td>
+<td>{{ $Currency['prefix'] ?? '' }}{{ $list['subtotal'] ?? '' }}</td>
+<td>{{ $list['type_zh'] ?? '' }}</td>
+<td>{{ (($list['paid_time'] ?? null)) ? (date("Y-m-d H:i", is_numeric(($list['paid_time'] ?? null)) ? (int)($list['paid_time'] ?? null) : (int)strtotime((string)($list['paid_time'] ?? null)))) : ('-') }}</td>
 <td>
-<a href="invoicelist?action=invoiceapply&type=issue&invoice_ids={{ (($list['id'] ?? null) ?? null) }}"
-class="text-primary mr-2">{{ (($Lang['invoice'] ?? null) ?? null) }}</a>
+<a href="invoicelist?action=invoiceapply&type=issue&invoice_ids={{ $list['id'] ?? '' }}"
+class="text-primary mr-2">{{ $Lang['invoice'] ?? '' }}</a>
 </td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
 <td colspan="12">
-<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
 </td>
 </tr>
-@endif()
+@endif
 </tbody>
 </table>
-<button class="btn btn-primary btn-sm" id="issueBtn">{{ (($Lang['invoice'] ?? null) ?? null) }}</button>
+<button class="btn btn-primary btn-sm" id="issueBtn">{{ $Lang['invoice'] ?? '' }}</button>
 </div>
 <!-- 表单底部调用开始 -->
 @include('clientarea.includes.tablefooter', ['url' => 'invoicelist'])
@@ -487,28 +489,28 @@ class="text-primary mr-2">{{ (($Lang['invoice'] ?? null) ?? null) }}</a>
 </div>
 </div>
 
-@endif()
+@endif
 
 <!-- 发票列表 -->
-@else()
+@else
 
 @include('clientarea.includes.tablestyle')
 <script>
 $(function () {
 // 排序
-var status = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['status'] ?? null) ?? null)) !!}'
+var status = '{!! Theme::jsFragment(($themeQuery['status'] ?? null)) !!}'
 $('.bg-light th').on('click', function () {
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
 location.href = 'invoicelist?sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr(
-'prop') + '&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+'prop') + '&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 })
 //排序样式
 changeStyle()
 
 function changeStyle() {
 $('.bg-light th.pointer').children().children().css('color', 'rgba(0, 0, 0, 0.1)')
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-let orderby = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}'
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+let orderby = '{!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}'
 let index,
 n
 if (orderby === 'create_time') {
@@ -547,7 +549,7 @@ $('.pay').modal('show');
 <div class="card-body">
 <a href="invoicelist?action=invoiceapply">
 <button type="button"
-class="btn btn-success btn-sm waves-effect waves-light mb-2">{{ (($Lang['invoice_application'] ?? null) ?? null) }}</button>
+class="btn btn-success btn-sm waves-effect waves-light mb-2">{{ $Lang['invoice_application'] ?? '' }}</button>
 </a>
 <div class="table-container">
 
@@ -565,67 +567,67 @@ class="btn btn-success btn-sm waves-effect waves-light mb-2">{{ (($Lang['invoice
 <thead class="bg-light">
 <tr>
 <th class="pointer" prop="create_time">
-<span>{{ (($Lang['application_time'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['application_time'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th>
-<span>{{ (($Lang['invoice_title'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['invoice_title'] ?? '' }}</span>
 </th>
 <th class="pointer" prop="amount">
-<span>{{ (($Lang['total_invoice_amount'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['total_invoice_amount'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="status">
-<span>{{ (($Lang['invoice_status'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['invoice_status'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th>{{ (($Lang['mailing_address'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['mailing_address'] ?? '' }}</th>
 <th>
-<span>{{ (($Lang['express'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['express'] ?? '' }}</span>
 </th>
-<th>{{ (($Lang['operating'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['operating'] ?? '' }}</th>
 </tr>
 </thead>
 <tbody>
 @if($Invoicelist)
 @foreach(($Invoicelist ?? []) as $list)
 <tr>
-<td>@if(($list['create_time'] ?? null)){{ date("Y-m-d H:i", is_numeric((($list['create_time'] ?? null) ?? null)) ? (int)(($list['create_time'] ?? null) ?? null) : (int)strtotime((string)(($list['create_time'] ?? null) ?? null))) }}@else()-@endif()</td>
-<td>{{ (($list['title'] ?? null) ?? null) }}</td>
+<td>{{ (($list['create_time'] ?? null)) ? (date("Y-m-d H:i", is_numeric(($list['create_time'] ?? null)) ? (int)($list['create_time'] ?? null) : (int)strtotime((string)($list['create_time'] ?? null)))) : ('-') }}</td>
+<td>{{ $list['title'] ?? '' }}</td>
 <td>
 @if(($list['invoices_subtotal'] ?? null))
-{{ (($Currency['prefix'] ?? null) ?? null) }}{{ (($list['invoices_subtotal'] ?? null) ?? null) }}{{ (($Currency['suffix'] ?? null) ?? null) }}@else()-
-@endif()
+{{ $Currency['prefix'] ?? '' }}{{ $list['invoices_subtotal'] ?? '' }}{{ $Currency['suffix'] ?? '' }}@else-
+@endif
 </td>
-<td>{{ (($list['status_zh'] ?? null) ?? null) }}</td>
-<td>{{ (($list['province'] ?? null) ?? null) }}{{ (($list['city'] ?? null) ?? null) }}{{ (($list['region'] ?? null) ?? null) }}{{ (($list['detail'] ?? null) ?? null) }}</td>
-<td>{{ (($list['name'] ?? null) ?? null) }}</td>
+<td>{{ $list['status_zh'] ?? '' }}</td>
+<td>{{ $list['province'] ?? '' }}{{ $list['city'] ?? '' }}{{ $list['region'] ?? '' }}{{ $list['detail'] ?? '' }}</td>
+<td>{{ $list['name'] ?? '' }}</td>
 <td>
-<a href="invoicelist?action=check&id={{ (($list['id'] ?? null) ?? null) }}" class="text-success mr-2"><i class="fas fa-eye"></i>
-{{ (($Lang['see'] ?? null) ?? null) }}</a>
+<a href="invoicelist?action=check&id={{ $list['id'] ?? '' }}" class="text-success mr-2"><i class="fas fa-eye"></i>
+{{ $Lang['see'] ?? '' }}</a>
 @if(($list['status'] ?? null) == 'Unpaid')
-<a href="javascript: payamount({{ \App\Services\Theme\ThemeOutput::json((($list['invoice_id'] ?? null) ?? null)) }});" class="text-primary mr-2"><i
-class="fas fa-check-circle"></i> {{ (($Lang['payment'] ?? null) ?? null) }}</a>
-@endif()
+<a href="javascript: payamount({{ Js::encode(($list['invoice_id'] ?? null)) }});" class="text-primary mr-2"><i
+class="fas fa-check-circle"></i> {{ $Lang['payment'] ?? '' }}</a>
+@endif
 </td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
 <td colspan="12">
-<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
 </td>
 </tr>
-@endif()
+@endif
 </tbody>
 </table>
 </div>
@@ -636,5 +638,5 @@ class="fas fa-check-circle"></i> {{ (($Lang['payment'] ?? null) ?? null) }}</a>
 </div>
 
 
-@endif()
+@endif
 @endsection

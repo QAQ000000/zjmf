@@ -1,3 +1,5 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 <!-- 创建编辑 -->
@@ -5,11 +7,11 @@
 @if(($themeQuery['action'] ?? null) == 'add' || ($themeQuery['action'] ?? null) == 'edit')
 @if($ErrorMsg)
 @include('clientarea.error.alert', ['value' => ($ErrorMsg ?? '')])
-@endif()
+@endif
 
 @if($SuccessMsg)
 @include('clientarea.error.notifications', ['value' => ($SuccessMsg ?? ''), 'url' => 'invoiceaddress'])
-@endif()
+@endif
 
 
 
@@ -18,20 +20,20 @@
 <script type="text/javascript">
 var areaArr = [];
 $(function () {
-areaArr = {!! (\App\Services\Theme\ThemeOutput::json($Areas) ?? null) !!};
+areaArr = {!! (Js::encode($Areas) ?? null) !!};
 zdCascaderInit()
 
 
-if ('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['action'] ?? null) ?? null)) !!}' == 'edit') {
-$('#provinceInp').val('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Invoiceaddress['province'] ?? null) ?? null)) !!}')
-$('#cityInp').val('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Invoiceaddress['city'] ?? null) ?? null)) !!}')
-$('#regionInp').val('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Invoiceaddress['region'] ?? null) ?? null)) !!}')
+if ('{!! Theme::jsFragment(($themeQuery['action'] ?? null)) !!}' == 'edit') {
+$('#provinceInp').val('{!! Theme::jsFragment(($Invoiceaddress['province'] ?? null)) !!}')
+$('#cityInp').val('{!! Theme::jsFragment(($Invoiceaddress['city'] ?? null)) !!}')
+$('#regionInp').val('{!! Theme::jsFragment(($Invoiceaddress['region'] ?? null)) !!}')
 }
 
 // 是否默认地址
 @if(($themeQuery['action'] ?? null) == 'add')
 $('#customCheck1').prop('checked', false) 
-@endif()
+@endif
 $('#customCheck1').on('change', function () {
 $('#customCheck1').val($('#customCheck1').is(':checked') ? 1 : 0)
 })
@@ -94,43 +96,43 @@ zdCascaderInit()
 <form method="post" class="needs-validation" novalidate id="formMain">
 <div class="col-8">
 <div class="form-group row mb-4">
-<label class="col-sm-2 col-form-label">{{ (($Lang['recipient_name'] ?? null) ?? null) }}</label>
+<label class="col-sm-2 col-form-label">{{ $Lang['recipient_name'] ?? '' }}</label>
 <div class="col-sm-10">
-<input type="text" class="form-control" name="username" @if($Invoiceaddress)value="{{ (($Invoiceaddress['username'] ?? null) ?? null) }}" @endif() required>
+<input type="text" class="form-control" name="username" @if($Invoiceaddress)value="{{ $Invoiceaddress['username'] ?? '' }}" @endif required>
 </div>
 </div>
 <div class="form-group row mb-4">
-<label class="col-sm-2 col-form-label">{{ (($Lang['choose_location'] ?? null) ?? null) }}</label>
+<label class="col-sm-2 col-form-label">{{ $Lang['choose_location'] ?? '' }}</label>
 <div class="col-sm-10 d-flex align-items-center" id="addressSelectBox">
 <input type="hidden" id="provinceInp" name="province" />
 <input type="hidden" id="cityInp" name="city" />
 <input type="hidden" id="regionInp" name="region" />
 @if(($themeQuery['action'] ?? null) != 'edit')
 <input type="text" id="zdCascader" class="w-100" required />
-@else()
-<span>{{ (($Invoiceaddress['province'] ?? null) ?? null) }}{{ (($Invoiceaddress['city'] ?? null) ?? null) }}{{ (($Invoiceaddress['region'] ?? null) ?? null) }}</span>
+@else
+<span>{{ $Invoiceaddress['province'] ?? '' }}{{ $Invoiceaddress['city'] ?? '' }}{{ $Invoiceaddress['region'] ?? '' }}</span>
 <span class="bx bx-edit-alt pointer ml-2 text-primary" onclick="editAddress()"></span>
-@endif()
+@endif
 </div>
 </div>
 <div class="form-group row mb-4">
-<label class="col-sm-2 col-form-label">{{ (($Lang['detailed_address'] ?? null) ?? null) }}</label>
+<label class="col-sm-2 col-form-label">{{ $Lang['detailed_address'] ?? '' }}</label>
 <div class="col-sm-10">
-<input type="text" class="form-control" name="detail" @if($Invoiceaddress)value="{{ (($Invoiceaddress['detail'] ?? null) ?? null) }}"
-@endif() required>
+<input type="text" class="form-control" name="detail" @if($Invoiceaddress)value="{{ $Invoiceaddress['detail'] ?? '' }}"
+@endif required>
 </div>
 </div>
 <div class="form-group row mb-4">
-<label class="col-sm-2 col-form-label">{{ (($Lang['contact_number'] ?? null) ?? null) }}</label>
+<label class="col-sm-2 col-form-label">{{ $Lang['contact_number'] ?? '' }}</label>
 <div class="col-sm-10">
-<input type="text" class="form-control" name="phone" @if($Invoiceaddress)value="{{ (($Invoiceaddress['phone'] ?? null) ?? null) }}"
-@endif() required oninput="value=value.replace(/[^\d]/g,'');if(value.length>11)value=value.slice(0,11)">
+<input type="text" class="form-control" name="phone" @if($Invoiceaddress)value="{{ $Invoiceaddress['phone'] ?? '' }}"
+@endif required oninput="value=value.replace(/[^\d]/g,'');if(value.length>11)value=value.slice(0,11)">
 </div>
 </div>
 <div class="form-group row mb-4">
-<label class="col-sm-2 col-form-label">{{ (($Lang['postal_code'] ?? null) ?? null) }}</label>
+<label class="col-sm-2 col-form-label">{{ $Lang['postal_code'] ?? '' }}</label>
 <div class="col-sm-10">
-<input type="text" class="form-control" name="post" @if($Invoiceaddress)value="{{ (($Invoiceaddress['post'] ?? null) ?? null) }}" @endif()>
+<input type="text" class="form-control" name="post" @if($Invoiceaddress)value="{{ $Invoiceaddress['post'] ?? '' }}" @endif>
 </div>
 </div>
 <div class="form-group row justify-content-between px-3">
@@ -141,12 +143,12 @@ zdCascaderInit()
 <input type="checkbox" class="custom-control-input" id="customCheck1" name="default" 
 @if(($Invoiceaddress['default'] ?? null))
 checked="checked"
-@endif()
+@endif
 value="{{ (($Invoiceaddress['default'] ?? null) ? ($Invoiceaddress['default'] ?? null) :'0' ?? null) }}"> 
-<label class="custom-control-label" for="customCheck1">{{ (($Lang['default_address'] ?? null) ?? null) }}</label>
+<label class="custom-control-label" for="customCheck1">{{ $Lang['default_address'] ?? '' }}</label>
 </div>
 <div>
-<button type="submit" class="btn btn-primary btn-sm w-md submitBtn" >{{ (($Lang['confirm'] ?? null) ?? null) }}</button>
+<button type="submit" class="btn btn-primary btn-sm w-md submitBtn" >{{ $Lang['confirm'] ?? '' }}</button>
 </div>
 </div>
 
@@ -176,24 +178,24 @@ formData.push({name:'default',value:'0'})
 </script>
 
 <!-- 列表 -->
-@else()
+@else
 
 @include('clientarea.includes.tablestyle')
 <script>
 $(function () {
 // 排序
-var status = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['status'] ?? null) ?? null)) !!}'
+var status = '{!! Theme::jsFragment(($themeQuery['status'] ?? null)) !!}'
 $('.bg-light th').on('click', function () {
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
 location.href = 'invoiceaddress?sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr(
-'prop') + '&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+'prop') + '&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 })
 //排序样式
 changeStyle()
 function changeStyle() {
 $('.bg-light th.pointer').children().children().css('color','rgba(0, 0, 0, 0.1)')
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-let orderby = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}'
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+let orderby = '{!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}'
 let index,
 n
 if(orderby === 'id') {
@@ -214,7 +216,7 @@ $('.bg-light th.pointer').children().children().eq(index).css('color','rgba(0, 0
 
 <div class="table-header">
 <div class="table-tools">
-<a href="invoiceaddress?action=add" class="btn btn-primary btn-sm">{{ (($Lang['add_shipping_address'] ?? null) ?? null) }}</a>
+<a href="invoiceaddress?action=add" class="btn btn-primary btn-sm">{{ $Lang['add_shipping_address'] ?? '' }}</a>
 </div>
 <div class="table-tools">
 </div>
@@ -239,13 +241,13 @@ $('.bg-light th.pointer').children().children().eq(index).css('color','rgba(0, 0
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
-<th>{{ (($Lang['recipient_name'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['recipient_name'] ?? '' }}</th>
 <th>
-<span>{{ (($Lang['telephone_number'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['telephone_number'] ?? '' }}</span>
 </th>
-<th>{{ (($Lang['address'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['postcode'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['operating'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['address'] ?? '' }}</th>
+<th>{{ $Lang['postcode'] ?? '' }}</th>
+<th>{{ $Lang['operating'] ?? '' }}</th>
 </tr>
 </thead>
 
@@ -254,34 +256,34 @@ $('.bg-light th.pointer').children().children().eq(index).css('color','rgba(0, 0
 @foreach(($Invoiceaddress ?? []) as $list)
 <tr>
 <td>
-{{ (($list['id'] ?? null) ?? null) }}@if(($list['default'] ?? null)=='1')
+{{ $list['id'] ?? '' }}@if(($list['default'] ?? null)=='1')
 <span class="text-warning">
 <i class="fas fa-star"></i>
 </span>
-@endif()
+@endif
 </td>
-<td>{{ (($list['username'] ?? null) ?? null) }}</td>
-<td>{{ (($list['phone'] ?? null) ?? null) }}</td>
-<td>{{ (($list['province'] ?? null) ?? null) }}{{ (($list['city'] ?? null) ?? null) }}{{ (($list['region'] ?? null) ?? null) }}{{ (($list['detail'] ?? null) ?? null) }}</td>
-<td>{{ (($list['post'] ?? null) ?? null) }}</td>
+<td>{{ $list['username'] ?? '' }}</td>
+<td>{{ $list['phone'] ?? '' }}</td>
+<td>{{ $list['province'] ?? '' }}{{ $list['city'] ?? '' }}{{ $list['region'] ?? '' }}{{ $list['detail'] ?? '' }}</td>
+<td>{{ $list['post'] ?? '' }}</td>
 <td>
 <a href="#" class="text-{{ (($list['default'] ?? null) == '1'?'warning not-allowed':'muted' ?? null) }}"
-onclick="defaultShippingAddress({{ \App\Services\Theme\ThemeOutput::json((($list['id'] ?? null) ?? null)) }},'{!! \App\Services\Theme\ThemeOutput::jsFragment((($list['default'] ?? null) ?? null)) !!}')"><i
-class="fas fa-star"></i> {{ (($Lang['as_default'] ?? null) ?? null) }}</a>
-<a href="invoiceaddress?action=edit&id={{ (($list['id'] ?? null) ?? null) }}" class="text-primary mr-2"><i
-class="bx bx-edit-alt"></i> {{ (($Lang['edit'] ?? null) ?? null) }}</a>
-<a href="#" class="text-danger" onclick="deleteShippingAddress({{ \App\Services\Theme\ThemeOutput::json((($list['id'] ?? null) ?? null)) }})"><i
-class="fas fa-times-circle"></i> {{ (($Lang['delete'] ?? null) ?? null) }}</a>
+onclick="defaultShippingAddress({{ Js::encode(($list['id'] ?? null)) }},'{!! Theme::jsFragment(($list['default'] ?? null)) !!}')"><i
+class="fas fa-star"></i> {{ $Lang['as_default'] ?? '' }}</a>
+<a href="invoiceaddress?action=edit&id={{ $list['id'] ?? '' }}" class="text-primary mr-2"><i
+class="bx bx-edit-alt"></i> {{ $Lang['edit'] ?? '' }}</a>
+<a href="#" class="text-danger" onclick="deleteShippingAddress({{ Js::encode(($list['id'] ?? null)) }})"><i
+class="fas fa-times-circle"></i> {{ $Lang['delete'] ?? '' }}</a>
 </td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
 <td colspan="8">
-<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
 </td>
 </tr>
-@endif()
+@endif
 </tbody>
 </table>
 </div>
@@ -331,5 +333,5 @@ location.reload();
 }
 </script>
 
-@endif()
+@endif
 @endsection

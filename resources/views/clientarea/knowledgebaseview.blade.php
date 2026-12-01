@@ -23,20 +23,20 @@ white-space: normal;
 <div class="mb-4">
 <span class="badge badge-light font-size-12">
 <i
-class="bx bx-purchase-tag-alt align-middle text-muted mr-1"></i>{{ (($KnowledgeBaseArticle['cate_name'] ?? null) ?? null) }}</span>
+class="bx bx-purchase-tag-alt align-middle text-muted mr-1"></i>{{ $KnowledgeBaseArticle['cate_name'] ?? '' }}</span>
 </div>
-<h4>{{ (($KnowledgeBaseArticle['title'] ?? null) ?? null) }}</h4>
+<h4>{{ $KnowledgeBaseArticle['title'] ?? '' }}</h4>
 <p class="text-muted mb-4"><i class="mdi mdi-calendar mr-1"></i>
-{{ date('Y-m-d H:i', is_numeric((($KnowledgeBaseArticle['create_time'] ?? null) ?? null)) ? (int)(($KnowledgeBaseArticle['create_time'] ?? null) ?? null) : (int)strtotime((string)(($KnowledgeBaseArticle['create_time'] ?? null) ?? null))) }}</p>
+{{ date('Y-m-d H:i', is_numeric(($KnowledgeBaseArticle['create_time'] ?? null)) ? (int)($KnowledgeBaseArticle['create_time'] ?? null) : (int)strtotime((string)($KnowledgeBaseArticle['create_time'] ?? null))) }}</p>
 </div>
 <hr>
 <div class="mt-4">
 <div class="text-muted font-size-14">
-<p>{{ (($KnowledgeBaseArticle['description'] ?? null) ?? null) }}</p>
+<p>{{ $KnowledgeBaseArticle['description'] ?? '' }}</p>
 
 <div class="mb-4">
 <pre class="newscontent">
-{!! (($KnowledgeBaseArticle['content'] ?? null) ?? null) !!}</pre>
+{!! ($KnowledgeBaseArticle['content'] ?? null) !!}</pre>
 </div>
 </div>
 <hr>
@@ -44,28 +44,28 @@ class="bx bx-purchase-tag-alt align-middle text-muted mr-1"></i>{{ (($KnowledgeB
 
 @if(($KnowledgeBaseArticle['label'] ?? null))
 <div class="mt-4">
-  <h5 class="mb-3">{{ (($Lang['label'] ?? null) ?? null) }}: 
-@foreach((($KnowledgeBaseArticle['label'] ?? null) ?? []) as $label)
+  <h5 class="mb-3">{{ $Lang['label'] ?? '' }}: 
+@foreach(($KnowledgeBaseArticle['label'] ?? []) as $label)
 <span class="badge bg-info" style="color:#fff;">
-{{ ($label ?? null) }}</span>
-@endforeach()</h5>
+{{ $label ?? '' }}</span>
+@endforeach</h5>
   <div>
   </div>
 </div>
-@endif()
+@endif
 
 <div class="mt-4 d-flex justify-content-between">
 @if(($KnowledgeBaseArticle['prev'] ?? null))
-<a href="knowledgebaseview?id={{ (($KnowledgeBaseArticle['prev']['id'] ?? null) ?? null) }}"
+<a href="knowledgebaseview?id={{ $KnowledgeBaseArticle['prev']['id'] ?? '' }}"
 class="btn btn-primary"><i
-class="bx bx-left-arrow-alt font-size-16 align-middle mr-2"></i> {{ (($KnowledgeBaseArticle['prev']['title'] ?? null) ?? null) }}</a>
-@endif()
+class="bx bx-left-arrow-alt font-size-16 align-middle mr-2"></i> {{ $KnowledgeBaseArticle['prev']['title'] ?? '' }}</a>
+@endif
 
 @if(($KnowledgeBaseArticle['next'] ?? null))
-<a href="knowledgebaseview?id={{ (($KnowledgeBaseArticle['next']['id'] ?? null) ?? null) }}"
-class="btn btn-primary"> {{ (($KnowledgeBaseArticle['next']['title'] ?? null) ?? null) }}<i
+<a href="knowledgebaseview?id={{ $KnowledgeBaseArticle['next']['id'] ?? '' }}"
+class="btn btn-primary"> {{ $KnowledgeBaseArticle['next']['title'] ?? '' }}<i
 class="bx bx-right-arrow-alt font-size-16 align-middle mr-2"></i></a>
-@endif()
+@endif
 </div>
 </div>
 </div>

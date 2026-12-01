@@ -51,12 +51,7 @@ class View
         return $this->fetchTemplate($template, $vars, $config);
     }
 
-    public function fetchWithCompiledBody(string $template, array $vars, array $config, string $bodyPath): string
-    {
-        return $this->fetchTemplate($template, $vars, $config, $bodyPath);
-    }
-
-    private function fetchTemplate(string $template, array $vars, array $config, ?string $bodyPath = null): string
+    private function fetchTemplate(string $template, array $vars, array $config): string
     {
         $merged = array_merge($this->data, $vars);
         $request = request();
@@ -75,9 +70,7 @@ class View
                 $view = clone $this;
                 $view->config['view_path'] = $layout;
             }
-            $html = $bodyPath === null
-                ? $view->renderThinkTemplate($tplFile, $merged, autoInclude: $autoInclude)
-                : $view->renderTemplate($tplFile, $merged, 0, [], $autoInclude, $bodyPath);
+            $html = $view->renderThinkTemplate($tplFile, $merged, autoInclude: $autoInclude);
             $clientareaRoot = public_path('themes/clientarea').'/';
             $bodyThemes = str_starts_with($tplFile, $clientareaRoot)
                 ? ThemeSelection::clientareaThemes(explode('/', substr($tplFile, strlen($clientareaRoot)), 2)[0])
@@ -194,10 +187,10 @@ class View
 
     protected function renderThinkTemplate(string $filePath, array $vars, int $depth = 0, array $includeAttrs = [], bool $autoInclude = false): string
     {
-        return $this->renderTemplate($filePath, $vars, $depth, $includeAttrs, $autoInclude, null);
+        return $this->renderTemplate($filePath, $vars, $depth, $includeAttrs, $autoInclude);
     }
 
-    private function renderTemplate(string $filePath, array $vars, int $depth, array $includeAttrs, bool $autoInclude, ?string $bodyPath): string
+    private function renderTemplate(string $filePath, array $vars, int $depth, array $includeAttrs, bool $autoInclude): string
     {
         if ($depth > 10 || !is_file($filePath)) {
             return '';
@@ -223,27 +216,6 @@ class View
             }
         }
 
-        $bodyLeadingLineBreak = '';
-        if ($bodyPath !== null) {
-            // A closing PHP tag in the inherited header consumes the first page line break.
-            preg_match('/\A(?:\r\n|\r|\n)/', $raw, $leading);
-            $bodyLeadingLineBreak = $leading[0] ?? '';
-            $raw = $bodyLeadingLineBreak . <<<'TPL'
-{php}
-ob_start();
-try {
-    include $__bladeBodyPath;
-    $__bladeBody = ob_get_contents();
-} finally {
-    ob_end_clean();
-}
-echo \App\Services\Theme\BladeRenderer::stripBodyPrefix($__bladeBody, $__bladeBodyLeadingLineBreak);
-{/php}
-TPL;
-            // The wrapper closing tag consumes its own line break before the footer.
-            $raw .= "\n";
-            $layoutVersion .= '|blade-body';
-        }
         $raw = $parts['header'] . $raw . $parts['footer'];
 
         $cacheDir = storage_path('framework/views');
@@ -282,7 +254,7 @@ TPL;
         };
 
         $__vars = $vars;
-        $__render = static function (string $__path, array $__data, callable $__include, array $__includeAttrs, ?string $__bladeBodyPath, string $__bladeBodyLeadingLineBreak): string {
+        $__render = static function (string $__path, array $__data, callable $__include, array $__includeAttrs): string {
             extract($__data, EXTR_SKIP);
             ob_start();
             try {
@@ -294,7 +266,7 @@ TPL;
             return (string) ob_get_clean();
         };
 
-        $output = $__render($compiledPath, $__vars, $__include, $includeAttrs, $bodyPath, $bodyLeadingLineBreak);
+        $output = $__render($compiledPath, $__vars, $__include, $includeAttrs);
         $replacements = [];
         foreach ($includeAttrs as $key => $value) {
             $replacements['[' . $key . ']'] = self::escapeText($value);

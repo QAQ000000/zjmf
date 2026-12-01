@@ -3,7 +3,7 @@
 <!DOCTYPE html>
 <html lang="en">
 
-<head>
+<head>@if(empty($themeLayout))@include('clientarea.includes.csrf')@endif
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>维护中</title>
@@ -52,7 +52,7 @@ line-height: 24px;
 <div class="maintain-box">
 <img src="/static/images/maintain.png" alt="维护中...">
 <div class="maintain-text">
-<p class="maintain-text-title">{{ ($msg ?? null) }}</p>
+<p class="maintain-text-title">{{ $msg ?? '' }}</p>
 </div>
 </div>
 </body>

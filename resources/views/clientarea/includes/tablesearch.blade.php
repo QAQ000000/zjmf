@@ -1,21 +1,22 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 <script>
   $(function () {
 // 关键字搜索
-$('#searchInp').val('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}')
+$('#searchInp').val('{!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}')
 
 $('#searchInp').on('keydown', function (e) {
   if (e.keyCode == 13) {
-location.href = '{!! \App\Services\Theme\ThemeOutput::jsFragment($url ?? '[url]') !!}?keywords=' + $('#searchInp').val() + '&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+location.href = '{!! Theme::jsFragment($url ?? '[url]') !!}?keywords=' + $('#searchInp').val() + '&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
   }
 })
 $('#searchIcon').on('click', function () {
-  location.href = '{!! \App\Services\Theme\ThemeOutput::jsFragment($url ?? '[url]') !!}?keywords=' + $('#searchInp').val() + '&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+  location.href = '{!! Theme::jsFragment($url ?? '[url]') !!}?keywords=' + $('#searchInp').val() + '&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 });
 changeStyle()
 function changeStyle() {
   $('.bg-light th.pointer').children('.text-black-50.d-inline-flex.flex-column.justify-content-center.ml-1.offset-3').children().css('color',`
   rgba(0, 0, 0, 0.1)`)
-   var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
+   var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
    let index 
    if(sort === 'desc'){
 index = 1
@@ -28,8 +29,8 @@ index = 0
 }
 // 排序
 $('.bg-light th').on('click', function () {
-  var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-  location.href = '{!! \App\Services\Theme\ThemeOutput::jsFragment($url ?? '[url]') !!}?keywords={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}&sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') + '&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+  var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+  location.href = '{!! Theme::jsFragment($url ?? '[url]') !!}?keywords={!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}&sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') + '&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 })
   })
 </script>
@@ -37,7 +38,7 @@ $('.bg-light th').on('click', function () {
   <div class="col-sm-6">
 <div class="search-box">
   <div class="position-relative">
-<input type="text" class="form-control" id="searchInp" placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
+<input type="text" class="form-control" id="searchInp" placeholder="{{ $Lang['search_by_keyword'] ?? '' }}">
 <i class="bx bx-search-alt search-icon" id="searchIcon"></i>
   </div>
 </div>

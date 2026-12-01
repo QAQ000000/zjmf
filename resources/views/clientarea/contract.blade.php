@@ -1,12 +1,14 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 @include('clientarea.includes.paymodal')
 <!DOCTYPE html>
 <html lang="zh-CN">
 
-<head>
+<head>@if(empty($themeLayout))@include('clientarea.includes.csrf')@endif
   <meta charset="utf-8" />
-  <title>{{ ($title ?? null) }}</title>
+  <title>{{ $title ?? '' }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta content="香港主机性价比低" name="description" />
   <meta content="idc,香港主机" name="keywords" />
@@ -154,7 +156,7 @@ text-align: left;
   <span id="signNowBtn" class="text-primary pointer">立即签订</span>
 </div>
   </div>
-@endif()
+@endif
   <form action="combinebilling">
 <div class="table-container">
   <div class="table-header">
@@ -172,21 +174,19 @@ text-align: left;
 <div class="d-flex align-items-center ml-2">
   <span>产品状态：</span>
   <select class="form-control" id="domainstatusSel" title="请选择状态" style="width: 150px">
-@foreach((($data['domainstatus'] ?? null) ?? []) as $k => $v)
-<option value="@if($k != 'All'){{ ($k ?? null) }}@endif()"
-@if($k == ($themeQuery['domainstatus'] ?? null))selected{{ '' }}@endif()
->{{ ($v ?? null) }}</option>
-@endforeach()
+@foreach(($data['domainstatus'] ?? []) as $k => $v)
+<option value="{{ ($k != 'All') ? (($k ?? null)) : '' }}"
+@selected($k == ($themeQuery['domainstatus'] ?? null))>{{ $v ?? '' }}</option>
+@endforeach
   </select>
 </div>
 <div class="d-flex align-items-center ml-2">
   <span>合同状态：</span>
   <select class="form-control" id="statusSel" title="请选择状态" style="width: 150px">
-@foreach((($data['status'] ?? null) ?? []) as $k => $v)
-  <option value="@if((string)$k != 'All'){{ ($k ?? null) }}@endif()"
-  @if((string)$k == ($themeQuery['status'] ?? null))selected{{ '' }}@endif()
-  >{{ ($v ?? null) }}</option>
-@endforeach()
+@foreach(($data['status'] ?? []) as $k => $v)
+  <option value="{{ ((string)$k != 'All') ? (($k ?? null)) : '' }}"
+  @selected((string)$k == ($themeQuery['status'] ?? null))  >{{ $v ?? '' }}</option>
+@endforeach
   </select>
 </div>
   </div>
@@ -225,79 +225,78 @@ text-align: left;
   </thead>
   <tbody>
   @if(!empty($data['lists']))
-  @foreach((($data['lists'] ?? null) ?? []) as $vco)
+  @foreach(($data['lists'] ?? []) as $vco)
 <tr>
-  <td>{{ (($vco['id'] ?? null) ?? null) }}</td>
+  <td>{{ $vco['id'] ?? '' }}</td>
   <td>
 @if(($vco['status'] ?? null) == 2)
-  <a class="text-primary mr-2" style="cursor: pointer;" onclick="generatePdf({{ \App\Services\Theme\ThemeOutput::json((($vco['id'] ?? null) ?? null)) }})">{{ (($vco['pdf_num'] ?? null) ?? null) }}</a>
-@else()
-  <a class="text-primary mr-2" style="cursor: pointer;" onclick="downloadPdf({{ \App\Services\Theme\ThemeOutput::json((($vco['id'] ?? null) ?? null)) }})">{{ (($vco['pdf_num'] ?? null) ?? null) }}</a>
-@endif()
+  <a class="text-primary mr-2" style="cursor: pointer;" onclick="generatePdf({{ Js::encode(($vco['id'] ?? null)) }})">{{ $vco['pdf_num'] ?? '' }}</a>
+@else
+  <a class="text-primary mr-2" style="cursor: pointer;" onclick="downloadPdf({{ Js::encode(($vco['id'] ?? null)) }})">{{ $vco['pdf_num'] ?? '' }}</a>
+@endif
   </td>
   <td>
 @if(empty($vco['host_id']))
   -
-@else()
-  {{ (($vco['name'] ?? null) ?? null) }}@if(($vco['domain'] ?? null))-{{ (($vco['domain'] ?? null) ?? null) }}@endif()@if(($vco['dedicatedip'] ?? null))-{{ (($vco['dedicatedip'] ?? null) ?? null) }}@endif()
-@endif()
+@else
+  {{ $vco['name'] ?? '' }}{{ (($vco['domain'] ?? null)) ? ('-') . (($vco['domain'] ?? null)) : '' }}{{ (($vco['dedicatedip'] ?? null)) ? ('-') . (($vco['dedicatedip'] ?? null)) : '' }}@endif
   </td>
   <td>
 @if(empty($vco['host_id']))
 -
-@else()
-  {{ (($data['currency']['prefix'] ?? null) ?? null) }}{{ (($vco['amount'] ?? null) ?? null) }}@endif()
+@else
+  {{ $data['currency']['prefix'] ?? '' }}{{ $vco['amount'] ?? '' }}@endif
   </td>
   <td>
 @if(empty($vco['host_id']))
 -
-@else()
-  {{ (($vco['create_time'] ?? null) ?? null) }}@endif()
+@else
+  {{ $vco['create_time'] ?? '' }}@endif
   </td>
   <td>
 @if(empty($vco['host_id']))
 -
-@else()
-  {{ (($vco['nextduedate'] ?? null) ?? null) }}@endif()
+@else
+  {{ $vco['nextduedate'] ?? '' }}@endif
   </td>
   <td>
 @if(empty($vco['host_id']))
 -
-@else()
-  {{ (($vco['domainstatus_zh']['name'] ?? null) ?? null) }}@endif()
+@else
+  {{ $vco['domainstatus_zh']['name'] ?? '' }}@endif
   </td>
-  <td>{{ (($vco['status_zh'] ?? null) ?? null) }}</td>
+  <td>{{ $vco['status_zh'] ?? '' }}</td>
   <td>
 @if(($vco['status'] ?? null) == 0)
-  <a class="text-danger click-btn" style="cursor: pointer;" data-toggle="modal" data-contract-pdf-id="{{ (($vco['id'] ?? null) ?? null) }}" data-target="#deleteContract">删除</a>
+  <a class="text-danger click-btn" style="cursor: pointer;" data-toggle="modal" data-contract-pdf-id="{{ $vco['id'] ?? '' }}" data-target="#deleteContract">删除</a>
 @elseif(($vco['status'] ?? null) == 1)
-  <a class="text-success mr-2" target="_blank" style="cursor: pointer;" onclick="downloadPdf({{ \App\Services\Theme\ThemeOutput::json((($vco['id'] ?? null) ?? null)) }})">查看下载</a>
-  <a class="text-success mr-2 click-btn" style="cursor: pointer;" data-toggle="modal" data-contract-pdf-id="{{ (($vco['id'] ?? null) ?? null) }}" data-target="#applicationMailing">申请邮寄</a>
+  <a class="text-success mr-2" target="_blank" style="cursor: pointer;" onclick="downloadPdf({{ Js::encode(($vco['id'] ?? null)) }})">查看下载</a>
+  <a class="text-success mr-2 click-btn" style="cursor: pointer;" data-toggle="modal" data-contract-pdf-id="{{ $vco['id'] ?? '' }}" data-target="#applicationMailing">申请邮寄</a>
 @elseif(($vco['status'] ?? null) == 2)
-  <a class="text-success mr-2" target="_blank" onclick="generatePdf({{ \App\Services\Theme\ThemeOutput::json((($vco['id'] ?? null) ?? null)) }})" style="cursor: pointer;">查看下载</a>
-  <a class="text-primary mr-2" style="cursor: pointer;" data-toggle="modal" data-target="#signContract" onclick="nowSign({{ \App\Services\Theme\ThemeOutput::json((($vco['id'] ?? null) ?? null)) }})">立即签订</a>
+  <a class="text-success mr-2" target="_blank" onclick="generatePdf({{ Js::encode(($vco['id'] ?? null)) }})" style="cursor: pointer;">查看下载</a>
+  <a class="text-primary mr-2" style="cursor: pointer;" data-toggle="modal" data-target="#signContract" onclick="nowSign({{ Js::encode(($vco['id'] ?? null)) }})">立即签订</a>
   @if(($vco['force'] ?? null))
 <a style="cursor: not-allowed; color:#999">作废</a>
-  @else()
-<a class="text-danger" onclick="contract_cancel({{ \App\Services\Theme\ThemeOutput::json((($vco['id'] ?? null) ?? null)) }})" style="cursor: pointer;" data-toggle="modal" data-target="#toVoidDialog">作废</a>
-  @endif()
+  @else
+<a class="text-danger" onclick="contract_cancel({{ Js::encode(($vco['id'] ?? null)) }})" style="cursor: pointer;" data-toggle="modal" data-target="#toVoidDialog">作废</a>
+  @endif
 @elseif(($vco['status'] ?? null) == 3)
-  <a class="text-success mr-2" target="_blank" onclick="downloadPdf({{ \App\Services\Theme\ThemeOutput::json((($vco['id'] ?? null) ?? null)) }})" style="cursor: pointer;">查看下载</a>
-  <a class="text-success mr-2 seeInformationBtn" data-id="{{ (($vco['id'] ?? null) ?? null) }}" style="cursor: pointer;" >邮寄信息</a>
+  <a class="text-success mr-2" target="_blank" onclick="downloadPdf({{ Js::encode(($vco['id'] ?? null)) }})" style="cursor: pointer;">查看下载</a>
+  <a class="text-success mr-2 seeInformationBtn" data-id="{{ $vco['id'] ?? '' }}" style="cursor: pointer;" >邮寄信息</a>
 @elseif(($vco['status'] ?? null) == 4)
-  <a class="text-success mr-2" target="_blank" onclick="downloadPdf({{ \App\Services\Theme\ThemeOutput::json((($vco['id'] ?? null) ?? null)) }})" style="cursor: pointer;">查看下载</a>
-  <a class="text-success mr-2 seeInformationBtn" data-id="{{ (($vco['id'] ?? null) ?? null) }}" style="cursor: pointer;">邮寄信息</a>
-@endif()
+  <a class="text-success mr-2" target="_blank" onclick="downloadPdf({{ Js::encode(($vco['id'] ?? null)) }})" style="cursor: pointer;">查看下载</a>
+  <a class="text-success mr-2 seeInformationBtn" data-id="{{ $vco['id'] ?? '' }}" style="cursor: pointer;">邮寄信息</a>
+@endif
   </td>
 </tr>
-  @endforeach()
-  @else()
+  @endforeach
+  @else
 <tr>
   <td colspan="12">
-<div class="no-data">{{ (($Lang['nothing_content'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing_content'] ?? '' }}</div>
   </td>
 </tr>
-  @endif()
+  @endif
   </tbody>
 </table>
   </div>
@@ -305,20 +304,20 @@ text-align: left;
 <div class="table-tools "></div>
 <div class="table-pagination">
   <div class="table-pageinfo mr-2">
-<span>{{ (($Lang['common'] ?? null) ?? null) }} {{ (($page_data['Count'] ?? null) ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['common'] ?? '' }} {{ $page_data['Count'] ?? '' }} {{ $Lang['strips'] ?? '' }}</span>
 <span class="mx-2">
-{{ (($Lang['each_page'] ?? null) ?? null) }}<select name="" id="limitSel">
-  <option value="10" @if(($page_data['Limit'] ?? null)==10)selected{{ '' }}@endif()>10</option>
-  <option value="15" @if(($page_data['Limit'] ?? null)==15)selected{{ '' }}@endif()>15</option>
-  <option value="20" @if(($page_data['Limit'] ?? null)==20)selected{{ '' }}@endif()>20</option>
-  <option value="50" @if(($page_data['Limit'] ?? null)==50)selected{{ '' }}@endif()>50</option>
-  <option value="100" @if(($page_data['Limit'] ?? null)==100)selected{{ '' }}@endif()>100</option>
+{{ $Lang['each_page'] ?? '' }}<select name="" id="limitSel">
+  <option value="10" @selected(($page_data['Limit'] ?? null)==10)>10</option>
+  <option value="15" @selected(($page_data['Limit'] ?? null)==15)>15</option>
+  <option value="20" @selected(($page_data['Limit'] ?? null)==20)>20</option>
+  <option value="50" @selected(($page_data['Limit'] ?? null)==50)>50</option>
+  <option value="100" @selected(($page_data['Limit'] ?? null)==100)>100</option>
 </select>
 条
   </span>
   </div>
   <ul class="pagination pagination-sm">
-{{ (($page_data['Pages'] ?? null) ?? null) }}  </ul>
+{{ $page_data['Pages'] ?? '' }}  </ul>
 </div>
   </div>
 </div>
@@ -343,7 +342,7 @@ text-align: left;
 <div class="form-group d-j-a-center">
   <label for="paName" class="col-sm-3 control-label"><span class="red-color">*</span>甲方名称</label>
   <span style="margin-left: 26px;">
-{{ (($data['client_data']['companyname'] ?? null) ?? null) }}  </span>
+{{ $data['client_data']['companyname'] ?? '' }}  </span>
   <div class="col-sm-4" style="margin-left: auto;">
 <span class="afc-update-name" data-toggle="popover" data-placement="top" data-trigger="hover"
   data-content="如需修改甲方名称，请重新进行实名认证"><a href="/verified">修改名称</a></span>
@@ -352,19 +351,19 @@ text-align: left;
 <div class="form-group d-j-a-center">
   <label for="paAddress" class="col-sm-3 control-label"><span class="red-color">*</span>地址</label>
   <div class="col-sm-9">
-<input type="text" value="{{ (($data['client_data']['address1'] ?? null) ?? null) }}" disabled class="form-control dis-input" id="paAddress" placeholder="">
+<input type="text" value="{{ $data['client_data']['address1'] ?? '' }}" disabled class="form-control dis-input" id="paAddress" placeholder="">
   </div>
 </div>
 <div class="form-group d-j-a-center">
   <label for="paPhone" class="col-sm-3 control-label"><span class="red-color">*</span>联系电话</label>
   <div class="col-sm-9">
-<input type="text" value="{{ (($data['client_data']['phonenumber'] ?? null) ?? null) }}" class="form-control dis-input" disabled id="paPhone" placeholder="">
+<input type="text" value="{{ $data['client_data']['phonenumber'] ?? '' }}" class="form-control dis-input" disabled id="paPhone" placeholder="">
   </div>
 </div>
 <div class="form-group d-j-a-center">
   <label for="paEmail" class="col-sm-3 control-label"><span class="red-color">*</span>电子邮箱</label>
   <div class="col-sm-9">
-<input type="text" value="{{ (($data['client_data']['email'] ?? null) ?? null) }}" class="form-control dis-input" disabled id="paEmail"
+<input type="text" value="{{ $data['client_data']['email'] ?? '' }}" class="form-control dis-input" disabled id="paEmail"
   placeholder="">
   </div>
 </div>
@@ -451,11 +450,11 @@ aria-hidden="true">
 为确保您能收到邮寄的合同，请仔细核对您的收件信息：
   </div>
   <form>
-<input type="hidden" value="{{ (($data['address_client_data']['voucher']['id'] ?? null) ?? null) }}" class="form-control" id="addressId" >
+<input type="hidden" value="{{ $data['address_client_data']['voucher']['id'] ?? '' }}" class="form-control" id="addressId" >
 <div class="form-group d-j-a-center">
   <label for="addressName" class="col-sm-3 control-label">收件人姓名</label>
   <div class="col-sm-5">
-<input type="text" value="{{ (($data['address_client_data']['voucher']['username'] ?? null) ?? null) }}" disabled class="form-control dis-input" id="addressName" placeholder="请输入收件人姓名">
+<input type="text" value="{{ $data['address_client_data']['voucher']['username'] ?? '' }}" disabled class="form-control dis-input" id="addressName" placeholder="请输入收件人姓名">
   </div>
   <div class="col-sm-2 text-primary defualt-add-tag">默认地址</div>
   <div id="editAdreessBtn" class="col-sm-2 text-primary poitner">修改</div>
@@ -463,14 +462,14 @@ aria-hidden="true">
 <div class="form-group d-j-a-center">
   <label for="addressPhone" class="col-sm-3 control-label">联系电话</label>
   <div class="col-sm-5">
-<input type="text" value="{{ (($data['address_client_data']['voucher']['phone'] ?? null) ?? null) }}" class="form-control dis-input" disabled id="addressPhone" placeholder="请输入联系电话">
+<input type="text" value="{{ $data['address_client_data']['voucher']['phone'] ?? '' }}" class="form-control dis-input" disabled id="addressPhone" placeholder="请输入联系电话">
   </div>
   <div class="col-sm-2 text-primary"></div>
 </div>
 <div class="form-group d-j-a-center">
   <label for="addressAddress" class="col-sm-3 control-label">收件地址</label>
   <div class="col-sm-5">
-<input type="text" value="{{ (($data['address_client_data']['voucher']['detail'] ?? null) ?? null) }}" class="form-control dis-input" disabled id="addressAddress"
+<input type="text" value="{{ $data['address_client_data']['voucher']['detail'] ?? '' }}" class="form-control dis-input" disabled id="addressAddress"
   placeholder="请输入收件地址">
   </div>
 </div>
@@ -703,12 +702,12 @@ aria-hidden="true">
   </button>
 </div>
 <div class="modal-body" id="signModalContent">
-  @foreach((($data['bases'] ?? null) ?? []) as $vco)
+  @foreach(($data['bases'] ?? []) as $vco)
 <div>
-  <span>{{ (($vco['name'] ?? null) ?? null) }}</span>
-  <span class="text-primary pointer" onclick="ljSign({{ \App\Services\Theme\ThemeOutput::json((($vco['id'] ?? null) ?? null)) }})">立即签订</span>
+  <span>{{ $vco['name'] ?? '' }}</span>
+  <span class="text-primary pointer" onclick="ljSign({{ Js::encode(($vco['id'] ?? null)) }})">立即签订</span>
 </div>
-  @endforeach()
+  @endforeach
 </div>
   </div>
 </div>
@@ -1051,19 +1050,19 @@ contract_id = resData.id
 
   <script>
 var _url = '';
-var status = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['status'] ?? null) ?? null)) !!}';
+var status = '{!! Theme::jsFragment(($themeQuery['status'] ?? null)) !!}';
 // 排序
 $('.bg-light .pointer').on('click', function () {
-  var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-  location.href = '/contract?domainstatus={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['domainstatus'] ?? null) ?? null)) !!}&status={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['status'] ?? null) ?? null)) !!}&sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&order=' + $(this).attr('prop') + '&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+  var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+  location.href = '/contract?domainstatus={!! Theme::jsFragment(($themeQuery['domainstatus'] ?? null)) !!}&status={!! Theme::jsFragment(($themeQuery['status'] ?? null)) !!}&sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&order=' + $(this).attr('prop') + '&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 
 })
 //排序样式
 changeStyle()
 function changeStyle() {
   $('.bg-light th.pointer').children().children().css('color','rgba(0, 0, 0, 0.1)')
-  var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-  let order = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['order'] ?? null) ?? null)) !!}'
+  var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+  let order = '{!! Theme::jsFragment(($themeQuery['order'] ?? null)) !!}'
   let index,
   n
   if(order === 'create_time') {
@@ -1079,16 +1078,16 @@ index = 0 + 2 * n
 
 // 产品状态
 $('#domainstatusSel').on('change', function () {
-  location.href = '/contract?domainstatus=' + $('#domainstatusSel').val() + '&status={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['status'] ?? null) ?? null)) !!}&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&order={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['order'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+  location.href = '/contract?domainstatus=' + $('#domainstatusSel').val() + '&status={!! Theme::jsFragment(($themeQuery['status'] ?? null)) !!}&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&order={!! Theme::jsFragment(($themeQuery['order'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 });
 // 合同状态
 $('#statusSel').on('change', function () {
-  location.href = '/contract?domainstatus={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['domainstatus'] ?? null) ?? null)) !!}&status=' + $('#statusSel').val() + '&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&order={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['order'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+  location.href = '/contract?domainstatus={!! Theme::jsFragment(($themeQuery['domainstatus'] ?? null)) !!}&status=' + $('#statusSel').val() + '&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&order={!! Theme::jsFragment(($themeQuery['order'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 });
 
 // 每页数量选择改变
 $('#limitSel').on('change', function () {
-  location.href = '/contract?domainstatus={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['domainstatus'] ?? null) ?? null)) !!}&status={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['status'] ?? null) ?? null)) !!}&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&order={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['order'] ?? null) ?? null)) !!}&page=1&limit=' + $('#limitSel').val()
+  location.href = '/contract?domainstatus={!! Theme::jsFragment(($themeQuery['domainstatus'] ?? null)) !!}&status={!! Theme::jsFragment(($themeQuery['status'] ?? null)) !!}&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&order={!! Theme::jsFragment(($themeQuery['order'] ?? null)) !!}&page=1&limit=' + $('#limitSel').val()
 
 })
   </script>

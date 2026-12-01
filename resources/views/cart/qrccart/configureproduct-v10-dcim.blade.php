@@ -3,14 +3,14 @@
 <!DOCTYPE html>
 <html lang="en">
 
-<head>
+<head>@if(empty($themeLayout))@include('clientarea.includes.csrf')@endif
   <meta charset="UTF-8">
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
   <title></title>
   <link rel="stylesheet" href="@themeAsset('v10/resource/element.css')">
   <link rel="stylesheet" href="@themeAsset('v10/css/mf_dcim.css')">
-  <script src="@themeAsset('v10/lang/'){{ (($LanguageCheck['display_flag'] ?? null) ?? null) }}.js"></script>
+  <script src="@themeAsset('v10/lang/'){{ $LanguageCheck['display_flag'] ?? '' }}.js"></script>
 </head>
 
 <body>

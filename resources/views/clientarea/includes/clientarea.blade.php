@@ -1,12 +1,13 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 
 @if($TplName != 'clientarea')
-@else()
+@else
 <script>
   $(function () {
-var credit = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ClientArea['index']['client']['credit'] ?? null) ?? null)) !!}' // 余额
-var unpaid = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($ClientArea['index']['invoice_unpaid'] ?? null) ?? null)) !!}' // 未支付
-var creditNum = parseFloat(credit.replace('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['element'] ?? null) ?? null)) !!}', ''))
-var unpaidNum = parseFloat(unpaid.replace('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['element'] ?? null) ?? null)) !!}', ''))
+var credit = '{!! Theme::jsFragment(($ClientArea['index']['client']['credit'] ?? null)) !!}' // 余额
+var unpaid = '{!! Theme::jsFragment(($ClientArea['index']['invoice_unpaid'] ?? null)) !!}' // 未支付
+var creditNum = parseFloat(credit.replace('{!! Theme::jsFragment(($Lang['element'] ?? null)) !!}', ''))
+var unpaidNum = parseFloat(unpaid.replace('{!! Theme::jsFragment(($Lang['element'] ?? null)) !!}', ''))
 
 var percentage = parseFloat(creditNum / (creditNum + unpaidNum)).toFixed(2)
 
@@ -19,10 +20,10 @@ getSourceList()
   })
 
   function getSourceList() {
-$('#sourceListBox').html(`<div class="h-100 d-flex align-items-center justify-content-center">{!! \App\Services\Theme\ThemeOutput::jsFragment(e((($Lang['data_loading'] ?? null) ?? null))) !!}......</div>`)
+$('#sourceListBox').html(`<div class="h-100 d-flex align-items-center justify-content-center">{!! Theme::jsFragment(e(($Lang['data_loading'] ?? null))) !!}......</div>`)
 $.ajax({
   type: "get",
-  url: '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Setting['web_url'] ?? null) ?? null)) !!}' + '/clientarea',
+  url: '{!! Theme::jsFragment(($Setting['web_url'] ?? null)) !!}' + '/clientarea',
   data: {
 action: 'list'
   },
@@ -34,7 +35,7 @@ $('#sourceListBox').html(data)
 $(function () {
 // 状态筛选
 var parmas = []
-var urlParams = '{!! \App\Services\Theme\ThemeOutput::jsFragment((implode(',', ($themeQuery['domain_status'] ?? null)) ?? null)) !!}';
+var urlParams = '{!! Theme::jsFragment((implode(',', ($themeQuery['domain_status'] ?? null)) ?? null)) !!}';
 var statusSelected = urlParams.split(',')
 if(!statusSelected[0]){
   statusSelected=['Pending','Active','Suspended']
@@ -48,28 +49,28 @@ statusSelected.forEach(item => {
 parmas += '&domain_status[]=' + item
 })
 
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}' + parmas
+location.href = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}' + parmas
 });
 // 关键字搜索
-$('#searchInp').val('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}')
+$('#searchInp').val('{!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}')
 
 $('#searchInp').on('keydown', function (e) {
 if (e.keyCode == 13) {
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}&keywords=' + $('#searchInp').val() +
-'&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+location.href = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}&keywords=' + $('#searchInp').val() +
+'&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 }
 })
 $('#searchIcon').on('click', function () {
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}&keywords=' + $('#searchInp').val() +
-'&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+location.href = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}&keywords=' + $('#searchInp').val() +
+'&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 });
 
 // 排序
 $('.bg-light th:not(.checkbox)').on('click', function () {
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}&keywords={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}&sort=' + (sort ==
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+location.href = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}&keywords={!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}&sort=' + (sort ==
 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') +
-'&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+'&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 })
 })
 
@@ -77,18 +78,18 @@ location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment
 $(function () {
 
 // 关键字搜索
-$('#searchInp2').val('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}')
+$('#searchInp2').val('{!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}')
 
 $('#searchInp2').on('keydown', function (e) {
 if (e.keyCode == 13) {
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}&keywords=' + $('#searchInp2').val() +
-'&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+location.href = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}&keywords=' + $('#searchInp2').val() +
+'&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 }
 })
 $('#searchIcon2').on('click', function () {
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}&keywords=' + $('#searchInp2').val() +
-'&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+location.href = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}&keywords=' + $('#searchInp2').val() +
+'&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 });
 })
 </script>
-@endif()
+@endif

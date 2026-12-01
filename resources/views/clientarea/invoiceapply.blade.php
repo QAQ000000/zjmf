@@ -38,11 +38,11 @@
 <thead class="thead-light">
 <tr>
 <th><input type="checkbox" /></th>
-<th>{{ (($Lang['bill_no'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['amount_money'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['type'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['payment_time'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['operating'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['bill_no'] ?? '' }}</th>
+<th>{{ $Lang['amount_money'] ?? '' }}</th>
+<th>{{ $Lang['type'] ?? '' }}</th>
+<th>{{ $Lang['payment_time'] ?? '' }}</th>
+<th>{{ $Lang['operating'] ?? '' }}</th>
 </tr>
 </thead>
 <tbody>
@@ -50,22 +50,22 @@
 @foreach(($Invoiceapply ?? []) as $list)
 <tr>
 <td><input type="checkbox" /></td>
-<td><span class="badge badge-light"># {{ (($list['id'] ?? null) ?? null) }}</span></td>
-<td>{{ (($list['subtotal'] ?? null) ?? null) }}</td>
-<td>{{ (($list['type_zh'] ?? null) ?? null) }}</td>
-<td>@if(($list['paid_time'] ?? null)){{ date("Y-m-d H:i", is_numeric((($list['paid_time'] ?? null) ?? null)) ? (int)(($list['paid_time'] ?? null) ?? null) : (int)strtotime((string)(($list['paid_time'] ?? null) ?? null))) }}@else()-@endif()</td>
+<td><span class="badge badge-light"># {{ $list['id'] ?? '' }}</span></td>
+<td>{{ $list['subtotal'] ?? '' }}</td>
+<td>{{ $list['type_zh'] ?? '' }}</td>
+<td>{{ (($list['paid_time'] ?? null)) ? (date("Y-m-d H:i", is_numeric(($list['paid_time'] ?? null)) ? (int)($list['paid_time'] ?? null) : (int)strtotime((string)($list['paid_time'] ?? null)))) : ('-') }}</td>
 <td>
-<a href="#" class="text-primary mr-2">{{ (($Lang['invoice'] ?? null) ?? null) }}</a>
+<a href="#" class="text-primary mr-2">{{ $Lang['invoice'] ?? '' }}</a>
 </td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
 <td colspan="12">
-<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
 </td>
 </tr>
-@endif()
+@endif
 </tbody>
 </table>
 </div>

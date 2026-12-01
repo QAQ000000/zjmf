@@ -9,19 +9,19 @@
 
 <ul class="nav nav-tabs" role="tablist">
 <li class="nav-item">
-<a href="message?type=0" class="nav-link @if(($themeQuery['type'] ?? null)=='0' or !($themeQuery['type'] ?? null))active{{ '' }}@endif()">
-{{ (($Lang['full_detail'] ?? null) ?? null) }}</a>
+<a href="message?type=0" class="nav-link {{ (($themeQuery['type'] ?? null)=='0' or !($themeQuery['type'] ?? null)) ? ('active') : '' }}">
+{{ $Lang['full_detail'] ?? '' }}</a>
 </li>
-@foreach((($Setting['unread_nav'] ?? null) ?? []) as $navList)
+@foreach(($Setting['unread_nav'] ?? []) as $navList)
 <li class="nav-item">
-<a href="message?type={{ (($navList['id'] ?? null) ?? null) }}" class="nav-link @if(($themeQuery['type'] ?? null)==($navList['id'] ?? null))active{{ '' }}@endif()"
-data-id="{{ (($navList['id'] ?? null) ?? null) }}">
+<a href="message?type={{ $navList['id'] ?? '' }}" class="nav-link {{ (($themeQuery['type'] ?? null)==($navList['id'] ?? null)) ? ('active') : '' }}"
+data-id="{{ $navList['id'] ?? '' }}">
 {{ (($Lang[($navList['name'] ?? null)] ?? null) ?? null) }}@if(($navList['unread_num'] ?? null) != '0')
-({{ (($navList['unread_num'] ?? null) ?? null) }})
-@endif()
+({{ $navList['unread_num'] ?? '' }})
+@endif
 </a>
 </li>
-@endforeach()
+@endforeach
 
 </ul>
 </div>
@@ -33,13 +33,13 @@ data-id="{{ (($navList['id'] ?? null) ?? null) }}">
 <div class="row mt-2">
 <div class="col-12">
 <button type="button" class="btn btn-danger waves-effect waves-light not-allowed" onclick="delMsg()"
-id="delBtn" disabled style="margin-top: 4px;">{{ (($Lang['delete'] ?? null) ?? null) }}</button>
+id="delBtn" disabled style="margin-top: 4px;">{{ $Lang['delete'] ?? '' }}</button>
 <button type="button" class="btn btn-primary waves-effect waves-light not-allowed" onclick="readMsg()"
-id="readBtn" disabled style="margin-top: 4px;">{{ (($Lang['mark_read'] ?? null) ?? null) }}</button>
+id="readBtn" disabled style="margin-top: 4px;">{{ $Lang['mark_read'] ?? '' }}</button>
 <button id="allReadBtn" type="button" class="btn btn-primary waves-effect waves-light" onclick="allRead()" disabled
-style="margin-top: 4px;">{{ (($Lang['all_read'] ?? null) ?? null) }}</button>
+style="margin-top: 4px;">{{ $Lang['all_read'] ?? '' }}</button>
 <button id="allDelBtn" type="button" class="btn btn-danger waves-effect waves-light" onclick="allDel()" disabled
-style="margin-top: 4px;">{{ (($Lang['delete_all'] ?? null) ?? null) }}</button>
+style="margin-top: 4px;">{{ $Lang['delete_all'] ?? '' }}</button>
 </div>
 </div>
 </div>

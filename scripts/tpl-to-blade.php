@@ -8,7 +8,7 @@ require dirname(__DIR__).'/vendor/autoload.php';
 
 final class TplToBladeConverter extends \think\View
 {
-    private const RENDERER = '\\App\\Services\\Theme\\BladeRenderer';
+    private const OUTPUT = '\\App\\Services\\Theme\\ThemeOutput';
 
     public function __construct(private readonly bool $cart = false)
     {
@@ -42,7 +42,7 @@ final class TplToBladeConverter extends \think\View
         $layout = fn (string $part): string => $source !== '' && !in_array($name, ['header', 'footer'], true)
             ? $this->layout($part, $source, $file, $root)
             : '';
-        $blade = $layout('header');
+        $blade = '';
         $usesLegacyDb = false;
 
         for ($index = 0; $index < count($tokens); $index++) {
@@ -90,15 +90,17 @@ final class TplToBladeConverter extends \think\View
             $blade .= $directive.$terminator;
         }
 
-        $footer = $layout('footer');
-        if ($footer !== '' && preg_match('/[\w@]$/D', $blade)) {
-            $blade .= '<?php ?>';
+        // This tool is offline-only. Installed Blade views are maintained by hand.
+        $blade = $this->nativeExpressions($blade);
+        $blade = preg_replace('~<head>~i', "<head>@include('clientarea.includes.csrf')", $blade, 1);
+        if ($usesLegacyDb) {
+            $blade = '<?php use App\\Support\\ThinkDbBridge as Db; ?>'.$blade;
         }
-
-        $import = $usesLegacyDb ? 'use App\\Support\\ThinkDbBridge as Db; ' : '';
-        $prefix = '<?php '.$import.'echo '.self::RENDERER."::GENERATED_PREFIX; ?>\n";
-
-        $blade .= $footer;
+        $relative = substr($file, strlen($root) + 1);
+        if (($layout('header') !== '' || $this->cart) && !str_contains($relative, '/')) {
+            $blade = "@extends(\$themeLayout ?? 'clientarea.layouts.fragment')\n@section('content')\n".$blade."\n@endsection";
+        }
+        $prefix = '';
         if ($this->cart) {
             return $prefix.$blade;
         }
@@ -126,7 +128,7 @@ final class TplToBladeConverter extends \think\View
 
         $view = var_export($this->viewName($relative), true);
         // The old renderer executes the auto-included layout in the page's variable scope.
-        return '<?php if ($themeAutoInclude ?? false) include '.self::RENDERER."::compiledLayout($view); ?>\n";
+        return '@include('.$view.')';
     }
 
     private function markup(string $html): string
@@ -141,7 +143,7 @@ final class TplToBladeConverter extends \think\View
         $area = $this->cart ? 'cart' : 'clientarea';
         $theme = $this->cart ? 'qrccart' : 'QRuser';
         $html = preg_replace_callback(
-            '~((?:\.\./)+|\./|/|(?<![\w/]))themes/'.$assetThemes.'/([A-Za-z0-9_.%/-]+)~',
+            '~>[^<]*themes/clientarea/default/[^<]*(?=<)(*SKIP)(*F)|((?:\.\./)+|\./|/|(?<![\w/]))themes/'.$assetThemes.'/([A-Za-z0-9_.%/-]+)~',
             function (array $asset) use ($area, $theme): string {
                 $arguments = var_export($asset[4], true);
                 $otherTheme = $asset[2] !== $area || $asset[3] !== $theme;
@@ -174,29 +176,37 @@ final class TplToBladeConverter extends \think\View
                 throw new InvalidArgumentException('Cannot resolve included template '.$include[1]);
             }
             $view = var_export($this->viewName($path), true);
-            $context = "['themeAutoInclude' => false, '__includeAttrs' => []]";
-            if (preg_match('/^array \(\s*\)$/D', $include[2])) {
-                return ["@include($view, $context)", $terminator];
+            $params = [];
+            preg_match_all("~'([^']+)' => '([^']*)',~", $include[2], $attributes, PREG_SET_ORDER);
+            foreach ($attributes as $attribute) {
+                $value = str_starts_with($attribute[2], '$')
+                    ? "data_get(get_defined_vars(), ".var_export(substr($attribute[2], 1), true).", '')"
+                    : var_export($attribute[2], true);
+                $params[] = var_export($attribute[1], true).' => '.$value;
             }
-
-            $attributes = self::RENDERER.'::includeAttributes('.$include[2].', get_defined_vars())';
-            $replacement = self::RENDERER.'::replaceIncludeAttributes(ob_get_clean(), $themeIncludeAttrs)';
-
-            return [
-                '@php($themeIncludeAttrs = '.$attributes.')@php(ob_start())'
-                .'@include('.$view.', [\'themeAutoInclude\' => false, \'__includeAttrs\' => $themeIncludeAttrs] + $themeIncludeAttrs)'
-                .'<?= '.$replacement.' ?>',
-                $terminator,
-            ];
+            return ['@include('.$view.', ['.implode(', ', $params).'])', $terminator];
         }
 
         // Legacy echo's close tag consumes the immediate newline. Blade echos preserve it.
         $expression = preg_replace('/\s+\?\? ""$/D', '', $expression);
         if (preg_match('~^\\\\think\\\\View::escapeText\((.*)\)$~s', $expression, $text)) {
-            return ['{{ '.self::RENDERER.'::text('.$text[1].') }}', ''];
+            return ['{{ '.$text[1].' }}', ''];
         }
 
         return ['{!! '.$expression.' !!}', ''];
+    }
+
+    private function nativeExpressions(string $blade): string
+    {
+        $blade = str_replace([
+            '\\think\\View::scriptString', '\\think\\View::scriptJson',
+            '\\think\\View::safeUrl', '\\think\\View::escapeAttribute', '\\think\\View::escapeText',
+        ], [self::OUTPUT.'::jsFragment', '\\Illuminate\\Support\\Js::encode', self::OUTPUT.'::url', self::OUTPUT.'::attribute', 'e'], $blade);
+        $blade = str_replace(["$"."Think['get']", "$"."Think['post']", "$"."Think['request']"], ['$themeQuery', '$themePost', '$themeInput'], $blade);
+        // Includes pass named values; fixed placeholders in old partials become escaped Blade echos.
+        $blade = preg_replace_callback('~\[(name|value|url|type|id|height)\]~', static fn ($m) => '{{ $'.$m[1].' ?? '.var_export($m[0], true).' }}', $blade);
+        $blade = preg_replace('~@(else|endif|endforeach)(?![A-Za-z_(])~', '@$1()', $blade);
+        return str_replace('<?php ?>', "{{ '' }}", $blade);
     }
 
     private function viewName(string $path): string

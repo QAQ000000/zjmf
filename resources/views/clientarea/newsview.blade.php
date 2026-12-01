@@ -27,10 +27,10 @@ white-space: normal;
   <div>
 <div class="text-center">
   <div class="mb-4">
-<span class="badge badge-light font-size-12"> <i class="bx bx-purchase-tag-alt align-middle text-muted mr-1"></i>{{ (($ViewAnnouncement['cate_name'] ?? null) ?? null) }} </span>
+<span class="badge badge-light font-size-12"> <i class="bx bx-purchase-tag-alt align-middle text-muted mr-1"></i>{{ $ViewAnnouncement['cate_name'] ?? '' }} </span>
   </div>
-  <h4>{{ (($ViewAnnouncement['title'] ?? null) ?? null) }}</h4>
-  <p class="text-muted mb-4"><i class="mdi mdi-calendar mr-1"></i> {{ date('Y-m-d H:i', is_numeric((($ViewAnnouncement['push_time'] ?? null) ?? null)) ? (int)(($ViewAnnouncement['push_time'] ?? null) ?? null) : (int)strtotime((string)(($ViewAnnouncement['push_time'] ?? null) ?? null))) }}</p>
+  <h4>{{ $ViewAnnouncement['title'] ?? '' }}</h4>
+  <p class="text-muted mb-4"><i class="mdi mdi-calendar mr-1"></i> {{ date('Y-m-d H:i', is_numeric(($ViewAnnouncement['push_time'] ?? null)) ? (int)($ViewAnnouncement['push_time'] ?? null) : (int)strtotime((string)($ViewAnnouncement['push_time'] ?? null))) }}</p>
 </div>
 <hr />
 <div class="mt-4">
@@ -44,22 +44,22 @@ white-space: normal;
 
 @if(($ViewAnnouncement['label'] ?? null))
 <div class="mt-4">
-  <h5 class="mb-3">{{ (($Lang['label'] ?? null) ?? null) }}: 
-@foreach((($ViewAnnouncement['label'] ?? null) ?? []) as $label)
+  <h5 class="mb-3">{{ $Lang['label'] ?? '' }}: 
+@foreach(($ViewAnnouncement['label'] ?? []) as $label)
 <span class="badge bg-info" style="color:#fff;">
-{{ ($label ?? null) }}</span>
-@endforeach()</h5>
+{{ $label ?? '' }}</span>
+@endforeach</h5>
   <div>
   </div>
 </div>
-@endif()
+@endif
 
-<div class="mt-4 d-flex @if(!($ViewAnnouncement['prev'] ?? null) && ($ViewAnnouncement['next'] ?? null))justify-content-end{{ '' }}@else()justify-content-between{{ '' }}@endif()">
+<div class="mt-4 d-flex {{ (!($ViewAnnouncement['prev'] ?? null) && ($ViewAnnouncement['next'] ?? null)) ? ('justify-content-end') : ('justify-content-between') }}">
   @if(($ViewAnnouncement['prev'] ?? null))
-  <a href="newsview?id={{ (($ViewAnnouncement['prev']['id'] ?? null) ?? null) }}" class="btn btn-primary"><i class="bx bx-left-arrow-alt font-size-16 align-middle mr-2"></i> {{ (($ViewAnnouncement['prev']['title'] ?? null) ?? null) }}</a>
-  @endif() @if(($ViewAnnouncement['next'] ?? null))
-  <a href="newsview?id={{ (($ViewAnnouncement['next']['id'] ?? null) ?? null) }}" class="btn btn-primary"> {{ (($ViewAnnouncement['next']['title'] ?? null) ?? null) }}<i class="bx bx-right-arrow-alt font-size-16 align-middle mr-2"></i></a>
-  @endif()
+  <a href="newsview?id={{ $ViewAnnouncement['prev']['id'] ?? '' }}" class="btn btn-primary"><i class="bx bx-left-arrow-alt font-size-16 align-middle mr-2"></i> {{ $ViewAnnouncement['prev']['title'] ?? '' }}</a>
+  @endif @if(($ViewAnnouncement['next'] ?? null))
+  <a href="newsview?id={{ $ViewAnnouncement['next']['id'] ?? '' }}" class="btn btn-primary"> {{ $ViewAnnouncement['next']['title'] ?? '' }}<i class="bx bx-right-arrow-alt font-size-16 align-middle mr-2"></i></a>
+  @endif
 </div>
   </div>
 </div>
@@ -98,7 +98,7 @@ table { width: 100%; }
 img { width: 100%; height: auto; }
 p { display: block !important; white-space: normal; }
 </style>`
-let content = `{!! (($ViewAnnouncement['content'] ?? null) ?? null) !!}`
+let content = `{!! ($ViewAnnouncement['content'] ?? null) !!}`
 content = content.indexOf('</head>') > 0 ? content.replace('</head>', `${viewstyle}</head>`) : `${content}${viewstyle}`
 const iframe = document.querySelector('#viewcontent')
 const viewdoc = iframe.contentDocument

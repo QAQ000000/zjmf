@@ -39,4 +39,44 @@ final class ThemeComposer
         // Preserve original category order followed by the original article order.
         $view->with('helpArticles', collect($types)->flatMap(static fn ($id) => $articles->get($id, []))->all());
     }
+
+    public function cartNavigation(View $view): void
+    {
+        $data = $view->getData();
+        $fid = $data['themeQuery']['fid'] ?? null;
+        $selected = [];
+        foreach ($data['Cart']['product_groups'] ?? [] as $index => $group) {
+            if (($group['id'] ?? null) == $fid || (!$fid && $index == 0)) {
+                $selected = $group;
+            }
+        }
+        $view->with('cart_first_id', $selected['id'] ?? null)->with('cart_second', $selected['second'] ?? null);
+    }
+
+    public function cartConfiguration(View $view): void
+    {
+        $data = $view->getData();
+        $configuration = $data['CartConfig'] ?? [];
+        $selected = [];
+        $lastChildId = null;
+        foreach ($configuration['option'] ?? [] as $option) {
+            if (($option['option_type'] ?? null) != 5 || !empty($option['sub']['os'])) {
+                continue;
+            }
+            foreach ($option['sub'] ?? [] as $key => $group) {
+                $matched = '';
+                foreach ($group['child'] ?? [] as $child) {
+                    $lastChildId = $child['id'] ?? null;
+                    if ($lastChildId == ($configuration['config_options'][$option['id']] ?? null)) {
+                        $matched = $key;
+                    }
+                }
+                // Retain the previous configurator's last-child URL fallback and empty-string semantics.
+                $selected[$option['id']][$key] = (bool) $matched
+                    || (($data['getUrlConfig']['config_options'][$option['id']] ?? null) == $lastChildId
+                        && empty($configuration['config_options']));
+            }
+        }
+        $view->with('selectedOsGroups', $selected);
+    }
 }

@@ -1,3 +1,5 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 <style>
@@ -19,7 +21,7 @@ max-width:55% !important;
 <div class="modal-dialog modal-dialog-centered" role="document">
 <div class="modal-content">
 <div class="modal-header">
-<h5 class="modal-title" id="customTitle">{{ (($Lang['prompt'] ?? null) ?? null) }}</h5>
+<h5 class="modal-title" id="customTitle">{{ $Lang['prompt'] ?? '' }}</h5>
 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
 <span aria-hidden="true">&times;</span>
 </button>
@@ -28,8 +30,8 @@ max-width:55% !important;
 
 </div>
 <div class="modal-footer">
-<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
-<button type="button" class="btn btn-primary" id="customSureBtn">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
+<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
+<button type="button" class="btn btn-primary" id="customSureBtn">{{ $Lang['determine'] ?? '' }}</button>
 </div>
 </div>
 </div>
@@ -82,29 +84,29 @@ margin-left: 5px;
 <i class="glyphicon glyphicon-remove-sign"></i>
 <button type="button" class="close no-check-pro-close" aria-label="Close"><span
 aria-hidden="true">&times;</span></button>
-{{ (($Lang['api_pro_no_checked'] ?? null) ?? null) }}</div>
+{{ $Lang['api_pro_no_checked'] ?? '' }}</div>
 <img src="@themeAsset('assets/images/api0.png')">
 @if($api_open_total==0)
-<h4>{{ (($Lang['api_no_open_title_total'] ?? null) ?? null) }}</h4>
+<h4>{{ $Lang['api_no_open_title_total'] ?? '' }}</h4>
 @elseif($need_bind_phone==1 || $need_certify==1)
 @if($need_bind_phone==1)
 <p class="need-bind-phone-certify">使用API功能需要绑定手机<a href="security" >去绑定手机</a></p>
-@endif()
+@endif
 @if($need_certify==1)
 <p class="need-bind-phone-certify">使用API功能需要实名认证<a href="verified" >去实名认证</a></p>
-@endif()
-@else()
-<h4>{{ (($Lang['api_no_open_title'] ?? null) ?? null) }}</h4>
-<p>{{ (($Lang['api_no_open_sub_title'] ?? null) ?? null) }}</p>
-<button type="button" class="apiOn btn btn-primary">{{ (($Lang['api_open_now'] ?? null) ?? null) }}</button>
-<p class="agree"><input class="agreeOn" type="checkbox"> <span>{{ (($Lang['api_read_pro'] ?? null) ?? null) }} <a href="{{ \App\Services\Theme\ThemeOutput::url(($server_clause_url ?? null), false) }}" target="_blank" class="apiProtocolDisable">《{{ (($Lang['api_protocol'] ?? null) ?? null) }}》</a></span>
-@endif()
+@endif
+@else
+<h4>{{ $Lang['api_no_open_title'] ?? '' }}</h4>
+<p>{{ $Lang['api_no_open_sub_title'] ?? '' }}</p>
+<button type="button" class="apiOn btn btn-primary">{{ $Lang['api_open_now'] ?? '' }}</button>
+<p class="agree"><input class="agreeOn" type="checkbox"> <span>{{ $Lang['api_read_pro'] ?? '' }} <a href="{{ Theme::url(($server_clause_url ?? null), false) }}" target="_blank" class="apiProtocolDisable">《{{ $Lang['api_protocol'] ?? '' }}》</a></span>
+@endif
 </div>
 </div>
 </div>
 <script>
 $(function () {
-var Lang =  {!! (\App\Services\Theme\ThemeOutput::json($Lang) ?? null) !!};
+var Lang =  {!! (Js::encode($Lang) ?? null) !!};
 $('.no-check-pro').hide()
 $('.no-check-pro-close').on('click', function () {
 $('.no-check-pro').hide()
@@ -147,7 +149,7 @@ location.reload();
 
 </script>
 <!-- 已开启或已锁定-->
-@else()
+@else
 <style>
 p {
 margin-bottom: 0px;
@@ -275,37 +277,37 @@ display: flex;
 <div class="api-manage-top">
 <div class="api-manage-top-item">
 <p class="flex-between">
-<span class="api-manage-top-item-title">{{ (($Lang['api_key'] ?? null) ?? null) }}：{{ (($API['client']['api_password'] ?? null) ?? null) }}</span>
+<span class="api-manage-top-item-title">{{ $Lang['api_key'] ?? '' }}：{{ $API['client']['api_password'] ?? '' }}</span>
 <span>
-  <button id="resetApi" type="button" class="btn btn-primary btn-sm waves-effect waves-light" onclick="resetApiPwd()">{{ (($Lang['api_reset'] ?? null) ?? null) }}</button>
-  <button id="closeApi" type="button" class="btn btn-danger btn-sm waves-effect waves-light" onclick="closeApi()">{{ (($Lang['api_close'] ?? null) ?? null) }}</button>
+  <button id="resetApi" type="button" class="btn btn-primary btn-sm waves-effect waves-light" onclick="resetApiPwd()">{{ $Lang['api_reset'] ?? '' }}</button>
+  <button id="closeApi" type="button" class="btn btn-danger btn-sm waves-effect waves-light" onclick="closeApi()">{{ $Lang['api_close'] ?? '' }}</button>
 </span>
 </p>
-<p class="mt-10 api-manage-top-item-title">{{ (($Lang['api_open_date'] ?? null) ?? null) }}：@if(($API['client']['api_create_time'] ?? null)){{ date("Y-m-d H:i:s", is_numeric((($API['client']['api_create_time'] ?? null) ?? null)) ? (int)(($API['client']['api_create_time'] ?? null) ?? null) : (int)strtotime((string)(($API['client']['api_create_time'] ?? null) ?? null))) }}@else()-@endif()</p>
+<p class="mt-10 api-manage-top-item-title">{{ $Lang['api_open_date'] ?? '' }}：{{ (($API['client']['api_create_time'] ?? null)) ? (date("Y-m-d H:i:s", is_numeric(($API['client']['api_create_time'] ?? null)) ? (int)($API['client']['api_create_time'] ?? null) : (int)strtotime((string)($API['client']['api_create_time'] ?? null)))) : ('-') }}</p>
 </div>
 <div class="api-manage-top-item flex">
 <img class="img" src="@themeAsset('assets/images/api1.png')">
 <p class="flex-col">
-<span class="api-manage-top-item-title">{{ (($Lang['api_product_num'] ?? null) ?? null) }}</span>
-<span class="api-manage-top-item-value">{{ (($API['client']['active_count'] ?? null) ?? null) }}/{{ (($API['client']['host_count'] ?? null) ?? null) }}</span>
+<span class="api-manage-top-item-title">{{ $Lang['api_product_num'] ?? '' }}</span>
+<span class="api-manage-top-item-value">{{ $API['client']['active_count'] ?? '' }}/{{ $API['client']['host_count'] ?? '' }}</span>
 </p>
 </div>
 <div class="api-manage-top-item flex">
 <img class="img" src="@themeAsset('assets/images/api2.png')">
 <p class="flex-col">
-<span class="api-manage-top-item-title">{{ (($Lang['api_agents_num'] ?? null) ?? null) }}</span>
-<span class="api-manage-top-item-value">{{ (($API['client']['agent_count'] ?? null) ?? null) }}</span>
+<span class="api-manage-top-item-title">{{ $Lang['api_agents_num'] ?? '' }}</span>
+<span class="api-manage-top-item-value">{{ $API['client']['agent_count'] ?? '' }}</span>
 </p>
 </div>
 <div class="api-manage-top-item flex">
 <img class="img" src="@themeAsset('assets/images/api3.png')">
 <div class="flex-col">
-<span class="api-manage-top-item-title">{{ (($Lang['api_link_num_today'] ?? null) ?? null) }}</span>
+<span class="api-manage-top-item-title">{{ $Lang['api_link_num_today'] ?? '' }}</span>
 <p>
-<span class="api-manage-top-item-value">{{ (($API['client']['api_count'] ?? null) ?? null) }}</span>
-<span class="api-manage-top-item-title ml-10">{{ (($Lang['api_comparison'] ?? null) ?? null) }}@if(($API['client']['up'] ?? null))
-<i class="bx bx-caret-up" style="color:#34c38f;font-size: 18px;"></i>{{ (($API['client']['ratio'] ?? null) ?? null) }}@else()
-<i class="bx bx-caret-down" style="color:#34c38f;font-size: 18px;"></i>{{ (($API['client']['ratio'] ?? null) ?? null) }}@endif()
+<span class="api-manage-top-item-value">{{ $API['client']['api_count'] ?? '' }}</span>
+<span class="api-manage-top-item-title ml-10">{{ $Lang['api_comparison'] ?? '' }}@if(($API['client']['up'] ?? null))
+<i class="bx bx-caret-up" style="color:#34c38f;font-size: 18px;"></i>{{ $API['client']['ratio'] ?? '' }}@else
+<i class="bx bx-caret-down" style="color:#34c38f;font-size: 18px;"></i>{{ $API['client']['ratio'] ?? '' }}@endif
 </span>
 </p>
 </div>
@@ -314,9 +316,9 @@ display: flex;
 <!-- API请求次数 -->
 <div class="api-charts">
 <div class="api-charts-top">
-<p class="api-manage-sub-title">{{ (($Lang['api_link_time'] ?? null) ?? null) }}</p>
+<p class="api-manage-sub-title">{{ $Lang['api_link_time'] ?? '' }}</p>
 <p>
-<span data-date="week" class="date-select-item date-select-item-active">{{ (($Lang['api_week'] ?? null) ?? null) }}</span>
+<span data-date="week" class="date-select-item date-select-item-active">{{ $Lang['api_week'] ?? '' }}</span>
 <!--<span data-date="month" class="date-select-item">本月</span>
 <span data-date="year" class="date-select-item">全年</span>
 <input class="api-charts-date-start" type="datetime-local" onchange="getDataFn()">
@@ -329,7 +331,7 @@ display: flex;
 <!-- 豁免产品列表 -->
 <div>
 <div>
-<p class="api-manage-sub-title mb-10">{{ (($Lang['api_exempted_products'] ?? null) ?? null) }}</p>
+<p class="api-manage-sub-title mb-10">{{ $Lang['api_exempted_products'] ?? '' }}</p>
 </div>
 <div>
 <div class="table-responsive">
@@ -343,17 +345,17 @@ display: flex;
 <thead class="bg-light">
 <tr>
 <th>
-<span>{{ (($Lang['product_name'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['product_name'] ?? '' }}</span>
 </th>
 <th class="pointer" prop="num">
-<span>{{ (($Lang['api_trial_quantity'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['api_trial_quantity'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
   <i class="bx bx-caret-up"></i>
   <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="max_num">
-<span>{{ (($Lang['api_buy_maxnum'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['api_buy_maxnum'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
   <i class="bx bx-caret-up"></i>
   <i class="bx bx-caret-down"></i>
@@ -362,13 +364,13 @@ display: flex;
 </tr>
 </thead>
 <tbody>
-@foreach((($API['free_products'] ?? null) ?? []) as $free_product)
+@foreach(($API['free_products'] ?? []) as $free_product)
 <tr>
-<td>{{ (($free_product['name'] ?? null) ?? null) }}</td>
-<td>{{ (($free_product['ontrial'] ?? null) ?? null) }}</td>
-<td>{{ (($free_product['qty'] ?? null) ?? null) }}</td>
+<td>{{ $free_product['name'] ?? '' }}</td>
+<td>{{ $free_product['ontrial'] ?? '' }}</td>
+<td>{{ $free_product['qty'] ?? '' }}</td>
 </tr>
-@endforeach()
+@endforeach
 </tbody>
 </table>
 </div>
@@ -385,7 +387,7 @@ display: flex;
 <i class="bx bxs-error-circle" style="font-size: 30px;color:#f0ad4e;"></i>
 </p>
 <p class="ml-10">
-{{ (($Lang['api_lock_title'] ?? null) ?? null) }}，<a href="/submitticket">{{ (($Lang['api_contact_admin'] ?? null) ?? null) }}</a>
+{{ $Lang['api_lock_title'] ?? '' }}，<a href="/submitticket">{{ $Lang['api_contact_admin'] ?? '' }}</a>
 </p>
 </div>
 </div>
@@ -394,7 +396,7 @@ display: flex;
 // 若已开启API功能 隐藏锁定提示
 @if($api_open==2)
 $('.api-manage-modal').css('display','flex')
-@endif()
+@endif
 // 窗口大小改变,重载
 // window.onresize = function () {
 //location.reload()
@@ -455,7 +457,7 @@ location.reload();
 }
 
 // 获取echarts渲染数据
-var formApi =  {!! (\App\Services\Theme\ThemeOutput::json(($API['form_api'] ?? null)) ?? null) !!};
+var formApi =  {!! (Js::encode(($API['form_api'] ?? null)) ?? null) !!};
 console.log('formApi', formApi)
 // 获取近七日时间
 function getDay(day){
@@ -572,6 +574,6 @@ color: '#99CEFA', //区域颜色
 myChart.setOption(option);
 }
 </script>
-@endif()
+@endif
 
 @endsection

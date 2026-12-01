@@ -9,19 +9,19 @@
 <li class="nav-item">
 <a class="nav-link active">
 <!-- <span class="d-block d-sm-none"><i class="fas fa-home"></i></span> -->
-<span">{{ (($Lang['system_log'] ?? null) ?? null) }}</span>
+<span">{{ $Lang['system_log'] ?? '' }}</span>
 </a>
 </li>
 <li class="nav-item">
 <a class="nav-link " href="loginlog">
 <!-- <span class="d-block d-sm-none"><i class="far fa-user"></i></span> -->
-<span">{{ (($Lang['log_in'] ?? null) ?? null) }}</span>
+<span">{{ $Lang['log_in'] ?? '' }}</span>
 </a>
 </li>
 <li class="nav-item">
 <a class="nav-link " href="apilog">
 <!-- <span class="d-block d-sm-none"><i class="far fa-user"></i></span> -->
-<span">{{ (($Lang['api_log'] ?? null) ?? null) }}</span>
+<span">{{ $Lang['api_log'] ?? '' }}</span>
 </a>
 </li>
 </ul>
@@ -51,53 +51,53 @@
 <thead class="bg-light">
 <tr>
 <!--<th class="pointer" prop="description">
-<span>{{ (($Lang['operation_details'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['operation_details'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>-->
 <th>
-<span>{{ (($Lang['operation_details'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['operation_details'] ?? '' }}</span>
 </th>
 <th class="pointer" prop="create_time">
-<span>{{ (($Lang['operation_time'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['operation_time'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <!--<th class="pointer" prop="ipaddr">
-<span>{{ (($Lang['ip_address'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['ip_address'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>-->
 <th>
-<span>{{ (($Lang['ip_address'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['ip_address'] ?? '' }}</span>
 </th>
 <!--<th class="pointer" prop="user">
-<span>{{ (($Lang['operator'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['operator'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>-->
 <th>
-<span>{{ (($Lang['operator'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['operator'] ?? '' }}</span>
 </th>
 </tr>
 </thead>
 <tbody>
 @foreach(($SystemLog ?? []) as $list)
 <tr>
-<td class="d-flex">{{ (($list['description'] ?? null) ?? null) }}</td>
-<td>{{ date("Y-m-d H:i", is_numeric((($list['create_time'] ?? null) ?? null)) ? (int)(($list['create_time'] ?? null) ?? null) : (int)strtotime((string)(($list['create_time'] ?? null) ?? null))) }}</td>
-<td>{{ (($list['ipaddr'] ?? null) ?? null) }}</td>
-<td>{{ (($list['user'] ?? null) ?? null) }}</td>
+<td class="d-flex">{{ $list['description'] ?? '' }}</td>
+<td>{{ date("Y-m-d H:i", is_numeric(($list['create_time'] ?? null)) ? (int)($list['create_time'] ?? null) : (int)strtotime((string)($list['create_time'] ?? null))) }}</td>
+<td>{{ $list['ipaddr'] ?? '' }}</td>
+<td>{{ $list['user'] ?? '' }}</td>
 </tr>
-@endforeach()
+@endforeach
 </tbody>
 </table>
 </div>

@@ -18,6 +18,15 @@ final class QruserAssets
         'libs/moment/moment.js',
     ];
 
+    public static function bundledAssetUrl(string $path): ?string
+    {
+        $relative = str_starts_with($path, 'assets/') ? substr($path, 7) : '';
+
+        return in_array($relative, self::BUNDLED_FILES, true)
+            ? '/'.self::ROOT.'/assets/legacy-default/'.$relative
+            : null;
+    }
+
     public static function relocateDefaultUrls(string $html): string
     {
         if (!str_contains($html, 'themes/clientarea/default/assets/')) {

@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 
@@ -90,17 +91,17 @@ float: right;
 <div class="col-md-9">
   <div class="d-flex justify-content-between align-items-md-center flex-column flex-md-row" >
 <div class="d-flex flex-column px-0 order-2 order-md-1" style="z-index:2">
-  <span class="font-size-20 font-weight-bold text-white mb-3">{{ (($ViewBilling['detail']['username'] ?? null) ?? null) }}</span>
+  <span class="font-size-20 font-weight-bold text-white mb-3">{{ $ViewBilling['detail']['username'] ?? '' }}</span>
 
   <span class="d-flex flex-column font-size-16 font-weight-bold text-white">
-<span>{{ (($ViewBilling['detail']['companyname'] ?? null) ?? null) }}</span>
-<span>{{ (($UserInfo['user']['address1'] ?? null) ?? null) }}</span>
+<span>{{ $ViewBilling['detail']['companyname'] ?? '' }}</span>
+<span>{{ $UserInfo['user']['address1'] ?? '' }}</span>
   </span>
 </div>
 <h3 class="display-4 font-weight-bold text-white order-1 order-md-2">
 @if(($Pay['PayStatus'] ?? null)=='Paid')
-{{ (($Lang['paid'] ?? null) ?? null) }}@else()
-{{ (($Lang['unpaid'] ?? null) ?? null) }}@endif()
+{{ $Lang['paid'] ?? '' }}@else
+{{ $Lang['unpaid'] ?? '' }}@endif
 </h3>
   </div>
 </div>
@@ -124,17 +125,17 @@ float: right;
 <div class="col-md-12 py-10 pl-md-10">
   <div class="table-responsive" style="padding: 0 20px;">
 @if(($CreditDetail['invoices'] ?? null))
-@foreach((($CreditDetail['invoices'] ?? null) ?? []) as $item)
-<h5 class="title_h4">账单#{{ (($item['id'] ?? null) ?? null) }} <span>{{ (($item['subtotal'] ?? null) ?? null) }}</span></h5>
+@foreach(($CreditDetail['invoices'] ?? []) as $item)
+<h5 class="title_h4">账单#{{ $item['id'] ?? '' }} <span>{{ $item['subtotal'] ?? '' }}</span></h5>
   <ul class="order_title">
-@foreach((($item['invoice_items'] ?? null) ?? []) as $list)
+@foreach(($item['invoice_items'] ?? []) as $list)
 <li>
-  <p style="width:70%">{{ (($list['description'] ?? null) ?? null) }}</p><p style="text-align: right;width:30%">{{ (($CreditDetail['currency']['prefix'] ?? null) ?? null) }}{{ (($list['amount'] ?? null) ?? null) }}{{ (($CreditDetail['currency']['suffix'] ?? null) ?? null) }}</p>
+  <p style="width:70%">{{ $list['description'] ?? '' }}</p><p style="text-align: right;width:30%">{{ $CreditDetail['currency']['prefix'] ?? '' }}{{ $list['amount'] ?? '' }}{{ $CreditDetail['currency']['suffix'] ?? '' }}</p>
 </li>
-@endforeach()
+@endforeach
   </ul>
-@endforeach()
-@endif()
+@endforeach
+@endif
   </div>
 </div>
   </div>
@@ -147,26 +148,26 @@ float: right;
 
   <thead>
   <tr>
-  <th>{{ (($Lang['transaction_date'] ?? null) ?? null) }}</th>
-  <th>{{ (($Lang['payment_method'] ?? null) ?? null) }}</th>
-  <th>{{ (($Lang['transaction_serial_number'] ?? null) ?? null) }}</th>
-  <th>{{ (($Lang['amount_money'] ?? null) ?? null) }}</th>
+  <th>{{ $Lang['transaction_date'] ?? '' }}</th>
+  <th>{{ $Lang['payment_method'] ?? '' }}</th>
+  <th>{{ $Lang['transaction_serial_number'] ?? '' }}</th>
+  <th>{{ $Lang['amount_money'] ?? '' }}</th>
   </tr>
   </thead>
   <tbody>
-@foreach((($ViewBilling['accounts'] ?? null) ?? []) as $accounts)
+@foreach(($ViewBilling['accounts'] ?? []) as $accounts)
   <tr class="table-light">
-  <td>{{ date("Y-m-d H:i:s", is_numeric((($accounts['pay_time'] ?? null) ?? null)) ? (int)(($accounts['pay_time'] ?? null) ?? null) : (int)strtotime((string)(($accounts['pay_time'] ?? null) ?? null))) }}</td>
-  <td>{{ (($accounts['gateway'] ?? null) ?? null) }}</td>
-  <td>@if(($accounts['trans_id'] ?? null)){{ (($accounts['trans_id'] ?? null) ?? null) }}@else()-@endif()</td>
-  <td>{{ (($accounts['amount_in'] ?? null) ?? null) }}</td>
+  <td>{{ date("Y-m-d H:i:s", is_numeric(($accounts['pay_time'] ?? null)) ? (int)($accounts['pay_time'] ?? null) : (int)strtotime((string)($accounts['pay_time'] ?? null))) }}</td>
+  <td>{{ $accounts['gateway'] ?? '' }}</td>
+  <td>{{ (($accounts['trans_id'] ?? null)) ? (($accounts['trans_id'] ?? null)) : ('-') }}</td>
+  <td>{{ $accounts['amount_in'] ?? '' }}</td>
   </tr>
-@endforeach()
+@endforeach
 
   </tbody>
   </table>
   </div>
-  @endif()
+  @endif
 </div>
   </div>
 
@@ -201,7 +202,7 @@ $(document).on('click', '.pdfdownload', function () {
   setTimeout(function(){
 $(this).show()
   }, 50);
-  toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['please_wait_while_building'] ?? null) ?? null)) !!}...')
+  toastr.success('{!! Theme::jsFragment(($Lang['please_wait_while_building'] ?? null)) !!}...')
   html2canvas(document.getElementById('pdfCentent'), {
 logging: false
   }).then(function (canvas) {
@@ -224,7 +225,7 @@ while (renderedHeight < canvas.height) {
   if (renderedHeight < canvas.height) { pdf.addPage() }// 如果后面还有内容，添加一个空页
   // delete page;
 }
-pdf.save('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['bill'] ?? null) ?? null)) !!}#{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}_' + new Date().getTime())
+pdf.save('{!! Theme::jsFragment(($Lang['bill'] ?? null)) !!}#{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}_' + new Date().getTime())
   })
 });
   })

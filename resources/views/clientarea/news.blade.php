@@ -10,25 +10,25 @@
 @if($NewsList)
 <ul class="verti-timeline list-unstyled">
 @foreach(($NewsList ?? []) as $news)
-<li class="event-list active" href="./newsview?id={{ (($news['id'] ?? null) ?? null) }}">
+<li class="event-list active" href="./newsview?id={{ $news['id'] ?? '' }}">
 <div class="event-timeline-dot">
 <i class="bx bx-right-arrow-circle font-size-18"></i>
 </div>
 <div class="d-flex">
 <div class="flex-shrink-0 me-3">
-<h5 href="./newsview?id={{ (($news['id'] ?? null) ?? null) }}" class="font-size-14">{{ date('Y-m-d H:i', is_numeric((($news['push_time'] ?? null) ?? null)) ? (int)(($news['push_time'] ?? null) ?? null) : (int)strtotime((string)(($news['push_time'] ?? null) ?? null))) }} <i class="bx bx-right-arrow-alt font-size-16 text-primary align-middle ms-2"></i></h5>
+<h5 href="./newsview?id={{ $news['id'] ?? '' }}" class="font-size-14">{{ date('Y-m-d H:i', is_numeric(($news['push_time'] ?? null)) ? (int)($news['push_time'] ?? null) : (int)strtotime((string)($news['push_time'] ?? null))) }} <i class="bx bx-right-arrow-alt font-size-16 text-primary align-middle ms-2"></i></h5>
 </div>
 <div class="flex-grow-1">
 <div>
-<a href="./newsview?id={{ (($news['id'] ?? null) ?? null) }}">
-{{ (($news['title'] ?? null) ?? null) }} 
+<a href="./newsview?id={{ $news['id'] ?? '' }}">
+{{ $news['title'] ?? '' }} 
 </a>
 </div>
 </div>
 </div>
 </li>
-@endforeach()
-@endif()
+@endforeach
+@endif
 </div>
 </div>
 </div>
@@ -40,13 +40,13 @@
 <div class="card">
 <div class="card-body p-4">
 <div class="search-box">
-<p class="text-muted">{{ (($Lang['search'] ?? null) ?? null) }}</p>
+<p class="text-muted">{{ $Lang['search'] ?? '' }}</p>
 <div class="table-search">
 <div class="row justify-content-end">
 <div class="col-sm-12">
 <div class="search-box">
 <div class="position-relative">
-<input type="text" class="form-control" id="searchInp" placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
+<input type="text" class="form-control" id="searchInp" placeholder="{{ $Lang['search_by_keyword'] ?? '' }}">
 <i class="bx bx-search-alt search-icon" id="searchIcon"></i>
 </div>
 </div>
@@ -56,11 +56,11 @@
 </div>
 <hr class="my-4">
 <div>
-<p class="text-muted">{{ (($Lang['classification'] ?? null) ?? null) }}</p>
+<p class="text-muted">{{ $Lang['classification'] ?? '' }}</p>
 <ul class="list-unstyled font-weight-medium">
 @foreach(($NewsCate ?? []) as $classify)
-<li><a href="./news?cate={{ (($classify['id'] ?? null) ?? null) }}" class="text-muted py-2 d-block"><i class="mdi mdi-chevron-right mr-1"></i> {{ (($classify['title'] ?? null) ?? null) }} <span class="badge badge-soft-success badge-pill float-right ml-1 font-size-12">{{ (($classify['count'] ?? null) ?? null) }}</span></a></li>
-@endforeach()
+<li><a href="./news?cate={{ $classify['id'] ?? '' }}" class="text-muted py-2 d-block"><i class="mdi mdi-chevron-right mr-1"></i> {{ $classify['title'] ?? '' }} <span class="badge badge-soft-success badge-pill float-right ml-1 font-size-12">{{ $classify['count'] ?? '' }}</span></a></li>
+@endforeach
 </ul>
 </div>
 </div>

@@ -1,3 +1,4 @@
+@use('Illuminate\Support\Js', 'Js')
 
 <style>
   .paySelect {
@@ -69,13 +70,13 @@ aria-hidden="true">
 <div class="modal-header">
   <h6 class="modal-title mt-0" id="myLargeModalLabel"></h6>
   <!--@if($Action != 'recharge')
-<select class="paySelect selectpicker" data-style="btn-default" onchange="payTypeChange({{ \App\Services\Theme\ThemeOutput::json((($Pay['invoiceid'] ?? null) ?? null)) }})">
+<select class="paySelect selectpicker" data-style="btn-default" onchange="payTypeChange({{ Js::encode(($Pay['invoiceid'] ?? null)) }})">
   <option value="0">现金支付</option>
 @if((!empty($paymt['is_open_credit_limit']) && ($paymt['credit_limit_balance'] ?? null) >= ($paymt['subtotal'] ?? null)))
 <option value="1">信用额支付</option>
-@endif()
+@endif
 </select>
-@endif()-->
+@endif-->
   <button type="button" class="close" data-dismiss="modal" aria-label="Close">
 <span aria-hidden="true">&times;</span>
   </button>

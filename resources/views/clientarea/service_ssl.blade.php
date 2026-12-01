@@ -1,3 +1,5 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 @include('clientarea.includes.paymodal')
@@ -13,9 +15,9 @@
 $(function () {
 // 状态筛选
 var parmas = []
-var urlParams = '{!! \App\Services\Theme\ThemeOutput::jsFragment((implode(',', ($themeQuery['domain_status'] ?? null)) ?? null)) !!}';
+var urlParams = '{!! Theme::jsFragment((implode(',', ($themeQuery['domain_status'] ?? null)) ?? null)) !!}';
 var statusSelected = urlParams.split(',')
-var isSslPage = '{!! \App\Services\Theme\ThemeOutput::jsFragment(($isSslPage ?? null)) !!}';
+var isSslPage = '{!! Theme::jsFragment(($isSslPage ?? null)) !!}';
 if(!statusSelected[0]){
 statusSelected=['Pending','Active','Suspended']
 if(isSslPage == 1)
@@ -32,35 +34,35 @@ statusSelected.forEach(item => {
 parmas += '&domain_status[]=' + item
 })
 
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}' + parmas
+location.href = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}' + parmas
 });
 // 关键字搜索
-$('#searchInp').val('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}')
+$('#searchInp').val('{!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}')
 
 $('#searchInp').on('keydown', function (e) {
 if (e.keyCode == 13) {
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}&keywords=' + $('#searchInp').val() +
-'&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+location.href = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}&keywords=' + $('#searchInp').val() +
+'&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 }
 })
 $('#searchIcon').on('click', function () {
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}&keywords=' + $('#searchInp').val() +
-'&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+location.href = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}&keywords=' + $('#searchInp').val() +
+'&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 });
 // 设置样式
 
 // 排序
 $('.bg-light th:not(.checkbox)').on('click', function () {
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-location.href = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}&keywords={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}&sort=' + (sort ==
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+location.href = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}&keywords={!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}&sort=' + (sort ==
 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') +
-'&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+'&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 })
 changeStyle()
 function changeStyle() {
 $('.text-black-50.d-inline-flex.flex-column.justify-content-center.ml-1.offset-3').children().css('color','rgba(0, 0, 0, 0.1)')
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-var orderby = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}'
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+var orderby = '{!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}'
 let index
 if(orderby === 'domainstatus') {
 if (sort === 'desc') {
@@ -86,33 +88,28 @@ $('.text-black-50.d-inline-flex.flex-column.justify-content-center.ml-1.offset-3
 <div class="table-filter">
 <div class="row">
 <div class="col">
-<a href="../cart" class="btn btn-sm btn-primary w-xs">{{ (($Lang['cart'] ?? null) ?? null) }}</a>
-<select class="selectpicker" id="statusSel" data-style="btn-default" title="{{ (($Lang['please_select_status'] ?? null) ?? null) }}" multiple>
-@foreach((($Service['domainstatus'] ?? null) ?? []) as $key => $list)
-<option value="{{ ($key ?? null) }}" selected>{{ (($list['name'] ?? null) ?? null) }}</option>
-@endforeach()
+<a href="../cart" class="btn btn-sm btn-primary w-xs">{{ $Lang['cart'] ?? '' }}</a>
+<select class="selectpicker" id="statusSel" data-style="btn-default" title="{{ $Lang['please_select_status'] ?? '' }}" multiple>
+@foreach(($Service['domainstatus'] ?? []) as $key => $list)
+<option value="{{ $key ?? '' }}" selected>{{ $list['name'] ?? '' }}</option>
+@endforeach
 </select>
 @if((isset($nav_info['orderFuc']) && ($nav_info['orderFuc'] ?? null)))
-<a href="{{ \App\Services\Theme\ThemeOutput::url((($nav_info['orderFucUrl'] ?? null) ?? null), false) }}" class="btn btn-sm btn-primary w-xs">{{ (($Lang['cart'] ?? null) ?? null) }}</a>
-@endif()
+<a href="{{ Theme::url(($nav_info['orderFucUrl'] ?? null), false) }}" class="btn btn-sm btn-primary w-xs">{{ $Lang['cart'] ?? '' }}</a>
+@endif
 </div>
 </div>
 </div>
 <!-- wyh 20210331 增加产品转移hook模板template_after_service_domainstatus_selected-->
-@php
-$hooks=hook('template_after_service_domainstatus_selected');
-@endphp
-@if($hooks)
-@foreach(($hooks ?? []) as $item)
-{{ ($item ?? null) }}@endforeach()
-@endif()
+@foreach(hook('template_after_service_domainstatus_selected') as $item)
+{{ $item ?? '' }}@endforeach
 <!-- 结束 -->
 <div class="table-search">
 <div class="row justify-content-end">
 <div class="col-sm-6">
 <div class="search-box">
 <div class="position-relative">
-<input type="text" class="form-control" id="searchInp" placeholder="{{ (($Lang['search_by_keyword'] ?? null) ?? null) }}">
+<input type="text" class="form-control" id="searchInp" placeholder="{{ $Lang['search_by_keyword'] ?? '' }}">
 <i class="bx bx-search-alt search-icon" id="searchIcon"></i>
 </div>
 </div>
@@ -141,7 +138,7 @@ $hooks=hook('template_after_service_domainstatus_selected');
 </div>
 </th>
 <th class="pointer" prop="domainstatus">
-<span>{{ (($Lang['state'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['state'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
@@ -152,43 +149,43 @@ $hooks=hook('template_after_service_domainstatus_selected');
 <th>证书类型</th>
 <th>域名</th>
 <th class="pointer" prop="nextduedate">
-<span>{{ (($Lang['due_date'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['due_date'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 
-<th>{{ (($Lang['remarks'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['operating'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['remarks'] ?? '' }}</th>
+<th>{{ $Lang['operating'] ?? '' }}</th>
 </tr>
 </thead>
 <tbody id="serviceTbody">
 @if(($Service['list'] ?? null))
-@foreach((($Service['list'] ?? null) ?? []) as $list)
+@foreach(($Service['list'] ?? []) as $list)
 <tr>
 <td>
 <div class="custom-control custom-checkbox mb-3">
-<input type="checkbox" class="custom-control-input row-checkbox" id="customCheck{{ (($list['id'] ?? null) ?? null) }}"
-   data-status="{{ (($list['domainstatus'] ?? null) ?? null) }}">
-<label class="custom-control-label" for="customCheck{{ (($list['id'] ?? null) ?? null) }}"></label>
+<input type="checkbox" class="custom-control-input row-checkbox" id="customCheck{{ $list['id'] ?? '' }}"
+   data-status="{{ $list['domainstatus'] ?? '' }}">
+<label class="custom-control-label" for="customCheck{{ $list['id'] ?? '' }}"></label>
 </div>
 </td>
 <td style="position:relative">
 
-<div class="dots" id="service{{ (($list['id'] ?? null) ?? null) }}" style="display:none" data-toggle="tooltip" data-placement="top"
- title="{{ (($Lang['please_wait_a_moment'] ?? null) ?? null) }}..." onclick="getSingleStatus('{!! \App\Services\Theme\ThemeOutput::jsFragment((($list['id'] ?? null) ?? null)) !!}')">
+<div class="dots" id="service{{ $list['id'] ?? '' }}" style="display:none" data-toggle="tooltip" data-placement="top"
+ title="{{ $Lang['please_wait_a_moment'] ?? '' }}..." onclick="getSingleStatus('{!! Theme::jsFragment(($list['id'] ?? null)) !!}')">
 
 </div>
 
 <span class="badge badge-pill font-size-12
-status-{{ strtolower((string)(($list['domainstatus'] ?? null) ?? null)) }}"">{{ (($Service['domainstatus'][($list['domainstatus'] ?? null)]['name'] ?? null) ?? null) }}</span>
+status-{{ strtolower((string)($list['domainstatus'] ?? null)) }}"">{{ (($Service['domainstatus'][($list['domainstatus'] ?? null)]['name'] ?? null) ?? null) }}</span>
 </td>
 <td>
-<a href=" servicedetail?id={{ (($list['id'] ?? null) ?? null) }}" class="text-dark">
-<strong>{{ (($list['productname'] ?? null) ?? null) }}</strong>
+<a href=" servicedetail?id={{ $list['id'] ?? '' }}" class="text-dark">
+<strong>{{ $list['productname'] ?? '' }}</strong>
 </a><br />
-<small class="text-muted">{{ (($list['domain'] ?? null) ?? null) }}</small>
+<small class="text-muted">{{ $list['domain'] ?? '' }}</small>
 </td>
 
 <td>
@@ -198,51 +195,50 @@ status-{{ strtolower((string)(($list['domainstatus'] ?? null) ?? null)) }}"">{{ 
 @if((($list['domainNames_arr'] ?? null)))
 <span data-toggle="popover" data-trigger="hover" title="" data-html="true" data-content="
 
-@foreach((($list['domainNames_arr'] ?? null) ?? []) as $kd => $vd)
+@foreach(($list['domainNames_arr'] ?? []) as $kd => $vd)
 <div>{{ e(($vd ?? null)) }}</div>
-@endforeach()
+@endforeach
 " data-original-title="">
 <span class="badge badge-pill font-size-12" style="padding:0">
 {{ (($list['used_domainNames'] ?? null) ?? '-' ?? null) }}({{ (count(($list['domainNames_arr'] ?? null)) ?? null) }})
 </span>
 </span>
-@endif()
+@endif
 
 @if((!($list['domainNames_arr'] ?? null)))
 <span class="badge badge-pill font-size-12" style="padding:0">
 {{ (($list['used_domainNames'] ?? null) ?? '-' ?? null) }}</span>
-@endif()
+@endif
 
 </td>
 <td>
 <span class="badge badge-pill font-size-12" style="padding:0">{{ (($list['cycle_desc'] ?? null) ?? '-' ?? null) }}</span>
 </td>
 
-<td>@if(($list['notes'] ?? null)){{ (($list['notes'] ?? null) ?? null) }}@else()-@endif()
-<i class="bx bx-edit-alt pointer text-primary"
-   data-host-id="{!! \App\Services\Theme\ThemeOutput::attribute((($list['id'] ?? null) ?? null)) !!}" data-note="{!! \App\Services\Theme\ThemeOutput::attribute((($list['notes'] ?? null) ?? null)) !!}" onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"></i>
+<td>{{ (($list['notes'] ?? null)) ? (($list['notes'] ?? null)) : ('-') }}<i class="bx bx-edit-alt pointer text-primary"
+   data-host-id="{!! Theme::attribute(($list['id'] ?? null)) !!}" data-note="{!! Theme::attribute(($list['notes'] ?? null)) !!}" onclick="editNotesHandleClick(this.dataset.hostId, this.dataset.note)"></i>
 <!--  data-toggle="modal" data-target="#modifyNotesModal" -->
 </td>
 <td>
-<a href="servicedetail?id={{ (($list['id'] ?? null) ?? null) }}" class="btn btn-sm btn-primary w-xs">查看</a>
+<a href="servicedetail?id={{ $list['id'] ?? '' }}" class="btn btn-sm btn-primary w-xs">查看</a>
 @if(($list['domainstatus'] ?? null) == 'Pending')
 <!-- 去付款 -->
-<a href="#" class="btn btn-sm btn-primary w-xs" onclick="payamount({{ \App\Services\Theme\ThemeOutput::json((($list['invoice_id'] ?? null) ?? null)) }})">去付款</a>
-@endif()
+<a href="#" class="btn btn-sm btn-primary w-xs" onclick="payamount({{ Js::encode(($list['invoice_id'] ?? null)) }})">去付款</a>
+@endif
 @if(($list['domainstatus'] ?? null) == 'Active')
 <!-- 签发-->
-<a href="#" class="btn btn-sm btn-primary w-xs issueCertBtn" data-hostid="{{ (($list['id'] ?? null) ?? null) }}">签发</a>
-@endif()
+<a href="#" class="btn btn-sm btn-primary w-xs issueCertBtn" data-hostid="{{ $list['id'] ?? '' }}">签发</a>
+@endif
 </td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
 <td colspan="12">
-<div class="no-data">{{ (($Lang['nothing'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing'] ?? '' }}</div>
 </td>
 </tr>
-@endif()
+@endif
 </tbody>
 </table>
 </div>
@@ -253,19 +249,19 @@ status-{{ strtolower((string)(($list['domainstatus'] ?? null) ?? null)) }}"">{{ 
 </div>
 <div class="table-pagination">
 <div class="table-pageinfo mr-2">
-<span>{{ (($Lang['common'] ?? null) ?? null) }} {{ ($Total ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['common'] ?? '' }} {{ $Total ?? '' }} {{ $Lang['strips'] ?? '' }}</span>
 <span class="mx-2">
-{{ (($Lang['each_page'] ?? null) ?? null) }}<select name="" id="limitSel">
-<option value="10" @if($Limit==10)selected{{ '' }}@endif()>10</option>
-<option value="15" @if($Limit==15)selected{{ '' }}@endif()>15</option>
-<option value="20" @if($Limit==20)selected{{ '' }}@endif()>20</option>
-<option value="50" @if($Limit==50)selected{{ '' }}@endif()>50</option>
-<option value="100" @if($Limit==100)selected{{ '' }}@endif()>100</option>
+{{ $Lang['each_page'] ?? '' }}<select name="" id="limitSel">
+<option value="10" @selected($Limit==10)>10</option>
+<option value="15" @selected($Limit==15)>15</option>
+<option value="20" @selected($Limit==20)>20</option>
+<option value="50" @selected($Limit==50)>50</option>
+<option value="100" @selected($Limit==100)>100</option>
 </select>
-{{ (($Lang['strips'] ?? null) ?? null) }}</span>
+{{ $Lang['strips'] ?? '' }}</span>
 </div>
 <ul class="pagination pagination-sm">
-{{ ($Pages ?? null) }}</ul>
+{{ $Pages ?? '' }}</ul>
 </div>
 </div>
 </div>
@@ -399,9 +395,8 @@ idcsmart.com
   <div class="col-sm-9">
 <select class="form-control" id="issueCountry" name="country">
   @foreach(($iso_arr ?? []) as $key => $val)
-  <option value="{{ (($val['iso'] ?? null) ?? null) }}" @if((($val['iso'] ?? null) == 'CN')) selected @endif()
-  >{{ (($val['name_zh'] ?? null) ?? null) }}({{ (($val['iso'] ?? null) ?? null) }})</option>
-  @endforeach()
+  <option value="{{ $val['iso'] ?? '' }}" {{ ((($val['iso'] ?? null) == 'CN')) ? (' selected ') : '' }}  >{{ $val['name_zh'] ?? '' }}({{ $val['iso'] ?? '' }})</option>
+  @endforeach
 </select>
   </div>
 </div>
@@ -434,9 +429,8 @@ idcsmart.com
   <div class="col-sm-9">
   <select class="form-control" id="issueCountry" name="joiCountry">
   @foreach(($iso_arr ?? []) as $key => $val)
-  <option value="{{ (($val['iso'] ?? null) ?? null) }}" @if((($val['iso'] ?? null) == 'CN')) selected @endif()
-  >{{ (($val['name_zh'] ?? null) ?? null) }}({{ (($val['iso'] ?? null) ?? null) }})</option>
-  @endforeach()
+  <option value="{{ $val['iso'] ?? '' }}" {{ ((($val['iso'] ?? null) == 'CN')) ? (' selected ') : '' }}  >{{ $val['name_zh'] ?? '' }}({{ $val['iso'] ?? '' }})</option>
+  @endforeach
   </select>
   </div>
 </div>
@@ -1168,17 +1162,17 @@ $('#issueDomainTow').hide()
 </script>
 <script src="@themeAsset('assets/js/billing.js')"></script>
 <script>
-var serviceList = {!! (\App\Services\Theme\ThemeOutput::json(($Service['list'] ?? null)) ?? null) !!}; // 当前页列表数据
+var serviceList = {!! (Js::encode(($Service['list'] ?? null)) ?? null) !!}; // 当前页列表数据
 $(function () {
 if($('.row-checkbox:checked').length){
 $('#readBtn').removeAttr('disabled').removeClass('not-allowed');
 }else {
 $('#readBtn').attr('disabled', 'disabled').addClass('not-allowed');
 }
-var url = 'service?groupid={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['groupid'] ?? null) ?? null)) !!}'
+var url = 'service?groupid={!! Theme::jsFragment(($themeQuery['groupid'] ?? null)) !!}'
 // 每页数量选择改变
 $('#limitSel').on('change', function () {
-location.href = url + '&keywords={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page=1&limit=' + $('#limitSel').val()
+location.href = url + '&keywords={!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page=1&limit=' + $('#limitSel').val()
 
 })
 
@@ -1533,7 +1527,7 @@ location.reload()
 <script src="@themeAsset('assets/libs/clipboard/clipboard.min.js')"></script>
 <script>
 // var clipboard = null
-// var ips = {!! (\App\Services\Theme\ThemeOutput::json(($Service['list'] ?? null)) ?? null) !!};
+// var ips = {!! (Js::encode(($Service['list'] ?? null)) ?? null) !!};
 // // console.log('ips: ', ips);
 // $(document).on('mouseover', '.iptd', function () {
 //   $('#popModal').modal('show')
@@ -1566,7 +1560,7 @@ location.reload()
 // container: document.getElementById('popModal')
 //   });
 //   clipboard.on('success', function (e) {
-// toastr.success('{!! \App\Services\Theme\ThemeOutput::json((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
+// toastr.success('{!! Js::encode(($Lang['copy_succeeded'] ?? null)) !!}');
 //   })
 // }
 

@@ -1,3 +1,5 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 <script type="text/javascript" src="@themeAsset('assets/js/jSignature.js')"></script>
@@ -210,28 +212,28 @@ text-align: left;
   </tr>
   </thead>
   <tbody>
-  @foreach((($pageInfo['hosts'] ?? null) ?? []) as $item)
+  @foreach(($pageInfo['hosts'] ?? []) as $item)
 <tr>
-  <td><a href="/servicedetail?id={{ (($item['id'] ?? null) ?? null) }}"><span class="badge badge-light">{{ (($item['id'] ?? null) ?? null) }}</span></a></td>
-  <td>{{ (($item['name'] ?? null) ?? null) }}@if(($item['domain'] ?? null))-{{ (($item['domain'] ?? null) ?? null) }}@endif()@if(($item['dedicatedip'] ?? null))-{{ (($item['dedicatedip'] ?? null) ?? null) }}@endif()</td>
-  <td>{{ (($pageInfo['currency']['prefix'] ?? null) ?? null) }}{{ (($item['amount'] ?? null) ?? null) }}</td>
-  <td>@if(($item['create_time'] ?? null)){{ date("Y-m-d", is_numeric((($item['create_time'] ?? null) ?? null)) ? (int)(($item['create_time'] ?? null) ?? null) : (int)strtotime((string)(($item['create_time'] ?? null) ?? null))) }}@else()-@endif()</td>
-  <td>@if(($item['nextduedate'] ?? null)){{ date("Y-m-d", is_numeric((($item['nextduedate'] ?? null) ?? null)) ? (int)(($item['nextduedate'] ?? null) ?? null) : (int)strtotime((string)(($item['nextduedate'] ?? null) ?? null))) }}@else()-@endif()</td>
+  <td><a href="/servicedetail?id={{ $item['id'] ?? '' }}"><span class="badge badge-light">{{ $item['id'] ?? '' }}</span></a></td>
+  <td>{{ $item['name'] ?? '' }}{{ (($item['domain'] ?? null)) ? ('-') . (($item['domain'] ?? null)) : '' }}{{ (($item['dedicatedip'] ?? null)) ? ('-') . (($item['dedicatedip'] ?? null)) : '' }}</td>
+  <td>{{ $pageInfo['currency']['prefix'] ?? '' }}{{ $item['amount'] ?? '' }}</td>
+  <td>{{ (($item['create_time'] ?? null)) ? (date("Y-m-d", is_numeric(($item['create_time'] ?? null)) ? (int)($item['create_time'] ?? null) : (int)strtotime((string)($item['create_time'] ?? null)))) : ('-') }}</td>
+  <td>{{ (($item['nextduedate'] ?? null)) ? (date("Y-m-d", is_numeric(($item['nextduedate'] ?? null)) ? (int)($item['nextduedate'] ?? null) : (int)strtotime((string)($item['nextduedate'] ?? null)))) : ('-') }}</td>
   <!-- <td>
-<span class="badge relatedContract">{{ (($item['pdf_num'] ?? null) ?? null) }}</span>
+<span class="badge relatedContract">{{ $item['pdf_num'] ?? '' }}</span>
   </td> -->
   <td>
-<span class="badge" style="color: {{ (($item['status_zh']['color'] ?? null) ?? null) }}">{{ (($item['status_zh']['name'] ?? null) ?? null) }}</span>
+<span class="badge" style="color: {{ $item['status_zh']['color'] ?? '' }}">{{ $item['status_zh']['name'] ?? '' }}</span>
   </td>
   <td>
 @if(($item['pdf_num'] ?? null) && ($item['pdf_status'] ?? null)!=0)
   <button class="btn btn-default btn-sm" disabled>创建合同</button>
-@else()
-  <button onclick="createContract({{ \App\Services\Theme\ThemeOutput::json((($item['id'] ?? null) ?? null)) }})" class="btn btn-primary btn-sm">创建合同</button>
-@endif()
+@else
+  <button onclick="createContract({{ Js::encode(($item['id'] ?? null)) }})" class="btn btn-primary btn-sm">创建合同</button>
+@endif
   </td>
 </tr>
-  @endforeach()
+  @endforeach
   </tbody>
 </table>
   </div>
@@ -241,19 +243,19 @@ text-align: left;
 </div>
 <div class="table-pagination">
   <div class="table-pageinfo mr-2">
-<span>共 {{ (($pageInfo['count'] ?? null) ?? null) }} 条</span>
+<span>共 {{ $pageInfo['count'] ?? '' }} 条</span>
 <span class="mx-2">每页
   <select name="limit" id="limitSel" style="width: 60px;border-color:#ddd;border-radius:4px;background:#fff">
-<option value="10" @if(($pageInfo['limit'] ?? null)==10)selected{{ '' }}@endif()>10</option>
-<option value="15" @if(($pageInfo['limit'] ?? null)==15)selected{{ '' }}@endif()>15</option>
-<option value="20" @if(($pageInfo['limit'] ?? null)==20)selected{{ '' }}@endif()>20</option>
-<option value="50" @if(($pageInfo['limit'] ?? null)==50)selected{{ '' }}@endif()>50</option>
-<option value="100" @if(($pageInfo['limit'] ?? null)==100)selected{{ '' }}@endif()>100</option>
+<option value="10" @selected(($pageInfo['limit'] ?? null)==10)>10</option>
+<option value="15" @selected(($pageInfo['limit'] ?? null)==15)>15</option>
+<option value="20" @selected(($pageInfo['limit'] ?? null)==20)>20</option>
+<option value="50" @selected(($pageInfo['limit'] ?? null)==50)>50</option>
+<option value="100" @selected(($pageInfo['limit'] ?? null)==100)>100</option>
   </select>
 条</span>
   </div>
   <ul class="pagination pagination-sm">
-{{ (($pageInfo['pages'] ?? null) ?? null) }}  </ul>
+{{ $pageInfo['pages'] ?? '' }}  </ul>
 </div>
   </div>
 </div>
@@ -276,7 +278,7 @@ text-align: left;
   <div class="form-group d-j-a-center">
 <label for="paName" class="col-sm-3 control-label"><span class="red-color">*</span>甲方名称</label>
 <span style="margin-left: 26px;">
-  {{ (($data['client_data']['companyname'] ?? null) ?? null) }}</span>
+  {{ $data['client_data']['companyname'] ?? '' }}</span>
 <div class="col-sm-4" style="margin-left: auto;">
   <span class="afc-update-name" data-toggle="popover" data-placement="top" data-trigger="hover"
 data-content="如需修改甲方名称，请重新进行实名认证"><a href="/verified">修改名称</a></span>
@@ -285,19 +287,19 @@ data-content="如需修改甲方名称，请重新进行实名认证"><a href="/
   <div class="form-group d-j-a-center">
 <label for="paAddress" class="col-sm-3 control-label"><span class="red-color">*</span>地址</label>
 <div class="col-sm-9">
-  <input type="text" value="{{ (($data['client_data']['address1'] ?? null) ?? null) }}" disabled class="form-control dis-input" id="paAddress" placeholder="">
+  <input type="text" value="{{ $data['client_data']['address1'] ?? '' }}" disabled class="form-control dis-input" id="paAddress" placeholder="">
 </div>
   </div>
   <div class="form-group d-j-a-center">
 <label for="paPhone" class="col-sm-3 control-label"><span class="red-color">*</span>联系电话</label>
 <div class="col-sm-9">
-  <input type="text" value="{{ (($data['client_data']['phonenumber'] ?? null) ?? null) }}" class="form-control dis-input" disabled id="paPhone" placeholder="">
+  <input type="text" value="{{ $data['client_data']['phonenumber'] ?? '' }}" class="form-control dis-input" disabled id="paPhone" placeholder="">
 </div>
   </div>
   <div class="form-group d-j-a-center">
 <label for="paEmail" class="col-sm-3 control-label"><span class="red-color">*</span>电子邮箱</label>
 <div class="col-sm-9">
-  <input type="text" value="{{ (($data['client_data']['email'] ?? null) ?? null) }}" class="form-control dis-input" disabled id="paEmail"
+  <input type="text" value="{{ $data['client_data']['email'] ?? '' }}" class="form-control dis-input" disabled id="paEmail"
  placeholder="">
 </div>
   </div>
@@ -655,7 +657,7 @@ var limit = 'limit='+this.value;
 window.location.href="contracthost?"+limit;
   });
   // 关键词搜索
-  $('#keywords').val('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}')
+  $('#keywords').val('{!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}')
   $('#keywords').on('keydown', function (e) {
 if (e.keyCode == 13) {
 searchAll()
@@ -672,7 +674,7 @@ location.href = '/contracthost'
 let startTime = $('#startTime').val() == ''?$('#startTime').val():new Date($('#startTime').val()).getTime() / 1000
 let endTime = $('#endTime').val() == ''?$('#endTime').val():new Date($('#endTime').val()).getTime() / 1000
 location.href = '/contracthost?'+
-'keywords=' + $('#keywords').val()+'&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}&type='+$("#statusSel option:selected").val()+'&start_time='+startTime+'&end_time='+endTime+''
+'keywords=' + $('#keywords').val()+'&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}&type='+$("#statusSel option:selected").val()+'&start_time='+startTime+'&end_time='+endTime+''
   }
   // html处理
   function HTMLDecode (text) {

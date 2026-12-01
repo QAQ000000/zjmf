@@ -91,6 +91,29 @@ final class QrccartBladeParityTest extends TestCase
         }
     }
 
+    public function test_os_group_selection_and_icons_keep_the_configurator_contract(): void
+    {
+        $this->selectTheme('qrccart');
+        $data = $this->cartData();
+        $this->bindRequest('configureproduct', $data['Get']);
+        $data['CartConfig']['option'] = [[
+            'id' => 105, 'option_type' => 5, 'option_name' => 'Operating system', 'notes' => '',
+            'sub' => [
+                'windows' => ['child' => [['id' => 1, 'version' => 'Windows Server']]],
+                'ubuntu' => ['child' => [['id' => 2, 'version' => 'Ubuntu 24']]],
+                'empty' => ['child' => []],
+            ],
+        ]];
+        foreach ([[105 => 1], [105 => 2], []] as $selected) {
+            $data['CartConfig']['config_options'] = $selected;
+            $data['getUrlConfig']['config_options'] = [105 => 2];
+            $html = $this->compareTemplate('configureproduct', $data, ['autoinclude' => false]);
+            $this->assertStringContainsString('/upload/common/system/1.svg', $html);
+            $this->assertStringContainsString('/upload/common/system/3.svg', $html);
+            $this->assertStringContainsString('name="configoption[105]"', $html);
+        }
+    }
+
     public function test_v10_configurators_load_the_local_language_before_the_page_script(): void
     {
         $this->selectTheme('qrccart');
@@ -164,7 +187,7 @@ final class QrccartBladeParityTest extends TestCase
         $data = $this->cartData();
         $views = $this->workspace.'/views';
         File::ensureDirectoryExists($views.'/clientarea');
-        File::put($views.'/clientarea/header.blade.php', '<!doctype html><html><head><title>{{ $Title }}</title></head><body>');
+        File::put($views.'/clientarea/header.blade.php', '<!doctype html><html><head>@include(\'clientarea.includes.csrf\')<title>{{ $Title }}</title></head><body>');
         File::put($views.'/clientarea/footer.blade.php', '<footer>{{ $Title }}</footer></body></html>');
         $this->app['view']->getFinder()->prependLocation($views);
         $data['CustomDepot'] = ['OpenNight' => '1', 'QJNight' => '1'];
@@ -196,7 +219,7 @@ final class QrccartBladeParityTest extends TestCase
         $config = ['autoinclude' => false];
 
         $this->assertNull($renderer->tryRenderCart('product', [], $config));
-        $this->assertSame('<p>Default cart catalog</p>', $renderer->renderLegacy('product', [], $config));
+        $this->assertSame('<p>Default cart catalog</p>', \Tests\Support\LegacyTheme::render('product', [], $config));
     }
 
     public function test_custom_view_paths_and_unconverted_cart_partials_can_use_the_legacy_engine(): void
@@ -216,9 +239,9 @@ final class QrccartBladeParityTest extends TestCase
         $customView = $partial + ['view_path' => $custom];
 
         $this->assertNull($renderer->tryRenderCart('product', [], $customView));
-        $this->assertSame('<p>Custom catalog</p>', $renderer->renderLegacy('product', [], $customView));
+        $this->assertSame('<p>Custom catalog</p>', \Tests\Support\LegacyTheme::render('product', [], $customView));
         $this->assertNull($renderer->tryRenderCart('external', [], $partial));
-        $this->assertSame('<aside>Unconverted partial</aside>', $renderer->renderLegacy('external', [], $partial));
+        $this->assertSame('<aside>Unconverted partial</aside>', \Tests\Support\LegacyTheme::render('external', [], $partial));
     }
 
     private function selectTheme(string $theme): void
@@ -240,7 +263,7 @@ final class QrccartBladeParityTest extends TestCase
     private function compareTemplate(string $page, array $data, array $config): string
     {
         $renderer = $this->app->make(BladeRenderer::class);
-        $legacy = $renderer->renderLegacy($page, $data, $config);
+        $legacy = \Tests\Support\LegacyTheme::render($page, $data, $config);
         $blade = $renderer->tryRenderCart($page, $data, $config);
 
         $this->assertNotNull($blade, $page.' must use the Blade bridge');

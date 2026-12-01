@@ -1,3 +1,5 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @include('clientarea.includes.tablestyle')
 
 @include('clientarea.includes.deleteConfirm')
@@ -115,65 +117,65 @@ padding-right: 60px;
 @if(!empty($product_divert))
 @foreach(($product_divert ?? []) as $pro)
 <tr>
-<td>{{ (($pro['product_name'] ?? null) ?? null) }} {{ (($pro['product_domain'] ?? null) ?? null) }} {{ (($pro['product_ip'] ?? null) ?? null) }}</td>
+<td>{{ $pro['product_name'] ?? '' }} {{ $pro['product_domain'] ?? '' }} {{ $pro['product_ip'] ?? '' }}</td>
 <td>@if(($pro['push_userid'] ?? null) == $user_now)
-{{ (($pro['pull_username'] ?? null) ?? null) }}@else()
-{{ (($pro['push_username'] ?? null) ?? null) }}@endif()
+{{ $pro['pull_username'] ?? '' }}@else
+{{ $pro['push_username'] ?? '' }}@endif
 </td>
 <td>@if(($pro['push_userid'] ?? null) == $user_now)
-￥{{ (($pro['push_cost'] ?? null) ?? null) }}元
-@else()
-￥{{ (($pro['pull_cost'] ?? null) ?? null) }}元
-@endif()
+￥{{ $pro['push_cost'] ?? '' }}元
+@else
+￥{{ $pro['pull_cost'] ?? '' }}元
+@endif
 </td>
 <td>@if(($pro['push_userid'] ?? null) == $user_now)
 转出
-@else()
+@else
 转入
-@endif()
+@endif
 </td>
-<td>{{ (($pro['status'] ?? null) ?? null) }}</td>
+<td>{{ $pro['status'] ?? '' }}</td>
 @if(($pro['push_userid'] ?? null) == $user_now)
 <td>
 @if(($pro['push_pay_status'] ?? null) == 'Unpaid')
-<a href="javascript: payamount({{ \App\Services\Theme\ThemeOutput::json((($pro['push_invoice_id'] ?? null) ?? null)) }});" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {{ (($Lang['payment'] ?? null) ?? null) }}</a>
-<a href="/product_divert/pushrefuse?id={{ (($pro['id'] ?? null) ?? null) }}" class="text-primary mr-2"><i class="fas fa-check-circle"></i> 取消</a>
+<a href="javascript: payamount({{ Js::encode(($pro['push_invoice_id'] ?? null)) }});" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {{ $Lang['payment'] ?? '' }}</a>
+<a href="/product_divert/pushrefuse?id={{ $pro['id'] ?? '' }}" class="text-primary mr-2"><i class="fas fa-check-circle"></i> 取消</a>
 @elseif(($pro['push_invoice_id'] ?? null) > 0)
-<a href="/viewbilling?id={{ (($pro['push_invoice_id'] ?? null) ?? null) }}" class="text-success mr-2"><i class="fas fa-eye"></i> {{ (($Lang['see'] ?? null) ?? null) }}</a>
-@endif()
+<a href="/viewbilling?id={{ $pro['push_invoice_id'] ?? '' }}" class="text-success mr-2"><i class="fas fa-eye"></i> {{ $Lang['see'] ?? '' }}</a>
+@endif
 </td>
-@else()
+@else
 <td>
 @if(empty($pro['pull_invoice_id']) && ($pro['push_pay_status'] ?? null) == 'Paid' && ($pro['status'] ?? null) == '待接收')
-<a href="/product_divert/pullserver?id={{ (($pro['id'] ?? null) ?? null) }}" class="text-success mr-2"><i class="fas fa-eye"></i> 操作</a>
+<a href="/product_divert/pullserver?id={{ $pro['id'] ?? '' }}" class="text-success mr-2"><i class="fas fa-eye"></i> 操作</a>
 @elseif(($pro['pull_pay_status'] ?? null) == 'Unpaid')
-<a href="javascript: payamount({{ \App\Services\Theme\ThemeOutput::json((($pro['pull_invoice_id'] ?? null) ?? null)) }});" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {{ (($Lang['payment'] ?? null) ?? null) }}</a>
-<a href="/product_divert/pullrefuse?id={{ (($pro['id'] ?? null) ?? null) }}" class="text-primary mr-2"><i class="fas fa-check-circle"></i> 拒绝</a>
+<a href="javascript: payamount({{ Js::encode(($pro['pull_invoice_id'] ?? null)) }});" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {{ $Lang['payment'] ?? '' }}</a>
+<a href="/product_divert/pullrefuse?id={{ $pro['id'] ?? '' }}" class="text-primary mr-2"><i class="fas fa-check-circle"></i> 拒绝</a>
 @elseif(($pro['pull_invoice_id'] ?? null) > 0)
-<a href="/viewbilling?id={{ (($pro['pull_invoice_id'] ?? null) ?? null) }}" class="text-success mr-2"><i class="fas fa-eye"></i> {{ (($Lang['see'] ?? null) ?? null) }}</a>
+<a href="/viewbilling?id={{ $pro['pull_invoice_id'] ?? '' }}" class="text-success mr-2"><i class="fas fa-eye"></i> {{ $Lang['see'] ?? '' }}</a>
 @if(($pro['pull_pay_status'] ?? null) == 'Paid' && ($pro['status'] ?? null) == '待接收')
-<a href="/product_divert/verificationResult?id={{ (($pro['id'] ?? null) ?? null) }}" class="text-success mr-2"><i class="fas fa-eye"></i> 手动验证</a>
-@endif()
-@endif()
+<a href="/product_divert/verificationResult?id={{ $pro['id'] ?? '' }}" class="text-success mr-2"><i class="fas fa-eye"></i> 手动验证</a>
+@endif
+@endif
 </td>
-@endif()
+@endif
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
 <td colspan="8">
 <div class="no-data">没有任何内容</div>
 </td>
 </tr>
-@endif()
+@endif
 </tbody>
 </table>
 </div>
 <!-- 表单底部调用开始 -->
 <div class="table-footer">
 <div class="table-tools ">
-<!-- <button class="btn btn-primary mr-1 " id="readBtn" type="submit">{{ (($Lang['consolidated_payment'] ?? null) ?? null) }}</button>
-<span id="pay-combine">{{ (($Lang['you_have'] ?? null) ?? null) }}{{ ($Count ?? null) }}{{ (($Lang['paid_total'] ?? null) ?? null) }}{{ ($Total_money ?? null) }}{{ (($Lang['element'] ?? null) ?? null) }}<span> -->
+<!-- <button class="btn btn-primary mr-1 " id="readBtn" type="submit">{{ $Lang['consolidated_payment'] ?? '' }}</button>
+<span id="pay-combine">{{ $Lang['you_have'] ?? '' }}{{ $Count ?? '' }}{{ $Lang['paid_total'] ?? '' }}{{ $Total_money ?? '' }}{{ $Lang['element'] ?? '' }}<span> -->
 </div>
 <div class="table-pagination">
 <div class="table-pageinfo mr-2">
@@ -181,17 +183,17 @@ padding-right: 60px;
 <span class="mx-2">
 每页
 <select name="" id="limitSel">
-  <option value="10" @if($Limit==10)selected{{ '' }}@endif()>10</option>
-  <option value="15" @if($Limit==15)selected{{ '' }}@endif()>15</option>
-  <option value="20" @if($Limit==20)selected{{ '' }}@endif()>20</option>
-  <option value="50" @if($Limit==50)selected{{ '' }}@endif()>50</option>
-  <option value="100" @if($Limit==100)selected{{ '' }}@endif()>100</option>
+  <option value="10" @selected($Limit==10)>10</option>
+  <option value="15" @selected($Limit==15)>15</option>
+  <option value="20" @selected($Limit==20)>20</option>
+  <option value="50" @selected($Limit==50)>50</option>
+  <option value="100" @selected($Limit==100)>100</option>
 </select>
 条
   </span>
 </div>
 <ul class="pagination pagination-sm">
-{{ ($Pages ?? null) }}</ul>
+{{ $Pages ?? '' }}</ul>
 </div>
 </div>
 </div>
@@ -201,19 +203,19 @@ padding-right: 60px;
 
 <script>
 var _url = '';
-var status = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['status'] ?? null) ?? null)) !!}'
+var status = '{!! Theme::jsFragment(($themeQuery['status'] ?? null)) !!}'
 // 排序
 $('.bg-light .pointer').on('click', function () {
-var sort = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}'
-location.href = '/billing?status={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['status'] ?? null) ?? null)) !!}&sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') + '&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}'
+var sort = '{!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}'
+location.href = '/billing?status={!! Theme::jsFragment(($themeQuery['status'] ?? null)) !!}&sort=' + (sort == 'desc' ? 'asc' : 'desc') + '&orderby=' + $(this).attr('prop') + '&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}'
 })
 // 状态筛选
 $('#statusSel').on('change', function () {
-location.href = "/billing?status=" + $('#statusSel').val() + "&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}&limit={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['limit'] ?? null) ?? null)) !!}"
+location.href = "/billing?status=" + $('#statusSel').val() + "&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page={!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}&limit={!! Theme::jsFragment(($themeQuery['limit'] ?? null)) !!}"
 });
 // 每页数量选择改变
 $('#limitSel').on('change', function () {
-location.href = '/billing?keywords={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['keywords'] ?? null) ?? null)) !!}&sort={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['sort'] ?? null) ?? null)) !!}&orderby={!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['orderby'] ?? null) ?? null)) !!}&page=1&limit=' + $('#limitSel').val()
+location.href = '/billing?keywords={!! Theme::jsFragment(($themeQuery['keywords'] ?? null)) !!}&sort={!! Theme::jsFragment(($themeQuery['sort'] ?? null)) !!}&orderby={!! Theme::jsFragment(($themeQuery['orderby'] ?? null)) !!}&page=1&limit=' + $('#limitSel').val()
 
 })
 </script>

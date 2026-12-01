@@ -10,16 +10,16 @@
 </div>
 <div class="modal-body">
 <form>
-  <input type="hidden" value="{{ ($Token ?? null) }}" />
-  <input type="hidden" name="action" value="{{ ($Token ?? null) }}" />
+  <input type="hidden" value="{{ $Token ?? '' }}" />
+  <input type="hidden" name="action" value="{{ $Token ?? '' }}" />
 
   <div class="form-group row mb-4">
 <label class="col-sm-3 col-form-label text-right">验证方式</label>
 <div class="col-sm-8">
   <select class="form-control" class="second_type" name="type">
 @foreach(($AllowType ?? []) as $type)
-<option value="{{ (($type['name'] ?? null) ?? null) }}">{{ (($type['name_zh'] ?? null) ?? null) }}：{{ (($type['account'] ?? null) ?? null) }}</option>
-@endforeach()
+<option value="{{ $type['name'] ?? '' }}">{{ $type['name_zh'] ?? '' }}：{{ $type['account'] ?? '' }}</option>
+@endforeach
   </select>
 </div>
   </div>

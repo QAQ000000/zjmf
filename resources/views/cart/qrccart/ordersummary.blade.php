@@ -1,5 +1,7 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
-@section('content')
+@push('styles')
 <style>
 .ordersummary td {
 border:none!important;
@@ -30,35 +32,37 @@ margin-right: 0.5rem;
 z-index: 0 !important; 
 }
 </style>
+@endpush
+@section('content')
+
 
 <table class="table mb-5 mt-2 ordersummary">
 <tbody>
 <tr>
-<td class="color-999 mw-250">{{ (($ConfigureTotal['product_name'] ?? null) ?? null) }}:</td>
-<td class="text-right">{{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (($ConfigureTotal['product_price'] ?? null) ?? null) }}@if(($ConfigureTotal['product_setup_fee'] ?? null)>0)
-+{{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (($ConfigureTotal['product_setup_fee'] ?? null) ?? null) }}{{ (($Lang['initial_installation_fee'] ?? null) ?? null) }}@endif()
+<td class="color-999 mw-250">{{ $ConfigureTotal['product_name'] ?? '' }}:</td>
+<td class="text-right">{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ $ConfigureTotal['product_price'] ?? '' }}@if(($ConfigureTotal['product_setup_fee'] ?? null)>0)
++{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ $ConfigureTotal['product_setup_fee'] ?? '' }}{{ $Lang['initial_installation_fee'] ?? '' }}@endif
 </td>
 </tr>
-@foreach((($ConfigureTotal['child'] ?? null) ?? []) as $configure)
+@foreach(($ConfigureTotal['child'] ?? []) as $configure)
 <tr>
 <td class="mw-250">
-<span class="color-999">{{ (($configure['option_name'] ?? null) ?? null) }}:</span>
+<span class="color-999">{{ $configure['option_name'] ?? '' }}:</span>
 @if(($configure['option_type'] ?? null) == '12')
 @if(($configure['icon_flag'] ?? null))
-<img class='mr-1' src='/upload/common/country/{{ (($configure['icon_flag'] ?? null) ?? null) }}.png' height='15'/>
-@endif()
+<img class='mr-1' src='/upload/common/country/{{ $configure['icon_flag'] ?? '' }}.png' height='15'/>
+@endif
 @elseif(($configure['option_type'] ?? null) == '5')
 @if(($configure['icon_os'] ?? null))
-<img class='mr-1' src='/upload/common/system/{{ (($configure['icon_os'] ?? null) ?? null) }}.svg' height='20'/>
-@endif()
-@endif()
+<img class='mr-1' src='/upload/common/system/{{ $configure['icon_os'] ?? '' }}.svg' height='20'/>
+@endif
+@endif
 <span style="word-break: break-all;white-space: normal;">
-@if(($configure['qty'] ?? null)){{ (($configure['qty'] ?? null) ?? null) }}@else(){{ (($configure['sub_name'] ?? null) ?? null) }}@endif()
-</span>
+{{ (($configure['qty'] ?? null)) ? (($configure['qty'] ?? null)) : (($configure['sub_name'] ?? null)) }}</span>
 </td>
-<td class="text-right">{{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (($configure['suboption_price'] ?? null) ?? null) }}@if(($configure['suboption_setup_fee'] ?? null) > 0) + {{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (($configure['suboption_setup_fee'] ?? null) ?? null) }}{{ (($Lang['initial_installation_fee'] ?? null) ?? null) }}@endif()</td>
+<td class="text-right">{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ $configure['suboption_price'] ?? '' }}{{ (($configure['suboption_setup_fee'] ?? null) > 0) ? (' + ') . (($ConfigureTotal['currency']['prefix'] ?? null)) . (($configure['suboption_setup_fee'] ?? null)) . (($Lang['initial_installation_fee'] ?? null)) : '' }}</td>
 </tr>
-@endforeach()
+@endforeach
 
 <tr>
 <td class="pr-0">
@@ -71,51 +75,54 @@ z-index: 0 !important;
 <!-- 有折扣时， 才显示总价 -->
 @if(($ConfigureTotal['type'] ?? null))
 <tr>
-<td class="color-999">{{ (($Lang['price'] ?? null) ?? null) }}:</td>
+<td class="color-999">{{ $Lang['price'] ?? '' }}:</td>
 <td class="text-dark text-right">
-{{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (($ConfigureTotal['total'] ?? null) ?? null) }}</td>
+{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ $ConfigureTotal['total'] ?? '' }}</td>
 </tr>
-@endif()
+@endif
 
 @if(($ConfigureTotal['type'] ?? null))
 <tr>
 <td class="color-999">
 @if(($ConfigureTotal['type']['type'] ?? null) == '1')
-<span class="">{{ (($Lang['customer_discount_price'] ?? null) ?? null) }}(<span class="discount-num"></span>{{ (($Lang['fracture'] ?? null) ?? null) }}):
+<span class="">{{ $Lang['customer_discount_price'] ?? '' }}(<span class="discount-num"></span>{{ $Lang['fracture'] ?? '' }}):
 </span>
 @elseif(($ConfigureTotal['type']['type'] ?? null) == '2')
-<span class="">{{ (($Lang['customer_discount_province'] ?? null) ?? null) }}<span class="discount-num">{{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (($ConfigureTotal['type']['bates'] ?? null) ?? null) }}):</span>
+<span class="">{{ $Lang['customer_discount_province'] ?? '' }}<span class="discount-num">{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ $ConfigureTotal['type']['bates'] ?? '' }}):</span>
 </span>
-@endif()
+@endif
 </td>
 <td class="text-dark text-right">-
-{{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (bcsub(bcsub(($ConfigureTotal['total'] ?? null),($ConfigureTotal['sale_setupfee_total'] ?? null)),($ConfigureTotal['sale_signal_price'] ?? null)) ?? null) }}</td>
+{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ (bcsub(bcsub(($ConfigureTotal['total'] ?? null),($ConfigureTotal['sale_setupfee_total'] ?? null)),($ConfigureTotal['sale_signal_price'] ?? null)) ?? null) }}</td>
 </tr>
 
-@endif()
+@endif
 
 <tr class="mobile-hide">
-<td class="color-999">{{ (($Lang['total_price'] ?? null) ?? null) }}:</td>
+<td class="color-999">{{ $Lang['total_price'] ?? '' }}:</td>
 <td class="font-weight-bold text-dark text-right">
 @if(!($ConfigureTotal['type'] ?? null))
-{{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (bcadd(($ConfigureTotal['signal_price'] ?? null),($ConfigureTotal['signal_setupfee'] ?? null)) ?? null) }}@else()
-{{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (bcadd(($ConfigureTotal['sale_signal_price'] ?? null),($ConfigureTotal['sale_setupfee_total'] ?? null)) ?? null) }}@endif()
+{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ (bcadd(($ConfigureTotal['signal_price'] ?? null),($ConfigureTotal['signal_setupfee'] ?? null)) ?? null) }}@else
+{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ (bcadd(($ConfigureTotal['sale_signal_price'] ?? null),($ConfigureTotal['sale_setupfee_total'] ?? null)) ?? null) }}@endif
 </td>
 </tr>
 </tbody>
 </table>
 
 <div class="text-sm-right mt-4 mt-sm-0 mobile-hide" style="position: absolute;bottom: 20px;right: 20px;">
-<button type="button" style="cursor: pointer;" class="btn btn-primary" id="addToCartBtn"><i class="mdi mdi-cart-arrow-right mr-1"></i>{{ (($Lang['add_cart'] ?? null) ?? null) }}</button>
+<button type="button" style="cursor: pointer;" class="btn btn-primary" id="addToCartBtn"><i class="mdi mdi-cart-arrow-right mr-1"></i>{{ $Lang['add_cart'] ?? '' }}</button>
 </div>
 
 <!-- 移动端底部价格展示 -->
 <div class="mobile-bottom-total">
- <span class="total" style="position: fixed;left: 25px;color: #0064ff">{{ (($Lang['total_price'] ?? null) ?? null) }}：@if(!($ConfigureTotal['type'] ?? null))
-{{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (bcadd(($ConfigureTotal['signal_price'] ?? null),($ConfigureTotal['signal_setupfee'] ?? null)) ?? null) }}@else()
-{{ (($ConfigureTotal['currency']['prefix'] ?? null) ?? null) }}{{ (bcadd(($ConfigureTotal['sale_signal_price'] ?? null),($ConfigureTotal['sale_setupfee_total'] ?? null)) ?? null) }}@endif()</span>
- <button type="button" style="cursor: pointer;border-radius: 0px;" class="btn btn-primary" id="addToCartBtnTwo"><i class="mdi mdi-cart-arrow-right mr-1"></i>{{ (($Lang['add_cart'] ?? null) ?? null) }}</button>
+ <span class="total" style="position: fixed;left: 25px;color: #0064ff">{{ $Lang['total_price'] ?? '' }}：@if(!($ConfigureTotal['type'] ?? null))
+{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ (bcadd(($ConfigureTotal['signal_price'] ?? null),($ConfigureTotal['signal_setupfee'] ?? null)) ?? null) }}@else
+{{ $ConfigureTotal['currency']['prefix'] ?? '' }}{{ (bcadd(($ConfigureTotal['sale_signal_price'] ?? null),($ConfigureTotal['sale_setupfee_total'] ?? null)) ?? null) }}@endif</span>
+ <button type="button" style="cursor: pointer;border-radius: 0px;" class="btn btn-primary" id="addToCartBtnTwo"><i class="mdi mdi-cart-arrow-right mr-1"></i>{{ $Lang['add_cart'] ?? '' }}</button>
 </div>
+
+@endsection
+@push('scripts')
 <script>
 $(function() {
 if(navigator.userAgent.match(/mobile/i)) {
@@ -128,9 +135,9 @@ console.log('2',$(".getPassword"))
 console.log('val', $(".getPassword").val())
 console.log('showPassword2',showPassword)
 // 产品信息
-var products = {!! (\App\Services\Theme\ThemeOutput::json($ConfigureTotal) ?? null) !!};
+var products = {!! (Js::encode($ConfigureTotal) ?? null) !!};
 // 订单折扣量
-if ('{!! \App\Services\Theme\ThemeOutput::jsFragment((($ConfigureTotal['type']['type'] ?? null) ?? null)) !!}' == '1') {
+if ('{!! Theme::jsFragment(($ConfigureTotal['type']['type'] ?? null)) !!}' == '1') {
 if (parseFloat(products.type.bates) % 10 == 0) {
 $('.discount-num').text(parseFloat(parseFloat(products.type.bates) / 10))
 } else {
@@ -186,4 +193,4 @@ toastr.error($('.is-invalid').parents('.form-group').find('.error-tip').html())
 }
 })
 </script>
-@endsection
+@endpush

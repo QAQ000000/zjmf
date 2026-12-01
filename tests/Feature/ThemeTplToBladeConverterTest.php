@@ -68,8 +68,8 @@ class ThemeTplToBladeConverterTest extends TestCase
         $this->assertMatchesRegularExpression('/@themeAsset\([^\n]*assets\/js\/public\.js/', $source);
         $this->assertStringContainsString("@themeAsset('assets_custom/css/global.css')", $source);
         $this->assertStringNotContainsString('/themes/clientarea/QRuser/', $source);
-        $this->assertStringContainsString('scriptString(', $source);
-        $this->assertStringContainsString('safeUrl(', $source);
+        $this->assertStringContainsString('jsFragment(', $source);
+        $this->assertStringContainsString('::url(', $source);
         $this->assertStringContainsString('<a href="/clientarea">Account</a>', $source);
         $this->assertStringContainsString('@media (max-width: 900px) { .panel { display: none; } }', $source);
         $this->assertBladeCompiles('index.blade.php');

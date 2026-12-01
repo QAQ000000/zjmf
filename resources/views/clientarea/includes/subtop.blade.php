@@ -1,3 +1,3 @@
 @if($TplName != 'clientarea')
-<div class="subtop-menu-breadcrumb">{{ ($Title ?? null) }}</div>
-@endif()
+<div class="subtop-menu-breadcrumb">{{ $Title ?? '' }}</div>
+@endif

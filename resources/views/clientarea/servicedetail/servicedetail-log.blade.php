@@ -1,23 +1,24 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 
 <div class="table-responsive">
   <table class="table mb-0 mt-3">
 <thead class="thead-light">
   <tr>
-<th>{{ (($Lang['operation_time'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['operation_details'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['operator'] ?? null) ?? null) }}</th>
-<th>{{ (($Lang['ip_address'] ?? null) ?? null) }}</th>
+<th>{{ $Lang['operation_time'] ?? '' }}</th>
+<th>{{ $Lang['operation_details'] ?? '' }}</th>
+<th>{{ $Lang['operator'] ?? '' }}</th>
+<th>{{ $Lang['ip_address'] ?? '' }}</th>
   </tr>
 </thead>
 <tbody>
   @foreach(($RecordLog ?? []) as $item)
   <tr>
-<td>{{ date("Y-m-d H:i:s", is_numeric((($item['create_time'] ?? null) ?? null)) ? (int)(($item['create_time'] ?? null) ?? null) : (int)strtotime((string)(($item['create_time'] ?? null) ?? null))) }}</td>
-<td>{{ (($item['description'] ?? null) ?? null) }}</td>
-<td>{{ (($item['user'] ?? null) ?? null) }}</td>
-<td>{{ (($item['ipaddr'] ?? null) ?? null) }}</td>
+<td>{{ date("Y-m-d H:i:s", is_numeric(($item['create_time'] ?? null)) ? (int)($item['create_time'] ?? null) : (int)strtotime((string)($item['create_time'] ?? null))) }}</td>
+<td>{{ $item['description'] ?? '' }}</td>
+<td>{{ $item['user'] ?? '' }}</td>
+<td>{{ $item['ipaddr'] ?? '' }}</td>
   </tr>
-  @endforeach()
+  @endforeach
 </tbody>
   </table>
 </div>
@@ -27,19 +28,19 @@
   </div>
   <div class="table-pagination">
 <div class="table-pageinfo mr-2">
-  <span>{{ (($Lang['common'] ?? null) ?? null) }} {{ ($Total ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
+  <span>{{ $Lang['common'] ?? '' }} {{ $Total ?? '' }} {{ $Lang['strips'] ?? '' }}</span>
   <span class="mx-2">
-{{ (($Lang['each_page'] ?? null) ?? null) }}<select name="" id="limitSel" class="log-limit" onchange="getGeneralLog('{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['id'] ?? null) ?? null)) !!}', '{!! \App\Services\Theme\ThemeOutput::jsFragment((($themeQuery['page'] ?? null) ?? null)) !!}')">
-  <option value="10" @if($Limit==10)selected{{ '' }}@endif()>10 </option>
-  <option value="15" @if($Limit==15)selected{{ '' }}@endif()>15 </option>
-  <option value="20" @if($Limit==20)selected{{ '' }}@endif()>20 </option>
-  <option value="50" @if($Limit==50)selected{{ '' }}@endif()>50 </option>
-  <option value="100" @if($Limit==100)selected{{ '' }}@endif()>100
+{{ $Lang['each_page'] ?? '' }}<select name="" id="limitSel" class="log-limit" onchange="getGeneralLog('{!! Theme::jsFragment(($themeQuery['id'] ?? null)) !!}', '{!! Theme::jsFragment(($themeQuery['page'] ?? null)) !!}')">
+  <option value="10" @selected($Limit==10)>10 </option>
+  <option value="15" @selected($Limit==15)>15 </option>
+  <option value="20" @selected($Limit==20)>20 </option>
+  <option value="50" @selected($Limit==50)>50 </option>
+  <option value="100" @selected($Limit==100)>100
   </option>
-</select> {{ (($Lang['strips'] ?? null) ?? null) }} </span>
+</select> {{ $Lang['strips'] ?? '' }} </span>
 </div>
 <ul class="pagination pagination-sm">
-  {{ ($Pages ?? null) }}</ul>
+  {{ $Pages ?? '' }}</ul>
   </div>
 </div>
 

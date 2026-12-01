@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 <header id="page-topbar">
 <div class="navbar-header">
 <div class="navbar-left">
@@ -13,40 +14,40 @@
   <main class="pls-nav-dropdown-main">
 <div class="pls-nav-p-bar">
   <div class="pls-nav-p-search">
-<input tabindex="-1" class="pls-nav-p-search-input" id="searchInp2"  placeholder="{{ (($Lang['nothing_keyword'] ?? null) ?? null) }}" value="">
-<button class="pls-nav-p-search-btn" id="searchIcon2">{{ (($Lang['search'] ?? null) ?? null) }}</button></div>
+<input tabindex="-1" class="pls-nav-p-search-input" id="searchInp2"  placeholder="{{ $Lang['nothing_keyword'] ?? '' }}" value="">
+<button class="pls-nav-p-search-btn" id="searchIcon2">{{ $Lang['search'] ?? '' }}</button></div>
   <div class="pls-nav-p-tags">
-<a href="cart">{{ (($Lang['product_yfwq'] ?? null) ?? null) }}</a>
-<a id="development-a">{{ (($Lang['product_ysql'] ?? null) ?? null) }} MySQL</a>
-<a id="development-b">{{ (($Lang['product_com'] ?? null) ?? null) }}</a>
-<a id="development-c">{{ (($Lang['product_oss'] ?? null) ?? null) }} oss</a></div>
+<a href="cart">{{ $Lang['product_yfwq'] ?? '' }}</a>
+<a id="development-a">{{ $Lang['product_ysql'] ?? '' }} MySQL</a>
+<a id="development-b">{{ $Lang['product_com'] ?? '' }}</a>
+<a id="development-c">{{ $Lang['product_oss'] ?? '' }} oss</a></div>
 </div>
 <div class="pls-nav-p-menu-grid type-recommend">
   <div class="pls-nav-p-menu-col">
 <div class="pls-nav-p-menu-box type-recommend">
   <div class="pls-nav-p-menu-box-hd">
-<span href="">{{ (($Lang['product_remen'] ?? null) ?? null) }}</span></div>
+<span href="">{{ $Lang['product_remen'] ?? '' }}</span></div>
   <div class="pls-nav-p-menu-box-bd">
 <div class="pls-nav-p-rank-wrap">
   <nav class="pls-nav-p-rank-panels">
   @foreach($popularGroups as $t)   
-<a href="/cart?fid={{ (($t['gid'] ?? null) ?? null) }}&gid={{ (($t['id'] ?? null) ?? null) }}" class="pls-nav-p-rank-panel">
+<a href="/cart?fid={{ $t['gid'] ?? '' }}&gid={{ $t['id'] ?? '' }}" class="pls-nav-p-rank-panel">
   <i class="pls-nav-p-rank-panel-order"></i>
-  <h3 class="pls-nav-p-rank-panel-title">{{ (($t['name'] ?? null) ?? null) }}</h3>
-  <div class="pls-nav-p-rank-panel-desc">{{ (($t['tagline'] ?? null) ?? null) }}</div></a>
+  <h3 class="pls-nav-p-rank-panel-title">{{ $t['name'] ?? '' }}</h3>
+  <div class="pls-nav-p-rank-panel-desc">{{ $t['tagline'] ?? '' }}</div></a>
  @endforeach()   
   </nav>
   <nav class="pls-nav-p-rank-links">
   @foreach($firstGroups as $v) 
-   <a href="cart?fid={{ (($v['id'] ?? null) ?? null) }}" class="pls-nav-p-rank-link">
-  <span class="pls-nav-p-rank-link-order"></span>{{ (($v['name'] ?? null) ?? null) }}</a>
+   <a href="cart?fid={{ $v['id'] ?? '' }}" class="pls-nav-p-rank-link">
+  <span class="pls-nav-p-rank-link-order"></span>{{ $v['name'] ?? '' }}</a>
    @endforeach()  
 </nav>
 </div>
 <a  class="pls-nav-p-event">
   <div class="pls-nav-p-event-inner" style="background-image: url(&quot;@themeAsset('assets/static/images/p-bg.dfd9328c.png')&quot;);">
-<h3 class="pls-nav-p-event-title">{{ (($Lang['product_php'] ?? null) ?? null) }}</h3>
-<div class="pls-nav-p-event-desc">{{ (($Setting['company_name'] ?? null) ?? null) }}{{ (($Lang['product_phptxt'] ?? null) ?? null) }}。</div></div>
+<h3 class="pls-nav-p-event-title">{{ $Lang['product_php'] ?? '' }}</h3>
+<div class="pls-nav-p-event-desc">{{ $Setting['company_name'] ?? '' }}{{ $Lang['product_phptxt'] ?? '' }}。</div></div>
 </a>
   </div>
 </div>
@@ -54,37 +55,37 @@
   <div class="pls-nav-p-menu-col">
 <div class="pls-nav-p-menu-box type-cols">
   <div class="pls-nav-p-menu-box-hd">
-<span href="">{{ (($Lang['Quick'] ?? null) ?? null) }}</span></div>
+<span href="">{{ $Lang['Quick'] ?? '' }}</span></div>
   <div class="pls-nav-p-menu-box-bd">
 <div class="pls-nav-p-menu-card">
-  <a href="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_privacy_url'] ?? null) ?? null), false) }}" class="pls-nav-p-menu-card-hd" >{{ (($Lang['privacy_policy'] ?? null) ?? null) }}</a></div>
+  <a href="{{ Theme::url(($Setting['web_privacy_url'] ?? null), false) }}" class="pls-nav-p-menu-card-hd" >{{ $Lang['privacy_policy'] ?? '' }}</a></div>
 <div class="pls-nav-p-menu-card">
-  <a href="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_tos_url'] ?? null) ?? null), false) }}" class="pls-nav-p-menu-card-hd" target="_blank">{{ (($Lang['terms_service'] ?? null) ?? null) }}<span class="pls-nav-tag new">
+  <a href="{{ Theme::url(($Setting['web_tos_url'] ?? null), false) }}" class="pls-nav-p-menu-card-hd" target="_blank">{{ $Lang['terms_service'] ?? '' }}<span class="pls-nav-tag new">
   <span class="pls-nav-tag-text">NEW</span></span>
 <i class="plat-nav-icon-links"></i>
   </a>
 </div>
 <div class="pls-nav-p-menu-card">
-  <a href="affiliates" class="pls-nav-p-menu-card-hd" >{{ (($Lang['apply_promoter'] ?? null) ?? null) }}</a></div>
+  <a href="affiliates" class="pls-nav-p-menu-card-hd" >{{ $Lang['apply_promoter'] ?? '' }}</a></div>
  @foreach($newsTypes as $n) 
 <div class="pls-nav-p-menu-card">
-  <a href="news?cate={{ (($n['id'] ?? null) ?? null) }}" class="pls-nav-p-menu-card-hd" >{{ (($n['title'] ?? null) ?? null) }}</a></div>
+  <a href="news?cate={{ $n['id'] ?? '' }}" class="pls-nav-p-menu-card-hd" >{{ $n['title'] ?? '' }}</a></div>
  @endforeach() 
 <div class="pls-nav-p-menu-card">
-  <a href="submitticket" class="pls-nav-p-menu-card-hd" >{{ (($Lang['ost_invoice'] ?? null) ?? null) }}</a></div>
+  <a href="submitticket" class="pls-nav-p-menu-card-hd" >{{ $Lang['ost_invoice'] ?? '' }}</a></div>
 <div class="pls-nav-p-menu-card">
-  <a href="submitticket" class="pls-nav-p-menu-card-hd" >{{ (($Lang['product_jbzx'] ?? null) ?? null) }}</a></div>
+  <a href="submitticket" class="pls-nav-p-menu-card-hd" >{{ $Lang['product_jbzx'] ?? '' }}</a></div>
 <div class="pls-nav-p-menu-card">
-  <a href="invoicelist" class="pls-nav-p-menu-card-hd" >{{ (($Lang['invoice_application'] ?? null) ?? null) }}</a></div>
+  <a href="invoicelist" class="pls-nav-p-menu-card-hd" >{{ $Lang['invoice_application'] ?? '' }}</a></div>
 <div class="pls-nav-p-menu-card">
-  <a href="security" class="pls-nav-p-menu-card-hd" >{{ (($Lang['security_center'] ?? null) ?? null) }}</a></div>
+  <a href="security" class="pls-nav-p-menu-card-hd" >{{ $Lang['security_center'] ?? '' }}</a></div>
 <div class="pls-nav-p-menu-card">
-  <a href="verified" class="pls-nav-p-menu-card-hd" > {{ (($Lang['title_verified'] ?? null) ?? null) }}   <span class="pls-nav-tag new">
+  <a href="verified" class="pls-nav-p-menu-card-hd" > {{ $Lang['title_verified'] ?? '' }}   <span class="pls-nav-tag new">
   <span class="pls-nav-tag-text">NEW</span></span>
 <i class="plat-nav-icon-links"></i></a>   
 </div>   
 <div class="pls-nav-p-menu-card">
-  <a href="downloads" class="pls-nav-p-menu-card-hd" >{{ (($Lang['title_downloads'] ?? null) ?? null) }}  </a></div>
+  <a href="downloads" class="pls-nav-p-menu-card-hd" >{{ $Lang['title_downloads'] ?? '' }}  </a></div>
   </div>
 </div>
   </div>
@@ -95,61 +96,61 @@
 </div>
   </div>   
 <div class="d-flex-user">
-<div class="dropdown d-inline-block n-right" data-toggle="tooltip" data-original-title="{{ (($Lang['nothing_management'] ?? null) ?? null) }}" >
+<div class="dropdown d-inline-block n-right" data-toggle="tooltip" data-original-title="{{ $Lang['nothing_management'] ?? '' }}" >
 <a href="service">
 <svg width="48" height="48" viewBox="0 0 48 48" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M11 4a2 2 0 00-1.696.94l-5 8A2 2 0 004 14v28a2 2 0 002 2h36a2 2 0 002-2V14a2 2 0 00-.304-1.06l-5-8A2 2 0 0037 4H11zm27.392 8H9.608l2.5-4h23.784l2.5 4zM8 16h32v10H8V16zm0 14v10h32V30H8zm23-11h6v4h-6v-4zm0 14h6v4h-6v-4z" fill="currentColor"></path></svg>
 </a>
 </div>
-<div class="dropdown d-inline-block n-right" data-toggle="tooltip" data-original-title="{{ (($Lang['on_site_news'] ?? null) ?? null) }}({{ (($Setting['unread_num'] ?? null) ?? null) }})">
+<div class="dropdown d-inline-block n-right" data-toggle="tooltip" data-original-title="{{ $Lang['on_site_news'] ?? '' }}({{ $Setting['unread_num'] ?? '' }})">
 <a href="message">
 <svg width="48" height="48" viewBox="0 0 48 48" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M24 3c11.598 0 21 9.402 21 21s-9.402 21-21 21H5.1A2.1 2.1 0 013 42.9V24C3 12.402 12.402 3 24 3zm0 4C14.611 7 7 14.611 7 24v17h17c9.389 0 17-7.611 17-17S33.389 7 24 7zm1 21a1 1 0 011 1v2a1 1 0 01-1 1H15a1 1 0 01-1-1v-2a1 1 0 011-1h10zm8-8a1 1 0 011 1v2a1 1 0 01-1 1H15a1 1 0 01-1-1v-2a1 1 0 011-1h18z" fill="currentColor"/></svg>
-<span class="is-blue-dark">{{ (($Setting['unread_num'] ?? null) ?? null) }}</span>
+<span class="is-blue-dark">{{ $Setting['unread_num'] ?? '' }}</span>
 </a>
 </div>
 @if($Userinfo)
 <div class="dropdown d-inline-block func-info-row-support web_none">
 <a  class="sideafter">
-{{ (($Lang['user_support'] ?? null) ?? null) }}</a>
+{{ $Lang['user_support'] ?? '' }}</a>
  <div class="func-info-support">
  <ul class="menus-lis">
  <span class="fn-sdk-nav-dividing-line"></span>
   <li class="panel__item">
-<a href="#"   onclick="narn('log')" ><i class="fa Example of headphones fa-headphones"></i>{{ (($Lang['user_sqzxr'] ?? null) ?? null) }}</a></li>
+<a href="#"   onclick="narn('log')" ><i class="fa Example of headphones fa-headphones"></i>{{ $Lang['user_sqzxr'] ?? '' }}</a></li>
   <li class="panel__item">
-<a   href="submitticket" ><i class="ky kyedit"></i>{{ (($Lang['user_shzxr'] ?? null) ?? null) }}</a></li>
+<a   href="submitticket" ><i class="ky kyedit"></i>{{ $Lang['user_shzxr'] ?? '' }}</a></li>
   <li class="panel__item">
-<a   href="supporttickets" ><i class="fa fa-history"></i>{{ (($Lang['number_order'] ?? null) ?? null) }}（{{ (($ClientArea['index']['ticket_count'] ?? null) ?? null) }}）</a></li>
+<a   href="supporttickets" ><i class="fa fa-history"></i>{{ $Lang['number_order'] ?? '' }}（{{ $ClientArea['index']['ticket_count'] ?? '' }}）</a></li>
  <span class="fn-sdk-nav-dividing-line"></span>   
   <li class="panel__item">
-<a  href="tel:{{ (($Setting['company_phone'] ?? null) ?? null) }}" ><i class="ky kyCTIAnalogphone"></i>{{ (($Setting['company_phone'] ?? null) ?? null) }}</a></li>
+<a  href="tel:{{ $Setting['company_phone'] ?? '' }}" ><i class="ky kyCTIAnalogphone"></i>{{ $Setting['company_phone'] ?? '' }}</a></li>
 </ul>
  </div>
 </div>
 
 <div class="dropdown d-inline-block func-info-row-cost web_none">
 <a class="sideafter">
-{{ (($Lang['cost'] ?? null) ?? null) }}</a>
+{{ $Lang['cost'] ?? '' }}</a>
  <div class="func-info-cost">
   <div class="justify_left">
-  <span class="fz-reset">{{ (($Lang['current_balance'] ?? null) ?? null) }}</span></div>
+  <span class="fz-reset">{{ $Lang['current_balance'] ?? '' }}</span></div>
 <div class="justify-grid_right">
-  <a class="text-warning" href="addfunds" >{{ (($Lang['immediately'] ?? null) ?? null) }}{{ (($Lang['recharge'] ?? null) ?? null) }}</a></div>
+  <a class="text-warning" href="addfunds" >{{ $Lang['immediately'] ?? '' }}{{ $Lang['recharge'] ?? '' }}</a></div>
   <div class="amount-number">
-<span class="amount-number-main">{{ (($Userinfo['user']['credit'] ?? null) ?? null) }}</span>
-<span >{{ (($Lang['element'] ?? null) ?? null) }}</span></div>
+<span class="amount-number-main">{{ $Userinfo['user']['credit'] ?? '' }}</span>
+<span >{{ $Lang['element'] ?? '' }}</span></div>
    <span class="fn-sdk-nav-dividing-line"></span>
 <ul class="menus-lis">
   <li class="panel__item">
-<a  href="billing" ><i class="ky kyshopCart"></i>{{ (($Lang['ost_order'] ?? null) ?? null) }}</a></li>
+<a  href="billing" ><i class="ky kyshopCart"></i>{{ $Lang['ost_order'] ?? '' }}</a></li>
   <li class="panel__item">
-<a   href="transaction" ><i class="ky kyTransfer"></i>{{ (($Lang['ost_detail'] ?? null) ?? null) }}</a></li>
+<a   href="transaction" ><i class="ky kyTransfer"></i>{{ $Lang['ost_detail'] ?? '' }}</a></li>
   <li class="panel__item">
-<a  href="billing" ><i class="ky kydingdan"></i>{{ (($Lang['ost_bill'] ?? null) ?? null) }}</a></li>
+<a  href="billing" ><i class="ky kydingdan"></i>{{ $Lang['ost_bill'] ?? '' }}</a></li>
   <li class="panel__item">
-<a   href="invoicelist" ><i class="ky kyfapiao"></i>{{ (($Lang['ost_invoice'] ?? null) ?? null) }}</a></li>
+<a   href="invoicelist" ><i class="ky kyfapiao"></i>{{ $Lang['ost_invoice'] ?? '' }}</a></li>
 <span class="fn-sdk-nav-dividing-line"></span>
    <li class="panel__item">
-<a   href="transaction" ><i class="ky kylingshoujia"></i>{{ (($Lang['ost_user'] ?? null) ?? null) }}</a></li>
+<a   href="transaction" ><i class="ky kylingshoujia"></i>{{ $Lang['ost_user'] ?? '' }}</a></li>
 </ul>
 </div>
 </div>
@@ -164,16 +165,16 @@
 
 @if($path=="/addons")
 @foreach(($Language ?? []) as $key=>$list)
-<a href="?{{ ($query ?? null) }}&language={{ ($key ?? null) }}" class="dropdown-item notify-item language" data-lang="zh-cn">
-<img src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_url'] ?? null) ?? null), true) }}/upload/common/country/{{ (($list['display_flag'] ?? null) ?? null) }}.png" alt="user-image"
- class="mr-1" height="12"> <span class="align-middle">{{ (($list['display_name'] ?? null) ?? null) }}</span>
+<a href="?{{ $query ?? '' }}&language={{ $key ?? '' }}" class="dropdown-item notify-item language" data-lang="zh-cn">
+<img src="{{ Theme::url(($Setting['web_url'] ?? null), true) }}/upload/common/country/{{ $list['display_flag'] ?? '' }}.png" alt="user-image"
+ class="mr-1" height="12"> <span class="align-middle">{{ $list['display_name'] ?? '' }}</span>
 </a>
 @endforeach()
 @else()
 @foreach(($Language ?? []) as $key=>$list)
-<a href="?language={{ ($key ?? null) }}" class="dropdown-item notify-item language" data-lang="zh-cn">
-<img src="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_url'] ?? null) ?? null), true) }}/upload/common/country/{{ (($list['display_flag'] ?? null) ?? null) }}.png" alt="user-image"
- class="mr-1" height="12"> <span class="align-middle">{{ (($list['display_name'] ?? null) ?? null) }}</span>
+<a href="?language={{ $key ?? '' }}" class="dropdown-item notify-item language" data-lang="zh-cn">
+<img src="{{ Theme::url(($Setting['web_url'] ?? null), true) }}/upload/common/country/{{ $list['display_flag'] ?? '' }}.png" alt="user-image"
+ class="mr-1" height="12"> <span class="align-middle">{{ $list['display_name'] ?? '' }}</span>
 </a>
 @endforeach()
 @endif()
@@ -182,28 +183,28 @@
 
 <div class="dropdown d-inline-block func-info-row">
 <span class="text-dark-50">
-<font class="d-inline-font" style="vertical-align: inherit;">{{ (($Lang['hello'] ?? null) ?? null) }}，</font><span class="waves-span">@if($Userinfo){{ (($Userinfo['user']['username'] ?? null) ?? null) }}@else()<style>.waves-span:after {content: ""!important;font-family: "ky";font-size: 0.6rem;}</style><a href="login">请先登录！</a>@endif()</span><img src="{{ \App\Services\Theme\ThemeOutput::url(($qqimage ?? null), true) }}" width="15px";></span>
+<font class="d-inline-font" style="vertical-align: inherit;">{{ $Lang['hello'] ?? '' }}，</font><span class="waves-span">@if($Userinfo){{ $Userinfo['user']['username'] ?? '' }}@else()<style>.waves-span:after {content: ""!important;font-family: "ky";font-size: 0.6rem;}</style><a href="login">请先登录！</a>@endif()</span><img src="{{ Theme::url(($qqimage ?? null), true) }}" width="15px";></span>
 @if($Userinfo)
  <div class="func-info-box">
 <a class="dropdown-item" href="details">
 <i class="bx bxs-user-detail font-size-16 align-middle mr-1"></i>
-<span key="t-profile">{{ (($Lang['personal_information'] ?? null) ?? null) }}</span>
+<span key="t-profile">{{ $Lang['personal_information'] ?? '' }}</span>
 </a>
 <a class="dropdown-item" href="security">
 <i class="bx bx-cog font-size-16 align-middle mr-1"></i>
-<span key="t-profile">{{ (($Lang['security_center'] ?? null) ?? null) }}</span>
+<span key="t-profile">{{ $Lang['security_center'] ?? '' }}</span>
 </a>
 <a class="dropdown-item" href="message">
 <i class="bx bxl-messenger font-size-16 align-middle mr-1"></i>
-<span key="t-profile">{{ (($Lang['message_center'] ?? null) ?? null) }}</span>
+<span key="t-profile">{{ $Lang['message_center'] ?? '' }}</span>
 </a>
 <a class="dropdown-item" href="verified"> 
 <i class="bx bxs-id-card font-size-16 align-middle mr-1"></i>
-<span key="t-profile">{{ (($Lang['real_name_authentications'] ?? null) ?? null) }}</span>
+<span key="t-profile">{{ $Lang['real_name_authentications'] ?? '' }}</span>
 </a>
 <a class="dropdown-item text-danger" href="logout"><i
 class="bx bx-power-off font-size-16 align-middle mr-1 text-danger"></i> <span
-key="t-logout">{{ (($Lang['log_out'] ?? null) ?? null) }}</span></a>
+key="t-logout">{{ $Lang['log_out'] ?? '' }}</span></a>
    </div> 
    @else()@endif()
 </div>

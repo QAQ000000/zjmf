@@ -22,6 +22,8 @@ class AppServiceProvider extends ServiceProvider
         View::composer(['clientarea.*', 'cart.qrccart.*'], ThemeComposer::class);
         View::composer('clientarea.includes.side', ThemeComposer::class.'@navigation');
         View::composer('clientarea.supporttickets.supporttickets-one', ThemeComposer::class.'@ticketHelp');
+        View::composer('cart.qrccart.topbar-categories', ThemeComposer::class.'@cartNavigation');
+        View::composer('cart.qrccart.configureproduct', ThemeComposer::class.'@cartConfiguration');
         $this->callAfterResolving('blade.compiler', static function (BladeCompiler $compiler): void {
             $compiler->directive('themeAsset', BladeRenderer::compileAsset(...));
         });

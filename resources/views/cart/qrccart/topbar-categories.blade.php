@@ -1,3 +1,4 @@
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/topbar.css', '../')" />
 @if(($CustomDepot['cartround'] ?? null) != '1')@else()
 <link rel="stylesheet" type="text/css" href="@themeAsset('assets/css/round.qr.css', '../')" />
@@ -14,10 +15,10 @@
   <span class="app-expense-alert__decoration">
     <i class="app-expense-icon app-expense-icon-infoblue" role="img" aria-label="infoblue"></i>
   </span>
-  <div class="app-expense-alert__info">{{ (($Setting['company_name'] ?? null) ?? null) }}公告
+  <div class="app-expense-alert__info">{{ $Setting['company_name'] ?? '' }}公告
     <br>
     <strong>
-      <b>{{ (($CustomDepot['GG'] ?? null) ?? null) }}</b>
+      <b>{{ $CustomDepot['GG'] ?? '' }}</b>
     </strong>
   </div>
 </div>
@@ -30,20 +31,16 @@
     <div class="firstgroup_box mb-2" style="border: 1px solid #fff;border-radius: 0px;">
       <div class="firstgroup_box_prov mr-2">分类：</div>
       <div class="firstgroup_box_group">
-@foreach((($Cart['product_groups'] ?? null) ?? []) as $index=>$first)
+@foreach(($Cart['product_groups'] ?? []) as $index=>$first)
 @if(($first['id'] ?? null)==($themeQuery['fid'] ?? null) || (!($themeQuery['fid'] ?? null) && $index==0))
         <div class="firstgroup_item pointer active">
-          <a style="color:#fff;" href="/cart?fid={{ (($first['id'] ?? null) ?? null) }}@if(($Get['site'] ?? null))&site={{ (($Get['site'] ?? null) ?? null) }}@endif()">{{ (($first['name'] ?? null) ?? null) }}</a>
+          <a style="color:#fff;" href="/cart?fid={{ $first['id'] ?? '' }}@if(($Get['site'] ?? null))&site={{ $Get['site'] ?? '' }}@endif()">{{ $first['name'] ?? '' }}</a>
         </div>
-@php
-$cart_first_id = ($first['id'] ?? null);
-@endphp
-@php
-$cart_second = ($first['second'] ?? null);
-@endphp
+
+
 @else()
         <div class="firstgroup_item pointer">
-          <a href="/cart?fid={{ (($first['id'] ?? null) ?? null) }}@if(($Get['site'] ?? null))&site={{ (($Get['site'] ?? null) ?? null) }}@endif()">{{ (($first['name'] ?? null) ?? null) }}</a>
+          <a href="/cart?fid={{ $first['id'] ?? '' }}@if(($Get['site'] ?? null))&site={{ $Get['site'] ?? '' }}@endif()">{{ $first['name'] ?? '' }}</a>
         </div>
 @endif()
 @endforeach()
@@ -55,14 +52,12 @@ $cart_second = ($first['second'] ?? null);
 @foreach(($cart_second ?? []) as $index=>$secondItem)
 @if(($secondItem['id'] ?? null) == ($themeQuery['gid'] ?? null) || (!($themeQuery['gid'] ?? null) && $index==0))
         <div class="secondgroup_item pointer active">
-          <a style="color:#fff;" href="/cart?fid={{ ($cart_first_id ?? null) }}&gid={{ (($secondItem['id'] ?? null) ?? null) }}@if(($Get['site'] ?? null))&site={{ (($Get['site'] ?? null) ?? null) }}@endif()">{{ (($secondItem['name'] ?? null) ?? null) }}</a>
+          <a style="color:#fff;" href="/cart?fid={{ $cart_first_id ?? '' }}&gid={{ $secondItem['id'] ?? '' }}@if(($Get['site'] ?? null))&site={{ $Get['site'] ?? '' }}@endif()">{{ $secondItem['name'] ?? '' }}</a>
         </div>
-@php
-$cart_gid = ($secondItem['id'] ?? null);
-@endphp
+
 @else()
         <div class="secondgroup_item pointer">
-          <a href="/cart?fid={{ ($cart_first_id ?? null) }}&gid={{ (($secondItem['id'] ?? null) ?? null) }}@if(($Get['site'] ?? null))&site={{ (($Get['site'] ?? null) ?? null) }}@endif()">{{ (($secondItem['name'] ?? null) ?? null) }}</a>
+          <a href="/cart?fid={{ $cart_first_id ?? '' }}&gid={{ $secondItem['id'] ?? '' }}@if(($Get['site'] ?? null))&site={{ $Get['site'] ?? '' }}@endif()">{{ $secondItem['name'] ?? '' }}</a>
         </div>
 @endif()
 @endforeach()
@@ -73,10 +68,10 @@ $cart_gid = ($secondItem['id'] ?? null);
       <div class="firstgroup_box_prov mr-2">介绍：</div>
       <div class="firstgroup_box_group">
 @if(($Get['keywords'] ?? null))
-        <p class="card-text">{{ (($Lang['product'] ?? null) ?? null) }}：{{ (count(($Cart['products'] ?? null)) ?? null) }}{{ (($Lang['individual'] ?? null) ?? null) }}</p>
+        <p class="card-text">{{ $Lang['product'] ?? '' }}：{{ (count(($Cart['products'] ?? null)) ?? null) }}{{ $Lang['individual'] ?? '' }}</p>
 @else()
-        <p class="card-text">{{ (($Cart['product_groups_checked']['headline'] ?? null) ?? null) }}</p>
-				<p class="card-text">{{ (($Cart['product_groups_checked']['tagline'] ?? null) ?? null) }}</p>
+        <p class="card-text">{{ $Cart['product_groups_checked']['headline'] ?? '' }}</p>
+				<p class="card-text">{{ $Cart['product_groups_checked']['tagline'] ?? '' }}</p>
 @endif()
       </div>
     </div>
@@ -86,13 +81,13 @@ $cart_gid = ($secondItem['id'] ?? null);
 @if(($CustomDepot['ConfirmGG'] ?? null) != '1')@else()
 <script>
 $.confirm({
-title: '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Setting['company_name'] ?? null) ?? null)) !!}{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['gongg'] ?? null) ?? null)) !!}',
-content: '<b>{!! \App\Services\Theme\ThemeOutput::jsFragment(e((($CustomDepot['GG'] ?? null) ?? null))) !!}<b>',
-type: '@if(($CustomDepot['confirmcolor'] ?? null)){!! \App\Services\Theme\ThemeOutput::jsFragment((($CustomDepot['confirmcolor'] ?? null) ?? null)) !!}@else()default{{ '' }}@endif()',
+title: '{!! Theme::jsFragment(($Setting['company_name'] ?? null)) !!}{!! Theme::jsFragment(($Lang['gongg'] ?? null)) !!}',
+content: '<b>{!! Theme::jsFragment(e(($CustomDepot['GG'] ?? null))) !!}<b>',
+type: '{!! Theme::jsFragment(($CustomDepot['confirmcolor'] ?? null) ?: 'default') !!}',
 buttons: {
 omg: {
 text: '确定',
-btnClass: 'btn-@if(($CustomDepot['confirmcolor'] ?? null)){!! \App\Services\Theme\ThemeOutput::jsFragment((($CustomDepot['confirmcolor'] ?? null) ?? null)) !!}@else()default{{ '' }}@endif()',
+btnClass: 'btn-{!! Theme::jsFragment(($CustomDepot['confirmcolor'] ?? null) ?: 'default') !!}',
 },
 }
 });

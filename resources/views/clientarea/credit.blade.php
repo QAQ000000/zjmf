@@ -1,3 +1,5 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 <script src="@themeAsset('assets/libs/echarts/echarts.min.js')"></script>
@@ -62,7 +64,7 @@ margin-right: 15px;
 </style>
 <script>
   $(function () {
-var percentNum = `{!! \App\Services\Theme\ThemeOutput::jsFragment((($Credit['credit_limit_used_percent'] ?? null) ?? null)) !!}`
+var percentNum = `{!! Theme::jsFragment(($Credit['credit_limit_used_percent'] ?? null)) !!}`
 var myChart = echarts.init(document.getElementById("MyCharts"));
 var placeHolderStyle = {
 normal: {
@@ -191,9 +193,9 @@ myChart.setOption(option, true);
   <div style="width: 200px;height: 100px;" id="MyCharts"></div>
 </div>
 <div class="float-left fontws">
-<div class="clearfix mt-2"><i class="float-left bg-light"></i> 剩余可用额度：<span>{{ (($Credit['prefix'] ?? null) ?? null) }}{{ (($Credit['credit_limit_balance'] ?? null) ?? null) }}{{ (($Credit['suffix'] ?? null) ?? null) }}</span></div>
-<div class="clearfix mt-2"><i class="float-left bg-primary"></i>已&nbsp;&nbsp;用&nbsp;&nbsp;额&nbsp;&nbsp;&nbsp;度：<span>{{ (($Credit['prefix'] ?? null) ?? null) }}{{ (($Credit['credit_limit_used'] ?? null) ?? null) }}{{ (($Credit['suffix'] ?? null) ?? null) }}</span></div>
-<div class="clearfix mt-2"><i class="float-left bg-light"></i>总&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;额&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;度：<span>{{ (($Credit['prefix'] ?? null) ?? null) }}{{ (($Credit['credit_limit'] ?? null) ?? null) }}{{ (($Credit['suffix'] ?? null) ?? null) }}</span></div>
+<div class="clearfix mt-2"><i class="float-left bg-light"></i> 剩余可用额度：<span>{{ $Credit['prefix'] ?? '' }}{{ $Credit['credit_limit_balance'] ?? '' }}{{ $Credit['suffix'] ?? '' }}</span></div>
+<div class="clearfix mt-2"><i class="float-left bg-primary"></i>已&nbsp;&nbsp;用&nbsp;&nbsp;额&nbsp;&nbsp;&nbsp;度：<span>{{ $Credit['prefix'] ?? '' }}{{ $Credit['credit_limit_used'] ?? '' }}{{ $Credit['suffix'] ?? '' }}</span></div>
+<div class="clearfix mt-2"><i class="float-left bg-light"></i>总&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;额&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;度：<span>{{ $Credit['prefix'] ?? '' }}{{ $Credit['credit_limit'] ?? '' }}{{ $Credit['suffix'] ?? '' }}</span></div>
 </div>
  </div>
   </div>
@@ -201,17 +203,17 @@ myChart.setOption(option, true);
 <div class="d-flex justify-content-between bg-light height_edu">
   <div class="px-3 py-3" style="width: 100%;">
 <div class="float-left pt-2">
-  <div class="fontws">{{ (($Lang['bill_this_month'] ?? null) ?? null) }}</div>
+  <div class="fontws">{{ $Lang['bill_this_month'] ?? '' }}</div>
   <div class="mt-2">
 @if(($Credit['this_month_bill']['status'] ?? null) == 'Paid')
 -
-@else()
+@else
 <span class="fontws font-size-14">
-{{ (($Credit['prefix'] ?? null) ?? null) }}{{ (isset($Credit['this_month_bill']['subtotal']) ? ($Credit['this_month_bill']['subtotal'] ?? null) : '0.00' ?? null) }}{{ (($Credit['suffix'] ?? null) ?? null) }}</span>
-<span class="badge badge-warning">{{ (($Lang['to_repaid'] ?? null) ?? null) }}</span>
-@endif()
+{{ $Credit['prefix'] ?? '' }}{{ (isset($Credit['this_month_bill']['subtotal']) ? ($Credit['this_month_bill']['subtotal'] ?? null) : '0.00' ?? null) }}{{ $Credit['suffix'] ?? '' }}</span>
+<span class="badge badge-warning">{{ $Lang['to_repaid'] ?? '' }}</span>
+@endif
   </div>
-   <!--   <div class="fontws mt-2 text-primary">{{ (($Credit['username'] ?? null) ?? null) }}</div>-->
+   <!--   <div class="fontws mt-2 text-primary">{{ $Credit['username'] ?? '' }}</div>-->
 </div>
 <div class="float-right pt-3">
 <div class="avatar-sm rounded-circle bg-primary align-self-center befoestl">
@@ -228,12 +230,12 @@ myChart.setOption(option, true);
   <div class="px-3 py-3" style="width: 100%;">
 <div class="float-left pt-2">
   <div class="fontws">
-{{ (($Lang['amount_settled'] ?? null) ?? null) }}<a  href="javascript: prepayment();">
-  <span class="prepayment">{{ (($Lang['prepayment'] ?? null) ?? null) }}</span>
+{{ $Lang['amount_settled'] ?? '' }}<a  href="javascript: prepayment();">
+  <span class="prepayment">{{ $Lang['prepayment'] ?? '' }}</span>
 </a>
   </div>
-  <div class="fontws mt-2 font-size-14">{{ (($Credit['prefix'] ?? null) ?? null) }}{{ (($Credit['amount_to_be_settled'] ?? null) ?? null) }}{{ (($Credit['suffix'] ?? null) ?? null) }}</div>
-  <div class="mt-2">{{ (($Lang['next_month'] ?? null) ?? null) }}：{{ (($Credit['bill_generation_date'] ?? null) ?? null) }}日</div>
+  <div class="fontws mt-2 font-size-14">{{ $Credit['prefix'] ?? '' }}{{ $Credit['amount_to_be_settled'] ?? '' }}{{ $Credit['suffix'] ?? '' }}</div>
+  <div class="mt-2">{{ $Lang['next_month'] ?? '' }}：{{ $Credit['bill_generation_date'] ?? '' }}日</div>
 </div>
 <div class="float-right pt-3">
   <div class="avatar-sm rounded-circle bg-primary align-self-center befoestl">
@@ -247,7 +249,7 @@ myChart.setOption(option, true);
   </div>
 </div>
 
-<h4 class="mt-1">{{ (($Lang['credit_bill'] ?? null) ?? null) }}</h4>
+<h4 class="mt-1">{{ $Lang['credit_bill'] ?? '' }}</h4>
 <div class="table-container">
 <div class="table-header">
 <div class="table-filter">
@@ -272,101 +274,101 @@ myChart.setOption(option, true);
 <tr>
   
 <th class="pointer" prop="id">
-<span>{{ (($Lang['credit_id'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['credit_id'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="type">
-<span>{{ (($Lang['amount_money'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['amount_money'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="subtotal">
-<span>{{ (($Lang['generation_date'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['generation_date'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th class="pointer" prop="paid_time">
-<span>{{ (($Lang['expected_date_bill'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['expected_date_bill'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i>
 </span>
 </th>
 <th>
-<span>{{ (($Lang['payment_method'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['payment_method'] ?? '' }}</span>
 </th>
 <th class="pointer" prop="status">
-<span>{{ (($Lang['state'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['state'] ?? '' }}</span>
 <span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
 <i class="bx bx-caret-up"></i>
 <i class="bx bx-caret-down"></i> 
 </span>
 </th>
-<th width="180px">{{ (($Lang['operating'] ?? null) ?? null) }}</th>
+<th width="180px">{{ $Lang['operating'] ?? '' }}</th>
 </tr>
 </thead>
 <tbody>
 @if($Invoices)
 @foreach(($Invoices ?? []) as $index => $item)
 <tr>
-<td><a href="creditdetail?id={{ (($item['id'] ?? null) ?? null) }}"><span class="badge badge-light">#{{ (($item['id'] ?? null) ?? null) }}</span></a></td>
-<td>{{ (($item['subtotal'] ?? null) ?? null) }}</td>
-<td>{{ date("Y-m-d", is_numeric((($item['create_time'] ?? null) ?? null)) ? (int)(($item['create_time'] ?? null) ?? null) : (int)strtotime((string)(($item['create_time'] ?? null) ?? null))) }}</td>
-<td>{{ date("Y-m-d", is_numeric((($item['due_time'] ?? null) ?? null)) ? (int)(($item['due_time'] ?? null) ?? null) : (int)strtotime((string)(($item['due_time'] ?? null) ?? null))) }}</td>
-<td>{{ (($item['payment'] ?? null) ?? null) }}</td>
-  @if(($item['status'] ?? null) == 'Paid')<td>{{ (($Lang['paid'] ?? null) ?? null) }}</td>@endif()
-  @if(($item['status'] ?? null) == 'Unpaid')<td>{{ (($Lang['unpaid'] ?? null) ?? null) }}</td>@endif()
-  @if(($item['status'] ?? null) == 'Draft')<td>{{ (($Lang['completed'] ?? null) ?? null) }}</td>@endif()
-  @if(($item['status'] ?? null) == 'Overdue')<td>{{ (($Lang['overdue'] ?? null) ?? null) }}</td>@endif()
-  @if(($item['status'] ?? null) == 'Cancelled')<td>{{ (($Lang['paid'] ?? null) ?? null) }}cancelled</td>@endif()
-  @if(($item['status'] ?? null) == 'Refunded')<td>{{ (($Lang['refunded'] ?? null) ?? null) }}</td>@endif()
-  @if(($item['status'] ?? null) == 'Collections')<td>{{ (($Lang['collected'] ?? null) ?? null) }}</td>@endif()
+<td><a href="creditdetail?id={{ $item['id'] ?? '' }}"><span class="badge badge-light">#{{ $item['id'] ?? '' }}</span></a></td>
+<td>{{ $item['subtotal'] ?? '' }}</td>
+<td>{{ date("Y-m-d", is_numeric(($item['create_time'] ?? null)) ? (int)($item['create_time'] ?? null) : (int)strtotime((string)($item['create_time'] ?? null))) }}</td>
+<td>{{ date("Y-m-d", is_numeric(($item['due_time'] ?? null)) ? (int)($item['due_time'] ?? null) : (int)strtotime((string)($item['due_time'] ?? null))) }}</td>
+<td>{{ $item['payment'] ?? '' }}</td>
+  @if(($item['status'] ?? null) == 'Paid')<td>{{ $Lang['paid'] ?? '' }}</td>@endif
+  @if(($item['status'] ?? null) == 'Unpaid')<td>{{ $Lang['unpaid'] ?? '' }}</td>@endif
+  @if(($item['status'] ?? null) == 'Draft')<td>{{ $Lang['completed'] ?? '' }}</td>@endif
+  @if(($item['status'] ?? null) == 'Overdue')<td>{{ $Lang['overdue'] ?? '' }}</td>@endif
+  @if(($item['status'] ?? null) == 'Cancelled')<td>{{ $Lang['paid'] ?? '' }}cancelled</td>@endif
+  @if(($item['status'] ?? null) == 'Refunded')<td>{{ $Lang['refunded'] ?? '' }}</td>@endif
+  @if(($item['status'] ?? null) == 'Collections')<td>{{ $Lang['collected'] ?? '' }}</td>@endif
 <td>
 @if(($item['status'] ?? null) == 'Unpaid')
-<a href="javascript: payamount({{ \App\Services\Theme\ThemeOutput::json((($item['id'] ?? null) ?? null)) }});" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {{ (($Lang['payment'] ?? null) ?? null) }}</a>
-@endif()
-<a href="creditdetail?id={{ (($item['id'] ?? null) ?? null) }}" class="text-success mr-2"><i class="fas fa-eye"></i> {{ (($Lang['detailed'] ?? null) ?? null) }}</a>
+<a href="javascript: payamount({{ Js::encode(($item['id'] ?? null)) }});" class="text-primary mr-2"><i class="fas fa-check-circle"></i> {{ $Lang['payment'] ?? '' }}</a>
+@endif
+<a href="creditdetail?id={{ $item['id'] ?? '' }}" class="text-success mr-2"><i class="fas fa-eye"></i> {{ $Lang['detailed'] ?? '' }}</a>
 </td>
 </tr>
-@endforeach()
-@else()
+@endforeach
+@else
 <tr>
 <td colspan="8">
-<div class="no-data">{{ (($Lang['nothing_content'] ?? null) ?? null) }}</div>
+<div class="no-data">{{ $Lang['nothing_content'] ?? '' }}</div>
 </td>
 </tr>
-@endif()
+@endif
 </tbody>
 </table>
 </div>
 <!-- 表单底部调用开始 -->
 <div class="table-footer">
 <div class="table-tools " >
-  <!-- <button class="btn btn-primary mr-1 " id="readBtn" type="submit">{{ (($Lang['consolidated_payment'] ?? null) ?? null) }}</button>
-  <span id="pay-combine">{{ (($Lang['you_have'] ?? null) ?? null) }}{{ ($Count ?? null) }}{{ (($Lang['paid_total'] ?? null) ?? null) }}{{ ($Total_money ?? null) }}{{ (($Lang['element'] ?? null) ?? null) }}<span> -->
+  <!-- <button class="btn btn-primary mr-1 " id="readBtn" type="submit">{{ $Lang['consolidated_payment'] ?? '' }}</button>
+  <span id="pay-combine">{{ $Lang['you_have'] ?? '' }}{{ $Count ?? '' }}{{ $Lang['paid_total'] ?? '' }}{{ $Total_money ?? '' }}{{ $Lang['element'] ?? '' }}<span> -->
 </div>
 <div class="table-pagination">
   <div class="table-pageinfo mr-2">
-<span>{{ (($Lang['common'] ?? null) ?? null) }} {{ ($Total ?? null) }} {{ (($Lang['strips'] ?? null) ?? null) }}</span>
+<span>{{ $Lang['common'] ?? '' }} {{ $Total ?? '' }} {{ $Lang['strips'] ?? '' }}</span>
 <span class="mx-2">
-  {{ (($Lang['each_page'] ?? null) ?? null) }}  <select name="" id="limitSel">
-<option value="10" @if($Limit==10)selected{{ '' }}@endif()>10</option>
-<option value="15" @if($Limit==15)selected{{ '' }}@endif()>15</option>
-<option value="20" @if($Limit==20)selected{{ '' }}@endif()>20</option>
-<option value="50" @if($Limit==50)selected{{ '' }}@endif()>50</option>
-<option value="100" @if($Limit==100)selected{{ '' }}@endif()>100</option>
+  {{ $Lang['each_page'] ?? '' }}  <select name="" id="limitSel">
+<option value="10" @selected($Limit==10)>10</option>
+<option value="15" @selected($Limit==15)>15</option>
+<option value="20" @selected($Limit==20)>20</option>
+<option value="50" @selected($Limit==50)>50</option>
+<option value="100" @selected($Limit==100)>100</option>
   </select>
-  {{ (($Lang['strips'] ?? null) ?? null) }}</span>
+  {{ $Lang['strips'] ?? '' }}</span>
   </div>
   <ul class="pagination pagination-sm">
-{{ ($Pages ?? null) }}  </ul>
+{{ $Pages ?? '' }}  </ul>
 </div>
   </div>
 </div>

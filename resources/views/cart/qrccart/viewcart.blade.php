@@ -1,3 +1,5 @@
+@use('Illuminate\Support\Js', 'Js')
+@use('App\Services\Theme\ThemeOutput', 'Theme')
 @extends($themeLayout ?? 'clientarea.layouts.fragment')
 @section('content')
 <script>
@@ -105,7 +107,7 @@ if(is.length <= 0)
 toastr.error('请选择要删除的商品！')
 return false;
 }
-removeItem('cart?action=viewcart&statuscart=remove', '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['delete_item'] ?? null) ?? null)) !!}', '您确定要删除这'+ is.length +'种商品吗？', {i: is});
+removeItem('cart?action=viewcart&statuscart=remove', '{!! Theme::jsFragment(($Lang['delete_item'] ?? null)) !!}', '您确定要删除这'+ is.length +'种商品吗？', {i: is});
 })
 //立即结账按钮
 // $('.submit-btn').click(function(){
@@ -219,44 +221,40 @@ padding-left:14px;
 <a href="#" class="close" data-dismiss="alert">
 &times;
 </a>
-<strong>{{ ($ErrorMsg ?? null) }}</strong>
+<strong>{{ $ErrorMsg ?? '' }}</strong>
 </div>
-@endif()
+@endif
 <div class="card">
 <div class="card-body">
-<h5 class="mb-0">{{ (($Lang['payment_order'] ?? null) ?? null) }}</h5>
+<h5 class="mb-0">{{ $Lang['payment_order'] ?? '' }}</h5>
 </div>
 <hr class="mb-0 mt-0" />
 <div class="card-body">
 @if($Userinfo)
 <div class="col-sm-12 mb-3 mt-4">
-<span style="color:#979699;">{{ (($Lang['dear_customers'] ?? null) ?? null) }}：</span>
+<span style="color:#979699;">{{ $Lang['dear_customers'] ?? '' }}：</span>
 @if(($Userinfo['user']['username'] ?? null))
-{{ (($Userinfo['user']['username'] ?? null) ?? null) }}@else()
-{{ (($Userinfo['user']['email'] ?? null) ?? null) }}@endif()
-,{{ (($Lang['hello'] ?? null) ?? null) }}!
+{{ $Userinfo['user']['username'] ?? '' }}@else
+{{ $Userinfo['user']['email'] ?? '' }}@endif
+,{{ $Lang['hello'] ?? '' }}!
 </div>
 <div class="col-sm-12 mb-3 mt-4">
 <span style="color:#979699;">手机： </span>
-@if(($Userinfo['user']['phonenumber'] ?? null)) {{ (($Userinfo['user']['phonenumber'] ?? null) ?? null) }} @else() - @endif()
-</div>
+{{ (($Userinfo['user']['phonenumber'] ?? null)) ? (' ') . (($Userinfo['user']['phonenumber'] ?? null)) . (' ') : (' - ') }}</div>
 <div class="col-sm-12 mb-3 mt-4">
 <span style="color:#979699;">邮箱： </span>
-@if(($Userinfo['user']['email'] ?? null)) {{ (($Userinfo['user']['email'] ?? null) ?? null) }} @else() - @endif()
-</div>
+{{ (($Userinfo['user']['email'] ?? null)) ? (' ') . (($Userinfo['user']['email'] ?? null)) . (' ') : (' - ') }}</div>
 <div class="col-sm-12 mb-3 mt-4">
 <span style="color:#979699;">地址： </span>
-@if(($Userinfo['user']['address1'] ?? null)) {{ (($Userinfo['user']['address1'] ?? null) ?? null) }} @else() - @endif()
-</div>
+{{ (($Userinfo['user']['address1'] ?? null)) ? (' ') . (($Userinfo['user']['address1'] ?? null)) . (' ') : (' - ') }}</div>
 <div class="col-sm-12 mb-3 mt-4">
 <span style="color:#979699;">销售： </span>
-@if(($Userinfo['sale_name'] ?? null)) {{ (($Userinfo['sale_name'] ?? null) ?? null) }} @else() - @endif()
-</div>
-@else()
+{{ (($Userinfo['sale_name'] ?? null)) ? (' ') . (($Userinfo['sale_name'] ?? null)) . (' ') : (' - ') }}</div>
+@else
 <div class="d-flex justify-content-between align-items-center">
-<p class="mb-0">{{ (($Lang['registration_login'] ?? null) ?? null) }}</p>
-<span class="btn btn-sm btn-primary old-user" onClick="changeType('old')">{{ (($Lang['please_click_here'] ?? null) ?? null) }}</span>
-<span class="btn btn-sm btn-warning new-user" onClick="changeType('new')">{{ (($Lang['new_account'] ?? null) ?? null) }}</span>
+<p class="mb-0">{{ $Lang['registration_login'] ?? '' }}</p>
+<span class="btn btn-sm btn-primary old-user" onClick="changeType('old')">{{ $Lang['please_click_here'] ?? '' }}</span>
+<span class="btn btn-sm btn-warning new-user" onClick="changeType('new')">{{ $Lang['new_account'] ?? '' }}</span>
 </div>
 <div class="old-user">
 <div class="row mt-4">
@@ -264,29 +262,29 @@ padding-left:14px;
 <div class="col-sm-12 mb-3">
 <div class="btn-group btn-group-toggle mt-2 mt-xl-0 cart-register" data-toggle="buttons" id="register">
 <label class="btn btn-primary btn-sm active"><input type="radio" class="input_active" checked=""
-value="phone">{{ (($Lang['mobile_registration'] ?? null) ?? null) }}</label>
-<label class="btn btn-primary btn-sm"><input type="radio" value="email">{{ (($Lang['email_registration'] ?? null) ?? null) }}</label>
+value="phone">{{ $Lang['mobile_registration'] ?? '' }}</label>
+<label class="btn btn-primary btn-sm"><input type="radio" value="email">{{ $Lang['email_registration'] ?? '' }}</label>
 
 </div>
 </div>
-@endif()
+@endif
 @if(($Register['allow_register_phone'] ?? null)==1)
 <div class="col-sm-6 mb-3 registerphone">
 <div style="float:left;padding:0px;" class="col-sm-3" id="register_phone_code">
 <select class="form-control selectpicker" data-style="btn-default" name="phone_code" id="phoneCodeSel">
 @foreach(($SmsCountry ?? []) as $list)
-<option value="{{ (($list['phone_code'] ?? null) ?? null) }}" @if(($list['phone_code'] ?? null)=="+86") selected{{ '' }}@endif()>
-{{ (($list['link'] ?? null) ?? null) }}</option>
-@endforeach()
+<option value="{{ $list['phone_code'] ?? '' }}" {{ (($list['phone_code'] ?? null)=="+86") ? (' selected') : '' }}>
+{{ $list['link'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
-<input class="form-control col-sm-9" name="phone" id="register_phone" placeholder="{{ (($Lang['phone_number'] ?? null) ?? null) }}" />
+<input class="form-control col-sm-9" name="phone" id="register_phone" placeholder="{{ $Lang['phone_number'] ?? '' }}" />
 </div>
 @if(($Register['is_captcha'] ?? null)==1 && ($Register['allow_register_phone_captcha'] ?? null)==1)
 <div class="col-sm-6 mb-3 registerphone">
 <div class="input-group">
 <div class="custom-file">
-<input class="form-control" name="captcha" placeholder="{{ (($Lang['graphic_verification_code'] ?? null) ?? null) }}" />
+<input class="form-control" name="captcha" placeholder="{{ $Lang['graphic_verification_code'] ?? '' }}" />
 </div>
 <div class="input-group-append ml-2">
 <img onclick="reloadcode(this,'allow_register_phone_captcha')"
@@ -295,34 +293,34 @@ src="/verify?name=allow_register_phone_captcha" alt="" height="36px">
 </div>
 </div>
 </div>
-@endif()
+@endif
 <div class="col-sm-6 mb-3 registerphone">
 <div class="input-group">
 <div class="custom-file">
-<input class="form-control" id="phone_code" name="code" placeholder="{{ (($Lang['phone_verification_code'] ?? null) ?? null) }}" />
+<input class="form-control" id="phone_code" name="code" placeholder="{{ $Lang['phone_verification_code'] ?? '' }}" />
 </div>
 <div class="input-group-append">
 <button id="register_phone_get_code" class="btn btn-primary" type="button"
-onclick="getCode('phone',this)">{{ (($Lang['get_mobile_phone_verification_code'] ?? null) ?? null) }}</button>
+onclick="getCode('phone',this)">{{ $Lang['get_mobile_phone_verification_code'] ?? '' }}</button>
 </div>
 </div>
 </div>
-@endif()
+@endif
 @if(($Register['allow_register_email'] ?? null)==1)
 <div class="col-sm-6 mb-3 registeremail" @if(($Register['allow_register_phone'] ?? null)==1 &&
-($Register['allow_register_email'] ?? null)==1) style="display:none;" @endif()>
+($Register['allow_register_email'] ?? null)==1) style="display:none;" @endif>
 <div class="input-group">
 <div class="custom-file">
-<input class="form-control" name="email" id="register_email" placeholder="{{ (($Lang['email_address'] ?? null) ?? null) }}" />
+<input class="form-control" name="email" id="register_email" placeholder="{{ $Lang['email_address'] ?? '' }}" />
 </div>
 </div>
 </div>
 @if(($Register['is_captcha'] ?? null)==1 && ($Register['allow_register_email_captcha'] ?? null)==1)
 <div class="col-sm-6 mb-3 registeremail" @if(($Register['allow_register_phone'] ?? null)==1 &&
-($Register['allow_register_email'] ?? null)==1) style="display:none;" @endif()>
+($Register['allow_register_email'] ?? null)==1) style="display:none;" @endif>
 <div class="input-group">
 <div class="custom-file">
-<input class="form-control" name="captcha" placeholder="{{ (($Lang['graphic_verification_code'] ?? null) ?? null) }}" />
+<input class="form-control" name="captcha" placeholder="{{ $Lang['graphic_verification_code'] ?? '' }}" />
 </div>
 <div class="input-group-append ml-2">
 <img onclick="reloadcode(this,'allow_register_email_captcha')"
@@ -331,75 +329,75 @@ src="/verify?name=allow_register_email_captcha" alt="" height="36px">
 </div>
 </div>
 </div>
-@endif()
+@endif
 @if(($Register['allow_email_register_code'] ?? null)==1)
 <div class="col-sm-6 mb-3 registeremail" @if(($Register['allow_register_phone'] ?? null)==1 &&
-($Register['allow_register_email'] ?? null)==1) style="display:none;" @endif()>
+($Register['allow_register_email'] ?? null)==1) style="display:none;" @endif>
 <div class="input-group">
 <div class="custom-file">
 <input class="form-control" id="email_code" name="code" placeholder="邮箱验证码" />
 </div>
 <div class="input-group-append">
 <button id="register_email_get_code" class="btn btn-primary" type="button"
-onclick="getCode('email',this)">{{ (($Lang['get_email_verification_code'] ?? null) ?? null) }}</button>
+onclick="getCode('email',this)">{{ $Lang['get_email_verification_code'] ?? '' }}</button>
 </div>
 </div>
 </div>
-@endif()
-@endif()
+@endif
+@endif
 <div class="col-sm-6 mb-3">
-<input name="password" type="password" class="form-control" placeholder="{{ (($Lang['password'] ?? null) ?? null) }}" />
+<input name="password" type="password" class="form-control" placeholder="{{ $Lang['password'] ?? '' }}" />
 </div>
 <div class="col-sm-6 mb-3">
-<input name="repassword" type="password" class="form-control" placeholder="{{ (($Lang['confirm_password'] ?? null) ?? null) }}" />
+<input name="repassword" type="password" class="form-control" placeholder="{{ $Lang['confirm_password'] ?? '' }}" />
 </div>
-@foreach((($Register['login_register_custom_require'] ?? null) ?? []) as $list)
+@foreach(($Register['login_register_custom_require'] ?? []) as $list)
 <div class="col-sm-6 mb-3">
-<input name="{{ (($list['name'] ?? null) ?? null) }}" class="form-control"
+<input name="{{ $list['name'] ?? '' }}" class="form-control"
 placeholder="{{ (($Register['login_register_custom_require_list'][($list['name'] ?? null)] ?? null) ?? null) }}" />
 </div>
-@endforeach()
+@endforeach
 
-@foreach((($Register['fields'] ?? null) ?? []) as $k => $list)
+@foreach(($Register['fields'] ?? []) as $k => $list)
 <div class="col-sm-6 mb-3">
 @if(($list['fieldtype'] ?? null) == 'dropdown')
 <!-- 下拉 -->
-<select name="fields[{{ (($list['id'] ?? null) ?? null) }}]" class="form-control selectpicker" data-style="btn-default">
-@foreach((($list['dropdown_option'] ?? null) ?? []) as $key => $val)
-<option value="{{ ($key ?? null) }}">{{ ($val ?? null) }}</option>
-@endforeach()
+<select name="fields[{{ $list['id'] ?? '' }}]" class="form-control selectpicker" data-style="btn-default">
+@foreach(($list['dropdown_option'] ?? []) as $key => $val)
+<option value="{{ $key ?? '' }}">{{ $val ?? '' }}</option>
+@endforeach
 </select>
 @elseif(($list['fieldtype'] ?? null) == 'password')
 <!-- 密码 -->
-<input name="fields[{{ (($list['id'] ?? null) ?? null) }}]" type="password" class="form-control" placeholder="{{ (($list['fieldname'] ?? null) ?? null) }}" />
+<input name="fields[{{ $list['id'] ?? '' }}]" type="password" class="form-control" placeholder="{{ $list['fieldname'] ?? '' }}" />
 @elseif(($list['fieldtype'] ?? null) == 'text')
 <!-- 文本框 -->
-<input name="fields[{{ (($list['id'] ?? null) ?? null) }}]" type="text" class="form-control" placeholder="{{ (($list['fieldname'] ?? null) ?? null) }}" />
+<input name="fields[{{ $list['id'] ?? '' }}]" type="text" class="form-control" placeholder="{{ $list['fieldname'] ?? '' }}" />
 @elseif(($list['fieldtype'] ?? null) == 'link')
 <!-- 链接输入框 -->
-<input name="fields[{{ (($list['id'] ?? null) ?? null) }}]" type="text" class="form-control" placeholder="{{ (($list['fieldname'] ?? null) ?? null) }}" />
+<input name="fields[{{ $list['id'] ?? '' }}]" type="text" class="form-control" placeholder="{{ $list['fieldname'] ?? '' }}" />
 @elseif(($list['fieldtype'] ?? null) == 'tickbox')
 <!-- 选项框 -->
-<input type="checkbox" name="fields[{{ (($list['id'] ?? null) ?? null) }}]">{{ (($list['fieldname'] ?? null) ?? null) }}@elseif(($list['fieldtype'] ?? null) == 'textarea')
+<input type="checkbox" name="fields[{{ $list['id'] ?? '' }}]">{{ $list['fieldname'] ?? '' }}@elseif(($list['fieldtype'] ?? null) == 'textarea')
 <!-- 文本域 -->
-<textarea name="fields[{{ (($list['id'] ?? null) ?? null) }}]" cols="30" rows="10" class="form-control"></textarea>
-@endif()
+<textarea name="fields[{{ $list['id'] ?? '' }}]" cols="30" rows="10" class="form-control"></textarea>
+@endif
 </div>
-@endforeach()
+@endforeach
 
 
 <!--销售-->
 @if($setsaler == '2')
-<div class="col-sm-12 mb-3" style="color:#979699;">{{ (($Lang['sales_representative'] ?? null) ?? null) }}</div>
+<div class="col-sm-12 mb-3" style="color:#979699;">{{ $Lang['sales_representative'] ?? '' }}</div>
 <div class="col-sm-6">
 <select name="sale_id" class="form-control selectpicker" data-style="btn-default">
-<option value="0">{{ (($Lang['nothing'] ?? null) ?? null) }}</option>
+<option value="0">{{ $Lang['nothing'] ?? '' }}</option>
 @foreach(($saler ?? []) as $saler)
-<option value="{{ (($saler['id'] ?? null) ?? null) }}" @if(($sale && $sale == ($saler['id'] ?? null))) selected @endif()>{{ (($saler['user_nickname'] ?? null) ?? null) }}</option>
-@endforeach()
+<option value="{{ $saler['id'] ?? '' }}" {{ (($sale && $sale == ($saler['id'] ?? null))) ? (' selected ') : '' }}>{{ $saler['user_nickname'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
-@endif()
+@endif
 </div>
 </div>
 
@@ -409,29 +407,29 @@ placeholder="{{ (($Register['login_register_custom_require_list'][($list['name']
 <div class="col-sm-12 mb-3">
 <div class="btn-group btn-group-toggle mt-2 mt-xl-0 cart-login" data-toggle="buttons" id="login">
 <label class="btn btn-primary btn-sm active"><input type="radio" class="input_active" checked=""
-value="phone">{{ (($Lang['mobile_login'] ?? null) ?? null) }}</label>
-<label class="btn btn-primary btn-sm"><input type="radio" value="email">{{ (($Lang['email_login'] ?? null) ?? null) }}</label>
+value="phone">{{ $Lang['mobile_login'] ?? '' }}</label>
+<label class="btn btn-primary btn-sm"><input type="radio" value="email">{{ $Lang['email_login'] ?? '' }}</label>
 
 </div>
 </div>
-@endif()
+@endif
 @if(($Login['allow_login_phone'] ?? null)==1)
 <div class="col-sm-6 mb-3 loginphone">
 <div style="float:left;padding:0px;" class="col-sm-3" id="register_phone_code">
 <select class="form-control selectpicker" name="phone_code" id="phoneCodeSel" data-style="btn-default">
 @foreach(($SmsCountry ?? []) as $list)
-<option value="{{ (($list['phone_code'] ?? null) ?? null) }}" @if(($list['phone_code'] ?? null)=="+86") selected{{ '' }}@endif()>
-{{ (($list['link'] ?? null) ?? null) }}</option>
-@endforeach()
+<option value="{{ $list['phone_code'] ?? '' }}" {{ (($list['phone_code'] ?? null)=="+86") ? (' selected') : '' }}>
+{{ $list['link'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
-<input class="form-control col-sm-9" name="phone" id="register_phone" placeholder="{{ (($Lang['phone_number'] ?? null) ?? null) }}" />
+<input class="form-control col-sm-9" name="phone" id="register_phone" placeholder="{{ $Lang['phone_number'] ?? '' }}" />
 </div>
 @if(($Login['is_captcha'] ?? null)==1 && ($Login['allow_login_phone_captcha'] ?? null)==1)
 <div class="col-sm-6 mb-3 loginphone">
 <div class="input-group">
 <div class="custom-file">
-<input class="form-control" name="captcha" placeholder="{{ (($Lang['graphic_verification_code'] ?? null) ?? null) }}" />
+<input class="form-control" name="captcha" placeholder="{{ $Lang['graphic_verification_code'] ?? '' }}" />
 </div>
 <div class="input-group-append ml-2">
 <img onclick="reloadcode(this,'allow_login_phone_captcha')"
@@ -440,7 +438,7 @@ src="/verify?name=allow_login_phone_captcha" alt="" height="36px">
 </div>
 </div>
 </div>
-@endif()
+@endif
 <!--<div class="col-sm-6 mb-3 loginphone">
 <div class="input-group">
 <div class="custom-file">
@@ -451,23 +449,23 @@ src="/verify?name=allow_login_phone_captcha" alt="" height="36px">
 </div>
 </div>
 </div>-->
-@endif()
+@endif
 @if(($Login['allow_login_email'] ?? null)==1 || ($Login['allow_id'] ?? null))
 <div class="col-sm-6 mb-3 loginemail" @if(($Login['allow_login_phone'] ?? null)==1 && ($Login['allow_login_email'] ?? null)==1)
-style="display:none;" @endif()>
+style="display:none;" @endif>
 <div class="input-group">
 <div class="custom-file">
 <input class="form-control" name="email"
-placeholder="@if(($Login['allow_login_email'] ?? null) && ($Login['allow_id'] ?? null)){{ (($Lang['input_email_id'] ?? null) ?? null) }}@elseif(($Login['allow_login_email'] ?? null) && !($Login['allow_id'] ?? null)){{ (($Lang['input_email'] ?? null) ?? null) }}@elseif(!($Login['allow_login_email'] ?? null) && ($Login['allow_id'] ?? null)){{ (($Lang['input_id'] ?? null) ?? null) }}@endif()" />
+placeholder="@if(($Login['allow_login_email'] ?? null) && ($Login['allow_id'] ?? null)){{ $Lang['input_email_id'] ?? '' }}@elseif(($Login['allow_login_email'] ?? null) && !($Login['allow_id'] ?? null)){{ $Lang['input_email'] ?? '' }}@elseif(!($Login['allow_login_email'] ?? null) && ($Login['allow_id'] ?? null)){{ $Lang['input_id'] ?? '' }}@endif" />
 </div>
 </div>
 </div>
 @if(($Login['is_captcha'] ?? null)==1 && ($Login['allow_login_email_captcha'] ?? null)==1)
 <div class="col-sm-6 mb-3 loginemail" @if(($Login['allow_login_phone'] ?? null)==1 && ($Login['allow_login_email'] ?? null)==1)
-style="display:none;" @endif()>
+style="display:none;" @endif>
 <div class="input-group">
 <div class="custom-file">
-<input class="form-control" name="captcha" placeholder="{{ (($Lang['graphic_verification_code'] ?? null) ?? null) }}" />
+<input class="form-control" name="captcha" placeholder="{{ $Lang['graphic_verification_code'] ?? '' }}" />
 </div>
 <div class="input-group-append ml-2">
 <img onclick="reloadcode(this,'allow_login_email_captcha')"
@@ -476,42 +474,42 @@ src="/verify?name=allow_login_email_captcha" alt="" height="36px">
 </div>
 </div>
 </div>
-@endif()
-@endif()
+@endif
+@endif
 
 
 @if(($Login['allow_login_email'] ?? null) || ($Login['allow_login_phone'] ?? null) || ($Login['allow_id'] ?? null))
 <div class="col-sm-6 mb-3">
-<input class="form-control" name="password" type="password" placeholder="{{ (($Lang['password'] ?? null) ?? null) }}" />
+<input class="form-control" name="password" type="password" placeholder="{{ $Lang['password'] ?? '' }}" />
 </div>
-@else()
-{{ (($Lang['login_not_open'] ?? null) ?? null) }}@endif()
+@else
+{{ $Lang['login_not_open'] ?? '' }}@endif
 </div>
 
 </div>
-@endif()
+@endif
 @if(($Setting['cart_product_description'] ?? null))
-<div class="alert alert-success alert-dismissable mt-5">{{ (($Setting['cart_product_description'] ?? null) ?? null) }}</div>
-@endif()
+<div class="alert alert-success alert-dismissable mt-5">{{ $Setting['cart_product_description'] ?? '' }}</div>
+@endif
 <!--销售-->
 @if($Userinfo && ($Userinfo['user']['sale_id'] ?? null) == '0' && $sale_setting == '2')
-<div class="col-sm-12 mb-3" style="color:#979699;">{{ (($Lang['sales_representative'] ?? null) ?? null) }}</div>
+<div class="col-sm-12 mb-3" style="color:#979699;">{{ $Lang['sales_representative'] ?? '' }}</div>
 <div class="col-sm-6">
 <select name="sale_id" class="form-control selectpicker"  data-style="btn-default">
-<option value="0">{{ (($Lang['nothing_two'] ?? null) ?? null) }}</option>
+<option value="0">{{ $Lang['nothing_two'] ?? '' }}</option>
 @foreach(($saler ?? []) as $saler)
-<option value="{{ (($saler['id'] ?? null) ?? null) }}" @if(($sale && $sale == ($saler['id'] ?? null))) selected @endif()>{{ (($saler['user_nickname'] ?? null) ?? null) }}</option>
-@endforeach()
+<option value="{{ $saler['id'] ?? '' }}" {{ (($sale && $sale == ($saler['id'] ?? null))) ? (' selected ') : '' }}>{{ $saler['user_nickname'] ?? '' }}</option>
+@endforeach
 </select>
 </div>
-@endif()
+@endif
 
 <div class="col-sm-12 mb-3" style="color:#979699;margin-top:16px;">客户备注</div>
 <div class="col-sm-6">
 <input type="text" class="form-control remarksInput" placeholder="选填，请先和商家协商一致" value="" maxLength="200" name="notes">
 </div>
 
-<p class="mt-5">{{ (($Lang['payment_method'] ?? null) ?? null) }}</p>
+<p class="mt-5">{{ $Lang['payment_method'] ?? '' }}</p>
 
 <div class="col-sm-12 mb-3 checkbox checkDiv" style="display: flex;align-items: center;">
 <!-- 其他方式：
@@ -519,13 +517,13 @@ src="/verify?name=allow_login_email_captcha" alt="" height="36px">
 @if(($Userinfo['user']['credit'] ?? null) > 0)
 <div class="checkboxDiv">
 <input class="payment-checkbox" type="checkbox" name="paymt" data-name="switch" value="credit" id="paymt" style="margin-right:5px"
-@if((isset($ShopData['total_price']) && ($ShopData['total_price'] ?? null) <= ($Userinfo['user']['credit'] ?? null))) checked @endif() > 使用余额支付
+{{ ((isset($ShopData['total_price']) && ($ShopData['total_price'] ?? null) <= ($Userinfo['user']['credit'] ?? null))) ? (' checked ') : '' }} > 使用余额支付
 <span class="mr-1" style="margin-left: 35px;">
 <img width="20" src="@themeAsset('assets/img/gold.svg')" alt="">
 </span>
-{{ (($ShopData['currency']['prefix'] ?? null) ?? null) }}{{ (($Userinfo['user']['credit'] ?? null) ?? null) }}</div>
+{{ $ShopData['currency']['prefix'] ?? '' }}{{ $Userinfo['user']['credit'] ?? '' }}</div>
 
-@endif()
+@endif
 
 @if(!empty($client['is_open_credit_limit']) && ($client['credit_limit_balance'] ?? null) >= ($ShopData['total_price'] ?? null) && $is_open_shd_credit_limit)
 <div class="checkboxDiv">
@@ -533,43 +531,43 @@ src="/verify?name=allow_login_email_captcha" alt="" height="36px">
 <span class="mr-1" style="margin-left: 35px;padding-bottom:5px;">
 <img width="20" src="@themeAsset('assets/img/CreditCard.png')" alt="">
 </span>
-{{ (($ShopData['currency']['prefix'] ?? null) ?? null) }}{{ (($client['credit_limit_balance'] ?? null) ?? null) }}</div>
-@endif()
+{{ $ShopData['currency']['prefix'] ?? '' }}{{ $client['credit_limit_balance'] ?? '' }}</div>
+@endif
 </div>
 
 <div class="row">
-@foreach((($ShopData['gateway_list'] ?? null) ?? []) as $list)
+@foreach(($ShopData['gateway_list'] ?? []) as $list)
 <div class="col-sm-3 addfunds">
 
-<div class="addfunds-payment @if(($list['name'] ?? null)==($ShopData['default_gateway'] ?? null))active{{ '' }}@endif()"
-data-payment="{{ (($list['name'] ?? null) ?? null) }}" title="" data-toggle="tooltip" data-placement="bottom"
-data-original-title="{{ (($list['title'] ?? null) ?? null) }}">
-<input type="radio" name="payment" class="hidden" value="{{ (($list['name'] ?? null) ?? null) }}" @if(($list['name'] ?? null)==($ShopData['default_gateway'] ?? null))checked="checked" @endif()>
+<div class="addfunds-payment {{ (($list['name'] ?? null)==($ShopData['default_gateway'] ?? null)) ? ('active') : '' }}"
+data-payment="{{ $list['name'] ?? '' }}" title="" data-toggle="tooltip" data-placement="bottom"
+data-original-title="{{ $list['title'] ?? '' }}">
+<input type="radio" name="payment" class="hidden" value="{{ $list['name'] ?? '' }}" @if(($list['name'] ?? null)==($ShopData['default_gateway'] ?? null))checked="checked" @endif>
 @if(($list['author_url'] ?? null))
-<img src="{{ \App\Services\Theme\ThemeOutput::url((($list['author_url'] ?? null) ?? null), true) }}" />
-@else()
-{{ (($list['title'] ?? null) ?? null) }}@endif()
+<img src="{{ Theme::url(($list['author_url'] ?? null), true) }}" />
+@else
+{{ $list['title'] ?? '' }}@endif
 </div>
 </div>
-@endforeach()
+@endforeach
 </div>
 
-<p class="mt-5">{{ (($Lang['discount_code'] ?? null) ?? null) }}</p>
+<p class="mt-5">{{ $Lang['discount_code'] ?? '' }}</p>
 
 @if(($ShopData['promo'] ?? null))
 <div class="input-group">
-{{ (($ShopData['promo']['promo_desc_str'] ?? null) ?? null) }}<a href="javascript:;" style="margin-left:20px;" id="removepromo">{{ (($Lang['remove'] ?? null) ?? null) }}</a>
+{{ $ShopData['promo']['promo_desc_str'] ?? '' }}<a href="javascript:;" style="margin-left:20px;" id="removepromo">{{ $Lang['remove'] ?? '' }}</a>
 </div>
-@else()
+@else
 <div class="input-group" id="promo">
 <div class="custom-file">
-<input style="border-radius:0px;" type="text" class="form-control" name="promo" value="{{ ($promocode ?? null) }}" placeholder="{{ (($Lang['discount_code'] ?? null) ?? null) }}">
+<input style="border-radius:0px;" type="text" class="form-control" name="promo" value="{{ $promocode ?? '' }}" placeholder="{{ $Lang['discount_code'] ?? '' }}">
 </div>
 <div class="input-group-append">
-<button class="btn btn-primary" type="button">{{ (($Lang['application'] ?? null) ?? null) }}</button>
+<button class="btn btn-primary" type="button">{{ $Lang['application'] ?? '' }}</button>
 </div>
 </div>
-@endif()
+@endif
 </div>
 </div>
 </div>
@@ -578,80 +576,80 @@ data-original-title="{{ (($list['title'] ?? null) ?? null) }}">
 <div class="col-md-4">
 <div class="card">
 <div class="card-body">
-<h5 class="mb-0">{{ (($Lang['products_purchased'] ?? null) ?? null) }}</h5>
+<h5 class="mb-0">{{ $Lang['products_purchased'] ?? '' }}</h5>
 </div>
 <hr class="mb-0 mt-0">
 <div class="card-body">
 <div style="max-height: 50vh; overflow: auto; padding:0px 20px">
-@foreach((($ShopData['cart_products'] ?? null) ?? []) as $cart_val=>$cart)
+@foreach(($ShopData['cart_products'] ?? []) as $cart_val=>$cart)
 <address>
 <div class="d-flex justify-content-between">
 <div style="display:flex;">
 
-<strong>{{ (($cart['productsname'] ?? null) ?? null) }}:</strong>
+<strong>{{ $cart['productsname'] ?? '' }}:</strong>
 </div>
 @if(($cart['allow_qty'] ?? null)==1)
 <div class="cart_qty form-inline">
-<input type="hidden" name="i" value="{{ ($cart_val ?? null) }}">
-<input type="number" name="qty" class="number form-control" value="{{ (($cart['qty'] ?? null) ?? null) }}" style="width: 70px;height:33.33px">
-<button type="button" class="btn btn-sm" style="background: #efefef;" onclick="cartQtyBtn(this)">{{ (($Lang['to_update'] ?? null) ?? null) }}</button>
+<input type="hidden" name="i" value="{{ $cart_val ?? '' }}">
+<input type="number" name="qty" class="number form-control" value="{{ $cart['qty'] ?? '' }}" style="width: 70px;height:33.33px">
+<button type="button" class="btn btn-sm" style="background: #efefef;" onclick="cartQtyBtn(this)">{{ $Lang['to_update'] ?? '' }}</button>
 </div>
-@endif()
+@endif
 <div>
-<a href="cart?action=configureproduct&pid={{ (($cart['productid'] ?? null) ?? null) }}&i={{ ($cart_val ?? null) }}"><i
+<a href="cart?action=configureproduct&pid={{ $cart['productid'] ?? '' }}&i={{ $cart_val ?? '' }}"><i
 class="fas fa-pen mr-1"></i></a>
-<a href="javascript:;" onclick="removeItem('cart?action=viewcart&statuscart=remove', '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['delete_item'] ?? null) ?? null)) !!}', '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['sure_delete'] ?? null) ?? null)) !!}', {i: {{ \App\Services\Theme\ThemeOutput::json(($cart_val ?? null)) }}})">
+<a href="javascript:;" onclick="removeItem('cart?action=viewcart&statuscart=remove', '{!! Theme::jsFragment(($Lang['delete_item'] ?? null)) !!}', '{!! Theme::jsFragment(($Lang['sure_delete'] ?? null)) !!}', {i: {{ Js::encode(($cart_val ?? null)) }}})">
 <i class="fas fa-times-circle"></i>
 </a>
 </div>
 </div>
 <div class="goods_info">
-<span class="title"><font class="zk"> &gt; </font>{{ (($cart['conf']['host'] ?? null) ?? null) }}</span>
-@foreach((($cart['conf_child'] ?? null) ?? []) as $son_v)
-<div class="info">{{ (($son_v['name'] ?? null) ?? null) }}：<font>{{ (($son_v['sub_name'] ?? null) ?? null) }}</font></div>
-@endforeach()
+<span class="title"><font class="zk"> &gt; </font>{{ $cart['conf']['host'] ?? '' }}</span>
+@foreach(($cart['conf_child'] ?? []) as $son_v)
+<div class="info">{{ $son_v['name'] ?? '' }}：<font>{{ $son_v['sub_name'] ?? '' }}</font></div>
+@endforeach
 
 </div>
-@foreach((($cart['configoptions'] ?? null) ?? []) as $configoptions_key=>$configoptions_val)
-<p class="mb-0">{{ ($configoptions_key ?? null) }} : <span class="font-weight-medium">{{ (($configoptions_val['value'] ?? null) ?? null) }}</span>
+@foreach(($cart['configoptions'] ?? []) as $configoptions_key=>$configoptions_val)
+<p class="mb-0">{{ $configoptions_key ?? '' }} : <span class="font-weight-medium">{{ $configoptions_val['value'] ?? '' }}</span>
 </p>
-@endforeach()
+@endforeach
 
 </address>
 @if(($cart['type'] ?? null))
-<div class="font-size-16 mt-2 d-flex justify-content-between" style=""><span style="font-size: 12px;">{{ (($Lang['price'] ?? null) ?? null) }}:</span>
+<div class="font-size-16 mt-2 d-flex justify-content-between" style=""><span style="font-size: 12px;">{{ $Lang['price'] ?? '' }}:</span>
 @if(($ShopData['cart_products'] ?? null))
-<span style="color:#666">{{ (($ShopData['currency']['prefix'] ?? null) ?? null) }}{{ (($cart['product_pricing'] ?? null) ?? null) }}</span>
-@else()
+<span style="color:#666">{{ $ShopData['currency']['prefix'] ?? '' }}{{ $cart['product_pricing'] ?? '' }}</span>
+@else
 0.00
-@endif()
+@endif
 </div>
 
 
 <div class="font-size-16 mt-2 d-flex justify-content-between" style="">
 @if(($cart['type']['type'] ?? null)== '1')
-<span style="font-size: 12px;">{{ (($Lang['customer_discount_price'] ?? null) ?? null) }}(<span class="discount-num">{{ (($cart['type']['bates'] ?? null) ?? null) }}</span>{{ (($Lang['fracture'] ?? null) ?? null) }}):
+<span style="font-size: 12px;">{{ $Lang['customer_discount_price'] ?? '' }}(<span class="discount-num">{{ $cart['type']['bates'] ?? '' }}</span>{{ $Lang['fracture'] ?? '' }}):
 </span>
 @elseif(($cart['type']['type'] ?? null)== '2')
-<span style="font-size: 12px;">{{ (($Lang['customer_discount_province'] ?? null) ?? null) }}<span class="discount-num">{{ (($ShopData['currency']['prefix'] ?? null) ?? null) }}{{ (($cart['type']['bates'] ?? null) ?? null) }}):</span>
+<span style="font-size: 12px;">{{ $Lang['customer_discount_province'] ?? '' }}<span class="discount-num">{{ $ShopData['currency']['prefix'] ?? '' }}{{ $cart['type']['bates'] ?? '' }}):</span>
 </span>
-@endif()
+@endif
 
-<span style="color:#666">-{{ (($ShopData['currency']['prefix'] ?? null) ?? null) }}{{ (($cart['saleproducts'] ?? null) ?? null) }}</span>
+<span style="color:#666">-{{ $ShopData['currency']['prefix'] ?? '' }}{{ $cart['saleproducts'] ?? '' }}</span>
 </div>
-@endif()
-<div class="font-size-16 mt-2 d-flex justify-content-between"><span style="font-size: 12px;">{{ (($Lang['subtotal'] ?? null) ?? null) }}:</span>
+@endif
+<div class="font-size-16 mt-2 d-flex justify-content-between"><span style="font-size: 12px;">{{ $Lang['subtotal'] ?? '' }}:</span>
 @if(($ShopData['cart_products'] ?? null))
 @if(($cart['type'] ?? null))
-<span style="font-size: 12px;">{{ (($ShopData['currency']['prefix'] ?? null) ?? null) }}<strong
+<span style="font-size: 12px;">{{ $ShopData['currency']['prefix'] ?? '' }}<strong
 class="font-size-18">{{ (bcmul(($cart['_sale_price'] ?? null),($cart['qty'] ?? null),2) ?? null) }}</strong></span>
-@else()
-<span style="font-size: 12px;">{{ (($ShopData['currency']['prefix'] ?? null) ?? null) }}<strong
+@else
+<span style="font-size: 12px;">{{ $ShopData['currency']['prefix'] ?? '' }}<strong
 class="font-size-18">{{ (bcmul(($cart['product_pricing'] ?? null),($cart['qty'] ?? null),2) ?? null) }}</strong></span>
-@endif()
-@else()
+@endif
+@else
 0.00
-@endif()
+@endif
 </div>
 <!-- 优惠码 -->
 <!-- <div class="font-size-16 mt-2 d-flex justify-content-between" style="padding-bottom: 10px;margin-bottom: 20px;border-bottom: #ddd 1px solid;">
@@ -659,38 +657,38 @@ class="font-size-18">{{ (bcmul(($cart['product_pricing'] ?? null),($cart['qty'] 
 
 <span class="font-size-18">-$120</span>
 </div> -->
-@endforeach()
+@endforeach
 
 </div>
 <hr style="border-top: 13px solid #F8F8FB;" />
 <div class="font-size-16 mt-2 d-flex justify-content-between mobile-hide" style="padding:0px 20px">
-<span>{{ (($Lang['total'] ?? null) ?? null) }}:</span>
+<span>{{ $Lang['total'] ?? '' }}:</span>
 @if(($ShopData['cart_products'] ?? null))
 <span style="color:#999999; font-size:12px">共<span class="len-num">{{ (count(($ShopData['cart_products'] ?? null)) ?? null) }}</span>件<strong
-class="font-size-18 text-primary" style="margin-left: 10px;">{{ (($ShopData['currency']['prefix'] ?? null) ?? null) }}<span class="price-num">{{ (($ShopData['total_price'] ?? null) ?? null) }}</span></strong></span>
-@else()
+class="font-size-18 text-primary" style="margin-left: 10px;">{{ $ShopData['currency']['prefix'] ?? '' }}<span class="price-num">{{ $ShopData['total_price'] ?? '' }}</span></strong></span>
+@else
 0.00
-@endif()
+@endif
 </div>
 <div class="d-print-none mobile-hide">
 <div class="payDiv">
 <div class="custom-control custom-checkboxalign-items-end mr-2">
 <input type="checkbox" class="custom-control-input" id="terms" name="terms" value="1" required>
-<label class="custom-control-label" for="terms">{{ (($Lang['agree'] ?? null) ?? null) }}<a href="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_tos_url'] ?? null) ?? null), false) }}" target="blank">{{ (($Lang['terms_service'] ?? null) ?? null) }}</a></label>
+<label class="custom-control-label" for="terms">{{ $Lang['agree'] ?? '' }}<a href="{{ Theme::url(($Setting['web_tos_url'] ?? null), false) }}" target="blank">{{ $Lang['terms_service'] ?? '' }}</a></label>
 <!-- <div class="invalid-feedback">你在提交之前必须同意。</div> -->
 
 <!-- <input type="checkbox" class="custom-control-input" id="terms" name="terms" value="1">
 <label class="custom-control-label" for="terms">
-{{ (($Lang['agree'] ?? null) ?? null) }}<a href="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_tos_url'] ?? null) ?? null), false) }}" target="blank">{{ (($Lang['terms_service'] ?? null) ?? null) }}</a>
+{{ $Lang['agree'] ?? '' }}<a href="{{ Theme::url(($Setting['web_tos_url'] ?? null), false) }}" target="blank">{{ $Lang['terms_service'] ?? '' }}</a>
 </label>-->
 </div>
 <div class="text-sm-right mt-2">
-<button class="btn btn-primary w-100 submit-btn" type="submit" @if(!($ShopData['cart_products'] ?? null))disabled{{ '' }}@endif()><i
-class="mdi mdi-truck-fast mr-1"></i>{{ (($Lang['check_out_now'] ?? null) ?? null) }}</button>
+<button class="btn btn-primary w-100 submit-btn" type="submit" {{ (!($ShopData['cart_products'] ?? null)) ? ('disabled') : '' }}><i
+class="mdi mdi-truck-fast mr-1"></i>{{ $Lang['check_out_now'] ?? '' }}</button>
 </div>
 </div>
 <!-- <div class="text-sm-right mt-2 deleteBtn">
-<button class="btn btn-danger w-100" type="button">{{ (($Lang['delete'] ?? null) ?? null) }}</button>
+<button class="btn btn-danger w-100" type="button">{{ $Lang['delete'] ?? '' }}</button>
 </div> -->
 
 </div>
@@ -702,33 +700,33 @@ class="mdi mdi-truck-fast mr-1"></i>{{ (($Lang['check_out_now'] ?? null) ?? null
 <!-- 移动端底部价格展示 -->
 <div class="mobile-bottom-total">
 <div class="font-size-16 mt-2 d-flex justify-content-between" style="padding:0px 20px">
-<span>{{ (($Lang['total'] ?? null) ?? null) }}:</span>
+<span>{{ $Lang['total'] ?? '' }}:</span>
 @if(($ShopData['cart_products'] ?? null))
 <span style="color:#999999; font-size:12px">共<span class="len-num">{{ (count(($ShopData['cart_products'] ?? null)) ?? null) }}</span>件<strong
-class="font-size-18 text-primary" style="margin-left: 10px;">{{ (($ShopData['currency']['prefix'] ?? null) ?? null) }}<span class="price-num">{{ (($ShopData['total_price'] ?? null) ?? null) }}</span></strong></span>
-@else()
+class="font-size-18 text-primary" style="margin-left: 10px;">{{ $ShopData['currency']['prefix'] ?? '' }}<span class="price-num">{{ $ShopData['total_price'] ?? '' }}</span></strong></span>
+@else
 0.00
-@endif()
+@endif
 </div>
 <div class="d-print-none">
 <div class="payDiv mobile-flex">
 <div class="custom-control custom-checkboxalign-items-end mr-2">
 <input type="checkbox" class="custom-control-input"id="terms" name="terms" value="1" required>
-<label class="custom-control-label" for="terms">{{ (($Lang['agree'] ?? null) ?? null) }}<a href="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_tos_url'] ?? null) ?? null), false) }}" target="blank">{{ (($Lang['terms_service'] ?? null) ?? null) }}</a></label>
+<label class="custom-control-label" for="terms">{{ $Lang['agree'] ?? '' }}<a href="{{ Theme::url(($Setting['web_tos_url'] ?? null), false) }}" target="blank">{{ $Lang['terms_service'] ?? '' }}</a></label>
 <!-- <div class="invalid-feedback">你在提交之前必须同意。</div> -->
 
 <!-- <input type="checkbox" class="custom-control-input" id="terms" name="terms" value="1">
 <label class="custom-control-label" for="terms">
-{{ (($Lang['agree'] ?? null) ?? null) }}<a href="{{ \App\Services\Theme\ThemeOutput::url((($Setting['web_tos_url'] ?? null) ?? null), false) }}" target="blank">{{ (($Lang['terms_service'] ?? null) ?? null) }}</a>
+{{ $Lang['agree'] ?? '' }}<a href="{{ Theme::url(($Setting['web_tos_url'] ?? null), false) }}" target="blank">{{ $Lang['terms_service'] ?? '' }}</a>
 </label>-->
 </div>
 <div class="text-sm-right mt-2">
-<button class="btn btn-primary w-100" type="submit" @if(!($ShopData['cart_products'] ?? null))disabled{{ '' }}@endif()><i
-class="mdi mdi-truck-fast mr-1"></i>{{ (($Lang['check_out_now'] ?? null) ?? null) }}</button>
+<button class="btn btn-primary w-100" type="submit" {{ (!($ShopData['cart_products'] ?? null)) ? ('disabled') : '' }}><i
+class="mdi mdi-truck-fast mr-1"></i>{{ $Lang['check_out_now'] ?? '' }}</button>
 </div>
 </div>
 <!-- <div class="text-sm-right mt-2 deleteBtn">
-<button class="btn btn-danger w-100" type="button">{{ (($Lang['delete'] ?? null) ?? null) }}</button>
+<button class="btn btn-danger w-100" type="button">{{ $Lang['delete'] ?? '' }}</button>
 </div> -->
 </div>
 </div>
@@ -752,7 +750,7 @@ aria-hidden="true">
 <div class="modal-dialog modal-dialog-centered" role="document">
 <div class="modal-content">
 <div class="modal-header">
-<h5 class="modal-title" id="customTitle">{{ (($Lang['prompt'] ?? null) ?? null) }}</h5>
+<h5 class="modal-title" id="customTitle">{{ $Lang['prompt'] ?? '' }}</h5>
 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
 <span aria-hidden="true">&times;</span>
 </button>
@@ -761,8 +759,8 @@ aria-hidden="true">
 
 </div>
 <div class="modal-footer">
-<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
-<button type="button" class="btn btn-primary" id="customSureBtn">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
+<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ $Lang['cancel'] ?? '' }}</button>
+<button type="button" class="btn btn-primary" id="customSureBtn">{{ $Lang['determine'] ?? '' }}</button>
 </div>
 </div>
 </div>
