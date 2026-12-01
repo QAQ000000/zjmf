@@ -16,7 +16,7 @@ final class HostCategoryManager
         $categories = DB::table('host_category as c')->leftJoin('host as h', function ($join) use ($uid) {
             $join->on('h.user_cate_id', '=', 'c.id')->where('h.uid', $uid);
         })->where('c.uid', $uid)->groupBy('c.id', 'c.name')->orderBy('c.id')
-            ->select('c.id', 'c.name')->selectRaw('COUNT(h.id) AS host_count')->get()
+            ->select('c.id', 'c.name')->selectRaw('COUNT('.db_alias('h.id').') AS host_count')->get()
             ->map(static fn ($row) => ['id' => (int) $row->id, 'name' => $row->name, 'host_count' => (int) $row->host_count])->all();
 
         return ['categories' => $categories, 'current_category' => $current === null ? null : (int) $current];

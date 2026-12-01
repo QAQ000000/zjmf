@@ -67,7 +67,7 @@ watch(kind, () => (page.value = 1));
           withdrawals: '提现记录',
         }"
         :key="key"
-        :class="{ active: kind === key }"
+        class="ui-tab" :class="{ active: kind === key }"
         @click="kind = key"
       >
         {{ label }}

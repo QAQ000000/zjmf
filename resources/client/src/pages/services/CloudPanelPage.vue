@@ -297,7 +297,7 @@ onBeforeUnmount(() => {
     <button
       v-for="section in sections"
       :key="section"
-      :class="{ active: selected === section }"
+      class="ui-tab" :class="{ active: selected === section }"
       :disabled="busy || loading"
       @click="load(section)"
     >

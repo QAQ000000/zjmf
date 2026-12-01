@@ -6,7 +6,7 @@ import { Eye, EyeOff, Copy, ArrowLeft, RotateCw } from "@lucide/vue";
 import { request, ApiError, errorMessage } from "@/api/http";
 import { useResource } from "@/composables/useResource";
 import { useAuthStore } from "@/stores/auth";
-import { date, money } from "@/utils/format";
+import { date, money, enumLabel } from "@/utils/format";
 import PageState from "@/components/PageState.vue";
 import StatusBadge from "@/components/StatusBadge.vue";
 import ActionFeedback from "@/components/ActionFeedback.vue";
@@ -46,6 +46,8 @@ interface Capability {
 const route = useRoute(),
   auth = useAuthStore(),
   id = computed(() => String(route.params.id));
+const cycleLabel = (value: unknown) =>
+  enumLabel(auth.bootstrap?.labels?.billing_cycle, value);
 const { data, loading, error, reload } = useResource<{ host: Host }>(
   computed(() => `/hosts/${id.value}`),
 );
@@ -322,9 +324,9 @@ async function copy(value: string) {
   </header>
   <PageState :loading="loading" :error="error" @retry="reload"
     ><div class="ui-tabs ui-card">
-      <button :class="{ active: tab === 'overview' }" @click="tab = 'overview'">
+      <button class="ui-tab" :class="{ active: tab === 'overview' }" @click="tab = 'overview'">
         基本信息</button
-      ><button :class="{ active: tab === 'module' }" @click="modules">
+      ><button class="ui-tab" :class="{ active: tab === 'module' }" @click="modules">
         控制面板</button
       ><RouterLink :to="`/services/${id}/logs`">操作日志</RouterLink
       ><RouterLink :to="`/services/${id}/downloads`">相关下载</RouterLink
@@ -375,7 +377,8 @@ async function copy(value: string) {
           <dt>周期费用</dt>
           <dd>
             {{ auth.bootstrap?.currency?.prefix
-            }}{{ money(data.host.amount) }} / {{ data.host.billingcycle }}
+            }}{{ money(data.host.amount) }} /
+            {{ cycleLabel(data.host.billingcycle) }}
           </dd>
           <dt>订购时间</dt>
           <dd>{{ date(data.host.regdate) }}</dd>

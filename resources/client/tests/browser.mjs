@@ -395,6 +395,43 @@ try {
         false,
         `Horizontal page overflow: ${path} @${viewport.width}`,
       );
+      // Buttons and search fields must be themed, never UA-default widgets.
+      const bareControls = await page.evaluate(() => {
+        const out = [];
+        for (const el of document.querySelectorAll("button")) {
+          const cs = getComputedStyle(el);
+          if (
+            cs.backgroundColor === "rgb(239, 239, 239)" &&
+            cs.borderStyle === "outset"
+          )
+            out.push(`button:${(el.textContent || "").trim().slice(0, 12)}`);
+        }
+        for (const el of document.querySelectorAll(
+          'input:not([type=checkbox]):not([type=radio]):not([type=hidden])',
+        )) {
+          if (getComputedStyle(el).borderStyle === "inset")
+            out.push(`input:${(el.getAttribute("aria-label") || "").slice(0, 12)}`);
+        }
+        return out;
+      });
+      assert.deepEqual(
+        bareControls,
+        [],
+        `UA-default controls: ${path} @${viewport.width}`,
+      );
+      // Short pages must not leave the footer floating mid-viewport.
+      const footerFloor = await page.evaluate(() => {
+        const footer = document.querySelector(".client-footer");
+        if (!footer) return true;
+        const box = footer.getBoundingClientRect();
+        return box.bottom >= window.innerHeight - 40 || document.body.scrollHeight > window.innerHeight + 40;
+      });
+      assert.equal(
+        footerFloor,
+        true,
+        `Footer not anchored: ${path} @${viewport.width}`,
+      );
+      checks++;
       assert.equal(
         await page
           .locator(".client-topbar")

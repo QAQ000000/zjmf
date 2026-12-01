@@ -75,7 +75,21 @@ final class ClientBootstrap
                 'api' => (bool) configuration('allow_resource_api'),
                 'second_verification' => (bool) configuration('second_verify_home'),
             ],
+            // Enum labels stay server-driven so the SPA never renders raw values
+            // like `product`, `monthly` or `Pending` in the middle of Chinese UI.
+            'labels' => $this->labels(),
             'locale' => $this->locale($request),
+        ];
+    }
+
+    /** Display labels for the enums the client surfaces reuse (invoice type, cycle, status). */
+    private function labels(): array
+    {
+        return [
+            'invoice_type' => array_map('strval', (array) config('invoice_type_all', [])),
+            'billing_cycle' => array_map('strval', (array) config('billing_cycle', [])),
+            'domain_status' => array_map('strval', (array) config('domainstatus', [])),
+            'pay_type' => array_map('strval', (array) config('pay_type', [])),
         ];
     }
 

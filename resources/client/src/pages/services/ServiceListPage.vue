@@ -7,7 +7,7 @@ import { useAuthStore } from "@/stores/auth";
 import PageState from "@/components/PageState.vue";
 import StatusBadge from "@/components/StatusBadge.vue";
 import Pagination from "@/components/Pagination.vue";
-import { date, money } from "@/utils/format";
+import { date, money, enumLabel } from "@/utils/format";
 
 interface Host {
   id: number;
@@ -36,6 +36,8 @@ const page = ref(1),
   ),
   orderby = ref("id"),
   sort = ref("desc");
+const cycleLabel = (value: unknown) =>
+  enumLabel(auth.bootstrap?.labels?.billing_cycle, value);
 const query = computed(() => ({
   page: page.value,
   limit,
@@ -91,7 +93,7 @@ function order(field: string) {
   <section class="ui-card">
     <div class="ui-toolbar">
       <div class="ui-tabs">
-        <button :class="{ active: !status }" @click="status = ''">全部</button
+        <button class="ui-tab" :class="{ active: !status }" @click="status = ''">全部</button
         ><button
           v-for="(label, key) in {
             Active: '使用中',
@@ -99,7 +101,7 @@ function order(field: string) {
             Suspended: '已暂停',
           }"
           :key="key"
-          :class="{ active: status === key }"
+          class="ui-tab" :class="{ active: status === key }"
           @click="status = key"
         >
           {{ label }}
@@ -110,7 +112,7 @@ function order(field: string) {
           v-model="search"
           aria-label="搜索产品、IP或备注"
           placeholder="搜索产品、IP 或备注"
-        /><button class="ui-button" type="submit">搜索</button>
+         class="ui-input" /><button class="ui-button" type="submit">搜索</button>
       </form>
     </div>
     <PageState
@@ -168,7 +170,7 @@ function order(field: string) {
               <td>
                 {{ auth.bootstrap?.currency?.prefix }}{{ money(host.amount)
                 }}<small class="ui-block ui-muted">{{
-                  host.billingcycle
+                  cycleLabel(host.billingcycle)
                 }}</small>
               </td>
               <td>{{ date(host.nextduedate) }}</td>

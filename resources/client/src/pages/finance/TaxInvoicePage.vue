@@ -223,7 +223,7 @@ async function submit() {
           addresses: '收件地址',
         }"
         :key="key"
-        :class="{ active: tab === key }"
+        class="ui-tab" :class="{ active: tab === key }"
         @click="tab = key"
       >
         {{ label }}

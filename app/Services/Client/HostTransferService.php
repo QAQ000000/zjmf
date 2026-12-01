@@ -22,8 +22,14 @@ final class HostTransferService
             $query->where(static fn (Builder $scope) => $scope->where('t.uid', $uid)->orWhere('t.transfer_uid', $uid));
         }
         $total = (clone $query)->count();
+        $hostUid = db_alias('h.uid');
+        $status = db_alias('t.status');
+        $transferUid = db_alias('t.uid');
+        $domain = db_alias('h.domain');
+        $dedicatedip = db_alias('h.dedicatedip');
+        $visible = "{$hostUid} = ? OR ({$status} = 0 AND {$hostUid} = {$transferUid})";
         $list = $query->orderByDesc('t.id')->forPage($page, $limit)
-            ->selectRaw("CASE WHEN h.uid = ? OR (t.status = 0 AND h.uid = t.uid) THEN h.domain ELSE '' END AS domain, CASE WHEN h.uid = ? OR (t.status = 0 AND h.uid = t.uid) THEN h.dedicatedip ELSE '' END AS dedicatedip", [$uid, $uid])
+            ->selectRaw("CASE WHEN {$visible} THEN {$domain} ELSE '' END AS domain, CASE WHEN {$visible} THEN {$dedicatedip} ELSE '' END AS dedicatedip", [$uid, $uid])
             ->addSelect(['t.id', 't.uid', 't.transfer_uid', 't.host_id', 't.remarks', 't.status', 't.create_time',
                 'p.name as product_name', 'sender.username as sender', 'receiver.username as receiver'])->get()
             ->map(static function ($row) use ($uid) {

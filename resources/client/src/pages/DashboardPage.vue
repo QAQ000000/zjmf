@@ -88,6 +88,7 @@ const funds = computed(() =>
     {
       title: "当前余额",
       value: amount(data.value?.balance),
+      amount: true,
       path: "/balance/add",
       permission: "invoices",
     },
@@ -238,6 +239,7 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
             :key="item.title"
             :to="item.path"
             class="dashboard-fund"
+            :class="{ 'is-amount': item.amount }"
             ><span>{{ item.title }}</span
             ><strong>{{ item.value }}</strong></RouterLink
           >
@@ -381,7 +383,11 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
             <label
               v-if="data?.resources && data.resources.length > 6"
               class="dashboard-resource-limit"
-              >显示<select v-model.number="limit" aria-label="资源显示数量">
+              >显示<select
+                v-model.number="limit"
+                class="ui-select dashboard-resource-select"
+                aria-label="资源显示数量"
+              >
                 <option :value="6">6 条</option>
                 <option :value="10">10 条</option>
               </select></label
@@ -655,6 +661,17 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
   color: var(--color-text-strong);
   padding: 0 20px;
   border-left: 1px solid var(--color-border);
+  /* Size the amount from the column, not the viewport: a long balance such as
+     ¥100,013.98元 must shrink instead of running into the next column. */
+  container-type: inline-size;
+}
+/* The balance is the longest value; give it extra room instead of shrinking
+   every figure down to the narrowest column. */
+.dashboard-fund.is-amount {
+  flex-grow: 1.6;
+}
+.dashboard-fund.is-amount > strong {
+  font-size: min(28px, 13cqw);
 }
 .dashboard-fund > span {
   display: block;
@@ -665,7 +682,9 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
   display: block;
   font-size: 28px;
   font-weight: var(--font-weight-normal);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
 }
 .dashboard-mobile-created {
   display: none;
@@ -861,14 +880,21 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
   font-size: 13px;
   min-width: 0;
   overflow-wrap: anywhere;
+  container-type: inline-size;
 }
 .dashboard-activity strong {
   font-size: 26px;
   font-weight: var(--font-weight-normal);
   color: var(--color-warning);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
 }
 .dashboard-activity-amount {
   grid-column: auto;
+}
+.dashboard-activity-amount strong {
+  font-size: min(26px, 15cqw);
 }
 .dashboard-finance {
   display: grid;
@@ -976,6 +1002,9 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
   .dashboard-fund > strong {
     font-size: 24px;
   }
+  .dashboard-fund.is-amount > strong {
+    font-size: min(24px, 13cqw);
+  }
   .dashboard-security {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: 20px;
@@ -1007,6 +1036,9 @@ const terms = computed(() => safeUrl(auth.bootstrap?.site.terms_url));
   }
   .dashboard-fund > strong {
     font-size: 18px;
+  }
+  .dashboard-fund.is-amount > strong {
+    font-size: min(18px, 12cqw);
   }
   .dashboard-mobile-created {
     display: flex;

@@ -47,3 +47,15 @@ export function safeReturn(value: unknown): string {
     ? "/dashboard"
     : target;
 }
+
+/**
+ * Server-provided enum labels. Falls back to the raw value so a newly added
+ * enum shows something instead of an empty cell while the API catches up.
+ */
+export function enumLabel(
+  labels: Record<string, string> | undefined,
+  value: unknown,
+): string {
+  const key = String(value ?? "");
+  return labels?.[key] ?? key ?? "";
+}

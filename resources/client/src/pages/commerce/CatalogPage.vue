@@ -94,7 +94,7 @@ onMounted(load);
                   type="search"
                   aria-label="搜索产品"
                   placeholder="搜索产品"
-              /></label>
+               class="ui-input" /></label>
               <RouterLink class="ui-button" to="/cart" aria-label="购物车"
                 ><ShoppingBag :size="16" /><span class="cart-label"
                   >购物车</span

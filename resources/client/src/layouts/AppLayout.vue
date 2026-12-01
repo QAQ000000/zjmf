@@ -487,6 +487,8 @@ async function logout() {
 </template>
 <style scoped>
 .client-layout {
+  display: flex;
+  flex-direction: column;
   min-height: 100dvh;
 }
 .skip-link {
@@ -675,12 +677,23 @@ async function logout() {
   color: var(--color-brand);
   background: var(--color-nav-active);
 }
+/* Short pages used to leave the footer floating mid-viewport; shell + content
+   are flex columns so the footer sticks to the bottom while long pages scroll. */
 .client-content {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   margin-left: var(--content-offset);
   padding: calc(var(--topbar-height) + 20px) 24px 0;
   min-height: 100dvh;
   outline: none;
   transition: margin-left var(--duration-fast);
+}
+.client-content > :not(.client-footer) {
+  flex-shrink: 0;
+}
+.client-footer {
+  margin-top: auto;
 }
 .client-breadcrumb {
   display: flex;

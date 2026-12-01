@@ -13,7 +13,8 @@ final class TicketReadModel
         $query = $this->query($uid);
         $total = (clone $query)->count();
         $statuses = $this->statuses();
-        $list = $query->orderByRaw('CASE WHEN t.status = 4 THEN 2 WHEN t.status = 1 THEN 1 ELSE 0 END')
+        $status = db_alias('t.status');
+        $list = $query->orderByRaw("CASE WHEN {$status} = 4 THEN 2 WHEN {$status} = 1 THEN 1 ELSE 0 END")
             ->orderByDesc('t.last_reply_time')->orderByDesc('t.id')->forPage($page, $limit)
             ->get(['t.id', 't.tid', 't.host_id', 't.title', 't.status', 't.priority', 't.create_time', 't.last_reply_time', 'd.name as department_name'])
             ->map(static function ($row) use ($statuses) {

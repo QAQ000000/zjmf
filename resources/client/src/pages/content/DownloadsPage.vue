@@ -58,7 +58,7 @@ async function download(file: File) {
         v-model="search"
         placeholder="搜索文件"
         aria-label="搜索文件"
-      /><button class="ui-button">搜索</button>
+       class="ui-input" /><button class="ui-button">搜索</button>
     </form>
   </header>
   <ActionFeedback :error="failure" />
@@ -68,7 +68,7 @@ async function download(file: File) {
       ><button
         v-for="cate in data?.categories ?? []"
         :key="cate.id"
-        :class="['download-category', { active: category === cate.id }]"
+        class="ui-tab" :class="['download-category', { active: category === cate.id }]"
         @click="category = cate.id"
       >
         <Folder :size="16" />{{ cate.name }}<small>{{ cate.file_count }}</small>

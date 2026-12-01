@@ -114,8 +114,12 @@ export function generatePassword(rules?: PasswordRules): string {
 }
 export function gatewayImage(value?: string): string | undefined {
   // Existing gateway icons are server-generated image data, never executable SVG/HTML URLs.
-  return value &&
-    /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(value)
-    ? value
-    : undefined;
+  // Legacy `author_url` values contain raw CRLF inside the base64 payload, so validate the
+  // whitespace-stripped form but return the original string the server supplied.
+  if (!value) return undefined;
+  const compact = value.replace(/\s+/g, "");
+  if (!/^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(compact))
+    return undefined;
+
+  return value;
 }

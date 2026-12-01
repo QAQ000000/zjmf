@@ -3,7 +3,8 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useResource } from "@/composables/useResource";
 import { request, errorMessage } from "@/api/http";
-import { money, date } from "@/utils/format";
+import { money, date, enumLabel } from "@/utils/format";
+import { useAuthStore } from "@/stores/auth";
 import PageState from "@/components/PageState.vue";
 import Pagination from "@/components/Pagination.vue";
 import StatusBadge from "@/components/StatusBadge.vue";
@@ -28,6 +29,9 @@ const route = useRoute(),
   selected = ref<number[]>([]),
   pending = ref(false),
   failure = ref("");
+const auth = useAuthStore();
+const typeLabel = (value: unknown) =>
+  enumLabel(auth.bootstrap?.labels?.invoice_type, value);
 const query = computed(() => ({
   page: page.value,
   limit,
@@ -92,7 +96,7 @@ async function combine() {
             Cancelled: '已取消',
           }"
           :key="key"
-          :class="{ active: status === key }"
+          class="ui-tab" :class="{ active: status === key }"
           @click="status = key"
         >
           {{ label }}
@@ -103,7 +107,7 @@ async function combine() {
           v-model="search"
           placeholder="搜索账单编号"
           aria-label="搜索账单编号"
-        /><button class="ui-button">搜索</button>
+         class="ui-input" /><button class="ui-button">搜索</button>
       </form>
     </div>
     <ActionFeedback :error="failure" /><PageState
@@ -138,7 +142,9 @@ async function combine() {
               <td>
                 <RouterLink :to="`/billing/${row.id}`"
                   >#{{ row.invoice_num || row.id }}</RouterLink
-                ><small class="ui-muted ui-block">{{ row.type }}</small>
+                ><small class="ui-muted ui-block">{{
+                  typeLabel(row.type)
+                }}</small>
               </td>
               <td>{{ date(row.create_time) }}</td>
               <td>{{ date(row.due_time) }}</td>

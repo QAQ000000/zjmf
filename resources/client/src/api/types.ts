@@ -37,5 +37,11 @@ export interface BootstrapData {
   navigation: NavigationItem[];
   unread: { total: number; types: { type: number; count: number }[] };
   features: Record<string, boolean | string | number>;
+  labels?: {
+    invoice_type?: Record<string, string>;
+    billing_cycle?: Record<string, string>;
+    domain_status?: Record<string, string>;
+    pay_type?: Record<string, string>;
+  };
   locale: string;
 }

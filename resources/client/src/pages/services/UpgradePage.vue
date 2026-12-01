@@ -204,13 +204,13 @@ watch(product, () => {
   </header>
   <div class="ui-tabs ui-card">
     <button
-      :class="{ active: mode === 'configuration' }"
+      class="ui-tab" :class="{ active: mode === 'configuration' }"
       :disabled="busy"
       @click="mode = 'configuration'"
     >
       配置升降级</button
     ><button
-      :class="{ active: mode === 'product' }"
+      class="ui-tab" :class="{ active: mode === 'product' }"
       :disabled="busy"
       @click="mode = 'product'"
     >

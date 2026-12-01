@@ -58,6 +58,20 @@ location / {
 }
 ```
 
+**`/v1/` 必须关闭 `fastcgi_intercept_errors`。** 宝塔默认在 `nginx.conf` 打开 `fastcgi_intercept_errors on`，并在站点 `error_page 404 /404.html`。客户端 API 用真实 4xx 表达业务结果（工单不存在、SSL 服务不存在、模块未交付等），一旦被 Nginx 截获就会变成英文 404 HTML，前端只能显示「接口未返回有效 JSON」。站点配置需为 `/v1/` 单独指定 PHP 处理并关闭拦截：
+
+```nginx
+location ^~ /v1/ {
+    fastcgi_intercept_errors off;
+    fastcgi_pass  unix:/tmp/php-cgi-84.sock;
+    include fastcgi.conf;
+    fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+    fastcgi_param SCRIPT_NAME     /index.php;
+}
+```
+
+`fastcgi_pass` 的 socket 路径需与所用 PHP 版本的 `enable-php-XX.conf` 保持一致。修改后执行 `nginx -t && nginx -s reload`，并用带 Bearer 的请求核对 `/v1/client/tickets/999999` 返回 `application/json` 而非 `text/html`。
+
 使用非默认后台入口时，在 PHP-FPM 和 CLI 使用相同的 `ADMIN_PATH`，例如 `ADMIN_PATH=backoffice`。发布工具仍以 `public/admin/` 为产物目录。可在 `public/backoffice` 尚未被占用时执行 `ln -s admin public/backoffice`，也可在 Web 服务器将该 URI 映射到同一目录，并将不存在的文件交由 Laravel 处理。浏览器从 `/backoffice/` 进入，尾部斜杠用于解析相对的 `config.js`、语言包、插件主题、TinyMCE 和 API 请求。修改后更新现有路由与配置缓存。`config.js` 默认沿用当前同源路径，自定义注入继续使用同源地址。
 
 ## 4. 目录权限

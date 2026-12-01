@@ -54,17 +54,17 @@ watch([category, keyword, kind], () => (page.value = 1));
         v-model="search"
         aria-label="搜索文章"
         placeholder="搜索文章"
-      /><button class="ui-button">搜索</button>
+       class="ui-input" /><button class="ui-button">搜索</button>
     </form>
   </header>
   <section class="ui-card">
     <div class="ui-tabs">
-      <button :class="{ active: category === 0 }" @click="category = 0">
+      <button class="ui-tab" :class="{ active: category === 0 }" @click="category = 0">
         全部</button
       ><button
         v-for="cate in data?.categories ?? []"
         :key="cate.id"
-        :class="{ active: category === cate.id }"
+        class="ui-tab" :class="{ active: category === cate.id }"
         @click="category = cate.id"
       >
         {{ cate.name }}

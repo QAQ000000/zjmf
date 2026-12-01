@@ -16,14 +16,40 @@ final class HostBilling
             ->where('ii.rel_id', $hostId)->where('ii.uid', $uid)->where('i.uid', $uid)
             ->where('ii.delete_time', 0)->where('i.delete_time', 0)->where('i.is_delete', 0)
             ->whereIn('ii.type', ['host', 'renew', 'upgrade']);
+        // Every hand-written column reference needs the real table prefix; the
+        // query builder only prefixes table names it generates itself.
         $accounts = $items()->join('accounts as a', 'a.invoice_id', '=', 'i.id')
             ->where('a.uid', $uid)->where('a.delete_time', 0)
-            ->selectRaw("'account' as source, a.id as record_id, ii.id as item_id, i.id as invoice_id, a.trans_id, a.pay_time, a.gateway, a.refund, a.amount_out, ii.type, ii.amount as amount_in");
+            ->selectRaw(implode(', ', [
+                "'account' as source",
+                db_alias('a.id').' as record_id',
+                db_alias('ii.id').' as item_id',
+                db_alias('i.id').' as invoice_id',
+                db_alias('a.trans_id'),
+                db_alias('a.pay_time'),
+                db_alias('a.gateway'),
+                db_alias('a.refund'),
+                db_alias('a.amount_out'),
+                db_alias('ii.type'),
+                db_alias('ii.amount').' as amount_in',
+            ]));
         $credit = $items()->join('credit as c', 'c.relid', '=', 'i.id')->where('c.uid', $uid)
             ->where(static fn (Builder $query) => $query->where('c.description', 'like', 'Credit Applied to Invoice #%')
                 ->orWhere('c.description', 'like', 'Credit Removed from Invoice #%')
                 ->orWhere('c.description', 'like', 'Credit Applied to Renew Invoice #%'))
-            ->selectRaw("'credit' as source, c.id as record_id, ii.id as item_id, i.id as invoice_id, c.id as trans_id, c.create_time as pay_time, c.description as gateway, 0 as refund, 0 as amount_out, ii.type, ii.amount as amount_in");
+            ->selectRaw(implode(', ', [
+                "'credit' as source",
+                db_alias('c.id').' as record_id',
+                db_alias('ii.id').' as item_id',
+                db_alias('i.id').' as invoice_id',
+                db_alias('c.id').' as trans_id',
+                db_alias('c.create_time').' as pay_time',
+                db_alias('c.description').' as gateway',
+                '0 as refund',
+                '0 as amount_out',
+                db_alias('ii.type'),
+                db_alias('ii.amount').' as amount_in',
+            ]));
         $query = DB::query()->fromSub($accounts->unionAll($credit), 'payments');
         $total = (clone $query)->count();
         $gateways = array_column(app(GatewayDirectory::class)->listWithoutIcons(0), 'title', 'name');
