@@ -1,5 +1,3 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 <style>
 .digbox {
 position: fixed;
@@ -50,17 +48,17 @@ border-radius: 3px;
 <div class="digbox">
 <h5>转出产品</h5>
 <div class="font_text">
-<p>{{ \App\Services\Theme\BladeRenderer::text((($product['name'] ?? null) ?? null)) }} {{ \App\Services\Theme\BladeRenderer::text((($product['domain'] ?? null) ?? null)) }}-{{ \App\Services\Theme\BladeRenderer::text((($product['dedicatedip'] ?? null) ?? null)) }}</p>
+<p>{{ (($product['name'] ?? null) ?? null) }} {{ (($product['domain'] ?? null) ?? null) }}-{{ (($product['dedicatedip'] ?? null) ?? null) }}</p>
 <p>接受方:
 <div id="usertext"></div>
 <input type="text" id="search" class="form-control"> 请输入接收方帐号（手机或邮箱）</p>
 <input type="hidden" name="userid" id="userid" class="form-control">
-<input type="hidden" name="id" id="id" value="{{ \App\Services\Theme\BladeRenderer::text((($product['hid'] ?? null) ?? null)) }}" class="form-control">
-<input type="hidden" name="token" id="token" value="{{ \App\Services\Theme\BladeRenderer::text(($token ?? null)) }}" class="form-control">
+<input type="hidden" name="id" id="id" value="{{ (($product['hid'] ?? null) ?? null) }}" class="form-control">
+<input type="hidden" name="token" id="token" value="{{ ($token ?? null) }}" class="form-control">
 @if(($system['push_cost'] ?? null) > 0)
-<p>转出费用：{{ \App\Services\Theme\BladeRenderer::text((($system['push_cost'] ?? null) ?? null)) }}元</p>
-@endif
-<div>本次转移您需要支付{{ \App\Services\Theme\BladeRenderer::text((($system['push_cost'] ?? null) ?? null)) }}元，支付后，接收方会受到产品转入通知<br>
+<p>转出费用：{{ (($system['push_cost'] ?? null) ?? null) }}元</p>
+@endif()
+<div>本次转移您需要支付{{ (($system['push_cost'] ?? null) ?? null) }}元，支付后，接收方会受到产品转入通知<br>
 确认后接收方会受到产品转入通知
 </div>
 
@@ -105,4 +103,3 @@ $("#submit").hide();
 });
 });
 </script>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>

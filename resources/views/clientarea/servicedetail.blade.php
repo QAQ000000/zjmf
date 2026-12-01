@@ -1,5 +1,5 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
+@extends($themeLayout ?? 'clientarea.layouts.fragment')
+@section('content')
 <!-- 客服联系信息 -->
 <div style="border: 1px solid rgba(224, 224, 224, 0.8); padding: 20px; border-radius: 12px; background: linear-gradient(145deg, #f9fbfd, #f0f4f8); font-family: 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; line-height: 1.6; box-shadow: 0 4px 6px rgba(0,0,0,0.05), inset 0 1px 0 rgba(255,255,255,0.5); backdrop-filter: blur(2px); margin-bottom: 15px;">
   <p style="font-size: 14px; color: #444; margin: 0;">
@@ -100,37 +100,35 @@
 <link rel="stylesheet" href="@themeAsset('assets/libs/bootstrap-select/css/bootstrap-select.min.css', '/', 'default')">
 <script src="@themeAsset('assets/libs/bootstrap-select/js/bootstrap-select.min.js', '/', 'default')"></script>
 <script src="@themeAsset('assets/js/public.js', '/', 'default')"></script>
-<!-- <link rel="stylesheet" href="{{ \App\Services\Theme\BladeRenderer::text(\think\View::safeUrl((($Request['domain'] ?? null) ?? null), false)) }}{{ \App\Services\Theme\BladeRenderer::text((($Request['rootUrl'] ?? null) ?? null)) }}/vendor/dcimcloud/css/layui.css"> 隐藏layui把用到layui样式的地方改成bootstrap的样式 -->
-<link rel="stylesheet" href="{{ \App\Services\Theme\BladeRenderer::text(\think\View::safeUrl((($Request['domain'] ?? null) ?? null), false)) }}{{ \App\Services\Theme\BladeRenderer::text((($Request['rootUrl'] ?? null) ?? null)) }}/vendor/dcimcloud/css/selectFilter.css">
-<script src="{{ \App\Services\Theme\BladeRenderer::text(\think\View::safeUrl((($Request['domain'] ?? null) ?? null), false)) }}{{ \App\Services\Theme\BladeRenderer::text((($Request['rootUrl'] ?? null) ?? null)) }}/vendor/dcimcloud/js/sweetAlert2.min.js"></script>
-<script src="{{ \App\Services\Theme\BladeRenderer::text(\think\View::safeUrl((($Request['domain'] ?? null) ?? null), false)) }}{{ \App\Services\Theme\BladeRenderer::text((($Request['rootUrl'] ?? null) ?? null)) }}/vendor/dcimcloud/js/selectFilter.js"></script>
+<!-- <link rel="stylesheet" href="{{ \App\Services\Theme\ThemeOutput::url((($Request['domain'] ?? null) ?? null), false) }}{{ (($Request['rootUrl'] ?? null) ?? null) }}/vendor/dcimcloud/css/layui.css"> 隐藏layui把用到layui样式的地方改成bootstrap的样式 -->
+<link rel="stylesheet" href="{{ \App\Services\Theme\ThemeOutput::url((($Request['domain'] ?? null) ?? null), false) }}{{ (($Request['rootUrl'] ?? null) ?? null) }}/vendor/dcimcloud/css/selectFilter.css">
+<script src="{{ \App\Services\Theme\ThemeOutput::url((($Request['domain'] ?? null) ?? null), false) }}{{ (($Request['rootUrl'] ?? null) ?? null) }}/vendor/dcimcloud/js/sweetAlert2.min.js"></script>
+<script src="{{ \App\Services\Theme\ThemeOutput::url((($Request['domain'] ?? null) ?? null), false) }}{{ (($Request['rootUrl'] ?? null) ?? null) }}/vendor/dcimcloud/js/selectFilter.js"></script>
 <script src="@themeAsset('assets/libs/echarts/echarts.min.js', '/', 'default')"></script>
 @if(($Detail['host_data']['type'] ?? null) == "hostingaccount")
-    @include('clientarea.servicedetail.hosting', ['themeAutoInclude' => false, '__includeAttrs' => []])
+    @include('clientarea.servicedetail.hosting')
 @elseif(($Detail['host_data']['type'] ?? null) == "server")
-    @include('clientarea.servicedetail.dedicated', ['themeAutoInclude' => false, '__includeAttrs' => []])
+    @include('clientarea.servicedetail.dedicated')
 @elseif(($Detail['host_data']['type'] ?? null) == "cloud")
-    @include('clientarea.servicedetail.cloud', ['themeAutoInclude' => false, '__includeAttrs' => []])
+    @include('clientarea.servicedetail.cloud')
 @elseif(($Detail['host_data']['type'] ?? null) == "dcimcloud")
-    @include('clientarea.servicedetail.zjmfcloud', ['themeAutoInclude' => false, '__includeAttrs' => []])
+    @include('clientarea.servicedetail.zjmfcloud')
 @elseif(($Detail['host_data']['type'] ?? null) == "dcim")
-    @include('clientarea.servicedetail.zjmfdcim', ['themeAutoInclude' => false, '__includeAttrs' => []])
+    @include('clientarea.servicedetail.zjmfdcim')
 @elseif(($Detail['host_data']['type'] ?? null) == "software")
-    @include('clientarea.servicedetail.software', ['themeAutoInclude' => false, '__includeAttrs' => []])
+    @include('clientarea.servicedetail.software')
 @elseif(($Detail['host_data']['type'] ?? null) == "cdn")
-    @include('clientarea.servicedetail.cdn', ['themeAutoInclude' => false, '__includeAttrs' => []])
+    @include('clientarea.servicedetail.cdn')
 @elseif(($Detail['host_data']['type'] ?? null) == "other")
-    @include('clientarea.servicedetail.general', ['themeAutoInclude' => false, '__includeAttrs' => []])
+    @include('clientarea.servicedetail.general')
 @elseif(($Detail['host_data']['type'] ?? null) == "ssl")
-    @include('clientarea.servicedetail.ssl', ['themeAutoInclude' => false, '__includeAttrs' => []])
-@else
-@endif
-@if($ErrorMsg)@php($themeIncludeAttrs = \App\Services\Theme\BladeRenderer::includeAttributes(array (
-  'value' => '$ErrorMsg',
-), get_defined_vars()))@php(ob_start())@include('clientarea.error.alert', ['themeAutoInclude' => false, '__includeAttrs' => $themeIncludeAttrs] + $themeIncludeAttrs)<?= \App\Services\Theme\BladeRenderer::replaceIncludeAttributes(ob_get_clean(), $themeIncludeAttrs) ?>@endif
-@include('clientarea.includes.modal', ['themeAutoInclude' => false, '__includeAttrs' => []])
-@include('clientarea.servicedetail.upgrade', ['themeAutoInclude' => false, '__includeAttrs' => []])
-@include('clientarea.servicedetail.upgrade-configoptions', ['themeAutoInclude' => false, '__includeAttrs' => []])
+    @include('clientarea.servicedetail.ssl')
+@else()
+@endif()
+@if($ErrorMsg)@include('clientarea.error.alert', ['value' => ($ErrorMsg ?? '')])@endif()
+@include('clientarea.includes.modal')
+@include('clientarea.servicedetail.upgrade')
+@include('clientarea.servicedetail.upgrade-configoptions')
 <!-- 合同蒙层 -->
 @if($ForceContract)
 <div class="contract_mc"></div>
@@ -141,31 +139,31 @@
 				<h5 class="modal-title">合同签订提示</h5>
 			</div>
 			<div class="modal-body">
-                <span>该产品需要签订, 请 @if(($ForceContract['base'] ?? null) || ($ForceContract['has_contract'] ?? null))<a href="/contract">前往签订</a>@else<a href="/contracthost?keywords={{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['id'] ?? null) ?? null)) }}">前往签订</a>@endif
-                    @if(($ForceContract['force'] ?? null))，逾期{{ \App\Services\Theme\BladeRenderer::text((($ForceContract['suspended'] ?? null) ?? null)) }}天未签订会@if(($ForceContract['suspended_type'] ?? null)=='suspended')暂停产品服务@else无法访问产品内页@endif</span>
-                @endif
+                <span>该产品需要签订, 请 @if(($ForceContract['base'] ?? null) || ($ForceContract['has_contract'] ?? null))<a href="/contract">前往签订</a>@else()<a href="/contracthost?keywords={{ (($Detail['host_data']['id'] ?? null) ?? null) }}">前往签订</a>@endif()
+                    @if(($ForceContract['force'] ?? null))，逾期{{ (($ForceContract['suspended'] ?? null) ?? null) }}天未签订会{{ '' }}@if(($ForceContract['suspended_type'] ?? null)=='suspended')暂停产品服务{{ '' }}@else()无法访问产品内页{{ '' }}@endif()</span>
+                @endif()
 			</div>
 			<div class="modal-footer">
                 @if(($ForceContract['base'] ?? null) || ($ForceContract['has_contract'] ?? null))
                     <button type="button" class="btn btn-primary" onclick="javascript: location.href='/contract'">确定</button>
-                @else
-                    <button type="button" class="btn btn-primary" onclick="javascript: location.href='/contracthost?keywords={!! \think\View::scriptString((($Detail['host_data']['id'] ?? null) ?? null)) !!}'">确定</button>
-                @endif
+                @else()
+                    <button type="button" class="btn btn-primary" onclick="javascript: location.href='/contracthost?keywords={!! \App\Services\Theme\ThemeOutput::jsFragment((($Detail['host_data']['id'] ?? null) ?? null)) !!}'">确定</button>
+                @endif()
                 @if(($ForceContract['regdated'] ?? null) == 0 || ($ForceContract['force'] ?? null) == 0)
 				<button type="button" class="btn btn-outline-light qd_cancel">取消</button>
-                @endif
+                @endif()
 			</div>
 		</div>
 	</div>
 </div>
-@endif
+@endif()
 <!-- 服务器内页 修改备注 弹窗 -->
 <div class="modal fade" id="modifyRemarkModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalCenterTitle"
 	aria-hidden="true">
 	<div class="modal-dialog modal-dialog-centered" role="document">
 		<div class="modal-content">
 			<div class="modal-header">
-				<h5 class="modal-title" id="exampleModalCenterTitle">{{ \App\Services\Theme\BladeRenderer::text((($Lang['modify_remarks'] ?? null) ?? null)) }}</h5>
+				<h5 class="modal-title" id="exampleModalCenterTitle">{{ (($Lang['modify_remarks'] ?? null) ?? null) }}</h5>
 				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
 					<span aria-hidden="true">&times;</span>
 				</button>
@@ -173,19 +171,19 @@
 			<div class="modal-body">
 				<form>
 					<div class="form-group row">
-						<label class="col-sm-2 col-form-label text-right">{{ \App\Services\Theme\BladeRenderer::text((($Lang['remarks'] ?? null) ?? null)) }}</label>
+						<label class="col-sm-2 col-form-label text-right">{{ (($Lang['remarks'] ?? null) ?? null) }}</label>
 						<div class="col-sm-9">
 							<div class="input-group">
-								<input id="remarkInp" type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['remark'] ?? null) ?? null)) }}" class="form-control api_password"
-									placeholder="{{ \App\Services\Theme\BladeRenderer::text((($Lang['please_input'] ?? null) ?? null)) }}" />
+								<input id="remarkInp" type="text" value="{{ (($Detail['host_data']['remark'] ?? null) ?? null) }}" class="form-control api_password"
+									placeholder="{{ (($Lang['please_input'] ?? null) ?? null) }}" />
 							</div>
 						</div>
 					</div>
 				</form>
 			</div>
 			<div class="modal-footer">
-				<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ \App\Services\Theme\BladeRenderer::text((($Lang['cancel'] ?? null) ?? null)) }}</button>
-				<button type="button" class="btn btn-primary" onclick="modifyRemarkSubmit({{ \App\Services\Theme\BladeRenderer::text(\think\View::scriptJson((($Think['get']['id'] ?? null) ?? null))) }})">{{ \App\Services\Theme\BladeRenderer::text((($Lang['determine'] ?? null) ?? null)) }}</button>
+				<button type="button" class="btn btn-outline-light" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+				<button type="button" class="btn btn-primary" onclick="modifyRemarkSubmit({{ \App\Services\Theme\ThemeOutput::json((($themeQuery['id'] ?? null) ?? null)) }})">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
 			</div>
 		</div>
 	</div>
@@ -196,7 +194,7 @@
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title mt-0">{{ \App\Services\Theme\BladeRenderer::text((($Lang['reset_password'] ?? null) ?? null)) }}</h5>
+                <h5 class="modal-title mt-0">{{ (($Lang['reset_password'] ?? null) ?? null) }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -204,7 +202,7 @@
             <form id="resetPassword">
                 <div class="modal-body">
                     <div class="form-group row mb-4">
-                        <label for="horizontal-firstname-input" class="col-md-3 col-form-label d-flex justify-content-end">{{ \App\Services\Theme\BladeRenderer::text((($Lang['password'] ?? null) ?? null)) }}</label>
+                        <label for="horizontal-firstname-input" class="col-md-3 col-form-label d-flex justify-content-end">{{ (($Lang['password'] ?? null) ?? null) }}</label>
                         <div class="col-md-6">
                             <input type="text" class="form-control getPassword" name="password">
                         </div>
@@ -214,9 +212,9 @@
                         <label id="password-error-tip" class="control-label error-tip" for="password"></label>
                     </div>
                     <div class="alert alert-danger" role="alert">
-                        {{ \App\Services\Theme\BladeRenderer::text((($Lang['reset_pwd_tip_one'] ?? null) ?? null)) }}<br>
-                        {{ \App\Services\Theme\BladeRenderer::text((($Lang['reset_pwd_tip_two'] ?? null) ?? null)) }}<br>
-                        {{ \App\Services\Theme\BladeRenderer::text((($Lang['reset_pwd_tip_three'] ?? null) ?? null)) }}           
+                        {{ (($Lang['reset_pwd_tip_one'] ?? null) ?? null) }}<br>
+                        {{ (($Lang['reset_pwd_tip_two'] ?? null) ?? null) }}<br>
+                        {{ (($Lang['reset_pwd_tip_three'] ?? null) ?? null) }}           
                     </div>
                     <div class="form-group row mb-4">
                         <label for="horizontal-firstname-input" class="col-md-3 col-form-label d-flex justify-content-end">强制关机</label>
@@ -229,11 +227,11 @@
                     </div>
                 </div>
                 <input type="hidden" name="func" value="crack_pass">
-                <input type="hidden" name="id" value="{{ \App\Services\Theme\BladeRenderer::text((($Think['get']['id'] ?? null) ?? null)) }}">
+                <input type="hidden" name="id" value="{{ (($themeQuery['id'] ?? null) ?? null) }}">
             </form>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">{{ \App\Services\Theme\BladeRenderer::text((($Lang['cancel'] ?? null) ?? null)) }}</button>
-                <button type="button" class="btn btn-primary submit" onclick="moduleResetPass($(this))">{{ \App\Services\Theme\BladeRenderer::text((($Lang['determine'] ?? null) ?? null)) }}</button>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                <button type="button" class="btn btn-primary submit" onclick="moduleResetPass($(this))">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
             </div>
         </div>
     </div>
@@ -245,7 +243,7 @@
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title mt-0">{{ \App\Services\Theme\BladeRenderer::text((($Lang['reinstall_system'] ?? null) ?? null)) }}</h5>
+                <h5 class="modal-title mt-0">{{ (($Lang['reinstall_system'] ?? null) ?? null) }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -254,7 +252,7 @@
                 <div class="modal-body">
                     <div class="row">
                         <div class="col-md-2  d-flex align-items-center justify-content-end">
-                            <label class="float-right mb-0">{{ \App\Services\Theme\BladeRenderer::text((($Lang['system'] ?? null) ?? null)) }}</label>
+                            <label class="float-right mb-0">{{ (($Lang['system'] ?? null) ?? null) }}</label>
                         </div>
                         <div class="col-md-5">
                             <div class="form-group mb-0">
@@ -262,39 +260,57 @@
                                 <select class="form-control configoption_os_group selectpicker" data-style="btn-default" name="os_group" onchange="moduleReinstallOsGroupChange($(this))">
                                   @foreach((($Detail['cloud_os_group'] ?? null) ?? []) as $item) 
                                     @if(strtolower(($item['name'] ?? null))=="windows")
-                                    <?php $os_svg = '1'; ?>
+                                    @php
+$os_svg = '1';
+@endphp
                                     @elseif(strtolower(($item['name'] ?? null))=="centos")
-                                    <?php $os_svg = '2'; ?>
+                                    @php
+$os_svg = '2';
+@endphp
                                     @elseif(strtolower(($item['name'] ?? null))=="ubuntu")
-                                    <?php $os_svg = '3'; ?>
+                                    @php
+$os_svg = '3';
+@endphp
                                     @elseif(strtolower(($item['name'] ?? null))=="debian")
-                                    <?php $os_svg = '4'; ?>
+                                    @php
+$os_svg = '4';
+@endphp
                                     @elseif(strtolower(($item['name'] ?? null))=="esxi")
-                                    <?php $os_svg = '5'; ?>
+                                    @php
+$os_svg = '5';
+@endphp
                                     @elseif(strtolower(($item['name'] ?? null))=="xenserver")
-                                    <?php $os_svg = '6'; ?>
+                                    @php
+$os_svg = '6';
+@endphp
                                     @elseif(strtolower(($item['name'] ?? null))=="freebsd")
-                                    <?php $os_svg = '7'; ?>
+                                    @php
+$os_svg = '7';
+@endphp
                                     @elseif(strtolower(($item['name'] ?? null))=="fedora")
-                                    <?php $os_svg = '8'; ?>
-                                    @else
-                                    <?php $os_svg = '9'; ?>
-                                    @endif
-                                    <option  data-content="<img class='mr-1' src='/upload/common/system/{{ \App\Services\Theme\BladeRenderer::text(\think\View::escapeText(($os_svg ?? null))) }}.svg' height='20'/>{{ \App\Services\Theme\BladeRenderer::text(\think\View::escapeText((($item['name'] ?? null) ?? null))) }}" value="{{ \App\Services\Theme\BladeRenderer::text((($item['id'] ?? null) ?? null)) }}">{{ \App\Services\Theme\BladeRenderer::text((($item['name'] ?? null) ?? null)) }}</option>
-                                  @endforeach
+                                    @php
+$os_svg = '8';
+@endphp
+                                    @else()
+                                    @php
+$os_svg = '9';
+@endphp
+                                    @endif()
+                                    <option  data-content="<img class='mr-1' src='/upload/common/system/{{ e(($os_svg ?? null)) }}.svg' height='20'/>{{ e((($item['name'] ?? null) ?? null)) }}" value="{{ (($item['id'] ?? null) ?? null) }}">{{ (($item['name'] ?? null) ?? null) }}</option>
+                                  @endforeach()
                                 </select>
                             </div>
                         </div>
 						
                         <div class="col-md-5">
                             <div class="form-group">
-                                <select class="form-control" name="os" data-os='{{ \App\Services\Theme\BladeRenderer::text((\think\View::scriptJson(($Detail['cloud_os'] ?? null)) ?? null)) }}'>
+                                <select class="form-control" name="os" data-os='{{ (\App\Services\Theme\ThemeOutput::json(($Detail['cloud_os'] ?? null)) ?? null) }}'>
                                     @foreach((($Detail['cloud_os'] ?? null) ?? []) as $item)
                                        
                                         
-                                          <option value="{{ \App\Services\Theme\BladeRenderer::text((($item['id'] ?? null) ?? null)) }}" data-group="{{ \App\Services\Theme\BladeRenderer::text((($item['group'] ?? null) ?? null)) }}" @if(($item['group'] ?? null) != ($Detail['cloud_os_group'][0]['id'] ?? null))style="display:none;"@endif >{{ \App\Services\Theme\BladeRenderer::text((($item['name'] ?? null) ?? null)) }}</option>
+                                          <option value="{{ (($item['id'] ?? null) ?? null) }}" data-group="{{ (($item['group'] ?? null) ?? null) }}" @if(($item['group'] ?? null) != ($Detail['cloud_os_group'][0]['id'] ?? null))style="display:none;"@endif() >{{ (($item['name'] ?? null) ?? null) }}</option>
                                         
-                                    @endforeach
+                                    @endforeach()
                                     
                                 </select>
                                 
@@ -303,7 +319,7 @@
                     </div>
                     @if(($Detail['reinstall_random_port'] ?? null))
                         <div class="form-group row">
-                            <label for="horizontal-firstname-input" class="col-md-2 col-form-label d-flex justify-content-end">{{ \App\Services\Theme\BladeRenderer::text((($Lang['port'] ?? null) ?? null)) }}</label>
+                            <label for="horizontal-firstname-input" class="col-md-2 col-form-label d-flex justify-content-end">{{ (($Lang['port'] ?? null) ?? null) }}</label>
                             <div class="col-md-5">
                                 <input type="text" class="form-control" name="port" value="22">
                             </div>
@@ -311,21 +327,21 @@
                                 <i class="fas fa-dice module_reinstall_random_port" onclick="module_reinstall_random_port()"></i>
                             </div>
                         </div>
-                    @endif
+                    @endif()
                     @if(($Detail['reinstall_format_data_disk'] ?? null))
                     <div class="row">
-                        <label class="col-md-2 col-form-label d-flex align-items-center justify-content-end" for="moduleReinstallFormatDataDisk">{{ \App\Services\Theme\BladeRenderer::text((($Lang['format_data_disk'] ?? null) ?? null)) }}</label>
+                        <label class="col-md-2 col-form-label d-flex align-items-center justify-content-end" for="moduleReinstallFormatDataDisk">{{ (($Lang['format_data_disk'] ?? null) ?? null) }}</label>
                         <div class="custom-control custom-switch custom-switch-md mb-4 ml-2" dir="ltr">
                             <input type="checkbox" class="custom-control-input" id="moduleReinstallFormatDataDisk" name="format_data_disk" value="1">
                             <label class="custom-control-label" for="moduleReinstallFormatDataDisk"></label>
                         </div>
                     </div>
-                    @endif
+                    @endif()
                     <div class="row">
                         <div class="col-md-3 offset-md-2 d-flex d-flex-cl justify-content-end">
                             <div class="custom-control custom-checkbox">
                                 <input type="checkbox" class="custom-control-input" id="moduleReinstallConfirm" value="1" onchange="reinstallConfirm($(this))">
-                                <label class="custom-control-label" for="moduleReinstallConfirm">{{ \App\Services\Theme\BladeRenderer::text((($Lang['finished_backup'] ?? null) ?? null)) }}</label>
+                                <label class="custom-control-label" for="moduleReinstallConfirm">{{ (($Lang['finished_backup'] ?? null) ?? null) }}</label>
                             </div>
                             <div class="reinstallAgreeCheckbox" id="reinstallAgreeCheckbox"></div>
                         </div>
@@ -338,11 +354,11 @@
                     </div>
                 </div>
                 <input type="hidden" name="func" value="reinstall">
-                <input type="hidden" name="id" value="{{ \App\Services\Theme\BladeRenderer::text((($Think['get']['id'] ?? null) ?? null)) }}">
+                <input type="hidden" name="id" value="{{ (($themeQuery['id'] ?? null) ?? null) }}">
             </form>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">{{ \App\Services\Theme\BladeRenderer::text((($Lang['cancel'] ?? null) ?? null)) }}</button>
-                <button type="button" class="btn btn-primary submit"  onclick="moduleReinstall($(this))">{{ \App\Services\Theme\BladeRenderer::text((($Lang['determine'] ?? null) ?? null)) }}</button>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">{{ (($Lang['cancel'] ?? null) ?? null) }}</button>
+                <button type="button" class="btn btn-primary submit"  onclick="moduleReinstall($(this))">{{ (($Lang['determine'] ?? null) ?? null) }}</button>
             </div>
         </div>
     </div>
@@ -356,7 +372,7 @@
 
 <script>
     // 重置密码密码校验规则
-    var passwordRules =  {!! (\think\View::scriptJson(($Detail['host_data']['password_rule']['rule'] ?? null)) ?? null) !!};
+    var passwordRules =  {!! (\App\Services\Theme\ThemeOutput::json(($Detail['host_data']['password_rule']['rule'] ?? null)) ?? null) !!};
     var setting_web_url = '';
     //console.log('passwordRules',passwordRules)
     $(document).on('blur', '.getPassword', function(){
@@ -393,4 +409,5 @@
         }
     });
 </script>
-<script src="@themeAsset('assets/js/servicedetail.js', '/', 'default')"></script><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+<script src="@themeAsset('assets/js/servicedetail.js', '/', 'default')"></script>
+@endsection

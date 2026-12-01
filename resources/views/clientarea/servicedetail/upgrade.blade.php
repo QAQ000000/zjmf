@@ -1,10 +1,8 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 <div class="modal fade relegation" id="modalUpgradeStepOne" tabindex="-1" role="dialog" aria-labelledby="myLargeModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-lg">
 <div class="modal-content">
 <div class="modal-header">
-<h5 class="modal-title mt-0" id="myLargeModalLabel">{{ \App\Services\Theme\BladeRenderer::text((($Lang['upgrade_downgrade'] ?? null) ?? null)) }}</h5>
+<h5 class="modal-title mt-0" id="myLargeModalLabel">{{ (($Lang['upgrade_downgrade'] ?? null) ?? null) }}</h5>
 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
 <span aria-hidden="true">&times;</span>
 </button>
@@ -57,4 +55,3 @@
   </g>
 </svg>
 </div>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>

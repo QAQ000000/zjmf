@@ -1,5 +1,3 @@
-<?php echo \App\Services\Theme\BladeRenderer::GENERATED_PREFIX; ?>
-<?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.header'); ?>
 
   <style>
 .seeInformationDiv {
@@ -467,7 +465,7 @@ color: #FCA426
   }
   </style>
 
-@include('clientarea.includes.paymodal', ['themeAutoInclude' => false, '__includeAttrs' => []])
+@include('clientarea.includes.paymodal')
 <body>
   <div class="card mb-4 bg-primary sslStatus mb-4">
 <div class="card-body">
@@ -477,32 +475,32 @@ color: #FCA426
   <div class="sslStatusOnediv">
 <div>
 <div>
-<img src="/static/images/{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['domainstatus'] ?? null) ?? null)) }}.png" alt="">
+<img src="/static/images/{{ (($Detail['host_data']['domainstatus'] ?? null) ?? null) }}.png" alt="">
 </div>
 </div>
 <div class="sslStatusOne_status">
-<span style="font-size: 20px;font-weight: bold;">{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['productname'] ?? null) ?? null)) }}</span>
-<span class="badge badge-pill font-size-12 status-{{ \App\Services\Theme\BladeRenderer::text(strtolower((string)(($Detail['host_data']['domainstatus'] ?? null) ?? null))) }}">{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['domainstatus_desc'] ?? null) ?? null)) }}</span>
+<span style="font-size: 20px;font-weight: bold;">{{ (($Detail['host_data']['productname'] ?? null) ?? null) }}</span>
+<span class="badge badge-pill font-size-12 status-{{ strtolower((string)(($Detail['host_data']['domainstatus'] ?? null) ?? null)) }}">{{ (($Detail['host_data']['domainstatus_desc'] ?? null) ?? null) }}</span>
 </div>
   </div>
   <div class="sslStatusOnedivTwo">
   @if(($Detail['host_data']['domainstatus'] ?? null) == 'Pending')
   <a href="#">
-  <button type="button" style="width:80px;" class="btn btn-primary btn-sm waves-effect waves-light" onclick="payamount({{ \App\Services\Theme\BladeRenderer::text(\think\View::scriptJson((($Detail['host_data']['invoice_id'] ?? null) ?? null))) }});">去付款</button>
+  <button type="button" style="width:80px;" class="btn btn-primary btn-sm waves-effect waves-light" onclick="payamount({{ \App\Services\Theme\ThemeOutput::json((($Detail['host_data']['invoice_id'] ?? null) ?? null)) }});">去付款</button>
   </a>
-  @endif
+  @endif()
   <!-- 未使用 ->签发 -->
   @if(($Detail['host_data']['domainstatus'] ?? null) == 'Active')
   <a href="#">
   <button type="button" style="width:80px;" id="IssueBtn" class="btn btn-primary btn-sm waves-effect waves-light issueCertBtn">签发</button>
   </a>
-  @endif
+  @endif()
 
   @if((($Detail['host_data']['domainstatus'] ?? null) != 'Pending' && ($Detail['host_data']['domainstatus'] ?? null) != 'Active' && ($Detail['host_data']['domainstatus'] ?? null) != 'Deleted'))
   <a href="#">
   <button type="button" style="min-width:80px;" id="againIssueBtn" class="btn btn-primary btn-sm waves-effect waves-light issueCertBtn">重新签发</button>
   </a>
-  @endif
+  @endif()
 
 
   </div>
@@ -512,10 +510,10 @@ color: #FCA426
 <div class="sslStatusTwo">
 <div class="sslStatusTwoDiv">
 <div>域名</div>
-<div class="poitner" id="ipdomainNames" @if(($Detail['host_data']['certssl_orderinfo']['domainNames'] ?? null)) data-toggle="modal" data-target="#sslIPdialog" @endif>
-{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['used_domainNames'] ?? null) ?? '-' ?? null)) }}@if((($Detail['host_data']['certssl_orderinfo']['domainNames'] ?? null)))
-({{ \App\Services\Theme\BladeRenderer::text((count(($Detail['host_data']['certssl_orderinfo']['domainNames_arr'] ?? null)) ?? null)) }})
-@endif
+<div class="poitner" id="ipdomainNames" @if(($Detail['host_data']['certssl_orderinfo']['domainNames'] ?? null)) data-toggle="modal" data-target="#sslIPdialog" @endif()>
+{{ (($Detail['host_data']['certssl_orderinfo']['used_domainNames'] ?? null) ?? '-' ?? null) }}@if((($Detail['host_data']['certssl_orderinfo']['domainNames'] ?? null)))
+({{ (count(($Detail['host_data']['certssl_orderinfo']['domainNames_arr'] ?? null)) ?? null) }})
+@endif()
 </div>
 </div>
 <div class="sslStatusTwoDiv">
@@ -525,20 +523,20 @@ color: #FCA426
 <div>
 @foreach((($Detail['config_options'] ?? null) ?? []) as $k => $val)
 @if(($val['name_k'] ?? null) == 'certssl_cert_year')
-{{ \App\Services\Theme\BladeRenderer::text((($val['sub_name'] ?? null) ?? null)) }}@endif
-@endforeach
+{{ (($val['sub_name'] ?? null) ?? null) }}@endif()
+@endforeach()
 </div>
-@else
+@else()
 <div>到期时间</div>
 <div>
 @if((($Detail['host_data']['domainstatus'] ?? null) == 'Deleted'))
 已过期
-@endif
+@endif()
 @if((($Detail['host_data']['domainstatus'] ?? null) == 'Issue_Active' || ($Detail['host_data']['domainstatus'] ?? null) == 'Overdue_Active'))
-{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['due_time_day'] ?? null) ?? null)) }}天后到期
-@endif
+{{ (($Detail['host_data']['certssl_orderinfo']['due_time_day'] ?? null) ?? null) }}天后到期
+@endif()
 </div>
-@endif
+@endif()
 </div>
 </div>
 </div>
@@ -579,13 +577,13 @@ color: #FCA426
   @foreach((($Detail['config_options'] ?? null) ?? []) as $k => $val)
   @if(($val['name_k'] ?? null) != 'certssl_cert_year')
 <div class="form-group ssl_orderDetail col-md-4 col-sm-12">
-  <label class="control-label">{{ \App\Services\Theme\BladeRenderer::text((($val['name'] ?? null) ?? null)) }}：</label>
+  <label class="control-label">{{ (($val['name'] ?? null) ?? null) }}：</label>
   <div>
-<span>{{ \App\Services\Theme\BladeRenderer::text((($val['sub_name'] ?? null) ?? null)) }}</span>
+<span>{{ (($val['sub_name'] ?? null) ?? null) }}</span>
   </div>
 </div>
-  @endif
-  @endforeach
+  @endif()
+  @endforeach()
   </div>
 </form>
   </div>
@@ -595,33 +593,33 @@ color: #FCA426
   <div class="form-group ssl_orderDetail">
 <label class="control-label">订单号：</label>
 <div>
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['ordernum'] ?? null) ?? null)) }}</span>
+  <span>{{ (($Detail['host_data']['ordernum'] ?? null) ?? null) }}</span>
 </div>
   </div>
   <div class="row">
 <div class="form-group ssl_orderDetail col-md-4 col-sm-12">
   <label class="control-label">订购时间：</label>
   <div>
-<span>{{ \App\Services\Theme\BladeRenderer::text(date("Y-m-d H:i", is_numeric((($Detail['host_data']['regdate'] ?? null) ?? null)) ? (int)(($Detail['host_data']['regdate'] ?? null) ?? null) : (int)strtotime((string)(($Detail['host_data']['regdate'] ?? null) ?? null)))) }}</span>
+<span>{{ date("Y-m-d H:i", is_numeric((($Detail['host_data']['regdate'] ?? null) ?? null)) ? (int)(($Detail['host_data']['regdate'] ?? null) ?? null) : (int)strtotime((string)(($Detail['host_data']['regdate'] ?? null) ?? null))) }}</span>
   </div>
 </div>
 <div class="form-group ssl_orderDetail col-md-4 col-sm-12">
   <label class="control-label">签发时间：</label>
   <div>
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['issus_time'] ?? null) ?? '-' ?? null)) }}</span>
+<span>{{ (($Detail['host_data']['certssl_orderinfo']['issus_time'] ?? null) ?? '-' ?? null) }}</span>
   </div>
 </div>
 <div class="form-group ssl_orderDetail col-md-4 col-sm-12">
   <label class="control-label">到期时间：</label>
   <div>
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['due_time'] ?? null) ?? '-' ?? null)) }}</span>
+<span>{{ (($Detail['host_data']['certssl_orderinfo']['due_time'] ?? null) ?? '-' ?? null) }}</span>
   </div>
 </div>
   </div>
   <div class="form-group ssl_orderDetail">
 <label class="control-label">客户备注：</label>
 <div>
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['remark'] ?? null) ?? null)) }}</span>
+  <span>{{ (($Detail['host_data']['remark'] ?? null) ?? null) }}</span>
   <i class="bx bx-edit-alt pointer text-primary" data-toggle="modal"
   data-target="#sslOrderRemark"></i>
 </div>
@@ -637,25 +635,25 @@ color: #FCA426
 <div class="form-group ssl_orderDetail col-md-6 col-sm-12">
   <label class="control-label">姓名：</label>
   <div>
-<span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['lastname'] ?? null) ?? '-' ?? null)) }}{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['firstname'] ?? null) ?? '-' ?? null)) }}</span>
+<span>{{ (($Detail['host_data']['certssl_orderinfo']['lastname'] ?? null) ?? '-' ?? null) }}{{ (($Detail['host_data']['certssl_orderinfo']['firstname'] ?? null) ?? '-' ?? null) }}</span>
   </div>
 </div>
   <div class="form-group ssl_orderDetail col-md-6 col-sm-12">
 <label class="control-label">部门(职位)：</label>
 <div>
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['position'] ?? null) ?? '-' ?? null)) }}</span>
+  <span>{{ (($Detail['host_data']['certssl_orderinfo']['position'] ?? null) ?? '-' ?? null) }}</span>
 </div>
   </div>
   <div class="form-group ssl_orderDetail col-md-6 col-sm-12">
 <label class="control-label">电子邮箱：</label>
 <div>
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['email'] ?? null) ?? '-' ?? null)) }}</span>
+  <span>{{ (($Detail['host_data']['certssl_orderinfo']['email'] ?? null) ?? '-' ?? null) }}</span>
 </div>
   </div>
   <div class="form-group ssl_orderDetail col-md-6 col-sm-12">
 <label class="control-label">联系电话：</label>
 <div>
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['telephone'] ?? null) ?? '-' ?? null)) }}</span>
+  <span>{{ (($Detail['host_data']['certssl_orderinfo']['telephone'] ?? null) ?? '-' ?? null) }}</span>
 </div>
   </div>
   </div>
@@ -667,37 +665,37 @@ color: #FCA426
   <div class="form-group ssl_orderDetail col-md-6 col-sm-12">
   <label class="control-label">公司名称：</label>
   <div>
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['orgName'] ?? null) ?? '-' ?? null)) }}</span>
+  <span>{{ (($Detail['host_data']['certssl_orderinfo']['orgName'] ?? null) ?? '-' ?? null) }}</span>
   </div>
   </div>
   <div class="form-group ssl_orderDetail col-md-6 col-sm-12">
   <label class="control-label">地址：</label>
   <div>
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['country_name'] ?? null) ?? '-' ?? null)) }}、{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['province'] ?? null) ?? '-' ?? null)) }}、{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['locality'] ?? null) ?? '-' ?? null)) }}</span>
+  <span>{{ (($Detail['host_data']['certssl_orderinfo']['country_name'] ?? null) ?? '-' ?? null) }}、{{ (($Detail['host_data']['certssl_orderinfo']['province'] ?? null) ?? '-' ?? null) }}、{{ (($Detail['host_data']['certssl_orderinfo']['locality'] ?? null) ?? '-' ?? null) }}</span>
   </div>
   </div>
   <div class="form-group ssl_orderDetail col-md-6 col-sm-12">
   <label class="control-label">邮政编码：</label>
   <div>
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['postalCode'] ?? null) ?? '-' ?? null)) }}</span>
+  <span>{{ (($Detail['host_data']['certssl_orderinfo']['postalCode'] ?? null) ?? '-' ?? null) }}</span>
   </div>
   </div>
   <div class="form-group ssl_orderDetail col-md-6 col-sm-12">
   <label class="control-label">联系电话：</label>
   <div>
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['company_phone'] ?? null) ?? '-' ?? null)) }}</span>
+  <span>{{ (($Detail['host_data']['certssl_orderinfo']['company_phone'] ?? null) ?? '-' ?? null) }}</span>
   </div>
   </div>
   <div class="form-group ssl_orderDetail col-md-6 col-sm-12">
   <label class="control-label">公司地址：</label>
   <div>
-  <span>{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['address'] ?? null) ?? '-' ?? null)) }}</span>
+  <span>{{ (($Detail['host_data']['certssl_orderinfo']['address'] ?? null) ?? '-' ?? null) }}</span>
   </div>
   </div>
   </div>
-@endif
+@endif()
   </div>
-  @endif
+  @endif()
   </div>
   </div>
   </div>
@@ -708,9 +706,9 @@ color: #FCA426
 <p class="ssl_p">快速上手</p>
 <div class="stepDiv">
 <div class="step
-@if(($Detail['host_data']['domainstatus'] ?? null) == 'Pending') sslIncompleteStep @endif
-@if(($Detail['host_data']['domainstatus'] ?? null) == 'Active' || ($Detail['host_data']['domainstatus'] ?? null) == 'Cancelled' || ($Detail['host_data']['domainstatus'] ?? null) == 'Verifiy_Active') sslCurrentStep @endif
-@if(($Detail['host_data']['domainstatus'] ?? null) != 'Pending' && ($Detail['host_data']['domainstatus'] ?? null) != 'Active' && ($Detail['host_data']['domainstatus'] ?? null) != 'Cancelled' && ($Detail['host_data']['domainstatus'] ?? null) != 'Verifiy_Active') sslCompletedStep @endif
+@if(($Detail['host_data']['domainstatus'] ?? null) == 'Pending') sslIncompleteStep @endif()
+@if(($Detail['host_data']['domainstatus'] ?? null) == 'Active' || ($Detail['host_data']['domainstatus'] ?? null) == 'Cancelled' || ($Detail['host_data']['domainstatus'] ?? null) == 'Verifiy_Active') sslCurrentStep @endif()
+@if(($Detail['host_data']['domainstatus'] ?? null) != 'Pending' && ($Detail['host_data']['domainstatus'] ?? null) != 'Active' && ($Detail['host_data']['domainstatus'] ?? null) != 'Cancelled' && ($Detail['host_data']['domainstatus'] ?? null) != 'Verifiy_Active') sslCompletedStep @endif()
 ">
 <div class="yuan">01</div>
 <div class="stepContent">
@@ -718,47 +716,47 @@ color: #FCA426
 @if(($Detail['host_data']['domainstatus'] ?? null) != 'Pending')
 @if(($Detail['host_data']['domainstatus'] ?? null) == 'Active')
 <div class="stepContent_text">您可以点击签发开始进行证书申请</div>
-@endif
+@endif()
 @if(($Detail['host_data']['domainstatus'] ?? null) == 'Cancelled')
 <div class="stepContent_text">您可以点击重新签发开始进行证书申请</div>
-@endif
+@endif()
 @if(($Detail['host_data']['domainstatus'] ?? null) == 'Verifiy_Active')
 <div class="stepContent_text">请您尽快添加解析记录，CA扫描认证通过后即可发布证书</div>
-@endif
+@endif()
 @if(($Detail['host_data']['domainstatus'] ?? null) == 'Issue_Active' || ($Detail['host_data']['domainstatus'] ?? null) == 'Deleted')
-<div class="stepContent_text">当前证书已于{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['issus_time'] ?? null) ?? '-' ?? null)) }}签发成功</div>
-@endif
+<div class="stepContent_text">当前证书已于{{ (($Detail['host_data']['certssl_orderinfo']['issus_time'] ?? null) ?? '-' ?? null) }}签发成功</div>
+@endif()
 
 <div>
 @if(($Detail['host_data']['domainstatus'] ?? null) == 'Verifiy_Active')
 <a href="#">
-<button type="button" style="min-width:80px;" class="btn btn-ssl-b btn-sm waves-effect waves-light verifyDoamin" data-hostid="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['id'] ?? null) ?? null)) }}">域名验证</button>
+<button type="button" style="min-width:80px;" class="btn btn-ssl-b btn-sm waves-effect waves-light verifyDoamin" data-hostid="{{ (($Detail['host_data']['id'] ?? null) ?? null) }}">域名验证</button>
 </a>
-@endif
+@endif()
 @if(($Detail['host_data']['domainstatus'] ?? null) == 'Active')
 <a href="#">
   <button type="button" style="width:80px;" class="btn btn-ssl-b btn-sm waves-effect waves-light issueCertBtn">签发</button>
 </a>
-@endif
+@endif()
 @if(($Detail['host_data']['domainstatus'] ?? null) == 'Cancelled')
 <a href="#">
 <button type="button" style="min-width:80px;" class="btn btn-ssl btn-sm waves-effect waves-light issueCertBtn">重新签发</button>
 </a>
-@endif
+@endif()
 <!-- 待验证时才显示中止审核 中止审核的意思就是取消订单 -->
 @if(($Detail['host_data']['domainstatus'] ?? null) == 'Verifiy_Active')
 <a href="#">
 <button type="button" style="min-width:80px;" class="btn btn-ssl btn-sm btn-outline-light" id="cancelIssueOrder">终止审核</button>
 </a>
-@endif
+@endif()
 </div>
-@endif
+@endif()
 </div>
 </div>
 <div class="step
-@if(($Detail['host_data']['domainstatus'] ?? null) == 'Overdue_Active' || ($Detail['host_data']['domainstatus'] ?? null) == 'Issue_Active') sslCurrentStep @endif
-@if(($Detail['host_data']['domainstatus'] ?? null) == 'Pending' || ($Detail['host_data']['domainstatus'] ?? null) == 'Active' || ($Detail['host_data']['domainstatus'] ?? null) == 'Cancelled' || ($Detail['host_data']['domainstatus'] ?? null) == 'Verifiy_Active') sslIncompleteStep @endif
-@if(($Detail['host_data']['domainstatus'] ?? null) == 'Deleted') sslCompletedStep @endif
+@if(($Detail['host_data']['domainstatus'] ?? null) == 'Overdue_Active' || ($Detail['host_data']['domainstatus'] ?? null) == 'Issue_Active') sslCurrentStep @endif()
+@if(($Detail['host_data']['domainstatus'] ?? null) == 'Pending' || ($Detail['host_data']['domainstatus'] ?? null) == 'Active' || ($Detail['host_data']['domainstatus'] ?? null) == 'Cancelled' || ($Detail['host_data']['domainstatus'] ?? null) == 'Verifiy_Active') sslIncompleteStep @endif()
+@if(($Detail['host_data']['domainstatus'] ?? null) == 'Deleted') sslCompletedStep @endif()
 ">
 <div class="yuan">02</div>
 <div class="stepContent"> 
@@ -770,19 +768,19 @@ color: #FCA426
 <button type="button" style="min-width:80px;" class="btn btn-ssl-b btn-sm waves-effect waves-light" id="downSslCert">下载证书</button>
 </a>
 </div>
-@endif
+@endif()
 </div>
 </div>
 <div style="border-color: #fff;" class="step
-@if(($Detail['host_data']['domainstatus'] ?? null) == 'Deleted') sslCurrentStep @endif
-@if(($Detail['host_data']['domainstatus'] ?? null) != 'Deleted') sslIncompleteStep @endif
+@if(($Detail['host_data']['domainstatus'] ?? null) == 'Deleted') sslCurrentStep @endif()
+@if(($Detail['host_data']['domainstatus'] ?? null) != 'Deleted') sslIncompleteStep @endif()
 ">
 <div class="yuan">03</div>
 <div class="stepContent"> 
 <div style="font-size: 16px;font-weight: bold;">证书过期</div>
 @if(($Detail['host_data']['domainstatus'] ?? null) != 'Pending')
 <div class="stepContent_text">证书到期后重新购买即可！</div>
-@endif
+@endif()
 </div>
 </div>
 </div>
@@ -907,7 +905,7 @@ color: #FCA426
 <div class="form-group d-j-a-center">
   <label for="IssueDomain" class="col-sm-3 red_label control-label label-text-right">签发域名</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['used_domainNames'] ?? null) ?? '' ?? null)) }}" class="form-control" id="IssueDomain" name="used_domainNames" placeholder="请输入签发域名">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['used_domainNames'] ?? null) ?? '' ?? null) }}" class="form-control" id="IssueDomain" name="used_domainNames" placeholder="请输入签发域名">
   </div>
 </div>
 <div class="form-group d-j-a-center" id="issueDomainTow" style="">
@@ -915,7 +913,7 @@ color: #FCA426
   <div class="col-sm-9">
 <textarea class="form-control" rows="5" name="domainNames" id="domainVerification" placeholder="不同域名或公网 IP 地址之间请使用换行符隔开，我们支持以下格式：
 idcsmart.com
-*.idcsmart.com">{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['domainNames'] ?? null) ?? '' ?? null)) }}</textarea>
+*.idcsmart.com">{{ (($Detail['host_data']['certssl_orderinfo']['domainNames'] ?? null) ?? '' ?? null) }}</textarea>
 <div style="position: absolute;bottom: 5px;right: 30px;">
   <span id="currentNum">0</span>/<span id="domainNum">0</span>
 </div>
@@ -962,31 +960,31 @@ idcsmart.com
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueLastname" class="col-sm-3 control-label label-text-right">姓</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['lastname'] ?? null) ?? '' ?? null)) }}" class="form-control" name="lastname" id="issueLastname" placeholder="请输入姓">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['lastname'] ?? null) ?? '' ?? null) }}" class="form-control" name="lastname" id="issueLastname" placeholder="请输入姓">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueName" class="col-sm-3 control-label label-text-right">名</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['firstname'] ?? null) ?? '' ?? null)) }}" class="form-control" name="firstname" id="issueName" placeholder="请输入名">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['firstname'] ?? null) ?? '' ?? null) }}" class="form-control" name="firstname" id="issueName" placeholder="请输入名">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issuePosition" class="col-sm-3 control-label label-text-right">职位</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['position'] ?? null) ?? '' ?? null)) }}" class="form-control" name="position" id="issuePosition" placeholder="请输入职位">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['position'] ?? null) ?? '' ?? null) }}" class="form-control" name="position" id="issuePosition" placeholder="请输入职位">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueEmail" class="col-sm-3 control-label label-text-right">邮箱</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['email'] ?? null) ?? '' ?? null)) }}" class="form-control" name="email" id="issueEmail" placeholder="请输入邮箱">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['email'] ?? null) ?? '' ?? null) }}" class="form-control" name="email" id="issueEmail" placeholder="请输入邮箱">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issuePhone" class="col-sm-3 control-label label-text-right">电话</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['telephone'] ?? null) ?? '' ?? null)) }}" class="form-control" name="telephone" id="issuePhone" placeholder="请输入电话">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['telephone'] ?? null) ?? '' ?? null) }}" class="form-control" name="telephone" id="issuePhone" placeholder="请输入电话">
   </div>
 </div>
   </div>
@@ -997,19 +995,19 @@ idcsmart.com
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueCorporatename" class="col-sm-3 redStar control-label label-text-right">公司名称</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['orgName'] ?? null) ?? '' ?? null)) }}" class="form-control" name="orgName" id="issueCorporatename" placeholder="请输入公司名称">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['orgName'] ?? null) ?? '' ?? null) }}" class="form-control" name="orgName" id="issueCorporatename" placeholder="请输入公司名称">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueCorporatephone" class="col-sm-3 redStar control-label label-text-right">公司电话</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['company_phone'] ?? null) ?? '' ?? null)) }}" class="form-control" id="issueCorporatephone" name="company_phone" placeholder="请输入公司名称">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['company_phone'] ?? null) ?? '' ?? null) }}" class="form-control" id="issueCorporatephone" name="company_phone" placeholder="请输入公司名称">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueCreditCode" class="col-sm-3 redStar control-label label-text-right">信用代码</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['creditCode'] ?? null) ?? '' ?? null)) }}" class="form-control" name="creditCode" id="issueCreditCode" placeholder="请输入信用代码">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['creditCode'] ?? null) ?? '' ?? null) }}" class="form-control" name="creditCode" id="issueCreditCode" placeholder="请输入信用代码">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
@@ -1017,36 +1015,36 @@ idcsmart.com
   <div class="col-sm-9">
 <select class="form-control" id="issueCountry" name="country">
   @foreach((($Detail['host_data']['iso_arr'] ?? null) ?? []) as $key => $val)
-  <option value="{{ \App\Services\Theme\BladeRenderer::text((($val['iso'] ?? null) ?? null)) }}" @if((isset($Detail['host_data']['certssl_orderinfo']['country']) && ($Detail['host_data']['certssl_orderinfo']['country'] ?? null) == ($val['iso'] ?? null))) selected @endif
-  @if((!isset($Detail['host_data']['certssl_orderinfo']['country']) && ($val['iso'] ?? null) == 'CN')) selected @endif
-  @if((isset($Detail['host_data']['certssl_orderinfo']['country']) && empty($Detail['host_data']['certssl_orderinfo']['country']) && ($val['iso'] ?? null) == 'CN')) selected @endif
-  >{{ \App\Services\Theme\BladeRenderer::text((($val['name_zh'] ?? null) ?? null)) }}({{ \App\Services\Theme\BladeRenderer::text((($val['iso'] ?? null) ?? null)) }})</option>
-  @endforeach
+  <option value="{{ (($val['iso'] ?? null) ?? null) }}" @if((isset($Detail['host_data']['certssl_orderinfo']['country']) && ($Detail['host_data']['certssl_orderinfo']['country'] ?? null) == ($val['iso'] ?? null))) selected @endif()
+  @if((!isset($Detail['host_data']['certssl_orderinfo']['country']) && ($val['iso'] ?? null) == 'CN')) selected @endif()
+  @if((isset($Detail['host_data']['certssl_orderinfo']['country']) && empty($Detail['host_data']['certssl_orderinfo']['country']) && ($val['iso'] ?? null) == 'CN')) selected @endif()
+  >{{ (($val['name_zh'] ?? null) ?? null) }}({{ (($val['iso'] ?? null) ?? null) }})</option>
+  @endforeach()
 </select>
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueProvince" class="col-sm-3 redStar control-label label-text-right">省份</label>
   <div class="col-sm-9">
-  <input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['province'] ?? null) ?? '' ?? null)) }}" class="form-control" name="province" id="issueCreditCode" placeholder="请输入省份">
+  <input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['province'] ?? null) ?? '' ?? null) }}" class="form-control" name="province" id="issueCreditCode" placeholder="请输入省份">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueCity" class="col-sm-3 redStar control-label label-text-right">城市</label>
   <div class="col-sm-9">
-  <input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['locality'] ?? null) ?? '' ?? null)) }}" class="form-control" name="locality" id="issueCreditCode" placeholder="请输入城市">
+  <input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['locality'] ?? null) ?? '' ?? null) }}" class="form-control" name="locality" id="issueCreditCode" placeholder="请输入城市">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueCompanyaddress" class="col-sm-3 redStar control-label label-text-right">公司地址</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['address'] ?? null) ?? '' ?? null)) }}" class="form-control" id="issueCompanyaddress" name="address" placeholder="请输入公司地址">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['address'] ?? null) ?? '' ?? null) }}" class="form-control" id="issueCompanyaddress" name="address" placeholder="请输入公司地址">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issuePostalCode" class="col-sm-3 redStar control-label label-text-right">邮政编码</label>
   <div class="col-sm-9">
-  <input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['postalCode'] ?? null) ?? '' ?? null)) }}" class="form-control" id="issuePostalCode" placeholder="请输入邮政编码" name="postalCode">
+  <input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['postalCode'] ?? null) ?? '' ?? null) }}" class="form-control" id="issuePostalCode" placeholder="请输入邮政编码" name="postalCode">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
@@ -1054,42 +1052,42 @@ idcsmart.com
   <div class="col-sm-9">
   <select class="form-control" id="issueCountry" name="joiCountry">
   @foreach((($Detail['host_data']['iso_arr'] ?? null) ?? []) as $key => $val)
-  <option value="{{ \App\Services\Theme\BladeRenderer::text((($val['iso'] ?? null) ?? null)) }}" @if((isset($Detail['host_data']['certssl_orderinfo']['joiCountry']) && ($Detail['host_data']['certssl_orderinfo']['joiCountry'] ?? null) == ($val['iso'] ?? null))) selected @endif
-  @if((!isset($Detail['host_data']['certssl_orderinfo']['joiCountry']) && ($val['iso'] ?? null) == 'CN')) selected @endif
-  @if((isset($Detail['host_data']['certssl_orderinfo']['joiCountry']) && empty($Detail['host_data']['certssl_orderinfo']['joiCountry']) && ($val['iso'] ?? null) == 'CN')) selected @endif
-  >{{ \App\Services\Theme\BladeRenderer::text((($val['name_zh'] ?? null) ?? null)) }}({{ \App\Services\Theme\BladeRenderer::text((($val['iso'] ?? null) ?? null)) }})</option>
-  @endforeach
+  <option value="{{ (($val['iso'] ?? null) ?? null) }}" @if((isset($Detail['host_data']['certssl_orderinfo']['joiCountry']) && ($Detail['host_data']['certssl_orderinfo']['joiCountry'] ?? null) == ($val['iso'] ?? null))) selected @endif()
+  @if((!isset($Detail['host_data']['certssl_orderinfo']['joiCountry']) && ($val['iso'] ?? null) == 'CN')) selected @endif()
+  @if((isset($Detail['host_data']['certssl_orderinfo']['joiCountry']) && empty($Detail['host_data']['certssl_orderinfo']['joiCountry']) && ($val['iso'] ?? null) == 'CN')) selected @endif()
+  >{{ (($val['name_zh'] ?? null) ?? null) }}({{ (($val['iso'] ?? null) ?? null) }})</option>
+  @endforeach()
   </select>
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueRegisteredProvince" class="col-sm-3 redStar control-label label-text-right">注册省份</label>
   <div class="col-sm-9">
-  <input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['joiProvince'] ?? null) ?? '' ?? null)) }}" class="form-control" name="joiProvince" id="issueCreditCode" placeholder="请输入注册省份">
+  <input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['joiProvince'] ?? null) ?? '' ?? null) }}" class="form-control" name="joiProvince" id="issueCreditCode" placeholder="请输入注册省份">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueRegisteredCity" class="col-sm-3 redStar control-label label-text-right">注册城市</label>
   <div class="col-sm-9">
-  <input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['joiLocality'] ?? null) ?? '' ?? null)) }}" class="form-control" name="joiLocality" id="issueCreditCode" placeholder="请输入注册城市">
+  <input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['joiLocality'] ?? null) ?? '' ?? null) }}" class="form-control" name="joiLocality" id="issueCreditCode" placeholder="请输入注册城市">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueRegisteredAddress" class="col-sm-3 redStar control-label label-text-right">注册地址</label>
   <div class="col-sm-9">
-<input type="text" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['registryAddr'] ?? null) ?? '' ?? null)) }}" class="form-control" id="issueRegisteredAddress" placeholder="请输入注册地址" name="registryAddr">
+<input type="text" value="{{ (($Detail['host_data']['certssl_orderinfo']['registryAddr'] ?? null) ?? '' ?? null) }}" class="form-control" id="issueRegisteredAddress" placeholder="请输入注册地址" name="registryAddr">
   </div>
 </div>
 <div class="form-group d-j-a-center col-sm-12 col-md-6">
   <label for="issueDateRegistration" class="col-sm-3 redStar control-label label-text-right">注册日期</label>
   <div class="col-sm-9">
-<input type="date" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['certssl_orderinfo']['dateOfIncorporation'] ?? null) ?? '' ?? null)) }}" class="form-control" id="issueDateRegistration" placeholder="请输入注册日期" name="dateOfIncorporation">
+<input type="date" value="{{ (($Detail['host_data']['certssl_orderinfo']['dateOfIncorporation'] ?? null) ?? '' ?? null) }}" class="form-control" id="issueDateRegistration" placeholder="请输入注册日期" name="dateOfIncorporation">
   </div>
 </div>
   </div>
 </div>
   </div>
-<input type="hidden" name="id" value="{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['id'] ?? null) ?? null)) }}">
+<input type="hidden" name="id" value="{{ (($Detail['host_data']['id'] ?? null) ?? null) }}">
 <input type="hidden" name="func" value="issue">
  </form>
   </div>
@@ -1117,7 +1115,7 @@ aria-hidden="true">
 <div class="form-group row">
   <label class="col-sm-3 col-form-label label-text-right">备注</label>
   <div class="col-sm-8">
-<input type="textarea" class="form-control" id="sslOrderRemarkInput" value='{{ \App\Services\Theme\BladeRenderer::text((($Detail['host_data']['remark'] ?? null) ?? null)) }}' placeholder="请输入备注" required />
+<input type="textarea" class="form-control" id="sslOrderRemarkInput" value='{{ (($Detail['host_data']['remark'] ?? null) ?? null) }}' placeholder="请输入备注" required />
   </div>
 </div>
   </form>
@@ -1125,7 +1123,7 @@ aria-hidden="true">
 
 <div class="modal-footer">
   <button type="button" class="btn btn-outline-light" data-dismiss="modal">取消</button>
-  <button type="button" class="btn btn-primary mr-2" id="modifyNotesSubmit" onclick="editSubmit({{ \App\Services\Theme\BladeRenderer::text(\think\View::scriptJson((($Detail['host_data']['id'] ?? null) ?? null))) }})">确定</button>
+  <button type="button" class="btn btn-primary mr-2" id="modifyNotesSubmit" onclick="editSubmit({{ \App\Services\Theme\ThemeOutput::json((($Detail['host_data']['id'] ?? null) ?? null)) }})">确定</button>
 </div>
   </div>
 </div>
@@ -1146,9 +1144,9 @@ aria-hidden="true">
 
   @if((($Detail['host_data']['certssl_orderinfo']['domainNames'] ?? null)))
   @foreach((($Detail['host_data']['certssl_orderinfo']['domainNames_arr'] ?? null) ?? []) as $k => $v)
-  <p>{{ \App\Services\Theme\BladeRenderer::text(($v ?? null)) }}</p>
-  @endforeach
-  @endif
+  <p>{{ ($v ?? null) }}</p>
+  @endforeach()
+  @endif()
 
   </div>
 </div>
@@ -1187,8 +1185,8 @@ $(this).addClass('borderRed')
 })
 
   let isCompanyInfo = 0
-  var hostId = '{!! \think\View::scriptString((($Detail['host_data']['id'] ?? null) ?? null)) !!}';
-  var domainStatus = '{!! \think\View::scriptString((($Detail['host_data']['domainstatus'] ?? null) ?? null)) !!}';
+  var hostId = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Detail['host_data']['id'] ?? null) ?? null)) !!}';
+  var domainStatus = '{!! \App\Services\Theme\ThemeOutput::jsFragment((($Detail['host_data']['domainstatus'] ?? null) ?? null)) !!}';
   var timer;
 
   // 状态为未付款时， 轮询
@@ -1550,7 +1548,7 @@ return $('#record_type_info').text()
   container: document.getElementById('sslVerification')   //弹框里的复制 必须获取焦点
 });
 clipboard.on('success', function (e) {
-  toastr.success('{!! \think\View::scriptString((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
+  toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
 })
 //复制 主机记录
 var clipboardT = new ClipboardJS('#host_recordcopy', {
@@ -1560,7 +1558,7 @@ return $('#host_record_info').text()
   container: document.getElementById('sslVerification') 
 });
 clipboardT.on('success', function (e) {
-  toastr.success('{!! \think\View::scriptString((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
+  toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
 })
 //复制 记录值
 var clipboardS = new ClipboardJS('#record_valuecopy', {
@@ -1570,7 +1568,7 @@ return $('#record_value_info').text()
   container: document.getElementById('sslVerification') 
 });
 clipboardS.on('success', function (e) {
-  toastr.success('{!! \think\View::scriptString((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
+  toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
 })
 //复制 文件位置
 var clipboardS = new ClipboardJS('#file_positioncopy', {
@@ -1580,7 +1578,7 @@ return $('#file_position').text()
   container: document.getElementById('sslVerification') 
 });
 clipboardS.on('success', function (e) {
-  toastr.success('{!! \think\View::scriptString((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
+  toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
 })
 //复制 文件名
 var clipboardS = new ClipboardJS('#file_namecopy', {
@@ -1590,7 +1588,7 @@ return $('#file_name').text()
   container: document.getElementById('sslVerification') 
 });
 clipboardS.on('success', function (e) {
-  toastr.success('{!! \think\View::scriptString((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
+  toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
 })
 //复制 文件内容
 var clipboardS = new ClipboardJS('#file_verifiedcopy', {
@@ -1600,7 +1598,7 @@ return $('#file_verified').text()
   container: document.getElementById('sslVerification') 
 });
 clipboardS.on('success', function (e) {
-  toastr.success('{!! \think\View::scriptString((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
+  toastr.success('{!! \App\Services\Theme\ThemeOutput::jsFragment((($Lang['copy_succeeded'] ?? null) ?? null)) !!}');
 })
   
   //高级选择
@@ -1890,4 +1888,4 @@ $('#issueDomainTow').hide()
 
 </body>
 
-</html><?php if ($themeAutoInclude ?? false) include \App\Services\Theme\BladeRenderer::compiledLayout('clientarea.footer'); ?>
+</html>
