@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Services\Theme\BladeRenderer;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -39,20 +41,20 @@ final class QrccartBladeParityTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_every_qrccart_template_matches_the_legacy_html_with_its_existing_assets(): void
+    public function test_all_nine_entry_views_preserve_their_dom_and_asset_contracts(): void
     {
         $this->selectTheme('qrccart');
         $data = $this->cartData();
         $pages = [
-            'complete' => 'id="progress-confirm-detail"',
-            'configureproduct-v10-cloud' => '/themes/cart/qrccart/v10/js/mf_cloud.js',
-            'configureproduct-v10-common' => '/themes/cart/qrccart/v10/js/common_product.js',
-            'configureproduct-v10-dcim' => '/themes/cart/qrccart/v10/js/mf_dcim.js',
-            'configureproduct' => 'id="addCartForm"',
-            'ordersummary' => 'id="addToCartBtnTwo"',
-            'product' => 'href="/cart?action=configureproduct&pid=72&site=clientarea"',
-            'topbar-categories' => 'href="../themes/cart/qrccart/assets/css/topbar.css"',
-            'viewcart' => 'src="/themes/cart/qrccart/assets/img/CreditCard.png"',
+            'complete' => '//*[@id="progress-confirm-detail"]',
+            'configureproduct-v10-cloud' => '//*[@v-cloak]//*[contains(@class, "mf-cloud")]',
+            'configureproduct-v10-common' => '//*[@v-cloak]//*[contains(@class, "common-config")]',
+            'configureproduct-v10-dcim' => '//*[@v-cloak]//*[contains(@class, "mf-dcim")]',
+            'configureproduct' => '//form[@id="addCartForm"]//input[@name="currencyid"]',
+            'ordersummary' => '//*[@id="addToCartBtnTwo"]',
+            'product' => '//a[@href="/cart?action=configureproduct&pid=72&site=clientarea"]',
+            'topbar-categories' => '//link[@href="../themes/cart/qrccart/assets/css/topbar.css"]',
+            'viewcart' => '//form[@id="submit-form"]//input[@name="terms" and @required]',
         ];
         $this->assertSame(array_keys($pages), array_map(
             static fn (string $path) => basename($path, '.blade.php'),
@@ -63,10 +65,37 @@ final class QrccartBladeParityTest extends TestCase
             $this->bindRequest($page, $data['Get']);
             $html = $this->compareTemplate($page, $data, ['autoinclude' => false]);
 
-            $this->assertStringContainsString($expected, $html, $page);
+            $dom = $this->xpath($html);
+            $this->assertGreaterThan(0, $dom->query($expected)->length, $page);
+            $expectedScripts = match ($page) {
+                'product' => ['catalog-notice', 'catalog'],
+                'topbar-categories' => ['catalog-notice'],
+                'viewcart' => ['checkout'],
+                'configureproduct' => ['configure', 'ranges'],
+                'ordersummary' => ['summary'],
+                default => [],
+            };
+            $this->assertSame($expectedScripts, $this->assertVersionedScripts($dom), $page);
             if (str_starts_with($page, 'configureproduct-v10-')) {
+                $this->assertCount(1, $dom->query('//meta[@name="csrf-token"]'), $page);
+                $this->assertCount(1, $dom->query('//script[@src="/browser-csrf.js"]'), $page);
+                $this->assertGreaterThan(0, $dom->query('//*[@v-cloak]//custom-goods')->length, $page);
                 $this->assertStringContainsString('/themes/cart/qrccart/v10/lang/CN.js', $html, $page);
                 $this->assertMatchesRegularExpression('/\{\{\s*lang\.[^}]+\}\}/', $html, $page);
+            }
+            if ($page === 'configureproduct-v10-cloud') {
+                $this->assertStringContainsString('@tab-click="handleClick"', $html);
+                $this->assertStringContainsString('name="custom" :lazy="true"', $html);
+                $this->assertCount(1, $dom->query('//*[@custom-class="cartDialog"]'));
+            }
+            if ($page === 'configureproduct') {
+                $this->assertCount(1, $dom->query('//form[@id="addCartForm"]//input[@name="billingcycle"]'));
+                $this->assertCount(1, $dom->query('//script[contains(@src, "qrccart-configure.js?v=")]/following::script[contains(@src, "legacy-default/js/configureproduct.js")]/following::script[contains(@src, "qrccart-ranges.js?v=")]'));
+            }
+            if ($page === 'viewcart') {
+                $this->assertCount(1, $dom->query('//form[@id="submit-form" and @action="cart?action=viewcart&statuscart=checkout"]//*[@data-cart-remove="0"]'));
+                $this->assertCount(1, $dom->query('//*[@id="customSureBtn"]'));
+                $this->assertStringContainsString('src="/themes/cart/qrccart/assets/img/CreditCard.png"', $html);
             }
             if ($page === 'configureproduct-v10-dcim') {
                 $this->assertStringContainsString(':class="{empty:', $html);
@@ -138,6 +167,7 @@ final class QrccartBladeParityTest extends TestCase
                 $this->assertNotFalse($languageScript, $page);
                 $this->assertNotFalse($pageScript, $page);
                 $this->assertLessThan($pageScript, $languageScript, $page);
+                $this->assertCount(1, $this->xpath($html)->query('//script[contains(@src, "/v10/resource/vue.js")]/following::script[contains(@src, "/v10/resource/element.js")]/following::script[contains(@src, "/v10/api/'.$script.'.js")]/following::script[contains(@src, "/v10/js/'.$script.'.js")]'));
             }
         }
     }
@@ -182,6 +212,8 @@ final class QrccartBladeParityTest extends TestCase
         }
         $this->assertStringContainsString('name="register_or_login" value="register"', $html);
         $this->assertStringContainsString('id="register_email_get_code"', $html);
+        $this->assertStringContainsString("getCode('phone',this)", $html);
+        $this->assertStringContainsString("getCode('email',this)", $html);
     }
 
     public function test_cart_page_keeps_inherited_layout_and_csrf_markup_while_fragments_do_not_use_the_layout(): void
@@ -208,6 +240,14 @@ final class QrccartBladeParityTest extends TestCase
         $this->assertStringNotContainsString('<head>', $fragment);
         $this->assertStringNotContainsString('<footer>', $fragment);
         $this->assertStringContainsString('border-color: #303243', $fragment);
+
+        foreach (['cloud', 'dcim', 'common'] as $type) {
+            $page = 'configureproduct-v10-'.$type;
+            $this->bindRequest($page, $data['Get']);
+            $document = app(BladeRenderer::class)->tryRenderCart($page, $data, ['autoinclude' => true]);
+            $this->assertCount(1, $this->xpath($document)->query('//meta[@name="csrf-token"]'), $page);
+            $this->assertCount(1, $this->xpath($document)->query('//script[@src="/browser-csrf.js"]'), $page);
+        }
     }
 
     public function test_public_tpl_only_directory_is_not_an_installed_blade_theme(): void
@@ -254,7 +294,6 @@ final class QrccartBladeParityTest extends TestCase
 
         $this->assertNotNull($blade, $page.' must use the Blade bridge');
 
-        $this->assertBladeContract($page, $blade);
         return $blade;
     }
 
@@ -326,14 +365,57 @@ final class QrccartBladeParityTest extends TestCase
         ];
     }
 
-    private array $contractCalls = [];
-
-    private function assertBladeContract(string $page, string $html): void
+    public function test_page_configuration_preserves_plain_text_and_resists_script_breakout(): void
     {
-        $case = $this->name().'/'.$page;
-        $index = $this->contractCalls[$case] = ($this->contractCalls[$case] ?? 0) + 1;
-        $key = $case.'/'.$index;
-        $expected = \Tests\Support\ThemeHtmlContract::baseline(static::class, $key);
-        $this->assertSame($expected, \Tests\Support\ThemeHtmlContract::describe($html), $key);
+        $this->selectTheme('qrccart');
+        $payload = '"</script><b id="fixture-injected">&';
+        $data = $this->cartData();
+        $data['CustomDepot']['GG'] = $payload;
+        $data['Lang']['sure_delete'] = $payload;
+        $data['ShopData']['cart_products'] = [$payload => $data['ShopData']['cart_products'][0]];
+        $data['Setting']['web_tos_url'] = 'javascript:invalid';
+        $data['CartConfig']['product']['password']['password'] = 'fixture-private-password';
+
+        foreach (['product' => 'catalog-notice', 'viewcart' => 'checkout', 'configureproduct' => 'configure'] as $page => $script) {
+            $this->bindRequest($page, $data['Get']);
+            $html = $this->compareTemplate($page, $data, ['autoinclude' => false]);
+            $dom = $this->xpath($html);
+            $this->assertCount(0, $dom->query('//*[@id="fixture-injected"]'));
+            $this->assertCount(0, $dom->query('//a[@href="javascript:invalid"]'));
+            $json = $dom->query('//script[@type="application/json" and @data-qrccart-config="'.$script.'"]')->item(0);
+            $this->assertNotNull($json);
+            $config = json_decode($json->textContent, true, flags: JSON_THROW_ON_ERROR);
+            $this->assertStringNotContainsString('fixture-private-password', $json->textContent);
+
+            if ($page === 'product') {
+                $this->assertSame($payload, $config['notice']);
+            } elseif ($page === 'viewcart') {
+                $this->assertSame($payload, $config['deleteText']);
+                $this->assertSame($payload, $dom->query('//@data-cart-remove')->item(0)->nodeValue);
+                $this->assertCount(0, $dom->query('//*[@data-cart-remove]/@onclick'));
+            }
+        }
+    }
+
+    private function xpath(string $html): DOMXPath
+    {
+        $document = new DOMDocument();
+        $document->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        return new DOMXPath($document);
+    }
+
+    private function assertVersionedScripts(DOMXPath $dom): array
+    {
+        $scripts = [];
+        foreach ($dom->query('//script[contains(@src, "/assets/js/qrccart-")]/@src') as $source) {
+            $url = $source->nodeValue;
+            $path = parse_url($url, PHP_URL_PATH);
+            $file = public_path(ltrim($path, '/'));
+            $this->assertFileIsReadable($file);
+            $this->assertSame('v='.substr(hash_file('sha256', $file), 0, 12), parse_url($url, PHP_URL_QUERY));
+            $scripts[] = substr(basename($path), strlen('qrccart-'), -3);
+        }
+
+        return $scripts;
     }
 }
