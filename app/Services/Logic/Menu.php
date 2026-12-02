@@ -61,29 +61,24 @@ class Menu
 			$is_open_credit_limit = $this->clientHasCredit();
 			$display_nav = array_merge($this->getDisplayNav(), $this->getVerisonDisplayNav());
 			$new_nav_list = [];
-			foreach ($nav_model as $key => $val) {
+			foreach ($nav_model as $val) {
 				if ((!$is_open_credit_limit && $val["hide_without_credit"]) || in_array($val["id"], $display_nav)) {
 					continue;
 				}
-				$nav_list[$val["id"]]["url"] = $val["url"];
-				$nav_list[$val["id"]]["lang"] = $nav_list[$val["id"]]["muti"] ? $nav_list[$val["id"]]["lang"] : $val["lang"];
-				if ($nav_list[$val["id"]]["lang"]) {
-					$lang = json_decode($nav_list[$val["id"]]["lang"], true);
-					if (!empty($language)) {
-						$nav_list[$val["id"]]["name"] = ($lang[$language] ?? null) ?: $nav_list[$val["id"]]["name"];
-					}
+				$entry = $nav_list[$val["id"]];
+				$entry["url"] = $val["url"];
+				$entry["lang"] = !empty($entry["muti"]) ? ($entry["lang"] ?? $val["lang"]) : $val["lang"];
+				if (!empty($language)) {
+					$lang = $this->decodeLanguage($entry["lang"]);
+					$entry["name"] = ($lang[$language] ?? null) ?: ($entry["name"] ?? "");
 				}
 				if (!$is_admin) {
-					unset($nav_list[$val["id"]]["nav_type"]);
-					unset($nav_list[$val["id"]]["relid"]);
-					unset($nav_list[$val["id"]]["is_display"]);
-					unset($nav_list[$val["id"]]["other_name"]);
+					unset($entry["nav_type"], $entry["relid"], $entry["is_display"], $entry["other_name"]);
 				}
-				$new_nav_list[] = $nav_list[$val["id"]];
+				$new_nav_list[] = $entry;
 			}
-			$order_nav_list = array_column($new_nav_list, null, "order");
-			ksort($order_nav_list);
-			return $this->getTree($order_nav_list, "child");
+			usort($new_nav_list, static fn ($a, $b) => ($a["order"] ?? 0) <=> ($b["order"] ?? 0));
+			return $this->getTree($new_nav_list, "child");
 		} catch (\Throwable $e) {
 			return [];
 		}
@@ -98,9 +93,8 @@ class Menu
 			$nav_list_ids = array_column($nav_list, "id");
 			$nav_model = $this->navigationRows($nav_list_ids, false);
 			$new_nav_list = $this->webPackData($nav_list, $nav_model);
-			$order_nav_list = array_column($new_nav_list, null, "order");
-			ksort($order_nav_list);
-			return $this->getTree($order_nav_list, "child");
+			usort($new_nav_list, static fn ($a, $b) => ($a["order"] ?? 0) <=> ($b["order"] ?? 0));
+			return $this->getTree($new_nav_list, "child");
 		} catch (\Throwable $e) {
 			return [];
 		}
@@ -138,9 +132,9 @@ class Menu
 	}
 	private function navigationRows(array $ids, bool $client): array
 	{
-		$key = ($client ? 'client:' : 'web:').hash('sha256', serialize($ids));
+		$key = ($client ? 'client:' : 'web:url:').hash('sha256', serialize($ids));
 		return app(SiteDataCache::class)->remember('menus:rows:'.$key, function () use ($ids, $client): array {
-			$query = DB::table('nav')->select($client ? ['id', 'url', 'lang'] : ['id', 'nav_type'])->whereIn('id', $ids);
+			$query = DB::table('nav')->select($client ? ['id', 'url', 'lang'] : ['id', 'url', 'nav_type'])->whereIn('id', $ids);
 			if ($client) {
 				$query->selectRaw('CASE WHEN url <> ? THEN 0 ELSE 1 END AS hide_without_credit', ['credit']);
 				$disabled = $this->disabledAddons();
@@ -160,6 +154,13 @@ class Menu
 		$client = ClientRequestRecord::read((int) (new \think\Request())->uid);
 		return (int) ($client['status'] ?? 0) === 1 && !empty($client['is_open_credit_limit']);
 	}
+	private function decodeLanguage(mixed $value): array
+	{
+		if (is_string($value) && $value !== "") {
+			$value = json_decode($value, true);
+		}
+		return is_array($value) ? $value : [];
+	}
 	/**
 	 * @title 组装web数据
 	 * @param $model
@@ -170,10 +171,16 @@ class Menu
 	{
 		$_data = array_column($data, null, "id");
 		$result = [];
-		foreach ($model as $key => $val) {
-			if (!isset($_data[$val["id"]])) {
+		foreach ($model as $val) {
+			$stored = $_data[$val["id"]] ?? null;
+			if ($stored === null) {
 				continue;
 			}
+			$val["nav_type"] = $val["nav_type"] ?? $stored["nav_type"];
+			if ($val["nav_type"] === "") {
+				$val["nav_type"] = $stored["nav_type"];
+			}
+			$val["url"] = $val["url"] ?? $stored["url"] ?? "";
 			switch ($val["nav_type"]) {
 				case 1:
 					$val["son"] = $this->getTopGroupData($val);
@@ -182,7 +189,7 @@ class Menu
 					$val["son"] = $this->getProductGroups($val);
 					break;
 			}
-			$val["nav_type_name"] = $this->webNavType[$_data[$val["id"]]["nav_type"]] ?: "其他";
+			$val["nav_type_name"] = $this->webNavType[$stored["nav_type"]] ?? "其他";
 			if (in_array($val["nav_type"], ["0", "4"])) {
 				$val["url"] .= $val["url"] ? ".html" : "";
 				$val["url"] = "/" . $val["url"];
@@ -197,8 +204,8 @@ class Menu
 		if ($data["custom"] == "all") {
 			$data["relid"] = DB::table("product_groups")->orderBy("order", "desc")->pluck("id")->all();
 		}
-		$data["relid"] = is_array($data["relid"]) ? $data["relid"] : explode(",", $data["relid"]);
-		return $this->getGroupsData(DB::table("product_groups")->whereIn("id", $data["relid"]));
+		$relid = $data["relid"] ?? "";
+		return $this->getGroupsData(DB::table("product_groups")->whereIn("id", is_array($relid) ? $relid : explode(",", $relid)));
 	}
 	/**
 	 * 获取商品分组
@@ -253,8 +260,8 @@ class Menu
 		if ($data["custom"] == "all") {
 			$data["relid"] = DB::table("product_first_groups")->orderBy("order", "desc")->pluck("id")->all();
 		}
-		$data["relid"] = is_array($data["relid"]) ? $data["relid"] : explode(",", $data["relid"]);
-		$first_group = DB::table("product_first_groups")->whereIn("id", $data["relid"])
+		$relid = $data["relid"] ?? "";
+		$first_group = DB::table("product_first_groups")->whereIn("id", is_array($relid) ? $relid : explode(",", $relid))
 			->orderBy("id")->get(["id", "name"])->map(static fn ($row): array => (array) $row)->all();
 		if ($first_group === []) {
 			return [];
@@ -279,14 +286,26 @@ class Menu
 				return [];
 			}
 			$nav_list = array_column($this->changeTwoArr($this->navigationDefinition($menuid)), null, "id");
+			$missingTypes = array_filter($nav_list, static fn ($entry) => !isset($entry["nav_type"]) || $entry["nav_type"] === "");
+			$storedIds = array_filter(array_keys($missingTypes));
+			$storedTypes = $storedIds === [] ? []
+				: DB::table("nav")->whereIn("id", $storedIds)->pluck("nav_type", "id")->all();
+			foreach (array_keys($missingTypes) as $navId) {
+				$nav_list[$navId]["nav_type"] = $storedTypes[$navId] ?? 0;
+			}
+			foreach ($nav_list as &$entry) {
+				$relid = $entry["relid"] ?? "";
+				$entry["relid"] = is_array($relid) ? implode(",", $relid) : (string) $relid;
+			}
+			unset($entry);
 			if ($id === null) {
 				return $nav_list;
 			}
 			if (!empty($nav_list[$id]["muti"]) && !empty($nav_list[$id]["lang"]) && $p_name == "name") {
 				$lang = get_lang("all");
 				$language = load_lang($lang);
-				$name_lang = json_decode($nav_list[$id]["lang"], true);
-				return $name_lang[$language] ?? $nav_list[$id][$p_name];
+				$name_lang = $this->decodeLanguage($nav_list[$id]["lang"]);
+				return $name_lang[$language] ?? $nav_list[$id][$p_name] ?? "";
 			}
 			return $nav_list[$id][$p_name] ?? "";
 		} catch (\Throwable $e) {
@@ -312,7 +331,10 @@ class Menu
 			return [];
 		}
 		$_data = [];
-		foreach ($data as $key => $val) {
+		foreach ($data as $val) {
+			if (!isset($val["id"])) {
+				continue;
+			}
 			$_data[$val["id"]] = ["name" => $val["name"] ?? "", "pid" => $val["pid"] ?? 0, "nav_type" => $val["nav_type"] ?? 0, "menu_type" => $val["menu_type"] ?? 1];
 		}
 		$data = array_column($data, null, "id");
@@ -334,7 +356,7 @@ class Menu
 				return [];
 			}
 			$nav_list_system = array_filter($nav_list, function ($v) use($menu_type, $nav_type) {
-				if ($v["menu_type"] == $menu_type && $v["nav_type"] == $nav_type) {
+				if (($v["menu_type"] ?? 1) == $menu_type && ($v["nav_type"] ?? 0) == $nav_type) {
 					return true;
 				}
 				return false;
@@ -349,7 +371,7 @@ class Menu
 			$diff_ids = array_diff($system_list_ids, $nav_list_system_ids);
 			foreach ($diff_ids as $val) {
 				$system_list[$val]["order"] = $val;
-				$system_list[$val]["muti"] = $system_list[$val]["lang"] ? 1 : 0;
+				$system_list[$val]["muti"] = empty($system_list[$val]["lang"]) ? 0 : 1;
 				$nav_list[] = $system_list[$val];
 			}
 			return $this->editDefaultNav($nav_list);
@@ -365,21 +387,22 @@ class Menu
 	public function addMenu($param)
 	{
 		try {
-			if (!$param["name"]) {
+			if (empty($param["name"])) {
 				throw new \think\Exception("菜单项名称不能为空");
 			}
-			if (!DB::table("menu_active")->where("id", intval($param["menu_type"]))->exists()) {
+			$menuType = intval($param["menu_type"] ?? 0);
+			if (!DB::table("menu_active")->where("id", $menuType)->exists()) {
 				throw new \think\Exception("菜单类型不存在");
 			}
 			if (DB::table($this->menu_table)->where("name", $param["name"])->exists()) {
 				throw new \think\Exception("菜单名称已存在");
 			}
-			$nav_arr = DB::table("nav")->where("menu_type", intval($param["menu_type"]));
-			if ($param["menu_type"] == 1) {
+			$nav_arr = DB::table("nav")->where("menu_type", $menuType);
+			if ($menuType === 1) {
 				$nav_arr->where("nav_type", 0);
 			}
 			$nav_arr = $nav_arr->where("menuid", 1)->orderBy("order")->get()->map(static fn ($row): array => (array) $row)->all();
-			switch (intval($param["menu_type"])) {
+			switch ($menuType) {
 				case 1:
 					$this->clentareaDefaultNav($nav_arr);
 					break;
@@ -392,9 +415,9 @@ class Menu
 			}
 			foreach ($nav_arr as $key => $val) {
 				$nav_arr[$key]["order"] = $key;
-				$nav_arr[$key]["muti"] = $val["lang"] ? 1 : 0;
+				$nav_arr[$key]["muti"] = empty($val["lang"]) ? 0 : 1;
 			}
-			return DB::table($this->menu_table)->insertGetId(["name" => $param["name"], "type" => intval($param["menu_type"]), "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
+			return DB::table($this->menu_table)->insertGetId(["name" => $param["name"], "type" => $menuType, "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
 		} catch (\Throwable $e) {
 			return 0;
 		}
@@ -414,7 +437,7 @@ class Menu
 	protected function webHeadNav(&$nav_arr)
 	{
 		foreach ($nav_arr as $key => $val) {
-			if (in_array($val["nav_type"], [1, 2])) {
+			if (in_array($val["nav_type"] ?? 0, [1, 2])) {
 				$nav_arr[$key]["custom"] = "all";
 				$nav_arr[$key]["relid"] = "";
 			}
@@ -423,31 +446,31 @@ class Menu
 	protected function webFootNav(&$nav_arr)
 	{
 		foreach ($nav_arr as $key => $val) {
-			if (in_array($val["nav_type"], [1, 2])) {
+			if (in_array($val["nav_type"] ?? 0, [1, 2])) {
 				$nav_arr[$key]["custom"] = "all";
 				$nav_arr[$key]["relid"] = "";
 			}
 		}
 	}
-	private function changeTwoArr($tree, $children = "son", $order = true)
+	private function changeTwoArr($tree, $children = "son", $order = true, $parent = null)
 	{
 		$imparr = [];
-		foreach ($tree as $w) {
+		foreach (is_array($tree) ? $tree : [] as $node) {
+			if (!is_array($node) || !isset($node["id"])) {
+				continue;
+			}
 			self::$order++;
-			if (isset($w[$children])) {
-				$order && ($w["order"] = self::$order);
-				foreach ($w[$children] as $key => $val) {
-					$w[$children][$key]["pid"] = $w["id"];
-				}
-				$t = $w[$children];
-				unset($w[$children]);
-				$imparr[] = $w;
-				if (is_array($t)) {
-					$imparr = array_merge($imparr, $this->changeTwoArr($t, $children, $order));
-				}
-			} else {
-				$order && ($w["order"] = self::$order);
-				$imparr[] = $w;
+			if ($parent !== null) {
+				$node["pid"] = $parent;
+			}
+			if ($order) {
+				$node["order"] = self::$order;
+			}
+			$descendants = $node[$children] ?? null;
+			unset($node[$children]);
+			$imparr[] = $node;
+			if (is_array($descendants)) {
+				$imparr = array_merge($imparr, $this->changeTwoArr($descendants, $children, $order, $node["id"]));
 			}
 		}
 		return $imparr;
@@ -515,12 +538,8 @@ class Menu
 	}
 	public function proGetNavId($pid)
 	{
-		$list = (new Menu())->getOneNavs("client", null);
-		$p_list = array_filter($list, function ($v) {
-			return $v["nav_type"] == 2;
-		});
-		foreach ($p_list as $key => $val) {
-			if (in_array($pid, explode(",", $val["relid"]))) {
+		foreach ($this->getOneNavs("client", null) as $val) {
+			if (($val["nav_type"] ?? 0) == 2 && in_array($pid, explode(",", $val["relid"] ?? ""))) {
 				$val["url"] = DB::table("nav")->where("id", $val["id"])->value("url");
 				return $val;
 			}
@@ -535,8 +554,9 @@ class Menu
 		$_data = array_column($data, null, "id");
 		$result = [];
 		foreach ($_data as $key => $val) {
-			if (isset($_data[$val["pid"]])) {
-				$_data[$val["pid"]][$son][] =& $_data[$key];
+			$parent = $val["pid"] ?? 0;
+			if ($parent && $parent != $key && isset($_data[$parent])) {
+				$_data[$parent][$son][] =& $_data[$key];
 			} else {
 				$result[] =& $_data[$key];
 			}
@@ -583,9 +603,9 @@ class Menu
 		}
 		foreach ($data as $k => $v) {
 			if ($v["lang"]) {
-				$lang = json_decode($v["lang"], true);
+				$lang = $this->decodeLanguage($v["lang"]);
 				if (!empty($language)) {
-					$data[$k]["name"] = $lang[$language];
+					$data[$k]["name"] = $lang[$language] ?? $v["name"];
 				}
 				unset($data[$k]["lang"]);
 			}
@@ -662,9 +682,11 @@ class Menu
 	}
 	public function addNav($params, $menuid)
 	{
-		$params["nav_type"] = \intval($params["nav_type"]);
-		$params["pid"] = \intval($params["pid"]);
-		$params["order"] = \intval($params["order"]);
+		$params["nav_type"] = \intval($params["nav_type"] ?? 0);
+		$params["pid"] = \intval($params["pid"] ?? 0);
+		$params["order"] = \intval($params["order"] ?? 0);
+		$params["url"] = $params["url"] ?? "";
+		$params["lang"] = $params["lang"] ?? "";
 		$params["menuid"] = $menuid;
 		if (!empty($params["pid"])) {
 			if (!DB::table("nav")->where("menuid", $menuid)->where("id", $params["pid"])->exists()) {
@@ -675,7 +697,7 @@ class Menu
 			$params["url"] = "";
 			$params["relid"] = "";
 		} elseif ($params["nav_type"] == 1) {
-			if (strpos($params["url"], "http://") !== 0 || strpos($params["url"], "https://") !== 0) {
+			if ($params["url"] !== "" && !str_starts_with($params["url"], "http://") && !str_starts_with($params["url"], "https://")) {
 				$params["url"] = "http://" . $params["url"];
 			}
 			$params["relid"] = "";
@@ -712,7 +734,7 @@ class Menu
 				}
 				$model = array_map(function ($v) {
 					$v["order"] = $v["id"];
-					$v["muti"] = $v["lang"] ? 1 : 0;
+					$v["muti"] = empty($v["lang"]) ? 0 : 1;
 					return $v;
 				}, $model);
 				$nav_list = $this->getOneNavs("client", null);
@@ -778,7 +800,7 @@ class Menu
 		$arr_lang = ["Cloud" => ["chinese" => "云服务器", "chinese_tw" => "雲服務器", "english" => "Cloud"], "Server" => ["chinese" => "独立服务器", "chinese_tw" => "獨立服務器", "english" => "Server"], "Other" => ["chinese" => "其他", "chinese_tw" => "其他", "english" => "Other"]];
 		foreach ($nav_group as $key => $val) {
 			$nav_group[$key]["muti"] = 0;
-			$is_exit = array_search($val["groupname"], $arr);
+			$is_exit = array_search($val["groupname"] ?? "", $arr);
 			if ($is_exit) {
 				$nav_group[$key]["lang"] = $arr_lang[$is_exit];
 				$nav_group[$key]["muti"] = 1;
@@ -792,7 +814,7 @@ class Menu
 			$nav_arr = DB::table("nav")->where("menu_type", 1)->where("nav_type", 0)->where("menuid", 1)->orderBy("order")->get()->map(static fn ($row): array => (array) $row)->all();
 			foreach ($nav_arr as $key => $val) {
 				$nav_arr[$key]["order"] = $key;
-				$nav_arr[$key]["muti"] = $val["lang"] ? 1 : 0;
+				$nav_arr[$key]["muti"] = empty($val["lang"]) ? 0 : 1;
 			}
 			$model_id = DB::table($this->menu_table)->insertGetId(["name" => "默认菜单(系统-多语言)", "type" => 1, "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
 			return DB::table("menu_active")->where("type", "client")->update(["menuid" => $model_id]);
@@ -806,8 +828,8 @@ class Menu
 		if (empty($pIds)) {
 			return self::SERVICE_NAME;
 		}
-		$ids = is_array($pIds) ? $pIds : explode(",", $pIds);
-		$type = DB::table("products")->where("id", $ids[0])->value("type");
+		$ids = is_array($pIds) ? array_values($pIds) : explode(",", $pIds);
+		$type = DB::table("products")->where("id", $ids[0] ?? 0)->value("type");
 		$tpl_name = config("product_type_tpl")[$type] ?? "";
 		if (ThemeSelection::clientareaTemplateTheme(ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes")), $tpl_name) !== null) {
 			return $tpl_name;
@@ -820,14 +842,14 @@ class Menu
 		if (empty($pIds)) {
 			return $domain . "/" . self::ORDER_FUC;
 		}
-		$ids = is_array($pIds) ? $pIds : explode(",", $pIds);
-		foreach ($ids as $key => $val) {
+		$ids = is_array($pIds) ? array_values($pIds) : explode(",", $pIds);
+		foreach ($ids as $val) {
 			if (count(explode("-", $val)) == 1) {
 				$ids[0] = $val;
 				break;
 			}
 		}
-		$info = (array) DB::table("products")->where("id", $ids[0])->first(["gid"]);
+		$info = (array) DB::table("products")->where("id", $ids[0] ?? 0)->first(["gid"]);
 		$url_suffix = $info ? "?gid=" . $info["gid"] : "";
 		return $domain . "/" . self::ORDER_FUC . $url_suffix;
 	}
@@ -840,14 +862,14 @@ class Menu
 			}
 			$nav_list = array_column($nav_list, null, "id");
 			foreach ($nav_list as $key => &$val) {
-				if ($val["nav_type"] != 2) {
+				if (($val["nav_type"] ?? 0) != 2) {
 					continue;
 				}
 				$val["senior"] = 0;
-				$val["templatePage"] = $this->getTemplatePage($val["relid"]);
+				$val["templatePage"] = $this->getTemplatePage($val["relid"] ?? "");
 				$val["orderFuc"] = 1;
 				$val["is_custom"] = 0;
-				$val["orderFucUrl"] = $this->getOrderFucUrl($val["relid"]);
+				$val["orderFucUrl"] = $this->getOrderFucUrl($val["relid"] ?? "");
 			}
 			return $this->editDefaultNav($nav_list);
 		} catch (\Throwable $e) {

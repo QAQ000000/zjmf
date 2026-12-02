@@ -118,6 +118,59 @@ final class SiteNavigationAndHookCacheTest extends TestCase
         $this->assertSame(1, $this->selectsFrom('nav'));
     }
 
+    public function test_legacy_nodes_with_partial_metadata_remain_visible(): void
+    {
+        $this->createNavigationTables();
+        DB::table('nav')->insert([
+            ['id' => 11, 'url' => 'service?groupid=11', 'lang' => '{"english":"Catalogue"}', 'nav_type' => 2, 'plugin' => ''],
+            ['id' => 12, 'url' => 'news', 'lang' => '', 'nav_type' => 0, 'plugin' => ''],
+            ['id' => 13, 'url' => 'overview', 'lang' => '', 'nav_type' => 0, 'plugin' => ''],
+        ]);
+        DB::table('menus')->insert([
+            ['id' => 1, 'nav_list' => json_encode([
+                ['id' => 11, 'name' => 'Products', 'relid' => ['42'], 'son' => [
+                    ['id' => 13, 'name' => 'Overview', 'muti' => 1, 'lang' => ['english' => 'Summary']],
+                ]],
+            ], JSON_THROW_ON_ERROR)],
+            ['id' => 2, 'nav_list' => json_encode([['id' => 12, 'name' => 'News']], JSON_THROW_ON_ERROR)],
+        ]);
+        DB::table('menu_active')->insert([
+            ['type' => 'client', 'menuid' => 1], ['type' => 'www_top', 'menuid' => 2],
+        ]);
+
+        $this->startRequest();
+        $menu = new Menu();
+        $this->assertSame(2, $menu->getOneNavs('client', 11, 'nav_type'));
+        $this->assertSame('42', $menu->getOneNavs('client', 11));
+        $this->assertSame('service?groupid=11', $menu->proGetNavId(42)['url']);
+        $projected = $menu->getNavs(language: 'english');
+        $this->assertSame('Catalogue', $projected[0]['name']);
+        $this->assertSame('Summary', $projected[0]['child'][0]['name']);
+        $this->assertSame(['/news.html'], array_column($menu->getWebNav(), 'url'));
+    }
+
+    public function test_legacy_menu_routes_accept_omitted_navigation_defaults_and_restore_parent_ids(): void
+    {
+        $this->createProductEditTables(['configuration', 'option', 'user', 'role_user', 'user_token', 'auth_rule', 'menu', 'nav']);
+        config(['app.key' => 'base64:'.base64_encode(str_repeat('n', 32))]);
+        DB::table('user')->insert(['id' => 1, 'user_login' => 'Menu Editor', 'last_login_time' => time()]);
+        DB::table('role_user')->insert(['user_id' => 1, 'role_id' => 1]);
+        DB::table('menu')->insert(['id' => 2, 'name' => 'Legacy menu', 'type' => 'client']);
+        $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
+
+        $this->postJson('/admin/menu/create_nav', ['menuid' => 2, 'name' => 'Minimal'])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('nav', ['name' => 'Minimal', 'menuid' => 2, 'nav_type' => 0, 'pid' => 0, 'order' => 0, 'url' => '', 'lang' => '']);
+
+        $this->postJson('/admin/menu/edit', ['id' => 2, 'name' => 'Legacy menu', 'nav' => [
+            ['id' => 'first', 'pid' => 0, 'name' => 'Parent'],
+            ['id' => 'second', 'pid' => 'first', 'name' => 'Child', 'nav_type' => 1, 'url' => 'https://example.test/help'],
+        ]])->assertOk()->assertJsonPath('status', 200);
+        $parentId = DB::table('nav')->where('name', 'Parent')->value('id');
+        $this->assertDatabaseHas('nav', ['menuid' => 2, 'id' => $parentId, 'name' => 'Parent', 'pid' => 0]);
+        $this->assertDatabaseHas('nav', ['menuid' => 2, 'name' => 'Child', 'pid' => $parentId, 'url' => 'https://example.test/help']);
+    }
+
     public function test_admin_system_navigation_preserves_the_json_body(): void
     {
         $this->createProductEditTables(['configuration', 'option', 'user', 'role_user', 'user_token', 'auth_rule', 'nav']);

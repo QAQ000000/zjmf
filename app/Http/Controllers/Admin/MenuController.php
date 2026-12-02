@@ -135,7 +135,7 @@ class MenuController extends AdminBaseController
 		if (!$validate->scene("edit")->check($param)) {
 			return jsonrule(["status" => 400, "msg" => $validate->getError()]);
 		}
-		$menu = \App\Support\ThinkDbBridge::name("menu")->where("id", \intval($param["id"]))->find();
+		$menu = \App\Support\ThinkDbBridge::name("menu")->where("id", \intval($param["id"] ?? 0))->find();
 		if (empty($menu)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -147,11 +147,15 @@ class MenuController extends AdminBaseController
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			$ids = [];
-			$nav_id = array_column($param["nav"], "id");
+			$nav = $param["nav"] ?? [];
+			if (!is_array($nav)) {
+				throw new \Exception("导航参数错误:缺少ID");
+			}
+			$nav_id = array_column($nav, "id");
 			$has_top = false;
 			\App\Support\ThinkDbBridge::name("nav")->where("menuid", $menu["id"])->delete();
-			foreach ($param["nav"] as $v) {
-				if (empty($v["id"]) || !isset($v["pid"])) {
+			foreach ($nav as $v) {
+				if (!is_array($v) || empty($v["id"]) || !isset($v["pid"])) {
 					throw new \Exception("导航参数错误:缺少ID");
 				}
 				if ($v["pid"] != 0 && !in_array($v["pid"], $nav_id)) {
@@ -160,15 +164,18 @@ class MenuController extends AdminBaseController
 				if ($v["pid"] == 0) {
 					$has_top = true;
 				}
-				$ids[$v["id"]]["fake_pid"] = $v["pid"];
+				$id = $v["id"];
+				$ids[$id]["fake_pid"] = $v["pid"];
+				unset($v["id"]);
 				$v["pid"] = 0;
-				$ids[$v["id"]]["navid"] = $menu_obj->addNav($v, $menu["id"]);
+				$ids[$id]["navid"] = $menu_obj->addNav($v, $menu["id"]);
 			}
 			if (!$has_top) {
 				throw new \Exception("导航参数错误:没有顶级导航");
 			}
-			foreach ($ids as $k => $v) {
-				\App\Support\ThinkDbBridge::name("nav")->where("id", $v["navid"])->update(["pid" => \intval($ids[$ids[$v["fake_pid"]]["navid"]])]);
+			foreach ($ids as $v) {
+				$parentId = $ids[$v["fake_pid"]]["navid"] ?? 0;
+				\App\Support\ThinkDbBridge::name("nav")->where("id", $v["navid"])->update(["pid" => $parentId]);
 			}
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {
@@ -222,7 +229,7 @@ class MenuController extends AdminBaseController
 		if (!$validate->check($param)) {
 			return jsonrule(["status" => 400, "msg" => $validate->getError()]);
 		}
-		$menu = \App\Support\ThinkDbBridge::name("menu")->where("id", \intval($param["menuid"]))->find();
+		$menu = \App\Support\ThinkDbBridge::name("menu")->where("id", \intval($param["menuid"] ?? 0))->find();
 		if (empty($menu)) {
 			return jsonrule(["status" => 400, "msg" => "菜单错误"]);
 		}

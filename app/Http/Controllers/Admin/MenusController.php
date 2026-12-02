@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Services\Logic\Menu;
 use App\Services\Theme\ThemeSelection;
+use App\Support\ThinkDbBridge;
 
 class MenusController extends AdminBaseController
 {
@@ -14,7 +15,6 @@ class MenusController extends AdminBaseController
 	protected $menuType = ["client" => ["field" => "client", "name" => "会员中心导航", "desc" => "此处可对会员中心导航进行修改，并放置在会员中心左侧"], "www_top" => ["field" => "www_top", "name" => "官网顶部导航", "desc" => "此处可对官网顶部导菜单航进行修改，并放置在官网页面顶部"], "www_bottom" => ["field" => "www_bottom", "name" => "官网底部导航", "desc" => "此处可对官网底部导菜单航进行修改，并放置在官网页面底部"]];
 	public $menu_table = "menus";
 	protected $hook_name = "plugin";
-	protected static $order = 0;
 	/**
 	 * @title 获取导航以及导航对应的菜单列表
 	 * @description 接口说明:获取导航以及导航对应的菜单列表
@@ -33,26 +33,23 @@ class MenusController extends AdminBaseController
 				return [];
 			}
 			$models = array_column($model, null, "id");
-			$menu_id = $param["menu_id"] ?: key($models);
-			$_model[$menu_id] = $models[$menu_id];
-			$_model = $this->setCnName($_model);
-			if (!$_model[$menu_id]["nav_list"]) {
-				return array_pop($_model);
+			$menu_id = ($param["menu_id"] ?? 0) ?: key($models);
+			$menu = $models[$menu_id] ?? null;
+			if ($menu === null) {
+				throw new \think\Exception("导航不存在");
 			}
-			$nav_list = json_decode($_model[$menu_id]["nav_list"], true);
-			$nav_list = $this->changeTwoArr($nav_list);
-			$list_ids = array_column($nav_list, "id");
-			$nav_data = \App\Support\ThinkDbBridge::name("nav")->field("url,id,nav_type")->whereIn("id", $list_ids)->select()->toArray();
-			switch ($_model[$menu_id]["type"]) {
-				case 1:
-					$_model[$menu_id]["nav_list"] = $this->packData($nav_list, $nav_data);
-					break;
-				case 2:
-				case 3:
-					$_model[$menu_id]["nav_list"] = $this->webPackData($nav_list, $nav_data);
-					break;
+			$menu = $this->setCnName([$menu])[0];
+			$tree = $this->decodeArray($menu["nav_list"] ?? "");
+			$rows = $this->navigationRows($tree);
+			$type = (int) $menu["type"];
+			$navList = $this->changeTwoArr($tree, $rows, $type);
+			if ($type === 1) {
+				$menu["nav_list"] = $this->packData($navList, $rows);
+			} elseif (in_array($type, [2, 3], true)) {
+				$menu["nav_list"] = $this->webPackData($navList, $rows);
 			}
-			return array_pop($_model);
+
+			return $menu;
 		});
 	}
 	/**
@@ -72,13 +69,13 @@ class MenusController extends AdminBaseController
 		return $this->tryCatch(function () use($param) {
 			$model = \App\Support\ThinkDbBridge::name($this->menu_table);
 			$count = $model->count();
-			if ($param["nav_type"]) {
+			if (!empty($param["nav_type"])) {
 				$model->where("type", $param["nav_type"]);
 			}
 			$active_menu = array_filter(\App\Support\ThinkDbBridge::name("menu_active")->column("menuid"));
 			\App\Support\ThinkDbBridge::name($this->menu_table)->whereNotIn("id", $active_menu)->update(["sort" => 0]);
 			\App\Support\ThinkDbBridge::name($this->menu_table)->whereIn("id", $active_menu)->update(["sort" => 1]);
-			$model = $model->page(max(1, $param["page"]), $this->getLimit())->order(["sort" => "desc", "id" => "desc"])->select()->toArray();
+			$model = $model->page(max(1, (int) ($param["page"] ?? 1)), $this->getLimit())->order(["sort" => "desc", "id" => "desc"])->select()->toArray();
 			$model = array_map(function ($v) use($active_menu) {
 				$v["is_active"] = in_array($v["id"], $active_menu) ? 1 : 0;
 				return $v;
@@ -98,147 +95,119 @@ class MenusController extends AdminBaseController
 	 */
 	public function setNavList()
 	{
-		$param = $this->request->param();
-		$db_param = ["name", "pid", "order", "fa_icon", "nav_type", "relid", "lang"];
-		return $this->tryCatch(function () use($param, $db_param) {
-			$this->delCustomProMenu($param);
-			$this->setNavListCheck($param);
-			$nav_list = $this->changeTwoArr($param["nav_list"]);
-			$nav_list_ids = [];
-			if (!empty($nav_list)) {
-				$nav_list_ids = array_column($nav_list, "id");
-			}
-			$model_ids = \App\Support\ThinkDbBridge::name("nav")->whereIn("id", $nav_list_ids)->column("id");
-			$diff_arr = array_diff($nav_list_ids, $model_ids);
-			if ($diff_arr) {
-				$msg = [];
-				$nav_list_arr = array_column($nav_list, null, "id");
-				foreach ($diff_arr as $val) {
-					$msg[] = $nav_list_arr[$val]["name"];
-				}
-				throw new \think\Exception(implode("、", $msg) . "菜单不存在！");
-			}
-			foreach ($nav_list as $key => $val) {
-				if ($nav_list[$key]["lang"]) {
-					$nav_list[$key]["lang"] = is_array($nav_list[$key]["lang"]) ? json_encode($nav_list[$key]["lang"]) : $nav_list[$key]["lang"];
-				}
-				foreach ($db_param as $k => $v) {
-					$nav_list[$key][$v] = $val[$v] ?? "";
-					if (!$nav_list[$key]["name"]) {
-						throw new \think\Exception("菜单名称不能为空");
-					}
-				}
-				if ($val["nav_type"] == 1) {
-					$val["url"] && \App\Support\ThinkDbBridge::name("nav")->where("id", $val["id"])->update(["url" => $val["url"]]);
-				}
-				if ($val["nav_type"] == 2) {
-					$nav_list[$key]["senior"] = $val["senior"] ?? 0;
-					$nav_list[$key]["templatePage"] = $val["templatePage"] ?: $this->getTemplatePage($val["relid"]);
-					$nav_list[$key]["orderFuc"] = $val["orderFuc"] ?? 1;
-					$orderFunUrl = $this->getOrderFucUrl($val["relid"]);
-					$val["orderFucUrl"] = $val["orderFucUrl"] ?: $orderFunUrl;
-					if (!$val["is_custom"] || !getEdition()) {
-						$val["orderFucUrl"] = $orderFunUrl;
-					}
-					$nav_list[$key]["orderFucUrl"] = $val["orderFucUrl"];
-				}
-			}
-			return \App\Support\ThinkDbBridge::name($this->menu_table)->where("id", $param["menu_id"])->update(["nav_list" => json_encode($this->getTree($nav_list)), "name" => $param["menu_name"]]);
-		});
+		return $this->tryCatch(fn () => $this->saveNavList($this->request->param(), false));
 	}
-	/**
-	 * @title 设置web导航对应的菜单列表
-	 * @description 接口说明:设置web导航对应的菜单列表
-	 * @param .name:menu_id type:int require:1 default: other: desc:菜单ID
-	 * @param .name:nav_list type:array require:1 default: other: desc:菜单列表项（tree）
-	 * @param .name:menu_name type:array require:1 default: other: desc:菜单name
-	 * @author xue
-	 * @url /admin/menus/setNavList
-	 * @method post
-	 */
+
 	public function setWebNavList()
 	{
-		$param = $this->request->param();
-		$db_param = ["name", "pid", "order", "fa_icon", "nav_type", "relid", "lang"];
-		return $this->tryCatch(function () use($param, $db_param) {
-			$this->delWebCustomMenu($param);
-			$this->setNavListCheck($param);
-			$nav_list = $this->changeTwoArr($param["nav_list"]);
-			$nav_list_ids = [];
-			if (!empty($nav_list)) {
-				$nav_list_ids = array_column($nav_list, "id");
+		return $this->tryCatch(fn () => $this->saveNavList($this->request->param(), true));
+	}
+
+	private function saveNavList(array $param, bool $web)
+	{
+		return ThinkDbBridge::transaction(function () use ($param, $web) {
+			$menu = $this->setNavListCheck($param);
+			if (!is_array($param["nav_list"] ?? null)) {
+				throw new \think\Exception("参数错误");
 			}
-			$model_ids = \App\Support\ThinkDbBridge::name("nav")->whereIn("id", $nav_list_ids)->column("id");
-			$diff_arr = array_diff($nav_list_ids, $model_ids);
-			if ($diff_arr) {
-				$msg = [];
-				$nav_list_arr = array_column($nav_list, null, "id");
-				foreach ($diff_arr as $val) {
-					$msg[] = $nav_list_arr[$val]["name"];
-				}
-				throw new \think\Exception(implode("、", $msg) . "菜单不存在！");
+			if ($web) {
+				$this->delWebCustomMenu($param);
+			} else {
+				$this->delCustomProMenu($param);
 			}
-			foreach ($nav_list as $key => $val) {
-				if ($nav_list[$key]["lang"]) {
-					$nav_list[$key]["lang"] = is_array($nav_list[$key]["lang"]) ? json_encode($nav_list[$key]["lang"]) : $nav_list[$key]["lang"];
-				}
-				foreach ($db_param as $k => $v) {
-					$nav_list[$key][$v] = $val[$v] ?? "";
-					if (!$nav_list[$key]["name"]) {
-						throw new \think\Exception("菜单名称不能为空");
-					}
+			$tree = $param["nav_list"];
+			$type = (int) $menu["type"];
+			$rows = $this->navigationRows($tree);
+			$previous = $this->indexNodes($this->decodeArray($menu["nav_list"] ?? ""));
+			$navList = $this->changeTwoArr($tree, $rows, $type, $previous);
+
+			$missing = [];
+			foreach ($navList as $node) {
+				if (!isset($rows[$node["id"]])) {
+					$missing[] = $node["name"];
 				}
 			}
-			return \App\Support\ThinkDbBridge::name($this->menu_table)->where("id", $param["menu_id"])->update(["nav_list" => json_encode($this->getTree($nav_list)), "name" => $param["menu_name"]]);
+			if ($missing !== []) {
+				throw new \think\Exception(implode("、", $missing) . "菜单不存在！");
+			}
+
+			foreach ($navList as &$node) {
+				if (!$node["name"]) {
+					throw new \think\Exception("菜单名称不能为空");
+				}
+				$node["lang"] = $this->languageForStorage($node["lang"]);
+				if (!$web && $node["nav_type"] === 1 && $node["url"] !== "") {
+					ThinkDbBridge::name("nav")->where("id", $node["id"])->update(["url" => $node["url"]]);
+				}
+				if (!$web && $node["nav_type"] === 2) {
+					$node["senior"] ??= 0;
+					$node["templatePage"] = ($node["templatePage"] ?? "") ?: $this->getTemplatePage($node["relid"]);
+					$node["orderFuc"] ??= 1;
+					$node["is_custom"] ??= 0;
+					$orderFucUrl = $this->getOrderFucUrl($node["relid"]);
+					$node["orderFucUrl"] = $node["is_custom"] && getEdition()
+						? (($node["orderFucUrl"] ?? "") ?: $orderFucUrl)
+						: $orderFucUrl;
+				}
+			}
+			unset($node);
+
+			return ThinkDbBridge::name($this->menu_table)->where("id", $menu["id"])->update([
+				"nav_list" => json_encode($this->getTree($navList), JSON_THROW_ON_ERROR),
+				"name" => $param["menu_name"],
+			]);
 		});
 	}
+
 	protected function setNavListCheck($param)
 	{
-		if (!$param["menu_name"]) {
+		if (empty($param["menu_name"])) {
 			throw new \think\Exception("菜单名称不能为空");
 		}
-		$menu_model = \App\Support\ThinkDbBridge::name($this->menu_table)->where("name", $param["menu_name"])->where("id", "<>", $param["menu_id"])->find();
+		$menuId = (int) ($param["menu_id"] ?? 0);
+		$menu_model = ThinkDbBridge::name($this->menu_table)->where("name", $param["menu_name"])->where("id", "<>", $menuId)->find();
 		if ($menu_model) {
 			throw new \think\Exception("菜单名称已存在");
 		}
-		$model = \App\Support\ThinkDbBridge::name($this->menu_table)->find(intval($param["menu_id"]));
+		$model = ThinkDbBridge::name($this->menu_table)->find($menuId);
 		if (!$model) {
 			throw new \think\Exception("导航不存在");
 		}
+		return $model;
 	}
 	protected function getOrderFucUrl($pIds)
 	{
-		$domain = configuration("domain");
-		if (empty($pIds)) {
-			return $domain . "/" . self::ORDER_FUC;
-		}
-		$ids = is_array($pIds) ? $pIds : explode(",", $pIds);
-		foreach ($ids as $key => $val) {
-			if (count(explode("-", $val)) == 1) {
-				$ids[0] = $val;
-				break;
-			}
-		}
-		$info = \App\Support\ThinkDbBridge::name("products")->where("id", $ids[0])->find();
-		$url_suffix = $info ? "?gid=" . $info["gid"] : "";
-		return $domain . "/" . self::ORDER_FUC . $url_suffix;
+		$url = (string) configuration("domain") . "/" . self::ORDER_FUC;
+		$product = $this->firstRelatedProduct($pIds);
+
+		return isset($product["gid"]) ? $url . "?gid=" . $product["gid"] : $url;
 	}
 	/**
 	 * 获取导航产品默认模板页
 	 */
 	protected function getTemplatePage($pIds)
 	{
-		if (empty($pIds)) {
+		$product = $this->firstRelatedProduct($pIds);
+		$tpl_name = config("product_type_tpl", [])[$product["type"] ?? ""] ?? null;
+		if ($tpl_name === null) {
 			return self::SERVICE_NAME;
 		}
-		$ids = is_array($pIds) ? $pIds : explode(",", $pIds);
-		$info = \App\Support\ThinkDbBridge::name("products")->where("id", $ids[0])->find();
-		$tpl_name = config("product_type_tpl")[$info["type"]];
 		$theme = ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
 		if (ThemeSelection::clientareaTemplateTheme($theme, $tpl_name) !== null) {
 			return $tpl_name;
 		}
 		return self::SERVICE_NAME;
+	}
+
+	private function firstRelatedProduct($ids): ?array
+	{
+		foreach ($this->parseIds($ids) as $id) {
+			if (ctype_digit((string) $id) && (int) $id > 0) {
+				return ThinkDbBridge::name("products")->find((int) $id);
+			}
+		}
+
+		return null;
 	}
 	/**
 	 * @title 根据第一个产品获取高级设置
@@ -252,7 +221,8 @@ class MenusController extends AdminBaseController
 	{
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
-			return ["orderFucUrl" => $this->getOrderFucUrl($param["pIds"]), "templatePage" => $this->getTemplatePage($param["pIds"])];
+			$pIds = $param["pIds"] ?? [];
+			return ["orderFucUrl" => $this->getOrderFucUrl($pIds), "templatePage" => $this->getTemplatePage($pIds)];
 		});
 	}
 	/**
@@ -271,7 +241,7 @@ class MenusController extends AdminBaseController
 		return $this->tryCatch(function () use($param) {
 			$check_param = ["url" => "链接", "name" => "名称", "menu_id" => "菜单id"];
 			foreach ($check_param as $key => $val) {
-				if (!$param[$key]) {
+				if (empty($param[$key])) {
 					throw new \think\Exception($val . "不能为空");
 				}
 			}
@@ -279,7 +249,7 @@ class MenusController extends AdminBaseController
 			if (!$menu_model) {
 				throw new \think\Exception("菜单项不存在！");
 			}
-			$data = ["url" => $param["url"], "name" => $param["name"], "pid" => 0, "order" => 0, "fa_icon" => $param["fa_icon"] ?: "", "nav_type" => 1, "relid" => $param["relid"] ?: "", "menuid" => 0, "lang" => $param["lang"] ?: "", "menu_type" => $menu_model["type"] ?: 1];
+			$data = ["url" => $param["url"], "name" => $param["name"], "pid" => 0, "order" => 0, "fa_icon" => $param["fa_icon"] ?? "", "nav_type" => 1, "relid" => $this->relatedIdsForStorage($param["relid"] ?? ""), "menuid" => 0, "lang" => $this->languageForStorage($param["lang"] ?? ""), "menu_type" => ($menu_model["type"] ?? 0) ?: 1];
 			return \App\Support\ThinkDbBridge::name("nav")->insertGetId($data);
 		});
 	}
@@ -298,7 +268,7 @@ class MenusController extends AdminBaseController
 		return $this->tryCatch(function () use($param) {
 			$check_param = ["name" => "名称", "menu_id" => "菜单id"];
 			foreach ($check_param as $key => $val) {
-				if (!$param[$key]) {
+				if (empty($param[$key])) {
 					throw new \think\Exception($val . "不能为空");
 				}
 			}
@@ -306,7 +276,7 @@ class MenusController extends AdminBaseController
 			if (!$menu_model) {
 				throw new \think\Exception("菜单项不存在！");
 			}
-			$data = ["url" => "", "name" => $param["name"], "pid" => 0, "order" => 0, "fa_icon" => $param["fa_icon"] ?: "", "nav_type" => 2, "relid" => $param["relid"] ?: "", "menuid" => 0, "lang" => $param["lang"] ?: "", "menu_type" => $menu_model["type"] ?: 1];
+			$data = ["url" => "", "name" => $param["name"], "pid" => 0, "order" => 0, "fa_icon" => $param["fa_icon"] ?? "", "nav_type" => 2, "relid" => $this->relatedIdsForStorage($param["relid"] ?? ""), "menuid" => 0, "lang" => $this->languageForStorage($param["lang"] ?? ""), "menu_type" => ($menu_model["type"] ?? 0) ?: 1];
 			$pid = \App\Support\ThinkDbBridge::name("nav")->insertGetId($data);
 			\App\Support\ThinkDbBridge::name("nav")->where("id", $pid)->update(["url" => "service?groupid=" . $pid]);
 			return $pid;
@@ -324,7 +294,7 @@ class MenusController extends AdminBaseController
 	public function getSystemNav()
 	{
 		$param = $this->request->param();
-		return $this->tryCatch(fn () => app(Menu::class)->getSystemNav((int) $param["menu_type"], (int) $param["nav_type"]));
+		return $this->tryCatch(fn () => app(Menu::class)->getSystemNav((int) ($param["menu_type"] ?? 1), (int) ($param["nav_type"] ?? 0)));
 	}
 	/**
 	 * @title 导航类型为产品管理时： 获取产品列表
@@ -337,19 +307,20 @@ class MenusController extends AdminBaseController
 	{
 		$param = $this->request->param();
 		return $this->tryCatch(function () use($param) {
-			$p_arr = \App\Support\ThinkDbBridge::name($this->menu_table)->field("nav_list")->where("id", intval($param["m_id"]))->column("nav_list");
+			$p_arr = \App\Support\ThinkDbBridge::name($this->menu_table)->field("nav_list")->where("id", intval($param["m_id"] ?? 0))->column("nav_list");
 			$relid = [0];
 			foreach ($p_arr as $val) {
 				if ($val) {
-					$info_arr = $this->changeTwoArr(json_decode($val, true));
+					$tree = $this->decodeArray($val);
+					$info_arr = $this->changeTwoArr($tree, $this->navigationRows($tree), 1);
 					foreach ($info_arr as $key => $info) {
 						if ($info["nav_type"] == 2 && $info["relid"]) {
-							$relid = $info["id"] != intval($param["id"]) ? array_merge($relid, explode(",", $info["relid"])) : $relid;
+							$relid = $info["id"] != intval($param["id"] ?? 0) ? array_merge($relid, $this->parseIds($info["relid"])) : $relid;
 						}
 					}
 				}
 			}
-			$relid = array_merge($relid, is_string($param["ids"]) ? explode(",", $param["ids"]) : $param["ids"]);
+			$relid = array_merge($relid, $this->parseIds($param["ids"] ?? []));
 			$model = \App\Support\ThinkDbBridge::name("products")->field("id,gid,name,type")->whereNotIn("id", array_unique($relid))->select()->toArray();
 			if (!$model) {
 				return ["tplList" => $this->getTplList()];
@@ -360,7 +331,9 @@ class MenusController extends AdminBaseController
 			foreach ($model as $key => $val) {
 				$gid = $val["gid"];
 				$val["gid"] = $val["gid"] . "-" . $val["gid"];
-				$model_group[$gid]["son"][] = $val;
+				if (isset($model_group[$gid])) {
+					$model_group[$gid]["son"][] = $val;
+				}
 			}
 			foreach ($model_group as $k => $v) {
 				$model_group[$k]["id"] = $v["id"] . "-" . $v["id"];
@@ -380,16 +353,16 @@ class MenusController extends AdminBaseController
 	{
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
-			if (!$param["name"]) {
+			if (empty($param["name"])) {
 				throw new \think\Exception("菜单名称不能为空");
 			}
-			if (!isset($this->webNavType[$param["type"]])) {
+			if (!isset($this->webNavType[$param["type"] ?? -1])) {
 				throw new \think\Exception("页面类型不存在");
 			}
-			if (!$param["menu_type"]) {
+			if (empty($param["menu_type"])) {
 				throw new \think\Exception("导航类型不存在");
 			}
-			return \App\Support\ThinkDbBridge::name("nav")->insertGetId(["name" => $param["name"], "url" => $param["url"], "pid" => 0, "nav_type" => $param["type"], "menuid" => 0, "lang" => "", "plugin" => "", "menu_type" => $param["menu_type"]]);
+			return \App\Support\ThinkDbBridge::name("nav")->insertGetId(["name" => $param["name"], "url" => $param["url"] ?? "", "pid" => 0, "nav_type" => $param["type"], "relid" => $this->relatedIdsForStorage($param["relid"] ?? ""), "menuid" => 0, "lang" => "", "plugin" => "", "menu_type" => $param["menu_type"]]);
 		});
 	}
 	protected function getTplList()
@@ -415,13 +388,13 @@ class MenusController extends AdminBaseController
 			$data = \App\Support\ThinkDbBridge::name("menu_active")->select()->toArray();
 			$list_data = \App\Support\ThinkDbBridge::name($this->menu_table)->field("id,name,type")->order(["sort" => "desc", "id" => "desc"])->select()->toArray();
 			foreach ($data as $key => $val) {
-				if (!$this->menuType[$val["type"]]) {
+				if (!isset($this->menuType[$val["type"] ?? ""])) {
 					unset($data[$key]);
 					continue;
 				}
 				$data[$key]["name"] = $this->menuType[$val["type"]]["name"] ?? "其他";
 				$data[$key]["desc"] = $this->menuType[$val["type"]]["desc"] ?? "";
-				$data[$key]["menuid"] = $val["menuid"] ?: "";
+				$data[$key]["menuid"] = ($val["menuid"] ?? "") ?: "";
 				$data[$key]["list"] = array_filter($list_data, function ($v) use($val) {
 					if ($v["type"] == $val["id"]) {
 						return true;
@@ -443,7 +416,7 @@ class MenusController extends AdminBaseController
 	{
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
-			if (!$param["id"]) {
+			if (empty($param["id"])) {
 				throw new \think\Exception("id不能为空");
 			}
 			$model = \App\Support\ThinkDbBridge::name($this->menu_table)->where("id", $param["id"])->find();
@@ -467,10 +440,10 @@ class MenusController extends AdminBaseController
 	{
 		$param = $this->request->param();
 		return $this->tryCatch(function () use($param) {
-			if (!$param["name"]) {
+			if (empty($param["name"])) {
 				throw new \think\Exception("菜单项名称不能为空");
 			}
-			$model = \App\Support\ThinkDbBridge::name("menu_active")->find(intval($param["menu_type"]));
+			$model = \App\Support\ThinkDbBridge::name("menu_active")->find(intval($param["menu_type"] ?? 0));
 			if (!$model) {
 				throw new \think\Exception("菜单类型不存在");
 			}
@@ -478,12 +451,12 @@ class MenusController extends AdminBaseController
 			if ($menu_model) {
 				throw new \think\Exception("菜单名称已存在");
 			}
-			$nav_arr = \App\Support\ThinkDbBridge::name("nav")->where("menu_type", intval($param["menu_type"]));
+			$nav_arr = \App\Support\ThinkDbBridge::name("nav")->where("menu_type", intval($param["menu_type"] ?? 0));
 			if ($param["menu_type"] == 1) {
 				$nav_arr->where("nav_type", 0);
 			}
 			$nav_arr = $nav_arr->where("menuid", 1)->order("order")->select()->toArray();
-			switch (intval($param["menu_type"])) {
+			switch (intval($param["menu_type"] ?? 0)) {
 				case 1:
 					$this->clentareaDefaultNav($nav_arr);
 					break;
@@ -496,9 +469,9 @@ class MenusController extends AdminBaseController
 			}
 			foreach ($nav_arr as $key => $val) {
 				$nav_arr[$key]["order"] = $key;
-				$nav_arr[$key]["muti"] = $val["lang"] ? 1 : 0;
+				$nav_arr[$key]["muti"] = !empty($val["lang"]) ? 1 : 0;
 			}
-			return \App\Support\ThinkDbBridge::name($this->menu_table)->insertGetId(["name" => $param["name"], "type" => intval($param["menu_type"]), "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
+			return \App\Support\ThinkDbBridge::name($this->menu_table)->insertGetId(["name" => $param["name"], "type" => intval($param["menu_type"] ?? 0), "nav_list" => json_encode($this->getTree($nav_arr)), "active" => 1]);
 		});
 	}
 	/**
@@ -515,13 +488,13 @@ class MenusController extends AdminBaseController
 	{
 		$param = $this->request->param();
 		return $this->tryCatch(function () use($param) {
-			if (!\App\Support\ThinkDbBridge::name($this->menu_table)->find($param["menu_id"])) {
+			if (!\App\Support\ThinkDbBridge::name($this->menu_table)->find($param["menu_id"] ?? 0)) {
 				throw new \think\Exception("要修改的菜单不存在");
 			}
-			if (!$param["name"]) {
+			if (empty($param["name"])) {
 				throw new \think\Exception("菜单项名称不能为空");
 			}
-			$model = \App\Support\ThinkDbBridge::name("menu_active")->find(intval($param["menu_type"]));
+			$model = \App\Support\ThinkDbBridge::name("menu_active")->find(intval($param["menu_type"] ?? 0));
 			if (!$model) {
 				throw new \think\Exception("菜单类型不存在");
 			}
@@ -529,7 +502,7 @@ class MenusController extends AdminBaseController
 			if ($menu_model) {
 				throw new \think\Exception("菜单名称已存在");
 			}
-			return \App\Support\ThinkDbBridge::name($this->menu_table)->update(["name" => $param["name"], "type" => intval($param["menu_type"]), "nav_list" => "", "active" => 1, "id" => $param["menu_id"]]);
+			return \App\Support\ThinkDbBridge::name($this->menu_table)->update(["name" => $param["name"], "type" => intval($param["menu_type"] ?? 0), "nav_list" => "", "active" => 1, "id" => $param["menu_id"]]);
 		});
 	}
 	/**
@@ -545,6 +518,9 @@ class MenusController extends AdminBaseController
 		$param = $this->request->param();
 		return $this->tryCatch(function () use($param) {
 			return \App\Support\ThinkDbBridge::transaction(function () use($param) {
+				if (empty($param["menu_id"])) {
+					throw new \think\Exception("参数错误");
+				}
 				if (\App\Support\ThinkDbBridge::name("menu_active")->where("menuid", intval($param["menu_id"]))->find()) {
 					throw new \think\Exception("菜单正被使用....");
 				}
@@ -567,11 +543,11 @@ class MenusController extends AdminBaseController
 		$param = $this->request->param();
 		return $this->tryCatch(function () use($param) {
 			return \App\Support\ThinkDbBridge::transaction(function () use($param) {
-				if (!$param["menu_id"] || !$param["old_menu_id"]) {
+				if (empty($param["menu_id"]) || empty($param["old_menu_id"])) {
 					throw new \think\Exception("参数错误");
 				}
 				\App\Support\ThinkDbBridge::name("menu_active")->where("menuid", intval($param["old_menu_id"]))->update(["menuid" => intval($param["menu_id"])]);
-				$this->directDel($param);
+				$this->directDel(["menu_id" => $param["old_menu_id"]]);
 				return \App\Support\ThinkDbBridge::name($this->menu_table)->delete($param["old_menu_id"]);
 			});
 		});
@@ -588,7 +564,7 @@ class MenusController extends AdminBaseController
 	{
 		$param = $this->request->param();
 		return $this->tryCatch(function () use($param) {
-			$menu_type = $param["menu_type"] ?: 1;
+			$menu_type = ($param["menu_type"] ?? 0) ?: 1;
 			return \App\Support\ThinkDbBridge::name($this->menu_table)->field("id,name")->where("type", $menu_type)->select()->toArray();
 		});
 	}
@@ -604,11 +580,16 @@ class MenusController extends AdminBaseController
 	{
 		$param = $this->request->param();
 		return $this->tryCatch(function () use($param) {
-			if (!$param["data"] || !is_array($param["data"])) {
+			if (empty($param["data"]) || !is_array($param["data"])) {
 				throw new \think\Exception("参数错误");
 			}
-			foreach ($param["data"] as $key => $val) {
-				\App\Support\ThinkDbBridge::name("menu_active")->where("id", $val["id"])->update(["menuid" => $val["val"]]);
+			foreach ($param["data"] as $val) {
+				if (!isset($val["id"], $val["val"])) {
+					throw new \think\Exception("参数错误");
+				}
+			}
+			foreach ($param["data"] as $val) {
+				ThinkDbBridge::name("menu_active")->where("id", $val["id"])->update(["menuid" => $val["val"]]);
 			}
 			return 1;
 		});
@@ -624,7 +605,7 @@ class MenusController extends AdminBaseController
 	{
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
-			if (!$param["menu_type"]) {
+			if (empty($param["menu_type"])) {
 				return $this->navType;
 			}
 			return $this->webNavType;
@@ -644,7 +625,7 @@ class MenusController extends AdminBaseController
 			$topGroups = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id,name")->select()->toArray();
 			$groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name")->select()->toArray();
 			$sys_tpl = [];
-			$web_default_url = config("web_default_url");
+			$web_default_url = config("web_default_url", []);
 			foreach ($tpl as $key => $val) {
 				if (in_array($key, $web_default_url)) {
 					$sys_tpl[$key] = $val;
@@ -669,12 +650,15 @@ class MenusController extends AdminBaseController
 	}
 	public function directDel($param)
 	{
-		$model = \App\Support\ThinkDbBridge::name($this->menu_table)->find($param["menu_id"]);
-		if (!$model["nav_list"]) {
-			return \App\Support\ThinkDbBridge::name($this->menu_table)->delete($param["menu_id"]);
+		$menuId = (int) ($param["menu_id"] ?? 0);
+		if ($menuId <= 0) {
+			return 0;
 		}
-		$nav_arr = $this->changeTwoArr(json_decode($model["nav_list"], true));
-		$del_ids = array_column($nav_arr, "id");
+		$model = ThinkDbBridge::name($this->menu_table)->find($menuId);
+		if (empty($model["nav_list"])) {
+			return 0;
+		}
+		$del_ids = array_keys($this->indexNodes($this->decodeArray($model["nav_list"])));
 		if ($model["type"] == 1) {
 			return $this->delCustomProMenu(["del_ids" => $del_ids]);
 		}
@@ -695,7 +679,7 @@ class MenusController extends AdminBaseController
 	protected function webHeadNav(&$nav_arr)
 	{
 		foreach ($nav_arr as $key => $val) {
-			if (in_array($val["nav_type"], [1, 2])) {
+			if (in_array((int) ($val["nav_type"] ?? 0), [1, 2], true)) {
 				$nav_arr[$key]["custom"] = "all";
 				$nav_arr[$key]["relid"] = "";
 			}
@@ -704,7 +688,7 @@ class MenusController extends AdminBaseController
 	protected function webFootNav(&$nav_arr)
 	{
 		foreach ($nav_arr as $key => $val) {
-			if (in_array($val["nav_type"], [1, 2])) {
+			if (in_array((int) ($val["nav_type"] ?? 0), [1, 2], true)) {
 				$nav_arr[$key]["custom"] = "all";
 				$nav_arr[$key]["relid"] = "";
 			}
@@ -712,10 +696,10 @@ class MenusController extends AdminBaseController
 	}
 	private function delWebCustomMenu($param)
 	{
-		if (!$param["del_ids"]) {
+		if (empty($param["del_ids"])) {
 			return true;
 		}
-		$param["del_ids"] = is_array($param["del_ids"]) ? $param["del_ids"] : explode(",", $param["del_ids"]);
+		$param["del_ids"] = $this->parseIds($param["del_ids"]);
 		$param["del_ids"] = array_filter($param["del_ids"], function ($v) {
 			if (strpos($v, "-") !== false) {
 				return false;
@@ -726,10 +710,10 @@ class MenusController extends AdminBaseController
 	}
 	private function delCustomProMenu($param)
 	{
-		if (!$param["del_ids"]) {
+		if (empty($param["del_ids"])) {
 			return true;
 		}
-		$param["del_ids"] = is_array($param["del_ids"]) ? $param["del_ids"] : explode(",", $param["del_ids"]);
+		$param["del_ids"] = $this->parseIds($param["del_ids"]);
 		if (!\App\Support\ThinkDbBridge::name("nav")->whereIn("id", array_unique($param["del_ids"]))->whereIn("nav_type", [1, 2])->select()) {
 			return true;
 		}
@@ -738,16 +722,16 @@ class MenusController extends AdminBaseController
 	public function addHookMenu($data)
 	{
 		return $this->tryCatch(function () use($data) {
-			if (!$data["menu_type"]) {
+			if (empty($data["menu_type"])) {
 				throw new \think\Exception("定义菜单归属，参考" . json_encode($this->menuType));
 			}
-			if (!$data[$this->hook_name]) {
+			if (empty($data[$this->hook_name])) {
 				throw new \think\Exception("插件名称?");
 			}
 			if (!\App\Support\ThinkDbBridge::name("nav")->where($this->hook_name, $data[$this->hook_name])->find()) {
 				throw new \think\Exception("插件名称已存在");
 			}
-			$arr = ["name" => $data["name"], "url" => $data["url"], "pid" => 0, "order" => 0, "fa_icon" => $data["fa_icon"] ?: "", "nav_type" => 3, "relid" => "", "lang" => $data["lang"] ?: "", "menu_type" => $data["menu_type"], $this->hook_name => $data[$this->hook_name]];
+			$arr = ["name" => $data["name"] ?? "", "url" => $data["url"] ?? "", "pid" => 0, "order" => 0, "fa_icon" => $data["fa_icon"] ?? "", "nav_type" => 3, "relid" => "", "lang" => $this->languageForStorage($data["lang"] ?? ""), "menu_type" => $data["menu_type"], $this->hook_name => $data[$this->hook_name]];
 			return \App\Support\ThinkDbBridge::name("nav")->insert($arr);
 		});
 	}
@@ -765,10 +749,11 @@ class MenusController extends AdminBaseController
 				return [];
 			}
 			$model = \App\Support\ThinkDbBridge::name($this->menu_table)->find($menuid);
-			if (!$model || !$model["nav_list"]) {
+			if (empty($model["nav_list"])) {
 				return [];
 			}
-			$nav_list = array_column($this->changeTwoArr(json_decode($model["nav_list"], true)), null, "id");
+			$tree = $this->decodeArray($model["nav_list"]);
+			$nav_list = array_column($this->changeTwoArr($tree, $this->navigationRows($tree), (int) ($model["type"] ?? 1)), null, "id");
 			return $nav_list[$id][$p_name] ?? "";
 		} catch (\Throwable $e) {
 			return [$e->getMessage(), $e->getLine()];
@@ -778,7 +763,7 @@ class MenusController extends AdminBaseController
 	{
 		$nav_model = \App\Support\ThinkDbBridge::name("menu_active")->select()->toArray();
 		foreach ($nav_model as $key => $val) {
-			$nav_model[$key]["cn_name"] = $this->menuType[$val["type"]]["name"];
+			$nav_model[$key]["cn_name"] = $this->menuType[$val["type"] ?? ""]["name"] ?? "未知类型";
 		}
 		if ($nav_model) {
 			$nav_model = array_column($nav_model, "cn_name", "id");
@@ -790,26 +775,27 @@ class MenusController extends AdminBaseController
 	}
 	private function packData($model, $data)
 	{
-		$_data = array_column($data, null, "id");
+		if ($model === []) {
+			return [];
+		}
 		$result = [];
-		foreach ($model as $key => $val) {
-			if (!isset($_data[$val["id"]])) {
+		$displayNav = app(Menu::class)->getDisplayNav();
+		$edition = getEdition();
+		foreach ($model as $val) {
+			if (!isset($data[$val["id"]])) {
 				continue;
 			}
 			$val["is_display"] = 0;
 			$val["other_name"] = "";
-			$displayNav = (new \app\common\logic\Menu())->getDisplayNav();
 			if (in_array($val["id"], $displayNav)) {
 				$val["is_display"] = 1;
 				$val["other_name"] = "(该功能已停用)";
 			}
-			if (!getEdition()) {
-				if (isset($val["orderFuc"])) {
-					$val["orderFuc"] = 0;
-				}
+			if (!$edition && isset($val["orderFuc"])) {
+				$val["orderFuc"] = 0;
 			}
-			$val["nav_type_name"] = $this->navType[$_data[$val["id"]]["nav_type"]] ?: "其他";
-			$val["url"] = $_data[$val["id"]]["url"] ?? "";
+			$val["nav_type_name"] = $this->navType[$val["nav_type"]] ?? "其他";
+			$val["url"] = htmlspecialchars_decode((string) ($data[$val["id"]]["url"] ?? ""));
 			$result[] = $val;
 		}
 		return $this->getTree($result);
@@ -822,10 +808,9 @@ class MenusController extends AdminBaseController
 	 */
 	private function webPackData($model, $data)
 	{
-		$_data = array_column($data, null, "id");
 		$result = [];
-		foreach ($model as $key => $val) {
-			if (!isset($_data[$val["id"]])) {
+		foreach ($model as $val) {
+			if (!isset($data[$val["id"]])) {
 				continue;
 			}
 			switch ($val["nav_type"]) {
@@ -836,7 +821,7 @@ class MenusController extends AdminBaseController
 					$val["son"] = $this->getProductGroups($val);
 					break;
 			}
-			$val["nav_type_name"] = $this->webNavType[$_data[$val["id"]]["nav_type"]] ?: "其他";
+			$val["nav_type_name"] = $this->webNavType[$val["nav_type"]] ?? "其他";
 			$result[] = $val;
 		}
 		return $this->getTree($result);
@@ -847,7 +832,7 @@ class MenusController extends AdminBaseController
 		if ($data["custom"] == "all") {
 			$data["relid"] = \App\Support\ThinkDbBridge::name("product_first_groups")->order("order", "desc")->column("id");
 		}
-		$data["relid"] = is_array($data["relid"]) ? $data["relid"] : explode(",", $data["relid"]);
+		$data["relid"] = $this->parseIds($data["relid"] ?? []);
 		$first_group = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id, name, order")->whereIn("id", $data["relid"])->select();
 		$result = [];
 		foreach ($first_group as $k => $v) {
@@ -862,7 +847,7 @@ class MenusController extends AdminBaseController
 		if ($data["custom"] == "all") {
 			$data["relid"] = \App\Support\ThinkDbBridge::name("product_groups")->order("order", "desc")->column("id");
 		}
-		$data["relid"] = is_array($data["relid"]) ? $data["relid"] : explode(",", $data["relid"]);
+		$data["relid"] = $this->parseIds($data["relid"] ?? []);
 		return $this->getGroupsData([["id", "in", $data["relid"]]]);
 	}
 	/**
@@ -892,8 +877,8 @@ class MenusController extends AdminBaseController
 	{
 		$data = \App\Support\ThinkDbBridge::name("products")->where($where);
 		if ($url) {
-			$result = $data->find();
-			$result["web_url"] = config("product_type_web_tpl")[$result["type"]] ?? "";
+			$result = $data->find() ?? [];
+			$result["web_url"] = config("product_type_web_tpl", [])[$result["type"] ?? ""] ?? "";
 			$result["web_url"] .= $result["web_url"] ? ".html" : "";
 			return $result;
 		}
@@ -905,43 +890,112 @@ class MenusController extends AdminBaseController
 		}
 		return $arr;
 	}
-	private function changeTwoArr($tree, $children = "son", $order = true)
+	private function decodeArray($value): array
 	{
-		$imparr = [];
-		foreach ($tree as $w) {
-			$w_lang = $w["lang"];
-			$w["lang"] = (function () use($w_lang) {
-				if (is_array($w_lang)) {
-					return json_encode($w_lang);
-				}
-				return json_decode($w_lang, true);
-			})();
-			if (!isset($w["muti"])) {
-				$w["muti"] = $w["lang"] ? 1 : 0;
+		if (is_string($value) && $value !== "") {
+			$value = json_decode($value, true);
+		}
+
+		return is_array($value) ? $value : [];
+	}
+
+	private function languageForStorage($value): string
+	{
+		$lang = $this->decodeArray($value);
+
+		return $lang ? json_encode($lang, JSON_THROW_ON_ERROR) : "";
+	}
+
+	private function parseIds($value): array
+	{
+		$ids = is_array($value) ? $value : explode(",", is_scalar($value) ? (string) $value : "");
+
+		return array_values(array_filter($ids, static fn ($id) => (is_int($id) || is_string($id)) && $id !== ""));
+	}
+
+	private function relatedIdsForStorage($value): string
+	{
+		return implode(",", $this->parseIds($value));
+	}
+
+	private function indexNodes(array $tree): array
+	{
+		$result = [];
+		foreach ($tree as $node) {
+			if (!is_array($node)) {
+				continue;
 			}
-			$w["muti"] = $w["muti"] ? 1 : 0;
-			$order && ($w["order"] = self::$order++);
-			if (in_array($w["menu_type"], [2, 3]) && in_array($w["nav_type"], [1, 2])) {
-				unset($w[$children]);
+			if (isset($node["id"]) && (is_int($node["id"]) || is_string($node["id"]))) {
+				$result[$node["id"]] = $node;
 			}
-			if (isset($w["url"])) {
-				$w["url"] = htmlspecialchars_decode($w["url"]);
-			}
-			if (isset($w[$children])) {
-				foreach ($w[$children] as $key => $val) {
-					$w[$children][$key]["pid"] = $w["id"];
-				}
-				$t = $w[$children];
-				unset($w[$children]);
-				$imparr[] = $w;
-				if (is_array($t)) {
-					$imparr = array_merge($imparr, $this->changeTwoArr($t, $children, $order));
-				}
-			} else {
-				$imparr[] = $w;
+			if (is_array($node["son"] ?? null)) {
+				$result += $this->indexNodes($node["son"]);
 			}
 		}
-		return $imparr;
+
+		return $result;
+	}
+
+	private function navigationRows(array $tree): array
+	{
+		$ids = array_filter(array_keys($this->indexNodes($tree)), static fn ($id) => ctype_digit((string) $id));
+		if ($ids === []) {
+			return [];
+		}
+
+		return array_column(ThinkDbBridge::name("nav")->whereIn("id", $ids)->select()->toArray(), null, "id");
+	}
+
+	private function changeTwoArr(array $tree, array $rows, int $menuType, array $previous = [], int|string|null $parent = null, int &$order = 0): array
+	{
+		$result = [];
+		foreach ($tree as $node) {
+			if (!is_array($node)) {
+				continue;
+			}
+			$id = $node["id"] ?? 0;
+			if (!is_int($id) && !is_string($id)) {
+				$id = 0;
+			}
+			$children = $node["son"] ?? [];
+			$pid = $parent ?? ($node["pid"] ?? 0);
+			$row = $rows[$id] ?? [];
+			$url = $node["url"] ?? ($menuType === 1 ? ($row["url"] ?? null) : null);
+			$node += $previous[$id] ?? [];
+			unset($node["son"]);
+			$node["id"] = $id;
+			$node["name"] ??= $row["name"] ?? "";
+			$node["pid"] = $pid;
+			$node["order"] = $order++;
+			$node["fa_icon"] ??= $row["fa_icon"] ?? "";
+			$node["relid"] ??= $row["relid"] ?? "";
+			$node["menu_type"] = (int) (($node["menu_type"] ?? 0) ?: ($row["menu_type"] ?? $menuType));
+			$navType = $node["nav_type"] ?? "";
+			$node["nav_type"] = (int) ($navType === "" ? ($row["nav_type"] ?? 0) : $navType);
+			$webGroup = in_array($menuType, [2, 3], true) && in_array($node["nav_type"], [1, 2], true);
+			if ($node["nav_type"] === 2 && $menuType === 1) {
+				// The client product editor reads a comma-separated list.
+				$node["relid"] = $this->relatedIdsForStorage($node["relid"]);
+			} elseif ($webGroup) {
+				// The website product editor binds its multi-select to an array.
+				$node["relid"] = array_map("strval", $this->parseIds($node["relid"]));
+				$node["custom"] ??= "all";
+			}
+			$node["url"] = htmlspecialchars_decode((string) ($url ?? $node["url"] ?? $row["url"] ?? ""));
+			$node["lang"] = $this->decodeArray($node["lang"] ?? $row["lang"] ?? "") ?: null;
+			$node["muti"] = ($node["muti"] ?? $node["lang"]) ? 1 : 0;
+			$result[] = $node;
+
+			// Website product groups display generated children that are not saved navigation nodes.
+			if ($webGroup) {
+				continue;
+			}
+			if (is_array($children) && $children !== []) {
+				$result = array_merge($result, $this->changeTwoArr($children, $rows, $menuType, $previous, $id, $order));
+			}
+		}
+
+		return $result;
 	}
 	private function getTree($data, $son = "son")
 	{
@@ -951,8 +1005,8 @@ class MenusController extends AdminBaseController
 		$_data = array_column($data, null, "id");
 		$result = [];
 		foreach ($_data as $key => $val) {
-			if (isset($_data[$val["pid"]])) {
-				$_data[$val["pid"]][$son][] =& $_data[$key];
+			if (($parent = $val["pid"] ?? 0) != $key && isset($_data[$parent])) {
+				$_data[$parent][$son][] =& $_data[$key];
 			} else {
 				$result[] =& $_data[$key];
 			}
@@ -969,7 +1023,7 @@ class MenusController extends AdminBaseController
 	}
 	private function getLimit()
 	{
-		$limit = max(1, $this->request->limit);
+		$limit = max(1, (int) $this->request->param("limit", 50));
 		if ($limit > 50) {
 			$limit = 50;
 		}
@@ -999,10 +1053,10 @@ class MenusController extends AdminBaseController
 	public function saveLinks()
 	{
 		$param = $this->request->param();
-		$data_ins["name"] = $param["name"];
-		$data_ins["domain"] = $param["domain"];
-		$data_ins["link_tag"] = $param["link_tag"];
-		$data_ins["is_open"] = $param["is_open"];
+		$data_ins["name"] = $param["name"] ?? "";
+		$data_ins["domain"] = $param["domain"] ?? "";
+		$data_ins["link_tag"] = $param["link_tag"] ?? "";
+		$data_ins["is_open"] = $param["is_open"] ?? 0;
 		$data_ins["id"] = $param["id"] ?? 0;
 		$validate = new \think\Validate(["name" => "require", "domain" => "url", "link_tag" => "require"]);
 		$validate->message(["name" => "名称不能为空", "domain" => "地址不正确", "link_tag" => "标签不能为空"]);
@@ -1031,7 +1085,7 @@ class MenusController extends AdminBaseController
 		$param = $this->request->param();
 		$FriendlyLinks = new \app\admin\model\FriendlyLinksModel();
 		try {
-			$FriendlyLinks->deleteData($param["id"]);
+			$FriendlyLinks->deleteData($param["id"] ?? 0);
 		} catch (\Exception $exception) {
 			return json(["status" => 400, "msg" => $exception->getMessage()]);
 		}
@@ -1055,11 +1109,11 @@ class MenusController extends AdminBaseController
 		$param = $this->request->param();
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$order = strval($param["order"]) ? strval($param["order"]) : "create_time";
+		$order = (string) ($param["order"] ?? "") ?: "create_time";
 		$sorting = $param["sorting"] ?? "DESC";
 		$FriendlyLinks = new \app\admin\model\FriendlyLinksModel();
 		try {
-			$data = $FriendlyLinks->getAllPage($param, $page, $limit, $order, $sorting);
+			$data = $FriendlyLinks->getAllPage($param + ["keywords" => ""], $page, $limit, $order, $sorting);
 		} catch (\Exception $exception) {
 			return json(["status" => 400, "msg" => $exception->getMessage()]);
 		}
