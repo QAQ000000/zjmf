@@ -259,7 +259,7 @@ class Cron extends \think\console\Command
 				}
 			}
 			try {
-				$result = commonCurl($push["url"], $data, 30);
+				$result = app(\App\Services\Http\LegacyHttpClient::class)->downstreamRequest($push["url"], $data);
 				if (($result["status"] ?? null) == 200) {
 					ThinkDbBridge::name("zjmf_pushhost")->where("id", $push["id"])
 						->where("status", 0)->where("num", $attempt)->update(["status" => 1]);
@@ -488,9 +488,10 @@ class Cron extends \think\console\Command
 		$hostId = (int) $candidate["id"];
 		$uid = (int) $candidate["uid"];
 		$invoiceIds = $this->hostRenewalInvoiceIds($hostId, $uid);
+		$declined = null;
 
 		try {
-			return ThinkDbBridge::transaction(function () use ($hostId, $uid, $invoiceIds, $config, $module, $terminate, $reason, $send) {
+			return ThinkDbBridge::transaction(function () use ($hostId, $uid, $invoiceIds, $config, $module, $terminate, $reason, $send, &$declined) {
 				// Payment and renewal take the invoice lock before the host lock.
 				$invoices = ThinkDbBridge::name("invoices")
 					->whereIn("id", $invoiceIds)->where("uid", $uid)->where("delete_time", 0)->order("id", "asc")->lock()->select()->toArray();
@@ -528,14 +529,27 @@ class Cron extends \think\console\Command
 					})->value("i.id")) {
 					return null;
 				}
-				$result = $terminate ? $module->terminate($hostId, "cron") : $module->suspend($hostId, "due", $reason, $send);
-				if ($terminate && $result["status"] == 200 && $payableIds) {
-					ThinkDbBridge::name("invoices")->whereIn("id", $payableIds)->where("delete_time", 0)
-						->whereIn("status", InvoiceBalance::PAYABLE_STATUSES)->update(["status" => "Cancelled", "update_time" => time()]);
+				if (!$terminate || !$payableIds) {
+					return $terminate ? $module->terminate($hostId, "cron") : $module->suspend($hostId, "due", $reason, $send);
+				}
+
+				// Failure to cancel a payable renewal must abort before the irreversible module call.
+				$cancelled = ThinkDbBridge::name("invoices")->whereIn("id", $payableIds)->where("delete_time", 0)
+					->whereIn("status", InvoiceBalance::PAYABLE_STATUSES)->update(["status" => "Cancelled", "update_time" => time()]);
+				if ($cancelled !== count($payableIds)) {
+					throw new \RuntimeException("Expiry renewal invoices changed before cancellation");
+				}
+				$result = $module->terminate($hostId, "cron");
+				if ($result["status"] != 200) {
+					$declined = $result;
+					throw new \RuntimeException("Expiry termination failed");
 				}
 				return $result;
 			});
 		} catch (\Throwable $e) {
+			if ($declined !== null) {
+				return $declined;
+			}
 			report($e);
 			return ["status" => 406, "msg" => "产品到期操作结果待确认"];
 		}

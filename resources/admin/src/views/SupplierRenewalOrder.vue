@@ -192,7 +192,8 @@ export default function (e, t, a) {
           }))();
         },
         dateSelectChange: function (e) {
-          this.search.start_time = e[0] / 1e3, this.search.end_time = e[1] / 1e3;
+          this.search.start_time = e ? e[0] / 1e3 : void 0;
+          this.search.end_time = e ? e[1] / 1e3 : void 0;
         },
         searchHandeClick: function () {
           this.adPageFlag = !1, this.search.uid = "" === this.search.uid ? void 0 : this.search.uid, this.OriginalSearch = !0, this.btnLoading = !0, this.search.page = 1, this.getData();

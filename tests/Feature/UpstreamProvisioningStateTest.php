@@ -162,9 +162,9 @@ class UpstreamProvisioningStateTest extends TestCase
             ]);
         }
         $http = Mockery::mock(LegacyHttpClient::class);
-        $http->shouldReceive('request')->with('https://callback.example.invalid/9', ['id' => 42], 30, 'POST', [])->once()
+        $http->shouldReceive('downstreamRequest')->with('https://callback.example.invalid/9', ['id' => 42])->once()
             ->andReturn(['status' => 200]);
-        $http->shouldReceive('request')->with('https://callback.example.invalid/42', ['id' => 9], 30, 'POST', [])->once()
+        $http->shouldReceive('downstreamRequest')->with('https://callback.example.invalid/42', ['id' => 9])->once()
             ->andReturn(null);
         $this->app->instance(LegacyHttpClient::class, $http);
 
@@ -184,11 +184,11 @@ class UpstreamProvisioningStateTest extends TestCase
             'downstream_url' => 'https://callback.example.invalid', 'downstream_token' => $key, 'downstream_id' => 91,
         ], JSON_THROW_ON_ERROR)]);
         $http = Mockery::mock(LegacyHttpClient::class);
-        $http->shouldReceive('request')->once()->with($url, Mockery::on(static function (array $data) use ($key): bool {
+        $http->shouldReceive('downstreamRequest')->once()->with($url, Mockery::on(static function (array $data) use ($key): bool {
             $form = array_map(static fn ($value): string => (string) $value, $data);
             return (HostSyncSignature::verify($form, $key)['domain'] ?? null) === 'previous.example.test'
                 && validateSign($form + ['token' => $key], $form['signature']);
-        }), 30, 'POST', [])->andReturn(null);
+        }))->andReturn(null);
         $this->app->instance(LegacyHttpClient::class, $http);
         pushHostInfo(42, '', 'create');
 
@@ -196,10 +196,10 @@ class UpstreamProvisioningStateTest extends TestCase
         $this->assertNotNull($queued);
         $first = json_decode($queued->post_data, true, flags: JSON_THROW_ON_ERROR);
         $this->travel(900)->seconds();
-        $http->shouldReceive('request')->once()->with($url, Mockery::on(static function (array $data) use ($first, $key): bool {
+        $http->shouldReceive('downstreamRequest')->once()->with($url, Mockery::on(static function (array $data) use ($first, $key): bool {
             return $data['sync_nonce'] === $first['sync_nonce'] && $data['signed_at'] > $first['signed_at']
                 && (HostSyncSignature::verify($data, $key)['domain'] ?? null) === 'previous.example.test';
-        }), 30, 'POST', [])->andReturn(['status' => 200]);
+        }))->andReturn(['status' => 200]);
         (new Cron())->hostInfo();
 
         $this->assertDatabaseHas('zjmf_pushhost', ['id' => $queued->id, 'status' => 1, 'num' => 2, 'post_data' => $queued->post_data]);

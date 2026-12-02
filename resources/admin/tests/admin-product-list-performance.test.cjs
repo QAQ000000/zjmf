@@ -247,3 +247,34 @@ test('renewal order links use the customer and host identifiers returned with th
     goToView.call({$router: {push: value => { location = clone(value); }}}, 17);
     assert.deepEqual(location.query, {id: 17});
 });
+
+test('renewal order clears both timestamp filters when the date picker emits null', () => {
+    const page = mount(load('views/SupplierRenewalOrder.vue'));
+    page.dateSelectChange([1764547200000, 1764633600000]);
+    assert.equal(page.search.start_time, 1764547200);
+    assert.equal(page.search.end_time, 1764633600);
+
+    page.dateSelectChange(null);
+    const requests = [];
+    page.getData = () => requests.push(clone(page.search));
+    page.searchHandeClick();
+    assert.equal(page.search.start_time, undefined);
+    assert.equal(page.search.end_time, undefined);
+    assert.equal(Object.hasOwn(requests[0], 'start_time'), false);
+    assert.equal(Object.hasOwn(requests[0], 'end_time'), false);
+});
+
+test('renewal order renders the historical amount, cycle and cost returned by the API', () => {
+    const path = 'views/SupplierRenewalOrder.vue';
+    const component = load(path);
+    const rendered = compileToFunctions(source(path).match(/<template>([\s\S]*?)<\/template>\s*<script>/)[1]);
+    const data = component.data.call(mount(component));
+    const page = new Vue({...rendered, data, methods: component.methods});
+    page.$lang = {cost: 'Cost'};
+    const row = {amount: '14.37', cycle: 'Quarterly', cost: '0.00'};
+    const nodes = [page._render()];
+    const amount = findNode(nodes, node => node.tag === 'el-table-column' && node.data.attrs.prop === 'amount');
+    const cost = findNode(nodes, node => node.tag === 'el-table-column' && node.data.attrs.label === 'Cost');
+    assert.equal(amount.data.scopedSlots.default({row})[0].children[0].text, '14.37 / Quarterly');
+    assert.equal(cost.data.scopedSlots.default({row})[0].children[0].text.trim(), '0.00');
+});

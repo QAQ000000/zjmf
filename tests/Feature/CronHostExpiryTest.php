@@ -131,7 +131,7 @@ class CronHostExpiryTest extends TestCase
     }
 
     #[DataProvider('terminationResults')]
-    public function test_termination_orders_billing_changes_after_the_module_result(?int $status, string $expectedInvoiceStatus): void
+    public function test_termination_commits_invoice_cancellation_only_on_module_success(?int $status, string $expectedInvoiceStatus): void
     {
         $this->addRenewal(71, 'Paid', 'N', $this->due - 86400);
         $this->addRenewal(72, 'Overdue');
@@ -156,12 +156,29 @@ class CronHostExpiryTest extends TestCase
         (new Cron())->host($this->config(terminate: true));
 
         $this->assertSame(1, $observedTransaction);
-        $this->assertSame('Overdue', $observedInvoiceStatus);
+        $this->assertSame('Cancelled', $observedInvoiceStatus);
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
         $this->assertDatabaseHas('invoices', ['id' => 72, 'status' => $expectedInvoiceStatus]);
         $this->assertDatabaseHas('host', ['id' => 5, 'domainstatus' => $status === 200 ? 'Deleted' : 'Active']);
         $this->assertDatabaseHas('run_croning', ['status' => $status === 200 ? 1 : 0]);
         $this->assertDatabaseHas('cancel_requests', ['relid' => 5, 'status' => $status === 200 ? 1 : 0]);
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_termination_stops_before_the_module_when_invoice_cancellation_fails(): void
+    {
+        $this->addRenewal(71, 'Overdue');
+        DB::unprepared("CREATE TRIGGER deny_expiry_cancellation BEFORE UPDATE ON invoices
+            WHEN NEW.status = 'Cancelled' BEGIN SELECT RAISE(ABORT, 'synthetic cancellation failure'); END");
+        $module = Mockery::mock(Host::class);
+        $module->shouldNotReceive('terminate');
+        $this->app->instance(Host::class, $module);
+
+        (new Cron())->host($this->config(terminate: true));
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Overdue']);
+        $this->assertDatabaseHas('host', ['id' => 5, 'domainstatus' => 'Active']);
+        $this->assertDatabaseHas('run_croning', ['status' => 0]);
         $this->assertSame(0, DB::transactionLevel());
     }
 

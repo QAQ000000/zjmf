@@ -17,6 +17,7 @@ use App\Support\ThinkDbBridge;
 use App\Support\ThinkQueryBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * @title 魔方财务接口管理
@@ -1301,7 +1302,7 @@ class ZjmfFinanceApiController extends GetUserController
 			$cycle = $v["billingcycle"];
 			$pricing = $catalogue["products"][$pid] ?? [];
 			$setup = config("price_type")[$cycle][1] ?? "";
-			$v["product_price"] = bcadd($pricing[$cycle] ?? "0", $pricing[$setup] ?? "0");
+			$v["product_price"] = bcadd($pricing[$cycle] ?? "0", $pricing[$setup] ?? "0", 2);
 			if (!isset($configPrices[$pid][$cycle])) {
 				$rebate = 0;
 				$configPrices[$pid][$cycle] = $cart->catalogueDefaultConfigPrice($catalogue, $pid, $currencyid, $cycle, $rebate);
@@ -1738,6 +1739,7 @@ class ZjmfFinanceApiController extends GetUserController
 		$limit = ($param["limit"] ?? 0) ?: config("limit");
 		$order = match ($param["order"] ?? "") {
 			"id" => "a.id",
+			"amount" => "d.amount",
 			"nextduedate" => "e.nextduedate",
 			"paid_time", "" => "a.paid_time",
 			default => $param["order"],
@@ -1759,8 +1761,20 @@ class ZjmfFinanceApiController extends GetUserController
 		}
 		$count = $query->count("d.id");
 		$gateways = gateway_list1("gateways", 0);
-		$rows = $query->field("a.id,a.uid,e.id as hostid,b.username,b.companyname,f.name,e.domain,e.dedicatedip,e.assignedips,e.nextduedate,e.amount,
-            a.payment,c.prefix,c.suffix,a.use_credit_limit,a.credit,a.subtotal as sub,a.status,e.upstream_cost as cost")->withAttr("payment", function ($value, $data) use($gateways) {
+		$query->field("a.id,a.uid,e.id as hostid,b.username,b.companyname,f.name,e.domain,e.dedicatedip,e.assignedips,e.nextduedate,d.amount,
+			a.payment,c.prefix,c.suffix,a.use_credit_limit,a.credit,a.subtotal as sub,a.status,d.id as invoice_item_id,e.billingcycle");
+		if (Schema::hasTable("paid_upstream_renewals")) {
+			$query->leftJoin("paid_upstream_renewals r", "r.invoice_item_id=d.id")->field("r.cost as recorded_cost");
+		}
+		if (Schema::hasColumns("invoices", ["cost", "supplier_invoiceid"])) {
+			// An old invoice-level cost belongs to the row only if it has a single renewal line.
+			$otherRenewals = DB::table("invoice_items")->selectRaw("1")
+				->whereColumn("invoice_id", DB::raw("a.id"))->whereColumn("id", "<>", DB::raw("d.id"))
+				->where("type", "renew");
+			$query->fieldRaw("CASE WHEN a.type = ? AND a.supplier_invoiceid > 0 AND NOT EXISTS (" . $otherRenewals->toSql()
+				. ") THEN a.cost END AS legacy_cost", ["renew", ...$otherRenewals->getBindings()]);
+		}
+		$rows = $query->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
 					return "信用额";
@@ -1791,6 +1805,17 @@ class ZjmfFinanceApiController extends GetUserController
 				}
 			}
 		})->page($page)->limit($limit)->order($order, $sort)->order("d.id", $sort)->select()->toArray();
+		$renewalCycles = DB::table("renew_cycle")->whereIn("relid", array_column($rows, "invoice_item_id"))
+			->where("delete_time", 0)->orderBy("id")->pluck("new_cycle", "relid");
+		$cycleLabels = config("billing_cycle");
+		foreach ($rows as &$row) {
+			$cycle = ($renewalCycles[$row["invoice_item_id"]] ?? "") ?: $row["billingcycle"];
+			$row["cycle"] = $cycleLabels[$cycle] ?? $cycle;
+			$recordedCost = $row["recorded_cost"] ?? "";
+			$row["cost"] = $recordedCost !== "" ? $recordedCost : ($row["legacy_cost"] ?? "-");
+			unset($row["invoice_item_id"], $row["billingcycle"], $row["recorded_cost"], $row["legacy_cost"]);
+		}
+		unset($row);
 		$arr = ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["lists" => $rows, "count" => $count]];
 		return jsonrule($arr);
 	}

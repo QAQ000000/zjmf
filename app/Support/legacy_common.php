@@ -1323,7 +1323,7 @@ function get_system_langs()
  * @other (如有其他，请在后面添加，描述务必写成示例格式，日志中相应ID会被替换成可跳转)
  * @other 用户日志读取本日志
  */
-function active_log_final($description, $userid = 0, $type = 0, $type_data_id = 0, $from_type = 1)
+function active_log_final($description, $userid = 0, $type = 0, $type_data_id = 0, $from_type = 1, bool $afterCommit = false)
 {
 	$remote_ip = get_client_ip6();
 	$remote_port = get_remote_port();
@@ -1398,7 +1398,18 @@ function active_log_final($description, $userid = 0, $type = 0, $type_data_id = 
 			\App\Support\ThinkDbBridge::name("admin_log")->where("sessionid", $session_id)->update(["lastvisit" => time()]);
 		}
 	}
-	hook("log_activity", ["description" => $description, "user" => $username, "uid" => intval($userid), "ipaddress" => $remote_ip]);
+	$activity = ["description" => $description, "user" => $username, "uid" => intval($userid), "ipaddress" => $remote_ip];
+	if ($afterCommit) {
+		\Illuminate\Support\Facades\DB::afterCommit(static function () use ($activity): void {
+			try {
+				hook("log_activity", $activity);
+			} catch (\Throwable $error) {
+				report($error);
+			}
+		});
+	} else {
+		hook("log_activity", $activity);
+	}
 }
 /**
  * @title 添加系统活动日志

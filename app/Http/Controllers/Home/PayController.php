@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Http\DownstreamBinding;
 use App\Services\Logic\CreditLimitSettlement;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
@@ -438,10 +439,13 @@ class PayController extends CommonController
 			}
 			return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["invoiceid" => $invoiceid]]);
 		}
-		$is_downstream = false;
+		$downstream_data = null;
 		if ($request->is_api == 1) {
-			$downstream_data = input("post.");
-			$is_downstream = (strpos(($downstream_data["downstream_url"] ?? ""), "https://") === 0 || strpos(($downstream_data["downstream_url"] ?? ""), "http://") === 0) && strlen(($downstream_data["downstream_token"] ?? "")) == 32 && is_numeric(($downstream_data["downstream_id"] ?? null));
+			try {
+				$downstream_data = app(DownstreamBinding::class)->fromInput(input("post."));
+			} catch (\InvalidArgumentException $error) {
+				return jsons(["status" => 400, "msg" => $error->getMessage()]);
+			}
 		}
         $balance = app(InvoiceBalance::class);
         $wallet = (string) (\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit") ?? 0);
@@ -451,7 +455,7 @@ class PayController extends CommonController
         $remaining = $balance->unpaidAmount($invoice_data);
         if (bccomp($wallet, $remaining, 2) < 0 && $request->is_api == 1) {
             $result = ["status" => 400, "msg" => "余额不足：账单需{$remaining}，现余额{$wallet}"];
-            if ($is_downstream) {
+            if ($downstream_data !== null) {
                 $result["msg"] .= ",上游账单#" . $invoiceid . "完成支付后即可开通";
             }
             return jsons($result);
@@ -469,13 +473,8 @@ class PayController extends CommonController
 				return jsons(["status" => 400, "msg" => "支付失败:余额不足"]);
 			}
 			$result = $this->finishBalancePayment($invoice_data);
-			if ($is_downstream && !empty($result["data"]["hostid"][0])) {
-				$stream_info = \App\Support\ThinkDbBridge::name("host")->where("id", \intval($result["data"]["hostid"][0]))->value("stream_info");
-				$stream_info = json_decode($stream_info, true) ?: [];
-				$stream_info["downstream_url"] = $downstream_data["downstream_url"];
-				$stream_info["downstream_token"] = $downstream_data["downstream_token"];
-				$stream_info["downstream_id"] = $downstream_data["downstream_id"];
-				\App\Support\ThinkDbBridge::name("host")->where("id", \intval($result["data"]["hostid"][0]))->update(["stream_info" => json_encode($stream_info)]);
+			if ($downstream_data !== null && !empty($result["data"]["hostid"][0])) {
+				app(DownstreamBinding::class)->save((int) $result["data"]["hostid"][0], (int) $uid, $downstream_data);
 			}
 			return jsons($result);
 		} else {
@@ -518,6 +517,11 @@ class PayController extends CommonController
 		if ($fromTemplate && !$this->canUseTemplateInvoice($request)) {
 			return jsons(["status" => 400, "msg" => "账单未找到或不可支付"]);
 		}
+		try {
+			$downstream = app(DownstreamBinding::class)->fromInput($param);
+		} catch (\InvalidArgumentException $error) {
+			return jsons(["status" => 400, "msg" => $error->getMessage()]);
+		}
 		$settlement = app(CreditLimitSettlement::class)->settle((int) $request->uid, $invoiceid, fromTemplate: $fromTemplate);
 		if ($settlement["status"] !== 200) {
 			return jsons($settlement);
@@ -527,15 +531,8 @@ class PayController extends CommonController
 		$result["msg"] = "支付完成";
 		$result["data"]["hostid"] = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
 		$result["data"]["url"] = $settlement["data"]["url"] ?: "";
-		if (!empty($result["data"]["hostid"][0])
-			&& (strpos($param["downstream_url"] ?? "", "https://") === 0 || strpos($param["downstream_url"] ?? "", "http://") === 0)
-			&& strlen($param["downstream_token"] ?? "") == 32 && is_numeric($param["downstream_id"] ?? null)) {
-			$stream_info = \App\Support\ThinkDbBridge::name("host")->where("id", \intval($result["data"]["hostid"][0]))->value("stream_info");
-			$stream_info = json_decode((string) $stream_info, true) ?: [];
-			$stream_info["downstream_url"] = $param["downstream_url"];
-			$stream_info["downstream_token"] = $param["downstream_token"];
-			$stream_info["downstream_id"] = $param["downstream_id"];
-			\App\Support\ThinkDbBridge::name("host")->where("id", \intval($result["data"]["hostid"][0]))->update(["stream_info" => json_encode($stream_info)]);
+		if ($downstream !== null && !empty($result["data"]["hostid"][0])) {
+			app(DownstreamBinding::class)->save((int) $result["data"]["hostid"][0], (int) $request->uid, $downstream);
 		}
 		return jsons($result);
 	}

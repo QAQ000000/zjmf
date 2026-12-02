@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Services\Logic\HostUpstreamBinding;
 use App\Support\HostSyncSignature;
+use App\Support\TicketReplySyncSignature;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -370,11 +371,8 @@ class HostController
 		}
 		$tid = $params["tid"] ?? null;
 		$hostId = filter_var($params["id"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
-		$signature = $params["signature"] ?? null;
-		$nonce = $params["rand_str"] ?? null;
 		$failure = ["status" => 406, "msg" => lang("ID_ERROR")];
-		if ((!is_string($tid) && !is_int($tid)) || empty($tid) || $hostId === false
-			|| !is_string($signature) || $signature === "" || !is_string($nonce) || $nonce === "") {
+		if ((!is_string($tid) && !is_int($tid)) || empty($tid) || $hostId === false) {
 			return jsonrule($failure);
 		}
 		$info = \App\Support\ThinkDbBridge::name("ticket")->alias("t")
@@ -386,34 +384,45 @@ class HostController
 		if (!is_string($token) || $token === "") {
 			return jsonrule($failure);
 		}
-		// Form encoding stringifies an ID some older senders signed as an integer.
-		$signedParams = ["id" => (string) $hostId, "token" => $token, "rand_str" => $nonce];
-		if (!validateSign($signedParams, $signature)
-			&& !validateSign(array_replace($signedParams, ["id" => $hostId]), $signature)) {
+		$event = TicketReplySyncSignature::verify($params, $token);
+		if ($event === null) {
 			return jsonrule($failure);
 		}
 		$id = $info["id"];
-		$remoteReply = filter_var($params["rid"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
-		$event = $remoteReply === false ? "nonce:" . $nonce : "reply:" . $remoteReply;
-		$key = hash("sha256", $hostId . ":" . $id . ":" . $event);
+		$eventId = $event["rid"] === null ? "nonce:" . $event["sync_nonce"] : "reply:" . $event["rid"];
+		$key = hash("sha256", $hostId . ":" . $id . ":" . $eventId);
+		$nonceKey = hash_hmac("sha256", $hostId . ":" . $event["sync_nonce"], $token);
 		$success = ["status" => 200, "msg" => lang("TICKET_REPLY_SUCCESS")];
 		try {
-			$received = DB::transaction(static function () use ($id, $hostId, $tid, $key, $params, $failure): array {
+			$received = DB::transaction(static function () use ($id, $hostId, $tid, $key, $nonceKey, $event, $token, $failure): array {
+				// Serialize callbacks for this binding and validate that it is still current.
+				$binding = DB::table("host")->where("id", $hostId)->lockForUpdate()->first(["stream_info"]);
+				$stream = json_decode($binding->stream_info ?? "", true);
+				if (!is_string($stream["token"] ?? null) || !hash_equals($token, $stream["token"])) {
+					return $failure;
+				}
 				$ticket = DB::table("ticket")->where("id", $id)->where("host_id", $hostId)
 					->where("upstream_tid", (string) $tid)->where("merged_ticket_id", 0);
 				if (!(clone $ticket)->lockForUpdate()->first(["id"])) {
 					return $failure;
 				}
+				$nonces = DB::table("ticket_reply_sync_nonces");
+				$previous = (clone $nonces)->where("nonce_key", $nonceKey)->value("event_key");
+				if ($previous !== null) {
+					return hash_equals($previous, $key) ? [] : $failure;
+				}
 				$replies = DB::table("ticket_reply");
 				if ((clone $replies)->where("upstream_event_key", $key)->exists()) {
+					$nonces->insert(["nonce_key" => $nonceKey, "event_key" => $key]);
 					return [];
 				}
-				$attachments = app(\App\Services\Logic\Upload::class)->moveToList($params["attachment"] ?? [], config("ticket_attachments"));
+				$attachments = app(\App\Services\Logic\Upload::class)->moveToList($event["attachment"], config("ticket_attachments"));
 				if (isset($attachments["error"])) {
 					return ["status" => 400, "msg" => $attachments["error"]];
 				}
 				$ticketModel = model("Ticket");
-				$content = $ticketModel->parse($params["content"], $ticketModel->getUser($id));
+				$content = $ticketModel->parse($event["content"], $ticketModel->getUser($id));
+				$nonces->insert(["nonce_key" => $nonceKey, "event_key" => $key]);
 				$now = time();
 				$reply = $replies->insertGetId([
 					"tid" => $id, "admin_id" => 0, "create_time" => $now, "content" => $content, "admin" => "",

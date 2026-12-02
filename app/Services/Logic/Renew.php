@@ -701,7 +701,7 @@ class Renew
 	 * @throws \think\exception\DbException
 	 * @throws \think\exception\PDOException
 	 */
-	public function renewHandle($id)
+	public function renewHandle($id, bool $retryUpstream = false)
 	{
 		$itemId = (int) $id;
 		$item = ThinkDbBridge::name("invoice_items")->field("invoice_id,rel_id")->where("id", $itemId)
@@ -747,6 +747,10 @@ class Renew
 			ThinkDbBridge::name("upgrades")->where("type", "configoptions")->where("relid", $hostId)
 				->where("uid", $host["uid"])->where("status", "Pending")->where("paid", "N")->update(["days_remaining" => 1]);
 			ThinkDbBridge::name("renew_cycle")->where("id", $cycle["id"])->update(["paid" => "Y"]);
+			if (PaidUpstreamRenewal::tracks($host)) {
+				$binding = HostUpstreamBinding::forHost($hostId);
+				app(PaidUpstreamRenewal::class)->prepare($itemId, $binding, $billingcycle, $nextDue - $host["nextduedate"]);
+			}
 			if (!$this->recordRenewal($itemId, $host, false, "已付款，等待模块续期")) {
 				throw new \RuntimeException("Unable to record paid renewal");
 			}
@@ -754,6 +758,8 @@ class Renew
 		});
 		if ($hostId !== null) {
 			$this->completePaidRenewal($itemId, $hostId);
+		} elseif ($retryUpstream && PaidUpstreamRenewal::tracks(HostUpstreamBinding::forHost((int) $item["rel_id"]) ?? [])) {
+			$this->completePaidRenewal($itemId, (int) $item["rel_id"]);
 		}
 	}
 
@@ -782,20 +788,32 @@ class Renew
 			$module = app(Host::class);
 			$module->is_admin = $this->is_admin;
 			try {
-				$result = $module->renew($hostId);
+				$result = PaidUpstreamRenewal::tracks($host)
+					? $module->renew($hostId, $itemId, $cycle["new_cycle"])
+					: $module->renew($hostId);
 			} catch (\Throwable $e) {
 				report($e);
 				$result = ["status" => 400, "msg" => "模块结果待确认"];
 			}
 			$completed = ($result["status"] ?? 400) == 200;
+			DB::transaction(function () use ($itemId, $host, $cycle, $completed, $result) {
+				if ($completed) {
+					ThinkDbBridge::name("renew_cycle")->where("id", $cycle["id"])->update(["status" => "Completed"]);
+				}
+				if (!$this->recordRenewal($itemId, $host, $completed, $completed
+					? "账单支付成功 - 模块续期完成"
+					: "已付款，模块续期待处理：" . ($result["msg"] ?? ""))) {
+					throw new \RuntimeException("Unable to record paid renewal result");
+				}
+			});
 			if ($completed) {
-				ThinkDbBridge::name("renew_cycle")->where("id", $cycle["id"])->update(["status" => "Completed"]);
-			}
-			$this->recordRenewal($itemId, $host, $completed, $completed
-				? "账单支付成功 - 模块续期完成"
-				: "已付款，模块续期待处理：" . ($result["msg"] ?? ""));
-			if ($completed) {
-				$this->notifyRenewal($module, $host);
+				DB::afterCommit(function () use ($module, $host) {
+					try {
+						$this->notifyRenewal($module, $host);
+					} catch (\Throwable $error) {
+						report($error);
+					}
+				});
 			}
 			return $result;
 		} finally {

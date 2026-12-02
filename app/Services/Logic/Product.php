@@ -2,7 +2,11 @@
 
 namespace App\Services\Logic;
 
+use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
 
 class Product
 {
@@ -308,88 +312,117 @@ class Product
 	}
 	public function cronSyncProduct()
 	{
-		$apis = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->field("id,name")->where("type", "zjmf_api")->select()->toArray();
-		$currency_arr = $this->getCurrencyRateCache();
-		$local_currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("code");
+		$apis = ThinkDbBridge::name("zjmf_finance_api")->field("id,name")->where("type", "zjmf_api")->select()->toArray();
 		foreach ($apis as $api) {
-			$id = $api["id"];
-			$api_name = $api["name"];
-			$res = getZjmfUpstreamProductsInfo($id);
-			if ($res["status"] == 200) {
-				$upstream_currency = $res["data"]["currency"];
-				if ($local_currency == $upstream_currency) {
-					$rate = 1;
-				} else {
-					$rate = bcdiv($currency_arr[$local_currency], $currency_arr[$upstream_currency], 20);
-				}
-				$infos = $res["data"]["info"];
-				$products = \App\Support\ThinkDbBridge::name("products")->field("id,name,description,upstream_pid,upstream_version,upstream_price_type,location_version,zjmf_api_id,gid,pay_type,
-                    upstream_stock_control,upstream_qty")->where("zjmf_api_id", $id)->select()->toArray();
-				$pids = $local_products = $local_pids = $exist = [];
-				foreach ($infos as $info) {
-					foreach ($products as $product) {
-						if ($info["id"] == $product["upstream_pid"]) {
-							$exist[] = $info["id"];
-							if ($info["location_version"] != $product["upstream_version"]) {
-								$pids[] = $info["id"];
-								$local_products[$info["id"]] = $product;
-								$local_pids[] = $product["id"];
-							}
-							if ($info["stock_control"] != $product["upstream_stock_control"] || $info["qty"] != $product["stock_control"]) {
-								\App\Support\ThinkDbBridge::name("products")->where("id", $product["id"])->update(["upstream_qty" => $info["qty"], "upstream_stock_control" => $info["stock_control"]]);
-							}
-						}
-					}
-				}
-				foreach ($products as $v) {
-					if (!in_array($v["upstream_pid"], $exist)) {
-						$desc = "商品'{$v["name"]}'无法同步,本地#PRODUCT ID:{$v["id"]},原因:供应商'{$api_name}'已删除该商品,请及时处理";
-						active_log_final($desc, 0, 5);
-					}
-				}
-				$concurrent = $this->concurrent;
-				$count = count($pids);
-				$k = ceil($count / $concurrent);
-				if ($this->cron_max < $k) {
-					$k = $this->cron_max;
-				}
-				for ($i = 0; $i < $k; $i++) {
-					$tmp = array_slice($pids, $i * $concurrent, $concurrent);
-					$res = getZjmfUpstreamProductsDetail($id, $tmp);
-					if ($res["status"] == 200) {
-						$detail = $res["data"]["detail"];
-						foreach ($detail as $key => $value) {
-							$local_product = $local_products[$key];
-							if ($local_product["upstream_price_type"] == "percent") {
-								$res = $this->baseUpdateProduct($value, $local_product, $rate, true, (string) $upstream_currency);
-							} else {
-								$res = $this->customUpdateProduct($value, $local_product, $rate);
-							}
-							if ($res["status"] == 200) {
-								$this->updateCache($local_pids);
-								$desc = "定时任务同步供应商'{$api_name}'商品'{$value["name"]}'成功,本地#PRODUCT ID:" . $local_product["id"];
-								active_log_final($desc, 0, 5);
-							} else {
-								$desc = "定时任务同步供应商'{$api_name}'商品'{$value["name"]}'失败,本地#PRODUCT ID:{$local_product["id"]},报错信息:{$res["msg"]}";
-								active_log_final($desc, 0, 5);
-							}
-						}
-					} else {
-						$desc = "定时任务获取供应商'{$api_name}'商品详细信息失败,请检查供应商接口是否可用或联系供应商更新财务系统至最新版本,报错信息:{$res["msg"]}";
-						active_log_final($desc, 0, 5);
-					}
-				}
-				if (empty($pids[0])) {
-					$desc = "供应商'{$api_name}'暂无商品需要同步";
-					active_log_final($desc, 0, 5);
-				}
-			} else {
-				$desc = "定时任务获取供应商'{$api_name}'商品版本信息失败,请检查供应商接口是否可用或联系供应商更新财务系统至最新版本,报错信息:{$res["msg"]}";
-				active_log_final($desc, 0, 5);
+			try {
+				$this->syncSupplierProducts((int) $api["id"], $api["name"]);
+			} catch (Throwable $error) {
+				Log::warning("定时任务同步供应商商品失败", [
+					"supplier_id" => $api["id"], "supplier" => $api["name"], "error" => $error->getMessage(),
+				]);
 			}
 		}
 		return true;
 	}
+
+	private function syncSupplierProducts(int $supplierId, string $supplier): void
+	{
+		$response = getZjmfUpstreamProductsInfo($supplierId);
+		$currency = $response["data"]["currency"] ?? null;
+		$infos = $response["data"]["info"] ?? null;
+		if ((int) ($response["status"] ?? 0) !== 200 || !is_string($currency) || $currency === "" || !is_array($infos)) {
+			throw new RuntimeException("供应商商品版本接口返回异常");
+		}
+		$rate = $this->rateForUpstreamCurrency(0, $currency);
+		if ($rate === null || !is_finite($rate) || $rate <= 0) {
+			throw new RuntimeException("上游币种汇率不可用：" . $currency);
+		}
+
+		$infoById = [];
+		foreach ($infos as $info) {
+			if (!is_array($info) || filter_var($info["id"] ?? null, FILTER_VALIDATE_INT) < 1
+				|| !is_numeric($info["location_version"] ?? null)
+				|| !in_array($info["stock_control"] ?? null, [0, 1, "0", "1", false, true], true)
+				|| !is_numeric($info["qty"] ?? null)) {
+				throw new RuntimeException("供应商商品版本或库存数据无效");
+			}
+			$infoById[(int) $info["id"]] = $info;
+		}
+		$products = ThinkDbBridge::name("products")->field("id,name,description,upstream_pid,upstream_version,upstream_price_type,location_version,zjmf_api_id,gid,pay_type,
+			upstream_stock_control,upstream_qty")->where("zjmf_api_id", $supplierId)->select()->toArray();
+		$versionChanges = [];
+		$refresh = [];
+		try {
+			foreach ($products as $product) {
+				$pid = (int) $product["upstream_pid"];
+				$info = $infoById[$pid] ?? null;
+				$id = (int) $product["id"];
+				if ($info === null) {
+					active_log_final("商品'{$product["name"]}'无法同步,本地#PRODUCT ID:{$id},原因:供应商'{$supplier}'已删除该商品,请及时处理", 0, 5);
+					continue;
+				}
+				if ((int) $info["location_version"] !== (int) $product["upstream_version"]) {
+					$versionChanges[$pid][] = $product;
+				}
+				$quantity = (int) $info["qty"];
+				$stockControl = (int) $info["stock_control"];
+				if ($quantity !== (int) $product["upstream_qty"] || $stockControl !== (int) $product["upstream_stock_control"]) {
+					ThinkDbBridge::name("products")->where("id", $id)->update([
+						"upstream_qty" => $quantity, "upstream_stock_control" => $stockControl,
+					]);
+					$refresh[$id] = $id;
+				}
+			}
+
+			$batches = array_chunk(array_keys($versionChanges), $this->concurrent);
+			foreach (array_slice($batches, 0, $this->cron_max) as $batch) {
+				$response = getZjmfUpstreamProductsDetail($supplierId, $batch);
+				$details = $response["data"]["detail"] ?? null;
+				if ((int) ($response["status"] ?? 0) !== 200 || !is_array($details)) {
+					throw new RuntimeException("供应商商品详细接口返回异常");
+				}
+				foreach ($batch as $pid) {
+					$detail = $details[$pid] ?? null;
+					if (!is_array($detail) || !self::validUpstreamData($detail, $detail)) {
+						Log::warning("供应商商品明细无效", ["supplier_id" => $supplierId, "upstream_pid" => $pid]);
+						continue;
+					}
+					// The supplier's own stock policy is exposed by proInfo as stock_control.
+					$detail["qty"] = $infoById[$pid]["qty"];
+					$detail["upstream_stock_control"] = (int) $infoById[$pid]["stock_control"];
+					foreach ($versionChanges[$pid] as $product) {
+						$id = (int) $product["id"];
+						if ($product["upstream_price_type"] === "percent") {
+							$result = $this->baseUpdateProduct($detail, $product, $rate, true, $currency);
+						} else {
+							$result = $this->customUpdateProduct($detail, $product, $rate);
+							if ($result["status"] === 200) {
+								ThinkDbBridge::name("products")->where("id", $id)->update([
+									"upstream_version" => $detail["location_version"],
+									"location_version" => $product["location_version"] + 1,
+									"rate" => $rate,
+								]);
+							}
+						}
+						if ($result["status"] === 200) {
+							$refresh[$id] = $id;
+							active_log_final("定时任务同步供应商'{$supplier}'商品成功,本地#PRODUCT ID:{$id}", 0, 5);
+						} else {
+							active_log_final("定时任务同步供应商'{$supplier}'商品失败,本地#PRODUCT ID:{$id},报错信息:{$result["msg"]}", 0, 5);
+						}
+					}
+				}
+			}
+			if ($versionChanges === []) {
+				active_log_final("供应商'{$supplier}'暂无商品需要同步", 0, 5);
+			}
+		} finally {
+			if ($refresh !== []) {
+				$this->updateCache(array_values($refresh));
+			}
+		}
+	}
+
 	public function baseUpdateProduct($upstream_product, $product, $rate = 1, $is_cron = false, string $upstreamCurrency = "")
 	{
 		$upstream_data = $upstream_product;

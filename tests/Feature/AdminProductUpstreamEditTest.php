@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Services\Http\LegacyHttpClient;
+use App\Services\Logic\Product;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AdminProductEditFixtures;
 use Tests\TestCase;
@@ -233,6 +236,88 @@ class AdminProductUpstreamEditTest extends TestCase
             'api_type' => 'zjmf_api', 'server_group' => 8, 'upstream_pid' => 42,
             'upstream_price_type' => 'percent', 'upstream_price_value' => 120, 'rate' => 1,
         ], $overrides));
+    }
+
+    public function test_cron_sync_updates_all_local_products_for_one_upstream_sku_and_clears_stock(): void
+    {
+        foreach ([4 => 1, 5 => 2, 6 => 7] as $id => $version) {
+            $this->seedEditProduct($id, overrides: [
+                'api_type' => 'zjmf_api', 'zjmf_api_id' => 8, 'upstream_pid' => $id === 6 ? 43 : 42,
+                'upstream_version' => $version, 'upstream_price_type' => 'percent',
+                'upstream_qty' => 12, 'upstream_stock_control' => 1,
+            ]);
+        }
+        $detail = $this->supplierProduct(false);
+        $reads = [];
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')
+            ->andReturnUsing(function ($url, $data) use ($detail, &$reads) {
+                if (str_ends_with($url, '/zjmf_api_login')) {
+                    return ['status' => 200, 'jwt' => 'fixture-cron-token'];
+                }
+                if (str_ends_with($url, '/api/product/proinfo')) {
+                    $items = str_contains($url, 'new.example.test') ? [
+                        ['id' => 42, 'location_version' => 7, 'qty' => 0, 'stock_control' => 1],
+                        ['id' => 43, 'location_version' => 7, 'qty' => 0, 'stock_control' => 1],
+                    ] : [];
+                    return ['status' => 200, 'data' => ['currency' => 'CNY', 'info' => $items]];
+                }
+                $reads[] = $data['pids'];
+                return ['status' => 200, 'data' => ['detail' => [42 => $detail]]];
+            });
+
+        $product = new Product();
+        $this->assertTrue($product->cronSyncProduct());
+        $this->assertSame([[42]], $reads);
+        foreach ([4, 5, 6] as $id) {
+            $this->assertDatabaseHas('products', ['id' => $id, 'upstream_version' => 7, 'upstream_qty' => 0, 'upstream_stock_control' => 1]);
+            $this->assertSame(0, (int) $product->getDetailCache($id)[$id]['upstream_qty']);
+        }
+        foreach ([4, 5] as $id) {
+            $this->assertDatabaseHas('pricing', ['relid' => $id, 'type' => 'product', 'currency' => 1, 'monthly' => 72]);
+        }
+    }
+
+    public function test_cron_skips_failed_suppliers_and_missing_rates_then_syncs_the_next_supplier(): void
+    {
+        foreach ([3 => 'timeout', 4 => 'missing-rate', 5 => 'zero-rate', 6 => 'malformed'] as $id => $name) {
+            DB::table('zjmf_finance_api')->insert(['id' => $id, 'name' => $name, 'type' => 'zjmf_api', 'hostname' => 'https://'.$name.'.example.test']);
+        }
+        foreach ([3, 4, 5, 6, 8] as $id) {
+            $this->seedEditProduct($id, overrides: [
+                'api_type' => 'zjmf_api', 'zjmf_api_id' => $id, 'upstream_pid' => 42,
+                'upstream_version' => 7, 'upstream_qty' => 12, 'upstream_stock_control' => 1,
+            ]);
+        }
+        Cache::put('shd_cron_currency_rate', json_encode(['CNY' => 1, 'USD' => 0]), 60);
+        Log::spy();
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->andReturnUsing(function ($url) {
+            if (str_ends_with($url, '/zjmf_api_login')) {
+                return ['status' => 200, 'jwt' => 'fixture-cron-token'];
+            }
+            $this->assertStringEndsWith('/api/product/proinfo', $url);
+            $supplier = explode('.', parse_url($url, PHP_URL_HOST))[0];
+            if ($supplier === 'timeout') {
+                throw new \RuntimeException('Fixture supplier unavailable');
+            }
+            $currency = match ($supplier) {
+                'missing-rate' => 'EUR', 'zero-rate' => 'USD', default => 'CNY',
+            };
+            $items = match ($supplier) {
+                'malformed' => [['id' => 42, 'location_version' => 7]],
+                'old' => [],
+                default => [['id' => 42, 'location_version' => 7, 'qty' => 0, 'stock_control' => 1]],
+            };
+            return ['status' => 200, 'data' => ['currency' => $currency, 'info' => $items]];
+        });
+
+        $this->assertTrue((new Product())->cronSyncProduct());
+
+        foreach ([3, 4, 5, 6] as $id) {
+            $this->assertDatabaseHas('products', ['id' => $id, 'upstream_qty' => 12]);
+            Log::shouldHaveReceived('warning')->with('定时任务同步供应商商品失败',
+                \Mockery::on(fn ($context) => (int) $context['supplier_id'] === $id))->once();
+        }
+        $this->assertDatabaseHas('products', ['id' => 8, 'upstream_qty' => 0]);
     }
 
     private function fakeSupplierReads(?array $failure = null, bool $disabledMonthly = false, array $replies = []): void

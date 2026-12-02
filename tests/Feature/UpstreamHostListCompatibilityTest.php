@@ -106,6 +106,22 @@ class UpstreamHostListCompatibilityTest extends TestCase
         ];
     }
 
+    public function test_supplier_quotes_keep_fractional_cycle_and_setup_prices_at_zero_bcscale(): void
+    {
+        DB::table('pricing')->where('type', 'product')->where('relid', 11)->update([
+            'monthly' => '10.23',
+            'msetupfee' => '2.45',
+        ]);
+        $previousScale = bcscale(0);
+        try {
+            $this->hostList(['id' => 101, 'limit' => 1])
+                ->assertJsonPath('data.hosts.0.cost', '12.68')
+                ->assertJsonPath('data.hosts.0.product_price', '19.02');
+        } finally {
+            bcscale($previousScale);
+        }
+    }
+
     public function test_100_hosts_use_bounded_price_and_metadata_queries_with_linkage_and_tiers(): void
     {
         DB::table('product_config_groups')->insert([['id' => 1], ['id' => 2]]);

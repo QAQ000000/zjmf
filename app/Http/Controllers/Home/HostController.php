@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Http\HostOperationRequest;
+use App\Services\Http\DownstreamBinding;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\ClientHostListRelations;
 use App\Services\Logic\ClientHostModuleDetails;
@@ -2660,18 +2661,17 @@ class HostController extends CommonController
 			$result["msg"] = "不是同一商品";
 			return json($result);
 		}
-		if ((strpos($params["downstream_url"], "https://") === 0 || strpos($params["downstream_url"], "http://") === 0) && strlen($params["downstream_token"]) == 32 && is_numeric($params["downstream_id"])) {
-			$stream_info = json_decode($host["stream_info"], true) ?: [];
-			$stream_info["downstream_url"] = $params["downstream_url"];
-			$stream_info["downstream_token"] = $params["downstream_token"];
-			$stream_info["downstream_id"] = $params["downstream_id"];
-			\App\Support\ThinkDbBridge::name("host")->where("id", $params["id"])->update(["stream_info" => json_encode($stream_info)]);
-			$result["status"] = 200;
-			$result["msg"] = "关联成功";
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "参数错误";
+		try {
+			$binding = app(DownstreamBinding::class)->fromInput($params);
+		} catch (\InvalidArgumentException $error) {
+			return json(["status" => 400, "msg" => $error->getMessage()]);
 		}
+		if ($binding === null) {
+			return json(["status" => 400, "msg" => "参数错误"]);
+		}
+		app(DownstreamBinding::class)->save((int) $host["id"], (int) $uid, $binding);
+		$result["status"] = 200;
+		$result["msg"] = "关联成功";
 		return json($result);
 	}
 	/**

@@ -4,11 +4,14 @@ namespace Tests\Feature;
 
 use App\Http\LegacyRequest;
 use App\Services\Http\LegacyHttpClient;
+use App\Services\Logic\ClientNotifications;
+use App\Services\Logic\Email;
 use App\Services\Logic\Host;
 use App\Services\Logic\HostDriverDispatcher;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\RunMap;
 use App\Services\Logic\Upgrade;
+use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -106,6 +109,66 @@ class HostUpstreamDispatchTest extends TestCase
 
         $this->assertSame(406, (new Host())->suspend(42)['status']);
         $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => 'Active']);
+    }
+
+    public static function lifecycleActions(): array
+    {
+        return [
+            'suspend' => ['suspend', 'Active', 'Suspended', 'sendEmailBase'],
+            'unsuspend' => ['unsuspend', 'Suspended', 'Active', 'sendEmailBase'],
+            'terminate' => ['terminate', 'Active', 'Deleted', 'sendEmail'],
+        ];
+    }
+
+    #[DataProvider('lifecycleActions')]
+    public function test_lifecycle_commit_survives_a_failed_post_hook(
+        string $action, string $initial, string $final, string $emailMethod
+    ): void {
+        $this->createProductEditTables(['dcim_buy_record']);
+        DB::table('host')->where('id', 42)->update([
+            'domainstatus' => $initial, 'dcimid' => 70, 'stream_info' => '',
+        ]);
+        DB::table('products')->where('id', 3)->update(['qty' => 2, 'auto_terminate_email' => 1]);
+        DB::table('dcim_buy_record')->insert(['hostid' => 42, 'status' => 1, 'show_status' => 0]);
+
+        $calls = [];
+        app(HostDriverDispatcher::class)->register('zjmf_api', [$action], function ($method) use (&$calls): array {
+            $calls[] = ['driver', $method, DB::table('host')->where('id', 42)->value('domainstatus')];
+
+            return ['status' => 200, 'msg' => 'fixture module succeeded'];
+        });
+        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturnUsing(function ($hook) use (&$calls, $action) {
+            if (in_array($hook, ["after_module_{$action}", 'log_activity'], true)) {
+                $calls[] = [$hook, DB::transactionLevel(), DB::table('host')->where('id', 42)->value('domainstatus'),
+                    DB::table('activity_log')->where('type_data_id', 42)->count()];
+                throw new \RuntimeException('fixture post-action hook failure');
+            }
+
+            return [];
+        });
+        $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false);
+        $this->mock(Email::class)->shouldReceive($emailMethod)->once();
+        $service = new Host();
+        $service->is_admin = true;
+
+        $result = match ($action) {
+            'suspend' => $service->suspend(42, 'due', 'fixture deadline', 1),
+            'unsuspend' => $service->unsuspend(42, 1),
+            default => $service->terminate(42),
+        };
+
+        $this->assertSame(200, $result['status']);
+        $this->assertSame([
+            ['driver', $action, $initial],
+            ['log_activity', 0, $final, 1],
+            ["after_module_{$action}", 0, $final, 1],
+        ], $calls);
+        $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => $final]);
+        if ($action === 'terminate') {
+            $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 0, 'stream_info' => '']);
+            $this->assertDatabaseHas('products', ['id' => 3, 'qty' => 3]);
+            $this->assertDatabaseHas('dcim_buy_record', ['hostid' => 42, 'show_status' => 1]);
+        }
     }
 
     public function test_zjmf_reinstall_forwards_confirmation_and_returns_the_customer_price(): void

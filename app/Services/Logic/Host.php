@@ -23,6 +23,19 @@ class Host
 		}
 	}
 
+	private function afterHostCommit(callable ...$effects): void
+	{
+		DB::afterCommit(static function () use ($effects): void {
+			foreach ($effects as $effect) {
+				try {
+					$effect();
+				} catch (\Throwable $error) {
+					report($error);
+				}
+			}
+		});
+	}
+
 	public function clientDueSummary(int $uid, int $now): array
 	{
 		return (array) DB::table("host")->where("uid", $uid)
@@ -267,25 +280,29 @@ class Host
 		}
 		$module_res = HostDriverDispatcher::run("suspend", $host, $this->is_admin, ["reason" => $reason ?: "代理商暂停", "reason_type" => $reason_type], $provision);
 		if (HostDriverDispatcher::succeeded($module_res)) {
-			hook("after_module_suspend", ["params" => $hook_data]);
-			$arr = ["flow" => "用量超额", "due" => "到期", "uncertifi" => "未实名认证", "self" => "代理商暂停"];
-			DB::table("host")->where("id", $id)->update(["domainstatus" => "Suspended", "suspendreason" => $reason_type . "-" . $reason, "suspend_time" => time()]);
-			if ($send) {
-				$email = new Email();
-				$email->sendEmailBase($id, "Service_Suspension_Notification", "product", true);
-				$admin = getReceiveAdmin();
-			}
-			$message_template_type = array_column(config("message_template_type"), "id", "name");
-			$sms = new Sms();
-			$client = check_type_is_use($message_template_type[strtolower("host_suspend")], $host["uid"], $sms);
-			if ($client) {
-				$params = ["product_name" => $host["name"], "hostname" => $host["domain"], "description" => $reason, "product_end_time" => date("Y-m-d H:i:s", $host["nextduedate"]), "product_mainip" => $host["dedicatedip"] ?: ""];
-				$sms->sendSms($message_template_type[strtolower("host_suspend")], $client["phone_code"] . $client["phonenumber"], $params, false, $host["uid"]);
-			}
-			active_log_final(sprintf("模块命令:暂停host - User ID:%d - Host ID:%s - 原因：%s", $host["uid"], $id, $reason_type . "-" . $reason), $host["uid"], 2, $id);
-			if ($reason_type == "flow") {
-				pushHostInfo($id, "domainstatus,suspendreason");
-			}
+			DB::transaction(static function () use ($id, $host, $reason_type, $reason): void {
+				$suspendReason = $reason_type . "-" . $reason;
+				DB::table("host")->where("id", $id)->update([
+					"domainstatus" => "Suspended", "suspendreason" => $suspendReason, "suspend_time" => time(),
+				]);
+				active_log_final(sprintf("模块命令:暂停host - User ID:%d - Host ID:%s - 原因：%s", $host["uid"], $id, $suspendReason),
+					$host["uid"], 2, $id, afterCommit: true);
+			});
+			$this->afterHostCommit(
+				fn () => hook("after_module_suspend", ["params" => $hook_data]),
+				fn () => $send ? app(Email::class)->sendEmailBase($id, "Service_Suspension_Notification", "product", true) : null,
+				function () use ($host, $reason): void {
+					$template = array_column(config("message_template_type"), "id", "name")["host_suspend"];
+					$sms = app(Sms::class);
+					$client = check_type_is_use($template, $host["uid"], $sms);
+					if ($client) {
+						$params = ["product_name" => $host["name"], "hostname" => $host["domain"], "description" => $reason,
+							"product_end_time" => date("Y-m-d H:i:s", $host["nextduedate"]), "product_mainip" => $host["dedicatedip"] ?: ""];
+						$sms->sendSms($template, $client["phone_code"] . $client["phonenumber"], $params, false, $host["uid"]);
+					}
+				},
+				fn () => $reason_type === "flow" ? pushHostInfo($id, "domainstatus,suspendreason") : null,
+			);
 			$result["status"] = 200;
 			$result["msg"] = ($module_res["msg"] ?? "") ?: lang("MODULE_SUSPEND_SUCCESS");
 		} else {
@@ -301,7 +318,7 @@ class Host
 		if ($type === "self") {
 			$this->requireManagementPermission();
 		}
-		$query = DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "c.email", "a.uid", "a.domain", "a.nextinvoicedate", "a.suspendreason", "b.api_type", "b.zjmf_api_id", "b.server_group", "a.dedicatedip", "b.name")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id);
+		$query = DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "c.email", "a.uid", "a.domain", "a.nextinvoicedate", "a.suspendreason", "b.api_type", "b.zjmf_api_id", "b.server_group", "a.dedicatedip", "a.port", "b.name")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id);
 		if (in_array($type, ["flow", "用量超额"], true)) {
 			$query->addSelect("a.serverid");
 		}
@@ -328,7 +345,7 @@ class Host
 				});
 		}
 		if (!empty($type)) {
-			$host["suspendreason"] = explode("-", $host["suspendreason"])[0];
+			$host["suspendreason"] = explode("-", (string) ($host["suspendreason"] ?? ""))[0];
 			if ($host["suspendreason"] != $type) {
 				$result["status"] = 400;
 				$result["msg"] = "不能解除该暂停";
@@ -360,37 +377,41 @@ class Host
 		}
 		$module_res = HostDriverDispatcher::run("unsuspend", $host, $this->is_admin, provision: $provision);
 		if (HostDriverDispatcher::succeeded($module_res) || $force_success) {
-			hook("after_module_unsuspend", ["params" => $hook_data]);
-			$suspendreason = explode("-", $host["suspendreason"])[0];
+			$suspendreason = explode("-", (string) ($host["suspendreason"] ?? ""))[0];
 			if ($suspendreason == "flow" || $suspendreason == "uncertifi" || $suspendreason == "due") {
 				$sms_template = "Resume_Use";
 			} else {
 				$sms_template = "Service_Unsuspension_Notification";
 			}
-			$update = $flowSuspension ?? DB::table("host")->where("id", $id);
-			if ($update->update(["domainstatus" => "Active", "suspendreason" => ""]) !== 1 && $flowSuspension !== null) {
+			$updated = DB::transaction(static function () use ($flowSuspension, $id, $host): bool {
+				$update = $flowSuspension ?? DB::table("host")->where("id", $id);
+				if ($update->update(["domainstatus" => "Active", "suspendreason" => ""]) !== 1 && $flowSuspension !== null) {
+					return false;
+				}
+				active_log_final(sprintf("模块命令:解除暂停成功 - Host ID:%d", $id), $host["uid"], 2, $id, afterCommit: true);
+				return true;
+			});
+			if (!$updated) {
 				return ["status" => 409, "msg" => "实例暂停状态已变化，请核对"];
 			}
-			if ($send) {
-				$email = new Email();
-				$email->sendEmailBase($id, $sms_template, "product", true);
-			}
-			$message_template_type = array_column(config("message_template_type"), "id", "name");
-			$sms = new Sms();
-			$sms_template = strtolower($sms_template);
-			$client = check_type_is_use($message_template_type[$sms_template], $host["uid"], $sms);
-			if ($client) {
-				$params = ["product_name" => $host["name"], "product_end_time" => date("Y-m-d H:i:s", $host["nextinvoicedate"]), "product_mainip" => $host["dedicatedip"]];
-				$params["product_mainip"] .= $host["port"] ? ":" . $host["port"] : "";
-				$sms->sendSms($message_template_type[$sms_template], $client["phone_code"] . $client["phonenumber"], $params, false, $host["uid"]);
-			}
-			active_log_final(sprintf("模块命令:解除暂停成功 - Host ID:%d", $id), $host["uid"], 2, $id);
+			$this->afterHostCommit(
+				fn () => hook("after_module_unsuspend", ["params" => $hook_data]),
+				fn () => $send ? app(Email::class)->sendEmailBase($id, $sms_template, "product", true) : null,
+				function () use ($host, $sms_template): void {
+					$template = array_column(config("message_template_type"), "id", "name")[strtolower($sms_template)];
+					$sms = app(Sms::class);
+					$client = check_type_is_use($template, $host["uid"], $sms);
+					if ($client) {
+						$params = ["product_name" => $host["name"], "product_end_time" => date("Y-m-d H:i:s", $host["nextinvoicedate"]),
+							"product_mainip" => $host["dedicatedip"] . ($host["port"] ? ":" . $host["port"] : "")];
+						$sms->sendSms($template, $client["phone_code"] . $client["phonenumber"], $params, false, $host["uid"]);
+					}
+				},
+				fn () => $host["domainstatus"] === "Suspended" && in_array($suspendreason, ["用量超额", "flow"], true)
+					? pushHostInfo($id, "domainstatus,suspendreason") : null,
+			);
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: "解除暂停成功";
-			$suspendreason = explode("-", $host["suspendreason"])[0];
-			if ($host["domainstatus"] == "Suspended" && ($suspendreason == "用量超额" || $suspendreason == "flow")) {
-				pushHostInfo($id, "domainstatus,suspendreason");
-			}
 		} else {
 			hook("after_module_unsuspend_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			active_log_final(sprintf("模块命令:解除暂停失败#Host ID:%d - 原因:%s", $id, $module_res["msg"]), $host["uid"], 2, $id);
@@ -433,7 +454,6 @@ class Host
 		}
 		$module_res = HostDriverDispatcher::run("terminate", $host, $this->is_admin, provision: $provision);
 		if (HostDriverDispatcher::succeeded($module_res)) {
-			hook("after_module_terminate", ["params" => $hook_data]);
 			$update["domainstatus"] = "Deleted";
 			$update["termination_date"] = time();
 			$update["dedicatedip"] = "";
@@ -446,23 +466,26 @@ class Host
 			$update["password"] = "";
 			$update["port"] = 0;
 			$update["dcim_area"] = 0;
-			$note = ["产品名称：" . $host["name"], "IP地址：" . $host["dedicatedip"], "附加IP：" . implode("/", explode(",", $host["assignedips"])), "主机名：" . $host["domain"], "用户名：" . $host["username"], "密码：" . cmf_decrypt($host["password"]), "操作系统：" . $host["os"], "端口：" . $host["port"], "ID：" . $host["dcimid"]];
+			$note = ["产品名称：" . $host["name"], "IP地址：" . $host["dedicatedip"], "附加IP：" . str_replace(",", "/", (string) ($host["assignedips"] ?? "")), "主机名：" . $host["domain"], "用户名：" . $host["username"], "密码：" . cmf_decrypt($host["password"]), "操作系统：" . $host["os"], "端口：" . $host["port"], "ID：" . $host["dcimid"]];
 			$update["notes"] = implode("\r\n", $note);
-			DB::table("host")->where("id", $id)->update($update);
-			if ($host["auto_terminate_email"]) {
-				$email = new Email();
-				$email->sendEmail($host["auto_terminate_email"], $id);
-			}
-			if ($cron == "cron") {
-				active_log_final(sprintf("删除成功#User ID:%d - Host ID:%d - %s", $host["uid"], $id, $str), $host["uid"], 2, $id);
-			} else {
-				active_log_final(sprintf("模块命令:删除成功#User ID:%d - Host ID:%d - %s", $host["uid"], $id, $str), $host["uid"], 2, $id);
-			}
-			DB::table("dcim_buy_record")->where("show_status", 0)->where("status", 1)->where("hostid", $id)->update(["show_status" => 1]);
+			$stream = DB::transaction(static function () use ($id, $host, $update, $cron, $str): string {
+				$row = DB::table("host")->where("id", $id)->lockForUpdate()->first(["domainstatus", "stream_info"]);
+				DB::table("host")->where("id", $id)->update($update + ["stream_info" => ""]);
+				DB::table("dcim_buy_record")->where("show_status", 0)->where("status", 1)->where("hostid", $id)->update(["show_status" => 1]);
+				if ($row && in_array($row->domainstatus, ["Pending", "Active", "Suspended"], true)) {
+					DB::table("products")->where("id", $host["productid"])->increment("qty", 1);
+				}
+				$message = $cron === "cron" ? "删除成功#User ID:%d - Host ID:%d - %s" : "模块命令:删除成功#User ID:%d - Host ID:%d - %s";
+				active_log_final(sprintf($message, $host["uid"], $id, $str), $host["uid"], 2, $id, afterCommit: true);
+				return (string) ($row->stream_info ?? "");
+			});
+			$this->afterHostCommit(
+				fn () => hook("after_module_terminate", ["params" => $hook_data]),
+				fn () => $host["auto_terminate_email"] ? app(Email::class)->sendEmail($host["auto_terminate_email"], $id) : null,
+				fn () => $stream !== "" ? pushHostInfo($id, streamOverride: $stream) : null,
+			);
 			$result["status"] = 200;
 			$result["msg"] = ($module_res["msg"] ?? "") ?: "删除成功";
-			pushHostInfo($id);
-			DB::table("host")->where("id", $id)->update(["stream_info" => ""]);
 		} else {
 			hook("after_module_terminate_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			if ($cron == "cron") {
@@ -472,9 +495,6 @@ class Host
 			}
 			$result["status"] = 406;
 			$result["msg"] = $module_res["msg"];
-		}
-		if ($result["status"] == 200 && in_array($host["domainstatus"], ["Pending", "Active", "Suspended"])) {
-			DB::table("products")->where("id", $host["productid"])->increment("qty", 1);
 		}
 		return $result;
 	}
@@ -1095,7 +1115,7 @@ class Host
 		}
 		return ["status" => 406, "msg" => $module_res["msg"] ?? lang("NO_SUPPORT_FUNCTION")];
 	}
-	public function renew($id)
+	public function renew($id, ?int $paidItemId = null, ?string $billingCycle = null)
 	{
 		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.uid", "a.dcimid", "a.billingcycle", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $id)->first();
 		if (empty($host)) {
@@ -1110,6 +1130,9 @@ class Host
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
 		$hook_data = $provision->getParams($id);
+		if ($billingCycle !== null) {
+			$hook_data["billingcycle"] = $billingCycle;
+		}
 		$hook_res = hook("before_module_renew", ["params" => $hook_data]);
 		if (!empty($hook_res)) {
 			foreach ($hook_res as $v) {
@@ -1133,42 +1156,21 @@ class Host
 				$options["resource_handling"] = handlingPercent($id) / 100;
 			}
 		}
-		$module_res = HostDriverDispatcher::run("renew", $host, $this->is_admin, $options, $provision);
+		$module_res = $paidItemId !== null && PaidUpstreamRenewal::tracks($host)
+			? app(PaidUpstreamRenewal::class)->complete($paidItemId, $host, $billingCycle ?? $host["billingcycle"], $options)
+			: HostDriverDispatcher::run("renew", $host, $this->is_admin, $options, $provision);
 		if (HostDriverDispatcher::succeeded($module_res)) {
-			hook("after_module_renew", ["params" => $hook_data]);
-			if ($host["api_type"] === "resource") {
-				try {
-					$this->recordResourceRenewalCost($host, (int) $module_res["supplier_invoiceid"]);
-				} catch (\Throwable $error) {
-					report($error);
-				}
-			}
+			$this->afterHostCommit(fn () => hook("after_module_renew", ["params" => $hook_data]));
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: "模块续费后操作执行成功";
 		} else {
 			hook("after_module_renew_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
-			$result["status"] = 406;
+			$result["status"] = ($module_res["status"] ?? null) === 409 ? 409 : 406;
 			$result["msg"] = $module_res["msg"];
 		}
 		return $result;
 	}
 
-	private function recordResourceRenewalCost(array $host, int $supplierInvoiceId): void
-	{
-		$detail = HostDriverDispatcher::remote($host, "/host/header", ["host_id" => $host["dcimid"]], 30, "GET");
-		$amount = $detail["data"]["host_data"]["amount"] ?? null;
-		$rate = DB::table("res_products")->where("productid", $host["productid"])->value("current_rate");
-		if (!HostDriverDispatcher::succeeded($detail) || !is_numeric($amount) || !is_numeric($rate)) {
-			return;
-		}
-		$invoiceId = DB::table("invoice_items as a")->leftJoin("invoices as b", "a.invoice_id", "=", "b.id")
-			->where("a.type", "renew")->where("a.rel_id", $host["id"])->where("b.status", "Paid")->orderBy("a.id", "desc")->value("a.invoice_id");
-		if ($invoiceId) {
-			DB::table("invoices")->where("id", $invoiceId)->update([
-				"cost" => bcmul((string) $amount, (string) $rate, 20), "supplier_invoiceid" => $supplierInvoiceId,
-			]);
-		}
-	}
 	public function createTicket($id, $ticketid)
 	{
 		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.uid", "a.dcimid", "a.billingcycle", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $id)->first();

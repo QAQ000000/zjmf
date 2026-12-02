@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Http\DownstreamBinding;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
@@ -1160,6 +1161,12 @@ class ClientsServicesController extends GetUserController
 			return jsons(["status" => "406", "msg" => "未找到支付项目"]);
 		}
 
+		try {
+			$downstream = app(DownstreamBinding::class)->fromInput($params);
+		} catch (\InvalidArgumentException $error) {
+			return jsons(["status" => 400, "msg" => $error->getMessage()]);
+		}
+
 		$invoices = new Invoices();
 		$invoices->is_admin = true;
 		$balance = app(InvoiceBalance::class);
@@ -1219,17 +1226,8 @@ class ClientsServicesController extends GetUserController
 			->where("delete_time", 0)->column("rel_id");
 		$result["data"]["hostid"] = $hostIds;
 
-		$url = (string) ($params["downstream_url"] ?? "");
-		$token = (string) ($params["downstream_token"] ?? "");
-		$remoteId = $params["downstream_id"] ?? null;
-		if ($hostIds && (str_starts_with($url, "https://") || str_starts_with($url, "http://"))
-			&& strlen($token) === 32 && is_numeric($remoteId)) {
-			$host = ThinkDbBridge::name("host")->where("id", (int) $hostIds[0])->where("uid", $uid);
-			$stream = json_decode((string) $host->value("stream_info"), true) ?: [];
-			$stream["downstream_url"] = $url;
-			$stream["downstream_token"] = $token;
-			$stream["downstream_id"] = $remoteId;
-			$host->update(["stream_info" => json_encode($stream)]);
+		if ($downstream !== null && $hostIds) {
+			app(DownstreamBinding::class)->save((int) $hostIds[0], $uid, $downstream);
 		}
 		return jsons($result);
 	}

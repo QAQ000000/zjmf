@@ -2,6 +2,7 @@
 
 namespace App\Services\Upstream;
 
+use App\Services\Http\PublicHttpEndpoint;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 
@@ -11,52 +12,22 @@ class ExpiryWebhook
 
     public function endpoint(string $url): array
     {
-        if (preg_match('/[\x00-\x20\x7f\\\\]/', $url) || !filter_var($url, FILTER_VALIDATE_URL)) {
-            throw new InvalidArgumentException('Webhook 地址格式无效');
+        try {
+            return app(PublicHttpEndpoint::class)->inspect($url, $this->resolve(...));
+        } catch (InvalidArgumentException $error) {
+            throw new InvalidArgumentException('Webhook '.$error->getMessage(), previous: $error);
         }
-        $parts = parse_url($url);
-        $scheme = strtolower($parts['scheme'] ?? '');
-        $host = trim(strtolower($parts['host'] ?? ''), '[]');
-        if (!in_array($scheme, ['http', 'https'], true) || $host === ''
-            || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
-            throw new InvalidArgumentException('Webhook 需要公开的 HTTP 或 HTTPS 地址');
-        }
-        $literal = filter_var($host, FILTER_VALIDATE_IP);
-        if (!$literal && !preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*\z/', $host)) {
-            throw new InvalidArgumentException('Webhook 域名格式无效');
-        }
-        $addresses = $literal ? [$host] : $this->resolve($host);
-        foreach ($addresses as $address) {
-            // Exclude multicast, mapped and transition IPv6 addresses as well as non-global ranges.
-            if (!filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE)
-                || \Symfony\Component\HttpFoundation\IpUtils::checkIp($address, [
-                    '224.0.0.0/4', '240.0.0.0/4', 'ff00::/8', '::/96', '::ffff:0:0/96', '64:ff9b::/96', '2002::/16',
-                ])) {
-                throw new InvalidArgumentException('Webhook 地址必须解析到公网 IP');
-            }
-        }
-        if ($addresses === []) {
-            throw new InvalidArgumentException('Webhook 域名无法解析');
-        }
-
-        return [$host, $parts['port'] ?? ($scheme === 'https' ? 443 : 80), $literal ? null : $addresses[0]];
     }
 
     protected function resolve(string $host): array
     {
-        $records = @dns_get_record($host, DNS_A | DNS_AAAA) ?: [];
-
-        return array_values(array_filter(array_map(fn (array $row) => $row['ip'] ?? $row['ipv6'] ?? null, $records)));
+        return app(PublicHttpEndpoint::class)->resolve($host);
     }
 
     public function send(string $type, string $url, string $text, array $hosts): bool
     {
-        [$host, $port, $address] = $this->endpoint($url);
-        $curl = [CURLOPT_PROXY => ''];
-        if ($address !== null) {
-            $ip = str_contains($address, ':') ? '['.$address.']' : $address;
-            $curl[CURLOPT_RESOLVE] = ["{$host}:{$port}:{$ip}"];
-        }
+        $endpoint = $this->endpoint($url);
+        $curl = PublicHttpEndpoint::curlOptions($endpoint);
         $payload = match ($type) {
             'wecom' => ['msgtype' => 'text', 'text' => ['content' => self::fitText($text, 2048)]],
             'dingtalk' => ['msgtype' => 'text', 'text' => ['content' => self::fitText($text, 18000)]],

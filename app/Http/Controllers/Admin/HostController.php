@@ -262,7 +262,15 @@ class HostController extends GetUserController
 	 */
 	public function userInfo(\think\Request $req)
 	{
-		$info = \App\Support\ThinkDbBridge::name("clients")->field("usertype,username,companyname,email,qq,lastloginip as ip,address1,phone_code,phonenumber,notes")->where("id", $req->uid)->find();
+		$target = $req->param("uid");
+		$uid = is_int($target) || is_string($target)
+			? filter_var($target, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]])
+			: false;
+		if ($uid === false || !$this->mayAccessClientId($uid)) {
+			return jsonrule(["status" => 400, "msg" => "用户信息不存在"]);
+		}
+		$info = ThinkDbBridge::name("clients")->field("usertype,username,companyname,email,qq,lastloginip as ip,address1,phone_code,phonenumber,notes")
+			->where("id", $uid)->find();
 		if (empty($info)) {
 			return jsonrule(["status" => 400, "msg" => "用户信息不存在"]);
 		}

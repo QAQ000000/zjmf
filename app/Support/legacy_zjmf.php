@@ -87,41 +87,42 @@ function pushTicketReply($id)
 	$stream_info = json_decode($ticket_reply["stream_info"] ?? "", true);
 	unset($ticket_reply["stream_info"]);
 	if (!empty($stream_info["downstream_url"]) && !empty($stream_info["downstream_token"]) && !empty($stream_info["downstream_id"])) {
+		$http = app(\App\Services\Http\LegacyHttpClient::class);
+		$baseUrl = rtrim($stream_info["downstream_url"], "/");
 		$attachment = [];
 		if (!empty($ticket_reply["attachment"])) {
 			$ticket_reply["attachment"] = explode(",", $ticket_reply["attachment"]);
-			foreach ($ticket_reply["attachment"] as $key => $value) {
-				$res = curlUpload(rtrim($stream_info["downstream_url"], "/") . "/upload_image", config("ticket_attachments") . $value, substr($value, strrpos($value, "^") + 1));
-				if ($res !== false) {
-					$res = json_decode($res, true);
-					if ($res["status"] == 200) {
-						if (!empty($res["savename"])) {
-							$attachment[] = $res["savename"];
-						}
-					}
+			foreach ($ticket_reply["attachment"] as $value) {
+				if ($value === "" || str_contains($value, "\\") || basename($value) !== $value) {
+					continue;
+				}
+				$separator = strrpos($value, "^");
+				$filename = $separator === false ? $value : substr($value, $separator + 1);
+				$response = $http->downstreamUpload($baseUrl . "/upload_image", config("ticket_attachments") . $value, $filename);
+				$uploaded = $response === false ? null : json_decode($response, true);
+				if (($uploaded["status"] ?? null) == 200 && is_string($uploaded["savename"] ?? null) && $uploaded["savename"] !== "") {
+					$attachment[] = $uploaded["savename"];
 				}
 			}
 		}
 		$ticket_reply["id"] = (string) $stream_info["downstream_id"];
-		$url = rtrim($stream_info["downstream_url"], "/") . "/api/ticket_reply/sync";
-		$sign = createSign(["id" => $ticket_reply["id"]], $stream_info["downstream_token"]);
 		$ticket_reply["attachment"] = $attachment;
 		$ticket_reply["content"] = html_entity_decode($ticket_reply["content"]);
-		$post_data = array_merge($ticket_reply, $sign);
-		$result = commonCurl($url, $post_data, 5);
+		$post_data = \App\Support\TicketReplySyncSignature::sign($ticket_reply, $stream_info["downstream_token"]);
+		$result = $http->downstreamRequest($baseUrl . "/api/ticket_reply/sync", $post_data, 5);
 		if ((int) ($result["status"] ?? 0) === 200) {
 			\App\Support\ThinkDbBridge::name("ticket_reply")->where("id", $id)->update(["is_deliver" => 1]);
 		}
 	}
 }
-function pushHostInfo($id, $other_field = "", $type = "")
+function pushHostInfo($id, $other_field = "", $type = "", ?string $streamOverride = null)
 {
 	$field = "id,productid,domain,username,password,dedicatedip,assignedips,port,os,os_url,stream_info,nextduedate,domainstatus";
 	if (!empty($other_field)) {
 		$field .= "," . $other_field;
 	}
 	$host = \App\Support\ThinkDbBridge::name("host")->field($field)->where("id", $id)->find();
-	$stream_info = json_decode($host["stream_info"], true);
+	$stream_info = json_decode($streamOverride ?? $host["stream_info"], true);
 	$pid = $host["productid"];
 	$pushhost = [];
 	if ($type == "create") {
@@ -145,7 +146,7 @@ function pushHostInfo($id, $other_field = "", $type = "")
 			$host["type"] = $type;
 		}
 		$post_data = \App\Support\HostSyncSignature::sign($host, $stream_info["downstream_token"]);
-		$res = commonCurl($url, $post_data, 30);
+		$res = app(\App\Services\Http\LegacyHttpClient::class)->downstreamRequest($url, $post_data);
 		if ($type == "create") {
 			if (in_array((int) ($res["status"] ?? 0), [200, 400], true)) {
 				$zjmf_pushhost = ["host_id" => $id, "url" => $url, "status" => 1, "post_data" => json_encode($post_data), "time" => time(), "num" => 1];

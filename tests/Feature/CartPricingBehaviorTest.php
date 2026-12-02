@@ -813,6 +813,8 @@ class CartPricingBehaviorTest extends TestCase
     public function test_downstream_retry_returns_original_host_without_another_order(string $channel): void
     {
         $this->registerDownstreamLookupFunctions();
+        $this->partialMock(\App\Services\Http\PublicHttpEndpoint::class)
+            ->shouldReceive('resolve')->with('fixture.example.invalid')->andReturn(['8.8.8.8']);
         DB::table('products')->where('id', 11)->update(['qty' => 1]);
         $this->seedCart([
             ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
@@ -845,6 +847,8 @@ class CartPricingBehaviorTest extends TestCase
     public function test_downstream_checkout_rechecks_for_an_existing_host_before_writing(string $channel): void
     {
         $this->registerDownstreamLookupFunctions();
+        $this->partialMock(\App\Services\Http\PublicHttpEndpoint::class)
+            ->shouldReceive('resolve')->with('fixture.example.invalid')->andReturn(['8.8.8.8']);
         $this->seedCart([
             ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
         ]);
@@ -873,6 +877,25 @@ class CartPricingBehaviorTest extends TestCase
         $this->assertSame($originalCart, (array) DB::table('cart_session')->where('uid', 7)->first());
         $this->assertSame(0, DB::transactionLevel());
         Queue::assertNothingPushed();
+    }
+
+    #[DataProvider('channels')]
+    public function test_checkout_rejects_an_unusable_downstream_binding_before_writing_an_order(string $channel): void
+    {
+        $this->seedCart([
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly', 'configoptions' => [], 'customfield' => []],
+        ]);
+        $cart = DB::table('cart_session')->where('uid', 7)->value('cart_data');
+        $result = $this->invokeSettle($channel, [0], [
+            'downstream_url' => 'http://127.0.0.1/callback',
+            'downstream_token' => str_repeat('b', 32),
+            'downstream_id' => 71,
+        ], isApi: true);
+        $this->assertSame($channel === 'home' ? 406 : 400, $result['status']);
+        $this->assertDatabaseEmpty('orders');
+        $this->assertDatabaseEmpty('invoices');
+        $this->assertDatabaseEmpty('host');
+        $this->assertSame($cart, DB::table('cart_session')->where('uid', 7)->value('cart_data'));
     }
 
     #[DataProvider('channels')]

@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\HostController;
 use App\Models\Ticket;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Upload;
+use App\Support\TicketReplySyncSignature;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,7 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         $this->app->instance(Upload::class, new Upload($this->attachmentsDirectory));
         $this->createTables();
         (require database_path('migrations/2026_11_28_000013_add_upstream_event_key_to_ticket_replies.php'))->up();
+        (require database_path('migrations/2026_12_02_000006_create_ticket_reply_sync_nonces_table.php'))->up();
         DB::table('user')->insert(['id' => 1, 'user_login' => 'synthetic-ticket-admin']);
         DB::table('clients')->insert(['id' => 7, 'username' => 'Synthetic client', 'email' => 'client@example.invalid']);
         DB::table('ticket')->insert([
@@ -110,7 +112,7 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
     public function test_empty_single_and_multiple_attachments_are_saved_without_type_errors(
         string $url, string $table, array $values, string $expected
     ): void {
-        $this->withSession(['ADMIN_ID' => 1])->postJson($url, array_replace($this->payloadFor($url), $values))
+        $this->withSession(['ADMIN_ID' => 1])->postJson($url, $this->payloadFor($url, $values))
             ->assertOk()->assertJsonPath('status', 200);
 
         $record = DB::table($table)->orderByDesc('id')->first();
@@ -126,7 +128,7 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
     public function test_missing_attachment_errors_do_not_insert_or_update_ticket_records(string $url, string $table): void
     {
         $before = $this->snapshot();
-        $this->withSession(['ADMIN_ID' => 1])->postJson($url, array_replace($this->payloadFor($url), [
+        $this->withSession(['ADMIN_ID' => 1])->postJson($url, $this->payloadFor($url, [
             'attachment' => ['missing-'.bin2hex(random_bytes(6)).'.txt'],
         ]))->assertOk()->assertJsonPath('status', 400);
         $this->assertSame($before, $this->snapshot());
@@ -309,10 +311,11 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         $before = $this->snapshot();
         $this->postJson($url, $this->payload() + ['attachment' => 'missing-synthetic.txt'])
             ->assertOk()->assertJsonPath('status', 406);
-        $data = $this->payloadFor($url);
-        $this->postJson($url, array_replace(
-            $data, createSign(['id' => self::LOCAL_HOST_ID], 'an-unrecognized-synthetic-key')
-        ))->assertOk()->assertJsonPath('status', 406);
+        $data = ['id' => self::LOCAL_HOST_ID] + $this->payload();
+        $this->postJson($url, TicketReplySyncSignature::sign($data, 'an-unrecognized-synthetic-key'))
+            ->assertOk()->assertJsonPath('status', 406);
+        $this->postJson($url, $data + createSign(['id' => self::LOCAL_HOST_ID], self::SYNC_TOKEN))
+            ->assertOk()->assertJsonPath('status', 406);
         $this->assertSame($before, $this->snapshot());
     }
 
@@ -325,17 +328,14 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         $this->app->instance('app\\common\\model\\TicketModel', $ticketModel);
         $url = '/api/ticket_reply/sync';
 
-        // Legacy senders could sign a numeric ID before form encoding it as a string.
-        $this->post($url, array_replace($this->payloadFor($url), [
-            'id' => (string) self::LOCAL_HOST_ID,
-            'content' => 'Reply for [name]',
-        ]))
-            ->assertOk()->assertJsonPath('status', 200);
+        $form = $this->payloadFor($url, ['content' => " Reply for [name] \n", 'rid' => 53]);
+        $form = array_map('strval', $form);
+        $this->post($url, $form)->assertOk()->assertJsonPath('status', 200);
 
         $reply = DB::table('ticket_reply')->sole();
         $this->assertSame(41, $reply->tid);
         $this->assertSame(0, $reply->admin_id);
-        $this->assertSame('Reply for Synthetic client', $reply->content);
+        $this->assertSame('Reply for Synthetic client', trim($reply->content));
         $this->assertSame(0, DB::table('ticket')->find(40)->client_unread);
         $this->assertSame(1, DB::table('ticket')->find(41)->client_unread);
     }
@@ -343,36 +343,59 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
     public function test_upstream_sync_accepts_retries_of_one_remote_reply_without_inserting_or_notifying_twice(): void
     {
         $url = '/api/ticket_reply/sync';
-        $first = $this->payloadFor($url) + ['rid' => 701, 'attachment' => 'first^one.txt'];
+        $first = $this->payloadFor($url, ['rid' => 701, 'attachment' => 'first^one.txt']);
         $this->postJson($url, $first)->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseCount('ticket_reply', 1);
         $this->assertCount(1, \Tests\Fixtures\TicketAttachmentEffects::$notificationBatches);
         $pushed = \Tests\Fixtures\TicketAttachmentEffects::$pushedReplyIds;
 
         $this->postJson($url, $first)->assertOk()->assertJsonPath('status', 200);
-        $this->postJson($url, $this->payloadFor($url) + ['rid' => 701, 'attachment' => 'first^one.txt'])
+        $this->postJson($url, $this->payloadFor($url, ['rid' => 701, 'attachment' => 'first^one.txt']))
             ->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseCount('ticket_reply', 1);
         $this->assertCount(1, \Tests\Fixtures\TicketAttachmentEffects::$notificationBatches);
         $this->assertSame($pushed, \Tests\Fixtures\TicketAttachmentEffects::$pushedReplyIds);
 
-        $this->postJson($url, $this->payloadFor($url) + ['rid' => 702, 'attachment' => 'first^one.txt'])
+        $this->postJson($url, $this->payloadFor($url, ['rid' => 702, 'attachment' => 'first^one.txt']))
             ->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseCount('ticket_reply', 2);
     }
 
-    public function test_upstream_sync_legacy_nonce_retry_and_attachment_failure_leave_only_accepted_events(): void
+    public function test_upstream_sync_nonce_retry_and_attachment_failure_leave_only_accepted_events(): void
     {
         $url = '/api/ticket_reply/sync';
         $payload = $this->payloadFor($url);
-        $this->postJson($url, $payload + ['attachment' => 'missing-synthetic.txt'])->assertOk()->assertJsonPath('status', 400);
+        $this->postJson($url, $this->payloadFor($url, ['attachment' => 'missing-synthetic.txt']))->assertOk()->assertJsonPath('status', 400);
         $this->assertDatabaseEmpty('ticket_reply');
+        $this->assertDatabaseEmpty('ticket_reply_sync_nonces');
 
         $this->postJson($url, $payload)->assertOk()->assertJsonPath('status', 200);
         $this->postJson($url, $payload)->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseCount('ticket_reply', 1);
         $this->assertCount(1, \Tests\Fixtures\TicketAttachmentEffects::$notificationBatches);
         $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_upstream_sync_validates_the_complete_event_before_consuming_a_nonce(): void
+    {
+        $url = '/api/ticket_reply/sync';
+        DB::table('ticket')->insert(['id' => 42, 'tid' => 123457, 'upstream_tid' => 8124, 'uid' => 7, 'host_id' => self::LOCAL_HOST_ID]);
+        $signed = $this->payloadFor($url, ['rid' => 701, 'attachment' => ['first^one.txt']]);
+
+        foreach ([
+            ['tid' => 8124], ['rid' => 702], ['content' => 'Different fixture text'],
+            ['attachment' => ['second^two.txt']], ['sync_nonce' => str_repeat('1', 32)], ['rand_str' => 'changed'],
+        ] as $modified) {
+            $this->postJson($url, array_replace($signed, $modified))->assertOk()->assertJsonPath('status', 406);
+        }
+        $this->assertDatabaseEmpty('ticket_reply');
+        $this->assertDatabaseEmpty('ticket_reply_sync_nonces');
+
+        $this->postJson($url, $signed)->assertOk()->assertJsonPath('status', 200);
+        $this->travel(301)->seconds();
+        $this->postJson($url, $signed)->assertOk()->assertJsonPath('status', 406);
+        $this->assertDatabaseCount('ticket_reply', 1);
+        $this->assertDatabaseCount('ticket_reply_sync_nonces', 1);
     }
 
     public function test_upstream_ticket_sender_uses_the_existing_host_proof_and_marks_only_accepted_replies(): void
@@ -387,9 +410,9 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
             public array $calls = [];
             public int $status = 406;
 
-            public function request($url, $data = [], $timeout = 30, $request = "POST", $header = [])
+            public function downstreamRequest(string $url, array $data, int $timeout = 30): mixed
             {
-                $this->calls[] = [$url, $data, $request];
+                $this->calls[] = [$url, $data, $timeout];
 
                 return ['status' => $this->status];
             }
@@ -402,13 +425,14 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         pushTicketReply(98);
         $this->assertSame(1, DB::table('ticket_reply')->find(98)->is_deliver);
 
-        foreach ($transport->calls as [$url, $data, $method]) {
+        foreach ($transport->calls as [$url, $data, $timeout]) {
             $this->assertSame('https://downstream.example.invalid/api/ticket_reply/sync', $url);
-            $this->assertSame('POST', $method);
+            $this->assertSame(5, $timeout);
             $this->assertSame('73', $data['id']);
             $this->assertSame(123456, $data['tid']);
             $this->assertArrayNotHasKey('password', $data);
             $this->assertTrue(validateSign($data + ['token' => self::SYNC_TOKEN], $data['signature']));
+            $this->assertSame('Synthetic reply', TicketReplySyncSignature::verify($data, self::SYNC_TOKEN)['content'] ?? null);
         }
         $this->assertCount(2, $transport->calls);
     }
@@ -446,14 +470,14 @@ class TicketAdminApiAttachmentsCompatibilityTest extends TestCase
         ];
     }
 
-    private function payloadFor(string $url): array
+    private function payloadFor(string $url, array $overrides = []): array
     {
-        $payload = $this->payload();
+        $payload = array_replace($this->payload(), $overrides);
         if ($url !== '/api/ticket_reply/sync') {
             return $payload;
         }
 
-        return array_replace($payload, ['id' => self::LOCAL_HOST_ID], createSign(['id' => self::LOCAL_HOST_ID], self::SYNC_TOKEN));
+        return TicketReplySyncSignature::sign(['id' => self::LOCAL_HOST_ID] + $payload, self::SYNC_TOKEN);
     }
 
     private function snapshot(): array

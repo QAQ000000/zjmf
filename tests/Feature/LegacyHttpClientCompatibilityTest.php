@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Services\Http\DownstreamBinding;
 use App\Services\Http\LegacyHttpClient;
+use App\Services\Http\PublicHttpEndpoint;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
@@ -201,6 +203,47 @@ class LegacyHttpClientCompatibilityTest extends TestCase
                 $this->assertSame('返回数据签名校验失败', $e->getMessage());
             }
         }
+    }
+
+    public static function rejectedDownstreamAddresses(): iterable
+    {
+        yield 'loopback' => ['http://127.0.0.1/callback'];
+        yield 'private' => ['https://192.168.1.2/callback'];
+        yield 'reserved' => ['https://192.0.2.1/callback'];
+        yield 'IPv6 local' => ['http://[::1]/callback'];
+        yield 'non HTTP scheme' => ['file:///synthetic/callback'];
+        yield 'mixed DNS answers' => ['https://mixed.example.invalid/callback'];
+    }
+
+    #[DataProvider('rejectedDownstreamAddresses')]
+    public function test_downstream_bindings_and_both_transports_reject_non_public_targets(string $url): void
+    {
+        $this->partialMock(PublicHttpEndpoint::class)
+            ->shouldReceive('resolve')->with('mixed.example.invalid')->andReturn(['8.8.8.8', '192.168.1.2']);
+        $client = app(LegacyHttpClient::class);
+        $this->assertSame(400, $client->downstreamRequest($url, [])['status']);
+        $this->assertFalse($client->downstreamUpload($url, __FILE__, 'fixture.txt'));
+
+        $this->expectException(\InvalidArgumentException::class);
+        app(DownstreamBinding::class)->fromInput([
+            'downstream_url' => $url, 'downstream_token' => str_repeat('b', 32), 'downstream_id' => 71,
+        ]);
+    }
+
+    public function test_downstream_transport_pins_the_validated_address_and_refuses_redirects(): void
+    {
+        $port = parse_url($this->startServer(), PHP_URL_PORT);
+        $name = 'downstream.example.invalid';
+        $base = "http://{$name}:{$port}";
+        // Use a synthetic validated DNS response to route traffic exclusively to the test server.
+        $this->mock(PublicHttpEndpoint::class)->shouldReceive('inspect')->andReturn([$name, $port, '127.0.0.1']);
+
+        $client = app(LegacyHttpClient::class);
+        $echo = $client->downstreamRequest($base.'/echo', ['fixture' => 'ping'], 3);
+        $this->assertSame($name.':'.$port, $echo['headers']['host']);
+        $this->assertSame('fixture=ping', $echo['body']);
+        $this->assertSame(302, $client->downstreamRequest($base.'/redirect', [], 3)['http_code']);
+        $this->assertFalse($client->downstreamUpload($base.'/redirect', __FILE__, 'fixture.txt'));
     }
 
     private function xunhuClients(string $url): array

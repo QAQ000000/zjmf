@@ -364,6 +364,11 @@ class Invoices
 				if ($updated !== 1 || $cyclePaid !== 1 || $renewed !== 1) {
 					throw new \RuntimeException("Renewal payment changed before settlement");
 				}
+				$binding = HostUpstreamBinding::apply($host, $product);
+				if (PaidUpstreamRenewal::tracks($binding)) {
+					app(PaidUpstreamRenewal::class)->prepare((int) $item["id"], $binding, $billingcycle,
+						$nextDue - $host["nextduedate"]);
+				}
 				$dispatch = app(PaidInvoiceDispatches::class)->record((int) $invoice_id, false, (bool) $this->is_admin, "balance_renewal");
 				if ($dispatch === null) {
 					throw new \RuntimeException("Unable to record renewal fulfillment");
@@ -389,12 +394,13 @@ class Invoices
 
 	public function fulfillBalanceRenewal(int $invoiceId, int $paidTime, int $dispatchId): bool
 	{
-		$hostId = DB::table("invoice_items as item")->join("invoices as i", "i.id", "=", "item.invoice_id")
+		$item = DB::table("invoice_items as item")->join("invoices as i", "i.id", "=", "item.invoice_id")
 			->where("i.id", $invoiceId)->where("i.status", "Paid")->where("i.paid_time", $paidTime)
-			->where("i.delete_time", 0)->where("item.type", "renew")->where("item.delete_time", 0)->value("item.rel_id");
-		if (!$hostId) {
+			->where("i.delete_time", 0)->where("item.type", "renew")->where("item.delete_time", 0)->first(["item.id", "item.rel_id"]);
+		if (!$item) {
 			return false;
 		}
+		$hostId = (int) $item->rel_id;
 		$steps = new PaidInvoiceEffects($dispatchId);
 		$host = HostUpstreamBinding::forHost((int) $hostId);
 		if (!$host) {
@@ -403,22 +409,26 @@ class Invoices
 		$this->fulfillStep($steps, 0, "paid_hook", static function () use ($invoiceId): void {
 			hook("invoice_paid", ["invoiceid" => $invoiceId]);
 		});
-		$this->fulfillStep($steps, $hostId, "balance_renewal", static function () use ($host): void {
-			if (!in_array($host["api_type"], ["zjmf_api", "resource"], true) || (int) $host["dcimid"] <= 0) {
-				return;
+		$this->fulfillStep($steps, $hostId, "balance_renewal", static function () use ($host, $item): bool {
+			if (!PaidUpstreamRenewal::tracks($host)) {
+				return true;
 			}
-			$call = $host["api_type"] === "resource"
-				? static fn ($path, $data) => HostUpstreamBinding::resourceCall($host, $path, $data)
-				: static fn ($path, $data) => zjmfCurl($host["zjmf_api_id"], $path, $data);
-			$upstream = $call("/host/renew", ["hostid" => $host["dcimid"], "billingcycles" => $host["billingcycle"]]);
-			if (($upstream["status"] ?? null) != 200 || empty($upstream["data"]["invoiceid"])) {
-				throw new \RuntimeException("Upstream renewal invoice needs reconciliation");
+			$cycle = DB::table("renew_cycle")->where("relid", $item->id)->where("paid", "Y")
+				->where("delete_time", 0)->orderByDesc("id")->value("new_cycle");
+			if ($cycle === null) {
+				return false;
 			}
-			$result = $call("/apply_credit", ["invoiceid" => $upstream["data"]["invoiceid"], "use_credit" => 1]);
-			if (!in_array((int) ($result["status"] ?? 0), [200, 1001], true)) {
-				throw new \RuntimeException("Upstream renewal payment needs reconciliation");
+			try {
+				$result = app(PaidUpstreamRenewal::class)->complete((int) $item->id, $host, $cycle);
+			} catch (\Throwable $error) {
+				report($error);
+				return false;
 			}
+			return HostDriverDispatcher::succeeded($result);
 		});
+		if (!$steps->completed($hostId, "balance_renewal")) {
+			throw new \RuntimeException("Invoice {$invoiceId} has unresolved renewal items");
+		}
 		if ($host["domainstatus"] === "Suspended" && getConfig("cron_host_unsuspend")) {
 			$this->fulfillStep($steps, $hostId, "unsuspend", fn () => $this->unsuspendPaidHost($hostId, getConfig("cron_host_unsuspend_send") ?? 0));
 		} elseif ($host["domainstatus"] === "Active") {
@@ -427,9 +437,8 @@ class Invoices
 		if ($steps->hasIncomplete()) {
 			throw new \RuntimeException("Invoice {$invoiceId} has unresolved renewal items");
 		}
-		DB::table("renew_cycle as cycle")->whereIn("relid", DB::table("invoice_items")
-			->where("invoice_id", $invoiceId)->where("type", "renew")->where("delete_time", 0)->select("id"))
-			->where("cycle.paid", "Y")->where("cycle.status", "Pending")->update(["status" => "Completed"]);
+		DB::table("renew_cycle")->where("relid", $item->id)->where("delete_time", 0)
+			->where("paid", "Y")->where("status", "Pending")->update(["status" => "Completed"]);
 		return true;
 	}
 	/**
@@ -518,7 +527,7 @@ class Invoices
 					$this->fulfillStep($steps, $itemId, "renew", function () use ($itemId, $steps) {
 						$renew = new Renew();
 						$renew->is_admin = $this->is_admin;
-						$renew->renewHandle($itemId);
+						$renew->renewHandle($itemId, $steps !== null);
 						return $steps === null || DB::table("renew_cycle")->where("relid", $itemId)
 							->where("delete_time", 0)->where("status", "Completed")->exists();
 					});

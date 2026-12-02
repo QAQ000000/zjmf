@@ -3,6 +3,7 @@
 namespace App\Services\Http;
 
 use App\Support\ResourcePoolEndpoint;
+use InvalidArgumentException;
 
 /**
  * Legacy cURL transport. Each entry point keeps its original response contract.
@@ -11,25 +12,63 @@ class LegacyHttpClient
 {
     public function upload($url, $filepath, $filename)
     {
+        return $this->uploadFile($url, $filepath, $filename, null);
+    }
+
+    public function downstreamUpload(string $url, string $filepath, string $filename): string|false
+    {
+        try {
+            $endpoint = app(PublicHttpEndpoint::class)->inspect($url);
+        } catch (InvalidArgumentException) {
+            return false;
+        }
+
+        return $this->uploadFile($url, $filepath, $filename, $endpoint);
+    }
+
+    private function uploadFile($url, $filepath, $filename, ?array $endpoint)
+    {
         if (!file_exists($filepath)) {
             return false;
         }
         $file = new \CURLFile(realpath($filepath));
         $file->setPostFilename($filename ?: 'file'.substr($filepath, strrpos($filepath, '.')));
         $handle = curl_init($url);
-        OutboundTls::configure($handle, ResourcePoolEndpoint::protects($url));
+        OutboundTls::configure($handle, $endpoint !== null || ResourcePoolEndpoint::protects($url));
+        if ($endpoint !== null) {
+            curl_setopt_array($handle, PublicHttpEndpoint::curlOptions($endpoint) + [CURLOPT_TIMEOUT => 30]);
+        }
         curl_setopt_array($handle, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => ['file' => $file],
         ]);
         $output = curl_exec($handle);
+        if ($endpoint !== null && curl_getinfo($handle, CURLINFO_HTTP_CODE) !== 200) {
+            $output = false;
+        }
         curl_close($handle);
 
         return $output;
     }
 
     public function request($url, $data = [], $timeout = 30, $request = "POST", $header = [])
+    {
+        return $this->sendRequest($url, $data, $timeout, $request, $header, null);
+    }
+
+    public function downstreamRequest(string $url, array $data, int $timeout = 30): mixed
+    {
+        try {
+            $endpoint = app(PublicHttpEndpoint::class)->inspect($url);
+        } catch (InvalidArgumentException $error) {
+            return ['status' => 400, 'msg' => $error->getMessage()];
+        }
+
+        return $this->sendRequest($url, $data, $timeout, 'POST', [], $endpoint);
+    }
+
+    private function sendRequest($url, $data, $timeout, $request, $header, ?array $endpoint)
     {
         $curl = curl_init();
         $resourcePool = ResourcePoolEndpoint::protects($url);
@@ -56,7 +95,10 @@ class LegacyHttpClient
         curl_setopt($curl, CURLOPT_FOLLOWLOCATION, !$resourcePool);
         curl_setopt($curl, CURLOPT_HEADER, 0);
         curl_setopt($curl, CURLOPT_REFERER, request()->host());
-        OutboundTls::configure($curl, $resourcePool);
+        OutboundTls::configure($curl, $endpoint !== null || $resourcePool);
+        if ($endpoint !== null) {
+            curl_setopt_array($curl, PublicHttpEndpoint::curlOptions($endpoint));
+        }
         if ($request == "GET") {
             curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
             curl_setopt($curl, CURLOPT_HTTPGET, 1);

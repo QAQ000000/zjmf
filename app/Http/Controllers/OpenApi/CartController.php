@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Http\DownstreamBinding;
 use App\Services\Cart\CheckoutCompletion;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\CheckoutOrderWriter;
@@ -479,13 +480,15 @@ class CartController extends \cmf\controller\HomeBaseController
 		if (!CheckoutCartInput::canOrder($uid, (int) $this->request->contactid)) {
 			return json(["status" => 400, "msg" => "This account is not allowed to place orders"]);
 		}
+		$downstream_data = null;
 		$is_downstream = false;
 		if ($this->request->is_api == 1) {
-			$downstream_data = input("post.");
-			$url = $downstream_data["downstream_url"] ?? "";
-			$token = $downstream_data["downstream_token"] ?? "";
-			$is_downstream = is_string($url) && (str_starts_with($url, "https://") || str_starts_with($url, "http://"))
-				&& is_string($token) && strlen($token) === 32 && is_numeric($downstream_data["downstream_id"] ?? null);
+			try {
+				$downstream_data = app(DownstreamBinding::class)->fromInput(input("post."));
+			} catch (\InvalidArgumentException $error) {
+				return json(["status" => 400, "msg" => $error->getMessage()]);
+			}
+			$is_downstream = $downstream_data !== null;
 			if ($is_downstream && ($existing_host = findDownstreamHostForUser($uid, $downstream_data))) {
 				return json(["status" => 1001, "msg" => "Successful purchase", "data" => ["hostid" => [$existing_host["id"]]]]);
 			}
@@ -710,7 +713,7 @@ class CartController extends \cmf\controller\HomeBaseController
 				cartData: $new_cart_data,
 				insertCart: $insertCart,
 				notes: $pos_param["notes"] ?? null,
-				downstream: $is_downstream ? $downstream_data : null,
+				downstream: $downstream_data,
 				logFormats: [
 					"order" => $this->lang["Cart_home_settle_success1"],
 					"invoice" => $this->lang["Cart_home_settle_success"],

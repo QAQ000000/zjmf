@@ -6,6 +6,7 @@ use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\ClientNotifications;
 use App\Services\Logic\Email;
 use App\Services\Logic\Invoices;
+use App\Services\Logic\PaidInvoiceDispatches;
 use App\Services\PluginManager;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
@@ -29,6 +30,7 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->createTables();
         (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
         (require base_path('database/migrations/2026_12_02_000004_create_paid_invoice_effects_table.php'))->up();
+        (require base_path('database/migrations/2026_12_02_000005_create_paid_upstream_renewals_table.php'))->up();
 
         $this->mock(Email::class)->shouldReceive('sendEmailBase')->andReturn(true);
         $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false);
@@ -181,6 +183,101 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
 
     public function test_balance_renewal_keeps_the_snapshot_supplier_after_product_rebind(): void
     {
+        $this->bindRenewalSupplier();
+        $http = $this->mock(LegacyHttpClient::class);
+        $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/host/header', ['host_id' => 81], 'GET'))
+            ->andReturn(['status' => 200, 'data' => ['host_data' => ['nextduedate' => strtotime(self::DUE_DATE)]]]);
+        $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/host/renew', ['hostid' => 81, 'billingcycles' => 'monthly']))
+            ->andReturn(['status' => 200, 'data' => ['invoiceid' => 123]]);
+        $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/apply_credit', ['invoiceid' => 123, 'use_credit' => 1]))
+            ->andReturn(['status' => 1001]);
+        $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/get_invoices_detail', ['id' => 123], 'GET'))
+            ->andReturn(['status' => 400]);
+
+        $invoiceId = $this->renewal();
+        $this->assertSame(200, (new Invoices())->useCreditPay($invoiceId)['status']);
+        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'status' => 'Paid']);
+        $this->assertDatabaseHas('host', ['id' => 51, 'binding_zjmf_api_id' => 5, 'binding_upstream_pid' => 111]);
+    }
+
+    public function test_uncertain_order_observes_the_bound_host_before_reconciling_without_another_order(): void
+    {
+        $this->bindRenewalSupplier();
+        $before = strtotime(self::DUE_DATE);
+        $expected = getNextTime('monthly', 0, $before);
+        $http = $this->mock(LegacyHttpClient::class);
+        $http->shouldReceive('request')->times(3)->withArgs($this->supplierRequest('/host/header', ['host_id' => 81], 'GET'))
+            ->andReturn(...array_map(static fn ($due) => ['status' => 200, 'data' => ['host_data' => ['nextduedate' => $due]]],
+                [$before, $before, $expected]));
+        $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/host/renew', ['hostid' => 81, 'billingcycles' => 'monthly']))
+            ->andReturn(['status' => 400, 'msg' => 'CURL ERROR:Operation timed out']);
+
+        $invoiceId = $this->renewal();
+        $this->assertSame(400, (new Invoices())->useCreditPay($invoiceId)['status']);
+        $dispatch = DB::table('paid_invoice_dispatches')->sole();
+        $this->assertDatabaseHas('paid_upstream_renewals', ['state' => 'creating', 'remote_due_before' => $before]);
+        $this->travel(61)->seconds();
+        $this->assertFalse(app(PaidInvoiceDispatches::class)->publish($dispatch->id, inline: true));
+        $this->assertDatabaseHas('paid_upstream_renewals', ['state' => 'creating', 'remote_due_observed' => $before]);
+        $this->travel(61)->seconds();
+        $this->assertTrue(app(PaidInvoiceDispatches::class)->publish($dispatch->id, inline: true));
+        $this->assertDatabaseHas('paid_upstream_renewals', ['state' => 'completed', 'cost' => '', 'remote_due_observed' => $expected]);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['id' => $dispatch->id, 'status' => 'completed']);
+        $this->assertSame(1, DB::table('credit')->count());
+        $this->assertSame($expected, (int) DB::table('host')->where('id', 51)->value('nextduedate'));
+    }
+
+    public static function renewalCosts(): array
+    {
+        return ['positive amount' => ['3.57'], 'explicit zero amount' => ['0.00']];
+    }
+
+    #[DataProvider('renewalCosts')]
+    public function test_uncertain_payment_verifies_the_saved_invoice_and_writes_its_line_cost(string $cost): void
+    {
+        $this->bindRenewalSupplier();
+        Schema::table('clients', function (Blueprint $table) {
+            $table->integer('currency')->default(1);
+        });
+        Schema::create('currencies', function (Blueprint $table): void {
+            $table->id();
+            $table->string('code');
+            $table->decimal('rate', 12, 6)->default(1);
+        });
+        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY']);
+        $http = $this->mock(LegacyHttpClient::class);
+        $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/host/header', ['host_id' => 81], 'GET'))
+            ->andReturn(['status' => 200, 'data' => ['host_data' => ['nextduedate' => strtotime(self::DUE_DATE)]]]);
+        $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/host/renew', ['hostid' => 81, 'billingcycles' => 'monthly']))
+            ->andReturn(['status' => 200, 'data' => ['invoiceid' => 123]]);
+        $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/apply_credit', ['invoiceid' => 123, 'use_credit' => 1]))
+            ->andReturn(['status' => 400, 'msg' => 'CURL ERROR:Operation timed out']);
+        $http->shouldReceive('request')->once()->withArgs($this->supplierRequest('/get_invoices_detail', ['id' => 123], 'GET'))
+            ->andReturn(['status' => 200, 'data' => [
+                'detail' => ['id' => 123, 'status' => 'Paid'],
+                'invoice_items' => [['type' => 'renew', 'rel_id' => 81, 'amount' => $cost]],
+                'currency' => ['code' => 'CNY'],
+            ]]);
+
+        $invoiceId = $this->renewal();
+        $itemId = DB::table('invoice_items')->where('invoice_id', $invoiceId)->value('id');
+        $this->assertSame(400, (new Invoices())->useCreditPay($invoiceId)['status']);
+        $dispatch = DB::table('paid_invoice_dispatches')->sole();
+        $this->assertDatabaseHas('paid_upstream_renewals', ['invoice_item_id' => $itemId, 'state' => 'paying', 'supplier_invoice_id' => 123]);
+        DB::table('host')->where('id', 51)->update(['billingcycle' => 'annually', 'amount' => '90.00']);
+        $laterInvoice = $this->renewal(['status' => 'Paid']);
+        $this->travel(61)->seconds();
+        $this->assertTrue(app(PaidInvoiceDispatches::class)->publish($dispatch->id, inline: true));
+        $this->assertDatabaseHas('paid_upstream_renewals', [
+            'invoice_item_id' => $itemId, 'state' => 'completed', 'cycle' => 'monthly', 'supplier_invoice_id' => 123, 'cost' => $cost,
+        ]);
+        $this->assertSame(1, DB::table('paid_upstream_renewals')->count());
+        $this->assertDatabaseHas('invoices', ['id' => $laterInvoice, 'status' => 'Paid']);
+        $this->assertSame(1, DB::table('credit')->count());
+    }
+
+    private function bindRenewalSupplier(): void
+    {
         Schema::table('products', function (Blueprint $table): void {
             $table->integer('zjmf_api_id')->default(0);
             $table->integer('upstream_pid')->default(0);
@@ -200,22 +297,14 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
             ['id' => 5, 'hostname' => 'https://original.example.invalid'],
             ['id' => 6, 'hostname' => 'https://replacement.example.invalid'],
         ]);
-        Cache::put('zjmf_finance_jwt_5', 'original-fixture-token', 60);
-        Cache::put('zjmf_finance_jwt_6', 'replacement-fixture-token', 60);
-        $http = $this->mock(LegacyHttpClient::class);
-        $http->shouldReceive('request')->once()
-            ->withArgs(static fn ($url, $payload) => str_starts_with($url, 'https://original.example.invalid/')
-                && str_ends_with($url, '/host/renew') && $payload === ['hostid' => 81, 'billingcycles' => 'monthly'])
-            ->andReturn(['status' => 200, 'data' => ['invoiceid' => 123]]);
-        $http->shouldReceive('request')->once()
-            ->withArgs(static fn ($url, $payload) => str_starts_with($url, 'https://original.example.invalid/')
-                && str_ends_with($url, '/apply_credit') && $payload === ['invoiceid' => 123, 'use_credit' => 1])
-            ->andReturn(['status' => 1001]);
+        Cache::put('zjmf_finance_jwt_5', 'original-fixture-token', 3600);
+        Cache::put('zjmf_finance_jwt_6', 'replacement-fixture-token', 3600);
+    }
 
-        $invoiceId = $this->renewal();
-        $this->assertSame(200, (new Invoices())->useCreditPay($invoiceId)['status']);
-        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'status' => 'Paid']);
-        $this->assertDatabaseHas('host', ['id' => 51, 'binding_zjmf_api_id' => 5, 'binding_upstream_pid' => 111]);
+    private function supplierRequest(string $path, array $expected, string $method = 'POST'): \Closure
+    {
+        return static fn ($url, $payload, $timeout, $verb) => str_starts_with($url, 'https://original.example.invalid/')
+            && str_ends_with($url, $path) && $payload === $expected && $verb === $method;
     }
 
     public function test_failed_renewal_payment_rolls_back_balance_ledger_state_and_due_date(): void

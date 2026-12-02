@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Http\DownstreamBinding;
 use App\Services\Cart\CheckoutCompletion;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\CheckoutOrderWriter;
@@ -1545,13 +1546,15 @@ class CartController extends CommonController
 		if (!CheckoutCartInput::canOrder($uid, (int) $request->contactid)) {
 			return jsons(["status" => 406, "msg" => "当前账号无权下单"]);
 		}
+		$downstream_data = null;
 		$is_downstream = false;
 		if ($request->is_api == 1) {
-			$downstream_data = input("post.");
-			$url = $downstream_data["downstream_url"] ?? "";
-			$token = $downstream_data["downstream_token"] ?? "";
-			$is_downstream = is_string($url) && (str_starts_with($url, "https://") || str_starts_with($url, "http://"))
-				&& is_string($token) && strlen($token) === 32 && is_numeric($downstream_data["downstream_id"] ?? null);
+			try {
+				$downstream_data = app(DownstreamBinding::class)->fromInput(input("post."));
+			} catch (\InvalidArgumentException $error) {
+				return jsons(["status" => 406, "msg" => $error->getMessage()]);
+			}
+			$is_downstream = $downstream_data !== null;
 			if ($is_downstream && ($existing_host = findDownstreamHostForUser($uid, $downstream_data))) {
 				return jsons(["status" => 1001, "msg" => lang("BUY_SUCCESS"), "data" => ["hostid" => [$existing_host["id"]]]]);
 			}
@@ -1785,7 +1788,7 @@ class CartController extends CommonController
 				cartData: $new_cart_data,
 				insertCart: $insertCart,
 				notes: $pos_param["notes"] ?? null,
-				downstream: $is_downstream ? $downstream_data : null,
+				downstream: $downstream_data,
 				logFormats: [
 					"order" => $this->lang["Cart_home_settle_success1"],
 					"invoice" => $this->lang["Cart_home_settle_success"],
@@ -2479,6 +2482,14 @@ class CartController extends CommonController
 	public function clearCart(\think\Request $request)
 	{
 		$uid = $request->uid;
+		$downstream = null;
+		if ($request->is_api == 1) {
+			try {
+				$downstream = app(DownstreamBinding::class)->fromInput(input("post."));
+			} catch (\InvalidArgumentException $error) {
+				return json(["status" => 400, "msg" => $error->getMessage()]);
+			}
+		}
 		$cart_data = \App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->value("cart_data");
 		$cart_data = json_decode($cart_data, true)["products"] ?? [];
 		\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update(["cart_data" => ""]);
@@ -2489,10 +2500,8 @@ class CartController extends CommonController
 			}
 			hook("shopping_cart_clear", ["data" => $hook_data]);
 		}
-		if ($request->is_api == 1) {
-			$downstream_data = input("post.");
-			$is_downstream = (strpos($downstream_data["downstream_url"], "https://") === 0 || strpos($downstream_data["downstream_url"], "http://") === 0) && strlen($downstream_data["downstream_token"]) == 32 && is_numeric($downstream_data["downstream_id"]);
-			$downstream_create = $is_downstream ? findDownstreamHostForUser(intval($request->uid), $downstream_data) : null;
+		if ($downstream !== null) {
+			$downstream_create = findDownstreamHostForUser((int) $uid, $downstream);
 			if (!empty($downstream_create)) {
 				$orders = \App\Support\ThinkDbBridge::name("orders")->field("status,invoiceid")->where("id", $downstream_create["orderid"])->find();
 				if (!empty($orders["invoiceid"])) {

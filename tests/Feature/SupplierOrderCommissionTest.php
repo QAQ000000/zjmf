@@ -34,6 +34,7 @@ final class SupplierOrderCommissionTest extends TestCase
                 upgrade_bates NUMERIC, is_renew INTEGER, updategrade INTEGER);
             CREATE TABLE upgrades (id INTEGER, relid INTEGER, order_id INTEGER);
             CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, rel_id INTEGER, type TEXT, amount NUMERIC);
+            CREATE TABLE renew_cycle (id INTEGER PRIMARY KEY, relid INTEGER, new_cycle TEXT, delete_time INTEGER);
             CREATE TABLE accounts (id INTEGER, invoice_id INTEGER, refund INTEGER, amount_out NUMERIC);
             CREATE TABLE plugin (id INTEGER, name TEXT, title TEXT, status INTEGER, module TEXT, "order" INTEGER);
             CREATE TABLE configuration (setting TEXT, value TEXT);
@@ -281,6 +282,35 @@ final class SupplierOrderCommissionTest extends TestCase
         $this->getJson($url.'?zjmf_api_id=3&status=Paid&start_time=10&end_time=10')->assertOk()->assertJsonPath('data.count', 3);
         $this->getJson($url.'?zjmf_api_id=2')->assertOk()->assertJsonPath('data.count', 0)->assertJsonPath('data.lists', []);
         $this->getJson($url.'?status=Unpaid')->assertOk()->assertJsonPath('data.count', 0);
+    }
+
+    public function test_renewal_rows_project_historical_amount_cycle_and_recorded_cost(): void
+    {
+        DB::unprepared(<<<'SQL'
+            CREATE TABLE paid_upstream_renewals (invoice_item_id INTEGER PRIMARY KEY, cost TEXT NOT NULL DEFAULT '');
+            ALTER TABLE invoices ADD COLUMN cost NUMERIC DEFAULT 0;
+            ALTER TABLE invoices ADD COLUMN supplier_invoiceid INTEGER DEFAULT 0;
+            UPDATE host SET amount = 999.99, billingcycle = 'annually', upstream_cost = '989.99' WHERE id = 1;
+            UPDATE invoices SET type = 'renew', cost = 20.25, supplier_invoiceid = 75, paid_time = 10;
+            DELETE FROM invoice_items;
+            INSERT INTO invoice_items (id, invoice_id, rel_id, type, amount) VALUES
+                (1, 10, 1, 'renew', 14.37), (2, 10, 1, 'renew', 16.42), (3, 20, 1, 'renew', 22.87);
+            INSERT INTO renew_cycle VALUES (1, 1, 'monthly', 0), (2, 1, 'quarterly', 0), (3, 1, 'semiannually', 20);
+            INSERT INTO paid_upstream_renewals (invoice_item_id, cost) VALUES (1, '0.00');
+            SQL);
+
+        $this->getJson('/admin/zjmf_finance_api/renew?order=amount&sort=asc')->assertOk()
+            ->assertJsonPath('data.count', 3)
+            ->assertJsonPath('data.lists.0.id', 10)->assertJsonPath('data.lists.0.uid', 1)
+            ->assertJsonPath('data.lists.0.hostid', 1)->assertJsonPath('data.lists.0.amount', 14.37)
+            ->assertJsonPath('data.lists.0.cycle', config('billing_cycle.quarterly'))
+            ->assertJsonPath('data.lists.0.cost', '0.00')
+            ->assertJsonPath('data.lists.1.amount', 16.42)
+            ->assertJsonPath('data.lists.1.cycle', config('billing_cycle.annually'))
+            ->assertJsonPath('data.lists.1.cost', '-')
+            ->assertJsonPath('data.lists.2.amount', 22.87)->assertJsonPath('data.lists.2.cost', 20.25)
+            ->assertJsonMissingPath('data.lists.0.invoice_item_id')
+            ->assertDontSee('989.99')->assertDontSee('999.99');
     }
 
     private function commissionQueries(): array

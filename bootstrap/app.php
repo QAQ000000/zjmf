@@ -55,7 +55,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
 
         // Preserve empty strings ("") like ThinkPHP 5.1 so NOT NULL columns don't receive NULL
         $middleware->remove(\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class);
-        $middleware->trimStrings(except: [static fn (Request $request) => $request->is('api/host/sync')]);
+        $middleware->trimStrings(except: [static fn (Request $request) => $request->is('api/host/sync', 'api/ticket_reply/sync')]);
 
         $middleware->prepend(DebugPagePerformance::class);
         $middleware->append(AppCheck::class);

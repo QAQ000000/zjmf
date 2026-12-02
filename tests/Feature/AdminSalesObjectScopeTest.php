@@ -23,7 +23,7 @@ final class AdminSalesObjectScopeTest extends TestCase
             'accounts', 'activity_log', 'admin_log', 'auth_access', 'auth_rule', 'clients', 'configuration', 'credit',
             'currencies', 'host', 'invoice_items', 'invoices', 'orders', 'plugin', 'pricing',
             'product_config_groups', 'product_config_links', 'product_config_options', 'product_config_options_sub',
-            'products', 'promo_code', 'role', 'role_user', 'upgrades', 'user', 'user_token', 'zjmf_finance_api',
+            'products', 'promo_code', 'renew_cycle', 'role', 'role_user', 'upgrades', 'user', 'user_token', 'zjmf_finance_api',
         ]);
         Schema::create('options', static fn ($table) => $table->id());
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'sales_scope_fixture']);
@@ -203,6 +203,31 @@ final class AdminSalesObjectScopeTest extends TestCase
             ->assertJsonPath('data.hosts.0.password_mismatches.81', true)
             ->assertJsonMissingPath('data.hosts.0.password')->assertDontSee('fixture-remote-secret')
             ->assertDontSee('fixture-inaccessible-secret');
+    }
+
+    public function test_host_customer_hover_returns_only_the_requested_client_in_sales_scope(): void
+    {
+        $this->grant('HostController::userInfo');
+        DB::table('clients')->where('id', 8)->update([
+            'usertype' => 2, 'username' => 'Owned customer', 'companyname' => 'Example company',
+            'email' => 'owned@example.invalid', 'qq' => '1000', 'lastloginip' => '192.0.2.8',
+            'address1' => 'Example address', 'phone_code' => 86, 'phonenumber' => '12345',
+            'notes' => 'Owned customer note',
+        ]);
+
+        $url = '/admin/host/userInfo';
+        $response = $this->postJson($url, ['uid' => '8'])->assertOk()->assertJsonPath('status', 200);
+        $this->assertSame([
+            'usertype' => '会员', 'username' => 'Owned customer', 'companyname' => 'Example company',
+            'email' => 'owned@example.invalid', 'qq' => '1000', 'ip' => '192.0.2.8',
+            'address1' => 'Example address', 'phone_code' => 86, 'phonenumber' => '12345',
+            'notes' => 'Owned customer note',
+        ], $response->json('data'));
+
+        foreach ([[], ['uid' => 7], ['uid' => 9], ['uid' => 999], ['uid' => 0], ['uid' => true],
+            ['uid' => 8.5], ['uid' => [8]], ['uid' => '8x']] as $params) {
+            $this->postJson($url, $params)->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('data');
+        }
     }
 
     public function test_order_detail_and_approval_keep_an_owned_host_password_on_the_server(): void
