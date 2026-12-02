@@ -412,25 +412,27 @@ export default function (module, exports, requireModule) {
           }))();
         },
         sendCode: function () {
-          var e = this;
-          return Object(s["a"])(regeneratorRuntime.mark(function t() {
-            var a, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.countDown(), t.next = 3, Object(o["i"])({
-                    action: "login",
-                    username: e.formLabelAlign.username,
-                    password: e.formLabelAlign.password
-                  });
-                case 3:
-                  a = t.sent, n = a.data, 200 !== n.status ? e.$message.error(n.msg) : e.$message.success(n.msg);
-                case 6:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+          var page = this;
+          return Object(o["i"])({
+            action: "login",
+            username: page.formLabelAlign.username,
+            password: page.formLabelAlign.password,
+            captcha: page.formLabelAlign.captcha,
+            captcha_payload: page.formLabelAlign.captcha_payload
+          }).then(function (response) {
+            var data = response.data;
+            if (data.status === 200) {
+              page.countDown();
+              page.$message.success(data.msg);
+            } else {
+              page.$message.error(data.msg);
+            }
+            if (data.require_captcha === true || page.formLabelAlignCaptcha) {
+              page.$refs.formLabelAlignCaptcha.getVerify(true);
+            }
+          }).catch(function () {
+            if (page.formLabelAlignCaptcha) page.$refs.formLabelAlignCaptcha.getVerify(true);
+          });
         }
       },
       created: function () {

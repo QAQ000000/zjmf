@@ -179,11 +179,9 @@ class UploadValidationBoundaryTest extends TestCase
             'attachment' => $this->uploadDirectory,
         ]);
         $this->createProductEditTables(['option', 'configuration', 'user', 'user_token', 'role_user']);
-        if (str_starts_with($route, '/admin/')) {
-            DB::table('user')->insert(['id' => 1, 'user_status' => 1, 'last_login_time' => time()]);
-            DB::table('role_user')->insert(['user_id' => 1, 'role_id' => 1]);
-            $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
-        }
+        DB::table('user')->insert(['id' => 1, 'user_status' => 1, 'last_login_time' => time()]);
+        DB::table('role_user')->insert(['user_id' => 1, 'role_id' => 1]);
+        $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
 
         $this->withoutExceptionHandling()->post($route, [
             'type' => 'attachment',

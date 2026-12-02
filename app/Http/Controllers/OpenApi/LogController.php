@@ -23,8 +23,9 @@ class LogController extends \cmf\controller\HomeBaseController
 		$fun = function (\think\db\Query $query) use($uid, $param) {
 			$query->where("uid", $uid);
 			$query->where("type", "neq", 1);
-			$query->where("usertype", "Client");
-			$query->whereOr("usertype", "Sub-Account");
+			$query->where(function (\think\db\Query $types) {
+				$types->where("usertype", "Client")->whereOr("usertype", "Sub-Account");
+			});
 			if (!empty($param["search_time"])) {
 				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
 				$end_time = strtotime("+1 days", $start_time);

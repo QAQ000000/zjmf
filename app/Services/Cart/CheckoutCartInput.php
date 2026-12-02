@@ -8,6 +8,8 @@ use InvalidArgumentException;
 
 final class CheckoutCartInput
 {
+    public const MAX_QUANTITY = 1000;
+
     public static function canOrder(int $uid, int $contactId): bool
     {
         if ($uid <= 0) {
@@ -88,12 +90,16 @@ final class CheckoutCartInput
             $line[$field] = $values;
         }
         $pid = self::positiveInteger($line['pid'] ?? null);
-        $quantity = self::positiveInteger($line['qty'] ?? ($direct ? null : 1));
+        $quantity = self::quantity($line['qty'] ?? ($direct ? null : 1));
         if (!$pid || !is_string($line['billingcycle'] ?? null)) {
             throw new InvalidArgumentException('Cart product data is invalid');
         }
         if (!$quantity) {
             throw new InvalidArgumentException('Product quantity must be a positive integer');
+        }
+        $product = ThinkDbBridge::name('products')->where('id', $pid)->find();
+        if (isset($product['allow_qty']) && (int) $product['allow_qty'] === 0 && $quantity !== 1) {
+            throw new InvalidArgumentException('This product only supports a quantity of 1');
         }
         $line['pid'] = $pid;
         $line['qty'] = $quantity;
@@ -129,6 +135,13 @@ final class CheckoutCartInput
         }
 
         return $id;
+    }
+
+    public static function quantity(mixed $value): int
+    {
+        $quantity = self::positiveInteger($value);
+
+        return $quantity <= self::MAX_QUANTITY ? $quantity : 0;
     }
 
     public static function positiveInteger(mixed $value): int

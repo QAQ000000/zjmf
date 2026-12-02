@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Services\Captcha\CaptchaManager;
 
 use App\Jobs\SendMailJob;
+use App\Support\AdminAccess;
 use App\Support\AdminSession;
 use App\Support\ResourcePoolEndpoint;
 use App\Support\ThinkDbBridge;
@@ -618,18 +619,32 @@ class PublicController extends BaseController
 	public function secondVerifySend()
 	{
 		$params = $this->request->param();
-		$action = $params["action"] ? trim($params["action"]) : "";
+		$action = is_string($params["action"] ?? null) ? trim($params["action"]) : "";
 		if (!in_array($action, array_column(config("second_verify_action_admin"), "name"))) {
 			return jsons(["status" => 400, "msg" => "非法操作"]);
 		}
-		if ($action == "login") {
-			$username = $params["username"] ? trim($params["username"]) : "";
-			if (empty($username)) {
-				return json(["status" => 400, "msg" => "管理员用户名不能为空"]);
+		if ($action === "login") {
+			return app(CaptchaManager::class)->track(CaptchaManager::ADMIN,
+				fn () => $this->sendSecondVerification($action, $params), clearOnSuccess: false);
+		}
+		return $this->sendSecondVerification($action, $params);
+	}
+
+	private function sendSecondVerification(string $action, array $params)
+	{
+		if ($action === "login") {
+			if (!app(CaptchaManager::class)->verifyIfRequired(CaptchaManager::ADMIN)) {
+				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
-			$password = $params["password"] ? trim($params["password"]) : "";
-			if (empty($password)) {
-				return json(["status" => 400, "msg" => "密码不能为空"]);
+			$username = is_string($params["username"] ?? null) ? trim($params["username"]) : "";
+			$password = is_string($params["password"] ?? null) ? $params["password"] : "";
+			$failure = ["status" => 400, "msg" => "账号或密码错误，验证码发送失败"];
+			if ($username === "" || $password === "") {
+				return json($failure);
+			}
+			$ip = get_client_ip(0, true);
+			if ($this->adminLoginBlocked($username, $ip)) {
+				return json($failure);
 			}
 			if (strpos($username, "@") > 0) {
 				$where["user_email"] = $username;
@@ -637,11 +652,10 @@ class PublicController extends BaseController
 				$where["user_login"] = $username;
 			}
 			$result = \App\Support\ThinkDbBridge::name("user")->where($where)->find();
-			if (empty($result) || $result["user_type"] != 1) {
-				return json(["status" => 400, "msg" => lang("用户不存在")]);
-			}
-			if (!cmf_compare_password($password, $result["user_pass"])) {
-				return json(["status" => 400, "msg" => "密码错误,发送失败"]);
+			if (empty($result) || $result["user_type"] != 1 || (int) $result["user_status"] !== 1
+				|| !cmf_compare_password($password, $result["user_pass"]) || trim($result["user_email"] ?? "") === "") {
+				$this->recordAdminLoginFailure($username, $ip);
+				return json($failure);
 			}
 		} else {
 			if (!cmf_get_current_admin_id()) {
@@ -710,33 +724,21 @@ class PublicController extends BaseController
 			$data["msg"] = "非法登录";
 			return json($data);
 		}
-		$data = $this->request->param();
 		if (!app(CaptchaManager::class)->verifyIfRequired(CaptchaManager::ADMIN)) {
 			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 		}
 		$name = $this->request->param("username");
-		if (empty($name)) {
+		if (!is_string($name) || $name === "") {
 			$data["msg"] = lang("USERNAME_OR_EMAIL_EMPTY");
 			return json($data);
 		}
 		$pass = $this->request->param("password");
-		if (empty($pass)) {
+		if (!is_string($pass) || $pass === "") {
 			$data["msg"] = lang("PASSWORD_REQUIRED");
 			return json($data);
 		}
 		$ip = get_client_ip(0, true);
-		$key = "admin_user_login_error_num_" . $name;
-		$disable_login_key = "admin_user_disable_login_key_" . $name;
-		$black1 = \App\Support\ThinkDbBridge::name("blacklist")->where("username", $name)->order("create_time", "asc")->limit(1)->find();
-		if (!empty($black1) || $black1 != null) {
-			if (time() - $black1["create_time"] >= 10800) {
-				\App\Support\ThinkDbBridge::name("blacklist")->where("username", $name)->delete();
-				\think\facade\Cache::rm($disable_login_key);
-				\think\facade\Cache::rm($key);
-			}
-		}
-		$black = \App\Support\ThinkDbBridge::name("blacklist")->where("ip", sprintf("%u", ip2long($ip)))->where("username", $name)->find();
-		if (\think\facade\Cache::get($disable_login_key) >= 3 || isset($black["id"])) {
+		if ($this->adminLoginBlocked($name, $ip)) {
 			$data["msg"] = lang("ADMIN_USER_DISABLE");
 			return json($data);
 		}
@@ -825,31 +827,52 @@ class PublicController extends BaseController
 				$data["data"]["display_lang_config"] = $display_config;
 				return json($data);
 			} else {
-				$login_error_num = \think\facade\Cache::get($key);
-				if ($this->num <= $login_error_num) {
-					$exist = \App\Support\ThinkDbBridge::name("blacklist")->where("ip", sprintf("%u", ip2long($ip)))->find();
-					if (empty($exist)) {
-						\App\Support\ThinkDbBridge::name("blacklist")->data(["ip" => sprintf("%u", ip2long($ip)), "create_time" => $this->request->time(), "type" => 1, "username" => $name])->insert();
-					}
-					\think\facade\Cache::set($disable_login_key, 1, $this->disable_login_expire);
+				if ($this->recordAdminLoginFailure($name, $ip)) {
 					$data["msg"] = lang("ADMIN_USER_DISABLE");
 					$this->reportFailedLogin((int) $result["id"], $ip, $data["msg"]);
 					return json($data);
-				}
-				if ($login_error_num > 0) {
-					\think\facade\Cache::inc($key);
-				} else {
-					\think\facade\Cache::set($key, 1, $this->expire);
 				}
 				$data["msg"] = lang("PASSWORD_NOT_RIGHT");
 				$this->reportFailedLogin((int) $result["id"], $ip, $data["msg"]);
 				return json($data);
 			}
 		} else {
+			$this->recordAdminLoginFailure($name, $ip);
 			$data["msg"] = lang("USERNAME_NOT_EXIST");
 			$this->reportFailedLogin(0, $ip, $data["msg"]);
 			return json($data);
 		}
+	}
+
+	private function adminLoginBlocked(string $name, string $ip): bool
+	{
+		$key = "admin_user_login_error_num_" . $name;
+		$disabledKey = "admin_user_disable_login_key_" . $name;
+		$old = ThinkDbBridge::name("blacklist")->where("username", $name)->order("create_time", "asc")->find();
+		if ($old && time() - $old["create_time"] >= 10800) {
+			ThinkDbBridge::name("blacklist")->where("username", $name)->delete();
+			Cache::forget($disabledKey);
+			Cache::forget($key);
+		}
+		return (int) Cache::get($disabledKey, 0) > 0 || (bool) ThinkDbBridge::name("blacklist")
+			->where("ip", sprintf("%u", ip2long($ip)))->where("username", $name)->find();
+	}
+
+	private function recordAdminLoginFailure(string $name, string $ip): bool
+	{
+		$key = "admin_user_login_error_num_" . $name;
+		$count = (int) Cache::get($key, 0);
+		Cache::put($key, $count + 1, $this->expire);
+		if ($count < $this->num) {
+			return false;
+		}
+		if (!ThinkDbBridge::name("blacklist")->where("ip", sprintf("%u", ip2long($ip)))->where("username", $name)->find()) {
+			ThinkDbBridge::name("blacklist")->insert([
+				"ip" => sprintf("%u", ip2long($ip)), "create_time" => $this->request->time(), "type" => 1, "username" => $name,
+			]);
+		}
+		Cache::put("admin_user_disable_login_key_" . $name, 1, $this->disable_login_expire);
+		return true;
 	}
 	private function verifyLoginCode(string $email): ?string
 	{
@@ -927,6 +950,9 @@ class PublicController extends BaseController
 	 */
 	public function getClient()
 	{
+		if (!AdminAccess::allows((int) cmf_get_current_admin_id(), "app\\admin\\controller\\PublicController::getClient")) {
+			return json(["status" => 401, "msg" => "您没有访问该接口的权限"]);
+		}
 		$admin = \App\Support\AdminRequestRecord::read(cmf_get_current_admin_id()) ?? [];
 		$list = \App\Support\AdminClientScope::apply(ThinkDbBridge::name("clients"), $admin)
 			->field("id,username")->select();
@@ -941,32 +967,12 @@ class PublicController extends BaseController
 	 */
 	public function getTicketDepartment()
 	{
+		if (!AdminAccess::allows((int) cmf_get_current_admin_id(), "app\\admin\\controller\\PublicController::getTicketDepartment")) {
+			return json(["status" => 401, "msg" => "您没有访问该接口的权限"]);
+		}
 		$ids = model("TicketDepartmentAdmin")->getAllow();
 		$list = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,name")->where("id", "in", $ids)->select();
 		return jsonrule(["status" => 200, "msg" => "", "data" => $list]);
-	}
-	public function test()
-	{
-		$rule = get_data("http://finance.dcim.ga/doc/list");
-		$list = [];
-		$id = 10;
-		foreach ($rule["list"] as $k => $v) {
-			if (!isset($v["class"][0])) {
-				$v["class"] = $id;
-			}
-			$list[] = ["id" => $id, "name" => $v["class"], "status" => 1, "app" => "admin", "type" => "admin_url", "param" => "", "title" => $v["title"], "pid" => 0, "is_display" => 0];
-			$pid = $id;
-			$id++;
-			foreach ($v["actions"] as $v1) {
-				if (!isset($v1["name"][0])) {
-					$v1["name"] = $id;
-				}
-				$list[] = ["id" => $id, "name" => $v1["name"], "status" => 1, "app" => "admin", "type" => "admin_url", "param" => "", "title" => $v1["title"], "pid" => $pid, "is_display" => 0];
-				$id++;
-			}
-		}
-		$inert = \App\Support\ThinkDbBridge::name("auth_rule1")->data($list)->insertAll();
-		var_dump($inert);
 	}
 	/**
 	 * @title 验证码图形

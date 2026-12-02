@@ -303,7 +303,7 @@ class UserController extends AdminBaseController
 			$rolename = \App\Support\ThinkDbBridge::name("role")->field("name")->where("id", $params["role_id"])->find();
 			$rolename1 = \App\Support\ThinkDbBridge::name("role")->field("name")->where("id", $exist2["role_id"])->find();
 			if ($rolename1["name"] != "超级管理员") {
-				if (!empty($params["role_id"]) && $params["role_id"] != $exist["role_id"]) {
+				if (!empty($params["role_id"]) && $params["role_id"] != $exist2["role_id"]) {
 					if ($rolename1["name"] != $rolename["name"]) {
 						$dec .= "角色由“" . $rolename1["name"] . "”改为“" . $rolename["name"] . "”，";
 					}

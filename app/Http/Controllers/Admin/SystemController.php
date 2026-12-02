@@ -149,27 +149,18 @@ class SystemController extends AdminBaseController
 	 * @url    admin/system/phpinfo
 	 * @method GET
 	 * @time   2019-12-28
-	 * @return report_array:php信息html
+	 * @return data:PHP版本与必要扩展启用状态
 	 */
 	public function getPhpInfo()
 	{
-		ob_start();
-		phpinfo();
-		$info = ob_get_contents();
-		ob_end_clean();
-		$info = preg_replace("%^.*<body>(.*)</body>.*\$%ms", "\$1", $info);
-		ob_start();
-		echo "<style type=\"text/css\">
-.e {background-color: #EFF2F9; font-weight: bold; color: #000000;}
-.v {background-color: #efefef; color: #000000;}
-.vr {background-color: #efefef; text-align: right; color: #000000;}
-hr {width: 600px; background-color: #cccccc; border: 0px; height: 1px; color: #000000;}
-</style>
-";
-		echo $info;
-		$content = ob_get_contents();
-		ob_end_clean();
-		return $content;
+		if (!\App\Support\AdminAccess::isSuperAdmin((int) cmf_get_current_admin_id())) {
+			return jsonrule(["status" => 403, "msg" => "只有超级管理员可以查看系统诊断信息"], 403);
+		}
+		$extensions = [];
+		foreach (["bcmath", "curl", "fileinfo", "gd", "mbstring", "openssl", "pdo_mysql", "redis", "zip"] as $extension) {
+			$extensions[$extension] = extension_loaded($extension);
+		}
+		return jsonrule(["status" => 200, "data" => ["php_version" => PHP_VERSION, "extensions" => $extensions]]);
 	}
 	/**
 	 * @title 数据库状态数据

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminAccess;
+
 /**
  * @title 页面管理
  * @description 接口说明
@@ -66,9 +68,12 @@ class RbacPageController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$data = $this->request->only("name,remark,status,auth");
-			$auth = array_filter($data["auth"], function ($x) {
+			$auth = array_filter((array) ($data["auth"] ?? []), function ($x) {
 				return $x > 0 && is_numeric($x);
 			});
+			if (!AdminAccess::mayAssignRules((int) cmf_get_current_admin_id(), $auth)) {
+				return jsonrule(["status" => 403, "msg" => "不能分配超出自身权限范围的规则"], 403);
+			}
 			unset($data["auth"]);
 			$rule = ["name" => "require|max:15", "remark" => "max:255", "status" => "require|in:0,1"];
 			$msg = ["name.require" => "名称不能为空", "status.require" => "状态不能为空"];
@@ -132,11 +137,11 @@ class RbacPageController extends AdminBaseController
 		if ($id == 1) {
 			return jsonrule(["status" => 400, "msg" => "不允许的操作！", "rule" => $this->rule]);
 		}
-		$data = \App\Support\ThinkDbBridge::name("rolepage")->where("id", $id)->find();
+		$data = \App\Support\ThinkDbBridge::name("role_page")->where("id", $id)->find();
 		if (!$data) {
 			return jsonrule(["status" => 400, "msg" => "不存在的角色！", "rule" => $this->rule]);
 		}
-		$role = \App\Support\ThinkDbBridge::name("rolepage")->field("name,remark,status")->where("id", $id)->find();
+		$role = \App\Support\ThinkDbBridge::name("role_page")->field("name,remark,status")->where("id", $id)->find();
 		$auth_role = \App\Support\ThinkDbBridge::name("authpage_access")->alias("a")->field("b.id,b.pid,b.is_display")->leftJoin("auth_rule b", "a.rule_name=b.name")->where("a.rolepage_id", $id)->where("b.is_display", "in", $is_display)->where("b.title", "like", "%" . $name . "%")->select()->toArray();
 		$auths = \App\Support\ThinkDbBridge::name("auth_rule")->field("id,pid,is_display,name,title")->where("is_display", "in", $is_display)->where("title", "like", "%" . $name . "%")->select()->toArray();
 		$auths_tree = \App\Support\PermissionTree::forDisplay($this->listToTree($auths));
@@ -162,9 +167,12 @@ class RbacPageController extends AdminBaseController
 			if (!$id) {
 				return jsonrule(["status" => 400, "msg" => "ID_ERROR"]);
 			}
-			$auth = array_filter($data["auth"], function ($x) {
+			$auth = array_filter((array) ($data["auth"] ?? []), function ($x) {
 				return $x > 0 && is_numeric($x);
 			});
+			if (!AdminAccess::mayAssignRules((int) cmf_get_current_admin_id(), $auth)) {
+				return jsonrule(["status" => 403, "msg" => "不能分配超出自身权限范围的规则"], 403);
+			}
 			unset($data["auth"]);
 			$rule = ["name" => "require|max:15", "remark" => "max:255", "status" => "require|in:0,1"];
 			$msg = ["name.require" => "名称不能为空", "status.require" => "状态不能为空"];
@@ -178,7 +186,7 @@ class RbacPageController extends AdminBaseController
 				$auth = array_column($auth, "name");
 			}
 			$dec = "";
-			$roles = db("rolepage")->field("name,remark,status")->where("id", $id)->find();
+			$roles = db("role_page")->field("name,remark,status")->where("id", $id)->find();
 			if ($data["name"] != $roles["name"]) {
 				$dec .= " - 权限组名" . $roles["name"] . "改为" . $data["name"];
 			}
@@ -195,12 +203,12 @@ class RbacPageController extends AdminBaseController
 			$data["update_time"] = time();
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
-				db("rolepage")->where("id", $id)->update($data);
+				db("role_page")->where("id", $id)->update($data);
 				$insert = [];
 				foreach ($auth as $v) {
-					$insert[] = ["role_id" => $id, "rule_name" => $v, "type" => "admin_url"];
+					$insert[] = ["rolepage_id" => $id, "rule_name" => $v, "type" => "admin_url"];
 				}
-				\App\Support\ThinkDbBridge::name("authpage_access")->where("role_id", $id)->delete();
+				\App\Support\ThinkDbBridge::name("authpage_access")->where("rolepage_id", $id)->delete();
 				if (!empty($insert)) {
 					\App\Support\ThinkDbBridge::name("authpage_access")->insertAll($insert);
 				}

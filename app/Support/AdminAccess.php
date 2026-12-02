@@ -20,6 +20,18 @@ final class AdminAccess
             ->where('ar.status', 1);
     }
 
+    public static function mayAssignRules(int $adminId, array $ruleIds): bool
+    {
+        if (self::isSuperAdmin($adminId)) {
+            return true;
+        }
+
+        $ownedRuleIds = self::grants($adminId)->where('ar.app', 'admin')->where('ar.type', 'admin_url')
+            ->distinct()->pluck('ar.id')->all();
+
+        return $adminId > 0 && array_diff(array_map('intval', $ruleIds), $ownedRuleIds) === [];
+    }
+
     public static function allows(int $adminId, string|array|null $name, string $relation = 'or'): bool
     {
         if (self::isSuperAdmin($adminId)) {

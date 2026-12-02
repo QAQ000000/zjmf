@@ -35,6 +35,9 @@ class HpjAlipayPayPlugin extends Plugin
     public function HpjAlipayPayHandle($param)
     {
         $config = $this->config();
+        if (!is_array($config)) {
+            return $config;
+        }
         $domain = configuration('domain');
 
         $param = [
@@ -69,6 +72,9 @@ class HpjAlipayPayPlugin extends Plugin
         if (!empty($config) && $config != "null") {
             $config = json_decode($config, true);
         } else {
+            return json(['msg'=>'请先将配置好商户信息','status'=>400]);
+        }
+        if (!XunhupayClient::validConfig($config)) {
             return json(['msg'=>'请先将配置好商户信息','status'=>400]);
         }
         return $config;

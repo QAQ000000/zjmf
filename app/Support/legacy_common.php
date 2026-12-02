@@ -90,11 +90,14 @@ function userCreateCookie()
 function userSetCookie($jwt)
 {
 	$cookie = config("database.domain_cookie");
-	if (!empty($cookie)) {
-		setcookie(usercreatecookie(), $jwt, time() + 7200, "/", $cookie);
-	} else {
-		setcookie(usercreatecookie(), $jwt, time() + 7200, "/");
-	}
+	setcookie(usercreatecookie(), $jwt, [
+		"expires" => time() + 7200,
+		"path" => "/",
+		"domain" => $cookie ?: "",
+		"secure" => request()->isSecure(),
+		"httponly" => true,
+		"samesite" => "Lax",
+	]);
 }
 function userGetCookie()
 {

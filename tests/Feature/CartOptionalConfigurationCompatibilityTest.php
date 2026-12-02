@@ -311,7 +311,7 @@ class CartOptionalConfigurationCompatibilityTest extends TestCase
         DB::table('nav_group')->insert(['id' => 1, 'groupname' => 'Synthetic services']);
         DB::table('products')->insert([
             'id' => 11, 'gid' => 21, 'groupid' => 1, 'name' => 'Synthetic local product',
-            'type' => 'other', 'qty' => 100,
+            'type' => 'other', 'qty' => 100, 'allow_qty' => 1,
             'pay_type' => '{"pay_type":"recurring","pay_ontrial_status":0,"pay_ontrial_num":1,"pay_ontrial_cycle":0}',
             'host' => '{"show":0}', 'password' => '{"show":0}',
         ]);

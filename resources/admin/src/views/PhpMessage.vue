@@ -1,6 +1,12 @@
 <template>
-<div>
-  <div v-html="$safeHtml(phpMsg)"></div>
+<div v-if="phpSummary">
+  <p>{{ $lang.php_version }} {{ phpSummary.php_version }}</p>
+  <el-table :data="phpSummary.extensions" border="">
+    <el-table-column prop="name" :label="$lang.name"></el-table-column>
+    <el-table-column :label="$lang.state">
+      <template slot-scope="scope">{{ scope.row.enabled ? $lang.yes : $lang.no }}</template>
+    </el-table-column>
+  </el-table>
 </div>
 </template>
 
@@ -20,32 +26,25 @@ export default function (t, n, e) {
       },
       data: function () {
         return {
-          phpMsg: ""
+          phpSummary: null
         };
       },
       methods: {
-        getList: function () {
-          var t = this;
-          return Object(c["a"])(regeneratorRuntime.mark(function n() {
-            var e;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return n.next = 2, Object(o["j"])();
-                case 2:
-                  if (e = n.sent, 200 === e.status) {
-                    n.next = 5;
-                    break;
-                  }
-                  return n.abrupt("return", !1);
-                case 5:
-                  t.phpMsg = e.data;
-                case 6:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        getList: async function () {
+          this.phpSummary = null;
+          try {
+            var response = await Object(o["j"])();
+            var result = response.data;
+            if (response.status !== 200 || result.status !== 200 || !result.data) return false;
+            this.phpSummary = {
+              php_version: result.data.php_version,
+              extensions: Object.entries(result.data.extensions).map(function (entry) {
+                return {name: entry[0], enabled: entry[1]};
+              })
+            };
+          } catch (error) {
+            return false;
+          }
         }
       },
       mounted: function () {

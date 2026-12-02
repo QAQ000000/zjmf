@@ -521,8 +521,10 @@ class CartController extends CommonController
 	public function getProducts()
 	{
 		$uid = request()->uid;
-		$desc = "客户User ID:{$uid}在" . date("Y-m-d H:i:s") . "调取cart/all接口获取产品数据";
-		apiResourceLog($uid, $desc);
+		if ($uid > 0) {
+			$desc = "客户User ID:{$uid}在" . date("Y-m-d H:i:s") . "调取cart/all接口获取产品数据";
+			apiResourceLog($uid, $desc);
+		}
 		$developer_app_product_type = config("developer_app_product_type");
 		$count = \App\Support\ThinkDbBridge::name("products")->where("hidden", 0)->where("retired", 0)->whereNotIn("type", array_keys($developer_app_product_type))->count();
 		$groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name")->where("hidden", 0)->select()->toArray();
@@ -1503,7 +1505,7 @@ class CartController extends CommonController
 		if ($this->request->isPost()) {
 			$params = $this->request->param();
 			$i = intval($params["i"]);
-			$qty = intval($params["qty"]);
+			$qty = CheckoutCartInput::quantity($params["qty"] ?? null);
 			if (!is_numeric($i)) {
 				return jsons(["status" => 400, "msg" => lang("CART_MODIFY_PROD_MUSH_NUMBER")]);
 			}
@@ -1872,7 +1874,10 @@ class CartController extends CommonController
 				$product_model = new \app\common\model\ProductModel();
 				$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
 			}
-			$qty = isset($param["qty"]) && intval($param["qty"]) > 0 ? intval($param["qty"]) : 1;
+			$qty = CheckoutCartInput::quantity($param["qty"] ?? 1);
+			if (!$qty) {
+				return jsons(["status" => 400, "msg" => "商品数量必须是1至" . CheckoutCartInput::MAX_QUANTITY . "的整数"]);
+			}
 			$os = isset($param["os"]) ? $param["os"] : [];
 			$shop = new \app\common\logic\Shop($uid);
 			$product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
@@ -2092,7 +2097,10 @@ class CartController extends CommonController
 			$configoption = $param["configoption"] ?? [];
 			$customfield = $param["customfield"] ?? [];
 			$currencyid = $param["currencyid"];
-			$qty = isset($param["qty"]) && intval($param["qty"]) ? intval($param["qty"]) : 1;
+			$qty = CheckoutCartInput::quantity($param["qty"] ?? 1);
+			if (!$qty) {
+				return jsons(["status" => 400, "msg" => "商品数量必须是1至" . CheckoutCartInput::MAX_QUANTITY . "的整数"]);
+			}
 			$os = isset($param["os"]) ? $param["os"] : [];
 			$uid = $request->uid;
 			$shop = new \app\common\logic\Shop($uid);

@@ -109,6 +109,13 @@ class Shop
 		if (empty($product_data)) {
 			return ["status" => "error", "msg" => "该产品不存在"];
 		}
+		$productqty = CheckoutCartInput::quantity($productqty);
+		if (!$productqty) {
+			return ["status" => "error", "msg" => "商品数量必须是1至" . CheckoutCartInput::MAX_QUANTITY . "的整数"];
+		}
+		if (isset($product_data["allow_qty"]) && (int) $product_data["allow_qty"] === 0 && $productqty !== 1) {
+			return ["status" => "error", "msg" => "该产品购买数量只能为1"];
+		}
 		$product_model = new \app\common\model\ProductModel();
 		if (!$product_model->checkProductPrice($pid, $billingcycle, $currencyid)) {
 			return ["status" => "error", "msg" => lang("此周期未配置价格或价格错误，请重新选择周期")];
@@ -333,17 +340,23 @@ class Shop
 		if (!is_numeric($i)) {
 			return ["status" => "error", "msg" => "未传入产品所在购物车位置编号或传入参数有误"];
 		}
-		if (empty($qty) || !is_numeric($qty) || $qty <= 0) {
+		$qty = CheckoutCartInput::quantity($qty);
+		if (!$qty) {
 			return ["status" => "error", "msg" => "未传入数量或传入数量有误"];
 		}
 		$i = intval($i);
-		$qty = intval($qty);
 		$cart_data = $this->cart_data;
-		$pid = $cart_data["products"][$i]["pid"];
+		$pid = $cart_data["products"][$i]["pid"] ?? 0;
 		if (empty($pid)) {
 			return ["status" => "error", "msg" => "产品不存在"];
 		}
-		$product = \App\Support\ThinkDbBridge::name("products")->field("stock_control,qty")->where("id", $pid)->find();
+		$product = \App\Support\ThinkDbBridge::name("products")->field("stock_control,qty,allow_qty")->where("id", $pid)->find();
+		if (!$product) {
+			return ["status" => "error", "msg" => "产品不存在"];
+		}
+		if (empty($product["allow_qty"]) && $qty !== 1) {
+			return ["status" => "error", "msg" => "该产品购买数量只能为1"];
+		}
 		if ($product["stock_control"] == 1 && $product["qty"] < $qty) {
 			return ["status" => "error", "msg" => "产品库存数量不足"];
 		}

@@ -1768,6 +1768,9 @@ class UserController extends CommonController
 		$param = $this->request->param();
 		$sale_id = isset($param["sale_id"]) ? intval($param["sale_id"]) : 0;
 		$uid = (int) $this->request->uid;
+		if ($uid <= 0) {
+			return jsons(["status" => 405, "msg" => "请登陆后再试"]);
+		}
 		if (!\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("sale_id")) {
 			return jsons(["status" => 200, "msg" => "设定成功"]);
 		}

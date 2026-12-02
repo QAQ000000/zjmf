@@ -14,13 +14,30 @@ class EpayCore
 	private $mapi_url;
 	private $api_url;
 	private $sign_type = 'MD5';
+	private $configured;
 
 	function __construct($config){
-		$this->pid = $config['pid'];
-		$this->key = $config['key'];
-		$this->submit_url = $config['apiurl'].'submit.php';
-		$this->mapi_url = $config['apiurl'].'mapi.php';
-		$this->api_url = $config['apiurl'].'api.php';
+		$this->configured = self::validConfig($config);
+		$config = is_array($config) ? $config : [];
+		$this->pid = $config['pid'] ?? '';
+		$this->key = $config['key'] ?? '';
+		$apiurl = is_string($config['apiurl'] ?? null) ? $config['apiurl'] : '';
+		$this->submit_url = $apiurl.'submit.php';
+		$this->mapi_url = $apiurl.'mapi.php';
+		$this->api_url = $apiurl.'api.php';
+	}
+
+	public static function validConfig($config){
+		return is_array($config)
+			&& is_string($config['pid'] ?? null) && trim($config['pid']) !== ''
+			&& is_string($config['key'] ?? null) && trim($config['key']) !== ''
+			&& is_string($config['apiurl'] ?? null) && trim($config['apiurl']) !== '';
+	}
+
+	private function requireConfig(){
+		if (!$this->configured) {
+			throw new \InvalidArgumentException('请先将配置好商户信息');
+		}
 	}
 
 	// 发起支付（页面跳转）
@@ -53,7 +70,7 @@ class EpayCore
 
 	// 异步回调验证
 	public function verifyNotify(){
-		if(!is_string($_GET['sign'] ?? null)) return false;
+		if(!$this->configured || !is_string($_GET['sign'] ?? null)) return false;
 
 		$sign = $this->getSign($_GET);
 
@@ -68,7 +85,7 @@ class EpayCore
 
 	// 同步回调验证
 	public function verifyReturn(){
-		if(!is_string($_GET['sign'] ?? null)) return false;
+		if(!$this->configured || !is_string($_GET['sign'] ?? null)) return false;
 
 		$sign = $this->getSign($_GET);
 
@@ -93,6 +110,7 @@ class EpayCore
 
 	// 查询订单
 	public function queryOrder($trade_no){
+		$this->requireConfig();
 		$url = $this->api_url.'?act=order&pid=' . $this->pid . '&key=' . $this->key . '&trade_no=' . $trade_no;
 		$response = $this->getHttpResponse($url);
 		$arr = json_decode($response, true);
@@ -101,6 +119,7 @@ class EpayCore
 
 	// 订单退款
 	public function refund($trade_no, $money){
+		$this->requireConfig();
 		$url = $this->api_url.'?act=refund';
 		$post = 'pid=' . $this->pid . '&key=' . $this->key . '&trade_no=' . $trade_no . '&money=' . $money;
 		$response = $this->getHttpResponse($url, $post);
@@ -109,6 +128,7 @@ class EpayCore
 	}
 
 	private function buildRequestParam($param){
+		$this->requireConfig();
 		$mysign = $this->getSign($param);
 		$param['sign'] = $mysign;
 		$param['sign_type'] = $this->sign_type;
@@ -134,6 +154,7 @@ class EpayCore
 
 	// 请求外部资源
 	private function getHttpResponse($url, $post = false, $timeout = 10){
+		$this->requireConfig();
 		$ch = curl_init($url);
 		curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
 		\App\Services\Http\OutboundTls::configure($ch);

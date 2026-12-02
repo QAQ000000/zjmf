@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Support\AdminSession;
-use App\Support\AdminRequestRecord;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -44,7 +43,7 @@ class AdminCheck
         $sessionAdminId = function_exists('cmf_get_current_admin_id')
             ? cmf_get_current_admin_id()
             : session('ADMIN_ID');
-        if ($sessionAdminId && !$this->sessionIsActive($request, (int) $sessionAdminId)) {
+        if ($sessionAdminId && !AdminSession::isActive($request, (int) $sessionAdminId)) {
             AdminSession::clear($request, (int) $sessionAdminId);
             $sessionAdminId = 0;
         }
@@ -63,17 +62,4 @@ class AdminCheck
         return $next($request);
     }
 
-    private function sessionIsActive(Request $request, int $adminId): bool
-    {
-        if ((int) (AdminRequestRecord::read($adminId)['user_status'] ?? 0) !== 1) {
-            return false;
-        }
-        $token = $request->session()->get('token');
-        if ($token === null) {
-            return true;
-        }
-        $current = AdminRequestRecord::webToken($adminId);
-
-        return is_string($token) && is_string($current) && hash_equals($current, $token);
-    }
 }

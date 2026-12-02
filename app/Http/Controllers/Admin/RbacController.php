@@ -69,9 +69,12 @@ class RbacController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$data = $this->request->only("name,remark,status,auth");
-			$auth = array_filter($data["auth"], function ($x) {
+			$auth = array_filter((array) ($data["auth"] ?? []), function ($x) {
 				return $x > 0 && is_numeric($x);
 			});
+			if (!AdminAccess::mayAssignRules((int) cmf_get_current_admin_id(), $auth)) {
+				return jsonrule(["status" => 403, "msg" => "不能分配超出自身权限范围的规则"], 403);
+			}
 			unset($data["auth"]);
 			$rule = ["name" => "require|max:15", "remark" => "max:255", "status" => "require|in:0,1"];
 			$msg = ["name.require" => "名称不能为空", "status.require" => "状态不能为空"];
@@ -175,9 +178,12 @@ class RbacController extends AdminBaseController
 			if ($id === 1 && !AdminAccess::isSuperAdmin((int) cmf_get_current_admin_id())) {
 				return jsonrule(["status" => 403, "msg" => "只有超级管理员可以修改此角色"]);
 			}
-			$auth = array_filter($data["auth"], function ($x) {
+			$auth = array_filter((array) ($data["auth"] ?? []), function ($x) {
 				return $x > 0 && is_numeric($x);
 			});
+			if (!AdminAccess::mayAssignRules((int) cmf_get_current_admin_id(), $auth)) {
+				return jsonrule(["status" => 403, "msg" => "不能分配超出自身权限范围的规则"], 403);
+			}
 			unset($data["auth"]);
 			$rule = ["name" => "require|max:15", "remark" => "max:255", "status" => "require|in:0,1"];
 			$msg = ["name.require" => "名称不能为空", "status.require" => "状态不能为空"];
@@ -314,6 +320,11 @@ class RbacController extends AdminBaseController
 			if (!$role) {
 				throw new \think\Exception("要复制的分组不存在！");
 			}
+			$rule_list = \App\Support\ThinkDbBridge::name("auth_access")->field("id", true)->where("role_id", $param["role_id"])->select()->toArray();
+			$ruleIds = array_filter(array_merge(explode(",", $role["auth_role"] ?? ""), array_column($rule_list, "rule_id")));
+			if (!AdminAccess::mayAssignRules((int) cmf_get_current_admin_id(), $ruleIds)) {
+				return jsonrule(["status" => 403, "msg" => "不能复制超出自身权限范围的规则"], 403);
+			}
 			$role["name"] = $param["role_name"];
 			$role["remark"] = $param["role_remark"];
 			$role["create_time"] = $role["update_time"] = time();
@@ -321,7 +332,6 @@ class RbacController extends AdminBaseController
 				throw new \think\Exception("分组名称已存在");
 			}
 			$role_id = \App\Support\ThinkDbBridge::name("role")->insertGetId($role);
-			$rule_list = \App\Support\ThinkDbBridge::name("auth_access")->field("id", true)->where("role_id", $param["role_id"])->select();
 			if (!empty($rule_list)) {
 				$insert = [];
 				foreach ($rule_list as $val) {

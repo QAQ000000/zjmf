@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Support\AdminSession;
+use App\Support\ClientRequestRecord;
 use Illuminate\Http\UploadedFile;
 
 /**
@@ -22,6 +24,9 @@ class UploadController extends \cmf\controller\HomeBaseController
 	 */
 	public function upload()
 	{
+		if (!$this->mayUpload()) {
+			return jsons(["status" => 405, "msg" => "请登陆后再试"]);
+		}
 		$validate = ["size" => 2097152, "ext" => "jpg,jpeg,png,gif"];
 		$file = request()->file("image");
 		$info = $file->validate($validate)->rule(function () {
@@ -50,6 +55,9 @@ class UploadController extends \cmf\controller\HomeBaseController
 	 */
 	public function uploadImage()
 	{
+		if (!$this->mayUpload()) {
+			return jsons(["status" => 405, "msg" => "请登陆后再试"]);
+		}
 		$image = request()->file("image") ?? request()->file("file") ?? request()->file("app_file");
 		if (!$image instanceof UploadedFile) {
 			return jsons(["status" => 400, "msg" => "参数错误"]);
@@ -85,6 +93,9 @@ class UploadController extends \cmf\controller\HomeBaseController
 	 */
 	public function uploadFile()
 	{
+		if (!$this->mayUpload()) {
+			return jsons(["status" => 405, "msg" => "请登陆后再试"]);
+		}
 		$filename = request()->file("file");
 		if (!$filename instanceof UploadedFile) {
 			return jsons(["status" => 400, "msg" => "参数错误"]);
@@ -103,6 +114,15 @@ class UploadController extends \cmf\controller\HomeBaseController
 		} else {
 			return jsons(["status" => 400, "msg" => $re["msg"]]);
 		}
+	}
+	private function mayUpload(): bool
+	{
+		$uid = (int) $this->request->uid;
+		if ($uid > 0 && (int) (ClientRequestRecord::read($uid)["status"] ?? 0) === 1) {
+			return true;
+		}
+		$adminId = (int) session("ADMIN_ID");
+		return $adminId > 0 && AdminSession::isActive(request(), $adminId);
 	}
 	private function getUri($type)
 	{

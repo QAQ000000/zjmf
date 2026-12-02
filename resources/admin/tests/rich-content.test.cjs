@@ -8,7 +8,7 @@ const source = file => fs.readFileSync(path.join(__dirname, '../src', file), 'ut
 test('rich admin displays use an explicit content policy', () => {
     const files = [
         'views/SupportTicketDetail.vue', 'views/EmailLogDetail1.vue', 'views/SystemMessage.vue',
-        'views/SystemUpdata.vue', 'views/PhpMessage.vue', 'views/SmsCreateTemplate.vue',
+        'views/SystemUpdata.vue', 'views/SmsCreateTemplate.vue',
         'views/StationLetterLog.vue', 'views/CustomerStationLetterList.vue', 'views/EmailPreview.vue',
         'views/ApplicationDetail.vue', 'views/AppDetail.vue', 'views/AppInner.vue',
         'components/CustomerNoticelog~31ecd969/8b1d.vue', 'components/appDetail~appInner~f71cff67/43b4.vue',

@@ -294,8 +294,8 @@ class CartController extends \cmf\controller\HomeBaseController
 			$product_model = new \app\common\model\ProductModel();
 			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
 		}
-		$qty = $param["qty"] ?: 1;
-		if (empty($qty)) {
+		$qty = CheckoutCartInput::quantity($param["qty"] ?? 1);
+		if (!$qty) {
 			return json(["status" => 400, "msg" => "Quantity is greater than 0"]);
 		}
 		$os = isset($param["os"]) ? $param["os"] : [];
@@ -912,7 +912,10 @@ class CartController extends \cmf\controller\HomeBaseController
 			$product_model = new \app\common\model\ProductModel();
 			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
 		}
-		$qty = intval($param["qty"]);
+		$qty = CheckoutCartInput::quantity($param["qty"] ?? 1);
+		if (!$qty) {
+			return json(["status" => 400, "msg" => "Product quantity must be an integer between 1 and " . CheckoutCartInput::MAX_QUANTITY]);
+		}
 		$os = isset($param["os"]) ? $param["os"] : [];
 		$shop = new \app\common\logic\Shop($uid);
 		$product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
@@ -1030,7 +1033,10 @@ class CartController extends \cmf\controller\HomeBaseController
 		$configoption = $param["configoption"] ?? [];
 		$customfield = $param["customfield"] ?? [];
 		$currencyid = $param["currencyid"];
-		$qty = isset($param["qty"]) && intval($param["qty"]) ? intval($param["qty"]) : 1;
+		$qty = CheckoutCartInput::quantity($param["qty"] ?? 1);
+		if (!$qty) {
+			return json(["status" => 400, "msg" => "Product quantity must be an integer between 1 and " . CheckoutCartInput::MAX_QUANTITY]);
+		}
 		$os = isset($param["os"]) ? $param["os"] : [];
 		$uid = $this->request->uid;
 		$shop = new \app\common\logic\Shop($uid);
@@ -1070,7 +1076,10 @@ class CartController extends \cmf\controller\HomeBaseController
 	{
 		$param = $this->request->param();
 		$i = intval($param["position"]);
-		$qty = intval($param["qty"]);
+		$qty = CheckoutCartInput::quantity($param["qty"] ?? null);
+		if (!$qty) {
+			return json(["status" => 400, "msg" => "Product quantity must be an integer between 1 and " . CheckoutCartInput::MAX_QUANTITY]);
+		}
 		$pos = [];
 		if (isset($param["pos"]) && is_array($param["pos"]) && !empty($param["pos"])) {
 			$pos = $param["pos"];

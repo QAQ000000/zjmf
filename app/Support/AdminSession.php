@@ -6,6 +6,20 @@ use Illuminate\Http\Request;
 
 final class AdminSession
 {
+    public static function isActive(Request $request, int $adminId): bool
+    {
+        if ((int) (AdminRequestRecord::read($adminId)['user_status'] ?? 0) !== 1) {
+            return false;
+        }
+        $token = $request->session()->get('token');
+        if ($token === null) {
+            return true;
+        }
+        $current = AdminRequestRecord::webToken($adminId);
+
+        return is_string($token) && is_string($current) && hash_equals($current, $token);
+    }
+
     public static function revokeWebToken(int $adminId): void
     {
         ThinkDbBridge::name('user_token')->where('user_id', $adminId)->where('device_type', 'web')

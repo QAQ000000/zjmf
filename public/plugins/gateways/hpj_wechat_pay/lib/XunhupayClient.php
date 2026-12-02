@@ -6,13 +6,23 @@ class XunhupayClient
 	private $apiurl = 'https://api.xunhupay.com';
 	private $appid;
 	private $appsecret;
+	private $configured;
 
 	function __construct($config){
-		$this->appid = $config['api_key'];
-		$this->appsecret = $config['secret_key'];
+		$this->configured = self::validConfig($config);
+		$config = is_array($config) ? $config : [];
+		$this->appid = $config['api_key'] ?? '';
+		$this->appsecret = $config['secret_key'] ?? '';
 		if(!empty($config['gateway'])) {
 			$this->apiurl = $config['gateway'];
 		}
+	}
+
+	public static function validConfig($config){
+		return is_array($config)
+			&& is_string($config['api_key'] ?? null) && trim($config['api_key']) !== ''
+			&& is_string($config['secret_key'] ?? null) && trim($config['secret_key']) !== ''
+			&& (!isset($config['gateway']) || is_string($config['gateway']));
 	}
 
 	//发起支付
@@ -29,6 +39,9 @@ class XunhupayClient
 
 	//发起通用请求
 	public function execute($path, $params){
+		if (!$this->configured) {
+			throw new \InvalidArgumentException('请先将配置好商户信息');
+		}
 		$url = $this->apiurl.$path;
 		$publicParams = [
 			'appid' => $this->appid,
@@ -50,7 +63,7 @@ class XunhupayClient
 	}
 
 	public function verify($arr){
-		if (!is_array($arr) || !is_string($arr['hash'] ?? null)) {
+		if (!$this->configured || !is_array($arr) || !is_string($arr['hash'] ?? null)) {
 			return false;
 		}
 		foreach ($arr as $value) {

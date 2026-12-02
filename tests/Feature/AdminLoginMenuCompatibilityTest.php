@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Captcha\CaptchaManager;
 use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
@@ -383,6 +384,93 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $this->assertFalse(session()->has('ADMIN_ID'));
     }
 
+    public static function invalidVerificationCredentials(): array
+    {
+        return [
+            'unknown account' => [['username' => 'unknown', 'password' => self::PASSWORD]],
+            'wrong password' => [['username' => 'old-admin', 'password' => 'wrong-password']],
+            'missing mailbox' => [['username' => 'no-mail', 'password' => self::PASSWORD]],
+            'missing credentials' => [[]],
+            'non-scalar username' => [['username' => ['old-admin'], 'password' => self::PASSWORD]],
+            'non-scalar password' => [['username' => 'old-admin', 'password' => [self::PASSWORD]]],
+        ];
+    }
+
+    #[DataProvider('invalidVerificationCredentials')]
+    public function test_login_verification_send_uses_one_credential_failure_response(array $input): void
+    {
+        $this->createSchema('option');
+        $this->seedOldAdmins();
+        DB::table('user')->insert([
+            'id' => 9, 'user_login' => 'no-mail', 'user_email' => '', 'user_pass' => cmf_password(self::PASSWORD),
+        ]);
+
+        $this->postJson('/admin/second_verify_send', ['action' => 'login'] + $input)
+            ->assertOk()->assertExactJson(['status' => 400, 'msg' => '账号或密码错误，验证码发送失败']);
+
+        $this->assertSame([], $this->verificationDeliveries);
+        $this->assertNull(Cache::get('login_admin_old-admin@example.test'));
+        $this->assertFalse(session()->has('ADMIN_ID'));
+    }
+
+    public function test_login_verification_send_requires_and_consumes_the_admin_captcha(): void
+    {
+        $this->createSchema('option');
+        $this->seedOldAdmins();
+        foreach (['captcha_trigger_mode' => 'always', CaptchaManager::ADMIN => '1'] as $setting => $value) {
+            updateConfiguration($setting, $value);
+        }
+        $input = ['action' => 'login', 'username' => 'old-admin', 'password' => self::PASSWORD];
+        $this->postJson('/admin/second_verify_send', $input)->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('require_captcha', true);
+        $this->assertSame([], $this->verificationDeliveries);
+
+        $challenge = $this->withCredentials()->getJson('/admin/verify?format=json')->assertOk()->assertJsonPath('data.required', true);
+        $cookie = $challenge->getCookie(config('session.cookie'), decrypt: false);
+        $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+        $code = $GLOBALS['code'];
+        $this->postJson('/admin/second_verify_send', $input + ['captcha' => $code])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertCount(1, $this->verificationDeliveries);
+        $this->assertFalse(captcha_check($code, CaptchaManager::ADMIN));
+        $this->assertFalse(session()->has('ADMIN_ID'));
+    }
+
+    public function test_login_verification_send_shares_threshold_failures_with_login(): void
+    {
+        $this->createSchema('option');
+        $this->seedOldAdmins();
+        foreach (['captcha_trigger_mode' => 'threshold', 'captcha_threshold' => '2', CaptchaManager::ADMIN => '1'] as $setting => $value) {
+            updateConfiguration($setting, $value);
+        }
+        $input = ['action' => 'login', 'username' => 'old-admin', 'password' => 'wrong-password'];
+
+        $this->postJson('/admin/second_verify_send', $input)->assertJsonPath('status', 400)->assertJsonMissingPath('require_captcha');
+        $this->postJson('/admin/second_verify_send', $input)->assertJsonPath('require_captcha', true);
+        $this->postJson('/admin/login', ['username' => 'old-admin', 'password' => self::PASSWORD])
+            ->assertJsonPath('status', 400)->assertJsonPath('require_captcha', true)->assertJsonPath('msg', '图形验证码有误');
+
+        $this->assertSame(2, Cache::get('admin_user_login_error_num_old-admin'));
+        $this->assertSame([], $this->verificationDeliveries);
+    }
+
+    public function test_login_verification_send_honors_the_shared_login_attempt_limit(): void
+    {
+        $this->createSchema('option');
+        $this->seedOldAdmins();
+        $input = ['action' => 'login', 'username' => 'old-admin', 'password' => 'wrong-password'];
+        for ($attempt = 0; $attempt < 4; $attempt++) {
+            $this->postJson('/admin/second_verify_send', $input)->assertJsonPath('status', 400);
+        }
+
+        $this->postJson('/admin/second_verify_send', array_replace($input, ['password' => self::PASSWORD]))
+            ->assertExactJson(['status' => 400, 'msg' => '账号或密码错误，验证码发送失败']);
+        $this->postJson('/admin/login', ['username' => 'old-admin', 'password' => self::PASSWORD])
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', lang('ADMIN_USER_DISABLE'));
+        $this->assertDatabaseHas('blacklist', ['username' => 'old-admin']);
+        $this->assertSame([], $this->verificationDeliveries);
+    }
+
     public static function historicalDiscountStates(): array
     {
         return [
@@ -646,6 +734,7 @@ class AdminLoginMenuCompatibilityTest extends TestCase
             $table->string('username');
             $table->integer('create_time');
             $table->integer('ip');
+            $table->integer('type')->default(1);
         });
         Schema::create('message_template', function (Blueprint $table): void {
             $table->increments('id');
