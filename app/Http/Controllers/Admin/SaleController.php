@@ -2,6 +2,11 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminUserList;
+use App\Support\ThinkDbBridge;
+use App\Support\ThinkQueryBuilder;
+use Illuminate\Support\Facades\DB;
+
 /**
  * @title 销售管理
  * @description 接口说明
@@ -810,14 +815,13 @@ class SaleController extends GetUserController
 	 */
 	public function saleRecordsNew()
 	{
-		error_reporting(0);
-		$params = $data = $this->request->param();
-		if (!isset($params["time"])) {
-			$params["time"] = 1;
-		}
-		$record_list = $this->searchSaleRecordInfo("get_list", "", "", $params, false);
-		$record_count = $this->searchSaleRecordInfo("get_count", "", "", $params, false);
-		$record_list_stat = $this->searchSaleRecordInfo("get_list", "", "", $params, true);
+		$params = $this->request->param();
+		$params["time"] ??= 1;
+		$records = $this->saleRecordQuery($params);
+		$record_count = $records->count("i.id");
+		$record_list_stat = $records->select()->toArray();
+		$record_list = $records->page((int) (($params["page"] ?? null) ?: config("page")))
+			->limit((int) (($params["limit"] ?? null) ?: config("limit")))->select()->toArray();
 		$this_month_sale = $this->get_this_month_sale($record_list_stat);
 		$this_month_commission_total = $this_month_sale["this_month_commission_total"];
 		$this_month_sale_total = $this_month_sale["this_month_sale_total"];
@@ -825,8 +829,8 @@ class SaleController extends GetUserController
 		if ($record_list) {
 			foreach ($record_list as $key => $item) {
 				$currency_info = $this->getInvoicesCurrencyInfo($item);
-				$item["suffix"] = $currency_info["suffix"];
-				$item["prefix"] = $currency_info["prefix"];
+				$item["suffix"] = $currency_info["suffix"] ?? "";
+				$item["prefix"] = $currency_info["prefix"] ?? "";
 				$temp["pay_time"] = empty($item["paid_time"]) ? "N/A" : date("Y-m-d H:i", $item["paid_time"]);
 				$item = $this->getProductInoviceDetail($item, $this_month_sale_total);
 				$temp["invoice_id"] = $item["invoice_id"];
@@ -926,9 +930,8 @@ class SaleController extends GetUserController
 		$item["refund_sum"] = 0;
 		$item["commission_sum"] = 0;
 		$allow_invoice = $this->getCommisionInvoice();
-		$allow_invoice_types = array_column($allow_invoice, "name");
 		$allow_invoice_types_label = array_column($allow_invoice, "label", "name");
-		$item["type_string"] = $allow_invoice_types_label[$item["type"]];
+		$item["type_string"] = $allow_invoice_types_label[$item["type"]] ?? "";
 		if ($item["type"] === "product") {
 			$item["type_string"] = "新订购";
 		}
@@ -948,7 +951,7 @@ class SaleController extends GetUserController
 				$child_invoice["label"] = $this->packageCommissionLabel($item, $child_item);
 				$child_invoice["amount"] = $child_item["amount"];
 				$child_invoice["commision_amount"] = $this->calculateCommisionAmount($child_item, $sales_product_groups);
-				$child_invoice["commision_amount_str"] = round($child_invoice["commision_amount"], 2) . $item["suffix"];
+				$child_invoice["commision_amount_str"] = round($child_invoice["commision_amount"], 2) . ($item["suffix"] ?? "");
 				$item["commission_sum"] = bcadd($item["commission_sum"], $child_invoice["commision_amount"], 4);
 				$child_invoice["suffix"] = $child_item["suffix"];
 				$child_invoice["prefix"] = $child_item["prefix"];
@@ -1011,6 +1014,9 @@ class SaleController extends GetUserController
 		}
 		$refund_bates = 0;
 		$bates_info = $this->getCommissionSet($item, $productid);
+		if (!$bates_info) {
+			return 0;
+		}
 		switch ($product_type) {
 			case "product":
 				$refund_bates = $bates_info["bates"];
@@ -1171,69 +1177,61 @@ class SaleController extends GetUserController
 		}
 		return $sales_product_groups[$bates_key];
 	}
-	/**
-	 * 查找销售记录基础列表，不含提成等信息
-	 * @param string $search_type 查询类型：get_list 获取列表（默认）,get_count 获取记录总数
-	 * @param string $statistics 是否统计数据
-	 * @throws \think\db\exception\DataNotFoundException
-	 * @throws \think\db\exception\ModelNotFoundException
-	 * @throws \think\exception\DbException
-	 */
-	private function searchSaleRecordInfo($search_type = "get_list", $start_time = "", $end_time = "", $params = [], $statistics = false)
+	private function saleRecordQuery(array $params): ThinkQueryBuilder
 	{
-		$name = !empty($params["name"]) ? trim($params["name"]) : "";
-		$pname = !empty($params["pname"]) ? trim($params["pname"]) : "";
-		$type = !empty($params["type"]) ? trim($params["type"]) : "";
-		$id = !empty($params["id"]) ? intval($params["id"]) : session("ADMIN_ID");
-		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
-		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
+		$items = static fn () => ThinkDbBridge::name("invoices")->alias("i")
+			->join("invoice_items im", "im.invoice_id = i.id")
+			->leftJoin("upgrades ug", "ug.id = im.rel_id AND im.type = 'upgrade'")
+			->join("host h", "h.id = CASE WHEN im.type = 'upgrade' THEN ug.relid ELSE im.rel_id END")
+			->join("products p", "p.id = h.productid")->join("clients c", "c.id = i.uid");
+
+		$matching = $items()->where("i.status", "Paid")->where("i.delete_time", 0)
+			->where("im.delete_time", 0)->where("c.sale_id", !empty($params["id"]) ? (int) $params["id"] : session("ADMIN_ID"))
+			->whereIn("im.type", array_column($this->getCommisionInvoice(), "name"))
+			->where(function (\think\db\Query $types) {
+				$types->where(function (\think\db\Query $upgrade) {
+					$upgrade->where("i.type", "upgrade")->where("im.type", "upgrade");
+				})->whereOr(function (\think\db\Query $regular) {
+					$regular->where("i.type", "<>", "upgrade")->where("im.type", "<>", "upgrade");
+				});
+			});
+		if (!empty($params["name"])) {
+			$matching->where("c.username", "like", "%" . trim($params["name"]) . "%");
+		}
+		if (!empty($params["pname"])) {
+			$matching->where("p.name", "like", "%" . trim($params["pname"]) . "%");
+		}
+		if (!empty($params["type"])) {
+			$matching->where("im.type", trim($params["type"]));
+		}
+		$time = $params["time"] ?? 0;
+		if ($time == 1) {
+			$matching->where("i.paid_time", ">=", strtotime(date("Y-m-01")))
+				->where("i.paid_time", "<", strtotime(date("Y-m") . "+1 month"));
+		} elseif ($time == 2) {
+			$matching->where("i.paid_time", ">=", strtotime(date("Y-m-d", strtotime("-3 months"))))
+				->where("i.paid_time", "<", time());
+		} elseif ($time == 4) {
+			$range = $params["start_time"] ?? [];
+			if (!empty($range[0])) {
+				$matching->where("i.paid_time", ">=", $range[0]);
+			}
+			if (!empty($range[1])) {
+				$matching->where("i.paid_time", "<=", $range[1]);
+			}
+		}
+
+		// Use one matching item as the representative product for each invoice.
+		$matchingIds = $matching->fieldRaw("MIN(im.id)")->group("i.id")->getBuilder();
+		$records = $items()->field("i.id as invoice_id,i.subtotal as total,i.type,i.paid_time,
+			p.id as productid,p.name as product_name,h.id as host_id,h.domain,
+			c.id as client_id,c.username as client_username,c.companyname");
+		$records->getBuilder()->whereIn(DB::raw("im.id"), $matchingIds);
 		$order = !empty($params["order"]) ? trim($params["order"]) : "i.id";
 		$sort = !empty($params["sort"]) ? trim($params["sort"]) : "desc";
-		$start_time = $params["start_time"];
-		$where = [];
-		if (!empty($params["time"])) {
-			if ($params["time"] == 1) {
-				$where[] = ["i.paid_time", ">=", strtotime(date("Y-m-01", time()))];
-				$where[] = ["i.paid_time", "<", strtotime(date("Y-m", time()) . "+1 month")];
-			} elseif ($params["time"] == 2) {
-				$where[] = ["i.paid_time", ">=", strtotime(date("Y-m-d", strtotime("-0 year -3 month -0 day")))];
-				$where[] = ["i.paid_time", "<", time()];
-			} elseif ($params["time"] == 4) {
-				if ($start_time[0]) {
-					$where[] = ["i.paid_time", "egt", $start_time[0]];
-				}
-				if ($start_time[1]) {
-					$where[] = ["i.paid_time", "elt", $start_time[1]];
-				}
-			}
-		}
-		$allow_invoice = $this->getCommisionInvoice();
-		unset($allow_invoice[2]);
-		$allow_invoice_types = array_column($allow_invoice, "name");
-		$search_obj = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("invoice_items im", "im.invoice_id = i.id")->join("host h", "h.id = im.rel_id")->join("products p", "p.id = h.productid")->join("clients c", "c.id = i.uid")->field("i.id as invoice_id,i.subtotal as total,i.type,i.paid_time")->field("p.id as productid,p.name as product_name")->field("h.id as host_id,h.domain")->field("c.id as client_id,c.username  as  client_username,c.companyname")->group("invoice_id")->where($where)->where("i.status", "Paid")->where("i.delete_time", 0)->where("c.sale_id", $id)->where("im.type", "in", $allow_invoice_types);
-		if ($name) {
-			$info = $search_obj->where("c.username", "like", "%{$name}%");
-		}
-		if ($type) {
-			$info = $search_obj->where("im.type", $type);
-		}
-		if ($pname) {
-			$info = $search_obj->where("p.name", "like", "%{$pname}%");
-		}
-		if ($search_type === "get_list") {
-			if ($statistics) {
-				$info = $search_obj->order($order, $sort)->order("im.id", "asc")->select()->toArray();
-			} else {
-				$info = $search_obj->order($order, $sort)->order("im.id", "asc")->page($page)->limit($limit)->select()->toArray();
-			}
-			if ($page == 1) {
-				$invoice_upgrade_lists = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("invoice_items im", "im.invoice_id = i.id")->join("upgrades ug", "ug.id = im.rel_id")->join("host h", "ug.relid = h.id")->join("products p", "h.productid = p.id")->join("clients c", "c.id = i.uid")->join("user u", "u.id = c.sale_id")->where("i.status", "Paid")->where("i.delete_time", 0)->where("c.sale_id", $id)->where("i.type", "upgrade")->where($where)->field("i.id as invoice_id,i.subtotal as total,i.type,i.paid_time")->field("p.id as productid,p.name as product_name")->field("h.id as host_id,h.domain")->field("c.id as client_id,c.username  as  client_username,c.companyname")->group("invoice_id")->order("invoice_id", "desc")->select()->toArray();
-				$info = array_merge_recursive($info, $invoice_upgrade_lists);
-			}
-		} elseif ($search_type === "get_count") {
-			$info = $search_obj->count();
-		}
-		return $info;
+
+		return $records->order(in_array($order, ["id", "invoice_id"], true) ? "i.id" : $order, $sort)
+			->order("i.id", $sort);
 	}
 	private function getCommisionInvoice()
 	{
@@ -1303,16 +1301,14 @@ class SaleController extends GetUserController
 		$params = $this->request->param();
 		$order = isset($params["order"][0]) ? trim($params["order"]) : "a.id";
 		$sort = isset($params["sort"][0]) ? trim($params["sort"]) : "DESC";
-		$count = \App\Support\ThinkDbBridge::name("user")->where(function (\think\db\Query $q) use($search) {
-			if ($search !== "") {
-				$q->where("user_nickname", "like", "%{$search}%")->whereOr("user_login", "like", "%{$search}%");
-			}
-		})->count();
-		$data = \App\Support\ThinkDbBridge::name("user")->alias("a")->leftJoin("role_user b", "b.user_id = a.id")->leftJoin("role c", "c.id = b.role_id")->field("a.cat_ownerless")->field("a.id,a.user_login,a.user_nickname,a.user_email,a.create_time,a.user_status,a.last_login_time,a.last_login_ip,c.name as role,a.is_sale,a.sale_is_use,a.only_mine,a.all_sale,a.only_oneself_notice")->where(function (\think\db\Query $q) use($search) {
-			if ($search !== "") {
-				$q->where("user_nickname", "like", "%{$search}%")->whereOr("user_login", "like", "%{$search}%");
-			}
-		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
+		$users = AdminUserList::query($search, "a.id,a.user_login,a.user_nickname,a.user_email,a.create_time,a.user_status,a.last_login_time,a.last_login_ip,a.is_sale,a.sale_is_use,a.only_mine,a.all_sale,a.only_oneself_notice,a.cat_ownerless");
+		$count = $users->count("a.id");
+		$order = match ($order) {
+			"id" => "a.id",
+			"c.name" => "role",
+			default => $order,
+		};
+		$data = $users->page($page)->limit($limit)->order($order, $sort)->order("a.id", $sort)->select()->toArray();
 		foreach ($data as &$val) {
 			$val["cat_ownerless"] = $val["is_sale"] ? $val["cat_ownerless"] : 0;
 		}

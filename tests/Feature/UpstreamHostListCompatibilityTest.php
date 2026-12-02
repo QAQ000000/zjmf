@@ -148,6 +148,17 @@ class UpstreamHostListCompatibilityTest extends TestCase
         $response->assertJsonPath('data.total', 4);
     }
 
+    public function test_supplier_filter_checks_resource_status_on_the_matching_binding(): void
+    {
+        DB::table('products')->where('id', 11)->update(['upper_reaches_id' => 104]);
+        DB::table('products')->where('id', 16)->update(['zjmf_api_id' => 101]);
+
+        $this->hostList(['id' => 104])->assertJsonPath('data.total', 0)->assertJsonPath('data.hosts', []);
+        $this->hostList(['id' => 105])->assertJsonPath('data.total', 0)->assertJsonPath('data.hosts', []);
+        $response = $this->hostList(['id' => 101])->assertJsonPath('data.total', 3);
+        $this->assertSame([47, 43, 41], $this->hostIds($response));
+    }
+
     public function test_host_list_requires_an_admin_session_and_ignores_input_identity(): void
     {
         $before = DB::table('host')->orderBy('id')->get()->all();

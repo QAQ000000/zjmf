@@ -34,7 +34,6 @@ class RemainingDynamicSqlRegressionTest extends TestCase
             'invoices' => ['searchInvoice_left', 'c.username', 1],
             'tickets' => ['searchTickets_left', 'a.title', 1],
             'order post page' => ['searchOrderspost_left', 'c.username', 1],
-            'order post total' => ['searchOrderspost_left', 'c.username', 2],
         ];
     }
 
@@ -59,6 +58,27 @@ class RemainingDynamicSqlRegressionTest extends TestCase
         $this->assertContains('%'.$value.'%', $query['bindings']);
     }
 
+    public function test_advanced_order_total_binds_the_same_search_value_as_the_page(): void
+    {
+        $controller = (new \ReflectionClass(IndexController::class))->newInstanceWithoutConstructor();
+        $controller->getUserCtol = (object) ['user' => ['id' => 1]];
+        DB::statement('CREATE TABLE orders (id INTEGER, uid INTEGER, invoiceid INTEGER, amount NUMERIC, delete_time INTEGER, create_time INTEGER)');
+        DB::statement('CREATE TABLE clients (id INTEGER, username TEXT, currency INTEGER, sale_id INTEGER)');
+        foreach (['currencies', 'user', 'invoices'] as $table) {
+            DB::statement('CREATE TABLE '.$table.' (id INTEGER, prefix TEXT, suffix TEXT)');
+        }
+        DB::connection()->getPdo()->sqliteCreateFunction('substring_index', static fn ($value) => $value, 3);
+        $value = "O'Reilly'); SELECT 1; --";
+        $query = $this->captureQuery(
+            fn () => (new \ReflectionMethod($controller, 'searchOrderspost_left'))
+                ->invoke($controller, $value, ['c.username'], 1, 1, 10),
+            static fn (string $sql): bool => str_contains($sql, 'SUM(o.amount)')
+        );
+
+        $this->assertStringNotContainsString($value, $query['sql']);
+        $this->assertSame([0, '%'.$value.'%'], $query['bindings']);
+    }
+
     public function test_bound_projection_keeps_select_and_where_bindings_separate_in_count_queries(): void
     {
         $query = ThinkDbBridge::name('clients')
@@ -80,7 +100,7 @@ class RemainingDynamicSqlRegressionTest extends TestCase
                 ->invoke($controller, ['monthly', 'annually'], ['h.billingcycle'], 2, 1, 10),
             static fn (string $sql): bool => str_contains($sql, 'substring_index(')
         );
-        $this->assertSame(['monthly,annually', 'monthly', 'annually'], $query['bindings']);
+        $this->assertSame(['monthly,annually', 0, 'Immediate', 'Endofbilling', 0, 2, 'monthly', 'annually'], $query['bindings']);
         $this->assertStringContainsString('in (?, ?)', $query['sql']);
     }
 

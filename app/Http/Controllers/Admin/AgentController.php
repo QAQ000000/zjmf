@@ -575,7 +575,7 @@ class AgentController extends GetUserController
 				$rows[] = $row;
 			}
 			$res["data"]["rows"] = array_values($rows);
-			$res["data"]["count"] = count($res["data"]["rows"]);
+			$res["data"]["count"] ??= count($res["data"]["rows"]);
 		}
 		return jsonrule($res);
 	}
@@ -1411,19 +1411,22 @@ class AgentController extends GetUserController
 			$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
 			$order = !empty($param["order"]) ? trim($param["order"]) : "a.id";
 			$sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
-			$where = function (\think\db\Query $query) use($param, $pids, $id) {
-				$query->where("d.type", "host")->where("b.api_type", "zjmf_api")->where("b.zjmf_api_id", $id)->whereIn("b.upstream_pid", $pids);
-			};
-			$count = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->leftJoin("invoice_items d", "a.id=d.rel_id AND d.type in ('host','renew') ")->leftJoin("upgrades u", "a.id=u.relid AND d.rel_id=u.id AND d.type in ('upgrade')")->leftJoin("invoices e", "d.invoice_id=e.id")->where($where)->count();
-			$rows = \App\Support\ThinkDbBridge::name("host")->field("a.id,b.name,a.dedicatedip,e.paid_time,a.nextduedate,a.billingcycle,a.billingcycle as billingcycle_zh,b.upstream_pid,
-            a.amount,a.amount as cost,a.amount as profit,a.notes,b.upstream_price_value,b.upstream_price_type")->alias("a")->leftJoin("products b", "a.productid=b.id")->leftJoin("invoice_items d", "a.id=d.rel_id AND d.type in ('host','renew') ")->leftJoin("upgrades u", "a.id=u.relid AND d.rel_id=u.id AND d.type in ('upgrade')")->leftJoin("invoices e", "d.invoice_id=e.id")->where($where)->withAttr("billingcycle_zh", function ($value) {
+			$hostQuery = static fn () => ThinkDbBridge::name("host")->alias("a")
+				->join("products b", "a.productid=b.id")->join("invoice_items d", "a.id=d.rel_id")
+				->where("d.type", "host")->where("b.api_type", "zjmf_api")
+				->where("b.zjmf_api_id", $id)->whereIn("b.upstream_pid", $pids);
+			$count = $hostQuery()->distinct(true)->count("a.id");
+			$rows = $hostQuery()->leftJoin("invoices e", "d.invoice_id=e.id")
+				->field("a.id,b.name,a.dedicatedip,MAX(e.paid_time) as paid_time,a.nextduedate,a.billingcycle,a.billingcycle as billingcycle_zh,b.upstream_pid,
+            a.amount,a.amount as cost,a.amount as profit,a.notes,b.upstream_price_value,b.upstream_price_type")->withAttr("billingcycle_zh", function ($value) {
 				return config("billing_cycle")[$value];
 			})->withAttr("cost", function ($value, $data) use($percent) {
 				if ($data["upstream_price_type"] == "percent") {
 					return bcmul(bcdiv($value, $data["upstream_price_value"] / 100, 2), $percent[$data["upstream_pid"]], 2);
 				}
 				return $value;
-			})->limit($limit)->page($page)->order($order, $sort)->group("a.id")->select()->toArray();
+			})->limit($limit)->page($page)->order($order === "id" ? "a.id" : $order, $sort)->order("a.id", $sort)
+				->group("a.id")->select()->toArray();
 			$data = ["count" => $count, "rows" => $rows];
 			return jsonrule(["status" => 200, "msg" => "请求成功", "data" => $data]);
 		}

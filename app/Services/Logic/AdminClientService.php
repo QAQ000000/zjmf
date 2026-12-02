@@ -48,22 +48,18 @@ class AdminClientService
             }
         }
 
-        $count = clone $clients;
-        $custom = $filters['custom'] ?? [];
-        if (!empty($custom)) {
-            // The legacy total considers only the first custom field and verifies its client type.
-            $first = array_key_first($custom);
-            $count->whereIn('cli.id', DB::table('customfieldsvalues as cfv')
+        foreach ((array) ($filters['custom'] ?? []) as $id => $value) {
+            $clients->whereIn('cli.id', DB::table('customfieldsvalues as cfv')
                 ->join('customfields as cf', 'cf.id', '=', 'cfv.fieldid')
-                ->where('cf.type', 'client')->where('cf.id', $first)
-                ->where('cfv.value', 'like', '%' . $custom[$first] . '%')->select('cfv.relid'));
-            foreach ($custom as $id => $value) {
-                $clients->whereIn('cli.id', DB::table('customfieldsvalues')
-                    ->where('fieldid', $id)->where('value', 'like', '%' . $value . '%')->select('relid'));
-            }
+                ->where('cf.type', 'client')->where('cf.id', $id)
+                ->where('cfv.value', 'like', '%' . $value . '%')->select('cfv.relid'));
+        }
+        $level = (int) ($filters['level'] ?? 0);
+        if ($level !== 0 && $level !== 999) {
+            $this->filterByLevel($clients, $level);
         }
 
-        $total = $count->distinct()->count('cli.id');
+        $total = (clone $clients)->distinct()->count('cli.id');
         $clients->leftJoin('currencies as cu', 'cli.currency', '=', 'cu.id')
             ->select(
                 'cli.id', 'cli.username', 'cli.sale_id', 'cg.group_colour', 'cli.companyname', 'cli.phonenumber',
@@ -72,12 +68,76 @@ class AdminClientService
                 'cu.prefix', 'cu.id as currency_id', 'cli.track_status', 'cg.group_name', 'cg.group_colour',
                 'cli.api_open', 'cli.credit_limit', 'cli.api_create_time',
             )->groupBy('cli.id');
-        $this->order($clients, $order, $sort);
-        if (!isset($filters['level'])) {
-            $clients->forPage(max(1, $page), $limit);
+        if (in_array($order, ['amount_in', 'amount_out'], true)) {
+            $amount = DB::table('accounts')->whereColumn('accounts.uid', 'cli.id')->where('delete_time', 0)
+                ->selectRaw("COALESCE(SUM($order), 0)");
+            $clients->orderBy($amount, strtolower(trim($sort)) === 'desc' ? 'desc' : 'asc');
+        } else {
+            $this->order($clients, $order, $sort);
         }
+        $clients->orderByDesc('cli.id')->forPage(max(1, $page), $limit);
 
         return [$total, self::rows($clients)];
+    }
+
+    private function filterByLevel(Builder $clients, int $level): void
+    {
+        // The legacy userLevel() calculation assigns the first matching rule.
+        $rules = DB::table('clients_level_rule')->where('id', '<=', $level)->orderBy('id')->get();
+        if ($rules->last()?->id != $level) {
+            $clients->whereRaw('1 = 0');
+
+            return;
+        }
+
+        foreach ($rules as $rule) {
+            $matches = function (Builder $query) use ($rule): void {
+                $query->whereNotNull('cli.id');
+                foreach (['expense', 'buy_num', 'login_times', 'renew_times', 'last_login_times', 'last_renew_times'] as $field) {
+                    $range = json_decode($rule->$field, true) ?? [];
+                    $min = $range['min'] ?? 0;
+                    $max = $range['max'] ?? 0;
+                    if ($min == 0 && $max == 0) {
+                        continue;
+                    }
+
+                    $metric = $this->levelMetric($field, (int) ($range['day'] ?? 0));
+                    $query->where($metric, '>', $min + 0)->where($metric, '<=', $max + 0);
+                }
+            };
+
+            if ($rule->id == $level) {
+                $clients->where($matches);
+            } else {
+                $clients->whereNot($matches);
+            }
+        }
+    }
+
+    private function levelMetric(string $field, int $days): Builder
+    {
+        if ($field === 'expense') {
+            return DB::table('accounts')->whereColumn('accounts.uid', 'cli.id')->selectRaw('CAST(COALESCE(SUM(amount_in), 0) AS DECIMAL(20,2))');
+        }
+        if ($field === 'buy_num') {
+            return DB::table('host')->whereColumn('host.uid', 'cli.id')->selectRaw('COUNT(*)');
+        }
+        if ($field === 'login_times' || $field === 'last_login_times') {
+            $logins = DB::table('activity_log')->whereColumn('activity_log.uid', 'cli.id')->where('type', 1)->selectRaw('COUNT(*)');
+            if ($field === 'last_login_times') {
+                $logins->where('create_time', '>=', strtotime("-{$days} day"));
+            }
+
+            return $logins;
+        }
+
+        $renewals = DB::table('invoice_items as item')->join('invoices as invoice', 'invoice.id', '=', 'item.invoice_id')
+            ->whereColumn('item.uid', 'cli.id')->where('item.type', 'renew')->where('invoice.status', 'Paid')->selectRaw('COUNT(*)');
+        if ($field === 'last_renew_times') {
+            $renewals->where('invoice.paid_time', '>=', strtotime("-{$days} day"));
+        }
+
+        return $renewals;
     }
 
     public function resourceClientPage(array $filters, ?array $clientScope, int $page, int $limit, string $order, string $sort): array

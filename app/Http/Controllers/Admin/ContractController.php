@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
+
 /**
  * @title 后台合同模块
  * @description 接口说明: 合同模块
@@ -382,29 +385,38 @@ class ContractController extends AdminBaseController
 		$page = !empty($param["page"]) ? intval($param["page"]) : 1;
 		$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
 		$order = !empty($param["order"]) ? trim($param["order"]) : "cp.id";
+		$order = $order === "id" ? "cp.id" : $order;
 		$sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
 		$where = function (\think\db\Query $query) use($param) {
 			if (!empty($param["keyword"])) {
 				$keyword = $param["keyword"];
 				$query->where("p.name|cp.status|c.username|c.email", "like", "%{$keyword}%");
 			}
-			if (!empty($param["domainstatus"]) || $param["domainstatus"]) {
+			if (!empty($param["domainstatus"])) {
 				$query->where("h.domainstatus", $param["domainstatus"]);
 			}
-			if (!is_null($param["status"]) || $param["status"]) {
+			if (isset($param["status"])) {
 				$query->where("cp.status", $param["status"]);
 			}
-			$query->where("vp.default = 1 or vp.default is null");
+			$defaultPosts = DB::table("voucher_post")->where("default", 1)->groupBy("uid")->selectRaw("MIN(id)");
+			$query->where(function (\think\db\Query $posts) use ($defaultPosts) {
+				$posts->getBuilder()->whereNull(DB::raw("vp.id"))->orWhereIn(DB::raw("vp.id"), $defaultPosts);
+			});
 		};
-		$total = \App\Support\ThinkDbBridge::name("contract_pdf")->alias("cp")->leftJoin("host h", "cp.host_id = h.id")->leftJoin("clients c", "h.uid = c.id")->leftJoin("products p", "h.productid = p.id")->leftJoin("orders o", "h.orderid=o.id")->leftJoin("voucher_post vp", "cp.uid=vp.uid")->leftJoin("invoices i", "o.invoiceid=i.id")->leftJoin("contract con", "cp.contract_id=con.id")->where($where)->count();
-		$contracts = \App\Support\ThinkDbBridge::name("contract_pdf")->alias("cp")->field("i.paid_time,cp.id,c.username,c.email,c.phonenumber,c.companyname,p.name,
+		$contractQuery = static fn () => ThinkDbBridge::name("contract_pdf")->alias("cp")
+			->leftJoin("host h", "cp.host_id = h.id")->leftJoin("clients c", "cp.uid = c.id")
+			->leftJoin("products p", "h.productid = p.id")->leftJoin("voucher_post vp", "cp.uid=vp.uid")->where($where);
+		$total = $contractQuery()->count("cp.id");
+		$contracts = $contractQuery()->leftJoin("orders o", "h.orderid=o.id")
+			->leftJoin("invoices i", "o.invoiceid=i.id")->leftJoin("contract con", "cp.contract_id=con.id")
+			->field("i.paid_time,cp.id,c.username,c.email,c.phonenumber,c.companyname,p.name,
             h.domain,h.dedicatedip,h.domainstatus,h.domainstatus as domainstatus_zh,cp.status,
             cp.status as status_zh,cp.create_time,cp.is_post,cp.express_company,cp.express_order,
-            vp.username as vp_username,vp.detail,vp.phone,h.id as hostid,cp.uid,con.force")->leftJoin("host h", "cp.host_id = h.id")->leftJoin("clients c", "cp.uid = c.id")->leftJoin("products p", "h.productid = p.id")->leftJoin("orders o", "h.orderid=o.id")->leftJoin("voucher_post vp", "cp.uid=vp.uid")->leftJoin("invoices i", "o.invoiceid=i.id")->leftJoin("contract con", "cp.contract_id=con.id")->where($where)->withAttr("domainstatus_zh", function ($value) {
-			return config("public.domainstatus")[$value];
+            vp.username as vp_username,vp.detail,vp.phone,h.id as hostid,cp.uid,con.force")->withAttr("domainstatus_zh", function ($value) {
+			return config("public.domainstatus")[$value] ?? null;
 		})->withAttr("status_zh", function ($value) {
-			return config("contract_status")[$value];
-		})->limit($limit)->page($page)->order($order, $sort)->select()->toArray();
+			return config("contract_status")[$value] ?? null;
+		})->limit($limit)->page($page)->order($order, $sort)->order("cp.id", $sort)->select()->toArray();
 		$data = ["total" => $total, "contracts" => $contracts, "domainstatus" => config("domainstatus"), "status" => config("contract_status")];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}

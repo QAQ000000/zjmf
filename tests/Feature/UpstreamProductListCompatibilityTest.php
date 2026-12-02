@@ -107,6 +107,25 @@ class UpstreamProductListCompatibilityTest extends TestCase
             ->assertOk()->assertJsonPath('status', 405);
     }
 
+    public function test_double_bound_product_has_one_row_and_contributes_to_each_total_once(): void
+    {
+        DB::table('products')->where('id', 11)->update(['upper_reaches_id' => 203]);
+
+        $response = $this->productList()
+            ->assertJsonPath('data.product_count', 5)->assertJsonPath('data.local_qty', 15)
+            ->assertJsonPath('data.upstream_qty', 150)->assertJsonPath('data.host_count', 3)
+            ->assertJsonPath('data.host_active', 2)
+            ->assertJsonPath('data.products.First Alpha.Alpha group.0.zjmf_api_id', 900);
+        $this->assertSame([11, 12, 13, 14, 15], $this->productIds($response));
+
+        $filtered = $this->productList(['id' => 203])
+            ->assertJsonPath('data.product_count', 2)->assertJsonPath('data.local_qty', 4)
+            ->assertJsonPath('data.upstream_qty', 40)->assertJsonPath('data.host_count', 2)
+            ->assertJsonPath('data.host_active', 1)
+            ->assertJsonPath('data.products.First Alpha.Alpha group.0.zjmf_api_id', 203);
+        $this->assertSame([11, 13], $this->productIds($filtered));
+    }
+
     private function productList(array $query = []): TestResponse
     {
         return $this->withSession(['ADMIN_ID' => 1])

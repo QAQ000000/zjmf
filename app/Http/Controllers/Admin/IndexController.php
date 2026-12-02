@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use app\admin\model\AdminMenuModel;
+use App\Services\Logic\AdminHostListing;
+use App\Support\ThinkDbBridge;
+use App\Support\ThinkQueryBuilder;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -506,8 +509,8 @@ class IndexController extends AdminBaseController
 	}
 	private function searchProducts_left($value, $key, $flag = 0, $page = null, $limit = 10)
 	{
-		$page = $page ?? config("page");
-		$limit = $limit ?? config("limit");
+		$page = max(1, (int) ($page ?? config("page")));
+		$limit = max(1, (int) (($limit ?: config("limit")) ?: configuration("NumRecordstoDisplay")));
 		$where = [];
 		$param = [];
 		if ($flag == 0) {
@@ -525,41 +528,45 @@ class IndexController extends AdminBaseController
 			$key = $key[0];
 			$where[] = [$key, "in", implode(",", $value)];
 		}
-		$host_list = \App\Support\ThinkDbBridge::name("host")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,cr.type as crtype,cr.reason,h.id,h.initiative_renew,h.id as url,h.domain,h.uid,h.dedicatedip,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.assignedips,h.regdate,h.dedicatedip,h.amount,h.firstpaymentamount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid,u.user_nickname", [is_array($value) ? implode(",", $value) : $value])->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("user u", "c.sale_id=u.id")->leftJoin("cancel_requests cr", "cr.relid = h.id")->where($where)->where(function (\think\db\Query $query) use($param, $value) {
-			foreach ($param as $v) {
-				$query->where($v, "like", "%{$value}%");
+		$filteredHosts = function () use ($where, $param, $value): ThinkQueryBuilder {
+			$hosts = ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")
+				->leftJoin("clients c", "c.id=h.uid")->where($where)
+				->where(function (\think\db\Query $query) use ($param, $value) {
+					foreach ($param as $v) {
+						$query->where($v, "like", "%{$value}%");
+					}
+				});
+			if ($this->getUserCtol->user["id"] != 1 && $this->getUserCtol->user["is_sale"]) {
+				$hosts->whereIn("c.id", $this->getUserCtol->str);
 			}
-		})->withAttr("url", function ($value, $data) {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.uid")->where("a.id", $value)->find();
-			$url = "#/customer-view/product-innerpage?hid=" . $value . "&id=" . $host["uid"];
-			return $url;
-		});
-		if ($this->getUserCtol->user["id"] != 1 && $this->getUserCtol->user["is_sale"]) {
-			$host_list->whereIn("c.id", $this->getUserCtol->str);
-		}
-		$host_list = $host_list->order("order1,order2")->order("h.create_time", "desc")->page($page)->limit($limit)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("host")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,h.id,h.id as url,h.domain,h.uid,h.dedicatedip,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.assignedips,h.regdate,h.dedicatedip,h.amount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid,u.user_nickname", [is_array($value) ? implode(",", $value) : $value])->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("user u", "c.sale_id=u.id")->leftJoin("cancel_requests cr", "cr.relid = h.id");
-		if ($this->getUserCtol->user["id"] != 1 && $this->getUserCtol->user["is_sale"]) {
-			$count->whereIn("c.id", $this->getUserCtol->str);
-		}
-		$count = $count->where($where)->where(function (\think\db\Query $query) use($param, $value) {
-			foreach ($param as $v) {
-				$query->where($v, "like", "%{$value}%");
-			}
-		})->count();
+
+			return $hosts;
+		};
+		$hosts = $filteredHosts()->leftJoin("user u", "c.sale_id=u.id");
+		AdminHostListing::joinLatestCancellation($hosts);
+		$host_list = $hosts->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,
+			cr.type as crtype,cr.reason,h.id,h.initiative_renew,h.id as url,h.domain,h.uid,h.dedicatedip,h.productid,
+			h.billingcycle,h.payment,h.nextduedate,h.assignedips,h.regdate,h.amount,h.firstpaymentamount,h.domainstatus,
+			c.username,p.name as productname,c.currency,p.type,h.serverid,u.user_nickname", [is_array($value) ? implode(",", $value) : $value])
+			->withAttr("url", static fn ($id, $host) => "#/customer-view/product-innerpage?hid=" . $id . "&id=" . $host["uid"])
+			->order("order1,order2")->order("h.create_time", "desc")->order("h.id", "desc")
+			->page($page)->limit($limit)->select()->toArray();
+		$count = $filteredHosts()->count("h.id");
 		$tmp = \App\Support\ThinkDbBridge::name("currencies")->select()->toArray();
 		$currency = array_column($tmp, null, "id");
 		$page_total = 0;
 		foreach ($host_list as &$v) {
-			$page_total = bcadd($page_total, $v["amount"], 2);
-			$v["status_color"] = config("public.domainstatus")[$v["domainstatus"]]["color"];
-			$v["assignedips"] = !empty(explode(",", $v["assignedips"])[0]) ? explode(",", $v["assignedips"]) : [];
-			$v["domainstatus"] = config("public.domainstatus")[$v["domainstatus"]];
 			if ($v["billingcycle"] == "onetime") {
-				$v["amount"] = $currency[$v["currency"]]["prefix"] . $v["firstpaymentamount"] . $currency[$v["currency"]]["suffix"];
-			} else {
-				$v["amount"] = $currency[$v["currency"]]["prefix"] . $v["amount"] . $currency[$v["currency"]]["suffix"];
+				$v["amount"] = $v["firstpaymentamount"];
 			}
+			$page_total = bcadd($page_total, $v["amount"], 2);
+			$status = config("public.domainstatus")[$v["domainstatus"]] ?? ["name" => "未知状态", "color" => "#FF5722"];
+			$v["status_color"] = $status["color"];
+			$assignedIps = explode(",", (string) $v["assignedips"]);
+			$v["assignedips"] = !empty($assignedIps[0]) ? $assignedIps : [];
+			$v["domainstatus"] = $status;
+			$rowCurrency = $currency[$v["currency"]] ?? [];
+			$v["amount"] = ($rowCurrency["prefix"] ?? "") . $v["amount"] . ($rowCurrency["suffix"] ?? "");
 			if (!empty($v["crtype"])) {
 				if ($v["crtype"] == "Immediate") {
 					$v["crtype"] = "立即停用";
@@ -569,26 +576,17 @@ class IndexController extends AdminBaseController
 				$v["cancel_list"] = ["crtype" => $v["crtype"], "reason" => $v["reason"]];
 			}
 		}
-		$total = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid");
-		if ($this->getUserCtol->user["id"] != 1 && $this->getUserCtol->user["is_sale"]) {
-			$total->whereIn("c.id", $this->getUserCtol->str);
-		}
-		$total = $total->where($where)->where(function (\think\db\Query $query) use($param, $value) {
-			foreach ($param as $v) {
-				$query->where($v, "like", "%{$value}%");
-			}
-		})->sum("h.amount");
-		$default_currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
-		$prefix = $default_currency["prefix"];
-		$suffix = $default_currency["suffix"];
+		$total = AdminHostListing::total($filteredHosts());
+		$default_currency = ThinkDbBridge::name("currencies")->where("default", 1)->find() ?? [];
+		$prefix = $default_currency["prefix"] ?? "";
+		$suffix = $default_currency["suffix"] ?? "";
 		$total = $prefix . $total . $suffix;
 		$page_total = $prefix . $page_total . $suffix;
 		$returndata = [];
 		$returndata["list"] = $host_list;
-		$pagecount = configuration("NumRecordstoDisplay");
-		$returndata["pagination"]["pagecount"] = $pagecount;
+		$returndata["pagination"]["pagecount"] = $limit;
 		$returndata["pagination"]["page"] = $page;
-		$returndata["pagination"]["total_page"] = ceil($count / $pagecount);
+		$returndata["pagination"]["total_page"] = ceil($count / $limit);
 		$returndata["pagination"]["count"] = $count;
 		$returndata["base"]["product_type"] = config("product_type");
 		$returndata["base"]["billingcycle"] = config("billing_cycle");
@@ -614,36 +612,8 @@ class IndexController extends AdminBaseController
 	{
 		$page = $page ?? config("page");
 		$limit = $limit ?? config("limit");
-		$where = [];
-		$param = [];
-		if ($flag == 0) {
-			$key = $key[0];
-			if ($key == "o.create_time") {
-				if ($value == 1) {
-					$where[] = ["o.create_time", "egt", strtotime(date("Y-m-d", time()))];
-					$where[] = ["o.create_time", "elt", strtotime(date("Y-m-d 23:59:59", time()))];
-				} elseif ($value == 2) {
-					$where[] = ["o.create_time", "egt", strtotime(date("Y-m-d", time() - 259200))];
-					$where[] = ["o.create_time", "elt", strtotime(date("Y-m-d 23:59:59", time()))];
-				} elseif ($value == 3) {
-					$where[] = ["o.create_time", "egt", strtotime(date("Y-m-d", time() - 604800))];
-					$where[] = ["o.create_time", "elt", strtotime(date("Y-m-d 23:59:59", time()))];
-				} elseif ($value == 4) {
-					$where[] = ["o.create_time", "egt", strtotime(date("Y-m-d", time() - 2592000))];
-					$where[] = ["o.create_time", "elt", strtotime(date("Y-m-d 23:59:59", time()))];
-				}
-			} else {
-				$where[] = [$key, "=", $value];
-			}
-		} elseif ($flag == 1) {
-			$param = $key;
-			$key = $key[0];
-		} else {
-			$key = $key[0];
-			$where[] = [$key, "in", implode(",", $value)];
-		}
 		$gateways = gateway_list();
-		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,c.username,c.companyname,o.id,o.id as url,o.uid,c.sale_id,o.status,o.ordernum,i.status as i_status,i.subtotal as sub,i.credit,i.use_credit_limit,o.create_time,o.invoiceid,o.amount,o.amount as am,o.payment,cu.prefix,cu.suffix,u.user_nickname", [is_array($value) ? implode(",", $value) : $value])->withAttr("payment", function ($value, $data) use($gateways) {
+		$rows = $this->advancedOrderQuery($value, $key, $flag)->fieldRaw("LENGTH(substring_index(" . $key[0] . ",?,1)) as order1,LENGTH(" . $key[0] . ") as order2,c.username,c.companyname,o.id,o.id as url,o.uid,c.sale_id,o.status,o.ordernum,i.status as i_status,i.subtotal as sub,i.credit,i.use_credit_limit,o.create_time,o.invoiceid,o.amount,o.amount as am,o.payment,cu.prefix,cu.suffix,u.user_nickname", [is_array($value) ? implode(",", $value) : $value])->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["i_status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
 					return "信用额";
@@ -675,27 +645,13 @@ class IndexController extends AdminBaseController
 			}
 		})->withAttr("amount", function ($value, $data) {
 			return $data["prefix"] . $value . $data["suffix"];
-		})->where(function (\think\db\Query $query) use($param, $value) {
-			foreach ($param as $v) {
-				$query->where($v, "like", "%{$value}%");
-			}
 		})->withAttr("url", function ($value, $data) {
 			$url = "#/order-detail?id=" . $value;
 			return $url;
 		});
-		if ($this->getUserCtol->user["id"] != 1 && $this->getUserCtol->user["is_sale"]) {
-			$rows->whereIn("c.id", $this->getUserCtol->str);
-		}
-		$rows = $rows->where("o.delete_time", 0)->where($where)->order("order1,order2")->order("o.create_time", "desc")->page($page)->limit($limit)->select()->toArray();
-		$price_total = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->field("o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount")->where(function (\think\db\Query $query) use($param, $value) {
-			foreach ($param as $v) {
-				$query->where($v, "like", "%{$value}%");
-			}
-		});
-		if ($this->getUserCtol->user["id"] != 1 && $this->getUserCtol->user["is_sale"]) {
-			$price_total->whereIn("c.id", $this->getUserCtol->str);
-		}
-		$price_total = $price_total->where($where)->where("o.delete_time", 0)->sum("o.amount");
+		$rows = $rows->order("order1,order2")->order("o.create_time", "desc")->order("o.id", "desc")
+			->page($page)->limit($limit)->select()->toArray();
+		$price_total = $this->advancedOrderQuery($value, $key, $flag)->sum("o.amount");
 		$billingcycle = config("billing_cycle");
 		$order_status = config("order_status");
 		$invoice_payment_status = config("invoice_payment_status");
@@ -703,8 +659,8 @@ class IndexController extends AdminBaseController
 		foreach ($rows as $k => $row) {
 			$price_total_page = bcadd($row["am"], $price_total_page, 2);
 			$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("status,type,subtotal")->where("id", $row["invoiceid"])->where("delete_time", 0)->find();
-			$invoice_status = $invoices["status"];
-			$invoice_type = $invoices["type"];
+			$invoice_status = $invoices["status"] ?? "";
+			$invoice_type = $invoices["type"] ?? "";
 			$exist_upgrade_order = \App\Support\ThinkDbBridge::name("upgrades")->where("order_id", $row["id"])->find();
 			if (!empty($exist_upgrade_order)) {
 				$invoice_type = "upgrade";
@@ -750,15 +706,7 @@ class IndexController extends AdminBaseController
 				$rows[$k]["pay_status_tmp"] = $invoice_status;
 			}
 		}
-		$count = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->field("c.username,o.id")->where(function (\think\db\Query $query) use($param, $value) {
-			foreach ($param as $v) {
-				$query->where($v, "like", "%{$value}%");
-			}
-		});
-		if ($this->getUserCtol->user["id"] != 1 && $this->getUserCtol->user["is_sale"]) {
-			$count->whereIn("c.id", $this->getUserCtol->str);
-		}
-		$count = $count->where("o.delete_time", 0)->where($where)->count();
+		$count = $this->advancedOrderQuery($value, $key, $flag)->count("o.id");
 		return ["data" => $rows, "count" => $count, "price_total" => $price_total, "price_total_page" => $price_total_page];
 	}
 	private function searchInvoice_left($value, $key, $flag = 0, $page = null, $limit = 10)
@@ -915,6 +863,121 @@ class IndexController extends AdminBaseController
 	{
 		$page = $page ?? config("page");
 		$limit = $limit ?? config("limit");
+		$rows = $this->advancedOrderQuery($value, $key, $flag)
+			->fieldRaw("LENGTH(substring_index(" . $key[0] . ",?,1)) as order1,LENGTH(" . $key[0] . ") as order2,
+				o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount as am", [is_array($value) ? implode(",", $value) : $value])
+			->order("order1,order2")->order("o.create_time", "desc")->order("o.id", "desc")
+			->page($page)->limit($limit)->select()->toArray();
+		$amount = $this->advancedOrderQuery($value, $key, $flag)->fieldRaw("SUM(o.amount) AS amount")->find()["amount"];
+		$sums1 = $amount === null ? 0 : bcadd((string) $amount, "0", 2);
+		$sums = 0;
+		foreach ($rows as $k => &$row) {
+			$sums = bcadd($row["am"], $sums, 2);
+			$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("status,type")->where("id", $row["invoiceid"])->where("delete_time", 0)->find();
+			$invoice_status = $invoices["status"] ?? "";
+			$invoice_type = $invoices["type"] ?? "";
+			$row["type"] = $invoice_type;
+			if ($invoice_type == "upgrade") {
+				$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->leftJoin("upgrades u", "u.relid = a.id")->field("a.id as hostid,b.name,a.billingcycle,u.id as upid,a.firstpaymentamount,a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where(function (\think\db\Query $query) use($row) {
+					$query->where("a.orderid", $row["id"]);
+					$query->whereOr("u.order_id", $row["id"]);
+				})->withAttr("billingcycle", function ($value) {
+					return config("billing_cycle")[$value] ?? $value;
+				})->withAttr("firstpaymentamount", function ($value) use($row) {
+					return $row["prefix"] . $value . $row["suffix"];
+				})->withAttr("name", function ($value, $data) use($invoice_type) {
+					if ($invoice_type == "upgrade") {
+						return "[升降级]" . $value;
+					} else {
+						return $value;
+					}
+				})->order("a.id", "desc")->select()->toArray();
+			} else {
+				$hosts = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftJoin("invoice_items im", "im.invoice_id = i.id")->leftJoin("host a", "a.id = im.rel_id")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->field("a.id as hostid,b.name,a.billingcycle,a.firstpaymentamount")->field("a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where("i.id", $row["invoiceid"])->withAttr("billingcycle", function ($value) {
+					return config("billing_cycle")[$value] ?? $value;
+				})->withAttr("firstpaymentamount", function ($value) use($row) {
+					return $row["prefix"] . $value . $row["suffix"];
+				})->withAttr("name", function ($value, $data) use($invoice_type) {
+					if ($invoice_type == "upgrade") {
+						return "[升降级]" . $value;
+					} else {
+						return $value;
+					}
+				})->where("i.delete_time", 0)->order("a.id", "desc")->select()->toArray();
+			}
+			$sum = 0;
+			$sum1 = 0;
+			$refund = 0;
+			$refund1 = 0;
+			$wheres = [["type", "neq", "renew"]];
+			$order = new OrderController();
+			$ladder = $order->getLadder($row["sale_id"]);
+			$rows[$k]["ladder"] = $ladder;
+			if ($invoice_status == "Paid") {
+				foreach ($hosts as $val) {
+					if ($val["updategrade"] == 1 && !empty($val["upid"])) {
+						$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["upid"])->where("type", "upgrade")->where($wheres)->sum("amount");
+						$sum = bcadd(bcmul($val["upgrade_bates"] / 100, $nums, 4), $sum, 4);
+					} else {
+						if (!empty($val["upid"])) {
+							$nums = 0.0;
+						} else {
+							$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["hostid"])->where("invoice_id", $row["invoiceid"])->where($wheres)->sum("amount");
+						}
+						$sum = bcadd(bcmul($val["bates"] / 100, $nums, 4), $sum, 4);
+					}
+					if (!empty($ladder["turnover"]["turnover"])) {
+						$sum1 = bcadd(bcmul($ladder["turnover"]["bates"] / 100, $nums, 4), $sum1, 4);
+					}
+				}
+				$amount_out = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("invoice_id", $row["invoiceid"])->where("refund", ">", 0)->sum("amount_out");
+				$bates = 0;
+				foreach ($hosts as $vals) {
+					if ($vals["updategrade"] == 1 && !empty($vals["upid"])) {
+						if ($vals["upgrade_bates"] / 100 != 0) {
+							$bates = $vals["upgrade_bates"] / 100;
+							continue;
+						}
+					} else {
+						if ($vals["bates"] / 100 != 0) {
+							$bates = $vals["bates"] / 100;
+							continue;
+						}
+					}
+				}
+				$refund = bcmul($bates, $amount_out, 4);
+				if (!empty($ladder["turnover"]["turnover"])) {
+					$refund1 = bcmul($ladder["turnover"]["bates"] / 100, $amount_out, 4);
+				}
+				$sum = round(bcsub($sum, $refund, 4), 2);
+				if ($sum < 0) {
+					$sum = 0;
+				}
+				$sum1 = round(bcsub($sum1, $refund1, 4), 2);
+				if ($sum1 < 0) {
+					$sum1 = 0;
+				}
+				if ($sum1 > 0) {
+					$rows[$k]["sum2"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
+					$sum = bcadd($sum, $sum1, 2);
+					$rows[$k]["flag"] = true;
+					$rows[$k]["sum"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
+					$rows[$k]["sum1"] = $row["prefix"] . number_format($sum1, 2, ".", "") . $row["suffix"];
+				} else {
+					$rows[$k]["sum2"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
+					$rows[$k]["flag"] = true;
+					$rows[$k]["sum"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
+				}
+			} else {
+				$rows[$k]["flag"] = false;
+				$rows[$k]["sum"] = $row["prefix"] . "0.00" . $row["suffix"];
+			}
+		}
+		return ["data" => $rows, "price" => $sums, "totalprice" => $sums1];
+	}
+
+	private function advancedOrderQuery($value, array $key, int $flag): ThinkQueryBuilder
+	{
 		$where = [];
 		$param = [];
 		if ($flag == 0) {
@@ -943,133 +1006,19 @@ class IndexController extends AdminBaseController
 			$key = $key[0];
 			$where[] = [$key, "in", implode(",", $value)];
 		}
-		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount as am", [is_array($value) ? implode(",", $value) : $value])->where($where)->where(function (\think\db\Query $query) use($param, $value) {
-			foreach ($param as $v) {
-				$query->where($v, "like", "%{$value}%");
-			}
-		});
+		$orders = ThinkDbBridge::name("orders")->alias("o")->leftJoin("clients c", "o.uid=c.id")
+			->leftJoin("currencies cu", "cu.id=c.currency")->leftJoin("user u", "u.id=c.sale_id")
+			->leftJoin("invoices i", "o.invoiceid=i.id")->where("o.delete_time", 0)->where($where)
+			->where(function (\think\db\Query $query) use ($param, $value) {
+				foreach ($param as $column) {
+					$query->where($column, "like", "%{$value}%");
+				}
+			});
 		if ($this->getUserCtol->user["id"] != 1 && $this->getUserCtol->user["is_sale"]) {
-			$rows->whereIn("c.id", $this->getUserCtol->str);
+			$orders->whereIn("c.id", $this->getUserCtol->str);
 		}
-		$rows = $rows->order("order1,order2")->order("o.create_time", "desc")->page($page)->limit($limit)->where("o.delete_time", 0)->select()->toArray();
-		$row1 = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->fieldRaw("LENGTH(substring_index(" . $key . ",?,1)) as order1,LENGTH(" . $key . ") as order2,o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount", [is_array($value) ? implode(",", $value) : $value])->where($where)->where("o.delete_time", 0)->where(function (\think\db\Query $query) use($param, $value) {
-			foreach ($param as $v) {
-				$query->where($v, "like", "%{$value}%");
-			}
-		});
-		if ($this->getUserCtol->user["id"] != 1 && $this->getUserCtol->user["is_sale"]) {
-			$row1->whereIn("c.id", $this->getUserCtol->str);
-		}
-		$row1 = $row1->order("order1,order2")->order("o.create_time", "desc")->select()->toArray();
-		$sums1 = 0;
-		foreach ($row1 as $k => $row) {
-			$sums1 = bcadd($row["amount"], $sums1);
-		}
-		$sums = 0;
-		foreach ($rows as $k => &$row) {
-			$sums = bcadd($row["am"], $sums);
-			$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("status,type")->where("id", $row["invoiceid"])->where("delete_time", 0)->find();
-			$invoice_status = $invoices["status"];
-			$invoice_type = $invoices["type"];
-			$row["type"] = $invoices["type"];
-			if ($invoice_type == "upgrade") {
-				$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->leftJoin("upgrades u", "u.relid = a.id")->field("a.id as hostid,b.name,a.billingcycle,u.id as upid,a.firstpaymentamount,a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where(function (\think\db\Query $query) use($row) {
-					$query->where("a.orderid", $row["id"]);
-					$query->whereOr("u.order_id", $row["id"]);
-				})->withAttr("billingcycle", function ($value) {
-					return config("billing_cycle")[$value];
-				})->withAttr("firstpaymentamount", function ($value) use($row) {
-					return $row["prefix"] . $value . $row["suffix"];
-				})->withAttr("name", function ($value, $data) use($invoice_type) {
-					if ($invoice_type == "upgrade") {
-						return "[升降级]" . $value;
-					} else {
-						return $value;
-					}
-				})->order("a.id", "desc")->select()->toArray();
-			} else {
-				$hosts = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftJoin("invoice_items im", "im.invoice_id = i.id")->leftJoin("host a", "a.id = im.rel_id")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->field("a.id as hostid,b.name,a.billingcycle,a.firstpaymentamount")->field("a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where("i.id", $row["invoiceid"])->withAttr("billingcycle", function ($value) {
-					return config("billing_cycle")[$value];
-				})->withAttr("firstpaymentamount", function ($value) use($row) {
-					return $row["prefix"] . $value . $row["suffix"];
-				})->withAttr("name", function ($value, $data) use($invoice_type) {
-					if ($invoice_type == "upgrade") {
-						return "[升降级]" . $value;
-					} else {
-						return $value;
-					}
-				})->where("i.delete_time", 0)->order("a.id", "desc")->select()->toArray();
-			}
-			$sum = 0;
-			$sum1 = 0;
-			$refund = 0;
-			$refund1 = 0;
-			$wheres = [];
-			$order = new OrderController();
-			$ladder = $order->getLadder($row["sale_id"]);
-			$rows[$k]["ladder"] = $ladder;
-			if ($invoice_status == "Paid") {
-				foreach ($hosts as $val) {
-					$wheres[] = ["type", "neq", "renew"];
-					if ($val["updategrade"] == 1 && !empty($val["upid"])) {
-						$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["upid"])->where("type", "upgrade")->where($wheres)->sum("amount");
-						$sum = bcadd(bcmul($val["upgrade_bates"] / 100, $nums, 4), $sum, 4);
-					} else {
-						if (!empty($val["upid"])) {
-							$nums = 0.0;
-						} else {
-							$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["hostid"])->where("invoice_id", $row["invoiceid"])->where($wheres)->sum("amount");
-						}
-						$sum = bcadd(bcmul($val["bates"] / 100, $nums, 4), $sum, 4);
-					}
-					if (!empty($ladder["turnover"]["turnover"])) {
-						$sum1 = bcadd(bcmul($ladder["turnover"]["bates"] / 100, $nums, 4), $sum1, 4);
-					}
-				}
-				$amount_out = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("invoice_id", $row["invoiceid"])->where("refund", ">", 0)->sum("amount_out");
-				$bates = 0;
-				foreach ($hosts as $vals) {
-					if ($val["updategrade"] == 1 && !empty($val["upid"])) {
-						if ($vals["upgrade_bates"] / 100 != 0) {
-							$bates = $vals["upgrade_bates"] / 100;
-							continue;
-						}
-					} else {
-						if ($vals["bates"] / 100 != 0) {
-							$bates = $vals["bates"] / 100;
-							continue;
-						}
-					}
-				}
-				$refund = bcmul($bates, $amount_out, 4);
-				if (!empty($ladder["turnover"]["turnover"])) {
-					$refund1 = bcmul($ladder["turnover"]["bates"] / 100, $amount_out, 4);
-				}
-				$sum = round(bcsub($sum, $refund, 4), 2);
-				if ($sum < 0) {
-					$sum = 0;
-				}
-				$sum1 = round(bcsub($sum1, $refund1, 4), 2);
-				if ($sum1 < 0) {
-					$sum1 = 0;
-				}
-				if ($sum1 > 0) {
-					$rows[$k]["sum2"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
-					$sum = bcadd($sum, $sum1);
-					$rows[$k]["flag"] = true;
-					$rows[$k]["sum"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
-					$rows[$k]["sum1"] = $row["prefix"] . number_format($sum1, 2, ".", "") . $row["suffix"];
-				} else {
-					$rows[$k]["sum2"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
-					$rows[$k]["flag"] = true;
-					$rows[$k]["sum"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
-				}
-			} else {
-				$rows[$k]["flag"] = false;
-				$rows[$k]["sum"] = $row["prefix"] . "0.00" . $row["suffix"];
-			}
-		}
-		return ["data" => $rows, "price" => $sums, "totalprice" => $sums1];
+
+		return $orders;
 	}
 	/**
 	 * 时间 2020/9/08 16:48

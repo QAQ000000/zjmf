@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Services\Upstream\AdminAlertContact;
 use App\Support\AdminSession;
+use App\Support\AdminUserList;
 use InvalidArgumentException;
 
 /**
@@ -50,16 +51,14 @@ class UserController extends AdminBaseController
 		$params = $this->request->param();
 		$order = isset($params["order"][0]) ? trim($params["order"]) : "a.id";
 		$sort = isset($params["sort"][0]) ? trim($params["sort"]) : "DESC";
-		$count = \App\Support\ThinkDbBridge::name("user")->where(function (\think\db\Query $q) use($search) {
-			if ($search !== "") {
-				$q->where("user_nickname", "like", "%{$search}%")->whereOr("user_login", "like", "%{$search}%");
-			}
-		})->count();
-		$data = \App\Support\ThinkDbBridge::name("user")->alias("a")->leftJoin("role_user b", "b.user_id = a.id")->leftJoin("role c", "c.id = b.role_id")->field("a.id,a.user_login,a.user_nickname,a.user_email,a.create_time,a.user_status,a.last_login_time,a.last_login_ip,a.mobile,a.other_contact_type,a.other_contact,c.name as role,a.is_sale,a.sale_is_use")->where(function (\think\db\Query $q) use($search) {
-			if ($search !== "") {
-				$q->where("user_nickname", "like", "%{$search}%")->whereOr("user_login", "like", "%{$search}%");
-			}
-		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
+		$users = AdminUserList::query($search, "a.id,a.user_login,a.user_nickname,a.user_email,a.create_time,a.user_status,a.last_login_time,a.last_login_ip,a.mobile,a.other_contact_type,a.other_contact,a.is_sale,a.sale_is_use");
+		$count = $users->count("a.id");
+		$order = match ($order) {
+			"id" => "a.id",
+			"c.name" => "role",
+			default => $order,
+		};
+		$data = $users->page($page)->limit($limit)->order($order, $sort)->order("a.id", $sort)->select()->toArray();
 		foreach ($data as $k => $v) {
 			$data[$k] = array_replace($v, AdminAlertContact::summary($v));
 			$data[$k]["dept"] = implode("/", admin_dept($v["id"]));

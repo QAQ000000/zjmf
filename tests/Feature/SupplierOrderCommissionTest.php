@@ -19,20 +19,21 @@ final class SupplierOrderCommissionTest extends TestCase
             CREATE TABLE orders (id INTEGER, uid INTEGER, invoiceid INTEGER, amount NUMERIC, delete_time INTEGER,
                 create_time INTEGER, ordernum TEXT, status TEXT, payment TEXT, notes TEXT DEFAULT NULL);
             CREATE TABLE host (id INTEGER, orderid INTEGER, productid INTEGER, billingcycle TEXT, firstpaymentamount NUMERIC,
-                uid INTEGER DEFAULT 1, initiative_renew INTEGER DEFAULT 0, domain TEXT DEFAULT '', dedicatedip TEXT DEFAULT '');
+                uid INTEGER DEFAULT 1, initiative_renew INTEGER DEFAULT 0, domain TEXT DEFAULT '', dedicatedip TEXT DEFAULT '',
+                assignedips TEXT DEFAULT '', nextduedate INTEGER DEFAULT 0, amount NUMERIC DEFAULT 100, upstream_cost TEXT DEFAULT '');
             CREATE TABLE cancel_requests (relid INTEGER);
             CREATE TABLE products (id INTEGER, name TEXT, zjmf_api_id INTEGER, upper_reaches_id INTEGER);
             CREATE TABLE clients (id INTEGER, sale_id INTEGER, currency INTEGER, username TEXT, companyname TEXT, notes TEXT);
             CREATE TABLE currencies (id INTEGER, prefix TEXT, suffix TEXT);
             CREATE TABLE user (id INTEGER, user_nickname TEXT, user_status INTEGER);
-            CREATE TABLE invoices (id INTEGER, status TEXT, type TEXT, use_credit_limit INTEGER,
+            CREATE TABLE invoices (id INTEGER, status TEXT, type TEXT, use_credit_limit INTEGER, uid INTEGER DEFAULT 1, paid_time INTEGER DEFAULT 0,
                 subtotal NUMERIC DEFAULT 100, credit NUMERIC DEFAULT 0, delete_time INTEGER DEFAULT 0, payment TEXT DEFAULT '');
             CREATE TABLE zjmf_finance_api (id INTEGER, is_resource INTEGER);
             CREATE TABLE sale_products (pid INTEGER, gid INTEGER);
             CREATE TABLE sales_product_groups (id INTEGER, bates NUMERIC, renew_bates NUMERIC,
                 upgrade_bates NUMERIC, is_renew INTEGER, updategrade INTEGER);
             CREATE TABLE upgrades (id INTEGER, relid INTEGER, order_id INTEGER);
-            CREATE TABLE invoice_items (invoice_id INTEGER, rel_id INTEGER, type TEXT, amount NUMERIC);
+            CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, rel_id INTEGER, type TEXT, amount NUMERIC);
             CREATE TABLE accounts (id INTEGER, invoice_id INTEGER, refund INTEGER, amount_out NUMERIC);
             CREATE TABLE plugin (id INTEGER, name TEXT, title TEXT, status INTEGER, module TEXT, "order" INTEGER);
             CREATE TABLE configuration (setting TEXT, value TEXT);
@@ -60,7 +61,7 @@ final class SupplierOrderCommissionTest extends TestCase
                 (8, 2, 3, 'monthly', 100), (9, 2, 2, 'monthly', 100),
                 (10, 1, 1, 'monthly', 100), (11, 1, 1, 'monthly', 100);
             INSERT INTO upgrades VALUES (30, 3, 2), (40, 4, 2), (80, 8, 2), (90, 9, 2);
-            INSERT INTO invoice_items VALUES
+            INSERT INTO invoice_items (invoice_id, rel_id, type, amount) VALUES
                 (10, 1, 'host', 40), (10, 1, 'addon', 60), (10, 2, 'host', 100), (10, 2, 'renew', 999),
                 (20, 1, 'host', 999), (20, 30, 'upgrade', 75), (21, 30, 'upgrade', 25),
                 (20, 40, 'upgrade', 50), (20, 40, 'renew', 999), (20, 80, 'upgrade', 999), (20, 90, 'upgrade', 999);
@@ -103,6 +104,7 @@ final class SupplierOrderCommissionTest extends TestCase
             $this->assertTrue($row['flag']);
             $this->assertSame($row['id'] === 1 ? '$19.00' : '$28.00', $row['sum2']);
             $this->assertSame($row['id'] === 1 ? '$9.50' : '$7.00', $row['sum1']);
+            $this->assertSame($row['id'] === 1 ? '$28.50' : '$35.00', $row['sum']);
         }
         $this->assertSame([2, 1], array_column($data['list'], 'id'));
 
@@ -151,5 +153,82 @@ final class SupplierOrderCommissionTest extends TestCase
             ->assertJsonPath('count', 1)->assertJsonPath('list.0.id', 3);
         $this->postJson(self::ORDER_URL.'_commission', ['pay_status' => 0])->assertOk()
             ->assertJsonPath('totalprice', '100.00')->assertJsonPath('list.0.id', 3);
+    }
+
+    public function test_upgrade_only_supplier_orders_are_counted_once_and_share_the_commission_page(): void
+    {
+        DB::unprepared(<<<'SQL'
+            INSERT INTO orders (id, uid, invoiceid, amount, delete_time, create_time, ordernum, status, payment)
+                VALUES (6, 1, 60, 100, 0, 6, 'upgrade', 'Active', ''), (7, 1, 70, 42, 0, 7, 'resource upgrade', 'Active', '');
+            INSERT INTO invoices (id, status, type, use_credit_limit) VALUES (60, 'Paid', 'upgrade', 0), (70, 'Paid', 'upgrade', 0);
+            INSERT INTO upgrades VALUES (61, 1, 6), (62, 2, 6), (71, 6, 7);
+            INSERT INTO invoice_items (invoice_id, rel_id, type, amount) VALUES (60, 61, 'upgrade', 60), (60, 62, 'upgrade', 40);
+            SQL);
+
+        $filters = ['zjmf_api_id' => 1, 'limit' => 2, 'order' => 'id', 'sort' => 'desc'];
+        $first = $this->getJson(self::ORDER_URL.'?'.http_build_query($filters))->assertOk()
+            ->assertJsonPath('count', 3)->assertJsonPath('price_total', 400.25)
+            ->assertJsonPath('price_total_page', '200.00');
+        $this->assertSame([6, 2], array_column($first->json('list'), 'id'));
+        $this->assertSame([2, 1], array_column($first->json('list.0.hosts'), 'hostid'));
+
+        $commission = $this->postJson(self::ORDER_URL.'_commission', $filters)->assertOk()
+            ->assertJsonPath('totalprice', '400.25')->assertJsonPath('price', '200.00')
+            ->assertJsonPath('list.0.sum', '$25.00');
+        $this->assertSame([6, 2], array_column($commission->json('list'), 'id'));
+
+        $secondPage = $filters + ['page' => 2];
+        $this->getJson(self::ORDER_URL.'?'.http_build_query($secondPage))->assertOk()
+            ->assertJsonCount(1, 'list')->assertJsonPath('list.0.id', 1);
+        $this->postJson(self::ORDER_URL.'_commission', $secondPage)->assertOk()
+            ->assertJsonCount(1, 'list')->assertJsonPath('list.0.id', 1);
+    }
+
+    public function test_refund_selects_the_rate_of_each_current_host_and_combines_decimal_commissions(): void
+    {
+        DB::unprepared(<<<'SQL'
+            INSERT INTO orders (id, uid, invoiceid, amount, delete_time, create_time, ordernum, status, payment)
+                VALUES (6, 1, 60, 85.75, 0, 6, 'mixed refund', 'Active', '');
+            INSERT INTO invoices (id, status, type, use_credit_limit) VALUES (60, 'Paid', 'upgrade', 0);
+            INSERT INTO products VALUES (5, 'Without commission', 1, 0);
+            INSERT INTO sale_products VALUES (5, 2);
+            INSERT INTO sales_product_groups VALUES (2, 0, 0, 0, 1, 1);
+            UPDATE host SET orderid = 6, productid = 5 WHERE id = 1;
+            INSERT INTO upgrades VALUES (61, 2, 6);
+            INSERT INTO invoice_items (invoice_id, rel_id, type, amount) VALUES (60, 61, 'upgrade', 75.75), (60, 1, 'host', 10);
+            INSERT INTO accounts VALUES (4, 60, 1, 10);
+            SQL);
+
+        $this->postJson(self::ORDER_URL.'_commission', ['id' => 6])->assertOk()
+            ->assertJsonPath('list.0.sum2', '$13.15')
+            ->assertJsonPath('list.0.sum1', '$3.79')
+            ->assertJsonPath('list.0.sum', '$16.94');
+    }
+
+    public function test_renewals_page_by_line_with_one_qualifying_supplier_and_include_navigation_ids(): void
+    {
+        DB::unprepared(<<<'SQL'
+            UPDATE products SET upper_reaches_id = 3 WHERE id = 1;
+            UPDATE products SET zjmf_api_id = 2 WHERE id = 4;
+            UPDATE invoices SET uid = 2, paid_time = 10 WHERE id = 10;
+            DELETE FROM invoice_items;
+            INSERT INTO invoice_items (id, invoice_id, rel_id, type, amount) VALUES
+                (1, 10, 1, 'renew', 100), (2, 10, 1, 'renew', 100), (3, 10, 5, 'renew', 100),
+                (4, 10, 6, 'renew', 100), (5, 10, 7, 'renew', 100), (6, 10, 2, 'host', 100);
+            SQL);
+
+        $url = '/admin/zjmf_finance_api/renew';
+        $response = $this->getJson($url)->assertOk()->assertJsonPath('data.count', 3)
+            ->assertJsonPath('data.lists.0.id', 10)->assertJsonPath('data.lists.0.uid', 2);
+        $this->assertSame([5, 1, 1], array_column($response->json('data.lists'), 'hostid'));
+
+        $first = $this->getJson($url.'?limit=2&order=id&sort=asc')->assertOk()->assertJsonPath('data.count', 3);
+        $this->assertSame([1, 1], array_column($first->json('data.lists'), 'hostid'));
+        $this->getJson($url.'?page=2&limit=2&order=id&sort=asc')->assertOk()
+            ->assertJsonPath('data.count', 3)->assertJsonCount(1, 'data.lists')->assertJsonPath('data.lists.0.hostid', 5);
+        $this->getJson($url.'?zjmf_api_id=1')->assertOk()->assertJsonPath('data.count', 2);
+        $this->getJson($url.'?zjmf_api_id=3&status=Paid&start_time=10&end_time=10')->assertOk()->assertJsonPath('data.count', 3);
+        $this->getJson($url.'?zjmf_api_id=2')->assertOk()->assertJsonPath('data.count', 0)->assertJsonPath('data.lists', []);
+        $this->getJson($url.'?status=Unpaid')->assertOk()->assertJsonPath('data.count', 0);
     }
 }

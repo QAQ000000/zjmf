@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\AdminHostListing;
 use App\Services\Logic\Currencies;
+use App\Support\ThinkDbBridge;
 
 /**
  * @title 产品/服务列表页
@@ -84,23 +86,22 @@ class HostController extends GetUserController
 	public function getList(\think\Request $request)
 	{
 		$param = $request->param();
-		$pagecount = intval($param["pagecount"]) ?: configuration("NumRecordstoDisplay");
-		$pagecount = $pagecount ?: 0;
+		$pagecount = max(1, (int) (($param["pagecount"] ?? 0) ?: configuration("NumRecordstoDisplay") ?: config("limit")));
 		$order = isset($param["order"][0]) ? trim($param["order"]) : "h.id";
 		$sort = isset($param["sort"][0]) ? trim($param["sort"]) : "DESC";
-		$page = intval($param["page"]) ?: 1;
+		$page = max(1, (int) ($param["page"] ?? 1));
 		$limit_start = ($page - 1) * $pagecount;
-		$uid = $param["uid"];
-		$name = $param["name"];
-		$product_type = $param["product_type"];
-		$server = $param["server"];
-		$product = $param["product"];
-		$payment = $param["payment"];
-		$billingcycle = $param["billingcycle"];
-		$domainstatus = $param["domainstatus"];
-		$domain = $param["domain"];
-		$dedicatedip = $param["ip"];
-		$start_time = $param["start_time"];
+		$uid = $param["uid"] ?? "";
+		$name = $param["name"] ?? "";
+		$product_type = $param["product_type"] ?? "";
+		$server = $param["server"] ?? "";
+		$product = $param["product"] ?? "";
+		$payment = $param["payment"] ?? "";
+		$billingcycle = $param["billingcycle"] ?? "";
+		$domainstatus = $param["domainstatus"] ?? "";
+		$domain = $param["domain"] ?? "";
+		$dedicatedip = $param["ip"] ?? "";
+		$start_time = $param["start_time"] ?? [];
 		$where = [];
 		if (isset($param["username"])) {
 			$username = $param["username"];
@@ -156,20 +157,23 @@ class HostController extends GetUserController
 				$where[] = ["h.nextduedate", ">", 0];
 				$where[] = ["h.nextduedate", "elt", time()];
 			} else {
-				if ($start_time[0]) {
+				if ($start_time[0] ?? false) {
 					$where[] = ["h.nextduedate", "egt", $start_time[0]];
 				}
-				if ($start_time[1]) {
+				if ($start_time[1] ?? false) {
 					$where[] = ["h.nextduedate", "elt", $start_time[1]];
 				}
 			}
 		}
-		$amount = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")
-			->leftJoin("clients c", "c.id=h.uid")->where($where)
-			->fieldRaw("SUM(CASE WHEN h.billingcycle = ? THEN h.firstpaymentamount ELSE h.amount END) AS amount", ["onetime"])
-			->find()["amount"];
-		$total = $amount === null ? 0 : bcadd((string) $amount, "0", 2);
-		$host_list = \App\Support\ThinkDbBridge::name("host")->field("h.firstpaymentamount")->field("cr.type as crtype,cr.reason,h.id,h.initiative_renew,h.domain,h.uid,h.dedicatedip,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.assignedips,h.regdate,h.dedicatedip,h.amount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid,u.user_nickname")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("user u", "c.sale_id=u.id")->leftJoin("cancel_requests cr", "cr.relid = h.id")->where($where)->order($order, $sort)->order("h.id", "desc")->limit($limit_start, $pagecount)->select()->toArray();
+		$filteredHosts = static fn () => ThinkDbBridge::name("host")->alias("h")
+			->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->where($where);
+		$total = AdminHostListing::total($filteredHosts());
+		$hosts = $filteredHosts()->leftJoin("user u", "c.sale_id=u.id");
+		AdminHostListing::joinLatestCancellation($hosts);
+		$host_list = $hosts->field("cr.type as crtype,cr.reason,h.id,h.initiative_renew,h.domain,h.uid,h.dedicatedip,h.productid,
+			h.billingcycle,h.payment,h.nextduedate,h.assignedips,h.regdate,h.amount,h.firstpaymentamount,h.domainstatus,
+			c.username,p.name as productname,c.currency,p.type,h.serverid,u.user_nickname")
+			->order($order, $sort)->order("h.id", "desc")->limit($limit_start, $pagecount)->select()->toArray();
 		$tmp = app(Currencies::class)->getCurrencies();
 		$currency = array_column($tmp, null, "id");
 		$page_total = 0;
@@ -178,11 +182,13 @@ class HostController extends GetUserController
 				$v["amount"] = $v["firstpaymentamount"];
 			}
 			$page_total = bcadd($page_total, $v["amount"], 2);
-			$v["status_color"] = config("public.domainstatus")[$v["domainstatus"]]["color"];
+			$status = config("public.domainstatus")[$v["domainstatus"]] ?? ["name" => "未知状态", "color" => "#FF5722"];
+			$v["status_color"] = $status["color"];
 			$assignedIps = explode(",", (string) $v["assignedips"]);
 			$v["assignedips"] = !empty($assignedIps[0]) ? $assignedIps : [];
-			$v["domainstatus"] = $v["domainstatus"] ? config("public.domainstatus")[$v["domainstatus"]] : ["name" => "未知状态", "color" => "#FF5722"];
-			$v["amount"] = $currency[$v["currency"]]["prefix"] . $v["amount"] . $currency[$v["currency"]]["suffix"];
+			$v["domainstatus"] = $status;
+			$rowCurrency = $currency[$v["currency"]] ?? [];
+			$v["amount"] = ($rowCurrency["prefix"] ?? "") . $v["amount"] . ($rowCurrency["suffix"] ?? "");
 			$v["assignedips"] = array_filter($v["assignedips"]);
 			if (!empty($v["crtype"])) {
 				if ($v["crtype"] == "Immediate") {
@@ -193,7 +199,7 @@ class HostController extends GetUserController
 				$v["cancel_list"] = ["crtype" => $v["crtype"], "reason" => $v["reason"]];
 			}
 		}
-		$count = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("cancel_requests cr", "cr.relid = h.id")->where($where)->count();
+		$count = $filteredHosts()->count("h.id");
 		$returndata = [];
 		$returndata["list"] = $host_list;
 		$returndata["pagination"]["pagecount"] = $pagecount;

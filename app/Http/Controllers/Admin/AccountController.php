@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ThinkDbBridge;
+
 /**
  * @title 后台交易流水
  */
@@ -66,17 +68,16 @@ class AccountController extends GetUserController
 			if (isset($data["uid"]) && !empty($data["uid"])) {
 				$query->where("a.uid", $data["uid"]);
 			}
-			if (isset($data["show"]) && !empty($data["show"])) {
-				$type = $data["show"];
-				if (in_array($type, ["amount_in", "amount_out", "fees"], true)) {
-					if (isset($data["amount"]) && !empty($data["amount"])) {
-						$query->where("a.{$type}", $data["amount"]);
-					}
-					$query->where("a.{$type}", ">", 0);
+			$show = $data["show"] ?? "";
+			if (in_array($show, ["amount_in", "amount_out", "fees"], true)) {
+				$query->where("a.{$show}", ">", 0);
+				if (!empty($data["amount"])) {
+					$query->where("a.{$show}", $data["amount"]);
 				}
-			}
-			if (isset($data["amount"]) && !empty($data["amount"])) {
-				$query->where("a.amount_in", $data["amount"])->whereOr("a.amount_out", $data["amount"]);
+			} elseif (!empty($data["amount"])) {
+				$query->where(function (\think\db\Query $amounts) use ($data) {
+					$amounts->where("a.amount_in", $data["amount"])->whereOr("a.amount_out", $data["amount"]);
+				});
 			}
 			if (isset($data["trans_id"]) && !empty($data["trans_id"])) {
 				$query->where("a.trans_id", "like", "%{$data["trans_id"]}%");
@@ -85,9 +86,10 @@ class AccountController extends GetUserController
 				$query->where("a.description", "like", "%{$data["description"]}%");
 			}
 			if (isset($data["gateway"]) && !empty($data["gateway"])) {
-				if ($data["payment"] == "creditLimitPay") {
+				$payment = $data["payment"] ?? $data["gateway"];
+				if ($payment == "creditLimitPay") {
 					$query->where("ii.use_credit_limit", 1);
-				} elseif ($data["payment"] == "creditPay") {
+				} elseif ($payment == "creditPay") {
 					$query->where("ii.credit", ">", 0);
 				} else {
 					$query->where("a.gateway", $data["gateway"]);
@@ -106,9 +108,12 @@ class AccountController extends GetUserController
 				}
 			}
 		};
+		$transactions = static fn () => ThinkDbBridge::name("accounts")->alias("a")
+			->leftJoin("clients c", "c.id=a.uid")->leftJoin("invoices ii", "a.invoice_id = ii.id")
+			->where($where)->where($fun)->whereBetweenTime("a.pay_time", $start_time, $end_time);
 		$sale = array_column(get_sale(), "user_nickname", "id");
 		$gateways = gateway_list1("gateway", 0);
-		$rows = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->leftjoin("clients c", "c.id=a.uid")->leftjoin("currencies cu", "cu.code = a.currency")->leftjoin("invoices ii", "a.invoice_id = ii.id")->where($fun)->whereBetweenTime("a.pay_time", $start_time, $end_time)->field("ii.type,c.companyname,a.id,a.invoice_id,c.id as uid,c.sale_id,c.username,a.currency,cu.prefix,cu.suffix,a.pay_time,a.update_time,a.gateway,a.description,a.amount_in,a.fees,a.amount_out,a.trans_id")->withAttr("fees", function ($value, $data) {
+		$rows = $transactions()->leftJoin("currencies cu", "cu.code = a.currency")->field("ii.type,c.companyname,a.id,a.invoice_id,c.id as uid,c.sale_id,c.username,a.currency,cu.prefix,cu.suffix,a.pay_time,a.update_time,a.gateway,a.description,a.amount_in,a.fees,a.amount_out,a.trans_id")->withAttr("fees", function ($value, $data) {
 			return $data["prefix"] . $value . $data["suffix"];
 		})->withAttr("gateway", function ($value) use($gateways) {
 			foreach ($gateways as $v) {
@@ -118,44 +123,42 @@ class AccountController extends GetUserController
 			}
 			return $value;
 		})->withAttr("sale_id", function ($value) use($sale) {
-			return $sale[$value];
+			return $sale[$value] ?? null;
 		})->withAttr("type", function ($value) {
 			if ($value == "product") {
 				return "host";
 			} else {
 				return $value;
 			}
-		})->where($where)->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
-		$amount_in_totals = 0;
-		$amount_out_totals = 0;
+		})->order(in_array($order, ["id", "create_time"], true) ? "a." . $order : $order, $sort)
+			->order("a.id", $sort)->page($page)->limit($limit)->select()->toArray();
+		$pageAmount = "0.00";
 		foreach ($rows as &$value) {
-			$amount_in_totals = bcadd($value["amount_in"], $amount_in_totals, 2);
-			$amount_out_totals = bcadd($value["amount_out"], $amount_out_totals, 2);
-			$value["type_zh"] = config("invoice_type")[$value["type"]];
+			$pageAmount = bcadd($pageAmount, bcsub($value["amount_in"], $value["amount_out"], 2), 2);
+			$value["type_zh"] = config("invoice_type")[$value["type"]] ?? null;
 		}
-		$amount_in_totals = $amount_in_totals - $amount_out_totals;
-		$count = db("accounts")->alias("a")->leftjoin("clients c", "c.id=a.uid")->leftjoin("currencies cu", "cu.code = a.currency")->leftJoin("invoices ii", "a.invoice_id = ii.id")->where($where)->where($fun)->whereBetweenTime("a.create_time", $start_time, $end_time)->count("a.id");
-		$currencys = db("currencies")->distinct(true)->field("id,code,prefix,suffix")->select()->toArray();
-		$currency_code = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("code");
+		unset($value);
+		$counts = $transactions()->field("a.currency")
+			->fieldRaw("COUNT(*) AS entries, SUM(a.amount_in) AS amount_in, SUM(a.amount_out) AS amount_out, SUM(a.fees) AS fees")
+			->group("a.currency")->select()->toArray();
+		$count = array_sum(array_column($counts, "entries"));
+		$amounts = array_column($counts, null, "currency");
+		$currencies = ThinkDbBridge::name("currencies")->field("code,prefix,suffix,default")->select()->toArray();
+		$currency_code = null;
+		$amount_in_totals = $pageAmount;
 		$total = [];
-		foreach ($currencys as $item) {
-			$fun1 = function (\think\db\Query $query) use($data, $item) {
-				$query->where("a.delete_time", 0);
-				$query->where("a.currency", $item["code"]);
-				if (isset($data["uid"]) && !empty($data["uid"])) {
-					$query->where("a.uid", $data["uid"]);
-				}
-				if (isset($data["sale_id"]) && $data["sale_id"]) {
-					$type = $data["sale_id"];
-					$query->where("c.sale_id", $type);
-				}
-			};
-			$amount_in = db("accounts")->alias("a")->leftjoin("clients c", "c.id=a.uid")->where($fun1)->where($where)->sum("a.amount_in");
-			$amount_out = db("accounts")->alias("a")->leftjoin("clients c", "c.id=a.uid")->where($fun1)->where($where)->sum("a.amount_out");
-			$fees = db("accounts")->alias("a")->leftjoin("clients c", "c.id=a.uid")->where($fun1)->where($where)->sum("a.fees");
+		foreach ($currencies as $item) {
+			$currency = $amounts[$item["code"]] ?? [];
+			$amount_in = bcadd((string) ($currency["amount_in"] ?? 0), "0", 2);
+			$amount_out = bcadd((string) ($currency["amount_out"] ?? 0), "0", 2);
+			$fees = bcadd((string) ($currency["fees"] ?? 0), "0", 2);
 			$surplus = bcsub(bcsub($amount_in, $amount_out, 2), $fees, 2);
-			$total[$item["code"]] = ["amount_in" => $item["prefix"] . bcsub($amount_in, 0, 2) . $item["suffix"], "amount_out" => $item["prefix"] . bcsub($amount_out, 0, 2) . $item["suffix"], "fees" => $item["prefix"] . bcsub($fees, 0, 2) . $item["suffix"], "surplus" => $item["prefix"] . bcsub($surplus, 0, 2) . $item["suffix"]];
-			$amount_in_totals = $item["prefix"] . $amount_in_totals . $item["suffix"];
+			$total[$item["code"]] = array_map(static fn ($amount) => $item["prefix"] . $amount . $item["suffix"],
+				compact("amount_in", "amount_out", "fees", "surplus"));
+			if ($item["default"] == 1 && $currency_code === null) {
+				$currency_code = $item["code"];
+				$amount_in_totals = $item["prefix"] . $pageAmount . $item["suffix"];
+			}
 		}
 		$pages = ["total" => $count];
 		return jsonrule(["data" => $rows, "page" => $pages, "count" => $total, "amount_in_totals" => $amount_in_totals, "currency_id" => $currency_code, "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);

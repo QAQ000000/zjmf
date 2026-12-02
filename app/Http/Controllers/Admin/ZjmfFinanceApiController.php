@@ -700,7 +700,16 @@ class ZjmfFinanceApiController extends GetUserController
 				});
 			}
 		};
-		$products = \App\Support\ThinkDbBridge::name("product_first_groups")->field("d.id as zjmf_api_id,c.id,c.name,b.name as gname,b.id as gid,a.id as fgid,a.name as fgname,c.qty,c.upstream_qty,c.product_shopping_url,c.upstream_product_shopping_url,c.type,c.pay_type,c.api_type,c.upstream_version,c.upstream_price_type,c.upstream_price_value")->alias("a")->leftJoin("product_groups b", "a.id=b.gid")->leftJoin("products c", "b.id=c.gid")->leftJoin("zjmf_finance_api d", "c.zjmf_api_id=d.id or c.upper_reaches_id=d.id")->where("d.id", ">", 0)->where($where)->select()->toArray();
+		$products = \App\Support\ThinkDbBridge::name("product_first_groups")->alias("a")
+			->leftJoin("product_groups b", "a.id=b.gid")->leftJoin("products c", "b.id=c.gid")
+			->leftJoin("zjmf_finance_api d", "c.zjmf_api_id=d.id AND d.id>0")
+			->leftJoin("zjmf_finance_api m", "c.upper_reaches_id=m.id AND m.id>0")
+			->where("d.id|m.id", ">", 0)->where($where)
+			->field("c.id,c.name,b.name as gname,b.id as gid,a.id as fgid,a.name as fgname,c.qty,c.upstream_qty,c.product_shopping_url,c.upstream_product_shopping_url,c.type,c.pay_type,c.api_type,c.upstream_version,c.upstream_price_type,c.upstream_price_value")
+			->fieldRaw("CASE WHEN d.id = ? THEN d.id WHEN m.id = ? THEN m.id
+				WHEN c.api_type = 'manual' THEN COALESCE(m.id, d.id) ELSE COALESCE(d.id, m.id) END AS zjmf_api_id",
+				[(int) ($param["id"] ?? 0), (int) ($param["id"] ?? 0)])
+			->select()->toArray();
 		$currencyid = getDefaultCurrencyId();
 		$prefix = \App\Support\ThinkDbBridge::name("currencies")->where("id", $currencyid)->value("prefix");
 		$product_count = count($products);
@@ -1128,17 +1137,11 @@ class ZjmfFinanceApiController extends GetUserController
 				}
 				$amount_out = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("invoice_id", $row["invoiceid"])->where("refund", ">", 0)->sum("amount_out");
 				$bates = 0;
-				foreach ($hosts as $vals) {
-					if ($val["updategrade"] == 1 && !empty($val["upid"])) {
-						if ($vals["upgrade_bates"] / 100 != 0) {
-							$bates = $vals["upgrade_bates"] / 100;
-							continue;
-						}
-					} else {
-						if ($vals["bates"] / 100 != 0) {
-							$bates = $vals["bates"] / 100;
-							continue;
-						}
+				foreach ($hosts as $host) {
+					$rate = $host["updategrade"] == 1 && !empty($host["upid"])
+						? $host["upgrade_bates"] : $host["bates"];
+					if ($rate / 100 != 0) {
+						$bates = $rate / 100;
 					}
 				}
 				$refund = bcmul($bates, $amount_out, 4);
@@ -1155,7 +1158,7 @@ class ZjmfFinanceApiController extends GetUserController
 				}
 				if ($sum1 > 0) {
 					$rows[$k]["sum2"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
-					$sum = bcadd($sum, $sum1);
+					$sum = bcadd($sum, $sum1, 2);
 					$rows[$k]["flag"] = true;
 					$rows[$k]["sum"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
 					$rows[$k]["sum1"] = $row["prefix"] . number_format($sum1, 2, ".", "") . $row["suffix"];
@@ -1183,10 +1186,14 @@ class ZjmfFinanceApiController extends GetUserController
 			->where("o.create_time", ">=", $params["start_time"] ?? 0)
 			->where("o.create_time", "<=", $params["end_time"] ?? time());
 
-		// Match orders through their hosts without multiplying the outer order rows.
+		// Match orders through either host relation while counting each outer order once.
 		$matchingOrders = DB::table("host")->select("orderid")
-			->whereIn("productid", $this->supplierOrderProducts($params));
-		$query->getBuilder()->whereIn(DB::raw("o.id"), $matchingOrders);
+			->whereIn("productid", $this->supplierOrderProducts($params))
+			->unionAll(DB::table("upgrades as up")->select("up.order_id")
+				->join("host as h", "h.id", "=", "up.relid")
+				->whereIn("h.productid", $this->supplierOrderProducts($params)));
+		$query->getBuilder()->whereIn(DB::raw("o.id"),
+			DB::query()->fromSub($matchingOrders, "supplier_orders")->select("orderid"));
 
 		foreach (["id" => "o.id", "username" => "c.username", "ordernum" => "o.ordernum", "amount" => "o.amount", "status" => "o.status"] as $param => $column) {
 			if (isset($params[$param]) && $params[$param] !== "") {
@@ -1327,7 +1334,7 @@ class ZjmfFinanceApiController extends GetUserController
 				$query->where("b.name|a.dedicatedip|c.username", "like", "%{$params["keyword"]}%");
 			}
 			if (!empty($params["id"])) {
-				$query->where("b.zjmf_api_id|b.upper_reaches_id", $params["id"]);
+				$query->where("d.id", $params["id"]);
 			}
 		};
 		$count = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id")->leftJoin("products b", "a.productid = b.id")->leftJoin("clients c", "a.uid = c.id")->leftJoin("zjmf_finance_api d", "b.zjmf_api_id=d.id OR b.upper_reaches_id=d.id")->where($where)->distinct()->count("a.id");
@@ -1722,24 +1729,30 @@ class ZjmfFinanceApiController extends GetUserController
 	public function getRenew()
 	{
 		$param = $this->request->param();
-		$page = $param["page"] ?: config("page");
-		$limit = $param["limit"] ?: config("limit");
-		$order = $param["order"];
-		$sort = $param["sort"] ?: "desc";
-		$where = function (\think\db\Query $query) use($param) {
-			$start_time = $param["start_time"] ?: 0;
-			$end_time = $param["end_time"] ?: time();
-			$query->where("d.type", "renew")->where("f.zjmf_api_id|f.upper_reaches_id", ">", 0)->where("a.paid_time", ">=", $start_time)->where("a.paid_time", "<=", $end_time);
-			if ($param["zjmf_api_id"]) {
-				$query->where("g.id", $param["zjmf_api_id"]);
-			}
-			if ($param["status"]) {
-				$query->where("a.status", $param["status"]);
-			}
+		$page = ($param["page"] ?? 0) ?: config("page");
+		$limit = ($param["limit"] ?? 0) ?: config("limit");
+		$order = match ($param["order"] ?? "") {
+			"id" => "a.id",
+			"nextduedate" => "e.nextduedate",
+			"paid_time", "" => "a.paid_time",
+			default => $param["order"],
 		};
+		$sort = ($param["sort"] ?? "") ?: "desc";
+		$query = \App\Support\ThinkDbBridge::name("invoices")->alias("a")
+			->leftJoin("clients b", "a.uid=b.id")->leftJoin("currencies c", "b.currency=c.id")
+			->join("invoice_items d", "a.id=d.invoice_id")->join("host e", "d.rel_id=e.id")
+			->join("products f", "f.id=e.productid")->where("d.type", "renew")
+			->where("a.paid_time", ">=", ($param["start_time"] ?? 0) ?: 0)
+			->where("a.paid_time", "<=", ($param["end_time"] ?? 0) ?: time());
+		// A renewal line matches a supplier once even when its product has two bindings.
+		$query->getBuilder()->whereIn(DB::raw("f.id"), $this->supplierOrderProducts($param));
+		if (!empty($param["status"])) {
+			$query->where("a.status", $param["status"]);
+		}
+		$count = $query->count("d.id");
 		$gateways = gateway_list1("gateways", 0);
-		$rows = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("a.id,b.username,b.companyname,f.name,e.domain,e.dedicatedip,e.assignedips,e.nextduedate,e.amount,
-            a.payment,c.prefix,c.suffix,a.use_credit_limit,a.credit,a.subtotal as sub,a.status,e.upstream_cost as cost")->leftJoin("clients b", "a.uid=b.id")->leftJoin("currencies c", "b.currency=c.id")->leftJoin("invoice_items d", "a.id=d.invoice_id")->leftJoin("host e", "d.rel_id=e.id")->leftJoin("products f", "f.id=e.productid")->leftJoin("zjmf_finance_api g", "f.zjmf_api_id=g.id OR f.upper_reaches_id=g.id")->where($where)->withAttr("payment", function ($value, $data) use($gateways) {
+		$rows = $query->field("a.id,a.uid,e.id as hostid,b.username,b.companyname,f.name,e.domain,e.dedicatedip,e.assignedips,e.nextduedate,e.amount,
+            a.payment,c.prefix,c.suffix,a.use_credit_limit,a.credit,a.subtotal as sub,a.status,e.upstream_cost as cost")->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
 					return "信用额";
@@ -1769,8 +1782,7 @@ class ZjmfFinanceApiController extends GetUserController
 					}
 				}
 			}
-		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->leftJoin("clients b", "a.uid=b.id")->leftJoin("currencies c", "b.currency=c.id")->leftJoin("invoice_items d", "a.id=d.invoice_id")->leftJoin("host e", "d.rel_id=e.id")->leftJoin("products f", "f.id=e.productid")->leftJoin("zjmf_finance_api g", "f.zjmf_api_id=g.id OR f.upper_reaches_id=g.id")->where($where)->count();
+		})->page($page)->limit($limit)->order($order, $sort)->order("d.id", $sort)->select()->toArray();
 		$arr = ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["lists" => $rows, "count" => $count]];
 		return jsonrule($arr);
 	}

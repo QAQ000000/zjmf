@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Support\LogListSort;
+use App\Support\ThinkDbBridge;
 
 /**
  * @title 客户关怀模块
@@ -61,8 +62,8 @@ class ClientCareController extends AdminBaseController
 	public function careList()
 	{
 		$data = $this->request->param();
-		$page = isset($data["page"]) && !empty($data["page"]) ? intval($data["page"]) : 1;
-		$limit = isset($data["limit"]) && !empty($data["limit"]) ? intval($data["page"]) : config("app.page_size");
+		$page = max(1, (int) ($data["page"] ?? 1));
+		$limit = max(1, (int) (($data["limit"] ?? 0) ?: (config("app.page_size") ?? 10)));
 		$sort = LogListSort::resolveAdminList($data, [
 			"care_id" => "cc.id", "name" => "cc.name", "trigger" => "cc.trigger", "time" => "cc.time", "method" => "cc.method",
 			"email_template" => "et.name", "message_template" => "mt.title", "range_type" => "cc.range_type",
@@ -72,18 +73,21 @@ class ClientCareController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => lang("OERDER_FIELD_ERROR")]);
 		}
 		[$order, $ordermethod] = $sort;
-		$total = \App\Support\ThinkDbBridge::name("client_care")->count("id");
-		$results = \App\Support\ThinkDbBridge::name("client_care")->alias("cc")->field("cc.id as care_id,cc.name,cc.trigger,cc.time,cc.method,et.name as email_template,mt.title as message_template,cc.range_type
-            ,cc.status,cc.create_time,cc.update_time")->leftJoin("email_templates et", "et.id = cc.email_template_id")->leftJoin("message_template mt", "mt.id = cc.message_template_id")->where(function (\think\db\Query $query) use($data) {
+		$rules = ThinkDbBridge::name("client_care")->alias("cc")->where(function (\think\db\Query $query) use($data) {
 			if (!empty($data["name"])) {
 				$name = trim($data["name"]);
-				$query->where("name", "like", "%{$name}%");
+				$query->where("cc.name", "like", "%{$name}%");
 			}
 			if (!empty($data["trigger"])) {
 				$trigger = trim($data["trigger"]);
-				$query->where("trigger", "like", "%{$trigger}%");
+				$query->where("cc.trigger", "like", "%{$trigger}%");
 			}
-		})->limit($limit * ($page - 1), $limit)->order($order, $ordermethod)->select();
+		});
+		$total = $rules->count("cc.id");
+		$results = $rules->leftJoin("email_templates et", "et.id = cc.email_template_id")
+			->leftJoin("message_template mt", "mt.id = cc.message_template_id")
+			->field("cc.id as care_id,cc.name,cc.trigger,cc.time,cc.method,et.name as email_template,mt.title as message_template,cc.range_type,cc.status,cc.create_time,cc.update_time")
+			->page($page)->limit($limit)->order($order, $ordermethod)->order("cc.id", $ordermethod)->select();
 		$resultsfilter = [];
 		foreach ($results as $k => $result) {
 			$result = array_map(function ($v) {
@@ -210,7 +214,7 @@ class ClientCareController extends AdminBaseController
 	}
 	protected function argToLang($trigger)
 	{
-		$triggers = config("app.client_care_trigger");
+		$triggers = config("app.client_care_trigger") ?? [];
 		foreach ($triggers as $key => $value) {
 			if ($value["name"] == $trigger) {
 				$trigger = $value["name_zh"];
