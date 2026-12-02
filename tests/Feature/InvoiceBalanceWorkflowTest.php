@@ -258,6 +258,83 @@ class InvoiceBalanceWorkflowTest extends TestCase
         Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
+    public static function creditLimitChannels(): array
+    {
+        return [
+            'home' => ['/apply_credit_limit', ['invoiceid' => 71]],
+            'openapi' => ['/openapi/invoices/71/credit', []],
+        ];
+    }
+
+    #[DataProvider('creditLimitChannels')]
+    public function test_customer_credit_limit_records_fulfillment_and_calls_the_hook_after_commit(string $path, array $input): void
+    {
+        $this->enableCreditLimit();
+        $this->authenticateCustomer();
+        DB::table('invoice_items')->insert(['invoice_id' => 71, 'rel_id' => 501, 'uid' => 7, 'amount' => 10]);
+
+        $this->postJson($path, $input)->assertOk()->assertJsonPath('status', 1001)
+            ->assertJsonPath('data.hostid', [501])->assertJsonPath('data.url', '');
+        $this->postJson($path, $input)->assertOk()->assertJsonPath('data.PayStatus', 'Paid');
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'use_credit_limit' => 1]);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'queued']);
+        $this->assertSame([[71, 0, 'Paid']], $this->paidHooks);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    #[DataProvider('creditLimitChannels')]
+    public function test_customer_credit_limit_rolls_back_when_the_dispatch_write_fails(string $path, array $input): void
+    {
+        $this->enableCreditLimit();
+        $this->authenticateCustomer();
+        DB::unprepared("CREATE TRIGGER fail_dispatch BEFORE INSERT ON paid_invoice_dispatches
+            BEGIN SELECT RAISE(ABORT, 'synthetic dispatch write failure'); END");
+
+        $this->postJson($path, $input)->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'payment_status' => '', 'use_credit_limit' => 0]);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
+        $this->assertSame([], $this->paidHooks);
+        Queue::assertNothingPushed();
+    }
+
+    #[DataProvider('creditLimitChannels')]
+    public function test_customer_credit_limit_only_finances_the_unpaid_part_after_a_gateway_installment(string $path, array $input): void
+    {
+        $this->enableCreditLimit('7.23');
+        $this->authenticateCustomer();
+        DB::table('accounts')->insert(['invoice_id' => 71, 'amount_in' => '2.77']);
+
+        $this->postJson($path, $input)->assertOk()->assertJsonPath('status', 1001);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'use_credit_limit' => 1, 'total' => '7.23']);
+        $this->assertDatabaseCount('accounts', 1);
+        $this->assertDatabaseCount('credit', 0);
+    }
+
+    public function test_home_credit_limit_preserves_a_pending_wallet_selection(): void
+    {
+        $this->enableCreditLimit('7.23');
+        $this->authenticateCustomer();
+        DB::table('invoices')->where('id', 71)->update(['total' => '7.23']);
+
+        $this->postJson('/apply_credit_limit', ['invoiceid' => 71])->assertOk()->assertJsonPath('status', 1001);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'credit' => '2.77', 'total' => '7.23']);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '27.23']);
+        $this->assertDatabaseHas('credit', ['relid' => 71, 'uid' => 7, 'amount' => '2.77']);
+    }
+
+    private function enableCreditLimit(string $limit = '10.00'): void
+    {
+        DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => $limit]);
+        DB::table('configuration')->insert([
+            ['setting' => 'credit_limit', 'value' => '1'],
+            ['setting' => 'shd_credit_limit', 'value' => '1'],
+        ]);
+    }
+
     public function test_admin_invoice_edit_rejects_another_invoices_items_before_writing(): void
     {
         DB::table('invoices')->insert(['id' => 72, 'uid' => 8, 'subtotal' => 20, 'total' => 20]);

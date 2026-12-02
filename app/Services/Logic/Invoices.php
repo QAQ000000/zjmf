@@ -297,9 +297,13 @@ class Invoices
 	public function useCreditPay($invoice_id)
 	{
 		try {
-			$payment = DB::transaction(function () use ($invoice_id) {
-				$invoice = (array) DB::table("invoices")->where("id", $invoice_id)->lockForUpdate()->first();
+			$uid = DB::table("invoices")->where("id", $invoice_id)->value("uid");
+			$payment = DB::transaction(function () use ($invoice_id, $uid) {
 				$invalid = ["status" => 400, "msg" => lang("ID_ERROR")];
+				if (!$uid || !DB::table("clients")->where("id", $uid)->lockForUpdate()->first()) {
+					return $invalid;
+				}
+				$invoice = (array) DB::table("invoices")->where("id", $invoice_id)->where("uid", $uid)->lockForUpdate()->first();
 				if (!$invoice || $invoice["type"] !== "renew" || $invoice["status"] !== "Unpaid"
 					|| $invoice["payment_status"] === "Paid" || $invoice["delete_time"] || $invoice["is_delete"]
                     || app(InvoiceCombination::class)->isReserved($invoice)) {
@@ -360,7 +364,11 @@ class Invoices
 				if ($updated !== 1 || $cyclePaid !== 1 || $renewed !== 1) {
 					throw new \RuntimeException("Renewal payment changed before settlement");
 				}
-				return ["status" => 200, "host" => $host, "product" => $product];
+				$dispatch = app(PaidInvoiceDispatches::class)->record((int) $invoice_id, false, (bool) $this->is_admin, "balance_renewal");
+				if ($dispatch === null) {
+					throw new \RuntimeException("Unable to record renewal fulfillment");
+				}
+				return ["status" => 200, "dispatch" => $dispatch];
 			});
 		} catch (\Throwable $e) {
 			report($e);
@@ -370,32 +378,59 @@ class Invoices
 			return $payment;
 		}
 
-		$host = HostUpstreamBinding::apply($payment["host"], $payment["product"]);
-		$hostId = $host["id"];
-		hook("invoice_paid", ["invoiceid" => $invoice_id]);
-		$isZjmf = in_array($host["api_type"], ["zjmf_api", "resource"], true);
-		if ($isZjmf && (int) $host["dcimid"] > 0) {
+		$dispatches = app(PaidInvoiceDispatches::class);
+		if (DB::transactionLevel() > 0) {
+			DB::afterCommit(fn () => $dispatches->publish($payment["dispatch"], inline: true));
+		} elseif (!$dispatches->publish($payment["dispatch"], inline: true)) {
+			return ["status" => 400, "msg" => "续费账单已支付，履约待处理"];
+		}
+		return ["status" => 200, "msg" => lang("PAY_USE_CREDIT_SUCCESS")];
+	}
+
+	public function fulfillBalanceRenewal(int $invoiceId, int $paidTime, int $dispatchId): bool
+	{
+		$hostId = DB::table("invoice_items as item")->join("invoices as i", "i.id", "=", "item.invoice_id")
+			->where("i.id", $invoiceId)->where("i.status", "Paid")->where("i.paid_time", $paidTime)
+			->where("i.delete_time", 0)->where("item.type", "renew")->where("item.delete_time", 0)->value("item.rel_id");
+		if (!$hostId) {
+			return false;
+		}
+		$steps = new PaidInvoiceEffects($dispatchId);
+		$host = HostUpstreamBinding::forHost((int) $hostId);
+		if (!$host) {
+			throw new \RuntimeException("Paid renewal host missing");
+		}
+		$this->fulfillStep($steps, 0, "paid_hook", static function () use ($invoiceId): void {
+			hook("invoice_paid", ["invoiceid" => $invoiceId]);
+		});
+		$this->fulfillStep($steps, $hostId, "balance_renewal", static function () use ($host): void {
+			if (!in_array($host["api_type"], ["zjmf_api", "resource"], true) || (int) $host["dcimid"] <= 0) {
+				return;
+			}
 			$call = $host["api_type"] === "resource"
 				? static fn ($path, $data) => HostUpstreamBinding::resourceCall($host, $path, $data)
 				: static fn ($path, $data) => zjmfCurl($host["zjmf_api_id"], $path, $data);
 			$upstream = $call("/host/renew", ["hostid" => $host["dcimid"], "billingcycles" => $host["billingcycle"]]);
-			if (($upstream["status"] ?? null) == 200 && !empty($upstream["data"]["invoiceid"])) {
-				$call("/apply_credit", ["invoiceid" => $upstream["data"]["invoiceid"], "use_credit" => 1]);
+			if (($upstream["status"] ?? null) != 200 || empty($upstream["data"]["invoiceid"])) {
+				throw new \RuntimeException("Upstream renewal invoice needs reconciliation");
 			}
-		}
+			$result = $call("/apply_credit", ["invoiceid" => $upstream["data"]["invoiceid"], "use_credit" => 1]);
+			if (!in_array((int) ($result["status"] ?? 0), [200, 1001], true)) {
+				throw new \RuntimeException("Upstream renewal payment needs reconciliation");
+			}
+		});
 		if ($host["domainstatus"] === "Suspended" && getConfig("cron_host_unsuspend")) {
-			$hostLogic = app(Host::class);
-			$hostLogic->is_admin = $this->is_admin;
-			$send = getConfig("cron_host_unsuspend_send");
-			$result = $hostLogic->unsuspend($hostId, $send);
-			$success = $result["status"] == 200;
-			(new RunMap())->saveMap([
-				"host_id" => $hostId, "active_type_param" => [$hostId, $send, "", 0],
-				"description" => " 余额支付续费账单 - 解除暂停 Host ID:{$hostId}的产品" . ($success ? "成功" : "失败：" . $result["msg"]),
-			], $success ? 1 : 0, $isZjmf ? 400 : 300, 3);
-			return ["status" => $success ? 200 : 400, "msg" => $result["msg"]];
+			$this->fulfillStep($steps, $hostId, "unsuspend", fn () => $this->unsuspendPaidHost($hostId, getConfig("cron_host_unsuspend_send") ?? 0));
+		} elseif ($host["domainstatus"] === "Active") {
+			$steps->resumeConfirmed($hostId, "unsuspend");
 		}
-		return ["status" => 200, "msg" => lang("PAY_USE_CREDIT_SUCCESS")];
+		if ($steps->hasIncomplete()) {
+			throw new \RuntimeException("Invoice {$invoiceId} has unresolved renewal items");
+		}
+		DB::table("renew_cycle as cycle")->whereIn("relid", DB::table("invoice_items")
+			->where("invoice_id", $invoiceId)->where("type", "renew")->where("delete_time", 0)->select("id"))
+			->where("cycle.paid", "Y")->where("cycle.status", "Pending")->update(["status" => "Completed"]);
+		return true;
 	}
 	/**
 	 * 作者: wyh
@@ -408,207 +443,294 @@ class Invoices
 	public function processPaidInvoice($invoiceid, $email = true)
 	{
 		session_write_close();
-		if (configuration("shd_process_paid_invoice")) {
-			$dispatches = app(PaidInvoiceDispatches::class);
-			$dispatchId = $dispatches->record((int) $invoiceid, (bool) $email, (bool) $this->is_admin);
-			if ($dispatchId === null) {
-				return false;
-			}
-			DB::afterCommit(static fn () => $dispatches->publish($dispatchId));
+		$dispatches = app(PaidInvoiceDispatches::class);
+		$dispatchId = $dispatches->record((int) $invoiceid, (bool) $email, (bool) $this->is_admin);
+		if ($dispatchId === null) {
+			return false;
+		}
+		if (DB::transactionLevel() > 0) {
+			DB::afterCommit(fn () => $this->publishPaidInvoice($dispatches, $dispatchId));
 			return true;
 		}
-		return $this->processPaidInvoiceFinal($invoiceid, $email);
+		return $this->publishPaidInvoice($dispatches, $dispatchId);
+	}
+
+	private function publishPaidInvoice(PaidInvoiceDispatches $dispatches, int $dispatchId): bool
+	{
+		if (configuration("shd_process_paid_invoice")) {
+			$dispatches->publish($dispatchId);
+			return true;
+		}
+		return $dispatches->publish($dispatchId, inline: true);
 	}
 
 	public function recordPaidInvoiceDispatch($invoiceid, $email = true): void
 	{
-		if (configuration("shd_process_paid_invoice")) {
-			app(PaidInvoiceDispatches::class)->record((int) $invoiceid, (bool) $email, (bool) $this->is_admin);
-		}
+		app(PaidInvoiceDispatches::class)->record((int) $invoiceid, (bool) $email, (bool) $this->is_admin);
 	}
 
-	public function processPaidInvoiceFinal($invoiceid, $email = true, ?int $expectedPaidTime = null)
+	public function processPaidInvoiceFinal($invoiceid, $email = true, ?int $expectedPaidTime = null, ?int $dispatchId = null)
 	{
 		$query = DB::table("invoices")->where("id", $invoiceid)->where("delete_time", 0);
 		if ($expectedPaidTime !== null) {
 			$query->where("paid_time", $expectedPaidTime);
 		}
-		$invoice_data = (array) $query->first();
-		if (!$invoice_data || $invoice_data["status"] !== "Paid") {
+		$invoiceData = (array) $query->first();
+		if (!$invoiceData || $invoiceData["status"] !== "Paid") {
 			return false;
 		}
-		dcim_callback($invoiceid);
-		$invoiceid = \intval($invoice_data["id"]);
-		$uid = $invoice_data["uid"];
-		$invoice_num = $invoice_data["invoice_num"];
-		$udata = [];
-		if (!$invoice_num) {
-			$invoice_num = date("Ymd") . $uid . mt_rand(100000, 999999);
-			$udata["invoice_num"] = $invoice_num;
-		}
-		$udata["is_delete"] = 0;
-		DB::table("invoices")->where("id", $invoiceid)->update($udata);
-		hook("invoice_paid_before_email", ["invoiceid" => $invoiceid]);
-		$invoice_item_data = DB::table("invoice_items")->where("invoice_id", $invoiceid)->where("delete_time", 0)->orderBy("id")->get()->map(static fn ($row) => (array) $row)->all();
-        if ($invoice_data["type"] === "combine") {
-            foreach (app(InvoiceCombination::class)->paidChildren($invoice_data, $this) as $childId) {
-                $this->processPaidInvoice($childId, $email);
-            }
-        }
-		$rechargeOccurrences = [];
-		$curl_multi_data = [];
-		foreach ($invoice_item_data as $key => $val) {
-			$item_id = $val["id"];
-			$uid = $val["uid"];
-			$type = $val["type"];
-			$relid = $val["rel_id"];
-			$amount = $val["amount"];
-			if ($type == "host") {
-				$host = (array) DB::table("host as a")->select("a.id", "a.uid", "a.orderid", "o.amount", "a.productid", "a.domainstatus", "a.nextduedate", "a.regdate", "b.welcome_email", "b.type", "c.email", "a.billingcycle", "b.pay_type", "b.api_type")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->join("orders as o", "a.orderid", "=", "o.id")->where("a.id", $relid)->first();
-				if (!empty($host)) {
-					$host = HostUpstreamBinding::apply($host);
-					$pay_type = json_decode($host["pay_type"], true);
-					if ($host["billingcycle"] == "onetime" || $host["billingcycle"] == "free") {
-						DB::table("host")->where("id", $host["id"])->update(["nextduedate" => 0, "nextinvoicedate" => 0, "regdate" => time()]);
-					} else {
-						$nextduedate = getNextTime($host["billingcycle"], $pay_type["pay_" . $host["billingcycle"] . "_cycle"], time(), $pay_type["pay_ontrial_cycle_type"] ?: "day");
-						DB::table("host")->where("id", $host["id"])->update(["nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "regdate" => time()]);
-					}
-				}
-				$arr_admin = ["relid" => $val["rel_id"], "name" => "【管理员】订单支付完成提示", "type" => "invoice", "sync" => true, "admin" => true, "ip" => get_client_ip6()];
-				if (configuration("shd_allow_email_send_queue")) {
-					SendMailJob::dispatch($arr_admin);
-				} else {
-					$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_admin];
-				}
-				$admin = getReceiveAdmin();
-				foreach ($admin as $key => $value) {
-					$arr_admin1 = ["relid" => $val["rel_id"], "name" => "【管理员】订单支付完成提示", "type" => "invoice", "sync" => true, "admin" => true, "adminid" => $value["id"], "ip" => get_client_ip6()];
-					if (configuration("shd_allow_email_send_queue")) {
-						SendMailJob::dispatch($arr_admin1);
-					} else {
-						$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_admin1];
-					}
-				}
-				$arr_client = ["relid" => $val["rel_id"], "name" => "付款成功提醒", "type" => "invoice", "sync" => true, "admin" => false, "ip" => get_client_ip6()];
-				if ($email) {
-					if (configuration("shd_allow_email_send_queue")) {
-						SendMailJob::dispatch($arr_client);
-					} else {
-						$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_client];
-					}
-				}
-				$message_template_type = array_column(config("message_template_type"), "id", "name");
-				$sms = new Sms();
-				$client = check_type_is_use($message_template_type[strtolower("Invoice_Payment_Confirmation")], $host["uid"], $sms);
-				if ($client && empty($client["send_close"])) {
-					$params = ["order_id" => $host["orderid"], "order_total_fee" => $host["amount"]];
-					$arr_sms = ["name" => $message_template_type[strtolower("Invoice_Payment_Confirmation")], "phone" => $client["phone_code"] . $client["phonenumber"], "params" => json_encode($params), "sync" => false, "uid" => $host["uid"], "delay_time" => 0, "is_market" => false];
-					if (configuration("shd_allow_sms_send_queue")) {
-						$notification = $arr_sms;
-						unset($notification["name"], $notification["params"]);
-						SendSmsJob::dispatch($notification + ["type" => $arr_sms["name"], "param" => $params]);
-					} else {
-						$curl_multi_data[count($curl_multi_data)] = ["url" => "async_sms", "data" => $arr_sms];
-					}
-				}
-				$productid = DB::table("host")->where("id", $relid)->value("productid");
-				if (get_product_condition($productid) == "payment") {
-					if (configuration("shd_allow_auto_create_queue")) {
-						\app\queue\job\AutoCreate::push(["hid" => $relid, "is_admin" => $this->is_admin, "ip" => get_client_ip6()]);
-					} else {
-						$curl_multi_data[count($curl_multi_data)] = ["url" => "async_create", "data" => ["hid" => $relid, "is_admin" => $this->is_admin, "ip" => get_client_ip6()]];
-					}
-				}
-				if ($host["domainstatus"] == "Suspended") {
-					$Host = new Host();
-					$result = $Host->unsuspend($relid, 1);
-					$logic_run_map = new RunMap();
-					$model_host = new \app\common\model\HostModel();
-					$data_i = [];
-					$data_i["host_id"] = $relid;
-					$data_i["active_type_param"] = [$relid, 1, "", 0];
-					$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-					if ($result["status"] == 200) {
-						$data_i["description"] = " 合并账单支付成功 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
-						if ($is_zjmf) {
-							$logic_run_map->saveMap($data_i, 1, 400, 3);
-						}
-						if (!$is_zjmf) {
-							$logic_run_map->saveMap($data_i, 1, 300, 3);
-						}
-					} else {
-						$data_i["description"] = " 合并账单支付成功 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-						if ($is_zjmf) {
-							$logic_run_map->saveMap($data_i, 0, 400, 3);
-						}
-						if (!$is_zjmf) {
-							$logic_run_map->saveMap($data_i, 0, 300, 3);
-						}
-					}
-				}
-			} elseif ($type == "renew") {
-				$Renew = new Renew();
-				$Renew->is_admin = $this->is_admin;
-				$Renew->renewHandle($item_id);
-			} elseif ($type == "recharge") {
-				$rechargeKey = $uid . ':' . $amount;
-				$rechargeOccurrences[$rechargeKey] = ($rechargeOccurrences[$rechargeKey] ?? 0) + 1;
-				$this->postRecharge($invoiceid, $uid, $amount, $invoice_data["notes"], $rechargeOccurrences[$rechargeKey]);
-			} elseif ($type == "upgrade") {
-				$upgrade_logic = new Upgrade();
-				$upgrade_logic->doUpgrade($relid);
-			} elseif ($type == "credit_limit") {
-				if ($invoice_data["credit_limit_prepayment"] == 1) {
-					$sourceIds = json_decode((string) $invoice_data["credit_limit_prepayment_invoices"], true);
-					if (is_array($sourceIds)) {
-						$sourceIds = array_filter($sourceIds, static fn ($id) => is_int($id) || (is_string($id) && ctype_digit($id)));
-						$this->creditLimitDebt((int) $invoice_data["uid"])->whereIn("id", $sourceIds)->where("id", "<>", $invoiceid)
-							->update(["invoice_id" => $invoiceid]);
-					}
-				}
-				$cli = (array) DB::table("clients")->where("id", $uid)->first();
-				$host = DB::table("host as b")->select("b.id", "b.uid", "b.domain", "b.nextinvoicedate", "e.name")->leftJoin("orders as c", "c.id", "=", "b.orderid")->leftJoin("invoices as d", "d.id", "=", "c.invoiceid")->leftJoin("products as e", "e.id", "=", "b.productid")->where("b.domainstatus", "Suspended")->where("d.invoice_id", $invoice_data["id"])->get()->map(static fn ($row) => (array) $row)->all();
-				foreach ($host as $hv) {
-					$Host = new Host();
-					$result = $Host->unsuspend($hv["id"], 1);
-					$logic_run_map = new RunMap();
-					$model_host = new \app\common\model\HostModel();
-					$data_i = [];
-					$data_i["host_id"] = $relid;
-					$data_i["active_type_param"] = [$relid, 1, "", 0];
-					$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-					if ($result["status"] == 200) {
-						$data_i["description"] = " 账单支付成功 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
-						if ($is_zjmf) {
-							$logic_run_map->saveMap($data_i, 1, 400, 3);
-						}
-						if (!$is_zjmf) {
-							$logic_run_map->saveMap($data_i, 1, 300, 3);
-						}
-					} else {
-						$data_i["description"] = " 账单支付成功 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-						if ($is_zjmf) {
-							$logic_run_map->saveMap($data_i, 0, 400, 3);
-						}
-						if (!$is_zjmf) {
-							$logic_run_map->saveMap($data_i, 0, 300, 3);
-						}
-					}
-				}
-			} elseif ($type == "voucher") {
-				DB::table("voucher")->where("id", $relid)->update(["status" => "Pending", "update_time" => time()]);
-			} elseif ($type == "contract") {
-				DB::table("contract_pdf")->where("id", $relid)->update(["status" => 3]);
-			} elseif ($type == "user_grade") {
-				DB::table("agent")->where("uid", $uid)->update(["user_grade" => $relid]);
+
+		$invoiceid = (int) $invoiceData["id"];
+		$steps = $dispatchId === null ? null : new PaidInvoiceEffects($dispatchId);
+		$this->fulfillStep($steps, 0, "dcim_add_on", static function () use ($invoiceid, $steps) {
+			$delivered = dcim_callback($invoiceid);
+			if ($steps === null || $delivered || !DB::table("dcim_buy_record")->where("invoiceid", $invoiceid)->exists()) {
+				return true;
+			}
+			return !DB::table("dcim_buy_record")->where("invoiceid", $invoiceid)
+				->where("delivery_status", "<>", DcimAddOnDelivery::DELIVERED)->exists();
+		});
+		DB::table("invoices")->where("id", $invoiceid)->update([
+			"invoice_num" => $invoiceData["invoice_num"] ?: date("Ymd") . $invoiceData["uid"] . mt_rand(100000, 999999),
+			"is_delete" => 0,
+		]);
+		$this->fulfillStep($steps, 0, "before_email_hook", static function () use ($invoiceid): void {
+			hook("invoice_paid_before_email", ["invoiceid" => $invoiceid]);
+		});
+		if (($invoiceData["type"] ?? "") === "combine") {
+			foreach (app(InvoiceCombination::class)->paidChildren($invoiceData, $this) as $childId) {
+				$this->processPaidInvoice($childId, false);
 			}
 		}
-		if ($curl_multi_data) {
-			asyncCurlMulti($curl_multi_data);
+
+		$rechargeOccurrences = [];
+		$async = [];
+		$tracked = [];
+		foreach (DB::table("invoice_items")->where("invoice_id", $invoiceid)->where("delete_time", 0)->orderBy("id")->get() as $item) {
+			$itemId = (int) $item->id;
+			$uid = (int) $item->uid;
+			$relid = (int) $item->rel_id;
+			switch ($item->type) {
+				case "host":
+					$this->fulfillHost($itemId, $relid, $email, $invoiceData, $steps, $async, $tracked);
+					break;
+				case "renew":
+					$this->fulfillStep($steps, $itemId, "renew", function () use ($itemId, $steps) {
+						$renew = new Renew();
+						$renew->is_admin = $this->is_admin;
+						$renew->renewHandle($itemId);
+						return $steps === null || DB::table("renew_cycle")->where("relid", $itemId)
+							->where("delete_time", 0)->where("status", "Completed")->exists();
+					});
+					break;
+				case "recharge":
+					$amount = (string) $item->amount;
+					$key = $uid . ':' . $amount;
+					$rechargeOccurrences[$key] = ($rechargeOccurrences[$key] ?? 0) + 1;
+					$this->fulfillStep($steps, $itemId, "recharge",
+						fn () => $this->postRecharge($invoiceid, $uid, $amount, $invoiceData["notes"], $rechargeOccurrences[$key]), true);
+					break;
+				case "upgrade":
+					$this->fulfillStep($steps, $itemId, "upgrade", static fn () => (new Upgrade())->doUpgrade($relid));
+					break;
+				case "credit_limit":
+					$this->fulfillCreditLimit($itemId, $invoiceData, $steps);
+					break;
+				case "voucher":
+					$this->fulfillStep($steps, $itemId, "voucher", static function () use ($relid): void {
+						DB::table("voucher")->where("id", $relid)->where("status", "Unpaid")->update(["status" => "Pending", "update_time" => time()]);
+					}, true);
+					break;
+				case "contract":
+					$this->fulfillStep($steps, $itemId, "contract", static function () use ($relid): void {
+						DB::table("contract_pdf")->where("id", $relid)->update(["status" => 3]);
+					}, true);
+					break;
+				case "user_grade":
+					$this->fulfillStep($steps, $itemId, "user_grade", static function () use ($uid, $relid): void {
+						DB::table("agent")->where("uid", $uid)->update(["user_grade" => $relid]);
+					}, true);
+					break;
+			}
 		}
-		hook("invoice_paid", ["invoiceid" => $invoiceid]);
+		if ($async !== []) {
+			$result = asyncCurlMulti($async);
+			if (($result["status"] ?? 0) !== 200) {
+				throw new \RuntimeException("Legacy invoice notification dispatch failed");
+			}
+		}
+		$remoteTasks = [];
+		foreach ($tracked as [$task, $runLocally]) {
+			if (!$runLocally) {
+				$remoteTasks[] = $task;
+				continue;
+			}
+			try {
+				PaidInvoiceEffects::deliver($task);
+			} catch (\Throwable $error) {
+				// Record the uncertain outcome and keep delivering independent items.
+				report($error);
+			}
+		}
+
+		$errors = [];
+		foreach (array_chunk($remoteTasks, 20) as $batch) {
+			$result = asyncCurlMulti([["url" => "paid_invoice_effects", "data" => $batch]]);
+			foreach ($batch as $task) {
+				// The receiver may have committed the item before the sender timed out.
+				if (!$steps->completed($task["item_id"], $task["action"])) {
+					$error = sprintf("HTTP %d, cURL %d", $result["http_code"] ?? 0, $result["curl_errno"] ?? 0);
+					$steps->recordTransportFailure($task["item_id"], $task["action"], $error);
+					$errors[] = sprintf("item %d %s (%s)", $task["item_id"], $task["action"], $error);
+				}
+			}
+			if ($errors !== [] && ($result["curl_errno"] ?? 0) !== 0) {
+				break;
+			}
+		}
+		if ($errors !== []) {
+			throw new \RuntimeException("Invoice {$invoiceid} incomplete: " . implode(", ", $errors));
+		}
+		if ($steps?->hasIncomplete()) {
+			throw new \RuntimeException("Invoice {$invoiceid} has unresolved fulfillment items");
+		}
+		$this->fulfillStep($steps, 0, "paid_hook", static function () use ($invoiceid): void {
+			hook("invoice_paid", ["invoiceid" => $invoiceid]);
+		});
 		return true;
+	}
+
+	private function fulfillStep(?PaidInvoiceEffects $steps, int $itemId, string $action, callable $operation, bool $atomic = false): void
+	{
+		if ($steps === null) {
+			$operation();
+		} else {
+			$steps->run($itemId, $action, $operation, $atomic);
+		}
+	}
+
+	private function fulfillHost(int $itemId, int $relid, bool $email, array $invoice, ?PaidInvoiceEffects $steps, array &$async, array &$tracked): void
+	{
+		$host = (array) DB::table("host as a")->select("a.id", "a.uid", "a.orderid", "o.amount", "a.productid", "a.domainstatus", "a.regdate", "b.welcome_email", "b.type", "a.billingcycle", "b.pay_type", "b.api_type")
+			->leftJoin("products as b", "a.productid", "=", "b.id")->join("orders as o", "a.orderid", "=", "o.id")->where("a.id", $relid)->first();
+		if (!$host) {
+			$this->fulfillStep($steps, $itemId, "host_dates", static fn () => false, true);
+			return;
+		}
+		$host = HostUpstreamBinding::apply($host);
+		$this->fulfillStep($steps, $itemId, "host_dates", static function () use ($host, $invoice): void {
+			$payType = json_decode($host["pay_type"] ?? "", true) ?? [];
+			$registeredAt = (int) ($invoice["paid_time"] ?? 0) ?: time();
+			$cycle = $host["billingcycle"];
+			$nextDue = in_array($cycle, ["free", "onetime"], true) ? 0
+				: getNextTime($cycle, $payType["pay_" . $cycle . "_cycle"] ?? 0, $registeredAt, ($payType["pay_ontrial_cycle_type"] ?? "") ?: "day");
+			DB::table("host")->where("id", $host["id"])->update([
+				"nextduedate" => $nextDue, "nextinvoicedate" => $nextDue, "regdate" => $registeredAt,
+			]);
+		}, true);
+		$message = ["relid" => $relid, "type" => "invoice", "sync" => true, "ip" => get_client_ip6()];
+		$admin = $message + ["name" => "【管理员】订单支付完成提示", "admin" => true];
+		$this->dispatchHostEffect($steps, $itemId, "mail:default", "async", $admin, $async, $tracked);
+		foreach (getReceiveAdmin() as $recipient) {
+			$this->dispatchHostEffect($steps, $itemId, "mail:admin:" . $recipient["id"], "async",
+				$admin + ["adminid" => $recipient["id"]], $async, $tracked);
+		}
+		if ($email) {
+			$this->dispatchHostEffect($steps, $itemId, "mail:client", "async",
+				$message + ["name" => "付款成功提醒", "admin" => false], $async, $tracked);
+		}
+		$template = array_column(config("message_template_type"), "id", "name")["invoice_payment_confirmation"];
+		$client = check_type_is_use($template, $host["uid"], new Sms());
+		if ($client && empty($client["send_close"])) {
+			$this->dispatchHostEffect($steps, $itemId, "sms", "async_sms", [
+				"type" => $template, "phone" => $client["phone_code"] . $client["phonenumber"],
+				"param" => ["order_id" => $host["orderid"], "order_total_fee" => $host["amount"]],
+				"sync" => false, "uid" => $host["uid"], "delay_time" => 0, "is_market" => false,
+			], $async, $tracked);
+		}
+		if ($host["domainstatus"] === "Suspended") {
+			$this->fulfillStep($steps, $itemId, "unsuspend", fn () => $this->unsuspendPaidHost($relid));
+		} else {
+			if ($host["domainstatus"] === "Active") {
+				$steps?->resumeConfirmed($itemId, "unsuspend");
+			}
+			if (get_product_condition($host["productid"]) !== "payment") {
+				return;
+			}
+			$this->dispatchHostEffect($steps, $itemId, "create", "async_create", [
+				"hid" => $relid, "is_admin" => $this->is_admin, "ip" => get_client_ip6(),
+			], $async, $tracked);
+		}
+	}
+
+	private function dispatchHostEffect(?PaidInvoiceEffects $steps, int $itemId, string $action, string $url, array $payload, array &$async, array &$tracked): void
+	{
+		$queue = match ($url) {
+			"async" => configuration("shd_allow_email_send_queue"),
+			"async_sms" => configuration("shd_allow_sms_send_queue"),
+			"async_create" => configuration("shd_allow_auto_create_queue"),
+		};
+		if ($steps !== null) {
+			if ($steps->completed($itemId, $action)) {
+				return;
+			}
+			$steps->prepare($itemId, $action);
+			$tracked[] = [$steps->task($itemId, $action, $payload), (bool) $queue];
+			return;
+		}
+		if ($queue) {
+			match ($url) {
+				"async" => SendMailJob::dispatch($payload),
+				"async_sms" => SendSmsJob::dispatch($payload),
+				"async_create" => \app\queue\job\AutoCreate::push($payload),
+			};
+		} else {
+			if ($url === "async_sms") {
+				$payload["name"] = $payload["type"];
+				$payload["params"] = json_encode($payload["param"]);
+				unset($payload["type"], $payload["param"]);
+			}
+			$async[] = ["url" => $url, "data" => $payload];
+		}
+	}
+
+	private function fulfillCreditLimit(int $itemId, array $invoice, ?PaidInvoiceEffects $steps): void
+	{
+		$this->fulfillStep($steps, $itemId, "credit_limit_sources", function () use ($invoice): void {
+			if ($invoice["credit_limit_prepayment"] == 1) {
+				$sourceIds = json_decode((string) $invoice["credit_limit_prepayment_invoices"], true);
+				if (is_array($sourceIds)) {
+					$sourceIds = array_filter($sourceIds, static fn ($id) => is_int($id) || (is_string($id) && ctype_digit($id)));
+					$this->creditLimitDebt((int) $invoice["uid"])->whereIn("id", $sourceIds)->where("id", "<>", $invoice["id"])
+						->update(["invoice_id" => $invoice["id"]]);
+				}
+			}
+		}, true);
+		$hosts = DB::table("host as h")->join("orders as o", "o.id", "=", "h.orderid")
+			->join("invoices as i", "i.id", "=", "o.invoiceid")->whereIn("h.domainstatus", ["Suspended", "Active"])
+			->where("i.invoice_id", $invoice["id"])->where("h.uid", $invoice["uid"])->orderBy("h.id")->get(["h.id", "h.domainstatus"]);
+		foreach ($hosts as $host) {
+			$action = "unsuspend:" . $host->id;
+			if ($host->domainstatus === "Active") {
+				$steps?->resumeConfirmed($itemId, $action);
+			} else {
+				$this->fulfillStep($steps, $itemId, $action, fn () => $this->unsuspendPaidHost($host->id));
+			}
+		}
+	}
+
+	private function unsuspendPaidHost(int $hostId, $send = 1): bool
+	{
+		$host = app(Host::class);
+		$host->is_admin = true;
+		$result = $host->unsuspend($hostId, $send);
+		$success = ($result["status"] ?? 0) == 200;
+		$isUpstream = (new \app\common\model\HostModel())->isZjmfApi($hostId);
+		(new RunMap())->saveMap([
+			"host_id" => $hostId, "active_type_param" => [$hostId, $send, "", 0],
+			"description" => "账单支付 - 解除暂停 Host ID:{$hostId}" . ($success ? "成功" : "失败：" . ($result["msg"] ?? "")),
+		], $success ? 1 : 0, $isUpstream ? 400 : 300, 3);
+		return $success;
 	}
 
 	private function postRecharge(int $invoiceId, int $uid, string $amount, ?string $notes, int $occurrence): void
@@ -617,6 +739,7 @@ class Invoices
 			return;
 		}
 		DB::transaction(function () use ($invoiceId, $uid, $amount, $notes, $occurrence) {
+			DB::table("clients")->where("id", $uid)->lockForUpdate()->first();
 			$invoice = (array) DB::table("invoices")->where("id", $invoiceId)->where("delete_time", 0)->lockForUpdate()->first();
 			if (!$invoice || $invoice["status"] !== "Paid") {
 				return;
@@ -631,7 +754,9 @@ class Invoices
 			if (DB::table("clients")->where("id", $uid)->increment("credit", $amount) !== 1) {
 				throw new \RuntimeException("Recharge customer not found");
 			}
-			credit_log(["uid" => $uid, "desc" => $description, "amount" => $amount, "relid" => $invoiceId, "notes" => $notes]);
+			if (!credit_log(["uid" => $uid, "desc" => $description, "amount" => $amount, "relid" => $invoiceId, "notes" => $notes])) {
+				throw new \RuntimeException("Recharge credit ledger insert failed");
+			}
 		});
 	}
 	public function cancelInvoices($hid)

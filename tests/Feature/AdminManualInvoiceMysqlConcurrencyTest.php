@@ -200,6 +200,58 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         $this->assertDatabaseCount('paid_invoice_dispatches', 1);
     }
 
+    public static function creditLimitPairs(): iterable
+    {
+        yield 'admin and home' => ['credit-admin', 'credit-home'];
+        yield 'home and openapi' => ['credit-home', 'credit-openapi'];
+    }
+
+    #[DataProvider('creditLimitPairs')]
+    public function test_credit_payments_share_the_customer_lock_and_cannot_exceed_the_limit(string $first, string $second): void
+    {
+        DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => '12.50']);
+        DB::table('configuration')->insert([
+            ['setting' => 'credit_limit', 'value' => '1'],
+            ['setting' => 'shd_credit_limit', 'value' => '1'],
+        ]);
+        DB::table('invoices')->where('id', 71)->update(['subtotal' => '6.26', 'total' => '6.26']);
+        DB::table('invoices')->insert([
+            'id' => 72, 'uid' => 7, 'type' => 'product', 'status' => 'Unpaid', 'payment_status' => 'Unpaid',
+            'subtotal' => '6.25', 'total' => '6.25', 'payment' => 'fixture',
+        ]);
+
+        $workers = DB::transaction(function () use ($first, $second): array {
+            DB::table('clients')->where('id', 7)->lockForUpdate()->first();
+            $workers = [
+                $this->startWorker($first, ['id' => 71, 'invoiceid' => 71]),
+                $this->startWorker($second, ['id' => 72, 'invoiceid' => 72]),
+            ];
+            foreach ($workers as $worker) {
+                $this->assertWaitingForLock($worker, 'clients');
+            }
+            return $workers;
+        });
+
+        $statuses = [];
+        foreach ($workers as $index => $worker) {
+            $result = $this->workerResult($worker);
+            $operation = [$first, $second][$index];
+            $statuses[] = $result['status'];
+            if ($result['status'] === 400) {
+                $this->assertSame($operation === 'credit-openapi'
+                    ? 'The current credit balance is insufficient, and the credit cannot be used to pay'
+                    : '当前信用额余额不足,不可使用信用额支付', $result['msg']);
+            } else {
+                $this->assertSame($operation === 'credit-admin' ? 200 : 1001, $result['status']);
+            }
+        }
+        $this->assertCount(1, array_filter($statuses, static fn (int $status): bool => $status === 400));
+        $paid = DB::table('invoices')->where('status', 'Paid')->where('use_credit_limit', 1)->sole();
+        $this->assertLessThanOrEqual(0, bccomp($paid->total, '12.50', 2));
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => $paid->id, 'paid_time' => $paid->paid_time]);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 1);
+    }
+
     private function startWorker(string $operation, array $payload): Process
     {
         $input = json_encode(['connection' => $this->connection, 'operation' => $operation, 'payload' => $payload], JSON_THROW_ON_ERROR);
@@ -240,10 +292,15 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
 
     private function finishWorker(Process $worker): int
     {
+        return $this->workerResult($worker)['status'];
+    }
+
+    private function workerResult(Process $worker): array
+    {
         $this->assertSame(0, $worker->wait(), $worker->getErrorOutput());
         $result = json_decode(explode("\n", $worker->getOutput())[1], true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(200, $result['http'], json_encode($result));
-        return $result['status'];
+        return $result;
     }
 
     private function createBillingSchema(): void
@@ -256,7 +313,8 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         }
         foreach ([
             'accounts' => ['refund_credit'], 'activity_log' => ['port', 'type_data_id'], 'credit' => ['aff_refund', 'notes', 'balance'],
-            'invoices' => ['payment_status', 'is_delete', 'use_credit_limit'], 'user' => ['all_sale', 'cat_ownerless'],
+            'clients' => ['is_open_credit_limit', 'credit_limit'],
+            'invoices' => ['payment_status', 'is_delete', 'use_credit_limit', 'invoice_id'], 'user' => ['all_sale', 'cat_ownerless'],
         ] as $table => $columns) {
             foreach ($columns as $column) {
                 $pattern = '/^ALTER TABLE `shd_'.$table.'`\s+ADD COLUMN `'.$column.'` .*?;\h*\r?$/m';

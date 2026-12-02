@@ -2,7 +2,7 @@
 
 namespace app\queue\job;
 
-use App\Jobs\InvoicePaidJob;
+use App\Services\Logic\PaidInvoiceDispatches;
 
 class InvoicePaid extends \app\queue\common\JobCommon
 {
@@ -18,6 +18,6 @@ class InvoicePaid extends \app\queue\common\JobCommon
 	 */
 	public function handle($data)
 	{
-		(new InvoicePaidJob($data))->handle();
+		app(PaidInvoiceDispatches::class)->fulfillLegacy($data);
 	}
 }

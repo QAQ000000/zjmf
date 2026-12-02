@@ -27,6 +27,8 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->assertSame('sqlite', DB::connection()->getDriverName());
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         $this->createTables();
+        (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
+        (require base_path('database/migrations/2026_12_02_000004_create_paid_invoice_effects_table.php'))->up();
 
         $this->mock(Email::class)->shouldReceive('sendEmailBase')->andReturn(true);
         $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false);

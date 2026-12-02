@@ -365,6 +365,27 @@ namespace Tests\Feature {
             ];
         }
 
+        public function test_paid_order_and_balance_changes_roll_back_when_fulfillment_cannot_be_recorded(): void
+        {
+            $this->prepareBalanceOrder(125);
+            DB::unprepared(<<<'SQL'
+                CREATE TRIGGER reject_paid_order_dispatch BEFORE INSERT ON paid_invoice_dispatches
+                BEGIN
+                    SELECT RAISE(ABORT, 'Synthetic dispatch failure');
+                END
+                SQL);
+
+            $result = $this->controller->save()->getData(true);
+
+            $this->assertSame(400, $result['status']);
+            $this->assertStringContainsString('Synthetic dispatch failure', $result['msg']);
+            $this->assertEquals(125, DB::table('clients')->find(7)->credit);
+            foreach (['orders', 'host', 'invoices', 'invoice_items', 'credit', 'paid_invoice_dispatches'] as $table) {
+                $this->assertSame(0, DB::table($table)->count(), $table);
+            }
+            Queue::assertNothingPushed();
+        }
+
         #[DataProvider('balanceOrders')]
         public function test_order_invoice_and_ledger_agree_after_applying_credit(int $balance, int $used, int $remaining, string $status): void
         {

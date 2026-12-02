@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Logic\ContractSigning;
 use App\Services\Theme\ThemeOutput;
 
 /**
@@ -327,25 +328,11 @@ class ContractController extends CommonController
 	 */
 	public function contractSign()
 	{
-		$uid = request()->uid;
 		$param = $this->request->param();
-		$id = intval($param["id"]);
-		$contract_pdf = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->where("uid", $uid)->where("status", 2)->find();
-		if (empty($contract_pdf)) {
-			return jsons(["status" => 400, "msg" => "合同不存在或非待签订状态"]);
-		}
-		$str = trim($param["sign"]);
-		$img = base64DecodeImage($str, config("contract_sign"));
-		if (!$img) {
-			return jsons(["status" => 400, "msg" => "签名失败"]);
-		}
-		\App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->where("uid", $uid)->where("status", 2)->update(["sign_addr" => $img]);
-		$old_sign = $contract_pdf["sign_addr"] ?? "";
-		if ($old_sign !== "" && $old_sign !== $img && is_file(config("contract_sign") . $old_sign)) {
-			unlink(config("contract_sign") . $old_sign);
-		}
-		$data = ["addr" => config("contract_sign_get") . $img];
-		return jsons(["status" => 200, "msg" => "签名成功", "data" => $data]);
+		$uid = (int) request()->attributes->get("uid");
+		$id = (int) ($param["id"] ?? 0);
+		$source = is_string($param["sign"] ?? null) ? trim($param["sign"]) : "";
+		return jsons(app(ContractSigning::class)->upload($id, $uid, $source));
 	}
 	/**
 	 * @title 签订合同
@@ -360,32 +347,37 @@ class ContractController extends CommonController
 	 */
 	public function contractPost()
 	{
-		$uid = request()->uid;
+		$param = $this->request->param();
+		$uid = (int) request()->attributes->get("uid");
+		$id = (int) ($param["id"] ?? 0);
+		$is_preview = ($param["type"] ?? "") === "I";
+		$source = $param["sign"] ?? "";
+		if (!is_string($source)) {
+			return jsons(["status" => 400, "msg" => "签名失败"]);
+		}
+		$error = app(ContractSigning::class)->generate(
+			$id,
+			$uid,
+			$is_preview,
+			trim($source),
+			fn (array $contract, string $path, ?string $signature) => $this->writeContractPdf($contract, $uid, $path, $signature),
+		);
+		if ($error !== null) {
+			return jsons(["status" => 400, "msg" => $error]);
+		}
+		if (!$is_preview) {
+			$this->onContractSigned($id, $uid);
+		}
+		return json(["status" => 200, "msg" => "签订成功"]);
+	}
+
+	private function writeContractPdf(array $contract_pdf, int $uid, string $pdf_path, ?string $sign_image): ?string
+	{
 		$client = \App\Support\ThinkDbBridge::name("clients")->field("phonenumber,username,email,address1,companyname")->where("id", $uid)->find();
 		(new \app\home\model\ClientsModel())->replaceClientName($uid, $client);
-		$param = $this->request->param();
-		$id = intval($param["id"]);
-		$contract_pdf = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->where("uid", $uid)->where("status", 2)->find();
-		if (empty($contract_pdf)) {
-			return jsons(["status" => 400, "msg" => "合同不存在或非待签订状态"]);
-		}
-		$is_preview = ($param["type"] ?? "") === "I";
-		$img = $contract_pdf["sign_addr"] ?? "";
-		if (!empty($param["sign"])) {
-			$str = trim($param["sign"]);
-			$img = base64DecodeImage($str, config("contract_sign"));
-			if (!$img) {
-				return jsons(["status" => 400, "msg" => "签名失败"]);
-			}
-		}
-		$sign_image = config("contract_sign") . $img;
-		$has_signature = $img !== "" && is_file($sign_image);
-		if (!$is_preview && !$has_signature) {
-			return jsons(["status" => 400, "msg" => "请先提交签名"]);
-		}
 		$contract = \App\Support\ThinkDbBridge::name("contract")->where("id", $contract_pdf["contract_id"])->where("status", 1)->find();
 		if (empty($contract)) {
-			return jsons(["status" => 400, "msg" => "合同模板不存在"]);
+			return "合同模板不存在";
 		}
 		$host = [];
 		$hid = intval($contract_pdf["host_id"]);
@@ -393,7 +385,7 @@ class ContractController extends CommonController
 		if ($hid > 0) {
 			$host = $this->findOwnedContractHost($hid, intval($uid));
 			if (empty($host)) {
-				return jsons(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+				return lang("THE_PRODUCT_WAS_NOT_FOUND");
 			}
 			$contract["content"] = $contract_logic->replaceArg($contract["content"], $hid, forHtml: true);
 		} else {
@@ -424,16 +416,12 @@ class ContractController extends CommonController
 		$info["keywords"] = "";
 		$info["content"] = $this->buildContractPdfContent($contract, $party, $party_b);
 		$info["HT"] = true;
-		$pdf_address = time() . uniqid($uid) . ".pdf";
-		$info["path"] = config("contract") . $pdf_address;
-		if (!file_exists(dirname($info["path"]))) {
-			mkdir(dirname($info["path"]), 744);
-		}
+		$info["path"] = $pdf_path;
 		$info["html_align"] = "";
 		$locator_image = config("contract") . configuration("contract_company_logo");
 		$cover_image = config("contract") . configuration("contract_pdf_logo");
 		if (!is_file($locator_image)) {
-			return jsons(["status" => 400, "msg" => "系统合同印章暂未准备就绪，目前暂不支持签订！"]);
+			return "系统合同印章暂未准备就绪，目前暂不支持签订！";
 		}
 		$string = "浏览器:%s, 操作系统:%s, 时间:%s, IP:%s";
 		$paf_head = sprintf($string, getUserAgent(), getOS(), date("Y-m-d H:i"), get_client_ip() . (getPort() ? ":" . getPort() : ""));
@@ -464,7 +452,7 @@ class ContractController extends CommonController
 		$locator_data["p"] = $location_page;
 		$locator_data["x"] = $image_user_w_h;
 		$locator_data["y"] = $location_y - $image_user_w_h - 5;
-		if ($has_signature) {
+		if ($sign_image !== null) {
 			$pdf_logic->createSeal($sign_image, $image_user_w_h * 2, $image_user_w_h, $locator_data);
 		}
 		if (empty($contract["base"]) && !empty($host)) {
@@ -472,65 +460,32 @@ class ContractController extends CommonController
 			$pdfObj->writeHTML($this->buildContractEnclosure($host), true, false, true, false);
 		}
 		$pdfObj->Output($info["path"], "F");
-		$updates = ["pdf_address" => $pdf_address];
-		if (!$is_preview) {
-			$updates += ["sign_addr" => $img, "status" => 1];
-		}
-		$up = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->where("uid", $uid)->where("status", 2)->update($updates);
-		if (!$up) {
-			if (is_file($info["path"])) {
-				unlink($info["path"]);
-			}
-			return jsons(["status" => 400, "msg" => "合同状态已变更，请刷新后重试"]);
-		}
-		$retained_sign = $is_preview ? ($contract_pdf["sign_addr"] ?? "") : $img;
-		foreach ([
-			[config("contract_sign"), $contract_pdf["sign_addr"] ?? "", $retained_sign],
-			[config("contract"), $contract_pdf["pdf_address"] ?? "", $pdf_address],
-		] as [$directory, $old_file, $retained_file]) {
-			if ($old_file !== "" && $old_file !== $retained_file && is_file($directory . $old_file)) {
-				unlink($directory . $old_file);
-			}
-		}
-		if ($is_preview && $img !== $retained_sign && $has_signature) {
-			unlink($sign_image);
-		}
-		if (!$is_preview) {
-			if ($up) {
-				hook("after_sign_contract", ["id" => $id]);
-				$send = 0;
-				$type = "contract";
-				$host_logic = new \app\common\logic\Host();
-				$hosts = \App\Support\ThinkDbBridge::name("host")->where("suspendreason", "like", "contract%")->where("domainstatus", "Suspended")->where("uid", $uid)->select()->toArray();
-				foreach ($hosts as $host) {
-					$result = $host_logic->unsuspend($host["id"], $send, $type);
-					$logic_run_map = new \app\common\logic\RunMap();
-					$model_host = new \app\common\model\HostModel();
-					$data_i = [];
-					$data_i["host_id"] = $host["id"];
-					$data_i["active_type_param"] = [$host["id"], $send, $type, 0];
-					$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-					if ($result["status"] == 200) {
-						$data_i["description"] = " 满足签订合同解除暂停条件 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
-						if ($is_zjmf) {
-							$logic_run_map->saveMap($data_i, 1, 400, 3);
-						}
-						if (!$is_zjmf) {
-							$logic_run_map->saveMap($data_i, 1, 100, 3);
-						}
-					} else {
-						$data_i["description"] = " 满足签订合同解除暂停条件 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-						if ($is_zjmf) {
-							$logic_run_map->saveMap($data_i, 0, 400, 3);
-						}
-						if (!$is_zjmf) {
-							$logic_run_map->saveMap($data_i, 0, 100, 3);
-						}
-					}
-				}
+		return null;
+	}
+
+	private function onContractSigned(int $id, int $uid): void
+	{
+		hook("after_sign_contract", ["id" => $id]);
+		$send = 0;
+		$type = "contract";
+		$host_logic = new \app\common\logic\Host();
+		$hosts = \App\Support\ThinkDbBridge::name("host")->where("suspendreason", "like", "contract%")->where("domainstatus", "Suspended")->where("uid", $uid)->select()->toArray();
+		foreach ($hosts as $host) {
+			$result = $host_logic->unsuspend($host["id"], $send, $type);
+			$logic_run_map = new \app\common\logic\RunMap();
+			$model_host = new \app\common\model\HostModel();
+			$data_i = [];
+			$data_i["host_id"] = $host["id"];
+			$data_i["active_type_param"] = [$host["id"], $send, $type, 0];
+			$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
+			if ($result["status"] == 200) {
+				$data_i["description"] = " 满足签订合同解除暂停条件 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
+				$logic_run_map->saveMap($data_i, 1, $is_zjmf ? 400 : 100, 3);
+			} else {
+				$data_i["description"] = " 满足签订合同解除暂停条件 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
+				$logic_run_map->saveMap($data_i, 0, $is_zjmf ? 400 : 100, 3);
 			}
 		}
-		return json(["status" => 200, "msg" => "签订成功"]);
 	}
 	/**
 	 * @title 合同管理

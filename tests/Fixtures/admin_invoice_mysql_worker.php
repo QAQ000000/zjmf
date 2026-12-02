@@ -23,6 +23,9 @@ try {
         'post' => ['POST', '/admin/invoice/addpay'],
         'cancel' => ['POST', '/admin/invoice/cancelled'],
         'delete' => ['DELETE', '/admin/invoice/delete'],
+        'credit-admin' => ['POST', '/admin/invoice/apply_credit_limit'],
+        'credit-home' => ['POST', '/apply_credit_limit'],
+        'credit-openapi' => ['POST', '/openapi/invoices/'.(int) $input['payload']['id'].'/credit'],
     };
     $request = Request::create($route[1], $route[0], $input['payload'], server: ['HTTP_ACCEPT' => 'application/json']);
     $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
@@ -32,7 +35,7 @@ try {
     $kernel->bootstrap();
     config(['database.default' => 'admin_payment_test', 'database.connections.admin_payment_test' => $connection]);
     Queue::fake();
-    if ($input['operation'] === 'combine') {
+    if (in_array($input['operation'], ['combine', 'credit-home', 'credit-openapi'], true)) {
         $jwt = ClientJwt::encode(['userinfo' => ['id' => 7, 'is_api' => 1, 'username' => 'fixture-client']]);
         Cache::put('client_user_login_token_'.$jwt, 7, 60);
         $request->headers->set('Authorization', 'Bearer '.$jwt);
@@ -52,7 +55,7 @@ try {
     $response = $kernel->handle($request);
     $kernel->terminate($request, $response);
     $body = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
-    echo json_encode(['http' => $response->getStatusCode(), 'status' => $body['status'] ?? null], JSON_THROW_ON_ERROR)."\n";
+    echo json_encode(['http' => $response->getStatusCode(), 'status' => $body['status'] ?? null, 'msg' => $body['msg'] ?? null], JSON_THROW_ON_ERROR)."\n";
 } catch (Throwable $error) {
     fwrite(STDERR, (string) $error);
     exit(1);

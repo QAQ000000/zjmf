@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Services\Logic\CreditLimitSettlement;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
 
@@ -200,104 +201,22 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 	}
 	public function credit()
 	{
-		$uid = $this->request->uid;
 		$param = $this->request->param();
-		$invoiceid = intval($param["id"]);
-		if (!configuration("shd_credit_limit")) {
-			return json(["status" => 400, "msg" => "The system does not support credit payment"]);
+		$invoiceid = (int) ($param["id"] ?? 0);
+		$settlement = app(CreditLimitSettlement::class)->settle((int) $this->request->uid, $invoiceid, openApi: true);
+		if ($settlement["status"] !== 200) {
+			return json($settlement);
 		}
-		$use_credit = isset($param["use_credit_limit"]) ? intval($param["use_credit_limit"]) : 1;
-		$client = \App\Support\ThinkDbBridge::name("clients")->field("credit,credit_limit,is_open_credit_limit,currency")->where("id", $uid)->find();
-		$client["is_open_credit_limit"] = configuration("credit_limit") == 1 ? $client["is_open_credit_limit"] : 0;
-		if ($client["is_open_credit_limit"] == 0) {
-			return json(["status" => 400, "msg" => "The system does not support credit payment"]);
-		}
-		$check_res = $this->checkInvoice($uid, $invoiceid);
-		if ($check_res["status"] == 200) {
-			$invoice_data = $check_res["data"];
-			if ($invoice_data["credit"] > 0) {
-				return json(["status" => 400, "msg" => "The current bill uses the balance and cannot be paid with credit"]);
-			}
-			if ($invoice_data["type"] == "credit_limit") {
-				return json(["status" => 400, "msg" => "Credit bills cannot be paid with credit"]);
-			}
-		} else {
-			return json($check_res);
-		}
-		$inv = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->find();
-		if ($inv["subtotal"] > $inv["total"]) {
-			return json(["status" => 400, "msg" => "The balance of the bill has been used, and the credit can no longer be used to pay"]);
-		}
-		$credit_limit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit_limit");
-		$amount_to_be_settled = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->sum("total");
-		$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $uid)->sum("total");
-		$credit_limit_used = number_format($amount_to_be_settled + $unpaid, 2, ".", "");
-		$use_credit_limit = number_format($credit_limit - $credit_limit_used > 0 ? $credit_limit - $credit_limit_used : 0, 2, ".", "");
-		if ($use_credit_limit < $invoice_data["total"]) {
-			return json(["status" => 400, "msg" => "The current credit balance is insufficient, and the credit cannot be used to pay"]);
-		}
-		$time = time();
-		$update_invoice = ["paid_time" => $time, "status" => "Paid", "use_credit_limit" => 1, "payment_status" => "Paid"];
-		hook("invoice_paid", ["invoice_id" => $invoiceid]);
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-            $combination = app(InvoiceCombination::class);
-            $locked = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $uid)
-                ->where("delete_time", 0)->where("is_delete", 0)->whereIn("status", InvoiceBalance::PAYABLE_STATUSES)
-                ->where("payment_status", "<>", "Paid")->lock()->find();
-            if (!$locked || !$combination->canPay($locked)) {
-                throw new \RuntimeException("Invoice is no longer payable");
-            }
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->update($update_invoice);
-			$IncoiceInfo = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("delete_time", 0)->find();
-			$client_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $IncoiceInfo["uid"])->value("credit");
-			$invoice_credit = $IncoiceInfo["subtotal"] - $IncoiceInfo["total"];
-			$client_credit = round($client_credit, 3);
-			$invoice_credit = round($invoice_credit, 3);
-			if ($invoice_credit > 0) {
-				if ($invoice_credit <= $client_credit + 0.01) {
-					$up_data["status"] = "Paid";
-					$up_data["paid_time"] = time();
-					$up_data["credit"] = $invoice_credit;
-					\App\Support\ThinkDbBridge::name("invoices")->where("id", $IncoiceInfo["id"])->update($up_data);
-					if ($invoice_credit <= $client_credit) {
-						\App\Support\ThinkDbBridge::name("clients")->where("id", $IncoiceInfo["uid"])->setDec("credit", $invoice_credit);
-					} else {
-						\App\Support\ThinkDbBridge::name("clients")->where("id", $IncoiceInfo["uid"])->setDec("credit", $client_credit);
-					}
-					credit_log(["uid" => $IncoiceInfo["uid"], "desc" => "Credit Applied to Invoice #" . $IncoiceInfo["id"], "amount" => $invoice_credit, "relid" => $IncoiceInfo["id"]]);
-				} else {
-					active_logs(sprintf("部分余额支付失败,失败原因：余额不足(可能将余额使用至另一订单) - 账单号#Invoice ID:%d - 交易单号#Transaction ID:%s", $IncoiceInfo["id"], ""), $IncoiceInfo["uid"]);
-					active_logs(sprintf("部分余额支付失败,失败原因：余额不足(可能将余额使用至另一订单) - 账单号#Invoice ID:%d - 交易单号#Transaction ID:%s", $IncoiceInfo["id"], ""), $IncoiceInfo["uid"], "", 2);
-					throw new \Exception("Insufficient balance");
-				}
-			}
-			if ($invoice_data["total"] > 0) {
-				$credit_limit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit_limit");
-				$amount_to_be_settled = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->sum("total");
-				$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $uid)->sum("total");
-				$credit_limit_used = number_format($amount_to_be_settled + $unpaid - $invoice_data["total"], 2, ".", "");
-				$use_credit_limit = number_format($credit_limit - $credit_limit_used > 0 ? $credit_limit - $credit_limit_used : 0, 2, ".", "");
-				if ($use_credit_limit < $invoice_data["total"]) {
-					active_log(sprintf($this->lang["Order_admin_clients_updatecreditlimit_fail"], $uid), $uid);
-					throw new \Exception("Insufficient remaining credit");
-				}
-			}
-            $combination->settle($locked, $time);
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return json(["status" => 400, "msg" => "Payment failed:" . $e->getMessage()]);
-		}
-		$invoice_logic = new \app\common\logic\Invoices();
-		$invoice_logic->processPaidInvoice($invoiceid);
+
 		$result["status"] = 1001;
 		$result["msg"] = "支付完成";
 		$result["data"]["hostid"] = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
-		$result["data"]["url"] = $invoice_data["url"] ?: "";
-		if ((strpos($param["downstream_url"], "https://") === 0 || strpos($param["downstream_url"], "http://") === 0) && strlen($param["downstream_token"]) == 32 && is_numeric($param["downstream_id"])) {
+		$result["data"]["url"] = $settlement["data"]["url"] ?: "";
+		if (!empty($result["data"]["hostid"][0])
+			&& (strpos($param["downstream_url"] ?? "", "https://") === 0 || strpos($param["downstream_url"] ?? "", "http://") === 0)
+			&& strlen($param["downstream_token"] ?? "") == 32 && is_numeric($param["downstream_id"] ?? null)) {
 			$stream_info = \App\Support\ThinkDbBridge::name("host")->where("id", \intval($result["data"]["hostid"][0]))->value("stream_info");
-			$stream_info = json_decode($stream_info, true) ?: [];
+			$stream_info = json_decode((string) $stream_info, true) ?: [];
 			$stream_info["downstream_url"] = $param["downstream_url"];
 			$stream_info["downstream_token"] = $param["downstream_token"];
 			$stream_info["downstream_id"] = $param["downstream_id"];

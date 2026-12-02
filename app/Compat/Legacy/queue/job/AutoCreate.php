@@ -47,6 +47,7 @@ class AutoCreate extends \app\queue\common\JobCommon
 				$logic_run_map->saveMap($data_i, 0, 300, 1);
 			}
 		}
+		return $result["status"] == 200;
 	}
 	public function delaty(&$data)
 	{

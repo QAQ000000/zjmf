@@ -10,6 +10,7 @@ class Email
 	private $isDebug = 0;
 	public $mail;
 	public $is_admin = false;
+	public bool $reportDeliveryStatus = false;
 	public function __construct()
 	{
 		$this->mail = new \PHPMailer\PHPMailer\PHPMailer();
@@ -250,7 +251,7 @@ class Email
 			$email = $this->getEmail($uid, $type);
 		}
 		if (!$email) {
-			return false;
+			return $this->reportDeliveryStatus ? ["status" => "skipped"] : false;
 		}
 		if ($admin && $type == "support") {
 			$template = $this->getEmailTemplateByName($name, "admin", $uid);
@@ -261,7 +262,7 @@ class Email
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $template);
 		if (empty($template)) {
-			return false;
+			return $this->reportDeliveryStatus ? ["status" => "skipped"] : false;
 		}
 		$clients = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		$subject = str_replace(["{SYSTEM_COMPANYNAME}", "{ACTION_IP}", "{USERNAME}"], [configuration("company_name") ?? "智简魔方", !empty($ip) ? $ip : get_client_ip(0, true), $clients["username"] ?? ""], $template["subject"]);
@@ -285,7 +286,7 @@ class Email
 		$email_operator = configuration("email_operator");
 		$_data["config"] = pluginConfig(ucfirst($email_operator), "mail");
 		if (!$this->checkEmailOperator($email_operator)) {
-			return false;
+			return $this->reportDeliveryStatus ? ["status" => "skipped"] : false;
 		}
 		hook("before_email_send", ["email" => $email, "subject" => $subject, "content" => $body]);
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");

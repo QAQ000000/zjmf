@@ -95,6 +95,26 @@ class InvoiceCombinationTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => 61, 'total' => 40, 'credit' => 10]);
     }
 
+    public function test_credit_limit_settlement_registers_the_combined_parent_and_children_together(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => '85.00']);
+        DB::table('configuration')->insert([
+            ['setting' => 'credit_limit', 'value' => '1'],
+            ['setting' => 'shd_credit_limit', 'value' => '1'],
+        ]);
+        $parent = $this->postJson('/combine_invoices', ['ids' => [61, 62]])->assertJsonPath('status', 200)->json('data.invoice_id');
+        $this->postJson('/openapi/invoices/'.$parent.'/credit')->assertOk()->assertJsonPath('status', 1001);
+
+        $this->assertDatabaseHas('invoices', ['id' => $parent, 'status' => 'Paid', 'use_credit_limit' => 1, 'total' => 85]);
+        foreach ([61, 62] as $source) {
+            $this->assertDatabaseHas('invoices', ['id' => $source, 'status' => 'Paid', 'use_credit_limit' => 0]);
+            $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => $source]);
+        }
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => $parent, 'status' => 'queued']);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 3);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 100]);
+    }
+
     public function test_paying_a_source_first_prevents_a_parent_from_being_created_for_that_selection(): void
     {
         $this->assertTrue($this->receipt(62, 25, 'source-paid-first'));
@@ -201,6 +221,8 @@ class InvoiceCombinationTest extends TestCase
     private function clientColumns(Blueprint $table): void
     {
         $table->decimal('credit')->default(0);
+        $table->integer('is_open_credit_limit')->default(0);
+        $table->decimal('credit_limit')->default(0);
         $table->integer('currency')->default(1);
         $table->integer('status')->default(1);
         $table->string('username')->default('client fixture');

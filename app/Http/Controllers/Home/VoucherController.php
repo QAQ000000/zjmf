@@ -335,6 +335,13 @@ class VoucherController extends CommonController
 			$total += $tmp3["price"];
 			$total = $total > 0 ? floatval($total) : 0;
 			$invoice_data = ["uid" => $uid, "create_time" => time(), "subtotal" => $total, "credit" => 0, "total" => $total, "status" => "Unpaid", "payment" => $payment, "type" => "voucher", "url" => "invoicelist"];
+			$fulfillment = null;
+			if ($total == 0) {
+				$invoice_data["status"] = "Paid";
+				$invoice_data["payment_status"] = "Paid";
+				$invoice_data["paid_time"] = $invoice_data["update_time"] = time();
+				$fulfillment = new \App\Services\Logic\Invoices();
+			}
 			$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoice_data);
 			$voucher_data = ["uid" => $uid, "invoice_id" => $invoice_id, "post_id" => $post_id, "type_id" => $type_id, "express_id" => $express_id, "amount" => $total, "create_time" => time(), "check_time" => 0, "update_time" => 0, "status" => "Unpaid", "notes" => ""];
 			$voucher_id = \App\Support\ThinkDbBridge::name("voucher")->insertGetId($voucher_data);
@@ -349,16 +356,19 @@ class VoucherController extends CommonController
 				$vvv["invoice_id"] = $invoice_id;
 			}
 			\App\Support\ThinkDbBridge::name("invoice_items")->insertAll($invoice_items);
+			$fulfillment?->recordPaidInvoiceDispatch($invoice_id);
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Throwable $e) {
 			\App\Support\ThinkDbBridge::rollback();
 			return jsons(["status" => 400, "msg" => lang("FAIL MESSAGE") . $e->getMessage()]);
 		}
 		$data = ["invoice_id" => $invoice_id];
-		if ($total == 0) {
-			\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->update(["status" => "Paid", "paid_time" => time(), "update_time" => time()]);
-			$invoice_logic = new \app\common\logic\Invoices();
-			$invoice_logic->processPaidInvoice($invoice_id);
+		if ($fulfillment !== null) {
+			try {
+				$fulfillment->processPaidInvoice($invoice_id);
+			} catch (\Throwable $error) {
+				report($error);
+			}
 			return jsons(["status" => 1001, "msg" => lang("BUY_SUCCESS")]);
 		} else {
 			return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);

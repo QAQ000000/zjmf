@@ -137,6 +137,25 @@ class PaidInvoiceFulfillmentTest extends TestCase
         $this->assertDatabaseCount('credit', 1);
     }
 
+    public function test_inline_failure_keeps_the_paid_invoice_available_for_cron_recovery(): void
+    {
+        $this->useDatabaseQueue();
+        DB::table('configuration')->where('setting', 'shd_process_paid_invoice')->update(['value' => '0']);
+        $this->denyRechargeLedgerWrites();
+
+        $this->assertFalse((new Invoices())->processPaidInvoice(71, false));
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'pending']);
+        $this->assertDatabaseCount('credit', 0);
+
+        DB::unprepared('DROP TRIGGER deny_recharge_ledger');
+        $this->travel(61)->seconds();
+        $this->artisan('zjmf:dispatch-paid-invoices')->assertSuccessful();
+        $this->workInvoiceQueue();
+
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'completed']);
+        $this->assertDatabaseCount('credit', 1);
+    }
+
     public function test_recovery_ignores_a_stale_job_when_the_original_publish_result_was_unknown(): void
     {
         $this->useDatabaseQueue();
@@ -193,6 +212,7 @@ class PaidInvoiceFulfillmentTest extends TestCase
             (require base_path("database/migrations/2026_11_28_{$migration}.php"))->up();
         }
         (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
+        (require base_path('database/migrations/2026_12_02_000004_create_paid_invoice_effects_table.php'))->up();
         DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
         DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'type' => 'recharge', 'amount' => '5.25']);
     }

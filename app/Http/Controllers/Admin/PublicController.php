@@ -38,19 +38,40 @@ class PublicController extends BaseController
 		$url = rtrim((string) configuration("domain"), "/") . "/" . adminAddress() . "/";
 		$input = file_get_contents("php://input");
 		$data = json_decode($input, true);
-		$sign = $data["sign"];
-		unset($data["sign"]);
-		$token = $data["token"];
-		unset($data["token"]);
-		ksort($data);
-		$cache_token = \think\facade\Cache::get(md5(json_encode($data)));
-		if ($cache_token != $token || empty($token) || empty($cache_token)) {
+		$sign = $data["sign"] ?? null;
+		$token = $data["token"] ?? null;
+		if (!is_string($token) || $token === "" || !is_string($sign)) {
 			exit("fail");
 		}
-		\think\facade\Cache::rm(md5(json_encode($data)));
-		$real_sign = legacyAsyncPayloadSign($data);
-		if ($real_sign != $sign) {
+		unset($data["sign"], $data["token"]);
+		ksort($data);
+		$key = md5(json_encode($data));
+		$lock = Cache::lock("legacy-async-dispatch:" . $key, 10);
+		$authenticated = $lock->get(static function () use ($key, $token) {
+			$expected = \think\facade\Cache::get($key);
+			if (!is_string($expected) || !hash_equals($expected, $token)) {
+				return false;
+			}
+			\think\facade\Cache::rm($key);
+			return true;
+		});
+		if (!$authenticated) {
+			exit("fail");
+		}
+		if (!hash_equals(legacyAsyncPayloadSign($data), $sign)) {
 			return json(["status" => 400, "msg" => "error"]);
+		}
+		if (count($data) === 1 && ($data[0]["url"] ?? null) === "paid_invoice_effects") {
+			$results = [];
+			foreach ($data[0]["data"] as $key => $task) {
+				try {
+					$results[$key] = \App\Services\Logic\PaidInvoiceEffects::deliver($task);
+				} catch (\Throwable $e) {
+					report($e);
+					$results[$key] = false;
+				}
+			}
+			return json(["status" => in_array(false, $results, true) ? 400 : 200, "data" => $results]);
 		}
 		$queue = curl_multi_init();
 		$map = [];

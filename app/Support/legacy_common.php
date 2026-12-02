@@ -4363,7 +4363,7 @@ function asyncCurlMulti($data, $timeout = 5)
 	ksort($data);
 	$send_data = $data;
 	$data["sign"] = legacyAsyncPayloadSign($send_data);
-	$token = md5(microtime(true) . rand(10000, 99999));
+	$token = bin2hex(random_bytes(16));
 	\think\facade\Cache::set(md5(json_encode($send_data)), $token, 3600);
 	$data["token"] = $token;
 	$url = rtrim((string) configuration("domain"), "/") . "/" . adminAddress() . "/async_curl_multi";
@@ -4387,6 +4387,7 @@ function asyncCurlMulti($data, $timeout = 5)
 	$content = curl_exec($curl);
 	$curl_errno = curl_errno($curl);
 	$httpCode = (int) curl_getinfo($curl)["http_code"];
+	$error = curl_error($curl);
 	curl_close($curl);
 	$reply = is_string($content) ? json_decode($content, true) : null;
 	$accepted = $curl_errno === 0 && $httpCode >= 200 && $httpCode < 300
@@ -4394,7 +4395,7 @@ function asyncCurlMulti($data, $timeout = 5)
 	if (!$accepted) {
 		\think\facade\Log::warning("Legacy async dispatch failed", ["http_code" => $httpCode, "curl_errno" => $curl_errno]);
 	}
-	return ["status" => $accepted ? 200 : 400, "http_code" => $httpCode, "curl_errno" => $curl_errno, "data" => $reply];
+	return ["status" => $accepted ? 200 : 400, "http_code" => $httpCode, "curl_errno" => $curl_errno, "error" => $error, "data" => $reply];
 }
 function curlTime($url, $timeout = 5)
 {

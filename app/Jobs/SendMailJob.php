@@ -20,10 +20,17 @@ class SendMailJob implements ShouldQueue
 
     public function handle(): void
     {
+        $this->deliver();
+    }
+
+    public function deliver(bool $tracked = false): bool
+    {
         $d = $this->payload;
-        QueueRequestContext::run($d, static function () use ($d): void {
+        return QueueRequestContext::run($d, static function () use ($d, $tracked): bool {
             $email = app(Email::class);
             $isAdmin = $email->is_admin;
+            $reportDeliveryStatus = $email->reportDeliveryStatus;
+            $email->reportDeliveryStatus = $tracked;
             $email->is_admin = $d['is_admin'] ?? $isAdmin;
             try {
                 $result = $email->sendEmailBaseFinal(
@@ -42,8 +49,13 @@ class SendMailJob implements ShouldQueue
                 if (!empty($d['retry_on_delivery_failure']) && is_array($result) && ($result['status'] ?? null) !== 'success') {
                     throw new RuntimeException('The mail provider rejected the login notification.');
                 }
+                if ($tracked && !is_array($result)) {
+                    throw new RuntimeException('The mail provider result could not be confirmed.');
+                }
+                return is_array($result) && in_array($result['status'] ?? null, ['success', 'skipped'], true);
             } finally {
                 $email->is_admin = $isAdmin;
+                $email->reportDeliveryStatus = $reportDeliveryStatus;
             }
         });
     }

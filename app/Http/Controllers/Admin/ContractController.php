@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\ContractSigning;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
 
@@ -605,56 +606,41 @@ class ContractController extends AdminBaseController
 	 */
 	public function contractPagePost()
 	{
-		$uid = request()->uid;
-		$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		$param = $this->request->param();
-		$id = intval($param["id"]);
-		$contract_pdf = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->find();
-		if (empty($contract_pdf)) {
-			return jsonrule(["status" => 400, "msg" => "合同不存在"]);
+		$id = (int) ($param["id"] ?? 0);
+		$source = $param["sign"] ?? "";
+		if (!is_string($source)) {
+			return jsonrule(["status" => 400, "msg" => "签名失败"]);
 		}
-		$is_preview = ($param["type"] ?? "") === "I";
-		$img = $contract_pdf["sign_addr"] ?? "";
-		if (!empty($param["sign"])) {
-			$str = trim($param["sign"]);
-			$img = base64DecodeImage($str, config("contract_sign"));
-			if (!$img) {
-				return jsonrule(["status" => 400, "msg" => "签名失败"]);
-			}
+		$error = app(ContractSigning::class)->generate(
+			$id,
+			null,
+			($param["type"] ?? "") === "I",
+			trim($source),
+			fn (array $contract, string $path) => $this->writeContractPdf($contract, $path, trim($param["content"] ?? "")),
+			requireSignature: false,
+		);
+		if ($error !== null) {
+			return jsonrule(["status" => 400, "msg" => $error]);
 		}
+		return jsonrule(["status" => 200, "msg" => "签订成功"]);
+	}
+
+	private function writeContractPdf(array $contract_pdf, string $pdf_path, string $content): ?string
+	{
 		$contract = \App\Support\ThinkDbBridge::name("contract")->where("id", $contract_pdf["contract_id"])->find();
-		$info["user"] = $client["username"];
+		if (!$contract) {
+			return "合同模板不存在";
+		}
+		$info["user"] = ThinkDbBridge::name("clients")->where("id", $contract_pdf["uid"])->value("username") ?? "";
 		$info["title"] = $contract["name"];
 		$info["subject"] = "";
 		$info["keywords"] = "";
-		$info["content"] = trim($param["content"]);
+		$info["content"] = $content;
 		$info["HT"] = true;
-		$pdf_address = time() . uniqid($uid) . ".pdf";
-		$info["path"] = config("contract") . $pdf_address;
-		if (!file_exists(dirname($info["path"]))) {
-			mkdir(dirname($info["path"]), 744);
-		}
+		$info["path"] = $pdf_path;
 		$pdf = new \app\common\logic\Pdf();
 		$pdf->createPDF($info);
-		$updates = ["pdf_address" => $pdf_address];
-		if (!$is_preview) {
-			$updates += ["sign_addr" => $img, "status" => 1];
-		}
-		if (!\App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->update($updates)) {
-			return jsonrule(["status" => 400, "msg" => "签订失败"]);
-		}
-		$retained_sign = $is_preview ? ($contract_pdf["sign_addr"] ?? "") : $img;
-		foreach ([
-			[config("contract_sign"), $contract_pdf["sign_addr"] ?? "", $retained_sign],
-			[config("contract"), $contract_pdf["pdf_address"] ?? "", $pdf_address],
-		] as [$directory, $old_file, $retained_file]) {
-			if ($old_file !== "" && $old_file !== $retained_file && is_file($directory . $old_file)) {
-				unlink($directory . $old_file);
-			}
-		}
-		if ($is_preview && $img !== $retained_sign && is_file(config("contract_sign") . $img)) {
-			unlink(config("contract_sign") . $img);
-		}
-		return jsonrule(["status" => 200, "msg" => "签订成功"]);
+		return null;
 	}
 }

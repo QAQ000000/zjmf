@@ -104,6 +104,30 @@ class LegacyAsyncTaskSignatureCompatibilityTest extends TestCase
         $this->assertSame([], $result['effects']);
     }
 
+    public static function billingFailures(): array
+    {
+        return ['partial delivery' => ['billing_partial', ['mail:default' => 'completed', 'mail:client' => 'failed', 'create' => 'completed'], [1, 2, 1]],
+            'no HTTP response' => ['billing_timeout', ['mail:default' => 'failed', 'mail:client' => 'failed', 'create' => 'failed'], [1, 1, 1]],
+            'reply lost after delivery' => ['billing_lost_reply', ['mail:default' => 'completed', 'mail:client' => 'completed', 'create' => 'completed'], [1, 1, 1]]];
+    }
+
+    #[DataProvider('billingFailures')]
+    public function test_billing_uses_durable_item_results_when_the_legacy_transport_fails(string $mode, array $states, array $calls): void
+    {
+        $result = $this->runPipeline($mode);
+
+        $this->assertSame($mode === 'billing_lost_reply' ? 'completed' : 'queued', $result['after_first']['dispatch']);
+        $this->assertEquals($states, $result['after_first']['states']);
+        $this->assertSame('completed', $result['after_retry']['dispatch']);
+        $this->assertSame($calls, array_values($result['calls']));
+        $this->assertSame(1, $result['ledger_rows']);
+        $this->assertSame(15.25, $result['balance']);
+        $this->assertSame($mode === 'billing_lost_reply' ? 1 : 2, count($result['requests']));
+        if ($mode === 'billing_timeout') {
+            $this->assertSame('HTTP 100, cURL 28', $result['after_first']['error']);
+        }
+    }
+
     public static function rejectedPayloads(): array
     {
         return [['tampered'], ['missing_token'], ['replay']];

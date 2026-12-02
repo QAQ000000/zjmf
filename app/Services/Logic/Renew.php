@@ -4,6 +4,7 @@ namespace App\Services\Logic;
 
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class Renew
 {
@@ -254,23 +255,10 @@ class Renew
 				}
 				return $res;
 			} else {
-				\App\Support\ThinkDbBridge::startTrans();
-				try {
-					$credit = bcsub($amount_old, $total, 2);
-					if ($credit > 0) {
-						\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $credit);
-					}
-					credit_log(["uid" => $uid, "desc" => "已支付金额大于新账单续费金额,退款多余金额至余额", "amount" => $credit, "relid" => $invoice_id]);
-					\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->update(["status" => "Paid", "paid_time" => time()]);
-					$invoice_logic = new Invoices();
-					$invoice_logic->is_admin = $this->is_admin;
-					$invoice_logic->processPaidInvoice($invoice_id);
-					\App\Support\ThinkDbBridge::commit();
-					return ["status" => 1001, "msg" => lang("续费成功"), "data" => ["invoice_id" => $invoice_id]];
-				} catch (\Exception $e) {
-					\App\Support\ThinkDbBridge::rollback();
+				if (!$this->settleReplacementInvoice($invoice_id, $uid, bcsub($amount_old, $total, 2))) {
 					return ["status" => 400, "msg" => lang("续费失败")];
 				}
+				return ["status" => 1001, "msg" => lang("续费成功"), "data" => ["invoice_id" => $invoice_id]];
 			}
 		} else {
 			return $res;
@@ -434,15 +422,9 @@ class Renew
 								}
 								return $res;
 							} else {
-								$credit = bcsub($amount_old, $amount, 2);
-								if ($credit > 0) {
-									\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $credit);
-									credit_log(["uid" => $uid, "desc" => "已支付金额大于新账单续费金额,退款多余金额至余额", "amount" => $credit, "relid" => $invoice_id]);
+								if (!$this->settleReplacementInvoice($invoice_id, $uid, bcsub($amount_old, $amount, 2))) {
+									return ["status" => 400, "msg" => lang("续费失败")];
 								}
-								\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->update(["status" => "Paid", "paid_time" => time()]);
-								$invoice_logic = new Invoices();
-								$invoice_logic->is_admin = $this->is_admin;
-								$invoice_logic->processPaidInvoice($invoice_id);
 								return ["status" => 1001, "msg" => "续费成功", "data" => ["invoice_id" => $invoice_id]];
 							}
 						} else {
@@ -461,6 +443,38 @@ class Renew
 		} else {
 			return ["status" => 400, "msg" => lang("不满足续费条件")];
 		}
+	}
+	private function settleReplacementInvoice(int $invoiceId, int $uid, string $credit): bool
+	{
+		$fulfillment = new Invoices();
+		$fulfillment->is_admin = $this->is_admin;
+		try {
+			DB::transaction(static function () use ($invoiceId, $uid, $credit, $fulfillment): void {
+				if (bccomp($credit, "0", 2) > 0) {
+					if (ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $credit) !== 1) {
+						throw new \RuntimeException("Renewal customer not found");
+					}
+					credit_log(["uid" => $uid, "desc" => "已支付金额大于新账单续费金额,退款多余金额至余额", "amount" => $credit, "relid" => $invoiceId]);
+				}
+				$updated = DB::table("invoices")->where("id", $invoiceId)->where("uid", $uid)->where("status", "Unpaid")
+					->where("delete_time", 0)->where("payment_status", "<>", "Paid")->update([
+						"status" => "Paid", "payment_status" => "Paid", "paid_time" => time(),
+					]);
+				if ($updated !== 1) {
+					throw new \RuntimeException("Replacement renewal invoice was changed");
+				}
+				$fulfillment->recordPaidInvoiceDispatch($invoiceId);
+			}, 3);
+		} catch (\Throwable $error) {
+			report($error);
+			return false;
+		}
+		try {
+			$fulfillment->processPaidInvoice($invoiceId);
+		} catch (\Throwable $error) {
+			report($error);
+		}
+		return true;
 	}
 	public function calculatedPrice($hostid, $compute_cycle = "", $type = 0, $flags = 1)
 	{

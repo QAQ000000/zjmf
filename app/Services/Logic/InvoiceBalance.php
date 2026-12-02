@@ -11,21 +11,25 @@ class InvoiceBalance
 {
     public const PAYABLE_STATUSES = ['Unpaid', 'Overdue', 'Collections'];
 
-    public function netReceipts(int $invoiceId): string
+    public function netReceipts(int $invoiceId, bool $lock = false): string
     {
-        return $this->netReceiptsByInvoice([$invoiceId])[$invoiceId] ?? '0.00';
+        return $this->netReceiptsByInvoice([$invoiceId], $lock)[$invoiceId] ?? '0.00';
     }
 
     /** @return array<int, string> */
-    public function netReceiptsByInvoice(array $invoiceIds): array
+    public function netReceiptsByInvoice(array $invoiceIds, bool $lock = false): array
     {
         if ($invoiceIds === []) {
             return [];
         }
 
         $amounts = [];
-        foreach (DB::table('accounts')->whereIn('invoice_id', $invoiceIds)->where('delete_time', 0)
-            ->select('invoice_id', 'amount_in', 'amount_out')->cursor() as $receipt) {
+        $receipts = DB::table('accounts')->whereIn('invoice_id', $invoiceIds)->where('delete_time', 0)
+            ->select('invoice_id', 'amount_in', 'amount_out');
+        if ($lock) {
+            $receipts->orderBy('id')->lockForUpdate();
+        }
+        foreach ($receipts->cursor() as $receipt) {
             $net = bcsub((string) $receipt->amount_in, (string) $receipt->amount_out, 2);
             $amounts[$receipt->invoice_id] = bcadd($amounts[$receipt->invoice_id] ?? '0.00', $net, 2);
         }

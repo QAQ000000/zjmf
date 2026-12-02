@@ -13,7 +13,7 @@ final class QueueRequestContext
         return $payload;
     }
 
-    public static function run(array $payload, Closure $callback): void
+    public static function run(array $payload, Closure $callback): mixed
     {
         $attributes = request()->attributes;
         $context = [];
@@ -26,7 +26,7 @@ final class QueueRequestContext
         $previous = array_intersect_key($attributes->all(), $context);
         $attributes->add($context);
         try {
-            $callback();
+            return $callback();
         } finally {
             foreach (array_keys($context) as $key) {
                 $attributes->remove($key);

@@ -20,8 +20,13 @@ class SendSmsJob implements ShouldQueue
 
     public function handle(): void
     {
+        $this->deliver();
+    }
+
+    public function deliver(): bool
+    {
         $d = $this->payload;
-        QueueRequestContext::run($d, static function () use ($d): void {
+        return QueueRequestContext::run($d, static function () use ($d): bool {
             $sms = app(Sms::class);
             $phone = $d['phone'] ?? '';
             $parameters = $d['param'] ?? '';
@@ -37,6 +42,9 @@ class SendSmsJob implements ShouldQueue
                 && isset($result['data']) && (int) ($result['status'] ?? 0) !== 200) {
                 throw new RuntimeException('The SMS provider rejected the login notification.');
             }
+            // Disabled channels return a response instead of invoking the provider.
+            return $result instanceof \Symfony\Component\HttpFoundation\JsonResponse
+                || (is_array($result) && (int) ($result['status'] ?? 0) === 200);
         });
     }
 }

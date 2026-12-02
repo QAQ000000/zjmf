@@ -8,6 +8,9 @@ namespace Tests\Fixtures {
         public static array $effects = [];
         public static array $visits = [];
         public static array $result = [];
+        public static ?\Closure $receiver = null;
+        public static int $transportError = 0;
+        public static int $httpCode = 200;
     }
 }
 
@@ -36,10 +39,13 @@ namespace {
     if (!function_exists('curl_init')) {
         function curl_init() { return (object) ['options' => []]; }
         function curl_setopt($handle, $option, $value) { $handle->options[$option] = $value; return true; }
-        function curl_exec($handle) { AsyncPipeline::$requests[] = $handle->options; return '{"status":200}'; }
-        function curl_errno($handle) { return ($GLOBALS['argv'][1] ?? '') === 'transport_failure' ? CURLE_OPERATION_TIMEDOUT : 0; }
-        function curl_error($handle) { return ''; }
-        function curl_getinfo($handle) { return ['http_code' => 200, 'total_time' => 0]; }
+        function curl_exec($handle) {
+            AsyncPipeline::$requests[] = $handle->options;
+            return AsyncPipeline::$receiver ? (AsyncPipeline::$receiver)($handle->options) : '{"status":200}';
+        }
+        function curl_errno($handle) { return ($GLOBALS['argv'][1] ?? '') === 'transport_failure' ? CURLE_OPERATION_TIMEDOUT : AsyncPipeline::$transportError; }
+        function curl_error($handle) { return AsyncPipeline::$transportError ? 'Synthetic transport timeout' : ''; }
+        function curl_getinfo($handle) { return ['http_code' => AsyncPipeline::$httpCode, 'total_time' => 0]; }
         function curl_close($handle) {}
         function curl_multi_init() { return new \stdClass(); }
         function curl_multi_add_handle($multi, $handle) { AsyncPipeline::$requests[] = $handle->options; return CURLM_OK; }
@@ -142,6 +148,10 @@ namespace {
             ['CONTENT_TYPE' => 'application/json'], AsyncPipeline::$input);
         $response = $kernel->handle($request);
         AsyncPipeline::$result = ['auth_response' => json_decode($response->getContent(), true)];
+        exit;
+    }
+    if (str_starts_with($mode, 'billing_')) {
+        require __DIR__.'/paid_invoice_async_effects.php';
         exit;
     }
     $mail = ['relid' => 41, 'name' => '工单已回复提醒', 'type' => 'support', 'sync' => true, 'admin' => false, 'ip' => '127.0.0.1'];

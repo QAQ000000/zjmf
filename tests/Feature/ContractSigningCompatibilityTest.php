@@ -203,8 +203,8 @@ class ContractSigningCompatibilityTest extends TestCase
             $this->assertSame('Synthetic PDF output failure', $exception->getMessage());
         }
         $this->assertSame($before, (array) DB::table('contract_pdf')->find(71));
-        $this->assertFileExists($this->signDirectory.'old.png');
-        $this->assertFileExists($this->pdfDirectory.'old.pdf');
+        $this->assertSame([$this->signDirectory.'old.png'], glob($this->signDirectory.'*'));
+        $this->assertSame([$this->pdfDirectory.'old.pdf', $this->pdfDirectory.'stamp.png'], glob($this->pdfDirectory.'*'));
     }
 
     #[DataProvider('endpoints')]
@@ -220,8 +220,8 @@ class ContractSigningCompatibilityTest extends TestCase
             $this->assertStringContainsString('Synthetic update failure', $exception->getMessage());
         }
         $this->assertSame($before, (array) DB::table('contract_pdf')->find(71));
-        $this->assertFileExists($this->signDirectory.'old.png');
-        $this->assertFileExists($this->pdfDirectory.'old.pdf');
+        $this->assertSame([$this->signDirectory.'old.png'], glob($this->signDirectory.'*'));
+        $this->assertSame([$this->pdfDirectory.'old.pdf', $this->pdfDirectory.'stamp.png'], glob($this->pdfDirectory.'*'));
     }
 
     public static function homeContractActions(): array
@@ -259,6 +259,15 @@ class ContractSigningCompatibilityTest extends TestCase
         $this->assertSame([], ContractSigningPdfOutput::$outputs);
     }
 
+    public function test_signature_upload_rejects_an_image_header_that_does_not_match_the_file(): void
+    {
+        $this->postJson('/contract/contract_sign', ['id' => 71, 'sign' => 'data:image/jpeg;base64,'.self::PNG])
+            ->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('contract_pdf', ['id' => 71, 'status' => 2, 'sign_addr' => '']);
+        $this->assertSame([], glob(config('contract_sign').'*'));
+    }
+
     public function test_the_signature_endpoint_replaces_only_the_old_signature_and_retains_the_pdf(): void
     {
         $this->previousFilesFixture(true);
@@ -271,6 +280,87 @@ class ContractSigningCompatibilityTest extends TestCase
         $this->assertFileDoesNotExist($this->signDirectory.'old.png');
         $this->assertSame('old.pdf', $row->pdf_address);
         $this->assertSame('%PDF old', file_get_contents($this->pdfDirectory.'old.pdf'));
+    }
+
+    public function test_signature_upload_discards_its_image_when_the_contract_is_signed_during_the_update(): void
+    {
+        $this->previousFilesFixture(true);
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER signed_before_upload BEFORE UPDATE OF sign_addr ON contract_pdf
+            BEGIN
+                UPDATE contract_pdf SET status = 1 WHERE id = OLD.id;
+                SELECT RAISE(IGNORE);
+            END
+            SQL);
+
+        $this->postJson('/contract/contract_sign', $this->signedPayload() + ['id' => 71])
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '合同状态已变更，请刷新后重试');
+
+        $row = DB::table('contract_pdf')->find(71);
+        $this->assertSame(1, $row->status);
+        $this->assertSame('old.png', $row->sign_addr);
+        $this->assertSame('old.pdf', $row->pdf_address);
+        $this->assertSame([$this->signDirectory.'old.png'], glob($this->signDirectory.'*'));
+        $this->assertSame(base64_decode(self::PNG), file_get_contents($this->signDirectory.'old.png'));
+        $this->assertSame('%PDF old', file_get_contents($this->pdfDirectory.'old.pdf'));
+    }
+
+    #[DataProvider('endpoints')]
+    public function test_pdf_transition_that_affects_no_rows_discards_both_new_files(string $mode): void
+    {
+        $this->previousFilesFixture(true);
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER ignore_pdf_update BEFORE UPDATE OF pdf_address ON contract_pdf
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END
+            SQL);
+
+        $this->submit($mode, $this->signedPayload())
+            ->assertOk()
+            ->assertJsonPath('status', 400)
+            ->assertJsonPath('msg', '合同状态已变更，请刷新后重试');
+
+        $row = DB::table('contract_pdf')->find(71);
+        $this->assertSame(2, $row->status);
+        $this->assertSame('old.png', $row->sign_addr);
+        $this->assertSame('old.pdf', $row->pdf_address);
+        $this->assertCount(1, ContractSigningPdfOutput::$outputs);
+        $this->assertFileDoesNotExist(ContractSigningPdfOutput::$outputs[0]);
+        $this->assertSame([$this->signDirectory.'old.png'], glob($this->signDirectory.'*'));
+        $this->assertSame('%PDF old', file_get_contents($this->pdfDirectory.'old.pdf'));
+    }
+
+    #[DataProvider('endpoints')]
+    public function test_preview_and_signing_cannot_replace_a_signed_contract(string $mode): void
+    {
+        $this->previousFilesFixture(true);
+        DB::table('contract_pdf')->where('id', 71)->update(['status' => 1]);
+        $before = (array) DB::table('contract_pdf')->find(71);
+
+        $this->submit($mode, $this->signedPayload() + ['type' => 'I'])->assertOk()->assertJsonPath('status', 400);
+        $this->submit($mode, $this->signedPayload())->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertSame($before, (array) DB::table('contract_pdf')->find(71));
+        $this->assertSame([], ContractSigningPdfOutput::$outputs);
+        $this->assertSame([$this->signDirectory.'old.png'], glob($this->signDirectory.'*'));
+        $this->assertSame('%PDF old', file_get_contents($this->pdfDirectory.'old.pdf'));
+    }
+
+    #[DataProvider('endpoints')]
+    public function test_preview_discards_an_inline_signature_and_keeps_the_existing_one(string $mode): void
+    {
+        $this->previousFilesFixture(true);
+        $this->submit($mode, $this->signedPayload() + ['type' => 'I'])->assertOk()->assertJsonPath('status', 200);
+
+        $row = DB::table('contract_pdf')->find(71);
+        $this->assertSame(2, $row->status);
+        $this->assertSame('old.png', $row->sign_addr);
+        $this->assertSame([$this->signDirectory.'old.png'], glob($this->signDirectory.'*'));
+        $this->assertFileExists($this->pdfDirectory.$row->pdf_address);
+        $this->assertFileDoesNotExist($this->pdfDirectory.'old.pdf');
     }
 
     public function test_signing_with_an_unknown_user_agent_still_generates_the_pdf(): void

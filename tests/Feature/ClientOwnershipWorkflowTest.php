@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\InvoicePaidJob;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -181,6 +183,39 @@ class ClientOwnershipWorkflowTest extends TestCase
         $this->assertSame(self::OTHER_CLIENT_ID, DB::table('voucher_type')->where('id', 2)->value('uid'));
     }
 
+    public function test_free_voucher_persists_paid_invoice_and_dispatch_together(): void
+    {
+        $this->createVoucherTables();
+        (require database_path('migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
+        DB::table('configuration')->where('setting', 'voucher_rate')->update(['value' => '0']);
+        DB::table('configuration')->insert(['setting' => 'shd_process_paid_invoice', 'value' => '1']);
+        DB::table('express')->where('id', 1)->update(['price' => 0]);
+        DB::table('invoices')->insert([
+            'id' => 31, 'uid' => self::CLIENT_ID, 'status' => 'Paid', 'type' => 'product', 'subtotal' => 100,
+        ]);
+        Queue::fake();
+        DB::unprepared("CREATE TRIGGER reject_voucher_dispatch BEFORE INSERT ON paid_invoice_dispatches
+            BEGIN SELECT RAISE(ABORT, 'Synthetic voucher dispatch failure'); END");
+        $params = ['type_id' => 1, 'post_id' => 1, 'express_id' => 1, 'invoice_ids' => [31]];
+
+        $this->postJson('/voucher/issuevoucher', $params)->assertOk()->assertJsonPath('status', 400);
+        $this->assertDatabaseCount('voucher', 0);
+        $this->assertDatabaseCount('voucher_invoices', 0);
+        $this->assertDatabaseCount('invoice_items', 0);
+        $this->assertDatabaseCount('invoices', 1);
+        Queue::assertNothingPushed();
+
+        DB::unprepared('DROP TRIGGER reject_voucher_dispatch');
+        $this->postJson('/voucher/issuevoucher', $params)->assertOk()->assertJsonPath('status', 1001);
+        $invoice = DB::table('invoices')->where('type', 'voucher')->sole();
+        $this->assertSame('Paid', $invoice->status);
+        $this->assertSame('Paid', $invoice->payment_status);
+        $this->assertDatabaseHas('paid_invoice_dispatches', [
+            'invoice_id' => $invoice->id, 'paid_time' => $invoice->paid_time, 'status' => 'queued',
+        ]);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
     public function test_contract_candidates_keep_both_eligible_branches_within_the_current_customer(): void
     {
         $this->createHosts();
@@ -313,14 +348,15 @@ class ClientOwnershipWorkflowTest extends TestCase
         Schema::create('invoices', function (Blueprint $table) {
             $table->increments('id');
             $table->integer('uid');
-            foreach (['status', 'type', 'payment', 'url'] as $field) {
+            foreach (['status', 'payment_status', 'type', 'payment', 'url'] as $field) {
                 $table->string($field)->default('');
             }
             foreach (['subtotal', 'credit', 'total'] as $field) {
                 $table->decimal($field)->default(0);
             }
-            $table->integer('create_time')->default(0);
-            $table->integer('delete_time')->default(0);
+            foreach (['create_time', 'update_time', 'paid_time', 'delete_time'] as $field) {
+                $table->integer($field)->default(0);
+            }
         });
         Schema::create('voucher', function (Blueprint $table) {
             $table->increments('id');

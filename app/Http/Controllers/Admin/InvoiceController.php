@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Support\AdminLogDescription;
 
 use App\Services\Logic\AffiliateCommissionSettlement;
+use App\Services\Logic\CreditLimitSettlement;
 use App\Services\Logic\DcimAddOnCancellation;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
@@ -604,7 +605,7 @@ class InvoiceController extends GetUserController
 			$invoices["use_credit_limit"] = 0;
 		}
 		if ($invoices["status"] != "Paid" || $invoices["status"] == "Refunded") {
-			$credit_limit = $this->getUseCreditLimit($invoices["uid"]);
+			$credit_limit = app(CreditLimitSettlement::class)->available((int) $invoices["uid"]);
 			$exists_pay = ["credit" => ["is_pay" => $invoices["use_credit_limit"] == 1 ? 0 : ($invoices["user_credit"] > 0 ? 1 : 0), "money" => $invoices["user_credit"] > 0 ? $invoices["user_credit"] : 0], "credit_limit" => ["is_pay" => $invoices["is_open_credit_limit"] && $invoices["sub"] <= $credit_limit && $virtual_credit == 0 ? $credit_limit_is_pay : 0, "money" => $credit_limit ?: 0]];
 		}
 		$currencyId = priorityCurrency($uid);
@@ -1170,80 +1171,14 @@ class InvoiceController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => "未找到支付项目"]);
 		}
 
-		$invoice_logic = new Invoices();
-		$invoice_logic->is_admin = true;
-		try {
-			ThinkDbBridge::transaction(function () use ($invoiceid, $invoice_logic): void {
-				$invoice = ThinkDbBridge::name("invoices")->where("id", $invoiceid)->lock()->find();
-				if (!$invoice) {
-					throw new \think\Exception("账单未找到");
-				}
-				if ($invoice["delete_time"] || $invoice["is_delete"]) {
-					throw new \think\Exception("账单已过期");
-				}
-				if ($invoice["status"] === "Paid" || $invoice["payment_status"] === "Paid" || $invoice["total"] == 0) {
-					throw new \think\Exception("账单已支付");
-				}
-				$combination = app(InvoiceCombination::class);
-				if (!in_array($invoice["status"], InvoiceBalance::PAYABLE_STATUSES, true) || $invoice["total"] < 0
-					|| !$combination->canPay($invoice)) {
-					throw new \think\Exception("账单不可支付");
-				}
-				if ($invoice["type"] === "credit_limit" || $invoice["type"] === "combine") {
-					throw new \think\Exception("信用额账单不可使用信用额支付");
-				}
-				if ($invoice["credit"] > 0) {
-					throw new \think\Exception("当前账单使用了余额,不可使用信用额支付");
-				}
-
-				$uid = $invoice["uid"];
-				// A customer's invoices share one credit limit. Read its usage only after locking the customer.
-				$client = ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
-				if (!$client || !$this->mayAccessClient($client)) {
-					throw new \think\Exception("账单未找到");
-				}
-				if (!$client["is_open_credit_limit"]) {
-					throw new \think\Exception("信用额未开通,不可使用信用额支付");
-				}
-				if ($this->getInterfacePay($invoiceid, $uid)) {
-					throw new \think\Exception("当前账单使用了接口支付,不可使用信用额支付");
-				}
-				if (bccomp($this->getUseCreditLimit($uid, $client["credit_limit"]), (string) $invoice["total"], 2) < 0) {
-					throw new \think\Exception("当前信用额余额不足,不可使用信用额支付");
-				}
-
-				$paidTime = time();
-				$updated = $this->currentInvoice($invoice)
-					->update(["paid_time" => $paidTime, "status" => "Paid", "use_credit_limit" => 1, "payment_status" => "Paid"]);
-				if ($updated !== 1) {
-					throw new \think\Exception("账单不可支付");
-				}
-				$combination->settle($invoice, $paidTime, $invoice_logic);
-				$invoice_logic->recordPaidInvoiceDispatch($invoiceid);
-			});
-		} catch (\think\Exception $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
-		} catch (\Throwable $e) {
-			report($e);
-			return jsonrule(["status" => 400, "msg" => "支付失败"]);
+		$uid = (int) ThinkDbBridge::name("invoices")->where("id", $invoiceid)->value("uid");
+		$settlement = app(CreditLimitSettlement::class)->settle($uid, $invoiceid, mayAccessClient: $this->mayAccessClient(...));
+		if ($settlement["status"] !== 200) {
+			return jsonrule($settlement);
 		}
 
-		try {
-			hook("invoice_paid", ["invoice_id" => $invoiceid]);
-		} catch (\Throwable $e) {
-			report($e);
-		}
-		$this->runAfterInvoiceChange(static fn () => $invoice_logic->processPaidInvoice($invoiceid));
 		$hostIds = ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
 		return jsonrule(["status" => 200, "msg" => "支付成功", "data" => ["hostid" => $hostIds]]);
-	}
-	private function getUseCreditLimit($uid, $credit_limit = null)
-	{
-		$credit_limit ??= ThinkDbBridge::name("clients")->where("id", $uid)->value("credit_limit") ?? 0;
-		$amount_to_be_settled = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->sum("total");
-		$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $uid)->sum("total");
-		$available = bcsub((string) $credit_limit, bcadd((string) $amount_to_be_settled, (string) $unpaid, 2), 2);
-		return bccomp($available, "0", 2) > 0 ? $available : "0.00";
 	}
 	/**
 	 * @title 从账单中删除付款金额
@@ -1349,17 +1284,23 @@ class InvoiceController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => "退款参数错误"]);
 		}
 
-		$invoice_id = ThinkDbBridge::name("accounts")->where("id", $id)->where("delete_time", 0)->value("invoice_id");
-		if ($invoice_id === null) {
+		$receipt = DB::table("accounts")->where("id", $id)->where("delete_time", 0)->first(["invoice_id", "uid"]);
+		if ($receipt === null) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
+		$invoice_id = (int) $receipt->invoice_id;
+		$uid = (int) $receipt->uid;
 		$requestedAmount = number_format($amount, 2, ".", "");
 		try {
-			$result = ThinkDbBridge::transaction(function () use ($id, $invoice_id, $type, $requestedAmount, $params) {
+			$result = DB::transaction(function () use ($id, $invoice_id, $uid, $type, $requestedAmount, $params) {
+				if ($type === "addascredit" && DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["id"]) === null) {
+					throw new \RuntimeException("Refund customer not found");
+				}
 				$invoice = ThinkDbBridge::name("invoices")->where("id", $invoice_id)->lock()->find();
 				$account = ThinkDbBridge::name("accounts")->where("id", $id)
-					->where("invoice_id", $invoice_id)->where("delete_time", 0)->lock()->find();
-				if (!$account || !$this->mayAccessClientId((int) $account["uid"])
+					->where("invoice_id", $invoice_id)->where("uid", $uid)->where("delete_time", 0)->where("refund", 0)->lock()->find();
+				if (!$account || !$this->mayAccessClientId($uid)
+					|| ($invoice && (int) $invoice["uid"] !== $uid)
 					|| ($invoice && app(InvoiceCombination::class)->isReserved($invoice))) {
 					return ["status" => 400, "msg" => lang("ID_ERROR")];
 				}
@@ -1367,11 +1308,15 @@ class InvoiceController extends GetUserController
 					return ["status" => 400, "msg" => lang("信用额还款账单不可退款")];
 				}
 
-				$uid = $account["uid"];
-				$refunded = ThinkDbBridge::name("accounts")->where("refund", $id)->where("delete_time", 0)->sum("amount_out");
+				$refunded = "0.00";
+				$refunds = DB::table("accounts")->where("invoice_id", $invoice_id)->where("refund", $id)
+					->where("delete_time", 0)->orderBy("id")->lockForUpdate()->pluck("amount_out");
+				foreach ($refunds as $refund) {
+					$refunded = bcadd($refunded, (string) $refund, 2);
+				}
 				$paid = (string) $account["amount_in"];
-				$available = bcsub($paid, (string) $refunded, 2);
-				$amount = bccomp($requestedAmount, "0", 2) === 0 ? $paid : $requestedAmount;
+				$available = bcsub($paid, $refunded, 2);
+				$amount = bccomp($requestedAmount, "0", 2) === 0 ? $available : $requestedAmount;
 				if (bccomp($amount, "0", 2) <= 0 || bccomp($available, $amount, 2) < 0) {
 					return ["status" => 400, "msg" => lang("退款过多")];
 				}
@@ -1404,25 +1349,13 @@ class InvoiceController extends GetUserController
 					return ["status" => 200, "uid" => $uid, "amount" => $amount, "payment_id" => $res, "invoice_ids" => [$invoice_id]];
 				}
 				ThinkDbBridge::name("invoices")->where("id", $invoice_id)->update(["status" => "Refunded"]);
-				$subs = ThinkDbBridge::name("invoice_items")->field("rel_id,amount")->where("invoice_id", $invoice_id)
-					->where("type", "combine")->where("uid", $uid)->where("delete_time", 0)->select()->toArray();
-				$remaining = $amount;
 				$refundedInvoiceIds = [$invoice_id];
-				foreach ($subs as $sub) {
-					$refundedInvoiceIds[] = $sub["rel_id"];
-					$portion = bccomp($remaining, (string) $sub["amount"], 2) <= 0 ? $remaining : (string) $sub["amount"];
-					ThinkDbBridge::name("accounts")->insert(array_replace($ledger, [
-						"gateway" => $account["gateway"], "trans_id" => $transId, "amount_out" => $portion,
-						"invoice_id" => $sub["rel_id"], "delete_time" => 1,
-					]));
-					ThinkDbBridge::name("invoices")->where("id", $sub["rel_id"])->update(["status" => "Refunded"]);
-					$remaining = bcsub($remaining, $portion, 2);
-					if (bccomp($remaining, "0", 2) <= 0) {
-						break;
-					}
+				if (($invoice["type"] ?? null) === "combine") {
+					$refundedInvoiceIds = array_merge($refundedInvoiceIds,
+						$this->allocateCombinedRefund($ledger, $account["gateway"], $transId));
 				}
 				return ["status" => 200, "uid" => $uid, "amount" => $amount, "payment_id" => $res, "invoice_ids" => $refundedInvoiceIds];
-			});
+			}, 3);
 		} catch (\Throwable $e) {
 			report($e);
 			return jsonrule(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
@@ -1453,6 +1386,59 @@ class InvoiceController extends GetUserController
 		hook("invoice_refunded", $hook_data);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
+
+	private function allocateCombinedRefund(array $ledger, string $gateway, string $transId): array
+	{
+		$parentId = $ledger["invoice_id"];
+		$uid = $ledger["uid"];
+		$links = DB::table("invoice_items")->where("invoice_id", $parentId)->where("uid", $uid)
+			->where("type", "combine")->where("delete_time", 0)->orderBy("id")->lockForUpdate()->get(["rel_id", "amount"]);
+		$limits = [];
+		foreach ($links as $link) {
+			$limits[$link->rel_id] = bcadd($limits[$link->rel_id] ?? "0.00", (string) $link->amount, 2);
+		}
+		$children = DB::table("invoices")->whereIn("id", array_keys($limits))->where("uid", $uid)
+			->where("id", "<>", $parentId)->where("delete_time", 0)->orderBy("id")->lockForUpdate()->pluck("id");
+		if ($children->isEmpty()) {
+			return [];
+		}
+
+		// Keep legacy allocations against this child even when their original receipt was removed.
+		$prior = DB::table("accounts as allocation")->leftJoin("accounts as receipt", "receipt.id", "=", "allocation.refund")
+			->where("allocation.refund", ">", 0)->where(function ($query) use ($parentId, $uid) {
+				$query->whereNull("receipt.id")->orWhere(function ($query) use ($parentId, $uid) {
+					$query->where("receipt.invoice_id", $parentId)->where("receipt.uid", $uid)->where("receipt.refund", 0);
+				});
+			})
+			->whereIn("allocation.invoice_id", $children)->where("allocation.uid", $uid)->where("allocation.delete_time", 1)
+			->orderBy("allocation.id")->lockForUpdate()->get(["allocation.invoice_id", "allocation.amount_out"]);
+		foreach ($prior as $allocation) {
+			$limits[$allocation->invoice_id] = bcsub($limits[$allocation->invoice_id], (string) $allocation->amount_out, 2);
+		}
+
+		$remaining = $ledger["amount_out"];
+		$affected = [];
+		foreach (array_intersect_key($limits, array_fill_keys($children->all(), true)) as $childId => $available) {
+			if (bccomp($available, "0", 2) <= 0) {
+				continue;
+			}
+			$portion = bccomp($remaining, $available, 2) <= 0 ? $remaining : $available;
+			ThinkDbBridge::name("accounts")->insert(array_replace($ledger, [
+				"gateway" => $gateway, "trans_id" => $transId, "amount_out" => $portion,
+				"invoice_id" => $childId, "delete_time" => 1,
+			]));
+			$affected[] = $childId;
+			if (bccomp($portion, $available, 2) === 0) {
+				DB::table("invoices")->where("id", $childId)->update(["status" => "Refunded"]);
+			}
+			$remaining = bcsub($remaining, $portion, 2);
+			if (bccomp($remaining, "0", 2) === 0) {
+				break;
+			}
+		}
+		return $affected;
+	}
+
 	private function reconcileAffiliateRefunds(array $invoiceIds): void
 	{
 		$settlement = app(AffiliateCommissionSettlement::class);

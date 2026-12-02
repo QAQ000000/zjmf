@@ -361,14 +361,8 @@ class AffiliateCommissionSettlementTest extends TestCase
         $this->seedInvoice(201, 17, 100);
         app(AffiliateCommissionSettlement::class)->confirmForAffiliate(7);
         DB::table('accounts')->insert(['id' => 1, 'invoice_id' => 201, 'amount_in' => 100, 'trans_id' => 'synthetic-receipt']);
-        // This fixture isolates the refund action from legacy menus and notification delivery.
         DB::table('orders')->where('invoiceid', 201)->update(['delete_time' => $this->now]);
-        DB::table('user')->insert(['id' => 1, 'user_login' => 'synthetic-admin']);
-        $controller = (new \ReflectionClass(InvoiceController::class))->newInstanceWithoutConstructor();
-        (new \ReflectionProperty(Controller::class, 'request'))->setValue($controller, new Request);
-        (new \ReflectionProperty(InvoiceController::class, 'lang'))
-            ->setValue($controller, ['Invoice_admin_refund' => 'Synthetic refund for customer %s invoice %s amount %s']);
-        $this->app->instance(InvoiceController::class, $controller);
+        $this->prepareAdminRefund();
 
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/refund', ['id' => 1, 'amount' => 30, 'type' => 'only'])
             ->assertOk()->assertJsonPath('status', 200);
@@ -382,6 +376,119 @@ class AffiliateCommissionSettlementTest extends TestCase
             ->assertOk()->assertJsonPath('status', 400);
         $this->assertSame(1, DB::table('accounts')->where('refund', 1)->count());
         $this->assertAffiliate(7, 57, 0, 67, 0);
+    }
+
+    public function test_combined_refunds_share_limits_across_receipts_and_reconcile_actual_allocations(): void
+    {
+        $this->seedPaidCombination();
+        $this->prepareAdminRefund();
+
+        $this->refundCombinationReceipt(1, '14.99')->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 250, 'status' => 'Refunded']);
+        $this->assertDatabaseHas('invoices', ['id' => 202, 'status' => 'Paid', 'aff_commission' => '2.51']);
+        $this->assertDatabaseHas('invoices', ['id' => 201, 'status' => 'Paid', 'aff_commission' => '10.00']);
+        $this->assertDatabaseHas('invoices', ['id' => 203, 'status' => 'Paid', 'aff_commission' => '3.00']);
+
+        $this->refundCombinationReceipt(2, '50.00')->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('accounts', [
+            'invoice_id' => 202, 'refund' => 2, 'amount_out' => '25.01', 'delete_time' => 1, 'aff_refund' => 1,
+        ]);
+        $this->assertDatabaseHas('accounts', [
+            'invoice_id' => 201, 'refund' => 2, 'amount_out' => '24.99', 'delete_time' => 1, 'aff_refund' => 1,
+        ]);
+        $this->assertDatabaseHas('invoices', ['id' => 202, 'status' => 'Refunded', 'aff_commission' => '0.00']);
+        $this->assertDatabaseHas('invoices', ['id' => 201, 'status' => 'Paid', 'aff_commission' => '7.51']);
+        $this->assertDatabaseMissing('accounts', ['invoice_id' => 203, 'delete_time' => 1]);
+        $this->assertAffiliate(7, 60.51, 0, 70.51, 2);
+
+        $this->refundCombinationReceipt(1, '')->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 201, 'status' => 'Paid', 'aff_commission' => '2.00']);
+        $this->refundCombinationReceipt(1, '0.01')->assertJsonPath('status', 400);
+        $this->refundCombinationReceipt(2, '50.00')->assertJsonPath('status', 200);
+
+        $allocations = DB::table('accounts')->where('delete_time', 1)->selectRaw('invoice_id, SUM(amount_out) as total')
+            ->groupBy('invoice_id')->orderBy('invoice_id')->pluck('total', 'invoice_id')->map(fn ($value) => (float) $value)->all();
+        $this->assertSame([201 => 100.0, 202 => 40.0, 203 => 30.0], $allocations);
+        $this->assertSame(170.0, (float) DB::table('accounts')->where('invoice_id', 250)->sum('amount_out'));
+        $this->assertSame(6, DB::table('accounts')->where('delete_time', 1)->where('aff_refund', 1)->count());
+        foreach ([201, 202, 203] as $id) {
+            $this->assertDatabaseHas('invoices', ['id' => $id, 'status' => 'Refunded', 'aff_commission' => '0.00']);
+            app(AffiliateCommissionSettlement::class)->reconcileRefunds($id);
+        }
+        $this->assertAffiliate(7, 50, 0, 60, 0);
+    }
+
+    public function test_failed_combined_allocation_rolls_back_all_ledger_and_invoice_changes(): void
+    {
+        $this->seedPaidCombination();
+        $this->prepareAdminRefund();
+        DB::unprepared("CREATE TRIGGER reject_second_combined_allocation BEFORE INSERT ON shd_accounts
+            WHEN NEW.delete_time = 1 AND NEW.invoice_id = 201 BEGIN SELECT RAISE(ABORT, 'Synthetic allocation failure'); END");
+
+        $this->refundCombinationReceipt(1, '50.00')->assertJsonPath('status', 400);
+
+        $this->assertDatabaseCount('accounts', 2);
+        foreach ([201 => 10, 202 => 4, 203 => 3, 250 => 0] as $id => $commission) {
+            $this->assertDatabaseHas('invoices', ['id' => $id, 'status' => 'Paid', 'aff_commission' => $commission]);
+        }
+        $this->assertAffiliate(7, 67, 0, 77, 3);
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_combined_refund_counts_a_legacy_allocation_after_its_receipt_was_removed(): void
+    {
+        $this->seedPaidCombination();
+        $this->prepareAdminRefund();
+        DB::table('accounts')->insert([
+            ['invoice_id' => 250, 'refund' => 89, 'amount_out' => '10.99', 'delete_time' => 0],
+            ['invoice_id' => 202, 'refund' => 89, 'amount_out' => '10.99', 'delete_time' => 1],
+        ]);
+
+        $this->refundCombinationReceipt(2, '50.00')->assertJsonPath('status', 200);
+
+        $this->assertDatabaseHas('accounts', [
+            'invoice_id' => 202, 'refund' => 2, 'amount_out' => '29.01', 'delete_time' => 1, 'aff_refund' => 1,
+        ]);
+        $this->assertDatabaseHas('accounts', [
+            'invoice_id' => 201, 'refund' => 2, 'amount_out' => '20.99', 'delete_time' => 1, 'aff_refund' => 1,
+        ]);
+        $this->assertDatabaseHas('invoices', ['id' => 202, 'status' => 'Refunded', 'aff_commission' => '0.00']);
+        $this->assertAffiliate(7, 60.91, 0, 70.91, 2);
+    }
+
+    private function seedPaidCombination(): void
+    {
+        $this->seedInvoice(201, 17, 100);
+        $this->seedInvoice(202, 17, 40);
+        $this->seedInvoice(203, 17, 30);
+        app(AffiliateCommissionSettlement::class)->confirmForAffiliate(7);
+        DB::table('invoices')->insert(['id' => 250, 'uid' => 17, 'type' => 'combine', 'subtotal' => 170]);
+        DB::table('invoice_items')->insert([
+            ['id' => 4102, 'invoice_id' => 250, 'rel_id' => 201, 'amount' => 100, 'type' => 'combine', 'uid' => 17],
+            ['id' => 4101, 'invoice_id' => 250, 'rel_id' => 202, 'amount' => 40, 'type' => 'combine', 'uid' => 17],
+            ['id' => 4103, 'invoice_id' => 250, 'rel_id' => 203, 'amount' => 30, 'type' => 'combine', 'uid' => 17],
+        ]);
+        DB::table('accounts')->insert([
+            ['id' => 1, 'invoice_id' => 250, 'amount_in' => 70, 'trans_id' => 'synthetic-first-receipt'],
+            ['id' => 2, 'invoice_id' => 250, 'amount_in' => 100, 'trans_id' => 'synthetic-second-receipt'],
+        ]);
+    }
+
+    private function prepareAdminRefund(): void
+    {
+        DB::table('user')->insert(['id' => 1, 'user_login' => 'synthetic-admin']);
+        $controller = (new \ReflectionClass(InvoiceController::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Controller::class, 'request'))->setValue($controller, new Request);
+        (new \ReflectionProperty(InvoiceController::class, 'lang'))
+            ->setValue($controller, ['Invoice_admin_refund' => 'Synthetic refund for customer %s invoice %s amount %s']);
+        $this->app->instance(InvoiceController::class, $controller);
+    }
+
+    private function refundCombinationReceipt(int $receiptId, string $amount): \Illuminate\Testing\TestResponse
+    {
+        return $this->withSession(['ADMIN_ID' => 1])
+            ->postJson('/admin/invoice/refund', ['id' => $receiptId, 'amount' => $amount, 'type' => 'only'])
+            ->assertOk();
     }
 
     private function seedInvoice(int $id, int $customer, int $subtotal, array $overrides = []): void
@@ -418,9 +525,9 @@ class AffiliateCommissionSettlementTest extends TestCase
     private function assertAffiliate(int $uid, float $balance, float $pending, float $total, int $payments): void
     {
         $row = DB::table('affiliates')->where('uid', $uid)->sole();
-        $this->assertSame($balance, (float) $row->balance);
-        $this->assertSame($pending, (float) $row->audited_balance);
-        $this->assertSame($total, (float) $row->sum);
+        $this->assertSame($balance, round((float) $row->balance, 2));
+        $this->assertSame($pending, round((float) $row->audited_balance, 2));
+        $this->assertSame($total, round((float) $row->sum, 2));
         $this->assertSame($payments, $row->payamount);
         $this->assertSame(6.0, (float) $row->withdrawn);
         $this->assertSame(4.0, (float) $row->withdraw_ing);
@@ -492,6 +599,8 @@ class AffiliateCommissionSettlementTest extends TestCase
             $table->increments('id');
             $table->integer('invoice_id');
             $table->integer('rel_id');
+            $table->integer('uid')->default(17);
+            $table->integer('delete_time')->default(0);
             $table->string('type');
             $table->decimal('amount', 12, 2);
             $this->commissionColumns($table);

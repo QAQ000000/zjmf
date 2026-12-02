@@ -6,6 +6,7 @@ use App\Services\Logic\Invoices;
 use App\Services\Logic\PaidInvoiceDispatches;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class InvoicePaidJob implements ShouldQueue
@@ -22,29 +23,45 @@ class InvoicePaidJob implements ShouldQueue
         public array $payload = []
     ) {}
 
-    public function handle(): void
+    public function handle(bool $inline = false): void
     {
         $dispatchId = $this->payload['dispatch_id'] ?? null;
         if ($dispatchId === null) {
-            $this->fulfill($this->payload, null);
-
+            if ($this->job !== null) {
+                app(PaidInvoiceDispatches::class)->fulfillLegacy($this->payload);
+            } else {
+                $this->fulfill($this->payload, null);
+            }
             return;
         }
 
-        $dispatches = app(PaidInvoiceDispatches::class);
-        $token = $this->payload['dispatch_token'];
-        $dispatch = $dispatches->start($dispatchId, $token);
-        if ($dispatch === null) {
+        $lock = Cache::lock('zjmf:paid-invoice-dispatch:'.$dispatchId, $inline ? 300 : $this->timeout + 10);
+        if (!$lock->get()) {
+            if ($inline || $this->job === null) {
+                throw new \RuntimeException('Paid invoice dispatch is already running');
+            }
+            $this->release(15);
             return;
         }
+        try {
+            $dispatches = app(PaidInvoiceDispatches::class);
+            $token = $this->payload['dispatch_token'];
+            $dispatch = $dispatches->start($dispatchId, $token, $inline);
+            if ($dispatch === null) {
+                return;
+            }
 
-        $fulfilled = $this->fulfill([
-            'invoiceid' => $dispatch->invoice_id,
-            'email' => (bool) $dispatch->email,
-            'is_admin' => (bool) $dispatch->is_admin,
-            'queue_req' => ['domain' => $dispatch->domain, 'rootUrl' => $dispatch->root_url],
-        ], (int) $dispatch->paid_time);
-        $dispatches->finish($dispatchId, $token, $fulfilled ? 'completed' : 'skipped');
+            $fulfilled = $this->fulfill([
+                'invoiceid' => $dispatch->invoice_id,
+                'email' => (bool) $dispatch->email,
+                'is_admin' => (bool) $dispatch->is_admin,
+                'operation' => $dispatch->operation ?? '',
+                'queue_req' => ['domain' => $dispatch->domain, 'rootUrl' => $dispatch->root_url],
+            ], (int) $dispatch->paid_time, (int) $dispatchId);
+            $dispatches->finish($dispatchId, $token, $fulfilled ? 'completed' : 'skipped', $inline);
+        } finally {
+            $lock->release();
+        }
     }
 
     public function failed(?Throwable $error): void
@@ -54,7 +71,7 @@ class InvoicePaidJob implements ShouldQueue
         }
     }
 
-    private function fulfill(array $data, ?int $expectedPaidTime): bool
+    private function fulfill(array $data, ?int $expectedPaidTime, ?int $dispatchId = null): bool
     {
         $attributes = request()->attributes;
         $previous = [];
@@ -70,7 +87,11 @@ class InvoicePaidJob implements ShouldQueue
             $invoice = new Invoices();
             $invoice->is_admin = (bool) ($data['is_admin'] ?? false);
 
-            return $invoice->processPaidInvoiceFinal($data['invoiceid'] ?? 0, $data['email'] ?? true, $expectedPaidTime);
+            if ($dispatchId !== null && ($data['operation'] ?? '') === 'balance_renewal') {
+                return $invoice->fulfillBalanceRenewal((int) $data['invoiceid'], $expectedPaidTime, $dispatchId);
+            }
+
+            return $invoice->processPaidInvoiceFinal($data['invoiceid'] ?? 0, $data['email'] ?? true, $expectedPaidTime, $dispatchId);
         } finally {
             foreach ($previous as $key => $value) {
                 if ($value === null) {
