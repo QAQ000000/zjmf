@@ -20,6 +20,9 @@ class CartController extends \cmf\controller\HomeBaseController
 			$lists = $logic->getListCache();
 		}
 		$lists = is_array($lists) ? $lists : [];
+		$pid = null;
+		$group_id = null;
+		$fgid = null;
 		if (isset($param["product_id"])) {
 			$pid = intval($param["product_id"]);
 			$group_id = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->value("gid") ?: 0;
@@ -98,6 +101,9 @@ class CartController extends \cmf\controller\HomeBaseController
 		$uid = request()->uid;
 		$currencyid = priorityCurrency($uid);
 		$currency = get_currency();
+		$pid = null;
+		$group_id = null;
+		$fgid = null;
 		if (isset($param["product_id"])) {
 			$pid = intval($param["product_id"]);
 			$group_id = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->value("gid") ?: 0;
@@ -138,18 +144,18 @@ class CartController extends \cmf\controller\HomeBaseController
 				} else {
 					$pids = \App\Support\ThinkDbBridge::name("products")->where("gid", $g["id"])->column("id");
 				}
-				foreach ($pids as $pid) {
+				foreach ($pids as $productId) {
 					$cart = new \app\common\logic\Cart();
-					$product = $cart->getProductCycle($pid, $currencyid);
+					$product = $cart->getProductCycle($productId, $currencyid);
 					$customfields = new \app\common\logic\Customfields();
-					$fields = $customfields->getCartCustomField($pid);
+					$fields = $customfields->getCartCustomField($productId);
 					$config_logic = new \app\common\logic\ConfigOptions();
-					$alloption = $config_logic->openAPIConfig($pid);
+					$alloption = $config_logic->openAPIConfig($productId);
 					$configoptions_cycle = array_column($product["cycle"], "billingcycle");
 					foreach ($alloption as $con_k => $con_v) {
-						if ($con_v["sub"]) {
+						if (!empty($con_v["sub"])) {
 							foreach ($con_v["sub"] as $sub_k => $sub_v) {
-								$alloption[$con_k]["sub"][$sub_k]["pricing"][0] = $this->subPricing($configoptions_cycle, $sub_v["pricing"][0]);
+								$alloption[$con_k]["sub"][$sub_k]["pricing"][0] = $this->subPricing($configoptions_cycle, array_slice($sub_v["pricing"] ?? [], 0, 1));
 							}
 						}
 					}
@@ -813,14 +819,17 @@ class CartController extends \cmf\controller\HomeBaseController
 	public function goodsConfig()
 	{
 		$param = $this->request->param();
-		$pid = intval($param["pid"]);
-		$billingcycle = $param["billingcycle"] ?: "";
+		$pid = intval($param["pid"] ?? 0);
+		$billingcycle = $param["billingcycle"] ?? "";
+		if (!$pid || !\App\Support\ThinkDbBridge::name("products")->where("id", $pid)->count()) {
+			return json(["status" => 400, "msg" => "param miss"]);
+		}
 		$uid = request()->uid;
 		$currencyid = priorityCurrency($uid);
 		$currency = get_currency();
 		if (empty($billingcycle)) {
 			$product_model = new \app\common\model\ProductModel();
-			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?: "";
+			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
 		}
 		$cart = new \app\common\logic\Cart();
 		$product = $cart->getProductCycle($pid, $currencyid);

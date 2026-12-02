@@ -906,6 +906,7 @@ class Provision
 	}
 	public function usageUpdate($module, $hostid)
 	{
+		$result = ["status" => 400, "msg" => "模块未定义该方法"];
 		if ($this->checkAndRequire($module)) {
 			if (function_exists($module . "_idcsmartauthorize")) {
 				$res = serverModuleIdcsmartauthorize($module);
@@ -917,7 +918,8 @@ class Provision
 			}
 			$function = $module . "_UsageUpdate";
 			if (function_exists($function)) {
-				call_user_func($function, $hostid);
+				$response = call_user_func($function, $hostid);
+				$result = $response ?? ["status" => 200];
 			}
 		}
 		return $result;
@@ -995,6 +997,7 @@ class Provision
 	}
 	public function trafficUsage($hostid, $start, $end)
 	{
+		$result = ["status" => 400, "msg" => "模块未定义该方法"];
 		$params = $this->getParams($hostid);
 		$module = $params["module_type"];
 		if ($this->checkAndRequire($module)) {
@@ -1010,9 +1013,6 @@ class Provision
 			if (function_exists($function)) {
 				$result = call_user_func($function, $params, $start, $end);
 			}
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "模块未定义该方法";
 		}
 		return $result;
 	}
