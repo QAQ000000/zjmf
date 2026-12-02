@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Support\AdminAccess;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @title 页面管理
@@ -187,6 +188,9 @@ class RbacPageController extends AdminBaseController
 			}
 			$dec = "";
 			$roles = db("role_page")->field("name,remark,status")->where("id", $id)->find();
+			if (!$roles) {
+				return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
+			}
 			if ($data["name"] != $roles["name"]) {
 				$dec .= " - 权限组名" . $roles["name"] . "改为" . $data["name"];
 			}
@@ -203,6 +207,9 @@ class RbacPageController extends AdminBaseController
 			$data["update_time"] = time();
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
+				if (!db("role_page")->where("id", $id)->lock()->find()) {
+					throw new \RuntimeException("The page role no longer exists");
+				}
 				db("role_page")->where("id", $id)->update($data);
 				$insert = [];
 				foreach ($auth as $v) {
@@ -237,18 +244,26 @@ class RbacPageController extends AdminBaseController
 		if ($id == 1) {
 			return jsonrule(["status" => 400, "msg" => lang("IMPOSSIBILITY DELETE")]);
 		}
-		$count = \App\Support\ThinkDbBridge::name("RoleUser")->where("role_id", $id)->count();
-		if ($count > 0) {
-			return jsonrule(["status" => 400, "msg" => lang("EXIST_AMDIN")]);
-		} else {
-			$status = \App\Support\ThinkDbBridge::name("role")->delete($id);
-			if (!empty($status)) {
-				active_log(sprintf($this->lang["Rabcpage_admin_deleteRole"], $id));
-				return jsonrule(["status" => 204, "msg" => lang("DELETE SUCCESS")]);
-			} else {
-				return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
-			}
+		try {
+			$deleted = DB::transaction(function () use ($id): bool {
+				$pageRole = \App\Support\ThinkDbBridge::name("role_page")->where("id", $id)->lock()->find();
+				if (!$pageRole) {
+					return false;
+				}
+				\App\Support\ThinkDbBridge::name("authpage_access")->where("rolepage_id", $id)->delete();
+				if (!\App\Support\ThinkDbBridge::name("role_page")->where("id", $id)->delete()) {
+					throw new \RuntimeException("Page role deletion did not remove the locked record");
+				}
+				return true;
+			});
+		} catch (\Throwable $error) {
+			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
 		}
+		if (!$deleted) {
+			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
+		}
+		active_log(sprintf($this->lang["Rabcpage_admin_deleteRole"], $id));
+		return jsonrule(["status" => 204, "msg" => lang("DELETE SUCCESS")]);
 	}
 	/**
 	 * @title 将数组转换成树形结构

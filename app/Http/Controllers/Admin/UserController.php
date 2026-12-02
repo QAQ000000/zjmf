@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Services\Upstream\AdminAlertContact;
+use App\Support\AdminAccess;
 use App\Support\AdminSession;
 use App\Support\AdminUserList;
 use InvalidArgumentException;
@@ -135,6 +136,9 @@ class UserController extends AdminBaseController
 			$is_role = \App\Support\ThinkDbBridge::name("role")->where("id", $role_id)->count();
 			if ($is_role < 1) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+			}
+			if (!AdminAccess::mayAssignRole((int) cmf_get_current_admin_id(), $role_id)) {
+				return jsonrule(["status" => 403, "msg" => "不能分配超出自身权限范围的角色"], 403);
 			}
 			$exist = \App\Support\ThinkDbBridge::name("user")->where("user_login", $params["user_login"])->find();
 			if (!empty($exist)) {
@@ -293,6 +297,12 @@ class UserController extends AdminBaseController
 			if (!$exist) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
+			$originalRoleIds = \App\Support\ThinkDbBridge::name("role_user")->where("user_id", $uid)->column("role_id");
+			foreach (array_unique([$role_id, ...$originalRoleIds]) as $checkedRoleId) {
+				if (!AdminAccess::mayAssignRole((int) cmf_get_current_admin_id(), (int) $checkedRoleId)) {
+					return jsonrule(["status" => 403, "msg" => "不能管理超出自身权限范围的角色"], 403);
+				}
+			}
 			try {
 				$insert = app(AdminAlertContact::class)->changes($params, $exist);
 			} catch (InvalidArgumentException $error) {
@@ -301,11 +311,11 @@ class UserController extends AdminBaseController
 			$dec = $insert === [] ? "" : "更新通知联系方式";
 
 			$rolename = \App\Support\ThinkDbBridge::name("role")->field("name")->where("id", $params["role_id"])->find();
-			$rolename1 = \App\Support\ThinkDbBridge::name("role")->field("name")->where("id", $exist2["role_id"])->find();
-			if ($rolename1["name"] != "超级管理员") {
-				if (!empty($params["role_id"]) && $params["role_id"] != $exist2["role_id"]) {
-					if ($rolename1["name"] != $rolename["name"]) {
-						$dec .= "角色由“" . $rolename1["name"] . "”改为“" . $rolename["name"] . "”，";
+			$rolename1 = \App\Support\ThinkDbBridge::name("role")->field("name")->where("id", $exist2["role_id"] ?? 0)->find();
+			if (($rolename1["name"] ?? "") != "超级管理员") {
+				if (!empty($params["role_id"]) && $params["role_id"] != ($exist2["role_id"] ?? 0)) {
+					if (($rolename1["name"] ?? "") != ($rolename["name"] ?? "")) {
+						$dec .= "角色由“" . ($rolename1["name"] ?? "") . "”改为“" . ($rolename["name"] ?? "") . "”，";
 					}
 				}
 			}

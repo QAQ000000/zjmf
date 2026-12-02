@@ -32,6 +32,25 @@ final class AdminAccess
         return $adminId > 0 && array_diff(array_map('intval', $ruleIds), $ownedRuleIds) === [];
     }
 
+    public static function mayAssignRole(int $adminId, int $roleId): bool
+    {
+        if (self::isSuperAdmin($adminId)) {
+            return true;
+        }
+
+        $role = DB::table('role')->where('id', $roleId)->first(['id', 'auth_role']);
+        if (!$role || $roleId === 1) {
+            return false;
+        }
+
+        $ruleIds = array_merge(
+            explode(',', $role->auth_role ?? ''),
+            DB::table('auth_access')->where('role_id', $roleId)->pluck('rule_id')->all()
+        );
+
+        return self::mayAssignRules($adminId, array_filter($ruleIds, static fn ($id) => (int) $id > 0));
+    }
+
     public static function allows(int $adminId, string|array|null $name, string $relation = 'or'): bool
     {
         if (self::isSuperAdmin($adminId)) {

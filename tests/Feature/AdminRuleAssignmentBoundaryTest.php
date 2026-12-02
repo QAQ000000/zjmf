@@ -82,6 +82,8 @@ final class AdminRuleAssignmentBoundaryTest extends TestCase
                 'Rabc_admin_addRole' => 'Role %s created', 'Rabc_admin_editRole' => 'Role %s updated %s',
                 'Rabcpage_admin_addRole' => 'Page %s created', 'Rabcpage_admin_editRole' => 'Page %s updated %s',
                 'User_admin_edit_page_success' => 'Admin %s updated %s',
+                'User_admin_create_success' => 'Admin %s created',
+                'User_admin_create_fail' => 'Admin creation failed',
             ];
             $this->app->instance($class, $controller);
         }
@@ -192,5 +194,168 @@ final class AdminRuleAssignmentBoundaryTest extends TestCase
         ])->assertOk()->assertJsonPath('status', 200);
         $this->assertEquals(6, DB::table('role_user')->where('user_id', 9)->value('role_id'));
         $this->assertSame('Admin Nine', DB::table('user')->where('id', 9)->value('user_nickname'));
+    }
+
+    public function test_role_assignment_combines_cached_and_stored_rules_and_preserves_super_admin_protection(): void
+    {
+        DB::table('role')->where('id', 6)->update(['auth_role' => '10']);
+        DB::table('auth_access')->insert(['role_id' => 6, 'rule_id' => 11, 'rule_name' => 'owned second rule']);
+        $this->assertTrue(AdminAccess::mayAssignRole(2, 6));
+        $this->assertFalse(AdminAccess::mayAssignRole(2, 1));
+        $this->assertFalse(AdminAccess::mayAssignRole(2, 999));
+
+        DB::table('role')->where('id', 6)->update(['auth_role' => '10,12']);
+        $this->assertFalse(AdminAccess::mayAssignRole(2, 6));
+        DB::table('role')->where('id', 6)->update(['auth_role' => '10']);
+        DB::table('auth_access')->where('role_id', 6)->update(['rule_id' => 12]);
+        $this->assertFalse(AdminAccess::mayAssignRole(2, 6));
+        $this->assertTrue(AdminAccess::mayAssignRole(1, 6));
+        $this->assertTrue(AdminAccess::mayAssignRole(5, 6));
+    }
+
+    public function test_admin_creation_cannot_assign_a_role_outside_the_operators_rules(): void
+    {
+        $before = $this->administratorSnapshot();
+
+        $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/adminuser', $this->administratorInput(5))
+            ->assertForbidden()->assertJsonPath('status', 403);
+
+        $this->assertSame($before, $this->administratorSnapshot());
+    }
+
+    public function test_admin_creation_checks_cached_rules_when_the_access_table_is_empty(): void
+    {
+        DB::table('role')->where('id', 6)->update(['auth_role' => '12']);
+        $before = $this->administratorSnapshot();
+
+        $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/adminuser', $this->administratorInput(6))
+            ->assertForbidden()->assertJsonPath('status', 403);
+
+        $this->assertSame($before, $this->administratorSnapshot());
+    }
+
+    public function test_admin_edit_cannot_assign_an_unowned_role_to_a_lower_privilege_account(): void
+    {
+        DB::table('role_user')->where('user_id', 9)->update(['role_id' => 6]);
+        $before = $this->administratorSnapshot();
+
+        $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/adminuser/update', $this->administratorInput(5, 9))
+            ->assertForbidden()->assertJsonPath('status', 403);
+
+        $this->assertSame($before, $this->administratorSnapshot());
+    }
+
+    public function test_admin_edit_cannot_take_over_an_account_with_an_unowned_original_role(): void
+    {
+        $before = $this->administratorSnapshot();
+
+        $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/adminuser/update', $this->administratorInput(6, 9))
+            ->assertForbidden()->assertJsonPath('status', 403);
+
+        $this->assertSame($before, $this->administratorSnapshot());
+    }
+
+    public function test_admin_edit_cannot_raise_the_operators_own_privileges(): void
+    {
+        $before = $this->administratorSnapshot();
+
+        $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/adminuser/update', $this->administratorInput(5, 2))
+            ->assertForbidden()->assertJsonPath('status', 403);
+
+        $this->assertSame($before, $this->administratorSnapshot());
+    }
+
+    public function test_admin_edit_checks_every_original_role_including_disabled_roles(): void
+    {
+        DB::table('role_user')->where('user_id', 9)->delete();
+        DB::table('role_user')->insert([
+            ['user_id' => 9, 'role_id' => 6], ['user_id' => 9, 'role_id' => 4],
+        ]);
+        $before = $this->administratorSnapshot();
+
+        $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/adminuser/update', $this->administratorInput(6, 9))
+            ->assertForbidden()->assertJsonPath('status', 403);
+
+        $this->assertSame($before, $this->administratorSnapshot());
+    }
+
+    public function test_multiple_operator_roles_can_supply_the_rules_for_creation_and_editing(): void
+    {
+        DB::table('role')->where('id', 6)->update(['auth_role' => '10']);
+        DB::table('auth_access')->insert(['role_id' => 6, 'rule_id' => 11, 'rule_name' => 'owned second rule']);
+        DB::table('role_user')->where('user_id', 9)->update(['role_id' => 6]);
+
+        $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/adminuser', $this->administratorInput(6))
+            ->assertOk()->assertJsonPath('status', 200);
+        $created = DB::table('user')->where('user_login', 'newadmin')->first();
+        $this->assertNotNull($created);
+        $this->assertDatabaseHas('role_user', ['user_id' => $created->id, 'role_id' => 6]);
+
+        $this->postJson('/admin/adminuser/update', $this->administratorInput(6, 9))
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('user', ['id' => 9, 'user_nickname' => 'Updated admin']);
+    }
+
+    public static function superAdmins(): array
+    {
+        return ['site creator' => [1], 'super admin role' => [5]];
+    }
+
+    #[DataProvider('superAdmins')]
+    public function test_super_admins_can_create_and_edit_accounts_with_unowned_rules(int $adminId): void
+    {
+        $this->withSession(['ADMIN_ID' => $adminId])->postJson('/admin/adminuser', $this->administratorInput(5))
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('user', ['user_login' => 'newadmin']);
+
+        $this->postJson('/admin/adminuser/update', $this->administratorInput(6, 9))
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('role_user', ['user_id' => 9, 'role_id' => 6]);
+    }
+
+    public function test_historical_missing_role_relationships_can_be_repaired_without_array_key_warnings(): void
+    {
+        DB::table('role_user')->where('user_id', 9)->delete();
+        $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/adminuser/update', $this->administratorInput(6, 9))
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('role_user', ['user_id' => 9, 'role_id' => 6]);
+    }
+
+    public function test_super_admin_can_repair_an_orphaned_original_role_without_array_key_warnings(): void
+    {
+        DB::table('role_user')->where('user_id', 9)->update(['role_id' => 999]);
+        $before = $this->administratorSnapshot();
+        $this->withSession(['ADMIN_ID' => 2])->postJson('/admin/adminuser/update', $this->administratorInput(6, 9))
+            ->assertForbidden()->assertJsonPath('status', 403);
+        $this->assertSame($before, $this->administratorSnapshot());
+
+        $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/adminuser/update', $this->administratorInput(6, 9))
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('role_user', ['user_id' => 9, 'role_id' => 6]);
+    }
+
+    private function administratorInput(int $roleId, ?int $id = null): array
+    {
+        $input = [
+            'role_id' => $roleId, 'user_login' => $id === null ? 'newadmin' : 'admin'.$id,
+            'user_nickname' => 'Updated admin', 'user_status' => 1, 'signature' => '', 'language' => 'chinese',
+            'user_email' => '', 'is_sale' => 0, 'sale_is_use' => 0, 'only_mine' => 0, 'is_receive' => 0,
+        ];
+        if ($id === null) {
+            $input['user_pass'] = 'Synthetic-pass-2026';
+        } else {
+            $input['id'] = $id;
+        }
+        return $input;
+    }
+
+    private function administratorSnapshot(): array
+    {
+        return [
+            DB::table('user')->orderBy('id')->get()->map(static fn ($row): array => (array) $row)->all(),
+            DB::table('role_user')->orderBy('user_id')->orderBy('role_id')->get()->map(static fn ($row): array => (array) $row)->all(),
+            DB::table('user_token')->orderBy('user_id')->get()->map(static fn ($row): array => (array) $row)->all(),
+            DB::table('activity_log')->orderBy('id')->get()->map(static fn ($row): array => (array) $row)->all(),
+        ];
     }
 }
