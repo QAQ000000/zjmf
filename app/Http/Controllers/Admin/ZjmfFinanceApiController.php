@@ -9,6 +9,8 @@ use App\Support\AdminLogDescription;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Support\ApiLogUser;
 use App\Support\ResourcePoolEndpoint;
+use App\Support\ThinkQueryBuilder;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -932,62 +934,13 @@ class ZjmfFinanceApiController extends GetUserController
 		if ($result !== true) {
 			return jsonrule($result, 400);
 		}
-		$start_time = $params["start_time"] ?? 0;
-		$end_time = $params["end_time"] ?? time();
-		$fun = function (\think\db\Query $query) use($params) {
-			$str = $this->str;
-			$query->where("o.delete_time", 0);
-			if (isset($params["id"])) {
-				$id = $params["id"];
-				$query->where("o.id", "like", "%{$id}%");
-			}
-			if (isset($params["uid"])) {
-				$username = $params["uid"];
-				$query->where("c.id", $username);
-			}
-			if (isset($params["amount"])) {
-				$amount = $params["amount"];
-				$query->where("o.amount", "like", "%{$amount}%");
-			}
-			if (isset($params["ordernum"])) {
-				$ordernum = $params["ordernum"];
-				$query->where("o.ordernum", "like", "%{$ordernum}%");
-			}
-			if (isset($params["status"])) {
-				$status = $params["status"];
-				$query->where("o.status", "like", "%{$status}%");
-			}
-			if (isset($params["payment"]) && !empty($params["payment"])) {
-				if ($params["payment"] == "creditLimitPay") {
-					$query->where("i.use_credit_limit", 1);
-				} elseif ($params["payment"] == "creditPay") {
-					$query->where("i.credit", ">", 0);
-				} else {
-					$query->where("o.payment", $params["payment"]);
-				}
-			}
-			$sale_id = isset($params["sale_id"]) ? $params["sale_id"] : "";
-			if (!empty($sale_id)) {
-				$query->where("c.sale_id", "=", $sale_id);
-			}
-			if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-				$query->where("c.id", "in", $str);
-			}
-			if (strlen($params["pay_status"]) >= 1) {
-				if ($params["pay_status"] == 0 && strlen($params["pay_status"]) == 1) {
-					$query->where("o.invoiceid", "");
-				} else {
-					$query->where("i.status", $params["pay_status"]);
-				}
-			}
-			$query->where("p.zjmf_api_id|p.upper_reaches_id", ">", 0);
-			if (!empty($params["zjmf_api_id"])) {
-				$query->where("p.zjmf_api_id|p.upper_reaches_id", $params["zjmf_api_id"]);
-			}
-		};
-		$price_total = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftJoin("host h", "o.id=h.orderid")->leftJoin("products p", "h.productid=p.id")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->leftJoin("zjmf_finance_api d", "p.zjmf_api_id=d.id OR p.upper_reaches_id=d.id")->where("d.is_resource", 0)->field("o.amount")->where($fun)->where("o.create_time", ">=", $start_time)->where("o.create_time", "<=", $end_time)->sum("o.amount");
+		$query = $this->supplierOrderQuery($params);
+		$totals = (clone $query->getBuilder())->selectRaw("COUNT(*) AS order_count, SUM(o.amount) AS amount")->first();
 		$gateways = gateway_list1("gateways", 0);
-		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftJoin("host h", "o.id=h.orderid")->leftJoin("products p", "h.productid=p.id")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->leftJoin("upgrades up", "up.order_id = o.id")->leftJoin("zjmf_finance_api d", "p.zjmf_api_id=d.id OR p.upper_reaches_id=d.id")->where("d.is_resource", 0)->field("o.notes as order_notes")->field("up.id as upid,i.type,i.subtotal,c.username,c.companyname,c.notes,o.id,o.uid,c.sale_id,o.status,o.ordernum,i.status as i_status,i.subtotal as sub,i.credit,i.use_credit_limit,o.create_time,o.invoiceid,o.amount,o.amount as am,o.payment,cu.prefix,cu.suffix,u.user_nickname,i.delete_time,i.payment as i_payment")->withAttr("payment", function ($value, $data) use($gateways) {
+		$query->field("o.notes as order_notes,i.type,i.subtotal,c.username,c.companyname,c.notes,o.id,o.uid,c.sale_id,o.status,o.ordernum,i.status as i_status,i.subtotal as sub,i.credit,i.use_credit_limit,o.create_time,o.invoiceid,o.amount,o.amount as am,o.payment,cu.prefix,cu.suffix,u.user_nickname,i.delete_time,i.payment as i_payment");
+		$query->getBuilder()->selectSub(DB::table("upgrades")->selectRaw("MIN(id)")
+			->whereColumn("order_id", DB::raw("o.id")), "upid");
+		$rows = $query->withAttr("payment", function ($value, $data) use($gateways) {
 			$i_value = $data["i_payment"] ?: $value;
 			if ($data["i_status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
@@ -1020,77 +973,65 @@ class ZjmfFinanceApiController extends GetUserController
 			}
 		})->withAttr("amount", function ($value, $data) {
 			return $data["prefix"] . $value . $data["suffix"];
-		})->where($fun)->where("o.create_time", ">=", $start_time)->where("o.create_time", "<=", $end_time)->page($page)->limit($limit)->order($order, $sort)->group("o.id")->select()->toArray();
+		})->page($page)->limit($limit)->order([$this->supplierOrderSortColumn($order) => $sort, "o.id" => $sort])->select()->toArray();
 		$billingcycle = config("billing_cycle");
 		$order_status = config("order_status");
 		$invoice_payment_status = config("invoice_payment_status");
 		$price_total_page = 0;
-		$rows_filter = [];
-		foreach ($rows as $k => $row) {
+		foreach ($rows as &$row) {
 			$row["order_notes"] = $row["order_notes"] ?: "";
-			if (!isset($rows_filter[$row["id"]])) {
-				$price_total_page = bcadd($row["am"], $price_total_page, 2);
-				$invoice_status = $row["i_status"];
-				$invoice_type = $row["type"];
-				if (!empty($row["upid"])) {
-					$invoice_type = "upgrade";
-				}
-				$hosts = [];
-				if ($invoice_type == "zjmf_flow_packet") {
-					$hosts[] = ["hostid" => 0, "name" => "流量包", "firstpaymentamount" => $row["prefix"] . $row["subtotal"] . $row["suffix"], "billingcycle" => " -"];
-				} elseif ($invoice_type == "zjmf_reinstall_times") {
-					$hosts[] = ["hostid" => 0, "name" => "重装次数", "firstpaymentamount" => $row["prefix"] . $row["subtotal"] . $row["suffix"], "billingcycle" => " -"];
-				} else {
-					$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("upgrades u", "u.relid = a.id")->leftJoin("cancel_requests cr", "cr.relid = a.id")->field("a.uid,a.initiative_renew,a.id as hostid,b.id as invoice_type,b.name,a.domain,a.dedicatedip,a.billingcycle,a.firstpaymentamount,a.productid")->distinct(true)->where(function (\think\db\Query $query) use($row) {
-						$query->where("a.orderid", $row["id"]);
-						$query->whereOr("u.order_id", $row["id"]);
-						$query->where("b.zjmf_api_id|b.upper_reaches_id", ">", 0);
-						if (!empty($params["zjmf_api_id"])) {
-							$query->where("b.zjmf_api_id|b.upper_reaches_id", $params["zjmf_api_id"]);
-						}
-					})->withAttr("billingcycle", function ($value) use($billingcycle) {
-						return $billingcycle[$value];
-					})->withAttr("firstpaymentamount", function ($value) use($row) {
-						return $row["prefix"] . $value . $row["suffix"];
-					})->withAttr("invoice_type", function ($value, $data) use($invoice_type) {
-						if ($invoice_type == "upgrade") {
-							return "upgrade";
+			$price_total_page = bcadd($row["am"], $price_total_page, 2);
+			$invoice_status = $row["i_status"];
+			$invoice_type = $row["type"];
+			if (!empty($row["upid"])) {
+				$invoice_type = "upgrade";
+			}
+			$hosts = [];
+			if ($invoice_type == "zjmf_flow_packet") {
+				$hosts[] = ["hostid" => 0, "name" => "流量包", "firstpaymentamount" => $row["prefix"] . $row["subtotal"] . $row["suffix"], "billingcycle" => " -"];
+			} elseif ($invoice_type == "zjmf_reinstall_times") {
+				$hosts[] = ["hostid" => 0, "name" => "重装次数", "firstpaymentamount" => $row["prefix"] . $row["subtotal"] . $row["suffix"], "billingcycle" => " -"];
+			} else {
+				$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("upgrades u", "u.relid = a.id")->leftJoin("cancel_requests cr", "cr.relid = a.id")->field("a.uid,a.initiative_renew,a.id as hostid,b.id as invoice_type,b.name,a.domain,a.dedicatedip,a.billingcycle,a.firstpaymentamount,a.productid")->distinct(true)->where($this->supplierOrderHostFilter($params, $row["id"]))->withAttr("billingcycle", function ($value) use($billingcycle) {
+					return $billingcycle[$value];
+				})->withAttr("firstpaymentamount", function ($value) use($row) {
+					return $row["prefix"] . $value . $row["suffix"];
+				})->withAttr("invoice_type", function ($value, $data) use($invoice_type) {
+					if ($invoice_type == "upgrade") {
+						return "upgrade";
+					} else {
+						return "";
+					}
+				})->order("a.id", "desc")->select()->toArray();
+				foreach ($hosts as $k1 => $v1) {
+					if (!empty($v1["type"])) {
+						if ($v1["type"] == "Immediate") {
+							$v1["type"] = "立即停用";
 						} else {
-							return "";
+							$v1["type"] = "到期时停用";
 						}
-					})->order("a.id", "desc")->select()->toArray();
-					foreach ($hosts as $k1 => $v1) {
-						if (!empty($v1["type"])) {
-							if ($v1["type"] == "Immediate") {
-								$v1["type"] = "立即停用";
-							} else {
-								$v1["type"] = "到期时停用";
-							}
-							$hosts[$k1]["cancel_list"] = ["type" => $v1["type"], "reason" => $v1["reason"]];
-						}
+						$hosts[$k1]["cancel_list"] = ["type" => $v1["type"], "reason" => $v1["reason"]];
 					}
 				}
-				$row["hosts"] = $hosts;
-				$row["order_status"] = $order_status[$row["status"]];
-				if (empty($row["invoiceid"]) || empty($invoice_status)) {
-					$row["pay_status"] = ["name" => lang("NO_INVOICE"), "color" => "#808080"];
+			}
+			$row["hosts"] = $hosts;
+			$row["order_status"] = $order_status[$row["status"]];
+			if (empty($row["invoiceid"]) || empty($invoice_status)) {
+				$row["pay_status"] = ["name" => lang("NO_INVOICE"), "color" => "#808080"];
+				$row["pay_status_tmp"] = "0";
+			} else {
+				if ($row["delete_time"] > 0) {
+					$row["pay_status"] = ["name" => lang("账单已删除"), "color" => "#808080"];
 					$row["pay_status_tmp"] = "0";
 				} else {
-					if ($row["delete_time"] > 0) {
-						$row["pay_status"] = ["name" => lang("账单已删除"), "color" => "#808080"];
-						$row["pay_status_tmp"] = "0";
-					} else {
-						$row["pay_status"] = $invoice_payment_status[$invoice_status];
-						$row["pay_status_tmp"] = $invoice_status;
-					}
+					$row["pay_status"] = $invoice_payment_status[$invoice_status];
+					$row["pay_status_tmp"] = $invoice_status;
 				}
-				unset($rows[$k]["am"]);
-				$rows_filter[$row["id"]] = $row;
 			}
 		}
-		$rows = array_values($rows_filter);
-		$count = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftJoin("host h", "o.id=h.orderid")->leftJoin("products p", "h.productid=p.id")->leftjoin("clients c", "o.uid=c.id")->leftJoin("invoices i", "o.invoiceid = i.id")->field("c.username,o.id")->where($fun)->where("o.create_time", ">=", $start_time)->where("o.create_time", "<=", $end_time)->count();
-		$arr = ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "list" => $rows, "count" => $count, "price_total" => $price_total, "price_total_page" => $price_total_page];
+		unset($row);
+		$arr = ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "list" => $rows,
+			"count" => (int) $totals->order_count, "price_total" => (float) ($totals->amount ?? 0), "price_total_page" => $price_total_page];
 		return jsonrule($arr);
 	}
 	/**
@@ -1122,104 +1063,22 @@ class ZjmfFinanceApiController extends GetUserController
 		$order = input("order");
 		$sort = input("sort") ?? "desc";
 		$params = $this->request->param();
-		$params["pay_status"] ??= "";
-		$str = $this->str;
 		$result = $this->validate(["page" => $page, "limit" => $limit, "order" => $order, "sort" => $sort], "app\\admin\\validate\\OrderValidate");
 		if ($result !== true) {
 			return jsonrule($result, 400);
 		}
-		$where = ["o.delete_time" => 0];
-		$id = isset($params["id"]) ? $params["id"] : "";
-		$username = isset($params["username"]) ? $params["username"] : "";
-		$start_time = $params["start_time"] ?? 0;
-		$end_time = $params["end_time"] ?? time();
-		$amount = isset($params["amount"]) ? $params["amount"] : "";
-		$status = isset($params["status"]) ? $params["status"] : "";
-		$ordernum = isset($params["ordernum"]) ? $params["ordernum"] : "";
-		$gateways = gateway_list("gateways", 0);
-		$rows = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftJoin("host h", "o.id=h.orderid")->leftJoin("products p", "h.productid=p.id")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->leftJoin("zjmf_finance_api d", "p.zjmf_api_id=d.id OR p.upper_reaches_id=d.id")->where("d.is_resource", 0)->field("i.status,i.type,o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount as am,i.use_credit_limit,i.id as invoice_id")->withAttr("payment", function ($value) use($gateways) {
-			foreach ($gateways as $v) {
-				if ($v["name"] == $value) {
-					return $v["title"];
-				}
-			}
-		})->withAttr("amount", function ($value, $data) {
-			return $data["prefix"] . $value . $data["suffix"];
-		})->where($where)->where("o.id", "like", "%{$id}%")->where("c.username", "like", "%{$username}%")->where("o.create_time", ">=", $start_time)->where("o.create_time", "<=", $end_time)->where("o.ordernum", "like", "%{$ordernum}%")->where("o.amount", "like", "%{$amount}%")->where("o.status", "like", "%{$status}%")->where(function (\think\db\Query $query) use($params, $str) {
-			if (isset($params["payment"]) && !empty($params["payment"])) {
-				if ($params["payment"] == "creditLimitPay") {
-					$query->where("i.use_credit_limit", 1);
-				} elseif ($params["payment"] == "creditPay") {
-					$query->where("i.credit", ">", 0);
-				} else {
-					$query->where("o.payment", $params["payment"]);
-				}
-			}
-			if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-				$query->where("c.id", "in", $str);
-			}
-			if (strlen($params["pay_status"]) >= 1) {
-				if ($params["pay_status"] == 0 && strlen($params["pay_status"]) == 1) {
-					$query->where("o.invoiceid", "");
-				} else {
-					$query->where("i.status", $params["pay_status"]);
-				}
-			}
-			$query->where("p.zjmf_api_id|p.upper_reaches_id", ">", 0);
-			if (!empty($params["zjmf_api_id"])) {
-				$query->where("p.zjmf_api_id|p.upper_reaches_id", $params["zjmf_api_id"]);
-			}
-		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
-		$row1 = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftJoin("host h", "o.id=h.orderid")->leftJoin("products p", "h.productid=p.id")->leftjoin("clients c", "o.uid=c.id")->leftjoin("currencies cu", "cu.id = c.currency")->leftJoin("user u", "u.id = c.sale_id")->leftJoin("invoices i", "o.invoiceid = i.id")->leftJoin("zjmf_finance_api d", "p.zjmf_api_id=d.id OR p.upper_reaches_id=d.id")->where("d.is_resource", 0)->field("o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount,i.use_credit_limit,i.id as invoice_id")->where($where)->where("o.id", "like", "%{$id}%")->where("c.username", "like", "%{$username}%")->where("o.create_time", ">=", $start_time)->where("o.create_time", "<=", $end_time)->where("o.ordernum", "like", "%{$ordernum}%")->where("o.amount", "like", "%{$amount}%")->where("o.status", "like", "%{$status}%")->where(function (\think\db\Query $query) use($params, $str) {
-			if (isset($params["payment"]) && !empty($params["payment"])) {
-				if ($params["payment"] == "creditLimitPay") {
-					$query->where("i.use_credit_limit", 1);
-				} elseif ($params["payment"] == "creditPay") {
-					$query->where("i.credit", ">", 0);
-				} else {
-					$query->where("o.payment", $params["payment"]);
-				}
-			}
-			if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-				$query->where("c.id", "in", $str);
-			}
-			if (strlen($params["pay_status"]) >= 1) {
-				if ($params["pay_status"] == 0 && strlen($params["pay_status"]) == 1) {
-					$query->where("o.invoiceid", "");
-				} else {
-					$query->where("i.status", $params["pay_status"]);
-				}
-			}
-			$query->where("p.zjmf_api_id|p.upper_reaches_id", ">", 0);
-			if (!empty($params["zjmf_api_id"])) {
-				$query->where("p.zjmf_api_id|p.upper_reaches_id", $params["zjmf_api_id"]);
-			}
-		})->select()->toArray();
-		$sums1 = 0;
-		foreach ($row1 as $k => $row) {
-			$sums1 = bcadd($row["amount"], $sums1);
-		}
+		$query = $this->supplierOrderQuery($params);
+		$sums1 = bcadd((clone $query->getBuilder())->sum(DB::raw("o.amount")), "0", 2);
+		$rows = $query->field("i.status,i.type,o.id,c.sale_id,o.invoiceid,cu.prefix,cu.suffix,o.amount as am,i.use_credit_limit,i.id as invoice_id")
+			->page($page)->limit($limit)->order([$this->supplierOrderSortColumn($order) => $sort, "o.id" => $sort])->select()->toArray();
 		$sums = 0;
 		$ladders = [];
-		$commissionRows = [];
 		foreach ($rows as $k => &$row) {
-			$sums = bcadd($row["am"], $sums);
-			// The order joins can return the same projected order more than once.
-			if (isset($commissionRows[$row["id"]])) {
-				$row = $commissionRows[$row["id"]];
-				continue;
-			}
+			$sums = bcadd($row["am"], $sums, 2);
 			$invoice_status = $row["status"];
 			$invoice_type = $row["type"];
 			if ($invoice_type == "upgrade") {
-				$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->leftJoin("upgrades u", "u.relid = a.id")->field("a.id as hostid,b.name,a.billingcycle,u.id as upid,a.firstpaymentamount,a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where(function (\think\db\Query $query) use($row) {
-					$query->where("a.orderid", $row["id"]);
-					$query->whereOr("u.order_id", $row["id"]);
-					$query->where("b.zjmf_api_id|b.upper_reaches_id", ">", 0);
-					if (!empty($params["zjmf_api_id"])) {
-						$query->where("b.zjmf_api_id|b.upper_reaches_id", $params["zjmf_api_id"]);
-					}
-				})->withAttr("billingcycle", function ($value) {
+				$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->leftJoin("upgrades u", "u.relid = a.id")->field("a.id as hostid,b.name,a.billingcycle,u.id as upid,a.firstpaymentamount,a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where($this->supplierOrderHostFilter($params, $row["id"]))->withAttr("billingcycle", function ($value) {
 					return config("billing_cycle")[$value];
 				})->withAttr("firstpaymentamount", function ($value) use($row) {
 					return $row["prefix"] . $value . $row["suffix"];
@@ -1231,12 +1090,7 @@ class ZjmfFinanceApiController extends GetUserController
 					}
 				})->order("a.id", "desc")->select()->toArray();
 			} else {
-				$hosts = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftJoin("invoice_items im", "im.invoice_id = i.id")->leftJoin("host a", "a.id = im.rel_id")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->field("a.id as hostid,b.name,a.billingcycle,a.firstpaymentamount")->field("a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where("i.id", $row["invoiceid"])->where(function (\think\db\Query $query) use($params) {
-					$query->where("b.zjmf_api_id|b.upper_reaches_id", ">", 0);
-					if (!empty($params["zjmf_api_id"])) {
-						$query->where("b.zjmf_api_id|b.upper_reaches_id", $params["zjmf_api_id"]);
-					}
-				})->withAttr("billingcycle", function ($value) {
+				$hosts = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftJoin("invoice_items im", "im.invoice_id = i.id")->leftJoin("host a", "a.id = im.rel_id")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->field("a.id as hostid,b.name,a.billingcycle,a.firstpaymentamount")->field("a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where("i.id", $row["invoiceid"])->where($this->supplierOrderHostFilter($params))->withAttr("billingcycle", function ($value) {
 					return config("billing_cycle")[$value];
 				})->withAttr("firstpaymentamount", function ($value) use($row) {
 					return $row["prefix"] . $value . $row["suffix"];
@@ -1314,11 +1168,84 @@ class ZjmfFinanceApiController extends GetUserController
 				$rows[$k]["flag"] = false;
 				$rows[$k]["sum"] = $row["prefix"] . "0.00" . $row["suffix"];
 			}
-			$commissionRows[$row["id"]] = $row;
 		}
 		unset($row);
 		session_write_close();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "list" => $rows, "price" => $sums, "totalprice" => $sums1]);
+	}
+
+	private function supplierOrderQuery(array $params): ThinkQueryBuilder
+	{
+		$query = \App\Support\ThinkDbBridge::name("orders")->alias("o")
+			->leftJoin("clients c", "o.uid=c.id")->leftJoin("currencies cu", "cu.id=c.currency")
+			->leftJoin("user u", "u.id=c.sale_id")->leftJoin("invoices i", "o.invoiceid=i.id")
+			->where("o.delete_time", 0)
+			->where("o.create_time", ">=", $params["start_time"] ?? 0)
+			->where("o.create_time", "<=", $params["end_time"] ?? time());
+
+		// Match orders through their hosts without multiplying the outer order rows.
+		$matchingOrders = DB::table("host")->select("orderid")
+			->whereIn("productid", $this->supplierOrderProducts($params));
+		$query->getBuilder()->whereIn(DB::raw("o.id"), $matchingOrders);
+
+		foreach (["id" => "o.id", "username" => "c.username", "ordernum" => "o.ordernum", "amount" => "o.amount", "status" => "o.status"] as $param => $column) {
+			if (isset($params[$param]) && $params[$param] !== "") {
+				$query->where($column, "like", "%{$params[$param]}%");
+			}
+		}
+		foreach (["uid" => "c.id", "sale_id" => "c.sale_id"] as $param => $column) {
+			if (!empty($params[$param])) {
+				$query->where($column, $params[$param]);
+			}
+		}
+		if (!empty($params["payment"])) {
+			match ($params["payment"]) {
+				"creditLimitPay" => $query->where("i.use_credit_limit", 1),
+				"creditPay" => $query->where("i.credit", ">", 0),
+				default => $query->where("o.payment", $params["payment"]),
+			};
+		}
+		$payStatus = $params["pay_status"] ?? "";
+		if ($payStatus === "0" || $payStatus === 0) {
+			$query->where("o.invoiceid", 0);
+		} elseif ($payStatus !== "") {
+			$query->where("i.status", $payStatus);
+		}
+		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
+			$query->whereIn("c.id", $this->str);
+		}
+
+		return $query;
+	}
+
+	private function supplierOrderProducts(array $params): Builder
+	{
+		$products = DB::table("products as p")->select("p.id")
+			->join("zjmf_finance_api as d", function ($join) {
+				$join->on("p.zjmf_api_id", "=", "d.id")->orOn("p.upper_reaches_id", "=", "d.id");
+			})->where("d.is_resource", 0)->where("d.id", ">", 0);
+		if (!empty($params["zjmf_api_id"])) {
+			$products->where("d.id", $params["zjmf_api_id"]);
+		}
+
+		return $products;
+	}
+
+	private function supplierOrderHostFilter(array $params, ?int $orderId = null): \Closure
+	{
+		return function (\think\db\Query $query) use ($params, $orderId): void {
+			if ($orderId !== null) {
+				$query->where(function (\think\db\Query $relation) use ($orderId): void {
+					$relation->where("a.orderid", $orderId)->whereOr("u.order_id", $orderId);
+				});
+			}
+			$query->getBuilder()->whereIn(DB::raw("b.id"), $this->supplierOrderProducts($params));
+		};
+	}
+
+	private function supplierOrderSortColumn(?string $order): string
+	{
+		return $order === "client_id" ? "o.uid" : "o." . ($order ?: "id");
 	}
 
 	private function commissionItemAmounts(array $hosts, mixed $invoiceId): array
