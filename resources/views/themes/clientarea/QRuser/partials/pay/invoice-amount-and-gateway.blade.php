@@ -5,7 +5,7 @@
 <div class="pay-body">
 
 <h4 class="pay-title">
-@if($Action=='recharge')
+@if(($Action ?? null)=='recharge')
 充值账单
 @elseif(($Pay['PayStatus'] ?? null) !=='Paid')
 总价{{ $ViewBilling['currency']['prefix'] ?? '' }}{{ $Pay['total'] ?? '' }}，还需支付：

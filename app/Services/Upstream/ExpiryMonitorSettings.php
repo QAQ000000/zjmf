@@ -17,7 +17,10 @@ final class ExpiryMonitorSettings
 
     public function rules(): array
     {
-        return array_replace(self::DEFAULTS, array_intersect_key($this->read('rules'), self::DEFAULTS));
+        $rules = array_replace(self::DEFAULTS, array_intersect_key($this->read('rules'), self::DEFAULTS));
+        $rules['host_statuses'] = array_values(array_diff($rules['host_statuses'], ['Deleted']));
+
+        return $rules;
     }
 
     public function lastRun(): array
@@ -30,6 +33,7 @@ final class ExpiryMonitorSettings
         return DB::transaction(function () use ($rules): array {
             $stored = $this->read('rules', lock: true);
             $rules = array_replace(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS), $rules);
+            $rules['host_statuses'] = array_values(array_diff($rules['host_statuses'], ['Deleted']));
             $this->write('rules', $rules);
 
             return $rules;

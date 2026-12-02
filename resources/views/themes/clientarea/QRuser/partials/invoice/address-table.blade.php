@@ -51,7 +51,7 @@
 </thead>
 
 <tbody>
-@if($Invoiceaddress)
+@if(!empty($Invoiceaddress))
 @foreach(($Invoiceaddress ?? []) as $list)
 <tr>
 <td>

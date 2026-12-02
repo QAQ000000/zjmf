@@ -23,7 +23,7 @@
 <div class="modal-footer mt-2 d-flex justify-content-between ">
 <div class="d-flex align-items-center footer-pay-balance ">
 
-@if($Action!='recharge')
+@if(($Action ?? null)!='recharge')
 @if(($Pay['credit'] ?? null)>0)
 <span class="mr-2">
 <img width="20" src="@themeAsset('assets/images/gold.svg')" alt="">

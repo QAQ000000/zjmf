@@ -8,10 +8,12 @@ use App\Services\Captcha\CaptchaManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request as OutboundRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 use think\Request as ThinkRequest;
 
@@ -97,7 +99,88 @@ class ModularCaptchaTest extends TestCase
         $data = $this->getJson('/v1/captcha')->assertOk()->assertJsonPath('status', 200)->json('data');
         $this->assertPng($data['img'], 'data:png;base64,');
         $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $data['idtoken']);
-        $this->assertSame($GLOBALS['code'], \think\facade\Cache::get('code_' . $data['idtoken']));
+        $this->assertSame($GLOBALS['code'], Cache::get('code_' . $data['idtoken'])['code']);
+    }
+
+    public function test_openapi_challenge_is_bound_to_its_normalized_account_and_purpose(): void
+    {
+        updateConfiguration('allow_register_email_captcha', '1');
+        $idtoken = $this->getJson('/v1/captcha?' . http_build_query([
+            'name' => self::EMAIL, 'account' => 'Case@example.test',
+        ]))->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
+        $proof = ['idtoken' => $idtoken, 'captcha' => $GLOBALS['code']];
+        $captcha = app(CaptchaManager::class);
+
+        $this->assertTrue($captcha->openApiError('allow_register_email_captcha', $proof, 'case@example.test')['require_captcha']);
+        $this->assertTrue($captcha->openApiError(self::EMAIL, $proof, 'another@example.test')['require_captcha']);
+        $this->assertNull($captcha->openApiError(self::EMAIL, $proof, 'case@example.test'));
+        $this->assertTrue($captcha->openApiError(self::EMAIL, $proof, 'case@example.test')['require_captcha']);
+    }
+
+    public function test_legacy_parameterless_openapi_captcha_can_continue_the_same_code_delivery_flow(): void
+    {
+        $purpose = 'allow_login_code_captcha';
+        updateConfiguration($purpose, '1');
+        $idtoken = $this->getJson('/v1/captcha')->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
+        $proof = ['idtoken' => $idtoken, 'captcha' => $GLOBALS['code'], 'phone_code' => '+44'];
+        $captcha = app(CaptchaManager::class);
+
+        $this->assertNull($captcha->openApiError($purpose, $proof, '7012345678', 'send_code'));
+        $this->assertTrue($captcha->openApiError($purpose, $proof, '7012345678', 'send_code')['require_captcha']);
+        $this->assertTrue($captcha->openApiError($purpose, $proof, '7012345678')['require_captcha']);
+        $proof['code'] = '351467';
+        $this->assertNull($captcha->openApiError($purpose, array_replace($proof, ['code' => 351467]), '7012345678', 'code_sent'));
+        $this->assertTrue($captcha->openApiError($purpose, array_replace($proof, ['code' => '789321']), '7012345678')['require_captcha']);
+        $this->assertTrue($captcha->openApiError($purpose, $proof, '7012345679')['require_captcha']);
+        $this->assertTrue($captcha->openApiError($purpose, $proof, '7012345678', 'send_code')['require_captcha']);
+        $this->assertTrue($captcha->openApiError(self::EMAIL, $proof, '7012345678')['require_captcha']);
+        $this->assertTrue($captcha->openApiError($purpose, array_replace($proof, ['phone_code' => '86']), '7012345678')['require_captcha']);
+        $this->assertNull($captcha->openApiError($purpose, array_replace($proof, ['phone_code' => '44']), '7012345678'));
+        $this->assertTrue($captcha->openApiError($purpose, $proof, '7012345678')['require_captcha']);
+    }
+
+    public function test_parallel_openapi_captcha_verification_consumes_a_shared_challenge_once(): void
+    {
+        $directory = sys_get_temp_dir() . '/zjmf-openapi-captcha-' . bin2hex(random_bytes(8));
+        mkdir($directory, 0700);
+        config(['cache.default' => 'captcha_parallel', 'cache.stores.captcha_parallel' => [
+            'driver' => 'file', 'path' => $directory . '/cache', 'lock_path' => $directory . '/locks',
+        ]]);
+        $processes = [];
+        try {
+            $idtoken = $this->getJson('/v1/captcha')->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
+            foreach (['first', 'second'] as $name) {
+                $processes[] = $process = new Process([
+                    PHP_BINARY, base_path('tests/Fixtures/openapi_captcha_parallel.php'),
+                    $directory, $idtoken, $GLOBALS['code'], $name,
+                ], base_path(), [
+                    'APP_ENV' => 'testing', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+                    'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array',
+                ]);
+                $process->setTimeout(15)->start();
+            }
+            $deadline = microtime(true) + 5;
+            while ((!is_file($directory . '/first') || !is_file($directory . '/second')) && microtime(true) < $deadline) {
+                usleep(10_000);
+            }
+            $this->assertFileExists($directory . '/first');
+            $this->assertFileExists($directory . '/second');
+            touch($directory . '/release');
+            $results = [];
+            foreach ($processes as $process) {
+                $process->wait();
+                $this->assertTrue($process->isSuccessful(), $process->getErrorOutput());
+                $results[] = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+            }
+            sort($results);
+            $this->assertSame([false, true], $results);
+            $this->assertFalse(Cache::has('code_' . $idtoken));
+        } finally {
+            foreach ($processes as $process) {
+                $process->stop();
+            }
+            File::deleteDirectory($directory);
+        }
     }
 
     public function test_image_driver_consumes_proof_even_when_the_legacy_helper_allows_reuse(): void

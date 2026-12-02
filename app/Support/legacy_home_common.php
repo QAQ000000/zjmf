@@ -67,7 +67,7 @@ function start_pay($id, $payment)
 	if (!$selected) {
 		return ["status" => 400, "msg" => "账单状态已变化，请刷新后重试"];
 	}
-	$payData = ["out_trade_no" => $row["id"], "product_name" => $company_name . $info["name"] ?: "客户系统", "total_fee" => $conversion["amount"], "attach" => $row["type"] . "@" . $uid . "@" . $row["id"] . "@" . $row["total"] . "@" . $payment, "fee_type" => $gatewayCurrency];
+	$payData = ["out_trade_no" => $row["id"], "product_name" => $company_name . ($info["name"] ?? "") ?: "客户系统", "total_fee" => $conversion["amount"], "attach" => $row["type"] . "@" . $uid . "@" . $row["id"] . "@" . $row["total"] . "@" . $payment, "fee_type" => $gatewayCurrency];
 	return shook($payment, $payData);
 }
 function start_certifi()

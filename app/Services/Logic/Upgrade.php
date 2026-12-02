@@ -455,7 +455,7 @@ class Upgrade
 	{
 		$gateways = array_column(gateway_list(), "name");
 		if (!in_array($payment, $gateways)) {
-			$payment = $gateways[0];
+			$payment = $gateways[0] ?? null;
 		}
 		$data = [];
 		$currency = (new Currencies())->getCurrencies("id,code,prefix,suffix", $currencyid)[0];
@@ -1304,13 +1304,15 @@ class Upgrade
 			$newoptiontype = $newoption["option_type"];
 			$newoptionhidden = $newoption["hidden"];
 			$newoptionqtymin = $newoption["qty_minimum"];
-			$newoptionqtymax = $newoption["qty_maximum"];
+			$newoptionqtymax = $newoption["qty_maximum"] ?? null;
 			if (strpos($newoptionname, "|")) {
 				$newoptionname = trim(explode("|", $newoptionname)[1]);
 			}
 			$suboptionsarray = [];
 			$selname = $selsuboptionname = $selsetup = $selrecurring = "";
+			$selsubid = null;
 			$selectedqty = 0;
+			$foundpreselectedvalue = false;
 			if (judgeQuantity($newoption["option_type"])) {
 				$selectedvalue = $newoption["qty_minimum"];
 			} else {
@@ -1428,11 +1430,11 @@ class Upgrade
 								$newsuboptionname .= " " . $newsuboptionprice;
 							}
 							$setupvalue = $newsuboptionsetupfee > 0 ? " + " . $newsuboptionsetupfee . " " . lang("ORDERS_SETUPFEE") : "";
-							$suboptionsarray[] = ["id" => $newsuboptionid, "hidden" => $newsuboptionhidden, "name" => $newsuboptionname . $setupvalue, "nameonly" => $opnameonly, "recurring" => $newsuboptionprice, "salerecurring" => $newsuboption_saleprice];
+							$suboptionsarray[] = ["id" => $newsuboptionid, "hidden" => $newsuboptionhidden, "name" => $newsuboptionname . $setupvalue, "nameonly" => $opnameonly, "recurring" => $newsuboptionprice, "salerecurring" => null];
 							$exist = true;
 						}
 					}
-					if ($newsuboptions[0] && !$exist) {
+					if (!empty($newsuboptions[0]) && !$exist) {
 						$newsuboptionsetupfee = isset($newsuboptions[0][$billingcycle]) ? $newsuboptions[0][$setupfeecycle] : 0;
 						$newsuboptionprice = isset($newsuboptions[0][$billingcycle]) ? $newsuboptions[0][$billingcycle] : 0;
 						$newsuboptionhidden = $newsuboptions[0]["hidden"];
@@ -1502,7 +1504,7 @@ class Upgrade
 	{
 		$gateways = array_column(gateway_list(), "name");
 		if (!in_array($payment, $gateways)) {
-			$payment = $gateways[0];
+			$payment = $gateways[0] ?? null;
 		}
 		$re = $data = [];
 		$cart = new Cart();
@@ -1579,8 +1581,9 @@ class Upgrade
 
 		$saleproducts = 0;
 		$flag = getSaleProductUser($new_pid, $uid);
+		$flagType = $flag["type"] ?? null;
 		$is_zjmf_pai = false;
-		if ($new_product["api_type"] == "zjmf_api" && $new_product["upstream_pid"] > 0 && $new_product["upstream_price_type"] == "percent") {
+		if ($new_product["api_type"] == "zjmf_api" && $new_product["upstream_pid"] > 0 && ($new_product["upstream_price_type"] ?? "") == "percent") {
 			$is_zjmf_pai = true;
 		}
 		if ($new_product["api_type"] == "resource" && function_exists("resourceUserGradePercent")) {
@@ -1598,7 +1601,7 @@ class Upgrade
 					$new_option_price["selrecurring"] = $new_option_price["selrecurring"] * $grade;
 				}
 				if ($new_option_price["is_rebate"]) {
-					if ($flag["type"] == 1) {
+					if ($flagType == 1) {
 						$bates = $flag["bates"] / 100;
 						$saleproducts += (1 - $bates) * $new_option_price["selrecurring"];
 						$new_option_price["selrecurring"] = $bates * $new_option_price["selrecurring"];
@@ -1622,12 +1625,12 @@ class Upgrade
 		if ($new_product["api_type"] == "resource" && function_exists("resourceUserGradePercent")) {
 			$new_price = $new_price * $grade;
 		}
-		if ($flag["type"] == 1) {
+		if ($flagType == 1) {
 			$bates = $flag["bates"] / 100;
 			$saleproducts += (1 - $bates) * $new_price;
 			$new_amount = $bates * $new_price + $config_amount;
 			$data["type"] = ["type" => $flag["type"], "bates" => $flag["bates"] / 10];
-		} elseif ($flag["type"] == 2) {
+		} elseif ($flagType == 2) {
 			$bates = $flag["bates"];
 			$new_amount = $config_amount + $new_price;
 			$discountedAmount = bcsub($new_amount, $bates, 20);

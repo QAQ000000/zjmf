@@ -806,7 +806,7 @@ class HostController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "Please reselect the configuration"]);
 			}
 			$configoptions = $data["configoptions"];
-			$promo_code = $data["promo_code"] ?: "";
+			$promo_code = ($data["promo_code"] ?? "") ?: "";
 			$currencyid = intval($data["currencyid"]);
 			$uid = request()->uid;
 			$currencyid = priorityCurrency($uid, $currencyid);

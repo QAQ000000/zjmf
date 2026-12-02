@@ -76,21 +76,21 @@ var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 <a href="{{ Theme::url(($Setting['web_jump_url'] ?? null), false) }}"><img  src="{{ Theme::url(($Setting['web_logo'] ?? null), true) }}" alt="" class="cursor"></a>
 </div>
 <ul class="affs-nav nav nav-tabs nav-tabs-custom nav-justified" role="tablist">
-@if($CallbackInfo == 0 || $CallbackInfo == 2)
+@if(($CallbackInfo ?? 0) == 0 || ($CallbackInfo ?? 0) == 2)
 <li class="nav-item">
 <a class="nav-link fs-14 bg-transparent active" data-toggle="tab" href="#email" role="tab" aria-selected="true">{{ $Lang['mailbox_binding'] ?? '' }}</a>
 </li>
 @endif
-@if($CallbackInfo == 0 || $CallbackInfo == 1)
+@if(($CallbackInfo ?? 0) == 0 || ($CallbackInfo ?? 0) == 1)
 <li class="nav-item">
-<a class="nav-link fs-14 bg-transparent {{ ($CallbackInfo ==1) ? ('active') : '' }}" data-toggle="tab" href="#phone" role="tab" aria-selected="false">{{ $Lang['mobile_phone_binding'] ?? '' }}</a>
+<a class="nav-link fs-14 bg-transparent {{ (($CallbackInfo ?? 0) ==1) ? ('active') : '' }}" data-toggle="tab" href="#phone" role="tab" aria-selected="false">{{ $Lang['mobile_phone_binding'] ?? '' }}</a>
 </li>
 @endif
 </ul>
 
 <div class="mt-4">
 <div class="tab-content">
-@if($CallbackInfo == 0 || $CallbackInfo == 2)
+@if(($CallbackInfo ?? 0) == 0 || ($CallbackInfo ?? 0) == 2)
 <div id="email" class="tab-pane active" role="tabpanel">
 <form method="post"  action="/bind?action=email">
 <div class="form-group">
@@ -114,8 +114,8 @@ var mk = '{!! Theme::jsFragment(($Setting['msfntk'] ?? null)) !!}';
 </form>
 </div>
 @endif
-@if($CallbackInfo == 0 || $CallbackInfo == 1)
-<div id="phone" class="tab-pane {{ ($CallbackInfo ==1) ? ('active') : '' }}" role="tabpanel">
+@if(($CallbackInfo ?? 0) == 0 || ($CallbackInfo ?? 0) == 1)
+<div id="phone" class="tab-pane {{ (($CallbackInfo ?? 0) ==1) ? ('active') : '' }}" role="tabpanel">
 <form method="post"  action="/bind?action=phone">
 <div class="form-group">
 <label for="username">{{ $Lang['phone_number'] ?? '' }}</label>

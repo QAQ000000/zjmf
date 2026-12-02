@@ -45,12 +45,12 @@ class ViewModel extends \think\Model
 			$unread_count[] = $temp_message;
 		}
 		$setting["company_record"] = configuration("record_no");
-		$setting["company_email"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("company_email")));
-		$setting["company_profile"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("company_profile")));
-		$setting["company_address"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("main_address")));
-		$setting["company_phone"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("main_phone")));
-		$setting["company_name"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("company_name")));
-		$setting["company_qq"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("company_qq")));
+		$setting["company_email"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("company_email") ?? ""));
+		$setting["company_profile"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("company_profile") ?? ""));
+		$setting["company_address"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("main_address") ?? ""));
+		$setting["company_phone"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("main_phone") ?? ""));
+		$setting["company_name"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("company_name") ?? ""));
+		$setting["company_qq"] = htmlspecialchars_decode(htmlspecialchars_decode(configuration("company_qq") ?? ""));
 		$setting["map"] = configuration("map");
 		$setting["allow_user_language"] = configuration("allow_user_language");
 		if (configuration("login_header_footer")) {
@@ -88,7 +88,8 @@ class ViewModel extends \think\Model
 	}
 	protected function businessUpload()
 	{
-		$conf = configuration(["certifi_open", "certifi_is_upload", "certifi_business_open", "certifi_business_is_upload", "certifi_business_is_author", "certifi_business_author_path"]);
+		$keys = ["certifi_open", "certifi_is_upload", "certifi_business_open", "certifi_business_is_upload", "certifi_business_is_author", "certifi_business_author_path"];
+		$conf = configuration($keys) + array_fill_keys($keys, "");
 		$conf["certifi_is_upload"] = $conf["certifi_is_upload"] == 2 ? 0 : 1;
 		$conf["certifi_open"] = $conf["certifi_open"] == 2 ? 0 : 1;
 		if (!getEdition()) {
@@ -221,26 +222,20 @@ class ViewModel extends \think\Model
 	public function nList($param, $cate_id)
 	{
 		$returndata = [];
-		$tagDataVal_num = intval($param["tagDataVal"]["num"]);
-		$cid = $param["tagDataVal"]["cid"];
-		if ($tagDataVal_num > 0) {
-			$pagecount = $param["limit"] ?: $tagDataVal_num;
-		} else {
-			$pagecount = $param["limit"] ?: 10;
-		}
-		if ($param["tagDataVal"]["order"] == "desc" || $param["tagDataVal"]["order"] == "asc") {
-			$order = $param["tagDataVal"]["order"];
-		} else {
-			$order = "DESC";
-		}
-		if ($param["data"] == "ListCate") {
-			$parent_id = $param["html2"];
-			$page = intval($param["html3"]) > 0 ? intval($param["html3"]) : 1;
-		} elseif ($param["data"] == "Search") {
-			$page = intval($param["page"]) > 0 ? intval($param["page"]) : 1;
-		} else {
-			$page = intval($param["html2"]) > 0 ? intval($param["html2"]) : 1;
-		}
+		$tagDataVal = $param["tagDataVal"] ?? [];
+		$tagDataVal_num = (int) ($tagDataVal["num"] ?? 0);
+		$cid = $tagDataVal["cid"] ?? null;
+		$pagecount = ($param["limit"] ?? 0) ?: ($tagDataVal_num > 0 ? $tagDataVal_num : 10);
+		$order = $tagDataVal["order"] ?? "DESC";
+		$order = in_array($order, ["desc", "asc"], true) ? $order : "DESC";
+		$view = $param["data"] ?? "";
+		$parent_id = $view === "ListCate" ? ($param["html2"] ?? 0) : 0;
+		$pageKey = match ($view) {
+			"ListCate" => "html3",
+			"Search" => "page",
+			default => "html2",
+		};
+		$page = max(1, (int) ($param[$pageKey] ?? 0));
 		$where = [["hidden", "=", 0]];
 		if (isset($parent_id) && $parent_id > 0) {
 			$where[] = ["parent_id", "=", $parent_id];
@@ -270,7 +265,7 @@ class ViewModel extends \think\Model
 		}, $news_menu);
 		$returndata["pagecount"] = $pagecount;
 		$returndata["page"] = $page;
-		$returndata["search"] = $param["search"];
+		$returndata["search"] = $param["search"] ?? null;
 		$returndata["total_page"] = ceil($count / $pagecount);
 		$returndata["count"] = $count;
 		if ($parent_id > 0) {
@@ -365,6 +360,7 @@ class ViewModel extends \think\Model
 	}
 	public function secondGroups($param, $tagDataVal)
 	{
+		$in = "";
 		if (is_array($tagDataVal) && count($tagDataVal) > 0) {
 			$in = " AND id IN (" . implode(",", $tagDataVal) . ")";
 		}

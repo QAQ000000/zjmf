@@ -1,12 +1,12 @@
 # QRuser、qrccart 接口与依赖盘点
 
-基线为本地 master 的 48c62c2，盘点日期为 2026-11-30。目的是判断两套前台能否使用 Vue 或 React 构建为静态资源并还原现有功能。结论来自实际路由注册、控制器与 Service、已跟踪的主题资源及文件内版本证据。
+前台依赖盘点基线为本地 master 的 48c62c2，盘点日期为 2026-11-30。路由清单已在第 4 批签收中按 Laravel 实际注册结果更新。目的是判断两套前台能否使用 Vue 或 React 构建为静态资源并还原现有功能。结论来自实际路由注册、控制器与 Service、已跟踪的主题资源及文件内版本证据。
 
 本轮导出路由时使用 www、PHP 8.4.21、testing、SQLite 内存连接、array 缓存与会话，临时 PHP 配置关闭 CLI OPcache/JIT 并设置 memory_limit=512M。没有向业务接口提交请求，没有连接业务数据库，也没有验证真实支付、短信、实名或供应商服务。版本核对包含本地文件头、常量、字体名表和隔离 Node VM；少量无版本头制品与公开 CDN/npm 发布字节比对，具体方法和上游哈希在依赖报告中记录。本轮不改造应用与模板。发布前的端到端验收仍需逐项执行。
 
 ## 判断
 
-现有后端足以支撑 Vue 3 或 React 静态前台的商品目录、产品配置、主机、账单、工单和账户等主要模块。要覆盖整个 QRuser 与 qrccart，还需要整理会话引导、SSR 聚合数据、支付交接、模块 HTML、插件输出和前端路由回跳。647 条前台相关注册项包含别名、两个 API 前缀及 SSR 页面，不能当作 647 个已完成的 JSON 能力。现存 /apps、/appincome、/apptransaction、/applog 页面还依赖本仓库缺失的 Developer 控制器及视图，无法按当前交付声称完整还原。
+现有后端足以支撑 Vue 3 或 React 静态前台的商品目录、产品配置、主机、账单、工单和账户等主要模块。要覆盖整个 QRuser 与 qrccart，还需要整理会话引导、SSR 聚合数据、支付交接、模块 HTML、插件输出和前端路由回跳。646 条前台相关注册项包含别名、两个 API 前缀及 SSR 页面。现存 /apps、/appincome、/apptransaction、/applog 页面还依赖本仓库缺失的 Developer 控制器及视图，无法按当前交付声称完整还原。
 
 Vue 3 和 React 面对相同的服务端缺口。选择 Vue 3 更贴近现有 HTML 和局部 Vue 写法；选择 React 则需要把同样的布局、状态和交互重新表达为组件。现有 V10 携带的 Vue 2 与 Element UI 2 仅能作为行为和界面参考，无法作为 Vue 3 或 React 的现成组件直接使用。新前台采用哪种框架，不决定支付、订单和权限的业务规则。V10 的调用封装还引用未注册的 /v10/host/*、/cart/v10/* 和 /login/v10/auth 等路径，不能将附带 Vue 库等同于已经具备可运行的 V10 前台。
 
@@ -20,8 +20,8 @@ Vue 3 和 React 面对相同的服务端缺口。选择 Vue 3 更贴近现有 HT
 | [135 个模板的页面归属](page-coverage.csv) | QRuser 126 个、qrccart 9 个视图逐一对应页面组、入口与缺口 |
 | [API 页面矩阵](api-page-map.md) | 页面组、可用 Home/OpenAPI 接口、权限、响应类型、SSR 与插件缺口 |
 | [统一依赖索引](dependency-index.csv) | 145 条依赖、版本变体、内嵌组件和站内资源记录，可按证据与加载状态筛选 |
-| [完整路由表](routes.csv) | 实际注册的全部 1,664 条非 vendor 路由，含方法、URI、控制器方法、路由中间件、源码位置 |
-| [前台路由表](frontend-routes.csv) | Home、OpenAPI、v1 共 647 条注册项 |
+| [完整路由表](routes.csv) | 实际注册的全部 1,670 条非 vendor 路由，含方法、URI、控制器方法、路由中间件、源码位置 |
+| [前台路由表](frontend-routes.csv) | Home、OpenAPI、v1 共 646 条注册项 |
 | [QRuser 核心依赖](qruser-dependencies.md) | assets/libs、assets/js、assets/legacy-default 中的依赖及版本证据 |
 | [购物车及样式依赖](cart-custom-dependencies.md) | qrccart、QRuser assets_custom/static/css/fonts 中的依赖与样式来源 |
 | [独立控制台依赖](integration-dependencies.md) | noVNC、其配套 JQuery/Bootstrap 和会话脚本，另有 45 个文件指纹 |
@@ -35,15 +35,15 @@ Vue 3 和 React 面对相同的服务端缺口。选择 Vue 3 更贴近现有 HT
 
 | 注册区域 | 数量 | 适用场景 |
 | --- | ---: | --- |
-| Admin | 986 | 管理员后台，不作为普通客户端接口复用 |
-| Home | 382 | 浏览器页面、JSON、下载、回调及混合响应 |
+| Admin | 993 | 管理员后台，不作为普通客户端接口复用 |
+| Home | 381 | 浏览器页面、JSON、下载、回调及混合响应 |
 | OpenAPI | 133 | 132 个主体接口及单独文档入口 |
 | v1 | 132 | 与 OpenAPI 主体复用的别名前缀 |
 | Api | 30 | 供应商或平台集成，按自身协议鉴权 |
 | 独立文档入口 | 1 | /document，位于 OpenAPI/v1 前缀之外 |
-| 合计 | 1,664 | 以 method+URI 注册项计数，GET 与 HEAD 合并 |
+| 合计 | 1,670 | 以 method+URI 注册项计数，GET 与 HEAD 合并 |
 
-前台 647 项中，80 项由 Home 的 View 系列控制器分派。其余项仍可能返回 HTML、文件或 URL，entry_hint 不代表响应格式已经逐项实测。存在 426 项 strict client JWT、209 项 optional client JWT 和 12 项 controller/public 路由。optional 仅表示路由鉴权中间件允许游客继续，控制器可进一步要求登录。contact_permission 为空仅表示该路由没有显式附加对应权限中间件，不能据此认定业务不校验权限。
+前台 646 项中，80 项由 Home 的 View 系列控制器分派。其余项仍可能返回 HTML、文件或 URL，entry_hint 不代表响应格式已经逐项实测。存在 426 项 strict client JWT、208 项 optional client JWT 和 12 项 controller/public 路由。optional 仅表示路由鉴权中间件允许游客继续，控制器可进一步要求登录。contact_permission 为空仅表示该路由没有显式附加对应权限中间件，不能据此认定业务不校验权限。
 
 CSV 中 middleware 是实际注册的路由组/别名，未展开 Laravel 的每个全局或组内组件。web_session=1 表示路由含 web 中间件组，其写请求应遵循当前会话和 CSRF 契约。源码行号对应本轮基线。路由声明中的重复覆盖或注释项不会额外进入清单。
 

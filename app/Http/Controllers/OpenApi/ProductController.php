@@ -672,7 +672,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "Please select a configuration item"]);
 			}
 			$configoptions = $data["configoptions"];
-			$promo_code = $data["promo_code"] ?: "";
+			$promo_code = ($data["promo_code"] ?? "") ?: "";
 			$currencyid = intval($data["currencyid"]);
 			$uid = request()->uid;
 			$currencyid = priorityCurrency($uid, $currencyid);

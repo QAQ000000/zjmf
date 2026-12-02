@@ -69,6 +69,9 @@ final class BladeRenderer
         $data['themeAssetRoot'] = '/themes/'.$area.'/'.$theme;
         $data['clientareaAssetRoot'] = '/themes/clientarea/'.$clientTheme;
         $data['clientareaTheme'] = $clientTheme;
+        if ($clientTheme === 'QRuser') {
+            $data += ['TplName' => '', 'ShowBreadcrumb' => false];
+        }
         $withLayout = $config['autoinclude'] ?? (defined('VIEW_TEMPLATE_WEBSITE') && VIEW_TEMPLATE_WEBSITE);
         $data['themeQuery'] = $request->query();
         $data['themePost'] = $request->post();

@@ -38,7 +38,7 @@ final class BladeFrontendRoutingTest extends TestCase
             $count++;
         }
         fclose($file);
-        $this->assertSame(1668, $count);
+        $this->assertSame(1670, $count);
         foreach ([
             '/admin/order/hosts' => \App\Http\Controllers\Admin\OrderController::class.'@orderHosts',
             '/admin/zjmf_finance_api/order_hosts' => \App\Http\Controllers\Admin\ZjmfFinanceApiController::class.'@apiOrderHosts',

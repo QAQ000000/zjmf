@@ -28,6 +28,9 @@ let currentFixture;
 function requireModule(id) {
     if (id === 'a27e') return {a(request) {
         currentFixture.requests.push(request);
+        if (currentFixture.failure?.url === request.url) {
+            return Promise.reject(currentFixture.failure.error);
+        }
         return Promise.resolve({data: request.url === 'report/base_info'
             ? currentFixture.response
             : {status: 200, data: currentFixture.allowedModules}});
@@ -65,6 +68,7 @@ function fixture(moduleData, allowedModules = [{id: 1, name: 'income', sort: 1, 
     if (moduleData && !Array.isArray(moduleData)) Object.assign(moduleData, {income, order});
     const page = {
         $lang: new Proxy({}, {get: (_, key) => String(key)}),
+        $axios: {isCancel: error => Boolean(error?.__CANCEL__)},
         $message: {success() {}, error() {}},
         $echarts: {init(element) {
             if (!element) throw new Error('No visible chart element');
@@ -84,6 +88,25 @@ function fixture(moduleData, allowedModules = [{id: 1, name: 'income', sort: 1, 
 
 const tests = [];
 const test = (name, run) => tests.push({name, run});
+
+test('dashboard initialization handles route cancellation and preserves genuine errors', async () => {
+    const cancelled = Object.assign(new Error('Route changed'), {__CANCEL__: true});
+    const modules = fixture({});
+    modules.failure = {url: 'report/get_base_module', error: cancelled};
+    await component.created.call(modules.page);
+    assert.deepEqual(modules.requests.map(request => request.url), ['report/get_base_module']);
+
+    const info = fixture({});
+    info.failure = {url: 'report/base_info', error: cancelled};
+    await component.created.call(info.page);
+    assert.deepEqual(info.requests.map(request => request.url), ['report/get_base_module', 'report/base_info']);
+    flushTimers();
+
+    const network = fixture({});
+    const failure = new Error('Network unavailable');
+    network.failure = {url: 'report/get_base_module', error: failure};
+    await assert.rejects(component.created.call(network.page), error => error === failure);
+});
 
 for (const [label, input] of [['missing modules', undefined], ['null modules', null], ['empty modules', []], ['no charts', {}]]) {
     test(`${label}: initialization ends loading and resize tolerates hidden charts`, async () => {

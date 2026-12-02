@@ -116,7 +116,12 @@ class UserController extends \cmf\controller\HomeBaseController
 		if (!empty($data["country"]) && !in_array($data["country"], $country)) {
 			return json(["status" => 400, "msg" => "country error"]);
 		}
-		$data_clients = ["qq" => $data["qq"] ?: $client["qq"], "username" => $data["username"] ?: $client["username"], "companyname" => $data["companyname"] ?: $client["companyname"], "country" => $data["country"] ?: $client["country"], "province" => $data["province"] ?: $client["province"], "city" => $data["city"] ?: $client["city"], "region" => $data["region"] ?: $client["region"], "address1" => $data["address"] ?: $client["address"], "defaultgateway" => $data["defaultgateway"] ?: $client["defaultgateway"], "marketing_emails_opt_in" => intval($data["marketing_emails_opt_in"]) ?: $client["marketing_emails_opt_in"]];
+		$data_clients = [];
+		foreach (["qq", "username", "companyname", "country", "province", "city", "region", "defaultgateway"] as $field) {
+			$data_clients[$field] = ($data[$field] ?? null) ?: $client[$field];
+		}
+		$data_clients["address1"] = ($data["address"] ?? null) ?: $client["address"];
+		$data_clients["marketing_emails_opt_in"] = intval($data["marketing_emails_opt_in"] ?? 0) ?: $client["marketing_emails_opt_in"];
 		\App\Support\ThinkDbBridge::name("clients")->where("id", $this->request->uid)->update($data_clients);
 		return json(["status" => 200, "msg" => "Modify member information successfully"]);
 	}
@@ -193,18 +198,8 @@ class UserController extends \cmf\controller\HomeBaseController
 	{
 		$data = $this->request->param();
 		$hasPassword = (string) $account["password"] !== "";
-		$captchaKey = null;
-		if (app(CaptchaManager::class)->isRequired("allow_resetpwd_captcha")) {
-			$captcha = $data["captcha"] ?? "";
-			$captchaId = $data["idtoken"] ?? "";
-			if (!is_string($captcha) || $captcha === "" || !is_string($captchaId) || $captchaId === "") {
-				return json(["status" => 400, "msg" => "Graphic verification code cannot be empty", "require_captcha" => true]);
-			}
-			$captchaKey = "code_" . $captchaId;
-			$expected = \think\facade\Cache::get($captchaKey);
-			if (!is_scalar($expected) || !hash_equals((string) $expected, strtoupper($captcha))) {
-				return json(["status" => 400, "msg" => "Graphic verification code is invalid", "require_captcha" => true]);
-			}
+		if ($error = app(CaptchaManager::class)->openApiError("allow_resetpwd_captcha", $data, "client:" . $account["id"])) {
+			return json($error);
 		}
 		$rules = ["new_password" => "require|min:6|max:32"];
 		if ($hasPassword) {
@@ -235,9 +230,6 @@ class UserController extends \cmf\controller\HomeBaseController
 		}
 		if (!ClientPasswordChange::save($account, $password)) {
 			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
-		}
-		if ($captchaKey !== null) {
-			\think\facade\Cache::rm($captchaKey);
 		}
 		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"]);
 		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"], "", 2);

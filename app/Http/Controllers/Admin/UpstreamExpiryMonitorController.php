@@ -14,6 +14,9 @@ use Illuminate\Validation\Rule;
 
 final class UpstreamExpiryMonitorController extends AdminBaseController
 {
+    private const LOG_HOST_PREVIEW = 10;
+    private const LOG_SUMMARY_PREVIEW = 240;
+
     public function config(ExpiryMonitorSettings $settings)
     {
         $admins = ExpiryAlerts::admins()->orderBy('id')->get([
@@ -79,7 +82,7 @@ final class UpstreamExpiryMonitorController extends AdminBaseController
         $columns = ['host_id', 'local_nextduedate', 'upstream_nextduedate', 'diff_seconds', 'diff_days', 'status', 'direction',
             'supplier_id', 'last_checked_at', 'last_alert_at', 'alert_count'];
         $validator = Validator::make($request->query(), $this->paginationRules($columns) + [
-            'status' => ['sometimes', 'required', 'string', Rule::in(['normal', 'mismatch', 'error'])],
+            'status' => ['sometimes', 'required', 'string', Rule::in(['normal', 'mismatch', 'error', 'out_of_scope'])],
             'direction' => ['sometimes', 'required', 'string', Rule::in([...ExpiryMonitorSettings::DIRECTIONS, 'normal', 'error'])],
             'supplier_id' => ['sometimes', 'required', 'integer', 'min:1'],
             'keyword' => ['sometimes', 'string', 'max:255'],
@@ -125,6 +128,7 @@ final class UpstreamExpiryMonitorController extends AdminBaseController
     public function logs(Request $request)
     {
         $validator = Validator::make($request->query(), $this->paginationRules(['id', 'created_at', 'host_count']) + [
+            'id' => ['sometimes', 'required', 'integer', 'min:1'],
             'admin_id' => ['sometimes', 'required', 'integer', 'min:1'],
             'channel' => ['sometimes', 'required', Rule::in(ExpiryMonitorSettings::CHANNELS)],
             'status' => ['sometimes', 'required', Rule::in(['sent', 'failed', 'skipped'])],
@@ -132,6 +136,18 @@ final class UpstreamExpiryMonitorController extends AdminBaseController
 
         return $this->validated($validator, function (array $data) {
             $query = DB::table('upstream_expiry_alert_logs');
+            if (isset($data['id'])) {
+                $row = $query->find($data['id'], ['id', 'host_count', 'host_ids', 'summary', 'error_message']);
+                if ($row === null) {
+                    return jsonrule(['status' => 404, 'msg' => '告警日志不存在']);
+                }
+                $row->host_ids = json_decode($row->host_ids, true, flags: JSON_THROW_ON_ERROR);
+
+                return jsonrule(['status' => 200, 'data' => $row]);
+            }
+            $query->select('id', 'batch_id', 'admin_id', 'channel', 'target', 'host_count', 'host_ids',
+                'status', 'error_message', 'created_at')
+                ->selectRaw('SUBSTR(summary, 1, ?) as summary', [self::LOG_SUMMARY_PREVIEW + 1]);
             foreach (['admin_id', 'channel', 'status'] as $field) {
                 if (isset($data[$field])) {
                     $query->where($field, $data[$field]);
@@ -144,7 +160,9 @@ final class UpstreamExpiryMonitorController extends AdminBaseController
             }
 
             return $this->paginated($query, $data, static function ($row) {
-                $row->host_ids = json_decode($row->host_ids, true, flags: JSON_THROW_ON_ERROR);
+                $row->host_ids = array_slice(json_decode($row->host_ids, true, flags: JSON_THROW_ON_ERROR), 0, self::LOG_HOST_PREVIEW);
+                $row->summary_truncated = mb_strlen($row->summary) > self::LOG_SUMMARY_PREVIEW;
+                $row->summary = mb_substr($row->summary, 0, self::LOG_SUMMARY_PREVIEW);
 
                 return $row;
             });
@@ -165,10 +183,10 @@ final class UpstreamExpiryMonitorController extends AdminBaseController
     {
         $labels = [
             'Pending' => '待开通', 'Active' => '使用中', 'Cancelled' => '已取消',
-            'Fraud' => '欺诈', 'Deleted' => '已删除', 'Suspended' => '已暂停',
+            'Fraud' => '欺诈', 'Suspended' => '已暂停',
         ];
 
-        return collect(config('public.domainstatus', []))->except('All')
+        return collect(config('public.domainstatus', []))->except(['All', 'Deleted'])
             ->map(static fn ($label, $value) => [
                 'value' => $value, 'label' => $label, 'label_zh' => $labels[$value] ?? $value, 'label_en' => $value,
             ])->values()->all();

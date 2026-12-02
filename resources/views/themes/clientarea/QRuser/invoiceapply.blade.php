@@ -46,7 +46,7 @@
 </tr>
 </thead>
 <tbody>
-@if($Invoiceapply)
+@if(!empty($Invoiceapply))
 @foreach(($Invoiceapply ?? []) as $list)
 <tr>
 <td><input type="checkbox" /></td>

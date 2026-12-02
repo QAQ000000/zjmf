@@ -143,6 +143,12 @@ class ContactsController extends CommonController
 			if (empty($user_data)) {
 				return json(["status" => 400, "msg" => "用户id错误"]);
 			}
+			$param += [
+				"username" => "", "sex" => 0, "avatar" => "", "companyname" => "", "country" => "",
+				"province" => "", "city" => "", "region" => "", "address1" => "", "address2" => "",
+				"postcode" => 0, "phonenumber" => "", "generalemails" => 0, "invoiceemails" => 0,
+				"productemails" => 0, "supportemails" => 0, "status" => 0,
+			];
 			$udata = ["uid" => $uid, "username" => $param["username"] ?: "", "sex" => $param["sex"] ?: 0, "avatar" => $param["avatar"] ?: "", "companyname" => $param["companyname"] ?: "", "email" => $param["email"], "country" => $param["country"] ?: "", "province" => $param["province"] ?: "", "city" => $param["city"] ?: "", "region" => $param["region"] ?: "", "address1" => $param["address1"] ?: "", "address2" => $param["address2"] ?: "", "postcode" => $param["postcode"] ?: 0, "phonenumber" => $param["phonenumber"] ?: "", "generalemails" => $param["generalemails"] ?: 0, "invoiceemails" => $param["invoiceemails"] ?: 0, "productemails" => $param["productemails"] ?: 0, "supportemails" => $param["supportemails"] ?: 0, "status" => $param["status"] ?: 0];
 			if ($cid === 0 || array_key_exists("wechat_id", $param)) {
 				$udata["wechat_id"] = $wechatId;

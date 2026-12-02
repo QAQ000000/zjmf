@@ -3,6 +3,7 @@
 namespace App\Services\Captcha;
 
 use App\Services\Captcha\Contracts\CaptchaDriver;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -26,6 +27,17 @@ class CaptchaManager
     ];
 
     public const MODES = ['off', 'always', 'threshold'];
+
+    public const OPEN_API_CODE_PURPOSES = [
+        'login_phone_code' => 'allow_login_code_captcha',
+        'register_phone' => 'allow_register_phone_captcha', 'register_email' => 'allow_register_email_captcha',
+        'pwreset_phone' => 'allow_phone_forgetpwd_captcha', 'pwreset_email' => 'allow_email_forgetpwd_captcha',
+        'second_phone' => null, 'second_email' => null,
+        'bind_phone' => 'allow_phone_bind_captcha', 'bind_email' => 'allow_email_bind_captcha',
+        'login_notice_phone' => 'allow_cancel_sms_captcha', 'login_notice_email' => 'allow_cancel_email_captcha',
+    ];
+
+    private const OPEN_API_TTL = 1800;
 
     public function __construct(private CaptchaDriverRegistry $registry)
     {
@@ -128,6 +140,7 @@ class CaptchaManager
             self::ADMIN => 'username',
             'allow_login_phone_captcha', 'allow_login_code_captcha', 'allow_register_phone_captcha',
             'allow_phone_forgetpwd_captcha', 'allow_phone_bind_captcha' => 'phone',
+            'allow_login_id_captcha' => 'id',
             'allow_setpwd_captcha', 'allow_resetpwd_captcha' => null,
             default => 'email',
         };
@@ -256,27 +269,157 @@ class CaptchaManager
         return $result;
     }
 
-    /**
-     * OpenAPI clients continue to use the image idtoken. Its existing actions
-     * consume the token at the point required by each workflow.
-     */
-    public function openApiError(string $purpose, array $data, mixed $account = null): ?array
+    public function openApiChallenge(Request $request): array
     {
-        if (!$this->isRequired($purpose, account: is_scalar($account) ? (string) $account : null)) {
+        if ($this->triggerMode() === 'off') {
+            return ['status' => 400, 'msg' => 'Verification code is not turned on'];
+        }
+
+        $purpose = $request->query('purpose', $request->query('name'));
+        $purpose = $purpose === '' ? null : $purpose;
+        $action = $request->query('action');
+        $action = $action === '' ? null : $action;
+        if ($action !== null) {
+            $actionPurpose = is_string($action) ? self::OPEN_API_CODE_PURPOSES[$action] ?? null : null;
+            if ($actionPurpose === null || ($purpose !== null && $purpose !== $actionPurpose)) {
+                return $this->invalidOpenApiChallenge();
+            }
+            $purpose = $actionPurpose;
+        }
+        if ($purpose !== null && ($purpose === self::ADMIN || !in_array($purpose, self::PURPOSES, true))) {
+            return $this->invalidOpenApiChallenge();
+        }
+
+        $account = $request->query('account');
+        if ($purpose === 'allow_resetpwd_captcha' && $request->attributes->get('uid')) {
+            $account = 'client:' . $request->attributes->get('uid');
+        }
+        $normalizedAccount = $this->normalizeOpenApiAccount($account, $purpose, $request->query());
+        if ($account !== null && $normalizedAccount === null && !(is_string($account) && trim($account) === '')) {
+            return $this->invalidOpenApiChallenge();
+        }
+        $token = bin2hex(random_bytes(16));
+        $driver = $this->registry->get('image');
+        $challenge = $driver->challenge('code_' . $token, $request, $this->config($driver));
+        if (!Cache::put('code_' . $token, [
+            'code' => $GLOBALS['code'],
+            'purpose' => $purpose,
+            'account' => $normalizedAccount,
+            'stage' => 'issued',
+            'expires_at' => time() + self::OPEN_API_TTL,
+        ], self::OPEN_API_TTL)) {
+            return $this->invalidOpenApiChallenge();
+        }
+
+        return ['status' => 200, 'data' => [
+            'img' => 'data:png;base64,' . base64_encode($challenge['response']->getContent()),
+            'idtoken' => $token,
+        ]];
+    }
+
+    public function openApiError(
+        string $purpose,
+        array $data,
+        mixed $account = null,
+        string $step = 'consume',
+        ?bool $required = null,
+    ): ?array
+    {
+        $required ??= $this->isRequired($purpose, account: is_string($account) || is_int($account) ? (string) $account : null);
+        if (!$required) {
             return null;
         }
 
+        $account = $this->normalizeOpenApiAccount($account, $purpose, $data);
         $code = $data['captcha'] ?? null;
         $token = $data['idtoken'] ?? null;
-        $expected = is_string($token) && $token !== '' ? Cache::get('code_' . $token) : null;
-        $message = match (true) {
-            !is_string($code) || $code === '' => 'Graphic verification code cannot be empty',
-            !is_string($expected) || $expected === '' => 'Graphic verification code is invalid',
-            !hash_equals($expected, strtoupper($code)) => 'Graphic verification code is wrong',
-            default => null,
-        };
+        if (!is_string($code) || $code === '') {
+            return $this->invalidOpenApiChallenge('Graphic verification code cannot be empty');
+        }
+        if (!is_string($token) || !preg_match('/\A[a-f0-9]{32}\z/', $token) || $account === null) {
+            return $this->invalidOpenApiChallenge();
+        }
 
-        return $message === null ? null : ['status' => 400, 'msg' => $message, 'require_captcha' => true];
+        $key = 'code_' . $token;
+        try {
+            return Cache::lock($key . ':lock', 10)->block(2, function () use ($key, $purpose, $account, $data, $code, $step): ?array {
+                $challenge = Cache::get($key);
+                if (!is_array($challenge) || $challenge['expires_at'] <= time()
+                    || ($challenge['purpose'] !== null && $challenge['purpose'] !== $purpose)
+                    || ($challenge['account'] !== null && $this->normalizeOpenApiAccount($challenge['account'], $purpose, $data) !== $account)) {
+                    return $this->invalidOpenApiChallenge();
+                }
+                if (!hash_equals($challenge['code'], strtoupper($code))) {
+                    return $this->invalidOpenApiChallenge('Graphic verification code is wrong');
+                }
+
+                $stage = $challenge['stage'];
+                $deliveryCode = $data['code'] ?? null;
+                $deliveryProof = is_string($deliveryCode) || is_int($deliveryCode) ? hash('sha256', (string) $deliveryCode) : null;
+                // Reserve the challenge before authentication or delivery and only
+                // reopen the explicitly bound continuation when that step succeeds.
+                $nextStage = match ($step) {
+                    'begin_login' => in_array($stage, ['issued', 'second_verify'], true) ? 'login_started' : null,
+                    'request_second_verify' => $stage === 'login_started' ? 'second_verify' : null,
+                    'finish_login' => $stage === 'login_started' ? 'consumed' : null,
+                    'send_code' => $stage === 'issued' ? 'sending_code' : null,
+                    'code_sent' => $stage === 'sending_code' && $deliveryProof !== null ? 'code_sent' : null,
+                    'consume' => $stage === 'issued' || ($stage === 'code_sent' && $deliveryProof !== null
+                        && hash_equals($challenge['delivery_proof'], $deliveryProof)) ? 'consumed' : null,
+                    default => null,
+                };
+                if ($nextStage === null) {
+                    return $this->invalidOpenApiChallenge();
+                }
+                if ($nextStage === 'consumed') {
+                    return Cache::forget($key) ? null : $this->invalidOpenApiChallenge();
+                }
+
+                // Older clients request an image without a purpose or account.
+                // The first successful verification claims both under the lock.
+                $challenge['purpose'] = $purpose;
+                $challenge['account'] = $account;
+                $challenge['stage'] = $nextStage;
+                if ($nextStage === 'code_sent') {
+                    $challenge['delivery_proof'] = $deliveryProof;
+                }
+                return Cache::put($key, $challenge, $challenge['expires_at'] - time())
+                    ? null : $this->invalidOpenApiChallenge();
+            });
+        } catch (LockTimeoutException) {
+            return $this->invalidOpenApiChallenge();
+        }
+    }
+
+    private function normalizeOpenApiAccount(mixed $account, ?string $purpose, array $data): ?string
+    {
+        if (!is_string($account) && !is_int($account)) {
+            return null;
+        }
+        $account = strtolower(trim((string) $account));
+        if ($account === '') {
+            return null;
+        }
+        if ($purpose === 'allow_login_id_captcha' && ctype_digit($account)) {
+            return ltrim($account, '0') ?: '0';
+        }
+        if (in_array($purpose, [
+            'allow_login_phone_captcha', 'allow_login_code_captcha', 'allow_register_phone_captcha',
+            'allow_phone_forgetpwd_captcha', 'allow_phone_bind_captcha', 'allow_cancel_sms_captcha',
+        ], true) && !str_contains($account, ':')) {
+            $dialCode = $data['phone_code'] ?? '86';
+            if (!is_int($dialCode) && !is_string($dialCode)) {
+                return null;
+            }
+            return (ltrim(trim((string) $dialCode), '+') ?: '86') . ':' . $account;
+        }
+
+        return $account;
+    }
+
+    private function invalidOpenApiChallenge(string $message = 'Graphic verification code is invalid'): array
+    {
+        return ['status' => 400, 'msg' => $message, 'require_captcha' => true];
     }
 
     public function config(CaptchaDriver $driver): array

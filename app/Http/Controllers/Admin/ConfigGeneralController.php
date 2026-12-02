@@ -2285,13 +2285,13 @@ class ConfigGeneralController extends AdminBaseController
 	public function postSecondVerify()
 	{
 		$param = $this->request->param();
-		$second_verify_home = intval($param["second_verify_home"]);
+		$second_verify_home = intval($param["second_verify_home"] ?? 0);
 		$second_verify_action_home = $param["second_verify_action_home"] ?? [];
 		$second_verify_action_home_type = $param["second_verify_action_home_type"] ?? [];
 		if (!is_array($second_verify_action_home) || !is_array($second_verify_action_home_type)) {
 			return jsonrule(["status" => 400, "msg" => "参数错误"]);
 		}
-		$second_verify_admin = intval($param["second_verify_admin"]);
+		$second_verify_admin = intval($param["second_verify_admin"] ?? 0);
 		$second_verify_action_admin = $param["second_verify_action_admin"] ?? [];
 		if (!is_array($second_verify_action_admin)) {
 			return jsonrule(["status" => 400, "msg" => "参数错误"]);

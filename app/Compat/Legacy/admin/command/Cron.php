@@ -9,6 +9,7 @@ use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\PaidInvoiceDispatches;
 use App\Services\Logic\ScheduledDatabaseBackup;
 use App\Services\Upstream\ExpiryMonitor;
+use App\Services\Upstream\UpstreamProbeFailures;
 use App\Support\HostSyncSignature;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
@@ -146,16 +147,14 @@ class Cron extends \think\console\Command
 	}
 	public function onlyOnce()
 	{
-		if (configuration("get_hot_order_only_once")) {
-			return null;
+		foreach (["get_hot_order_only_once" => $this->getHotOrder(...), "update_dcim_only_once" => $this->updateDcim(...)] as $flag => $operation) {
+			if (!configuration($flag)) {
+				$this->runCronStep("only-once:" . $flag, function () use ($operation, $flag): void {
+					$operation();
+					updateConfiguration($flag, 1);
+				});
+			}
 		}
-		$this->getHotOrder();
-		updateConfiguration("get_hot_order_only_once", 1);
-		if (configuration("update_dcim_only_once")) {
-			return null;
-		}
-		$this->updateDcim();
-		updateConfiguration("update_dcim_only_once", 1);
 	}
 	public function dataRetentionPruning()
 	{
@@ -274,6 +273,7 @@ class Cron extends \think\console\Command
 			->where("a.regdate", "<", time() - 300);
 		$hosts = HostUpstreamBinding::where($hostQuery, "a", "b", "api_type", "resource")->select()->toArray();
 		$createPending = [];
+		$failures = new UpstreamProbeFailures("pending-host");
 		foreach ($hosts as $host) {
 			if (empty($host["dcimid"])) {
 				$createPending[] = ["url" => "async_create", "data" => ["hid" => $host["id"], "is_admin" => false, "ip" => ""]];
@@ -283,8 +283,20 @@ class Cron extends \think\console\Command
 				continue;
 			}
 			$host = HostUpstreamBinding::apply($host);
-			$result = HostUpstreamBinding::resourceCall($host, "/host/header", ["host_id" => $host["dcimid"]], 30, "GET");
-			if (!is_array($result) || ($result["status"] ?? null) != 200 || !is_array($result["data"] ?? null)) {
+			$supplierId = (int) $host["zjmf_api_id"];
+			if ($failures->isOpen($supplierId)) {
+				continue;
+			}
+			try {
+				$result = HostUpstreamBinding::resourceCall($host, "/host/header", ["host_id" => $host["dcimid"]], 30, "GET");
+			} catch (\Throwable $error) {
+				report($error);
+				$failures->record($supplierId, false);
+				continue;
+			}
+			$success = ($result["status"] ?? null) == 200 && is_array($result["data"] ?? null);
+			$failures->record($supplierId, $success);
+			if (!$success) {
 				continue;
 			}
 			$detail = $result["data"]["host_data"] ?? null;
@@ -416,7 +428,7 @@ class Cron extends \think\console\Command
 									} else {
 										active_log_final("产品到期后删除 - 删除到期产品 Host ID:" . $v["id"] . "失败,失败原因:" . $result1["msg"], $v["uid"], 5);
 										$data_i["host_id"] = $v["id"];
-										$data_i["description"] = "产品到期删除 Host ID:{$v["id"]}失败。原因:{$result["msg"]}";
+										$data_i["description"] = "产品到期删除 Host ID:{$v["id"]}失败。原因:{$result1["msg"]}";
 										$data_i["active_type_param"] = [$v["id"], "cron"];
 										$is_zjmf = $model_host->isZjmfApi($v["id"]);
 										if ($is_zjmf) {
@@ -464,7 +476,7 @@ class Cron extends \think\console\Command
 						} else {
 							active_log_final("产品到期后删除 - 删除到期产品 Host ID:" . $v["id"] . "失败,失败原因:" . $result1["msg"], $v["uid"], 5);
 							$data_i["host_id"] = $v["id"];
-							$data_i["description"] = "产品到期删除 Host ID:{$v["id"]}失败。原因:{$result["msg"]}";
+							$data_i["description"] = "产品到期删除 Host ID:{$v["id"]}失败。原因:{$result1["msg"]}";
 							$data_i["active_type_param"] = [$v["id"], "cron"];
 							$is_zjmf = $model_host->isZjmfApi($v["id"]);
 							if ($is_zjmf) {

@@ -879,21 +879,16 @@ export default function (module, exports, requireModule) {
           return this.$moment(new Date()).format("dddd");
         }
       },
-      created: function () {
-        var t = this;
-        return Object(o["a"])(regeneratorRuntime.mark(function e() {
-          return regeneratorRuntime.wrap(function (e) {
-            while (1) switch (e.prev = e.next) {
-              case 0:
-                return localStorage.removeItem("navIndex"), t.showModules = t.modules, e.next = 4, t.getBaseModule();
-              case 4:
-                return t.toolChange(t.checkTools, "init"), e.next = 7, t.getBaseInfo("init");
-              case 7:
-              case "end":
-                return e.stop();
-            }
-          }, e);
-        }))();
+      async created() {
+        localStorage.removeItem("navIndex");
+        this.showModules = this.modules;
+        try {
+          await this.getBaseModule();
+          this.toolChange(this.checkTools, "init");
+          await this.getBaseInfo("init");
+        } catch (error) {
+          if (!this.$axios.isCancel(error)) throw error;
+        }
       },
       mounted: function () {
         var t = this;

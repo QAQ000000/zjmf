@@ -358,6 +358,7 @@ class CertificationController extends CommonController
 	 */
 	public function companyCertifiPost()
 	{
+		$data_re = null;
 		if ($this->request->isPost()) {
 			$certifi_open = configuration("certifi_open");
 			if ($certifi_open == 2) {
@@ -428,7 +429,7 @@ class CertificationController extends CommonController
 			$certifi["company_organ_code"] = $data["company_organ_code"];
 			$certifi["auth_real_name"] = $data["real_name"];
 			$certifi["auth_card_number"] = $data["idcard"];
-			$certifi["idimage"] = $data["idimage"];
+			$certifi["idimage"] = $data["idimage"] ?? [];
 			$certifimodel = new \app\home\model\CertificationModel();
 			$idcard = $certifi["auth_card_number"];
 			if ($certifimodel->checkOtherUsed($idcard, $clientid)) {

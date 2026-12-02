@@ -1171,7 +1171,7 @@ class UserController extends CommonController
 		$clientsModel = new \app\home\model\ClientsModel();
 		$res = $clientsModel->where("id", $id)->find();
 		$msg = "绑定成功";
-		if ($res["email"]) {
+		if (!empty($res["email"])) {
 			$msg = "修改邮箱成功";
 		}
 		$data["id"] = $id;
@@ -1767,7 +1767,7 @@ class UserController extends CommonController
 	{
 		$param = $this->request->param();
 		$sale_id = isset($param["sale_id"]) ? intval($param["sale_id"]) : 0;
-		$uid = intval($param["uid"]) ?? 0;
+		$uid = (int) $this->request->uid;
 		if (!\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("sale_id")) {
 			return jsons(["status" => 200, "msg" => "设定成功"]);
 		}

@@ -1862,7 +1862,7 @@ class HostController extends CommonController
 		}
 		$host["amount"] = sprintf("%.2f", number_format($data["host"]["amount"], 2));
 		foreach ($cycles as &$vv) {
-			$vv["duration"] = getNextTime($vv["billingcycle"], $pay_type["pay_" . $vv["billingcycle"] . "_cycle"], $host["nextduedate"], $pay_type["pay_ontrial_cycle_type"] ?: "day") - $host["nextduedate"];
+			$vv["duration"] = getNextTime($vv["billingcycle"], $pay_type["pay_" . $vv["billingcycle"] . "_cycle"] ?? 0, $host["nextduedate"], ($pay_type["pay_ontrial_cycle_type"] ?? "") ?: "day") - $host["nextduedate"];
 		}
 		$data["cycle"] = $cycles;
 		$data["pay_type"] = $pay_type;
@@ -2141,7 +2141,7 @@ class HostController extends CommonController
 	public function postBatchRenewPage()
 	{
 		$params = $this->request->param();
-		$host_ids = $params["host_ids"];
+		$host_ids = $params["host_ids"] ?? [];
 		$cycles_param = isset($params["cycles"]) ? $params["cycles"] : [];
 		if (empty($host_ids)) {
 			return json(["status" => 400, "msg" => lang("Host_EMPTY")]);
@@ -2166,8 +2166,9 @@ class HostController extends CommonController
 				$renew_logic = new \app\common\logic\Renew();
 				$hid = $v["id"];
 				$amounts1 = $v["amount"];
-				if ($cycles_param[$hid] && $cycles_param[$hid] != $v["billingcycle"]) {
-					$billingcycle = $cycles_param[$hid];
+				$requestedCycle = $cycles_param[$hid] ?? "";
+				if ($requestedCycle && $requestedCycle != $v["billingcycle"]) {
+					$billingcycle = $requestedCycle;
 					$s = $renew_logic->calculatedPrice($hid, $billingcycle, 1, $v["flag"]);
 					$v["amount"] = $s["price_cycle"];
 					$v["saleproducts"] = $s["price_sale_cycle"];
@@ -2184,14 +2185,14 @@ class HostController extends CommonController
 					if ($vv["billingcycle"] == "ontrial") {
 						unset($allow_billingcycle[$kk]);
 					}
-					if (empty($cycles_param[$hid])) {
+					if (!$requestedCycle) {
 						if ($billingcycle == $vv["billingcycle"]) {
 							$v["saleproducts"] = $vv["saleproducts"];
 							$totalsale = bcadd($totalsale, $v["saleproducts"], 2);
 							break;
 						}
 					} else {
-						if ($cycles_param[$hid] == $vv["billingcycle"]) {
+						if ($requestedCycle == $vv["billingcycle"]) {
 							$v["saleproducts"] = $vv["saleproducts"];
 							$totalsale = bcadd($totalsale, $vv["saleproducts"], 2);
 						}

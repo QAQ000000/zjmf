@@ -586,7 +586,7 @@ class UserInvoiceController extends CommonController
 			return bcsub($data["subtotal"], $data["total"], 2);
 		})->find();
 		$invoice_items = \App\Support\ThinkDbBridge::name("invoice_items")->field("type,description,description2,amount,type as type_zh,rel_id")->where("invoice_id", $id)->where("uid", $uid)->withAttr("type_zh", function ($value, $data) use($items) {
-			return $items[$data["type"]] ?: "";
+			return ($items[$data["type"]] ?? "") ?: "";
 		})->order("rel_id", "desc")->select()->toArray();
 		$accounts = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->field("a.id,a.pay_time,a.gateway,a.trans_id,a.amount_in,a.amount_out,a.fees")->withAttr("gateway", function ($value) use($gateways) {
 			foreach ($gateways as $v) {
@@ -624,11 +624,11 @@ class UserInvoiceController extends CommonController
 		}
 		foreach ($invoice_items as &$invoice_item) {
 			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.groupid,a.productid")->leftJoin("products b", "a.productid = b.id")->where("a.id", $invoice_item["rel_id"])->find();
-			$nav_val = (new \app\common\logic\Menu())->proGetNavId($host["productid"]);
-			$invoice_item["groupid"] = $nav_val["id"] ?: 1;
-			$invoice_item["hid"] = $host["id"] ?: 0;
+			$nav_val = (new \app\common\logic\Menu())->proGetNavId($host["productid"] ?? null);
+			$invoice_item["groupid"] = ($nav_val["id"] ?? null) ?: 1;
+			$invoice_item["hid"] = ($host["id"] ?? null) ?: 0;
 			if ($invoice_item["type"] == "host") {
-				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray();
+				$customfields = $host ? \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray() : [];
 				$tmp_arr = [];
 				if (!empty($customfields[0])) {
 					foreach ($customfields as $v) {

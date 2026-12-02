@@ -129,21 +129,23 @@ class ZjmfServiceProvider extends ServiceProvider
         }
     }
 
-    /**
-     * Legacy ThinkPHP 5.1 controllers frequently read optional keys like $param['page']
-     * or dynamic properties like request()->uid, which emit E_WARNING in PHP 8.4.
-     */
     protected function installLegacyPhp8WarningGuard(): void
     {
-        $prev = set_error_handler(function (int $errno, string $errstr, string $errfile, int $errline) use (&$prev): bool {
-            if ($errno === E_WARNING && (
-                str_starts_with($errstr, 'Undefined array key')
-                || str_starts_with($errstr, 'Undefined variable')
-                || str_starts_with($errstr, 'Undefined property')
-                || str_starts_with($errstr, 'Trying to access array offset on')
-                || str_starts_with($errstr, 'Uninitialized string offset')
-                || str_starts_with($errstr, 'Array to string conversion')
-            )) {
+        // Preserve the older upstream login failure response for incomplete legacy supplier rows.
+        $optionalFields = [
+            app_path('Support/legacy_zjmf.php') => ['Undefined array key "username"', 'Undefined array key "password"'],
+        ];
+        $reported = [];
+        $prev = set_error_handler(static function (int $errno, string $errstr, string $errfile, int $errline) use (&$prev, &$reported, $optionalFields): bool {
+            if ($errno === E_WARNING && (error_reporting() & $errno)
+                && in_array($errstr, $optionalFields[$errfile] ?? [], true)) {
+                $site = $errfile . ':' . $errline . ':' . $errstr;
+                if (!isset($reported[$site])) {
+                    $reported[$site] = true;
+                    logger()->warning('Legacy PHP compatibility warning', [
+                        'message' => $errstr, 'file' => $errfile, 'line' => $errline,
+                    ]);
+                }
                 return true;
             }
             if (is_callable($prev)) {

@@ -5,6 +5,7 @@ namespace App\Services\Upstream;
 use App\Services\Logic\HostHeaderUpstream;
 use DateTimeImmutable;
 use DateTimeZone;
+use RuntimeException;
 
 class ExpiryUpstream
 {
@@ -32,11 +33,17 @@ class ExpiryUpstream
     {
         if ($host['api_type'] === 'whmcs') {
             $response = whmcsCurlPost($host['id'], '');
-            $value = in_array($response['status'] ?? null, [200, '200'], true) ? ($response['data']['nextduedate'] ?? null) : null;
+            if (!in_array($response['status'] ?? null, [200, '200'], true)) {
+                throw new RuntimeException('WHMCS expiry request failed');
+            }
+            $value = $response['data']['nextduedate'] ?? null;
         } else {
             $response = $host['api_type'] === 'resource'
                 ? HostHeaderUpstream::resource($host)
                 : HostHeaderUpstream::zjmf($host);
+            if ($response === []) {
+                throw new RuntimeException('Upstream host expiry request failed');
+            }
             $value = $response['host_data']['nextduedate'] ?? null;
         }
 

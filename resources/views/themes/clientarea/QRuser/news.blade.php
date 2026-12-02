@@ -7,7 +7,7 @@
 <div class="row justify-content-center">
 <div class="col-xl-12">
 <div class="mt-5">
-@if($NewsList)
+@if(!empty($NewsList))
 <ul class="verti-timeline list-unstyled">
 @foreach(($NewsList ?? []) as $news)
 <li class="event-list active" href="./newsview?id={{ $news['id'] ?? '' }}">

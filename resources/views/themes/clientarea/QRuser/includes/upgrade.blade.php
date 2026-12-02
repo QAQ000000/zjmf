@@ -7,7 +7,7 @@
 @include('theme::partials.page-script', ['qrScript' => 'qruser-upgrade-product-error', 'qrScriptConfig' => [
     'error' => (is_scalar($ErrorMsg ?? null) ? (string) ($ErrorMsg) : ''),
 ]])
-@elseif($Action == "upgrade_page")
+@elseif(($Action ?? null) == "upgrade_page")
 @include('theme::partials.upgrade.product-selection')
 @else
 

@@ -59,7 +59,7 @@
             <div class="modal-body">
                 <form>
                     <input type="hidden" value="{{ $Token ?? '' }}" />
-                    <input type="hidden" name="type" value="{{ ($BindEmailChange==0) ? ('1') : ('2') }}" />
+                    <input type="hidden" name="type" value="{{ (($BindEmailChange ?? 0)==0) ? ('1') : ('2') }}" />
                     <div class="form-group row mb-4">
                         <label class="col-sm-3 col-form-label">{{ $Lang['mailbox'] ?? '' }}</label>
                         <div class="col-sm-8">
@@ -105,7 +105,7 @@
             <div class="modal-body">
                 <form>
                     <input type="hidden" value="{{ $Token ?? '' }}" />
-                    <input type="hidden" name="type" value="{{ ($BindEmailChange==0) ? ('1') : ('2') }}" id="captcha3" />
+                    <input type="hidden" name="type" value="{{ (($BindEmailChange ?? 0)==0) ? ('1') : ('2') }}" id="captcha3" />
                     <div class="form-group row mb-4">
                         <label class="col-sm-3 col-form-label">{{ $Lang['mailbox'] ?? '' }}</label>
                         <div class="col-sm-8">

@@ -61,7 +61,7 @@ class="btn btn-success btn-sm waves-effect waves-light mb-2">{{ $Lang['invoice_a
 </tr>
 </thead>
 <tbody>
-@if($Invoicelist)
+@if(!empty($Invoicelist))
 @foreach(($Invoicelist ?? []) as $list)
 <tr>
 <td>{{ (($list['create_time'] ?? null)) ? (date("Y-m-d H:i", is_numeric(($list['create_time'] ?? null)) ? (int)($list['create_time'] ?? null) : (int)strtotime((string)($list['create_time'] ?? null)))) : ('-') }}</td>

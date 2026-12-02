@@ -214,10 +214,10 @@ class DcimCloud
 		}
 		$data = [];
 		$name = "";
-		if (is_numeric($params["configoptions"]["snap_num"]) && $params["configoptions"]["snap_num"] >= 0) {
+		if (is_numeric($params["configoptions"]["snap_num"] ?? null) && $params["configoptions"]["snap_num"] >= 0) {
 			$name = "快照";
 		}
-		if (is_numeric($params["configoptions"]["backup_num"]) && $params["configoptions"]["backup_num"] >= 0) {
+		if (is_numeric($params["configoptions"]["backup_num"] ?? null) && $params["configoptions"]["backup_num"] >= 0) {
 			$name = $name ? $name . "/备份" : "备份";
 		}
 		if (!empty($name)) {
@@ -226,10 +226,10 @@ class DcimCloud
 		$data[] = ["name" => "安全组", "key" => "security_groups"];
 		$data[] = ["name" => "设置", "key" => "setting"];
 		if (empty($params["configoptions"]["type"]) || $params["configoptions"]["type"] == "host" || $params["configoptions"]["type"] == "lightHost") {
-			if (is_numeric($params["configoptions"]["nat_acl_limit"]) && $params["configoptions"]["nat_acl_limit"] >= 0) {
+			if (is_numeric($params["configoptions"]["nat_acl_limit"] ?? null) && $params["configoptions"]["nat_acl_limit"] >= 0) {
 				$data[] = ["name" => "NAT转发", "key" => "nat_acl"];
 			}
-			if (is_numeric($params["configoptions"]["nat_web_limit"]) && $params["configoptions"]["nat_web_limit"] >= 0) {
+			if (is_numeric($params["configoptions"]["nat_web_limit"] ?? null) && $params["configoptions"]["nat_web_limit"] >= 0) {
 				$data[] = ["name" => "共享建站", "key" => "nat_web"];
 			}
 		}

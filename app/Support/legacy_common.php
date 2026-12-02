@@ -146,7 +146,7 @@ function crossProductUpgrade($hostid, $new_productid)
 		$host = [];
 		$config = md5($v["option_name"] . $v["qty_minimum"] . $v["qty_maximum"]);
 		$option = md5($v["option_name_sub"] . $v["qty_minimum_sub"] . $v["qty_maximum_sub"]);
-		if ($old_con[$config] == $option) {
+		if (($old_con[$config] ?? null) === $option) {
 			$host["id"] = $v["config_id"];
 			$host["cid"] = $v["config_id"];
 			$host["hidden"] = $v["hidden"];
@@ -2520,7 +2520,7 @@ function get_order_num_by_date(int $days = 7, $status = "")
 }
 function create_system_token()
 {
-	$ip = $_SERVER["SERVER_ADDR"];
+	$ip = $_SERVER["SERVER_ADDR"] ?? "";
 	$token = md5($ip . time() . uniqid() . mt_rand(1000, 9999));
 	$key = "system_token";
 	$res = \App\Support\ThinkDbBridge::name("configuration")->where("setting", $key)->find();
@@ -3899,7 +3899,7 @@ function quantityStagePrice($cid, $currency, $quantity, $billingcycle, $last_pri
 	}
 	$pricing = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->leftJoin("pricing b", "a.id = b.relid")->where("b.type", "configoptions")->where("b.currency", $currency)->where("a.config_id", $cid)->where("a.qty_minimum", "<=", $quantity)->where("a.qty_maximum", ">=", $quantity)->find();
 	$price_type = config("price_type")[$billingcycle];
-	if ($pricing["qty_minimum"] != 0) {
+	if (($pricing["qty_minimum"] ?? 0) != 0) {
 		$quantity = $quantity - $pricing["qty_minimum"] + 1;
 	}
 	if (!empty($pricing)) {
@@ -3909,7 +3909,7 @@ function quantityStagePrice($cid, $currency, $quantity, $billingcycle, $last_pri
 		$price = $last_price * $quantity;
 		$setup = $last_setup;
 	}
-	if ($quantity > 0) {
+	if ($quantity > 0 && ($min ?? 0) > 0) {
 		if ($pricing["qty_minimum"] > 1) {
 			$sum = quantityStagePrice($cid, $currency, intval($subs[$min - 1]["qty_maximum"]), $billingcycle, floatval($pricing[$price_type[0]]), floatval($pricing[$price_type[1]]));
 		} else {
@@ -5049,7 +5049,7 @@ function zjmfhook($name, $module = "certification", $data = [], $method = "")
 function pluginConfig($name, $module = "certification")
 {
 	$pluginDb = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $module, "name" => $name])->field("config")->find();
-	if (!$pluginDb["config"]) {
+	if (empty($pluginDb["config"])) {
 		return false;
 	}
 	return json_decode($pluginDb["config"], true);
@@ -5927,7 +5927,7 @@ function emailSmtpInstall()
 	if (!$info || !$plugin->checkInfo()) {
 		return false;
 	}
-	$info["module"] = $info["module"] ?: $module;
+	$info["module"] = ($info["module"] ?? "") ?: $module;
 	$installSuccess = $plugin->install();
 	if (!$installSuccess) {
 		return false;

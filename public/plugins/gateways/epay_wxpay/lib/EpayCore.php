@@ -53,7 +53,7 @@ class EpayCore
 
 	// 异步回调验证
 	public function verifyNotify(){
-		if(empty($_GET)) return false;
+		if(!is_string($_GET['sign'] ?? null)) return false;
 
 		$sign = $this->getSign($_GET);
 
@@ -68,7 +68,7 @@ class EpayCore
 
 	// 同步回调验证
 	public function verifyReturn(){
-		if(empty($_GET)) return false;
+		if(!is_string($_GET['sign'] ?? null)) return false;
 
 		$sign = $this->getSign($_GET);
 

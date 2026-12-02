@@ -6,6 +6,7 @@ use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ProductEditDatabase;
@@ -106,6 +107,70 @@ class ClientPasswordChangeTest extends TestCase
             ->assertOk()->assertJsonPath('status', 400);
         $this->assertSame('', DB::table('clients')->where('id', 7)->value('password'));
         $this->assertFalse(Cache::has('client_user_update_pass_7'));
+    }
+
+    public function test_openapi_password_change_consumes_the_bound_graphic_challenge(): void
+    {
+        updateConfiguration('is_captcha', '1');
+        updateConfiguration('allow_resetpwd_captcha', '1');
+        $this->authorize();
+        $token = $this->getJson('/v1/captcha?name=allow_resetpwd_captcha')
+            ->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
+        $this->assertSame('client:7', Cache::get('code_'.$token)['account']);
+        tp_cache('modify_password_owner@example.test', '241672');
+
+        $payload = $this->payload(['old_password' => self::OLD_PASSWORD, 'code' => '241672',
+            'idtoken' => $token, 'captcha' => $GLOBALS['code']]);
+        $this->putJson('/openapi/password', $payload)->assertOk()->assertJsonPath('status', 200);
+        $this->assertFalse(Cache::has('code_'.$token));
+        $this->assertTrue(cmf_compare_password(self::NEW_PASSWORD, DB::table('clients')->where('id', 7)->value('password')));
+    }
+
+    public function test_openapi_password_login_can_complete_second_verification_with_its_bound_challenge(): void
+    {
+        Queue::fake();
+        $this->createProductEditTables(['nav_group_user', 'nav_group']);
+        foreach ([
+            'is_captcha' => '1', 'allow_login_email' => '1', 'allow_login_email_captcha' => '1',
+            'second_verify_action_home' => 'login', 'second_verify_action_home_type' => 'email',
+        ] as $setting => $value) {
+            updateConfiguration($setting, $value);
+        }
+        $token = $this->getJson('/v1/captcha?name=allow_login_email_captcha')
+            ->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
+        $payload = ['email' => ['email' => 'owner@example.test', 'password' => self::OLD_PASSWORD,
+            'idtoken' => $token, 'captcha' => $GLOBALS['code']]];
+
+        $this->postJson('/v1/login', $payload)->assertOk()->assertJsonPath('status', 400)
+            ->assertJsonStructure(['msg' => ['second_verify']]);
+        $this->assertSame('second_verify', Cache::get('code_'.$token)['stage']);
+        Cache::put('verification_code_second_emailowner@example.test', '613524', 300);
+        $this->postJson('/v1/second_verify', ['account' => 'owner@example.test', 'code' => '613524'])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/v1/login', $payload)->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/v1/login', $payload)->assertOk()->assertJsonPath('require_captcha', true);
+    }
+
+    public function test_openapi_phone_password_challenge_matches_the_stored_dialing_code(): void
+    {
+        Queue::fake();
+        $this->createProductEditTables(['nav_group_user', 'nav_group']);
+        updateConfiguration('is_captcha', '1');
+        updateConfiguration('allow_login_phone', '1');
+        updateConfiguration('allow_login_phone_captcha', '1');
+        DB::table('clients')->where('id', 7)->update(['phonenumber' => '7012345678', 'phone_code' => '44']);
+        $url = '/v1/captcha?' . http_build_query([
+            'name' => 'allow_login_phone_captcha', 'account' => '7012345678', 'phone_code' => '+44',
+        ]);
+        foreach (['86' => 'wrong phone area code', '' => 'login successful'] as $dialCode => $expected) {
+            $token = $this->getJson($url)->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
+            $phone = ['phone' => '7012345678', 'password' => self::OLD_PASSWORD,
+                'idtoken' => $token, 'captcha' => $GLOBALS['code']];
+            if ($dialCode !== '') {
+                $phone['phone_code'] = (string) $dialCode;
+            }
+            $this->postJson('/v1/login', ['phone' => $phone])->assertOk()->assertJsonPath('msg', $expected);
+        }
     }
 
     public function test_legacy_token_can_read_but_must_sign_in_again_to_change_a_password(): void

@@ -9,11 +9,11 @@
 <span>{{ $Lang['common'] ?? '' }} {{ $Total ?? '' }} {{ $Lang['strips'] ?? '' }}</span>
 <span class="mx-2">
 {{ $Lang['each_page'] ?? '' }}<select class="form-control selectpicker" data-style="btn-default" name="" id="limitSel">
-<option value="10" @selected($Limit==10)>10</option>
-<option value="15" @selected($Limit==15)>15</option>
-<option value="20" @selected($Limit==20)>20</option>
-<option value="50" @selected($Limit==50)>50</option>
-<option value="100" @selected($Limit==100)>100</option>
+<option value="10" @selected(($Limit ?? null)==10)>10</option>
+<option value="15" @selected(($Limit ?? null)==15)>15</option>
+<option value="20" @selected(($Limit ?? null)==20)>20</option>
+<option value="50" @selected(($Limit ?? null)==50)>50</option>
+<option value="100" @selected(($Limit ?? null)==100)>100</option>
 </select>
 {{ $Lang['strips'] ?? '' }}</span>
 </div>

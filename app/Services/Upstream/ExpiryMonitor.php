@@ -32,28 +32,35 @@ final class ExpiryMonitor
             }
 
             $summary = ['state' => 'complete', 'last_run_at' => $started, 'checked' => 0,
-                'normal' => 0, 'mismatch' => 0, 'error' => 0, 'pending_alerts' => 0];
+                'normal' => 0, 'mismatch' => 0, 'error' => 0, 'skipped' => 0, 'pending_alerts' => 0];
+            $summary['out_of_scope'] = $this->markOutOfScope($rules['host_statuses'], $started);
             $pending = [];
-            $this->hosts($rules['host_statuses'])->chunkById(200, function ($rows) use ($rules, $started, &$summary, &$pending): void {
+            $failures = new UpstreamProbeFailures('expiry-monitor');
+            $this->hosts($rules['host_statuses'])->chunkById(200, function ($rows) use ($rules, $started, $failures, &$summary, &$pending): void {
                 $suppliers = DB::table('zjmf_finance_api')->whereIn('id', $rows->pluck('zjmf_api_id'))->pluck('name', 'id');
                 $known = DB::table('upstream_expiry_monitors')->whereIn('host_id', $rows->pluck('id'))
                     ->get()->keyBy('host_id');
-                $batch = $this->batchDates($rows, $suppliers->all());
+                $batch = $this->batchDates($rows, $suppliers->all(), $failures);
                 foreach ($rows as $row) {
                     $host = (array) $row;
                     $supplier = (int) $host['zjmf_api_id'];
                     $error = '';
                     $due = 0;
-                    try {
-                        if (!$suppliers->has($supplier)) {
-                            $error = '上游供应商不存在';
-                        } else {
-                            $due = $host['api_type'] === 'zjmf_api'
-                                ? ($batch[$supplier][(int) $host['dcimid']] ?? $this->upstream->date($host))
-                                : $this->upstream->date($host);
+                    if (!$suppliers->has($supplier)) {
+                        $error = '上游供应商不存在';
+                    } elseif ($host['api_type'] === 'zjmf_api' && isset($batch[$supplier][(int) $host['dcimid']])) {
+                        $due = $batch[$supplier][(int) $host['dcimid']];
+                    } elseif ($failures->isOpen($supplier)) {
+                        $summary['skipped']++;
+                        continue;
+                    } else {
+                        try {
+                            $due = $this->upstream->date($host);
+                            $failures->record($supplier, true);
+                        } catch (Throwable) {
+                            $error = '上游请求异常';
+                            $failures->record($supplier, false);
                         }
-                    } catch (Throwable) {
-                        $error = '上游请求异常';
                     }
                     $previous = (array) $known->get($row->id);
                     $state = $this->compare($host, $due, $previous, $rules, $started, $error);
@@ -85,13 +92,26 @@ final class ExpiryMonitor
         });
     }
 
+    private function markOutOfScope(array $statuses, int $now): int
+    {
+        return DB::table('upstream_expiry_monitors')->where('status', '<>', 'out_of_scope')
+            ->whereNotIn('host_id', $this->hosts($statuses)->select('h.id'))
+            ->update([
+                'status' => 'out_of_scope', 'direction' => 'normal', 'diff_seconds' => 0, 'diff_days' => 0,
+                'mismatch_signature' => '', 'alert_count' => 0, 'last_alert_at' => 0, 'last_error' => '',
+                'updated_at' => $now,
+            ]);
+    }
+
     private function hosts(array $statuses): Builder
     {
         $query = DB::table('host as h')->join('products as p', 'p.id', '=', 'h.productid')
             ->select('h.id', 'h.productid', 'h.uid', 'h.dcimid', 'h.nextduedate', 'h.domain', 'h.dedicatedip', 'p.name as product_name')
-            ->where('h.nextduedate', '>', 0)->where('h.billingcycle', '<>', 'onetime')->whereIn('h.domainstatus', $statuses);
+            ->where('h.nextduedate', '>', 0)->where('h.billingcycle', '<>', 'onetime')
+            ->where('h.domainstatus', '<>', 'Deleted')->whereIn('h.domainstatus', $statuses);
         HostUpstreamBinding::project($query, 'h', 'p', ['api_type', 'zjmf_api_id']);
         HostUpstreamBinding::where($query, 'h', 'p', 'api_type', ExpiryUpstream::DRIVERS);
+        HostUpstreamBinding::where($query, 'h', 'p', 'zjmf_api_id', [0], exclude: true);
 
         return $query->where(function (Builder $query): void {
             $query->where(function (Builder $withUpstreamId): void {
@@ -110,11 +130,12 @@ final class ExpiryMonitor
         });
     }
 
-    private function batchDates(iterable $hosts, array $suppliers): array
+    private function batchDates(iterable $hosts, array $suppliers, UpstreamProbeFailures $failures): array
     {
         $groups = [];
         foreach ($hosts as $host) {
-            if ($host->api_type === 'zjmf_api' && isset($suppliers[$host->zjmf_api_id])) {
+            if ($host->api_type === 'zjmf_api' && isset($suppliers[$host->zjmf_api_id])
+                && !$failures->isOpen((int) $host->zjmf_api_id)) {
                 $groups[(int) $host->zjmf_api_id][(int) $host->dcimid] = (int) $host->dcimid;
             }
         }
@@ -122,12 +143,16 @@ final class ExpiryMonitor
         foreach ($groups as $supplier => $ids) {
             foreach (array_chunk($ids, 50) as $chunk) {
                 try {
-                    $dates[$supplier] = ($dates[$supplier] ?? []) + array_intersect_key(
-                        $this->upstream->batch($supplier, $chunk), array_flip($chunk),
-                    );
+                    $received = array_intersect_key($this->upstream->batch($supplier, $chunk), array_flip($chunk));
                 } catch (Throwable) {
-                    // Fall back to the single-host API for this batch.
+                    $received = [];
                 }
+                $failures->record($supplier, $received !== []);
+                if ($received === []) {
+                    // Older suppliers may only support the single-host API.
+                    break;
+                }
+                $dates[$supplier] = ($dates[$supplier] ?? []) + $received;
             }
         }
 

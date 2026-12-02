@@ -21,7 +21,7 @@
 </tr>
 </thead>
 <tbody>
-@if($Message)
+@if(!empty($Message))
 @foreach(($Message ?? []) as $key=>$list)
 <tr>
 <td>

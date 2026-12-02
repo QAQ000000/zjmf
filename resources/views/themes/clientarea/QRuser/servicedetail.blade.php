@@ -65,7 +65,7 @@
     @include('theme::servicedetail.ssl')
 @endif
 
-@if($ErrorMsg)
+@if(!empty($ErrorMsg))
     @include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])
 @endif
 @include('theme::includes.modal')

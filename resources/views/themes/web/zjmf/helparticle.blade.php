@@ -17,7 +17,7 @@ word-wrap: break-word;
 			    		<div class="row">
 			    			<div class="col-sm-6">
 			    				<h2>{{ $helpContent['title'] ?? null }}</h2>
-			    				<p class="hero-slogan">发布时间:{{ date('Y-m-d H:i', is_numeric($helpContent['push_time'] ?? null) ? (int)$helpContent['push_time'] ?? null : (int)strtotime((string)$helpContent['push_time'] ?? null)) }}</p>
+                            <p class="hero-slogan">发布时间:{{ date('Y-m-d H:i', is_numeric($helpContent['push_time'] ?? null) ? (int) $helpContent['push_time'] : (int) strtotime((string) ($helpContent['push_time'] ?? ''))) }}</p>
 			    			</div>
 			    		</div>
 			    	</div>
@@ -37,7 +37,7 @@ word-wrap: break-word;
 				        	<div class="entry-head">
 		                        <h1 class="entry-title">{{ $helpContent['title'] ?? null }}</h1>
 		                        <div class="entry-info">
-		                            <span>{{ date('Y-m-d H:i', is_numeric($helpContent['push_time'] ?? null) ? (int)$helpContent['push_time'] ?? null : (int)strtotime((string)$helpContent['push_time'] ?? null)) }}</span>
+		                            <span>{{ date('Y-m-d H:i', is_numeric($helpContent['push_time'] ?? null) ? (int) $helpContent['push_time'] : (int) strtotime((string) ($helpContent['push_time'] ?? ''))) }}</span>
 		                           
 		                        </div>
 		                    </div>

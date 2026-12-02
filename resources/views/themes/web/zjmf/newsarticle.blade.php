@@ -46,7 +46,7 @@ word-wrap: break-word;
 
         <h4 class="mb-1">{{ $newsContent['title'] ?? null }}</h4>
 
-        <p class="mb-4">发布时间:{{ date('Y-m-d H:i', is_numeric($newsContent['push_time'] ?? null) ? (int)$newsContent['push_time'] ?? null : (int)strtotime((string)$newsContent['push_time'] ?? null)) }}</p>
+        <p class="mb-4">发布时间:{{ date('Y-m-d H:i', is_numeric($newsContent['push_time'] ?? null) ? (int) $newsContent['push_time'] : (int) strtotime((string) ($newsContent['push_time'] ?? ''))) }}</p>
 
         <pre class="com mb-0">{!! \App\Services\Theme\ThemeOutput::html($newsContent['content'] ?? null) !!}</pre>
 

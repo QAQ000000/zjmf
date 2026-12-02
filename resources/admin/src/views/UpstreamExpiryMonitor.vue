@@ -10,6 +10,7 @@
         <span>扫描 {{ lastRun.checked == null ? '—' : lastRun.checked }}</span>
         <span>差异 {{ lastRun.mismatch == null ? '—' : lastRun.mismatch }}</span>
         <span>错误 {{ lastRun.error == null ? '—' : lastRun.error }}</span>
+        <span v-if="lastRun.skipped">延期检测 {{ lastRun.skipped }}</span>
       </div>
     </el-card>
 
@@ -141,7 +142,7 @@
             <template slot-scope="{row}">{{ date(row.upstream_nextduedate) }}</template>
           </el-table-column>
           <el-table-column label="相差天数" prop="diff_days" sortable="custom" width="115">
-            <template slot-scope="{row}">{{ row.status === 'error' ? '—' : row.diff_days }}</template>
+            <template slot-scope="{row}">{{ ['error', 'out_of_scope'].includes(row.status) ? '—' : row.diff_days }}</template>
           </el-table-column>
           <el-table-column label="状态 / 方向" width="145">
             <template slot-scope="{row}">
@@ -191,7 +192,7 @@
           <el-table-column label="主机数 / ID" width="170">
             <template slot-scope="{row}">
               <div>{{ row.host_count }} 台</div>
-              <div>{{ (row.host_ids || []).join(', ') }}</div>
+              <div>{{ (row.host_ids || []).join(', ') }}{{ row.host_count > (row.host_ids || []).length ? ' …' : '' }}</div>
             </template>
           </el-table-column>
           <el-table-column label="发送状态" width="110">
@@ -201,7 +202,11 @@
             </template>
           </el-table-column>
           <el-table-column label="失败原因 / 发送摘要" min-width="220">
-            <template slot-scope="{row}">{{ row.error_message || row.summary || '—' }}</template>
+            <template slot-scope="{row}">
+              <div>{{ row.error_message || row.summary || '—' }}{{ !row.error_message && row.summary_truncated ? '…' : '' }}</div>
+              <el-button v-if="row.error_message || row.summary_truncated || row.host_count > (row.host_ids || []).length"
+                type="text" size="mini" @click="openLog(row.id)">查看完整记录</el-button>
+            </template>
           </el-table-column>
           <el-table-column label="批次 ID" prop="batch_id" width="160" show-overflow-tooltip />
         </el-table>
@@ -210,6 +215,18 @@
           :current-page="tables.logs.query.page" @current-change="setPage('logs', $event)" />
       </el-tab-pane>
     </el-tabs>
+    <el-dialog title="告警发送详情" :visible.sync="logDetail.visible" @close="closeLog"
+      width="min(92vw, 680px)" append-to-body>
+      <div v-loading="logDetail.loading" style="min-height: 48px">
+        <el-alert v-if="logDetail.error" :title="logDetail.error" type="error" :closable="false" />
+        <div v-if="logDetail.row" style="max-height: 55vh; overflow: auto; overflow-wrap: anywhere">
+          <div>{{ logDetail.row.host_count }} 台主机</div>
+          <div>{{ logDetail.row.host_ids.join(', ') }}</div>
+          <p v-if="logDetail.row.error_message">{{ logDetail.row.error_message }}</p>
+          <div style="white-space: pre-wrap">{{ logDetail.row.summary }}</div>
+        </div>
+      </div>
+    </el-dialog>
   </section>
 </template>
 
@@ -245,9 +262,10 @@ export default function (module, exports, requireModule) {
         rules: null, lastRun: {}, admins: [], smsTemplates: [], suppliers: [], hostStatuses: [],
         loadingConfig: false, saving: false, running: false, configError: '', activeTab: 'list',
         channels: {email: '邮件', sms: '短信', webhook: 'Webhook'},
-        monitorStatuses: {mismatch: '存在差异', normal: '正常', error: '拉取失败'},
+        monitorStatuses: {mismatch: '存在差异', normal: '正常', error: '拉取失败', out_of_scope: '已退出监控'},
         directions: {upstream_earlier: '上游更早', local_earlier: '本地更早'},
         deliveryStatuses: {sent: '已发送', failed: '失败', skipped: '已跳过'},
+        logDetail: {visible: false, loading: false, requestId: 0, row: null, error: ''},
         tables: {
           list: table({status: '', direction: '', supplier_id: '', keyword: '', order: 'last_checked_at', sort: 'desc'}),
           logs: table({admin_id: '', channel: '', status: ''})
@@ -308,7 +326,8 @@ export default function (module, exports, requireModule) {
           const summary = await api('run', {body: {}});
           this.lastRun = summary;
           const {sent, failed, skipped} = summary.delivery;
-          this.$message.success('巡检完成，告警发送 ' + sent + '，失败 ' + failed + '，跳过 ' + skipped);
+          const deferred = summary.skipped ? '，延期检测 ' + summary.skipped + ' 台主机' : '';
+          this.$message.success('巡检完成，告警发送 ' + sent + '，失败 ' + failed + '，跳过 ' + skipped + deferred);
           await Promise.all([this.loadTable('list'), this.loadTable('logs')]);
         } catch (error) {
           if (error.status === 409) this.$message.warning(error.message);
@@ -333,6 +352,23 @@ export default function (module, exports, requireModule) {
         } finally {
           if (requestId === table.requestId) table.loading = false;
         }
+      },
+      async openLog(id) {
+        const detail = this.logDetail;
+        const requestId = ++detail.requestId;
+        Object.assign(detail, {visible: true, loading: true, row: null, error: ''});
+        try {
+          const row = await api('logs', {query: {id}});
+          if (requestId === detail.requestId) detail.row = row;
+        } catch (error) {
+          if (requestId === detail.requestId) detail.error = error.message;
+        } finally {
+          if (requestId === detail.requestId) detail.loading = false;
+        }
+      },
+      closeLog() {
+        const detail = this.logDetail;
+        Object.assign(detail, {requestId: detail.requestId + 1, loading: false, row: null, error: ''});
       },
       loadActiveTab() {
         this.loadTable(this.activeTab);

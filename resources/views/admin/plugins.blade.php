@@ -1,10 +1,10 @@
 @extends('admin.layouts.app')
 @section('content')
-@if($ErrorMsg)
+@if($ErrorMsg ?? false)
     @include('admin.error.alert', ['value' => $ErrorMsg])
 @endif
 
-@if($SuccessMsg)
+@if($SuccessMsg ?? false)
     @include('admin.error.notifications', ['value' => $SuccessMsg, 'url' => ''])
 @endif
 <style>

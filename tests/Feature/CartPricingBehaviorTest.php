@@ -976,7 +976,7 @@ class CartPricingBehaviorTest extends TestCase
         $this->assertSame(array_fill(0, $smsDisabled ? 3 : 4, [0, 1]), $dispatches);
         Queue::assertPushed(SendMailJob::class, 3);
         Queue::assertPushedOn('mail', SendMailJob::class, static fn (SendMailJob $job): bool =>
-            $job->payload['admin'] === true && $job->payload['adminid'] === 8
+            $job->payload['admin'] === true && ($job->payload['adminid'] ?? null) === 8
             && $job->payload['relid'] === $hostId && isset($job->payload['queue_req']['domain']));
         Queue::assertPushedOn('mail', SendMailJob::class, static fn (SendMailJob $job): bool =>
             $job->payload['admin'] === false && $job->payload['relid'] === $hostId);

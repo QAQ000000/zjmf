@@ -23,7 +23,7 @@ class ViewCartController extends ViewBaseController
 			$request->gid = $model ? $model["id"] : $request->gid;
 		}
 		$this->setParam($request);
-		$param = $request->param();
+		$param = $request->param() + ["action" => "", "keywords" => "", "pid" => "", "fid" => "", "gid" => "", "carttheme" => ""];
 		$action = $param["action"];
 		$cart = controller("cart");
 		$products = "";
@@ -102,25 +102,25 @@ class ViewCartController extends ViewBaseController
 	}
 	public function addFun($request, $cart, $param, $data = [])
 	{
-		if ($param["billingcycle"]) {
+		if (!empty($param["billingcycle"])) {
 			$data["addParam"]["billingcycle"] = $param["billingcycle"];
 		}
-		if ($param["promocode"]) {
+		if (!empty($param["promocode"])) {
 			$data["addParam"]["promocode"] = $param["promocode"];
 		}
-		if ($param["aff"]) {
+		if (!empty($param["aff"])) {
 			$data["addParam"]["aff"] = $param["aff"];
 			$days = configuration("affiliate_cookie");
 			setcookie("AffiliateID", $param["aff"], time() + 86400 * $days, "/");
 		}
-		if ($param["sale"]) {
+		if (!empty($param["sale"])) {
 			think_cookie("sale_param", $param["sale"]);
 			$data["addParam"]["sale"] = $param["sale"];
 		}
-		if ($param["configoption"]) {
+		if (!empty($param["configoption"])) {
 			$data["addParam"]["configoption"] = $param["configoption"];
 		}
-		return $data["addParam"];
+		return $data["addParam"] ?? [];
 	}
 	protected function productFun($request, $cart, $param, $products)
 	{
@@ -335,7 +335,7 @@ class ViewCartController extends ViewBaseController
 						}
 					}
 				}
-				if ($result["status"] == 200 || request()->uid) {
+				if (($result["status"] ?? null) == 200 || request()->uid) {
 					if (request()->uid) {
 						$user = controller("user");
 						$request->uid = request()->uid;
@@ -413,10 +413,10 @@ class ViewCartController extends ViewBaseController
 		$data["ShopData"] = $getShopDataPage["data"];
 		$data["ShopData"] = $cart->setConfToShopData($getShopDataPage["data"], $param);
 		$data["Title"] = get_title_lang("title_productFun");
-		$data["promocode"] = $param["promocode"] ?: "";
+		$data["promocode"] = $param["promocode"] ?? "";
 		$data["sale"] = think_cookie("sale_param");
-		$af_model = \App\Support\ThinkDbBridge::name("affiliates")->where("url_identy", $param["aff"])->find();
-		$data["aff"] = $af_model ? $af_model->uid : "";
+		$af_model = empty($param["aff"]) ? null : \App\Support\ThinkDbBridge::name("affiliates")->where("url_identy", $param["aff"])->find();
+		$data["aff"] = $af_model["uid"] ?? "";
 		if (request()->uid) {
 			$client = \App\Support\ThinkDbBridge::name("clients")->field("credit,credit_limit,is_open_credit_limit,currency")->where("id", request()->uid)->find();
 			$client["is_open_credit_limit"] = configuration("credit_limit") == 1 ? $client["is_open_credit_limit"] : 0;
@@ -481,9 +481,9 @@ class ViewCartController extends ViewBaseController
 	public function setCustomParam($param)
 	{
 		$url_param = "";
-		$url_param .= $param["promocode"] ? "&promocode=" . $param["promocode"] : "";
-		$url_param .= $param["aff"] ? "&aff=" . $param["aff"] : "";
-		$url_param .= $param["sale"] ? "&sale=" . $param["sale"] : "";
+		$url_param .= !empty($param["promocode"]) ? "&promocode=" . $param["promocode"] : "";
+		$url_param .= !empty($param["aff"]) ? "&aff=" . $param["aff"] : "";
+		$url_param .= !empty($param["sale"]) ? "&sale=" . $param["sale"] : "";
 		return $url_param;
 	}
 	protected function confProductFun($request, $cart, $param)
@@ -633,7 +633,7 @@ class ViewCartController extends ViewBaseController
 		$this->cartGroupTpl();
 		$data = $this->preferentialPeriod($data);
 		$data["addParam"] = $this->addParam_data;
-		if ($param["ajax"] == "true") {
+		if (($param["ajax"] ?? "") == "true") {
 			echo $this->view("configureproduct", $data, ["autoinclude" => false]);
 			exit;
 		}

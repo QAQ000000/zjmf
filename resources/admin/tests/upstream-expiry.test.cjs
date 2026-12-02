@@ -174,3 +174,31 @@ test('monitor saves only rule inputs and keeps a conflict on the current page', 
         page: 1, limit: 20, status: 'mismatch', order: 'diff_days', sort: 'asc',
     }]);
 });
+
+test('monitor fetches a full alert log only on demand and ignores closed requests', async () => {
+    const calls = [];
+    let resolveDetail;
+    const page = mount(load('views/UpstreamExpiryMonitor.vue', {a27e: {a: {
+        get: async (url, {params}) => {
+            calls.push([url, params]);
+            return params.id ? new Promise(resolve => { resolveDetail = resolve; }) : ok({list: [{id: 4}], count: 1});
+        },
+    }}}).default, feedback);
+    await page.loadTable('logs');
+    assert.equal(calls.length, 1);
+    assert.equal(page.logDetail.row, null);
+
+    const closed = page.openLog(4);
+    assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), ['upstream_expiry_monitor/logs', {id: 4}]);
+    assert.equal(page.logDetail.loading, true);
+    page.closeLog();
+    resolveDetail(ok({id: 4, summary: 'Old'}));
+    await closed;
+    assert.equal(page.logDetail.row, null);
+
+    const opened = page.openLog(5);
+    resolveDetail(ok({id: 5, host_ids: [1, 2], summary: 'Full log'}));
+    await opened;
+    assert.equal(page.logDetail.row.summary, 'Full log');
+    assert.equal(page.logDetail.loading, false);
+});

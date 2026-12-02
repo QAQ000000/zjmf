@@ -74,7 +74,7 @@
 </tr>
 </thead>
 <tbody>
-@if($Invoiceapply)
+@if(!empty($Invoiceapply))
 @foreach(($Invoiceapply ?? []) as $list)
 <tr>
 <td><input class="row-checkbox" type="checkbox" name="invoiceCheckRow" value="{{ $list['id'] ?? '' }}" /></td>

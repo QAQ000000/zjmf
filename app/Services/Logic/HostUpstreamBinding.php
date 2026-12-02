@@ -108,18 +108,20 @@ final class HostUpstreamBinding
         return $query;
     }
 
-    public static function where(Builder|ThinkQueryBuilder $query, string $hostAlias, string $productAlias, string $field, string|array $values): Builder|ThinkQueryBuilder
+    public static function where(Builder|ThinkQueryBuilder $query, string $hostAlias, string $productAlias, string $field, string|array $values, bool $exclude = false): Builder|ThinkQueryBuilder
     {
         $values = (array) $values;
         if ($values === []) {
-            return $query->whereRaw('1 = 0');
+            return $exclude ? $query : $query->whereRaw('1 = 0');
         }
         $hostColumns = self::columns('host');
         $productColumns = self::columns('products');
         $expression = self::expression($query, $hostAlias, $productAlias, $field, $hostColumns, $productColumns);
         $parameters = implode(', ', array_fill(0, count($values), '?'));
 
-        return $query->whereRaw("{$expression} IN ({$parameters})", $values);
+        $operator = $exclude ? 'NOT IN' : 'IN';
+
+        return $query->whereRaw("{$expression} {$operator} ({$parameters})", $values);
     }
 
     public static function localServerId(array $product): int

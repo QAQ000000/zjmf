@@ -289,11 +289,11 @@ class ContractController extends AdminBaseController
 		$order = isset($data["order"]) && !empty($data["order"]) ? trim($data["order"]) : "id";
 		$sort = isset($data["sort"]) && !empty($data["sort"]) ? trim($data["sort"]) : "DESC";
 		$where = function (\think\db\Query $query) use($data) {
-			if (!is_null($data["status"])) {
+			if (isset($data["status"])) {
 				$status = intval($data["status"]);
 				$query->where("status", $status);
 			}
-			if (!is_null($data["keyword"])) {
+			if (isset($data["keyword"])) {
 				$query->where("name|notes|remark", "like", "%{$data["keyword"]}%");
 			}
 		};

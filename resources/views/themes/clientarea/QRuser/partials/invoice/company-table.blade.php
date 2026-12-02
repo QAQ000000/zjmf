@@ -60,7 +60,7 @@
 </tr>
 </thead>
 <tbody>
-@if($Invoicecompany)
+@if(!empty($Invoicecompany))
 @foreach(($Invoicecompany ?? []) as $list)
 <tr>
 <td>{{ $list['id'] ?? '' }}</td>

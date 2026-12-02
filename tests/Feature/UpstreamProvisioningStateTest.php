@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\TestCase;
 
 class UpstreamProvisioningStateTest extends TestCase
@@ -173,6 +174,33 @@ class UpstreamProvisioningStateTest extends TestCase
         $this->assertDatabaseHas('zjmf_pushhost', ['id' => 9, 'num' => 3, 'status' => 1]);
         $this->assertDatabaseHas('zjmf_pushhost', ['id' => 42, 'num' => 4, 'status' => 0]);
         $this->assertDatabaseHas('zjmf_pushhost', ['id' => 18, 'num' => 5, 'status' => 0]);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_pending_host_probe_skips_a_failed_supplier_and_continues_with_others(): void
+    {
+        require_once base_path('tests/Fixtures/host-resource-driver.php');
+        DB::table('products')->insert([
+            ['id' => 4, 'api_type' => 'resource', 'zjmf_api_id' => 1],
+            ['id' => 5, 'api_type' => 'resource', 'zjmf_api_id' => 2],
+        ]);
+        foreach (range(101, 105) as $id) {
+            DB::table('host')->insert(['id' => $id, 'productid' => $id === 105 ? 5 : 4, 'dcimid' => $id, 'domainstatus' => 'Pending']);
+        }
+        $calls = [];
+        $this->app->instance('test.resourceCurl', static function ($productId, $path, $data) use (&$calls): array {
+            $calls[] = $data['host_id'];
+
+            return $productId === 4
+                ? ['status' => 400]
+                : ['status' => 200, 'data' => ['host_data' => ['domainstatus' => 'Active']]];
+        });
+
+        (new Cron())->hostInfo();
+
+        $this->assertSame([101, 102, 103, 105], $calls);
+        $this->assertDatabaseHas('host', ['id' => 104, 'domainstatus' => 'Pending']);
+        $this->assertDatabaseHas('host', ['id' => 105, 'domainstatus' => 'Active']);
     }
 
     public function test_outbound_host_sync_signs_state_and_cron_refreshes_transport_with_the_same_nonce(): void

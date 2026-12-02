@@ -24,7 +24,7 @@ class Contract
 			foreach ($tpls as $tpl) {
 				$contract = $signed->get($tpl["id"]);
 				$pids = explode(",", $tpl["product_id"]);
-				if (empty($contract->for_host) && in_array($pid, $pids) || empty($contract->for_client) && $tpl["base"]) {
+				if (empty($contract->for_host) && in_array($pid, $pids) || empty($contract->for_client) && !empty($tpl["base"])) {
 					$tpl_filter[] = $tpl;
 				}
 			}

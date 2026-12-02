@@ -2,7 +2,9 @@
 
 namespace App\Jobs;
 
+use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Queue\Job as LaravelJob;
+use RuntimeException;
 use think\queue\Job as ThinkQueueJob;
 
 /**
@@ -15,20 +17,26 @@ class LegacyThinkJob
     {
         $jobClass = $payload['job'] ?? '';
         $data = $payload['data'] ?? [];
-        if ($jobClass === '' || !class_exists($jobClass)) {
-            $laravelJob->delete();
+        if (!is_string($jobClass) || $jobClass === '' || !class_exists($jobClass)) {
+            $name = is_string($jobClass) ? $jobClass : get_debug_type($jobClass);
+            $laravelJob->fail(new RuntimeException('Legacy queue class not found: '.$name));
             return;
         }
 
-        $instance = app($jobClass);
-        $tpJob = new ThinkQueueJob($laravelJob);
-        if (method_exists($instance, 'fire')) {
-            $instance->fire($tpJob, $data);
-        } elseif (method_exists($instance, 'handle')) {
-            $laravelJob->delete();
+        try {
+            $instance = app($jobClass);
+        } catch (BindingResolutionException $error) {
+            $laravelJob->fail(new RuntimeException('Cannot resolve legacy queue class: '.$jobClass, 0, $error));
+            return;
+        }
+
+        if (method_exists($instance, 'fire') && is_callable([$instance, 'fire'])) {
+            $instance->fire(new ThinkQueueJob($laravelJob), $data);
+        } elseif (method_exists($instance, 'handle') && is_callable([$instance, 'handle'])) {
             $instance->handle($data);
-        } else {
             $laravelJob->delete();
+        } else {
+            $laravelJob->fail(new RuntimeException('Legacy queue class has no callable fire or handle method: '.$jobClass));
         }
     }
 }

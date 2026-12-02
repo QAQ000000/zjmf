@@ -115,7 +115,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$phone_code = trim($data["phone_code"]);
 			$mobile = trim($data["phone"]);
 			$rangeTypeCheck = rangeTypeCheck($phone_code . $mobile);
-			if ($rangeTypeCheck["status"] == 400) {
+			if (($rangeTypeCheck["status"] ?? null) == 400) {
 				return jsonrule($rangeTypeCheck);
 			}
 			if (!$this->checkRegister($mobile, $phone_code)) {
@@ -674,7 +674,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$phone_code = trim($client["phone_code"]);
 			$mobile = trim($client["phonenumber"]);
 			$rangeTypeCheck = rangeTypeCheck($phone_code . $mobile);
-			if ($rangeTypeCheck["status"] == 400) {
+			if (($rangeTypeCheck["status"] ?? null) == 400) {
 				return jsonrule($rangeTypeCheck);
 			}
 			if (\think\facade\Cache::has($action . "_" . $mobile . "_time")) {

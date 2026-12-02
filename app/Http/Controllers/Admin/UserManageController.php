@@ -655,7 +655,7 @@ class UserManageController extends GetUserController
 			$profileFilter["aff_id_username"] = \App\Support\ThinkDbBridge::name("clients")->where("id", $profileFilter["aff_id_uid"])->value("username");
 		}
 		$profileFilter["aff_id_uid"] = $profileFilter["aff_id_uid"] ?: 0;
-		$profileFilter["aff_id_username"] = $profileFilter["aff_id_username"] ?: "";
+		$profileFilter["aff_id_username"] = ($profileFilter["aff_id_username"] ?? "") ?: "";
 		$country = config("country.country");
 		$language = get_language_list();
 		$re["sale"] = get_sale();

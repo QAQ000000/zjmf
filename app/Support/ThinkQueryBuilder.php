@@ -944,11 +944,15 @@ class ThinkQueryBuilder
 
     public function count(string $field = '*'): int
     {
-        // TP5 在有 group 时，count() 返回「分组数」而不是做聚合计数。
-        // Laravel 的 count() 会生成 select count(*) ... group by，MySQL 会因为
-        // 聚合与分组并存而报错（且语义不符），这里按 TP5 语义单独处理。
+        // Count grouped rows in SQL, keeping explicit projections for GROUP BY / HAVING aliases.
         if (!empty($this->query->groups)) {
-            return (int) $this->query->get()->count();
+            $grouped = clone $this->query;
+            if ($grouped->unions === null && !$grouped->distinct
+                && ($grouped->columns === null || $grouped->columns === ['*'])) {
+                $grouped->select(DB::raw('1'));
+            }
+
+            return $grouped->getCountForPagination();
         }
 
         return (int) $this->query->count($field === '*' ? '*' : $this->wrapCol($field));

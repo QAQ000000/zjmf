@@ -315,7 +315,7 @@ myChart.setOption(option, true);
 </tr>
 </thead>
 <tbody>
-@if($Invoices)
+@if(!empty($Invoices))
 @foreach(($Invoices ?? []) as $index => $item)
 <tr>
 <td><a href="creditdetail?id={{ $item['id'] ?? '' }}"><span class="badge badge-light">#{{ $item['id'] ?? '' }}</span></a></td>

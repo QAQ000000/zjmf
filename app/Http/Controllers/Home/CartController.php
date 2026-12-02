@@ -916,7 +916,7 @@ class CartController extends CommonController
 		$currency = isset($params["currencyid"]) ? intval($params["currencyid"]) : "";
 		$uid = !empty(request()->uid) ? request()->uid : "";
 		$currency = $this->currencyPriority($currency, $uid);
-		$currencyid = $currency["id"];
+		$currencyid = $currency["id"] ?? 0;
 		if (!$currencyid) {
 			return jsons(["status" => 400, "msg" => lang("NO_THIS_CURRENCY")]);
 		}
@@ -1324,6 +1324,7 @@ class CartController extends CommonController
 	}
 	private function getProductGroups($first_gid = "")
 	{
+		$filterproductgroups = [];
 		$productgroups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name,headline,tagline,order,gid,order_frm_tpl,tpl_type")->where("hidden", 0)->where("order_frm_tpl", "<>", "uuid")->where(function (\think\db\Query $query) use($first_gid) {
 			if (!empty($first_gid)) {
 				$query->where("gid", $first_gid);
@@ -1338,6 +1339,7 @@ class CartController extends CommonController
 	}
 	private function getProductFirstGroups()
 	{
+		$filterproductfirstgroups = [];
 		$productfirstgroups = \App\Support\ThinkDbBridge::name("product_first_groups")->field("id,name,order")->where("hidden", 0)->order("order", "asc")->select();
 		foreach ($productfirstgroups as $key => $productfirstgroup) {
 			$filterproductfirstgroups[$key] = array_map(function ($v) {
@@ -1447,7 +1449,7 @@ class CartController extends CommonController
 	public function getShopDataPage(\think\Request $request)
 	{
 		$param = $request->param();
-		$currency = intval($param["currency"]);
+		$currency = intval($param["currency"] ?? 0);
 		$pos = [];
 		if (isset($param["pos"]) && is_array($param["pos"]) && !empty($param["pos"])) {
 			$pos = $param["pos"];
@@ -1861,11 +1863,11 @@ class CartController extends CommonController
 			}
 			$pid = $param["pid"];
 			$billingcycle = $param["billingcycle"];
-			$serverid = $param["serverid"];
+			$serverid = $param["serverid"] ?? 0;
 			$configoption = $param["configoption"] ?? [];
 			$customfield = $param["customfield"] ?? [];
 			$currencyid = $param["currencyid"];
-			$checkout = intval($param["checkout"]);
+			$checkout = intval($param["checkout"] ?? 0);
 			if (empty($billingcycle)) {
 				$product_model = new \app\common\model\ProductModel();
 				$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
@@ -1939,7 +1941,7 @@ class CartController extends CommonController
 				}
 			}
 			$host_data = json_decode($product["host"], true);
-			$host = $param["host"];
+			$host = $param["host"] ?? "";
 			if ($host_data["show"] == 1 && isset($param["host"])) {
 				$check_res = $shop->checkHostName($host, $pid);
 				if ($check_res["status"] == 400) {
@@ -1947,7 +1949,7 @@ class CartController extends CommonController
 				}
 			}
 			$password_data = json_decode($product["password"], true);
-			$password = $param["password"];
+			$password = $param["password"] ?? "";
 			if ($password_data["show"] == 1 && isset($param["password"])) {
 				$check_res2 = $shop->checkHostPassword($password, $pid);
 				if ($check_res2["status"] == 400) {
@@ -2086,7 +2088,7 @@ class CartController extends CommonController
 			}
 			$i = \intval($param["i"]);
 			$billingcycle = $param["billingcycle"];
-			$serverid = $param["serverid"];
+			$serverid = $param["serverid"] ?? 0;
 			$configoption = $param["configoption"] ?? [];
 			$customfield = $param["customfield"] ?? [];
 			$currencyid = $param["currencyid"];

@@ -45,7 +45,7 @@
 
                         <div id="new-content" class="card-body p-4  content">
                             <h3>{{ $newsContent['title'] ?? null }}</h3>      
-                            <p class="text-muted para-desc  mb-0">{{ date('Y-m-d H:i', is_numeric($newsContent['push_time'] ?? null) ? (int)$newsContent['push_time'] ?? null : (int)strtotime((string)$newsContent['push_time'] ?? null)) }}</p>      
+                            <p class="text-muted para-desc  mb-0">{{ date('Y-m-d H:i', is_numeric($newsContent['push_time'] ?? null) ? (int) $newsContent['push_time'] : (int) strtotime((string) ($newsContent['push_time'] ?? ''))) }}</p>
                             <div class="text-dark mt-3">{!! \App\Services\Theme\ThemeOutput::html($newsContent['content'] ?? null) !!}</div>
                             
                         </div>

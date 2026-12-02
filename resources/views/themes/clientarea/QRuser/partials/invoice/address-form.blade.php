@@ -25,7 +25,7 @@
 <div class="form-group row mb-4">
 <label class="col-sm-2 col-form-label">{{ $Lang['recipient_name'] ?? '' }}</label>
 <div class="col-sm-10">
-<input type="text" class="form-control" name="username" @if($Invoiceaddress)value="{{ $Invoiceaddress['username'] ?? '' }}" @endif required>
+<input type="text" class="form-control" name="username" @if(!empty($Invoiceaddress))value="{{ $Invoiceaddress['username'] ?? '' }}" @endif required>
 </div>
 </div>
 <div class="form-group row mb-4">
@@ -45,21 +45,21 @@
 <div class="form-group row mb-4">
 <label class="col-sm-2 col-form-label">{{ $Lang['detailed_address'] ?? '' }}</label>
 <div class="col-sm-10">
-<input type="text" class="form-control" name="detail" @if($Invoiceaddress)value="{{ $Invoiceaddress['detail'] ?? '' }}"
+<input type="text" class="form-control" name="detail" @if(!empty($Invoiceaddress))value="{{ $Invoiceaddress['detail'] ?? '' }}"
 @endif required>
 </div>
 </div>
 <div class="form-group row mb-4">
 <label class="col-sm-2 col-form-label">{{ $Lang['contact_number'] ?? '' }}</label>
 <div class="col-sm-10">
-<input type="text" class="form-control" name="phone" @if($Invoiceaddress)value="{{ $Invoiceaddress['phone'] ?? '' }}"
+<input type="text" class="form-control" name="phone" @if(!empty($Invoiceaddress))value="{{ $Invoiceaddress['phone'] ?? '' }}"
 @endif required oninput="value=value.replace(/[^\d]/g,'');if(value.length>11)value=value.slice(0,11)">
 </div>
 </div>
 <div class="form-group row mb-4">
 <label class="col-sm-2 col-form-label">{{ $Lang['postal_code'] ?? '' }}</label>
 <div class="col-sm-10">
-<input type="text" class="form-control" name="post" @if($Invoiceaddress)value="{{ $Invoiceaddress['post'] ?? '' }}" @endif>
+<input type="text" class="form-control" name="post" @if(!empty($Invoiceaddress))value="{{ $Invoiceaddress['post'] ?? '' }}" @endif>
 </div>
 </div>
 <div class="form-group row justify-content-between px-3">

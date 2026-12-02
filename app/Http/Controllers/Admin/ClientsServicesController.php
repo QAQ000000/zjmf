@@ -182,7 +182,7 @@ class ClientsServicesController extends GetUserController
 		}
 		$returndata["uid"] = $uid;
 		$returndata["hostid"] = $hostid = $host_data["id"];
-		$host_data["suspendreason"] = explode("-", $host_data["suspendreason"])[1] ? explode("-", $host_data["suspendreason"])[1] : "";
+		$host_data["suspendreason"] = explode("-", $host_data["suspendreason"])[1] ?? "";
 		$returndata["host_data"] = array_diff_key($host_data, array_flip(HostUpstreamBinding::FIELDS));
 		$cancel_data = \App\Support\ThinkDbBridge::name("cancel_requests")->where("relid", $hostid)->find();
 		if (!empty($cancel_data)) {
@@ -199,7 +199,7 @@ class ClientsServicesController extends GetUserController
 			$msg_time = date("Y-m-d H:i", $cancel_data["create_time"]);
 			$info_msg = "客户于 {$msg_time} 提交了删除产品请求，原因：{$cancel_data["reason"]}，时间：{$msg_timeing}";
 		}
-		$returndata["info_msg"] = $info_msg ?: "";
+		$returndata["info_msg"] = $info_msg ?? "";
 		$hostProduct = $this->getProductData($host_data["productid"]);
 		$binding = HostUpstreamBinding::apply($host_data, $hostProduct);
 		$product_data = $hostProduct;
@@ -372,7 +372,7 @@ class ClientsServicesController extends GetUserController
 		}
 		$returndata["custom_field"] = $custom_field;
 		$returndata["custom_field_value"] = $custom_field_value;
-		$returndata["info"] = $info ?: "";
+		$returndata["info"] = $info ?? "";
 		$returndata["domain_status_list"] = $product["type"] == "ssl" ? config("public.sslDomainStatus") : config("public.domainstatus");
 		$admin_auth = ["create" => "on", "suspend" => "on", "unsuspend" => "on", "terminate" => "on", "on" => "on", "off" => "on", "reboot" => "on", "bmc" => "on", "kvm" => "on", "ikvm" => "on", "vnc" => "on", "reinstall" => "on", "rescue" => "on", "crack_pass" => "on", "sync" => "on"];
 		if ($product["type"] == "dcim") {
@@ -578,6 +578,11 @@ class ClientsServicesController extends GetUserController
 		$param = $request->param();
 		$validate = new \app\admin\validate\HostValidate();
 		$result = $validate->check($param);
+		$param += [
+			"username" => "", "password" => "", "termination_date" => 0, "initiative_renew" => 0,
+			"promoid" => 0, "dedicatedip" => "", "assignedips" => "", "overideautosuspend" => 0,
+			"overidesuspenduntil" => 0, "auto_terminate_reason" => "", "notes" => "", "custom" => [],
+		];
 		$hostid = $param["hostid"];
 		$hostid = intval($hostid);
 		$host_data = \App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->find();
@@ -590,11 +595,11 @@ class ClientsServicesController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
 		}
 		$info = "";
-		$udata = ["regdate" => $param["regdate"], "firstpaymentamount" => $param["firstpaymentamount"], "amount" => $param["amount"], "nextduedate" => $param["nextduedate"], "termination_date" => $param["termination_date"] ?? 0, "username" => $param["username"] ?? "", "password" => $param["password"] ? cmf_encrypt($param["password"]) : "", "billingcycle" => $param["billingcycle"], "payment" => $param["payment"], "domain" => $param["domain"], "domainstatus" => $param["domainstatus"], "promoid" => $param["promoid"] ?? 0, "dedicatedip" => $param["dedicatedip"] ?? "", "assignedips" => $param["assignedips"] ?? "", "overideautosuspend" => $param["overideautosuspend"] ?? 0, "overidesuspenduntil" => $param["overidesuspenduntil"] ?? 0, "auto_terminate_end_cycle" => $param["auto_terminate_end_cycle"] == "false" ? 0 : 1, "auto_terminate_reason" => $param["auto_terminate_reason"] ?? "", "notes" => $param["notes"] ?? "", "port" => $param["port"] ?? 0, "initiative_renew" => $param["initiative_renew"] ?? 0, "upstream_cost" => $param["upstream_cost"] ?? 0];
 		$oldproductid = (int) $host_data["productid"];
 		$productid = (int) ($param["productid"] ?? $oldproductid);
 		$product_info = ThinkDbBridge::name("products")->where("id", $oldproductid)->find();
 		$binding = HostUpstreamBinding::apply($host_data, $product_info);
+		$productChanges = [];
 		if ($oldproductid !== $productid) {
 			$target = ThinkDbBridge::name("products")->where("id", $productid)->find();
 			if (!$target) {
@@ -604,8 +609,9 @@ class ClientsServicesController extends GetUserController
 				return jsonrule(["status" => 400, "msg" => Upgrade::INCOMPATIBLE_PRODUCT_BINDING]);
 			}
 			$log_desc .= "产品/服务由“" . ($product_info["name"] ?? "") . "”更改为“" . $target["name"] . "”，";
-			$udata += ["productid" => $productid] + HostUpstreamBinding::snapshot($target);
+			$productChanges = ["productid" => $productid] + HostUpstreamBinding::snapshot($target);
 		}
+		$udata = ["regdate" => $param["regdate"], "firstpaymentamount" => $param["firstpaymentamount"], "amount" => $param["amount"], "nextduedate" => $param["nextduedate"], "termination_date" => $param["termination_date"] ?? 0, "username" => $param["username"] ?? "", "password" => $param["password"] ? cmf_encrypt($param["password"]) : "", "billingcycle" => $param["billingcycle"], "payment" => $param["payment"], "domain" => $param["domain"], "domainstatus" => $param["domainstatus"], "promoid" => $param["promoid"] ?? 0, "dedicatedip" => $param["dedicatedip"] ?? "", "assignedips" => $param["assignedips"] ?? "", "overideautosuspend" => $param["overideautosuspend"] ?? 0, "overidesuspenduntil" => $param["overidesuspenduntil"] ?? 0, "auto_terminate_end_cycle" => $param["auto_terminate_end_cycle"] == "false" ? 0 : 1, "auto_terminate_reason" => $param["auto_terminate_reason"] ?? "", "notes" => $param["notes"] ?? "", "port" => $param["port"] ?? 0, "initiative_renew" => $param["initiative_renew"] ?? 0, "upstream_cost" => $param["upstream_cost"] ?? 0] + $productChanges;
 
 		$product_type = $binding["type"];
 		if ($binding["api_type"] === "normal" && ($product_type == "dcimcloud" || $product_type == "dcim")) {
@@ -678,7 +684,8 @@ class ClientsServicesController extends GetUserController
 		if ($host_data["payment"] != $param["payment"]) {
 			$arr = gateway_list();
 			$arr = array_column($arr, "title", "name");
-			$log_desc .= "支付方式由“" . $arr[$host_data["payment"]] . "”改为“" . $arr[$param["payment"]] . "”，";
+			$log_desc .= "支付方式由“" . ($arr[$host_data["payment"]] ?? $host_data["payment"])
+				. "”改为“" . ($arr[$param["payment"]] ?? $param["payment"]) . "”，";
 		}
 		if ($host_data["domain"] != $param["domain"]) {
 			$log_desc .= "主机名由“" . $host_data["domain"] . "”改为“" . $param["domain"] . "”，";
@@ -1438,7 +1445,7 @@ class ClientsServicesController extends GetUserController
 		$refundState = $this->productRefundState($hid, (int) $tmp["uid"]);
 		$invoices = ThinkDbBridge::name("invoices")->field("id,subtotal,type,type as type_zh")
 			->whereIn("id", $refundState["invoice_ids"])->withAttr("type_zh", function ($value) use ($item_type) {
-				return $item_type[$value];
+				return $item_type[$value] ?? null;
 			})->select()->toArray();
 		$data = ["invoices" => $invoices, "currency" => getUserCurrency($tmp["uid"]), "refund_method" => $refund_method,
 			"refund_type" => $refund_type, "refund_amount" => (float) $refundState["available"]];

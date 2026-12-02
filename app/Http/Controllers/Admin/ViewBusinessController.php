@@ -64,11 +64,9 @@ class ViewBusinessController extends ViewAdminBaseController
 		}
 		$result["navTabs"] = [["label" => "全部", "name" => ""], ["label" => "待核验", "name" => "Pending"], ["label" => "已激活", "name" => "Active"], ["label" => "已取消", "name" => "Cancel"]];
 		$result["titleList"] = ["ID", "客户名", "产品", "IP", "下单时间", "金额", "付款状态/付款方式", "状态", "提成/销售"];
-		$result["type"] = $_GET["type"];
+		$result["type"] = $_GET["type"] ?? null;
 		$request->order = "id";
 		$request->sort = "desc";
-		$page = 1;
-		$limit = 10;
 		if ($_GET) {
 			foreach ($result["seachList"] as &$sl) {
 				foreach ($_GET as $kk => $gg) {
@@ -77,30 +75,19 @@ class ViewBusinessController extends ViewAdminBaseController
 					}
 				}
 			}
-			$page = $_GET["page"] ? $_GET["page"] : $page;
-			$limit = $_GET["limit"] ? $_GET["limit"] : $limit;
-			$order = $_GET["order"] ? $_GET["order"] : $order;
-			$sort = $_GET["sort"] ? $_GET["sort"] : $sort;
-			$request->id = $_GET["id"];
-			$request->username = $_GET["username"];
-			$request->sale_id = $_GET["sale_id"];
-			$request->start_time = $_GET["start_time"];
-			$request->endTime = $_GET["endTime"];
-			$request->start_time = $_GET["startTime"];
-			$request->status = $_GET["status"];
-			$request->amount = $_GET["amount"];
-			$request->pay_status = $_GET["pay_status"] == "ling" ? 0 : $_GET["pay_status"];
+			foreach (["id", "username", "sale_id", "endTime", "status", "amount"] as $filter) {
+				$request->{$filter} = $_GET[$filter] ?? null;
+			}
+			$request->start_time = $_GET["startTime"] ?? null;
+			$payStatus = $_GET["pay_status"] ?? null;
+			$request->pay_status = $payStatus === "ling" ? 0 : $payStatus;
 		}
 		$res = $UserManage->index();
 		$result["total"] = $res["count"];
-		$pageSize = \intval($res["total"] / 10) + ($res["total"] % 10 == 0 ? 0 : 1);
-		for ($i = 1; $i <= $pageSize; $i++) {
-			$res["pageSize"][$i - 1] = $i;
-		}
 		$result["tip"] = "在这里查看所有订单，生成新订单。<a href='https://www.idcsmart.com/wiki_list/396.html' target='_blank'>帮助文档</a>";
 		$result["btnText"] = "添加新订单";
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = $_GET["page"] ? $_GET["page"] : 1;
+		$result["page"] = ($_GET["page"] ?? null) ?: 1;
 		$result["price_total"] = $res["price_total"];
 		$result["price_total_page"] = $res["price_total_page"];
 		foreach ($res["list"] as &$item) {
@@ -117,8 +104,8 @@ class ViewBusinessController extends ViewAdminBaseController
 					if ($item1["id"] === $item2["id"]) {
 						$item1["loading"] = false;
 						$item1["sum"] = $item2["sum"];
-						$item1["sum1"] = $item2["sum1"];
-						$item1["sum2"] = $item2["sum2"];
+						$item1["sum1"] = $item2["sum1"] ?? null;
+						$item1["sum2"] = $item2["sum2"] ?? null;
 						$item1["flag"] = $item2["flag"];
 						$item1["ladder"] = $item2["ladder"];
 					}

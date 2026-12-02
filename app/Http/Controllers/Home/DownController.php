@@ -370,7 +370,7 @@ class DownController extends CommonController
 	public function cates(\think\Request $request)
 	{
 		$param = $request->param();
-		$cate_id = $param["cate_id"] ? intval($param["cate_id"]) : 0;
+		$cate_id = intval($param["cate_id"] ?? 0);
 		$check = new \App\Http\Middleware\Check();
 		$res = $check->checkToken($request);
 		if ($res["status"] < 1000) {
@@ -382,7 +382,7 @@ class DownController extends CommonController
 		$download_logic = new \app\common\logic\Download();
 		if ($cate_id == 0) {
 			$cats_data = $download_logic->getCatesDownload1(0);
-			$cate_id = $cats_data[0]["id"];
+			$cate_id = $cats_data[0]["id"] ?? 0;
 		}
 		if ($cate_id) {
 			$returndata["downloads"] = \app\common\model\DownloadsModel::getAllowDownListHome($cate_id, $uid);

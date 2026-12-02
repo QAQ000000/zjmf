@@ -335,7 +335,7 @@ class UpgradeController extends CommonController
 			$uid = request()->uid;
 			$currency_id = priorityCurrency($uid, $currency);
 			$oldhost = \App\Support\ThinkDbBridge::name("product_groups")->alias("pg")->field("p.name as host,h.domain,p.description,p.id as pid,h.uid,h.flag,h.firstpaymentamount,h.billingcycle")->withAttr("billingcycle", function ($value) {
-				return config("app.billing_cycle_unit")[$value];
+				return config("app.billing_cycle_unit." . $value);
 			})->leftJoin("products p", "p.gid = pg.id")->leftJoin("host h", "h.productid = p.id")->where("h.id", $hid)->find();
 			if ($oldhost["uid"] != $uid) {
 				return json(["status" => 400, "msg" => "非法操作"]);

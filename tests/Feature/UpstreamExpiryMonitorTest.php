@@ -176,6 +176,93 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $this->assertSame(2, $this->state(1)->alert_count);
     }
 
+    public function test_expiry_probe_stops_requesting_a_failed_supplier_across_chunks(): void
+    {
+        foreach (range(1, 202) as $id) {
+            $this->host($id, 'zjmf_api', $id, supplier: $id === 202 ? 2 : 1);
+        }
+        DB::table('upstream_expiry_monitors')->insert([
+            'host_id' => 201, 'product_id' => 201, 'uid' => 7, 'supplier_id' => 1, 'api_type' => 'zjmf_api',
+            'status' => 'mismatch', 'last_checked_at' => 10,
+        ]);
+        $upstream = $this->mock(ExpiryUpstream::class);
+        $upstream->shouldReceive('batch')->once()->with(1, range(1, 50))
+            ->andThrow(new RuntimeException('Synthetic supplier timeout'));
+        $upstream->shouldReceive('date')->twice()->withArgs(static fn (array $host): bool => in_array((int) $host['id'], [1, 2], true))
+            ->andThrow(new RuntimeException('Synthetic supplier timeout'));
+        $upstream->shouldReceive('batch')->once()->with(2, [202])->andReturn([202 => self::DUE]);
+
+        $summary = app(ExpiryMonitor::class)->run(manual: true);
+
+        $this->assertSame([3, 2, 199], [$summary['checked'], $summary['error'], $summary['skipped']]);
+        $this->assertSame('error', $this->state(1)->status);
+        $this->assertSame('normal', $this->state(202)->status);
+        $this->assertSame('mismatch', $this->state(201)->status);
+        $this->assertSame(10, (int) $this->state(201)->last_checked_at);
+    }
+
+    public function test_scope_changes_clear_active_mismatches_without_discarding_monitor_history(): void
+    {
+        foreach (range(1, 6) as $id) {
+            $this->host($id, 'zjmf_api', 90 + $id);
+        }
+        $settings = app(ExpiryMonitorSettings::class);
+        $settings->save(['host_statuses' => ['Active', 'Deleted']]);
+        $upstream = $this->mock(ExpiryUpstream::class);
+        $upstream->shouldReceive('batch')->once()->with(1, [91, 92, 93, 94, 95, 96])
+            ->andReturn(array_fill_keys(range(91, 96), self::DUE - 172800));
+        $upstream->shouldReceive('batch')->once()->with(1, [96])->andReturn([96 => self::DUE - 172800]);
+        $upstream->shouldReceive('batch')->once()->with(1, [92, 96])
+            ->andReturn(array_fill_keys([92, 96], self::DUE - 172800));
+        $monitor = app(ExpiryMonitor::class);
+        $this->assertSame(6, $monitor->run(true)['mismatch']);
+        $checked = $this->state(1)->last_checked_at;
+        DB::table('upstream_expiry_monitors')->where('host_id', '<', 6)->update(['alert_count' => 2]);
+        DB::table('host')->where('id', 1)->update(['domainstatus' => 'Deleted']);
+        DB::table('host')->where('id', 2)->update(['domainstatus' => 'Suspended']);
+        DB::table('products')->where('id', 3)->update(['api_type' => 'manual']);
+        DB::table('host')->where('id', 4)->delete();
+        DB::table('products')->where('id', 5)->update(['zjmf_api_id' => 0]);
+
+        $result = $monitor->run(true);
+        $this->assertSame(5, $result['out_of_scope']);
+        $this->assertSame(1, $result['pending_alerts']);
+        foreach (range(1, 5) as $id) {
+            $state = $this->state($id);
+            $this->assertSame(['out_of_scope', '', 0, $checked],
+                [$state->status, $state->mismatch_signature, $state->alert_count, $state->last_checked_at]);
+        }
+        $this->withSession(['ADMIN_ID' => 1])->getJson(self::API.'list?status=mismatch')->assertJsonPath('data.count', 1);
+        $this->getJson(self::API.'list?status=out_of_scope')->assertJsonPath('data.count', 5);
+
+        $settings->save(['host_statuses' => ['Active', 'Suspended']]);
+        $result = $monitor->run(true);
+        $this->assertSame(0, $result['out_of_scope']);
+        $this->assertSame(2, $result['mismatch']);
+        $this->assertSame('mismatch', $this->state(2)->status);
+    }
+
+    public function test_alert_log_list_bounds_previews_and_loads_full_details_by_id(): void
+    {
+        $ids = range(1, 1000);
+        $summary = str_repeat('完整告警摘要', 1000);
+        DB::table('upstream_expiry_alert_logs')->insert([
+            'id' => 1, 'batch_id' => 'batch', 'admin_id' => 1, 'channel' => 'sms', 'status' => 'failed',
+            'host_count' => count($ids), 'host_ids' => json_encode($ids, JSON_THROW_ON_ERROR),
+            'summary' => $summary, 'error_message' => '发送失败', 'created_at' => time(),
+        ]);
+        $this->getJson(self::API.'logs?id=1')->assertJsonPath('status', 405);
+        $list = $this->withSession(['ADMIN_ID' => 1])->getJson(self::API.'logs')
+            ->assertJsonPath('data.list.0.host_count', 1000)->assertJsonPath('data.list.0.host_ids', array_slice($ids, 0, 10))
+            ->assertJsonPath('data.list.0.summary', mb_substr($summary, 0, 240))
+            ->assertJsonPath('data.list.0.summary_truncated', true);
+        $this->assertLessThan(2000, strlen($list->getContent()));
+        $this->getJson(self::API.'logs?id=1')->assertJsonPath('data.host_ids', $ids)
+            ->assertJsonPath('data.summary', $summary)->assertJsonPath('data.error_message', '发送失败');
+        $this->getJson(self::API.'logs?id=2')->assertJsonPath('status', 404);
+        $this->getJson(self::API.'logs?id=0')->assertJsonPath('status', 400);
+    }
+
     public function test_admin_endpoints_and_aggregate_email_sms_and_webhook(): void
     {
         $this->host(1, 'zjmf_api', 91);

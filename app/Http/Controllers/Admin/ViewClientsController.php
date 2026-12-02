@@ -33,11 +33,11 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["tip"] = "系统内所有客户信息，点击姓名可查看更多详细信息并对客户进行管理。<a href='https://www.idcsmart.com/wiki_list/401.html' target='_blank'>帮助文档</a>";
 		$result["btnText"] = "添加客服";
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$UserManage = controller("UserManage");
 		$res = $UserManage->clientList(request());
 		$result["search"] = $res["search"];
-		$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["total"]);
+		$result["pageSize"] = $this->ajaxPages($res["list"], 10, $result["page"], $res["total"]);
 		foreach ($res["list"] as &$item) {
 			$item["create_time"] = date("Y-m-d H:i:s", $item["create_time"]);
 		}

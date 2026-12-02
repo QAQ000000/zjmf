@@ -129,7 +129,7 @@ class CheckoutPricingCalculator
         $productItem["nextinvoicedate"] = $nextduedate;
         $productItem["invoices_items"] = [];
 
-        $nextTime = getNextTime($item["billingcycle"], $payType["pay_" . $item["billingcycle"] . "_cycle"], 0, $payType["pay_ontrial_cycle_type"] ?: "day");
+        $nextTime = getNextTime($item["billingcycle"], $payType["pay_" . $item["billingcycle"] . "_cycle"] ?? 0, 0, ($payType["pay_ontrial_cycle_type"] ?? '') ?: "day");
         $label = $payType["pay_type"] == "onetime"
             ? $product["name"]
             : $product["name"] . " (" . date("Y-m-d H", time()) . " - " . date("Y-m-d H", $nextTime) . ") ";

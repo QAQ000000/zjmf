@@ -255,7 +255,7 @@ API
                     <!-- Security-item END -->
                     @endif
 
-                    @if($Bot==1)
+                    @if(($Bot ?? null)==1)
                     <div class="security-item">
                         <div class="security-item-icon bg-primary">
                             <i class="far fa-link"></i>

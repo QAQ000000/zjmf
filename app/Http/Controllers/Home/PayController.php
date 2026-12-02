@@ -530,7 +530,7 @@ class PayController extends CommonController
 		$result["status"] = 1001;
 		$result["msg"] = "支付完成";
 		$result["data"]["hostid"] = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
-		$result["data"]["url"] = $settlement["data"]["url"] ?: "";
+		$result["data"]["url"] = $settlement["data"]["url"] ?? "";
 		if ($downstream !== null && !empty($result["data"]["hostid"][0])) {
 			app(DownstreamBinding::class)->save((int) $result["data"]["hostid"][0], (int) $request->uid, $downstream);
 		}

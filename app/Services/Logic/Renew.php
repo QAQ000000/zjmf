@@ -107,7 +107,7 @@ class Renew
 		if (!$payment) {
 			$gateway_list = gateway_list("gateways");
 			$payment_name_list = array_column($gateway_list, "name");
-			$payment = $payment_name_list[0];
+			$payment = $payment_name_list[0] ?? "";
 		}
 		$invoice_items_data = $renew_items_data = [];
 		$total = $amount_old = 0;
@@ -170,7 +170,7 @@ class Renew
 					$total = bcadd($total, $amount, 2);
 					$pay_type = json_decode($host_data["pay_type"], true);
 					$start_time = date("Y/m/d H", $host_data["nextduedate"]);
-					$end_time = date("Y/m/d H", getNextTime($billingcycle, $pay_type["pay_" . $billingcycle . "_cycle"], $host_data["nextduedate"], $pay_type["pay_ontrial_cycle_type"] ?: "day"));
+					$end_time = date("Y/m/d H", getNextTime($billingcycle, $pay_type["pay_" . $billingcycle . "_cycle"] ?? null, $host_data["nextduedate"], ($pay_type["pay_ontrial_cycle_type"] ?? "") ?: "day"));
 					$invoice_items = ["uid" => $uid, "type" => "renew", "rel_id" => $hid, "description" => "续费账单 - " . $host_data["productname"] . "(" . $host_data["domain"] . "),IP({$host_data["dedicatedip"]}),购买时长：" . $billing_cycle[$billingcycle] . "(" . $start_time . "-" . $end_time . ")", "amount" => bcadd($amount, $userdiscount)];
 					$invoice_items_data[] = $invoice_items;
 					$renew_items = ["uid" => $uid, "type" => "normal", "new_cycle" => $billingcycle, "new_recurring_amount" => $amount, "status" => "Pending", "paid" => "N", "create_time" => $create_time, "expire_time" => $expire_time, "hid" => $hid];
@@ -497,10 +497,10 @@ class Renew
 		$itself_price = $price_type[$billingcycle][0];
 		$price_cycle = 0.0;
 		$product_pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $pid)->where("currency", $currencyid)->find();
-		if ($product_pricing[$billingcycle] < 0) {
+		if (($product_pricing[$billingcycle] ?? 0) < 0) {
 			return $price_cycle;
 		}
-		if ($product_pricing[$itself_price] > 0) {
+		if (($product_pricing[$itself_price] ?? 0) > 0) {
 			$price_cycle += $product_pricing[$itself_price];
 		}
 		$price_sale_cycle = 0.0;

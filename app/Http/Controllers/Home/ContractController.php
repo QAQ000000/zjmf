@@ -119,8 +119,8 @@ class ContractController extends CommonController
 		$order = !empty($param["order"]) ? trim($param["order"]) : "b.create_time";
 		$sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
 		$where = function (\think\db\Query $query) use($param) {
-			$start_time = $param["start_time"] ?: 0;
-			$end_time = intval($param["end_time"]);
+			$start_time = ($param["start_time"] ?? null) ?: 0;
+			$end_time = intval($param["end_time"] ?? 0);
 			if (!empty($param["type"])) {
 				if ($param["type"] == "create_time") {
 					$query->where("b.create_time", ">=", $start_time)->where("b.create_time", "<=", $end_time);

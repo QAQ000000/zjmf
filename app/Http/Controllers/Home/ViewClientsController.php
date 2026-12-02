@@ -58,11 +58,11 @@ class ViewClientsController extends ViewBaseController
 				$dataLogin["second_verify_action_home_login"] = 1;
 			}
 		}
-		$data["SmsCountry"] = $mobileLoginVerifyPage["data"];
+		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
 		if ($this->zjmf_authorize()) {
 			$Oauth = controller("Oauth");
 			$OauthListing = $Oauth->listing();
-			$data["Oauth"] = $OauthListing["data"];
+			$data["Oauth"] = $OauthListing["data"] ?? [];
 		}
 		$data["Login"] = $dataLogin;
 		$data["Title"] = get_title_lang("title_login");
@@ -253,9 +253,9 @@ class ViewClientsController extends ViewBaseController
 	public function clientarea(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 5;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "domainstatus";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 5;
+		$orderby = strval($param["orderby"] ?? "") ?: "domainstatus";
 		$sort = $param["sort"] ?? "DESC";
 		if (!in_array($orderby, ["productname", "domainstatus", "nextduedate"])) {
 			$orderby = "domainstatus";
@@ -286,7 +286,7 @@ class ViewClientsController extends ViewBaseController
 		$dataClientarea["user_certtfi"] = $param_msg["user_certtfi"];
 		$data["ClientArea"] = $dataClientarea;
 		$data["Title"] = get_title_lang("title_clientarea");
-		if ($param["action"] == "list") {
+		if (($param["action"] ?? "") == "list") {
 			echo $this->view("includes/clientarea-list", $data, ["autoinclude" => false]);
 			exit;
 		}
@@ -460,7 +460,7 @@ class ViewClientsController extends ViewBaseController
 					}
 				}
 				if ($tmp["status"] == 4 && $flag) {
-					$postdata = ["name" => $tmp["auth_real_name"] ?: "", "card" => $tmp["auth_card_number"] ?: "", "phone" => $tmp["auth_card_number"] ?: "", "bank" => $tmp["bank"] ?: "", "company_name" => $tmp["company_name"] ?: "", "company_organ_code" => $tmp["company_organ_code"] ?: ""];
+					$postdata = ["name" => $tmp["auth_real_name"] ?: "", "card" => $tmp["auth_card_number"] ?: "", "phone" => $tmp["auth_card_number"] ?: "", "bank" => $tmp["bank"] ?: "", "company_name" => $tmp["company_name"] ?? "", "company_organ_code" => $tmp["company_organ_code"] ?? ""];
 					$customfields = getCertificationCustomFields($plugin, "certification");
 					$customfield_plugin = [];
 					if (!empty($customfields[0])) {
@@ -543,7 +543,7 @@ class ViewClientsController extends ViewBaseController
 		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
 		$model = ClientRequestRecord::read((int) request()->uid);
 		$p_model = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", request()->uid)->find();
-		$arr = [$model["password"] ? 1 : 0, $model["phonenumber"] ? 1 : 0, $model["email"] ? 1 : 0, $p_model && $p_model["status"] == 1 ? 1 : 0, $model["seond_verify"] ? 1 : 0, $model["is_login_sms_reminder"] ? 1 : 0, $model["email_remind"] ? 1 : 0];
+		$arr = [$model["password"] ? 1 : 0, $model["phonenumber"] ? 1 : 0, $model["email"] ? 1 : 0, $p_model && $p_model["status"] == 1 ? 1 : 0, empty($model["seond_verify"]) ? 0 : 1, $model["is_login_sms_reminder"] ? 1 : 0, $model["email_remind"] ? 1 : 0];
 		$count = count($arr);
 		$number = 0;
 		$t = get_title_lang("security_weak");
@@ -559,7 +559,7 @@ class ViewClientsController extends ViewBaseController
 		if (intval($number / $count * 100) == 100) {
 			$t = get_title_lang("security_super_strong");
 		}
-		$data["SmsCountry"] = $mobileLoginVerifyPage["data"];
+		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
 		$data["BindPhoneChange"] = session("bind_phone_change") ?? 0;
 		$data["BindEmailChange"] = session("bind_email_change") ?? 0;
 		$data["Title"] = get_title_lang("title_security");
@@ -601,9 +601,9 @@ class ViewClientsController extends ViewBaseController
 	public function billing(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$request->page = $page;
 		$request->limit = $limit;
@@ -840,9 +840,9 @@ class ViewClientsController extends ViewBaseController
 			$request->cate = $model ? $model["id"] : $request->cate;
 		}
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$keywords = $param["keywords"] ?? "";
 		$cate = isset($param["cate"]) ? intval($param["cate"]) : 0;
@@ -891,9 +891,9 @@ class ViewClientsController extends ViewBaseController
 			$request->cate = $model ? $model["id"] : $request->cate;
 		}
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$keywords = $param["keywords"] ?? "";
 		$cate = isset($param["cate"]) ? intval($param["cate"]) : 0;
@@ -937,9 +937,9 @@ class ViewClientsController extends ViewBaseController
 	public function supporttickets(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$request->page = $page;
 		$request->limit = $limit;
@@ -1123,9 +1123,9 @@ class ViewClientsController extends ViewBaseController
 	public function systemlog(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		if (!in_array($orderby, ["description", "create_time", "ipaddr", "user", "id"])) {
 			$orderby = "id";
@@ -1147,9 +1147,9 @@ class ViewClientsController extends ViewBaseController
 	public function loginlog(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		if (!in_array($orderby, ["description", "create_time", "ipaddr", "user", "id"])) {
 			$orderby = "id";
@@ -1174,9 +1174,9 @@ class ViewClientsController extends ViewBaseController
 	public function apilog(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		if (!in_array($orderby, ["description", "create_time", "ip", "user", "id"])) {
 			$orderby = "id";
@@ -1464,9 +1464,9 @@ class ViewClientsController extends ViewBaseController
 	public function credit(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sorting = $param["sorting"] ?? "DESC";
 		$action = isset($param["action"]) ? $param["action"] : "";
 		$request->page = $page;
@@ -1572,17 +1572,17 @@ class ViewClientsController extends ViewBaseController
 	public function service(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$request->page = $page;
 		$request->limit = $limit;
 		$request->order = $orderby;
 		$request->sort = $sort;
-		$request->search = $param["keywords"];
+		$request->search = $param["keywords"] ?? "";
 		$nav_list = (new \app\common\logic\Menu())->getOneNavs("client", null);
-		$nav_info = $nav_list[$param["groupid"]] ?? [];
+		$nav_info = $nav_list[$param["groupid"] ?? ""] ?? [];
 		if (!getEdition()) {
 			$nav_info["orderFuc"] = 0;
 		}
@@ -1672,10 +1672,10 @@ class ViewClientsController extends ViewBaseController
 				$data["ForceContract"]["has_contract"] = true;
 			}
 			$data["ForceContract"]["force"] = $tpl["force"];
-			$data["ForceContract"]["base"] = $tpl["base"];
-			$data["ForceContract"]["suspended_type"] = $tpl["suspended_type"];
-			$data["ForceContract"]["suspended"] = $tpl["suspended"];
-			if ($regdate + intval($tpl["suspended"]) * 24 * 3600 <= time()) {
+			$data["ForceContract"]["base"] = $tpl["base"] ?? null;
+			$data["ForceContract"]["suspended_type"] = $tpl["suspended_type"] ?? null;
+			$data["ForceContract"]["suspended"] = $tpl["suspended"] ?? null;
+			if ($regdate + intval($tpl["suspended"] ?? 0) * 24 * 3600 <= time()) {
 				$data["ForceContract"]["regdated"] = true;
 			} else {
 				$data["ForceContract"]["regdated"] = false;
@@ -1805,10 +1805,10 @@ class ViewClientsController extends ViewBaseController
 		$tpls = ["hostingaccount" => "hosting", "server" => "dedicated", "cloud" => "cloud", "dcimcloud" => "zjmfcloud", "dcim" => "zjmfdcim", "software" => "software", "cdn" => "cdn", "other" => "general"];
 		if (!empty($action) && $request->isGet()) {
 			$product_tpl = $tpls[$getHeader["data"]["host_data"]["type"]];
-			$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-			$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
+			$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+			$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
 			if ($action == "log_page") {
-				$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+				$orderby = strval($param["orderby"] ?? "") ?: "id";
 				$sort = $param["sort"] ?? "DESC";
 				$getUserLogDcs = $RecordLog->getUserLogDcs($request);
 				$data["RecordLog"] = $this->recordLogViewRows($getUserLogDcs["data"]["log_list"]);
@@ -1818,7 +1818,7 @@ class ViewClientsController extends ViewBaseController
 				echo $this->view("servicedetail/servicedetail-log", $data, ["autoinclude" => false]);
 				exit;
 			} elseif ($action == "billing_page") {
-				$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+				$orderby = strval($param["orderby"] ?? "") ?: "id";
 				$sort = $param["sort"] ?? "DESC";
 				$getHostRecharge = $Host->getHostRecharge();
 				if (($getHostRecharge["status"] ?? 0) != 200) {
@@ -1850,7 +1850,7 @@ class ViewClientsController extends ViewBaseController
 				echo $this->view("includes/renew", $data, ["autoinclude" => false]);
 				exit;
 			} elseif ($action == "flowpacket") {
-				$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
+				$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
 				$limit = 10;
 				$flowpacket = HostHeaderUpstream::arraySection($getHeader["data"]["dcim"]["flowpacket"] ?? null);
 				$data["Flowpacket"] = array_slice($flowpacket, ($page - 1) * $limit, $limit);
@@ -1871,10 +1871,11 @@ class ViewClientsController extends ViewBaseController
 			$data["SecondVerify"] = $getSecondVerifyPage["data"];
 		}
 		$getHeader["data"]["host_data"]["remark"] = htmlspecialchars($getHeader["data"]["host_data"]["remark"]);
-		if ($getHeader["data"]["host_cancel"]["type"] == "Immediate") {
+		$cancelType = $getHeader["data"]["host_cancel"]["type"] ?? "";
+		if ($cancelType == "Immediate") {
 			$cron_day_start_time = configuration("cron_day_start_time");
 			$getHeader["data"]["host_data"]["deletedate"] = strtotime(date("Y-m-d 00:00:00")) + $cron_day_start_time * 3600;
-		} elseif ($getHeader["data"]["host_cancel"]["type"] == "Endofbilling") {
+		} elseif ($cancelType == "Endofbilling") {
 			if (configuration("cron_host_terminate") == 1) {
 				if (configuration("cron_host_terminate_high") == 1) {
 					$cron_host_terminate_time = configuration("cron_host_terminate_time_" . $getHeader["data"]["host_data"]["type"]);

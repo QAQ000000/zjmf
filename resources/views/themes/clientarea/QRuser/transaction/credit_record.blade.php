@@ -46,7 +46,7 @@
 </tr>
   </thead>
   <tbody>
-@if($Transaction)
+@if(!empty($Transaction))
 @foreach(($Transaction ?? []) as $list)
 <tr>
   <td>{{ $list['id'] ?? '' }}</td>

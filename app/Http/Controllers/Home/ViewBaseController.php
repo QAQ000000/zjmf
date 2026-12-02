@@ -19,7 +19,7 @@ class ViewBaseController extends CommonController
 		sessionInit();
 		$sessionAdminId = session("ADMIN_ID");
 		$param = request()->param();
-		if ($param["forceLogout"]) {
+		if (!empty($param["forceLogout"])) {
 			$this->data["ErrorMsg"] = "该帐号已停用/关闭，请联系管理员处理";
 		}
 		$this->ViewModel = new \app\home\model\ViewModel();
@@ -40,7 +40,7 @@ class ViewBaseController extends CommonController
 			if (request()->isPost() && !request()->isAjax() && $action !== "logout") {
 				$param = md5(json_encode($param));
 				if ($param == session("post")) {
-					if ($_SERVER["HTTP_REFERER"]) {
+					if (!empty($_SERVER["HTTP_REFERER"])) {
 						$refererUrl = $_SERVER["HTTP_REFERER"];
 					} else {
 						$refererUrl = $this->ViewModel->domain . "/clientarea";
@@ -72,7 +72,7 @@ class ViewBaseController extends CommonController
 			}
 		}
 		if (VIEW_TEMPLATE_DIRECTORY === "clientarea") {
-			$theme = \request()->param()["theme"];
+			$theme = request()->param("theme");
 			$path_arr = ThemeSelection::installed("clientarea");
 			if ($theme && in_array($theme, $path_arr) || think_cookie("clientarea_theme") && in_array(think_cookie("clientarea_theme"), $path_arr)) {
 				if ($theme) {
@@ -84,12 +84,12 @@ class ViewBaseController extends CommonController
 				defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", "default");
 			}
 		}
-		if (\request()->param()["aff"]) {
+		if ($affiliateId = request()->param("aff")) {
 			$days = configuration("affiliate_cookie");
-			setcookie("AffiliateID", \request()->param()["aff"], time() + 86400 * $days, "/");
+			setcookie("AffiliateID", $affiliateId, time() + 86400 * $days, "/");
 		}
-		if (\request()->param()["language"]) {
-			think_cookie("lang", \request()->param()["language"]);
+		if ($language = request()->param("language")) {
+			think_cookie("lang", $language);
 		}
 		$uid = request()->uid;
 		$client_status = ClientRequestRecord::read((int) $uid)["status"] ?? null;
@@ -133,6 +133,7 @@ class ViewBaseController extends CommonController
 	}
 	public function view($tplName, $data = [], $config = [])
 	{
+		$data += ["ErrorMsg" => "", "SuccessMsg" => ""];
 		$setting["Setting"] = $this->ViewModel->setting();
 		$User = controller("User");
 		$data["Userinfo"] = request()->uid ? $User->index(new \think\Request(request())) : [];
@@ -148,13 +149,14 @@ class ViewBaseController extends CommonController
 			$data["AllowType"] = [];
 		}
 		$verify["Verify"] = $this->ViewModel->verify();
-		$data["ShowBreadcrumb"] = $data["Breadcrumb"] ? true : false;
+		$data["ShowBreadcrumb"] = !empty($data["Breadcrumb"]);
 		$shop = new \app\common\logic\Shop(request()->uid, false);
 		$data["CartShopData"] = $shop->getShoppingCart();
 		$data["CustomDepot"] = $this->ViewModel->getDepot();
 		$_LANG = [];
 		$lang = get_lang("all");
 		$language = load_lang($lang);
+		$custom_language = $language;
 		include CMF_ROOT . "public/language/" . $language . ".php";
 		$theme_name = VIEW_TEMPLATE_DIRECTORY === "clientarea"
 			? ThemeSelection::current("clientarea")
@@ -268,12 +270,13 @@ class ViewBaseController extends CommonController
 			$_strcode = explode("|zjmf|", $_strcode);
 			$authkey = "-----BEGIN PUBLIC KEY-----\r\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDg6DKmQVwkQCzKcFYb0BBW7N2f\r\nI7DqL4MaiT6vibgEzH3EUFuBCRg3cXqCplJlk13PPbKMWMYsrc5cz7+k08kgTpD4\r\ntevlKOMNhYeXNk5ftZ0b6MAR0u5tiyEiATAjRwTpVmhOHOOh32MMBkf+NNWrZA/n\r\nzcLRV8GU7+LcJ8AH/QIDAQAB\r\n-----END PUBLIC KEY-----";
 			$pu_key = openssl_pkey_get_public($authkey);
+			$de_str = "";
 			foreach ($_strcode as $v) {
 				openssl_public_decrypt(base64_decode($v), $de, $pu_key);
 				$de_str .= $de;
 			}
 			$auth = json_decode($de_str, true);
-			return intval($auth["edition"]);
+			return intval($auth["edition"] ?? 0);
 		}
 	}
 	public function ticketUploadImage()

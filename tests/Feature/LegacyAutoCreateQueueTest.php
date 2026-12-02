@@ -15,6 +15,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -99,6 +100,43 @@ class LegacyAutoCreateQueueTest extends TestCase
         $this->assertSame(0, DB::table('laravel_jobs')->count());
         $this->assertSame(0, DB::table('failed_jobs')->count());
         $this->assertRunMap(1, 300, '的产品成功');
+    }
+
+    #[DataProvider('invalidLegacyClasses')]
+    public function test_unrunnable_legacy_jobs_leave_a_failed_job_record(string $job, string $message): void
+    {
+        Queue::push(LegacyThinkJob::class, ['job' => $job, 'data' => []], self::QUEUE);
+
+        $this->runWorker();
+
+        $this->assertDatabaseEmpty('laravel_jobs');
+        $this->assertStringContainsString($message, DB::table('failed_jobs')->sole()->exception);
+    }
+
+    public static function invalidLegacyClasses(): array
+    {
+        return [
+            'missing class' => ['MissingLegacyQueueFixture', 'Legacy queue class not found'],
+            'unresolvable class' => [UnresolvableQueueFixture::class, 'Cannot resolve legacy queue class'],
+            'missing methods' => [\stdClass::class, 'Legacy queue class has no callable fire or handle method'],
+        ];
+    }
+
+    public function test_legacy_handle_is_retried_and_deleted_only_after_it_succeeds(): void
+    {
+        $fixture = new LegacyHandleQueueFixture();
+        $this->app->instance(LegacyHandleQueueFixture::class, $fixture);
+        Queue::push(LegacyThinkJob::class, ['job' => LegacyHandleQueueFixture::class, 'data' => ['id' => 9]], self::QUEUE);
+
+        $this->runWorker();
+        $this->assertSame(1, DB::table('laravel_jobs')->sole()->attempts);
+        $this->assertDatabaseEmpty('failed_jobs');
+
+        $fixture->throws = false;
+        $this->runWorker();
+        $this->assertSame([['id' => 9], ['id' => 9]], $fixture->calls);
+        $this->assertDatabaseEmpty('laravel_jobs');
+        $this->assertDatabaseEmpty('failed_jobs');
     }
 
     public function test_a_normal_business_rejection_is_logged_and_consumed_without_a_retry(): void
@@ -386,5 +424,23 @@ class AutoCreateHostProbe extends Host
         }
 
         return $this->result;
+    }
+}
+
+abstract class UnresolvableQueueFixture
+{
+}
+
+class LegacyHandleQueueFixture
+{
+    public bool $throws = true;
+    public array $calls = [];
+
+    public function handle(array $data): void
+    {
+        $this->calls[] = $data;
+        if ($this->throws) {
+            throw new RuntimeException('Synthetic handle failure');
+        }
     }
 }

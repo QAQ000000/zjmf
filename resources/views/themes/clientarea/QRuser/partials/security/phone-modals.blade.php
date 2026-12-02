@@ -57,7 +57,7 @@
             <div class="modal-body">
                 <form>
                     <input type="hidden" value="{{ $Token ?? '' }}" />
-                    <input type="hidden" name="type" value="{{ ($BindPhoneChange==0) ? ('1') : ('2') }}" />
+                    <input type="hidden" name="type" value="{{ (($BindPhoneChange ?? 0)==0) ? ('1') : ('2') }}" />
                     <input type="hidden" name="phone_code" value="+86" />
                     <div class="form-group row mb-4">
                         <label class="col-sm-3 col-form-label">{{ $Lang['phone_number'] ?? '' }}</label>
@@ -107,7 +107,7 @@
             <div class="modal-body">
                 <form>
                     <input type="hidden" value="{{ $Token ?? '' }}" />
-                    <input type="hidden" name="type" value="{{ ($BindPhoneChange==0) ? ('1') : ('2') }}" />
+                    <input type="hidden" name="type" value="{{ (($BindPhoneChange ?? 0)==0) ? ('1') : ('2') }}" />
                     <input type="hidden" name="phone_code" value="+86" />
                     <div class="form-group row mb-4">
                         <label class="col-sm-3 col-form-label">{{ $Lang['phone_number'] ?? '' }}</label>

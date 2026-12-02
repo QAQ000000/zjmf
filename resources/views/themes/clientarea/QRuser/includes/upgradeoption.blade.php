@@ -5,7 +5,7 @@
 @include('theme::partials.page-script', ['qrScript' => 'qruser-upgrade-config-error', 'qrScriptConfig' => [
     'error' => (is_scalar($ErrorMsg ?? null) ? (string) ($ErrorMsg) : ''),
 ]])
-@elseif($Action == "upgrade_configoption_page")
+@elseif(($Action ?? null) == "upgrade_configoption_page")
 @include('theme::partials.upgrade.configuration-selection')
 @else
 @include('theme::partials.upgrade.configuration-settlement')

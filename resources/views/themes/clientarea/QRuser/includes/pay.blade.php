@@ -1,7 +1,7 @@
 @use('Illuminate\Support\Js', 'Js')
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 
-@if($ErrorMsg)
+@if(!empty($ErrorMsg))
 @include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])
 @endif
 

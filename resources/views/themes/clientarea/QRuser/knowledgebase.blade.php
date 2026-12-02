@@ -6,7 +6,7 @@
 <div class="row justify-content-center">
 <div class="col-xl-12">
 <div class="mt-5">
-@if($HelpList)
+@if(!empty($HelpList))
 <ul class="verti-timeline list-unstyled">
 @foreach(($HelpList ?? []) as $help)
 <li class="event-list active" href="./knowledgebaseview?id={{ $help['id'] ?? '' }}">

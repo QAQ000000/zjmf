@@ -2801,10 +2801,10 @@ class Dcim
 			return [];
 		}
 		$name = "";
-		if (\intval($params["configoptions"]["snap_num"]) >= 0) {
+		if (\intval($params["configoptions"]["snap_num"] ?? 0) >= 0) {
 			$name = "快照";
 		}
-		if (\intval($params["configoptions"]["backup_num"]) >= 0) {
+		if (\intval($params["configoptions"]["backup_num"] ?? 0) >= 0) {
 			$name = $name ? $name . "/备份" : "备份";
 		}
 		$data = [];

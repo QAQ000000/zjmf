@@ -129,8 +129,8 @@ class ViewFinanceController extends ViewAdminBaseController
 		$result["tip"] = "详细统计收入、支出记录及总额。";
 		$result["btnText"] = "添加交易流水";
 		$param = $request->param();
-		$result["type"] = $_GET["type"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["type"] = $_GET["type"] ?? null;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		if ($param) {
 			foreach ($result["seachList"] as &$sl) {
 				foreach ($param as $kk => $gg) {

@@ -148,7 +148,7 @@ class="form-control" placeholder="{{ $Lang['custom_password_box'] ?? '' }}" />
 @endif
                                             </div>
 @endforeach
-@if($setsaler == '2')
+@if(($setsaler ?? null) == '2')
                                             <div class="form-group">
                                                 <label for="checkPassword">{{ $Lang['sales_representative'] ?? '' }}</label>
                                                 <select name="sale_id" class="form-control">
@@ -228,7 +228,7 @@ class="form-control" placeholder="{{ $Lang['custom_password_box'] ?? '' }}" />
 @endif
                                                 </div>
 @endforeach
-@if($setsaler == '2')
+@if(($setsaler ?? null) == '2')
                                                 <div class="form-group">
                                                     <label for="checkPassword">{{ $Lang['sales_representative'] ?? '' }}</label>
                                                     <select name="sale_id" class="form-control">

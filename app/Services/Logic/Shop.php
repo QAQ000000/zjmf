@@ -54,7 +54,7 @@ class Shop
 				$idata["expire_time"] = strtotime("next year");
 				if (!empty($shop_cookie_array)) {
 					$cart_data["products"] = $shop_cookie_array["products"];
-					$cart_data["promo"] = $shop_cookie_array["promo"];
+					$cart_data["promo"] = $shop_cookie_array["promo"] ?? "";
 				}
 				$idata["cart_data"] = json_encode($cart_data);
 				if ($persist) {
@@ -751,6 +751,6 @@ class Shop
 		} else {
 			$addCartArr["configoptions"] = [];
 		}
-		return $addCartArr["configoptions"] ?: [];
+		return $addCartArr["configoptions"] ?? [];
 	}
 }

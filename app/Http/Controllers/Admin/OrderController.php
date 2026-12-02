@@ -1358,7 +1358,7 @@ class OrderController extends GetUserController
 	public function getClients()
 	{
 		$params = $this->request->param();
-		$username = $params["username"];
+		$username = $params["username"] ?? "";
 		$where = [];
 		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
 			$where[] = ["id", "in", $this->str];
@@ -1438,6 +1438,7 @@ class OrderController extends GetUserController
 				return jsonrule(["status" => 400, "msg" => "产品数量必须为正整数"]);
 			}
 			if ($v["billingcycle"] == "free") {
+				$product_price_type = [];
 				$product = db("products")->where("id", $v["pid"])->find();
 			} else {
 				$product_price_type = $price_type[$v["billingcycle"]];

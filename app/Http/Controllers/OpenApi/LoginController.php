@@ -161,13 +161,19 @@ class LoginController extends \cmf\controller\HomeBaseController
 			}
 			$account = $data[$field === "phone_code" ? "phone" : $field] ?? null;
 			$account = is_scalar($account) ? (string) $account : null;
-			return app(CaptchaManager::class)->track($purpose, fn () => $this->attemptLogin([$field => $data]), $account);
+			return app(CaptchaManager::class)->track(
+				$purpose, fn () => $this->attemptLogin([$field => $data], $purpose, $account), $account,
+			);
 		}
 		return json(["status" => 400, "msg" => "illegal parameter"]);
 	}
 
-	private function attemptLogin(array $param)
+	private function attemptLogin(array $param, string $purpose, ?string $captchaAccount)
 	{
+		$captcha = app(CaptchaManager::class);
+		$captchaRequired = $captcha->isRequired($purpose, account: $captchaAccount);
+		$checkCaptcha = fn (array $data, string $step) => $captcha->openApiError($purpose, $data, $captchaAccount, $step, $captchaRequired);
+		$passwordLogin = !isset($param["phone_code"]);
 		$clients = \App\Support\ThinkDbBridge::name("clients");
 		$loginFields = "id,phone_code,phonenumber,email,password,second_verify,status,username,usertype,email_remind,is_login_sms_reminder";
 		$second_verify = false;
@@ -187,18 +193,20 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if ($error = app(CaptchaManager::class)->openApiError("allow_login_phone_captcha", $data, $data["phone"] ?? null)) {
+			$requestedDialCode = $data["phone_code"] ?? "";
+			$client = $clients->field($loginFields)->where("phonenumber", $data["phone"])->find();
+			$data["phone_code"] = $client["phone_code"] ?? $requestedDialCode;
+			if ($error = $checkCaptcha($data, "begin_login")) {
 				return json($error);
 			}
-			$client = $clients->field($loginFields)->where("phonenumber", $data["phone"])->find();
 			if (empty($client)) {
 				return json(["status" => 400, "msg" => "Account does not exist"]);
 			}
 			if ($client["status"] != 1) {
 				return json(["status" => 400, "msg" => "The account has been deactivated/closed, please contact the administrator"]);
 			}
-			$data["phone_code"] = !empty($data["phone_code"]) ? str_replace("+", "", $data["phone_code"]) : "86";
-			if ($client["phone_code"] != $data["phone_code"]) {
+			if (!empty($requestedDialCode) && ((!is_string($requestedDialCode) && !is_int($requestedDialCode))
+				|| ltrim((string) $requestedDialCode, "+") !== ltrim((string) $client["phone_code"], "+"))) {
 				return json(["status" => 400, "msg" => "wrong phone area code"]);
 			}
 			$comparePasswordResult = cmf_compare_password($data["password"], $client["password"]);
@@ -214,17 +222,18 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if ($error = app(CaptchaManager::class)->openApiError("allow_login_code_captcha", $data, $data["phone"] ?? null)) {
-				return json($error);
-			}
 			$client = $clients->field($loginFields)->where("phonenumber", $data["phone"])->find();
 			if (empty($client)) {
 				return json(["status" => 400, "msg" => "Account does not exist"]);
 			}
+			$data["phone_code"] = $client["phone_code"];
+			if ($error = $checkCaptcha($data, "consume")) {
+				return json($error);
+			}
 			if ($client["status"] != 1) {
 				return json(["status" => 400, "msg" => "The account has been deactivated/closed, please contact the administrator"]);
 			}
-			if (\think\facade\Cache::get("verification_code_login_phone_code" . $client["phone_code"] . $data["phone"]) != $data["code"]) {
+			if (!$this->verificationCodeMatches("verification_code_login_phone_code" . $client["phone_code"] . $data["phone"], $data["code"] ?? null)) {
 				return json(["status" => 400, "msg" => "Mobile verification code error"]);
 			}
 			$comparePasswordResult = true;
@@ -240,7 +249,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if ($error = app(CaptchaManager::class)->openApiError("allow_login_email_captcha", $data, $data["email"] ?? null)) {
+			if ($error = $checkCaptcha($data, "begin_login")) {
 				return json($error);
 			}
 			$client = $clients->field($loginFields)->where("email", $data["email"])->find();
@@ -263,7 +272,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!$validate->check($data)) {
 				return json(["status" => 400, "msg" => $validate->getError()]);
 			}
-			if ($error = app(CaptchaManager::class)->openApiError("allow_login_id_captcha", $data, $data["id"] ?? null)) {
+			if ($error = $checkCaptcha($data, "begin_login")) {
 				return json($error);
 			}
 			$client = $clients->field($loginFields)->where("id", $data["id"])->find();
@@ -289,11 +298,16 @@ class LoginController extends \cmf\controller\HomeBaseController
 			$verification_success_2 = \think\facade\Cache::get("verification_success" . $client["email"]);
 			if (empty($param["phone_code"]) && $client["second_verify"] == 1 && !empty($second_verify_home) && !empty($second_verify_login)) {
 				if (empty($verification_success_1) && empty($verification_success_2)) {
+					if ($error = $checkCaptcha($data, "request_second_verify")) {
+						return json($error);
+					}
 					$result["second_verify"] = $this->secondVerifyPage($client);
 					return json(["status" => 400, "msg" => $result]);
 				}
 			}
-			\think\facade\Cache::rm("code_" . ($data["idtoken"] ?? ""));
+			if ($passwordLogin && ($error = $checkCaptcha($data, "finish_login"))) {
+				return json($error);
+			}
 			$_data = ["lastlogin" => time(), "lastloginip" => $clientIP];
 			\App\Support\ThinkDbBridge::name("clients")->where("id", $client["id"])->update($_data);
 			$userinfo["id"] = $client["id"];
@@ -305,6 +319,9 @@ class LoginController extends \cmf\controller\HomeBaseController
 			hook("client_login", ["uid" => $client["id"], "name" => $client["username"], "ip" => $clientIP, "jwt" => $jwt]);
 			userSetCookie($jwt);
 			return json(["jwt" => $jwt, "status" => 200, "msg" => "login successful"]);
+		}
+		if ($passwordLogin && ($error = $checkCaptcha($data, "finish_login"))) {
+			return json($error);
 		}
 		$this->login_inc($clientIP);
 		return json(["status" => 400, "msg" => "Incorrect username or password"]);
@@ -474,9 +491,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 		if ($verification_code_key !== "") {
 			\think\facade\Cache::rm($verification_code_key);
 		}
-		if (!empty($data["idtoken"])) {
-			\think\facade\Cache::rm("code_" . ($data["idtoken"] ?? ""));
-		}
 		return json(["jwt" => $jwt, "status" => 200, "msg" => "registration success"]);
 	}
 	/**
@@ -590,9 +604,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 		active_log_final(sprintf($this->lang["User_home_reset_pass"], $active_log_final, $account), $client["id"], 0, 0, 2);
 		hook("client_reset_password", ["uid" => $client["id"], "password" => html_entity_decode($data["password"], ENT_QUOTES)]);
 		\think\facade\Cache::rm($verification_code_key);
-		if (!empty($data["idtoken"])) {
-			\think\facade\Cache::rm("code_" . ($data["idtoken"] ?? ""));
-		}
 		return json(["status" => 200, "msg" => "Password reset successful"]);
 	}
 	private function verificationCodeMatches($key, $provided_code)

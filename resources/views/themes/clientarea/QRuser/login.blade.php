@@ -228,7 +228,7 @@ onsubmit="return encryptPass('phonePwdInp');" @endif>
                               </span>
                         </div>
                     </div>
-@if($Oauth)
+@if(!empty($Oauth))
                               <div class="otherLoginWays">
                             <div class="otherLoginTip">
                                 <span class="ng-binding">{{ $Lang['use_other_login'] ?? '' }}</span>

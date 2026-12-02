@@ -31,9 +31,9 @@ class Cart
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $product);
 		$product["host"] = json_decode($product["host"], true);
-		$product["host"]["host"] = generateHostName($product["host"]["prefix"], $product["host"]["rule"], $product["host"]["show"]);
+		$product["host"]["host"] = generateHostName($product["host"]["prefix"] ?? null, $product["host"]["rule"] ?? [], $product["host"]["show"] ?? 0);
 		$product["password"] = json_decode($product["password"], true);
-		$product["password"]["password"] = generateHostPassword($product["password"], $product["type"]);
+		$product["password"]["password"] = generateHostPassword($product["password"], $product["type"] ?? "");
 		$paytype = (array) json_decode($product["pay_type"]);
 		$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $pid)->where("currency", $currencyid)->find();
 		$product["cycle"] = $cycle = [];
@@ -349,16 +349,18 @@ class Cart
 				return in_array($v["id"], $filter_ids);
 			});
 		}
-		$price_type = config("price_type");
+		$cyclePriceColumns = config("price_type")[$billingcycle] ?? [];
 		$config_total = 0;
 		$edition = getEdition();
 		foreach ($options as $option) {
 			$pricing = $catalogue["option_prices"][$option["id"]] ?? [];
 			$qty_min = $pricing["qty_minimum"] ?? 0;
+			$cyclePrice = $pricing[$cyclePriceColumns[0] ?? ""] ?? 0;
+			$setupPrice = $pricing[$cyclePriceColumns[1] ?? ""] ?? 0;
 			if (judgeQuantity($option["option_type"])) {
 				if (judgeQuantityStage($option["option_type"])) {
 					$sum = array_key_exists("stage_prices", $catalogue)
-						? $this->catalogueStagePrice($catalogue["stage_prices"][$option["id"]] ?? [], $qty_min, $price_type[$billingcycle] ?? [])
+						? $this->catalogueStagePrice($catalogue["stage_prices"][$option["id"]] ?? [], $qty_min, $cyclePriceColumns)
 						: quantityStagePrice($option["id"], $currency, $qty_min, $billingcycle);
 					$config_total += $sum[0];
 					$config_total += $sum[1];
@@ -368,16 +370,16 @@ class Cart
 					}
 					$setupfee_total += $sum[1];
 				} else {
-					$config_total += ($pricing[$price_type[$billingcycle][0]] ?? 0) * ($qty_min < 0 ? 0 : intval($qty_min));
+					$config_total += $cyclePrice * ($qty_min < 0 ? 0 : intval($qty_min));
 					if ($option["is_rebate"] || !$edition) {
-						$rebate_total += ($pricing[$price_type[$billingcycle][0]] ?? 0) * ($qty_min < 0 ? 0 : intval($qty_min));
+						$rebate_total += $cyclePrice * ($qty_min < 0 ? 0 : intval($qty_min));
 					}
 					if ($qty_min > 0) {
-						$config_total += $pricing[$price_type[$billingcycle][1]] ?? 0;
+						$config_total += $setupPrice;
 						if ($option["is_rebate"] || !$edition) {
-							$rebate_total += $pricing[$price_type[$billingcycle][1]] ?? 0;
+							$rebate_total += $setupPrice;
 						}
-						$setupfee_total += $pricing[$price_type[$billingcycle][1]] ?? 0;
+						$setupfee_total += $setupPrice;
 					}
 				}
 			} else {
@@ -388,13 +390,13 @@ class Cart
 						$rebate_total += 0;
 					}
 				} else {
-					$config_total += $pricing[$price_type[$billingcycle][0]] ?? 0;
-					$config_total += $pricing[$price_type[$billingcycle][1]] ?? 0;
+					$config_total += $cyclePrice;
+					$config_total += $setupPrice;
 					if ($option["is_rebate"] || !$edition) {
-						$rebate_total += $pricing[$price_type[$billingcycle][0]] ?? 0;
-						$rebate_total += $pricing[$price_type[$billingcycle][1]] ?? 0;
+						$rebate_total += $cyclePrice;
+						$rebate_total += $setupPrice;
 					}
-					$setupfee_total += $pricing[$price_type[$billingcycle][1]] ?? 0;
+					$setupfee_total += $setupPrice;
 				}
 			}
 		}

@@ -96,6 +96,27 @@ class CronScheduleRecoveryTest extends TestCase
         }
     }
 
+    public function test_dcim_initialization_is_independent_of_the_hot_order_marker_and_retries_on_failure(): void
+    {
+        $this->setting('get_hot_order_only_once', '1');
+        $this->setting('update_dcim_only_once', '0');
+        Log::spy();
+        $cron = Mockery::mock(Cron::class)->makePartial();
+        $cron->shouldReceive('updateDcim')->once()->ordered()->andThrow(new \RuntimeException('Synthetic DCIM failure'));
+        $cron->shouldReceive('updateDcim')->once()->ordered();
+
+        $cron->onlyOnce();
+        $this->assertSame(0, (int) configuration('update_dcim_only_once'));
+        $cron->onlyOnce();
+        $cron->onlyOnce();
+
+        $this->assertSame(1, (int) configuration('update_dcim_only_once'));
+        $this->assertSame(1, (int) configuration('get_hot_order_only_once'));
+        Log::shouldHaveReceived('error')->once()->with('ZJMF cron step failed', Mockery::on(
+            static fn (array $context): bool => $context['step'] === 'only-once:update_dcim_only_once',
+        ));
+    }
+
     public function test_daily_backup_retries_only_the_failed_destination_without_regenerating_the_archive(): void
     {
         $this->setting('cron_day_start_time', '3');
