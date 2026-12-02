@@ -159,7 +159,8 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     const extensionManifest = path.join(sources, 'admin-extensions.json');
     const extensions = fs.existsSync(extensionManifest)
         ? JSON.parse(fs.readFileSync(extensionManifest, 'utf8')).modules : [];
-    for (const extension of extensions) {
+    // Insert at a shared anchor in reverse so each chunk follows the manifest order.
+    for (const extension of extensions.toReversed()) {
         const {id, chunk, source} = extension;
         const targetChunk = index.chunks[chunk];
         const registration = targetChunk?.registrations.at(-1);

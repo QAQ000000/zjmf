@@ -6,6 +6,11 @@
       "source": "components/AdminAlertContact.vue"
     },
     {
+      "id": "admin-order-hosts",
+      "chunk": "app~5a11b65b",
+      "source": "components/AdminOrderHosts.vue"
+    },
+    {
       "id": "upstream-expiry-monitor",
       "chunk": "ZjmfApi~31ecd969",
       "source": "views/UpstreamExpiryMonitor.vue",

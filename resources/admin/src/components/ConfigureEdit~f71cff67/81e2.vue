@@ -135,7 +135,7 @@ export default function (e, t, a) {
     s = (a("a630"), a("c975"), a("d81d"), a("a9e3"), a("d3b7"), a("ac1f"), a("6062"), a("3ca3"), a("841c"), a("1276"), a("ddb0"), a("b85c")),
     r = (a("96cf"), a("1da1")),
     n = a("ade3"),
-    o = a("0085"),
+    supplierApi = a("0085"),
     c = {
       data: function () {
         var e;
@@ -145,6 +145,7 @@ export default function (e, t, a) {
           btnLoading: !1,
           tableList: [],
           tableLoading: !1,
+          listRequest: 0,
           search: {
             page: 1,
             limit: Number(localStorage.getItem("limit")) || 50
@@ -219,6 +220,9 @@ export default function (e, t, a) {
         var e = location.href.split("searchObj")[1] ? this.$arrangeUrl(encodeURI(location.href.split("searchObj")[1])) : void 0;
         e && (this.searchInput = JSON.parse(e)["searchInput"]), this.getlist();
       },
+      beforeDestroy() {
+        this.listRequest++;
+      },
       methods: {
         countDown: function (e) {
           var t = this.now,
@@ -242,7 +246,7 @@ export default function (e, t, a) {
                     assignedips: e.formData.assignedips,
                     dedicatedip: e.formData.dedicatedip,
                     create_time: e.$moment(e.formData.create_time).unix()
-                  }, t.next = 4, Object(o["c"])(a);
+                  }, t.next = 4, supplierApi.c(a);
                 case 4:
                   i = t.sent, e.btnLoading = !1, e.dialogVisiable = !1, 200 == i.data.status ? (e.$message.success(i.data.msg), e.getlist()) : e.$message.error(i.data.msg);
                 case 8:
@@ -258,129 +262,61 @@ export default function (e, t, a) {
         edit: function (e) {
           this.$valIsNull(e.hostobj) || (this.formData.regate = this.$moment(1e3 * Number(e.hostobj.regate)), this.formData.amount = e.hostobj.amount, this.formData.dedicatedip = e.hostobj.dedicatedip, this.formData.assignedips = e.hostobj.assignedips, this.formData.billingcycle = e.hostobj.billingcycle, this.formData.create_time = "0" != e.hostobj.create_time && "" != e.hostobj.create_time ? this.$moment(1e3 * Number(e.hostobj.create_time)) : null, this.dialogTitle = this.$lang.edit_supplier_product_information), this.editId = e.id, this.dialogVisiable = !0;
         },
-        getTable: function (e) {
-          var t = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function a() {
-            var i, l, r, n, c, u, d, m;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return i = {
-                    hostid: e
-                  }, a.next = 3, Object(o["d"])(i);
-                case 3:
-                  if (l = a.sent, 200 == l.data.status) {
-                    r = Object(s["a"])(l.data.data.upper_manual);
-                    try {
-                      for (r.s(); !(n = r.n()).done;) {
-                        c = n.value, u = Object(s["a"])(t.tableList);
-                        try {
-                          for (u.s(); !(d = u.n()).done;) m = d.value, c.hid == m.id && (m.hostobj = c);
-                        } catch (p) {
-                          u.e(p);
-                        } finally {
-                          u.f();
-                        }
-                      }
-                    } catch (p) {
-                      r.e(p);
-                    } finally {
-                      r.f();
-                    }
-                  } else t.$message.error(l.data.msg);
-                case 5:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async getTable(hosts, request) {
+          const response = await supplierApi.d({hostid: Array.from(hosts.values(), host => host.id)}).catch(() => null);
+          if (!response || request !== this.listRequest) return;
+          const {data} = response;
+          if (data.status != 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          for (const manual of data.data.upper_manual) {
+            const host = hosts.get(String(manual.hid));
+            if (host) host.hostobj = manual;
+          }
         },
-        getTableTwo: function (e, t) {
-          var a = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function i() {
-            var l, r, n, c, u, d, m, p, h, g, f, b, _;
-            return regeneratorRuntime.wrap(function (i) {
-              while (1) switch (i.prev = i.next) {
-                case 0:
-                  return l = {
-                    id: e,
-                    hostid: t
-                  }, i.next = 3, Object(o["f"])(a.$qs.stringify(l));
-                case 3:
-                  if (r = i.sent, 200 != r.data.status) {
-                    i.next = 69;
-                    break;
-                  }
-                  n = Object(s["a"])(r.data.data.hosts), i.prev = 6, n.s();
-                case 8:
-                  if ((c = n.n()).done) {
-                    i.next = 59;
-                    break;
-                  }
-                  u = c.value, u.currency = r.data.data.currency, null == u.dedicatedip && (u.dedicatedip = ""), d = Object(s["a"])(a.tableList), i.prev = 13, d.s();
-                case 15:
-                  if ((m = d.n()).done) {
-                    i.next = 49;
-                    break;
-                  }
-                  if (p = m.value, u.id != p.dcimid) {
-                    i.next = 47;
-                    break;
-                  }
-                  if (p.hostobj = u, h = [], g = [], Number(p.amount) < Number(u.amount) && h.push("供应商的续费金额高于本地续费金额"), p.dedicatedip != u.dedicatedip && p.port != u.port ? h.push("供应商分配的ip及端口与本地不一致") : p.dedicatedip != u.dedicatedip ? h.push("供应商分配的ip与本地不一致") : p.port != u.port && h.push("供应商分配的端口与本地不一致"), p.domainstatus != u.domainstatus && h.push("供应商产品状态与本地不一致"), p.initiative_renew != u.initiative_renew && (0 == u.initiative_renew ? h.push("供应商余额续费已关闭") : h.push("供应商余额续费已开启")), !p.assignedips) {
-                    i.next = 43;
-                    break;
-                  }
-                  f = Object(s["a"])(p.assignedips.split(",")), i.prev = 27, f.s();
-                case 29:
-                  if ((b = f.n()).done) {
-                    i.next = 35;
-                    break;
-                  }
-                  return _ = b.value, u.assignedips.indexOf(_) < 0 && g.push("供应商分配的其他ip与本地不一致"), i.abrupt("break", 35);
-                case 33:
-                  i.next = 29;
-                  break;
-                case 35:
-                  i.next = 40;
-                  break;
-                case 37:
-                  i.prev = 37, i.t0 = i["catch"](27), f.e(i.t0);
-                case 40:
-                  return i.prev = 40, f.f(), i.finish(40);
-                case 43:
-                  p.password != u.password && g.push("供应商的密码与本地不一致"), u.nextduedate < p.nextduedate && p.nextduedate - u.nextduedate > 30 && g.push("供应商产品到期时间比本地早"), p.hostobj.textArr = h, p.hostobj.textArr2 = g;
-                case 47:
-                  i.next = 15;
-                  break;
-                case 49:
-                  i.next = 54;
-                  break;
-                case 51:
-                  i.prev = 51, i.t1 = i["catch"](13), d.e(i.t1);
-                case 54:
-                  return i.prev = 54, d.f(), i.finish(54);
-                case 57:
-                  i.next = 8;
-                  break;
-                case 59:
-                  i.next = 64;
-                  break;
-                case 61:
-                  i.prev = 61, i.t2 = i["catch"](6), n.e(i.t2);
-                case 64:
-                  return i.prev = 64, n.f(), i.finish(64);
-                case 67:
-                  i.next = 70;
-                  break;
-                case 69:
-                  a.$message.error(r.data.msg);
-                case 70:
-                case "end":
-                  return i.stop();
-              }
-            }, i, null, [[6, 61, 64, 67], [13, 51, 54, 57], [27, 37, 40, 43]]);
-          }))();
+        async getTableTwo(supplierId, hosts, request) {
+          const hostid = Array.from(hosts.values(), matches => matches[0].dcimid);
+          const response = await supplierApi.f(this.$qs.stringify({id: supplierId, hostid})).catch(() => null);
+          if (!response || request !== this.listRequest) return;
+          const {data} = response;
+          if (data.status != 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          for (const upstream of data.data.hosts) {
+            const matches = hosts.get(String(upstream.id));
+            if (!matches) continue;
+            for (const host of matches) {
+              host.hostobj = this.compareUpstreamHost(host, {
+                ...upstream,
+                currency: data.data.currency,
+                dedicatedip: upstream.dedicatedip ?? ""
+              });
+            }
+          }
+        },
+        compareUpstreamHost(host, upstream) {
+          const textArr = [];
+          const textArr2 = [];
+          if (Number(host.amount) < Number(upstream.amount)) textArr.push("供应商的续费金额高于本地续费金额");
+          if (host.dedicatedip != upstream.dedicatedip && host.port != upstream.port) {
+            textArr.push("供应商分配的ip及端口与本地不一致");
+          } else if (host.dedicatedip != upstream.dedicatedip) {
+            textArr.push("供应商分配的ip与本地不一致");
+          } else if (host.port != upstream.port) {
+            textArr.push("供应商分配的端口与本地不一致");
+          }
+          if (host.domainstatus != upstream.domainstatus) textArr.push("供应商产品状态与本地不一致");
+          if (host.initiative_renew != upstream.initiative_renew) {
+            textArr.push(upstream.initiative_renew == 0 ? "供应商余额续费已关闭" : "供应商余额续费已开启");
+          }
+          if (host.assignedips && !(upstream.assignedips || "").includes(host.assignedips.split(",", 1)[0])) {
+            textArr2.push("供应商分配的其他ip与本地不一致");
+          }
+          if (host.password != upstream.password) textArr2.push("供应商的密码与本地不一致");
+          if (host.nextduedate - upstream.nextduedate > 30) textArr2.push("供应商产品到期时间比本地早");
+          return {...upstream, textArr, textArr2};
         },
         goToView: function (e) {
           this.$router.push({
@@ -396,76 +332,49 @@ export default function (e, t, a) {
         handleSizeChange: function () {
           this.search.page = 1, this.getlist();
         },
-        getlist: function () {
-          var e = this;
-          return Object(r["a"])(regeneratorRuntime.mark(function t() {
-            var a, i, l, r, n, c, u, d, m, p, h, g, f, b, _, v, y, $, w, x, D, k, j, C;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.$urlUpdate({
-                    searchInput: e.searchInput
-                  }, location.href, e.$route.query), e.tableLoading = !0, a = {
-                    page: e.search.page,
-                    limit: e.search.limit,
-                    order: "",
-                    sort: "DESC",
-                    keyword: e.searchInput
-                  }, e.id && (a.id = e.id), t.next = 6, Object(o["h"])(a);
-                case 6:
-                  if (i = t.sent, 200 == i.data.status) {
-                    if (e.prefix = i.data.data.prefix, e.tableList = i.data.data.hosts.map(function (e) {
-                      return null == e.dedicatedip && (e.dedicatedip = ""), e.hostobj = {}, e;
-                    }), e.total = i.data.data.total, e.tableLoading = !1, e.id) {
-                      l = [], r = [], n = Object(s["a"])(e.tableList);
-                      try {
-                        for (n.s(); !(c = n.n()).done;) u = c.value, "manual" == u.api_type ? l.push(u.id) : 0 != u.dcimid && r.push(u.dcimid);
-                      } catch (z) {
-                        n.e(z);
-                      } finally {
-                        n.f();
-                      }
-                      0 != l.length && e.getTable(l), 0 != r.length && e.getTableTwo(e.id, r);
-                    } else {
-                      d = [], m = [], p = Object(s["a"])(e.tableList);
-                      try {
-                        for (p.s(); !(h = p.n()).done;) g = h.value, "manual" == g.api_type ? m.push(g.id) : d.push(g.zjmf_api_id);
-                      } catch (z) {
-                        p.e(z);
-                      } finally {
-                        p.f();
-                      }
-                      0 != d.length && (d = Array.from(new Set(d))), f = [], b = Object(s["a"])(d);
-                      try {
-                        for (b.s(); !(_ = b.n()).done;) {
-                          v = _.value, y = [], $ = Object(s["a"])(e.tableList);
-                          try {
-                            for ($.s(); !(w = $.n()).done;) x = w.value, v == x.zjmf_api_id && 0 != x.dcimid && y.push(x.dcimid);
-                          } catch (z) {
-                            $.e(z);
-                          } finally {
-                            $.f();
-                          }
-                          D = {
-                            didarr: y,
-                            zjmfId: v
-                          }, f.push(D);
-                        }
-                      } catch (z) {
-                        b.e(z);
-                      } finally {
-                        b.f();
-                      }
-                      for (k = 0, j = f; k < j.length; k++) C = j[k], 0 != C.didarr.length && e.getTableTwo(C.zjmfId, C.didarr);
-                      0 != m.length && e.getTable(m);
-                    }
-                  } else e.tableLoading = !1, e.$message.error(i.data.msg);
-                case 8:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getlist() {
+          const request = ++this.listRequest;
+          this.$urlUpdate({searchInput: this.searchInput}, location.href, this.$route.query);
+          this.tableLoading = true;
+          const params = {
+            page: this.search.page,
+            limit: this.search.limit,
+            order: "",
+            sort: "DESC",
+            keyword: this.searchInput
+          };
+          if (this.id) params.id = this.id;
+          const response = await supplierApi.h(params).catch(() => null);
+          if (request !== this.listRequest) return;
+          this.tableLoading = false;
+          if (!response) return;
+          const {data} = response;
+          if (data.status != 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          this.prefix = data.data.prefix;
+          this.tableList = data.data.hosts.map(host => ({...host, dedicatedip: host.dedicatedip ?? "", hostobj: {}}));
+          this.total = data.data.total;
+
+          const manualHosts = new Map();
+          const supplierHosts = new Map();
+          for (const host of this.tableList) {
+            if (host.api_type === "manual") {
+              manualHosts.set(String(host.id), host);
+              continue;
+            }
+            if (!Number(host.dcimid)) continue;
+            const supplierId = String(this.id || host.zjmf_api_id);
+            const hostId = String(host.dcimid);
+            if (!supplierHosts.has(supplierId)) supplierHosts.set(supplierId, new Map());
+            const hosts = supplierHosts.get(supplierId);
+            if (!hosts.has(hostId)) hosts.set(hostId, []);
+            hosts.get(hostId).push(host);
+          }
+          const updates = Array.from(supplierHosts, ([supplierId, hosts]) => this.getTableTwo(supplierId, hosts, request));
+          if (manualHosts.size) updates.push(this.getTable(manualHosts, request));
+          return Promise.all(updates);
         }
       }
     },

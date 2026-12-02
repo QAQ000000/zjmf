@@ -126,8 +126,8 @@
       </el-table-column>
       <el-table-column prop="username" :label="$lang.client">
         <template slot-scope="{ row: n }">
-          <el-popover placement="right" title="" width="350" trigger="hover" @show="getUserInfo(n)">
-            <div v-loading="userInfoLoading" style="padding-right: 10px">
+          <el-popover placement="right" title="" width="350" trigger="hover" @show="getUserInfo(n)" @hide="hideUserInfo(n)">
+            <div v-if="activeCustomerHost === n.id" v-loading="userInfoLoading" style="padding-right: 10px">
               <p class="cp-title">{{ userFormData.username || "-" }}</p>
               <p class="mp-0 display-flex">
                 <span>
@@ -188,8 +188,8 @@
       <el-table-column prop="dedicatedip" label="IP" width="120">
         <template slot-scope="{ row: n }">
           <span v-if="!n.dedicatedip">-</span>
-          <el-popover v-if="n.assignedips.length" trigger="hover" placement="right" height="600" popper-class="mypopper">
-            <table style="border-spacing: 0">
+          <el-popover v-if="n.assignedips.length" trigger="hover" placement="right" height="600" popper-class="mypopper" @show="activeIpHost = n.id" @hide="closeHostPopover('activeIpHost', n.id)">
+            <table v-if="activeIpHost === n.id" style="border-spacing: 0">
               <thead>
                 <tr>
                   <th class="popover_table_th1">{{ $lang.append_ip }}</th>
@@ -214,7 +214,7 @@
       </el-table-column>
       <el-table-column prop="type" :label="$lang.type">
         <template slot-scope="{ row: n }">
-          <div>&#32;{{ productBase.product_type[n.type] }}&#32;</div>
+          <div>&#32;{{ (productBase.product_type || {})[n.type] }}&#32;</div>
         </template>
       </el-table-column>
       <el-table-column prop="regdate" :label="$lang.purchasing_date" sortable="">
@@ -224,8 +224,8 @@
       </el-table-column>
       <el-table-column prop="nextduedate" :label="$lang.expire_date" sortable="">
         <template slot-scope="{ row: r }">
-          <el-popover trigger="hover" placement="right">
-            <el-row>
+          <el-popover trigger="hover" placement="right" @show="activeExpiryHost = r.id" @hide="closeHostPopover('activeExpiryHost', r.id)">
+            <el-row v-if="activeExpiryHost === r.id">
               <el-col v-if="r.cancel_list">
                 <p style="marginTop: 9px; color: #ff6262">{{ $lang.disable_and_remove_product }}</p>
                 <p style="font-size: 12px; marginTop: 0; marginBottom: 7px"><span style="color: #798494">{{ $lang.cancel_time }}：</span>&#32;{{ r.cancel_list.crtype }}&#32;</p>
@@ -240,7 +240,7 @@
         </template>
       </el-table-column>
       <el-table-column prop="billingcycle" :label="$lang.period" width="100">
-        <template slot-scope="{ row: n }">&#32;{{ productBase.billingcycle[n.billingcycle] }}&#32;</template>
+        <template slot-scope="{ row: n }">&#32;{{ (productBase.billingcycle || {})[n.billingcycle] }}&#32;</template>
       </el-table-column>
       <el-table-column prop="amount" :label="$lang.price" sortable="">
         <template slot-scope="{ row: n }">
@@ -288,7 +288,6 @@ export default function (t, e, n) {
   var a = __adminRender0,
     r = __adminStaticRenderFns0,
     o = (n("d81d"), n("b0c0"), n("a9e3"), n("ac1f"), n("5319"), n("1276"), n("96cf"), n("1da1")),
-    i = n("ade3"),
     s = n("dd77"),
     c = n("af9c"),
     l = n("a27e");
@@ -325,23 +324,16 @@ export default function (t, e, n) {
         title: window.zjmf_cw_lang.business_list
       },
       data: function () {
-        var t;
         return {
           id: "",
           currentDomain: window.location.protocol + "//" + window.location.host.replace("8888", "9999") + "/clientarea",
+          activeCustomerHost: null,
+          activeIpHost: null,
+          activeExpiryHost: null,
+          userInfoRequest: 0,
+          listRequest: 0,
           userInfoLoading: !1,
-          userFormData: (t = {
-            address1: "",
-            companyname: "",
-            email: "",
-            ip: "",
-            notes: "",
-            phone_code: "",
-            phonenumber: "",
-            qq: "",
-            username: "",
-            usertype: ""
-          }, Object(i["a"])(t, "notes", ""), Object(i["a"])(t, "home_url", ""), t),
+          userFormData: {},
           showRemarks: !1,
           activeName: "All",
           tableLoading: !1,
@@ -436,39 +428,41 @@ export default function (t, e, n) {
         rightHandleClick: function (t) {
           t && 2 === t.button && this.getJwt();
         },
-        onBlur: function (t) {
-          var e = this,
-            n = {
-              uid: t,
-              notes: this.userFormData.notes
-            };
-          m(n).then(function (t) {
-            200 == t.data.status && (e.showRemarks = !1);
-          });
+        async onBlur(uid) {
+          if (!this.showRemarks || uid !== this.id) return;
+          const request = this.userInfoRequest;
+          const notes = this.userFormData.notes;
+          this.showRemarks = false;
+          try {
+            const {data} = await m({uid, notes});
+            if (data.status != 200 && request === this.userInfoRequest) this.showRemarks = true;
+          } catch {
+            if (request === this.userInfoRequest) this.showRemarks = true;
+          }
         },
-        getUserInfo: function (t) {
-          var e,
-            n = this;
-          this.id = t.uid, this.userFormData = (e = {
-            address1: "",
-            companyname: "",
-            email: "",
-            ip: "",
-            notes: "",
-            phone_code: "",
-            phonenumber: "",
-            qq: "",
-            username: "",
-            usertype: ""
-          }, Object(i["a"])(e, "notes", ""), Object(i["a"])(e, "home_url", ""), e), this.showRemarks = !1;
-          var a = {
-            uid: t.uid
-          };
-          this.userInfoLoading = !0, p(a).then(function (t) {
-            200 == t.data.status && (n.userFormData = t.data.data), n.userInfoLoading = !1;
-          }).catch(function (t) {
-            n.userInfoLoading = !1;
-          });
+        closeHostPopover(field, hostId) {
+          if (this[field] === hostId) this[field] = null;
+        },
+        hideUserInfo(row) {
+          if (this.activeCustomerHost !== row.id) return;
+          this.onBlur(row.uid);
+          this.closeHostPopover("activeCustomerHost", row.id);
+          this.userInfoRequest++;
+        },
+        async getUserInfo(row) {
+          this.onBlur(this.id);
+          const request = ++this.userInfoRequest;
+          this.activeCustomerHost = row.id;
+          this.id = row.uid;
+          this.userFormData = {notes: ""};
+          this.showRemarks = false;
+          this.userInfoLoading = true;
+          try {
+            const response = await p({uid: row.uid}).catch(() => null);
+            if (request === this.userInfoRequest && response?.data.status == 200) this.userFormData = response.data.data;
+          } finally {
+            if (request === this.userInfoRequest) this.userInfoLoading = false;
+          }
         },
         remarkClick: function () {
           this.showRemarks = !this.showRemarks;
@@ -477,29 +471,29 @@ export default function (t, e, n) {
           open("https://www.idcsmart.com/wiki_list/654.html");
         },
         tabsStatusClick: function (t) {
-          window.cancel(), this.condition.page = 1, this.condition.domainstatus = t.name, this.getProductList();
+          this.condition.page = 1, this.condition.domainstatus = t.name, this.getProductList();
         },
-        adSearch: function (t) {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function n() {
-            var a, r, o, i;
-            return regeneratorRuntime.wrap(function (n) {
-              while (1) switch (n.prev = n.next) {
-                case 0:
-                  return a = {}, Object.assign(a, e.$route.query), a.page = t, a.table = e.$route.query.type, a.limit = Number(localStorage.getItem("limit")) || 50, n.next = 7, Object(s["a"])(a);
-                case 7:
-                  r = n.sent, o = r.data, e.productListData = o.data.list, e.vuexTotal = o.data.pagination.count, e.btnLoading = !1, i = JSON.parse(JSON.stringify(e.$route.query)), i.page = t, delete i.request_time, delete i.table, e.$router.push({
-                    query: i
-                  });
-                case 17:
-                case "end":
-                  return n.stop();
-              }
-            }, n);
-          }))();
+        async adSearch(page) {
+          const request = this.startListRequest();
+          const query = {...this.$route.query, page};
+          try {
+            const response = await s.a({...query, table: query.type, limit: this.condition.pagecount}).catch(() => null);
+            if (!response || request !== this.listRequest) return;
+            const {data} = response;
+            if (data.status != 200) {
+              this.$message.error(data.msg);
+              return;
+            }
+            this.applyAdvancedProducts(data.data);
+            delete query.request_time;
+            delete query.table;
+            if (String(this.$route.query.page) !== String(page)) await this.$router.push({query});
+          } finally {
+            this.finishListRequest(request);
+          }
         },
         adSizeChange: function (t) {
-          this.adSearch(t);
+          return this.adSearch(t);
         },
         clearUid: function () {
           this.condition.uid = "";
@@ -539,60 +533,72 @@ export default function (t, e, n) {
         changeQuery: function () {
           this.condition.payment = "", this.condition.product_type = "", this.condition.billingcycle = "", this.condition.domain = "", this.condition.ip = "", this.condition.nextduedate = "";
         },
-        getTimeType: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, d();
-                case 2:
-                  n = e.sent, a = n.data, t.productBase = a.data, t.searchSelOptions = a.data.time_type;
-                case 6:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getTimeType() {
+          const response = await d().catch(() => null);
+          const base = response?.data.data;
+          if (!base) return;
+          this.productBase = {...base, ...this.productBase};
+          this.searchSelOptions = base.time_type;
         },
         changeTime: function (t) {
           this.condition.nextduedate = t, this.condition.page = 1, this.getProductList();
         },
-        getProductList: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n, a, r, o, i;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  if (t.$urlUpdate(t.condition, location.href, t.$route.query), !t.$route.query.type || t.OriginalSearch) {
-                    e.next = 23;
-                    break;
-                  }
-                  return t.tableLoading = !0, t.adPageFlag = !0, n = {}, Object.assign(n, t.$route.query), n.table = t.$route.query.type, n.limit = Number(localStorage.getItem("limit")) || 50, t.condition.page = t.$route.query.page || 1, delete n.type, e.next = 12, Object(s["a"])(n);
-                case 12:
-                  a = e.sent, r = a.data, t.productListData = r.data.list, t.productBase = r.data.base, t.vuexTotal = r.data.pagination.count, t.btnLoading = !1, t.allTotal = r.data.total, t.pageTotal = r.data.page_total, t.tableLoading = !1, e.next = 47;
-                  break;
-                case 23:
-                  if (!t.$store.state.adFlag || !t.first) {
-                    e.next = 35;
-                    break;
-                  }
-                  t.adPageFlag = t.$store.state.adFlag, t.productListData = t.$store.state.searchObj.data.list, t.productBase = t.$store.state.searchObj.data.base, t.vuexTotal = t.$store.state.searchObj.data.pagination.count, t.btnLoading = !1, t.allTotal = t.$store.state.searchObj.data.total, t.pageTotal = t.$store.state.searchObj.data.page_total, t.first = !1, t.$store.commit("setAdFlag", !1), e.next = 47;
-                  break;
-                case 35:
-                  return t.productListData = [], t.tableLoading = !0, t.condition.start_time = (t.condition.start_time_show || []).map(function (t) {
-                    return Math.round(t / 1e3);
-                  }), e.next = 40, u(t.condition);
-                case 40:
-                  o = e.sent, i = o.data, 200 === i.status ? (t.productListData = i.data.list, t.total = i.data.pagination.count) : t.$message.error(i.msg), t.btnLoading = !1, t.allTotal = i.data.total, t.pageTotal = i.data.page_total, t.tableLoading = !1;
-                case 47:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        startListRequest() {
+          if (this.activeCustomerHost !== null) this.hideUserInfo({id: this.activeCustomerHost, uid: this.id});
+          this.activeIpHost = null;
+          this.activeExpiryHost = null;
+          this.tableLoading = true;
+          return ++this.listRequest;
+        },
+        finishListRequest(request) {
+          if (request !== this.listRequest) return;
+          this.btnLoading = false;
+          this.tableLoading = false;
+        },
+        applyAdvancedProducts(data) {
+          this.productListData = data.list;
+          this.productBase = {...this.productBase, ...data.base};
+          this.vuexTotal = data.pagination.count;
+          this.allTotal = data.total;
+          this.pageTotal = data.page_total;
+        },
+        async getProductList() {
+          const request = this.startListRequest();
+          const {type, ...query} = this.$route.query;
+          this.$urlUpdate(this.condition, location.href, this.$route.query);
+          try {
+            if (type && !this.OriginalSearch) {
+              this.adPageFlag = true;
+              this.condition.page = Number(query.page) || 1;
+              const response = await s.a({...query, table: type, limit: this.condition.pagecount}).catch(() => null);
+              if (!response || request !== this.listRequest) return;
+              if (response.data.status == 200) this.applyAdvancedProducts(response.data.data);
+              else this.$message.error(response.data.msg);
+              return;
+            }
+            if (this.$store.state.adFlag && this.first) {
+              this.adPageFlag = true;
+              this.applyAdvancedProducts(this.$store.state.searchObj.data);
+              this.first = false;
+              this.$store.commit("setAdFlag", false);
+              return;
+            }
+            this.productListData = [];
+            this.condition.start_time = (this.condition.start_time_show || []).map(time => Math.round(time / 1000));
+            const response = await u({...this.condition}).catch(() => null);
+            if (!response || request !== this.listRequest) return;
+            const {data} = response;
+            if (data.status != 200) {
+              this.$message.error(data.msg);
+              return;
+            }
+            this.productListData = data.data.list;
+            this.total = data.data.pagination.count;
+            this.allTotal = data.data.total;
+            this.pageTotal = data.data.page_total;
+          } finally {
+            this.finishListRequest(request);
+          }
         },
         changeSort: function (t) {
           this.condition.order = t.prop, "descending" === t.order ? this.condition.sort = "DESC" : this.condition.sort = "ASC", this.getProductList();
@@ -605,35 +611,37 @@ export default function (t, e, n) {
         }
       },
       created: function () {
-        var t = this;
-        return Object(o["a"])(regeneratorRuntime.mark(function e() {
-          var n, a, r, o;
-          return regeneratorRuntime.wrap(function (e) {
-            while (1) switch (e.prev = e.next) {
-              case 0:
-                if (t.$route.query.productType && "home-page" === t.$route.query.from && (t.condition.queryConditions = "nextduedate", t.condition.product_type = t.$route.query.productType, t.condition.domainstatus = "Active", t.condition.nextduedate = 5, n = t.$moment().startOf("day").format("x"), a = t.$moment().add(7, "day").format("x"), t.condition.start_time_show = [n, a]), r = location.href.split("searchObj")[1] ? t.$arrangeUrl(encodeURI(location.href.split("searchObj")[1])) : void 0, r) for (o in JSON.parse(r)) t.condition[o] = JSON.parse(r)[o];
-                return e.next = 5, t.getTimeType();
-              case 5:
-                return e.next = 7, t.getProductList();
-              case 7:
-                t.$route.query.page && (t.condition.page = t.$route.query.page);
-              case 8:
-              case "end":
-                return e.stop();
-            }
-          }, e);
-        }))();
+        const {productType, from, page} = this.$route.query;
+        if (productType && from === "home-page") {
+          Object.assign(this.condition, {
+            queryConditions: "nextduedate",
+            product_type: productType,
+            domainstatus: "Active",
+            nextduedate: 5,
+            start_time_show: [this.$moment().startOf("day").format("x"), this.$moment().add(7, "day").format("x")]
+          });
+        }
+        const search = location.href.split("searchObj")[1];
+        const restored = search && this.$arrangeUrl(encodeURI(search));
+        if (restored) Object.assign(this.condition, JSON.parse(restored));
+        if (page) this.condition.page = Number(page) || 1;
+        return Promise.all([this.getTimeType(), this.getProductList()]);
       },
-      mounted: function () {},
       beforeDestroy: function () {
+        this.listRequest++;
+        this.userInfoRequest++;
         this.$store.commit("searchQuery", {}), this.$store.commit("setAdFlag", !1);
       },
       watch: {
-        "condition.page": {
-          handler: function (t) {}
-        },
-        vuexData: function (t) {
-          this.adPageFlag = !0, this.productListData = t.data.list, this.vuexTotal = t.data.pagination.count, this.btnLoading = !1, this.OriginalSearch = !1, this.$store.commit("setAdFlag", !1), this.first = !1;
+        vuexData: function (result) {
+          if (!result?.data?.pagination) return;
+          const request = this.startListRequest();
+          this.adPageFlag = true;
+          this.applyAdvancedProducts(result.data);
+          this.OriginalSearch = false;
+          this.$store.commit("setAdFlag", false);
+          this.first = false;
+          this.finishListRequest(request);
         }
       },
       computed: {

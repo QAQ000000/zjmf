@@ -89,7 +89,7 @@
             </router-link>
           </template>
         </el-table-column>
-        <el-table-column prop="amount_in" :label="$lang.income_expenditure" width="115" sortable="">
+        <el-table-column prop="amount_in" :label="$lang.income_expenditure" width="115" sortable="custom">
           <template slot-scope="{ row: r }">
             <div>
               <span>{{ r.prefix }}{{ r.amount_in }}</span>
@@ -312,11 +312,13 @@ export default function (e, t, a) {
             }, t);
           }))();
         },
-        changeSort: function (e) {
-          if ("amount_in" !== e.column.property && "amount_out" !== e.column.property) {
-            if (!e.order) return this.getData(), !1;
-            "descending" === e.order ? (this.search.order = e.prop, this.search.sort = "DESC") : (this.search.order = e.prop, this.search.sort = "AESC"), this.getData();
-          }
+        changeSort: function ({column, prop, order}) {
+          const field = prop || column?.property;
+          if (field === "amount_out") return;
+          this.search.order = order ? field : "id";
+          this.search.sort = order === "ascending" ? "ASC" : "DESC";
+          this.search.page = 1;
+          return this.getData();
         }
       },
       beforeDestroy: function () {

@@ -163,9 +163,16 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             [...Object.keys(baselineFactories), ...extensions.map(extension => extension.id)].sort());
         assert.deepEqual(candidateFactories['upstream-expiry-monitor'][0].require, ['a27e']);
         assert.deepEqual(candidateFactories['admin-alert-contact'][0].require, []);
+        assert.deepEqual(candidateFactories['admin-order-hosts'][0].require, ['a27e']);
         for (const id of ['343a', '92cc']) {
             for (const factory of baselineFactories[id]) factory.require = [...factory.require, 'admin-alert-contact'].sort();
         }
+        for (const id of ['4707', 'fb63']) {
+            for (const factory of baselineFactories[id]) factory.require = [...factory.require, 'admin-order-hosts'].sort();
+        }
+        // CustomerProduct initializes its popover state with plain objects.
+        const customerProduct = baselineFactories['2e50'][0];
+        customerProduct.require = customerProduct.require.filter(id => id !== 'ade3');
         const router = baselineFactories.a18c[0];
         router.asyncModule = [...router.asyncModule, 'upstream-expiry-monitor'].sort();
         // Module 71bc uses the already-loaded admin client to POST the JNLP download.

@@ -91,53 +91,20 @@
       </template>
     </el-table-column>
     <el-table-column prop="hosts" :label="$lang.product">
-      <template slot-scope="scope">
-        <span v-show="!scope.row.hosts.length"></span>
-        <el-tooltip v-if='scope.row.hosts.length &amp;&amp; "upgrade" === scope.row.hosts[0].invoice_type' effect="light" :content="$lang.demotioneing_run_product" placement="top">
-          <img style="float: left; margin: 3px 5px 0 0" src="img/upgrade.4d4bbae5.svg" alt="" width="13">
-        </el-tooltip>
-        <el-popover v-show="scope.row.hosts.length" trigger="hover" placement="bottom" width="600">
-          <table style="border-spacing: 0" cellpadding="10">
-            <thead>
-              <tr>
-                <th class="popover_table_th1">{{ $lang.product }}</th>
-                <th class="popover_table_th2">{{ $lang.sum }}</th>
-                <th class="popover_table_th3" style="width: 60px">{{ $lang.period }}</th>
-                <th class="popover_table_th4" style="width: 200px">IP</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(a, s) in scope.row.hosts" :key="s" class="popover_table_tr">
-                <td class="popover_table_th1">
-                  <router-link v-if="scope.row.hosts.length &amp;&amp; 0 !== scope.row.hosts[0].hostid" :to='{   name: "productInnerpage",   query: {     id: a.uid,     hid: a.hostid,     fa: "product-list"   } }'>
-                    <el-link>{{ a.name + (a.domain ? "(" + a.domain + ")" : "") }}</el-link>
-                  </router-link>
-                  <span v-else>{{ a.name + (a.domain ? "(" + a.domain + ")" : "") }}</span>
-                </td>
-                <td class="popover_table_th2">
-                  <el-row>
-                    <el-col>{{ a.firstpaymentamount }}</el-col>
-                    <el-col v-if="1 === a.initiative_renew">
-                      <span style="font-size: 12px; color: #798494">{{ $lang.automatic_renewal }}</span>
-                    </el-col>
-                  </el-row>
-                </td>
-                <td class="popover_table_th3" style="width: 60px">{{ a.billingcycle }}</td>
-                <td class="popover_table_th4" style="width: 200px">{{ a.dedicatedip }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div class="name-wrapper" slot="reference">
-            <router-link v-if="scope.row.hosts.length &amp;&amp; 0 !== scope.row.hosts[0].hostid" :to='{   name: "productInnerpage",   query: {     id: scope.row.hosts[0].uid,     hid: scope.row.hosts.length ? scope.row.hosts[0].hostid : "",     fa: "productList"   } }'>
-              <el-link>&#32;{{ scope.row.hosts.length ? scope.row.hosts[0].name : "" }}&#32;</el-link>
-              <div class="second-row">{{ scope.row.hosts[0] ? scope.row.hosts[0].domain : "" }}</div>
-            </router-link>
-            <span v-else>
-              <div>{{ scope.row.hosts.length ? scope.row.hosts[0].name : "" }}</div>
-              <div class="second-row">{{ scope.row.hosts[0] ? scope.row.hosts[0].domain : "" }}</div>
-            </span>
-          </div>
-        </el-popover>
+      <template slot-scope="{ row }">
+        <div v-if="row.hosts[0]" class="name-wrapper">
+          <el-tooltip v-if="row.hosts[0].invoice_type === 'upgrade'" effect="light" :content="$lang.demotioneing_run_product" placement="top">
+            <img style="float: left; margin: 3px 5px 0 0" src="img/upgrade.4d4bbae5.svg" alt="" width="13">
+          </el-tooltip>
+          <router-link v-if="row.hosts[0].hostid > 0" :to='{ name: "productInnerpage", query: { id: row.hosts[0].uid || row.uid, hid: row.hosts[0].hostid, fa: "productList" } }'>
+            <el-link>{{ row.hosts[0].name }}</el-link>
+          </router-link>
+          <span v-else>{{ row.hosts[0].name }}</span>
+          <div v-if="row.hosts[0].domain" class="second-row">{{ row.hosts[0].domain }}</div>
+        </div>
+        <el-button v-if="row.hosts_count > 1" size="mini" type="text" data-order-hosts-trigger @click="showOrderHosts(row)">
+          {{ $lang.detail }} ({{ row.hosts_count }})
+        </el-button>
       </template>
     </el-table-column>
     <el-table-column label="IP" width="120">
@@ -208,6 +175,7 @@
   </el-row>
   <el-pagination v-if="adPageFlag &amp;&amp; !OriginalSearch" :current-page="search.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="search.limit" layout="total, prev, pager, next, jumper" :total="vuexTotal" @current-change="adSizeChange" @update:currentPage='$set(search, "page", $event)' @update:current-page='$set(search, "page", $event)' @update:pageSize='$set(search, "limit", $event)' @update:page-size='$set(search, "limit", $event)'></el-pagination>
   <el-pagination v-else class="mt-10" :current-page="search.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="search.limit" :total="total" layout="total, sizes, prev, pager, next, jumper" @size-change="handleSizeChange" @current-change="handleCurrentChange" @update:currentPage='$set(search, "page", $event)' @update:current-page='$set(search, "page", $event)' @update:pageSize='$set(search, "limit", $event)' @update:page-size='$set(search, "limit", $event)'></el-pagination>
+  <admin-order-hosts v-if="hostDetails !== null" :key="hostDetails" :order-id="hostDetails" @close="closeOrderHosts"></admin-order-hosts>
 </div>
 </template>
 
@@ -222,7 +190,10 @@ export default function (e, t, a) {
     n = (a("4160"), a("b0c0"), a("a9e3"), a("b680"), a("ac1f"), a("5319"), a("841c"), a("1276"), a("159b"), a("96cf"), a("1da1")),
     i = a("dd77"),
     o = a("af9c"),
+    orderHosts = a("admin-order-hosts"),
     l = {
+      components: { AdminOrderHosts: orderHosts.default },
+      mixins: [orderHosts.orderList],
       metaInfo: {
         title: window.zjmf_cw_lang.product_order
       },
@@ -290,29 +261,46 @@ export default function (e, t, a) {
           open("https://www.idcsmart.com/wiki_list/654.html");
         },
         tabsSearch: function (e) {
-          window.cancel(), this.search.status = e.name, this.getData();
+          this.search.status = e.name;
+          this.getData();
         },
-        adSearch: function (e) {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var r, s, n, o;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  return r = {}, Object.assign(r, t.$route.query), r.page = e, r.limit = Number(localStorage.getItem("limit")) || 50, "" !== r.flag && delete r.flag, r.table = t.$route.query.type, a.next = 8, Object(i["a"])(r);
-                case 8:
-                  s = a.sent, n = s.data, t.orderTableData = n.list, t.vuexTotal = n.count, t.btnLoading = !1, o = JSON.parse(JSON.stringify(t.$route.query)), o.page = e, delete o.request_time, t.$router.replace({
-                    query: o
-                  });
-                case 17:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async adSearch(page) {
+          const requestId = ++this.orderListRequest;
+          const { type, ...query } = this.$route.query;
+          const params = type ? { ...query, table: type } : { ...this.$store.state.searchQuery };
+          delete params.flag;
+          params.page = page;
+          params.limit = Number(localStorage.getItem("limit")) || 50;
+          this.search.page = page;
+          this.tableLoading = true;
+          try {
+            await this.loadAdvancedOrderList(params, requestId);
+            if (requestId === this.orderListRequest && type) {
+              query.page = page;
+              delete query.request_time;
+              this.$router.replace({ query: { ...query, type } }).catch(() => {});
+            }
+          } finally {
+            if (requestId === this.orderListRequest) this.tableLoading = this.btnLoading = false;
+          }
         },
-        adSizeChange: function (e) {
-          this.adSearch(e);
+        async loadAdvancedOrderList(params, requestId) {
+          try {
+            const { data } = await i.a(params);
+            if (requestId !== this.orderListRequest) return;
+            if (data.status === 200) {
+              this.setOrderRows(data);
+              this.vuexTotal = data.count;
+              this.getAdSum(params, requestId);
+            } else {
+              this.$message.error(data.msg || this.$lang.request_failed);
+            }
+          } catch (error) {
+            if (requestId === this.orderListRequest && !error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+          }
+        },
+        adSizeChange: function (page) {
+          this.adSearch(page);
         },
         clearUid: function () {
           this.search.uid = "";
@@ -346,47 +334,11 @@ export default function (e, t, a) {
             }, r);
           }))();
         },
-        getSum: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(o["i"])(e.search);
-                case 2:
-                  a = t.sent, r = a.data, 200 !== r.status ? e.$message.error(r.msg) : (e.orderTableData || []).forEach(function (e) {
-                    (r.list || []).forEach(function (t) {
-                      e.id === t.id && (e.loading = !1, e.sum = t.sum, e.sum1 = t.sum1, e.sum2 = t.sum2, e.flag = t.flag, e.ladder = t.ladder);
-                    });
-                  });
-                case 5:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getSum(params, requestId) {
+          return this.loadOrderCommission(o.i, { ...params }, requestId);
         },
-        getAdSum: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, s;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return a = e.$store.state.searchQuery, a.flag = 1, t.next = 4, Object(i["a"])(a);
-                case 4:
-                  r = t.sent, s = r.data, 200 !== s.status ? e.$message.error(s.msg) : (e.orderTableData || []).forEach(function (t) {
-                    (s.list || []).forEach(function (a) {
-                      t.id === a.id && (t.loading = !1, t.sum = a.sum, t.sum1 = a.sum1, t.sum2 = a.sum2, t.flag = a.flag, t.ladder = a.ladder, e.$forceUpdate());
-                    });
-                  });
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        getAdSum(params, requestId) {
+          return this.loadOrderCommission(i.a, { ...params, flag: 1 }, requestId);
         },
         creatOrderHandleClick: function () {
           this.$router.push("/add-order");
@@ -417,44 +369,45 @@ export default function (e, t, a) {
         clearSearchHandleClick: function () {
           this.search.page = 1, this.search.limit = 10, this.search.uid = void 0, this.search.ordernum = void 0, this.search.username = void 0, this.search.pay_status = void 0, this.search.start_time = void 0, this.search.end_time = void 0, this.searchTime = [], this.search.status = void 0, this.search.amount = void 0, this.search.payment = void 0, this.search.id = void 0, this.search.sale_id = void 0, this.search.product_name = void 0;
         },
-        getData: function () {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, s, n, l;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (e.$urlUpdate(e.search, location.href, e.$route.query), !e.$route.query.type || e.OriginalSearch) {
-                    t.next = 22;
-                    break;
-                  }
-                  return e.tableLoading = !0, e.adPageFlag = !0, a = {}, Object.assign(a, e.$route.query), a.table = e.$route.query.type, a.limit = Number(localStorage.getItem("limit")) || 50, e.search.page = e.$route.query.page || 1, delete a.type, t.next = 12, Object(i["a"])(a);
-                case 12:
-                  r = t.sent, s = r.data, e.vuexTotal = s.count, (s.list || []).forEach(function (e) {
-                    e.loading = !0, e.sum = "";
-                  }), e.orderTableData = s.list, e.price = s.price_total_page ? Number(s.price_total_page).toFixed(2) : 0, e.totalPrice = s.price_total ? Number(s.price_total).toFixed(2) : 0, e.tableLoading = !1, t.next = 43;
-                  break;
-                case 22:
-                  if (!e.$store.state.adFlag || !e.first) {
-                    t.next = 34;
-                    break;
-                  }
-                  e.adPageFlag = e.$store.state.adFlag, e.vuexTotal = e.$store.state.searchObj.count, (e.$store.state.searchObj.list || []).forEach(function (e) {
-                    e.loading = !0, e.sum = "";
-                  }), e.orderTableData = e.$store.state.searchObj.list, e.price = e.$store.state.searchObj.price_total_page ? Number(e.$store.state.searchObj.price_total_page).toFixed(2) : 0, e.totalPrice = e.$store.state.searchObj.price_total ? Number(e.$store.state.searchObj.price_total).toFixed(2) : 0, e.first = !1, e.$store.commit("setAdFlag", !1), e.getAdSum(), t.next = 43;
-                  break;
-                case 34:
-                  return e.orderTableData = [], e.tableLoading = !0, t.next = 38, Object(o["m"])(e.search);
-                case 38:
-                  n = t.sent, l = n.data, 200 === l.status && (e.total = l.count, (l.list || []).forEach(function (e) {
-                    e.loading = !0, e.sum = "";
-                  }), e.orderTableData = l.list, e.price = l.price_total_page ? Number(l.price_total_page).toFixed(2) : 0, e.totalPrice = l.price_total ? Number(l.price_total).toFixed(2) : 0, e.getSum()), e.btnLoading = !1, e.tableLoading = !1;
-                case 43:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          const requestId = ++this.orderListRequest;
+          const { type, ...query } = this.$route.query;
+          this.$urlUpdate(this.search, location.href, this.$route.query);
+          this.tableLoading = true;
+          try {
+            if (type && !this.OriginalSearch) {
+              this.adPageFlag = true;
+              this.search.page = Number(query.page) || 1;
+              await this.loadAdvancedOrderList({ ...query, table: type, page: this.search.page,
+                limit: Number(localStorage.getItem("limit")) || 50 }, requestId);
+              return;
+            }
+            const { adFlag, searchObj, searchQuery } = this.$store.state;
+            if (adFlag && this.first) {
+              this.first = false;
+              this.adPageFlag = true;
+              this.vuexTotal = searchObj.count ?? searchObj.total;
+              this.setOrderRows(searchObj);
+              this.$store.commit("setAdFlag", false);
+              this.getAdSum(searchQuery, requestId);
+              return;
+            }
+            this.orderTableData = [];
+            const params = { ...this.search };
+            const { data } = await o.m({ ...params, hosts_mode: "summary", hosts_preview_limit: 1 });
+            if (requestId !== this.orderListRequest) return;
+            if (data.status === 200) {
+              this.total = data.count;
+              this.setOrderRows(data);
+              this.getSum(params, requestId);
+            } else {
+              this.$message.error(data.msg || this.$lang.request_failed);
+            }
+          } catch (error) {
+            if (requestId === this.orderListRequest && !error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+          } finally {
+            if (requestId === this.orderListRequest) this.tableLoading = this.btnLoading = false;
+          }
         },
         goToView: function (e) {
           this.$router.push({
@@ -544,33 +497,14 @@ export default function (e, t, a) {
           }))).catch(function () {});
         },
         sendMessageHandleClick: function () {},
-        handleSizeChange: function (e) {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  t.search.page = 1, t.getData();
-                case 2:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        handleSizeChange(limit) {
+          this.search.limit = limit;
+          this.search.page = 1;
+          this.getData();
         },
-        handleCurrentChange: function (e) {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  t.getData();
-                case 1:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        handleCurrentChange(page) {
+          this.search.page = page;
+          this.getData();
         },
         toDetailPage: function (e) {
           this.$router.push({
@@ -585,10 +519,17 @@ export default function (e, t, a) {
         this.$store.commit("searchQuery", {}), this.$store.commit("setAdFlag", !1);
       },
       watch: {
-        vuexData: function (e) {
-          this.adPageFlag = !0, this.vuexTotal = e.count, (e.list || []).forEach(function (e) {
-            e.loading = !0, e.sum = "";
-          }), this.orderTableData = e.list, this.price = e.price_total_page ? Number(e.price_total_page).toFixed(2) : 0, this.totalPrice = e.price_total ? Number(e.price_total).toFixed(2) : 0, this.OriginalSearch = !1, this.first = !1, this.$store.commit("setAdFlag", !1), this.getAdSum();
+        vuexData: function (data) {
+          if (!Array.isArray(data.list) || this.$store.state.searchQuery.table !== "Orders") return;
+          const requestId = ++this.orderListRequest;
+          this.adPageFlag = true;
+          this.vuexTotal = data.count;
+          this.setOrderRows(data);
+          this.OriginalSearch = false;
+          this.first = false;
+          this.$store.commit("setAdFlag", false);
+          this.tableLoading = this.btnLoading = false;
+          this.getAdSum(this.$store.state.searchQuery, requestId);
         },
         searchTime: function (e) {
           e || (this.search.start_time = void 0, this.search.end_time = void 0);
