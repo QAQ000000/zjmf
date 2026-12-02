@@ -96,7 +96,7 @@ DB::statement('CREATE TABLE shd_user (
     is_sale INTEGER, sale_is_use INTEGER, only_mine INTEGER, all_sale INTEGER
 )');
 DB::statement('CREATE TABLE shd_role_user (role_id INTEGER, user_id INTEGER)');
-DB::statement('CREATE TABLE shd_role (id INTEGER PRIMARY KEY, auth_role TEXT)');
+DB::statement('CREATE TABLE shd_role (id INTEGER PRIMARY KEY, auth_role TEXT, status INTEGER NOT NULL DEFAULT 1)');
 DB::statement('CREATE TABLE shd_auth_access (role_id INTEGER, rule_id INTEGER)');
 DB::statement('CREATE TABLE shd_user_token (user_id INTEGER, device_type TEXT, token TEXT)');
 DB::statement('CREATE TABLE shd_plugin (
@@ -104,7 +104,7 @@ DB::statement('CREATE TABLE shd_plugin (
 )');
 DB::statement('CREATE TABLE shd_auth_rule (
     id INTEGER PRIMARY KEY, pid INTEGER, status INTEGER, is_display INTEGER, "order" INTEGER,
-    title TEXT, language_map TEXT, url TEXT
+    title TEXT, language_map TEXT, url TEXT, name TEXT, app TEXT, type TEXT
 )');
 DB::table('configuration')->insert([
     ['setting' => 'language', 'value' => 'CN'],

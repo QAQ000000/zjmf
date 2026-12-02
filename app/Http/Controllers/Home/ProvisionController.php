@@ -6,6 +6,7 @@ use App\Http\HostOperationRequest;
 use App\Services\Logic\ClientHostCharts;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\HostUpstreamBinding;
+use App\Support\ContactPermissions;
 use function Illuminate\Support\defer;
 
 /**
@@ -30,6 +31,9 @@ class ProvisionController extends CommonController
 	public function execute()
 	{
 		$func = input("post.func", "");
+		if (is_string($func)) {
+			ContactPermissions::require(request(), $func === 'status' ? 'products' : 'manageproducts');
+		}
 		$powerMethods = ["on" => "on", "off" => "off", "reboot" => "reboot", "hard_off" => "hardOff", "hard_reboot" => "hardReboot"];
 		$rawId = input("post.id");
 		$id = is_array($rawId) && is_string($func) && (isset($powerMethods[$func]) || $func === "status")
@@ -350,6 +354,7 @@ class ProvisionController extends CommonController
 	 */
 	public function customFunc($id)
 	{
+		ContactPermissions::require(request(), 'manageproducts');
 		$func = input("post.func", "");
 		if (empty($id)) {
 			$result["status"] = 406;
@@ -467,6 +472,7 @@ class ProvisionController extends CommonController
 	 */
 	public function execCustomButton()
 	{
+		ContactPermissions::require(request(), 'manageproducts');
 		$hostid = input("post.id", 0, "int");
 		$func = input("post.func", "");
 		$uid = (int) $this->request->uid;
@@ -514,6 +520,7 @@ class ProvisionController extends CommonController
 	}
 	public function sslCertCustomButton()
 	{
+		ContactPermissions::require(request(), 'manageproducts');
 		try {
 			$func = input("post.func", "");
 			$id = input("post.id", 0);

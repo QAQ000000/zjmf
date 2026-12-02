@@ -33,7 +33,9 @@ class AdminController extends AdminBaseController
 		$sort = isset($data["sort"]) ? trim($data["sort"]) : "DESC";
 		$userLogin = $this->request->param("user_login");
 		$userEmail = trim($this->request->param("user_email"));
-		$users = \App\Support\ThinkDbBridge::name("user")->where("user_type", 1)->where(function (\think\db\Query $query) use($userLogin, $userEmail) {
+		$users = \App\Support\ThinkDbBridge::name("user")
+			->field("id,user_login,user_nickname,user_email,user_status,last_login_time,last_login_ip,create_time")
+			->where("user_type", 1)->where(function (\think\db\Query $query) use($userLogin, $userEmail) {
 			if ($userLogin) {
 				$query->where("user_login", "like", "%{$userLogin}%");
 			}
@@ -169,7 +171,9 @@ class AdminController extends AdminBaseController
 		$this->assign("roles", $roles);
 		$role_ids = \App\Support\ThinkDbBridge::name("RoleUser")->where("user_id", $id)->column("role_id");
 		$this->assign("role_ids", $role_ids);
-		$user = \App\Support\ThinkDbBridge::name("user")->where("id", $id)->find();
+		$user = \App\Support\ThinkDbBridge::name("user")
+			->field("id,user_login,user_nickname,user_email,user_status,signature,language,mobile")
+			->where("id", $id)->find();
 		$this->assign($user);
 		$description = "进入管理员编辑页面";
 		active_log_final($description);
@@ -243,7 +247,9 @@ class AdminController extends AdminBaseController
 	public function userInfo()
 	{
 		$id = cmf_get_current_admin_id();
-		$user = \App\Support\ThinkDbBridge::name("user")->where("id", $id)->find();
+		$user = \App\Support\ThinkDbBridge::name("user")
+			->field("id,user_login,user_nickname,user_email,sex,birthday,user_url,avatar,signature,language,mobile")
+			->where("id", $id)->find();
 		$this->assign($user);
 		active_log_final("进入管理员个人信息修改界面");
 		return "";

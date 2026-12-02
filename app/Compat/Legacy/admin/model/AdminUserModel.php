@@ -2,6 +2,7 @@
 
 namespace app\admin\model;
 
+use App\Support\AdminAccess;
 use App\Support\AdminRequestRecord;
 use App\Support\SiteDataCache;
 use App\Support\ThinkDbBridge;
@@ -37,35 +38,26 @@ class AdminUserModel extends \think\Model
 	 */
 	public function get_auth_role($uid)
 	{
-		if ($uid > 1) {
-			$where["ru.user_id"] = $uid;
-			$role = \App\Support\ThinkDbBridge::name("role_user ru")->leftJoin("role r", "r.id = ru.role_id")->where($where)->field("r.auth_role")->find();
-		} else {
-			$role = app(SiteDataCache::class)->remember("admin_rules:ids", static fn () =>
-				ThinkDbBridge::name("auth_rule")->field("id")->order("pid", "ASC")->order("id", "ASC")->select()->toArray());
-			$res = "";
-			foreach ($role as $key => $value) {
-				if ($key == 0) {
-					$res = $value["id"];
-				} else {
-					$res .= "," . $value["id"];
-				}
-			}
-			$role["auth_role"] = $res;
+		if (!AdminAccess::isSuperAdmin((int) $uid)) {
+			$ids = AdminAccess::grants((int) $uid)->orderBy("ar.id")->distinct()->pluck("ar.id");
+			return ["auth_role" => $ids->implode(",")];
 		}
-		return $role;
+
+		$rules = app(SiteDataCache::class)->remember("admin_rules:ids", static fn () =>
+			ThinkDbBridge::name("auth_rule")->field("id")->order("pid", "ASC")->order("id", "ASC")->select()->toArray());
+		return ["auth_role" => implode(",", array_column($rules, "id"))];
 	}
 	/**
 	 * 获取用户所有权限并递归
 	 */
 	public function get_rule($uid)
 	{
-		$where["is_display"] = 1;
 		$visibleRules = app(SiteDataCache::class)->remember("admin_rules:visible", static fn () =>
 			ThinkDbBridge::name("auth_rule")->where("is_display", 1)->order("order")->order("id", "ASC")->select()->toArray());
-		if ($uid > 1 && AdminRequestRecord::roleId((int) $uid) > 1) {
-			$where["ru.user_id"] = $uid;
-			$role = \App\Support\ThinkDbBridge::name("role_user ru")->leftJoin("auth_access aa", "aa.role_id = ru.role_id")->leftJoin("auth_rule ar", "aa.rule_id = ar.id")->where($where)->field("ar.*")->order("order")->order("id", "ASC")->select()->toArray();
+		if (!AdminAccess::isSuperAdmin((int) $uid)) {
+			$role = AdminAccess::grants((int) $uid)->where("ar.is_display", 1)
+				->select("ar.*")->orderBy("ar.order")->orderBy("ar.id")->distinct()
+				->get()->map(static fn (object $rule): array => (array) $rule)->all();
 			$permittedParents = array_fill_keys(array_column($role, "pid"), true);
 			$visibleParents = array_fill_keys(array_column($visibleRules, "pid"), true);
 			$role = array_values(array_filter($role, static fn (array $rule): bool =>

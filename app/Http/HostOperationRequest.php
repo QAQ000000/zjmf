@@ -9,11 +9,10 @@ final class HostOperationRequest
 {
     public static function owns(Request $request, int|array $ids): bool
     {
-        if (!ClientHostDetails::canView($request)) {
+        $uid = (int) $request->attributes->get('uid');
+        if ($uid <= 0 || (array) $ids === []) {
             return false;
         }
-
-        $uid = (int) $request->attributes->get('uid');
         foreach ((array) $ids as $id) {
             if (!ClientHostDetails::stillOwned($id, $uid)) {
                 return false;

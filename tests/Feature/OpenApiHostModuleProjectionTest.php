@@ -56,7 +56,7 @@ final class OpenApiHostModuleProjectionTest extends TestCase
 
         foreach ([[7, 70], [7, 72], [7, 73], [7, 99], [8, 0]] as [$uid, $contactId]) {
             $this->getJson(self::ROUTE.'?nat=1', $this->identity($uid, $contactId))
-                ->assertOk()->assertJsonPath('status', 404)->assertJsonMissingPath('data');
+                ->assertOk()->assertJsonPath('status', $contactId === 0 ? 404 : 403)->assertJsonMissingPath('data');
         }
         $this->assertSame([], $writes);
     }

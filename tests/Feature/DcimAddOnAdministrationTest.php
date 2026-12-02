@@ -20,7 +20,7 @@ class DcimAddOnAdministrationTest extends TestCase
 
         $this->createProductEditTables([
             'accounts', 'activity_log', 'admin_log', 'clients', 'configuration', 'dcim_buy_record',
-            'dcim_flow_packet', 'host', 'invoice_items', 'invoices', 'orders', 'products', 'role_user',
+            'dcim_flow_packet', 'host', 'invoice_items', 'invoices', 'orders', 'products', 'role', 'role_user',
             'run_maping', 'user', 'user_token',
         ]);
         Schema::create('options', static fn ($table) => $table->id());
@@ -147,6 +147,7 @@ class DcimAddOnAdministrationTest extends TestCase
             'id' => $id, 'user_login' => 'dcim-admin-'.$id, 'last_login_time' => time(),
             'is_sale' => (int) ($id !== 1), 'only_mine' => 1, 'cat_ownerless' => 0,
         ]);
+        DB::table('role')->insertOrIgnore(['id' => 1, 'status' => 1]);
         DB::table('role_user')->insert(['user_id' => $id, 'role_id' => 1]);
 
         return $this->withSession(['ADMIN_ID' => $id, 'AUTH_ROLE_IDS_'.$id => [1]]);

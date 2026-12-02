@@ -39,6 +39,7 @@ class DcimClientReadRoutesTest extends TestCase
         DB::table('contacts')->insert([
             ['id' => 31, 'uid' => 7, 'status' => 1, 'permissions' => 'tickets'],
             ['id' => 32, 'uid' => 7, 'status' => 1, 'permissions' => 'products'],
+            ['id' => 33, 'uid' => 7, 'status' => 1, 'permissions' => 'manageproducts'],
         ]);
         DB::table('products')->insert([
             ['id' => 11, 'type' => 'dcim', 'api_type' => 'normal', 'server_group' => 1, 'config_option1' => 'rent'],
@@ -66,7 +67,7 @@ class DcimClientReadRoutesTest extends TestCase
         $dcim->shouldReceive('post')->with('ipmiVnc', ['id' => 91, 'hostid' => 51])->twice()->andReturn($reply);
         $dcim->shouldReceive('post')->with('ipmiVncRestart', ['id' => 91, 'hostid' => 51])->once()->andReturn($reply);
 
-        $this->asClient(32);
+        $this->asClient(33);
         $generic = [
             $this->postJson('/provision/default', ['id' => 51, 'func' => 'vnc']),
             $this->putJson('/openapi/hosts/51/module/vnc'),
@@ -86,13 +87,14 @@ class DcimClientReadRoutesTest extends TestCase
         $this->assertSame('wss://127.0.0.1:1/websockify_5?token=synthetic-token', base64_decode(urldecode($dedicated->json('data.url'))));
     }
 
-    public function test_generic_and_dedicated_vnc_reject_a_contact_without_products_without_dispatch(): void
+    public function test_generic_and_dedicated_vnc_reject_a_read_only_contact_without_dispatch(): void
     {
+        $this->withExceptionHandling();
         $this->partialMock(Dcim::class)->shouldNotReceive('post');
-        $this->asClient(31);
-        $this->postJson('/provision/default', ['id' => 51, 'func' => 'vnc'])->assertOk()->assertJsonPath('status', 406);
-        $this->putJson('/openapi/hosts/51/module/vnc')->assertOk()->assertJsonPath('status', 406);
-        $this->postJson('/dcim/novnc', ['id' => 51])->assertOk()->assertJsonPath('status', 400);
+        $this->asClient(32);
+        $this->postJson('/provision/default', ['id' => 51, 'func' => 'vnc'])->assertOk()->assertJsonPath('status', 403);
+        $this->putJson('/openapi/hosts/51/module/vnc')->assertOk()->assertJsonPath('status', 403);
+        $this->postJson('/dcim/novnc', ['id' => 51])->assertOk()->assertJsonPath('status', 403);
     }
 
     public function test_console_rechecks_owner_after_resolving_the_physical_endpoint(): void
@@ -106,7 +108,7 @@ class DcimClientReadRoutesTest extends TestCase
             }
         });
 
-        $this->asClient(32)->postJson('/dcim/novnc', ['id' => 51])->assertOk()->assertJsonPath('status', 400);
+        $this->asClient(33)->postJson('/dcim/novnc', ['id' => 51])->assertOk()->assertJsonPath('status', 400);
         $this->assertTrue($transferred);
     }
 
@@ -114,7 +116,7 @@ class DcimClientReadRoutesTest extends TestCase
     {
         DB::table('dcim_servers')->where('serverid', 1)->update(['auth' => '{"novnc":"off"}']);
         $this->partialMock(Dcim::class)->shouldNotReceive('post');
-        $this->asClient(32);
+        $this->asClient(33);
         $this->postJson('/provision/default', ['id' => 51, 'func' => 'vnc'])->assertOk()->assertJsonPath('status', 406);
         $this->putJson('/openapi/hosts/51/module/vnc')->assertOk()->assertJsonPath('status', 406);
         $this->postJson('/dcim/novnc', ['id' => 51])->assertOk()->assertJsonPath('status', 403);
@@ -127,7 +129,7 @@ class DcimClientReadRoutesTest extends TestCase
                 ['status' => 'success', 'data' => ['vnc_url' => 'wss://supplier.example.invalid/vnc', 'vnc_pass' => self::VNC_PASS]],
                 ['status' => 'success', 'data' => ['vnc_url_http' => 'http://supplier.example.invalid/vnc', 'vnc_url_https' => 'https://supplier.example.invalid/vnc']],
             );
-        $this->asClient(32);
+        $this->asClient(33);
         $result = $this->postJson('/provision/default', ['id' => 52, 'func' => 'vnc'])->assertOk()
             ->assertJsonPath('status', 200)->assertJsonPath('data.zjmfcloud_out_vnc', false)->assertJsonPath('data.pass', self::VNC_PASS);
         parse_str(parse_url($result->json('data.url'), PHP_URL_QUERY), $query);
@@ -177,7 +179,7 @@ class DcimClientReadRoutesTest extends TestCase
             $this->asClient(32)->getJson($path.'?type=unsupported')->assertOk()->assertJsonPath('status', 400);
         }
         $this->asClient(31)->getJson('/provision/chart/52?type=cpu')->assertOk()->assertJsonPath('status', 406);
-        $this->asClient(31)->getJson('/openapi/hosts/52/module/charts?type=cpu')->assertOk()->assertJsonPath('status', 400);
+        $this->asClient(31)->getJson('/openapi/hosts/52/module/charts?type=cpu')->assertOk()->assertJsonPath('status', 403);
     }
 
     public function test_cloud_chart_rechecks_owner_after_loading_the_instance(): void

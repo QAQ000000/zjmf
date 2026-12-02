@@ -20,7 +20,7 @@ class AdminManualInvoiceWorkflowTest extends TestCase
 
         $this->createProductEditTables([
             'accounts', 'activity_log', 'admin_log', 'clients', 'configuration', 'credit', 'currencies',
-            'dcim_buy_record', 'dcim_flow_packet', 'host', 'invoice_items', 'invoices', 'orders', 'plugin', 'role_user',
+            'dcim_buy_record', 'dcim_flow_packet', 'host', 'invoice_items', 'invoices', 'orders', 'plugin', 'role', 'role_user',
             'user', 'user_token',
         ]);
         Schema::create('options', static fn ($table) => $table->id());
@@ -35,6 +35,7 @@ class AdminManualInvoiceWorkflowTest extends TestCase
             ['id' => 1, 'user_status' => 1, 'last_login_time' => time(), 'user_login' => 'admin', 'is_sale' => 0, 'only_mine' => 0],
             ['id' => 2, 'user_status' => 1, 'last_login_time' => time(), 'user_login' => 'sale', 'is_sale' => 1, 'only_mine' => 1],
         ]);
+        DB::table('role')->insertOrIgnore(['id' => 1, 'status' => 1]);
         DB::table('role_user')->insert([['user_id' => 1, 'role_id' => 1], ['user_id' => 2, 'role_id' => 1]]);
         DB::table('clients')->insert([
             ['id' => 7, 'currency' => 1, 'sale_id' => 3, 'credit' => '20.00'],

@@ -153,7 +153,7 @@ test('both supplier product tables keep host comparisons scoped to a supplier an
         const oldManual = deferred();
         const oldUpstream = deferred();
         const common = {amount: '5.00', dedicatedip: '192.0.2.1', port: 22, domainstatus: 'Active',
-            initiative_renew: 1, assignedips: '192.0.2.2,192.0.2.3', password: 'fixture', nextduedate: 86400};
+            initiative_renew: 1, assignedips: '192.0.2.2,192.0.2.3', nextduedate: 86400};
         const hosts = [
             {id: 1, zjmf_api_id: 5, dcimid: '3', ...common},
             {id: 2, zjmf_api_id: 6, dcimid: 3, ...common},
@@ -170,7 +170,8 @@ test('both supplier product tables keep host comparisons scoped to a supplier an
                 if (page.search.page === 1) return oldUpstream.promise;
                 const upstream = {...common, id: 3, currency: 'ignored'};
                 if (id === '6') Object.assign(upstream, {amount: '8.00', dedicatedip: null, port: 23,
-                    initiative_renew: 0, assignedips: '', domainstatus: 'Suspended', password: 'upstream', nextduedate: 86000});
+                    initiative_renew: 0, assignedips: '', domainstatus: 'Suspended',
+                    password_mismatches: {2: true, 3: false}, nextduedate: 86000});
                 return Promise.resolve(success({currency: id === '5' ? '$' : '¥', hosts: [upstream]}));
             },
         };
@@ -190,6 +191,8 @@ test('both supplier product tables keep host comparisons scoped to a supplier an
         assert.deepEqual(clone(supplierB.hostobj.textArr2), ['供应商分配的其他ip与本地不一致',
             '供应商的密码与本地不一致', '供应商产品到期时间比本地早']);
         assert.equal(sameSupplierB.hostobj.textArr.length, 3);
+        assert.ok(!sameSupplierB.hostobj.textArr2.includes('供应商的密码与本地不一致'));
+        assert.ok(page.tableList.every(host => !Object.hasOwn(host, 'password') && !Object.hasOwn(host.hostobj, 'password')));
         assert.equal(manual.hostobj.amount, '10');
         oldUpstream.resolve(success({hosts: [{id: 3, amount: '999'}]}));
         oldManual.resolve({data: {status: 400, msg: 'obsolete'}});

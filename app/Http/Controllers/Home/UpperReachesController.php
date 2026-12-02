@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Support\ContactPermissions;
+
 /**
  * @title 上游资源管理模块
  */
 class UpperReachesController extends CommonController
 {
-	private function findOwnedResource($id): ?array
+	private function findOwnedResource($id, string $permission = 'products'): ?array
 	{
+		ContactPermissions::require(request(), $permission);
 		$uid = (int) $this->request->uid;
 		$id = filter_var($id, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
 		if ($uid <= 0 || $id === false) {
@@ -40,7 +43,7 @@ class UpperReachesController extends CommonController
 		$os = !empty($params["os"]) ? intval($params["os"]) : 0;
 		$port = !empty($params["port"]) ? intval($params["port"]) : 0;
 		$part_type = !empty($params["part_type"]) ? intval($params["part_type"]) : 0;
-		$re = $this->findOwnedResource($params["id"] ?? null);
+		$re = $this->findOwnedResource($params["id"] ?? null, 'manageproducts');
 		if (empty($re)) {
 			return jsonrule(["status" => 400, "msg" => "没有此资源配置"]);
 		}
@@ -70,7 +73,7 @@ class UpperReachesController extends CommonController
 		$password = !empty($params["password"]) ? trim($params["password"]) : "";
 		$other_user = !empty($params["other_user"]) ? intval($params["other_user"]) : 0;
 		$user = !empty($params["user"]) ? trim($params["user"]) : "";
-		$re = $this->findOwnedResource($params["id"] ?? null);
+		$re = $this->findOwnedResource($params["id"] ?? null, 'manageproducts');
 		if (empty($re)) {
 			return jsonrule(["status" => 400, "msg" => "没有此资源配置"]);
 		}
@@ -93,7 +96,7 @@ class UpperReachesController extends CommonController
 	 */
 	public function dcimClientCancelReinstall()
 	{
-		$re = $this->findOwnedResource($this->request->param("id"));
+		$re = $this->findOwnedResource($this->request->param("id"), 'manageproducts');
 		if (empty($re)) {
 			return jsonrule(["status" => 400, "msg" => "没有此资源配置"]);
 		}

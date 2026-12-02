@@ -174,6 +174,7 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         const customerProduct = baselineFactories['2e50'][0];
         customerProduct.require = customerProduct.require.filter(id => id !== 'ade3');
         const router = baselineFactories.a18c[0];
+        router.require = [...router.require, 'admin-alert-contact'].sort();
         router.asyncModule = [...router.asyncModule, 'upstream-expiry-monitor'].sort();
         // Module 71bc uses the already-loaded admin client to POST the JNLP download.
         const jnlpModule = baselineFactories['71bc'].find(factory => factory.chunk === 'CustomerProductInnerpage~7d49c497');

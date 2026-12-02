@@ -30,7 +30,7 @@ final class AdminListQueryBudgetTest extends TestCase
             'configuration', 'currencies', 'customfields', 'customfieldsvalues', 'host', 'host_config_options',
             'hook_plugin', 'invoices', 'invoice_items', 'orders', 'plugin', 'pricing', 'products',
             'product_config_groups', 'product_config_links', 'product_config_options',
-            'product_config_options_sub', 'product_groups', 'product_upgrade_products', 'role_user', 'sale_ladder', 'sale_products', 'sales_product_groups', 'servers', 'ticket',
+            'product_config_options_sub', 'product_groups', 'product_upgrade_products', 'role', 'role_user', 'sale_ladder', 'sale_products', 'sales_product_groups', 'servers', 'ticket',
             'ticket_department', 'ticket_department_admin', 'ticket_reply', 'ticket_status',
             'upgrades', 'user', 'user_token', 'wechat_user',
         ]);
@@ -44,6 +44,7 @@ final class AdminListQueryBudgetTest extends TestCase
         DB::table('user')->insert([
             ['id' => 1, 'user_login' => 'admin', 'user_nickname' => 'Sales', 'is_sale' => 1, 'user_status' => 1, 'last_login_time' => time()],
         ]);
+        DB::table('role')->insertOrIgnore(['id' => 1, 'status' => 1]);
         DB::table('role_user')->insert(['role_id' => 1, 'user_id' => 1]);
         DB::table('user_token')->insert(['user_id' => 1, 'device_type' => 'web', 'token' => 'list-query-budget', 'expire_time' => time() + 3600]);
         DB::table('configuration')->insert([

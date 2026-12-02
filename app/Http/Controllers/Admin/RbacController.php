@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminAccess;
+
 /**
  * @title 权限管理(管理员分组)
  * @description 接口说明
@@ -169,6 +171,9 @@ class RbacController extends AdminBaseController
 			$id = isset($data["id"]) ? intval($data["id"]) : "";
 			if (!$id) {
 				return jsonrule(["status" => 400, "msg" => "ID_ERROR"]);
+			}
+			if ($id === 1 && !AdminAccess::isSuperAdmin((int) cmf_get_current_admin_id())) {
+				return jsonrule(["status" => 403, "msg" => "只有超级管理员可以修改此角色"]);
 			}
 			$auth = array_filter($data["auth"], function ($x) {
 				return $x > 0 && is_numeric($x);

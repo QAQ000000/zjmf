@@ -6,7 +6,6 @@ use App\Services\Upstream\AdminAlertContact;
 use App\Services\Upstream\ExpiryAlerts;
 use App\Services\Upstream\ExpiryMonitor;
 use App\Services\Upstream\ExpiryMonitorSettings;
-use App\Support\AdminRequestRecord;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,23 +14,6 @@ use Illuminate\Validation\Rule;
 
 final class UpstreamExpiryMonitorController extends AdminBaseController
 {
-    protected function checkAccess($userId, ?string $action = null)
-    {
-        if ((int) $userId === 1 || AdminRequestRecord::roleId((int) $userId) === 1) {
-            return parent::checkAccess($userId, $action);
-        }
-
-        // The compatibility cmf_auth_check helper has no role-grant lookup.
-        return DB::table('role_user as ru')
-            ->join('role as r', 'r.id', '=', 'ru.role_id')
-            ->join('auth_access as a', 'a.role_id', '=', 'r.id')
-            ->join('auth_rule as ar', 'ar.id', '=', 'a.rule_id')
-            ->where('ru.user_id', $userId)->where('r.status', 1)->where('ar.status', 1)
-            ->where('ar.app', 'admin')->where('ar.type', 'admin_url')
-            ->where('ar.name', 'app\\admin\\controller\\UpstreamExpiryMonitorController::'.($action ?? $this->request->action()))
-            ->exists();
-    }
-
     public function config(ExpiryMonitorSettings $settings)
     {
         $admins = ExpiryAlerts::admins()->orderBy('id')->get([

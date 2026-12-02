@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Support\ContactPermissions;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -11,6 +12,7 @@ final class DcimAddOnOrders
 {
     public function buyFlowPacket(int $uid, int $hostId, int $packetId): array
     {
+        ContactPermissions::require(request(), 'manageproducts');
         $host = $this->host($uid, $hostId);
         if ($host === null) {
             return $this->failure(lang('ID_ERROR'));
@@ -60,6 +62,7 @@ final class DcimAddOnOrders
 
     public function buyReinstallTimes(int $uid, int $hostId): array
     {
+        ContactPermissions::require(request(), 'manageproducts');
         $host = $this->host($uid, $hostId);
         if (!$this->canBuyReinstall($host)) {
             return $this->failure(lang('ID_ERROR'), 'invalid_host');

@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Support\ContactPermissions;
 use App\Support\ThinkDbBridge;
 use Illuminate\Http\Request;
 
@@ -34,19 +35,7 @@ final class ClientHostDetails
 
     public static function canView(Request $request): bool
     {
-        $uid = (int) $request->attributes->get('uid');
-        $contactId = (int) $request->attributes->get('contactid');
-        if ($uid <= 0) {
-            return false;
-        }
-        if ($contactId === 0) {
-            return true;
-        }
-
-        $permissions = ThinkDbBridge::name('contacts')->where('id', $contactId)->where('uid', $uid)
-            ->where('status', 1)->value('permissions');
-
-        return is_string($permissions) && in_array('products', array_map('trim', explode(',', $permissions)), true);
+        return (int) $request->attributes->get('uid') > 0 && ContactPermissions::allows($request, 'products');
     }
 
     public static function stillOwned(int $hostId, int $uid): bool
@@ -55,13 +44,14 @@ final class ClientHostDetails
             && ThinkDbBridge::name('host')->where('id', $hostId)->where('uid', $uid)->value('id') !== null;
     }
 
-    public static function operationHost(Request $request, int $hostId): ?array
+    public static function operationHost(Request $request, int $hostId, string $permission = 'products'): ?array
     {
-        if ($hostId <= 0 || !self::canView($request)) {
+        $uid = (int) $request->attributes->get('uid');
+        if ($hostId <= 0 || $uid <= 0 || !ContactPermissions::allows($request, $permission)) {
             return null;
         }
         $host = HostUpstreamBinding::forHost($hostId);
-        if (!$host || (int) $host['uid'] !== (int) $request->attributes->get('uid')) {
+        if (!$host || (int) $host['uid'] !== $uid) {
             return null;
         }
 

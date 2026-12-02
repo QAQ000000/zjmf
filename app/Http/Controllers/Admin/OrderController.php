@@ -7,7 +7,6 @@ use App\Services\Orders\AdminOrderCommissionCalculator;
 use App\Services\Orders\AdminOrderHosts;
 use App\Services\Orders\AdminOrderLinePricing;
 use App\Services\Orders\AdminOrderWriter;
-use App\Support\AdminOrderHostAccess;
 use App\Support\ThinkDbBridge;
 use App\Support\ThinkQueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -22,15 +21,6 @@ class OrderController extends GetUserController
 	private $system;
 	private $osIco;
 	private $ext = "jpg";
-
-	protected function checkAccess($userId, ?string $action = null)
-	{
-		if (($action ?? $this->request->action()) === 'orderHosts') {
-			return AdminOrderHostAccess::allows((int) $userId, AdminOrderHostAccess::ORDER_RULE);
-		}
-
-		return parent::checkAccess($userId, $action);
-	}
 
 	public function initialize()
 	{
@@ -731,17 +721,32 @@ class OrderController extends GetUserController
 	 */
 	public function check($uid = null)
 	{
-		$params = $this->request->param();
-		$ids = $params["ids"];
-		if (!is_array($ids)) {
-			$ids = [$ids];
-		}
-		if (empty($ids[0])) {
+		$ids = $this->orderIds();
+		if ($ids === []) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$invoiceids = \App\Support\ThinkDbBridge::name("orders")->field("invoiceid,id,uid")->where("delete_time", 0)->whereIn("id", $ids)->select()->toArray();
-		$hosts = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("b.id,c.auto_setup")->leftJoin("host b", "a.rel_id = b.id")->leftJoin("products c", "b.productid = c.id")->where("a.type", "host")->where("a.delete_time", 0)->whereIn("a.invoice_id", array_column($invoiceids, "invoiceid"))->select()->toArray();
-		$update = \App\Support\ThinkDbBridge::name("orders")->where("delete_time", 0)->whereIn("id", $ids)->update(["status" => "Active"]);
+		try {
+			[$invoiceids, $hosts, $update] = ThinkDbBridge::transaction(function () use ($ids): array {
+				$orders = ThinkDbBridge::name("orders")->field("invoiceid,id,uid")
+					->where("delete_time", 0)->whereIn("id", $ids)->order("id")->lock()->select()->toArray();
+				$linkedInvoices = array_filter(array_column($orders, "invoiceid"));
+				$invoiceOwners = ThinkDbBridge::name("invoices")->whereIn("id", $linkedInvoices)->column("uid");
+				$hosts = ThinkDbBridge::name("invoice_items")->alias("a")->field("b.id,b.uid,c.auto_setup")
+					->join("host b", "a.rel_id = b.id")->leftJoin("products c", "b.productid = c.id")
+					->where("a.type", "host")->where("a.delete_time", 0)->whereIn("a.invoice_id", $linkedInvoices)
+					->order("b.id")->lock()->select()->toArray();
+				if (count($orders) !== count($ids) || !$this->mayAccessClientIds(array_merge(
+					array_column($orders, "uid"), $invoiceOwners, array_column($hosts, "uid"),
+				), true)) {
+					throw new \DomainException(lang("NOT_USER_ID"));
+				}
+				$updated = ThinkDbBridge::name("orders")->whereIn("id", $ids)
+					->where("delete_time", 0)->update(["status" => "Active"]);
+				return [$orders, $hosts, $updated];
+			});
+		} catch (\DomainException $e) {
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+		}
 		if ($update) {
 			foreach ($hosts as $host) {
 				if ($host["auto_setup"] == "on") {
@@ -806,13 +811,18 @@ class OrderController extends GetUserController
 		return $this->closeOrders(true);
 	}
 
-	private function closeOrders(bool $delete)
+	private function orderIds(): array
 	{
 		$ids = array_map(static fn ($id) => filter_var($id, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]), (array) $this->request->param("ids"));
-		if (!$ids || in_array(false, $ids, true)) {
+		return in_array(false, $ids, true) ? [] : array_values(array_unique($ids));
+	}
+
+	private function closeOrders(bool $delete)
+	{
+		$ids = $this->orderIds();
+		if ($ids === []) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$ids = array_unique($ids);
 		$invoiceIds = array_values(array_filter(\App\Support\ThinkDbBridge::name("orders")->whereIn("id", $ids)
 			->where("delete_time", 0)->column("invoiceid")));
 
@@ -822,6 +832,10 @@ class OrderController extends GetUserController
 					->where("delete_time", 0)->order("id")->lock()->select()->toArray();
 				$orders = \App\Support\ThinkDbBridge::name("orders")->whereIn("id", $ids)->where("delete_time", 0)
 					->order("id")->lock()->select()->toArray();
+				if ($this->restrictsClientScope() && (count($orders) !== count($ids)
+					|| !$this->mayAccessClientIds(array_column($orders, "uid")))) {
+					throw new \DomainException(lang("NOT_USER_ID"));
+				}
 				$orderIds = array_column($orders, "id");
 				$linkedInvoiceIds = array_filter(array_column($orders, "invoiceid"));
 				if (array_diff($linkedInvoiceIds, $invoiceIds)) {
@@ -844,6 +858,11 @@ class OrderController extends GetUserController
 				}
 
 				$hosts = \App\Support\ThinkDbBridge::name("host")->whereIn("orderid", $orderIds)->order("id")->lock()->select()->toArray();
+				if (!$this->mayAccessClientIds(array_merge(
+					array_column($orders, "uid"), array_column($invoices, "uid"), array_column($hosts, "uid"),
+				), true)) {
+					throw new \DomainException(lang("NOT_USER_ID"));
+				}
 				$hostIds = array_column($hosts, "id");
 				$activeHosts = array_filter($hosts, static fn (array $host): bool => !in_array($host["domainstatus"], ["Cancelled", "Deleted"], true));
 				$stockHosts = array_filter($activeHosts, static fn (array $host): bool => in_array($host["domainstatus"], ["Pending", "Active", "Suspended"], true));
@@ -1093,6 +1112,9 @@ class OrderController extends GetUserController
 		$res["status"] = 200;
 		$res["msg"] = lang("SUCCESS MESSAGE");
 		$uid = intval($params["uid"] ?? 0);
+		if (!$this->mayAccessClientId((int) $uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		$client = \App\Support\ThinkDbBridge::name("clients")->field("credit")->where("id", $uid)->find();
 		if (!$client) {
 			return jsonrule(["status" => 400, "msg" => lang("用户不存在")]);
@@ -1373,6 +1395,9 @@ class OrderController extends GetUserController
 	{
 		$param = request()->only(["ops", "uid", "promo_code", "payment", "use_credit", "status", "adminorderconf", "admingenerateinvoice", "adminsendinvoice"]);
 		$uid = $param["uid"];
+		if (!$this->mayAccessClientId((int) $uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		$user_info = db("clients")->where("id", $uid)->find();
 		if (!$user_info) {
 			return jsonrule(["status" => 400, "msg" => lang("用户不存在")]);
@@ -1825,7 +1850,7 @@ class OrderController extends GetUserController
 	 * @return .payment:支付方式
 	 * @return .invoice_id:账单id 为0表示’无账单‘
 	 * @return server:订单项目@
-	 * @server id:host_id name:产品名 billingcycle:周期 amount:金额 username:用户名 password：密码 @server_group服务器 welcome_email:发送产品开通邮件
+	 * @server id:host_id name:产品名 billingcycle:周期 amount:金额 username:用户名 @server_group服务器 welcome_email:发送产品开通邮件
 	 * @server_group id:服务id name:服务器名称
 	 * @throws
 	 * @author 上官🔪
@@ -1834,11 +1859,12 @@ class OrderController extends GetUserController
 	 */
 	public function read($id)
 	{
-		if (!intval($id)) {
+		$id = filter_var($id, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$gateways = gateway_list("gateways", 0);
-		$row = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("clients c", "c.id=o.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoices i", "o.invoiceid = i.id")->field("o.notes as order_notes")->field("i.subtotal,i.status as i_status,i.subtotal as sub,i.credit,i.use_credit_limit,i.payment as i_payment,c.username,c.ip,c.country,o.id,o.uid,o.status,o.create_time,o.amount,o.promo_code,o.payment,o.invoiceid,cu.prefix,cu.suffix,o.invoiceid")->withAttr("amount", function ($value, $data) {
+		$row = \App\Support\ThinkDbBridge::name("orders")->alias("o")->join("clients c", "c.id=o.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoices i", "o.invoiceid = i.id AND o.uid = i.uid")->field("o.notes as order_notes")->field("i.subtotal,i.status as i_status,i.subtotal as sub,i.credit,i.use_credit_limit,i.payment as i_payment,c.username,c.ip,c.country,o.id,o.uid,o.status,o.create_time,o.amount,o.promo_code,o.payment,i.id as invoiceid,cu.prefix,cu.suffix")->withAttr("amount", function ($value, $data) {
 			return $data["prefix"] . $value . $data["suffix"];
 		})->withAttr("payment", function ($value, $data) use($gateways) {
 			$i_value = $data["i_payment"] ?: $value;
@@ -1872,7 +1898,11 @@ class OrderController extends GetUserController
 				}
 			}
 		})->where("o.delete_time", 0)->where("o.id", $id)->find();
-		if ($row["invoiceid"] == 0) {
+		if (!$row || !$this->mayAccessClientId((int) $row["uid"])) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
+		$row["invoiceid"] = (int) ($row["invoiceid"] ?? 0);
+		if ($row["invoiceid"] === 0) {
 			$row["invoiceid_zh"] = lang("NO_INVOICE");
 		} else {
 			$row["invoiceid_zh"] = $row["invoiceid"];
@@ -1880,12 +1910,12 @@ class OrderController extends GetUserController
 		$row["order_notes"] = $row["order_notes"] ?: "";
 		$row["promo_code"] = promoShow($row["promo_code"]);
 		$currency = \App\Support\ThinkDbBridge::name("clients")->alias("a")->join("currencies b", "a.currency = b.id")->field("b.prefix,b.suffix")->where("a.id", $row["uid"])->find();
-		$servers = \App\Support\ThinkDbBridge::name("host")->alias("h")->join("products p", "p.id=h.productid")->join("orders o", "o.id = h.orderid")->distinct(true)->field("h.id,h.billingcycle,h.firstpaymentamount as amount,h.serverid,h.username,h.password,p.type,p.name,p.description,p.welcome_email,h.domainstatus,o.invoiceid as invoice_id")->withAttr("billingcycle", function ($value) {
+		$servers = \App\Support\ThinkDbBridge::name("host")->alias("h")->join("products p", "p.id=h.productid")->join("orders o", "o.id = h.orderid")->distinct(true)->field("h.id,h.billingcycle,h.firstpaymentamount as amount,h.serverid,h.username,p.type,p.name,p.description,p.welcome_email,h.domainstatus,o.invoiceid as invoice_id")->withAttr("billingcycle", function ($value) {
 			return config("billing_cycle")[$value];
 		})->withAttr("description", function ($value) {
 			return "";
-		})->where("o.id", $id)->select()->toArray();
-		$upgrades_product = \App\Support\ThinkDbBridge::name("upgrades")->alias("a")->leftJoin("orders b", "a.order_id = b.id")->leftJoin("host c", "a.relid = c.id")->leftJoin("products d", "a.new_value = d.id")->distinct(true)->field("d.type,d.welcome_email,a.type as up_type,c.id,b.invoiceid as invoice_id,a.amount,a.new_cycle as billingcycle,c.serverid,c.username,c.password,d.name,a.description,a.status as domainstatus")->where("b.id", $id)->where("a.type", "product")->withAttr("name", function ($value, $data) {
+		})->where("o.id", $id)->where("h.uid", $row["uid"])->select()->toArray();
+		$upgrades_product = \App\Support\ThinkDbBridge::name("upgrades")->alias("a")->leftJoin("orders b", "a.order_id = b.id")->leftJoin("host c", "a.relid = c.id")->leftJoin("products d", "a.new_value = d.id")->distinct(true)->field("d.type,d.welcome_email,a.type as up_type,c.id,b.invoiceid as invoice_id,a.amount,a.new_cycle as billingcycle,c.serverid,c.username,d.name,a.description,a.status as domainstatus")->where("b.id", $id)->where("c.uid", $row["uid"])->where("a.type", "product")->withAttr("name", function ($value, $data) {
 			if ($data["up_type"] == "product") {
 				return "升降级产品";
 			} elseif ($data["up_type"] == "configoptions") {
@@ -1900,7 +1930,7 @@ class OrderController extends GetUserController
 				return "";
 			}
 		})->select()->toArray();
-		$upgrades_configoptions = \App\Support\ThinkDbBridge::name("upgrades")->alias("a")->leftJoin("orders b", "a.order_id = b.id")->leftJoin("host c", "a.relid = c.id")->leftJoin("products d", "c.productid = d.id")->distinct(true)->field("d.type,d.welcome_email,a.type as up_type,c.id,b.invoiceid as invoice_id,a.amount,a.new_cycle as billingcycle,c.serverid,c.username,c.password,d.name,a.description,a.status as domainstatus")->where("b.id", $id)->where("a.type", "configoptions")->withAttr("name", function ($value, $data) {
+		$upgrades_configoptions = \App\Support\ThinkDbBridge::name("upgrades")->alias("a")->leftJoin("orders b", "a.order_id = b.id")->leftJoin("host c", "a.relid = c.id")->leftJoin("products d", "c.productid = d.id")->distinct(true)->field("d.type,d.welcome_email,a.type as up_type,c.id,b.invoiceid as invoice_id,a.amount,a.new_cycle as billingcycle,c.serverid,c.username,d.name,a.description,a.status as domainstatus")->where("b.id", $id)->where("c.uid", $row["uid"])->where("a.type", "configoptions")->withAttr("name", function ($value, $data) {
 			if ($data["up_type"] == "product") {
 				return "升降级产品";
 			} elseif ($data["up_type"] == "configoptions") {
@@ -1921,14 +1951,9 @@ class OrderController extends GetUserController
 		$total = 0;
 		foreach ($servers as $k => $v) {
 			$total = bcadd($total, $v["amount"], 2);
-			if ($v["invoice_id"] == 0) {
-				$servers[$k]["invoice_id"] = ["name" => lang("NO_INVOICE"), "color" => "#000000"];
-			} else {
-				$status = \App\Support\ThinkDbBridge::name("invoices")->where("id", $v["invoice_id"])->value("status");
-				$servers[$k]["invoice_id"] = config("invoice_payment_status")[$status];
-			}
+			$servers[$k]["invoice_id"] = config("invoice_payment_status")[$row["i_status"] ?? ""]
+				?? ["name" => lang("NO_INVOICE"), "color" => "#000000"];
 			$servers[$k]["amount"] = $currency["prefix"] . $v["amount"] . $currency["suffix"];
-			$servers[$k]["password"] = cmf_decrypt($servers[$k]["password"]);
 			$upgrad_status = ["Pending" => "待核验", "Completed" => "已完成"];
 			$servers[$k]["domainstatus"] = config("domainstatus")[$servers[$k]["domainstatus"]] ?? $upgrad_status[$servers[$k]["domainstatus"]];
 			$servers[$k]["runcreate"] = false;
@@ -1966,10 +1991,13 @@ class OrderController extends GetUserController
 			return jsonrule($validate->getError(), 400);
 		}
 		$res = \App\Support\ThinkDbBridge::name("orders")->field("notes,uid")->where("id", $id)->where("delete_time", 0)->find();
+		if ($res && !$this->mayAccessClientId((int) $res["uid"])) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		if (!$res) {
 			return jsonrule(["status" => 400, "msg" => lang("订单不存在")]);
 		}
-		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->where("delete_time", 0)->update(["notes" => $params["notes"]]);
+		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->where("delete_time", 0)->where("uid", $res["uid"])->update(["notes" => $params["notes"]]);
 		active_log(sprintf($this->lang["Order_admin_notes"], $id, $res["notes"], $params["notes"]), $res["uid"]);
 		active_log(sprintf($this->lang["Order_admin_notes"], $id, $res["notes"], $params["notes"]), $res["uid"], "", 2);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "notes" => $params["notes"]]);
@@ -1986,7 +2014,7 @@ class OrderController extends GetUserController
 	public function active()
 	{
 		$params = $this->request->param();
-		$order_status = $params["status"];
+		$order_status = $params["status"] ?? "";
 		if (!in_array($order_status, array_keys(config("domainstatus")))) {
 			return jsonrule(["status" => 400, "msg" => lang("订单状态有误")]);
 		}
@@ -2001,6 +2029,9 @@ class OrderController extends GetUserController
 				if (!$order) {
 					throw new \DomainException(lang("订单不存在"));
 				}
+				if (!$this->mayAccessClientId((int) $order["uid"], true)) {
+					throw new \DomainException(lang("NOT_USER_ID"));
+				}
 				$hostsToCreate = [];
 				foreach ($hosts as $host) {
 					$hostId = is_array($host) ? filter_var($host["id"] ?? null, FILTER_VALIDATE_INT) : false;
@@ -2012,7 +2043,11 @@ class OrderController extends GetUserController
 					if (!$hostData) {
 						throw new \DomainException("实例不属于该订单");
 					}
-					\App\Support\ThinkDbBridge::name("host")->where($ownership)->update(["username" => $host["username"], "password" => cmf_encrypt($host["password"]), "serverid" => $host["server"]]);
+					$update = ["username" => $host["username"] ?? $hostData["username"], "serverid" => $host["server"] ?? $hostData["serverid"]];
+					if (isset($host["password"]) && is_string($host["password"])) {
+						$update["password"] = cmf_encrypt($host["password"]);
+					}
+					ThinkDbBridge::name("host")->where($ownership)->update($update);
 					if (!empty($host["runcreate"]) && \App\Support\ThinkDbBridge::name("products")->where("id", $hostData["productid"])->value("auto_setup") === "on") {
 						$hostsToCreate[$hostId] = $hostId;
 					}
@@ -2061,6 +2096,9 @@ class OrderController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$orderss = \App\Support\ThinkDbBridge::name("orders")->field("uid,status,update_time")->where("id", $id)->where("delete_time", 0)->find();
+		if ($orderss && !$this->mayAccessClientId((int) $orderss["uid"])) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		if (!$orderss) {
 			return jsonrule(["status" => 400, "msg" => lang("订单不存在")]);
 		}
@@ -2069,7 +2107,7 @@ class OrderController extends GetUserController
 		if (!isset(config("order_status")[$status])) {
 			return jsonrule(["status" => 400, "msg" => lang("订单状态错误")]);
 		}
-		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->where("delete_time", 0)->update(["status" => $status, "update_time" => time()]);
+		\App\Support\ThinkDbBridge::name("orders")->where("id", $id)->where("delete_time", 0)->where("uid", $orderss["uid"])->update(["status" => $status, "update_time" => time()]);
 		active_log(sprintf($this->lang["Order_admin_ordersttaus"], $id, $orderss["uid"], $st[$status]["name"]), $orderss["uid"]);
 		active_log(sprintf($this->lang["Order_admin_ordersttaus"], $id, $orderss["uid"], $st[$status]["name"]), $orderss["uid"], "", 2);
 		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);

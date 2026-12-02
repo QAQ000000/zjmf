@@ -16,6 +16,8 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -68,6 +70,30 @@ $app = Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $productionErrors = static fn (): bool => app()->environment('production') && !config('app.debug');
+        $traceId = static function (Request $request): string {
+            if (!$request->attributes->has('exception_trace_id')) {
+                $request->attributes->set('exception_trace_id', (string) Str::uuid());
+            }
+
+            return $request->attributes->get('exception_trace_id');
+        };
+
+        $exceptions->context(static fn (): array => $productionErrors() && app()->bound('request')
+            ? ['trace_id' => $traceId(request())]
+            : []);
+        $exceptions->respond(static function (Response $response, Throwable $exception, Request $request) use ($productionErrors, $traceId): Response {
+            if ($productionErrors() && $response->getStatusCode() === 500) {
+                $id = $traceId($request);
+                if ($request->expectsJson()) {
+                    $response = response()->json(['message' => 'Server Error', 'trace_id' => $id], 500);
+                }
+                $response->headers->set('X-Trace-Id', $id);
+            }
+
+            return $response;
+        });
+
         $exceptions->render(function (MaintainException $e) {
             return response()->view('errors.maintenance', [
                 'message' => $e->getMessage(),

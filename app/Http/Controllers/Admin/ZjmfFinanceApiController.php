@@ -11,9 +11,9 @@ use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Orders\AdminOrderCommissionCalculator;
 use App\Services\Orders\AdminOrderHosts;
 use App\Support\AdminLogDescription;
-use App\Support\AdminOrderHostAccess;
 use App\Support\ApiLogUser;
 use App\Support\ResourcePoolEndpoint;
+use App\Support\ThinkDbBridge;
 use App\Support\ThinkQueryBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -24,15 +24,6 @@ use Illuminate\Support\Facades\DB;
  */
 class ZjmfFinanceApiController extends GetUserController
 {
-	protected function checkAccess($userId, ?string $action = null)
-	{
-		if (($action ?? $this->request->action()) === 'apiOrderHosts') {
-			return AdminOrderHostAccess::allows((int) $userId, AdminOrderHostAccess::SUPPLIER_ORDER_RULE);
-		}
-
-		return parent::checkAccess($userId, $action);
-	}
-
 	/**
 	 * @time 2020-08-03
 	 * @title 添加魔方财务API
@@ -1262,6 +1253,9 @@ class ZjmfFinanceApiController extends GetUserController
 		if (!empty($params["keyword"])) {
 			$query->where("b.name|a.dedicatedip|c.username", "like", "%{$params["keyword"]}%");
 		}
+		if ($this->restrictsClientScope()) {
+			$query->whereIn("a.uid", $this->str);
+		}
 		$count = $query->count("a.id");
 		$sortable = [
 			"id" => "a.id", "name" => "b.name", "uid" => "c.id", "username" => "c.username", "companyname" => "c.companyname",
@@ -1272,15 +1266,14 @@ class ZjmfFinanceApiController extends GetUserController
 			"pid" => "b.id", "sale_id" => "c.sale_id", "type" => "b.type",
 			"upstream_version" => "b.upstream_version", "upstream_price_type" => "b.upstream_price_type",
 			"upstream_price_value" => "b.upstream_price_value", "pay_type" => "b.pay_type",
-			"password" => "a.password", "dcimid" => "a.dcimid", "port" => "a.port", "initiative_renew" => "a.initiative_renew",
+			"dcimid" => "a.dcimid", "port" => "a.port", "initiative_renew" => "a.initiative_renew",
 			"assignedips" => "a.assignedips", "notes" => "a.notes", "remark" => "a.remark", "promoid" => "a.promoid",
 			"upstream_cost" => "a.upstream_cost",
 		];
-		$hosts = $query->field("a.id,b.name,a.dedicatedip,c.id as uid,c.username,c.companyname,a.domain,a.password,
+		$hosts = $query->field("a.id,b.name,a.dedicatedip,c.id as uid,c.username,c.companyname,a.domain,
 			a.create_time,a.nextduedate,a.billingcycle,a.firstpaymentamount,a.dcimid,a.port,a.initiative_renew,a.assignedips,
 			a.amount,a.domainstatus,a.notes,a.remark,b.api_type,b.upstream_version,b.upstream_price_type,b.upstream_price_value,
 			b.id as pid,a.promoid,c.sale_id,b.type,b.zjmf_api_id,b.upper_reaches_id,a.upstream_cost,c.currency as client_currency")
-			->withAttr("password", static fn ($value) => cmf_decrypt($value))
 			->order($sortable[$order] ?? "a.id", $sort)->order("a.id", $sort)
 			->page($page)->limit($limit)->select()->toArray();
 		$cart = app(Cart::class);
@@ -1358,7 +1351,7 @@ class ZjmfFinanceApiController extends GetUserController
 	 * @hosts amount：续费金额
 	 * @hosts port：端口
 	 * @hosts username：用户名
-	 * @hosts password：密码
+	 * @hosts password_mismatches：按本地实例ID记录的密码差异
 	 * @hosts initiative_renew：自动续费
 	 * @hosts domainstatus：状态
 	 * @hosts domainstatus_zh
@@ -1366,16 +1359,58 @@ class ZjmfFinanceApiController extends GetUserController
 	 */
 	public function upstreamHost()
 	{
-		$param = $this->request->param();
-		$id = intval($param["id"]);
-		$post_data = ["hostid" => $param["hostid"]];
-		$result = zjmfCurl($id, "cart/hostinfo", $post_data, 30, "GET");
-		if ($result["status"] == 200) {
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $result["data"]]);
-		} else {
+		$supplierId = filter_var($this->request->param("id"), FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		$upstreamIds = $this->hostIds($this->request->param("hostid"));
+		if (!$supplierId || $upstreamIds === []) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+
+		$query = ThinkDbBridge::name("host")->alias("h")->join("products p", "p.id=h.productid")
+			->field("h.id,h.dcimid,h.password")->whereIn("h.dcimid", $upstreamIds);
+		HostUpstreamBinding::where($query, "h", "p", "zjmf_api_id", $supplierId);
+		if ($this->restrictsClientScope()) {
+			$query->whereIn("h.uid", $this->str);
+		}
+		$localHosts = [];
+		foreach ($query->select() as $host) {
+			$localHosts[(int) $host["dcimid"]][] = $host;
+		}
+		if (count($localHosts) !== count($upstreamIds)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
+
+		$result = zjmfCurl($supplierId, "cart/hostinfo", ["hostid" => $upstreamIds], 30, "GET");
+		if (($result["status"] ?? 0) != 200) {
 			return jsonrule(["status" => 400, "msg" => "接口请求失败"]);
 		}
+
+		$hosts = [];
+		foreach (($result["data"]["hosts"] ?? []) as $remote) {
+			$upstreamId = is_array($remote) ? filter_var($remote["id"] ?? null, FILTER_VALIDATE_INT) : false;
+			if (!$upstreamId || empty($localHosts[$upstreamId])) {
+				continue;
+			}
+			$mismatches = [];
+			if (isset($remote["password"]) && is_string($remote["password"])) {
+				foreach ($localHosts[$upstreamId] as $local) {
+					$mismatches[(int) $local["id"]] = (string) cmf_decrypt($local["password"]) !== $remote["password"];
+				}
+			}
+			unset($remote["password"]);
+			$remote["password_mismatches"] = $mismatches;
+			$hosts[] = $remote;
+		}
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => [
+			"hosts" => $hosts, "currency" => $result["data"]["currency"] ?? "",
+		]]);
 	}
+
+	private function hostIds(mixed $input): array
+	{
+		$ids = array_map(static fn ($id) => filter_var($id, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]), (array) $input);
+		return in_array(false, $ids, true) ? [] : array_values(array_unique($ids));
+	}
+
 	/**
 	 * 时间 2021-05-27
 	 * @title API概览
@@ -1595,9 +1630,13 @@ class ZjmfFinanceApiController extends GetUserController
 	 */
 	public function getManualHost()
 	{
-		$param = $this->request->param();
-		$hostids = is_array($param["hostid"]) ? $param["hostid"] : [];
-		$upper_manual = \App\Support\ThinkDbBridge::name("upper_manual_info")->whereIn("hid", $hostids)->select()->toArray();
+		$ids = $this->hostIds($this->request->param("hostid"));
+		$query = ThinkDbBridge::name("upper_manual_info")->whereIn("hid", $ids);
+		if ($this->restrictsClientScope()) {
+			$allowed = ThinkDbBridge::name("host")->whereIn("id", $ids)->whereIn("uid", $this->str)->column("id");
+			$query->whereIn("hid", $allowed);
+		}
+		$upper_manual = $query->select()->toArray();
 		$data = ["upper_manual" => $upper_manual];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
@@ -1621,17 +1660,30 @@ class ZjmfFinanceApiController extends GetUserController
 	public function postManualHost()
 	{
 		$param = $this->request->param();
-		if (empty($param["hid"])) {
+		$ids = $this->hostIds([$param["hid"] ?? null]);
+		if ($ids === []) {
 			return jsonrule(["status" => 400, "msg" => "参数错误"]);
 		}
-		$exist = \App\Support\ThinkDbBridge::name("upper_manual_info")->where("hid", $param["hid"])->find();
-		if (!empty($exist)) {
-			\App\Support\ThinkDbBridge::name("upper_manual_info")->where("hid", $param["hid"])->update(["regate" => $param["regate"], "amount" => $param["amount"], "billingcycle" => $param["billingcycle"], "dedicatedip" => $param["dedicatedip"], "assignedips" => $param["assignedips"], "create_time" => $param["create_time"]]);
-		} else {
-			\App\Support\ThinkDbBridge::name("upper_manual_info")->insert(["hid" => $param["hid"], "regate" => $param["regate"], "amount" => $param["amount"], "billingcycle" => $param["billingcycle"], "dedicatedip" => $param["dedicatedip"], "assignedips" => $param["assignedips"], "create_time" => $param["create_time"]]);
-		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+		$hostId = $ids[0];
+		$saved = ThinkDbBridge::transaction(function () use ($hostId, $param): bool {
+			$host = ThinkDbBridge::name("host")->where("id", $hostId)->field("uid")->lock()->find();
+			if (!$host || !$this->mayAccessClientId((int) $host["uid"], true)) {
+				return false;
+			}
+			$query = ThinkDbBridge::name("upper_manual_info")->where("hid", $hostId);
+			$fields = array_intersect_key($param, array_flip(["regate", "amount", "billingcycle", "dedicatedip", "assignedips", "create_time"]));
+			if ($query->find()) {
+				$query->update($fields);
+			} else {
+				ThinkDbBridge::name("upper_manual_info")->insert(["hid" => $hostId] + $fields);
+			}
+			return true;
+		});
+		return $saved
+			? jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")])
+			: jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
 	}
+
 	/**
 	 * 时间 2021-07-19
 	 * @title 获取余额
@@ -1701,6 +1753,9 @@ class ZjmfFinanceApiController extends GetUserController
 		$query->getBuilder()->whereIn(DB::raw("f.id"), $this->supplierOrderProducts($param));
 		if (!empty($param["status"])) {
 			$query->where("a.status", $param["status"]);
+		}
+		if ($this->restrictsClientScope()) {
+			$query->whereIn("a.uid", $this->str)->whereIn("e.uid", $this->str);
 		}
 		$count = $query->count("d.id");
 		$gateways = gateway_list1("gateways", 0);

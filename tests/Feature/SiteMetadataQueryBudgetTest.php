@@ -25,7 +25,7 @@ final class SiteMetadataQueryBudgetTest extends TestCase
             'id' => 9, 'user_login' => 'restricted', 'user_status' => 1, 'last_login_time' => time(), 'language' => 'EN',
         ]);
         DB::table('user_token')->insert(['user_id' => 9, 'device_type' => 'web', 'token' => 'session-token']);
-        DB::table('role')->insert(['id' => 3, 'auth_role' => implode(',', range(1, 22))]);
+        DB::table('role')->insert(['id' => 3, 'status' => 1, 'auth_role' => implode(',', range(1, 22))]);
         DB::table('role_user')->insert(['user_id' => 9, 'role_id' => 3]);
         foreach (range(1, 23) as $id) {
             DB::table('auth_rule')->insert([
@@ -58,7 +58,7 @@ final class SiteMetadataQueryBudgetTest extends TestCase
         $this->adminBootstrap()->assertJsonCount(19, 'data.rule.0.list')
             ->assertJsonPath('data.rule.0.list.0.title', 'Updated');
 
-        DB::table('role')->insert(['id' => 4, 'auth_role' => '2,23']);
+        DB::table('role')->insert(['id' => 4, 'status' => 1, 'auth_role' => '2,23']);
         DB::table('auth_access')->insert([
             ['role_id' => 4, 'rule_id' => 2, 'type' => 'admin_url'],
             ['role_id' => 4, 'rule_id' => 23, 'type' => 'admin_url'],

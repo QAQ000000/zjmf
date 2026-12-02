@@ -62,7 +62,7 @@ final class AdminAlertContact
         return [
             'mobile' => $mobile === '' ? '' : '****'.substr($mobile, -4),
             'other_contact_type' => $admin['other_contact_type'] ?? '',
-            'other_contact' => ($admin['other_contact'] ?? '') === '' ? '' : '已配置',
+            'other_contact_configured' => ($admin['other_contact'] ?? '') !== '',
             'notification_channels' => self::ready($admin),
         ];
     }

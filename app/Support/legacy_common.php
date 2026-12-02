@@ -2074,6 +2074,9 @@ function batch_curl_post($data, $timeout = 30)
 }
 function check_dcim_auth($hostid, $uid, $action)
 {
+	if (in_array($action, ["on", "off", "reboot", "bmc", "kvm", "ikvm", "novnc", "reinstall", "crack_pass", "rescue"], true)) {
+		\App\Support\ContactPermissions::require(request(), 'manageproducts');
+	}
 	$query = \App\Support\ThinkDbBridge::name("host")->alias("a")
 		->field("a.id,a.domainstatus,a.reinstall_info,a.uid,a.dcimid,c.buy_times,c.reinstall_times,c.reinstall_price,c.auth")
 		->leftJoin("products b", "a.productid=b.id")->leftJoin("dcim_servers c", "a.serverid=c.serverid")

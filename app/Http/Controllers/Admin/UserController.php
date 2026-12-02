@@ -60,7 +60,8 @@ class UserController extends AdminBaseController
 		};
 		$data = $users->page($page)->limit($limit)->order($order, $sort)->order("a.id", $sort)->select()->toArray();
 		foreach ($data as $k => $v) {
-			$data[$k] = array_replace($v, AdminAlertContact::summary($v));
+			unset($data[$k]["other_contact"]);
+			$data[$k] = array_replace($data[$k], AdminAlertContact::summary($v));
 			$data[$k]["dept"] = implode("/", admin_dept($v["id"]));
 		}
 		$res["status"] = 200;
@@ -127,7 +128,10 @@ class UserController extends AdminBaseController
 			if (preg_match("/[^0-9a-zA-z]/i", $params["user_login"])) {
 				return jsonrule(["status" => 400, "msg" => lang("用户名只能由字母和数字组成")]);
 			}
-			$role_id = $params["role_id"];
+			$role_id = (int) $params["role_id"];
+			if ($role_id === 1 && (int) cmf_get_current_admin_id() !== 1) {
+				return $this->protectedAdministrator();
+			}
 			$is_role = \App\Support\ThinkDbBridge::name("role")->where("id", $role_id)->count();
 			if ($is_role < 1) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -199,7 +203,6 @@ class UserController extends AdminBaseController
 	 * @return user:用户@
 	 * @user  user_login:管理员用户名
 	 * @user  user_status:状态（0：禁用，1：启用）
-	 * @user  user_pass:密码
 	 * @user  user_nickname:昵称
 	 * @user  user_email:邮件
 	 * @user  signature:签名
@@ -220,7 +223,14 @@ class UserController extends AdminBaseController
 		$roles = \App\Support\ThinkDbBridge::name("role")->field("id,name")->where("status", 1)->select()->toArray();
 		$depts = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,name")->select()->toArray();
 		$lang = get_language_list();
-		$user = \App\Support\ThinkDbBridge::name("user")->field("id,user_login,user_status,user_login,user_pass,user_nickname,user_email,signature,language,sale_is_use,is_sale,only_mine,is_receive,mobile,other_contact_type,other_contact")->where("id", $id)->find();
+		$user = \App\Support\ThinkDbBridge::name("user")
+			->field("id,user_login,user_status,user_nickname,user_email,signature,language,sale_is_use,is_sale,only_mine,is_receive,mobile,other_contact_type")
+			->fieldRaw("CASE WHEN other_contact <> '' THEN 1 ELSE 0 END AS other_contact_configured")
+			->where("id", $id)->where("user_type", 1)->find();
+		if (!$user) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$user["other_contact_configured"] = (bool) $user["other_contact_configured"];
 		$dept_select = \App\Support\ThinkDbBridge::name("ticket_department_admin")->where("admin_id", $id)->column("dptid");
 		$role_id = \App\Support\ThinkDbBridge::name("role_user")->where("user_id", $id)->value("role_id");
 		$user["role_id"] = $role_id;
@@ -256,7 +266,7 @@ class UserController extends AdminBaseController
 			if (!$uid) {
 				return jsonrule(["status" => 400, "msg" => "ID_ERROR"]);
 			}
-			$rule = ["user_login" => "require|max:15", "user_nickname" => "require|max:15", "role_id" => "require", "user_status" => "require|in:0,1", "signature" => "max:255", "language" => "require"];
+			$rule = ["user_login" => "require|max:15", "user_nickname" => "require|max:15", "role_id" => "require|integer", "user_status" => "require|in:0,1", "signature" => "max:255", "language" => "require"];
 			$msg = ["user_login.require" => "用户名不能为空", "user_nickname.require" => "姓名不能为空", "role_id.require" => "没有指定角色"];
 			$validate = new \think\Validate($rule, $msg);
 			$validate_result = $validate->check($params);
@@ -266,7 +276,10 @@ class UserController extends AdminBaseController
 			if (preg_match("/[^0-9a-zA-z]/i", $params["user_login"])) {
 				return jsonrule(["status" => 400, "msg" => lang("用户名只能由字母和数字组成")]);
 			}
-			$role_id = $params["role_id"];
+			$role_id = (int) $params["role_id"];
+			if (!$this->canChangeAdministrator($uid, $role_id)) {
+				return $this->protectedAdministrator();
+			}
 			$is_role = \App\Support\ThinkDbBridge::name("role")->where("id", $role_id)->count();
 			if ($is_role < 1) {
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -434,6 +447,9 @@ class UserController extends AdminBaseController
 			active_log_final(sprintf($this->lang["User_admin_delete_fail_admin"], $id));
 			return jsonrule(["status" => 400, "msg" => "不可能的删除"]);
 		}
+		if (!$this->canChangeAdministrator($id)) {
+			return $this->protectedAdministrator();
+		}
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			\App\Support\ThinkDbBridge::name("user")->delete($id);
@@ -468,6 +484,9 @@ class UserController extends AdminBaseController
 			active_log_final(sprintf($this->lang["User_admin_ban_fail_admin"], $id));
 			return jsonrule(["status" => 400, "msg" => "不可能停用"]);
 		}
+		if (!$this->canChangeAdministrator($id)) {
+			return $this->protectedAdministrator();
+		}
 		$result = \App\Support\ThinkDbBridge::transaction(function () use ($id) {
 			$changed = \App\Support\ThinkDbBridge::name("user")->where(["id" => $id, "user_type" => 1])->setField("user_status", "0");
 			if ($changed) {
@@ -499,6 +518,9 @@ class UserController extends AdminBaseController
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
+		if (!$this->canChangeAdministrator($id)) {
+			return $this->protectedAdministrator();
+		}
 		$result = \App\Support\ThinkDbBridge::name("user")->where(["id" => $id, "user_type" => 1])->setField("user_status", "1");
 		if ($result) {
 			active_log_final(sprintf($this->lang["User_admin_cancelBan_success"], $id));
@@ -525,10 +547,25 @@ class UserController extends AdminBaseController
 	public function editSelfInfoPage()
 	{
 		$id = cmf_get_current_admin_id();
-		$user = \App\Support\ThinkDbBridge::name("user")->field("id,user_login,user_nickname,user_email,language,mobile,other_contact_type,other_contact")->where("id", $id)->find();
+		$user = \App\Support\ThinkDbBridge::name("user")
+			->field("id,user_login,user_nickname,user_email,language,mobile,other_contact_type")
+			->fieldRaw("CASE WHEN other_contact <> '' THEN 1 ELSE 0 END AS other_contact_configured")
+			->where("id", $id)->find();
+		$user["other_contact_configured"] = (bool) $user["other_contact_configured"];
 		$lang = get_language_list();
 		$data = ["user" => $user, "lang" => $lang];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+	}
+
+	private function canChangeAdministrator(int $id, int $roleId = 0): bool
+	{
+		return (int) cmf_get_current_admin_id() === 1 || ($id !== 1 && $roleId !== 1
+			&& !\App\Support\ThinkDbBridge::name("role_user")->where("user_id", $id)->where("role_id", 1)->count());
+	}
+
+	private function protectedAdministrator()
+	{
+		return jsonrule(["status" => 403, "msg" => "只有网站创建者可以管理超级管理员"]);
 	}
 	/**
 	* @title 管理员修改自己信息

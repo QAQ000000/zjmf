@@ -278,9 +278,15 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $this->postJson('/admin/user/edit_self_info', $payload + ['code' => '135790'])->assertJsonPath('status', 200);
         $this->assertSame($before, DB::table('user')->find(1)->user_pass);
         $this->getJson('/admin/user/edit_self_info_page')->assertJsonPath('data.user.mobile', '86-13800000000')
-            ->assertJsonPath('data.user.other_contact', $payload['other_contact']);
+            ->assertJsonPath('data.user.other_contact_configured', true)
+            ->assertJsonMissingPath('data.user.other_contact')->assertJsonMissingPath('data.user.user_pass');
         $this->getJson('/admin/adminuser?search=root')->assertJsonPath('list.0.mobile', '****0000')
-            ->assertJsonPath('list.0.notification_channels.webhook', true)->assertDontSee('fixture-secret');
+            ->assertJsonPath('list.0.notification_channels.webhook', true)
+            ->assertJsonMissingPath('list.0.other_contact')->assertDontSee('fixture-secret');
+        tp_cache('modify_password_admin_root@example.test', '135792');
+        $this->postJson('/admin/user/edit_self_info', ['id' => 1, 'code' => '135792', 'mobile' => '13800138000'])
+            ->assertJsonPath('status', 200);
+        $this->assertSame($payload['other_contact'], DB::table('user')->find(1)->other_contact);
 
         $other = [
             'user_login' => 'newadmin', 'user_nickname' => 'New Admin', 'user_pass' => 'Password1234',
@@ -290,24 +296,72 @@ final class UpstreamExpiryMonitorTest extends TestCase
         ];
         $this->postJson('/admin/adminuser', $other)->assertJsonPath('status', 200);
         $id = DB::table('user')->where('user_login', 'newadmin')->value('id');
-        $this->getJson('/admin/adminuser/'.$id)->assertJsonPath('user.mobile', '+12025550150');
+        $this->getJson('/admin/adminuser/'.$id)->assertJsonPath('user.mobile', '+12025550150')
+            ->assertJsonPath('user.other_contact_configured', true)->assertJsonMissingPath('user.other_contact')
+            ->assertJsonMissingPath('user.user_pass');
+        $otherUpdate = $other;
+        unset($otherUpdate['other_contact'], $otherUpdate['other_contact_type']);
+        $this->postJson('/admin/adminuser/update', array_replace($otherUpdate, [
+            'id' => $id, 'user_pass' => '', 'mobile' => '+12025550151',
+        ]))->assertJsonPath('status', 200);
+        $this->assertSame($other['other_contact'], DB::table('user')->find($id)->other_contact);
+        $this->postJson('/admin/adminuser/update', array_replace($other, [
+            'id' => $id, 'other_contact' => '新的值班联系方式', 'user_pass' => '',
+        ]))->assertJsonPath('status', 200);
+        $this->assertSame('新的值班联系方式', DB::table('user')->find($id)->other_contact);
         $this->postJson('/admin/adminuser/update', array_replace($other, [
             'id' => $id, 'mobile' => '', 'other_contact_type' => '', 'other_contact' => '', 'user_pass' => '',
         ]))->assertJsonPath('status', 200);
         $this->getJson('/admin/adminuser/'.$id)->assertJsonPath('user.mobile', '')
-            ->assertJsonPath('user.other_contact_type', '')->assertJsonPath('user.other_contact', '');
+            ->assertJsonPath('user.other_contact_type', '')->assertJsonPath('user.other_contact_configured', false)
+            ->assertJsonMissingPath('user.other_contact');
         tp_cache('modify_password_admin_root@example.test', '135791');
         $this->postJson('/admin/user/edit_self_info', array_replace($payload, [
             'mobile' => '', 'other_contact_type' => '', 'other_contact' => '', 'code' => '135791',
         ]))->assertJsonPath('status', 200);
         $this->getJson('/admin/user/edit_self_info_page')->assertJsonPath('data.user.other_contact_type', '')
-            ->assertJsonPath('data.user.other_contact', '')->assertJsonPath('data.user.mobile', '');
+            ->assertJsonPath('data.user.other_contact_configured', false)->assertJsonPath('data.user.mobile', '')
+            ->assertJsonMissingPath('data.user.other_contact');
         $this->postJson('/admin/user/edit_self_info', array_replace($payload, [
             'other_contact' => 'https://mixed.example.test/receiver',
         ]))->assertJsonPath('status', 400);
         $this->postJson('/admin/adminuser/update', array_replace($other, [
             'id' => $id, 'mobile' => 'invalid', 'user_pass' => '',
         ]))->assertJsonPath('status', 400);
+    }
+
+    public function test_granted_user_management_actions_cannot_assign_or_modify_the_superadmin_role(): void
+    {
+        DB::table('role')->insert(['id' => 2, 'name' => 'Administrator management']);
+        DB::table('role_user')->insert([
+            ['user_id' => 2, 'role_id' => 2], ['user_id' => 3, 'role_id' => 2], ['user_id' => 3, 'role_id' => 1],
+        ]);
+        foreach (['UserController::create', 'UserController::update', 'UserController::delete', 'UserController::ban',
+            'UserController::cancelBan', 'RbacController::editRole'] as $action) {
+            $id = DB::table('auth_rule')->insertGetId([
+                'name' => 'app\\\\admin\\\\controller\\\\'.$action, 'status' => 1, 'app' => 'admin', 'type' => 'admin_url',
+            ]);
+            DB::table('auth_access')->insert(['role_id' => 2, 'rule_id' => $id]);
+        }
+        $this->withSession(['ADMIN_ID' => 2]);
+        $payload = ['user_login' => 'newadmin', 'user_nickname' => 'New Admin', 'user_pass' => 'Password1234',
+            'user_email' => 'new@example.test', 'role_id' => 1, 'user_status' => 1, 'language' => 'zh-cn', 'signature' => ''];
+
+        $this->postJson('/admin/adminuser', $payload)->assertJsonPath('status', 403);
+        $this->postJson('/admin/adminuser/update', $payload + ['id' => 2])->assertJsonPath('status', 403);
+        $this->postJson('/admin/adminuser/update', array_replace($payload, ['id' => 1, 'role_id' => 2]))
+            ->assertJsonPath('status', 403);
+        $this->postJson('/admin/adminuser/update', array_replace($payload, ['id' => 3, 'role_id' => 2]))
+            ->assertJsonPath('status', 403);
+        $this->deleteJson('/admin/adminuser/3')->assertJsonPath('status', 403);
+        $this->postJson('/admin/ban/3')->assertJsonPath('status', 403);
+        $this->postJson('/admin/cancelBan/3')->assertJsonPath('status', 403);
+        $this->postJson('/admin/rbac/edit', ['id' => 1, 'name' => 'Disabled', 'remark' => '', 'status' => 0, 'auth' => []])
+            ->assertJsonPath('status', 403);
+        $this->assertSame(1, DB::table('role')->find(1)->status);
+        $this->assertSame('root', DB::table('user')->find(1)->user_login);
+        $this->assertSame([1, 2], DB::table('role_user')->where('user_id', 3)->orderBy('role_id')->pluck('role_id')->all());
+        $this->assertSame(1, DB::table('role_user')->where('role_id', 2)->where('user_id', 2)->count());
     }
 
     public static function blockedWebhooks(): array

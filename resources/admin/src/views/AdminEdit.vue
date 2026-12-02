@@ -20,7 +20,7 @@
           <el-form-item :label="$lang.email" prop="email">
             <el-input :style='{   width: "200px" }' size="small" autocomplete="off" :placeholder="$lang.enter_email" clearable="" v-model="formData.email"></el-input>
           </el-form-item>
-          <admin-alert-contact :form="formData" />
+          <admin-alert-contact :form="formData" :saved="savedContact" />
           <el-form-item :label="$lang.password" prop="pwd">
             <el-input :style='{   width: "200px" }' size="small" type="password" maxlength="64" autocomplete="new-password" :placeholder="$lang.please_enter_password" clearable="" v-model="formData.pwd"></el-input>
           </el-form-item>
@@ -280,38 +280,33 @@ export default function (e, t, a) {
           this.$router.go(-1);
         },
         assignment: function () {
-          Object.assign(this.submitFormInfo, alertContact.values(this.formData));
+          delete this.submitFormInfo.other_contact;
+          delete this.submitFormInfo.other_contact_type;
+          Object.assign(this.submitFormInfo, alertContact.payload(this.formData, this.savedContact));
           this.submitFormInfo.role_id = this.formData.adminName, this.submitFormInfo.user_login = this.formData.userName, this.submitFormInfo.user_nickname = this.formData.realName, this.submitFormInfo.user_email = this.formData.email, this.submitFormInfo.user_pass = this.formData.pwd, this.submitFormInfo.signature = this.formData.signature, this.submitFormInfo.user_status = this.formData.disable ? 0 : 1, this.submitFormInfo.language = this.formData.language, this.submitFormInfo.dept_id = this.formData.department, this.submitFormInfo.is_sale = this.formData.is_sale, this.submitFormInfo.sale_is_use = this.formData.sale_is_use, this.submitFormInfo.only_mine = this.formData.only_mine, this.submitFormInfo.is_receive = this.formData.is_receive;
         },
-        editInit: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var a, r, n, i, o;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return a = e.$route.query.id, t.next = 3, Object(s["d"])(a);
-                case 3:
-                  if (r = t.sent, n = r.data, i = r.data.user, 200 === n.status) {
-                    t.next = 9;
-                    break;
-                  }
-                  return e.$message.error(n.msg), t.abrupt("return");
-                case 9:
-                  e.departmentOptions = n.depts, e.adminNameOptions = n.roles, e.formData.id = i.id, e.formData.realName = i.user_nickname, e.formData.adminName = i.role_id, e.formData.userName = i.user_login, e.formData.email = i.user_email, e.formData.signature = i.signature, e.formData.language = i.language, e.formData.disable = Boolean(!i.user_status), e.formData.is_sale = i.is_sale, e.formData.sale_is_use = i.sale_is_use, e.formData.only_mine = i.only_mine, e.formData.is_receive = i.is_receive, e.$set(e.formData, "department", n.dept_select), o = JSON.parse(localStorage.getItem("userInfo") || "null");
-                  e.savedContact = alertContact.values(i);
-                  Object.assign(e.formData, e.savedContact);
-                  if (o && o.id === i.id) {
-                    const {other_contact, ...profile} = i;
-                    localStorage.setItem("userInfo", JSON.stringify(profile));
-                    e.$store.dispatch("addmanagerInfo", profile);
-                  }
-                case 28:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async editInit() {
+          const {data} = await s.d(this.$route.query.id);
+          if (data.status !== 200) {
+            this.$message.error(data.msg);
+            return;
+          }
+          const {user} = data;
+          this.departmentOptions = data.depts;
+          this.adminNameOptions = data.roles;
+          this.savedContact = alertContact.values(user);
+          Object.assign(this.formData, this.savedContact, {
+            id: user.id, realName: user.user_nickname, adminName: user.role_id, userName: user.user_login,
+            email: user.user_email, signature: user.signature, language: user.language, disable: !user.user_status,
+            is_sale: user.is_sale, sale_is_use: user.sale_is_use, only_mine: user.only_mine, is_receive: user.is_receive,
+            department: data.dept_select
+          });
+          const cached = alertContact.readProfile(localStorage);
+          if (cached && (cached.id == null ? cached.user_login === user.user_login : Number(cached.id) === Number(user.id))) {
+            const profile = alertContact.displayProfile(user);
+            localStorage.setItem("userInfo", JSON.stringify(profile));
+            this.$store.dispatch("addmanagerInfo", profile);
+          }
         },
         addInit: function () {
           var e = this;

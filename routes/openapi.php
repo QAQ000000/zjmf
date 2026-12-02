@@ -96,24 +96,28 @@ Route::middleware(['zjmf.check'])->group(function () {
     });
     Route::get("products/renew/batch", [App\Http\Controllers\OpenApi\ProductController::class, 'renewBatchPage']);
     Route::get("hosts/renew/batch", [App\Http\Controllers\OpenApi\HostController::class, 'renewBatchPage']);
-    Route::get("hosts/{id}/module", [App\Http\Controllers\OpenApi\HostController::class, 'module']);
-    Route::put("hosts/{id}/module/repassword", [App\Http\Controllers\OpenApi\HostController::class, 'repassword']);
-    Route::get("hosts/{id}/module/reinstall", [App\Http\Controllers\OpenApi\HostController::class, 'getReinstall']);
-    Route::put("hosts/{id}/module/reinstall", [App\Http\Controllers\OpenApi\HostController::class, 'reinstall']);
-    Route::put("hosts/{id}/module/on", [App\Http\Controllers\OpenApi\HostController::class, 'on']);
-    Route::put("hosts/{id}/module/off", [App\Http\Controllers\OpenApi\HostController::class, 'off']);
-    Route::put("hosts/{id}/module/reboot", [App\Http\Controllers\OpenApi\HostController::class, 'reboot']);
-    Route::put("hosts/{id}/module/hard_off", [App\Http\Controllers\OpenApi\HostController::class, 'hardOff']);
-    Route::put("hosts/{id}/module/hard_reboot", [App\Http\Controllers\OpenApi\HostController::class, 'hardReboot']);
-    Route::put("hosts/{id}/module/bmc", [App\Http\Controllers\OpenApi\HostController::class, 'bmc']);
-    Route::put("hosts/{id}/module/kvm", [App\Http\Controllers\OpenApi\HostController::class, 'kvm']);
-    Route::put("hosts/{id}/module/ikvm", [App\Http\Controllers\OpenApi\HostController::class, 'ikvm']);
-    Route::put("hosts/{id}/module/vnc", [App\Http\Controllers\OpenApi\HostController::class, 'vnc']);
-    Route::put("hosts/{id}/module/rescue", [App\Http\Controllers\OpenApi\HostController::class, 'rescue']);
-    Route::get("hosts/{id}/module/charts", [App\Http\Controllers\OpenApi\HostController::class, 'charts']);
-    Route::get("hosts/{id}/module/status", [App\Http\Controllers\OpenApi\HostController::class, 'status']);
-    Route::post("hosts/{id}/module/reinstall_buy", [App\Http\Controllers\OpenApi\HostController::class, 'reinstallBuy']);
-    Route::post("hosts/{id}/module/flow_packet_buy", [App\Http\Controllers\OpenApi\HostController::class, 'flowPacketBuy']);
+    Route::middleware(RequireContactPermission::class.':products')->group(function () {
+        Route::get("hosts/{id}/module", [App\Http\Controllers\OpenApi\HostController::class, 'module']);
+        Route::get("hosts/{id}/module/reinstall", [App\Http\Controllers\OpenApi\HostController::class, 'getReinstall']);
+        Route::get("hosts/{id}/module/charts", [App\Http\Controllers\OpenApi\HostController::class, 'charts']);
+        Route::get("hosts/{id}/module/status", [App\Http\Controllers\OpenApi\HostController::class, 'status']);
+    });
+    Route::middleware(RequireContactPermission::class.':manageproducts')->group(function () {
+        Route::put("hosts/{id}/module/repassword", [App\Http\Controllers\OpenApi\HostController::class, 'repassword']);
+        Route::put("hosts/{id}/module/reinstall", [App\Http\Controllers\OpenApi\HostController::class, 'reinstall']);
+        Route::put("hosts/{id}/module/on", [App\Http\Controllers\OpenApi\HostController::class, 'on']);
+        Route::put("hosts/{id}/module/off", [App\Http\Controllers\OpenApi\HostController::class, 'off']);
+        Route::put("hosts/{id}/module/reboot", [App\Http\Controllers\OpenApi\HostController::class, 'reboot']);
+        Route::put("hosts/{id}/module/hard_off", [App\Http\Controllers\OpenApi\HostController::class, 'hardOff']);
+        Route::put("hosts/{id}/module/hard_reboot", [App\Http\Controllers\OpenApi\HostController::class, 'hardReboot']);
+        Route::put("hosts/{id}/module/bmc", [App\Http\Controllers\OpenApi\HostController::class, 'bmc']);
+        Route::put("hosts/{id}/module/kvm", [App\Http\Controllers\OpenApi\HostController::class, 'kvm']);
+        Route::put("hosts/{id}/module/ikvm", [App\Http\Controllers\OpenApi\HostController::class, 'ikvm']);
+        Route::put("hosts/{id}/module/vnc", [App\Http\Controllers\OpenApi\HostController::class, 'vnc']);
+        Route::put("hosts/{id}/module/rescue", [App\Http\Controllers\OpenApi\HostController::class, 'rescue']);
+        Route::post("hosts/{id}/module/reinstall_buy", [App\Http\Controllers\OpenApi\HostController::class, 'reinstallBuy']);
+        Route::post("hosts/{id}/module/flow_packet_buy", [App\Http\Controllers\OpenApi\HostController::class, 'flowPacketBuy']);
+    });
     Route::middleware(RequireContactPermission::class.':tickets')->group(function () {
         Route::get("tickets", [App\Http\Controllers\OpenApi\TicketController::class, 'getTickets']);
         Route::get("tickets/page", [App\Http\Controllers\OpenApi\TicketController::class, 'getOpenTicketPage']);

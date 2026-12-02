@@ -206,7 +206,7 @@ final class AdminListPaginationConsistencyTest extends TestCase
                 ->assertJsonPath('count', 2)->assertJsonPath('list.0.id', 2);
             if ($url === '/admin/adminuser') {
                 $page->assertJsonPath('list.0.mobile', '****1111')
-                    ->assertJsonPath('list.0.other_contact', '已配置');
+                    ->assertJsonPath('list.0.other_contact_configured', true)->assertJsonMissingPath('list.0.other_contact');
             }
         }
     }

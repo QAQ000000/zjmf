@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -338,6 +339,48 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $this->assertDatabaseHas('configuration', ['setting' => 'second_verify_admin', 'value' => '0']);
         $this->assertDatabaseHas('configuration', ['setting' => 'title', 'value' => 'changed']);
         $this->assertDatabaseMissing('configuration', ['setting' => 'code']);
+    }
+
+    public function test_login_verification_rejects_invalid_types_and_consumes_a_valid_code_once(): void
+    {
+        $this->settings['second_verify_admin'] = '1';
+        $this->createSchema('option');
+        $this->seedMenuRules();
+        $this->seedOldAdmins();
+
+        $credentials = ['username' => 'old-admin', 'password' => self::PASSWORD];
+        $this->postJson('/admin/second_verify_send', ['action' => 'login'] + $credentials)
+            ->assertOk()->assertJsonPath('status', 200);
+        $code = $this->verificationDeliveries[0]['code'];
+        $key = 'login_admin_old-admin@example.test';
+
+        $this->postJson('/admin/login', $credentials)
+            ->assertOk()->assertJsonPath('msg', '验证码不能为空');
+        foreach ([0, true, [$code], $code, '000000'] as $invalid) {
+            $this->postJson('/admin/login', $credentials + ['code' => $invalid])
+                ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码错误');
+            $this->assertSame($code, Cache::get($key));
+            $this->assertFalse(session()->has('ADMIN_ID'));
+        }
+
+        $submission = $credentials + ['code' => (string) $code];
+        $lock = Cache::lock($key.':lock', 10);
+        $this->assertTrue($lock->get());
+        try {
+            $this->postJson('/admin/login', $submission)
+                ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码错误');
+            $this->assertSame($code, Cache::get($key));
+            $this->assertFalse(session()->has('ADMIN_ID'));
+        } finally {
+            $lock->release();
+        }
+
+        $this->postJson('/admin/login', $submission)->assertOk()->assertJsonPath('status', 200);
+        $this->assertNull(Cache::get($key));
+        $this->postJson('/admin/logout')->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/admin/login', $submission)
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '验证码错误');
+        $this->assertFalse(session()->has('ADMIN_ID'));
     }
 
     public static function historicalDiscountStates(): array

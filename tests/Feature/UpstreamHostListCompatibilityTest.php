@@ -49,7 +49,8 @@ class UpstreamHostListCompatibilityTest extends TestCase
             $automatic = $hosts[41];
             $this->assertSame('Alpha automatic', $automatic['name']);
             $this->assertSame('Automatic supplier', $automatic['server_name']);
-            $this->assertSame('Host-41-password', $automatic['password']);
+            $this->assertArrayNotHasKey('password', $automatic);
+            $response->assertDontSee('Host-41-password');
             $this->assertSame('18.00', $automatic['product_price']);
             $this->assertSame('12.00', $automatic['cost']);
             $this->assertSame('12.00', $automatic['profit']);

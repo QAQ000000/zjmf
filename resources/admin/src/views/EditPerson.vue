@@ -37,7 +37,7 @@
         </el-form-item>
       </el-col>
       <el-col :span="16" :xs="24" :md="16">
-        <admin-alert-contact :form="formData" />
+        <admin-alert-contact :form="formData" :saved="savedForm || {}" />
       </el-col>
     </el-row>
     <el-col class="tac" :span="24">
@@ -140,9 +140,9 @@ export default function (e, a, t) {
             const {user, lang} = response.data;
             this.languageOptions = JSON.parse(localStorage.getItem("zjmf_cw_lang_obj") || "null") ||
               Object.entries(lang).map(([display_flag, display_name]) => ({display_flag, display_name}));
-            this.savedForm = {
-              ...user, ...alertContact.values(user), original_pass: "", user_pass: "", re_user_pass: ""
-            };
+            const {id, user_login, user_email, language} = user;
+            this.savedForm = {id, user_login, user_email, language,
+              ...alertContact.values(user), original_pass: "", user_pass: "", re_user_pass: ""};
             this.formData = {...this.savedForm};
           } catch (error) {
             this.$message.error(error.message);
@@ -163,7 +163,9 @@ export default function (e, a, t) {
           if (this.loading) return;
           this.loading = true;
           try {
-            const {data: response} = await i.a({...this.formData, code});
+            const {id, user_login, user_email, language, original_pass, user_pass, re_user_pass} = this.formData;
+            const {data: response} = await i.a({id, user_login, user_email, language, original_pass, user_pass, re_user_pass,
+              ...alertContact.payload(this.formData, this.savedForm), code});
             if (response.status !== 200) {
               this.$message.error(response.msg);
               return;

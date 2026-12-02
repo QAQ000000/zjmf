@@ -4,11 +4,11 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 const {test} = require('node:test');
 
-function load(source, services = {}) {
+function load(source, services = {}, localStorage = {getItem: () => null}) {
     const script = readFileSync(join(__dirname, '../src', source), 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
     const factory = vm.runInNewContext('(' + script.replace('export default ', '') + ')', {
         __adminRender0() {}, __adminStaticRenderFns0: [], window: {zjmf_cw_lang: {}, document: {body: {clientWidth: 1440}}},
-        localStorage: {getItem: () => null}, Object, Array, Number,
+        localStorage, Object, Array, Number,
     });
     const requireModule = id => services[id] || (id === '2877' ? {a: component => ({exports: component})} : {});
     requireModule.r = () => {};
@@ -39,7 +39,8 @@ test('personal contacts can be edited and cleared with second verification and a
         '4aaa': {
             b: async () => ok({user: {
                 user_email: 'previous@example.test', mobile: '+86-13800138000',
-                other_contact_type: 'wecom', other_contact: 'https://example.test/key',
+                other_contact_type: 'wecom', other_contact_configured: true, other_contact: 'https://example.test/key',
+                user_pass: 'fixture-hash',
             }, lang: {CN: '中文'}}),
             a: async data => { saves.push(data); return ok({}); },
         },
@@ -49,6 +50,13 @@ test('personal contacts can be edited and cleared with second verification and a
     });
     await page.getAdminData();
     assert.equal(page.formData.mobile, '+86-13800138000');
+    assert.equal(page.formData.other_contact, '');
+    assert.equal(page.formData.user_pass, '');
+    await page.editAdminDataApi();
+    assert.equal(Object.hasOwn(saves[0], 'other_contact'), false);
+    assert.equal(Object.hasOwn(saves[0], 'other_contact_type'), false);
+    assert.equal(Object.hasOwn(saves[0], 'other_contact_configured'), false);
+    saves.length = 0;
     contacts.default.methods.setType.call({form: page.formData}, '');
     assert.equal(page.formData.other_contact, '');
     page.resetForm();
@@ -74,14 +82,57 @@ test('admin create and edit payloads include contact fields, with reset restorin
     const entered = {mobile: '+1-2025550199', other_contact_type: 'text', other_contact: 'On call'};
     Object.assign(page.formData, entered);
     page.assignment();
-    assert.deepEqual(contacts.values(page.submitFormInfo), entered);
-    page.savedContact = contacts.values(entered);
+    for (const [key, value] of Object.entries(entered)) assert.equal(page.submitFormInfo[key], value);
+    page.savedContact = contacts.values({...entered, other_contact_configured: true});
     contacts.default.methods.setType.call({form: page.formData}, '');
     page.assignment();
     assert.equal(page.submitFormInfo.other_contact, '');
     assert.equal(page.submitFormInfo.other_contact_type, '');
     page.resetForm();
-    assert.deepEqual(contacts.values(page.formData), entered);
+    assert.equal(page.formData.other_contact_type, 'text');
+    assert.equal(page.formData.other_contact, '');
+    page.assignment();
+    assert.equal(Object.hasOwn(page.submitFormInfo, 'other_contact_type'), false);
+    assert.equal(Object.hasOwn(page.submitFormInfo, 'other_contact'), false);
+    page.formData.other_contact = 'New number';
+    page.assignment();
+    assert.equal(page.submitFormInfo.other_contact, 'New number');
+    assert.equal(page.submitFormInfo.other_contact_type, 'text');
+});
+
+test('editing administrator details sanitizes browser storage and only dispatches a display profile', async () => {
+    const storage = new Map([['userInfo', JSON.stringify({id: '12', user_login: 'operator', user_pass: 'old-hash', other_contact: 'old-hook'})]]);
+    const localStorage = {
+        getItem: key => storage.get(key) ?? null,
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: key => storage.delete(key),
+    };
+    const user = {id: 12, user_login: 'operator', user_nickname: 'Operator', user_pass: 'fixture-hash',
+        other_contact: 'fixture-hook', other_contact_type: 'webhook', other_contact_configured: true};
+    const dispatched = [];
+    const page = mount(load('views/AdminEdit.vue', {'admin-alert-contact': contacts,
+        c9da: {d: async () => ({data: {status: 200, user, depts: [], roles: [], dept_select: []}})},
+    }, localStorage).default, {...feedback, $lang: {}, $route: {query: {id: 12}},
+        $store: {dispatch: (action, payload) => dispatched.push([action, JSON.parse(JSON.stringify(payload))])},
+    });
+
+    await page.editInit();
+    const expected = {id: 12, user_login: 'operator', user_nickname: 'Operator'};
+    assert.deepEqual(JSON.parse(localStorage.getItem('userInfo')), expected);
+    assert.deepEqual(dispatched, [['addmanagerInfo', expected]]);
+    assert.equal(page.formData.other_contact, '');
+    assert.equal(page.savedContact.other_contact_configured, true);
+    assert.equal(Object.hasOwn(page.formData, 'user_pass'), false);
+});
+
+test('the cached administrator profile is scrubbed even without opening a form', () => {
+    let raw = JSON.stringify({id: 12, user_login: 'operator', user_pass: 'old-hash', other_contact: 'old-hook'});
+    const storage = {getItem: () => raw, setItem: (_, value) => { raw = value; }, removeItem: () => { raw = null; }};
+    contacts.readProfile(storage);
+    assert.deepEqual(JSON.parse(raw), {id: 12, user_login: 'operator', user_nickname: ''});
+    raw = JSON.stringify('invalid profile');
+    assert.equal(contacts.readProfile(storage), null);
+    assert.equal(raw, null);
 });
 
 test('monitor saves only rule inputs and keeps a conflict on the current page', async () => {

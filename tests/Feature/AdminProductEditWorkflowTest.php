@@ -79,6 +79,7 @@ class AdminProductEditWorkflowTest extends TestCase
         DB::table('user')->insert([
             'id' => 2, 'user_login' => 'Limited editor', 'last_login_time' => time(),
         ]);
+        DB::table('role')->insert(['id' => 2, 'status' => 1]);
         DB::table('role_user')->insert(['user_id' => 2, 'role_id' => 2]);
         DB::table('auth_rule')->insert([
             'name' => 'app\\admin\\controller\\Productcontroller::edit', 'title' => 'Save product',

@@ -49,6 +49,7 @@ class ClientHostDetailsWorkflowTest extends TestCase
             ['id' => 71, 'uid' => 7, 'status' => 1, 'permissions' => 'emails,products'],
             ['id' => 72, 'uid' => 7, 'status' => 0, 'permissions' => 'products'],
             ['id' => 73, 'uid' => 9, 'status' => 1, 'permissions' => 'products'],
+            ['id' => 74, 'uid' => 7, 'status' => 1, 'permissions' => 'manageproducts'],
         ]);
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
         DB::table('products')->insert([
@@ -370,7 +371,7 @@ class ClientHostDetailsWorkflowTest extends TestCase
             'id' => 88, 'os_id' => 45, 'confirm' => 1,
             'dcim' => $portParameter + ['password' => 'NewPass2026', 'action' => 1, 'mcon' => '2', 'disk' => 2,
                 'part_type' => 1, 'format_data_disk' => 1],
-        ], $this->identity(7, 71))->assertOk()->assertJsonPath('status', 400)
+        ], $this->identity(7, 74))->assertOk()->assertJsonPath('status', 400)
             ->assertJsonPath('confirm', true)->assertJsonPath('price', 12.5);
         $this->assertDatabaseEmpty('host_config_options');
     }
@@ -423,7 +424,7 @@ class ClientHostDetailsWorkflowTest extends TestCase
             DB::table('user')->insert(['id' => 1, 'user_login' => 'fixture-admin', 'last_login_time' => time()]);
             $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
         } else {
-            $headers = $this->identity(7, 71);
+            $headers = $this->identity(7, 74);
         }
         $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
             ->withArgs(static fn ($url, $data) => parse_url($url, PHP_URL_HOST) === 'provider.example.invalid'
@@ -453,7 +454,7 @@ class ClientHostDetailsWorkflowTest extends TestCase
         $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
         foreach ([[9, 0], [7, 70], [7, 72], [7, 73]] as [$uid, $contactId]) {
             $this->json($method, $route, $payload + ['uid' => 7, 'contactid' => 0], $this->identity($uid, $contactId))
-                ->assertOk()->assertJsonPath('status', $denial)->assertJsonStructure(['status', 'msg']);
+                ->assertOk()->assertJsonPath('status', $contactId === 0 ? $denial : 403)->assertJsonStructure(['status', 'msg']);
         }
         $this->assertSame(0, DB::table('activity_log')->count());
         $this->assertDatabaseEmpty('run_maping');
@@ -477,11 +478,12 @@ class ClientHostDetailsWorkflowTest extends TestCase
         $this->postJson('/admin/dcim/on', ['id' => 11])
             ->assertOk()->assertJsonPath('status', 405);
 
-        $this->createLegacyTables(['auth_rule']);
+        $this->createLegacyTables(['role', 'auth_access', 'auth_rule']);
         DB::table('user')->insert([
             'id' => 2, 'user_login' => 'fixture-limited-admin', 'last_login_time' => time(),
         ]);
         DB::table('role_user')->insert(['user_id' => 2, 'role_id' => 2]);
+        DB::table('role')->insert(['id' => 2, 'status' => 1]);
         DB::table('auth_rule')->insert([
             'name' => 'app\\admin\\controller\\Provisioncontroller::execute', 'title' => 'Operate host',
         ]);
@@ -532,7 +534,7 @@ class ClientHostDetailsWorkflowTest extends TestCase
                 && $data === ['id' => 81, 'password' => 'NewPass2026', 'other_user' => 0, 'user' => '', 'action' => '', 'is_api' => 1])
             ->andReturn(['status' => 200]);
 
-        $this->putJson('/openapi/hosts/11/module/repassword', ['id' => 88, 'password' => 'NewPass2026'], $this->identity(7, 71))
+        $this->putJson('/openapi/hosts/11/module/repassword', ['id' => 88, 'password' => 'NewPass2026'], $this->identity(7, 74))
             ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('msg', '发起成功');
     }
 

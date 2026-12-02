@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Logic\Product;
+use App\Support\AdminAccess;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -296,7 +297,7 @@ if (!function_exists('cmf_get_plugin_config')) {
 if (!function_exists('cmf_auth_check')) {
     function cmf_auth_check(int $userId, string|array|null $name = null, string $relation = 'or'): bool
     {
-        return $userId === 1;
+        return AdminAccess::allows($userId, $name, $relation);
     }
 }
 

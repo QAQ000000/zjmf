@@ -32,7 +32,10 @@ class DcimAddOnOrderTest extends TestCase
         (require database_path('migrations/2026_11_28_000006_track_dcim_add_on_delivery.php'))->up();
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'dcim-add-ons']);
         DB::table('clients')->insert(['id' => 7, 'status' => 1, 'defaultgateway' => 'test-payment']);
-        DB::table('contacts')->insert(['id' => 14, 'uid' => 7, 'status' => 1, 'permissions' => 'emails']);
+        DB::table('contacts')->insert([
+            ['id' => 14, 'uid' => 7, 'status' => 1, 'permissions' => 'emails'],
+            ['id' => 15, 'uid' => 7, 'status' => 1, 'permissions' => 'products'],
+        ]);
         DB::table('products')->insert(['id' => 22, 'name' => 'Physical host', 'type' => 'dcim', 'api_type' => 'normal', 'config_option1' => 'rent']);
         DB::table('host')->insert([
             'id' => 41, 'uid' => 7, 'productid' => 22, 'domainstatus' => 'Active', 'serverid' => 11, 'dcimid' => 151,
@@ -99,10 +102,10 @@ class DcimAddOnOrderTest extends TestCase
     }
 
     #[DataProvider('purchaseRoutes')]
-    public function test_purchase_denies_contact_without_product_permission(string $route, string $type): void
+    public function test_purchase_denies_contact_without_management_permission(string $route, string $type): void
     {
-        $this->postJson($route, $this->payload($route), $this->identity(14))
-            ->assertOk()->assertJsonPath('status', 400);
+        $this->postJson($route, $this->payload($route), $this->identity(15))
+            ->assertOk()->assertJsonPath('status', 403);
         $this->assertDatabaseEmpty('invoices');
         $this->assertDatabaseEmpty('dcim_buy_record');
     }
@@ -239,7 +242,7 @@ class DcimAddOnOrderTest extends TestCase
         $this->postJson('/dcim/check_all_status', $ids, $this->identity())->assertOk()
             ->assertJsonPath('status', 200)->assertJsonPath('data', [42, 43]);
         $route = '/openapi/hosts/43/module/status?type=reinstall';
-        $this->getJson($route, $this->identity(14))->assertOk()->assertJsonPath('status', 400);
+        $this->getJson($route, $this->identity(14))->assertOk()->assertJsonPath('status', 403);
         $this->getJson($route, $this->identity())->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.reinstall', '重装系统中')->assertJsonPath('data.step', '重装系统中');
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\AdminClientScope;
 use App\Support\ThinkDbBridge;
 
 /**
@@ -18,48 +19,30 @@ class GetUserController extends AdminBaseController
 		$this->user = array_intersect_key($this->authenticatedAdmin, array_flip([
 			"id", "is_sale", "sale_is_use", "only_mine", "cat_ownerless",
 		]));
-		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-			$client = \App\Support\ThinkDbBridge::name("clients");
-			if ($this->user["only_mine"] && $this->user["cat_ownerless"]) {
-				$client->whereIn("sale_id", [$this->user["id"], 0]);
-			}
-			if ($this->user["only_mine"] && !$this->user["cat_ownerless"]) {
-				$client->whereIn("sale_id", [$this->user["id"]]);
-			}
-			if (!$this->user["only_mine"] && !$this->user["cat_ownerless"]) {
-				$client->whereNotIn("sale_id", [0]);
-			}
-			$uids = $client->column("id");
-			$this->str = $uids;
+
+		if ($this->restrictsClientScope()) {
+			$this->str = AdminClientScope::apply(ThinkDbBridge::name("clients"), $this->user)->column("id");
 		}
 	}
+
 	protected function restrictsClientScope(): bool
 	{
-		return (int) ($this->user["id"] ?? cmf_get_current_admin_id()) !== 1 && !empty($this->user["is_sale"]);
+		return AdminClientScope::restricts($this->user ?? []);
 	}
 
 	protected function mayAccessClient(array $client): bool
 	{
-		if (!$this->restrictsClientScope()) {
-			return true;
-		}
-		$adminId = (int) $this->user["id"];
-		$owner = $client["sale_id"] ?? null;
-		$ownerless = !empty($this->user["cat_ownerless"]);
-		if (!empty($this->user["only_mine"])) {
-			return $owner !== null && ((int) $owner === $adminId || ($ownerless && (int) $owner === 0));
-		}
-		return $ownerless || ($owner !== null && (int) $owner !== 0);
+		return AdminClientScope::allows($this->user ?? [], $client);
 	}
 
 	protected function mayAccessClientId(int $uid, bool $lock = false): bool
 	{
-		if (!$this->restrictsClientScope()) {
-			return true;
-		}
-		$query = ThinkDbBridge::name("clients")->field("sale_id")->where("id", $uid);
-		$client = ($lock ? $query->lock() : $query)->find();
-		return $client !== null && $this->mayAccessClient($client);
+		return $this->mayAccessClientIds([$uid], $lock);
+	}
+
+	protected function mayAccessClientIds(array $uids, bool $lock = false): bool
+	{
+		return AdminClientScope::allowsClientIds($this->user ?? [], $uids, $lock);
 	}
 
 	/**

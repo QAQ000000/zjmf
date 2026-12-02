@@ -15,7 +15,7 @@ trait AdminProductEditFixtures
     {
         config(['app.key' => 'base64:'.base64_encode(str_repeat('p', 32))]);
         $this->createProductEditTables([
-            'option', 'configuration', 'user', 'role_user', 'auth_rule', 'user_token',
+            'option', 'configuration', 'user', 'role', 'role_user', 'auth_rule', 'auth_access', 'user_token',
             'activity_log', 'admin_log', 'menu_active', 'menus', 'products', 'product_groups',
             'product_upgrade_products', 'customfields', 'product_config_groups',
             'product_config_links', 'product_config_options', 'product_config_options_sub',

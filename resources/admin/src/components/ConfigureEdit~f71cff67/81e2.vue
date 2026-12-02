@@ -314,7 +314,7 @@ export default function (e, t, a) {
           if (host.assignedips && !(upstream.assignedips || "").includes(host.assignedips.split(",", 1)[0])) {
             textArr2.push("供应商分配的其他ip与本地不一致");
           }
-          if (host.password != upstream.password) textArr2.push("供应商的密码与本地不一致");
+          if (upstream.password_mismatches?.[host.id] === true) textArr2.push("供应商的密码与本地不一致");
           if (host.nextduedate - upstream.nextduedate > 30) textArr2.push("供应商产品到期时间比本地早");
           return {...upstream, textArr, textArr2};
         },

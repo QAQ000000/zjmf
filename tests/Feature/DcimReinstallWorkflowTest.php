@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Http\LegacyRequest;
+use App\Http\Middleware\RequireContactPermission;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\Host;
 use App\Services\PluginManager;
 use Firebase\JWT\JWT;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +37,10 @@ final class DcimReinstallWorkflowTest extends TestCase
             ['setting' => 'second_verify_action_home', 'value' => ''],
         ]);
         DB::table('clients')->insert(['id' => 7, 'status' => 1, 'email' => 'owner@example.invalid']);
-        DB::table('contacts')->insert(['id' => 14, 'uid' => 7, 'status' => 1, 'permissions' => 'emails']);
+        DB::table('contacts')->insert([
+            ['id' => 14, 'uid' => 7, 'status' => 1, 'permissions' => 'products'],
+            ['id' => 15, 'uid' => 7, 'status' => 1, 'permissions' => 'manageproducts'],
+        ]);
         DB::table('products')->insert([
             'id' => 21, 'name' => 'E4 fixture', 'type' => 'dcimcloud', 'api_type' => 'normal', 'server_group' => 5,
             'password' => '{"show":false}',
@@ -119,12 +124,59 @@ final class DcimReinstallWorkflowTest extends TestCase
     }
 
     #[DataProvider('clientRoutes')]
-    public function test_contact_without_products_permission_has_no_module_calls(string $method, string $route, array $payload): void
+    public function test_contact_without_management_permission_has_no_module_calls(string $method, string $route, array $payload): void
     {
         $this->partialMock(DcimCloud::class)->shouldNotReceive('curl');
 
-        $this->json($method, $route, $payload, $this->identity(14))->assertOk()->assertJsonPath('status', 406);
+        $this->json($method, $route, $payload, $this->identity(14))->assertOk()->assertJsonPath('status', 403);
         $this->assertDatabaseHas('host', ['id' => 41, 'uid' => 7, 'os' => 'Previous OS', 'reinstall_info' => '']);
+    }
+
+    public function test_dedicated_reinstall_requires_management_permission_in_the_controller(): void
+    {
+        $this->physical('rent');
+        $this->withoutMiddleware(RequireContactPermission::class);
+        $this->partialMock(Dcim::class)->shouldNotReceive('post');
+
+        $openApiPayload = ['os_id' => 32, 'dcim' => ['password' => 'SyntheticPass1!', 'port' => 22]];
+        foreach (['openapi', 'v1'] as $prefix) {
+            $this->putJson('/'.$prefix.'/hosts/41/module/reinstall', $openApiPayload, $this->identity(14))
+                ->assertOk()->assertJsonPath('status', 403);
+        }
+        $this->postJson('/dcim/reinstall', ['id' => 41, 'os' => 32, 'password' => 'SyntheticPass1!'], $this->identity(14))
+            ->assertOk()->assertJsonPath('status', 403);
+        $this->assertDatabaseHas('host', ['id' => 41, 'os' => 'Previous OS', 'reinstall_info' => '']);
+    }
+
+    public function test_module_reinstall_options_require_products_permission(): void
+    {
+        foreach (['openapi', 'v1'] as $prefix) {
+            $this->getJson('/'.$prefix.'/hosts/41/module/reinstall', $this->identity(14))
+                ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.os.0.os_id', 32);
+            $this->getJson('/'.$prefix.'/hosts/41/module/reinstall', $this->identity(15))
+                ->assertOk()->assertJsonPath('status', 403);
+        }
+    }
+
+    public function test_management_permission_allows_an_owned_cloud_host_reinstall(): void
+    {
+        $this->partialMock(DcimCloud::class)->shouldReceive('curl')->once()->andReturn(['status' => 'success']);
+
+        $this->putJson('/v1/hosts/41/module/reinstall', ['os_id' => 32], $this->identity(15))
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('host', ['id' => 41, 'os' => 'Fixture Linux']);
+    }
+
+    public function test_direct_host_service_blocks_contacts_without_management_permission(): void
+    {
+        $request = Request::create('/');
+        $request->attributes->set('uid', 7);
+        $request->attributes->set('contactid', 14);
+        $this->app->instance('request', $request);
+        $this->partialMock(DcimCloud::class)->shouldNotReceive('curl');
+
+        $this->expectException(HttpResponseException::class);
+        (new Host())->reinstall(41, 32);
     }
 
     public function test_dedicated_reinstall_confirmation_does_not_use_the_quota(): void

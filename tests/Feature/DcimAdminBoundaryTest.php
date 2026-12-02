@@ -21,7 +21,7 @@ class DcimAdminBoundaryTest extends TestCase
         $this->createProductEditTables([
             'activity_log', 'admin_log', 'clients', 'configuration', 'customfields', 'customfieldsvalues',
             'dcim_servers', 'host', 'products', 'product_config_links', 'product_config_options', 'product_config_options_sub',
-            'role_user', 'server_groups', 'servers', 'user',
+            'role', 'role_user', 'server_groups', 'servers', 'user',
             'user_token', 'zjmf_finance_api',
         ]);
         Schema::create('options', static fn ($table) => $table->id());
@@ -259,6 +259,7 @@ class DcimAdminBoundaryTest extends TestCase
     {
         DB::table('user')->insert(['id' => $id, 'user_login' => 'fixture-admin-'.$id, 'last_login_time' => time(),
             'is_sale' => (int) ($id > 1), 'only_mine' => 1, 'cat_ownerless' => 0]);
+        DB::table('role')->insertOrIgnore(['id' => 1, 'status' => 1]);
         DB::table('role_user')->insert(['user_id' => $id, 'role_id' => 1]);
         $this->withSession(['ADMIN_ID' => $id, 'AUTH_ROLE_IDS_'.$id => [1]]);
     }

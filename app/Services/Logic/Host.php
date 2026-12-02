@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Support\ContactPermissions;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,13 @@ class Host
 	public function initialize()
 	{
 		$this->lang = get_system_langs();
+	}
+
+	private function requireManagementPermission(): void
+	{
+		if (!$this->is_admin) {
+			ContactPermissions::require(request(), 'manageproducts');
+		}
 	}
 
 	public function clientDueSummary(int $uid, int $now): array
@@ -211,6 +219,9 @@ class Host
 	 */
 	public function suspend($id, $reason_type = "other", $reason = "", $send = 0)
 	{
+		if ($reason_type === "self") {
+			$this->requireManagementPermission();
+		}
 		$host = (array) DB::table("host as a")->select("a.nextduedate", "a.id", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "c.email", "b.name", "a.uid", "a.domain", "a.nextinvoicedate", "b.api_type", "b.zjmf_api_id", "b.server_group", "a.dedicatedip")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
@@ -287,6 +298,9 @@ class Host
 	}
 	public function unsuspend($id, $send = 0, $type = "", $force_success = false)
 	{
+		if ($type === "self") {
+			$this->requireManagementPermission();
+		}
 		$query = DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "c.email", "a.uid", "a.domain", "a.nextinvoicedate", "a.suspendreason", "b.api_type", "b.zjmf_api_id", "b.server_group", "a.dedicatedip", "b.name")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id);
 		if (in_array($type, ["flow", "用量超额"], true)) {
 			$query->addSelect("a.serverid");
@@ -586,6 +600,7 @@ class Host
 
 	private function power($id, string $action, string $event, string $label): array
 	{
+		$this->requireManagementPermission();
 		if (is_array($id)) {
 			$result = ["status" => 200];
 			foreach ($id as $value) {
@@ -628,10 +643,11 @@ class Host
 
 	public function vnc($id)
 	{
+		$this->requireManagementPermission();
 		$id = (int) $id;
 		$request = request();
 		$expectedUid = $this->is_admin ? null : (int) $request->attributes->get('uid');
-		$host = $this->is_admin ? HostUpstreamBinding::forHost($id) : ClientHostDetails::operationHost($request, $id);
+		$host = $this->is_admin ? HostUpstreamBinding::forHost($id) : ClientHostDetails::operationHost($request, $id, 'manageproducts');
 		if (!$host) {
 			return ["status" => 406, "msg" => "ID错误"];
 		}
@@ -673,6 +689,7 @@ class Host
 	}
 	public function reinstall($id, $os, $port = 0, ?int $confirm = null, ?int $formatDataDisk = null)
 	{
+		$this->requireManagementPermission();
 		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.serverid", "a.dcimid", "a.os", "a.username", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "b.upstream_price_type", "b.upstream_price_value", "c.email", "a.uid", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;
@@ -770,6 +787,9 @@ class Host
 	}
 	public function status($id, $format = false)
 	{
+		if (!$this->is_admin) {
+			ContactPermissions::require(request(), 'products');
+		}
 		if (is_array($id)) {
 			$result["status"] = 200;
 			foreach ($id as $v) {
@@ -988,6 +1008,7 @@ class Host
 
 	public function crackPass($id, $new_pass = "")
 	{
+		$this->requireManagementPermission();
 		$host = (array) DB::table("host as a")
 			->select("a.id", "a.uid", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type",
 				"b.type", "b.api_type", "b.zjmf_api_id", "c.email", "b.server_group", "b.config_option1")
@@ -1229,6 +1250,7 @@ class Host
 	}
 	public function rescueSystem($id, $system)
 	{
+		$this->requireManagementPermission();
 		$host = (array) DB::table("host as a")->select("a.id", "a.productid", "a.domainstatus", "a.dcimid", "b.server_type", "b.type", "b.api_type", "b.zjmf_api_id", "c.email", "a.uid", "b.server_group")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 		if (empty($host)) {
 			$result["status"] = 406;

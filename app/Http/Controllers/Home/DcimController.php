@@ -8,6 +8,7 @@ use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimAddOnOrders;
 use App\Services\Logic\HostUpstreamBinding;
+use App\Support\ContactPermissions;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 
@@ -28,11 +29,15 @@ class DcimController extends CommonController
 		};
 		$submittedId = $this->request->isGet() ? $this->request->get("id") : $this->request->post("id");
 		$id = HostOperationRequest::id($submittedId ?? $this->request->route("id"));
-		$operations = ["on", "off", "reboot", "bmc", "kvm", "ikvm", "reinstall", "getReinstallStatus", "rescue", "crack_pass",
-			"cancelReinstall", "unsuspendReload", "refreshServerPowerStatus", "novnc", "hideLastResult",
+		$management = ["on", "off", "reboot", "bmc", "kvm", "ikvm", "reinstall", "rescue", "crack_pass",
+			"cancelReinstall", "unsuspendReload", "novnc", "hideLastResult",
 			"buyFlowPacket", "buyReinstallTimes"];
-		if (in_array($action, $operations, true) && !HostOperationRequest::owns(request(), $id)) {
-			throw new HttpResponseException(json(["status" => 400, "msg" => lang("ID_ERROR")]));
+		$managesHost = in_array($action, $management, true);
+		if ($managesHost || in_array($action, ["getReinstallStatus", "refreshServerPowerStatus"], true)) {
+			ContactPermissions::require(request(), $managesHost ? 'manageproducts' : 'products');
+			if (!HostOperationRequest::owns(request(), $id)) {
+				throw new HttpResponseException(json(["status" => 400, "msg" => lang("ID_ERROR")]));
+			}
 		}
 		if (!intval(request()->is_api)) {
 			$client = \App\Support\ThinkDbBridge::name("clients")->where("id", request()->uid)->find();
@@ -630,6 +635,7 @@ class DcimController extends CommonController
 	 */
 	public function novnc(\think\Request $request)
 	{
+		ContactPermissions::require(request(), 'manageproducts');
 		$id = HostOperationRequest::id($request->post("id"));
 		$restart = HostOperationRequest::mode($request->post("restart", 0), 0, 1);
 		$uid = (int) $request->uid;

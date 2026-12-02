@@ -27,9 +27,9 @@ final class AdminClientRequestWorkflowTest extends TestCase
         config(['app.key' => 'base64:'.base64_encode(str_repeat('k', 32)), 'zjmf.admin_prefix' => 'admin']);
         $this->createProductEditTables([
             'activity_log', 'admin_log', 'affiliates', 'affiliates_user', 'affiliates_user_temp',
-            'auth_rule', 'certifi_company', 'certifi_person', 'clients', 'configuration',
+            'auth_access', 'auth_rule', 'certifi_company', 'certifi_person', 'clients', 'configuration',
             'currencies', 'customfields', 'customfieldsvalues',
-            'nav_group', 'nav_group_user', 'option', 'plugin', 'role_user', 'user', 'user_token',
+            'nav_group', 'nav_group_user', 'option', 'plugin', 'role', 'role_user', 'user', 'user_token',
         ]);
         DB::table('user')->insert([
             ['id' => 1, 'user_login' => 'admin', 'user_nickname' => 'Administrator', 'is_sale' => 0,
@@ -37,6 +37,7 @@ final class AdminClientRequestWorkflowTest extends TestCase
             ['id' => 2, 'user_login' => 'seller', 'user_nickname' => 'Scoped Seller', 'is_sale' => 1,
                 'only_mine' => 1, 'user_status' => 1, 'last_login_time' => time()],
         ]);
+        DB::table('role')->insertOrIgnore(['id' => 1, 'status' => 1]);
         DB::table('role_user')->insert([['role_id' => 1, 'user_id' => 1], ['role_id' => 1, 'user_id' => 2]]);
         DB::table('configuration')->insert([
             ['setting' => 'per_page_limit', 'value' => '20'],

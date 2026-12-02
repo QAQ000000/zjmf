@@ -179,6 +179,34 @@ final class ContactRoutePermissionsTest extends TestCase
         $this->assertDatabaseEmpty('invoices');
     }
 
+    public function test_module_routes_distinguish_product_reads_and_controls_on_both_prefixes(): void
+    {
+        $writes = [];
+        DB::listen(static function (QueryExecuted $query) use (&$writes): void {
+            if (preg_match('/^\s*(?:insert|update|delete)\b/i', $query->sql)) {
+                $writes[] = $query->sql;
+            }
+        });
+
+        $controls = ['repassword', 'reinstall', 'on', 'off', 'reboot', 'hard_off', 'hard_reboot', 'bmc', 'kvm', 'ikvm', 'vnc', 'rescue'];
+        foreach (['openapi', 'v1'] as $prefix) {
+            $module = '/'.$prefix.'/hosts/5/module';
+            foreach ($controls as $action) {
+                $this->putJson($module.'/'.$action, [], $this->authorization(41))
+                    ->assertOk()->assertJsonPath('status', 403);
+            }
+            foreach (['reinstall_buy', 'flow_packet_buy'] as $action) {
+                $this->postJson($module.'/'.$action, [], $this->authorization(41))
+                    ->assertOk()->assertJsonPath('status', 403);
+            }
+            foreach (['', '/reinstall', '/charts', '/status'] as $action) {
+                $this->getJson($module.$action, $this->authorization(42))->assertOk()->assertJsonPath('status', 403);
+            }
+        }
+
+        $this->assertSame([], $writes);
+    }
+
     public function test_resolved_route_middleware_distinguishes_placing_orders_from_managing_hosts(): void
     {
         foreach ([

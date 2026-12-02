@@ -531,6 +531,9 @@ class PublicController extends BaseController
 				if ((int) $result["user_status"] !== 1 || ($result["id"] != 1 && empty($groups))) {
 					$this->error(lang("USE_DISABLED"));
 				}
+				if (($error = $this->verifyLoginCode((string) $result["user_email"])) !== null) {
+					$this->error($error);
+				}
 				session(["ADMIN_ID" => $result["id"]]);
 				session(["name" => $result["user_login"]]);
 				$result["last_login_ip"] = get_client_ip(0, true);
@@ -632,12 +635,20 @@ class PublicController extends BaseController
 		if ($email === "") {
 			return jsons(["status" => 400, "msg" => lang("验证码发送失败")]);
 		}
-		$code = mt_rand(100000, 999999);
+		$code = random_int(100000, 999999);
 		if (!\think\facade\Cache::has($action . "_" . $email . "_time_admin")) {
 			$email_logic = new \app\common\logic\Email();
 			$result = $email_logic->sendEmailCode($email, $code, true, $result["id"]);
 			if ($result === true || (is_array($result) && ($result["status"] ?? null) === "success")) {
-				tp_cache($action . "_admin_" . $email, $code, 300);
+				$key = $action . "_admin_" . $email;
+				if ($action === "login") {
+					$stored = Cache::lock($key . ":lock", 10)->get(static fn () => Cache::put($key, $code, 300));
+					if (!$stored) {
+						return jsons(["status" => 400, "msg" => lang("验证码发送失败")]);
+					}
+				} else {
+					tp_cache($key, $code, 300);
+				}
 				\think\facade\Cache::set($action . "_" . $email . "_time_admin", $code, 60);
 				return jsons(["status" => 200, "msg" => lang("验证码发送成功")]);
 			} else {
@@ -726,17 +737,8 @@ class PublicController extends BaseController
 				return json($data);
 			}
 			if (cmf_compare_password($pass, $result["user_pass"])) {
-				$action = "login";
-				$email = $result["user_email"];
-				if (isSecondVerify($action, true)) {
-					$code = $this->request->param("code");
-					if (empty($code)) {
-						return json(["status" => 400, "msg" => "验证码不能为空"]);
-					}
-					if (tp_cache($action . "_admin_" . $email) != $code) {
-						return json(["status" => 400, "msg" => "验证码错误"]);
-					}
-					tp_cache($action . "_admin_" . $email, null);
+				if (($error = $this->verifyLoginCode((string) $result["user_email"])) !== null) {
+					return json(["status" => 400, "msg" => $error]);
 				}
 				$groups = \App\Support\ThinkDbBridge::name("RoleUser")->alias("a")->join("__ROLE__ b", "a.role_id =b.id")->where(["user_id" => $result["id"], "status" => 1])->value("role_id");
 				if ($result["id"] != 1 && empty($groups)) {
@@ -761,6 +763,7 @@ class PublicController extends BaseController
 				$data["status"] = 200;
 				$data["msg"] = lang("LOGIN_SUCCESS");
 				$adminUserModel = new \app\admin\model\AdminUserModel();
+			$data["data"]["user"]["id"] = (int) $result["id"];
 				$data["data"]["user"]["user_login"] = $result["user_login"];
 				$data["data"]["user"]["user_nickname"] = $result["user_nickname"];
 				$data["data"]["rule"] = $adminUserModel->get_rule($result["id"]);
@@ -827,6 +830,30 @@ class PublicController extends BaseController
 			return json($data);
 		}
 	}
+	private function verifyLoginCode(string $email): ?string
+	{
+		if (!isSecondVerify("login", true)) {
+			return null;
+		}
+		$code = $this->request->param("code");
+		if ($code === null || $code === "") {
+			return "验证码不能为空";
+		}
+		if ($email === "" || !is_string($code) || !preg_match('/\A[0-9]{6}\z/', $code)) {
+			return "验证码错误";
+		}
+
+		$key = "login_admin_" . $email;
+		$valid = Cache::lock($key . ":lock", 10)->get(static function () use ($key, $code): bool {
+			$expected = Cache::get($key);
+
+			return (is_string($expected) || is_int($expected))
+				&& hash_equals((string) $expected, $code) && Cache::forget($key);
+		});
+
+		return $valid ? null : "验证码错误";
+	}
+
 	private function reportFailedLogin(int $adminId, string $ip, string $reason): void
 	{
 		$message = "管理员在地址{$ip}登录失败,原因:" . $reason;
@@ -879,7 +906,9 @@ class PublicController extends BaseController
 	 */
 	public function getClient()
 	{
-		$list = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->select();
+		$admin = \App\Support\AdminRequestRecord::read(cmf_get_current_admin_id()) ?? [];
+		$list = \App\Support\AdminClientScope::apply(ThinkDbBridge::name("clients"), $admin)
+			->field("id,username")->select();
 		return jsonrule(["status" => 200, "msg" => "", "data" => $list]);
 	}
 	/**

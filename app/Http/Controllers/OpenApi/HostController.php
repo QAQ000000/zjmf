@@ -17,6 +17,7 @@ use App\Services\Logic\HostHeaderUpstream;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\OpenApiBatchRenewalPreview;
 use App\Services\Logic\UpgradeConfigCandidates;
+use App\Support\ContactPermissions;
 use App\Support\LogListSort;
 use app\common\logic\ClientActivityLog;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -39,7 +40,11 @@ class HostController extends \cmf\controller\HomeBaseController
 		};
 		$verifiedActions = ["on", "off", "reboot", "hard_off", "hard_reboot", "bmc", "kvm", "ikvm", "crack_pass", "rescue", "reinstall", "vnc"];
 		$needsVerification = in_array($action, $verifiedActions, true);
-		if ($needsVerification || in_array($action, ["status", "getReinstall", "reinstallBuy", "flowPacketBuy"], true)) {
+		$managesHost = $needsVerification || in_array($action, ["reinstallBuy", "flowPacketBuy"], true);
+		if ($managesHost || in_array($action, ["status", "getReinstall", "module", "charts"], true)) {
+			ContactPermissions::require(request(), $managesHost ? 'manageproducts' : 'products');
+		}
+		if ($managesHost || in_array($action, ["status", "getReinstall"], true)) {
 			$id = $this->operationHostId();
 			if (!HostOperationRequest::owns(request(), $id)) {
 				$dedicatedAction = in_array($action, ["bmc", "kvm", "ikvm", "rescue", "getReinstall", "reinstallBuy", "flowPacketBuy"], true)

@@ -5,7 +5,8 @@ export default function (module, exports, requireModule) {
   requireModule("d3b7"), requireModule("ac1f"), requireModule("6062"), requireModule("3ca3"), requireModule("466d"), requireModule("5319"), requireModule("ddb0");
   var VueModule = requireModule("2b0e"),
     VueRouterModule = requireModule("8c4f"),
-    storeModule = requireModule("4360");
+    storeModule = requireModule("4360"),
+    adminProfile = requireModule("admin-alert-contact");
   VueModule["default"].use(VueRouterModule["a"]);
   var a = function () {
       return Promise.all([requireModule.e("vendors~Login~987e6011"), requireModule.e("Login~f71cff67")]).then(requireModule.bind(null, "9ed6"));
@@ -1626,7 +1627,7 @@ export default function (module, exports, requireModule) {
     if (storeModule["a"].commit("clearToken"), "/login" === e.path) return n();
     var c = window.localStorage.getItem("token"),
       o = window.localStorage.getItem("menuList"),
-      a = window.localStorage.getItem("userInfo");
+      a = adminProfile.readProfile(window.localStorage);
     if (!c || !o || !a) return n("/login");
     n();
   }), router.onError(function (e) {

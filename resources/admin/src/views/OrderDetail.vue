@@ -248,7 +248,6 @@ export default function (e, t, r) {
                     e.ordersActiveForm.host.push({
                       id: t.id,
                       username: t.username,
-                      password: t.password,
                       server: t.serverid,
                       runcreate: t.runcreate ? 1 : 0,
                       sendwolcome: t.sendwolcome ? 1 : 0

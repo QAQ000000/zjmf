@@ -139,29 +139,13 @@ class AdminBaseController extends BaseController
 		if ($action === null && $this->isAdminBootstrapRequest()) {
 			return true;
 		}
-		if ($userId == 1 || AdminRequestRecord::roleId((int) $userId) == 1) {
-			return true;
-		}
 		$module = $this->request->module();
 		$controller = $this->request->controller();
 		$action ??= $this->request->action();
 		$rule = "app\\" . $module . "\\controller\\" . $controller . "controller::" . $action;
-		if ($controller == "System" && ($action == "getlastversion" || $action == "getcommoninfo")) {
-			return true;
-		}
-		if ($rule == "app\\admin\\controller\\ViewPluginscontroller::index") {
-			return true;
-		}
-		$auth = $this->findAuthRule($rule);
-		if (!isset($auth["id"])) {
-			return false;
-		}
-		$notRequire = ["adminIndexindex", "adminMainindex"];
-		if (!in_array($rule, $notRequire)) {
-			return cmf_auth_check($userId, $rule);
-		} else {
-			return true;
-		}
+		return in_array(strtolower($controller.'::'.$action), [
+			'system::getlastversion', 'system::getcommoninfo', 'viewplugins::index',
+		], true) || cmf_auth_check((int) $userId, $rule);
 	}
 	/**
 	 *  检查后台用户访问权限

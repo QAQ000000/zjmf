@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Support\ContactPermissions;
 use App\Support\ThinkDbBridge;
 use Closure;
 use DateTimeImmutable;
@@ -16,9 +17,10 @@ final class HostReinstallState
             return true;
         }
         $request = request();
+        $uid = (int) $request->attributes->get('uid');
 
-        return $host['domainstatus'] === 'Active' && (int) $host['uid'] === (int) $request->attributes->get('uid')
-            && ClientHostDetails::canView($request);
+        return $uid > 0 && $host['domainstatus'] === 'Active' && (int) $host['uid'] === $uid
+            && ContactPermissions::allows($request, 'manageproducts');
     }
 
     public static function run(array $expected, bool $admin, array $denied, Closure $operation): array
