@@ -2,6 +2,8 @@
 
 namespace App\Services\Logic;
 
+use Illuminate\Support\Facades\DB;
+
 class Cart
 {
 	protected $recurringCycles;
@@ -260,13 +262,8 @@ class Cart
 			return [];
 		}
 
-		$productIds = array_column($products, "id");
-		$catalogue = $this->defaultConfigPrices($productIds, $currency);
-		$prices = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")
-			->where("currency", $currency)->whereIn("relid", $productIds)->select()->toArray();
-		foreach ($prices as $row) {
-			$catalogue["products"][$row["relid"]] ??= $row;
-		}
+		$productIds = array_unique(array_column($products, "id"));
+		$catalogue = $this->defaultConfigPrices($productIds, $currency, true);
 
 		if ($uid) {
 			$discounts = \App\Support\ThinkDbBridge::name("user_product_bates")->alias("a")->field("a.type,a.bates,b.pid")
@@ -279,26 +276,60 @@ class Cart
 		return $catalogue;
 	}
 
-	private function defaultConfigPrices(array $productIds, $currency): array
+	private function defaultConfigPrices(array $productIds, $currency, bool $includeProductPrices = false): array
 	{
 		$options = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.*,c.pid")
-			->leftJoin("product_config_groups b", "a.gid = b.id")->leftJoin("product_config_links c", "c.gid = b.id")
-			->leftJoin("products d", "c.pid = d.id")->whereIn("d.id", $productIds)
+			->join("product_config_groups b", "a.gid = b.id")->join("product_config_links c", "c.gid = b.id")
+			->join("products d", "c.pid = d.id")->whereIn("c.pid", $productIds)
 			->where("a.hidden", 0)->select()->toArray();
-		$byProduct = $byOption = [];
+		$byProduct = $products = $byOption = $stagePrices = $stageIds = $roots = [];
 		foreach ($options as $option) {
 			$byProduct[$option["pid"]][] = $option;
-		}
-		if ($options) {
-			$prices = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("a.*,b.qty_minimum,b.config_id")
-				->leftJoin("product_config_options_sub b", "a.relid = b.id")->where("a.type", "configoptions")
-				->where("a.currency", $currency)->where("b.hidden", 0)->whereIn("b.config_id", array_unique(array_column($options, "id")))
-				->order("b.sort_order", "ASC")->order("a.relid", "asc")->select()->toArray();
-			foreach ($prices as $row) {
-				$byOption[$row["config_id"]] ??= $row;
+			if (judgeQuantityStage($option["option_type"])) {
+				$stageIds[$option["id"]] = true;
+			}
+			if ($option["option_type"] == 20 && $option["linkage_pid"] == 0) {
+				$roots[$option["id"]] = $option;
 			}
 		}
-		return ["options" => $byProduct, "option_prices" => $byOption];
+		$prices = DB::table("pricing as price")->where("price.currency", $currency);
+		if ($options) {
+			$prices->leftJoin("product_config_options_sub as sub", function ($join) {
+				$join->on("sub.id", "=", "price.relid")->where("price.type", "configoptions");
+			})->select("price.*", "sub.qty_minimum", "sub.qty_maximum", "sub.hidden as sub_hidden", "sub.config_id");
+			$optionIds = array_unique(array_column($options, "id"));
+			$prices->where(function ($query) use ($optionIds, $stageIds, $productIds, $includeProductPrices) {
+				$query->where(static fn ($option) => $option->whereIn("sub.config_id", $optionIds)->where("sub.hidden", 0));
+				if ($stageIds) {
+					$query->orWhereIn("sub.config_id", array_keys($stageIds));
+				}
+				if ($includeProductPrices) {
+					$query->orWhere(static fn ($product) => $product->where("price.type", "product")->whereIn("price.relid", $productIds));
+				}
+			})->orderBy("sub.sort_order")->orderBy("price.relid");
+		} elseif ($includeProductPrices) {
+			$prices->where("price.type", "product")->whereIn("price.relid", $productIds);
+		}
+
+		if ($options || $includeProductPrices) {
+			foreach ($prices->get() as $price) {
+				$row = (array) $price;
+				if ($row["type"] === "product") {
+					$products[$row["relid"]] ??= $row;
+					continue;
+				}
+				$optionId = $row["config_id"];
+				if ($row["sub_hidden"] == 0) {
+					$byOption[$optionId] ??= $row;
+				}
+				if (isset($stageIds[$optionId])) {
+					$stagePrices[$optionId][] = $row;
+				}
+			}
+		}
+		$linkages = $roots ? (new ConfigOptions())->loadWebLinkageSelections($roots, request()->param("sub_id")) : [];
+
+		return ["products" => $products, "options" => $byProduct, "option_prices" => $byOption, "stage_prices" => $stagePrices, "linkages" => $linkages];
 	}
 
 	public function getProductDefaultConfigPrice($pid, $currency, $billingcycle, &$rebate_total, &$setupfee_total = 0)
@@ -312,7 +343,7 @@ class Cart
 		if ($options) {
 			$field_options = array_column($options, null, "id");
 			ksort($field_options);
-			$_options = $this->optionHandleLinkAgeLevel($field_options);
+			$_options = $this->optionHandleLinkAgeLevel($field_options, $catalogue["linkages"] ?? null);
 			$filter_ids = array_column($_options, "id");
 			$options = array_filter($options, function ($v) use($filter_ids) {
 				return in_array($v["id"], $filter_ids);
@@ -326,7 +357,9 @@ class Cart
 			$qty_min = $pricing["qty_minimum"] ?? 0;
 			if (judgeQuantity($option["option_type"])) {
 				if (judgeQuantityStage($option["option_type"])) {
-					$sum = quantityStagePrice($option["id"], $currency, $qty_min, $billingcycle);
+					$sum = array_key_exists("stage_prices", $catalogue)
+						? $this->catalogueStagePrice($catalogue["stage_prices"][$option["id"]] ?? [], $qty_min, $price_type[$billingcycle] ?? [])
+						: quantityStagePrice($option["id"], $currency, $qty_min, $billingcycle);
 					$config_total += $sum[0];
 					$config_total += $sum[1];
 					if ($option["is_rebate"] || !$edition) {
@@ -367,7 +400,45 @@ class Cart
 		}
 		return $config_total;
 	}
-	public function optionHandleLinkAgeLevel($data)
+	private function catalogueStagePrice(array $prices, int $quantity, array $cycle): array
+	{
+		if ($quantity === 0 || !$prices || !$cycle) {
+			return [0, 0];
+		}
+		$ranges = array_map(static fn ($price) => [
+			"qty_minimum" => $price["qty_minimum"], "qty_maximum" => $price["qty_maximum"],
+		], $prices);
+		// The legacy range walk sorts by minimum then maximum, and charges only the final tier's setup fee.
+		array_multisort($ranges, array_column($ranges, "qty_maximum"));
+		usort($prices, static fn ($first, $second) => $first["relid"] <=> $second["relid"]);
+		$charges = [];
+		$setup = null;
+		while ($quantity !== 0) {
+			foreach ($ranges as $index => $range) {
+				if ($range["qty_minimum"] > $quantity || $quantity > $range["qty_maximum"]) {
+					continue;
+				}
+				$units = 0;
+				foreach ($prices as $price) {
+					if ($price["qty_minimum"] <= $quantity && $quantity <= $price["qty_maximum"]) {
+						$minimum = $price["qty_minimum"];
+						$units = $minimum == 0 ? $quantity : $quantity - $minimum + 1;
+						$setup ??= (float) $price[$cycle[1]];
+						$charges[] = $price[$cycle[0]] * $units;
+						break;
+					}
+				}
+				$previous = (int) ($ranges[$index - 1]["qty_maximum"] ?? 0);
+				$quantity = $units > 0 && $previous < $quantity ? $previous : 0;
+				continue 2;
+			}
+			break;
+		}
+
+		return [array_sum(array_reverse($charges)), $setup ?? 0];
+	}
+
+	public function optionHandleLinkAgeLevel($data, ?array $linkages = null)
 	{
 		$req = request();
 		if (!$data) {
@@ -379,9 +450,14 @@ class Cart
 			if ($v["option_type"] != 20 || $v["linkage_pid"] != 0) {
 				continue;
 			}
-			$req->cid = $cid = $v["id"];
-			$all_list = $configOption->webGetLinkAgeList($req);
-			$linkAge = $configOption->webSetLinkAgeListDefaultVal($all_list, $req);
+			$cid = $v["id"];
+			if ($linkages === null) {
+				$req->cid = $cid;
+				$all_list = $configOption->webGetLinkAgeList($req);
+				$linkAge = $configOption->webSetLinkAgeListDefaultVal($all_list, $req);
+			} else {
+				$linkAge = $linkages[$cid] ?? [];
+			}
 			$linkAge_ids = $linkAge ? array_column($linkAge, "id") : [];
 			foreach ($linkAge as $val) {
 				if (isset($data[$val["id"]])) {

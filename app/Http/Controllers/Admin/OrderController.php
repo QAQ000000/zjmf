@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Requests\Admin\OrderHostsRequest;
+use App\Services\Orders\AdminOrderCommissionCalculator;
+use App\Services\Orders\AdminOrderHosts;
 use App\Services\Orders\AdminOrderLinePricing;
 use App\Services\Orders\AdminOrderWriter;
+use App\Support\AdminOrderHostAccess;
 use App\Support\ThinkDbBridge;
 use App\Support\ThinkQueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +22,16 @@ class OrderController extends GetUserController
 	private $system;
 	private $osIco;
 	private $ext = "jpg";
+
+	protected function checkAccess($userId, ?string $action = null)
+	{
+		if (($action ?? $this->request->action()) === 'orderHosts') {
+			return AdminOrderHostAccess::allows((int) $userId, AdminOrderHostAccess::ORDER_RULE);
+		}
+
+		return parent::checkAccess($userId, $action);
+	}
+
 	public function initialize()
 	{
 		parent::initialize();
@@ -142,35 +156,25 @@ class OrderController extends GetUserController
 		})->withAttr("amount", function ($value, $data) {
 			return $data["prefix"] . $value . $data["suffix"];
 		})->select()->toArray();
-		$billingcycle = config("billing_cycle");
+		$orderHosts = app(AdminOrderHosts::class);
+		$previewLimit = $orderHosts->previewLimit($params);
 		$order_status = config("order_status");
 		$invoice_payment_status = config("invoice_payment_status");
 		$price_total_page = 0;
 		$rows_filter = [];
-		$hostsByOrder = $this->listHostsByOrder($rows);
+		$hostOwners = $this->restrictsClientScope() ? $this->str : null;
+		$hostsByOrder = $orderHosts->listing($rows, $previewLimit, hostOwners: $hostOwners);
 		foreach ($rows as $k => $row) {
 			$row["order_notes"] = $row["order_notes"] ?: "";
 			if (!isset($rows_filter[$row["id"]])) {
 				$price_total_page = bcadd($row["am"], $price_total_page, 2);
 				$invoice_status = $row["i_status"];
-				$invoice_type = $row["type"];
-				if (!empty($row["upid"])) {
-					$invoice_type = "upgrade";
+				$hosts = $hostsByOrder[$row["id"]];
+				$row["hosts"] = $hosts["list"];
+				if ($previewLimit !== null) {
+					$row["hosts_count"] = $hosts["count"];
+					$row["hosts_has_more"] = $hosts["count"] > count($hosts["list"]);
 				}
-				$hosts = [];
-				if ($invoice_type == "zjmf_flow_packet") {
-					$hosts[] = ["hostid" => 0, "name" => "流量包", "firstpaymentamount" => $row["prefix"] . $row["subtotal"] . $row["suffix"], "billingcycle" => " -"];
-				} elseif ($invoice_type == "zjmf_reinstall_times") {
-					$hosts[] = ["hostid" => 0, "name" => "重装次数", "firstpaymentamount" => $row["prefix"] . $row["subtotal"] . $row["suffix"], "billingcycle" => " -"];
-				} else {
-					foreach ($hostsByOrder[$row["id"]] ?? [] as $host) {
-						$host["billingcycle"] = $billingcycle[$host["billingcycle"]] ?? $host["billingcycle"];
-						$host["firstpaymentamount"] = $row["prefix"] . $host["firstpaymentamount"] . $row["suffix"];
-						$host["invoice_type"] = $invoice_type == "upgrade" ? "upgrade" : "";
-						$hosts[] = $host;
-					}
-				}
-				$row["hosts"] = $hosts;
 				$row["order_status"] = $order_status[$row["status"]];
 				if (empty($row["invoiceid"]) || empty($invoice_status)) {
 					$row["pay_status"] = ["name" => lang("NO_INVOICE"), "color" => "#808080"];
@@ -254,28 +258,20 @@ class OrderController extends GetUserController
 		return $query;
 	}
 
-	private function listHostsByOrder(array $rows): array
+	public function orderHosts(OrderHostsRequest $request, AdminOrderHosts $hosts)
 	{
-		$orderIds = array_column(array_filter($rows, static fn (array $row): bool =>
-			!empty($row["upid"]) || !in_array($row["type"], ["zjmf_flow_packet", "zjmf_reinstall_times"], true)), "id");
-		if ($orderIds === []) {
-			return [];
+		$query = $this->orderListQuery([])->where("o.id", $request->orderId())
+			->leftJoin("currencies cu", "cu.id=c.currency")
+			->field("o.id,o.uid,i.type,i.subtotal,cu.prefix,cu.suffix");
+		$query->getBuilder()->selectSub(DB::table("upgrades")->selectRaw("MIN(id)")
+			->whereColumn("order_id", DB::raw("o.id")), "upid");
+		$order = $query->find();
+		if ($order === null) {
+			return jsonrule(["status" => 404, "msg" => lang("ID_ERROR")]);
 		}
 
-		$relatedHosts = DB::table("host")->select("id as host_id", "orderid as order_id")->whereIn("orderid", $orderIds)
-			->union(DB::table("upgrades")->select("relid as host_id", "order_id")->whereIn("order_id", $orderIds));
-		$rows = DB::table("host as h")->joinSub($relatedHosts, "related", "related.host_id", "=", "h.id")
-			->leftJoin("products as p", "h.productid", "=", "p.id")
-			->select("related.order_id", "h.uid", "h.initiative_renew", "h.id as hostid", "p.id as invoice_type", "p.name",
-				"h.domain", "h.dedicatedip", "h.billingcycle", "h.firstpaymentamount", "h.productid")
-			->orderByDesc("h.id")->get();
-		$hosts = [];
-		foreach ($rows as $row) {
-			$host = (array) $row;
-			unset($host["order_id"]);
-			$hosts[$row->order_id][] = $host;
-		}
-		return $hosts;
+		$hostOwners = $this->restrictsClientScope() ? $this->str : null;
+		return jsonrule(["status" => 200, "data" => $hosts->page($order, $request->page(), $request->limit(), hostOwners: $hostOwners)]);
 	}
 	/**
 	 * @title 订单列表
@@ -514,114 +510,9 @@ class OrderController extends GetUserController
 		})->select()->toArray();
 		$total = $this->orderListQuery($params)->fieldRaw("SUM(o.amount) AS total_amount")->find()["total_amount"];
 		$sums1 = $total === null ? 0 : bcadd((string) $total, "0", 2);
-		$sums = 0;
-		$sellerLadders = [];
-		foreach ($rows as $k => &$row) {
-			$sums = bcadd($row["am"], $sums, 2);
-			$invoice_status = $row["status"];
-			$invoice_type = $row["type"];
-			if ($invoice_type == "upgrade") {
-				$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->leftJoin("upgrades u", "u.relid = a.id")->field("a.id as hostid,b.name,a.billingcycle,u.id as upid,a.firstpaymentamount,a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where(function (\think\db\Query $query) use($row) {
-					$query->where("a.orderid", $row["id"]);
-					$query->whereOr("u.order_id", $row["id"]);
-				})->withAttr("billingcycle", function ($value) {
-					return config("billing_cycle")[$value] ?? $value;
-				})->withAttr("firstpaymentamount", function ($value) use($row) {
-					return $row["prefix"] . $value . $row["suffix"];
-				})->withAttr("name", function ($value, $data) use($invoice_type) {
-					if ($invoice_type == "upgrade") {
-						return "[升降级]" . $value;
-					} else {
-						return $value;
-					}
-				})->order("a.id", "desc")->select()->toArray();
-			} else {
-				$hosts = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftJoin("invoice_items im", "im.invoice_id = i.id")->leftJoin("host a", "a.id = im.rel_id")->leftJoin("products b", "a.productid = b.id")->leftJoin("sale_products c", "c.pid = b.id")->leftJoin("sales_product_groups d", "d.id = c.gid")->field("a.id as hostid,b.name,a.billingcycle,a.firstpaymentamount")->field("a.productid,d.bates,d.renew_bates,d.upgrade_bates,d.is_renew,d.updategrade")->distinct(true)->where("i.id", $row["invoiceid"])->withAttr("billingcycle", function ($value) {
-					return config("billing_cycle")[$value] ?? $value;
-				})->withAttr("firstpaymentamount", function ($value) use($row) {
-					return $row["prefix"] . $value . $row["suffix"];
-				})->withAttr("name", function ($value, $data) use($invoice_type) {
-					if ($invoice_type == "upgrade") {
-						return "[升降级]" . $value;
-					} else {
-						return $value;
-					}
-				})->order("a.id", "desc")->select()->toArray();
-			}
-			$sum = 0;
-			$sum1 = 0;
-			$refund = 0;
-			$refund1 = 0;
-			$wheres = [];
-			$sellerId = $row["sale_id"];
-			if (!array_key_exists($sellerId, $sellerLadders)) {
-				$sellerLadders[$sellerId] = $this->getLadder($sellerId);
-			}
-			$ladder = $sellerLadders[$sellerId];
-			$rows[$k]["ladder"] = $ladder;
-			if ($invoice_status == "Paid" && ($row["use_credit_limit"] == 0 || $row["use_credit_limit"] == 1 && $row["invoice_id"] > 0)) {
-				foreach ($hosts as $val) {
-					$wheres[] = ["type", "neq", "renew"];
-					if ($val["updategrade"] == 1 && !empty($val["upid"])) {
-						$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["upid"])->where("type", "upgrade")->where($wheres)->sum("amount");
-						$sum = bcadd(bcmul($val["upgrade_bates"] / 100, $nums, 4), $sum, 4);
-					} else {
-						if (!empty($val["upid"])) {
-							$nums = 0.0;
-						} else {
-							$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["hostid"])->where("invoice_id", $row["invoiceid"])->where($wheres)->sum("amount");
-						}
-						$sum = bcadd(bcmul($val["bates"] / 100, $nums, 4), $sum, 4);
-					}
-					if (!empty($ladder["turnover"]["turnover"])) {
-						$sum1 = bcadd(bcmul($ladder["turnover"]["bates"] / 100, $nums, 4), $sum1, 4);
-					}
-				}
-				$amount_out = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("invoice_id", $row["invoiceid"])->where("refund", ">", 0)->sum("amount_out");
-				$bates = 0;
-				foreach ($hosts as $vals) {
-					if ($val["updategrade"] == 1 && !empty($val["upid"])) {
-						if ($vals["upgrade_bates"] / 100 != 0) {
-							$bates = $vals["upgrade_bates"] / 100;
-							continue;
-						}
-					} else {
-						if ($vals["bates"] / 100 != 0) {
-							$bates = $vals["bates"] / 100;
-							continue;
-						}
-					}
-				}
-				$refund = bcmul($bates, $amount_out, 4);
-				if (!empty($ladder["turnover"]["turnover"])) {
-					$refund1 = bcmul($ladder["turnover"]["bates"] / 100, $amount_out, 4);
-				}
-				$sum = round(bcsub($sum, $refund, 4), 2);
-				if ($sum < 0) {
-					$sum = 0;
-				}
-				$sum1 = round(bcsub($sum1, $refund1, 4), 2);
-				if ($sum1 < 0) {
-					$sum1 = 0;
-				}
-				if ($sum1 > 0) {
-					$rows[$k]["sum2"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
-					$sum = bcadd($sum, $sum1, 2);
-					$rows[$k]["flag"] = true;
-					$rows[$k]["sum"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
-					$rows[$k]["sum1"] = $row["prefix"] . number_format($sum1, 2, ".", "") . $row["suffix"];
-				} else {
-					$rows[$k]["sum2"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
-					$rows[$k]["flag"] = true;
-					$rows[$k]["sum"] = $row["prefix"] . number_format($sum, 2, ".", "") . $row["suffix"];
-				}
-			} else {
-				$rows[$k]["flag"] = false;
-				$rows[$k]["sum"] = $row["prefix"] . "0.00" . $row["suffix"];
-			}
-		}
+		$commissions = app(AdminOrderCommissionCalculator::class)->calculate($rows, $this->getLadder(...));
 		session_write_close();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "list" => $rows, "price" => $sums, "totalprice" => $sums1]);
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")] + $commissions + ["totalprice" => $sums1]);
 	}
 	/**
 	 * @title 总提成

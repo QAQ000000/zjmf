@@ -109,10 +109,50 @@ final class SupplierOrderCommissionTest extends TestCase
         $this->assertSame([2, 1], array_column($data['list'], 'id'));
 
         $aggregates = array_filter(array_column($queries, 'query'), static fn (string $sql): bool =>
-            str_contains($sql, 'SUM(amount) AS total'));
+            str_contains($sql, 'invoice_items') && str_contains($sql, 'SUM('));
         $this->assertCount(2, $aggregates);
         foreach ($aggregates as $query) {
             $this->assertStringContainsStringIgnoringCase('group by', $query);
+        }
+        $refunds = array_filter(array_column($queries, 'query'), static fn (string $sql): bool =>
+            str_contains($sql, 'SUM(amount_out)') && str_contains($sql, 'accounts'));
+        $this->assertCount(1, $refunds);
+        $this->assertStringContainsStringIgnoringCase('group by', reset($refunds));
+    }
+
+    public function test_a_large_supplier_order_keeps_the_same_query_budget_and_filters_ineligible_hosts(): void
+    {
+        $commissions = self::ORDER_URL.'_commission';
+        $filter = ['id' => 1, 'zjmf_api_id' => 1];
+        DB::enableQueryLog();
+        try {
+            DB::flushQueryLog();
+            $this->postJson($commissions, $filter)->assertOk()->assertJsonPath('list.0.sum', '$28.50');
+            $smallQueryCount = count($this->commissionQueries());
+
+            foreach (array_chunk(range(100, 356), 100) as $ids) {
+                DB::table('host')->insert(array_map(static fn (int $id) => [
+                    'id' => $id, 'orderid' => 1, 'productid' => 1,
+                ], $ids));
+                DB::table('invoice_items')->insert(array_map(static fn (int $id) => [
+                    'invoice_id' => 10, 'rel_id' => $id, 'type' => 'host', 'amount' => '1.25',
+                ], $ids));
+            }
+            DB::table('invoice_items')->insert([
+                ['invoice_id' => 10, 'rel_id' => 100, 'type' => 'renew', 'amount' => 499],
+                ['invoice_id' => 10, 'rel_id' => 5, 'type' => 'host', 'amount' => 499],
+                ['invoice_id' => 10, 'rel_id' => 6, 'type' => 'host', 'amount' => 499],
+                ['invoice_id' => 11, 'rel_id' => 100, 'type' => 'host', 'amount' => 499],
+            ]);
+            DB::flushQueryLog();
+            $this->postJson($commissions, $filter)->assertOk()
+                ->assertJsonPath('price', '200.25')->assertJsonPath('totalprice', '200.25')
+                ->assertJsonPath('list.0.sum2', '$51.13')->assertJsonPath('list.0.sum1', '$25.56')
+                ->assertJsonPath('list.0.sum', '$76.69')->assertJsonPath('list.0.flag', true);
+            $this->assertSame($smallQueryCount, count($this->commissionQueries()));
+            $this->assertSame(3, $smallQueryCount);
+        } finally {
+            DB::disableQueryLog();
         }
     }
 
@@ -135,6 +175,17 @@ final class SupplierOrderCommissionTest extends TestCase
             $this->assertSame($ids, array_column($orders->json('list'), 'id'));
             $this->assertSame($ids, array_column($commission->json('list'), 'id'));
         }
+    }
+
+    public function test_supplier_commission_preserves_paid_credit_limit_and_unpaid_invoice_flags(): void
+    {
+        DB::table('invoices')->where('id', 10)->update(['status' => 'Unpaid']);
+        DB::table('invoices')->where('id', 20)->update(['use_credit_limit' => 1]);
+        $this->postJson(self::ORDER_URL.'_commission', ['zjmf_api_id' => 1])->assertOk()
+            ->assertJsonPath('list.0.invoice_id', 20)->assertJsonPath('list.0.flag', true)
+            ->assertJsonPath('list.0.sum', '$35.00')->assertJsonPath('list.1.flag', false)
+            ->assertJsonPath('list.1.sum', '$0.00')->assertJsonMissingPath('list.1.sum1')
+            ->assertJsonMissingPath('list.1.sum2');
     }
 
     public function test_supplier_filters_apply_to_both_order_and_upgrade_host_relations(): void
@@ -230,5 +281,11 @@ final class SupplierOrderCommissionTest extends TestCase
         $this->getJson($url.'?zjmf_api_id=3&status=Paid&start_time=10&end_time=10')->assertOk()->assertJsonPath('data.count', 3);
         $this->getJson($url.'?zjmf_api_id=2')->assertOk()->assertJsonPath('data.count', 0)->assertJsonPath('data.lists', []);
         $this->getJson($url.'?status=Unpaid')->assertOk()->assertJsonPath('data.count', 0);
+    }
+
+    private function commissionQueries(): array
+    {
+        return array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $query): bool =>
+            preg_match('/["`](?:invoice_items|sale_products|accounts)["`]/', $query) === 1);
     }
 }

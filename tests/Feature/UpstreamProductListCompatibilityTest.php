@@ -126,6 +126,52 @@ class UpstreamProductListCompatibilityTest extends TestCase
         $this->assertSame([11, 13], $this->productIds($filtered));
     }
 
+    public function test_product_and_supplier_aggregates_return_unique_totals_within_a_fixed_query_budget(): void
+    {
+        for ($id = 20; $id < 50; $id++) {
+            DB::table('products')->insert([
+                'id' => $id, 'gid' => 211, 'zjmf_api_id' => 900, 'upper_reaches_id' => $id % 2 ? 900 : 203,
+                'qty' => 1, 'upstream_qty' => 2, 'upstream_version' => 0, 'upstream_price_value' => 100,
+                'type' => 'dcimcloud', 'pay_type' => '{"pay_type":"free"}',
+            ]);
+        }
+        $hosts = [];
+        for ($id = 100; $id < 700; $id++) {
+            $hosts[] = ['id' => $id, 'productid' => 20 + intdiv($id - 100, 20), 'domainstatus' => $id % 2 ? 'Active' : 'Pending'];
+        }
+        DB::table('host')->insert($hosts);
+        DB::table('zjmf_finance_api')->insert(['id' => 901, 'name' => 'Excluded supplier', 'is_resource' => 1]);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $this->productList(['limit' => 1])->assertJsonPath('data.product_count', 35)
+                ->assertJsonPath('data.host_count', 603)->assertJsonPath('data.host_active', 302)
+                ->assertJsonPath('data.local_qty', 45)->assertJsonPath('data.upstream_qty', 210);
+            $queries = array_column(DB::getQueryLog(), 'query');
+            $this->assertLessThanOrEqual(12, count($queries), implode("\n", $queries));
+
+            DB::flushQueryLog();
+            $response = $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/zjmf_finance_api?limit=100')
+                ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.sum', 6);
+            $suppliers = array_column($response->json('data.list'), null, 'id');
+            $this->assertSame(32, $suppliers[900]['set_product_num']);
+            $this->assertSame(602, $suppliers[900]['host_num']);
+            $this->assertSame(301, $suppliers[900]['active_host_num']);
+            $this->assertSame(16, $suppliers[203]['set_product_num']);
+            $this->assertSame(300, $suppliers[203]['host_num']);
+            $this->assertSame(150, $suppliers[203]['active_host_num']);
+            $this->assertSame(0, $suppliers[201]['set_product_num']);
+            $this->assertArrayNotHasKey(901, $suppliers);
+
+            $queries = array_column(DB::getQueryLog(), 'query');
+            $this->assertLessThanOrEqual(8, count($queries), implode("\n", $queries));
+            $this->assertSame(1, substr_count(implode("\n", $queries), 'from "host"'));
+        } finally {
+            DB::disableQueryLog();
+        }
+    }
+
     private function productList(array $query = []): TestResponse
     {
         return $this->withSession(['ADMIN_ID' => 1])
@@ -212,6 +258,13 @@ class UpstreamProductListCompatibilityTest extends TestCase
         Schema::create('zjmf_finance_api', function (Blueprint $table) {
             $table->integer('id')->primary();
             $table->string('name');
+            $table->string('type')->default('zjmf_api');
+            foreach (['hostname', 'username', 'password', 'des', 'contact_way'] as $field) {
+                $table->string($field)->default('');
+            }
+            foreach (['status', 'product_num', 'is_resource'] as $field) {
+                $table->integer($field)->default(0);
+            }
         });
         Schema::create('product_first_groups', function (Blueprint $table) {
             $table->integer('id')->primary();

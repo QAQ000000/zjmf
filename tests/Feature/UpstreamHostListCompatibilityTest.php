@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ZjmfFinanceApiController;
+use App\Services\Logic\ConfigOptions;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -104,6 +105,69 @@ class UpstreamHostListCompatibilityTest extends TestCase
         ];
     }
 
+    public function test_100_hosts_use_bounded_price_and_metadata_queries_with_linkage_and_tiers(): void
+    {
+        DB::table('product_config_groups')->insert([['id' => 1], ['id' => 2]]);
+        DB::table('product_config_links')->insert([['gid' => 1, 'pid' => 11], ['gid' => 2, 'pid' => 12]]);
+        foreach ([
+            ['id' => 1, 'gid' => 1, 'option_type' => 20],
+            ['id' => 2, 'gid' => 1, 'option_type' => 20, 'linkage_pid' => 1, 'linkage_top_pid' => 1],
+            ['id' => 3, 'gid' => 1, 'option_type' => 20, 'linkage_pid' => 1, 'linkage_top_pid' => 1],
+            ['id' => 4, 'gid' => 2, 'option_type' => 15],
+        ] as $option) {
+            DB::table('product_config_options')->insert($option);
+        }
+        foreach ([
+            ['id' => 11, 'config_id' => 1, 'linkage_level' => '0-11', 'sort_order' => 1],
+            ['id' => 12, 'config_id' => 1, 'linkage_level' => '0-12', 'sort_order' => 2],
+            ['id' => 21, 'config_id' => 2, 'linkage_pid' => 11, 'linkage_top_pid' => 11, 'linkage_level' => '0-11-21'],
+            ['id' => 31, 'config_id' => 3, 'linkage_pid' => 12, 'linkage_top_pid' => 12, 'linkage_level' => '0-12-31'],
+            ['id' => 41, 'config_id' => 4, 'qty_minimum' => 1, 'qty_maximum' => 5, 'sort_order' => 2],
+            ['id' => 42, 'config_id' => 4, 'qty_minimum' => 6, 'qty_maximum' => 10, 'sort_order' => 1],
+        ] as $subOption) {
+            DB::table('product_config_options_sub')->insert($subOption);
+        }
+        foreach ([11 => [1, 0], 12 => [2, 0], 21 => [3, 0], 31 => [9, 0], 41 => [2, 3], 42 => [4, 6]] as $id => [$amount, $setup]) {
+            DB::table('pricing')->insert(['type' => 'configoptions', 'relid' => $id, 'currency' => 1,
+                'monthly' => $amount, 'msetupfee' => $setup]);
+        }
+
+        $automatic = (array) DB::table('host')->where('id', 41)->first();
+        $manual = (array) DB::table('host')->where('id', 42)->first();
+        $hosts = [];
+        for ($id = 1000; $id < 1100; $id++) {
+            $hosts[] = ['id' => $id] + ($id % 2 ? $manual : $automatic);
+        }
+        DB::table('host')->insert($hosts);
+        $this->assertSame([14, 6.0], quantityStagePrice(4, 1, 6, 'monthly'));
+
+        $options = new ConfigOptions();
+        $root = (array) DB::table('product_config_options')->find(1);
+        foreach ([null, 31] as $selection) {
+            $legacy = $options->projectWebLinkageSelection(1, $selection ?? 0);
+            $loaded = $options->loadWebLinkageSelections([1 => $root], $selection);
+            $this->assertSame(array_column($legacy, 'id'), array_column($loaded[1], 'id'));
+            $this->assertSame(array_column($legacy, 'checkSubId'), array_column($loaded[1], 'checkSubId'));
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $response = $this->hostList(['limit' => 100])->assertJsonPath('data.total', 104)->assertJsonCount(100, 'data.hosts');
+            $queries = array_column(DB::getQueryLog(), 'query');
+            $this->assertLessThanOrEqual(15, count($queries), implode("\n", $queries));
+            foreach ($response->json('data.hosts') as $host) {
+                $this->assertSame($host['id'] % 2 ? '75.00' : '16.00', $host['cost']);
+                $this->assertSame($host['id'] % 2 ? '75.00' : '24.00', $host['product_price']);
+            }
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->hostList(['limit' => 1, 'id' => 101, 'sub_id' => 31])
+            ->assertJsonPath('data.hosts.0.cost', '22.00');
+    }
+
     #[DataProvider('filters')]
     public function test_supplier_and_keyword_filters_apply_to_both_union_branches(array $filter, array $expected): void
     {
@@ -124,6 +188,17 @@ class UpstreamHostListCompatibilityTest extends TestCase
         ])));
         $this->assertSame([], $this->hostIds($this->hostList(['page' => 3, 'limit' => 2])
             ->assertJsonPath('data.total', 4)));
+    }
+
+    public function test_a_non_id_sort_uses_the_projected_column_across_supplier_bindings(): void
+    {
+        DB::table('host')->where('id', 42)->update(['create_time' => 1600000000]);
+        $this->assertSame([42, 41], $this->hostIds($this->hostList([
+            'limit' => 2, 'order' => 'create_time', 'sort' => 'asc',
+        ])));
+        $this->assertSame([43, 44], $this->hostIds($this->hostList([
+            'page' => 2, 'limit' => 2, 'order' => 'create_time', 'sort' => 'asc',
+        ])));
     }
 
     public function test_empty_local_host_table_returns_the_same_list_envelope(): void
@@ -309,6 +384,16 @@ class UpstreamHostListCompatibilityTest extends TestCase
                 $table->integer($field)->default(0);
             }
             $table->string('option_name')->default('');
+            $table->integer('linkage_pid')->default(0);
+            $table->integer('linkage_top_pid')->default(0);
+        });
+        Schema::create('product_config_options_sub', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->integer('config_id');
+            foreach (['qty_minimum', 'qty_maximum', 'hidden', 'sort_order', 'linkage_pid', 'linkage_top_pid'] as $field) {
+                $table->integer($field)->default(0);
+            }
+            $table->string('linkage_level')->default('');
         });
         Schema::create('product_config_groups', fn (Blueprint $table) => $table->integer('id')->primary());
         Schema::create('product_config_links', function (Blueprint $table) {

@@ -510,6 +510,7 @@ Route::get("get_combine_invoices", [App\Http\Controllers\Admin\InvoiceController
 Route::post("combine_invoices", [App\Http\Controllers\Admin\InvoiceController::class, 'combineInvoices']);
 Route::get("order/search_page", [App\Http\Controllers\Admin\OrderController::class, 'searchPage']);
 Route::get("order/search", [App\Http\Controllers\Admin\OrderController::class, 'index']);
+Route::get("order/hosts", [App\Http\Controllers\Admin\OrderController::class, 'orderHosts']);
 Route::post("order/order_commission", [App\Http\Controllers\Admin\OrderController::class, 'indexPost']);
 Route::get("order/saleorder", [App\Http\Controllers\Admin\OrderController::class, 'indexSale']);
 Route::post("order/check", [App\Http\Controllers\Admin\OrderController::class, 'check']);
@@ -730,6 +731,7 @@ Route::post("zjmf_finance_api/freepage", [App\Http\Controllers\Admin\ZjmfFinance
 Route::delete("zjmf_finance_api/freepage", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'apiFreeDelete']);
 Route::get("zjmf_finance_api/products", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'apiProducts']);
 Route::get("zjmf_finance_api/order", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'apiOrder']);
+Route::get("zjmf_finance_api/order_hosts", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'apiOrderHosts']);
 Route::post("zjmf_finance_api/order_commission", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'apiOrderCom']);
 Route::get("zjmf_finance_api/renew", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'getRenew']);
 Route::get("zjmf_finance_api/host", [App\Http\Controllers\Admin\ZjmfFinanceApiController::class, 'apiHost']);

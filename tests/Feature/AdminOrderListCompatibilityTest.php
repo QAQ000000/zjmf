@@ -147,9 +147,78 @@ final class AdminOrderListCompatibilityTest extends TestCase
             ->assertJsonCount(0, 'list')->assertJsonPath('totalprice', 0);
     }
 
+    public function test_commission_batches_a_large_order_and_preserves_credit_and_payment_flags(): void
+    {
+        DB::enableQueryLog();
+        try {
+            DB::flushQueryLog();
+            $this->postJson(self::COMMISSION, [])->assertOk()
+                ->assertJsonPath('list.4.sum', '$1.53');
+            $smallQueryCount = count($this->commissionQueries());
+
+            foreach (array_chunk(range(100, 356), 100) as $ids) {
+                DB::table('host')->insert(array_map(static fn (int $id) => [
+                    'id' => $id, 'uid' => 1, 'orderid' => 1, 'productid' => 1,
+                ], $ids));
+                DB::table('invoice_items')->insert(array_map(static fn (int $id) => [
+                    'invoice_id' => 1, 'rel_id' => $id, 'type' => 'host', 'amount' => '2.05',
+                ], $ids));
+            }
+            DB::table('invoice_items')->insert([
+                ['invoice_id' => 1, 'rel_id' => 100, 'type' => 'renew', 'amount' => 400],
+                ['invoice_id' => 2, 'rel_id' => 100, 'type' => 'host', 'amount' => 500],
+                ['invoice_id' => 2, 'rel_id' => 2, 'type' => 'host', 'amount' => 100],
+                ['invoice_id' => 3, 'rel_id' => 3, 'type' => 'host', 'amount' => 100],
+            ]);
+            DB::table('invoices')->where('id', 2)->update(['status' => 'Paid', 'use_credit_limit' => 1, 'invoice_id' => 0]);
+            DB::table('invoices')->where('id', 3)->update(['status' => 'Paid', 'use_credit_limit' => 1, 'invoice_id' => 80]);
+            DB::flushQueryLog();
+
+            $this->postJson(self::COMMISSION, [])->assertOk()
+                ->assertJsonPath('price', '53.65')->assertJsonPath('totalprice', '53.65')
+                ->assertJsonPath('list.0.flag', false)->assertJsonPath('list.0.sum', '$0.00')
+                ->assertJsonPath('list.2.flag', true)->assertJsonPath('list.2.sum', '$15.00')
+                ->assertJsonPath('list.3.flag', false)->assertJsonPath('list.3.sum', '$0.00')
+                ->assertJsonPath('list.4.sum2', '$53.71')->assertJsonPath('list.4.sum1', '$26.85')
+                ->assertJsonPath('list.4.sum', '$80.56');
+            $this->assertSame($smallQueryCount, count($this->commissionQueries()));
+            $this->assertSame(3, $smallQueryCount);
+        } finally {
+            DB::disableQueryLog();
+        }
+    }
+
+    public function test_upgrade_commission_keeps_legacy_host_links_and_refund_rate_selection(): void
+    {
+        DB::table('invoices')->where('id', 5)->update(['status' => 'Paid']);
+        DB::table('sales_product_groups')->where('id', 1)->update(['updategrade' => 1]);
+        DB::table('upgrades')->where('id', 31)->delete();
+        DB::table('upgrades')->insert(['id' => 32, 'order_id' => 6, 'relid' => 5]);
+        DB::table('host')->where('id', 1)->update(['orderid' => 5, 'productid' => 2]);
+        DB::table('invoice_items')->insert([
+            ['invoice_id' => 5, 'rel_id' => 30, 'type' => 'upgrade', 'amount' => '30.00'],
+            ['invoice_id' => 6, 'rel_id' => 30, 'type' => 'upgrade', 'amount' => '45.75'],
+            ['invoice_id' => 5, 'rel_id' => 32, 'type' => 'upgrade', 'amount' => '20.00'],
+            ['invoice_id' => 5, 'rel_id' => 32, 'type' => 'renew', 'amount' => 700],
+            ['invoice_id' => 5, 'rel_id' => 1, 'type' => 'host', 'amount' => 10],
+        ]);
+        DB::table('accounts')->insert(['invoice_id' => 5, 'refund' => 1, 'amount_out' => 10]);
+
+        $this->postJson(self::COMMISSION, ['id' => 5])->assertOk()
+            ->assertJsonPath('price', '10.25')->assertJsonPath('totalprice', '10.25')
+            ->assertJsonPath('list.0.flag', true)->assertJsonPath('list.0.sum2', '$18.15')
+            ->assertJsonPath('list.0.sum1', '$4.79')->assertJsonPath('list.0.sum', '$22.94');
+    }
+
     public function test_sales_order_aggregate_keeps_cents(): void
     {
         $this->getJson('/admin/order/saleorder')->assertOk()
             ->assertJsonPath('sum', '53.65');
+    }
+
+    private function commissionQueries(): array
+    {
+        return array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $query): bool =>
+            preg_match('/["`](?:invoice_items|sale_products|accounts)["`]/', $query) === 1);
     }
 }
