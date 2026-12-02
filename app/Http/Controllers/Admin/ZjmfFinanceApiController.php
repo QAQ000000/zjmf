@@ -9,6 +9,7 @@ use App\Support\AdminLogDescription;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Support\ApiLogUser;
 use App\Support\ResourcePoolEndpoint;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @title 魔方财务接口管理
@@ -1121,6 +1122,7 @@ class ZjmfFinanceApiController extends GetUserController
 		$order = input("order");
 		$sort = input("sort") ?? "desc";
 		$params = $this->request->param();
+		$params["pay_status"] ??= "";
 		$str = $this->str;
 		$result = $this->validate(["page" => $page, "limit" => $limit, "order" => $order, "sort" => $sort], "app\\admin\\validate\\OrderValidate");
 		if ($result !== true) {
@@ -1198,8 +1200,15 @@ class ZjmfFinanceApiController extends GetUserController
 			$sums1 = bcadd($row["amount"], $sums1);
 		}
 		$sums = 0;
+		$ladders = [];
+		$commissionRows = [];
 		foreach ($rows as $k => &$row) {
 			$sums = bcadd($row["am"], $sums);
+			// The order joins can return the same projected order more than once.
+			if (isset($commissionRows[$row["id"]])) {
+				$row = $commissionRows[$row["id"]];
+				continue;
+			}
 			$invoice_status = $row["status"];
 			$invoice_type = $row["type"];
 			if ($invoice_type == "upgrade") {
@@ -1243,21 +1252,20 @@ class ZjmfFinanceApiController extends GetUserController
 			$sum1 = 0;
 			$refund = 0;
 			$refund1 = 0;
-			$wheres = [];
-			$ladder = $this->getLadder($row["sale_id"]);
+			$saleId = $row["sale_id"];
+			if (!array_key_exists($saleId ?? "", $ladders)) {
+				$ladders[$saleId ?? ""] = $this->getLadder($saleId);
+			}
+			$ladder = $ladders[$saleId ?? ""];
 			$rows[$k]["ladder"] = $ladder;
 			if ($invoice_status == "Paid" && ($row["use_credit_limit"] == 0 || $row["use_credit_limit"] == 1 && $row["invoice_id"] > 0)) {
+				[$hostAmounts, $upgradeAmounts] = $this->commissionItemAmounts($hosts, $row["invoiceid"]);
 				foreach ($hosts as $val) {
-					$wheres[] = ["type", "neq", "renew"];
 					if ($val["updategrade"] == 1 && !empty($val["upid"])) {
-						$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["upid"])->where("type", "upgrade")->where($wheres)->sum("amount");
+						$nums = 0 + ($upgradeAmounts[$val["upid"]] ?? 0);
 						$sum = bcadd(bcmul($val["upgrade_bates"] / 100, $nums, 4), $sum, 4);
 					} else {
-						if (!empty($val["upid"])) {
-							$nums = 0.0;
-						} else {
-							$nums = \App\Support\ThinkDbBridge::name("invoice_items")->where("rel_id", $val["hostid"])->where("invoice_id", $row["invoiceid"])->where($wheres)->sum("amount");
-						}
+						$nums = empty($val["upid"]) ? 0 + ($hostAmounts[$val["hostid"]] ?? 0) : 0;
 						$sum = bcadd(bcmul($val["bates"] / 100, $nums, 4), $sum, 4);
 					}
 					if (!empty($ladder["turnover"]["turnover"])) {
@@ -1306,9 +1314,34 @@ class ZjmfFinanceApiController extends GetUserController
 				$rows[$k]["flag"] = false;
 				$rows[$k]["sum"] = $row["prefix"] . "0.00" . $row["suffix"];
 			}
+			$commissionRows[$row["id"]] = $row;
 		}
+		unset($row);
 		session_write_close();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "list" => $rows, "price" => $sums, "totalprice" => $sums1]);
+	}
+
+	private function commissionItemAmounts(array $hosts, mixed $invoiceId): array
+	{
+		$hostIds = [];
+		$upgradeIds = [];
+		foreach ($hosts as $host) {
+			if (empty($host["upid"])) {
+				$hostIds[$host["hostid"]] = true;
+			} elseif ($host["updategrade"] == 1) {
+				$upgradeIds[$host["upid"]] = true;
+			}
+		}
+
+		$totals = static fn ($query) => $query->selectRaw("rel_id, SUM(amount) AS total")
+			->groupBy("rel_id")->pluck("total", "rel_id")->all();
+		$hostAmounts = $hostIds === [] ? [] : $totals(DB::table("invoice_items")
+			->where("invoice_id", $invoiceId)->where("type", "<>", "renew")
+			->whereIntegerInRaw("rel_id", array_keys($hostIds)));
+		$upgradeAmounts = $upgradeIds === [] ? [] : $totals(DB::table("invoice_items")
+			->where("type", "upgrade")->whereIntegerInRaw("rel_id", array_keys($upgradeIds)));
+
+		return [$hostAmounts, $upgradeAmounts];
 	}
 	/**
 	 * 时间 2021-05-27
