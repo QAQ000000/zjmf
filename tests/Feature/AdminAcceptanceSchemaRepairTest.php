@@ -136,6 +136,9 @@ final class AdminAcceptanceSchemaRepairTest extends TestCase
             $migration->up();
             $this->assertSame('utf8mb4_general_ci', $this->columnCollation('authpage_access', 'rule_name'));
             $this->assertSame('utf8mb4_general_ci', $this->columnCollation('role_page', 'name'));
+            // Simulate an existing auth_rule table that inherited a different server default.
+            DB::statement("ALTER TABLE shd_auth_rule MODIFY name VARCHAR(100) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT ''");
+            $this->assertSame('utf8mb4_unicode_ci', $this->columnCollation('auth_rule', 'name'));
             $this->assertDatabaseHas('products', ['id' => 3, 'resource_pid' => 0]);
             $this->prepareRoutes(authRuleExists: true);
             $this->getJson('/admin/rbacpage/5')->assertOk()->assertJsonPath('status', 200)

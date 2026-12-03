@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Home\ViewClientsController;
 use App\Support\ClientJwt;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
@@ -9,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\TestCase;
 
 class InvoiceCombinationTest extends TestCase
@@ -93,6 +96,42 @@ class InvoiceCombinationTest extends TestCase
         $this->getJson('/get_combine_invoices?ids[]=61&ids[]=62')
             ->assertOk()->assertJsonPath('data.total', 85)->assertJsonPath('data.invoices.0.total', 60);
         $this->assertDatabaseHas('invoices', ['id' => 61, 'total' => 40, 'credit' => 10]);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_client_combination_redirects_with_the_saved_gateway_and_reuses_the_existing_invoice(): void
+    {
+        $page = new class extends ViewClientsController {
+            public function __construct()
+            {
+                $this->ViewModel = (object) ['domain' => 'http://localhost'];
+            }
+        };
+        $this->app->instance(ViewClientsController::class, $page);
+        $this->withoutExceptionHandling();
+
+        $result = $this->post('/combinebilling', ['ids' => [61, 62]]);
+        $parent = DB::table('invoices')->where('type', 'combine')->sole();
+        $result->assertRedirect('http://localhost/viewbilling?id='.$parent->id.'&payment=EpayAlipay');
+        $this->assertSame('EpayAlipay', $parent->payment);
+        $this->assertDatabaseCount('invoice_items', 2);
+        $this->assertSame(0, DB::transactionLevel());
+
+        DB::table('clients')->where('id', 7)->update(['defaultgateway' => 'EpayBank']);
+        $this->postJson('/combine_invoices', ['ids' => [62, 61]])->assertOk()
+            ->assertJsonPath('data.invoice_id', $parent->id)->assertJsonPath('data.payment', 'EpayAlipay');
+        $this->assertDatabaseCount('invoices', 4);
+    }
+
+    public function test_client_combination_without_a_default_gateway_returns_an_empty_payment_key(): void
+    {
+        DB::table('clients')->where('id', 7)->update(['defaultgateway' => '']);
+
+        $response = $this->postJson('/combine_invoices', ['ids' => [61, 62]])->assertOk()
+            ->assertJsonPath('status', 200)->assertJsonPath('data.payment', '');
+
+        $this->assertDatabaseHas('invoices', ['id' => $response->json('data.invoice_id'), 'payment' => '']);
     }
 
     public function test_credit_limit_settlement_registers_the_combined_parent_and_children_together(): void

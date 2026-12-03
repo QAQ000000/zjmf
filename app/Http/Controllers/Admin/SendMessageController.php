@@ -124,32 +124,39 @@ class SendMessageController extends AdminBaseController
 		if (!empty($filename)) {
 			$attachments = implode(",", $filename);
 		}
+		$templateName = $subject;
 		if (!empty($savename)) {
 			$isname = \App\Support\ThinkDbBridge::name("email_templates")->where("name", $savename)->find();
 			if (!empty($isname)) {
 				return jsonrule(["status" => 400, "msg" => "邮件名称不唯一！"]);
 			}
-			\App\Support\ThinkDbBridge::startTrans();
 			try {
-				$newtemplate = [];
-				$newtemplate = ["type" => $type, "name" => $savename, "subject" => $subject, "message" => $message, "attachments" => $attachments, "fromname" => $fromname, "fromemail" => $fromemail, "copyto" => $cc, "blind_copy_to" => $bcc, "create_time" => time()];
-				$templateid = \App\Support\ThinkDbBridge::name("email_templates")->insertGetId($newtemplate);
-				$langs = \App\Support\ThinkDbBridge::name("email_languages")->where("disabled", 1)->field("language")->group("language")->select();
-				if (!empty($langs)) {
-					foreach ($langs as $lang) {
-						$newtemplate["language"] = $lang["language"];
-						\App\Support\ThinkDbBridge::name("email_templates")->insertGetId($newtemplate);
+				$newtemplate = [
+					"type" => $type, "name" => $savename, "subject" => $subject, "message" => $message,
+					"attachments" => $attachments, "fromname" => $fromname, "fromemail" => $fromemail,
+					"copyto" => $cc, "blind_copy_to" => $bcc, "language" => "", "custom" => 1, "create_time" => time(),
+				];
+				\App\Support\ThinkDbBridge::transaction(static function () use ($newtemplate): void {
+					$languages = \App\Support\ThinkDbBridge::name("email_templates")
+						->where("language", "<>", "")->group("language")->column("language");
+					$languages = array_intersect($languages, (array) get_language_list());
+					\App\Support\ThinkDbBridge::name("email_templates")->insert($newtemplate);
+					foreach ($languages as $language) {
+						$newtemplate["language"] = $language;
+						\App\Support\ThinkDbBridge::name("email_templates")->insert($newtemplate);
 					}
-				}
-				\App\Support\ThinkDbBridge::commit();
+				});
 			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollback();
+				report($e);
+				return jsonrule(["status" => 400, "msg" => "邮件模板保存失败"]);
 			}
+			// Delivery looks up a template by name and reads the displayed subject from it.
+			$templateName = $savename;
 		}
 		$email_logic = new \app\common\logic\Email();
 		$email_logic->is_admin = true;
-		foreach ($selected as $key => $relid) {
-			$result = $email_logic->sendEmailBase($relid, $subject, $type, false, false, $cc, $bcc, $message, $attachments);
+		foreach ($selected as $relid) {
+			$email_logic->sendEmailBase($relid, $templateName, $type, false, false, $cc, $bcc, $message, $attachments);
 		}
 		return jsonrule(["status" => 200, "msg" => "邮件已发送"]);
 	}

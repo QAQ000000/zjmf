@@ -66,9 +66,11 @@ final class InvoiceCombination
             $sourceIds = array_column($sources, 'id');
             $parents = array_map(fn ($source) => $this->parentId((array) $source), $sources);
             $parent = $parents[0];
-            if ($parent && count(array_unique($parents)) === 1 && $this->linkIds($parent, $uid) === $sourceIds
-                && $this->liveParent($uid, $parent)->whereIn('status', InvoiceBalance::PAYABLE_STATUSES)->exists()) {
-                return ['id' => $parent, 'source_ids' => $sourceIds, 'paid' => false, 'created' => false];
+            if ($parent && count(array_unique($parents)) === 1 && $this->linkIds($parent, $uid) === $sourceIds) {
+                $existing = $this->liveParent($uid, $parent)->whereIn('status', InvoiceBalance::PAYABLE_STATUSES)->first(['payment']);
+                if ($existing) {
+                    return ['id' => $parent, 'source_ids' => $sourceIds, 'paid' => false, 'created' => false, 'payment' => $existing->payment];
+                }
             }
             if (array_filter($parents)) {
                 return null;
@@ -111,7 +113,7 @@ final class InvoiceCombination
                 $invoices->recordPaidInvoiceDispatch($id);
             }
 
-            return ['id' => $id, 'source_ids' => $sourceIds, 'paid' => $paid, 'created' => true];
+            return ['id' => $id, 'source_ids' => $sourceIds, 'paid' => $paid, 'created' => true, 'payment' => $invoice['payment']];
         }, 3);
     }
 

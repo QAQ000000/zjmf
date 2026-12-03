@@ -1048,7 +1048,7 @@ class UserInvoiceController extends CommonController
         if (!$result) {
             return jsons(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
         }
-        $data = ["invoice_id" => $result["id"]];
+        $data = ["invoice_id" => $result["id"], "payment" => $result["payment"] ?? ""];
         if ($result["paid"]) {
             $invoice = new \App\Services\Logic\Invoices();
             $invoice->processPaidInvoice($result["id"]);

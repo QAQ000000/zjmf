@@ -82,7 +82,7 @@ class CertificationController extends CommonController
 			}
 		} else {
 			$certifi = \App\Support\ThinkDbBridge::name($data["type"])->where("auth_user_id", $uid)->find();
-			if (!isset($certifi["id"]) || $certifi["status"] == 2 && $param["status"] == "closed") {
+			if (!isset($certifi["id"]) || $certifi["status"] == 2 && ($param["status"] ?? "") == "closed") {
 				$certifi = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $uid)->find();
 				$certifi["type"] = "certifi_person";
 			}

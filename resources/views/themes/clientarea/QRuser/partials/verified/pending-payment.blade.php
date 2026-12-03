@@ -1,10 +1,10 @@
 @use('Illuminate\Support\Js', 'Js')
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 
-@if($ErrorMsg)@include('theme::error.alert', ['value' => ($ErrorMsg ?? '')])
+@if(!empty($ErrorMsg))@include('theme::error.alert', ['value' => $ErrorMsg])
 @endif
 @include('theme::partials.page-script', ['qrScript' => 'qruser-verified-pending', 'qrScriptConfig' => [
-    'pollUrl' => $Url ? '1' : '',
+    'pollUrl' => !empty($Url) ? '1' : '',
     'provider' => (is_scalar($CertifiPlugin ?? null) ? (string) ($CertifiPlugin) : ''),
     'qrUrl' => Theme::url($QrcodeUrl ?? null, false),
 ]])
@@ -24,7 +24,7 @@
 @if(!empty($CertifiHtml))
 {!! Theme::installedPluginHtml($CertifiHtml) !!}
 @endif
-@if($QrcodeUrl) <!-- 支付宝做特殊处理 -->
+@if(!empty($QrcodeUrl)) <!-- 支付宝做特殊处理 -->
 <h5 class="pt-2 font-weight-bold h5 py-4">请使用支付宝扫描二维码</h5>
 <a href="" id="qrcodeUrl"><div id="qrcode" class="d-flex justify-content-center"></div></a>
 @endif
@@ -67,7 +67,7 @@
 @if(!empty($CertifiHtml))
 {!! Theme::installedPluginHtml($CertifiHtml) !!}
 @endif
-@if($QrcodeUrl) <!-- 支付宝做特殊处理 -->
+@if(!empty($QrcodeUrl)) <!-- 支付宝做特殊处理 -->
 <h5 class="pt-2 font-weight-bold h5 py-4">请使用支付宝扫描二维码</h5>
 <a href="" id="qrcodeUrl"><div id="qrcode" class="d-flex justify-content-center"></div></a>
 @endif

@@ -25,6 +25,7 @@ use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 use think\Request as ThinkRequest;
 
@@ -32,6 +33,8 @@ use think\Request as ThinkRequest;
 #[PreserveGlobalState(false)]
 final class HomeViewOAuthDefaultsTest extends TestCase
 {
+    use ProductEditDatabase;
+
     private array $originalSession;
 
     protected function setUp(): void
@@ -96,6 +99,39 @@ final class HomeViewOAuthDefaultsTest extends TestCase
             'credit invoice' => ['creditdetail', CreditLimitController::class, 'creditLimitInvoice', 'CreditDetail', []],
             'batch renewal' => ['mulitrenew', HostController::class, 'postBatchRenewPage', 'MultiRenew', []],
         ];
+    }
+
+    public function test_credit_limit_transactions_render_with_the_authenticated_clients_currency(): void
+    {
+        $this->createProductEditTables(['invoice_items', 'currencies', 'plugin']);
+        Schema::table('invoices', function (Blueprint $table): void {
+            foreach (['create_time', 'due_time', 'paid_time', 'delete_time'] as $column) {
+                $table->integer($column)->default(0);
+            }
+            $table->decimal('credit', 10, 2)->default(0);
+            $table->string('payment')->default('');
+        });
+        DB::table('clients')->insert([
+            ['id' => 7, 'currency' => 2],
+            ['id' => 9, 'currency' => 1],
+        ]);
+        DB::table('currencies')->insert([
+            ['id' => 1, 'code' => 'CNY', 'prefix' => '¥', 'suffix' => '元', 'default' => 1],
+            ['id' => 2, 'code' => 'EUR', 'prefix' => '€', 'suffix' => ' EUR', 'default' => 0],
+        ]);
+        DB::table('invoices')->insert([
+            ['id' => 51, 'uid' => 7, 'subtotal' => '13.55', 'use_credit_limit' => 1],
+            ['id' => 90, 'uid' => 9, 'subtotal' => '9.99', 'use_credit_limit' => 1],
+        ]);
+
+        $page = $this->page()->transaction($this->request('/transaction', ['action' => 'credit_limit', 'uid' => 9]));
+
+        $this->assertSame('EUR', $page['data']['Currency']['code']);
+        $this->assertSame(1, $page['data']['Total']);
+        $this->assertSame([51], array_column($page['data']['Transaction'], 'id'));
+        $html = $this->render($page);
+        $this->assertStringContainsString('€13.55 EUR', $html);
+        $this->assertStringNotContainsString('#90', $html);
     }
 
     #[DataProvider('detailPages')]

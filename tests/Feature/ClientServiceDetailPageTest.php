@@ -146,6 +146,27 @@ class ClientServiceDetailPageTest extends TestCase
         $this->assertDatabaseEmpty('host_config_options');
     }
 
+    public static function contractAvailability(): iterable
+    {
+        yield 'contracts disabled' => [false];
+        yield 'product has no contract template' => [true];
+    }
+
+    #[DataProvider('contractAvailability')]
+    public function test_service_detail_renders_without_a_contract_notice(bool $enabled): void
+    {
+        $this->expectHeader(['host_data' => []]);
+        DB::table('products')->where('id', 21)->update(['pay_type' => '{"pay_type":"onetime"}']);
+        if ($enabled) {
+            DB::table('contract')->where('id', 40)->delete();
+        } else {
+            DB::table('configuration')->where('setting', 'contract_open')->update(['value' => '0']);
+        }
+
+        $this->get('/servicedetail?id=11', $this->identity(7))
+            ->assertOk()->assertSee('id="modifyRemarkModal"', false)->assertDontSee('合同签订提示');
+    }
+
     public static function clientCartStates(): array
     {
         return ['no stored cart' => [false], 'existing cart' => [true]];

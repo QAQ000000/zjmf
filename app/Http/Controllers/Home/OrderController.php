@@ -18,7 +18,7 @@ class OrderController extends CommonController
 		$re["msg"] = "请求错误";
 		$clientId = $this->request->uid;
 		if ($this->request->isPost()) {
-			$orders = \App\Support\ThinkDbBridge::name("orders")->field("status,pay_time,create_time,balance,payment")->where("uid", $clientId)->order("create_time DESC")->select();
+			$orders = \App\Support\ThinkDbBridge::name("orders")->field("status,pay_time,create_time,amount as balance,payment")->where("uid", $clientId)->order("create_time DESC")->select();
 			$re["status"] = 200;
 			$re["msg"] = "请求成功";
 			$re["orders"] = $orders;

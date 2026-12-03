@@ -2422,8 +2422,8 @@ class HostController extends CommonController
 				$cost += $amount;
 			}
 			$price_logic = new \app\common\logic\Pricing();
-			$new_recurring_amout = $price_logic->calculatedPrice($host_id, $change_cycle);
-			$cost += $new_recurring_amout;
+			$new_recurring_amount = $price_logic->calculatedPrice($host_id, $change_cycle);
+			$cost += $new_recurring_amount;
 			if ($settlement) {
 				$time = time();
 				\App\Support\ThinkDbBridge::startTrans();
@@ -2438,12 +2438,13 @@ class HostController extends CommonController
 					$r1 = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($insert_invoice_data);
 					$insert_item_data = ["invoice_id" => $r1, "uid" => $uid, "type" => "cycle_to_mon_year", "rel_id" => $host_id, "description" => $product_data["name"] . "，付款周期转为" . config("billing_cycle")[$change_cycle], "amount" => $cost, "due_time" => strtotime("+1 hour")];
 					$r2 = \App\Support\ThinkDbBridge::name("invoice_items")->insertGetId($insert_item_data);
-					$renew_cycle_data = ["uid" => $uid, "type" => "cycle_to_mon_year", "relid" => $r2, "new_cycle" => $change_cycle, "new_recurring_amout" => $new_recurring_amout, "status" => "Pending", "paid" => "N", "create_time" => $time, "expire_time" => strtotime("+1 hour")];
+					$renew_cycle_data = ["uid" => $uid, "type" => "cycle_to_mon_year", "relid" => $r2, "new_cycle" => $change_cycle, "new_recurring_amount" => $new_recurring_amount, "status" => "Pending", "paid" => "N", "create_time" => $time, "expire_time" => strtotime("+1 hour")];
 					$r3 = \App\Support\ThinkDbBridge::name("renew_cycle")->insertGetId($renew_cycle_data);
 					\App\Support\ThinkDbBridge::commit();
 					return json(["status" => 200, "msg" => "下单成功，跳转支付", "data" => ["invoiceid" => $r1]]);
-				} catch (\think\Exception $e) {
+				} catch (\Throwable $e) {
 					\App\Support\ThinkDbBridge::rollback();
+					report($e);
 					return json(["status" => 406, 0 => "下单失败，请检查"]);
 				}
 			}

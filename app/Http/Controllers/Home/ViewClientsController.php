@@ -322,7 +322,14 @@ class ViewClientsController extends ViewBaseController
 		$uid = (int) $request->uid;
 		$Certification = controller("Certification");
 		$certifi = $Certification->certifi();
-		$data["Verified"] = $certifi["data"] ?? [];
+		$data = [
+			"Verified" => $certifi["data"] ?? [],
+			"Url" => false,
+			"QrcodeUrl" => "",
+			"CertifiHtml" => "",
+			"CertifiPlugin" => "",
+			"PersonalCertifiStatus" => 0,
+		];
 		if (($certifi["status"] ?? 400) != 200 || empty($data["Verified"])) {
 			$data["ErrorMsg"] = $certifi["msg"] ?? lang("ERROR MESSAGE");
 			$data["Title"] = get_title_lang("title_verified");
@@ -348,14 +355,14 @@ class ViewClientsController extends ViewBaseController
 		$data["Verified"]["plugin"] = $plugin;
 		$data["Verified"]["action"] = $action;
 		$data["Title"] = get_title_lang("title_verified");
-		$user_info = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
+		$phone = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("phonenumber") ?? "";
 		$is_phone = isset($param["phone"]);
-		if (!$user_info["phonenumber"] && configuration("certifi_isbindphone") == 1 && $is_phone) {
+		if (!$phone && configuration("certifi_isbindphone") == 1 && $is_phone) {
 			$data["ErrorMsg"] = "需要先绑定手机号！";
 			$error = 1;
 		}
-		if (configuration("certifi_isbindphone") == 1 && $user_info["phonenumber"]) {
-			$data["Verified"]["phonenumber"] = $user_info["phonenumber"];
+		if (configuration("certifi_isbindphone") == 1 && $phone) {
+			$data["Verified"]["phonenumber"] = $phone;
 			$data["Verified"]["disabled"] = "readonly";
 		}
 		if ($request->isPost() && empty($error)) {
@@ -399,14 +406,10 @@ class ViewClientsController extends ViewBaseController
 				}
 			}
 		}
-		if ($plugin != "artificial") {
+		if ($plugin != "artificial" && in_array($action, ["personal", "enterprises"], true)) {
 			$_config = \App\Support\ThinkDbBridge::name("plugin")->where("module", "certification")->where("status", 1)->where("name", $plugin)->value("config");
 			$_config = json_decode((string) $_config, true) ?? [];
-			if ($action == "personal") {
-				$table = "certifi_person";
-			} elseif ($action == "enterprises") {
-				$table = "certifi_company";
-			}
+			$table = $action === "personal" ? "certifi_person" : "certifi_company";
 			$free = (int) ($_config["free"] ?? 0);
 			$count = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $uid)->where("status", "<>", 4)->where("card_type", 1)->where("certifi_type", $plugin)->count();
 			$pay = false;
@@ -430,29 +433,32 @@ class ViewClientsController extends ViewBaseController
 				}
 			} elseif (floatval($_config["amount"] ?? 0) > 0 && $pay) {
 				$invoice = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("b.status,b.id,b.url,b.subtotal")->leftJoin("invoices b", "a.invoice_id = b.id")->where("a.uid", $uid)->where("a.rel_id", $uid)->where("a.type", $table)->order("a.id", "desc")->find();
-				if ($invoice["status"] == "Unpaid") {
+				$invoiceStatus = $invoice["status"] ?? "";
+				if ($invoiceStatus == "Unpaid") {
 					$invoiceid = $invoice["id"];
 					$data["Verified"]["invoiceid"] = $invoiceid;
 					$data["Verified"]["total"] = $invoice["subtotal"];
 					$flag = false;
-				} elseif ($invoice["status"] == "Paid") {
+				} elseif ($invoiceStatus == "Paid") {
 					$data["Verified"]["paid"] = true;
 				} else {
 					$amount = floatval($_config["amount"]);
-					$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-					$invoices_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $amount, "credit" => 0, "tax" => 0, "tax2" => 0, "total" => $amount, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $client["defaultgateway"] ?: "", "notes" => "", "type" => "certifi_person", "url" => "verified?action=personal&step=authstart&type={$plugin}"];
-					$invoices_items = ["uid" => $uid, "type" => "certifi_person", "description" => "个人认证", "description2" => "个人认证", "amount" => $amount, "due_time" => time(), "payment" => $client["defaultgateway"] ?: "", "rel_id" => $uid];
+					$gateway = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway") ?? "";
+					$invoices_data = ["uid" => $uid, "create_time" => time(), "due_time" => time(), "paid_time" => 0, "last_capture_attempt" => 0, "subtotal" => $amount, "credit" => 0, "tax" => 0, "tax2" => 0, "total" => $amount, "taxrate" => 0, "taxrate2" => 0, "status" => "Unpaid", "payment" => $gateway, "notes" => "", "type" => "certifi_person", "url" => "verified?action=personal&step=authstart&type={$plugin}"];
+					$invoices_items = ["uid" => $uid, "type" => "certifi_person", "description" => "个人认证", "description2" => "个人认证", "amount" => $amount, "due_time" => time(), "payment" => $gateway, "rel_id" => $uid];
 					\App\Support\ThinkDbBridge::startTrans();
 					try {
 						$invoiceid = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($invoices_data);
 						$invoices_items["invoice_id"] = $invoiceid;
 						\App\Support\ThinkDbBridge::name("invoice_items")->insert($invoices_items);
 						\App\Support\ThinkDbBridge::commit();
+						$data["Verified"]["invoiceid"] = $invoiceid;
+						$data["Verified"]["total"] = $amount;
 					} catch (\Exception $e) {
 						\App\Support\ThinkDbBridge::rollback();
+						report($e);
+						$data["ErrorMsg"] = "认证账单不可用，请重新提交认证资料。";
 					}
-					$data["Verified"]["invoiceid"] = $invoiceid;
-					$data["Verified"]["total"] = $amount;
 					$flag = false;
 				}
 			}
@@ -464,7 +470,7 @@ class ViewClientsController extends ViewBaseController
 						exit;
 					}
 				}
-				if ($tmp["status"] == 4 && $flag) {
+				if (($tmp["status"] ?? null) == 4 && $flag) {
 					$postdata = ["name" => $tmp["auth_real_name"] ?: "", "card" => $tmp["auth_card_number"] ?: "", "phone" => $tmp["auth_card_number"] ?: "", "bank" => $tmp["bank"] ?: "", "company_name" => $tmp["company_name"] ?? "", "company_organ_code" => $tmp["company_organ_code"] ?? ""];
 					$customfields = getCertificationCustomFields($plugin, "certification");
 					$customfield_plugin = [];
@@ -477,19 +483,15 @@ class ViewClientsController extends ViewBaseController
 									$customfield_plugin[$customfield["field"]] = "";
 								}
 							} else {
-								$customfield_plugin[$customfield["field"]] = $tmp["custom_fields" . ($key + 1)] ?: "";
+								$customfield_plugin[$customfield["field"]] = $tmp["custom_fields" . ($key + 1)] ?? "";
 							}
 						}
 					}
 					$postdata = array_merge($postdata, $customfield_plugin);
-					if ($action == "personal") {
-						$method = "personal";
-					} elseif ($action == "enterprises") {
-						$method = "company";
-					}
+					$method = $action === "personal" ? "personal" : "company";
 					$res_data = zjmfhook($plugin, "certification", $postdata, $method);
 					if (is_array($res_data) && ($res_data["status"] ?? null) == 400) {
-						$data["ErrorMsg"] = $res_data["msg"];
+						$data["ErrorMsg"] = $res_data["msg"] ?? "认证方式不可用";
 					} elseif (!is_array($res_data) && !is_string($res_data)) {
 						$data["ErrorMsg"] = "认证方式不可用";
 					} else {
@@ -645,11 +647,8 @@ class ViewClientsController extends ViewBaseController
 		if ($request->isPost()) {
 			$combine = $UserInvoice->combineInvoices();
 			if ($combine["status"] == 1001 || $combine["status"] == 200) {
-				$invoiceid = $combine["data"]["invoice_id"];
-				$payment = $combine["data"]["payment"] ?: "";
-				$data["SuccessMsg"] = $combine["msg"];
-				header("location:{$this->ViewModel->domain}/viewbilling?id={$invoiceid}&payment={$payment}");
-				exit;
+				$query = http_build_query(["id" => $combine["data"]["invoice_id"], "payment" => $combine["data"]["payment"] ?? ""]);
+				return redirect($this->ViewModel->domain . "/viewbilling?" . $query);
 			} else {
 				$data["ErrorMsg"] = $combine["msg"];
 			}
@@ -814,6 +813,7 @@ class ViewClientsController extends ViewBaseController
 			$index = $CreditLimt->list();
 			$records["data"]["accounts"] = $index["invoices"];
 			$records["data"]["total"] = $index["count"];
+			$records["data"]["currency"] = getUserCurrency((int) $request->uid);
 			$data["InvoiceStatus"] = $index["invoice_status"];
 		} elseif ($action == "recharge_record") {
 			if (!in_array($orderby, ["id", "invoice_id", "amount_in", "pay_time", "gateway", "description", "type", "trans_id"])) {
@@ -1683,7 +1683,7 @@ class ViewClientsController extends ViewBaseController
 		if (($getHeader["status"] ?? 0) != 200) {
 			return redirect("/service");
 		}
-		$data = [];
+		$data = ["ForceContract" => []];
 		$Upgrade = controller("Upgrade");
 		$RecordLog = controller("RecordLog");
 		$regdate = $getHeader["data"]["host_data"]["regdate"];

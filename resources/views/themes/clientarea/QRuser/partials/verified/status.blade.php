@@ -85,7 +85,7 @@ class="btn btn-primary btn-block waves-effect waves-light">{{ $Lang['certificati
 <p>{{ $Lang['reasons_failure'] ?? '' }}：{{ $Verified['certifi_message']['auth_fail'] ?? '' }}</p>
 </div>
   <div class="mt-5 mb-5">
-  @if($PersonalCertifiStatus)
+  @if(!empty($PersonalCertifiStatus))
   <a href="verified?action=enterprises&step=info" style="min-width:80px;" id="resubmit" class="btn btn-primary">{{ $Lang['re_submit'] ?? '' }}</a>
   @else
   <a href="/verified?status=home" style="min-width:80px;" id="resubmit" class="btn btn-primary">{{ $Lang['re_submit'] ?? '' }}</a>

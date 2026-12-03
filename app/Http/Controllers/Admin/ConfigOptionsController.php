@@ -210,6 +210,9 @@ class ConfigOptionsController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
 			$pcg = \App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->find();
+			if (!$pcg) {
+				return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+			}
 			$dec = "";
 			$optiongroup["name"] = $param["name"];
 			if ($optiongroup["name"] != $pcg["name"]) {
@@ -231,7 +234,7 @@ class ConfigOptionsController extends AdminBaseController
 				$upgrades = [];
 			}
 			$product = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->field("b.api_type")->leftJoin("products b", "a.pid=b.id")->leftJoin("product_config_groups c", "a.gid=c.id")->where("a.gid", $gid)->where("c.global", 0)->find();
-			if ($product["api_type"] == "zjmf_api" && $pcg["upstream_id"] > 0) {
+			if (($product["api_type"] ?? "") == "zjmf_api" && $pcg["upstream_id"] > 0) {
 				$product = \App\Support\ThinkDbBridge::name("products")->alias("a")->leftJoin("product_config_links b", "a.id = b.pid")->where("b.gid", $gid)->find();
 				$param["productlinks"] = [];
 				if ($product["upstream_price_type"] == "custom") {
@@ -256,14 +259,14 @@ class ConfigOptionsController extends AdminBaseController
 					return jsonrule(["status" => 400, "msg" => lang("不可更改配置项")]);
 				}
 			}
+			$pids = is_array($param["productlinks"] ?? null) ? $param["productlinks"] : [];
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
 				\App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->update($optiongroupfilter);
 				$pcg2 = \App\Support\ThinkDbBridge::name("product_config_links")->where("gid", $gid)->select()->toArray();
 				if ($pcg["upstream_id"] == 0) {
 					\App\Support\ThinkDbBridge::name("product_config_links")->where("gid", $gid)->delete();
-					if (!empty($param["productlinks"]) && is_array($param["productlinks"])) {
-						$pids = $param["productlinks"];
+					if ($pids) {
 						$insert = [];
 						$gids = "";
 						$gids1 = "";
@@ -309,36 +312,39 @@ class ConfigOptionsController extends AdminBaseController
 				foreach ($orders as $key => $value) {
 					$options["order"] = is_numeric($value) ? ceil($value) : 0;
 					$options["hidden"] = !empty($param["hidden"][$key]) ? 1 : 0;
-					$options["upgrade"] = $upgrades[$key] ? 1 : 0;
-					$options["is_discount"] = $param["is_discount"][$key] ? 1 : 0;
-					$options["is_rebate"] = isset($param["is_rebate"]) ? intval($param["is_rebate"][$key]) : 1;
+					$options["upgrade"] = !empty($upgrades[$key]) ? 1 : 0;
+					$options["is_discount"] = !empty($param["is_discount"][$key]) ? 1 : 0;
+					$options["is_rebate"] = intval($param["is_rebate"][$key] ?? 1);
 					$pco = \App\Support\ThinkDbBridge::name("product_config_options")->field("option_name,order,hidden,upgrade,is_discount,option_type")->where("id", intval($key))->find();
+					if (!$pco) {
+						continue;
+					}
 					if ($pco["option_type"] == 20) {
 						\App\Support\ThinkDbBridge::name("product_config_options")->where("linkage_top_pid", intval($key))->update($options);
 					}
 					\App\Support\ThinkDbBridge::name("product_config_options")->where("id", intval($key))->update($options);
 					if ($pco["order"] != $options["order"]) {
-						$dec .= " - " . $pco["name"] . " -排序 " . $pco["order"] . "修改为 " . $options["order"];
+						$dec .= " - " . $pco["option_name"] . " -排序 " . $pco["order"] . "修改为 " . $options["order"];
 					}
 					if ($pco["hidden"] != $options["hidden"]) {
 						if ($options["hidden"] == 1) {
-							$dec .= $pco["name"] . "由“隐藏”改为“显示”，";
+							$dec .= $pco["option_name"] . "由“显示”改为“隐藏”，";
 						} else {
-							$dec .= $pco["name"] . "由“显示”改为“隐藏”，";
+							$dec .= $pco["option_name"] . "由“隐藏”改为“显示”，";
 						}
 					}
 					if ($pco["upgrade"] != $options["upgrade"]) {
 						if ($options["upgrade"] == 1) {
-							$dec .= $pco["name"] . "升级由“关闭”改为“开启”，";
+							$dec .= $pco["option_name"] . "升级由“关闭”改为“开启”，";
 						} else {
-							$dec .= $pco["name"] . "升级由“开启”改为“关闭”，";
+							$dec .= $pco["option_name"] . "升级由“开启”改为“关闭”，";
 						}
 					}
-					if ($pco["is_discount"] != $options["upgrade"]) {
+					if ($pco["is_discount"] != $options["is_discount"]) {
 						if ($options["is_discount"] == 1) {
-							$dec .= $pco["name"] . "使用折扣由“关闭”改为“开启”，";
+							$dec .= $pco["option_name"] . "使用折扣由“关闭”改为“开启”，";
 						} else {
-							$dec .= $pco["name"] . "使用折扣由“开启”改为“关闭”，";
+							$dec .= $pco["option_name"] . "使用折扣由“开启”改为“关闭”，";
 						}
 					}
 				}
@@ -347,8 +353,7 @@ class ConfigOptionsController extends AdminBaseController
 				}
 				active_log(sprintf($this->lang["Configoption_admin_editGroupsPost"], $gid, $dec));
 				unset($dec);
-				if (!empty($param["productlinks"]) && is_array($param["productlinks"])) {
-					$pids = $param["productlinks"];
+				if ($pids) {
 					\App\Support\ThinkDbBridge::name("products")->whereIn("id", $pids)->setInc("location_version");
 					(new \app\common\logic\Product())->updateCache($pids);
 				}

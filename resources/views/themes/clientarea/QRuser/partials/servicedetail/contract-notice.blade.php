@@ -1,7 +1,7 @@
 @use('App\Services\Theme\ThemeOutput', 'Theme')
 
 <!-- 合同蒙层 -->
-@if($ForceContract)
+@if(!empty($ForceContract))
 <div class="contract_mc"></div>
 <div class="modal" style="display: block;z-index:999999;width: 100%">
 	<div class="modal-dialog modal-dialog-centered">

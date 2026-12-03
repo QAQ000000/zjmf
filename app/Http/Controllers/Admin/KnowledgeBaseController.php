@@ -416,7 +416,10 @@ class KnowledgeBaseController extends AdminBaseController
 			\App\Support\ThinkDbBridge::name("knowledge_base_cats")->where("id", $id)->delete();
 			$articleids = \App\Support\ThinkDbBridge::name("knowledge_base_links")->field("article_id")->where("category_id", $id)->select();
 			foreach ($articleids as $articleid) {
-				$aid = $articleid["id"];
+				$aid = $articleid["article_id"];
+				if (\App\Support\ThinkDbBridge::name("knowledge_base_links")->where("article_id", $aid)->where("category_id", "<>", $id)->count()) {
+					continue;
+				}
 				\App\Support\ThinkDbBridge::name("knowledge_base_tags")->where("article_id", $aid)->delete();
 				\App\Support\ThinkDbBridge::name("knowledge_base")->where("id", $aid)->delete();
 			}

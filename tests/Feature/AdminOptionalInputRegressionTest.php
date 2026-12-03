@@ -167,6 +167,58 @@ final class AdminOptionalInputRegressionTest extends TestCase
             && $job->payload['admin'] === false && $job->payload['attachments'] === '');
     }
 
+    public function test_send_email_can_save_template_and_deliver_it_via_the_existing_job(): void
+    {
+        $this->createProductEditTables(['plugin']);
+        updateConfiguration('shd_allow_email_send_queue', '1');
+        updateConfiguration('email_operator', 'Smtp');
+        DB::table('plugin')->insert(['name' => 'Smtp', 'module' => 'mail', 'status' => 1, 'config' => '{}']);
+        DB::table('email_templates')->insert([
+            ['name' => 'Existing English', 'language' => 'English'],
+            ['name' => 'Another English template', 'language' => 'English'],
+            ['name' => 'Legacy language', 'language' => 'Unconfigured'],
+        ]);
+        $this->mock(\mail\smtp\SmtpPlugin::class)->shouldReceive('send')->once()
+            ->withArgs(fn (array $data): bool => $data['email'] === 'client@example.test'
+                && $data['subject'] === 'Delivery subject' && $data['content'] === '<p>Delivery body</p>')
+            ->andReturn(['status' => 'success']);
+
+        $this->postJson('/admin/send_message/sendemail', ['type' => 'general', 'selected' => [7],
+            'fromname' => 'Fixture', 'fromemail' => 'fixture@example.test', 'subject' => 'Delivery subject',
+            'message' => '<p>Delivery body</p>', 'savename' => 'Saved delivery', 'cc' => 'copy@example.test'])
+            ->assertOk()->assertJsonPath('status', 200);
+
+        $templates = DB::table('email_templates')->where('name', 'Saved delivery')->orderBy('language')->get();
+        $this->assertSame(['', 'English'], $templates->pluck('language')->all());
+        foreach ($templates as $template) {
+            $this->assertSame('Delivery subject', $template->subject);
+            $this->assertSame('<p>Delivery body</p>', $template->message);
+            $this->assertSame('fixture@example.test', $template->fromemail);
+            $this->assertSame(1, $template->custom);
+        }
+        $job = Bus::dispatched(SendMailJob::class)->sole();
+        $this->assertSame('Saved delivery', $job->payload['name']);
+        $this->assertTrue($job->deliver());
+        $this->assertDatabaseHas('email_log', ['uid' => 7, 'subject' => 'Delivery subject',
+            'to' => 'client@example.test', 'cc' => 'copy@example.test', 'status' => 1, 'is_admin' => 1]);
+    }
+
+    public function test_saving_a_template_rolls_back_when_a_language_insert_fails(): void
+    {
+        DB::table('email_templates')->insert(['name' => 'Existing English', 'language' => 'English']);
+        DB::unprepared("CREATE TRIGGER reject_template_translation BEFORE INSERT ON email_templates
+            WHEN NEW.name = 'Atomic template' AND NEW.language = 'English'
+            BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
+
+        $this->postJson('/admin/send_message/sendemail', ['type' => 'general', 'selected' => [7],
+            'fromname' => 'Fixture', 'fromemail' => 'fixture@example.test', 'subject' => 'Fixture subject',
+            'message' => 'Fixture body', 'savename' => 'Atomic template'])
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '邮件模板保存失败');
+
+        $this->assertDatabaseMissing('email_templates', ['name' => 'Atomic template']);
+        Bus::assertNotDispatched(SendMailJob::class);
+    }
+
     public function test_email_template_list_does_not_require_an_unrelated_host_id(): void
     {
         DB::table('email_templates')->insert(['id' => 3, 'type' => 'product', 'name' => 'Product mail', 'language' => '']);

@@ -183,7 +183,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 			return $data["prefix"] . $value . $data["suffix"];
 		})->withAttr("type", function ($value) use($type_arr) {
 			return $type_arr[$value];
-		})->order($order, $sort)->page($page)->limit($limit)->group("i.id")->select()->toArray();
+		})->order("i." . $order, $sort)->page($page)->limit($limit)->group("i.id")->select()->toArray();
 		$status = config("invoice_payment_status");
 		$gateway = gateway_list();
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "invoices" => $invoices, "invoice_status" => $status]);

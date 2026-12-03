@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Support\ClientJwt;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 
@@ -137,8 +141,8 @@ class CertificationSubmissionWorkflowTest extends TestCase
         $this->getJson('/openapi/real_name_auth/status')->assertOk()->assertJsonPath('status', 200);
     }
 
-    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
-    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_payment_return_uses_the_linked_attempt_and_never_uses_a_different_paid_invoice(): void
     {
         $this->registerPaidProvider();
@@ -163,7 +167,7 @@ class CertificationSubmissionWorkflowTest extends TestCase
             ->assertJsonPath('Verified.invoiceid', $invoiceId)
             ->assertJsonPath('Verified.plugin', 'BillingFixture')
             ->assertJsonPath('Verified.paid', false)
-            ->assertJsonMissingPath('CertifiHtml');
+            ->assertJsonPath('CertifiHtml', '');
         $this->assertDatabaseCount('invoices', 2);
 
         DB::table('invoices')->where('id', $invoiceId)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
@@ -172,6 +176,41 @@ class CertificationSubmissionWorkflowTest extends TestCase
             ->assertJsonPath('CertifiPlugin', 'BillingFixture')
             ->assertJsonPath('CertifiHtml', '<p>Fixture verification form</p>');
         $this->assertDatabaseCount('invoices', 2);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_certification_renders_the_payment_prompt_then_the_provider_form_after_payment(): void
+    {
+        $this->prepareClientArea();
+        $this->registerPaidProvider();
+        $invoiceId = $this->postJson('/openapi/real_name_auth/person', $this->submission())
+            ->assertOk()->assertJsonPath('status', 200)->json('data.invoice_id');
+        $url = '/verified?action=personal&step=authstart';
+
+        $this->get($url)->assertOk()->assertSee('本次认证需支付')->assertSee('去支付')
+            ->assertDontSee('Fixture verification form')->assertDontSee('请使用支付宝扫描二维码');
+
+        DB::table('invoices')->where('id', $invoiceId)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
+        $this->get($url)->assertOk()->assertSee('支付成功')->assertSee('<p>Fixture verification form</p>', false)
+            ->assertDontSee('请使用支付宝扫描二维码');
+        $this->assertDatabaseCount('invoices', 1);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_rejected_certification_renders_the_failure_reason_and_retry_without_personal_approval(): void
+    {
+        $this->prepareClientArea();
+        DB::table('certifi_person')->insert([
+            'auth_user_id' => 7, 'status' => 2, 'auth_real_name' => 'Fixture name',
+            'auth_card_number' => '11010519491231002X', 'auth_fail' => 'Fixture rejection',
+        ]);
+        DB::table('certifi_log')->insert(['uid' => 7, 'type' => 1, 'status' => 2, 'certifi_type' => 'artificial']);
+
+        $this->get('/verified')->assertOk()->assertSee('Fixture rejection')
+            ->assertSee('href="/verified?status=home"', false);
+        $this->assertDatabaseEmpty('invoices');
     }
 
     public function test_historical_attempt_without_invoice_id_reuses_the_matching_invoice(): void
@@ -241,6 +280,24 @@ class CertificationSubmissionWorkflowTest extends TestCase
             'module' => 'certification', 'name' => 'BillingFixture', 'status' => 1,
             'config' => '{"free":0,"amount":"12.50"}',
         ]);
+    }
+
+    private function prepareClientArea(): void
+    {
+        $this->createProductEditTables([
+            'currencies', 'contacts', 'nav_group', 'developer', 'client_groups',
+            'cart_session', 'friendly_links', 'menu_active', 'host', 'system_message',
+            'zjmf_finance_api', 'customfields', 'customfieldsvalues',
+        ]);
+        Schema::create('options', static fn (Blueprint $table) => $table->id());
+        $settings = [
+            'company_email', 'company_profile', 'main_address', 'main_phone', 'company_name', 'company_qq',
+            'beta_version', 'second_verify_action_home', 'second_verify_action_home_type',
+        ];
+        foreach (array_fill_keys($settings, '') + ['clientarea_default_themes' => 'QRuser'] as $setting => $value) {
+            DB::table('configuration')->insert(compact('setting', 'value'));
+        }
+        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
     }
 
     private function assertNoCertificationWrites(): void
