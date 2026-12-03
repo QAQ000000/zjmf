@@ -129,10 +129,11 @@ class ViewCartController extends ViewBaseController
 		$product_groups = $this->ViewModel->secondGroups("", "");
 		$gidgroup = array_column($product_groups, "id");
 		if (!in_array($param["gid"], $gidgroup) && !empty($param["gid"])) {
-			header("location:{$this->ViewModel->domain}/cart" . $site . $url_param);
-			exit;
+			$query = http_build_query(array_intersect_key($param, array_flip(["site", "promocode", "aff", "sale"])));
+			throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($this->ViewModel->domain . "/cart" . ($query !== "" ? "?" . $query : "")));
 		}
 		$product_groups_checked = [];
+		$order_frm_tpl = $tpl_type = "";
 		$_second_k = $_first_k = 0;
 		if ($products) {
 			$request->pid = $param["pid"] = $param["pid"] ?: $products[0]["id"] ?? null;
@@ -169,12 +170,13 @@ class ViewCartController extends ViewBaseController
 			$param["gid"] = null;
 		}
 		if (!$param["gid"]) {
-			$order_frm_tpl = $first_groups[$_first_k]["second"][0]["order_frm_tpl"];
-			$tpl_type = $first_groups[$_first_k]["second"][0]["tpl_type"];
+			$default_group = $first_groups[$_first_k]["second"][0] ?? [];
+			$order_frm_tpl = $default_group["order_frm_tpl"] ?? "";
+			$tpl_type = $default_group["tpl_type"] ?? "";
 			$this->cartGroupTpl($order_frm_tpl, $tpl_type);
-			$product_groups_checked["name"] = $first_groups[$_first_k]["second"][0]["name"];
-			$product_groups_checked["headline"] = $first_groups[$_first_k]["second"][0]["headline"];
-			$product_groups_checked["tagline"] = $first_groups[$_first_k]["second"][0]["tagline"];
+			$product_groups_checked["name"] = $default_group["name"] ?? "";
+			$product_groups_checked["headline"] = $default_group["headline"] ?? "";
+			$product_groups_checked["tagline"] = $default_group["tagline"] ?? "";
 		}
 		if ($request->isPost()) {
 			$url_param = $this->setCustomParam($param);
@@ -201,7 +203,7 @@ class ViewCartController extends ViewBaseController
 			}
 		}
 		if (empty($param["pid"])) {
-			$param["pid"] = $cartindex["products"][0]["id"];
+			$param["pid"] = $cartindex["products"][0]["id"] ?? 0;
 			$request->pid = $param["pid"];
 		}
 		if ($param["pid"]) {

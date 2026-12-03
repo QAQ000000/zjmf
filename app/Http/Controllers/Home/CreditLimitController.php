@@ -333,8 +333,10 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 		if (!in_array($sort, ["asc", "desc"])) {
 			$sort = "asc";
 		}
+		$invoice_payment_status = config("invoice_payment_status") ?? [];
+		$gateways = gateway_list();
 		$detail = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("b.username,b.companyname,a.status,a.status as status_zh,a.paid_time,a.payment,a.payment as payment_zh,a.subtotal,a.total,a.credit,a.id")->leftJoin("clients b", "a.uid = b.id")->where("a.id", $invoice_id)->where("a.uid", $uid)->where("a.is_delete", 0)->withAttr("status_zh", function ($value, $data) use($invoice_payment_status) {
-			return $invoice_payment_status[$data["status"]] ?: "";
+			return $invoice_payment_status[$data["status"]] ?? "";
 		})->withAttr("payment_zh", function ($value, $data) use($gateways) {
 			foreach ($gateways as $v) {
 				if ($v["name"] == $data["payment"]) {
@@ -345,6 +347,9 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 		})->withAttr("credit", function ($value, $data) {
 			return bcsub($data["subtotal"], $data["total"], 2);
 		})->find();
+		if (empty($detail)) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
 		$gateways = gateway_list();
 		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->leftJoin("host h", "t.rel_id = h.id")->leftJoin("products p", "p.id = h.productid")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,p.name")->where("i.invoice_id", $invoice_id)->where("i.is_delete", 0)->withAttr("payment", function ($value, $data) use($gateways) {
@@ -386,14 +391,14 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 		})->withAttr("subtotal", function ($value, $data) {
 			return $data["prefix"] . $value . $data["suffix"];
 		})->withAttr("type", function ($value) use($type_arr) {
-			return $type_arr[$value];
-		})->order($order, $sort)->group("i.id")->select()->toArray();
+			return $type_arr[$value] ?? "";
+		})->order("i." . $order, $sort)->group("i.id")->select()->toArray();
 		$status = config("invoice_payment_status");
 		$gateway = gateway_list();
 		foreach ($invoices as $k => &$v) {
-			$detail = $this->getInvoicesDetail($v["id"]);
-			$v["invoice_items"] = $detail["invoice_items"];
-			$v["accounts"] = $detail["accounts"];
+			$child_detail = $this->getInvoicesDetail($v["id"]);
+			$v["invoice_items"] = $child_detail["invoice_items"];
+			$v["accounts"] = $child_detail["accounts"];
 		}
 		$client_currency = getUserCurrency($uid);
 		$data = ["payee" => configuration("company_name"), "detail" => $detail, "invoices" => $invoices, "invoice_status" => $status, "currency" => $client_currency];
@@ -533,7 +538,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 		if (!empty($param["subtotal_small"]) && $param["subtotal_small"] > 0) {
 			$where[] = ["i.subtotal", ">=", $param["subtotal_small"]];
 		}
-		if (!empty($param["subtotal_big"]) && $param["subtotal_small"] > 0) {
+		if (!empty($param["subtotal_big"]) && $param["subtotal_big"] > 0) {
 			$where[] = ["i.subtotal", "<=", $param["subtotal_big"]];
 		}
 		return $where;
@@ -545,7 +550,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 		$invoice_payment_status = config("invoice_payment_status");
 		$gateways = gateway_list();
 		$invoice_items = \App\Support\ThinkDbBridge::name("invoice_items")->field("type,description,description2,amount,type as type_zh,rel_id")->where("invoice_id", $id)->where("uid", $uid)->withAttr("type_zh", function ($value, $data) use($items) {
-			return $items[$data["type"]] ?: "";
+			return $items[$data["type"]] ?? "";
 		})->order("rel_id", "desc")->select()->toArray();
 		$accounts = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->field("a.id,a.pay_time,a.gateway,a.trans_id,a.amount_in,a.amount_out,a.fees")->withAttr("gateway", function ($value) use($gateways) {
 			foreach ($gateways as $v) {
@@ -574,9 +579,9 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 		}
 		foreach ($invoice_items as &$invoice_item) {
 			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.groupid,a.productid")->leftJoin("products b", "a.productid = b.id")->where("a.id", $invoice_item["rel_id"])->find();
-			$invoice_item["groupid"] = $host["groupid"] ?: 1;
-			$invoice_item["hid"] = $host["id"] ?: 0;
-			if ($invoice_item["type"] == "host") {
+			$invoice_item["groupid"] = ($host["groupid"] ?? 0) ?: 1;
+			$invoice_item["hid"] = $host["id"] ?? 0;
+			if ($invoice_item["type"] == "host" && $host) {
 				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray();
 				$tmp_arr = [];
 				if (!empty($customfields[0])) {
@@ -594,7 +599,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 				}
 			}
 		}
-		$data = ["detail" => $detail, "invoice_items" => $invoice_items, "accounts" => $accounts ?? []];
+		$data = ["detail" => null, "invoice_items" => $invoice_items, "accounts" => $accounts ?? []];
 		return $data;
 	}
 	/**

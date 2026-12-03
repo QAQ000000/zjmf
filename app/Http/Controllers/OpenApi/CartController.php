@@ -285,11 +285,15 @@ class CartController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => $validate->getError()]);
 		}
 		$pid = $param["product_id"];
-		$billingcycle = $param["billingcycle"];
+		$billingcycle = $param["billingcycle"] ?? "";
 		$configoption = $param["configoption"] ?? [];
 		$customfield = $param["customfield"] ?? [];
 		$currency = getUserCurrency($uid);
 		$currencyid = $currency["id"];
+		$product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
+		if (!$product) {
+			return json(["status" => 400, "msg" => "Product does not exist"]);
+		}
 		if (empty($billingcycle)) {
 			$product_model = new \app\common\model\ProductModel();
 			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
@@ -300,7 +304,6 @@ class CartController extends \cmf\controller\HomeBaseController
 		}
 		$os = isset($param["os"]) ? $param["os"] : [];
 		$shop = new \app\common\logic\Shop($uid);
-		$product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
 		if (!judgeOntrialNum($pid, $uid, $qty) && $billingcycle == "ontrial") {
 			return json(["status" => 400, "msg" => "Exceeded number of trials"]);
 		}
@@ -326,29 +329,29 @@ class CartController extends \cmf\controller\HomeBaseController
 				}
 			}
 		}
-		$host_data = json_decode($product["host"], true);
-		if ($host_data["show"] == 1 && !isset($param["host"])) {
+		$host_data = json_decode($product["host"] ?? "", true);
+		if (!empty($host_data["show"]) && !isset($param["host"])) {
 			return json(["status" => 400, "msg" => "Please fill in the hostname"]);
 		}
-		$host = $param["host"];
-		if ($host_data["show"] == 1 && isset($param["host"])) {
+		$host = $param["host"] ?? "";
+		if (!empty($host_data["show"]) && isset($param["host"])) {
 			$check_res = verifyHostname($pid, $host);
 			if ($check_res["status"] == 400) {
 				return json($check_res);
 			}
 		}
-		$password_data = json_decode($product["password"], true);
-		if ($password_data["show"] == 1 && !isset($param["password"])) {
+		$password_data = json_decode($product["password"] ?? "", true);
+		if (!empty($password_data["show"]) && !isset($param["password"])) {
 			return json(["status" => 400, "msg" => "Please fill in the password"]);
 		}
-		$password = $param["password"];
-		if ($password_data["show"] == 1 && isset($param["password"])) {
+		$password = $param["password"] ?? "";
+		if (!empty($password_data["show"]) && isset($param["password"])) {
 			$check_res2 = $shop->checkHostPassword1($password, $pid);
 			if ($check_res2["status"] == 400) {
 				return json($check_res2);
 			}
 		}
-		$hostid = intval($param["hostid"]);
+		$hostid = intval($param["hostid"] ?? 0);
 		$res = $shop->addProduct($pid, $billingcycle, 0, $configoption, $customfield, $currencyid, $qty, $os, $host, $password, $hostid);
 		if ($res["status"] == "success") {
 			return json(["status" => 200, "msg" => "Added successfully"]);
@@ -902,12 +905,16 @@ class CartController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => $validate->getError()]);
 		}
 		$pid = $param["pid"];
-		$billingcycle = $param["billingcycle"];
-		$serverid = $param["serverid"];
+		$billingcycle = $param["billingcycle"] ?? "";
+		$serverid = $param["serverid"] ?? 0;
 		$configoption = $param["configoption"] ?? [];
 		$customfield = $param["customfield"] ?? [];
-		$currencyid = $param["currencyid"];
-		$checkout = intval($param["checkout"]);
+		$currencyid = priorityCurrency($uid, intval($param["currencyid"] ?? 0));
+		$checkout = intval($param["checkout"] ?? 0);
+		$product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
+		if (!$product) {
+			return json(["status" => 400, "msg" => "商品不存在"]);
+		}
 		if (empty($billingcycle)) {
 			$product_model = new \app\common\model\ProductModel();
 			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
@@ -918,7 +925,6 @@ class CartController extends \cmf\controller\HomeBaseController
 		}
 		$os = isset($param["os"]) ? $param["os"] : [];
 		$shop = new \app\common\logic\Shop($uid);
-		$product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
 		if (!judgeOntrialNum($pid, $uid, $qty) && $billingcycle == "ontrial") {
 			return json(["status" => 400, "msg" => lang("CART_ONTRIAL_NUM", [$product["name"]])]);
 		}
@@ -941,23 +947,29 @@ class CartController extends \cmf\controller\HomeBaseController
 				}
 			}
 		}
-		$host_data = json_decode($product["host"], true);
-		$host = $param["host"];
-		if ($host_data["show"] == 1 && isset($param["host"])) {
+		$host_data = json_decode($product["host"] ?? "", true);
+		if (!empty($host_data["show"]) && !isset($param["host"])) {
+			return json(["status" => 400, "msg" => "Please fill in the hostname"]);
+		}
+		$host = $param["host"] ?? "";
+		if (!empty($host_data["show"]) && isset($param["host"])) {
 			$check_res = $shop->checkHostName($host, $pid);
 			if ($check_res["status"] == 400) {
 				return json($check_res);
 			}
 		}
-		$password_data = json_decode($product["password"], true);
-		$password = $param["password"];
-		if ($password_data["show"] == 1 && isset($param["password"])) {
+		$password_data = json_decode($product["password"] ?? "", true);
+		if (!empty($password_data["show"]) && !isset($param["password"])) {
+			return json(["status" => 400, "msg" => "Please fill in the password"]);
+		}
+		$password = $param["password"] ?? "";
+		if (!empty($password_data["show"]) && isset($param["password"])) {
 			$check_res2 = $shop->checkHostPassword($password, $pid);
 			if ($check_res2["status"] == 400) {
 				return json($check_res2);
 			}
 		}
-		$hostid = intval($param["hostid"]);
+		$hostid = intval($param["hostid"] ?? 0);
 		$res = $shop->addProduct($pid, $billingcycle, $serverid, $configoption, $customfield, $currencyid, $qty, $os, $host, $password, $hostid, $checkout);
 		if ($res["status"] == "success") {
 			if ($checkout == 1) {

@@ -502,13 +502,43 @@ class Sms
 	 */
 	public function templateParam($user_info = [], $host = [], $order = [])
 	{
+		$user_info = is_array($user_info) ? $user_info : [];
+		$host = is_array($host) ? $host : [];
+		$order = is_array($order) ? $order : [];
 		$admin_id = session("ADMIN_ID");
-		$admin_info = \App\Support\ThinkDbBridge::name("user")->where("id", $admin_id)->value("user_login");
+		$admin_info = \App\Support\ThinkDbBridge::name("user")->field("user_login,last_act_time,last_login_ip")->where("id", $admin_id)->find() ?? [];
 		$system_dir = config("database.admin_application") ?: "admin";
-		$var = ["system_companyname" => configuration("company_name"), "code" => mt_rand(100000, 999999), "send_time" => date("Y-m-d H:i:s"), "system_url" => configuration("system_url") . "/" . $system_dir, "system_web_url" => configuration("system_url"), "system_email_logo_url" => configuration("logo_url_home"), "username" => $user_info["username"], "register_time" => date("Y-m-d H:i:s", $user_info["create_time"]), "user_address" => $user_info["address1"], "qq" => $user_info["qq"], "account" => $user_info["username"] . "(" . $user_info["phonenumber"] . ")", "user_company" => $user_info["companyname"], "account_email" => $user_info["email"], "login_data_time" => date("Y-m-d H:i:s", $user_info["lastlogin"]), "action_ip" => $user_info["lastloginip"], "time" => date("Y-m-d H:i:s", $user_info["lastlogin"]), "epw_type" => "手机", "epw_account" => $user_info["phonenumber"], "address" => $user_info["lastloginip"], "admin_account_name" => $admin_info["user_login"], "admin_login_data_time" => date("Y-m-d H:i:s", $admin_info["last_act_time"]), "admin_action_ip" => $admin_info["last_login_ip"], "product_name" => $host["name"], "hostname" => $host["domain"], "product_user" => $host["username"], "product_passwd" => aesPasswordDecode($host["password"]), "product_mainip" => $host["dedicatedip"], "product_dcimbms_os" => $host["os"], "product_addonip" => $host["assignedips"], "description" => $host["suspendreason"], "product_first_time" => date("Y-m-d H:i:s", $host["create_time"]), "product_end_time" => date("Y-m-d H:i:s", $host["nextduedate"]), "product_binlly_cycle" => config("billing_cycle")[$host["billingcycle"]], "order_create_time" => date("Y-m-d H:i:s", $order["create_time"]), "order_id" => $order["id"], "order_total_fee" => $order["amount"], "invoice_paid_time" => date("Y-m-d H:i:s", $order["paid_time"]), "invoiceid" => $order["invoiceid"], "total" => $order["subtotal"], "product_terminate_time" => date("Y-m-d H:i:s", $host["nextduedate"])];
-		$var["product_mainip"] .= $var["port"] ? ":" . $var["port"] : "";
+		$date = static fn ($timestamp): string => (int) $timestamp > 0 ? date("Y-m-d H:i:s", (int) $timestamp) : "";
+		$var = [
+			"system_companyname" => configuration("company_name"), "code" => mt_rand(100000, 999999),
+			"send_time" => date("Y-m-d H:i:s"), "system_url" => configuration("system_url") . "/" . $system_dir,
+			"system_web_url" => configuration("system_url"), "system_email_logo_url" => configuration("logo_url_home"),
+			"username" => $user_info["username"] ?? "", "register_time" => $date($user_info["create_time"] ?? 0),
+			"user_address" => $user_info["address1"] ?? "", "qq" => $user_info["qq"] ?? "",
+			"account" => $user_info ? ($user_info["username"] ?? "") . "(" . ($user_info["phonenumber"] ?? "") . ")" : "",
+			"user_company" => $user_info["companyname"] ?? "", "account_email" => $user_info["email"] ?? "",
+			"login_data_time" => $date($user_info["lastlogin"] ?? 0), "action_ip" => $user_info["lastloginip"] ?? "",
+			"time" => $date($user_info["lastlogin"] ?? 0), "epw_type" => "手机",
+			"epw_account" => $user_info["phonenumber"] ?? "", "address" => $user_info["lastloginip"] ?? "",
+			"admin_account_name" => $admin_info["user_login"] ?? "",
+			"admin_login_data_time" => $date($admin_info["last_act_time"] ?? 0), "admin_action_ip" => $admin_info["last_login_ip"] ?? "",
+			"product_name" => $host["name"] ?? "", "hostname" => $host["domain"] ?? "", "product_user" => $host["username"] ?? "",
+			"product_passwd" => !empty($host["password"]) ? aesPasswordDecode($host["password"]) : "",
+			"product_mainip" => $host["dedicatedip"] ?? "", "product_dcimbms_os" => $host["os"] ?? "",
+			"product_addonip" => $host["assignedips"] ?? "", "description" => $host["suspendreason"] ?? "",
+			"product_first_time" => $date($host["create_time"] ?? 0), "product_end_time" => $date($host["nextduedate"] ?? 0),
+			"product_binlly_cycle" => config("billing_cycle")[$host["billingcycle"] ?? ""] ?? "",
+			"order_create_time" => $date($order["create_time"] ?? 0), "order_id" => $order["id"] ?? "",
+			"order_total_fee" => $order["amount"] ?? "", "invoice_paid_time" => $date($order["paid_time"] ?? 0),
+			"invoiceid" => $order["invoiceid"] ?? "", "total" => $order["subtotal"] ?? "",
+			"product_terminate_time" => $date($host["nextduedate"] ?? 0),
+		];
+		if ($var["product_mainip"] !== "" && !empty($host["port"])) {
+			$var["product_mainip"] .= ":" . $host["port"];
+		}
 		return $var;
 	}
+
 	/**
 	 * 发送短信息前的各种操作
 	 * @param array $send_client 发送短信的客户信息

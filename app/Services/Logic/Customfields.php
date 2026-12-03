@@ -8,7 +8,7 @@ class Customfields
 	{
 		$dec = "";
 		if (!empty($param["addfieldname"])) {
-			$add_field = ["type" => $type, "relid" => $relid, "fieldname" => $param["addfieldname"], "fieldtype" => $param["addfieldtype"] ?: "text", "description" => $param["addcustomfielddesc"] ?: "", "fieldoptions" => $param["addfieldoptions"] ?: "", "regexpr" => $param["addregexpr"] ?: "", "adminonly" => $param["addadminonly"] ?: "", "required" => $param["addrequired"] ?: "", "showorder" => $param["addshoworder"] ?: "", "sortorder" => $param["addsortorder"] ?: 0, "create_time" => time(), "showdetail" => $param["addshowdetail"] ?: 0];
+			$add_field = ["type" => $type, "relid" => $relid, "fieldname" => $param["addfieldname"], "fieldtype" => ($param["addfieldtype"] ?? "") ?: "text", "description" => ($param["addcustomfielddesc"] ?? "") ?: "", "fieldoptions" => ($param["addfieldoptions"] ?? "") ?: "", "regexpr" => ($param["addregexpr"] ?? "") ?: "", "adminonly" => ($param["addadminonly"] ?? 0) ?: 0, "required" => ($param["addrequired"] ?? 0) ?: 0, "showorder" => ($param["addshoworder"] ?? 0) ?: 0, "sortorder" => ($param["addsortorder"] ?? 0) ?: 0, "create_time" => time(), "showdetail" => ($param["addshowdetail"] ?? 0) ?: 0];
 			$re = \App\Support\ThinkDbBridge::name("customfields")->insertGetId($add_field);
 			$dec = "添加自定义字段“" . $param["addfieldname"] . "” - #ID:" . $re;
 		}
@@ -18,13 +18,25 @@ class Customfields
 	{
 		$validate = new \app\common\validate\CustomfieldsValidate();
 		$dec = "";
-		$customfieldname = $param["customfieldname"];
+		$customfieldname = $param["customfieldname"] ?? [];
+		$fieldInputs = ["fieldtype" => ["customfieldtype", "text"], "description" => ["customfielddesc", ""], "fieldoptions" => ["customfieldoptions", ""], "regexpr" => ["customfieldregexpr", ""], "adminonly" => ["customadminonly", 0], "required" => ["customrequired", 0], "showorder" => ["customshoworder", 0], "sortorder" => ["customsortorder", 0], "showdetail" => ["customshowdetail", 0]];
+		foreach (array_merge(["customfieldname"], array_column($fieldInputs, 0)) as $input) {
+			if (isset($param[$input]) && !is_array($param[$input])) {
+				return ["status" => "error", "msg" => "自定义字段参数必须为数组"];
+			}
+		}
 		if (is_array($customfieldname) && !empty($customfieldname)) {
 			$customfields = \App\Support\ThinkDbBridge::name("customfields")->where("relid", $relid)->where("type", $type)->select()->toArray();
+			$fieldsById = array_column($customfields, null, "id");
 			$custom_id_arr = array_column($customfields, "id");
 			foreach ($customfieldname as $k => $v) {
 				if (in_array($k, $custom_id_arr)) {
-					$update = ["fieldname" => $param["customfieldname"][$k], "fieldtype" => $param["customfieldtype"][$k] ?: "text", "description" => $param["customfielddesc"][$k] ?: "", "fieldoptions" => $param["customfieldoptions"][$k] ?: "", "regexpr" => $param["customfieldregexpr"][$k] ?: "", "adminonly" => $param["customadminonly"][$k] ?: "", "required" => $param["customrequired"][$k] ?: "", "showorder" => $param["customshoworder"][$k] ?: "", "sortorder" => $param["customsortorder"][$k] ?: 0, "showdetail" => $param["customshowdetail"][$k] ?: 0, "update_time" => time()];
+					$update = ["fieldname" => $v, "update_time" => time()];
+					foreach ($fieldInputs as $field => [$input, $default]) {
+						$update[$field] = isset($param[$input]) && array_key_exists($k, $param[$input])
+							? ($param[$input][$k] ?: $default)
+							: ($fieldsById[$k][$field] ?? $default);
+					}
 					foreach ($customfields as $k1 => $v1) {
 						if ($k == $v1["id"]) {
 							$dec1 = "";

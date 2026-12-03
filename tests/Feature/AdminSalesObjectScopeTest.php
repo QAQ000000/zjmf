@@ -100,6 +100,25 @@ final class AdminSalesObjectScopeTest extends TestCase
         $this->assertSame($before, $this->businessSnapshot());
     }
 
+    public static function missingOrderParameters(): iterable
+    {
+        yield 'missing notes order' => ['/orders/notes', 'OrderController::notes', []];
+        yield 'missing notes text preserves the original' => ['/orders/notes', 'OrderController::notes', ['id' => 80]];
+        yield 'missing activation order' => ['/orders/active', 'OrderController::active', ['status' => 'Active']];
+        yield 'missing status order' => ['/orders/change_status', 'OrderController::changeStatus', []];
+        yield 'missing new status' => ['/orders/change_status', 'OrderController::changeStatus', ['id' => 80]];
+        yield 'missing new order client' => ['/order/create', 'OrderController::save', []];
+    }
+
+    #[DataProvider('missingOrderParameters')]
+    public function test_incomplete_order_mutations_are_rejected_without_writes(string $route, string $action, array $input): void
+    {
+        $this->grant($action);
+        $before = $this->businessSnapshot();
+        $this->postJson('/admin'.$route, $input)->assertOk()->assertJsonPath('status', 400);
+        $this->assertSame($before, $this->businessSnapshot());
+    }
+
     public static function ownerlessAccess(): iterable
     {
         yield 'ownerless access disabled' => [0, 400];

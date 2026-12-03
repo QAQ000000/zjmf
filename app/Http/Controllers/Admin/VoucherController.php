@@ -258,7 +258,7 @@ class VoucherController extends GetUserController
 	public function getVoucherDetail()
 	{
 		$param = $this->request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$tmp = \App\Support\ThinkDbBridge::name("voucher")->where("id", $id)->find();
 		if (empty($tmp)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);

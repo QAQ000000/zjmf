@@ -352,7 +352,7 @@ class CartController extends CommonController
 	public function getQty()
 	{
 		$param = $this->request->param();
-		$pid = intval($param["pid"]);
+		$pid = intval($param["pid"] ?? 0);
 		$product = \App\Support\ThinkDbBridge::name("products")->field("qty,stock_control,hidden")->where("id", $pid)->find();
 		$data = ["product" => $product];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
@@ -387,18 +387,18 @@ class CartController extends CommonController
 	{
 		$param = $this->request->param();
 		$uid = request()->uid;
-		$hids = is_array($param["hostid"]) ? $param["hostid"] : [];
+		$hids = is_array($param["hostid"] ?? null) ? $param["hostid"] : [];
 		$hosts = \App\Support\ThinkDbBridge::name("host")->field("id,productid,domain,dedicatedip,assignedips,create_time,nextduedate,billingcycle,billingcycle as billingcycle_zh,firstpaymentamount,amount,port,username,password,initiative_renew,domainstatus,domainstatus as domainstatus_zh")->where("uid", $uid)->whereIn("id", $hids)->withAttr("billingcycle_zh", function ($value, $data) {
-			return config("billing_cycle")[$value];
+			return config("billing_cycle")[$value] ?? "";
 		})->withAttr("domainstatus_zh", function ($value, $data) {
-			return config("public.domainstatus")[$value];
+			return config("public.domainstatus")[$value] ?? "";
 		})->withAttr("assignedips", function ($value) {
-			return explode(",", $value);
+			return explode(",", $value ?? "");
 		})->withAttr("password", function ($value) {
 			return cmf_decrypt($value);
 		})->order("id", "desc")->select()->toArray();
 		$user_currcy = getUserCurrency($uid);
-		if ($param["all"]) {
+		if ($param["all"] ?? false) {
 			$user_currcy_id = $user_currcy["id"];
 			foreach ($hosts as $host) {
 				$hostid = $host["id"];

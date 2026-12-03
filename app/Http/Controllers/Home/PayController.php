@@ -270,10 +270,13 @@ class PayController extends CommonController
 			return jsons(["status" => "406", "msg" => "账单id不能为空"]);
 		}
 		$invoice_data = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $uid)->find();
+		if (empty($invoice_data)) {
+			return jsons(["status" => "406", "msg" => "账单已过期过或未找到"]);
+		}
 		if ($invoice_data["status"] == "Paid" || $invoice_data["total"] == 0) {
 			return jsons(["status" => "406", "msg" => "账单已支付"]);
 		}
-		if (empty($invoice_data) || !empty($invoice_data["delete_time"])) {
+		if (!empty($invoice_data["delete_time"])) {
 			return jsons(["status" => "406", "msg" => "账单已过期过或未找到"]);
 		}
 		$currency = getUserCurrency($uid);
@@ -557,9 +560,9 @@ class PayController extends CommonController
 	{
 		$param = $request->param();
 		$uid = $request->uid;
-		$payment = $param["payment"];
-		$flag = $param["flag"] ? $param["flag"] : false;
-		$invoiceid = intval($param["invoiceid"]);
+		$payment = $param["payment"] ?? "";
+		$flag = $param["flag"] ?? false;
+		$invoiceid = intval($param["invoiceid"] ?? 0);
 		$check_res = $this->checkInvoice($uid, $invoiceid);
 		if ($check_res["status"] == 200) {
 			$invoice_data = $check_res["data"];

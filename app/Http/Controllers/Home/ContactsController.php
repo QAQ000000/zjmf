@@ -51,7 +51,7 @@ class ContactsController extends CommonController
 		$request = $request ?? $this->request ?? new \think\Request();
 		$param = $request->param();
 		$uid = $request->uid;
-		$cid = $param["cid"];
+		$cid = $param["cid"] ?? 0;
 		$contact_list = \App\Support\ThinkDbBridge::name("contacts")->field("id,username,email")->where("uid", $uid)->select()->toArray();
 		if (empty($cid) && !empty($contact_list[0])) {
 			$cid = $contact_list[0]["id"];
@@ -60,7 +60,10 @@ class ContactsController extends CommonController
 		$returndata["contact_list"] = $contact_list;
 		if (!empty($cid)) {
 			$contact_data = \App\Support\ThinkDbBridge::name("contacts")->field("password,create_time,update_time", true)->where("id", $cid)->where("uid", $uid)->find();
-			$permissions = $contact_data["permissions"];
+			if (empty($contact_data)) {
+				return json(["status" => 400, "msg" => lang("CONTACTS_SON_USER_NOT_FOUND")]);
+			}
+			$permissions = $contact_data["permissions"] ?? "";
 			if (!empty($permissions)) {
 				$contact_data["permissions_arr"] = explode(",", $permissions);
 			}
@@ -214,7 +217,7 @@ class ContactsController extends CommonController
 		}
 		$param = $request->param();
 		$uid = $request->uid;
-		$cid = $param["cid"];
+		$cid = $param["cid"] ?? 0;
 		if (empty($uid)) {
 			return json(["status" => 400, "msg" => lang("CONTACTS_USER_NOT_FOUND")]);
 		}

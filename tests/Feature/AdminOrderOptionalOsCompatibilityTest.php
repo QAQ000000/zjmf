@@ -89,14 +89,19 @@ namespace Tests\Feature {
                 'paid without an OS' => ['monthly', false],
                 'free with an OS mapping' => ['free', true],
                 'paid with an OS mapping' => ['monthly', true],
+                'free with quantity omitted' => ['free', false, false],
+                'paid with quantity omitted' => ['monthly', false, false],
             ];
         }
 
         #[DataProvider('orders')]
-        public function test_real_save_creates_an_order_and_host_with_optional_os(string $cycle, bool $hasOs): void
+        public function test_real_save_creates_an_order_and_host_with_optional_os(string $cycle, bool $hasOs, bool $hasQuantity = true): void
         {
             $this->seedProduct($cycle);
             $item = ['pid' => 11, 'billingcycle' => $cycle, 'qty' => 1];
+            if (!$hasQuantity) {
+                unset($item['qty']);
+            }
             if ($hasOs) {
                 $item['os'] = [93 => 'Debian 12'];
             }
@@ -138,6 +143,28 @@ namespace Tests\Feature {
                 $this->assertEquals(100, $host->amount);
                 $this->assertEquals(110, DB::table('invoice_items')->sum('amount'));
                 $this->assertSame(['async', 'async'], array_column(OptionalOsOrderEffects::$requests, 'url'));
+            }
+            Queue::assertNothingPushed();
+        }
+
+        public static function incompleteOrderInputs(): iterable
+        {
+            yield 'missing payment' => [['uid' => 7]];
+            yield 'missing status' => [['uid' => 7, 'payment' => 'SyntheticOptionalOs']];
+            yield 'missing products' => [['uid' => 7, 'payment' => 'SyntheticOptionalOs', 'status' => 'Pending']];
+            yield 'missing item billing cycle' => [['uid' => 7, 'payment' => 'SyntheticOptionalOs', 'status' => 'Pending', 'ops' => [['pid' => 11]]]];
+            yield 'missing item product' => [['uid' => 7, 'payment' => 'SyntheticOptionalOs', 'status' => 'Pending', 'ops' => [['billingcycle' => 'monthly']]]];
+            yield 'scalar product line' => [['uid' => 7, 'payment' => 'SyntheticOptionalOs', 'status' => 'Pending', 'ops' => ['invalid']]];
+        }
+
+        #[DataProvider('incompleteOrderInputs')]
+        public function test_incomplete_order_inputs_return_a_business_error_without_creating_records(array $input): void
+        {
+            $this->seedProduct('monthly');
+            $this->app->instance('request', Request::create('/admin/order/create', 'POST', $input));
+            $this->assertSame(400, $this->controller->save()->getData(true)['status']);
+            foreach (['orders', 'host', 'invoices', 'invoice_items'] as $table) {
+                $this->assertSame(0, DB::table($table)->count());
             }
             Queue::assertNothingPushed();
         }

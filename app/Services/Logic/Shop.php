@@ -212,8 +212,9 @@ class Shop
 	}
 	public function removeProduct($i)
 	{
-		$cart_data = $this->cart_data;
-		$products_arr = $cart_data["products"];
+		$cart_data = $this->cart_data ?? [];
+		$products_arr = $cart_data["products"] ?? [];
+		$new_products_arr = $products_arr;
 		if (is_array($i)) {
 			foreach ($i as $i_v) {
 				if (array_key_exists($i_v, $products_arr)) {
@@ -255,7 +256,7 @@ class Shop
 	{
 		$i = intval($i);
 		$cart_data = $this->cart_data;
-		$pid = $cart_data["products"][$i]["pid"];
+		$pid = $cart_data["products"][$i]["pid"] ?? 0;
 		if (empty($pid)) {
 			return ["status" => "error", "msg" => "产品不存在"];
 		}
@@ -277,6 +278,9 @@ class Shop
 	{
 		$uid = $this->uid;
 		$data = \App\Support\ThinkDbBridge::name("promo_code")->where("code", $promotioncode)->find();
+		if (!$data) {
+			return "您输入的优惠码不存在";
+		}
 		$id = $data["id"];
 		$maxuses = $data["max_times"];
 		$uses = $data["used"];
@@ -590,8 +594,11 @@ class Shop
 		if (empty($pid)) {
 			return ["status" => 400, "msg" => "产品id不能为空"];
 		}
-		$product = \App\Support\ThinkDbBridge::name("products")->field("host")->where("id", $pid)->find();
-		$host_basic = json_decode($product["host"], true);
+		$settings = $this->productInputConfiguration($pid, "host");
+		if ($settings["status"] !== 200) {
+			return $settings;
+		}
+		$host_basic = $settings["config"];
 		if ($host_basic["show"]) {
 			$host_rule = $host_basic["rule"];
 			if (strlen($host) < $host_rule["len_num"]) {
@@ -605,8 +612,11 @@ class Shop
 		if (empty($pid)) {
 			return ["status" => 400, "msg" => "产品id不能为空"];
 		}
-		$product = \App\Support\ThinkDbBridge::name("products")->field("password")->where("id", $pid)->find();
-		$password_basic = json_decode($product["password"], true);
+		$settings = $this->productInputConfiguration($pid, "password");
+		if ($settings["status"] !== 200) {
+			return $settings;
+		}
+		$password_basic = $settings["config"];
 		if ($password_basic["show"]) {
 			$password_rule = $password_basic["rule"];
 			if (strlen($password) < 6 || strlen($password) > 20) {
@@ -641,8 +651,11 @@ class Shop
 		if (empty($pid)) {
 			return ["status" => 400, "msg" => "产品id不能为空"];
 		}
-		$product = \App\Support\ThinkDbBridge::name("products")->field("password")->where("id", $pid)->find();
-		$password_basic = json_decode($product["password"], true);
+		$settings = $this->productInputConfiguration($pid, "password");
+		if ($settings["status"] !== 200) {
+			return $settings;
+		}
+		$password_basic = $settings["config"];
 		$msg = "密码由";
 		$flagNum = $flagCap = $flagLow = $flagSpec = false;
 		if ($password_basic["show"]) {
@@ -699,6 +712,21 @@ class Shop
 			}
 		}
 		return ["status" => 200];
+	}
+	private function productInputConfiguration($pid, string $column): array
+	{
+		$product = \App\Support\ThinkDbBridge::name("products")->field($column)->where("id", $pid)->find();
+		if (!$product) {
+			return ["status" => 400, "msg" => "产品不存在"];
+		}
+		$raw = $product[$column] ?? "";
+		$config = $raw === "" ? [] : json_decode($raw, true);
+		if (!is_array($config) || (isset($config["rule"]) && !is_array($config["rule"])) || (!empty($config["show"]) && !is_array($config["rule"] ?? null))) {
+			return ["status" => 400, "msg" => "产品输入配置无效，请联系管理员"];
+		}
+		$config["show"] ??= 0;
+		$config["rule"] = array_replace(["len_num" => 0, "upper" => 0, "lower" => 0, "num" => 0, "special" => 0], $config["rule"] ?? []);
+		return ["status" => 200, "config" => $config];
 	}
 	public static function configfilter($pid, $configoption)
 	{

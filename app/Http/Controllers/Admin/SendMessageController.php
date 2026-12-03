@@ -32,9 +32,9 @@ class SendMessageController extends AdminBaseController
 	public function postEmailPage(\think\Request $request)
 	{
 		$param = $request->param();
-		$type = $param["type"];
-		$selected = $param["selected"];
-		$load_message_id = $param["load_message_id"];
+		$type = $param["type"] ?? "";
+		$selected = $param["selected"] ?? [];
+		$load_message_id = $param["load_message_id"] ?? 0;
 		if (empty($type)) {
 			return jsonrule(["status" => 406, "msg" => "发送类型错误"]);
 		}
@@ -43,8 +43,8 @@ class SendMessageController extends AdminBaseController
 		}
 		$returndata = [];
 		$config = getConfig(["company_name", "company_email"]);
-		$returndata["fromname"] = $config["company_name"] ?: "";
-		$returndata["fromemail"] = $config["company_email"] ?: "";
+		$returndata["fromname"] = $config["company_name"] ?? "";
+		$returndata["fromemail"] = $config["company_email"] ?? "";
 		$returndata["type"] = $type;
 		if (!empty($load_message_id)) {
 			$template_data = \App\Support\ThinkDbBridge::name("email_templates")->field("id,name,subject,message,fromname,fromemail")->where("type", $type)->where("id", $load_message_id)->find();
@@ -98,11 +98,13 @@ class SendMessageController extends AdminBaseController
 		$selected = $param["selected"];
 		$fromname = $param["fromname"];
 		$fromemail = $param["fromemail"];
-		$cc = $param["cc"] ?: "";
-		$bcc = $param["bcc"] ?: "";
+		$cc = $param["cc"] ?? "";
+		$bcc = $param["bcc"] ?? "";
 		$subject = $param["subject"];
 		$message = $param["message"];
-		$savename = $param["savename"] ?: "";
+		$savename = $param["savename"] ?? "";
+		$filename = [];
+		$attachments = "";
 		$files = request()->file("attachments");
 		if (!empty($files)) {
 			foreach ($files as $file) {
@@ -147,7 +149,7 @@ class SendMessageController extends AdminBaseController
 		$email_logic = new \app\common\logic\Email();
 		$email_logic->is_admin = true;
 		foreach ($selected as $key => $relid) {
-			$result = $email_logic->sendEmailBase($relid, $subject, $type, $cc, $bcc, $message, $attachments);
+			$result = $email_logic->sendEmailBase($relid, $subject, $type, false, false, $cc, $bcc, $message, $attachments);
 		}
 		return jsonrule(["status" => 200, "msg" => "邮件已发送"]);
 	}

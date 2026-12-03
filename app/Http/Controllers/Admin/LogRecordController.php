@@ -457,12 +457,15 @@ class LogRecordController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$detail = \App\Support\ThinkDbBridge::name("email_log")->field("to,subject,message,is_admin,uid")->where("id", $id)->find();
+		if (!$detail) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		if ($detail["is_admin"]) {
 			$detail["username"] = \App\Support\ThinkDbBridge::name("user")->where("id", $detail["uid"])->value("user_nickname");
 		} else {
 			$detail["username"] = \App\Support\ThinkDbBridge::name("clients")->where("id", $detail["uid"])->value("username");
 		}
-		$detail["content"] = htmlspecialchars_decode($detail["content"]);
+		$detail["content"] = htmlspecialchars_decode($detail["message"] ?? "");
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "detail" => $detail]);
 	}
 	public function getWechatLog()

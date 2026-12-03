@@ -342,8 +342,6 @@ class SendMessageBatchController extends GetUserController
 	 */
 	public function emailtemplateList()
 	{
-		$param = $this->request->param();
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->join("products p", "p.id=h.productid")->where("h.id", $param["hid"])->field("p.type")->find();
 		$results = \App\Support\ThinkDbBridge::name("email_templates")->field("id,type,disabled,name,custom")->where(function (\think\db\Query $query) {
 			$data = $this->request->param();
 			if (!empty($data["keyword"])) {

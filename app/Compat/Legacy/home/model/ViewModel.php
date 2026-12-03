@@ -361,6 +361,7 @@ class ViewModel extends \think\Model
 	public function secondGroups($param, $tagDataVal)
 	{
 		$in = "";
+		$secondGroups = [];
 		if (is_array($tagDataVal) && count($tagDataVal) > 0) {
 			$in = " AND id IN (" . implode(",", $tagDataVal) . ")";
 		}

@@ -306,8 +306,8 @@ class SetController extends AdminBaseController
 	public function delCustomFields(\think\Request $request)
 	{
 		$param = $request->param();
-		$id = $param["id"];
-		$type = $param["type"];
+		$id = $param["id"] ?? 0;
+		$type = $param["type"] ?? "";
 		if (empty($id) || empty($type)) {
 			return jsonrule(["status" => 406, "msg" => lang("ID_OR_TYPE_CAN_NOT_EMPTY")]);
 		}

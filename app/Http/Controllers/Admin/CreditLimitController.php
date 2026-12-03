@@ -778,6 +778,7 @@ class CreditLimitController extends AdminBaseController
 		}
 		$keywords = !empty($params["keywords"]) ? trim($params["keywords"]) : "";
 		$payment_status = !empty($params["payment_status"]) ? trim($params["payment_status"]) : "";
+		$uid = [];
 		if (!empty($payment_status)) {
 			if ($payment_status == "Prepayment") {
 				$uid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("create_time", ">=", strtotime(date("Y-m")))->where("is_delete", 0)->where("status", "Paid")->where("credit_limit_prepayment", 1)->order("create_time", "desc")->group("uid")->column("uid");

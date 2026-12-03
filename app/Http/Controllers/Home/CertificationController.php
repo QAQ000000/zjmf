@@ -661,7 +661,7 @@ class CertificationController extends CommonController
 	{
 		$uid = $this->request->uid;
 		$param = $this->request->param();
-		$type = $param["type"] ?: "";
+		$type = $param["type"] ?? "";
 		$data = [];
 		$log = \App\Support\ThinkDbBridge::name("certifi_log")->where("uid", $uid)->order("id", "DESC")->find();
 		if (!isset($log["id"])) {

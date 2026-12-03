@@ -1144,8 +1144,21 @@ class ClientsServicesController extends GetUserController
 	public function getApplyCreditPage()
 	{
 		$param = $this->request->param();
-		$subtotal = \App\Support\ThinkDbBridge::name("invoices")->where("id", intval($param["invoiceid"]))->value("subtotal");
-		$credit = \App\Support\ThinkDbBridge::name("clients")->where("id", intval($param["uid"]))->value("credit");
+		$invoiceId = intval($param["invoiceid"] ?? 0);
+		$uid = intval($param["uid"] ?? 0);
+		if ($invoiceId < 1 || $uid < 1) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceId)->where("uid", $uid)->find();
+		$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
+		if (!$invoice || !$client) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->mayAccessClient($client)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
+		$subtotal = $invoice["subtotal"];
+		$credit = $client["credit"];
 		$data = ["total" => $subtotal > 0 ? $subtotal : 0, "credit" => $credit > 0 ? $credit : 0];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
@@ -1433,7 +1446,7 @@ class ClientsServicesController extends GetUserController
 		$refund_method = ["day" => "按天计算", "full" => "全额退款", "custom" => "自定义"];
 		$refund_type = ["addascredit" => "退款至余额", "only" => "仅标记退款"];
 		$param = $this->request->param();
-		$hid = intval($param["hid"]);
+		$hid = intval($param["hid"] ?? 0);
 		$tmp = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->find();
 		if (empty($tmp)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);

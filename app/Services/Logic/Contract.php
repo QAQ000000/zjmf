@@ -9,6 +9,9 @@ class Contract
 	public function getHostContract($hid)
 	{
 		$host = \App\Support\ThinkDbBridge::name("host")->field("productid,uid")->where("id", $hid)->whereIn("domainstatus", ["Active", "Suspended"])->find();
+		if (!$host) {
+			return [];
+		}
 		$pid = $host["productid"];
 		$uid = intval($host["uid"]);
 		$tpls = \App\Support\ThinkDbBridge::name("contract")->where("status", 1)->select()->toArray();
@@ -95,12 +98,18 @@ class Contract
 		$host = null;
 		if (empty($base)) {
 			$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.uid,p.name,h.domain,h.domainstatus,h.regdate,h.termination_date,h.nextduedate,h.billingcycle,h.firstpaymentamount,h.amount")->leftJoin("products p", "h.productid = p.id")->where("h.id", $hostid)->find();
+			if (!$host) {
+				throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json(["status" => 400, "msg" => "合同关联产品不存在"]));
+			}
 			$uid = $host["uid"];
 		} else {
 			$uid = $userid;
 		}
 		$currency = getUserCurrency($uid);
 		$client = \App\Support\ThinkDbBridge::name("clients")->field("username,companyname,phonenumber,email,address1")->where("id", $uid)->find();
+		if (!$client) {
+			throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json(["status" => 400, "msg" => "合同关联客户不存在"]));
+		}
 		$search = ["{\$client_username}", "{\$client_company_name}", "{\$client_telephone}", "{\$client_email}", "{\$client_address}", "{\$client_product_name}", "{\$client_product_domain}", "{\$client_product_status}", "{\$client_product_startdate}", "{\$client_product_enddate}", "{\$client_product_billingcycle}", "{\$client_product_price}", "{\$client_product_pricewrite}", "{\$client_product_validtime}"];
 		$hostValues = $host ? [
 			$host["name"], $host["domain"], config("domainstatus")[$host["domainstatus"]] ?? "",
@@ -162,7 +171,7 @@ class Contract
 		$res["host_id"] = $hid;
 		$res["status"] = 2;
 		$res["pdf_address"] = "";
-		$res["information"] = $_SERVER["HTTP_USER_AGENT"];
+		$res["information"] = $_SERVER["HTTP_USER_AGENT"] ?? "";
 		$res["ip"] = get_client_ip();
 		$res["create_time"] = time();
 		$res["remark"] = "";

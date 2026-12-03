@@ -2523,10 +2523,10 @@ class HostController extends CommonController
 	public function postCancel(\think\Request $request)
 	{
 		$param = $request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$uid = $request->uid;
-		$type = $param["type"];
-		$reason = $param["reason"];
+		$type = $param["type"] ?? "";
+		$reason = $param["reason"] ?? "";
 		if (empty($id)) {
 			return json(["status" => 406, "msg" => "未找到该产品"]);
 		}

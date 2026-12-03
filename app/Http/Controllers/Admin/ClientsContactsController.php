@@ -51,8 +51,8 @@ class ClientsContactsController extends AdminBaseController
 	public function getPage(\think\Request $request)
 	{
 		$param = $request->param();
-		$uid = $param["uid"];
-		$contactid = $param["contactid"];
+		$uid = $param["uid"] ?? 0;
+		$contactid = $param["contactid"] ?? 0;
 		if (empty($uid)) {
 			return jsonrule(["status" => 406, "msg" => "客户编号未找到"]);
 		}
@@ -67,7 +67,10 @@ class ClientsContactsController extends AdminBaseController
 		$returndata["contact_list"] = $contact_list;
 		if (!empty($contactid)) {
 			$contact_data = \App\Support\ThinkDbBridge::name("contacts")->where("id", $contactid)->where("uid", $uid)->find();
-			$permissions = $contact_data["permissions"];
+			if (empty($contact_data)) {
+				return jsonrule(["status" => 406, "msg" => "子账户未找到"]);
+			}
+			$permissions = $contact_data["permissions"] ?? "";
 			if (!empty($permissions)) {
 				$contact_data["permissions_arr"] = explode(",", $permissions);
 			}
@@ -111,8 +114,8 @@ class ClientsContactsController extends AdminBaseController
 	{
 		if ($request->isPost()) {
 			$param = $request->param();
-			$uid = $param["uid"];
-			$contactid = $param["contactid"];
+			$uid = $param["uid"] ?? 0;
+			$contactid = $param["contactid"] ?? 0;
 			$rule = ["uid" => "require|number", "contactid" => "number", "username" => "chsDash", "sex" => "in:0,1,2", "email" => "require|email", "postcode" => "number", "phonenumber" => "mobile", "generalemails" => "in:0,1", "invoiceemails" => "in:0,1", "productemails" => "in:0,1", "supportemails" => "in:0,1", "status" => "in:1,0,2", "permissions" => "array"];
 			$msg = ["uid.require" => "用户id不能为空", "uid.number" => "用户id必须为数字", "contactid.number" => "子账户id必须为数字", "username.chsDash" => "用户名只能是汉字、字母、数字和下划线_及破折号-", "sex.in" => "性别错误", "email.require" => "邮箱不能为空", "email.email" => "邮箱格式错误", "postcode.number" => "邮编必须为数字", "phonenumber.mobile" => "手机号格式错误"];
 			$validate = new \think\Validate($rule, $msg);
@@ -124,9 +127,11 @@ class ClientsContactsController extends AdminBaseController
 			if (empty($user_data)) {
 				return jsonrule(["status" => 406, "msg" => "用户id错误"]);
 			}
-			$udata = [];
-			$udata = ["uid" => $uid, "username" => $param["username"] ?: "", "sex" => $param["sex"] ?: 0, "avatar" => $param["avatar"] ?: "", "companyname" => $param["companyname"] ?: "", "email" => $param["email"], "wechat_id" => $param["wechat_id"], "country" => $param["country"] ?: "", "province" => $param["province"] ?: "", "city" => $param["city"] ?: "", "region" => $param["region"] ?: "", "address1" => $param["address1"] ?: "", "address2" => $param["address2"] ?: "", "postcode" => $param["postcode"] ?: 0, "phonenumber" => $param["phonenumber"] ?: "", "generalemails" => $param["generalemails"] ?: 0, "invoiceemails" => $param["invoiceemails"] ?: 0, "productemails" => $param["productemails"] ?: 0, "supportemails" => $param["supportemails"] ?: 0, "status" => $param["status"] ?: 0];
-			$permissions = $param["permissions"];
+			$udata = ["uid" => $uid, "username" => $param["username"] ?? "", "sex" => ($param["sex"] ?? 0) ?: 0, "avatar" => $param["avatar"] ?? "", "companyname" => $param["companyname"] ?? "", "email" => $param["email"], "wechat_id" => ($param["wechat_id"] ?? "") === "" ? null : $param["wechat_id"], "country" => $param["country"] ?? "", "province" => $param["province"] ?? "", "city" => $param["city"] ?? "", "region" => $param["region"] ?? "", "address1" => $param["address1"] ?? "", "address2" => $param["address2"] ?? "", "postcode" => ($param["postcode"] ?? 0) ?: 0, "phonenumber" => $param["phonenumber"] ?? "", "generalemails" => ($param["generalemails"] ?? 0) ?: 0, "invoiceemails" => ($param["invoiceemails"] ?? 0) ?: 0, "productemails" => ($param["productemails"] ?? 0) ?: 0, "supportemails" => ($param["supportemails"] ?? 0) ?: 0, "status" => ($param["status"] ?? 0) ?: 0];
+			if (!empty($contactid) && !array_key_exists("wechat_id", $param)) {
+				unset($udata["wechat_id"]);
+			}
+			$permissions = $param["permissions"] ?? [];
 			if (is_array($permissions) && !empty($permissions)) {
 				$udata["permissions"] = implode(",", $permissions);
 			}
@@ -134,6 +139,10 @@ class ClientsContactsController extends AdminBaseController
 				$udata["password"] = cmf_password($param["password"]);
 			}
 			if (!empty($contactid)) {
+				$contact_data = \App\Support\ThinkDbBridge::name("contacts")->where("id", $contactid)->where("uid", $uid)->find();
+				if (empty($contact_data)) {
+					return jsonrule(["status" => 406, "msg" => "子账户未找到"]);
+				}
 				$contact_exists = \App\Support\ThinkDbBridge::name("contacts")->where("email", $param["email"])->find();
 				$client_exists = \App\Support\ThinkDbBridge::name("clients")->where("email", $param["email"])->find();
 				if (!empty($contact_exists) && $contact_exists["id"] != $contactid) {
@@ -143,7 +152,7 @@ class ClientsContactsController extends AdminBaseController
 					return jsonrule(["status" => 406, "msg" => "该邮箱已存在"]);
 				}
 				$udata["update_time"] = time();
-				\App\Support\ThinkDbBridge::name("contacts")->where("id", $contactid)->update($udata);
+				\App\Support\ThinkDbBridge::name("contacts")->where("id", $contactid)->where("uid", $uid)->update($udata);
 			} else {
 				$contact_exists = \App\Support\ThinkDbBridge::name("contacts")->where("email", $param["email"])->find();
 				$client_exists = \App\Support\ThinkDbBridge::name("clients")->where("email", $param["email"])->find();
@@ -169,8 +178,8 @@ class ClientsContactsController extends AdminBaseController
 	public function deleteContact(\think\Request $request)
 	{
 		$param = $request->param();
-		$uid = $param["uid"];
-		$contactid = $param["contactid"];
+		$uid = $param["uid"] ?? 0;
+		$contactid = $param["contactid"] ?? 0;
 		if (empty($uid)) {
 			return jsonrule(["status" => 406, "msg" => "用户未找到"]);
 		}

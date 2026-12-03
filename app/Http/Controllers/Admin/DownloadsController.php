@@ -646,8 +646,11 @@ class DownloadsController extends AdminBaseController
 	public function getFile(\think\Request $request)
 	{
 		$param = $request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$download_data = \App\Support\ThinkDbBridge::name("downloads")->where("id", $id)->find();
+		if (!$download_data) {
+			return jsons(["status" => 406, "msg" => "资源走丢了"]);
+		}
 		$filename = $download_data["location"];
 		if ($download_data["filetype"] == "remote") {
 			\App\Support\ThinkDbBridge::name("downloads")->where("id", $id)->setInc("downloads");

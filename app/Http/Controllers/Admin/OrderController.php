@@ -952,86 +952,39 @@ class OrderController extends GetUserController
 	{
 		session_write_close();
 		$params = $this->request->param();
-		if ($params["flag"] == 1) {
-			$cycle = config("billing_cycle");
+		if (($params["flag"] ?? 0) == 1) {
+			$pid = filter_var($params["pid"] ?? null, FILTER_VALIDATE_INT);
+			$product_info = $pid && $pid > 0
+				? \App\Support\ThinkDbBridge::name("products")->field("pay_type")->where("id", $pid)->find()
+				: null;
+			if (!$product_info) {
+				return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
+			}
+			$pay_type = json_decode((string) ($product_info["pay_type"] ?? ""), true);
+			if (!is_array($pay_type) || !in_array($pay_type["pay_type"] ?? null, ["free", "onetime", "recurring"], true)) {
+				return jsonrule(["status" => 400, "msg" => "产品计费配置无效"]);
+			}
+			$cycle = config("billing_cycle") ?? [];
 			$currency_id = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
-			$pid = $params["pid"];
-			$product_info = \App\Support\ThinkDbBridge::name("products")->field("pay_type")->where("id", $pid)->find();
-			$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->find();
-			$pay_type = json_decode($product_info["pay_type"], true);
+			$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->find() ?? [];
 			$product["cycle"] = [];
-			if ($pay_type["pay_type"] == "free") {
-				$cycle_show = ["value" => "free", "label" => $cycle["free"]];
-				$product["cycle"][] = $cycle_show;
-			} elseif ($pay_type["pay_type"] == "onetime") {
-				if ($pricing["onetime"] >= 0) {
-					$cycle_show = ["value" => "onetime", "label" => $cycle["onetime"]];
-					$product["cycle"][] = $cycle_show;
-				}
-			} elseif ($pay_type["pay_type"] == "recurring") {
-				if ($pricing["hour"] >= 0) {
-					$cycle_show = ["value" => "hour", "label" => $cycle["hour"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["day"] >= 0) {
-					$cycle_show = ["value" => "day", "label" => $cycle["day"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["monthly"] >= 0) {
-					$cycle_show = ["value" => "monthly", "label" => $cycle["monthly"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["quarterly"] >= 0) {
-					$cycle_show = ["value" => "quarterly", "label" => $cycle["quarterly"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["semiannually"] >= 0) {
-					$cycle_show = ["value" => "semiannually", "label" => $cycle["semiannually"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["annually"] >= 0) {
-					$cycle_show = ["value" => "annually", "label" => $cycle["annually"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["biennially"] >= 0) {
-					$cycle_show = ["value" => "biennially", "label" => $cycle["biennially"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["triennially"] >= 0) {
-					$cycle_show = ["value" => "triennially", "label" => $cycle["triennially"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["fourly"] >= 0) {
-					$cycle_show = ["value" => "fourly", "label" => $cycle["fourly"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["fively"] >= 0) {
-					$cycle_show = ["value" => "fively", "label" => $cycle["fively"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["sixly"] >= 0) {
-					$cycle_show = ["value" => "sixly", "label" => $cycle["sixly"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["sevenly"] >= 0) {
-					$cycle_show = ["value" => "sevenly", "label" => $cycle["sevenly"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["eightly"] >= 0) {
-					$cycle_show = ["value" => "eightly", "label" => $cycle["eightly"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["ninely"] >= 0) {
-					$cycle_show = ["value" => "ninely", "label" => $cycle["ninely"]];
-					$product["cycle"][] = $cycle_show;
-				}
-				if ($pricing["tenly"] >= 0) {
-					$cycle_show = ["value" => "tenly", "label" => $cycle["tenly"]];
-					$product["cycle"][] = $cycle_show;
+			if ($pay_type["pay_type"] === "free") {
+				$product["cycle"][] = ["value" => "free", "label" => $cycle["free"] ?? "free"];
+			} else {
+				$periods = $pay_type["pay_type"] === "onetime" ? ["onetime"] : [
+					"hour", "day", "monthly", "quarterly", "semiannually", "annually",
+					"biennially", "triennially", "fourly", "fively", "sixly", "sevenly",
+					"eightly", "ninely", "tenly",
+				];
+				foreach ($periods as $period) {
+					// An absent price is unavailable, rather than a free paid cycle.
+					if (isset($pricing[$period]) && is_numeric($pricing[$period]) && $pricing[$period] >= 0) {
+						$product["cycle"][] = ["value" => $period, "label" => $cycle[$period] ?? $period];
+					}
 				}
 			}
 			if (!empty($pay_type["pay_ontrial_status"])) {
-				$product["cycle"][] = ["value" => "ontrial", "label" => $cycle["ontrial"]];
+				$product["cycle"][] = ["value" => "ontrial", "label" => $cycle["ontrial"] ?? "ontrial"];
 			}
 			$data = ["product" => $product];
 			return jsonrule(["data" => $data, "msg" => lang("SUCCESS MESSAGE")], 200);
@@ -1060,10 +1013,16 @@ class OrderController extends GetUserController
 	public function setConfig()
 	{
 		$data = $this->request->param();
-		$pid = intval($data["pid"]);
+		$pid = filter_var($data["pid"] ?? null, FILTER_VALIDATE_INT);
+		if (!$pid || $pid < 0 || !db("products")->where("id", $pid)->value("id")) {
+			return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
+		}
 		$billingcycle = $data["billingcycle"] ?? "monthly";
 		$defaultcurrency = db("currencies")->field("id,code,prefix,suffix")->where("default", 1)->find();
-		$currencyid = $defaultcurrency["id"];
+		$currencyid = $defaultcurrency["id"] ?? 0;
+		if (!$currencyid) {
+			return jsonrule(["status" => 400, "msg" => "默认货币未配置"]);
+		}
 		$fields = (new \app\common\logic\Customfields())->getCartCustomField($pid, 1);
 		$product = (new \app\common\logic\Cart())->getProductPricing($pid, $currencyid);
 		$alloption = controller("home/Cart")->getOptions($pid, $currencyid, true);
@@ -1394,7 +1353,7 @@ class OrderController extends GetUserController
 	public function save()
 	{
 		$param = request()->only(["ops", "uid", "promo_code", "payment", "use_credit", "status", "adminorderconf", "admingenerateinvoice", "adminsendinvoice"]);
-		$uid = $param["uid"];
+		$uid = (int) ($param["uid"] ?? 0);
 		if (!$this->mayAccessClientId((int) $uid)) {
 			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
 		}
@@ -1402,7 +1361,7 @@ class OrderController extends GetUserController
 		if (!$user_info) {
 			return jsonrule(["status" => 400, "msg" => lang("用户不存在")]);
 		}
-		$payment = $param["payment"];
+		$payment = $param["payment"] ?? "";
 		if (!in_array($payment, array_column(gateway_list(), "name"))) {
 			return jsonrule(["status" => 400, "msg" => lang("支付方式无效")]);
 		}
@@ -1412,12 +1371,12 @@ class OrderController extends GetUserController
 				return jsonrule(["status" => 400, "msg" => lang("优惠码不存在")]);
 			}
 		}
-		$status = $param["status"];
+		$status = $param["status"] ?? "";
 		if (!in_array($status, array_keys(config("domainstatus")))) {
 			return jsonrule(["status" => 400, "msg" => lang("订单状态错误")]);
 		}
 		$reserveStock = in_array($status, ["Pending", "Active", "Suspended"], true);
-		if (empty($param["ops"][0])) {
+		if (!is_array($param["ops"] ?? null) || empty($param["ops"][0])) {
 			return jsonrule(["status" => 400, "msg" => lang("未选择产品")]);
 		}
 		$currency = priorityCurrency($uid);
@@ -1429,11 +1388,14 @@ class OrderController extends GetUserController
 		bcscale(2);
 		$all_product_pay_type = [];
 		foreach ($param["ops"] as $k => $v) {
+			if (!is_array($v) || empty($v["pid"]) || !is_string($v["billingcycle"] ?? null)) {
+				return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
+			}
 			$checkProcut = (new \app\common\model\ProductModel())->checkProductPrice($v["pid"], $v["billingcycle"], $currency);
 			if (!$checkProcut) {
 				return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
 			}
-			$qty = filter_var($v["qty"] ?: 1, FILTER_VALIDATE_INT);
+			$qty = filter_var(($v["qty"] ?? 1) ?: 1, FILTER_VALIDATE_INT);
 			if (!$qty || $qty < 0) {
 				return jsonrule(["status" => 400, "msg" => "产品数量必须为正整数"]);
 			}
@@ -1441,7 +1403,7 @@ class OrderController extends GetUserController
 				$product_price_type = [];
 				$product = db("products")->where("id", $v["pid"])->find();
 			} else {
-				$product_price_type = $price_type[$v["billingcycle"]];
+				$product_price_type = $price_type[$v["billingcycle"]] ?? [];
 				if (empty($product_price_type)) {
 					$result["status"] = 400;
 					$result["msg"] = "错误的购买周期";
@@ -1983,13 +1945,16 @@ class OrderController extends GetUserController
 	public function notes()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$validate = new \app\admin\validate\OrderValidate();
 		if (!$validate->check($params)) {
 			return jsonrule($validate->getError(), 400);
+		}
+		if (!array_key_exists("notes", $params)) {
+			return jsonrule(["status" => 400, "msg" => "缺少备注参数"]);
 		}
 		$res = \App\Support\ThinkDbBridge::name("orders")->field("notes,uid")->where("id", $id)->where("delete_time", 0)->find();
 		if ($res && !$this->mayAccessClientId((int) $res["uid"])) {
@@ -2019,8 +1984,11 @@ class OrderController extends GetUserController
 		if (!in_array($order_status, array_keys(config("domainstatus")))) {
 			return jsonrule(["status" => 400, "msg" => lang("订单状态有误")]);
 		}
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		$hosts = $params["host"] ?? [];
+		if (!$id) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		if (!is_array($hosts)) {
 			return jsonrule(["status" => 400, "msg" => "实例参数错误"]);
 		}
@@ -2092,7 +2060,7 @@ class OrderController extends GetUserController
 	public function changeStatus()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		if (!$id) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -2103,7 +2071,7 @@ class OrderController extends GetUserController
 		if (!$orderss) {
 			return jsonrule(["status" => 400, "msg" => lang("订单不存在")]);
 		}
-		$status = $params["status"];
+		$status = $params["status"] ?? "";
 		$st = config("order_status");
 		if (!isset(config("order_status")[$status])) {
 			return jsonrule(["status" => 400, "msg" => lang("订单状态错误")]);
@@ -2173,6 +2141,7 @@ class OrderController extends GetUserController
 	}
 	public function checkProduct($payontrial_condition, $uid)
 	{
+		$one_error = [];
 		$user_info = \App\Support\ThinkDbBridge::name("clients")->field("email,phonenumber,wechat_id")->where("id", $uid)->find();
 		foreach ($payontrial_condition as $vv) {
 			if ($vv == "realname" && !checkCertify($uid)) {

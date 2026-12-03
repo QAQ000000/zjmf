@@ -148,6 +148,72 @@ class AdminOrderConfigurationLoadTest extends TestCase
         ), $response->json('data.product.cycle'));
     }
 
+    public function test_base_order_page_accepts_an_omitted_flag(): void
+    {
+        foreach (['', '?flag=0', '?uid=7'] as $query) {
+            $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/order/create_page'.$query)
+                ->assertOk()->assertJsonPath('msg', lang('SUCCESS MESSAGE'))
+                ->assertJsonPath('data.users', [])->assertJsonPath('data.default', []);
+        }
+    }
+
+    public static function missingCycleSelections(): array
+    {
+        return [['?flag=1'], ['?flag=1&pid=0'], ['?flag=1&pid=999']];
+    }
+
+    #[DataProvider('missingCycleSelections')]
+    public function test_cycle_lookup_rejects_a_missing_product_without_a_warning(string $query): void
+    {
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/order/create_page'.$query)
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '产品不存在');
+    }
+
+    public static function emptyPayTypes(): array
+    {
+        return [[''], ['{'], ['null'], ['[]'], ['"recurring"']];
+    }
+
+    #[DataProvider('emptyPayTypes')]
+    public function test_cycle_lookup_rejects_an_unusable_billing_configuration(string $payType): void
+    {
+        $this->seedProduct();
+        DB::table('products')->where('id', 11)->update(['pay_type' => $payType]);
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/order/create_page?flag=1&pid=11')
+            ->assertOk()->assertJsonPath('status', 400);
+    }
+
+    public function test_missing_pricing_does_not_offer_zero_price_paid_cycles(): void
+    {
+        $this->seedProduct();
+        DB::table('pricing')->delete();
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/order/create_page?flag=1&pid=11')
+            ->assertOk()->assertJsonPath('msg', lang('SUCCESS MESSAGE'))->assertJsonPath('data.product.cycle', []);
+    }
+
+    public function test_configuration_lookup_rejects_missing_records(): void
+    {
+        foreach (['', '?pid=999'] as $query) {
+            $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/orders/set_config'.$query)
+                ->assertOk()->assertJsonPath('status', 400);
+        }
+        $this->seedProduct();
+        DB::table('currencies')->delete();
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/orders/set_config?pid=11')
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '默认货币未配置');
+    }
+
+    public function test_empty_trial_requirements_return_an_empty_error_list(): void
+    {
+        Schema::create('clients', function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            foreach (['email', 'phonenumber', 'wechat_id'] as $column) {
+                $table->string($column)->default('');
+            }
+        });
+        $this->assertSame([], $this->app->make(OrderController::class)->checkProduct([], 7));
+    }
+
     private function getReadOnly(string $url): TestResponse
     {
         DB::flushQueryLog();

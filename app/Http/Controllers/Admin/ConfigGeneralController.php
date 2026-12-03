@@ -248,7 +248,7 @@ class ConfigGeneralController extends AdminBaseController
 		$config = getConfig($key);
 		$result["status"] = 200;
 		$result["msg"] = lang("SUCCESS MESSAGE");
-		$result["data"] = ["nologin_send_ticket" => $config["nologin_send_ticket"] ?: 0, "ticket_reply_order" => $config["ticket_reply_order"] ?: "asc", "evaluate_ticket" => $config["evaluate_ticket"] ?: 0, "product_download" => $config["product_download"] ?: 0];
+		$result["data"] = ["nologin_send_ticket" => ($config["nologin_send_ticket"] ?? 0) ?: 0, "ticket_reply_order" => ($config["ticket_reply_order"] ?? "asc") ?: "asc", "evaluate_ticket" => ($config["evaluate_ticket"] ?? 0) ?: 0, "product_download" => ($config["product_download"] ?? 0) ?: 0];
 		return jsonrule($result);
 	}
 	/**

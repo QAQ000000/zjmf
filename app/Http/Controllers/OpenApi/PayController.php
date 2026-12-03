@@ -17,9 +17,9 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 	{
 		$param = $this->request->param();
 		$uid = $this->request->uid;
-		$payment = $param["payment"];
-		$flag = $param["flag"] ?: false;
-		$invoiceid = intval($param["invoiceid"]);
+		$payment = $param["payment"] ?? "";
+		$flag = $param["flag"] ?? false;
+		$invoiceid = intval($param["invoiceid"] ?? 0);
 		$check_res = $this->checkInvoice($uid, $invoiceid);
 		if ($check_res["status"] != 200) {
 			return json($check_res);
@@ -32,7 +32,7 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 		$returndata["gateway_list"] = gateway_list_openapi();
 		$payment_name_list = array_column($returndata["gateway_list"], "name");
 		if (!in_array($payment, $payment_name_list)) {
-			$payment = $payment_name_list[0];
+			$payment = $payment_name_list[0] ?? "";
 		}
 		$returndata["payment"] = $payment;
 		$returndata["total"] = $total;
@@ -41,6 +41,9 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 		$returndata["credit"] = $credit;
 		$returndata["invoiceid"] = $invoiceid;
 		if (!$flag) {
+			if ($payment === "") {
+				return json(["status" => 400, "msg" => "Payment interface configuration error! or no available payment method", "data" => $returndata]);
+			}
 			try {
 				$pay_html = start_pay($invoiceid, $payment);
 			} catch (\Exception $e) {

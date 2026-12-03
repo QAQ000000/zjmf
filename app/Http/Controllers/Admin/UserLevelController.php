@@ -76,6 +76,7 @@ class UserLevelController extends GetUserController
 	{
 		$param = $this->request->param();
 		$data = [];
+		$tmp = [];
 		if (isset($param["id"])) {
 			$id = intval($param["id"]);
 			$tmp = \App\Support\ThinkDbBridge::name("clients_level_rule")->where("id", $id)->find();
@@ -163,7 +164,7 @@ class UserLevelController extends GetUserController
 	public function deleteLevel()
 	{
 		$param = $this->request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$tmp = \App\Support\ThinkDbBridge::name("clients_level_rule")->where("id", $id)->find();
 		if (empty($tmp)) {
 			return jsonrule(["status" => 400, "msg" => "规则不存在"]);
