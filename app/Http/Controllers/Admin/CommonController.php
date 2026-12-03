@@ -119,7 +119,7 @@ class CommonController extends AdminBaseController
 	{
 		$param = $this->request->param();
 		$emailTemplateModel = new \app\admin\model\EmailTemplatesModel();
-		$emailTemplategroupData = $emailTemplateModel->getEmailTemplates($param["type"]);
+		$emailTemplategroupData = $emailTemplateModel->getEmailTemplates($param["type"] ?? "");
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "email" => $emailTemplategroupData]);
 	}
 	/**

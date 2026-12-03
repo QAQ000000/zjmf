@@ -301,10 +301,13 @@ class TicketController extends GetUserController
 		if ($uid === false) {
 			return jsonrule(["status" => 406, "msg" => "用户不能为空"]);
 		}
+		if (!$this->mayAccessClientId((int) $uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		$order = isset($params["order"][0]) ? trim($params["order"]) : "last_reply_time";
 		$sort = isset($params["sort"][0]) ? trim($params["sort"]) : "DESC";
-		$page = max($params["page"], 1);
-		$limit = max($params["limit"], 10);
+		$page = max((int) ($params["page"] ?? 1), 1);
+		$limit = max((int) ($params["limit"] ?? 10), 10);
 		$where = $this->get_search($params, $uid);
 		$ticket_data = \App\Support\ThinkDbBridge::name("ticket")->field("t.id,t.tid,t.dptid,t.title,t.status,t.create_time,t.last_reply_time,d.name as depart_name")->alias("t")->leftJoin("ticket_department d", "d.id=t.dptid")->where($where)->page($page, $limit)->order($order, $sort)->select()->toArray();
 		$opened_this_month = mktime(0, 0, 0, date("m"), 0, date("Y"));
@@ -331,7 +334,7 @@ class TicketController extends GetUserController
 			->whereIn("tid", array_column($ticket_data, "id"))->groupBy("tid")->pluck("last_reply", "tid")->all();
 		foreach ($ticket_data as $key => $val) {
 			$tid = $val["id"];
-			$ticket_data[$key]["status"] = $tmp[$val["status"]];
+			$ticket_data[$key]["status"] = $tmp[$val["status"]] ?? [];
 			if (!array_key_exists($tid, $latestReplyTimes)) {
 				$ticket_data[$key]["last_replay"] = "未回复";
 			} else {
@@ -384,7 +387,7 @@ class TicketController extends GetUserController
 			$result["msg"] = lang("TICKET_REPLY_CONTENT_EMPTY");
 			return jsonrule($result);
 		}
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		$info = \App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->where("merged_ticket_id", 0)->find();
 		if (empty($info)) {
 			$result["status"] = 406;
@@ -693,7 +696,7 @@ class TicketController extends GetUserController
 			$result["msg"] = lang("TICKET_NOTE_CONTENT_EMPTY");
 			return jsonrule($result);
 		}
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		$info = \App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->where("merged_ticket_id", 0)->find();
 		if (empty($info)) {
 			$result["status"] = 406;
@@ -1138,14 +1141,18 @@ class TicketController extends GetUserController
 	public function getTicketDetailHost()
 	{
 		$params = request()->query();
-		$page = intval($params["page"]);
-		$uid = intval($params["uid"]);
-		$limit = intval($params["limit"]);
-		$page = $page ?? config("page");
-		$limit = $limit ?? config("limit");
+		$page = max(1, intval($params["page"] ?? config("page")));
+		$uid = intval($params["uid"] ?? 0);
+		$limit = max(1, intval($params["limit"] ?? config("limit")));
+		if ($uid <= 0) {
+			return jsonrule(["status" => 406, "msg" => "用户不能为空"]);
+		}
+		if (!$this->mayAccessClientId($uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		$order = $params["order"] ?? "h.id";
 		$sort = $params["sort"] ?? "desc";
-		$hostid = intval($params["hostid"]);
+		$hostid = intval($params["hostid"] ?? 0);
 		$host_list = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.initiative_renew,h.domain,h.uid,h.regdate as create_time,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.amount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->where("h.uid", $uid)->order("h.id", "desc")->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.initiative_renew,h.domain,h.uid,h.regdate as create_time,h.productid,h.billingcycle,h.domain,h.payment,h.nextduedate,h.amount,h.domainstatus,c.username,p.name as productname,c.currency,p.type,h.serverid")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("clients c", "c.id=h.uid")->where("h.uid", $uid)->order("h.id", "desc")->count();
 		$tmp = \App\Support\ThinkDbBridge::name("currencies")->select()->toArray();
@@ -1156,10 +1163,10 @@ class TicketController extends GetUserController
 			} else {
 				$v["related"] = 0;
 			}
-			$v["billingcycle"] = config("billing_cycle")[$v["billingcycle"]];
-			$v["status_color"] = config("public.domainstatus")[$v["domainstatus"]]["color"];
-			$v["domainstatus"] = config("public.domainstatus")[$v["domainstatus"]]["name"];
-			$v["amount"] = $currency[$v["currency"]]["prefix"] . $v["amount"] . $currency[$v["currency"]]["suffix"];
+			$v["billingcycle"] = config("billing_cycle")[$v["billingcycle"]] ?? "";
+			$v["status_color"] = config("public.domainstatus")[$v["domainstatus"]]["color"] ?? "";
+			$v["domainstatus"] = config("public.domainstatus")[$v["domainstatus"]]["name"] ?? "";
+			$v["amount"] = ($currency[$v["currency"]]["prefix"] ?? "") . $v["amount"] . ($currency[$v["currency"]]["suffix"] ?? "");
 		}
 		$result["status"] = 200;
 		$result["data"] = $host_list;
@@ -1185,8 +1192,8 @@ class TicketController extends GetUserController
 	public function saveTicket()
 	{
 		$params = $this->requestBody();
-		$id = intval($params["id"]);
-		$uid = intval($params["uid"]);
+		$id = intval($params["id"] ?? 0);
+		$uid = intval($params["uid"] ?? 0);
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->find();
 		if (empty($ticket)) {
 			$result["status"] = 406;
@@ -1372,18 +1379,16 @@ class TicketController extends GetUserController
 	public function ticketStatistics()
 	{
 		$params = request()->query();
-		$page = intval($params["page"]);
-		$limit = intval($params["limit"]);
-		$page = $page ?? config("page");
-		$limit = $limit ?? config("limit");
+		$page = max(1, intval($params["page"] ?? config("page")));
+		$limit = max(1, intval($params["limit"] ?? config("limit")));
 		// 原写法 in_array(...) ?? "ticket_count" 恒为 bool，参数缺省时 $order 变成 false，
 		// 后续 array_column($admins, false) 抛 "Array sizes are inconsistent"。
 		$order = in_array($params["order"] ?? null, ["ticket_count", "ticket_star_sum", "ticket_star_1", "ticket_star_2", "ticket_star_3", "ticket_star_4", "ticket_star_5"], true)
 			? $params["order"]
 			: "ticket_count";
 		$sort = $params["sort"] ?? "desc";
-		$start = intval($params["start"]);
-		$end = intval($params["end"]);
+		$start = intval($params["start"] ?? 0);
+		$end = intval($params["end"] ?? 0);
 		$start = $start > 0 ? $start : strtotime(date("Y-m"));
 		$end = $end > 0 ? $end : time();
 		$ticket_department_admin = \App\Support\ThinkDbBridge::name("ticket_department_admin")->field("admin_id")->select()->toArray();
@@ -1457,7 +1462,7 @@ class TicketController extends GetUserController
 	public function ticketReceive()
 	{
 		$params = $this->requestBody();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->find();
 		if (empty($ticket)) {
 			$result["status"] = 406;
@@ -1492,8 +1497,14 @@ class TicketController extends GetUserController
 	public function ticketTransferList()
 	{
 		$params = request()->query();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->find();
+		if (empty($ticket)) {
+			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
+		}
+		if (!model("TicketDepartmentAdmin")->check($ticket["dptid"])) {
+			return jsonrule(["status" => 406, "msg" => lang("ID_ERROR")]);
+		}
 		$ticket_department = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,name")->where("id", "<>", $ticket["dptid"])->select()->toArray();
 		foreach ($ticket_department as &$value) {
 			$ticket_department_admin = \App\Support\ThinkDbBridge::name("ticket_department_admin")->field("admin_id")->where("dptid", $value["id"])->select()->toArray();
@@ -1522,10 +1533,10 @@ class TicketController extends GetUserController
 	public function ticketTransfer()
 	{
 		$params = $this->requestBody();
-		$id = intval($params["id"]);
-		$handle = intval($params["handle"]);
-		$dptid = intval($params["dptid"]);
-		$mode = intval($params["mode"]) ?? 0;
+		$id = intval($params["id"] ?? 0);
+		$handle = intval($params["handle"] ?? 0);
+		$dptid = intval($params["dptid"] ?? 0);
+		$mode = intval($params["mode"] ?? 0);
 		$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->find();
 		if (empty($ticket)) {
 			$result["status"] = 406;

@@ -25,6 +25,9 @@ class CreditLimitController extends AdminBaseController
 		$data = $this->request->param();
 		$uid = input("uid");
 		$user = \App\Support\ThinkDbBridge::name("clients")->alias("a")->field("username,phonenumber,email,is_open_credit_limit,credit_limit,repayment_date,bill_generation_date,bill_repayment_period,credit_limit_create_time,b.prefix,b.suffix")->leftJoin("currencies b", "a.currency = b.id")->where("a.id", $uid)->find();
+		if (!$user) {
+			return jsonrule(["status" => 400, "msg" => "客户不存在"]);
+		}
 		$user["certify"] = checkCertify($uid);
 		$user["is_open_credit_limit"] = configuration("shd_credit_limit") == 1 ? $user["is_open_credit_limit"] : 0;
 		$day = \intval(date("d"));
@@ -124,8 +127,11 @@ class CreditLimitController extends AdminBaseController
 		$order = isset($data["order"][0]) ? trim($data["order"]) : "id";
 		$sort = isset($data["sort"][0]) ? trim($data["sort"]) : "DESC";
 		$uid = input("uid");
-		$page = input("page/d") ?? config("page");
-		$page_size = input("size/d") ?? config("limit");
+		$page = max(1, intval($data["page"] ?? config("page")));
+		$page_size = max(1, intval($data["size"] ?? config("limit")));
+		$keywords = "";
+		$start_time = 0;
+		$end_time = 0;
 		if (isset($data["keywords"])) {
 			$keywords = $data["keywords"];
 		}

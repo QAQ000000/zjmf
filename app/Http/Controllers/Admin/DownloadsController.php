@@ -113,9 +113,8 @@ class DownloadsController extends AdminBaseController
 	public function getEdit()
 	{
 		$param = $this->request->param();
-		$id = $param["id"];
-		$id = intval($id);
-		if (strlen($id) <= 0) {
+		$id = intval($param["id"] ?? 0);
+		if ($id <= 0) {
 			return jsonrule(["status" => 406, "msg" => "未找到该分类"]);
 		}
 		$cats_data = \App\Support\ThinkDbBridge::name("downloadcats")->field("id,parentid,name,description,hidden")->where("id", $id)->find();

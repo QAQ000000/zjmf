@@ -260,7 +260,7 @@ class SaleController extends GetUserController
 	public function delSalegroup()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		$res = \App\Support\ThinkDbBridge::name("sales_product_groups")->where("id", $id)->find();
 		if (!empty($res)) {
 			\App\Support\ThinkDbBridge::name("sale_products")->where("gid", $id)->delete();
@@ -337,7 +337,7 @@ class SaleController extends GetUserController
 	public function editSaleLadderPage()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		if (empty($id)) {
 			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
@@ -400,7 +400,7 @@ class SaleController extends GetUserController
 	public function delSaleLadder()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		$res = \App\Support\ThinkDbBridge::name("sale_ladder")->where("id", $id)->find();
 		if (!empty($res)) {
 			\App\Support\ThinkDbBridge::name("sale_ladder")->where("id", $id)->delete();

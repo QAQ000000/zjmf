@@ -213,8 +213,8 @@ class ConfigMessageController extends AdminBaseController
 	public function getTemplateDesc()
 	{
 		$params = $this->request->param();
-		$description = zjmfhook(ucfirst($params["name"]), "sms", "", "description");
-		$descriptionTemplate = zjmfhook(ucfirst($params["name"]), "sms", "", "descriptionTemplate");
+		$description = zjmfhook(ucfirst($params["name"] ?? ""), "sms", "", "description");
+		$descriptionTemplate = zjmfhook(ucfirst($params["name"] ?? ""), "sms", "", "descriptionTemplate");
 		return jsonrule(["status" => 200, "description" => $description ?: "", "descriptionTemplate" => $descriptionTemplate ?: ["cn" => "", "global" => "", "cnpro" => ""], "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	/**
@@ -1044,7 +1044,7 @@ class ConfigMessageController extends AdminBaseController
 	public function emailtemplateList()
 	{
 		$param = $this->request->param();
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->join("products p", "p.id=h.productid")->where("h.id", $param["hid"])->field("p.type")->find();
+		$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->join("products p", "p.id=h.productid")->where("h.id", $param["hid"] ?? 0)->field("p.type")->find();
 		$results = \App\Support\ThinkDbBridge::name("email_templates")->field("id,type,disabled,name,custom")->where(function (\think\db\Query $query) {
 			$data = $this->request->param();
 			if (!empty($data["keyword"])) {
@@ -1059,11 +1059,11 @@ class ConfigMessageController extends AdminBaseController
 		}
 		$default = [];
 		foreach ($results as $key => $value) {
-			if ($host["type"] == "dcim") {
+			if (($host["type"] ?? "") == "dcim") {
 				if ($value["name"] == "裸金属产品开通邮件") {
 					$default = $value;
 				}
-			} elseif ($host["type"] == "cloud") {
+			} elseif (($host["type"] ?? "") == "cloud") {
 				if ($value["name"] == "云服务器开通邮件") {
 					$default = $value;
 				}

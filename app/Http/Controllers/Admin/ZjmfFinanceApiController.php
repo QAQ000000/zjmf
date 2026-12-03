@@ -614,7 +614,7 @@ class ZjmfFinanceApiController extends GetUserController
 	public function apiFreePage()
 	{
 		$param = $this->request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$freeProduct = \App\Support\ThinkDbBridge::name("api_user_product")->where("id", $id)->find();
 		$groups = \App\Support\ThinkDbBridge::name("product_groups")->field("id,name")->where("hidden", 0)->select()->toArray();
 		foreach ($groups as &$group) {
@@ -1439,8 +1439,11 @@ class ZjmfFinanceApiController extends GetUserController
 	public function downstreamSummary()
 	{
 		$param = $this->request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$api = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->find();
+		if (!$api) {
+			return jsonrule(["status" => 400, "msg" => "接口请求失败"]);
+		}
 		if ($api["type"] == "manual") {
 			$client = [];
 			$client["host_count"] = \App\Support\ThinkDbBridge::name("host")->alias("a")->leftJoin("products b", "a.productid=b.id")->where("b.upper_reaches_id", $id)->count();
@@ -1450,8 +1453,8 @@ class ZjmfFinanceApiController extends GetUserController
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 		} else {
 			$result = zjmfCurl($id, "cart/summary", [], 30, "GET");
-			if ($result["status"] == 200) {
-				return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $result["data"]]);
+			if (($result["status"] ?? 400) == 200) {
+				return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $result["data"] ?? []]);
 			} else {
 				return jsonrule(["status" => 400, "msg" => "接口请求失败"]);
 			}
@@ -1699,10 +1702,10 @@ class ZjmfFinanceApiController extends GetUserController
 	public function upstreamCredit()
 	{
 		$param = $this->request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$result = zjmfCurl($id, "cart/credit", [], 30, "GET");
-		if ($result["status"] == 200) {
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $result["data"]]);
+		if (($result["status"] ?? 400) == 200) {
+			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $result["data"] ?? []]);
 		} else {
 			return jsonrule(["status" => 400, "msg" => "接口请求失败"]);
 		}

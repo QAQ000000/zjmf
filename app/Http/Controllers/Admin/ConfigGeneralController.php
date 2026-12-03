@@ -1365,7 +1365,7 @@ class ConfigGeneralController extends AdminBaseController
 	public function editAffLadderPage()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		if (empty($id)) {
 			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
@@ -1425,7 +1425,7 @@ class ConfigGeneralController extends AdminBaseController
 	public function delAffLadder()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
 		$res = \App\Support\ThinkDbBridge::name("affiliate_ladder")->where("id", $id)->find();
 		if (!empty($res)) {
 			\App\Support\ThinkDbBridge::name("affiliate_ladder")->where("id", $id)->delete();

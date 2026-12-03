@@ -216,10 +216,10 @@ class NewsController extends AdminBaseController
 			return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 		}
 		$data = ["title" => $param["title"], "parent_id" => $param["parent_id"] ?? 0, "hidden" => $param["hidden"] ?? 0, "status" => $param["status"] ?? 1, "sort" => $param["sort"] ?? 0];
-		if ($param["alias"]) {
+		if (!empty($param["alias"])) {
 			$alias = str_replace(["/", "\\"], "", $param["alias"]);
 			$model = \App\Support\ThinkDbBridge::name("news_type")->where("alias", $alias);
-			if ($param["id"]) {
+			if (!empty($param["id"])) {
 				$model = $model->where("id", "<>", $param["id"]);
 			}
 			$model = $model->find();
@@ -234,7 +234,7 @@ class NewsController extends AdminBaseController
 				return jsonrule(["status" => 406, "msg" => lang("NEW_TYPE_NOT_EXIST")]);
 			}
 			\App\Support\ThinkDbBridge::name("news_type")->where("id", $param["id"])->update($data);
-			if ($param["hidden"] == 1) {
+			if (($param["hidden"] ?? 0) == 1) {
 				active_log(sprintf($this->lang["News_admin_postEditCat1"], $param["id"], $menu_type["title"], $param["title"]));
 			} else {
 				active_log(sprintf($this->lang["News_admin_postEditCat2"], $param["id"], $menu_type["title"], $param["title"]));
@@ -256,12 +256,12 @@ class NewsController extends AdminBaseController
 	public function getCheckalias(\think\Request $request)
 	{
 		$param = $request->param();
-		$alias = trim($param["alias"]);
+		$alias = trim($param["alias"] ?? "");
 		if (!$alias) {
 			return json(["status" => 400, "msg" => "别名不能为空"]);
 		}
 		$model = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("alias", $alias);
-		if ($param["id"]) {
+		if (!empty($param["id"])) {
 			$model = $model->where("id", "<>", $param["id"]);
 		}
 		$model = $model->find();

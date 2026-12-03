@@ -386,8 +386,8 @@ class UserManageController extends GetUserController
 	public function hostBindSale(Request $request)
 	{
 		$params = AdminRequestInput::all($request);
-		$uid = $params["uid"];
-		$sale_id = $params["sale_id"];
+		$uid = $params["uid"] ?? 0;
+		$sale_id = $params["sale_id"] ?? 0;
 		if (empty($uid) || empty($sale_id)) {
 			return jsonrule(["status" => 400, "msg" => "用户id或者销售id为空"]);
 		}
@@ -423,11 +423,15 @@ class UserManageController extends GetUserController
 	public function hostByUid(Request $request)
 	{
 		$params = AdminRequestInput::all($request);
-		$uid = $params["uid"];
-		$page = intval($params["page"]);
-		$uid = intval($params["uid"]);
-		$page = $page ?? config("page");
-		$limit = $params["limit"] ?? config("limit");
+		$uid = intval($params["uid"] ?? 0);
+		if ($uid <= 0) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->mayAccessClientId($uid)) {
+			return jsonrule(["status" => 409, "msg" => lang("NOT_USER_ID")]);
+		}
+		$page = max(1, intval($params["page"] ?? config("page")));
+		$limit = max(1, intval($params["limit"] ?? config("limit")));
 		if (($params["source"] ?? null) == "ticket") {
 			$searchAll = (int) ($params["search_all"] ?? 0) === 1;
 			$order = $params["order"] ?? "h.id";
@@ -443,17 +447,17 @@ class UserManageController extends GetUserController
 					$v["related"] = 0;
 				}
 				$v["domainstatus_en"] = $v["domainstatus"];
-				$v["billingcycle"] = config("billing_cycle")[$v["billingcycle"]];
+				$v["billingcycle"] = config("billing_cycle")[$v["billingcycle"]] ?? "";
 				$v["billingcycle_en"] = [$v["billingcycle"]];
 				if ($v["type"] == "ssl") {
-					$v["status_color"] = config("public.sslDomainStatus")[$v["domainstatus"]]["color"];
-					$v["domainstatus"] = config("public.sslDomainStatus")[$v["domainstatus"]]["name"];
+					$v["status_color"] = config("public.sslDomainStatus")[$v["domainstatus"]]["color"] ?? "";
+					$v["domainstatus"] = config("public.sslDomainStatus")[$v["domainstatus"]]["name"] ?? "";
 				} else {
-					$v["status_color"] = config("public.domainstatus")[$v["domainstatus"]]["color"];
-					$v["domainstatus"] = config("public.domainstatus")[$v["domainstatus"]]["name"];
+					$v["status_color"] = config("public.domainstatus")[$v["domainstatus"]]["color"] ?? "";
+					$v["domainstatus"] = config("public.domainstatus")[$v["domainstatus"]]["name"] ?? "";
 				}
-				$v["amount"] = $currency[$v["currency"]]["prefix"] . $v["amount"] . $currency[$v["currency"]]["suffix"];
-				$v["firstpaymentamount"] = $currency[$v["currency"]]["prefix"] . $v["firstpaymentamount"] . $currency[$v["currency"]]["suffix"];
+				$v["amount"] = ($currency[$v["currency"]]["prefix"] ?? "") . $v["amount"] . ($currency[$v["currency"]]["suffix"] ?? "");
+				$v["firstpaymentamount"] = ($currency[$v["currency"]]["prefix"] ?? "") . $v["firstpaymentamount"] . ($currency[$v["currency"]]["suffix"] ?? "");
 			}
 			$result["status"] = 200;
 			$result["hosts"] = $host_list;
@@ -467,7 +471,7 @@ class UserManageController extends GetUserController
 			$order = "h.id";
 		}
 		$sort = $params["sort"] ?? "desc";
-		$currencyId = $params["currency"];
+		$currencyId = $params["currency"] ?? 0;
 		if ($currencyId) {
 			$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("id", $currencyId)->find();
 		} else {
@@ -477,20 +481,20 @@ class UserManageController extends GetUserController
 		[$count, $hosts] = $this->clients->hostPage($uid, $page, $limit, $order, $sort);
 		$hostsFilter = [];
 		foreach ($hosts as $hkey => $host) {
-			$host["host_type"] = $product_type[$host["host_type"]];
-			$host["billingcycle"] = config("billing_cycle")[$host["billingcycle"]];
+			$host["host_type"] = $product_type[$host["host_type"]] ?? "";
+			$host["billingcycle"] = config("billing_cycle")[$host["billingcycle"]] ?? "";
 			if ($host["billingcycle"] == "一次性") {
-				$host["amount"] = $currency["prefix"] . $host["firstpaymentamount"] . $currency["suffix"];
+				$host["amount"] = ($currency["prefix"] ?? "") . $host["firstpaymentamount"] . ($currency["suffix"] ?? "");
 			} else {
-				$host["amount"] = $currency["prefix"] . $host["amount"] . $currency["suffix"];
+				$host["amount"] = ($currency["prefix"] ?? "") . $host["amount"] . ($currency["suffix"] ?? "");
 			}
 			$host["domainstatus_en"] = $host["domainstatus"];
 			if ($host["ptype"] == "ssl") {
-				$host["status_color"] = config("public.sslDomainStatus")[$host["domainstatus"]]["color"];
-				$host["domainstatus"] = config("sslDomainStatus")[$host["domainstatus"]];
+				$host["status_color"] = config("public.sslDomainStatus")[$host["domainstatus"]]["color"] ?? "";
+				$host["domainstatus"] = config("sslDomainStatus")[$host["domainstatus"]] ?? "";
 			} else {
-				$host["status_color"] = config("public.domainstatus")[$host["domainstatus"]]["color"];
-				$host["domainstatus"] = config("domainstatus")[$host["domainstatus"]];
+				$host["status_color"] = config("public.domainstatus")[$host["domainstatus"]]["color"] ?? "";
+				$host["domainstatus"] = config("domainstatus")[$host["domainstatus"]] ?? "";
 			}
 			$hostsFilter[$hkey] = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
@@ -679,11 +683,14 @@ class UserManageController extends GetUserController
 	public function getClients(Request $request)
 	{
 		$clientId = $request->input("client_id", $request->route("client_id"));
+		if ((int) $clientId <= 0) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		if (!$this->check1($clientId)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
 		}
 		$params = AdminRequestInput::all($request);
-		$username = $params["username"];
+		$username = $params["username"] ?? "";
 		$where[] = ["id", "<>", $clientId];
 		$clents = (new \app\common\model\ClientModel())->checkclient($username, $where);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $clents]);
@@ -1262,13 +1269,13 @@ class UserManageController extends GetUserController
 	public function logRecord(Request $request)
 	{
 		$param = AdminRequestInput::all($request);
-		$uid = intval($param["uid"]);
+		$uid = intval($param["uid"] ?? 0);
 		if (!$this->check1($uid)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
 		}
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sorting = $param["sorting"] ?? "DESC";
 		[$count, $logs] = $this->clients->activityPage($uid, $param, $page, $limit, $orderby, $sorting);
 		foreach ($logs as &$log) {
@@ -1429,10 +1436,10 @@ class UserManageController extends GetUserController
 	public function cerifyLogList(Request $request)
 	{
 		$param = AdminRequestInput::all($request);
-		$page = max(1, $param["page"]);
-		$limit = max(1, $param["limit"]);
+		$page = max(1, intval($param["page"] ?? config("page")));
+		$limit = max(1, intval($param["limit"] ?? config("limit")));
 		[$count, $model] = $this->clients->certificationLogPage($param, $page, $limit);
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["list" => $this->getCerifyPackData($model), "total" => $count, "page" => max(1, $param["page"]), "limit" => max(1, $param["limit"])]]);
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["list" => $this->getCerifyPackData($model), "total" => $count, "page" => $page, "limit" => $limit]]);
 	}
 	/**
 	 * @title 实名认证日志历史记录列表
@@ -1457,8 +1464,21 @@ class UserManageController extends GetUserController
 	public function getCerifyHistoryLog(Request $request)
 	{
 		$param = AdminRequestInput::all($request);
-		[$count, $model] = $this->clients->certificationHistory(intval($param["id"]));
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["list" => $this->getCerifyPackData($model), "total" => $count, "page" => max(1, $param["page"]), "limit" => max(1, $param["limit"])]]);
+		$id = intval($param["id"] ?? 0);
+		if ($id <= 0) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$record = ThinkDbBridge::name("certifi_log")->where("id", $id)->find();
+		if (!$record) {
+			return jsonrule(["status" => 400, "msg" => "记录不存在"]);
+		}
+		if (!$this->mayAccessClientId((int) ($record["uid"] ?? 0))) {
+			return jsonrule(["status" => 409, "msg" => lang("NOT_USER_ID")]);
+		}
+		$page = max(1, intval($param["page"] ?? config("page")));
+		$limit = max(1, intval($param["limit"] ?? config("limit")));
+		[$count, $model] = $this->clients->certificationHistory($id);
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["list" => $this->getCerifyPackData($model), "total" => $count, "page" => $page, "limit" => $limit]]);
 	}
 	protected function getCerifyPackData($model)
 	{
@@ -1836,11 +1856,11 @@ class UserManageController extends GetUserController
 	public function certifiPersonDownload(Request $request)
 	{
 		$params = AdminRequestInput::all($request);
-		$clientId = $params["client_id"];
+		$clientId = $params["client_id"] ?? 0;
 		if (!$this->check1($clientId)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
 		}
-		$type = $params["type"];
+		$type = $params["type"] ?? "";
 		$imageAddress = \App\Support\ThinkDbBridge::name("certifi_person")->field("img_one,img_two")->where("id", $clientId)->find();
 		if ($type == "idfront" && !empty($imageAddress["img_one"])) {
 			$file_dir = $this->saveImage . $imageAddress["img_one"];
@@ -1852,8 +1872,8 @@ class UserManageController extends GetUserController
 			$download = new \think\response\Download($file_dir);
 			return $download->name($clientId . "_idback", true);
 		}
-		$description = "下载客户个人认证图片 -  User ID:" . $params["client_id"] . "- 类型:" . $type . " - 成功";
-		active_log($description, $params["client_id"]);
+		$description = "下载客户个人认证图片 -  User ID:" . $clientId . "- 类型:" . $type . " - 成功";
+		active_log($description, $clientId);
 		return jsonrule(["status" => 400, "msg" => lang("USER_CERTIFI_FILE_NO_EXIST")]);
 	}
 	/**
@@ -1868,15 +1888,21 @@ class UserManageController extends GetUserController
 	public function certifiDownload(Request $request)
 	{
 		$params = AdminRequestInput::all($request);
-		$id = $params["id"];
-		$type = $params["type"];
+		$id = intval($params["id"] ?? 0);
+		$type = filter_var($params["type"] ?? null, FILTER_VALIDATE_INT);
+		if ($id <= 0 || $type === false || $type < 0) {
+			return jsonrule(["status" => 400, "msg" => lang("USER_CERTIFI_FILE_NO_EXIST")]);
+		}
 		$log = \App\Support\ThinkDbBridge::name("certifi_log")->where("id", $id)->find();
+		if ($log && !$this->mayAccessClientId((int) ($log["uid"] ?? 0))) {
+			return jsonrule(["status" => 409, "msg" => lang("NOT_USER_ID")]);
+		}
 		$pic = isset($log["pic"][0]) ? explode(",", $log["pic"]) : [];
 		if (isset($pic[$type][0])) {
 			$filenameParts = explode("^", $pic[$type]);
 			return download($this->saveImage . $pic[$type], end($filenameParts));
 		}
-		$description = "下载客户认证图片 -  认证id:" . $params["id"] . "- 类型:" . $params["type"] . " - 成功";
+		$description = "下载客户认证图片 -  认证id:" . $id . "- 类型:" . $type . " - 成功";
 		active_log($description);
 		return jsonrule(["status" => 400, "msg" => lang("USER_CERTIFI_FILE_NO_EXIST")]);
 	}
@@ -1901,12 +1927,19 @@ class UserManageController extends GetUserController
 		if (!isset($params["status"]) || $params["status"] >= 5 || $params["status"] <= 0) {
 			return json(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
 		}
-		$uid = $params["uid"];
+		$uid = $params["uid"] ?? 0;
 		if (!$this->check1($uid)) {
 			return jsonrule(["status" => 409, "msg" => \lang("NOT_USER_ID")]);
 		}
+		if (!in_array((int) ($params["type"] ?? 0), [1, 2], true)) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$table = $params["type"] == 1 ? "certifi_person" : "certifi_company";
 		$certifi = \App\Support\ThinkDbBridge::name($table)->where("auth_user_id", $uid)->find();
+		if (empty($certifi["id"])) {
+			active_log("修改认证状态 -  User ID:" . $uid . " - 类型:" . $table . " - 错误:" . lang("USER_UNCERTIFI"), $uid);
+			return jsonrule(["status" => 400, "msg" => lang("USER_UNCERTIFI")]);
+		}
 		if ($params["status"] == 1) {
 			$certifimodel = new \app\home\model\CertificationModel();
 			if ($certifimodel->checkOtherUsed($certifi["auth_card_number"], $uid)) {
@@ -1914,11 +1947,6 @@ class UserManageController extends GetUserController
 				active_log($description, $params["uid"]);
 				return json(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
 			}
-		}
-		if (!isset($certifi["id"])) {
-			$description = "修改认证状态 -  User ID:" . $params["uid"] . " - 类型:" . $table . " - 变化前status:" . $certifi["status"] . " - 变化后:" . $params["status"] . " - certifi_log:(status)=>" . $params["status"] . " - 错误:" . lang("USER_UNCERTIFI");
-			active_log($description, $params["uid"]);
-			return jsonrule(["status" => 400, "msg" => lang("USER_UNCERTIFI")]);
 		}
 		if ($certifi["status"] == $params["status"]) {
 			$description = "修改认证状态 -  User ID:" . $params["uid"] . " - 类型:" . $table . " - 变化前status:" . $certifi["status"] . " - 变化后:" . $params["status"] . " - certifi_log:(status)=>" . $params["status"] . " - 错误:" . lang("CERTIFI_CARD_INVALID");
@@ -2504,15 +2532,18 @@ class UserManageController extends GetUserController
 		$data = [];
 		$track_status = config("client_track_status");
 		$param = AdminRequestInput::all($request);
-		$uid = intval($param["uid"]);
+		$uid = intval($param["uid"] ?? 0);
 		$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		if (empty($client)) {
 			return jsonrule(["status" => 400, "msg" => "客户不存在"]);
 		}
+		if (!$this->mayAccessClient($client)) {
+			return jsonrule(["status" => 409, "msg" => lang("NOT_USER_ID")]);
+		}
 		$list = $this->clients->trackingRecords($uid, $param);
 		$data["list"] = $list;
 		$data["track_status"] = $client["track_status"];
-		$data["track_status_zh"] = $track_status[$client["track_status"]];
+		$data["track_status_zh"] = $track_status[$client["track_status"]] ?? "";
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -2529,12 +2560,15 @@ class UserManageController extends GetUserController
 	public function clientTrackStatus(Request $request)
 	{
 		$param = AdminRequestInput::all($request);
-		$uid = intval($param["uid"]);
+		$uid = intval($param["uid"] ?? 0);
 		$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		if (empty($client)) {
 			return jsonrule(["status" => 400, "msg" => "客户不存在"]);
 		}
-		$track_status = intval($param["track_status"]);
+		if (!$this->mayAccessClient($client)) {
+			return jsonrule(["status" => 409, "msg" => lang("NOT_USER_ID")]);
+		}
+		$track_status = intval($param["track_status"] ?? 0);
 		if (!in_array($track_status, array_keys(config("client_track_status")))) {
 			return jsonrule(["status" => 400, "msg" => "状态只能为1,2,3"]);
 		}
@@ -2554,9 +2588,15 @@ class UserManageController extends GetUserController
 	public function getClientNotes(Request $request)
 	{
 		$param = AdminRequestInput::all($request);
-		$uid = intval($param["uid"]);
-		$notes = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("notes");
-		$data = ["notes" => $notes ?: ""];
+		$uid = intval($param["uid"] ?? 0);
+		$client = ThinkDbBridge::name("clients")->where("id", $uid)->find();
+		if (!$client) {
+			return jsonrule(["status" => 400, "msg" => "客户不存在"]);
+		}
+		if (!$this->mayAccessClient($client)) {
+			return jsonrule(["status" => 409, "msg" => lang("NOT_USER_ID")]);
+		}
+		$data = ["notes" => ($client["notes"] ?? "") ?: ""];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -2573,7 +2613,13 @@ class UserManageController extends GetUserController
 	public function postClientNotes(Request $request)
 	{
 		$param = AdminRequestInput::all($request);
-		$uid = intval($param["uid"]);
+		$uid = intval($param["uid"] ?? 0);
+		if ($uid <= 0 || !array_key_exists("notes", $param)) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->mayAccessClientId($uid)) {
+			return jsonrule(["status" => 409, "msg" => lang("NOT_USER_ID")]);
+		}
 		$notes = $param["notes"];
 		if (strlen($notes) > 500) {
 			return jsonrule(["status" => 400, "msg" => "备注不超过500个字符"]);

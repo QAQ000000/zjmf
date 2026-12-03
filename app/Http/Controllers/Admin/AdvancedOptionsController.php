@@ -43,7 +43,10 @@ class AdvancedOptionsController extends AdminBaseController
 	public function page()
 	{
 		$params = $this->request->param();
-		$pid = intval($params["pid"]);
+		$pid = intval($params["pid"] ?? 0);
+		if ($pid <= 0) {
+			return jsonrule(["status" => 400, "msg" => "产品不存在"]);
+		}
 		$products = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
 		if (empty($products)) {
 			return jsonrule(["status" => 400, "msg" => "产品不存在"]);

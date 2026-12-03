@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Services\Logic\ContractSigning;
+use App\Support\AdminClientScope;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\DB;
 
@@ -559,9 +560,11 @@ class ContractController extends AdminBaseController
 	 */
 	public function contractPage()
 	{
-		$uid = request()->uid;
 		$param = $this->request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
+		if ($id <= 0) {
+			return jsonrule(["status" => 400, "msg" => "合同不存在"]);
+		}
 		$contract_pdf = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->find();
 		if (empty($contract_pdf)) {
 			return jsonrule(["status" => 400, "msg" => "合同不存在"]);
@@ -569,13 +572,20 @@ class ContractController extends AdminBaseController
 		if ($contract_pdf["status"] != 2) {
 			return jsonrule(["status" => 400, "msg" => "合同非待签订状态"]);
 		}
-		$client = \App\Support\ThinkDbBridge::name("clients")->field("phonenumber,username,email,address1,companyname")->where("id", $uid)->find();
+		$uid = (int) ($contract_pdf["uid"] ?? 0);
+		$client = \App\Support\ThinkDbBridge::name("clients")->field("phonenumber,username,email,address1,companyname,sale_id")->where("id", $uid)->find();
+		if ($client && !AdminClientScope::allows($this->authenticatedAdmin, $client)) {
+			return jsonrule(["status" => 403, "msg" => lang("NOT_USER_ID")]);
+		}
 		$pdf_logo = config("contract_get") . configuration("contract_pdf_logo");
 		$company_logo = config("contract_get") . configuration("contract_company_logo");
 		$tpl_id = $contract_pdf["contract_id"];
 		$contract = \App\Support\ThinkDbBridge::name("contract")->field("id,name,represent,phonenumber,content,email,inscribe_custom")->where("id", $tpl_id)->where("status", 1)->find();
 		if (empty($contract)) {
 			return jsonrule(["status" => 400, "msg" => "合同模板不存在"]);
+		}
+		if (!$client) {
+			return jsonrule(["status" => 400, "msg" => "合同关联客户不存在"]);
 		}
 		$hid = $contract_pdf["host_id"];
 		$contract_logic = new \app\common\logic\Contract();

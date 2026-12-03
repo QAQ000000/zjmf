@@ -138,14 +138,13 @@ class ClientsServicesController extends GetUserController
 	public function index(\think\Request $request)
 	{
 		$param = $request->param();
-		$uid = intval($param["uid"]);
-		$hostselect = intval($param["hostselect"]);
+		$uid = intval($param["uid"] ?? 0);
+		$hostselect = intval($param["hostselect"] ?? 0);
 		$returndata = [];
-		if (!empty($uid)) {
-			$client_data = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
-		} else {
-			$client_data = \App\Support\ThinkDbBridge::name("clients")->find();
+		if ($uid <= 0) {
+			return jsonrule(["status" => 400, "msg" => "客户编号未找到"]);
 		}
+		$client_data = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
 		if (!$this->check1($uid)) {
 			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
 		}
@@ -182,7 +181,7 @@ class ClientsServicesController extends GetUserController
 		}
 		$returndata["uid"] = $uid;
 		$returndata["hostid"] = $hostid = $host_data["id"];
-		$host_data["suspendreason"] = explode("-", $host_data["suspendreason"])[1] ?? "";
+		$host_data["suspendreason"] = explode("-", (string) ($host_data["suspendreason"] ?? ""))[1] ?? "";
 		$returndata["host_data"] = array_diff_key($host_data, array_flip(HostUpstreamBinding::FIELDS));
 		$cancel_data = \App\Support\ThinkDbBridge::name("cancel_requests")->where("relid", $hostid)->find();
 		if (!empty($cancel_data)) {
@@ -201,12 +200,18 @@ class ClientsServicesController extends GetUserController
 		}
 		$returndata["info_msg"] = $info_msg ?? "";
 		$hostProduct = $this->getProductData($host_data["productid"]);
+		if (empty($hostProduct)) {
+			return jsonrule(["status" => 400, "msg" => "产品未找到"]);
+		}
 		$binding = HostUpstreamBinding::apply($host_data, $hostProduct);
 		$product_data = $hostProduct;
 		if ((int) $productid === (int) $host_data["productid"]) {
 			$product_data = array_replace($product_data ?? [], array_intersect_key($binding, HostUpstreamBinding::FIELDS));
 		} else {
 			$product_data = $this->getProductData($productid);
+		}
+		if (empty($product_data)) {
+			return jsonrule(["status" => 400, "msg" => "产品未找到"]);
 		}
 		$returndata["host_data"]["product_type"] = $product_data["type"];
 		if (!empty($product_data["server_group"])) {
@@ -245,13 +250,13 @@ class ClientsServicesController extends GetUserController
 		if ($product["api_type"] == "zjmf_api" && $product["upstream_pid"] > 0) {
 			$returndata["zjmf_api"] = $zjmf_api["name"] ?? "无";
 			$result = zjmfCurl($product["zjmf_api_id"], "host/header", ["host_id" => $host_data["dcimid"]], 30, "GET");
-			if ($result["status"] == 200) {
-				$upstream_data = $result["data"];
+			if (($result["status"] ?? 400) == 200) {
+				$upstream_data = is_array($result["data"] ?? null) ? $result["data"] : [];
 				unset($result);
 			}
-			$res = $upstream_data["host_data"];
+			$res = is_array($upstream_data["host_data"] ?? null) ? $upstream_data["host_data"] : [];
 			if (!empty($res)) {
-				$returndata["upstream_host"] = ["domain" => $res["domain"], "regdate" => $res["regdate"], "nextduedate" => $res["nextduedate"], "domainstatus" => $res["domainstatus"], "domainstatus_desc" => $res["domainstatus_desc"], "firstpaymentamount" => $res["firstpaymentamount"], "firstpaymentamount_desc" => $res["firstpaymentamount_desc"], "amount" => $host_data["upstream_cost"] != "-" ? $host_data["upstream_cost"] : $res["amount"], "amount_desc" => $res["amount_desc"], "promo_code" => $res["promo_code"], "payment" => $res["payment"], "payment_zh" => $res["payment_zh"], "billingcycle" => $res["billingcycle"], "billingcycle_desc" => $res["billingcycle_desc"]];
+				$returndata["upstream_host"] = ["domain" => ($res["domain"] ?? ""), "regdate" => ($res["regdate"] ?? ""), "nextduedate" => ($res["nextduedate"] ?? ""), "domainstatus" => ($res["domainstatus"] ?? ""), "domainstatus_desc" => ($res["domainstatus_desc"] ?? ""), "firstpaymentamount" => ($res["firstpaymentamount"] ?? ""), "firstpaymentamount_desc" => ($res["firstpaymentamount_desc"] ?? ""), "amount" => $host_data["upstream_cost"] != "-" ? $host_data["upstream_cost"] : ($res["amount"] ?? ""), "amount_desc" => ($res["amount_desc"] ?? ""), "promo_code" => ($res["promo_code"] ?? ""), "payment" => ($res["payment"] ?? ""), "payment_zh" => ($res["payment_zh"] ?? ""), "billingcycle" => ($res["billingcycle"] ?? ""), "billingcycle_desc" => ($res["billingcycle_desc"] ?? "")];
 			} else {
 				$returndata["upstream_host"] = ["amount" => $host_data["upstream_cost"] ?: "-", "amount_desc" => "-", "firstpaymentamount" => "-", "firstpaymentamount_desc" => "-"];
 			}
@@ -262,13 +267,13 @@ class ClientsServicesController extends GetUserController
 				if ($product["api_type"] == "resource") {
 					if (function_exists("resourceCurl")) {
 						$result = HostUpstreamBinding::resourceCall($binding, "/host/header", ["host_id" => $host_data["dcimid"]], 30, "GET");
-						if ($result["status"] == 200) {
-							$upstream_data = $result["data"];
+						if (($result["status"] ?? 400) == 200) {
+							$upstream_data = is_array($result["data"] ?? null) ? $result["data"] : [];
 							unset($result);
 						}
-						$res = $upstream_data["host_data"];
+						$res = is_array($upstream_data["host_data"] ?? null) ? $upstream_data["host_data"] : [];
 						if (!empty($res)) {
-							$returndata["upstream_host"] = ["domain" => $res["domain"], "regdate" => $res["regdate"], "nextduedate" => $res["nextduedate"], "domainstatus" => $res["domainstatus"], "domainstatus_desc" => $res["domainstatus_desc"], "firstpaymentamount" => $res["firstpaymentamount"], "firstpaymentamount_desc" => $res["firstpaymentamount_desc"], "amount" => $res["amount"], "amount_desc" => $res["amount_desc"], "promo_code" => $res["promo_code"], "payment" => $res["payment"], "payment_zh" => $res["payment_zh"], "billingcycle" => $res["billingcycle"], "billingcycle_desc" => $res["billingcycle_desc"]];
+							$returndata["upstream_host"] = ["domain" => ($res["domain"] ?? ""), "regdate" => ($res["regdate"] ?? ""), "nextduedate" => ($res["nextduedate"] ?? ""), "domainstatus" => ($res["domainstatus"] ?? ""), "domainstatus_desc" => ($res["domainstatus_desc"] ?? ""), "firstpaymentamount" => ($res["firstpaymentamount"] ?? ""), "firstpaymentamount_desc" => ($res["firstpaymentamount_desc"] ?? ""), "amount" => ($res["amount"] ?? ""), "amount_desc" => ($res["amount_desc"] ?? ""), "promo_code" => ($res["promo_code"] ?? ""), "payment" => ($res["payment"] ?? ""), "payment_zh" => ($res["payment_zh"] ?? ""), "billingcycle" => ($res["billingcycle"] ?? ""), "billingcycle_desc" => ($res["billingcycle_desc"] ?? "")];
 						} else {
 							$returndata["upstream_host"] = [];
 						}
@@ -301,18 +306,18 @@ class ClientsServicesController extends GetUserController
 					$returndata["module_button"][] = ["type" => "default", "func" => "unsuspend", "name" => "解除暂停"];
 				}
 				$returndata["module_button"][] = ["type" => "default", "func" => "terminate", "name" => "删除"];
-				$returndata["module_button"] = array_merge($returndata["module_button"], $upstream_data["module_button"]["control"]);
-				$returndata["module_button"] = array_merge($returndata["module_button"], $upstream_data["module_button"]["console"]);
+				$returndata["module_button"] = array_merge($returndata["module_button"], (is_array($upstream_data["module_button"]["control"] ?? null) ? $upstream_data["module_button"]["control"] : []));
+				$returndata["module_button"] = array_merge($returndata["module_button"], (is_array($upstream_data["module_button"]["console"] ?? null) ? $upstream_data["module_button"]["console"] : []));
 				$returndata["module_button"][] = ["type" => "default", "func" => "sync", "name" => "拉取信息"];
-				$returndata["module_power_status"] = \boolval($upstream_data["module_power_status"]);
-				$returndata["reinstall_random_port"] = \boolval($upstream_data["reinstall_random_port"]);
-				$returndata["module_admin_main_area"] = $upstream_data["module_client_main_area"] ?: [];
+				$returndata["module_power_status"] = \boolval($upstream_data["module_power_status"] ?? false);
+				$returndata["reinstall_random_port"] = \boolval($upstream_data["reinstall_random_port"] ?? false);
+				$returndata["module_admin_main_area"] = ($upstream_data["module_client_main_area"] ?? []) ?: [];
 			} else {
 				$returndata["module_button"] = [["type" => "default", "func" => "create", "name" => "开通"]];
 				$returndata["module_power_status"] = false;
 			}
 			$returndata["module_admin_area"] = [];
-			$returndata["module_admin_main_area"] = $upstream_data["module_client_main_area"] ?: [];
+			$returndata["module_admin_main_area"] = ($upstream_data["module_client_main_area"] ?? []) ?: [];
 		} elseif ($product["api_type"] == "manual") {
 			$UpperReaches = new \app\common\logic\UpperReaches();
 			$returndata["module_button"] = $UpperReaches->moduleAdminButton($hostid);
@@ -829,30 +834,29 @@ class ClientsServicesController extends GetUserController
 	public function postTransfer(\think\Request $request)
 	{
 		$param = $request->param();
-		$transfer_uid = intval($param["transfer_uid"]);
-		$hostid = intval($param["hostid"]);
-		$host_data = \App\Support\ThinkDbBridge::name("host")->field("id,uid,productid")->find($hostid);
-		$uid = $host_data["uid"];
-		if (!$this->check1($uid)) {
-			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
-		}
+		$transfer_uid = intval($param["transfer_uid"] ?? 0);
+		$hostid = intval($param["hostid"] ?? 0);
 		if (empty($transfer_uid)) {
 			return jsonrule(["status" => 400, "msg" => "接收用户不能为空"]);
 		}
 		if (empty($hostid)) {
 			return jsonrule(["status" => 400, "msg" => "产品不能为空"]);
 		}
-		$trans_client_data = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->find($transfer_uid);
-		if (empty($trans_client_data)) {
-			active_log(sprintf($this->lang["ClientsServices_admin_postTransfer_fail2"], $hostid, $uid, $transfer_uid), $uid);
-			return jsonrule(["status" => 400, "msg" => "接收用户不存在"]);
-		}
+		$host_data = \App\Support\ThinkDbBridge::name("host")->field("id,uid,productid")->find($hostid);
 		if (empty($host_data)) {
-			active_log(sprintf($this->lang["ClientsServices_admin_postTransfer_fail1"], $hostid, $uid, $transfer_uid), $uid);
 			return jsonrule(["status" => 400, "msg" => "产品未找到"]);
 		}
+		$uid = $host_data["uid"];
+		if (!$this->check1($uid)) {
+			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
+		}
+		$trans_client_data = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->find($transfer_uid);
+		if (empty($trans_client_data)) {
+			active_log(sprintf(($this->lang["ClientsServices_admin_postTransfer_fail2"] ?? "转移产品#%d失败，原客户#%d，接收客户#%d不存在"), $hostid, $uid, $transfer_uid), $uid);
+			return jsonrule(["status" => 400, "msg" => "接收用户不存在"]);
+		}
 		if ($uid == $transfer_uid) {
-			active_log(sprintf($this->lang["ClientsServices_admin_postTransfer_fail"], $hostid, $uid, $transfer_uid), $uid);
+			active_log(sprintf(($this->lang["ClientsServices_admin_postTransfer_fail"] ?? "转移产品#%d失败，原客户#%d与接收客户#%d相同"), $hostid, $uid, $transfer_uid), $uid);
 			return jsonrule(["status" => 400, "msg" => "用户相同，不能转移"]);
 		}
 		\App\Support\ThinkDbBridge::startTrans();
@@ -863,15 +867,15 @@ class ClientsServicesController extends GetUserController
 			$upgrade_logic->deleteUpgradeInvoices($hostid);
 			$hosts = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("c.id as invoice_id")->leftJoin("orders b", "a.orderid = b.id")->leftJoin("invoices c", "b.invoiceid = c.id")->where("a.id", $hostid)->where("c.status", "Unpaid")->where("c.type", "<>", "credit_limit")->select()->toArray();
 			$invoice_ids = array_column($hosts, "invoice_id");
-			\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $invoice_ids)->useSoftDelete("delete_time", time())->delete();
+			\App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $invoice_ids)->update(["delete_time" => time()]);
 			\App\Support\ThinkDbBridge::name("host")->where("id", $hostid)->update(["uid" => $transfer_uid]);
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();
 			return jsonrule(["status" => 400, "msg" => "转移产品失败"]);
 		}
-		active_log(sprintf($this->lang["ClientsServices_admin_postTransfer"], $hostid, $uid, $transfer_uid), $uid);
-		active_log(sprintf($this->lang["ClientsServices_admin_postTransfer_suffer"], $hostid, $uid, $transfer_uid), $transfer_uid);
+		active_log(sprintf(($this->lang["ClientsServices_admin_postTransfer"] ?? "转移产品#%d，从客户#%d至客户#%d"), $hostid, $uid, $transfer_uid), $uid);
+		active_log(sprintf(($this->lang["ClientsServices_admin_postTransfer_suffer"] ?? "接收产品#%d，从客户#%d至客户#%d"), $hostid, $uid, $transfer_uid), $transfer_uid);
 		\think\facade\Hook::listen("transfer_service", ["hostid" => $hostid, "uid" => $uid, "transfer_uid" => $transfer_uid]);
 		return jsonrule(["status" => 200, "msg" => "转移产品成功"]);
 	}
@@ -949,7 +953,10 @@ class ClientsServicesController extends GetUserController
 	public function hostRenew()
 	{
 		$params = $this->request->param();
-		$hid = $params["hostid"];
+		$hid = $params["hostid"] ?? 0;
+		if (empty($hid) || !ThinkDbBridge::name("host")->where("id", $hid)->value("id")) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		if (!$this->check1(0, $hid)) {
 			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
 		}
@@ -1270,8 +1277,8 @@ class ClientsServicesController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
 		}
 		$host_data = \App\Support\ThinkDbBridge::name("host")->field("suspendreason")->where("id", $hostid)->find();
-		$host_data["suspendreason_type"] = explode("-", $host_data["suspendreason"])[0] ? explode("-", $host_data["suspendreason"])[0] : "";
-		$host_data["suspendreason"] = explode("-", $host_data["suspendreason"])[1] ? explode("-", $host_data["suspendreason"])[1] : "";
+		$host_data["suspendreason_type"] = explode("-", (string) ($host_data["suspendreason"] ?? ""))[0] ? explode("-", (string) ($host_data["suspendreason"] ?? ""))[0] : "";
+		$host_data["suspendreason"] = explode("-", (string) ($host_data["suspendreason"] ?? ""))[1] ? explode("-", (string) ($host_data["suspendreason"] ?? ""))[1] : "";
 		$data = [];
 		$data["host"] = $host_data;
 		$data["reason"] = config("host_suspend");

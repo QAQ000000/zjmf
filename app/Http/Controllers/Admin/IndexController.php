@@ -164,7 +164,7 @@ class IndexController extends AdminBaseController
 	public function search()
 	{
 		$datas = $this->request->param();
-		$value = trim($datas["value"]);
+		$value = trim($datas["value"] ?? "");
 		if (empty($value) || $value == "") {
 			return jsons(["status" => 400, "data" => []]);
 		}
@@ -175,7 +175,7 @@ class IndexController extends AdminBaseController
 	public function search1()
 	{
 		$datas = $this->request->param();
-		$value = trim($datas["value"]);
+		$value = trim($datas["value"] ?? "");
 		if (empty($value) || $value == "") {
 			return jsons(["status" => 200, "data" => []]);
 		}
@@ -1033,7 +1033,7 @@ class IndexController extends AdminBaseController
 	public function editLog()
 	{
 		$datas = $this->request->param();
-		$type = trim($datas["type"]);
+		$type = trim($datas["type"] ?? "");
 		if ($type == 1) {
 			config("log.close", true);
 		} else {

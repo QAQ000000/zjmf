@@ -1012,23 +1012,31 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function getNextLinkAgeList()
 	{
+		$param = $this->request->param();
+		$subPid = $param["id"] ?? 0;
+		$id = intval($subPid);
+		if ($id <= 0) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE"), "data" => ["sub_pid" => $id]]);
+		}
 		try {
-			$param = $this->request->param();
-			$config_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("linkage_pid", $param["id"])->value("config_id");
+			$config_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("linkage_pid", $id)->value("config_id");
 			if (!$config_id) {
-				return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["sub_pid" => $param["id"]]]);
+				return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["sub_pid" => $subPid]]);
 			}
 			$option_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $config_id)->find();
+			if (!$option_data) {
+				return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["sub_pid" => $subPid]]);
+			}
 			$option_sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->order("sort_order", "desc")->select()->toArray();
 			$option_sub = array_map(function ($v) {
 				$v["disable"] = false;
 				return $v;
 			}, $option_sub);
 			$option_data["sub_son"] = $option_sub;
-			$option_data["sub_pid"] = $param["id"];
+			$option_data["sub_pid"] = $subPid;
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $option_data]);
 		} catch (\think\Exception $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage(), "data" => ["sub_pid" => $param["id"]]]);
+			return jsonrule(["status" => 400, "msg" => $e->getMessage(), "data" => ["sub_pid" => $subPid]]);
 		}
 	}
 	protected function getLinkAgeList($cid)
