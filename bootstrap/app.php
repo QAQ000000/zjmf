@@ -70,7 +70,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $productionErrors = static fn (): bool => app()->environment('production') && !config('app.debug');
+        $productionErrors = static fn (): bool => app()->environment('production');
         $traceId = static function (Request $request): string {
             if (!$request->attributes->has('exception_trace_id')) {
                 $request->attributes->set('exception_trace_id', (string) Str::uuid());
@@ -87,6 +87,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
                 $id = $traceId($request);
                 if ($request->expectsJson()) {
                     $response = response()->json(['message' => 'Server Error', 'trace_id' => $id], 500);
+                } else {
+                    $response = response('Server Error', 500);
                 }
                 $response->headers->set('X-Trace-Id', $id);
             }

@@ -517,9 +517,13 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$UserManage = controller("UserManage");
 		$res = $UserManage->logRecord(request());
-		$result["pageSize"] = $this->ajaxPages($res["log_list"], 10, $result["page"], $res["data"]["count"]);
-		$result["data"] = $res["log_list"];
-		$result["total"] = $res["data"]["count"];
+		if (($res["status"] ?? 200) !== 200) {
+			return $this->display($res);
+		}
+		$logs = $res["data"]["log_list"] ?? [];
+		$result["total"] = $res["data"]["count"] ?? 0;
+		$result["pageSize"] = $this->ajaxPages($logs, 10, $result["page"], $result["total"]);
+		$result["data"] = $logs;
 		return $this->display($result);
 	}
 	/**

@@ -1546,15 +1546,17 @@ function nokvm_FiveMinuteCron(){
   		$sign = nokvm_CreateSign($v['server_password']);
   		$url = nokvm_GetUrl($v, '/api/virtual/'.$v['vserverid'], $sign);
   		$res = nokvm_Curl($url, [], 10, 'GET');
-  		if(is_numeric($res['data']['flow']['code']) && $res['data']['flow']['code'] == 0){
+  		$flow = $res['data']['flow'] ?? null;
+  		if(is_array($flow) && is_numeric($flow['code'] ?? null) && $flow['code'] == 0
+  			&& is_numeric($flow['data']['in'] ?? null) && is_numeric($flow['data']['out'] ?? null)){
   			$update = [];
-  			$update['bwusage'] = round(($res['data']['flow']['data']['in'] + $res['data']['flow']['data']['out'])/1024/1024/1024, 2);
-  			if(is_numeric($res['data']['flow_limit'])){
+  			$update['bwusage'] = round(($flow['data']['in'] + $flow['data']['out'])/1024/1024/1024, 2);
+  			if(is_numeric($res['data']['flow_limit'] ?? null)){
   				$update['bwlimit'] = (int)$res['data']['flow_limit'];
   			}
   			Db::name('host')->where('id', $v['id'])->update($update);
   			// 流量超额暂停
-  			if($v['domainstatus'] == 'Active' && $update['bwlimit'] > 0 && $update['bwusage'] > $update['bwlimit']){
+  			if($v['domainstatus'] == 'Active' && isset($update['bwlimit']) && $update['bwlimit'] > 0 && $update['bwusage'] > $update['bwlimit']){
                 $result = $host->suspend($v['id'], 'flow', '用量超额');
                 #任务队列-数据
                 $logic_run_map = new RunMap();
@@ -1574,9 +1576,9 @@ function nokvm_FiveMinuteCron(){
                 }
 
   			}
-  			$suspendreason = explode('-', $v['suspendreason'])[0];
+  			$suspendreason = explode('-', $v['suspendreason'] ?? '')[0];
   			// 解除暂停
-  			if($v['domainstatus'] == 'Suspended' && ($update['bwlimit'] == 0 || $update['bwusage'] < $update['bwlimit']) && ($suspendreason == 'flow' || $suspendreason == '用量超额')){
+  			if($v['domainstatus'] == 'Suspended' && isset($update['bwlimit']) && ($update['bwlimit'] == 0 || $update['bwusage'] < $update['bwlimit']) && ($suspendreason == 'flow' || $suspendreason == '用量超额')){
                 $result = $host->unsuspend($v['id'], 0, '', true);
 
                 #任务队列-数据

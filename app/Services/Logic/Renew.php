@@ -168,9 +168,12 @@ class Renew
 				}
 				if ($amount >= 0 && !in_array($billingcycle, ["free", "ontrial"]) && $pay_method == "prepayment" && in_array($domainstatus, ["Active", "Suspended"])) {
 					$total = bcadd($total, $amount, 2);
-					$pay_type = json_decode($host_data["pay_type"], true);
+					$renewal_end = $this->renewalEndTime($host_data, $billingcycle);
+					if ($renewal_end === null) {
+						throw new \RuntimeException("Invalid renewal cycle configuration");
+					}
 					$start_time = date("Y/m/d H", $host_data["nextduedate"]);
-					$end_time = date("Y/m/d H", getNextTime($billingcycle, $pay_type["pay_" . $billingcycle . "_cycle"] ?? null, $host_data["nextduedate"], ($pay_type["pay_ontrial_cycle_type"] ?? "") ?: "day"));
+					$end_time = date("Y/m/d H", $renewal_end);
 					$invoice_items = ["uid" => $uid, "type" => "renew", "rel_id" => $hid, "description" => "续费账单 - " . $host_data["productname"] . "(" . $host_data["domain"] . "),IP({$host_data["dedicatedip"]}),购买时长：" . $billing_cycle[$billingcycle] . "(" . $start_time . "-" . $end_time . ")", "amount" => bcadd($amount, $userdiscount)];
 					$invoice_items_data[] = $invoice_items;
 					$renew_items = ["uid" => $uid, "type" => "normal", "new_cycle" => $billingcycle, "new_recurring_amount" => $amount, "status" => "Pending", "paid" => "N", "create_time" => $create_time, "expire_time" => $expire_time, "hid" => $hid];
@@ -266,16 +269,15 @@ class Renew
 	}
 	public function renew($hid, $billingcycle)
 	{
-		if (empty($hid)) {
+		if ((!is_int($hid) && !is_string($hid)) || !ctype_digit((string) $hid) || intval($hid) <= 0) {
 			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
-		if (empty($billingcycle) || !in_array($billingcycle, array_keys(config("billing_cycle")))) {
+		if (!is_string($billingcycle) || !isset(config("billing_cycle", [])[$billingcycle])) {
 			return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
 		}
 		$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,
             h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,
             p.pay_type,i.status,h.flag,p.api_type,p.upstream_price_value")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("orders o", "h.orderid = o.id")->leftJoin("invoices i", "o.invoiceid = i.id")->where("h.id", $hid)->where("i.delete_time", 0)->where("o.delete_time", 0)->find();
-		$promoid = $host_data["promoid"];
 		if (empty($host_data)) {
 			$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,
                 h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,
@@ -333,9 +335,12 @@ class Renew
 			return ["status" => 400, "msg" => lang("产品状态必须是已激活或已暂停")];
 		}
 		if ($amount >= 0 && !in_array($billingcycle, ["free", "ontrial"]) && $pay_method == "prepayment" && in_array($domainstatus, ["Active", "Suspended"])) {
-			$pay_type = json_decode($host_data["pay_type"], true);
+			$renewal_end = $this->renewalEndTime($host_data, $billingcycle);
+			if ($renewal_end === null) {
+				return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
+			}
 			$start_time = date("Y/m/d H", $host_data["nextduedate"]);
-			$end_time = date("Y/m/d H", getNextTime($billingcycle, $pay_type["pay_" . $billingcycle . "_cycle"], $host_data["nextduedate"], $pay_type["pay_ontrial_cycle_type"] ?: "day"));
+			$end_time = date("Y/m/d H", $renewal_end);
 			$invoice_items = ["uid" => $uid, "type" => "renew", "rel_id" => $hid, "description" => "续费账单 - " . $host_data["productname"] . "(" . $host_data["domain"] . "),IP({$host_data["dedicatedip"]}),购买时长：" . $billing_cycle[$billingcycle] . "(" . $start_time . "-" . $end_time . ")", "amount" => bcadd($amount, $userdiscount, 2)];
 			$renew_items = ["uid" => $uid, "type" => "normal", "new_cycle" => $billingcycle, "new_recurring_amount" => $amount, "status" => "Pending", "paid" => "N", "create_time" => $create_time, "expire_time" => $expire_time];
 			$insert_invoices = ["uid" => $uid, "create_time" => $create_time, "due_time" => $expire_time, "paid_time" => 0, "subtotal" => $amount, "credit" => 0, "total" => $amount, "status" => "Unpaid", "type" => "renew", "payment" => $host_data["payment"], "url" => "servicedetail?id=" . $hid];
@@ -443,6 +448,30 @@ class Renew
 		} else {
 			return ["status" => 400, "msg" => lang("不满足续费条件")];
 		}
+	}
+	private function renewalEndTime(array $host, string $cycle): ?int
+	{
+		$payType = json_decode($host["pay_type"] ?? "", true);
+		if (!is_array($payType)) {
+			return null;
+		}
+		$number = 0;
+		$unit = "day";
+		if (in_array($cycle, ["hour", "day", "ontrial"], true)) {
+			$number = $payType["pay_" . $cycle . "_cycle"] ?? null;
+			if ((!is_string($number) && !is_int($number)) || !ctype_digit((string) $number)
+				|| filter_var($number, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]) === false) {
+				return null;
+			}
+			if ($cycle === "ontrial") {
+				$unit = ($payType["pay_ontrial_cycle_type"] ?? "") ?: "day";
+				if (!in_array($unit, ["hour", "day"], true)) {
+					return null;
+				}
+			}
+		}
+		$end = getNextTime($cycle, $number, $host["nextduedate"], $unit);
+		return is_int($end) ? $end : null;
 	}
 	private function settleReplacementInvoice(int $invoiceId, int $uid, string $credit): bool
 	{

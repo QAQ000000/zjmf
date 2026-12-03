@@ -397,8 +397,11 @@ class ProductController extends \cmf\controller\HomeBaseController
 	public function renew()
 	{
 		$param = $this->request->param();
-		$hid = $param["id"];
-		$billingcycle = $param["billingcycle"];
+		$hid = $param["id"] ?? 0;
+		$billingcycle = $param["billingcycle"] ?? "";
+		if (!is_string($billingcycle) || !isset(config("billing_cycle", [])[$billingcycle])) {
+			return json(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
+		}
 		$uid = intval($this->request->uid);
 		$owned_host = \App\Support\ThinkDbBridge::name("host")->field("id,payment")->where("id", $hid)->where("uid", $uid)->find();
 		if (empty($owned_host)) {
@@ -409,9 +412,9 @@ class ProductController extends \cmf\controller\HomeBaseController
 		$payment = $owned_host["payment"];
 		$gateway_list = gateway_list("gateways");
 		$payment_name_list = array_column($gateway_list, "name");
-		$payment = $payment ?: $payment_name_list[0];
+		$payment = $payment ?: ($payment_name_list[0] ?? "");
 		if ($res["status"] == 200 || $res["status"] == 1001) {
-			$data["invoiceid"] = $res["data"]["invoice_id"];
+			$data["invoiceid"] = $res["data"]["invoice_id"] ?? 0;
 			$data["payment"] = $payment;
 			return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 		} else {
@@ -422,8 +425,12 @@ class ProductController extends \cmf\controller\HomeBaseController
 	{
 		$uid = intval(request()->uid);
 		$param = $this->request->param();
-		$hid = $param["id"];
-		$initiative_renew = intval($param["initiative_renew"]);
+		$hid = $param["id"] ?? 0;
+		$initiative_renew = $param["initiative_renew"] ?? null;
+		if (!in_array($initiative_renew, [0, 1, "0", "1"], true)) {
+			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
+		$initiative_renew = intval($initiative_renew);
 		$owned_host = \App\Support\ThinkDbBridge::name("host")->field("id")->where("id", $hid)->where("uid", $uid)->find();
 		if (empty($owned_host)) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
@@ -440,25 +447,36 @@ class ProductController extends \cmf\controller\HomeBaseController
 	public function renewBatch()
 	{
 		$param = $this->request->param();
-		$host_ids = $param["ids"];
-		$billincycles = $param["billingcycles"];
+		$host_ids = $param["ids"] ?? [];
+		$billincycles = $param["billingcycles"] ?? [];
 		$uid = intval($this->request->uid);
 		$check_ids = is_array($host_ids) ? $host_ids : [$host_ids];
-		$check_ids = array_values(array_unique(array_filter(array_map("intval", $check_ids), function ($id) {
-			return $id > 0;
-		})));
+		foreach ($check_ids as $id) {
+			if ((!is_int($id) && !is_string($id)) || !ctype_digit((string) $id) || intval($id) <= 0) {
+				return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
+			}
+		}
+		$check_ids = array_values(array_unique(array_map("intval", $check_ids)));
 		if (empty($check_ids) || \App\Support\ThinkDbBridge::name("host")->where("uid", $uid)->whereIn("id", $check_ids)->count() !== count($check_ids)) {
 			return json(["status" => 400, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
+		if (!is_array($billincycles)) {
+			return json(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
+		}
+		foreach ($check_ids as $id) {
+			if (!is_string($billincycles[$id] ?? null) || !isset(config("billing_cycle", [])[$billincycles[$id]])) {
+				return json(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
+			}
+		}
 		$renew_logci = new \app\common\logic\Renew();
-		$res = $renew_logci->batchRenew($host_ids, $billincycles);
+		$res = $renew_logci->batchRenew($check_ids, $billincycles);
 		if ($res["status"] == 200 || $res["status"] == 1001) {
 			$uid = request()->uid;
 			$payment = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");
 			if (!$payment) {
 				$gateway_list = gateway_list("gateways");
 				$payment_name_list = array_column($gateway_list, "name");
-				$payment = $payment_name_list[0];
+				$payment = $payment_name_list[0] ?? "";
 			}
 			$res["data"]["payment"] = $payment;
 		}
@@ -468,7 +486,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 	{
 		try {
 			$param = $this->request->param();
-			$hid = intval($param["id"]);
+			$hid = \App\Http\HostOperationRequest::id($param["id"] ?? null);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => "ID error"]);
 			}
@@ -476,7 +494,10 @@ class ProductController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "configoptions", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "Configurable items cannot be upgraded or downgraded for the current product"]);
 			}
-			$configoptions = $param["configoption"];
+			$configoptions = $param["configoption"] ?? [];
+			if (!is_array($configoptions) || $configoptions === []) {
+				return json(["status" => 400, "msg" => "Please select a configuration item"]);
+			}
 			if (!$upgrade_logic->checkChange($hid, $configoptions)) {
 				return json(["status" => 400, "msg" => "Please select a configuration item"]);
 			}
@@ -484,7 +505,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$data["configoptions"] = $configoptions;
 			if (!empty($configoptions) && is_array($configoptions)) {
 				\think\facade\Cache::set("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
-				$promo_code = $data["promo_code"] ?: "";
+				$promo_code = ($data["promo_code"] ?? "") ?: "";
 				$uid = request()->uid;
 				$currencyid = priorityCurrency($uid);
 				$re = $upgrade_logic->upgradeConfigCommon($hid, $configoptions, $currencyid, false, $promo_code);
@@ -507,14 +528,14 @@ class ProductController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "Parameter error"]);
 			}
 		} catch (\Throwable $e) {
-			return json(["status" => 400, "msg" => $e->getMessage()]);
+			return \App\Support\ApiErrorResponse::fromException($e);
 		}
 	}
 	public function upgradeConfig()
 	{
 		try {
 			$param = $this->request->param();
-			$hid = intval($param["id"]);
+			$hid = \App\Http\HostOperationRequest::id($param["id"] ?? null);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
@@ -522,7 +543,10 @@ class ProductController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "configoptions", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "The current product cannot upgrade or downgrade configurable items"]);
 			}
-			$configoptions = $param["configoption"];
+			$configoptions = $param["configoption"] ?? [];
+			if (!is_array($configoptions) || $configoptions === []) {
+				return json(["status" => 400, "msg" => "Please select a configuration item"]);
+			}
 			if (!$upgrade_logic->checkChange($hid, $configoptions)) {
 				return json(["status" => 400, "msg" => "Please select a configuration item"]);
 			}
@@ -542,14 +566,18 @@ class ProductController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "Configuration item is not an array"]);
 			}
 		} catch (\Throwable $e) {
-			return json(["status" => 400, "msg" => $e->getMessage()]);
+			return \App\Support\ApiErrorResponse::fromException($e);
 		}
 	}
 	public function upgradeConfigPromo()
 	{
 		try {
 			$param = $this->request->param();
-			$hid = intval($param["id"]);
+			$promo_code = $param["pormo_code"] ?? "";
+			if (!is_string($promo_code) || trim($promo_code) === "") {
+				return json(["status" => 400, "msg" => "Invalid offer code"]);
+			}
+			$hid = \App\Http\HostOperationRequest::id($param["id"] ?? null);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
@@ -557,34 +585,36 @@ class ProductController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "configoptions", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "Invalid offer code"]);
 			}
-			$promo_code = $param["pormo_code"];
+			$data = tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
+			if (!is_array($data) || !is_array($data["configoptions"] ?? null) || $data["configoptions"] === []) {
+				return json(["status" => 400, "msg" => "Please select a configuration item"]);
+			}
 			$result = $upgrade_logic->checkUpgradePromo($promo_code, $hid);
 			if ($result["status"] != 200) {
 				$result["msg"] = "Invalid offer code";
 				return json($result);
 			}
-			$data = tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
-			if (!$data) {
-				return json(["status" => 400, "msg" => "Invalid offer code"]);
-			}
 			$data["promo_code"] = $promo_code;
 			tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
-			$currencyid = intval($data["currencyid"]);
+			$currencyid = \App\Http\HostOperationRequest::id($data["currencyid"] ?? null);
 			$configoptions = $data["configoptions"];
 			$uid = request()->uid;
 			$currencyid = priorityCurrency($uid, $currencyid);
 			$re = $upgrade_logic->upgradeConfigCommon($hid, $configoptions, $currencyid, false, $promo_code);
+			if (($re["status"] ?? 400) != 200) {
+				return json($re);
+			}
 			$return = $re["data"];
 			return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $return]);
 		} catch (\Throwable $e) {
-			return json(["status" => 400, "msg" => $e->getMessage()]);
+			return \App\Support\ApiErrorResponse::fromException($e);
 		}
 	}
 	public function upgradeConfigPromoRemove()
 	{
 		try {
 			$param = $this->request->param();
-			$hid = intval($param["id"]);
+			$hid = \App\Http\HostOperationRequest::id($param["id"] ?? null);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
@@ -593,28 +623,31 @@ class ProductController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "The current product cannot upgrade or downgrade configurable items"]);
 			}
 			$data = tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
-			if (!$data) {
+			if (!is_array($data) || !is_array($data["configoptions"] ?? null) || $data["configoptions"] === []) {
 				return json(["status" => 400, "msg" => "Please select a configuration item"]);
 			}
 			\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->where("uid", intval(request()->uid))->update(["promoid" => 0]);
 			$data["promo_code"] = "";
 			tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid, $data, 86400);
-			$currencyid = intval($data["currencyid"]);
+			$currencyid = \App\Http\HostOperationRequest::id($data["currencyid"] ?? null);
 			$configoptions = $data["configoptions"];
 			$uid = request()->uid;
 			$currencyid = priorityCurrency($uid, $currencyid);
 			$re = $upgrade_logic->upgradeConfigCommon($hid, $configoptions, $currencyid, false, "");
+			if (($re["status"] ?? 400) != 200) {
+				return json($re);
+			}
 			$return = $re["data"];
 			return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $return]);
 		} catch (\Throwable $e) {
-			return json(["status" => 400, "msg" => $e->getMessage()]);
+			return \App\Support\ApiErrorResponse::fromException($e);
 		}
 	}
 	public function upgradeConfigCheckout1()
 	{
 		try {
 			$param = $this->request->param();
-			$hid = intval($param["id"]);
+			$hid = \App\Http\HostOperationRequest::id($param["id"] ?? null);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => "ID error"]);
 			}
@@ -623,11 +656,11 @@ class ProductController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "Configurable items cannot be upgraded or downgraded for the current product"]);
 			}
 			$data = Cache::get("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
-			if (!$data) {
+			if (!is_array($data) || !is_array($data["configoptions"] ?? null) || $data["configoptions"] === []) {
 				return json(["status" => 400, "msg" => "Please select a configuration item"]);
 			}
 			$configoptions = $data["configoptions"];
-			$promo_code = $data["promo_code"] ?: "";
+			$promo_code = ($data["promo_code"] ?? "") ?: "";
 			$uid = request()->uid;
 			$currencyid = priorityCurrency($uid);
 			$payment = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("payment");
@@ -656,14 +689,14 @@ class ProductController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "Parameter error"]);
 			}
 		} catch (\Throwable $e) {
-			return json(["status" => 400, "msg" => $e->getMessage()]);
+			return \App\Support\ApiErrorResponse::fromException($e);
 		}
 	}
 	public function upgradeConfigCheckout()
 	{
 		try {
 			$param = $this->request->param();
-			$hid = intval($param["id"]);
+			$hid = \App\Http\HostOperationRequest::id($param["id"] ?? null);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
@@ -672,12 +705,12 @@ class ProductController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "Configurable items cannot be upgraded or downgraded for the current product"]);
 			}
 			$data = tp_cache("upgrade_down_config_" . intval(request()->uid) . "_" . $hid);
-			if (!$data) {
+			if (!is_array($data) || !is_array($data["configoptions"] ?? null) || $data["configoptions"] === []) {
 				return json(["status" => 400, "msg" => "Please select a configuration item"]);
 			}
 			$configoptions = $data["configoptions"];
 			$promo_code = ($data["promo_code"] ?? "") ?: "";
-			$currencyid = intval($data["currencyid"]);
+			$currencyid = intval($data["currencyid"] ?? 0);
 			$uid = request()->uid;
 			$currencyid = priorityCurrency($uid, $currencyid);
 			$payment = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->value("payment");
@@ -707,7 +740,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 				return json(["status" => 400, "msg" => "Configuration item is not an array"]);
 			}
 		} catch (\Throwable $e) {
-			return json(["status" => 400, "msg" => $e->getMessage()]);
+			return \App\Support\ApiErrorResponse::fromException($e);
 		}
 	}
 	public function upgradeProductPage()
@@ -728,7 +761,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$uid = request()->uid;
 			$currency_id = priorityCurrency($uid);
 			$oldhost = \App\Support\ThinkDbBridge::name("product_groups")->alias("pg")->field("p.name as host,h.domain,p.description,p.id as pid,h.uid,h.flag")->leftJoin("products p", "p.gid = pg.id")->leftJoin("host h", "h.productid = p.id")->where("h.id", $hid)->find();
-			if ($oldhost["uid"] != $uid) {
+			if (empty($oldhost) || $oldhost["uid"] != $uid) {
 				return json(["status" => 400, "msg" => "Illegal operation"]);
 			}
 			$oldhost = array_map(function ($v) {
@@ -754,18 +787,22 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$re["data"] = $data;
 			return json($re);
 		} catch (\Throwable $e) {
-			return json(["status" => 400, "msg" => $e->getMessage()]);
+			return \App\Support\ApiErrorResponse::fromException($e);
 		}
 	}
 	public function upgradeProduct()
 	{
 		try {
 			$param = $this->request->param();
-			$hid = intval($param["id"]);
+			if ((isset($param["billingcycle"]) && !is_string($param["billingcycle"]))
+				|| (isset($param["promo_code"]) && !is_string($param["promo_code"]))) {
+				return json(["status" => 400, "msg" => "Parameter error"]);
+			}
+			$hid = \App\Http\HostOperationRequest::id($param["id"] ?? null);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => "ID error"]);
 			}
-			$new_pid = intval($param["product_id"]);
+			$new_pid = \App\Http\HostOperationRequest::id($param["product_id"] ?? null);
 			if (!$new_pid) {
 				return json(["status" => 400, "msg" => "Please select an item"]);
 			}
@@ -773,10 +810,10 @@ class ProductController extends \cmf\controller\HomeBaseController
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "product", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "Current product cannot be upgraded or downgraded"]);
 			}
-			$billingcycle = $param["billingcycle"] ?: "";
+			$billingcycle = ($param["billingcycle"] ?? "") ?: "";
 			$uid = request()->uid;
 			$host = \App\Support\ThinkDbBridge::name("host")->field("uid")->where("id", $hid)->find();
-			if ($host["uid"] != $uid) {
+			if (empty($host) || $host["uid"] != $uid) {
 				return json(["status" => 400, "msg" => "Illegal operation"]);
 			}
 			$data = [];
@@ -784,8 +821,11 @@ class ProductController extends \cmf\controller\HomeBaseController
 			$data["pid"] = $new_pid;
 			$data["billingcycle"] = $billingcycle;
 			\think\facade\Cache::set("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
-			$promo_code = $param["promo_code"] ?: "";
+			$promo_code = ($param["promo_code"] ?? "") ?: "";
 			$re = $upgrade_logic->upgradeProductCommon($hid, $new_pid, $billingcycle, "", $promo_code);
+			if (($re["status"] ?? 400) != 200) {
+				return json($re);
+			}
 			$return = $re["data"];
 			$return["name"] = $return["des"];
 			unset($return["des"]);
@@ -796,28 +836,34 @@ class ProductController extends \cmf\controller\HomeBaseController
 			unset($return["has_renew"]);
 			return json(["status" => 200, "msg" => "Success message", "data" => $return]);
 		} catch (\Throwable $e) {
-			return json(["status" => 400, "msg" => $e->getMessage()]);
+			return \App\Support\ApiErrorResponse::fromException($e);
 		}
 	}
 	public function upgradeProductAddPromo()
 	{
 		try {
 			$param = $this->request->param();
-			$hid = intval($param["id"]);
+			$promo_code = $param["pormo_code"] ?? "";
+			if (!is_string($promo_code) || trim($promo_code) === "") {
+				return json(["status" => 400, "msg" => lang("未检测到优惠码")]);
+			}
+			$hid = \App\Http\HostOperationRequest::id($param["id"] ?? null);
 			$data = Cache::get("upgrade_down_product_" . intval(request()->uid) . "_" . $hid);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => "ID error"]);
 			}
 			$uid = request()->uid;
 			$host = \App\Support\ThinkDbBridge::name("host")->field("uid")->where("id", $hid)->find();
-			if ($host["uid"] != $uid) {
+			if (empty($host) || $host["uid"] != $uid) {
 				return json(["status" => 400, "msg" => "Illegal operation"]);
 			}
 			$upgrade_logic = new \app\common\logic\Upgrade();
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "product", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "Current product cannot be upgraded or downgraded"]);
 			}
-			$promo_code = $param["pormo_code"] ?: "";
+			if (!is_array($data) || !\App\Http\HostOperationRequest::id($data["pid"] ?? null) || !is_string($data["billingcycle"] ?? null)) {
+				return json(["status" => 400, "msg" => "Please select a new product"]);
+			}
 			$new_pid = $data["pid"];
 			$upgrade_type = "product";
 			$new_billingcycle = $data["billingcycle"];
@@ -825,35 +871,32 @@ class ProductController extends \cmf\controller\HomeBaseController
 			if ($result["status"] != 200) {
 				return json($result);
 			}
-			if (!$data) {
-				return json(["status" => 400, "msg" => "Promo code is invalid"]);
-			}
 			$data["promo_code"] = $promo_code;
 			\think\facade\Cache::set("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			return json(["status" => 200, "msg" => "Promo code applied successfully"]);
 		} catch (\Throwable $e) {
-			return json(["status" => 400, "msg" => $e->getMessage()]);
+			return \App\Support\ApiErrorResponse::fromException($e);
 		}
 	}
 	public function upgradeProductRemovePromo()
 	{
 		try {
 			$param = $this->request->param();
-			$hid = intval($param["id"]);
+			$hid = \App\Http\HostOperationRequest::id($param["id"] ?? null);
 			$data = Cache::get("upgrade_down_product_" . intval(request()->uid) . "_" . $hid);
 			if (!$hid) {
 				return json(["status" => 400, "msg" => "ID error"]);
 			}
 			$uid = request()->uid;
 			$host = \App\Support\ThinkDbBridge::name("host")->field("uid")->where("id", $hid)->find();
-			if ($host["uid"] != $uid) {
+			if (empty($host) || $host["uid"] != $uid) {
 				return json(["status" => 400, "msg" => "Illegal operation"]);
 			}
 			$upgrade_logic = new \app\common\logic\Upgrade();
 			if (!$upgrade_logic->judgeUpgradeConfigError($hid, "product", intval(request()->uid))) {
 				return json(["status" => 400, "msg" => "Current product cannot be upgraded or downgraded"]);
 			}
-			if (!$data) {
+			if (!is_array($data) || !\App\Http\HostOperationRequest::id($data["pid"] ?? null) || !is_string($data["billingcycle"] ?? null)) {
 				return json(["status" => 400, "msg" => "Please select a new product"]);
 			}
 			\App\Support\ThinkDbBridge::name("host")->where("id", $hid)->where("uid", intval(request()->uid))->update(["promoid" => 0]);
@@ -861,13 +904,16 @@ class ProductController extends \cmf\controller\HomeBaseController
 			\think\facade\Cache::set("upgrade_down_product_" . intval(request()->uid) . "_" . $hid, $data, 86400);
 			return json(["status" => 200, "msg" => "Successfully removed promo code"]);
 		} catch (\Throwable $e) {
-			return json(["status" => 400, "msg" => $e->getMessage()]);
+			return \App\Support\ApiErrorResponse::fromException($e);
 		}
 	}
 	public function upgradeProductCheckout()
 	{
 		$param = $this->request->param();
-		$hid = intval($param["id"]);
+		if (isset($param["payment"]) && !is_string($param["payment"])) {
+			return json(["status" => 400, "msg" => "Parameter error"]);
+		}
+		$hid = \App\Http\HostOperationRequest::id($param["id"] ?? null);
 		if (!$hid) {
 			return json(["status" => 400, "msg" => "ID error"]);
 		}
@@ -877,12 +923,12 @@ class ProductController extends \cmf\controller\HomeBaseController
 		}
 		$uid = request()->uid;
 		$host = \App\Support\ThinkDbBridge::name("host")->field("uid")->where("id", $hid)->find();
-		if ($host["uid"] != $uid) {
+		if (empty($host) || $host["uid"] != $uid) {
 			return json(["status" => 400, "msg" => "Illegal operation"]);
 		}
-		$payment = $param["payment"] ?: "";
+		$payment = ($param["payment"] ?? "") ?: "";
 		$data = Cache::get("upgrade_down_product_" . intval(request()->uid) . "_" . $hid);
-		if (!$data) {
+		if (!is_array($data) || empty($data["pid"]) || !is_string($data["billingcycle"] ?? null)) {
 			return json(["status" => 400, "msg" => "Please select a new product"]);
 		}
 		if (Cache::get(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()))) {
@@ -891,7 +937,7 @@ class ProductController extends \cmf\controller\HomeBaseController
 		\think\facade\Cache::set(md5(serialize($data) . "-" . intval(request()->uid) . "-" . $hid . "-" . get_client_ip()), "upgrade", 20);
 		$newpid = $data["pid"];
 		$billingcycle = $data["billingcycle"];
-		$promocode = $data["promo_code"] ?: "";
+		$promocode = ($data["promo_code"] ?? "") ?: "";
 		$result = $upgrade_logic->upgradeProductCommon($hid, $newpid, $billingcycle, "", $promocode, $payment, true);
 		return json($result);
 	}

@@ -496,13 +496,13 @@ class UserController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => $msg]);
 		}
 		$data = $this->request->param();
+		if (!$this->normalizeCertificationParameters($data)) {
+			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
 		$idcard = $data["idcard"];
 		$certifimodel = new \app\home\model\CertificationModel();
 		if ($certifimodel->checkOtherUsed($idcard, $clientid)) {
 			return json(["status" => 400, "msg" => lang("CERTIFI_CARD_HAS_USED_BY_OTHER")]);
-		}
-		if (!in_array($data["card_type"], ["0", "1"])) {
-			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
 		$certifi_type = $data["certifi_type"] ?? "";
 		if (empty($certifi_type)) {
@@ -658,7 +658,7 @@ class UserController extends \cmf\controller\HomeBaseController
 			}
 			$clientid = $this->request->uid;
 			$data = $this->request->param();
-			if (!in_array($data["card_type"], ["0", "1"])) {
+			if (!$this->normalizeCertificationParameters($data)) {
 				return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 			}
 			$certifi_type = $data["certifi_type"] ?? "";
@@ -749,6 +749,23 @@ class UserController extends \cmf\controller\HomeBaseController
 		}
 
 		return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+	}
+
+	private function normalizeCertificationParameters(array &$data): bool
+	{
+		if (!in_array($data["card_type"] ?? null, ["0", "1", 0, 1], true)) {
+			return false;
+		}
+		$data["card_type"] = (string) $data["card_type"];
+		foreach (["idcard", "real_name", "bank", "phone", "company_name", "company_organ_code"] as $field) {
+			$value = $data[$field] ?? "";
+			if (!is_string($value) && !is_int($value)) {
+				return false;
+			}
+			$data[$field] = (string) $value;
+		}
+
+		return true;
 	}
 
 	private function saveCertification(string $method, array $materials, string $pictures, array $customFields)

@@ -230,7 +230,7 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 		$params = $this->request->param();
 		$invoice_id = isset($params["id"]) ? intval($params["id"]) : "";
 		if (!$invoice_id) {
-			throw new \Exception("ID_ERROR", 400);
+			return json(["status" => 400, "msg" => "ID_ERROR"]);
 		}
 		$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("uid", $uid)->where("id", $invoice_id)->where("delete_time", 0)->find();
 		$hids = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoice_id)->where("uid", $uid)->where("type", "host")->column("rel_id");
@@ -241,6 +241,6 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 				return json(["status" => 1001, "msg" => "Payment failed"]);
 			}
 		}
-		throw new \Exception("账单不存在", 400);
+		return json(["status" => 400, "msg" => "账单不存在"]);
 	}
 }

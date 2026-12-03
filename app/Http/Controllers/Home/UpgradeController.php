@@ -52,7 +52,7 @@ class UpgradeController extends CommonController
 		try {
 			$currencyId = (int) $this->request->param("currencyid", 0);
 			$data = app(UpgradeConfigCandidates::class)->forHost($hid, $uid, $currencyId, includeLinks: true);
-		} catch (\think\Exception $e) {
+		} catch (\think\Exception|\App\Server\CustomException $e) {
 			return jsons(["status" => 400, "msg" => $e->getMessage()]);
 		}
 

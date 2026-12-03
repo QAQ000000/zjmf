@@ -46,7 +46,7 @@ class TicketController extends \cmf\controller\HomeBaseController
 			$custom[$relid][] = $val;
 		}
 		foreach ($depart as &$value) {
-			$value["custom_fields"] = $custom[$value["id"]];
+			$value["custom_fields"] = $custom[$value["id"]] ?? [];
 		}
 		$returndata["department"] = $depart;
 		return json(["status" => 200, "data" => $returndata]);
@@ -93,17 +93,24 @@ class TicketController extends \cmf\controller\HomeBaseController
 			}
 		}
 		$customfields = \App\Support\ThinkDbBridge::name("customfields")->where("relid", $department["id"])->where("type", "ticket")->select()->toArray();
+		$customValues = $params["customfield"] ?? $params["custom_field"] ?? [];
+		$customValues = is_array($customValues) ? $customValues : [];
+		foreach ($customValues as $customValue) {
+			if (!is_scalar($customValue)) {
+				return json(["status" => 400, "msg" => "Invalid custom field value"]);
+			}
+		}
 		foreach ($customfields as $k => $v) {
-			if (!empty($v["required"]) && !isset($params["custom_field"][$v["id"]]) && $params["custom_field"][$v["id"]] == "") {
+			if (!empty($v["required"]) && (!isset($customValues[$v["id"]]) || $customValues[$v["id"]] === "")) {
 				$result["status"] = 400;
 				$result["msg"] = $v["fieldname"] . " cannot be empty";
 				return json($result);
 			}
 		}
 		$data["dptid"] = $department["id"];
-		$service = intval($params["service"]);
+		$service = intval($params["service"] ?? 0);
 		if (!empty($service)) {
-			$service = \App\Support\ThinkDbBridge::name("host")->field("id")->where("uid", $uid)->where("id", $params["id"])->find();
+			$service = \App\Support\ThinkDbBridge::name("host")->field("id")->where("uid", $uid)->where("id", $service)->find();
 			if (!empty($service["id"])) {
 				$service = $service["id"];
 			} else {
@@ -118,7 +125,8 @@ class TicketController extends \cmf\controller\HomeBaseController
 			return json($result);
 		}
 		$data["attachment"] = implode(",", $ret);
-		switch ($params["select"]) {
+		$data["priority"] = "medium";
+		switch ($params["select"] ?? "") {
 			case "高":
 				$data["priority"] = "high";
 				break;
@@ -149,14 +157,14 @@ class TicketController extends \cmf\controller\HomeBaseController
 			ticketDeliver($r);
 			$create_time = time();
 			foreach ($customfields as $v) {
-				if (isset($params["customfield"][$v["id"]])) {
-					if (!empty($v["regexpr"]) && !preg_match("/" . str_replace("/", "\\/", $v["regexpr"]) . "/", $params["customfield"][$v["id"]])) {
+				if (isset($customValues[$v["id"]])) {
+					if (!empty($v["regexpr"]) && !preg_match("/" . str_replace("/", "\\/", $v["regexpr"]) . "/", $customValues[$v["id"]])) {
 						continue;
 					}
-					if ($v["fieldname"] == "select" && !in_array($params["customfield"][$v["id"]], explode(",", $v["fieldoptions"]))) {
+					if ($v["fieldname"] == "select" && !in_array($customValues[$v["id"]], explode(",", $v["fieldoptions"]))) {
 						continue;
 					}
-					$insert = ["fieldid" => $v["id"], "relid" => $r, "value" => $params["customfield"][$v["id"]], "create_time" => $create_time, "update_time" => 0];
+					$insert = ["fieldid" => $v["id"], "relid" => $r, "value" => $customValues[$v["id"]], "create_time" => $create_time, "update_time" => 0];
 					$model = \App\Support\ThinkDbBridge::name("customfieldsvalues")->insert($insert);
 				}
 			}

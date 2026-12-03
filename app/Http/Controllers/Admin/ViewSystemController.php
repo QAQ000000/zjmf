@@ -65,25 +65,31 @@ class ViewSystemController extends ViewAdminBaseController
 		$result["seachList"] = [["type" => "text", "label" => "模板ID搜索", "name" => "template_id", "content" => ""], ["type" => "text", "label" => "模板标题搜索", "name" => "title", "content" => ""]];
 		$ConfigMessageManage = controller("ConfigMessage");
 		$configMobileRes = $ConfigMessageManage->configMobile();
-		if ($configMobileRes["status"] === 200) {
-			$sms_operator = $configMobileRes["msg_config"]["smg_operator"];
+		if (($configMobileRes["status"] ?? 400) !== 200) {
+			return $this->display($configMobileRes);
+		}
+		if (($configMobileRes["status"] ?? 0) === 200) {
+			$sms_operator = $configMobileRes["msg_config"]["sms_operator"] ?? $configMobileRes["msg_config"]["smg_operator"] ?? "";
 			$request->order = "id";
 			$request->order_method = "asc";
 			$request->page = 1;
 			$request->limit = 10;
 			$request->sms_operator = $sms_operator;
 			$res = $ConfigMessageManage->templateList();
-			$result["sms_operator"] = $_GET["sms_operator"] ? $_GET["sms_operator"] : $sms_operator;
-			$result["total"] = $res["total"];
-			$pageSize = \intval($res["total"] / 10) + ($res["total"] % 10 == 0 ? 0 : 1);
+			if (($res["status"] ?? 400) !== 200) {
+				return $this->display($res);
+			}
+			$result["sms_operator"] = ($_GET["sms_operator"] ?? "") ?: $sms_operator;
+			$result["total"] = $res["total"] ?? 0;
+			$pageSize = \intval($result["total"] / 10) + ($result["total"] % 10 == 0 ? 0 : 1);
 			for ($i = 1; $i <= $pageSize; $i++) {
 				$res["pageSize"][$i - 1] = $i;
 			}
 			$request->sms_operator = $sms_operator;
 			$ConfigMessageManage->updateTemStatus();
-			$result["selectedOptions"] = $res["data"];
-			$result["selectedOptionsJSON"] = json_encode($res["data"]);
-			$result["datalist"] = $res["templates"];
+			$result["selectedOptions"] = $res["data"] ?? [];
+			$result["selectedOptionsJSON"] = json_encode($result["selectedOptions"]);
+			$result["datalist"] = $res["templates"] ?? [];
 		}
 		return $this->display($result);
 	}

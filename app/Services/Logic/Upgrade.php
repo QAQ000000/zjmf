@@ -5,6 +5,7 @@ namespace App\Services\Logic;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use App\Server\CustomException;
 
 class Upgrade
 {
@@ -39,7 +40,7 @@ class Upgrade
 		}
 		$upgrade_product = $upgrade_product_query->exists();
 		if ($type == "product" && empty($upgrade_product)) {
-			throw new \think\Exception("当前产品无法升级或降级可配置项");
+			throw new CustomException("当前产品无法升级或降级可配置项", 400);
 		}
 		$host_query = DB::table("host as a")->leftJoin("products as b", "a.productid", "=", "b.id")->where("a.id", $hid)->where("a.domainstatus", "Active");
 		if ($uid > 0) {
@@ -47,10 +48,10 @@ class Upgrade
 		}
 		$host = self::firstRow($host_query);
 		if (empty($host)) {
-			throw new \think\Exception("产品未激活");
+			throw new CustomException("产品未激活", 400);
 		}
-		if ($type == "configoptions" && !$host["config_options_upgrade"]) {
-			throw new \think\Exception("产品未开启配置项升级");
+		if ($type == "configoptions" && empty($host["config_options_upgrade"])) {
+			throw new CustomException("产品未开启配置项升级", 400);
 		}
 		return true;
 	}

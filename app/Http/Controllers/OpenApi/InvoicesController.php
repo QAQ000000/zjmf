@@ -194,7 +194,7 @@ class InvoicesController extends \App\Http\Controllers\Home\CommonController
 			$data["allow_recharge"] = 0;
 		}
 		$count = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->field("a.trans_id,a.amount_in,a.pay_time,a.gateway")->where("a.uid", $uid)->where("a.delete_time", 0)->count();
-		$accounts = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->field("a.trans_id,a.amount_in,a.pay_time,a.gateway,a.invoice_id,a.description")->withAttr("amount_in", function ($value, $data) use($currency) {
+		$accounts = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->field("a.trans_id,a.amount_in,a.amount_out,a.pay_time,a.gateway,a.invoice_id,a.description")->withAttr("amount_in", function ($value, $data) use($currency) {
 			if ($data["amount_out"] > 0) {
 				return "-" . $data["amount_out"] . $currency["suffix"];
 			} else {

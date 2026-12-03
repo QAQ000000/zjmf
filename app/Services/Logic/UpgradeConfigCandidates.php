@@ -17,7 +17,7 @@ final class UpgradeConfigCandidates
             ->field('h.productid,h.billingcycle,h.flag,p.api_type,p.upstream_price_type,p.upstream_price_value')
             ->where('h.id', $hostId)->where('h.uid', $uid)->where('h.domainstatus', 'Active')->find();
         if (!$host) {
-            throw new \think\Exception('产品未激活');
+            throw new \App\Server\CustomException('产品未激活', 400);
         }
 
         $currencyId = (int) priorityCurrency($uid, $requestedCurrency);
@@ -88,7 +88,7 @@ final class UpgradeConfigCandidates
         }
         // Configuration reads are separately scoped to the owner. Recheck before returning the projection.
         if (!ClientHostDetails::stillOwned($hostId, $uid)) {
-            throw new \think\Exception('产品未激活');
+            throw new \App\Server\CustomException('产品未激活', 400);
         }
 
         return $data + ['host' => $candidates, 'pid' => $productId];
