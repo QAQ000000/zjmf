@@ -42,7 +42,7 @@ class AnnounceController extends AdminBaseController
 	{
 		if ($request->isDelete()) {
 			$param = $request->param();
-			$id = \intval($param["id"]);
+			$id = \intval($param["id"] ?? 0);
 			if (empty($id)) {
 				return jsonrule(["status" => 406, "msg" => "未找到公告"]);
 			}
@@ -56,7 +56,7 @@ class AnnounceController extends AdminBaseController
 				\App\Support\ThinkDbBridge::commit();
 				return jsonrule(["status" => 200, "msg" => "删除成功"]);
 			} catch (\Exception $e) {
-				\App\Support\ThinkDbBridge::rollbakc();
+				\App\Support\ThinkDbBridge::rollback();
 				return jsonrule(["status" => 406, "msg" => "删除失败"]);
 			}
 		}
@@ -80,7 +80,7 @@ class AnnounceController extends AdminBaseController
 	public function getManage(\think\Request $request)
 	{
 		$param = $request->param();
-		$id = \intval($param["id"]);
+		$id = \intval($param["id"] ?? 0);
 		$returndata = [];
 		$language_list = get_language_list();
 		$returndata["language_list"] = $language_list;
@@ -115,17 +115,18 @@ class AnnounceController extends AdminBaseController
 	{
 		if ($request->isPost()) {
 			$param = $request->param();
-			$id = $param["id"];
+			$id = $param["id"] ?? 0;
 			$time = time();
-			$date = $param["date"] ?: time();
-			$title = $param["title"];
+			$date = ($param["date"] ?? 0) ?: time();
+			$title = $param["title"] ?? "";
 			if (empty($title)) {
 				return jsonrule(["status" => 406, "msg" => "标题不能为空"]);
 			}
-			$announcement = $param["announcement"];
+			$announcement = $param["announcement"] ?? "";
 			$hidden = !empty($param["hidden"]) ? 1 : 0;
-			$multilang_title = $param["multilang_title"];
-			$multilang_announcement = $param["multilang_announcement"];
+			$multilang_title = $param["multilang_title"] ?? [];
+			$multilang_announcement = $param["multilang_announcement"] ?? [];
+			$multilang_announcement = is_array($multilang_announcement) ? $multilang_announcement : [];
 			$udata = ["date" => $date, "title" => $title, "announcement" => $announcement, "hidden" => $hidden];
 			if (!empty($id)) {
 				$announce_data = \App\Support\ThinkDbBridge::name("announce_ments")->where("id", $id)->find();
@@ -144,9 +145,9 @@ class AnnounceController extends AdminBaseController
 					if (array_key_exists($lang, $language_list)) {
 						$exists_data = \App\Support\ThinkDbBridge::name("announce_ments")->where("parentid", $id)->where("language", $lang)->find();
 						if (!empty($exists_data)) {
-							\App\Support\ThinkDbBridge::name("announce_ments")->where("id", $exists_data["id"])->update(["title" => $val, "announcement" => $multilang_announcement[$lang], "update_time" => $time]);
+							\App\Support\ThinkDbBridge::name("announce_ments")->where("id", $exists_data["id"])->update(["title" => $val, "announcement" => ($multilang_announcement[$lang] ?? ""), "update_time" => $time]);
 						} else {
-							\App\Support\ThinkDbBridge::name("announce_ments")->insert(["title" => $val, "announcement" => $multilang_announcement[$lang], "language" => $lang, "parentid" => $id, "create_time" => $time]);
+							\App\Support\ThinkDbBridge::name("announce_ments")->insert(["title" => $val, "announcement" => ($multilang_announcement[$lang] ?? ""), "language" => $lang, "parentid" => $id, "create_time" => $time]);
 						}
 					}
 				}

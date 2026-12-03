@@ -26,27 +26,23 @@ class ViewFinanceController extends ViewAdminBaseController
 	public function transactions(\think\Request $request)
 	{
 		$account = controller("account");
-		$res = $account->searchPage();
+		$res = $this->unwrap($account->searchPage());
 		$salelist = [["label" => "", "value" => ""]];
-		foreach ($res["salelist"] as $key => $cc) {
+		foreach (($res["salelist"] ?? []) as $key => $cc) {
 			$salelist[] = ["label" => $cc["label"], "value" => $cc["value"]];
 		}
 		$gateway = [["label" => "", "value" => ""]];
-		foreach ($res["gateway"] as $key => $cc) {
+		foreach (($res["gateway"] ?? []) as $key => $cc) {
 			$gateway[] = ["label" => $cc["title"], "value" => $cc["name"]];
 		}
-		$res = $account->create();
-		if ($res instanceof \Symfony\Component\HttpFoundation\JsonResponse) {
-			$res = $res->getData(true);
-		}
-		$res = is_array($res) ? $res : [];
+		$res = $this->unwrap($account->create());
 		$currencyList = [["label" => "", "value" => ""]];
-		foreach (($res["currency"] ?? []) as $key => $cc) {
+		foreach (($res["data"]["currency"] ?? $res["currency"] ?? []) as $key => $cc) {
 			$currencyList[] = ["label" => $cc["code"], "value" => $cc["id"]];
 		}
 		$order = controller("order");
-		$res = $order->getclients();
-		$clients = $res["data"];
+		$res = $this->unwrap($order->getclients());
+		$clients = $res["data"] ?? [];
 		$userlist = [["label" => "", "value" => "", "uid" => ""]];
 		foreach ($clients as $key => $cc) {
 			$userlist[] = array_merge(["label" => $cc["username"], "value" => $cc["username"]], ["uid" => $cc["id"]]);
@@ -54,15 +50,16 @@ class ViewFinanceController extends ViewAdminBaseController
 		$result["navTabs"] = [["label" => "全部", "name" => ""], ["label" => "充值", "name" => "recharge"], ["label" => "产品", "name" => "host"], ["label" => "续费", "name" => "renew"]];
 		$result["titleList"] = ["客户名", "时间", "付款方式", "描述", "金额", "销售", "流水号", "类型", "操作"];
 		$paymentsList = [["label" => "", "value" => ""], ["label" => "付款已收到", "value" => "amount_in"], ["label" => "付款已发出", "value" => "amount_out"]];
-		$result["seachList"] = [["type" => "select", "label" => "显示", "name" => "payments", "content" => "", "list" => $paymentsList], ["type" => "text", "label" => "描述", "name" => "description", "content" => ""], ["type" => "text", "label" => "金额", "name" => "amount", "content" => ""], ["type" => "text", "label" => "付款流水号", "name" => "turnover", "content" => ""], ["type" => "date", "label" => "开始时间", "name" => "startTime", "content" => ""], ["type" => "date", "label" => "结束时间", "name" => "endTime", "content" => ""], ["type" => "select", "label" => "支付方式", "name" => "payment", "content" => "", "list" => $gatewa], ["type" => "select", "label" => "销售", "name" => "sale_id", "content" => "", "list" => $salelist]];
+		$result["seachList"] = [["type" => "select", "label" => "显示", "name" => "payments", "content" => "", "list" => $paymentsList], ["type" => "text", "label" => "描述", "name" => "description", "content" => ""], ["type" => "text", "label" => "金额", "name" => "amount", "content" => ""], ["type" => "text", "label" => "付款流水号", "name" => "turnover", "content" => ""], ["type" => "date", "label" => "开始时间", "name" => "startTime", "content" => ""], ["type" => "date", "label" => "结束时间", "name" => "endTime", "content" => ""], ["type" => "select", "label" => "支付方式", "name" => "payment", "content" => "", "list" => $gateway], ["type" => "select", "label" => "销售", "name" => "sale_id", "content" => "", "list" => $salelist]];
 		$result["tip"] = "详细统计收入、支出记录及总额。";
 		$result["btnText"] = "添加交易流水";
 		$result["modalTitle"] = $result["btnText"];
 		$result["modalList"] = [["type" => "select", "label" => "关联用户", "name" => "username", "content" => "", "tip" => "请填写关联用户", "required" => true, "list" => $userlist], ["type" => "date", "label" => "时间", "name" => "pay_time", "content" => "", "tip" => "请选择时间", "required" => true], ["type" => "text", "label" => "描述", "name" => "description", "content" => "", "tip" => "请填写描述", "required" => true], ["type" => "text", "label" => "付款流水号", "name" => "turnover", "content" => ""], ["type" => "select", "label" => "账单编号", "name" => "billNumber", "content" => ""], ["type" => "select", "label" => "支付方式", "name" => "payment", "content" => "", "list" => $gateway], ["type" => "text", "label" => "收入", "name" => "amount_in", "content" => ""], ["type" => "text", "label" => "支出", "name" => "amount_out", "content" => ""], ["type" => "select", "label" => "货币类型", "name" => "currency", "content" => "", "list" => $currencyList], ["type" => "checkbox", "label" => "预付款", "name" => "prepayments", "content" => "", "list" => [["label" => "添加到用户余额", "value" => "1"]]]];
 		$param = $request->param();
-		$result["type"] = $param["type"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["type"] = ($param["type"] ?? "");
+		$result["page"] = ($param["page"] ?? "") ?: 1;
 		if ($param) {
+			$result["seachList"] ??= [];
 			foreach ($result["seachList"] as &$sl) {
 				foreach ($param as $kk => $gg) {
 					if ($sl["name"] == $kk) {
@@ -72,10 +69,10 @@ class ViewFinanceController extends ViewAdminBaseController
 			}
 		}
 		$account = controller("account");
-		$res = $account->index();
-		$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["page"]["total"]);
-		$result["total"] = $res["page"]["total"];
-		$data = $res["data"];
+		$res = $this->unwrap($account->index());
+		$result["pageSize"] = $this->ajaxPages($res["data"] ?? [], 10, $result["page"], $res["page"]["total"] ?? 0);
+		$result["total"] = $res["page"]["total"] ?? 0;
+		$data = $res["data"] ?? [];
 		$count = 0;
 		foreach ($data as $key => &$item) {
 			$count += $item["amount_in"];
@@ -92,16 +89,7 @@ class ViewFinanceController extends ViewAdminBaseController
 	public function invoices(\think\Request $request)
 	{
 		$invoice = controller("invoice");
-		$res = $invoice->searchPage();
-
-		// searchPage() 走 jsonrule()，默认返回 Laravel JsonResponse（think\Response::create
-		// 实际代理到 response()->json），而非数组；视图层需要原始数据，这里取回。
-		if ($res instanceof \Symfony\Component\HttpFoundation\JsonResponse) {
-			$res = $res->getData(true);
-		} elseif ($res instanceof \Symfony\Component\HttpFoundation\Response) {
-			$res = json_decode($res->getContent(), true) ?: [];
-		}
-		$res = is_array($res) ? $res : [];
+		$res = $this->unwrap($invoice->searchPage());
 
 		// 注意：type_arr 的键是字符串（renew/product/...），不能用 $key + 1 做下标
 		$type = [["label" => "", "value" => ""]];
@@ -113,12 +101,12 @@ class ViewFinanceController extends ViewAdminBaseController
 			$type[] = ["label" => $cc["label"] ?? "", "value" => $cc["value"] ?? ""];
 		}
 		$gateway = [["label" => "", "value" => ""]];
-		foreach ($res["gateway"] as $key => $cc) {
+		foreach (($res["gateway"] ?? []) as $key => $cc) {
 			$type[] = ["label" => $cc["title"], "value" => $cc["name"]];
 		}
 		$order = controller("order");
-		$res = $order->getclients();
-		$clients = $res["data"];
+		$res = $this->unwrap($order->getclients());
+		$clients = $res["data"] ?? [];
 		$list = [["label" => "", "value" => "", "uid" => ""]];
 		foreach ($clients as $key => $cc) {
 			$list[] = array_merge(["label" => $cc["username"], "value" => $cc["username"]], ["uid" => $cc["id"]]);
@@ -132,6 +120,7 @@ class ViewFinanceController extends ViewAdminBaseController
 		$result["type"] = $_GET["type"] ?? null;
 		$result["page"] = ($param["page"] ?? null) ?: 1;
 		if ($param) {
+			$result["seachList"] ??= [];
 			foreach ($result["seachList"] as &$sl) {
 				foreach ($param as $kk => $gg) {
 					if ($sl["name"] == $kk) {
@@ -141,17 +130,17 @@ class ViewFinanceController extends ViewAdminBaseController
 			}
 		}
 		$invoice = controller("invoice");
-		$res = $invoice->index();
-		$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["page"]["total"]);
-		$result["total"] = $res["page"]["total"];
-		$data = $res["data"];
+		$res = $this->unwrap($invoice->index());
+		$result["pageSize"] = $this->ajaxPages($res["data"] ?? [], 10, $result["page"], $res["page"]["total"] ?? 0);
+		$result["total"] = $res["page"]["total"] ?? 0;
+		$data = $res["data"] ?? [];
 		foreach ($data as $key => &$item) {
 			$item["createTime"] = date("Y-m-d H:i:s", $item["create_time"]);
 			$item["dueTime"] = date("Y-m-d H:i:s", $item["due_time"]);
 			$data[$key] = $item;
 		}
-		$result["count"] = $res["price"];
-		$result["totalprice"] = $res["totalprice"];
+		$result["count"] = $res["price"] ?? 0;
+		$result["totalprice"] = $res["totalprice"] ?? 0;
 		$result["data"] = $data;
 		return $this->display($result);
 	}
@@ -167,6 +156,7 @@ class ViewFinanceController extends ViewAdminBaseController
 		$order = "id";
 		$sort = "desc";
 		if ($_GET) {
+			$result["seachList"] ??= [];
 			foreach ($result["seachList"] as &$sl) {
 				foreach ($_GET as $kk => $gg) {
 					if ($sl["name"] == $kk) {
@@ -174,26 +164,27 @@ class ViewFinanceController extends ViewAdminBaseController
 					}
 				}
 			}
-			$page = $_GET["page"] ? $_GET["page"] : $page;
-			$limit = $_GET["limit"] ? $_GET["limit"] : $limit;
-			$order = $_GET["order"] ? $_GET["order"] : $order;
-			$sort = $_GET["sort"] ? $_GET["sort"] : $sort;
-			$request->user_nickname = $_GET["user_nickname"];
-			$request->status = $_GET["status"];
+			$page = ($_GET["page"] ?? "") ?: $page;
+			$limit = ($_GET["limit"] ?? "") ?: $limit;
+			$order = ($_GET["order"] ?? "") ?: $order;
+			$sort = ($_GET["sort"] ?? "") ?: $sort;
+			$request->user_nickname = ($_GET["user_nickname"] ?? "");
+			$request->status = ($_GET["status"] ?? "");
 		}
 		$request->page = $page;
 		$request->limit = $limit;
 		$request->order = $order;
 		$request->sort = $sort;
 		$affiliate = controller("affiliate");
-		$res = $affiliate->affiwithdrawrecord($request);
+		$res = $this->unwrap($affiliate->affiwithdrawrecord($request));
 		$result["page"] = $page;
-		$result["total"] = $res["total"];
+		$result["total"] = $res["total"] ?? 0;
+		$result["pageSize"] = [];
 		$result["size"] = \intval($result["total"] / 10) + ($result["total"] % 10 == 0 ? 0 : 1);
 		for ($i = 1; $i <= $result["size"]; $i++) {
 			$result["pageSize"][$i] = $i;
 		}
-		$data = $res["data"];
+		$data = $res["data"] ?? [];
 		foreach ($data as $key => &$item) {
 			$item["createTime"] = date("Y-m-d H:i:s", $item["create_time"]);
 			$data[$key] = $item;
@@ -212,8 +203,9 @@ class ViewFinanceController extends ViewAdminBaseController
 		$limit = 10;
 		$order = "id";
 		$sort = "desc";
-		$result["type"] = $_GET["type"];
+		$result["type"] = ($_GET["type"] ?? "");
 		if ($_GET) {
+			$result["seachList"] ??= [];
 			foreach ($result["seachList"] as &$sl) {
 				foreach ($_GET as $kk => $gg) {
 					if ($sl["name"] == $kk) {
@@ -221,25 +213,26 @@ class ViewFinanceController extends ViewAdminBaseController
 					}
 				}
 			}
-			$page = $_GET["page"] ? $_GET["page"] : $page;
-			$limit = $_GET["limit"] ? $_GET["limit"] : $limit;
-			$order = $_GET["order"] ? $_GET["order"] : $order;
-			$sort = $_GET["sort"] ? $_GET["sort"] : $sort;
+			$page = ($_GET["page"] ?? "") ?: $page;
+			$limit = ($_GET["limit"] ?? "") ?: $limit;
+			$order = ($_GET["order"] ?? "") ?: $order;
+			$sort = ($_GET["sort"] ?? "") ?: $sort;
 		}
 		$request->page = $page;
 		$request->limit = $limit;
 		$request->order = $order;
 		$request->sort = $sort;
-		$request->status = $_GET["type"] ? $_GET["type"] : 0;
+		$request->status = ($_GET["type"] ?? "") ?: 0;
 		$voucher = controller("voucher");
-		$res = $voucher->getVoucherList();
+		$res = $this->unwrap($voucher->getVoucherList());
 		$result["page"] = $page;
-		$result["total"] = $res["data"]["total"];
+		$result["total"] = $res["data"]["total"] ?? 0;
+		$result["pageSize"] = [];
 		$result["size"] = \intval($result["total"] / 10) + ($result["total"] % 10 == 0 ? 0 : 1);
 		for ($i = 1; $i <= $result["size"]; $i++) {
 			$result["pageSize"][$i] = $i;
 		}
-		$data = $res["data"]["voucher"];
+		$data = $res["data"]["voucher"] ?? [];
 		foreach ($data as $key => &$item) {
 			$item["createTime"] = date("Y-m-d H:i:s", $item["create_time"]);
 			$item["checkTime"] = $item["check_time"] ? date("Y-m-d H:i:s", $item["check_time"]) : $item["check_time"];
@@ -257,8 +250,8 @@ class ViewFinanceController extends ViewAdminBaseController
 		$result["tip"] = "选择支付网关点击安装，填写接口相关配置信息后，用户在前台可选择支付方式进行结算付款。<a href='#'>查看帮助文档</a>";
 		$request->moduleName = "gateways";
 		$plugin = controller("Plugin");
-		$res = $plugin->plIndex($request);
-		$result["data"] = $res["data"];
+		$res = $this->unwrap($plugin->plIndex($request));
+		$result["data"] = $res["data"] ?? [];
 		return $this->display($result);
 	}
 	/**
@@ -271,16 +264,18 @@ class ViewFinanceController extends ViewAdminBaseController
 		$result["tip"] = "添加优惠码可对不同商品进行对应折扣，并可设置优惠码到期时间及使用次数，便于管理。<a href='#'>帮助文档</a>";
 		$result["btnText"] = "添加优惠码";
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = $_GET["page"] ? $_GET["page"] : 1;
-		$request->type = $result["type"] = $_GET["type"] ? $_GET["type"] : "active";
+		$result["page"] = ($_GET["page"] ?? "") ?: 1;
+		$request->type = $result["type"] = ($_GET["type"] ?? "") ?: "active";
 		$promoCode = controller("promoCode");
-		$res = $promoCode->getList();
-		$result["total"] = count($res["data"]);
+		$res = $this->unwrap($promoCode->getList());
+		$result["total"] = count($res["data"] ?? []);
+		$result["data"] = [];
+		$result["pageSize"] = [];
 		$result["size"] = \intval($result["total"] / 10) + ($result["total"] % 10 == 0 ? 0 : 1);
 		for ($i = 1; $i <= $result["size"]; $i++) {
 			$result["pageSize"][$i] = $i;
 		}
-		$data = $res["data"];
+		$data = $res["data"] ?? [];
 		$num = 0;
 		foreach ($data as $key => &$item) {
 			$item["startTime"] = $item["start_time"] == "-" ? $item["start_time"] : date("Y-m-d H:i:s", $item["start_time"]);
@@ -300,7 +295,7 @@ class ViewFinanceController extends ViewAdminBaseController
 		$result["tip"] = "在这里查看所有订单，生成新订单。<a href='#'>帮助文档</a>";
 		$result["btnText"] = "添加新订单";
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = $_GET["page"] ? $_GET["page"] : 1;
+		$result["page"] = ($_GET["page"] ?? "") ?: 1;
 		return $this->display($result);
 	}
 	/**
@@ -311,10 +306,10 @@ class ViewFinanceController extends ViewAdminBaseController
 		$result["tip"] = "您可以通过不同的货币销售您的产品。客户可以在网站上选择他们合适的货币进行支付购买。";
 		$result["titleList"] = ["ID", "货币代码", "前缀(例如：￥)", "后缀", "格式", "汇率", "操作"];
 		$currency = controller("currency");
-		$res = $currency->currencyList();
-		$result["total"] = $res["total"];
-		$result["totalPage"] = $res["totalPage"];
-		$result["data"] = $res["currencies"];
+		$res = $this->unwrap($currency->currencyList());
+		$result["total"] = $res["total"] ?? 0;
+		$result["totalPage"] = $res["totalPage"] ?? 0;
+		$result["data"] = $res["currencies"] ?? [];
 		return $this->display($result);
 	}
 	/**
@@ -324,7 +319,7 @@ class ViewFinanceController extends ViewAdminBaseController
 	{
 		$result["navTabs"] = [["label" => "充值", "name" => "cz"], ["label" => "财务", "name" => "cw"]];
 		$result["modalList"] = [["type" => "checkbox", "label" => "是否启用充值", "name" => "addfunds_enabled", "content" => "", "tip" => "选中择,客户可以在用户中心添加余额至账户中"], ["type" => "text", "label" => "最小金额", "name" => "addfunds_minimum", "content" => "", "tip" => "单笔充值的最小金额"], ["type" => "text", "label" => "最大金额", "name" => "addfunds_maximum", "content" => "", "tip" => "单笔充值的最大金额"], ["type" => "text", "label" => "最高余额", "name" => "addfunds_maximum_balance", "content" => "", "tip" => "输入客户可以添加进余额的最大金额"], ["type" => "checkbox", "label" => "需要已激活的订单", "name" => "addfunds_enabled", "content" => "", "tip" => "允许添加余额之前必须有一个已激活的订单(用于防止欺诈，意味着在允许添加余额之前管理员必须手动审核用户并批准订单)"]];
-		$result["seleTab"] = $_GET["seleTab"] ? $_GET["seleTab"] : "cz";
+		$result["seleTab"] = ($_GET["seleTab"] ?? "") ?: "cz";
 		if ($result["seleTab"] == "cw") {
 			$result["modalList"] = [["type" => "checkbox", "label" => "降级退款至余额", "name" => "upgrade_down_product_config", "content" => ""], ["type" => "checkbox", "label" => "起始账单号自定义", "name" => "allow_custom_invoice_id", "content" => ""]];
 		}
@@ -337,7 +332,7 @@ class ViewFinanceController extends ViewAdminBaseController
 	{
 		$result["navTabs"] = [["label" => "费率设置", "name" => "fl"], ["label" => "快递管理", "name" => "kd"]];
 		$result["modalList"] = [["type" => "checkbox", "label" => "发票管理", "name" => "voucher_manager", "content" => "", "tip" => "开启后启用发票管理功能"], ["type" => "text", "label" => "发票费率(%) ", "name" => "rate", "content" => "", "required" => true]];
-		$result["seleTab"] = $_GET["seleTab"] ? $_GET["seleTab"] : "fl";
+		$result["seleTab"] = ($_GET["seleTab"] ?? "") ?: "fl";
 		if ($result["seleTab"] == "kd") {
 			$result["modalList"] = [];
 			$result["tip"] = "可在此处添加多个快递，用户开具发票时选择邮寄的快递信息";
@@ -349,26 +344,27 @@ class ViewFinanceController extends ViewAdminBaseController
 			$order = "id";
 			$sort = "desc";
 			if ($_GET) {
-				$page = $_GET["page"] ? $_GET["page"] : $page;
-				$limit = $_GET["limit"] ? $_GET["limit"] : $limit;
-				$order = $_GET["order"] ? $_GET["order"] : $order;
-				$sort = $_GET["sort"] ? $_GET["sort"] : $sort;
-				$request->user_nickname = $_GET["user_nickname"];
-				$request->status = $_GET["status"];
+				$page = ($_GET["page"] ?? "") ?: $page;
+				$limit = ($_GET["limit"] ?? "") ?: $limit;
+				$order = ($_GET["order"] ?? "") ?: $order;
+				$sort = ($_GET["sort"] ?? "") ?: $sort;
+				$request->user_nickname = ($_GET["user_nickname"] ?? "");
+				$request->status = ($_GET["status"] ?? "");
 			}
 			$request->page = $page;
 			$request->limit = $limit;
 			$request->order = $order;
 			$request->sort = $sort;
 			$voucher = controller("voucher");
-			$res = $voucher->getExpressList();
+			$res = $this->unwrap($voucher->getExpressList());
 			$result["page"] = $page;
-			$result["total"] = $res["data"]["total"];
+			$result["total"] = $res["data"]["total"] ?? 0;
+			$result["pageSize"] = [];
 			$result["size"] = \intval($result["total"] / 10) + ($result["total"] % 10 == 0 ? 0 : 1);
 			for ($i = 1; $i <= $result["size"]; $i++) {
 				$result["pageSize"][$i] = $i;
 			}
-			$data = $res["data"]["express"];
+			$data = $res["data"]["express"] ?? [];
 			foreach ($data as $key => &$item) {
 				$item["createTime"] = date("Y-m-d H:i:s", $item["create_time"]);
 				$data[$key] = $item;

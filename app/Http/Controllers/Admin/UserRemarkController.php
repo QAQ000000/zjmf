@@ -11,10 +11,10 @@ class UserRemarkController extends AdminBaseController
 	 */
 	public function index()
 	{
-		$page = input("page") ?? config("page_num");
-		$size = input("size") ?? config("page_size");
+		$page = input("page") ?? config("page_num", 1);
+		$size = input("size") ?? config("page_size", 20);
 		$res = db("remark")->page($page, $size)->order("stick", "desc")->order("id", "desc")->select();
-		return jsonrule(["data" => $res, "status" => 200, "msg" => "ok"]);
+		return jsonrule(["data" => $res ?? [], "status" => 200, "msg" => "ok"]);
 	}
 	/**
 	 * 显示创建资源表单页.
@@ -32,7 +32,7 @@ class UserRemarkController extends AdminBaseController
 	 */
 	public function save(\think\Request $request)
 	{
-		$data = ["remark" => input("remark", "", "htmlspecialchars"), "stick" => input("stick/d"), "uid" => input("uid/d"), "admin_id" => cmf_get_current_admin_id(), "create_time" => time()];
+		$data = ["remark" => input("remark", "", "htmlspecialchars"), "stick" => input("stick/d", 0), "uid" => input("uid/d", 0), "admin_id" => cmf_get_current_admin_id(), "create_time" => time()];
 		db("remark")->insert($data);
 		return jsonrule(["status" => 201, "msg" => "ok"], 201);
 	}
@@ -45,7 +45,7 @@ class UserRemarkController extends AdminBaseController
 	public function read($id)
 	{
 		$res = db("remark")->where("id", $id)->find();
-		return jsonrule(["data" => $res, "status" => 200, "msg" => "ok"]);
+		return jsonrule(["data" => $res ?? [], "status" => 200, "msg" => "ok"]);
 	}
 	/**
 	 * 显示编辑资源表单页.
@@ -65,7 +65,7 @@ class UserRemarkController extends AdminBaseController
 	 */
 	public function update(\think\Request $request, $id)
 	{
-		$data = ["id" => $id, "remark" => input("remark", "", "htmlspecialchars"), "stick" => input("stick/d")];
+		$data = ["id" => $id, "remark" => input("remark", "", "htmlspecialchars"), "stick" => input("stick/d", 0)];
 		$res = db("remark")->update($data);
 		if ($res) {
 			return jsonrule(["status" => 203, "msg" => "ok"], 203);

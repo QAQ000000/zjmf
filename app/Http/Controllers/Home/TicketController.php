@@ -917,6 +917,7 @@ class TicketController extends CommonController
 		$validate = cmf_upload_config();
 		$data = [];
 		$files = request()->file("attachment");
+		$files = is_array($files) ? $files : ($files ? [$files] : []);
 		foreach ($files as $file) {
 			$info = $file->validate($validate)->rule(function () {
 				return mt_rand(1000, 9999) . "_" . md5(microtime(true));
@@ -924,7 +925,7 @@ class TicketController extends CommonController
 			if ($info) {
 				$data[] = $info->getFilename();
 			} else {
-				foreach ($data["attachment"] as $val) {
+				foreach ($data as $val) {
 					@unlink(TICKET_DOWN_PATH . $val);
 				}
 				$result["status"] = 406;

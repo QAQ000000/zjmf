@@ -96,9 +96,10 @@ class ProductController extends \cmf\controller\HomeBaseController
 		if (!empty($dcim_area)) {
 			$search_server = \App\Support\ThinkDbBridge::name("dcim_servers")->field("serverid,area")->where("area", "<>", "")->select()->toArray();
 			foreach ($search_server as $v) {
-				$a = json_decode($v["area"], true);
+				$a = json_decode($v["area"] ?? "", true);
+				$a = is_array($a) ? $a : [];
 				foreach ($a as $vv) {
-					if ($vv["name"] == $dcim_area) {
+					if (is_array($vv) && isset($vv["id"]) && ($vv["name"] ?? "") == $dcim_area) {
 						$where_search_area .= "(h.serverid=" . $v["serverid"] . " AND h.dcim_area='{$vv["id"]}') OR ";
 						break;
 					}
@@ -185,15 +186,18 @@ class ProductController extends \cmf\controller\HomeBaseController
 			} else {
 				$data[$key]["price_desc"] = ($currency["prefix"] ?? "") . $val["amount"] . ($currency["suffix"] ?? "");
 			}
-			$data[$key]["auth"] = json_decode((string) $val["auth"], true) ?: [];
+			$auth = json_decode((string) $val["auth"], true);
+			$data[$key]["auth"] = is_array($auth) ? $auth : [];
 			$data[$key]["notes"] = html_entity_decode((string) $val["notes"]);
 			unset($data[$key]["dcim_os"]);
 			unset($data[$key]["server_os"]);
+			$data[$key]["area_code"] = "";
+			$data[$key]["area_name"] = "";
 			if (!empty($val["dcim_area"])) {
 				$area = json_decode((string) $val["area"], true);
 				foreach (is_array($area) ? $area : [] as $k => $v) {
-					if ($v["id"] == $val["dcim_area"]) {
-						$data[$key]["area_code"] = $v["area"];
+					if (is_array($v) && ($v["id"] ?? null) == $val["dcim_area"]) {
+						$data[$key]["area_code"] = $v["area"] ?? "";
 						$data[$key]["area_name"] = $v["name"] ?? "";
 						break;
 					}

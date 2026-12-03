@@ -33,16 +33,16 @@ class LinkCauseController extends AdminBaseController
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
 			$data = \App\Support\ThinkDbBridge::name("link_cause");
-			if ($param["name"]) {
+			if (!empty($param["name"])) {
 				$data->whereLike("name", "%" . $param["name"] . "%");
 			}
 			if (isset($param["parent_id"])) {
 				$data->where("parent_id", $param["parent_id"]);
 			}
-			if ($param["link_type"]) {
+			if (!empty($param["link_type"])) {
 				$data->where("link_type", $param["link_type"]);
 			}
-			if ($param["level"]) {
+			if (!empty($param["level"])) {
 				$data->where("level", "<=", $param["level"]);
 			}
 			$result = $data->order("id", "desc")->select()->toArray();
@@ -63,7 +63,7 @@ class LinkCauseController extends AdminBaseController
 			$result = array_map(function ($v) use($link_types) {
 				$v["type_name"] = isset($link_types[$v["link_type"]]) ? $link_types[$v["link_type"]] : "";
 				$v["pid"] = $v["parent_id"];
-				$v["keywords"] = implode(",", $v["keywords"]);
+				$v["keywords"] = implode(",", $v["keywords"] ?? []);
 				unset($v["parent_id"]);
 				return $v;
 			}, $result);
@@ -88,7 +88,7 @@ class LinkCauseController extends AdminBaseController
 	{
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
-			if (!$param["id"]) {
+			if (empty($param["id"])) {
 				throw new \Exception(self::PARAM_ERROR);
 			}
 			$data = \App\Support\ThinkDbBridge::name("link_cause")->where("id", $param["id"])->find();
@@ -98,7 +98,7 @@ class LinkCauseController extends AdminBaseController
 			foreach ($this->getKeywords($data["id"], "cause") as $k => $v) {
 				$data["keywords"][] = $v["keyword"];
 			}
-			$data["keywords"] = implode(",", $data["keywords"]);
+			$data["keywords"] = implode(",", $data["keywords"] ?? []);
 			return ["data" => $data, "link_type" => $this->getLinkType()];
 		});
 	}
@@ -119,7 +119,7 @@ class LinkCauseController extends AdminBaseController
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
 			$this->causeSaveCheck($param);
-			if (!$param["id"]) {
+			if (empty($param["id"])) {
 				throw new \Exception(self::PARAM_ERROR);
 			}
 			$old_data = \App\Support\ThinkDbBridge::name("link_cause")->where("id", $param["id"])->find();
@@ -131,7 +131,7 @@ class LinkCauseController extends AdminBaseController
 			}
 			$data = ["name" => $param["name"], "link_type" => $param["link_type"], "update_time" => time()];
 			\App\Support\ThinkDbBridge::name("link_cause")->where("id", $param["id"])->update($data);
-			$this->saveCauseKeywords($param["keyword"], $param["id"], "cause");
+			$this->saveCauseKeywords($param["keyword"] ?? "", $param["id"], "cause");
 			return true;
 		});
 	}
@@ -166,25 +166,28 @@ class LinkCauseController extends AdminBaseController
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
 			$this->causeSaveCheck($param);
-			if ($param["parent_id"]) {
+			if (!empty($param["parent_id"])) {
 				$parent_data = \App\Support\ThinkDbBridge::name("link_cause")->where("id", $param["parent_id"])->find();
+				if (!$parent_data) {
+					throw new \Exception(self::DATA_NOT_FOUND);
+				}
 				$level = $parent_data["level"] + 1;
 				$level_view = explode("-", $parent_data["level_view"]);
 			} else {
 				$level = 1;
 				$level_view = [];
 			}
-			$data = ["name" => $param["name"], "link_type" => $param["link_type"], "parent_id" => $param["parent_id"] ?: 0, "level" => $level, "create_time" => time()];
+			$data = ["name" => $param["name"], "link_type" => $param["link_type"], "parent_id" => ($param["parent_id"] ?? 0) ?: 0, "level" => $level, "create_time" => time()];
 			$cause_id = \App\Support\ThinkDbBridge::name("link_cause")->insertGetId($data);
 			$level_view[] = "(" . $cause_id . ")";
 			\App\Support\ThinkDbBridge::name("link_cause")->where("id", $cause_id)->update(["level_view" => implode("-", $level_view)]);
-			return $this->saveCauseKeywords($param["keyword"], $cause_id, "cause");
+			return $this->saveCauseKeywords($param["keyword"] ?? "", $cause_id, "cause");
 		});
 	}
 	private function saveCauseKeywords($keywords, $id, $belong)
 	{
 		\App\Support\ThinkDbBridge::name("link_keywords")->where("relid", $id)->where("belong", $belong)->delete();
-		$keywords = explode(",", $keywords);
+		$keywords = explode(",", (string) $keywords);
 		$insertAll = [];
 		foreach ($keywords as $key => $val) {
 			$insertAll[] = ["keyword" => $val, "belong" => $belong, "relid" => $id, "status" => 1, "create_time" => time()];
@@ -194,10 +197,10 @@ class LinkCauseController extends AdminBaseController
 	}
 	private function causeSaveCheck($param)
 	{
-		if (!$param["name"]) {
+		if (empty($param["name"])) {
 			throw new \Exception(self::CAUSE_NAME_NOT_NULL);
 		}
-		if (!$param["link_type"]) {
+		if (empty($param["link_type"])) {
 			throw new \Exception(self::CAUSE_LINT_TYPE_NOT_NULL);
 		}
 	}

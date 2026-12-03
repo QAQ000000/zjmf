@@ -5900,3 +5900,66 @@ INSERT INTO `shd_configuration` (`setting`,`value`) VALUES ('allow_new_login_tem
 UPDATE `shd_configuration` SET `value` = '3.5.8' WHERE `setting` = 'update_last_version';
 UPDATE `shd_configuration` SET `value` = '3.5.8' WHERE `setting` = 'beta_version';
 ALTER TABLE `shd_upper_reaches_res` ADD COLUMN `mark` VARCHAR(5000) NOT NULL DEFAULT '' COMMENT '备注';
+
+-- Business tables retained by the Laravel migration compatibility repair.
+CREATE TABLE `shd_announce_ments` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `parentid` int(10) unsigned NOT NULL DEFAULT '0',
+  `date` int(10) unsigned NOT NULL DEFAULT '0',
+  `title` varchar(255) NOT NULL DEFAULT '',
+  `announcement` mediumtext NOT NULL,
+  `hidden` tinyint(3) unsigned NOT NULL DEFAULT '0',
+  `language` varchar(32) NOT NULL DEFAULT '',
+  `create_time` int(10) unsigned NOT NULL DEFAULT '0',
+  `update_time` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `idx_announce_parent_language` (`parentid`,`language`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `shd_remark` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `remark` text NOT NULL,
+  `stick` tinyint(3) unsigned NOT NULL DEFAULT '0',
+  `uid` int(10) unsigned NOT NULL DEFAULT '0',
+  `admin_id` int(10) unsigned NOT NULL DEFAULT '0',
+  `create_time` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `idx_remark_stick_id` (`stick`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `shd_link_types` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `shd_robot_clients` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `uid` int(10) unsigned NOT NULL DEFAULT '0',
+  `qq` text NOT NULL,
+  `create_time` int(10) unsigned NOT NULL DEFAULT '0',
+  `update_time` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `idx_robot_clients_uid` (`uid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `shd_product_divert` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `hostid` int(10) unsigned NOT NULL DEFAULT '0',
+  `product_name` varchar(255) NOT NULL DEFAULT '',
+  `product_domain` varchar(255) NOT NULL DEFAULT '',
+  `product_ip` varchar(255) NOT NULL DEFAULT '',
+  `push_userid` int(10) unsigned NOT NULL DEFAULT '0',
+  `pull_userid` int(10) unsigned NOT NULL DEFAULT '0',
+  `push_username` varchar(255) NOT NULL DEFAULT '',
+  `pull_username` varchar(255) NOT NULL DEFAULT '',
+  `push_cost` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `pull_cost` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `push_invoice_id` int(10) unsigned NOT NULL DEFAULT '0',
+  `pull_invoice_id` int(10) unsigned NOT NULL DEFAULT '0',
+  `status` tinyint(3) unsigned NOT NULL DEFAULT '1',
+  `create_time` int(10) unsigned NOT NULL DEFAULT '0',
+  `update_time` int(10) unsigned NOT NULL DEFAULT '0',
+  `due_time` int(10) unsigned NOT NULL DEFAULT '0',
+  `end_time` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `idx_product_divert_host_status` (`hostid`,`status`),
+  KEY `idx_product_divert_push_user` (`push_userid`),
+  KEY `idx_product_divert_pull_user` (`pull_userid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -17,11 +17,19 @@ class ViewProductDivertController extends ViewBaseController
 	public function pushserver(\think\Request $request)
 	{
 		$param = $request->param();
+		$param["uid"] = (int) $request->uid;
+		$param["uname"] = (string) $request->uname;
 		$res = \App\Support\ThinkDbBridge::name("plugin")->where("name", "ProductDivert")->find();
-		$system = json_decode($res["config"], true);
-		$host_id = $param["id"];
+		$system = json_decode($res["config"] ?? "", true);
+		$system = is_array($system) ? $system : [];
+		foreach (["validity_period", "push_cost", "pull_cost"] as $field) {
+			if (($system[$field] ?? "") === "") {
+				$system[$field] = 0;
+			}
+		}
+		$host_id = (int) ($param["id"] ?? 0);
 		$product = \App\Support\ThinkDbBridge::name("host")->alias("h")->leftJoin("products p", "h.productid=p.id")->field("h.domain,h.dedicatedip,p.name,p.id,h.id as hid")->where(["h.id" => $host_id, "h.uid" => $param["uid"]])->find();
-		if (!in_array($product["id"], $system["product_range"])) {
+		if (!$product || !is_array($system["product_range"] ?? null) || !in_array($product["id"], $system["product_range"])) {
 			$this->error("该服务不支持转移");
 		}
 		$product_divert = \App\Support\ThinkDbBridge::name("product_divert")->field("id")->where(["hostid" => $host_id, "status" => 1])->find();
@@ -30,14 +38,17 @@ class ViewProductDivertController extends ViewBaseController
 		}
 		$key = substr(md5(config("auth_token") . $host_id), 16);
 		if ($request->isPost()) {
-			$token = $param["token"];
+			$token = $param["token"] ?? "";
 			if ($token !== $key) {
 				$this->error("系统繁忙请稍后再试...");
 			}
-			if ($param["uid"] == $param["userid"]) {
+			if ($param["uid"] == ($param["userid"] ?? 0)) {
 				$this->error(lang("YOU_CANNOT_TRANSFER_THE_PRODUC"));
 			}
-			$touser = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->where(["id" => $param["userid"]])->find();
+			$touser = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->where(["id" => ($param["userid"] ?? 0)])->find();
+			if (!$touser) {
+				$this->error("未找到该用户");
+			}
 			$dataArr = [];
 			$dataArr["hostid"] = $host_id;
 			$dataArr["product_name"] = $product["name"] ?? "NAME:N/A";
@@ -48,9 +59,9 @@ class ViewProductDivertController extends ViewBaseController
 			$dataArr["pull_userid"] = $touser["id"];
 			$dataArr["pull_username"] = $touser["username"];
 			$dataArr["create_time"] = time();
-			$dataArr["due_time"] = time() + 86400 * $system["validity_period"];
-			$dataArr["push_cost"] = $system["push_cost"];
-			$dataArr["pull_cost"] = $system["pull_cost"];
+			$dataArr["due_time"] = time() + 86400 * ($system["validity_period"] ?? 0);
+			$dataArr["push_cost"] = ($system["push_cost"] ?? 0);
+			$dataArr["pull_cost"] = ($system["pull_cost"] ?? 0);
 			\App\Support\ThinkDbBridge::startTrans();
 			try {
 				$pd_id = \App\Support\ThinkDbBridge::name("product_divert")->insertGetId($dataArr);
@@ -88,12 +99,14 @@ class ViewProductDivertController extends ViewBaseController
 	{
 		$status = [1 => "待接收", 2 => "已完成", 3 => "已关闭", 4 => "已拒绝"];
 		$param = $request->param();
+		$param["uid"] = (int) $request->uid;
+		$param["uname"] = (string) $request->uname;
 		$product_divert = \App\Support\ThinkDbBridge::name("product_divert")->field("id,push_invoice_id,pull_invoice_id,product_name,product_domain,product_ip,push_userid,pull_userid,push_username,pull_username,push_cost,pull_cost,status")->whereOr(["push_userid" => $param["uid"], "pull_userid" => $param["uid"]])->withAttr("create_time", function ($value) {
 			return date("Y-m-d H:i", $value);
 		})->withAttr("end_time", function ($value) {
 			return $value ? date("Y-m-d H:i", $value) : "N/A";
 		})->withAttr("status", function ($value) use($status) {
-			return $status[$value];
+			return $status[$value] ?? "";
 		})->select()->toArray();
 		foreach ($product_divert as $k => $v) {
 			if ($v["push_invoice_id"]) {
@@ -110,7 +123,9 @@ class ViewProductDivertController extends ViewBaseController
 	public function pullserver(\think\Request $request)
 	{
 		$param = $request->param();
-		$product_divert = \App\Support\ThinkDbBridge::name("product_divert")->alias("p")->leftJoin("invoices i", "p.push_invoice_id=i.id")->where(["p.id" => $param["id"], "p.pull_userid" => $param["uid"]])->field("p.*,i.status as pay_status")->find();
+		$param["uid"] = (int) $request->uid;
+		$param["uname"] = (string) $request->uname;
+		$product_divert = \App\Support\ThinkDbBridge::name("product_divert")->alias("p")->leftJoin("invoices i", "p.push_invoice_id=i.id")->where(["p.id" => $param["id"] ?? 0, "p.pull_userid" => $param["uid"]])->field("p.*,i.status as pay_status")->find();
 		if (!$product_divert) {
 			$this->error("未检测到该条记录");
 		}
@@ -133,16 +148,22 @@ class ViewProductDivertController extends ViewBaseController
 	public function pullrefuse(\think\Request $request)
 	{
 		$param = $request->param();
+		$param["uid"] = (int) $request->uid;
+		$param["uname"] = (string) $request->uname;
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			$invoice = \App\Support\ThinkDbBridge::name("product_divert")->alias("p")->leftJoin("invoices i", "p.push_invoice_id=i.id")->where(["p.id" => $param["id"], "p.pull_userid" => $param["uid"]])->field("i.status as pay_status,i.subtotal,p.push_invoice_id,p.push_userid")->find();
+			$invoice = \App\Support\ThinkDbBridge::name("product_divert")->alias("p")->leftJoin("invoices i", "p.push_invoice_id=i.id")->where(["p.id" => $param["id"] ?? 0, "p.pull_userid" => $param["uid"]])->field("i.status as pay_status,i.subtotal,p.push_invoice_id,p.push_userid")->find();
+			if (!$invoice) {
+				\App\Support\ThinkDbBridge::rollback();
+				return json(["status" => 400, "msg" => "未检测到该条记录"]);
+			}
 			if ($invoice["pay_status"] == "Unpaid") {
-				\App\Support\ThinkDbBridge::name("product_divert")->where(["id" => $param["id"], "pull_userid" => $param["uid"]])->update(["status" => 4]);
+				\App\Support\ThinkDbBridge::name("product_divert")->where(["id" => $param["id"] ?? 0, "pull_userid" => $param["uid"]])->update(["status" => 4]);
 				\App\Support\ThinkDbBridge::name("invoices")->where(["id" => $invoice["push_invoice_id"]])->update(["status" => "Cancelled"]);
 				\App\Support\ThinkDbBridge::commit();
 			}
 			if ($invoice["pay_status"] == "Paid") {
-				\App\Support\ThinkDbBridge::name("product_divert")->where(["id" => $param["id"], "pull_userid" => $param["uid"]])->update(["status" => 4]);
+				\App\Support\ThinkDbBridge::name("product_divert")->where(["id" => $param["id"] ?? 0, "pull_userid" => $param["uid"]])->update(["status" => 4]);
 				\App\Support\ThinkDbBridge::name("invoices")->where(["id" => $invoice["push_invoice_id"]])->update(["status" => "Refunded"]);
 				\App\Support\ThinkDbBridge::name("clients")->where(["id" => $invoice["push_userid"]])->setInc("credit", $invoice["subtotal"]);
 				\App\Support\ThinkDbBridge::commit();
@@ -156,13 +177,15 @@ class ViewProductDivertController extends ViewBaseController
 	public function pushrefuse(\think\Request $request)
 	{
 		$param = $request->param();
-		$divert = \App\Support\ThinkDbBridge::name("product_divert")->where(["id" => $param["id"], "push_userid" => $param["uid"], "status" => 1])->find();
+		$param["uid"] = (int) $request->uid;
+		$param["uname"] = (string) $request->uname;
+		$divert = \App\Support\ThinkDbBridge::name("product_divert")->where(["id" => $param["id"] ?? 0, "push_userid" => $param["uid"], "status" => 1])->find();
 		if (!$divert) {
 			$this->error("未找到该记录,稍后请重试");
 		}
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			\App\Support\ThinkDbBridge::name("product_divert")->where(["id" => $param["id"], "push_userid" => $param["uid"]])->update(["status" => 3]);
+			\App\Support\ThinkDbBridge::name("product_divert")->where(["id" => $param["id"] ?? 0, "push_userid" => $param["uid"]])->update(["status" => 3]);
 			\App\Support\ThinkDbBridge::name("invoices")->where(["id" => $divert["push_invoice_id"]])->update(["status" => "Cancelled"]);
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {

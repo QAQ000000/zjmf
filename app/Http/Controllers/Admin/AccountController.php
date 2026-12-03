@@ -209,6 +209,9 @@ class AccountController extends GetUserController
 	public function createInvoice()
 	{
 		$params = $this->request->param();
+		if (intval($params["uid"] ?? 0) <= 0) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
 		$invoices = \App\Support\ThinkDbBridge::name("invoices")->where("uid", $params["uid"])->column("id");
 		$invoices = array_merge(["无"], $invoices);
 		return jsonrule(["data" => $invoices, "status" => 200]);
@@ -243,6 +246,8 @@ class AccountController extends GetUserController
 		if (empty($param["description"]) && empty($param["trans_id"])) {
 			return jsonrule(["status" => 400, "msg" => "描述和付款流水号必填其一"]);
 		}
+		$param += ["amount_in" => 0, "amount_out" => 0, "fees" => 0, "invoice_id" => 0, "refund" => 0, "trans_id" => "", "description" => "", "currency" => "", "gateway" => ""];
+		$res = null;
 		$param["pay_time"] = intval($param["pay_time"]);
 		if ($param["amount_in"] || $param["amount_out"] || $param["fees"]) {
 			if (isset($param["invoice_id"]) && !!intval($param["invoice_id"])) {
@@ -311,6 +316,9 @@ class AccountController extends GetUserController
 	public function read($id)
 	{
 		$res = db("accounts")->where("id", $id)->find();
+		if (!$res) {
+			return jsonrule(["status" => 400, "msg" => "流水记录不存在"]);
+		}
 		$gateways = gateway_list();
 		$invoices = \App\Support\ThinkDbBridge::name("invoices")->where("uid", $res["uid"])->column("id");
 		array_unshift($invoices, lang("NULL"));
@@ -345,6 +353,7 @@ class AccountController extends GetUserController
 		$resaccounts = db("accounts")->where("id", $id)->find();
 		$res = db("accounts")->where("id", $id)->update($data);
 		if ($res) {
+			$data += array_intersect_key($resaccounts, array_flip(["uid", "gateway", "pay_time", "description", "amount_in", "fees", "amount_out", "invoice_id", "trans_id"]));
 			$dec = "";
 			if ($data["invoice_id"] != $resaccounts["invoice_id"]) {
 				$dec .= "账单编号由“" . $resaccounts["invoice_id"] . "”修改为“" . $data["invoice_id"] . "”，";
@@ -362,7 +371,7 @@ class AccountController extends GetUserController
 			}
 			if ($data["gateway"] != $resaccounts["gateway"]) {
 				$arr = ["AliPay" => "支付宝支付", "WxPay" => "微信支付", "GlobalAliPay" => "支付宝国际支付"];
-				$dec .= "支付方式由“" . $arr[$resaccounts["gateway"]] . "”修改为“" . $arr[$data["gateway"]] . "”，";
+				$dec .= "支付方式由“" . ($arr[$resaccounts["gateway"]] ?? $resaccounts["gateway"]) . "”修改为“" . ($arr[$data["gateway"]] ?? $data["gateway"]) . "”，";
 			}
 			if ($data["amount_in"] != $resaccounts["amount_in"]) {
 				$dec .= "收入由“" . $resaccounts["amount_in"] . "”修改为“" . $data["amount_in"] . "”，";

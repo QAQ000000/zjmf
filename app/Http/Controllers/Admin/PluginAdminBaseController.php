@@ -22,7 +22,9 @@ class PluginAdminBaseController extends PluginBaseController
 		$menu = \App\Support\ThinkDbBridge::name("auth_rule")->where("pid", 0)->where("status", 1)->where("is_display", 1)->limit(11)->order("order")->select()->toArray();
 		$fun = function ($v) use($fix_url, $lang) {
 			$v["is_active"] = 0;
-			$title = json_decode($v["language_map"], true)[$lang] ?: $v["title"];
+			$languageMap = json_decode($v["language_map"] ?? "", true);
+			$languageMap = is_array($languageMap) ? $languageMap : [];
+			$title = ($languageMap[$lang] ?? "") ?: $v["title"];
 			if ($v["title"] == self::ACTIVE_MENU) {
 				$v["title"] = $title;
 				$v["is_active"] = 1;
@@ -48,9 +50,9 @@ class PluginAdminBaseController extends PluginBaseController
 	private function getAuthname($userId)
 	{
 		$param = $this->request->param();
-		$module = $param["_plugin"];
-		$controller = $param["_controller"];
-		$action = $param["_action"];
+		$module = $param["_plugin"] ?? "";
+		$controller = $param["_controller"] ?? "";
+		$action = $param["_action"] ?? "";
 		$rule = "addons\\" . $module . "\\controller\\" . $controller . "controller::" . $action;
 		$auth = \App\Support\ThinkDbBridge::name("auth_rule")->where("name", $rule)->order("id", "DESC")->find();
 		if (!isset($auth["id"])) {
@@ -65,7 +67,7 @@ class PluginAdminBaseController extends PluginBaseController
 			$param = request()->param();
 			$param = md5(json_encode($param));
 			if ($param == session("post")) {
-				if ($_SERVER["HTTP_REFERER"]) {
+				if (!empty($_SERVER["HTTP_REFERER"])) {
 					$refererUrl = $_SERVER["HTTP_REFERER"];
 				} else {
 					$refererUrl = request()->domain() . "/" . adminAddress() . "/plugins";
@@ -79,7 +81,7 @@ class PluginAdminBaseController extends PluginBaseController
 		$plugin_model = new \app\admin\model\PluginModel();
 		$PluginsAdminMenu = $plugin_model->getPluginsAdminMenu($name);
 		$this->assign("PluginsAdminMenu", $PluginsAdminMenu);
-		$lang = $_GET["languagesys"];
+		$lang = $_GET["languagesys"] ?? "";
 		if (empty($lang)) {
 			$lang = configuration("language") ? configuration("language") : config("default_lang");
 		}
@@ -108,7 +110,7 @@ class PluginAdminBaseController extends PluginBaseController
 				$name = $this->getAuthname($adminId);
 				$auth_id = session("AUTH_IDS_" . $adminId);
 				$auth_role_id = session("AUTH_ROLE_IDS_" . $adminId);
-				$data["rule"] = json_decode($auth_id);
+				$data["rule"] = json_decode($auth_id ?? "");
 				$data["auth"] = $auth_role_id;
 				echo json_encode(["status" => 401, "msg" => "您没有访问" . $name . "页面权限！", "name" => $name, "rule" => $data["rule"], "auth" => $data["auth"], "identify" => sub_strs(request()->url())]);
 				exit;

@@ -27,10 +27,10 @@ class ProductDivertController extends ViewBaseController
 	public function divertInvoice($param, $divert)
 	{
 		$uid = $param["uid"];
-		if ($param["type"] == "PUSH") {
+		if (($param["type"] ?? "") == "PUSH") {
 			$divert_cost = $divert["push_cost"];
 			$invoice_obj = "push_invoice_id";
-		} elseif ($param["type"] == "PULL") {
+		} elseif (($param["type"] ?? "") == "PULL") {
 			$divert_cost = $divert["pull_cost"];
 			$invoice_obj = "pull_invoice_id";
 		} else {
@@ -63,13 +63,14 @@ class ProductDivertController extends ViewBaseController
 	public function checkPayStatus(\think\Request $request)
 	{
 		$param = $request->param();
-		$res = \App\Support\ThinkDbBridge::name("product_divert")->alias("p")->leftJoin("invoices i", "p.pull_invoice_id=i.id")->where(["p.id" => $param["id"], "p.pull_userid" => $param["uid"]])->field("i.status as pay_status,p.hostid")->find();
-		if (!$res["pay_status"] == "Paid") {
+		$param["uid"] = (int) $request->uid;
+		$res = \App\Support\ThinkDbBridge::name("product_divert")->alias("p")->leftJoin("invoices i", "p.pull_invoice_id=i.id")->where(["p.id" => $param["id"] ?? 0, "p.pull_userid" => $param["uid"]])->field("i.status as pay_status,p.hostid")->find();
+		if (($res["pay_status"] ?? "") !== "Paid") {
 			return json(["status" => 200, "data" => 0]);
 		}
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
-			\App\Support\ThinkDbBridge::name("product_divert")->where(["id" => $param["id"], "pull_userid" => $param["uid"]])->update(["status" => 2]);
+			\App\Support\ThinkDbBridge::name("product_divert")->where(["id" => $param["id"] ?? 0, "pull_userid" => $param["uid"]])->update(["status" => 2]);
 			\App\Support\ThinkDbBridge::name("host")->where(["id" => $res["hostid"]])->update(["uid" => $param["uid"]]);
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {

@@ -329,18 +329,28 @@ class SystemController extends AdminBaseController
 		$group_os = [];
 		$product_area_config = [];
 		$product_os_config = [];
-		$price = [];
+		$pricing = [];
 		foreach ($server as $k => $v) {
-			$v["area"] = json_decode($v["area"], true);
+			$v["area"] = json_decode($v["area"] ?? "", true);
+			$v["area"] = is_array($v["area"]) ? $v["area"] : [];
 			if (!empty($v["area"])) {
 				foreach ($v["area"] as $vv) {
-					$group_area[$v["gid"]][] = ["id" => $vv["id"], "option_name" => $vv["id"] . "|" . $vv["area"] . "^" . ($vv["name"] ?: $vv["area"])];
+					if (!is_array($vv) || !isset($vv["id"])) {
+						continue;
+					}
+					$areaName = $vv["area"] ?? "";
+					$group_area[$v["gid"]][] = ["id" => $vv["id"], "option_name" => $vv["id"] . "|" . $areaName . "^" . (($vv["name"] ?? "") ?: $areaName)];
 				}
 			}
-			$v["os"] = json_decode($v["os"], true);
-			$os_group = array_column($v["os"]["group"], "svg", "id");
-			foreach ($v["os"]["os"] as $vv) {
-				$group_os[$v["gid"]][] = ["id" => $vv["id"], "option_name" => $vv["id"] . "|" . $svg[$os_group[$vv["group_id"]]] . "^" . $vv["name"]];
+			$v["os"] = json_decode($v["os"] ?? "", true);
+			$v["os"] = is_array($v["os"]) ? $v["os"] : [];
+			$os_group = array_column(is_array($v["os"]["group"] ?? null) ? $v["os"]["group"] : [], "svg", "id");
+			foreach (is_array($v["os"]["os"] ?? null) ? $v["os"]["os"] : [] as $vv) {
+				if (!is_array($vv) || !isset($vv["id"])) {
+					continue;
+				}
+				$osIcon = $svg[$os_group[$vv["group_id"] ?? 0] ?? 9] ?? $svg[9];
+				$group_os[$v["gid"]][] = ["id" => $vv["id"], "option_name" => $vv["id"] . "|" . $osIcon . "^" . ($vv["name"] ?? "")];
 			}
 		}
 		$products = \App\Support\ThinkDbBridge::name("products")->field("id,server_group")->where("type", "dcim")->whereIn("server_group", array_column($server, "gid"))->whereIn("api_type", ["", "normal"])->select()->toArray();
@@ -357,7 +367,7 @@ class SystemController extends AdminBaseController
 				$configid = \App\Support\ThinkDbBridge::name("product_config_options")->insertGetId(["gid" => $gid, "option_name" => "area|区域", "option_type" => 12, "qty_minimum" => 0, "qty_maximum" => 0, "order" => 0, "hidden" => 0, "upgrade" => 0, "upstream_id" => 0]);
 			}
 			$product_area_config[$v["id"]] = $configid;
-			foreach ($group_area[$v["server_group"]] as $vv) {
+			foreach ($group_area[$v["server_group"]] ?? [] as $vv) {
 				$is_add = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $configid)->whereLike("option_name", $vv["id"] . "|%")->value("id");
 				if ($is_add) {
 					continue;
@@ -370,7 +380,7 @@ class SystemController extends AdminBaseController
 				$configid = \App\Support\ThinkDbBridge::name("product_config_options")->insertGetId(["gid" => $gid, "option_name" => "os|操作系统", "option_type" => 5, "qty_minimum" => 0, "qty_maximum" => 0, "order" => 1, "hidden" => 0, "upgrade" => 0, "upstream_id" => 0]);
 			}
 			$product_os_config[$v["id"]] = $configid;
-			foreach ($group_os[$v["server_group"]] as $vv) {
+			foreach ($group_os[$v["server_group"]] ?? [] as $vv) {
 				$is_add = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $configid)->whereLike("option_name", $vv["id"] . "|%")->value("id");
 				if ($is_add) {
 					continue;
@@ -385,7 +395,7 @@ class SystemController extends AdminBaseController
 				foreach ($pricing as $kk => $vv) {
 					$pricing[$kk]["currency"] = $v;
 				}
-				\App\Support\ThinkDbBridge::name("pricing")->data($pricing)->limit(50)->insertAll();
+				\App\Support\ThinkDbBridge::name("pricing")->insertAll($pricing);
 			}
 			unset($pricing);
 		}
@@ -412,7 +422,7 @@ class SystemController extends AdminBaseController
 					} else {
 						\App\Support\ThinkDbBridge::name("host_config_options")->insert(["relid" => $v["id"], "configid" => $product_os_config[$v["productid"]], "optionid" => $sub["id"], "qty" => 0]);
 					}
-					$os_url = explode("^", explode($sub["option_name"], "|")[1])[0] ?: "";
+					$os_url = explode("^", explode("|", $sub["option_name"], 2)[1] ?? "")[0] ?: "";
 					\App\Support\ThinkDbBridge::name("host")->strict(false)->where("id", $v["id"])->update(["os_url" => $os_url]);
 				}
 			}

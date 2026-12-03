@@ -529,6 +529,7 @@ function getCountryCode()
  */
 function get_product_groups()
 {
+	$filterproductgroups = [];
 	$productgroups = db("product_groups")->field("id,name,headline,tagline,order")->order("order", "asc")->select();
 	foreach ($productgroups as $key => $productgroup) {
 		$filterproductgroups[$key] = array_map(function ($v) {
@@ -542,6 +543,7 @@ function get_product_groups()
  */
 function get_product_group()
 {
+	$filterproductgroups = [];
 	$productgroups = db("product_groups")->field("id,name")->select();
 	foreach ($productgroups as $key => $productgroup) {
 		$filterproductgroups[$key] = array_map(function ($v) {
@@ -2589,9 +2591,10 @@ function get_all_dcim_area()
 	$area = \App\Support\ThinkDbBridge::name("dcim_servers")->field("area")->where("area", "<>", "")->select()->toArray();
 	$area_temp = [];
 	foreach ($area as $k => $v) {
-		$a = json_decode($v["area"], true);
+		$a = json_decode($v["area"] ?? "", true);
+		$a = is_array($a) ? $a : [];
 		foreach ($a as $kk => $vv) {
-			if (empty($vv["name"])) {
+			if (!is_array($vv) || empty($vv["name"]) || !isset($vv["area"])) {
 				continue;
 			}
 			if (!isset($area_temp[$vv["area"]])) {

@@ -440,6 +440,10 @@ class KnowledgeBaseController extends AdminBaseController
 	{
 		if ($this->request->isPost()) {
 			$files = $this->request->file("file");
+			$files = is_array($files) ? $files : ($files ? [$files] : []);
+			if ($files === []) {
+				return ["status" => 400, "msg" => lang("IMAGE_REQUIRE")];
+			}
 			$re = $savenames = [];
 			foreach ($files as $file) {
 				$data = ["file" => $file];

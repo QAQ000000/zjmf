@@ -409,7 +409,8 @@ final class AdminProductWriter
 				}
 				foreach ($linksByOption->get($oid, []) as $link) {
 					$advance_link = (array) $link;
-					$advance_sub_ids = json_decode($advance_link["sub_id"], true);
+					$advance_sub_ids = json_decode($advance_link["sub_id"] ?? "", true);
+					$advance_sub_ids = is_array($advance_sub_ids) ? $advance_sub_ids : [];
 					$new_advance_sub_ids = [];
 					foreach ($advance_sub_ids as $k => $advance_sub_id) {
 						$new_advance_sub_ids[$map[$k]] = $advance_sub_id;

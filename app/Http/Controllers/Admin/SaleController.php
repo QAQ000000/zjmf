@@ -152,10 +152,13 @@ class SaleController extends GetUserController
 	public function editSalegroupPage()
 	{
 		$params = $this->request->param();
-		$id = intval($params["id"]);
-		$groups = getProductListss($id);
+		$id = intval($params["id"] ?? 0);
 		$spg = \App\Support\ThinkDbBridge::name("sales_product_groups")->where("id", $id)->find();
-		$spg["pids"] = explode(",", $spg["pids"]);
+		if (!$spg) {
+			return jsonrule(["status" => 400, "msg" => "产品组不存在"]);
+		}
+		$groups = getProductListss($id);
+		$spg["pids"] = ($spg["pids"] ?? "") === "" ? [] : explode(",", $spg["pids"]);
 		foreach ($spg["pids"] as $key => $val) {
 			$spg["pids"][$key] = \intval($val);
 		}

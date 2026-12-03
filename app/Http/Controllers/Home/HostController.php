@@ -149,9 +149,9 @@ class HostController extends CommonController
 		if (!empty($dcim_area)) {
 			$search_server = \App\Support\ThinkDbBridge::name("dcim_servers")->field("serverid,area")->where("area", "<>", "")->select()->toArray();
 			foreach ($search_server as $v) {
-				$a = json_decode($v["area"], true);
+				$a = $this->optionalJsonArray($v["area"] ?? "");
 				foreach ($a as $vv) {
-					if ($vv["name"] == $dcim_area) {
+					if (is_array($vv) && isset($vv["id"]) && ($vv["name"] ?? "") == $dcim_area) {
 						$where_search_area .= "(h.serverid=" . $v["serverid"] . " AND h.dcim_area='{$vv["id"]}') OR ";
 						break;
 					}
@@ -515,18 +515,22 @@ class HostController extends CommonController
 		}
 		if ($host_data["type"] == "dcim" && $host_data["config_option1"] != "bms") {
 			$server = \App\Support\ThinkDbBridge::name("servers")->alias("a")->field("b.*")->leftJoin("dcim_servers b", "a.id=b.serverid")->where("a.id", $host_data["serverid"])->find();
-			$returndata["dcim"]["auth"] = json_decode($server["auth"], true);
+			$returndata["dcim"]["auth"] = $this->optionalJsonArray($server["auth"] ?? "");
 			if ($host_data["bwlimit"] > 0) {
-				$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $server["bill_type"], $host_data["bwusage"], $host_data["bwlimit"]);
+				$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $server["bill_type"] ?? "", $host_data["bwusage"], $host_data["bwlimit"]);
 			}
-			$os = json_decode($server["os"], true);
+			$os = $this->optionalJsonArray($server["os"] ?? "");
+			$os["group"] = is_array($os["group"] ?? null) ? array_filter($os["group"], "is_array") : [];
+			$os["os"] = is_array($os["os"] ?? null) ? array_filter($os["os"], "is_array") : [];
 			$returndata["dcim"]["os_group"] = $os["group"];
 			$returndata["dcim"]["os"] = $os["os"];
+			$returndata["dcim"]["area_code"] = "";
+			$returndata["dcim"]["area_name"] = "";
 			if (!empty($host_data["dcim_area"])) {
-				$area = json_decode($server["area"], true);
+				$area = $this->optionalJsonArray($server["area"] ?? "");
 				foreach ($area as $v) {
-					if ($v["id"] == $host_data["dcim_area"]) {
-						$returndata["dcim"]["area_code"] = $v["area"];
+					if (is_array($v) && ($v["id"] ?? null) == $host_data["dcim_area"]) {
+						$returndata["dcim"]["area_code"] = $v["area"] ?? "";
 						$returndata["dcim"]["area_name"] = $v["name"] ?? "";
 						break;
 					}
@@ -1408,19 +1412,23 @@ class HostController extends CommonController
 				if ($host_data["api_type"] == "whmcs" && $host_data["domainstatus"] == "Active") {
 					$returndata["dcim"]["auth"] = ["on" => "on", "off" => "on", "reboot" => "on", "bmc" => "on", "novnc" => "on", "reinstall" => "on", "crack_pass" => "on", "traffic" => "on"];
 				} else {
-					$returndata["dcim"]["auth"] = json_decode($server["auth"], true);
+					$returndata["dcim"]["auth"] = $this->optionalJsonArray($server["auth"] ?? "");
 				}
 				if ($host_data["bwlimit"] > 0) {
-					$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $server["bill_type"], $host_data["bwusage"], $host_data["bwlimit"]);
+					$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $server["bill_type"] ?? "", $host_data["bwusage"], $host_data["bwlimit"]);
 				}
-				$os = json_decode($server["os"], true);
+				$os = $this->optionalJsonArray($server["os"] ?? "");
+				$os["group"] = is_array($os["group"] ?? null) ? array_filter($os["group"], "is_array") : [];
+				$os["os"] = is_array($os["os"] ?? null) ? array_filter($os["os"], "is_array") : [];
 				$returndata["dcim"]["os_group"] = $os["group"];
 				$returndata["dcim"]["os"] = $os["os"];
+				$returndata["dcim"]["area_code"] = "";
+				$returndata["dcim"]["area_name"] = "";
 				if (!empty($host_data["dcim_area"])) {
-					$area = json_decode($server["area"], true);
+					$area = $this->optionalJsonArray($server["area"] ?? "");
 					foreach ($area as $v) {
-						if ($v["id"] == $host_data["dcim_area"]) {
-							$returndata["dcim"]["area_code"] = $v["area"];
+						if (is_array($v) && ($v["id"] ?? null) == $host_data["dcim_area"]) {
+							$returndata["dcim"]["area_code"] = $v["area"] ?? "";
 							$returndata["dcim"]["area_name"] = $v["name"] ?? "";
 							break;
 						}
@@ -2899,18 +2907,22 @@ class HostController extends CommonController
 			}
 			if ($host_data["type"] == "dcim" && $host_data["config_option1"] != "bms") {
 				$server = \App\Support\ThinkDbBridge::name("servers")->alias("a")->field("b.*")->leftJoin("dcim_servers b", "a.id=b.serverid")->where("a.id", $host_data["serverid"])->find();
-				$returndata["dcim"]["auth"] = json_decode($server["auth"], true);
+				$returndata["dcim"]["auth"] = $this->optionalJsonArray($server["auth"] ?? "");
 				if ($host_data["bwlimit"] > 0) {
-					$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $server["bill_type"], $host_data["bwusage"], $host_data["bwlimit"]);
+					$returndata["dcim"]["flow_packet_use_list"] = get_dcim_traffic_usage_table($host_id, $uid, $server["bill_type"] ?? "", $host_data["bwusage"], $host_data["bwlimit"]);
 				}
-				$os = json_decode($server["os"], true);
+				$os = $this->optionalJsonArray($server["os"] ?? "");
+				$os["group"] = is_array($os["group"] ?? null) ? array_filter($os["group"], "is_array") : [];
+				$os["os"] = is_array($os["os"] ?? null) ? array_filter($os["os"], "is_array") : [];
 				$returndata["dcim"]["os_group"] = $os["group"];
 				$returndata["dcim"]["os"] = $os["os"];
+				$returndata["dcim"]["area_code"] = "";
+				$returndata["dcim"]["area_name"] = "";
 				if (!empty($host_data["dcim_area"])) {
-					$area = json_decode($server["area"], true);
+					$area = $this->optionalJsonArray($server["area"] ?? "");
 					foreach ($area as $v) {
-						if ($v["id"] == $host_data["dcim_area"]) {
-							$returndata["dcim"]["area_code"] = $v["area"];
+						if (is_array($v) && ($v["id"] ?? null) == $host_data["dcim_area"]) {
+							$returndata["dcim"]["area_code"] = $v["area"] ?? "";
 							$returndata["dcim"]["area_name"] = $v["name"] ?? "";
 							break;
 						}
@@ -3001,4 +3013,10 @@ class HostController extends CommonController
 			return jsons(["status" => 400, "msg" => $e->getMessage(), "data" => 0]);
 		}
 	}
+	private function optionalJsonArray($value): array
+	{
+		$decoded = is_string($value) ? json_decode($value, true) : null;
+		return is_array($decoded) ? $decoded : [];
+	}
+
 }

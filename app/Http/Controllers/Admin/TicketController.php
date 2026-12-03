@@ -1292,6 +1292,7 @@ class TicketController extends GetUserController
 	{
 		$data = [];
 		$files = request()->file("attachment");
+		$files = is_array($files) ? $files : ($files ? [$files] : []);
 		foreach ($files as $file) {
 			$info = $file->rule(function () {
 				return mt_rand(1000, 9999) . "_" . md5(microtime(true));
@@ -1299,7 +1300,7 @@ class TicketController extends GetUserController
 			if ($info) {
 				$data[] = $info->getFilename();
 			} else {
-				foreach ($data["attachment"] as $val) {
+				foreach ($data as $val) {
 					@unlink(TICKET_DOWN_PATH . $val);
 				}
 				$result["status"] = 406;

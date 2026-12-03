@@ -91,14 +91,25 @@ class InvoiceItemsController extends AdminBaseController
 	 */
 	public function update(\think\Request $request, $id)
 	{
-		$data = \request()->put("data");
+		$data = $request->put("data");
+		if (!is_array($data)) {
+			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
 		$items = [];
 		foreach ($data as $k => $v) {
-			$item = model("invoice_items")->where("id", $v["id"])->field("id,invoice_id,description,amount")->find();
+			if (!is_array($v) || !isset($v["id"])) {
+				return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+			}
+			$item = db("invoice_items")->where("id", $v["id"])->field("id,invoice_id,description,amount")->find();
+			if (!$item) {
+				return jsonrule(["status" => 400, "msg" => "账单项目不存在"]);
+			}
 			if ($id == $item["invoice_id"]) {
-				$item->amount = $v["amount"];
-				$item->description = $v["description"];
-				$item->save();
+				$item["amount"] = $v["amount"] ?? $item["amount"];
+				$item["description"] = $v["description"] ?? $item["description"];
+				db("invoice_items")->where("id", $item["id"])->update([
+					"amount" => $item["amount"], "description" => $item["description"],
+				]);
 				$items[] = $item;
 			} else {
 				return jsonrule(["status" => 400, "msg" => "项目与账单不匹配"]);

@@ -27,6 +27,18 @@ class AgentController extends GetUserController
 			->where("hostname", $endpoint)->order("id", "desc")->find();
 	}
 
+	private function requireResourceAccount(): array
+	{
+		$api = $this->resourceAccount();
+		if ($api === null) {
+			throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
+				"status" => 400, "msg" => self::RESOURCE_POOL_UNAVAILABLE,
+			]));
+		}
+
+		return $api;
+	}
+
 	/**
 	 * 时间 2021-09-02
 	 * @title 资源池登录信息
@@ -109,12 +121,12 @@ class AgentController extends GetUserController
 	public function postResourceTicketOpen()
 	{
 		$param = $this->request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$exist = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->find();
 		if (empty($exist)) {
 			return jsonrule(["status" => 400, "msg" => "账号不存在,请先填写账号"]);
 		}
-		\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->update(["ticket_open" => intval($param["ticket_open"])]);
+		\App\Support\ThinkDbBridge::name("zjmf_finance_api")->where("id", $id)->update(["ticket_open" => intval($param["ticket_open"] ?? 0)]);
 		return jsonrule(["status" => 200, "msg" => "请求成功"]);
 	}
 	/**
@@ -217,15 +229,15 @@ class AgentController extends GetUserController
 	 */
 	public function getProducts()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
 		if ($res["status"] == 200) {
-			$resource_currency = $res["currency"] ?: [];
-			$pids = array_column($res["data"], "pid") ?: [];
-			$username = array_column($res["data"], "username", "pid") ?: [];
-			$percent = array_column($res["data"], "percent", "pid") ?: [];
-			$current_rate = array_column($res["data"], "current_rate", "pid") ?: [];
+			$resource_currency = $res["currency"] ?? [];
+			$pids = array_column($res["data"] ?? [], "pid") ?: [];
+			$username = array_column($res["data"] ?? [], "username", "pid") ?: [];
+			$percent = array_column($res["data"] ?? [], "percent", "pid") ?: [];
+			$current_rate = array_column($res["data"] ?? [], "current_rate", "pid") ?: [];
 			$param["id"] = $id;
 			$where = function (\think\db\Query $query) use($param, $pids, $id) {
 				if (!empty($param["keyword"])) {
@@ -442,7 +454,7 @@ class AgentController extends GetUserController
 	 */
 	public function getOrderSearchPage()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/agentorderssearch", $param, 30, "GET");
@@ -501,7 +513,7 @@ class AgentController extends GetUserController
 	 */
 	public function getOrder()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/agentorders", $param, 30, "GET");
@@ -509,7 +521,7 @@ class AgentController extends GetUserController
 			$gateways = gateway_list1("gateways", 0);
 			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
 			$rows = [];
-			foreach ($res["data"]["rows"] as $row) {
+			foreach (($res["data"]["rows"] ?? []) as $row) {
 				$hids = array_column($row["hosts"], "hostid");
 				$where = function (\think\db\Query $query) use($row) {
 					if ($row["invoice_type"] == "upgrade") {
@@ -623,13 +635,16 @@ class AgentController extends GetUserController
 	 */
 	public function getRenew()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/agentrenew", $param, 30, "GET");
 		if ($res["status"] == 200) {
 			$gateways = gateway_list1("gateways", 0);
 			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
+			if (!is_array($res["data"]["rows"] ?? null)) {
+				$res["data"]["rows"] = [];
+			}
 			foreach ($res["data"]["rows"] as &$row) {
 				$local_invoices = \App\Support\ThinkDbBridge::name("invoices")->field("b.amount,i.id,b.uid,b.domain,c.name,d.username,i.payment,i.use_credit_limit,i.subtotal as sub,i.credit,b.id as hostid,i.status")->alias("i")->leftJoin("invoice_items ii", "ii.invoice_id = i.id")->leftJoin("host b", "ii.rel_id = b.id")->leftJoin("products c", "b.productid=c.id")->leftJoin("clients d", "i.uid=d.id")->where("b.dcimid", $row["hostid"])->where("c.zjmf_api_id", $id)->withAttr("payment", function ($value, $data) use($gateways) {
 					$i_value = $data["payment"] ?: $value;
@@ -663,20 +678,20 @@ class AgentController extends GetUserController
 						}
 					}
 				})->group("i.id")->find();
-				$row["local_id"] = $local_invoices["id"] ?: "";
-				$row["local_uid"] = $local_invoices["uid"] ?: "";
-				$row["local_hostid"] = $local_invoices["hostid"] ?: "";
-				$row["local_name"] = $local_invoices["name"] ?: "";
-				$row["local_domain"] = $local_invoices["domain"] ?: "";
-				$row["local_username"] = $local_invoices["username"] ?: "";
+				$row["local_id"] = ($local_invoices["id"] ?? "") ?: "";
+				$row["local_uid"] = ($local_invoices["uid"] ?? "") ?: "";
+				$row["local_hostid"] = ($local_invoices["hostid"] ?? "") ?: "";
+				$row["local_name"] = ($local_invoices["name"] ?? "") ?: "";
+				$row["local_domain"] = ($local_invoices["domain"] ?? "") ?: "";
+				$row["local_username"] = ($local_invoices["username"] ?? "") ?: "";
 				$row["local_username"] = strSubstrOmit($row["local_username"]);
-				$row["local_payment"] = $local_invoices["payment"] ?: "";
+				$row["local_payment"] = ($local_invoices["payment"] ?? "") ?: "";
 				$resource_amount = $row["amount"];
-				$prefix = $currency["prefix"];
-				$suffix = $currency["suffix"];
+				$prefix = $currency["prefix"] ?? "";
+				$suffix = $currency["suffix"] ?? "";
 				$local_amount = bcmul($resource_amount, $row["current_rate"], 2);
 				$row["local_amount"] = $prefix . $local_amount . $suffix;
-				$row["local_profit"] = $prefix . bcsub($local_invoices["amount"], $local_amount, 2) . $suffix;
+				$row["local_profit"] = $prefix . bcsub($local_invoices["amount"] ?? 0, $local_amount, 2) . $suffix;
 				$row["resource_amount"] = $row["prefix"] . $resource_amount . $row["suffix"];
 				$row["amount"] = $row["local_amount"];
 			}
@@ -694,7 +709,7 @@ class AgentController extends GetUserController
 	 */
 	public function getAfterSaleDetail()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/afterSaleDetail", $param, 30, "GET");
@@ -711,7 +726,7 @@ class AgentController extends GetUserController
 	 */
 	public function getRefundDetail()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/refundDetail", $param, 30, "GET");
@@ -758,19 +773,22 @@ class AgentController extends GetUserController
 	 */
 	public function getHost()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/agenthosts", $param, 30, "GET");
 		if ($res["status"] == 200) {
 			$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->find();
+			if (!is_array($res["data"]["rows"] ?? null)) {
+				$res["data"]["rows"] = [];
+			}
 			foreach ($res["data"]["rows"] as &$row) {
 				$dcimid = $row["id"];
 				$local_host = \App\Support\ThinkDbBridge::name("host")->field("a.id,a.uid,a.amount,a.firstpaymentamount")->alias("a")->leftJoin("products b", "a.productid=b.id")->where("b.zjmf_api_id", $id)->where("a.dcimid", $dcimid)->find();
-				$row["local_hostid"] = $local_host["id"];
-				$row["local_uid"] = $local_host["uid"];
-				$row["amount"] = $currency["prefix"] . ($local_host["amount"] ?: "0.00") . $currency["suffix"];
-				$row["firstpaymentamount"] = $currency["prefix"] . ($local_host["firstpaymentamount"] ?: "0.00") . $currency["suffix"];
+				$row["local_hostid"] = $local_host["id"] ?? 0;
+				$row["local_uid"] = $local_host["uid"] ?? 0;
+				$row["amount"] = ($currency["prefix"] ?? "") . (($local_host["amount"] ?? 0) ?: "0.00") . ($currency["suffix"] ?? "");
+				$row["firstpaymentamount"] = ($currency["prefix"] ?? "") . (($local_host["firstpaymentamount"] ?? 0) ?: "0.00") . ($currency["suffix"] ?? "");
 			}
 		}
 		return jsonrule($res);
@@ -799,7 +817,7 @@ class AgentController extends GetUserController
 	public function getInspectionLists()
 	{
 		$param = $this->request->param();
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/resourceinspectionlists", $param, 30, "GET");
 		return jsonrule($res);
@@ -817,15 +835,13 @@ class AgentController extends GetUserController
 	public function postUpload()
 	{
 		$file = request()->file("file");
-		if (is_object($file)) {
-			$is_file = true;
-		}
+		$is_file = is_object($file);
 		$image = request()->file("image");
 		if (is_object($image)) {
 			$is_file = false;
 		}
 		$upload = new \app\common\logic\Upload();
-		$re = $upload->uploadHandle($image, $is_file);
+		$re = $upload->uploadHandle(is_object($image) ? $image : $file, $is_file);
 		if ($re["status"] == 200) {
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "originname" => $re["origin_name"], "savename" => $re["savename"]]);
 		} else {
@@ -850,7 +866,7 @@ class AgentController extends GetUserController
 	 */
 	public function postResourceInspection()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$data = ["police" => $param["police"], "agency" => $param["agency"], "ip" => $param["ip"], "orderid" => $param["orderid"], "email" => $param["email"], "phone" => $param["phone"]];
@@ -879,10 +895,10 @@ class AgentController extends GetUserController
 			$res = zjmfCurl($id, "resource/resourceinspection", $data);
 		}
 		if ($res["status"] == 200) {
-			if ($police_card && file_exists($police_card)) {
+			if (!empty($police_card) && file_exists($police_card)) {
 				unlink($police_card);
 			}
-			if ($law && file_exists($law)) {
+			if (!empty($law) && file_exists($law)) {
 				unlink($law);
 			}
 			return jsonrule(["status" => 200, "msg" => "请求成功"]);
@@ -910,7 +926,7 @@ class AgentController extends GetUserController
 	public function getInspectionIp()
 	{
 		$param = $this->request->param();
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/resourceinspectionip", $param, 30, "GET");
 		return jsonrule($res);
@@ -972,7 +988,7 @@ class AgentController extends GetUserController
 	public function getInspectionDetail()
 	{
 		$param = $this->request->param();
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/resourceinspectiondetail", $param, 30, "GET");
 		return jsonrule($res);
@@ -991,7 +1007,7 @@ class AgentController extends GetUserController
 	 */
 	public function postRefund()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/resourcerefundfromagent", $param);
@@ -1010,7 +1026,7 @@ class AgentController extends GetUserController
 	 */
 	public function postAfterSale()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$file = [];
@@ -1032,7 +1048,7 @@ class AgentController extends GetUserController
 			$res = zjmfCurl($id, "resource/resourceaftersalefromagent", $param);
 		}
 		if ($res["status"] == 200) {
-			foreach ($file["agent_img"] as $item2) {
+			foreach (($file["agent_img"] ?? []) as $item2) {
 				if ($item2 && file_exists($item2)) {
 					unlink($item2);
 				}
@@ -1053,7 +1069,7 @@ class AgentController extends GetUserController
 	 */
 	public function postUnAfterSale()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/resourceunaftersalefromagent", $param);
@@ -1079,11 +1095,11 @@ class AgentController extends GetUserController
 	 */
 	public function getBaseInfo()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/agentbaseinfo", [], 30, "GET");
 		if ($res["status"] == 200) {
-			$pids = $res["data"]["pids"] ?: [];
+			$pids = $res["data"]["pids"] ?? [];
 			$total = $this->getTotal($pids);
 			$total_cost = $res["data"]["total"];
 			$month = $this->getTotal($pids, strtotime(date("Y-m-01"), time()), time());
@@ -1125,7 +1141,7 @@ class AgentController extends GetUserController
 	 */
 	public function getAgentLogs()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$res = zjmfCurl($id, "resource/agentlogs", $param, 30, "GET");
@@ -1133,7 +1149,7 @@ class AgentController extends GetUserController
 	}
 	private function getTotal($pids, $start = "", $end = "")
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$total = 0;
 		$ids = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->leftJoin("invoice_items b", "a.id=b.invoice_id")->leftJoin("upgrades c", "b.rel_id=c.id")->leftJoin("host d", "(b.rel_id=d.id AND b.type in ('host','renew')) OR (c.relid=d.id) AND b.type in ('upgrade')")->leftJoin("products e", "d.productid=e.id")->whereIn("e.upstream_pid", $pids)->where("e.api_type", "zjmf_api")->where("e.zjmf_api_id", $id)->column("a.id");
@@ -1232,19 +1248,19 @@ class AgentController extends GetUserController
 	public function getConsumption()
 	{
 		$param = $this->request->param();
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
 		if ($res["status"] == 200) {
-			$pids = array_column($res["data"], "pid") ?: [];
+			$pids = array_column($res["data"] ?? [], "pid") ?: [];
 			$page = !empty($param["page"]) ? intval($param["page"]) : 1;
 			$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
 			$order = !empty($param["order"]) ? trim($param["order"]) : "a.id";
 			$sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
 			$where = function (\think\db\Query $query) use($param, $pids, $id) {
 				$query->where("d.api_type", "zjmf_api")->where("d.zjmf_api_id", $id)->whereIn("d.upstream_pid", $pids);
-				$start = $param["start"];
-				$end = $param["end"];
+				$start = $param["start"] ?? "";
+				$end = $param["end"] ?? "";
 				if ($start && $end) {
 					$query->where("a.create_time", ">=", $start)->where("a.create_time", "<=", $end);
 				}
@@ -1347,12 +1363,13 @@ class AgentController extends GetUserController
 	public function getIncome()
 	{
 		$param = $this->request->param();
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
 		if ($res["status"] == 200) {
-			$pids = array_column($res["data"], "pid") ?: [];
-			$type = $param["type"];
+			$pids = array_column($res["data"] ?? [], "pid") ?: [];
+			$type = $param["type"] ?? "week";
+			$arr = [];
 			if ($type == "week") {
 				$begin = strtotime(date("Y-m-d", strtotime("-6 days", time())));
 				$arr = [];
@@ -1401,12 +1418,12 @@ class AgentController extends GetUserController
 	public function getHostLists()
 	{
 		$param = $this->request->param();
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$res = zjmfCurl($id, "resource/agentproductsarray", [], 30, "GET");
 		if ($res["status"] == 200) {
-			$pids = array_column($res["data"], "pid") ?: [];
-			$percent = array_column($res["data"], "percent", "pid");
+			$pids = array_column($res["data"] ?? [], "pid") ?: [];
+			$percent = array_column($res["data"] ?? [], "percent", "pid");
 			$page = !empty($param["page"]) ? intval($param["page"]) : 1;
 			$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
 			$order = !empty($param["order"]) ? trim($param["order"]) : "a.id";
@@ -1465,6 +1482,7 @@ class AgentController extends GetUserController
 	 */
 	public function getTickets()
 	{
+		$api = $this->requireResourceAccount();
 		$params = $this->request->param();
 		$limit = input("get.limit", 50, "int");
 		$page = input("get.page", 1, "int");
@@ -1504,7 +1522,6 @@ class AgentController extends GetUserController
 				$where[] = ["a.status", "in", [1, 3, 5], "AND"];
 			}
 		}
-		$api = $this->resourceAccount();
 		$api_id = intval($api["id"]);
 		$other_where = function (\think\db\Query $query) use($api_id) {
 			$query->where("p.api_type", "zjmf_api")->where("p.zjmf_api_id", $api_id);
@@ -1514,14 +1531,14 @@ class AgentController extends GetUserController
 		foreach ($data as $k => $v) {
 			if ($v["status"] == 3 && $v["is_receive"] == 1) {
 				$ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $v["id"])->order("id", "desc")->find();
-				if ($ticket_reply["is_receive"] == 1 && $ticket_reply["source"] == 0) {
+				if (($ticket_reply["is_receive"] ?? 0) == 1 && ($ticket_reply["source"] ?? null) == 0) {
 					$data[$k]["deliver_status"] = 1;
 					$data[$k]["deliver_status_title"] = "下游已回复";
 				}
 			} else {
 				if ($v["status"] == 2 && $v["is_deliver"] == 1) {
 					$ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $v["id"])->order("id", "desc")->find();
-					if ($ticket_reply["is_receive"] == 1 && $ticket_reply["source"] == 1) {
+					if (($ticket_reply["is_receive"] ?? 0) == 1 && ($ticket_reply["source"] ?? null) == 1) {
 						$data[$k]["deliver_status"] = 2;
 						$data[$k]["deliver_status_title"] = "上游已回复";
 					}
@@ -1556,7 +1573,7 @@ class AgentController extends GetUserController
 	 */
 	public function getRunMapLists()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$param = $this->request->param();
 		$page = !empty($param["page"]) ? intval($param["page"]) : 1;
 		$limit = !empty($param["limit"]) ? intval($param["limit"]) : 10;
@@ -1564,11 +1581,11 @@ class AgentController extends GetUserController
 		$sort = !empty($param["sort"]) ? trim($param["sort"]) : "desc";
 		$where = function (\think\db\Query $query) use($param, $api) {
 			$query->where("z.id", intval($api["id"]));
-			$keywords = $param["keywords"];
-			$from_type = $param["from_type"];
-			$status = $param["status"];
-			$user = $param["user"];
-			$active_type = $param["active_type"];
+			$keywords = $param["keywords"] ?? "";
+			$from_type = $param["from_type"] ?? "";
+			$status = $param["status"] ?? null;
+			$user = $param["user"] ?? "";
+			$active_type = $param["active_type"] ?? "";
 			if (!empty($keywords)) {
 				$query->where("r.description", "like", "%{$keywords}%");
 			}
@@ -1608,7 +1625,7 @@ class AgentController extends GetUserController
 	 */
 	public function postEvaluation()
 	{
-		$api = $this->resourceAccount();
+		$api = $this->requireResourceAccount();
 		$id = $api["id"];
 		$param = $this->request->param();
 		$file = [];
@@ -1630,7 +1647,7 @@ class AgentController extends GetUserController
 			$res = zjmfCurl($id, "resource/evaluation", $param, 30, "POST");
 		}
 		if ($res["status"] == 200) {
-			foreach ($file["img"] as $item2) {
+			foreach (($file["img"] ?? []) as $item2) {
 				if ($item2 && file_exists($item2)) {
 					unlink($item2);
 				}

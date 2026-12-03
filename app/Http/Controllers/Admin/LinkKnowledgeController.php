@@ -32,16 +32,16 @@ class LinkKnowledgeController extends AdminBaseController
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
 			$data = \App\Support\ThinkDbBridge::name("link_knowledge");
-			if ($param["title"]) {
+			if (!empty($param["title"])) {
 				$data->where("title", $param["title"]);
 			}
-			if ($param["link_cause"]) {
+			if (!empty($param["link_cause"])) {
 				$data->where("link_cause", $param["link_cause"]);
 			}
-			if ($param["type"]) {
+			if (!empty($param["type"])) {
 				$data->where("type", $param["type"]);
 			}
-			if ($param["status"]) {
+			if (!empty($param["status"])) {
 				$data->where("status", $param["status"]);
 			}
 			$result = $data->order("id", "desc")->page($this->getPage(), $this->getLimit())->select()->toArray();
@@ -66,7 +66,7 @@ class LinkKnowledgeController extends AdminBaseController
 				if (isset($link_cause[$val["link_cause"]])) {
 					$val["level_view_name"] = implode("/", $link_cause[$val["link_cause"]]);
 				}
-				$val["keywords"] = implode(",", $val["keywords"]);
+				$val["keywords"] = implode(",", $val["keywords"] ?? []);
 				$val["type_name"] = $type_arr[$val["type"]] ?? "";
 				return $val;
 			}, $result);
@@ -90,7 +90,7 @@ class LinkKnowledgeController extends AdminBaseController
 	{
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
-			if (!$param["id"]) {
+			if (empty($param["id"])) {
 				throw new \Exception(self::PARAM_ERROR);
 			}
 			$data = \App\Support\ThinkDbBridge::name("link_knowledge")->where("id", $param["id"])->find();
@@ -100,7 +100,7 @@ class LinkKnowledgeController extends AdminBaseController
 			foreach ($this->getKeywords($data["id"]) as $k => $v) {
 				$data["keywords"][] = $v["keyword"];
 			}
-			$data["keywords"] = implode(",", $data["keywords"]);
+			$data["keywords"] = implode(",", $data["keywords"] ?? []);
 			return ["data" => $data, "type" => $this->getKnowkedgeType()];
 		});
 	}
@@ -122,7 +122,7 @@ class LinkKnowledgeController extends AdminBaseController
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
 			$this->knowledgeSaveCheck($param);
-			if (!$param["id"]) {
+			if (empty($param["id"])) {
 				throw new \Exception(self::PARAM_ERROR);
 			}
 			$old_data = \App\Support\ThinkDbBridge::name("link_knowledge")->where("id", $param["id"])->find();
@@ -134,7 +134,7 @@ class LinkKnowledgeController extends AdminBaseController
 			}
 			$data = ["title" => $param["title"], "link_cause" => $param["link_cause"], "type" => $param["type"], "status" => $param["status"] ?? 1, "module" => $param["module"] ?? "", "reply" => $param["reply"], "update_time" => time()];
 			\App\Support\ThinkDbBridge::name("link_knowledge")->where("id", $param["id"])->update($data);
-			return $this->saveKnowledgeKeywords($param["keyword"], $param["id"], "knowledge");
+			return $this->saveKnowledgeKeywords($param["keyword"] ?? "", $param["id"], "knowledge");
 		});
 	}
 	/**
@@ -173,14 +173,14 @@ class LinkKnowledgeController extends AdminBaseController
 			}
 			$data = ["title" => $param["title"], "link_cause" => $param["link_cause"], "type" => $param["type"], "status" => $param["status"] ?? 1, "module" => $param["module"] ?? "", "reply" => $param["reply"], "create_time" => time()];
 			$id = \App\Support\ThinkDbBridge::name("link_knowledge")->insertGetId($data);
-			return $this->saveKnowledgeKeywords($param["keyword"], $id, "knowledge");
+			return $this->saveKnowledgeKeywords($param["keyword"] ?? "", $id, "knowledge");
 		});
 	}
 	public function delete()
 	{
 		return $this->tryCatch(function () {
 			$param = $this->request->param();
-			if (!$param["id"]) {
+			if (empty($param["id"])) {
 				throw new \Exception(self::PARAM_ERROR);
 			}
 			return \App\Support\ThinkDbBridge::name("link_knowledge")->where("id", $param["id"])->delete();
@@ -202,12 +202,13 @@ class LinkKnowledgeController extends AdminBaseController
 			$data[$key]["level_view"] = explode(")-(", $val["level_view"]);
 			$parent_ids = array_merge($parent_ids, $data[$key]["level_view"]);
 		}
+		$parent_data_arr = [];
 		$parent_data = \App\Support\ThinkDbBridge::name("link_cause")->whereIn("id", array_unique($parent_ids))->cursor();
 		foreach ($parent_data as $k => $val) {
 			$parent_data_arr[$val["id"]] = $val["name"];
 		}
 		foreach ($data as $k => $val) {
-			$data[$key]["level_view"] = array_map(function ($v) use($parent_data_arr) {
+			$data[$k]["level_view"] = array_map(function ($v) use($parent_data_arr) {
 				return $parent_data_arr[$v] ?? $v;
 			}, $val["level_view"]);
 		}
@@ -216,7 +217,7 @@ class LinkKnowledgeController extends AdminBaseController
 	private function saveKnowledgeKeywords($keywords, $id, $belong)
 	{
 		\App\Support\ThinkDbBridge::name("link_keywords")->where("relid", $id)->where("belong", $belong)->delete();
-		$keywords = explode(",", $keywords);
+		$keywords = explode(",", (string) $keywords);
 		$insertAll = [];
 		foreach ($keywords as $key => $val) {
 			$insertAll[] = ["keyword" => $val, "belong" => $belong, "relid" => $id, "status" => 1, "create_time" => time()];
@@ -226,16 +227,16 @@ class LinkKnowledgeController extends AdminBaseController
 	}
 	private function knowledgeSaveCheck($param)
 	{
-		if (!$param["title"]) {
+		if (empty($param["title"])) {
 			throw new \Exception(self::CAUSE_TITLE_NOT_NULL);
 		}
-		if (!$param["link_cause"]) {
+		if (empty($param["link_cause"])) {
 			throw new \Exception("请选择知识库分类");
 		}
-		if (!$param["type"]) {
+		if (empty($param["type"])) {
 			throw new \Exception("请选择知识库类型");
 		}
-		if (!$param["reply"]) {
+		if (empty($param["reply"])) {
 			throw new \Exception("回复不能为空");
 		}
 	}

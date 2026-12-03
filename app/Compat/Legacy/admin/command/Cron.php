@@ -1053,12 +1053,15 @@ class Cron extends \think\console\Command
 					$area = \App\Support\ThinkDbBridge::name("dcim_servers")->where("serverid", $k)->value("area");
 					if (!empty($area)) {
 						$area = json_decode($area, true);
+						$area = is_array($area) ? $area : [];
 						$area_name = [];
 						foreach ($area as $kk => $vv) {
-							$area_name[$vv["id"]] = \strval($vv["name"]) ?? "";
+							if (is_array($vv) && isset($vv["id"])) {
+								$area_name[$vv["id"]] = \strval($vv["name"] ?? "");
+							}
 						}
 						foreach ($v["data"] as $kk => $vv) {
-							$v["data"][$kk]["name"] = $area_name[$vv["id"]];
+							$v["data"][$kk]["name"] = $area_name[$vv["id"]] ?? "";
 						}
 					} else {
 						foreach ($v["data"] as $kk => $vv) {

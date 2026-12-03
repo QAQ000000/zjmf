@@ -356,13 +356,13 @@ class DcimCloudController extends AdminBaseController
 				$v["accesshash"] = explode(PHP_EOL, $v["accesshash"]);
 				$old_accesshash = [];
 				foreach ($v["accesshash"] as $vv) {
-					$vv = explode(":", trim($vv));
-					if (!empty($vv[0])) {
+					$vv = explode(":", trim($vv), 2);
+					if (!empty($vv[0]) && isset($vv[1])) {
 						$old_accesshash[$vv[0]] = trim($vv[1]);
 					}
 				}
 				$data[$k]["user_prefix"] = $old_accesshash["user_prefix"] ?? "";
-				$data[$k]["account_type"] = $old_accesshash["account_type"] ?: "admin";
+				$data[$k]["account_type"] = ($old_accesshash["account_type"] ?? "") ?: "admin";
 			} else {
 				$data[$k]["user_prefix"] = "";
 				$data[$k]["account_type"] = "admin";

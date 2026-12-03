@@ -113,8 +113,8 @@ class DcimController extends AdminBaseController
 	public function editServer()
 	{
 		$params = input("post.");
-		$id = $params["id"];
-		$server_info = \App\Support\ThinkDbBridge::name("servers")->alias("a")->field("a.id,a.gid,a.name,a.hostname,a.username,a.password,a.port,a.secure,a.disabled,b.reinstall_times,b.buy_times,b.reinstall_price,b.auth,b.bill_type,b.area,b.is_certifi")->leftJoin("dcim_servers b", "a.id=b.serverid")->where("a.server_type", "dcim")->where("a.id", $id)->find();
+		$id = $params["id"] ?? 0;
+		$server_info = \App\Support\ThinkDbBridge::name("servers")->alias("a")->field("a.id,a.gid,a.name,a.hostname,a.username,a.password,a.port,a.secure,a.disabled,b.reinstall_times,b.buy_times,b.reinstall_price,b.auth,b.bill_type,b.area,b.is_certifi,b.flow_remind")->leftJoin("dcim_servers b", "a.id=b.serverid")->where("a.server_type", "dcim")->where("a.id", $id)->find();
 		if (empty($server_info)) {
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -134,26 +134,26 @@ class DcimController extends AdminBaseController
 		if (isset($params["username"])) {
 			$update_server["username"] = $params["username"] ?? "";
 		}
-		if ($params["username"] != $server_info["username"]) {
+		if (isset($params["username"]) && $params["username"] != $server_info["username"]) {
 			$dec .= "用户名由“" . $server_info["username"] . "”改为“" . $params["username"] . "”，";
 		}
 		if (isset($params["password"])) {
 			$update_server["password"] = aesPasswordEncode(html_entity_decode($params["password"], ENT_QUOTES));
 			$params["password"] = $update_server["password"];
 		}
-		if ($params["password"] != $server_info["password"]) {
+		if (isset($params["password"]) && $params["password"] != $server_info["password"]) {
 			$dec .= "密码有修改，";
 		}
 		if (isset($params["port"])) {
 			$update_server["port"] = $params["port"] ?? 0;
 		}
-		if ($params["port"] != $server_info["port"]) {
+		if (isset($params["port"]) && $params["port"] != $server_info["port"]) {
 			$dec .= "端口由“" . $server_info["port"] . "”改为“" . $params["port"] . "”，";
 		}
 		if (isset($params["secure"])) {
 			$update_server["secure"] = $params["secure"] ?? 0;
 		}
-		if ($params["secure"] != $server_info["secure"]) {
+		if (isset($params["secure"]) && $params["secure"] != $server_info["secure"]) {
 			if ($params["secure"] == 1) {
 				$dec .= "使用SSL连接模式“关闭”改为“开启”，";
 			} else {
@@ -163,39 +163,40 @@ class DcimController extends AdminBaseController
 		if (isset($params["disabled"])) {
 			$update_server["disabled"] = $params["disabled"] ?? 0;
 		}
-		if ($params["disabled"] != $server_info["disabled"]) {
+		if (isset($params["disabled"]) && $params["disabled"] != $server_info["disabled"]) {
 			if ($params["disabled"] == 1) {
 				$dec .= "由“禁用”改为“启用”，";
 			} else {
 				$dec .= "由“启用”改为“禁用”，";
 			}
 		}
-		$auth = json_decode($server_info["auth"], true);
+		$auth = json_decode($server_info["auth"] ?? "", true);
+		$auth = is_array($auth) ? $auth : [];
 		foreach ($auth as $k => $v) {
 			if (isset($params[$k]) && $k != "enable_ip_custom") {
 				$auth[$k] = $params[$k];
 			}
 		}
 		$close_ip_custom = false;
-		if (in_array($params["enable_ip_custom"], ["on", "off"])) {
-			if ($auth["enable_ip_custom"] == "on" && $params["enable_ip_custom"] == "off") {
+		if (in_array($params["enable_ip_custom"] ?? "", ["on", "off"], true)) {
+			if (($auth["enable_ip_custom"] ?? "off") == "on" && $params["enable_ip_custom"] == "off") {
 				$close_ip_custom = true;
 			}
 			$auth["enable_ip_custom"] = $params["enable_ip_custom"];
 		}
 		$update_dcim_server = [];
 		$update_dcim_server["auth"] = json_encode($auth);
-		$update_dcim_server["is_certifi"] = json_encode($params["is_certifi"]);
+		$update_dcim_server["is_certifi"] = isset($params["is_certifi"]) ? json_encode($params["is_certifi"]) : ($server_info["is_certifi"] ?? "");
 		if (isset($params["reinstall_times"])) {
 			$update_dcim_server["reinstall_times"] = $params["reinstall_times"];
 		}
-		if ($params["reinstall_times"] != $server_info["reinstall_times"]) {
+		if (isset($params["reinstall_times"]) && $params["reinstall_times"] != $server_info["reinstall_times"]) {
 			$dec .= "每周重装次数由“" . $server_info["reinstall_times"] . "”改为“" . $params["reinstall_times"] . "”，";
 		}
 		if (isset($params["buy_times"])) {
 			$update_dcim_server["buy_times"] = $params["buy_times"];
 		}
-		if ($params["buy_times"] != $server_info["buy_times"]) {
+		if (isset($params["buy_times"]) && $params["buy_times"] != $server_info["buy_times"]) {
 			if ($params["buy_times"] == 0) {
 				$dec .= "付费重装“启用”改为“禁用”，";
 			} else {
@@ -205,13 +206,13 @@ class DcimController extends AdminBaseController
 		if (isset($params["reinstall_price"])) {
 			$update_dcim_server["reinstall_price"] = $params["reinstall_price"];
 		}
-		if ($params["reinstall_price"] != $server_info["reinstall_price"]) {
+		if (isset($params["reinstall_price"]) && $params["reinstall_price"] != $server_info["reinstall_price"]) {
 			$dec .= "重装单次价格由“" . $server_info["reinstall_price"] . "”改为“" . $params["reinstall_price"] . "”，";
 		}
 		if (isset($params["bill_type"])) {
 			$update_dcim_server["bill_type"] = $params["bill_type"];
 		}
-		if ($params["bill_type"] != $server_info["bill_type"]) {
+		if (isset($params["bill_type"]) && $params["bill_type"] != $server_info["bill_type"]) {
 			$dec .= "流量计费方式由“" . $server_info["bill_type"] . "”改为“" . $params["bill_type"] . "”，";
 		}
 		if (isset($params["percent"]) && isset($params["tid"])) {
@@ -230,8 +231,8 @@ class DcimController extends AdminBaseController
 				$update_dcim_server["flow_remind"][] = ["percent" => $v, "tid" => $params["tid"][$k]];
 			}
 			$update_dcim_server["flow_remind"] = json_encode($update_dcim_server["flow_remind"]);
-			if ($params["flow_remind"] != $server_info["flow_remind"]) {
-				$dec .= "流量提醒设置由“" . $server_info["flow_remind"] . "”改为“" . $params["flow_remind"] . "”，";
+			if ($update_dcim_server["flow_remind"] != $server_info["flow_remind"]) {
+				$dec .= "流量提醒设置由“" . $server_info["flow_remind"] . "”改为“" . $update_dcim_server["flow_remind"] . "”，";
 			}
 		}
 		if (isset($params["ip_customid"])) {

@@ -526,7 +526,14 @@ class ConfigGeneralController extends AdminBaseController
 		try {
 			$data = [];
 			$param = $this->request->param();
-			foreach ($param["param"] as $key => $val) {
+			$options = $param["param"] ?? [];
+			if (!is_array($options)) {
+				return jsonrule(["status" => 400, "msg" => "参数错误"]);
+			}
+			foreach ($options as $key => $val) {
+				if (!is_string($val)) {
+					return jsonrule(["status" => 400, "msg" => "参数错误"]);
+				}
 				$action = "getOption" . ucfirst($val);
 				$data[$val] = method_exists($this, $action) ? $this->{$action}() : [];
 			}
