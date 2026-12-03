@@ -29,7 +29,7 @@
     "dompurify": "3.5.0",
     "echarts": "4.8.0",
     "element-ui": "2.13.0",
-    "lodash": "4.17.20",
+    "lodash": "4.18.1",
     "moment": "2.24.0",
     "qs": "6.9.3",
     "sortablejs": "1.10.2",
