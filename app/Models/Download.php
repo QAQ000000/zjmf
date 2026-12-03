@@ -25,7 +25,7 @@ class Download extends Model
 			->get(["id", "category", "type", "title", "description", "downloads", "location", "locationname", "clientsonly", "update_time", "create_time"])
 			->toArray();
 		foreach ($downloads as $key => $val) {
-			if (VIEW_TEMPLATE_RETURN_ARRAY === true) {
+			if (defined("VIEW_TEMPLATE_RETURN_ARRAY") && VIEW_TEMPLATE_RETURN_ARRAY === true) {
 				$downloads[$key]["down_link"] = "downloads?action=download&id=" . $val["id"] . "&cate_id=" . $cate_id;
 			} else {
 				$downloads[$key]["down_link"] = "download/product_file?id=" . $val["id"];

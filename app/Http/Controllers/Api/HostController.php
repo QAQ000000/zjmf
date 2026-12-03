@@ -493,14 +493,14 @@ class HostController
 			$result["msg"] = lang("TICKET_REPLY_CONTENT_EMPTY");
 			return jsonrule($result);
 		}
-		$tid = $params["id"];
+		$tid = $params["id"] ?? 0;
 		$info = \App\Support\ThinkDbBridge::name("ticket")->where("id", $tid)->where("merged_ticket_id", 0)->find();
-		$id = $info["id"];
 		if (empty($tid) || empty($info) || empty($info["token"])) {
 			$result["status"] = 406;
 			$result["msg"] = lang("ID_ERROR");
 			return jsonrule($result);
 		}
+		$id = $info["id"];
 		if (empty($params["token"]) || $info["token"] != $params["token"]) {
 			$result["status"] = 406;
 			$result["msg"] = lang("ID_ERROR");
@@ -516,7 +516,7 @@ class HostController
 		$data["tid"] = $id;
 		$data["admin_id"] = 1;
 		$data["create_time"] = time();
-		$data["content"] = model("Ticket")->parse($params["content"], model("Ticket")->getUser());
+		$data["content"] = model("Ticket")->parse($params["content"], model("Ticket")->getUser($id));
 		$data["admin"] = "admin";
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
@@ -538,12 +538,12 @@ class HostController
 			$sms = new \app\common\logic\Sms();
 			$client = check_type_is_use($message_template_type["ticket_reply"], $info["uid"], $sms);
 			if ($client) {
-				$params = ["subject" => $info["title"]];
-				$arr = ["name" => $message_template_type[strtolower("ticket_reply")], "phone" => $client["phone_code"] . $client["phonenumber"], "params" => json_encode($params), "sync" => false, "uid" => $info["uid"], "delay_time" => 0, "is_market" => false];
+				$smsParams = ["subject" => $info["title"]];
+				$arr = ["name" => $message_template_type[strtolower("ticket_reply")], "phone" => $client["phone_code"] . $client["phonenumber"], "params" => json_encode($smsParams), "sync" => false, "uid" => $info["uid"], "delay_time" => 0, "is_market" => false];
 				$curl_multi_data[count($curl_multi_data)] = ["url" => "async_sms", "data" => $arr];
 			}
 			asyncCurlMulti($curl_multi_data);
-			active_log(sprintf($this->lang["Ticket_admin_reply"], $info["uid"], $id, $info["title"]), $info["uid"]);
+			active_log(sprintf(get_system_langs()["Ticket_admin_reply"] ?? "回复工单 - User ID:%d - Ticket ID:%d - 标题:%s", $info["uid"], $id, $info["title"]), $info["uid"]);
 			model("SystemLog")->log(lang("TICKET_REPLY_SUCCESS_LOG", [$info["tid"]]), "ticket", $id);
 			$hook_data = ["tid" => $id, "content" => $data["content"], "attachment" => $params["attachment"]];
 			hook("ticket_reply_admin", $hook_data);

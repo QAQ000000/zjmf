@@ -41,7 +41,7 @@ class TicketController extends CommonController
 		$returndata["host_list"] = [];
 		if ($uid) {
 			$have_user = 1;
-			$user_info = \App\Support\ThinkDbBridge::name("clients")->field("username,email")->find();
+			$user_info = \App\Support\ThinkDbBridge::name("clients")->field("username,email")->where("id", $uid)->find();
 			$returndata["user_info"] = $user_info;
 			$host_list = \App\Support\ThinkDbBridge::name("host")->where("uid", $uid)->field("h.id,p.name as product_name,h.id,h.domainstatus,h.domain,h.dedicatedip")->alias("h")->leftJoin("products p", "p.id=h.productid")->whereIn("h.domainstatus", ["Pending", "Active", "Suspended"])->select()->toArray();
 			$config_domainstatus = config("domainstatus");
@@ -89,7 +89,7 @@ class TicketController extends CommonController
 	public function getTicketCustom(\think\Request $request)
 	{
 		$param = $request->param();
-		$depart_id = \intval($param["depart_id"]);
+		$depart_id = \intval($param["depart_id"] ?? 0);
 		if (empty($depart_id)) {
 			return json(["status" => 200, "data" => []]);
 		}
@@ -213,16 +213,16 @@ class TicketController extends CommonController
 		}
 		$customfields = \App\Support\ThinkDbBridge::name("customfields")->where("relid", $department["id"])->where("type", "ticket")->select()->toArray();
 		foreach ($customfields as $k => $v) {
-			if (!empty($v["required"]) && !isset($params["customfield"][$v["id"]]) && $params["customfield"][$v["id"]] == "") {
+			if (!empty($v["required"]) && ($params["customfield"][$v["id"]] ?? "") === "") {
 				$result["status"] = 406;
 				$result["msg"] = $v["fieldname"] . "不能为空";
 				return json($result);
 			}
 		}
 		$data["dptid"] = $department["id"];
-		$service = intval($params["service"]);
+		$service = intval($params["service"] ?? 0);
 		if (!empty($service)) {
-			$service = \App\Support\ThinkDbBridge::name("host")->field("id")->where("uid", $uid)->where("id", $params["id"])->find();
+			$service = \App\Support\ThinkDbBridge::name("host")->field("id")->where("uid", $uid)->where("id", $service)->find();
 			if (!empty($service["id"])) {
 				$service = $service["id"];
 			} else {
@@ -237,7 +237,8 @@ class TicketController extends CommonController
 			return json($result);
 		}
 		$data["attachment"] = implode(",", $ret);
-		switch ($params["select"]) {
+		$data["priority"] = "medium";
+		switch ($params["select"] ?? "") {
 			case "高":
 				$data["priority"] = "high";
 				break;
@@ -282,7 +283,7 @@ class TicketController extends CommonController
 			$departmentadmin = \App\Support\ThinkDbBridge::name("ticket_department_admin")->field("t.admin_id,u.only_oneself_notice")->alias("t")->leftJoin("User u", "u.id=t.admin_id")->where("t.dptid", $params["dptid"])->select()->toArray();
 			$curl_multi_data = [];
 			foreach ($departmentadmin as $key => $value) {
-				if ($value["only_oneself_notice"] == 1 && $value["admin_id"] != $user_info["sale_id"]) {
+				if ($value["only_oneself_notice"] == 1 && $value["admin_id"] != ($user_info["sale_id"] ?? 0)) {
 					continue;
 				} else {
 					$arr_admin = ["relid" => $r, "name" => "【管理员】新工单提示", "type" => "support", "sync" => true, "admin" => true, "adminid" => $value["admin_id"], "ip" => get_client_ip6()];
@@ -366,15 +367,22 @@ class TicketController extends CommonController
 	{
 		$params = input("get.");
 		$uid = $request->uid;
+		$tid = $params["tid"] ?? "";
 		if (empty($uid)) {
 			if (!cmf_get_conf("nologin_send_ticket", 0)) {
 				$result["status"] = 406;
 				$result["msg"] = "没有权限";
 				return json($result);
 			}
-			$ticket = model("Ticket")->getTicket(["tid" => $params["tid"], "c" => $params["c"]]);
+			if (empty($tid) || empty($params["c"])) {
+				return json(["status" => 406, "msg" => "ID错误"]);
+			}
+			$ticket = model("Ticket")->getTicket(["tid" => $tid, "c" => $params["c"]]);
 		} else {
-			$ticket = model("Ticket")->getTicket(["tid" => $params["tid"], "uid" => $uid]);
+			if (empty($tid)) {
+				return json(["status" => 406, "msg" => "ID错误"]);
+			}
+			$ticket = model("Ticket")->getTicket(["tid" => $tid, "uid" => $uid]);
 		}
 		if (empty($ticket)) {
 			$result["status"] = 406;
@@ -408,7 +416,7 @@ class TicketController extends CommonController
 				$list[0]["user"] = $tmp["username"];
 				$list[0]["realname"] = $tmp["username"];
 			}
-			$list[0]["avatar"] = base64EncodeImage(config("client_avatar") . $ticket["avatar"]);
+			$list[0]["avatar"] = base64EncodeImage(config("client_avatar") . ($ticket["avatar"] ?? ""));
 		}
 		$reply = \App\Support\ThinkDbBridge::name("ticket_reply")->order("create_time", "DESC")->where("tid", $id)->select()->toArray();
 		foreach ($reply as $v) {
@@ -430,14 +438,14 @@ class TicketController extends CommonController
 				}
 			} else {
 				$v["content"] = ticketContent($v["content"]);
-				$v["user"] = $v["name"];
+				$v["user"] = $v["name"] ?? "";
 				$v["user_type"] = lang("USER");
 				$tmp = \App\Support\ThinkDbBridge::name("clients")->find($v["uid"]);
 				if (isset($tmp["username"])) {
 					$v["user"] = $tmp["username"];
 					$v["realname"] = $tmp["username"];
 				}
-				$v["avatar"] = base64EncodeImage(config("client_avatar") . $v["avatar"]);
+				$v["avatar"] = base64EncodeImage(config("client_avatar") . ($v["avatar"] ?? ""));
 			}
 			$list[] = $v;
 		}
@@ -461,14 +469,14 @@ class TicketController extends CommonController
 				}
 			} elseif ($v["uid"] > 0) {
 				$v["content"] = ticketContent($v["content"]);
-				$v["user"] = $v["name"];
+				$v["user"] = $v["name"] ?? "";
 				$v["user_type"] = lang("USER");
 				$tmp = \App\Support\ThinkDbBridge::name("clients")->find($v["uid"]);
 				if (isset($tmp["username"])) {
 					$v["user"] = $tmp["username"];
 					$v["realname"] = $tmp["username"];
 				}
-				$v["avatar"] = base64EncodeImage(config("client_avatar") . $v["avatar"]);
+				$v["avatar"] = base64EncodeImage(config("client_avatar") . ($v["avatar"] ?? ""));
 			}
 			$list[] = $v;
 		}
@@ -483,12 +491,12 @@ class TicketController extends CommonController
 		$ticket["product"] = "";
 		if ($ticket["host_id"] > 0) {
 			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.name,a.domain,a.id")->leftJoin("products b", "a.productid = b.id")->where("a.id", $ticket["host_id"])->find();
-			$ticket["host"] = $host["name"] . "-" . $host["domain"];
+			$ticket["host"] = $host ? ($host["name"] ?? "") . "-" . ($host["domain"] ?? "") : "";
 		}
 		$priority = ["high" => "高", "medium" => "中", "low" => "低"];
-		$ticket["priority"] = $priority[$ticket["priority"]];
+		$ticket["priority"] = $priority[$ticket["priority"]] ?? "";
 		$result["status"] = 200;
-		$result["data"] = ["list" => $list, "ticket" => $ticket, "evaluate" => $evaluate, "feedback_request" => $department["feedback_request"]];
+		$result["data"] = ["list" => $list, "ticket" => $ticket, "evaluate" => $evaluate, "feedback_request" => $department["feedback_request"] ?? 0];
 		return jsons($result);
 	}
 	/**

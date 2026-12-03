@@ -24,7 +24,7 @@ class ViewCartController extends ViewBaseController
 		}
 		$this->setParam($request);
 		$param = $request->param() + ["action" => "", "keywords" => "", "pid" => "", "fid" => "", "gid" => "", "carttheme" => ""];
-		$action = $param["action"];
+		$action = $param["action"] ?? "";
 		$cart = controller("cart");
 		$products = "";
 		$_data = [];
@@ -42,7 +42,7 @@ class ViewCartController extends ViewBaseController
 			$data["Title"] = get_title_lang("title_cart_complete");
 			$this->cartGroupTpl();
 			return $this->view("complete", $data);
-		} elseif ($param["keywords"]) {
+		} elseif (!empty($param["keywords"])) {
 			$globalSearch = $cart->globalSearch();
 			$products = $globalSearch["products"];
 		}

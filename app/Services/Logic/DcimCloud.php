@@ -138,19 +138,20 @@ class DcimCloud
 	}
 	public function setUrlByServer($server_info = [])
 	{
+		$server_info = is_array($server_info) ? $server_info : [];
 		if (empty($server_info)) {
 			$this->error = true;
 		} else {
-			$protocol = $server_info["secure"] == 1 ? "https://" : "http://";
-			$url = $protocol . $server_info["hostname"];
+			$protocol = ($server_info["secure"] ?? 0) == 1 ? "https://" : "http://";
+			$url = $protocol . ($server_info["hostname"] ?? "");
 			if (!empty($server_info["port"])) {
 				$url .= ":" . $server_info["port"];
 			}
-			$this->serverid = $server_info["serverid"];
+			$this->serverid = $server_info["serverid"] ?? $server_info["id"] ?? 0;
 			$this->url = $url;
-			$this->username = $server_info["username"];
-			$this->password = aesPasswordDecode($server_info["password"]);
-			$this->formatAccesshash($server_info["accesshash"]);
+			$this->username = $server_info["username"] ?? "";
+			$this->password = aesPasswordDecode($server_info["password"] ?? "");
+			$this->formatAccesshash($server_info["accesshash"] ?? "");
 		}
 	}
 	public function formatAccesshash($accesshash)
@@ -214,6 +215,7 @@ class DcimCloud
 		}
 		$data = [];
 		$name = "";
+		$params["configoptions"] = is_array($params["configoptions"] ?? null) ? $params["configoptions"] : [];
 		if (is_numeric($params["configoptions"]["snap_num"] ?? null) && $params["configoptions"]["snap_num"] >= 0) {
 			$name = "快照";
 		}

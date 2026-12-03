@@ -74,9 +74,9 @@ class VoucherController extends CommonController
 		$sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
 		$voucher_status = config("voucher_status");
 		$voucher = \App\Support\ThinkDbBridge::name("voucher")->alias("a")->field("a.id,a.invoice_id,a.create_time,b.title,b.issue_type,b.issue_type as issue_type_zh,e.subtotal as amount,a.status,a.status as status_zh,c.province,c.city,c.region,c.detail,d.name,a.notes")->leftJoin("voucher_type b", "a.type_id = b.id")->leftJoin("voucher_post c", "a.post_id = c.id")->leftJoin("express d", "a.express_id = d.id")->leftJoin("invoices e", "a.invoice_id = e.id")->where("a.uid", $uid)->withAttr("issue_type_zh", function ($value, $data) {
-			return $this->type[$value];
+			return $this->type[$value] ?? "";
 		})->withAttr("status_zh", function ($value, $data) use($voucher_status) {
-			return $voucher_status[$value];
+			return $voucher_status[$value] ?? "";
 		})->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
 		$total = \App\Support\ThinkDbBridge::name("voucher")->alias("a")->leftJoin("voucher_type b", "a.type_id = b.id")->leftJoin("voucher_post c", "a.post_id = c.id")->leftJoin("express d", "a.express_id = d.id")->where("a.uid", $uid)->count();
 		foreach ($voucher as &$v) {
@@ -120,7 +120,10 @@ class VoucherController extends CommonController
 	public function getVoucherDetail()
 	{
 		$param = $this->request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
+		if ($id <= 0) {
+			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$uid = request()->uid;
 		$type = config("invoice_type");
 		unset($type["recharge"]);
@@ -131,10 +134,13 @@ class VoucherController extends CommonController
 		$taxed = configuration("voucher_rate") > 0 ? floatval(configuration("voucher_rate")) : 0;
 		$voucher_status = config("voucher_status");
 		$voucher = \App\Support\ThinkDbBridge::name("voucher")->alias("a")->field("a.id,a.create_time,b.title,b.issue_type,b.issue_type as issue_type_zh,a.amount,a.status,a.status as status_zh,c.province,c.city,c.region,c.detail,d.name,a.notes,d.price")->leftJoin("voucher_type b", "a.type_id = b.id")->leftJoin("voucher_post c", "a.post_id = c.id")->leftJoin("express d", "a.express_id = d.id")->withAttr("issue_type_zh", function ($value, $data) {
-			return $this->type[$value];
+			return $this->type[$value] ?? "";
 		})->withAttr("status_zh", function ($value, $data) use($voucher_status) {
-			return $voucher_status[$value];
+			return $voucher_status[$value] ?? "";
 		})->where("a.id", $id)->where("a.uid", $uid)->find();
+		if (!$voucher) {
+			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$invoice_ids = \App\Support\ThinkDbBridge::name("voucher_invoices")->where("voucher_id", $id)->column("invoice_id");
 		$invoice_ids = array_unique($invoice_ids);
 		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("id,tax as taxed,subtotal,subtotal as taxed_amount")->withAttr("taxed", function ($value, $data) use($taxed) {
@@ -175,7 +181,7 @@ class VoucherController extends CommonController
 	{
 		$uid = request()->uid;
 		$params = $this->request->param();
-		$keywords = $params["keywords"];
+		$keywords = $params["keywords"] ?? "";
 		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
 		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
 		$order = !empty($params["order"]) ? trim($params["order"]) : "id";
@@ -238,7 +244,7 @@ class VoucherController extends CommonController
 	{
 		$param = $this->request->param();
 		$uid = request()->uid;
-		$invoice_ids = $param["invoice_ids"];
+		$invoice_ids = $param["invoice_ids"] ?? [];
 		if (!is_array($invoice_ids)) {
 			$invoice_ids = [$invoice_ids];
 		}
@@ -288,17 +294,17 @@ class VoucherController extends CommonController
 	{
 		$uid = request()->uid;
 		$param = $this->request->param();
-		$type_id = intval($param["type_id"]);
+		$type_id = intval($param["type_id"] ?? 0);
 		$tmp1 = \App\Support\ThinkDbBridge::name("voucher_type")->where("uid", $uid)->where("id", $type_id)->find();
 		if (empty($tmp1)) {
 			return jsons(["status" => 400, "msg" => "抬头信息错误"]);
 		}
-		$post_id = intval($param["post_id"]);
+		$post_id = intval($param["post_id"] ?? 0);
 		$tmp2 = \App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("id", $post_id)->find();
 		if (empty($tmp2)) {
 			return jsons(["status" => 400, "msg" => "邮寄地址错误"]);
 		}
-		$express_id = intval($param["express_id"]);
+		$express_id = intval($param["express_id"] ?? 0);
 		$tmp3 = \App\Support\ThinkDbBridge::name("express")->where("id", $express_id)->find();
 		if (empty($tmp3)) {
 			return jsons(["status" => 400, "msg" => "快递信息错误"]);
@@ -409,9 +415,9 @@ class VoucherController extends CommonController
 		$order = !empty($params["order"]) ? trim($params["order"]) : "id";
 		$sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
 		$voucher_type = \App\Support\ThinkDbBridge::name("voucher_type")->field("id,title,issue_type,issue_type as issue_type_zh,voucher_type,voucher_type as voucher_type_zh,tax_id")->where("uid", $uid)->withAttr("issue_type_zh", function ($value, $data) {
-			return $this->type[$value];
+			return $this->type[$value] ?? "";
 		})->withAttr("voucher_type_zh", function ($value, $data) {
-			return $this->voucher_type[$value];
+			return $this->voucher_type[$value] ?? "";
 		})->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
 		$total = \App\Support\ThinkDbBridge::name("voucher_type")->where("uid", $uid)->count();
 		$data = ["voucher_type" => $voucher_type ?: [], "total" => $total];
@@ -440,7 +446,7 @@ class VoucherController extends CommonController
 	{
 		$param = $this->request->param();
 		if (isset($param["id"])) {
-			$id = intval($param["id"]);
+			$id = intval($param["id"] ?? 0);
 			$tmp = \App\Support\ThinkDbBridge::name("voucher_type")->field("id,title,issue_type,voucher_type,tax_id,bank,account,address,phone")->where("id", $id)->where("uid", $this->request->uid)->find();
 			if (empty($tmp)) {
 				return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -471,7 +477,7 @@ class VoucherController extends CommonController
 		$id = 0;
 		$param = $this->request->only(["id", "issue_type", "title", "voucher_type", "tax_id", "bank", "account", "address", "phone"]);
 		if (isset($param["id"])) {
-			$id = intval($param["id"]);
+			$id = intval($param["id"] ?? 0);
 			$tmp = \App\Support\ThinkDbBridge::name("voucher_type")->where("id", $id)->where("uid", $uid)->find();
 			if (empty($tmp)) {
 				return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -515,7 +521,7 @@ class VoucherController extends CommonController
 	{
 		$uid = request()->uid;
 		$param = $this->request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$tmp = \App\Support\ThinkDbBridge::name("voucher_type")->where("uid", $uid)->where("id", $id)->find();
 		if (empty($tmp)) {
 			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -583,13 +589,13 @@ class VoucherController extends CommonController
 		$uid = request()->uid;
 		$param = $this->request->param();
 		if (isset($param["id"])) {
-			$id = intval($param["id"]);
+			$id = intval($param["id"] ?? 0);
 			$tmp = \App\Support\ThinkDbBridge::name("voucher_post")->field("id,username,province,city,region,detail,post,default,phone")->where("uid", $uid)->where("id", $id)->find();
 			if (empty($tmp)) {
 				return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
 			}
 		}
-		$data = ["voucher_post" => $tmp ?: []];
+		$data = ["voucher_post" => ($tmp ?? []) ?: []];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -613,7 +619,7 @@ class VoucherController extends CommonController
 		$uid = request()->uid;
 		$param = $this->request->param();
 		if (isset($param["id"])) {
-			$id = intval($param["id"]);
+			$id = intval($param["id"] ?? 0);
 			$tmp = \App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("id", $id)->find();
 			if (empty($tmp)) {
 				return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -666,7 +672,7 @@ class VoucherController extends CommonController
 	{
 		$param = $this->request->param();
 		$uid = request()->uid;
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$tmp = \App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("id", $id)->find();
 		if (empty($tmp)) {
 			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
@@ -679,7 +685,9 @@ class VoucherController extends CommonController
 		$default = \App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("default", 1)->find();
 		if (empty($default)) {
 			$new_default = \App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->order("id", "desc")->find();
-			\App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("id", $new_default["id"])->update(["default" => 1, "update_time" => time()]);
+			if ($new_default) {
+				\App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("id", $new_default["id"])->update(["default" => 1, "update_time" => time()]);
+			}
 		}
 		return jsons(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
 	}
@@ -696,12 +704,12 @@ class VoucherController extends CommonController
 	{
 		$param = $this->request->param();
 		$uid = request()->uid;
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
 		$tmp = \App\Support\ThinkDbBridge::name("voucher_post")->where("uid", $uid)->where("id", $id)->find();
 		if (empty($tmp)) {
 			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
-		$default = intval($param["default"]);
+		$default = intval($param["default"] ?? 0);
 		$exist = \App\Support\ThinkDbBridge::name("voucher_post")->where("id", "<>", $id)->where("default", 1)->where("uid", $uid)->find();
 		if ($default == 1) {
 			if (!empty($exist)) {

@@ -560,7 +560,10 @@ class UserInvoiceController extends CommonController
 		$items = config("invoice_type");
 		$uid = request()->uid;
 		$params = $this->request->param();
-		$id = intval($params["id"]);
+		$id = intval($params["id"] ?? 0);
+		if ($id <= 0) {
+			return jsons(["status" => 400, "msg" => "账单不存在"]);
+		}
 		$tmp = \App\Support\ThinkDbBridge::name("invoices")->where("uid", $uid)->where("id", $id)->where("delete_time", 0)->where("is_delete", 0)->find();
 		if (empty($tmp)) {
 			return jsons(["status" => 400, "msg" => "账单不存在"]);
@@ -568,7 +571,7 @@ class UserInvoiceController extends CommonController
 		$invoice_payment_status = config("invoice_payment_status");
 		$gateways = gateway_list();
 		$detail = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("b.username,b.companyname,a.status,a.status as status_zh,a.paid_time,a.payment,a.payment as payment_zh,a.subtotal,a.total,a.credit,a.id,a.url,b.phonenumber,a.create_time,a.use_credit_limit")->leftJoin("clients b", "a.uid = b.id")->where("a.id", $id)->where("a.uid", $uid)->withAttr("status_zh", function ($value, $data) use($invoice_payment_status) {
-			return $invoice_payment_status[$data["status"]] ?: "";
+			return ($invoice_payment_status[$data["status"]] ?? "") ?: "";
 		})->withAttr("payment_zh", function ($value, $data) use($gateways) {
 			foreach ($gateways as $v) {
 				if ($v["name"] == $data["payment"]) {
@@ -720,7 +723,7 @@ class UserInvoiceController extends CommonController
 			if ($value == "combine") {
 				return "订购产品";
 			} else {
-				return $items[$value] ?: "";
+				return $items[$value] ?? "";
 			}
 		})->withAttr("payment_zh", function ($value, $data) use($gateways) {
 			foreach ($gateways as $v) {
@@ -838,7 +841,7 @@ class UserInvoiceController extends CommonController
 		$gateways = gateway_list();
 		$invoice_type = config("invoice_type_all");
 		$accounts = \App\Support\ThinkDbBridge::name("invoices")->field("id,invoice_num,subtotal,type,paid_time,due_time,status,payment,create_time as status_zh,update_time as payment_zh,delete_time as type_zh")->where($fun)->withAttr("status_zh", function ($value, $data) use($invoice_payment_status) {
-			return $invoice_payment_status[$data["status"]] ?: "";
+			return ($invoice_payment_status[$data["status"]] ?? "") ?: "";
 		})->withAttr("payment_zh", function ($value, $data) use($gateways) {
 			foreach ($gateways as $v) {
 				if ($v["name"] == $data["payment"]) {
@@ -847,7 +850,7 @@ class UserInvoiceController extends CommonController
 			}
 			return $value;
 		})->withAttr("type_zh", function ($value, $data) use($invoice_type) {
-			return $invoice_type[$data["type"]] ?: "";
+			return ($invoice_type[$data["type"]] ?? "") ?: "";
 		})->order($order, $sort)->order("paid_time", "desc")->order("id", "desc")->limit($limit)->page($page)->select()->toArray();
 		$data = ["total" => $total, "accounts" => $accounts, "currency" => $client_currency];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
@@ -891,7 +894,7 @@ class UserInvoiceController extends CommonController
 		$items = config("invoice_type");
 		$gateways = gateway_list("gateways", 0);
 		$accounts = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->field("a.id,a.pay_time,a.gateway,a.gateway as payment_zh,a.description,b.type as type_zh,a.amount_in,a.invoice_id,a.trans_id")->leftJoin("invoices b", "a.invoice_id = b.id")->withAttr("type_zh", function ($value, $data) use($items) {
-			return $items[$data["type"]] ?: "";
+			return $items[$value] ?? "";
 		})->withAttr("payment_zh", function ($value, $data) use($gateways) {
 			foreach ($gateways as $v) {
 				if ($v["name"] == $data["gateway"]) {

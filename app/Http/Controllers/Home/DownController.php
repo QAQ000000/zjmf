@@ -410,7 +410,7 @@ class DownController extends CommonController
 		if ($request->isPost()) {
 			$param = $request->param();
 			$uid = cmf_get_current_user_id();
-			$search = strval($param["search"]);
+			$search = strval($param["search"] ?? "");
 			if (empty($search)) {
 				return json(["status" => 200, "data" => []]);
 			}

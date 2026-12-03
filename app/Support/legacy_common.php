@@ -184,7 +184,8 @@ function crossProductUpgrade($hostid, $new_productid)
 }
 function ticketContent($content)
 {
-	$content = explode("\r\n", $content);
+	$_content = "";
+	$content = explode("\r\n", (string) ($content ?? ""));
 	foreach ($content as $val) {
 		if (!empty($val)) {
 			$_content .= "<p>" . $val . "</p>";

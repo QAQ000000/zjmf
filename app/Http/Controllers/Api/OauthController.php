@@ -54,7 +54,7 @@ class OauthController
 	public function accountGetAccessToken(\think\Request $request)
 	{
 		$param = $request->param();
-		$redirect_url = $param["redirect_url"];
+		$redirect_url = $param["redirect_url"] ?? "";
 		if (empty($redirect_url)) {
 			return json(["status" => 400, "msg" => "回调地址redirect_url 不能为空！", "data" => []]);
 		}
@@ -94,7 +94,7 @@ class OauthController
 	public function automaticGetAccessToken(\think\Request $request)
 	{
 		$param = $request->param();
-		$redirect_url = $param["redirect_url"];
+		$redirect_url = $param["redirect_url"] ?? "";
 		if (empty($redirect_url)) {
 			return json(["status" => 400, "msg" => "回调地址redirect_url 不能为空！", "data" => []]);
 		}

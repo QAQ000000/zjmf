@@ -82,7 +82,7 @@ class KnowledgeBaseController extends CommonController
 				}
 			})->select();
 			foreach ($result as $key => $value) {
-				$value["article"] = mb_substr($value["article"], 0, 20);
+				$value["article"] = mb_substr((string) ($value["article"] ?? ""), 0, 20);
 				$value = array_map(function ($v) {
 					return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 				}, $value);
@@ -116,10 +116,13 @@ class KnowledgeBaseController extends CommonController
 	public function tagsList()
 	{
 		$params = $this->request->param();
-		$tag = trim($params["tag"]);
+		$tag = trim($params["tag"] ?? "");
+		if ($tag === "") {
+			return json(["status" => 400, "msg" => lang("KNOWLEDGE_NO_SIMILAR_ARTICLE")]);
+		}
 		$article = \App\Support\ThinkDbBridge::name("knowledge_base_tags")->alias("kbt")->field("kb.id,title,article,views,useful,public_by,public_time")->leftJoin("knowledge_base kb", "kb.id = kbt.article_id")->where("tag", $tag)->select();
 		foreach ($article as $key => $value) {
-			$value["article"] = mb_substr($value["article"], 0, 20);
+			$value["article"] = mb_substr((string) ($value["article"] ?? ""), 0, 20);
 			$value = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 			}, $value);

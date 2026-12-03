@@ -80,10 +80,10 @@ class WechatController extends CommonController
 	{
 		$param = $request->only(["code", "state"]);
 		$wx_state = session("wx_state");
-		if (!$wx_state || $wx_state != $param["state"]) {
+		if (!$wx_state || $wx_state != ($param["state"] ?? "")) {
 			return json(["status" => 400, "msg" => "无效的请求"]);
 		}
-		if (!isset($param["code"])) {
+		if (!is_string($param["code"] ?? null) || trim($param["code"]) === "") {
 			return json(["status" => 400, "msg" => "错误的请求"]);
 		}
 		$appid = config("appid");

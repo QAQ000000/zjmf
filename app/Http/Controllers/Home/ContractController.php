@@ -261,7 +261,10 @@ class ContractController extends CommonController
 	{
 		$uid = request()->uid;
 		$param = $this->request->param();
-		$id = intval($param["id"]);
+		$id = intval($param["id"] ?? 0);
+		if ($id <= 0) {
+			return jsons(["status" => 400, "msg" => "合同不存在"]);
+		}
 		$contract_pdf = \App\Support\ThinkDbBridge::name("contract_pdf")->where("id", $id)->where("uid", $uid)->find();
 		if (empty($contract_pdf)) {
 			return jsons(["status" => 400, "msg" => "合同不存在"]);
@@ -270,6 +273,9 @@ class ContractController extends CommonController
 			return jsons(["status" => 400, "msg" => "合同非待签订状态"]);
 		}
 		$client = \App\Support\ThinkDbBridge::name("clients")->field("phonenumber,username,email,address1,companyname")->where("id", $uid)->find();
+		if (!$client) {
+			return jsons(["status" => 400, "msg" => "合同关联客户不存在"]);
+		}
 		(new \app\home\model\ClientsModel())->replaceClientName($uid, $client);
 		$pdf_logo = config("contract_get") . configuration("contract_pdf_logo");
 		$company_logo = config("contract_get") . configuration("contract_company_logo");

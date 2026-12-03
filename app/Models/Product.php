@@ -56,6 +56,10 @@ class Product extends Model
 		$product_info = (array) DB::table("products")->where("id", $pid)->first();
 		$pricing = (array) DB::table("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->first();
 		$pay_type = json_decode($product_info["pay_type"] ?? "", true);
+		if (!$product_info || !is_array($pay_type) || !is_string($pay_type["pay_type"] ?? null)
+			|| ($pay_type["pay_type"] !== "recurring" && !array_key_exists($pay_type["pay_type"], (array) config("billing_cycle")))) {
+			return [];
+		}
 		$cycle = config("billing_cycle");
 		$price_type = config("price_type");
 		$cycle_filter = [];
@@ -65,6 +69,9 @@ class Product extends Model
 		}
 		foreach (array_keys($cycle) as $v) {
 			if ($v != "ontrial" && $v != "free") {
+				if (!$this->hasCyclePricing($pricing, $v)) {
+					continue;
+				}
 				$cycle_cmp = [];
 				if ($pay_type["pay_type"] == $v && isset($pricing[$v]) && $pricing[$v] >= 0) {
 					$cycle_cmp["setup_fee"] = $pricing[$price_type[$v][1]];
@@ -159,7 +166,7 @@ class Product extends Model
 			}
 			$cycle_filter[] = $cycle_cmp;
 		}
-		if (!empty($pay_type["pay_ontrial_status"]) && isset($pricing["ontrial"]) && $pricing["ontrial"] >= 0 && !$upgrade) {
+		if (!empty($pay_type["pay_ontrial_status"]) && $this->hasCyclePricing($pricing, "ontrial") && !$upgrade) {
 			$cycle_cmp["setup_fee"] = $pricing["ontrialfee"];
 			$cycle_cmp["price"] = $pricing["ontrial"];
 			$cycle_cmp["billingcycle"] = "ontrial";
@@ -199,21 +206,35 @@ class Product extends Model
 		}
 		return $cycle_filter;
 	}
+	private function hasCyclePricing(array $pricing, string $cycle): bool
+	{
+		$columns = config("price_type")[$cycle] ?? [];
+		return is_array($columns) && isset(config("billing_cycle")[$cycle], $columns[0], $columns[1])
+			&& is_numeric($pricing[$columns[0]] ?? null) && $pricing[$columns[0]] >= 0
+			&& is_numeric($pricing[$columns[1]] ?? null);
+	}
 	public function checkProductPrice($pid, $billingcycle, $currency_id)
 	{
+		if (!is_string($billingcycle)) {
+			return false;
+		}
 		$product_info = (array) DB::table("products")->where("id", $pid)->first();
 		$pricing = (array) DB::table("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->first();
 		$pay_type = json_decode($product_info["pay_type"] ?? "", true);
+		if (!$product_info || !is_array($pay_type) || !is_string($pay_type["pay_type"] ?? null)
+			|| ($pay_type["pay_type"] !== "recurring" && !array_key_exists($pay_type["pay_type"], (array) config("billing_cycle")))) {
+			return false;
+		}
 		if ($billingcycle == "free" && $pay_type["pay_type"] == "free") {
 			return true;
 		}
-		if ($billingcycle == "ontrial" && !empty($pay_type["pay_ontrial_status"])) {
+		if ($billingcycle == "ontrial" && !empty($pay_type["pay_ontrial_status"]) && $this->hasCyclePricing($pricing, "ontrial")) {
 			return true;
 		}
-		if ($billingcycle == "onetime" && $pay_type["pay_type"] == "onetime" && $pricing["onetime"] >= 0) {
+		if ($billingcycle == "onetime" && $pay_type["pay_type"] == "onetime" && $this->hasCyclePricing($pricing, "onetime")) {
 			return true;
 		}
-		if ($pay_type["pay_type"] == "recurring" && isset($pricing[$billingcycle]) && $pricing[$billingcycle] >= 0) {
+		if ($pay_type["pay_type"] == "recurring" && $this->hasCyclePricing($pricing, $billingcycle)) {
 			return true;
 		}
 		return false;

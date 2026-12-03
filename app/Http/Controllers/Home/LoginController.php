@@ -548,7 +548,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 	public function getProuductlistPage()
 	{
 		$param = $this->request->param();
-		$type = $param["type"];
+		$type = $param["type"] ?? "";
 		$where = [["type", "not in", ["dcim", "dcimcloud"]]];
 		$group_type = 1;
 		if ($type === "dcim") {
@@ -561,11 +561,14 @@ class LoginController extends \cmf\controller\HomeBaseController
 		}
 		$group_data = \App\Support\ThinkDbBridge::name("product_groups")->where("type", $group_type)->order("order", "asc")->select()->toArray();
 		$total = \App\Support\ThinkDbBridge::name("product_groups")->where("type", $group_type)->count();
+		$re["data"] = [];
 		foreach ($group_data as $k => $v) {
 			$product_data = \App\Support\ThinkDbBridge::name("products")->field("id,name,gid,type,pay_method as type_zh,pay_type,qty,auto_setup,hidden")->where("gid", $v["id"])->where($where)->withAttr("type_zh", function ($value, $data) {
-				return config("product_type")[$data["type"]];
+				return config("product_type")[$data["type"] ?? ""] ?? "";
 			})->withAttr("pay_type", function ($value, $data) {
-				return config("product_paytype")[json_decode($value, true)["pay_type"]] ?? "";
+				$payType = json_decode((string) $value, true);
+				$key = is_array($payType) && is_string($payType["pay_type"] ?? null) ? $payType["pay_type"] : "";
+				return config("product_paytype")[$key] ?? "";
 			})->limit(3)->order("order", "acs")->select()->toArray();
 			$re["data"][$k] = $v;
 			$re["data"][$k]["products"] = $product_data;
@@ -595,8 +598,11 @@ class LoginController extends \cmf\controller\HomeBaseController
 	private function loginSecondVerifyPage()
 	{
 		$params = $this->request->param();
-		$username = $params["username"] ? trim($params["username"]) : "";
-		$password = $params["password"] ? trim($params["password"]) : "";
+		$username = is_string($params["username"] ?? null) ? trim($params["username"]) : "";
+		$password = is_string($params["password"] ?? null) ? trim($params["password"]) : "";
+		if ($username === "" || $password === "") {
+			return jsons(["status" => 400, "msg" => "账号或密码错误"]);
+		}
 		if (strpos($username, "@") === false) {
 			$client = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber,email,password")->where("phonenumber", $username)->find();
 		} else {
@@ -608,7 +614,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 		if (!cmf_compare_password($password, $client["password"])) {
 			return jsons(["status" => 400, "msg" => "登录失败"]);
 		}
-		$type = explode(",", configuration("second_verify_action_home_type"));
+		$type = explode(",", configuration("second_verify_action_home_type") ?? "");
 		$all_type = config("second_verify_action_home_type");
 		$allow_type = [];
 		foreach ($all_type as $v) {
@@ -640,8 +646,11 @@ class LoginController extends \cmf\controller\HomeBaseController
 	public function secondVerifySend()
 	{
 		$params = $this->request->param();
-		$username = $params["username"] ? trim($params["username"]) : "";
-		$password = $params["password"] ? trim($params["password"]) : "";
+		$username = is_string($params["username"] ?? null) ? trim($params["username"]) : "";
+		$password = is_string($params["password"] ?? null) ? trim($params["password"]) : "";
+		if ($username === "" || $password === "") {
+			return jsons(["status" => 400, "msg" => "发送失败"]);
+		}
 		if (cmf_check_mobile($username)) {
 			$client = \App\Support\ThinkDbBridge::name("clients")->field("id,phone_code,phonenumber,email,password")->where("phonenumber", $username)->find();
 		} else {
@@ -653,12 +662,12 @@ class LoginController extends \cmf\controller\HomeBaseController
 		if (!cmf_compare_password($password, $client["password"])) {
 			return jsons(["status" => 400, "msg" => "发送失败"]);
 		}
-		$type = $params["type"] ? trim($params["type"]) : "";
-		$allow_type = explode(",", configuration("second_verify_action_home_type"));
+		$type = is_string($params["type"] ?? null) ? trim($params["type"]) : "";
+		$allow_type = explode(",", configuration("second_verify_action_home_type") ?? "");
 		if (!in_array($type, $allow_type)) {
 			return jsons(["status" => 400, "msg" => "发送方式错误"]);
 		}
-		$action = $params["action"] ? trim($params["action"]) : "";
+		$action = is_string($params["action"] ?? null) ? trim($params["action"]) : "";
 		if (!in_array($action, array_column(config("second_verify_action_home"), "name"))) {
 			return jsons(["status" => 400, "msg" => "非法操作"]);
 		}
@@ -667,7 +676,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (empty($client["phonenumber"])) {
 				return jsons(["status" => 400, "msg" => "短信发送失败"]);
 			}
-			$agent = $this->request->header("user-agent");
+			$agent = $this->request->header("user-agent", "");
 			if (strpos($agent, "Mozilla") === false) {
 				return jsons(["status" => 400, "msg" => "短信发送失败"]);
 			}
