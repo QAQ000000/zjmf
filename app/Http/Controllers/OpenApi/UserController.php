@@ -154,7 +154,7 @@ class UserController extends \cmf\controller\HomeBaseController
 				} else {
 					$plugins[$k]["img"] = file_get_contents($oauth_img);
 				}
-				$plugins[$k]["url"] = $this->domain . "/oauth/url/" . $plugin["name"];
+				$plugins[$k]["url"] = request()->domain() . "/oauth/url/" . $plugin["name"];
 			}
 			$plugins = array_merge($plugins);
 			$data["oauth"] = $plugins;
@@ -163,7 +163,7 @@ class UserController extends \cmf\controller\HomeBaseController
 		}
 		$model = \App\Support\ThinkDbBridge::name("clients")->find(request()->uid);
 		$p_model = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", request()->uid)->find();
-		$arr = [$model["password"] ? 1 : 0, $model["phonenumber"] ? 1 : 0, $model["email"] ? 1 : 0, $p_model && $p_model["status"] == 1 ? 1 : 0, $model["seond_verify"] ? 1 : 0, $model["is_login_sms_reminder"] ? 1 : 0, $model["email_remind"] ? 1 : 0];
+		$arr = [!empty($model["password"]) ? 1 : 0, !empty($model["phonenumber"]) ? 1 : 0, !empty($model["email"]) ? 1 : 0, ($p_model["status"] ?? 0) == 1 ? 1 : 0, !empty($model["second_verify"]) ? 1 : 0, !empty($model["is_login_sms_reminder"]) ? 1 : 0, !empty($model["email_remind"]) ? 1 : 0];
 		$count = count($arr);
 		$number = 0;
 		$t = get_title_lang("security_weak");
@@ -179,8 +179,8 @@ class UserController extends \cmf\controller\HomeBaseController
 		if (intval($number / $count * 100) == 100) {
 			$t = get_title_lang("security_super_strong");
 		}
-		$data["login_sms_alert"] = $model["is_login_sms_reminder"] ? 1 : 0;
-		$data["login_email_alert"] = $model["email_remind"] ? 1 : 0;
+		$data["login_sms_alert"] = !empty($model["is_login_sms_reminder"]) ? 1 : 0;
+		$data["login_email_alert"] = !empty($model["email_remind"]) ? 1 : 0;
 		$data["sms_country"] = getCountryCode();
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
@@ -943,12 +943,14 @@ class UserController extends \cmf\controller\HomeBaseController
 			$_strcode = explode("|zjmf|", $_strcode);
 			$authkey = "-----BEGIN PUBLIC KEY-----\r\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDg6DKmQVwkQCzKcFYb0BBW7N2f\r\nI7DqL4MaiT6vibgEzH3EUFuBCRg3cXqCplJlk13PPbKMWMYsrc5cz7+k08kgTpD4\r\ntevlKOMNhYeXNk5ftZ0b6MAR0u5tiyEiATAjRwTpVmhOHOOh32MMBkf+NNWrZA/n\r\nzcLRV8GU7+LcJ8AH/QIDAQAB\r\n-----END PUBLIC KEY-----";
 			$pu_key = openssl_pkey_get_public($authkey);
+			$de_str = "";
 			foreach ($_strcode as $v) {
-				openssl_public_decrypt(base64_decode($v), $de, $pu_key);
-				$de_str .= $de;
+				if (openssl_public_decrypt(base64_decode($v), $de, $pu_key)) {
+					$de_str .= $de;
+				}
 			}
 			$auth = json_decode($de_str, true);
-			return intval($auth["edition"]);
+			return intval($auth["edition"] ?? 0);
 		}
 	}
 }

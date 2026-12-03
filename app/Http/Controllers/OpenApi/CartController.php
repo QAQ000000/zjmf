@@ -972,10 +972,13 @@ class CartController extends \cmf\controller\HomeBaseController
 	public function cartEditPage()
 	{
 		$param = $this->request->param();
-		$i = intval($param["position"]);
+		$i = intval($param["position"] ?? -1);
 		$uid = request()->uid;
 		$shop = new \app\common\logic\Shop($uid);
 		$cart_data = $shop->getProductSession($i);
+		if (empty($cart_data["pid"])) {
+			return json(["status" => 400, "msg" => "Product does not exist"]);
+		}
 		$pid = $cart_data["pid"];
 		$billingcycle = $cart_data["billingcycle"];
 		$currencyid = priorityCurrency(intval($uid));

@@ -38,11 +38,11 @@ class RunMapModel extends \think\Model
 	}
 	public function getAllPage($data, $page, $limit, $orderby, $sorting, $supplier_id = 0)
 	{
-		$keywords = $data["keywords"];
-		$from_type = $data["from_type"];
-		$status = $data["status"];
-		$user = $data["user"];
-		$active_type = $data["active_type"];
+		$keywords = $data["keywords"] ?? "";
+		$from_type = $data["from_type"] ?? "";
+		$status = $data["status"] ?? null;
+		$user = $data["user"] ?? "";
+		$active_type = $data["active_type"] ?? "";
 		$where = function (\think\db\Query $query) use($keywords, $from_type, $status, $user, $active_type, $supplier_id) {
 			if (!empty($keywords)) {
 				$query->where("r.description", "like", "%{$keywords}%");

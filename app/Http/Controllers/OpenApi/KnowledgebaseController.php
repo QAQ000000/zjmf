@@ -8,20 +8,21 @@ namespace App\Http\Controllers\OpenApi;
  */
 class KnowledgebaseController extends \cmf\controller\HomeBaseController
 {
+	public $ViewModel;
 	public function __construct()
 	{
 		$this->ViewModel = new \app\home\model\ViewModel();
 	}
 	public function knowledgebase(\think\Request $request)
 	{
-		if (trim($request->alias)) {
-			$model = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("alias", trim($request->alias))->find();
+		if (trim($request->alias ?? "")) {
+			$model = \App\Support\ThinkDbBridge::name("news_type")->field("id")->where("alias", trim($request->alias ?? ""))->find();
 			$request->cate = $model ? $model["id"] : $request->cate;
 		}
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ? strval($param["orderby"] ?? "") : "id";
 		$sort = $param["sort"] ?? "DESC";
 		$keywords = $param["keywords"] ?? "";
 		$cate = isset($param["cate"]) ? intval($param["cate"]) : 0;

@@ -431,26 +431,26 @@ class SaleController extends GetUserController
 	{
 		$params = $data = $this->request->param();
 		$id = !empty($params["id"]) ? intval($params["id"]) : session("ADMIN_ID");
-		$start_time = $params["start_time"];
-		$type = $params["type"];
+		$start_time = $params["start_time"] ?? 0;
+		$type = $params["type"] ?? 1;
 		if ($type == 2) {
 			$array = [];
-			if ($params["time"] == 1) {
+			if (($params["time"] ?? 1) == 1) {
 				$month = getMonths();
 				foreach ($month as $key => $value) {
 					$array[$value] = $this->getLaddersaleStatistics($value, $id);
 				}
-			} elseif ($params["time"] == 2) {
+			} elseif (($params["time"] ?? 1) == 2) {
 				$month = getLastMonths();
 				foreach ($month as $key => $value) {
 					$array[$value] = $this->getLaddersaleStatistics($value, $id);
 				}
-			} elseif ($params["time"] == 3) {
+			} elseif (($params["time"] ?? 1) == 3) {
 				$month = getAllStartMonths($start_time);
 				foreach ($month as $key => $value) {
 					$array[$value] = $this->getLaddersaleStatistics("allmonth", $id, $value);
 				}
-			} elseif ($params["time"] == 4) {
+			} elseif (($params["time"] ?? 1) == 4) {
 				$month = getStartMonths($start_time);
 				foreach ($month as $key => $value) {
 					$array[$value] = $this->getLaddersaleStatistics($value, $id);
@@ -465,16 +465,16 @@ class SaleController extends GetUserController
 		}
 		if (!empty($params["time"])) {
 			$month = $last_month = [];
-			if ($params["time"] == 1) {
+			if (($params["time"] ?? 1) == 1) {
 				$month = $this->getLaddersaleStatistics("this_month", $id);
 				$last_month = $this->getLaddersaleStatistics("last_month", $id);
-			} elseif ($params["time"] == 2) {
+			} elseif (($params["time"] ?? 1) == 2) {
 				$month = $this->getLaddersaleStatistics("last_three_month", $id);
 				$last_month = $this->getLaddersaleStatistics("last_six_month", $id);
-			} elseif ($params["time"] == 4) {
+			} elseif (($params["time"] ?? 1) == 4) {
 				$month = $this->getLaddersaleStatistics("diy_time", $id, $start_time);
 				$last_month = $this->getLaddersaleStatistics("diy_time", $id, $start_time);
-			} elseif ($params["time"] == 3) {
+			} elseif (($params["time"] ?? 1) == 3) {
 				$month = $this->getLaddersaleStatistics("alltime", $id);
 				$last_month = [];
 			}

@@ -78,6 +78,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 	 */
 	public function loginPage()
 	{
+		$dataLogin = [];
 		$login_email = intval(configuration("allow_login_email"));
 		$login_phone = intval(configuration("allow_login_phone"));
 		$login_id = intval(configuration("allow_id"));
@@ -116,7 +117,7 @@ class LoginController extends \cmf\controller\HomeBaseController
 				}
 				$plugins[$k]["name"] = $plugin["title"];
 				$plugins[$k]["dirName"] = $plugin["name"];
-				$plugins[$k]["url"] = $this->domain . "/oauth/url/" . $plugin["name"];
+				$plugins[$k]["url"] = request()->domain() . "/oauth/url/" . $plugin["name"];
 				$class = \cmf_get_oauthPlugin_class_shd($plugin["name"], "oauth");
 				$obj = new $class();
 				$meta = $obj->meta();

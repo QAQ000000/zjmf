@@ -111,15 +111,20 @@ class ProductController
     {
         $param = request()->param();
 
-        if (isset($param['pids'])){
-
-            if (!is_array($param['pids'])){
-                $pids = [$param['pids']];
-            }else{
-                $pids = $param['pids'];
+        if (isset($param['pids'])) {
+            if (!is_array($param['pids']) && !is_scalar($param['pids'])) {
+                return json(['status' => 400, 'msg' => '商品ID格式错误']);
             }
-
-        }else{
+            $pids = is_array($param['pids']) ? $param['pids'] : explode(',', (string) $param['pids']);
+            foreach ($pids as &$pid) {
+                if (!is_scalar($pid) || !ctype_digit(trim((string) $pid))) {
+                    return json(['status' => 400, 'msg' => '商品ID格式错误']);
+                }
+                $pid = (int) trim((string) $pid);
+            }
+            unset($pid);
+            $pids = array_values(array_unique($pids));
+        } else {
             $pids = DB::table('products')->pluck('id')->all();
         }
 
@@ -147,7 +152,9 @@ class ProductController
 
             $tmp = $logic->getDetailCache($pid);
 
-            $detail[$pid] = $tmp[$pid];
+            if (isset($tmp[$pid])) {
+                $detail[$pid] = $tmp[$pid];
+            }
 
         }
 
@@ -396,13 +403,22 @@ class ProductController
         $id = $param['id']??0;
 
         $v = (array) DB::table('products')->where('id', $id)->first(self::PRODUCT_COLUMNS);
+        if (empty($v)) {
+            return json(['status' => 404, 'msg' => '商品不存在']);
+        }
 
         $currencyid = 1;
         $uid = !empty(request()->uid)?request()->uid:'';
 
         if (!empty($v)){
-            $paytype = (array)json_decode($v['pay_type']);
+            $paytype = (array) json_decode($v['pay_type'], true);
+            if (!in_array($paytype['pay_type'] ?? '', ['free', 'onetime', 'recurring'], true)) {
+                return json(['status' => 400, 'msg' => '商品计费周期未配置']);
+            }
             $pricing = $this->findPricing($v['id'], $currencyid);
+            if (($paytype['pay_type'] !== 'free' || !empty($paytype['pay_ontrial_status'])) && empty($pricing)) {
+                return json(['status' => 400, 'msg' => '商品计费周期未配置']);
+            }
             if(!empty($paytype['pay_ontrial_status'])){
                 if ($pricing['ontrial'] >= 0){
                     $v['product_price'] = $pricing['ontrial'];
@@ -416,8 +432,8 @@ class ProductController
                     $v['billingcycle_zh'] = lang('PRICE_NO_CONFIG');
                 }
                 $v['ontrial'] = 1;
-                $v['ontrial_cycle'] = $paytype['pay_ontrial_cycle'];
-                $v['ontrial_cycle_type'] = $paytype['pay_ontrial_cycle_type']?:'day';
+                $v['ontrial_cycle'] = $paytype['pay_ontrial_cycle'] ?? 0;
+                $v['ontrial_cycle_type'] = ($paytype['pay_ontrial_cycle_type'] ?? '') ?: 'day';
                 $v['ontrial_price'] = $pricing['ontrial'];
                 $v['ontrial_setup_fee'] = $pricing['ontrialfee'];
             }else{
@@ -541,6 +557,9 @@ class ProductController
                     $v['billingcycle'] = 'annually';
                     $v['billingcycle_zh'] = lang('ANNUALLY');
                 }
+            }
+            if ($v['billingcycle'] === '') {
+                return json(['status' => 400, 'msg' => '商品计费周期未配置']);
             }
             $v['product_price']=bcadd($v['setup_fee'],$v['product_price'],2);
 

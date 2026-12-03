@@ -272,8 +272,9 @@ class ViewBaseController extends CommonController
 			$pu_key = openssl_pkey_get_public($authkey);
 			$de_str = "";
 			foreach ($_strcode as $v) {
-				openssl_public_decrypt(base64_decode($v), $de, $pu_key);
-				$de_str .= $de;
+				if (openssl_public_decrypt(base64_decode($v), $de, $pu_key)) {
+					$de_str .= $de;
+				}
 			}
 			$auth = json_decode($de_str, true);
 			return intval($auth["edition"] ?? 0);

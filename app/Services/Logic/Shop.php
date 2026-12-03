@@ -249,7 +249,7 @@ class Shop
 	{
 		$i = intval($i);
 		$cart_data = $this->cart_data;
-		return $cart_data["products"][$i];
+		return $cart_data["products"][$i] ?? [];
 	}
 	public function editProduct($i, $billingcycle, $serverid, $configoption, $customfield, $currencyid, $qty, $os, $host, $password, $hostid)
 	{

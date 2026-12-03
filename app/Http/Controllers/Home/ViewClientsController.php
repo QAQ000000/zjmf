@@ -72,7 +72,7 @@ class ViewClientsController extends ViewBaseController
 	public function loginAccessToken(\think\Request $request)
 	{
 		$param = $request->param();
-		$redirect_url = $param["redirect_url"];
+		$redirect_url = $param["redirect_url"] ?? "";
 		if (empty($redirect_url)) {
 			$data["ErrorMsg"] = "redirect_url 未配置！";
 		}
@@ -163,11 +163,11 @@ class ViewClientsController extends ViewBaseController
 	}
 	protected function setCurousParam($param, $data)
 	{
-		if ($param["sale"]) {
+		if ($param["sale"] ?? "") {
 			think_cookie("sale_param", $param["sale"]);
 			$data["_sale"] = $param["sale"];
 		}
-		if ($param["fields"]) {
+		if ($param["fields"] ?? "") {
 			$data["_fields"] = $param["fields"];
 		}
 		return $data;
@@ -573,8 +573,8 @@ class ViewClientsController extends ViewBaseController
 	public function message(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
 		$request->page = $page;
 		$request->limit = $limit;
 		$SystemMessage = controller("SystemMessage");
@@ -696,7 +696,7 @@ class ViewClientsController extends ViewBaseController
 				$client["credit_limit_balance"] = round($client["credit_limit"] - $client["credit_limit_used"] > 0 ? $client["credit_limit"] - $client["credit_limit_used"] : 0, 2);
 				$param = $request->param();
 				if (!empty($client["is_open_credit_limit"]) && $subtotal <= $client["credit_limit_balance"]) {
-					if (!is_null($param["use_credit_limit"])) {
+					if (isset($param["use_credit_limit"])) {
 						if ($param["use_credit_limit"] == 1) {
 							$data["Pay"]["use_credit_limit"] = 1;
 							$apply_limit_credit = $Pay->applyCreditLimit($request);
@@ -771,9 +771,9 @@ class ViewClientsController extends ViewBaseController
 	public function transaction(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$action = isset($param["action"]) ? $param["action"] : "accounts_record";
 		$request->page = $page;
@@ -875,7 +875,7 @@ class ViewClientsController extends ViewBaseController
 	public function newsview(\think\Request $request)
 	{
 		$param = $request->param();
-		$params["html2"] = $param["id"];
+		$params["html2"] = $param["id"] ?? 0;
 		$data["ViewAnnouncement"] = $this->ViewModel->newsContent($params);
 		if ($data["ViewAnnouncement"]["label"]) {
 			$data["ViewAnnouncement"]["label"] = array_filter(explode(",", $data["ViewAnnouncement"]["label"]));
@@ -926,7 +926,7 @@ class ViewClientsController extends ViewBaseController
 	public function knowledgebaseview(\think\Request $request)
 	{
 		$param = $request->param();
-		$params["html2"] = $param["id"];
+		$params["html2"] = $param["id"] ?? 0;
 		$data["KnowledgeBaseArticle"] = $this->ViewModel->helpContent($params);
 		if ($data["KnowledgeBaseArticle"]["label"]) {
 			$data["KnowledgeBaseArticle"]["label"] = array_filter(explode(",", $data["KnowledgeBaseArticle"]["label"]));
@@ -1020,15 +1020,15 @@ class ViewClientsController extends ViewBaseController
 	public function affiliates(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$action = isset($param["action"]) ? $param["action"] : "";
 		$request->page = $page;
 		$request->limit = $limit;
 		$request->order = $orderby;
-		$request->username = $param["keywords"];
+		$request->username = $param["keywords"] ?? "";
 		$UserAffiliate = controller("UserAffiliate");
 		$affpage = $UserAffiliate->affpage($request);
 		$affindex = $UserAffiliate->affindex($request);
@@ -1080,13 +1080,13 @@ class ViewClientsController extends ViewBaseController
 	public function downloads(\think\Request $request)
 	{
 		$param = $request->param();
-		$action = $param["action"];
+		$action = $param["action"] ?? "";
 		$Down = controller("Down");
 		if ($action == "download") {
 			$request->type = $request->type ?? 1;
 			$download = $Down->productFile($request);
 			if (is_array($download) && $download["status"] == 200) {
-				$url = $this->ViewModel->domain . "/downloads?action=download&id={$param["id"]}&cate_id={$param["cate_id"]}&type=0";
+				$url = $this->ViewModel->domain . "/downloads?" . http_build_query(["action" => "download", "id" => $param["id"] ?? 0, "cate_id" => $param["cate_id"] ?? 0, "type" => 0]);
 				think_cookie("downloads_location_url", $url);
 				$this->redirect("/downloads");
 			} else {
@@ -1167,7 +1167,7 @@ class ViewClientsController extends ViewBaseController
 		$data["LoginLog"] = $dataLoginlog;
 		$data["Title"] = get_title_lang("title_loginlog");
 		$data["Total"] = $user_action_log["data"]["sum"];
-		$data["Pages"] = $this->ajaxPages($dataLoginlog["list"], $limit, $page, $user_action_log["data"]["sum"]);
+		$data["Pages"] = $this->ajaxPages($dataLoginlog, $limit, $page, $user_action_log["data"]["sum"]);
 		$data["Limit"] = $limit;
 		return $this->view("loginlog", $data);
 	}
@@ -1201,9 +1201,9 @@ class ViewClientsController extends ViewBaseController
 	public function invoicelist(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$id = isset($param["id"]) ? intval($param["id"]) : 0;
 		$action = isset($param["action"]) ? $param["action"] : "";
@@ -1240,7 +1240,7 @@ class ViewClientsController extends ViewBaseController
 				$data["Invoiceapply"] = $dataVoucherrequest;
 				$data["Title"] = get_title_lang("title_invoicelist_invoiceapply");
 				$data["Total"] = $getVoucherRequest["data"]["total"];
-				$data["Pages"] = $this->ajaxPages($dataInvoice, $limit, $page, $getVoucherRequest["data"]["total"]);
+				$data["Pages"] = $this->ajaxPages($dataVoucherrequest, $limit, $page, $getVoucherRequest["data"]["total"]);
 				$data["Limit"] = $limit;
 			} else {
 				if (!in_array($orderby, ["id", "create_time", "title", "amount", "status", "name"])) {
@@ -1263,9 +1263,9 @@ class ViewClientsController extends ViewBaseController
 	public function invoicecompany(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$id = isset($param["id"]) ? intval($param["id"]) : 0;
 		$action = isset($param["action"]) ? $param["action"] : "";
@@ -1310,9 +1310,9 @@ class ViewClientsController extends ViewBaseController
 	public function invoiceaddress(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$id = isset($param["id"]) ? intval($param["id"]) : 0;
 		$action = isset($param["action"]) ? $param["action"] : "";
@@ -1361,9 +1361,9 @@ class ViewClientsController extends ViewBaseController
 	public function apps(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$id = isset($param["id"]) ? intval($param["id"]) : 0;
 		$action = isset($param["action"]) ? $param["action"] : "";
@@ -1416,9 +1416,9 @@ class ViewClientsController extends ViewBaseController
 	public function apptransaction(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$request->page = $page;
 		$request->limit = $limit;
@@ -1439,9 +1439,9 @@ class ViewClientsController extends ViewBaseController
 	public function applog(\think\Request $request)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "id";
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
+		$orderby = strval($param["orderby"] ?? "") ?: "id";
 		$sort = $param["sort"] ?? "DESC";
 		$request->page = $page;
 		$request->limit = $limit;
@@ -1630,7 +1630,7 @@ class ViewClientsController extends ViewBaseController
 		}
 		$data["Currency"] = $getList["data"]["page"];
 		$data["Service"] = $getList["data"];
-		$data["Title"] = (new \app\common\logic\Menu())->getOneNavs("client", $param["groupid"] ?: 0, "name") ?: get_title_lang("title_other_server");
+		$data["Title"] = (new \app\common\logic\Menu())->getOneNavs("client", ($param["groupid"] ?? 0) ?: 0, "name") ?: get_title_lang("title_other_server");
 		$data["Total"] = $getList["data"]["sum"];
 		$data["Pages"] = $this->ajaxPages($getList["data"]["list"], $limit, $page, $getList["data"]["sum"]);
 		$data["Limit"] = $limit;
@@ -1907,7 +1907,7 @@ class ViewClientsController extends ViewBaseController
 		$mulitrenew_data = $Host->postBatchRenewPage($request);
 		$data["MultiRenew"] = $mulitrenew_data["data"];
 		$param = $request->param();
-		$action = $param["action"] ?: "";
+		$action = $param["action"] ?? "";
 		if ($action == "batchrenew") {
 			$batch_renew = $Host->postBatchRenew();
 			if ($batch_renew["status"] == 1001 || $batch_renew["status"] == 200) {
@@ -2151,8 +2151,8 @@ class ViewClientsController extends ViewBaseController
 	private function page_data_rendering(\think\Request $request, $data, $count)
 	{
 		$param = $request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : 1;
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : 1;
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
 		$page_data["Pages"] = $this->ajaxPages($data, $limit, $page, $count);
 		$page_data["Limit"] = $limit;
 		$page_data["Count"] = $count;

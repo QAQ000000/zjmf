@@ -9,9 +9,10 @@ namespace App\Http\Controllers\Admin;
 class OauthController extends AdminBaseController
 {
 	private $modules = "oauth";
+	public string $domain = "";
 	public function __construct()
 	{
-		$this->domain = configuration("domain");
+		$this->domain = (string) (configuration("domain") ?? "");
 	}
 	/**
 	 * @title 所有三方登录
@@ -180,9 +181,8 @@ class OauthController extends AdminBaseController
 		$plugins = [];
 		$pluginDbAll = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules])->select();
 		foreach ($pluginDbAll as $pluginDbk => $pluginDb) {
-			if ($pluginDb) {
-				$configDb = json_decode($pluginDb["config"], true);
-			}
+			$configDb = json_decode($pluginDb["config"] ?? "", true);
+			$configDb = is_array($configDb) ? $configDb : [];
 			$class = cmf_get_oauthPlugin_class_shd($pluginDb["name"], $this->modules);
 			if (!class_exists($class)) {
 				unset($pluginDbAll[$pluginDbk]);
@@ -195,7 +195,7 @@ class OauthController extends AdminBaseController
 			$plugins[$pluginDbk]["status"] = $pluginDb["status"];
 			$plugins[$pluginDbk]["callback_url"] = "回调地址：" . $this->domain . "/oauth/callback/{$pluginDb["name"]}";
 			foreach ($config as $k => $v) {
-				$plugins[$pluginDbk]["config"][$k]["value"] = $configDb[$v["name"]] ? $configDb[$v["name"]] : "";
+				$plugins[$pluginDbk]["config"][$k]["value"] = $configDb[$v["name"]] ?? "";
 				$plugins[$pluginDbk]["config"][$k]["type"] = $v["type"];
 				$plugins[$pluginDbk]["config"][$k]["name"] = $v["name"];
 				$plugins[$pluginDbk]["config"][$k]["desc"] = $v["desc"];

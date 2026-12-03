@@ -11,8 +11,8 @@ class TicketController extends \cmf\controller\HomeBaseController
 	public function getTickets()
 	{
 		$param = $this->request->param();
-		$page = $param["page"] >= 1 ? intval($param["page"]) : config("page");
-		$limit = $param["limit"] >= 1 ? intval($param["limit"]) : 20;
+		$page = ($param["page"] ?? 0) >= 1 ? intval($param["page"]) : config("page");
+		$limit = ($param["limit"] ?? 0) >= 1 ? intval($param["limit"]) : 20;
 		$uid = request()->uid;
 		$order = "`status`=4,`status`=1 DESC,`last_reply_time` DESC";
 		$list = \App\Support\ThinkDbBridge::name("ticket")->alias("a")->field("a.tid id,a.dptid department_id,a.uid,a.host_id,a.name,a.email,a.create_time,a.title,a.content,a.status,a.priority,a.admin,a.last_reply_time,a.update_time,b.name department_name,p.name product_name")->leftJoin("ticket_department b", "a.dptid=b.id")->leftJoin("host h", "a.host_id = h.id")->leftJoin("products p", "h.productid = p.id")->where("a.merged_ticket_id", 0)->where("b.hidden", 0)->where("a.uid", $uid)->orderRaw($order)->page($page)->limit($limit)->select()->toArray();

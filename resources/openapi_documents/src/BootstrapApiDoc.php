@@ -9,6 +9,7 @@ namespace itxq\apidoc;
  */
 class BootstrapApiDoc extends ApiDoc
 {
+	private array $config = [];
 	/**
 	 * @var string - Bootstrap CSS文件路径
 	 */
@@ -171,7 +172,7 @@ var node=str.slice(-2,-1);   //截取地址栏信息得到文件名
 			if (file_exists($file)) {
 				$docClass = (include $file);
 				$name = $classFile;
-				if (is_array($docClass["class"])) {
+				if (!empty($docClass["class"]) && is_array($docClass["class"])) {
 					foreach ($docClass["class"] as $class) {
 						$file2 = __DIR__ . "/../json/" . $class . ".php";
 						if (file_exists($file2)) {
@@ -298,6 +299,7 @@ var node=str.slice(-2,-1);   //截取地址栏信息得到文件名
 	 */
 	private function _getActionItem($className, $actionName, $actionItem)
 	{
+		$actionItem += ["method" => "", "desc" => "", "version" => "", "url" => "", "title" => "", "basice" => [], "param" => [], "return" => [], "code" => []];
 		$html = "";
 		if ($className == "Basice") {
 			if ($actionItem["method"]) {
@@ -339,7 +341,7 @@ var node=str.slice(-2,-1);   //截取地址栏信息得到文件名
 		$title = $classItem["title"];
 		$actionHtml = "";
 		$i = 0;
-		if (is_array($classItem["itemArr"])) {
+		if (!empty($classItem["itemArr"]) && is_array($classItem["itemArr"])) {
 			foreach ($classItem["itemArr"] as $itemArr) {
 				foreach ($itemArr["item"] as $actionName => $actionItem) {
 					if ($action == $actionName) {
@@ -386,8 +388,8 @@ var node=str.slice(-2,-1);   //截取地址栏信息得到文件名
 			return $html;
 		}
 		$html .= "<div class=\"doc-content\">";
-		$module = $_GET["module"];
-		$action = $_GET["action"];
+		$module = $_GET["module"] ?? "";
+		$action = $_GET["action"] ?? "";
 		$i = 0;
 		foreach ($data as $className => $classItem) {
 			if ($module == $className) {
@@ -412,7 +414,7 @@ var node=str.slice(-2,-1);   //截取地址栏信息得到文件名
 	private function _getTopNavList($data)
 	{
 		$html = "<div class=\"panel-group\" id=\"accordion\">";
-		$module = $_GET["module"];
+		$module = $_GET["module"] ?? "";
 		$i = 0;
 		foreach ($data as $className => $classItem) {
 			$show = "";
@@ -427,7 +429,7 @@ var node=str.slice(-2,-1);   //截取地址栏信息得到文件名
 			$html .= "<div class=\"panel-heading panel\">";
 			$html .= "<a data-toggle=\"collapse\" data-parent=\"#accordion\" href=\"#item-" . $className . "\" class=\"side-nav-item item-title\">" . $classItem["title"] . "</a>";
 			$html .= "<div id=\"item-" . $className . "\" class=\"panel-collapse collapse " . $show . "\"><div class=\"item-body\"><ul class=\"list-unstyled\">";
-			if (is_array($classItem["itemArr"])) {
+			if (!empty($classItem["itemArr"]) && is_array($classItem["itemArr"])) {
 				foreach ($classItem["itemArr"] as $itemArr) {
 					$html .= "<li class=\"item-second\"><strong>" . $itemArr["title"] . "</strong></li>";
 					foreach ($itemArr["item"] as $actionName => $actionItem) {
@@ -517,6 +519,8 @@ function _docHtml($data, $class_action_Name, $type = 0, $key = 0)
 {
 	$html = "";
 	foreach ($data as $k => $v) {
+		$v += ["child" => [], "name" => "", "type" => "", "require" => "", "max" => "", "desc" => "", "example" => ""];
+		$style = "";
 		if (is_array($v["child"]) && count($v["child"]) > 0) {
 			$type = $type ?: 1;
 			$class = $class_action_Name . "_type_{$key}_{$type}";

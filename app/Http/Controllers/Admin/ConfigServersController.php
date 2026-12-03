@@ -39,17 +39,17 @@ class ConfigServersController extends AdminBaseController
 	{
 		$data = $this->request->param();
 		$servers = \App\Support\ThinkDbBridge::name("servers")->where("server_type", "normal");
-		if ($data["gid"]) {
+		if (!empty($data["gid"])) {
 			$servers->where("gid", $data["gid"]);
 		}
-		if ($data["search"]) {
+		if (!empty($data["search"])) {
 			$search = $data["search"];
 			$servers->where(function (\think\db\Query $q) use($search) {
 				$q->where("name", "like", "%{$search}%")->whereOr("hostname", "like", "%{$search}%");
 			});
 		}
 		$count = $servers->count();
-		$servers = $servers->order("id", "desc")->page(max(1, $data["page"]), min(50, max(1, $data["limit"])))->select()->toArray();
+		$servers = $servers->order("id", "desc")->page(max(1, $data["page"] ?? 1), min(50, max(1, $data["limit"] ?? config("limit"))))->select()->toArray();
 		$provision = (new \app\common\logic\Provision())->getModules();
 		if (!empty($provision)) {
 			$provision = array_column($provision, "name", "value");

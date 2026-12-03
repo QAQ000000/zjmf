@@ -208,6 +208,7 @@ class UpperReachesController extends AdminBaseController
 	{
 		try {
 			$params = $this->request->param();
+			$where = [];
 			$id = !empty($params["id"]) ? trim($params["id"]) : "";
 			if (!empty($id)) {
 				$where[] = ["urr.id", "=", $id];
@@ -231,12 +232,12 @@ class UpperReachesController extends AdminBaseController
 			if ($type == "all") {
 				$data = \App\Support\ThinkDbBridge::name("upper_reaches_res")->alias("urr")->join("zjmf_finance_api ur", "ur.id=urr.pid")->leftJoin("host h", "h.id=urr.hid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("products p", "p.id=h.productid")->where("ur.is_resource", 0)->field("urr.*,p.name,c.username as cname,ur.name as uname,h.nextduedate,h.domainstatus,h.id as hostid,c.id as uid")->withAttr("domainstatus", function ($value) {
 					$domainstatus = [];
-					$domainstatus["color"] = config("public.domainstatus")[$value]["color"];
+					$domainstatus["color"] = config("public.domainstatus")[$value]["color"] ?? "";
 					$domainstatus["name"] = $value;
-					$domainstatus["name_zh"] = config("public.domainstatus")[$value]["name"];
+					$domainstatus["name_zh"] = config("public.domainstatus")[$value]["name"] ?? "";
 					return $domainstatus;
 				})->where(function (\think\db\Query $query) use($params) {
-					$keyword = $params["keyword"];
+					$keyword = $params["keyword"] ?? "";
 					if (!empty($keyword)) {
 						$query->where(function (\think\db\Query $q) use($keyword) {
 							$q->where("ur.name", "like", "%{$keyword}%")->whereOr("c.username", "like", "%{$keyword}%")->whereOr("p.name", "like", "%{$keyword}%")->whereOr("urr.ip", "like", "%{$keyword}%")->whereOr("urr.pz", "like", "%{$keyword}%")->whereOr("urr.total", "like", "%{$keyword}%");
@@ -246,12 +247,12 @@ class UpperReachesController extends AdminBaseController
 			} else {
 				$data = \App\Support\ThinkDbBridge::name("upper_reaches_res")->alias("urr")->join("zjmf_finance_api ur", "ur.id=urr.pid")->leftJoin("host h", "h.id=urr.hid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("products p", "p.id=h.productid")->where("ur.is_resource", 0)->field("urr.*,p.name,c.username as cname,ur.name as uname,h.nextduedate,h.domainstatus,h.id as hostid,c.id as uid")->withAttr("domainstatus", function ($value) {
 					$domainstatus = [];
-					$domainstatus["color"] = config("public.domainstatus")[$value]["color"];
+					$domainstatus["color"] = config("public.domainstatus")[$value]["color"] ?? "";
 					$domainstatus["name"] = $value;
-					$domainstatus["name_zh"] = config("public.domainstatus")[$value]["name"];
+					$domainstatus["name_zh"] = config("public.domainstatus")[$value]["name"] ?? "";
 					return $domainstatus;
 				})->where(function (\think\db\Query $query) use($params) {
-					$keyword = $params["keyword"];
+					$keyword = $params["keyword"] ?? "";
 					if (!empty($keyword)) {
 						$query->where(function (\think\db\Query $q) use($keyword) {
 							$q->where("ur.name", "like", "%{$keyword}%")->whereOr("c.username", "like", "%{$keyword}%")->whereOr("p.name", "like", "%{$keyword}%")->whereOr("urr.ip", "like", "%{$keyword}%")->whereOr("urr.pz", "like", "%{$keyword}%")->whereOr("urr.total", "like", "%{$keyword}%");
@@ -261,12 +262,12 @@ class UpperReachesController extends AdminBaseController
 			}
 			$total = \App\Support\ThinkDbBridge::name("upper_reaches_res")->alias("urr")->join("zjmf_finance_api ur", "ur.id=urr.pid")->leftJoin("host h", "h.id=urr.hid")->leftJoin("clients c", "c.id=h.uid")->leftJoin("products p", "p.id=h.productid")->where("ur.is_resource", 0)->field("urr.*,p.name,c.username as cname,ur.name as uname,h.nextduedate,h.domainstatus,h.id as hostid,c.id as uid")->withAttr("domainstatus", function ($value) {
 				$domainstatus = [];
-				$domainstatus["color"] = config("public.domainstatus")[$value]["color"];
+				$domainstatus["color"] = config("public.domainstatus")[$value]["color"] ?? "";
 				$domainstatus["name"] = $value;
-				$domainstatus["name_zh"] = config("public.domainstatus")[$value]["name"];
+				$domainstatus["name_zh"] = config("public.domainstatus")[$value]["name"] ?? "";
 				return $domainstatus;
 			})->where(function (\think\db\Query $query) use($params) {
-				$keyword = $params["keyword"];
+				$keyword = $params["keyword"] ?? "";
 				if (!empty($keyword)) {
 					$query->where(function (\think\db\Query $q) use($keyword) {
 						$q->where("ur.name", "like", "%{$keyword}%")->whereOr("c.username", "like", "%{$keyword}%")->whereOr("p.name", "like", "%{$keyword}%")->whereOr("urr.ip", "like", "%{$keyword}%")->whereOr("urr.pz", "like", "%{$keyword}%")->whereOr("urr.total", "like", "%{$keyword}%");

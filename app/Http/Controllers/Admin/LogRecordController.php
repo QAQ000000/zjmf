@@ -646,6 +646,10 @@ class LogRecordController extends AdminBaseController
 	public function getSystemMessageLog(\think\Request $request)
 	{
 		$param = $this->request->param();
+		$param["uid"] ??= 0;
+		$param["read_type"] ??= -1;
+		$param["keywords"] ??= "";
+		$param["username"] ??= "";
 		$range = $param["search_time"] ?? [];
 		if ($range === "") {
 			$range = [];
@@ -710,7 +714,7 @@ class LogRecordController extends AdminBaseController
 		})->order($orderby, $sorting)->page($page)->limit($limit)->select()->toArray();
 		if ($list) {
 			foreach ($list as &$item) {
-				$item["content"] = htmlspecialchars_decode($item["content"]);
+				$item["content"] = htmlspecialchars_decode($item["content"] ?? "");
 				$item["create_time"] = date("Y-m-d H:i:s", $item["create_time"]);
 				if ($item["attachment"]) {
 					$attachment = explode(",", $item["attachment"]);

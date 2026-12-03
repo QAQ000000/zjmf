@@ -102,15 +102,17 @@ class SystemController extends AdminBaseController
 			$_strcode = explode("|zjmf|", $_strcode);
 			$authkey = "-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDg6DKmQVwkQCzKcFYb0BBW7N2f\nI7DqL4MaiT6vibgEzH3EUFuBCRg3cXqCplJlk13PPbKMWMYsrc5cz7+k08kgTpD4\ntevlKOMNhYeXNk5ftZ0b6MAR0u5tiyEiATAjRwTpVmhOHOOh32MMBkf+NNWrZA/n\nzcLRV8GU7+LcJ8AH/QIDAQAB\n-----END PUBLIC KEY-----";
 			$pu_key = openssl_pkey_get_public($authkey);
+			$de_str = "";
 			foreach ($_strcode as $v) {
-				openssl_public_decrypt(base64_decode($v), $de, $pu_key);
-				$de_str .= $de;
+				if (openssl_public_decrypt(base64_decode($v), $de, $pu_key)) {
+					$de_str .= $de;
+				}
 			}
 			$auth = json_decode($de_str, true);
-			$auth_status = $auth["status"];
-			$auth_suspend_reason = $auth["suspend_reason"];
-			$auth_app = $auth["app"];
-			$service_due_time = !empty($auth["due_time"]) ? $auth["due_time"] : date("Y-m-d H:i:s", strtotime($auth["create_time"]) + 31536000);
+			$auth_status = $auth["status"] ?? "";
+			$auth_suspend_reason = $auth["suspend_reason"] ?? "";
+			$auth_app = $auth["app"] ?? [];
+			$service_due_time = !empty($auth["due_time"]) ? $auth["due_time"] : (!empty($auth["create_time"]) ? date("Y-m-d H:i:s", strtotime($auth["create_time"]) + 31536000) : "");
 			$auth_due_time = !empty($auth["auth_due_time"]) ? $auth["auth_due_time"] : "2039-12-31 23:59:59";
 		}
 		$data = ["server_ip" => !!configuration("authsystemip") ? \de_systemip(configuration("authsystemip")) : gethostbyname($_SERVER["SERVER_NAME"]), "server_name" => $_SERVER["SERVER_NAME"], "server_port" => $_SERVER["SERVER_PORT"], "server_version" => php_uname("s") . php_uname("r"), "server_system" => php_uname(), "php_version" => PHP_VERSION, "include_path" => DEFAULT_INCLUDE_PATH, "php_sapi_name" => php_sapi_name(), "now_time" => date("Y-m-d H:i:s"), "upload_max_filesize" => get_cfg_var("upload_max_filesize"), "max_execution_time" => get_cfg_var("max_execution_time") . "秒 ", "memory_limit" => get_cfg_var("memory_limit") ? get_cfg_var("memory_limit") : "无", "processor_identifier" => ini_get("memory_limit"), "system_root" => CMF_ROOT, "http_accept_language" => $_SERVER["HTTP_ACCEPT_LANGUAGE"] ?? "", "system_token" => \App\Support\ThinkDbBridge::name("configuration")->where("setting", "system_token")->value("value") ?? "", "install_version" => getZjmfVersion(), "mysql_version" => $mysql_version, "system_version_type" => configuration("system_version_type") ?? "stable", "zjmf_system_version_type_last" => configuration("zjmf_system_version_type_last") ?? "stable", "system_license" => configuration("system_license") ?? "", "auth_status" => $auth_status, "auth_suspend_reason" => $auth_suspend_reason, "auth_app" => $auth_app, "auth_due_time" => $auth_due_time, "service_due_time" => $service_due_time];

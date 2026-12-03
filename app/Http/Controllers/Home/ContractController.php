@@ -150,7 +150,7 @@ class ContractController extends CommonController
 			if (is_null($value)) {
 				return [];
 			}
-			return config("invoice_payment_status")[$value];
+			return config("invoice_payment_status")[$value] ?? "";
 		})->limit($limit)->page($page)->group("a.id", "desc")->order($order, $sort)->select()->toArray();
 		$i = 0;
 		$hosts_filter = [];
@@ -535,9 +535,9 @@ class ContractController extends CommonController
 		$total = \App\Support\ThinkDbBridge::name("contract_pdf")->alias("a")->leftJoin("host b", "a.host_id=b.id")->leftJoin("products c", "b.productid=c.id")->leftJoin("contract d", "a.contract_id=d.id")->leftJoin("orders e", "b.orderid=e.id")->where($where)->count();
 		$lists = \App\Support\ThinkDbBridge::name("contract_pdf")->alias("a")->field("a.id,a.pdf_num,c.name,b.domain,b.dedicatedip,b.amount,e.create_time,b.nextduedate,b.domainstatus,d.force,
             b.domainstatus as domainstatus_zh,a.status,a.status as status_zh,a.express_company,a.express_order,a.cancel_post,a.host_id")->leftJoin("host b", "a.host_id=b.id")->leftJoin("products c", "b.productid=c.id")->leftJoin("contract d", "a.contract_id=d.id")->leftJoin("orders e", "b.orderid=e.id")->where($where)->withAttr("domainstatus_zh", function ($value) {
-			return config("public.domainstatus")[$value];
+			return config("public.domainstatus")[$value] ?? "";
 		})->withAttr("status_zh", function ($value) {
-			return config("contract_status")[$value];
+			return config("contract_status")[$value] ?? "";
 		})->withAttr("create_time", function ($value) {
 			return empty($value) ? "" : date("Y-m-d H:i", $value);
 		})->withAttr("nextduedate", function ($value) {

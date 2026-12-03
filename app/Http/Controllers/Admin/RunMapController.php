@@ -34,7 +34,7 @@ class RunMapController extends AdminBaseController
 		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
 		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
 		$supplier_id = isset($param["supplier_id"]) ? \intval($param["supplier_id"]) : 0;
-		$orderby = strval($param["orderby"]) ? strval($param["orderby"]) : "r.create_time";
+		$orderby = strval($param["orderby"] ?? "") ? strval($param["orderby"]) : "r.create_time";
 		$sorting = $param["sorting"] ?? "DESC";
 		$where_data["keywords"] = $keywords;
 		$model_run_map = new \app\admin\model\RunMapModel();
@@ -147,7 +147,7 @@ class RunMapController extends AdminBaseController
 	public function runCronTrend(\think\Request $request)
 	{
 		$param = $request->param();
-		$time_type = $param["time_type"] ?: 1;
+		$time_type = ($param["time_type"] ?? 0) ?: 1;
 		switch ($time_type) {
 			case 1:
 				$start_time = date("Ymd", strtotime("-7 day"));
@@ -180,7 +180,7 @@ class RunMapController extends AdminBaseController
 	public function runCronList(\think\Request $request)
 	{
 		$param = $request->param();
-		$datetime = $param["datetime"] ?: date("Ymd");
+		$datetime = ($param["datetime"] ?? "") ?: date("Ymd");
 		$type_data = $this->CRON_TYPE_DATE;
 		$model_run_map = new \app\admin\model\RunMapModel();
 		$res_fail = $model_run_map->cronGetCountList($datetime, 0);
@@ -194,8 +194,8 @@ class RunMapController extends AdminBaseController
 			$res_data[$k]["name"] = $v["name"];
 			$res_data[$k]["show_fail"] = $v["show_fail"];
 			$res_data[$k]["keywords"] = $v["keywords"];
-			$res_data[$k]["counts"]["all"] = \intval($res_all[$v["type"]]);
-			$res_data[$k]["counts"]["fail"] = \intval($res_fail[$v["type"]]);
+			$res_data[$k]["counts"]["all"] = \intval($res_all[$v["type"]] ?? 0);
+			$res_data[$k]["counts"]["fail"] = \intval($res_fail[$v["type"]] ?? 0);
 		}
 		return jsonrule(["status" => 200, "msg" => "", "data" => $res_data]);
 	}
