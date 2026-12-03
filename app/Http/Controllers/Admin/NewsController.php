@@ -47,7 +47,7 @@ class NewsController extends AdminBaseController
 	{
 		$param = $request->param();
 		$orderby = $param["orderby"] ?? "push_time";
-		$sorting = $param["sorting"] == "ASC" ? "ASC" : "DESC";
+		$sorting = ($param["sorting"] ?? "DESC") == "ASC" ? "ASC" : "DESC";
 		$where = [];
 		if (isset($param["search"][0])) {
 			$where[] = ["title", "like", "%" . $param["search"] . "%"];

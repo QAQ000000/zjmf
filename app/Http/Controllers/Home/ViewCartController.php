@@ -366,11 +366,9 @@ class ViewCartController extends ViewBaseController
 								$data["ErrorMsg"] = $apply_limit_credit["msg"];
 							}
 						}
-						header("location:{$this->ViewModel->domain}/viewbilling?id=" . $settle["data"]["invoiceid"] . "&wakeup=1");
-						exit;
+						throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($this->ViewModel->domain . "/viewbilling?id=" . $settle["data"]["invoiceid"] . "&wakeup=1"));
 					} elseif ($settle["status"] == 1001) {
-						header("location:{$this->ViewModel->domain}/servicedetail?id=" . $settle["data"]["hostid"][0]);
-						exit;
+						throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($this->ViewModel->domain . "/servicedetail?id=" . $settle["data"]["hostid"][0]));
 					} elseif ($settle["status"] == 410) {
 						$notice = e($settle["msg"]) . '<a href="/verified">去认证</a>';
 						if (!empty($settle["msg_phone"])) {

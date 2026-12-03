@@ -140,7 +140,7 @@ class CartCheckoutOsCompatibilityTest extends TestCase
             Cache::put('zjmf_finance_jwt_19', 'synthetic-supplier-token', 60);
             $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
                 ->with('https://fixture.example.invalid/cart/ontrialmax', ['pid' => 27], 5, 'GET', ['Authorization: Bearer synthetic-supplier-token'])
-                ->andReturn(['status' => 200]);
+                ->andReturn(['status' => 200, 'data' => ['product' => []]]);
         }
         $positionKey = $channel === 'home' ? 'pos' : 'position';
         $request = Request::create('/cart/settle', 'POST', [$positionKey => [0], 'checkout' => 1]);

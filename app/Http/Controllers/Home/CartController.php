@@ -6,6 +6,7 @@ use App\Services\Http\DownstreamBinding;
 use App\Services\Cart\CheckoutCompletion;
 use App\Services\Cart\CheckoutCartInput;
 use App\Services\Cart\CheckoutOrderWriter;
+use App\Services\Cart\UpstreamPurchaseConstraints;
 
 /**
  * @title 前台购物车
@@ -419,8 +420,11 @@ class CartController extends CommonController
 	{
 		$uid = \request()->uid;
 		$param = $this->request->param();
-		$pid = intval($param["pid"]);
+		$pid = intval($param["pid"] ?? 0);
 		$pro = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
+		if (!$pro) {
+			return jsons(["status" => 400, "msg" => "商品不存在"]);
+		}
 		if ($pro["api_type"] == "resource") {
 			return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["product" => $pro]]);
 		}
@@ -1504,9 +1508,9 @@ class CartController extends CommonController
 	{
 		if ($this->request->isPost()) {
 			$params = $this->request->param();
-			$i = intval($params["i"]);
+			$i = filter_var($params["i"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0]]);
 			$qty = CheckoutCartInput::quantity($params["qty"] ?? null);
-			if (!is_numeric($i)) {
+			if ($i === false) {
 				return jsons(["status" => 400, "msg" => lang("CART_MODIFY_PROD_MUSH_NUMBER")]);
 			}
 			if (!is_numeric($qty) || $qty <= 0) {
@@ -1586,14 +1590,22 @@ class CartController extends CommonController
 		$prod = [];
 		foreach ($cart_data["products"] as $k => $value) {
 			$product = \App\Support\ThinkDbBridge::name("products")->field("id,name,is_truename,clientscount,api_type,upstream_pid,zjmf_api_id,pay_type")->where("id", $value["pid"])->find();
+			if (!$product) {
+				return jsons(["status" => 406, "msg" => "商品不存在"]);
+			}
 			$api = \App\Support\ThinkDbBridge::name("api_user_product")->field("ontrial,qty")->where("uid", $uid)->where("pid", $value["pid"])->find();
 			if (!empty($api)) {
 				$product["clientscount"] = intval($api["qty"]);
 			}
 			if ($product["api_type"] == "zjmf_api") {
 				$res = zjmfCurl($product["zjmf_api_id"], "cart/ontrialmax", ["pid" => $product["upstream_pid"]], 5, "GET");
-				if (!empty($res["data"])) {
-					$product["clientscount"] = intval($res["data"]["product"]["qty"]);
+				try {
+					$quota = UpstreamPurchaseConstraints::quota($res);
+				} catch (\UnexpectedValueException $error) {
+					return jsons(["status" => 406, "msg" => $error->getMessage()]);
+				}
+				if ($quota !== null) {
+					$product["clientscount"] = $quota;
 				}
 			}
 			if (empty($prod[$value["pid"]])) {
@@ -1864,11 +1876,11 @@ class CartController extends CommonController
 				return jsons(["status" => 406, "msg" => $validate->getError()]);
 			}
 			$pid = $param["pid"];
-			$billingcycle = $param["billingcycle"];
+			$billingcycle = $param["billingcycle"] ?? "";
 			$serverid = $param["serverid"] ?? 0;
 			$configoption = $param["configoption"] ?? [];
 			$customfield = $param["customfield"] ?? [];
-			$currencyid = $param["currencyid"];
+			$currencyid = $param["currencyid"] ?? priorityCurrency((int) $uid);
 			$checkout = intval($param["checkout"] ?? 0);
 			if (empty($billingcycle)) {
 				$product_model = new \app\common\model\ProductModel();
@@ -1881,6 +1893,9 @@ class CartController extends CommonController
 			$os = isset($param["os"]) ? $param["os"] : [];
 			$shop = new \app\common\logic\Shop($uid);
 			$product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
+			if (!$product) {
+				return jsons(["status" => 400, "msg" => "商品不存在"]);
+			}
 			if (!judgeOntrialNum($pid, $uid, $qty) && $billingcycle == "ontrial") {
 				return jsons(["status" => 400, "msg" => lang("CART_ONTRIAL_NUM", [$product["name"]])]);
 			}
@@ -1894,25 +1909,30 @@ class CartController extends CommonController
 				$prod = [];
 				$cart_data["products"][] = ["pid" => $pid, "qty" => $qty];
 				foreach ($cart_data["products"] as $k => $value) {
-					$product = \App\Support\ThinkDbBridge::name("products")->field("id,name,is_truename,clientscount,api_type,upstream_pid,zjmf_api_id,pay_type")->where("id", $value["pid"])->find();
+					$limitProduct = \App\Support\ThinkDbBridge::name("products")->field("id,name,is_truename,clientscount,api_type,upstream_pid,zjmf_api_id,pay_type")->where("id", $value["pid"])->find();
 					$api = \App\Support\ThinkDbBridge::name("api_user_product")->field("ontrial,qty")->where("uid", $uid)->where("pid", $value["pid"])->find();
 					if (!empty($api)) {
-						$product["clientscount"] = intval($api["qty"]);
+						$limitProduct["clientscount"] = intval($api["qty"]);
 					}
-					if ($product["api_type"] == "zjmf_api") {
-						$res = zjmfCurl($product["zjmf_api_id"], "cart/ontrialmax", ["pid" => $product["upstream_pid"]], 5, "GET");
-						if (!empty($res["data"])) {
-							$product["clientscount"] = intval($res["data"]["product"]["qty"]);
+					if ($limitProduct["api_type"] == "zjmf_api") {
+						$res = zjmfCurl($limitProduct["zjmf_api_id"], "cart/ontrialmax", ["pid" => $limitProduct["upstream_pid"]], 5, "GET");
+						try {
+							$quota = UpstreamPurchaseConstraints::quota($res);
+						} catch (\UnexpectedValueException $error) {
+							return jsons(["status" => 400, "msg" => $error->getMessage()]);
+						}
+						if ($quota !== null) {
+							$limitProduct["clientscount"] = $quota;
 						}
 					}
 					if (empty($prod[$value["pid"]])) {
-						$prod[$value["pid"]]["name"] = $product["name"];
-						$prod[$value["pid"]]["clientscount"] = $product["clientscount"];
+						$prod[$value["pid"]]["name"] = $limitProduct["name"];
+						$prod[$value["pid"]]["clientscount"] = $limitProduct["clientscount"];
 						$prod[$value["pid"]]["qty"] = $value["qty"];
 					} else {
 						$prod[$value["pid"]]["qty"] += $value["qty"];
 					}
-					$pay_type = json_decode($product["pay_type"], true);
+					$pay_type = json_decode($limitProduct["pay_type"], true);
 					$prod[$value["pid"]]["clientscount_rule"] = !getEdition() ? 0 : $pay_type["clientscount_rule"] ?? 0;
 				}
 				foreach ($prod as $k => $value) {
@@ -1931,31 +1951,33 @@ class CartController extends CommonController
 			}
 			if ($product["api_type"] == "zjmf_api" || $product["api_type"] == "resource") {
 				$result = zjmfCurl($product["zjmf_api_id"], "cart/stock_control", ["pid" => $product["upstream_pid"]], 30, "GET");
-				if ($result["status"] == 200) {
-					$upstream_data = $result["data"];
-					if (empty($upstream_data["product"])) {
-						return jsons(["status" => 400, "msg" => "商品缺货"]);
-					}
-					if ($upstream_data["product"]["hidden"] == 1) {
-						\App\Support\ThinkDbBridge::name("products")->where("id", $pid)->update(["hidden" => 1]);
-						return jsons(["status" => 400, "msg" => "商品不存在"]);
-					}
-					if ($upstream_data["product"]["stock_control"] && $upstream_data["product"]["qty"] <= 0) {
-						return jsons(["status" => 400, "msg" => lang("CART_SETTLE_PRO_STOCK_CONTROL", [$product["name"]])]);
-					}
+				try {
+					$upstream_data = ["product" => UpstreamPurchaseConstraints::stock($result)];
+				} catch (\UnexpectedValueException $error) {
+					return jsons(["status" => 400, "msg" => $error->getMessage()]);
+				}
+				if (empty($upstream_data["product"])) {
+					return jsons(["status" => 400, "msg" => "商品缺货"]);
+				}
+				if ($upstream_data["product"]["hidden"] == 1) {
+					\App\Support\ThinkDbBridge::name("products")->where("id", $pid)->update(["hidden" => 1]);
+					return jsons(["status" => 400, "msg" => "商品不存在"]);
+				}
+				if ($upstream_data["product"]["stock_control"] && $upstream_data["product"]["qty"] <= 0) {
+					return jsons(["status" => 400, "msg" => lang("CART_SETTLE_PRO_STOCK_CONTROL", [$product["name"]])]);
 				}
 			}
-			$host_data = json_decode($product["host"], true);
+			$host_data = json_decode($product["host"] ?? "", true);
 			$host = $param["host"] ?? "";
-			if ($host_data["show"] == 1 && isset($param["host"])) {
+			if (!empty($host_data["show"])) {
 				$check_res = $shop->checkHostName($host, $pid);
 				if ($check_res["status"] == 400) {
 					return jsons($check_res);
 				}
 			}
-			$password_data = json_decode($product["password"], true);
+			$password_data = json_decode($product["password"] ?? "", true);
 			$password = $param["password"] ?? "";
-			if ($password_data["show"] == 1 && isset($param["password"])) {
+			if (!empty($password_data["show"])) {
 				$check_res2 = $shop->checkHostPassword($password, $pid);
 				if ($check_res2["status"] == 400) {
 					return jsons($check_res2);
@@ -1963,7 +1985,7 @@ class CartController extends CommonController
 			}
 			$developer_app = checkDeveloperApp($pid);
 			if (!empty($developer_app)) {
-				$hostid = intval($param["hostid"]);
+				$hostid = intval($param["hostid"] ?? 0);
 				if (empty($hostid)) {
 					return jsons(["status" => 400, "msg" => lang("CART_CHECK_DEVELOPER_APP_HOST_ERROR")]);
 				}
@@ -1997,14 +2019,18 @@ class CartController extends CommonController
 	public function editToshopPage()
 	{
 		$params = $this->request->param();
-		$i = intval($params["i"]);
-		if (!is_numeric($i)) {
+		$i = filter_var($params["i"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0]]);
+		if ($i === false) {
 			return jsons(["status" => 400, "msg" => lang("CART_EDIT_TOSHOPPAGE_I_ISNUM")]);
 		}
 		$uid = \request()->uid;
 		$shop = new \app\common\logic\Shop($uid);
 		$cart_data = $shop->getProductSession($i);
-		$pid = $cart_data["pid"];
+		$pid = $cart_data["pid"] ?? 0;
+		if (!$pid || !is_string($cart_data["billingcycle"] ?? null) || !db("products")->where("id", $pid)->value("id")) {
+			return jsons(["status" => 400, "msg" => "商品不存在"]);
+		}
+		$cart_data += ["configoptions" => [], "customfield" => [], "qty" => 1, "hostid" => 0];
 		$billingcycle = $cart_data["billingcycle"];
 		$servers = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("s.id,s.name,s.noc")->leftJoin("server_groups sg", "sg.id = p.server_group")->leftJoin("servers s", "s.gid = sg.id")->where("p.id", $pid)->select()->toArray();
 		$serversfilter = [];
@@ -2096,7 +2122,7 @@ class CartController extends CommonController
 			$serverid = $param["serverid"] ?? 0;
 			$configoption = $param["configoption"] ?? [];
 			$customfield = $param["customfield"] ?? [];
-			$currencyid = $param["currencyid"];
+			$currencyid = $param["currencyid"] ?? priorityCurrency((int) $request->uid);
 			$qty = CheckoutCartInput::quantity($param["qty"] ?? 1);
 			if (!$qty) {
 				return jsons(["status" => 400, "msg" => "商品数量必须是1至" . CheckoutCartInput::MAX_QUANTITY . "的整数"]);
@@ -2105,8 +2131,11 @@ class CartController extends CommonController
 			$uid = $request->uid;
 			$shop = new \app\common\logic\Shop($uid);
 			$cart_data = $shop->getShoppingCart();
-			$pid = $cart_data["products"][intval($i)]["pid"];
+			$pid = $cart_data["products"][intval($i)]["pid"] ?? 0;
 			$product = \App\Support\ThinkDbBridge::name("products")->field("name")->where("id", $pid)->find();
+			if (!$product) {
+				return jsons(["status" => 400, "msg" => "商品不存在"]);
+			}
 			if (!judgeOntrialNum($pid, $uid, $qty, false, false, $i) && $billingcycle == "ontrial") {
 				return jsons(["status" => 400, "msg" => lang("CART_ONTRIAL_NUM", [$product["name"]])]);
 			}
@@ -2130,7 +2159,7 @@ class CartController extends CommonController
 			}
 			$developer_app = checkDeveloperApp($pid);
 			if (!empty($developer_app)) {
-				$hostid = intval($param["hostid"]);
+				$hostid = intval($param["hostid"] ?? 0);
 				if (empty($hostid)) {
 					return jsons(["status" => 400, "msg" => lang("CART_CHECK_DEVELOPER_APP_HOST_ERROR")]);
 				}
@@ -2429,10 +2458,10 @@ class CartController extends CommonController
 	public function removeProduct(\think\Request $request)
 	{
 		$param = $this->request->param();
-		$i = $param["i"];
+		$i = $param["i"] ?? [];
 		$uid = $request->uid;
-		if (!is_array($param["i"])) {
-			$i = [intval($param["i"])];
+		if (!is_array($i)) {
+			$i = [intval($i)];
 		}
 		$shop = new \app\common\logic\Shop($uid);
 		$shop->removeProduct($i);
@@ -3306,7 +3335,7 @@ class CartController extends CommonController
 		$conf = $conf["products"] ?? [];
 		$currency = getUserCurrency(request()->uid);
 		foreach ($cart_data as $key => &$val) {
-			$val["conf"] = $conf[$key];
+			$val["conf"] = $conf[$key] ?? [];
 			$param = [$currency, $val["productid"], $val["conf"]];
 			$val["conf_child"] = $this->getProductDetail($param);
 		}
@@ -3317,14 +3346,15 @@ class CartController extends CommonController
 	{
 		list($currency, $pid, $confs) = $param;
 		$data = [];
-		$conf = $confs["configoptions"];
+		$conf = is_array($confs["configoptions"] ?? null) ? $confs["configoptions"] : [];
 		$options = \App\Support\ThinkDbBridge::name("product_config_options")->whereIn("id", array_keys($conf))->where("hidden", 0)->select()->toArray();
 		foreach ($options as $key => $val) {
 			if (empty($val)) {
 				continue;
 			}
 			$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $val["id"])->where("id", $conf[$val["id"]])->where("hidden", 0)->find();
-			$config_show = ["option_type" => $val["option_type"], "name" => explode("|", $val["option_name"])[1] ? explode("|", $val["option_name"])[1] : $val["option_name"]];
+			$option_name = explode("|", $val["option_name"]);
+			$config_show = ["option_type" => $val["option_type"], "name" => ($option_name[1] ?? "") ?: $option_name[0]];
 			if ($val["option_type"] == 3) {
 				if ($conf[$val["id"]] == 1) {
 					$config_show["sub_name"] = "是";
@@ -3341,7 +3371,11 @@ class CartController extends CommonController
 						$config_show["sub_name"] = $qty_minimum . $val["unit"];
 					}
 				} else {
-					$config_show["sub_name"] = explode("|", $suboptions["option_name"])[1] ? explode("|", $suboptions["option_name"])[1] : $suboptions["option_name"];
+					if (!$suboptions) {
+						continue;
+					}
+					$sub_name = explode("|", $suboptions["option_name"]);
+					$config_show["sub_name"] = ($sub_name[1] ?? "") ?: $sub_name[0];
 					$pos = strpos($config_show["sub_name"], "^");
 					if ($pos !== false) {
 						$sub_arr = explode("^", $config_show["sub_name"]);

@@ -1070,8 +1070,20 @@ class InvoiceController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
 		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("uid,subtotal,total")->where("id", $id)->find();
+		if (!$invoices) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->mayAccessClientId((int) $invoices["uid"])) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		$client = \App\Support\ThinkDbBridge::name("clients")->field("credit,currency")->where("id", $invoices["uid"])->find();
+		if (!$client) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
 		$currency = \App\Support\ThinkDbBridge::name("currencies")->field("prefix,suffix")->where("id", $client["currency"])->find();
+		if (!$currency) {
+			return jsonrule(["status" => 400, "msg" => "货币配置不存在"]);
+		}
 		$prefix = $currency["prefix"];
 		$suffix = $currency["suffix"];
 		$client_credit = $prefix . $client["credit"] . $suffix;

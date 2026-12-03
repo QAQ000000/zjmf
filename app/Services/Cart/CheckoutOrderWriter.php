@@ -105,7 +105,8 @@ final class CheckoutOrderWriter
                 if (!$product) {
                     throw new RuntimeException('产品不存在');
                 }
-                $hostRule = json_decode($product['host'], true);
+                $hostRule = json_decode((string) ($product['host'] ?? ''), true);
+                $hostRule = is_array($hostRule) ? $hostRule : [];
                 $item['password'] = empty($password) ? '' : cmf_encrypt($password);
                 $item = array_replace($item, HostUpstreamBinding::snapshot($product));
                 $item['serverid'] = HostUpstreamBinding::localServerId($product);
@@ -136,7 +137,7 @@ final class CheckoutOrderWriter
                         $item['nextduedate'] = 0;
                     }
                     $item['domain'] = $quantity > 1 || empty($hostname)
-                        ? generateHostName($hostRule['prefix'], $hostRule['rule'], $hostRule['show'])
+                        ? generateHostName($hostRule['prefix'] ?? '', is_array($hostRule['rule'] ?? null) ? $hostRule['rule'] : [], $hostRule['show'] ?? 0)
                         : $hostname;
                     $hostId = DB::table('host')->insertGetId($item);
                     $hosts[] = ['hid' => $hostId, 'billingcycle' => $item['billingcycle']];

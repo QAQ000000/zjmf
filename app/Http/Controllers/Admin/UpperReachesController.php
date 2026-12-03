@@ -34,6 +34,7 @@ class UpperReachesController extends AdminBaseController
 	{
 		try {
 			$params = $this->request->param();
+			$where = [];
 			$id = !empty($params["id"]) ? trim($params["id"]) : "";
 			$type = !empty($params["type"]) ? trim($params["type"]) : "";
 			$name = !empty($params["name"]) ? trim($params["name"]) : "";

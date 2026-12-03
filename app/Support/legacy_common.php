@@ -3188,13 +3188,13 @@ function generateHostName($prefix, $rule = [], $host_show = 0)
 	$str_lower = strtolower($str_upper);
 	$str_num = "0123456789";
 	$randstr = $str = "";
-	if ($rule["upper"]) {
+	if (($rule["upper"] ?? 0)) {
 		$str .= $str_upper;
 	}
-	if ($rule["lower"]) {
+	if (($rule["lower"] ?? 0)) {
 		$str .= $str_lower;
 	}
-	if ($rule["num"]) {
+	if (($rule["num"] ?? 0)) {
 		$str .= $str_num;
 	}
 	if (empty($str)) {
@@ -3285,26 +3285,32 @@ function verifyHostname($pid, $hostname)
 	}
 	$msg = "主机名";
 	$product = \App\Support\ThinkDbBridge::name("products")->field("host")->where("id", $pid)->find();
-	$host = json_decode($product["host"], true);
-	$prefix = $host["prefix"];
+	if (!$product) {
+		return ["status" => 400, "msg" => "产品不存在"];
+	}
+	$host = json_decode((string) $product["host"], true);
+	if (!is_array($host) || !is_array($host["rule"] ?? null) || !isset($host["rule"]["len_num"])) {
+		return ["status" => 400, "msg" => "产品主机名配置无效"];
+	}
+	$prefix = $host["prefix"] ?? "";
 	$msg .= "前缀必须是{$prefix};";
 	if (strpos($hostname, $prefix) !== 0) {
 		$flag = false;
 	}
 	$rule = $host["rule"];
-	if ($rule["upper"]) {
+	if (($rule["upper"] ?? 0)) {
 		$msg .= "含大写字母;";
 		if (!preg_match("/[A-Z]/", $hostname)) {
 			$flag = false;
 		}
 	}
-	if ($rule["lower"]) {
+	if (($rule["lower"] ?? 0)) {
 		$msg .= "含小写字母;";
 		if (!preg_match("/[a-z]/", $hostname)) {
 			$flag = false;
 		}
 	}
-	if ($rule["num"] && !preg_match("/[0-9]/", $hostname)) {
+	if (($rule["num"] ?? 0) && !preg_match("/[0-9]/", $hostname)) {
 		$msg .= "含数字;";
 		if (!preg_match("/[0-9]/", $hostname)) {
 			$flag = false;
@@ -3467,6 +3473,9 @@ function judgeOntrialNum($pid, $uid, $qty, $admin = false, $cart = false, $edit 
 		return false;
 	}
 	$pro = \App\Support\ThinkDbBridge::name("products")->field("pay_type,api_type,upstream_pid,zjmf_api_id")->where("id", $pid)->find();
+	if (!$pro) {
+		return false;
+	}
 	$pay_type = $pro["pay_type"];
 	$pay_type = json_decode($pay_type, true);
 	$pay_ontrial_num = $pay_type["pay_ontrial_num"] ?? 1;
@@ -3481,12 +3490,22 @@ function judgeOntrialNum($pid, $uid, $qty, $admin = false, $cart = false, $edit 
 		$cart_data = \App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->value("cart_data");
 		$cart_data = json_decode($cart_data ?? "", true);
 		$products = $cart_data["products"] ?? [];
-		if ($edit >= 0) {
-			$products[intval($edit)]["qty"] = 0;
+		if (!is_array($products)) {
+			return false;
 		}
-		foreach ($products as $product) {
+		foreach ($products as $position => $product) {
+			if ($edit >= 0 && (string) $position === (string) intval($edit)) {
+				continue;
+			}
+			if (!is_array($product) || !isset($product["pid"], $product["billingcycle"])) {
+				return false;
+			}
+			$quantity = \App\Services\Cart\CheckoutCartInput::positiveInteger($product["qty"] ?? 1);
+			if (!$quantity) {
+				return false;
+			}
 			if ($product["pid"] == $pid && $product["billingcycle"] == "ontrial") {
-				$host_ontrial_count += $product["qty"] ?? 1;
+				$host_ontrial_count += $quantity;
 			}
 		}
 	}
@@ -3499,8 +3518,13 @@ function judgeOntrialNum($pid, $uid, $qty, $admin = false, $cart = false, $edit 
 	}
 	if ($pro["api_type"] == "zjmf_api") {
 		$res = zjmfCurl($pro["zjmf_api_id"], "cart/ontrialmax", ["pid" => $pro["upstream_pid"]], 5, "GET");
-		if (!empty($res["data"][0]) && $res["data"]["product"]["api_type"] != "resource") {
-			$pay_ontrial_num = intval($res["data"]["product"]["ontrial"]);
+		try {
+			$upstreamLimit = \App\Services\Cart\UpstreamPurchaseConstraints::quota($res, "ontrial");
+		} catch (\UnexpectedValueException) {
+			return false;
+		}
+		if ($upstreamLimit !== null) {
+			$pay_ontrial_num = $upstreamLimit;
 		}
 	}
 	if ($host_ontrial_count <= $pay_ontrial_num) {

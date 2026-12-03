@@ -356,9 +356,19 @@ class AffiliateController extends GetUserController
 		} else {
 			$order = "a.id";
 		}
-		$uid = $this->request->id;
+		$uid = (int) ($this->request->id ?? 0);
+		if ($uid < 1) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->mayAccessClientId($uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
+		$where = [];
 		$params = $this->request->param();
 		$data = \App\Support\ThinkDbBridge::name("affiliates")->field("id")->where("uid", $uid)->find();
+		if (!$data) {
+			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => [], "total" => 0]);
+		}
 		$rows = \App\Support\ThinkDbBridge::name("affiliates_user")->alias("a")->join("clients c", "a.uid=c.id")->field("c.id,c.create_time,c.username,c.companyname,c.lastlogin")->where($where)->where("a.affid", $data["id"])->where(function (\think\db\Query $query) use($params) {
 			if (!empty($params["username"])) {
 				$search_desc = $params["username"];
@@ -482,14 +492,24 @@ class AffiliateController extends GetUserController
 		$limit = input("limit") ?? config("limit");
 		$order = input("order") ?? "i.id";
 		$sort = input("sort") ?? "desc";
-		$start_time = $param["start_time"];
-		if ($start_time[0]) {
+		$where = [];
+		$start_time = is_array($param["start_time"] ?? null) ? $param["start_time"] : [];
+		if (!empty($start_time[0])) {
 			$where[] = ["i.paid_time", "egt", $start_time[0]];
 		}
-		if ($start_time[1]) {
+		if (!empty($start_time[1])) {
 			$where[] = ["i.paid_time", "elt", $start_time[1]];
 		}
-		$id = $this->request->id;
+		$id = (int) ($this->request->id ?? 0);
+		if ($id < 1) {
+			return jsons(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->mayAccessClientId($id)) {
+			return jsons(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
+		if (!\App\Support\ThinkDbBridge::name("affiliates")->where("uid", $id)->value("id")) {
+			return jsons(["status" => 200, "data" => [], "msg" => lang("SUCCESS MESSAGE"), "total" => 0]);
+		}
 		$uids = getids($id);
 		$ladder = getLadder($id, $uids);
 		$total = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("orders o", "i.id=o.invoiceid")->field("i.status,i.type,i.subtotal,i.paid_time,c.username,o.id,c.id as uid,i.create_time,i.id as invoiceid,cu.prefix,cu.suffix,i.is_aff,i.aff_commission,i.aff_commmission_bates,i.aff_commmission_bates_type")->where("i.delete_time", 0)->where("i.status", "=", "Paid")->where("c.id", "in", $uids)->select()->toArray();

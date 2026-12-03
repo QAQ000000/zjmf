@@ -27,27 +27,33 @@ class Cart
 	public function getProductCycle($pid, $currencyid)
 	{
 		$product = \App\Support\ThinkDbBridge::name("products")->field("id,name,description,pay_type,host,password,allow_qty,stock_control,qty")->where("id", $pid)->find();
+		if (!$product) {
+			return [];
+		}
 		$product = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $product);
-		$product["host"] = json_decode($product["host"], true);
+		$product["host"] = json_decode((string) $product["host"], true);
+		$product["host"] = is_array($product["host"]) ? $product["host"] : [];
 		$product["host"]["host"] = generateHostName($product["host"]["prefix"] ?? null, $product["host"]["rule"] ?? [], $product["host"]["show"] ?? 0);
-		$product["password"] = json_decode($product["password"], true);
+		$product["password"] = json_decode((string) $product["password"], true);
+		$product["password"] = is_array($product["password"]) ? $product["password"] : [];
 		$product["password"]["password"] = generateHostPassword($product["password"], $product["type"] ?? "");
 		$paytype = (array) json_decode($product["pay_type"]);
+		$paytype["pay_type"] ??= "";
 		$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $pid)->where("currency", $currencyid)->find();
 		$product["cycle"] = $cycle = [];
-		if (!empty($paytype["pay_ontrial_status"]) && $pricing["ontrial"] >= 0) {
+		if (!empty($paytype["pay_ontrial_status"]) && isset($pricing["ontrial"]) && $pricing["ontrial"] >= 0) {
 			$cycle["product_price"] = $pricing["ontrial"];
 			$cycle["setup_fee"] = $pricing["ontrialfee"];
 			$cycle["billingcycle"] = "ontrial";
 			$cycle["billingcycle_zh"] = lang("ONTRIAL");
-			$cycle["pay_ontrial_cycle"] = $paytype["pay_ontrial_cycle"];
+			$cycle["pay_ontrial_cycle"] = $paytype["pay_ontrial_cycle"] ?? 0;
 			$product["cycle"][] = $cycle;
 		}
 		$price_type = config("price_type");
 		$billingcycles = array_keys($price_type);
-		if ($paytype["pay_type"] == "onetime" && $pricing["onetime"] >= 0) {
+		if ($paytype["pay_type"] == "onetime" && isset($pricing["onetime"]) && $pricing["onetime"] >= 0) {
 			$cycle["product_price"] = $pricing["onetime"];
 			$cycle["setup_fee"] = $pricing["osetupfee"];
 			$cycle["billingcycle"] = "onetime";
@@ -64,17 +70,17 @@ class Cart
 				foreach ($billingcycles as $billingcycle) {
 					$cycle1 = [];
 					if ($billingcycle != "ontrial" && $billingcycle != "onetime" && $billingcycle != "free") {
-						if ($pricing[$billingcycle] >= 0) {
+						if (isset($pricing[$billingcycle]) && $pricing[$billingcycle] >= 0) {
 							$cycle1["product_price"] = $pricing[$billingcycle];
 							$cycle1["setup_fee"] = $pricing[$price_type[$billingcycle][1]];
 							$cycle1["billingcycle"] = $billingcycle;
 							$cycle1["billingcycle_zh"] = lang(strtoupper($billingcycle));
 							if ($billingcycle == "hour") {
-								$cycle1["hour_cycle"] = $paytype["pay_hour_cycle"];
-								$cycle1["billingcycle_zh"] = $paytype["pay_hour_cycle"] . $cycle1["billingcycle_zh"];
+								$cycle1["hour_cycle"] = ($paytype["pay_hour_cycle"] ?? 1);
+								$cycle1["billingcycle_zh"] = ($paytype["pay_hour_cycle"] ?? 1) . $cycle1["billingcycle_zh"];
 							} elseif ($billingcycle == "day") {
-								$cycle1["day_cycle"] = $paytype["pay_day_cycle"];
-								$cycle1["billingcycle_zh"] = $paytype["pay_day_cycle"] . $cycle1["billingcycle_zh"];
+								$cycle1["day_cycle"] = ($paytype["pay_day_cycle"] ?? 1);
+								$cycle1["billingcycle_zh"] = ($paytype["pay_day_cycle"] ?? 1) . $cycle1["billingcycle_zh"];
 							}
 							$product["cycle"][] = $cycle1;
 						}
@@ -95,12 +101,15 @@ class Cart
 		$product = array_map(function ($v) {
 			return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 		}, $product);
-		$product["host"] = json_decode($product["host"], true);
-		$product["host"]["host"] = generateHostName($product["host"]["rule"]);
-		$product["password"] = json_decode($product["password"], true);
+		$product["host"] = json_decode((string) $product["host"], true);
+		$product["host"] = is_array($product["host"]) ? $product["host"] : [];
+		$product["host"]["host"] = generateHostName($product["host"]["prefix"] ?? null, $product["host"]["rule"] ?? [], $product["host"]["show"] ?? 0);
+		$product["password"] = json_decode((string) $product["password"], true);
+		$product["password"] = is_array($product["password"]) ? $product["password"] : [];
 		$product["password"]["password"] = generateHostPassword($product["password"]);
 		$paytype = (array) json_decode($product["pay_type"]);
 		$product["pay_type"] = $paytype;
+		$product["child"] = [];
 		$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $pid)->where("currency", $currencyid)->select();
 		foreach ($pricings as $key => $pricing) {
 			if (!isset($product["child"][$currencyid])) {
@@ -484,11 +493,15 @@ class Cart
 	public function getProductPriceArea($pid)
 	{
 		$v = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
-		$paytype = json_decode($v["pay_type"], true);
+		if (!$v) {
+			return [];
+		}
+		$paytype = (array) json_decode($v["pay_type"], true);
+		$paytype["pay_type"] ??= "";
 		$currencyid = getDefaultCurrencyId();
 		$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $v["id"])->where("currency", $currencyid)->find();
 		if (!empty($paytype["pay_ontrial_status"])) {
-			if ($pricing["ontrial"] >= 0) {
+			if (isset($pricing["ontrial"]) && $pricing["ontrial"] >= 0) {
 				$v["product_price"] = $pricing["ontrial"];
 				$v["setup_fee"] = $pricing["ontrialfee"];
 				$v["billingcycle"] = "ontrial";
@@ -506,7 +519,7 @@ class Cart
 			$v["billingcycle"] = "free";
 			$v["billingcycle_zh"] = lang("FREE");
 		} elseif ($paytype["pay_type"] == "onetime") {
-			if ($pricing["onetime"] >= 0) {
+			if (isset($pricing["onetime"]) && $pricing["onetime"] >= 0) {
 				$v["product_price"] = $pricing["onetime"];
 				$v["setup_fee"] = $pricing["osetupfee"];
 				$v["billingcycle"] = "onetime";
@@ -608,7 +621,7 @@ class Cart
 			}
 		}
 		if ($paytype["pay_type"] == "recurring" && in_array($v["type"], array_keys(config("developer_app_product_type")))) {
-			if ($pricing["annually"] > 0) {
+			if (($pricing["annually"] ?? -1) > 0) {
 				$v["product_price"] = $pricing["annually"];
 				$v["setup_fee"] = $pricing["asetupfee"];
 				$v["billingcycle"] = "annually";
@@ -618,7 +631,7 @@ class Cart
 		$v["product_price"] = bcadd($v["setup_fee"], $v["product_price"], 2);
 		$cart_logic = new Cart();
 		$rebate_total = 0;
-		$config_total = $cart_logic->getProductDefaultConfigPrice($v["id"], $currencyid, $v["billingcycle"], $rebate_total);
+		$config_total = $v["billingcycle"] !== "" ? $cart_logic->getProductDefaultConfigPrice($v["id"], $currencyid, $v["billingcycle"], $rebate_total) : 0;
 		$v["product_price"] = $v["product_count"] = bcadd($v["product_price"], $config_total, 2);
 		if ($v["api_type"] == "zjmf_api" && $v["upstream_version"] > 0 && $v["upstream_price_type"] == "percent") {
 			$v["product_price"] = bcmul($v["product_price"], $v["upstream_price_value"], 2) / 100;
@@ -629,13 +642,19 @@ class Cart
 	public function getProductPriceArea1($pid)
 	{
 		$product = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
-		$pay_type = json_decode($product["pay_type"], true);
-		if ($pay_type["pay_type"] == "free") {
+		if (!$product) {
+			return [];
+		}
+		$pay_type = (array) json_decode($product["pay_type"], true);
+		if (($pay_type["pay_type"] ?? "") == "free") {
 			return [bcsub(0, 0, 2), bcsub(0, 0, 2)];
 		}
 		$currency = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
 		$allow = $this->getProductCycle($pid, $currency);
-		$cycles = $allow["cycle"];
+		$cycles = $allow["cycle"] ?? [];
+		if (!$cycles) {
+			return [];
+		}
 		$price_type = config("price_type");
 		$options = \App\Support\ThinkDbBridge::name("product_config_options")->alias("a")->field("a.id as cid,a.option_type,a.qty_minimum,a.is_discount,a.option_name,a.is_rebate")->leftJoin("product_config_groups b", "a.gid = b.id")->leftJoin("product_config_links c", "c.gid = b.id")->leftJoin("products d", "c.pid = d.id")->where("d.id", $pid)->where("a.hidden", 0)->select()->toArray();
 		$range = [];
@@ -682,6 +701,9 @@ class Cart
 					}
 					$area[] = $sub_total;
 					$area[] = $other_sub_total;
+				}
+				if (!$area) {
+					return [];
 				}
 				$sub_min += min($area);
 				$sub_max += max($area);

@@ -67,8 +67,8 @@ class NewsController extends \cmf\controller\HomeBaseController
 		$returndata = [];
 		$pagecount = 9;
 		$param = $request->param();
-		$page = intval($param["page"]) ?: 1;
-		$limit = intval($param["limit"]) ?: 10;
+		$page = max(1, intval($param["page"] ?? 1));
+		$limit = max(1, intval($param["limit"] ?? 10) ?: 10);
 		$where = [["hidden", "=", 0]];
 		if (isset($param["parent_id"]) && $param["parent_id"] > 0) {
 			$tmp = \App\Support\ThinkDbBridge::name("news_type")->find($param["parent_id"]);
@@ -88,7 +88,7 @@ class NewsController extends \cmf\controller\HomeBaseController
 			$where[] = ["content|title", "LIKE", "%" . $param["search"] . "%", "OR"];
 		}
 		$news_menu = \App\Support\ThinkDbBridge::name("news_menu as m")->field("m.*,news.content")->leftJoin("news", "m.id=news.relid")->where($where)->withAttr("news.content", function ($value) {
-			return mb_substr($value, 0, 50);
+			return mb_substr($value ?? "", 0, 50);
 		})->order("push_time", "DESC")->page($page, $limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("news_menu as m")->leftJoin("news", "m.id=news.relid")->where($where)->count();
 		$url = $this->upload_url;
@@ -98,7 +98,7 @@ class NewsController extends \cmf\controller\HomeBaseController
 		}, $news_menu);
 		$returndata["pagecount"] = $pagecount;
 		$returndata["page"] = $page;
-		$returndata["search"] = $param["search"];
+		$returndata["search"] = $param["search"] ?? "";
 		$returndata["total_page"] = ceil($count / $pagecount);
 		$returndata["count"] = $count;
 		return json(["status" => 200, "data" => $returndata]);
@@ -252,8 +252,8 @@ class NewsController extends \cmf\controller\HomeBaseController
 		$returndata = [];
 		$pagecount = 9;
 		$param = $request->param();
-		$page = intval($param["page"]) ?: 1;
-		$limit = intval($param["limit"]) ?: 10;
+		$page = max(1, intval($param["page"] ?? 1));
+		$limit = max(1, intval($param["limit"] ?? 10) ?: 10);
 		$where = [["hidden", "=", 0]];
 		if (isset($param["parent_id"]) && $param["parent_id"] > 0) {
 			$tmp = \App\Support\ThinkDbBridge::name("news_type")->find($param["parent_id"]);
@@ -273,18 +273,18 @@ class NewsController extends \cmf\controller\HomeBaseController
 			$where[] = ["content|title", "LIKE", "%" . $param["search"] . "%", "OR"];
 		}
 		$news_menu = \App\Support\ThinkDbBridge::name("news_menu as m")->field("m.*,news.content")->leftJoin("news", "m.id=news.relid")->where($where)->withAttr("news.content", function ($value) {
-			return mb_substr($value, 0, 50);
+			return mb_substr($value ?? "", 0, 50);
 		})->order("push_time", "DESC")->page($page, $limit)->select()->toArray();
 		$count = \App\Support\ThinkDbBridge::name("news_menu as m")->leftJoin("news", "m.id=news.relid")->where($where)->count();
 		$url = $this->upload_url;
 		$returndata["list"] = array_map(function ($v) use($url) {
-			$v["content"] = strip_tags(htmlspecialchars_decode(htmlspecialchars_decode($v["content"])));
+			$v["content"] = strip_tags(htmlspecialchars_decode(htmlspecialchars_decode($v["content"] ?? "")));
 			$v["head_img"] = isset($v["head_img"][0]) ? $url . $v["head_img"] : "";
 			return $v;
 		}, $news_menu);
 		$returndata["pagecount"] = $pagecount;
 		$returndata["page"] = $page;
-		$returndata["search"] = $param["search"];
+		$returndata["search"] = $param["search"] ?? "";
 		$returndata["total_page"] = ceil($count / $pagecount);
 		$returndata["count"] = $count;
 		return json(["status" => 200, "data" => $returndata]);

@@ -95,6 +95,70 @@ class CartPricingBehaviorTest extends TestCase
         ];
     }
 
+    public static function upstreamQuotaResponses(): iterable
+    {
+        $cases = [
+            'no per-client override' => [['status' => 200, 'data' => ['product' => []]], 2, 0, true],
+            'empty override keeps the local limit' => [['status' => 200, 'data' => ['product' => []]], 1, 1, false],
+            'explicit positive quota is enforced' => [['status' => 200, 'data' => ['product' => ['qty' => '1']]], 5, 1, false],
+            'explicit zero quota remains unlimited' => [['status' => 200, 'data' => ['product' => ['qty' => 0]]], 1, 1, true],
+            'resource stock is not a client quota' => [['status' => 200, 'data' => ['product' => ['api_type' => 'resource', 'qty' => 99]]], 1, 1, false],
+            'failed upstream cannot clear a local limit' => [['status' => 400, 'data' => ['product' => ['qty' => 0]]], 1, 1, false],
+            'missing response data is rejected' => [['status' => 200], 5, 0, false],
+            'missing quota key is rejected' => [['status' => 200, 'data' => ['product' => ['ontrial' => 1]]], 5, 0, false],
+            'nonnumeric quota is rejected' => [['status' => 200, 'data' => ['product' => ['qty' => 'unknown']]], 5, 0, false],
+            'invalid product structure is rejected' => [['status' => 200, 'data' => ['product' => 'invalid']], 5, 0, false],
+        ];
+        foreach (['home', 'openapi'] as $channel) {
+            foreach ($cases as $label => $case) {
+                yield $channel.' '.$label => [$channel, ...$case];
+            }
+        }
+    }
+
+    #[DataProvider('upstreamQuotaResponses')]
+    public function test_upstream_quota_contract_preserves_limits_and_checkout_atomicity(
+        string $channel, array $response, int $localLimit, int $existing, bool $accepted
+    ): void {
+        Schema::create('zjmf_finance_api', function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->integer('is_resource')->default(0);
+            foreach (['hostname', 'username', 'password'] as $column) {
+                $table->string($column)->default('');
+            }
+        });
+        DB::table('zjmf_finance_api')->insert(['id' => 1, 'hostname' => 'https://quota.example.invalid']);
+        DB::table('products')->where('id', 11)->update([
+            'api_type' => 'zjmf_api', 'zjmf_api_id' => 1, 'upstream_pid' => 51, 'clientscount' => $localLimit,
+        ]);
+        if ($existing) {
+            DB::table('host')->insert(['uid' => 7, 'productid' => 11, 'domainstatus' => 'Active']);
+        }
+        $this->seedCart([$this->boundaryCartLine()]);
+        $original = DB::table('cart_session')->value('cart_data');
+        Cache::put('zjmf_finance_jwt_1', 'synthetic-quota-token', 60);
+        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()
+            ->with('https://quota.example.invalid/cart/ontrialmax', ['pid' => 51], 5, 'GET', ['Authorization: Bearer synthetic-quota-token'])
+            ->andReturn($response);
+        $this->authenticateCustomer();
+        $route = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
+        $result = $this->postJson($route, [])->assertOk();
+
+        $result->assertJsonPath('status', $accepted ? 200 : ($channel === 'home' ? 406 : 400));
+        $this->assertDatabaseCount('orders', $accepted ? 1 : 0);
+        $this->assertDatabaseCount('invoices', $accepted ? 1 : 0);
+        $this->assertDatabaseCount('host', $existing + ($accepted ? 1 : 0));
+        $this->assertDatabaseHas('products', ['id' => 11, 'qty' => $accepted ? 19 : 20]);
+        if ($accepted) {
+            $this->assertEquals(120, DB::table('invoices')->sole()->total);
+            $this->assertEquals(120, DB::table('orders')->sole()->amount);
+        } else {
+            $this->assertSame($original, DB::table('cart_session')->value('cart_data'));
+            $this->assertDatabaseEmpty('invoice_items');
+        }
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
     #[DataProvider('channels')]
     public function test_explicit_selection_without_a_match_rejects_and_omitted_selection_buys_the_cart(string $channel): void
     {
