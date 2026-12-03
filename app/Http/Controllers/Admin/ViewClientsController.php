@@ -54,7 +54,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$param = $request->param();
 		$result["titleList"] = ["ID", "姓名", "实名认证名称", "身份证号码", "认证方式", "认证类型", "状态/原因", "提交时间", "操作"];
 		$result["tip"] = "客户在进行实名认证时提交的信息记录，可在此下载证件及人工审核。<a href='https://www.idcsmart.com/wiki_list/401.html' target='_blank'>帮助文档</a>";
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$result["search"] = config("client_certifi_status");
 		$UserManage = controller("UserManage");
 		$res = $UserManage->cerifyLogList(request());
@@ -75,7 +75,7 @@ class ViewClientsController extends ViewAdminBaseController
 	{
 		$param = $request->param();
 		$result["titleList"] = ["ID", "客户姓名", "收入", "余额", "创建时间", "添加销售"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$common = controller("common");
 		$saleList = $common->saleList();
 		$result["saleList"] = $saleList["data"];
@@ -101,7 +101,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["tip"] = "系统内所有客户信息，点击姓名可查看更多详细信息并对客户进行管理。<a href='#'>帮助文档</a>";
 		$result["btnText"] = "添加客服";
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$UserManage = controller("UserManage");
 		$res = $UserManage->clientList(request());
 		$result["search"] = $res["search"];
@@ -122,12 +122,12 @@ class ViewClientsController extends ViewAdminBaseController
 		$param = $request->param();
 		$result["titleList"] = ["客户", "产品", "金额", "提成", "类型"];
 		$result["tip"] = "有效查看销售人员的业绩。<a href=\"https://www.idcsmart.com/wiki_list/398.html\" target=\"_blank\">帮助文档</a>";
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$sale = controller("sale");
 		$saleUsers = $sale->saleUsers();
 		$result["saleUsers"] = $saleUsers["list"];
 		$timetype = $sale->getTimetype($request);
-		$result["timetype"] = $saleUsers["data"]["time_type"];
+		$result["timetype"] = $timetype["data"]["time_type"] ?? [];
 		$saleStatistics = $sale->saleStatistics();
 		$result["last_month"] = $saleStatistics["last_month"];
 		$result["month"] = $saleStatistics["month"];
@@ -157,7 +157,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$param = $request->param();
 		$result["titleList"] = ["ID", "姓名(公司名)", "访问数量", "注册数量", "订购数量", "总佣金", "已提现佣金"];
 		$result["seachList"] = [["type" => "text", "label" => "客户名", "name" => "username", "content" => ""], ["type" => "text", "label" => "可提现佣金", "name" => "balance", "content" => ""], ["type" => "text", "label" => "访问量", "name" => "visitors", "content" => ""], ["type" => "text", "label" => "已提现佣金", "name" => "withdrawn", "content" => ""], ["type" => "text", "label" => "注册数量", "name" => "registcount", "content" => ""]];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$affiliate = controller("affiliate");
 		$res = $affiliate->index($request);
 		$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["total"]);
@@ -174,7 +174,7 @@ class ViewClientsController extends ViewAdminBaseController
 	{
 		$param = $request->param();
 		$result["tip"] = "根据不同客户的各种状态、销售、语言、国家及注册时长进行选择推送消息。<a href='https://bbs.idcsmart.com/forum.php?mod=viewthread&tid=67&extra=page%3D1%26filter%3Dtypeid%26typeid%3D7' target='_blank'>帮助文档</a>";
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$sendMessageBatch = controller("sendMessageBatch");
 		$searchParams = $sendMessageBatch->getSearchParams();
 		$result["api_type"] = $searchParams["data"]["api_type"];
@@ -198,7 +198,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function configclientgroups(\think\Request $request)
 	{
 		$param = $request->param();
-		$result["seleTab"] = $param["seleTab"] ? $param["seleTab"] : "client";
+		$result["seleTab"] = ($param["seleTab"] ?? null) ?: "client";
 		$result["navTabs"] = [["label" => "客户分组", "name" => "client"], ["label" => "商品分组", "name" => "goods"], ["label" => "折扣设置", "name" => "discount"]];
 		$result["tip"] = "系统内所有客户信息，点击姓名可查看更多详细信息并对客户进行管理。<a href='https://www.idcsmart.com/wiki_list/400.html' target='_blank'>帮助文档</a>";
 		if ($result["seleTab"] == "client") {
@@ -213,7 +213,7 @@ class ViewClientsController extends ViewAdminBaseController
 			$result["titleList"] = ["分组名", "操作"];
 			$result["btnText"] = "添加分组";
 			$result["modalTitle"] = $result["btnText"];
-			$result["page"] = $param["page"] ? $param["page"] : 1;
+			$result["page"] = ($param["page"] ?? null) ?: 1;
 			$product = controller("product");
 			$res = $product->groupList();
 			$result["pageSize"] = $this->ajaxPages($res["list"], 10, $result["page"], $res["total"]);
@@ -232,9 +232,9 @@ class ViewClientsController extends ViewAdminBaseController
 	{
 		$param = $request->param();
 		$result["tip"] = "系统内所有客户信息，点击姓名可查看更多详细信息并对客户进行管理。<a href='https://bbs.idcsmart.com/forum.php?mod=viewthread&tid=67&extra=page%3D1%26filter%3Dtypeid%26typeid%3D7' target='_blank'>帮助文档</a>";
-		$result["seleTab"] = $param["seleTab"] ? $param["seleTab"] : "first";
+		$result["seleTab"] = ($param["seleTab"] ?? null) ?: "first";
 		$result["navTabs"] = [["label" => "设置", "name" => "first"], ["label" => "接口设置", "name" => "second"]];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$config_certifi = controller("config_certifi");
 		$detail = $config_certifi->detail();
 		$detail["data"]["certifi_select"] = explode(",", $detail["data"]["certifi_select"]);
@@ -290,7 +290,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["titleList"] = ["客户等级", "收入", "购买商品数量", "累计登录次数", "最近登录次数", "续费次数", "最近续费次数", "操作"];
 		$result["btnText"] = "添加客服等级";
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$UserLevel = controller("UserLevel");
 		$res = $UserLevel->getList();
 		$result["pageSize"] = $this->ajaxPages($res["data"]["list"], 10, $result["page"], $res["data"]["total"]);
@@ -307,7 +307,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientssummary(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -324,7 +324,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientsprofile(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -362,14 +362,14 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientsservices(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
-		$request->currency = $param["currency"] ? $param["currency"] : 1;
-		$request->limit = $param["limit"] ? $param["limit"] : 10;
+		$request->currency = ($param["currency"] ?? null) ?: 1;
+		$request->limit = ($param["limit"] ?? null) ?: 10;
 		$result["titleList"] = ["id", "产品/服务", "IP", "金额", "产品类型", "付款周期", "订购时间", "到期时间", "状态", "操作"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$result["total"] = 0;
 		$UserManage = controller("UserManage");
 		$res = $UserManage->hostByUid(request());
@@ -389,7 +389,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientsinvoices(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -408,7 +408,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["btnText"] = "添加账单";
 		$result["seachList"] = [["type" => "date", "label" => "账单生成日", "name" => "create_time", "content" => ""], ["type" => "date", "label" => "账单逾期日", "name" => "due_time", "content" => ""], ["type" => "select", "label" => "付款方式", "name" => "payment", "content" => "", "list" => $gateway], ["type" => "date", "label" => "账单支付日", "name" => "paid_time", "content" => ""], ["type" => "select", "label" => "付款状态", "name" => "status", "content" => "", "list" => $status], ["type" => "text", "label" => "总计从", "name" => "subtotal_small", "content" => ""], ["type" => "text", "label" => "至", "name" => "subtotal_big", "content" => ""]];
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$result["total"] = 0;
 		$UserManage = controller("UserManage");
 		$res = $UserManage->userInvoice(request());
@@ -428,13 +428,13 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientstransactions(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
 		$result["titleList"] = ["ID", "交易记录号", "交易记录生成日", "付款方式", "描述", "收入", "手续费", "支出", "操作"];
 		$result["btnText"] = "添加交易记录";
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$account = controller("account");
 		$res = $account->index();
 		$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["page"]["total"]);
@@ -463,7 +463,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientscredit(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -480,13 +480,13 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientssupporttickets(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
 		$result["titleList"] = ["ID", "主题", "状态", "部门", "提交时间", "上次回复"];
 		$result["btnText"] = "新建工单";
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$ticket = controller("ticket");
 		$res = $ticket->getClientTicketPage();
 		$result["pageSize"] = $this->ajaxPages($res["data"]["ticket_data"], 10, $result["page"], $res["data"]["meta"]["total"]);
@@ -509,12 +509,12 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientslog(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
 		$result["titleList"] = ["ID", "时间", "描述", "用户名", "IP地址"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$UserManage = controller("UserManage");
 		$res = $UserManage->logRecord(request());
 		$result["pageSize"] = $this->ajaxPages($res["log_list"], 10, $result["page"], $res["data"]["count"]);
@@ -530,13 +530,13 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientsnoticelog(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
 		$result["navTabs"] = [["label" => "短信日志", "name" => "SMS"], ["label" => "邮件日志", "name" => "email"], ["label" => "站内信日志", "name" => "station"]];
-		$result["type"] = $param["type"] ? $param["type"] : "SMS";
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["type"] = ($param["type"] ?? null) ?: "SMS";
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$logRecord = controller("logRecord");
 		if ($result["type"] == "SMS") {
 			$result["titleList"] = ["ID", "时间", "短信内容", "用户名", "电话", "是否成功", "失败原因", "IP"];
@@ -573,14 +573,14 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientsattach(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
 		$result["titleList"] = ["附件名称", "上传时间", "上传人", "文件名", "备注", "操作"];
 		$result["btnText"] = "上传";
 		$result["modelTitle"] = $result["btnText"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$Downloads = controller("Downloads");
 		$res = $Downloads->getUserDownList($request);
 		$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["total"]);
@@ -600,7 +600,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientsaffiliate(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -617,7 +617,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientscrm(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -634,7 +634,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientsviewservices(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -656,7 +656,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientssupportticketdetail(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -673,7 +673,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function viewinvoices(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -690,7 +690,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function ordersadd(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -699,7 +699,7 @@ class ViewClientsController extends ViewAdminBaseController
 		$getwaysRes = $common->getGetways();
 		$result["getways"] = $getwaysRes["gateway"];
 		$promoCode = $common->getPromoCode();
-		$result["promo_code"] = $getwaysRes["promo_code"];
+		$result["promo_code"] = $promoCode["promo_code"] ?? [];
 		$getProductList = $common->getProductList();
 		$result["client_groups"] = $getProductList["client_groups"];
 		$order = controller("order");
@@ -717,7 +717,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function createsupporttickets(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}
@@ -739,7 +739,7 @@ class ViewClientsController extends ViewAdminBaseController
 	public function clientsviewemail(\think\Request $request)
 	{
 		$param = $request->param();
-		if (!$param["uid"]) {
+		if (empty($param["uid"])) {
 			$result["errorMsg"] = "缺少必须参数";
 			return $this->display($result);
 		}

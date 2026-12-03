@@ -270,10 +270,10 @@ class ViewClientsController extends ViewBaseController
 		$Host = controller("Host");
 		$request->type = "index";
 		$getList = $Host->getList($request);
-		$dataClientarea["index"] = $index["data"];
-		$dataClientarea["hostlist"] = $getList["data"]["list"];
-		$dataClientarea["Total"] = $getList["data"]["sum"];
-		$dataClientarea["Pages"] = $this->ajaxPages($getList["data"]["list"], $limit, $page, $getList["data"]["sum"]);
+		$dataClientarea["index"] = $index["data"] ?? [];
+		$dataClientarea["hostlist"] = $getList["data"]["list"] ?? [];
+		$dataClientarea["Total"] = $getList["data"]["sum"] ?? 0;
+		$dataClientarea["Pages"] = $this->ajaxPages($getList["data"]["list"] ?? [], $limit, $page, $getList["data"]["sum"] ?? 0);
 		$dataClientarea["Limit"] = $limit;
 		$dataClientarea["aff_msg"] = $param_msg["aff"];
 		$dataClientarea["product_num_day_7"] = $param_msg["createduedate7"];
@@ -322,12 +322,17 @@ class ViewClientsController extends ViewBaseController
 		$uid = (int) $request->uid;
 		$Certification = controller("Certification");
 		$certifi = $Certification->certifi();
-		$data["Verified"] = $certifi["data"];
+		$data["Verified"] = $certifi["data"] ?? [];
+		if (($certifi["status"] ?? 400) != 200 || empty($data["Verified"])) {
+			$data["ErrorMsg"] = $certifi["msg"] ?? lang("ERROR MESSAGE");
+			$data["Title"] = get_title_lang("title_verified");
+			return $this->view("verified", $data);
+		}
 		if (empty($plugin)) {
-			$plugin = $data["Verified"]["default"];
+			$plugin = $data["Verified"]["default"] ?? "";
 		}
 		if (empty($action)) {
-			if ($data["Verified"]["certifi_message"]["type"] == "certifi_person") {
+			if (($data["Verified"]["certifi_message"]["type"] ?? "") == "certifi_person") {
 				$action = "personal";
 			} else {
 				$action = "enterprises";
@@ -492,7 +497,7 @@ class ViewClientsController extends ViewBaseController
 						$data["CertifiPlugin"] = $plugin;
 						if (is_array($res_data)) {
 							if (($res_data["type"] ?? null) == "html") {
-								$data["QrcodeUrl"] = $res_data["data"];
+								$data["QrcodeUrl"] = $res_data["data"] ?? "";
 							}
 						} else {
 							$data["CertifiHtml"] = $res_data;
@@ -536,7 +541,7 @@ class ViewClientsController extends ViewBaseController
 		if ($this->zjmf_authorize()) {
 			$OauthBind = controller("OauthBind");
 			$listing = $OauthBind->listing($request);
-			$dataSecurity["oauthBind"] = $listing["data"];
+			$dataSecurity["oauthBind"] = $listing["data"] ?? [];
 			$data["Security"] = $dataSecurity;
 		}
 		$Login = controller("Login");
@@ -580,12 +585,12 @@ class ViewClientsController extends ViewBaseController
 		$SystemMessage = controller("SystemMessage");
 		$getMessageList = $SystemMessage->getMessageList($request);
 		$getUnreadList = $SystemMessage->getUnreadList();
-		$dataMessage = $getMessageList["data"]["list"];
-		$data["Sys_messgage_unread"] = $getUnreadList["data"];
+		$dataMessage = $getMessageList["data"]["list"] ?? [];
+		$data["Sys_messgage_unread"] = $getUnreadList["data"] ?? [];
 		$data["Message"] = $dataMessage;
 		$data["Title"] = get_title_lang("title_message");
-		$data["Total"] = $getMessageList["data"]["count"];
-		$data["Pages"] = $this->ajaxPages($dataMessage, $limit, $page, $getMessageList["data"]["count"]);
+		$data["Total"] = ($getMessageList["data"]["count"] ?? 0);
+		$data["Pages"] = $this->ajaxPages($dataMessage, $limit, $page, ($getMessageList["data"]["count"] ?? 0));
 		$data["Limit"] = $limit;
 		return $this->view("message", $data);
 	}
@@ -593,7 +598,7 @@ class ViewClientsController extends ViewBaseController
 	{
 		$Pay = controller("Pay");
 		$rechargePage = $Pay->rechargePage();
-		$dataAddfunds["addfunds"] = $rechargePage["data"];
+		$dataAddfunds["addfunds"] = $rechargePage["data"] ?? [];
 		$data["Addfunds"] = $dataAddfunds;
 		$data["Title"] = get_title_lang("title_addfunds");
 		return $this->view("addfunds", $data);
@@ -655,9 +660,9 @@ class ViewClientsController extends ViewBaseController
 	{
 		$UserInvoice = controller("UserInvoice");
 		$getInvoicesDetail = $UserInvoice->getInvoicesDetail();
-		$data["ViewBilling"] = $getInvoicesDetail["data"];
-		$prefix = $getInvoicesDetail["data"]["currency"]["prefix"];
-		$suffix = $getInvoicesDetail["data"]["currency"]["suffix"];
+		$data["ViewBilling"] = $getInvoicesDetail["data"] ?? [];
+		$prefix = $getInvoicesDetail["data"]["currency"]["prefix"] ?? "";
+		$suffix = $getInvoicesDetail["data"]["currency"]["suffix"] ?? "";
 		$uid = $request->uid;
 		$invoiceid = $request->id;
 		$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $uid)->find();
@@ -678,7 +683,7 @@ class ViewClientsController extends ViewBaseController
 				$data["Action"] = "recharge";
 				$request->flag = false;
 				$pay_data = $Pay->startPay($request);
-				$data["Pay"] = $pay_data["data"];
+				$data["Pay"] = $pay_data["data"] ?? [];
 				if ($pay_data["status"] != 200) {
 					$data["ErrorMsg"] = $pay_data["msg"];
 					$subtotal = $invoice["subtotal"];
@@ -725,7 +730,7 @@ class ViewClientsController extends ViewBaseController
 					$request->flag = false;
 					$pay_data = $Pay->startPay($request);
 					if ($pay_data["status"] == 200) {
-						$data["Pay"] = $pay_data["data"];
+						$data["Pay"] = $pay_data["data"] ?? [];
 					} else {
 						$data["ErrorMsg"] = $pay_data["msg"];
 						$data["Pay"]["total"] = $subtotal;
@@ -733,7 +738,14 @@ class ViewClientsController extends ViewBaseController
 				} else {
 					$subtotal = $invoice["subtotal"];
 					$credit_page = $Pay->useCreditPage();
-					$credit_data = $credit_page["data"];
+					if (($credit_page["status"] ?? 400) != 200 || !is_array($credit_page["data"] ?? null)) {
+						$data["ErrorMsg"] = $credit_page["msg"] ?? lang("ERROR MESSAGE");
+						$data["Pay"]["total"] = $subtotal;
+						$data["Pay"]["invoiceid"] = $invoiceid;
+						$data["Title"] = get_title_lang("title_billing") . "-" . $invoiceid;
+						return $this->view("viewbilling", $data);
+					}
+					$credit_data = $credit_page["data"] ?? [];
 					$data["Pay"]["gateway_list"] = $credit_data["gateway_list"];
 					$data["Pay"]["payment"] = $credit_data["payment"];
 					$data["Pay"]["total"] = $credit_data["total"];
@@ -743,7 +755,7 @@ class ViewClientsController extends ViewBaseController
 					$data["Pay"]["deduction"] = $credit_data["deduction"];
 					$pay_data = $Pay->startPay($request);
 					if ($pay_data["status"] == 200) {
-						$data["Pay"] = $pay_data["data"];
+						$data["Pay"] = $pay_data["data"] ?? [];
 						$data["Pay"]["pay"] = true;
 						$data["Pay"]["deduction"] = $credit;
 						$data["Pay"]["use_credit"] = 1;
@@ -947,11 +959,11 @@ class ViewClientsController extends ViewBaseController
 		$request->sort = $sort;
 		$Ticket = controller("Ticket");
 		$getList = $Ticket->getList($request);
-		$dataSupporttickets = $getList["data"]["list"];
+		$dataSupporttickets = $getList["data"]["list"] ?? [];
 		$data["SupportTickets"] = $dataSupporttickets;
 		$data["Title"] = get_title_lang("title_supporttickets");
-		$data["Total"] = $getList["data"]["sum"];
-		$data["Pages"] = $this->ajaxPages($dataSupporttickets, $limit, $page, $getList["data"]["sum"]);
+		$data["Total"] = $getList["data"]["sum"] ?? 0;
+		$data["Pages"] = $this->ajaxPages($dataSupporttickets, $limit, $page, $getList["data"]["sum"] ?? 0);
 		$data["Limit"] = $limit;
 		return $this->view("supporttickets", $data);
 	}
@@ -976,7 +988,7 @@ class ViewClientsController extends ViewBaseController
 			}
 		}
 		$ticketDetail = $Ticket->ticketDetail($request);
-		$data["ViewTicket"] = $ticketDetail["data"];
+		$data["ViewTicket"] = $ticketDetail["data"] ?? [];
 		$data["Title"] = get_title_lang("title_viewticket");
 		return $this->view("viewticket", $data);
 	}
@@ -1002,8 +1014,8 @@ class ViewClientsController extends ViewBaseController
 		}
 		$getOpenTicketPage = $Ticket->getOpenTicketPage($request);
 		$getDepartmentList = $Ticket->getDepartmentList($request);
-		$dataSubmitticket["ticketpage"] = $getOpenTicketPage["data"];
-		$dataSubmitticket["department"] = $getDepartmentList["data"];
+		$dataSubmitticket["ticketpage"] = $getOpenTicketPage["data"] ?? [];
+		$dataSubmitticket["department"] = $getDepartmentList["data"] ?? [];
 		$data["SubmitTicket"] = $dataSubmitticket;
 		if ($request->dptid) {
 			$ticketCustom = \App\Support\ThinkDbBridge::name("customfields")->where("relid", $request->dptid)->where("type", "ticket")->select()->toArray();
@@ -1032,21 +1044,21 @@ class ViewClientsController extends ViewBaseController
 		$UserAffiliate = controller("UserAffiliate");
 		$affpage = $UserAffiliate->affpage($request);
 		$affindex = $UserAffiliate->affindex($request);
-		$dataAffiliates["aff"] = $affpage["aff"];
-		$dataAffiliates["data"] = $affindex["data"];
-		$dataAffiliates["datarr"] = $affindex["datarr"];
-		$dataAffiliates["is_withdraw"] = $affindex["is_withdraw"];
-		$dataAffiliates["affiliate_withdraw"] = $affindex["affiliate_withdraw"];
+		$dataAffiliates["aff"] = $affpage["aff"] ?? 0;
+		$dataAffiliates["data"] = $affindex["data"] ?? [];
+		$dataAffiliates["datarr"] = $affindex["datarr"] ?? [];
+		$dataAffiliates["is_withdraw"] = $affindex["is_withdraw"] ?? 0;
+		$dataAffiliates["affiliate_withdraw"] = $affindex["affiliate_withdraw"] ?? 0;
 		$dataAffiliates["is_open"] = configuration("affiliate_enabled");
 		$data["Affiliates"] = $dataAffiliates;
 		$data["Title"] = get_title_lang("title_affiliates");
 		$data["Limit"] = $limit;
 		if ($action == "affbuyrecord") {
 			$affbuyrecord = $UserAffiliate->affbuyrecord($request);
-			$dataAffbuyrecord = $affbuyrecord["data"];
+			$dataAffbuyrecord = $affbuyrecord["data"] ?? [];
 			$data["AffBuyRecord"] = $dataAffbuyrecord;
-			$data["Total"] = $affbuyrecord["total"];
-			$data["Pages"] = $this->ajaxPages($dataAffbuyrecord, $limit, $page, $affbuyrecord["total"]);
+			$data["Total"] = ($affbuyrecord["total"] ?? 0);
+			$data["Pages"] = $this->ajaxPages($dataAffbuyrecord, $limit, $page, ($affbuyrecord["total"] ?? 0));
 			$data["Limit"] = $limit;
 			$data["Orderby"] = $orderby;
 			$data["Sort"] = $sort;
@@ -1054,10 +1066,10 @@ class ViewClientsController extends ViewBaseController
 			exit;
 		} elseif ($action == "withdrawrecord") {
 			$withdrawrecord = $UserAffiliate->withdrawrecord($request);
-			$dataWithdrawrecord = $withdrawrecord["data"];
+			$dataWithdrawrecord = $withdrawrecord["data"] ?? [];
 			$data["WithdrawRecord"] = $dataWithdrawrecord;
-			$data["Total"] = $withdrawrecord["total"];
-			$data["Pages"] = $this->ajaxPages($dataWithdrawrecord, $limit, $page, $withdrawrecord["total"]);
+			$data["Total"] = ($withdrawrecord["total"] ?? 0);
+			$data["Pages"] = $this->ajaxPages($dataWithdrawrecord, $limit, $page, ($withdrawrecord["total"] ?? 0));
 			$data["Limit"] = $limit;
 			$data["Orderby"] = $orderby;
 			$data["Sort"] = $sort;
@@ -1111,7 +1123,7 @@ class ViewClientsController extends ViewBaseController
 			}
 		}
 		$cates = $Down->cates($request);
-		$dataDownloads["downloads"] = $cates["data"];
+		$dataDownloads["downloads"] = $cates["data"] ?? [];
 		$data["Downloads"] = $dataDownloads;
 		if (think_cookie("downloads_location_url")) {
 			$data["Downloads"]["location_url"] = think_cookie("downloads_location_url");
@@ -1225,8 +1237,8 @@ class ViewClientsController extends ViewBaseController
 		if (!empty($id) && $action == "check") {
 			$getCurrency = $Voucher->getCurrency();
 			$getVoucherDetail = $Voucher->getVoucherDetail();
-			$data["Currency"] = $getCurrency["data"]["currency"];
-			$dataVoucherdetail = $getVoucherDetail["data"];
+			$data["Currency"] = $getCurrency["data"]["currency"] ?? [];
+			$dataVoucherdetail = $getVoucherDetail["data"] ?? [];
 			$data["Invoicedetail"] = $dataVoucherdetail;
 			$data["Title"] = get_title_lang("title_invoicelist_check");
 		} else {
@@ -1234,9 +1246,9 @@ class ViewClientsController extends ViewBaseController
 				$getVoucherRequest = $Voucher->getVoucherRequest();
 				$getIssueVoucher = $Voucher->getIssueVoucher();
 				$getCurrency = $Voucher->getCurrency();
-				$data["Currency"] = $getCurrency["data"]["currency"];
+				$data["Currency"] = $getCurrency["data"]["currency"] ?? [];
 				$dataVoucherrequest = $getVoucherRequest["data"]["invoices"];
-				$data["Issuevoucher"] = $getIssueVoucher["data"];
+				$data["Issuevoucher"] = $getIssueVoucher["data"] ?? [];
 				$data["Invoiceapply"] = $dataVoucherrequest;
 				$data["Title"] = get_title_lang("title_invoicelist_invoiceapply");
 				$data["Total"] = $getVoucherRequest["data"]["total"];
@@ -1249,7 +1261,7 @@ class ViewClientsController extends ViewBaseController
 				$Voucher->request->order = $orderby;
 				$getCurrency = $Voucher->getCurrency();
 				$getVoucherList = $Voucher->getVoucherList();
-				$data["Currency"] = $getCurrency["data"]["currency"];
+				$data["Currency"] = $getCurrency["data"]["currency"] ?? [];
 				$dataInvoice = $getVoucherList["data"]["voucher"];
 				$data["Invoicelist"] = $dataInvoice;
 				$data["Title"] = get_title_lang("title_invoicelist_else");
@@ -1290,7 +1302,7 @@ class ViewClientsController extends ViewBaseController
 		}
 		if (!empty($id) && $action == "edit") {
 			$getVoucherInfo = $Voucher->getVoucherInfo();
-			$data["Invoicecompany"] = $getVoucherInfo["data"];
+			$data["Invoicecompany"] = $getVoucherInfo["data"] ?? [];
 			$data["Title"] = get_title_lang("title_invoicecompany_edit");
 		} else {
 			if (!in_array($orderby, ["id", "title", "issue_type", "voucher_type", "tax_id"])) {
@@ -1388,7 +1400,7 @@ class ViewClientsController extends ViewBaseController
 		}
 		if ($action == "add" || $action == "edit") {
 			$getDeveloperApp = $Developer->getDeveloperApp();
-			$data["Apps"] = $getDeveloperApp["data"];
+			$data["Apps"] = $getDeveloperApp["data"] ?? [];
 			$data["Title"] = get_title_lang("title_apps_edit");
 		} else {
 			$Developer->request->order = $orderby;
@@ -1408,7 +1420,7 @@ class ViewClientsController extends ViewBaseController
 	{
 		$Developer = controller("Developer");
 		$getDeveloperAppIncome = $Developer->getDeveloperAppIncome();
-		$dataAppincome = $getDeveloperAppIncome["data"];
+		$dataAppincome = $getDeveloperAppIncome["data"] ?? [];
 		$data["AppIncome"] = $dataAppincome;
 		$data["Title"] = get_title_lang("title_appincome");
 		return $this->view("appincome", $data);
@@ -1492,15 +1504,18 @@ class ViewClientsController extends ViewBaseController
 		$CreditLimt = controller("CreditLimit");
 		if ($action == "used") {
 			$index = $CreditLimt->creditLimitUsed();
-			$data["CreditUsedDetail"] = $index["data"];
+			$data["CreditUsedDetail"] = $index["data"] ?? [];
 			$data["Title"] = get_title_lang("title_creditdetail_used");
 		} else {
 			$index = $CreditLimt->creditLimitInvoice();
-			$data["CreditDetail"] = $index["data"];
-			$prefix = $index["data"]["currency"]["prefix"];
-			$suffix = $index["data"]["currency"]["suffix"];
+			$data["CreditDetail"] = $index["data"] ?? [];
+			$prefix = $index["data"]["currency"]["prefix"] ?? "";
+			$suffix = $index["data"]["currency"]["suffix"] ?? "";
 			$invoiceid = $request->id;
-			$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->find();
+			$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->where("uid", $request->uid)->find();
+			if (!$invoice) {
+				return redirect("/credit");
+			}
 			$status = $invoice["status"];
 			if ($status == "Paid") {
 				$data["Pay"]["PayStatus"] = "Paid";
@@ -1514,7 +1529,7 @@ class ViewClientsController extends ViewBaseController
 					$request->flag = false;
 					$pay_data = $Pay->startPay($request);
 					if ($pay_data["status"] == 200) {
-						$data["Pay"] = $pay_data["data"];
+						$data["Pay"] = $pay_data["data"] ?? [];
 					} else {
 						$data["ErrorMsg"] = $pay_data["msg"];
 					}
@@ -1527,14 +1542,21 @@ class ViewClientsController extends ViewBaseController
 						$request->flag = false;
 						$pay_data = $Pay->startPay($request);
 						if ($pay_data["status"] == 200) {
-							$data["Pay"] = $pay_data["data"];
+							$data["Pay"] = $pay_data["data"] ?? [];
 						} else {
 							$data["ErrorMsg"] = $pay_data["msg"];
 						}
 					} else {
 						$subtotal = $invoice["subtotal"];
 						$credit_page = $Pay->useCreditPage();
-						$credit_data = $credit_page["data"];
+						if (($credit_page["status"] ?? 400) != 200 || !is_array($credit_page["data"] ?? null)) {
+							$data["ErrorMsg"] = $credit_page["msg"] ?? lang("ERROR MESSAGE");
+							$data["Pay"]["total"] = $subtotal;
+							$data["Pay"]["invoiceid"] = $invoiceid;
+							$data["Title"] = get_title_lang("title_creditdetail");
+							return $this->view("creditdetail", $data);
+						}
+						$credit_data = $credit_page["data"] ?? [];
 						$data["Pay"]["gateway_list"] = $credit_data["gateway_list"];
 						$data["Pay"]["payment"] = $credit_data["payment"];
 						$data["Pay"]["total"] = $credit_data["total"];
@@ -1544,7 +1566,7 @@ class ViewClientsController extends ViewBaseController
 						$data["Pay"]["deduction"] = $credit_data["deduction"];
 						$pay_data = $Pay->startPay($request);
 						if ($pay_data["status"] == 200) {
-							$data["Pay"] = $pay_data["data"];
+							$data["Pay"] = $pay_data["data"] ?? [];
 							$data["Pay"]["pay"] = true;
 							$data["Pay"]["deduction"] = $credit;
 							$data["Pay"]["use_credit"] = 1;
@@ -1605,7 +1627,7 @@ class ViewClientsController extends ViewBaseController
 		}
 		$request->templatePage = $nav_info["templatePage"];
 		$getList = $Host->getList($request);
-		foreach ($getList["data"]["list"] as $k => $v) {
+		foreach (($getList["data"]["list"] ?? []) as $k => $v) {
 			if (!empty($v["assignedips"])) {
 				$dedicatedip = [];
 				$dedicatedip[] = $v["dedicatedip"];
@@ -1628,11 +1650,11 @@ class ViewClientsController extends ViewBaseController
 			}
 			$data["iso_arr"] = \App\Support\ThinkDbBridge::name("sms_country")->field("iso,name_zh")->select()->toArray();
 		}
-		$data["Currency"] = $getList["data"]["page"];
-		$data["Service"] = $getList["data"];
+		$data["Currency"] = $getList["data"]["page"] ?? [];
+		$data["Service"] = $getList["data"] ?? [];
 		$data["Title"] = (new \app\common\logic\Menu())->getOneNavs("client", ($param["groupid"] ?? 0) ?: 0, "name") ?: get_title_lang("title_other_server");
-		$data["Total"] = $getList["data"]["sum"];
-		$data["Pages"] = $this->ajaxPages($getList["data"]["list"], $limit, $page, $getList["data"]["sum"]);
+		$data["Total"] = $getList["data"]["sum"] ?? 0;
+		$data["Pages"] = $this->ajaxPages($getList["data"]["list"] ?? [], $limit, $page, $getList["data"]["sum"] ?? 0);
 		$data["Limit"] = $limit;
 		$data["nav_info"] = $nav_info;
 		return $this->view($nav_info["templatePage"], $data);
@@ -1682,7 +1704,7 @@ class ViewClientsController extends ViewBaseController
 			}
 		}
 		if ($isNat) {
-			$data["Detail"] = $getHeader["data"];
+			$data["Detail"] = $getHeader["data"] ?? [];
 			return $this->view("servicedetail/nat", $data, ["autoinclude" => false]);
 		}
 		if ($request->isPost()) {
@@ -1695,7 +1717,7 @@ class ViewClientsController extends ViewBaseController
 				$result = $Upgrade->upgradeProductPost();
 				if ($result["status"] == 200) {
 					$getUpgradeProductPage = $Upgrade->getUpgradeProductPage();
-					$data["Upgrade"] = $getUpgradeProductPage["data"];
+					$data["Upgrade"] = $getUpgradeProductPage["data"] ?? [];
 				}
 				if ($result["status"] == 200) {
 					$data["SuccessMsg"] = $result["msg"];
@@ -1710,7 +1732,7 @@ class ViewClientsController extends ViewBaseController
 				$result = $Upgrade->addPromoToProduct();
 				if ($result["status"] == 200) {
 					$getUpgradeProductPage = $Upgrade->getUpgradeProductPage();
-					$data["Upgrade"] = $getUpgradeProductPage["data"];
+					$data["Upgrade"] = $getUpgradeProductPage["data"] ?? [];
 				}
 				if ($result["status"] == 200) {
 					$data["SuccessMsg"] = $result["msg"];
@@ -1725,7 +1747,7 @@ class ViewClientsController extends ViewBaseController
 				$result = $Upgrade->RemovePromoFromProduct();
 				if ($result["status"] == 200) {
 					$getUpgradeProductPage = $Upgrade->getUpgradeProductPage();
-					$data["Upgrade"] = $getUpgradeProductPage["data"];
+					$data["Upgrade"] = $getUpgradeProductPage["data"] ?? [];
 				}
 				if ($result["status"] == 200) {
 					$data["SuccessMsg"] = $result["msg"];
@@ -1754,7 +1776,7 @@ class ViewClientsController extends ViewBaseController
 				$result = $Upgrade->upgradeConfigPost();
 				if ($result["status"] == 200) {
 					$getUpgradeProductPage = $Upgrade->getUpgradeConfigPage();
-					$data["UpgradeConfig"] = $getUpgradeProductPage["data"];
+					$data["UpgradeConfig"] = $getUpgradeProductPage["data"] ?? [];
 				}
 				if ($result["status"] == 200) {
 					$data["SuccessMsg"] = $result["msg"];
@@ -1769,7 +1791,7 @@ class ViewClientsController extends ViewBaseController
 				$result = $Upgrade->addPromoCodeToConfig();
 				if ($result["status"] == 200) {
 					$getUpgradeProductPage = $Upgrade->getUpgradeConfigPage();
-					$data["UpgradeConfig"] = $getUpgradeProductPage["data"];
+					$data["UpgradeConfig"] = $getUpgradeProductPage["data"] ?? [];
 				}
 				if ($result["status"] == 200) {
 					$data["SuccessMsg"] = $result["msg"];
@@ -1784,7 +1806,7 @@ class ViewClientsController extends ViewBaseController
 				$result = $Upgrade->removePromoCodeFromConfig();
 				if ($result["status"] == 200) {
 					$getUpgradeProductPage = $Upgrade->getUpgradeConfigPage();
-					$data["UpgradeConfig"] = $getUpgradeProductPage["data"];
+					$data["UpgradeConfig"] = $getUpgradeProductPage["data"] ?? [];
 				}
 				if ($result["status"] == 200) {
 					$data["SuccessMsg"] = $result["msg"];
@@ -1833,20 +1855,20 @@ class ViewClientsController extends ViewBaseController
 			} elseif ($action == "upgrade_page") {
 				$Host->request->hid = $request->id;
 				$upgradeProduct = $Upgrade->upgradeProduct();
-				$data["UpgradeProduct"] = $upgradeProduct["data"];
+				$data["UpgradeProduct"] = $upgradeProduct["data"] ?? [];
 				$data["Action"] = $action;
 				echo $this->view("includes/upgrade", $data, ["autoinclude" => false]);
 				exit;
 			} elseif ($action == "upgrade_configoption_page") {
 				$Host->request->hid = $request->id;
 				$upgradeConfig = $Upgrade->index();
-				$data["UpgradeConfig"] = $upgradeConfig["data"];
+				$data["UpgradeConfig"] = $upgradeConfig["data"] ?? [];
 				$data["Action"] = $action;
 				echo $this->view("includes/upgradeoption", $data, ["autoinclude" => false]);
 				exit;
 			} elseif ($action == "renew") {
 				$getRenewPage = $Host->getRenewPageView($request);
-				$data["Renew"] = $getRenewPage["data"];
+				$data["Renew"] = $getRenewPage["data"] ?? [];
 				echo $this->view("includes/renew", $data, ["autoinclude" => false]);
 				exit;
 			} elseif ($action == "flowpacket") {
@@ -1868,7 +1890,7 @@ class ViewClientsController extends ViewBaseController
 		if ($getHeader["data"]["second"]["second_verify"] == 1) {
 			$User = controller("User");
 			$getSecondVerifyPage = $User->getSecondVerifyPage();
-			$data["SecondVerify"] = $getSecondVerifyPage["data"];
+			$data["SecondVerify"] = $getSecondVerifyPage["data"] ?? [];
 		}
 		$getHeader["data"]["host_data"]["remark"] = htmlspecialchars($getHeader["data"]["host_data"]["remark"]);
 		$cancelType = $getHeader["data"]["host_cancel"]["type"] ?? "";
@@ -1895,9 +1917,9 @@ class ViewClientsController extends ViewBaseController
 			}
 			$getHeader["data"]["host_data"]["ip_num"] = count($getHeader["data"]["host_data"]["assignedips"]);
 		}
-		$data["Detail"] = $getHeader["data"];
-		$data["Cancel"] = $getCancel["data"];
-		$data["Renew"] = $getRenewPage["data"];
+		$data["Detail"] = $getHeader["data"] ?? [];
+		$data["Cancel"] = $getCancel["data"] ?? [];
+		$data["Renew"] = $getRenewPage["data"] ?? [];
 		$data["Title"] = get_title_lang("title_servicedetail");
 		return $this->view("servicedetail", $data);
 	}
@@ -1905,7 +1927,7 @@ class ViewClientsController extends ViewBaseController
 	{
 		$Host = controller("Host");
 		$mulitrenew_data = $Host->postBatchRenewPage($request);
-		$data["MultiRenew"] = $mulitrenew_data["data"];
+		$data["MultiRenew"] = $mulitrenew_data["data"] ?? [];
 		$param = $request->param();
 		$action = $param["action"] ?? "";
 		if ($action == "batchrenew") {
@@ -2030,7 +2052,7 @@ class ViewClientsController extends ViewBaseController
 				$request->id = $request->invoiceid;
 				$currentBilling = controller("UserInvoice")->getInvoicesDetail();
 				if (($currentBilling["status"] ?? 0) == 200) {
-					$data["ViewBilling"] = $currentBilling["data"];
+					$data["ViewBilling"] = $currentBilling["data"] ?? [];
 				}
 			}
 		}
@@ -2077,8 +2099,8 @@ class ViewClientsController extends ViewBaseController
 		$api = controller("ZjmfFinanceApi");
 		$result = $api->summary();
 		if ($result["status"] == 200) {
-			$data["API"] = $result["data"];
-			$data["api_open"] = $result["data"]["client"]["api_open"];
+			$data["API"] = $result["data"] ?? [];
+			$data["api_open"] = $result["data"]["client"]["api_open"] ?? 0;
 		} else {
 			$data["api_open"] = 0;
 			$data["server_clause_url"] = configuration("server_clause_url") ?: "";
@@ -2107,13 +2129,13 @@ class ViewClientsController extends ViewBaseController
 		$data = [];
 		$contract = Controller("Contract");
 		$res = $contract->host($request);
-		$contract_host = $res["data"] ?: [];
+		$contract_host = ($res["data"] ?? []) ?: [];
 		$ClientsModel = new \app\home\model\ClientsModel();
 		$client_data = $ClientsModel->getClientByField("id", $request->uid, "companyname,address1,phonenumber,email");
 		$ClientsModel->replaceClientName($request->uid, $client_data);
 		$data["data"]["client_data"] = $client_data;
 		$data["pageInfo"] = $contract_host;
-		$data["pageInfo"]["pages"] = $this->ajaxPages($contract_host["hosts"], $limit, $page, $contract_host["count"]);
+		$data["pageInfo"]["pages"] = $this->ajaxPages($contract_host["hosts"] ?? [], $limit, $page, $contract_host["count"] ?? 0);
 		$data["Title"] = get_title_lang("apply_contract");
 		return $this->view("/contracthost", $data);
 	}
@@ -2132,7 +2154,7 @@ class ViewClientsController extends ViewBaseController
 		$data["page_data"] = $page_data;
 		$data["Title"] = get_title_lang("manage_contract");
 		$data["data"]["client_data"] = $client_data;
-		$data["data"]["address_client_data"] = $address_client_data["data"];
+		$data["data"]["address_client_data"] = $address_client_data["data"] ?? [];
 		return $this->view("/contract", $data);
 	}
 	private function page_data_register(\think\Request $request)

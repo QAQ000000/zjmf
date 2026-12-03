@@ -27,7 +27,7 @@ class ViewResourceController extends ViewAdminBaseController
 	{
 		$param = $request->param();
 		$result["navTabs"] = [["label" => "资源管理", "name" => "zy"], ["label" => "上游设置", "name" => "sy"]];
-		$result["seleTab"] = $_GET["seleTab"] ? $_GET["seleTab"] : "zy";
+		$result["seleTab"] = ($_GET["seleTab"] ?? null) ?: "zy";
 		$result["tip"] = "详细统计收入、支出记录及总额。<a href='https://bbs.idcsmart.com/forum.php?mod=viewthread&tid=354&fromuid=39' target='_blank'>帮助文档</a>";
 		if ($result["seleTab"] == "zy") {
 			$result["btnText"] = "添加资源";
@@ -42,7 +42,7 @@ class ViewResourceController extends ViewAdminBaseController
 			$result["seachList"] = [["type" => "text", "label" => "主IP", "name" => "in_ip", "content" => ""], ["type" => "select", "label" => "上游", "name" => "pid", "content" => "", "list" => $list]];
 			$result["titleList"] = ["重装/破解", "电源", "IP", "配置", "用户名/密码", "上游", "成本", "关联客户（产品）", "到期时间", "操作"];
 			$result["modalTitle"] = $result["btnText"];
-			$result["page"] = $param["page"] ? $param["page"] : 1;
+			$result["page"] = ($param["page"] ?? null) ?: 1;
 			$upperReaches = controller("upperReaches");
 			$res = $upperReaches->upperIndex($request);
 			$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["total"]);
@@ -65,7 +65,7 @@ class ViewResourceController extends ViewAdminBaseController
 	public function addOrEditresource(\think\Request $request)
 	{
 		$param = $request->param();
-		$result["id"] = $param["id"];
+		$result["id"] = $param["id"] ?? 0;
 		$res = controller("upperReaches");
 		$options = $res->index($request);
 		$list = [["label" => "", "value" => ""]];

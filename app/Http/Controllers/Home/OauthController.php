@@ -102,13 +102,12 @@ class OauthController extends CommonController
 	 */
 	public function callback(\think\Request $request)
 	{
-		$headerLoginUrl = $_SESSION["oauth"]["headerLoginUrl"];
-		$headerClientsUrl = $_SESSION["oauth"]["headerClientsUrl"];
+		$headerLoginUrl = $_SESSION["oauth"]["headerLoginUrl"] ?? "";
+		$headerClientsUrl = $_SESSION["oauth"]["headerClientsUrl"] ?? $this->domain . "/clientarea";
 		unset($_SESSION["oauth"]["headerLoginUrl"]);
 		unset($_SESSION["oauth"]["headerClientsUrl"]);
 		if (!$headerLoginUrl) {
-			header("Location:{$this->domain}");
-			exit;
+			return redirect($this->domain ?: "/");
 		}
 		if (empty($request->dirName)) {
 			return jsonrule(["status" => 400, "msg" => lang("ILLEGAL_PARAM")]);
@@ -209,7 +208,7 @@ class OauthController extends CommonController
 	 */
 	public function callbackInfo()
 	{
-		$userinfo["callbackBind"] = $_SESSION["oauth"]["callbackBind"];
+		$userinfo["callbackBind"] = $_SESSION["oauth"]["callbackBind"] ?? 0;
 		return jsonrule(["data" => $userinfo, "status" => 200]);
 	}
 	/**
@@ -243,13 +242,13 @@ class OauthController extends CommonController
 			if (trim($data["code"]) != $code) {
 				return json(["status" => 400, "msg" => "验证码错误"]);
 			}
-			if (!$_SESSION["oauth"]["dirName"] || !$_SESSION["oauth"]["openid"]) {
+			if (empty($_SESSION["oauth"]["dirName"]) || empty($_SESSION["oauth"]["openid"])) {
 				return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 			}
 			$clientsModel = new \app\home\model\ClientsModel();
 			$this->OauthModel = new \app\home\model\OauthModel();
 			$clients = \App\Support\ThinkDbBridge::name("clients")->where("email", $email)->find();
-			$params = ["type" => $_SESSION["oauth"]["dirName"], "openid" => $_SESSION["oauth"]["openid"], "oauth" => $_SESSION["oauth"]["new_data"]];
+			$params = ["type" => $_SESSION["oauth"]["dirName"], "openid" => $_SESSION["oauth"]["openid"], "oauth" => $_SESSION["oauth"]["new_data"] ?? []];
 			if ($clients["id"] > 0) {
 				$user["id"] = $clients["id"];
 				$params["uid"] = $clients["id"];
@@ -327,13 +326,13 @@ class OauthController extends CommonController
 			if (trim($data["code"]) != $code) {
 				return json(["status" => 400, "msg" => "验证码错误"]);
 			}
-			if (!$_SESSION["oauth"]["dirName"] || !$_SESSION["oauth"]["openid"]) {
+			if (empty($_SESSION["oauth"]["dirName"]) || empty($_SESSION["oauth"]["openid"])) {
 				return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 			}
 			$clientsModel = new \app\home\model\ClientsModel();
 			$this->OauthModel = new \app\home\model\OauthModel();
 			$clients = \App\Support\ThinkDbBridge::name("clients")->where("phone_code", $phone_code)->where("phonenumber", $phone)->find();
-			$params = ["type" => $_SESSION["oauth"]["dirName"], "openid" => $_SESSION["oauth"]["openid"], "oauth" => $_SESSION["oauth"]["new_data"]];
+			$params = ["type" => $_SESSION["oauth"]["dirName"], "openid" => $_SESSION["oauth"]["openid"], "oauth" => $_SESSION["oauth"]["new_data"] ?? []];
 			if ($clients["id"] > 0) {
 				$user["id"] = $clients["id"];
 				$params["uid"] = $user["id"];

@@ -32,8 +32,8 @@ class ViewWorkorderController extends ViewAdminBaseController
 		$result["navTabs"] = [["label" => "待处理", "name" => "1"], ["label" => "已回复", "name" => "2"], ["label" => "等待中", "name" => "5"], ["label" => "关闭", "name" => "4"], ["label" => "全部", "name" => "0"]];
 		$result["seachList"] = [["type" => "text", "label" => "客户", "name" => "username", "content" => ""], ["type" => "select", "label" => "部门", "name" => "dptid", "content" => ""], ["type" => "select", "label" => "状态", "name" => "status", "content" => ""], ["type" => "select", "label" => "优先级", "name" => "priority", "content" => "", "list" => [["label" => "", "value" => ""], ["label" => "高", "value" => "high"], ["label" => "中", "value" => "medium"], ["label" => "低", "value" => "low"]]], ["type" => "text", "label" => "主题/内容", "name" => "content", "content" => ""], ["type" => "text", "label" => "工单编号", "name" => "tid", "content" => ""]];
 		$result["modalTitle"] = $result["btnText"];
-		$result["page"] = $param["page"] ? $param["page"] : 1;
-		$result["status"] = $param["status"];
+		$result["page"] = ($param["page"] ?? null) ?: 1;
+		$result["status"] = $param["status"] ?? 0;
 		$Public = controller("Public");
 		$Departmentres = $Public->getTicketDepartment();
 		if ($Departmentres["data"]) {
@@ -78,7 +78,7 @@ class ViewWorkorderController extends ViewAdminBaseController
 		$result["titleList"] = ["处理人", "处理工单数", "总分", "1分", "2分", "3分", "4分", "5分"];
 		$result["tip"] = "统计各工单处理人处理的工单数量及评分情况，默认统计当前月数据，可通过查询获取更多信息";
 		$_GET["limit"] = 10;
-		$result["page"] = $param["page"] ? $param["page"] : 1;
+		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$Ticket = controller("Ticket");
 		$res = $Ticket->ticketStatistics();
 		$result["total"] = $res["data"]["sum"];
@@ -106,7 +106,8 @@ class ViewWorkorderController extends ViewAdminBaseController
 	public function configticketdepartmentsadd(\think\Request $request)
 	{
 		$TicketDepartment = controller("TicketDepartment");
-		if ($_GET["id"]) {
+		$result["editData"] = null;
+		if (!empty($_GET["id"])) {
 			$result["tip"] = "编辑部门";
 			$detailRes = $TicketDepartment->getDetail($_GET["id"]);
 			if ($detailRes["status"] === 200 && $detailRes["data"]) {
