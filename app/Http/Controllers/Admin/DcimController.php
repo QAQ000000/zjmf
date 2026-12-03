@@ -585,7 +585,7 @@ class DcimController extends AdminBaseController
 	 * @version v1
 	 * @param   .name:page type:int require:0 desc:页数 default:1
 	 * @param   .name:limit type:int require:0 desc:每页条数 default:10
-	 * @param   .name:orderby type:string require:0 desc:排序(id,capacity,price,status,sale_times) default:id
+	 * @param   .name:orderby type:string require:0 desc:排序(id,capacity,price,status,create_time) default:id
 	 * @param   .name:sort type:string require:0 desc:排序方向(asc,desc) default:asc
 	 * @param   .name:search type:string require:0 desc:搜索
 	 * @return  list:列表数据@
@@ -608,7 +608,10 @@ class DcimController extends AdminBaseController
 		$getUserCtol = new GetUserController();
 		$page = $page > 0 ? $page : 1;
 		$limit = $limit > 0 ? $limit : 10;
-		if (!in_array($orderby, ["id", "capacity", "price", "status", "sale_times"])) {
+		if ($orderby === "a.create_time") {
+			$orderby = "create_time";
+		}
+		if (!in_array($orderby, ["id", "capacity", "price", "status", "create_time"], true)) {
 			$orderby = "id";
 		}
 		if (!in_array($sort, ["asc", "desc"])) {
@@ -630,7 +633,11 @@ class DcimController extends AdminBaseController
 		if ($getUserCtol->user["id"] != 1 && $getUserCtol->user["is_sale"]) {
 			$data->whereIn("b.id", $getUserCtol->str);
 		}
-		$data = $data->order($orderby, $sort)->page($page)->limit($limit)->select()->toArray();
+		$data->order("a." . $orderby, $sort);
+		if ($orderby !== "id") {
+			$data->order("a.id", $sort);
+		}
+		$data = $data->page($page)->limit($limit)->select()->toArray();
 		$max_page = ceil($count / $limit);
 		foreach ($data as $k => $v) {
 			$data[$k]["invoice_status"] = config("invoice_payment_status")[$v["invoice_status"]] ?? [];

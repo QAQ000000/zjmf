@@ -85,7 +85,9 @@ class ConfigServersController extends AdminBaseController
 	public function addServers()
 	{
 		$provision = new \app\common\logic\Provision();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["modules" => $provision->getModules(), "groups" => []]]);
+		$groups = \App\Support\ThinkDbBridge::name("server_groups")->where("system_type", "normal")
+			->field("id,name,type")->order("id", "asc")->select()->toArray();
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["modules" => $provision->getModules(), "groups" => $groups]]);
 	}
 	/**
 	 * @title 获取模块对应服务器组

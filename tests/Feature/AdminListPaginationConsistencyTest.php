@@ -55,6 +55,55 @@ final class AdminListPaginationConsistencyTest extends TestCase
         }
     }
 
+    public function test_product_filter_applies_to_invoice_and_transaction_results_on_every_page(): void
+    {
+        $this->createProductEditTables(['accounts', 'clients', 'invoices', 'invoice_items', 'upgrades', 'plugin', 'currencies', 'host', 'orders']);
+        DB::table('clients')->insert([['id' => 10, 'currency' => 1], ['id' => 20, 'currency' => 1]]);
+        DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'prefix' => '¥', 'default' => 1]);
+        DB::table('upgrades')->insert(['id' => 7, 'uid' => 10, 'relid' => 30]);
+        foreach ([
+            [1, 'host', 30, 10, 12.5],
+            [2, 'upgrade', 7, 10, 5.5],
+            [3, 'host', 40, 10, 90],
+            [4, 'contract', 30, 10, 20],
+            [5, 'host', 30, 20, 24],
+        ] as [$id, $itemType, $relation, $uid, $amount]) {
+            DB::table('invoices')->insert([
+                'id' => $id, 'uid' => $uid, 'type' => $itemType === 'host' ? 'product' : $itemType,
+                'status' => 'Paid', 'subtotal' => $amount,
+            ]);
+            DB::table('invoice_items')->insert(['invoice_id' => $id, 'uid' => $uid, 'type' => $itemType, 'rel_id' => $relation]);
+            DB::table('accounts')->insert([
+                'id' => $id, 'invoice_id' => $id, 'uid' => $uid, 'currency' => 'CNY',
+                'pay_time' => 55, 'description' => 'Product item', 'amount_in' => $amount,
+            ]);
+        }
+        DB::table('invoice_items')->insert([
+            ['invoice_id' => 1, 'uid' => 10, 'type' => 'setup', 'rel_id' => 30, 'delete_time' => 0],
+            ['invoice_id' => 3, 'uid' => 10, 'type' => 'host', 'rel_id' => 30, 'delete_time' => 1],
+        ]);
+        DB::table('orders')->insert(['id' => 50, 'invoiceid' => 6, 'uid' => 10]);
+        DB::table('host')->insert(['id' => 30, 'orderid' => 50, 'uid' => 10]);
+        DB::table('accounts')->insert([
+            'id' => 6, 'invoice_id' => 6, 'uid' => 10, 'currency' => 'CNY',
+            'pay_time' => 55, 'description' => 'Original order transaction', 'amount_in' => 4,
+        ]);
+
+        foreach ([1 => 2, 2 => 1] as $page => $id) {
+            $filter = '?uid=10&hid=30&order=id&sort=desc&limit=1&page='.$page;
+            $this->getJson('/admin/user_invoice'.$filter)->assertOk()->assertJsonPath('status', 200)
+                ->assertJsonPath('count', 2)->assertJsonCount(1, 'invocies')->assertJsonPath('invocies.0.id', $id);
+            $this->getJson('/admin/accounts'.$filter.'&description=Product%20item')->assertOk()->assertJsonPath('status', 200)
+                ->assertJsonPath('page.total', 2)->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id)
+                ->assertJsonPath('count.CNY.amount_in', '¥18.00');
+        }
+        $this->getJson('/admin/user_invoice?uid=10&hid=30&subtotal_big=10.00')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('count', 1)->assertJsonPath('invocies.0.id', 2);
+        $this->getJson('/admin/accounts?uid=10&hid=30&description=Original%20order')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('page.total', 1)
+            ->assertJsonPath('data.0.id', 6)->assertJsonPath('count.CNY.amount_in', '¥4.00');
+    }
+
     public function test_contract_uses_its_own_customer_and_a_deterministic_default_post(): void
     {
         $this->createProductEditTables(['clients', 'host', 'products', 'orders', 'invoices', 'contract', 'contract_pdf', 'voucher_post']);

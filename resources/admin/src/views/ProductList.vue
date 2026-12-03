@@ -117,7 +117,7 @@ export default function (e, t, n) {
           hosts: [],
           search: {
             uid: this.$route.query.id,
-            currency: this.$route.query.currencyId,
+            currency: this.$route.query.currency_id || this.$route.query.currencyId,
             order: "",
             sort: "desc",
             limit: Number(localStorage.getItem("limit")) || 50,

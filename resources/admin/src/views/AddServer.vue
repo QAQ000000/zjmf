@@ -172,7 +172,8 @@ export default function (e, t, a) {
                 case 0:
                   return t.next = 2, Object(i["c"])();
                 case 2:
-                  a = t.sent, e.gidOptions = a.data.groups;
+                  a = t.sent;
+                  e.gidOptions = a.data.data?.groups || [];
                 case 4:
                 case "end":
                   return t.stop();

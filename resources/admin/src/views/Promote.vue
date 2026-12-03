@@ -10,10 +10,10 @@
             </el-form-item>
           </el-col>
           <el-col :span="24">
-            <el-form-item :label="$lang.promotion_revenue_bfb" prop="affiliate_percent">
+            <el-form-item :label="$lang.promotion_revenue_bfb" prop="affiliate_bates">
               <el-row>
                 <el-col :span="8">
-                  <el-input-number :style='{   width: "100%" }' size="small" :controls="false" :min="0" :disabled='"1" !== generalPromoteFormData.affiliate_enabled' v-model="generalPromoteFormData.affiliate_percent"></el-input-number>
+                  <el-input-number :style='{   width: "100%" }' size="small" :controls="false" :min="0" :disabled='"1" !== generalPromoteFormData.affiliate_enabled' v-model="generalPromoteFormData.affiliate_bates"></el-input-number>
                 </el-col>
                 <el-col :span="15" :offset="1">{{ $lang.promotion_revenue_bfb_tips }}</el-col>
               </el-row>
@@ -30,10 +30,10 @@
             </el-form-item>
           </el-col>
           <el-col :span="24">
-            <el-form-item :label="$lang.promotion_payment_amount" prop="affiliate_payout">
+            <el-form-item :label="$lang.promotion_payment_amount" prop="affiliate_withdraw">
               <el-row>
                 <el-col :span="8">
-                  <el-input-number :style='{   width: "100%" }' size="small" :controls="false" :precision="2" :min="0" :disabled='"1" !== generalPromoteFormData.affiliate_enabled' v-model="generalPromoteFormData.affiliate_payout"></el-input-number>
+                  <el-input-number :style='{   width: "100%" }' size="small" :controls="false" :precision="2" :min="0" :disabled='"1" !== generalPromoteFormData.affiliate_enabled' v-model="generalPromoteFormData.affiliate_withdraw"></el-input-number>
                 </el-col>
                 <el-col :span="15" :offset="1">{{ $lang.promotion_payment_amount_tips }}</el-col>
               </el-row>
@@ -51,21 +51,21 @@
           </el-col>
           <el-col :span="24">
             <el-form-item :label="$lang.support_request_department" prop="affiliate_department">
-              <el-select :style='{   width: "100%" }' size="small" :placeholder="$lang.support_request_department_pla" :disabled='"1" !== generalPromoteFormData.affiliate_enabled' v-model="generalPromoteFormData.affiliate_department">
-                <el-option v-for="(e, t) in affiliate_departmentOptions" :key="t" :label="e.name" :value="e.id"></el-option>
+              <el-select clearable :style='{   width: "100%" }' size="small" :placeholder="$lang.support_request_department_pla" :disabled='"1" !== generalPromoteFormData.affiliate_enabled' v-model="generalPromoteFormData.affiliate_department">
+                <el-option v-for="e in affiliate_departmentOptions" :key="e.id" :label="e.name" :value="e.id"></el-option>
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="24">
-            <el-form-item :label="$lang.support_href" prop="affiliate_links">
-              <el-input size="small" :placeholder="$lang.support_href_pla" clearable="" :disabled='"1" !== generalPromoteFormData.affiliate_enabled' v-model="generalPromoteFormData.affiliate_links"></el-input>
+            <el-form-item :label="$lang.support_href" prop="affiliate_url">
+              <el-input size="small" :placeholder="$lang.support_href_pla" clearable="" :disabled='"1" !== generalPromoteFormData.affiliate_enabled' v-model="generalPromoteFormData.affiliate_url"></el-input>
             </el-form-item>
           </el-col>
         </el-row>
       </el-col>
       <el-col :span="6" :offset="9">
         <el-form-item>
-          <el-button size="small" type="primary" @click="submitForm">{{ $lang.save_the_changes }}</el-button>
+          <el-button size="small" type="primary" :disabled="!formReady" @click="submitForm">{{ $lang.save_the_changes }}</el-button>
           <el-button size="small" @click="resetForm">{{ $lang.cancel_changes }}</el-button>
         </el-form-item>
       </el-col>
@@ -80,98 +80,78 @@ export default function (e, t, a) {
   "use strict";
 
   a.r(t);
+  a("a9e3");
+  a("96cf");
+  a("1da1");
   var r = __adminRender0,
     n = __adminStaticRenderFns0,
-    o = (a("a9e3"), a("96cf"), a("1da1")),
     i = a("a494"),
     l = {
       data: function () {
         return {
           generalPromoteFormData: {
             affiliate_enabled: "0",
-            affiliate_percent: void 0,
+            affiliate_bates: void 0,
             affiliate_bonusde_posit: void 0,
-            affiliate_payout: void 0,
+            affiliate_withdraw: void 0,
             affiliate_delay_commission: void 0,
             affiliate_department: void 0,
-            affiliate_links: void 0
+            affiliate_url: void 0
           },
           generalPromoteFormRules: {},
-          affiliate_departmentOptions: []
+          affiliate_departmentOptions: [],
+          formReady: false
         };
       },
       methods: {
-        getData: function () {
-          var e = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return t.next = 2, Object(i["k"])();
-                case 2:
-                  if (a = t.sent, r = a.data, 200 === r.status) {
-                    t.next = 6;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 6:
-                  e.affiliate_departmentOptions = r.data.department_list, e.generalPromoteFormData = r.data.config_value, e.generalPromoteFormData.affiliate_department = Number(r.data.config_value.affiliate_department);
-                case 9:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
-        },
-        submitForm: function () {
-          var e = this;
-          this.$refs.generalPromoteForm.validate(function () {
-            var t = Object(o["a"])(regeneratorRuntime.mark(function t(a) {
-              var r, n;
-              return regeneratorRuntime.wrap(function (t) {
-                while (1) switch (t.prev = t.next) {
-                  case 0:
-                    if (!a) {
-                      t.next = 13;
-                      break;
-                    }
-                    return "0" === e.generalPromoteFormData.affiliate_enabled && (e.generalPromoteFormData = {
-                      affiliate_enabled: "0",
-                      affiliate_percent: 0,
-                      affiliate_bonusde_posit: 0,
-                      affiliate_payout: 0,
-                      affiliate_delay_commission: 0,
-                      affiliate_department: void 0,
-                      affiliate_links: ""
-                    }), t.next = 4, Object(i["w"])(e.generalPromoteFormData);
-                  case 4:
-                    if (r = t.sent, n = r.data, 200 === n.status) {
-                      t.next = 9;
-                      break;
-                    }
-                    return e.$message({
-                      message: n.msg,
-                      type: "error"
-                    }), t.abrupt("return", !1);
-                  case 9:
-                    e.$message({
-                      message: n.msg,
-                      type: "success"
-                    }), e.getData(), t.next = 14;
-                    break;
-                  case 13:
-                    return t.abrupt("return", !1);
-                  case 14:
-                  case "end":
-                    return t.stop();
-                }
-              }, t);
+        async getData() {
+          this.formReady = false;
+          try {
+            const {data: result} = await i.k();
+            if (result.status !== 200) {
+              this.$message.error(result.msg);
+              return;
+            }
+            const {config_value: config, department_list: departments} = result.data;
+            this.affiliate_departmentOptions = (departments || []).map(department => ({
+              id: Number(department.id),
+              name: department.name
             }));
-            return function (e) {
-              return t.apply(this, arguments);
+            this.generalPromoteFormData = {
+              ...config,
+              affiliate_enabled: String(config.affiliate_enabled ?? 0),
+              affiliate_bates: Number(config.affiliate_bates ?? 0),
+              affiliate_bonusde_posit: Number(config.affiliate_bonusde_posit ?? 0),
+              affiliate_withdraw: Number(config.affiliate_withdraw ?? 0),
+              affiliate_delay_commission: Number(config.affiliate_delay_commission ?? 0),
+              affiliate_department: Number(config.affiliate_department) || "",
+              affiliate_url: config.affiliate_url ?? "",
+              affiliate_invited: config.affiliate_invited ?? 0,
+              affiliate_cookie: config.affiliate_cookie ?? 0,
+              affiliate_is_reorder: config.affiliate_is_reorder ?? 0,
+              affiliate_is_renew: config.affiliate_is_renew ?? 0
             };
-          }());
+            this.formReady = true;
+          } catch {
+            this.$message.error(this.$lang.request_failed);
+          }
+        },
+        submitForm() {
+          if (!this.formReady) return;
+          this.$refs.generalPromoteForm.validate(async valid => {
+            if (!valid) return;
+            try {
+              const {data: result} = await i.w(this.generalPromoteFormData);
+              if (result.status !== 200) {
+                this.$message.error(result.msg);
+                return;
+              }
+              this.$message.success(result.msg);
+              await this.getData();
+            } catch {
+              this.$message.error(this.$lang.request_failed);
+            }
+          });
         },
         resetForm: function () {
           this.$refs.generalPromoteForm.resetFields(), this.getData();

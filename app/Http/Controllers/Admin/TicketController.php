@@ -304,7 +304,12 @@ class TicketController extends GetUserController
 		if (!$this->mayAccessClientId((int) $uid)) {
 			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
 		}
-		$order = isset($params["order"][0]) ? trim($params["order"]) : "last_reply_time";
+		$order = match (is_string($params["order"] ?? null) ? trim($params["order"]) : "") {
+			"id", "t.id" => "t.id",
+			"create_time", "t.create_time" => "t.create_time",
+			"last_replay", "last_reply_time", "t.last_reply_time" => "t.last_reply_time",
+			default => "t.last_reply_time",
+		};
 		$sort = isset($params["sort"][0]) ? trim($params["sort"]) : "DESC";
 		$page = max((int) ($params["page"] ?? 1), 1);
 		$limit = max((int) ($params["limit"] ?? 10), 10);

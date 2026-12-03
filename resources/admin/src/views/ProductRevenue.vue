@@ -123,13 +123,21 @@ export default function (e, t, a) {
                     t.next = 9;
                     break;
                   }
-                  return t.abrupt("return", !1);
+                  return e.tableLoading = !1, t.abrupt("return", !1);
                 case 9:
                   (n.data || []).forEach(function (e) {
                     e.uid = Object(l["a"])(), r.push(e), e.products ? (e.products || []).forEach(function (e) {
                       e.uid = Object(l["a"])(), r.push(e);
                     }) : e.products = [];
-                  }), e.total = n.groups_count, e.yearOptions = n.years, e.query.year = n.years[n.years.length - 1].value, e.tableData = r, e.tableLoading = !1;
+                  });
+                  e.total = n.groups_count;
+                  e.yearOptions = n.years || [];
+                  if (!e.query.year && e.yearOptions.length) {
+                    e.query.year = e.yearOptions[e.yearOptions.length - 1].value;
+                    e.getMonth();
+                  }
+                  e.tableData = r;
+                  e.tableLoading = !1;
                 case 15:
                 case "end":
                   return t.stop();

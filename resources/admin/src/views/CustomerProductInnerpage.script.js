@@ -676,102 +676,26 @@ export default function (module, exports, requireModule) {
           }, r);
         }))();
       },
-      searchFlow: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r, n;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return a = {
-                  uid: e.$route.query.id,
-                  hid: e.$route.query.hid
-                }, t.next = 3, Object(l["j"])(a);
-              case 3:
-                if (r = t.sent, n = r.data, 200 === n.status) {
-                  t.next = 8;
-                  break;
-                }
-                return e.$message.error(n.msg), t.abrupt("return");
-              case 8:
-                e.$store.commit("setFlow", n), e.$router.push({
-                  name: "transactions",
-                  query: {
-                    id: e.$route.query.id
-                  }
-                });
-              case 10:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      searchFlow() {
+        this.$store.commit("setFlow", {});
+        return this.$router.push({
+          name: "transactions",
+          query: {id: this.$route.query.id, hid: this.hid}
+        });
       },
-      searchBill: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r, n;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return a = {
-                  uid: e.$route.query.id,
-                  hid: e.$route.query.hid
-                }, t.next = 3, Object(l["a"])(a);
-              case 3:
-                if (r = t.sent, n = r.data, 200 === n.status) {
-                  t.next = 8;
-                  break;
-                }
-                return e.$message.error(n.msg), t.abrupt("return");
-              case 8:
-                e.$store.commit("setBill", n), e.$router.push({
-                  name: "bill",
-                  query: {
-                    id: e.$route.query.id
-                  }
-                });
-              case 10:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      searchBill() {
+        this.$store.commit("setBill", {});
+        return this.$router.push({
+          name: "bill",
+          query: {id: this.$route.query.id, hid: this.hid}
+        });
       },
-      searchWork: function () {
-        var e = this;
-        return Object(s["a"])(regeneratorRuntime.mark(function t() {
-          var a, r, n;
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                return a = {
-                  uid: e.$route.query.id,
-                  hostid: e.$route.query.hid,
-                  page: 1,
-                  limit: 10,
-                  order: "id",
-                  sort: "desc"
-                }, t.next = 3, Object(g["g"])(a);
-              case 3:
-                if (r = t.sent, n = r.data, 200 === n.status) {
-                  t.next = 8;
-                  break;
-                }
-                return e.$message.error(n.msg), t.abrupt("return");
-              case 8:
-                e.$store.commit("setWorkOrder", n.data), e.$router.push({
-                  name: "tickets",
-                  query: {
-                    id: e.$route.query.id
-                  }
-                });
-              case 10:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      searchWork() {
+        this.$store.commit("setWorkOrder", {});
+        return this.$router.push({
+          name: "tickets",
+          query: {id: this.$route.query.id, hostid: this.hid}
+        });
       },
       changeConfigItem: function (e, t, a) {
         var r = this;
@@ -2447,21 +2371,14 @@ export default function (module, exports, requireModule) {
         }, t);
       }))();
     }), r),
-    created: function () {
-      var e = this;
-      return Object(s["a"])(regeneratorRuntime.mark(function t() {
-        return regeneratorRuntime.wrap(function (t) {
-          while (1) switch (t.prev = t.next) {
-            case 0:
-              return e.uncertifi = sessionStorage.getItem("uncertifi"), t.next = 3, e.getData();
-            case 3:
-              e.getProductsList(), e.getPromo(), e.getGetways(), e.getHostList();
-            case 7:
-            case "end":
-              return t.stop();
-          }
-        }, t);
-      }))();
+    async created() {
+      this.uncertifi = sessionStorage.getItem("uncertifi");
+      try {
+        await this.getData();
+        await Promise.all([this.getProductsList(), this.getPromo(), this.getGetways(), this.getHostList()]);
+      } catch (error) {
+        if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+      }
     },
     destroyed: function () {
       clearInterval(this.timer);

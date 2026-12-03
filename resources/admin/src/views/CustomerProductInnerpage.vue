@@ -113,7 +113,7 @@
         <el-col class="mt-10 from_adaptation" :span="24">
           <div class="wrapper__from h40 mb-20" :data-title="$lang.product">
             <div class="product_btnGroup">
-              <el-button size="small" @click="searchWork">{{ $lang.work_order }}</el-button>
+              <el-button size="small" :disabled="!hid" @click="searchWork">{{ $lang.work_order }}</el-button>
               <el-button size="small" @click="sendMsgVisible = true">{{ $lang.send_message }}</el-button>
               <el-button size="small" @click="diaVisible = true">{{ $lang.transfer_products_services }}</el-button>
             </div>
@@ -242,8 +242,8 @@
         <el-col :span="24">
           <div class="wrapper__from h40 mb-20" :data-title="$lang.finance">
             <div class="product_btnGroup">
-              <el-button size="small" @click="searchFlow">{{ $lang.deal_flow }}</el-button>
-              <el-button size="small" @click="searchBill">{{ $lang.bill }}</el-button>
+              <el-button size="small" :disabled="!hid" @click="searchFlow">{{ $lang.deal_flow }}</el-button>
+              <el-button size="small" :disabled="!hid" @click="searchBill">{{ $lang.bill }}</el-button>
             </div>
             <el-row class="max-1200 ml-23">
               <el-form-item :label="$lang.order_time" prop="regdate">

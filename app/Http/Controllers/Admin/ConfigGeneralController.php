@@ -1034,13 +1034,17 @@ class ConfigGeneralController extends AdminBaseController
 	public function getAffiliate()
 	{
 		$returndata = [];
-		$config_files = ["affiliate_enabled", "affiliate_bonusde_posit", "affiliate_bates", "affiliate_type", "affiliate_cookie", "affiliate_withdraw", "affiliate_is_authentication", "affiliate_delay_commission", "affiliate_is_reorder", "affiliate_reorder", "affiliate_reorder_type", "affiliate_is_renew", "affiliate_renew", "affiliate_renew_type", "affiliate_url", "affiliate_invited", "affiliate_invited_money", "affiliate_invited_type"];
+		$config_files = ["affiliate_enabled", "affiliate_bonusde_posit", "affiliate_bates", "affiliate_type", "affiliate_cookie", "affiliate_withdraw", "affiliate_is_authentication", "affiliate_delay_commission", "affiliate_is_reorder", "affiliate_reorder", "affiliate_reorder_type", "affiliate_is_renew", "affiliate_renew", "affiliate_renew_type", "affiliate_url", "affiliate_department", "affiliate_invited", "affiliate_invited_money", "affiliate_invited_type"];
 		$config = configuration($config_files);
+		$config["affiliate_bates"] ??= configuration("affiliate_percent") ?? 0;
+		$config["affiliate_withdraw"] ??= configuration("affiliate_payout") ?? 0;
+		$config["affiliate_url"] ??= configuration("affiliate_links") ?? "";
 		$config["affiliate_type"] = $config["affiliate_type"] ?? 1;
 		$config["affiliate_reorder_type"] = $config["affiliate_reorder_type"] ?? 1;
 		$config["affiliate_renew_type"] = $config["affiliate_renew_type"] ?? 1;
 		$config["affiliate_is_authentication"] = $config["affiliate_is_authentication"] ?? 0;
 		$returndata["config_value"] = $config;
+		$returndata["department_list"] = DB::table("ticket_department")->orderBy("id")->get(["id", "name"]);
 		return jsonrule(["status" => 200, "data" => $returndata]);
 	}
 	/**
@@ -1064,6 +1068,7 @@ class ConfigGeneralController extends AdminBaseController
 	 * @param .name:affiliate_renew type:float require:0 default:0 other: desc:续费比例
 	 * @param .name:affiliate_renew_type type:int require:1 default:0 other: desc:续费比例比例类型1金额2百分比
 	 * @param .name:affiliate_url type:string require:0 default:0 other: desc:推荐地址
+	 * @param .name:affiliate_department type:int require:0 default:0 other: desc:推介工单部门
 	 */
 	public function postAffiliate()
 	{
@@ -1071,6 +1076,19 @@ class ConfigGeneralController extends AdminBaseController
 			$param = $this->request->param();
 			if (!$this->validate->scene("support")->check($param)) {
 				return jsonrule(["status" => 400, "msg" => $this->validate->getError()]);
+			}
+			$affiliateDepartment = null;
+			if (array_key_exists("affiliate_department", $param)) {
+				$affiliateDepartment = $param["affiliate_department"] === ""
+					? 0 : filter_var($param["affiliate_department"], FILTER_VALIDATE_INT, ["options" => ["min_range" => 0]]);
+				if ($affiliateDepartment === false || ($affiliateDepartment > 0
+					&& !DB::table("ticket_department")->where("id", $affiliateDepartment)->exists())) {
+					return jsonrule(["status" => 400, "msg" => "请选择有效的工单部门"]);
+				}
+			}
+			$affiliateUrl = $param["affiliate_url"] ?? null;
+			if ($affiliateUrl !== null && !is_string($affiliateUrl)) {
+				return jsonrule(["status" => 400, "msg" => "推荐地址格式无效"]);
 			}
 			$trim = array_map("trim", $param);
 			$param = array_map("htmlspecialchars", $trim);
@@ -1290,6 +1308,12 @@ class ConfigGeneralController extends AdminBaseController
 				}
 			} else {
 				updateConfiguration("affiliate_enabled", $param["affiliate_enabled"]);
+			}
+			foreach (["affiliate_department" => $affiliateDepartment, "affiliate_url" => $affiliateUrl !== null ? trim($affiliateUrl) : null] as $setting => $value) {
+				if ($value !== null && (string) configuration($setting) !== (string) $value) {
+					updateConfiguration($setting, $value);
+					$desc .= ($setting === "affiliate_department" ? "修改推介工单部门，" : "修改推介链接，");
+				}
 			}
 			if (empty($desc)) {
 				$desc .= "什么都没修改";

@@ -137,7 +137,8 @@ export default function (e, t, n) {
           pay_statusOptions: [],
           paymentOptions: [],
           search: {
-            uid: Number(this.$route.query.id),
+            uid: Number(this.$route.query.id || this.$route.query.uid),
+            hid: this.$route.query.hid || undefined,
             page: 1,
             limit: Number(localStorage.getItem("limit")) || 50,
             order: "id",
@@ -207,35 +208,46 @@ export default function (e, t, n) {
             }, t);
           }))();
         },
-        getData: function () {
-          var e = this;
-          return Object(i["a"])(regeneratorRuntime.mark(function t() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  if (e.$urlUpdate(e.search, location.href, e.$route.query), "{}" === JSON.stringify(e.$store.state.billList)) {
-                    t.next = 11;
-                    break;
-                  }
-                  e.search.create_time = e.search.create_time || void 0, e.search.due_time = e.search.due_time || void 0, e.search.paid_time = e.search.paid_time || void 0, e.search.lineitem_desc = e.search.lineitem_desc || void 0, e.billList = e.$store.state.billList.invocies, e.total = e.$store.state.billList.count, e.invoice_status = e.$store.state.billList.invoice_status, t.next = 28;
-                  break;
-                case 11:
-                  return e.tableLoading = !0, e.search.create_time = e.search.create_time || void 0, e.search.due_time = e.search.due_time || void 0, e.search.paid_time = e.search.paid_time || void 0, e.search.lineitem_desc = e.search.lineitem_desc || void 0, e.btnLoading = !0, t.next = 19, Object(s["k"])(e.search);
-                case 19:
-                  if (n = t.sent, a = n.data, e.btnLoading = !1, 200 === a.status) {
-                    t.next = 24;
-                    break;
-                  }
-                  return t.abrupt("return", !1);
-                case 24:
-                  e.billList = a.invocies, e.total = a.count, e.tableLoading = !1, e.invoice_status = a.invoice_status;
-                case 28:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))();
+        async getData() {
+          for (const field of ["create_time", "due_time", "paid_time", "lineitem_desc"]) {
+            this.search[field] = this.search[field] || undefined;
+          }
+          const {uid, hid, ...filters} = this.search;
+          const query = {...this.$route.query, searchObj: null};
+          for (const [field, value] of Object.entries(filters)) {
+            if (value === undefined || value === null || value === "") {
+              delete query[field];
+            } else {
+              query[field] = value;
+            }
+          }
+          const {href} = this.$router.resolve({path: this.$route.path, query});
+          history.replaceState(history.state, "", href);
+          const cached = this.$store.state.billList;
+          if (Object.keys(cached).length) {
+            this.billList = cached.invocies;
+            this.total = cached.count;
+            this.invoice_status = cached.invoice_status;
+            return;
+          }
+          this.tableLoading = true;
+          this.btnLoading = true;
+          try {
+            const {data} = await s.k(this.search);
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              return false;
+            }
+            this.billList = data.invocies;
+            this.total = data.count;
+            this.invoice_status = data.invoice_status;
+          } catch (error) {
+            this.$message.error(error.response?.data?.msg || this.$lang.request_failed);
+            return false;
+          } finally {
+            this.tableLoading = false;
+            this.btnLoading = false;
+          }
         },
         handleSizeChange: function () {
           this.search.page = 1, this.getData();
@@ -453,8 +465,16 @@ export default function (e, t, n) {
         }
       },
       created: function () {
-        var e = location.href.split("searchObj")[1] ? this.$arrangeUrl(encodeURI(location.href.split("searchObj")[1])) : void 0;
-        if (e) for (var t in JSON.parse(e)) this.search[t] = JSON.parse(e)[t];
+        const query = this.$route.query;
+        if (Object.prototype.hasOwnProperty.call(query, "searchObj")) {
+          const numeric = ["page", "limit", "create_time", "due_time", "paid_time", "subtotal_small", "subtotal_big"];
+          const {uid, hid, ...filters} = this.search;
+          for (const field of Object.keys(filters)) {
+            if (typeof query[field] === "string" && query[field] !== "") {
+              this.search[field] = numeric.includes(field) ? Number(query[field]) : query[field];
+            }
+          }
+        }
         this.searchPage(), this.getData(), this.$store.commit("setBill", {});
       }
     },

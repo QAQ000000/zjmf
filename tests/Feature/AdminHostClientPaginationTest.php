@@ -25,7 +25,7 @@ final class AdminHostClientPaginationTest extends TestCase
             'certifi_log', 'certifi_person', 'client_groups', 'clients', 'clients_level_rule', 'configuration',
             'currencies', 'customfields', 'customfieldsvalues', 'hook_plugin', 'host', 'invoices', 'invoice_items',
             'orders', 'plugin', 'product_groups', 'products', 'role_user', 'sale_ladder', 'sale_products',
-            'sales_product_groups', 'servers', 'upgrades', 'user', 'user_token', 'wechat_user',
+            'sales_product_groups', 'servers', 'server_groups', 'upgrades', 'user', 'user_token', 'wechat_user',
         ]);
         Schema::create('options', static function (Blueprint $table): void {
             $table->id();
@@ -109,6 +109,75 @@ final class AdminHostClientPaginationTest extends TestCase
             ->assertJsonPath('total', 1)->assertJsonCount(1, 'list')->assertJsonPath('list.0.id', 1);
         $this->adminRequest('GET', '/admin/client_list?custom[11]=North&custom[13]=email')
             ->assertJsonPath('total', 0)->assertJsonCount(0, 'list');
+    }
+
+    public function test_host_list_sorts_by_the_display_id_and_keeps_the_requested_currency(): void
+    {
+        DB::table('currencies')->insert(['id' => 2, 'code' => 'USD', 'prefix' => '$', 'default' => 0, 'rate' => 1]);
+        DB::table('host')->insert(['id' => 10, 'uid' => 1, 'productid' => 5, 'billingcycle' => 'monthly', 'amount' => 9]);
+
+        $this->adminRequest('GET', '/admin/hostbyuid?uid=1&currency=2&order=hid&sort=asc&limit=1')
+            ->assertJsonPath('total', 2)->assertJsonPath('hosts.0.hid', 1)->assertJsonPath('hosts.0.amount', '$12.75');
+        $this->adminRequest('GET', '/admin/hostbyuid?uid=1&currency=2&order=hid&sort=desc&limit=1')
+            ->assertJsonPath('total', 2)->assertJsonPath('hosts.0.hid', 10);
+        $this->adminRequest('GET', '/admin/hostbyuid?uid=1&order=h.hid&sort=asc&limit=1&page=2')
+            ->assertJsonPath('total', 2)->assertJsonPath('hosts.0.hid', 10);
+    }
+
+    public function test_invoice_amount_bounds_filter_both_lists_and_preserve_zero(): void
+    {
+        foreach (['product', 'credit_limit'] as $index => $type) {
+            foreach ([0, 12.25, 30] as $offset => $amount) {
+                DB::table('invoices')->insert([
+                    'id' => 10 * $index + $offset + 1, 'uid' => $index + 1, 'type' => $type,
+                    'subtotal' => $amount, 'status' => 'Unpaid',
+                ]);
+            }
+        }
+
+        foreach ([
+            ['/admin/user_invoice?uid=1&', 'invocies', 0],
+            ['/admin/credit_limit/user_invoice?', 'invoices', 10],
+        ] as [$url, $rows, $idOffset]) {
+            foreach ([
+                'subtotal_big=12.25' => [1, 2],
+                'subtotal_small=0&subtotal_big=12.25' => [1, 2],
+                'subtotal_small=12.25' => [2, 3],
+                'subtotal_small=12.25&subtotal_big=20' => [2],
+                'subtotal_big=0' => [1],
+            ] as $bounds => $ids) {
+                $response = $this->adminRequest('GET', $url.$bounds.'&sort=asc')->assertJsonPath('count', count($ids));
+                $this->assertSame(array_map(static fn (int $id): int => $id + $idOffset, $ids), array_column($response->json($rows), 'id'));
+            }
+        }
+    }
+
+    public function test_credit_repayment_paid_amount_sorts_before_pagination(): void
+    {
+        DB::table('invoices')->insert([
+            ['id' => 11, 'uid' => 1, 'type' => 'credit_limit', 'status' => 'Paid', 'subtotal' => 100, 'credit_limit_prepayment' => 1],
+            ['id' => 12, 'uid' => 1, 'type' => 'credit_limit', 'status' => 'Unpaid', 'subtotal' => 500, 'credit_limit_prepayment' => 0],
+            ['id' => 13, 'uid' => 1, 'type' => 'credit_limit', 'status' => 'Paid', 'subtotal' => 12.25, 'credit_limit_prepayment' => 0],
+        ]);
+        $url = '/admin/credit_limit/user_invoice?order=paid_amount&limit=1';
+
+        $this->adminRequest('GET', $url.'&sort=desc')->assertJsonPath('count', 3)->assertJsonPath('invoices.0.id', 11)
+            ->assertJsonPath('invoices.0.paid_amount', 100)->assertJsonPath('invoices.0.payment_status', 'Prepayment');
+        $this->adminRequest('GET', $url.'&sort=desc&page=2')->assertJsonPath('invoices.0.id', 13)
+            ->assertJsonPath('invoices.0.paid_amount', 12.25);
+        $this->adminRequest('GET', $url.'&sort=asc')->assertJsonPath('invoices.0.id', 12)
+            ->assertJsonPath('invoices.0.paid_amount', '0.00');
+    }
+
+    public function test_server_form_returns_normal_server_groups_under_data(): void
+    {
+        DB::table('server_groups')->insert([
+            ['id' => 3, 'name' => 'General modules', 'type' => 'cpanel', 'system_type' => 'normal'],
+            ['id' => 4, 'name' => 'DCIM interfaces', 'type' => 'dcim', 'system_type' => 'dcim'],
+        ]);
+        $this->adminRequest('GET', '/admin/servers_add')
+            ->assertJsonPath('data.groups', [['id' => 3, 'name' => 'General modules', 'type' => 'cpanel']])
+            ->assertJsonStructure(['data' => ['modules']]);
     }
 
     public function test_level_filter_applies_legacy_rules_before_paginating(): void

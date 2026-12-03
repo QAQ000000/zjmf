@@ -370,7 +370,19 @@ class AdminClientService
     {
         $query = DB::table('host as h')->leftJoin('products as p', 'h.productid', '=', 'p.id')->where('h.uid', $uid);
         $total = $query->count();
-        $this->order($query, $order, $sort);
+        $column = match (trim($order)) {
+            'hid', 'id', 'h.hid', 'h.id' => 'h.id',
+            'dedicatedip', 'h.dedicatedip' => 'h.dedicatedip',
+            'amount', 'h.amount' => 'h.amount',
+            'billingcycle', 'h.billingcycle' => 'h.billingcycle',
+            'regdate', 'h.regdate' => 'h.regdate',
+            'nextduedate', 'h.nextduedate' => 'h.nextduedate',
+            'domainstatus', 'h.domainstatus' => 'h.domainstatus',
+            'domain', 'h.domain' => 'h.domain',
+            'firstpaymentamount', 'h.firstpaymentamount' => 'h.firstpaymentamount',
+            default => 'h.id',
+        };
+        $this->order($query, $column, $sort);
         $rows = self::rows($query->forPage(max(1, $page), $limit)->select(
             'h.id as hid', 'p.name', 'h.domain', 'h.amount', 'h.firstpaymentamount', 'h.dedicatedip',
             'h.billingcycle', 'h.regdate', 'h.nextduedate', 'h.domainstatus', 'p.type as host_type', 'p.type as ptype',
@@ -533,10 +545,14 @@ class AdminClientService
 
     public function invoicePage(array $filters, int $page, int $limit, string $order, string $sort): array
     {
-        $query = $this->invoiceRows($this->invoiceFilters($filters));
-        $count = (clone $query)->distinct()->count('i.id');
+        $hostId = self::invoiceHostId($filters);
+        $query = $this->invoiceRows($this->invoiceFilters(array_diff_key($filters, ['hid' => true])));
+        if ($hostId !== false) {
+            $query->whereIn('i.id', $this->invoiceIdsForHost($hostId));
+        }
+        $count = $query->count();
 
-        return [$count, self::rows($query->select($this->invoiceColumns())->groupBy('i.id')
+        return [$count, self::rows($query->select($this->invoiceColumns())
             ->orderBy("i.$order", $sort)->forPage($page, $limit))];
     }
 
@@ -553,6 +569,23 @@ class AdminClientService
         return $rows;
     }
 
+    public static function invoiceHostId(array $filters): int|false
+    {
+        return filter_var($filters['hid'] ?? $filters['hostid'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    }
+
+    public function invoiceIdsForHost(int $hostId): Builder
+    {
+        $upgrades = DB::table('upgrades')->select('id')->where('relid', $hostId);
+
+        return DB::table('invoice_items')->select('invoice_id')->where('delete_time', 0)
+            ->where(static function (Builder $query) use ($hostId, $upgrades): void {
+                $query->where(static fn (Builder $items) => $items->where('rel_id', $hostId)
+                    ->whereIn('type', ['host', 'renew', 'setup', 'zjmf_flow_packet', 'zjmf_reinstall_times']))
+                    ->orWhere(static fn (Builder $items) => $items->where('type', 'upgrade')->whereIn('rel_id', $upgrades));
+            });
+    }
+
     private function invoiceColumns(): array
     {
         return [
@@ -565,8 +598,7 @@ class AdminClientService
     {
         $query = DB::table('invoices as i')
             ->leftJoin('clients as c', 'c.id', '=', 'i.uid')
-            ->leftJoin('currencies as cu', 'cu.id', '=', 'c.currency')
-            ->leftJoin('invoice_items as t', 't.invoice_id', '=', 'i.id');
+            ->leftJoin('currencies as cu', 'cu.id', '=', 'c.currency');
         if ($source !== '') {
             $query->leftJoin('invoice_items as item', 'item.invoice_id', '=', 'i.id');
             if ($source === 'upgrade') {
@@ -695,10 +727,10 @@ class AdminClientService
             }
             $where[] = ["i.id", "in", $invoice_id];
         }
-        if (!empty($param["subtotal_small"]) && $param["subtotal_small"] > 0) {
+        if (is_numeric($param["subtotal_small"] ?? null)) {
             $where[] = ["i.subtotal", ">=", $param["subtotal_small"]];
         }
-        if (!empty($param["subtotal_big"]) && $param["subtotal_small"] > 0) {
+        if (is_numeric($param["subtotal_big"] ?? null)) {
             $where[] = ["i.subtotal", "<=", $param["subtotal_big"]];
         }
         return $where;

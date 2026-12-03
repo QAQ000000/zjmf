@@ -221,6 +221,7 @@ export default function (t, e, a) {
           paymentOptions: [],
           search: {
             uid: Number(this.$route.query.id),
+            hid: this.$route.query.hid || undefined,
             page: 1,
             limit: Number(localStorage.getItem("limit")) || 50,
             order: "id",

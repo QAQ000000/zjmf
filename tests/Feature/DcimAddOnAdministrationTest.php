@@ -20,7 +20,7 @@ class DcimAddOnAdministrationTest extends TestCase
 
         $this->createProductEditTables([
             'accounts', 'activity_log', 'admin_log', 'clients', 'configuration', 'dcim_buy_record',
-            'dcim_flow_packet', 'host', 'invoice_items', 'invoices', 'orders', 'products', 'role', 'role_user',
+            'dcim_flow_packet', 'host', 'invoice_items', 'invoices', 'orders', 'plugin', 'products', 'role', 'role_user',
             'run_maping', 'user', 'user_token',
         ]);
         Schema::create('options', static fn ($table) => $table->id());
@@ -45,6 +45,24 @@ class DcimAddOnAdministrationTest extends TestCase
             ->assertOk()->assertJsonPath('status', 400);
 
         $this->assertPurchasePresent();
+    }
+
+    public function test_purchases_sort_by_their_creation_time_and_fallback_for_sales_count(): void
+    {
+        $this->seedPurchase('Unpaid', 'Unpaid');
+        $this->migrateDeliveryFields();
+        DB::table('clients')->insert(['id' => 7, 'username' => 'Purchaser']);
+        DB::table('dcim_buy_record')->where('id', 41)->update(['create_time' => 200]);
+        DB::table('dcim_buy_record')->insert(['id' => 42, 'invoiceid' => 31, 'uid' => 7, 'create_time' => 100]);
+        $this->asAdmin(1);
+
+        $this->getJson('/admin/dcim/buy_record?orderby=create_time&sort=asc&limit=1')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.sum', 2)->assertJsonPath('data.list.0.id', 42);
+        $this->getJson('/admin/dcim/buy_record?orderby=a.create_time&sort=asc&limit=1&page=2')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.list.0.id', 41);
+        $this->getJson('/admin/dcim/buy_record?orderby=sale_times&sort=asc&limit=1')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.orderby', 'id')
+            ->assertJsonPath('data.list.0.id', 41);
     }
 
     public function test_sales_admin_may_only_delete_records_in_the_same_customer_scope_as_the_list(): void

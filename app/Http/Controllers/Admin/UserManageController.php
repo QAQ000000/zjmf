@@ -465,11 +465,7 @@ class UserManageController extends GetUserController
 			return jsonrule($result);
 			exit;
 		}
-		if (!empty($params["order"])) {
-			$order = "h." . $params["order"];
-		} else {
-			$order = "h.id";
-		}
+		$order = is_string($params["order"] ?? null) ? $params["order"] : "id";
 		$sort = $params["sort"] ?? "desc";
 		$currencyId = $params["currency"] ?? 0;
 		if ($currencyId) {

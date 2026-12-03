@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\AdminClientService;
 use App\Support\ThinkDbBridge;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @title 后台交易流水
@@ -108,9 +111,21 @@ class AccountController extends GetUserController
 				}
 			}
 		};
-		$transactions = static fn () => ThinkDbBridge::name("accounts")->alias("a")
-			->leftJoin("clients c", "c.id=a.uid")->leftJoin("invoices ii", "a.invoice_id = ii.id")
-			->where($where)->where($fun)->whereBetweenTime("a.pay_time", $start_time, $end_time);
+		$hostId = AdminClientService::invoiceHostId($data);
+		$transactions = static function () use ($where, $fun, $start_time, $end_time, $hostId) {
+			$query = ThinkDbBridge::name("accounts")->alias("a")
+				->leftJoin("clients c", "c.id=a.uid")->leftJoin("invoices ii", "a.invoice_id = ii.id")
+				->where($where)->where($fun)->whereBetweenTime("a.pay_time", $start_time, $end_time);
+			if ($hostId !== false) {
+				$fromItems = app(AdminClientService::class)->invoiceIdsForHost($hostId);
+				$fromOrder = DB::table("orders as o")->join("host as h", "h.orderid", "=", "o.id")
+					->where("h.id", $hostId)->where("o.invoiceid", ">", 0)->select("o.invoiceid");
+				$query->getBuilder()->where(static function (Builder $accounts) use ($fromItems, $fromOrder): void {
+					$accounts->whereIn(DB::raw("a.invoice_id"), $fromItems)->orWhereIn(DB::raw("a.invoice_id"), $fromOrder);
+				});
+			}
+			return $query;
+		};
 		$sale = array_column(get_sale(), "user_nickname", "id");
 		$gateways = gateway_list1("gateway", 0);
 		$rows = $transactions()->leftJoin("currencies cu", "cu.code = a.currency")->field("ii.type,c.companyname,a.id,a.invoice_id,c.id as uid,c.sale_id,c.username,a.currency,cu.prefix,cu.suffix,a.pay_time,a.update_time,a.gateway,a.description,a.amount_in,a.fees,a.amount_out,a.trans_id")->withAttr("fees", function ($value, $data) {

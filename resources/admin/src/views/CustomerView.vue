@@ -95,8 +95,20 @@ export default function (e, t, n) {
     o = __adminRender1,
     s = __adminStaticRenderFns1,
     c = n("4360"),
-    u = n("f6b0"),
-    l = {
+    u = n("f6b0");
+  const pendingCustomerInfo = new Map();
+  function loadCustomerInfo(uid, page) {
+    const key = String(uid);
+    if (!pendingCustomerInfo.has(key)) {
+      const request = u.q({uid}).catch(error => {
+        if (!error?.__CANCEL__) page.$message.error(page.$lang.request_failed);
+        return {data: null};
+      }).finally(() => pendingCustomerInfo.delete(key));
+      pendingCustomerInfo.set(key, request);
+    }
+    return pendingCustomerInfo.get(key);
+  }
+  var l = {
       data: function () {
         return {
           scroll: !1,
@@ -137,10 +149,9 @@ export default function (e, t, n) {
                   }
                   return t.abrupt("return");
                 case 8:
-                  return t.next = 10, Object(u["q"])({
-                    uid: n
-                  });
+                  return t.next = 10, loadCustomerInfo(n, e);
                 case 10:
+                  if (!t.sent.data || String(e.$route.query.id) !== String(n)) return t.abrupt("return");
                   if (a = t.sent, i = a.data, 200 === i.status) {
                     t.next = 15;
                     break;
@@ -164,16 +175,16 @@ export default function (e, t, n) {
             return regeneratorRuntime.wrap(function (t) {
               while (1) switch (t.prev = t.next) {
                 case 0:
-                  return n = e.$route.query.id, t.next = 3, Object(u["q"])({
-                    uid: n
-                  });
+                  return n = e.$route.query.id, t.next = 3, loadCustomerInfo(n, e);
                 case 3:
-                  if (r = t.sent, a = r.data, e.$parent.showPromanPlan = a.data.activation, 200 === a.status) {
+                  if (!t.sent.data || String(e.$route.query.id) !== String(n)) return t.abrupt("return");
+                  if (r = t.sent, a = r.data, 200 === a.status) {
                     t.next = 9;
                     break;
                   }
                   return e.$message.error(a.msg), t.abrupt("return");
                 case 9:
+                  e.$parent.showPromanPlan = a.data.activation;
                   e.pageData = a.data, e.$parent.calcWidth(), c["b"].setUserInfo(a.data), sessionStorage.setItem("FLAGINFO", JSON.stringify(a.data)), e.$nextTick(function () {
                     e.checkWidth();
                   });
@@ -311,15 +322,16 @@ export default function (e, t, n) {
         },
         getCustomerInfo: function () {
           var e = this;
+          const uid = e.id;
           return Object(i["a"])(regeneratorRuntime.mark(function t() {
             var n, r, a;
             return regeneratorRuntime.wrap(function (t) {
               while (1) switch (t.prev = t.next) {
                 case 0:
-                  return t.next = 2, Object(u["q"])({
-                    uid: e.id
-                  });
+                  if (!uid) return t.abrupt("return");
+                  return t.next = 2, loadCustomerInfo(uid, e);
                 case 2:
+                  if (!t.sent.data || String(e.id) !== String(uid)) return t.abrupt("return");
                   n = t.sent, r = n.data, 200 !== r.status ? e.$message.error(r.msg) : (sessionStorage.setItem("ticketsUsername", r.data.username), sessionStorage.setItem("uncertifi", r.data.uncertifi), a = {
                     showPromanPlan: !1,
                     customerStr: "",

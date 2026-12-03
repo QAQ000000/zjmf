@@ -82,7 +82,7 @@ export default function (t, e, n) {
             limit: Number(localStorage.getItem("limit")) || 50,
             order: "id",
             sort: "desc",
-            hostid: void 0
+            hostid: this.$route.query.hostid || this.$route.query.hid || undefined
           }
         };
       },

@@ -80,6 +80,31 @@ class AdminTicketListCompatibilityTest extends TestCase
         yield 'explicit host only' => ['hostid=51', [11]];
     }
 
+    public function test_client_ticket_last_reply_sort_uses_the_timestamp_with_host_pagination(): void
+    {
+        DB::table('ticket')->where('id', 11)->update(['last_reply_time' => 1000]);
+        DB::table('ticket')->insert([
+            'id' => 15, 'uid' => 7, 'dptid' => 3, 'host_id' => 51, 'content' => 'Earlier reply', 'last_reply_time' => 100,
+        ]);
+        for ($id = 16; $id < 26; $id++) {
+            DB::table('ticket')->insert([
+                'id' => $id, 'uid' => 7, 'dptid' => 3, 'host_id' => 51, 'content' => 'Ticket reply', 'last_reply_time' => 200 + $id,
+            ]);
+        }
+        DB::table('ticket_reply')->insert(['tid' => 11, 'create_time' => 1000, 'content' => 'Latest response']);
+        $this->withSession(['ADMIN_ID' => 1, 'token' => 'admin-ticket-session-token', 'AUTH_ROLE_IDS_1' => '1']);
+        $path = '/admin/client_ticket?uid=7&hostid=51&order=last_replay&limit=10';
+
+        $this->getJson($path.'&sort=desc')->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.meta.total', 12)->assertJsonPath('data.ticket_data.0.id', 11)
+            ->assertJsonPath('data.ticket_data.0.last_replay', friend_date(1000));
+        $this->getJson($path.'&sort=asc')->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.ticket_data.0.id', 15)->assertJsonPath('data.ticket_data.0.last_replay', '未回复');
+        $this->getJson($path.'&sort=desc&page=2')->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.meta.total', 12)->assertJsonCount(2, 'data.ticket_data')
+            ->assertJsonPath('data.ticket_data.1.id', 15);
+    }
+
     #[DataProvider('clientTicketFilters')]
     public function test_client_ticket_filters_use_host_id_and_preserve_client_scope(string $filter, array $expectedIds): void
     {

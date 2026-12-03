@@ -341,7 +341,7 @@ export default function (t, e, a) {
           },
           newPayRules: {
             pay_time: [{
-              type: "date",
+              type: "number",
               required: !0,
               message: this.$lang.option_date,
               trigger: "change"
@@ -421,7 +421,15 @@ export default function (t, e, a) {
       },
       methods: {
         rzClick: function () {
-          this.manualPosting = !0, this.newPayFormData.amount = parseFloat(this.billInfo.surplus), this.newPayFormData.pay_time = this.optionsFormData.create_time._i;
+          this.manualPosting = true;
+          this.newPayFormData.amount = parseFloat(this.billInfo.surplus);
+          this.newPayFormData.pay_time = this.optionsFormData.create_time?.valueOf() || Math.floor(Date.now() / 1000) * 1000;
+          this.setDefaultPayGateway();
+        },
+        setDefaultPayGateway() {
+          if (!this.newPayFormData.gateway) {
+            this.newPayFormData.gateway = this.paymentOptions[0]?.name || "";
+          }
         },
         goList: function () {
           this.$router.back();
@@ -438,7 +446,7 @@ export default function (t, e, a) {
                 case 0:
                   return e.next = 2, Object(o["g"])(t.id);
                 case 2:
-                  a = e.sent, n = a.data, 200 === n.status ? (t.getLogListData(), "recharge" === n.invoices.type && (t.refundTypeOptions = t.refundTypeOptions.filter(function (t) {
+                  a = e.sent, n = a.data, 200 === n.status ? ("recharge" === n.invoices.type && (t.refundTypeOptions = t.refundTypeOptions.filter(function (t) {
                     return "addascredit" !== t.value;
                   }), t.refundFormData.type = "only"), n.invoices.create_time = t.$moment(1e3 * n.invoices.create_time).format("YYYY-MM-DD HH:mm:ss"), n.invoices.due_time = t.$moment(1e3 * n.invoices.due_time).format("YYYY-MM-DD HH:mm:ss"), n.invoices.paid_time ? n.invoices.paid_time = t.$moment(1e3 * n.invoices.paid_time).format("YYYY-MM-DD HH:mm:ss") : n.invoices.paid_time = "-", t.billInfo = n.invoices, t.invoiceSummaryData = n, t.newPayFormData.amount = parseFloat(n.invoices.surplus), (n.invoice_items || []).forEach(function (t, e) {
                     t.taxed = Boolean(t.taxed);
@@ -561,7 +569,7 @@ export default function (t, e, a) {
                 case 0:
                   return e.next = 2, Object(o["d"])(t.id);
                 case 2:
-                  a = e.sent, n = a.data, 200 === n.status ? (t.getLogListData(), t.newPayFormData.pay_time = Number(new Date().getTime().toString().substr(0, 10) + "000"), t.newPayFormData.amount = parseFloat(n.surplus), t.newPayFormData.gateway = n.gateway ? n.gateway[0].name : "") : t.$message.error(n.msg);
+                  a = e.sent, n = a.data, 200 === n.status ? (t.getLogListData(), t.newPayFormData.pay_time = Number(new Date().getTime().toString().substr(0, 10) + "000"), t.newPayFormData.amount = parseFloat(n.surplus), t.setDefaultPayGateway()) : t.$message.error(n.msg);
                 case 5:
                 case "end":
                   return e.stop();
@@ -617,7 +625,7 @@ export default function (t, e, a) {
                 case 0:
                   return e.next = 2, Object(o["r"])(t.id);
                 case 2:
-                  a = e.sent, n = a.data, 200 === n.status ? (t.getLogListData(), t.payStatusOptions = n.pay_status, n.invoice.create_time = t.$moment(1e3 * n.invoice.create_time), t.newPayFormData.pay_time = t.$moment(n.invoice.create_time), n.invoice.due_time = t.$moment(1e3 * n.invoice.due_time), t.optionsFormData = Object(i["a"])({}, n.invoice, {
+                  a = e.sent, n = a.data, 200 === n.status ? (t.payStatusOptions = n.pay_status, n.invoice.create_time = t.$moment(1e3 * n.invoice.create_time), n.invoice.due_time = t.$moment(1e3 * n.invoice.due_time), t.optionsFormData = Object(i["a"])({}, n.invoice, {
                     notes: ""
                   }), t.optionsFormData.id = n.id) : t.$message.error(n.msg);
                 case 5:
@@ -906,7 +914,7 @@ export default function (t, e, a) {
                   }
                   return t.$message.error(n.msg), e.abrupt("return");
                 case 7:
-                  t.getLogListData(), t.emailId = n.email.length ? n.email[0].id : "", t.emailOptions = n.email;
+                  t.emailId = n.email.length ? n.email[0].id : "", t.emailOptions = n.email;
                 case 10:
                 case "end":
                   return e.stop();
@@ -923,7 +931,10 @@ export default function (t, e, a) {
                 case 0:
                   return e.next = 2, Object(l["d"])();
                 case 2:
-                  a = e.sent, n = a.data, t.paymentOptions = n.gateway;
+                  a = e.sent;
+                  n = a.data;
+                  t.paymentOptions = Array.isArray(n.gateway) ? n.gateway : [];
+                  t.setDefaultPayGateway();
                 case 5:
                 case "end":
                   return e.stop();
@@ -937,14 +948,20 @@ export default function (t, e, a) {
         showPayModal: function (t) {
           this.payText = t, this.payShow = !0, this.addPayAmount = "信用额" == t ? this.billInfo.sub : void 0;
         },
-        getLogListData: function () {
-          var t = this;
-          this.tableLoading = !0, Object(o["n"])({
-            invoice_id: this.$route.query.id,
-            uid: this.$route.query.uid
-          }).then(function (e) {
-            200 == e.status ? (t.tableData = e.data.data, t.tableLoading = !1) : t.$message.error(e.msg);
-          });
+        async getLogListData() {
+          this.tableLoading = true;
+          try {
+            const {status, data} = await o.n({
+              invoice_id: this.$route.query.id,
+              uid: this.$route.query.uid
+            });
+            if (status === 200) this.tableData = data.data;
+            else this.$message.error(data.msg);
+          } catch (error) {
+            if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+          } finally {
+            this.tableLoading = false;
+          }
         }
       },
       created: function () {

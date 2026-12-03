@@ -499,7 +499,7 @@ class CreditLimitController extends AdminBaseController
 		$sort = input("get.sort", "DESC");
 		$page = $page >= 1 ? $page : config("page");
 		$limit = $limit >= 1 ? $limit : config("limit");
-		if (!in_array($order, ["id", "create_time", "due_time", "paid_time", "subtotal", "payment", "status"])) {
+		if (!in_array($order, ["id", "create_time", "due_time", "paid_time", "subtotal", "payment", "status", "paid_amount"], true)) {
 			$order = "id";
 		}
 		if (!in_array($sort, ["asc", "desc"])) {
@@ -549,21 +549,25 @@ class CreditLimitController extends AdminBaseController
 			return $data["prefix"] . $value . $data["suffix"];
 		})->withAttr("type", function ($value) use($type_arr) {
 			return $type_arr[$value];
-		})->order($order, $sort)->page($page)->limit($limit)->group("i.id")->select()->toArray();
+		});
+		if ($order === "paid_amount") {
+			$invoices->orderRaw("CASE WHEN i.status = 'Paid' THEN i.subtotal ELSE 0 END " . $sort)
+				->order("i.id", $sort);
+		} else {
+			$invoices->order("i." . $order, $sort);
+		}
+		$invoices = $invoices->page($page)->limit($limit)->select()->toArray();
 		$time = time();
 		foreach ($invoices as $key => &$value) {
 			$value["due_days"] = 0;
+			$value["paid_amount"] = $value["status"] === "Paid" ? $value["sub"] : "0.00";
 			if ($value["status"] == "Paid" && $value["credit_limit_prepayment"] == 1) {
-				$value["paid_amount"] = $value["sub"];
 				$value["payment_status"] = "Prepayment";
 			} elseif ($value["status"] == "Paid") {
-				$value["paid_amount"] = $value["sub"];
 				$value["payment_status"] = "Paid";
-			} elseif ($time < $value["due_time"]) {
-				$value["paid_amount"] = "0.00";
+			} elseif ($time <= $value["due_time"]) {
 				$value["payment_status"] = "Unpaid";
-			} elseif ($value["due_time"] < $time) {
-				$value["paid_amount"] = "0.00";
+			} else {
 				$value["due_days"] = ceil(($time - $value["due_time"]) / 86400);
 				$value["payment_status"] = "Overdue";
 			}
@@ -745,10 +749,10 @@ class CreditLimitController extends AdminBaseController
 			$invoice_id = $param["invoice_id"];
 			$where[] = ["i.id", "like", "%{$invoice_id}%"];
 		}
-		if (!empty($param["subtotal_small"]) && $param["subtotal_small"] > 0) {
+		if (is_numeric($param["subtotal_small"] ?? null)) {
 			$where[] = ["i.subtotal", ">=", $param["subtotal_small"]];
 		}
-		if (!empty($param["subtotal_big"]) && $param["subtotal_small"] > 0) {
+		if (is_numeric($param["subtotal_big"] ?? null)) {
 			$where[] = ["i.subtotal", "<=", $param["subtotal_big"]];
 		}
 		return $where;

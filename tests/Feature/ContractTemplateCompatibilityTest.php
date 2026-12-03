@@ -72,6 +72,7 @@ class ContractTemplateCompatibilityTest extends TestCase
     {
         $unrelated = (array) DB::table('contract')->find(71);
         $payload = $this->templatePayload();
+        $payload['notes'] = 2;
         if ($includeEmptyProducts) {
             $payload['pids'] = [];
         }
@@ -95,6 +96,7 @@ class ContractTemplateCompatibilityTest extends TestCase
             ->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.contract.product_id', [])
             ->assertJsonPath('data.contract.base', 1)
+            ->assertJsonPath('data.contract.notes', 2)
             ->assertJsonPath('data.contract.content', $payload['content']);
 
         $payload['name'] = 'Edited base template';
@@ -105,6 +107,7 @@ class ContractTemplateCompatibilityTest extends TestCase
         $this->assertSame(2, DB::table('contract')->count());
         $edited = DB::table('contract')->find($saved->id);
         $this->assertSame('', $edited->product_id);
+        $this->assertSame(2, $edited->notes);
         $this->assertSame($saved->create_time, $edited->create_time);
         $this->assertGreaterThan(0, $edited->update_time);
         $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/contract/detail/'.$saved->id)
