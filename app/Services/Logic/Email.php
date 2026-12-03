@@ -268,10 +268,10 @@ class Email
 		$subject = str_replace(["{SYSTEM_COMPANYNAME}", "{ACTION_IP}", "{USERNAME}"], [configuration("company_name") ?? "智简魔方", !empty($ip) ? $ip : get_client_ip(0, true), $clients["username"] ?? ""], $template["subject"]);
 		if ($type == "support") {
 			$ticket = \App\Support\ThinkDbBridge::name("ticket")->where("id", $relid)->find();
-			$subject = str_replace(["{TICKETNUMBER_TICKETTITLE}"], [$ticket["tid"] . $ticket["title"]], $subject);
+			$subject = str_replace(["{TICKETNUMBER_TICKETTITLE}"], [($ticket["tid"] ?? "") . ($ticket["title"] ?? "")], $subject);
 		} elseif ($type == "product") {
 			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("b.name")->leftJoin("products b", "a.productid = b.id")->where("a.id", $relid)->find();
-			$subject = str_replace(["{PRODUCT_NAME}"], [$host["name"]], $subject);
+			$subject = str_replace(["{PRODUCT_NAME}"], [$host["name"] ?? ""], $subject);
 		}
 		$subject = $this->replaceArg($subject, $uid, $type, $relid);
 		$message = empty($message) ? $template["message"] : $message;
@@ -656,7 +656,7 @@ class Email
 				$args = [["name" => lang("EMAIL_TEMPLATE_PRODUCT_NAME"), "arg" => "{PRODUCT_NAME}"], ["name" => lang("EMAIL_TEMPLATE_PRODUCT_HOSTNAME"), "arg" => "{HOSTNAME}"], ["name" => lang("EMAIL_TEMPLATE_PRODUCT_USER"), "arg" => "{PRODUCT_USER}"], ["name" => lang("EMAIL_TEMPLATE_PRODUCT_PRODUCT_MAINIP"), "arg" => "{PRODUCT_MAINIP}"], ["name" => lang("EMAIL_TEMPLATE_PRODUCT_PASSWD"), "arg" => "{PRODUCT_PASSWD}"], ["name" => lang("EMAIL_TEMPLATE_PRODUCT_DCIMBMS_OS"), "arg" => "{PRODUCT_DCIMBMS_OS}"], ["name" => lang("EMAIL_TEMPLATE_PRODUCT_ADDONIP"), "arg" => "{PRODUCT_ADDONIP}"], ["name" => lang("EMAIL_TEMPLATE_PRODUCT_FIRST_TIME"), "arg" => "{PRODUCT_FIRST_TIME}"], ["name" => lang("EMAIL_TEMPLATE_PRODUCT_END_TIME"), "arg" => "{PRODUCT_END_TIME}"], ["name" => lang("EMAIL_TEMPLATE_PRODUCT_BINLLY_CYCLE"), "arg" => "{PRODUCT_BINLLY_CYCLE}"], ["name" => lang("EMAIL_TEMPLATE_ORDER_CREATE_TIME"), "arg" => "{ORDER_CREATE_TIME}"], ["name" => lang("EMAIL_TEMPLATE_ORDER_ID"), "arg" => "{ORDER_ID}"], ["name" => lang("EMAIL_TEMPLATE_ORDER_TOTAL_FEE"), "arg" => "{ORDER_TOTAL_FEE}"], ["name" => lang("EMAIL_TEMPLATE_INVOICE_PAID_TIME"), "arg" => "{INVOICE_PAID_TIME}"], ["name" => lang("EMAIL_TEMPLATE_INVOICE_ID"), "arg" => "{INVOICE_ID}"], ["name" => lang("EMAIL_TEMPLATE_INVOICE_TOTAL_FEE"), "arg" => "{INVOICE_TOTAL_FEE}"]];
 				break;
 		}
-		return $args;
+		return $args ?? [];
 	}
 	protected function replaceArg($content, $uid, $type, $relid)
 	{
@@ -676,52 +676,53 @@ class Email
 	protected function getContent($content, $type, $relid)
 	{
 		$searchAdd = array_column($this->getReplaceArg($type), "arg");
+		$date = static fn ($timestamp, string $format = "Y-m-d"): string => (int) $timestamp > 0 ? date($format, (int) $timestamp) : "";
 		if ($type == "admin") {
-			$admin = \App\Support\ThinkDbBridge::name("user")->where("id", $relid)->find();
-			$replaceAdd = [$admin["user_login"] ?? "admin", date("Y-m-d H:i:s", $admin["last_login_time"]), $admin["last_login_ip"]];
-			$result = str_replace($searchAdd, $replaceAdd, $content);
-		} elseif ($type == "general") {
-			$result = $content;
+			$admin = \App\Support\ThinkDbBridge::name("user")->where("id", $relid)->find() ?? [];
+			$replaceAdd = [$admin["user_login"] ?? "admin", $date($admin["last_login_time"] ?? 0, "Y-m-d H:i:s"), $admin["last_login_ip"] ?? ""];
 		} elseif ($type == "product" || $type == "invoice" || $type == "credit_limit") {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.port")->field("p.name as product_name,o.id,o.create_time,o.amount,h.os,o.pay_time,i.paid_time,h.domain,h.payment,h.firstpaymentamount,h.billingcycle,h.nextduedate,h.dedicatedip,h.assignedips,h.username,h.password,h.os,cu.prefix,cu.suffix")->leftJoin("products p", "p.id = h.productid")->leftJoin("orders o", "o.id = h.orderid")->leftJoin("clients c", "h.uid = c.id")->leftJoin("currencies cu", "c.currency = cu.id")->leftJoin("invoices i", "i.id = o.invoiceid")->where("h.id", $relid)->find();
-			$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $relid)->find();
-			$terminate_time = $host["nextduedate"] + ((configuration("cron_host_terminate_time") ?? 0) + 1) * 24 * 3600;
-			$replaceAdd = [$host["product_name"], $host["domain"], $host["username"], $host["dedicatedip"], cmf_decrypt($host["password"]), $host["os"], $host["assignedips"], date("Y-m-d", $host["create_time"]), $host["nextduedate"] > 0 ? date("Y-m-d", $host["nextduedate"]) : "永久", config("billing_cycle")[$host["billingcycle"]], date("Y-m-d", $host["create_time"]), $host["id"], $host["prefix"] . $host["amount"] . $host["suffix"], !empty($host["paid_time"]) ? date("Y-m-d", $host["paid_time"]) : date("Y-m-d"), date("Y-m-d", $terminate_time), $invoice["id"], $invoice["total"]];
-			$replaceAdd[3] .= $host["port"] ? ":" . $host["port"] : "";
-			$result = str_replace($searchAdd, $replaceAdd, $content);
+			// Product and legacy invoice notifications accept a host ID. Credit
+			// limit notifications use an invoice ID and have no host context.
+			$host = $type === "credit_limit" ? [] : (\App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.port")->field("p.name as product_name,o.id,o.create_time,o.amount,h.os,o.pay_time,i.paid_time,h.domain,h.payment,h.firstpaymentamount,h.billingcycle,h.nextduedate,h.dedicatedip,h.assignedips,h.username,h.password,h.os,cu.prefix,cu.suffix")->leftJoin("products p", "p.id = h.productid")->leftJoin("orders o", "o.id = h.orderid")->leftJoin("clients c", "h.uid = c.id")->leftJoin("currencies cu", "c.currency = cu.id")->leftJoin("invoices i", "i.id = o.invoiceid")->where("h.id", $relid)->find() ?? []);
+			$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $relid)->find() ?? [];
+			$ip = $host["dedicatedip"] ?? "";
+			if ($ip !== "" && !empty($host["port"])) {
+				$ip .= ":" . $host["port"];
+			}
+			$replaceAdd = [
+				$host["product_name"] ?? "", $host["domain"] ?? "", $host["username"] ?? "", $ip,
+				!empty($host["password"]) ? cmf_decrypt($host["password"]) : "",
+				$host["os"] ?? "", $host["assignedips"] ?? "", $date($host["create_time"] ?? 0),
+				$host ? ($date($host["nextduedate"] ?? 0) ?: "永久") : "",
+				config("billing_cycle")[$host["billingcycle"] ?? ""] ?? "",
+				$date($host["create_time"] ?? 0), $host["id"] ?? "",
+				isset($host["amount"]) ? ($host["prefix"] ?? "") . $host["amount"] . ($host["suffix"] ?? "") : "",
+				$date($host["paid_time"] ?? $invoice["paid_time"] ?? 0),
+				$invoice["id"] ?? "", $invoice["total"] ?? "",
+			];
 		} elseif ($type == "support") {
-			$ticket = \App\Support\ThinkDbBridge::name("ticket")->alias("t")->field("t.id as ticket_id,td.name as ticket_department,t.create_time,t.title,t.content,t.status,t.priority,t.last_reply_time,t.uid,t.admin_id")->leftJoin("ticket_department td", "td.id = t.dptid")->where("t.id", $relid)->find();
-			$user_name = "匿名";
-			if ($ticket["uid"] > 0) {
-				$user_name = \App\Support\ThinkDbBridge::name("clients")->where("id", $ticket["uid"])->value("username");
-			}
-			if ($ticket["admin_id"] > 0) {
-				$admin_name = \App\Support\ThinkDbBridge::name("user")->where("id", $ticket["admin_id"])->value("user_nickname");
-			} else {
-				$admin_name = \App\Support\ThinkDbBridge::name("user")->where("id", 1)->value("user_nickname");
-			}
-			$cron_reply_time = date("Y-m-d H:i:s", $ticket["last_reply_time"] + 3600 * configuration("cron_ticket_close_time"));
+			$ticket = \App\Support\ThinkDbBridge::name("ticket")->alias("t")->field("t.id as ticket_id,td.name as ticket_department,t.create_time,t.title,t.content,t.status,t.priority,t.last_reply_time,t.uid,t.admin_id")->leftJoin("ticket_department td", "td.id = t.dptid")->where("t.id", $relid)->find() ?? [];
+			$user_name = !empty($ticket["uid"]) ? (\App\Support\ThinkDbBridge::name("clients")->where("id", $ticket["uid"])->value("username") ?? "匿名") : "匿名";
+			$admin_name = $ticket ? (\App\Support\ThinkDbBridge::name("user")->where("id", $ticket["admin_id"] ?: 1)->value("user_nickname") ?? "") : "";
+			$reply_time = (int) ($ticket["last_reply_time"] ?? 0);
+			$cron_reply_time = $reply_time > 0 ? $date($reply_time + 3600 * (int) configuration("cron_ticket_close_time"), "Y-m-d H:i:s") : "";
 			$priority = ["high" => "高", "low" => "低", "medium" => "中"];
-			$reply = \App\Support\ThinkDbBridge::name("ticket_reply")->field("content")->where("tid", $relid)->order("id", "desc")->find();
-			$ticket_content = htmlspecialchars_decode($ticket["content"], ENT_QUOTES);
-			preg_match_all("/<p>(.*?)<\\/p>/", $ticket_content, $out);
-			if ($out[1][0]) {
-				$ticket_content = $out[1][0];
-				$ticket_content = preg_replace("/<\\s*img\\s+[^>]*?src\\s*=\\s*('|\\\")(.*?)\\1[^>]*?\\/?\\s*>/i", "", $ticket_content);
+			$reply = $ticket ? (\App\Support\ThinkDbBridge::name("ticket_reply")->field("content")->where("tid", $relid)->order("id", "desc")->find() ?? []) : [];
+			$ticket_content = htmlspecialchars_decode($ticket["content"] ?? "", ENT_QUOTES);
+			$reply_content = htmlspecialchars_decode($reply["content"] ?? "", ENT_QUOTES);
+			foreach ([&$ticket_content, &$reply_content] as &$text) {
+				if (preg_match("/<p>(.*?)<\\/p>/", $text, $match) === 1 && $match[1] !== "") {
+					$text = preg_replace("/<\\s*img\\s+[^>]*?src\\s*=\\s*('|\\\")(.*?)\\1[^>]*?\\/?\\s*>/i", "", $match[1]);
+				}
 			}
-			$reply_content = htmlspecialchars_decode($reply["content"], ENT_QUOTES);
-			preg_match_all("/<p>(.*?)<\\/p>/", $reply_content, $out2);
-			if ($out2[1][0]) {
-				$reply_content = $out2[1][0];
-				$reply_content = preg_replace("/<\\s*img\\s+[^>]*?src\\s*=\\s*('|\\\")(.*?)\\1[^>]*?\\/?\\s*>/i", "", $reply_content);
-			}
-			$replaceAdd = [$admin_name, $user_name, date("Y-m-d", $ticket["last_reply_time"]), $ticket["ticket_department"], $cron_reply_time, $ticket["title"], date("Y-m-d", $ticket["create_time"]), $priority[$ticket["priority"]], $ticket_content, $reply_content];
-			$result = str_replace($searchAdd, $replaceAdd, $content);
+			unset($text);
+			$replaceAdd = [$admin_name, $user_name, $date($reply_time), $ticket["ticket_department"] ?? "", $cron_reply_time, $ticket["title"] ?? "", $date($ticket["create_time"] ?? 0), $priority[$ticket["priority"] ?? ""] ?? "", $ticket_content, $reply_content];
 		} else {
-			$result = $content;
+			return $content;
 		}
-		return $result;
+		return str_replace($searchAdd, $replaceAdd, $content);
 	}
+
 	public function replaceEmailContentParams($email_content = "", $client = [])
 	{
 		$client_info = \App\Support\ThinkDbBridge::name("clients")->where("id", $client["id"])->find();

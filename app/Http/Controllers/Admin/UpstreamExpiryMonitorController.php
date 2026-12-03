@@ -188,7 +188,8 @@ final class UpstreamExpiryMonitorController extends AdminBaseController
 
         return collect(config('public.domainstatus', []))->except(['All', 'Deleted'])
             ->map(static fn ($label, $value) => [
-                'value' => $value, 'label' => $label, 'label_zh' => $labels[$value] ?? $value, 'label_en' => $value,
+                'value' => $value, 'label' => is_array($label) ? ($label['name'] ?? $labels[$value] ?? $value) : $label,
+                'label_zh' => $labels[$value] ?? $value, 'label_en' => $value,
             ])->values()->all();
     }
 

@@ -251,7 +251,13 @@ class LinkCauseController extends AdminBaseController
 	}
 	private function errorJson(\Throwable $exception)
 	{
-		return json(["status" => 406, "msg" => $exception->getMessage()]);
+		$message = $exception->getMessage();
+		if (!in_array($message, [self::CAUSE_NAME_NOT_NULL, self::CAUSE_LINT_TYPE_NOT_NULL,
+			self::PARAM_ERROR, self::DATA_NOT_FOUND, self::LINT_TYPE_NOT_FOUND, "LINT_TYPE_NOT_FOUND"], true)) {
+			report($exception);
+			$message = "操作失败，请稍后重试";
+		}
+		return json(["status" => 406, "msg" => $message]);
 	}
 	private function toJson($result)
 	{

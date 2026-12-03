@@ -264,7 +264,9 @@ class DcimAddOnOrderTest extends TestCase
     public function test_resource_flow_packet_orders_and_delivery_use_the_bound_adapter(): void
     {
         require_once __DIR__.'/../Fixtures/host-resource-driver.php';
-        Schema::table('products', static fn (Blueprint $table) => $table->integer('resource_pid')->default(0));
+        if (!Schema::hasColumn('products', 'resource_pid')) {
+            Schema::table('products', static fn (Blueprint $table) => $table->integer('resource_pid')->default(0));
+        }
         DB::table('products')->where('id', 22)->update([
             'api_type' => 'resource', 'resource_pid' => 99, 'upstream_pid' => 102,
             'upstream_price_type' => 'percent', 'upstream_price_value' => 125,

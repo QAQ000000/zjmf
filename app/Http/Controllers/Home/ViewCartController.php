@@ -187,7 +187,7 @@ class ViewCartController extends ViewBaseController
 					$data["ErrorMsg"] = $editToShop["msg"];
 				}
 			} else {
-				if ($param["promocode"]) {
+				if ($param["promocode"] ?? "") {
 					$request->promo = $param["promocode"];
 					$this->addPromoToShop($request);
 				}
@@ -406,7 +406,7 @@ class ViewCartController extends ViewBaseController
 			$dataRegister["fields"] = $LoginRegisterIndex["data"]["fields"];
 			$dataRegister["login_register_custom_require"] = $LoginRegisterIndex["data"]["login_register_custom_require"];
 			$dataRegister["login_register_custom_require_list"] = config("login_register_custom_require");
-			$data["SmsCountry"] = $mobileLoginVerifyPage["data"];
+			$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
 			$data["Register"] = $dataRegister;
 		}
 		$getShopDataPage = $cart->getShopDataPage($request);
@@ -492,7 +492,7 @@ class ViewCartController extends ViewBaseController
 			$url_param = $this->setCustomParam($param);
 			$site = !empty($param["site"]) ? "&site=" . $param["site"] : "";
 			$senior = new \app\common\logic\SeniorConf();
-			$msg = $senior->checkConf($param["pid"], $param["configoption"]);
+			$msg = $senior->checkConf($param["pid"] ?? 0, $param["configoption"] ?? []);
 			$data["ErrorMsg"] = $msg;
 			if (empty($msg)) {
 				if (isset($param["i"])) {
@@ -504,7 +504,7 @@ class ViewCartController extends ViewBaseController
 						$data["ErrorMsg"] = $editToShop["msg"];
 					}
 				} else {
-					if ($param["promocode"]) {
+					if ($param["promocode"] ?? "") {
 						$request->promo = $param["promocode"];
 						$this->addPromoToShop($request);
 					}

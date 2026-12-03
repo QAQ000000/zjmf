@@ -367,7 +367,9 @@ class HostUpstreamDispatchTest extends TestCase
     ): void
     {
         require_once __DIR__.'/../Fixtures/host-resource-driver.php';
-        Schema::table('products', fn (Blueprint $table) => $table->integer('resource_pid')->default(0));
+        if (!Schema::hasColumn('products', 'resource_pid')) {
+            Schema::table('products', fn (Blueprint $table) => $table->integer('resource_pid')->default(0));
+        }
         DB::table('products')->where('id', 3)->update(['api_type' => 'resource', 'resource_pid' => 31]);
         (require base_path(self::MIGRATION))->up();
         DB::table('products')->insert([

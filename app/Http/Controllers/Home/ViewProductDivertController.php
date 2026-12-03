@@ -101,13 +101,17 @@ class ViewProductDivertController extends ViewBaseController
 		$param = $request->param();
 		$param["uid"] = (int) $request->uid;
 		$param["uname"] = (string) $request->uname;
-		$product_divert = \App\Support\ThinkDbBridge::name("product_divert")->field("id,push_invoice_id,pull_invoice_id,product_name,product_domain,product_ip,push_userid,pull_userid,push_username,pull_username,push_cost,pull_cost,status")->whereOr(["push_userid" => $param["uid"], "pull_userid" => $param["uid"]])->withAttr("create_time", function ($value) {
+		$page = max(1, (int) ($param["page"] ?? 1));
+		$limit = max(1, (int) ($param["limit"] ?? 20));
+		$query = \App\Support\ThinkDbBridge::name("product_divert")->field("id,push_invoice_id,pull_invoice_id,product_name,product_domain,product_ip,push_userid,pull_userid,push_username,pull_username,push_cost,pull_cost,status")->whereOr(["push_userid" => $param["uid"], "pull_userid" => $param["uid"]])->withAttr("create_time", function ($value) {
 			return date("Y-m-d H:i", $value);
 		})->withAttr("end_time", function ($value) {
 			return $value ? date("Y-m-d H:i", $value) : "N/A";
 		})->withAttr("status", function ($value) use($status) {
 			return $status[$value] ?? "";
-		})->select()->toArray();
+		});
+		$total = $query->count();
+		$product_divert = $query->order("id", "desc")->page($page, $limit)->select()->toArray();
 		foreach ($product_divert as $k => $v) {
 			if ($v["push_invoice_id"]) {
 				$product_divert[$k]["push_pay_status"] = \App\Support\ThinkDbBridge::name("invoices")->where(["id" => $v["push_invoice_id"]])->value("status");
@@ -118,6 +122,9 @@ class ViewProductDivertController extends ViewBaseController
 		}
 		$data["product_divert"] = $product_divert;
 		$data["user_now"] = $param["uid"];
+		$data["Limit"] = $limit;
+		$data["Total"] = $total;
+		$data["Pages"] = $this->ajaxPages($product_divert, $limit, $page, $total);
 		return $this->view("product_divert/pushpulllist", $data);
 	}
 	public function pullserver(\think\Request $request)

@@ -1616,6 +1616,7 @@ CREATE TABLE `shd_products` (
   `is_featured` tinyint(1) NOT NULL COMMENT '特性（在支持的订单上更加突出的显示此产品）',
   `create_time` int(11) NOT NULL,
   `update_time` int(11) NOT NULL,
+  `resource_pid` int(10) unsigned NOT NULL DEFAULT '0',
   `auto_create_config_options` tinyint(3) NOT NULL DEFAULT '0' COMMENT '0未创建 1已创建',
   PRIMARY KEY (`id`) USING BTREE,
   KEY `gid` (`gid`) USING BTREE
@@ -5962,4 +5963,58 @@ CREATE TABLE `shd_product_divert` (
   KEY `idx_product_divert_host_status` (`hostid`,`status`),
   KEY `idx_product_divert_push_user` (`push_userid`),
   KEY `idx_product_divert_pull_user` (`pull_userid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Admin compatibility tables and page permissions use the legacy auth_rule collation.
+CREATE TABLE `shd_role_page` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL DEFAULT '',
+  `remark` varchar(255) NOT NULL DEFAULT '',
+  `status` tinyint(3) unsigned NOT NULL DEFAULT '1',
+  `update_time` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE `shd_authpage_access` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `rolepage_id` bigint(20) unsigned NOT NULL,
+  `rule_name` varchar(255) NOT NULL DEFAULT '',
+  `type` varchar(20) NOT NULL DEFAULT 'admin_url',
+  PRIMARY KEY (`id`),
+  KEY `idx_authpage_access_rolepage_id` (`rolepage_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE `shd_link_cause` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL DEFAULT '',
+  `link_type` int(10) unsigned NOT NULL DEFAULT '0',
+  `parent_id` int(10) unsigned NOT NULL DEFAULT '0',
+  `level` int(10) unsigned NOT NULL DEFAULT '1',
+  `level_view` varchar(1000) NOT NULL DEFAULT '',
+  `create_time` int(10) unsigned NOT NULL DEFAULT '0',
+  `update_time` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `idx_link_cause_parent` (`parent_id`),
+  KEY `idx_link_cause_type` (`link_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `shd_link_knowledge` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `title` varchar(255) NOT NULL DEFAULT '',
+  `link_cause` int(10) unsigned NOT NULL DEFAULT '0',
+  `type` tinyint(3) unsigned NOT NULL DEFAULT '1',
+  `status` tinyint(3) unsigned NOT NULL DEFAULT '1',
+  `module` varchar(255) NOT NULL DEFAULT '',
+  `reply` mediumtext NOT NULL,
+  `create_time` int(10) unsigned NOT NULL DEFAULT '0',
+  `update_time` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `idx_link_knowledge_cause` (`link_cause`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `shd_link_keywords` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `keyword` varchar(255) NOT NULL DEFAULT '',
+  `belong` varchar(32) NOT NULL DEFAULT '',
+  `relid` int(10) unsigned NOT NULL DEFAULT '0',
+  `status` tinyint(3) unsigned NOT NULL DEFAULT '1',
+  `create_time` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `idx_link_keywords_relation` (`belong`,`relid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

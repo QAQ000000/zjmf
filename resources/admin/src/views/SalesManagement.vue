@@ -326,7 +326,7 @@
       <el-pagination class="mt-10" :current-page="currentPage03" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="limit03" layout="total, sizes, prev, pager, next, jumper" :total="total03" @size-change="handleSizeChange03" @current-change="currentChange03"></el-pagination>
     </el-tab-pane>
     <el-tab-pane :label="$lang.set_up" name="settings">
-      <el-form ref="settingsForm" :model="settingsFormData" :rules="settingsRules" size="small" label-width="auto">
+      <el-form ref="settingsForm" :model="settingsFormData" :rules="settingsRules" size="small" :label-width="labelWidth">
         <el-form-item :label="$lang.order_sale_distribution">
           <el-select :style='{   width: "260px" }' :placeholder="$lang.select_allocation_logic" v-model="settingsFormData.sale_setting">
             <el-option v-for="(e, t) in sale_settingOptions" :key="t" :label="e.label" :value="e.value" :disabled="e.disabled"></el-option>

@@ -179,15 +179,15 @@ padding-right: 60px;
 </div>
 <div class="table-pagination">
 <div class="table-pageinfo mr-2">
-<span>共 0 条</span>
+<span>共 {{ $Total ?? count($product_divert ?? []) }} 条</span>
 <span class="mx-2">
 每页
 <select name="" id="limitSel">
-  <option value="10" @selected($Limit==10)>10</option>
-  <option value="15" @selected($Limit==15)>15</option>
-  <option value="20" @selected($Limit==20)>20</option>
-  <option value="50" @selected($Limit==50)>50</option>
-  <option value="100" @selected($Limit==100)>100</option>
+  <option value="10" @selected(($Limit ?? 20)==10)>10</option>
+  <option value="15" @selected(($Limit ?? 20)==15)>15</option>
+  <option value="20" @selected(($Limit ?? 20)==20)>20</option>
+  <option value="50" @selected(($Limit ?? 20)==50)>50</option>
+  <option value="100" @selected(($Limit ?? 20)==100)>100</option>
 </select>
 条
   </span>

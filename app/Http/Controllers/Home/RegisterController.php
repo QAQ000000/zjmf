@@ -283,7 +283,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 				}
 				if (trim($data["code"]) == $code) {
 					$clientsModel = new \app\home\model\ClientsModel();
-					$data["sale_id"] = $this->getSalerId($data["sale_id"]);
+					$data["sale_id"] = $this->getSalerId($data["sale_id"] ?? 0);
 					$user["sale_id"] = $data["sale_id"];
 					$log = $clientsModel->register($user, 1);
 					return $log;
@@ -374,7 +374,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 						return json(["status" => 400, "msg" => "验证码已过期"]);
 					}
 					if (trim($data["code"]) == $code) {
-						$data["sale_id"] = $this->getSalerId($data["sale_id"]);
+						$data["sale_id"] = $this->getSalerId($data["sale_id"] ?? 0);
 						$user["sale_id"] = $data["sale_id"];
 						$log = $clientsModel->register($user, 2);
 						return $log;
@@ -382,7 +382,7 @@ class RegisterController extends \cmf\controller\HomeBaseController
 						return json(["status" => 400, "msg" => "验证码错误"]);
 					}
 				} else {
-					$data["sale_id"] = $this->getSalerId($data["sale_id"]);
+					$data["sale_id"] = $this->getSalerId($data["sale_id"] ?? 0);
 					$user["sale_id"] = $data["sale_id"];
 					$log = $clientsModel->register($user, 2);
 					return $log;
@@ -669,29 +669,28 @@ class RegisterController extends \cmf\controller\HomeBaseController
 	 * @author lgd
 	 * @version v1
 	 */
-	public function getSalerId($sale_id)
+	public function getSalerId($sale_id = 0)
 	{
+		$sale_id = is_scalar($sale_id) ? max(0, (int) $sale_id) : 0;
 		if (!$sale_id) {
 			$sale_reg_setting = configuration("sale_reg_setting");
 			if ($sale_reg_setting == 0) {
-				return jsons(["status" => 200, "msg" => "设定成功"]);
+				return 0;
 			} elseif ($sale_reg_setting == 1) {
 				$sale_auto_setting = configuration("sale_auto_setting");
 				if ($sale_auto_setting == 1) {
 					$data = db("user")->field("id,user_nickname,user_email")->where("is_sale", 1)->select()->toArray();
-					$num = rand(0, count($data) - 1);
-					if (count($data) == 1) {
-						$num = 0;
-					}
-					$sale_id = $data[$num]["id"];
+					$sale_id = $data ? (int) $data[array_rand($data)]["id"] : 0;
 				} else {
 					$setsalerinc = configuration("setsalerinc") ?? 0;
 					$data = db("user")->field("id")->where("is_sale", 1)->where("id", ">", $setsalerinc)->order("id", "asc")->find();
 					if (empty($data)) {
 						$data = db("user")->field("id")->where("is_sale", 1)->order("id", "asc")->find();
 					}
-					$sale_id = $data["id"];
-					updateConfiguration("setsalerinc", $sale_id);
+					$sale_id = (int) ($data["id"] ?? 0);
+					if ($sale_id > 0) {
+						updateConfiguration("setsalerinc", $sale_id);
+					}
 				}
 			}
 		}

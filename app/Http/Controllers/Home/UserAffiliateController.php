@@ -101,6 +101,11 @@ class UserAffiliateController extends CommonController
 	{
 		$id = $request->uid;
 		$data = \App\Support\ThinkDbBridge::name("affiliates")->alias("a")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->field("a.*,cu.suffix,cu.prefix")->where("uid", $id)->find();
+		$affiliate_withdraw = configuration("affiliate_withdraw") ?: 0;
+		if (!$data) {
+			return jsons(["status" => 200, "data" => [], "datarr" => [], "is_withdraw" => false,
+				"affiliate_withdraw" => $affiliate_withdraw, "msg" => lang("SUCCESS MESSAGE")]);
+		}
 		if (empty($data["url_identy"])) {
 			$code = getRandch(8);
 			\App\Support\ThinkDbBridge::name("affiliates")->where("id", $data["id"])->update(["url_identy" => $code]);
@@ -108,14 +113,13 @@ class UserAffiliateController extends CommonController
 		}
 		$affiliate_url = $request->domain() . "/aff/";
 		$data["url"] = $affiliate_url . $data["url_identy"];
-		$affiliate_withdraw = configuration("affiliate_withdraw");
 		$flag = true;
 		if ($data["balance"] < $affiliate_withdraw) {
 			$flag = false;
 		}
-		$aus = \App\Support\ThinkDbBridge::name("affiliates_user_setting")->where("uid", $id)->find();
+		$aus = \App\Support\ThinkDbBridge::name("affiliates_user_setting")->where("uid", $id)->find() ?? [];
 		$data1 = [];
-		if ($aus["affiliate_enabled"] == 1) {
+		if (($aus["affiliate_enabled"] ?? 0) == 1) {
 			$affiliate_type = $aus["affiliate_type"];
 			if ($affiliate_type == 1) {
 				$data1[] = ["affiliate_name" => "推介收益", "affiliate_des" => "推介的用户注册购买产品后返佣金额", "affiliate_type" => "固定金额", "affiliate_bates" => $data["prefix"] . sprintf("%.2f", $aus["affiliate_bates"])];
@@ -133,7 +137,7 @@ class UserAffiliateController extends CommonController
 				}
 			}
 		}
-		if ($aus["affiliate_is_renew"] == 1) {
+		if (($aus["affiliate_is_renew"] ?? 0) == 1) {
 			$affiliate_type = $aus["affiliate_renew_type"];
 			if ($affiliate_type == 1) {
 				$data1[] = ["affiliate_name" => "续费收益", "affiliate_des" => "推介的用户产品续费后返佣金额", "affiliate_type" => "固定金额", "affiliate_bates" => $data["prefix"] . sprintf("%.2f", $aus["affiliate_renew"])];
@@ -151,7 +155,7 @@ class UserAffiliateController extends CommonController
 				}
 			}
 		}
-		if ($aus["affiliate_is_reorder"] == 1) {
+		if (($aus["affiliate_is_reorder"] ?? 0) == 1) {
 			$affiliate_type = $aus["affiliate_reorder_type"];
 			if ($affiliate_type == 1) {
 				$data1[] = ["affiliate_name" => "二次购买", "affiliate_des" => "推介的用户二次购买产品后返佣金额", "affiliate_type" => "固定金额", "affiliate_bates" => $data["prefix"] . sprintf("%.2f", $aus["affiliate_reorder"])];

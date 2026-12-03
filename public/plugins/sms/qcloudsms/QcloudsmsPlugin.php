@@ -3,7 +3,7 @@ namespace sms\qcloudsms;
 
 use app\admin\lib\Plugin;
 
-require_once 'vendor/autoload.php';
+require_once __DIR__ . '/vendor/autoload.php';
 
 class QcloudsmsPlugin extends Plugin
 {

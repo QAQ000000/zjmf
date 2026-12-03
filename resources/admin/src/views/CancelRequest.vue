@@ -56,6 +56,7 @@ export default function (e, t, a) {
       data: function () {
         return {
           tableData: [],
+          cancelReasonOptions: [],
           formData: {
             tabs: 0
           },
@@ -72,6 +73,18 @@ export default function (e, t, a) {
         };
       },
       methods: {
+        async cancelReason() {
+          try {
+            const { data } = await s.a();
+            if (data.status !== 200) {
+              this.$message.error(data.msg);
+              return;
+            }
+            this.cancelReasonOptions = data.data || [];
+          } catch (error) {
+            if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+          }
+        },
         getData: function () {
           var e = this;
           return Object(l["a"])(regeneratorRuntime.mark(function t() {

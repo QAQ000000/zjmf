@@ -283,7 +283,14 @@ class LinkKnowledgeController extends AdminBaseController
 	}
 	private function errorJson(\Throwable $exception)
 	{
-		return json(["status" => 406, "msg" => $exception->getMessage()]);
+		$message = $exception->getMessage();
+		if (!in_array($message, [self::CAUSE_TITLE_NOT_NULL, self::CAUSE_LINT_TYPE_NOT_NULL,
+			self::PARAM_ERROR, self::DATA_NOT_FOUND, self::LINT_TYPE_NOT_FOUND,
+			"分类信息不存在", "请选择知识库分类", "请选择知识库类型", "回复不能为空"], true)) {
+			report($exception);
+			$message = "操作失败，请稍后重试";
+		}
+		return json(["status" => 406, "msg" => $message]);
 	}
 	private function toJson($result)
 	{

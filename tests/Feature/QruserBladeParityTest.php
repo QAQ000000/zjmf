@@ -733,6 +733,11 @@ final class QruserBladeParityTest extends TestCase
         $key = $case.'/'.$index;
         $expected = \Tests\Support\ThemeHtmlContract::baseline(static::class, $key);
         $actual = \Tests\Support\ThemeHtmlContract::describe($html);
+        if ($page === 'product_divert/pushpulllist') {
+            $xpath = $this->htmlXPath($html);
+            $this->assertSame('共 1 条', trim($xpath->query('//div[contains(@class, "table-pageinfo")]/span[1]')->item(0)->textContent));
+            $this->assertSame('10', $xpath->query('//select[@id="limitSel"]/option[@selected]')->item(0)->getAttribute('value'));
+        }
         if (in_array($page, ['login', 'register', 'pwreset', 'bind', 'includes/verify', 'includes/verify-login'], true)) {
             $xpath = $this->htmlXPath($html);
             $partial = str_starts_with($page, 'includes/');

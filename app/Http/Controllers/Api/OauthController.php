@@ -32,7 +32,7 @@ class OauthController
 				$dataLogin["second_verify_action_home_login"] = 1;
 			}
 		}
-		$data["SmsCountry"] = $mobileLoginVerifyPage["data"];
+		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
 		$data["Login"] = $dataLogin;
 		$data["authorize_json_web_token"] = $data["user"] = "";
 		$jwt = userGetCookie();

@@ -611,7 +611,7 @@ class InvoiceController extends GetUserController
 		$currencyId = priorityCurrency($uid);
 		$currency = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix")->where("id", $currencyId)->find();
 		$amount = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $id)->where("delete_time", 0)->sum("amount");
-		$invoices["notes"] = htmlspecialchars_decode($invoices["notes"]);
+		$invoices["notes"] = htmlspecialchars_decode($invoices["notes"] ?? "");
 		$invoices["subtotal"] = $currency["prefix"] . bcsub($amount, 0, 2) . $currency["suffix"];
 		$invoice_logic = new \app\common\logic\Invoices();
 		$paid = $invoice_logic->refundAndApply($id);
@@ -628,18 +628,21 @@ class InvoiceController extends GetUserController
 				$invoices["status"] = "Paid";
 			}
 		}
-		$invoices["status_zh"] = config("invoice_payment_status")[$invoices["status"]];
+		$invoices["status_zh"] = config("invoice_payment_status")[$invoices["status"]] ?? "";
 		$invoice_items = \App\Support\ThinkDbBridge::name("invoice_items")->field("id,description,amount,taxed,rel_id,type")->where("invoice_id", $id)->where("delete_time", 0)->select()->toArray();
-		$billing_cycle = config("coupon_cycle");
+		$billing_cycle = config("coupon_cycle") ?? [];
 		foreach ($invoice_items as &$m) {
 			$m = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 			}, $m);
 			if ($m["type"] == "host") {
 				$host_data = \App\Support\ThinkDbBridge::name("host")->field("domain,dedicatedip,billingcycle")->where("id", $m["rel_id"])->find();
-				$new_des = explode("\n", $m["description"]);
-				if (count(explode("(", $new_des[0])) <= 2) {
-					$new_des[0] = explode("(", $new_des[0])[0] . "(" . $host_data["domain"] . "),IP({$host_data["dedicatedip"]}),购买时长：" . $billing_cycle[$host_data["billingcycle"]] . "(" . explode("(", $new_des[0])[1];
+				$new_des = explode("\n", $m["description"] ?? "");
+				$description_parts = explode("(", $new_des[0]);
+				// Only enrich the legacy generated format. Custom descriptions and
+				// lines whose host has been removed remain the original invoice evidence.
+				if ($host_data && count($description_parts) === 2) {
+					$new_des[0] = $description_parts[0] . "(" . ($host_data["domain"] ?? "") . "),IP(" . ($host_data["dedicatedip"] ?? "") . "),购买时长：" . ($billing_cycle[$host_data["billingcycle"] ?? ""] ?? "") . "(" . $description_parts[1];
 					$new_des = implode("\n", $new_des);
 					$m["description"] = $new_des;
 				}
@@ -726,6 +729,9 @@ class InvoiceController extends GetUserController
 		foreach ($invoice_items as &$invoice_item) {
 			if ($invoice_item["type"] == "host") {
 				$host = \App\Support\ThinkDbBridge::name("host")->find($invoice_item["rel_id"]);
+				if (!$host) {
+					continue;
+				}
 				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray();
 				$tmp_arr = [];
 				if (!empty($customfields[0])) {

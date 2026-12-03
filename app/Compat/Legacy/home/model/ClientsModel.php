@@ -45,6 +45,7 @@ class ClientsModel extends \think\Model
 				}
 			}
 			$data = \App\Support\ThinkDbBridge::name("clients")->where("id", $userId)->find();
+			$username = $data["username"];
 			cmf_update_current_user($data);
 			if (!empty($user["phonenumber"])) {
 				tp_cache("registertel" . $user["phonenumber"], null);
@@ -73,7 +74,7 @@ class ClientsModel extends \think\Model
 			update_aff($userId, 1);
 			updateUgp($userId);
 			$userinfo["id"] = $userId;
-			$userinfo["username"] = $result["username"];
+			$userinfo["username"] = $username;
 			$jwt = createJwt($userinfo);
 			$userinfo["jwt"] = $jwt;
 			session(["user" => $userinfo]);

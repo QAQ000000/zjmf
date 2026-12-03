@@ -10,6 +10,8 @@ return new class extends Migration
     {
         if (!Schema::hasTable('role_page')) {
             Schema::create('role_page', static function (Blueprint $table): void {
+                $table->charset = 'utf8mb4';
+                $table->collation = 'utf8mb4_general_ci';
                 $table->id();
                 $table->string('name')->default('');
                 $table->string('remark')->default('');
@@ -24,6 +26,8 @@ return new class extends Migration
 
         if (!Schema::hasTable('authpage_access')) {
             Schema::create('authpage_access', static function (Blueprint $table): void {
+                $table->charset = 'utf8mb4';
+                $table->collation = 'utf8mb4_general_ci';
                 $table->id();
                 $table->unsignedBigInteger('rolepage_id');
                 $table->string('rule_name')->default('');

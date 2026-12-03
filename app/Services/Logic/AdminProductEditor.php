@@ -22,7 +22,7 @@ final class AdminProductEditor
 			if (!$product) {
 				throw new ProductEditException(lang("ID_ERROR"), 406);
 			}
-			$resource = $resource || (int) $product["resource_pid"] > 0;
+			$resource = $resource || (int) ($product["resource_pid"] ?? 0) > 0;
 			$supplier = ProductEditSupplier::resolve($param, $resource);
 			$type = $supplier["api_type"];
 			$edit = ProductEditFields::prepare($param, $product, $supplier["check_local_server"]);

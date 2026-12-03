@@ -67,6 +67,22 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $this->assertSame(0, DB::table('auth_rule')->where('pid', $menu->id)->count());
     }
 
+    public function test_status_option_labels_accept_legacy_strings_and_named_status_arrays(): void
+    {
+        config(['public.domainstatus' => [
+            'All' => '全部', 'Deleted' => ['name' => '已删除'],
+            'Active' => ['name' => '运行中', 'color' => 'green'],
+            'Pending' => '等待开通', 'Suspended' => ['color' => 'red'],
+        ]]);
+
+        $this->withSession(['ADMIN_ID' => 1])->getJson(self::API.'config')
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonCount(3, 'data.host_status_options')
+            ->assertJsonPath('data.host_status_options.0.label', '运行中')
+            ->assertJsonPath('data.host_status_options.1.label', '等待开通')
+            ->assertJsonPath('data.host_status_options.2.label', '已暂停');
+    }
+
     #[RunInSeparateProcess]
     public function test_real_driver_adapters_batch_by_supplier_and_fallback_without_aborting(): void
     {
@@ -289,6 +305,8 @@ final class UpstreamExpiryMonitorTest extends TestCase
         $this->postJson(self::API.'run', ['admin_id' => 1])->assertJsonPath('status', 405);
         $this->withSession(['ADMIN_ID' => 1])->getJson(self::API.'config')
             ->assertJsonPath('data.config.host_statuses', ['Active', 'Suspended'])
+            ->assertJsonPath('data.host_status_options.1.value', 'Active')
+            ->assertJsonPath('data.host_status_options.1.label', config('public.domainstatus.Active.name'))
             ->assertJsonPath('data.admins.0.mobile', '****0000')
             ->assertJsonPath('data.admins.0.notification_channels.webhook', true)
             ->assertJsonPath('data.sms_templates.0.id', 3)

@@ -105,12 +105,12 @@ class ZjmfFinanceApiController extends CommonController
 		$before_yesterday_start = strtotime(date("Y-m-d", strtotime("-1 days")));
 		$before_yesterday_end = $before_yesterday_start + 86400;
 		$api_count2 = \App\Support\ThinkDbBridge::name("api_resource_log")->where("uid", $uid)->whereBetweenTime("create_time", $before_yesterday_start, $before_yesterday_end)->count();
-		$ratio1 = bcdiv($api_count, $api_count2, 2) * 100;
+		$ratio1 = $api_count2 > 0 ? bcdiv($api_count, $api_count2, 2) * 100 : ($api_count > 0 ? 100 : 0);
 		$client["ratio"] = $ratio1 . "%";
 		$before_yesterday_start2 = strtotime(date("Y-m-d", strtotime("-2 days")));
 		$before_yesterday_end2 = $before_yesterday_start2 + 86400;
 		$api_count3 = \App\Support\ThinkDbBridge::name("api_resource_log")->where("uid", $uid)->whereBetweenTime("create_time", $before_yesterday_start2, $before_yesterday_end2)->count();
-		$ratio2 = bcdiv($api_count3, $api_count2, 2) * 100;
+		$ratio2 = $api_count2 > 0 ? bcdiv($api_count3, $api_count2, 2) * 100 : ($api_count3 > 0 ? 100 : 0);
 		$client["up"] = 0;
 		if ($ratio2 <= $ratio1) {
 			$client["up"] = 1;

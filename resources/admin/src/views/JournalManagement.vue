@@ -70,28 +70,25 @@ export default function (t, e, n) {
       mounted: function () {},
       computed: {},
       methods: {
-        getData: function () {
-          var t = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.tableLoading = !0, e.next = 3, Object(u["m"])(t.formData);
-                case 3:
-                  if (n = e.sent, a = n.data, 200 === a.status) {
-                    e.next = 7;
-                    break;
-                  }
-                  return e.abrupt("return", t.$message.error(a.msg));
-                case 7:
-                  t.tableData = a.data.logs, t.total = a.data.count, t.tableLoading = !1;
-                case 10:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async getData() {
+          this.tableLoading = true;
+          try {
+            const { data } = await u.m(this.formData);
+            if (data.status !== 200) {
+              this.tableData = [];
+              this.total = 0;
+              this.$message.error(data.msg);
+              return;
+            }
+            this.tableData = data.data.logs;
+            this.total = data.data.count;
+          } catch (error) {
+            this.tableData = [];
+            this.total = 0;
+            if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+          } finally {
+            this.tableLoading = false;
+          }
         },
         handleCurrentChange: function (t) {
           this.formData.page = t, this.getData();

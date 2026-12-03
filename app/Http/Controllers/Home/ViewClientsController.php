@@ -116,7 +116,7 @@ class ViewClientsController extends ViewBaseController
 				$dataLogin["second_verify_action_home_login"] = 1;
 			}
 		}
-		$data["SmsCountry"] = $mobileLoginVerifyPage["data"];
+		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
 		$data["Login"] = $dataLogin;
 		$data["Title"] = get_title_lang("title_login");
 		$data["redirect_url"] = $redirect_url;
@@ -156,7 +156,7 @@ class ViewClientsController extends ViewBaseController
 		$dataRegister["fields"] = $LoginRegisterIndex["data"]["fields"];
 		$dataRegister["login_register_custom_require"] = $LoginRegisterIndex["data"]["login_register_custom_require"];
 		$dataRegister["login_register_custom_require_list"] = config("login_register_custom_require");
-		$data["SmsCountry"] = $mobileLoginVerifyPage["data"];
+		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
 		$data["Register"] = $dataRegister;
 		$data["Title"] = get_title_lang("title_register");
 		return $this->view("register", $data);
@@ -197,7 +197,7 @@ class ViewClientsController extends ViewBaseController
 		$dataLogin["allow_login_phone"] = $LoginRegisterIndex["data"]["allow_login_phone"];
 		$dataLogin["allow_id"] = $LoginRegisterIndex["data"]["allow_id"];
 		$dataLogin += app(CaptchaManager::class)->flags(CaptchaManager::LOGIN_PURPOSES);
-		$data["SmsCountry"] = $mobileLoginVerifyPage["data"];
+		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
 		$data["Pwreset"] = $dataLogin;
 		$data["Title"] = get_title_lang("title_pwreset");
 		return $this->view("pwreset", $data);
@@ -228,7 +228,7 @@ class ViewClientsController extends ViewBaseController
 		$Login = controller("Login");
 		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
 		$LoginRegisterIndex = $Login->LoginRegisterIndex();
-		$data["SmsCountry"] = $mobileLoginVerifyPage["data"];
+		$data["SmsCountry"] = $mobileLoginVerifyPage["data"] ?? [];
 		$data["Bind"]["allow_login_register_sms_global"] = $LoginRegisterIndex["data"]["allow_login_register_sms_global"];
 		$CallbackInfo = $Oauth->callbackInfo();
 		$data["CallbackInfo"] = $CallbackInfo["data"]["callbackBind"];
