@@ -2,17 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendSmsJob;
 use App\Models\Host as HostModel;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\ClientNotifications;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
+use App\Services\Logic\Host;
 use App\Services\Logic\Provision;
 use App\Services\PluginManager;
 use App\Support\HostSyncSignature;
 use app\admin\command\Cron;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -46,12 +49,54 @@ class UpstreamProvisioningStateTest extends TestCase
 
     public function test_valid_create_activates_once_and_duplicates_keep_current_data(): void
     {
+        DB::table('server_groups')->insert(['id' => 5, 'name' => 'Fixture module']);
+        DB::table('servers')->insert(['id' => 6, 'name' => 'Fixture interface']);
+        DB::table('products')->where('id', 3)->update(['server_group' => 5]);
+
         $this->postJson('/api/host/sync', $this->creationNotice('new.example.test'))->assertOk()->assertJsonPath('status', 200);
         $this->postJson('/api/host/sync', $this->creationNotice('stale.example.test'))->assertOk()->assertJsonPath('status', 200);
 
         $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => 'Active', 'domain' => 'new.example.test']);
         $this->assertDatabaseHas('run_maping', ['host_id' => 42, 'status' => 1]);
         $this->assertDatabaseCount('run_maping', 1);
+        $description = DB::table('activity_log')->where('type_data_id', 42)->value('description');
+        $this->assertStringContainsString('服务器模块:Fixture module - 接口:Fixture interface', $description);
+    }
+
+    public function test_local_create_welcome_sms_includes_the_persisted_connection_port(): void
+    {
+        Queue::fake([SendSmsJob::class]);
+        DB::table('configuration')->insert([
+            ['setting' => 'shd_allow_sms_send', 'value' => '1'],
+            ['setting' => 'shd_allow_sms_send_queue', 'value' => '1'],
+        ]);
+        DB::table('products')->where('id', 3)->update(['type' => 'other', 'server_group' => 5]);
+        DB::table('host')->where('id', 42)->update(['dedicatedip' => '192.0.2.42', 'port' => 2222]);
+        $this->app->instance(Provision::class, new class extends Provision
+        {
+            public function getParams($hostid = 0)
+            {
+                return [];
+            }
+
+            public function createAccount($hostid)
+            {
+                return ['status' => 200, 'msg' => ''];
+            }
+        });
+
+        $notifications = Mockery::mock(ClientNotifications::class);
+        $notifications->shouldReceive('smsRecipient')->once()->andReturn([
+            'phone_code' => '86', 'phonenumber' => '13800000000',
+        ]);
+        $this->app->instance(ClientNotifications::class, $notifications);
+
+        $this->assertSame(200, (new Host())->createFinal(42)['status']);
+        $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => 'Active']);
+        Queue::assertPushed(SendSmsJob::class, fn (SendSmsJob $job): bool =>
+            $job->payload['param']['product_mainip'] === '192.0.2.42:2222'
+        );
+        Queue::assertPushed(SendSmsJob::class, 1);
     }
 
     public function test_create_rechecks_pending_state_at_the_write_boundary(): void
@@ -324,7 +369,7 @@ class UpstreamProvisioningStateTest extends TestCase
         });
         Schema::create('host', function (Blueprint $table): void {
             $table->id();
-            foreach (['uid', 'productid', 'serverid', 'port', 'dcimid', 'regdate', 'nextduedate', 'create_time', 'dcim_os', 'dcim_area',
+            foreach (['uid', 'productid', 'orderid', 'serverid', 'port', 'dcimid', 'regdate', 'nextduedate', 'create_time', 'dcim_os', 'dcim_area',
                 'bwlimit', 'bwusage', 'lastupdate', 'show_last_act_message'] as $name) {
                 $table->integer($name)->default(0);
             }
@@ -340,7 +385,7 @@ class UpstreamProvisioningStateTest extends TestCase
                 $table->string($name)->default('');
             }
             $table->string('password')->default('{"show":0}');
-            foreach (['welcome_email', 'server_group', 'zjmf_api_id'] as $name) {
+            foreach (['welcome_email', 'server_group', 'zjmf_api_id', 'upstream_pid'] as $name) {
                 $table->integer($name)->default(0);
             }
         });
@@ -348,6 +393,7 @@ class UpstreamProvisioningStateTest extends TestCase
             $table->id();
             $table->string('username');
             $table->string('email')->default('');
+            $table->integer('send_close')->default(0);
         });
         foreach (['servers', 'server_groups'] as $name) {
             Schema::create($name, function (Blueprint $table): void {

@@ -1,5 +1,8 @@
 @extends($themeLayout ?? 'theme::layouts.fragment')
 @section('content')
+@if(!empty($ErrorMsg) && empty($CartConfig['product']))
+<div class="alert alert-danger" role="alert">{{ $ErrorMsg }}</div>
+@else
 <link href="@themeAsset('assets/css/configureproduct.css', '../')" rel="stylesheet">
 @if(isset($Get['i']))
 <form id="addCartForm" method="post" class="needs-validation configoption_form" novalidate
@@ -37,4 +40,5 @@ action="?action=configureproduct&pid={{ $CartConfig['product']['id'] ?? '' }}@if
 ])
 <script src="@themeAsset('assets/legacy-default/js/configureproduct.js')"></script>
 @include('cartTheme::partials.page-script', ['cartScript' => 'ranges'])
+@endif
 @endsection

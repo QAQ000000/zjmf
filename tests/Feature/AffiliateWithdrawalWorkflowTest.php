@@ -50,6 +50,35 @@ class AffiliateWithdrawalWorkflowTest extends TestCase
         return ['client area' => ['/withdraw'], 'OpenAPI' => ['/openapi/affiliates/withdraw']];
     }
 
+    public static function withdrawalRecordEndpoints(): iterable
+    {
+        yield 'client area' => ['/withdrawrecord', 'data', 'total'];
+        yield 'OpenAPI' => ['/openapi/affiliates/withdraw_record', 'data.record', 'data.total'];
+    }
+
+    #[DataProvider('withdrawalRecordEndpoints')]
+    public function test_withdrawal_record_date_filters_the_list_and_total_by_withdrawal_time(
+        string $endpoint,
+        string $listPath,
+        string $totalPath,
+    ): void {
+        $dayStart = strtotime('2026-04-20 00:00:00');
+        $nextDayStart = strtotime('+1 day', $dayStart);
+        DB::table('currencies')->insert(['id' => 1, 'suffix' => ' CNY']);
+        DB::table('user')->where('id', 1)->update(['create_time' => $dayStart + 60]);
+        DB::table('affiliates_withdraw')->insert([
+            ['id' => 1, 'uid' => 7, 'num' => 12, 'admin_id' => 1, 'reason' => 'matching', 'create_time' => $dayStart],
+            ['id' => 2, 'uid' => 7, 'num' => 12, 'admin_id' => 1, 'reason' => 'matching', 'create_time' => $nextDayStart],
+            ['id' => 3, 'uid' => 8, 'num' => 12, 'admin_id' => 1, 'reason' => 'matching', 'create_time' => $dayStart],
+        ]);
+
+        foreach (['search_time', 'time'] as $parameter) {
+            $response = $this->getJson($endpoint.'?keywords=matching&'.$parameter.'='.($dayStart + 3600))
+                ->assertOk()->assertJsonPath('status', 200)->assertJsonPath($totalPath, 1);
+            $this->assertSame([1], array_column($response->json($listPath), 'id'));
+        }
+    }
+
     #[DataProvider('withdrawalEndpoints')]
     public function test_withdrawal_freezes_only_the_authenticated_clients_commission(string $url): void
     {
@@ -321,6 +350,7 @@ class AffiliateWithdrawalWorkflowTest extends TestCase
             $table->integer('id')->primary();
             $table->string('user_login');
             $table->string('user_nickname')->default('');
+            $table->integer('create_time')->default(0);
             foreach (['is_sale', 'sale_is_use', 'only_mine', 'all_sale'] as $field) {
                 $table->integer($field)->default(0);
             }

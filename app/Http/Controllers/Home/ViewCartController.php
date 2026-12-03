@@ -29,11 +29,13 @@ class ViewCartController extends ViewBaseController
 		$products = "";
 		$_data = [];
 		$this->addParam_data = $_data = $this->addFun($request, $cart, $param);
+		$configViewOptions = ($param["ajax"] ?? "") == "true" ? ["autoinclude" => false] : [];
 		if ($action == "configureproduct") {
-			return $this->view("configureproduct", $this->confProductFun($request, $cart, $param));
+			return $this->view("configureproduct", $this->confProductFun($request, $cart, $param), $configViewOptions);
 		} elseif ($action == "ordersummary") {
-			echo $this->view("ordersummary", $this->orderSummaryFun($request, $cart, $param), ["autoinclude" => false]);
-			exit;
+			return $request->isPost()
+				? $this->view("ordersummary", $this->orderSummaryFun($request, $cart, $param), ["autoinclude" => false])
+				: "";
 		} elseif ($action == "viewcart") {
 			return $this->view("viewcart", $this->viewCartFun($request, $cart, $param));
 		} elseif ($action == "complete") {
@@ -54,7 +56,7 @@ class ViewCartController extends ViewBaseController
 				}
 			}
 			$data["addParam"] = $_data;
-			return $this->view("configureproduct", $data);
+			return $this->view("configureproduct", $data, $configViewOptions);
 		}
 		if ($param["pid"] && ($param["carttheme"] == "area" || think_cookie("cart_theme") == "area")) {
 			$data = $this->productFun($request, $cart, $param, $products);
@@ -88,7 +90,7 @@ class ViewCartController extends ViewBaseController
 					}
 				}
 				$data["addParam"] = $_data;
-				return $this->view("configureproduct", $data);
+				return $this->view("configureproduct", $data, $configViewOptions);
 			}
 		}
 		$data = $this->productFun($request, $cart, $param, $products);
@@ -206,17 +208,25 @@ class ViewCartController extends ViewBaseController
 			$param["pid"] = $cartindex["products"][0]["id"] ?? 0;
 			$request->pid = $param["pid"];
 		}
+		$data["Cart"]["product_groups"] = $first_groups;
+		$data["Cart"]["products"] = $param["keywords"] ? $products : $cartindex["products"];
+		$data["Cart"]["product_groups_checked"] = $product_groups_checked;
+		$data["Cart"]["currency"] = $cartindex["default_currency"];
+		$data["Title"] = get_title_lang("title_productFun");
 		if ($param["pid"]) {
-			if (isset($param["i"]) && $param["i"]) {
-				$setConfig = $cart->editToShopPage($request);
+			$editing = !empty($param["i"]);
+			$setConfig = $editing ? $cart->editToShopPage($request) : $cart->setConfig($request);
+			if (($setConfig["status"] ?? 400) != 200) {
+				$data["ErrorMsg"] = $setConfig["msg"] ?? lang("ERROR MESSAGE");
+				return $data;
+			}
+			if ($editing) {
 				$CartConfig["config_options"] = $setConfig["config_options"];
 				$CartConfig["custom_fields_value"] = $setConfig["custom_fields_value"];
 				$CartConfig["billingcyle"] = $setConfig["billingcyle"];
 				$CartConfig["host"] = $setConfig["host"];
 				$CartConfig["password"] = $setConfig["password"];
 				$CartConfig["qty"] = $setConfig["qty"];
-			} else {
-				$setConfig = $cart->setConfig($request);
 			}
 			$CartConfig["product"] = $setConfig["product"];
 			$CartConfig["option"] = $setConfig["option"];
@@ -257,11 +267,6 @@ class ViewCartController extends ViewBaseController
 			$data["order_frm_tpl"] = empty($param["carttheme"]) ? $order_frm_tpl : $param["carttheme"];
 			$data["tpl_type"] = empty($param["carttheme"]) ? $tpl_type : "custom";
 		}
-		$data["Cart"]["product_groups"] = $first_groups;
-		$data["Cart"]["products"] = $param["keywords"] ? $products : $cartindex["products"];
-		$data["Cart"]["product_groups_checked"] = $product_groups_checked;
-		$data["Cart"]["currency"] = $cartindex["default_currency"];
-		$data["Title"] = get_title_lang("title_productFun");
 		return $this->preferentialPeriod($data);
 	}
 	protected function viewCartFun($request, $cart, $param)
@@ -468,15 +473,14 @@ class ViewCartController extends ViewBaseController
 	}
 	protected function orderSummaryFun($request, $cart, $param)
 	{
-		if (!$request->isPost()) {
-			exit;
-		}
 		$getTotal = $cart->getTotal($request);
+		$this->cartGroupTpl($param["order_frm_tpl"] ?? "", $param["tpl_type"] ?? "");
+		if (($getTotal["status"] ?? 400) != 200) {
+			return ["ErrorMsg" => $getTotal["msg"] ?? lang("ERROR MESSAGE")];
+		}
 		$data["ConfigureTotal"] = $getTotal["products"];
 		$data["ConfigureTotal"]["currency"] = $getTotal["currency"];
-		$data = $this->preferentialPeriod($data);
-		$this->cartGroupTpl($param["order_frm_tpl"], $param["tpl_type"]);
-		return $data;
+		return $this->preferentialPeriod($data);
 	}
 	public function setCustomParam($param)
 	{
@@ -518,16 +522,21 @@ class ViewCartController extends ViewBaseController
 				}
 			}
 		}
-		if (isset($param["i"]) && $param["i"] >= 0) {
-			$setConfig = $cart->editToShopPage($request);
+		$editing = isset($param["i"]) && $param["i"] >= 0;
+		$setConfig = $editing ? $cart->editToShopPage($request) : $cart->setConfig($request);
+		$data["Title"] = get_title_lang("title_confProductFun");
+		$this->cartGroupTpl();
+		if (($setConfig["status"] ?? 400) != 200) {
+			$data["ErrorMsg"] = $setConfig["msg"] ?? lang("ERROR MESSAGE");
+			return $data;
+		}
+		if ($editing) {
 			$CartConfig["config_options"] = $setConfig["config_options"];
 			$CartConfig["custom_fields_value"] = $setConfig["custom_fields_value"];
 			$CartConfig["billingcyle"] = $setConfig["billingcyle"];
 			$CartConfig["host"] = $setConfig["host"];
 			$CartConfig["password"] = $setConfig["password"];
 			$CartConfig["qty"] = $setConfig["qty"];
-		} else {
-			$setConfig = $cart->setConfig($request);
 		}
 		if (\is_profession()) {
 			$getTotalConfigoption = [];
@@ -567,7 +576,12 @@ class ViewCartController extends ViewBaseController
 				$request->pid = $setConfig["product"]["id"];
 				$request->qty = 1;
 				$getTotal2 = $cart->getTotal();
-				$getTotal3[] = $getTotal2;
+				if (($getTotal2["status"] ?? 400) != 200) {
+					if (empty($data["ErrorMsg"])) {
+						$data["ErrorMsg"] = $getTotal2["msg"] ?? lang("ERROR MESSAGE");
+					}
+					continue;
+				}
 				$setConfig["product"]["cycle"][$cycleKey]["total"] = $getTotal2["products"]["total"];
 				if (empty($billing_cycle_base)) {
 					$billing_cycle_base = $cycle["billingcycle"];
@@ -629,14 +643,8 @@ class ViewCartController extends ViewBaseController
 			}
 		}
 		$data["CartConfig"] = $CartConfig;
-		$data["Title"] = get_title_lang("title_confProductFun");
-		$this->cartGroupTpl();
 		$data = $this->preferentialPeriod($data);
 		$data["addParam"] = $this->addParam_data;
-		if (($param["ajax"] ?? "") == "true") {
-			echo $this->view("configureproduct", $data, ["autoinclude" => false]);
-			exit;
-		}
 		return $data;
 	}
 	public function getLinkAgeList()

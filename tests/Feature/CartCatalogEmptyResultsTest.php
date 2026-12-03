@@ -122,6 +122,30 @@ class CartCatalogEmptyResultsTest extends TestCase
             ->assertJsonMissingPath('default_currency.default');
     }
 
+    public function test_uuid_catalog_selects_visible_developer_products_from_the_application_group(): void
+    {
+        DB::table('product_first_groups')->insert(['id' => 11, 'name' => 'Apps']);
+        $this->seedGroup();
+        DB::table('product_groups')->insert(['id' => 22, 'gid' => 11, 'name' => 'Developer apps', 'order_frm_tpl' => 'uuid']);
+        foreach ([
+            ['id' => 31, 'gid' => 22, 'p_uid' => 21, 'description' => 'First published app'],
+            ['id' => 32, 'gid' => 22, 'p_uid' => 22, 'description' => 'Second published app'],
+            ['id' => 33, 'gid' => 22, 'p_uid' => 22, 'hidden' => 1],
+            ['id' => 34, 'gid' => 22, 'p_uid' => 22, 'retired' => 1],
+            ['id' => 35, 'gid' => 22, 'p_uid' => 0],
+            ['id' => 36, 'gid' => 21, 'p_uid' => 22],
+        ] as $product) {
+            DB::table('products')->insert($product + ['pay_type' => '{"pay_type":"free","pay_ontrial_status":0}']);
+        }
+
+        $this->getReadOnly('/cart/index?type=uuid')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonCount(2, 'products')
+            ->assertJsonPath('products.0.id', 32)->assertJsonPath('products.1.id', 31)
+            ->assertJsonPath('products.0.description', 'Second published app')
+            ->assertJsonPath('products.0.product_price', '0.00')
+            ->assertJsonMissingPath('products.0.info')->assertJsonMissingPath('products.0.icon');
+    }
+
     private function getReadOnly(string $url): TestResponse
     {
         DB::flushQueryLog();
@@ -181,7 +205,7 @@ class CartCatalogEmptyResultsTest extends TestCase
         });
         Schema::create('products', function (Blueprint $table) {
             $table->integer('id')->primary();
-            foreach (['gid', 'hidden', 'retired', 'order', 'tax', 'upstream_version', 'upstream_price_value', 'stock_control', 'qty'] as $column) {
+            foreach (['gid', 'hidden', 'retired', 'order', 'tax', 'upstream_version', 'upstream_price_value', 'stock_control', 'qty', 'p_uid'] as $column) {
                 $table->integer($column)->default(0);
             }
             foreach (['type', 'name', 'description', 'pay_method', 'pay_type', 'api_type', 'upstream_price_type'] as $column) {

@@ -104,12 +104,13 @@ class ViewClientsController extends ViewAdminBaseController
 		$result["page"] = ($param["page"] ?? null) ?: 1;
 		$UserManage = controller("UserManage");
 		$res = $UserManage->clientList(request());
-		$result["search"] = $res["search"];
-		$result["pageSize"] = $this->ajaxPages($res["data"], 10, $result["page"], $res["total"]);
-		foreach ($res["list"] as &$item) {
+		$list = $res["list"] ?? [];
+		$result["search"] = $res["search"] ?? [];
+		$result["pageSize"] = $this->ajaxPages($list, 10, $result["page"], $res["total"] ?? 0);
+		foreach ($list as &$item) {
 			$item["create_time"] = date("Y-m-d H:i:s", $item["create_time"]);
 		}
-		$result["data"] = $res["list"];
+		$result["data"] = $list;
 		return $this->display($result);
 	}
 	/**

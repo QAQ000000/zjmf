@@ -74,7 +74,7 @@ final class AdminClientViewDefaultsTest extends TestCase
             'clientsauthentication', 'UserManage', 'cerifyLogList', ['data' => ['list' => [], 'total' => 0]],
         ];
         yield 'resource approval' => [
-            'resourcepool', 'UserManage', 'clientList', ['search' => [], 'data' => [], 'list' => [], 'total' => 0],
+            'resourcepool', 'UserManage', 'clientList', ['search' => [], 'list' => [], 'total' => 0],
         ];
         yield 'affiliates' => ['affiliates', 'Affiliate', 'index', ['data' => [], 'total' => 0]];
         yield 'customer levels' => [
@@ -94,6 +94,20 @@ final class AdminClientViewDefaultsTest extends TestCase
                 ],
             ],
         ];
+    }
+
+    public function test_resource_pool_consumes_the_top_level_client_list(): void
+    {
+        $this->service('UserManage')->shouldReceive('clientList')->once()->andReturn([
+            'status' => 200, 'list' => [['id' => 7, 'username' => 'Pool Client', 'create_time' => 1760000000]],
+            'search' => ['status' => 'Active'], 'total' => 21,
+        ]);
+        $this->getJson('/admin/resourcepool?page=2')->assertOk()
+            ->assertJsonPath('data.0.id', 7)
+            ->assertJsonPath('data.0.username', 'Pool Client')
+            ->assertJsonPath('data.0.create_time', date('Y-m-d H:i:s', 1760000000))
+            ->assertJsonPath('search.status', 'Active')
+            ->assertJsonPath('page', '2');
     }
 
     #[DataProvider('paginatedPages')]

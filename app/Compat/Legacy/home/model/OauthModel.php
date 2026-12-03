@@ -2,6 +2,8 @@
 
 namespace app\home\model;
 
+use Illuminate\Http\JsonResponse;
+
 /**
  * @title 绑定账户、解绑账户
  * @description 三方登录绑定账户、解绑账户
@@ -14,7 +16,7 @@ class OauthModel extends \think\Model
 			return ["status" => 400, "msg" => lang("ERROR MESSAGE")];
 		}
 		$clients_uid = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["type" => $params["type"], "uid" => $params["uid"]])->find();
-		if ($clients_uid["id"]) {
+		if (!empty($clients_uid["id"])) {
 			return ["status" => 400, "msg" => lang("账号已经绑定" . $params["type"])];
 		}
 		$clients_oauth = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["type" => $params["type"], "openid" => $params["openid"]])->find();
@@ -29,32 +31,20 @@ class OauthModel extends \think\Model
 			return ["status" => 400, "msg" => lang("ERROR MESSAGE")];
 		}
 		$clients_uid = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["type" => $params["type"], "uid" => $params["uid"]])->find();
-		if ($clients_uid["id"]) {
+		if (!empty($clients_uid["id"])) {
 			return ["status" => 400, "msg" => lang("账号已经绑定" . $params["type"])];
 		}
 		$clients_oauth = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["type" => $params["type"], "openid" => $params["openid"]])->find();
 		if (empty($clients_oauth["id"])) {
 			$oauth = ["type" => $params["type"], "uid" => $params["uid"], "openid" => $params["openid"], "oauth" => json_encode($params["oauth"])];
 			\App\Support\ThinkDbBridge::name("clients_oauth")->insert($oauth);
-			if ($params["new_data"]) {
-				if ($params["new_data"]["sex"] != 1 || $params["new_data"]["sex"] != 2) {
-					$params["new_data"]["sex"] = 0;
+			$data = [];
+			foreach (["username", "province", "city", "avatar"] as $field) {
+				if (!empty($params["new_data"][$field])) {
+					$data[$field] = $params["new_data"][$field];
 				}
-				if ($params["new_data"]["username"]) {
-					$data["username"] = $params["new_data"]["username"];
-				}
-				if ($params["new_data"]["sex"]) {
-					$data["sex"] = $params["new_data"]["sex"];
-				}
-				if ($params["new_data"]["province"]) {
-					$data["province"] = $params["new_data"]["province"];
-				}
-				if ($params["new_data"]["city"]) {
-					$data["city"] = $params["new_data"]["city"];
-				}
-				if ($params["new_data"]["avatar"]) {
-					$data["avatar"] = $params["new_data"]["avatar"];
-				}
+			}
+			if ($data) {
 				\App\Support\ThinkDbBridge::name("clients")->where(["id" => $params["uid"]])->update($data);
 			}
 		} else {
@@ -63,7 +53,8 @@ class OauthModel extends \think\Model
 		$clients = \App\Support\ThinkDbBridge::name("clients")->where(["id" => $params["uid"]])->find();
 		$sms = new \app\common\logic\Sms();
 		$ret = $sms->sendSms(39, $clients["phone_code"] . $clients["phonenumber"], $params, false, $clients["id"]);
-		if ($ret["status"] == 200) {
+		$ret = $ret instanceof JsonResponse ? $ret->getData(true) : $ret;
+		if (($ret["status"] ?? 400) == 200) {
 			$data = ["ip" => get_client_ip6(), "phone" => $clients["phonenumber"], "time" => time()];
 			\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
 		}
@@ -72,7 +63,7 @@ class OauthModel extends \think\Model
 	public function untie($params)
 	{
 		$clients_uid = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["type" => $params["type"], "uid" => $params["uid"]])->find();
-		if (!$clients_uid["id"]) {
+		if (empty($clients_uid["id"])) {
 			return ["status" => 400, "msg" => lang("参数错误")];
 		}
 		\App\Support\ThinkDbBridge::name("clients_oauth")->where(["type" => $params["type"], "uid" => $params["uid"]])->delete();

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Home\ViewCartController;
 use App\Services\Theme\BladeRenderer;
 use DOMDocument;
 use DOMXPath;
@@ -51,6 +52,42 @@ class CartGroupTemplateCompatibilityTest extends TestCase
             $configuration = $this->renderPage($view, 'configureproduct', $vars);
             $this->assertProductConfiguration($configuration, $vars['CartConfig']['product']['id']);
         }
+    }
+
+    public function test_configuration_page_renders_the_missing_product_error_without_an_order_form(): void
+    {
+        $this->createProductEditTables(['products']);
+        $this->bindCartView();
+
+        $this->get('/cart?action=configureproduct&pid=999999')->assertOk()
+            ->assertSee('商品不存在')->assertDontSee('id="addCartForm"', false);
+        $this->get('/cart?action=configureproduct&pid=999999&ajax=true')->assertOk()
+            ->assertSee('商品不存在')->assertDontSee('id="addCartForm"', false);
+    }
+
+    public function test_order_summary_renders_the_original_quantity_error_without_a_total(): void
+    {
+        $this->bindCartView();
+
+        $this->post('/cart?action=ordersummary', ['pid' => 1, 'qty' => '0'])->assertOk()
+            ->assertSee('商品数量必须是正整数')->assertDontSee('<table class="table mb-5 mt-2 ordersummary">', false);
+    }
+
+    private function bindCartView(): void
+    {
+        $this->withoutExceptionHandling();
+        $this->app->instance(ViewCartController::class, new class extends ViewCartController {
+            public function __construct() {}
+
+            public function view($template, $data = [], $config = [])
+            {
+                return app(BladeRenderer::class)->renderBlade(
+                    'themes.cart.qrccart.'.$template,
+                    $data,
+                    config: ['autoinclude' => false],
+                );
+            }
+        });
     }
 
     private function renderPage(BladeRenderer $view, string $name, array $vars): string

@@ -125,7 +125,7 @@ class Host
 				DB::table("host")->where("id", $id)->where("productid", $host["productid"])->update($binding);
 			}
 			hook("after_module_create", ["params" => $hook_data]);
-			$host1 = (array) DB::table("host as a")->select("a.id", "a.uid", "a.productid", "a.domainstatus", "a.regdate", "b.welcome_email", "b.type", "c.email", "a.billingcycle", "b.pay_type", "b.name", "a.nextduedate", "a.billingcycle", "a.dedicatedip", "a.username", "a.password", "a.os", "a.assignedips", "a.create_time")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
+			$host1 = (array) DB::table("host as a")->select("a.id", "a.uid", "a.productid", "a.domainstatus", "a.regdate", "b.welcome_email", "b.type", "c.email", "a.billingcycle", "b.pay_type", "b.name", "a.nextduedate", "a.billingcycle", "a.dedicatedip", "a.port", "a.username", "a.password", "a.os", "a.assignedips", "a.create_time")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: lang("MODULE_CREATE_SUCCESS");
 			if ($host["api_type"] == "resource" && $hostid > 0) {

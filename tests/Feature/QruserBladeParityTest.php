@@ -199,6 +199,27 @@ final class QruserBladeParityTest extends TestCase
         }
     }
 
+    public function test_credit_invoice_header_uses_invoice_identity_and_client_address(): void
+    {
+        $this->seedTemplateLookups();
+        $data = $this->qruserData();
+        $data['CreditDetail'] = ['detail' => ['username' => 'Credit Client', 'companyname' => 'Billing & Co']];
+        $data['Userinfo']['user']['address1'] = 'Credit Street 27';
+        $html = $this->renderAccountTemplate('creditdetail', $data, autoinclude: false);
+        $this->assertStringContainsString('Credit Client', $html);
+        $this->assertStringContainsString('Billing &amp; Co', $html);
+        $this->assertStringContainsString('Credit Street 27', $html);
+    }
+
+    public function test_ticket_department_label_uses_the_public_language_dictionary(): void
+    {
+        $this->seedTemplateLookups();
+        $data = $this->qruserData();
+        $data['ViewTicket'] = ['ticket' => ['department' => ['name' => 'Fixture Help Desk']]];
+        $html = $this->renderAccountTemplate('viewticket', $data, autoinclude: false);
+        $this->assertStringContainsString($data['Lang']['work_order_department'].'：Fixture Help Desk', $html);
+    }
+
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
     public function test_qruser_pilot_and_account_pages_match_the_installed_theme(): void

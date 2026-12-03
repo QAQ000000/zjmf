@@ -22,6 +22,7 @@ class NewsController extends AdminBaseController
 	 * @param name:parent_id type:int  require:0  default:1 other: desc:父级id1=新闻公告2=帮助中心
 	 * @param name:page type:int  require:0  default:1 other: desc:页码
 	 * @param name:search type:string  require:0  default: other: desc:搜索关键词
+	 * @param name:status type:int require:0 default: other: desc:显隐状态，0可见，1隐藏
 	 * @param name:orderby type:string  require:0  default:id other: desc:排序字段
 	 * @param name:sorting type:string  require:0  default:asc other: desc:desc/asc，顺序或倒叙
 	 * @param name:page type:int  require:0  default:asc other: desc:分页
@@ -53,7 +54,7 @@ class NewsController extends AdminBaseController
 			$where[] = ["title", "like", "%" . $param["search"] . "%"];
 		}
 		if (isset($param["status"])) {
-			$where[] = ["status", "=", \intval($param["status"])];
+			$where[] = ["hidden", "=", (string) \intval($param["status"])];
 		}
 		if (isset($param["parent_id"]) && $param["parent_id"] > 0) {
 			$tmp = \App\Support\ThinkDbBridge::name("news_type")->where([["parent_id", "=", $param["parent_id"]]])->select();

@@ -59,7 +59,7 @@ class="btn btn-danger btn-sm">
 </h4>
 <p class="px-3 mb-0">{{ $Lang['creation_time'] ?? '' }}：{{ date("Y-m-d H:i", is_numeric(($ViewTicket['ticket']['create_time'] ?? null)) ? (int)($ViewTicket['ticket']['create_time'] ?? null) : (int)strtotime((string)($ViewTicket['ticket']['create_time'] ?? null))) }}</p>
 <div class="d-flex p-3">
-<span class="mr-3">{{ $lang['work_order_department'] ?? '' }}：{{ $ViewTicket['ticket']['department']['name'] ?? '' }}</span>
+<span class="mr-3">{{ $Lang['work_order_department'] ?? '' }}：{{ $ViewTicket['ticket']['department']['name'] ?? '' }}</span>
 <span>{{ $Lang['product'] ?? '' }}：{{ $ViewTicket['ticket']['host'] ?? '' }}</span>
 </div>
 

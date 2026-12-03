@@ -262,50 +262,32 @@ class UserAffiliateController extends CommonController
 		$sort = input("sort") ?? "desc";
 		$param = $request->param();
 		$id = $request->uid;
-		$rows = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->alias("a")->field("a.*,u.user_nickname,cu.suffix")->leftJoin("user u", "a.admin_id=u.id")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->where("a.uid", $id)->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["keywords"])) {
-				$search_desc = $param["keywords"];
-				$query->whereOr("a.num", "like", "%{$search_desc}%");
-				$query->whereOr("u.user_nickname", "like", "%{$search_desc}%");
-				$query->whereOr("a.reason", "like", "%{$search_desc}%");
-			}
-			if (!empty($param["type"])) {
-				$search_desc = $param["type"];
-				$query->whereOr("a.type", $search_desc);
-			}
-			if (!empty($param["status"])) {
-				$search_desc = $param["status"];
-				$query->whereOr("a.status", $search_desc);
-			}
-			if (!empty($param["time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("create_time", "<=", $end_time);
-				$query->where("create_time", ">=", $start_time);
-			}
-		})->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
-		$total = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->alias("a")->field("a.*,u.user_nickname,cu.suffix")->leftJoin("user u", "a.admin_id=u.id")->join("clients c", "c.id=a.uid")->leftJoin("currencies cu", "cu.id = c.currency")->where("a.uid", $id)->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["keywords"])) {
-				$search_desc = $param["keywords"];
-				$query->whereOr("a.num", "like", "%{$search_desc}%");
-				$query->whereOr("u.user_nickname", "like", "%{$search_desc}%");
-				$query->whereOr("a.reason", "like", "%{$search_desc}%");
-			}
-			if (!empty($param["type"])) {
-				$search_desc = $param["type"];
-				$query->whereOr("a.type", $search_desc);
-			}
-			if (!empty($param["status"])) {
-				$search_desc = $param["status"];
-				$query->whereOr("a.status", $search_desc);
-			}
-			if (!empty($param["time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("create_time", "<=", $end_time);
-				$query->where("create_time", ">=", $start_time);
-			}
-		})->count();
+		$query = \App\Support\ThinkDbBridge::name("affiliates_withdraw")->alias("a")
+			->leftJoin("user u", "a.admin_id=u.id")->join("clients c", "c.id=a.uid")
+			->leftJoin("currencies cu", "cu.id = c.currency")->where("a.uid", $id)
+			->where(function (\think\db\Query $query) use ($param) {
+				if (!empty($param["keywords"])) {
+					$search_desc = $param["keywords"];
+					$query->whereOr("a.num", "like", "%{$search_desc}%");
+					$query->whereOr("u.user_nickname", "like", "%{$search_desc}%");
+					$query->whereOr("a.reason", "like", "%{$search_desc}%");
+				}
+				if (!empty($param["type"])) {
+					$query->whereOr("a.type", $param["type"]);
+				}
+				if (!empty($param["status"])) {
+					$query->whereOr("a.status", $param["status"]);
+				}
+			});
+		$searchTime = filter_var($param["search_time"] ?? $param["time"] ?? null, FILTER_VALIDATE_INT);
+		if ($searchTime !== false && $searchTime > 0) {
+			$startTime = strtotime(date("Y-m-d", $searchTime));
+			$query->where("a.create_time", ">=", $startTime)
+				->where("a.create_time", "<", strtotime("+1 day", $startTime));
+		}
+		$total = $query->count();
+		$rows = $query->field("a.*,u.user_nickname,cu.suffix")
+			->page($page)->limit($limit)->order($order, $sort)->select()->toArray();
 		return jsons(["status" => 200, "data" => $rows, "msg" => lang("SUCCESS MESSAGE"), "total" => $total]);
 	}
 	/**

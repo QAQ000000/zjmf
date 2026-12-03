@@ -108,6 +108,25 @@ final class WebBladeThemeTest extends TestCase
         $this->assertBladeContract($page, $html);
     }
 
+    public function test_help_detail_displays_article_body_using_the_theme_html_contract(): void
+    {
+        DB::table('news')->where('relid', 22)->update(['content' => '<p>Article text <strong>in bold</strong></p>']);
+
+        $this->get('/helpcontent/22.html')->assertOk()
+            ->assertSee('<h3>Fixture Help</h3>', false)
+            ->assertSee('<p>Article text <strong>in bold</strong></p>', false);
+    }
+
+    public function test_article_cover_path_uses_only_the_cover_filename(): void
+    {
+        DB::table('news_menu')->where('id', 22)->update(['head_img' => 'help-cover.png']);
+
+        $this->get('/helpcontent/22.html')->assertOk()->assertSee('<p>Help body</p>', false);
+        $article = (new \app\home\model\ViewModel())->helpContent(['html2' => 22]);
+        $this->assertSame(CMF_ROOT.'/public/upload/news/help-cover.png', $article['head_img']);
+        $this->assertSame('', (new \app\home\model\ViewModel())->newsContent(['html2' => 21])['head_img']);
+    }
+
     public function test_clientareaonly_and_missing_or_invalid_paths_keep_redirect_and_404_contracts(): void
     {
         DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'clientareaonly']);

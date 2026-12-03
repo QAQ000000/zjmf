@@ -77,7 +77,7 @@
 					<div class="col-lg-8 col-md-7 col-12" id="help-list">
 					  <h3>{{ $helpContent['title'] ?? null }}</h3>
 					  <!-- 详情 -->
-					  <div class="text-dark mt-3">{{ $helpContent['title'] ?? null }}</div>
+					  <div class="text-dark mt-3">{!! \App\Services\Theme\ThemeOutput::html($helpContent['content'] ?? null) !!}</div>
 					</div>
 					<!--end col-->
 				</div>

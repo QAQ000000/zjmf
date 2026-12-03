@@ -934,24 +934,14 @@ class CartController extends CommonController
 			$first_gid = $first_groups[0]["id"] ?? null;
 			$productgroups = $this->getProductGroups($first_gid);
 		}
-		if (isset($params["type"]) && $params["type"] == "uuid" || !empty($p_uid)) {
-			$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
-			$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
+		if (($params["type"] ?? "") === "uuid") {
 			$order = !empty($params["order"]) ? trim($params["order"]) : "id";
 			$sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
 			$gid = \App\Support\ThinkDbBridge::name("product_groups")->where("order_frm_tpl", "uuid")->value("id");
-			$url = request()->domain() . config("app_file_url");
-			$products = \App\Support\ThinkDbBridge::name("products")->field("id,info,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty,icon")->where("gid", $gid)->where("hidden", 0)->where("retired", 0)->where("p_uid", ">", 0)->where(function (\think\db\Query $query) use($p_uid) {
-				if (!empty($p_uid)) {
-					$query->where("p_uid", $p_uid);
-				}
-			})->withAttr("icon", function ($value) use($url) {
-				$icon = explode(",", $value);
-				foreach ($icon as &$v) {
-					$v = $url . $v;
-				}
-				return $icon;
-			})->order($order, $sort)->order("order", "asc")->select()->toArray();
+			$products = \App\Support\ThinkDbBridge::name("products")
+				->field("id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,upstream_version,upstream_price_type,upstream_price_value,stock_control,qty")
+				->where("gid", $gid)->where("hidden", 0)->where("retired", 0)->where("p_uid", ">", 0)
+				->order($order, $sort)->order("order", "asc")->select()->toArray();
 		} else {
 			if (isset($params["gid"]) && !empty($params["gid"])) {
 				$gid = intval($params["gid"]);
@@ -1173,7 +1163,7 @@ class CartController extends CommonController
 	public function setConfig()
 	{
 		$data = $this->request->param();
-		$pid = intval($data["pid"]);
+		$pid = intval($data["pid"] ?? 0);
 		$billingcycle = isset($data["billingcycle"]) ? $data["billingcycle"] : "";
 		$pro = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->find();
 		if (!$pro) {

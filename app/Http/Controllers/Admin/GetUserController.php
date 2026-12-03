@@ -233,17 +233,23 @@ class GetUserController extends AdminBaseController
 	 */
 	public function getLaddersaleStatisticsOnlyTotalAccount($time, $uid)
 	{
-		$wheres2 = $this->getTimes($time, "paid_time");
-		$rows1 = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("invoice_items in", "in.invoice_id=i.id")->join("host h", "h.id=in.rel_id")->join("clients c", "i.uid=c.id")->field("i.id,in.amount,in.type")->where("i.status", "=", "Paid")->whereTime("i.paid_time", $time)->where($wheres2)->where("i.delete_time", 0)->where("c.sale_id", $uid)->where("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->select()->toArray();
+		$paidTime = $this->getTimes($time === "month" ? "this_month" : $time, "paid_time");
+		$paidInvoices = static fn () => ThinkDbBridge::name("invoices")->alias("i")
+			->join("clients c", "i.uid=c.id")->where("i.status", "Paid")->where($paidTime)
+			->where("i.delete_time", 0)->where("c.sale_id", $uid)
+			->where("(i.use_credit_limit = 0 OR (i.use_credit_limit = 1 AND i.invoice_id > 0))");
+
+		$items = $paidInvoices()->join("invoice_items ii", "ii.invoice_id=i.id")
+			->join("host h", "h.id=ii.rel_id")->field("ii.amount")->select();
 		$sum = 0;
-		foreach ($rows1 as $key => $val) {
-			$sum = bcadd($sum, $val["amount"], 2);
+		foreach ($items as $item) {
+			$sum = bcadd($sum, $item["amount"], 2);
 		}
-		$rows2 = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->join("clients c", "i.uid=c.id")->leftJoin("accounts a", "a.invoice_id=i.id")->field("i.id as invoiceid,sum(a.amount_out) as amount_outs,a.refund")->where("i.status", "=", "Paid")->whereTime("i.paid_time", $time)->where($wheres2)->where("i.delete_time", 0)->where("c.sale_id", $uid)->where("a.refund", ">", 0)->where("i.use_credit_limit=0 OR (use_credit_limit=1 AND i.invoice_id>0)")->group("i.id")->select()->toArray();
-		foreach ($rows2 as $key => $val) {
-			if (!empty($val["aid"])) {
-				$sum = bcsub($sum, $val["amount_out"], 2);
-			}
+		$refunds = $paidInvoices()->join("accounts a", "a.invoice_id=i.id")
+			->field("sum(a.amount_out) as amount_out")->where("a.refund", ">", 0)
+			->group("i.id")->select();
+		foreach ($refunds as $refund) {
+			$sum = bcsub($sum, $refund["amount_out"], 2);
 		}
 		return floatval($sum);
 	}

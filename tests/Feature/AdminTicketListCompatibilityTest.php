@@ -48,6 +48,26 @@ class AdminTicketListCompatibilityTest extends TestCase
         $this->assertSame([12], array_column($filteredResponse->json('data.list'), 'id'));
     }
 
+    public function test_ticket_email_filter_uses_ticket_address_for_both_lists_and_counts(): void
+    {
+        config(['zjmf.resource_pool_url' => 'https://pool.example.test']);
+        DB::table('zjmf_finance_api')->insert([
+            'id' => 4, 'hostname' => 'https://pool.example.test', 'is_resource' => 1, 'is_using' => 1,
+        ]);
+        DB::table('products')->insert(['id' => 5, 'api_type' => 'zjmf_api', 'zjmf_api_id' => 4]);
+        DB::table('ticket')->whereIn('id', [11, 13])->update(['email' => 'ticket@example.invalid']);
+        DB::table('ticket')->where('id', 13)->update(['status' => 1]);
+        DB::table('clients')->where('id', 7)->update(['email' => 'different@example.invalid']);
+        DB::table('ticket_department')->where('id', 3)->update(['email' => 'different@example.invalid']);
+
+        $this->withSession(['ADMIN_ID' => 1, 'token' => 'admin-ticket-session-token', 'AUTH_ROLE_IDS_1' => '1']);
+        foreach (['/admin/list_ticket', '/admin/agent/tickets'] as $endpoint) {
+            $response = $this->getJson($endpoint.'?email=ticket%40example.invalid')
+                ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.sum', 1);
+            $this->assertSame([11], array_column($response->json('data.list'), 'id'));
+        }
+    }
+
     public static function clientTicketFilters(): iterable
     {
         yield 'owned product hosts' => ['productid=5', [11]];
@@ -143,9 +163,21 @@ class AdminTicketListCompatibilityTest extends TestCase
             $table->integer('uid')->default(0);
             $table->integer('productid')->default(0);
         });
+        Schema::create('products', function (Blueprint $table): void {
+            $table->id();
+            $table->string('api_type');
+            $table->integer('zjmf_api_id');
+        });
+        Schema::create('zjmf_finance_api', function (Blueprint $table): void {
+            $table->id();
+            $table->string('hostname');
+            $table->integer('is_resource');
+            $table->integer('is_using');
+        });
         Schema::create('ticket_department', function (Blueprint $table): void {
             $table->id();
             $table->string('name')->default('');
+            $table->string('email')->default('');
         });
         Schema::create('ticket_department_admin', function (Blueprint $table): void {
             $table->id();

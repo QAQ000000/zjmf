@@ -145,6 +145,7 @@ class ReportController extends AdminBaseController
 		foreach ($sale_list as &$item) {
 			$item["total_amount"] = $SaleController->getLaddersaleStatisticsOnlyTotalAccount("month", $item["id"]);
 		}
+		unset($item);
 		$list_total = array_column($sale_list, "total_amount");
 		array_multisort($list_total, SORT_DESC, $sale_list);
 		foreach ($sale_list as $key => $item) {

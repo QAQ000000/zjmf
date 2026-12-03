@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Services\Captcha\CaptchaManager;
+use Illuminate\Http\JsonResponse;
 
 /**
  * @title 前台三方登录接口
@@ -113,10 +114,13 @@ class OauthController extends CommonController
 			return jsonrule(["status" => 400, "msg" => lang("ILLEGAL_PARAM")]);
 		}
 		$pluginDb = \App\Support\ThinkDbBridge::name("plugin")->where(["module" => $this->modules, "name" => $request->dirName])->field("config")->find();
-		if (!$pluginDb["config"]) {
+		if (empty($pluginDb["config"])) {
 			return jsonrule(["status" => 400, "msg" => "三方登录" . $request->dirName . "未激活或模块不存在"]);
 		}
 		$config = json_decode($pluginDb["config"], true);
+		if (!is_array($config)) {
+			return jsonrule(["status" => 400, "msg" => "三方登录配置无效"]);
+		}
 		$class = cmf_get_oauthPlugin_class_shd($request->dirName, $this->modules);
 		if (!class_exists($class)) {
 			return jsonrule(["msg" => "三方登录{$request->dirName}模块不存在", "status" => 400]);
@@ -128,8 +132,7 @@ class OauthController extends CommonController
 		$paramsArray = array_merge($params, $config);
 		$userinfo = $obj->callback($paramsArray);
 		if (empty($userinfo["openid"])) {
-			header("Location:{$headerClientsUrl}");
-			exit;
+			return redirect($headerClientsUrl);
 		}
 		if (empty($userinfo["callbackBind"]) || $userinfo["callbackBind"] == "all") {
 			$userinfo["callbackBind"] = 0;
@@ -140,62 +143,48 @@ class OauthController extends CommonController
 		} elseif ($userinfo["callbackBind"] == "login") {
 			$userinfo["callbackBind"] = 3;
 		}
-		$clients_oauth = \App\Support\ThinkDbBridge::name("clients_oauth")->where(["type" => $request->dirName, "openid" => $userinfo["openid"]])->field("uid")->find();
+		$binding = [
+			"type" => $request->dirName,
+			"openid" => $userinfo["openid"],
+			"oauth" => is_array($userinfo["data"] ?? null) ? $userinfo["data"] : [],
+		];
+		$boundUid = (int) \App\Support\ThinkDbBridge::name("clients_oauth")
+			->where(["type" => $binding["type"], "openid" => $binding["openid"]])->value("uid");
 		$userStatusinfo = $this->userStatusinfo();
 		$OauthModel = new \app\home\model\OauthModel();
-		$clientsModel = new \app\home\model\ClientsModel();
-		$clients = \App\Support\ThinkDbBridge::name("clients")->where(["id" => $clients_oauth["uid"]])->field("id")->find();
-		if (empty($clients["id"])) {
-			$untie = ["type" => $request->dirName, "uid" => $clients_oauth["uid"]];
-			$OauthModel = new \app\home\model\OauthModel();
-			$OauthModel->untie($untie);
-			$clients_oauth = [];
+		$client = $boundUid > 0
+			? \App\Support\ThinkDbBridge::name("clients")->where("id", $boundUid)->field("id,username")->find()
+			: null;
+		if ($boundUid > 0 && !$client) {
+			$OauthModel->untie(["type" => $binding["type"], "uid" => $boundUid]);
 		}
-		if ($userStatusinfo["id"]) {
-			$bind = ["type" => $request->dirName, "openid" => $userinfo["openid"], "oauth" => $userinfo["data"], "uid" => $userStatusinfo["id"]];
-			$OauthModel->bind($bind);
-			header("Location:{$headerClientsUrl}");
-			exit;
-		} else {
-			if ($clients_oauth["uid"]) {
-				$user["id"] = $clients_oauth["uid"];
-				$jwt = $clientsModel->emailOauth($user);
-				if ($jwt["status"] !== 200) {
-					$_SESSION["oauth"]["new_data"] = $userinfo["data"];
-					$_SESSION["oauth"]["dirName"] = $request->dirName;
-					$_SESSION["oauth"]["openid"] = $userinfo["openid"];
-					$_SESSION["oauth"]["callbackBind"] = $userinfo["callbackBind"] ? $userinfo["callbackBind"] : 0;
-					header("Location:{$headerLoginUrl}");
-					exit;
-				} else {
-					userSetCookie($jwt["jwt"]);
-					$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $clients_oauth["uid"])->find();
-					$idata = ["create_time" => time(), "description" => sprintf("使用%s : %s - User ID:%d 登录成功", $obj->meta()["name"], $client["username"], $clients_oauth["uid"]), "user" => $client["username"], "usertype" => "Client", "uid" => $clients_oauth["uid"], "ipaddr" => get_client_ip6(), "type" => 1, "activeid" => $clients_oauth["uid"], "port" => get_remote_port(), "type_data_id" => 0];
-					\App\Support\ThinkDbBridge::name("activity_log")->insert($idata);
-					header("Location:{$headerClientsUrl}");
-					exit;
-				}
-			} else {
-				if ($userinfo["callbackBind"] == 3) {
-					$user["email"] = "";
-					$sale_id = $this->getSalerId(-1);
-					$user["sale_id"] = $sale_id ? $sale_id : 0;
-					$jwt = $clientsModel->register($user, 2);
-					$params["uid"] = $_SESSION["think"]["user"]["id"];
-					$params["new_data"] = $params["oauth"];
-					$bind = $OauthModel->bind($params);
-					header("Location:{$headerClientsUrl}");
-					exit;
-				} else {
-					$_SESSION["oauth"]["new_data"] = $userinfo["data"];
-					$_SESSION["oauth"]["dirName"] = $request->dirName;
-					$_SESSION["oauth"]["openid"] = $userinfo["openid"];
-					$_SESSION["oauth"]["callbackBind"] = $userinfo["callbackBind"] ? $userinfo["callbackBind"] : 0;
-					header("Location:{$headerLoginUrl}");
-					exit;
-				}
+		if (!empty($userStatusinfo["id"])) {
+			$OauthModel->bind($binding + ["uid" => $userStatusinfo["id"]]);
+			return redirect($headerClientsUrl);
+		}
+		if ($client) {
+			$jwt = (new \app\home\model\ClientsModel())->emailOauth(["id" => $boundUid]);
+			if (is_array($jwt) && ($jwt["status"] ?? 400) === 200) {
+				userSetCookie($jwt["jwt"]);
+				$idata = ["create_time" => time(), "description" => sprintf("使用%s : %s - User ID:%d 登录成功", $obj->meta()["name"], $client["username"], $boundUid), "user" => $client["username"], "usertype" => "Client", "uid" => $boundUid, "ipaddr" => get_client_ip6(), "type" => 1, "activeid" => $boundUid, "port" => get_remote_port(), "type_data_id" => 0];
+				\App\Support\ThinkDbBridge::name("activity_log")->insert($idata);
+				return redirect($headerClientsUrl);
 			}
+		} elseif ($userinfo["callbackBind"] == 3) {
+			$user = ["email" => "", "username" => $binding["oauth"]["username"] ?? $binding["type"]];
+			$registration = $this->registerLinkedClient($user, 0, $binding);
+			$login = $this->responseData($registration);
+			if (($login["status"] ?? 400) !== 200) {
+				return $registration;
+			}
+			userSetCookie($login["jwt"]);
+			return redirect($headerClientsUrl);
 		}
+		$_SESSION["oauth"]["new_data"] = $binding["oauth"];
+		$_SESSION["oauth"]["dirName"] = $binding["type"];
+		$_SESSION["oauth"]["openid"] = $binding["openid"];
+		$_SESSION["oauth"]["callbackBind"] = $userinfo["callbackBind"] ?: 0;
+		return redirect($headerLoginUrl);
 	}
 	/**
 	 * @title 回调地址
@@ -245,42 +234,8 @@ class OauthController extends CommonController
 			if (empty($_SESSION["oauth"]["dirName"]) || empty($_SESSION["oauth"]["openid"])) {
 				return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 			}
-			$clientsModel = new \app\home\model\ClientsModel();
-			$this->OauthModel = new \app\home\model\OauthModel();
-			$clients = \App\Support\ThinkDbBridge::name("clients")->where("email", $email)->find();
-			$params = ["type" => $_SESSION["oauth"]["dirName"], "openid" => $_SESSION["oauth"]["openid"], "oauth" => $_SESSION["oauth"]["new_data"] ?? []];
-			if ($clients["id"] > 0) {
-				$user["id"] = $clients["id"];
-				$params["uid"] = $clients["id"];
-				$bindCheck = $this->OauthModel->bindCheck($params);
-				if ($bindCheck["status"] !== 200) {
-					$bindCheck["oauthStatus"] = "invalid";
-					unset($_SESSION["oauth"]);
-					return json($bindCheck);
-				}
-				$jwt = $clientsModel->emailOauth($user);
-				$jwt = json($jwt);
-				$sms = new \app\common\logic\Sms();
-				$ret = $sms->sendSms(39, $clients["phone_code"] . $clients["phonenumber"], $params, false, $clients["id"]);
-				if ($ret["status"] == 200) {
-					$data = ["ip" => get_client_ip6(), "phone" => $clients["phonenumber"], "time" => time()];
-					\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-				}
-			} else {
-				$user["email"] = trim($data["email"]);
-				$sale_id = $this->getSalerId(-1);
-				$user["sale_id"] = $sale_id ? $sale_id : 0;
-				$jwt = $clientsModel->register($user, 2);
-				$params["uid"] = $_SESSION["think"]["user"]["id"];
-				$params["new_data"] = $params["oauth"];
-			}
-			$bind = $this->OauthModel->bind($params);
-			unset($_SESSION["oauth"]);
-			if ($bind["status"] !== 200) {
-				$bind["oauthStatus"] = "invalid";
-				return json($bind);
-			}
-			return $jwt;
+			$client = \App\Support\ThinkDbBridge::name("clients")->where("email", $email)->find();
+			return $this->completeLoginBinding($client, ["email" => $email], 2);
 		}
 		return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 	}
@@ -329,46 +284,65 @@ class OauthController extends CommonController
 			if (empty($_SESSION["oauth"]["dirName"]) || empty($_SESSION["oauth"]["openid"])) {
 				return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 			}
-			$clientsModel = new \app\home\model\ClientsModel();
-			$this->OauthModel = new \app\home\model\OauthModel();
-			$clients = \App\Support\ThinkDbBridge::name("clients")->where("phone_code", $phone_code)->where("phonenumber", $phone)->find();
-			$params = ["type" => $_SESSION["oauth"]["dirName"], "openid" => $_SESSION["oauth"]["openid"], "oauth" => $_SESSION["oauth"]["new_data"] ?? []];
-			if ($clients["id"] > 0) {
-				$user["id"] = $clients["id"];
-				$params["uid"] = $user["id"];
-				$bindCheck = $this->OauthModel->bindCheck($params);
-				if ($bindCheck["status"] !== 200) {
-					$bindCheck["oauthStatus"] = "invalid";
-					unset($_SESSION["oauth"]);
-					return json($bindCheck);
-				}
-				$jwt = $clientsModel->emailOauth($user);
-				$jwt = json($jwt);
-				$sms = new \app\common\logic\Sms();
-				$ret = $sms->sendSms(39, $clients["phone_code"] . $clients["phonenumber"], $params, false, $clients["id"]);
-				if ($ret["status"] == 200) {
-					$data = ["ip" => get_client_ip6(), "phone" => $clients["phonenumber"], "time" => time()];
-					\App\Support\ThinkDbBridge::name("sendmsglimit")->insertGetId($data);
-				}
-			} else {
-				$user["phone_code"] = $phone_code;
-				$user["phonenumber"] = $mobile;
-				$sale_id = $this->getSalerId(-1);
-				$user["sale_id"] = $sale_id ? $sale_id : 0;
-				$jwt = $clientsModel->register($user, 1);
-				$params["uid"] = $_SESSION["think"]["user"]["id"];
-				$params["new_data"] = $params["oauth"];
-			}
-			$bind = $this->OauthModel->bind($params);
-			unset($_SESSION["oauth"]);
-			if ($bind["status"] !== 200) {
-				$bind["oauthStatus"] = "invalid";
-				return json($bind);
-			}
-			return $jwt;
+			$client = \App\Support\ThinkDbBridge::name("clients")->where("phone_code", $phone_code)->where("phonenumber", $phone)->find();
+			return $this->completeLoginBinding($client, ["phone_code" => $phone_code, "phonenumber" => $mobile], 1);
 		}
 		return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 	}
+	private function completeLoginBinding(?array $client, array $registrationData, int $type)
+	{
+		$binding = [
+			"type" => $_SESSION["oauth"]["dirName"],
+			"openid" => $_SESSION["oauth"]["openid"],
+			"oauth" => $_SESSION["oauth"]["new_data"] ?? [],
+		];
+		if (empty($client["id"])) {
+			$result = $this->registerLinkedClient($registrationData, $type, $binding);
+			unset($_SESSION["oauth"]);
+			return $result;
+		}
+
+		$binding["uid"] = $client["id"];
+		$oauthModel = new \app\home\model\OauthModel();
+		$bindCheck = $oauthModel->bindCheck($binding);
+		if ($bindCheck["status"] !== 200) {
+			unset($_SESSION["oauth"]);
+			return json($bindCheck + ["oauthStatus" => "invalid"]);
+		}
+		$login = (new \app\home\model\ClientsModel())->emailOauth(["id" => $client["id"]]);
+		if (($this->responseData($login)["status"] ?? 400) !== 200) {
+			return $login ?? json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		}
+
+		$bind = $oauthModel->bind($binding);
+		unset($_SESSION["oauth"]);
+		return $bind["status"] === 200 ? json($login) : json($bind + ["oauthStatus" => "invalid"]);
+	}
+
+	private function registerLinkedClient(array $user, int $type, array $binding)
+	{
+		$user["password"] = "";
+		$user["sale_id"] = $this->getSalerId(-1);
+		$registration = (new \app\home\model\ClientsModel())->register($user, $type);
+		if (($this->responseData($registration)["status"] ?? 400) !== 200) {
+			return $registration;
+		}
+		$uid = cmf_get_current_user_id();
+		if ($uid <= 0) {
+			return json(["status" => 400, "msg" => lang("ERROR MESSAGE"), "oauthStatus" => "invalid"]);
+		}
+		$bind = (new \app\home\model\OauthModel())->bind($binding + ["uid" => $uid, "new_data" => $binding["oauth"]]);
+		return $bind["status"] === 200 ? $registration : json($bind + ["oauthStatus" => "invalid"]);
+	}
+
+	private function responseData($response): array
+	{
+		if ($response instanceof JsonResponse) {
+			$response = $response->getData(true);
+		}
+		return is_array($response) ? $response : [];
+	}
+
 	/**
 	 * @title 邮箱绑定--验证码发送
 	 * @description 接口说明:阿里大鱼发送短信验证码--注册
@@ -547,31 +521,7 @@ class OauthController extends CommonController
 	 */
 	public function getSalerId($sale_id)
 	{
-		if ($sale_id == -1) {
-			$sale_reg_setting = configuration("sale_reg_setting");
-			if ($sale_reg_setting == 0) {
-				return jsons(["status" => 200, "msg" => "设定成功"]);
-			} elseif ($sale_reg_setting == 1) {
-				$sale_auto_setting = configuration("sale_auto_setting");
-				if ($sale_auto_setting == 1) {
-					$data = db("user")->field("id,user_nickname,user_email")->where("is_sale", 1)->select()->toArray();
-					$num = rand(0, count($data) - 1);
-					if (count($data) == 1) {
-						$num = 0;
-					}
-					$sale_id = $data[$num]["id"];
-				} else {
-					$setsalerinc = configuration("setsalerinc") ?? 0;
-					$data = db("user")->field("id")->where("is_sale", 1)->where("id", ">", $setsalerinc)->order("id", "asc")->find();
-					if (empty($data)) {
-						$data = db("user")->field("id")->where("is_sale", 1)->order("id", "asc")->find();
-					}
-					$sale_id = $data["id"];
-					updateConfiguration("setsalerinc", $sale_id);
-				}
-			}
-		}
-		return $sale_id;
+		return app(RegisterController::class)->getSalerId($sale_id);
 	}
 	public function userStatusinfo()
 	{

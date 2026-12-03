@@ -209,7 +209,7 @@ class TicketController extends GetUserController
 			$where[] = ["priority", "=", $params["priority"], "AND"];
 		}
 		if (isset($params["email"][0])) {
-			$where[] = ["email", "=", $params["email"], "AND"];
+			$where[] = ["a.email", "=", $params["email"], "AND"];
 		}
 		if (isset($params["content"][0])) {
 			$tmp = sprintf("%%%s%%", $params["content"]);

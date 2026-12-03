@@ -187,7 +187,7 @@ class HostController
 			$result["msg"] = "签名错误";
 			return json($result);
 		}
-		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port,a.stream_info,a.serverid,a.dcimid,a.domain,a.os_url,a.suspendreason")->field("a.id,a.uid,a.productid,a.domainstatus,a.regdate,b.welcome_email,b.type,c.email,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.username,a.password,a.os,a.assignedips,a.create_time")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
+		$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.port,a.stream_info,a.serverid,a.dcimid,a.domain,a.os_url,a.suspendreason")->field("a.id,a.uid,a.productid,a.domainstatus,a.regdate,b.welcome_email,b.type,b.server_group,c.email,a.billingcycle,b.pay_type,b.name,a.nextduedate,a.billingcycle,a.dedicatedip,a.username,a.password,a.os,a.assignedips,a.create_time")->leftJoin("products b", "a.productid=b.id")->leftJoin("clients c", "a.uid=c.id")->where("a.id", $id)->find();
 		$stream_info = json_decode($host["stream_info"] ?? "", true);
 		$token = $stream_info["token"] ?? "";
 		if (!is_string($token) || $token === "") {

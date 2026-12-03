@@ -983,11 +983,8 @@ class UserInvoiceController extends CommonController
 		$uid = request()->uid;
 		$page = input("page") ?? config("page");
 		$limit = input("limit") ?? config("limit");
-		if (!!input("order")) {
-			$order = "a." . input("order");
-		} else {
-			$order = "a.id";
-		}
+		$order = input("order") ?: "id";
+		$order = $order === "des" ? "a.reason" : "a." . $order;
 		$sort = input("sort") ?? "desc";
 		$where = function (\think\db\Query $query) use($uid) {
 			$query->where("a.uid", $uid)->where("a.status", 2);

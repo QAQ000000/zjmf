@@ -91,11 +91,11 @@ float: right;
 <div class="col-md-9">
   <div class="d-flex justify-content-between align-items-md-center flex-column flex-md-row" >
 <div class="d-flex flex-column px-0 order-2 order-md-1" style="z-index:2">
-  <span class="font-size-20 font-weight-bold text-white mb-3">{{ $ViewBilling['detail']['username'] ?? '' }}</span>
+  <span class="font-size-20 font-weight-bold text-white mb-3">{{ $CreditDetail['detail']['username'] ?? '' }}</span>
 
   <span class="d-flex flex-column font-size-16 font-weight-bold text-white">
-<span>{{ $ViewBilling['detail']['companyname'] ?? '' }}</span>
-<span>{{ $UserInfo['user']['address1'] ?? '' }}</span>
+<span>{{ $CreditDetail['detail']['companyname'] ?? '' }}</span>
+<span>{{ $Userinfo['user']['address1'] ?? '' }}</span>
   </span>
 </div>
 <h3 class="display-4 font-weight-bold text-white order-1 order-md-2">

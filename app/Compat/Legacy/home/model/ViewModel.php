@@ -317,7 +317,7 @@ class ViewModel extends \think\Model
 			return false;
 		}
 		unset($new_content["admin_id"]);
-		$new_content["head_img"] = isset($new_content["head_img"][0]) ? $this->upload_url . $new_content : "";
+		$new_content["head_img"] = isset($new_content["head_img"][0]) ? $this->upload_url . $new_content["head_img"] : "";
 		$new_content["content"] = htmlspecialchars_decode(htmlspecialchars_decode($new_content["content"]));
 		$returndata = $new_content;
 		$where = [["hidden", "=", 0]];

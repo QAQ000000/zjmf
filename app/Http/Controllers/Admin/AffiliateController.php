@@ -884,8 +884,8 @@ class AffiliateController extends GetUserController
 						$desc .= " " . lang("AFF_CREATE_TYPE");
 					} elseif ($type == 3) {
 						$cli = db("clients")->alias("c")->leftJoin("currencies cu", "cu.id = c.currency")->field("cu.code")->where("c.id", $aw["uid"])->find();
-						$currency = $cli["currency"] ?? "CNY";
-						$accountsData = ["uid" => $aw["uid"], "currency" => $currency, "gateway" => $payment, "create_time" => $time, "pay_time" => time(), "amount_out" => $aw["num"], "fees" => "", "amount_in" => 0, "rate" => 1, "trans_id" => $trans_id, "invoice_id" => 0, "refund" => 0, "description" => lang("AFFIWITHDRAW")];
+						$currency = $cli["code"] ?? "CNY";
+						$accountsData = ["uid" => $aw["uid"], "currency" => $currency, "gateway" => $payment, "create_time" => $time, "pay_time" => time(), "amount_out" => $aw["num"], "fees" => 0, "amount_in" => 0, "rate" => 1, "trans_id" => $trans_id, "invoice_id" => 0, "refund" => 0, "description" => lang("AFFIWITHDRAW")];
 						\App\Support\ThinkDbBridge::name("accounts")->insert($accountsData);
 						$desc .= " " . lang("AFF_ACCOUNT_TYPE");
 					}
