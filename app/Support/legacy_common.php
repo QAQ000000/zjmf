@@ -1187,44 +1187,13 @@ function getSupportedCycles($pid, $currency, $mon_pack_year = 1)
 				$cycle_data[] = "day";
 				$cycle_condition["day"]["cycle"] = $pay_type_data["pay_day_cycle"];
 			}
-			if ($price_data["monthly"] >= 0) {
-				$cycle_data[] = "monthly";
-			}
-			if ($price_data["quarterly"] >= 0) {
-				$cycle_data[] = "quarterly";
-			}
-			if ($price_data["semiannually"] >= 0) {
-				$cycle_data[] = "semiannually";
-			}
-			if ($price_data["annually"] >= 0) {
-				$cycle_data[] = "annually";
-			}
-			if ($price_data["biennially"] >= 0) {
-				$cycle_data[] = "biennially";
-			}
-			if ($price_data["triennially"] >= 0) {
-				$cycle_data[] = "triennially";
-			}
-			if ($price_data["fourly"] >= 0) {
-				$cycle_data[] = "fourly";
-			}
-			if ($price_data["fively"] >= 0) {
-				$cycle_data[] = "fively";
-			}
-			if ($price_data["sixly"] >= 0) {
-				$cycle_data[] = "sixly";
-			}
-			if ($price_data["sevenly"] >= 0) {
-				$cycle_data[] = "sevenly";
-			}
-			if ($price_data["eightly"] >= 0) {
-				$cycle_data[] = "eightly";
-			}
-			if ($price_data["ninely"] >= 0) {
-				$cycle_data[] = "ninely";
-			}
-			if ($price_data["tenly"] >= 0) {
-				$cycle_data[] = "tenly";
+			foreach ([
+				"monthly", "quarterly", "semiannually", "annually", "biennially", "triennially",
+				"fourly", "fively", "sixly", "sevenly", "eightly", "ninely", "tenly",
+			] as $cycle) {
+				if ($price_data[$cycle] >= 0) {
+					$cycle_data[] = $cycle;
+				}
 			}
 		}
 	}
@@ -1931,107 +1900,27 @@ function getProductList($type = 0, $id = 0)
 }
 function getProductLists($is_resource = false, $pid = 0)
 {
-	try {
-		$groups = get_product_group();
-		$pro = db("sale_products")->field("pid,gid")->select()->toArray();
-		$arr = "";
-		foreach ($pro as $k => $val) {
-			if ($k = 0) {
-				$arr .= $val["pid"];
-			} else {
-				$arr .= "," . $val["pid"];
-			}
+	$where = static function (\think\db\Query $query) use ($is_resource, $pid) {
+		if ($is_resource) {
+			$query->where("resource_pid", "=", 0);
 		}
-		$where = function (\think\db\Query $query) use($is_resource, $pid) {
-			if ($is_resource) {
-				$query->where("resource_pid", "=", 0);
-			}
-			if ($pid) {
-				$query->whereOr("id", $pid);
-			}
-		};
-		foreach ($groups as $k => $v) {
-			$groupid = $v["id"];
-			$products = db("products")->field("id,gid as pid,name,type")->where("gid", $groupid)->where("id", "not in", $arr)->where($where)->select()->toArray();
-			$groups[$k]["pid"] = 0;
-			$groups[$k]["children"] = $products;
+		if ($pid) {
+			$query->whereOr("id", $pid);
 		}
-		return $groups;
-	} catch (Exception $e) {
-		return "";
-	}
+	};
+	return \App\Support\ProductGroupPicker::groups("sale_products", "id,gid as pid,name,type", condition: $where);
 }
 function getuserProductLists()
 {
-	try {
-		$groups = get_product_group();
-		$pro = db("user_products")->field("pid,gid")->select()->toArray();
-		$arr = "";
-		foreach ($pro as $k => $val) {
-			if ($k = 0) {
-				$arr .= $val["pid"];
-			} else {
-				$arr .= "," . $val["pid"];
-			}
-		}
-		foreach ($groups as $k => $v) {
-			$groupid = $v["id"];
-			$products = db("products")->field("id,gid as pid,name")->where("gid", $groupid)->where("id", "not in", $arr)->select()->toArray();
-			$groups[$k]["pid"] = 0;
-			$groups[$k]["children"] = $products;
-		}
-		return $groups;
-	} catch (Exception $e) {
-		return "";
-	}
+	return \App\Support\ProductGroupPicker::groups("user_products");
 }
 function getUserProductListss($id)
 {
-	try {
-		$groups = get_product_group();
-		$pro = db("user_products")->field("pid,gid")->where("gid", "neq", $id)->select()->toArray();
-		$arr = "";
-		foreach ($pro as $k => $val) {
-			if ($k = 0) {
-				$arr .= $val["pid"];
-			} else {
-				$arr .= "," . $val["pid"];
-			}
-		}
-		foreach ($groups as $k => $v) {
-			$groupid = $v["id"];
-			$products = db("products")->field("id,gid as pid,name")->where("gid", $groupid)->where("id", "not in", $arr)->select()->toArray();
-			$groups[$k]["pid"] = 0;
-			$groups[$k]["children"] = $products;
-		}
-		return $groups;
-	} catch (Exception $e) {
-		return "";
-	}
+	return \App\Support\ProductGroupPicker::groups("user_products", excludeGroup: true, groupId: $id);
 }
 function getProductListss($id)
 {
-	try {
-		$groups = get_product_group();
-		$pro = db("sale_products")->field("pid,gid")->where("gid", "neq", $id)->select()->toArray();
-		$arr = "";
-		foreach ($pro as $k => $val) {
-			if ($k = 0) {
-				$arr .= $val["pid"];
-			} else {
-				$arr .= "," . $val["pid"];
-			}
-		}
-		foreach ($groups as $k => $v) {
-			$groupid = $v["id"];
-			$products = db("products")->field("id,gid as pid,name")->where("gid", $groupid)->where("id", "not in", $arr)->select()->toArray();
-			$groups[$k]["pid"] = 0;
-			$groups[$k]["children"] = $products;
-		}
-		return $groups;
-	} catch (Exception $e) {
-		return "";
-	}
+	return \App\Support\ProductGroupPicker::groups("sale_products", excludeGroup: true, groupId: $id);
 }
 function getProductListbypid($ids)
 {

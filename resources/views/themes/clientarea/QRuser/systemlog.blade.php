@@ -48,57 +48,7 @@
 <col>
 <col>
 </colgroup>
-<thead class="bg-light">
-<tr>
-<!--<th class="pointer" prop="description">
-<span>{{ $Lang['operation_details'] ?? '' }}</span>
-<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
-<i class="bx bx-caret-up"></i>
-<i class="bx bx-caret-down"></i>
-</span>
-</th>-->
-<th>
-<span>{{ $Lang['operation_details'] ?? '' }}</span>
-</th>
-<th class="pointer" prop="create_time">
-<span>{{ $Lang['operation_time'] ?? '' }}</span>
-<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
-<i class="bx bx-caret-up"></i>
-<i class="bx bx-caret-down"></i>
-</span>
-</th>
-<!--<th class="pointer" prop="ipaddr">
-<span>{{ $Lang['ip_address'] ?? '' }}</span>
-<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
-<i class="bx bx-caret-up"></i>
-<i class="bx bx-caret-down"></i>
-</span>
-</th>-->
-<th>
-<span>{{ $Lang['ip_address'] ?? '' }}</span>
-</th>
-<!--<th class="pointer" prop="user">
-<span>{{ $Lang['operator'] ?? '' }}</span>
-<span class="text-black-50 d-inline-flex flex-column justify-content-center ml-1 offset-3">
-<i class="bx bx-caret-up"></i>
-<i class="bx bx-caret-down"></i>
-</span>
-</th>-->
-<th>
-<span>{{ $Lang['operator'] ?? '' }}</span>
-</th>
-</tr>
-</thead>
-<tbody>
-@foreach(($SystemLog ?? []) as $list)
-<tr>
-<td class="d-flex">{{ $list['description'] ?? '' }}</td>
-<td>{{ date("Y-m-d H:i", is_numeric(($list['create_time'] ?? null)) ? (int)($list['create_time'] ?? null) : (int)strtotime((string)($list['create_time'] ?? null))) }}</td>
-<td>{{ $list['ipaddr'] ?? '' }}</td>
-<td>{{ $list['user'] ?? '' }}</td>
-</tr>
-@endforeach
-</tbody>
+@include('themes.shared.qruser-log-table-content', ['logRows' => $SystemLog ?? [], 'logKind' => 'system'])
 </table>
 </div>
 <!-- 表单底部调用开始 -->

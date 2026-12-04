@@ -532,6 +532,42 @@ final class ClientSsrQueryBudgetTest extends TestCase
         }
     }
 
+    public function test_log_pages_keep_filters_and_follow_the_next_page(): void
+    {
+        foreach ([1, 2] as $index) {
+            $row = ['uid' => 7, 'create_time' => 1760000000 + $index];
+            DB::table('activity_log')->insert($row + ['type' => 0, 'usertype' => 'Client', 'description' => "Fixture system $index"]);
+            DB::table('activity_log')->insert($row + ['type' => 1, 'usertype' => 'Client', 'description' => "Fixture login $index"]);
+            DB::table('api_resource_log')->insert($row + ['description' => "Fixture api $index"]);
+        }
+        $headers = ['Authorization' => 'Bearer '.createJwt(['id' => 7, 'username' => 'Fixture Client'])];
+        $query = ['keywords' => 'Fixture', 'sort' => 'asc', 'orderby' => 'create_time', 'limit' => '1'];
+
+        foreach (['system', 'login', 'api'] as $kind) {
+            $path = '/'.$kind.'log';
+            $html = $this->get($path.'?'.http_build_query($query), $headers)->assertOk()->getContent();
+            $this->assertStringContainsString("location.href = '{$kind}log?keywords='", $html);
+            $this->assertStringContainsString("location.href = '{$kind}log?keywords=Fixture&sort=asc&orderby=create_time&page=1&limit='", $html);
+            $document = new \DOMDocument();
+            $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new \DOMXPath($document);
+            $this->assertSame("Fixture $kind 1", trim($xpath->query('//table/tbody/tr/td[1]')->item(0)->textContent));
+            $pagination = '//ul[contains(@class, "pagination")]/li';
+            $link = $xpath->query($pagination.'/a[@class="page-link" and text()="2"]')->item(0);
+            $this->assertNotNull($link);
+            $href = $link->getAttribute('href');
+            $this->assertSame($path, parse_url($href, PHP_URL_PATH));
+            parse_str(parse_url($href, PHP_URL_QUERY), $nextQuery);
+            $this->assertSame($query + ['page' => '2'], $nextQuery);
+
+            $nextHtml = $this->get($href, $headers)->assertOk()->getContent();
+            $document->loadHTML($nextHtml, LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new \DOMXPath($document);
+            $this->assertSame('2', trim($xpath->query($pagination.'[contains(@class, "active")]/a')->item(0)->textContent));
+            $this->assertSame("Fixture $kind 2", trim($xpath->query('//table/tbody/tr/td[1]')->item(0)->textContent));
+        }
+    }
+
     public function test_cart_checkout_notice_turns_only_the_system_actions_into_links(): void
     {
         $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);

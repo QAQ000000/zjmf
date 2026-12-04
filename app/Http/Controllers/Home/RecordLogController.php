@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Support\ClientActivityLogDescription;
 use App\Support\LogListSort;
 
 /**
@@ -55,67 +56,10 @@ class RecordLogController extends CommonController
 				$query->whereOr("description", "like", "%{$search_desc}%");
 				$query->whereOr("ipaddr", "like", "%{$search_desc}%");
 			}
-		})->withAttr("description", function ($value, $data) {
-			$value = e($value);
-			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
-			preg_match_all($pattern, $value, $matches);
-			$name = $matches["name"];
-			$digit = $matches["digit"];
-			if (!empty($name)) {
-				if (defined("VIEW_TEMPLATE_WEBSITE") && VIEW_TEMPLATE_WEBSITE) {
-					foreach ($name as $k => $v) {
-						$relid = $digit[$k];
-						$str = $v . ":" . $relid;
-						if ($v == "Invoice ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"/billing\"><span>" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "User ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"/details\"><span>" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "Host ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"/servicedetail?id=" . $relid . "\"><span>" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "Order ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"/billing\"><span>" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "Ticket ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"/viewticket?tid=" . $relid . "\"><span>" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "Transaction ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"/billing\"><span>" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						}
-					}
-				} else {
-					foreach ($name as $k => $v) {
-						$relid = $digit[$k];
-						$str = $v . ":" . $relid;
-						if ($v == "Invoice ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/finance\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "User ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/personal-center\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "Host ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/server/log?id=" . $relid . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "Order ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/finance?id=" . $relid . "\"><span class=\"el-link--inner\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "Ticket ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/tickets/viewticket?tid=" . $relid . "\"><span class=\"el-link--inner\"  style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "Transaction ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/finance\"><span class=\"el-link--inner\"  style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						}
-					}
-				}
-				return $value;
-			} else {
-				return $value;
-			}
-		})->withAttr("ipaddr", function ($value, $data) {
+		})->withAttr(
+			"description",
+			static fn ($value) => ClientActivityLogDescription::render(e($value))
+		)->withAttr("ipaddr", function ($value, $data) {
 			if (empty($data["port"])) {
 				return $value;
 			} else {
@@ -181,49 +125,10 @@ class RecordLogController extends CommonController
 				$query->whereOr("description", "like", "%{$search_desc}%");
 				$query->whereOr("ipaddr", "like", "%{$search_desc}%");
 			}
-		})->withAttr("description", function ($value, $data) {
-			$value = e($value);
-			$pattern = "/(?P<name>\\w+ ID):(?P<digit>\\d+)/";
-			preg_match_all($pattern, $value, $matches);
-			$name = $matches["name"];
-			$digit = $matches["digit"];
-			if (!empty($name)) {
-				if (defined("VIEW_TEMPLATE_WEBSITE") && VIEW_TEMPLATE_WEBSITE) {
-					foreach ($name as $k => $v) {
-						$relid = $digit[$k];
-						$str = $v . ":" . $relid;
-						if ($v == "Invoice ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"/billing\"><span>" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "User ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"/details\"><span>" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "Ticket ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"/viewticket?tid=" . $relid . "\"><span>" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						}
-					}
-				} else {
-					foreach ($name as $k => $v) {
-						$relid = $digit[$k];
-						$str = $v . ":" . $relid;
-						if ($v == "Invoice ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/finance\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "User ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/personal-center\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						} elseif ($v == "Ticket ID") {
-							$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/tickets/viewticket?tid=" . $relid . "\"><span class=\"el-link--inner\"  style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-							$value = str_replace($str, $url, $value);
-						}
-					}
-				}
-				return $value;
-			} else {
-				return $value;
-			}
-		})->withAttr("ipaddr", function ($value, $data) {
+		})->withAttr(
+			"description",
+			static fn ($value) => ClientActivityLogDescription::render(e($value), hostLog: true)
+		)->withAttr("ipaddr", function ($value, $data) {
 			if (empty($data["port"])) {
 				return $value;
 			} else {

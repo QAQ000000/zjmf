@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Logic\ProductDisplayCycle;
 use App\Support\ResourcePoolEndpoint;
 use App\Support\ThinkDbBridge;
 use Illuminate\Support\Facades\Cache;
@@ -295,81 +296,9 @@ class AgentController extends GetUserController
 					}
 				} else {
 					if (!empty($pricing) && $paytype["pay_type"] == "recurring") {
-						if ($pricing["hour"] >= 0) {
-							$v["product_price"] = $pricing["hour"];
-							$v["setup_fee"] = $pricing["hsetupfee"];
-							$v["billingcycle"] = "hour";
-							$v["billingcycle_zh"] = lang("HOUR");
-						} elseif ($pricing["day"] >= 0) {
-							$v["product_price"] = $pricing["day"];
-							$v["setup_fee"] = $pricing["dsetupfee"];
-							$v["billingcycle"] = "day";
-							$v["billingcycle_zh"] = lang("DAY");
-						} elseif ($pricing["monthly"] >= 0) {
-							$v["product_price"] = $pricing["monthly"];
-							$v["setup_fee"] = $pricing["msetupfee"];
-							$v["billingcycle"] = "monthly";
-							$v["billingcycle_zh"] = lang("MONTHLY");
-						} elseif ($pricing["quarterly"] >= 0) {
-							$v["product_price"] = $pricing["quarterly"];
-							$v["setup_fee"] = $pricing["qsetupfee"];
-							$v["billingcycle"] = "quarterly";
-							$v["billingcycle_zh"] = lang("QUARTERLY");
-						} elseif ($pricing["semiannually"] >= 0) {
-							$v["product_price"] = $pricing["semiannually"];
-							$v["setup_fee"] = $pricing["ssetupfee"];
-							$v["billingcycle"] = "semiannually";
-							$v["billingcycle_zh"] = lang("SEMIANNUALLY");
-						} elseif ($pricing["annually"] >= 0) {
-							$v["product_price"] = $pricing["annually"];
-							$v["setup_fee"] = $pricing["asetupfee"];
-							$v["billingcycle"] = "annually";
-							$v["billingcycle_zh"] = lang("ANNUALLY");
-						} elseif ($pricing["biennially"] >= 0) {
-							$v["product_price"] = $pricing["biennially"];
-							$v["setup_fee"] = $pricing["bsetupfee"];
-							$v["billingcycle"] = "biennially";
-							$v["billingcycle_zh"] = lang("BIENNIALLY");
-						} elseif ($pricing["triennially"] >= 0) {
-							$v["product_price"] = $pricing["triennially"];
-							$v["setup_fee"] = $pricing["tsetupfee"];
-							$v["billingcycle"] = "triennially";
-							$v["billingcycle_zh"] = lang("TRIENNIALLY");
-						} elseif ($pricing["fourly"] >= 0) {
-							$v["product_price"] = $pricing["fourly"];
-							$v["setup_fee"] = $pricing["foursetupfee"];
-							$v["billingcycle"] = "fourly";
-							$v["billingcycle_zh"] = lang("FOURLY");
-						} elseif ($pricing["fively"] >= 0) {
-							$v["product_price"] = $pricing["fively"];
-							$v["setup_fee"] = $pricing["fivesetupfee"];
-							$v["billingcycle"] = "fively";
-							$v["billingcycle_zh"] = lang("FIVELY");
-						} elseif ($pricing["sixly"] >= 0) {
-							$v["product_price"] = $pricing["sixly"];
-							$v["setup_fee"] = $pricing["sixsetupfee"];
-							$v["billingcycle"] = "sixly";
-							$v["billingcycle_zh"] = lang("SIXLY");
-						} elseif ($pricing["sevenly"] >= 0) {
-							$v["product_price"] = $pricing["sevenly"];
-							$v["setup_fee"] = $pricing["sevensetupfee"];
-							$v["billingcycle"] = "sevenly";
-							$v["billingcycle_zh"] = lang("SEVENLY");
-						} elseif ($pricing["eightly"] >= 0) {
-							$v["product_price"] = $pricing["eightly"];
-							$v["setup_fee"] = $pricing["eightsetupfee"];
-							$v["billingcycle"] = "eightly";
-							$v["billingcycle_zh"] = lang("EIGHTLY");
-						} elseif ($pricing["ninely"] >= 0) {
-							$v["product_price"] = $pricing["ninely"];
-							$v["setup_fee"] = $pricing["ninesetupfee"];
-							$v["billingcycle"] = "ninely";
-							$v["billingcycle_zh"] = lang("NINELY");
-						} elseif ($pricing["tenly"] >= 0) {
-							$v["product_price"] = $pricing["tenly"];
-							$v["setup_fee"] = $pricing["tensetupfee"];
-							$v["billingcycle"] = "tenly";
-							$v["billingcycle_zh"] = lang("TENLY");
+						$displayPrice = ProductDisplayCycle::select($pricing, includeShortCycles: true);
+						if ($displayPrice !== null) {
+							$v = array_replace($v, $displayPrice);
 						} else {
 							$v["product_price"] = 0;
 							$v["setup_fee"] = 0;

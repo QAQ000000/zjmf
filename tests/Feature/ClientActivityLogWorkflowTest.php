@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\TestCase;
 
 class ClientActivityLogWorkflowTest extends TestCase
@@ -140,6 +142,60 @@ class ClientActivityLogWorkflowTest extends TestCase
         $response = $this->getReadOnly('/user_logs?keywords=matching&search_time=1795737600&page=2&limit=2&orderby=id&sorting=ASC')
             ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.count', 4);
         $this->assertSame([4, 9], array_column($response->json('data.log_list'), 'id'));
+    }
+
+    public static function descriptionThemes(): array
+    {
+        return ['legacy hash routes' => [false], 'website routes' => [true]];
+    }
+
+    #[DataProvider('descriptionThemes')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_activity_log_descriptions_keep_exact_links_and_replacement_order(bool $website): void
+    {
+        define('VIEW_TEMPLATE_WEBSITE', $website);
+        $note = 'Projection note: "basic" & 5 < 10';
+        $escapedNote = 'Projection note: &quot;basic&quot; &amp; 5 &lt; 10';
+        $references = [
+            'Invoice ID:11', 'User ID:7', 'Host ID:41', 'Host ID:410', 'Order ID:90', 'Order ID:9',
+            'Ticket ID:007', 'Ticket ID:007', 'Transaction ID:55', 'Unknown ID:3',
+        ];
+        DB::table('activity_log')->where('id', 2)->update([
+            'description' => $note.' | '.implode(' | ', $references),
+        ]);
+        DB::table('activity_log')->where('id', 3)->update(['description' => 'Projection plain text']);
+
+        $span = $website ? '' : ' class="el-link--inner" style="display: block;height: 24px;line-height: 24px;"';
+        $wideSpan = $website ? '' : ' class="el-link--inner"  style="display: block;height: 24px;line-height: 24px;"';
+        $orderSpan = $website ? '' : ' class="el-link--inner"';
+        $link = static fn (string $href, string $label, string $attributes): string =>
+            '<a class="el-link el-link--primary is-underline" href="'.$href.'"><span'.$attributes.'>'.$label.'</span></a>';
+        $finance = $website ? '/billing' : '#/finance';
+        $invoice = $link($finance, 'Invoice ID:11', $span);
+        $user = $link($website ? '/details' : '#/personal-center', 'User ID:7', $span);
+        $host = $link($website ? '/servicedetail?id=41' : '#/server/log?id=41', 'Host ID:41', $span);
+        $shortOrder = $link($website ? '/billing' : '#/finance?id=9', 'Order ID:9', $orderSpan);
+        $longOrder = $link($website ? '/billing' : '#/finance?id=90', $shortOrder.'0', $orderSpan);
+        $ticketUrl = $website ? '/viewticket?tid=007' : '#/tickets/viewticket?tid=007';
+        $ticket = $link($ticketUrl, $link($ticketUrl, 'Ticket ID:007', $wideSpan), $wideSpan);
+        $transaction = $link($finance, 'Transaction ID:55', $wideSpan);
+        $allReferences = implode(' | ', [
+            $invoice, $user, $host, $host.'0', $longOrder, $shortOrder, $ticket, $ticket, $transaction, 'Unknown ID:3',
+        ]);
+        $hostReferences = $references;
+        [$hostReferences[0], $hostReferences[1], $hostReferences[6], $hostReferences[7]] = [$invoice, $user, $ticket, $ticket];
+
+        foreach ([
+            ['/user_logs?', 'data.log_list', $escapedNote.' | '.$allReferences],
+            ['/user_logdcims?hid=41&', 'data.log_list', $escapedNote.' | '.implode(' | ', $hostReferences)],
+            ['/openapi/log/system?', 'data.log', $note.' | '.$allReferences],
+        ] as [$url, $field, $description]) {
+            $this->getReadOnly($url.'keywords=Projection&orderby=id&sorting=ASC')
+                ->assertOk()->assertJsonPath('status', 200)
+                ->assertJsonPath($field.'.0.description', $description)
+                ->assertJsonPath($field.'.1.description', 'Projection plain text');
+        }
     }
 
     public function test_a_subaccount_token_keeps_the_same_customer_scope(): void

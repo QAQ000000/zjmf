@@ -11,6 +11,7 @@ use DOMXPath;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\HtmlString;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\Support\ProductEditDatabase;
@@ -668,6 +669,51 @@ final class QruserBladeParityTest extends TestCase
             $this->assertStringContainsString('Pages fixture', $html);
             $this->assertSame($page === 'general-table-billing', str_contains($html, 'General billing label'));
             $this->assertSame(['service-detail-log-pagination.js'], $this->detailAssetNames($xpath));
+        }
+    }
+
+    public function test_log_tables_keep_their_description_and_timestamp_markup(): void
+    {
+        $reference = '<a class="el-link el-link--primary is-underline" href="/servicedetail?id=11"><span>Host ID:11 &amp; detail</span></a>';
+        $cases = [
+            'systemlog' => ['SystemLog', ' class="d-flex"', 'Y-m-d H:i', new HtmlString($reference), $reference],
+            'loginlog' => ['LoginLog', '', 'Y-m-d H:i:s', '<em>Login & detail</em>', '&lt;em&gt;Login &amp; detail&lt;/em&gt;'],
+            'apilog' => ['APILog', ' class="d-flex"', 'Y-m-d H:i', '<em>API & detail</em>', $reference],
+        ];
+        $renderer = app(BladeRenderer::class);
+        foreach ($cases as $page => [$key, $class, $format, $description, $firstDescription]) {
+            $this->bindRequest($page);
+            $firstRow = ['create_time' => '1760000001', 'description' => $description, 'ipaddr' => '192.0.2.4', 'user' => 'Fixture & User'];
+            $secondRow = ['create_time' => '2025-10-10 12:34:56', 'description' => '&lt;em&gt;Text &amp; value&lt;/em&gt;'];
+            if ($page === 'apilog') {
+                $firstRow['description_parts'] = [['type' => 'reference', 'resource' => 'host', 'id' => '11', 'text' => 'Host ID:11 & detail']];
+            }
+            $data = $this->qruserData() + [$key => [$firstRow, $secondRow, [], ['create_time' => 'invalid']]];
+            $html = $renderer->renderBlade('themes.clientarea.QRuser.'.$page, $data, config: ['autoinclude' => false]);
+            $xpath = $this->htmlXPath($html);
+
+            $secondDescription = $page === 'apilog' ? '&lt;em&gt;Text &amp; value&lt;/em&gt;' : '&amp;lt;em&amp;gt;Text &amp;amp; value&amp;lt;/em&amp;gt;';
+            if ($page === 'apilog') {
+                $firstDescription .= "\n    ";
+                $secondDescription .= "\n";
+            }
+            $timestamps = [1760000001, strtotime('2025-10-10 12:34:56'), 0, 0];
+            $descriptions = [$firstDescription, $secondDescription, '', ''];
+            $body = "<tbody>\n";
+            foreach ($descriptions as $index => $expectedDescription) {
+                $time = date($format, $timestamps[$index]);
+                $ip = $index === 0 ? '192.0.2.4' : '';
+                $user = $index === 0 ? 'Fixture &amp; User' : '';
+                $body .= "<tr>\n<td$class>$expectedDescription</td>\n<td>$time</td>\n<td>$ip</td>\n<td>$user</td>\n</tr>\n";
+            }
+            $this->assertStringContainsString($body.'</tbody>', $html, $page);
+            $this->assertCount(1, $xpath->query('//thead//th[@prop="create_time"]'), $page);
+            $this->assertCount($page === 'loginlog' ? 0 : 1, $xpath->query('//colgroup/col[@width="50%"]'), $page);
+            $this->assertCount($page === 'loginlog' ? 0 : 1, $xpath->query('//tbody//a[@href="/servicedetail?id=11"]'), $page);
+            $this->assertCount(0, $xpath->query('//tbody//em'), $page);
+
+            $emptyHtml = $renderer->renderBlade('themes.clientarea.QRuser.'.$page, $this->qruserData(), config: ['autoinclude' => false]);
+            $this->assertStringContainsString("<tbody>\n</tbody>", $emptyHtml, $page);
         }
     }
 
