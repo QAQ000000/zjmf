@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Check physical lines (including comments and blank lines) without booting Laravel.
+ *
+ * APP_PHP=/www/server/php/84/bin/php
+ * "$APP_PHP" scripts/check-app-file-size.php
+ * "$APP_PHP" scripts/check-app-file-size.php --update-baseline
+ *
+ * The baseline records existing files over 600 lines from source_commit.
+ * Keep it in sync after shrinking files: updates can only lower or remove limits.
+ * New oversized files and growth of existing oversized files always fail.
+ */
+
+const APP_FILE_LINE_LIMIT = 600;
+
+function appFilePhysicalLines(string $contents): int
+{
+    return substr_count($contents, "\n")
+        + ($contents !== '' && !str_ends_with($contents, "\n") ? 1 : 0);
+}
+
+function appFileRead(string $path): string
+{
+    $contents = file_get_contents($path);
+    if ($contents === false) {
+        throw new RuntimeException("Cannot read {$path}");
+    }
+
+    return $contents;
+}
+
+try {
+    $arguments = array_slice($argv, 1);
+    if ($arguments === ['--help']) {
+        fwrite(STDOUT, "Usage: scripts/check-app-file-size.php [--update-baseline]\n");
+        exit(0);
+    }
+    if ($arguments !== [] && $arguments !== ['--update-baseline']) {
+        throw new InvalidArgumentException('Expected no arguments or --update-baseline.');
+    }
+
+    $update = $arguments === ['--update-baseline'];
+    $root = dirname(__DIR__);
+    $baselinePath = __DIR__.'/app-file-size-baseline.json';
+    $baseline = json_decode(appFileRead($baselinePath), true, flags: JSON_THROW_ON_ERROR);
+    if (!is_array($baseline)
+        || ($baseline['limit'] ?? null) !== APP_FILE_LINE_LIMIT
+        || !is_string($baseline['source_commit'] ?? null)
+        || !preg_match('/^[a-f0-9]{40}$/D', $baseline['source_commit'])
+        || !is_array($baseline['files'] ?? null)) {
+        throw new RuntimeException('Invalid app file-size baseline.');
+    }
+
+    $limits = $baseline['files'];
+    foreach ($limits as $path => $limit) {
+        if (!is_string($path)
+            || !preg_match('~^app/(?!.*(?:^|/)\.\.(?:/|$)).+\.php$~D', $path)
+            || !is_int($limit)
+            || $limit <= APP_FILE_LINE_LIMIT) {
+            throw new RuntimeException('Invalid app file-size baseline entry.');
+        }
+    }
+
+    $current = [];
+    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
+        $root.'/app',
+        FilesystemIterator::SKIP_DOTS,
+    ));
+    foreach ($iterator as $file) {
+        if (!$file->isFile() || $file->getExtension() !== 'php') {
+            continue;
+        }
+
+        $path = str_replace(DIRECTORY_SEPARATOR, '/', substr($file->getPathname(), strlen($root) + 1));
+        $current[$path] = appFilePhysicalLines(appFileRead($file->getPathname()));
+    }
+    ksort($current);
+
+    $errors = [];
+    $stale = [];
+    $next = [];
+    foreach ($current as $path => $lines) {
+        if ($lines <= APP_FILE_LINE_LIMIT) {
+            continue;
+        }
+        if (!array_key_exists($path, $limits)) {
+            $errors[] = "{$path}: {$lines} lines; new files must not exceed ".APP_FILE_LINE_LIMIT.'.';
+            continue;
+        }
+        if ($lines > $limits[$path]) {
+            $errors[] = "{$path}: {$lines} lines; baseline maximum is {$limits[$path]}.";
+            continue;
+        }
+
+        $next[$path] = $lines;
+        if ($lines < $limits[$path]) {
+            $stale[] = "{$path}: shrink baseline from {$limits[$path]} to {$lines}.";
+        }
+    }
+    foreach ($limits as $path => $limit) {
+        if (!isset($current[$path]) || $current[$path] <= APP_FILE_LINE_LIMIT) {
+            $stale[] = "{$path}: remove baseline entry; file is absent or within ".APP_FILE_LINE_LIMIT.' lines.';
+        }
+    }
+
+    if ($errors !== []) {
+        fwrite(STDERR, implode("\n", $errors)."\nBaseline was not changed.\n");
+        exit(1);
+    }
+    if (!$update && $stale !== []) {
+        fwrite(STDERR, implode("\n", $stale)."\nRun with --update-baseline to record reductions.\n");
+        exit(1);
+    }
+
+    if ($update && $stale !== []) {
+        $baseline['files'] = (object) $next;
+        $encoded = json_encode($baseline, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
+        if (file_put_contents($baselinePath, $encoded, LOCK_EX) === false) {
+            throw new RuntimeException('Cannot write app file-size baseline.');
+        }
+        fwrite(STDOUT, 'Updated baseline: '.count($limits).' -> '.count($next)." oversized files.\n");
+    }
+
+    fwrite(STDOUT, 'App file-size check passed: '.count($current).' PHP files; '.count($next)
+        .' existing files over '.APP_FILE_LINE_LIMIT." lines, with no growth.\n");
+} catch (Throwable $error) {
+    fwrite(STDERR, $error->getMessage()."\n");
+    exit(1);
+}
