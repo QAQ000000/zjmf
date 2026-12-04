@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Http\LegacyRequest;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\ClientNotifications;
+use App\Services\Logic\Currencies;
 use App\Services\Logic\Email;
+use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\PaidInvoiceDispatches;
 use App\Services\Logic\Renew;
@@ -185,6 +188,149 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->assertSame(400, (new Invoices())->createRenew(51, 0, true, strtotime(self::DUE_DATE))['status']);
         $this->assertSame($old, DB::table('invoices')->sole()->id);
         $this->assertSame($reason === 'batch' ? 2 : 1, DB::table('invoice_items')->where('invoice_id', $old)->count());
+    }
+
+    public static function renewalEntryPoints(): iterable
+    {
+        yield 'single host' => [false];
+        yield 'batch' => [true];
+    }
+
+    #[DataProvider('renewalEntryPoints')]
+    public function test_replacement_preserves_a_combined_invoice_and_its_payable_sources(bool $batch): void
+    {
+        $this->prepareReplacement();
+        $old = $this->renewal();
+        $parent = DB::table('invoices')->insertGetId(['uid' => 7, 'type' => 'combine', 'subtotal' => '10.00', 'total' => '10.00']);
+        DB::table('invoice_items')->insert(['invoice_id' => $parent, 'uid' => 7, 'type' => 'combine', 'rel_id' => $old, 'amount' => '10.00']);
+        $combined = app(InvoiceCombination::class);
+        $this->assertTrue($combined->canPay((array) DB::table('invoices')->find($parent)));
+
+        $this->assertReplacementRejected($batch, '合并');
+        $this->assertTrue($combined->canPay((array) DB::table('invoices')->find($parent)));
+        $this->assertDatabaseHas('invoices', ['id' => $old, 'status' => 'Unpaid']);
+        $this->assertDatabaseCount('invoices', 2);
+        $this->assertDatabaseCount('invoice_items', 2);
+        $this->assertDatabaseCount('renew_cycle', 1);
+
+        DB::table('invoice_items')->where('invoice_id', $parent)->delete();
+        DB::table('invoices')->where('id', $old)->update(['combined_into' => $parent]);
+        $this->assertReplacementRejected($batch, '合并');
+
+        DB::table('invoices')->where('id', $parent)->update(['status' => 'Cancelled']);
+        DB::table('invoices')->where('id', $old)->update(['invoice_id' => $parent]);
+        $this->assertReplacementRejected($batch, '合并');
+        DB::table('invoices')->where('id', $old)->update(['invoice_id' => 0]);
+        $this->assertDatabaseHas('invoices', ['id' => $old, 'combined_into' => $parent]);
+
+        $result = $this->replaceRenewal($batch);
+        $this->assertSame(200, $result['status'], json_encode($result));
+        $this->assertDatabaseMissing('invoices', ['id' => $old]);
+        $this->assertDatabaseHas('invoices', ['id' => $parent, 'status' => 'Cancelled']);
+        $this->assertDatabaseHas('invoices', ['id' => $result['data']['invoice_id'], 'status' => 'Unpaid']);
+    }
+
+    #[DataProvider('renewalEntryPoints')]
+    public function test_replacement_preserves_other_hosts_and_non_renewal_items(bool $batch): void
+    {
+        $this->prepareReplacement();
+        DB::table('host')->insert(['id' => 52, 'uid' => 7, 'productid' => 11, 'nextduedate' => strtotime(self::DUE_DATE)]);
+        $old = $this->renewal();
+        $item = ['invoice_id' => $old, 'uid' => 7, 'type' => 'renew', 'rel_id' => 52, 'amount' => '10.00'];
+        $other = DB::table('invoice_items')->insertGetId($item);
+
+        $this->assertReplacementRejected($batch, '其他产品');
+        $this->assertDatabaseHas('invoice_items', $item);
+
+        DB::table('invoice_items')->where('id', $other)->update(['rel_id' => 51, 'type' => 'product']);
+        $this->assertReplacementRejected($batch, '不可替换');
+        $this->assertDatabaseHas('invoice_items', ['id' => $other, 'invoice_id' => $old, 'type' => 'product']);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseCount('invoice_items', 2);
+        $this->assertDatabaseCount('renew_cycle', 1);
+    }
+
+    #[DataProvider('renewalEntryPoints')]
+    public function test_replacement_rolls_back_if_the_refund_ledger_cannot_be_written(bool $batch): void
+    {
+        $this->prepareReplacement();
+        $old = $this->renewal(['credit' => '1.25', 'total' => '8.75']);
+        $item = DB::table('invoice_items')->sole();
+        $cycle = DB::table('renew_cycle')->sole();
+        DB::unprepared("CREATE TRIGGER fail_renewal_refund BEFORE INSERT ON credit BEGIN SELECT RAISE(ABORT, 'synthetic renewal refund ledger failure'); END");
+        $refundTransactionLevel = null;
+        DB::connection()->beforeExecuting(function (string $sql) use (&$refundTransactionLevel): void {
+            if (str_starts_with($sql, 'insert into "credit"')) {
+                $refundTransactionLevel = DB::transactionLevel();
+            }
+        });
+
+        $this->assertReplacementRejected($batch);
+        $this->assertSame(1, $refundTransactionLevel);
+        $this->assertSame($old, DB::table('invoices')->sole()->id);
+        $this->assertEquals($item, DB::table('invoice_items')->sole());
+        $this->assertEquals($cycle, DB::table('renew_cycle')->sole());
+        $this->assertEquals('30.00', DB::table('clients')->find(7)->credit);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
+    }
+
+    #[DataProvider('renewalEntryPoints')]
+    public function test_replacement_refunds_an_independent_unpaid_invoice_once(bool $batch): void
+    {
+        $this->prepareReplacement();
+        $old = $this->renewal(['credit' => '1.25', 'total' => '8.75']);
+        DB::table('accounts')->insert(['invoice_id' => $old, 'amount_in' => '2.50', 'amount_out' => '0.30']);
+
+        $result = $this->replaceRenewal($batch);
+        $this->assertSame(200, $result['status'], json_encode($result));
+
+        $new = $result['data']['invoice_id'];
+        $invoice = DB::table('invoices')->sole();
+        $item = DB::table('invoice_items')->sole();
+        $this->assertNotSame($old, $new);
+        $this->assertSame($new, $invoice->id);
+        $this->assertSame('Unpaid', $invoice->status);
+        $this->assertEquals('10.00', $invoice->total);
+        $this->assertSame($new, $item->invoice_id);
+        $this->assertSame(51, $item->rel_id);
+        $this->assertDatabaseHas('renew_cycle', ['relid' => $item->id, 'new_cycle' => 'monthly', 'paid' => 'N']);
+        $this->assertDatabaseCount('renew_cycle', 1);
+        $this->assertEquals('33.45', DB::table('clients')->find(7)->credit);
+        $refund = DB::table('credit')->sole();
+        $this->assertSame($new, $refund->relid);
+        $this->assertEquals('3.45', $refund->amount);
+        $this->assertEquals('33.45', $refund->balance);
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    private function prepareReplacement(): void
+    {
+        (require database_path('migrations/2026_11_28_000012_add_combined_into_to_invoices.php'))->up();
+        DB::table('products')->where('id', 11)->update(['pay_type' => '{"pay_type":"recurring","pay_monthly_cycle":1}']);
+        $this->mock(Currencies::class)->shouldReceive('getUserCurrency')->andReturn(['id' => 1]);
+        $request = LegacyRequest::createFrom(request());
+        $request->attributes->set('uid', 7);
+        $this->app->instance('request', $request);
+    }
+
+    private function replaceRenewal(bool $batch): array
+    {
+        $renew = new Renew();
+        $renew->uid = 7;
+
+        return $batch ? $renew->batchRenew([51], [51 => 'monthly']) : $renew->renew(51, 'monthly');
+    }
+
+    private function assertReplacementRejected(bool $batch, ?string $reason = null): void
+    {
+        $result = $this->replaceRenewal($batch);
+        $this->assertSame(400, $result['status'], json_encode($result));
+        $this->assertNotEmpty($result['msg']);
+        if ($reason !== null) {
+            $this->assertStringContainsString($reason, $result['msg']);
+        }
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertDatabaseCount('credit', 0);
     }
 
     public function test_balance_payment_posts_only_the_outstanding_amount_and_renews_once(): void
@@ -417,7 +563,7 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         });
         Schema::create('host', function (Blueprint $table): void {
             $table->increments('id');
-            foreach (['uid', 'productid', 'orderid', 'nextduedate', 'nextinvoicedate', 'dcimid'] as $field) {
+            foreach (['uid', 'productid', 'orderid', 'nextduedate', 'nextinvoicedate', 'dcimid', 'promoid', 'flag'] as $field) {
                 $table->integer($field)->default(0);
             }
             $table->string('billingcycle')->default('monthly');
@@ -432,6 +578,8 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
             $table->string('name');
             $table->string('pay_type');
             $table->string('api_type')->default('');
+            $table->string('pay_method')->default('prepayment');
+            $table->decimal('upstream_price_value', 10, 2)->default(0);
         });
         Schema::create('orders', function (Blueprint $table): void {
             $table->increments('id');
@@ -442,7 +590,18 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
             $table->increments('id');
             $table->decimal('credit', 10, 2);
             $table->integer('bill_repayment_period');
+            $table->integer('groupid')->default(0);
             $table->string('defaultgateway');
+        });
+        Schema::create('user_product_bates', function (Blueprint $table): void {
+            $table->integer('type');
+            $table->integer('bates');
+            $table->integer('products');
+            $table->integer('user');
+        });
+        Schema::create('user_products', function (Blueprint $table): void {
+            $table->integer('gid');
+            $table->integer('pid');
         });
         Schema::create('accounts', function (Blueprint $table): void {
             $table->increments('id');

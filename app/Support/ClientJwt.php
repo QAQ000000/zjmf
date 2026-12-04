@@ -20,6 +20,11 @@ final class ClientJwt
         return JWT::decode($token, new Key(self::signingKey(), self::ALGORITHM));
     }
 
+    public static function oauthPasswordFingerprint(string $storedPassword): string
+    {
+        return hash_hmac('sha256', "oauth-password\0".$storedPassword, self::signingKey());
+    }
+
     private static function signingKey(): string
     {
         return str_pad((string) (config('zjmf.jwt_key') ?: config('jwtkey')), 32, '0');

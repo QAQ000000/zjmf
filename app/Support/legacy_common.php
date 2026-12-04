@@ -56,11 +56,14 @@ function adminTheme()
  * @param $userId
  * @return mixed
  */
-function createJwt($userinfo, $expire = 7200)
+function createJwt($userinfo, $expire = 7200, ?string $clientPassword = null)
 {
 	$userinfo["credential_type"] ??= empty($userinfo["is_api"]) ? "session" : "api";
 	$time = time();
 	$token = ["userinfo" => $userinfo, "iss" => "www.idcSmart.com", "aud" => "www.idcSmart.com", "ip" => get_client_ip(), "iat" => $time, "nbf" => $time, "exp" => $time + $expire];
+	if ($clientPassword !== null) {
+		$token["oauth_password_fingerprint"] = \App\Support\ClientJwt::oauthPasswordFingerprint($clientPassword);
+	}
 	$jwt = \App\Support\ClientJwt::encode($token);
 	$key = "client_user_login_token_" . $jwt;
 	\think\facade\Cache::set($key, $userinfo["id"], $expire);

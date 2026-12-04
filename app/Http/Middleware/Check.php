@@ -85,6 +85,12 @@ class Check
 
         $parts = explode(' ', $authHeader);
         $token = $parts[1] ?? $parts[0] ?? '';
+
+        return $this->checkClientToken($request, $token);
+    }
+
+    public function checkClientToken(Request|\think\Request $request, string $token): array
+    {
         if ($token === '' || $token === 'null' || count(explode('.', $token)) !== 3) {
             return ['status' => 405, 'msg' => '请登陆后再试'];
         }
@@ -144,6 +150,7 @@ class Check
                     'username' => $userinfo['username'] ?? '',
                     'is_api' => $userinfo['is_api'] ?? 0,
                     'credential_type' => $userinfo['credential_type'] ?? null,
+                    'oauth_password_fingerprint' => $payload['oauth_password_fingerprint'] ?? null,
                 ];
             }
             return ['status' => 1002, 'msg' => 'Token验证不通过,用户不存在'];

@@ -38,6 +38,7 @@ class ClientsModel extends \think\Model
 		$user["password"] = password_decrypt($user["password"]);
 		if (empty($result)) {
 			$data = ["username" => !empty($user["username"]) ? $user["username"] : $user["phonenumber"] ?? substr($user["email"], 0, strpos($user["email"], "@")), "email" => $user["email"] ?? "", "avatar" => $user["avatar"] ?? "用户头像2-" . rand(10, 20) . ".jpg", "phone_code" => $user["phone_code"] ?? "86", "phonenumber" => $user["phonenumber"] ?? "", "currency" => getDefaultCurrencyId(), "password" => !empty($user["password"]) ? cmf_password($user["password"]) : "", "lastloginip" => get_client_ip(0, true), "create_time" => time(), "lastlogin" => time(), "status" => $status, "defaultgateway" => gateway_list()[0]["name"] ?? "", "sale_id" => $user["sale_id"] ?? 0, "qq" => $user["qq"] ?? "", "companyname" => $user["companyname"] ?? "", "address1" => $user["address1"] ?? "", "api_password" => aesPasswordEncode(randStrToPass(12, 0)), "marketing_emails_opt_in" => configuration("marketing_emails_opt_in"), "api_open" => 0];
+			$storedPassword = $data["password"];
 			$userId = \App\Support\ThinkDbBridge::name("clients")->insertGetId($data);
 			if (!empty($user["fields"])) {
 				foreach ($user["fields"] as $k => $v) {
@@ -75,7 +76,7 @@ class ClientsModel extends \think\Model
 			updateUgp($userId);
 			$userinfo["id"] = $userId;
 			$userinfo["username"] = $username;
-			$jwt = createJwt($userinfo);
+			$jwt = createJwt($userinfo, clientPassword: $storedPassword);
 			$userinfo["jwt"] = $jwt;
 			session(["user" => $userinfo]);
 			return json(["jwt" => $jwt, "status" => 200, "msg" => "注册成功"]);
@@ -119,16 +120,16 @@ class ClientsModel extends \think\Model
 				login_sms_remind($result);
 				active_log_final(sprintf($this->lang["User_home_login"], "手机密码", $user["phonenumber"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
-				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo)]);
+				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo, clientPassword: $result["password"])]);
 				if ($is_market) {
-					return ["jwt" => createJwt($userinfo, 604800), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
+					return ["jwt" => createJwt($userinfo, 604800, $result["password"]), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 				} else {
 					if (file_exists(CMF_ROOT . "app/res/common.php")) {
-						$jwt = createJwt($userinfo);
+						$jwt = createJwt($userinfo, clientPassword: $result["password"]);
 						userSetCookie($jwt);
 						return json(["jwt" => $jwt, "status" => 200, "msg" => "登录成功"]);
 					} else {
-						return json(["jwt" => createJwt($userinfo), "status" => 200, "msg" => "登录成功"]);
+						return json(["jwt" => createJwt($userinfo, clientPassword: $result["password"]), "status" => 200, "msg" => "登录成功"]);
 					}
 				}
 			}
@@ -211,16 +212,16 @@ class ClientsModel extends \think\Model
 				active_log_final(sprintf($this->lang["User_home_login"], "id密码", $user["id"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
 				session_write_close();
-				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo)]);
+				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo, clientPassword: $result["password"])]);
 				if ($is_market) {
-					return ["jwt" => createJwt($userinfo, 604800), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
+					return ["jwt" => createJwt($userinfo, 604800, $result["password"]), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 				} else {
 					if (file_exists(CMF_ROOT . "app/res/common.php")) {
-						$jwt = createJwt($userinfo);
+						$jwt = createJwt($userinfo, clientPassword: $result["password"]);
 						userSetCookie($jwt);
 						return json(["jwt" => $jwt, "status" => 200, "msg" => "登录成功"]);
 					} else {
-						return json(["jwt" => createJwt($userinfo), "status" => 200, "msg" => "登录成功"]);
+						return json(["jwt" => createJwt($userinfo, clientPassword: $result["password"]), "status" => 200, "msg" => "登录成功"]);
 					}
 				}
 			}
@@ -302,16 +303,16 @@ class ClientsModel extends \think\Model
 				login_sms_remind($result);
 				active_log_final(sprintf($this->lang["User_home_login"], "邮件密码", $user["email"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
-				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo)]);
+				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo, clientPassword: $result["password"])]);
 				if ($is_market) {
-					return ["jwt" => createJwt($userinfo, 604800), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
+					return ["jwt" => createJwt($userinfo, 604800, $result["password"]), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 				} else {
 					if (file_exists(CMF_ROOT . "app/res/common.php")) {
-						$jwt = createJwt($userinfo);
+						$jwt = createJwt($userinfo, clientPassword: $result["password"]);
 						userSetCookie($jwt);
 						return json(["jwt" => $jwt, "status" => 200, "msg" => "登录成功"]);
 					} else {
-						return json(["jwt" => createJwt($userinfo), "status" => 200, "msg" => "登录成功"]);
+						return json(["jwt" => createJwt($userinfo, clientPassword: $result["password"]), "status" => 200, "msg" => "登录成功"]);
 					}
 				}
 			}
@@ -375,11 +376,11 @@ class ClientsModel extends \think\Model
 			$param["id"] = $result["id"];
 			$param["username"] = $result["username"];
 			updateUgp($result["id"]);
-			return ["jwt" => createJwt($userinfo), "status" => 200, "msg" => "登录成功"];
+			return ["jwt" => createJwt($userinfo, clientPassword: $result["password"]), "status" => 200, "msg" => "登录成功"];
 			if ($is_market) {
-				return ["jwt" => createJwt($userinfo, 604800), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
+				return ["jwt" => createJwt($userinfo, 604800, $result["password"]), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 			} else {
-				return json(["jwt" => createJwt($userinfo), "status" => 200, "msg" => "登录成功"]);
+				return json(["jwt" => createJwt($userinfo, clientPassword: $result["password"]), "status" => 200, "msg" => "登录成功"]);
 			}
 		}
 	}
@@ -406,13 +407,13 @@ class ClientsModel extends \think\Model
 				login_sms_remind($result);
 				active_log_final(sprintf($this->lang["User_home_login"], "手机短信", $user["phonenumber"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
-				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo)]);
+				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo, clientPassword: $result["password"])]);
 				if (file_exists(CMF_ROOT . "app/res/common.php")) {
-					$jwt = createJwt($userinfo);
+					$jwt = createJwt($userinfo, clientPassword: $result["password"]);
 					userSetCookie($jwt);
 					return json(["jwt" => $jwt, "status" => 200, "msg" => "登录成功"]);
 				} else {
-					return json(["jwt" => createJwt($userinfo), "status" => 200, "msg" => "登录成功"]);
+					return json(["jwt" => createJwt($userinfo, clientPassword: $result["password"]), "status" => 200, "msg" => "登录成功"]);
 				}
 			}
 			return json(["status" => 400, "msg" => "验证码错误"]);

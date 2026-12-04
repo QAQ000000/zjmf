@@ -29,8 +29,14 @@ final class ClientPasswordChange
             return false;
         }
 
-        Cache::put('client_user_update_pass_'.$uid, time(), 7200);
+        self::mark($uid);
 
         return true;
+    }
+
+    public static function mark(int $uid): void
+    {
+        // Legacy client sessions can stay valid for seven days.
+        Cache::put('client_user_update_pass_'.$uid, time(), 604800);
     }
 }

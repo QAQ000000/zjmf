@@ -816,10 +816,10 @@ class UserManageController extends GetUserController
 				return jsonrule(["status" => 400, "msg" => $saved["error"]]);
 			}
 			if ($resultuid = $saved["client"] ?? null) {
-				hook("client_edit", ["userid" => $uid] + $this->clientHookDetails($params + $resultuid));
 				if (isset($params["password"])) {
-					\think\facade\Cache::set("client_user_update_pass_" . $uid, ($_SERVER["REQUEST_TIME"] ?? time()), 7200);
+					\App\Services\Logic\ClientPasswordChange::mark($uid);
 				}
+				hook("client_edit", ["userid" => $uid] + $this->clientHookDetails($params + $resultuid));
 				$dec = "";
 				if (!empty($params["username"]) && $params["username"] != $resultuid["username"]) {
 					$dec .= "客户名由“" . $resultuid["username"] . "”改为“" . $params["username"] . "”，";

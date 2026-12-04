@@ -98,177 +98,157 @@ class Renew
 				return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
 			}
 		}
-		$host_owners = \App\Support\ThinkDbBridge::name("host")->field("id,uid")->whereIn("id", $hids)->select()->toArray();
-		if (count($host_owners) !== count($hids)) {
-			return ["status" => 400, "msg" => lang("ID_ERROR")];
-		}
-		foreach ($host_owners as $host_owner) {
-			if ((!$this->is_admin || $this->uid) && intval($host_owner["uid"]) !== $uid) {
-				return ["status" => 400, "msg" => "非法操作"];
+		try {
+			$owners = DB::table("host")->whereIn("id", $hids)->pluck("uid");
+			if ($owners->count() !== count($hids)) {
+				throw new \DomainException(lang("ID_ERROR"));
 			}
+			foreach ($owners as $owner) {
+				if ((!$this->is_admin || $this->uid) && (int) $owner !== $uid) {
+					throw new \DomainException("非法操作");
+				}
+			}
+			$expectedInvoices = $this->latestRenewalInvoices($uid, $hids);
+			$res = DB::transaction(fn () => $this->persistBatchRenewal($uid, $hids, $billingcycles, $amount_custom, $expectedInvoices), 3);
+		} catch (\Throwable $e) {
+			return $this->replacementError($e);
 		}
-		$payment = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");
+		$invoice_id = $res["data"]["invoice_id"];
+		DB::afterCommit(function () use ($hids, $uid, $invoice_id): void {
+			foreach ($hids as $hid) {
+				try {
+					$this->deleteHostUnpaidUpgradeInvoice($hid);
+					$description = $invoice_id
+						? sprintf(" 生成续费账单成功 - User ID:%s - Host ID:%s - Invoice ID:%s ", $uid, $hid, $invoice_id)
+						: sprintf(" 续费成功 - User ID:%s - Host ID:%s ", $uid, $hid);
+					active_log_final($description, $uid, 2, $hid);
+				} catch (\Throwable $e) {
+					report($e);
+				}
+			}
+		});
+		return $res;
+	}
+	private function persistBatchRenewal(int $uid, array $hids, array $billingcycles, array $amount_custom, array $expectedInvoices): array
+	{
+		$client = DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["defaultgateway"]);
+		if (!$client) {
+			throw new \DomainException(lang("ID_ERROR"));
+		}
+		$payment = $client->defaultgateway;
 		if (!$payment) {
-			$gateway_list = gateway_list("gateways");
-			$payment_name_list = array_column($gateway_list, "name");
+			$payment_name_list = array_column(gateway_list("gateways"), "name");
 			$payment = $payment_name_list[0] ?? "";
 		}
-		$invoice_items_data = $renew_items_data = [];
-		$total = $amount_old = 0;
-		$invoice_id = 0;
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			foreach ($hids as $hid) {
-				$billingcycle = $billingcycles[$hid];
-				$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,p.pay_type,i.status,h.flag")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("orders o", "h.orderid = o.id")->leftJoin("invoices i", "o.invoiceid = i.id")->where("h.id", $hid)->where("i.delete_time", 0)->where("o.delete_time", 0)->find();
-				if (!empty($host_data) && $host_data["status"] == "Unpaid") {
-					throw new \DomainException("产品{$hid}未支付，生成续费账单失败");
-				} else {
-					$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,p.pay_type,h.flag")->alias("h")->leftJoin("products p", "p.id=h.productid")->where("h.id", $hid)->find();
+		$invoice_items_data = $renew_items_data = $discountedHosts = [];
+		$total = 0;
+		foreach ($hids as $hid) {
+			$billingcycle = $billingcycles[$hid];
+			$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,p.pay_type,i.status,h.flag")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("orders o", "h.orderid = o.id")->leftJoin("invoices i", "o.invoiceid = i.id")->where("h.id", $hid)->where("i.delete_time", 0)->where("o.delete_time", 0)->find();
+			if (!$host_data) {
+				$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,p.pay_type,h.flag")->alias("h")->leftJoin("products p", "p.id=h.productid")->where("h.id", $hid)->find();
+			}
+			if (!$host_data) {
+				throw new \DomainException(lang("ID_ERROR"));
+			}
+			if ((!$this->is_admin || $this->uid) && (int) $host_data["uid"] !== $uid) {
+				throw new \DomainException("非法操作");
+			}
+			if (($host_data["status"] ?? null) === "Unpaid") {
+				throw new \DomainException("产品{$hid}未支付，生成续费账单失败");
+			}
+			$host_data = HostUpstreamBinding::apply($host_data);
+			$currency_id = getUserCurrency($uid)["id"] ?? null;
+			$pid = $host_data["productid"];
+			$userdiscount = 0;
+			$changedCycle = $billingcycle !== $host_data["billingcycle"];
+			if ($changedCycle && (!$currency_id || !(new \app\common\model\ProductModel())->checkProductPrice($pid, $billingcycle, $currency_id))) {
+				throw new \DomainException(lang("CYCLE_ERROR"));
+			}
+			$customAmount = self::customAmount($amount_custom, $hid);
+			if ($host_data["api_type"] == "resource") {
+				$amount1 = $this->resourceBatchPrice($hid, $billingcycle, (int) $host_data["flag"]);
+				$amount = $amount1["price_cycle"];
+			} elseif ($customAmount !== null) {
+				$amount = $customAmount;
+			} elseif ($changedCycle) {
+				$amount1 = $this->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
+				$amount = $amount1["price_cycle"];
+				$userdiscount = $amount1["price_sale_cycle"];
+				if ($userdiscount > 0) {
+					$invoice_items1[] = ["uid" => $uid, "type" => "discount", "rel_id" => $hid, "description" => "客戶折扣", "amount" => "-" . $userdiscount];
 				}
-				if (!$host_data) {
-					throw new \DomainException(lang("ID_ERROR"));
-				}
-				$host_data = HostUpstreamBinding::apply($host_data);
-				$currency_id = getUserCurrency($uid)["id"] ?? null;
-				$pid = $host_data["productid"];
-				$userdiscount = 0;
-				$changedCycle = $billingcycle !== $host_data["billingcycle"];
-				if ($changedCycle && (!$currency_id || !(new \app\common\model\ProductModel())->checkProductPrice($pid, $billingcycle, $currency_id))) {
+			} else {
+				$amount = $host_data["amount"];
+			}
+			$amount = $amount < 0 ? 0 : $amount;
+			$pay_method = $host_data["pay_method"];
+			$domainstatus = $host_data["domainstatus"];
+			$create_time = time();
+			$expire_time = $host_data["nextduedate"];
+			if (!in_array($domainstatus, ["Active", "Suspended"])) {
+				throw new \DomainException(lang("产品状态必须是已激活或已暂停"));
+			}
+			if (!in_array($billingcycle, ["free", "ontrial"], true) && $pay_method === "prepayment") {
+				$total = bcadd($total, $amount, 2);
+				$renewal_end = $this->renewalEndTime($host_data, $billingcycle);
+				if ($renewal_end === null) {
 					throw new \DomainException(lang("CYCLE_ERROR"));
 				}
-				$customAmount = self::customAmount($amount_custom, $hid);
-				if ($host_data["api_type"] == "resource") {
-					$amount1 = $this->resourceBatchPrice($hid, $billingcycle, (int) $host_data["flag"]);
-					$amount = $amount1["price_cycle"];
-				} elseif ($customAmount !== null) {
-					$amount = $customAmount;
-				} elseif ($changedCycle) {
-					$amount1 = $this->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
-					$amount = $amount1["price_cycle"];
-					$userdiscount = $amount1["price_sale_cycle"];
-					if ($userdiscount > 0) {
-						$invoice_items1[] = ["uid" => $uid, "type" => "discount", "rel_id" => $hid, "description" => "客戶折扣", "amount" => "-" . $userdiscount];
-					}
-				} else {
-					$amount = $host_data["amount"];
-				}
-				$amount = $amount < 0 ? 0 : $amount;
-				$pay_method = $host_data["pay_method"];
-				$domainstatus = $host_data["domainstatus"];
-				$create_time = time();
-				$expire_time = $host_data["nextduedate"];
-				$billing_cycle = config("coupon_cycle");
-				if (!in_array($domainstatus, ["Active", "Suspended"])) {
-					throw new \DomainException(lang("产品状态必须是已激活或已暂停"));
-				}
-				if ($amount >= 0 && !in_array($billingcycle, ["free", "ontrial"]) && $pay_method == "prepayment" && in_array($domainstatus, ["Active", "Suspended"])) {
-					$total = bcadd($total, $amount, 2);
-					$renewal_end = $this->renewalEndTime($host_data, $billingcycle);
-					if ($renewal_end === null) {
-						throw new \DomainException(lang("CYCLE_ERROR"));
-					}
-					$start_time = date("Y/m/d H", $host_data["nextduedate"]);
-					$end_time = date("Y/m/d H", $renewal_end);
-					$invoice_items = ["uid" => $uid, "type" => "renew", "rel_id" => $hid, "description" => "续费账单 - " . $host_data["productname"] . "(" . $host_data["domain"] . "),IP({$host_data["dedicatedip"]}),购买时长：" . $billing_cycle[$billingcycle] . "(" . $start_time . "-" . $end_time . ")", "amount" => bcadd($amount, $userdiscount, 2)];
-					$invoice_items_data[] = $invoice_items;
-					$renew_items = ["uid" => $uid, "type" => "normal", "new_cycle" => $billingcycle, "new_recurring_amount" => $amount, "status" => "Pending", "paid" => "N", "create_time" => $create_time, "expire_time" => $expire_time, "hid" => $hid];
-					$renew_items_data[] = $renew_items;
-					$has = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("b.id,b.status,b.subtotal")->leftJoin("invoices b", "a.invoice_id=b.id")->where("a.type", "renew")->where("a.rel_id", $hid)->where("a.uid", $uid)->where("b.delete_time", 0)->where("a.delete_time", 0)->order("b.id", "desc")->find();
-					if (!empty($has) && $has["status"] == "Unpaid") {
-						$invoice_credit = \App\Support\ThinkDbBridge::name("invoices")->where("id", $has["id"])->where("delete_time", 0)->value("credit");
-						$invoice_credit = $invoice_credit > 0 ? $invoice_credit : 0;
-						$amount_old = bcadd($amount_old, $invoice_credit, 2);
-						\App\Support\ThinkDbBridge::name("invoices")->where("id", $has["id"])->delete();
-						\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $has["id"])->delete();
-						$accounts = \App\Support\ThinkDbBridge::name("accounts")->where("invoice_id", $has["id"])->select()->toArray();
-						if (!empty($accounts[0])) {
-							$amount_in = $amount_out = 0;
-							foreach ($accounts as $account) {
-								$amount_in += $account["amount_in"];
-								$amount_out += $account["amount_out"];
-							}
-							$amount_old = bcadd($amount_old, bcsub($amount_in, $amount_out, 2), 2);
-						}
-					}
-				} else {
-					throw new \DomainException("产品{$hid}不满足续费条件");
-				}
-				$flags = getSaleProductUser($pid, $uid);
-				if ($flags) {
-					$hh = \App\Support\ThinkDbBridge::name("host")->field("flag")->where("id", $hid)->where("flag", 1)->find();
-					if (empty($hh["flag"])) {
-						$res = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update(["flag" => 1]);
-					}
-				}
-			}
-			$menu = new Menu();
-			if (count($hids) > 1) {
-				$fpid = \App\Support\ThinkDbBridge::name("host")->where("id", $hids[0])->value("productid");
-				$url = $menu->proGetNavId(intval($fpid))["url"] ?? "";
+				$start_time = date("Y/m/d H", $host_data["nextduedate"]);
+				$end_time = date("Y/m/d H", $renewal_end);
+				$invoice_items = ["uid" => $uid, "type" => "renew", "rel_id" => $hid, "description" => "续费账单 - " . $host_data["productname"] . "(" . $host_data["domain"] . "),IP({$host_data["dedicatedip"]}),购买时长：" . config("coupon_cycle")[$billingcycle] . "(" . $start_time . "-" . $end_time . ")", "amount" => bcadd($amount, $userdiscount, 2)];
+				$invoice_items_data[] = $invoice_items;
+				$renew_items = ["uid" => $uid, "type" => "normal", "new_cycle" => $billingcycle, "new_recurring_amount" => $amount, "status" => "Pending", "paid" => "N", "create_time" => $create_time, "expire_time" => $expire_time, "hid" => $hid];
+				$renew_items_data[] = $renew_items;
 			} else {
-				if (count($hids) == 1) {
-					$url = "servicedetail?id=" . $hids[0];
-				}
+				throw new \DomainException("产品{$hid}不满足续费条件");
 			}
-			$insert_invoices = ["uid" => $uid, "create_time" => $create_time, "due_time" => $expire_time, "paid_time" => 0, "subtotal" => $total, "credit" => 0, "total" => $total, "status" => "Unpaid", "type" => "renew", "payment" => $payment, "url" => $url];
-			if ($total > 0) {
-				$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($insert_invoices);
-				if (!empty($invoice_items1)) {
-					foreach ($invoice_items1 as $k => $v) {
-						$invoice_items1[$k]["invoice_id"] = $invoice_id;
-						\App\Support\ThinkDbBridge::name("invoice_items")->insert($invoice_items1[$k]);
-					}
-				}
-				foreach ($invoice_items_data as $k => $v) {
-					$v["invoice_id"] = $invoice_id;
-					$invoice_items_id = \App\Support\ThinkDbBridge::name("invoice_items")->insertGetId($v);
-					$renew_items_data[$k]["relid"] = $invoice_items_id;
-					unset($renew_items_data[$k]["hid"]);
-				}
-				\App\Support\ThinkDbBridge::name("renew_cycle")->insertAll($renew_items_data);
-				\App\Support\ThinkDbBridge::commit();
-				$res = ["status" => 200, "msg" => "生成续费账单成功", "data" => ["invoice_id" => $invoice_id]];
-			} else {
-				foreach ($renew_items_data as $v) {
-					if (!$this->renewHandleIn($v["new_cycle"], $v["hid"])) {
-						throw new \RuntimeException("产品状态必须是已激活或已暂停");
-					}
-				}
-				\App\Support\ThinkDbBridge::commit();
-				$res = ["status" => 1001, "msg" => "续费成功", "data" => ["invoice_id" => 0]];
-			}
-		} catch (\Throwable $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			return ["status" => 400, "msg" => $e instanceof \DomainException ? $e->getMessage() : "生成续费账单失败"];
-		}
-		foreach ($hids as $hid) {
-			try {
-				$this->deleteHostUnpaidUpgradeInvoice($hid);
-				$description = $invoice_id
-					? sprintf(" 生成续费账单成功 - User ID:%s - Host ID:%s - Invoice ID:%s ", $uid, $hid, $invoice_id)
-					: sprintf(" 续费成功 - User ID:%s - Host ID:%s ", $uid, $hid);
-				active_log_final($description, $uid, 2, $hid);
-			} catch (\Throwable $e) {
-				report($e);
+			if (getSaleProductUser($pid, $uid)) {
+				$discountedHosts[] = $hid;
 			}
 		}
-		if ($res["status"] == 200) {
-			if ($amount_old < $total) {
-				if ($amount_old > 0) {
-					\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $amount_old);
-					credit_log(["uid" => $uid, "desc" => "已支付金额小于新账单续费金额,退款至余额", "amount" => $amount_old, "relid" => $invoice_id]);
+		$amount_old = $this->removeReplaceableRenewalInvoices($uid, $expectedInvoices);
+		if ($discountedHosts) {
+			DB::table("host")->whereIn("id", $discountedHosts)->where("flag", "<>", 1)->update(["flag" => 1]);
+		}
+		$menu = new Menu();
+		if (count($hids) > 1) {
+			$fpid = \App\Support\ThinkDbBridge::name("host")->where("id", $hids[0])->value("productid");
+			$url = $menu->proGetNavId(intval($fpid))["url"] ?? "";
+		} else {
+			if (count($hids) == 1) {
+				$url = "servicedetail?id=" . $hids[0];
+			}
+		}
+		$insert_invoices = ["uid" => $uid, "create_time" => $create_time, "due_time" => $expire_time, "paid_time" => 0, "subtotal" => $total, "credit" => 0, "total" => $total, "status" => "Unpaid", "type" => "renew", "payment" => $payment, "url" => $url];
+		if ($total > 0) {
+			$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($insert_invoices);
+			if (!empty($invoice_items1)) {
+				foreach ($invoice_items1 as $k => $v) {
+					$invoice_items1[$k]["invoice_id"] = $invoice_id;
+					\App\Support\ThinkDbBridge::name("invoice_items")->insert($invoice_items1[$k]);
 				}
-				return $res;
-			} else {
-				if (!$this->settleReplacementInvoice($invoice_id, $uid, bcsub($amount_old, $total, 2))) {
-					return ["status" => 400, "msg" => lang("续费失败")];
-				}
+			}
+			foreach ($invoice_items_data as $k => $v) {
+				$v["invoice_id"] = $invoice_id;
+				$invoice_items_id = \App\Support\ThinkDbBridge::name("invoice_items")->insertGetId($v);
+				$renew_items_data[$k]["relid"] = $invoice_items_id;
+				unset($renew_items_data[$k]["hid"]);
+			}
+			\App\Support\ThinkDbBridge::name("renew_cycle")->insertAll($renew_items_data);
+			if ($this->applyReplacementPayment($invoice_id, $uid, $amount_old, (string) $total)) {
 				return ["status" => 1001, "msg" => lang("续费成功"), "data" => ["invoice_id" => $invoice_id]];
 			}
-		} else {
-			return $res;
+			return ["status" => 200, "msg" => "生成续费账单成功", "data" => ["invoice_id" => $invoice_id]];
 		}
+		foreach ($renew_items_data as $v) {
+			if (!$this->renewHandleIn($v["new_cycle"], $v["hid"])) {
+				throw new \DomainException("产品状态必须是已激活或已暂停");
+			}
+		}
+		$this->refundReplacementPayment($uid, 0, $amount_old, "已支付金额退款至余额");
+		return ["status" => 1001, "msg" => "续费成功", "data" => ["invoice_id" => 0]];
 	}
 	public function renew($hid, $billingcycle)
 	{
@@ -277,6 +257,26 @@ class Renew
 		}
 		if (!is_string($billingcycle) || !isset(config("billing_cycle", [])[$billingcycle])) {
 			return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
+		}
+		$hid = (int) $hid;
+		$uid = (int) DB::table("host")->where("id", $hid)->value("uid");
+		if (!$uid) {
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+		if ((!$this->is_admin && $uid !== (int) request()->uid) || ($this->is_admin && $this->uid && $uid !== (int) $this->uid)) {
+			return ["status" => 400, "msg" => "非法操作"];
+		}
+		try {
+			$expectedInvoices = $this->latestRenewalInvoices($uid, [$hid]);
+			return DB::transaction(fn () => $this->persistSingleRenewal($uid, $hid, $billingcycle, $expectedInvoices), 3);
+		} catch (\Throwable $e) {
+			return $this->replacementError($e);
+		}
+	}
+	private function persistSingleRenewal(int $uid, int $hid, string $billingcycle, array $expectedInvoices): array
+	{
+		if (!DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["id"])) {
+			throw new \DomainException(lang("ID_ERROR"));
 		}
 		$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,
             h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,
@@ -289,8 +289,7 @@ class Renew
 		if (empty($host_data)) {
 			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
-		$uid = intval($host_data["uid"]);
-		if ((!$this->is_admin && $uid !== intval(request()->uid)) || ($this->is_admin && $this->uid && $uid !== intval($this->uid))) {
+		if ((int) $host_data["uid"] !== $uid) {
 			return ["status" => 400, "msg" => "非法操作"];
 		}
 		$host_data = HostUpstreamBinding::apply($host_data);
@@ -347,101 +346,36 @@ class Renew
 					$insert_invoices["handling"] = floatval(configuration("shd_resource_handling_model"));
 				}
 			}
-			$has = \App\Support\ThinkDbBridge::name("invoice_items")->alias("a")->field("b.id,b.status,b.subtotal")->leftJoin("invoices b", "a.invoice_id=b.id")->where("a.type", "renew")->where("a.rel_id", $hid)->where("a.uid", $uid)->where("b.delete_time", 0)->where("a.delete_time", 0)->order("b.id", "desc")->find();
-			if ($amount > 0) {
-				if (empty($has) || $has["status"] === "Paid") {
-					\App\Support\ThinkDbBridge::startTrans();
-					try {
-						$flags = getSaleProductUser($pid, $uid);
-						if ($flags) {
-							$hh = \App\Support\ThinkDbBridge::name("host")->field("flag")->where("id", $hid)->where("flag", 1)->find();
-							if (empty($hh["flag"])) {
-								$res = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update(["flag" => 1]);
-							}
-						}
-						$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($insert_invoices);
-						$invoice_items["invoice_id"] = $invoice_id;
-						$invoice_items_id = \App\Support\ThinkDbBridge::name("invoice_items")->insertGetId($invoice_items);
-						if (!empty($invoice_items1)) {
-							$invoice_items1["invoice_id"] = $invoice_id;
-							$invoice_items_id1 = \App\Support\ThinkDbBridge::name("invoice_items")->insertGetId($invoice_items1);
-						}
-						$renew_items["relid"] = $invoice_items_id;
-						\App\Support\ThinkDbBridge::name("renew_cycle")->insert($renew_items);
-						$this->deleteHostUnpaidUpgradeInvoice($hid);
-						\App\Support\ThinkDbBridge::commit();
-						active_log_final(sprintf(" 生成续费账单成功 - User ID:%s - Host ID:%s - Invoice ID:%s ", $uid, $hid, $invoice_id), $uid, 2, $hid);
-						return ["status" => 200, "msg" => "生成续费账单成功", "data" => ["invoice_id" => $invoice_id]];
-					} catch (\Exception $e) {
-						\App\Support\ThinkDbBridge::rollback();
-						return ["status" => 400, "msg" => "生成续费账单失败" . $e->getMessage()];
-					}
-				} else {
-					if ($has["status"] != "Paid") {
-						\App\Support\ThinkDbBridge::startTrans();
-						try {
-							$amount_old = 0;
-							$invoice_credit = \App\Support\ThinkDbBridge::name("invoices")->where("id", $has["id"])->value("credit");
-							$amount_old = bcadd($amount_old, $invoice_credit, 2);
-							\App\Support\ThinkDbBridge::name("invoices")->where("id", $has["id"])->delete();
-							\App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $has["id"])->delete();
-							$flags = getSaleProductUser($pid, $uid);
-							if ($flags) {
-								$hh = \App\Support\ThinkDbBridge::name("host")->field("flag")->where("id", $hid)->where("flag", 1)->find();
-								if (empty($hh["flag"])) {
-									$res = \App\Support\ThinkDbBridge::name("host")->where("id", $hid)->update(["flag" => 1]);
-								}
-							}
-							$invoice_id = \App\Support\ThinkDbBridge::name("invoices")->insertGetId($insert_invoices);
-							$invoice_items["invoice_id"] = $invoice_id;
-							$invoice_items1["invoice_id"] = $invoice_id;
-							$invoice_items_id = \App\Support\ThinkDbBridge::name("invoice_items")->insertGetId($invoice_items);
-							$invoice_items_id1 = \App\Support\ThinkDbBridge::name("invoice_items")->insertGetId($invoice_items1);
-							$renew_items["relid"] = $invoice_items_id;
-							$ress = \App\Support\ThinkDbBridge::name("renew_cycle")->insert($renew_items);
-							\App\Support\ThinkDbBridge::commit();
-							$accounts = \App\Support\ThinkDbBridge::name("accounts")->where("invoice_id", $has["id"])->select()->toArray();
-							if (!empty($accounts[0])) {
-								$amount_in = $amount_out = 0;
-								foreach ($accounts as $account) {
-									$amount_in += $account["amount_in"];
-									$amount_out += $account["amount_out"];
-								}
-								$amount_old = bcadd($amount_old, bcsub($amount_in, $amount_out, 2));
-							}
-							\App\Support\ThinkDbBridge::commit();
-							active_log_final(sprintf(" 生成续费账单成功 - User ID:%s - Host ID:%s - Invoice ID:%s ", $uid, $hid, $invoice_id), $uid, 2, $hid);
-							$res = ["status" => 200, "msg" => "未支付账单已删除,并生成新续费账单成功", "data" => ["invoice_id" => $invoice_id]];
-						} catch (\Exception $e) {
-							\App\Support\ThinkDbBridge::rollback();
-							$res = ["status" => 400, "msg" => "生成新续费账单失败" . $e->getMessage()];
-						}
-						if ($res["status"] == 200) {
-							if ($amount_old < $amount) {
-								if ($amount_old > 0) {
-									\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $amount_old);
-									credit_log(["uid" => $uid, "desc" => "已支付金额小于新账单续费金额,退款至余额", "amount" => $amount_old, "relid" => $invoice_id]);
-								}
-								return $res;
-							} else {
-								if (!$this->settleReplacementInvoice($invoice_id, $uid, bcsub($amount_old, $amount, 2))) {
-									return ["status" => 400, "msg" => lang("续费失败")];
-								}
-								return ["status" => 1001, "msg" => "续费成功", "data" => ["invoice_id" => $invoice_id]];
-							}
-						} else {
-							return $res;
-						}
-					} else {
-						return ["status" => 400, "msg" => "不满足续费条件"];
-					}
-				}
-			} else {
+			$amount_old = $this->removeReplaceableRenewalInvoices($uid, $expectedInvoices);
+			if ($amount <= 0) {
 				if (!$this->renewHandleIn($billingcycle, $hid)) {
-					return ["status" => 400, "msg" => lang("产品状态必须是已激活或已暂停")];
+					throw new \DomainException(lang("产品状态必须是已激活或已暂停"));
 				}
+				$this->refundReplacementPayment($uid, 0, $amount_old, "已支付金额退款至余额");
 				return ["status" => 200, "msg" => "续费成功"];
 			}
+			if (getSaleProductUser($pid, $uid)) {
+				DB::table("host")->where("id", $hid)->where("flag", "<>", 1)->update(["flag" => 1]);
+			}
+			$invoice_id = ThinkDbBridge::name("invoices")->insertGetId($insert_invoices);
+			$invoice_items_id = ThinkDbBridge::name("invoice_items")->insertGetId($invoice_items + ["invoice_id" => $invoice_id]);
+			if ($invoice_items1) {
+				ThinkDbBridge::name("invoice_items")->insert($invoice_items1 + ["invoice_id" => $invoice_id]);
+			}
+			ThinkDbBridge::name("renew_cycle")->insert($renew_items + ["relid" => $invoice_items_id]);
+			if ($amount_old === null) {
+				$this->deleteHostUnpaidUpgradeInvoice($hid);
+			}
+			$paid = $this->applyReplacementPayment($invoice_id, $uid, $amount_old, (string) $amount);
+			DB::afterCommit(static function () use ($uid, $hid, $invoice_id): void {
+				try {
+					active_log_final(sprintf(" 生成续费账单成功 - User ID:%s - Host ID:%s - Invoice ID:%s ", $uid, $hid, $invoice_id), $uid, 2, $hid);
+				} catch (\Throwable $e) {
+					report($e);
+				}
+			});
+			$message = $amount_old === null ? "生成续费账单成功" : "未支付账单已删除,并生成新续费账单成功";
+			return ["status" => $paid ? 1001 : 200, "msg" => $paid ? "续费成功" : $message, "data" => ["invoice_id" => $invoice_id]];
 		} else {
 			return ["status" => 400, "msg" => lang("不满足续费条件")];
 		}
@@ -498,37 +432,143 @@ class Renew
 		unset($host["pay_type"]);
 		return $host;
 	}
-	private function settleReplacementInvoice(int $invoiceId, int $uid, string $credit): bool
+	private function latestRenewalInvoices(int $uid, array $hostIds, bool $lock = false): array
 	{
-		$fulfillment = new Invoices();
-		$fulfillment->is_admin = $this->is_admin;
-		try {
-			DB::transaction(static function () use ($invoiceId, $uid, $credit, $fulfillment): void {
-				if (bccomp($credit, "0", 2) > 0) {
-					if (ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $credit) !== 1) {
-						throw new \RuntimeException("Renewal customer not found");
-					}
-					credit_log(["uid" => $uid, "desc" => "已支付金额大于新账单续费金额,退款多余金额至余额", "amount" => $credit, "relid" => $invoiceId]);
+		$invoices = [];
+		foreach ($hostIds as $hostId) {
+			$query = DB::table("invoice_items as item")->join("invoices as i", "item.invoice_id", "=", "i.id")
+				->where("item.uid", $uid)->where("item.type", "renew")->where("item.rel_id", $hostId)
+				->where("item.delete_time", 0)->where("i.uid", $uid)->where("i.delete_time", 0)
+				->orderByDesc("i.id");
+			$invoices[$hostId] = $lock
+				? $query->lockForUpdate()->first(["i.*"])
+				: $query->first(["i.id", "i.status"]);
+		}
+		return $invoices;
+	}
+	// Check the snapshot taken before waiting for the customer lock so a duplicate request cannot replace a freshly issued invoice.
+	private function removeReplaceableRenewalInvoices(int $uid, array $expectedInvoices): ?string
+	{
+		$hostIds = array_keys($expectedInvoices);
+		$invoices = [];
+		foreach ($this->latestRenewalInvoices($uid, $hostIds, lock: true) as $hostId => $invoice) {
+			$expected = $expectedInvoices[$hostId];
+			if ($invoice?->id !== $expected?->id || $invoice?->status !== $expected?->status) {
+				throw new \DomainException("续费账单已变化，请刷新后重试");
+			}
+			if ($invoice && $invoice->status !== "Paid") {
+				$invoices[$invoice->id] = $invoice;
+			}
+		}
+
+		$amount = null;
+		$balance = app(InvoiceBalance::class);
+		$renewalItemIds = [];
+		foreach ($invoices as $invoice) {
+			if ($invoice->status !== "Unpaid" || $invoice->payment_status === "Paid" || (int) ($invoice->is_delete ?? 0) !== 0) {
+				throw new \DomainException("现有续费账单状态不允许替换，请使用原账单");
+			}
+			if ((int) ($invoice->invoice_id ?? 0) > 0
+				|| $this->hasLiveCombination($uid, (int) $invoice->id, (int) ($invoice->combined_into ?? 0))) {
+				throw new \DomainException("续费账单已被合并，无法替换");
+			}
+
+			$items = DB::table("invoice_items")->where("invoice_id", $invoice->id)->orderBy("id")->lockForUpdate()
+				->get(["id", "uid", "type", "rel_id"]);
+			foreach ($items as $item) {
+				if ((int) $item->uid !== $uid || !in_array($item->type, ["renew", "discount"], true)
+					|| !in_array((int) $item->rel_id, $hostIds, true)) {
+					throw new \DomainException("续费账单包含其他产品或不可替换的明细");
 				}
-				$updated = DB::table("invoices")->where("id", $invoiceId)->where("uid", $uid)->where("status", "Unpaid")
-					->where("delete_time", 0)->where("payment_status", "<>", "Paid")->update([
-						"status" => "Paid", "payment_status" => "Paid", "paid_time" => time(),
-					]);
-				if ($updated !== 1) {
-					throw new \RuntimeException("Replacement renewal invoice was changed");
-				}
-				$fulfillment->recordPaidInvoiceDispatch($invoiceId);
-			}, 3);
-		} catch (\Throwable $error) {
-			report($error);
+			}
+
+			$credit = (string) $invoice->credit;
+			$received = $balance->netReceipts((int) $invoice->id, lock: true);
+			$amount = bcadd($amount ?? "0.00", $received, 2);
+			if (bccomp($credit, "0", 2) > 0) {
+				$amount = bcadd($amount, $credit, 2);
+			}
+
+			$renewalItemIds = array_merge($renewalItemIds, $items->where("type", "renew")->pluck("id")->all());
+			if (DB::table("invoice_items")->where("invoice_id", $invoice->id)->delete() !== $items->count()) {
+				throw new \RuntimeException("Renewal invoice items changed during replacement");
+			}
+			$deleted = DB::table("invoices")->where("id", $invoice->id)->where("uid", $uid)
+				->where("status", "Unpaid")->where("delete_time", 0)->delete();
+			if ($deleted !== 1) {
+				throw new \RuntimeException("Renewal invoice changed during replacement");
+			}
+		}
+		if ($renewalItemIds) {
+			// Legacy schemas have no relid index. Delete by primary key to avoid locking unrelated cycles.
+			$cycleIds = DB::table("renew_cycle")->whereIn("relid", $renewalItemIds)->pluck("id");
+			if ($cycleIds->isNotEmpty()) {
+				DB::table("renew_cycle")->whereIn("id", $cycleIds)->delete();
+			}
+		}
+		return $amount;
+	}
+	private function hasLiveCombination(int $uid, int $invoiceId, int $parentId): bool
+	{
+		$parents = DB::table("invoices as parent")->where("parent.uid", $uid)->where("parent.type", "combine")
+			->where("parent.delete_time", 0)->where("parent.is_delete", 0)
+			->whereIn("parent.status", [...InvoiceBalance::PAYABLE_STATUSES, "Paid", "Refunded"])
+			->lockForUpdate();
+		if ($parentId > 0 && (clone $parents)->where("parent.id", $parentId)->first(["parent.id"])) {
+			return true;
+		}
+		return $parents->join("invoice_items as item", "parent.id", "=", "item.invoice_id")
+			->where("item.uid", $uid)->where("item.type", "combine")->where("item.rel_id", $invoiceId)
+			->where("item.delete_time", 0)->first(["item.id"]) !== null;
+	}
+	private function refundReplacementPayment(int $uid, int $invoiceId, ?string $amount, string $description): void
+	{
+		if ($amount === null || bccomp($amount, "0", 2) <= 0) {
+			return;
+		}
+		if (DB::table("clients")->where("id", $uid)->increment("credit", $amount) !== 1) {
+			throw new \RuntimeException("Renewal customer balance could not be restored");
+		}
+		if (!credit_log(["uid" => $uid, "desc" => $description, "amount" => $amount, "relid" => $invoiceId])) {
+			throw new \RuntimeException("Renewal refund could not be recorded");
+		}
+	}
+	private function applyReplacementPayment(int $invoiceId, int $uid, ?string $amountOld, string $total): bool
+	{
+		if ($amountOld === null) {
 			return false;
 		}
-		try {
-			$fulfillment->processPaidInvoice($invoiceId);
-		} catch (\Throwable $error) {
-			report($error);
+		if (bccomp($amountOld, $total, 2) < 0) {
+			$this->refundReplacementPayment($uid, $invoiceId, $amountOld, "已支付金额小于新账单续费金额,退款至余额");
+			return false;
 		}
+		$this->refundReplacementPayment($uid, $invoiceId, bcsub($amountOld, $total, 2), "已支付金额大于新账单续费金额,退款多余金额至余额");
+		$updated = DB::table("invoices")->where("id", $invoiceId)->where("uid", $uid)->where("status", "Unpaid")
+			->where("delete_time", 0)->where("payment_status", "<>", "Paid")->update([
+				"status" => "Paid", "payment_status" => "Paid", "paid_time" => time(),
+			]);
+		if ($updated !== 1) {
+			throw new \RuntimeException("Replacement renewal invoice was changed");
+		}
+		$fulfillment = new Invoices();
+		$fulfillment->is_admin = $this->is_admin;
+		$fulfillment->recordPaidInvoiceDispatch($invoiceId);
+		DB::afterCommit(static function () use ($invoiceId, $fulfillment): void {
+			try {
+				$fulfillment->processPaidInvoice($invoiceId);
+			} catch (\Throwable $error) {
+				report($error);
+			}
+		});
 		return true;
+	}
+	private function replacementError(\Throwable $error): array
+	{
+		if ($error instanceof \DomainException) {
+			return ["status" => 400, "msg" => $error->getMessage()];
+		}
+		report($error);
+		return ["status" => 400, "msg" => "生成续费账单失败"];
 	}
 	public function calculatedPrice($hostid, $compute_cycle = "", $type = 0, $flags = 1)
 	{

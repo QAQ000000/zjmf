@@ -7,12 +7,82 @@ use App\Services\Logic\Upgrade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use PDO;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 use think\Request as ThinkRequest;
 
 final class BatchRenewMysqlCompatibilityTest extends TestCase
 {
     public function test_pricing_and_zero_price_renewal_with_legacy_mysql_schema(): void
+    {
+        $this->withLegacySchema(function (): void {
+            Queue::fake();
+            $this->exerciseZeroPriceBatch();
+            $this->exerciseUpgradePricing();
+        });
+    }
+
+    public function test_concurrent_single_and_batch_replacements_refund_only_once(): void
+    {
+        $this->withLegacySchema(function (PDO $mysql, array $connection): void {
+            DB::table('clients')->insert(['id' => 7, 'currency' => 1, 'credit' => '30.00', 'defaultgateway' => 'balance']);
+            DB::table('products')->insert([
+                'id' => 11, 'name' => 'Monthly host fixture', 'pay_method' => 'prepayment',
+                'pay_type' => '{"pay_type":"recurring","pay_monthly_cycle":1}',
+            ]);
+            DB::table('host')->insert([
+                'id' => 21, 'uid' => 7, 'productid' => 11, 'domain' => 'host.example.test', 'domainstatus' => 'Active',
+                'billingcycle' => 'monthly', 'amount' => '10.00', 'payment' => 'balance', 'nextduedate' => strtotime('+3 days'),
+            ]);
+            DB::table('invoices')->insert([
+                'id' => 71, 'uid' => 7, 'type' => 'renew', 'status' => 'Unpaid',
+                'subtotal' => '10.00', 'credit' => '1.25', 'total' => '8.75',
+            ]);
+            DB::table('invoice_items')->insert(['id' => 91, 'invoice_id' => 71, 'uid' => 7, 'type' => 'renew', 'rel_id' => 21]);
+            DB::table('renew_cycle')->insert(['relid' => 91, 'uid' => 7, 'new_cycle' => 'monthly']);
+
+            $workers = [];
+            try {
+                DB::transaction(function () use ($mysql, $connection, &$workers): void {
+                    DB::table('clients')->where('id', 7)->lockForUpdate()->first();
+                    foreach (['single', 'batch'] as $mode) {
+                        $worker = $this->startReplacementWorker($connection, $mode);
+                        $workers[] = $worker;
+                        $this->assertWaitingForCustomer($mysql, $worker);
+                    }
+                });
+
+                $results = [];
+                foreach ($workers as $worker) {
+                    $this->assertSame(0, $worker->wait(), $worker->getErrorOutput());
+                    $result = json_decode(explode("\n", $worker->getOutput())[1], true, flags: JSON_THROW_ON_ERROR);
+                    $this->assertSame(0, $result['transaction_level']);
+                    $results[$result['status']] = $result;
+                }
+                $this->assertArrayHasKey(200, $results, json_encode($results));
+                $this->assertSame('续费账单已变化，请刷新后重试', $results[400]['msg'] ?? null);
+            } finally {
+                foreach ($workers as $worker) {
+                    $worker->stop(0.2);
+                }
+            }
+
+            $this->assertDatabaseMissing('invoices', ['id' => 71]);
+            $invoice = DB::table('invoices')->sole();
+            $this->assertSame('Unpaid', $invoice->status);
+            $this->assertSame($invoice->id, $results[200]['data']['invoice_id']);
+            $item = DB::table('invoice_items')->sole();
+            $this->assertSame($invoice->id, $item->invoice_id);
+            $this->assertSame($item->id, DB::table('renew_cycle')->sole()->relid);
+            $this->assertSame('31.25', DB::table('clients')->find(7)->credit);
+            $refund = DB::table('credit')->sole();
+            $this->assertSame($invoice->id, $refund->relid);
+            $this->assertSame('1.25', $refund->amount);
+            $this->assertSame('31.25', $refund->balance);
+        });
+    }
+
+    private function withLegacySchema(callable $test): void
     {
         $socket = getenv('ZJMF_BILLING_TEST_MYSQL_SOCKET');
         if (!$socket) {
@@ -32,15 +102,13 @@ final class BatchRenewMysqlCompatibilityTest extends TestCase
         $mysql->exec('CREATE DATABASE '.$database.' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
 
         try {
-            config([
-                'database.default' => $connection,
-                'database.connections.'.$connection => [
-                    'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
-                    'username' => $user, 'password' => $password, 'charset' => 'utf8mb4',
-                    'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => true,
-                    'modes' => ['STRICT_TRANS_TABLES', 'ONLY_FULL_GROUP_BY', 'NO_ENGINE_SUBSTITUTION'],
-                ],
-            ]);
+            $databaseConfig = [
+                'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
+                'username' => $user, 'password' => $password, 'charset' => 'utf8mb4',
+                'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => true,
+                'modes' => ['STRICT_TRANS_TABLES', 'ONLY_FULL_GROUP_BY', 'NO_ENGINE_SUBSTITUTION'],
+            ];
+            config(['database.default' => $connection, 'database.connections.'.$connection => $databaseConfig]);
             $mysql->exec('USE '.$database);
             $dump = $mysql->query(file_get_contents(database_path('legacy/mysql-schema.sql')));
             while ($dump->nextRowset()) {
@@ -49,14 +117,48 @@ final class BatchRenewMysqlCompatibilityTest extends TestCase
             $dump->closeCursor();
             (require database_path('migrations/2026_11_28_000005_add_upstream_binding_to_host.php'))->up();
 
-            Queue::fake();
-            $this->exerciseZeroPriceBatch();
-            $this->exerciseUpgradePricing();
+            $test($mysql, $databaseConfig);
         } finally {
             DB::purge($connection);
             config(['database.default' => $original]);
             $mysql->exec('DROP DATABASE '.$database);
         }
+    }
+
+    private function startReplacementWorker(array $connection, string $mode): Process
+    {
+        $input = json_encode(['connection' => $connection, 'mode' => $mode], JSON_THROW_ON_ERROR);
+        $worker = new Process([PHP_BINARY, base_path('tests/Fixtures/renew_replacement_mysql_worker.php')], base_path(), [
+            'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+            'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array',
+        ], $input."\n", 25);
+        $worker->start();
+
+        return $worker;
+    }
+
+    private function assertWaitingForCustomer(PDO $mysql, Process $worker): void
+    {
+        $deadline = microtime(true) + 8;
+        $query = $mysql->prepare(
+            "SELECT trx_query FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ? AND trx_state = 'LOCK WAIT'"
+        );
+        do {
+            $header = json_decode(explode("\n", $worker->getOutput())[0], true);
+            if (isset($header['thread'])) {
+                $query->execute([$header['thread']]);
+                $statement = $query->fetchColumn();
+                $query->closeCursor();
+                if (is_string($statement)) {
+                    $this->assertStringContainsString('`shd_clients`', $statement);
+                    $this->assertStringContainsString('for update', strtolower($statement));
+                    return;
+                }
+            }
+            usleep(100_000);
+        } while ($worker->isRunning() && microtime(true) < $deadline);
+
+        $this->fail('Renewal worker did not wait for the customer lock. '.$worker->getErrorOutput().' '.$worker->getOutput());
     }
 
     private function exerciseZeroPriceBatch(): void

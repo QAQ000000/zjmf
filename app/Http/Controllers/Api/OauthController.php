@@ -3,9 +3,18 @@
 namespace App\Http\Controllers\Api;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Services\Logic\OAuthAccessTokens;
+use app\home\model\ClientsModel;
+use think\facade\Cache;
 
 class OauthController
 {
+	private const DISABLED_ACCOUNT = "该帐号已停用/关闭，请联系管理员处理";
+
+	public function __construct(private readonly OAuthAccessTokens $tokens)
+	{
+	}
+
 	/**
 	 * @title 获取登陆页数据
 	 * @return \think\response\Jsonp
@@ -36,13 +45,13 @@ class OauthController
 		$data["Login"] = $dataLogin;
 		$data["authorize_json_web_token"] = $data["user"] = "";
 		$jwt = userGetCookie();
-		$user_id = \think\facade\Cache::get("client_user_login_token_" . $jwt);
-		$Cloents = new \app\home\model\ClientsModel();
-		$user_info = $Cloents->getClientByField("id", $user_id, "username,phonenumber,email");
-		if ($user_info) {
-			$data["user"] = $user_info;
-			$data["authorize_json_web_token"] = md5($jwt . randStr(9));
-			\think\facade\Cache::set($this->authorizeTokenCacheKey($jwt), $data["authorize_json_web_token"], 3600);
+		if ($client = $this->tokens->activeSessionClient($jwt)) {
+			$data["user"] = array_intersect_key($client, array_flip(["username", "phonenumber", "email"]));
+			$data["authorize_json_web_token"] = bin2hex(random_bytes(16));
+			Cache::set($this->authorizeTokenCacheKey($jwt), [
+				"token" => $data["authorize_json_web_token"],
+				"password_fingerprint" => $this->tokens->passwordFingerprint($client),
+			], 3600);
 		}
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
@@ -71,19 +80,21 @@ class OauthController
 			$result = $result->getData(true);
 		}
 		if ($result["status"] == 200) {
-			userSetCookie($result["jwt"]);
+			$jwt = $result["jwt"] ?? "";
+			$token = $this->tokens->issueForSession($jwt);
+			if ($token === null) {
+				return json(["status" => 400, "msg" => "登录失效,请重新登录", "data" => []]);
+			}
+			userSetCookie($jwt);
 
-			$token = md5($result["jwt"]);
 			$res_check = strpos($redirect_url, "?");
 			if ($res_check === false) {
 				$redirect_url .= "?access_token=" . $token;
 			} else {
 				$redirect_url .= "&access_token=" . $token;
 			}
-			$this->storeAccessToken($token);
 			return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["redirect_url" => $redirect_url]]);
 		}
-		$data["ErrorMsg"] = $result["msg"];
 		return json(["status" => $result["status"], "msg" => $result["msg"], "data" => []] + array_intersect_key($result, ["require_captcha" => true]));
 	}
 	/**
@@ -99,25 +110,23 @@ class OauthController
 			return json(["status" => 400, "msg" => "回调地址redirect_url 不能为空！", "data" => []]);
 		}
 		$jwt = userGetCookie();
-		$token = md5($jwt);
-		$res_check = strpos($redirect_url, "?");
-		$key = \think\facade\Cache::get($this->authorizeTokenCacheKey($jwt));
-		if (empty($key)) {
-			$key = \think\facade\Cache::get("authorize_json_web_token");
-		}
-		$authorize_json_web_token = $param["authorize_json_web_token"] ?? "";
-		if (empty($key) || empty($jwt)) {
+		$client = $this->tokens->activeSessionClient($jwt);
+		$challenge = $client === null ? null : Cache::get($this->authorizeTokenCacheKey($jwt));
+		if (!is_array($challenge) || !$this->tokens->matchesPassword($challenge, $client)) {
 			return json(["status" => 400, "msg" => "自动授权Authorize Json Web Token 已失效！", "data" => []]);
 		}
-		if (!is_string($key) || !is_string($authorize_json_web_token) || !hash_equals($key, $authorize_json_web_token)) {
+		$authorize_json_web_token = $param["authorize_json_web_token"] ?? "";
+		if (!is_string($authorize_json_web_token) || !hash_equals($challenge["token"] ?? "", $authorize_json_web_token)) {
 			return json(["status" => 400, "msg" => "自动授权Authorize Json Web Token 错误！", "data" => []]);
 		}
+		$token = md5($jwt);
+		$res_check = strpos($redirect_url, "?");
 		if ($res_check === false) {
 			$redirect_url .= "?access_token=" . $token;
 		} else {
 			$redirect_url .= "&access_token=" . $token;
 		}
-		$this->storeAccessToken($token);
+		$this->tokens->storeAccessToken($token, $client, true);
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["redirect_url" => $redirect_url]]);
 	}
 	/**
@@ -128,29 +137,25 @@ class OauthController
 	public function getUserInfo(\think\Request $request)
 	{
 		$param = $request->param();
-		$access_token = (string) ($param["access_token"] ?? "");
-		if (!preg_match("/^[a-f0-9]{32}$/i", $access_token)) {
+		$access_token = $param["access_token"] ?? "";
+		if (!is_string($access_token) || !preg_match("/^[a-f0-9]{32}$/iD", $access_token)) {
 			return json(["status" => 400, "msg" => "Access Token 错误！", "data" => []]);
 		}
-		if (!$this->accessTokenIsValid($access_token)) {
+		$client = $this->tokens->accessTokenClient($access_token);
+		if ($client === null) {
 			return json(["status" => 400, "msg" => "Access Token 已失效！", "data" => []]);
 		}
-		$user_a_t = \think\facade\Cache::get("a.t." . $access_token);
-		$Cloents = new \app\home\model\ClientsModel();
-		if ($user_a_t) {
-			$user_info = json_decode($user_a_t, true);
-			$user_id = $user_info["id"];
-		} else {
-			$jwt = userGetCookie();
-			$user_id = \think\facade\Cache::get("client_user_login_token_" . $jwt);
-			$user_info = $Cloents->getClientByField("id", $user_id, "username,phonenumber,email,credit");
+		$user_info = array_intersect_key($client, array_flip(["id", "username", "phonenumber", "email", "credit"]));
+		$user_certifi = (new ClientsModel())->getUserCertifi($client["id"]);
+		// The direct grant includes the client ID; the browser grant keeps its original projection.
+		if ($client["session_based"]) {
+			unset($user_info["id"]);
 		}
 		$user_info["user_certifi"] = 0;
 		$user_info["real_name"] = "";
-		$user_certifi = $Cloents->getUserCertifi($user_id);
 		if ($user_certifi) {
 			$user_info["user_certifi"] = 1000;
-			$user_info["real_name"] = $user_certifi["auth_real_name"];
+			$user_info["real_name"] = $user_certifi["auth_real_name"] ?? "";
 		}
 		return json(["status" => 200, "msg" => "", "data" => $user_info]);
 	}
@@ -162,47 +167,34 @@ class OauthController
 	public function accountGetAccessTokenDirect(\think\Request $request)
 	{
 		$param = $request->param();
-		if (empty($param["account"]) || !isset($param["password"])) {
+		$account = $param["account"] ?? "";
+		$password = $param["password"] ?? null;
+		if ((!is_string($account) && !is_int($account)) || empty($account)
+			|| (!is_string($password) && !is_int($password))) {
 			return json(["status" => 400, "msg" => "账号或密码错误"]);
 		}
-		$Client = new \app\home\model\ClientsModel();
-		$field = "email";
-		if (strpos($param["account"], "@") === false) {
-			$field = "phonenumber";
+		$clients = new ClientsModel();
+		$ip = get_client_ip(0, true);
+		$attempt = $clients->login_get($ip);
+		if ($attempt["status"] === 400) {
+			return json($attempt);
 		}
-		$clients = $Client->getClientByField($field, $param["account"], "id,username,phonenumber,email,credit,password");
-		if (empty($clients)) {
+		$field = str_contains((string) $account, "@") ? "email" : "phonenumber";
+		$client = $clients->getClientByField($field, $account, OAuthAccessTokens::CLIENT_FIELDS);
+		if (!$client || !cmf_compare_password((string) $password, $client["password"])) {
+			$clients->login_inc($ip);
 			return json(["status" => 400, "msg" => "账号或密码错误"]);
 		}
-		$res = cmf_compare_password($param["password"], $clients["password"]);
-		if (!$res) {
-			return json(["status" => 400, "msg" => "账号或密码错误"]);
+		if ((int) $client["status"] !== 1) {
+			return json(["status" => 400, "msg" => self::DISABLED_ACCOUNT]);
 		}
-		$token = md5($clients["id"] . randStr());
-		$this->storeAccessToken($token);
-		unset($clients["password"]);
-		\think\facade\Cache::set("a.t." . $token, json_encode($clients), 3600);
+		$token = bin2hex(random_bytes(16));
+		$this->tokens->storeAccessToken($token, $client, false);
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["access_token" => $token]]);
 	}
-	private function storeAccessToken($token)
+
+	private function authorizeTokenCacheKey(string $jwt): string
 	{
-		\think\facade\Cache::set($this->accessTokenCacheKey($token), (string) $token, 3600);
-	}
-	private function accessTokenIsValid($token)
-	{
-		$cached_token = \think\facade\Cache::get($this->accessTokenCacheKey($token));
-		if (is_string($cached_token) && hash_equals($cached_token, (string) $token)) {
-			return true;
-		}
-		$legacy_token = \think\facade\Cache::get("access_token");
-		return is_string($legacy_token) && hash_equals($legacy_token, (string) $token);
-	}
-	private function accessTokenCacheKey($token)
-	{
-		return "oauth_access_token_" . strtolower((string) $token);
-	}
-	private function authorizeTokenCacheKey($jwt)
-	{
-		return "oauth_authorize_token_" . hash("sha256", (string) $jwt);
+		return "oauth_authorize_token_" . hash("sha256", $jwt);
 	}
 }

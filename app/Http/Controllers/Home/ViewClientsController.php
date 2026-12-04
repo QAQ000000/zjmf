@@ -8,6 +8,7 @@ use App\Services\Logic\CertificationSubmission;
 use App\Services\Logic\ClientHostDetails;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\HostHeaderUpstream;
+use App\Services\Logic\OAuthAccessTokens;
 use App\Services\Theme\ThemeOutput;
 use App\Services\Theme\ThemeSelection;
 use App\Support\ClientRequestRecord;
@@ -86,21 +87,21 @@ class ViewClientsController extends ViewBaseController
 			} else {
 				$result = $Login->emailLogin();
 			}
-			if ($result["status"] == 200) {
+			$jwt = $result["jwt"] ?? "";
+			$token = $result["status"] == 200 ? app(OAuthAccessTokens::class)->issueForSession($jwt) : null;
+			if ($token !== null) {
 				userSetCookie($result["jwt"]);
 
-				$token = md5($result["jwt"]);
 				$res_check = strpos($redirect_url, "?");
 				if ($res_check === false) {
 					$redirect_url .= "?access_token=" . $token;
 				} else {
 					$redirect_url .= "&access_token=" . $token;
 				}
-				\think\facade\Cache::set("oauth_access_token_" . strtolower($token), $token, 3600);
 				header("location: {$redirect_url}");
 				exit;
 			} else {
-				$data["ErrorMsg"] = $result["msg"];
+				$data["ErrorMsg"] = $result["status"] == 200 ? "登录失效,请重新登录" : $result["msg"];
 			}
 		}
 		$mobileLoginVerifyPage = $Login->mobileLoginVerifyPage();
