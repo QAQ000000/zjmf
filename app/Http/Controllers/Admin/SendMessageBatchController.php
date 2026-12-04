@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Notifications\Batch\AudienceQueries;
+use App\Services\Notifications\Batch\TemplateCatalogue;
+
 /**
  * @title 营销信息
  * @description 接口说明
@@ -50,16 +53,7 @@ class SendMessageBatchController extends GetUserController
 	 */
 	public function getSearchParams()
 	{
-		$clients = $this->getClientsListAsGroup();
-		$sale_list = \App\Support\ThinkDbBridge::name("user")->field("id,user_nickname")->where("is_sale", 1)->where("sale_is_use", 1)->select()->toArray();
-		$client_status = config("client_status");
-		$language = get_language_list();
-		$country = getCountryConfig(true);
-		$products = $this->showUseableProductInfo(getProductList());
-		$domainstatus = config("domainstatus");
-		$api_type = $this->getProductInterface();
-		$data = ["send_method" => $this->send_method, "country" => $country, "clients" => $clients, "client_status" => $client_status, "products" => $products, "sale" => $sale_list, "api_type" => $api_type, "language" => $language, "domainstatus" => $domainstatus];
-		return jsonrule(["status" => 200, "msg" => "成功", "data" => $data]);
+		return jsonrule(app(AudienceQueries::class)->getSearchParams($this->send_method, $this->user, $this->str));
 	}
 	/**
 	 * @title 营销信息-推送方式
@@ -78,87 +72,6 @@ class SendMessageBatchController extends GetUserController
 		}
 		$data = ["send_method" => $method];
 		return jsonrule(["status" => 200, "msg" => "成功", "data" => $data]);
-	}
-	/**
-	 * 获取接口类型
-	 */
-	private function getProductInterface()
-	{
-		$server_interface = \App\Support\ThinkDbBridge::name("servers")->field("id,name")->where("disabled", 0)->order("id", "desc")->select()->toArray();
-		if ($server_interface) {
-			foreach ($server_interface as &$item) {
-				$item["id"] = "1_" . $item["id"];
-				$item["type"] = "local_interface";
-			}
-		}
-		$DCIMCloud_interface = \App\Support\ThinkDbBridge::name("zjmf_finance_api")->field("id,name")->order("id", "desc")->select()->toArray();
-		if ($DCIMCloud_interface) {
-			foreach ($DCIMCloud_interface as &$d_item) {
-				$d_item["id"] = "2_" . $d_item["id"];
-				$d_item["type"] = "dcim_interface";
-			}
-		}
-		$server["id"] = 1;
-		$server["name"] = "通用接口";
-		$server["child"] = $server_interface;
-		$DCIMCloud["id"] = 2;
-		$DCIMCloud["name"] = "魔方财务API";
-		$DCIMCloud["child"] = $DCIMCloud_interface;
-		return [$server, $DCIMCloud];
-	}
-	/**
-	 * 查找产品列表，按照产品组 层级,只显示有用字段
-	 */
-	private function showUseableProductInfo($products = [])
-	{
-		$list = [];
-		if ($products) {
-			foreach ($products as $item) {
-				$temp["id"] = $item["id"];
-				$temp["name"] = $item["name"];
-				if (isset($item["product"]) && $item["product"]) {
-					$temp["product"] = $this->showUseableProductInfo($item["product"]);
-				}
-				$list[] = $temp;
-			}
-		}
-		return $list;
-	}
-	/**
-	 * 查找客户列表，无分组用户+分组用户; 把未分组用户以名字命名为【未分组】用户放入到已分组用户列表中去
-	 * 搜索所有用户，不管是什么状态的用户：1激活，0未激活，2关闭
-	 */
-	private function getClientsListAsGroup()
-	{
-		$no_groups_user = \App\Support\ThinkDbBridge::name("clients")->field("id,username as name,email")->where("groupid", 0);
-		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-			$no_groups_user->whereIn("id", $this->str);
-		}
-		$no_groups_user = $no_groups_user->select()->toArray();
-		if ($no_groups_user) {
-			foreach ($no_groups_user as &$n_item) {
-				$n_item["name"] = $n_item["email"] ? $n_item["name"] . " - <" . $n_item["email"] . ">" : $n_item["name"];
-			}
-		}
-		$no_groups_user_arr["id"] = 0;
-		$no_groups_user_arr["name"] = "未分组";
-		$no_groups_user_arr["client"] = $no_groups_user;
-		$list["groups_user"] = [];
-		$list["groups_user"][] = $no_groups_user_arr;
-		$groups = \App\Support\ThinkDbBridge::name("client_groups")->field("id,group_name as name")->select()->toArray();
-		foreach ($groups as $k => $v) {
-			$client = db("clients")->field("id,username as name,email")->where("groupid", $v["id"]);
-			if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-				$client->whereIn("id", $this->str);
-			}
-			$groups[$k]["client"] = $client->select()->toArray();
-			foreach ($groups[$k]["client"] as &$item) {
-				$item["id"] = $v["id"] . "_" . $item["id"];
-				$item["name"] = $item["email"] ? $item["name"] . " - <" . $item["email"] . ">" : $item["name"];
-			}
-			$list["groups_user"][] = $groups[$k];
-		}
-		return $list;
 	}
 	/**
 	 * @title 短信模板列表
@@ -180,17 +93,7 @@ class SendMessageBatchController extends GetUserController
 	 */
 	public function mobiletemplateList()
 	{
-		$pluginModel = new \app\admin\model\PluginModel();
-		$plugins = $pluginModel->getList("sms");
-		$pluginsFilter = [];
-		foreach ($plugins as $k => $v) {
-			$sms_type = array_column($v["sms_type"], "name");
-			if ($v["status"] == 1 && in_array("cnpro", $sms_type)) {
-				$pluginsFilter[] = strtolower($v["name"]);
-			}
-		}
-		$templates = \App\Support\ThinkDbBridge::name("message_template")->alias("mt")->field("mt.id,mt.title,mt.template_id,mt.range_type,mt.content,mt.status,mt.sms_operator")->where("mt.status", 2)->where("mt.range_type", 2)->whereIn("mt.sms_operator", $pluginsFilter)->select()->toArray();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "templates" => $templates]);
+		return jsonrule(app(TemplateCatalogue::class)->mobiletemplateList());
 	}
 	/**
 	 * @title 筛选客户集合
@@ -227,104 +130,7 @@ class SendMessageBatchController extends GetUserController
 	 */
 	public function searchList()
 	{
-		$params = $data = $this->request->param();
-		$params["send_type"] = $params["send_type"] ?? "clients";
-		$clients = \App\Support\ThinkDbBridge::name("clients")->alias("c")->field("c.id ,c.username,c.phonenumber as mobile,c.email")->where(function (\think\db\Query $query) use($params) {
-			if (!empty($params["client_ids"])) {
-				$query->where("c.id", "in", $params["client_ids"]);
-			}
-			if (!empty($params["client_status"])) {
-				$query->where("c.status", "in", $params["client_status"]);
-			}
-			if (!empty($params["sale_ids"])) {
-				$query->where("c.sale_id", "in", $params["sale_ids"]);
-			}
-			if (!empty($params["language"])) {
-				$query->where("c.language", "in", $params["language"]);
-			}
-			if (!empty($params["country"])) {
-				$query->where("c.country", "in", $params["country"]);
-			}
-			if (!empty($params["reg_times"])) {
-				if ($params["reg_times"][0] ?? 0) {
-					$start_time = strtotime("-" . $params["reg_times"][0] . " days");
-					$query->where("c.create_time", "elt", $start_time);
-				}
-				if ($params["reg_times"][1] ?? 0) {
-					$end_time = strtotime("-" . $params["reg_times"][1] . " days");
-					$query->where("c.create_time", "egt", $end_time);
-				}
-			}
-			if (!empty($params["is_bind_phone"]) && count($params["is_bind_phone"]) != 2) {
-				if (count($params["is_bind_phone"]) != 2) {
-					if ($params["is_bind_phone"][0] == 1) {
-						$query->where("c.phonenumber", "neq", "");
-					} else {
-						$query->where("c.phonenumber", "eq", "");
-					}
-				}
-			}
-			if (!empty($params["is_bind_email"])) {
-				if (count($params["is_bind_email"]) != 2) {
-					if ($params["is_bind_email"][0] == 1) {
-						$query->where("c.email", "neq", "");
-					} else {
-						$query->where("c.email", "eq", "");
-					}
-				}
-			}
-		});
-		if ($this->user["id"] != 1 && $this->user["is_sale"]) {
-			$clients->whereIn("c.id", $this->str);
-		}
-		$clients = $clients->distinct("c.id", true)->select()->toArray();
-		foreach ($clients as $cc_key => $cc_client) {
-			if (!empty($params["certifi_status"])) {
-				if (count($params["certifi_status"]) != 2) {
-					if ($params["certifi_status"][0] == 1) {
-						if (!checkCertify($cc_client["id"])) {
-							unset($clients[$cc_key]);
-						}
-					} else {
-						if (checkCertify($cc_client["id"]) == true) {
-							unset($clients[$cc_key]);
-						}
-					}
-				}
-			}
-		}
-		$clients = array_values($clients);
-		$search_user_list = [];
-		if ($params["send_type"] == "clients") {
-			$search_user_list = $clients;
-		} elseif ($params["send_type"] == "clients_and_host") {
-			$client_ids = array_column($clients, "id");
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("h")->field("h.id as host_id,h.uid as client_id,h.domain as host_domain,p.name as product_name,h.productid")->join("products p", "p.id = h.productid")->where(function (\think\db\Query $query) use($params) {
-				if (!empty($params["product_ids"])) {
-					$query->where("h.productid", "in", $params["product_ids"]);
-				}
-				if (!empty($params["domainstatus"])) {
-					$query->where("h.domainstatus", "in", $params["domainstatus"]);
-				}
-				if (!empty($params["interface_ids"])) {
-					$query->where("p.server_group", "in", $params["interface_ids"]);
-				}
-			})->select()->toArray();
-			if (empty($host)) {
-				return jsonrule(["status" => 400, "msg" => lang("没有满足条件的发送对象")]);
-			}
-			foreach ($host as $item) {
-				if (in_array($item["client_id"], $client_ids)) {
-					foreach ($clients as $client_item) {
-						if ($client_item["id"] == $item["client_id"]) {
-							$client_item = array_merge($client_item, $item);
-							$search_user_list[] = $client_item;
-						}
-					}
-				}
-			}
-		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $search_user_list, "client_count" => count($search_user_list), "send_type" => $params["send_type"]]);
+		return jsonrule(app(AudienceQueries::class)->searchList($this->request->param(), $this->user, $this->str));
 	}
 	/**
 	 * @title 邮件模板列表
@@ -342,19 +148,7 @@ class SendMessageBatchController extends GetUserController
 	 */
 	public function emailtemplateList()
 	{
-		$results = \App\Support\ThinkDbBridge::name("email_templates")->field("id,type,disabled,name,custom")->where(function (\think\db\Query $query) {
-			$data = $this->request->param();
-			if (!empty($data["keyword"])) {
-				$keyword = $data["keyword"];
-				$query->where("name", "like", "%{$keyword}%");
-			}
-		})->where("type", "product")->where("language", "")->select();
-		foreach ($results as $key => $value) {
-			$elist[$key] = array_map(function ($v) {
-				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-			}, $value);
-		}
-		return jsonrule(["status" => 200, "msg" => "请求成功", "email_list" => $results]);
+		return jsonrule(app(TemplateCatalogue::class)->emailtemplateList($this->request->param()));
 	}
 	/**
 	 * @title 营销推送方式下的 邮件模板参数
@@ -366,22 +160,7 @@ class SendMessageBatchController extends GetUserController
 	 */
 	public function getEmailTemplateParams()
 	{
-		$params = $this->request->param();
-		$send_type = $params["send_type"] ?? "clients";
-		$emailarg = new \app\common\logic\Email();
-		$emailarg->is_admin = true;
-		$args_base = $emailarg->getBaseArg();
-		$args_clients = $emailarg->getReplaceArg("general");
-		$args_product = [];
-		if ($send_type == "clients_and_host") {
-			$args_product = $emailarg->getReplaceArg("product");
-		}
-		if ($args_product) {
-			$data[] = ["label" => "args_product", "name" => "产品/服务相关", "list" => $args_product];
-		}
-		$data[] = ["label" => "args_clients", "name" => "客户相关", "list" => $args_clients];
-		$data[] = ["label" => "args_base", "name" => "其他", "list" => $args_base];
-		return jsonrule(["status" => 200, "msg" => "请求成功", "data" => $data]);
+		return jsonrule(app(TemplateCatalogue::class)->getEmailTemplateParams($this->request->param()));
 	}
 	/**
 	 * @title 邮件模板基本参数
@@ -394,16 +173,7 @@ class SendMessageBatchController extends GetUserController
 	 */
 	public function editTemplate()
 	{
-		$params = $this->request->param();
-		$emailarg = new \app\common\logic\Email();
-		$emailarg->is_admin = true;
-		$argsbase = $emailarg->getBaseArg();
-		$argsarray["general"] = $emailarg->getReplaceArg("general");
-		$argsarray["product"] = $emailarg->getReplaceArg("product");
-		$argsarray["invoice"] = $emailarg->getReplaceArg("invoice");
-		$argsarray["support"] = $emailarg->getReplaceArg("support");
-		$argsarray["notification"] = $emailarg->getReplaceArg("notification");
-		return jsonrule(["status" => 200, "msg" => "请求成功", "base_args" => $argsbase, "combine" => $argsarray]);
+		return jsonrule(app(TemplateCatalogue::class)->editTemplate($this->request->param()));
 	}
 	/**
 	 * @title 批量发送营销信息
@@ -517,50 +287,7 @@ class SendMessageBatchController extends GetUserController
 	 */
 	private function checkFinalSendUser($param)
 	{
-		$clients = explode(",", trim($param["clients"], ","));
-		$system_clients = [];
-		if ($param["is_market"] == 1) {
-			$system_clients = \App\Support\ThinkDbBridge::name("clients")->where("status", 1)->where("marketing_emails_opt_in", 0)->field("id")->select()->toArray();
-			$system_clients = array_column($system_clients, "id");
-		}
-		if ($param["send_type"] == "clients_and_host") {
-			$useabled_user_ids = [];
-			$_clients = "";
-			foreach ($clients as $k => $v) {
-				$list = explode(":", $v);
-				$yes = true;
-				if ($param["repeat_sent"] == 0) {
-					if (in_array($list[0], $useabled_user_ids)) {
-						unset($clients[$k]);
-						$yes = false;
-					} else {
-						$useabled_user_ids[] = $list[0];
-						$yes = true;
-					}
-				}
-				if ($param["is_market"] == 1) {
-					if (in_array($list[0], $system_clients)) {
-						unset($clients[$k]);
-						$yes = false;
-					} else {
-						$yes = true;
-					}
-				}
-				if ($yes) {
-					$_clients .= $v . ",";
-				}
-			}
-			$param["clients"] = $_clients;
-		} else {
-			if ($param["repeat_sent"] == 0) {
-				$clients = array_unique($clients);
-			}
-			if ($param["is_market"] == 1) {
-				$clients = array_diff($clients, $system_clients);
-			}
-			$param["clients"] = implode(",", $clients);
-		}
-		return $param;
+		return app(AudienceQueries::class)->checkFinalSendUser($param);
 	}
 	/**
 	 * 发送模式下的数据检查
@@ -690,215 +417,7 @@ class SendMessageBatchController extends GetUserController
 	 */
 	private function replaceEmailContentParams($email_content = "", $client = [])
 	{
-		$client_info = \App\Support\ThinkDbBridge::name("clients")->where("id", $client["id"])->find();
-		$host = [];
-		$product = [];
-		$order = [];
-		$server = [];
-		if ($client["host_id"]) {
-			$host = \App\Support\ThinkDbBridge::name("host")->where("id", $client["host_id"])->find();
-			$order = \App\Support\ThinkDbBridge::name("orders")->alias("o")->leftJoin("invoices i", "i.id = o.invoiceid")->leftJoin("invoice_items im", "i.id = im.invoice_id")->where("im.rel_id", $host["id"])->field("o.*,i.paid_time")->find();
-			if ($host && $host["serverid"]) {
-				$server = \App\Support\ThinkDbBridge::name("servers")->where("id", $host["serverid"])->find();
-			}
-		}
-		if ($client["productid"]) {
-			$product = \App\Support\ThinkDbBridge::name("products")->where("id", $client["productid"])->find();
-		}
-		preg_match_all("/(?<=\\{)[^\\}]+/", $email_content, $matches);
-		$var = $matches[0];
-		foreach ($var as $key => $value) {
-			switch ($value) {
-				case "SYSTEM_COMPANYNAME":
-					$email_content = preg_replace("/\\{SYSTEM_COMPANYNAME\\}/", configuration("company_name"), $email_content);
-					break;
-				case "COMPANY_DOMAIN":
-					$email_content = preg_replace("/\\{COMPANY_DOMAIN\\}/", configuration("system_url"), $email_content);
-					break;
-				case "SYSTEM_EMAIL_LOGO_URL":
-					$email_content = preg_replace("/\\{SYSTEM_EMAIL_LOGO_URL\\}/", configuration("domain") . configuration("logo_url"), $email_content);
-					break;
-				case "TEMPLATE_DATE":
-					$email_content = preg_replace("/\\{TEMPLATE_DATE\\}/", date("Y-m-d"), $email_content);
-					break;
-				case "TEMPLATE_TIME":
-					$email_content = preg_replace("/\\{TEMPLATE_TIME\\}/", date("H:i:s"), $email_content);
-					break;
-				case "CODE":
-					$email_content = preg_replace("/\\{CODE\\}/", mt_rand(100000, 999999), $email_content);
-					break;
-				case "SEND_TIME":
-					$email_content = preg_replace("/\\{SEND_TIME\\}/", date("Y-m-d H:i:s"), $email_content);
-					break;
-				case "SYSTEM_URL":
-					$email_content = preg_replace("/\\{SYSTEM_URL\\}/", configuration("domain"), $email_content);
-					break;
-				case "SYSTEM_WEB_URL":
-					$email_content = preg_replace("/\\{SYSTEM_WEB_URL\\}/", configuration("system_url"), $email_content);
-					break;
-				case "CLIENT_ID":
-					$email_content = preg_replace("/\\{CLIENT_ID\\}/", $client_info["id"], $email_content);
-					break;
-				case "USERNAME":
-					$email_content = preg_replace("/\\{USERNAME\\}/", $client_info["username"], $email_content);
-					break;
-				case "USER_COMPANY":
-					$email_content = preg_replace("/\\{USER_COMPANY\\}/", $client_info["companyname"], $email_content);
-					break;
-				case "ACCOUNT_EMAIL":
-					$email_content = preg_replace("/\\{ACCOUNT_EMAIL\\}/", $client_info["email"], $email_content);
-					break;
-				case "CLIENT_LOGIN_DATA_TIME":
-					$email_content = preg_replace("/\\{CLIENT_LOGIN_DATA_TIME\\}/", date("Y-m-d H:i:s", $client_info["lastlogin"]), $email_content);
-					break;
-				case "CLIENT_ACTION_IP":
-					$email_content = preg_replace("/\\{CLIENT_ACTION_IP\\}/", $client_info["lastloginip"], $email_content);
-					break;
-				case "CLIENT_ADDRESS1":
-					$email_content = preg_replace("/\\{CLIENT_ADDRESS1\\}/", $client_info["address1"], $email_content);
-					break;
-				case "CLIENT_CITY":
-					$email_content = preg_replace("/\\{CLIENT_CITY\\}/", $client_info["city"], $email_content);
-					break;
-				case "CLIENT_PROVINCE":
-					$email_content = preg_replace("/\\{CLIENT_PROVINCE\\}/", $client_info["province"], $email_content);
-					break;
-				case "CLIENT_POSTCODE":
-					$email_content = preg_replace("/\\{CLIENT_POSTCODE\\}/", $client_info["postcode"], $email_content);
-					break;
-				case "CLIENT_COUNTRY":
-					$email_content = preg_replace("/\\{CLIENT_COUNTRY\\}/", $client_info["country"], $email_content);
-					break;
-				case "CLIENT_PHONENUMBER":
-					$email_content = preg_replace("/\\{CLIENT_PHONENUMBER\\}/", $client_info["phonenumber"], $email_content);
-					break;
-				case "CLIENT_SIGNUP_DATE":
-					$email_content = preg_replace("/\\{CLIENT_SIGNUP_DATE\\}/", date("Y-m-d H:i:s", $client_info["create_time"]), $email_content);
-					break;
-				case "CLIENT_CREDIT":
-					$email_content = preg_replace("/\\{CLIENT_CREDIT\\}/", $client_info["credit"], $email_content);
-					break;
-				case "CLIENT_CC_TYPE":
-					$email_content = preg_replace("/\\{CLIENT_CC_TYPE\\}/", $client_info["cardtype"], $email_content);
-					break;
-				case "CLIENT_CC_NUMBER":
-					$email_content = preg_replace("/\\{CLIENT_CC_NUMBER\\}/", $client_info["cardlastfour"], $email_content);
-					break;
-				case "CLIENT_CC_EXPIRY":
-					$email_content = preg_replace("/\\{CLIENT_CC_EXPIRY\\}/", $client_info["expdate"], $email_content);
-					break;
-				case "CLIENT_GROUP_ID":
-					$email_content = preg_replace("/\\{CLIENT_GROUP_ID\\}/", $client_info["groupid"], $email_content);
-					break;
-				case "CLIENT_GROUP_NAME":
-					$group_name = \App\Support\ThinkDbBridge::name("client_groups")->where("id", $client_info["groupid"])->value("group_name");
-					$email_content = preg_replace("/\\{CLIENT_GROUP_NAME\\}/", $group_name, $email_content);
-					break;
-				case "CLIENT_DUE_INVOICES_BALANCE":
-					$amount = \App\Support\ThinkDbBridge::name("invoices")->where("uid", $client_info["id"])->where("status", "Overdue")->sum("subtotal");
-					$email_content = preg_replace("/\\{CLIENT_DUE_INVOICES_BALANCE\\}/", $amount, $email_content);
-					break;
-				case "CLIENT_STATUS":
-					if ($client_info["status"] == 1) {
-						$client_status = "激活";
-					} elseif ($client_info["status"] == 0) {
-						$client_status = "未激活";
-					} elseif ($client_info["status"] == 2) {
-						$client_status = "关闭";
-					} else {
-						$client_status = "未知";
-					}
-					$email_content = preg_replace("/\\{CLIENT_STATUS\\}/", $client_status, $email_content);
-					break;
-				case "PRODUCT_USER":
-					$PRODUCT_USER = $host["username"] ?? "";
-					$email_content = preg_replace("/\\{PRODUCT_USER\\}/", $PRODUCT_USER, $email_content);
-					break;
-				case "PRODUCT_PASSWD":
-					$PRODUCT_PASSWD = $host["password"] ? cmf_decrypt($host["password"]) : "";
-					$email_content = preg_replace("/\\{PRODUCT_PASSWD\\}/", $PRODUCT_PASSWD, $email_content);
-					break;
-				case "PRODUCT_TERMINATE_TIME":
-					$PRODUCT_TERMINATE_TIME = date("Y-m-d H:i:s", $host["nextduedate"]) ?? "";
-					$email_content = preg_replace("/\\{PRODUCT_TERMINATE_TIME\\}/", $PRODUCT_TERMINATE_TIME, $email_content);
-					break;
-				case "PRODUCT_BINLLY_CYCLE":
-					$config_billing_cycle = config("billing_cycle");
-					$PRODUCT_BINLLY_CYCLE = $config_billing_cycle[$host["billingcycle"]] ?? "";
-					$email_content = preg_replace("/\\{PRODUCT_BINLLY_CYCLE\\}/", $PRODUCT_BINLLY_CYCLE, $email_content);
-					break;
-				case "PRODUCT_NAME":
-					$PRODUCT_NAME = $product["name"] ?? "";
-					$email_content = preg_replace("/\\{PRODUCT_NAME\\}/", $PRODUCT_NAME, $email_content);
-					break;
-				case "HOSTNAME":
-					$HOSTNAME = $host["domain"] ?? "";
-					$email_content = preg_replace("/\\{HOSTNAME\\}/", $HOSTNAME, $email_content);
-					break;
-				case "PRODUCT_MAINIP":
-					$PRODUCT_MAINIP = $host["dedicatedip"] ?? "";
-					if ($PRODUCT_MAINIP) {
-						$PRODUCT_MAINIP .= $host["port"] ? ":" . $host["port"] : "";
-					}
-					$email_content = preg_replace("/\\{PRODUCT_MAINIP\\}/", $PRODUCT_MAINIP, $email_content);
-					break;
-				case "PRODUCT_DCIMBMS_OS":
-					$email_content = preg_replace("/\\{PRODUCT_DCIMBMS_OS\\}/", $host["os"] ?? "", $email_content);
-					break;
-				case "PRODUCT_ADDONIP":
-					$email_content = preg_replace("/\\{PRODUCT_ADDONIP\\}/", $host["assignedips"] ?? "", $email_content);
-					break;
-				case "PRODUCT_FIRST_TIME":
-					$email_content = preg_replace("/\\{PRODUCT_FIRST_TIME\\}/", $host["create_time"] ? date("Y-m-d H:i:s", $host["create_time"]) : "", $email_content);
-					break;
-				case "PRODUCT_END_TIME":
-					$nextduedate = $host["nextduedate"] ? date("Y-m-d H:i:s", $host["nextduedate"]) : "";
-					$email_content = preg_replace("/\\{PRODUCT_END_TIME\\}/", $nextduedate, $email_content);
-					break;
-				case "PRODUCT_BINLLY_CYCLE":
-					$email_content = preg_replace("/\\{PRODUCT_BINLLY_CYCLE\\}/", $host["billingcycle"] ?? "", $email_content);
-					break;
-				case "ORDER_CREATE_TIME":
-					$ORDER_CREATE_TIME = $order["create_time"] ? date("Y-m-d H:i:s", $order["create_time"]) : "";
-					$email_content = preg_replace("/\\{ORDER_CREATE_TIME\\}/", $ORDER_CREATE_TIME, $email_content);
-					break;
-				case "ORDER_ID":
-					$email_content = preg_replace("/\\{ORDER_ID\\}/", $order["id"] ?? "", $email_content);
-					break;
-				case "ORDER_TOTAL_FEE":
-					$email_content = preg_replace("/\\{ORDER_TOTAL_FEE\\}/", ($order["amount"] ?? 0) . " 元", $email_content);
-					break;
-				case "INVOICE_PAID_TIME":
-					$INVOICE_PAID_TIME = $order["paid_time"] ? date("Y-m-d H:i:s", $order["paid_time"]) : "";
-					$email_content = preg_replace("/\\{INVOICE_PAID_TIME\\}/", $INVOICE_PAID_TIME, $email_content);
-					break;
-				case "REG_DATE":
-					$REG_DATE = $host["regdate"] ? date("Y-m-d H:i:s", $host["regdate"]) : "";
-					$email_content = preg_replace("/\\{REG_DATE\\}/", $REG_DATE, $email_content);
-					break;
-				case "SERVICE_STATUS":
-					$email_content = preg_replace("/\\{SERVICE_STATUS\\}/", $server["link_status"] ? "成功" : "失败", $email_content);
-					break;
-				case "PRODUCT_DESCRIPTION":
-					$email_content = preg_replace("/\\{PRODUCT_DESCRIPTION\\}/", $product["description"], $email_content);
-					break;
-				case "SERVER_NAME":
-					$email_content = preg_replace("/\\{SERVER_NAME\\}/", $server["name"], $email_content);
-					break;
-				case "SERVER_IP":
-					$email_content = preg_replace("/\\{SERVER_IP\\}/", $server["ip_address"], $email_content);
-					break;
-				case "SERVICE_SUSPENSION_REASON":
-					$email_content = preg_replace("/\\{SERVICE_SUSPENSION_REASON\\}/", $host["suspendreason"], $email_content);
-					break;
-				case "SERVER_HOSTNAME":
-					$email_content = preg_replace("/\\{SERVER_HOSTNAME\\}/", $server["name"], $email_content);
-					break;
-				default:
-					break;
-			}
-		}
-		return $email_content;
+		return app(\App\Services\Notifications\Email\LegacyContentRenderer::class)->renderForBulk($email_content, $client);
 	}
 	/**
 	 * 替换短信模板中的参数信息
