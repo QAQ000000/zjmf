@@ -178,12 +178,15 @@ class ProductController
         $newfilterproducts = [];
         foreach ($filterproducts as $key => $v){
             if (!empty($v)){
-                $paytype = (array)json_decode($v['pay_type']);
-                $pricing = $this->findPricing($v['id'], $currencyid);
-                if(!empty($paytype['pay_ontrial_status'])){
+                $paytype = json_decode((string) $v['pay_type'], true);
+                if (!is_array($paytype) || !in_array($paytype['pay_type'] ?? null, ['free', 'onetime', 'recurring'], true)) {
+                    continue;
+                }
+                $pricing = $this->findPricing($v['id'], $currencyid) ?? [];
+                if (!empty($paytype['pay_ontrial_status']) && is_numeric($pricing['ontrial'] ?? null)) {
                     if ($pricing['ontrial'] >= 0){
                         $v['product_price'] = $pricing['ontrial'];
-                        $v['setup_fee'] = $pricing['ontrialfee'];
+                        $v['setup_fee'] = ($pricing['ontrialfee'] ?? 0);
                         $v['billingcycle'] = 'ontrial';
                         $v['billingcycle_zh'] = lang('ONTRIAL');
                     }else{
@@ -193,10 +196,10 @@ class ProductController
                         $v['billingcycle_zh'] = lang('PRICE_NO_CONFIG');
                     }
                     $v['ontrial'] = 1;
-                    $v['ontrial_cycle'] = $paytype['pay_ontrial_cycle'];
-                    $v['ontrial_cycle_type'] = $paytype['pay_ontrial_cycle_type']?:'day';
+                    $v['ontrial_cycle'] = $paytype['pay_ontrial_cycle'] ?? 0;
+                    $v['ontrial_cycle_type'] = ($paytype['pay_ontrial_cycle_type'] ?? '') ?: 'day';
                     $v['ontrial_price'] = $pricing['ontrial'];
-                    $v['ontrial_setup_fee'] = $pricing['ontrialfee'];
+                    $v['ontrial_setup_fee'] = ($pricing['ontrialfee'] ?? 0);
                 }else{
                     $v['ontrial'] = 0;
                 }
@@ -206,9 +209,9 @@ class ProductController
                     $v['billingcycle'] = 'free';
                     $v['billingcycle_zh'] = lang('FREE');
                 } elseif ($paytype['pay_type'] == 'onetime'){
-                    if ($pricing['onetime'] >= 0){
+                    if (is_numeric($pricing['onetime'] ?? null) && $pricing['onetime'] >= 0){
                         $v['product_price'] = $pricing['onetime'];
-                        $v['setup_fee'] = $pricing['osetupfee'];
+                        $v['setup_fee'] = ($pricing['osetupfee'] ?? 0);
                         $v['billingcycle'] = 'onetime';
                         $v['billingcycle_zh'] = lang('ONETIME');
                     }else{
@@ -220,81 +223,81 @@ class ProductController
                 }
                 else{
                     if (!empty($pricing) && $paytype['pay_type'] == 'recurring'){
-                        if ($pricing['hour'] >= 0){
+                        if (is_numeric($pricing['hour'] ?? null) && $pricing['hour'] >= 0){
                             $v['product_price'] = $pricing['hour'];
-                            $v['setup_fee'] = $pricing['hsetupfee'];
+                            $v['setup_fee'] = ($pricing['hsetupfee'] ?? 0);
                             $v['billingcycle'] = 'hour';
                             $v['billingcycle_zh'] = lang('HOUR');
                         }
-                        elseif ($pricing['day'] >= 0){
+                        elseif (is_numeric($pricing['day'] ?? null) && $pricing['day'] >= 0){
                             $v['product_price'] = $pricing['day'];
-                            $v['setup_fee'] = $pricing['dsetupfee'];
+                            $v['setup_fee'] = ($pricing['dsetupfee'] ?? 0);
                             $v['billingcycle'] = 'day';
                             $v['billingcycle_zh'] = lang('DAY');
                         }
-                        elseif($pricing['monthly'] >= 0){
+                        elseif(is_numeric($pricing['monthly'] ?? null) && $pricing['monthly'] >= 0){
                             $v['product_price'] = $pricing['monthly'];
-                            $v['setup_fee'] = $pricing['msetupfee'];
+                            $v['setup_fee'] = ($pricing['msetupfee'] ?? 0);
                             $v['billingcycle'] = 'monthly';
                             $v['billingcycle_zh'] = lang('MONTHLY');
-                        }elseif ($pricing['quarterly'] >= 0){
+                        }elseif (is_numeric($pricing['quarterly'] ?? null) && $pricing['quarterly'] >= 0){
                             $v['product_price'] = $pricing['quarterly'];
-                            $v['setup_fee'] = $pricing['qsetupfee'];
+                            $v['setup_fee'] = ($pricing['qsetupfee'] ?? 0);
                             $v['billingcycle'] = 'quarterly';
                             $v['billingcycle_zh'] = lang('QUARTERLY');
-                        }elseif ($pricing['semiannually'] >= 0){
+                        }elseif (is_numeric($pricing['semiannually'] ?? null) && $pricing['semiannually'] >= 0){
                             $v['product_price'] = $pricing['semiannually'];
-                            $v['setup_fee'] = $pricing['ssetupfee'];
+                            $v['setup_fee'] = ($pricing['ssetupfee'] ?? 0);
                             $v['billingcycle'] = 'semiannually';
                             $v['billingcycle_zh'] = lang('SEMIANNUALLY');
-                        }elseif ($pricing['annually'] >= 0){
+                        }elseif (is_numeric($pricing['annually'] ?? null) && $pricing['annually'] >= 0){
                             $v['product_price'] = $pricing['annually'];
-                            $v['setup_fee'] = $pricing['asetupfee'];
+                            $v['setup_fee'] = ($pricing['asetupfee'] ?? 0);
                             $v['billingcycle'] = 'annually';
                             $v['billingcycle_zh'] = lang('ANNUALLY');
-                        }elseif ($pricing['biennially'] >= 0){
+                        }elseif (is_numeric($pricing['biennially'] ?? null) && $pricing['biennially'] >= 0){
                             $v['product_price'] = $pricing['biennially'];
-                            $v['setup_fee'] = $pricing['bsetupfee'];
+                            $v['setup_fee'] = ($pricing['bsetupfee'] ?? 0);
                             $v['billingcycle'] = 'biennially';
                             $v['billingcycle_zh'] = lang('BIENNIALLY');
-                        }elseif ($pricing['triennially'] >= 0){
+                        }elseif (is_numeric($pricing['triennially'] ?? null) && $pricing['triennially'] >= 0){
                             $v['product_price'] = $pricing['triennially'];
-                            $v['setup_fee'] = $pricing['tsetupfee'];
+                            $v['setup_fee'] = ($pricing['tsetupfee'] ?? 0);
                             $v['billingcycle'] = 'triennially';
                             $v['billingcycle_zh'] = lang('TRIENNIALLY');
-                        }elseif ($pricing['fourly'] >= 0){
+                        }elseif (is_numeric($pricing['fourly'] ?? null) && $pricing['fourly'] >= 0){
                             $v['product_price'] = $pricing['fourly'];
-                            $v['setup_fee'] = $pricing['foursetupfee'];
+                            $v['setup_fee'] = ($pricing['foursetupfee'] ?? 0);
                             $v['billingcycle'] = 'fourly';
                             $v['billingcycle_zh'] = lang('FOURLY');
-                        }elseif ($pricing['fively'] >= 0){
+                        }elseif (is_numeric($pricing['fively'] ?? null) && $pricing['fively'] >= 0){
                             $v['product_price'] = $pricing['fively'];
-                            $v['setup_fee'] = $pricing['fivesetupfee'];
+                            $v['setup_fee'] = ($pricing['fivesetupfee'] ?? 0);
                             $v['billingcycle'] = 'fively';
                             $v['billingcycle_zh'] = lang('FIVELY');
-                        }elseif ($pricing['sixly'] >= 0){
+                        }elseif (is_numeric($pricing['sixly'] ?? null) && $pricing['sixly'] >= 0){
                             $v['product_price'] = $pricing['sixly'];
-                            $v['setup_fee'] = $pricing['sixsetupfee'];
+                            $v['setup_fee'] = ($pricing['sixsetupfee'] ?? 0);
                             $v['billingcycle'] = 'sixly';
                             $v['billingcycle_zh'] = lang('SIXLY');
-                        }elseif ($pricing['sevenly'] >= 0){
+                        }elseif (is_numeric($pricing['sevenly'] ?? null) && $pricing['sevenly'] >= 0){
                             $v['product_price'] = $pricing['sevenly'];
-                            $v['setup_fee'] = $pricing['sevensetupfee'];
+                            $v['setup_fee'] = ($pricing['sevensetupfee'] ?? 0);
                             $v['billingcycle'] = 'sevenly';
                             $v['billingcycle_zh'] = lang('SEVENLY');
-                        }elseif ($pricing['eightly'] >= 0){
+                        }elseif (is_numeric($pricing['eightly'] ?? null) && $pricing['eightly'] >= 0){
                             $v['product_price'] = $pricing['eightly'];
-                            $v['setup_fee'] = $pricing['eightsetupfee'];
+                            $v['setup_fee'] = ($pricing['eightsetupfee'] ?? 0);
                             $v['billingcycle'] = 'eightly';
                             $v['billingcycle_zh'] = lang('EIGHTLY');
-                        }elseif ($pricing['ninely'] >= 0){
+                        }elseif (is_numeric($pricing['ninely'] ?? null) && $pricing['ninely'] >= 0){
                             $v['product_price'] = $pricing['ninely'];
-                            $v['setup_fee'] = $pricing['ninesetupfee'];
+                            $v['setup_fee'] = ($pricing['ninesetupfee'] ?? 0);
                             $v['billingcycle'] = 'ninely';
                             $v['billingcycle_zh'] = lang('NINELY');
-                        }elseif($pricing['tenly'] >= 0){
+                        }elseif(is_numeric($pricing['tenly'] ?? null) && $pricing['tenly'] >= 0){
                             $v['product_price'] = $pricing['tenly'];
-                            $v['setup_fee'] = $pricing['tensetupfee'];
+                            $v['setup_fee'] = ($pricing['tensetupfee'] ?? 0);
                             $v['billingcycle'] = 'tenly';
                             $v['billingcycle_zh'] = lang('TENLY');
                         }else{
@@ -312,9 +315,9 @@ class ProductController
                 }
                 # 应用默认显示年付价格
                 if ($paytype['pay_type'] == 'recurring' && in_array($v['type'],array_keys(config('developer_app_product_type')))){
-                    if ($pricing['annually'] > 0){
+                    if (is_numeric($pricing['annually'] ?? null) && $pricing['annually'] > 0){
                         $v['product_price'] = $pricing['annually'];
-                        $v['setup_fee'] = $pricing['asetupfee'];
+                        $v['setup_fee'] = ($pricing['asetupfee'] ?? 0);
                         $v['billingcycle'] = 'annually';
                         $v['billingcycle_zh'] = lang('ANNUALLY');
                     }
@@ -372,7 +375,7 @@ class ProductController
                     $v['has_bates'] = 1;
                 }
             }
-            $payType =json_decode($v['pay_type'],true)['pay_type']??'';
+            $payType = $paytype['pay_type'];
             if ($payType=='recurring'){
                 $v['pay_type'] = 'recurring_prepayment';
             }else{

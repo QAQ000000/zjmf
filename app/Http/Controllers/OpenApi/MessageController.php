@@ -35,16 +35,17 @@ class MessageController extends \cmf\controller\HomeBaseController
 		if ($list) {
 			foreach ($list as &$item) {
 				$item["content"] = htmlspecialchars_decode(htmlspecialchars_decode($item["content"]));
-				$item["type"] = $this->system_message_type[$item["type"]];
+				$messageType = $item["type"];
+				$item["type"] = $this->system_message_type[$messageType];
 				if ($item["attachment"]) {
 					$attachment = explode(",", $item["attachment"]);
 					$item["attachment"] = [];
 					foreach ($attachment as &$attachment_item) {
-						if ($item["type"] == "3") {
+						if ($messageType == 3) {
 							$temp = [];
-							$temp["path"] = $_SERVER["REQUEST_SCHEME"] . "://" . $request->host() . config("system_message_url") . $attachment_item;
+							$temp["path"] = ($_SERVER["REQUEST_SCHEME"] ?? request()->getScheme()) . "://" . $request->host() . config("system_message_url") . $attachment_item;
 							$attachment_item = explode("^", $attachment_item);
-							$temp["name"] = $attachment_item[1];
+							$temp["name"] = $attachment_item[1] ?? null;
 							$item["attachment"][] = $temp;
 						}
 					}

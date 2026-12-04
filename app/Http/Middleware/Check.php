@@ -111,6 +111,9 @@ class Check
         }
 
         if ($cachedUid == $decoded['id']) {
+            if ($request instanceof Request) {
+                $request->attributes->set('authenticated_client_token', $token);
+            }
             return $decoded;
         }
 

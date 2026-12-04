@@ -279,7 +279,7 @@ function get_file_list($path, $name)
 	}
 	closedir($handler);
 	foreach ($arr as &$value) {
-		$value = explode("^", $value)[1];
+		$value = explode("^", $value)[1] ?? null;
 		if ($value == $name) {
 			return false;
 			break;
@@ -3444,7 +3444,8 @@ function unsuspendAfterCertify($uid)
 		$hosts = \App\Support\ThinkDbBridge::name("host")->field("id,suspendreason,nextduedate,billingcycle")->where("domainstatus", "Suspended")->where("uid", $uid)->select()->toArray();
 		$host_logic = new \app\common\logic\Host();
 		foreach ($hosts as $host) {
-			if (explode("-", $host["suspendreason"])[1] && (explode("-", $host["suspendreason"])[0] == "uncertifi" || explode("-", $host["suspendreason"])[0] == "其他")) {
+			$parts = explode("-", (string) ($host["suspendreason"] ?? ""));
+			if (!empty($parts[1]) && ($parts[0] == "uncertifi" || $parts[0] == "其他")) {
 				if ($host["billingcycle"] == "free" || $host["billingcycle"] == "onetime") {
 					$res = $host_logic->unsuspend($host["id"], true);
 					if ($res["status"] == 200) {

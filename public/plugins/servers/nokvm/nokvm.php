@@ -1726,7 +1726,7 @@ function nokvm_AdminButtonHide($params){
 
 // 获取自定义字段value
 function nokvm_GetServerid($params){
-	return (int)$params['customfields']['vserverid'];
+	return (int) ($params['customfields']['vserverid'] ?? 0);
 	// return Db::name('customfields')
 	// 		->alias('a')
 	// 		->leftJoin('customfieldsvalues b', 'a.id=b.fieldid')

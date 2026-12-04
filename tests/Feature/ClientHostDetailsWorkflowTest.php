@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Http\LegacyRequest;
 use App\Services\Http\LegacyHttpClient;
+use App\Services\Logic\Email;
+use App\Services\Logic\HostDriverDispatcher;
+use App\Services\Logic\Sms;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
@@ -83,6 +87,70 @@ class ClientHostDetailsWorkflowTest extends TestCase
             yield $route.' disabled contact' => [$route, 7, 72];
             yield $route.' contact of another account' => [$route, 7, 73];
         }
+    }
+
+    public static function suspensionLabels(): iterable
+    {
+        yield 'null' => [null, '', ''];
+        yield 'empty' => ['', '', ''];
+        yield 'single segment' => ['uncertifi', 'uncertifi', ''];
+        yield 'legacy zero' => ['0-0', '', ''];
+        yield 'multiple separators' => ['uncertifi-Verification-required', 'uncertifi', 'Verification'];
+    }
+
+    #[DataProvider('suspensionLabels')]
+    public function test_suspend_popup_preserves_legacy_reason_parts(?string $stored, string $type, string $reason): void
+    {
+        $this->createLegacyTables(['auth_rule']);
+        DB::table('host')->where('id', 11)->update(['suspendreason' => $stored]);
+        DB::table('user')->insert(['id' => 1, 'last_login_time' => time()]);
+
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/clients_services/host_suspend?hostid=11')
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.host.suspendreason_type', $type)
+            ->assertJsonPath('data.host.suspendreason', $reason);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_certification_skips_incomplete_suspension_reasons_and_continues_to_eligible_host(): void
+    {
+        $this->createLegacyTables(['certifi_person', 'certifi_company']);
+        DB::table('certifi_person')->insert(['auth_user_id' => 7, 'status' => 1]);
+        DB::table('host')->where('id', 11)->update(['domainstatus' => 'Suspended', 'suspendreason' => null]);
+        foreach ([12 => '', 13 => 'uncertifi', 14 => 'uncertifi-0', 15 => 'uncertifi-Verification'] as $id => $reason) {
+            DB::table('host')->insert([
+                'id' => $id, 'uid' => 7, 'productid' => 21, 'domainstatus' => 'Suspended',
+                'billingcycle' => 'onetime', 'suspendreason' => $reason,
+            ]);
+        }
+        $request = LegacyRequest::create('/certification-test');
+        $request->attributes->set('uid', 7);
+        $this->app->instance('request', $request);
+        $dispatched = [];
+        app(HostDriverDispatcher::class)->register('normal', ['unsuspend'], function (string $action, array $host) use (&$dispatched): array {
+            $dispatched[] = [$action, $host['id']];
+            return ['status' => 200];
+        });
+        $this->mock(Email::class)->shouldReceive('sendEmailBase')->with(15, 'Resume_Use', 'product', true)->once();
+        $this->mock(Sms::class)->shouldNotReceive('sendSms');
+
+        unsuspendAfterCertify(7);
+
+        $this->assertSame([['unsuspend', 15]], $dispatched);
+        $this->assertSame([11, 12, 13, 14], DB::table('host')->where('domainstatus', 'Suspended')->orderBy('id')->pluck('id')->all());
+        $this->assertDatabaseHas('host', ['id' => 15, 'domainstatus' => 'Active', 'suspendreason' => '']);
+    }
+
+    public function test_nokvm_status_without_a_remote_id_returns_the_existing_module_error(): void
+    {
+        DB::table('servers')->insert(['id' => 5, 'type' => 'nokvm']);
+        DB::table('products')->where('id', 21)->update(['server_group' => 1, 'server_type' => 'nokvm']);
+        DB::table('host')->where('id', 11)->update(['domainstatus' => 'Active', 'serverid' => 5]);
+
+        $this->postJson('/provision/default', ['id' => 11, 'func' => 'status'], $this->identity(7, 0))
+            ->assertOk()->assertJsonPath('status', 406)->assertJsonPath('msg', 'nokvmID错误');
+        $this->assertSame(87, nokvm_GetServerid(['customfields' => ['vserverid' => '87']]));
     }
 
     #[DataProvider('deniedDetails')]
@@ -286,6 +354,32 @@ class ClientHostDetailsWorkflowTest extends TestCase
             ->assertJsonPath('data.module_power_status', true)
             ->assertJsonMissingPath('data.host_data.binding_api_type')
             ->assertJsonMissingPath('data.host_data.binding_upstream_pid');
+    }
+
+    public function test_cloud_os_keeps_null_and_empty_legacy_labels_and_existing_groups(): void
+    {
+        DB::table('product_config_options')->insert([
+            'id' => 46, 'gid' => 43, 'option_name' => 'os|Operating system', 'option_type' => 5, 'hidden' => 0,
+        ]);
+        DB::table('product_config_options_sub')->insert([
+            ['id' => 47, 'config_id' => 46, 'option_name' => 'legacy label', 'hidden' => 0],
+            ['id' => 48, 'config_id' => 46, 'option_name' => 'empty|', 'hidden' => 0],
+            ['id' => 49, 'config_id' => 46, 'option_name' => 'zero|0', 'hidden' => 0],
+            ['id' => 50, 'config_id' => 46, 'option_name' => 'invalid|Linux^', 'hidden' => 0],
+        ]);
+        $route = '/host/cloudos?productid=21&os_config_option_id=46';
+        $this->getJson($route, $this->identity(7, 0))->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.cloud_os', [
+                ['id' => 47, 'name' => null], ['id' => 48, 'name' => ''], ['id' => 49, 'name' => '0'],
+            ])
+            ->assertJsonPath('data.cloud_os_group', []);
+
+        DB::table('product_config_options_sub')->insert([
+            'id' => 51, 'config_id' => 46, 'option_name' => 'debian|Linux^Debian^ignored|ignored', 'hidden' => 0,
+        ]);
+        $this->getJson($route, $this->identity(7, 0))->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.cloud_os', [['id' => 51, 'name' => 'Debian', 'group' => 'Linux']])
+            ->assertJsonPath('data.cloud_os_group', [['id' => 'Linux', 'name' => 'Linux']]);
     }
 
     public function test_whmcs_os_read_uses_the_opening_supplier_and_instance_id(): void

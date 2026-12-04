@@ -664,36 +664,18 @@ class CreditLimitController extends AdminBaseController
 		if (!empty($param["hostid"])) {
 			$where[] = ["t.rel_id", "=", $param["hostid"]];
 		}
-		if (isset($param["create_time"])) {
-			$create_time = is_string($param["create_time"]) ? strtotime($param["create_time"]) : $param["create_time"];
-			if (is_array($param["create_time"])) {
-				$where[] = ["i.create_time", ">=", $create_time[0]];
-				$where[] = ["i.create_time", "<=", $create_time[1]];
-			}
-		}
-		if (isset($param["due_time"])) {
-			$due_time = is_string($param["due_time"]) ? strtotime($param["due_time"]) : $param["due_time"];
-			if (is_array($param["due_time"])) {
-				$where[] = ["i.due_time", ">=", $due_time[0]];
-				$where[] = ["i.due_time", "<=", $due_time[1]];
-			}
-		}
-		if (isset($param["date"])) {
-			$date = explode("-", $param["date"]);
+		$this->appendDateRange($where, "i.create_time", $param["create_time"] ?? null);
+		$this->appendDateRange($where, "i.due_time", $param["due_time"] ?? null);
+		if (is_scalar($param["date"] ?? null)) {
+			$date = explode("-", (string) $param["date"]);
 			$date[0] = \intval($date[0]);
-			$date[1] = \intval($date[1]);
+			$date[1] = \intval($date[1] ?? 0);
 			$start = mktime(0, 0, 0, $date[1], 1, $date[0]);
 			$end = mktime(0, 0, 0, $date[1] + 1 > 12 ? 1 : $date[1] + 1, 1, $date[1] + 1 > 12 ? $date[0] + 1 : $date[0]) - 1;
 			$where[] = ["i.due_time", ">=", $start];
 			$where[] = ["i.due_time", "<=", $end];
 		}
-		if (isset($param["paid_time"])) {
-			$paid_time = is_string($param["paid_time"]) ? strtotime($param["paid_time"]) : $param["paid_time"];
-			if (is_array($param["paid_time"])) {
-				$where[] = ["i.paid_time", ">=", $paid_time[0]];
-				$where[] = ["i.paid_time", "<=", $paid_time[1]];
-			}
-		}
+		$this->appendDateRange($where, "i.paid_time", $param["paid_time"] ?? null);
 		if (isset($param["type"]) && $param["type"]) {
 			$type = $param["type"];
 			$where[] = ["i.type", "=", $type];
@@ -709,6 +691,19 @@ class CreditLimitController extends AdminBaseController
 			$where[] = ["i.subtotal", "<=", $param["subtotal_big"]];
 		}
 		return $where;
+	}
+
+	private function appendDateRange(array &$where, string $field, mixed $range): void
+	{
+		if (!is_array($range)) {
+			return;
+		}
+		if (isset($range[0])) {
+			$where[] = [$field, ">=", $range[0]];
+		}
+		if (isset($range[1])) {
+			$where[] = [$field, "<=", $range[1]];
+		}
 	}
 	/**
 	 * @title 客户列表

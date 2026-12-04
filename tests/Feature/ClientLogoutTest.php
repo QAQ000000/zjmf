@@ -7,6 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\ProductEditDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -16,6 +17,8 @@ use Tests\TestCase;
 #[PreserveGlobalState(false)]
 class ClientLogoutTest extends TestCase
 {
+    use ProductEditDatabase;
+
     private const COOKIE = 'logout_fixture';
     private const LEGACY_COOKIE = 'OrfLcI2IqQItv0vS';
     private const CSRF = 'logout-fixture-csrf';
@@ -104,5 +107,41 @@ class ClientLogoutTest extends TestCase
             ->shouldReceive('hook')->with('client_logout', ['uid' => 7])->once()->andReturn([]);
         $this->post('/logout', ['_token' => self::CSRF])->assertRedirect('/login');
         $this->assertNull(Cache::get('client_user_login_token_'.$jwt));
+    }
+
+    public static function apiLogoutCredentials(): iterable
+    {
+        yield 'cookie only' => [true, null];
+        yield 'cookie takes precedence' => [true, 'prefixed'];
+        yield 'header with prefix' => [false, 'prefixed'];
+        yield 'bare JWT header' => [false, 'bare'];
+    }
+
+    #[DataProvider('apiLogoutCredentials')]
+    public function test_api_logout_revokes_the_credential_used_to_authenticate(bool $useCookie, ?string $headerMode): void
+    {
+        $this->createProductEditTables(['activity_log', 'clients']);
+        $this->withSession(['ADMIN_ID' => 0]);
+        DB::table('clients')->insert(['id' => 7, 'status' => 1, 'username' => 'logout-client']);
+        $cookieJwt = createJwt(['id' => 7, 'username' => 'Cookie client']);
+        $headerJwt = createJwt(['id' => 7, 'username' => 'Header client']);
+        if ($useCookie) {
+            $_COOKIE[self::COOKIE] = $cookieJwt;
+        }
+        $headers = match ($headerMode) {
+            'prefixed' => ['Authorization' => 'JWT '.$headerJwt],
+            'bare' => ['Authorization' => $headerJwt],
+            default => [],
+        };
+
+        $this->mock(PluginManager::class)
+            ->shouldReceive('hook')->with('user_action_log', [])->once()->andReturn([])
+            ->shouldReceive('hook')->with('log_activity', \Mockery::type('array'))->once()->andReturn([])
+            ->shouldReceive('hook')->with('client_logout', ['uid' => 7])->once()->andReturn([]);
+        $this->postJson('/logOut', ['_token' => self::CSRF], $headers)->assertOk()->assertJsonPath('status', 200);
+        $this->assertNull(Cache::get('client_user_login_token_'.($useCookie ? $cookieJwt : $headerJwt)));
+        $this->assertSame(7, Cache::get('client_user_login_token_'.($useCookie ? $headerJwt : $cookieJwt)));
+        $this->assertDatabaseCount('activity_log', 1);
+        $this->postJson('/logOut', ['_token' => self::CSRF], $headers)->assertOk()->assertJsonPath('status', 405);
     }
 }

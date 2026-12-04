@@ -1239,8 +1239,9 @@ class ClientsServicesController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => \lang("NOT_USER_ID")]);
 		}
 		$host_data = \App\Support\ThinkDbBridge::name("host")->field("suspendreason")->where("id", $hostid)->find();
-		$host_data["suspendreason_type"] = explode("-", (string) ($host_data["suspendreason"] ?? ""))[0] ? explode("-", (string) ($host_data["suspendreason"] ?? ""))[0] : "";
-		$host_data["suspendreason"] = explode("-", (string) ($host_data["suspendreason"] ?? ""))[1] ? explode("-", (string) ($host_data["suspendreason"] ?? ""))[1] : "";
+		$parts = explode("-", (string) ($host_data["suspendreason"] ?? ""));
+		$host_data["suspendreason_type"] = $parts[0] ?: "";
+		$host_data["suspendreason"] = ($parts[1] ?? "") ?: "";
 		$data = [];
 		$data["host"] = $host_data;
 		$data["reason"] = config("host_suspend");

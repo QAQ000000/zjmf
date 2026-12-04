@@ -660,7 +660,7 @@ class DownloadsController extends AdminBaseController
 		if (file_exists(UPLOAD_PATH_DWN . "support/" . $filename)) {
 			\ob_clean();
 			header("Access-Control-Expose-Headers: Content-disposition");
-			return download(UPLOAD_PATH_DWN . "support/" . $filename, explode("^", $filename)[1]);
+			return download(UPLOAD_PATH_DWN . "support/" . $filename, explode("^", $filename)[1] ?? "");
 		} else {
 			return jsons(["status" => 406, "msg" => "资源走丢了"]);
 		}
@@ -703,14 +703,14 @@ class DownloadsController extends AdminBaseController
 	public function getUserFile(\think\Request $request)
 	{
 		$param = $request->param();
-		$id = intval($param["id"]);
-		$uid = intval($param["uid"]);
+		$id = intval($param["id"] ?? 0);
+		$uid = intval($param["uid"] ?? 0);
 		$download_data = \App\Support\ThinkDbBridge::name("userdownloads")->where("id", $id)->find();
-		$filename = $download_data["url"];
-		if (file_exists(UPLOAD_PATH_DWN . "clients/" . $uid . "/" . $filename)) {
+		$filename = $download_data["url"] ?? "";
+		if ($uid > 0 && $filename !== "" && file_exists(UPLOAD_PATH_DWN . "clients/" . $uid . "/" . $filename)) {
 			\ob_clean();
 			header("Access-Control-Expose-Headers: Content-disposition");
-			return download(UPLOAD_PATH_DWN . "clients/" . $uid . "/" . $filename, explode("^", $filename)[1]);
+			return download(UPLOAD_PATH_DWN . "clients/" . $uid . "/" . $filename, explode("^", $filename)[1] ?? "");
 		} else {
 			return jsons(["status" => 406, "msg" => "资源走丢了"]);
 		}
@@ -789,10 +789,12 @@ class DownloadsController extends AdminBaseController
 		$del_file = [];
 		foreach ($file_data as $k => $v) {
 			$filename = $v["url"];
+			$displayName = explode("^", $filename)[1] ?? "";
 			$del_file[] = ["url" => $filename, "uid" => $v["uid"]];
 			\App\Support\ThinkDbBridge::name("userdownloads")->where("id", $v["id"])->delete();
-			active_logs(sprintf($this->lang["Download_admin_deleteuserfile"], $v["id"], $v["name"] . "文件名:" . explode("^", $filename)[1] . "备注:" . $v["remarks"]), $v["uid"]);
-			active_logs(sprintf($this->lang["Download_admin_deleteuserfile"], $v["id"], $v["name"] . "文件名:" . explode("^", $filename)[1] . "备注:" . $v["remarks"]), $v["uid"], "", 2);
+			$description = sprintf($this->lang["Download_admin_deleteuserfile"], $v["id"], $v["name"] . "文件名:" . $displayName . "备注:" . $v["remarks"]);
+			active_logs($description, $v["uid"]);
+			active_logs($description, $v["uid"], "", 2);
 		}
 		$logic_download = new \app\common\logic\Download();
 		$logic_download->deleteFile1($del_file);
@@ -820,19 +822,19 @@ class DownloadsController extends AdminBaseController
 			if (!$result) {
 				return jsonrule(["status" => 406, "msg" => $validate->getError()]);
 			}
-			$filename = $param["filename"];
+			$filename = $param["filename"] ?? "";
 			$uid = $param["uid"];
 			$name = $param["name"];
-			$remarks = $param["remarks"] ?: "";
+			$remarks = ($param["remarks"] ?? "") ?: "";
 			$idata = [];
 			$idata = ["uid" => $uid, "adminid" => session("ADMIN_ID"), "name" => $name, "remarks" => $remarks, "create_time" => time()];
-			$idata["downame"] = explode("^", $filename)[1];
+			$idata["downame"] = explode("^", $filename)[1] ?? "";
 			$idata["url"] = $filename;
-			if (!file_exists(UPLOAD_PATH_DWN . "clients/" . $uid . "/" . $filename)) {
-				return jsonrule(["status" => 400, "data" => "public/upload/clients/" . $uid . "/" . "目录下不存在此文件，请检查文件名是否一致"]);
-			}
 			if (empty($idata["url"])) {
 				return jsonrule(["status" => 400, "data" => "文件未上传成功，请等待"]);
+			}
+			if (!is_file(UPLOAD_PATH_DWN . "clients/" . $uid . "/" . $filename)) {
+				return jsonrule(["status" => 400, "data" => "public/upload/clients/" . $uid . "/" . "目录下不存在此文件，请检查文件名是否一致"]);
 			}
 			$res = \App\Support\ThinkDbBridge::name("userdownloads")->insertGetId($idata);
 			if ($res) {

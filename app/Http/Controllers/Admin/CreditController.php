@@ -39,10 +39,9 @@ class CreditController extends GetUserController
 		$user = \App\Support\ThinkDbBridge::name("clients")->alias("a")->field("username,credit,b.prefix,b.suffix")->leftJoin("currencies b", "a.currency = b.id")->where("a.id", $uid)->find();
 		foreach ($res as $key => &$val) {
 			$val["detailed"] = $val["balance"];
-			if (strpos($val["description"], "Invoice")) {
-				preg_match("/\\d+/", $val["description"], $arr);
+			if (strpos($val["description"], "Invoice") && preg_match('/\d+/', $val["description"], $arr) === 1) {
 				$relid = $arr[0];
-				$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/bill-detail?id=" . $relid . "&uid=" . $data["uid"] . "\"><span class=\"el-link--inner\">" . $relid . "</span></a>";
+				$url = "<a class=\"el-link el-link--primary is-underline\" href=\"#/bill-detail?id=" . $relid . "&uid=" . $uid . "\"><span class=\"el-link--inner\">" . $relid . "</span></a>";
 				$value = str_replace($relid, $url, $val["description"]);
 				$value = str_replace($en, $cn, $value);
 				$val["description"] = $value;

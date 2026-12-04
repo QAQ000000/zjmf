@@ -78,6 +78,8 @@ namespace {
     \Mockery::mock('overload:app\\common\\model\\HostModel')->shouldReceive('isZjmfApi')->andReturn(false);
     $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
     $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $app->bind(\App\Services\Logic\Email::class, static fn () => new \app\common\logic\Email());
+    $app->bind(\App\Services\Logic\Sms::class, static fn () => new \app\common\logic\Sms());
     if (config('database.default') !== 'sqlite' || config('database.connections.sqlite.database') !== ':memory:'
         || config('cache.default') !== 'array' || config('mail.default') !== 'array') {
         throw new \RuntimeException('Async pipeline tests require isolated stores.');

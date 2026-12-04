@@ -67,9 +67,9 @@ class SystemMessageController extends \cmf\controller\HomeBaseController
 					foreach ($attachment as &$attachment_item) {
 						if ($item["type"] == "3") {
 							$temp = [];
-							$temp["path"] = $_SERVER["REQUEST_SCHEME"] . "://" . $request->host() . config("system_message_url") . $attachment_item;
+							$temp["path"] = ($_SERVER["REQUEST_SCHEME"] ?? request()->getScheme()) . "://" . $request->host() . config("system_message_url") . $attachment_item;
 							$attachment_item = explode("^", $attachment_item);
-							$temp["name"] = $attachment_item[1];
+							$temp["name"] = $attachment_item[1] ?? null;
 							$item["attachment"][] = $temp;
 						}
 					}

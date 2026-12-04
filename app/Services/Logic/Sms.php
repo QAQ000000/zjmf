@@ -69,13 +69,14 @@ class Sms
 	{
 		$sms_operator = configuration("sms_operator");
 		if (strpos($type, "msgid") !== false) {
-			$msgid_type = explode("_", $type);
-			$message_template = \App\Support\ThinkDbBridge::name("message_template")->field("template_id,content")->where("id", $msgid_type[1])->find();
+			$templateId = explode("_", $type)[1] ?? "";
+			$message_template = ctype_digit($templateId) && (int) $templateId > 0
+				? \App\Support\ThinkDbBridge::name("message_template")->field("template_id,content")->where("id", $templateId)->find()
+				: null;
 		} else {
 			$message_template = \App\Support\ThinkDbBridge::name("message_template_link")->alias("a")->field("b.template_id,b.content")->join("message_template b", "b.id = a.sms_temp_id")->where("a.type", $type)->where("a.range_type", $range_type)->where("a.sms_operator", $sms_operator)->find();
 		}
-		$message_template["content"] = $content ? $content : $message_template["content"];
-		$log_data = ["uid" => $uid ?? "", "params" => json_encode($params) ?? "", "phone_code" => $phone_code ?? "", "phone" => $phone ?? "", "template_code" => $message_template["template_id"] ?? "", "content" => $message_template["content"] ?? "", "status" => $status, "create_time" => time(), "is_admin" => $admin, "is_wx" => $wx, "fail_reason" => empty($msg) ? "" : $msg, "ip" => get_client_ip6(), "port" => get_remote_port()];
+		$log_data = ["uid" => $uid ?? "", "params" => json_encode($params) ?? "", "phone_code" => $phone_code ?? "", "phone" => $phone ?? "", "template_code" => $message_template["template_id"] ?? "", "content" => $content ?: ($message_template["content"] ?? ""), "status" => $status, "create_time" => time(), "is_admin" => $admin, "is_wx" => $wx, "fail_reason" => empty($msg) ? "" : $msg, "ip" => get_client_ip6(), "port" => get_remote_port()];
 		return \App\Support\ThinkDbBridge::name("message_log")->insert($log_data);
 	}
 	public function sendSmsForMarerking($phone, $msgid, $param, $sync = false, $uid = "", $delay_time = 0, $is_market = false)
@@ -128,6 +129,11 @@ class Sms
 			}
 		}
 		$message_template = \App\Support\ThinkDbBridge::name("message_template")->where("id", $msgid)->find();
+		if (!$message_template) {
+			$message = lang("短信模板不存在");
+			$this->sms_log("msgid_" . $msgid, $rangeType, $phone, $param, $uid, 0, 0, 0, $message);
+			return ["status" => 400, "msg" => $message];
+		}
 		$templateParam = $param;
 		$phone = $this->mobile86($rangeType, $phone);
 		$params = ["content" => $message_template["content"], "template_id" => $message_template["template_id"], "sms_operator" => $message_template["sms_operator"], "mobile" => $phone];

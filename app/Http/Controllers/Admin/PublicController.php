@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Services\Captcha\CaptchaManager;
-
 use App\Jobs\SendMailJob;
+use App\Services\Logic\Email;
+use App\Services\Logic\Sms;
 use App\Support\AdminAccess;
 use App\Support\AdminSession;
 use App\Support\ResourcePoolEndpoint;
@@ -150,7 +151,7 @@ class PublicController extends BaseController
 	 */
 	public function asyncSmsMessage()
 	{
-		$input = file_get_contents("php://input");
+		$input = request()->getContent();
 		$data = json_decode($input, true);
 		$sign = $data["sign"];
 		unset($data["sign"]);
@@ -168,27 +169,17 @@ class PublicController extends BaseController
 			if ($delay_time >= 100) {
 				$delay_time = 100 + ($delay_time - 100) / 100;
 			}
-			$sms_logic = new \app\common\logic\Sms();
+			$sms_logic = app(Sms::class);
 			$clients = explode(",", trim($data["clients"], ","));
 			$clients_get = array_slice($clients, 0, $data["batch_num"]);
 			$clients_after = array_slice($clients, $data["batch_num"]);
 			if ($data["send_type"] == "clients_and_host") {
-				$clients_and_host = [];
-				foreach ($clients_get as $k => $v) {
-					$list = explode(":", $v);
-					$clients_and_host[$k]["id"] = $list[0];
-					$clients_and_host[$k]["host_id"] = $list[1];
-					$_clients_get[] = $list[0];
-				}
-				$_clients_get = array_unique(array_filter($_clients_get));
-				$send_clients = \App\Support\ThinkDbBridge::name("clients")->field("id,concat(phone_code,'',phonenumber) as mobile")->whereIn("id", $_clients_get)->select()->toArray();
-				foreach ($send_clients as $k => $v) {
-					$_send_clients[$v["id"]] = $v;
-				}
-				foreach ($clients_and_host as $k => $v) {
-					$vv = $_send_clients[$v["id"]];
-					$vv["host_id"] = $v["host_id"];
-					$sms_logic->sendSmsBefore($vv, $data["send_type"], $data["msgid"], $data["template"], $data["template"]["sms_operator"], false, $data["delay_time"]);
+				foreach ($this->bulkHostRecipients($clients_get) as $recipient) {
+					if (!empty($recipient["mobile"])) {
+						$sms_logic->sendSmsBefore([
+							"id" => $recipient["id"], "host_id" => $recipient["host_id"], "mobile" => $recipient["mobile"],
+						], $data["send_type"], $data["msgid"], $data["template"], $data["template"]["sms_operator"], false, $data["delay_time"]);
+					}
 				}
 			} else {
 				$send_clients = \App\Support\ThinkDbBridge::name("clients")->field("id,concat(phone_code,'',phonenumber) as mobile")->whereIn("id", $clients_get)->select()->toArray();
@@ -221,7 +212,7 @@ class PublicController extends BaseController
 	 */
 	public function asyncEmailMessage()
 	{
-		$input = file_get_contents("php://input");
+		$input = request()->getContent();
 		$data = json_decode($input, true);
 		$sign = $data["sign"];
 		unset($data["sign"]);
@@ -239,26 +230,19 @@ class PublicController extends BaseController
 			if ($delay_time >= 100) {
 				$delay_time = 100 + ($delay_time - 100) / 100;
 			}
-			$email_logic = new \app\common\logic\Email();
+			$email_logic = app(Email::class);
 			$clients = explode(",", trim($data["clients"], ","));
 			$clients_get = array_slice($clients, 0, $data["batch_num"]);
 			$clients_after = array_slice($clients, $data["batch_num"]);
 			if ($data["send_type"] == "clients_and_host") {
-				$clients_and_host = [];
-				foreach ($clients_get as $k => $v) {
-					$list = explode(":", $v);
-					$clients_and_host[$k]["id"] = $list[0];
-					$clients_and_host[$k]["host_id"] = $list[1];
-					$_clients_get[] = $list[0];
-				}
-				$_clients_get = array_unique(array_filter($_clients_get));
-				$send_clients = \App\Support\ThinkDbBridge::name("clients")->field("id,email")->whereIn("id", $_clients_get)->select()->toArray();
-				foreach ($send_clients as $k => $v) {
-					$_send_clients[$v["id"]] = $v;
-				}
-				foreach ($clients_and_host as $k => $v) {
-					$vv = $_send_clients[$v["id"]];
-					$vv["host_id"] = $v["host_id"];
+				foreach ($this->bulkHostRecipients($clients_get) as $recipient) {
+					if (empty($recipient["email"])) {
+						continue;
+					}
+					$vv = [
+						"id" => $recipient["id"], "host_id" => $recipient["host_id"], "email" => $recipient["email"],
+						"productid" => $recipient["productid"], "invoiceid" => 0,
+					];
 					$email_message = $email_logic->replaceEmailContentParams($data["email_message"], $vv);
 					$email_message = htmlspecialchars_decode($email_message);
 					$email_logic->sendEmailDiy($vv["id"], $data["email_subject"], $email_message, $data["email_attachments"], "general", false, "", "", $data["delay_time"]);
@@ -285,6 +269,35 @@ class PublicController extends BaseController
 		} else {
 			echo "fail";
 		}
+	}
+	private function bulkHostRecipients(array $entries): array
+	{
+		$pairs = [];
+		foreach ($entries as $entry) {
+			$parts = explode(":", $entry);
+			$clientId = filter_var(trim($parts[0]), FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+			$hostId = filter_var(trim($parts[1] ?? ""), FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+			if ($clientId !== false && $hostId !== false) {
+				$pairs[] = ["id" => $clientId, "host_id" => $hostId];
+			}
+		}
+		if (!$pairs) {
+			return [];
+		}
+		$hosts = ThinkDbBridge::name("host")->alias("h")
+			->join("clients c", "c.id=h.uid")
+			->field("h.id as host_id,h.productid,c.id,c.email,c.phone_code,c.phonenumber")
+			->whereIn("h.id", array_column($pairs, "host_id"))->select()->toArray();
+		$byHost = array_column($hosts, null, "host_id");
+		$recipients = [];
+		foreach ($pairs as $pair) {
+			$host = $byHost[$pair["host_id"]] ?? null;
+			if ($host && (int) $host["id"] === $pair["id"]) {
+				$mobile = $host["phonenumber"] ? $host["phone_code"] . $host["phonenumber"] : "";
+				$recipients[] = $pair + ["productid" => $host["productid"], "email" => $host["email"], "mobile" => $mobile];
+			}
+		}
+		return $recipients;
 	}
 	/**
 	 * @title 异步发送站内信

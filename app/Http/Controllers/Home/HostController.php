@@ -555,9 +555,9 @@ class HostController extends CommonController
 			$cloud_os = [];
 			$cloud_os_group = [];
 			foreach ($sub as $v) {
-				$arr = explode("|", $v["option_name"]);
-				if (strpos($arr[1], "^") !== false) {
-					$arr2 = explode("^", $arr[1]);
+				$label = explode("|", $v["option_name"])[1] ?? null;
+				if (str_contains((string) $label, "^")) {
+					$arr2 = explode("^", $label);
 					if (empty($arr2[0]) || empty($arr2[1])) {
 						continue;
 					}
@@ -566,7 +566,7 @@ class HostController extends CommonController
 					}
 					$cloud_os[] = ["id" => $v["id"], "name" => $arr2[1], "group" => $arr2[0]];
 				} else {
-					$cloud_os[] = ["id" => $v["id"], "name" => $arr[1]];
+					$cloud_os[] = ["id" => $v["id"], "name" => $label];
 				}
 			}
 			if (!empty($cloud_os_group)) {
@@ -780,9 +780,9 @@ class HostController extends CommonController
 		$cloud_os = [];
 		$cloud_os_group = [];
 		foreach ($sub as $v) {
-			$arr = explode("|", $v["option_name"]);
-			if (strpos($arr[1], "^") !== false) {
-				$arr2 = explode("^", $arr[1]);
+			$label = explode("|", $v["option_name"])[1] ?? null;
+			if (str_contains((string) $label, "^")) {
+				$arr2 = explode("^", $label);
 				if (empty($arr2[0]) || empty($arr2[1])) {
 					continue;
 				}
@@ -791,7 +791,7 @@ class HostController extends CommonController
 				}
 				$cloud_os[] = ["id" => $v["id"], "name" => $arr2[1], "group" => $arr2[0]];
 			} else {
-				$cloud_os[] = ["id" => $v["id"], "name" => $arr[1]];
+				$cloud_os[] = ["id" => $v["id"], "name" => $label];
 			}
 		}
 		if (!empty($cloud_os_group)) {
@@ -1493,9 +1493,9 @@ class HostController extends CommonController
 			if (!in_array($v["id"], $data_config_id)) {
 				continue;
 			}
-			$arr = explode("|", $v["option_name"]);
-			if (strpos($arr[1], "^") !== false) {
-				$arr2 = explode("^", $arr[1]);
+			$label = explode("|", $v["option_name"])[1] ?? null;
+			if (str_contains((string) $label, "^")) {
+				$arr2 = explode("^", $label);
 				if (empty($arr2[0]) || empty($arr2[1])) {
 					continue;
 				}
@@ -1504,7 +1504,7 @@ class HostController extends CommonController
 				}
 				$cloud_os[] = ["id" => $v["id"], "name" => $arr2[1], "group" => $arr2[0]];
 			} else {
-				$cloud_os[] = ["id" => $v["id"], "name" => $arr[1]];
+				$cloud_os[] = ["id" => $v["id"], "name" => $label];
 			}
 		}
 		if (!empty($cloud_os_group)) {
@@ -2829,9 +2829,9 @@ class HostController extends CommonController
 			if (!in_array($v["id"], $data_config_id)) {
 				continue;
 			}
-			$arr = explode("|", $v["option_name"]);
-			if (strpos($arr[1], "^") !== false) {
-				$arr2 = explode("^", $arr[1]);
+			$label = explode("|", $v["option_name"])[1] ?? null;
+			if (str_contains((string) $label, "^")) {
+				$arr2 = explode("^", $label);
 				if (empty($arr2[0]) || empty($arr2[1])) {
 					continue;
 				}
@@ -2840,7 +2840,7 @@ class HostController extends CommonController
 				}
 				$cloud_os[] = ["id" => $v["id"], "name" => $arr2[1], "group" => $arr2[0]];
 			} else {
-				$cloud_os[] = ["id" => $v["id"], "name" => $arr[1]];
+				$cloud_os[] = ["id" => $v["id"], "name" => $label];
 			}
 		}
 		if (!empty($cloud_os_group)) {

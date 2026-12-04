@@ -654,8 +654,8 @@ class LogRecordController extends AdminBaseController
 					foreach ($attachment as $at_item) {
 						$at_info = explode("^", $at_item);
 						$temp = [];
-						$temp["path"] = $_SERVER["REQUEST_SCHEME"] . "://" . $request->host() . config("system_message_url") . $at_item;
-						$temp["name"] = $at_info[1];
+						$temp["path"] = ($_SERVER["REQUEST_SCHEME"] ?? request()->getScheme()) . "://" . $request->host() . config("system_message_url") . $at_item;
+						$temp["name"] = $at_info[1] ?? null;
 						$attachment_arr[] = $temp;
 					}
 					$item["attachment"] = $attachment_arr;

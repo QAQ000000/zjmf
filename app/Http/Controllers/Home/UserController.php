@@ -1816,8 +1816,10 @@ class UserController extends CommonController
 	 */
 	public function logOut()
 	{
-		$authorization = explode(" ", $this->request->header()["authorization"])[1];
-		\think\facade\Cache::delete("client_user_login_token_" . $authorization);
+		$token = request()->attributes->get("authenticated_client_token");
+		if (is_string($token) && $token !== "") {
+			\think\facade\Cache::delete("client_user_login_token_" . $token);
+		}
 		active_logs(sprintf($this->lang["User_home_loginout"], $this->request->uid), $this->request->uid, 1);
 		active_logs(sprintf($this->lang["User_home_loginout"], $this->request->uid), $this->request->uid, 1, 2);
 		if (!empty($this->request->uid)) {
