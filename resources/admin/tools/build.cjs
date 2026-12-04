@@ -168,7 +168,8 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
             definition.chunk === chunk && definition.registrationIndex === targetChunk.registrations.length - 1
         );
         if (!anchor || index.modules[id]) throw new Error('Invalid extension registration for ' + id);
-        const factory = readFactories(path.join(sources, source), {component: {views: [{index: 0, template: true}]}}).get(null);
+        const component = path.extname(source) === '.vue' ? {views: [{index: 0, template: true}]} : undefined;
+        const factory = readFactories(path.join(sources, source), {component}).get(null);
         const changes = factoryChanges.get(anchor.file) ?? [];
         const offset = anchor.range.end[2];
         changes.push({start: offset, end: offset, text: ',' + JSON.stringify(id) + ':' + await compileFactory(factory)});

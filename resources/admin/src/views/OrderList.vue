@@ -191,6 +191,7 @@ export default function (e, t, a) {
     i = a("dd77"),
     o = a("af9c"),
     orderHosts = a("admin-order-hosts"),
+    orderActions = a("admin-order-actions"),
     l = {
       components: { AdminOrderHosts: orderHosts.default },
       mixins: [orderHosts.orderList],
@@ -428,73 +429,13 @@ export default function (e, t, a) {
           this.search.order = e.prop, "ascending" === e.order ? this.search.sort = "asc" : this.search.sort = "desc", this.getData();
         },
         examPassHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.verification_confirm, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.examLoading = !0, t.next = 3, Object(o["j"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 3:
-                  a = t.sent, r = a.data, 200 === r.status ? (e.getData(), e.$message.success(r.msg)) : e.$message.warning(r.msg), e.examLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          orderActions.confirmOrderAction(this, "verification_confirm", "examLoading", o["j"]);
         },
         cancelOrderHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.determine_cancel_confirm, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.cancelLoading = !0, t.next = 3, Object(o["a"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 3:
-                  a = t.sent, r = a.data, 200 === r.status ? (e.getData(), e.$message.success(r.msg)) : e.$message.warning(r.msg), e.cancelLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          orderActions.confirmOrderAction(this, "determine_cancel_confirm", "cancelLoading", o["a"]);
         },
         deleteOrderHandleClick: function () {
-          var e = this;
-          0 === this.selectedTableDataIds.length ? this.$message.warning(this.$lang.select_operate_data) : this.$confirm(this.$lang.delete_order_confirm, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            type: "warning"
-          }).then(Object(n["a"])(regeneratorRuntime.mark(function t() {
-            var a, r;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return e.deleteLoading = !0, t.next = 3, Object(o["e"])({
-                    ids: e.selectedTableDataIds
-                  });
-                case 3:
-                  a = t.sent, r = a.data, 200 === r.status ? (e.getData(), e.$message.success(r.msg)) : e.$message.warning(r.msg), e.deleteLoading = !1;
-                case 7:
-                case "end":
-                  return t.stop();
-              }
-            }, t);
-          }))).catch(function () {});
+          orderActions.confirmOrderAction(this, "delete_order_confirm", "deleteLoading", o["e"]);
         },
         sendMessageHandleClick: function () {},
         handleSizeChange(limit) {

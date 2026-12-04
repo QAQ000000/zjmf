@@ -11,6 +11,11 @@
       "source": "components/AdminOrderHosts.vue"
     },
     {
+      "id": "admin-order-actions",
+      "chunk": "app~5a11b65b",
+      "source": "factories/order-batch-actions.js"
+    },
+    {
       "id": "upstream-expiry-monitor",
       "chunk": "ZjmfApi~31ecd969",
       "source": "views/UpstreamExpiryMonitor.vue",

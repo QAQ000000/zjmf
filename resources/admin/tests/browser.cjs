@@ -394,6 +394,8 @@ async function collect(browser, root, frozen = false, htmlOnly = false) {
 
         const sessionFlows = await sessions.exercise({site, pageFor, stylesheet, frozen});
         if (!frozen) {
+            await operations.verifyOrderActions(site, pageFor);
+            await operations.verifySalesFilters(site, pageFor);
             await operations.verifySalesLabels(site, pageFor);
             await htmlBoundaries.exercise({site, pageFor});
             const context = await browser.newContext();
@@ -446,7 +448,8 @@ async function collect(browser, root, frozen = false, htmlOnly = false) {
         return {
             initialScripts: initialScripts.map(normalizeAsset),
             assets: Object.fromEntries(Object.entries(network)
-                .filter(([label]) => label !== 'sales-labels' && !label.startsWith('html-'))
+                .filter(([label]) => !['sales-labels', 'sales-filters'].includes(label) &&
+                    !label.startsWith('actions-') && !label.startsWith('html-'))
                 .map(([label, events]) => [label, [...new Set(events.filter(event => event.asset).map(event => event.asset))].sort()])),
             external: [...new Set(external)].sort(),
             login: {username: loginAttempts[0].body.username, method: loginAttempts[0].endpoint, style: loginStyle},

@@ -3,15 +3,19 @@ const {readFileSync} = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {test} = require('node:test');
+const asyncToGenerator = require('@babel/runtime/helpers/asyncToGenerator');
+const regeneratorRuntime = require('regenerator-runtime');
 
 function loadFactory(source, services = {}) {
     const vue = readFileSync(path.join(__dirname, '../src', source + '.vue'), 'utf8');
     const factory = vue.match(/<script>([\s\S]*?)<\/script>/)[1].replace('export default function', '(function') + ')';
     const exports = {};
-    const requireModule = id => services[id] || (id === '2877' ? {a: component => ({exports: component})} : {});
+    const requireModule = id => services[id] ?? {
+        '1da1': {a: asyncToGenerator}, '2877': {a: component => ({exports: component})},
+    }[id] ?? {};
     requireModule.r = () => {};
     vm.runInNewContext(factory, {
-        __adminRender0() {}, __adminStaticRenderFns0: [],
+        __adminRender0() {}, __adminStaticRenderFns0: [], regeneratorRuntime,
         window: {document: {body: {clientWidth: 1440}}, zjmf_cw_lang: {}},
         localStorage: {getItem: () => '50'}, location: {href: '/admin/#/order-list'},
     })({}, exports, requireModule);
@@ -42,6 +46,120 @@ const host = (hostid, name = 'Host') => ({hostid, uid: 70, name, domain: 'exampl
 const detail = (list, count = 35) => ({data: {status: 200, data: {list, count}}});
 const orderList = (list, count = list.length) => ({data: {status: 200, list, count, price_total: 57.11, price_total_page: 31.52}});
 const plain = value => JSON.parse(JSON.stringify(value));
+const settleAction = () => new Promise(resolve => setImmediate(resolve));
+
+function loadOrderActions(pageName, request) {
+    const helper = readFileSync(path.join(__dirname, '../src/factories/order-batch-actions.js'), 'utf8');
+    const orderActions = {exports: {}};
+    vm.runInNewContext('(' + helper.replace('export default ', '') + ')')(orderActions, orderActions.exports);
+
+    const chunk = pageName === 'OrderList' ? 'OrderList~31ecd969' : 'ConfigureEdit~taskQueue~31ecd969';
+    const source = readFileSync(path.join(__dirname, '../src/factories', chunk + '.js'), 'utf8');
+    const factory = vm.runInNewContext('(' + source.replace('export default ', '') + ')')['0:af9c'];
+    const api = {exports: {}};
+    const requireModule = id => {
+        assert.equal(id, 'a27e');
+        return {a: request};
+    };
+    requireModule.d = (exports, key, get) => Object.defineProperty(exports, key, {get});
+    factory(api, api.exports, requireModule);
+    const {exports: shared} = loadFactory('components/AdminOrderHosts');
+    return loadFactory('views/' + pageName, {
+        'admin-order-hosts': shared, 'admin-order-actions': orderActions.exports, af9c: api.exports,
+    }).exports.default;
+}
+
+for (const page of ['OrderList', 'SupplierOrderList']) {
+    for (const [action, messageKey, loadingKey, url, method, payloadKey] of [
+        ['examPassHandleClick', 'verification_confirm', 'examLoading', 'order/check', 'post', 'data'],
+        ['cancelOrderHandleClick', 'determine_cancel_confirm', 'cancelLoading', 'order/cancel', 'post', 'data'],
+        ['deleteOrderHandleClick', 'delete_order_confirm', 'deleteLoading', 'orders/delete', 'delete', 'params'],
+    ]) {
+        test(page + ' ' + action + ' preserves confirmation, request and response behavior', async () => {
+            const events = [];
+            const confirmations = [];
+            const requests = [];
+            const refresh = deferred();
+            const component = loadOrderActions(page, config => {
+                const response = deferred();
+                requests.push({config, response});
+                events.push(['request', instance[loadingKey]]);
+                return response.promise;
+            });
+            const instance = mount(component, {
+                $lang: {select_operate_data: 'Select orders', [messageKey]: 'Confirm operation',
+                    hint: 'Hint', confirm: 'Confirm', cancel: 'Cancel'},
+                $message: {
+                    success: message => events.push(['success', message, instance[loadingKey]]),
+                    warning: message => events.push(['warning', message, instance[loadingKey]]),
+                },
+                $confirm(title, label, options) {
+                    const confirmation = deferred();
+                    confirmations.push(confirmation);
+                    events.push(['confirm', title, label, plain(options)]);
+                    return confirmation.promise;
+                },
+            });
+            instance.getData = () => {
+                events.push(['refresh', instance[loadingKey]]);
+                return refresh.promise;
+            };
+            const prompt = ['confirm', 'Confirm operation', 'Hint', {
+                confirmButtonText: 'Confirm', cancelButtonText: 'Cancel', type: 'warning',
+            }];
+
+            assert.equal(instance[action](), undefined);
+            assert.deepEqual(events.splice(0), [['warning', 'Select orders', false]]);
+            assert.equal(confirmations.length, 0);
+            assert.equal(requests.length, 0);
+
+            instance.selectedTableDataIds = [41];
+            for (const reason of ['cancel', 'close']) {
+                assert.equal(instance[action](), undefined);
+                assert.deepEqual(events.splice(0), [prompt]);
+                confirmations.at(-1).reject(reason);
+                await settleAction();
+                assert.deepEqual(events, []);
+                assert.equal(requests.length, 0);
+                assert.equal(instance[loadingKey], false);
+            }
+
+            for (const [status, expected] of [
+                [200, [['refresh', true], ['success', 'Fixture response', true]]],
+                ['200', [['warning', 'Fixture response', true]]],
+                [400, [['warning', 'Fixture response', true]]],
+                [null, []],
+            ]) {
+                instance.selectedTableDataIds = [41];
+                assert.equal(instance[action](), undefined);
+                assert.deepEqual(events.splice(0), [prompt]);
+                assert.equal(instance[loadingKey], false);
+                const requestCount = requests.length;
+
+                instance.selectedTableDataIds = [53, 52];
+                confirmations.at(-1).resolve();
+                await settleAction();
+                assert.equal(requests.length, requestCount + 1);
+                assert.deepEqual(plain(requests.at(-1).config), {url, method, [payloadKey]: {ids: [53, 52]}});
+                assert.equal(requests.at(-1).config[payloadKey].ids, instance.selectedTableDataIds);
+                assert.deepEqual(events.splice(0), [['request', true]]);
+                for (const other of ['examLoading', 'cancelLoading', 'deleteLoading'].filter(key => key !== loadingKey)) {
+                    assert.equal(instance[other], false);
+                }
+
+                if (status === null) {
+                    requests.at(-1).response.reject(new Error('Fixture request failure'));
+                } else {
+                    requests.at(-1).response.resolve({data: {status, msg: 'Fixture response'}});
+                }
+                await settleAction();
+                assert.deepEqual(events.splice(0), expected);
+                assert.equal(instance[loadingKey], status === null);
+            }
+            refresh.resolve();
+        });
+    }
+}
 
 for (const name of ['OrderList', 'SupplierOrderList']) {
     test(name + ' requests one summary item, retains the supplier filter, and merges commission by ID', async () => {

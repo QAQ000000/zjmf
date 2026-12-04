@@ -202,6 +202,23 @@ export default function (t, e, a) {
       data: t
     });
   }
+  function applySearchResult(page, data) {
+    if (data.status !== 200) {
+      page.$message.error(data.msg);
+      return;
+    }
+    page.tableData = data.record;
+    page.total = data.total;
+    page.typeOptions = data.type;
+    page.loading = "hidden";
+  }
+  function searchParameters(page, field) {
+    const parameters = { id: page.id, page: page.currentPage, limit: page.limit };
+    if (field) {
+      parameters[field] = page.search.input;
+    }
+    return parameters;
+  }
   function m() {
     return Object(l["a"])({
       url: "sale/sale_users"
@@ -495,60 +512,24 @@ export default function (t, e, a) {
             }, e);
           }))();
         },
-        handleSizeChange: function (t) {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  e.limit = t, s = e.id, e.getTableData(s);
-                case 3:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async handleSizeChange(limit) {
+          this.limit = limit;
+          const id = this.id;
+          this.getTableData(id);
         },
-        currentChange: function (t) {
-          var e = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function a() {
-            var s;
-            return regeneratorRuntime.wrap(function (a) {
-              while (1) switch (a.prev = a.next) {
-                case 0:
-                  s = e.id, e.currentPage = t, e.getTableData(s);
-                case 3:
-                case "end":
-                  return a.stop();
-              }
-            }, a);
-          }))();
+        async currentChange(page) {
+          const id = this.id;
+          this.currentPage = page;
+          this.getTableData(id);
         },
         searchChangeType: function () {
           this.search.input = "";
         },
-        changeSearch: function () {
-          var t = this;
-          return Object(n["a"])(regeneratorRuntime.mark(function e() {
-            var a, s;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return t.obj = {
-                    id: t.id,
-                    page: t.currentPage,
-                    limit: t.limit,
-                    type: t.type
-                  }, t.loading = "visible", e.next = 4, c(t.obj);
-                case 4:
-                  a = e.sent, s = a.data, 200 !== s.status ? t.$message.error(s.msg) : (t.tableData = s.record, t.total = s.total, t.typeOptions = s.type, t.loading = "hidden");
-                case 7:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))();
+        async changeSearch() {
+          this.obj = { id: this.id, page: this.currentPage, limit: this.limit, type: this.type };
+          this.loading = "visible";
+          const response = await c(this.obj);
+          applySearchResult(this, response.data);
         },
         changeText: function () {
           this.tableDataReady && this.topDataReady && (1 !== this.timetype && this.timetype ? 2 === this.timetype ? this.cycleContent = this.$lang.three_months : 3 === this.timetype ? this.cycleContent = this.$lang.all : 4 === this.timetype && (this.cycleContent = this.$lang.custom) : this.cycleContent = this.$lang.this_month);
@@ -577,35 +558,21 @@ export default function (t, e, a) {
       watch: {
         "search.input": {
           handler: function () {
-            var t = this;
-            this.search.timer && clearTimeout(this.search.timer), this.search.timer = setTimeout(Object(n["a"])(regeneratorRuntime.mark(function e() {
-              var a, s;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    return "" === t.searchType ? t.obj = {
-                      id: t.id,
-                      page: t.currentPage,
-                      limit: t.limit
-                    } : "name" === t.searchType ? t.obj = {
-                      id: t.id,
-                      page: t.currentPage,
-                      limit: t.limit,
-                      name: t.search.input
-                    } : "pname" === t.searchType && (t.obj = {
-                      id: t.id,
-                      page: t.currentPage,
-                      limit: t.limit,
-                      pname: t.search.input
-                    }), t.loading = "visible", e.next = 4, c(t.obj);
-                  case 4:
-                    a = e.sent, s = a.data, 200 !== s.status ? t.$message.error(s.msg) : (t.tableData = s.record, t.total = s.total, t.typeOptions = s.type, t.loading = "hidden");
-                  case 7:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            })), 200);
+            if (this.search.timer) {
+              clearTimeout(this.search.timer);
+            }
+            this.search.timer = setTimeout(async () => {
+              if (this.searchType === "") {
+                this.obj = searchParameters(this);
+              } else if (this.searchType === "name") {
+                this.obj = searchParameters(this, "name");
+              } else if (this.searchType === "pname") {
+                this.obj = searchParameters(this, "pname");
+              }
+              this.loading = "visible";
+              const response = await c(this.obj);
+              applySearchResult(this, response.data);
+            }, 200);
           },
           deep: !0
         }

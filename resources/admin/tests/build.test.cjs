@@ -164,11 +164,14 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.deepEqual(candidateFactories['upstream-expiry-monitor'][0].require, ['a27e']);
         assert.deepEqual(candidateFactories['admin-alert-contact'][0].require, []);
         assert.deepEqual(candidateFactories['admin-order-hosts'][0].require, ['a27e']);
+        assert.deepEqual(candidateFactories['admin-order-actions'][0].require, []);
         for (const id of ['343a', '92cc']) {
             for (const factory of baselineFactories[id]) factory.require = [...factory.require, 'admin-alert-contact'].sort();
         }
         for (const id of ['4707', 'fb63']) {
-            for (const factory of baselineFactories[id]) factory.require = [...factory.require, 'admin-order-hosts'].sort();
+            for (const factory of baselineFactories[id]) {
+                factory.require = [...factory.require, 'admin-order-actions', 'admin-order-hosts'].sort();
+            }
         }
         // CustomerProduct initializes its popover state with plain objects.
         const customerProduct = baselineFactories['2e50'][0];
