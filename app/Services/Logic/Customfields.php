@@ -203,7 +203,7 @@ class Customfields
 			foreach ($custom_data as $key => $value) {
 				$custom_config_data[$key] = $value;
 				if ($value["fieldtype"] == "dropdown") {
-					$custom_option = $value["fieldoptions"];
+					$custom_option = (string) ($value["fieldoptions"] ?? "");
 					if ($value["required"] == 1) {
 						$custom_config_data[$key]["dropdown_option"] = explode(",", $custom_option) ?: [];
 					} else {

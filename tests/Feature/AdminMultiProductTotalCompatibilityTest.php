@@ -64,8 +64,8 @@ class AdminMultiProductTotalCompatibilityTest extends TestCase
     {
         $this->seedProduct(51, '第一台云服务器', 100, 10);
         $this->seedProduct(52, '第二台云服务器', 200, 15);
-        $this->seedOption(31, 131, 1, 'memory|内存', 'large|大内存', 20, 2);
-        $this->seedOption(32, 132, 4, 'disk|磁盘', 'capacity|GB', 3, 1);
+        $this->seedOption(31, 131, 1, 'memory|内存', 'large|大内存', 20, 2, 51);
+        $this->seedOption(32, 132, 4, 'disk|磁盘', 'capacity|GB', 3, 1, 52);
         foreach ([51, 52] as $id) {
             // A field ID equal to its product ID exposes the old preview's
             // updateCustomValue(fieldId, productId, ...) accidental write.
@@ -108,7 +108,9 @@ class AdminMultiProductTotalCompatibilityTest extends TestCase
             'zero renewal is free renewal' => ['', '0', '132.00', '0.00', '10.00', '100.00', '20'],
             'decimal zero renewal is free renewal' => ['', '0.00', '132.00', '0.00', '10.00', '100.00', '20'],
             'positive renewal changes recurring only' => ['', '90.25', '132.00', '90.25', '10.00', '100.00', '20'],
-            'positive first price includes options and waives setup' => ['80.50', '', '80.50', '80.50', '0.00', '80.5', '0.00'],
+            'negative overrides use catalog' => ['-1', '-2', '132.00', '120.00', '10.00', '100.00', '20'],
+            'zero first price includes options and waives setup' => ['0', '', '0.00', '120.00', '0.00', '0', '0.00'],
+            'positive first price includes options and waives setup' => ['80.50', '', '80.50', '120.00', '0.00', '80.5', '0.00'],
         ];
     }
 
@@ -176,6 +178,9 @@ class AdminMultiProductTotalCompatibilityTest extends TestCase
         string $cycle, bool $hasPrice
     ): void {
         $this->seedProduct(11, '免费云服务器', 0, 0);
+        if ($cycle === 'free') {
+            DB::table('products')->where('id', 11)->update(['pay_type' => '{"pay_type":"free"}']);
+        }
         if (!$hasPrice) {
             DB::table('pricing')->delete();
         }
@@ -193,7 +198,7 @@ class AdminMultiProductTotalCompatibilityTest extends TestCase
         $this->seedProduct(11, '普通云服务器', 100, 10);
         $this->seedProduct(12, '上游云服务器', 100, 10);
         DB::table('products')->where('id', 12)->update([
-            'api_type' => 'zjmf_api', 'upstream_version' => 1,
+            'api_type' => 'zjmf_api', 'upstream_pid' => 123, 'upstream_version' => 1,
             'upstream_price_type' => 'percent', 'upstream_price_value' => 150,
         ]);
         $this->seedOption(31, 131, 1, 'memory|内存', 'large|大内存', 20, 2);
@@ -298,6 +303,7 @@ class AdminMultiProductTotalCompatibilityTest extends TestCase
         int $type, int $value
     ): void {
         $this->seedProduct(11, '免费配置云服务器', 100, 10);
+        DB::table('products')->where('id', 11)->update(['pay_type' => '{"pay_type":"free"}']);
         $this->seedOption(31, 131, $type, '配置项', '配置子项', 20, 2);
         DB::table('pricing')->delete();
 
@@ -349,10 +355,11 @@ class AdminMultiProductTotalCompatibilityTest extends TestCase
     }
 
     private function seedOption(
-        int $id, int $subId, int $type, string $name, string $subName, int $monthly, int $setup
+        int $id, int $subId, int $type, string $name, string $subName, int $monthly, int $setup, int $pid = 11
     ): void {
+        DB::table('product_config_links')->insert(['pid' => $pid, 'gid' => $id]);
         DB::table('product_config_options')->insert([
-            'id' => $id, 'option_type' => $type, 'option_name' => $name,
+            'id' => $id, 'gid' => $id, 'option_type' => $type, 'option_name' => $name,
         ]);
         DB::table('product_config_options_sub')->insert([
             'id' => $subId, 'config_id' => $id, 'option_name' => $subName,
@@ -404,6 +411,7 @@ class AdminMultiProductTotalCompatibilityTest extends TestCase
                 $table->text($column)->default('');
             }
             $table->integer('upstream_version')->default(0);
+            $table->integer('upstream_pid')->default(0);
             $table->decimal('upstream_price_value', 10, 2)->default(0);
         });
         Schema::create('pricing', function (Blueprint $table) {
@@ -426,8 +434,15 @@ class AdminMultiProductTotalCompatibilityTest extends TestCase
             $table->integer('gid');
             $table->integer('pid');
         });
+        Schema::create('product_config_links', function (Blueprint $table) {
+            $table->integer('pid');
+            $table->integer('gid');
+        });
         Schema::create('product_config_options', function (Blueprint $table) {
             $table->integer('id')->primary();
+            foreach (['gid', 'order', 'hidden'] as $column) {
+                $table->integer($column)->default(0);
+            }
             $table->integer('option_type');
             $table->string('option_name');
             $table->integer('is_discount')->default(1);
@@ -437,6 +452,7 @@ class AdminMultiProductTotalCompatibilityTest extends TestCase
         });
         Schema::create('product_config_options_sub', function (Blueprint $table) {
             $table->integer('id')->primary();
+            $table->integer('sort_order')->default(0);
             $table->integer('config_id');
             $table->string('option_name');
             $table->integer('qty_minimum')->default(1);

@@ -9,7 +9,7 @@ const regeneratorRuntime = require('regenerator-runtime');
 const vue = readFileSync(path.join(__dirname, '../src/views/AddOrder.vue'), 'utf8');
 const factory = vue.match(/<script>([\s\S]*?)<\/script>/)[1].replace('export default function', '(function') + ')';
 const config = (name, fields = {}) => ({data: {status: 200, product: {name}, option: [], custom_fields: [], ...fields}});
-const periods = value => ({data: {data: {product: {cycle: value ? [{label: value, value}] : []}}}});
+const periods = (...values) => ({data: {data: {product: {cycle: values.map(value => ({label: value, value}))}}}});
 const failed = msg => ({data: {status: 400, msg}});
 const plain = value => JSON.parse(JSON.stringify(value));
 const settled = () => new Promise(resolve => setImmediate(resolve));
@@ -20,7 +20,7 @@ function deferred() {
     return {promise, resolve, reject};
 }
 
-function mount(services = {}) {
+function mount(services = {}, context = {}) {
     const quotes = [];
     const submissions = [];
     const messages = [];
@@ -29,6 +29,7 @@ function mount(services = {}) {
     const requireModule = id => ({
         '1da1': {a: asyncToGenerator},
         '2877': {a: component => ({exports: component})},
+        '6e81': {a: context.linkage},
         af9c: {
             o: async ({pid}) => config('Product ' + pid),
             q: async () => periods('monthly'),
@@ -50,7 +51,8 @@ function mount(services = {}) {
         $message: {
             error: text => messages.push(text), warning: text => messages.push(text), success: text => messages.push(text),
         },
-        $route: {query: {}},
+        $route: {query: context.query || {}},
+        $store: {state: {addOrderInfo: context.savedClient || {}}, commit() {}},
         $router: {go: step => visits.push(step), push: target => visits.push(target)},
         $refs: {elForm: {validate: callback => callback(true), validateField() {}}},
         $set(target, key, value) { target[key] = value; },
@@ -62,6 +64,10 @@ function mount(services = {}) {
     for (const [name, method] of Object.entries(component.methods)) instance[name] = method.bind(instance);
     return {
         instance, quotes, submissions, messages, visits,
+        initialize() {
+            instance.getGetways = instance.getPromoList = instance.getProductList = () => {};
+            return component.created.call(instance);
+        },
         select(pid, index = 0) {
             instance.productArr[index].id = pid;
             return instance.productSelectChange(pid, index);
@@ -105,26 +111,28 @@ test('switching or reselecting a product invalidates old configuration, periods,
     instance.asyncOrderData = {total: '8.00'};
     const first = app.select(41);
     assertCleared(row, instance);
-    configRequests[0].task.resolve(config('First product'));
+    assert.equal(configRequests.length, 0);
+    periodRequests[0].task.resolve(periods('monthly'));
     await settled();
-    assert.equal(periodRequests[0].pid, 41);
+    assert.equal(configRequests[0].pid, 41);
 
     const second = app.select(42);
     const latest = app.select(42);
     assertCleared(row, instance);
-    configRequests[2].task.resolve(config('Latest product', {custom_fields: [{id: 31, fieldvalue: 'ok'}]}));
+    periodRequests[2].task.resolve(periods('fourly'));
     await settled();
-    periodRequests[1].task.resolve(periods('fourly'));
+    configRequests[1].task.resolve(config('Latest product', {custom_fields: [{id: 31, fieldvalue: 'ok'}]}));
     await latest;
     await settled();
 
-    configRequests[1].task.resolve(config('Earlier selection'));
-    periodRequests[0].task.resolve(periods('monthly'));
+    configRequests[0].task.resolve(config('First product'));
+    periodRequests[1].task.resolve(periods('monthly'));
     await Promise.all([first, second]);
     assert.equal(row.name, 'Latest product');
     assert.equal(row.cycle, 'fourly');
     assert.equal(row.customFieldsArr[0].id, 31);
-    assert.equal(periodRequests.length, 2);
+    assert.equal(periodRequests.length, 3);
+    assert.equal(configRequests.length, 2);
     assert.deepEqual(quotes.map(quote => [quote.pid, quote.billingcycle]), [[[42], ['fourly']]]);
 });
 
@@ -134,7 +142,7 @@ test('transport errors, business errors, and empty periods keep the page and pre
             if (pid === 42) throw new Error('HTTP 500');
             return pid === 43 ? failed('Configuration unavailable') : config('Product ' + pid);
         },
-        q: async ({pid}) => pid === 44 ? failed('Period unavailable') : periods(pid === 45 ? null : 'monthly'),
+        q: async ({pid}) => pid === 44 ? failed('Period unavailable') : pid === 45 ? periods() : periods('monthly'),
     });
     for (const pid of [42, 43, 44, 45]) {
         await app.select(41);
@@ -143,14 +151,7 @@ test('transport errors, business errors, and empty periods keep the page and pre
         const before = app.quotes.length;
         await app.select(pid);
         const row = app.instance.productArr[0];
-        if (pid === 45) {
-            assert.equal(row.name, 'Product 45');
-            assert.equal(row.cycleListOptions.length, 0);
-            assert.ok(!row.cycle);
-            assert.equal(app.instance.asyncOrderData, undefined);
-        } else {
-            assertCleared(row, app.instance);
-        }
+        assertCleared(row, app.instance);
         await app.instance.orderGetTotal();
         await app.instance.submitOrder();
         assert.equal(app.quotes.length, before);
@@ -204,4 +205,133 @@ test('a quote response cannot restore the price after a failed product switch', 
     await first;
     await settled();
     assertCleared(app.instance.productArr[0], app.instance);
+});
+
+test('changing clients refreshes each row and preserves only choices in the new configuration', async () => {
+    const reads = [];
+    const app = mount({
+        q: async args => {
+            reads.push(['periods', plain(args)]);
+            return args.uid === 31 && args.pid === 42 ? periods('yearly') : periods('day', 'monthly');
+        },
+        o: async args => {
+            reads.push(['config', plain(args)]);
+            return config('Product ' + args.pid, {
+                option: [{id: 1, option_type: 1, child: args.uid === 31 ? [{id: 9}] : [{id: 8}, {id: 9}]}],
+                custom_fields: [{id: 3, fieldtype: 'text'}],
+            });
+        },
+    });
+    await app.select(41);
+    app.instance.addOtherProduct();
+    await app.select(42, 1);
+    const [first, second] = app.instance.productArr;
+    first.cycle = 'monthly';
+    await app.instance.productCycleChange(first);
+    second.optionArr[0].option_value = '';
+    second.customFieldsArr[0].fieldvalue = 'asset-42';
+    const offset = reads.length;
+    const refresh = app.instance.handleSelect({id: 31, username: 'New client'});
+    assert.equal(app.instance.asyncOrderData, undefined);
+    assert.equal(first.optionArr.length, 0);
+    await app.instance.submitOrder();
+    assert.equal(app.submissions.length, 0);
+    await refresh;
+
+    assert.deepEqual(reads.slice(offset), [
+        ['periods', {uid: 31, pid: 41, flag: 1}],
+        ['periods', {uid: 31, pid: 42, flag: 1}],
+        ['config', {pid: 41, uid: 31, billingcycle: 'monthly'}],
+        ['config', {pid: 42, uid: 31, billingcycle: 'yearly'}],
+    ]);
+    assert.equal(first.cycle, 'monthly');
+    assert.equal(first.optionArr[0].option_value, 9);
+    assert.equal(second.cycle, 'yearly');
+    assert.equal(second.optionArr[0].option_value, '');
+    assert.equal(second.customFieldsArr[0].fieldvalue, 'asset-42');
+    assert.equal(app.quotes.at(-1).uid, 31);
+    assert.deepEqual(app.quotes.at(-1).billingcycle, ['monthly', 'yearly']);
+    const quotesBeforeClear = app.quotes.length;
+    await app.instance.clearUid();
+    assert.equal(app.instance.formData.uid, '');
+    assert.equal(app.quotes.length, quotesBeforeClear);
+    assert.equal(app.instance.asyncOrderData, undefined);
+    assert.deepEqual(reads.at(-1), ['config', {pid: 42, billingcycle: 'day'}]);
+});
+
+test('prefilled route and store clients reach the initial page and active row requests', async () => {
+    for (const [context, uid, username] of [
+        [{savedClient: {uid: 33, name: 'Saved'}}, 33, 'Saved'],
+        [{savedClient: {uid: 33, name: 'Saved'}, query: {uid: '37', username: 'Route'}}, '37', 'Route'],
+    ]) {
+        const reads = [];
+        const app = mount({q: async args => { reads.push(plain(args)); return periods('monthly'); }}, context);
+        app.instance.productArr[0].id = 41;
+        app.initialize();
+        await settled();
+        assert.equal(app.instance.formData.username, username);
+        assert.deepEqual(reads, [{uid, pid: 41, flag: 1}, {uid}]);
+        assert.equal(app.quotes.at(-1).uid, uid);
+    }
+});
+
+test('a cycle change supersedes previous configuration and linkage responses', async () => {
+    const annual = deferred();
+    const linkage = deferred();
+    const reads = [];
+    const linked = [{id: 7, option_type: 20, checkSubId: 1, sub: [{id: 1}]}];
+    const app = mount({
+        q: async () => periods('monthly', 'annually', 'fourly'),
+        o: args => {
+            reads.push(plain(args));
+            return args.billingcycle === 'annually' ? annual.promise
+                : Promise.resolve(config(args.billingcycle, {option: args.billingcycle === 'fourly'
+                    ? [{...linked[0], sub: [{id: 2}]}] : linked}));
+        },
+    }, {
+        linkage: args => { reads.push(plain(args)); return linkage.promise; },
+    });
+    await app.select(41);
+    const row = app.instance.productArr[0];
+    const linkedChange = app.instance.getLinkAgeList(row, row.optionArr[0]);
+    assert.deepEqual(reads.at(-1), {pid: 41, uid: 27, billingcycle: 'monthly', cid: 7, sub_id: 1});
+    row.cycle = 'annually';
+    const stale = app.instance.productCycleChange(row);
+    assert.equal(app.instance.asyncOrderData, undefined);
+    assert.equal(row.configLoaded, false);
+    row.cycle = 'fourly';
+    await app.instance.productCycleChange(row);
+    linkage.resolve({data: {status: 200, data: [{son: [{id: 99, checkSubId: 100}]}]}});
+    annual.resolve(config('Old config'));
+    await Promise.all([stale, linkedChange]);
+    assert.deepEqual(reads.slice(-2), [
+        {pid: 41, uid: 27, billingcycle: 'annually'},
+        {pid: 41, uid: 27, billingcycle: 'fourly'},
+    ]);
+    assert.equal(row.name, 'fourly');
+    assert.equal(row.optionArr[0].son.length, 0);
+    assert.equal(row.optionArr[0].option_value, undefined);
+    assert.deepEqual(app.quotes.at(-1).billingcycle, ['fourly']);
+});
+
+test('client changes discard older currency reads and quotes', async () => {
+    const oldQuote = deferred();
+    const oldConfig = deferred();
+    const app = mount({
+        q: async ({uid}) => periods(uid === 29 ? 'annually' : 'monthly'),
+        o: async ({uid}) => uid === 28 ? oldConfig.promise : config(String(uid)),
+        l: async ({uid}) => uid === 27 ? oldQuote.promise : {data: {status: 200, total: String(uid)}},
+    });
+    await app.select(41);
+    const stale = app.instance.handleSelect({id: 28, username: 'Middle client'});
+    await settled();
+    await app.instance.handleSelect({id: 29, username: 'Final client'});
+    oldQuote.resolve({data: {status: 200, total: 'Old quote'}});
+    oldConfig.resolve(config('Old config'));
+    await stale;
+    await settled();
+    const row = app.instance.productArr[0];
+    assert.equal(row.name, '29');
+    assert.equal(row.cycle, 'annually');
+    assert.equal(app.instance.asyncOrderData.total, '29');
 });

@@ -295,6 +295,7 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
     try {
         if (addOrderOnly) {
             await operations.verifyAddOrderRecovery(site, pageFor);
+            await operations.verifyAddOrderBilling(site, pageFor);
             assert.deepEqual(rejected, [], 'unhandled browser rejections');
             assert.deepEqual(errors, [], 'uncaught browser errors');
             assert.deepEqual(responseErrors, ['add-order-recovery 500 /admin/orders/set_config']);

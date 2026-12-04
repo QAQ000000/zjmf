@@ -1890,7 +1890,7 @@ function getProductList($type = 0, $id = 0)
 	foreach ($query->select() as $product) {
 		$gid = $product["gid"];
 		unset($product["gid"]);
-		$product["type"] = config("product_type")[$product["type"]];
+		$product["type"] = config("product_type")[$product["type"]] ?? null;
 		$productsByGroup[$gid][] = $product;
 	}
 	foreach ($groups as $k => $v) {

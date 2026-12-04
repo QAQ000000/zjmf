@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Requests\Admin\OrderHostsRequest;
+use App\Services\Cart\CheckoutCartInput;
+use App\Services\Orders\AdminOrderBilling;
 use App\Services\Orders\AdminOrderCommissionCalculator;
 use App\Services\Orders\AdminOrderHosts;
 use App\Services\Orders\AdminOrderLinePricing;
@@ -960,41 +962,26 @@ class OrderController extends GetUserController
 			if (!$product_info) {
 				return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
 			}
-			$pay_type = json_decode((string) ($product_info["pay_type"] ?? ""), true);
-			if (!is_array($pay_type) || !in_array($pay_type["pay_type"] ?? null, ["free", "onetime", "recurring"], true)) {
+			$payType = AdminOrderBilling::payType($product_info["pay_type"] ?? null);
+			if ($payType === null) {
 				return jsonrule(["status" => 400, "msg" => "产品计费配置无效"]);
 			}
-			$cycle = config("billing_cycle") ?? [];
-			$currency_id = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
-			$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->find() ?? [];
-			$product["cycle"] = [];
-			if ($pay_type["pay_type"] === "free") {
-				$product["cycle"][] = ["value" => "free", "label" => $cycle["free"] ?? "free"];
-			} else {
-				$periods = $pay_type["pay_type"] === "onetime" ? ["onetime"] : [
-					"hour", "day", "monthly", "quarterly", "semiannually", "annually",
-					"biennially", "triennially", "fourly", "fively", "sixly", "sevenly",
-					"eightly", "ninely", "tenly",
-				];
-				foreach ($periods as $period) {
-					// An absent price is unavailable, rather than a free paid cycle.
-					if (isset($pricing[$period]) && is_numeric($pricing[$period]) && $pricing[$period] >= 0) {
-						$product["cycle"][] = ["value" => $period, "label" => $cycle[$period] ?? $period];
-					}
-				}
+			[$currency, $error] = $this->configurationCurrency($params["uid"] ?? null);
+			if ($error !== null) {
+				return jsonrule(["status" => 400, "msg" => $error]);
 			}
-			if (!empty($pay_type["pay_ontrial_status"])) {
-				$product["cycle"][] = ["value" => "ontrial", "label" => $cycle["ontrial"] ?? "ontrial"];
+			$pricing = AdminOrderBilling::productPricing($pid, $currency["id"], $payType);
+			$product["cycle"] = [];
+			foreach (AdminOrderBilling::cycles($payType, $pricing) as $cycle => $label) {
+				$product["cycle"][] = ["value" => $cycle, "label" => $label];
 			}
 			$data = ["product" => $product];
 			return jsonrule(["data" => $data, "msg" => lang("SUCCESS MESSAGE")], 200);
 		}
-		if (isset($params["uid"]) && !empty($params["uid"])) {
-			$sessionAdminId = session("ADMIN_ID");
-			if ($sessionAdminId != 1 && $this->user["is_sale"] == 1) {
-				if (!in_array($params["uid"], $this->str)) {
-					return jsonrule(["status" => 400, "msg" => "此销售员没有这个客户，无法添加"]);
-				}
+		if (!in_array($params["uid"] ?? null, [null, "", 0, "0"], true)) {
+			$uid = CheckoutCartInput::positiveInteger($params["uid"]);
+			if (!$uid || !$this->mayAccessClientId($uid)) {
+				return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
 			}
 		}
 		$users = [];
@@ -1017,19 +1004,46 @@ class OrderController extends GetUserController
 		if (!$pid || $pid < 0 || !db("products")->where("id", $pid)->value("id")) {
 			return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
 		}
-		$billingcycle = $data["billingcycle"] ?? "monthly";
-		$defaultcurrency = db("currencies")->field("id,code,prefix,suffix")->where("default", 1)->find();
-		$currencyid = $defaultcurrency["id"] ?? 0;
-		if (!$currencyid) {
-			return jsonrule(["status" => 400, "msg" => "默认货币未配置"]);
+		[$currency, $error] = $this->configurationCurrency($data["uid"] ?? null);
+		if ($error !== null) {
+			return jsonrule(["status" => 400, "msg" => $error]);
+		}
+		$currencyid = $currency["id"];
+		$requestedCycle = $data["billingcycle"] ?? "";
+		$billingcycle = $requestedCycle === "" ? "" : AdminOrderBilling::normalizeCycle($requestedCycle);
+		if ($billingcycle === null) {
+			return jsonrule(["status" => 400, "msg" => "错误的购买周期"]);
 		}
 		$fields = (new \app\common\logic\Customfields())->getCartCustomField($pid, 1);
-		$product = (new \app\common\logic\Cart())->getProductPricing($pid, $currencyid);
+		$product = (new \app\common\logic\Cart())->getProductPricing($pid, $currencyid, null, $billingcycle);
 		if (!$product) {
 			return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
 		}
-		$alloption = controller("home/Cart")->getOptions($pid, $currencyid, true);
+		if (AdminOrderBilling::payType($product["pay_type"]) === null) {
+			return jsonrule(["status" => 400, "msg" => "产品计费配置无效"]);
+		}
+		if ($billingcycle !== "" && !in_array($billingcycle, array_column($product["child"][$currencyid] ?? [], "billingcycle"), true)) {
+			return jsonrule(["status" => 400, "msg" => "错误的购买周期"]);
+		}
+		$alloption = controller("home/Cart")->getOptions($pid, $currencyid, true, $billingcycle);
 		return jsonrule(["status" => 200, "msg" => "请求成功", "product" => $product, "option" => $alloption, "custom_fields" => $fields]);
+	}
+	private function configurationCurrency(mixed $selectedUid): array
+	{
+		if (in_array($selectedUid, [null, "", 0, "0"], true)) {
+			$currency = AdminOrderBilling::currency(null);
+			return [$currency, $currency ? null : "默认货币未配置"];
+		}
+		$uid = CheckoutCartInput::positiveInteger($selectedUid);
+		if (!$uid || !$this->mayAccessClientId($uid)) {
+			return [null, lang("NOT_USER_ID")];
+		}
+		$client = ThinkDbBridge::name("clients")->field("id,currency")->where("id", $uid)->find();
+		if (!$client) {
+			return [null, lang("用户不存在")];
+		}
+		$currency = AdminOrderBilling::currency($client);
+		return [$currency, $currency ? null : "客户币种未配置"];
 	}
 	/**
 	 * @title 多产品--异步请求计算总价
@@ -1068,16 +1082,15 @@ class OrderController extends GetUserController
 	public function getMultiTotal()
 	{
 		$params = $this->request->only(["pid", "billingcycle", "configoption", "price_override", "price_override_renew", "qty", "uid", "customfield", "code"]);
-		$cart = new \app\common\logic\Cart();
 		$line_pricing = new AdminOrderLinePricing();
 		$res = [];
 		$res["status"] = 200;
 		$res["msg"] = lang("SUCCESS MESSAGE");
-		$uid = intval($params["uid"] ?? 0);
+		$uid = CheckoutCartInput::positiveInteger($params["uid"] ?? null);
 		if (!$this->mayAccessClientId((int) $uid)) {
 			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
 		}
-		$client = \App\Support\ThinkDbBridge::name("clients")->field("credit")->where("id", $uid)->find();
+		$client = \App\Support\ThinkDbBridge::name("clients")->field("id,currency,credit")->where("id", $uid)->find();
 		if (!$client) {
 			return jsonrule(["status" => 400, "msg" => lang("用户不存在")]);
 		}
@@ -1085,10 +1098,12 @@ class OrderController extends GetUserController
 		if ($credit > 0) {
 			$res["credit"] = $credit;
 		}
-		$currencyid = priorityCurrency($uid);
-		$currency_client = \App\Support\ThinkDbBridge::name("currencies")->field("id,code,prefix,suffix,rate")->where("id", $currencyid)->find();
+		$currency_client = AdminOrderBilling::currency($client);
+		if (!$currency_client) {
+			return jsonrule(["status" => 400, "msg" => "客户币种未配置"]);
+		}
+		$currencyid = $currency_client["id"];
 		$res["currency"] = $currency_client;
-		$rate = 1;
 		$pids = $params["pid"] ?? [];
 		// qs omits empty arrays and unfilled prices; keep the original product indexes.
 		$billingcycles = is_array($params["billingcycle"] ?? null) ? $params["billingcycle"] : [];
@@ -1106,165 +1121,84 @@ class OrderController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
 		}
 		foreach ($pids as $kp => $pid) {
-			$price_override = is_numeric($price_overrides[$kp] ?? null) ? $price_overrides[$kp] : null;
-			$price_override_renew = is_numeric($price_override_renews[$kp] ?? null) ? $price_override_renews[$kp] : null;
-			$products = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->select()->toArray();
-			if (empty($products)) {
+			$price_override = $line_pricing->override($price_overrides[$kp] ?? null);
+			$price_override_renew = $line_pricing->override($price_override_renews[$kp] ?? null);
+			$pid = filter_var($pid, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+			$product = $pid ? db("products")->where("id", $pid)->find() : null;
+			if (!$product) {
 				return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
 			}
-			$current_product_price_total = 0;
-			$billingcycle = $billingcycles[$kp] ?? "";
-			$qty = ($qtys[$kp] ?? 0) ?: 1;
-			// Custom fields are persisted against the new host ID in save(), not while quoting.
-			$all_option = $product_filter = [];
-			$format_zero = number_format(0, 2);
-			if (!is_string($billingcycle) || !array_key_exists($billingcycle, $billing_cycle)) {
+			$billingcycle = AdminOrderBilling::normalizeCycle($billingcycles[$kp] ?? null);
+			$qty = $line_pricing->quantity($qtys[$kp] ?? null);
+			if ($qty === null) {
+				return jsonrule(["status" => 400, "msg" => "产品数量必须为正整数"]);
+			}
+			$pay_type = AdminOrderBilling::payType($product["pay_type"]);
+			if (!$billingcycle || !$pay_type || !AdminOrderBilling::cycleTiming($pay_type, $billingcycle)) {
 				return jsonrule(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
 			}
-			$setupfeecycle = $cart->changeCycleToupfee($billingcycle);
-			$product = $billingcycle == "free" ? $products[0] : \App\Support\ThinkDbBridge::name("products")->alias("a")->field("a.name,a.pay_type,b.*,a.api_type,a.upstream_version,a.upstream_price_type,a.upstream_price_value")->leftJoin("pricing b", "a.id = b.relid")->where("a.id", $pid)->where("b.type", "product")->where("b.currency", $currencyid)->find();
-			if ($billingcycle != "free" && (!isset($product[$billingcycle]) || $product[$billingcycle] < 0)) {
-				return jsonrule(["status" => 400, "msg" => "请配置产品'" . $products[0]["name"] . "'在货币'" . $currency_client["code"] . "'下的价格"]);
-			}
-			$product_filter["name"] = $product["name"];
-			$product_filter["billingcycle"] = $billingcycle;
-			$product_filter["billingcycle_zh"] = $billing_cycle[$billingcycle];
-			$product_filter["qty"] = $qty;
-			$price_setup = $price_override > 0 ? $format_zero : bcsub($billingcycle == "free" ? number_format(0, 2) : ($product[$setupfeecycle] > 0 ? $product[$setupfeecycle] * $rate : number_format(0, 2)), 0, 2);
-			$price_cycle = $price_override > 0 ? bcsub($price_override, 0, 2) * $rate : bcsub($billingcycle == "free" ? number_format(0, 2) : ($product[$billingcycle] > 0 ? $product[$billingcycle] * $rate : number_format(0, 2)), 0, 2);
-			if ($product["api_type"] == "zjmf_api" && $product["upstream_version"] > 0 && $product["upstream_price_type"] == "percent") {
-				$price_setup = bcmul($price_setup, $product["upstream_price_value"]) / 100;
-				$price_cycle = bcmul($price_cycle, $product["upstream_price_value"]) / 100;
-			}
-			$product_filter["product_setup_fee"] = $price_setup;
-			$product_filter["product_price"] = $price_cycle;
-			$product_base_sale = bcadd($price_setup, $price_cycle);
-			$product_base_sale_setupfee = $price_setup;
-			$product_base_sale_price = $price_cycle;
-			$product_rebate_price = $price_cycle;
-			$product_rebate_setupfee = $price_setup;
-			$edition = getEdition();
-			$configoptions_base_sale = [];
-			$config_base_sale_setupfee = 0;
-			foreach ($configoption as $k => $v) {
-				if ($k == $kp) {
-					foreach (is_array($v) ? $v : [] as $kk => $vv) {
-						$option_types = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $kk)->field("option_type,is_discount")->find();
-						$option_type = $option_types["option_type"];
-						if ($option_type) {
-							$option_filter = [];
-							if (!judgeQuantity($option_type)) {
-								$config_base_sale = 0;
-								$config_base_sale_setupfee = 0;
-								$option = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("pcos")->field("pcos.id,pcos.option_name as suboption_name,pco.option_type,pco.option_name as option_name,pco.is_discount,pco.id as oid,pco.is_rebate")->leftJoin("product_config_options pco", "pco.id = pcos.config_id")->where("pcos.id", $vv)->where("pcos.config_id", $kk)->find();
-								if (!$option) {
-									active_log(sprintf($this->lang["Order_admin_getMultiTotal_fail"], $uid, lang("ERROR_OPERATE")), $uid);
-									return jsonrule(["status" => 400, "msg" => lang("ERROR_OPERATE")]);
-								} else {
-									$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $option["id"])->find();
-									if ($billingcycle != "free" && !isset($pricing[$billingcycle])) {
-										return jsonrule(["status" => 400, "msg" => "请配置配置项'" . $option["suboption_name"] . "'在货币'" . $currency_client["code"] . "'下的价格"]);
-									}
-									$optionname = $option["option_name"];
-									$optionprice = $billingcycle == "free" || $pricing[$billingcycle] <= 0 ? 0 : $pricing[$billingcycle];
-									$optionupfee = $billingcycle == "free" || $pricing[$setupfeecycle] <= 0 ? 0 : $pricing[$setupfeecycle];
-									if ($product["api_type"] == "zjmf_api" && $product["upstream_version"] > 0 && $product["upstream_price_type"] == "percent") {
-										$optionprice = bcmul($optionprice, $product["upstream_price_value"]) / 100;
-										$optionupfee = bcmul($optionupfee, $product["upstream_price_value"]) / 100;
-									}
-									$suboptionname = $option["suboption_name"];
-									$option_filter["option_name"] = (explode("|", $optionname)[1] ?? "") ?: $optionname;
-									$option_filter["suboption_name"] = $suboptionname_deal = (explode("|", $suboptionname)[1] ?? "") ?: $suboptionname;
-									if (in_array($suboptionname_deal, $this->allowSystem)) {
-										$option_filter["suboption_name"] = implode(" ", explode("^", $suboptionname_deal));
-									}
-									$option_filter["suboption_setup_fee"] = $optionupfee = is_numeric($price_override) && $price_override >= 0 ? $format_zero : bcsub($optionupfee, 0, 2) * $rate;
-									$option_filter["suboption_price"] = $optionprice = is_numeric($price_override) && $price_override >= 0 ? $format_zero : bcsub($optionprice, 0, 2) * $rate;
-									$all_option[] = $option_filter;
-									$price_setup = bcadd($price_setup, $optionupfee);
-									$price_cycle = bcadd($price_cycle, $optionprice);
-									$config_base_sale += $optionupfee + $optionprice;
-									$config_base_sale_setupfee = $optionupfee > 0 ? $optionupfee : 0;
-									$configoptions_base_sale[] = ["config_base_sale" => $config_base_sale, "config_base_sale_setupfee" => $config_base_sale_setupfee, "is_discount" => $option["is_discount"], "id" => $option["oid"], "is_rebate" => $option["is_rebate"]];
-								}
-							} else {
-								$options = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("pcos")->field("pco.id as oid,pcos.id,pcos.option_name as suboption_name,pcos.qty_minimum,pcos.qty_maximum,pco.option_type,pco.option_name as option_name,pco.qty_minimum as min,pco.qty_maximum as max,pco.is_discount,pco.is_rebate")->leftJoin("product_config_options pco", "pco.id = pcos.config_id")->where("pcos.config_id", $kk)->select()->toArray();
-								if (!empty($options[0])) {
-									foreach ($options as $option) {
-										$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $option["id"])->find();
-										$min = $option["qty_minimum"];
-										$max = $option["qty_maximum"];
-										if ($vv > 0 && $option["min"] <= $vv && $vv <= $option["max"] && $min <= $vv && $vv <= $max) {
-											if ($billingcycle != "free" && !isset($pricing[$billingcycle])) {
-												return jsonrule(["status" => 400, "msg" => "请配置配置项'" . $option["suboption_name"] . "'在货币'" . $currency_client["code"] . "'下的价格"]);
-											}
-											$optionprice = $billingcycle == "free" || $pricing[$billingcycle] <= 0 ? 0 : $pricing[$billingcycle] * $vv;
-											$optionupfee = $billingcycle == "free" || $pricing[$setupfeecycle] <= 0 ? 0 : $pricing[$setupfeecycle];
-											if ($product["api_type"] == "zjmf_api" && $product["upstream_version"] > 0 && $product["upstream_price_type"] == "percent") {
-												$optionprice = bcmul($optionprice, $product["upstream_price_value"]) / 100;
-												$optionupfee = bcmul($optionupfee, $product["upstream_price_value"]) / 100;
-											}
-											if ($billingcycle != "free" && judgeQuantityStage($option_type)) {
-												$sum = quantityStagePrice($kk, $currencyid, $vv, $billingcycle);
-												$optionprice = $sum[0];
-												$optionupfee = $sum[1];
-											}
-											$suboptionname = $option["suboption_name"];
-											$optionname = $option["option_name"];
-											$option_filter["option_name"] = (explode("|", $optionname)[1] ?? "") ?: $optionname;
-											$option_filter["suboption_name"] = (explode("|", $suboptionname)[1] ?? "") ?: $suboptionname;
-											$option_filter["suboption_setup_fee"] = $optionupfee = is_numeric($price_override) && $price_override >= 0 ? $format_zero : bcsub($optionupfee, 0, 2) * $rate;
-											$option_filter["suboption_price"] = $optionprice = is_numeric($price_override) && $price_override >= 0 ? $format_zero : bcsub($optionprice, 0, 2) * $rate;
-											$option_filter["qty"] = $vv;
-											$all_option[] = $option_filter;
-											if (judgeQuantityStage($option_type)) {
-												$price_cycle = bcadd($price_cycle, $optionprice);
-												$price_setup = bcadd($price_setup, $optionupfee);
-												$config_base_sale = $optionprice + $optionupfee;
-												$config_base_sale_setupfee = $optionupfee;
-											} else {
-												$price_setup = bcadd($price_setup, $optionupfee);
-												$price_cycle = bcadd($price_cycle, bcmul($optionprice, 1));
-												$config_base_sale = $optionupfee + bcmul($optionprice, 1);
-												$config_base_sale_setupfee = $optionupfee;
-											}
-											$configoptions_base_sale[] = ["config_base_sale" => $config_base_sale, "config_base_sale_setupfee" => $config_base_sale_setupfee, "is_discount" => $option["is_discount"], "id" => $option["oid"], "is_rebate" => $option["is_rebate"]];
-											break;
-										}
-									}
-								} else {
-									active_log(sprintf($this->lang["Order_admin_getMultiTotal_fail"], $uid, lang("ERROR_OPERATE")), $uid);
-									return jsonrule(["status" => 400, "msg" => lang("ERROR_OPERATE")]);
-								}
-							}
-						}
-					}
+			$priceColumns = config("price_type", [])[$billingcycle] ?? [];
+			$pricing = $billingcycle === "free" ? [] : (db("pricing")->where("type", "product")
+				->where("relid", $pid)->where("currency", $currencyid)->find() ?? []);
+			if (!AdminOrderBilling::isCycleAvailable($pay_type, $pricing, $billingcycle)) {
+				$primaryPrice = $pricing[$priceColumns[0] ?? ""] ?? null;
+				if (AdminOrderBilling::supportsCycle($pay_type, $billingcycle) && (!is_numeric($primaryPrice) || $primaryPrice < 0)) {
+					return jsonrule(["status" => 400, "msg" => "请配置产品'" . $product["name"] . "'在货币'" . $currency_client["code"] . "'下的价格"]);
 				}
+				return jsonrule(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
 			}
-			if ($product["api_type"] == "zjmf_api" && $product["upstream_version"] > 0 && $product["upstream_price_type"] == "percent") {
-				$product_base_sale = bcmul($product_base_sale, $product["upstream_price_value"]) / 100;
-				$config_base_sale_setupfee = bcmul($config_base_sale_setupfee, $product["upstream_price_value"]) / 100;
-				$product_base_sale_price = $product_base_sale - $config_base_sale_setupfee;
-				foreach ($configoptions_base_sale as &$m) {
-					$m["config_base_sale"] = bcmul($m["config_base_sale"], $product["upstream_price_value"]) / 100;
-					$m["config_base_sale_setupfee"] = bcmul($m["config_base_sale_setupfee"], $product["upstream_price_value"]) / 100;
+			if ($billingcycle === "ontrial" && !is_array($pay_type["pay_ontrial_condition"] ?? [])) {
+				return jsonrule(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
+			}
+			if ($billingcycle === "free") {
+				$price_override = $price_override_renew = null;
+			}
+			$custom_fields = $params["customfield"] ?? [];
+			$validation = $this->orderCustomFieldValues(is_array($custom_fields) ? ($custom_fields[$kp] ?? []) : [], $pid);
+			if ($validation === null) {
+				return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
+			}
+			try {
+				$selected = $line_pricing->selectedOptions($pid, $currency_client, $billingcycle, $priceColumns, $configoption[$kp] ?? []);
+			} catch (\InvalidArgumentException $e) {
+				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+			}
+			$catalog = $line_pricing->catalogPrices($product, $pricing, $priceColumns, $selected);
+			$product_prices = $catalog["product"];
+			$price_setup = $catalog["setup"];
+			$price_cycle = $catalog["recurring"];
+			$configoptions_base_sale = $catalog["options"];
+			$product_filter = [
+				"name" => $product["name"], "billingcycle" => $billingcycle,
+				"billingcycle_zh" => $billing_cycle[$billingcycle], "qty" => ($qtys[$kp] ?? null) ?: $qty,
+				"product_setup_fee" => $price_override === null ? bcadd($product_prices["setup"], 0, 2) : "0.00",
+				"product_price" => $price_override === null ? bcadd($product_prices["recurring"], 0, 2) : (float) $price_override,
+			];
+			$all_option = [];
+			foreach ($configoptions_base_sale as $option) {
+				$optionprice = $option["recurring"];
+				$optionupfee = $option["setup"];
+				$optionname = $option["name"];
+				$suboptionname = $option["child_name"];
+				$suboption_display = (explode("|", $suboptionname)[1] ?? "") ?: $suboptionname;
+				$option_filter = [
+					"option_name" => (explode("|", $optionname)[1] ?? "") ?: $optionname,
+					"suboption_name" => in_array($suboption_display, $this->allowSystem)
+						? implode(" ", explode("^", $suboption_display))
+						: $suboption_display,
+					"suboption_setup_fee" => $price_override === null ? (float) $optionupfee : "0.00",
+					"suboption_price" => $price_override === null ? (float) $optionprice : "0.00",
+				];
+				if ($option["quantity"] !== null) {
+					$option_filter["qty"] = $option["quantity"];
 				}
-				$product_rebate_price = bcmul($product_rebate_price, $product["upstream_price_value"]) / 100;
-				$product_rebate_setupfee = bcmul($product_rebate_setupfee, $product["upstream_price_value"]) / 100;
+				$all_option[] = $option_filter;
 			}
 			$product_total_price = bcadd($price_setup, $price_cycle);
-			if ($product_total_price < 0) {
-				$product_total_price = 0;
-			}
+			$product_total_price = $price_override ?? $product_total_price;
 			$flag = getSaleProductUser($pid, $uid);
-			$product_prices = [
-				"total" => $product_base_sale,
-				"setup" => $product_base_sale_setupfee,
-				"recurring" => $product_base_sale_price,
-				"rebate" => $product_rebate_price + $product_rebate_setupfee,
-			];
-			if ($flag && $price_override <= 0 && $product_total_price > 0) {
-				$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, $edition);
+			if ($flag && $price_override === null && $product_total_price > 0) {
+				$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, getEdition());
 				$product_prices = $sale["product"];
 				$configoptions_base_sale = $sale["options"];
 				$product_total_price_sale = $sale["total"];
@@ -1277,16 +1211,12 @@ class OrderController extends GetUserController
 				$product_total_price_sale_price = $price_cycle;
 				$total = bcadd($total, $product_total_price_sale * $qty);
 			}
-			if (is_numeric($price_override_renew) && $price_override_renew >= 0) {
-				$current_product_price_total += $price_override_renew;
-			} else {
-				$current_product_price_total += $product_total_price_sale_price * $rate;
-			}
-			if (!empty($promo) && $product_total_price_sale > 0 && $price_override <= 0 && !$one_time) {
+			$current_product_price_total = $price_override_renew ?? $product_total_price_sale_price;
+			if (!empty($promo) && $product_total_price_sale > 0 && $price_override === null && !$one_time) {
 				$promotion = $line_pricing->promotionDiscount($promo, $product_total_price_sale, $product_total_price_sale_setupfee, $product_prices, $configoptions_base_sale);
 				$discount_pricing = $promotion["amount"];
 				if ($discount_pricing > 0) {
-					if ($promotion["recurring"] > 0 && $promo["recurring"] > 0) {
+					if ($price_override_renew === null && $promotion["recurring"] > 0 && $promo["recurring"] > 0) {
 						$current_product_price_total = $line_pricing->applyRecurringDiscount($current_product_price_total, $promotion["recurring"]);
 					}
 					$one_time = $promo["one_time"] == 1;
@@ -1295,10 +1225,11 @@ class OrderController extends GetUserController
 					$total = bcsub($total, $line_discount, 2);
 				}
 			}
-			$product_filter["product_price_total_recurring"] = bcsub($current_product_price_total * $rate, 0, 2);
+			$product_filter["product_price_total_recurring"] = in_array($billingcycle, ["free", "onetime"], true)
+				? "0.00" : bcadd($current_product_price_total, 0, 2);
 			$product_filter["child"] = $all_option;
 			$res["products"][] = $product_filter;
-			$subtotal += $product_total_price * $qty * $rate;
+			$subtotal += $product_total_price * $qty;
 			$saleproduct += ($product_total_price - $product_total_price_sale) * $qty;
 		}
 		$res["subtotal"] = $subtotal > 0 ? bcsub($subtotal, 0, 2) : bcsub(0, 0, 2);
@@ -1356,7 +1287,7 @@ class OrderController extends GetUserController
 	public function save()
 	{
 		$param = request()->only(["ops", "uid", "promo_code", "payment", "use_credit", "status", "adminorderconf", "admingenerateinvoice", "adminsendinvoice"]);
-		$uid = (int) ($param["uid"] ?? 0);
+		$uid = CheckoutCartInput::positiveInteger($param["uid"] ?? null);
 		if (!$this->mayAccessClientId((int) $uid)) {
 			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
 		}
@@ -1382,51 +1313,54 @@ class OrderController extends GetUserController
 		if (!is_array($param["ops"] ?? null) || empty($param["ops"][0])) {
 			return jsonrule(["status" => 400, "msg" => lang("未选择产品")]);
 		}
-		$currency = priorityCurrency($uid);
+		$currencyInfo = AdminOrderBilling::currency($user_info);
+		if (!$currencyInfo) {
+			return jsonrule(["status" => 400, "msg" => "客户币种未配置"]);
+		}
+		$currency = $currencyInfo["id"];
 		$total = 0;
 		$promo_used = 0;
 		$one_time = false;
-		$price_type = config("price_type");
 		$line_pricing = new AdminOrderLinePricing();
 		bcscale(2);
 		$all_product_pay_type = [];
+		$product_names = [];
 		foreach ($param["ops"] as $k => $v) {
-			if (!is_array($v) || empty($v["pid"]) || !is_string($v["billingcycle"] ?? null)) {
+			if (!is_array($v)) {
 				return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
 			}
-			$checkProcut = (new \app\common\model\ProductModel())->checkProductPrice($v["pid"], $v["billingcycle"], $currency);
-			if (!$checkProcut) {
+			$pid = filter_var($v["pid"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+			$billingcycle = AdminOrderBilling::normalizeCycle($v["billingcycle"] ?? null);
+			if (!$pid || !$billingcycle) {
 				return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
 			}
-			$qty = filter_var(($v["qty"] ?? 1) ?: 1, FILTER_VALIDATE_INT);
-			if (!$qty || $qty < 0) {
+			$qty = $line_pricing->quantity($v["qty"] ?? null);
+			if ($qty === null) {
 				return jsonrule(["status" => 400, "msg" => "产品数量必须为正整数"]);
 			}
-			if ($v["billingcycle"] == "free") {
-				$product_price_type = [];
-				$product = db("products")->where("id", $v["pid"])->find();
-			} else {
-				$product_price_type = $price_type[$v["billingcycle"]] ?? [];
-				if (empty($product_price_type)) {
-					$result["status"] = 400;
-					$result["msg"] = "错误的购买周期";
-					return jsonrule($result);
+			$product = db("products")->where("id", $pid)->find();
+			if (!$product) {
+				return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
+			}
+			$product_names[$pid] = $product["name"];
+			$pay_type = AdminOrderBilling::payType($product["pay_type"]);
+			$timing = $pay_type ? AdminOrderBilling::cycleTiming($pay_type, $billingcycle) : null;
+			$product_price_type = config("price_type", [])[$billingcycle] ?? [];
+			$pricing = $billingcycle === "free" ? [] : (db("pricing")->where("type", "product")
+				->where("relid", $pid)->where("currency", $currency)->find() ?? []);
+			if (!$timing || !AdminOrderBilling::isCycleAvailable($pay_type, $pricing, $billingcycle)) {
+				return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
+			}
+			if ($billingcycle === "ontrial") {
+				$conditions = $pay_type["pay_ontrial_condition"] ?? [];
+				if (!is_array($conditions)) {
+					return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
 				}
-				$product_price_field = "b." . implode(",b.", $product_price_type);
-				$product = \App\Support\ThinkDbBridge::name("products")->alias("a")->field("a.*," . $product_price_field)->leftJoin("pricing b", "b.type=\"product\" and a.id=b.relid and currency=" . $currency)->where("a.id", $v["pid"])->find();
-			}
-			if (empty($product)) {
-				$result["status"] = 400;
-				$result["msg"] = lang("产品不存在");
-				return jsonrule($result);
-			}
-			if (!judgeOntrialNum($v["pid"], $uid, $qty, true) && $v["billingcycle"] == "ontrial") {
-				return jsonrule(["status" => 400, "msg" => lang("CART_ONTRIAL_NUM", [$product["name"]])]);
-			}
-			$pay_type = json_decode($product["pay_type"], true);
-			if (!empty($pay_type["pay_ontrial_condition"]) && $v["billingcycle"] == "ontrial") {
-				$one_error = $this->checkProduct($pay_type["pay_ontrial_condition"], $uid) ?? [];
-				if (!empty($one_error)) {
+				if (!judgeOntrialNum($pid, $uid, $qty, true)) {
+					return jsonrule(["status" => 400, "msg" => lang("CART_ONTRIAL_NUM", [$product["name"]])]);
+				}
+				$one_error = $conditions ? $this->checkProduct($conditions, $uid) : [];
+				if ($one_error) {
 					$product_error[] = "产品" . $product["name"] . ",试用需要" . implode(",", $one_error);
 				}
 			}
@@ -1443,194 +1377,101 @@ class OrderController extends GetUserController
 				$result["msg"] = "产品" . $product["name"] . "库存不足";
 				return jsonrule($result);
 			}
+			$customfields = $this->orderCustomFieldValues($v["customfield"] ?? [], $pid);
+			if ($customfields === null) {
+				return jsonrule(["status" => 400, "msg" => lang("参数错误")]);
+			}
+			try {
+				$selected = $line_pricing->selectedOptions($pid, $currencyInfo, $billingcycle, $product_price_type, $v["configoptions"] ?? []);
+			} catch (\InvalidArgumentException $e) {
+				return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+			}
 			$nextduedate = time();
-			$customfields = db("customfields")->where("relid", $v["pid"])->where("type", "product")->order("sortorder", "asc")->select()->toArray();
-			$all_product_pay_type[] = $pay_type["pay_type"];
-			$item_desc = [];
-			if ($pay_type["pay_type"] == "free") {
-				$v["billingcycle"] = "free";
-				$product_item = ["uid" => $uid, "productid" => $v["pid"], "regdate" => time(), "payment" => $payment, "firstpaymentamount" => 0, "amount" => 0, "billingcycle" => $v["billingcycle"], "domainstatus" => $status, "create_time" => time(), "qty" => $qty, "auto_terminate_reason" => "", "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? ""];
-				$item_desc[] = $product["name"] . " (" . date("Y-m-d H", time()) . " - ) ";
-				foreach ($customfields as $ck => $cv) {
-					if (isset($v["customfield"][$cv["id"]])) {
-						$product_item["customfields"][] = ["fieldid" => $cv["id"], "value" => $v["customfield"][$cv["id"]]];
-					}
+			$all_product_pay_type[] = $billingcycle;
+			$os_input = is_array($v["os"] ?? null) ? $v["os"] : [];
+			$product_item = [
+				"uid" => $uid, "productid" => $pid, "regdate" => $nextduedate, "payment" => $payment,
+				"billingcycle" => $billingcycle, "domainstatus" => $status, "create_time" => $nextduedate,
+				"qty" => $qty, "auto_terminate_reason" => "", "invoices_items" => [],
+				"product_config" => [], "customfields" => $customfields,
+				"dcim_os" => array_key_first($os_input) ?? 0, "os" => reset($os_input) ?: "",
+			];
+			foreach ($selected as $option) {
+				if (judgeOs($option["type"])) {
+					$os = (new \app\common\logic\ConfigOptions())->getOs($option["id"], $option["child_id"]);
+					$product_item["os"] = $os["os"] ?? "";
+					$product_item["os_url"] = $os["os_url"] ?? "";
 				}
-				$config_price = model("Product")->getConfigOptionsPrice($v["pid"], $currency, $product_price_type);
-				if (!empty($v["configoptions"])) {
-					$product_item = $this->applyFreeConfigOptions($product_item, $config_price, $v["configoptions"]);
-				}
+				$product_item["product_config"][] = [
+					"configid" => $option["id"], "optionid" => $option["child_id"], "qty" => $option["quantity"] ?? 0,
+				];
+			}
+			if ($billingcycle === "free") {
+				$product_item["firstpaymentamount"] = $product_item["amount"] = 0;
 				$product_items[] = $product_item;
 				continue;
 			}
-			if (is_numeric($product[$v["billingcycle"]]) && $product[$v["billingcycle"]] == -1) {
-				$result["status"] = 400;
-				$result["msg"] = "错误的购买周期";
-				return jsonrule($result);
-			}
-			$product_item = ["uid" => $uid, "productid" => $v["pid"], "regdate" => time(), "payment" => $payment, "billingcycle" => $v["billingcycle"], "nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "domainstatus" => $status, "create_time" => time(), "qty" => $qty, "auto_terminate_reason" => "", "invoices_items" => [], "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? ""];
-			$item_desc = $item_desc_home = [];
-			if ($pay_type["pay_type"] == "onetime") {
-				$item_desc[] = $item_desc_home[] = $product["name"];
-			} else {
-				$next_time = getNextTime($v["billingcycle"], $pay_type["pay_" . $v["billingcycle"] . "_cycle"], 0, $pay_type["pay_ontrial_cycle_type"] ?: "day");
-				$item_desc[] = $item_desc_home[] = $product["name"] . " (" . date("Y-m-d H", time()) . " - " . date("Y-m-d H", $next_time) . ") ";
-			}
-			foreach ($customfields as $ck => $cv) {
-				if (isset($v["customfield"][$cv["id"]])) {
-					$product_item["customfields"][] = ["fieldid" => $cv["id"], "value" => $v["customfield"][$cv["id"]]];
+
+			$product_item["nextduedate"] = $product_item["nextinvoicedate"] = $nextduedate;
+			$item_description = $product["name"];
+			if ($billingcycle !== "onetime") {
+				$next_time = getNextTime($billingcycle, $timing["number"], $nextduedate, $timing["unit"]);
+				if (!is_int($next_time) || $next_time <= $nextduedate) {
+					return jsonrule(["status" => 400, "msg" => lang("错误的购买周期")]);
 				}
+				$item_description .= " (" . date("Y-m-d H", $nextduedate) . " - " . date("Y-m-d H", $next_time) . ") ";
 			}
-			$price_setup = $product[$product_price_type[1]];
-			$price_cycle = $product[$product_price_type[0]];
-			$product_base_sale = $product[$product_price_type[1]] + $product[$product_price_type[0]];
-			$product_base_sale_setupfee = $product[$product_price_type[1]];
-			$product_base_sale_price = $product[$product_price_type[0]];
-			$product_rebate_price = $product[$product_price_type[0]];
-			$product_rebate_setupfee = $product[$product_price_type[1]];
-			$edition = getEdition();
-			$config_price = model("Product")->getConfigOptionsPrice($v["pid"], $currency, $product_price_type);
-			$configoptions_base_sale = [];
-			if (!empty($v["configoptions"])) {
-				foreach ($config_price as $kkk => $vvv) {
-					if (isset($v["configoptions"][$vvv["id"]])) {
-						if (judgeOs($vvv["option_type"])) {
-							$configoptions_logic = new \app\common\logic\ConfigOptions();
-							$os = $configoptions_logic->getOs($vvv["id"], $v["configoptions"][$vvv["id"]]);
-							$product_item["os"] = $os["os"] ?? "";
-							$product_item["os_url"] = $os["os_url"] ?? "";
-						}
-						if (strpos($vvv["option_name"], "|") !== false) {
-							$item_desc_name = substr($vvv["option_name"], strpos($vvv["option_name"], "|"));
-						} else {
-							$item_desc_name = $vvv["option_name"];
-						}
-						if (judgeQuantity($vvv["option_type"])) {
-							if ($v["configoptions"][$vvv["id"]] < $vvv["qty_minimum"]) {
-								$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
-							}
-							if ($v["configoptions"][$vvv["id"]] > $vvv["qty_maximum"]) {
-								$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
-							}
-							$sub_price_setup = 0;
-							$sub_price_cycle = 0;
-							$config_base_sale = 0;
-							$config_base_sale_setupfee = 0;
-							$sub_id = 0;
-							foreach ($vvv["sub"] as $kkkk => $vvvv) {
-								if ($sub_price_setup === "") {
-									$sub_id = $kkkk;
-									$sub_price_setup = $vvvv["price_setup"];
-									$sub_price_cycle = $vvvv["price_cycle"];
-								}
-								if ($v["configoptions"][$vvv["id"]] >= $vvvv["qty_minimum"] && $v["configoptions"][$vvv["id"]] <= $vvvv["qty_maximum"]) {
-									$sub_price_setup = $vvvv["price_setup"];
-									$sub_price_cycle = $vvvv["price_cycle"];
-									$sub_id = $kkkk;
-									break;
-								}
-							}
-							if ($sub_id > 0) {
-								$item_desc_name .= ": " . $v["configoptions"][$vvv["id"]];
-								$sub_price_setup = $sub_price_setup < 0 ? 0 : $sub_price_setup;
-								$sub_price_cycle = $sub_price_cycle < 0 ? 0 : $sub_price_cycle;
-								if ($vvv["hidden"] != 1) {
-									if (judgeQuantityStage($vvv["option_type"])) {
-										$sum = quantityStagePrice($vvv["id"], $currency, $v["configoptions"][$vvv["id"]], $v["billingcycle"]);
-										$price_cycle = bcadd($price_cycle, $sum[0]);
-										$price_setup = bcadd($price_setup, $sum[1]);
-										$config_base_sale = $sum[0] + $sum[1];
-										$config_base_sale_setupfee = $sum[1];
-									} else {
-										if (intval($v["configoptions"][$vvv["id"]]) > 0) {
-											$price_setup = bcadd($price_setup, $sub_price_setup);
-										}
-										$price_cycle = bcadd($price_cycle, bcmul($sub_price_cycle, $v["configoptions"][$vvv["id"]]));
-										$config_base_sale = (intval($v["configoptions"][$vvv["id"]]) > 0 ? $sub_price_setup : 0) + bcmul($sub_price_cycle, $v["configoptions"][$vvv["id"]]);
-										$config_base_sale_setupfee = intval($v["configoptions"][$vvv["id"]]) > 0 ? $sub_price_setup : 0;
-									}
-								}
-								$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $sub_id, "qty" => $v["configoptions"][$vvv["id"]]];
-							}
-							$configoptions_base_sale[] = ["config_base_sale" => $config_base_sale, "config_base_sale_setupfee" => $config_base_sale_setupfee, "is_discount" => $vvv["is_discount"], "id" => $vvv["id"], "is_rebate" => $vvv["is_rebate"]];
-						} else {
-							$config_base_sale = 0;
-							$config_base_sale_setupfee = 0;
-							if (isset($vvv["sub"][$v["configoptions"][$vvv["id"]]])) {
-								if ($vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"] > 0 && $vvv["hidden"] != 1) {
-									$price_setup = bcadd($price_setup, $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"]);
-									$config_base_sale += $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"];
-									$config_base_sale_setupfee = $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"];
-								}
-								if ($vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"] > 0 && $vvv["hidden"] != 1) {
-									$price_cycle = bcadd($price_cycle, $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"]);
-									$config_base_sale += $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"];
-								}
-								if (strpos($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], "|") !== false) {
-									$item_desc_name .= ": " . substr($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], strpos($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], "|"));
-								} else {
-									$item_desc_name .= $vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"];
-								}
-								$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $v["configoptions"][$vvv["id"]], "qty" => 0];
-								$configoptions_base_sale[] = ["config_base_sale" => $config_base_sale, "config_base_sale_setupfee" => $config_base_sale_setupfee, "is_discount" => $vvv["is_discount"], "id" => $vvv["id"], "is_rebate" => $vvv["is_rebate"]];
-							}
-						}
-						$item_desc_name = str_replace("|", " ", $item_desc_name);
-						if (empty($vvv["hidden"])) {
-							$item_desc_home[] = $item_desc_name;
-						}
-						$item_desc[] = $item_desc_name;
-					}
+			$item_desc = $item_desc_home = [$item_description];
+			$catalog = $line_pricing->catalogPrices($product, $pricing, $product_price_type, $selected);
+			$price_setup = $catalog["setup"];
+			$price_cycle = $catalog["recurring"];
+			$product_prices = $catalog["product"];
+			$configoptions_base_sale = $catalog["options"];
+			foreach ($selected as $option) {
+				$name = $option["name"];
+				if (strpos($name, "|") !== false) {
+					$name = substr($name, strpos($name, "|"));
 				}
-			}
-			if ($product["api_type"] == "zjmf_api" && $product["upstream_pid"] > 0 && $product["upstream_price_type"] == "percent") {
-				$price_setup = bcmul($price_setup, $product["upstream_price_value"]) / 100;
-				$price_cycle = bcmul($price_cycle, $product["upstream_price_value"]) / 100;
-				$product_base_sale = bcmul($product_base_sale, $product["upstream_price_value"]) / 100;
-				$config_base_sale_setupfee = bcmul($config_base_sale_setupfee, $product["upstream_price_value"]) / 100;
-				$product_base_sale_price = $product_base_sale - $config_base_sale_setupfee;
-				foreach ($configoptions_base_sale as &$m) {
-					$m["config_base_sale"] = bcmul($m["config_base_sale"], $product["upstream_price_value"]) / 100;
-					$m["config_base_sale_setupfee"] = bcmul($m["config_base_sale_setupfee"], $product["upstream_price_value"]) / 100;
+				$childName = $option["child_name"];
+				if ($option["quantity"] !== null) {
+					$name .= ": " . $option["quantity"];
+				} elseif (strpos($childName, "|") !== false) {
+					$name .= ": " . substr($childName, strpos($childName, "|"));
+				} else {
+					$name .= $childName;
 				}
-				$product_rebate_price = bcmul($product_rebate_price, $product["upstream_price_value"]) / 100;
-				$product_rebate_setupfee = bcmul($product_rebate_setupfee, $product["upstream_price_value"]) / 100;
+				$name = str_replace("|", " ", $name);
+				$item_desc[] = $name;
+				if (empty($option["hidden"])) {
+					$item_desc_home[] = $name;
+				}
 			}
 			$product_total_price = bcadd($price_setup, $price_cycle);
 			if ($product_total_price < 0) {
 				$product_total_price = 0;
 			}
-			$is_interior_price = isset($v["interior_price"]) && is_numeric($v["interior_price"]) && $v["interior_price"] >= 0 ? true : false;
-			if ($price_setup > 0) {
-				if (!$is_interior_price) {
-					$product_item["invoices_items"][] = ["uid" => $uid, "type" => "setup", "description" => "初装费", "description2" => "初装费", "amount" => $price_setup, "due_time" => $nextduedate, "payment" => $payment];
-				}
+			$initialOverride = $line_pricing->override($v["interior_price"] ?? null);
+			$renewalOverride = $line_pricing->override($v["interior_price_renew"] ?? null);
+			if ($price_setup > 0 && $initialOverride === null) {
+				$product_item["invoices_items"][] = ["uid" => $uid, "type" => "setup", "description" => "初装费", "description2" => "初装费", "amount" => $price_setup, "due_time" => $nextduedate, "payment" => $payment];
 			}
-			$product_item["invoices_items"][] = ["uid" => $uid, "type" => "host", "description" => implode("\n", $item_desc), "description2" => implode("\n", $item_desc_home) ?? "", "amount" => $is_interior_price ? $v["interior_price"] : $price_cycle, "due_time" => $nextduedate, "payment" => $payment];
-			$flag = getSaleProductUser($v["pid"], $uid);
-			$product_prices = [
-				"total" => $product_base_sale,
-				"setup" => $product_base_sale_setupfee,
-				"recurring" => $product_base_sale_price,
-				"rebate" => $product_rebate_price + $product_rebate_setupfee,
-			];
-			if ($flag && !$is_interior_price && $product_total_price > 0) {
-				$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, $edition);
+			$product_item["invoices_items"][] = ["uid" => $uid, "type" => "host", "description" => implode("\n", $item_desc), "description2" => implode("\n", $item_desc_home), "amount" => $initialOverride ?? $price_cycle, "due_time" => $nextduedate, "payment" => $payment];
+			$flag = getSaleProductUser($pid, $uid);
+			if ($flag && $initialOverride === null && $product_total_price > 0) {
+				$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, getEdition());
 				$product_prices = $sale["product"];
 				$configoptions_base_sale = $sale["options"];
 				$product_item["invoices_items"][] = ["uid" => $uid, "type" => "discount", "description" => "客戶折扣", "description2" => "客戶折扣", "amount" => "-" . $sale["discount"], "due_time" => $nextduedate, "payment" => $payment];
 				$product_item["flag"] = 1;
-				$product_item["flag_cycle"] = $v["billingcycle"];
+				$product_item["flag_cycle"] = $billingcycle;
 				$product_total_price_sale = $sale["total"];
 				$product_total_price_sale_setupfee = $sale["setup"];
 				$product_total_price_sale_price = $sale["recurring"];
 				$total = $total + $product_total_price_sale * $qty;
 			} else {
-				if ($is_interior_price) {
-					$product_total_price = $v["interior_price"];
-				}
+				$product_total_price = $initialOverride ?? $product_total_price;
 				$product_item["flag"] = 0;
-				$product_item["flag_cycle"] = $v["billingcycle"];
+				$product_item["flag_cycle"] = $billingcycle;
 				$product_total_price_sale = $product_total_price;
 				$product_total_price_sale_setupfee = $price_setup;
 				$product_total_price_sale_price = $price_cycle;
@@ -1638,8 +1479,7 @@ class OrderController extends GetUserController
 			}
 			$discount_pricing = 0;
 			$product_item["promoid"] = 0;
-			$renewal_override = isset($v["interior_price_renew"]) && floatval($v["interior_price_renew"]) >= 0;
-			if (!empty($promo) && $product_total_price_sale > 0 && !$is_interior_price && !$one_time) {
+			if (!empty($promo) && $product_total_price_sale > 0 && $initialOverride === null && !$one_time) {
 				$promotion = $line_pricing->promotionDiscount($promo, $product_total_price_sale, $product_total_price_sale_setupfee, $product_prices, $configoptions_base_sale);
 				$discount_pricing = $promotion["amount"];
 				if ($discount_pricing > 0) {
@@ -1654,7 +1494,7 @@ class OrderController extends GetUserController
 						$product_item["one_time_promo_remainder"] = [
 							"promoid" => 0,
 							"firstpaymentamount" => $product_total_price_sale,
-							"amount" => $renewal_override ? $v["interior_price_renew"] : max(0, $product_total_price_sale_price),
+							"amount" => $renewalOverride ?? max(0, $product_total_price_sale_price),
 						];
 					}
 					if ($promotion["recurring"] > 0 && $promo["recurring"] > 0) {
@@ -1664,16 +1504,8 @@ class OrderController extends GetUserController
 					$product_item["promoid"] = $promo["id"];
 				}
 			}
-			if ($is_interior_price) {
-				$product_item["firstpaymentamount"] = floatval($v["interior_price"]);
-			} else {
-				$product_item["firstpaymentamount"] = bcsub($product_total_price_sale, $discount_pricing, 2) > 0 ? bcsub($product_total_price_sale, $discount_pricing, 2) : 0;
-			}
-			if ($renewal_override) {
-				$product_item["amount"] = $v["interior_price_renew"];
-			} else {
-				$product_item["amount"] = $product_total_price_sale_price > 0 ? $product_total_price_sale_price : 0;
-			}
+			$product_item["firstpaymentamount"] = $initialOverride ?? max(0, bcsub($product_total_price_sale, $discount_pricing, 2));
+			$product_item["amount"] = $renewalOverride ?? max(0, $product_total_price_sale_price);
 			$product_items[] = $product_item;
 		}
 		if (!empty($product_error)) {
@@ -1709,51 +1541,31 @@ class OrderController extends GetUserController
 			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
 		}
 
-		return $this->finishCreatedOrder($created, $product_items, $subtotal);
+		return $this->finishCreatedOrder($created, $product_items, $product_names, $subtotal);
 	}
 
-	private function applyFreeConfigOptions(array $item, array $options, mixed $selected): array
+	private function orderCustomFieldValues(mixed $input, int $pid): ?array
 	{
-		foreach ($options as $option) {
-			$id = $option["id"];
-			if (!isset($selected[$id])) {
+		if (!is_array($input) || !$input) {
+			return [];
+		}
+		$fields = db("customfields")->where("relid", $pid)->where("type", "product")
+			->order("sortorder", "asc")->select()->toArray();
+		$values = [];
+		foreach ($fields as $field) {
+			$id = $field["id"];
+			if (!isset($input[$id])) {
 				continue;
 			}
-			if (judgeOs($option["option_type"])) {
-				$configOptions = new \app\common\logic\ConfigOptions();
-				$os = $configOptions->getOs($id, $selected[$id]);
-				$item["os"] = $os["os"] ?? "";
-				$item["os_url"] = $os["os_url"] ?? "";
+			if (!is_scalar($input[$id])) {
+				return null;
 			}
-			if (judgeQuantity($option["option_type"])) {
-				if ($selected[$id] < $option["qty_minimum"]) {
-					$selected[$id] = $option["qty_minimum"];
-				}
-				if ($selected[$id] > $option["qty_maximum"]) {
-					$selected[$id] = $option["qty_minimum"];
-				}
-				$subId = 0;
-				foreach ($option["sub"] as $candidateId => $candidate) {
-					if ($subId == 0) {
-						$subId = $candidateId;
-					}
-					if ($selected[$id] >= $candidate["qty_minimum"] && $selected[$id] <= $candidate["qty_maximum"]) {
-						$subId = $candidateId;
-						break;
-					}
-				}
-				if ($subId > 0) {
-					$item["product_config"][] = ["configid" => $id, "optionid" => $subId, "qty" => $selected[$id]];
-				}
-			} elseif (isset($option["sub"][$selected[$id]])) {
-				$item["product_config"][] = ["configid" => $id, "optionid" => $selected[$id], "qty" => 0];
-			}
+			$values[] = ["fieldid" => $id, "value" => $input[$id]];
 		}
-
-		return $item;
+		return $values;
 	}
 
-	private function finishCreatedOrder(array $created, array $product_items, int|float|string $subtotal)
+	private function finishCreatedOrder(array $created, array $product_items, array $product_names, int|float|string $subtotal)
 	{
 		$result = ["data" => ["orderid" => $created["order_id"]], "status" => 200, "msg" => lang("创建订单成功")];
 		$hosts = $created["hosts"];
@@ -1771,16 +1583,28 @@ class OrderController extends GetUserController
 					$curl_multi_data[count($curl_multi_data)] = ["url" => "async", "data" => $arr_client];
 				}
 			}
-			$message_template_type = array_column(config("message_template_type"), "id", "name");
-			foreach ($product_items as $k => $v) {
-				$hostre = \App\Support\ThinkDbBridge::name("products")->field("name")->where("id", $v["productid"])->find();
-				$sms = new \app\common\logic\Sms();
-				$client = check_type_is_use($message_template_type[strtolower("New_Order_Notice")], $v["uid"], $sms);
-				if ($client && $v["billingcycle"] != "free") {
-					$b = config("billing_cycle");
-					$params = ["product_name" => $hostre["name"], "product_binlly_cycle" => $b[$v["billingcycle"]], "product_price" => $v["amount"], "order_create_time" => date("Y-m-d H:i:s", $v["create_time"])];
-					$arr = ["name" => $message_template_type[strtolower("New_Order_Notice")], "phone" => $client["phone_code"] . $client["phonenumber"], "params" => json_encode($params), "sync" => false, "uid" => $v["uid"], "delay_time" => 0, "is_market" => false];
-					$curl_multi_data[count($curl_multi_data)] = ["url" => "async_sms", "data" => $arr];
+			$templates = array_column((array) config("message_template_type"), "id", "name");
+			$template = $templates["new_order_notice"] ?? null;
+			if ($template) {
+				foreach ($product_items as $v) {
+					if ($v["billingcycle"] === "free") {
+						continue;
+					}
+					try {
+						$client = check_type_is_use($template, $v["uid"], new \app\common\logic\Sms());
+						if ($client) {
+							$params = [
+								"product_name" => $product_names[$v["productid"]],
+								"product_binlly_cycle" => config("billing_cycle", [])[$v["billingcycle"]] ?? $v["billingcycle"],
+								"product_price" => $v["amount"],
+								"order_create_time" => date("Y-m-d H:i:s", $v["create_time"]),
+							];
+							$arr = ["name" => $template, "phone" => $client["phone_code"] . $client["phonenumber"], "params" => json_encode($params), "sync" => false, "uid" => $v["uid"], "delay_time" => 0, "is_market" => false];
+							$curl_multi_data[] = ["url" => "async_sms", "data" => $arr];
+						}
+					} catch (\Throwable $error) {
+						report($error);
+					}
 				}
 			}
 		}
@@ -1792,7 +1616,11 @@ class OrderController extends GetUserController
 			if (!empty($invoiceid)) {
 				$invoice_logic = new \app\common\logic\Invoices();
 				$invoice_logic->is_admin = true;
-				$invoice_logic->processPaidInvoice($invoiceid);
+				try {
+					$invoice_logic->processPaidInvoice($invoiceid);
+				} catch (\Throwable $error) {
+					report($error);
+				}
 			} else {
 				foreach ($create_after_pay as $hh) {
 					$curl_multi_data[count($curl_multi_data)] = ["url" => "async_create", "data" => ["hid" => $hh]];
@@ -1804,7 +1632,11 @@ class OrderController extends GetUserController
 			$result["status"] = 200;
 			$result["data"]["invoiceid"] = $invoiceid;
 		}
-		asyncCurlMulti($curl_multi_data);
+		try {
+			asyncCurlMulti($curl_multi_data);
+		} catch (\Throwable $error) {
+			report($error);
+		}
 		return jsonrule($result);
 	}
 	/**

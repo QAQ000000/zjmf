@@ -2,8 +2,148 @@
 
 namespace App\Services\Orders;
 
+use App\Models\Product;
+use InvalidArgumentException;
+
 final class AdminOrderLinePricing
 {
+    public function quantity(mixed $value): ?int
+    {
+        if (!is_scalar($value) && $value !== null) {
+            return null;
+        }
+        $quantity = filter_var($value ?: 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $quantity === false ? null : $quantity;
+    }
+
+    public function override(mixed $value): ?string
+    {
+        if (!is_numeric($value) || !is_finite((float) $value) || $value < 0) {
+            return null;
+        }
+        if (is_float($value) || stripos((string) $value, 'e') !== false) {
+            $value = sprintf('%.14F', (float) $value);
+        }
+        return bcadd(trim((string) $value), '0', 2);
+    }
+
+    public function setupFee(mixed $value): int|float|string
+    {
+        return is_numeric($value) && $value > 0 ? $value : 0;
+    }
+
+    public function catalogPrices(array $product, array $pricing, array $priceColumns, array $selected): array
+    {
+        $productSetup = $this->setupFee($pricing[$priceColumns[1] ?? ''] ?? null);
+        $productRecurring = $pricing[$priceColumns[0] ?? ''] ?? 0;
+        $setup = $productSetup;
+        $recurring = $productRecurring;
+        $options = [];
+        $multiplier = ($product['api_type'] ?? '') === 'zjmf_api' && ($product['upstream_pid'] ?? 0) > 0
+            && ($product['upstream_price_type'] ?? '') === 'percent'
+            ? bcdiv($product['upstream_price_value'], 100, 8)
+            : null;
+        foreach ($selected as $option) {
+            $setup = bcadd($setup, $option['setup'], 2);
+            $recurring = bcadd($recurring, $option['recurring'], 2);
+            $optionSetup = $option['setup'];
+            $optionTotal = bcadd($optionSetup, $option['recurring'], 2);
+            if ($multiplier !== null) {
+                $option['setup'] = bcmul($optionSetup, $multiplier, 4);
+                $option['recurring'] = bcmul($option['recurring'], $multiplier, 4);
+                $optionTotal = bcmul($optionTotal, $multiplier, 4);
+            }
+            $option['config_base_sale'] = $optionTotal;
+            $option['config_base_sale_setupfee'] = $option['setup'];
+            $options[] = $option;
+        }
+
+        $productTotal = bcadd($productSetup, $productRecurring, 2);
+        if ($multiplier !== null) {
+            $setup = bcmul($setup, $multiplier, 4);
+            $recurring = bcmul($recurring, $multiplier, 4);
+            $productSetup = bcmul($productSetup, $multiplier, 4);
+            $productRecurring = bcmul($productRecurring, $multiplier, 4);
+            $productTotal = bcmul($productTotal, $multiplier, 4);
+        }
+        $total = bcadd($setup, $recurring, 2);
+        $setup = bcadd($setup, 0, 2);
+        return [
+            'setup' => $setup,
+            'recurring' => bcsub($total, $setup, 2),
+            'product' => [
+                'total' => $productTotal, 'setup' => $productSetup,
+                'recurring' => $productRecurring, 'rebate' => $productTotal,
+            ],
+            'options' => $options,
+        ];
+    }
+
+    public function selectedOptions(int $pid, array $currency, string $cycle, array $priceColumns, mixed $input): array
+    {
+        if (!is_array($input) || !$input) {
+            return [];
+        }
+
+        $catalog = array_column((new Product())->getConfigOptionsPrice($pid, $currency['id'], $priceColumns), null, 'id');
+        $selected = [];
+        foreach ($input as $id => $value) {
+            $option = $catalog[$id] ?? null;
+            if (!$option || empty($option['option_type'])) {
+                throw new InvalidArgumentException(lang('ERROR_OPERATE'));
+            }
+            $quantity = null;
+            $children = $option['sub'] ?? [];
+            if (judgeQuantity($option['option_type'])) {
+                $integer = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+                $child = null;
+                if ($integer !== false && $option['qty_minimum'] <= $integer && $integer <= $option['qty_maximum']) {
+                    $quantity = $value;
+                    foreach ($children as $childId => $candidate) {
+                        if ($candidate['qty_minimum'] <= $integer && $integer <= $candidate['qty_maximum']) {
+                            $child = $candidate;
+                            break;
+                        }
+                    }
+                }
+            } else {
+                $childId = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                $child = $childId === false ? null : ($children[$childId] ?? null);
+            }
+            if ($child === null) {
+                throw new InvalidArgumentException(lang('ERROR_OPERATE'));
+            }
+
+            $recurring = $setup = 0;
+            if ($cycle !== 'free' && empty($option['hidden'])) {
+                if (!is_numeric($child['price_cycle'] ?? null) || $child['price_cycle'] < 0) {
+                    throw new InvalidArgumentException("请配置配置项'".$child['option_name']."'在货币'".$currency['code']."'下的价格");
+                }
+                if ($quantity !== null && judgeQuantityStage($option['option_type'])) {
+                    [$recurring, $setup] = quantityStagePrice($id, $currency['id'], $quantity, $cycle);
+                } elseif ($quantity === null || $quantity > 0) {
+                    $recurring = $quantity === null ? $child['price_cycle'] : bcmul($child['price_cycle'], $quantity, 2);
+                    $setup = $this->setupFee($child['price_setup'] ?? null);
+                }
+            }
+
+            $selected[] = [
+                'id' => $option['id'],
+                'child_id' => $childId,
+                'type' => $option['option_type'],
+                'name' => $option['option_name'],
+                'child_name' => $child['option_name'],
+                'quantity' => $quantity,
+                'setup' => $setup,
+                'recurring' => $recurring,
+                'hidden' => $option['hidden'],
+                'is_discount' => $option['is_discount'],
+                'is_rebate' => $option['is_rebate'],
+            ];
+        }
+        return $selected;
+    }
+
     /**
      * @param array{type: int|string, bates: int|float|string} $rule
      * @param array{total: int|float|string, setup: int|float|string, recurring: int|float|string, rebate: int|float|string} $product

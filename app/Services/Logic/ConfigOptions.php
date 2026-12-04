@@ -83,7 +83,7 @@ class ConfigOptions
 		}
 		return $configoptions_filter;
 	}
-	public function getConfigInfo($pid, $admin = false)
+	public function getConfigInfo($pid, $admin = false, ?int $currencyId = null, string $cycle = "")
 	{
 		$pid = (int) $pid;
 		$options = DB::table("products as p")
@@ -104,8 +104,6 @@ class ConfigOptions
 			return [];
 		}
 
-		$product = (array) DB::table("products")->where("id", $pid)
-			->first(["api_type", "upstream_price_type", "upstream_price_value"]);
 		$typesById = array_column($options, "option_type", "id");
 		$suboptions = [];
 		$suboptionIds = [];
@@ -125,8 +123,18 @@ class ConfigOptions
 		}
 
 		$prices = [];
-		if ($suboptionIds) {
-			foreach (DB::table("pricing")->where("type", "configoptions")->whereIn("relid", $suboptionIds)->get() as $price) {
+		if ($cycle !== "free" && $suboptionIds) {
+			$product = (array) DB::table("products")->where("id", $pid)
+				->first(["api_type", "upstream_price_type", "upstream_price_value"]);
+			$priceQuery = DB::table("pricing")->where("type", "configoptions")->whereIn("relid", $suboptionIds);
+			if ($currencyId !== null) {
+				$columns = config("price_type")[$cycle] ?? [];
+				if (!isset($columns[0], $columns[1])) {
+					return [];
+				}
+				$priceQuery->where("currency", $currencyId)->where($columns[0], ">=", 0)->orderBy("id");
+			}
+			foreach ($priceQuery->get() as $price) {
 				$prices[$price->relid][] = Pricing::projectUpstreamPercent((array) $price, $product);
 			}
 		}
@@ -138,11 +146,11 @@ class ConfigOptions
 				$option["qty_stage"] = 1;
 			}
 			foreach ($suboptions[$option["id"]] ?? [] as $suboption) {
-				if (empty($prices[$suboption["id"]])) {
+				if ($cycle !== "free" && empty($prices[$suboption["id"]])) {
 					continue;
 				}
 				$suboption = $this->projectCatalogSuboption($suboption, $option["option_type"]);
-				$suboption["pricing"] = $prices[$suboption["id"]];
+				$suboption["pricing"] = $prices[$suboption["id"]] ?? [];
 				$option["sub"][] = $suboption;
 			}
 		}

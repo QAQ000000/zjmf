@@ -287,7 +287,7 @@ async function verifyAddOrderRecovery(site, pageFor) {
         await page.locator('h3.total').filter({hasText: '¥12.50'}).waitFor();
         assert.equal(await page.getByRole('heading', {name: products[3].name}).count(), 0);
         assert.equal(site.calls.filter(call => call.flow === 'add-order-recovery' && call.endpoint === 'GET order/create_page'
-            && call.query.pid === '44').length, 0);
+            && call.query.pid === '44').length, 1);
 
         await submit.click();
         await page.getByText(orderMessage, {exact: true}).waitFor();
@@ -323,8 +323,8 @@ async function verifyAddOrderRecovery(site, pageFor) {
         };
         await Promise.all([
             interact(),
-            bothConfigs.then(respondToPairConfig),
             bothPeriods.then(respondToPairPeriods),
+            bothConfigs.then(respondToPairConfig),
             pairQuote,
         ]);
         assert.equal((await pairQuote).status(), 200);
@@ -333,6 +333,132 @@ async function verifyAddOrderRecovery(site, pageFor) {
         respondToDelayed();
         respondToPairConfig();
         respondToPairPeriods();
+    }
+}
+
+async function verifyAddOrderBilling(site, pageFor) {
+    const foreign = {id: 28, username: 'Fixture international customer', email: 'foreign@example.test'};
+    const missing = {id: 29, username: 'Fixture unpriced customer', email: 'missing@example.test'};
+    const monthly = {value: 'monthly', label: 'Fixture monthly'};
+    const fourly = {value: 'fourly', label: 'Fixture four years'};
+    const hour = {value: 'hour', label: 'Fixture six hours'};
+    const trial = {value: 'ontrial', label: 'Fixture trial'};
+    const rejected = 'Fixture product price unavailable';
+    let releaseForeign;
+    const foreignRequest = new Promise(resolve => { releaseForeign = resolve; });
+    const allowed = {
+        ...fixtures,
+        'GET order/getclients': () => ok([client, foreign, missing]),
+        'GET order/create_page': ({query}) => query.flag !== '1'
+            ? ok({users: [client, foreign, missing], default: []})
+            : ok({product: {cycle: query.uid === '28' ? [fourly, hour, trial] : [monthly]}}),
+        'GET orders/set_config': ({query}) => {
+            if (query.uid === '29') return {status: 400, msg: rejected};
+            const item = {id: query.uid === '28' ? 202 : 101, option_name: 'Fixture configuration'};
+            return {
+                status: 200, product: {name: productName}, custom_fields: [],
+                option: [{
+                    id: 30, option_type: 20, option_name: 'Fixture location',
+                    sub: [item, {id: item.id + 1, option_name: 'Fixture alternate location'}],
+                    checkSubId: item.id, son: [],
+                }],
+            };
+        },
+        'GET adminGetLinkAgeList': ({query}) => ok([{son: [], id: Number(query.cid)}]),
+        'POST get_total': args => {
+            const total = orderTotal(args);
+            if (args.body.uid === '28') total.currency.prefix = '$';
+            if (args.body['price_override[0]'] === '0') {
+                total.subtotal = total.total = '0.00';
+                total.products[0].product_price = '0.00';
+            }
+            total.products[0].billingcycle = args.body['billingcycle[0]'];
+            total.products[0].billingcycle_zh = [monthly, fourly, hour, trial]
+                .find(period => period.value === total.products[0].billingcycle).label;
+            return total;
+        },
+    };
+    const page = await pageFor('add-order-billing', true, {fixtures: allowed});
+    const product = page.getByPlaceholder('请选择产品/服务', {exact: true});
+    const customer = page.getByPlaceholder('请输入用户', {exact: true});
+    const period = page.getByPlaceholder('请选择付款周期', {exact: true});
+    const total = page.locator('h3.total');
+    const submit = page.getByRole('button', {name: '提交订单', exact: true});
+    const fromFixture = response => new URL(response.url()).pathname.startsWith('/admin/');
+    const chooseClient = async user => {
+        await customer.fill(user.username);
+        await page.locator('.el-autocomplete-suggestion li').filter({hasText: user.email}).click();
+        await expectValue(customer, user.username);
+    };
+    const reflectQuote = async text => total.filter({hasText: text}).waitFor();
+    const choosePeriod = async item => {
+        await period.click();
+        await page.locator('.el-select-dropdown__item:visible').getByText(item.label, {exact: true}).click();
+    };
+    await page.route('**/admin/orders/set_config?*', async route => {
+        const query = new URL(route.request().url()).searchParams;
+        if (query.get('uid') === '28' && query.get('billingcycle') === 'fourly') await foreignRequest;
+        await route.continue();
+    });
+    try {
+        const start = site.calls.length;
+        await page.goto(site.url + '#/add-order');
+        await chooseClient(client);
+        await product.click();
+        await page.locator('.el-select-dropdown__item:visible').getByText(productName, {exact: true}).click();
+        await reflectQuote('¥12.50');
+        await expectValue(period, monthly.label);
+
+        const heldConfig = page.waitForRequest(request => request.url().includes('/orders/set_config?')
+            && new URL(request.url()).searchParams.get('uid') === '28');
+        await chooseClient(foreign);
+        await heldConfig;
+        assert.equal(await total.filter({hasText: '¥12.50'}).count(), 0);
+        await chooseClient(missing);
+        await page.getByText(rejected, {exact: true}).waitFor();
+        const lateResponse = page.waitForResponse(response => fromFixture(response)
+            && response.url().includes('/orders/set_config?') && new URL(response.url()).searchParams.get('uid') === '28');
+        releaseForeign();
+        await lateResponse;
+        assert.equal(await total.filter({hasText: '$12.50'}).count(), 0);
+        const attempted = site.calls.length;
+        await submit.click();
+        assert.equal(site.calls.slice(attempted).filter(call => call.endpoint === 'POST order/create').length, 0);
+
+        await chooseClient(foreign);
+        await reflectQuote('$12.50');
+        await expectValue(period, fourly.label);
+        await choosePeriod(hour);
+        await page.locator('.pay-cycle').getByText(hour.label, {exact: true}).waitFor();
+        await choosePeriod(trial);
+        await page.locator('.pay-cycle').getByText(trial.label, {exact: true}).waitFor();
+        const linkage = page.locator('.el-form-item').filter({has: page.locator('label', {hasText: 'Fixture location'})});
+        await linkage.locator('input').click();
+        await page.locator('.el-select-dropdown__item:visible').getByText('Fixture alternate location', {exact: true}).click();
+        const interior = page.getByPlaceholder('请输入内部价格', {exact: true}).first();
+        await interior.fill('0');
+        await interior.press('Tab');
+        await reflectQuote('$0.00');
+        await submit.click();
+        await page.getByText(orderMessage, {exact: true}).waitFor();
+
+        const calls = site.calls.slice(start).filter(call => call.flow === 'add-order-billing');
+        const configs = calls.filter(call => call.endpoint === 'GET orders/set_config');
+        assert.ok(configs.some(call => call.query.uid === '27' && call.query.billingcycle === 'monthly'));
+        for (const item of [fourly, hour, trial]) {
+            assert.ok(configs.some(call => call.query.uid === '28' && call.query.billingcycle === item.value), item.value);
+        }
+        const option = calls.find(call => call.endpoint === 'GET adminGetLinkAgeList');
+        assert.deepEqual([option.query.uid, option.query.pid, option.query.billingcycle, option.query.sub_id],
+            ['28', String(productId), 'ontrial', '203']);
+        const saved = calls.filter(call => call.endpoint === 'POST order/create');
+        assert.equal(saved.length, 1);
+        assert.equal(saved[0].body.uid, foreign.id);
+        assert.equal(saved[0].body.ops[0].billingcycle, 'ontrial');
+        assert.equal(saved[0].body.ops[0].interior_price, 0);
+        assert.deepEqual(saved[0].body.ops[0].configoptions, {'30': 203});
+    } finally {
+        releaseForeign();
     }
 }
 
@@ -629,4 +755,4 @@ async function verifySalesFilters(site, pageFor) {
     await sales.getByPlaceholder('请选择类型', {exact: true}).waitFor();
 }
 
-module.exports = {fixtures, exercise, verifySalesLabels, verifyOrderActions, verifySalesFilters, verifyAddOrderRecovery};
+module.exports = {fixtures, exercise, verifySalesLabels, verifyOrderActions, verifySalesFilters, verifyAddOrderRecovery, verifyAddOrderBilling};

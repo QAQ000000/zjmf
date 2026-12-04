@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Services\Orders\AdminOrderBilling;
 use Illuminate\Support\Facades\DB;
 
 class Cart
@@ -91,7 +92,7 @@ class Cart
 		unset($product["pay_type"]);
 		return $product;
 	}
-	public function getProductPricing($pid, $currencyid, $type = null)
+	public function getProductPricing($pid, $currencyid, $type = null, string $requestedCycle = "")
 	{
 		$product = \App\Support\ThinkDbBridge::name("products")->field("id,name,description,pay_type,host,password,allow_qty")->where("id", $pid)->find();
 		// 商品不存在时 find() 返回 null，后续 json_decode 会级联报错，这里直接返回空数组
@@ -107,121 +108,25 @@ class Cart
 		$product["password"] = json_decode((string) $product["password"], true);
 		$product["password"] = is_array($product["password"]) ? $product["password"] : [];
 		$product["password"]["password"] = generateHostPassword($product["password"]);
-		$paytype = (array) json_decode($product["pay_type"]);
-		$product["pay_type"] = $paytype;
+		$product["pay_type"] = (array) json_decode((string) $product["pay_type"]);
 		$product["child"] = [];
-		$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $pid)->where("currency", $currencyid)->select();
-		foreach ($pricings as $key => $pricing) {
-			if (!isset($product["child"][$currencyid])) {
-				$product["child"][$currencyid] = [];
-			}
-			if ($type == "admin") {
-				$currency_id = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
-				if ($currencyid != $currency_id) {
-					unset($product["child"][$currencyid]);
-					continue;
-				}
-			}
-			if ($pricing["hour"] >= 0) {
-				$product["child"][$currencyid][0]["product_price"] = $pricing["hour"];
-				$product["child"][$currencyid][0]["setup_fee"] = $pricing["hsetupfee"];
-				$product["child"][$currencyid][0]["billingcycle"] = "hour";
-				$product["child"][$currencyid][0]["billingcycle_zh"] = "小时付";
-			}
-			if ($pricing["day"] >= 0) {
-				$product["child"][$currencyid][1]["product_price"] = $pricing["day"];
-				$product["child"][$currencyid][1]["setup_fee"] = $pricing["dsetupfee"];
-				$product["child"][$currencyid][1]["billingcycle"] = "day";
-				$product["child"][$currencyid][1]["billingcycle_zh"] = "天付";
-			}
-			if ($pricing["monthly"] >= 0) {
-				$product["child"][$currencyid][2]["product_price"] = $pricing["monthly"];
-				$product["child"][$currencyid][2]["setup_fee"] = $pricing["msetupfee"];
-				$product["child"][$currencyid][2]["billingcycle"] = "monthly";
-				$product["child"][$currencyid][2]["billingcycle_zh"] = "月付";
-			}
-			if ($pricing["quarterly"] >= 0) {
-				$product["child"][$currencyid][3]["product_price"] = $pricing["quarterly"];
-				$product["child"][$currencyid][3]["setup_fee"] = $pricing["qsetupfee"];
-				$product["child"][$currencyid][3]["billingcycle"] = "quarterly";
-				$product["child"][$currencyid][3]["billingcycle_zh"] = "季付";
-			}
-			if ($pricing["semiannually"] >= 0) {
-				$product["child"][$currencyid][4]["product_price"] = $pricing["semiannually"];
-				$product["child"][$currencyid][4]["setup_fee"] = $pricing["ssetupfee"];
-				$product["child"][$currencyid][4]["billingcycle"] = "semiannually";
-				$product["child"][$currencyid][4]["billingcycle_zh"] = "三季付";
-			}
-			if ($pricing["annually"] >= 0) {
-				$product["child"][$currencyid][5]["product_price"] = $pricing["annually"];
-				$product["child"][$currencyid][5]["setup_fee"] = $pricing["asetupfee"];
-				$product["child"][$currencyid][5]["billingcycle"] = "annually";
-				$product["child"][$currencyid][5]["billingcycle_zh"] = "年付";
-			}
-			if ($pricing["biennially"] >= 0) {
-				$product["child"][$currencyid][6]["product_price"] = $pricing["biennially"];
-				$product["child"][$currencyid][6]["setup_fee"] = $pricing["bsetupfee"];
-				$product["child"][$currencyid][6]["billingcycle"] = "biennially";
-				$product["child"][$currencyid][6]["billingcycle_zh"] = "二年付";
-			}
-			if ($pricing["triennially"] >= 0) {
-				$product["child"][$currencyid][7]["product_price"] = $pricing["triennially"];
-				$product["child"][$currencyid][7]["setup_fee"] = $pricing["tsetupfee"];
-				$product["child"][$currencyid][7]["billingcycle"] = "triennially";
-				$product["child"][$currencyid][7]["billingcycle_zh"] = "三年付";
-			}
-			if ($pricing["fourly"] >= 0) {
-				$product["child"][$currencyid][8]["product_price"] = $pricing["fourly"];
-				$product["child"][$currencyid][8]["setup_fee"] = $pricing["foursetupfee"];
-				$product["child"][$currencyid][8]["billingcycle_zh"] = "四年付";
-			}
-			if ($pricing["fively"] >= 0) {
-				$product["child"][$currencyid][9]["product_price"] = $pricing["fively"];
-				$product["child"][$currencyid][9]["setup_fee"] = $pricing["fivesetupfee"];
-				$product["child"][$currencyid][9]["billingcycle"] = "fively";
-				$product["child"][$currencyid][9]["billingcycle_zh"] = "五年付";
-			}
-			if ($pricing["sixly"] >= 0) {
-				$product["child"][$currencyid][10]["product_price"] = $pricing["sixly"];
-				$product["child"][$currencyid][10]["setup_fee"] = $pricing["sixsetupfee"];
-				$product["child"][$currencyid][10]["billingcycle"] = "sixly";
-				$product["child"][$currencyid][10]["billingcycle_zh"] = "六年付";
-			}
-			if ($pricing["sevenly"] >= 0) {
-				$product["child"][$currencyid][11]["product_price"] = $pricing["sevenly"];
-				$product["child"][$currencyid][11]["setup_fee"] = $pricing["sevensetupfee"];
-				$product["child"][$currencyid][11]["billingcycle"] = "sevenly";
-				$product["child"][$currencyid][11]["billingcycle_zh"] = "七年付";
-			}
-			if ($pricing["eightly"] >= 0) {
-				$product["child"][$currencyid][12]["product_price"] = $pricing["eightly"];
-				$product["child"][$currencyid][12]["setup_fee"] = $pricing["eightsetupfee"];
-				$product["child"][$currencyid][12]["billingcycle"] = "eightly";
-				$product["child"][$currencyid][12]["billingcycle_zh"] = "八年付";
-			}
-			if ($pricing["ninely"] >= 0) {
-				$product["child"][$currencyid][13]["product_price"] = $pricing["ninely"];
-				$product["child"][$currencyid][13]["setup_fee"] = $pricing["ninesetupfee"];
-				$product["child"][$currencyid][13]["billingcycle"] = "ninely";
-				$product["child"][$currencyid][13]["billingcycle_zh"] = "九年付";
-			}
-			if ($pricing["tenly"] >= 0) {
-				$product["child"][$currencyid][14]["product_price"] = $pricing["tenly"];
-				$product["child"][$currencyid][14]["setup_fee"] = $pricing["tensetupfee"];
-				$product["child"][$currencyid][14]["billingcycle"] = "tenly";
-				$product["child"][$currencyid][14]["billingcycle_zh"] = "十年付";
-			}
-			if ($pricing["ontrial"] >= 0) {
-				$product["child"][$currencyid][15]["product_price"] = $pricing["ontrial"];
-				$product["child"][$currencyid][15]["setup_fee"] = $pricing["ontrialfee"];
-				$product["child"][$currencyid][15]["billingcycle"] = "ontrial";
-				$product["child"][$currencyid][15]["billingcycle_zh"] = "试用";
-			}
-			if ($pricing["onetime"] >= 0) {
-				$product["child"][$currencyid][16]["product_price"] = $pricing["onetime"];
-				$product["child"][$currencyid][16]["setup_fee"] = $pricing["osetupfee"];
-				$product["child"][$currencyid][16]["billingcycle"] = "one time";
-				$product["child"][$currencyid][16]["billingcycle_zh"] = "一次性";
+		$payType = AdminOrderBilling::payType($product["pay_type"]);
+		if ($payType === null || ($type == "admin" && $currencyid != getDefaultCurrencyId())) {
+			return $product;
+		}
+		$pricing = $requestedCycle === "free" ? [] : AdminOrderBilling::productPricing($pid, $currencyid, $payType);
+		// Retain the legacy indexes for paid periods and append free as a separate entry.
+		$periods = ["hour", "day", "monthly", "quarterly", "semiannually", "annually", "biennially", "triennially",
+			"fourly", "fively", "sixly", "sevenly", "eightly", "ninely", "tenly", "ontrial", "onetime", "free"];
+		foreach ($periods as $index => $cycle) {
+			if (AdminOrderBilling::isCycleAvailable($payType, $pricing, $cycle)) {
+				$columns = config("price_type")[$cycle] ?? [];
+				$product["child"][$currencyid][$index] = [
+					"product_price" => $cycle === "free" ? "0.00" : $pricing[$columns[0]],
+					"setup_fee" => $cycle === "free" ? "0.00" : ($pricing[$columns[1]] ?? "0.00"),
+					"billingcycle" => $cycle,
+					"billingcycle_zh" => config("billing_cycle")[$cycle],
+				];
 			}
 		}
 		return $product;

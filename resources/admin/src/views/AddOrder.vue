@@ -53,7 +53,7 @@
             </el-select>
           </el-form-item>
           <el-form-item :label="$lang.payment_period" :prop='"cycle[" + productItem.id + "+]"'>
-            <el-select :style='{   width: "260px" }' size="small" :placeholder="$lang.select_payment_period" :disabled="!productItem.configLoaded" @change="orderGetTotal" v-model="productItem.cycle">
+            <el-select :style='{   width: "260px" }' size="small" :placeholder="$lang.select_payment_period" :disabled="!productItem.cycleListOptions.length" @change="productCycleChange(productItem)" v-model="productItem.cycle">
               <el-option v-for="(e, t) in productItem.cycleListOptions" :key="t" :label="e.label" :value="e.value"></el-option>
             </el-select>
           </el-form-item>
@@ -227,6 +227,8 @@ export default function (e, t, r) {
       interior_price: undefined,
       interior_price_renew: undefined,
       loadVersion: 0,
+      preferredCycle: undefined,
+      previousConfig: null,
       ...emptyProductConfig()
     };
   }
@@ -245,25 +247,36 @@ export default function (e, t, r) {
     };
   }
   function configureLinkageOption(option) {
+    const sub = asList(option.sub);
+    const selected = sub.find(item => Number(item.id) === Number(option.checkSubId));
     return {
       ...option,
-      sub: asList(option.sub),
-      option_value: Number(option.checkSubId) || undefined
+      sub,
+      option_value: selected?.id
     };
   }
-  function configureOption(option) {
+  function configureOption(option, previous) {
     const child = asList(option.child);
+    const oldValue = previous?.option_type === option.option_type ? previous.option_value : undefined;
     if ([1, 2, 6, 8, 10, 13].includes(option.option_type)) {
-      return { ...option, child, option_value: child[0]?.id };
+      if (oldValue === "" && previous.child.length) return { ...option, child, option_value: "" };
+      return { ...option, child, option_value: child.find(item => item.id === oldValue)?.id ?? child[0]?.id };
+    }
+    if (option.option_type === 3) {
+      return { ...option, child, option_value: child.find(item => item.id === oldValue)?.id };
     }
     if ([4, 7, 9, 11, 14, 15, 16, 17, 18, 19].includes(option.option_type)) {
-      return { ...option, child, option_value: option.qty_minimum };
+      const available = Number.isInteger(oldValue) && oldValue >= option.qty_minimum && oldValue <= option.qty_maximum
+        && (oldValue === 0 || child.some(item => oldValue >= item.qty_minimum && oldValue <= item.qty_maximum));
+      const minimum = child.length || Number(option.qty_minimum) === 0 ? option.qty_minimum : undefined;
+      return { ...option, child, option_value: available ? oldValue : minimum };
     }
     if (option.option_type === 20) {
       return {
         ...configureLinkageOption(option),
         son: asList(option.son).map(configureLinkageOption),
-        linkageVersion: 0
+        linkageVersion: 0,
+        linkageReady: true
       };
     }
     if (option.option_type === 5 || option.option_type === 12) {
@@ -277,7 +290,11 @@ export default function (e, t, r) {
           children: asList(group?.area).map(item => ({ label: item.area_zh, value: item.id }))
         }));
       const first = groups[0];
-      return { ...option, child: groups, option_value: first?.children.length ? [first.value, first.children[0].value] : undefined };
+      const oldId = Array.isArray(oldValue) ? oldValue[oldValue.length - 1] : undefined;
+      const selectedGroup = groups.find(group => group.children.some(item => item.value === oldId));
+      const value = selectedGroup ? [selectedGroup.value, oldId]
+        : first?.children.length ? [first.value, first.children[0].value] : undefined;
+      return { ...option, child: groups, option_value: value };
     }
     return { ...option, child, option_value: undefined };
   }
@@ -297,7 +314,7 @@ export default function (e, t, r) {
           itemWidth: window.document.body.clientWidth > 768 ? "50%" : "100%",
           formData: {
             username: "",
-            uid: this.$route.query.uid ? Number(this.$route.query.uid) : "",
+            uid: "",
             payment: void 0,
             promo_code: void 0,
             status: "Pending",
@@ -362,12 +379,19 @@ export default function (e, t, r) {
       methods: {
         async getLinkAgeList(row, option, parent = option) {
           const loadVersion = row.loadVersion;
+          const uid = this.formData.uid;
+          const billingcycle = row.cycle;
           const linkageVersion = ++parent.linkageVersion;
+          parent.linkageReady = false;
+          this.clearQuote();
           const current = () => this.productArr.includes(row) && row.loadVersion === loadVersion
+            && this.formData.uid === uid && row.cycle === billingcycle
             && parent.linkageVersion === linkageVersion;
           try {
             const { data } = await u["a"]({
               pid: row.id,
+              uid: uid || undefined,
+              billingcycle,
               cid: option.id,
               sub_id: option.option_value
             });
@@ -377,6 +401,7 @@ export default function (e, t, r) {
               return;
             }
             parent.son = asList(asList(data.data)[0]?.son).map(configureLinkageOption);
+            parent.linkageReady = true;
             this.orderGetTotal();
           } catch (error) {
             if (current() && !error?.__CANCEL__) {
@@ -385,11 +410,19 @@ export default function (e, t, r) {
           }
         },
         nullMethod: function () {},
-        clearUid: function () {
-          this.formData.uid = "";
+        clearUid() {
+          return this.updateClient("");
         },
-        handleSelect: function (e) {
-          "notFound" !== e.type && (this.formData.username = e.username, this.formData.uid = e.id);
+        handleSelect(client) {
+          if (client.type === "notFound") return;
+          this.formData.username = client.username;
+          return this.updateClient(client.id);
+        },
+        updateClient(uid) {
+          if (String(uid || "") === String(this.formData.uid)) return;
+          this.formData.uid = uid || "";
+          this.clearQuote();
+          return Promise.all(this.productArr.filter(row => row.id).map(row => this.loadProduct(row)));
         },
         querySearchAsync: function (e, t) {
           var r = this;
@@ -417,11 +450,11 @@ export default function (e, t, r) {
             }, o);
           }))();
         },
-        async getOrderCreatePageInfo(flag, row) {
+        async getOrderCreatePageInfo(flag, pid, uid = this.formData.uid) {
           try {
             const { data } = await i["q"]({
-              uid: this.formData.uid,
-              pid: row?.id,
+              uid: uid || undefined,
+              pid,
               flag: flag || undefined
             });
             if (!data || (data.status != null && data.status !== 200)) {
@@ -521,36 +554,78 @@ export default function (e, t, r) {
         },
         async productSelectChange(pid, index) {
           const row = this.productArr[index];
-          if (!row) return;
+          if (!row || row.id !== pid) return;
+          row.preferredCycle = undefined;
+          row.previousConfig = null;
+          return this.loadProduct(row, {newProduct: true});
+        },
+        productCycleChange(row) {
+          return this.loadProduct(row, {selectedCycle: row.cycle});
+        },
+        async loadProduct(row, {newProduct = false, selectedCycle} = {}) {
+          const pid = row.id;
+          const uid = this.formData.uid;
           const loadVersion = ++row.loadVersion;
+          if (!newProduct && row.configLoaded) {
+            row.previousConfig = {
+              options: row.optionArr,
+              fields: row.customFieldsArr,
+              osId: row.dcimOsId,
+              osVersion: row.dcimOsVersionId
+            };
+          }
+          const previous = row.previousConfig;
+          const cyclesBeforeChange = row.cycleListOptions;
           Object.assign(row, emptyProductConfig());
           this.clearQuote();
           if (!pid) return;
 
-          const current = () => this.productArr.includes(row) && row.id === pid && row.loadVersion === loadVersion;
+          const current = () => this.productArr.includes(row) && row.id === pid
+            && row.loadVersion === loadVersion && this.formData.uid === uid;
           try {
-            const { data } = await i["o"]({ pid });
+            const cycles = selectedCycle !== undefined
+              ? cyclesBeforeChange : await this.getOrderCreatePageInfo(1, pid, uid);
+            if (!current()) return;
+            const preferredCycle = selectedCycle ?? row.preferredCycle;
+            const billingcycle = cycles.find(item => item.value === preferredCycle)?.value ?? cycles[0]?.value;
+            if (!billingcycle) return;
+
+            if (selectedCycle !== undefined) {
+              row.preferredCycle = billingcycle;
+              row.cycle = billingcycle;
+              row.cycleListOptions = cycles;
+            }
+            const { data } = await i["o"]({ pid, uid: uid || undefined, billingcycle });
             if (!current()) return;
             if (data?.status !== 200 || !data.product) {
               throw new Error(data?.msg || this.$lang.request_failed);
             }
-            const cycles = await this.getOrderCreatePageInfo(1, row);
-            if (!current()) return;
 
-            const options = asList(data.option).map(configureOption);
-            const customFields = asList(data.custom_fields).map(field => ({ ...field, fieldvalue: undefined }));
+            const options = asList(data.option).map(option => configureOption(option,
+              previous?.options.find(old => old.id === option.id)));
+            const customFields = asList(data.custom_fields).map(field => {
+              const old = previous?.fields.find(item => item.id === field.id && item.fieldtype === field.fieldtype);
+              const fieldvalue = old?.fieldvalue;
+              const allowed = field.fieldtype !== "dropdown" || (Array.isArray(field.dropdown_option)
+                && field.dropdown_option.includes(fieldvalue));
+              return { ...field, fieldvalue: allowed ? fieldvalue : undefined };
+            });
             const osOptions = asList(data.os);
             Object.assign(row, {
               name: data.product.name || "",
-              cycle: cycles[0]?.value,
+              cycle: billingcycle,
+              preferredCycle: billingcycle,
               cycleListOptions: cycles,
               configLoaded: true,
               optionArr: options,
               customFieldsArr: customFields,
               dcimOsOptions: osOptions,
-              dcimOsId: osOptions[0]?.id ?? ""
+              dcimOsId: osOptions.find(option => option.id === previous?.osId)?.id ?? osOptions[0]?.id ?? "",
+              previousConfig: null
             });
             this.dcimSelectChange(row);
+            const previousVersion = row.dcimOsVersionOptions.find(option => option.id === previous?.osVersion);
+            if (previousVersion) row.dcimOsVersionId = previousVersion.id;
             this.orderGetTotal();
           } catch (error) {
             if (current() && !error?.__CANCEL__) {
@@ -573,7 +648,8 @@ export default function (e, t, r) {
         },
         rowReady(row) {
           return Boolean(row.id) && row.configLoaded && Boolean(row.cycle)
-            && row.cycleListOptions.some(cycle => cycle.value === row.cycle);
+            && row.cycleListOptions.some(cycle => cycle.value === row.cycle)
+            && row.optionArr.every(option => option.linkageReady !== false);
         },
         selectedConfig(row) {
           const config = {};
@@ -601,8 +677,9 @@ export default function (e, t, r) {
         },
         async orderGetTotal() {
           const quoteVersion = this.clearQuote();
+          const uid = this.formData.uid;
           const rows = this.productArr.filter(row => row.id);
-          if (!rows.length || rows.some(row => !this.rowReady(row))) return;
+          if (!uid || !rows.length || rows.some(row => !this.rowReady(row))) return;
 
           const params = {
             pid: rows.map(row => row.id),
@@ -611,13 +688,13 @@ export default function (e, t, r) {
             configoption: rows.map(row => this.selectedConfig(row)),
             price_override: rows.map(row => row.interior_price),
             price_override_renew: rows.map(row => row.interior_price_renew),
-            uid: this.formData.uid,
+            uid,
             customfield: rows.map(row => this.selectedCustomFields(row)),
             code: this.formData.promo_code
           };
           try {
             const { data } = await i["l"](this.$qs.stringify(params));
-            if (quoteVersion !== this.quoteVersion) return;
+            if (quoteVersion !== this.quoteVersion || uid !== this.formData.uid) return;
             if (data?.status !== 200) {
               if (data?.msg === "用户不存在") {
                 this.$refs.elForm.validateField("uid", function () {});
@@ -629,13 +706,18 @@ export default function (e, t, r) {
             this.asyncOrderData = data;
             this.youhuiFlag = Boolean(data.saleproducts);
           } catch (error) {
-            if (quoteVersion === this.quoteVersion && !error?.__CANCEL__) {
+            if (quoteVersion === this.quoteVersion && uid === this.formData.uid && !error?.__CANCEL__) {
               this.$message.error(error?.response?.data?.msg || this.$lang.request_failed);
             }
           }
         },
         async submitOrder() {
           if (this.submitLoading) return;
+          const uid = this.formData.uid;
+          if (!uid) {
+            this.$message.warning(this.$lang.select_client);
+            return;
+          }
           if (!this.productArr[0]?.id) {
             this.$message.warning(this.$lang.select_product);
             return;
@@ -652,7 +734,7 @@ export default function (e, t, r) {
           this.submitLoading = true;
           try {
             const valid = await new Promise(resolve => this.$refs.elForm.validate(resolve));
-            if (!valid) return;
+            if (!valid || this.formData.uid !== uid) return;
             if (this.productArr.some(row => !this.rowReady(row))) {
               this.$message.warning(this.$lang.select_payment_period);
               return;
@@ -763,19 +845,17 @@ export default function (e, t, r) {
           }))();
         }
       },
-      created: function () {
-        var e = this;
-        return Object(a["a"])(regeneratorRuntime.mark(function t() {
-          return regeneratorRuntime.wrap(function (t) {
-            while (1) switch (t.prev = t.next) {
-              case 0:
-                e.getOrderCreatePageInfo(), e.getGetways(), e.getPromoList(), e.getProductList(), "{}" === JSON.stringify(e.$store.state.addOrderInfo) || (e.formData.username = e.$store.state.addOrderInfo.name, e.formData.uid = e.$store.state.addOrderInfo.uid, e.$store.commit("setAddOrderInfo", {})), e.$valIsNull(e.$route.query.uid) || (e.formData.username = e.$route.query.username, e.formData.uid = e.$route.query.uid);
-              case 6:
-              case "end":
-                return t.stop();
-            }
-          }, t);
-        }))();
+      created() {
+        const savedClient = this.$store.state.addOrderInfo;
+        const routeClient = this.$route.query;
+        if (savedClient?.uid) this.$store.commit("setAddOrderInfo", {});
+        const fromRoute = !this.$valIsNull(routeClient.uid);
+        this.formData.username = (fromRoute ? routeClient.username : savedClient?.name) || "";
+        this.updateClient(fromRoute ? routeClient.uid : savedClient?.uid);
+        this.getOrderCreatePageInfo();
+        this.getGetways();
+        this.getPromoList();
+        this.getProductList();
       }
     },
     p = d,

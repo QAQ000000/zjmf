@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Cart\CheckoutCartInput;
 use App\Services\Http\DownstreamBinding;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\InvoiceBalance;
 use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\Upgrade;
+use App\Services\Orders\AdminOrderBilling;
 use App\Support\ThinkDbBridge;
 
 /**
@@ -487,6 +489,8 @@ class ClientsServicesController extends GetUserController
 	{
 		try {
 			return jsons(["status" => 200, "msg" => "success", "data" => $this->getLinkAgeList()]);
+		} catch (\DomainException $error) {
+			return jsons(["status" => 400, "msg" => $error->getMessage()]);
 		} catch (\Throwable $e) {
 			return jsons(["status" => 400, "msg" => "请求失败"]);
 		}
@@ -494,11 +498,47 @@ class ClientsServicesController extends GetUserController
 	protected function getLinkAgeList()
 	{
 		$req = $this->request;
-		$currencyid = priorityCurrency($req->uid);
-		$product_model = new \app\common\model\ProductModel();
-		$billingcycle = $product_model->getProductCycle($req->pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?: "";
+		$client = null;
+		$selectedUid = $req->param("uid");
+		if (!in_array($selectedUid, [null, "", 0, "0"], true)) {
+			$uid = CheckoutCartInput::positiveInteger($selectedUid);
+			if (!$uid || !$this->mayAccessClientId($uid)) {
+				throw new \DomainException(lang("NOT_USER_ID"));
+			}
+			$client = ThinkDbBridge::name("clients")->field("id,currency")->where("id", $uid)->find();
+			if (!$client) {
+				throw new \DomainException(lang("用户不存在"));
+			}
+		}
+		$currency = AdminOrderBilling::currency($client);
+		if (!$currency) {
+			throw new \DomainException($client ? "客户币种未配置" : "默认货币未配置");
+		}
+		$pid = CheckoutCartInput::positiveInteger($req->param("pid"));
+		$product = $pid ? ThinkDbBridge::name("products")->field("pay_type")->where("id", $pid)->find() : null;
+		if (!$product) {
+			throw new \DomainException(lang("产品不存在"));
+		}
+		$payType = AdminOrderBilling::payType($product["pay_type"]);
+		if ($payType === null) {
+			throw new \DomainException("产品计费配置无效");
+		}
+		$currencyid = $currency["id"];
+		$requestedCycle = $req->param("billingcycle") ?? "";
+		$pricing = $requestedCycle === "free" ? [] : AdminOrderBilling::productPricing($pid, $currencyid, $payType);
+		if ($requestedCycle === "") {
+			$billingcycle = array_key_first(AdminOrderBilling::cycles($payType, $pricing));
+			if ($billingcycle === null) {
+				return [];
+			}
+		} else {
+			$billingcycle = AdminOrderBilling::normalizeCycle($requestedCycle);
+			if ($billingcycle === null || !AdminOrderBilling::isCycleAvailable($payType, $pricing, $billingcycle)) {
+				throw new \DomainException("错误的购买周期");
+			}
+		}
 		$config_logic = new \app\common\logic\ConfigOptions();
-		$alloption = $config_logic->getConfigInfo($req->pid);
+		$alloption = $config_logic->getConfigInfo($pid, false, $currencyid, $billingcycle);
 		$alloption = $config_logic->configShow($alloption, $currencyid, $billingcycle);
 		if (!$alloption) {
 			return $alloption;
@@ -509,8 +549,11 @@ class ClientsServicesController extends GetUserController
 		$list = [];
 		foreach ($linkAge as $val) {
 			if (isset($data[$val["id"]])) {
-				$data[$val["id"]]["checkSubId"] = $val["checkSubId"];
-				$list[] = $data[$val["id"]];
+				$option = $data[$val["id"]];
+				$suboptions = array_column($option["sub"], null, "id");
+				$option["checkSubId"] = isset($suboptions[$val["checkSubId"]])
+					? $val["checkSubId"] : (array_key_first($suboptions) ?? 0);
+				$list[] = $option;
 			}
 		}
 		$list = $config_logic->getTree($list);

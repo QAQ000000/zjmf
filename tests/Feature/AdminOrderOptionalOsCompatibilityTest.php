@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin {
     {
         public static array $requests = [];
         public static array $logs = [];
+        public static ?array $smsClient = null;
         public static ?int $dispatchTransactionLevel = null;
 
         public static function install(): void
@@ -15,9 +16,9 @@ namespace App\Http\Controllers\Admin {
                 OptionalOsOrderEffects::$logs[] = $arguments;
             }
 
-            function check_type_is_use(...$arguments): bool
+            function check_type_is_use(...$arguments): array|false
             {
-                return false;
+                return OptionalOsOrderEffects::$smsClient ?? false;
             }
 
             function asyncCurlMulti(array $requests, $timeout = 5): array
@@ -60,6 +61,7 @@ namespace Tests\Feature {
             $this->assertSame('array', config('mail.default'));
             OptionalOsOrderEffects::install();
             OptionalOsOrderEffects::$requests = OptionalOsOrderEffects::$logs = [];
+            OptionalOsOrderEffects::$smsClient = null;
             OptionalOsOrderEffects::$dispatchTransactionLevel = null;
             Queue::fake();
             $this->createTables();
@@ -180,6 +182,219 @@ namespace Tests\Feature {
             $this->assertDatabaseHas('host', [
                 'productid' => 11, 'serverid' => 0, 'binding_api_type' => 'whmcs', 'binding_zjmf_api_id' => 1,
             ]);
+        }
+
+        public static function orderOverrides(): iterable
+        {
+            yield 'zero first price keeps catalog renewal' => ['0', '', '0.00', '120.00'];
+            yield 'zero renewal keeps catalog first price' => [null, '0', '132.00', '0.00'];
+            yield 'negative and blank mean no override' => [-1, ' ', '132.00', '120.00'];
+            yield 'independent positive overrides' => ['80.50', '90.25', '80.50', '90.25'];
+        }
+
+        #[DataProvider('orderOverrides')]
+        public function test_order_overrides_match_quote_invoice_and_host(
+            mixed $first, mixed $renewal, string $firstAmount, string $renewalAmount
+        ): void {
+            $this->seedProduct('monthly');
+            $this->seedSelectionOption(20, 2);
+            $items = [[
+                'pid' => 11, 'billingcycle' => 'monthly', 'qty' => 0,
+                'interior_price' => $first, 'interior_price_renew' => $renewal,
+                'configoptions' => [31 => 131],
+            ]];
+
+            $quote = $this->quotePricing($items);
+            $result = $this->savePricing($items);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertSame($firstAmount, $quote['total']);
+            $this->assertSame($renewalAmount, $quote['products'][0]['product_price_total_recurring']);
+            $this->assertEquals($firstAmount, DB::table('host')->sole()->firstpaymentamount);
+            $this->assertEquals($renewalAmount, DB::table('host')->sole()->amount);
+            $this->assertOrderAmountsAgree($firstAmount);
+        }
+
+        public static function invalidConfiguration(): iterable
+        {
+            yield 'removed parent' => ['parent'];
+            yield 'removed child' => ['child'];
+            yield 'unlinked option' => ['unlinked'];
+            yield 'no quantity range matches' => ['gap'];
+            yield 'empty ranges' => ['empty'];
+            yield 'missing cycle price' => ['price'];
+            yield 'wrong product quantity' => ['quantity'];
+            yield 'array instead of field value' => ['customfield'];
+        }
+
+        #[DataProvider('invalidConfiguration')]
+        public function test_invalid_product_inputs_fail_quote_and_save_before_writing(string $input): void
+        {
+            $this->seedProduct('monthly');
+            $this->seedSelectionOption(20, 2);
+            $item = ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1, 'configoptions' => [31 => 131]];
+            match ($input) {
+                'parent' => DB::table('product_config_options')->delete(),
+                'child', 'empty' => DB::table('product_config_options_sub')->delete(),
+                'unlinked' => DB::table('product_config_links')->delete(),
+                'price' => DB::table('pricing')->where('type', 'configoptions')->update(['monthly' => -1]),
+                'customfield' => DB::table('customfields')->insert(['id' => 51, 'relid' => 11, 'type' => 'product']),
+                default => null,
+            };
+            if (in_array($input, ['gap', 'empty'], true)) {
+                DB::table('product_config_options')->update(['option_type' => 4, 'qty_minimum' => 1, 'qty_maximum' => 10]);
+                DB::table('product_config_options_sub')->update(['qty_minimum' => 1, 'qty_maximum' => 4]);
+                $item['configoptions'] = [31 => 5];
+            }
+            if ($input === 'quantity') {
+                $item['qty'] = '1.5';
+            } elseif ($input === 'customfield') {
+                $item['customfield'] = [51 => ['unexpected']];
+            }
+
+            $quote = $this->quotePricing([$item], expectedStatus: 400);
+            $result = $this->savePricing([$item]);
+
+            $this->assertSame(400, $result['status']);
+            $this->assertSame($quote['msg'], $result['msg']);
+            foreach (['orders', 'host', 'invoices', 'invoice_items'] as $table) {
+                $this->assertDatabaseEmpty($table);
+            }
+        }
+
+        public function test_hidden_option_is_written_without_charging_and_legacy_hostname_json_uses_default(): void
+        {
+            $this->seedProduct('monthly');
+            $this->seedSelectionOption(20, 2);
+            DB::table('products')->update(['host' => '"legacy string"', 'password' => '{}']);
+            DB::table('product_config_options')->update(['hidden' => 1]);
+            $items = [['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1, 'configoptions' => [31 => 131]]];
+
+            $quote = $this->quotePricing($items);
+            $result = $this->savePricing($items);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertSame('110.00', $quote['total']);
+            $this->assertOrderAmountsAgree('110.00');
+            $this->assertMatchesRegularExpression('/^S.{12}$/D', DB::table('host')->value('domain'));
+            $this->assertDatabaseHas('host_config_options', ['configid' => 31, 'optionid' => 131]);
+        }
+
+        public function test_upstream_percent_price_uses_the_aggregate_before_rounding(): void
+        {
+            $this->seedProduct('monthly', '1.51', 0);
+            $this->seedSelectionOption(0);
+            DB::table('pricing')->where('type', 'product')->update(['msetupfee' => '0.01']);
+            DB::table('pricing')->where('type', 'configoptions')->update(['monthly' => '0.01']);
+            DB::table('products')->update([
+                'api_type' => 'zjmf_api', 'upstream_pid' => 8001, 'upstream_version' => 1,
+                'upstream_price_type' => 'percent', 'upstream_price_value' => 50,
+            ]);
+            $items = [['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1, 'configoptions' => [31 => 131]]];
+
+            $quote = $this->quotePricing($items);
+            $result = $this->savePricing($items);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertSame('0.76', $quote['total']);
+            $this->assertOrderAmountsAgree('0.76');
+            $this->assertEquals('0.76', DB::table('host')->value('amount'));
+        }
+
+        public static function billableCycles(): iterable
+        {
+            yield 'four years without synthetic pay type fields' => ['recurring', 'fourly', [], '+4 years'];
+            yield 'once from the legacy label' => ['onetime', 'one time', [], null];
+            yield 'free product with paid trial' => ['free', 'ontrial', ['pay_ontrial_cycle' => 6, 'pay_ontrial_cycle_type' => 'hour'], '+6 hours'];
+            yield 'one-time product with paid trial' => ['onetime', 'ontrial', ['pay_ontrial_cycle' => 3], '+3 days'];
+            yield 'legacy hourly pay type' => ['hour', 'hour', ['pay_hour_cycle' => 6], '+6 hours'];
+            yield 'daily recurring product' => ['recurring', 'day', ['pay_day_cycle' => 3], '+3 days'];
+        }
+
+        #[DataProvider('billableCycles')]
+        public function test_billable_cycle_uses_its_own_price_and_date_description(
+            string $baseType, string $inputCycle, array $cycleConfig, ?string $end
+        ): void {
+            $this->seedProduct('monthly');
+            $cycle = $inputCycle === 'one time' ? 'onetime' : $inputCycle;
+            DB::table('products')->update(['pay_type' => json_encode([
+                'pay_type' => $baseType, 'pay_ontrial_status' => 1, ...$cycleConfig,
+            ])]);
+            DB::table('pricing')->update([$cycle => 25]);
+            $items = [['pid' => 11, 'billingcycle' => $inputCycle, 'qty' => 1]];
+
+            $quote = $this->quotePricing($items);
+            $result = $this->savePricing($items);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertSame($cycle, $quote['products'][0]['billingcycle']);
+            $this->assertEquals(25, $quote['total']);
+            $this->assertOrderAmountsAgree('25.00');
+            $host = DB::table('host')->sole();
+            $this->assertSame($cycle, $host->billingcycle);
+            $description = DB::table('invoice_items')->where('type', 'host')->value('description');
+            if ($end === null) {
+                $this->assertSame(0, $host->nextduedate);
+                $this->assertSame('Synthetic optional OS service', $description);
+            } else {
+                $this->assertSame($host->regdate, $host->nextduedate);
+                $this->assertStringContainsString(date('Y-m-d H', strtotime($end, $host->regdate)), $description);
+            }
+        }
+
+        public static function invalidTrialConfig(): iterable
+        {
+            yield 'missing duration' => [['pay_ontrial_cycle' => null]];
+            yield 'invalid unit' => [['pay_ontrial_cycle_type' => 'week']];
+            yield 'non-array conditions' => [['pay_ontrial_condition' => 'email']];
+            yield 'disabled trial' => [['pay_ontrial_status' => 0]];
+        }
+
+        #[DataProvider('invalidTrialConfig')]
+        public function test_trial_requires_valid_configuration_in_quote_and_save(array $invalid): void
+        {
+            $this->seedProduct('monthly');
+            DB::table('products')->update(['pay_type' => json_encode(array_replace([
+                'pay_type' => 'free', 'pay_ontrial_status' => 1, 'pay_ontrial_cycle' => 3,
+            ], $invalid))]);
+            DB::table('pricing')->update(['ontrial' => 25]);
+            $items = [['pid' => 11, 'billingcycle' => 'ontrial', 'qty' => 1]];
+
+            $this->quotePricing($items, expectedStatus: 400);
+            $this->assertSame(400, $this->savePricing($items)['status']);
+            $this->assertDatabaseEmpty('orders');
+            $this->assertDatabaseEmpty('host');
+        }
+
+        public function test_missing_sms_template_keeps_completed_order_and_queues_its_other_actions(): void
+        {
+            $this->seedProduct('monthly');
+            config(['message_template_type' => []]);
+            DB::table('products')->update(['auto_setup' => 'order']);
+            $result = $this->savePricing([['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1]]);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertOrderAmountsAgree('110.00');
+            $this->assertSame(0, OptionalOsOrderEffects::$dispatchTransactionLevel);
+            $this->assertSame(['async', 'async', 'async_create'], array_column(OptionalOsOrderEffects::$requests, 'url'));
+        }
+
+        public function test_product_removed_after_commit_does_not_lose_notification_name(): void
+        {
+            $this->seedProduct('monthly');
+            OptionalOsOrderEffects::$smsClient = ['phone_code' => '86', 'phonenumber' => '15500000000'];
+            \Illuminate\Support\Facades\Event::listen(\Illuminate\Database\Events\TransactionCommitted::class, function (): void {
+                DB::table('products')->where('id', 11)->delete();
+            });
+            $result = $this->savePricing([['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1]]);
+
+            $this->assertSame(200, $result['status'], $result['msg'] ?? '');
+            $this->assertDatabaseEmpty('products');
+            $this->assertOrderAmountsAgree('110.00');
+            $this->assertSame(0, OptionalOsOrderEffects::$dispatchTransactionLevel);
+            $this->assertSame(['async', 'async', 'async_sms'], array_column(OptionalOsOrderEffects::$requests, 'url'));
+            $sms = json_decode(OptionalOsOrderEffects::$requests[2]['data']['params'], true);
+            $this->assertSame('Synthetic optional OS service', $sms['product_name']);
         }
 
         public static function recurringPromoPrices(): array
@@ -430,7 +645,7 @@ namespace Tests\Feature {
             $result = $this->savePricing([
                 $freeItem + ['os' => [93 => 'Factory OS'],
                     'customfield' => [51 => 'asset-12', 52 => '', 53 => 'different product'],
-                    'configoptions' => [31 => 131, 32 => PHP_INT_MAX, 33 => 4, 34 => 999]],
+                    'configoptions' => [31 => 131, 32 => 2, 33 => 6]],
                 $paidItem,
                 $freeItem,
                 $paidItem,
@@ -467,7 +682,7 @@ namespace Tests\Feature {
             $this->assertSame([
                 ['relid' => $hosts[0]->id, 'configid' => 31, 'optionid' => 131, 'qty' => 0],
                 ['relid' => $hosts[0]->id, 'configid' => 32, 'optionid' => 133, 'qty' => 2],
-                ['relid' => $hosts[0]->id, 'configid' => 33, 'optionid' => 134, 'qty' => 4],
+                ['relid' => $hosts[0]->id, 'configid' => 33, 'optionid' => 134, 'qty' => 6],
             ], DB::table('host_config_options')->orderByRaw('rowid')->get()->map(fn ($row) => (array) $row)->all());
             $this->assertSame([
                 ['fieldid' => 52, 'relid' => $hosts[0]->id, 'value' => ''],
@@ -768,19 +983,21 @@ namespace Tests\Feature {
             ]));
         }
 
-        private function quotePricing(array $items, string $code = ''): array
+        private function quotePricing(array $items, string $code = '', int $expectedStatus = 200): array
         {
             $payload = ['uid' => 7, 'code' => $code];
             foreach ($items as $index => $item) {
                 $payload['pid'][$index] = $item['pid'];
                 $payload['billingcycle'][$index] = $item['billingcycle'];
-                $payload['qty'][$index] = $item['qty'];
+                $payload['qty'][$index] = $item['qty'] ?? null;
                 $payload['configoption'][$index] = $item['configoptions'] ?? [];
                 $payload['price_override'][$index] = $item['interior_price'] ?? '';
+                $payload['price_override_renew'][$index] = $item['interior_price_renew'] ?? '';
+                $payload['customfield'][$index] = $item['customfield'] ?? [];
             }
             $this->app->instance('request', Request::create('/admin/get_total', 'POST', $payload));
             $quote = $this->controller->getMultiTotal()->getData(true);
-            $this->assertSame(200, $quote['status'], $quote['msg'] ?? '');
+            $this->assertSame($expectedStatus, $quote['status'], $quote['msg'] ?? '');
             return $quote;
         }
 
@@ -886,6 +1103,12 @@ namespace Tests\Feature {
                 $table->integer('currency');
                 $table->decimal('monthly')->default(-1);
                 $table->decimal('msetupfee')->default(0);
+                foreach (['ontrial', 'onetime', 'fourly', 'hour', 'day'] as $column) {
+                    $table->decimal($column)->default(-1);
+                }
+                foreach (['ontrialfee', 'osetupfee', 'foursetupfee', 'hsetupfee', 'dsetupfee'] as $column) {
+                    $table->decimal($column)->nullable();
+                }
             });
             Schema::create('server_groups', function (Blueprint $table) {
                 $table->integer('id')->primary();

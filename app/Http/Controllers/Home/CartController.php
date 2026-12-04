@@ -2117,27 +2117,34 @@ class CartController extends CommonController
 	}
 	public function getOptions($pid, $currencyid, $admin = false, $cycle = "")
 	{
-		if (!$admin) {
-			$where = ["p.hidden", "=", 0];
-		} else {
-			$where = ["1=1"];
+		if ($cycle !== "") {
+			$cycle = \App\Services\Orders\AdminOrderBilling::normalizeCycle($cycle);
+			if ($cycle === null) {
+				return [];
+			}
+		}
+		$columns = $cycle === "" ? [] : (config("price_type")[$cycle] ?? []);
+		if ($cycle !== "" && $cycle !== "free" && !isset($columns[0], $columns[1])) {
+			return [];
 		}
 		$configgroups = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pcg.id,pcg.name,pcg.description")->join("product_config_links pcl", "pcl.pid = p.id")->join("product_config_groups pcg", "pcg.id = pcl.gid")->where("p.id", $pid)->select()->toArray();
-		$cart = new \app\common\logic\Cart();
 		$alloption = [];
 		foreach ($configgroups as $ckey => $configgroup) {
 			if (!empty($configgroup)) {
 				$gid = $configgroup["id"];
 				$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->order("order asc")->order("id ASC")->select()->toArray();
 				foreach ($options as $okey => $option) {
-					if (!empty($option)) {
+					if (!empty($option) && ($cycle === "" || empty($option["hidden"]))) {
 						$cid = $option["id"];
 						$option["option_name"] = $this->optionDisplayName($option["option_name"]);
-						if ($option["option_type"] == 3) {
-							$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->order("sort_order ASC")->order("id ASC")->limit(1)->select()->toArray();
-						} else {
-							$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->order("sort_order ASC")->order("id ASC")->select()->toArray();
+						$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->order("sort_order ASC")->order("id ASC");
+						if ($cycle !== "") {
+							$suboptions->where("hidden", 0);
 						}
+						if ($option["option_type"] == 3) {
+							$suboptions->limit(1);
+						}
+						$suboptions = $suboptions->select()->toArray();
 						if (in_array(strtolower($option["option_name"]), $this->allowSystem) || $option["option_type"] == 5) {
 							unset($option["qty_minimum"]);
 							unset($option["qty_maximum"]);
@@ -2147,13 +2154,8 @@ class CartController extends CommonController
 							foreach ($suboptions as $subkey => $suboption) {
 								if (!empty($suboption)) {
 									$subid = $suboption["id"];
-									if (!empty($cycle)) {
-										$pricings = \App\Support\ThinkDbBridge::name("pricing")->field($cycle . " as fee")->field($cart->changeCycleToupfee($cycle) . " as setupfee")->where("type", "configoptions")->where("relid", $subid)->select();
-									} else {
-										$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->select();
-									}
-									$subprice = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->where("currency", $currencyid)->find();
-									if (!empty($subprice)) {
+									$pricing = $this->optionPricing($subid, $currencyid, $cycle, $columns);
+									if ($pricing !== null) {
 										$replace = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, "."];
 										$original_name = $suboption["option_name"] = $this->optionDisplayName($suboption["option_name"]);
 										$osParts = explode("^", $original_name);
@@ -2177,14 +2179,7 @@ class CartController extends CommonController
 										unset($suboption["hidden"]);
 										unset($suboption["config_id"]);
 										unset($suboption["option_name"]);
-										foreach ($pricings as $pkey => $pricing) {
-											if (!empty($pricing)) {
-												if (!isset($suboption["child"][$currencyid])) {
-													$suboption["child"][$currencyid] = [];
-												}
-												$suboption["child"][$currencyid] = $pricing;
-											}
-										}
+										$suboption["child"][$currencyid] = $pricing;
 										if (!isset($option["child"][strtolower(trim($os))]["child"])) {
 											$option["child"][strtolower(trim($os))]["child"] = [];
 										}
@@ -2216,20 +2211,9 @@ class CartController extends CommonController
 											$suboption["area"] = "";
 											$suboption["area_zh"] = "";
 										}
-										if (!empty($cycle)) {
-											$pricings = \App\Support\ThinkDbBridge::name("pricing")->field($cycle . " as fee")->field($cart->changeCycleToupfee($cycle) . " as setupfee")->where("type", "configoptions")->where("relid", $subid)->select();
-										} else {
-											$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->select();
-										}
-										if (!empty($pricings[0])) {
-											foreach ($pricings as $pkey => $pricing) {
-												if (!empty($pricing)) {
-													if (!isset($suboption["child"][$currencyid])) {
-														$suboption["child"][$currencyid] = [];
-													}
-													$suboption["child"][$currencyid] = $pricing;
-												}
-											}
+										$pricing = $this->optionPricing($subid, $currencyid, $cycle, $columns);
+										if ($pricing !== null) {
+											$suboption["child"][$currencyid] = $pricing;
 											if (!isset($option["child"][$suboption["option_name"]]["area"])) {
 												$option["child"][$suboption["option_name"]]["area"] = [];
 											}
@@ -2243,20 +2227,9 @@ class CartController extends CommonController
 									if (!empty($suboption)) {
 										$subid = $suboption["id"];
 										$suboption["option_name"] = $this->optionDisplayName($suboption["option_name"]);
-										if (!empty($cycle)) {
-											$pricings = \App\Support\ThinkDbBridge::name("pricing")->field($cycle . " as fee")->field($cart->changeCycleToupfee($cycle) . " as setupfee")->where("type", "configoptions")->where("relid", $subid)->select();
-										} else {
-											$pricings = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->select();
-										}
-										if (!empty($pricings[0])) {
-											foreach ($pricings as $pkey => $pricing) {
-												if (!empty($pricing)) {
-													if (!isset($suboption["child"][$currencyid])) {
-														$suboption["child"][$currencyid] = [];
-													}
-													$suboption["child"][$currencyid] = $pricing;
-												}
-											}
+										$pricing = $this->optionPricing($subid, $currencyid, $cycle, $columns);
+										if ($pricing !== null) {
+											$suboption["child"][$currencyid] = $pricing;
 											$option["child"][] = $suboption;
 										}
 									}
@@ -2273,6 +2246,23 @@ class CartController extends CommonController
 		$alloption = $this->handleTreeArr($alloption);
 		return $alloption;
 	}
+	private function optionPricing($subId, $currencyId, $cycle, array $columns): ?array
+	{
+		if ($cycle === "free") {
+			return ["fee" => "0.00", "setupfee" => "0.00"];
+		}
+		$price = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")
+			->where("relid", $subId)->where("currency", $currencyId)->order("id DESC")->find();
+		if ($price === null || $columns === []) {
+			return $price;
+		}
+		$fee = $price[$columns[0]] ?? null;
+		if (!is_numeric($fee) || $fee < 0) {
+			return null;
+		}
+		return ["fee" => $fee, "setupfee" => $price[$columns[1]] ?? "0.00"];
+	}
+
 	private function optionDisplayName(string $name): string
 	{
 		$parts = explode("|", $name);

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\Logic\Product as ProductLogic;
 use App\Services\Logic\UpstreamProductConfiguration;
 use App\Services\Logic\UpstreamProductPricing;
+use App\Services\Orders\AdminOrderBilling;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
@@ -213,8 +214,18 @@ class Product extends Model
 			&& is_numeric($pricing[$columns[0]] ?? null) && $pricing[$columns[0]] >= 0
 			&& is_numeric($pricing[$columns[1]] ?? null);
 	}
-	public function checkProductPrice($pid, $billingcycle, $currency_id)
+	public function checkProductPrice($pid, $billingcycle, $currency_id, bool $adminOrder = false)
 	{
+		if ($adminOrder) {
+			$cycle = AdminOrderBilling::normalizeCycle($billingcycle);
+			$raw = DB::table("products")->where("id", $pid)->value("pay_type");
+			$payType = AdminOrderBilling::payType($raw);
+			if ($cycle === null || $payType === null) {
+				return false;
+			}
+			$pricing = $cycle === "free" ? [] : AdminOrderBilling::productPricing($pid, $currency_id, $payType);
+			return AdminOrderBilling::isCycleAvailable($payType, $pricing, $cycle);
+		}
 		if (!is_string($billingcycle)) {
 			return false;
 		}
@@ -234,10 +245,7 @@ class Product extends Model
 		if ($billingcycle == "onetime" && $pay_type["pay_type"] == "onetime" && $this->hasCyclePricing($pricing, "onetime")) {
 			return true;
 		}
-		if ($pay_type["pay_type"] == "recurring" && $this->hasCyclePricing($pricing, $billingcycle)) {
-			return true;
-		}
-		return false;
+		return $pay_type["pay_type"] == "recurring" && $this->hasCyclePricing($pricing, $billingcycle);
 	}
 	public function syncProductInfo($id, $api_type, $zjmf_finance_api_id, $upstream_pid, $change_to_percent = false, $change_pid = false, $cron = false, $rate = 1, $force = false)
 	{

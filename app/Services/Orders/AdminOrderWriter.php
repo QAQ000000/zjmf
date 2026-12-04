@@ -72,8 +72,10 @@ final class AdminOrderWriter
                         throw new RuntimeException('产品'.$product['name'].'库存不足');
                     }
                 }
-                $hostRule = json_decode($product['host'], true);
-                $passwordRule = json_decode($product['password'], true);
+                $hostRule = json_decode((string) ($product['host'] ?? ''), true);
+                $hostRule = is_array($hostRule) ? $hostRule : [];
+                $passwordRule = json_decode((string) ($product['password'] ?? ''), true);
+                $passwordRule = is_array($passwordRule) ? $passwordRule : [];
                 for ($unit = 0; $unit < $quantity; $unit++) {
                     if ($unit === 1 && $remainingHostPrices) {
                         $item = array_replace($item, $remainingHostPrices);
@@ -82,7 +84,7 @@ final class AdminOrderWriter
                         $item['amount'] = 0;
                         $item['nextduedate'] = 0;
                     }
-                    $item['domain'] = generateHostName($hostRule['prefix'], $hostRule['rule'], $hostRule['show']);
+                    $item['domain'] = generateHostName($hostRule['prefix'] ?? null, $hostRule['rule'] ?? [], $hostRule['show'] ?? 0);
                     $item['password'] = cmf_encrypt(generateHostPassword($passwordRule, $product['type']));
                     $hostId = DB::table('host')->insertGetId($item);
                     $hosts[] = ['hid' => $hostId, 'billingcycle' => $item['billingcycle']];

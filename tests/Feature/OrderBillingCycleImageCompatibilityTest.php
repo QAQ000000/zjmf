@@ -44,7 +44,7 @@ class OrderBillingCycleImageCompatibilityTest extends TestCase
             'id' => 31, 'gid' => 21, 'option_type' => 1, 'option_name' => 'system|操作系统',
         ]);
         DB::table('pricing')->insert([
-            'type' => 'configoptions', 'relid' => 131, 'currency' => 1, 'monthly' => 5, 'annually' => 50,
+            'type' => 'configoptions', 'relid' => 131, 'currency' => 1, 'monthly' => 5, 'annually' => 50, 'asetupfee' => 2,
         ]);
 
         // Keep admin.check and construct the nested Home Cart controller normally.
@@ -130,8 +130,7 @@ class OrderBillingCycleImageCompatibilityTest extends TestCase
                 ->assertJsonPath('option.0.child.'.$system.'.system', $system)
                 ->assertJsonPath('option.0.child.'.$system.'.child.0.id', 131)
                 ->assertJsonPath('option.0.child.'.$system.'.child.0.version', '12')
-                ->assertJsonPath('option.0.child.'.$system.'.child.0.child.1.monthly', 5)
-                ->assertJsonPath('option.0.child.'.$system.'.child.0.child.1.annually', 50);
+                ->assertJsonPath('option.0.child.'.$system.'.child.0.child.1', ['fee' => 50, 'setupfee' => 2]);
             $image = $response->json('option.0.child.'.$system.'.ico_url');
             if ($kind === 'missing') {
                 $this->assertSame('', $image);
@@ -180,12 +179,13 @@ class OrderBillingCycleImageCompatibilityTest extends TestCase
             $table->integer('allow_qty')->default(1);
         });
         Schema::create('pricing', function (Blueprint $table) {
+            $table->increments('id');
             $table->string('type');
             $table->integer('relid');
             $table->integer('currency');
-            $columns = array_unique(array_merge(['free'], ...array_values(config('price_type'))));
-            foreach ($columns as $column) {
-                $table->decimal($column, 10, 2)->default(-1);
+            foreach (config('price_type') as [$fee, $setupFee]) {
+                $table->decimal($fee, 10, 2)->default(-1);
+                $table->decimal($setupFee, 10, 2)->default(0);
             }
         });
         Schema::create('customfields', function (Blueprint $table) {
@@ -220,6 +220,7 @@ class OrderBillingCycleImageCompatibilityTest extends TestCase
             $table->integer('config_id');
             $table->string('option_name');
             $table->integer('sort_order')->default(0);
+            $table->integer('hidden')->default(0);
         });
     }
 }
