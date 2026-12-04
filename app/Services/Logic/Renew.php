@@ -43,6 +43,14 @@ class Renew
 		return is_string($cycle) && isset(config("price_type", [])[$cycle], config("billing_cycle", [])[$cycle])
 			&& !in_array($cycle, ["onetime", "ontrial"], true);
 	}
+	public static function customAmount(array $amounts, int $hostId): ?string
+	{
+		$amount = $amounts[$hostId] ?? null;
+		if ((!is_int($amount) && !is_float($amount) && !is_string($amount)) || !is_numeric($amount) || !is_finite((float) $amount)) {
+			return null;
+		}
+		return $amount <= 0 ? "0.00" : sprintf("%.2F", $amount);
+	}
 	public function resourceBatchPrice(int $hostId, string $cycle, int $flag): array
 	{
 		$price = $this->calculatedPrice($hostId, $cycle, 1, $flag);
@@ -74,15 +82,6 @@ class Renew
 		if (empty($billingcycles) || !is_array($billingcycles)) {
 			return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
 		}
-		foreach ($billingcycles as $billingcycle) {
-			if (!in_array($billingcycle, array_keys(config("billing_cycle")))) {
-				return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
-			}
-		}
-		if (is_string($hids) && is_string($billingcycles)) {
-			$billingcycles = [$hids => $billingcycles];
-			$hids = [$hids];
-		}
 		$amount_custom = [];
 		if ($this->is_admin && !empty($this->params) && is_array($this->params)) {
 			$amount_custom = $this->params;
@@ -93,6 +92,11 @@ class Renew
 		})));
 		if ($uid <= 0 || empty($hids)) {
 			return ["status" => 400, "msg" => lang("ID_ERROR")];
+		}
+		foreach ($hids as $hid) {
+			if (!self::isBatchRenewalCycle($billingcycles[$hid] ?? null)) {
+				return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
+			}
 		}
 		$host_owners = \App\Support\ThinkDbBridge::name("host")->field("id,uid")->whereIn("id", $hids)->select()->toArray();
 		if (count($host_owners) !== count($hids)) {
@@ -111,51 +115,43 @@ class Renew
 		}
 		$invoice_items_data = $renew_items_data = [];
 		$total = $amount_old = 0;
+		$invoice_id = 0;
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			foreach ($hids as $hid) {
 				$billingcycle = $billingcycles[$hid];
 				$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,p.pay_type,i.status,h.flag")->alias("h")->leftJoin("products p", "p.id=h.productid")->leftJoin("orders o", "h.orderid = o.id")->leftJoin("invoices i", "o.invoiceid = i.id")->where("h.id", $hid)->where("i.delete_time", 0)->where("o.delete_time", 0)->find();
 				if (!empty($host_data) && $host_data["status"] == "Unpaid") {
-					return ["status" => 400, "msg" => "产品{$hid}未支付，生成续费账单失败"];
+					throw new \DomainException("产品{$hid}未支付，生成续费账单失败");
 				} else {
 					$host_data = \App\Support\ThinkDbBridge::name("host")->field("h.id,h.uid,h.orderid,h.productid,h.domain,h.amount,h.promoid,h.payment,h.billingcycle,h.nextduedate,h.nextinvoicedate,h.domainstatus,h.dedicatedip,p.name as productname,p.pay_method,p.pay_type,h.flag")->alias("h")->leftJoin("products p", "p.id=h.productid")->where("h.id", $hid)->find();
 				}
+				if (!$host_data) {
+					throw new \DomainException(lang("ID_ERROR"));
+				}
 				$host_data = HostUpstreamBinding::apply($host_data);
-				$promoid = $host_data["promoid"];
-				$currency_id = priorityCurrency($uid);
+				$currency_id = getUserCurrency($uid)["id"] ?? null;
 				$pid = $host_data["productid"];
+				$userdiscount = 0;
+				$changedCycle = $billingcycle !== $host_data["billingcycle"];
+				if ($changedCycle && (!$currency_id || !(new \app\common\model\ProductModel())->checkProductPrice($pid, $billingcycle, $currency_id))) {
+					throw new \DomainException(lang("CYCLE_ERROR"));
+				}
+				$customAmount = self::customAmount($amount_custom, $hid);
 				if ($host_data["api_type"] == "resource") {
-					$billingcycle = $billingcycle ?: $host_data["billingcycle"];
 					$amount1 = $this->resourceBatchPrice($hid, $billingcycle, (int) $host_data["flag"]);
 					$amount = $amount1["price_cycle"];
-					$userdiscount = 0;
-				} else {
-					if (!empty($billingcycle) && $billingcycle != $host_data["billingcycle"]) {
-						if ($amount_custom) {
-							$amount = intval($amount_custom[$hid]);
-						} else {
-							if ((new \app\common\model\ProductModel())->checkProductPrice($pid, $billingcycle, $currency_id)) {
-								$amount1 = $this->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
-								$amount = $amount1["price_cycle"];
-								$userdiscount = $amount1["price_sale_cycle"];
-								if ($userdiscount > 0) {
-									$invoice_items1[] = ["uid" => $uid, "type" => "discount", "rel_id" => $hid, "description" => "客戶折扣", "amount" => "-" . $userdiscount];
-								}
-							} else {
-								$amount = $host_data["amount"];
-								$userdiscount = 0;
-							}
-						}
-					} else {
-						$billingcycle = $host_data["billingcycle"];
-						if ($amount_custom) {
-							$amount = intval($amount_custom[$hid]);
-						} else {
-							$amount = $host_data["amount"];
-						}
-						$userdiscount = 0;
+				} elseif ($customAmount !== null) {
+					$amount = $customAmount;
+				} elseif ($changedCycle) {
+					$amount1 = $this->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
+					$amount = $amount1["price_cycle"];
+					$userdiscount = $amount1["price_sale_cycle"];
+					if ($userdiscount > 0) {
+						$invoice_items1[] = ["uid" => $uid, "type" => "discount", "rel_id" => $hid, "description" => "客戶折扣", "amount" => "-" . $userdiscount];
 					}
+				} else {
+					$amount = $host_data["amount"];
 				}
 				$amount = $amount < 0 ? 0 : $amount;
 				$pay_method = $host_data["pay_method"];
@@ -164,17 +160,17 @@ class Renew
 				$expire_time = $host_data["nextduedate"];
 				$billing_cycle = config("coupon_cycle");
 				if (!in_array($domainstatus, ["Active", "Suspended"])) {
-					return ["status" => 400, "msg" => lang("产品状态必须是已激活或已暂停")];
+					throw new \DomainException(lang("产品状态必须是已激活或已暂停"));
 				}
 				if ($amount >= 0 && !in_array($billingcycle, ["free", "ontrial"]) && $pay_method == "prepayment" && in_array($domainstatus, ["Active", "Suspended"])) {
 					$total = bcadd($total, $amount, 2);
 					$renewal_end = $this->renewalEndTime($host_data, $billingcycle);
 					if ($renewal_end === null) {
-						throw new \RuntimeException("Invalid renewal cycle configuration");
+						throw new \DomainException(lang("CYCLE_ERROR"));
 					}
 					$start_time = date("Y/m/d H", $host_data["nextduedate"]);
 					$end_time = date("Y/m/d H", $renewal_end);
-					$invoice_items = ["uid" => $uid, "type" => "renew", "rel_id" => $hid, "description" => "续费账单 - " . $host_data["productname"] . "(" . $host_data["domain"] . "),IP({$host_data["dedicatedip"]}),购买时长：" . $billing_cycle[$billingcycle] . "(" . $start_time . "-" . $end_time . ")", "amount" => bcadd($amount, $userdiscount)];
+					$invoice_items = ["uid" => $uid, "type" => "renew", "rel_id" => $hid, "description" => "续费账单 - " . $host_data["productname"] . "(" . $host_data["domain"] . "),IP({$host_data["dedicatedip"]}),购买时长：" . $billing_cycle[$billingcycle] . "(" . $start_time . "-" . $end_time . ")", "amount" => bcadd($amount, $userdiscount, 2)];
 					$invoice_items_data[] = $invoice_items;
 					$renew_items = ["uid" => $uid, "type" => "normal", "new_cycle" => $billingcycle, "new_recurring_amount" => $amount, "status" => "Pending", "paid" => "N", "create_time" => $create_time, "expire_time" => $expire_time, "hid" => $hid];
 					$renew_items_data[] = $renew_items;
@@ -196,7 +192,7 @@ class Renew
 						}
 					}
 				} else {
-					return ["status" => 400, "msg" => "产品{$hid}不满足续费条件"];
+					throw new \DomainException("产品{$hid}不满足续费条件");
 				}
 				$flags = getSaleProductUser($pid, $uid);
 				if ($flags) {
@@ -209,7 +205,7 @@ class Renew
 			$menu = new Menu();
 			if (count($hids) > 1) {
 				$fpid = \App\Support\ThinkDbBridge::name("host")->where("id", $hids[0])->value("productid");
-				$url = $menu->proGetNavId(intval($fpid))["url"] ?: "";
+				$url = $menu->proGetNavId(intval($fpid))["url"] ?? "";
 			} else {
 				if (count($hids) == 1) {
 					$url = "servicedetail?id=" . $hids[0];
@@ -240,15 +236,22 @@ class Renew
 					}
 				}
 				\App\Support\ThinkDbBridge::commit();
-				$res = ["status" => 1001, "msg" => "续费成功"];
+				$res = ["status" => 1001, "msg" => "续费成功", "data" => ["invoice_id" => 0]];
 			}
-			foreach ($hids as $hid) {
-				$this->deleteHostUnpaidUpgradeInvoice($hid);
-				active_log_final(sprintf(" 生成续费账单成功 - User ID:%s - Host ID:%s - Invoice ID:%s ", $uid, $hid, $invoice_id), $uid, 2, $hid);
-			}
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
 			\App\Support\ThinkDbBridge::rollback();
-			$res = ["status" => 400, "msg" => "生成续费账单失败"];
+			return ["status" => 400, "msg" => $e instanceof \DomainException ? $e->getMessage() : "生成续费账单失败"];
+		}
+		foreach ($hids as $hid) {
+			try {
+				$this->deleteHostUnpaidUpgradeInvoice($hid);
+				$description = $invoice_id
+					? sprintf(" 生成续费账单成功 - User ID:%s - Host ID:%s - Invoice ID:%s ", $uid, $hid, $invoice_id)
+					: sprintf(" 续费成功 - User ID:%s - Host ID:%s ", $uid, $hid);
+				active_log_final($description, $uid, 2, $hid);
+			} catch (\Throwable $e) {
+				report($e);
+			}
 		}
 		if ($res["status"] == 200) {
 			if ($amount_old < $total) {
@@ -297,29 +300,23 @@ class Renew
 		if ($host_data["billingcycle"] == "ontrial" && $billingcycle == "ontrial") {
 			return ["status" => 400, "msg" => lang("续费周期无效")];
 		}
-		$promoid = $host_data["promoid"];
-		$currency_id = priorityCurrency($uid);
+		$currency_id = getUserCurrency($uid)["id"] ?? null;
 		$pid = $host_data["productid"];
+		$changedCycle = $billingcycle !== $host_data["billingcycle"];
+		if ($changedCycle && (!$currency_id || !(new \app\common\model\ProductModel())->checkProductPrice($pid, $billingcycle, $currency_id))) {
+			return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
+		}
 		if ($host_data["api_type"] == "resource") {
-			$billingcycle = $billingcycle ?: $host_data["billingcycle"];
 			$amount1 = $this->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
 			$amount = $amount1["price_cycle"];
 			$userdiscount = 0;
+		} elseif ($changedCycle) {
+			$amount1 = $this->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
+			$amount = $amount1["price_cycle"];
+			$userdiscount = floatval($amount1["price_sale_cycle"]);
 		} else {
-			if (!empty($billingcycle) && $billingcycle != $host_data["billingcycle"]) {
-				if ((new \app\common\model\ProductModel())->checkProductPrice($pid, $billingcycle, $currency_id)) {
-					$amount1 = $this->calculatedPrice($hid, $billingcycle, 1, $host_data["flag"]);
-					$amount = $amount1["price_cycle"];
-					$userdiscount = floatval($amount1["price_sale_cycle"]);
-				} else {
-					$amount = $host_data["amount"];
-					$userdiscount = 0;
-				}
-			} else {
-				$billingcycle = $host_data["billingcycle"];
-				$amount = $host_data["amount"];
-				$userdiscount = 0;
-			}
+			$amount = $host_data["amount"];
+			$userdiscount = 0;
 		}
 		$invoice_items1 = [];
 		if ($userdiscount > 0) {
@@ -449,29 +446,57 @@ class Renew
 			return ["status" => 400, "msg" => lang("不满足续费条件")];
 		}
 	}
-	private function renewalEndTime(array $host, string $cycle): ?int
+	public function renewalEndTime(array $host, string $cycle): ?int
 	{
-		$payType = json_decode($host["pay_type"] ?? "", true);
+		if (!isset(config("billing_cycle", [])[$cycle])) {
+			return null;
+		}
+		if ($cycle === "free") {
+			return 0;
+		}
+		$payType = json_decode((string) ($host["pay_type"] ?? ""), true);
 		if (!is_array($payType)) {
 			return null;
 		}
-		$number = 0;
-		$unit = "day";
-		if (in_array($cycle, ["hour", "day", "ontrial"], true)) {
-			$number = $payType["pay_" . $cycle . "_cycle"] ?? null;
-			if ((!is_string($number) && !is_int($number)) || !ctype_digit((string) $number)
-				|| filter_var($number, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]) === false) {
+		if ($cycle === "onetime") {
+			return time();
+		}
+		$timing = BillingCycleTiming::forProduct($payType, $cycle);
+		if ($timing === null) {
+			return null;
+		}
+		$start = (int) $host["nextduedate"];
+		$end = getNextTime($cycle, $timing["number"], $start, $timing["unit"]);
+		return is_int($end) && $end > $start ? $end : null;
+	}
+	public function previewCyclePrice(array $host, mixed $requested, array $options, int $hostId, int $currencyId): ?array
+	{
+		$current = $host["billingcycle"];
+		$requested = $requested ?? "";
+		$target = $requested === "" ? $current : $requested;
+		if ($requested === "" && $current === "ontrial") {
+			$target = $options[0]["billingcycle"] ?? null;
+		}
+		if (!is_string($target) || !isset(config("billing_cycle", [])[$target])
+			|| $this->renewalEndTime($host, $target) === null) {
+			return null;
+		}
+		if ($target !== $current) {
+			if ($target === "ontrial"
+				|| !(new \app\common\model\ProductModel())->checkProductPrice($host["productid"], $target, $currencyId)) {
 				return null;
 			}
-			if ($cycle === "ontrial") {
-				$unit = ($payType["pay_ontrial_cycle_type"] ?? "") ?: "day";
-				if (!in_array($unit, ["hour", "day"], true)) {
-					return null;
-				}
-			}
+			$prices = $this->calculatedPrice($hostId, $target, 1, $host["flag"]);
+			$host["amount"] = bcsub($prices["price_cycle"], 0, 2);
+			$host["saleproducts"] = bcsub($prices["price_sale_cycle"], 0, 2);
+		} else {
+			$host["saleproducts"] = 0;
 		}
-		$end = getNextTime($cycle, $number, $host["nextduedate"], $unit);
-		return is_int($end) ? $end : null;
+		$host["flags"] = $host["flag"];
+		$host["billingcycle"] = $target;
+		$host["billingcycle_zh"] = config("billing_cycle")[$target];
+		unset($host["pay_type"]);
+		return $host;
 	}
 	private function settleReplacementInvoice(int $invoiceId, int $uid, string $credit): bool
 	{
@@ -507,27 +532,27 @@ class Renew
 	}
 	public function calculatedPrice($hostid, $compute_cycle = "", $type = 0, $flags = 1)
 	{
+		$zeroQuote = ["price_cycle" => "0.00", "price_sale_cycle" => "0.00"];
+		$itself_price = is_string($compute_cycle) ? (config("price_type", [])[$compute_cycle][0] ?? null) : null;
+		if ($itself_price === null) {
+			return $type == 1 ? $zeroQuote : ($compute_cycle === "free" ? 0.0 : 0);
+		}
 		$host_data = \App\Support\ThinkDbBridge::name("host")->field("id,uid,productid,billingcycle,promoid")->where("id", $hostid)->find();
+		if (!$host_data) {
+			return $type == 1 ? $zeroQuote : 0;
+		}
 		$uid = $host_data["uid"];
 		$currency = getUserCurrency($uid);
-		$currencyid = $currency["id"];
+		$currencyid = $currency["id"] ?? null;
+		if ($currencyid === null) {
+			return $type == 1 ? $zeroQuote : 0;
+		}
 		$pid = $host_data["productid"];
-		$billingcycle = $host_data["billingcycle"];
-		if ($compute_cycle) {
-			$billingcycle = $compute_cycle;
-		} else {
-			return 0;
-		}
-		if ($billingcycle == "free") {
-			return 0.0;
-		}
-		$promoid = $host_data["promoid"];
-		$price_type = config("price_type");
-		$itself_price = $price_type[$billingcycle][0];
+		$billingcycle = $compute_cycle;
 		$price_cycle = 0.0;
 		$product_pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $pid)->where("currency", $currencyid)->find();
 		if (($product_pricing[$billingcycle] ?? 0) < 0) {
-			return $price_cycle;
+			return $type == 1 ? $zeroQuote : $price_cycle;
 		}
 		if (($product_pricing[$itself_price] ?? 0) > 0) {
 			$price_cycle += $product_pricing[$itself_price];
@@ -559,7 +584,8 @@ class Renew
 					$qty = $user_config_data["qty"];
 					$optionid = $user_config_data["optionid"];
 					$config_pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $optionid)->where("currency", $currencyid)->find();
-					if ($config_pricing[$itself_price] < 0) {
+					$unitPrice = $config_pricing[$itself_price] ?? 0;
+					if ($unitPrice < 0) {
 						continue;
 					}
 					if ($flag && $flag["type"] == 1 && $option["is_discount"] == 1) {
@@ -570,13 +596,13 @@ class Renew
 								$sum[0] = bcsub($sum[0], bcmul($sum[0], $bates, 2), 2);
 								$price_cycle += $sum[0];
 							} else {
-								$s = $config_pricing[$itself_price] * $qty;
+								$s = $unitPrice * $qty;
 								$price_sale_cycle += bcmul($s, $bates, 2);
 								$s = bcsub($s, bcmul($s, $bates, 2), 2);
 								$price_cycle += $s;
 							}
 						} else {
-							$s = $config_pricing[$itself_price];
+							$s = $unitPrice;
 							$price_sale_cycle += bcmul($s, $bates, 2);
 							$s = bcsub($s, bcmul($s, $bates, 2), 2);
 							$price_cycle += $s;
@@ -587,10 +613,10 @@ class Renew
 								$sum = quantityStagePrice($option["id"], $currency, $qty, $billingcycle);
 								$price_cycle += $sum[0];
 							} else {
-								$price_cycle += $config_pricing[$itself_price] * $qty;
+								$price_cycle += $unitPrice * $qty;
 							}
 						} else {
-							$price_cycle += $config_pricing[$itself_price];
+							$price_cycle += $unitPrice;
 						}
 					}
 				}
@@ -635,10 +661,11 @@ class Renew
 			}
 			$product = ThinkDbBridge::name("products")->field("name,pay_type")->where("id", $res["productid"])->find();
 			$res["name"] = $product["name"] ?? "";
-			$payType = json_decode($product["pay_type"] ?? "", true) ?? [];
-			$nextTime = in_array($billingcycle, ["onetime", "free"], true)
-				? 0
-				: getNextTime($billingcycle, $payType["pay_" . $billingcycle . "_cycle"] ?? 0, $res["nextduedate"], ($payType["pay_ontrial_cycle_type"] ?? "") ?: "day");
+			$nextTime = $billingcycle === "onetime" ? 0
+				: $this->renewalEndTime($res + ["pay_type" => $product["pay_type"] ?? ""], $billingcycle);
+			if ($nextTime === null) {
+				return null;
+			}
 			$up = ThinkDbBridge::name("host")->where("id", $res["hostid"])->update([
 				"nextduedate" => $nextTime, "nextinvoicedate" => $nextTime, "update_time" => time(),
 				"amount" => 0, "billingcycle" => $billingcycle,
@@ -649,76 +676,95 @@ class Renew
 			return false;
 		}
 		[$res, $next_time, $up] = $renewal;
-		$Host = new Host();
-		$Host->is_admin = $this->is_admin;
-		if ($res["domainstatus"] == "Suspended" && !!configuration("cron_host_unsuspend")) {
-			$result = $Host->unsuspend($res["hostid"], configuration("cron_host_unsuspend_send") ?? 0);
-			$logic_run_map = new RunMap();
-			$model_host = new \app\common\model\HostModel();
-			$data_i = [];
-			$data_i["host_id"] = $res["hostid"];
-			$data_i["active_type_param"] = [$res["hostid"], configuration("cron_host_unsuspend_send") ?? 0, "", 0];
-			$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-			if ($result["status"] == 200) {
-				$data_i["description"] = " 产品续费 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
-				if ($is_zjmf) {
-					$logic_run_map->saveMap($data_i, 1, 400, 3);
+		DB::afterCommit(function () use ($res, $next_time, $up): void {
+			$Host = new Host();
+			$Host->is_admin = $this->is_admin;
+			try {
+				if ($res["domainstatus"] == "Suspended" && !!configuration("cron_host_unsuspend")) {
+					$result = $Host->unsuspend($res["hostid"], configuration("cron_host_unsuspend_send") ?? 0);
+					$logic_run_map = new RunMap();
+					$model_host = new \app\common\model\HostModel();
+					$data_i = [];
+					$data_i["host_id"] = $res["hostid"];
+					$data_i["active_type_param"] = [$res["hostid"], configuration("cron_host_unsuspend_send") ?? 0, "", 0];
+					$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
+					if ($result["status"] == 200) {
+						$data_i["description"] = " 产品续费 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
+						if ($is_zjmf) {
+							$logic_run_map->saveMap($data_i, 1, 400, 3);
+						}
+						if (!$is_zjmf) {
+							$logic_run_map->saveMap($data_i, 1, 300, 3);
+						}
+					} else {
+						$data_i["description"] = " 产品续费 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
+						if ($is_zjmf) {
+							$logic_run_map->saveMap($data_i, 0, 400, 3);
+						}
+						if (!$is_zjmf) {
+							$logic_run_map->saveMap($data_i, 0, 300, 3);
+						}
+					}
+				} else {
+					$email = new Email();
+					$email->sendEmailBase($res["hostid"], "Service_Unsuspension_Notification", "product", true);
 				}
-				if (!$is_zjmf) {
-					$logic_run_map->saveMap($data_i, 1, 300, 3);
+			} catch (\Throwable $error) {
+				report($error);
+			}
+			try {
+				$message_template_type = array_column((array) config("message_template_type"), "id", "name");
+				$template = $message_template_type["service_unsuspension_notification"] ?? null;
+				$sms = new Sms();
+				$client = $template ? check_type_is_use($template, $res["uid"], $sms) : null;
+				if ($client) {
+					$params = ["product_name" => $res["name"], "product_terminate_time" => date("Y-m-d H:i:s", $next_time), "product_mainip" => $res["dedicatedip"]];
+					$params["product_mainip"] .= $res["port"] ? ":" . $res["port"] : "";
+					$sms->sendSms($template, $client["phone_code"] . $client["phonenumber"], $params, false, $res["uid"]);
 				}
-			} else {
-				$data_i["description"] = " 产品续费 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-				if ($is_zjmf) {
-					$logic_run_map->saveMap($data_i, 0, 400, 3);
+			} catch (\Throwable $error) {
+				report($error);
+			}
+			try {
+				if ($up) {
+					$description = "产品续费成功 - Host ID:" . $res["hostid"] . "，到期时间修改为：" . date("Y-m-d H:i:s", $next_time);
+					trace("wyh测试使用--续费操作2:" . $description, "info_ali_notice_log");
+				} else {
+					$description = "产品续费失败 - Host ID:" . $res["hostid"];
 				}
-				if (!$is_zjmf) {
-					$logic_run_map->saveMap($data_i, 0, 300, 3);
+				active_log_final($description, $res["uid"], 2, $res["hostid"]);
+			} catch (\Throwable $error) {
+				report($error);
+			}
+			try {
+				$result = $Host->renew($res["hostid"]);
+				$logic_run_map = new RunMap();
+				$model_host = new \app\common\model\HostModel();
+				$data_i = [];
+				$data_i["host_id"] = $res["hostid"];
+				$data_i["active_type_param"] = [$res["hostid"]];
+				$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
+				if ($result["status"] == 200) {
+					$data_i["description"] = " 账单支付成功 - 进行续费 Host ID:{$data_i["host_id"]}的产品成功";
+					if ($is_zjmf) {
+						$logic_run_map->saveMap($data_i, 1, 400, 5);
+					}
+					if (!$is_zjmf) {
+						$logic_run_map->saveMap($data_i, 1, 300, 5);
+					}
+				} else {
+					$data_i["description"] = " 账单支付成功 - 进行续费 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
+					if ($is_zjmf) {
+						$logic_run_map->saveMap($data_i, 0, 400, 5);
+					}
+					if (!$is_zjmf) {
+						$logic_run_map->saveMap($data_i, 0, 300, 5);
+					}
 				}
+			} catch (\Throwable $error) {
+				report($error);
 			}
-		} else {
-			$email = new Email();
-			$email->sendEmailBase($res["hostid"], "Service_Unsuspension_Notification", "product", true);
-		}
-		$message_template_type = array_column(config("message_template_type"), "id", "name");
-		$sms = new Sms();
-		$client = check_type_is_use($message_template_type[strtolower("Service_Unsuspension_Notification")], $res["uid"], $sms);
-		if ($client) {
-			$params = ["product_name" => $res["name"], "product_terminate_time" => date("Y-m-d H:i:s", $next_time), "product_mainip" => $res["dedicatedip"]];
-			$params["product_mainip"] .= $res["port"] ? ":" . $res["port"] : "";
-			$sms->sendSms($message_template_type[strtolower("Service_Unsuspension_Notification")], $client["phone_code"] . $client["phonenumber"], $params, false, $res["uid"]);
-		}
-		if ($up) {
-			$description = "产品续费成功 - Host ID:" . $res["hostid"] . "，到期时间修改为：" . date("Y-m-d H:i:s", $next_time);
-			trace("wyh测试使用--续费操作2:" . $description, "info_ali_notice_log");
-		} else {
-			$description = "产品续费失败 - Host ID:" . $res["hostid"];
-		}
-		active_log_final($description, $res["uid"], 2, $res["hostid"]);
-		$result = $Host->renew($res["hostid"]);
-		$logic_run_map = new RunMap();
-		$model_host = new \app\common\model\HostModel();
-		$data_i = [];
-		$data_i["host_id"] = $res["hostid"];
-		$data_i["active_type_param"] = [$res["hostid"]];
-		$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-		if ($result["status"] == 200) {
-			$data_i["description"] = " 账单支付成功 - 进行续费 Host ID:{$data_i["host_id"]}的产品成功";
-			if ($is_zjmf) {
-				$logic_run_map->saveMap($data_i, 1, 400, 5);
-			}
-			if (!$is_zjmf) {
-				$logic_run_map->saveMap($data_i, 1, 300, 5);
-			}
-		} else {
-			$data_i["description"] = " 账单支付成功 - 进行续费 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-			if ($is_zjmf) {
-				$logic_run_map->saveMap($data_i, 0, 400, 5);
-			}
-			if (!$is_zjmf) {
-				$logic_run_map->saveMap($data_i, 0, 300, 5);
-			}
-		}
+		});
 		return true;
 	}
 	/**
@@ -764,10 +810,15 @@ class Renew
 			}
 			$host = $renewal;
 			$billingcycle = $cycle["new_cycle"];
-			$payType = json_decode($host["pay_type"] ?? "", true) ?? [];
 			$nextDue = in_array($billingcycle, ["onetime", "free"], true)
 				? 0
-				: getNextTime($billingcycle, $payType["pay_" . $billingcycle . "_cycle"] ?? 0, $host["nextduedate"], $payType["pay_ontrial_cycle_type"] ?? "day");
+				: $this->renewalEndTime($host, $billingcycle);
+			if ($nextDue === null) {
+				if (!$this->recordRenewal($itemId, $host, false, "已付款，产品续费周期配置无效，请核查续费")) {
+					throw new \RuntimeException("Unable to record invalid paid renewal cycle");
+				}
+				return null;
+			}
 			$hostId = (int) $host["hostid"];
 			ThinkDbBridge::name("host")->where("id", $hostId)->update([
 				"nextduedate" => $nextDue, "nextinvoicedate" => $nextDue, "update_time" => time(),

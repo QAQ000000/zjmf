@@ -2,6 +2,7 @@
 
 namespace App\Services\Logic;
 
+use App\Models\Product;
 use App\Services\Orders\AdminOrderBilling;
 use Illuminate\Support\Facades\DB;
 
@@ -40,58 +41,42 @@ class Cart
 		$product["password"] = json_decode((string) $product["password"], true);
 		$product["password"] = is_array($product["password"]) ? $product["password"] : [];
 		$product["password"]["password"] = generateHostPassword($product["password"], $product["type"] ?? "");
-		$paytype = (array) json_decode($product["pay_type"]);
-		$paytype["pay_type"] ??= "";
-		$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $pid)->where("currency", $currencyid)->find();
-		$product["cycle"] = $cycle = [];
-		if (!empty($paytype["pay_ontrial_status"]) && isset($pricing["ontrial"]) && $pricing["ontrial"] >= 0) {
-			$cycle["product_price"] = $pricing["ontrial"];
-			$cycle["setup_fee"] = $pricing["ontrialfee"];
-			$cycle["billingcycle"] = "ontrial";
-			$cycle["billingcycle_zh"] = lang("ONTRIAL");
-			$cycle["pay_ontrial_cycle"] = $paytype["pay_ontrial_cycle"] ?? 0;
-			$product["cycle"][] = $cycle;
-		}
-		$price_type = config("price_type");
-		$billingcycles = array_keys($price_type);
-		if ($paytype["pay_type"] == "onetime" && isset($pricing["onetime"]) && $pricing["onetime"] >= 0) {
-			$cycle["product_price"] = $pricing["onetime"];
-			$cycle["setup_fee"] = $pricing["osetupfee"];
-			$cycle["billingcycle"] = "onetime";
-			$cycle["billingcycle_zh"] = lang("ONETIME");
-			$product["cycle"][] = $cycle;
-		} else {
-			if ($paytype["pay_type"] == "free") {
-				$cycle["product_price"] = number_format(0, 2);
-				$cycle["setup_fee"] = number_format(0, 2);
-				$cycle["billingcycle"] = "free";
-				$cycle["billingcycle_zh"] = lang("FREE");
-				$product["cycle"][] = $cycle;
-			} elseif ($paytype["pay_type"] == "recurring") {
-				foreach ($billingcycles as $billingcycle) {
-					$cycle1 = [];
-					if ($billingcycle != "ontrial" && $billingcycle != "onetime" && $billingcycle != "free") {
-						if (isset($pricing[$billingcycle]) && $pricing[$billingcycle] >= 0) {
-							$cycle1["product_price"] = $pricing[$billingcycle];
-							$cycle1["setup_fee"] = $pricing[$price_type[$billingcycle][1]];
-							$cycle1["billingcycle"] = $billingcycle;
-							$cycle1["billingcycle_zh"] = lang(strtoupper($billingcycle));
-							if ($billingcycle == "hour") {
-								$cycle1["hour_cycle"] = ($paytype["pay_hour_cycle"] ?? 1);
-								$cycle1["billingcycle_zh"] = ($paytype["pay_hour_cycle"] ?? 1) . $cycle1["billingcycle_zh"];
-							} elseif ($billingcycle == "day") {
-								$cycle1["day_cycle"] = ($paytype["pay_day_cycle"] ?? 1);
-								$cycle1["billingcycle_zh"] = ($paytype["pay_day_cycle"] ?? 1) . $cycle1["billingcycle_zh"];
-							}
-							$product["cycle"][] = $cycle1;
-						}
-					}
-				}
+		$paytype = json_decode((string) $product["pay_type"], true);
+		$paytype = is_array($paytype) ? $paytype : [];
+		$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")
+			->where("relid", $pid)->where("currency", $currencyid)->find() ?? [];
+		$product["cycle"] = [];
+		$priceType = config("price_type");
+		$cycles = array_unique(["ontrial", "onetime", "free", ...array_keys($priceType)]);
+		foreach ($cycles as $billingcycle) {
+			if (!Product::isPurchaseCycleAvailable($paytype, $pricing, $billingcycle)) {
+				continue;
 			}
+			$columns = $priceType[$billingcycle] ?? [];
+			$cycle = [
+				"product_price" => $billingcycle === "free" ? "0.00" : $pricing[$columns[0]],
+				"setup_fee" => $billingcycle === "free" ? "0.00" : $pricing[$columns[1]],
+				"billingcycle" => $billingcycle,
+				"billingcycle_zh" => lang(strtoupper($billingcycle)),
+			];
+			if ($billingcycle === "ontrial") {
+				$cycle["pay_ontrial_cycle"] = $paytype["pay_ontrial_cycle"];
+			} elseif ($billingcycle === "hour" || $billingcycle === "day") {
+				$cycle[$billingcycle . "_cycle"] = $paytype["pay_" . $billingcycle . "_cycle"];
+				$cycle["billingcycle_zh"] = $cycle[$billingcycle . "_cycle"] . $cycle["billingcycle_zh"];
+			}
+			$product["cycle"][] = $cycle;
 		}
 		unset($product["pay_type"]);
 		return $product;
 	}
+	public static function defaultProductCycle(array $product): string
+	{
+		$cycles = array_column($product["cycle"] ?? [], "billingcycle");
+		$nonTrial = array_diff($cycles, ["ontrial"]);
+		return reset($nonTrial) ?: ($cycles[0] ?? "");
+	}
+
 	public function getProductPricing($pid, $currencyid, $type = null, string $requestedCycle = "")
 	{
 		$product = \App\Support\ThinkDbBridge::name("products")->field("id,name,description,pay_type,host,password,allow_qty")->where("id", $pid)->find();

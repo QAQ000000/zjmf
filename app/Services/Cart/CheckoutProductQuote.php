@@ -25,16 +25,17 @@ final class CheckoutProductQuote
             return ['error' => 'product'];
         }
 
-        $model = new Product();
-        if (!is_string($cycle) || !isset(config('billing_cycle')[$cycle])) {
-            $cycle = $model->getProductCycle($pid, $currencyId, '', '', '', '', '', '', 1)[0]['billingcycle'] ?? '';
+        if ($cycle === '' || $cycle === null) {
+            $cycle = (new Product())->getProductCycle($pid, $currencyId)[0]['billingcycle'] ?? '';
         }
-        if (!$model->checkProductPrice($pid, $cycle, $currencyId)) {
+        if (!is_string($cycle)) {
             return ['error' => 'cycle'];
         }
-        $prices = ThinkDbBridge::name('pricing')->where('relid', $pid)->where('type', 'product')->where('currency', $currencyId)->find();
-        if (!$prices && $cycle !== 'free') {
-            return ['error' => 'product'];
+        $prices = $cycle === 'free' ? [] : (ThinkDbBridge::name('pricing')->where('relid', $pid)
+            ->where('type', 'product')->where('currency', $currencyId)->find() ?? []);
+        $payType = json_decode((string) $product['pay_type'], true);
+        if (!is_array($payType) || !Product::isPurchaseCycleAvailable($payType, $prices, $cycle)) {
+            return ['error' => 'cycle'];
         }
         foreach ($configuration as $value) {
             if ($value !== null && !is_scalar($value)) {
@@ -42,7 +43,7 @@ final class CheckoutProductQuote
             }
         }
         $options = (new ConfigOptions())->filterConfigOptions($pid, $configuration);
-        $result = $this->pricing->calculate($product, $prices ?? [], $cycle, $currencyId, $uid, $options);
+        $result = $this->pricing->calculate($product, $prices, $cycle, $currencyId, $uid, $options);
         foreach ($result['options'] as $option) {
             if ($cycle !== 'free' && !judgeQuantity($option['type']) && !$option['has_price']) {
                 return ['error' => 'configuration'];

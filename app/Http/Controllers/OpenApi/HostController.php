@@ -442,7 +442,7 @@ class HostController extends \cmf\controller\HomeBaseController
 	{
 		$data = [];
 		$param = $this->request->param();
-		$hid = $param["id"];
+		$hid = $param["id"] ?? null;
 		if (empty($hid)) {
 			return json(["status" => 400, "msg" => lang("ID_ERROR")]);
 		}
@@ -461,76 +461,44 @@ class HostController extends \cmf\controller\HomeBaseController
 				$host["status"] = "Paid";
 			}
 		}
-		$host["billingcycle_zh"] = config("billing_cycle")[$host["billingcycle"]];
-		$data["host"] = $host;
+		$host["billingcycle_zh"] = config("billing_cycle", [])[$host["billingcycle"]] ?? "";
 		$uid = $this->request->uid;
-		$currency_id = priorityCurrency($uid);
 		$currency = getUserCurrency($uid);
+		$currency_id = $currency["id"] ?? null;
+		$rawPayType = \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->value("pay_type");
+		if ($currency_id === null || $rawPayType === null) {
+			return json(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
+		}
+		$pay_type = json_decode((string) $rawPayType, true);
+		$renew = new \app\common\logic\Renew();
+		$host["pay_type"] = $rawPayType;
 		$data["currency"] = $currency;
 		$product_model = new \app\common\model\ProductModel();
 		$cycle = $product_model->getProductCycle($host["productid"], $currency_id, $hid, $host["billingcycle"], $host["amount"], "", "", "", $host["flag"]);
 		$cycles = [];
 		foreach ($cycle as $k => $v) {
-			if (!in_array($v["billingcycle"], ["free", "ontrial"])) {
+			if (!in_array($v["billingcycle"], ["free", "ontrial"], true)
+				&& $renew->renewalEndTime($host, $v["billingcycle"]) !== null) {
 				$cycles[] = $v;
 			}
 		}
 		$flag = getSaleProductUser($host["productid"], $host["uid"]);
 		if (!$flag) {
-			if ((new \app\common\logic\Renew())->unchangePrice($hid, $host["billingcycle"], $currency_id) != -1 && round((new \app\common\logic\Renew())->calculatedPrice($hid, $host["billingcycle"]), 2) != round($host["amount"], 2) && $host["promoid"] == 0) {
+			if ($renew->unchangePrice($hid, $host["billingcycle"], $currency_id) != -1 && round($renew->calculatedPrice($hid, $host["billingcycle"]), 2) != round($host["amount"], 2) && $host["promoid"] == 0) {
 				$cycles = [];
 			}
-			if ($host["billingcycle"] != "ontrial" && !in_array($host["billingcycle"], array_column($cycles, "billingcycle"))) {
+			if (\App\Services\Logic\Renew::isBatchRenewalCycle($host["billingcycle"])
+				&& $renew->renewalEndTime($host, $host["billingcycle"]) !== null
+				&& !in_array($host["billingcycle"], array_column($cycles, "billingcycle"))) {
 				$cycles[] = ["billingcycle" => $host["billingcycle"], "billingcycle_zh" => $host["billingcycle_zh"], "setup_fee" => 0, "price" => 0, "amount" => $host["amount"], "saleproducts" => 0];
 			}
 		}
-		if (!empty($param["billingcycle"]) && in_array($param["billingcycle"], array_keys(config("billing_cycle")))) {
-			if ($param["billingcycle"] != $host["billingcycle"]) {
-				$renew = new \app\common\logic\Renew();
-				if ((new \app\common\model\ProductModel())->checkProductPrice($host["productid"], $param["billingcycle"], $currency_id)) {
-					$amount = $renew->calculatedPrice($hid, $param["billingcycle"], 1, $host["flag"]);
-					$data["host"]["amount"] = bcsub($amount["price_cycle"], 0, 2);
-					$data["host"]["saleproducts"] = bcsub($amount["price_sale_cycle"], 0, 2);
-					$data["host"]["flags"] = $host["flag"];
-				} else {
-					$amount = $host["amount"];
-					$data["host"]["amount"] = bcsub($amount, 0, 2);
-					$data["host"]["saleproducts"] = bcsub(0, 0, 2);
-					$data["host"]["flags"] = $host["flag"];
-				}
-				$data["host"]["billingcycle"] = $param["billingcycle"];
-				$data["host"]["billingcycle_zh"] = config("billing_cycle")[$param["billingcycle"]];
-			} else {
-				$data["host"]["saleproducts"] = 0;
-				$data["host"]["amount"] = $host["amount"];
-				$data["host"]["flags"] = $host["flag"];
-			}
-		} else {
-			if (!empty($cycles)) {
-				if ($cycles[0]["billingcycle"] != $host["billingcycle"]) {
-					$renew = new \app\common\logic\Renew();
-					if ((new \app\common\model\ProductModel())->checkProductPrice($host["productid"], $cycles[0]["billingcycle"], $currency_id)) {
-						$amount = $renew->calculatedPrice($hid, $cycles[0]["billingcycle"], 1, $host["flag"]);
-						$data["host"]["amount"] = bcsub($amount["price_cycle"], 0, 2);
-						$data["host"]["saleproducts"] = bcsub($amount["price_sale_cycle"], 0, 2);
-						$data["host"]["flags"] = $host["flag"];
-					} else {
-						$amount = $host["amount"];
-						$data["host"]["amount"] = bcsub($amount, 0, 2);
-						$data["host"]["saleproducts"] = bcsub(0, 0, 2);
-						$data["host"]["flags"] = $host["flag"];
-					}
-				} else {
-					$data["host"]["saleproducts"] = 0;
-					$data["host"]["amount"] = $host["amount"];
-					$data["host"]["flags"] = $host["flag"];
-				}
-			}
+		$exposedHost = $renew->previewCyclePrice($host, $param["billingcycle"] ?? null, $cycles, (int) $hid, $currency_id);
+		if ($exposedHost === null) {
+			return json(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
 		}
-		$host["amount"] = sprintf("%.2f", number_format($data["host"]["amount"], 2));
+		$data["host"] = $exposedHost;
 		$data["cycle"] = $cycles;
-		$pay_type = \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->value("pay_type");
-		$pay_type = json_decode($pay_type, true);
 		$data["pay_type"] = $pay_type;
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
@@ -910,7 +878,10 @@ class HostController extends \cmf\controller\HomeBaseController
 					$host_filter[] = $product;
 				}
 			}
-			$currency = (new \app\common\logic\Currencies())->getCurrencies("id,code,prefix,suffix", $currency_id)[0];
+			$currency = $currency_id ? (new \app\common\logic\Currencies())->displayCurrency($currency_id) : null;
+			if (!$currency) {
+				return json(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
+			}
 			$data["currency"] = $currency;
 			unset($oldhost["uid"]);
 			unset($oldhost["flag"]);

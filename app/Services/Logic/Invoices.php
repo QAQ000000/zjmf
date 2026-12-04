@@ -631,8 +631,13 @@ class Invoices
 			$payType = json_decode($host["pay_type"] ?? "", true) ?? [];
 			$registeredAt = (int) ($invoice["paid_time"] ?? 0) ?: time();
 			$cycle = $host["billingcycle"];
-			$nextDue = in_array($cycle, ["free", "onetime"], true) ? 0
-				: getNextTime($cycle, $payType["pay_" . $cycle . "_cycle"] ?? 0, $registeredAt, ($payType["pay_ontrial_cycle_type"] ?? "") ?: "day");
+			$nextDue = 0;
+			if (!in_array($cycle, ["free", "onetime"], true)) {
+				$nextDue = getNextTime($cycle, $payType["pay_" . $cycle . "_cycle"] ?? 0, $registeredAt, $payType["pay_ontrial_cycle_type"] ?? "day");
+				if ($nextDue <= $registeredAt) {
+					throw new \DomainException(lang("CYCLE_ERROR"));
+				}
+			}
 			DB::table("host")->where("id", $host["id"])->update([
 				"nextduedate" => $nextDue, "nextinvoicedate" => $nextDue, "regdate" => $registeredAt,
 			]);

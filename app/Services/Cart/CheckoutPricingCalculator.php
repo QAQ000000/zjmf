@@ -129,10 +129,16 @@ class CheckoutPricingCalculator
         $productItem["nextinvoicedate"] = $nextduedate;
         $productItem["invoices_items"] = [];
 
-        $nextTime = getNextTime($item["billingcycle"], $payType["pay_" . $item["billingcycle"] . "_cycle"] ?? 0, 0, ($payType["pay_ontrial_cycle_type"] ?? '') ?: "day");
-        $label = $payType["pay_type"] == "onetime"
-            ? $product["name"]
-            : $product["name"] . " (" . date("Y-m-d H", time()) . " - " . date("Y-m-d H", $nextTime) . ") ";
+        $cycle = $item["billingcycle"];
+        $label = $product["name"];
+        if ($cycle !== "onetime") {
+            $timing = \App\Services\Logic\BillingCycleTiming::forProduct($payType, $cycle);
+            $nextTime = $timing ? getNextTime($cycle, $timing["number"], $nextduedate, $timing["unit"]) : false;
+            if (!$nextTime || $nextTime <= $nextduedate) {
+                throw new \DomainException(lang("CART_SETTLE_PRO_BILL_ERROR"));
+            }
+            $label .= " (" . date("Y-m-d H", $nextduedate) . " - " . date("Y-m-d H", $nextTime) . ") ";
+        }
         $itemDesc = [$label];
         $itemDescHome = [$label];
 

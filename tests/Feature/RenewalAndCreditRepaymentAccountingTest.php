@@ -7,6 +7,7 @@ use App\Services\Logic\ClientNotifications;
 use App\Services\Logic\Email;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\PaidInvoiceDispatches;
+use App\Services\Logic\Renew;
 use App\Services\PluginManager;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
@@ -133,6 +134,33 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->assertSame(400, $result['status']);
         $this->assertSame($old, DB::table('invoices')->sole()->id);
         $this->assertSame('N', DB::table('renew_cycle')->sole()->paid);
+    }
+
+    public function test_paid_renewal_with_invalid_duration_stays_pending_and_preserves_expiry(): void
+    {
+        Schema::table('host', fn (Blueprint $table) => $table->integer('port')->default(0));
+        Schema::table('clients', fn (Blueprint $table) => $table->string('username')->default('fixture'));
+        Schema::create('run_maping', function (Blueprint $table): void {
+            $table->increments('id');
+            foreach (['user_id', 'host_id', 'from_type', 'active_type', 'status', 'create_time', 'last_execute_time'] as $field) {
+                $table->integer($field)->default(0);
+            }
+            foreach (['user', 'active_user', 'active_type_param', 'description'] as $field) {
+                $table->string($field)->default('');
+            }
+        });
+        $this->renewal(['status' => 'Paid', 'payment_status' => 'Paid']);
+        $itemId = DB::table('invoice_items')->sole()->id;
+        DB::table('renew_cycle')->update(['new_cycle' => 'hour']);
+        DB::table('products')->update(['pay_type' => '{"pay_type":"hour"}']);
+
+        (new Renew())->renewHandle($itemId);
+
+        $this->assertSame(strtotime(self::DUE_DATE), DB::table('host')->find(51)->nextduedate);
+        $this->assertSame('N', DB::table('renew_cycle')->sole()->paid);
+        $this->assertSame('Pending', DB::table('renew_cycle')->sole()->status);
+        $this->assertDatabaseHas('run_maping', ['host_id' => 51]);
+        $this->assertStringContainsString('周期配置无效', DB::table('run_maping')->sole()->description);
     }
 
     public static function protectedRenewals(): array

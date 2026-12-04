@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\OpenApi;
 
+use App\Models\Product;
+use App\Services\Logic\Cart;
 use App\Services\Http\DownstreamBinding;
 use App\Services\Cart\CheckoutCompletion;
 use App\Services\Cart\CheckoutCartInput;
@@ -290,6 +292,9 @@ class CartController extends \cmf\controller\HomeBaseController
 		$configoption = $param["configoption"] ?? [];
 		$customfield = $param["customfield"] ?? [];
 		$currency = getUserCurrency($uid);
+		if (!$currency) {
+			return json(["status" => 400, "msg" => "Currency is not configured"]);
+		}
 		$currencyid = $currency["id"];
 		$product = \App\Support\ThinkDbBridge::name("products")->field("host,password,name,is_truename,stock_control,qty,zjmf_api_id,upstream_pid,api_type")->where("id", $pid)->find();
 		if (!$product) {
@@ -297,7 +302,7 @@ class CartController extends \cmf\controller\HomeBaseController
 		}
 		if (empty($billingcycle)) {
 			$product_model = new \app\common\model\ProductModel();
-			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
+			$billingcycle = $product_model->getProductCycle($pid, $currencyid)[0]["billingcycle"] ?? "";
 		}
 		$qty = CheckoutCartInput::quantity($param["qty"] ?? 1);
 		if (!$qty) {
@@ -512,8 +517,11 @@ class CartController extends \cmf\controller\HomeBaseController
 		}
 		$payment = input("post.payment", "");
 		$checkout = input("post.checkout", 0);
-		$default_payment = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("defaultgateway");
 		$user_info = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->find();
+		if (!$user_info) {
+			return json(["status" => 400, "msg" => "Client does not exist"]);
+		}
+		$default_payment = $user_info["defaultgateway"] ?? "";
 		$pos_param = $this->request->param();
 		try {
 			$input = app(CheckoutCartInput::class)->prepare($uid, $pos_param, "position", false);
@@ -572,6 +580,9 @@ class CartController extends \cmf\controller\HomeBaseController
 		$flag1 = $user_info["phonenumber"];
 		foreach ($cart_data["products"] as $k => $value) {
 			$product = \App\Support\ThinkDbBridge::name("products")->field("name,is_truename,is_bind_phone")->where("id", $value["pid"])->find();
+			if (!$product) {
+				return json(["status" => 400, "msg" => "Product does not exist"]);
+			}
 			if (!$flag && ($product["is_truename"] == 1 || configuration("certifi_isrealname") == 1)) {
 				$msg[] = $product["name"];
 			}
@@ -616,22 +627,20 @@ class CartController extends \cmf\controller\HomeBaseController
 		if (empty($currency_info)) {
 			$currency_info = \App\Support\ThinkDbBridge::name("currencies")->field("id")->where("default", 1)->find();
 		}
+		if (!$currency_info) {
+			return json(["status" => 400, "msg" => "Currency is not configured"]);
+		}
 		$currency = $currency_info["id"];
 		$total = "0.00";
 		$products = [];
 		$price_type = config("price_type");
 		bcscale(2);
-		$productModel = new \app\common\model\ProductModel();
 		foreach ($cart_data["products"] as $k => $v) {
 			$qty = $v["qty"];
-			$checkProcut = $productModel->checkProductPrice($v["pid"], $v["billingcycle"], $currency);
-			if (!$checkProcut) {
-				return json(["status" => 400, "msg" => "Cycle is error"]);
-			}
 			if ($v["billingcycle"] == "free") {
 				$product = \App\Support\ThinkDbBridge::name("products")->where("id", $v["pid"])->find();
 			} else {
-				$product_price_type = $price_type[$v["billingcycle"]];
+				$product_price_type = $price_type[$v["billingcycle"]] ?? [];
 				if (empty($product_price_type)) {
 					$result["status"] = 400;
 					$result["msg"] = "Cycle is error";
@@ -646,10 +655,13 @@ class CartController extends \cmf\controller\HomeBaseController
 				$result["msg"] = "ID is Error";
 				return json($result);
 			}
+			$pay_type = json_decode((string) $product["pay_type"], true);
+			if (!is_array($pay_type) || !Product::isPurchaseCycleAvailable($pay_type, $product, $v["billingcycle"])) {
+				return json(["status" => 400, "msg" => "Cycle is error"]);
+			}
 			if ($v["billingcycle"] == "ontrial" && !judgeOntrialNum($v["pid"], $uid, $qty, false, true, includeCart: !$is_direct_purchase)) {
 				return json(["status" => 400, "msg" => "The product you purchased exceeds the trial quantity limit, please re-select this product cycle"]);
 			}
-			$pay_type = json_decode($product["pay_type"], true);
 			if (!empty($pay_type["pay_ontrial_condition"]) && $v["billingcycle"] == "ontrial") {
 				$one_error = [];
 				foreach ($pay_type["pay_ontrial_condition"] as $vv) {
@@ -686,8 +698,7 @@ class CartController extends \cmf\controller\HomeBaseController
 			$nextduedate = time();
 			$customfields = \App\Support\ThinkDbBridge::name("customfields")->where("relid", $v["pid"])->where("type", "product")->order("sortorder", "asc")->select()->toArray();
 			$item_desc = [];
-			if ($pay_type["pay_type"] == "free") {
-				$v["billingcycle"] = "free";
+			if ($v["billingcycle"] === "free") {
 				$product_items[] = $pricingCalculator->buildFreeProductItem(
 					$product,
 					$v,
@@ -697,26 +708,25 @@ class CartController extends \cmf\controller\HomeBaseController
 					$customfields
 				);
 			} else {
-				if (is_numeric($product[$v["billingcycle"]]) && $product[$v["billingcycle"]] == -1) {
-					$result["status"] = 400;
-					$result["msg"] = lang("CART_SETTLE_PRO_BILL_ERROR");
-					return json($result);
-				}
 				$create_invoice = true;
-				$product_items[] = $pricingCalculator->buildPaidProductItem(
-					$product,
-					$v,
-					$pay_type,
-					(int) $uid,
-					(int) $currency,
-					(string) $payment,
-					(int) $nextduedate,
-					$customfields,
-					$promo,
-					$one_time,
-					$total,
-					true
-				);
+				try {
+					$product_items[] = $pricingCalculator->buildPaidProductItem(
+						$product,
+						$v,
+						$pay_type,
+						(int) $uid,
+						(int) $currency,
+						(string) $payment,
+						(int) $nextduedate,
+						$customfields,
+						$promo,
+						$one_time,
+						$total,
+						true
+					);
+				} catch (\DomainException) {
+					return json(["status" => 400, "msg" => "Cycle is error"]);
+				}
 			}
 		}
 		if (!empty($product_error)) {
@@ -846,12 +856,16 @@ class CartController extends \cmf\controller\HomeBaseController
 		$uid = request()->uid;
 		$currencyid = priorityCurrency($uid);
 		$currency = get_currency();
-		if (empty($billingcycle)) {
-			$product_model = new \app\common\model\ProductModel();
-			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
-		}
-		$cart = new \app\common\logic\Cart();
+		$cart = new Cart();
 		$product = $cart->getProductCycle($pid, $currencyid);
+		if (!$product) {
+			return json(["status" => 400, "msg" => "Product does not exist"]);
+		}
+		if ($billingcycle === "") {
+			$billingcycle = Cart::defaultProductCycle($product);
+		} elseif (!in_array($billingcycle, array_column($product["cycle"], "billingcycle"), true)) {
+			return json(["status" => 400, "msg" => "Cycle is error"]);
+		}
 		$customfields = new \app\common\logic\Customfields();
 		$fields = $customfields->getCartCustomField($pid);
 		$config_logic = new \app\common\logic\ConfigOptions();
@@ -933,7 +947,7 @@ class CartController extends \cmf\controller\HomeBaseController
 		}
 		if (empty($billingcycle)) {
 			$product_model = new \app\common\model\ProductModel();
-			$billingcycle = $product_model->getProductCycle($pid, $currencyid, "", "", "", "", "", "", 1)[0]["billingcycle"] ?? "";
+			$billingcycle = $product_model->getProductCycle($pid, $currencyid)[0]["billingcycle"] ?? "";
 		}
 		$qty = CheckoutCartInput::quantity($param["qty"] ?? 1);
 		if (!$qty) {

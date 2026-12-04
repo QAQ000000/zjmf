@@ -515,6 +515,28 @@ class PaidInvoiceFulfillmentTest extends TestCase
         ]);
     }
 
+    public function test_invalid_paid_host_trial_unit_preserves_the_existing_expiry(): void
+    {
+        $due = strtotime('2027-01-15 UTC');
+        DB::table('orders')->insert(['id' => 31, 'amount' => '10.00']);
+        DB::table('host')->where('id', 51)->update([
+            'orderid' => 31, 'billingcycle' => 'ontrial', 'nextinvoicedate' => $due,
+        ]);
+        DB::table('products')->where('id', 11)->update([
+            'pay_type' => '{"pay_type":"recurring","pay_ontrial_cycle":2,"pay_ontrial_cycle_type":"0"}',
+        ]);
+        DB::table('invoice_items')->insert(['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'type' => 'host', 'rel_id' => 51]);
+
+        try {
+            (new Invoices())->processPaidInvoiceFinal(71, false);
+            $this->fail('Expected the invalid trial cycle to stop fulfillment.');
+        } catch (\DomainException $error) {
+            $this->assertSame(lang('CYCLE_ERROR'), $error->getMessage());
+        }
+
+        $this->assertDatabaseHas('host', ['id' => 51, 'nextduedate' => $due, 'nextinvoicedate' => $due]);
+    }
+
     public function test_missing_and_unpaid_invoices_do_not_run_paid_effects(): void
     {
         DB::table('invoices')->where('id', 71)->update(['status' => 'Unpaid']);
@@ -591,11 +613,12 @@ class PaidInvoiceFulfillmentTest extends TestCase
         Schema::create('orders', function (Blueprint $table): void {
             $table->id();
             $table->string('promo_code')->default('');
+            $table->decimal('amount', 10, 2)->default(0);
         });
         Schema::create('host', function (Blueprint $table): void {
             $table->id();
             foreach (['uid', 'productid', 'nextduedate', 'nextinvoicedate', 'update_time', 'port', 'flag', 'promoid',
-                'dcimid', 'binding_zjmf_api_id', 'binding_upstream_pid'] as $field) {
+                'dcimid', 'binding_zjmf_api_id', 'binding_upstream_pid', 'orderid', 'regdate'] as $field) {
                 $table->integer($field)->default(0);
             }
             $table->string('billingcycle')->default('monthly');
@@ -607,10 +630,10 @@ class PaidInvoiceFulfillmentTest extends TestCase
         });
         Schema::create('products', function (Blueprint $table): void {
             $table->id();
-            foreach (['pay_type', 'api_type', 'name', 'upgrade_email'] as $field) {
+            foreach (['pay_type', 'api_type', 'type', 'name', 'upgrade_email'] as $field) {
                 $table->string($field)->default('');
             }
-            foreach (['zjmf_api_id', 'upstream_pid', 'stock_control', 'qty'] as $field) {
+            foreach (['zjmf_api_id', 'upstream_pid', 'stock_control', 'qty', 'welcome_email'] as $field) {
                 $table->integer($field)->default(0);
             }
         });

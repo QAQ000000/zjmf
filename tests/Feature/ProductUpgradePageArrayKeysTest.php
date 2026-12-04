@@ -107,6 +107,15 @@ final class ProductUpgradePageArrayKeysTest extends TestCase
     }
 
     #[DataProvider('pages')]
+    public function test_deleted_customer_currency_returns_a_business_error(string $url, string $kind): void
+    {
+        DB::table('currencies')->where('id', 2)->delete();
+
+        $this->getJson($url, $this->identity())->assertOk()
+            ->assertJsonPath('status', 400)->assertJsonPath('msg', lang('CYCLE_ERROR'))->assertJsonMissingPath('data');
+    }
+
+    #[DataProvider('pages')]
     public function test_input_uid_cannot_read_another_customers_upgrade_page(string $url, string $kind): void
     {
         $this->getJson($url.'?uid=7', $this->identity(8))->assertOk()

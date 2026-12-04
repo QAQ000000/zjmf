@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Home\CartController;
+use App\Http\Controllers\Home\ViewCartController;
 use App\Http\Controllers\OpenApi\CartController as OpenApiCartController;
+use App\Models\Product;
+use App\Services\Logic\Cart;
 use App\Services\Logic\ConfigOptions;
 use App\Services\Logic\Shop;
 use Illuminate\Database\Schema\Blueprint;
@@ -60,10 +63,10 @@ class CartConfigurationQuoteCompatibilityTest extends TestCase
         });
         Schema::create('products', function (Blueprint $table) {
             $table->integer('id')->primary();
-            foreach (['name', 'pay_type', 'api_type', 'upstream_price_type'] as $column) {
+            foreach (['name', 'description', 'host', 'password', 'pay_type', 'api_type', 'upstream_price_type'] as $column) {
                 $table->text($column)->default('');
             }
-            foreach (['upstream_price_value', 'upstream_version', 'hidden', 'stock_control', 'qty'] as $column) {
+            foreach (['allow_qty', 'upstream_price_value', 'upstream_version', 'hidden', 'stock_control', 'qty'] as $column) {
                 $table->integer($column)->default(0);
             }
         });
@@ -74,6 +77,12 @@ class CartConfigurationQuoteCompatibilityTest extends TestCase
             $table->integer('currency');
             $table->decimal('monthly', 10, 2);
             $table->decimal('msetupfee', 10, 2);
+            foreach (['hour', 'day', 'ontrial', 'quarterly'] as $column) {
+                $table->decimal($column, 10, 2)->default(-1);
+            }
+            foreach (['hsetupfee', 'dsetupfee', 'ontrialfee', 'qsetupfee'] as $column) {
+                $table->decimal($column, 10, 2)->default(0);
+            }
         });
         Schema::create('clients', function (Blueprint $table) {
             $table->integer('id')->primary();
@@ -106,6 +115,100 @@ class CartConfigurationQuoteCompatibilityTest extends TestCase
     public function test_quote_filter_accepts_omitted_configuration_for_a_product_without_options(): void
     {
         $this->assertSame([], (new ConfigOptions())->filterConfigOptions(11, null));
+    }
+
+    public static function shortCycles(): iterable
+    {
+        yield 'hour product' => ['hour', 'hour', ['pay_hour_cycle' => '2'], true];
+        yield 'day product' => ['day', 'day', ['pay_day_cycle' => 2], true];
+        yield 'free base with valid trial and fallback unit' => ['free', 'ontrial', ['pay_ontrial_cycle' => 2, 'pay_ontrial_status' => 1], true];
+        yield 'one-time base with valid trial' => ['onetime', 'ontrial', ['pay_ontrial_cycle' => 2, 'pay_ontrial_status' => 1, 'pay_ontrial_cycle_type' => 'hour'], true];
+        yield 'missing hours' => ['recurring', 'hour', [], false];
+        yield 'zero days' => ['recurring', 'day', ['pay_day_cycle' => 0], false];
+        yield 'invalid trial unit' => ['recurring', 'ontrial', ['pay_ontrial_cycle' => 2, 'pay_ontrial_status' => 1, 'pay_ontrial_cycle_type' => 'week'], false];
+        yield 'invalid trial conditions' => ['recurring', 'ontrial', ['pay_ontrial_cycle' => 2, 'pay_ontrial_status' => 1, 'pay_ontrial_condition' => 'email'], false];
+        yield 'disabled trial' => ['recurring', 'ontrial', ['pay_ontrial_cycle' => 2, 'pay_ontrial_status' => 0], false];
+    }
+
+    #[DataProvider('shortCycles')]
+    public function test_short_cycle_display_and_both_purchase_quotes_agree(
+        string $payType, string $cycle, array $settings, bool $available
+    ): void {
+        DB::table('products')->where('id', 11)->update(['pay_type' => json_encode(['pay_type' => $payType, ...$settings])]);
+        DB::table('pricing')->where('relid', 11)->update([$cycle => 5]);
+
+        $this->assertSame($available, (new Product())->checkProductPrice(11, $cycle, 1));
+        $this->assertSame($available, in_array($cycle, array_column((new Cart())->getProductCycle(11, 1)['cycle'], 'billingcycle'), true));
+        $home = $this->quote(['billingcycle' => $cycle]);
+        $request = Request::create('/openapi/products/total', 'POST', ['product_id' => 11, 'billingcycle' => $cycle]);
+        $this->app->instance('request', $request);
+        $api = (new OpenApiCartController())->productsTotal();
+        $this->assertSame($available ? 200 : 400, $home['status']);
+        $this->assertSame($available ? 200 : 400, $api['status']);
+        if ($available) {
+            $this->assertSame('5.00', $home['products']['total']);
+            $this->assertGreaterThan(0, $home['products']['duration']);
+        }
+    }
+
+    public function test_shared_calendar_rejects_invalid_short_cycles_and_keeps_calendar_months(): void
+    {
+        $start = strtotime('2026-06-01 01:00:00');
+        $this->assertSame(strtotime('2026-06-03 01:00:00'), getNextTime('ontrial', 2, $start, ''));
+        $this->assertSame(strtotime('2026-07-01 01:00:00'), getNextTime('monthly', 0, $start));
+        $this->assertSame(0, getNextTime('free', 0, $start));
+        $this->assertFalse(getNextTime('hour', 0, $start));
+        $this->assertFalse(getNextTime('day', '1.5', $start));
+        $this->assertFalse(getNextTime('ontrial', 2, $start, 'week'));
+    }
+
+    public function test_ssr_skips_empty_first_choices_and_does_not_divide_by_a_zero_base_price(): void
+    {
+        Schema::create('configuration', function (Blueprint $table) {
+            $table->string('setting');
+            $table->string('value');
+        });
+        DB::table('pricing')->where('relid', 11)->update(['monthly' => 0, 'msetupfee' => 0, 'quarterly' => 15]);
+        $product = (new Cart())->getProductCycle(11, 1);
+        $request = Request::create('/cart?action=configureproduct', 'GET', ['pid' => 11, 'currencyid' => 1]);
+        $request->attributes->set('uid', 0);
+        $this->app->instance('request', $request);
+
+        $cart = new class($product) extends CartController {
+            public function __construct(private array $product)
+            {
+                parent::__construct();
+            }
+
+            public function setConfig()
+            {
+                return [
+                    'status' => 200, 'product' => $this->product, 'custom_fields' => [], 'hosts' => [],
+                    'links' => [['sub_id' => null]], 'dafault_currencyid' => 1, 'currency' => [['id' => 1]],
+                    'option' => [
+                        ['id' => 31, 'option_type' => 12, 'sub' => [['area' => []]]],
+                        ['id' => 32, 'option_type' => 4, 'sub' => []],
+                        ['id' => 33, 'option_type' => 1, 'sub' => []],
+                        ['id' => 34, 'option_type' => 5],
+                    ],
+                ];
+            }
+        };
+        $view = new class extends ViewCartController {
+            public function __construct() {}
+
+            public function cartGroupTpl($order_frm_tpl = "", $tpl_type = "") {}
+
+            public function configure($request, $cart): array
+            {
+                return $this->confProductFun($request, $cart, ['pid' => 11]);
+            }
+        };
+        $data = $view->configure(new \think\Request(), $cart);
+
+        $this->assertSame(['0.00', '15.00'], array_column($data['CartConfig']['product']['cycle'], 'total'));
+        $this->assertSame([], array_column($data['CartConfig']['product']['cycle'], 'cycle_discount'));
+        $this->assertArrayNotHasKey('ErrorMsg', $data);
     }
 
     public function test_direct_cart_filter_accepts_omitted_configuration_for_a_product_without_options(): void

@@ -111,7 +111,9 @@ final class FinalProductCloudDefaultsTest extends TestCase
     public function test_one_time_free_and_trial_contracts_are_preserved_without_enabling_unpriced_trials(): void
     {
         $model = new Product();
-        DB::table('products')->insert(['id' => 7, 'pay_type' => '{"pay_type":"onetime","pay_ontrial_status":1}']);
+        DB::table('products')->insert([
+            'id' => 7, 'pay_type' => '{"pay_type":"onetime","pay_ontrial_status":1,"pay_ontrial_cycle":2}',
+        ]);
         $this->assertFalse($model->checkProductPrice(7, 'onetime', 1));
         $this->assertFalse($model->checkProductPrice(7, 'ontrial', 1));
         $this->prices();
@@ -132,22 +134,24 @@ final class FinalProductCloudDefaultsTest extends TestCase
 
     public static function directModes(): array
     {
-        return [['hour', 'hsetupfee'], ['day', 'dsetupfee'], ['monthly', 'msetupfee']];
+        return [['hour', 'hsetupfee', true], ['day', 'dsetupfee', true], ['monthly', 'msetupfee', false]];
     }
 
     #[DataProvider('directModes')]
-    public function test_configured_direct_cycle_modes_are_preserved(string $cycle, string $setup): void
+    public function test_configured_direct_cycle_modes_are_preserved(
+        string $cycle, string $setup, bool $canPurchase
+    ): void
     {
-        DB::table('products')->insert(['id' => 7, 'pay_type' => json_encode(['pay_type' => $cycle])]);
+        DB::table('products')->insert([
+            'id' => 7, 'pay_type' => json_encode(['pay_type' => $cycle, "pay_{$cycle}_cycle" => 2]),
+        ]);
         DB::table('pricing')->insert(['relid' => 7, $cycle => '13.55', $setup => '2.25']);
         $model = new Product();
         $cycles = $model->getProductCycle(7, 1);
         $this->assertSame([$cycle], array_column($cycles, 'billingcycle'));
         $this->assertEquals('13.55', $cycles[0]['price']);
         $this->assertEquals('2.25', $cycles[0]['setup_fee']);
-        // Direct legacy modes are listed by the getter; the validator's
-        // existing supported mode set is unchanged.
-        $this->assertFalse($model->checkProductPrice(7, $cycle, 1));
+        $this->assertSame($canPurchase, $model->checkProductPrice(7, $cycle, 1));
         $this->assertFalse($model->checkProductPrice(7, 'quarterly', 1));
     }
 

@@ -355,7 +355,10 @@ class UpgradeController extends CommonController
 					$host_filter[] = $product;
 				}
 			}
-			$currency = (new \app\common\logic\Currencies())->getCurrencies("id,code,prefix,suffix", $currency_id)[0];
+			$currency = $currency_id ? (new \app\common\logic\Currencies())->displayCurrency($currency_id) : null;
+			if (!$currency) {
+				return jsons(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
+			}
 			$data["currency"] = $currency;
 			$data["old_host"] = $oldhost;
 			$data["host"] = $host_filter;

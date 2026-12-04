@@ -182,6 +182,7 @@ class Upgrade
 	}
 	public function filterConfigOptions($pid, $configoptions, $admin = false)
 	{
+		$configoptions = is_array($configoptions) ? $configoptions : [];
 		$allConfigQuery = DB::table("product_config_options as a")->select("a.*")
 			->leftJoin("product_config_links as b", "b.gid", "=", "a.gid")->where("b.pid", $pid);
 		$allConfigQuery->where(function (Builder $query) use($admin, $configoptions) {
@@ -199,11 +200,12 @@ class Upgrade
 			foreach ($allConfigArr as $k => $v) {
 				$option_type = $v["option_type"];
 				$config_id = $v["id"];
+				$selected = $configoptions[$config_id] ?? null;
 				if (judgeQuantity($option_type)) {
 					$qty_minimum = $v["qty_minimum"];
 					$qty_maximum = $v["qty_maximum"];
-					if ($configoptions[$config_id]) {
-						$qty = $configoptions[$config_id] < $qty_minimum ? $qty_minimum : $configoptions[$config_id];
+					if ($selected) {
+						$qty = $selected < $qty_minimum ? $qty_minimum : $selected;
 						$qty = $qty_maximum < $qty ? $qty_maximum : $qty;
 						$configoptions_filter[$v["id"]] = $qty;
 					} else {
@@ -211,9 +213,9 @@ class Upgrade
 					}
 				} else {
 					if ($option_type == 3) {
-						$exists_data = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->where("id", $configoptions[$config_id]));
+						$exists_data = $selected ? self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->where("id", $selected)) : null;
 						if (!empty($exists_data)) {
-							$configoptions_filter[$config_id] = $configoptions[$config_id];
+							$configoptions_filter[$config_id] = $selected;
 						} else {
 							$sub_data = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->orderBy("sort_order"));
 							if (!empty($sub_data)) {
@@ -224,10 +226,10 @@ class Upgrade
 						}
 					} else {
 						if ($option_type != 5 || $admin) {
-							if ($configoptions[$config_id]) {
-								$exists_data = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->where("id", $configoptions[$config_id]));
+							if ($selected) {
+								$exists_data = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->where("id", $selected));
 								if (!empty($exists_data)) {
-									$configoptions_filter[$config_id] = $configoptions[$config_id];
+									$configoptions_filter[$config_id] = $selected;
 								} else {
 									$sub_data = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $config_id)->orderBy("sort_order"));
 									if (!empty($sub_data)) {
@@ -250,11 +252,12 @@ class Upgrade
 	protected function cycleToTime($billingcycle, $number = 1, $start = 0, $ontrial = "day", $other = false)
 	{
 		if (in_array($billingcycle, ["hour", "day", "ontrial"], true)) {
-			if (!is_numeric($number) || $number <= 0) {
+			$timing = BillingCycleTiming::shortCycle($billingcycle, $number, $ontrial);
+			if ($timing === null) {
 				return 0;
 			}
-			$secondsPerUnit = $billingcycle === "day" || ($billingcycle === "ontrial" && $ontrial === "day") ? 86400 : 3600;
-			$duration = $secondsPerUnit * $number;
+			$secondsPerUnit = $timing["unit"] === "day" ? 86400 : 3600;
+			$duration = $secondsPerUnit * $timing["number"];
 			return is_finite((float) $duration) ? $duration : 0;
 		}
 
@@ -354,23 +357,20 @@ class Upgrade
 	public function upgradeConfigAdmin($hid, $configoptions)
 	{
 		$host = self::firstRow(DB::table("host as h")->select("h.uid", "h.regdate", "h.billingcycle", "p.pay_type", "h.firstpaymentamount", "h.amount", "h.domain", "h.nextduedate", "h.payment", "p.id as pid", "p.server_group")->leftJoin("products as p", "h.productid", "=", "p.id")->where("h.id", $hid));
-		$old_paytype = json_decode($host["pay_type"], true);
-		$billingcycle = $host["billingcycle"];
-		$pid = $host["pid"];
-		$duetime = $host["nextduedate"];
-		$surplustime = $duetime - time();
-		if ($old_paytype["pay_type"] != "free" && $old_paytype["pay_type"] != "onetime") {
-			if ($surplustime < 0) {
-				$surplustime = 0;
-			}
+		if (!$host || !$host["pid"] || !is_array($configoptions)) {
+			return ["status" => 400, "msg" => lang("ERROR_OPERATE")];
 		}
+		$pid = $host["pid"];
 		$params = [];
 		$configoptions_old = self::rows(DB::table("host_config_options")->where("relid", $hid));
 		foreach ($configoptions_old as $v) {
 			$option = self::firstRow(DB::table("product_config_options")->select("option_type", "option_name")->where("upgrade", 1)->where("id", $v["configid"]));
-			$suboption = self::firstRow(DB::table("product_config_options_sub")->select("option_name")->where("id", $v["optionid"]));
+			if (!$option) {
+				continue;
+			}
 			if (!judgeQuantity($option["option_type"])) {
-				$params["configoptions"][explode("|", $option["option_name"])[0] ?? $option["option_name"]] = explode("|", $suboption["option_name"])[0];
+				$name = DB::table("product_config_options_sub")->where("id", $v["optionid"])->value("option_name");
+				$params["configoptions"][explode("|", $option["option_name"])[0]] = explode("|", $name ?? "")[0];
 			} else {
 				$params["configoptions"][explode("|", $option["option_name"])[0] ?? $option["option_name"]] = $v["qty"];
 			}
@@ -383,6 +383,9 @@ class Upgrade
 		$configoptions = $this->filterDelConfigOptions($base_configoptions, $configoptions, $hid, true);
 		foreach ($configoptions as $k => $v) {
 			$option = self::firstRow(DB::table("product_config_options")->where("id", $k));
+			if (!$option) {
+				continue;
+			}
 			$option_type = $option["option_type"];
 			if (judgeQuantity($option_type)) {
 				$suboptions = self::rows(DB::table("product_config_options_sub")->where("config_id", $k));
@@ -452,6 +455,34 @@ class Upgrade
 	public function upgradeConfigProduct($hid, $configoptions)
 	{
 	}
+	private function configLabel(string $name): string
+	{
+		return (explode("|", $name)[1] ?? "") ?: $name;
+	}
+
+	private function withUpgradeOptionPricing(Builder $query, $currencyId, string $cycle): Builder
+	{
+		if ($cycle === "free") {
+			return $query;
+		}
+		return $query->leftJoin("pricing as p", function ($join) use ($currencyId) {
+			$join->on("p.relid", "=", "pcos.id")->where("p.type", "configoptions")->where("p.currency", $currencyId);
+		});
+	}
+
+	private function pricedUpgradeSuboptions(int $optionId, $currencyId, string $cycle, string $setupField): array
+	{
+		$priceColumns = $cycle === "free" ? [] : ["p.*"];
+		$query = DB::table("product_config_options_sub as pcos")->select("pcos.*", "pcos.id as config_sub_id", ...$priceColumns)
+			->where("pcos.config_id", $optionId)->orderBy("pcos.sort_order")->orderBy("pcos.id");
+		$rows = self::rows($this->withUpgradeOptionPricing($query, $currencyId, $cycle));
+		if ($cycle === "free") {
+			return $rows;
+		}
+		return array_values(array_filter($rows, static fn (array $row): bool =>
+			is_numeric($row[$cycle] ?? null) && $row[$cycle] >= 0 && is_numeric($row[$setupField] ?? null)));
+	}
+
 	public function upgradeConfigCommon($hid, $configoptions, $currencyid, $admin = false, $promo_code = "", $payment = "", $checkout = false, $percent_value = "")
 	{
 		$gateways = array_column(gateway_list(), "name");
@@ -459,7 +490,10 @@ class Upgrade
 			$payment = $gateways[0] ?? null;
 		}
 		$data = [];
-		$currency = (new Currencies())->getCurrencies("id,code,prefix,suffix", $currencyid)[0];
+		$currency = $currencyid ? (new Currencies())->displayCurrency($currencyid) : null;
+		if (!$currency || !is_array($configoptions)) {
+			return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
+		}
 		$hostQuery = DB::table("host as h")
 			->select("p.name as pname", "h.uid", "h.regdate", "h.billingcycle", "h.flag", "p.pay_type", "h.firstpaymentamount",
 				"h.amount", "h.domain", "h.nextduedate", "h.payment", "p.id as pid", "p.down_configoption_refund", "p.api_type",
@@ -477,7 +511,8 @@ class Upgrade
 		}
 		$uid = $host["uid"];
 		$regdate = $host["regdate"];
-		$old_paytype = json_decode($host["pay_type"] ?? "", true) ?: [];
+		$old_paytype = json_decode($host["pay_type"] ?? "", true);
+		$old_paytype = is_array($old_paytype) ? $old_paytype : [];
 		$billingcycle = $host["billingcycle"];
 		$product_name = $host["pname"];
 		$pid = $host["pid"];
@@ -497,7 +532,8 @@ class Upgrade
 			}
 			$proration = bcdiv($surplustime, $duration, 20);
 		}
-		if ($host["api_type"] == "resource" && function_exists("resourceUserGradePercent")) {
+		$isResource = $host["api_type"] == "resource" && function_exists("resourceUserGradePercent");
+		if ($isResource) {
 			$old_grade = DB::table("host")->where("id", $hid)->value("agent_grade");
 			$old_grade = bcdiv($old_grade, 100, 20);
 			$grade = resourceUserGradePercent($uid, $pid);
@@ -516,37 +552,48 @@ class Upgrade
 		if ($billingcycle !== "free") {
 			$product_pricings = self::firstRow(DB::table("pricing")->where("type", "product")->where("currency", $currencyid)->where("relid", $pid));
 			$setupFeeField = config("price_type")[$billingcycle][1] ?? null;
-			if (!$product_pricings || !isset($product_pricings[$billingcycle], $product_pricings[$setupFeeField])) {
+			if (!is_numeric($product_pricings[$billingcycle] ?? null) || $product_pricings[$billingcycle] < 0
+				|| !is_numeric($product_pricings[$setupFeeField] ?? null)) {
 				return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
 			}
 			$product_pricing = bcadd($product_pricings[$billingcycle], $product_pricings[$setupFeeField], 2);
 		}
 		$old_option_total = $new_option_total = $product_pricing > 0 ? $product_pricing : 0;
+		$priceColumns = $billingcycle === "free" ? [] : ["p.*"];
 		foreach ($configoptions as $k => $v) {
 			$options1 = self::firstRow(DB::table("product_config_options")->where("id", $k));
+			if (!$options1) {
+				continue;
+			}
 			$option_type = $options1["option_type"];
+			$old_sub = self::firstRow(DB::table("host_config_options")->select("optionid", "qty")->where("relid", $hid)->where("configid", $k));
+			$old_subid = $old_sub["optionid"] ?? "";
+			$old_sub_option = $old_subid ? (DB::table("product_config_options_sub")->where("id", $old_subid)->value("option_name") ?? "") : "";
+			$old_sub_pricing = 0;
+			$old_pricing_base = 0;
+			$qty = $old_sub["qty"] ?? 0;
+			$is_yes = false;
+			$optionQuery = $this->withUpgradeOptionPricing(DB::table("product_config_options_sub as pcos")
+				->join("product_config_options as pco", "pco.id", "=", "pcos.config_id")
+				->where("pcos.config_id", $k)->where("pcos.hidden", 0)->where("pco.hidden", 0)->where("pco.upgrade", 1),
+				$currencyid, $billingcycle);
 			if (judgeQuantity($option_type)) {
-				$old_sub = self::firstRow(DB::table("host_config_options")->select("optionid", "qty")->where("relid", $hid)->where("configid", $k));
-				if (!empty($old_sub)) {
-					$old_subid = $old_sub["optionid"];
-					$old_sub_option = DB::table("product_config_options_sub")->where("id", $old_subid)->value("option_name");
-					$qty = $old_sub["qty"];
+				if ($old_sub && $billingcycle !== "free") {
 					if (judgeQuantityStage($option_type)) {
 						$sum = quantityStagePrice($k, $currencyid, $qty, $billingcycle);
 						$old_sub_pricing = $sum[0];
 						$old_pricing_base = 0;
 					} else {
 						$old_pricing = self::firstRow(DB::table("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $old_subid));
-						$old_pricing_base = floatval($old_pricing[$billingcycle]);
+						$old_pricing_base = (float) ($old_pricing[$billingcycle] ?? 0);
 						$old_sub_pricing = bcmul($old_pricing_base, $qty, 20);
 					}
-				} else {
-					$qty = 0;
-					$old_sub_option = "";
-					$old_sub_pricing = 0;
-					$old_pricing_base = 0;
 				}
-				$options = self::rows(DB::table("product_config_options_sub as pcos")->select("pco.id as oid", "pcos.id as sub_id", "pcos.option_name as suboption_name", "pcos.qty_minimum", "pcos.qty_maximum", "pco.option_type", "pco.option_name as option_name", "pco.qty_minimum as min", "pco.qty_maximum as max", "pco.is_discount", "p.*", "pco.is_rebate", "pco.qty_stage", "pco.unit")->leftJoin("product_config_options as pco", "pco.id", "=", "pcos.config_id")->leftJoin("pricing as p", "p.relid", "=", "pcos.id")->where("pcos.config_id", $k)->where("p.type", "configoptions")->where("currency", $currencyid)->where("pcos.hidden", 0)->where("pco.hidden", 0)->where("pco.upgrade", 1));
+				$options = self::rows($optionQuery->select([
+					"pco.id as oid", "pcos.id as sub_id", "pcos.option_name as suboption_name", "pcos.qty_minimum",
+					"pcos.qty_maximum", "pco.option_type", "pco.option_name", "pco.qty_minimum as min",
+					"pco.qty_maximum as max", "pco.is_discount", ...$priceColumns, "pco.is_rebate", "pco.qty_stage", "pco.unit",
+				]));
 				$option_filter = [];
 				$diff_sub = $diff_sub_surplustime = 0;
 				if (!empty($options[0])) {
@@ -554,7 +601,14 @@ class Upgrade
 						$min = $option["qty_minimum"];
 						$max = $option["qty_maximum"];
 						if ($v >= 0 && $option["min"] <= $v && $v <= $option["max"] && $min <= $v && $v <= $max) {
-							$new_sub_pricing = $option[$billingcycle] <= 0 ? 0 : $option[$billingcycle];
+							$new_sub_pricing = $billingcycle === "free" ? 0 : ($option[$billingcycle] ?? null);
+							if (!is_numeric($new_sub_pricing) || $new_sub_pricing < 0) {
+								if ($v == $qty && $old_subid == $option["sub_id"]) {
+									continue;
+								}
+								return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
+							}
+							$new_sub_pricing = $new_sub_pricing > 0 ? $new_sub_pricing : 0;
 							if (judgeQuantityStage($option["option_type"])) {
 								$sum = quantityStagePrice($option["oid"], $currencyid, $v, $billingcycle);
 								$new_sub_pricing_total = $sum[0];
@@ -569,7 +623,7 @@ class Upgrade
 								$old_sub_pricing = $old_sub_pricing * $host["upstream_price_value"] / 100;
 								$new_sub_pricing_total = $new_sub_pricing_total * $host["upstream_price_value"] / 100;
 							}
-							if ($host["api_type"] == "resource") {
+							if ($isResource) {
 								$old_sub_pricing = $old_sub_pricing * $old_grade;
 								$new_sub_pricing_total = $new_sub_pricing_total * $grade;
 							}
@@ -586,8 +640,8 @@ class Upgrade
 							$suboption_name = $option["suboption_name"];
 							$option_name = $option["option_name"];
 							$option_filter["id"] = $option["oid"];
-							$option_filter["option_name"] = explode("|", $option_name)[1] ? explode("|", $option_name)[1] : $option_name;
-							$option_filter["suboption_name"] = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[1] : $suboption_name;
+							$option_filter["option_name"] = $this->configLabel($option_name);
+							$option_filter["suboption_name"] = $this->configLabel($suboption_name);
 							$option_filter["old_qty"] = $qty . $option["unit"];
 							$option_filter["qty"] = $v;
 							$option_filter["option_type"] = $option["option_type"];
@@ -615,37 +669,41 @@ class Upgrade
 					} else {
 						$option_filter["upgrade_item"] = [];
 					}
+				} elseif ($v > 0 && $v != $qty) {
+					return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
 				}
 			} else {
-				$old_sub = self::firstRow(DB::table("host_config_options")->select("optionid", "qty")->where("relid", $hid)->where("configid", $k));
-				if (!empty($old_sub)) {
-					$old_subid = $old_sub["optionid"];
-					$old_sub_option = DB::table("product_config_options_sub")->where("id", $old_subid)->value("option_name");
+				if (!$old_sub && judgeYesNo($option_type) && !array_key_exists($k, $base_configoptions)) {
+					continue;
+				}
+				if ($old_sub && $billingcycle !== "free") {
 					$old_pricing = self::firstRow(DB::table("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $old_subid));
-					$old_sub_pricing = floatval($old_pricing[$billingcycle]);
-					$is_yes = false;
-					if (judgeYesNo($option_type) && in_array($k, $diff_configoptions_yes) && $old_sub["qty"] == 0) {
-						$old_sub_pricing = 0;
-						$is_yes = true;
-					}
-				} else {
-					$old_sub_option = "";
+					$old_sub_pricing = (float) ($old_pricing[$billingcycle] ?? 0);
+				}
+				if (judgeYesNo($option_type) && in_array($k, $diff_configoptions_yes) && $qty == 0) {
 					$old_sub_pricing = 0;
+					$is_yes = true;
 				}
 				if ($v) {
-					$option = self::firstRow(DB::table("product_config_options_sub as pcos")->select("pco.id as oid", "pcos.option_name as suboption_name", "pco.option_type", "pco.option_name as option_name", "pcos.id as suboption_id", "pco.is_discount", "p.*", "pco.is_rebate", "pco.qty_stage", "pco.unit")->leftJoin("product_config_options as pco", "pco.id", "=", "pcos.config_id")->leftJoin("pricing as p", "p.relid", "=", "pcos.id")->where("pcos.id", $v)->where("pcos.config_id", $k)->where("p.type", "configoptions")->where("p.currency", $currencyid)->where("pcos.hidden", 0)->where("pco.hidden", 0)->where("pco.upgrade", 1));
+					$option = self::firstRow($optionQuery->where("pcos.id", $v)->select([
+						"pco.id as oid", "pcos.option_name as suboption_name", "pco.option_type", "pco.option_name",
+						"pcos.id as suboption_id", "pco.is_discount", ...$priceColumns, "pco.is_rebate", "pco.qty_stage", "pco.unit",
+					]));
 					if ($option) {
-						$new_sub_pricing = $option[$billingcycle] <= 0 ? 0 : $option[$billingcycle];
-						$is_no = false;
-						if (judgeYesNo($option_type) && in_array($k, $diff_configoptions) && $old_sub["qty"] == 1) {
-							$new_sub_pricing = 0;
-							$is_no = true;
+						$is_no = judgeYesNo($option_type) && in_array($k, $diff_configoptions) && $qty == 1;
+						$new_sub_pricing = $billingcycle === "free" || $is_no ? 0 : ($option[$billingcycle] ?? null);
+						if (!is_numeric($new_sub_pricing) || $new_sub_pricing < 0) {
+							if ($v == $old_subid && !$is_yes && !$is_no) {
+								continue;
+							}
+							return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
 						}
+						$new_sub_pricing = $new_sub_pricing > 0 ? $new_sub_pricing : 0;
 						if ($is_zjmf_api) {
 							$old_sub_pricing = $old_sub_pricing * $host["upstream_price_value"] / 100;
 							$new_sub_pricing = $new_sub_pricing * $host["upstream_price_value"] / 100;
 						}
-						if ($host["api_type"] == "resource") {
+						if ($isResource) {
 							$old_sub_pricing = $old_sub_pricing * $old_grade;
 							$new_sub_pricing = $new_sub_pricing * $grade;
 						}
@@ -660,10 +718,10 @@ class Upgrade
 						$option["new_sub_pricing_base"] = $new_sub_pricing;
 						$option["diff_sub"] = $diff_sub;
 						$suboption_name = $option["suboption_name"];
-						$suboption_name = explode("|", $suboption_name)[1] ? explode("|", $suboption_name)[1] : $suboption_name;
+						$suboption_name = $this->configLabel($suboption_name);
 						$option["suboption_name"] = $is_no ? "否" : (judgeYesNo($option_type) ? "是" : implode(" ", explode("^", $suboption_name)));
 						$option_name = $option["option_name"];
-						$option_name = explode("|", $option_name)[1] ? explode("|", $option_name)[1] : $option_name;
+						$option_name = $this->configLabel($option_name);
 						$option["option_name"] = implode(" ", explode("^", $option_name));
 						$option["diff_sub_pricing"] = $diff_sub_surplustime;
 						$option["old_suboption_id"] = $old_subid;
@@ -673,13 +731,15 @@ class Upgrade
 							$paid = $diff_sub_surplustime <= 0 ? "Y" : "N";
 							$upgrade_item = ["original_value" => $k . "=>" . $old_subid, "new_value" => judgeYesNo($option_type) ? $v . ":" . ($is_yes ? 1 : 0) : $v, "recurring_change" => $diff_sub, "paid" => $paid, "amountdue" => $diff_sub_surplustime, "invoices_item_description" => lang("OPTIONS_UPGRADE") . ":" . $product_name . "\n" . $option["option_name"] . ":" . $old_sub_option . "(" . $old_subid . ") => " . $suboption_name . "(" . $v . ")", "upgrade_description" => $option_name . ":" . $old_sub_option . "=>" . $suboption_name];
 							$option["upgrade_item"] = $upgrade_item;
-							$old_sub_option = explode("|", $old_sub_option)[1] ? explode("|", $old_sub_option)[1] : $old_sub_option;
+							$old_sub_option = $this->configLabel($old_sub_option);
 							$option["old_suboption_name"] = $is_yes ? "否" : (judgeYesNo($option_type) ? "是" : implode(" ", explode("^", $old_sub_option)));
 							$diff_pricing = bcadd($diff_pricing, $diff_sub_surplustime, 2);
 						} else {
 							$option["upgrade_item"] = [];
 						}
 						$alloption[] = $option;
+					} elseif (array_key_exists($k, $base_configoptions)) {
+						return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
 					}
 				} else {
 					$diff_sub = bcsub(0, $old_sub_pricing, 2);
@@ -688,9 +748,9 @@ class Upgrade
 					} else {
 						$diff_sub_surplustime = bcmul($diff_sub, $proration);
 					}
-					$tmp = self::firstRow(DB::table("product_config_options")->select("option_type", "option_name", "is_discount", "is_rebate", "qty_stage", "unit")->where("id", $k));
+					$tmp = $options1;
 					$option_name = $tmp["option_name"];
-					$option_name = explode("|", $option_name)[1] ? explode("|", $option_name)[1] : $option_name;
+					$option_name = $this->configLabel($option_name);
 					$option = [];
 					$option["old_sub_pricing"] = $old_sub_pricing;
 					$option["old_sub_pricing_base"] = $old_sub_pricing;
@@ -752,7 +812,7 @@ class Upgrade
 		$data["configoptions"] = $configoptions;
 		$data["alloption"] = $allOptions;
 		$data["billingcycle"] = $billingcycle;
-		$data["billingcycle_zh"] = config("billing_cycle")[$billingcycle];
+		$data["billingcycle_zh"] = config("billing_cycle")[$billingcycle] ?? $billingcycle;
 		$data["has_renew"] = $this->renewInvoices($hid);
 		if (!$checkout) {
 			return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data];
@@ -898,9 +958,12 @@ class Upgrade
 			$configoptions = self::rows(DB::table("host_config_options")->where("relid", $hid));
 			foreach ($configoptions as $v) {
 				$option = self::firstRow(DB::table("product_config_options")->select("option_type", "option_name")->where("id", $v["configid"]));
-				$suboption = self::firstRow(DB::table("product_config_options_sub")->select("option_name")->where("id", $v["optionid"]));
+				if (!$option) {
+					continue;
+				}
 				if (!judgeQuantity($option["option_type"])) {
-					$params["configoptions"][explode("|", $option["option_name"])[0] ?? $option["option_name"]] = explode("|", $suboption["option_name"])[0];
+					$name = DB::table("product_config_options_sub")->where("id", $v["optionid"])->value("option_name");
+					$params["configoptions"][explode("|", $option["option_name"])[0]] = explode("|", $name ?? "")[0];
 				} else {
 					$params["configoptions"][explode("|", $option["option_name"])[0] ?? $option["option_name"]] = $v["qty"];
 				}
@@ -931,15 +994,29 @@ class Upgrade
 				$params["source_upstream_binding"] = HostUpstreamBinding::identity($binding);
 				$vserverid = DB::table("customfields as a")->leftJoin("customfieldsvalues as b", "a.id", "=", "b.fieldid")->where("a.type", "product")->where("a.relid", $old_pid)->where("a.fieldname", "vserverid")->where("b.relid", $hid)->value("b.value");
 				$params["customfields"]["vserverid"] = intval($vserverid);
-				$pay_type = json_decode($new_product["pay_type"], true);
 				if ($old_billingcycle == "free" || $old_billingcycle == "onetime") {
-					$next_time = getNextTime($new_billingcycle, $pay_type["pay_" . $new_billingcycle . "_cycle"], 0, $pay_type["pay_ontrial_cycle_type"] ?: "day");
+					$pay_type = json_decode($new_product["pay_type"], true);
+					$timing = BillingCycleTiming::forProduct(is_array($pay_type) ? $pay_type : [], $new_billingcycle);
+					if ($timing === null) {
+						return false;
+					}
+					$next_time = getNextTime($new_billingcycle, $timing["number"], 0, $timing["unit"]);
+					if ($next_time === false) {
+						return false;
+					}
 					$host_data["nextduedate"] = $next_time;
 					$host_data["nextinvoicedate"] = $next_time;
 				}
 				if ($new_billingcycle == "free" || $new_billingcycle == "onetime") {
 					$host_data["nextduedate"] = 0;
 					$host_data["nextinvoicedate"] = 0;
+				}
+				$currency_id = priorityCurrency($uid);
+				$new_option_prices = $this->getProductUpgradeConfig($hid, $new_pid, $new_billingcycle, $currency_id);
+				foreach ($new_option_prices as $option) {
+					if (!$option["hidden"] && $option["selrecurring"] === null) {
+						return false;
+					}
 				}
 				$flags = getSaleProductUser($new_pid, $uid);
 				if ($flags) {
@@ -948,12 +1025,10 @@ class Upgrade
 						$res = DB::table("host")->where("id", $hid)->update(["flag" => 1]);
 					}
 				}
-				$currency_id = priorityCurrency($uid);
-				$new_option_prices = $this->getProductUpgradeConfig($hid, $new_pid, $new_billingcycle, $currency_id);
 				DB::table("host")->where("id", $hid)->update($host_data);
 				$olds = self::rows(DB::table("host_config_options as a")->select("b.option_type", "b.id as configid", "a.optionid", "a.qty", "c.option_name")->leftJoin("product_config_options as b", "a.configid", "=", "b.id")->leftJoin("product_config_options_sub as c", "a.optionid", "=", "c.id")->where("a.relid", $hid));
 				foreach ($olds as $v) {
-					if (judgeOs($v["option_type"])) {
+					if (judgeOs($v["option_type"]) && $v["option_name"] !== null) {
 						$os_id_old = explode("|", $v["option_name"])[0];
 						foreach ($new_option_prices as &$vv) {
 							if (judgeOs($vv["optiontype"])) {
@@ -969,6 +1044,9 @@ class Upgrade
 				}
 				DB::table("host_config_options")->where("relid", $hid)->delete();
 				foreach ($new_option_prices as $configoption) {
+					if ($configoption["selsubid"] === null) {
+						continue;
+					}
 					$insert_data = ["relid" => $hid, "configid" => $configoption["id"], "optionid" => $configoption["selsubid"]];
 					if (judgeQuantity($configoption["optiontype"])) {
 						$insert_data["qty"] = $configoption["selectedqty"];
@@ -1327,6 +1405,9 @@ class Upgrade
 			}
 			if ($newoptiontype == "3") {
 				$newsuboption = self::firstRow(DB::table("product_config_options_sub")->where("config_id", $newoptionid));
+				if (!$newsuboption) {
+					continue;
+				}
 				$newsuboption = array_map(function ($v) {
 					return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 				}, $newsuboption);
@@ -1336,42 +1417,51 @@ class Upgrade
 				if (strpos($newsuboptionname, "|")) {
 					$newsuboptionname = trim(explode("|", $newsuboptionname)[1]);
 				}
-				$newsuboptionpricing = self::firstRow(DB::table("pricing")->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $newsuboptionid));
-				$newsuboptionsetupfee = isset($newsuboptionpricing[$billingcycle]) ? $newsuboptionpricing[$setupfeecycle] : 0;
-				$newsuboptionprice = isset($newsuboptionpricing[$billingcycle]) ? $newsuboptionpricing[$billingcycle] : 0;
+				$newsuboptionpricing = $billingcycle === "free" ? [] : self::firstRow(DB::table("pricing")
+					->where("type", "configoptions")->where("currency", $currencyid)->where("relid", $newsuboptionid));
+				$newsuboptionsetupfee = $billingcycle === "free" ? 0 : ($newsuboptionpricing[$setupfeecycle] ?? null);
+				$newsuboptionprice = $billingcycle === "free" ? 0 : ($newsuboptionpricing[$billingcycle] ?? null);
+				if (!is_numeric($newsuboptionprice) || $newsuboptionprice < 0 || !is_numeric($newsuboptionsetupfee)) {
+					if (!$selectedvalue) {
+						continue;
+					}
+					$selrecurring = null;
+				}
 				$opnameonly = $newsuboptionname;
 				if ($newsuboptionprice > 0) {
 					$newsuboptionname .= " " . $newsuboptionprice;
 				}
 				$setupvalue = $newsuboptionsetupfee > 0 ? " + " . $newsuboptionsetupfee . " " . lang("ORDERS_SETUPFEE") : "";
-				$suboptionsarray[] = ["id" => $newsuboptionid, "hidden" => $newsuboptionhidden, "name" => $newsuboptionname . $setupvalue, "nameonly" => $opnameonly, "recurring" => $newsuboptionprice];
+				if ($selrecurring !== null) {
+					$suboptionsarray[] = ["id" => $newsuboptionid, "hidden" => $newsuboptionhidden, "name" => $newsuboptionname . $setupvalue, "nameonly" => $opnameonly, "recurring" => $newsuboptionprice];
+				}
 				if (!$selectedvalue) {
 					$selectedvalue = 0;
 				}
 				$selectedqty = $selectedvalue;
-				$selsubid = $newsuboptionid;
+				$selsubid = $selrecurring === null ? null : $newsuboptionid;
 				$selname = lang("NO");
 				if ($selectedqty) {
 					$selname = lang("YES");
 					$selsuboptionname = $newsuboptionname;
 					$selsetup = $newsuboptionsetupfee;
-					$selrecurring = $newsuboptionprice;
+					$selrecurring = $selsubid === null ? null : $newsuboptionprice;
 				}
 			} else {
 				if (judgeQuantity($newoptiontype)) {
-					$newsuboptions = self::rows(DB::table("product_config_options_sub as pcos")->leftJoin("pricing as p", "p.relid", "=", "pcos.id")->where("p.type", "configoptions")->where("p.currency", $currencyid)->where("pcos.config_id", $newoptionid)->orderBy("pcos.sort_order")->orderBy("pcos.id"));
+					$newsuboptions = $this->pricedUpgradeSuboptions($newoptionid, $currencyid, $billingcycle, $setupfeecycle);
 					$exist = false;
 					foreach ($newsuboptions as $newsuboption) {
 						$newsuboption = array_map(function ($v) {
 							return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 						}, $newsuboption);
-						$newsuboptionid = $newsuboption["relid"];
+						$newsuboptionid = $newsuboption["config_sub_id"];
 						$newsuboptionhidden = $newsuboption["hidden"];
 						$newsuboptionname = $newsuboption["option_name"];
 						$newsuboptionqtymin = $newsuboption["qty_minimum"];
 						$newsuboptionqtymax = $newsuboption["qty_maximum"];
-						$newsuboptionsetupfee = isset($newsuboption[$billingcycle]) ? $newsuboption[$setupfeecycle] : 0;
-						$newsuboptionprice = isset($newsuboption[$billingcycle]) ? $newsuboption[$billingcycle] : 0;
+						$newsuboptionsetupfee = $newsuboption[$setupfeecycle] ?? 0;
+						$newsuboptionprice = $newsuboption[$billingcycle] ?? 0;
 						if (strpos($newsuboptionname, "|")) {
 							$newsuboptionname = trim(explode("|", $newsuboptionname)[1]);
 						}
@@ -1442,14 +1532,19 @@ class Upgrade
 						}
 					}
 					if (!empty($newsuboptions[0]) && !$exist) {
-						$newsuboptionsetupfee = isset($newsuboptions[0][$billingcycle]) ? $newsuboptions[0][$setupfeecycle] : 0;
-						$newsuboptionprice = isset($newsuboptions[0][$billingcycle]) ? $newsuboptions[0][$billingcycle] : 0;
-						$newsuboptionhidden = $newsuboptions[0]["hidden"];
+						$first = $newsuboptions[0];
+						$newsuboptionsetupfee = $first[$setupfeecycle] ?? 0;
+						$newsuboptionprice = $first[$billingcycle] ?? 0;
+						$newsuboptionhidden = $first["hidden"];
 						$selectedqty = $newoptionqtymin;
-						$selsetup = $newsuboptionprice * $selectedqty;
+						$selsetup = $newsuboptionsetupfee * $selectedqty;
 						$selrecurring = $newsuboptionprice * $selectedqty;
-						$selsubid = $newsuboptionid = $newsuboptions[0]["id"];
-						$selsuboptionname = strpos($newsuboptions[0]["option_name"], "|") ? explode("|", $newsuboptions[0]["option_name"])[1] : $newsuboptions[0]["option_name"];
+						$selsubid = $newsuboptionid = $first["config_sub_id"];
+						$newsuboptionname = htmlspecialchars_decode($first["option_name"], ENT_QUOTES);
+						if (strpos($newsuboptionname, "|")) {
+							$newsuboptionname = trim(explode("|", $newsuboptionname)[1]);
+						}
+						$selsuboptionname = $newsuboptionname;
 						$opnameonly = $newsuboptionname;
 						if ($newsuboptionprice > 0) {
 							$newsuboptionname .= " " . $newsuboptionprice;
@@ -1457,22 +1552,22 @@ class Upgrade
 						$setupvalue = $newsuboptionsetupfee > 0 ? " + " . $newsuboptionsetupfee . " " . lang("ORDERS_SETUPFEE") : "";
 						$suboptionsarray[] = ["id" => $newsuboptionid, "hidden" => $newsuboptionhidden, "name" => $newsuboptionname . $setupvalue, "nameonly" => $opnameonly, "recurring" => $newsuboptionprice];
 					}
-					if (judgeQuantityStage($newoptiontype)) {
-						$sum = quantityStagePrice($newoptionid, $currencyid, $selectedvalue, $billingcycle);
+					if ($selsubid !== null && judgeQuantityStage($newoptiontype)) {
+						$sum = quantityStagePrice($newoptionid, $currencyid, $selectedqty, $billingcycle);
 						$selrecurring = $sum[0];
 						$selsetup = $sum[1];
 					}
 				} else {
-					$newsuboptions = self::rows(DB::table("product_config_options_sub as pcos")->select("pcos.hidden", "pcos.option_name", "p.*")->leftJoin("pricing as p", "p.relid", "=", "pcos.id")->where("p.type", "configoptions")->where("p.currency", $currencyid)->where("pcos.config_id", $newoptionid)->orderBy("pcos.sort_order")->orderBy("pcos.id"));
+					$newsuboptions = $this->pricedUpgradeSuboptions($newoptionid, $currencyid, $billingcycle, $setupfeecycle);
 					foreach ($newsuboptions as $newsuboption) {
 						$newsuboption = array_map(function ($v) {
 							return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 						}, $newsuboption);
-						$newsuboptionid = $newsuboption["relid"];
+						$newsuboptionid = $newsuboption["config_sub_id"];
 						$newsuboptionhidden = $newsuboption["hidden"];
 						$newsuboptionname = $newsuboption["option_name"];
-						$newsuboptionsetupfee = isset($newsuboption[$billingcycle]) ? $newsuboption[$setupfeecycle] : 0;
-						$newsuboptionprice = isset($newsuboption[$billingcycle]) ? $newsuboption[$billingcycle] : 0;
+						$newsuboptionsetupfee = $newsuboption[$setupfeecycle] ?? 0;
+						$newsuboptionprice = $newsuboption[$billingcycle] ?? 0;
 						if (strpos($newsuboptionname, "|")) {
 							$newsuboptionname = trim(explode("|", $newsuboptionname)[1]);
 						}
@@ -1503,6 +1598,9 @@ class Upgrade
 					}
 				}
 			}
+			if ($selsubid === null && $billingcycle !== "free") {
+				$selrecurring = null;
+			}
 			$newconfigoptions[] = ["id" => $newoptionid, "hidden" => $newoptionhidden, "optionname" => $newoptionname, "optiontype" => $newoptiontype, "selsubid" => $selsubid, "suboptionname" => $selsuboptionname, "selsetupfee" => $selsetup, "selrecurring" => $selrecurring, "selectedqty" => $selectedqty, "selname" => $selname, "newoptionqtymin" => $newoptionqtymin, "newoptionqtymax" => $newoptionqtymax, "suboptions" => $suboptionsarray, "is_rebate" => $newoption["is_rebate"], "is_discount" => $newoption["is_discount"]];
 		}
 		return $newconfigoptions;
@@ -1517,7 +1615,10 @@ class Upgrade
 		$cart = new Cart();
 		$uid = request()->uid;
 		$currency_id = priorityCurrency($uid, $currency);
-		$currency = (new Currencies())->getCurrencies("id,code,prefix,suffix", $currency_id)[0];
+		$currency = $currency_id ? (new Currencies())->displayCurrency($currency_id) : null;
+		if (!$currency) {
+			return ["status" => 400, "msg" => lang("CYCLE_ERROR")];
+		}
 		$hostQuery = DB::table("product_groups as pg")
 			->select("h.regdate", "h.flag", "h.uid", "h.domain", "p.description", "p.id as pid", "p.name as pname",
 				"h.firstpaymentamount", "h.amount", "h.billingcycle", "h.nextduedate", "p.pay_type")
@@ -1533,7 +1634,8 @@ class Upgrade
 		}, $old_host);
 		$old_pid = $old_host["pid"];
 		$old_billingcycle = $old_host["billingcycle"];
-		$old_paytype = json_decode($old_host["pay_type"] ?? "", true) ?: [];
+		$old_paytype = json_decode($old_host["pay_type"] ?? "", true);
+		$old_paytype = is_array($old_paytype) ? $old_paytype : [];
 		$old_product_name = $old_host["pname"];
 		$old_duetime = $old_host["nextduedate"];
 		$old_surplus_time = max(0, $old_duetime - time());
@@ -1601,6 +1703,12 @@ class Upgrade
 		$config_amount = 0;
 		foreach ($new_option_prices as $new_option_price) {
 			if ($new_option_price["hidden"] == 0) {
+				if ($new_option_price["selrecurring"] === null) {
+					return ["status" => 400, "msg" => lang("INVALID_NEW_BILLING_CYCLE")];
+				}
+				if ($new_option_price["selsubid"] === null) {
+					continue;
+				}
 				if ($is_zjmf_pai) {
 					$new_option_price["selrecurring"] = $new_option_price["selrecurring"] * $new_product["upstream_price_value"] / 100;
 				}
@@ -1621,9 +1729,9 @@ class Upgrade
 			$new_price = 0;
 		} else {
 			$pricing = self::firstRow(DB::table("pricing")->select($new_billingcycle)->where("type", "product")->where("currency", $currency_id)->where("relid", $new_pid));
-			$new_price = $pricing[$new_billingcycle];
+			$new_price = $pricing[$new_billingcycle] ?? null;
 		}
-		if ($new_paytype["pay_type"] == "recurring" && $new_price < 0) {
+		if (!is_numeric($new_price) || $new_price < 0) {
 			return ["status" => 400, "msg" => lang("INVALID_NEW_BILLING_CYCLE")];
 		}
 		if ($is_zjmf_pai) {

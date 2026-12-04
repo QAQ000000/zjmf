@@ -3,6 +3,7 @@
 namespace App\Services\Orders;
 
 use App\Services\Cart\CheckoutCartInput;
+use App\Services\Logic\BillingCycleTiming;
 use Illuminate\Support\Facades\DB;
 
 final class AdminOrderBilling
@@ -57,23 +58,7 @@ final class AdminOrderBilling
     /** @return array{number: int, unit: string}|null */
     public static function cycleTiming(array $payType, string $cycle): ?array
     {
-        if (!in_array($cycle, ['hour', 'day', 'ontrial'], true)) {
-            return ['number' => 0, 'unit' => 'day'];
-        }
-
-        $number = CheckoutCartInput::positiveInteger($payType["pay_{$cycle}_cycle"] ?? null);
-        $unit = $cycle;
-        if ($cycle === 'ontrial') {
-            $unit = $payType['pay_ontrial_cycle_type'] ?? 'day';
-            if ($unit === '') {
-                $unit = 'day';
-            }
-        }
-        if (!$number || !in_array($unit, ['hour', 'day'], true)) {
-            return null;
-        }
-
-        return ['number' => $number, 'unit' => $unit];
+        return BillingCycleTiming::forProduct($payType, $cycle);
     }
 
     public static function isCycleAvailable(array $payType, array $pricing, string $cycle): bool

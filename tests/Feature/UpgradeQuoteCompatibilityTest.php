@@ -161,6 +161,142 @@ class UpgradeQuoteCompatibilityTest extends TestCase
         $this->assertEquals(10, $quote['data']['alloption'][0]['upgrade_item']['recurring_change']);
     }
 
+    #[DataProvider('upgradeLabels')]
+    public function test_configuration_quote_preserves_legacy_label_fallbacks(string $name, string $label): void
+    {
+        DB::table('product_config_options')->where('id', 11)->update(['option_name' => $name]);
+        DB::table('product_config_options_sub')->whereIn('id', [101, 102])->update(['option_name' => $name]);
+
+        $quote = (new Upgrade())->upgradeConfigCommon(41, [11 => 102], 1);
+
+        $this->assertSame(200, $quote['status']);
+        $item = $quote['data']['alloption'][0];
+        $this->assertSame($label, $item['option_name']);
+        $this->assertSame($label, $item['suboption_name']);
+        $this->assertSame($label, $item['old_suboption_name']);
+    }
+
+    public static function upgradeLabels(): array
+    {
+        return [
+            ['plain', 'plain'], ['pipe|', 'pipe|'], ['pipe|0', 'pipe|0'],
+            ['prefix|first|last', 'first'], ['prefix|Ubuntu^22.04', 'Ubuntu 22.04'],
+        ];
+    }
+
+    public function test_partial_configuration_keeps_missing_old_selection_state_local_to_each_option(): void
+    {
+        DB::table('product_config_options_sub')->where('id', 101)->delete();
+        DB::table('pricing')->where('relid', 101)->delete();
+        DB::table('product_config_options')->insert([
+            ['id' => 12, 'option_name' => 'Switch', 'option_type' => 3],
+            ['id' => 13, 'option_name' => 'Second', 'option_type' => 1],
+        ]);
+        DB::table('product_config_options_sub')->insert([
+            ['id' => 103, 'config_id' => 12, 'option_name' => 'Switch option'],
+            ['id' => 104, 'config_id' => 13, 'option_name' => 'Second option'],
+        ]);
+        DB::table('pricing')->insert(['relid' => 104, 'type' => 'configoptions', 'day' => 2]);
+
+        $upgrade = new Upgrade();
+        $this->assertSame(103, $upgrade->filterConfigOptions(10, [11 => 102], true)[12]);
+        $quote = $upgrade->upgradeConfigCommon(41, [11 => 102, 13 => 104], 1);
+
+        $this->assertSame(200, $quote['status']);
+        $items = array_column($quote['data']['alloption'], null, 'oid');
+        $this->assertSame('', $items[11]['old_suboption_name']);
+        $this->assertSame(101, $items[11]['old_suboption_id']);
+        $this->assertArrayNotHasKey(12, $items);
+        $this->assertSame('', $items[13]['old_suboption_id']);
+        $this->assertSame('13=>', $items[13]['upgrade_item']['original_value']);
+    }
+
+    public function test_free_configuration_upgrade_uses_the_selected_option_without_pricing(): void
+    {
+        DB::table('host')->where('id', 41)->update(['billingcycle' => 'free']);
+        DB::table('products')->where('id', 10)->update(['pay_type' => '{"pay_type":"free"}']);
+        DB::table('pricing')->delete();
+
+        $quote = (new Upgrade())->upgradeConfigCommon(41, [11 => 102], 1);
+
+        $this->assertSame(200, $quote['status']);
+        $this->assertSame('0.00', $quote['data']['total']);
+        $this->assertSame(102, $quote['data']['alloption'][0]['suboption_id']);
+        $this->assertSame('free', $quote['data']['billingcycle']);
+    }
+
+    public function test_missing_new_price_and_currency_reject_checkout_without_writes(): void
+    {
+        DB::table('pricing')->where('relid', 102)->delete();
+        $upgrade = new Upgrade();
+
+        foreach ([1, 9] as $currency) {
+            $quote = $upgrade->upgradeConfigCommon(41, [11 => 102], $currency, checkout: true);
+            $this->assertSame(['status' => 400, 'msg' => lang('CYCLE_ERROR')], $quote);
+        }
+        $this->assertSame(400, $upgrade->upgradeConfigAdmin(99, [11 => 102])['status']);
+        $this->assertDatabaseHas('host_config_options', ['relid' => 41, 'optionid' => 101]);
+        $this->assertDatabaseEmpty('invoices');
+    }
+
+    public function test_target_quantity_fallback_uses_selected_suboption_id_name_setup_and_recurring(): void
+    {
+        DB::table('product_config_links')->insert(['pid' => 20, 'gid' => 2]);
+        DB::table('product_config_options')->where('id', 11)->update(['option_name' => 'Disk', 'option_type' => 4]);
+        DB::table('product_config_options_sub')->where('id', 101)->update([
+            'option_name' => 'a|First', 'qty_minimum' => 4, 'qty_maximum' => 8,
+        ]);
+        DB::table('host_config_options')->where('relid', 41)->update(['qty' => 3]);
+        DB::table('product_config_options')->insert([
+            ['id' => 12, 'option_name' => 'Disk', 'option_type' => 4, 'gid' => 2],
+            ['id' => 13, 'option_name' => 'Empty switch', 'option_type' => 3, 'gid' => 2],
+        ]);
+        DB::table('product_config_options_sub')->insert([
+            ['id' => 201, 'config_id' => 12, 'option_name' => 'a|First', 'qty_minimum' => 4, 'qty_maximum' => 8],
+            ['id' => 202, 'config_id' => 12, 'option_name' => 'b|Last', 'qty_minimum' => 9, 'qty_maximum' => 12],
+        ]);
+        DB::table('pricing')->insert([
+            ['id' => 70, 'relid' => 201, 'type' => 'configoptions', 'monthly' => 13, 'msetupfee' => 2],
+            ['id' => 71, 'relid' => 202, 'type' => 'configoptions', 'monthly' => 29, 'msetupfee' => 8],
+        ]);
+
+        $result = (new Upgrade())->getProductUpgradeConfig(41, 20, 'monthly', 1);
+
+        $this->assertCount(1, $result);
+        $option = $result[0];
+        $this->assertSame(201, $option['selsubid']);
+        $this->assertSame('First', $option['suboptionname']);
+        $this->assertSame(3, $option['selectedqty']);
+        $this->assertEquals(6, $option['selsetupfee']);
+        $this->assertEquals(39, $option['selrecurring']);
+        $this->assertSame('First', $option['suboptions'][0]['nameonly']);
+        $this->assertEquals(13, $option['suboptions'][0]['recurring']);
+        $this->assertStringContainsString(' + 2 ', $option['suboptions'][0]['name']);
+    }
+
+    public function test_product_upgrade_rejects_a_target_with_no_paid_option_price(): void
+    {
+        DB::table('product_config_links')->insert(['pid' => 20, 'gid' => 2]);
+        DB::table('product_config_options')->insert(['id' => 12, 'option_name' => 'Disk', 'gid' => 2]);
+        DB::table('product_config_options_sub')->insert(['id' => 201, 'config_id' => 12, 'option_name' => 'Bigger']);
+
+        $upgrade = new Upgrade();
+        $quote = $upgrade->upgradeProductCommon(41, 20, 'monthly', 1);
+
+        $this->assertSame(['status' => 400, 'msg' => lang('INVALID_NEW_BILLING_CYCLE')], $quote);
+        $this->assertDatabaseEmpty('invoices');
+        $free = $upgrade->getProductUpgradeConfig(41, 20, 'free', 1)[0];
+        $this->assertSame(201, $free['selsubid']);
+        $this->assertSame(0, $free['selsetupfee']);
+        $this->assertSame(0, $free['selrecurring']);
+    }
+
+    public function test_free_and_unmapped_stage_pricing_return_the_two_legacy_values(): void
+    {
+        $this->assertSame([0, 0], quantityStagePrice(11, 1, 3, 'free'));
+        $this->assertSame([6, 1.0], quantityStagePrice(11, 1, 3, 'unknown', 2, 1));
+    }
+
     public function test_discount_equal_to_new_total_is_usable_when_previous_total_is_zero(): void
     {
         DB::table('user_products')->insert(['gid' => 1, 'pid' => 10]);

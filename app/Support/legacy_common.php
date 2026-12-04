@@ -640,23 +640,18 @@ function checkCertify($uid)
 }
 function getNextTime($type, $number = 0, $start = 0, $ontrial = "day")
 {
-	if (empty($ontrial)) {
-		$ontrial = "day";
-	}
 	if ($start == 0) {
 		$start = time();
 	}
-	if ($type == "hour") {
-		$res = strtotime($number . " hour", $start);
-	} elseif ($type == "day") {
-		$res = strtotime($number . " day", $start);
-	} elseif ($type == "ontrial") {
-		if ($ontrial == "day") {
-			$res = strtotime($number . " day", $start);
-		} elseif ($ontrial == "hour") {
-			$res = strtotime($number . " hour", $start);
+	if (is_string($type) && \App\Services\Logic\BillingCycleTiming::isShort($type)) {
+		$timing = \App\Services\Logic\BillingCycleTiming::shortCycle($type, $number, $ontrial);
+		if ($timing === null) {
+			return false;
 		}
-	} elseif ($type == "monthly") {
+		$end = strtotime($timing["number"] . " " . $timing["unit"], $start);
+		return $end !== false && $end > $start ? $end : false;
+	}
+	if ($type == "monthly") {
 		$res = strtotime("1 month", $start);
 	} elseif ($type == "quarterly") {
 		$res = strtotime("3 month", $start);
@@ -3811,11 +3806,15 @@ function developer_app_log($pid, $desc, $reason, $type = 0, $amdin = 0)
 }
 function quantityStagePrice($cid, $currency, $quantity, $billingcycle, $last_price = 0, $last_setup = 0)
 {
-	if ($quantity == 0) {
+	if ($quantity == 0 || $billingcycle === "free") {
 		return [0, 0];
 	}
 	if (is_array($currency)) {
-		$currency = $currency["id"];
+		$currency = $currency["id"] ?? null;
+	}
+	$price_type = is_string($billingcycle) ? (config("price_type")[$billingcycle] ?? []) : [];
+	if (!$currency || !isset($price_type[0], $price_type[1])) {
+		return [$last_price * $quantity, (float) $last_setup];
 	}
 	$subs = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.qty_minimum,a.qty_maximum")->leftJoin("pricing b", "a.id = b.relid")->where("b.type", "configoptions")->where("b.currency", $currency)->where("a.config_id", $cid)->select()->toArray();
 	array_multisort($subs, array_column($subs, "qty_maximum"));
@@ -3826,20 +3825,15 @@ function quantityStagePrice($cid, $currency, $quantity, $billingcycle, $last_pri
 		}
 	}
 	$pricing = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->leftJoin("pricing b", "a.id = b.relid")->where("b.type", "configoptions")->where("b.currency", $currency)->where("a.config_id", $cid)->where("a.qty_minimum", "<=", $quantity)->where("a.qty_maximum", ">=", $quantity)->find();
-	$price_type = config("price_type")[$billingcycle];
+	$unitPrice = $pricing[$price_type[0]] ?? $last_price;
+	$setup = $pricing[$price_type[1]] ?? $last_setup;
 	if (($pricing["qty_minimum"] ?? 0) != 0) {
 		$quantity = $quantity - $pricing["qty_minimum"] + 1;
 	}
-	if (!empty($pricing)) {
-		$price = $pricing[$price_type[0]] * $quantity;
-		$setup = $pricing[$price_type[1]];
-	} else {
-		$price = $last_price * $quantity;
-		$setup = $last_setup;
-	}
+	$price = $unitPrice * $quantity;
 	if ($quantity > 0 && ($min ?? 0) > 0) {
-		if ($pricing["qty_minimum"] > 1) {
-			$sum = quantityStagePrice($cid, $currency, intval($subs[$min - 1]["qty_maximum"]), $billingcycle, floatval($pricing[$price_type[0]]), floatval($pricing[$price_type[1]]));
+		if (($pricing["qty_minimum"] ?? 0) > 1) {
+			$sum = quantityStagePrice($cid, $currency, intval($subs[$min - 1]["qty_maximum"]), $billingcycle, (float) $unitPrice, (float) $setup);
 		} else {
 			$sum = quantityStagePrice($cid, $currency, intval($subs[$min - 1]["qty_maximum"]), $billingcycle);
 		}

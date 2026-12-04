@@ -100,6 +100,36 @@ final class RoundNineRenewalDefaultsTest extends TestCase
     }
 
     #[DataProvider('renewalRoutes')]
+    public function test_single_preview_and_submit_reject_a_new_cycle_without_a_price(string $route): void
+    {
+        $this->getJson($route.'/41/renew?billingcycle=annually', $this->identity())
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('data');
+        $this->postJson($route.'/41/renew', ['billingcycle' => 'annually'], $this->identity())
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('data');
+        $this->assertDatabaseEmpty('invoices');
+        $this->assertDatabaseEmpty('renew_cycle');
+    }
+
+    public function test_missing_option_currency_price_keeps_base_amount_and_free_quote_shape(): void
+    {
+        $this->createProductEditTables(['host_config_options', 'product_config_options']);
+        DB::table('product_config_groups')->insert(['id' => 21, 'name' => 'fixture']);
+        DB::table('product_config_links')->insert(['pid' => 11, 'gid' => 21]);
+        DB::table('product_config_options')->insert(['id' => 31, 'gid' => 21, 'option_type' => 1]);
+        DB::table('host_config_options')->insert(['relid' => 41, 'configid' => 31, 'optionid' => 131, 'qty' => 0]);
+        DB::table('pricing')->insert([
+            ['type' => 'product', 'relid' => 11, 'currency' => 1, 'monthly' => 18.25],
+            ['type' => 'configoptions', 'relid' => 131, 'currency' => 2, 'monthly' => 87],
+        ]);
+
+        $renew = new Renew();
+        $this->assertSame(['price_cycle' => '18.25', 'price_sale_cycle' => '0.00'], $renew->calculatedPrice(41, 'monthly', 1));
+        $this->assertSame(['price_cycle' => '0.00', 'price_sale_cycle' => '0.00'], $renew->calculatedPrice(41, 'free', 1));
+        $this->assertSame(['price_cycle' => '0.00', 'price_sale_cycle' => '0.00'], $renew->calculatedPrice(41, '', 1));
+        $this->assertSame(0.0, $renew->calculatedPrice(41, 'free'));
+    }
+
+    #[DataProvider('renewalRoutes')]
     public function test_batch_requires_positive_ids_and_a_cycle_for_every_owned_host(string $route): void
     {
         foreach ([[], ['ids' => []], ['ids' => [[41]], 'billingcycles' => [41 => 'monthly']],

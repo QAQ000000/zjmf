@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Product;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Renew;
 use Firebase\JWT\JWT;
@@ -69,6 +70,38 @@ class OpenApiBatchRenewPreviewTest extends TestCase
             'hosts' => ['/openapi/hosts/renew/batch'],
             'products' => ['/openapi/products/renew/batch'],
         ];
+    }
+
+    public function test_home_batch_preview_uses_fixed_dates_and_rejects_unavailable_changes(): void
+    {
+        DB::table('products')->update(['pay_type' => '{"pay_type":"recurring"}']);
+        $this->postJson('/host/batchrenewpage', ['host_ids' => [41]], $this->identity())
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.total', '18.25')
+            ->assertJsonPath('data.hosts.0.nextduedate_renew', strtotime('+1 month', 1767225600));
+        $this->postJson('/host/batchrenewpage', ['host_ids' => [41], 'cycles' => [41 => 'annually']], $this->identity())
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('data');
+        $this->assertDatabaseEmpty('invoices');
+    }
+
+    public function test_admin_preview_and_batch_invoice_accept_partial_manual_amounts(): void
+    {
+        $second = (array) DB::table('host')->where('id', 41)->first();
+        DB::table('host')->insert(array_replace($second, ['id' => 43]));
+        $data = (new \App\Services\Logic\OpenApiBatchRenewalPreview())
+            ->quoteForHosts(7, [41, 43], [], [41 => 0]);
+        $this->assertSame(200, $data['status']);
+        $this->assertSame('18.25', $data['data']['total']);
+        $hosts = array_column($data['data']['hosts'], null, 'id');
+        $this->assertSame('0.00', $hosts[41]['amount']);
+        $this->assertEquals('18.25', $hosts[43]['amount']);
+
+        $renew = new Renew();
+        $renew->is_admin = true;
+        $renew->uid = 7;
+        $result = $renew->setOtherParams([41 => 0])->batchRenew([41, 43], [41 => 'monthly', 43 => 'monthly']);
+        $this->assertSame(200, $result['status']);
+        $this->assertEquals('18.25', DB::table('invoices')->sole()->total);
+        $this->assertSame([0, 18.25], DB::table('invoice_items')->orderBy('rel_id')->pluck('amount')->all());
     }
 
     #[DataProvider('routes')]
@@ -219,6 +252,37 @@ class OpenApiBatchRenewPreviewTest extends TestCase
 
         $this->assertSame(-1, (new Renew())->unchangePrice(41, 'unsupported', 1));
         $this->assertSame(0, $pricesRead);
+    }
+
+    public function test_legacy_monthly_catalog_cycle_is_available_for_existing_monthly_contracts(): void
+    {
+        DB::table('products')->where('id', 11)->update(['pay_type' => '{"pay_type":"monthly"}']);
+        DB::table('host')->where('id', 41)->update(['billingcycle' => 'quarterly']);
+        $product = new Product();
+        $this->assertSame(['monthly'], array_column($product->getProductCycle(11, 1), 'billingcycle'));
+        $this->assertFalse($product->checkProductPrice(11, 'monthly', 1));
+        $this->assertSame([], $product->getProductCycle(11, 1, 41, 'quarterly', '18.25'));
+
+        $route = '/v1/hosts/renew/batch';
+        $payload = ['ids' => [41], 'billingcycles' => [41 => 'monthly']];
+        $this->getJson($route.'?'.http_build_query($payload), $this->identity())
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('data');
+        $this->postJson($route, $payload, $this->identity())
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('data');
+        $this->assertDatabaseEmpty('invoices');
+
+        $this->getJson($route.'?ids[]=41', $this->identity())
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.hosts.0.billingcycle', 'quarterly')
+            ->assertJsonPath('data.total', '18.25');
+        DB::table('host')->where('id', 41)->update(['billingcycle' => 'monthly']);
+        $this->getJson($route.'?'.http_build_query($payload), $this->identity())
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.hosts.0.billingcycle', 'monthly')
+            ->assertJsonPath('data.total', '18.25');
+        $this->postJson($route, $payload, $this->identity())
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('renew_cycle', ['new_cycle' => 'monthly', 'new_recurring_amount' => '18.25']);
     }
 
     private function identity(int $uid = 7, int $contactId = 0): array

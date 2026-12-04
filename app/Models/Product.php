@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Logic\BillingCycleTiming;
 use App\Services\Logic\Product as ProductLogic;
 use App\Services\Logic\UpstreamProductConfiguration;
 use App\Services\Logic\UpstreamProductPricing;
@@ -65,12 +66,16 @@ class Product extends Model
 		$price_type = config("price_type");
 		$cycle_filter = [];
 		$renew_logic = new \App\Services\Logic\Renew();
+		$currentCycle = $billingcycle1 ?: $billingcycle;
 		if (empty($amounts1)) {
 			$amounts1 = bcsub(0, 0, 2);
 		}
 		foreach (array_keys($cycle) as $v) {
 			if ($v != "ontrial" && $v != "free") {
-				if (!$this->hasCyclePricing($pricing, $v)) {
+				if (!self::hasCyclePricing($pricing, $v) || ($hid === "" && BillingCycleTiming::forProduct($pay_type, $v) === null)) {
+					continue;
+				}
+				if ($hid && $v !== $currentCycle && !self::isPurchaseCycleAvailable($pay_type, $pricing, $v)) {
 					continue;
 				}
 				$cycle_cmp = [];
@@ -167,7 +172,7 @@ class Product extends Model
 			}
 			$cycle_filter[] = $cycle_cmp;
 		}
-		if (!empty($pay_type["pay_ontrial_status"]) && $this->hasCyclePricing($pricing, "ontrial") && !$upgrade) {
+		if (!$upgrade && self::isPurchaseCycleAvailable($pay_type, $pricing, "ontrial")) {
 			$cycle_cmp["setup_fee"] = $pricing["ontrialfee"];
 			$cycle_cmp["price"] = $pricing["ontrial"];
 			$cycle_cmp["billingcycle"] = "ontrial";
@@ -207,12 +212,45 @@ class Product extends Model
 		}
 		return $cycle_filter;
 	}
-	private function hasCyclePricing(array $pricing, string $cycle): bool
+	private static function hasCyclePricing(array $pricing, string $cycle): bool
 	{
 		$columns = config("price_type")[$cycle] ?? [];
 		return is_array($columns) && isset(config("billing_cycle")[$cycle], $columns[0], $columns[1])
 			&& is_numeric($pricing[$columns[0]] ?? null) && $pricing[$columns[0]] >= 0
 			&& is_numeric($pricing[$columns[1]] ?? null);
+	}
+
+	public static function isPurchaseCycleAvailable(array $payType, array $pricing, string $cycle): bool
+	{
+		$type = $payType["pay_type"] ?? null;
+		if (!is_string($type) || ($type !== "recurring" && !isset(config("billing_cycle")[$type]))) {
+			return false;
+		}
+		if ($cycle === "free") {
+			return $type === "free";
+		}
+		if ($cycle === "ontrial") {
+			$conditions = $payType["pay_ontrial_condition"] ?? [];
+			if (empty($payType["pay_ontrial_status"]) || (!empty($conditions) && !is_array($conditions))) {
+				return false;
+			}
+		} else {
+			$supportsPaidCycle = $cycle === "onetime"
+				? $type === "onetime"
+				: $type === "recurring" || (BillingCycleTiming::isShort($cycle) && $type === $cycle);
+			if (!$supportsPaidCycle) {
+				return false;
+			}
+		}
+
+		if (!self::hasCyclePricing($pricing, $cycle)) {
+			return false;
+		}
+		if (!BillingCycleTiming::isShort($cycle)) {
+			return true;
+		}
+		$timing = BillingCycleTiming::forProduct($payType, $cycle);
+		return $timing !== null && getNextTime($cycle, $timing["number"], 0, $timing["unit"]) !== false;
 	}
 	public function checkProductPrice($pid, $billingcycle, $currency_id, bool $adminOrder = false)
 	{
@@ -232,20 +270,7 @@ class Product extends Model
 		$product_info = (array) DB::table("products")->where("id", $pid)->first();
 		$pricing = (array) DB::table("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->first();
 		$pay_type = json_decode($product_info["pay_type"] ?? "", true);
-		if (!$product_info || !is_array($pay_type) || !is_string($pay_type["pay_type"] ?? null)
-			|| ($pay_type["pay_type"] !== "recurring" && !array_key_exists($pay_type["pay_type"], (array) config("billing_cycle")))) {
-			return false;
-		}
-		if ($billingcycle == "free" && $pay_type["pay_type"] == "free") {
-			return true;
-		}
-		if ($billingcycle == "ontrial" && !empty($pay_type["pay_ontrial_status"]) && $this->hasCyclePricing($pricing, "ontrial")) {
-			return true;
-		}
-		if ($billingcycle == "onetime" && $pay_type["pay_type"] == "onetime" && $this->hasCyclePricing($pricing, "onetime")) {
-			return true;
-		}
-		return $pay_type["pay_type"] == "recurring" && $this->hasCyclePricing($pricing, $billingcycle);
+		return is_array($pay_type) && self::isPurchaseCycleAvailable($pay_type, $pricing, $billingcycle);
 	}
 	public function syncProductInfo($id, $api_type, $zjmf_finance_api_id, $upstream_pid, $change_to_percent = false, $change_pid = false, $cron = false, $rate = 1, $force = false)
 	{
