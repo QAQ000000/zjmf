@@ -400,7 +400,6 @@ Route::get("year_reports_chart", [App\Http\Controllers\Admin\ReportsController::
 Route::get("new_client", [App\Http\Controllers\Admin\ReportsController::class, 'getNewClientStatistics']);
 Route::get("forward_client", [App\Http\Controllers\Admin\ReportsController::class, 'rankForwardClient']);
 Route::get("product_income", [App\Http\Controllers\Admin\ReportsController::class, 'productIncome']);
-Route::get("servers_list", [App\Http\Controllers\Admin\ConfigServersController::class, 'serverList']);
 Route::get("product_list_page", [App\Http\Controllers\Admin\ProductController::class, 'getProuductlistPage']);
 Route::post("update_firstgroupsort", [App\Http\Controllers\Admin\ProductController::class, 'updateFirstGroupsort']);
 Route::post("update_groupsort", [App\Http\Controllers\Admin\ProductController::class, 'updateGroupsort']);
@@ -852,7 +851,6 @@ Route::post("link_knowledge/save", [App\Http\Controllers\Admin\LinkKnowledgeCont
 Route::get("link_knowledge/create", [App\Http\Controllers\Admin\LinkKnowledgeController::class, 'create']);
 Route::post("link_knowledge/add", [App\Http\Controllers\Admin\LinkKnowledgeController::class, 'add']);
 Route::delete("link_knowledge/delete", [App\Http\Controllers\Admin\LinkKnowledgeController::class, 'delete']);
-Route::post("upload_file", [App\Http\Controllers\Admin\UploadController::class, 'uploadFile']);
 Route::post("cron/exec", [App\Http\Controllers\Admin\CronUrlController::class, 'index']);
 Route::get("system/info", [App\Http\Controllers\Admin\SystemController::class, 'getInfo']);
 Route::get("system/commoninfo", [App\Http\Controllers\Admin\SystemController::class, 'getcommoninfo']);
@@ -991,7 +989,6 @@ Route::post("downloads/update", [App\Http\Controllers\Admin\DownloadsController:
 Route::post("downloads/updatesort", [App\Http\Controllers\Admin\DownloadsController::class, 'postUpdateSort']);
 Route::post("downloads/uploadfile", [App\Http\Controllers\Admin\DownloadsController::class, 'postUploadFile']);
 Route::post("downloads/uploaduserfile", [App\Http\Controllers\Admin\DownloadsController::class, 'postUploadUserFile']);
-Route::delete("downloads/userfile", [App\Http\Controllers\Admin\DownloadsController::class, 'deleteUserFile']);
 
 // host
 Route::get("host/list", [App\Http\Controllers\Admin\HostController::class, 'getList']);

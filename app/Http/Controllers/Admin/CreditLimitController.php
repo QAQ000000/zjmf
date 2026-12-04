@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\CreditBillDate;
+
 /**
  * @title 后台 用户信用额管理
  */
@@ -32,58 +34,9 @@ class CreditLimitController extends AdminBaseController
 		$user["is_open_credit_limit"] = configuration("shd_credit_limit") == 1 ? $user["is_open_credit_limit"] : 0;
 		$day = \intval(date("d"));
 		$user["bill_generation_date"] = $user["bill_generation_date"] > 0 ? $user["bill_generation_date"] : 1;
-		if ($day < $user["bill_generation_date"]) {
-			$year = \intval(date("Y"));
-			$month = \intval(date("m"));
-			$days = date("t", strtotime($year . "-" . $month));
-			if ($days < $user["bill_generation_date"]) {
-				if ($day < $days) {
-					$user["next_bill_generation_date"] = $month . "-" . $days;
-				} else {
-					if ($month == 12) {
-						$year++;
-						$month++;
-						$days = date("t", strtotime($year . "-" . $month));
-						if ($days < $user["bill_generation_date"]) {
-							$user["next_bill_generation_date"] = $month . "-" . $days;
-						} else {
-							$user["next_bill_generation_date"] = $month . "-" . $user["bill_generation_date"];
-						}
-					} else {
-						$month++;
-						$days = date("t", strtotime($year . "-" . $month));
-						if ($days < $user["bill_generation_date"]) {
-							$user["next_bill_generation_date"] = $month . "-" . $days;
-						} else {
-							$user["next_bill_generation_date"] = $month . "-" . $user["bill_generation_date"];
-						}
-					}
-				}
-			} else {
-				$user["next_bill_generation_date"] = $month . "-" . $user["bill_generation_date"];
-			}
-		} else {
-			$year = \intval(date("Y"));
-			$month = \intval(date("m"));
-			if ($month == 12) {
-				$year++;
-				$month++;
-				$days = date("t", strtotime($year . "-" . $month));
-				if ($days < $user["bill_generation_date"]) {
-					$user["next_bill_generation_date"] = $month . "-" . $days;
-				} else {
-					$user["next_bill_generation_date"] = $month . "-" . $user["bill_generation_date"];
-				}
-			} else {
-				$month++;
-				$days = date("t", strtotime($year . "-" . $month));
-				if ($days < $user["bill_generation_date"]) {
-					$user["next_bill_generation_date"] = $month . "-" . $days;
-				} else {
-					$user["next_bill_generation_date"] = $month . "-" . $user["bill_generation_date"];
-				}
-			}
-		}
+		$user["next_bill_generation_date"] = CreditBillDate::next(
+			$user["bill_generation_date"], $day, \intval(date("Y")), \intval(date("m")),
+		);
 		$user["amount_to_be_settled"] = \App\Support\ThinkDbBridge::name("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", $uid)->sum("total");
 		$unpaid = \App\Support\ThinkDbBridge::name("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", $uid)->sum("total");
 		$user["credit_limit_used"] = number_format($user["amount_to_be_settled"] + $unpaid, 2, ".", "");

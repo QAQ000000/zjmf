@@ -83,6 +83,59 @@ class AdminTextLogUsernameFilterTest extends TestCase
         );
     }
 
+    public function test_activity_log_filters_keep_inclusive_bounds_totals_and_stable_pages(): void
+    {
+        $start = strtotime('2025-02-17 00:00:00');
+        $end = $start + 86400;
+        Schema::create('product_config_options', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->integer('gid');
+        });
+        DB::table('product_config_options')->insert(['id' => 17, 'gid' => 9]);
+
+        foreach (['systemlog' => [10, 'operator'], 'cronsystemlog' => [20, 'System']] as $route => [$id, $user]) {
+            foreach ([
+                [$start, 'marker PCG ID:17', '192.0.2.10', 443],
+                [$start, 'marker PCG ID:17', '192.0.2.10', 0],
+                [$end, 'marker PCG ID:17', '192.0.2.10', 0],
+                [$start - 1, 'marker PCG ID:17', '192.0.2.10', 0],
+                [$end + 1, 'marker PCG ID:17', '192.0.2.10', 0],
+                [$start, 'different description', '192.0.2.10', 0],
+                [$start, 'marker PCG ID:17', '198.51.100.10', 0],
+            ] as $offset => [$time, $description, $ip, $port]) {
+                DB::table('activity_log')->insert([
+                    'id' => $id + $offset, 'user' => $user, 'create_time' => $time,
+                    'description' => $description, 'ipaddr' => $ip, 'port' => $port,
+                ]);
+            }
+            $url = '/admin/log_record/'.$route.'?'.http_build_query([
+                'search_time' => $start * 1000, 'search_desc' => 'marker', 'search_ip' => '192.0.2.',
+                'limit' => 1, 'orderby' => 'create_time', 'sorting' => 'asc',
+            ]);
+            $this->getReadOnly($url.'&page=1')->assertOk()
+                ->assertJsonPath('data.count', 3)
+                ->assertJsonPath('data.log_list.0.id', $id + 1)
+                ->assertJsonPath('data.log_list.0.ipaddr', '192.0.2.10');
+            $details = $route === 'cronsystemlog'
+                ? ['path' => '/edit-configurable-option1', 'query' => ['groupId' => 9, 'optionId' => 17]]
+                : ['path' => '/edit-configurable-option-group', 'query' => ['groupId' => 9]];
+            $this->getReadOnly($url.'&page=2')->assertOk()
+                ->assertJsonPath('data.count', 3)
+                ->assertJsonPath('data.log_list.0.id', $id)
+                ->assertJsonPath('data.log_list.0.ipaddr', '192.0.2.10:443')
+                ->assertJsonPath('data.log_list.0.description_parts.1.to', $details);
+            $this->getReadOnly($url.'&page=3')->assertOk()
+                ->assertJsonPath('data.count', 3)
+                ->assertJsonPath('data.log_list.0.id', $id + 2);
+            $this->getReadOnly($url.'&page=4')->assertOk()
+                ->assertJsonPath('data.count', 3)
+                ->assertJsonPath('data.log_list', []);
+            $this->getReadOnly($url.'&search_name=nonmatching')->assertOk()
+                ->assertJsonPath('data.count', 0)
+                ->assertJsonPath('data.log_list', []);
+        }
+    }
+
     public function test_log_deletion_requires_the_cutoff_used_by_the_confirmation_page(): void
     {
         DB::table('admin_log')->where('id', 1)->update(['logintime' => 100]);

@@ -4968,37 +4968,17 @@ function format_nextduedate($timestamp)
 }
 function getOsSvg($os)
 {
-	$os = strtolower($os);
-	switch ($os) {
-		case "windows":
-			$type = 1;
-			break;
-		case "centos":
-			$type = 2;
-			break;
-		case "ubuntu":
-			$type = 3;
-			break;
-		case "debian":
-			$type = 4;
-			break;
-		case "esxi":
-			$type = 5;
-			break;
-		case "xenserver":
-			$type = 6;
-			break;
-		case "freebsd":
-			$type = 7;
-			break;
-		case "fedora":
-			$type = 8;
-			break;
-		default:
-			$type = "";
-			break;
-	}
-	return $type;
+	return match (strtolower($os)) {
+		"windows" => 1,
+		"centos" => 2,
+		"ubuntu" => 3,
+		"debian" => 4,
+		"esxi" => 5,
+		"xenserver" => 6,
+		"freebsd" => 7,
+		"fedora" => 8,
+		default => "",
+	};
 }
 function getSystemHook()
 {

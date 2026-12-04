@@ -488,6 +488,25 @@ final class QruserBladeParityTest extends TestCase
         }
     }
 
+    public function test_service_list_keeps_os_icon_paths(): void
+    {
+        $this->seedTemplateLookups();
+        $data = array_replace($this->qruserData(), [
+            'TplName' => 'service', 'Total' => 3, 'Limit' => 15,
+            'Service' => ['list' => [
+                ['id' => 21, 'os_url' => 'WiNdOwS'],
+                ['id' => 22, 'os_url' => 'Rocky'],
+                ['id' => 23, 'os_url' => 'Windows', 'svg' => 9],
+            ]],
+        ]);
+
+        $html = app(BladeRenderer::class)->renderBlade('themes.clientarea.QRuser.service', $data);
+        $images = $this->htmlXPath($html)->query('//*[@id="serviceTbody"]//img[starts-with(@src, "/upload/common/system/")]/@src');
+        $this->assertSame([
+            '/upload/common/system/1.svg', '/upload/common/system/.svg', '/upload/common/system/9.svg',
+        ], array_map(static fn ($image) => $image->nodeValue, iterator_to_array($images)));
+    }
+
     private function htmlXPath(string $html): DOMXPath
     {
         $dom = new DOMDocument();

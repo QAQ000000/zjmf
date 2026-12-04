@@ -2080,148 +2080,29 @@ export default function (e, t, i) {
           }))();
         },
         moduleDrag: function () {
-          var e = this,
-            t = document.querySelector("#group_center0"),
-            i = document.querySelector("#group_center1"),
-            a = document.querySelector("#group_center2"),
-            o = document.querySelector("#group_center3"),
-            s = document.querySelector("#group_center4");
-          t && setTimeout(function () {
-            r["a"].create(t, {
-              animation: 500,
-              handle: ".el-icon-sort",
-              onEnd: function () {
-                var t = Object(n["a"])(regeneratorRuntime.mark(function t(i) {
-                  var a, o;
-                  return regeneratorRuntime.wrap(function (t) {
-                    while (1) switch (t.prev = t.next) {
-                      case 0:
-                        a = [], o = e.group_list[0].sub_son[i.oldIndex], e.group_list[0].sub_son.splice(i.oldIndex, 1), e.group_list[0].sub_son.splice(i.newIndex, 0, o), e.group_list[0].sub_son.map(function (e) {
-                          a.push(e.id);
-                        }), Object(l["r"])({
-                          sub_ids: a
-                        });
-                      case 6:
-                      case "end":
-                        return t.stop();
-                    }
-                  }, t);
-                }));
-                function i(e) {
-                  return t.apply(this, arguments);
+          const targets = [0, 1, 2, 3, 4].map(index =>
+            document.querySelector("#group_center" + index)
+          );
+          targets.forEach((target, index) => {
+            if (!target) return;
+
+            setTimeout(() => {
+              r["a"].create(target, {
+                animation: 500,
+                handle: ".el-icon-sort",
+                onEnd: async ({ oldIndex, newIndex }) => {
+                  const items = this.group_list[index].sub_son;
+                  const moved = items[oldIndex];
+                  items.splice(oldIndex, 1);
+                  items.splice(newIndex, 0, moved);
+
+                  const ids = [];
+                  items.forEach(item => ids.push(item.id));
+                  Object(l["r"])({ sub_ids: ids });
                 }
-                return i;
-              }()
-            });
-          }, 500), i && setTimeout(function () {
-            r["a"].create(i, {
-              animation: 500,
-              handle: ".el-icon-sort",
-              onEnd: function () {
-                var t = Object(n["a"])(regeneratorRuntime.mark(function t(i) {
-                  var a, o;
-                  return regeneratorRuntime.wrap(function (t) {
-                    while (1) switch (t.prev = t.next) {
-                      case 0:
-                        a = [], o = e.group_list[1].sub_son[i.oldIndex], e.group_list[1].sub_son.splice(i.oldIndex, 1), e.group_list[1].sub_son.splice(i.newIndex, 0, o), e.group_list[1].sub_son.map(function (e) {
-                          a.push(e.id);
-                        }), Object(l["r"])({
-                          sub_ids: a
-                        });
-                      case 6:
-                      case "end":
-                        return t.stop();
-                    }
-                  }, t);
-                }));
-                function i(e) {
-                  return t.apply(this, arguments);
-                }
-                return i;
-              }()
-            });
-          }, 500), a && setTimeout(function () {
-            r["a"].create(a, {
-              animation: 500,
-              handle: ".el-icon-sort",
-              onEnd: function () {
-                var t = Object(n["a"])(regeneratorRuntime.mark(function t(i) {
-                  var a, o;
-                  return regeneratorRuntime.wrap(function (t) {
-                    while (1) switch (t.prev = t.next) {
-                      case 0:
-                        a = [], o = e.group_list[2].sub_son[i.oldIndex], e.group_list[2].sub_son.splice(i.oldIndex, 1), e.group_list[2].sub_son.splice(i.newIndex, 0, o), e.group_list[2].sub_son.map(function (e) {
-                          a.push(e.id);
-                        }), Object(l["r"])({
-                          sub_ids: a
-                        });
-                      case 6:
-                      case "end":
-                        return t.stop();
-                    }
-                  }, t);
-                }));
-                function i(e) {
-                  return t.apply(this, arguments);
-                }
-                return i;
-              }()
-            });
-          }, 500), o && setTimeout(function () {
-            r["a"].create(o, {
-              animation: 500,
-              handle: ".el-icon-sort",
-              onEnd: function () {
-                var t = Object(n["a"])(regeneratorRuntime.mark(function t(i) {
-                  var a, o;
-                  return regeneratorRuntime.wrap(function (t) {
-                    while (1) switch (t.prev = t.next) {
-                      case 0:
-                        a = [], o = e.group_list[3].sub_son[i.oldIndex], e.group_list[3].sub_son.splice(i.oldIndex, 1), e.group_list[3].sub_son.splice(i.newIndex, 0, o), e.group_list[3].sub_son.map(function (e) {
-                          a.push(e.id);
-                        }), Object(l["r"])({
-                          sub_ids: a
-                        });
-                      case 6:
-                      case "end":
-                        return t.stop();
-                    }
-                  }, t);
-                }));
-                function i(e) {
-                  return t.apply(this, arguments);
-                }
-                return i;
-              }()
-            });
-          }, 500), s && setTimeout(function () {
-            r["a"].create(s, {
-              animation: 500,
-              handle: ".el-icon-sort",
-              onEnd: function () {
-                var t = Object(n["a"])(regeneratorRuntime.mark(function t(i) {
-                  var a, o;
-                  return regeneratorRuntime.wrap(function (t) {
-                    while (1) switch (t.prev = t.next) {
-                      case 0:
-                        a = [], o = e.group_list[4].sub_son[i.oldIndex], e.group_list[4].sub_son.splice(i.oldIndex, 1), e.group_list[4].sub_son.splice(i.newIndex, 0, o), e.group_list[4].sub_son.map(function (e) {
-                          a.push(e.id);
-                        }), Object(l["r"])({
-                          sub_ids: a
-                        });
-                      case 6:
-                      case "end":
-                        return t.stop();
-                    }
-                  }, t);
-                }));
-                function i(e) {
-                  return t.apply(this, arguments);
-                }
-                return i;
-              }()
-            });
-          }, 500);
+              });
+            }, 500);
+          });
         },
         inputBlur: function (e, t, i, a, o) {
           var r = this;

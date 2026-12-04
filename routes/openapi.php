@@ -34,8 +34,6 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("cart/products", [App\Http\Controllers\OpenApi\CartController::class, 'addProducts']);
     Route::post("cart/promo", [App\Http\Controllers\OpenApi\CartController::class, 'cartAddPromo']);
     Route::delete("cart/promo", [App\Http\Controllers\OpenApi\CartController::class, 'cartRemovePromo']);
-    Route::get("cart/goods/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEditPage']);
-    Route::put("cart/goods/{position}", [App\Http\Controllers\OpenApi\CartController::class, 'cartEdit']);
 });
 Route::middleware(['zjmf.check'])->group(function () {
     Route::middleware(RequireContactPermission::class.':profile')->group(function () {

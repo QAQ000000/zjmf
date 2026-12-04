@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Api\HostController as ApiHostController;
+use App\Http\Controllers\OpenApi\CartController;
 use App\Http\Controllers\OpenApi\DocumentController;
 use App\Http\Controllers\OpenApi\LoginController;
 use App\Http\Controllers\OpenApi\TicketController;
@@ -75,6 +76,24 @@ class ApiRouteCompatibilityTest extends TestCase
             $detail = $routes->match(Request::create('/'.$prefix.'/tickets/123', 'GET'));
             $this->assertSame(TicketController::class.'@ticketDetail', $detail->getActionName());
             $this->assertSame('123', $detail->parameter('id'));
+        }
+    }
+
+    #[DataProvider('routeModes')]
+    public function test_cart_goods_edit_routes_match_in_both_openapi_prefixes(bool $cached): void
+    {
+        $routes = $this->routes($cached);
+
+        foreach (['v1', 'openapi'] as $prefix) {
+            foreach (['GET' => 'cartEditPage', 'HEAD' => 'cartEditPage', 'PUT' => 'cartEdit'] as $method => $action) {
+                $route = $routes->match(Request::create('/'.$prefix.'/cart/goods/17', $method));
+                $this->assertSame($prefix.'/cart/goods/{position}', $route->uri());
+                $this->assertSame($method === 'PUT' ? ['PUT'] : ['GET', 'HEAD'], $route->methods());
+                $this->assertSame(CartController::class.'@'.$action, $route->getActionName());
+                $this->assertSame(['api', 'cross.domain', 'user.check'], $route->gatherMiddleware());
+                $this->assertSame([], $route->excludedMiddleware());
+                $this->assertSame('17', $route->parameter('position'));
+            }
         }
     }
 

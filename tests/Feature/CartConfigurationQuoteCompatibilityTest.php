@@ -155,6 +155,35 @@ class CartConfigurationQuoteCompatibilityTest extends TestCase
         $this->assertSame('2.25', $quote['products']['setupfee_total']);
     }
 
+    public function test_cart_options_keep_the_selected_os_icon_and_unknown_fallback(): void
+    {
+        Schema::create('product_config_groups', function (Blueprint $table) {
+            $table->integer('id')->primary();
+            $table->string('name');
+            $table->string('description');
+        });
+        Schema::table('product_config_options', fn (Blueprint $table) => $table->integer('linkage_pid')->default(0));
+        DB::table('product_config_groups')->insert(['id' => 21, 'name' => 'OS', 'description' => '']);
+        DB::table('product_config_links')->insert(['pid' => 11, 'gid' => 21]);
+        DB::table('product_config_options')->insert(['id' => 31, 'gid' => 21, 'option_type' => 5, 'option_name' => 'os|OS']);
+        foreach ([131 => 'win|Windows^2022', 132 => 'rocky|Rocky^9'] as $id => $label) {
+            DB::table('product_config_options_sub')->insert(['id' => $id, 'config_id' => 31, 'option_name' => $label]);
+            DB::table('pricing')->insert([
+                'type' => 'configoptions', 'relid' => $id, 'currency' => 1, 'monthly' => '0.00', 'msetupfee' => '0.00',
+            ]);
+        }
+        config(['system' => '/upload/common/system/', 'allow_system' => ['os']]);
+        $icons = (new CartController())->getOptions(11, 1)[0]['child'];
+
+        $windows = svgBase64EncodeImage(public_path('upload/common/system/1.svg'));
+        $fallback = svgBase64EncodeImage(public_path('upload/common/system/9.svg'));
+        $this->assertNotEmpty($windows);
+        $this->assertNotEmpty($fallback);
+        $this->assertNotSame($windows, $fallback);
+        $this->assertSame($windows, $icons['windows']['ico_url']);
+        $this->assertSame($fallback, $icons['rocky']['ico_url']);
+    }
+
     public function test_real_home_quote_keeps_valid_selected_option_prices_and_omits_other_options(): void
     {
         $this->seedOptions();

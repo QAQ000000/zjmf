@@ -18,6 +18,17 @@ const orderMessage = 'Fixture order validation';
 const ticketMessage = 'Fixture ticket validation';
 const ticketTitle = 'Fixture support title';
 const ticketBody = 'Fixture editor message';
+const sortLinkageEndpoint = 'POST options/saveLinkAgeOrder';
+
+function linkageLevel(id, name, ids) {
+    return {
+        id, option_name: name,
+        sub_son: ids.map((rowId, index) => ({id: rowId, option_name: name + ' ' + (index + 1)})),
+    };
+}
+
+const region = linkageLevel(31, 'Fixture region', [101, 102, 103]);
+const zone = linkageLevel(32, 'Fixture zone', [201, 202, 203]);
 
 function ok(data) {
     return {status: 200, data};
@@ -87,6 +98,16 @@ const fixtures = {
     'GET add_ticket_page': () => ok({client: [client], department: [department], user: {signature: ''}}),
     'POST upload_file': () => ok({savename: 'fixture-upload.txt'}),
     'POST add_ticket': () => ({status: 400, msg: ticketMessage}),
+    'GET options/edit_config/31': () => ({
+        status: 200, currencies: [], suboptions: [], pay_type: 'free', pay_ontrial_status: 0,
+        option: {id: 31, option_name: region.option_name, option_type: 20},
+        type: [{id: 20, name_zh: 'Fixture linkage'}], link_age_list: [region],
+    }),
+    'GET options/getNextLinkAgeList': ({query}) => {
+        assert.equal(query.id, '102');
+        return ok(zone);
+    },
+    [sortLinkageEndpoint]: () => ({status: 200, msg: 'success'}),
 };
 
 async function expectValue(locator, value) {
@@ -230,11 +251,45 @@ async function createTicket(site, pageFor, stylesheet, frozen) {
     return {method: endpoint, body, assets, traditionalAssets, style};
 }
 
+async function reorderLinkageOptions(site, pageFor) {
+    const page = await pageFor('linkage-order', true);
+    await page.goto(site.url + '#/edit-configurable-option1?groupId=3&optionId=31');
+
+    async function dragLevel(index, level, ids) {
+        const selector = '#group_center' + index;
+        const list = page.locator(selector);
+        const rows = list.locator(':scope > li');
+        await rows.nth(2).waitFor();
+        await page.waitForFunction(selector => {
+            const element = document.querySelector(selector);
+            return element && Object.keys(element).some(key => key.startsWith('Sortable'));
+        }, selector);
+        const start = site.calls.length;
+        const saved = page.waitForResponse(response =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname === '/admin/options/saveLinkAgeOrder'
+        );
+        await rows.first().locator('.el-icon-sort').dragTo(rows.last());
+        assert.equal((await saved).status(), 200);
+        const {body} = oneCall(site, sortLinkageEndpoint, start);
+        assert.deepEqual(body.sub_ids, ids);
+        const labels = await rows.locator('.disabled_input').allTextContents();
+        assert.deepEqual(labels, [2, 3, 1].map(number => level.option_name + ' ' + number));
+        return body;
+    }
+
+    const rootOrder = await dragLevel(0, region, [102, 103, 101]);
+    await page.locator('#group_center0 .disabled_input').getByText('Fixture region 2', {exact: true}).click();
+    const childOrder = await dragLevel(1, zone, [202, 203, 201]);
+    return {rootOrder, childOrder};
+}
+
 async function exercise({site, pageFor, stylesheet, frozen}) {
     return {
         product: await editProduct(site, pageFor, stylesheet),
         order: await addOrder(site, pageFor, stylesheet),
         ticket: await createTicket(site, pageFor, stylesheet, frozen),
+        linkageOrder: await reorderLinkageOptions(site, pageFor),
     };
 }
 

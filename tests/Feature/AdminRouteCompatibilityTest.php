@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ClientsServicesController;
+use App\Http\Controllers\Admin\ConfigServersController;
+use App\Http\Controllers\Admin\DownloadsController;
+use App\Http\Controllers\Admin\UploadController;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -134,6 +137,36 @@ class AdminRouteCompatibilityTest extends TestCase
             $route = $routes->match(Request::create('/admin/'.str_replace('{id}', '17', $path), $verb));
             $this->assertSame($controller.'@'.$action, $route->getActionName(), $verb.' '.$path);
             $this->assertContains('admin.check', $route->gatherMiddleware());
+        }
+    }
+
+    public static function routeModes(): array
+    {
+        return ['registered' => [false], 'cached' => [true]];
+    }
+
+    #[DataProvider('routeModes')]
+    public function test_deduplicated_admin_routes_keep_their_actions_and_middleware(bool $cached): void
+    {
+        $router = $this->app['router'];
+        $routes = $router->getRoutes();
+        if ($cached) {
+            $routes = $routes->toCompiledRouteCollection($router, $this->app);
+        }
+
+        foreach ([
+            [['GET', 'HEAD'], 'servers_list', ConfigServersController::class.'@serverList'],
+            [['DELETE'], 'downloads/userfile', DownloadsController::class.'@deleteUserFile'],
+            [['POST'], 'upload_file', UploadController::class.'@uploadFile'],
+        ] as [$methods, $uri, $action]) {
+            foreach ($methods as $method) {
+                $route = $routes->match(Request::create('/admin/'.$uri, $method));
+                $this->assertSame('admin/'.$uri, $route->uri());
+                $this->assertSame($methods, $route->methods());
+                $this->assertSame($action, $route->getActionName());
+                $this->assertSame(['web', 'cross.domain', 'admin.check'], $route->gatherMiddleware());
+                $this->assertSame([], $route->excludedMiddleware());
+            }
         }
     }
 }

@@ -26,8 +26,11 @@ namespace Tests\Feature {
     use App\Http\Controllers\Admin\MissingBusinessDefaultsTransport;
     use App\Http\Controllers\Admin\NewsController;
     use App\Http\Controllers\Admin\ZjmfFinanceApiController;
+    use App\Http\Controllers\Home\CreditLimitController as HomeCreditLimitController;
+    use App\Http\LegacyRequest;
     use Illuminate\Support\Facades\DB;
     use Illuminate\Support\Facades\Schema;
+    use Illuminate\Testing\TestResponse;
     use Illuminate\Database\Schema\Blueprint;
     use PHPUnit\Framework\Attributes\DataProvider;
     use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -237,6 +240,31 @@ namespace Tests\Feature {
                 ->assertJsonPath('user.is_open_credit_limit', 1)->assertJsonPath('user.credit_limit_used', '25.55')
                 ->assertJsonPath('user.credit_limit_balance', '74.70')->assertJsonPath('user.prefix', '¥');
             $this->assertEquals('100.25', DB::table('clients')->where('id', 7)->value('credit_limit'));
+        }
+
+        public function test_admin_and_home_credit_summaries_keep_the_same_billing_date_fallback(): void
+        {
+            require __DIR__.'/../Fixtures/credit-summary-clock.php';
+
+            DB::table('currencies')->insert(['id' => 1]);
+            DB::table('clients')->insert(['id' => 7, 'currency' => 1, 'bill_generation_date' => 0]);
+
+            $this->getJson('/admin/credit_limit?uid=7')
+                ->assertOk()->assertJsonPath('status', 200)
+                ->assertJsonPath('user.bill_generation_date', 1)
+                ->assertJsonPath('user.next_bill_generation_date', '13-1');
+
+            $request = LegacyRequest::create('/credit_limit', 'GET');
+            $request->attributes->set('uid', 7);
+            $this->app->instance('request', $request);
+            $controller = (new \ReflectionClass(HomeCreditLimitController::class))->newInstanceWithoutConstructor();
+            (new \ReflectionProperty(\think\Controller::class, 'request'))->setValue($controller, new Request($request));
+            $response = $controller->index();
+
+            TestResponse::fromBaseResponse($response)
+                ->assertOk()->assertJsonPath('status', 200)
+                ->assertJsonPath('user.bill_generation_date', 1)
+                ->assertJsonPath('user.next_bill_generation_date', '13-1');
         }
 
         public function test_credit_logs_default_filters_and_pagination_without_uninitialized_captures(): void

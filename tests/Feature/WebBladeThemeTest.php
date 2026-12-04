@@ -108,6 +108,104 @@ final class WebBladeThemeTest extends TestCase
         $this->assertBladeContract($page, $html);
     }
 
+    public static function maintenancePages(): array
+    {
+        return array_intersect_key(self::pages(), array_flip([
+            'news', 'newssearch', 'newscategory', 'newsarticle',
+            'help', 'helpsearch', 'helpcategory', 'helparticle',
+        ]));
+    }
+
+    #[DataProvider('maintenancePages')]
+    public function test_news_and_help_pages_keep_the_maintenance_markup(string $path, string $page): void
+    {
+        $reason = 'Scheduled <em>maintenance</em> & upgrades';
+        $this->withSession(['ADMIN_ID' => 1]);
+        DB::table('configuration')->insert([
+            ['setting' => 'main_tenance_mode', 'value' => '1'],
+            ['setting' => 'main_tenance_mode_message', 'value' => $reason],
+            ['setting' => 'seo_keywords', 'value' => 'fixture keywords'],
+            ['setting' => 'seo_desc', 'value' => 'fixture description'],
+        ]);
+
+        $html = $this->get($path)->assertOk()
+            ->assertSee('<title>抱歉,我们暂时进入了维护模式 - Fixture Cloud</title>', false)
+            ->assertSee('<meta name="keywords" content="fixture keywords" />', false)
+            ->assertSee('<meta name="description" content="fixture description" />', false)
+            ->assertSee("background: url('/themes/web/zjmf/assets/images/pages/404/bg.jpg')", false)
+            ->assertSee('<p>原因为'.e($reason).'</p>', false)
+            ->assertDontSee($reason, false)
+            ->getContent();
+
+        $this->assertSame(1, substr_count($html, 'id="notfound"'), $page);
+        $this->assertSame(1, substr_count($html, 'name="csrf-token"'), $page);
+    }
+
+    public function test_empty_maintenance_reasons_keep_the_news_content(): void
+    {
+        $this->withSession(['ADMIN_ID' => 1]);
+        DB::table('configuration')->insert(['setting' => 'main_tenance_mode', 'value' => '1']);
+        $this->get('/news.html')->assertOk()->assertSee('News category')->assertDontSee('id="notfound"', false);
+
+        foreach (['', '0'] as $reason) {
+            DB::table('configuration')->updateOrInsert(['setting' => 'main_tenance_mode_message'], ['value' => $reason]);
+            $this->get('/news.html')->assertOk()->assertSee('News category')->assertDontSee('id="notfound"', false);
+        }
+    }
+
+    public static function productComparisonPages(): array
+    {
+        return [
+            ['/antiddos.html', true],
+            ['/colocation.html', true],
+            ['/dediserver.html', true],
+            ['/hosting.html', true],
+            ['/nat.html', true],
+            ['/server.html', false],
+        ];
+    }
+
+    #[DataProvider('productComparisonPages')]
+    public function test_product_comparison_visibility_and_columns(string $path, bool $visible): void
+    {
+        $html = $this->get($path)->assertOk()->getContent();
+        $document = new \DOMDocument();
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+
+        $this->assertCount($visible ? 1 : 0, $xpath->query('//section[@id="duibi"]'));
+        if ($visible) {
+            $this->assertCount(1, $xpath->query('//section[@id="duibi"]//h2[text()="产品对比"]'));
+            $this->assertCount(3, $xpath->query('//section[@id="duibi"]//div[@class="hardware-list" and count(div)=5]'));
+            $this->assertCount(1, $xpath->query('//section[@id="duibi"]//img[@src="/themes/web/zjmf/assets/img/compass_weifuwu.png" and @alt=""]'));
+        }
+    }
+
+    public function test_web_fragments_resolve_assets_from_the_selected_child_theme(): void
+    {
+        $this->app->usePublicPath($this->workspace.'/public');
+        $child = 'themes/web/child';
+        $background = 'assets/images/pages/404/bg.jpg';
+        $icon = 'assets/img/compass_weifuwu.png';
+        foreach ([$background, $icon, 'theme.config'] as $file) {
+            File::ensureDirectoryExists(dirname(public_path($child.'/'.$file)));
+        }
+        File::put(public_path($child.'/theme.config'), "config-parent-theme: zjmf\n");
+        File::put(public_path($child.'/'.$background), '');
+        File::put(public_path($child.'/'.$icon), '');
+        DB::table('configuration')->where('setting', 'themes_templates')->update(['value' => 'child']);
+        $this->withSession(['ADMIN_ID' => 1]);
+        DB::table('configuration')->insert([
+            ['setting' => 'main_tenance_mode', 'value' => '1'],
+            ['setting' => 'main_tenance_mode_message', 'value' => 'Fixture maintenance'],
+        ]);
+
+        $this->get('/news.html')->assertOk()->assertSee("/$child/$background", false);
+        $this->get('/colocation.html')->assertOk()->assertSee('src="/'.$child.'/'.$icon.'"', false);
+        $this->get('/zjmf-web-maintenance.html')->assertRedirect('http://localhost/clientarea');
+        $this->get('/zjmf-product-comparison.html')->assertRedirect('http://localhost/clientarea');
+    }
+
     public function test_help_detail_displays_article_body_using_the_theme_html_contract(): void
     {
         DB::table('news')->where('relid', 22)->update(['content' => '<p>Article text <strong>in bold</strong></p>']);
