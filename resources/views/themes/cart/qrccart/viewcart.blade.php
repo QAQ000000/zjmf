@@ -4,7 +4,7 @@
 rel="stylesheet" />
 @include('themes.clientarea.QRuser.includes.captcha-script')
 <script src="@themeAsset('assets/js/toastr/build/toastr.min.js')"></script>
-<script src="@themeAsset('assets/js/viewcart.js')"></script>
+<script src="{{ \App\Services\Theme\BladeRenderer::versionedAssetUrl($themeAssetRoot, 'assets/js/viewcart.js') }}"></script>
 @include('cartTheme::partials.viewcart.styles')
 <form id="submit-form" method="post" action="cart?action=viewcart&statuscart=checkout">
 <input type="hidden" name="register_or_login" value="register">

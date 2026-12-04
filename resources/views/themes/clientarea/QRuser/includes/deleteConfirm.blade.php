@@ -37,28 +37,40 @@ if (text) {
 }
 $('#customModal').modal('show')
 $('#customBody').html(content)
-$(document).on('click', '#customSureBtn', function () {
+$(document).off('click.zjmfDeleteConfirm', '#customSureBtn').on('click.zjmfDeleteConfirm', '#customSureBtn', function () {
+var button = $(this);
+if (button.data('zjmfDeleteSubmitting')) return;
 var WebUrl = '/';
+var payload;
 if (data && !$('#customBody').find('form').eq(0).serialize()) {
-data = data;
+payload = data;
 } else {
-data = $('#customBody').find('form').eq(0).serialize();
+payload = $('#customBody').find('form').eq(0).serialize();
 }
+button.data('zjmfDeleteSubmitting', true).prop('disabled', true);
+var succeeded = false;
 $.ajax({
-url: WebUrl + action + '/' + data.id,
+url: WebUrl + action + '/' + payload.id,
 type: 'DELETE',
-data: data,
+data: payload,
 dataType: 'json',
 beforeSend: function () {
 },
 success: function (data) {
-if (data.status == '200') {
+if (data && data.status == '200') {
+succeeded = true;
 toastr.success(data.msg);
 
 location.reload()
 } else {
-toastr.error(data.msg);
+toastr.error(data && data.msg || '请求失败，请稍后重试');
 }
+},
+error: function (xhr) {
+toastr.error(xhr && xhr.responseJSON && xhr.responseJSON.msg || '请求失败，请稍后重试');
+},
+complete: function () {
+if (!succeeded) button.prop('disabled', false).removeData('zjmfDeleteSubmitting');
 }
 });
 });

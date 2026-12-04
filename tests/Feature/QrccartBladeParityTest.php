@@ -93,6 +93,7 @@ final class QrccartBladeParityTest extends TestCase
                 $this->assertCount(1, $dom->query('//script[contains(@src, "qrccart-configure.js?v=")]/following::script[contains(@src, "legacy-default/js/configureproduct.js")]/following::script[contains(@src, "qrccart-ranges.js?v=")]'));
             }
             if ($page === 'viewcart') {
+                $this->assertCount(1, $dom->query('//script[starts-with(@src, "/themes/cart/qrccart/assets/js/viewcart.js?v=")]'));
                 $this->assertCount(1, $dom->query('//form[@id="submit-form" and @action="cart?action=viewcart&statuscart=checkout"]//*[@data-cart-remove="0"]'));
                 $this->assertCount(1, $dom->query('//*[@id="customSureBtn"]'));
                 $this->assertStringContainsString('src="/themes/cart/qrccart/assets/img/CreditCard.png"', $html);

@@ -96,6 +96,6 @@ var Userinfo_allow_second_verify = '{!! Theme::jsFragment(($Userinfo['allow_seco
 ,Userinfo_second_verify_action_home = {!! (Js::encode(($Userinfo['second_verify_action_home'] ?? null)) ?? null) !!},Login_allow_second_verify = '{!! Theme::jsFragment(($Login['allow_second_verify'] ?? null)) !!}'
 ,Login_second_verify_action_home = {!! (Js::encode(($Login['second_verify_action_home'] ?? null)) ?? null) !!};
 </script>
-<script src="@themeAsset('assets/js/modal.js')?v={{ $Ver ?? '' }}&amp;compat=e883ff22b6d4"></script>
+<script src="@themeAsset('assets/js/modal.js')?v={{ $Ver ?? '' }}&amp;compat=2ca413104e34"></script>
 
 

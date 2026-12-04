@@ -83,6 +83,32 @@ final class HomeCartUpstreamContractTest extends TestCase
         $this->assertSame($original, DB::table('cart_session')->value('cart_data'));
     }
 
+    public function test_checkout_mutations_return_json_and_keep_the_remaining_cart_positions_current(): void
+    {
+        DB::table('products')->where('id', 11)->update(['allow_qty' => 1]);
+        DB::table('cart_session')->insert(['uid' => 7, 'cart_data' => json_encode(['products' => [
+            ['pid' => 11, 'qty' => 1, 'billingcycle' => 'monthly'],
+            ['pid' => 11, 'qty' => 2, 'billingcycle' => 'monthly'],
+        ]])]);
+
+        $this->postJson('/cart/modify_product_qty', ['i' => 0, 'qty' => 3])
+            ->assertOk()->assertHeader('Content-Type', 'application/json')
+            ->assertHeaderMissing('Location')->assertJsonPath('status', 200);
+        $this->assertSame(3, $this->cart()['products'][0]['qty']);
+
+        $this->postJson('/cart/remove_product', ['i' => 0])
+            ->assertOk()->assertHeader('Content-Type', 'application/json')
+            ->assertHeaderMissing('Location')->assertJsonPath('status', 200);
+        $this->assertSame([0], array_keys($this->cart()['products']));
+        $this->assertSame(2, $this->cart()['products'][0]['qty']);
+
+        $this->postJson('/cart/remove_product', ['i' => [0]])
+            ->assertOk()->assertJsonPath('status', 200);
+        $this->assertSame([], (new \App\Services\Logic\Shop(7))->getShoppingCart());
+        $this->assertDatabaseEmpty('orders');
+        $this->assertDatabaseEmpty('invoices');
+    }
+
     public function test_legacy_minimal_cart_line_has_safe_edit_page_defaults(): void
     {
         $this->seedCart();

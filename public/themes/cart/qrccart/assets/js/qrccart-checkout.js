@@ -81,17 +81,26 @@ function getCode(type, button) {
         $('#customTitle').text(qrccartCheckout.deleteTitle || '提示');
         $('#customBody').empty().append(body);
         confirm.off('click.qrccartRemove').on('click.qrccartRemove', function () {
+            if (confirm.prop('disabled')) return;
             confirm.prop('disabled', true);
             const spinner = $('<i>').addClass('bx bx-loader bx-spin font-size-16 align-middle mr-2 text-white');
             confirm.prepend(spinner);
             $.ajax({
-                url: _url + '/cart?action=viewcart&statuscart=remove',
+                url: _url + '/cart/remove_product',
                 type: 'POST',
                 data: {i: ids},
                 dataType: 'json',
                 success(response) {
-                    if (response.status == 200) toastr.success(response.msg, undefined, { escapeHtml: true });
-                    location.reload();
+                    if (response?.status != 200) {
+                        toastr.error(response?.msg || '删除商品失败，请重试', undefined, { escapeHtml: true });
+                        return;
+                    }
+                    toastr.success(response.msg, undefined, { escapeHtml: true });
+                    // Removing a line renumbers the cart; discard old selection positions.
+                    location.href = _url + '/cart?action=viewcart';
+                },
+                error(xhr) {
+                    toastr.error(xhr.responseJSON?.msg || '删除商品失败，请重试', undefined, { escapeHtml: true });
                 },
                 complete() {
                     confirm.prop('disabled', false);

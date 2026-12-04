@@ -8,6 +8,9 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '../..');
 const script = path.join(root, 'public/themes/clientarea/QRuser/assets/js/modal.js');
 const source = fs.readFileSync(script, 'utf8');
+const deleteTemplate = fs.readFileSync(path.join(root, 'resources/views/themes/clientarea/QRuser/includes/deleteConfirm.blade.php'), 'utf8');
+const deleteSource = deleteTemplate.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1]
+    .replace(/\{!![\s\S]*?!!\}/g, '提示');
 const tests = [], test = (name, run) => tests.push({name, run});
 
 function fixture() {
@@ -25,6 +28,7 @@ function fixture() {
         return {type, namespaces};
     };
     function $(selector) {
+        if (typeof selector === 'function') { selector(); return; }
         const target = selector === document ? document : typeof selector === 'string' ? node(selector) : selector;
         return {
             length: 1,
@@ -92,6 +96,7 @@ function fixture() {
         runTimers() { while (timers.length) timers.shift().callback(); },
     };
     vm.runInContext(source, sandbox, {filename: script});
+    vm.runInContext(deleteSource, sandbox, {filename: 'includes/deleteConfirm.blade.php'});
     return f;
 }
 
@@ -192,6 +197,67 @@ test('explicit request data is preserved when the modal has no serialized form',
     const data = {id: 17}; f.open('closed', undefined, data); f.click();
     assert.equal(f.requests.length, 1); assert.equal(f.requests[0].data, data);
 });
+
+test('canceling confirmation A then confirming B invokes only B and preserves other clicks', () => {
+    const f = fixture(); let oldCallback = 0, newCallback = 0, analytics = 0, unrelated = 0;
+    f.on('click.analytics', '#confirmSureBtn', () => analytics++);
+    f.on('click.other', '#otherBtn', () => unrelated++);
+    f.sandbox.getModalConfirm('A', () => oldCallback++);
+    f.sandbox.getModalConfirm('B', () => newCallback++);
+    f.click('#confirmSureBtn'); f.click('#otherBtn');
+    assert.equal(oldCallback, 0); assert.equal(newCallback, 1);
+    assert.equal(analytics, 1); assert.equal(unrelated, 1);
+});
+
+test('confirmation ignores repeated clicks during its delay and permits a retry afterwards', () => {
+    const f = fixture(); let called = 0;
+    f.sandbox.getModalConfirm('Confirm', () => called++);
+    f.click('#confirmSureBtn'); f.click('#confirmSureBtn');
+    assert.equal(called, 1);
+    f.runTimers(); f.click('#confirmSureBtn');
+    assert.equal(called, 2);
+});
+
+function openDelete(f, id) {
+    f.formData = '';
+    f.sandbox.deleteConfirm('invoices', 'Delete bill', 'Confirm deletion', {id, token: 'fixture'});
+}
+
+test('canceling deletion A then confirming B deletes only B and preserves other listeners', () => {
+    const f = fixture(); let analytics = 0, unrelated = 0;
+    f.on('click.analytics', '#customSureBtn', () => analytics++);
+    f.on('click.other', '#otherBtn', () => unrelated++);
+    openDelete(f, 17); openDelete(f, 23); f.click(); f.click('#otherBtn');
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.requests[0].url, '/invoices/23');
+    assert.equal(f.requests[0].type, 'DELETE');
+    assert.equal(f.requests[0].data.id, 23);
+    assert.equal(analytics, 1); assert.equal(unrelated, 1);
+});
+
+test('deletion remains guarded while pending and reloads once after success', () => {
+    const f = fixture(); openDelete(f, 17); f.click(); f.click(); openDelete(f, 23); f.click();
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.button.props.disabled, true);
+    f.reply({status: 200, msg: 'Deleted'}); f.click();
+    assert.equal(f.requests.length, 1); assert.equal(f.reloads, 1);
+    assert.deepEqual(f.successes, ['Deleted']);
+});
+
+for (const [name, fail] of [
+    ['business rejection', f => f.reply({status: 400, msg: 'Cannot delete'})],
+    ['invalid response', f => f.reply(null)],
+    ['HTTP failure', f => f.fail({responseJSON: {msg: 'Delete failed'}})],
+    ['network or JSON failure', f => f.fail({}, 'parsererror')],
+]) {
+    test(`deletion ${name} stays visible and permits exactly one retry`, () => {
+        const f = fixture(); openDelete(f, 17); f.click(); fail(f);
+        assert.equal(f.errors.length, 1); assert.ok(f.errors[0]);
+        assert.equal(f.reloads, 0); assert.equal(f.button.props.disabled, false);
+        f.click(); f.click(); assert.equal(f.requests.length, 2);
+        assert.equal(f.requests[1].url, '/invoices/17');
+    });
+}
 
 test('the template cache key matches the actual modal script content', () => {
     const template = fs.readFileSync(path.join(root, 'resources/views/themes/clientarea/QRuser/includes/modal.blade.php'), 'utf8');

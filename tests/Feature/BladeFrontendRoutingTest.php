@@ -81,7 +81,8 @@ final class BladeFrontendRoutingTest extends TestCase
     {
         $node = (new ExecutableFinder())->find('node');
         $this->assertNotNull($node, 'The shipped frontend script checks require Node.js.');
-        foreach (['client-modal.cjs' => '15/15', 'login-second-verification.cjs' => '23/23'] as $script => $summary) {
+        foreach (['client-modal.cjs' => '23/23', 'login-second-verification.cjs' => '23/23',
+            'qrccart.cjs' => 'QRccart checkout'] as $script => $summary) {
             $process = new Process([$node, base_path('tests/Frontend/'.$script)], base_path());
             $process->mustRun();
             $this->assertStringContainsString($summary, $process->getOutput());

@@ -1,18 +1,28 @@
 
 var timer;
 function cartQtyBtn (_this) {
-    var cart_qty = $(_this).parent();
-    i = cart_qty.find("input[name='i']").val();
-    qty = cart_qty.find("input[name='qty']").val();
+    var button = $(_this);
+    if (button.prop('disabled')) return;
+    var cart_qty = button.parent();
+    var i = cart_qty.find("input[name='i']").val();
+    var qty = cart_qty.find("input[name='qty']").val();
+    button.prop('disabled', true);
     $.ajax({
-        url: _url + '/cart?action=viewcart&statuscart=change&ajax=true'
-        , data: { i: i, qty: qty }
-        , dataType: 'json'
-        , type: 'post'
-        , success: function (data) {
-            location.reload();
+        url: _url + '/cart/modify_product_qty',
+        data: { i: i, qty: qty },
+        dataType: 'json',
+        type: 'POST',
+        success: function (data) {
+            if (data && data.status == 200) location.reload();
+            else toastr.error(data && data.msg || '更新商品数量失败，请重试', undefined, { escapeHtml: true });
+        },
+        error: function (xhr) {
+            toastr.error(xhr.responseJSON && xhr.responseJSON.msg || '更新商品数量失败，请重试', undefined, { escapeHtml: true });
+        },
+        complete: function () {
+            button.prop('disabled', false);
         }
-    })
+    });
 }
 
 function init() {

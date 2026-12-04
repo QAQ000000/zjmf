@@ -6,13 +6,14 @@ var tempFn = null
 function getModalConfirm (text, callback) {
     $('#confirmModal').modal('show')
     $('#confirmBody').html(text)
-    $(document).on('click', '#confirmSureBtn', function () {
-        $('#confirmSureBtn').attr('disabled', true)
+    $(document).off('click.zjmfConfirmModal', '#confirmSureBtn').on('click.zjmfConfirmModal', '#confirmSureBtn', function () {
+        var button = $(this)
+        if (button.data('zjmfConfirmSubmitting')) return;
+        button.data('zjmfConfirmSubmitting', true).prop('disabled', true)
         setTimeout(function () {
-            $('#confirmSureBtn').attr('disabled', false)
+            button.prop('disabled', false).removeData('zjmfConfirmSubmitting')
         }, 3000);
         callback();
-        $(document).off("click")
     });
 }
 $('#secondVerifyModal').on('hide.bs.modal', function () {

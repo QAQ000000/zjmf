@@ -38,6 +38,7 @@ function fixture(config, userAgent = 'Desktop') {
                 properties: {},
                 addClass() { return this; },
                 removeClass() { return this; },
+                attr() { return this; },
                 toggleClass(key, value) { this[key] = value; return this; },
                 removeAttr() { return this; },
                 empty() { this.children = []; return this; },
@@ -60,6 +61,9 @@ function fixture(config, userAgent = 'Desktop') {
                 css() { return this; },
                 remove() { this.removed = true; return this; },
                 show() { this.visible = true; return this; },
+                hide() { this.visible = false; return this; },
+                click(handler) { this.events.click = handler; return this; },
+                ready() { return this; },
                 parent() { return this; },
                 parents() { return this; },
                 prev() { return this; },
@@ -94,7 +98,7 @@ function fixture(config, userAgent = 'Desktop') {
         timer: 12,
         clearInterval: () => {},
         setCutdown: type => countdowns.push(type),
-        location: {reload: () => reloaded++},
+        location: {href: '/cart?action=viewcart&pos[]=8', reload: () => reloaded++},
         toastr: {
             error: (message, title, options) => notifications.push({message, options}),
             success: (message, title, options) => notifications.push({message, options}),
@@ -106,6 +110,10 @@ function fixture(config, userAgent = 'Desktop') {
         reloads: () => reloaded,
         run(name) {
             const file = path.join(assets, 'qrccart-' + name + '.js');
+            vm.runInContext(fs.readFileSync(file, 'utf8'), context, {filename: file});
+        },
+        runLegacy() {
+            const file = path.join(assets, 'viewcart.js');
             vm.runInContext(fs.readFileSync(file, 'utf8'), context, {filename: file});
         },
     };
@@ -126,9 +134,12 @@ function fixture(config, userAgent = 'Desktop') {
     assert.match(f.$('#customBody').children[0].children[1].content, /1种商品/);
     f.$('#customSureBtn').events['click.qrccartRemove']();
     assert.deepEqual(Array.from(f.requests[0].data.i), [8]);
+    assert.equal(f.requests[0].url, '/cart/remove_product');
+    f.$('#customSureBtn').events['click.qrccartRemove']();
+    assert.equal(f.requests.length, 1, 'confirmation stays single while the request is pending');
     f.requests[0].success({status: 200, msg: payload});
     assert.equal(f.notifications[0].options.escapeHtml, true);
-    assert.equal(f.reloads(), 1);
+    assert.equal(f.context.location.href, '/cart?action=viewcart', 'discard old positions after the cart is renumbered');
     f.requests[0].complete();
 
     const individual = f.$('.card-body').events['click [data-cart-remove]'];
@@ -139,7 +150,7 @@ function fixture(config, userAgent = 'Desktop') {
     f.$('#customSureBtn').events['click.qrccartRemove']();
     assert.equal(f.requests.length, 2);
     assert.equal(f.requests[1].data.i, 10);
-    assert.equal(f.requests[1].url, '/cart?action=viewcart&statuscart=remove');
+    assert.equal(f.requests[1].url, '/cart/remove_product');
 
     f.$('#register_phone').value = '13000000000';
     f.$('#phoneCodeSel').value = '+86';
@@ -152,6 +163,49 @@ function fixture(config, userAgent = 'Desktop') {
     f.context.getCode('email');
     assert.equal(f.requests[3].url, 'register_email_send');
     assert.deepEqual(f.countdowns, ['phone', 'email']);
+}
+
+for (const result of ['business', 'http', 'parsererror']) {
+    const f = fixture({deleteText: 'Remove item'});
+    f.run('checkout');
+    f.$('.card-body').events['click [data-cart-remove]']
+        .call({node: {data: () => 0}}, {preventDefault() {}});
+    f.$('#customSureBtn').events['click.qrccartRemove']();
+    assert.equal(f.requests[0].data.i, 0);
+    if (result === 'business') f.requests[0].success({status: 400, msg: payload});
+    else f.requests[0].error(result === 'http' ? {responseJSON: {msg: payload}} : {});
+    f.requests[0].complete();
+    assert.equal(f.context.location.href, '/cart?action=viewcart&pos[]=8');
+    assert.equal(f.notifications.length, 1);
+    assert.equal(f.notifications[0].options.escapeHtml, true);
+    assert.equal(f.$('#customSureBtn').prop('disabled'), false);
+    f.$('#customSureBtn').events['click.qrccartRemove']();
+    assert.equal(f.requests.length, 2, 'a failed deletion can be retried');
+}
+
+for (const result of ['success', 'business', 'shop-error', 'http', 'parsererror']) {
+    const f = fixture({});
+    f.runLegacy();
+    const button = f.$('#quantity-button');
+    button.value = '0';
+    f.context._url = '';
+    f.context.cartQtyBtn({node: button});
+    const request = f.requests[0];
+    assert.equal(request.url, '/cart/modify_product_qty');
+    assert.equal(request.data.i, '0');
+    assert.equal(button.prop('disabled'), true);
+    f.context.cartQtyBtn({node: button});
+    assert.equal(f.requests.length, 1);
+    if (result === 'success') request.success({status: 200});
+    else if (result === 'business' || result === 'shop-error') request.success({status: result === 'shop-error' ? 'error' : 400, msg: payload});
+    else request.error(result === 'http' ? {responseJSON: {msg: payload}} : {});
+    request.complete();
+    assert.equal(f.reloads(), result === 'success' ? 1 : 0);
+    assert.equal(button.prop('disabled'), false);
+    if (result !== 'success') {
+        assert.equal(f.notifications.length, 1);
+        assert.equal(f.notifications[0].options.escapeHtml, true);
+    }
 }
 
 {
