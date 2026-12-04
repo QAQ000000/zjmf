@@ -13,11 +13,26 @@ class Client extends Model
 	public function userList($field = "*")
 	{
 		$param = \request()->only(["limit", "page"]);
-		$page = max(1, (int) (isset($param["page"]) ?: config("page")));
-		$limit = (int) (isset($param["limit"]) ?: config("limit"));
+		$page = $this->positivePaginationValue($param["page"] ?? null, (int) config("page"));
+		$limit = $this->positivePaginationValue($param["limit"] ?? null, (int) config("limit"));
+		if ($page - 1 > intdiv(PHP_INT_MAX, $limit)) {
+			return [];
+		}
 		$columns = is_string($field) ? preg_split('/\s*,\s*/', trim($field) ?: "*") : (is_array($field) ? $field : ["*"]);
-		return $this->newQuery()->toBase()->forPage($page, $limit)->get($columns)
+		return $this->newQuery()->toBase()->orderBy("id")->forPage($page, $limit)->get($columns)
 			->map(static fn ($row) => (array) $row)->all();
+	}
+
+	private function positivePaginationValue(mixed $value, int $default): int
+	{
+		if (is_int($value) || is_string($value)) {
+			$parsed = filter_var($value, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+			if ($parsed !== false) {
+				return $parsed;
+			}
+		}
+
+		return max(1, $default);
 	}
 	public function clientList($field = "*", $str = "")
 	{

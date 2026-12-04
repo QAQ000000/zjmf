@@ -12,9 +12,6 @@ class ZjmfFinanceApiValidate extends \think\Validate
 	}
 	public function checkHostname($value)
 	{
-		if (strpos($value, "https://") !== 0 && strpos($value, "http://") !== 0) {
-			return false;
-		}
-		return true;
+		return is_string($value) && (str_starts_with($value, "https://") || str_starts_with($value, "http://"));
 	}
 }

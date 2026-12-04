@@ -157,18 +157,15 @@ class Validate
 
         $messages = [];
         foreach ($this->message as $k => $msg) {
-            if (is_string($msg) && preg_match('/^\{%([A-Za-z0-9_]+)\}$/', $msg, $m)) {
-                $msg = function_exists('lang') ? lang($m[1]) : $m[1];
-            }
             // Map ThinkPHP rule names to Laravel rule names in message keys
             $mappedKey = preg_replace(
                 ['/\.require$/', '/\.number$/', '/\.between$/', '/\.chsDash$/', '/\.alphaDash$/', '/\.alphaNum$/',
-                    '/\.fileExt$/', '/\.fileMime$/', '/\.fileSize$/'],
+                    '/\.fileExt$/', '/\.fileMime$/', '/\.fileSize$/', '/\.confirm$/'],
                 ['.required', '.regex', '.numeric_between', '.chs_dash', '.alpha_dash', '.alpha_num',
-                    '.extensions', '.mimetypes', '.file_size'],
+                    '.extensions', '.mimetypes', '.file_size', '.confirmed'],
                 (string) $k,
             );
-            $messages[$mappedKey] = $msg;
+            $messages[$mappedKey] = $this->resolveMessage($msg);
         }
 
         $validator = Validator::make($data, $laravelRules, $messages);
@@ -219,6 +216,15 @@ class Validate
             && ($minimum ? $value >= $limit : $value <= $limit);
     }
 
+    private function resolveMessage(mixed $message): mixed
+    {
+        if (is_string($message) && preg_match('/^\{%([A-Za-z0-9_]+)\}$/', $message, $matches)) {
+            return function_exists('lang') ? lang($matches[1]) : $matches[1];
+        }
+
+        return $message;
+    }
+
     public function getError(): string|array
     {
         return $this->error;
@@ -250,6 +256,7 @@ class Validate
         $parts = is_array($tpRule) ? $tpRule : explode('|', $tpRule);
         $out = [];
         $hasRequired = false;
+        $hasCustomRule = false;
         foreach ($parts as $part) {
             $part = trim($part);
             if ($part === '') {
@@ -301,11 +308,44 @@ class Validate
                 $out[] = $part;
             } elseif (str_starts_with($part, 'max:') || str_starts_with($part, 'min:')) {
                 $out[] = $part;
+            } elseif (str_starts_with($part, 'confirm:')) {
+                $out[] = 'confirmed:' . substr($part, 8);
+            } elseif (str_starts_with($part, 'unique:')) {
+                // The presence verifier uses the active connection's table prefix.
+                $out[] = $part;
+            } elseif (($custom = $this->customRule($part)) !== null) {
+                $hasCustomRule = true;
+                $out[] = $custom;
             }
         }
         if (!$hasRequired && !empty($out)) {
             array_unshift($out, 'nullable');
         }
+        if ($hasCustomRule) {
+            // Legacy callbacks rely on the field passing earlier type and presence rules.
+            array_unshift($out, 'bail');
+        }
         return $out;
+    }
+
+    private function customRule(string $token): ?\Closure
+    {
+        [$method, $parameter] = array_pad(explode(':', $token, 2), 2, '');
+        if (method_exists(self::class, $method) || str_starts_with(strtolower($method), 'scene')
+            || !method_exists($this, $method) || !is_callable([$this, $method])) {
+            return null;
+        }
+
+        return function (string $attribute, mixed $value, \Closure $fail, LaravelValidator $validator) use ($method, $parameter): void {
+            $result = $this->{$method}($value, $parameter, $validator->getData(), $attribute);
+            if ($result === true) {
+                return;
+            }
+
+            $message = is_string($result)
+                ? $result
+                : ($this->message["{$attribute}.{$method}"] ?? $this->message[$attribute] ?? __('validation.regex'));
+            $fail($this->resolveMessage($message));
+        };
     }
 }

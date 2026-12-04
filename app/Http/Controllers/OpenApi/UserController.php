@@ -100,12 +100,13 @@ class UserController extends \cmf\controller\HomeBaseController
 		if (!$this->request->isPost()) {
 			return json(["status" => 400, "msg" => "illegal parameter"]);
 		}
-		$client = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber as phone,email,qq,username,companyname,country,province,city,region,address1 as address,defaultgateway,marketing_emails_opt_in,credit")->where("id", $this->request->uid)->find();
+		$client = \App\Support\ThinkDbBridge::name("clients")->field("phone_code,phonenumber as phone,email,qq,username,companyname,country,province,city,region,address1 as address,defaultgateway,credit")->where("id", $this->request->uid)->find();
 		$data = $this->request->param();
 		if (!empty($data["qq"]) && !is_numeric($data["qq"])) {
 			return json(["status" => 400, "msg" => "QQ numbers can only be numbers"]);
 		}
-		if (!empty($data["marketing_emails_opt_in"]) && ($data["marketing_emails_opt_in"] != 0 || $data["marketing_emails_opt_in"] != 1)) {
+		$hasMarketingPreference = array_key_exists("marketing_emails_opt_in", $data);
+		if ($hasMarketingPreference && !in_array($data["marketing_emails_opt_in"], [0, 1, "0", "1"], true)) {
 			return json(["status" => 400, "msg" => "Accept marketing messages can only be 1 or 0"]);
 		}
 		$gateway = array_column(gateway_list(), "name", "name");
@@ -121,7 +122,9 @@ class UserController extends \cmf\controller\HomeBaseController
 			$data_clients[$field] = ($data[$field] ?? null) ?: $client[$field];
 		}
 		$data_clients["address1"] = ($data["address"] ?? null) ?: $client["address"];
-		$data_clients["marketing_emails_opt_in"] = intval($data["marketing_emails_opt_in"] ?? 0) ?: $client["marketing_emails_opt_in"];
+		if ($hasMarketingPreference) {
+			$data_clients["marketing_emails_opt_in"] = (int) $data["marketing_emails_opt_in"];
+		}
 		\App\Support\ThinkDbBridge::name("clients")->where("id", $this->request->uid)->update($data_clients);
 		return json(["status" => 200, "msg" => "Modify member information successfully"]);
 	}
@@ -249,7 +252,7 @@ class UserController extends \cmf\controller\HomeBaseController
 		$mobile = $data["phone"];
 		$id = $this->request->uid;
 		$clientsModel = new \app\home\model\ClientsModel();
-		$res = $clientsModel->where("phonenumber", $data["phone"])->cache("bind_phone", 300)->find();
+		$res = $clientsModel->where("phonenumber", $mobile)->find();
 		if (!empty($res)) {
 			if ($res["id"] != $id) {
 				return json(["status" => 400, "msg" => "The mobile phone number has been bound by others"]);
@@ -296,7 +299,7 @@ class UserController extends \cmf\controller\HomeBaseController
 	}
 	public function emailBind(\think\Request $request)
 	{
-		$validate = new \think\Validate(["code" => "require", "email" => "email"]);
+		$validate = new \think\Validate(["code" => "require", "email" => "require|email"]);
 		$data = $request->only(["email", "code"]);
 		if (!$validate->check($data)) {
 			return json(["status" => 400, "msg" => $validate->getError()]);
@@ -304,18 +307,18 @@ class UserController extends \cmf\controller\HomeBaseController
 		$email = $data["email"];
 		$id = $request->uid;
 		$rel_code = Cache::get("verification_code_bind_email" . $email);
-		if ($rel_code != $data["code"]) {
+		if ($rel_code === null || $rel_code != $data["code"]) {
 			return json(["status" => 400, "msg" => "Verification code error or expired"]);
 		}
 		unset($data["code"]);
 		$clientsModel = new \app\home\model\ClientsModel();
-		$res = $clientsModel->cache("bind_email")->find($id);
-		$msg = lang("SUCCESS MESSAGE");
-		if ($res["email"]) {
-			$msg = "Mailbox modified successfully";
+		$res = $clientsModel->where("id", $id)->find();
+		if (!$res || $res["email"] === $email) {
+			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
+		$msg = empty($res["email"]) ? lang("SUCCESS MESSAGE") : "Mailbox modified successfully";
 		$data["id"] = $id;
-		$log = $clientsModel->cache("bind_email")->update($data);
+		$log = $clientsModel->where("id", $id)->update(["email" => $email]);
 		if (!$log) {
 			return json(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 		}
