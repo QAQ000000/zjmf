@@ -2132,7 +2132,7 @@ class CartController extends CommonController
 				foreach ($options as $okey => $option) {
 					if (!empty($option)) {
 						$cid = $option["id"];
-						$option["option_name"] = explode("|", $option["option_name"])[1] ? explode("|", $option["option_name"])[1] : $option["option_name"];
+						$option["option_name"] = $this->optionDisplayName($option["option_name"]);
 						if ($option["option_type"] == 3) {
 							$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->order("sort_order ASC")->order("id ASC")->limit(1)->select()->toArray();
 						} else {
@@ -2155,9 +2155,11 @@ class CartController extends CommonController
 									$subprice = \App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->where("relid", $subid)->where("currency", $currencyid)->find();
 									if (!empty($subprice)) {
 										$replace = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, "."];
-										$original_name = $suboption["option_name"] = explode("|", $suboption["option_name"])[1] ? explode("|", $suboption["option_name"])[1] : $suboption["option_name"];
-										if (explode("^", $suboption["option_name"])[1]) {
-											$os = explode("^", $suboption["option_name"])[0];
+										$original_name = $suboption["option_name"] = $this->optionDisplayName($suboption["option_name"]);
+										$osParts = explode("^", $original_name);
+										$version = $osParts[1] ?? "";
+										if ($version) {
+											$os = $osParts[0];
 											$os = str_replace($replace, "", $os);
 											$suboption["option_name"] = $os;
 										} else {
@@ -2166,10 +2168,9 @@ class CartController extends CommonController
 											$suboption["option_name"] = "os";
 										}
 										$os = strtolower(trim($os));
-										$version = explode("^", $original_name)[1] ? explode("^", $original_name)[1] : $original_name;
 										$icoName = getOsSvg($os) ?: 9;
 										${$subkey} = base64EncodeImage($this->osIco . $icoName . "." . $this->ext);
-										$suboption["version"] = $version;
+										$suboption["version"] = $version ?: $original_name;
 										unset($suboption["qty_minimum"]);
 										unset($suboption["qty_maximum"]);
 										unset($suboption["sort_order"]);
@@ -2198,17 +2199,15 @@ class CartController extends CommonController
 								foreach ($suboptions as $subkey => $suboption) {
 									if (!empty($suboption)) {
 										$subid = $suboption["id"];
-										$original_name = $suboption["option_name"] = explode("|", $suboption["option_name"])[1] ? explode("|", $suboption["option_name"])[1] : $suboption["option_name"];
-										if (explode("^", $original_name)[2]) {
-											$tmp = explode("^", $original_name);
-											$suboption["country_code"] = $tmp[0];
-											$suboption["option_name"] = $tmp[1];
-											$suboption["area"] = $tmp[2];
-											$suboption["area_zh"] = $tmp[2];
-										} elseif (explode("^", $original_name)[1]) {
-											$tmp = explode("^", $original_name);
-											$suboption["country_code"] = $tmp[0];
-											$suboption["option_name"] = $tmp[1];
+										$nameParts = explode("^", $this->optionDisplayName($suboption["option_name"]));
+										if (!empty($nameParts[2])) {
+											$suboption["country_code"] = $nameParts[0];
+											$suboption["option_name"] = $nameParts[1];
+											$suboption["area"] = $nameParts[2];
+											$suboption["area_zh"] = $nameParts[2];
+										} elseif (!empty($nameParts[1])) {
+											$suboption["country_code"] = $nameParts[0];
+											$suboption["option_name"] = $nameParts[1];
 											$suboption["area"] = "";
 											$suboption["area_zh"] = "";
 										} else {
@@ -2243,7 +2242,7 @@ class CartController extends CommonController
 								foreach ($suboptions as $subkey => $suboption) {
 									if (!empty($suboption)) {
 										$subid = $suboption["id"];
-										$suboption["option_name"] = explode("|", $suboption["option_name"])[1] ? explode("|", $suboption["option_name"])[1] : $suboption["option_name"];
+										$suboption["option_name"] = $this->optionDisplayName($suboption["option_name"]);
 										if (!empty($cycle)) {
 											$pricings = \App\Support\ThinkDbBridge::name("pricing")->field($cycle . " as fee")->field($cart->changeCycleToupfee($cycle) . " as setupfee")->where("type", "configoptions")->where("relid", $subid)->select();
 										} else {
@@ -2264,7 +2263,7 @@ class CartController extends CommonController
 								}
 							}
 						}
-						$option["sub"] = $option["child"];
+						$option["sub"] = $option["child"] ?? null;
 						array_push($alloption, $option);
 					}
 				}
@@ -2273,6 +2272,11 @@ class CartController extends CommonController
 		$alloption = $this->handleLinkAgeLevel($alloption);
 		$alloption = $this->handleTreeArr($alloption);
 		return $alloption;
+	}
+	private function optionDisplayName(string $name): string
+	{
+		$parts = explode("|", $name);
+		return ($parts[1] ?? "") ?: $name;
 	}
 	public function currencyPriority($currencyId = "", $uid = "")
 	{

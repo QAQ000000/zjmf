@@ -53,7 +53,7 @@
             </el-select>
           </el-form-item>
           <el-form-item :label="$lang.payment_period" :prop='"cycle[" + productItem.id + "+]"'>
-            <el-select :style='{   width: "260px" }' size="small" :placeholder="$lang.select_payment_period" @change="orderGetTotal" v-model="productItem.cycle">
+            <el-select :style='{   width: "260px" }' size="small" :placeholder="$lang.select_payment_period" :disabled="!productItem.configLoaded" @change="orderGetTotal" v-model="productItem.cycle">
               <el-option v-for="(e, t) in productItem.cycleListOptions" :key="t" :label="e.label" :value="e.value"></el-option>
             </el-select>
           </el-form-item>
@@ -81,7 +81,7 @@
                 </el-select>
               </el-form-item>
               <el-form-item v-for="(configItemTwo, n) in optionItem.son" :key='"configItemTwo" + n' :label="configItemTwo.option_name">
-                <el-select size="small" @change="getLinkAgeListTwo(productItem, configItemTwo)" v-model="configItemTwo.option_value">
+                <el-select size="small" @change="getLinkAgeList(productItem, configItemTwo, optionItem)" v-model="configItemTwo.option_value">
                   <el-option v-for="(e, t) in configItemTwo.sub" :key='"DropdownTwo" + t' :label="e.option_name" :value="e.id"></el-option>
                 </el-select>
               </el-form-item>
@@ -97,7 +97,7 @@
           </el-form-item>
           <h4 v-if="productItem.dcimOsOptions.length">{{ $lang.rubik_cube_dcim }}</h4>
           <el-form-item v-if="productItem.dcimOsOptions.length" :label="$lang.dcim_operating_system">
-            <el-select :style='{   width: "25%" }' size="small" @change="dcimSelectChange(productItem.id, productItem.dcimOsId, productItem.dcimOsOptions)" v-model="productItem.dcimOsId">
+            <el-select :style='{   width: "25%" }' size="small" @change="dcimSelectChange(productItem)" v-model="productItem.dcimOsId">
               <el-option v-for="(e, t) in productItem.dcimOsOptions" :key="t" :label="e.name" :value="e.id"></el-option>
             </el-select>
             <el-select :style='{   width: "50%",   marginLeft: "20px" }' size="small" v-model="productItem.dcimOsVersionId">
@@ -215,10 +215,71 @@ export default function (e, t, r) {
     n = __adminStaticRenderFns0,
     a = (r("4160"), r("caad"), r("d81d"), r("a434"), r("b0c0"), r("a9e3"), r("4d63"), r("ac1f"), r("25f0"), r("2532"), r("159b"), r("96cf"), r("1da1")),
     i = r("af9c");
-  function s(e) {
-    var t = [];
-    for (var r in e) t.push(e[r]);
-    return t;
+  function asList(value) {
+    return value && typeof value === "object"
+      ? Object.values(value).filter(item => item && typeof item === "object")
+      : [];
+  }
+  function productRow() {
+    return {
+      id: undefined,
+      qty: 1,
+      interior_price: undefined,
+      interior_price_renew: undefined,
+      loadVersion: 0,
+      ...emptyProductConfig()
+    };
+  }
+  function emptyProductConfig() {
+    return {
+      name: "",
+      cycle: undefined,
+      cycleListOptions: [],
+      configLoaded: false,
+      optionArr: [],
+      customFieldsArr: [],
+      dcimOsOptions: [],
+      dcimOsId: "",
+      dcimOsVersionOptions: [],
+      dcimOsVersionId: ""
+    };
+  }
+  function configureLinkageOption(option) {
+    return {
+      ...option,
+      sub: asList(option.sub),
+      option_value: Number(option.checkSubId) || undefined
+    };
+  }
+  function configureOption(option) {
+    const child = asList(option.child);
+    if ([1, 2, 6, 8, 10, 13].includes(option.option_type)) {
+      return { ...option, child, option_value: child[0]?.id };
+    }
+    if ([4, 7, 9, 11, 14, 15, 16, 17, 18, 19].includes(option.option_type)) {
+      return { ...option, child, option_value: option.qty_minimum };
+    }
+    if (option.option_type === 20) {
+      return {
+        ...configureLinkageOption(option),
+        son: asList(option.son).map(configureLinkageOption),
+        linkageVersion: 0
+      };
+    }
+    if (option.option_type === 5 || option.option_type === 12) {
+      const groups = option.option_type === 5
+        ? child.map(group => ({
+          label: group.system, value: group.system, icon: group.ico_url,
+          children: asList(group.child).map(item => ({ label: item.version, value: item.id }))
+        }))
+        : Object.entries(option.child || {}).map(([name, group]) => ({
+          label: name, value: name, icon: group?.country_code,
+          children: asList(group?.area).map(item => ({ label: item.area_zh, value: item.id }))
+        }));
+      const first = groups[0];
+      return { ...option, child: groups, option_value: first?.children.length ? [first.value, first.children[0].value] : undefined };
+    }
+    return { ...option, child, option_value: undefined };
   }
   var c = r("f235"),
     l = r("6a8e"),
@@ -229,7 +290,7 @@ export default function (e, t, r) {
       },
       data: function () {
         return {
-          pid: "",
+          quoteVersion: 0,
           youhuiFlag: !1,
           screenWidth: window.document.body.clientWidth,
           labelWidth: window.document.body.clientWidth > 768 ? "120px" : null,
@@ -289,22 +350,7 @@ export default function (e, t, r) {
             label: this.$lang.activated,
             value: "Active"
           }],
-          productArr: [{
-            name: "",
-            id: void 0,
-            domainName: "",
-            cycle: void 0,
-            cycleListOptions: [],
-            qty: 1,
-            interior_price: void 0,
-            interior_price_renew: void 0,
-            optionArr: [],
-            customFieldsArr: [],
-            dcimOsOptions: [],
-            dcimOsId: "",
-            dcimOsVersionOptions: [],
-            dcimOsVersionId: ""
-          }],
+          productArr: [productRow()],
           productGroupOptions: [],
           optionSystemNameArr: ["os", "system", "操作系统", "系统"],
           asyncOrderData: void 0,
@@ -314,67 +360,29 @@ export default function (e, t, r) {
         };
       },
       methods: {
-        getLinkAgeListTwo: function (e, t) {
-          var r = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function o() {
-            var n, a, i;
-            return regeneratorRuntime.wrap(function (o) {
-              while (1) switch (o.prev = o.next) {
-                case 0:
-                  return n = {
-                    pid: r.pid,
-                    cid: t.id,
-                    sub_id: t.option_value
-                  }, o.next = 3, Object(u["a"])(n);
-                case 3:
-                  if (a = o.sent, 200 == a.data.status) {
-                    o.next = 6;
-                    break;
-                  }
-                  return o.abrupt("return", r.$message.error(a.data.msg));
-                case 6:
-                  i = a.data.data[0].son.map(function (e) {
-                    return e.option_value = Number(e.checkSubId), e;
-                  }), e.optionArr.forEach(function (e) {
-                    20 == e.option_type && (e.son = i);
-                  }), r.orderGetTotal();
-                case 9:
-                case "end":
-                  return o.stop();
-              }
-            }, o);
-          }))();
-        },
-        getLinkAgeList: function (e, t) {
-          var r = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function o() {
-            var n, a, i;
-            return regeneratorRuntime.wrap(function (o) {
-              while (1) switch (o.prev = o.next) {
-                case 0:
-                  return n = {
-                    pid: r.pid,
-                    cid: t.id,
-                    sub_id: t.option_value
-                  }, o.next = 3, Object(u["a"])(n);
-                case 3:
-                  if (a = o.sent, 200 == a.data.status) {
-                    o.next = 6;
-                    break;
-                  }
-                  return o.abrupt("return", r.$message.error(a.data.msg));
-                case 6:
-                  i = a.data.data[0].son.map(function (e) {
-                    return e.option_value = Number(e.checkSubId), e;
-                  }), e.optionArr.forEach(function (e) {
-                    20 == e.option_type && (e.son = i);
-                  }), r.orderGetTotal();
-                case 9:
-                case "end":
-                  return o.stop();
-              }
-            }, o);
-          }))();
+        async getLinkAgeList(row, option, parent = option) {
+          const loadVersion = row.loadVersion;
+          const linkageVersion = ++parent.linkageVersion;
+          const current = () => this.productArr.includes(row) && row.loadVersion === loadVersion
+            && parent.linkageVersion === linkageVersion;
+          try {
+            const { data } = await u["a"]({
+              pid: row.id,
+              cid: option.id,
+              sub_id: option.option_value
+            });
+            if (!current()) return;
+            if (data?.status !== 200) {
+              this.$message.error(data?.msg || this.$lang.request_failed);
+              return;
+            }
+            parent.son = asList(asList(data.data)[0]?.son).map(configureLinkageOption);
+            this.orderGetTotal();
+          } catch (error) {
+            if (current() && !error?.__CANCEL__) {
+              this.$message.error(error?.response?.data?.msg || this.$lang.request_failed);
+            }
+          }
         },
         nullMethod: function () {},
         clearUid: function () {
@@ -409,34 +417,33 @@ export default function (e, t, r) {
             }, o);
           }))();
         },
-        getOrderCreatePageInfo: function (e, t, r) {
-          var o = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function r() {
-            var n, a, s, c;
-            return regeneratorRuntime.wrap(function (r) {
-              while (1) switch (r.prev = r.next) {
-                case 0:
-                  return r.next = 2, Object(i["q"])({
-                    uid: o.formData.uid,
-                    pid: t ? t.id : void 0,
-                    flag: e || void 0
-                  });
-                case 2:
-                  if (n = r.sent, a = n.data, 400 !== a.status) {
-                    r.next = 8;
-                    break;
-                  }
-                  return o.$message.error(a.msg), o.$router.go(-1), r.abrupt("return");
-                case 8:
-                  e ? (t.cycleListOptions = a.data.product.cycle, t.cycle = a.data.product.cycle.length ? a.data.product.cycle[0].value : "", o.orderGetTotal()) : (s = a.data, c = s.users.map(function (e) {
-                    return e.id;
-                  }), Array.isArray(s.default) || c.includes(s.default.id) || s.users.push(s.default), o.uidOptions = s.users);
-                case 9:
-                case "end":
-                  return r.stop();
-              }
-            }, r);
-          }))();
+        async getOrderCreatePageInfo(flag, row) {
+          try {
+            const { data } = await i["q"]({
+              uid: this.formData.uid,
+              pid: row?.id,
+              flag: flag || undefined
+            });
+            if (!data || (data.status != null && data.status !== 200)) {
+              throw new Error(data?.msg || this.$lang.request_failed);
+            }
+            if (flag) {
+              const cycles = data.data?.product?.cycle;
+              if (!Array.isArray(cycles)) throw new Error(this.$lang.request_failed);
+              return cycles.filter(cycle => typeof cycle?.value === "string" && cycle.value !== "");
+            }
+            const users = asList(data.data?.users);
+            const defaultUser = data.data?.default;
+            if (defaultUser?.id && !users.some(user => user.id === defaultUser.id)) {
+              users.push(defaultUser);
+            }
+            this.uidOptions = users;
+          } catch (error) {
+            if (flag) throw error;
+            if (!error?.__CANCEL__) {
+              this.$message.error(error?.response?.data?.msg || this.$lang.request_failed);
+            }
+          }
         },
         promoCodePage: function () {
           var e = this;
@@ -512,208 +519,171 @@ export default function (e, t, r) {
         resetForm: function () {
           this.$refs.promo_codeForm.resetFields();
         },
-        productSelectChange: function (e, t) {
-          var r = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function o() {
-            var n, a;
-            return regeneratorRuntime.wrap(function (o) {
-              while (1) switch (o.prev = o.next) {
-                case 0:
-                  return r.pid = e, o.next = 3, Object(i["o"])({
-                    pid: e
-                  });
-                case 3:
-                  n = o.sent, a = n.data, 200 !== a.status ? r.$message.error(a.msg) : r.productArr.forEach(function (o, n) {
-                    if (o.id === e && n === t) {
-                      if (r.getOrderCreatePageInfo(1, o, t), o.name = a.product.name, (a.option || []).forEach(function (e, t) {
-                        if (1 === e.option_type || 2 === e.option_type || 6 === e.option_type || 8 === e.option_type || 10 === e.option_type || 13 === e.option_type) e.child && e.child !== {} ? e.option_value = s(e.child)[0].id : e.option_value = void 0;else if (20 === e.option_type) {
-                          e.option_value = Number(e.checkSubId);
-                          var r = e.son.map(function (e) {
-                            return e.option_value = Number(e.checkSubId), e;
-                          });
-                          o.optionArr.forEach(function (e) {
-                            20 == e.option_type && (e.son = r);
-                          });
-                        } else if (3 === e.option_type) e.option_value = void 0;else if ([4, 7, 9, 11, 14, 15, 16, 17, 18, 19].includes(e.option_type)) e.option_value = e.qty_minimum;else if (5 === e.option_type) {
-                          var n = [],
-                            a = function (t) {
-                              var r = [];
-                              (e.child[t].child || []).forEach(function (e) {
-                                r.push({
-                                  label: e.version,
-                                  value: e.id
-                                });
-                              }), n.push({
-                                label: e.child[t].system,
-                                value: e.child[t].system,
-                                icon: e.child[t].ico_url,
-                                children: r
-                              });
-                            };
-                          for (var i in e.child) a(i);
-                          e.child = n, e.option_value = [], e.child.length ? (e.option_value.push(e.child[0].value), e.child[0].children.length ? e.option_value.push(e.child[0].children[0].value) : e.option_value = void 0) : e.option_value = void 0;
-                        } else if (12 === e.option_type) {
-                          var c = [],
-                            l = function (t) {
-                              var r = [];
-                              (e.child[t].area || []).forEach(function (e) {
-                                r.push({
-                                  label: e.area_zh,
-                                  value: e.id
-                                });
-                              }), c.push({
-                                label: t,
-                                value: t,
-                                icon: e.child[t].country_code,
-                                children: r
-                              });
-                            };
-                          for (var u in e.child) l(u);
-                          e.child = c, e.option_value = [], e.child.length ? (e.option_value.push(e.child[0].value), e.child[0].children.length ? e.option_value.push(e.child[0].children[0].value) : e.option_value = void 0) : e.option_value = void 0;
-                        }
-                      }), o.optionArr = a.option.length ? a.option : [], (a.custom_fields || []).forEach(function (e, t) {
-                        e.fieldvalue = void 0;
-                      }), o.customFieldsArr = a.custom_fields.length ? a.custom_fields : [], a.os === []) o.dcimOsOptions = a.os;else for (var i in o.dcimOsOptions = [], a.os) o.dcimOsOptions.push(a.os[i]);
-                      o.dcimOsId = o.dcimOsOptions.length ? o.dcimOsOptions[0].id : "", r.dcimSelectChange(o.id, o.dcimOsId, o.dcimOsOptions);
-                    }
-                  });
-                case 6:
-                case "end":
-                  return o.stop();
-              }
-            }, o);
-          }))();
-        },
-        dcimSelectChange: function (e, t, r) {
-          (this.productArr || []).forEach(function (o) {
-            e === o.id && (r || []).forEach(function (e) {
-              t === e.id && (o.dcimOsVersionOptions = e.child || [], o.dcimOsVersionId = e.child.length ? e.child[0].id : void 0);
+        async productSelectChange(pid, index) {
+          const row = this.productArr[index];
+          if (!row) return;
+          const loadVersion = ++row.loadVersion;
+          Object.assign(row, emptyProductConfig());
+          this.clearQuote();
+          if (!pid) return;
+
+          const current = () => this.productArr.includes(row) && row.id === pid && row.loadVersion === loadVersion;
+          try {
+            const { data } = await i["o"]({ pid });
+            if (!current()) return;
+            if (data?.status !== 200 || !data.product) {
+              throw new Error(data?.msg || this.$lang.request_failed);
+            }
+            const cycles = await this.getOrderCreatePageInfo(1, row);
+            if (!current()) return;
+
+            const options = asList(data.option).map(configureOption);
+            const customFields = asList(data.custom_fields).map(field => ({ ...field, fieldvalue: undefined }));
+            const osOptions = asList(data.os);
+            Object.assign(row, {
+              name: data.product.name || "",
+              cycle: cycles[0]?.value,
+              cycleListOptions: cycles,
+              configLoaded: true,
+              optionArr: options,
+              customFieldsArr: customFields,
+              dcimOsOptions: osOptions,
+              dcimOsId: osOptions[0]?.id ?? ""
             });
-          });
+            this.dcimSelectChange(row);
+            this.orderGetTotal();
+          } catch (error) {
+            if (current() && !error?.__CANCEL__) {
+              this.$message.error(error?.response?.data?.msg || (error?.response ? undefined : error?.message)
+                || this.$lang.request_failed);
+            }
+          }
         },
-        addOtherProduct: function () {
-          this.productArr.push({
-            name: "",
-            id: void 0,
-            cycle: void 0,
-            cycleListOptions: [],
-            qty: 1,
-            interior_price: void 0,
-            interior_price_renew: void 0,
-            optionArr: [],
-            customFieldsArr: [],
-            dcimOsOptions: [],
-            dcimOsId: "",
-            dcimOsVersionOptions: [],
-            dcimOsVersionId: ""
-          });
+        dcimSelectChange(row) {
+          const system = row.dcimOsOptions.find(option => option.id === row.dcimOsId);
+          row.dcimOsVersionOptions = asList(system?.child);
+          row.dcimOsVersionId = row.dcimOsVersionOptions[0]?.id ?? "";
         },
-        deleteProduct: function (e) {
-          this.productArr.splice(e, 1), this.orderGetTotal();
+        addOtherProduct() {
+          this.productArr.push(productRow());
         },
-        orderGetTotal: function () {
-          var e = this;
-          return Object(a["a"])(regeneratorRuntime.mark(function t() {
-            var r, o, n;
-            return regeneratorRuntime.wrap(function (t) {
-              while (1) switch (t.prev = t.next) {
-                case 0:
-                  return window.cancel(), r = {
-                    pid: [],
-                    billingcycle: [],
-                    qty: [],
-                    configoption: [],
-                    price_override: [],
-                    price_override_renew: [],
-                    uid: e.formData.uid,
-                    customfield: [],
-                    code: e.formData.promo_code
-                  }, e.productArr.forEach(function (e, t) {
-                    r.pid.push(e.id), r.billingcycle.push(e.cycle), r.qty.push(e.qty), r.price_override.push(e.interior_price), r.price_override_renew.push(e.interior_price_renew), r.configoption[t] = [], (e.optionArr || []).forEach(function (e) {
-                      var o = e.option_value;
-                      5 === e.option_type || 12 === e.option_type ? r.configoption[t][e.id] = o ? o[o.length - 1] : o : (r.configoption[t][e.id] = o, (e.son || []).forEach(function (e) {
-                        r.configoption[t][e.id] = e.option_value;
-                      }));
-                    }), r.customfield[t] = [], (e.customFieldsArr || []).forEach(function (e) {
-                      r.customfield[t][e.id] = e.fieldvalue;
-                    });
-                  }), t.next = 5, Object(i["l"])(e.$qs.stringify(r));
-                case 5:
-                  o = t.sent, n = o.data, 200 !== n.status ? ("用户不存在" === n.msg ? e.$refs.elForm.validateField("uid", function (e) {}) : e.$message.error(n.msg), e.asyncOrderData = void 0) : (e.asyncOrderData = n, e.asyncOrderData.saleproducts ? e.youhuiFlag = !0 : e.youhuiFlag = !1);
-                case 8:
-                case "end":
-                  return t.stop();
+        deleteProduct(index) {
+          this.productArr.splice(index, 1);
+          this.orderGetTotal();
+        },
+        rowReady(row) {
+          return Boolean(row.id) && row.configLoaded && Boolean(row.cycle)
+            && row.cycleListOptions.some(cycle => cycle.value === row.cycle);
+        },
+        selectedConfig(row) {
+          const config = {};
+          for (const option of row.optionArr) {
+            let value = option.option_value;
+            if (option.option_type === 5 || option.option_type === 12) {
+              value = Array.isArray(value) && value.length > 1 ? value[value.length - 1] : undefined;
+            }
+            if (value != null && value !== "") config[option.id] = value;
+            for (const child of option.son || []) {
+              if (child.option_value != null && child.option_value !== "") {
+                config[child.id] = child.option_value;
               }
-            }, t);
-          }))();
+            }
+          }
+          return config;
         },
-        submitOrder: function () {
-          var e = this;
-          if (this.productArr[0].id) {
-            this.formData.ops = [];
-            var t = !0;
-            this.productArr.forEach(function (r) {
-              e.$valIsNull(r.id) && (t = !1);
-              var o = {};
-              (r.customFieldsArr || []).forEach(function (e) {
-                o[e.id] = e.fieldvalue;
-              });
-              var n = {};
-              (r.optionArr || []).forEach(function (e) {
-                5 === e.option_type || 12 === e.option_type ? n[e.id] = e.option_value[1] : (n[e.id] = e.option_value, (e.son || []).forEach(function (e) {
-                  n[e.id] = e.option_value;
-                }));
-              });
-              var a = {};
-              (r.dcimOsVersionOptions || []).forEach(function (e) {
-                r.dcimOsVersionId === e.id && (a[e.id] = e.name);
-              }), e.formData.ops.push({
-                pid: r.id,
-                billingcycle: r.cycle,
-                qty: r.qty,
-                interior_price: r.interior_price,
-                interior_price_renew: r.interior_price_renew,
-                customfield: o,
-                configoptions: n,
-                os: a
-              });
-            }), this.$refs.elForm.validate(function () {
-              var r = Object(a["a"])(regeneratorRuntime.mark(function r(o) {
-                var n, a;
-                return regeneratorRuntime.wrap(function (r) {
-                  while (1) switch (r.prev = r.next) {
-                    case 0:
-                      if (o) {
-                        r.next = 4;
-                        break;
-                      }
-                      return r.abrupt("return", !1);
-                    case 4:
-                      if (t) {
-                        r.next = 7;
-                        break;
-                      }
-                      return e.$message.warning(e.$lang.select_product_message), r.abrupt("return");
-                    case 7:
-                      return e.submitLoading = !0, r.next = 10, Object(i["c"])(e.formData);
-                    case 10:
-                      n = r.sent, a = n.data, 200 !== a.status ? e.$message.error(a.msg) : (e.$message.success(a.msg), e.$router.push({
-                        path: "order-detail",
-                        query: {
-                          id: a.data.orderid
-                        }
-                      })), e.submitLoading = !1;
-                    case 14:
-                    case "end":
-                      return r.stop();
-                  }
-                }, r);
-              }));
-              return function (e) {
-                return r.apply(this, arguments);
+        selectedCustomFields(row) {
+          return Object.fromEntries(row.customFieldsArr.map(field => [field.id, field.fieldvalue]));
+        },
+        clearQuote() {
+          this.asyncOrderData = undefined;
+          this.youhuiFlag = false;
+          return ++this.quoteVersion;
+        },
+        async orderGetTotal() {
+          const quoteVersion = this.clearQuote();
+          const rows = this.productArr.filter(row => row.id);
+          if (!rows.length || rows.some(row => !this.rowReady(row))) return;
+
+          const params = {
+            pid: rows.map(row => row.id),
+            billingcycle: rows.map(row => row.cycle),
+            qty: rows.map(row => row.qty),
+            configoption: rows.map(row => this.selectedConfig(row)),
+            price_override: rows.map(row => row.interior_price),
+            price_override_renew: rows.map(row => row.interior_price_renew),
+            uid: this.formData.uid,
+            customfield: rows.map(row => this.selectedCustomFields(row)),
+            code: this.formData.promo_code
+          };
+          try {
+            const { data } = await i["l"](this.$qs.stringify(params));
+            if (quoteVersion !== this.quoteVersion) return;
+            if (data?.status !== 200) {
+              if (data?.msg === "用户不存在") {
+                this.$refs.elForm.validateField("uid", function () {});
+              } else {
+                this.$message.error(data?.msg || this.$lang.request_failed);
+              }
+              return;
+            }
+            this.asyncOrderData = data;
+            this.youhuiFlag = Boolean(data.saleproducts);
+          } catch (error) {
+            if (quoteVersion === this.quoteVersion && !error?.__CANCEL__) {
+              this.$message.error(error?.response?.data?.msg || this.$lang.request_failed);
+            }
+          }
+        },
+        async submitOrder() {
+          if (this.submitLoading) return;
+          if (!this.productArr[0]?.id) {
+            this.$message.warning(this.$lang.select_product);
+            return;
+          }
+          if (this.productArr.some(row => !row.id)) {
+            this.$message.warning(this.$lang.select_product_message);
+            return;
+          }
+          if (this.productArr.some(row => !this.rowReady(row))) {
+            this.$message.warning(this.$lang.select_payment_period);
+            return;
+          }
+
+          this.submitLoading = true;
+          try {
+            const valid = await new Promise(resolve => this.$refs.elForm.validate(resolve));
+            if (!valid) return;
+            if (this.productArr.some(row => !this.rowReady(row))) {
+              this.$message.warning(this.$lang.select_payment_period);
+              return;
+            }
+            this.formData.ops = this.productArr.map(row => {
+              const version = row.dcimOsVersionOptions.find(option => option.id === row.dcimOsVersionId);
+              return {
+                pid: row.id,
+                billingcycle: row.cycle,
+                qty: row.qty,
+                interior_price: row.interior_price,
+                interior_price_renew: row.interior_price_renew,
+                customfield: this.selectedCustomFields(row),
+                configoptions: this.selectedConfig(row),
+                os: version ? { [version.id]: version.name } : {}
               };
-            }());
-          } else this.$message.warning(this.$lang.select_product);
+            });
+            const { data } = await i["c"](this.formData);
+            if (data?.status !== 200) {
+              this.$message.error(data?.msg || this.$lang.request_failed);
+              return;
+            }
+            this.$message.success(data.msg);
+            this.$router.push({ path: "order-detail", query: { id: data.data.orderid } });
+          } catch (error) {
+            if (!error?.__CANCEL__) {
+              this.$message.error(error?.response?.data?.msg || this.$lang.request_failed);
+            }
+          } finally {
+            this.submitLoading = false;
+          }
         },
         checkCustomFields: function (e) {
           var t = new RegExp(/^(((ht|f)tps?):\/\/)?[\w-]+(\.[\w-]+)+([\w.,@?^=%&:/~+#-]*[\w@?^=%&/~+#-])?$/);

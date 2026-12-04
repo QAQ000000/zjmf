@@ -85,6 +85,30 @@ test('parallel supplier and option loads are exempt from request deduplication u
     assert.deepEqual(cancelled, ['取消重复请求']);
 });
 
+test('identical order row configuration and cycle reads may run in parallel', async () => {
+    const {configure, cancelled} = requestFixture();
+    for (const [url, params] of [
+        ['orders/set_config', {pid: 17}],
+        ['order/create_page', {pid: 17, uid: 8, flag: 1}],
+        ['https://fixture.example/management/order/create_page/?pid=17&flag=1', {}],
+    ]) {
+        await configure({url, params: {...params}, baseURL: '.', method: 'get'});
+        await configure({url, params: {...params}, baseURL: '.', method: 'get'});
+    }
+    assert.deepEqual(cancelled, []);
+
+    for (const [url, method, params] of [
+        ['order/create_page', 'get', {}],
+        ['order/create_page', 'get', {pid: 17, flag: 0}],
+        ['orders/set_config', 'post', {pid: 17}],
+        ['order/create_page', 'post', {pid: 17, flag: 1}],
+    ]) {
+        await configure({url, method, params: {...params}, baseURL: '.'});
+        await configure({url, method, params: {...params}, baseURL: '.'});
+    }
+    assert.deepEqual(cancelled, Array(4).fill('取消重复请求'));
+});
+
 for (const [file, method] of [['AddRecords.vue', 'downloadAuth'], ['AuthenticationSetting.vue', 'downloadFile']]) {
     test(`${file} authorization downloads use the active API base`, () => {
         const location = fixtureLocation('https://fixture.example/management/#/login');

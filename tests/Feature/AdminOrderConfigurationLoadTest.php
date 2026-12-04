@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\OrderController;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -130,6 +131,136 @@ class AdminOrderConfigurationLoadTest extends TestCase
         ];
     }
 
+    public static function optionLabels(): array
+    {
+        return [
+            'no pipe' => ['内存', '8 GB', '内存', '8 GB'],
+            'empty second segment' => ['memory|', 'ram||ignored', 'memory|', 'ram||ignored'],
+            'zero second segment' => ['memory|0', 'ram|0|ignored', 'memory|0', 'ram|0|ignored'],
+            'multiple pipes' => ['memory|内存|ignored', 'ram|8 GB|ignored', '内存', '8 GB'],
+        ];
+    }
+
+    #[DataProvider('optionLabels')]
+    public function test_ordinary_option_labels_preserve_legacy_pipe_fallback(
+        string $name, string $subName, string $label, string $subLabel
+    ): void {
+        $this->seedProduct('recurring', false, ['monthly' => 10]);
+        $this->seedConfigurationGroup();
+        $this->seedOption(31, 1, $name, $subName);
+
+        $response = $this->getReadOnly('/admin/orders/set_config?pid=11')
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('option.0.option_name', $label)
+            ->assertJsonPath('option.0.child.0.id', 131)
+            ->assertJsonPath('option.0.child.0.option_name', $subLabel);
+        $this->assertSame(5.0, (float) $response->json('option.0.child.0.child.1.monthly'));
+        $this->assertSame($response->json('option.0.child'), $response->json('option.0.sub'));
+    }
+
+    public static function osLabels(): array
+    {
+        return [
+            'no separators and known OS icon' => ['Ubuntu22.04', 'ubuntu', 'Ubuntu22.04', 3],
+            'no caret and unknown OS icon' => ['custom|CustomOS', 'customos', 'CustomOS', 9],
+            'empty caret segment' => ['ubuntu|Ubuntu^', 'ubuntu^', 'Ubuntu^', 9],
+            'zero caret segment' => ['ubuntu|Ubuntu^0', 'ubuntu^', 'Ubuntu^0', 9],
+            'multiple caret and pipe segments' => ['ubuntu|Ubuntu^22.04^ignored|ignored', 'ubuntu', '22.04', 3],
+        ];
+    }
+
+    #[DataProvider('osLabels')]
+    public function test_os_options_preserve_version_group_and_icon(
+        string $subName, string $system, string $version, int $icon
+    ): void {
+        $this->seedProduct('recurring', false, ['monthly' => 10]);
+        $this->seedConfigurationGroup();
+        $this->seedOption(31, 5, '操作系统', $subName);
+        $svg = file_get_contents(public_path("upload/common/system/{$icon}.svg"));
+        $this->assertNotFalse($svg);
+
+        $response = $this->getReadOnly('/admin/orders/set_config?pid=11')
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('option.0.option_name', '操作系统')
+            ->assertJsonPath("option.0.child.{$system}.system", $system)
+            ->assertJsonPath("option.0.child.{$system}.ico_url", 'data:image/svg+xml;base64,'.base64_encode($svg))
+            ->assertJsonPath("option.0.child.{$system}.child.0.id", 131)
+            ->assertJsonPath("option.0.child.{$system}.child.0.version", $version)
+            ->assertJsonMissingPath("option.0.child.{$system}.child.0.option_name");
+        $this->assertSame(5.0, (float) $response->json("option.0.child.{$system}.child.0.child.1.monthly"));
+        $this->assertSame($response->json('option.0.child'), $response->json('option.0.sub'));
+    }
+
+    public static function datacenterLabels(): array
+    {
+        return [
+            'no separators' => ['香港', '', '', ''],
+            'two caret fields' => ['hk|CN^中国', 'CN', '中国', ''],
+            'empty region' => ['hk|CN^中国^', 'CN', '中国', ''],
+            'zero region' => ['hk|CN^中国^0^ignored', 'CN', '中国', ''],
+            'zero country label' => ['hk|CN^0', '', '', ''],
+            'extra fields' => ['hk|CN^中国^香港^ignored|ignored', 'CN', '中国', '香港'],
+        ];
+    }
+
+    #[DataProvider('datacenterLabels')]
+    public function test_datacenter_options_preserve_legacy_country_and_area_group(
+        string $subName, string $countryCode, string $countryLabel, string $area
+    ): void {
+        $this->seedProduct('recurring', false, ['monthly' => 10]);
+        $this->seedConfigurationGroup();
+        $this->seedOption(31, 12, '机房', $subName);
+
+        $response = $this->getReadOnly('/admin/orders/set_config?pid=11')
+            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('option.0.option_name', '机房');
+        $group = $response->json('option.0.child')[$countryLabel];
+        $this->assertSame($countryCode, $group['country_code']);
+        $this->assertSame(131, $group['area'][0]['id']);
+        $this->assertSame($countryCode, $group['area'][0]['country_code']);
+        $this->assertSame($countryLabel, $group['area'][0]['option_name']);
+        $this->assertSame($area, $group['area'][0]['area']);
+        $this->assertSame($area, $group['area'][0]['area_zh']);
+        $this->assertSame(5.0, (float) $group['area'][0]['child'][1]['monthly']);
+        $this->assertSame($response->json('option.0.child'), $response->json('option.0.sub'));
+    }
+
+    public function test_missing_suboptions_and_prices_keep_the_existing_empty_option_shapes(): void
+    {
+        $this->seedProduct('recurring', false, ['monthly' => 10]);
+        $this->seedConfigurationGroup();
+        $this->seedOption(31, 1, '空配置', '已删除子项');
+        $this->seedOption(32, 12, '机房', 'CN^中国^香港');
+        $this->seedOption(33, 5, '操作系统', 'Ubuntu^22.04');
+        DB::table('product_config_options_sub')->where('id', 131)->delete();
+        DB::table('pricing')->where('type', 'configoptions')->whereIn('relid', [131, 132, 133])->delete();
+        DB::table('currencies')->insert(['id' => 2, 'code' => 'USD', 'prefix' => '$', 'suffix' => '', 'default' => 0]);
+        DB::table('pricing')->insert(['type' => 'configoptions', 'relid' => 133, 'currency' => 2, 'monthly' => 5]);
+
+        $this->getReadOnly('/admin/orders/set_config?pid=11')
+            ->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonCount(3, 'option')
+            ->assertJsonPath('option.0.sub', null)->assertJsonMissingPath('option.0.child')
+            ->assertJsonPath('option.1.sub', null)->assertJsonMissingPath('option.1.child')
+            ->assertJsonPath('option.2.sub', [])->assertJsonPath('option.2.child', []);
+    }
+
+    public function test_product_deleted_during_configuration_load_returns_product_not_found(): void
+    {
+        $this->seedProduct('recurring', false, ['monthly' => 10]);
+        $removed = false;
+        DB::listen(function (QueryExecuted $query) use (&$removed): void {
+            if (!$removed && str_contains($query->sql, 'products') && preg_match('/^select\b/i', ltrim($query->sql))) {
+                $removed = true;
+                DB::table('products')->where('id', 11)->delete();
+            }
+        });
+
+        $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/orders/set_config?pid=11')
+            ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', lang('产品不存在'));
+        $this->assertTrue($removed);
+        $this->assertDatabaseMissing('products', ['id' => 11]);
+    }
+
     #[DataProvider('billingCycles')]
     public function test_payment_period_response_preserves_frontend_labels_and_values(
         string $payType, bool $trial, array $prices, array $expectedCycles
@@ -255,6 +386,12 @@ class AdminOrderConfigurationLoadTest extends TestCase
         DB::table('pricing')->insert([
             'type' => 'configoptions', 'relid' => $id + 100, 'currency' => 1, 'monthly' => 5,
         ]);
+    }
+
+    private function seedConfigurationGroup(): void
+    {
+        DB::table('product_config_groups')->insert(['id' => 21, 'name' => '配置组']);
+        DB::table('product_config_links')->insert(['pid' => 11, 'gid' => 21]);
     }
 
     private function createTables(): void

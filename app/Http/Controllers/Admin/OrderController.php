@@ -1025,6 +1025,9 @@ class OrderController extends GetUserController
 		}
 		$fields = (new \app\common\logic\Customfields())->getCartCustomField($pid, 1);
 		$product = (new \app\common\logic\Cart())->getProductPricing($pid, $currencyid);
+		if (!$product) {
+			return jsonrule(["status" => 400, "msg" => lang("产品不存在")]);
+		}
 		$alloption = controller("home/Cart")->getOptions($pid, $currencyid, true);
 		return jsonrule(["status" => 200, "msg" => "请求成功", "product" => $product, "option" => $alloption, "custom_fields" => $fields]);
 	}

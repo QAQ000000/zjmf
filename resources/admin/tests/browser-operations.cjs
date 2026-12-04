@@ -191,6 +191,151 @@ async function addOrder(site, pageFor, stylesheet) {
         style: await stylesheet(page.locator('.order-info'), ['paddingLeft', 'paddingRight'])};
 }
 
+async function verifyAddOrderRecovery(site, pageFor) {
+    const products = [
+        {id: productId, name: productName},
+        {id: 42, name: 'Fixture unavailable configuration'},
+        {id: 43, name: 'Fixture unavailable period'},
+        {id: 44, name: 'Fixture delayed product'},
+    ];
+    const allowed = {
+        ...fixtures,
+        'GET common/get_product_list': () => ({
+            status: 200, client_groups: [{id: 9, name: 'Fixture group', product: products}],
+        }),
+        'GET orders/set_config': ({query}) => ({
+            status: 200, product: {name: products.find(item => String(item.id) === query.pid).name},
+            option: [
+                {id: 1, option_type: 1, option_name: 'Empty dropdown', sub: null},
+                {id: 2, option_type: 5, option_name: 'Empty OS', child: {}},
+                {id: 3, option_type: 12, option_name: 'Empty region', child: []},
+            ],
+            custom_fields: [],
+        }),
+        'GET order/create_page': args => args.query.pid === '43'
+            ? {status: 400, msg: 'Fixture period rejected'} : fixtures['GET order/create_page'](args),
+    };
+    const page = await pageFor('add-order-recovery', true, {fixtures: allowed});
+    const period = page.getByPlaceholder('请选择付款周期', {exact: true});
+    const submit = page.getByRole('button', {name: '提交订单', exact: true});
+    const selector = page.getByPlaceholder('请选择产品/服务', {exact: true});
+    const choose = async (product, index = 0) => {
+        await selector.nth(index).click();
+        await page.locator('.el-select-dropdown__item:visible').getByText(product.name, {exact: true}).click();
+    };
+    const assertInvalidated = async () => {
+        await expectValue(period, '');
+        assert.ok(await period.isDisabled());
+        assert.equal(await page.locator('h3.total').filter({hasText: '¥12.50'}).count(), 0);
+        assert.equal(new URL(page.url()).hash, '#/add-order');
+    };
+
+    let respondToDelayed;
+    let respondToPairConfig;
+    let respondToPairPeriods;
+    let pairMode = false;
+    const delayed = new Promise(resolve => { respondToDelayed = resolve; });
+    const pairConfig = new Promise(resolve => { respondToPairConfig = resolve; });
+    const pairPeriods = new Promise(resolve => { respondToPairPeriods = resolve; });
+    await page.route('**/admin/order/create_page?*', async route => {
+        if (pairMode) await pairPeriods;
+        await route.continue();
+    });
+    await page.route('**/admin/orders/set_config?*', async route => {
+        const pid = new URL(route.request().url()).searchParams.get('pid');
+        if (pid === '42') {
+            await route.fulfill({status: 500, json: {msg: 'Fixture configuration rejected'}});
+        } else if (pid === '44') {
+            await delayed;
+            await route.continue();
+        } else {
+            if (pairMode) await pairConfig;
+            await route.continue();
+        }
+    });
+    try {
+        await page.goto(site.url + '#/add-order');
+        await chooseCustomer(page);
+        await choose(products[0]);
+        await expectValue(period.first(), 'Fixture monthly');
+        await page.locator('h3.total').filter({hasText: '¥12.50'}).waitFor();
+        await page.getByText('Empty dropdown', {exact: true}).waitFor();
+
+        const beforeFailure = site.calls.length;
+        await choose(products[1]);
+        await page.getByText('Fixture configuration rejected', {exact: true}).waitFor();
+        await assertInvalidated();
+        await submit.click();
+        assert.equal(site.calls.slice(beforeFailure).filter(call =>
+            ['POST get_total', 'POST order/create'].includes(call.endpoint)).length, 0);
+
+        await choose(products[2]);
+        await page.getByText('Fixture period rejected', {exact: true}).waitFor();
+        await assertInvalidated();
+
+        const delayedRequest = page.waitForRequest(request =>
+            request.url().includes('/orders/set_config?') && new URL(request.url()).searchParams.get('pid') === '44');
+        await choose(products[3]);
+        await delayedRequest;
+        await choose(products[0]);
+        await page.locator('h3.total').filter({hasText: '¥12.50'}).waitFor();
+        await expectValue(period.first(), 'Fixture monthly');
+        const lateResponse = page.waitForResponse(response =>
+            response.url().includes('/orders/set_config?') && new URL(response.url()).searchParams.get('pid') === '44');
+        respondToDelayed();
+        await lateResponse;
+        await page.locator('h3.total').filter({hasText: '¥12.50'}).waitFor();
+        assert.equal(await page.getByRole('heading', {name: products[3].name}).count(), 0);
+        assert.equal(site.calls.filter(call => call.flow === 'add-order-recovery' && call.endpoint === 'GET order/create_page'
+            && call.query.pid === '44').length, 0);
+
+        await submit.click();
+        await page.getByText(orderMessage, {exact: true}).waitFor();
+        const request = oneCall(site, 'POST order/create', beforeFailure);
+        assert.deepEqual(request.body.ops[0].configoptions, {});
+        assert.equal(request.body.ops[0].pid, productId);
+        assert.equal(request.body.ops[0].billingcycle, 'monthly');
+
+        const addProduct = page.getByRole('button').filter({has: page.locator('.el-icon-circle-plus-outline')});
+        await addProduct.click();
+        await addProduct.click();
+        pairMode = true;
+        const waitForBoth = endpoint => {
+            let count = 0;
+            return page.waitForRequest(request => {
+                const url = new URL(request.url());
+                return url.pathname.endsWith(endpoint) && url.searchParams.get('pid') === String(productId) && ++count === 2;
+            });
+        };
+        const bothConfigs = waitForBoth('/orders/set_config');
+        const bothPeriods = waitForBoth('/order/create_page');
+        const pairQuote = page.waitForResponse(response => {
+            if (!response.url().includes('/get_total?')) return false;
+            const form = new URLSearchParams(response.request().postData());
+            return form.get('billingcycle[2]') === 'monthly';
+        });
+        const interact = async () => {
+            await choose(products[0], 1);
+            const second = selector.nth(2);
+            await second.press('ArrowDown');
+            await second.press('Enter');
+            await expectValue(second, productName);
+        };
+        await Promise.all([
+            interact(),
+            bothConfigs.then(respondToPairConfig),
+            bothPeriods.then(respondToPairPeriods),
+            pairQuote,
+        ]);
+        assert.equal((await pairQuote).status(), 200);
+        for (let index = 0; index < 3; index++) await expectValue(period.nth(index), 'Fixture monthly');
+    } finally {
+        respondToDelayed();
+        respondToPairConfig();
+        respondToPairPeriods();
+    }
+}
+
 async function loadTicketEditor(page, site, language) {
     const assetPaths = [language, 'skins/lightgray/skin.min.css', 'skins/lightgray/content.min.css']
         .map(file => '/admin/tinymce/' + file);
@@ -484,4 +629,4 @@ async function verifySalesFilters(site, pageFor) {
     await sales.getByPlaceholder('请选择类型', {exact: true}).waitFor();
 }
 
-module.exports = {fixtures, exercise, verifySalesLabels, verifyOrderActions, verifySalesFilters};
+module.exports = {fixtures, exercise, verifySalesLabels, verifyOrderActions, verifySalesFilters, verifyAddOrderRecovery};

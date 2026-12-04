@@ -71,7 +71,14 @@ export default function (module, exports, requireModule) {
               t.withCredentials = false;
               t.xsrfCookieName = null;
             }
-            const allowParallel = /\/(?:zjmf_finance_api\/upstreamhost|options\/edit_config\/[^/]+)\/?$/.test(requestUrl.pathname);
+            const allowParallelOrderRead = t.method === "get" && (
+              /\/orders\/set_config\/?$/.test(requestUrl.pathname) || (
+                /\/order\/create_page\/?$/.test(requestUrl.pathname)
+                && [1, "1"].includes(t.params?.flag ?? requestUrl.searchParams.get("flag"))
+              )
+            );
+            const allowParallel = allowParallelOrderRead
+              || /\/(?:zjmf_finance_api\/upstreamhost|options\/edit_config\/[^/]+)\/?$/.test(requestUrl.pathname);
             return n = m(t, !0), !allowParallel && b(n, !0), t.cancelToken = new g(function (e) {
               pendingRequests[n] = e, storeModule["a"].commit("pushToken", {
                 cancelToken: e

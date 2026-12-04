@@ -224,7 +224,7 @@ function normalizeAsset(url) {
     return new URL(url).pathname.replace(/\.[0-9a-f]{8,64}(?=\.(?:js|css)$)/, '');
 }
 
-async function collect(browser, root, frozen = false, htmlOnly = false) {
+async function collect(browser, root, frozen = false, htmlOnly = false, addOrderOnly = false) {
     const site = await startSite(root, frozen);
     const contexts = [];
     const errors = [];
@@ -293,6 +293,15 @@ async function collect(browser, root, frozen = false, htmlOnly = false) {
     }
 
     try {
+        if (addOrderOnly) {
+            await operations.verifyAddOrderRecovery(site, pageFor);
+            assert.deepEqual(rejected, [], 'unhandled browser rejections');
+            assert.deepEqual(errors, [], 'uncaught browser errors');
+            assert.deepEqual(responseErrors, ['add-order-recovery 500 /admin/orders/set_config']);
+            assert.deepEqual(site.unmatched, [], 'unexpected HTTP requests');
+            assert.deepEqual(site.unexpected, [], 'HTTP fixture errors');
+            return;
+        }
         if (htmlOnly) {
             await htmlBoundaries.exercise({site, pageFor});
             assert.deepEqual(site.unmatched, [], 'unexpected HTTP requests');
@@ -471,11 +480,18 @@ async function collect(browser, root, frozen = false, htmlOnly = false) {
 }
 
 async function main() {
-    const {values} = parseArgs({options: {baseline: {type: 'string'}, candidate: {type: 'string'}, 'html-only': {type: 'boolean'}}});
-    assert.ok(values.candidate && (values.baseline || values['html-only']),
-        'Supply --candidate <directory> and either --baseline <directory> or --html-only');
+    const {values} = parseArgs({options: {
+        baseline: {type: 'string'}, candidate: {type: 'string'}, 'html-only': {type: 'boolean'}, 'add-order-only': {type: 'boolean'},
+    }});
+    assert.ok(values.candidate && (values.baseline || values['html-only'] || values['add-order-only']),
+        'Supply --candidate <directory> and one of --baseline <directory>, --html-only, or --add-order-only');
     const browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
     try {
+        if (values['add-order-only']) {
+            await collect(browser, path.resolve(values.candidate), false, false, true);
+            console.log('PASS Playwright admin add-order configuration, periods, failure recovery, race, and submission');
+            return;
+        }
         if (values['html-only']) {
             await collect(browser, path.resolve(values.candidate), false, true);
             console.log('PASS Playwright admin HTML boundaries');
