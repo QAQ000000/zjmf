@@ -738,27 +738,7 @@ class Upgrade
 			$proration, $oldPromo, $newPromo
 		);
 
-		$alloption_filter = [];
-		$changes = [];
-		$new_description = "配置项降级:";
-		foreach ($quote["options"] as $index => $option) {
-			if (empty($option["upgrade_item"])) {
-				continue;
-			}
-			foreach (["old_sub_pricing", "new_sub_pricing", "old_sub_pricing_base", "new_sub_pricing_base"] as $amountField) {
-				$option[$amountField] = bcsub($option[$amountField], 0, 2);
-			}
-			$option["qty"] = ($option["qty"] ?? "") . $option["unit"];
-			if (isset($option["upgrade_item"]["item_discount"])) {
-				$option["upgrade_item"]["discount_description"] = $option["option_name"] . lang("OPTIONS_UPGRADE_USE_PROMO") . ":" . $promo_code;
-			}
-			$alloption_filter[] = $option;
-			$changes[] = [
-				"item" => $option["upgrade_item"],
-				"invoice_amount" => $quote["invoice_amounts"][$index] ?? $option["upgrade_item"]["amountdue"],
-			];
-			$new_description .= $option["upgrade_item"]["upgrade_description"] . "\n";
-		}
+		[$allOptions, $changes, $downgradeDescription] = $this->projectConfigurationQuote($quote, $promo_code);
 		$data["currency"] = $currency;
 		$data["name"] = $host["name"] . "(" . $host["domain"] . ")";
 		$data["payment"] = $host["payment"];
@@ -770,35 +750,61 @@ class Upgrade
 		$data["total"] = $total = $quote["total"];
 		$data["promo_code"] = $promo_code ?: "";
 		$data["configoptions"] = $configoptions;
-		$data["alloption"] = $alloption_filter;
+		$data["alloption"] = $allOptions;
 		$data["billingcycle"] = $billingcycle;
 		$data["billingcycle_zh"] = config("billing_cycle")[$billingcycle];
 		$data["has_renew"] = $this->renewInvoices($hid);
-		if ($checkout) {
-			if (!$changes) {
-				return ["status" => 400, "msg" => lang("请选择配置项")];
-			}
-			$writer = app(UpgradeOrderWriter::class);
-			try {
-				$order = $writer->writeConfigurationOrder(
-					$hid, $uid, $payment, $total, (string) $promo_code, $newPromo !== null, $data["name"],
-					$changes, $flag ? $quote["invoice_sale_discount"] : null
-				);
-			} catch (\Exception $e) {
-				return ["status" => 400, "msg" => lang("CHECKOUT FAIL") . $e->getMessage()];
-			}
-
-			if ($total <= 0) {
-				$writer->recordConfigurationDowngrade($hid, $uid, $payment, $total, $currency, $product_name, $new_description);
-				$completed = true;
-				foreach ($order["upgrade_ids"] as $upgradeId) {
-					$completed = $this->doUpgrade($upgradeId) && $completed;
-				}
-				return ["status" => 1001, "msg" => $completed ? lang("BUY SUCCESS") : "结算完成，模块升降级待确认", "data" => ["orderid" => $order["order_id"]]];
-			}
-			return ["status" => 200, "data" => ["invoiceid" => $order["invoice_id"], "orderid" => $order["order_id"]]];
+		if (!$checkout) {
+			return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data];
 		}
-		return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data];
+		if (!$changes) {
+			return ["status" => 400, "msg" => lang("请选择配置项")];
+		}
+		$writer = app(UpgradeOrderWriter::class);
+		try {
+			$order = $writer->writeConfigurationOrder(
+				$hid, $uid, $payment, $total, (string) $promo_code, $newPromo !== null, $data["name"],
+				$changes, $flag ? $quote["invoice_sale_discount"] : null
+			);
+		} catch (\Exception $e) {
+			return ["status" => 400, "msg" => lang("CHECKOUT FAIL") . $e->getMessage()];
+		}
+
+		if ($total <= 0) {
+			$writer->recordConfigurationDowngrade($hid, $uid, $payment, $total, $currency, $product_name, $downgradeDescription);
+			$completed = true;
+			foreach ($order["upgrade_ids"] as $upgradeId) {
+				$completed = $this->doUpgrade($upgradeId) && $completed;
+			}
+			return ["status" => 1001, "msg" => $completed ? lang("BUY SUCCESS") : "结算完成，模块升降级待确认", "data" => ["orderid" => $order["order_id"]]];
+		}
+		return ["status" => 200, "data" => ["invoiceid" => $order["invoice_id"], "orderid" => $order["order_id"]]];
+	}
+
+	private function projectConfigurationQuote(array $quote, $promoCode): array
+	{
+		$allOptions = [];
+		$changes = [];
+		$downgradeDescription = "配置项降级:";
+		foreach ($quote["options"] as $index => $option) {
+			if (empty($option["upgrade_item"])) {
+				continue;
+			}
+			foreach (["old_sub_pricing", "new_sub_pricing", "old_sub_pricing_base", "new_sub_pricing_base"] as $amountField) {
+				$option[$amountField] = bcsub($option[$amountField], 0, 2);
+			}
+			$option["qty"] = ($option["qty"] ?? "") . $option["unit"];
+			if (isset($option["upgrade_item"]["item_discount"])) {
+				$option["upgrade_item"]["discount_description"] = $option["option_name"] . lang("OPTIONS_UPGRADE_USE_PROMO") . ":" . $promoCode;
+			}
+			$allOptions[] = $option;
+			$changes[] = [
+				"item" => $option["upgrade_item"],
+				"invoice_amount" => $quote["invoice_amounts"][$index] ?? $option["upgrade_item"]["amountdue"],
+			];
+			$downgradeDescription .= $option["upgrade_item"]["upgrade_description"] . "\n";
+		}
+		return [$allOptions, $changes, $downgradeDescription];
 	}
 	public function checkUpgradePromo($promo_code, $hid, $new_pid = "", $new_billingcycle = "", $type = "option", $orgin = false)
 	{

@@ -1455,257 +1455,223 @@ class OrderController extends GetUserController
 				}
 				$config_price = model("Product")->getConfigOptionsPrice($v["pid"], $currency, $product_price_type);
 				if (!empty($v["configoptions"])) {
-					foreach ($config_price as $kkk => $vvv) {
-						if (isset($v["configoptions"][$vvv["id"]])) {
-							if (judgeOs($vvv["option_type"])) {
-								$configoptions_logic = new \app\common\logic\ConfigOptions();
-								$os = $configoptions_logic->getOs($vvv["id"], $v["configoptions"][$vvv["id"]]);
-								$product_item["os"] = $os["os"] ?? "";
-								$product_item["os_url"] = $os["os_url"] ?? "";
-							}
-							if (judgeQuantity($vvv["option_type"])) {
-								if ($v["configoptions"][$vvv["id"]] < $vvv["qty_minimum"]) {
-									$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
-								}
-								if ($v["configoptions"][$vvv["id"]] > $vvv["qty_maximum"]) {
-									$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
-								}
-								$sub_id = 0;
-								foreach ($vvv["sub"] as $kkkk => $vvvv) {
-									if ($sub_id == 0) {
-										$sub_id = $kkkk;
-									}
-									if ($v["configoptions"][$vvv["id"]] >= $vvvv["qty_minimum"] && $v["configoptions"][$vvv["id"]] <= $vvvv["qty_maximum"]) {
-										$sub_id = $kkkk;
-										break;
-									}
-								}
-								if ($sub_id > 0) {
-									$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $sub_id, "qty" => $v["configoptions"][$vvv["id"]]];
-								}
-							} else {
-								if (isset($vvv["sub"][$v["configoptions"][$vvv["id"]]])) {
-									$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $v["configoptions"][$vvv["id"]], "qty" => 0];
-								}
-							}
-						}
-					}
+					$product_item = $this->applyFreeConfigOptions($product_item, $config_price, $v["configoptions"]);
 				}
 				$product_items[] = $product_item;
-			} else {
-				if (is_numeric($product[$v["billingcycle"]]) && $product[$v["billingcycle"]] == -1) {
-					$result["status"] = 400;
-					$result["msg"] = "错误的购买周期";
-					return jsonrule($result);
-				}
-				$product_item = ["uid" => $uid, "productid" => $v["pid"], "regdate" => time(), "payment" => $payment, "billingcycle" => $v["billingcycle"], "nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "domainstatus" => $status, "create_time" => time(), "qty" => $qty, "auto_terminate_reason" => "", "invoices_items" => [], "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? ""];
-				$item_desc = $item_desc_home = [];
-				if ($pay_type["pay_type"] == "onetime") {
-					$item_desc[] = $item_desc_home[] = $product["name"];
-				} else {
-					$next_time = getNextTime($v["billingcycle"], $pay_type["pay_" . $v["billingcycle"] . "_cycle"], 0, $pay_type["pay_ontrial_cycle_type"] ?: "day");
-					$item_desc[] = $item_desc_home[] = $product["name"] . " (" . date("Y-m-d H", time()) . " - " . date("Y-m-d H", $next_time) . ") ";
-				}
-				foreach ($customfields as $ck => $cv) {
-					if (isset($v["customfield"][$cv["id"]])) {
-						$product_item["customfields"][] = ["fieldid" => $cv["id"], "value" => $v["customfield"][$cv["id"]]];
-					}
-				}
-				$price_setup = $product[$product_price_type[1]];
-				$price_cycle = $product[$product_price_type[0]];
-				$product_base_sale = $product[$product_price_type[1]] + $product[$product_price_type[0]];
-				$product_base_sale_setupfee = $product[$product_price_type[1]];
-				$product_base_sale_price = $product[$product_price_type[0]];
-				$product_rebate_price = $product[$product_price_type[0]];
-				$product_rebate_setupfee = $product[$product_price_type[1]];
-				$edition = getEdition();
-				$config_price = model("Product")->getConfigOptionsPrice($v["pid"], $currency, $product_price_type);
-				$configoptions_base_sale = [];
-				if (!empty($v["configoptions"])) {
-					foreach ($config_price as $kkk => $vvv) {
-						if (isset($v["configoptions"][$vvv["id"]])) {
-							if (judgeOs($vvv["option_type"])) {
-								$configoptions_logic = new \app\common\logic\ConfigOptions();
-								$os = $configoptions_logic->getOs($vvv["id"], $v["configoptions"][$vvv["id"]]);
-								$product_item["os"] = $os["os"] ?? "";
-								$product_item["os_url"] = $os["os_url"] ?? "";
-							}
-							if (strpos($vvv["option_name"], "|") !== false) {
-								$item_desc_name = substr($vvv["option_name"], strpos($vvv["option_name"], "|"));
-							} else {
-								$item_desc_name = $vvv["option_name"];
-							}
-							if (judgeQuantity($vvv["option_type"])) {
-								if ($v["configoptions"][$vvv["id"]] < $vvv["qty_minimum"]) {
-									$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
-								}
-								if ($v["configoptions"][$vvv["id"]] > $vvv["qty_maximum"]) {
-									$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
-								}
-								$sub_price_setup = 0;
-								$sub_price_cycle = 0;
-								$config_base_sale = 0;
-								$config_base_sale_setupfee = 0;
-								$sub_id = 0;
-								foreach ($vvv["sub"] as $kkkk => $vvvv) {
-									if ($sub_price_setup === "") {
-										$sub_id = $kkkk;
-										$sub_price_setup = $vvvv["price_setup"];
-										$sub_price_cycle = $vvvv["price_cycle"];
-									}
-									if ($v["configoptions"][$vvv["id"]] >= $vvvv["qty_minimum"] && $v["configoptions"][$vvv["id"]] <= $vvvv["qty_maximum"]) {
-										$sub_price_setup = $vvvv["price_setup"];
-										$sub_price_cycle = $vvvv["price_cycle"];
-										$sub_id = $kkkk;
-										break;
-									}
-								}
-								if ($sub_id > 0) {
-									$item_desc_name .= ": " . $v["configoptions"][$vvv["id"]];
-									$sub_price_setup = $sub_price_setup < 0 ? 0 : $sub_price_setup;
-									$sub_price_cycle = $sub_price_cycle < 0 ? 0 : $sub_price_cycle;
-									if ($vvv["hidden"] != 1) {
-										if (judgeQuantityStage($vvv["option_type"])) {
-											$sum = quantityStagePrice($vvv["id"], $currency, $v["configoptions"][$vvv["id"]], $v["billingcycle"]);
-											$price_cycle = bcadd($price_cycle, $sum[0]);
-											$price_setup = bcadd($price_setup, $sum[1]);
-											$config_base_sale = $sum[0] + $sum[1];
-											$config_base_sale_setupfee = $sum[1];
-										} else {
-											if (intval($v["configoptions"][$vvv["id"]]) > 0) {
-												$price_setup = bcadd($price_setup, $sub_price_setup);
-											}
-											$price_cycle = bcadd($price_cycle, bcmul($sub_price_cycle, $v["configoptions"][$vvv["id"]]));
-											$config_base_sale = (intval($v["configoptions"][$vvv["id"]]) > 0 ? $sub_price_setup : 0) + bcmul($sub_price_cycle, $v["configoptions"][$vvv["id"]]);
-											$config_base_sale_setupfee = intval($v["configoptions"][$vvv["id"]]) > 0 ? $sub_price_setup : 0;
-										}
-									}
-									$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $sub_id, "qty" => $v["configoptions"][$vvv["id"]]];
-								}
-								$configoptions_base_sale[] = ["config_base_sale" => $config_base_sale, "config_base_sale_setupfee" => $config_base_sale_setupfee, "is_discount" => $vvv["is_discount"], "id" => $vvv["id"], "is_rebate" => $vvv["is_rebate"]];
-							} else {
-								$config_base_sale = 0;
-								$config_base_sale_setupfee = 0;
-								if (isset($vvv["sub"][$v["configoptions"][$vvv["id"]]])) {
-									if ($vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"] > 0 && $vvv["hidden"] != 1) {
-										$price_setup = bcadd($price_setup, $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"]);
-										$config_base_sale += $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"];
-										$config_base_sale_setupfee = $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"];
-									}
-									if ($vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"] > 0 && $vvv["hidden"] != 1) {
-										$price_cycle = bcadd($price_cycle, $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"]);
-										$config_base_sale += $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"];
-									}
-									if (strpos($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], "|") !== false) {
-										$item_desc_name .= ": " . substr($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], strpos($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], "|"));
-									} else {
-										$item_desc_name .= $vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"];
-									}
-									$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $v["configoptions"][$vvv["id"]], "qty" => 0];
-									$configoptions_base_sale[] = ["config_base_sale" => $config_base_sale, "config_base_sale_setupfee" => $config_base_sale_setupfee, "is_discount" => $vvv["is_discount"], "id" => $vvv["id"], "is_rebate" => $vvv["is_rebate"]];
-								}
-							}
-							$item_desc_name = str_replace("|", " ", $item_desc_name);
-							if (empty($vvv["hidden"])) {
-								$item_desc_home[] = $item_desc_name;
-							}
-							$item_desc[] = $item_desc_name;
-						}
-					}
-				}
-				if ($product["api_type"] == "zjmf_api" && $product["upstream_pid"] > 0 && $product["upstream_price_type"] == "percent") {
-					$price_setup = bcmul($price_setup, $product["upstream_price_value"]) / 100;
-					$price_cycle = bcmul($price_cycle, $product["upstream_price_value"]) / 100;
-					$product_base_sale = bcmul($product_base_sale, $product["upstream_price_value"]) / 100;
-					$config_base_sale_setupfee = bcmul($config_base_sale_setupfee, $product["upstream_price_value"]) / 100;
-					$product_base_sale_price = $product_base_sale - $config_base_sale_setupfee;
-					foreach ($configoptions_base_sale as &$m) {
-						$m["config_base_sale"] = bcmul($m["config_base_sale"], $product["upstream_price_value"]) / 100;
-						$m["config_base_sale_setupfee"] = bcmul($m["config_base_sale_setupfee"], $product["upstream_price_value"]) / 100;
-					}
-					$product_rebate_price = bcmul($product_rebate_price, $product["upstream_price_value"]) / 100;
-					$product_rebate_setupfee = bcmul($product_rebate_setupfee, $product["upstream_price_value"]) / 100;
-				}
-				$product_total_price = bcadd($price_setup, $price_cycle);
-				if ($product_total_price < 0) {
-					$product_total_price = 0;
-				}
-				$is_interior_price = isset($v["interior_price"]) && is_numeric($v["interior_price"]) && $v["interior_price"] >= 0 ? true : false;
-				if ($price_setup > 0) {
-					if (!$is_interior_price) {
-						$product_item["invoices_items"][] = ["uid" => $uid, "type" => "setup", "description" => "初装费", "description2" => "初装费", "amount" => $price_setup, "due_time" => $nextduedate, "payment" => $payment];
-					}
-				}
-				$product_item["invoices_items"][] = ["uid" => $uid, "type" => "host", "description" => implode("\n", $item_desc), "description2" => implode("\n", $item_desc_home) ?? "", "amount" => $is_interior_price ? $v["interior_price"] : $price_cycle, "due_time" => $nextduedate, "payment" => $payment];
-				$flag = getSaleProductUser($v["pid"], $uid);
-				$product_prices = [
-					"total" => $product_base_sale,
-					"setup" => $product_base_sale_setupfee,
-					"recurring" => $product_base_sale_price,
-					"rebate" => $product_rebate_price + $product_rebate_setupfee,
-				];
-				if ($flag && !$is_interior_price && $product_total_price > 0) {
-					$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, $edition);
-					$product_prices = $sale["product"];
-					$configoptions_base_sale = $sale["options"];
-					$product_item["invoices_items"][] = ["uid" => $uid, "type" => "discount", "description" => "客戶折扣", "description2" => "客戶折扣", "amount" => "-" . $sale["discount"], "due_time" => $nextduedate, "payment" => $payment];
-					$product_item["flag"] = 1;
-					$product_item["flag_cycle"] = $v["billingcycle"];
-					$product_total_price_sale = $sale["total"];
-					$product_total_price_sale_setupfee = $sale["setup"];
-					$product_total_price_sale_price = $sale["recurring"];
-					$total = $total + $product_total_price_sale * $qty;
-				} else {
-					if ($is_interior_price) {
-						$product_total_price = $v["interior_price"];
-					}
-					$product_item["flag"] = 0;
-					$product_item["flag_cycle"] = $v["billingcycle"];
-					$product_total_price_sale = $product_total_price;
-					$product_total_price_sale_setupfee = $price_setup;
-					$product_total_price_sale_price = $price_cycle;
-					$total = bcadd($total, $product_total_price * $qty);
-				}
-				$discount_pricing = 0;
-				$product_item["promoid"] = 0;
-				$renewal_override = isset($v["interior_price_renew"]) && floatval($v["interior_price_renew"]) >= 0;
-				if (!empty($promo) && $product_total_price_sale > 0 && !$is_interior_price && !$one_time) {
-					$promotion = $line_pricing->promotionDiscount($promo, $product_total_price_sale, $product_total_price_sale_setupfee, $product_prices, $configoptions_base_sale);
-					$discount_pricing = $promotion["amount"];
-					if ($discount_pricing > 0) {
-						$one_time = $promo["one_time"] == 1;
-						$uses = $one_time ? 1 : $qty;
-						$promo_used += $uses;
-						$total = bcsub($total, bcmul($discount_pricing, $uses, 2), 2);
-						$description = promoCodeDesc($promo);
-						$promo_item = ["uid" => $uid, "type" => "promo", "description" => $description, "description2" => $description, "amount" => "-" . $discount_pricing, "due_time" => $nextduedate, "payment" => $payment];
-						if ($one_time) {
-							$promo_item["one_time"] = 1;
-							$product_item["one_time_promo_remainder"] = [
-								"promoid" => 0,
-								"firstpaymentamount" => $product_total_price_sale,
-								"amount" => $renewal_override ? $v["interior_price_renew"] : max(0, $product_total_price_sale_price),
-							];
-						}
-						if ($promotion["recurring"] > 0 && $promo["recurring"] > 0) {
-							$product_total_price_sale_price = $line_pricing->applyRecurringDiscount($product_total_price_sale_price, $promotion["recurring"]);
-						}
-						$product_item["invoices_items"][] = $promo_item;
-						$product_item["promoid"] = $promo["id"];
-					}
-				}
-				if ($is_interior_price) {
-					$product_item["firstpaymentamount"] = floatval($v["interior_price"]);
-				} else {
-					$product_item["firstpaymentamount"] = bcsub($product_total_price_sale, $discount_pricing, 2) > 0 ? bcsub($product_total_price_sale, $discount_pricing, 2) : 0;
-				}
-				if ($renewal_override) {
-					$product_item["amount"] = $v["interior_price_renew"];
-				} else {
-					$product_item["amount"] = $product_total_price_sale_price > 0 ? $product_total_price_sale_price : 0;
-				}
-				$product_items[] = $product_item;
+				continue;
 			}
+			if (is_numeric($product[$v["billingcycle"]]) && $product[$v["billingcycle"]] == -1) {
+				$result["status"] = 400;
+				$result["msg"] = "错误的购买周期";
+				return jsonrule($result);
+			}
+			$product_item = ["uid" => $uid, "productid" => $v["pid"], "regdate" => time(), "payment" => $payment, "billingcycle" => $v["billingcycle"], "nextduedate" => $nextduedate, "nextinvoicedate" => $nextduedate, "domainstatus" => $status, "create_time" => time(), "qty" => $qty, "auto_terminate_reason" => "", "invoices_items" => [], "product_config" => [], "customfields" => [], "dcim_os" => array_keys($v["os"] ?? [])[0] ?? 0, "os" => array_values($v["os"] ?? [])[0] ?? "", "host" => $v["host"] ?? "", "password" => $v["password"] ?? ""];
+			$item_desc = $item_desc_home = [];
+			if ($pay_type["pay_type"] == "onetime") {
+				$item_desc[] = $item_desc_home[] = $product["name"];
+			} else {
+				$next_time = getNextTime($v["billingcycle"], $pay_type["pay_" . $v["billingcycle"] . "_cycle"], 0, $pay_type["pay_ontrial_cycle_type"] ?: "day");
+				$item_desc[] = $item_desc_home[] = $product["name"] . " (" . date("Y-m-d H", time()) . " - " . date("Y-m-d H", $next_time) . ") ";
+			}
+			foreach ($customfields as $ck => $cv) {
+				if (isset($v["customfield"][$cv["id"]])) {
+					$product_item["customfields"][] = ["fieldid" => $cv["id"], "value" => $v["customfield"][$cv["id"]]];
+				}
+			}
+			$price_setup = $product[$product_price_type[1]];
+			$price_cycle = $product[$product_price_type[0]];
+			$product_base_sale = $product[$product_price_type[1]] + $product[$product_price_type[0]];
+			$product_base_sale_setupfee = $product[$product_price_type[1]];
+			$product_base_sale_price = $product[$product_price_type[0]];
+			$product_rebate_price = $product[$product_price_type[0]];
+			$product_rebate_setupfee = $product[$product_price_type[1]];
+			$edition = getEdition();
+			$config_price = model("Product")->getConfigOptionsPrice($v["pid"], $currency, $product_price_type);
+			$configoptions_base_sale = [];
+			if (!empty($v["configoptions"])) {
+				foreach ($config_price as $kkk => $vvv) {
+					if (isset($v["configoptions"][$vvv["id"]])) {
+						if (judgeOs($vvv["option_type"])) {
+							$configoptions_logic = new \app\common\logic\ConfigOptions();
+							$os = $configoptions_logic->getOs($vvv["id"], $v["configoptions"][$vvv["id"]]);
+							$product_item["os"] = $os["os"] ?? "";
+							$product_item["os_url"] = $os["os_url"] ?? "";
+						}
+						if (strpos($vvv["option_name"], "|") !== false) {
+							$item_desc_name = substr($vvv["option_name"], strpos($vvv["option_name"], "|"));
+						} else {
+							$item_desc_name = $vvv["option_name"];
+						}
+						if (judgeQuantity($vvv["option_type"])) {
+							if ($v["configoptions"][$vvv["id"]] < $vvv["qty_minimum"]) {
+								$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
+							}
+							if ($v["configoptions"][$vvv["id"]] > $vvv["qty_maximum"]) {
+								$v["configoptions"][$vvv["id"]] = $vvv["qty_minimum"];
+							}
+							$sub_price_setup = 0;
+							$sub_price_cycle = 0;
+							$config_base_sale = 0;
+							$config_base_sale_setupfee = 0;
+							$sub_id = 0;
+							foreach ($vvv["sub"] as $kkkk => $vvvv) {
+								if ($sub_price_setup === "") {
+									$sub_id = $kkkk;
+									$sub_price_setup = $vvvv["price_setup"];
+									$sub_price_cycle = $vvvv["price_cycle"];
+								}
+								if ($v["configoptions"][$vvv["id"]] >= $vvvv["qty_minimum"] && $v["configoptions"][$vvv["id"]] <= $vvvv["qty_maximum"]) {
+									$sub_price_setup = $vvvv["price_setup"];
+									$sub_price_cycle = $vvvv["price_cycle"];
+									$sub_id = $kkkk;
+									break;
+								}
+							}
+							if ($sub_id > 0) {
+								$item_desc_name .= ": " . $v["configoptions"][$vvv["id"]];
+								$sub_price_setup = $sub_price_setup < 0 ? 0 : $sub_price_setup;
+								$sub_price_cycle = $sub_price_cycle < 0 ? 0 : $sub_price_cycle;
+								if ($vvv["hidden"] != 1) {
+									if (judgeQuantityStage($vvv["option_type"])) {
+										$sum = quantityStagePrice($vvv["id"], $currency, $v["configoptions"][$vvv["id"]], $v["billingcycle"]);
+										$price_cycle = bcadd($price_cycle, $sum[0]);
+										$price_setup = bcadd($price_setup, $sum[1]);
+										$config_base_sale = $sum[0] + $sum[1];
+										$config_base_sale_setupfee = $sum[1];
+									} else {
+										if (intval($v["configoptions"][$vvv["id"]]) > 0) {
+											$price_setup = bcadd($price_setup, $sub_price_setup);
+										}
+										$price_cycle = bcadd($price_cycle, bcmul($sub_price_cycle, $v["configoptions"][$vvv["id"]]));
+										$config_base_sale = (intval($v["configoptions"][$vvv["id"]]) > 0 ? $sub_price_setup : 0) + bcmul($sub_price_cycle, $v["configoptions"][$vvv["id"]]);
+										$config_base_sale_setupfee = intval($v["configoptions"][$vvv["id"]]) > 0 ? $sub_price_setup : 0;
+									}
+								}
+								$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $sub_id, "qty" => $v["configoptions"][$vvv["id"]]];
+							}
+							$configoptions_base_sale[] = ["config_base_sale" => $config_base_sale, "config_base_sale_setupfee" => $config_base_sale_setupfee, "is_discount" => $vvv["is_discount"], "id" => $vvv["id"], "is_rebate" => $vvv["is_rebate"]];
+						} else {
+							$config_base_sale = 0;
+							$config_base_sale_setupfee = 0;
+							if (isset($vvv["sub"][$v["configoptions"][$vvv["id"]]])) {
+								if ($vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"] > 0 && $vvv["hidden"] != 1) {
+									$price_setup = bcadd($price_setup, $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"]);
+									$config_base_sale += $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"];
+									$config_base_sale_setupfee = $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_setup"];
+								}
+								if ($vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"] > 0 && $vvv["hidden"] != 1) {
+									$price_cycle = bcadd($price_cycle, $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"]);
+									$config_base_sale += $vvv["sub"][$v["configoptions"][$vvv["id"]]]["price_cycle"];
+								}
+								if (strpos($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], "|") !== false) {
+									$item_desc_name .= ": " . substr($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], strpos($vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"], "|"));
+								} else {
+									$item_desc_name .= $vvv["sub"][$v["configoptions"][$vvv["id"]]]["option_name"];
+								}
+								$product_item["product_config"][] = ["configid" => $vvv["id"], "optionid" => $v["configoptions"][$vvv["id"]], "qty" => 0];
+								$configoptions_base_sale[] = ["config_base_sale" => $config_base_sale, "config_base_sale_setupfee" => $config_base_sale_setupfee, "is_discount" => $vvv["is_discount"], "id" => $vvv["id"], "is_rebate" => $vvv["is_rebate"]];
+							}
+						}
+						$item_desc_name = str_replace("|", " ", $item_desc_name);
+						if (empty($vvv["hidden"])) {
+							$item_desc_home[] = $item_desc_name;
+						}
+						$item_desc[] = $item_desc_name;
+					}
+				}
+			}
+			if ($product["api_type"] == "zjmf_api" && $product["upstream_pid"] > 0 && $product["upstream_price_type"] == "percent") {
+				$price_setup = bcmul($price_setup, $product["upstream_price_value"]) / 100;
+				$price_cycle = bcmul($price_cycle, $product["upstream_price_value"]) / 100;
+				$product_base_sale = bcmul($product_base_sale, $product["upstream_price_value"]) / 100;
+				$config_base_sale_setupfee = bcmul($config_base_sale_setupfee, $product["upstream_price_value"]) / 100;
+				$product_base_sale_price = $product_base_sale - $config_base_sale_setupfee;
+				foreach ($configoptions_base_sale as &$m) {
+					$m["config_base_sale"] = bcmul($m["config_base_sale"], $product["upstream_price_value"]) / 100;
+					$m["config_base_sale_setupfee"] = bcmul($m["config_base_sale_setupfee"], $product["upstream_price_value"]) / 100;
+				}
+				$product_rebate_price = bcmul($product_rebate_price, $product["upstream_price_value"]) / 100;
+				$product_rebate_setupfee = bcmul($product_rebate_setupfee, $product["upstream_price_value"]) / 100;
+			}
+			$product_total_price = bcadd($price_setup, $price_cycle);
+			if ($product_total_price < 0) {
+				$product_total_price = 0;
+			}
+			$is_interior_price = isset($v["interior_price"]) && is_numeric($v["interior_price"]) && $v["interior_price"] >= 0 ? true : false;
+			if ($price_setup > 0) {
+				if (!$is_interior_price) {
+					$product_item["invoices_items"][] = ["uid" => $uid, "type" => "setup", "description" => "初装费", "description2" => "初装费", "amount" => $price_setup, "due_time" => $nextduedate, "payment" => $payment];
+				}
+			}
+			$product_item["invoices_items"][] = ["uid" => $uid, "type" => "host", "description" => implode("\n", $item_desc), "description2" => implode("\n", $item_desc_home) ?? "", "amount" => $is_interior_price ? $v["interior_price"] : $price_cycle, "due_time" => $nextduedate, "payment" => $payment];
+			$flag = getSaleProductUser($v["pid"], $uid);
+			$product_prices = [
+				"total" => $product_base_sale,
+				"setup" => $product_base_sale_setupfee,
+				"recurring" => $product_base_sale_price,
+				"rebate" => $product_rebate_price + $product_rebate_setupfee,
+			];
+			if ($flag && !$is_interior_price && $product_total_price > 0) {
+				$sale = $line_pricing->applyClientDiscount($flag, $product_total_price, $product_prices, $configoptions_base_sale, $edition);
+				$product_prices = $sale["product"];
+				$configoptions_base_sale = $sale["options"];
+				$product_item["invoices_items"][] = ["uid" => $uid, "type" => "discount", "description" => "客戶折扣", "description2" => "客戶折扣", "amount" => "-" . $sale["discount"], "due_time" => $nextduedate, "payment" => $payment];
+				$product_item["flag"] = 1;
+				$product_item["flag_cycle"] = $v["billingcycle"];
+				$product_total_price_sale = $sale["total"];
+				$product_total_price_sale_setupfee = $sale["setup"];
+				$product_total_price_sale_price = $sale["recurring"];
+				$total = $total + $product_total_price_sale * $qty;
+			} else {
+				if ($is_interior_price) {
+					$product_total_price = $v["interior_price"];
+				}
+				$product_item["flag"] = 0;
+				$product_item["flag_cycle"] = $v["billingcycle"];
+				$product_total_price_sale = $product_total_price;
+				$product_total_price_sale_setupfee = $price_setup;
+				$product_total_price_sale_price = $price_cycle;
+				$total = bcadd($total, $product_total_price * $qty);
+			}
+			$discount_pricing = 0;
+			$product_item["promoid"] = 0;
+			$renewal_override = isset($v["interior_price_renew"]) && floatval($v["interior_price_renew"]) >= 0;
+			if (!empty($promo) && $product_total_price_sale > 0 && !$is_interior_price && !$one_time) {
+				$promotion = $line_pricing->promotionDiscount($promo, $product_total_price_sale, $product_total_price_sale_setupfee, $product_prices, $configoptions_base_sale);
+				$discount_pricing = $promotion["amount"];
+				if ($discount_pricing > 0) {
+					$one_time = $promo["one_time"] == 1;
+					$uses = $one_time ? 1 : $qty;
+					$promo_used += $uses;
+					$total = bcsub($total, bcmul($discount_pricing, $uses, 2), 2);
+					$description = promoCodeDesc($promo);
+					$promo_item = ["uid" => $uid, "type" => "promo", "description" => $description, "description2" => $description, "amount" => "-" . $discount_pricing, "due_time" => $nextduedate, "payment" => $payment];
+					if ($one_time) {
+						$promo_item["one_time"] = 1;
+						$product_item["one_time_promo_remainder"] = [
+							"promoid" => 0,
+							"firstpaymentamount" => $product_total_price_sale,
+							"amount" => $renewal_override ? $v["interior_price_renew"] : max(0, $product_total_price_sale_price),
+						];
+					}
+					if ($promotion["recurring"] > 0 && $promo["recurring"] > 0) {
+						$product_total_price_sale_price = $line_pricing->applyRecurringDiscount($product_total_price_sale_price, $promotion["recurring"]);
+					}
+					$product_item["invoices_items"][] = $promo_item;
+					$product_item["promoid"] = $promo["id"];
+				}
+			}
+			if ($is_interior_price) {
+				$product_item["firstpaymentamount"] = floatval($v["interior_price"]);
+			} else {
+				$product_item["firstpaymentamount"] = bcsub($product_total_price_sale, $discount_pricing, 2) > 0 ? bcsub($product_total_price_sale, $discount_pricing, 2) : 0;
+			}
+			if ($renewal_override) {
+				$product_item["amount"] = $v["interior_price_renew"];
+			} else {
+				$product_item["amount"] = $product_total_price_sale_price > 0 ? $product_total_price_sale_price : 0;
+			}
+			$product_items[] = $product_item;
 		}
 		if (!empty($product_error)) {
 			$result["status"] = 400;
@@ -1741,6 +1707,47 @@ class OrderController extends GetUserController
 		}
 
 		return $this->finishCreatedOrder($created, $product_items, $subtotal);
+	}
+
+	private function applyFreeConfigOptions(array $item, array $options, mixed $selected): array
+	{
+		foreach ($options as $option) {
+			$id = $option["id"];
+			if (!isset($selected[$id])) {
+				continue;
+			}
+			if (judgeOs($option["option_type"])) {
+				$configOptions = new \app\common\logic\ConfigOptions();
+				$os = $configOptions->getOs($id, $selected[$id]);
+				$item["os"] = $os["os"] ?? "";
+				$item["os_url"] = $os["os_url"] ?? "";
+			}
+			if (judgeQuantity($option["option_type"])) {
+				if ($selected[$id] < $option["qty_minimum"]) {
+					$selected[$id] = $option["qty_minimum"];
+				}
+				if ($selected[$id] > $option["qty_maximum"]) {
+					$selected[$id] = $option["qty_minimum"];
+				}
+				$subId = 0;
+				foreach ($option["sub"] as $candidateId => $candidate) {
+					if ($subId == 0) {
+						$subId = $candidateId;
+					}
+					if ($selected[$id] >= $candidate["qty_minimum"] && $selected[$id] <= $candidate["qty_maximum"]) {
+						$subId = $candidateId;
+						break;
+					}
+				}
+				if ($subId > 0) {
+					$item["product_config"][] = ["configid" => $id, "optionid" => $subId, "qty" => $selected[$id]];
+				}
+			} elseif (isset($option["sub"][$selected[$id]])) {
+				$item["product_config"][] = ["configid" => $id, "optionid" => $selected[$id], "qty" => 0];
+			}
+		}
+
+		return $item;
 	}
 
 	private function finishCreatedOrder(array $created, array $product_items, int|float|string $subtotal)

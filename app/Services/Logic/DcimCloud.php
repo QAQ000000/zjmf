@@ -1430,183 +1430,54 @@ class DcimCloud
 	}
 	public function on($id)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/on");
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "开机成功";
-			$description = sprintf("开机成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "开机失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("开机失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("开机失败 - Host ID:%d", $id);
-			}
-		}
-		return $result;
+		return $this->changePower($id, "on", "开机成功", "开机失败");
 	}
 	public function off($id)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/off");
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "关机成功";
-			$description = sprintf("关机成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "关机失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("关机失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("关机失败 - Host ID:%d", $id);
-			}
-		}
-		return $result;
+		return $this->changePower($id, "off", "关机成功", "关机失败");
 	}
 	public function reboot($id)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/reboot");
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "发起重启成功";
-			$description = sprintf("发起重启成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "重启失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("重启失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("重启失败 - Host ID:%d", $id);
-			}
-		}
-		return $result;
+		return $this->changePower($id, "reboot", "发起重启成功", "重启失败");
 	}
 	public function hardOff($id)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/hardoff");
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "发起硬关机成功";
-			$description = sprintf("发起硬关机成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "硬关机失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("硬关机失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("硬关机失败 - Host ID:%d", $id);
-			}
-		}
-		return $result;
+		return $this->changePower($id, "hardoff", "发起硬关机成功", "硬关机失败");
 	}
 	public function hardReboot($id)
 	{
+		return $this->changePower($id, "hard_reboot", "发起硬重启成功", "硬重启失败");
+	}
+	private function changePower($id, string $action, string $success, string $failure): array
+	{
 		$product = $this->findCloudHost($id);
 		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
+			return ["status" => 400, "msg" => lang("ID_ERROR")];
 		}
 		$this->setUrl($product["serverid"]);
 		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
+			return ["status" => 400, "msg" => "操作失败"];
 		}
 		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
+			return ["status" => 400, "msg" => "云主机ID错误"];
 		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/hard_reboot");
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "发起硬重启成功";
-			$description = sprintf("发起硬重启成功 - Host ID:%d", $id);
+
+		$response = $this->curl("/clouds/" . $product["dcimid"] . "/" . $action);
+		if ($response["status"] == "success") {
+			$description = sprintf($success . " - Host ID:%d", $id);
+			return ["status" => 200, "msg" => $success];
+		}
+
+		$message = $failure;
+		if ($this->is_admin) {
+			$message = $this->log_prefix_error . $message;
+			// Preserve the diagnostic when a supplier failure omits its message.
+			$description = $this->log_prefix_error . sprintf($failure . ",原因:%s - Host ID:%d", $response["msg"], $id);
 		} else {
-			$result["status"] = 400;
-			$result["msg"] = "硬重启失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("硬重启失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("硬重启失败 - Host ID:%d", $id);
-			}
+			$description = sprintf($failure . " - Host ID:%d", $id);
 		}
-		return $result;
+
+		return ["status" => 400, "msg" => $message];
 	}
 	public function vnc($id, ?int $expectedUid = null)
 	{

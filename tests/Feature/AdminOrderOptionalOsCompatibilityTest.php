@@ -384,6 +384,111 @@ namespace Tests\Feature {
             Queue::assertPushed(\App\Jobs\InvoicePaidJob::class, 1);
         }
 
+        public static function mixedOrderResults(): iterable
+        {
+            yield 'success' => [false];
+            yield 'failure while linking the invoice' => [true];
+        }
+
+        #[DataProvider('mixedOrderResults')]
+        public function test_mixed_order_keeps_free_options_custom_fields_and_one_time_promotion(bool $fail): void
+        {
+            $this->seedProduct('monthly', 100, 0);
+            DB::table('products')->where('id', 11)->update(['stock_control' => 1, 'qty' => 2]);
+            $free = (array) DB::table('products')->where('id', 11)->first();
+            DB::table('products')->insert(array_replace($free, [
+                'id' => 12, 'name' => 'Fixture free host', 'pay_type' => '{"pay_type":"free"}',
+            ]));
+            DB::table('promo_code')->insert([
+                'id' => 1, 'code' => 'MIXED', 'type' => 'fixed', 'value' => 20, 'one_time' => 1,
+            ]);
+            DB::table('customfields')->insert([
+                ['id' => 51, 'relid' => 12, 'type' => 'product', 'sortorder' => 2],
+                ['id' => 52, 'relid' => 12, 'type' => 'product', 'sortorder' => 1],
+                ['id' => 53, 'relid' => 11, 'type' => 'product', 'sortorder' => 3],
+            ]);
+            DB::table('product_config_links')->insert(['pid' => 12, 'gid' => 21]);
+            foreach ([31 => 5, 32 => 4, 33 => 4, 34 => 1, 35 => 1] as $id => $type) {
+                DB::table('product_config_options')->insert([
+                    'id' => $id, 'gid' => 21, 'order' => $id, 'option_type' => $type,
+                    'qty_minimum' => 2, 'qty_maximum' => 10,
+                ]);
+            }
+            DB::table('product_config_options_sub')->insert([
+                ['id' => 131, 'config_id' => 31, 'option_name' => 'debian|Debian12^Debian 12', 'sort_order' => 1, 'qty_minimum' => 0, 'qty_maximum' => 0],
+                ['id' => 132, 'config_id' => 32, 'option_name' => 'large', 'sort_order' => 1, 'qty_minimum' => 6, 'qty_maximum' => 10],
+                ['id' => 133, 'config_id' => 32, 'option_name' => 'small', 'sort_order' => 2, 'qty_minimum' => 2, 'qty_maximum' => 5],
+                ['id' => 134, 'config_id' => 33, 'option_name' => 'fallback', 'sort_order' => 1, 'qty_minimum' => 6, 'qty_maximum' => 10],
+                ['id' => 135, 'config_id' => 34, 'option_name' => 'invalid selection target', 'sort_order' => 1, 'qty_minimum' => 0, 'qty_maximum' => 0],
+            ]);
+            if ($fail) {
+                DB::unprepared("CREATE TRIGGER reject_mixed_order_link BEFORE UPDATE OF url ON invoices BEGIN SELECT RAISE(ABORT, 'mixed order link rejected'); END");
+            }
+
+            $paidItem = ['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 1];
+            $freeItem = ['pid' => 12, 'billingcycle' => 'free', 'qty' => 1];
+            $result = $this->savePricing([
+                $freeItem + ['os' => [93 => 'Factory OS'],
+                    'customfield' => [51 => 'asset-12', 52 => '', 53 => 'different product'],
+                    'configoptions' => [31 => 131, 32 => PHP_INT_MAX, 33 => 4, 34 => 999]],
+                $paidItem,
+                $freeItem,
+                $paidItem,
+            ], 'MIXED');
+
+            if ($fail) {
+                $this->assertSame(400, $result['status']);
+                $this->assertStringContainsString('mixed order link rejected', $result['msg']);
+                foreach (['orders', 'invoices', 'invoice_items', 'host', 'customfieldsvalues', 'host_config_options', 'paid_invoice_dispatches'] as $table) {
+                    $this->assertDatabaseEmpty($table);
+                }
+                $this->assertSame([2, 2], DB::table('products')->orderBy('id')->pluck('qty')->all());
+                $this->assertDatabaseHas('promo_code', ['id' => 1, 'used' => 0]);
+                $this->assertSame([], OptionalOsOrderEffects::$requests);
+                $this->assertSame([], OptionalOsOrderEffects::$logs);
+                $this->assertNull(OptionalOsOrderEffects::$dispatchTransactionLevel);
+                Queue::assertNothingPushed();
+                return;
+            }
+
+            $this->assertSame(200, $result['status'], $result['msg']);
+            $order = DB::table('orders')->sole();
+            $this->assertSame(['orderid' => $order->id, 'invoiceid' => $order->invoiceid], $result['data']);
+            $hosts = DB::table('host')->orderBy('id')->get();
+            $this->assertSame(['free', 'monthly', 'free', 'monthly'], $hosts->pluck('billingcycle')->all());
+            $this->assertSame([0, 80, 0, 100], $hosts->pluck('firstpaymentamount')->all());
+            $this->assertSame([0, 100, 0, 100], $hosts->pluck('amount')->all());
+            $this->assertSame([0, 1, 0, 0], $hosts->pluck('promoid')->all());
+            $this->assertSame([0, $hosts[1]->nextduedate, 0, $hosts[3]->nextduedate], $hosts->pluck('nextinvoicedate')->all());
+            $this->assertSame(93, $hosts[0]->dcim_os);
+            $this->assertSame('Debian 12', $hosts[0]->os);
+            $this->assertSame('Debian', $hosts[0]->os_url);
+            $this->assertSame('', $hosts[2]->os);
+            $this->assertSame([
+                ['relid' => $hosts[0]->id, 'configid' => 31, 'optionid' => 131, 'qty' => 0],
+                ['relid' => $hosts[0]->id, 'configid' => 32, 'optionid' => 133, 'qty' => 2],
+                ['relid' => $hosts[0]->id, 'configid' => 33, 'optionid' => 134, 'qty' => 4],
+            ], DB::table('host_config_options')->orderByRaw('rowid')->get()->map(fn ($row) => (array) $row)->all());
+            $this->assertSame([
+                ['fieldid' => 52, 'relid' => $hosts[0]->id, 'value' => ''],
+                ['fieldid' => 51, 'relid' => $hosts[0]->id, 'value' => 'asset-12'],
+            ], DB::table('customfieldsvalues')->orderByRaw('rowid')->get(['fieldid', 'relid', 'value'])->map(fn ($row) => (array) $row)->all());
+            $this->assertSame(2, DB::table('customfieldsvalues')->where('create_time', '>=', $hosts[0]->create_time)->count());
+
+            $this->assertOrderAmountsAgree('180.00');
+            $this->assertSame([$hosts[1]->id, $hosts[3]->id], DB::table('invoice_items')->where('type', 'host')->orderBy('id')->pluck('rel_id')->all());
+            $promotionLine = DB::table('invoice_items')->where('type', 'promo')->sole();
+            $this->assertSame($hosts[1]->id, $promotionLine->rel_id);
+            $this->assertSame(-20, $promotionLine->amount);
+            $this->assertDatabaseHas('promo_code', ['id' => 1, 'used' => 1]);
+            $this->assertSame([0, 0], DB::table('products')->orderBy('id')->pluck('qty')->all());
+            $this->assertSame(0, OptionalOsOrderEffects::$dispatchTransactionLevel);
+            $this->assertSame([$hosts[1]->id, $hosts[1]->id, $hosts[3]->id, $hosts[3]->id],
+                array_column(array_column(OptionalOsOrderEffects::$requests, 'data'), 'relid'));
+            $this->assertCount(2, OptionalOsOrderEffects::$logs);
+            Queue::assertNothingPushed();
+        }
+
         public static function balanceOrders(): array
         {
             return [
@@ -797,7 +902,7 @@ namespace Tests\Feature {
                 foreach (['uid', 'productid', 'serverid', 'regdate', 'create_time', 'orderid', 'dcim_os', 'nextduedate', 'nextinvoicedate', 'promoid', 'flag'] as $column) {
                     $table->integer($column)->default(0);
                 }
-                foreach (['payment', 'billingcycle', 'domainstatus', 'auto_terminate_reason', 'os', 'domain', 'username', 'password', 'flag_cycle'] as $column) {
+                foreach (['payment', 'billingcycle', 'domainstatus', 'auto_terminate_reason', 'os', 'os_url', 'domain', 'username', 'password', 'flag_cycle'] as $column) {
                     $table->text($column)->default('');
                 }
                 $table->decimal('firstpaymentamount')->default(0);
@@ -828,6 +933,8 @@ namespace Tests\Feature {
                 $table->string('option_name')->default('');
                 $table->integer('hidden')->default(0);
                 $table->integer('is_rebate')->default(0);
+                $table->integer('qty_minimum')->default(0);
+                $table->integer('qty_maximum')->default(0);
                 $table->integer('is_discount')->default(0);
             });
             Schema::create('product_config_options_sub', function (Blueprint $table) {
@@ -911,6 +1018,8 @@ namespace Tests\Feature {
             Schema::create('customfieldsvalues', function (Blueprint $table) {
                 $table->integer('fieldid');
                 $table->integer('relid');
+                $table->string('value')->default('');
+                $table->integer('create_time')->default(0);
             });
             Schema::create('host_config_options', function (Blueprint $table) {
                 $table->integer('relid');

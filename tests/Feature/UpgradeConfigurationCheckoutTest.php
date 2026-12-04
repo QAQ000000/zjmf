@@ -129,6 +129,121 @@ class UpgradeConfigurationCheckoutTest extends TestCase
         $this->assertDatabaseHas('promo_code', ['code' => 'FIXTURE', 'used' => 0]);
     }
 
+    public function test_configuration_preview_keeps_the_full_projected_quote(): void
+    {
+        $this->addQuantityOption(11, 101, 1, '10.00', discountable: true);
+        $this->addQuantityOption(12, 102, 1, '0.00');
+        $this->addQuantityOption(13, 105, 1, '1.00');
+        DB::table('product_config_options')->whereIn('id', [12, 13])->update(['option_type' => 1]);
+        DB::table('product_config_options_sub')->insert(['id' => 104, 'config_id' => 12, 'option_name' => 'other|Selection 104']);
+        DB::table('pricing')->insert(['type' => 'configoptions', 'relid' => 104, 'onetime' => '0.00']);
+        $this->addPromo('percent', '75.00');
+        DB::table('invoices')->insert(['id' => 50, 'uid' => 7, 'status' => 'Unpaid', 'type' => 'renew']);
+        DB::table('invoice_items')->insert(['invoice_id' => 50, 'uid' => 7, 'type' => 'renew', 'rel_id' => 41]);
+
+        $response = (new Upgrade())->upgradeConfigCommon(41, [13 => 105, 11 => 2, 12 => 104], 1, promo_code: 'FIXTURE');
+
+        $this->assertSame([
+            'status' => 200,
+            'msg' => lang('SUCCESS MESSAGE'),
+            'data' => [
+                'currency' => ['id' => 1, 'code' => 'CNY', 'prefix' => '', 'suffix' => ''],
+                'name' => 'Fixture products-Configuration plan(fixture.invalid)',
+                'payment' => 'FixtureGateway',
+                'flag' => 0,
+                'gateway' => [[
+                    'id' => 1, 'name' => 'FixtureGateway', 'title' => '', 'status' => 1,
+                    'module' => 'gateways', 'url' => 'upload/pay/FixtureGateway.png', 'author_url' => '',
+                ]],
+                'saleproducts' => 0,
+                'discount' => '5.00',
+                'subtotal' => '10.00',
+                'total' => '5.00',
+                'promo_code' => 'FIXTURE',
+                'configoptions' => [11 => 2, 12 => 104, 13 => 105],
+                'alloption' => [
+                    [
+                        'old_sub_pricing' => '10.00',
+                        'old_sub_pricing_base' => '10.00',
+                        'new_sub_pricing' => '15.00',
+                        'new_sub_pricing_base' => '20.00',
+                        'diff_sub' => '10.00000000000000000000',
+                        'id' => 11,
+                        'option_name' => 'Option 11',
+                        'suboption_name' => 'Selection 101',
+                        'old_qty' => '1GB',
+                        'qty' => '2GB',
+                        'option_type' => 4,
+                        'is_discount' => 1,
+                        'suboption_price' => 10,
+                        'suboption_id' => 101,
+                        'diff_sub_pricing' => '10.00',
+                        'old_suboption_id' => 101,
+                        'is_rebate' => 1,
+                        'qty_stage' => 0,
+                        'unit' => 'GB',
+                        'oid' => 11,
+                        'upgrade_item' => [
+                            'original_value' => '11=>101:1',
+                            'new_value' => '101:2',
+                            'recurring_change' => '10.00000000000000000000',
+                            'paid' => 'N',
+                            'amountdue' => 5.0,
+                            'invoices_item_description' => lang('OPTIONS_UPGRADE').":Configuration plan(fixture.invalid)\nOption 11数量:1 => 2",
+                            'upgrade_description' => 'option11|Option 11:sub101|Selection 101(1)=>sub101|Selection 101(2)',
+                            'amount' => 5.0,
+                            'item_discount' => 5.0,
+                            'discount_description' => 'Option 11'.lang('OPTIONS_UPGRADE_USE_PROMO').':FIXTURE',
+                        ],
+                        'new_promo_price' => 5.0,
+                    ],
+                    [
+                        'oid' => 12,
+                        'suboption_name' => 'Selection 104',
+                        'option_type' => 1,
+                        'option_name' => 'Option 12',
+                        'suboption_id' => 104,
+                        'is_discount' => 0,
+                        'id' => 5,
+                        'type' => 'configoptions',
+                        'relid' => 104,
+                        'currency' => 1,
+                        'osetupfee' => 0,
+                        'is_rebate' => 1,
+                        'qty_stage' => 0,
+                        'unit' => 'GB',
+                        'old_sub_pricing' => '0.00',
+                        'old_sub_pricing_base' => '0.00',
+                        'new_sub_pricing' => '0.00',
+                        'new_sub_pricing_base' => '0.00',
+                        'diff_sub' => '0.00',
+                        'diff_sub_pricing' => '0.00',
+                        'old_suboption_id' => 102,
+                        'suboption_price' => 0,
+                        'upgrade_item' => [
+                            'original_value' => '12=>102',
+                            'new_value' => 104,
+                            'recurring_change' => '0.00',
+                            'paid' => 'Y',
+                            'amountdue' => '0.00',
+                            'invoices_item_description' => lang('OPTIONS_UPGRADE').":Configuration plan\nOption 12:sub102|Selection 102(102) => Selection 104(104)",
+                            'upgrade_description' => 'Option 12:sub102|Selection 102=>Selection 104',
+                        ],
+                        'old_suboption_name' => 'Selection 102',
+                        'qty' => 'GB',
+                    ],
+                ],
+                'billingcycle' => 'onetime',
+                'billingcycle_zh' => config('billing_cycle.onetime'),
+                'has_renew' => true,
+            ],
+        ], $response);
+        $this->assertDatabaseHas('invoices', ['id' => 50, 'status' => 'Unpaid']);
+        $this->assertDatabaseHas('promo_code', ['code' => 'FIXTURE', 'used' => 0]);
+        $this->assertDatabaseEmpty('orders');
+        $this->assertDatabaseEmpty('upgrades');
+    }
+
     public function test_credit_for_a_configuration_decrease_remains_on_the_invoice_and_is_fulfilled(): void
     {
         $this->addQuantityOption(11, 101, 1, '10.00');
@@ -181,22 +296,22 @@ class UpgradeConfigurationCheckoutTest extends TestCase
         $this->assertDatabaseHas('invoice_items', ['type' => 'promo', 'amount' => -3.00]);
     }
 
-    #[\PHPUnit\Framework\Attributes\TestWith([200])]
-    #[\PHPUnit\Framework\Attributes\TestWith([406])]
-    public function test_zero_total_runs_all_changes_after_the_order_and_paid_invoice_are_written(int $secondModuleStatus): void
+    #[\PHPUnit\Framework\Attributes\TestWith([[200, 200]])]
+    #[\PHPUnit\Framework\Attributes\TestWith([[200, 406]])]
+    #[\PHPUnit\Framework\Attributes\TestWith([[406, 200]])]
+    public function test_zero_total_runs_all_changes_after_the_order_and_paid_invoice_are_written(array $moduleStatuses): void
     {
         $this->addQuantityOption(11, 101, 1, '10.00');
         $this->addQuantityOption(12, 102, 2, '10.00');
         $module = Mockery::mock(Host::class);
-        $moduleCalls = 0;
-        $module->shouldReceive('changePackage')->andReturnUsing(function ($id, $params, $isConfig, $isProduct, $upgradeId, $acknowledge) use (&$moduleCalls, $secondModuleStatus): array {
-            $moduleCalls++;
+        $upgradeIds = [];
+        $module->shouldReceive('changePackage')->andReturnUsing(function ($id, $params, $isConfig, $isProduct, $upgradeId, $acknowledge) use (&$upgradeIds, $moduleStatuses): array {
             $this->assertSame(0, DB::transactionLevel());
             $this->assertDatabaseCount('orders', 1);
             $this->assertDatabaseHas('invoices', ['total' => 0, 'status' => 'Paid']);
             $this->assertDatabaseCount('upgrades', 2);
-
-            $status = $moduleCalls === 1 ? 200 : $secondModuleStatus;
+            $status = $moduleStatuses[count($upgradeIds)];
+            $upgradeIds[] = $upgradeId;
             if ($status === 200) {
                 $this->assertTrue($acknowledge());
             }
@@ -207,13 +322,17 @@ class UpgradeConfigurationCheckoutTest extends TestCase
 
         $response = (new Upgrade())->upgradeConfigCommon(41, [11 => 2, 12 => 1], 1, checkout: true);
 
-        $message = $secondModuleStatus === 200 ? lang('BUY SUCCESS') : '结算完成，模块升降级待确认';
+        $message = $moduleStatuses === [200, 200] ? lang('BUY SUCCESS') : '结算完成，模块升降级待确认';
         $this->assertSame(['status' => 1001, 'msg' => $message, 'data' => ['orderid' => 1]], $response);
         $this->assertDatabaseHas('host_config_options', ['configid' => 11, 'qty' => 2]);
         $this->assertDatabaseHas('host_config_options', ['configid' => 12, 'qty' => 1]);
-        $this->assertSame($secondModuleStatus === 200 ? 2 : 1, DB::table('upgrades')->where('status', 'Completed')->count());
-        $this->assertSame($secondModuleStatus === 200 ? 0 : 1, DB::table('upgrades')->where('status', 'Pending')->count());
-        $this->assertSame(2, $moduleCalls);
+        $this->assertDatabaseHas('invoice_items', [
+            'description' => "配置项降级:option11|Option 11:sub101|Selection 101(1)=>sub101|Selection 101(2)\noption12|Option 12:sub102|Selection 102(2)=>sub102|Selection 102(1)\n",
+            'amount' => 0,
+        ]);
+        $this->assertSame([1, 2], $upgradeIds);
+        $this->assertSame(array_map(static fn (int $status) => $status === 200 ? 'Completed' : 'Pending', $moduleStatuses),
+            DB::table('upgrades')->orderBy('id')->pluck('status')->all());
     }
 
     public function test_normalized_no_change_does_not_remove_an_existing_renewal_invoice(): void
@@ -231,6 +350,31 @@ class UpgradeConfigurationCheckoutTest extends TestCase
         $this->assertDatabaseCount('orders', 0);
         $this->assertDatabaseCount('upgrades', 0);
         $this->assertDatabaseCount('activity_log', 0);
+    }
+
+    public function test_configuration_checkout_keeps_the_business_error_when_the_writer_rolls_back(): void
+    {
+        $this->addQuantityOption(11, 101, 1, '10.00');
+        DB::table('invoices')->insert(['id' => 50, 'uid' => 7, 'status' => 'Unpaid', 'type' => 'renew']);
+        DB::table('invoice_items')->insert(['invoice_id' => 50, 'uid' => 7, 'type' => 'renew', 'rel_id' => 41]);
+        DB::unprepared("CREATE TRIGGER reject_fixture_upgrade BEFORE INSERT ON invoice_items
+            BEGIN SELECT RAISE(ABORT, 'fixture invoice item rejected'); END");
+        $module = Mockery::mock(Host::class);
+        $module->shouldNotReceive('changePackage');
+        $this->app->instance(Host::class, $module);
+
+        $response = (new Upgrade())->upgradeConfigCommon(41, [11 => 2], 1, checkout: true);
+
+        $this->assertSame(['status', 'msg'], array_keys($response));
+        $this->assertSame(400, $response['status']);
+        $this->assertStringStartsWith(lang('CHECKOUT FAIL'), $response['msg']);
+        $this->assertStringContainsString('fixture invoice item rejected', $response['msg']);
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertDatabaseHas('invoices', ['id' => 50, 'status' => 'Unpaid']);
+        $this->assertDatabaseHas('invoice_items', ['invoice_id' => 50, 'rel_id' => 41]);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseEmpty('orders');
+        $this->assertDatabaseEmpty('upgrades');
     }
 
     private function assertInvoiceTotal(array $response, string $expected): void
