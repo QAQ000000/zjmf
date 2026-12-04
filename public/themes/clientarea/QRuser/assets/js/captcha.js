@@ -124,8 +124,22 @@
             const init = await loadGeetest(challenge.script_url);
             if (state.revision !== revision || !root.isConnected) return;
             const product = ['float', 'popup', 'bind'].includes(challenge.product) ? challenge.product : 'float';
-            init({captchaId: challenge.captcha_id, product}, widget => {
-                if (state.revision !== revision || !root.isConnected) {
+            let initializationFailed = false;
+            function initializationError() {
+                if (state.revision !== revision || !root.isConnected) return;
+                initializationFailed = true;
+                state.driver = null;
+                fields.payload.value = '';
+                fields.show.hidden = true;
+                fields.retry.hidden = false;
+                updateFields(state);
+            }
+            init({
+                captchaId: challenge.captcha_id, product, protocol: 'https://',
+                // The SDK's default outage widget can report success without a valid proof.
+                offlineCb: initializationError, onError: initializationError,
+            }, widget => {
+                if (state.revision !== revision || !root.isConnected || initializationFailed) {
                     widget.destroy?.();
                     return;
                 }
@@ -133,15 +147,11 @@
                 if (product === 'bind') fields.show.hidden = false;
                 else widget.appendTo(fields.widget);
                 widget.onSuccess(() => {
-                    if (state.revision === revision) fields.payload.value = proof(widget.getValidate());
+                    if (state.revision === revision && !initializationFailed) fields.payload.value = proof(widget.getValidate());
                 });
-                widget.onError?.(() => {
-                    if (state.revision !== revision) return;
-                    fields.payload.value = '';
-                    fields.retry.hidden = false;
-                });
+                widget.onError?.(initializationError);
             });
-            state.driver = driver;
+            if (!initializationFailed) state.driver = driver;
         } catch {
             if (state.revision !== revision) return;
             setVisible(root, forced || state.required);
