@@ -25,8 +25,7 @@ class CartConfigurationQuoteCompatibilityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->assertSame('array', config('session.driver'));
         define('VIEW_TEMPLATE_RETURN_ARRAY', true);

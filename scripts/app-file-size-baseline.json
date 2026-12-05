@@ -41,7 +41,7 @@
         "app/Models/Product.php": 855,
         "app/Services/Logic/Host.php": 1135,
         "app/Services/Logic/Menu.php": 775,
-        "app/Services/Logic/Shop.php": 791,
+        "app/Services/Logic/Shop.php": 767,
         "app/Services/Logic/UpperReaches.php": 623
     }
 }

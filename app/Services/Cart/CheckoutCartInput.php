@@ -124,13 +124,14 @@ final class CheckoutCartInput
         return $line;
     }
 
-    public static function developerHost(int $uid, mixed $host, bool $isApp): int
+    public static function developerHost(int $uid, mixed $host, bool $isApp, ?array $ownedHostIds = null): int
     {
         if (!$isApp) {
             return 0;
         }
         $id = self::positiveInteger($host);
-        if (!$id || $uid <= 0 || !ThinkDbBridge::name('host')->where('id', $id)->where('uid', $uid)->value('id')) {
+        if (!$id || $uid <= 0 || !($ownedHostIds === null
+            ? ThinkDbBridge::name('host')->where('id', $id)->where('uid', $uid)->value('id') : in_array($id, $ownedHostIds, true))) {
             throw new InvalidArgumentException(lang('CART_CHECK_EXIST_NOT_FOUND'));
         }
 

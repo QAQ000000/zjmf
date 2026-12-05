@@ -644,6 +644,61 @@ final class ClientSsrQueryBudgetTest extends TestCase
             ->assertContent($message);
     }
 
+    public function test_real_cart_checkout_page_batches_lines_and_configuration_without_writes(): void
+    {
+        if (getenv('ZJMF_TEST_MYSQL') !== '1') {
+            $this->markTestSkipped('Run scripts/test-mysql57.sh with the isolated MySQL 5.7 database.');
+        }
+        $this->withoutExceptionHandling();
+        \Illuminate\Support\Facades\Queue::fake();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $headers = ['Authorization' => 'Bearer '.createJwt(['id' => 7, 'username' => 'Fixture Client'])];
+        $line = ['pid' => 21, 'billingcycle' => 'onetime', 'qty' => 1, 'configoptions' => [1 => 2],
+            'customfield' => [], 'os' => [], 'host' => 'Cart host', 'password' => '', 'hostid' => 0];
+        $measuring = false;
+        DB::connection()->beforeExecuting(static function (string $sql) use (&$measuring): void {
+            if ($measuring && !preg_match('/^\s*select\b/i', $sql)) {
+                throw new \RuntimeException('Cart checkout display attempted a database write.');
+            }
+        });
+        $counts = [];
+        foreach ([1, 20, 100] as $size) {
+            DB::table('cart_session')->delete();
+            $cart = json_encode(['products' => array_fill(0, $size, $line), 'promo' => '']);
+            DB::table('cart_session')->insert(['uid' => 7, 'cart_data' => $cart]);
+            app(\App\Support\SiteDataCache::class)->clear();
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            $measuring = true;
+            try {
+                $response = $this->get('/cart?action=viewcart&carttheme=qrccart', $headers)->assertOk();
+            } finally {
+                $measuring = false;
+            }
+            $queries = DB::getQueryLog();
+            DB::disableQueryLog();
+            $counts[] = count($queries);
+            $this->assertLessThanOrEqual(70, count($queries));
+            $data = \Tests\Support\RenderedViewData::first()['ShopData'];
+            $this->assertCount($size, $data['cart_products']);
+            $this->assertSame(bcmul('22.00', (string) $size, 2), $data['total_price']);
+            foreach ($data['cart_products'] as $row) {
+                $this->assertSame($line, $row['conf']);
+                $this->assertSame([['option_type' => 1, 'name' => 'Location', 'sub_name' => 'Default']], $row['conf_child']);
+                $this->assertSame('22.00', $row['_sale_price']);
+            }
+            $document = new \DOMDocument();
+            $document->loadHTML('<?xml encoding="UTF-8" ?>'.$response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new \DOMXPath($document);
+            $this->assertCount($size, $xpath->query('//*[@data-cart-remove]'));
+            $this->assertCount($size, $xpath->query('//div[contains(@class,"goods_info")]/div[contains(@class,"info")]'));
+            $this->assertSame($cart, DB::table('cart_session')->value('cart_data'));
+            $this->assertSame('12.00', DB::table('clients')->where('id', 7)->value('credit'));
+            \Illuminate\Support\Facades\Queue::assertNothingPushed();
+        }
+        $this->assertCount(1, array_unique($counts), 'Checkout page query count must stay fixed as cart lines grow.');
+    }
+
     public function test_credit_statement_document_keeps_all_children_and_fixed_queries_without_writes(): void
     {
         if (getenv('ZJMF_TEST_MYSQL') !== '1') {

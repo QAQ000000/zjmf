@@ -7,12 +7,12 @@ use App\Support\ThinkDbBridge;
 
 final class CheckoutLinePricing
 {
-    public function calculate(array $product, array $prices, string $cycle, int $currencyId, int $uid, array $selected, int $hostId = 0): array
+    public function calculate(array $product, array $prices, string $cycle, int $currencyId, int $uid, array $selected, int $hostId = 0, ?array $preloaded = null): array
     {
         $priceColumns = config('price_type')[$cycle] ?? [];
         $originalRecurring = $recurring = $prices[$priceColumns[0] ?? ''] ?? 0;
         if ($hostId > 0 && !empty($product['p_uid']) && empty($product['hidden'])) {
-            $recurring = $this->developerPrice($recurring, $product, $hostId, $uid);
+            $recurring = $this->developerPrice($recurring, $product, $hostId, $uid, $preloaded);
         }
 
         $parts = [[
@@ -22,18 +22,18 @@ final class CheckoutLinePricing
             'is_discount' => true,
         ]];
         if ($selected) {
-            $options = (new Product())->getConfigOptionsPrice($product['id'], $currencyId, $priceColumns);
+            $options = $preloaded['options'] ?? (new Product())->getConfigOptionsPrice($product['id'], $currencyId, $priceColumns);
             foreach ($options as $option) {
                 $value = $selected[$option['id']] ?? null;
                 if ($value !== null && $value !== '') {
-                    $parts[] = $this->optionPart($option, $value, $cycle, $currencyId);
+                    $parts[] = $this->optionPart($option, $value, $cycle, $currencyId, $preloaded);
                 }
             }
         }
 
-        $multiplier = $this->multiplier($product, $uid);
+        $multiplier = $preloaded['multiplier'] ?? $this->multiplier($product, $uid);
         $edition = getEdition();
-        $rule = getSaleProductUser($product['id'], $uid);
+        $rule = $preloaded === null ? getSaleProductUser($product['id'], $uid) : $preloaded['rule'];
         $setup = $recurring = $eligible = '0.00';
         $rawAmount = $scaledAmount = '0.00';
         foreach ($parts as &$part) {
@@ -136,7 +136,7 @@ final class CheckoutLinePricing
         ];
     }
 
-    private function optionPart(array $option, int|float|string $value, string $cycle, int $currencyId): array
+    private function optionPart(array $option, int|float|string $value, string $cycle, int $currencyId, ?array $preloaded): array
     {
         $quantityOption = judgeQuantity($option['option_type']);
         $subId = $value;
@@ -155,7 +155,8 @@ final class CheckoutLinePricing
         $setup = $recurring = 0;
         if ($sub && !$option['hidden'] && $cycle !== 'free') {
             if (judgeQuantityStage($option['option_type'])) {
-                [$recurring, $setup] = quantityStagePrice($option['id'], $currencyId, $quantity, $cycle);
+                [$recurring, $setup] = quantityStagePrice($option['id'], $currencyId, $quantity, $cycle, 0, 0,
+                    $preloaded === null ? null : ($preloaded['stage_prices'][$option['id']] ?? []));
             } elseif ($quantityOption) {
                 $setup = $quantity > 0 ? $sub['price_setup'] : 0;
                 $recurring = max(0, $sub['price_cycle'] ?? 0) * $quantity;
@@ -206,16 +207,16 @@ final class CheckoutLinePricing
         return is_float($value) ? sprintf('%.8F', $value) : $value;
     }
 
-    private function developerPrice(int|float|string $price, array $product, int $hostId, int $uid): int|float|string
+    private function developerPrice(int|float|string $price, array $product, int $hostId, int $uid, ?array $preloaded): int|float|string
     {
-        $host = ThinkDbBridge::name('host')->alias('h')->field('p.config_option2')
-            ->join('products p', 'p.id=h.productid')->where('h.id', $hostId)->where('h.uid', $uid)->find();
+        $host = $preloaded === null ? ThinkDbBridge::name('host')->alias('h')->field('p.config_option2')
+            ->join('products p', 'p.id=h.productid')->where('h.id', $hostId)->where('h.uid', $uid)->find() : $preloaded['developer_host'];
         if (!$host) {
             return $price;
         }
-        $activity = ThinkDbBridge::name('app_activity_rel')->alias('a')->field('b.object,b.discount')
+        $activity = $preloaded === null ? ThinkDbBridge::name('app_activity_rel')->alias('a')->field('b.object,b.discount')
             ->join('app_activity b', 'b.id=a.activity_id')->where('b.start_time', '<=', time())
-            ->where('b.end_time', '>=', time())->where('a.pid', $product['id'])->find();
+            ->where('b.end_time', '>=', time())->where('a.pid', $product['id'])->find() : $preloaded['developer_activity'];
         $professional = $host['config_option2'] === 'professional';
         if ($activity && in_array((int) $activity['object'], [0, $professional ? 1 : 2], true)) {
             $price = round($price * (100 - $activity['discount']) / 100, 2);

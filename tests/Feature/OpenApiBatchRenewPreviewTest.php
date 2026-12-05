@@ -101,7 +101,8 @@ class OpenApiBatchRenewPreviewTest extends TestCase
         $result = $renew->setOtherParams([41 => 0])->batchRenew([41, 43], [41 => 'monthly', 43 => 'monthly']);
         $this->assertSame(200, $result['status']);
         $this->assertEquals('18.25', DB::table('invoices')->sole()->total);
-        $this->assertSame([0, 18.25], DB::table('invoice_items')->orderBy('rel_id')->pluck('amount')->all());
+        $this->assertSame(DB::connection()->getDriverName() === 'mysql' ? ['0.00', '18.25'] : [0, 18.25],
+            DB::table('invoice_items')->orderBy('rel_id')->pluck('amount')->all());
     }
 
     #[DataProvider('routes')]
@@ -115,7 +116,7 @@ class OpenApiBatchRenewPreviewTest extends TestCase
             ->assertJsonCount(1, 'data.hosts')
             ->assertJsonPath('data.hosts.0.id', 41)
             ->assertJsonPath('data.hosts.0.billingcycle', 'monthly')
-            ->assertJsonPath('data.hosts.0.amount', 18.25)
+            ->assertJsonPath('data.hosts.0.amount', DB::connection()->getDriverName() === 'mysql' ? '18.25' : 18.25)
             ->assertJsonPath('data.total', '18.25');
 
         $this->assertEquals($before, DB::table('host')->get()->all());
@@ -128,7 +129,7 @@ class OpenApiBatchRenewPreviewTest extends TestCase
     {
         $pricesRead = 0;
         DB::listen(function (QueryExecuted $query) use (&$pricesRead): void {
-            if (str_contains($query->sql, 'from "pricing"')) {
+            if (preg_match('/from [`"]pricing[`"]/i', $query->sql)) {
                 $pricesRead++;
             }
         });
@@ -169,7 +170,7 @@ class OpenApiBatchRenewPreviewTest extends TestCase
     {
         $transferred = false;
         DB::listen(function (QueryExecuted $query) use (&$transferred): void {
-            if (!$transferred && str_contains($query->sql, 'from "pricing"')) {
+            if (!$transferred && preg_match('/from [`"]pricing[`"]/i', $query->sql)) {
                 $transferred = true;
                 DB::table('host')->where('id', 41)->update(['uid' => 8, 'dedicatedip' => '192.0.2.100']);
             }
@@ -245,7 +246,7 @@ class OpenApiBatchRenewPreviewTest extends TestCase
     {
         $pricesRead = 0;
         DB::listen(function (QueryExecuted $query) use (&$pricesRead): void {
-            if (str_contains($query->sql, 'from "pricing"')) {
+            if (preg_match('/from [`"]pricing[`"]/i', $query->sql)) {
                 $pricesRead++;
             }
         });

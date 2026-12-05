@@ -37,8 +37,7 @@ class CartPricingBehaviorTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
         $this->originalCookies = $_COOKIE;
         $_COOKIE = [];
         Queue::fake();
@@ -725,11 +724,12 @@ class CartPricingBehaviorTest extends TestCase
         $invoiceItems = DB::table('invoice_items')->where('invoice_id', $invoice->id);
         $discount = (clone $invoiceItems)->where('type', 'promo')->sole();
         $this->assertSame($hosts[0], $discount->rel_id);
-        $this->assertSame(-10, $discount->amount);
+        $this->assertSame('-10.00', bcadd((string) $discount->amount, '0', 2));
         foreach (['host' => 150, 'setup' => 30] as $type => $amount) {
             $rows = (clone $invoiceItems)->where('type', $type)->orderBy('rel_id')->get(['rel_id', 'amount']);
             $this->assertSame($hosts, $rows->pluck('rel_id')->all());
-            $this->assertSame([$amount, $amount], $rows->pluck('amount')->all());
+            $this->assertSame(array_fill(0, 2, bcadd((string) $amount, '0', 2)),
+                $rows->pluck('amount')->map(static fn ($value) => bcadd((string) $value, '0', 2))->all());
         }
 
         $configOptions = DB::table('host_config_options')->where('configid', 31)->orderBy('relid')->get(['relid', 'optionid']);
@@ -1242,6 +1242,9 @@ class CartPricingBehaviorTest extends TestCase
 
     private function registerDownstreamLookupFunctions(): void
     {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            return;
+        }
         $pdo = DB::connection()->getPdo();
         $pdo->sqliteCreateFunction('IF', fn ($condition, $yes, $no) => $condition ? $yes : $no);
         $pdo->sqliteCreateFunction('JSON_UNQUOTE', fn ($value) => $value);

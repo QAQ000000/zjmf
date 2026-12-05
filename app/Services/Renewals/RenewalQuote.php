@@ -5,6 +5,7 @@ namespace App\Services\Renewals;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\BillingCycleTiming;
 use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
 
 final class RenewalQuote
 {
@@ -222,6 +223,80 @@ final class RenewalQuote
 			$input["discount"] = $this->context->getSaleProductUser($input["host"]["productid"], $input["host"]["uid"]);
 		}
 		return $input;
+	}
+
+	public function prepareBatchPricingInput(array $hosts, array $currency): array
+	{
+		if (!$hosts || !isset($currency["id"])) {
+			return [];
+		}
+		$uid = (int) reset($hosts)["uid"];
+		$hostRows = DB::table("host")->where("uid", $uid)->whereIntegerInRaw("id", array_column($hosts, "id"))
+			->get()->map(static fn ($row) => (array) $row)->keyBy("id")->all();
+		$productIds = array_unique(array_column($hostRows, "productid"));
+		$products = DB::table("products")->whereIntegerInRaw("id", $productIds)
+			->get()->map(static fn ($row) => (array) $row)->keyBy("id")->all();
+		$pricing = [];
+		foreach (DB::table("pricing")->where("type", "product")->where("currency", $currency["id"])
+			->whereIntegerInRaw("relid", $productIds)->get() as $row) {
+			$pricing[$row->relid] ??= (array) $row;
+		}
+		$groups = DB::table("product_config_links as l")->join("product_config_groups as g", "g.id", "=", "l.gid")
+			->whereIntegerInRaw("l.pid", $productIds)->get(["l.pid", "g.id", "g.name", "g.description"]);
+		$byProduct = [];
+		foreach ($groups as $row) {
+			$row = (array) $row;
+			$productId = $row["pid"];
+			unset($row["pid"]);
+			$byProduct[$productId][] = $row;
+		}
+		$options = $groups->isEmpty() ? collect() : DB::table("product_config_options")->where("hidden", 0)
+			->whereIntegerInRaw("gid", $groups->pluck("id")->unique()->all())->get();
+		$byGroup = $stageIds = [];
+		foreach ($options as $option) {
+			$byGroup[$option->gid][] = (array) $option;
+			if ($this->context->judgeQuantityStage($option->option_type)) {
+				$stageIds[] = $option->id;
+			}
+		}
+		$selections = $optionPrices = $stages = [];
+		if ($options->isNotEmpty()) {
+			$rows = DB::table("host_config_options")->whereIntegerInRaw("relid", array_keys($hostRows))
+				->whereIntegerInRaw("configid", $options->pluck("id")->all())->get();
+			foreach ($rows as $row) {
+				$selections[$row->relid][$row->configid] ??= (array) $row;
+			}
+			if ($rows->isNotEmpty()) {
+				foreach (DB::table("pricing")->where("type", "configoptions")->where("currency", $currency["id"])
+					->whereIntegerInRaw("relid", $rows->pluck("optionid")->unique()->all())->get() as $row) {
+					$optionPrices[$row->relid] ??= (array) $row;
+				}
+			}
+		}
+		if ($stageIds) {
+			$rows = DB::table("product_config_options_sub as a")->leftJoin("pricing as b", "a.id", "=", "b.relid")
+				->where("b.type", "configoptions")->where("b.currency", $currency["id"])->whereIntegerInRaw("a.config_id", $stageIds)
+				->get(["a.qty_minimum", "a.qty_maximum", "b.*", "a.config_id as stage_config_id"]);
+			foreach ($rows as $row) {
+				$stages[$row->stage_config_id][] = (array) $row;
+			}
+		}
+		$discounts = [];
+		$rows = DB::table("user_product_bates as a")->leftJoin("user_products as b", "a.products", "=", "b.gid")
+			->leftJoin("clients as c", "a.user", "=", "c.groupid")->where("c.id", $uid)->whereIntegerInRaw("b.pid", $productIds)
+			->get(["b.pid", "a.type", "a.bates"]);
+		foreach ($rows as $row) {
+			$discounts[$row->pid] ??= ["type" => $row->type, "bates" => $row->bates];
+		}
+		$inputs = [];
+		foreach ($hostRows as $hostId => $host) {
+			$productId = $host["productid"];
+			$inputs[$hostId] = ["host" => $host, "currency" => $currency, "product" => $products[$productId] ?? [],
+				"pricing" => $pricing[$productId] ?? [], "groups" => $byProduct[$productId] ?? [], "options" => $byGroup,
+				"selections" => $selections[$hostId] ?? [], "option_prices" => $optionPrices, "stage_prices" => $stages,
+				"discount" => $discounts[$productId] ?? false];
+		}
+		return $inputs;
 	}
 
 	private function basePricingInput(int $hostId, array $known = []): array

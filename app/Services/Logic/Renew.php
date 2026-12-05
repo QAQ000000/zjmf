@@ -100,6 +100,11 @@ class Renew
 	{
 		return $this->pricingInputs[$hostId] = (new Renewal\RenewalQuote($this->renewalContext()))->preparePricingInput($hostId, $known);
 	}
+	/** Prepare only the selected customer's hosts for this preview instance. */
+	public function prepareBatchPricingInput(array $hosts, array $currency): array
+	{
+		return $this->pricingInputs = (new Renewal\RenewalQuote($this->renewalContext()))->prepareBatchPricingInput($hosts, $currency);
+	}
 	public function pricingInput(int $hostId): ?array
 	{
 		return $this->pricingInputs[$hostId] ?? null;

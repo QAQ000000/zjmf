@@ -55,15 +55,19 @@ final class OpenApiBatchRenewalPreview
         $cycleLabels = config('billing_cycle');
         $renew = new Renew();
         $product = new Product();
+        $eligibleHosts = array_filter($ownedHosts, static fn (array $host): bool =>
+            $host['amount'] >= 0 && !in_array($host['billingcycle'], ['free', 'onetime'], true)
+            && $host['pay_method'] === 'prepayment' && in_array($host['domainstatus'], ['Active', 'Suspended'], true));
+        $inputs = $renew->prepareBatchPricingInput($eligibleHosts, $currency);
+        if (count($inputs) !== count($eligibleHosts)) {
+            return ['status' => 400, 'msg' => lang('THE_PRODUCT_WAS_NOT_FOUND')];
+        }
+        $groups = $eligibleHosts ? array_column(ThinkDbBridge::name('nav_group')
+            ->whereIn('id', array_unique(array_column($eligibleHosts, 'groupid')))->select()->toArray(), null, 'id') : [];
         $total = $totalDiscount = 0;
         $hosts = [];
-        foreach ($ownedHosts as $host) {
+        foreach ($eligibleHosts as $host) {
             $currentCycle = $host['billingcycle'];
-            if ($host['amount'] < 0 || in_array($currentCycle, ['free', 'onetime'], true)
-                || $host['pay_method'] !== 'prepayment' || !in_array($host['domainstatus'], ['Active', 'Suspended'], true)) {
-                continue;
-            }
-
             $hostId = $host['id'];
             $productId = $host['pid'];
             $cycle = ($cycles[$hostId] ?? '') ?: $currentCycle;
@@ -71,7 +75,8 @@ final class OpenApiBatchRenewalPreview
                 return ['status' => 400, 'msg' => lang('CYCLE_ERROR')];
             }
             $options = $product->getProductCycle(
-                $productId, $currencyId, $hostId, $cycle, $host['amount'], '', $currentCycle, $host['amount'], $host['flag']
+                $productId, $currencyId, $hostId, $cycle, $host['amount'], '', $currentCycle, $host['amount'], $host['flag'],
+                0, $inputs[$hostId] + ['renewal' => $renew]
             );
             $options = array_column(array_filter($options, static fn (array $option) =>
                 Renew::isBatchRenewalCycle($option['billingcycle']) && $renew->renewalEndTime($host, $option['billingcycle']) !== null
@@ -106,7 +111,7 @@ final class OpenApiBatchRenewalPreview
                 }
             }
 
-            if (!getSaleProductUser($productId, $uid)) {
+            if (!$inputs[$hostId]['discount']) {
                 if ($renew->unchangePrice($hostId, $cycle, $currencyId) !== -1
                     && round($renew->calculatedPrice($hostId, $cycle), 2) !== round($amount, 2)
                     && $host['promoid'] == 0) {
@@ -118,7 +123,7 @@ final class OpenApiBatchRenewalPreview
                 ];
             }
 
-            $host['groupn'] = ThinkDbBridge::name('nav_group')->where('id', $host['groupid'])->find();
+            $host['groupn'] = $groups[$host['groupid']] ?? null;
             $host['amount'] = $amount;
             $host['saleproducts'] = $discount;
             $host['billingcycle'] = $cycle;
