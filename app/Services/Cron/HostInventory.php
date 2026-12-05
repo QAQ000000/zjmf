@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Services\Cron;
+
+use App\Services\Logic\HostUpstreamBinding;
+use App\Services\Upstream\UpstreamProbeFailures;
+use App\Support\HostSyncSignature;
+use App\Support\ThinkDbBridge;
+
+final class HostInventory
+{
+    public function __construct(private readonly CronTaskContext $context) {}
+
+	public function hostInfo()
+	{
+		$pushes = ThinkDbBridge::name("zjmf_pushhost")->field("id,host_id,num,url,post_data")
+			->where("status", 0)->where("num", "<", 5)->select()->toArray();
+		foreach ($pushes as $push) {
+			$attempt = (int) $push["num"] + 1;
+			$claimed = ThinkDbBridge::name("zjmf_pushhost")->where("id", $push["id"])
+				->where("status", 0)->where("num", $push["num"])
+				->update(["time" => CronEffects::time(), "num" => $attempt]);
+			if ($claimed !== 1) {
+				continue;
+			}
+			$data = json_decode($push["post_data"] ?? "", true);
+			if (!is_array($data)) {
+				continue;
+			}
+			if (HostSyncSignature::hasEnvelope($data)) {
+				$stream = ThinkDbBridge::name("host")->where("id", $push["host_id"])->value("stream_info");
+				$binding = json_decode($stream ?? "", true);
+				$endpoint = $binding["downstream_url"] ?? null;
+				$token = $binding["downstream_token"] ?? null;
+				$boundId = $binding["downstream_id"] ?? null;
+				$retryId = $data["id"] ?? null;
+				if (!is_string($endpoint) || !is_string($token) || $push["url"] !== rtrim($endpoint, "/") . "/api/host/sync"
+					|| (!is_int($boundId) && !is_string($boundId)) || (!is_int($retryId) && !is_string($retryId))
+					|| (string) $boundId !== (string) $retryId
+					|| ($data = HostSyncSignature::refreshForRetry($data, $token)) === null) {
+					continue;
+				}
+			}
+			try {
+				$result = CronEffects::app(\App\Services\Http\LegacyHttpClient::class)->downstreamRequest($push["url"], $data);
+				if (($result["status"] ?? null) == 200) {
+					ThinkDbBridge::name("zjmf_pushhost")->where("id", $push["id"])
+						->where("status", 0)->where("num", $attempt)->update(["status" => 1]);
+				}
+			} catch (\Throwable $e) {
+				CronEffects::report($e);
+			}
+		}
+
+		$hostQuery = ThinkDbBridge::name("host")->alias("a")->field("a.id,a.productid,a.dcimid")
+			->leftJoin("products b", "a.productid=b.id")->where("a.domainstatus", "Pending")
+			->where("a.regdate", "<", CronEffects::time() - 300);
+		$hosts = HostUpstreamBinding::where($hostQuery, "a", "b", "api_type", "resource")->select()->toArray();
+		$createPending = [];
+		$failures = new UpstreamProbeFailures("pending-host");
+		foreach ($hosts as $host) {
+			if (empty($host["dcimid"])) {
+				$createPending[] = ["url" => "async_create", "data" => ["hid" => $host["id"], "is_admin" => false, "ip" => ""]];
+				continue;
+			}
+			if (!function_exists("resourceCurl")) {
+				continue;
+			}
+			$host = HostUpstreamBinding::apply($host);
+			$supplierId = (int) $host["zjmf_api_id"];
+			if ($failures->isOpen($supplierId)) {
+				continue;
+			}
+			try {
+				$result = HostUpstreamBinding::resourceCall($host, "/host/header", ["host_id" => $host["dcimid"]], 30, "GET");
+			} catch (\Throwable $error) {
+				CronEffects::report($error);
+				$failures->record($supplierId, false);
+				continue;
+			}
+			$success = ($result["status"] ?? null) == 200 && is_array($result["data"] ?? null);
+			$failures->record($supplierId, $success);
+			if (!$success) {
+				continue;
+			}
+			$detail = $result["data"]["host_data"] ?? null;
+			if (!is_array($detail) || ($detail["domainstatus"] ?? null) !== "Active") {
+				continue;
+			}
+			$update = ["domainstatus" => "Active"] + HostUpstreamBinding::snapshot($host);
+			foreach (["dedicatedip", "domain", "username", "os"] as $field) {
+				if (is_string($detail[$field] ?? null)) {
+					$update[$field] = $detail[$field];
+				}
+			}
+			if (is_array($detail["assignedips"] ?? null)) {
+				$update["assignedips"] = implode(",", array_filter($detail["assignedips"], "is_string"));
+			} elseif (is_string($detail["assignedips"] ?? null)) {
+				$update["assignedips"] = $detail["assignedips"];
+			}
+			if (is_string($detail["password"] ?? null)) {
+				$update["password"] = CronEffects::cmf_encrypt($detail["password"]);
+			}
+			if (is_numeric($detail["port"] ?? null)) {
+				$update["port"] = (int) $detail["port"];
+			}
+			if (is_numeric($detail["nextduedate"] ?? null) && $detail["nextduedate"] > 0) {
+				$update["nextduedate"] = (int) $detail["nextduedate"];
+			}
+			$updated = ThinkDbBridge::name("host")->where("id", $host["id"])->where("dcimid", $host["dcimid"])
+				->where("domainstatus", "Pending")->update($update);
+			if ($updated === 1) {
+				CronEffects::pushHostInfo($host["id"]);
+			}
+		}
+		if ($createPending) {
+			$auth = \de_authorize(CronEffects::configuration("zjmf_authorize"));
+			if (!empty($auth["domain"])) {
+				CronEffects::request()->queue_domain = $auth["domain"];
+				CronEffects::asyncCurlMulti($createPending);
+			}
+		}
+	}
+}

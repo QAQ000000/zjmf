@@ -2,7 +2,6 @@
     "source_commit": "abc302d3cc60ae5dc695a89871ee12a3f8b28b13",
     "limit": 600,
     "files": {
-        "app/Compat/Legacy/admin/command/Cron.php": 2024,
         "app/Http/Controllers/Admin/AffiliateController.php": 924,
         "app/Http/Controllers/Admin/AgentController.php": 1614,
         "app/Http/Controllers/Admin/ClientsServicesController.php": 1574,
@@ -32,7 +31,6 @@
         "app/Http/Controllers/Home/HooksController.php": 1488,
         "app/Http/Controllers/Home/HostController.php": 2897,
         "app/Http/Controllers/Home/LoginController.php": 745,
-        "app/Http/Controllers/Home/ProvisionController.php": 654,
         "app/Http/Controllers/Home/RegisterController.php": 699,
         "app/Http/Controllers/Home/TicketController.php": 962,
         "app/Http/Controllers/Home/UserController.php": 1830,
@@ -44,12 +42,9 @@
         "app/Http/Controllers/OpenApi/UserController.php": 976,
         "app/Models/Product.php": 883,
         "app/Services/Logic/ConfigOptions.php": 974,
-        "app/Services/Logic/Dcim.php": 3524,
-        "app/Services/Logic/DcimCloud.php": 2824,
         "app/Services/Logic/Host.php": 1310,
         "app/Services/Logic/Menu.php": 880,
         "app/Services/Logic/Product.php": 850,
-        "app/Services/Logic/Provision.php": 1192,
         "app/Services/Logic/Shop.php": 797,
         "app/Services/Logic/UpperReaches.php": 623,
         "app/Support/ThinkQueryBuilder.php": 1081

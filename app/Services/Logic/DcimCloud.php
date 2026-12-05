@@ -2,9 +2,7 @@
 
 namespace App\Services\Logic;
 
-use App\Services\Theme\PluginBladeView;
-
-use Illuminate\Support\Facades\DB;
+use App\Services\DcimCloud as Cloud;
 
 class DcimCloud
 {
@@ -90,2735 +88,504 @@ class DcimCloud
 	{
 		$this->setUrl($serverid);
 	}
+	/** @see Cloud\ServerConnection::setUrl() */
 	public function setUrl($serverid)
 	{
-		if (!empty($serverid)) {
-			$server_info = (array) DB::table("servers")->where("id", $serverid)
-				->where("server_type", $this->server_type)
-				->first(["id", "hostname", "username", "password", "secure", "port", "accesshash"]);
-			if (empty($server_info)) {
-				$this->error = true;
-			} else {
-				$protocol = $server_info["secure"] == 1 ? "https://" : "http://";
-				$url = $protocol . $server_info["hostname"];
-				if (!empty($server_info["port"])) {
-					$url .= ":" . $server_info["port"];
-				}
-				$this->serverid = $serverid;
-				$this->url = $url;
-				$this->username = $server_info["username"];
-				$this->password = aesPasswordDecode($server_info["password"]);
-				$this->formatAccesshash($server_info["accesshash"]);
-			}
-		}
+		return (new Cloud\ServerConnection($this->cloudContext()))->setUrl($serverid);
 	}
+	/** @see Cloud\ServerConnection::setUrlByHost() */
 	public function setUrlByHost($hostid)
 	{
-		if (!empty($hostid)) {
-			$server_info = (array) DB::table("host as a")
-				->leftJoin("servers as b", "a.serverid", "=", "b.id")
-				->where("a.id", $hostid)->where("b.server_type", $this->server_type)
-				->first(["a.dcimid", "b.id", "b.hostname", "b.username", "b.password", "b.secure", "b.port", "b.accesshash"]);
-			if (empty($server_info)) {
-				$this->error = true;
-			} else {
-				$protocol = $server_info["secure"] == 1 ? "https://" : "http://";
-				$url = $protocol . $server_info["hostname"];
-				if (!empty($server_info["port"])) {
-					$url .= ":" . $server_info["port"];
-				}
-				$this->serverid = $server_info["id"];
-				$this->url = $url;
-				$this->username = $server_info["username"];
-				$this->password = aesPasswordDecode($server_info["password"]);
-				$this->formatAccesshash($server_info["accesshash"]);
-			}
-		}
-		return (int) ($server_info["dcimid"] ?? 0);
+		return (new Cloud\ServerConnection($this->cloudContext()))->setUrlByHost($hostid);
 	}
+	/** @see Cloud\ServerConnection::setUrlByServer() */
 	public function setUrlByServer($server_info = [])
 	{
-		$server_info = is_array($server_info) ? $server_info : [];
-		if (empty($server_info)) {
-			$this->error = true;
-		} else {
-			$protocol = ($server_info["secure"] ?? 0) == 1 ? "https://" : "http://";
-			$url = $protocol . ($server_info["hostname"] ?? "");
-			if (!empty($server_info["port"])) {
-				$url .= ":" . $server_info["port"];
-			}
-			$this->serverid = $server_info["serverid"] ?? $server_info["id"] ?? 0;
-			$this->url = $url;
-			$this->username = $server_info["username"] ?? "";
-			$this->password = aesPasswordDecode($server_info["password"] ?? "");
-			$this->formatAccesshash($server_info["accesshash"] ?? "");
-		}
+		return (new Cloud\ServerConnection($this->cloudContext()))->setUrlByServer($server_info);
 	}
+	/** @see Cloud\ServerConnection::formatAccesshash() */
 	public function formatAccesshash($accesshash)
 	{
-		foreach (self::accessSettings($accesshash) as $key => $value) {
-			$this->{$key} = $value;
-		}
+		return (new Cloud\ServerConnection($this->cloudContext()))->formatAccesshash($accesshash);
 	}
 
+	/** @see Cloud\ServerConnection::accessSettings() */
 	public static function accessSettings(?string $accesshash): array
 	{
-		$settings = [];
-		foreach (explode(PHP_EOL, (string) $accesshash) as $line) {
-			$parts = explode(":", trim($line));
-			if (isset($parts[1]) && $parts[0] !== "") {
-				$settings[$parts[0]] = trim($parts[1]);
-			}
-		}
-		return $settings;
+		return Cloud\ServerConnection::accessSettings($accesshash);
 	}
+	/** @see Cloud\Catalogue::getOs() */
 	public function getOs()
 	{
-		$result = [];
-		if ($this->account_type == "agent") {
-		} else {
-			$res = $this->curl("/image?per_page=9999&sort=asc", [], 15, "GET");
-			if ($res["status"] == "success") {
-				$rescue = ["Linux_Rescue.qcow2", "Linux_Rescue.raw", "Windows_Rescue.qcow2", "Windows_Rescue.raw"];
-				foreach ($res["data"]["data"] as $v) {
-					if ($v["group"]["svg"] == 10 || in_array($v["filename"], $rescue)) {
-						continue;
-					}
-					if ($v["status"] == 1) {
-						$result[] = ["name" => $v["id"] . "|" . ($v["group_name"] ?? $v["group"]["name"]) . "^" . $v["name"]];
-					}
-				}
-			}
-		}
-		return $result;
+		return (new Cloud\Catalogue($this->cloudContext()))->getOs();
 	}
+	/** @see Cloud\Catalogue::getArea() */
 	public function getArea()
 	{
-		$result = [];
-		if ($this->account_type == "agent") {
-		} else {
-			$res = $this->curl("/areas?sort=asc&list_type=all", [], 10, "GET");
-			if ($res["status"] == "success") {
-				foreach ($res["data"]["data"] as $v) {
-					$result[] = ["name" => $v["id"] . "|" . $v["country_code"] . "^" . $v["name"]];
-				}
-			}
-		}
-		return $result;
+		return (new Cloud\Catalogue($this->cloudContext()))->getArea();
 	}
+	/** @see Cloud\ClientArea::moduleClientArea() */
 	public function moduleClientArea($id)
 	{
-		$mod = new \app\common\model\HostModel();
-		$params = $mod->getProvisionParams($id);
-		if (empty($params["dcimid"])) {
-			return [];
-		}
-		$data = [];
-		$name = "";
-		$params["configoptions"] = is_array($params["configoptions"] ?? null) ? $params["configoptions"] : [];
-		if (is_numeric($params["configoptions"]["snap_num"] ?? null) && $params["configoptions"]["snap_num"] >= 0) {
-			$name = "快照";
-		}
-		if (is_numeric($params["configoptions"]["backup_num"] ?? null) && $params["configoptions"]["backup_num"] >= 0) {
-			$name = $name ? $name . "/备份" : "备份";
-		}
-		if (!empty($name)) {
-			$data[] = ["name" => $name, "key" => "snapshot"];
-		}
-		$data[] = ["name" => "安全组", "key" => "security_groups"];
-		$data[] = ["name" => "设置", "key" => "setting"];
-		if (empty($params["configoptions"]["type"]) || $params["configoptions"]["type"] == "host" || $params["configoptions"]["type"] == "lightHost") {
-			if (is_numeric($params["configoptions"]["nat_acl_limit"] ?? null) && $params["configoptions"]["nat_acl_limit"] >= 0) {
-				$data[] = ["name" => "NAT转发", "key" => "nat_acl"];
-			}
-			if (is_numeric($params["configoptions"]["nat_web_limit"] ?? null) && $params["configoptions"]["nat_web_limit"] >= 0) {
-				$data[] = ["name" => "共享建站", "key" => "nat_web"];
-			}
-		}
-		return $data;
+		return (new Cloud\ClientArea($this->cloudContext()))->moduleClientArea($id);
 	}
+	/** @see Cloud\HostQueries::findCloudHost() */
 	private function findCloudHost($id, bool $allowUpstream = false, array $columns = ["a.serverid", "a.dcimid", "a.uid"]): ?array
 	{
-		$query = DB::table("host as a")
-			->leftJoin("products as b", "a.productid", "=", "b.id")
-			->where("a.id", $id)->select($columns);
-		HostUpstreamBinding::where($query, "a", "b", "type", "dcimcloud");
-		if ($allowUpstream) {
-			HostUpstreamBinding::project($query, "a", "b", ["api_type", "zjmf_api_id"]);
-		}
-		HostUpstreamBinding::where($query, "a", "b", "api_type", $allowUpstream ? ["normal", "zjmf_api"] : ["normal"]);
-		$host = $query->first();
-		return $host === null ? null : (array) $host;
+		return (new Cloud\HostQueries($this->cloudContext()))->findCloudHost($id, $allowUpstream, $columns);
 	}
+	/** @see Cloud\ClientArea::moduleClientAreaDetail() */
 	public function moduleClientAreaDetail($id, $key, $api_url = "", $v10 = false)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			return "";
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			return "";
-		}
-		if (empty($product["dcimid"])) {
-			return "";
-		}
-		$cloud = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
-		if ($key == "snapshot") {
-			$mod = new \app\common\model\HostModel();
-			$params = $mod->getProvisionConfigOption($id);
-			$support_snap = \intval($params["configoptions"]["snap_num"]) >= 0;
-			$support_backup = \intval($params["configoptions"]["backup_num"]) >= 0;
-			$detail = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
-			$host_type = $detail["data"]["type"] ?: "host";
-			if ($host_type == "hyperv") {
-				$support_snap = false;
-			}
-			$res = $this->curl("/clouds/" . $product["dcimid"] . "/snapshots", ["per_page" => 100], 30, "GET");
-			$res = ["template" => "snapshot.html", "vars" => ["list" => $res["data"]["data"], "disk" => $cloud["data"]["disk"], "support_snap" => $support_snap, "support_backup" => $support_backup, "host_type" => $host_type]];
-			if ($v10) {
-				return ["status" => 200, "msg" => "请求成功", "data" => ["list" => $res["vars"]["list"], "disk" => $cloud["data"]["disk"], "support_snap" => $support_snap, "support_backup" => $support_backup, "host_type" => $host_type, "backup_num" => isset($params["configoptions"]["backup_num"]) ? \intval($params["configoptions"]["backup_num"]) : -1, "snap_num" => isset($params["configoptions"]["snap_num"]) ? \intval($params["configoptions"]["snap_num"]) : -1]];
-			}
-		} elseif ($key == "setting") {
-			$res = $this->curl("/node_isos", ["id" => $cloud["data"]["node_id"], "type" => "node"], 30, "GET");
-			$iso2 = [];
-			foreach ($res["data"] as $k => $v) {
-				foreach ($v["info"] as $kk => $vv) {
-					$iso2[] = ["id" => $vv["id"], "name" => $vv["name"]];
-				}
-			}
-			if (count($iso2) == 0) {
-				$iso2[] = ["id" => "", "name" => "无"];
-			}
-			$detail = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
-			$host_type = $detail["data"]["type"] ?: "host";
-			$res = ["template" => "setting.html", "vars" => ["iso" => $cloud["data"]["iso"], "bootorder" => $cloud["data"]["bootorder"], "iso2" => $iso2, "host_type" => $host_type]];
-		} elseif ($key == "security_groups") {
-			$detail = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
-			if (!empty($detail["data"]["user_id"])) {
-				$data = $this->curl("/security_groups", ["list_type" => "all", "user" => $detail["data"]["user_id"], "type" => $detail["data"]["type"]], 30, "GET");
-				$list = $data["data"]["data"] ?: [];
-				$host_type = $detail["data"]["type"] ?: "host";
-			} else {
-				$list = [];
-				$host_type = "host";
-			}
-			$protocols = $this->curl("/security_group_rule_protocols", [], 15, "GET");
-			$protocols = $protocols["data"];
-			if (empty($protocols)) {
-				$protocols = [["name" => "全部", "port" => "1-65535", "value" => "all"], ["name" => "全部TCP", "port" => "1-65535", "value" => "all_tcp"], ["name" => "全部UDP", "port" => "1-65535", "value" => "all_udp"], ["name" => "自定义TCP", "port" => "", "value" => "tcp"], ["name" => "自定义UDP", "port" => "", "value" => "udp"], ["name" => "ICMP", "port" => "1-65535", "value" => "icmp"], ["name" => "SSH (22)", "port" => "22", "value" => "ssh"], ["name" => "telnet (23)", "port" => "23", "value" => "telnet"], ["name" => "HTTP (80)", "port" => "80", "value" => "http"], ["name" => "HTTPS (443)", "port" => "443", "value" => "https"], ["name" => "MS SQL(1433)", "port" => "1433", "value" => "mssql"], ["name" => "Oracle (1521)", "port" => "1521", "value" => "oracle"], ["name" => "MySQL (3306)", "port" => "3306", "value" => "mysql"], ["name" => "RDP (3389)", "port" => "3389", "value" => "rdp"], ["name" => "PostgreSQL (5432)", "port" => "5432", "value" => "postgresql"], ["name" => "Redis (6379)", "port" => "6379", "value" => "redis"]];
-			}
-			$res = ["template" => "security_groups.html", "vars" => ["list" => $list, "used" => $detail["data"]["security"], "protocols" => $protocols, "host_type" => $host_type]];
-		} elseif ($key == "nat_acl") {
-			$data = $this->curl("/clouds/" . $product["dcimid"] . "/nat_acl", ["list_type" => "all"], 30, "GET");
-			$res = ["template" => "nat_acl.html", "vars" => ["list" => $data["data"]["data"] ?: [], "nat_host_ip" => $data["data"]["nat_host_ip"]]];
-		} elseif ($key == "nat_web") {
-			$data = $this->curl("/clouds/" . $product["dcimid"] . "/nat_web", ["list_type" => "all"], 30, "GET");
-			$res = ["template" => "nat_web.html", "vars" => ["list" => $data["data"]["data"] ?: [], "nat_host_ip" => $data["data"]["nat_host_ip"]]];
-		}
-		$html = PluginBladeView::renderModule(
-			[$this->dir],
-			$res ?? [],
-			$api_url ?: request()->domain() . request()->rootUrl() . "/provision/custom/" . $id,
-		) ?? "";
-		return $html;
+		return (new Cloud\ClientArea($this->cloudContext()))->moduleClientAreaDetail($id, $key, $api_url, $v10);
 	}
+	/** @see Cloud\ClientArea::getNatInfo() */
 	public function getNatInfo($id)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			return [];
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			return [];
-		}
-		if (empty($product["dcimid"])) {
-			return [];
-		}
-		$mod = new \app\common\model\HostModel();
-		$params = $mod->getProvisionConfigOption($id);
-		$result["nat_acl"] = "";
-		$result["nat_web"] = "";
-		if (isset($params["configoptions"]["nat_acl_limit"]) && $params["configoptions"]["nat_acl_limit"] >= 0) {
-			$data = $this->curl("/clouds/" . $product["dcimid"] . "/nat_acl", ["per_page" => 1, "sort" => "asc"], 15, "GET");
-			$result["nat_acl"] = $data["data"]["data"][0] ? $data["data"]["nat_host_ip"] . ":" . $data["data"]["data"][0]["ext_port"] : "";
-		}
-		if (isset($params["configoptions"]["nat_web_limit"]) && $params["configoptions"]["nat_web_limit"] >= 0) {
-			$data = $this->curl("/clouds/" . $product["dcimid"] . "/nat_web", ["per_page" => 1, "sort" => "asc"], 15, "GET");
-			$result["nat_web"] = $data["data"]["data"][0] ? $data["data"]["data"][0]["domain"] : "";
-		}
-		return $result;
+		return (new Cloud\ClientArea($this->cloudContext()))->getNatInfo($id);
 	}
+	/** @see Cloud\ClientArea::supportReinstallRandomPort() */
 	public function supportReinstallRandomPort($id)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			return false;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			return false;
-		}
-		if (empty($product["dcimid"])) {
-			return false;
-		}
-		$res = $this->curl("/common_config", [], 10, "GET");
-		if ($res["status"] == "success" && in_array("random_port", $res["data"]["auth_app"])) {
-			return true;
-		}
-		return false;
+		return (new Cloud\ClientArea($this->cloudContext()))->supportReinstallRandomPort($id);
 	}
+	/** @see Cloud\ClientArea::moduleAllowFunction() */
 	public function moduleAllowFunction()
 	{
-		return ["listSnapBackup", "createSnap", "deleteSnap", "restoreSnap", "createBackup", "deleteBackup", "restoreBackup", "mountIso", "unmountIso", "setBootOrder", "createSecurityGroup", "delSecurityGroup", "showSecurityRules", "createSecurityRule", "delSecurityRule", "linkSecurityGroup", "addNatAcl", "delNatAcl", "addNatWeb", "delNatWeb", "exitRescue", "remoteInfo"];
+		return (new Cloud\ClientArea($this->cloudContext()))->moduleAllowFunction();
 	}
+	/** @see Cloud\Snapshots::listSnapBackup() */
 	public function listSnapBackup($id)
-    {
-        $result = ["status" => 200, "msg" => "获取成功", "data" => []];
-        $post = input("post.");
-        $product = $this->findCloudHost($id, true);
-        if (empty($product)) {
-            return $result;
-        }
-        if ($product["api_type"] == "zjmf_api") {
-            $result = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . (int) $product["dcimid"], $post);
-        } else {
-            $this->setUrl($product["serverid"]);
-            if ($this->error) {
-                return $result;
-            }
-            if (empty($product["dcimid"])) {
-                return $result;
-            }
-            $res = $this->curl("/clouds/" . $product["dcimid"] . "/snapshots", ["page" => 1, "per_page" => 9999], 30, "GET");
-            $snapshots = $res["data"]["data"] ?? [];
-            foreach ($snapshots as $k => $v) {
-                unset($snapshots[$k]["disk_remarks"]);
-                unset($snapshots[$k]["diskid"]);
-                unset($snapshots[$k]["real_file"]);
-                unset($snapshots[$k]["size"]);
-            }
-            $result["data"] = $snapshots;
-        }
-        return $result;
-    }
+	{
+		return (new Cloud\Snapshots($this->cloudContext()))->listSnapBackup($id);
+	}
+	/** @see Cloud\Snapshots::createSnap() */
 	public function createSnap($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		$mod = new \app\common\model\HostModel();
-		$params = $mod->getProvisionParams($id);
-		if (!is_numeric($params["configoptions"]["snap_num"]) || $params["configoptions"]["snap_num"] < 0) {
-			$result["status"] = 400;
-			$result["msg"] = "不支持创建快照";
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			if (empty($post["id"])) {
-				$result["status"] = 400;
-				$result["msg"] = "参数错误";
-				return $result;
-			}
-			$res = $this->curl("/disks/" . $post["id"] . "/snapshots", ["type" => "snap", "name" => $post["name"]]);
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "快照创建任务发起成功，请稍后查看";
-			$description = sprintf("快照创建任务发起成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "快照创建失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("快照创建失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("快照创建失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\Snapshots($this->cloudContext()))->createSnap($id);
 	}
+	/** @see Cloud\Snapshots::deleteSnap() */
 	public function deleteSnap($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			if (empty($post["id"])) {
-				$result["status"] = 400;
-				$result["msg"] = "参数错误";
-				return $result;
-			}
-			$res = $this->curl("/snapshots/" . $post["id"], [], 30, "DELETE");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "快照删除任务发起成功，请稍后查看";
-			$description = sprintf("快照删除任务发起成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "快照删除失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("快照删除失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("快照删除失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\Snapshots($this->cloudContext()))->deleteSnap($id);
 	}
+	/** @see Cloud\Snapshots::restoreSnap() */
 	public function restoreSnap($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			if (empty($post["id"])) {
-				$result["status"] = 400;
-				$result["msg"] = "参数错误";
-				return $result;
-			}
-			$res = $this->curl("/snapshots/" . $post["id"] . "/restore?hostid=" . $product["dcimid"]);
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "快照恢复任务发起成功，请稍后查看";
-			$description = sprintf("快照恢复任务发起成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "快照恢复失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("快照恢复失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("快照恢复失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\Snapshots($this->cloudContext()))->restoreSnap($id);
 	}
+	/** @see Cloud\Backups::createBackup() */
 	public function createBackup($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		$mod = new \app\common\model\HostModel();
-		$params = $mod->getProvisionParams($id);
-		if (!is_numeric($params["configoptions"]["backup_num"]) || $params["configoptions"]["backup_num"] < 0) {
-			$result["status"] = 400;
-			$result["msg"] = "不支持创建备份";
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			if (empty($post["id"])) {
-				$result["status"] = 400;
-				$result["msg"] = "参数错误";
-				return $result;
-			}
-			$res = $this->curl("/disks/" . $post["id"] . "/snapshots", ["type" => "backup", "name" => $post["name"]]);
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "备份创建任务发起成功，请稍后查看";
-			$description = sprintf("备份创建任务发起成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "备份创建失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("备份创建失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("备份创建失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\Backups($this->cloudContext()))->createBackup($id);
 	}
+	/** @see Cloud\Backups::deleteBackup() */
 	public function deleteBackup($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			if (empty($post["id"])) {
-				$result["status"] = 400;
-				$result["msg"] = "参数错误";
-				return $result;
-			}
-			$res = $this->curl("/snapshots/" . $post["id"], [], 30, "DELETE");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "备份删除任务发起成功，请稍后查看";
-			$description = sprintf("备份删除任务发起成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "备份删除失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("备份删除失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("备份删除失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\Backups($this->cloudContext()))->deleteBackup($id);
 	}
+	/** @see Cloud\Backups::restoreBackup() */
 	public function restoreBackup($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			if (empty($post["id"])) {
-				$result["status"] = 400;
-				$result["msg"] = "参数错误";
-				return $result;
-			}
-			$res = $this->curl("/snapshots/" . $post["id"] . "/restore?hostid=" . $product["dcimid"]);
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "备份还原任务发起成功，请稍后查看";
-			$description = sprintf("备份还原任务发起成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "备份还原失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("备份还原失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("备份还原失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\Backups($this->cloudContext()))->restoreBackup($id);
 	}
+	/** @see Cloud\BootSettings::mountIso() */
 	public function mountIso($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			if (empty($post["id"])) {
-				$result["status"] = 400;
-				$result["msg"] = "参数错误";
-				return $result;
-			}
-			$res = $this->curl("/clouds/" . $product["dcimid"] . "/iso", ["iso" => $post["id"]], 30, "POST");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "ISO挂载成功";
-			$description = sprintf("ISO挂载成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "挂载失败,请关机后重试";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("ISO挂载失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("ISO挂载失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\BootSettings($this->cloudContext()))->mountIso($id);
 	}
+	/** @see Cloud\BootSettings::unmountIso() */
 	public function unmountIso($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			if (empty($post["id"])) {
-				$result["status"] = 400;
-				$result["msg"] = "参数错误";
-				return $result;
-			}
-			$res = $this->curl("/clouds/" . $product["dcimid"] . "/iso", ["iso" => $post["id"]], 30, "DELETE");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "ISO卸载成功";
-			$description = sprintf("ISO卸载成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "ISO卸载失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("ISO卸载失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("ISO卸载失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\BootSettings($this->cloudContext()))->unmountIso($id);
 	}
+	/** @see Cloud\BootSettings::setBootOrder() */
 	public function setBootOrder($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			if (empty($post["id"])) {
-				$result["status"] = 400;
-				$result["msg"] = "参数错误";
-				return $result;
-			}
-			$res = $this->curl("/clouds/" . $product["dcimid"], ["bootorder" => $post["id"]], 30, "PUT");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "启动项设置成功";
-			$description = sprintf("启动项设置成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "启动项设置失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("启动项设置失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("启动项设置失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\BootSettings($this->cloudContext()))->setBootOrder($id);
 	}
+	/** @see Cloud\SecurityGroups::createSecurityGroup() */
 	public function createSecurityGroup($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$detail = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
-			if ($detail["status"] != "success") {
-				$result["status"] = 400;
-				$result["msg"] = $detail["msg"] ?: "创建失败";
-				return $result;
-			}
-			$post_data["uid"] = $detail["data"]["user_id"];
-			$post_data["name"] = $post["name"];
-			$post_data["description"] = $post["description"];
-			$post_data["type"] = $detail["data"]["type"] ?? "host";
-			$res = $this->curl("/security_groups", $post_data, 30, "POST");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "创建成功";
-			$description = sprintf("安全组创建成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "创建失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("安全组创建失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("安全组创建失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\SecurityGroups($this->cloudContext()))->createSecurityGroup($id);
 	}
+	/** @see Cloud\SecurityGroups::showSecurityRules() */
 	public function showSecurityRules($id)
 	{
-		$security_group_id = input("post.id");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), input("post."));
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$res = $this->curl("/security_groups/" . $security_group_id . "/rules", ["per_page" => 9999], 30, "GET");
-		}
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["list"] = $res["data"]["data"];
-			foreach ($result["list"] as $k => $v) {
-				if ($v["lock"] == 1) {
-					unset($result["list"][$k]);
-				}
-			}
-			$result["list"] = array_values($result["list"]);
-		} elseif ($res["status"] == 200) {
-			$result = $res;
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = "获取失败";
-		}
-		return $result;
+		return (new Cloud\SecurityGroups($this->cloudContext()))->showSecurityRules($id);
 	}
+	/** @see Cloud\SecurityGroups::createSecurityRule() */
 	public function createSecurityRule($id)
 	{
-		$post = input("post.");
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), $post);
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$security_group_id = input("post.id");
-			if (empty($security_group_id)) {
-				$result["status"] = 400;
-				$result["msg"] = "安全组ID错误";
-				return $result;
-			}
-			$post_data = ["port" => $post["port"], "ip" => $post["ip"], "protocol" => $post["protocol"], "direction" => $post["direction"], "description" => $post["description"], "start_port" => $post["start_port"], "end_port" => $post["end_port"], "start_ip" => $post["start_ip"], "end_ip" => $post["end_ip"], "priority" => $post["priority"], "action" => $post["action"]];
-			$detail = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
-			if (!empty($detail["data"]["user_id"])) {
-				$data = $this->curl("/security_groups", ["list_type" => "all", "user" => $detail["data"]["user_id"]], 30, "GET");
-				$list = $data["data"]["data"] ?: [];
-			} else {
-				$list = [];
-			}
-			$arr = array_column($list, "id");
-			if (!in_array($security_group_id, $arr)) {
-				$result["status"] = 400;
-				$result["msg"] = "安全组ID错误";
-				return $result;
-			}
-			$res = $this->curl("/security_groups/" . $security_group_id . "/rules", $post_data, 30, "POST");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "创建成功";
-			$description = sprintf("安全组规则创建成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "创建失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("安全组规则创建失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("安全组规则创建失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\SecurityGroups($this->cloudContext()))->createSecurityRule($id);
 	}
+	/** @see Cloud\SecurityGroups::delSecurityGroup() */
 	public function delSecurityGroup($id)
 	{
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), input("post."));
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$security_group_id = input("post.id");
-			if (empty($security_group_id)) {
-				$result["status"] = 400;
-				$result["msg"] = "安全组ID错误";
-				return $result;
-			}
-			$detail = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
-			if (!empty($detail["data"]["user_id"])) {
-				$data = $this->curl("/security_groups", ["list_type" => "all", "user" => $detail["data"]["user_id"]], 30, "GET");
-				$list = $data["data"]["data"] ?: [];
-			} else {
-				$list = [];
-			}
-			$arr = array_column($list, "id");
-			if (!in_array($security_group_id, $arr)) {
-				$result["status"] = 400;
-				$result["msg"] = "安全组ID错误";
-				return $result;
-			}
-			$res = $this->curl("/security_groups/" . $security_group_id, [], 30, "DELETE");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "删除成功";
-			$description = sprintf("安全组删除成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "创建失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("安全组删除失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("安全组删除失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\SecurityGroups($this->cloudContext()))->delSecurityGroup($id);
 	}
+	/** @see Cloud\SecurityGroups::delSecurityRule() */
 	public function delSecurityRule($id)
 	{
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), input("post."));
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$security_group_id = input("post.group");
-			$rule_id = input("post.id");
-			if (empty($security_group_id) || empty($rule_id)) {
-				$result["status"] = 400;
-				$result["msg"] = "参数错误";
-				return $result;
-			}
-			$detail = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
-			if (!empty($detail["data"]["user_id"])) {
-				$data = $this->curl("/security_groups", ["list_type" => "all", "user" => $detail["data"]["user_id"]], 30, "GET");
-				$list = $data["data"]["data"] ?: [];
-			} else {
-				$list = [];
-			}
-			$arr = array_column($list, "id");
-			if (!in_array($security_group_id, $arr)) {
-				$result["status"] = 400;
-				$result["msg"] = "安全组ID错误";
-				return $result;
-			}
-			$rules = $this->curl("/security_groups/" . $security_group_id . "/rules", ["per_page" => 9999], 30, "GET");
-			$arr = array_column($rules["data"]["data"], "id");
-			if (!in_array($rule_id, $arr)) {
-				$result["status"] = 400;
-				$result["msg"] = "安全组策略错误";
-				return $result;
-			}
-			$res = $this->curl("/security_group_rules/" . $rule_id, [], 30, "DELETE");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "删除成功";
-			$description = sprintf("安全组规则删除成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "创建失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("安全组规则删除失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("安全组规则删除失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\SecurityGroups($this->cloudContext()))->delSecurityRule($id);
 	}
+	/** @see Cloud\SecurityGroups::linkSecurityGroup() */
 	public function linkSecurityGroup($id)
 	{
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), input("post."));
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$security_group_id = input("post.id");
-			if (empty($security_group_id)) {
-				$result["status"] = 400;
-				$result["msg"] = "安全组ID错误";
-				return $result;
-			}
-			$post_data["cloud"] = $product["dcimid"];
-			$post_data["type"] = 1;
-			$res = $this->curl("/security_groups/" . $security_group_id . "/links", $post_data, 30, "POST");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "应用成功";
-			$description = sprintf("安全组应用成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "应用失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("安全组应用失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("安全组应用失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\SecurityGroups($this->cloudContext()))->linkSecurityGroup($id);
 	}
+	/** @see Cloud\NatRules::addNatAcl() */
 	public function addNatAcl($id)
 	{
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), input("post."));
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$post_data = ["name" => input("post.name"), "ext_port" => input("post.ext_port", 0, "intval"), "int_port" => input("post.int_port", 0, "intval"), "protocol" => input("post.protocol", 0, "intval")];
-			if (!input("post.protocol")) {
-				$post_data["protocol"] = input("post.select-protocol", 0, "intval");
-			}
-			if (empty($post_data["ext_port"])) {
-				unset($post_data["ext_port"]);
-			}
-			$res = $this->curl("/clouds/" . $product["dcimid"] . "/nat_acl", $post_data, 30, "POST");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "创建成功";
-			$nat_acl = $this->curl("/clouds/" . $product["dcimid"] . "/nat_acl", ["per_page" => 1], 30, "GET");
-			if ($nat_acl["status"] == "success") {
-				$protocol = ["", "tcp", "udp", "tcp,udp"];
-				$description = sprintf("NAT转发创建成功,名称:%s,转发IP及端口:%s,内部端口:%d,协议:%s - Host ID:%d", $post_data["name"], $nat_acl["data"]["nat_host_ip"] . ":" . $nat_acl["data"]["data"][0]["ext_port"], $nat_acl["data"]["data"][0]["int_port"], $protocol[$nat_acl["data"]["data"][0]["protocol"]], $id);
-			} else {
-				$description = sprintf("NAT转发创建成功,名称:%s - Host ID:%d", $post_data["name"], $id);
-			}
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "创建失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("NAT转发创建失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("NAT转发创建失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\NatRules($this->cloudContext()))->addNatAcl($id);
 	}
+	/** @see Cloud\NatRules::delNatAcl() */
 	public function delNatAcl($id)
 	{
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), input("post."));
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$acl_id = input("post.id", 0, "intval");
-			$res = $this->curl("/nat_acl/" . $acl_id . "?hostid=" . $product["dcimid"], [], 30, "DELETE");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "删除成功";
-			$description = sprintf("NAT转发删除成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "删除失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("NAT转发删除失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("NAT转发删除失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\NatRules($this->cloudContext()))->delNatAcl($id);
 	}
+	/** @see Cloud\NatRules::addNatWeb() */
 	public function addNatWeb($id)
 	{
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), input("post."));
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$post_data = ["domain" => input("post.domain"), "ext_port" => input("post.ext_port", 0, "intval"), "int_port" => input("post.int_port", 0, "intval")];
-			$res = $this->curl("/clouds/" . $product["dcimid"] . "/nat_web", $post_data, 30, "POST");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "创建成功";
-			$description = sprintf("共享建站创建成功,域名:%s,外部端口:%d,内部端口:%d - Host ID:%d", $post_data["domain"], $post_data["ext_port"], $post_data["int_port"], $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "创建失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("共享建站创建失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("共享建站创建失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\NatRules($this->cloudContext()))->addNatWeb($id);
 	}
+	/** @see Cloud\NatRules::delNatWeb() */
 	public function delNatWeb($id)
 	{
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), input("post."));
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$web_id = input("post.id", 0, "intval");
-			$res = $this->curl("/nat_web/" . $web_id . "?hostid=" . $product["dcimid"], [], 30, "DELETE");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "删除成功";
-			$description = sprintf("共享建站删除成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "删除失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("共享建站删除失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("共享建站删除失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\NatRules($this->cloudContext()))->delNatWeb($id);
 	}
+	/** @see Cloud\Reinstallation::exitRescue() */
 	public function exitRescue($id)
 	{
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), input("post."));
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$res = $this->curl("/clouds/" . $product["dcimid"] . "/rescue", [], 30, "DELETE");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "退出救援系统发起成功";
-			$description = sprintf("退出救援系统发起成功 - Host ID:%d", $id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "退出失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-				$description = $this->log_prefix_error . sprintf("退出救援系统失败,原因:%s - Host ID:%d", $res["msg"], $id);
-			} else {
-				$description = sprintf("退出救援系统失败 - Host ID:%d", $id);
-			}
-		}
-		active_log_final($description, $product["uid"], 2, $id);
-		return $result;
+		return (new Cloud\Reinstallation($this->cloudContext()))->exitRescue($id);
 	}
+	/** @see Cloud\ClientArea::remoteInfo() */
 	public function remoteInfo($id)
 	{
-		$product = $this->findCloudHost($id, true);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($product["api_type"] == "zjmf_api") {
-			$res = zjmfCurl($product["zjmf_api_id"], "/provision/custom/" . \intval($product["dcimid"]), input("post."));
-		} else {
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "操作失败";
-				return $result;
-			}
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "云主机ID错误";
-				return $result;
-			}
-			$res = $this->curl("/clouds/" . $product["dcimid"], [], 30, "GET");
-		}
-		if ($res["status"] == "success" || $res["status"] == 200) {
-			$result["status"] = 200;
-			$result["msg"] = "获取成功";
-			$result["data"] = ["rescue" => \intval($res["data"]["rescue"])];
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?: "获取失败";
-		}
-		return $result;
+		return (new Cloud\ClientArea($this->cloudContext()))->remoteInfo($id);
 	}
+	/** @see Cloud\PowerControl::on() */
 	public function on($id)
 	{
-		return $this->changePower($id, "on", "开机成功", "开机失败");
+		return (new Cloud\PowerControl($this->cloudContext()))->on($id);
 	}
+	/** @see Cloud\PowerControl::off() */
 	public function off($id)
 	{
-		return $this->changePower($id, "off", "关机成功", "关机失败");
+		return (new Cloud\PowerControl($this->cloudContext()))->off($id);
 	}
+	/** @see Cloud\PowerControl::reboot() */
 	public function reboot($id)
 	{
-		return $this->changePower($id, "reboot", "发起重启成功", "重启失败");
+		return (new Cloud\PowerControl($this->cloudContext()))->reboot($id);
 	}
+	/** @see Cloud\PowerControl::hardOff() */
 	public function hardOff($id)
 	{
-		return $this->changePower($id, "hardoff", "发起硬关机成功", "硬关机失败");
+		return (new Cloud\PowerControl($this->cloudContext()))->hardOff($id);
 	}
+	/** @see Cloud\PowerControl::hardReboot() */
 	public function hardReboot($id)
 	{
-		return $this->changePower($id, "hard_reboot", "发起硬重启成功", "硬重启失败");
+		return (new Cloud\PowerControl($this->cloudContext()))->hardReboot($id);
 	}
+	/** @see Cloud\PowerControl::changePower() */
 	private function changePower($id, string $action, string $success, string $failure): array
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			return ["status" => 400, "msg" => lang("ID_ERROR")];
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			return ["status" => 400, "msg" => "操作失败"];
-		}
-		if (empty($product["dcimid"])) {
-			return ["status" => 400, "msg" => "云主机ID错误"];
-		}
-
-		$response = $this->curl("/clouds/" . $product["dcimid"] . "/" . $action);
-		if ($response["status"] == "success") {
-			$description = sprintf($success . " - Host ID:%d", $id);
-			return ["status" => 200, "msg" => $success];
-		}
-
-		$message = $failure;
-		if ($this->is_admin) {
-			$message = $this->log_prefix_error . $message;
-			// Preserve the diagnostic when a supplier failure omits its message.
-			$description = $this->log_prefix_error . sprintf($failure . ",原因:%s - Host ID:%d", $response["msg"], $id);
-		} else {
-			$description = sprintf($failure . " - Host ID:%d", $id);
-		}
-
-		return ["status" => 400, "msg" => $message];
+		return (new Cloud\PowerControl($this->cloudContext()))->changePower($id, $action, $success, $failure);
 	}
+	/** @see Cloud\Console::vnc() */
 	public function vnc($id, ?int $expectedUid = null)
 	{
-		$host = HostUpstreamBinding::forHost((int) $id);
-		if (!$host || $host["type"] !== "dcimcloud" || $host["api_type"] !== "normal") {
-			return ["status" => 400, "msg" => lang("ID_ERROR")];
-		}
-		if (empty($host["serverid"])) {
-			return ["status" => 400, "msg" => "操作失败"];
-		}
-		$this->setUrl($host["serverid"]);
-		if ($this->error) {
-			return ["status" => 400, "msg" => "操作失败"];
-		}
-		if (empty($host["dcimid"])) {
-			return ["status" => 400, "msg" => "云主机ID错误"];
-		}
-		if ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid)) {
-			return ["status" => 400, "msg" => lang("ID_ERROR")];
-		}
-
-		$response = $this->curl("/clouds/".$host["dcimid"]."/vnc");
-		$data = $response["data"] ?? null;
-		if (($response["status"] ?? null) !== "success" || !is_array($data)) {
-			return $this->vncError($response["msg"] ?? null);
-		}
-		$password = is_string($data["vnc_pass"] ?? null) ? $data["vnc_pass"] : "";
-		$result = ["status" => 200, "msg" => $response["msg"] ?? "", "pass" => $password];
-		if (is_string($data["vnc_url_http"] ?? null) && $data["vnc_url_http"] !== ""
-			&& is_string($data["vnc_url_https"] ?? null) && $data["vnc_url_https"] !== "") {
-			return $result + ["url" => $data[request()->isSecure() ? "vnc_url_https" : "vnc_url_http"], "out" => true];
-		}
-		$socket = $data["vnc_url"] ?? "";
-		if (!is_string($socket)) {
-			return $this->vncError();
-		}
-		if (!DcimConsole::isSocket($socket)) {
-			if (!is_scalar($data["token"] ?? null)) {
-				return $this->vncError();
-			}
-			$socket = rtrim(DcimConsole::socketBase($this->url), "/");
-			if (substr_count($socket, "/") > 2) {
-				$socket = substr($socket, 0, strrpos($socket, "/"));
-			}
-			$socket .= "/cloud_ws1?token=".$data["token"];
-		}
-
-		return $result + ["url" => DcimConsole::pageUrl($socket, $password, $host["password"], $this->is_admin), "out" => false];
+		return (new Cloud\Console($this->cloudContext()))->vnc($id, $expectedUid);
 	}
 
+	/** @see Cloud\Console::vncError() */
 	private function vncError(mixed $message = null): array
 	{
-		$message = is_string($message) && $message !== "" ? $message : "vnc启动失败";
-		return ["status" => 400, "msg" => ($this->is_admin ? $this->log_prefix_error : "").$message];
+		return (new Cloud\Console($this->cloudContext()))->vncError($message);
 	}
+	/** @see Cloud\Reinstallation::reinstall() */
 	public function reinstall($id, $os, $port = 0, int $formatDataDisk = 0)
 	{
-		$host = HostUpstreamBinding::forHost((int) $id);
-		if ($host === null || $host["type"] !== "dcimcloud" || $host["api_type"] !== "normal") {
-			return ["status" => 400, "msg" => lang("ID_ERROR")];
-		}
-
-		return HostReinstallState::run($host, $this->is_admin, ["status" => 400, "msg" => "没有权限"],
-			fn (array $current): array => $this->reinstallCloud($current, $os, $port, $formatDataDisk));
+		return (new Cloud\Reinstallation($this->cloudContext()))->reinstall($id, $os, $port, $formatDataDisk);
 	}
 
+	/** @see Cloud\Reinstallation::reinstallCloud() */
 	private function reinstallCloud(array $host, mixed $os, int $port, int $formatDataDisk): array
 	{
-		$this->setUrl($host["serverid"]);
-		if ($this->error) {
-			return ["status" => 400, "msg" => "操作失败"];
-		}
-		if (empty($host["dcimid"])) {
-			return ["status" => 400, "msg" => "云主机ID错误"];
-		}
-		$settings = (array) DB::table("dcim_servers")->where("serverid", $host["serverid"])->first();
-		if (!$this->is_admin) {
-			$allowance = HostReinstallState::allowance($host, $settings);
-			if ($allowance["status"] !== 200) {
-				return $allowance;
-			}
-		}
-
-		$payload = ["os" => $os];
-		if ($port > 0 && $port <= 65535) {
-			$payload["port"] = $port;
-		}
-		$payload["format_data_disk"] = $formatDataDisk;
-		$selection = $this->cloudOptionSelections($host["id"], ["system_disk_size"])["system_disk_size"] ?? [];
-		$diskSize = DcimCloudConfiguration::reinstallSystemDiskSize($selection);
-		if ($diskSize !== null) {
-			$payload["system_disk_size"] = $diskSize;
-		}
-
-		$response = $this->curl("/clouds/" . $host["dcimid"] . "/reinstall", $payload, 20, "PUT");
-		if (($response["status"] ?? null) !== "success") {
-			$message = $this->is_admin ? $this->log_prefix_error . "重装失败原因:" . ($response["msg"] ?? "")
-				: "重装失败,请确认是否有其他任务正在执行";
-
-			return ["status" => 400, "msg" => $message];
-		}
-
-		$update = HostReinstallState::countedFields($host, $settings, $this->is_admin);
-		if (is_string($response["data"]["password"] ?? null) && $response["data"]["password"] !== ""
-			&& is_string($response["data"]["user"] ?? null) && $response["data"]["user"] !== "") {
-			$update += ["password" => cmf_encrypt($response["data"]["password"]), "username" => $response["data"]["user"]];
-			if (isset($payload["port"])) {
-				$update["port"] = $port;
-			}
-		}
-		HostReinstallState::save($host, $update);
-
-		return ["status" => 200, "msg" => "重装发起成功"];
+		return (new Cloud\Reinstallation($this->cloudContext()))->reinstallCloud($host, $os, $port, $formatDataDisk);
 	}
+	/** @see Cloud\Lifecycle::sync() */
 	public function sync($id)
 	{
-		$product = $this->findCloudHost($id, false, ["a.serverid", "a.dcimid", "a.uid", "a.productid"]);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"], [], 20, "GET");
-		$detail = $res["data"] ?? null;
-		if (($res["status"] ?? null) === "success" && $this->validCloudDetail($detail)) {
-			$limit = is_numeric($detail["traffic_quota"] ?? null) ? (float) $detail["traffic_quota"] : 0;
-			$extra = is_numeric($detail["tmp_traffic"] ?? null) ? (float) $detail["tmp_traffic"] : 0;
-			$update = [
-				"dedicatedip" => $detail["mainip"] ?? "",
-				"assignedips" => DcimCloudConfiguration::addresses($detail),
-				"username" => $detail["osuser"],
-				"password" => cmf_encrypt($detail["rootpassword"]),
-				"bwlimit" => $limit == 0 ? 0 : $limit + $extra,
-				"domain" => $detail["hostname"],
-			];
-			$configoptions = ConfigOptions::osOptionId($product["productid"]);
-			if (!empty($configoptions) && is_scalar($detail["system"] ?? null)) {
-				$sub = (array) DB::table("product_config_options_sub")
-					->where("option_name", "like", $detail["system"] . "|%")
-					->where("config_id", $configoptions)->first(["id", "config_id", "option_name"]);
-				if (!empty($sub)) {
-					DB::table("host_config_options")->where("relid", $id)->where("configid", $configoptions)->update(["optionid" => $sub["id"], "qty" => 0]);
-					$os = explode("|", $sub["option_name"], 2)[1] ?? "";
-					if (strpos($os, "^") !== false) {
-						$os_arr = explode("^", $os);
-						$update["os_url"] = $os_arr[0] ?: "";
-						$update["os"] = $os_arr[1] ?: "";
-					} else {
-						$update["os"] = $os;
-					}
-				}
-			}
-			if (is_numeric($detail["port"] ?? null)) {
-				$update["port"] = (int) $detail["port"];
-			}
-			DB::table("host")->where("id", $id)->update($update);
-			if (is_string($detail["panel_pass"] ?? null) && $detail["panel_pass"] !== "") {
-				$this->savePanelPass($id, $product["productid"], $detail["panel_pass"]);
-			}
-			$result["status"] = 200;
-			$result["msg"] = "同步成功";
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = is_string($res["msg"] ?? null) ? $res["msg"] : "同步失败";
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-			}
-		}
-		return $result;
+		return (new Cloud\Lifecycle($this->cloudContext()))->sync($id);
 	}
+	/** @see Cloud\FlowOperations::buyFlowPacket() */
 	public function buyFlowPacket($params, ?\Closure $deliveryAccepted = null)
 	{
-		$this->curl_error = "";
-		$res = $this->curl("/clouds/" . $params["dcimid"] . "/temp_traffic", ["traffic" => (int) $params["capacity"]], 30, "PUT");
-		if (!is_array($res)) {
-			return ["status" => "error", "msg" => "上游返回无效", "uncertain" => true];
-		}
-		if (($res["status"] ?? null) !== "success") {
-			$httpCode = (int) ($res["http_code"] ?? $this->lastHttpCode);
-			$res["uncertain"] = ($res["uncertain"] ?? false) || !empty($this->curl_error) || $httpCode === 408 || $httpCode >= 500;
-			return $res;
-		}
-		$deliveryAccepted?->__invoke();
-
-		try {
-			$info = $this->curl("/net_info?host_id=" . $params["dcimid"], [], 30, "GET");
-			if (($info["status"] ?? null) === "success") {
-				$usage = $info["data"]["info"]["30_day"] ?? [];
-				$meta = $info["data"]["meta"] ?? [];
-				if (is_numeric($usage["float"] ?? null) && $usage["float"] < 100) {
-					app(DcimFlowPacketRecovery::class)->resume($params, $this->is_admin);
-				}
-				$metric = [1 => "accept", 2 => "send", 3 => "total"][(int) ($meta["traffic_type"] ?? 0)] ?? null;
-				$quota = $meta["traffic_quota"] ?? null;
-				$temporary = $meta["tmp_traffic"] ?? 0;
-				if (is_numeric($quota) && is_numeric($temporary) && $metric !== null && is_numeric($usage[$metric] ?? null)) {
-					app(DcimFlowPacketRecovery::class)->updateUsage(
-						$params, $quota == 0 ? 0 : (int) ($quota + $temporary), round($usage[$metric] / pow(1024, 3), 2)
-					);
-				}
-			}
-			$uid = DB::table("host")->where("id", $params["hostid"])->value("uid");
-			active_log_final(sprintf("流量包购买成功，已成功附加到产品。- Invoice ID:%d - Host ID:%d", $params["invoiceid"], $params["hostid"]), $uid, 2, $params["hostid"]);
-		} catch (\Throwable $e) {
-			report($e);
-		}
-		return $res;
+		return (new Cloud\FlowOperations($this->cloudContext()))->buyFlowPacket($params, $deliveryAccepted);
 	}
+	/** @see Cloud\Lifecycle::getCloudStatus() */
 	public function getCloudStatus($id, ?\Closure $canSend = null)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if (empty($product["serverid"]) || $this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "不能执行该操作";
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "不能执行该操作";
-			return $result;
-		}
-		if ($canSend !== null && !$canSend()) {
-			return ClientDcimOperations::invalidHost();
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/status", [], 20, "GET");
-		if (($res["status"] ?? null) === "success" && is_array($res["data"] ?? null)) {
-			$res["data"]["status"] ??= "";
-			$result["status"] = 200;
-			if ($res["data"]["status"] == "on") {
-				$result["data"]["status"] = "on";
-				$result["data"]["des"] = "开机";
-			} elseif ($res["data"]["status"] == "off") {
-				$result["data"]["status"] = "off";
-				$result["data"]["des"] = "关机";
-			} elseif ($res["data"]["status"] == "suspend") {
-				$result["data"]["status"] = "suspend";
-				$result["data"]["des"] = "暂停";
-			} elseif ($res["data"]["status"] == "wait_reboot") {
-				$result["data"]["status"] = "waiting";
-				$result["data"]["des"] = "等待重启";
-			} elseif ($res["data"]["status"] == "task") {
-				$result["data"]["status"] = "process";
-				$result["data"]["des"] = (is_string($res["data"]["task_name"] ?? null) ? $res["data"]["task_name"] : "任务执行") . "中";
-			} elseif ($res["data"]["status"] == "paused") {
-				$result["data"]["status"] = "paused";
-				$result["data"]["des"] = "挂起";
-			} elseif ($res["data"]["status"] == "cold_migrate") {
-				$result["data"]["status"] = "cold_migrate";
-				$result["data"]["des"] = "冷迁移中";
-			} elseif ($res["data"]["status"] == "hot_migrate") {
-				$result["data"]["status"] = "hot_migrate";
-				$result["data"]["des"] = "热迁移中";
-			} else {
-				$result["data"]["status"] = "unknown";
-				$result["data"]["des"] = "未知";
-			}
-		} else {
-			if ($this->is_admin) {
-				$result["status"] = 400;
-				$result["msg"] = $res["msg"] ?? "获取状态失败";
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-			} else {
-				$result["status"] = 200;
-				$result["data"]["status"] = "unknown";
-				$result["data"]["des"] = "未知";
-			}
-		}
-		return $result;
+		return (new Cloud\Lifecycle($this->cloudContext()))->getCloudStatus($id, $canSend);
 	}
+	/** @see Cloud\Lifecycle::suspend() */
 	public function suspend($id, $reason_type = "")
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 200;
-			$result["msg"] = "暂停成功";
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		if ($reason_type == "flow") {
-			$post_data["type"] = "traffic";
-		} elseif ($reason_type == "due") {
-			$post_data["type"] = "due";
-		} else {
-			$post_data["type"] = "other";
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/suspend", $post_data);
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "暂停成功";
-		} else {
-			$result["msg"] = $res["msg"];
-			$res = $this->curl("/clouds/" . $product["dcimid"] . "/status", [], 20, "GET");
-			if ($res["status"] == "success") {
-				if ($res["data"]["status"] == "suspend") {
-					$result["status"] = 200;
-					$result["msg"] = "暂停成功";
-				} else {
-					if ($res["data"]["status"] == "task" && $res["data"]["task"] == "suspend") {
-						$result["status"] = 200;
-						$result["msg"] = "暂停成功";
-					} else {
-						$result["status"] = 400;
-					}
-				}
-			} else {
-				$result["status"] = 400;
-			}
-			if ($this->is_admin && $result["status"] != 200) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-			}
-		}
-		return $result;
+		return (new Cloud\Lifecycle($this->cloudContext()))->suspend($id, $reason_type);
 	}
+	/** @see Cloud\Lifecycle::unsuspend() */
 	public function unsuspend($id)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 200;
-			$result["msg"] = "解除暂停成功";
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/unsuspend");
-		if (($res["status"] ?? null) === "success") {
-			return ["status" => 200, "msg" => "解除暂停成功"];
-		}
-		$msg = is_string($res["msg"] ?? null) ? $res["msg"] : "解除暂停失败";
-		$detail = $this->curl("/clouds/" . $product["dcimid"], [], 20, "GET");
-		$status = $detail["data"]["status"] ?? null;
-		if (($detail["status"] ?? null) === "success" && (in_array($status, ["on", "off"], true)
-			|| ($status === "task" && ($detail["data"]["task"] ?? null) === "unsuspend"))) {
-			return ["status" => 200, "msg" => "解除暂停成功"];
-		}
-		return ["status" => 400, "msg" => $this->is_admin ? $this->log_prefix_error . $msg : $msg];
+		return (new Cloud\Lifecycle($this->cloudContext()))->unsuspend($id);
 	}
+	/** @see Cloud\Lifecycle::terminate() */
 	public function terminate($id)
 	{
-		$product = $this->findCloudHost($id, false, ["a.serverid", "a.dcimid", "a.uid", "a.productid"]);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 200;
-			$result["msg"] = "删除成功";
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"], [], 30, "DELETE");
-		if ($res["status"] == "success" || $this->lastHttpCode == 404) {
-			$this->savePanelPass($id, $product["productid"], "");
-			$result["status"] = 200;
-			$result["msg"] = "删除成功";
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"];
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-			}
-		}
-		return $result;
+		return (new Cloud\Lifecycle($this->cloudContext()))->terminate($id);
 	}
+	/** @see Cloud\ClientArea::moduleClientButton() */
 	public function moduleClientButton($id)
 	{
-		if (empty($id)) {
-			return ["control" => [], "console" => []];
-		}
-		$button = ["control" => [["type" => "default", "func" => "on", "name" => "开机"], ["type" => "default", "func" => "off", "name" => "关机"], ["type" => "default", "func" => "reboot", "name" => "重启"], ["type" => "default", "func" => "hard_off", "name" => "硬关机"], ["type" => "default", "func" => "hard_reboot", "name" => "硬重启"], ["type" => "default", "func" => "reinstall", "name" => "重装系统"], ["type" => "default", "func" => "crack_pass", "name" => "重置密码"], ["type" => "default", "func" => "rescue_system", "name" => "救援系统"], ["type" => "custom", "func" => "exitRescue", "name" => "退出救援系统"]], "console" => [["type" => "default", "func" => "vnc", "name" => "VNC"]]];
-		return $button;
+		return (new Cloud\ClientArea($this->cloudContext()))->moduleClientButton($id);
 	}
+	/** @see Cloud\ClientArea::execCustomButton() */
 	public function execCustomButton($id, $func = "")
 	{
-		if (!in_array($func, ["resume", "exit_rescue"])) {
-			$result["status"] = 400;
-			$result["msg"] = lang("NO_SUPPORT_FUNCTION");
-			return $result;
-		}
-		$product = $this->findCloudHost($id, false, ["a.serverid", "a.domain", "a.dcimid", "a.uid"]);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if ($func == "resume") {
-			$result["status"] = 400;
-			$result["msg"] = lang("NO_SUPPORT_FUNCTION");
-		} elseif ($func == "download_rdp") {
-			if (empty($product["dcimid"])) {
-				$result["status"] = 400;
-				$result["msg"] = "下载失败";
-				return $result;
-			}
-			$this->setUrl($product["serverid"]);
-			if ($this->error) {
-				$result["status"] = 400;
-				$result["msg"] = "下载失败";
-				return $result;
-			}
-			$res = $this->curl("/clouds/" . $product["dcimid"] . "/download_rdp");
-			if ($res["status"] == "success") {
-				$result["status"] = 200;
-				$result["msg"] = "获取成功";
-				$result["data"]["module_action"] = "download";
-				$result["data"]["content"] = $res["origin"];
-				$result["data"]["name"] = $product["domain"] ?: "remote.rdp";
-			} else {
-				$result["status"] = 400;
-				$result["msg"] = $res["msg"];
-			}
-		} elseif ($func == "exit_rescue") {
-			$result = $this->exitRescue($id);
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = lang("NO_SUPPORT_FUNCTION");
-		}
-		if ($this->is_admin && $result["status"] != 200) {
-			$result["msg"] = $this->log_prefix_error . $result["msg"];
-		}
-		return $result;
+		return (new Cloud\ClientArea($this->cloudContext()))->execCustomButton($id, $func);
 	}
+	/** @see Cloud\Upgrade::upgrade() */
 	public function upgrade($id, $old, ?DcimUpgradeProgress $progress = null)
 	{
-		try {
-			$progress ??= DcimUpgradeProgress::forHost((int) $id);
-			$progress->guard();
-			$params = (new \app\common\model\HostModel())->getProvisionParams($id);
-			if (empty($params["dcimid"]) || empty($params["serverid"])) {
-				throw DcimUpgradeException::rejected("数据获取失败");
-			}
-			$this->setUrl($params["serverid"]);
-			if ($this->error) {
-				throw DcimUpgradeException::rejected("接口错误");
-			}
-			$path = "/clouds/" . $params["dcimid"];
-			$this->runCloudUpgradeMutations($id, $path, $params, $old, $progress);
-
-			$detail = $this->readUpgradeCloud($progress, $path);
-			$this->syncCloudUpgrade($id, $params, $detail, $progress);
-		} catch (DcimUpgradeException $error) {
-			return $error->result();
-		}
-
-		try {
-			active_log_final("魔方云产品升降级成功 - Host ID:" . $id, $params["uid"], 2, $id);
-		} catch (\Throwable $error) {
-			report($error);
-		}
-		return ["status" => "success"];
+		return (new Cloud\Upgrade($this->cloudContext()))->upgrade($id, $old, $progress);
 	}
 
+	/** @see Cloud\Upgrade::runCloudUpgradeMutations() */
 	private function runCloudUpgradeMutations(int $id, string $path, array $params, mixed $old, DcimUpgradeProgress $progress): void
 	{
-		if ($progress->mutationsComplete()) {
-			return;
-		}
-
-		$plan = $progress->remembered("cloud_plan");
-		$resuming = $plan !== null;
-		if (!$resuming) {
-			$plan = $this->prepareCloudUpgradePlan($id, $path, $params, $old["configoptions"] ?? [], $progress);
-			$progress->remember("cloud_plan", $plan);
-		}
-		if (!$progress->remembered("cloud_config_complete", false)) {
-			if ($plan["power"] !== null) {
-				$this->confirmCloudOff($progress, $path, $plan["power"], $resuming);
-			}
-			$this->applyCloudUpgradePlan($progress, $path, $plan["steps"]);
-			$progress->remember("cloud_config_complete", true);
-		}
-
-		$this->restoreCloudPower($progress, $path, $plan["power"]);
-		$progress->markMutationsComplete();
+		(new Cloud\Upgrade($this->cloudContext()))->runCloudUpgradeMutations($id, $path, $params, $old, $progress);
 	}
 
+	/** @see Cloud\Upgrade::prepareCloudUpgradePlan() */
 	private function prepareCloudUpgradePlan(int $id, string $path, array $params, array $old, DcimUpgradeProgress $progress): array
 	{
-		$enabled = $params["configoptions_upgrade"];
-		if (!$enabled) {
-			throw DcimUpgradeException::rejected("没有可配置升级项");
-		}
-		$detail = $this->readUpgradeCloud($progress, $path);
-		$optionNames = array_filter(["memory", "data_disk_size"], static fn (string $option): bool => isset($enabled[$option]));
-		$options = $this->cloudOptionSelections($id, $optionNames);
-		$plan = DcimCloudUpgradePlan::build($path, $params["configoptions"], $enabled, $old, $detail, $options);
-		if (($plan["steps"]["create_disk"][1]["store"] ?? null) === 0) {
-			$stores = $this->readUpgradeCloud($progress, $path . "/stores");
-			$store = DcimCreationAllocation::remoteId($stores[0]["id"] ?? null);
-			if ($store === 0) {
-				throw DcimUpgradeException::rejected("未找到云主机数据盘存储池");
-			}
-			$plan["steps"]["create_disk"][1]["store"] = $store;
-		}
-
-		return $plan;
+		return (new Cloud\Upgrade($this->cloudContext()))->prepareCloudUpgradePlan($id, $path, $params, $old, $progress);
 	}
 
+	/** @see Cloud\Upgrade::restoreCloudPower() */
 	private function restoreCloudPower(DcimUpgradeProgress $progress, string $path, ?string $initialPower): void
 	{
-		if ($progress->accepted("cloud_power_off") && in_array($initialPower, ["on", "wait_reboot", "paused"], true)) {
-			$this->writeUpgradeCloud($progress, "power_on", $path . "/on", [], "POST");
-		}
+		(new Cloud\Upgrade($this->cloudContext()))->restoreCloudPower($progress, $path, $initialPower);
 	}
 
+	/** @see Cloud\Upgrade::confirmCloudOff() */
 	private function confirmCloudOff(DcimUpgradeProgress $progress, string $path, string $initialPower, bool $resuming): void
 	{
-		if (!$resuming && $initialPower === "off") {
-			return;
-		}
-		if ($resuming) {
-			$status = $this->readUpgradeCloud($progress, $path . "/status", 5)["status"] ?? null;
-			if ($status === "off") {
-				return;
-			}
-			if ($initialPower === "off") {
-				throw DcimUpgradeException::pendingSync("云主机电源状态已变化，等待关机");
-			}
-		}
-		if ($initialPower !== "task") {
-			$power = $initialPower === "paused" ? "/hardoff" : "/off";
-			$this->writeUpgradeCloud($progress, "power_off", $path . $power, [], "POST");
-		}
-		$this->waitForCloudOff($progress, $path);
+		(new Cloud\Upgrade($this->cloudContext()))->confirmCloudOff($progress, $path, $initialPower, $resuming);
 	}
 
+	/** @see Cloud\Upgrade::waitForCloudOff() */
 	private function waitForCloudOff(DcimUpgradeProgress $progress, string $path): void
 	{
-		for ($attempt = 0; $attempt < 5; $attempt++) {
-			$status = $this->readUpgradeCloud($progress, $path . "/status", 5)["status"] ?? null;
-			if ($status === "off") {
-				return;
-			}
-			if (!in_array($status, ["on", "paused", "wait_reboot", "task"], true)) {
-				break;
-			}
-			if ($attempt < 4) {
-				\Illuminate\Support\Sleep::for(2)->seconds();
-			}
-		}
-
-		throw DcimUpgradeException::pendingSync("云主机关机状态待确认");
+		(new Cloud\Upgrade($this->cloudContext()))->waitForCloudOff($progress, $path);
 	}
 
+	/** @see Cloud\Upgrade::applyCloudUpgradePlan() */
 	private function applyCloudUpgradePlan(DcimUpgradeProgress $progress, string $path, array $steps): void
 	{
-		$newDiskId = $progress->remembered("cloud_new_disk_id");
-		foreach ($steps as $name => [$endpoint, $payload, $method]) {
-			if ($name === "create_disk") {
-				$receipt = $this->writeUpgradeCloud($progress, $name, $endpoint, $payload, $method,
-					static fn (array $response): int => DcimCreationAllocation::remoteId(is_array($response["data"] ?? null) ? ($response["data"]["diskid"] ?? null) : null));
-				$newDiskId = $receipt ?: $newDiskId;
-				continue;
-			}
-			if ($name === "new_disk_io") {
-				if (!$newDiskId) {
-					$disks = DcimCloudUpgradePlan::disks($this->readUpgradeCloud($progress, $path));
-					$newDisks = array_values(array_filter($disks, static fn (array $disk): bool => $disk["type"] === "data"));
-					if (count($newDisks) !== 1) {
-						throw DcimUpgradeException::pendingSync("云主机新增磁盘待同步");
-					}
-					$newDiskId = (int) $newDisks[0]["id"];
-					$progress->remember("cloud_new_disk_id", $newDiskId);
-				}
-				$endpoint = "/disks/" . $newDiskId;
-			}
-			$this->writeUpgradeCloud($progress, $name, $endpoint, $payload, $method);
-		}
+		(new Cloud\Upgrade($this->cloudContext()))->applyCloudUpgradePlan($progress, $path, $steps);
 	}
 
+	/** @see Cloud\Upgrade::readUpgradeCloud() */
 	private function readUpgradeCloud(DcimUpgradeProgress $progress, string $path, int $limit = 20): array
 	{
-		$progress->guard();
-		$timeout = $this->cloudUpgradeTimeout($progress, $limit);
-		try {
-			$response = $this->curl($path, [], $timeout, "GET", false);
-		} catch (\Throwable $error) {
-			report($error);
-			$response = null;
-		}
-		if (!is_array($response) || ($response["status"] ?? null) !== "success" || !is_array($response["data"] ?? null)) {
-			throw DcimUpgradeException::pendingSync("无法读取云主机升级状态，等待同步");
-		}
-
-		return $response["data"];
+		return (new Cloud\Upgrade($this->cloudContext()))->readUpgradeCloud($progress, $path, $limit);
 	}
 
+	/** @see Cloud\Upgrade::writeUpgradeCloud() */
 	private function writeUpgradeCloud(DcimUpgradeProgress $progress, string $name, string $path, array $payload, string $method, ?\Closure $receipt = null): mixed
 	{
-		$limit = $this->cloudUpgradeTimeout($progress, match ($name) {
-			"configuration", "bandwidth" => 5,
-			"power_off", "power_on" => 10,
-			default => 20,
-		});
-		return $progress->run("cloud_" . $name, [$method, $path, $payload], function (int $timeout) use ($path, $payload, $method, $limit) {
-			$this->lastHttpCode = 0;
-			$this->curl_error = "";
-			$response = $this->curl($path, $payload, min($limit, $timeout), $method, false);
-			if (is_array($response)) {
-				$body = $response["data"] ?? null;
-				if (($response["status"] ?? null) === "success" && is_array($body)
-					&& in_array($body["status"] ?? null, ["error", "fail", "failed"], true)) {
-					$response["status"] = $body["status"];
-					$response["msg"] = $body["msg"] ?? "";
-				}
-				if ($this->lastHttpCode > 0) {
-					$response["http_code"] ??= $this->lastHttpCode;
-				}
-				if ($this->curl_error !== "" || (is_string($response["origin"] ?? null) && trim($response["origin"]) !== "" && !json_validate($response["origin"]))) {
-					$response["uncertain"] = true;
-					$response["status"] = "error";
-				}
-			}
-			return $response;
-		}, "status", $receipt);
+		return (new Cloud\Upgrade($this->cloudContext()))->writeUpgradeCloud($progress, $name, $path, $payload, $method, $receipt);
 	}
 
+	/** @see Cloud\Upgrade::cloudUpgradeTimeout() */
 	private function cloudUpgradeTimeout(DcimUpgradeProgress $progress, int $limit): int
 	{
-		// curl() may fetch a fresh token first, with its own 30-second timeout.
-		$timeout = $progress->remaining(30 + $limit) - 30;
-		if ($timeout < 1) {
-			throw DcimUpgradeException::pendingSync("云主机升级执行时间不足，等待续跑");
-		}
-
-		return $timeout;
+		return (new Cloud\Upgrade($this->cloudContext()))->cloudUpgradeTimeout($progress, $limit);
 	}
 
+	/** @see Cloud\Upgrade::syncCloudUpgrade() */
 	private function syncCloudUpgrade(int $id, array $params, array $detail, DcimUpgradeProgress $progress): void
 	{
-		$quota = $detail["traffic_quota"] ?? 0;
-		$temporary = $detail["tmp_traffic"] ?? 0;
-		$panelPassword = $detail["panel_pass"] ?? "";
-		if (!is_string($detail["mainip"] ?? null) || !is_array($detail["ip"] ?? null)
-			|| (array_key_exists("ipv6", $detail) && !is_array($detail["ipv6"]))
-			|| !is_numeric($quota) || !is_numeric($temporary)
-			|| !is_finite((float) $quota + (float) $temporary) || !is_string($panelPassword)) {
-			throw DcimUpgradeException::pendingSync("云主机地址或流量详情无效，等待同步");
-		}
-		foreach (["ip" => "ipaddress", "ipv6" => "ipv6"] as $list => $field) {
-			foreach ($detail[$list] ?? [] as $address) {
-				if (!is_array($address) || !is_string($address[$field] ?? null)) {
-					throw DcimUpgradeException::pendingSync("云主机地址详情无效，等待同步");
-				}
-			}
-		}
-
-		$progress->sync(function () use ($id, $params, $detail, $quota, $temporary, $panelPassword): void {
-			DB::table("host")->where("id", $id)->update([
-				"dedicatedip" => $detail["mainip"],
-				"assignedips" => DcimCloudConfiguration::addresses($detail),
-				"bwlimit" => $quota == 0 ? 0 : $quota + $temporary,
-			]);
-			if ($panelPassword !== "") {
-				$this->savePanelPass($id, $params["productid"], $panelPassword);
-			}
-		});
+		(new Cloud\Upgrade($this->cloudContext()))->syncCloudUpgrade($id, $params, $detail, $progress);
 	}
+	/** @see Cloud\ClientArea::chart() */
 	public function chart($id, $host_id = 0)
 	{
-		if (empty($id)) {
-			return [];
-		}
-		$params = (new \app\common\model\HostModel())->getProvisionParams($host_id);
-		if (($params["configoptions"]["type"] ?? "") === "hyperv") {
-			return [];
-		}
-		return DcimCloudCharts::charts();
+		return (new Cloud\ClientArea($this->cloudContext()))->chart($id, $host_id);
 	}
+	/** @see Cloud\ClientArea::getChartData() */
 	public function getChartData($id, $get, ?int $expectedUid = null)
 	{
-		$type = $get["type"] ?? null;
-		if (!DcimCloudCharts::supports($type)) {
-			return ["status" => "error", "msg" => "类型错误"];
-		}
-		$error = ["status" => "error", "msg" => "数据获取失败"];
-		$params = (new \app\common\model\HostModel())->getProvisionParams($id);
-		if (empty($params["dcimid"]) || empty($params["serverid"])) {
-			return $error;
-		}
-		$this->setUrl($params["serverid"]);
-		if ($this->error || ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid))) {
-			return $error;
-		}
-		$cloud = $this->curl("/clouds/" . $params["dcimid"], [], 15, "GET");
-		$detail = $cloud["data"] ?? null;
-		if (($cloud["status"] ?? null) !== "success" || !is_array($detail)
-			|| !is_scalar($detail["node_id"] ?? null) || !is_scalar($detail["kvmid"] ?? null)) {
-			if ($this->is_admin && is_string($cloud["msg"] ?? null) && $cloud["msg"] !== "") {
-				$error["msg"] = $cloud["msg"];
-			}
-			return $error;
-		}
-		if ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid)) {
-			return $error;
-		}
-		$response = $this->curl("/statistics", DcimCloudCharts::query($get, $detail), 30, "GET");
-		if (($response["status"] ?? null) !== "success" || !is_array($response["data"] ?? null)) {
-			return $error;
-		}
-
-		return ["status" => "success", "data" => DcimCloudCharts::project($type, $response["data"])];
+		return (new Cloud\ClientArea($this->cloudContext()))->getChartData($id, $get, $expectedUid);
 	}
+	/** @see Cloud\Reinstallation::CrackPassword() */
 	public function CrackPassword($id, $new_pass)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 200;
-			$result["msg"] = "重置成功";
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/password", ["password" => $new_pass], 30, "PUT");
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "发起重置密码成功";
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"];
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $result["msg"];
-			}
-		}
-		return $result;
+		return (new Cloud\Reinstallation($this->cloudContext()))->CrackPassword($id, $new_pass);
 	}
+	/** @see Cloud\ClientArea::moduleAdminButton() */
 	public function moduleAdminButton($id)
 	{
-		$button = [["type" => "default", "func" => "create", "name" => "开通"], ["type" => "default", "func" => "suspend", "name" => "暂停"], ["type" => "default", "func" => "unsuspend", "name" => "解除暂停"], ["type" => "default", "func" => "terminate", "name" => "删除"], ["type" => "default", "func" => "on", "name" => "开机"], ["type" => "default", "func" => "off", "name" => "关机"], ["type" => "default", "func" => "reboot", "name" => "重启"], ["type" => "default", "func" => "hard_off", "name" => "硬关机"], ["type" => "default", "func" => "hard_reboot", "name" => "硬重启"], ["type" => "default", "func" => "reinstall", "name" => "重装系统"], ["type" => "default", "func" => "crack_pass", "name" => "重置密码"], ["type" => "default", "func" => "rescue_system", "name" => "救援系统"], ["type" => "custom", "func" => "exit_rescue", "name" => "退出救援系统"], ["type" => "default", "func" => "vnc", "name" => "VNC"], ["type" => "default", "func" => "sync", "name" => "拉取信息"]];
-		if (!empty($id)) {
-			array_shift($button);
-		} else {
-			$button = [array_shift($button)];
-		}
-		return $button;
+		return (new Cloud\ClientArea($this->cloudContext()))->moduleAdminButton($id);
 	}
+	/** @see Cloud\ClientArea::managePanel() */
 	public function managePanel($id)
 	{
-		$product = $this->findCloudHost($id, false, ["a.serverid", "a.dcimid"]);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
-		}
-		$result["status"] = 200;
-		$result["data"]["url"] = $this->url . "/#/cloudsHome?id=" . $product["dcimid"];
-		return $result;
+		return (new Cloud\ClientArea($this->cloudContext()))->managePanel($id);
 	}
+	/** @see Cloud\Creation::createAccount() */
 	public function createAccount($hostid)
 	{
-		$host = HostUpstreamBinding::forHost((int) $hostid);
-		$params = app(\App\Models\Host::class)->getProvisionParams($hostid);
-		if (($host["type"] ?? null) !== "dcimcloud" || $host["api_type"] !== "normal" || !$params) {
-			return ["status" => 400, "msg" => "不支持的类型"];
-		}
-		$allocation = new DcimCreationAllocation((int) $hostid, $host);
-		$pending = $allocation->pending();
-		if ($pending !== null && !$allocation->resume($pending)) {
-			return DcimCreationAllocation::conflict();
-		}
-		$cloudId = (int) ($pending->remote_id ?? $host["dcimid"]);
-		$state = $pending === null ? $host["domainstatus"] : "Pending";
-		if (($state !== "Pending" && $state !== "Active") || ($state === "Active" && $cloudId > 0)) {
-			return ["status" => 400, "msg" => "产品状态不允许开通"];
-		}
-		$this->setUrl($host["serverid"]);
-		if ($this->error || empty($host["serverid"])) {
-			return ["status" => 400, "msg" => "该产品未选择接口"];
-		}
-		if ($cloudId > 0) {
-			if ($pending === null && !$allocation->reserve()) {
-				return DcimCreationAllocation::conflict();
-			}
-			return $this->finishCloudCreation($hostid, $params, $allocation, $cloudId);
-		}
-
-		$customer = $this->createCloudCustomer($params);
-		if ($customer["status"] !== 200) {
-			return $customer;
-		}
-		$payload = DcimCloudCreationPayload::build(
-			$params, $this->cloudOptionSelections($hostid, ["system_disk_size", "data_disk_size", "memory"]),
-			$customer["id"], $this->account_type == "agent", date("j")
-		);
-		if ($payload["network_type"] == "vpc") {
-			$payload += $this->cloudVpcPlacement($payload);
-		}
-
-		return $this->submitCloudCreation($hostid, $params, $allocation, $payload);
+		return (new Cloud\Creation($this->cloudContext()))->createAccount($hostid);
 	}
 
+	/** @see Cloud\Creation::createCloudCustomer() */
 	private function createCloudCustomer(array $params): array
 	{
-		$user = $params["user_info"];
-		$username = $this->user_prefix . ($user["email"] ?: $user["phonenumber"]);
-		$payload = [
-			"username" => $username, "email" => $user["email"] ?: "", "status" => 1,
-			"real_name" => $user["username"] ?: "", "password" => randStr(8),
-		];
-		if ($this->account_type == "agent") {
-			$payload["rid"] = (int) ($params["configoptions"]["resource_package"] ?? 0);
-			if (empty($payload["rid"])) {
-				return $this->cloudCreationError("资源包ID错误,创建用户需要配置资源包");
-			}
-		}
-		$this->curl("/user", $payload);
-		$response = $this->curl("/user/check", ["username" => $username]);
-		if (empty($response["data"]["id"])) {
-			return $this->cloudCreationError(($response["msg"] ?? "") ?: "魔方云用户创建失败");
-		}
-
-		return ["status" => 200, "id" => $response["data"]["id"]];
+		return (new Cloud\Creation($this->cloudContext()))->createCloudCustomer($params);
 	}
 
+	/** @see Cloud\HostQueries::cloudOptionSelections() */
 	private function cloudOptionSelections($hostid, array $names): array
 	{
-		if ($names === []) {
-			return [];
-		}
-		$options = DB::table("host_config_options as a")
-			->select("a.qty", "b.option_name", "b.option_type", "c.option_name as sub_option")
-			->leftJoin("product_config_options as b", "a.configid", "=", "b.id")
-			->leftJoin("product_config_options_sub as c", static function ($join): void {
-				$join->on("a.configid", "=", "c.config_id")->on("a.optionid", "=", "c.id");
-			})
-			->where("a.relid", $hostid)
-			->where(static function ($query) use ($names): void {
-				foreach ($names as $name) {
-					$query->orWhere("b.option_name", "like", $name . "|%");
-				}
-			})->get();
-
-		$selections = [];
-		foreach ($options as $option) {
-			$name = explode("|", $option->option_name, 2)[0];
-			$selections[$name] ??= (array) $option;
-		}
-
-		return $selections;
+		return (new Cloud\HostQueries($this->cloudContext()))->cloudOptionSelections($hostid, $names);
 	}
 
+	/** @see Cloud\Creation::cloudVpcPlacement() */
 	private function cloudVpcPlacement(array $payload): array
 	{
-		$query = ["user" => $payload["client"], "sort" => "desc", "per_page" => 40, "page" => 1];
-		if (!empty($payload["node"])) {
-			$query["node"] = $payload["node"];
-		} elseif (!empty($payload["node_group"])) {
-			$query["node_group"] = $payload["node_group"];
-		} else {
-			$query["area"] = $payload["area"];
-		}
-		$response = $this->curl("/vpc_networks", $query, 30, "GET");
-		$networks = $response["data"]["data"] ?? null;
-		if (is_array($networks) && !empty($networks[0]["id"])) {
-			$networks = array_filter($networks, static fn ($network) => count((array) ($network["host"] ?? [])) <= 250);
-			usort($networks, static fn ($left, $right) => count((array) ($left["host"] ?? [])) <=> count((array) ($right["host"] ?? [])));
-			if (!empty($networks[0]["id"])) {
-				return ["vpc" => $networks[0]["id"]];
-			}
-		}
-
-		return ["vpc_name" => "VPC-" . randStr(8)];
+		return (new Cloud\Creation($this->cloudContext()))->cloudVpcPlacement($payload);
 	}
 
+	/** @see Cloud\Creation::submitCloudCreation() */
 	private function submitCloudCreation($hostid, array $params, DcimCreationAllocation $allocation, array $payload): array
 	{
-		if (!$allocation->reserve()) {
-			return DcimCreationAllocation::conflict();
-		}
-		try {
-			$this->curl_error = "";
-			$response = $this->curl("/clouds", $payload);
-		} catch (\Throwable $error) {
-			report($error);
-			return DcimCreationAllocation::conflict();
-		}
-		if (!is_array($response)) {
-			return DcimCreationAllocation::conflict();
-		}
-		if (($response["status"] ?? null) === "success") {
-			$cloudId = DcimCreationAllocation::remoteId($response["data"]["id"] ?? null);
-			if ($cloudId === 0 || !$allocation->accept($cloudId)) {
-				return DcimCreationAllocation::conflict();
-			}
-			return $this->finishCloudCreation($hostid, $params, $allocation, $cloudId);
-		}
-		if (($response["status"] ?? null) !== "error" || $this->curl_error
-			|| !DcimCreationAllocation::explicitRejection($response + ["http_code" => $this->lastHttpCode])) {
-			return DcimCreationAllocation::conflict();
-		}
-
-		$allocation->reject();
-		$message = is_string($response["msg"] ?? null) && $response["msg"] !== "" ? $response["msg"] : "开通失败";
-		$result = $this->cloudCreationError($message);
-		active_log_final(sprintf("开通失败,原因:%s - Host ID:%d", $result["msg"], $hostid), $params["uid"], 2, $hostid);
-		return $result;
+		return (new Cloud\Creation($this->cloudContext()))->submitCloudCreation($hostid, $params, $allocation, $payload);
 	}
 
+	/** @see Cloud\Creation::cloudCreationError() */
 	private function cloudCreationError($message): array
 	{
-		return ["status" => 400, "msg" => $this->is_admin ? $this->log_prefix_error . $message : $message];
+		return (new Cloud\Creation($this->cloudContext()))->cloudCreationError($message);
 	}
 
+	/** @see Cloud\Creation::finishCloudCreation() */
 	private function finishCloudCreation($hostid, array $params, DcimCreationAllocation $allocation, int $cloudId): array
 	{
-		try {
-			$response = $this->curl("/clouds/" . $cloudId, [], 20, "GET");
-			$detail = $response["data"] ?? null;
-			if (($response["status"] ?? null) !== "success" || !$this->validCloudDetail($detail)) {
-				return ["status" => 406, "msg" => "云主机已分配，等待上游详情", "retryable" => true];
-			}
-			$update = [
-				"domainstatus" => "Active",
-				"dedicatedip" => $detail["mainip"] ?? "",
-				"assignedips" => DcimCloudConfiguration::addresses($detail),
-				"domain" => $detail["hostname"],
-				"username" => $detail["osuser"],
-				"password" => cmf_encrypt($detail["rootpassword"]),
-				"bwlimit" => is_numeric($detail["traffic_quota"] ?? null) ? (float) $detail["traffic_quota"] : 0,
-			];
-			$requestedPort = DcimCloudCreationPayload::requestedPort($params);
-			if (!empty($requestedPort) && is_numeric($detail["port"] ?? null) && $detail["port"] > 0) {
-				$update["port"] = (int) $detail["port"];
-			}
-			$panelPassword = $detail["panel_pass"] ?? null;
-			$updated = $allocation->activate($cloudId, $update, is_string($panelPassword) && $panelPassword !== ""
-				? fn () => $this->savePanelPass($hostid, $params["productid"], $panelPassword) : null);
-		} catch (\Throwable $e) {
-			report($e);
-			return ["status" => 406, "msg" => "云主机已分配，等待同步详情", "retryable" => true];
-		}
-		if (!$updated) {
-			return DcimCreationAllocation::conflict();
-		}
-		active_log_final(sprintf("开通成功 - Host ID:%d", $hostid), $params["uid"], 2, $hostid);
-		return ["status" => 200, "msg" => "开通成功"];
+		return (new Cloud\Creation($this->cloudContext()))->finishCloudCreation($hostid, $params, $allocation, $cloudId);
 	}
 
+	/** @see Cloud\HostQueries::validCloudDetail() */
 	private function validCloudDetail(mixed $detail): bool
 	{
-		return is_array($detail)
-			&& is_string($detail["hostname"] ?? null)
-			&& is_string($detail["osuser"] ?? null) && is_string($detail["rootpassword"] ?? null)
-			&& is_string($detail["mainip"] ?? "")
-			&& is_array($detail["ip"] ?? []) && is_array($detail["ipv6"] ?? []);
+		return (new Cloud\HostQueries($this->cloudContext()))->validCloudDetail($detail);
 	}
 
+	/** @see Cloud\FlowOperations::getTrafficUsage() */
 	public function getTrafficUsage($id, $start, $end, ?int $expectedUid = null)
 	{
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 400;
-			$result["msg"] = "云主机ID错误";
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		if ($expectedUid !== null && !ClientHostDetails::stillOwned($id, $expectedUid)) {
-			return ["status" => 400, "msg" => lang("ID_ERROR")];
-		}
-		$get = ["type" => 2, "start_time" => strtotime($start . " 00:00:00") . "000", "end_time" => strtotime($end . " 23:59:59") . "000", "unit" => "GB"];
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/flow_data", $get, 30, "GET");
-		if (($res["status"] ?? null) === "success" && is_array($res["data"]["data"] ?? null)) {
-			$data = [];
-			foreach ($res["data"]["data"] as $v) {
-				if (is_array($v) && isset($v["time"], $v["in"], $v["out"])) {
-					$data[] = ["time" => $v["time"], "in" => $v["in"], "out" => $v["out"]];
-				}
-			}
-			$result["status"] = 200;
-			$result["data"] = $data;
-		} else {
-			$result["status"] = 400;
-			$result["msg"] = $res["msg"] ?? "获取用量信息失败";
-		}
-		return $result;
+		return (new Cloud\FlowOperations($this->cloudContext()))->getTrafficUsage($id, $start, $end, $expectedUid);
 	}
+	/** @see Cloud\FlowOperations::savePanelPass() */
 	public function savePanelPass($hostid, $pid, $password)
 	{
-		$is_dcim = DB::table("products")->where("id", $pid)->where("type", "dcimcloud")->value("id");
-		if (empty($is_dcim)) {
-			return false;
-		}
-		$customid = DB::table("customfields")->where("type", "product")->where("relid", $pid)
-			->whereIn("fieldname", ["面板管理密码", "panel_passwd"])->value("id");
-		if (empty($customid) && !empty($password)) {
-			$customfields = ["type" => "product", "relid" => $pid, "fieldname" => "面板管理密码", "fieldtype" => "password", "adminonly" => 1, "create_time" => time()];
-			$customid = DB::table("customfields")->insertGetId($customfields);
-		}
-		if (!empty($customid)) {
-			$existingId = DB::table("customfieldsvalues")->where("fieldid", $customid)->where("relid", $hostid)->value("id");
-			if ($existingId === null) {
-				$data = ["fieldid" => $customid, "relid" => $hostid, "value" => $password, "create_time" => time()];
-				DB::table("customfieldsvalues")->insert($data);
-			} else {
-				DB::table("customfieldsvalues")->where("id", $existingId)->update(["value" => $password]);
-			}
-		}
-		return true;
+		return (new Cloud\FlowOperations($this->cloudContext()))->savePanelPass($hostid, $pid, $password);
 	}
+	/** @see Cloud\FlowOperations::resetFlow() */
 	public function resetFlow($hostid, $dcimid, $nextduedate = 0, $domainstatus = "")
 	{
-		$res = $this->curl("/clouds/" . $dcimid . "/reset_traffic");
-		if ($res["status"] == "success") {
-			$description = sprintf("流量清零成功 - Host ID:%d", $hostid);
-			$update = [];
-			if (isset($res["data"]["traffic_quota"])) {
-				$update["bwlimit"] = \intval($res["data"]["traffic_quota"]);
-			}
-			$update["bwusage"] = 0;
-			$update["lastupdate"] = time();
-			DB::table("host")->where("id", $hostid)->update($update);
-			$suspendreason = DB::table("host")->where("id", $hostid)->value("suspendreason");
-			$suspendreason_type = explode("-", $suspendreason)[0];
-			if ($domainstatus == "Suspended" && ($nextduedate == 0 || date("Ymd") < date("Ymd", $nextduedate)) && $suspendreason_type == "flow") {
-				$host = new Host();
-				$host->is_admin = $this->is_admin;
-				$result = $host->unsuspend($hostid);
-				$logic_run_map = new RunMap();
-				$model_host = new \app\common\model\HostModel();
-				$data_i = [];
-				$data_i["host_id"] = $hostid;
-				$data_i["active_type_param"] = [$hostid, 0, "", 0];
-				$is_zjmf = $model_host->isZjmfApi($data_i["host_id"]);
-				if ($result["status"] == 200) {
-					$data_i["description"] = " 同步流量后 - 解除暂停 Host ID:{$data_i["host_id"]}的产品成功";
-					if ($is_zjmf) {
-						$logic_run_map->saveMap($data_i, 1, 400, 3);
-					}
-					if (!$is_zjmf) {
-						$logic_run_map->saveMap($data_i, 1, 100, 3);
-					}
-				} else {
-					$data_i["description"] = " 同步流量后 - 解除暂停 Host ID:{$data_i["host_id"]}的产品失败：{$result["msg"]}";
-					if ($is_zjmf) {
-						$logic_run_map->saveMap($data_i, 0, 400, 3);
-					}
-					if (!$is_zjmf) {
-						$logic_run_map->saveMap($data_i, 0, 100, 3);
-					}
-				}
-			}
-			$res_data["status"] = 200;
-			$res_data["msg"] = "流量重置成功";
-		} else {
-			if ($this->lastHttpCode == 404) {
-				$this->curl("/clouds/" . $dcimid, ["tmp_traffic" => 0], 2, "PUT");
-				$description = sprintf("流量清零成功 - Host ID:%d", $hostid);
-				$res_data["status"] = 200;
-				$res_data["msg"] = "流量重置成功";
-			} else {
-				$description = sprintf("流量清零失败,原因:%s - Host ID:%d", $res["msg"], $hostid);
-				$res_data["status"] = 400;
-				$res_data["msg"] = $res["msg"];
-			}
-		}
-		$uid = DB::table("host")->where("id", $hostid)->value("uid");
-		active_log_final($description, $uid, 2, $hostid);
-		return $res_data;
+		return (new Cloud\FlowOperations($this->cloudContext()))->resetFlow($hostid, $dcimid, $nextduedate, $domainstatus);
 	}
+	/** @see Cloud\FlowOperations::updateResetFlowDay() */
 	public function updateResetFlowDay($hostid)
 	{
-		$traffic_bill_type = (new \app\common\model\HostModel())->getConfigOption($hostid, "traffic_bill_type");
-		if (empty($traffic_bill_type)) {
-			return false;
-		}
-		$dcimid = $this->setUrlByHost($hostid);
-		if (empty($dcimid)) {
-			return false;
-		}
-		$traffic_bill_type = $traffic_bill_type["sub_option_arr"][0];
-		$res = $this->curl("/clouds/" . $dcimid, [], 20, "GET");
-		$detail = $res["data"];
-		if ($res["status"] == "success" && isset($detail["reset_flow_day"])) {
-			if ($traffic_bill_type == "last_30days") {
-				$reset_flow_day = date("j", strtotime($detail["create_time"]));
-			} else {
-				$reset_flow_day = 1;
-			}
-			if ($reset_flow_day != $detail["reset_flow_day"]) {
-				$this->curl("/clouds/" . $dcimid, ["reset_flow_day" => $reset_flow_day], 5, "PUT");
-			}
-		}
-		return true;
+		return (new Cloud\FlowOperations($this->cloudContext()))->updateResetFlowDay($hostid);
 	}
+	/** @see Cloud\Reinstallation::rescue() */
 	public function rescue($id, $system, $temp_pass)
 	{
-		if (!in_array($system, [1, 2])) {
-			$result["status"] = 400;
-			$result["msg"] = "救援系统类型错误";
-			return $result;
-		}
-		if (empty($temp_pass)) {
-			$result["status"] = 400;
-			$result["msg"] = "请输入临时密码";
-			return $result;
-		}
-		$product = $this->findCloudHost($id);
-		if (empty($product)) {
-			$result["status"] = 400;
-			$result["msg"] = lang("ID_ERROR");
-			return $result;
-		}
-		if (empty($product["dcimid"])) {
-			$result["status"] = 200;
-			$result["msg"] = "救援成功";
-			return $result;
-		}
-		$this->setUrl($product["serverid"]);
-		if ($this->error) {
-			$result["status"] = 400;
-			$result["msg"] = "操作失败";
-			return $result;
-		}
-		$res = $this->curl("/clouds/" . $product["dcimid"] . "/rescue", ["type" => $system, "temp_pass" => $temp_pass], 30, "POST");
-		if ($res["status"] == "success") {
-			$result["status"] = 200;
-			$result["msg"] = "发起救援系统成功";
-		} else {
-			$result["status"] = 400;
-			if ($this->is_admin) {
-				$result["msg"] = $this->log_prefix_error . $res["msg"];
-			} else {
-				$result["msg"] = "发起救援系统失败";
-			}
-		}
-		return $result;
+		return (new Cloud\Reinstallation($this->cloudContext()))->rescue($id, $system, $temp_pass);
 	}
+	/** @see Cloud\Transport::curl() */
 	public function curl($action = "", $data = [], $timeout = 30, $request = "POST", $relogin = true)
 	{
-		$this->lastHttpCode = 0;
-		$access_token = $this->login();
-		if (!$access_token) {
-			return $this->supplierFailureForClient(["status" => "error", "msg" => $this->link_error_msg], $action);
-		}
-		$header = ["access-token: " . $access_token];
-		$res = $this->basecurl($action, $data, $timeout, $request, $header);
-		$this->lastHttpCode = isset($res["http_code"]) ? intval($res["http_code"]) : 0;
-		if ($relogin && isset($res["status"]) && $res["status"] == "error" && $this->lastHttpCode == 401) {
-			$access_token = $this->login(true);
-			if (!$access_token) {
-				return $this->supplierFailureForClient(["status" => "error", "msg" => $this->link_error_msg], $action);
-			}
-			$header = ["access-token: " . $access_token];
-			$res = $this->basecurl($action, $data, $timeout, $request, $header);
-			$this->lastHttpCode = isset($res["http_code"]) ? intval($res["http_code"]) : 0;
-		}
-		if (!isset($res["status"]) || $res["status"] !== "success") {
-			return $this->supplierFailureForClient($res, $action);
-		}
-		return $res;
+		return (new Cloud\Transport($this->cloudContext()))->curl($action, $data, $timeout, $request, $relogin);
 	}
+	/** @see Cloud\Transport::login() */
 	public function login($force = false)
 	{
-		$key = "dcim_cloud_token_" . $this->serverid;
-		$access_token = \think\facade\Cache::get($key);
-		if (empty($access_token) || $force) {
-			$res = $this->basecurl($this->loginAction(), $this->loginCredentials());
-			if (($res["status"] ?? null) === "success") {
-				$access_token = $this->account_type === "agent" ? ($res["data"]["token"] ?? null) : ($res["origin"] ?? null);
-				if (!is_string($access_token) || trim($access_token, "\" \t\r\n") === "") {
-					\think\facade\Cache::delete($key);
-					$this->link_error_msg = "未取得登录凭据";
-					return false;
-				}
-				\think\facade\Cache::set($key, $access_token, 21600);
-			} else {
-				\think\facade\Cache::delete($key);
-				if (($res["http_code"] ?? null) == 404) {
-					$this->link_error_msg = "无法连接魔方云管理系统，请检查魔方云访问地址是否填写正确";
-				} else {
-					$this->link_error_msg = $res["msg"] ?? "连接失败";
-				}
-				return false;
-			}
-		}
-		return trim($access_token, "\"");
+		return (new Cloud\Transport($this->cloudContext()))->login($force);
 	}
 
+	/** @see Cloud\Transport::loginRequest() */
 	public function loginRequest(): array
 	{
-		return ["url" => $this->endpoint($this->loginAction()), "data" => $this->loginCredentials()];
+		return (new Cloud\Transport($this->cloudContext()))->loginRequest();
 	}
 
+	/** @see Cloud\Transport::loginAction() */
 	private function loginAction(): string
 	{
-		return $this->account_type === "agent" ? "/token" : "/login?a=a";
+		return (new Cloud\Transport($this->cloudContext()))->loginAction();
 	}
 
+	/** @see Cloud\Transport::loginCredentials() */
 	private function loginCredentials(): array
 	{
-		return ["username" => $this->username, "password" => $this->password ?? ""];
+		return (new Cloud\Transport($this->cloudContext()))->loginCredentials();
 	}
 
+	/** @see Cloud\Transport::endpoint() */
 	private function endpoint(string $action): string
 	{
-		return $this->account_type === "agent"
-			? $this->url . "/index.php?path=" . ltrim($action, "/")
-			: $this->url . "/v1" . $action;
+		return (new Cloud\Transport($this->cloudContext()))->endpoint($action);
 	}
 
+	/** @see Cloud\Transport::basecurl() */
 	public function basecurl($action = "", $data = [], $timeout = 30, $request = "POST", $header = [])
 	{
-		$url = $this->endpoint($action);
-		$curl = curl_init();
-		if ($request == "GET") {
-			$s = "";
-			if (!empty($data)) {
-				foreach ($data as $k => $v) {
-					$s .= $k . "=" . urlencode($v) . "&";
-				}
-			}
-			if ($s) {
-				$s = "?" . trim($s, "&");
-			}
-			curl_setopt($curl, CURLOPT_URL, $url . $s);
-		} else {
-			curl_setopt($curl, CURLOPT_URL, $url);
-		}
-		curl_setopt($curl, CURLOPT_TIMEOUT, $timeout);
-		curl_setopt($curl, CURLOPT_USERAGENT, "WHMCS");
-		curl_setopt($curl, CURLOPT_FOLLOWLOCATION, 1);
-		curl_setopt($curl, CURLOPT_HEADER, 0);
-		curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, false);
-		curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, false);
-		if (strtoupper($request) == "GET") {
-			curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
-			curl_setopt($curl, CURLOPT_HTTPGET, 1);
-		}
-		if (strtoupper($request) == "POST") {
-			curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
-			curl_setopt($curl, CURLOPT_POST, 1);
-			if (is_array($data)) {
-				curl_setopt($curl, CURLOPT_POSTFIELDS, http_build_query($data));
-			} else {
-				curl_setopt($curl, CURLOPT_POSTFIELDS, $data);
-			}
-		}
-		if (strtoupper($request) == "PUT" || strtoupper($request) == "DELETE") {
-			curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
-			curl_setopt($curl, CURLOPT_CUSTOMREQUEST, strtoupper($request));
-			if (is_array($data)) {
-				curl_setopt($curl, CURLOPT_POSTFIELDS, http_build_query($data));
-			} else {
-				curl_setopt($curl, CURLOPT_POSTFIELDS, $data);
-			}
-		}
-		if (!empty($header)) {
-			curl_setopt($curl, CURLOPT_HTTPHEADER, $header);
-		}
-		$content = curl_exec($curl);
-		$error = curl_error($curl);
-		if (!empty($error)) {
-			$this->curl_error = $error;
-			return ["status" => "error", "msg" => "CURL ERROR:" . $error];
-		}
-		$http_code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-		curl_close($curl);
-		$res = json_decode($content, true);
-		if (isset($res["error"])) {
-			if ($http_code == 401) {
-				$key = "dcim_cloud_token_" . $this->serverid;
-				\think\facade\Cache::delete($key);
-			}
-			return ["status" => "error", "msg" => $res["error"], "http_code" => $http_code];
-		} else {
-			if ($http_code >= 200 && $http_code < 300) {
-				return ["status" => "success", "data" => $res, "origin" => $content];
-			} else {
-				return ["status" => "error", "msg" => "请求失败,HTTP状态码:" . $http_code, "http_code" => $http_code];
-			}
-		}
+		return (new Cloud\Transport($this->cloudContext()))->basecurl($action, $data, $timeout, $request, $header);
 	}
+
+    private function cloudContext(): Cloud\CloudContext
+    {
+        return new Cloud\CloudContext(
+            cloud: $this,
+            findCloudHostCallback: fn (...$arguments) => $this->findCloudHost(...$arguments),
+            cloudOptionSelectionsCallback: fn (...$arguments) => $this->cloudOptionSelections(...$arguments),
+            validCloudDetailCallback: fn (...$arguments) => $this->validCloudDetail(...$arguments),
+            directoryCallback: fn () => $this->dir,
+            httpCodeCallback: fn () => $this->lastHttpCode,
+            setHttpCodeCallback: function ($code): void { $this->lastHttpCode = $code; },
+            effects: [
+                'active_log_final' => static fn (...$arguments) => active_log_final(...$arguments),
+                'zjmfCurl' => static fn (...$arguments) => zjmfCurl(...$arguments),
+                'date' => static fn (...$arguments) => date(...$arguments),
+                'time' => static fn (...$arguments) => time(...$arguments),
+                'input' => static fn (...$arguments) => input(...$arguments),
+                'randStr' => static fn (...$arguments) => randStr(...$arguments),
+                'aesPasswordDecode' => static fn (...$arguments) => aesPasswordDecode(...$arguments),
+                'cmf_encrypt' => static fn (...$arguments) => cmf_encrypt(...$arguments),
+                'curl_init' => static fn (...$arguments) => curl_init(...$arguments),
+                'curl_setopt' => static fn (...$arguments) => curl_setopt(...$arguments),
+                'curl_exec' => static fn (...$arguments) => curl_exec(...$arguments),
+                'curl_error' => static fn (...$arguments) => curl_error(...$arguments),
+                'curl_getinfo' => static fn (...$arguments) => curl_getinfo(...$arguments),
+                'curl_close' => static fn (...$arguments) => curl_close(...$arguments),
+            ],
+        );
+    }
 }
