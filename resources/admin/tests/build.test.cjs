@@ -218,6 +218,10 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
                     const supportedRules = '[data-v-0934b223] .el-form-item{margin-bottom:15px!important}';
                     assert.ok(original.toString().startsWith(supportedRules));
                     assert.deepEqual(content, Buffer.from(supportedRules));
+                } else if (before === 'css/General~31ecd969.a0c185ad.css') {
+                    const supportedRules = '[data-v-1bfdabd9] .el-tabs__content{padding-bottom:10px}';
+                    assert.ok(original.toString().startsWith(supportedRules));
+                    assert.deepEqual(content, Buffer.from(supportedRules));
                 } else {
                     assert.deepEqual(content, original);
                 }

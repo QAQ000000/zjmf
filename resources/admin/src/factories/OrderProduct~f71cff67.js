@@ -23,10 +23,6 @@ export default {
     return c;
   }), n.d(e, "i", function () {
     return s;
-  }), n.d(e, "g", function () {
-    return u;
-  }), n.d(e, "c", function () {
-    return l;
   }), n.d(e, "d", function () {
     return d;
   }), n.d(e, "h", function () {
@@ -64,18 +60,6 @@ export default {
       url: "contract/setting",
       method: "post",
       data: t
-    });
-  }
-  function u(t) {
-    return Object(r["a"])({
-      url: "config_general/debugmodel",
-      method: "post",
-      data: t
-    });
-  }
-  function l() {
-    return Object(r["a"])({
-      url: "config_general/debugmodel"
     });
   }
   function d() {

@@ -9,6 +9,13 @@ const customer = {id: 71, username: 'Fixture DCIM customer', companyname: 'Fixtu
 const host = {id: 83, name: 'Fixture server', domainstatus: {name: 'Active', color: ''}};
 const hostToken = 'fixture a+b/?#&%中';
 const consoleConnection = {password: 'fixture-console-password', url: 'wss://console.invalid/', host_token: hostToken};
+const generalConfig = {
+    company_name: 'Fixture brand', domain: 'https://billing.invalid', system_url: 'https://website.invalid',
+    language: 'chinese', allow_user_language: '1', per_page_limit: '50', credit_limit: '1',
+    allow_custom_clients_id: '0', custom_clients_id_start: '1000', cancellation_time: 60,
+    home_ip_check: '0', admin_ip_check: '0', main_tenance_mode: '0',
+    main_tenance_mode_message: 'Fixture maintenance', main_tenance_mode_url: 'https://status.invalid',
+};
 
 const fixtures = {
     'GET report/get_base_module': () => ok([
@@ -51,13 +58,19 @@ const fixtures = {
     'POST dcim/novnc': () => ok(consoleConnection),
     'GET dcim/novnc': ({query}) => ok(query),
     'POST config_general/getConfigOption': () => ok({
+        language: {lang_file_config: [{display_name: '简体中文', display_lang: 'chinese', display_flag: 'CN'}]},
         second_verify_home: {home_type: [], home_action: [], home_action_user: []},
         second_verify_admin: {admin_action: [{name: 'second_verify_set', name_zh: 'Fixture settings verification'}]},
     }),
-    'POST config_general/getConfig': () => ok({
-        second_verify_home: '0', second_verify_action_home_type: '', second_verify_action_home: '',
-        second_verify_admin: '1', second_verify_action_admin: 'second_verify_set',
-    }),
+    'POST config_general/getConfig': ({body}) => {
+        if (Array.isArray(body.param) && body.param.every(key => Object.hasOwn(generalConfig, key))) {
+            return ok(Object.fromEntries(body.param.map(key => [key, generalConfig[key]])));
+        }
+        return ok({
+            second_verify_home: '0', second_verify_action_home_type: '', second_verify_action_home: '',
+            second_verify_admin: '1', second_verify_action_admin: 'second_verify_set',
+        });
+    },
     'POST config_general/newGeneral': () => ({status: 200, msg: 'Fixture settings saved'}),
     'POST second_verify_send': () => ({status: 200, msg: 'Fixture code sent'}),
 };
@@ -74,6 +87,30 @@ async function homePage(page, site, stylesheet) {
     await page.setViewportSize({width: 1350, height: 900});
     await page.waitForFunction(width => document.querySelector('#monthRankChartBox canvas').width !== width, initialWidth);
     return {cards: await cards.count(), style: await stylesheet(ranking, ['height', 'display', 'position'])};
+}
+
+async function generalSettings(page, site, stylesheet, frozen) {
+    const previousCalls = site.calls.length;
+    await page.goto(site.url + '#/general-settings/general');
+    const brand = page.locator('#pane-1 input').first();
+    await page.waitForFunction(() => document.querySelector('#pane-1 input')?.value === 'Fixture brand');
+    const labels = ['基础信息', '本地化', '显示设置', '基础安全', '维护模式'];
+    if (!frozen) {
+        assert.equal(await page.getByRole('tab', {name: 'Debug调试', exact: true}).count(), 0);
+        assert.equal(await page.locator('#pane-6').count(), 0);
+    }
+    await brand.fill('Fixture changed brand');
+    await page.getByRole('button', {name: '保存更改', exact: true}).click();
+    await page.getByText('Fixture settings saved', {exact: true}).waitFor();
+    for (const label of labels) {
+        await page.getByRole('tab', {name: label, exact: true}).click();
+    }
+    const calls = site.calls.slice(previousCalls);
+    const saves = calls.filter(call => call.endpoint === 'POST config_general/newGeneral').map(call => call.body);
+    assert.deepEqual(saves, [{company_name: 'Fixture changed brand', domain: generalConfig.domain,
+        system_url: generalConfig.system_url}]);
+    assert.equal(calls.filter(call => call.endpoint.endsWith(' config_general/debugmodel')).length, 0);
+    return {saves, labels, style: await stylesheet(page.locator('.general .el-tabs__content'), ['paddingBottom'])};
 }
 
 async function withdrawal(page, site, stylesheet, frozen) {
@@ -228,7 +265,7 @@ async function twiceConfirm(page, site, _stylesheet, frozen) {
 
 async function exercise({site, pageFor, stylesheet, frozen}) {
     const result = {};
-    for (const flow of [homePage, withdrawal, revenue, vnc, twiceConfirm]) {
+    for (const flow of [homePage, generalSettings, withdrawal, revenue, vnc, twiceConfirm]) {
         const page = await pageFor(flow.name, true);
         try {
             result[flow.name] = await flow(page, site, stylesheet, frozen);

@@ -939,8 +939,6 @@ Route::get("config_general/apiconfig", [App\Http\Controllers\Admin\ConfigGeneral
 Route::post("config_general/apiconfig", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postApiConfig']);
 Route::post("config_general/buyproduct", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postBuyProduct']);
 Route::get("config_general/buyproductpage", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getBuyProductPage']);
-Route::get("config_general/debugmodel", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getDebugModel']);
-Route::post("config_general/debugmodel", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postDebugModel']);
 Route::get("config_general/general", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getGeneral']);
 Route::post("config_general/general", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postGeneral']);
 Route::post("config_general/getConfig", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postGetConfig']);

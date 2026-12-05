@@ -292,10 +292,6 @@ export default {
     return c;
   }), t.d(e, "i", function () {
     return i;
-  }), t.d(e, "g", function () {
-    return s;
-  }), t.d(e, "c", function () {
-    return u;
   }), t.d(e, "d", function () {
     return f;
   }), t.d(e, "h", function () {
@@ -333,18 +329,6 @@ export default {
       url: "contract/setting",
       method: "post",
       data: a
-    });
-  }
-  function s(a) {
-    return Object(n["a"])({
-      url: "config_general/debugmodel",
-      method: "post",
-      data: a
-    });
-  }
-  function u() {
-    return Object(n["a"])({
-      url: "config_general/debugmodel"
     });
   }
   function f() {

@@ -166,10 +166,6 @@ export default {
     return l;
   }), a.d(t, "i", function () {
     return i;
-  }), a.d(t, "g", function () {
-    return c;
-  }), a.d(t, "c", function () {
-    return u;
   }), a.d(t, "d", function () {
     return m;
   }), a.d(t, "h", function () {
@@ -207,18 +203,6 @@ export default {
       url: "contract/setting",
       method: "post",
       data: e
-    });
-  }
-  function c(e) {
-    return Object(r["a"])({
-      url: "config_general/debugmodel",
-      method: "post",
-      data: e
-    });
-  }
-  function u() {
-    return Object(r["a"])({
-      url: "config_general/debugmodel"
     });
   }
   function m() {

@@ -2,9 +2,6 @@
 
 namespace App\Services\Settings;
 
-use App\Support\ThinkDbBridge;
-use Illuminate\Support\Facades\Cache;
-
 /** Settings use cases behind the legacy ConfigGeneral HTTP entry points. */
 final class SecuritySettings
 {
@@ -141,45 +138,6 @@ final class SecuritySettings
         updateConfiguration("second_verify_action_home_type", $second_verify_action_home_type);
         updateConfiguration("second_verify_admin", $second_verify_admin);
         updateConfiguration("second_verify_action_admin", $second_verify_action_admin);
-        return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
-    }
-
-    /**
-     * @title Debug模式页面
-     * @description 接口说明:Debug模式页面
-     * @author wyh
-     * @url /admin/config_general/debugmodel
-     * @method GET
-     * @time 2021-11-29
-     * @return  shd_debug_model:1开启debug模式
-     * @return  shd_debug_model_auth:debug模式授权码
-     * @return  shd_debug_model_expire_time:到期时间
-     */
-    public function getDebugModel()
-    {
-        $data = ["shd_debug_model" => 0, "shd_debug_model_auth" => configuration("shd_debug_model_auth") ?: "", "shd_debug_model_expire_time" => configuration("shd_debug_model_expire_time") ?: time()];
-        return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
-    }
-
-    /**
-     * @title Debug模式
-     * @description 接口说明:Debug模式
-     * @author wyh
-     * @url /admin/config_general/debugmodel
-     * @method POST
-     * @time 2021-11-29
-     * @param .name:shd_debug_model type:tinyint require:0 default:0 other: desc:1开启debug模式
-     */
-    public function postDebugModel()
-    {
-        if ((int) $this->context->request->param("shd_debug_model") === 1) {
-            return jsonrule(["status" => 400, "msg" => "旧版调试登录已停用"]);
-        }
-
-        Cache::forget("shd_debug_model_password");
-        Cache::forget("shd_debug_model");
-        updateConfiguration("shd_debug_model_auth", "");
-        updateConfiguration("shd_debug_model_expire_time", time());
         return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
     }
 }

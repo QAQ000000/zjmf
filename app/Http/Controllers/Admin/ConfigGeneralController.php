@@ -373,18 +373,6 @@ class ConfigGeneralController extends AdminBaseController
         return (new Settings\ClientSettings($this->settingsContext()))->postBuyProduct();
     }
 
-    /** @see Settings\SecuritySettings::getDebugModel() */
-    public function getDebugModel()
-    {
-        return (new Settings\SecuritySettings($this->settingsContext()))->getDebugModel();
-    }
-
-    /** @see Settings\SecuritySettings::postDebugModel() */
-    public function postDebugModel()
-    {
-        return (new Settings\SecuritySettings($this->settingsContext()))->postDebugModel();
-    }
-
     /** @see Settings\ClientSettings::certifiIndex() */
     public function certifiIndex()
     {

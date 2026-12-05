@@ -28,7 +28,7 @@ class LegacyDebugRouteRemovalTest extends TestCase
         $routes = $router->getRoutes();
         $admin = trim(config('zjmf.admin_prefix', 'admin'), '/');
         $clientPaths = ['demots', 'cart/shop'];
-        $adminPaths = [$admin.'/test', $admin.'/testview', $admin.'/test2'];
+        $adminPaths = [$admin.'/test', $admin.'/testview', $admin.'/test2', $admin.'/config_general/debugmodel'];
         $paths = [...$clientPaths, ...$adminPaths];
 
         $registeredPaths = [];

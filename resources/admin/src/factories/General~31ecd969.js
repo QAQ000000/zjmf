@@ -35,10 +35,6 @@ export default {
     return r;
   }), t.d(a, "i", function () {
     return i;
-  }), t.d(a, "g", function () {
-    return m;
-  }), t.d(a, "c", function () {
-    return c;
   }), t.d(a, "d", function () {
     return d;
   }), t.d(a, "h", function () {
@@ -76,18 +72,6 @@ export default {
       url: "contract/setting",
       method: "post",
       data: e
-    });
-  }
-  function m(e) {
-    return Object(s["a"])({
-      url: "config_general/debugmodel",
-      method: "post",
-      data: e
-    });
-  }
-  function c() {
-    return Object(s["a"])({
-      url: "config_general/debugmodel"
     });
   }
   function d() {

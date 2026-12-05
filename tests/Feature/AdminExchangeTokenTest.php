@@ -90,12 +90,15 @@ final class AdminExchangeTokenTest extends TestCase
             ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('jwt');
     }
 
-    public function test_fixing_cache_writes_does_not_activate_legacy_debug_sign_in(): void
+    public function test_legacy_debug_sign_in_is_retired_without_creating_tokens(): void
     {
         $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => '1']);
-        $this->postJson('/admin/config_general/debugmodel', ['shd_debug_model' => 1])
-            ->assertOk()->assertJsonPath('status', 400);
+        foreach (['GET', 'HEAD', 'POST'] as $method) {
+            $this->json($method, '/admin/config_general/debugmodel', ['shd_debug_model' => 1])
+                ->assertNotFound();
+        }
         $this->assertNull(Cache::get('shd_debug_model_password'));
+        $this->assertNull(Cache::get('shd_debug_model'));
     }
 
     private function issue(string $route, string $field): string

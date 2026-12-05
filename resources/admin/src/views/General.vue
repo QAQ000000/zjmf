@@ -78,20 +78,8 @@
         </el-form-item>
       </el-form>
     </el-tab-pane>
-    <el-tab-pane :label="$lang.debug_debugging" name="6">
-      <el-form ref="debugForm" :model="debugForm" :label-width="labelWidth" label-position="top">
-        <el-form-item :label="$lang.debug_debugging" prop="shd_debug_model">
-          <el-switch :active-value="1" :inactive-value="0" :active-text="$lang.debug_active_text" @change="submitForm" v-model="debugForm.shd_debug_model"></el-switch>
-        </el-form-item>
-        <el-form-item v-if="1 == debugForm.shd_debug_model">
-          <div class="self-text-area">&#32;{{ debugForm.shd_debug_model_auth }}&#32;</div>
-          <el-alert style="width: 490px; margin: 10px 0px" :title='"调试模式将于" + countDown + "小时后自动关闭"' :closable="false" type="warning"></el-alert>
-          <el-button v-clipboard="debugForm.shd_debug_model_auth" v-clipboard:success="onCopy" type="primary" size="small">复制</el-button>
-        </el-form-item>
-      </el-form>
-    </el-tab-pane>
   </el-tabs>
-  <div v-if="6 != activeName" class="bottomOperationAdd">
+  <div class="bottomOperationAdd">
     <el-button size="small" type="primary" :loading="btnLoading" @click="submitForm">{{ $lang.save_the_changes }}</el-button>
     <el-button size="small" @click="resetForm">{{ $lang.cancel_changes }}</el-button>
   </div>
@@ -122,12 +110,6 @@ export default function (e, a, t) {
             t(new Error("".concat(s, "必须以http://或https://开头，且不能以 / 结尾")));
           };
         return {
-          now: this.$moment(),
-          endDate: void 0,
-          debugForm: {
-            shd_debug_model: 0,
-            shd_debug_model_auth: "func"
-          },
           language: "",
           languageList: [],
           activeName: "1",
@@ -200,15 +182,6 @@ export default function (e, a, t) {
         };
       },
       methods: {
-        PrefixInteger: function (e, a) {
-          return (Array(a).join(0) + e).slice(-a);
-        },
-        onCopy: function () {
-          this.$message({
-            message: this.$lang.copy_success,
-            type: "success"
-          });
-        },
         getDetail: function () {
           var e = this,
             a = [];
@@ -261,16 +234,6 @@ export default function (e, a, t) {
                   message: a.data.msg,
                   type: "error"
                 }) : e.modeForm = a.data.data;
-              });
-              break;
-            case "6":
-              Object(n["c"])({
-                param: a
-              }).then(function (a) {
-                200 !== a.data.status ? e.$message({
-                  message: a.data.msg,
-                  type: "error"
-                }) : (e.debugForm = a.data.data, e.endDate = 1e3 * a.data.data.shd_debug_model_expire_time);
               });
               break;
             default:
@@ -358,22 +321,6 @@ export default function (e, a, t) {
                 }), e.getDetail(), e.btnLoading = !1);
               });
               break;
-            case "6":
-              this.btnLoading = !0;
-              var a = this.debugForm.shd_debug_model,
-                t = {
-                  shd_debug_model: a
-                };
-              Object(n["g"])(t).then(function (a) {
-                200 !== a.data.status ? (e.$message({
-                  message: a.data.msg,
-                  type: "error"
-                }), e.btnLoading = !1) : (e.$message({
-                  message: a.data.msg,
-                  type: "success"
-                }), e.getDetail(), e.btnLoading = !1);
-              });
-              break;
             default:
               break;
           }
@@ -384,22 +331,6 @@ export default function (e, a, t) {
       },
       created: function () {
         this.getOptions(), this.getDetail(), this.license_type = sessionStorage.getItem("zjmf_cw_license_type");
-      },
-      mounted: function () {
-        var e = this;
-        setInterval(function () {
-          e.now = e.$moment();
-        }, 1e3);
-      },
-      computed: {
-        countDown: function () {
-          var e = this.now,
-            a = this.endDate,
-            t = this.$moment.duration(a - e, "ms"),
-            s = t.get("hours");
-          t.get("minutes"), t.get("seconds");
-          return this.PrefixInteger(s, 2);
-        }
       }
     },
     r = o,
@@ -412,15 +343,5 @@ export default function (e, a, t) {
 <style scoped data-scope="data-v-1bfdabd9">
 ::v-deep .el-tabs__content {
   padding-bottom: 10px;
-}
-.self-text-area {
-  padding: 0 10px;
-  height: 300px;
-  width: 490px;
-  overflow-x: hidden;
-  border: 1px solid #dcdfe6;
-}
-.el-alert {
-  padding: 0 !important;
 }
 </style>
