@@ -17,7 +17,6 @@ class AdminWriteMethodsTest extends TestCase
 
     public static function writeRoutes(): iterable
     {
-        yield 'create market token' => ['POST', 'app_store/set_token'];
         yield 'logout' => ['POST', 'logout'];
         yield 'disable administrator' => ['POST', 'ban/17'];
         yield 'enable administrator' => ['POST', 'cancelBan/17'];

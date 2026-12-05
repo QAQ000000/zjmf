@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\IndexController;
 use App\Http\Middleware\Check;
-use App\Services\Http\LegacyHttpClient;
 use App\Support\ThinkDbBridge;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
@@ -62,16 +61,6 @@ final class LegacyBoundaryValidationTest extends TestCase
             $this->app->setBasePath($base);
             (new Filesystem())->deleteDirectory($fixture);
         }
-    }
-
-    public function test_market_metadata_requires_plain_directory_identifiers(): void
-    {
-        $this->adminFixture();
-        $this->mock(LegacyHttpClient::class)->shouldReceive('request')->once()->andReturn([
-            'status' => 200,
-            'data' => [['app_type' => 'invalid type', 'uuid' => 'fixture app', 'app_version' => 'V2']],
-        ]);
-        $this->getJson('/admin/app_store/new_version')->assertOk()->assertJsonPath('status', 400);
     }
 
     public function test_malformed_token_has_generic_failure_message(): void

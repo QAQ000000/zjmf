@@ -6,10 +6,7 @@
     <el-alert v-if="0 == license_type" style="margin-bottom: 10px" title="" :closable="false" type="warning">
       <span>{{ $lang.zyb_tips_pay_text }}<el-link class="ml-10" type="primary" href="https://www.idcsmart.com/finance_business.html" target="blank">{{ $lang.mfcw_zyb }}&#32;</el-link></span>
     </el-alert>
-    <el-row style="margin-bottom: 5px" type="flex" justify="end">
-      <el-button type="primary" size="small" @click="jumpUrl">&#32;{{ $lang.moreInterface7 }}</el-button>
-    </el-row>
-    <el-table v-loading="updateLoading" :data="tableData">
+    <el-table :data="tableData">
       <div slot="empty">
         <span v-if="!tableData.length &amp;&amp; tableLoading"><i class="el-icon-loading"></i>&#32;{{ $lang.loading }} ... </span>
         <span v-if="!(tableData.length || tableLoading)">{{ $lang.no_data }}</span>
@@ -18,7 +15,6 @@
       <el-table-column :label="$lang.name_designation" prop="name" align="center"></el-table-column>
       <el-table-column :label="$lang.developer" prop="author" align="center"></el-table-column>
       <el-table-column prop="version" :label="$lang.current_version"></el-table-column>
-      <el-table-column prop="app_version" :label="$lang.latest_version"></el-table-column>
       <el-table-column :label="$lang.state" prop="status" align="center">
         <template slot-scope="{ row: n }">
           <i v-if="0 == n.status" class="el-icon-circle-close no-icon"></i>
@@ -32,10 +28,6 @@
           <el-button v-if="1 == n.status" style="color: #D9001B" size="small" type="text" :disabled="0 == license_type" @click="suspend(n)">{{ $lang.forbidden }}</el-button>
           <el-button v-if="3 !== n.status" style="color: #F59A23" size="small" type="text" :disabled="0 == license_type" @click="setItem(n)">{{ $lang.uninstall }}</el-button>
           <el-button v-if="1 == n.status" style="color: #aaaaaa" size="small" type="text" :disabled="0 == license_type" @click="config(n)">{{ $lang.configuration }}</el-button>
-          <el-popover v-if="3 !== n.status &amp;&amp; 1 == n.update_btn &amp;&amp; 1 == n.update_disable" placement="top-start" title="" width="100" trigger="hover">&#32;{{ $lang.plug_in_expired_please_renew }}&#32;<span slot="reference"><el-button class="ml-10" style="color: #F59A23" size="small" type="text" :disabled="0 == license_type || 1 == n.update_disable" @click="handleUpdate(n)">{{ $lang.update }}</el-button></span></el-popover>
-          <template v-else>
-            <el-button v-if="3 !== n.status &amp;&amp; 1 == n.update_btn" class="ml-10" style="color: #F59A23" slot="reference" size="small" type="text" :disabled="0 == license_type || 1 == n.update_disable" @click="handleUpdate(n)">{{ $lang.update }}</el-button>
-          </template>
         </template>
       </el-table-column>
     </el-table>
@@ -78,7 +70,6 @@ export default function (t, e, a) {
       },
       data: function () {
         return {
-          updateLoading: !1,
           labelWidth: window.document.body.clientWidth > 768 ? "auto" : null,
           row: {},
           dialogVisible: !1,
@@ -95,23 +86,6 @@ export default function (t, e, a) {
         this.getCommon(), this.getOauthConfig(), this.getOauth(), this.license_type = sessionStorage.getItem("zjmf_cw_license_type");
       },
       methods: {
-        jumpUrl: function () {
-          window.open("https://market.idcsmart.com/shop/#/app-store?type=oauth");
-        },
-        handleUpdate: function (t) {
-          var e = this,
-            a = {
-              name: t.dirName,
-              module: t.module,
-              id: t.id,
-              app_id: t.app_id
-            };
-          this.updateLoading = !0, Object(l["k"])(a).then(function (t) {
-            200 === t.data.status ? (e.getOauth(), e.getOauthConfig(), e.$message.success(t.data.msg)) : e.$message.error(t.data.msg), e.updateLoading = !1;
-          }).catch(function (t) {
-            e.updateLoading = !1;
-          });
-        },
         setItem: function (t) {
           var e = this;
           return Object(s["a"])(regeneratorRuntime.mark(function a() {

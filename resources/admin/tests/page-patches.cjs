@@ -2,8 +2,8 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const {readFactory} = require('../tools/baseline.cjs');
 
-function loadPage(directory, inventory, id, window, stubs) {
-    const context = vm.createContext({window, Promise});
+function loadPage(directory, inventory, id, window, stubs, globals = {}) {
+    const context = vm.createContext({window, Promise, ...globals});
     const cache = new Map();
 
     function requireModule(moduleId) {
@@ -112,16 +112,22 @@ async function verifyTwiceConfirm(directory, inventory) {
 
 function verifyRetiredAddonMenus(directory, inventory) {
     const options = [];
+    const cache = {activeNav: JSON.stringify([{name: 'appStoreNew', url: '/app-store'}, {name: 'servers', url: '/module-management'}])};
     loadPage(directory, inventory, '7abe', {zjmf_cw_lang: {}}, {
         '2877': {a(component) { options.push(component); return {exports: component}; }},
-    });
+    }, {localStorage: {getItem: key => cache[key]}});
     const header = options.find(component => component.methods?.activeMenus);
     assert.ok(header, 'Compiled admin header contains the menu filter');
     const saved = [
         {name: 'plugins', url: '/admin/plugins'},
+        {name: 'appStoreNew', url: '/app-store', list: [{name: 'market-child', url: '/app-store/app-list'}]},
+        {name: 'old-market', url: '/admin/app_store'},
+        {name: 'appStore', url: '/app-list'},
+        {name: 'developer', url: '/customer-view/developer?id=7'},
         {name: 'settings', list: [
             {name: 'old-addon', url: '/module-plugin'},
             {name: 'legacy-addon', url: '/admin/addons?_plugin=old'},
+            {name: 'external-market', url: 'https://market.idcsmart.com/shop/#/home-page'},
             {name: 'paymentInterface', url: '/payment-interface'},
         ]},
         {name: 'servers', url: '/module-management'},
@@ -131,7 +137,12 @@ function verifyRetiredAddonMenus(directory, inventory) {
         {name: 'settings', list: [{name: 'paymentInterface', url: '/payment-interface'}]},
         {name: 'servers', url: '/module-management'},
     ]);
-    assert.equal(saved[1].list.length, 3, 'Filtering does not mutate the stored menu snapshot');
+    assert.equal(saved[5].list.length, 4, 'Filtering does not mutate the stored menu snapshot');
+    const aside = options.find(component => component.computed?.menuList);
+    assert.ok(aside, 'Compiled sidebar reads the same active menu filter');
+    const sidebar = aside.computed.menuList.call({$store: {state: {subMenu: []}}});
+    assert.deepEqual(JSON.parse(JSON.stringify(sidebar)), [{name: 'servers', url: '/module-management'}]);
+    assert.equal(JSON.parse(cache.activeNav).length, 2, 'Filtering does not mutate cached sidebar data');
 }
 
 module.exports = {verifyTwiceConfirm, verifyVncConsole, verifyRetiredAddonMenus};

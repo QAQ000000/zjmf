@@ -136,7 +136,6 @@ final class ProductDisplayCycleTest extends TestCase
         $agent = $this->callAction(AgentController::class, 'getProducts', '/admin/agent/products');
         $search = $this->callAction(CartController::class, 'globalSearch', '/cart/global_search', ['keywords' => 'Zero', 'currencyid' => 2]);
         $cart = $this->callAction(CartController::class, 'index', '/cart/index', ['gid' => 1, 'currencyid' => 1]);
-        $apps = $this->legacyAppResponses();
         $list = (new Product())->getList([11, 12, 13, 14, 15, 16]);
 
         $this->assertSame(200, $finance['status']);
@@ -158,8 +157,6 @@ final class ProductDisplayCycleTest extends TestCase
         $this->assertSame(200, $search['status']);
         $this->assertSame('USD', $search['default_currency']['code']);
         $this->assertDisplay($search['products'][0], 'hour', '6.75', 0.5);
-        $this->assertDisplay($apps['indexAppHome']['data']['products'][0], 'hour', '2.50', 2.5);
-        $this->assertDisplay($apps['indexAppHomeOrigin']['data']['products'][0], 'monthly', '5.00', 0.75);
         $this->assertSame(['2.50', lang('HOUR')], (new Cart())->getProductPriceArea(11));
         $this->assertSame(['31.25', lang('ANNUALLY')], (new Cart())->getProductPriceArea(15));
 
@@ -203,36 +200,5 @@ final class ProductDisplayCycleTest extends TestCase
         $this->assertSame($price, $product['product_price']);
         $this->assertSame($setupFee, $product['setup_fee']);
         $this->assertSame(lang($label ?? strtoupper($cycle)), $product['billingcycle_zh']);
-    }
-
-    private function legacyAppResponses(): array
-    {
-        $warnings = [];
-        $previous = set_error_handler(static function (int $level, string $message, string $file, int $line) use (&$previous, &$warnings): bool {
-            // These old entry points omit type and API fields from their SELECT. The first also omits a local uid.
-            if ($level === E_WARNING && $file === app_path('Services/Cart/Home/DeveloperCatalogue.php') && in_array($message, [
-                'Undefined array key "type"', 'Undefined array key "api_type"', 'Undefined variable $uid',
-            ], true)) {
-                $warnings[] = $message;
-                return true;
-            }
-
-            return $previous($level, $message, $file, $line);
-        });
-        try {
-            $apps = [];
-            foreach (['indexAppHome', 'indexAppHomeOrigin'] as $method) {
-                $apps[$method] = $this->callAction(CartController::class, $method, '/cart/app', ['limit' => 5]);
-                $this->assertSame(200, $apps[$method]['status']);
-            }
-        } finally {
-            restore_error_handler();
-        }
-        $this->assertSame([
-            'Undefined array key "type"', 'Undefined array key "api_type"', 'Undefined variable $uid',
-            'Undefined array key "type"', 'Undefined array key "api_type"',
-        ], $warnings);
-
-        return $apps;
     }
 }

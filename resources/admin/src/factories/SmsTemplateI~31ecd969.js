@@ -351,8 +351,6 @@ export default {
     return u;
   }), a.d(e, "h", function () {
     return d;
-  }), a.d(e, "k", function () {
-    return p;
   }), a.d(e, "a", function () {
     return m;
   }), a.d(e, "c", function () {
@@ -411,13 +409,7 @@ export default {
       data: t
     });
   }
-  function p(t) {
-    return Object(n["a"])({
-      url: "pl_update",
-      method: "post",
-      data: t
-    });
-  }
+
   function m() {
     return Object(n["a"])({
       url: "pl_index/mail/",

@@ -15,7 +15,6 @@
         "app/Http/Controllers/Admin/MenusController.php": 1100,
         "app/Http/Controllers/Admin/NewsController.php": 616,
         "app/Http/Controllers/Admin/OrderController.php": 2026,
-        "app/Http/Controllers/Admin/PluginController.php": 664,
         "app/Http/Controllers/Admin/PromoCodeController.php": 662,
         "app/Http/Controllers/Admin/PublicController.php": 1009,
         "app/Http/Controllers/Admin/SaleController.php": 1505,

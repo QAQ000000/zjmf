@@ -193,14 +193,11 @@ class CartPricingBehaviorTest extends TestCase
         $this->assertSame([], json_decode(DB::table('cart_session')->value('cart_data'), true)['products']);
     }
 
-    public function test_market_app_route_retains_the_maintenance_response(): void
+    public function test_market_app_route_is_retired_without_product_queries(): void
     {
         DB::enableQueryLog();
 
-        $this->getJson('/cart/market_app?type=server&app_type=addons&keywords=fixture')->assertOk()->assertExactJson([
-            'status' => 400,
-            'msg' => '应用商店升级中，预计5月升级完成',
-        ]);
+        $this->getJson('/cart/market_app?type=server&app_type=addons&keywords=fixture')->assertNotFound();
 
         foreach (DB::getQueryLog() as $query) {
             $this->assertDoesNotMatchRegularExpression('/\b(?:products|pricing|developer)\b/i', $query['query']);

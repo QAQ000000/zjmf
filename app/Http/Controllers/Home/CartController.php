@@ -219,36 +219,6 @@ class CartController extends CommonController
 	{
 		return (new HomeCart\CartContents($this->homeCartContext()))->clearCart($request);
 	}
-	/** @see HomeCart\DeveloperProductDetails::getDeveloperAppDetail() */
-	public function getDeveloperAppDetail()
-	{
-		return (new HomeCart\DeveloperProductDetails($this->homeCartContext()))->getDeveloperAppDetail();
-	}
-	/** @see HomeCart\DeveloperCatalogue::indexAppHome() */
-	public function indexAppHome()
-	{
-		return (new HomeCart\DeveloperCatalogue($this->homeCartContext()))->indexAppHome();
-	}
-	/** @see HomeCart\DeveloperCatalogue::indexAppHomeOrigin() */
-	public function indexAppHomeOrigin()
-	{
-		return (new HomeCart\DeveloperCatalogue($this->homeCartContext()))->indexAppHomeOrigin();
-	}
-	/** @see HomeCart\DeveloperCatalogue::getMarketApp() */
-	public function getMarketApp($type = "", $app_type = "")
-	{
-		return (new HomeCart\DeveloperCatalogue($this->homeCartContext()))->getMarketApp($type, $app_type);
-	}
-	/** @see HomeCart\DeveloperCatalogue::appRankingList() */
-	public function appRankingList()
-	{
-		return (new HomeCart\DeveloperCatalogue($this->homeCartContext()))->appRankingList();
-	}
-	/** @see HomeCart\DeveloperEvaluation::appEvaluation() */
-	public function appEvaluation($id)
-	{
-		return (new HomeCart\DeveloperEvaluation($this->homeCartContext()))->appEvaluation($id);
-	}
 	/** @see HomeCart\CartConfigurationDetails::setConfToShopData() */
 	public function setConfToShopData($data, $req)
 	{

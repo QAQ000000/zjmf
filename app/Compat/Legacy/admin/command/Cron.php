@@ -135,7 +135,7 @@ class Cron extends \think\console\Command
 	}
 	public function onlyOnce()
 	{
-		foreach (["get_hot_order_only_once" => $this->getHotOrder(...), "update_dcim_only_once" => $this->updateDcim(...)] as $flag => $operation) {
+		foreach (["update_dcim_only_once" => $this->updateDcim(...)] as $flag => $operation) {
 			if (!configuration($flag)) {
 				$this->runCronStep("only-once:" . $flag, function () use ($operation, $flag): void {
 					$operation();
@@ -302,11 +302,6 @@ class Cron extends \think\console\Command
 		$config = getConfig($keys);
 		$config = array_merge($cron_config, $config);
 		return $config;
-	}
-	/** @see \App\Services\Cron\Maintenance::getHotOrder() */
-	private function getHotOrder()
-	{
-		return (new \App\Services\Cron\Maintenance($this->taskContext()))->getHotOrder();
 	}
 	/** @see \App\Services\Cron\CreditBilling::generateRepaymentBill() */
 	private function generateRepaymentBill()

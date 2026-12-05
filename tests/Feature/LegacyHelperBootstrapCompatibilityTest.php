@@ -29,9 +29,9 @@ final class LegacyHelperBootstrapCompatibilityTest extends TestCase
 
     public static function bootstrapModes(): iterable
     {
-        yield 'standalone defaults' => ['default', 318, null];
-        yield 'extension calls helpers and provides optional functions' => ['extension', 318, 'extension'];
-        yield 'existing optional functions survive loading' => ['existing', 316, 'existing'];
+        yield 'standalone defaults' => ['default', 317, null];
+        yield 'extension calls helpers and provides optional functions' => ['extension', 317, 'extension'];
+        yield 'existing optional functions survive loading' => ['existing', 315, 'existing'];
     }
 
     #[DataProvider('bootstrapModes')]
@@ -100,7 +100,7 @@ final class LegacyHelperBootstrapCompatibilityTest extends TestCase
         $registered = array_values(array_diff(get_defined_functions()['user'], $before));
         echo json_encode([
             'registered' => count($registered),
-            'retired' => array_values(array_intersect(['hook_add', 'shd_addon_url', 'getSystemHook'], $registered)),
+            'retired' => array_values(array_intersect(['hook_add', 'shd_addon_url', 'getSystemHook', 'getneworderarr'], $registered)),
             'zjmf_loads' => $GLOBALS['zjmf_loads'],
             'zjmf_calls' => $GLOBALS['zjmf_calls'],
             'extension_loads' => $GLOBALS['extension_loads'] ?? 0,

@@ -3,7 +3,6 @@
   <h5 class="mt-0">
     <el-row type="flex" justify="space-between">
       <span>&#32;{{ $lang.payment_interface_tips }}&#32;<el-link type="primary" href="https://www.idcsmart.com/wiki_list/539.html" target="blank">&#32;{{ $lang.help_document }}</el-link></span>
-      <el-button type="primary" size="small" @click="jumpUrl">{{ $lang.moreInterface3 }}</el-button>
     </el-row>
   </h5>
   <el-row>
@@ -305,9 +304,6 @@ export default function (t, e, a) {
               }
             }, a);
           }))();
-        },
-        jumpUrl: function () {
-          window.open("https://market.idcsmart.com/shop/#/app-store?type=gateways");
         },
         saveHandleClick: function () {
           var t = this;

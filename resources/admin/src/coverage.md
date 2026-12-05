@@ -1,19 +1,19 @@
 # 后台源码还原覆盖
 
-输入为冻结标签的有效 HTML、Webpack 运行时与 chunk 注册。
+输入为冻结标签的有效 HTML、Webpack 运行时与 chunk 注册；下列数量已扣除退役的插件中心、应用商店与开发者页面。
 
 | 范围 | 数量 |
 | --- | ---: |
-| 路由记录 | 229 |
-| 有源码入口的路由 | 228 |
-| 复编 factory 定义 | 1678 |
-| Vue render 对 | 290 |
-| 往返验证通过的模板 | 284 |
-| 保留的 render | 6 |
-| 样式文件 | 171 |
-| 挂到单一组件的样式文件 | 146 |
-| 有效 CSS Scope ID | 193 |
-| 验证通过的 scoped 样式块 | 193 |
+| 路由记录 | 213 |
+| 有源码入口的路由 | 212 |
+| 复编 factory 定义 | 1567 |
+| Vue render 对 | 265 |
+| 往返验证通过的模板 | 260 |
+| 保留的 render | 5 |
+| 样式文件 | 156 |
+| 挂到单一组件的样式文件 | 133 |
+| 有效 CSS Scope ID | 175 |
+| 验证通过的 scoped 样式块 | 174 |
 | 验证通过的全局样式块 | 16 |
 | 独立保留的编译样式块 | 3 |
 
@@ -25,7 +25,6 @@
 | views/EditConfigurableOption1.vue | 46fe | 0 | data-v-727b3ecc | Recompiled render differs from baseline at component.render[3][1].elements[2][3][1].elements[1][1].alternate[3][1].elements[0][3][1].elements[0][3][1].elements[1][1].arguments[1][2][0][1].argument[3][1].arguments[1][2][0][1].argument[3][1].elements[2][1].consequent[3][1].arguments[1][2][0][1].argument[3][1].elements[1][1].arguments[1][2][0][1].argument[2][1].properties[0][2][1].elements[0][1].properties[3][2][1] |
 | views/MunualResource.vue | 7179 | 0 | data-v-1c20a84a | Vue compiler rejected template: duplicate attribute: v-if |
 | views/CommodityManagement.vue | 29d6 | 0 | data-v-38b9b688 | Recompiled render differs from baseline at component.render[3][1].elements[3][4] |
-| views/MyApp.vue | 5fe8 | 0 | data-v-ad5ddace | Vue compiler rejected template: duplicate attribute: v-if |
 | views/StatisticalInformation.vue | 167c | 1 | data-v-54d29c10 | Recompiled render differs from baseline at component.render[3][1].elements[1][3][1].elements[0][3][1].elements[6][3][1].elements[0][3][1].elements[0][3][1].elements[1][3][1].elements[0][1].consequent[2][1].properties[0][2][1].properties[0][2][1].callee[1].callee |
 
 ## 独立保留的编译样式

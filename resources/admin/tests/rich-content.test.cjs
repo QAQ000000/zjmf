@@ -10,9 +10,8 @@ test('rich admin displays use an explicit content policy', () => {
         'views/SupportTicketDetail.vue', 'views/EmailLogDetail1.vue', 'views/SystemMessage.vue',
         'views/SystemUpdata.vue', 'views/SmsCreateTemplate.vue',
         'views/StationLetterLog.vue', 'views/CustomerStationLetterList.vue', 'views/EmailPreview.vue',
-        'views/ApplicationDetail.vue', 'views/AppDetail.vue', 'views/AppInner.vue',
-        'components/CustomerNoticelog~31ecd969/8b1d.vue', 'components/appDetail~appInner~f71cff67/43b4.vue',
-        'views/Abstract.vue', 'views/LoginSetting.vue', 'components/appDetail~appInner~f71cff67/9146.vue',
+        'components/CustomerNoticelog~31ecd969/8b1d.vue',
+        'views/Abstract.vue', 'views/LoginSetting.vue',
     ];
     for (const file of files) {
         const bindings = [...source(file).matchAll(/\bv-html=(['"])(.*?)\1/g)].map(match => match[2]);
@@ -32,7 +31,4 @@ test('plain SMS and client notices render text and the support editor uses safe 
     const ticket = source('views/SupportTicketDetail.vue');
     assert.doesNotMatch(ticket, /HTMLDecode|\.innerHTML\s*=/);
     assert.match(ticket, /this\.content = this\.\$safeEditorHtml\(e\)/);
-    const payment = source('components/appDetail~appInner~f71cff67/9146.vue');
-    assert.doesNotMatch(payment, /<object\b|\bopen\(s\.data\.pay_html\.data\)/);
-    assert.match(payment, /<iframe\b[^>]+\bsandbox="allow-forms"/);
 });

@@ -143,7 +143,7 @@ class IndexController extends AdminBaseController
 			return $model->menuTree();
 		}
 
-		return $cache->tags("admin_menus")->rememberForever("admin_menus_core_" . cmf_get_current_admin_id(), $model->menuTree(...));
+		return $cache->tags("admin_menus")->rememberForever("admin_menus_without_store_" . cmf_get_current_admin_id(), $model->menuTree(...));
 	}
 	/**
 	 * 时间 2020/9/08 16:48

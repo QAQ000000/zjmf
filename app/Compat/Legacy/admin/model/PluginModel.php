@@ -111,11 +111,6 @@ class PluginModel extends \think\Model
 			}
 		} elseif ($type == "mail") {
 		}
-		try {
-			$result_data = $this->getNewVersion();
-		} catch (\Throwable $e) {
-			$result_data = [];
-		}
 		foreach ($plugins as $k => &$v) {
 			$class = cmf_get_plugin_class_shd($k, $type_dir);
 			if (!class_exists($class)) {
@@ -123,51 +118,10 @@ class PluginModel extends \think\Model
 				continue;
 			}
 		}
-		foreach ($plugins as $key => &$val) {
-			$val["update_btn"] = 0;
-			$val["update_disable"] = 1;
-			$val["app_id"] = 0;
-			$val["app_version"] = "";
+		foreach ($plugins as &$val) {
 			$val["version"] = ($val["version"] ?? "") ?: "1.0.0";
-			if (!isset($result_data[$key])) {
-				continue;
-			}
-			$val["app_version"] = $result_data[$key]["app_version"];
-			$val["version"] = ($result_data[$key]["old_version"] ?? "") ?: "1.0.0";
-			$val["app_id"] = $result_data[$key]["id"];
-			if (version_compare($result_data[$key]["app_version"], $result_data[$key]["old_version"], ">")) {
-				$val["update_btn"] = 1;
-			}
-			if ($result_data[$key]["nextduedate"] == 0) {
-				$val["update_disable"] = 0;
-				continue;
-			}
-			if ($result_data[$key]["nextduedate"] > time()) {
-				$val["update_disable"] = 0;
-			}
 		}
 		return $plugins;
-	}
-	public function getNewVersion()
-	{
-		$result = (new \app\admin\controller\AppStoreController())->getNewVersion();
-		if (is_object($result)) {
-			$result = $result->getData();
-		}
-		$result_data = [];
-		if ($result["status"] != 200) {
-			throw new \think\Exception($result_data["msg"]);
-		}
-		$result_data = $result["data"] ? array_column($result["data"], null, "uuid") : [];
-		return $result_data;
-	}
-	public function checkPlInstall($uuid)
-	{
-		$result = (new \app\admin\controller\AppStoreController())->install($uuid);
-		$result = $result->getData();
-		if ($result["status"] != 200) {
-			throw new \think\Exception($result["msg"]);
-		}
 	}
 	/**
 	 * @TODO

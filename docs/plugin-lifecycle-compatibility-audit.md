@@ -1,5 +1,7 @@
 # 插件安装、启停与卸载兼容排查
 
+> 历史兼容排查记录。2026-12-05 已移除 addons/事件钩子和应用商店在线更新链，当前仅保留业务驱动的本地安装、配置、启停与卸载；`pl_update` 及市场版本/下载接口已退役。下文提到的原钩子与更新实现不代表当前接口。
+
 ## 故障与旧版依据
 
 用户在安装阿里云邮件模块时收到 `array_merge(): Argument #2 must be of type array, null given`，发生于 `PluginModel::getHooks()`，由 `PluginController::plInstall()` 调用。

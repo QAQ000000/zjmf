@@ -351,6 +351,8 @@ export default function (module, exports, requireModule) {
           var self = this;
           return (items || []).filter(function (item) {
             return item.name !== "plugins" && item.name !== "modulePlugin" &&
+              !["appStore","appDetail","appStoreNew","appInner","appLeaderboard","appList","myApp","installProgress","developer","customerDeveloperList","applicationList","applicationDetail","appCheckList","commentList","hotApp","highlyRecommended"].includes(item.name) &&
+              !/(?:^|[\/#])(?:app_store|app-store|app-detail|app-inner|app-list|app-leaderboard|my-app|install-progress|customer-developer|application-list|application-detail|appcheck-list|comment-list|hot-app|highly-recommended)(?:[/?#]|$)|(?:^|[\/#])customer-view\/developer(?:[/?#]|$)|^https?:\/\/market\.idcsmart\.com(?:[/?#]|$)/.test(item.url || "") &&
               !/(?:^|[\/#])(?:plugins|addons|module-plugin)(?:[/?#]|$)/.test(item.url || "");
           }).map(function (item) {
             return item.list ? Object.assign({}, item, {list: self.activeMenus(item.list)}) : item;
@@ -787,19 +789,13 @@ export default function (module, exports, requireModule) {
       },
       computed: {
         menuList: function () {
-          return this.$store.state.subMenu.length ? this.$store.state.subMenu : void 0 !== localStorage.getItem("activeNav") && "undefined" !== localStorage.getItem("activeNav") ? JSON.parse(localStorage.getItem("activeNav")) : [];
+          var items = this.$store.state.subMenu.length ? this.$store.state.subMenu : void 0 !== localStorage.getItem("activeNav") && "undefined" !== localStorage.getItem("activeNav") ? JSON.parse(localStorage.getItem("activeNav")) : [];
+          return u.methods.activeMenus.call(u.methods, items);
         },
         openMenu: function () {
           var t = [];
-          if (this.$store.state.subMenu.length) {
-            for (var e in this.$store.state.subMenu) t.push(e);
-            return t;
-          }
-          if (void 0 !== localStorage.getItem("activeNav") && "undefined" !== localStorage.getItem("activeNav")) {
-            for (var a in JSON.parse(localStorage.getItem("activeNav"))) t.push(a);
-            return t;
-          }
-          return [];
+          for (var e in this.menuList) t.push(e);
+          return t;
         }
       },
       created: function () {
@@ -848,10 +844,10 @@ export default function (module, exports, requireModule) {
       watch: {
         $route: {
           handler: function (t) {
-            "homePage" === t.name || "appList" === t.name || "resourcePoolShop" === t.name ? this.leftAllShow = !1 : this.leftAllShow = !0;
-            var e = ["homePage", "appStore", "appDetail", "appList", "appInner", "appLeaderboard", "appList", "myApp", "supportTicketDetail", "resourcePoolShop"];
+            "homePage" === t.name || "resourcePoolShop" === t.name ? this.leftAllShow = !1 : this.leftAllShow = !0;
+            var e = ["homePage", "supportTicketDetail", "resourcePoolShop"];
             this.noCardPage = e.includes(t.name);
-            var a = ["appStore", "appDetail", "appList", "appInner", "appLeaderboard", "appList", "myApp", "resourcePoolShop"];
+            var a = ["resourcePoolShop"];
             a.includes(this.$route.name) && (this.$store.commit("getshowAside", !1), localStorage.setItem("showAside", !1));
           },
           immediate: !0

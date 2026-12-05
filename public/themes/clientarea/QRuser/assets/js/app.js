@@ -102,68 +102,6 @@
 }(jQuery);
 
 (function () {
-    if (window.location.host == "market.idcsmart.com") {
-        var webUrl = window.location.origin;
-        $.ajax({
-            type: 'GET',
-            url: 'developer/developer',
-            contentType: 'application/json;charset=UTF-8',
-            dataType: 'json',
-            success: function (res, textStatus, jqXHR) {
-                if (res.status == 200) {
-                    console.log(res)
-                    var status = res.data.developer.status || 'null'
-                    var devType = res.data.developer.type
-                    console.log('status', status)
-                    console.log('devType', devType)
-                    //啥也不是先入驻
-                    if (status === 'null' || status === 'Pending' || status === 'Cancelled' || status === 'Suspended') {
-                        // 删除入驻之外的菜单
-                        $('li').each(function () {
-                            if ($(this).children("a").attr('href') === webUrl + '/developerInfo' || $(this).children("a").attr('href') === webUrl + '/appManageList' || $(this).children("a").attr('href') === webUrl + '/serverManageList' || $(this).children("a").attr('href') === webUrl + '/dataCenetr' || $(this).children("a").attr('href') === webUrl + '/ActivityList' || $(this).children("a").attr('href') === webUrl + '/taskManageList' || $(this).children("a").attr('href') === webUrl + '/development/#/developerInfo' || $(this).children("a").attr('href') === webUrl + '/development/#/appManageList' || $(this).children("a").attr('href') === webUrl + '/development/#/serverManageList' || $(this).children("a").attr('href') === webUrl + '/development/#/dataCenetr' || $(this).children("a").attr('href') === webUrl + '/development/#/ActivityList' || $(this).children("a").attr('href') === webUrl + '/development/#/taskManageList'
-                                || $(this).children("a").attr('href') === 'developerInfo' || $(this).children("a").attr('href') === 'appManageList' || $(this).children("a").attr('href') === 'serverManageList' || $(this).children("a").attr('href') === 'dataCenetr' || $(this).children("a").attr('href') === 'ActivityList' || $(this).children("a").attr('href') === 'taskManageList' || $(this).children("a").attr('href') === 'development/#/developerInfo' || $(this).children("a").attr('href') === 'development/#/appManageList' || $(this).children("a").attr('href') === 'development/#/serverManageList' || $(this).children("a").attr('href') === 'development/#/dataCenetr' || $(this).children("a").attr('href') === 'development/#/ActivityList' || $(this).children("a").attr('href') === 'development/#/taskManageList'
-                            ) {
-                                $(this).remove()
-                            }
-                        })
-                    } else {
-                        // 开发者
-                        $('li').each(function () {
-                            if ((status === 'Active' || status === 'Review' || status === 'Failed') && devType == 1) {
-                                if ($(this).children("a").attr('href') === webUrl + '/developerSettleIn' || $(this).children("a").attr('href') === webUrl + '/serverManageList' || $(this).children("a").attr('href') === webUrl + '/development/#/developerSettleIn' || $(this).children("a").attr('href') === webUrl + '/development/#/serverManageList'
-                                    || $(this).children("a").attr('href') === 'developerSettleIn' || $(this).children("a").attr('href') === 'serverManageList' || $(this).children("a").attr('href') === 'development/#/developerSettleIn' || $(this).children("a").attr('href') === 'development/#/serverManageList'
-                                ) {
-                                    $(this).remove()
-                                }
-                            }
-                        })
-                        // 服务商
-                        $('li').each(function () {
-                            if ((status === 'Active' || status === 'Review' || status === 'Failed') && devType == 2) {
-                                if ($(this).children("a").attr('href') === webUrl + '/developerSettleIn' || $(this).children("a").attr('href') === webUrl + '/appManageList' || $(this).children("a").attr('href') === webUrl + '/taskManageList' || $(this).children("a").attr('href') === webUrl + '/development/#/developerSettleIn' || $(this).children("a").attr('href') === webUrl + '/development/#/appManageList' || $(this).children("a").attr('href') === webUrl + '/development/#/taskManageList'
-                                    || $(this).children("a").attr('href') === 'developerSettleIn' || $(this).children("a").attr('href') === 'appManageList' || $(this).children("a").attr('href') === 'taskManageList' || $(this).children("a").attr('href') === 'development/#/developerSettleIn' || $(this).children("a").attr('href') === 'development/#/appManageList' || $(this).children("a").attr('href') === 'development/#/taskManageList'
-                                ) {
-                                    $(this).remove()
-                                }
-                            }
-                        })
-                        // 开发者和服务商
-                        $('li').each(function () {
-                            if ((status === 'Active' || status === 'Review' || status === 'Failed') && devType == 3) {
-                                //http://w5.test.idcsmart.com/development/#/developerSettleIn
-                                if ($(this).children("a").attr('href') === webUrl + '/developerSettleIn' || $(this).children("a").attr('href') === webUrl + '/development/#/developerSettleIn'
-                                    || $(this).children("a").attr('href') === 'developerSettleIn' || $(this).children("a").attr('href') === 'development/#/developerSettleIn'
-                                ) {
-                                    $(this).remove()
-                                }
-                            }
-                        })
-                    }
-                }
-            }
-        });
-    }
-
     var webUrl = window.location.origin;
 	if (window.location.host == "my.doopcloud.com" || window.location.host=="my.doopres.com") {
     // 资源池

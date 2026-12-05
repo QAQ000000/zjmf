@@ -46,4 +46,5 @@ This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, o
 ## Retired interfaces
 
 - Local mini-program `/v1` API alias, addons extensions and plugin event hooks are retired; do not restore their loaders, registry, UI or dispatch helpers.
+- Application store and developer marketplace pages, token exchange, downloads and online driver updates are retired. Preserve local driver installation/configuration/toggle/uninstallation, resource-pool integration, theme selection and core system upgrades.
 - Preserve OpenAPI, payment/SMS/mail/captcha/OAuth/certification drivers and servers modules. Their shared `pl_*` management, direct driver calls and module lifecycle methods remain in use. Remote supplier URLs containing `/v1` or `/modules/addons/` are separate protocols and must remain.

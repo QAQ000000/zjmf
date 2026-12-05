@@ -5,9 +5,6 @@
       <router-link style="display: inline-block" :to='{   path: "/customer-view/abstract",   query: {     id: id   } }'>
         <el-menu-item index="abstract" :route='{   path: "/customer-view/abstract",   query: {     id: id   } }'>{{ $lang.customer_paper }}</el-menu-item>
       </router-link>
-      <router-link v-show="developer" style="display: inline-block" :to='{   path: "/customer-view/developer",   query: {     id: id   } }'>
-        <el-menu-item index="developer" :route='{   path: "/customer-view/developer",   query: {     id: id   } }'>{{ $lang.developer_info }}</el-menu-item>
-      </router-link>
       <router-link style="display: inline-block" :to='{   path: "/customer-view/person",   query: {     id: id   } }'>
         <el-menu-item index="person" :route='{   path: "/customer-view/person",   query: {     id: id   } }'>{{ $lang.personal_data }}</el-menu-item>
       </router-link>
@@ -49,7 +46,6 @@
   <template v-else>
     <el-tabs @tab-click="handleClick" v-model="activeIndex">
       <el-tab-pane :label="$lang.customer_paper" name="abstract"></el-tab-pane>
-      <el-tab-pane v-if="developer" :label="$lang.developer_info" name="developer"></el-tab-pane>
       <el-tab-pane :label="$lang.personal_data" name="person"></el-tab-pane>
       <el-tab-pane :label="$lang.product_service" name="productList"></el-tab-pane>
       <el-tab-pane :label="$lang.bill" name="bill"></el-tab-pane>
@@ -241,7 +237,6 @@ export default function (e, t, n) {
           activeIndex: "abstract",
           route: {
             abstract: "/customer-view/abstract",
-            developer: "/customer-view/developer",
             person: "/customer-view/person",
             productList: "/customer-view/product-list",
             bill: "/customer-view/bill",

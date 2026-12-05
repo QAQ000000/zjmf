@@ -86,11 +86,6 @@ final class CronEffects
         return self::call('getConfig', $arguments);
     }
 
-    public static function getNewOrderArr(...$arguments)
-    {
-        return self::call('getNewOrderArr', $arguments);
-    }
-
     public static function getZjmfUpstreamProductConfig(...$arguments)
     {
         return self::call('getZjmfUpstreamProductConfig', $arguments);

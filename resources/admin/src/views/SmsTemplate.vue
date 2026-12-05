@@ -1,9 +1,6 @@
 <template>
 <div class="sms">
   <h5 class="mt-0">&#32;{{ $lang.sms_emial_hine }}&#32;<el-link type="primary" href="https://www.idcsmart.com/wiki_list/672.html" target="blank">&#32;{{ $lang.help_document }}</el-link></h5>
-  <el-row type="flex" justify="end">
-    <el-button style="position: absolute; right: 0; top: 14px; z-index: 999" type="primary" size="small" @click="jumpUrl">&#32;{{ "sms" === $route.name ? $lang.moreInterface4 : $lang.moreInterface5 }}</el-button>
-  </el-row>
   <el-menu :default-active="$route.path" mode="horizontal" router="">
     <el-menu-item index="/sms-template/sms">{{ $lang.sms_set }}</el-menu-item>
     <el-menu-item index="/sms-template/email">{{ $lang.emial_set }}</el-menu-item>
@@ -25,9 +22,7 @@ export default function (t, e, s) {
         title: window.zjmf_cw_lang.interface_settings
       },
       methods: {
-        jumpUrl: function () {
-          "sms" === this.$route.name ? window.open("https://market.idcsmart.com/shop/#/app-store?type=sms") : window.open("https://market.idcsmart.com/shop/#/app-store?type=mail");
-        }
+
       }
     }),
     m = i,

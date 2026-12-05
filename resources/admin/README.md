@@ -1,6 +1,6 @@
 # 后台前端开发与发布
 
-冻结输入为 `laravel13-baseline-2026-11-29`，对应提交 `2012eacff48761c8a702f2ada13a3c1bd76e5d4a`。F2 将所有应用 factory 与有效 CSS 纳入源码和生产构建，保留原有 229 条路由、Webpack 注册次序、异步分包边界及 vendor 运行时依赖。日常修改在 `src/` 完成，生产构建由发布脚本接管 `public/admin/` 的生成资源。
+冻结输入为 `laravel13-baseline-2026-11-29`，对应提交 `2012eacff48761c8a702f2ada13a3c1bd76e5d4a`。F2 恢复 factory、有效 CSS 与依赖图；后续已退役插件中心、应用商店和开发者页面，当前生产构建有 214 条路由。活动分包保留原注册顺序，共用的商品详情、工单和资源池依赖继续使用。日常修改在 `src/` 完成，生产构建由发布脚本接管 `public/admin/` 的生成资源。
 
 ## 开发与隔离构建
 
@@ -27,6 +27,7 @@ chmod 0755 "$admin_f2_work"
 ## 源码定位
 
 - `src/restore-manifest.json` 记录每条路由的源码、懒加载 chunk、factory 位置与 SHA256，也记录样式与组件 scope 的配对。`src/coverage.md` 列出模板校验结果及逐条回退原因。
+- 清单的 `retiredChunks`、`retiredFactories` 明确记录停止输出的整块资源和单个 factory；保留原冻结来源信息用于严格对照。应用商店的专属页面、在线购买和更新已删除，本地驱动管理、主题切换和资源池继续保留。
 - `src/views/` 按路由页面命名。商品详情沿用分包里的三部分，`CustomerProductInnerpage.entry.js` 装配组件，`CustomerProductInnerpage.vue` 持有 render 或模板，`CustomerProductInnerpage.script.js` 持有业务逻辑。主路由、布局、编辑器和已打补丁的页面有固定名称。
 - `src/components/` 存放未直接映射到路由的组件。一个 factory 内的子模板通过带索引的 `legacy-template` 块重新编回原位置。`src/factories/` 按 chunk 存放公用逻辑、资源引用与编译形成的模块边界，键为 `注册序号:模块ID`。
 - 单一组件独占的样式随组件保存。共享、跨文件和全局样式在 `src/styles/` 按原加载顺序编译。`data-scope` 记录原作用域 ID。无法逆推出唯一选择器的合并规则以 `data-compiled` 片段保留。
@@ -54,7 +55,7 @@ ZJMF_FRONTEND_PHP=/www/server/php/84/bin/php \
 
 Playwright 使用隔离 loopback 响应夹具。可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定已有 Chromium。
 
-浏览器对照覆盖登录权限、冷启动、三语言、配置注入、历史补丁、商品编辑、建单、编辑器与插件。插件列表与主题页面由真实 Laravel 路由使用隔离 SQLite 渲染，外部请求由测试替身提供。冻结版的商品编辑调试输出、重复请求取消及登录后版本探测取消单独核对。候选要求零控制台错误和资源失败。
+浏览器对照覆盖登录权限、冷启动、三语言、配置注入、历史补丁、商品编辑、建单和编辑器。本地驱动列表与主题页面由真实 Laravel 路由使用隔离 SQLite 渲染，外部请求由测试替身提供；候选检查已退役的商店、Debug 和收益提现入口。冻结版的商品编辑调试输出、重复请求取消及登录后版本探测取消单独核对。候选要求零控制台错误和资源失败。
 
 ## 发布、清理与回滚
 

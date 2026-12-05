@@ -31,7 +31,6 @@ final class AdminExchangeTokenTest extends TestCase
         $this->withSession(['ADMIN_ID' => 1]);
         foreach ([
             'resource_token' => '/admin/agent/checktoken',
-            'market_token' => '/admin/app_store/check_token',
         ] as $key => $route) {
             foreach (['', '?token=', '?token%5B%5D=sample'] as $query) {
                 $this->getJson($route.$query)->assertOk()->assertJsonPath('status', 400)
@@ -43,24 +42,6 @@ final class AdminExchangeTokenTest extends TestCase
             Cache::put($key, 123, 300);
             $this->getJson($route.'?token=123')->assertOk()->assertJsonPath('status', 400);
         }
-    }
-
-    public function test_market_token_is_retained_validated_and_expires(): void
-    {
-        DB::table('configuration')->insert(['setting' => 'system_license', 'value' => 'fixture-license']);
-        $this->withSession(['ADMIN_ID' => 1]);
-
-        $token = $this->issue('/admin/app_store/set_token', 'market_url');
-        $this->assertSame($token, Cache::get('market_token'));
-        $this->assertSame($token, $this->issue('/admin/app_store/set_token', 'market_url'));
-        $this->getJson('/admin/app_store/check_token?token='.rawurlencode($token))
-            ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('license', 'fixture-license');
-        $this->getJson('/admin/app_store/check_token?token=other')
-            ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('license');
-
-        $this->travel(301)->seconds();
-        $this->getJson('/admin/app_store/check_token?token='.rawurlencode($token))
-            ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('license');
     }
 
     public function test_resource_token_is_retained_and_only_matches_the_issued_value(): void

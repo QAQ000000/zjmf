@@ -11,6 +11,49 @@ const {buildAdmin} = require('../tools/build.cjs');
 const {recoverSources} = require('../tools/restore.cjs');
 const {flattenRoutes, sha256} = require('../tools/webpack-inventory.cjs');
 const {verifyTwiceConfirm, verifyVncConsole, verifyRetiredAddonMenus} = require('./page-patches.cjs');
+const retiredChunks = [
+    "ModulePlugin~f71cff67",
+    "appStore~f71cff67",
+    "appStoreNew~f71cff67",
+    "appDetail~d2563bb7",
+    "appDetail~appInner~f71cff67",
+    "appInner~f71cff67",
+    "appInner~appStoreNew~31ecd969",
+    "appLeaderboard~31ecd969",
+    "appList~31ecd969",
+    "myApp~31ecd969",
+    "vendors~appDetail~appInner~c706400c",
+    "installProgress~f71cff67",
+    "CustomerDeveloper~31ecd969",
+    "customerDeveloperList~31ecd969",
+    "appCheckList~31ecd969",
+    "applicationDetail~f71cff67",
+    "commentList~31ecd969",
+    "hotApp~31ecd969",
+    "highlyRecommended~31ecd969"
+];
+const retiredPaths = [
+    "/module-plugin",
+    "/app-detail",
+    "/app-store",
+    "/app-store/app-inner",
+    "/app-store/app-leaderboard",
+    "/app-store/app-list",
+    "/app-store/my-app",
+    "/install-progress",
+    "/customer-view/developer",
+    "/customer-developer",
+    "/application-list",
+    "/application-detail",
+    "/appcheck-list",
+    "/comment-list",
+    "/hot-app",
+    "/highly-recommended"
+];
+const retiredFactories = [{chunk: "WithdrawalAudit~f71cff67", id: "8bd6"}];
+const chunkOf = original => path.basename(original).replace(/\.[a-f0-9]{8}\.(?:js|css)$/, "");
+const retiredDefinition = definition => retiredChunks.includes(definition.chunk) || retiredFactories.some(item => item.chunk === definition.chunk && item.id === definition.id);
+
 
 function snapshot(directory, webReadable = false) {
     const entries = {};
@@ -92,22 +135,42 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         recoverSources(directory, regenerated, revision);
         const sourceFiles = snapshot(regenerated, true);
         const addedSources = ['admin-extensions.json', ...extensions.map(extension => extension.source)];
-        const retiredSources = ['views/ModulePlugin.vue'];
+        const restoredManifest = JSON.parse(fs.readFileSync(path.join(regenerated, 'restore-manifest.json'), 'utf8'));
+        const activeSource = entry => !retiredChunks.includes(chunkOf(entry.original)) &&
+            !retiredFactories.some(item => item.chunk === chunkOf(entry.original) && item.id === entry.id);
+        const activeSources = new Set([...restoredManifest.modules.filter(activeSource), ...restoredManifest.styles.filter(activeSource)].map(entry => entry.source));
+        const retiredSources = [...new Set([...restoredManifest.modules, ...restoredManifest.styles].map(entry => entry.source))]
+            .filter(file => !activeSources.has(file));
         assert.deepEqual(Object.keys(snapshot(checkedIn)).sort(),
             [...Object.keys(sourceFiles).filter(file => !retiredSources.includes(file)), ...addedSources].sort(),
             'checked-in sources contain the active frozen restore plus the declared extensions');
 
         const manifest = JSON.parse(fs.readFileSync(path.join(regenerated, 'restore-manifest.json'), 'utf8'));
         const checkedInManifest = JSON.parse(fs.readFileSync(path.join(checkedIn, 'restore-manifest.json'), 'utf8'));
-        manifest.retiredChunks = ['ModulePlugin~f71cff67'];
-        manifest.modules = manifest.modules.filter(module => module.id !== '62b6');
-        manifest.routes = manifest.routes.filter(route => route.fullPath !== '/module-plugin');
-        manifest.coverage.views--;
+        manifest.retiredChunks = retiredChunks;
+        manifest.retiredFactories = retiredFactories;
+        manifest.modules = manifest.modules.filter(activeSource);
+        manifest.styles = manifest.styles.filter(activeSource);
+        manifest.routes = manifest.routes.filter(route => !retiredPaths.includes(route.fullPath));
+        const activeViews = manifest.modules.flatMap(module => module.component?.views ?? []);
+        const cssBlocks = manifest.styles.flatMap(style => style.blocks);
+        manifest.coverage = {
+            routes: manifest.routes.length, routesWithFactory: manifest.routes.filter(route => route.moduleId).length,
+            factories: manifest.modules.length, views: activeViews.length,
+            templates: activeViews.filter(view => view.template).length,
+            renderFallbacks: activeViews.filter(view => !view.template).length,
+            stylesheets: manifest.styles.length,
+            inlineStylesheets: manifest.styles.filter(style => !style.source.startsWith('styles/')).length,
+            cssScopes: new Set(manifest.styles.flatMap(style => style.scopes)).size,
+            scopedStyleBlocks: cssBlocks.filter(block => block.mode === 'scoped').length,
+            globalStyleBlocks: cssBlocks.filter(block => block.mode === 'global').length,
+            compiledStyleBlocks: cssBlocks.filter(block => block.mode === 'compiled').length,
+        };
         assert.deepEqual(manifest, checkedInManifest, 'active source provenance matches a fresh restore');
         const restoredIds = new Set(manifest.modules.map(module => module.id));
-        assert.equal(manifest.modules.length, 1677);
-        assert.equal(manifest.styles.length, 171);
-        assert.equal(manifest.routes.length, 228);
+        assert.equal(manifest.modules.length, 1567);
+        assert.equal(manifest.styles.length, 156);
+        assert.equal(manifest.routes.length, 213);
         for (const entry of [...manifest.modules, ...manifest.styles]) {
             assert.ok(sourceFiles[entry.source], 'Manifest source exists ' + entry.source);
         }
@@ -142,12 +205,15 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.deepEqual(compiled.orphans, []);
         const routes = routeContracts(compiled);
         assert.deepEqual(result.extensions, extensions);
-        assert.equal(routes.length, 229);
+        assert.equal(routes.length, 214);
         assert.deepEqual(routes.filter(route => route.fullPath !== '/upstream-expiry-monitor'),
-            routeContracts(baseline).filter(route => route.fullPath !== '/module-plugin'));
+            routeContracts(baseline).filter(route => !retiredPaths.includes(route.fullPath)));
         assert.equal(compiled.modules['62b6'], undefined);
         assert.equal(compiled.chunks['ModulePlugin~f71cff67'], undefined);
-        assert.deepEqual(result.retiredChunks, ['ModulePlugin~f71cff67']);
+        assert.deepEqual(result.retiredChunks, retiredChunks);
+        assert.deepEqual(result.retiredFactories, retiredFactories);
+        for (const chunk of retiredChunks) assert.equal(compiled.chunks[chunk], undefined);
+        assert.equal(compiled.modules['8bd6'], undefined);
         assert.deepEqual(routes.find(route => route.fullPath === '/upstream-expiry-monitor'), {
             fullPath: '/upstream-expiry-monitor', name: 'UpstreamExpiryMonitor', redirect: undefined, meta: undefined,
             moduleId: 'upstream-expiry-monitor', loadChunk: ['ZjmfApi~31ecd969'],
@@ -165,11 +231,17 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             result.rebuilt[asset.file] ?? asset.file
         ));
         const registrations = registrationContracts(baseline);
-        delete registrations["ModulePlugin~f71cff67"];
+        for (const chunk of retiredChunks) delete registrations[chunk];
+        for (const {chunk, id} of retiredFactories) {
+            for (const registration of registrations[chunk]) registration.modules = registration.modules.filter(module => module !== id);
+        }
         for (const {id, chunk} of extensions) registrations[chunk].at(-1).modules.push(id);
         assert.deepEqual(registrationContracts(compiled), registrations);
         const baselineFactories = moduleContracts(baseline);
-        delete baselineFactories["62b6"];
+        for (const id of Object.keys(baselineFactories)) {
+            baselineFactories[id] = baselineFactories[id].filter(definition => !retiredDefinition({...definition, id}));
+            if (!baselineFactories[id].length) delete baselineFactories[id];
+        }
         const candidateFactories = moduleContracts(compiled);
         assert.deepEqual(Object.keys(candidateFactories).sort(),
             [...Object.keys(baselineFactories), ...extensions.map(extension => extension.id)].sort());
@@ -192,8 +264,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         baselineFactories['4d11'][0].require = baselineFactories['4d11'][0].require.filter(id => id !== '8bd6');
         const router = baselineFactories.a18c[0];
         router.require = [...router.require, 'admin-alert-contact'].sort();
-        router.asyncModule = [...router.asyncModule.filter(id => id !== '62b6'), 'upstream-expiry-monitor'].sort();
-        router.loadChunk = router.loadChunk.filter(chunk => chunk !== 'ModulePlugin~f71cff67');
+        router.asyncModule = [...router.asyncModule.filter(id => !baseline.modules[id]?.every(retiredDefinition)), 'upstream-expiry-monitor'].sort();
+        router.loadChunk = router.loadChunk.filter(chunk => !retiredChunks.includes(chunk));
         // Module 71bc uses the already-loaded admin client to POST the JNLP download.
         const jnlpModule = baselineFactories['71bc'].find(factory => factory.chunk === 'CustomerProductInnerpage~7d49c497');
         jnlpModule.require = [...jnlpModule.require, 'a27e'].sort();
@@ -240,7 +312,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         }
 
         const references = staticReferences(candidate, compiled);
-        assert.deepEqual(references, staticReferences(directory, baseline));
+        const retainedReferenceInventory = {...baseline, chunks: Object.fromEntries(Object.entries(baseline.chunks).filter(([chunk]) => !retiredChunks.includes(chunk)))};
+        assert.deepEqual(references, staticReferences(directory, retainedReferenceInventory));
         for (const asset of references) {
             assert.ok(fs.existsSync(path.join(candidate, asset)), 'Referenced static asset exists ' + asset);
         }

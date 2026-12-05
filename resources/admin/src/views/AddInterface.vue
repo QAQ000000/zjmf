@@ -13,7 +13,6 @@
         <el-select :style='{   width: "260px" }' size="small" :placeholder="$lang.select_server_module" clearable="" @change="changeType" v-model="formData.type">
           <el-option v-for="e in interfaceType" :key="e.value" :label="e.name" :value="e.value"></el-option>
         </el-select>
-        <el-button style="margin-left: 10px" type="primary" size="small" @click="jumpUrl">{{ $lang.moreInterface6 }}</el-button>
       </el-form-item>
       <el-form-item prop="max_accounts">
         <span slot="label">&#32;{{ $lang.interface_capacity }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.fill_upper_limit }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
@@ -123,9 +122,6 @@ export default function (e, t, a) {
         this.getData();
       },
       methods: {
-        jumpUrl: function () {
-          window.open("https://market.idcsmart.com/shop/#/app-store?type=servers");
-        },
         changeType: function (e, t) {
           var a = this;
           this.formData.gid = "", Object(o["l"])({

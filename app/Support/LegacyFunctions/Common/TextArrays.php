@@ -236,22 +236,6 @@ function combine($array, $field, $child)
 	return $tmpArray;
 }
 
-function getNewOrderArr($arr = [], $arr2 = [])
-{
-	$i = 1;
-	foreach ($arr as $key => $value) {
-		while ($i <= count($arr) + count($arr2)) {
-			if (!array_key_exists($i, $arr2)) {
-				break;
-			}
-			$i++;
-		}
-		$arr2[$i] = $value;
-	}
-	ksort($arr2);
-	return $arr2;
-}
-
 function dataUnitChange($data = "", $decimal = 1024, $to_unit = "", $now_unit = "B")
 {
 	$unit = ["B", "KB", "MB", "GB", "TB", "PB"];

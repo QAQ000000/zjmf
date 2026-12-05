@@ -61,6 +61,33 @@ function readFactories(file, module) {
     return new Map([[null, slice(declaration)]]);
 }
 
+function retiredFactoryRange(source, definition) {
+    let range;
+    const visit = node => {
+        if (!node || typeof node !== 'object') return;
+        if (node.type === 'ObjectExpression') {
+            const position = node.properties.findIndex(property => property.value?.start === definition.range.start[2]
+                && property.value?.end === definition.range.end[2]);
+            if (position !== -1) {
+                const property = node.properties[position];
+                const next = node.properties[position + 1];
+                const previous = node.properties[position - 1];
+                range = next ? {start: property.start, end: next.start} : previous
+                    ? {start: previous.end, end: property.end} : {start: property.start, end: property.end};
+                return;
+            }
+        }
+        for (const [key, value] of Object.entries(node)) {
+            if (['loc', 'comments', 'tokens'].includes(key)) continue;
+            if (Array.isArray(value)) value.forEach(visit);
+            else if (value && typeof value === 'object') visit(value);
+        }
+    };
+    visit(parse(source, {sourceType: 'script'}));
+    if (!range) throw new Error('Missing retired factory property ' + definition.chunk + ':' + definition.id);
+    return {...range, text: ''};
+}
+
 async function compileFactory(source) {
     const result = await minify('const factory = ' + source, {compress: false, mangle: false});
     const output = parse(result.code).program.body[0].declarations[0].init;
@@ -99,14 +126,42 @@ function remapRuntime(source, inventory, replacements, retiredChunks) {
                 JSON.stringify(id) + ':"' + nextHash + '"');
         }
     }
+    const counts = Object.fromEntries(retiredChunks.map(chunk => [chunk, 0]));
+    const ranges = [];
+    const visit = node => {
+        if (!node || typeof node !== 'object') return;
+        if (node.type === 'ObjectExpression') {
+            const properties = node.properties;
+            for (let start = 0; start < properties.length; start++) {
+                if (!Object.hasOwn(counts, properties[start].key?.value)) continue;
+                let end = start;
+                while (end < properties.length && Object.hasOwn(counts, properties[end].key?.value)) {
+                    counts[properties[end].key.value]++;
+                    end++;
+                }
+                const previous = properties[start - 1];
+                const next = properties[end];
+                ranges.push(next ? {start: properties[start].start, end: next.start, text: ''}
+                    : {start: previous?.end ?? properties[start].start, end: properties[end - 1].end, text: ''});
+                start = end - 1;
+            }
+        }
+        for (const [key, value] of Object.entries(node)) {
+            if (['loc', 'comments', 'tokens'].includes(key)) continue;
+            if (Array.isArray(value)) value.forEach(visit);
+            else if (value && typeof value === 'object') visit(value);
+        }
+    };
+    visit(parse(source, {sourceType: 'script'}));
     for (const chunk of retiredChunks) {
-        const literal = JSON.stringify(chunk);
-        const pattern = new RegExp(literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':"[^"\\n]+",', 'g');
-        const mappings = source.match(pattern) ?? [];
-        if (mappings.length !== 4) throw new Error('Expected the JS/CSS name and hash mappings for retired chunk ' + chunk);
-        source = source.replace(pattern, '');
+        const expected = indexChunkMappings(inventory.chunks[chunk]);
+        if (counts[chunk] !== expected) throw new Error('Expected the JS/CSS name and hash mappings for retired chunk ' + chunk);
     }
-    return source;
+    return replaceRanges(source, ranges);
+}
+
+function indexChunkMappings(chunk) {
+    return chunk.css ? 5 : 4;
 }
 
 function emitEntry(template, initialAssets, replacements, hasFavicon) {
@@ -132,9 +187,15 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     const sourceManifest = JSON.parse(fs.readFileSync(path.join(sources, 'restore-manifest.json'), 'utf8'));
     const index = inspectBaseline(directory, revision);
     const retiredChunks = sourceManifest.retiredChunks ?? [];
-    const retiredFactories = Object.values(index.modules).flat().filter(item => retiredChunks.includes(item.chunk));
-    if (retiredChunks.some(chunk => !index.chunks[chunk] || index.chunks[chunk].initialScript || index.chunks[chunk].css)) {
-        throw new Error('Retired chunks must be standalone application scripts from the frozen baseline');
+    const retiredDefinitions = sourceManifest.retiredFactories ?? [];
+    const retiredFactory = item => retiredChunks.includes(item.chunk)
+        || retiredDefinitions.some(definition => definition.chunk === item.chunk && definition.id === item.id);
+    const retiredFactories = Object.values(index.modules).flat().filter(retiredFactory);
+    const retiredStyles = new Set(retiredChunks.map(chunk => index.chunks[chunk]?.css).filter(Boolean));
+    if (retiredChunks.some(chunk => !index.chunks[chunk] || index.chunks[chunk].initialScript)
+        || retiredDefinitions.some(({chunk, id}) => retiredChunks.includes(chunk)
+            || index.modules[id]?.filter(item => item.chunk === chunk).length !== 1)) {
+        throw new Error('Retired assets must identify existing async chunks or individual factories');
     }
     if (index.missing.length || index.missingRequires.length ||
         (revision !== null && revision !== sourceManifest.baseline) ||
@@ -146,7 +207,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     const originalFiles = new Map();
     const compiledSources = new Map();
     const expectedDefinitions = Object.values(index.modules).flat().filter(item =>
-        isApplicationFactory(item) && !retiredChunks.includes(item.chunk));
+        isApplicationFactory(item) && !retiredFactory(item));
     for (const module of sourceManifest.modules) {
         const definition = index.modules[module.id]?.find(item =>
             item.file === module.original && item.registrationIndex === module.registrationIndex &&
@@ -168,6 +229,12 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     }
     if (expectedDefinitions.length !== sourceManifest.modules.length) {
         throw new Error('Source manifest does not cover every application factory');
+    }
+    for (const {chunk, id} of retiredDefinitions) {
+        const definition = index.modules[id].find(item => item.chunk === chunk);
+        const changes = factoryChanges.get(definition.file) ?? [];
+        changes.push(retiredFactoryRange(fs.readFileSync(path.join(directory, definition.file), 'utf8'), definition));
+        factoryChanges.set(definition.file, changes);
     }
     const extensionManifest = path.join(sources, 'admin-extensions.json');
     const extensions = fs.existsSync(extensionManifest)
@@ -199,7 +266,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         const css = compileStylesheet(blocks, original);
         replacements.set(original, {file: withContentHash(original, css), content: css});
     }
-    if (replacements.size !== index.count.selectedCssFiles) {
+    if (replacements.size !== index.count.selectedCssFiles - retiredStyles.size) {
         throw new Error('Source manifest does not cover every effective stylesheet');
     }
     const runtime = index.runtimeFiles.app.file;
@@ -253,7 +320,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         extensions.some(({id, chunk}) => candidate.modules[id]?.length !== 1 || candidate.modules[id][0].chunk !== chunk) ||
         addedRoutes.some(({id, chunk, route}) => !routes.some(({fullPath, moduleId, loadChunk}) =>
             fullPath === route && moduleId === id && loadChunk.includes(chunk))) ||
-        candidate.count.selectedCssFiles !== index.count.selectedCssFiles || candidate.targetMismatch.length) {
+        candidate.count.selectedCssFiles !== index.count.selectedCssFiles - retiredStyles.size || candidate.targetMismatch.length) {
         throw new Error('Candidate changed or lost required routes, modules or assets');
     }
     const files = expectedFiles(target, candidate);
@@ -269,6 +336,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         rebuilt: Object.fromEntries([...replacements].map(([old, value]) => [old, value.file])),
         restoredModules: sourceManifest.modules.map(module => module.id),
         retiredChunks,
+        retiredFactories: retiredDefinitions,
         extensions,
     };
     writeAsset(target, 'admin-build.json', JSON.stringify(manifest, null, 2) + '\n');

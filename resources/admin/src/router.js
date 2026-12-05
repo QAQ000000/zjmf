@@ -41,24 +41,6 @@ export default function (module, exports, requireModule) {
     b = function () {
       return Promise.all([requireModule.e("vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e"), requireModule.e("homePage~31ecd969")]).then(requireModule.bind(null, "0537"));
     },
-    h = function () {
-      return requireModule.e("appStore~f71cff67").then(requireModule.bind(null, "ca5f"));
-    },
-    C = function () {
-      return Promise.all([requireModule.e("vendors~appDetail~appInner~c706400c"), requireModule.e("appDetail~appInner~f71cff67"), requireModule.e("appDetail~d2563bb7")]).then(requireModule.bind(null, "915b"));
-    },
-    S = function () {
-      return Promise.all([requireModule.e("vendors~CustomerProductInnerpage~SupportTicket~appInner~appStoreNew~myApp~690b702c"), requireModule.e("vendors~appDetail~appInner~c706400c"), requireModule.e("appDetail~appInner~f71cff67"), requireModule.e("appInner~appStoreNew~31ecd969"), requireModule.e("appInner~f71cff67")]).then(requireModule.bind(null, "69c2"));
-    },
-    P = function () {
-      return requireModule.e("appLeaderboard~31ecd969").then(requireModule.bind(null, "4f7c"));
-    },
-    L = function () {
-      return requireModule.e("appList~31ecd969").then(requireModule.bind(null, "15fc"));
-    },
-    v = function () {
-      return Promise.all([requireModule.e("vendors~CustomerProductInnerpage~SupportTicket~appInner~appStoreNew~myApp~690b702c"), requireModule.e("myApp~31ecd969")]).then(requireModule.bind(null, "5fe8"));
-    },
     A = function () {
       return requireModule.e("BaseInfo~31ecd969").then(requireModule.bind(null, "323d"));
     },
@@ -530,30 +512,6 @@ export default function (module, exports, requireModule) {
     Sn = function () {
       return Promise.all([requireModule.e("vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e"), requireModule.e("DCloudProduct~31ecd969")]).then(requireModule.bind(null, "2992"));
     },
-    Pn = function () {
-      return requireModule.e("customerDeveloperList~31ecd969").then(requireModule.bind(null, "0426"));
-    },
-    Ln = function () {
-      return requireModule.e("CustomerDeveloper~31ecd969").then(requireModule.bind(null, "de9a"));
-    },
-    vn = function () {
-      return requireModule.e("appCheckList~31ecd969").then(requireModule.bind(null, "6d7d"));
-    },
-    An = function () {
-      return requireModule.e("applicationDetail~f71cff67").then(requireModule.bind(null, "9b2f"));
-    },
-    wn = function () {
-      return requireModule.e("appCheckList~31ecd969").then(requireModule.bind(null, "6d7d"));
-    },
-    kn = function () {
-      return requireModule.e("commentList~31ecd969").then(requireModule.bind(null, "1b4c"));
-    },
-    yn = function () {
-      return requireModule.e("hotApp~31ecd969").then(requireModule.bind(null, "6365"));
-    },
-    Mn = function () {
-      return requireModule.e("highlyRecommended~31ecd969").then(requireModule.bind(null, "843e3"));
-    },
     In = function () {
       return requireModule.e("dcim~31ecd969").then(requireModule.bind(null, "59d9"));
     },
@@ -659,9 +617,6 @@ export default function (module, exports, requireModule) {
     fc = function () {
       return requireModule.e("statisticstaskQueue~31ecd969").then(requireModule.bind(null, "0d1f"));
     },
-    ic = function () {
-      return requireModule.e("installProgress~f71cff67").then(requireModule.bind(null, "6730"));
-    },
     uc = function () {
       return Promise.all([requireModule.e("ConfigureEdit~commodityList~31ecd969"), requireModule.e("commodityList~31ecd969")]).then(requireModule.bind(null, "e7ca"));
     },
@@ -736,35 +691,6 @@ export default function (module, exports, requireModule) {
         name: "homePage",
         component: b
       }, {
-        path: "app-detail",
-        name: "appDetail",
-        component: C
-      }, {
-        path: "app-store",
-        name: "appStoreNew",
-        component: h,
-        children: [{
-          path: "app-inner",
-          name: "appInner",
-          component: S
-        }, {
-          path: "app-leaderboard",
-          name: "appLeaderboard",
-          component: P
-        }, {
-          path: "app-list",
-          name: "appList",
-          component: L
-        }, {
-          path: "my-app",
-          name: "myApp",
-          component: v
-        }]
-      }, {
-        path: "install-progress",
-        name: "installProgress",
-        component: ic
-      }, {
         path: "customer-list",
         name: "customerList",
         component: E
@@ -804,10 +730,6 @@ export default function (module, exports, requireModule) {
           path: "station-letterlog",
           name: "customerStationLetterList",
           component: O
-        }, {
-          path: "developer",
-          name: "developer",
-          component: Ln
         }, {
           path: "abstractOld",
           name: "abstractOld",
@@ -1434,34 +1356,6 @@ export default function (module, exports, requireModule) {
         path: "edit-person",
         name: "EditPerson",
         component: Ht
-      }, {
-        path: "customer-developer",
-        name: "customerDeveloperList",
-        component: Pn
-      }, {
-        path: "application-list",
-        name: "applicationList",
-        component: vn
-      }, {
-        path: "application-detail",
-        name: "applicationDetail",
-        component: An
-      }, {
-        path: "appcheck-list",
-        name: "appCheckList",
-        component: wn
-      }, {
-        path: "comment-list",
-        name: "commentList",
-        component: kn
-      }, {
-        path: "hot-app",
-        name: "hotApp",
-        component: yn
-      }, {
-        path: "highly-recommended",
-        name: "highlyRecommended",
-        component: Mn
       }, {
         path: "dcim-authorization",
         name: "DcimAuthorization",

@@ -1,9 +1,6 @@
 <template>
 <div>
   <h5 style="margin-top: 0">&#32;{{ $lang.authorization_setting_tips_text }}&#32;<el-link type="primary" href="https://bbs.idcsmart.com/forum.php?mod=viewthread&amp;tid=67&amp;extra=page%3D1%26filter%3Dtypeid%26typeid%3D7" target="blank">{{ $lang.help_document }}</el-link></h5>
-  <el-row v-if='"second" === activeName' type="flex" justify="end">
-    <el-button style="position: absolute; right: 0; top: 2px; z-index: 999" type="primary" size="small" @click="jumpUrl">&#32;{{ $lang.moreInterface1 }}</el-button>
-  </el-row>
   <el-tabs @tab-click="tabClick" v-model="activeName">
     <el-tab-pane :label="$lang.basic" name="first">
       <el-row style="overflow: auto" :gutter="15">
@@ -721,9 +718,6 @@ export default function (t, e, a) {
         },
         tabClick: function () {
           "second" != this.activeName || this.apiListShow || (this.apiListShow = !0);
-        },
-        jumpUrl: function () {
-          window.open("https://market.idcsmart.com/shop/#/app-store?type=certification");
         }
       },
       created: function () {

@@ -81,9 +81,6 @@ Route::get("login_page", [App\Http\Controllers\Admin\PublicController::class, 'a
 Route::post("login", [App\Http\Controllers\Admin\PublicController::class, 'ad_login']);
 Route::get("get_verify_code", [App\Http\Controllers\Admin\PublicController::class, 'getVerifyCode']);
 Route::post("second_verify_send", [App\Http\Controllers\Admin\PublicController::class, 'secondVerifySend']);
-Route::post("app_store/set_token", [App\Http\Controllers\Admin\AppStoreController::class, 'setToken']);
-Route::get("app_store/check_token", [App\Http\Controllers\Admin\AppStoreController::class, 'checkToken']);
-Route::post("app_store/app/{id}/install", [App\Http\Controllers\Admin\AppStoreController::class, 'install']);
 Route::get("agent/checktoken", [App\Http\Controllers\Admin\PublicController::class, 'checkToken']);
 Route::get("verify", [App\Http\Controllers\Admin\PublicController::class, 'verify']);
 Route::get("common", [App\Http\Controllers\Admin\CommonController::class, 'common']);
@@ -159,7 +156,6 @@ Route::get("pl_setting/{id}", [App\Http\Controllers\Admin\PluginController::clas
 Route::get("pl_setting/{module}/{id}", [App\Http\Controllers\Admin\PluginController::class, 'plSetting']);
 Route::post("pl_setting_post", [App\Http\Controllers\Admin\PluginController::class, 'plSettingPost']);
 Route::post("default_gateway", [App\Http\Controllers\Admin\PluginController::class, 'defaultGateway']);
-Route::post("pl_update", [App\Http\Controllers\Admin\PluginController::class, 'plUpdate']);
 Route::get("oauth", [App\Http\Controllers\Admin\OauthController::class, 'listing']);
 Route::post("oauth/active", [App\Http\Controllers\Admin\OauthController::class, 'active']);
 Route::get("oauth/config", [App\Http\Controllers\Admin\OauthController::class, 'config']);
@@ -328,14 +324,6 @@ Route::post("config_general/productgroup", [App\Http\Controllers\Admin\ConfigGen
 Route::post("config_general/navgrouporder", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'navGroupOrder']);
 Route::get("config_general/buy_product_page", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'getBuyProductPage']);
 Route::post("config_general/buy_product", [App\Http\Controllers\Admin\ConfigGeneralController::class, 'postBuyProduct']);
-// [missing in source] Route::get("config_market/app_manage_index", [App\Http\Controllers\Admin\Config_marketController::class, 'appManageIndex']);
-// [missing in source] Route::post("config_market/app_manage_index_post", [App\Http\Controllers\Admin\Config_marketController::class, 'appManageIndexPost']);
-// [missing in source] Route::get("config_market/withdraw_manage_index", [App\Http\Controllers\Admin\Config_marketController::class, 'withdrawManageIndex']);
-// [missing in source] Route::post("config_market/withdraw_manage_index_post", [App\Http\Controllers\Admin\Config_marketController::class, 'withdrawManageIndexPost']);
-// [missing in source] Route::get("config_market/activity_banner_list", [App\Http\Controllers\Admin\Config_marketController::class, 'activityBannerList']);
-// [missing in source] Route::post("config_market/activity_banner", [App\Http\Controllers\Admin\Config_marketController::class, 'postActivityBanner']);
-// [missing in source] Route::put("config_market/activity_banner", [App\Http\Controllers\Admin\Config_marketController::class, 'putActivityBanner']);
-// [missing in source] Route::delete("config_market/activity_banner", [App\Http\Controllers\Admin\Config_marketController::class, 'deleteActivityBanner']);
 Route::get("certifi_alipay_detail", [App\Http\Controllers\Admin\ConfigCertifiController::class, 'detail']);
 Route::get("certifi_alipay_biz_code", [App\Http\Controllers\Admin\ConfigCertifiController::class, 'alipay_biz_code']);
 Route::get("certifi_three_type", [App\Http\Controllers\Admin\ConfigCertifiController::class, 'alipay_three_type']);
@@ -761,7 +749,6 @@ Route::get("get_progress", [App\Http\Controllers\Admin\SendMessageBatchControlle
 // [missing in source] Route::get("dcimauth/errorLog", [App\Http\Controllers\Admin\DcimAuthController::class, 'errorLogList']);
 // [missing in source] Route::post("dcimauth/debug", [App\Http\Controllers\Admin\DcimAuthController::class, 'debugDecrypt']);
 // [missing in source] Route::get("dcimauth/debugLog", [App\Http\Controllers\Admin\DcimAuthController::class, 'debugLogList']);
-Route::get("app_store/new_version", [App\Http\Controllers\Admin\AppStoreController::class, 'getNewVersion']);
 Route::get("advanced_options/page", [App\Http\Controllers\Admin\AdvancedOptionsController::class, 'page']);
 Route::post("advanced_options/create", [App\Http\Controllers\Admin\AdvancedOptionsController::class, 'create']);
 Route::delete("advanced_options/deletecondition", [App\Http\Controllers\Admin\AdvancedOptionsController::class, 'deleteCondition']);

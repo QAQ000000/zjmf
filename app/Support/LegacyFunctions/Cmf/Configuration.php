@@ -60,7 +60,7 @@ if (!function_exists('cmf_clear_cache')) {
             DB::table('user')->select('id')->chunkById(500, function ($admins): void {
                 foreach ($admins as $admin) {
                     Cache::forget('admin_menus_' . $admin->id);
-                    Cache::forget('admin_menus_core_' . $admin->id);
+                    Cache::forget('admin_menus_without_store_' . $admin->id);
                 }
             });
         }

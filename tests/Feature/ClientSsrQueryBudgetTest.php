@@ -191,7 +191,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
                     $route['name'] = null;
                 }
                 // Serialized closure routes lose their source-location metadata.
-                if (in_array($route['uri'], ['v1/{path?}', 'addons/{path?}', 'plugin/{path?}'], true)) {
+                if (in_array($route['uri'], ['v1/{path?}', 'addons/{path?}', 'plugin/{path?}', 'cart/market_app'], true)) {
                     $route['path'] = null;
                 }
             }
@@ -202,7 +202,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
         foreach (['config:cache', 'route:cache', 'event:cache', 'view:cache'] as $command) {
             $run(['artisan', $command]);
         }
-        $this->assertCount(1539, $before);
+        $this->assertCount(1531, $before);
         $this->assertSame($before, $listing($run($list)));
 
         $probe = <<<'PHP'

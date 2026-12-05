@@ -43,7 +43,9 @@ class AdminMenuModel extends \think\Model
         $ret = [];
         foreach ($rows as $row) {
             if (preg_match('~^(?:plugins?|addons|behavior)(?:/|$)~i', (string) $row['app'])
-                || in_array(strtolower((string) $row['controller']), ['viewplugins', 'viewpluginscontroller'], true)) {
+                || in_array(strtolower((string) $row['controller']), [
+                    'viewplugins', 'viewpluginscontroller', 'appstore', 'appstorecontroller', 'developer', 'developercontroller',
+                ], true)) {
                 continue;
             }
             $id = $row['id'];

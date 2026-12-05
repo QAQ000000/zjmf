@@ -408,7 +408,7 @@ Route::middleware(['user.check'])->group(function () {
     Route::post("download/search", [App\Http\Controllers\Home\DownController::class, 'search']);
     Route::get("login/second_verify_page", [App\Http\Controllers\Home\LoginController::class, 'getSecondVerifyPage']);
     Route::post("login/second_verify_send", [App\Http\Controllers\Home\LoginController::class, 'secondVerifySend']);
-    Route::get("cart/market_app", [App\Http\Controllers\Home\CartController::class, 'getMarketApp']);
+    Route::any('cart/market_app', static fn () => abort(404));
     Route::get("oauth", [App\Http\Controllers\Home\OauthController::class, 'listing']);
     Route::get("oauth/url/{dirName?}", [App\Http\Controllers\Home\OauthController::class, 'url']);
     Route::get("oauth/callback/{dirName?}", [App\Http\Controllers\Home\OauthController::class, 'callback']);

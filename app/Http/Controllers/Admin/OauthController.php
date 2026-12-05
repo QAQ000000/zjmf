@@ -90,34 +90,6 @@ class OauthController extends AdminBaseController
 		if (empty($pluginsa)) {
 			return jsonrule(["data" => [], "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 		}
-		try {
-			$result_data = (new \app\admin\model\PluginModel())->getNewVersion();
-		} catch (\Throwable $e) {
-			$result_data = [];
-		}
-		foreach ($pluginsa as $key => &$val) {
-			$val["update_btn"] = 0;
-			$val["update_disable"] = 1;
-			$val["app_version"] = "";
-			$val["version"] = "";
-			$val["app_id"] = 0;
-			if (!isset($result_data[$val["dirName"]])) {
-				continue;
-			}
-			$val["app_version"] = $result_data[$val["dirName"]]["app_version"];
-			$val["version"] = $result_data[$val["dirName"]]["old_version"];
-			$val["app_id"] = $result_data[$val["dirName"]]["id"];
-			if (version_compare($result_data[$val["dirName"]]["app_version"], $result_data[$val["dirName"]]["old_version"], ">")) {
-				$val["update_btn"] = 1;
-			}
-			if ($result_data[$val["dirName"]]["nextduedate"] == 0) {
-				$val["update_disable"] = 0;
-				continue;
-			}
-			if ($result_data[$val["dirName"]]["nextduedate"] > time()) {
-				$val["update_disable"] = 0;
-			}
-		}
 		return jsonrule(["data" => $pluginsa, "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	/**

@@ -1,9 +1,6 @@
 <template>
 <div class="theme-template">
   <h2>{{ $lang.theme_template }}</h2>
-  <div>
-    <el-button size="small" type="primary" @click="toMoreTheme">&#32;{{ $lang.moreInterface8 }}</el-button>
-  </div>
   <el-tabs v-model="activeName">
     <el-tab-pane :label="$lang.official_website" name="official"></el-tab-pane>
     <el-tab-pane :label="$lang.member_center" name="menber"></el-tab-pane>
@@ -197,9 +194,6 @@ export default function (e, t, a) {
         this.getOptions(), this.getData();
       },
       methods: {
-        toMoreTheme: function () {
-          window.open("https://market.idcsmart.com/shop/#/theme");
-        },
         submitForm: function () {
           "official" === this.activeName ? this.submitOfficial() : this.$refs.menberThemeTemplate.submitForm();
         },

@@ -29,7 +29,7 @@
 <div>
   <el-row>
     <el-col :span="24">
-      <el-table v-loading="updateLoading" :data="tableData" border="" row-key="id">
+      <el-table :data="tableData" border="" row-key="id">
         <div slot="empty">
           <span v-if="!tableData.length &amp;&amp; tableLoading"><i class="el-icon-loading"></i>&#32;{{ $lang.loading }} ... </span>
           <span v-if="!(tableData.length || tableLoading)">{{ $lang.no_data }}</span>
@@ -43,7 +43,6 @@
         <el-table-column prop="title" :label="$lang.interface_name"></el-table-column>
         <el-table-column prop="author" :label="$lang.developer"></el-table-column>
         <el-table-column prop="version" :label="$lang.current_version"></el-table-column>
-        <el-table-column prop="app_version" :label="$lang.latest_version"></el-table-column>
         <el-table-column prop="status" :label="$lang.state" width="80" align="center">
           <template slot-scope="e">
             <i v-if="0 == e.row.status" class="el-icon-circle-close no-icon"></i>
@@ -58,10 +57,6 @@
             <el-button v-if="3 !== a.status" class="span-info" size="small" type="text" @click="plSettingHandleClick(a.id)">{{ $lang.configuration }}&#32;</el-button>
             <el-button v-if="3 === a.status" class="span-success" size="small" type="text" @click="plAzClick(a.name)">{{ $lang.install }}&#32;</el-button>
             <el-button v-if="3 !== a.status" class="span-warning" size="small" type="text" @click="plUnInstallHandleClick(a)">{{ $lang.uninstall }}&#32;</el-button>
-            <el-popover v-if="3 !== a.status &amp;&amp; 1 == a.update_btn &amp;&amp; 1 == a.update_disable" placement="top-start" title="" width="100" trigger="hover">&#32;{{ $lang.plug_in_expired_please_renew }}&#32;<span slot="reference"><el-button class="span-warning ml-10" :disabled="1 == a.update_disable" size="small" type="text" @click="handleUpdate(a)">&#32;{{ $lang.update }}&#32;</el-button></span></el-popover>
-            <template v-else>
-              <el-button v-if="3 !== a.status &amp;&amp; 1 == a.update_btn" class="span-warning ml-10" slot="reference" :loading="a.loading" :disabled="1 == a.update_disable" size="small" type="text" @click="handleUpdate(a)">&#32;{{ $lang.update }}&#32;</el-button>
-            </template>
           </template>
         </el-table-column>
       </el-table>
@@ -137,7 +132,6 @@ export default function (t, e, n) {
       data: function () {
         return {
           jyFlag: !1,
-          updateLoading: !1,
           tableLoading: !1,
           labelWidth: window.document.body.clientWidth > 768 ? "auto" : null,
           moduleName: "mail",
@@ -167,20 +161,6 @@ export default function (t, e, n) {
         }
       },
       methods: {
-        handleUpdate: function (t) {
-          var e = this,
-            n = {
-              name: t.name,
-              module: t.module,
-              id: t.id,
-              app_id: t.app_id
-            };
-          this.updateLoading = !0, Object(u["k"])(n).then(function (t) {
-            200 === t.data.status ? (e.getData(), e.$message.success(t.data.msg)) : e.$message.error(t.data.msg), e.updateLoading = !1;
-          }).catch(function (t) {
-            e.updateLoading = !1;
-          });
-        },
         getData: function () {
           var t = this;
           return Object(s["a"])(regeneratorRuntime.mark(function e() {
