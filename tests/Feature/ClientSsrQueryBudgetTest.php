@@ -644,6 +644,112 @@ final class ClientSsrQueryBudgetTest extends TestCase
             ->assertContent($message);
     }
 
+    public function test_paid_invoice_ssr_batches_1_20_100_and_9999_items_without_payment_or_data_writes(): void
+    {
+        if (getenv('ZJMF_TEST_MYSQL') !== '1') {
+            $this->markTestSkipped('Run scripts/test-mysql57.sh with the isolated MySQL 5.7 database.');
+        }
+        $this->assertIsolatedTestDatabase();
+        $this->createProductEditTables(['credit']);
+        config(['app.debug' => true]);
+        \Illuminate\Support\Facades\Queue::fake();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        DB::table('customfields')->insert([
+            ['id' => 61, 'type' => 'product', 'relid' => 21, 'fieldname' => 'Region <literal>', 'showorder' => 1],
+            ['id' => 62, 'type' => 'product', 'relid' => 21, 'fieldname' => 'Hidden field', 'showorder' => 0],
+        ]);
+        $hosts = $values = [];
+        foreach (range(1, 9999) as $index) {
+            $hosts[] = ['id' => 100000 + $index, 'uid' => 7, 'productid' => 21,
+                'domainstatus' => 'Active', 'domain' => "host-$index.example.test"];
+            $values[] = ['fieldid' => 61, 'relid' => 100000 + $index, 'value' => "Zone $index & node"];
+            if (count($hosts) === 500 || $index === 9999) {
+                DB::table('host')->insert($hosts);
+                DB::table('customfieldsvalues')->insert($values);
+                $hosts = $values = [];
+            }
+        }
+        DB::table('invoices')->insert(['id' => 800105, 'uid' => 7, 'type' => 'product', 'status' => 'Paid',
+            'create_time' => 1700000000, 'paid_time' => 1700000010, 'subtotal' => '10.01', 'total' => '10.01']);
+        DB::table('accounts')->insert(['id' => 800105, 'uid' => 7, 'invoice_id' => 800105,
+            'amount_in' => '10.01', 'pay_time' => 1700000010, 'trans_id' => 'fixture-paid-receipt']);
+        $headers = ['Authorization' => 'Bearer '.createJwt(['id' => 7, 'username' => 'Fixture Client'])];
+        $measuring = false;
+        DB::connection()->beforeExecuting(static function (string $sql) use (&$measuring): void {
+            if ($measuring && !preg_match('/^\s*select\b/i', $sql)) {
+                throw new \RuntimeException('Paid invoice display attempted a database write: '.strtok($sql, ' '));
+            }
+        });
+        $counts = [];
+        foreach ([1, 20, 100, 9999] as $count) {
+            DB::table('invoice_items')->where('invoice_id', 800105)->delete();
+            $rows = [];
+            foreach (range(1, $count) as $index) {
+                $rows[] = ['invoice_id' => 800105, 'uid' => 7, 'rel_id' => 100000 + $index,
+                    'type' => 'host', 'description' => "Line $index", 'amount' => '10.01'];
+                if (count($rows) === 500 || $index === $count) {
+                    DB::table('invoice_items')->insert($rows);
+                    $rows = [];
+                }
+            }
+            $total = bcmul('10.01', (string) $count, 2);
+            DB::table('invoices')->where('id', 800105)->update(['subtotal' => $total, 'total' => $total]);
+            DB::table('accounts')->where('id', 800105)->update(['amount_in' => $total]);
+            $invoiceBefore = (array) DB::table('invoices')->where('id', 800105)->sole();
+            $receiptBefore = (array) DB::table('accounts')->where('id', 800105)->sole();
+            app(\App\Support\SiteDataCache::class)->clear();
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            $measuring = true;
+            $start = hrtime(true);
+            try {
+                $response = $this->get('/viewbilling?id=800105', $headers)->assertOk();
+            } finally {
+                $measuring = false;
+            }
+            $elapsedMs = (hrtime(true) - $start) / 1e6;
+            $queries = DB::getQueryLog();
+            DB::disableQueryLog();
+            $counts[] = count($queries);
+            $target = getenv('ZJMF_SSR_QUERY_LOG');
+            if ($target !== false) {
+                file_put_contents($target, json_encode(['url' => '/viewbilling?id=800105', 'item_count' => $count,
+                    'elapsed_ms' => $elapsedMs, 'response_bytes' => strlen($response->getContent()),
+                    'test_process_peak_bytes_before_dom' => memory_get_peak_usage(true),
+                    'queries' => $queries], JSON_THROW_ON_ERROR).PHP_EOL, FILE_APPEND);
+            }
+            $this->assertLessThan(35, count($queries), "Paid invoice with $count items executed ".count($queries).' SQL statements.');
+            $data = \Tests\Support\RenderedViewData::first();
+            $this->assertSame('Paid', $data['Pay']['PayStatus']);
+            $this->assertSame($total, $data['Pay']['total']);
+            $this->assertCount($count, $data['ViewBilling']['invoice_items']);
+            $this->assertSame("Line $count-host-$count.example.test\nRegion <literal>=Zone $count & node",
+                $data['ViewBilling']['invoice_items'][0]['description']);
+            $this->assertSame(100000 + $count, (int) $data['ViewBilling']['invoice_items'][0]['hid']);
+            $this->assertSame(29, (int) $data['ViewBilling']['invoice_items'][0]['groupid']);
+            $document = new \DOMDocument();
+            $document->loadHTML('<?xml encoding="UTF-8" ?>'.$response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new \DOMXPath($document);
+            $this->assertCount(1, $xpath->query('//*[@id="page-topbar"]'));
+            $this->assertCount(1, $xpath->query('//*[@id="pdfCentent"]'));
+            $rowsPath = '(//*[@id="pdfCentent"]//table)[1]/tbody/tr';
+            $this->assertCount($count, $xpath->query($rowsPath));
+            $this->assertCount($count, $xpath->query($rowsPath.'/td[3][text()="10.01CNY"]'));
+            $this->assertSame($total.'CNY', trim($xpath->query('(//*[@id="pdfCentent"]//table)[1]/tfoot/tr/td[3]')->item(0)->textContent));
+            $this->assertSame("Line $count-host-$count.example.test", trim($xpath->query($rowsPath.'[1]/td[1]/div[1]')->item(0)->textContent));
+            $this->assertSame('Region <literal>=Zone 1 & node', trim($xpath->query($rowsPath.'[last()]/td[1]/div[2]')->item(0)->textContent));
+            $this->assertCount(0, $xpath->query('//*[@id="pdfCentent"]//literal'));
+            $this->assertSame(1, preg_match('/console\.info\("\[ZJMF\] 页面性能", (\{[^}]+\})\)/', $response->getContent(), $metrics));
+            $this->assertSame(count($queries), json_decode($metrics[1], true, flags: JSON_THROW_ON_ERROR)['db_queries']);
+            $this->assertSame($invoiceBefore, (array) DB::table('invoices')->where('id', 800105)->sole());
+            $this->assertSame($receiptBefore, (array) DB::table('accounts')->where('id', 800105)->sole());
+            $this->assertSame('12.00', DB::table('clients')->where('id', 7)->value('credit'));
+            $this->assertSame(0, DB::table('credit')->count());
+            \Illuminate\Support\Facades\Queue::assertNothingPushed();
+        }
+        $this->assertCount(1, array_unique($counts), 'Cold-cache query count must stay fixed as invoice item count grows.');
+    }
+
     #[DataProvider('pages')]
     public function test_signed_in_ssr_queries_and_template_projection(string $url, string $section): void
     {

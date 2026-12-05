@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing\Home;
 
+use App\Services\Logic\Menu;
+use Illuminate\Support\Facades\DB;
 
 final class InvoiceDetails
 {
@@ -168,56 +170,91 @@ final class InvoiceDetails
 			$credit_limit["pay_time"] = $detail["paid_time"];
 			array_push($accounts, $credit_limit);
 		}
-		foreach ($invoice_items as &$invoice_item) {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.groupid,a.productid")->leftJoin("products b", "a.productid = b.id")->where("a.id", $invoice_item["rel_id"])->find();
-			$nav_val = (new \app\common\logic\Menu())->proGetNavId($host["productid"] ?? null);
-			$invoice_item["groupid"] = ($nav_val["id"] ?? null) ?: 1;
-			$invoice_item["hid"] = ($host["id"] ?? null) ?: 0;
-			if ($invoice_item["type"] == "host") {
-				$customfields = $host ? \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray() : [];
-				$tmp_arr = [];
-				if (!empty($customfields[0])) {
-					foreach ($customfields as $v) {
-						if ($v["showorder"]) {
-							$customfieldsvalues = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where([["fieldid", "=", $v["id"]], ["relid", "=", $host["id"]]])->value("value");
-							$tmp_arr[] = "{$v["fieldname"]}={$customfieldsvalues}";
-						}
-					}
-				}
-				if (!empty($invoice_item["description2"])) {
-					$invoice_item["description"] = $invoice_item["description2"] . "\n" . implode("\n", $tmp_arr);
-				} else {
-					$invoice_item["description"] .= "\n" . implode("\n", $tmp_arr);
-				}
-			}
-		}
-		if ($invoice_items) {
-			$host_ids_arr = array_filter($invoice_items, function ($v) {
-				return $v["type"] == "host" ? true : false;
-			});
-			if ($host_ids_arr) {
-				$host_ids = array_filter(array_column($host_ids_arr, "rel_id", "id"));
-				$host_data = \App\Support\ThinkDbBridge::name("host")->whereIn("id", $host_ids)->select()->toArray();
-				if ($host_data) {
-					$host_data = array_column($host_data, null, "id");
-					foreach ($invoice_items as $key => $m) {
-						if ($m["type"] == "host" && isset($host_data[$m["rel_id"]])) {
-							$new_des = explode("\n", $m["description"]);
-							$new_des_0 = explode("(", $new_des[0]);
-							$new_des[0] = $new_des_0[0] . "-" . $host_data[$m["rel_id"]]["domain"];
-							$new_des[0] .= $host_data[$m["rel_id"]]["dedicatedip"] ? "(" . $host_data[$m["rel_id"]]["dedicatedip"] . ")" : "";
-							if (!empty($new_des_0[1])) {
-								$new_des[0] .= "(" . $new_des_0[1];
-							}
-							$new_des = implode("\n", $new_des);
-							$invoice_items[$key]["description"] = $new_des;
-						}
-					}
-				}
-			}
-		}
+		$invoice_items = $this->projectItems($invoice_items);
 		$client_currency = getUserCurrency($uid);
 		$data = ["payee" => configuration("company_name"), "detail" => $detail, "invoice_items" => $invoice_items, "currency" => $client_currency, "accounts" => $accounts ?? []];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
+
+    /** Load relations once; preserve the existing invoice description and navigation projection. */
+    private function projectItems(array $items): array
+    {
+        if ($items === []) {
+            return [];
+        }
+        $ids = array_values(array_unique(array_column($items, 'rel_id')));
+        $hosts = DB::table('host')->whereIntegerInRaw('id', $ids)
+            ->get(['id', 'productid', 'domain', 'dedicatedip'])->keyBy('id')->all();
+        $navigation = (new Menu())->getOneNavs('client', null);
+        $groups = [];
+        $productIds = [];
+        $hostIds = [];
+        foreach ($items as $item) {
+            $host = $hosts[$item['rel_id']] ?? null;
+            $pid = $host?->productid;
+            if (!array_key_exists((string) $pid, $groups)) {
+                $groups[(string) $pid] = 1;
+                foreach ($navigation as $entry) {
+                    // Keep the same first-match and loose comparison as Menu::proGetNavId().
+                    if (($entry['nav_type'] ?? 0) == 2 && in_array($pid, explode(',', $entry['relid'] ?? ''))) {
+                        $groups[(string) $pid] = ($entry['id'] ?? null) ?: 1;
+                        break;
+                    }
+                }
+            }
+            if ($item['type'] === 'host' && $host) {
+                $productIds[$pid] = $pid;
+                $hostIds[$host->id] = $host->id;
+            }
+        }
+        $fields = [];
+        $fieldIds = [];
+        if ($productIds !== []) {
+            $rows = DB::table('customfields')->where('type', 'product')
+                ->whereIntegerInRaw('relid', $productIds)->orderBy('id')->get(['id', 'relid', 'fieldname', 'showorder']);
+            foreach ($rows as $row) {
+                if ($row->showorder) {
+                    $fields[$row->relid][] = $row;
+                    $fieldIds[] = $row->id;
+                }
+            }
+        }
+        $values = [];
+        if ($fieldIds !== []) {
+            $rows = DB::table('customfieldsvalues')->whereIntegerInRaw('fieldid', $fieldIds)
+                ->whereIntegerInRaw('relid', $hostIds)->orderBy('id')->get(['fieldid', 'relid', 'value']);
+            foreach ($rows as $row) {
+                // value() used the first matching legacy value; don't replace it with the last duplicate.
+                if (!array_key_exists($row->fieldid, $values[$row->relid] ?? [])) {
+                    $values[$row->relid][$row->fieldid] = $row->value;
+                }
+            }
+        }
+        foreach ($items as &$item) {
+            $host = $hosts[$item['rel_id']] ?? null;
+            $item['groupid'] = $groups[(string) $host?->productid] ?? 1;
+            $item['hid'] = $host?->id ?: 0;
+            if ($item['type'] !== 'host') {
+                continue;
+            }
+            $details = [];
+            foreach ($fields[$host?->productid] ?? [] as $field) {
+                $details[] = $field->fieldname.'='.($values[$host->id][$field->id] ?? '');
+            }
+            $item['description'] = (!empty($item['description2']) ? $item['description2'] : $item['description'])
+                ."\n".implode("\n", $details);
+            if ($host && $item['rel_id']) {
+                $lines = explode("\n", $item['description']);
+                $parts = explode('(', $lines[0]);
+                $lines[0] = $parts[0].'-'.$host->domain;
+                $lines[0] .= $host->dedicatedip ? '('.$host->dedicatedip.')' : '';
+                if (!empty($parts[1])) {
+                    $lines[0] .= '('.$parts[1];
+                }
+                $item['description'] = implode("\n", $lines);
+            }
+        }
+        unset($item);
+        return $items;
+    }
 }
