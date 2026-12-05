@@ -155,12 +155,6 @@ class ThinkQueryBuilder
         return (new ThinkQuery\Conditions($this->queryContext()))->whereOr($field, $op, $condition);
     }
 
-    /** @see ThinkQuery\Conditions::normalizeWhereConditions() */
-    private function normalizeWhereConditions(array $conditions): array
-    {
-        return (new ThinkQuery\Conditions($this->queryContext()))->normalizeWhereConditions($conditions);
-    }
-
     /** @see ThinkQuery\Conditions::applyWhere() */
     protected function applyWhere(string $col, string $op, mixed $val, string $boolean = 'and'): void
     {

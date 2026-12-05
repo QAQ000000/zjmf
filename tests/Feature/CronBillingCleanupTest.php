@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use app\admin\command\Cron;
+use App\Services\Cron\CreditEnforcement;
+use App\Services\Cron\CronTaskContext;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -111,7 +113,8 @@ class CronBillingCleanupTest extends TestCase
         $this->assertSame(100, $invoice->total);
         $this->assertSame(1, DB::table('invoice_items')->where('type', 'liquidated_damages')->count());
 
-        (new \ReflectionMethod(Cron::class, 'applyCreditLimitLateFees'))->invoke($cron, strtotime('tomorrow'), 10.0);
+        $enforcement = new CreditEnforcement(new CronTaskContext(static fn () => null));
+        $enforcement->applyCreditLimitLateFees(strtotime('tomorrow'), 10.0);
 
         $invoice = DB::table('invoices')->find(1);
         $this->assertSame(120, $invoice->subtotal);

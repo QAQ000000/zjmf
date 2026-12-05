@@ -2,8 +2,6 @@
 
 namespace App\Services\Logic;
 
-use Illuminate\Database\Query\Builder;
-
 class Upgrade
 {
 	public const INCOMPATIBLE_PRODUCT_BINDING = "目标产品与当前实例的供应商或模块绑定不兼容";
@@ -43,12 +41,6 @@ class Upgrade
 		return (new \App\Services\Upgrades\ConfigurationSelections())->checkChangeText($hid, $configoptions);
 	}
 
-	/** @see \App\Services\Upgrades\ConfigurationSelections::hostConfigSelections() */
-	private function hostConfigSelections($hid): array
-	{
-		return (new \App\Services\Upgrades\ConfigurationSelections())->hostConfigSelections($hid);
-	}
-
 	/** @see \App\Services\Upgrades\ConfigurationSelections::filterDelConfigOptions() */
 	protected function filterDelConfigOptions($conf, $filter_conf, $hid, $admin = false)
 	{
@@ -72,35 +64,12 @@ class Upgrade
 	public function upgradeConfigProduct($hid, $configoptions)
 	{
 	}
-	/** @see \App\Services\Upgrades\ConfigurationUpgrade::configLabel() */
-	private function configLabel(string $name): string
-	{
-		return (new \App\Services\Upgrades\ConfigurationUpgrade($this->upgradeContext()))->configLabel($name);
-	}
-
-	/** @see \App\Services\Upgrades\ConfigurationUpgrade::withUpgradeOptionPricing() */
-	private function withUpgradeOptionPricing(Builder $query, $currencyId, string $cycle): Builder
-	{
-		return (new \App\Services\Upgrades\ConfigurationUpgrade($this->upgradeContext()))->withUpgradeOptionPricing($query, $currencyId, $cycle);
-	}
-
-	/** @see \App\Services\Upgrades\ProductOptionPricing::pricedUpgradeSuboptions() */
-	private function pricedUpgradeSuboptions(int $optionId, $currencyId, string $cycle, string $setupField): array
-	{
-		return (new \App\Services\Upgrades\ProductOptionPricing())->pricedUpgradeSuboptions($optionId, $currencyId, $cycle, $setupField);
-	}
-
 	/** @see \App\Services\Upgrades\ConfigurationUpgrade::upgradeConfigCommon() */
 	public function upgradeConfigCommon($hid, $configoptions, $currencyid, $admin = false, $promo_code = "", $payment = "", $checkout = false, $percent_value = "")
 	{
 		return (new \App\Services\Upgrades\ConfigurationUpgrade($this->upgradeContext()))->upgradeConfigCommon($hid, $configoptions, $currencyid, $admin, $promo_code, $payment, $checkout, $percent_value);
 	}
 
-	/** @see \App\Services\Upgrades\ConfigurationUpgrade::projectConfigurationQuote() */
-	private function projectConfigurationQuote(array $quote, $promoCode): array
-	{
-		return (new \App\Services\Upgrades\ConfigurationUpgrade($this->upgradeContext()))->projectConfigurationQuote($quote, $promoCode);
-	}
 	/** @see \App\Services\Upgrades\UpgradePromotion::checkUpgradePromo() */
 	public function checkUpgradePromo($promo_code, $hid, $new_pid = "", $new_billingcycle = "", $type = "option", $orgin = false)
 	{
@@ -118,12 +87,6 @@ class Upgrade
 		return (new \App\Services\Upgrades\PaidUpgradeCompletion($this->upgradeContext()))->completePaidUpgrade($upgradeId, $hostId, $isAdmin);
 	}
 
-	/** @see \App\Services\Upgrades\PaidUpgradeCompletion::finishPaidModule() */
-	private function finishPaidModule(int $hostId, ?array $target, ?array $sourceBinding, int $upgradeId, int $recordId, ?DcimUpgradeProgress $progress): bool
-	{
-		return (new \App\Services\Upgrades\PaidUpgradeCompletion($this->upgradeContext()))->finishPaidModule($hostId, $target, $sourceBinding, $upgradeId, $recordId, $progress);
-	}
-
 	/** @see \App\Services\Upgrades\UpgradeEligibility::allowUpgradeProducts() */
 	public function allowUpgradeProducts($pid)
 	{
@@ -136,17 +99,6 @@ class Upgrade
 		return \App\Services\Upgrades\ProductBinding::canChangeProductBinding($host, $target, $runModule);
 	}
 
-	/** @see \App\Services\Upgrades\ProductBinding::usesSameLocalModule() */
-	private static function usesSameLocalModule(array $host, array $target): bool
-	{
-		return \App\Services\Upgrades\ProductBinding::usesSameLocalModule($host, $target);
-	}
-
-	/** @see \App\Services\Upgrades\ProductBinding::canChangeResourceBinding() */
-	private static function canChangeResourceBinding(array $host, array $target, bool $runModule, bool $sameSupplier): bool
-	{
-		return \App\Services\Upgrades\ProductBinding::canChangeResourceBinding($host, $target, $runModule, $sameSupplier);
-	}
 	/** @see \App\Services\Upgrades\ProductOptionPricing::getProductUpgradeConfig() */
 	public function getProductUpgradeConfig($hid, $pid, $billingcycle, $currencyid)
 	{
@@ -156,24 +108,6 @@ class Upgrade
 	public function upgradeProductCommon($hid, $new_pid, $new_billingcycle, $currency = "", $promo_code = "", $payment = "", $checkout = false, $percent_value = "")
 	{
 		return (new \App\Services\Upgrades\ProductUpgrade($this->upgradeContext()))->upgradeProductCommon($hid, $new_pid, $new_billingcycle, $currency, $promo_code, $payment, $checkout, $percent_value);
-	}
-
-	/** @see \App\Services\Upgrades\UpgradeQueryResults::selectPlanLabel() */
-	private static function selectPlanLabel(Builder $query, string $alias): Builder
-	{
-		return \App\Services\Upgrades\UpgradeQueryResults::selectPlanLabel($query, $alias);
-	}
-
-	/** @see \App\Services\Upgrades\UpgradeQueryResults::firstRow() */
-	private static function firstRow(Builder $query): ?array
-	{
-		return \App\Services\Upgrades\UpgradeQueryResults::firstRow($query);
-	}
-
-	/** @see \App\Services\Upgrades\UpgradeQueryResults::rows() */
-	private static function rows(Builder $query): array
-	{
-		return \App\Services\Upgrades\UpgradeQueryResults::rows($query);
 	}
 
     private function upgradeContext(): \App\Services\Upgrades\UpgradeContext

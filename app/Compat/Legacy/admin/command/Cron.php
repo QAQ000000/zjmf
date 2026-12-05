@@ -2,8 +2,6 @@
 
 namespace app\admin\command;
 
-use App\Services\Logic\Host;
-
 use App\Services\Logic\PaidInvoiceDispatches;
 use App\Services\Logic\ScheduledDatabaseBackup;
 use App\Services\Upstream\ExpiryMonitor;
@@ -199,33 +197,10 @@ class Cron extends \think\console\Command
 		return (new \App\Services\Cron\HostExpiry($this->taskContext()))->host($config);
 	}
 
-	/** @see \App\Services\Cron\HostExpiry::runHostExpiry() */
-	private function runHostExpiry(array $candidate, array $config, Host $module, bool $terminate, string $reason = "", $send = 0): ?array
-	{
-		return (new \App\Services\Cron\HostExpiry($this->taskContext()))->runHostExpiry($candidate, $config, $module, $terminate, $reason, $send);
-	}
-
-	/** @see \App\Services\Cron\HostExpiry::hostRenewalInvoiceIds() */
-	private function hostRenewalInvoiceIds(int $hostId, int $uid): array
-	{
-		return (new \App\Services\Cron\HostExpiry($this->taskContext()))->hostRenewalInvoiceIds($hostId, $uid);
-	}
-
-	/** @see \App\Services\Cron\HostExpiry::hostStillExpired() */
-	private function hostStillExpired(array $host, array $config, bool $terminate): bool
-	{
-		return (new \App\Services\Cron\HostExpiry($this->taskContext()))->hostStillExpired($host, $config, $terminate);
-	}
-
 	/** @see \App\Services\Cron\InvoiceReminders::invoice() */
 	public function invoice($config)
 	{
 		return (new \App\Services\Cron\InvoiceReminders($this->taskContext()))->invoice($config);
-	}
-	/** @see \App\Services\Cron\InvoiceReminders::invoiceDueSend() */
-	private function invoiceDueSend($config, $times = 0)
-	{
-		return (new \App\Services\Cron\InvoiceReminders($this->taskContext()))->invoiceDueSend($config, $times);
 	}
 	/** @see \App\Services\Cron\TicketTasks::ticket() */
 	public function ticket($config)
@@ -236,16 +211,6 @@ class Cron extends \think\console\Command
 	public function order($config)
 	{
 		return (new \App\Services\Cron\OrderCleanup($this->taskContext()))->order($config);
-	}
-	/** @see \App\Services\Cron\OrderCleanup::closeUnpaidOrders() */
-	private function closeUnpaidOrders(int $invoiceId, int $cutoff, bool $delete): array
-	{
-		return (new \App\Services\Cron\OrderCleanup($this->taskContext()))->closeUnpaidOrders($invoiceId, $cutoff, $delete);
-	}
-	/** @see \App\Services\Cron\OrderCleanup::restoreUnpaidInvoiceBalance() */
-	private static function restoreUnpaidInvoiceBalance(array $invoice): void
-	{
-		\App\Services\Cron\OrderCleanup::restoreUnpaidInvoiceBalance($invoice);
 	}
 	/** @see \App\Services\Cron\HostRestrictions::unCertifi() */
 	public function unCertifi($config)
@@ -344,17 +309,6 @@ class Cron extends \think\console\Command
 		$config = array_merge($cron_config, $config);
 		return $config;
 	}
-	private function doSyustemqueue()
-	{
-		$sys = system("php -v", $retval);
-		var_dump($retval);
-		exit;
-	}
-	/** @see \App\Services\Cron\Maintenance::getAppHeat() */
-	private function getAppHeat()
-	{
-		return (new \App\Services\Cron\Maintenance($this->taskContext()))->getAppHeat();
-	}
 	/** @see \App\Services\Cron\Maintenance::getHotOrder() */
 	private function getHotOrder()
 	{
@@ -370,20 +324,10 @@ class Cron extends \think\console\Command
 	{
 		return (new \App\Services\Cron\CreditBilling($this->taskContext()))->creditLimitInvoice($config);
 	}
-	/** @see \App\Services\Cron\CreditBilling::creditLimitInvoiceDueSend() */
-	private function creditLimitInvoiceDueSend($config, $times = 0)
-	{
-		return (new \App\Services\Cron\CreditBilling($this->taskContext()))->creditLimitInvoiceDueSend($config, $times);
-	}
 	/** @see \App\Services\Cron\CreditEnforcement::creditLimit() */
 	public function creditLimit($config)
 	{
 		return (new \App\Services\Cron\CreditEnforcement($this->taskContext()))->creditLimit($config);
-	}
-	/** @see \App\Services\Cron\CreditEnforcement::applyCreditLimitLateFees() */
-	private function applyCreditLimitLateFees(int $now, float $percent): void
-	{
-		(new \App\Services\Cron\CreditEnforcement($this->taskContext()))->applyCreditLimitLateFees($now, $percent);
 	}
 	/** @see \App\Services\Cron\HostRestrictions::contractHostSuspended() */
 	public function contractHostSuspended()

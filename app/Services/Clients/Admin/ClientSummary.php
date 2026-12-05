@@ -91,7 +91,7 @@ final class ClientSummary
         $currencyId = $currency["id"];
         $re["currency"] = $currency;
         $invoices = [];
-        $unpaid = ($this->context->callbacks["getInvoice2"])($clientId, "Unpaid", $currency);
+        $unpaid = $this->getInvoice2($clientId, "Unpaid", $currency);
         $invoices["unpaid"] = $unpaid;
         $re["invoices"] = $invoices;
         $accounts = $this->context->clients->accountSummary($clientId);
@@ -119,7 +119,7 @@ final class ClientSummary
         $re["being_due_host"] = ["count" => $due["upcoming_count"], "total" => $currency["prefix"] . number_format(round($due["upcoming_amount"] ?? 0.0, 2), 2)];
         $re["due_host"] = ["count" => $due["overdue_count"], "total" => $currency["prefix"] . number_format(round($due["overdue_amount"] ?? 0.0, 2), 2)];
         $hostserver = [];
-        $gethost = ($this->context->callbacks["getHost1"])($clientId);
+        $gethost = $this->getHost1($clientId);
         $hostserver = $gethost;
         $ticket = [];
         $ticketCounts = $this->context->clients->ticketSummary($clientId);
@@ -178,16 +178,7 @@ final class ClientSummary
         return jsonrule($re);
     }
 
-    public function getHost($clientId, $type)
-    {
-        [$total, $active] = $this->context->clients->countHostsByType($clientId, $type);
-        $re["total"] = "总数量 " . $total;
-        $re["active"] = $active;
-        $re["type_zh"] = config("product_type")[$type];
-        return $re;
-    }
-
-    public function getHost1($clientId)
+    private function getHost1($clientId)
     {
         $counts = $this->context->clients->hostStatusByType($clientId);
         $hostserver = ["server", "hostingaccount", "other", "dcimcloud", "dcim", "cdn", "software", "cloud", "ssl"];
@@ -202,7 +193,7 @@ final class ClientSummary
         return $arr;
     }
 
-    public function getInvoice2($clientId, $status, $currency)
+    private function getInvoice2($clientId, $status, $currency)
     {
         $prefix = $currency["prefix"];
         $suffix = $currency["suffix"];
@@ -214,50 +205,4 @@ final class ClientSummary
         return $re;
     }
 
-    public function getInvoice1($clientId, $currency)
-    {
-        $prefix = $currency["prefix"];
-        $suffix = $currency["suffix"];
-        $re = [];
-        $subtotals = $this->context->clients->invoiceStatusTotals($clientId);
-        $arr = [];
-        foreach (config("invoice_payment_status") as $key => $value) {
-            $flag = false;
-            foreach ($subtotals as $k => $v) {
-                if ($v["status"] == $key) {
-                    $flag = true;
-                    $re["status_zh"] = $value["name"];
-                    $re["num"] = $v["count"];
-                    $re["total"] = $prefix . number_format(round($v["subtotal"], 2), 2) . $suffix;
-                    break;
-                }
-            }
-            if (!$flag) {
-                $re["status_zh"] = $value["name"];
-                $re["num"] = 0;
-                $re["total"] = $prefix . number_format(round(0, 2), 2) . $suffix;
-            }
-            $arr[$key] = $re;
-        }
-        return $arr;
-    }
-
-    public function getInvoices($clientId, $status, $currencyId)
-    {
-        if ($currencyId) {
-            $currency = \App\Support\ThinkDbBridge::name("currencies")->field("code,prefix,suffix")->where("id", $currencyId)->find();
-        } else {
-            $currency = \App\Support\ThinkDbBridge::name("currencies")->field("code,prefix,suffix")->where("default", 1)->find();
-        }
-        $prefix = $currency["prefix"];
-        $suffix = $currency["suffix"];
-        $re = [];
-        $re["status_zh"] = config("invoice_payment_status")[$status];
-        $subtotals = app(Invoices::class)->clientSubtotal($clientId, $status);
-        $num = $subtotals["count"];
-        $total = $subtotals["subtotal"] ?? 0;
-        $re["num"] = $num;
-        $re["total"] = $prefix . number_format(round($total, 2), 2) . $suffix;
-        return $re;
-    }
 }

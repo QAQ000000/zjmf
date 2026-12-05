@@ -104,6 +104,11 @@ class CronNotificationCompatibilityTest extends TestCase
             $table->integer('orderid');
             $table->integer('productid');
             $table->string('domain');
+            $table->integer('uid')->default(0);
+            $table->integer('initiative_renew')->default(0);
+            $table->integer('nextduedate')->default(0);
+            $table->string('domainstatus')->default('Pending');
+            $table->string('billingcycle')->default('monthly');
         });
         Schema::create('products', function (Blueprint $table) {
             $table->id();
@@ -118,13 +123,23 @@ class CronNotificationCompatibilityTest extends TestCase
             DB::table('host')->insert(['id' => 20 + $id, 'orderid' => 10 + $id, 'productid' => $id, 'domain' => 'host-'.$id]);
         }
 
-        (new \ReflectionMethod(Cron::class, 'invoiceDueSend'))->invoke(new Cron(), ['cron_invoice_first_overdue_email' => 1]);
+        (new Cron())->invoice([
+            'cron_invoice_recharge_delete' => 0,
+            'cron_invoice_recharge_delete_time' => 7,
+            'cron_invoice_create_default_days' => 0,
+            'cron_invoice_pay_email' => 1,
+            'cron_invoice_unpaid_email' => 0,
+            'cron_invoice_third_overdue_email' => 0,
+            'cron_invoice_second_overdue_email' => 0,
+            'cron_invoice_first_overdue_email' => 1,
+        ]);
 
         $this->assertSame([
             101 => [15, '+86111', ['product_first_time' => '2026-11-14', 'product_name' => 'Product A', 'hostname' => 'host-1']],
             102 => [15, '+1222', ['product_first_time' => '2026-11-16', 'product_name' => 'Product B', 'hostname' => 'host-2']],
         ], $sent);
         $this->assertSame([1, 1], DB::table('invoices')->orderBy('id')->pluck('due_email_times')->all());
+        $this->assertSame(2, DB::table('run_croning')->where('cron_type', 12)->where('status', 1)->count());
     }
 
     public function test_contract_suspension_only_acts_on_hosts_matching_each_unsigned_contract(): void

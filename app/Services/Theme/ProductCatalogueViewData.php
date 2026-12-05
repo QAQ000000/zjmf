@@ -3,26 +3,12 @@
 namespace App\Services\Theme;
 
 use App\Services\Logic\Currencies;
-use App\Support\ClientRequestRecord;
 
 final class ProductCatalogueViewData
 {
     public function currencyPriority($currencyId = "", $uid = "")
     {
-        $currencies = app(Currencies::class);
-        if (!empty($currencyId)) {
-            $currency = $currencies->findById((int) $currencyId);
-        } else {
-            $clientCurrency = ClientRequestRecord::read((int) $uid)["currency"] ?? null;
-            $currency = $clientCurrency ? $currencies->findById($clientCurrency) : $currencies->findDefault();
-        }
-        $currency = array_map(function ($v) {
-            return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-        }, $currency ?? []);
-        unset($currency["format"]);
-        unset($currency["rate"]);
-        unset($currency["default"]);
-        return $currency;
+        return app(Currencies::class)->catalogueCurrency($currencyId, $uid);
     }
 
     public function firstGroups($param, $tagDataVal)

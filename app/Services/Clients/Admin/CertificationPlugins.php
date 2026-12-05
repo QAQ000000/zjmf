@@ -132,7 +132,7 @@ final class CertificationPlugins
             unsuspendAfterCertify($param["uid"]);
         }
         $data["pic"] = implode(",", [$data["img_one"], $data["img_two"]]);
-        ($this->context->callbacks["save_log"])($data, 1, $param["certifi_type"], $data["status"], $customField);
+        $this->save_log($data, 1, $param["certifi_type"], $data["status"], $customField);
     }
 
     public function authorCompanySubmit($param)
@@ -181,7 +181,7 @@ final class CertificationPlugins
             unsuspendAfterCertify($param["uid"]);
         }
         $data["pic"] = implode(",", [$data["img_one"], $data["img_two"], $data["img_three"], $data["img_four"]]);
-        ($this->context->callbacks["save_log"])($data, 2, $param["certifi_type"], $data["status"], $customField);
+        $this->save_log($data, 2, $param["certifi_type"], $data["status"], $customField);
     }
 
     public function pluginCustomField($param)
@@ -206,7 +206,7 @@ final class CertificationPlugins
         return $data;
     }
 
-    public function save_log($arr, $type, $certifi_type, $status, $custom_fields_log = [])
+    private function save_log($arr, $type, $certifi_type, $status, $custom_fields_log = [])
     {
         $data = ["uid" => $arr["auth_user_id"], "certifi_name" => $arr["auth_real_name"], "card_type" => $arr["auth_card_type"], "idcard" => $arr["auth_card_number"], "company_name" => $arr["company_name"] ?? "", "bank" => $arr["bank"] ?? "", "phone" => $arr["phone"] ?? "", "company_organ_code" => $arr["company_organ_code"] ?? "", "pic" => $arr["pic"], "status" => $status, "type" => $type, "certifi_type" => $certifi_type, "custom_fields_log" => json_encode($custom_fields_log)];
         $data["create_time"] = ($_SERVER["REQUEST_TIME"] ?? time());

@@ -2,11 +2,37 @@
 
 namespace App\Services\Cart\Home;
 
-use App\Services\Logic\Cart;
+use Illuminate\Support\Facades\DB;
 
 final class AccountPurchasingQueries
 {
     public function __construct(private readonly HomeCartContext $context) {}
+
+	/**
+	 * @title 购物车支付，信用接口
+	 * @description 接口说明: 购物车支付，信用接口
+	 * @author wyh
+	 * @url  /cartgateway
+	 * @method GET
+	 * @return gateways: 支付方式
+	 * @return client:客户@
+	 * @client credit:余额
+	 * @client is_open_credit_limit:1开启信用额支付
+	 * @client credit_limit_balance:信用额
+	 */
+	public function getGateway()
+	{
+		$client = DB::table("clients")->where("id", request()->uid)->first(["credit", "credit_limit", "is_open_credit_limit", "currency"]);
+		$client = $client === null ? null : (array) $client;
+		$client["is_open_credit_limit"] = configuration("credit_limit") == 1 ? $client["is_open_credit_limit"] : 0;
+		// Legacy aggregate return types converted decimal strings to numbers for the response.
+		$client["amount_to_be_settled"] = DB::table("invoices")->where("status", "Paid")->where("use_credit_limit", 1)->where("invoice_id", 0)->where("is_delete", 0)->where("uid", request()->uid)->sum("total") + 0;
+		$unpaid = DB::table("invoices")->where("type", "credit_limit")->where("status", "Unpaid")->where("is_delete", 0)->where("uid", request()->uid)->sum("total") + 0;
+		$client["credit_limit_used"] = round($client["amount_to_be_settled"] + $unpaid, 2);
+		$client["credit_limit_balance"] = round($client["credit_limit"] - $client["credit_limit_used"] > 0 ? $client["credit_limit"] - $client["credit_limit_used"] : 0, 2);
+		$data = ["gateways" => gateway_list(), "client" => $client];
+		return jsons(["status" => 200, "msg" => "请求成功", "data" => $data]);
+	}
 
 	public function getCredit()
 	{

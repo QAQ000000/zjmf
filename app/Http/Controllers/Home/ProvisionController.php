@@ -99,9 +99,4 @@ class ProvisionController extends CommonController
 	{
 		return (new ProvisionHome\CertificateActions($this->request, static fn (...$arguments) => zjmfCurl(...$arguments), fn (...$arguments) => $this->assembleDownloadInfo(...$arguments)))->assembleDownloadInfo($model);
 	}
-	/** @see ProvisionHome\CertificateActions::mkdirs() */
-	private function mkdirs($dir, $mode = 493)
-	{
-		return (new ProvisionHome\CertificateActions($this->request, static fn (...$arguments) => zjmfCurl(...$arguments), fn (...$arguments) => $this->assembleDownloadInfo(...$arguments)))->mkdirs($dir, $mode);
-	}
 }

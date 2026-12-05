@@ -44,11 +44,8 @@ class UserManageController extends GetUserController
             "checkOtherUsed" => $this->checkOtherUsed(...),
             "clientCustomError" => $this->clientCustomError(...),
             "clientHookDetails" => $this->clientHookDetails(...),
-            "formatClientInvoices" => $this->formatClientInvoices(...),
             "getCerifyPackData" => $this->getCerifyPackData(...),
             "getConfInfo" => $this->getConfInfo(...),
-            "getHost1" => $this->getHost1(...),
-            "getInvoice2" => $this->getInvoice2(...),
             "getPluginsInfo" => $this->getPluginsInfo(...),
             "hasInvalidClientFields" => $this->hasInvalidClientFields(...),
             "mayAccessClient" => $this->mayAccessClient(...),
@@ -58,7 +55,6 @@ class UserManageController extends GetUserController
             "pluginCustomField" => $this->pluginCustomField(...),
             "pluginIdcsmartauthor" => $this->pluginIdcsmartauthor(...),
             "restrictsClientScope" => $this->restrictsClientScope(...),
-            "save_log" => $this->save_log(...),
         ];
 
         return new ClientActions\ClientManagementContext(
@@ -102,36 +98,6 @@ class UserManageController extends GetUserController
     public function hostByUid(Request $request)
     {
         return (new ClientActions\ClientProfileReader($this->clientContext()))->hostByUid($request);
-    }
-
-    /** @see ClientActions\ClientSummary::getHost() */
-    private function getHost($clientId, $type)
-    {
-        return (new ClientActions\ClientSummary($this->clientContext()))->getHost($clientId, $type);
-    }
-
-    /** @see ClientActions\ClientSummary::getHost1() */
-    private function getHost1($clientId)
-    {
-        return (new ClientActions\ClientSummary($this->clientContext()))->getHost1($clientId);
-    }
-
-    /** @see ClientActions\ClientSummary::getInvoice2() */
-    private function getInvoice2($clientId, $status, $currency)
-    {
-        return (new ClientActions\ClientSummary($this->clientContext()))->getInvoice2($clientId, $status, $currency);
-    }
-
-    /** @see ClientActions\ClientSummary::getInvoice1() */
-    private function getInvoice1($clientId, $currency)
-    {
-        return (new ClientActions\ClientSummary($this->clientContext()))->getInvoice1($clientId, $currency);
-    }
-
-    /** @see ClientActions\ClientSummary::getInvoices() */
-    private function getInvoices($clientId, $status, $currencyId)
-    {
-        return (new ClientActions\ClientSummary($this->clientContext()))->getInvoices($clientId, $status, $currencyId);
     }
 
     /** @see ClientActions\ClientProfileReader::profile() */
@@ -302,12 +268,6 @@ class UserManageController extends GetUserController
         return (new ClientActions\ClientBillingReader($this->clientContext()))->get_search($param);
     }
 
-    /** @see ClientActions\ClientBillingReader::formatClientInvoices() */
-    private function formatClientInvoices(array $invoices, array $types, array $gateways): array
-    {
-        return (new ClientActions\ClientBillingReader($this->clientContext()))->formatClientInvoices($invoices, $types, $gateways);
-    }
-
     /** @see ClientActions\ClientInvoiceCreation::addUserInvoice() */
     public function addUserInvoice(Request $request)
     {
@@ -438,12 +398,6 @@ class UserManageController extends GetUserController
     protected function pluginCustomField($param)
     {
         return (new ClientActions\CertificationPlugins($this->clientContext()))->pluginCustomField($param);
-    }
-
-    /** @see ClientActions\CertificationPlugins::save_log() */
-    private function save_log($arr, $type, $certifi_type, $status, $custom_fields_log = [])
-    {
-        return (new ClientActions\CertificationPlugins($this->clientContext()))->save_log($arr, $type, $certifi_type, $status, $custom_fields_log);
     }
 
     /** @see ClientActions\CertificationPlugins::checkOtherUsed() */

@@ -137,6 +137,19 @@ class Currencies
 		];
 	}
 
+	public function catalogueCurrency($currencyId = "", $uid = ""): array
+	{
+		if (!empty($currencyId)) {
+			$currency = $this->findById((int) $currencyId);
+		} else {
+			$clientCurrency = ClientRequestRecord::read((int) $uid)["currency"] ?? null;
+			$currency = $clientCurrency ? $this->findById($clientCurrency) : $this->findDefault();
+		}
+		$currency = array_map(static fn ($value) => is_string($value) ? htmlspecialchars_decode($value, ENT_QUOTES) : $value, $currency ?? []);
+		unset($currency["format"], $currency["rate"], $currency["default"]);
+		return $currency;
+	}
+
 	public function findById(mixed $id): ?array
 	{
 		if (!is_int($id) && !(is_string($id) && is_numeric($id))) {

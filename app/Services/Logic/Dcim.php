@@ -108,26 +108,6 @@ class Dcim
 	{
 		return (new Physical\Console($this->dcimContext()))->novnc($id, $restart, $is_common, $expectedUid);
 	}
-
-	private function rentalConsole($id, array $host, bool $restart, bool $common): array
-	{
-		return (new Physical\Console($this->dcimContext()))->rentalConsole($id, $host, $restart, $common);
-	}
-
-	private function bmsConsole(array $host, bool $common): array
-	{
-		return (new Physical\Console($this->dcimContext()))->bmsConsole($host, $common);
-	}
-
-	private function whmcsConsole($id, array $host, bool $common): array
-	{
-		return (new Physical\Console($this->dcimContext()))->whmcsConsole($id, $host, $common);
-	}
-
-	private function consoleError(mixed $message): array
-	{
-		return (new Physical\Console($this->dcimContext()))->consoleError($message);
-	}
 	public function rescue($id, $system = 1)
 	{
 		return (new Physical\RescueAndPassword($this->dcimContext()))->rescue($id, $system);
@@ -139,26 +119,6 @@ class Dcim
 	public function reinstall($id, $params = [], ?int $expectedUid = null)
 	{
 		return (new Physical\Reinstall($this->dcimContext()))->reinstall($id, $params, $expectedUid);
-	}
-
-	private function reinstallDedicated(array $host, array $params): array
-	{
-		return (new Physical\Reinstall($this->dcimContext()))->reinstallDedicated($host, $params);
-	}
-
-	private function reinstallSupplier(array $host, array $selection, array $params): array
-	{
-		return (new Physical\Reinstall($this->dcimContext()))->reinstallSupplier($host, $selection, $params);
-	}
-
-	private function saveDedicatedReinstall(array $host, array $selection, string $os, string $group, array $update): void
-	{
-		(new Physical\Reinstall($this->dcimContext()))->saveDedicatedReinstall($host, $selection, $os, $group, $update);
-	}
-
-	private function dedicatedReinstallFailure(array $host, array $result): array
-	{
-		return (new Physical\Reinstall($this->dcimContext()))->dedicatedReinstallFailure($host, $result);
 	}
 	public function getMirrorOsConfig($id)
 	{
@@ -172,34 +132,14 @@ class Dcim
 	{
 		return (new Physical\Reinstall($this->dcimContext()))->cancelReinstall($id);
 	}
-
-	private function cancelReinstallTask(array $host): array
-	{
-		return (new Physical\Reinstall($this->dcimContext()))->cancelReinstallTask($host);
-	}
 	public function reinstallStatus($id, ?\Closure $canSend = null)
 	{
 		return (new Physical\Reinstall($this->dcimContext()))->reinstallStatus($id, $canSend);
 	}
 
-	private function rentalReinstallStatus($id, array $response, bool $showLast): array
-	{
-		return (new Physical\Reinstall($this->dcimContext()))->rentalReinstallStatus($id, $response, $showLast);
-	}
-
-	private static function reinstallStatusArray(mixed $value): array
-	{
-		return Physical\Reinstall::reinstallStatusArray($value);
-	}
-
 	public function detail($id, ?int $expectedUid = null)
 	{
 		return (new Physical\HostRead($this->dcimContext()))->detail($id, $expectedUid);
-	}
-
-	private function projectDetail(array $payload): array
-	{
-		return (new Physical\HostRead($this->dcimContext()))->projectDetail($payload);
 	}
 	public function sales($page, $limit, $group = "", $status = 1, $search = "")
 	{
@@ -246,94 +186,9 @@ class Dcim
 		return (new Physical\AccountCreation($this->dcimContext()))->createAccount($hostid);
 	}
 
-	private function requestRentalCreation(int|string $hostId, array $host, array $params, ?int $customIpId, DcimCreationAllocation $allocation): array
-	{
-		return (new Physical\AccountCreation($this->dcimContext()))->requestRentalCreation($hostId, $host, $params, $customIpId, $allocation);
-	}
-
-	private function requestBmsCreation(array $params, DcimCreationAllocation $allocation): array
-	{
-		return (new Physical\AccountCreation($this->dcimContext()))->requestBmsCreation($params, $allocation);
-	}
-
-	private function creationRejected(array $response): array
-	{
-		return (new Physical\AccountCreation($this->dcimContext()))->creationRejected($response);
-	}
-
-	private function finishBmsCreation(DcimCreationAllocation $allocation, int $remoteId, mixed $message = null): array
-	{
-		return (new Physical\AccountCreation($this->dcimContext()))->finishBmsCreation($allocation, $remoteId, $message);
-	}
-
-	private function finishRentalCreation(int $hostId, array $host, array $params, bool $customIps, DcimCreationAllocation $allocation, int $remoteId, mixed $data = null, string $message = "开通成功"): array
-	{
-		return (new Physical\AccountCreation($this->dcimContext()))->finishRentalCreation($hostId, $host, $params, $customIps, $allocation, $remoteId, $data, $message);
-	}
-
 	public function upgrade($id, ?DcimUpgradeProgress $progress = null)
 	{
 		return (new Physical\Upgrade($this->dcimContext()))->upgrade($id, $progress);
-	}
-
-	private function upgradeRent(DcimUpgradeProgress $progress, int $id, array $params): void
-	{
-		(new Physical\Upgrade($this->dcimContext()))->upgradeRent($progress, $id, $params);
-	}
-
-	private function submitRentalUpgrade(DcimUpgradeProgress $progress, int $remoteId, array $config, array $enabled): void
-	{
-		(new Physical\Upgrade($this->dcimContext()))->submitRentalUpgrade($progress, $remoteId, $config, $enabled);
-	}
-
-	private function readRentUpgradeTraffic(DcimUpgradeProgress $progress, int $id, int $remoteId, string $billType): array
-	{
-		return (new Physical\Upgrade($this->dcimContext()))->readRentUpgradeTraffic($progress, $id, $remoteId, $billType);
-	}
-
-	private function rentUpgradeWrite(DcimUpgradeProgress $progress, string $action, array $payload, int $limit = 20): void
-	{
-		(new Physical\Upgrade($this->dcimContext()))->rentUpgradeWrite($progress, $action, $payload, $limit);
-	}
-
-	private function upgradeRentTrafficStatus(DcimUpgradeProgress $progress, int $id, int $remoteId, string $billType, float $percent): void
-	{
-		(new Physical\Upgrade($this->dcimContext()))->upgradeRentTrafficStatus($progress, $id, $remoteId, $billType, $percent);
-	}
-
-	private function readRentUpgradeIps(DcimUpgradeProgress $progress, int $remoteId, array $settings): array
-	{
-		return (new Physical\Upgrade($this->dcimContext()))->readRentUpgradeIps($progress, $remoteId, $settings);
-	}
-
-	private function upgradeBms(DcimUpgradeProgress $progress, int $id, array $params): void
-	{
-		(new Physical\Upgrade($this->dcimContext()))->upgradeBms($progress, $id, $params);
-	}
-
-	private function submitBmsUpgrade(DcimUpgradeProgress $progress, string $path, array $target): void
-	{
-		(new Physical\Upgrade($this->dcimContext()))->submitBmsUpgrade($progress, $path, $target);
-	}
-
-	private function syncBmsUpgrade(DcimUpgradeProgress $progress, int $id, string $path): void
-	{
-		(new Physical\Upgrade($this->dcimContext()))->syncBmsUpgrade($progress, $id, $path);
-	}
-
-	private function readBmsUpgradeDetail(DcimUpgradeProgress $progress, string $path): array
-	{
-		return (new Physical\Upgrade($this->dcimContext()))->readBmsUpgradeDetail($progress, $path);
-	}
-
-	private function readUpgradeResponse(DcimUpgradeProgress $progress, int $limit, string $message, \Closure $request): array
-	{
-		return (new Physical\Upgrade($this->dcimContext()))->readUpgradeResponse($progress, $limit, $message, $request);
-	}
-
-	private function bmsUpgradeWrite(DcimUpgradeProgress $progress, string $key, string $path, array $data, string $method, int $limit = 20): void
-	{
-		(new Physical\Upgrade($this->dcimContext()))->bmsUpgradeWrite($progress, $key, $path, $data, $method, $limit);
 	}
 	public function assignServer($id, $dcimid)
 	{
@@ -442,11 +297,6 @@ class Dcim
 	public function bmsReinstall($id, $os, $os_name)
 	{
 		return (new Physical\Reinstall($this->dcimContext()))->bmsReinstall($id, $os, $os_name);
-	}
-
-	private function reinstallBms(array $host, mixed $os, string $name): array
-	{
-		return (new Physical\Reinstall($this->dcimContext()))->reinstallBms($host, $os, $name);
 	}
 	public function sync($id)
 	{

@@ -41,16 +41,6 @@ class CartController extends CommonController
 		$this->imageaddress = config("servers");
 		$this->osIco = config("system");
 	}
-	/** @see HomeCart\ResourceProductImport::getProductType() */
-	private function getProductType($pid = 0)
-	{
-		return (new HomeCart\ResourceProductImport($this->homeCartContext()))->getProductType($pid);
-	}
-	/** @see HomeCart\ResourceProductImport::setProToNav() */
-	private function setProToNav($param, $id)
-	{
-		return (new HomeCart\ResourceProductImport($this->homeCartContext()))->setProToNav($param, $id);
-	}
 	/** @see HomeCart\ResourceProductImport::postProductGroups() */
 	public function postProductGroups()
 	{
@@ -86,16 +76,6 @@ class CartController extends CommonController
 	{
 		return (new HomeCart\AccountPurchasingQueries($this->homeCartContext()))->summary();
 	}
-	/** @see HomeCart\AccountPurchasingQueries::getEveryDayTotal() */
-	private function getEveryDayTotal($month_start)
-	{
-		return (new HomeCart\AccountPurchasingQueries($this->homeCartContext()))->getEveryDayTotal($month_start);
-	}
-	/** @see HomeCart\AccountPurchasingQueries::getTotalSummary() */
-	private function getTotalSummary($start, $end)
-	{
-		return (new HomeCart\AccountPurchasingQueries($this->homeCartContext()))->getTotalSummary($start, $end);
-	}
 	/** @see HomeCart\ProductExport::getProducts() */
 	public function getProducts()
 	{
@@ -111,10 +91,10 @@ class CartController extends CommonController
 	{
 		return (new HomeCart\ProductCatalogue($this->homeCartContext()))->globalSearch();
 	}
-	/** @see HomeCart\PaymentMethods::getGateway() */
+	/** @see HomeCart\AccountPurchasingQueries::getGateway() */
 	public function getGateway()
 	{
-		return (new HomeCart\PaymentMethods($this->homeCartContext()))->getGateway();
+		return (new HomeCart\AccountPurchasingQueries($this->homeCartContext()))->getGateway();
 	}
 	/** @see HomeCart\ProductCatalogue::index() */
 	public function index()
@@ -145,16 +125,6 @@ class CartController extends CommonController
 	public function handleTreeArr($data)
 	{
 		return (new HomeCart\ProductConfiguration($this->homeCartContext()))->handleTreeArr($data);
-	}
-	/** @see HomeCart\ProductCatalogue::getProductGroups() */
-	private function getProductGroups($first_gid = "")
-	{
-		return (new HomeCart\ProductCatalogue($this->homeCartContext()))->getProductGroups($first_gid);
-	}
-	/** @see HomeCart\ProductCatalogue::getProductFirstGroups() */
-	private function getProductFirstGroups()
-	{
-		return (new HomeCart\ProductCatalogue($this->homeCartContext()))->getProductFirstGroups();
 	}
 	/** @see HomeCart\ProductQuote::getTotal() */
 	public function getTotal()
@@ -231,21 +201,10 @@ class CartController extends CommonController
 	{
 		return (new HomeCart\ProductOptions($this->homeCartContext()))->getOptions($pid, $currencyid, $admin, $cycle);
 	}
-	/** @see HomeCart\ProductOptions::optionPricing() */
-	private function optionPricing($subId, $currencyId, $cycle, array $columns): ?array
-	{
-		return (new HomeCart\ProductOptions($this->homeCartContext()))->optionPricing($subId, $currencyId, $cycle, $columns);
-	}
-
-	/** @see HomeCart\ProductOptions::optionDisplayName() */
-	private function optionDisplayName(string $name): string
-	{
-		return (new HomeCart\ProductOptions($this->homeCartContext()))->optionDisplayName($name);
-	}
-	/** @see HomeCart\PaymentMethods::currencyPriority() */
+	/** @see \App\Services\Logic\Currencies::catalogueCurrency() */
 	public function currencyPriority($currencyId = "", $uid = "")
 	{
-		return (new HomeCart\PaymentMethods($this->homeCartContext()))->currencyPriority($currencyId, $uid);
+		return app(\App\Services\Logic\Currencies::class)->catalogueCurrency($currencyId, $uid);
 	}
 	/** @see HomeCart\CartContents::removeProduct() */
 	public function removeProduct(\think\Request $request)

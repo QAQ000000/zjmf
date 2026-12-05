@@ -2,9 +2,6 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Services\Logic\Invoices;
-use App\Support\ThinkQueryBuilder;
-
 /**
  * @title 后台账单管理
  * @group 后台账单管理
@@ -21,18 +18,6 @@ class InvoiceController extends GetUserController
     public function index()
     {
         return (new \App\Services\Billing\Admin\InvoiceDirectory($this->billingContext()))->index();
-    }
-
-    /** @see \App\Services\Billing\Admin\InvoiceDirectory::getInvoiceTotals() */
-    private function getInvoiceTotals($fun, $where)
-    {
-        return (new \App\Services\Billing\Admin\InvoiceDirectory($this->billingContext()))->getInvoiceTotals($fun, $where);
-    }
-
-    /** @see \App\Services\Billing\Admin\InvoiceDirectory::getInvoice() */
-    private function getInvoice($fun, $where, $page, $limit, $order, $sort)
-    {
-        return (new \App\Services\Billing\Admin\InvoiceDirectory($this->billingContext()))->getInvoice($fun, $where, $page, $limit, $order, $sort);
     }
 
     /** @see \App\Services\Billing\Admin\ManualPayments::paid() */
@@ -59,48 +44,6 @@ class InvoiceController extends GetUserController
         return (new \App\Services\Billing\Admin\InvoiceStatusTransitions($this->billingContext()))->delete();
     }
 
-    /** @see \App\Services\Billing\Admin\InvoiceStatusTransitions::closeInvoices() */
-    private function closeInvoices(bool $delete)
-    {
-        return (new \App\Services\Billing\Admin\InvoiceStatusTransitions($this->billingContext()))->closeInvoices($delete);
-    }
-
-    /** @see \App\Services\Billing\Admin\InvoiceMutationSupport::invoiceIds() */
-    private function invoiceIds(mixed $input): array
-    {
-        return (new \App\Services\Billing\Admin\InvoiceMutationSupport($this->billingContext()))->invoiceIds($input);
-    }
-
-    /** @see \App\Services\Billing\Admin\InvoiceMutationSupport::lockInvoiceBatch() */
-    private function lockInvoiceBatch(array $ids): array
-    {
-        return (new \App\Services\Billing\Admin\InvoiceMutationSupport($this->billingContext()))->lockInvoiceBatch($ids);
-    }
-
-    /** @see \App\Services\Billing\Admin\InvoiceMutationSupport::currentInvoice() */
-    private function currentInvoice(array $invoice): ThinkQueryBuilder
-    {
-        return (new \App\Services\Billing\Admin\InvoiceMutationSupport($this->billingContext()))->currentInvoice($invoice);
-    }
-
-    /** @see \App\Services\Billing\Admin\InvoiceMutationSupport::canCloseInvoice() */
-    private function canCloseInvoice(array $invoice, bool $delete): bool
-    {
-        return (new \App\Services\Billing\Admin\InvoiceMutationSupport($this->billingContext()))->canCloseInvoice($invoice, $delete);
-    }
-
-    /** @see \App\Services\Billing\Admin\InvoiceMutationSupport::canEditInvoiceAccounting() */
-    private function canEditInvoiceAccounting(array $invoice): bool
-    {
-        return (new \App\Services\Billing\Admin\InvoiceMutationSupport($this->billingContext()))->canEditInvoiceAccounting($invoice);
-    }
-
-    /** @see \App\Services\Billing\Admin\InvoiceMutationSupport::runAfterInvoiceChange() */
-    private function runAfterInvoiceChange(callable $callback): void
-    {
-        (new \App\Services\Billing\Admin\InvoiceMutationSupport($this->billingContext()))->runAfterInvoiceChange($callback);
-    }
-
     /** @see \App\Services\Billing\Admin\InvoiceStatusTransitions::duplicate() */
     public function duplicate()
     {
@@ -113,12 +56,6 @@ class InvoiceController extends GetUserController
         return (new \App\Services\Billing\Admin\InvoiceSummary($this->billingContext()))->summary();
     }
 
-    /** @see \App\Services\Billing\Admin\InvoiceSummary::getInterfacePay() */
-    private function getInterfacePay($id, $uid)
-    {
-        return (new \App\Services\Billing\Admin\InvoiceSummary($this->billingContext()))->getInterfacePay($id, $uid);
-    }
-
     /** @see \App\Services\Billing\Admin\ManualPayments::addPayPage() */
     public function addPayPage()
     {
@@ -129,18 +66,6 @@ class InvoiceController extends GetUserController
     public function addPay()
     {
         return (new \App\Services\Billing\Admin\ManualPayments($this->billingContext()))->addPay();
-    }
-
-    /** @see \App\Services\Billing\Admin\ManualPayments::bookManualPayment() */
-    private function bookManualPayment(array $invoice, Invoices $invoices, ?array $params = null): array
-    {
-        return (new \App\Services\Billing\Admin\ManualPayments($this->billingContext()))->bookManualPayment($invoice, $invoices, $params);
-    }
-
-    /** @see \App\Services\Billing\Admin\ManualPayments::sendManualPaymentSms() */
-    private function sendManualPaymentSms(int $invoiceId, int $uid): void
-    {
-        (new \App\Services\Billing\Admin\ManualPayments($this->billingContext()))->sendManualPaymentSms($invoiceId, $uid);
     }
 
     /** @see \App\Services\Billing\Admin\InvoiceOptions::optionPage() */
@@ -191,18 +116,6 @@ class InvoiceController extends GetUserController
         return (new \App\Services\Billing\Admin\InvoiceRefunds($this->billingContext()))->refund();
     }
 
-    /** @see \App\Services\Billing\Admin\InvoiceRefunds::allocateCombinedRefund() */
-    private function allocateCombinedRefund(array $ledger, string $gateway, string $transId): array
-    {
-        return (new \App\Services\Billing\Admin\InvoiceRefunds($this->billingContext()))->allocateCombinedRefund($ledger, $gateway, $transId);
-    }
-
-    /** @see \App\Services\Billing\Admin\InvoiceRefunds::reconcileAffiliateRefunds() */
-    private function reconcileAffiliateRefunds(array $invoiceIds): void
-    {
-        (new \App\Services\Billing\Admin\InvoiceRefunds($this->billingContext()))->reconcileAffiliateRefunds($invoiceIds);
-    }
-
     /** @see \App\Services\Billing\Admin\InvoiceNotesAndMail::notesPage() */
     public function notesPage()
     {
@@ -245,22 +158,10 @@ class InvoiceController extends GetUserController
         return (new \App\Services\Billing\Admin\LegacyInvoiceSettlement($this->billingContext()))->createRenew();
     }
 
-    /** @see \App\Services\Billing\Admin\InvoiceDirectory::getInvoiceIncome() */
-    private function getInvoiceIncome()
-    {
-        return (new \App\Services\Billing\Admin\InvoiceDirectory($this->billingContext()))->getInvoiceIncome();
-    }
-
     /** @see \App\Services\Billing\Admin\LegacyInvoiceSettlement::invoicePayAfterHandle() */
     public function invoicePayAfterHandle($invoiceId)
     {
         return (new \App\Services\Billing\Admin\LegacyInvoiceSettlement($this->billingContext()))->invoicePayAfterHandle($invoiceId);
-    }
-
-    /** @see \App\Services\Billing\Admin\LegacyInvoiceSettlement::renewHandle() */
-    private function renewHandle($id)
-    {
-        return (new \App\Services\Billing\Admin\LegacyInvoiceSettlement($this->billingContext()))->renewHandle($id);
     }
 
     /** @see \App\Services\Billing\Admin\InvoiceCombination::getCombineInvoices() */

@@ -65,7 +65,7 @@ final class ClientBillingReader
         [$count, $invocies] = $this->context->clients->invoicePage($params, $page, $limit, $order, $sort);
         $type_arr = config("invoice_type_all");
         $gateway = gateway_list();
-        $invocies = ($this->context->callbacks["formatClientInvoices"])($invocies, $type_arr, $gateway);
+        $invocies = $this->formatClientInvoices($invocies, $type_arr, $gateway);
         $status = config("invoice_payment_status");
         return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "invocies" => $invocies, "invoice_status" => $status]);
     }
@@ -183,7 +183,7 @@ final class ClientBillingReader
         $invocies = $this->context->clients->productInvoices($params, $order, $sort);
         $count = count($invocies);
         $type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
-        $invocies = ($this->context->callbacks["formatClientInvoices"])($invocies, $type_arr, gateway_list());
+        $invocies = $this->formatClientInvoices($invocies, $type_arr, gateway_list());
         $status = config("invoice_payment_status");
         $gateway = gateway_list();
         return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "invocies" => $invocies, "gateway" => $gateway, "invoice_status" => $status]);
@@ -194,7 +194,7 @@ final class ClientBillingReader
         return $this->context->clients->invoiceFilters($param);
     }
 
-    public function formatClientInvoices(array $invoices, array $types, array $gateways): array
+    private function formatClientInvoices(array $invoices, array $types, array $gateways): array
     {
         $titles = array_column($gateways, "title", "name");
         foreach ($invoices as &$invoice) {

@@ -289,32 +289,15 @@ class DcimCloud
 	{
 		return (new Cloud\PowerControl($this->cloudContext()))->hardReboot($id);
 	}
-	/** @see Cloud\PowerControl::changePower() */
-	private function changePower($id, string $action, string $success, string $failure): array
-	{
-		return (new Cloud\PowerControl($this->cloudContext()))->changePower($id, $action, $success, $failure);
-	}
 	/** @see Cloud\Console::vnc() */
 	public function vnc($id, ?int $expectedUid = null)
 	{
 		return (new Cloud\Console($this->cloudContext()))->vnc($id, $expectedUid);
 	}
-
-	/** @see Cloud\Console::vncError() */
-	private function vncError(mixed $message = null): array
-	{
-		return (new Cloud\Console($this->cloudContext()))->vncError($message);
-	}
 	/** @see Cloud\Reinstallation::reinstall() */
 	public function reinstall($id, $os, $port = 0, int $formatDataDisk = 0)
 	{
 		return (new Cloud\Reinstallation($this->cloudContext()))->reinstall($id, $os, $port, $formatDataDisk);
-	}
-
-	/** @see Cloud\Reinstallation::reinstallCloud() */
-	private function reinstallCloud(array $host, mixed $os, int $port, int $formatDataDisk): array
-	{
-		return (new Cloud\Reinstallation($this->cloudContext()))->reinstallCloud($host, $os, $port, $formatDataDisk);
 	}
 	/** @see Cloud\Lifecycle::sync() */
 	public function sync($id)
@@ -361,66 +344,6 @@ class DcimCloud
 	{
 		return (new Cloud\Upgrade($this->cloudContext()))->upgrade($id, $old, $progress);
 	}
-
-	/** @see Cloud\Upgrade::runCloudUpgradeMutations() */
-	private function runCloudUpgradeMutations(int $id, string $path, array $params, mixed $old, DcimUpgradeProgress $progress): void
-	{
-		(new Cloud\Upgrade($this->cloudContext()))->runCloudUpgradeMutations($id, $path, $params, $old, $progress);
-	}
-
-	/** @see Cloud\Upgrade::prepareCloudUpgradePlan() */
-	private function prepareCloudUpgradePlan(int $id, string $path, array $params, array $old, DcimUpgradeProgress $progress): array
-	{
-		return (new Cloud\Upgrade($this->cloudContext()))->prepareCloudUpgradePlan($id, $path, $params, $old, $progress);
-	}
-
-	/** @see Cloud\Upgrade::restoreCloudPower() */
-	private function restoreCloudPower(DcimUpgradeProgress $progress, string $path, ?string $initialPower): void
-	{
-		(new Cloud\Upgrade($this->cloudContext()))->restoreCloudPower($progress, $path, $initialPower);
-	}
-
-	/** @see Cloud\Upgrade::confirmCloudOff() */
-	private function confirmCloudOff(DcimUpgradeProgress $progress, string $path, string $initialPower, bool $resuming): void
-	{
-		(new Cloud\Upgrade($this->cloudContext()))->confirmCloudOff($progress, $path, $initialPower, $resuming);
-	}
-
-	/** @see Cloud\Upgrade::waitForCloudOff() */
-	private function waitForCloudOff(DcimUpgradeProgress $progress, string $path): void
-	{
-		(new Cloud\Upgrade($this->cloudContext()))->waitForCloudOff($progress, $path);
-	}
-
-	/** @see Cloud\Upgrade::applyCloudUpgradePlan() */
-	private function applyCloudUpgradePlan(DcimUpgradeProgress $progress, string $path, array $steps): void
-	{
-		(new Cloud\Upgrade($this->cloudContext()))->applyCloudUpgradePlan($progress, $path, $steps);
-	}
-
-	/** @see Cloud\Upgrade::readUpgradeCloud() */
-	private function readUpgradeCloud(DcimUpgradeProgress $progress, string $path, int $limit = 20): array
-	{
-		return (new Cloud\Upgrade($this->cloudContext()))->readUpgradeCloud($progress, $path, $limit);
-	}
-
-	/** @see Cloud\Upgrade::writeUpgradeCloud() */
-	private function writeUpgradeCloud(DcimUpgradeProgress $progress, string $name, string $path, array $payload, string $method, ?\Closure $receipt = null): mixed
-	{
-		return (new Cloud\Upgrade($this->cloudContext()))->writeUpgradeCloud($progress, $name, $path, $payload, $method, $receipt);
-	}
-
-	/** @see Cloud\Upgrade::cloudUpgradeTimeout() */
-	private function cloudUpgradeTimeout(DcimUpgradeProgress $progress, int $limit): int
-	{
-		return (new Cloud\Upgrade($this->cloudContext()))->cloudUpgradeTimeout($progress, $limit);
-	}
-
-	/** @see Cloud\Upgrade::syncCloudUpgrade() */
-	private function syncCloudUpgrade(int $id, array $params, array $detail, DcimUpgradeProgress $progress): void
-	{
-		(new Cloud\Upgrade($this->cloudContext()))->syncCloudUpgrade($id, $params, $detail, $progress);
-	}
 	/** @see Cloud\ClientArea::chart() */
 	public function chart($id, $host_id = 0)
 	{
@@ -452,40 +375,10 @@ class DcimCloud
 		return (new Cloud\Creation($this->cloudContext()))->createAccount($hostid);
 	}
 
-	/** @see Cloud\Creation::createCloudCustomer() */
-	private function createCloudCustomer(array $params): array
-	{
-		return (new Cloud\Creation($this->cloudContext()))->createCloudCustomer($params);
-	}
-
 	/** @see Cloud\HostQueries::cloudOptionSelections() */
 	private function cloudOptionSelections($hostid, array $names): array
 	{
 		return (new Cloud\HostQueries($this->cloudContext()))->cloudOptionSelections($hostid, $names);
-	}
-
-	/** @see Cloud\Creation::cloudVpcPlacement() */
-	private function cloudVpcPlacement(array $payload): array
-	{
-		return (new Cloud\Creation($this->cloudContext()))->cloudVpcPlacement($payload);
-	}
-
-	/** @see Cloud\Creation::submitCloudCreation() */
-	private function submitCloudCreation($hostid, array $params, DcimCreationAllocation $allocation, array $payload): array
-	{
-		return (new Cloud\Creation($this->cloudContext()))->submitCloudCreation($hostid, $params, $allocation, $payload);
-	}
-
-	/** @see Cloud\Creation::cloudCreationError() */
-	private function cloudCreationError($message): array
-	{
-		return (new Cloud\Creation($this->cloudContext()))->cloudCreationError($message);
-	}
-
-	/** @see Cloud\Creation::finishCloudCreation() */
-	private function finishCloudCreation($hostid, array $params, DcimCreationAllocation $allocation, int $cloudId): array
-	{
-		return (new Cloud\Creation($this->cloudContext()))->finishCloudCreation($hostid, $params, $allocation, $cloudId);
 	}
 
 	/** @see Cloud\HostQueries::validCloudDetail() */
@@ -534,24 +427,6 @@ class DcimCloud
 	public function loginRequest(): array
 	{
 		return (new Cloud\Transport($this->cloudContext()))->loginRequest();
-	}
-
-	/** @see Cloud\Transport::loginAction() */
-	private function loginAction(): string
-	{
-		return (new Cloud\Transport($this->cloudContext()))->loginAction();
-	}
-
-	/** @see Cloud\Transport::loginCredentials() */
-	private function loginCredentials(): array
-	{
-		return (new Cloud\Transport($this->cloudContext()))->loginCredentials();
-	}
-
-	/** @see Cloud\Transport::endpoint() */
-	private function endpoint(string $action): string
-	{
-		return (new Cloud\Transport($this->cloudContext()))->endpoint($action);
 	}
 
 	/** @see Cloud\Transport::basecurl() */

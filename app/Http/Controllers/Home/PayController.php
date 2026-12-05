@@ -37,16 +37,6 @@ class PayController extends CommonController
 	{
 		return (new BillingHome\Recharge($this->paymentContext()))->recharge();
 	}
-	/** @see BillingHome\Recharge::checkActivate() */
-	private function checkActivate($uid)
-	{
-		return (new BillingHome\Recharge($this->paymentContext()))->checkActivate($uid);
-	}
-	/** @see BillingHome\Recharge::checkEnabled() */
-	private function checkEnabled()
-	{
-		return (new BillingHome\Recharge($this->paymentContext()))->checkEnabled();
-	}
 	/** @see BillingHome\PaymentInvoiceAccess::invoicePage() */
 	public function invoicePage(\think\Request $request)
 	{

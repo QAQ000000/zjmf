@@ -31,28 +31,11 @@ class ConfigOptions
 		return (new Catalogue\ConfigurationCatalogue($this->configurationContext()))->getConfigInfo($pid, $admin, $currencyId, $cycle);
 	}
 
-	/** @see Catalogue\ConfigurationCatalogue::projectCatalogSuboption() */
-	private function projectCatalogSuboption(array $suboption, $type): array
-	{
-		return (new Catalogue\ConfigurationCatalogue($this->configurationContext()))->projectCatalogSuboption($suboption, $type);
-	}
 	/** @see Catalogue\ConfigurationPricing::configShow() */
 	public function configShow($configInfo, $user_currcy_id, $billingcycle, $uid = 0, $upgrade = false)
 	{
 		return (new Catalogue\ConfigurationPricing($this->configurationContext()))->configShow($configInfo, $user_currcy_id, $billingcycle, $uid, $upgrade);
 	}
-	/** @see Catalogue\ConfigurationPricing::optionCyclePrice() */
-	private function optionCyclePrice(array $prices, $currencyId, ?string $cycle, bool $discount, $discountRate)
-	{
-		return (new Catalogue\ConfigurationPricing($this->configurationContext()))->optionCyclePrice($prices, $currencyId, $cycle, $discount, $discountRate);
-	}
-
-	/** @see Catalogue\ConfigurationPricing::formatOptionPrice() */
-	private function formatOptionPrice($amount, string $prefix, string $suffix): string
-	{
-		return (new Catalogue\ConfigurationPricing($this->configurationContext()))->formatOptionPrice($amount, $prefix, $suffix);
-	}
-
 	public static function osOptionId($productId)
 	{
 		return DB::table("product_config_links as links")
@@ -82,11 +65,6 @@ class ConfigOptions
 		return (new Catalogue\HostConfigurationProjection($this->configurationContext()))->projectHostConfiguration($pid, $host_id, $currency, $billingcycle, $show_price);
 	}
 
-	/** @see Catalogue\HostConfigurationProjection::projectionSuboptions() */
-	private function projectionSuboptions(array $configIds, array $selectedIds): array
-	{
-		return (new Catalogue\HostConfigurationProjection($this->configurationContext()))->projectionSuboptions($configIds, $selectedIds);
-	}
 	/**
 	 * @title 更新产品可配置选项后台
 	 * @param .name:hostid desc:主机id
@@ -300,22 +278,12 @@ class ConfigOptions
 	{
 		return (new Catalogue\LinkageSelections($this->configurationContext()))->getTree($data, $son);
 	}
-	/** @see Catalogue\LinkageSelections::changeTwoArr() */
-	private function changeTwoArr($tree, $children = "son", $arr = [], $i = 1, $sub_pid = 0)
-	{
-		return (new Catalogue\LinkageSelections($this->configurationContext()))->changeTwoArr($tree, $children, $arr, $i, $sub_pid);
-	}
 	/** @see Catalogue\LinkageSelections::webGetLinkAgeList() */
 	public function webGetLinkAgeList($req)
 	{
 		return (new Catalogue\LinkageSelections($this->configurationContext()))->webGetLinkAgeList($req);
 	}
 
-	/** @see Catalogue\LinkageSelections::webLinkageList() */
-	private function webLinkageList(int $cid, int $subId): array
-	{
-		return (new Catalogue\LinkageSelections($this->configurationContext()))->webLinkageList($cid, $subId);
-	}
 	/** @see Catalogue\LinkageSelections::webSetLinkAgeListDefaultVal() */
 	public function webSetLinkAgeListDefaultVal($list, $req)
 	{
@@ -334,27 +302,12 @@ class ConfigOptions
 		return (new Catalogue\LinkageSelections($this->configurationContext()))->loadWebLinkageSelections($roots, $selection);
 	}
 
-	/** @see Catalogue\LinkageSelections::webLinkageDefaults() */
-	private function webLinkageDefaults(array $list, int $cid, int $subId): array
-	{
-		return (new Catalogue\LinkageSelections($this->configurationContext()))->webLinkageDefaults($list, $cid, $subId);
-	}
 	/** @see Catalogue\LinkageSelections::webGetSubId() */
 	public function webGetSubId($req)
 	{
 		return (new Catalogue\LinkageSelections($this->configurationContext()))->webGetSubId($req);
 	}
 
-	/** @see Catalogue\LinkageSelections::firstWebSubId() */
-	private function firstWebSubId(int $cid): int
-	{
-		return (new Catalogue\LinkageSelections($this->configurationContext()))->firstWebSubId($cid);
-	}
-	/** @see Catalogue\LinkageSelections::webChangeTwoArr() */
-	private function webChangeTwoArr(array $tree, array $path, callable $optionBySub, callable $optionsByParent, int $i = 1, int $subPid = 0): array
-	{
-		return (new Catalogue\LinkageSelections($this->configurationContext()))->webChangeTwoArr($tree, $path, $optionBySub, $optionsByParent, $i, $subPid);
-	}
 	public function openAPIconfig($pid, $admin = false)
 	{
 		return $this->getConfigInfo($pid, $admin);

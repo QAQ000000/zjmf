@@ -72,20 +72,10 @@ class Renew
 	{
 		return (new Renewal\BatchRenewal($this->renewalContext()))->batchRenew($hids, $billingcycles);
 	}
-	/** @see Renewal\BatchRenewal::persistBatchRenewal() */
-	private function persistBatchRenewal(int $uid, array $hids, array $billingcycles, array $amount_custom, array $expectedInvoices): array
-	{
-		return (new Renewal\BatchRenewal($this->renewalContext()))->persistBatchRenewal($uid, $hids, $billingcycles, $amount_custom, $expectedInvoices);
-	}
 	/** @see Renewal\SingleRenewal::renew() */
 	public function renew($hid, $billingcycle)
 	{
 		return (new Renewal\SingleRenewal($this->renewalContext()))->renew($hid, $billingcycle);
-	}
-	/** @see Renewal\SingleRenewal::persistSingleRenewal() */
-	private function persistSingleRenewal(int $uid, int $hid, string $billingcycle, array $expectedInvoices): array
-	{
-		return (new Renewal\SingleRenewal($this->renewalContext()))->persistSingleRenewal($uid, $hid, $billingcycle, $expectedInvoices);
 	}
 	/** @see Renewal\RenewalQuote::renewalEndTime() */
 	public function renewalEndTime(array $host, string $cycle): ?int
@@ -96,36 +86,6 @@ class Renew
 	public function previewCyclePrice(array $host, mixed $requested, array $options, int $hostId, int $currencyId): ?array
 	{
 		return (new Renewal\RenewalQuote($this->renewalContext()))->previewCyclePrice($host, $requested, $options, $hostId, $currencyId);
-	}
-	/** @see Renewal\RenewalInvoiceReplacement::latestRenewalInvoices() */
-	private function latestRenewalInvoices(int $uid, array $hostIds, bool $lock = false): array
-	{
-		return (new Renewal\RenewalInvoiceReplacement($this->renewalContext()))->latestRenewalInvoices($uid, $hostIds, $lock);
-	}
-	/** @see Renewal\RenewalInvoiceReplacement::removeReplaceableRenewalInvoices() */
-	private function removeReplaceableRenewalInvoices(int $uid, array $expectedInvoices): ?string
-	{
-		return (new Renewal\RenewalInvoiceReplacement($this->renewalContext()))->removeReplaceableRenewalInvoices($uid, $expectedInvoices);
-	}
-	/** @see Renewal\RenewalInvoiceReplacement::hasLiveCombination() */
-	private function hasLiveCombination(int $uid, int $invoiceId, int $parentId): bool
-	{
-		return (new Renewal\RenewalInvoiceReplacement($this->renewalContext()))->hasLiveCombination($uid, $invoiceId, $parentId);
-	}
-	/** @see Renewal\RenewalInvoiceReplacement::refundReplacementPayment() */
-	private function refundReplacementPayment(int $uid, int $invoiceId, ?string $amount, string $description): void
-	{
-		(new Renewal\RenewalInvoiceReplacement($this->renewalContext()))->refundReplacementPayment($uid, $invoiceId, $amount, $description);
-	}
-	/** @see Renewal\RenewalInvoiceReplacement::applyReplacementPayment() */
-	private function applyReplacementPayment(int $invoiceId, int $uid, ?string $amountOld, string $total): bool
-	{
-		return (new Renewal\RenewalInvoiceReplacement($this->renewalContext()))->applyReplacementPayment($invoiceId, $uid, $amountOld, $total);
-	}
-	/** @see Renewal\RenewalInvoiceReplacement::replacementError() */
-	private function replacementError(\Throwable $error): array
-	{
-		return (new Renewal\RenewalInvoiceReplacement($this->renewalContext()))->replacementError($error);
 	}
 	/** @see Renewal\RenewalQuote::calculatedPrice() */
 	public function calculatedPrice($hostid, $compute_cycle = "", $type = 0, $flags = 1)
@@ -147,24 +107,6 @@ class Renew
 	public function completePaidRenewal(int $itemId, int $hostId): array
 	{
 		return (new Renewal\PaidRenewalFulfillment($this->renewalContext()))->completePaidRenewal($itemId, $hostId);
-	}
-
-	/** @see Renewal\PaidRenewalFulfillment::renewalHost() */
-	private function renewalHost(int $itemId): \App\Support\ThinkQueryBuilder
-	{
-		return (new Renewal\PaidRenewalFulfillment($this->renewalContext()))->renewalHost($itemId);
-	}
-
-	/** @see Renewal\PaidRenewalFulfillment::recordRenewal() */
-	private function recordRenewal(int $itemId, array $host, bool $completed, string $description): bool
-	{
-		return (new Renewal\PaidRenewalFulfillment($this->renewalContext()))->recordRenewal($itemId, $host, $completed, $description);
-	}
-
-	/** @see Renewal\PaidRenewalFulfillment::notifyRenewal() */
-	private function notifyRenewal(Host $Host, array $res): void
-	{
-		(new Renewal\PaidRenewalFulfillment($this->renewalContext()))->notifyRenewal($Host, $res);
 	}
 
 	/** @see Renewal\RenewalQuote::unchangePrice() */
