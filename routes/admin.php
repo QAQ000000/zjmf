@@ -404,6 +404,7 @@ Route::get("product_duplicate_page", [App\Http\Controllers\Admin\ProductControll
 Route::post("product_duplicate", [App\Http\Controllers\Admin\ProductController::class, 'duplicate']);
 Route::get("edit_product_page/{id}", [App\Http\Controllers\Admin\ProductController::class, 'editPage']);
 Route::post("edit_product", [App\Http\Controllers\Admin\ProductController::class, 'edit']);
+Route::post("batch_edit_product", [App\Http\Controllers\Admin\ProductController::class, 'batchEdit']);
 Route::post("edit_stock", [App\Http\Controllers\Admin\ProductController::class, 'editStock']);
 Route::post("product_manage_downloads", [App\Http\Controllers\Admin\ProductController::class, 'managedownloads']);
 Route::get("product_downloadcates", [App\Http\Controllers\Admin\ProductController::class, 'downloadcates']);

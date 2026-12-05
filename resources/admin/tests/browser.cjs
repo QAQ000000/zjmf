@@ -11,6 +11,7 @@ const operations = require('./browser-operations.cjs');
 const sessions = require('./browser-sessions.cjs');
 const csrf = require('./browser-csrf.cjs');
 const htmlBoundaries = require('./browser-html-boundaries.cjs');
+const productBatch = require('./browser-product-batch.cjs');
 const runPhp = promisify(execFile);
 
 const languages = [
@@ -224,7 +225,7 @@ function normalizeAsset(url) {
     return new URL(url).pathname.replace(/\.[0-9a-f]{8,64}(?=\.(?:js|css)$)/, '');
 }
 
-async function collect(browser, root, frozen = false, htmlOnly = false, addOrderOnly = false) {
+async function collect(browser, root, frozen = false, htmlOnly = false, addOrderOnly = false, productBatchOnly = false) {
     const site = await startSite(root, frozen);
     const contexts = [];
     const errors = [];
@@ -285,6 +286,13 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
     }
 
     try {
+        if (productBatchOnly) {
+            await productBatch.exercise({site, pageFor});
+            assert.deepEqual(site.unmatched, [], 'unexpected HTTP requests');
+            assert.deepEqual(site.unexpected, [], 'HTTP fixture errors');
+            assert.deepEqual([...errors, ...consoleErrors, ...rejected, ...responseErrors, ...external], [], 'browser errors');
+            return;
+        }
         if (addOrderOnly) {
             await operations.verifyAddOrderRecovery(site, pageFor);
             await operations.verifyAddOrderBilling(site, pageFor);
@@ -399,6 +407,7 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
             await operations.verifyOrderActions(site, pageFor);
             await operations.verifySalesFilters(site, pageFor);
             await operations.verifySalesLabels(site, pageFor);
+            await productBatch.exercise({site, pageFor});
             await htmlBoundaries.exercise({site, pageFor});
             const context = await browser.newContext();
             contexts.push(context);
@@ -475,11 +484,17 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
 async function main() {
     const {values} = parseArgs({options: {
         baseline: {type: 'string'}, candidate: {type: 'string'}, 'html-only': {type: 'boolean'}, 'add-order-only': {type: 'boolean'},
+        'product-batch-only': {type: 'boolean'},
     }});
-    assert.ok(values.candidate && (values.baseline || values['html-only'] || values['add-order-only']),
-        'Supply --candidate <directory> and one of --baseline <directory>, --html-only, or --add-order-only');
+    assert.ok(values.candidate && (values.baseline || values['html-only'] || values['add-order-only'] || values['product-batch-only']),
+        'Supply --candidate <directory> and one of --baseline <directory>, --html-only, --add-order-only, or --product-batch-only');
     const browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
     try {
+        if (values['product-batch-only']) {
+            await collect(browser, path.resolve(values.candidate), false, false, false, true);
+            console.log('PASS Playwright admin product batch selection, partial edits, recovery, and submission');
+            return;
+        }
         if (values['add-order-only']) {
             await collect(browser, path.resolve(values.candidate), false, false, true);
             console.log('PASS Playwright admin add-order configuration, periods, failure recovery, race, and submission');

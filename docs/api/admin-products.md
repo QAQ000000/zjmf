@@ -4,6 +4,32 @@
 
 来源：`app/Http/Controllers/Admin/ProductController.php`，提交 `edc88d7`。控制器保留标题、URL、HTTP 方法和本页引用，完整参数与返回值说明集中保存于此。
 
+## batchEdit
+
+新增 `POST /admin/batch_edit_product`，沿用后台登录及 `ProductController::edit` 商品编辑权限。请求提交明确商品 ID 和局部修改项，不按分组扩大修改范围：
+
+```json
+{"ids":[4,5],"changes":{"hidden":1,"is_bind_phone":0,"clientscount":3,"clientscount_rule":1}}
+```
+
+`ids` 为非空、不重复的正整数列表。`changes` 至少包含一个以下字段，省略表示不修改，`0` 是有效设置：
+
+| 字段 | 含义与取值 |
+|---|---|
+| `allow_qty` | 允许一次购买多数量，`0/1` |
+| `hidden` | 商品显示状态，`0` 显示、`1` 隐藏 |
+| `is_truename` | 购买需要实名认证，`0/1`；不覆盖全局实名要求 |
+| `is_bind_phone` | 购买需要绑定手机，`0/1` |
+| `clientscount` | 单个客户最大购买数量，整数 `0..2147483647`，`0` 不限 |
+| `clientscount_rule` | 购买数量计算规则，`0` 全部状态、`1` 仅激活状态 |
+| `cancel_control` | 允许客户申请停用，`0/1`；不执行实际停用 |
+
+成功返回 `status: 200`，`data.selected_count` 为选中数量，`data.updated_count` 为实际变化数量。无实际变化时不增加商品版本或重复写修改日志。
+
+商品不存在、超出商品管理范围、修改项受上游控制，或数量规则需要合并的付款 JSON 无效时，返回 `status: 400` 和 `data.invalid_products: [{id,name,reason}]`，整批不保存。字段校验失败沿用 `status: 406`，登录和操作权限沿用现有后台错误格式。
+
+全部目标按 ID 顺序锁定、验证后在同一事务更新，付款 JSON 仅合并数量规则并保留其他键；只更新明确指定字段及实际变化商品的时间、版本和日志。提交后统一刷新受影响商品缓存，不调用供应商同步。价格、库存、分组、导航、试用条件及已有实例均不在此接口的修改范围。
+
 ## getProuductlistPage
 
 ```php

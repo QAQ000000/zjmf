@@ -14,6 +14,101 @@ final class AdminProductEditor
 	) {
 	}
 
+	public function batchEdit(array $ids, array $changes): array
+	{
+		$ids = array_map('intval', $ids);
+		sort($ids, SORT_NUMERIC);
+		$changes = array_map('intval', $changes);
+		try {
+			$result = DB::transaction(function () use ($ids, $changes): array {
+				$products = DB::table("products")->whereIn("id", $ids)->orderBy("id")->lockForUpdate()->get()->keyBy("id");
+				$groups = DB::table("product_groups as g")->join("product_first_groups as f", "f.id", "=", "g.gid")
+					->where("g.order_frm_tpl", "<>", "uuid");
+				if (file_exists(CMF_ROOT . "app/res/common.php") && function_exists("resourceCurl")) {
+					$groups->where("f.g_type", "<>", "resource");
+				}
+				$groupIds = $groups->pluck("g.id")->all();
+				$resources = DB::table("zjmf_finance_api")->whereIn("id", $products->pluck("zjmf_api_id"))->pluck("is_resource", "id")->all();
+				$invalid = $updates = $descriptions = [];
+				foreach ($ids as $id) {
+					$product = (array) $products->get($id);
+					$reason = "";
+					if (!$product) {
+						$reason = "商品已不存在，请刷新列表";
+					} elseif (!in_array($product["gid"], $groupIds) || array_key_exists($product["type"], config("developer_app_product_type"))) {
+						$reason = "商品不属于当前商品管理范围";
+					} else {
+						$resource = !empty($resources[$product["zjmf_api_id"]]);
+						foreach ($changes as $field => $value) {
+							$restricted = $product["api_type"] === "zjmf_api" && $product["upstream_auto_setup"] !== "payment";
+							if ($resource) {
+								$restricted = $restricted || match ($field) {
+									"allow_qty" => $product["api_type"] === "zjmf_api",
+									"clientscount_rule" => !getEdition(),
+									default => true,
+								};
+							}
+							if ($restricted) {
+								$reason = "所选修改项由上游控制，请在商品详情中核对";
+								break;
+							}
+						}
+					}
+					$payType = null;
+					if ($reason === "" && array_key_exists("clientscount_rule", $changes)) {
+						$payType = json_decode((string) $product["pay_type"]);
+						if (!$payType instanceof \stdClass) {
+							$reason = "付款配置无效，不能修改购买数量计算规则";
+						}
+					}
+					if ($reason !== "") {
+						$invalid[] = ["id" => $id, "name" => $product["name"] ?? "", "reason" => $reason];
+						continue;
+					}
+					$fields = $description = [];
+					foreach ($changes as $field => $value) {
+						$old = $field === "clientscount_rule" ? ($payType->clientscount_rule ?? 0) : $product[$field];
+						if ((int) $old === $value) {
+							continue;
+						}
+						if ($field === "clientscount_rule") {
+							$payType->clientscount_rule = $value;
+							$fields["pay_type"] = json_encode($payType, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+						} else {
+							$fields[$field] = $value;
+						}
+						$labels = ["allow_qty" => "允许多数量", "hidden" => "隐藏商品", "is_truename" => "购买需实名", "is_bind_phone" => "购买需绑定手机", "clientscount" => "单客最大购买数量", "clientscount_rule" => "购买数量计算规则", "cancel_control" => "允许客户申请停用"];
+						$description[] = $labels[$field] . ":" . (int) $old . "→" . $value;
+					}
+					if ($fields) {
+						$updates[$id] = $fields + ["update_time" => time(), "location_version" => (int) $product["location_version"] + 1];
+						$descriptions[$id] = implode("，", $description);
+					}
+				}
+				if ($invalid) {
+					return ["status" => 400, "msg" => "批量修改未保存，请检查商品", "data" => ["invalid_products" => $invalid]];
+				}
+				foreach ($updates as $id => $fields) {
+					$this->writer->saveProduct($id, $fields);
+					active_log("批量修改商品 - Product ID: " . $id . " - " . $descriptions[$id]);
+				}
+				return ["status" => 200, "msg" => "批量修改成功", "data" => ["selected_count" => count($ids), "updated_count" => count($updates)], "changed_ids" => array_keys($updates)];
+			});
+		} catch (\Throwable $e) {
+			report($e);
+			return ["status" => 400, "msg" => "批量修改失败，本次修改未保存"];
+		}
+		if (!empty($result["changed_ids"])) {
+			try {
+				$this->products->updateCache($result["changed_ids"]);
+			} catch (\Throwable $e) {
+				report($e);
+			}
+		}
+		unset($result["changed_ids"]);
+		return $result;
+	}
+
 	public function save(array $param, array $lang, bool $resource = false): array
 	{
 		try {

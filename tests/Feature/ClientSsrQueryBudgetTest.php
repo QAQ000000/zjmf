@@ -202,7 +202,9 @@ final class ClientSsrQueryBudgetTest extends TestCase
         foreach (['config:cache', 'route:cache', 'event:cache', 'view:cache'] as $command) {
             $run(['artisan', $command]);
         }
-        $this->assertCount(1531, $before);
+        $this->assertCount(1532, $before);
+        $this->assertCount(1, array_filter($before, static fn (array $route): bool =>
+            $route['uri'] === 'admin/batch_edit_product' && $route['method'] === 'POST'));
         $this->assertSame($before, $listing($run($list)));
 
         $probe = <<<'PHP'

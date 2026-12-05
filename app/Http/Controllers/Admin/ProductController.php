@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Requests\Admin\ProductCreateRequest;
+use App\Http\Requests\Admin\ProductBatchEditRequest;
 use App\Http\Requests\Admin\ProductDownloadCategoryRequest;
 use App\Http\Requests\Admin\ProductDownloadFileRequest;
 use App\Http\Requests\Admin\ProductEditRequest;
@@ -38,6 +39,19 @@ class ProductController extends AdminBaseController
 	public function getProuductlistPage(Request $request)
 	{
 		return jsonrule($this->catalog->listProducts($request->input("keywords")));
+	}
+
+	protected function checkAccess($userId, ?string $action = null)
+	{
+		$action ??= $this->request->action();
+		return parent::checkAccess($userId, strtolower($action) === "batchedit" ? "edit" : $action);
+	}
+
+	/** Batch patches use the existing product edit permission and never run full-product synchronization. */
+	public function batchEdit(ProductBatchEditRequest $request)
+	{
+		$data = $request->validated();
+		return jsonrule($this->editor->batchEdit($data["ids"], $data["changes"]));
 	}
 	/**
 	 * @title 一级分组排序修改

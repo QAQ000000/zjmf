@@ -1,14 +1,19 @@
 <template>
 <div class="productserver">
   <h5 class="mt-0">{{ $lang.product_server_tips }}</h5>
-  <div class="productserver_header">
+  <div class="productserver_header" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
     <el-button size="small" type="success" icon="el-icon-circle-plus-outline" @click="goToAddGroup">{{ $lang.the_new_grouping }}</el-button>
     <el-button size="small" type="success" icon="el-icon-plus" @click="showAddProduct">{{ $lang.the_new_goods }}</el-button>
     <el-button size="small" icon="el-icon-copy-document" @click="showCopyProduct">{{ $lang.copy_goods }}</el-button>
     <el-button size="small" type="primary" @click="asyncOsDialog = true">{{ $lang.synchronous_operating_system }}</el-button>
-    <el-input class="ml-10" style="width: 200px" size="small" :placeholder="$lang.please_enter_product_keyword" @keyup.enter.native="getData" v-model="search.keywords">
+    <el-input class="ml-10" style="width: 200px" size="small" :disabled="batchSaving" :placeholder="$lang.please_enter_product_keyword" @keyup.enter.native="getData" v-model="search.keywords">
       <i class="el-input__icon el-icon-search cursor-pointer" slot="suffix" @click="getData"></i>
     </el-input>
+    <el-button size="small" data-action="batch-select-all" :disabled="batchBusy || !batchProductIds.length" @click="batchSelectAll">全选</el-button>
+    <el-button size="small" data-action="batch-invert" :disabled="batchBusy || !batchProductIds.length" @click="batchInvert">反选</el-button>
+    <el-button size="small" data-action="batch-clear" :disabled="batchBusy || !batchSelectedIds.length" @click="clearBatchSelection">清空</el-button>
+    <el-button size="small" type="primary" data-action="batch-open" :disabled="batchBusy || !batchSelectedIds.length" @click="openBatchEdit">批量操作</el-button>
+    <span style="color: #666" data-batch-count>已选 {{ batchSelectedIds.length }} 个商品</span>
   </div>
   <div class="productserver_table">
     <el-table ref="singleTable" class="productserver_sTable" :data="tableData" :row-class-name="tableRowClassName" :header-row-class-name="headerRowClassName" :expand-row-keys="expandRows" border="" row-key="guid">
@@ -16,6 +21,18 @@
         <span v-if="!tableData.length &amp;&amp; tableLoading"><i class="el-icon-loading"></i>&#32;{{ $lang.loading }} ... </span>
         <span v-if="!(tableData.length || tableLoading)">{{ $lang.no_data }}</span>
       </div>
+      <el-table-column label="选择" width="70" align="center" class-name="product-batch-selection">
+        <template slot="header" slot-scope="scope">
+          <span class="product-batch-checkbox" data-batch-header style="position: relative; z-index: 2" @click.stop @mousedown.stop>
+            <el-checkbox :value="batchAllSelected" :indeterminate="batchPartSelected" :disabled="batchBusy || !batchProductIds.length" aria-label="选择当前结果全部商品" @change="batchToggleAll"></el-checkbox>
+          </span>
+        </template>
+        <template slot-scope="{ row }">
+          <span class="product-batch-checkbox" :data-batch-row="batchRowKey(row)" style="position: relative; z-index: 2" @click.stop @mousedown.stop>
+            <el-checkbox :value="batchRowState(row).checked" :indeterminate="batchRowState(row).indeterminate" :disabled="batchBusy || batchRowState(row).empty" :aria-label="'选择' + row.name" @change="batchToggleRow(row, $event)"></el-checkbox>
+          </span>
+        </template>
+      </el-table-column>
       <el-table-column prop="guid" label="" width="40" type="index">
         <template>
           <i class="el-icon-rank cursor-grabbing" style="opacity: 0"></i>
@@ -84,6 +101,32 @@
       </el-table-column>
     </el-table>
   </div>
+  <el-dialog class="product-batch-dialog" title="批量修改商品" width="640px" :visible="batchDialogVisible" :show-close="!batchSaving" :close-on-click-modal="!batchSaving" :close-on-press-escape="!batchSaving" :before-close="batchBeforeClose" @update:visible="batchDialogVisible = $event">
+    <div style="padding-top: 20px">
+      <p>将应用到已选的 {{ batchSelectedIds.length }} 个商品。只修改勾选的项目，其余设置保持不变。</p>
+      <el-form label-width="210px" size="small">
+        <el-form-item v-for="field in batchFields" :key="field.key" :data-batch-field="field.key">
+          <span slot="label">
+            <el-checkbox class="product-batch-enable" :disabled="batchSaving" v-model="batchEnabled[field.key]">{{ field.label }}</el-checkbox>
+          </span>
+          <el-input-number v-if="field.key === 'clientscount'" :key="'batch-count-' + (batchSaving || !batchEnabled[field.key])" class="product-batch-value" :min="0" :max="2147483647" :precision="0" :controls="false" :disabled="batchSaving || !batchEnabled[field.key]" v-model="batchValues[field.key]"></el-input-number>
+          <el-select v-else class="product-batch-value" style="width: 260px" :disabled="batchSaving || !batchEnabled[field.key]" v-model="batchValues[field.key]">
+            <el-option v-for="option in field.options" :key="option.value" :label="option.label" :value="option.value" :data-batch-value="option.value"></el-option>
+          </el-select>
+          <div v-if="field.key === 'clientscount'" style="color: #909399">0 表示不限制单个客户的购买数量</div>
+          <div v-if="field.key === 'cancel_control'" style="color: #909399">仅控制客户申请入口，不会立即停用已有产品</div>
+        </el-form-item>
+      </el-form>
+      <el-alert v-if="batchErrorMessage" type="error" :closable="false" :title="batchErrorMessage"></el-alert>
+      <ul v-if="batchErrors.length" data-batch-errors style="max-height: 160px; overflow: auto; padding-left: 20px">
+        <li v-for="(item, index) in batchErrors" :key="index">{{ item.name || '商品' }}（ID: {{ item.id }}）：{{ item.reason }}</li>
+      </ul>
+    </div>
+    <span slot="footer">
+      <el-button size="small" data-action="batch-cancel" :disabled="batchSaving" @click="batchDialogVisible = false">取消</el-button>
+      <el-button size="small" type="primary" data-action="batch-submit" :loading="batchSaving" :disabled="!batchCanSubmit" @click="submitBatchEdit">确定应用</el-button>
+    </span>
+  </el-dialog>
   <div class="productserver_dialog">
     <el-dialog :title="$lang.add_commodity" :visible="addProductDialog" @update:visible="addProductDialog = $event" @closed="closeAdd">
       <el-form ref="addProductRef" style="overflow: auto" :model="formData" :rules="addProductRules" label-width="120px">
@@ -299,6 +342,7 @@ export default function (e, t, r) {
     u = r("6a8e"),
     l = r("aa47"),
     d = r("2118"),
+    batchClient = r("a27e"),
     p = {
       inject: ["reload"],
       metaInfo: {
@@ -317,6 +361,23 @@ export default function (e, t, r) {
           now: "",
           photos: [r("a6ea"), r("baaf"), r("07c1")],
           tableLoading: !1,
+          batchSelectedIds: [],
+          batchDialogVisible: !1,
+          batchSaving: !1,
+          batchListRequest: 0,
+          batchEnabled: {},
+          batchValues: {},
+          batchErrors: [],
+          batchErrorMessage: "",
+          batchFields: [
+            {key: "allow_qty", label: "允许一次购买多数量", options: [{label: "开启", value: 1}, {label: "关闭", value: 0}]},
+            {key: "hidden", label: "商品显示状态", options: [{label: "显示", value: 0}, {label: "隐藏", value: 1}]},
+            {key: "is_truename", label: "购买需要实名认证", options: [{label: "开启", value: 1}, {label: "关闭", value: 0}]},
+            {key: "is_bind_phone", label: "购买需要绑定手机", options: [{label: "开启", value: 1}, {label: "关闭", value: 0}]},
+            {key: "clientscount", label: "单个客户最大购买数量"},
+            {key: "clientscount_rule", label: "购买数量计算规则", options: [{label: "账户中任意状态的产品数量", value: 0}, {label: "账户中激活状态的产品数量", value: 1}]},
+            {key: "cancel_control", label: "允许客户申请停用", options: [{label: "允许", value: 1}, {label: "禁止", value: 0}]}
+          ],
           search: {
             keywords: "",
             timer: null
@@ -412,6 +473,92 @@ export default function (e, t, r) {
         };
       },
       methods: {
+        batchLeafIds: function (rows) {
+          var ids = [];
+          function visit(row) {
+            var children = row.groups || row.products || row.children;
+            if (Array.isArray(children)) {
+              children.forEach(visit);
+            } else {
+              var id = Number(row.id);
+              if (Number.isInteger(id) && id > 0 && ids.indexOf(id) === -1) ids.push(id);
+            }
+          }
+          (rows || []).forEach(visit);
+          return ids;
+        },
+        batchRowKey: function (row) {
+          return (row.groups ? "first-" : row.products ? "group-" : "product-") + row.id;
+        },
+        batchRowState: function (row) {
+          var selected = this.batchSelectedIds;
+          var ids = this.batchLeafIds([row]);
+          var count = ids.filter(function (id) { return selected.indexOf(id) !== -1; }).length;
+          return {checked: ids.length > 0 && count === ids.length, indeterminate: count > 0 && count < ids.length, empty: ids.length === 0};
+        },
+        clearBatchSelection: function () {
+          if (!this.batchSaving) this.batchSelectedIds = [];
+        },
+        batchSelectAll: function () {
+          if (!this.batchBusy) this.batchSelectedIds = this.batchProductIds.slice();
+        },
+        batchToggleAll: function (checked) {
+          if (this.batchBusy) return;
+          this.batchSelectedIds = checked ? this.batchProductIds.slice() : [];
+        },
+        batchInvert: function () {
+          if (this.batchBusy) return;
+          var selected = this.batchSelectedIds;
+          this.batchSelectedIds = this.batchProductIds.filter(function (id) { return selected.indexOf(id) === -1; });
+        },
+        batchToggleRow: function (row, checked) {
+          if (this.batchBusy) return;
+          var ids = this.batchLeafIds([row]);
+          var selected = this.batchSelectedIds.filter(function (id) { return ids.indexOf(id) === -1; });
+          this.batchSelectedIds = checked ? selected.concat(ids) : selected;
+        },
+        openBatchEdit: function () {
+          if (this.batchBusy || !this.batchSelectedIds.length) return;
+          var enabled = {}, values = {};
+          this.batchFields.forEach(function (field) { enabled[field.key] = false; values[field.key] = 0; });
+          this.batchEnabled = enabled;
+          this.batchValues = values;
+          this.batchErrors = [];
+          this.batchErrorMessage = "";
+          this.batchDialogVisible = true;
+        },
+        batchBeforeClose: function (done) {
+          if (!this.batchSaving) done();
+        },
+        submitBatchEdit: async function () {
+          if (!this.batchCanSubmit) return;
+          var changes = {}, self = this;
+          this.batchFields.forEach(function (field) {
+            if (self.batchEnabled[field.key]) changes[field.key] = self.batchValues[field.key];
+          });
+          var payload = {ids: this.batchSelectedIds.slice().sort(function (a, b) { return a - b; }), changes: changes};
+          this.batchSaving = true;
+          this.batchErrors = [];
+          this.batchErrorMessage = "";
+          try {
+            var response = await Object(batchClient["a"])({url: "batch_edit_product", method: "post", data: payload, localStatuses: [401, 406]});
+            var data = response.data;
+            if (data.status !== 200) {
+              this.batchErrorMessage = data.msg || "批量修改失败，请检查后重试";
+              this.batchErrors = Array.isArray(data.data && data.data.invalid_products) ? data.data.invalid_products : [];
+              return;
+            }
+            this.batchSaving = false;
+            this.batchDialogVisible = false;
+            this.clearBatchSelection();
+            this.$message.success("已修改 " + Number(data.data.updated_count) + " 个商品");
+            await this.getData();
+          } catch (error) {
+            this.batchErrorMessage = error.response && error.response.data && error.response.data.msg || "请求失败，请稍后重试";
+          } finally {
+            this.batchSaving = false;
+          }
+        },
         addCustomFields: function () {
           this.customfields.push({
             name: "",
@@ -494,6 +641,10 @@ export default function (e, t, r) {
           }))();
         },
         getData: function (e) {
+          if (this.batchSaving) return Promise.resolve();
+          this.clearBatchSelection();
+          this.batchDialogVisible = false;
+          var requestId = ++this.batchListRequest;
           var t = this;
           return Object(s["a"])(regeneratorRuntime.mark(function r() {
             var a, n;
@@ -504,7 +655,9 @@ export default function (e, t, r) {
                     keywords: t.search.keywords
                   });
                 case 4:
-                  if (a = r.sent, n = a.data, t.tableLoading = !1, 200 === n.status) {
+                  a = r.sent, n = a.data;
+                  if (requestId !== t.batchListRequest) return r.abrupt("return", !1);
+                  if (t.tableLoading = !1, 200 === n.status) {
                     r.next = 9;
                     break;
                   }
@@ -753,6 +906,8 @@ export default function (e, t, r) {
             l["a"].create(t, {
               animation: 500,
               handle: ".el-icon-rank",
+              onStart: function () { e.clearBatchSelection(); },
+              onMove: function () { return !e.batchBusy; },
               onEnd: function () {
                 var t = Object(s["a"])(regeneratorRuntime.mark(function t(r) {
                   var a, n, o, i, s, c, u;
@@ -1147,6 +1302,11 @@ export default function (e, t, r) {
       watch: {
         "search.keywords": {
           handler: function () {
+            if (this.batchSaving) return;
+            this.clearBatchSelection();
+            this.batchDialogVisible = false;
+            this.batchListRequest++;
+            this.tableLoading = true;
             var e = this;
             this.search.timer && clearTimeout(this.search.timer), this.search.timer = setTimeout(function () {
               e.getData();
@@ -1164,6 +1324,25 @@ export default function (e, t, r) {
         this.rowDrag();
       },
       computed: {
+        batchBusy: function () {
+          return this.batchSaving || this.tableLoading;
+        },
+        batchProductIds: function () {
+          return this.batchLeafIds(this.tableData);
+        },
+        batchAllSelected: function () {
+          return this.batchProductIds.length > 0 && this.batchProductIds.every(function (id) { return this.batchSelectedIds.indexOf(id) !== -1; }, this);
+        },
+        batchPartSelected: function () {
+          return this.batchSelectedIds.length > 0 && !this.batchAllSelected;
+        },
+        batchCanSubmit: function () {
+          var fields = this.batchFields.filter(function (field) { return this.batchEnabled[field.key]; }, this);
+          return !this.batchBusy && this.batchSelectedIds.length > 0 && fields.length > 0 && fields.every(function (field) {
+            var value = this.batchValues[field.key];
+            return field.key === "clientscount" ? Number.isInteger(value) && value >= 0 && value <= 2147483647 : value === 0 || value === 1;
+          }, this);
+        },
         photoList: function () {
           var e = this,
             t = this.photos.concat(),

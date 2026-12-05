@@ -257,6 +257,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
                 factory.require = [...factory.require, 'admin-order-actions', 'admin-order-hosts'].sort();
             }
         }
+        // ProductServer sends partial product updates through the existing admin client.
+        baselineFactories['1cb9'][0].require = [...baselineFactories['1cb9'][0].require, 'a27e'].sort();
         // CustomerProduct initializes its popover state with plain objects.
         const customerProduct = baselineFactories['2e50'][0];
         customerProduct.require = customerProduct.require.filter(id => id !== 'ade3');
