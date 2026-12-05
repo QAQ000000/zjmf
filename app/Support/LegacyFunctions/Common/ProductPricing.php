@@ -226,7 +226,7 @@ function judgeOntrialNum($pid, $uid, $qty, $admin = false, $cart = false, $edit 
 	}
 }
 
-function quantityStagePrice($cid, $currency, $quantity, $billingcycle, $last_price = 0, $last_setup = 0)
+function quantityStagePrice($cid, $currency, $quantity, $billingcycle, $last_price = 0, $last_setup = 0, ?array $preloaded = null)
 {
 	if ($quantity == 0 || $billingcycle === "free") {
 		return [0, 0];
@@ -238,7 +238,9 @@ function quantityStagePrice($cid, $currency, $quantity, $billingcycle, $last_pri
 	if (!$currency || !isset($price_type[0], $price_type[1])) {
 		return [$last_price * $quantity, (float) $last_setup];
 	}
-	$subs = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.qty_minimum,a.qty_maximum")->leftJoin("pricing b", "a.id = b.relid")->where("b.type", "configoptions")->where("b.currency", $currency)->where("a.config_id", $cid)->select()->toArray();
+	$subs = $preloaded === null
+		? \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->field("a.qty_minimum,a.qty_maximum")->leftJoin("pricing b", "a.id = b.relid")->where("b.type", "configoptions")->where("b.currency", $currency)->where("a.config_id", $cid)->select()->toArray()
+		: array_map(static fn (array $row): array => ["qty_minimum" => $row["qty_minimum"], "qty_maximum" => $row["qty_maximum"]], $preloaded);
 	array_multisort($subs, array_column($subs, "qty_maximum"));
 	foreach ($subs as $k => $v) {
 		if ($quantity <= $v["qty_maximum"] && $v["qty_minimum"] <= $quantity) {
@@ -246,7 +248,17 @@ function quantityStagePrice($cid, $currency, $quantity, $billingcycle, $last_pri
 			break;
 		}
 	}
-	$pricing = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->leftJoin("pricing b", "a.id = b.relid")->where("b.type", "configoptions")->where("b.currency", $currency)->where("a.config_id", $cid)->where("a.qty_minimum", "<=", $quantity)->where("a.qty_maximum", ">=", $quantity)->find();
+	if ($preloaded === null) {
+		$pricing = \App\Support\ThinkDbBridge::name("product_config_options_sub")->alias("a")->leftJoin("pricing b", "a.id = b.relid")->where("b.type", "configoptions")->where("b.currency", $currency)->where("a.config_id", $cid)->where("a.qty_minimum", "<=", $quantity)->where("a.qty_maximum", ">=", $quantity)->find();
+	} else {
+		$pricing = null;
+		foreach ($preloaded as $row) {
+			if ($row["qty_minimum"] <= $quantity && $row["qty_maximum"] >= $quantity) {
+				$pricing = $row;
+				break;
+			}
+		}
+	}
 	$unitPrice = $pricing[$price_type[0]] ?? $last_price;
 	$setup = $pricing[$price_type[1]] ?? $last_setup;
 	if (($pricing["qty_minimum"] ?? 0) != 0) {
@@ -255,9 +267,9 @@ function quantityStagePrice($cid, $currency, $quantity, $billingcycle, $last_pri
 	$price = $unitPrice * $quantity;
 	if ($quantity > 0 && ($min ?? 0) > 0) {
 		if (($pricing["qty_minimum"] ?? 0) > 1) {
-			$sum = quantityStagePrice($cid, $currency, intval($subs[$min - 1]["qty_maximum"]), $billingcycle, (float) $unitPrice, (float) $setup);
+			$sum = quantityStagePrice($cid, $currency, intval($subs[$min - 1]["qty_maximum"]), $billingcycle, (float) $unitPrice, (float) $setup, $preloaded);
 		} else {
-			$sum = quantityStagePrice($cid, $currency, intval($subs[$min - 1]["qty_maximum"]), $billingcycle);
+			$sum = quantityStagePrice($cid, $currency, intval($subs[$min - 1]["qty_maximum"]), $billingcycle, 0, 0, $preloaded);
 		}
 		$price = $sum[0] + $price;
 	}

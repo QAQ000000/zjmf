@@ -173,7 +173,10 @@ final class ClientSsrQueryBudgetTest extends TestCase
             'VIEW_COMPILED_PATH' => $directory.'/storage/framework/views',
             'DB_CONNECTION' => $connection->getDriverName(),
             'DB_DATABASE' => $database,
+            'DB_PREFIX' => $connection->getTablePrefix(),
             'DB_URL' => $connection->getDriverName() === 'sqlite' ? 'sqlite://localhost?prefix=shd_' : '',
+            'DB_HOST' => $connection->getConfig('host') ?? '',
+            'DB_PORT' => $connection->getConfig('port') ?? '',
             'DB_SOCKET' => $connection->getConfig('unix_socket') ?? '',
             'DB_USERNAME' => $connection->getConfig('username') ?? '',
             'DB_PASSWORD' => $connection->getConfig('password') ?? '',
@@ -303,6 +306,45 @@ final class ClientSsrQueryBudgetTest extends TestCase
             ->assertSee('/themes/clientarea/QRuser/assets/css/bootstrap.min.css', false)
             ->assertSee('Fixture Client');
         $this->assertSame('QRuser', \Tests\Support\RenderedViewData::first()['Setting']['templates']);
+    }
+
+    public static function themeOverrideSources(): iterable
+    {
+        yield 'query theme' => [true];
+        yield 'cookie theme' => [false];
+    }
+
+    #[DataProvider('themeOverrideSources')]
+    public function test_custom_theme_override_keeps_full_profile_when_configured_default_is_qruser(bool $query): void
+    {
+        $views = sys_get_temp_dir().'/zjmf-profile-theme-'.bin2hex(random_bytes(8));
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($views));
+        $root = $views.'/themes/clientarea/profile-theme';
+        File::ensureDirectoryExists($root.'/layouts');
+        File::put($root.'/layouts/app.blade.php', "<main>@yield('content')</main>");
+        File::put($root.'/supporttickets.blade.php', <<<'BLADE'
+            @extends($themeLayout)@section('content'){{ $Userinfo['customs'][0]['value'] }}|{{ $Userinfo['gateways'][0]['title'] }}|{{ $Userinfo['client_group']['group_name'] }}|{{ $Userinfo['user']['api_password'] }}@endsection
+            BLADE);
+        $this->app['view']->getFinder()->prependLocation($views);
+        DB::table('configuration')->insert(['setting' => 'clientarea_default_themes', 'value' => 'QRuser']);
+        DB::table('clients')->where('id', 7)->update(['api_password' => aesPasswordEncode('theme-owner-api-key')]);
+        DB::table('client_groups')->insert(['id' => 1, 'group_name' => 'Theme group']);
+        DB::table('plugin')->insert(['name' => 'theme-gateway', 'title' => 'Theme gateway', 'module' => 'gateways', 'status' => 1]);
+        DB::table('customfields')->insert(['id' => 50, 'type' => 'client', 'fieldname' => 'Theme field', 'adminonly' => 0]);
+        DB::table('customfieldsvalues')->insert(['fieldid' => 50, 'relid' => 7, 'value' => 'Theme value']);
+        $cookies = $_COOKIE;
+        try {
+            unset($_COOKIE['clientarea_theme']);
+            if (!$query) {
+                $_COOKIE['clientarea_theme'] = 'profile-theme';
+            }
+            $jwt = createJwt(['id' => 7, 'username' => 'Fixture Client']);
+            $this->get('/supporttickets'.($query ? '?theme=profile-theme' : ''), ['Authorization' => 'Bearer '.$jwt])
+                ->assertOk()->assertContent('<main>Theme value|Theme gateway|Theme group|theme-owner-api-key</main>');
+            $this->assertSame('profile-theme', \Tests\Support\RenderedViewData::first()['Setting']['templates']);
+        } finally {
+            $_COOKIE = $cookies;
+        }
     }
 
     #[DataProvider('independentThemeRoutes')]

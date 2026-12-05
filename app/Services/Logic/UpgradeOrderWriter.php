@@ -46,7 +46,7 @@ final class UpgradeOrderWriter
                     DB::table('clients')->where('id', $uid)->increment('credit', $previousInvoice->credit);
                     credit_log([
                         'uid' => $uid, 'desc' => 'Credit Removed from Invoice #'.$previousInvoice->id,
-                        'amount' => -$previousInvoice->credit, 'relid' => $previousInvoice->id,
+                        'amount' => -$previousInvoice->credit, 'relid' => $previousInvoice->id, 'operation_type' => 'invoice_remove', 'invoice_id' => $previousInvoice->id,
                     ]);
                 }
 

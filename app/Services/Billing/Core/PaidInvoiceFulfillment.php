@@ -329,15 +329,14 @@ final class PaidInvoiceFulfillment
 			}
 			$description = "Add Funds Invoice #" . $invoiceId;
 			// Count matching ledger rows to retain the meaning of historical credits and identical items.
-			$posted = \Illuminate\Support\Facades\DB::table("credit")->where("uid", $uid)->where("relid", $invoiceId)
-				->where("description", $description)->where("amount", $amount)->count();
+			$posted = app(CreditLedger::class)->rechargeOccurrences($uid, $invoiceId, $amount, $description);
 			if ($posted >= $occurrence) {
 				return;
 			}
 			if (\Illuminate\Support\Facades\DB::table("clients")->where("id", $uid)->increment("credit", $amount) !== 1) {
 				throw new \RuntimeException("Recharge customer not found");
 			}
-			if (!$this->context->credit_log(["uid" => $uid, "desc" => $description, "amount" => $amount, "relid" => $invoiceId, "notes" => $notes])) {
+			if (!$this->context->credit_log(["uid" => $uid, "desc" => $description, "amount" => $amount, "relid" => $invoiceId, "operation_type" => "recharge", "invoice_id" => $invoiceId, "notes" => $notes])) {
 				throw new \RuntimeException("Recharge credit ledger insert failed");
 			}
 		});

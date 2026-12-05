@@ -19,27 +19,35 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
     {
         parent::setUp();
 
-        $socket = getenv('ZJMF_BILLING_TEST_MYSQL_SOCKET');
-        if (!$socket) {
-            $this->markTestSkipped('Set ZJMF_BILLING_TEST_MYSQL_SOCKET to run isolated billing concurrency tests.');
-        }
-        $socket = realpath($socket);
-        $this->assertIsString($socket);
-        $this->assertStringNotContainsString(';', $socket);
-        $this->assertSame('socket', filetype($socket));
+        if (getenv('ZJMF_TEST_MYSQL') === '1') {
+            $this->assertIsolatedTestDatabase();
+            $this->connection = config('database.connections.mysql');
+            $this->connection['prefix'] = 'shd_';
+            $this->mysql = DB::connection()->getPdo();
+        } else {
+            $socket = getenv('ZJMF_BILLING_TEST_MYSQL_SOCKET');
+            if (!$socket) {
+                $this->markTestSkipped('Set ZJMF_BILLING_TEST_MYSQL_SOCKET to run isolated billing concurrency tests.');
+            }
+            $socket = realpath($socket);
+            $this->assertIsString($socket);
+            $this->assertStringNotContainsString(';', $socket);
+            $this->assertSame('socket', filetype($socket));
 
-        $user = getenv('ZJMF_BILLING_TEST_MYSQL_USER') ?: 'root';
-        $password = getenv('ZJMF_BILLING_TEST_MYSQL_PASSWORD') ?: '';
-        $this->mysql = new PDO('mysql:unix_socket='.$socket.';charset=utf8mb4', $user, $password);
-        $this->database = 'zjmf_admin_payment_test_'.bin2hex(random_bytes(8));
-        $this->mysql->exec('CREATE DATABASE `'.$this->database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-        $this->connection = [
-            'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $this->database,
-            'username' => $user, 'password' => $password, 'charset' => 'utf8mb4',
-            'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => false,
-        ];
+            $user = getenv('ZJMF_BILLING_TEST_MYSQL_USER') ?: 'root';
+            $password = getenv('ZJMF_BILLING_TEST_MYSQL_PASSWORD') ?: '';
+            $this->mysql = new PDO('mysql:unix_socket='.$socket.';charset=utf8mb4', $user, $password);
+            $this->database = 'zjmf_admin_payment_test_'.bin2hex(random_bytes(8));
+            $this->mysql->exec('CREATE DATABASE `'.$this->database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+            $this->connection = [
+                'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $this->database,
+                'username' => $user, 'password' => $password, 'charset' => 'utf8mb4',
+                'collation' => 'utf8mb4_unicode_ci', 'prefix' => 'shd_', 'strict' => false,
+            ];
+        }
         config(['database.default' => 'admin_payment_test', 'database.connections.admin_payment_test' => $this->connection]);
         $this->createBillingSchema();
+        (require database_path('migrations/2026_12_05_000003_add_credit_operation_provenance.php'))->up();
 
         DB::table('configuration')->insert([
             ['setting' => 'cookie_clientarea_nmae', 'value' => 'g2a_admin_invoice_fixture'],
@@ -102,6 +110,7 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => $invoiceStatus, 'payment_status' => $invoiceStatus, 'credit' => '3.00']);
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '17.00']);
         $this->assertDatabaseCount('credit', 1);
+        $this->assertDatabaseHas('credit', ['invoice_id' => 71, 'operation_type' => 'invoice_apply', 'amount' => '3.00']);
         $this->assertDatabaseCount('paid_invoice_dispatches', (int) $queued);
     }
 
@@ -200,6 +209,37 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
         $this->assertDatabaseCount('paid_invoice_dispatches', 1);
     }
 
+    public static function rechargeOccurrences(): iterable
+    {
+        yield 'first recharge posting' => [1];
+        yield 'second identical recharge item' => [2];
+    }
+
+    #[DataProvider('rechargeOccurrences')]
+    public function test_concurrent_recharge_fulfillment_posts_each_real_occurrence_once(int $occurrence): void
+    {
+        DB::table('invoices')->where('id', 71)->update(['type' => 'recharge', 'status' => 'Paid', 'payment_status' => 'Paid']);
+        if ($occurrence === 2) {
+            DB::table('clients')->where('id', 7)->update(['credit' => '25.25']);
+            DB::table('credit')->insert(['uid' => 7, 'relid' => 71, 'amount' => '5.25', 'balance' => '25.25',
+                'description' => 'Renamed first recharge', 'operation_type' => 'recharge', 'invoice_id' => 71]);
+        }
+        $workers = DB::transaction(function () use ($occurrence): array {
+            DB::table('clients')->where('id', 7)->lockForUpdate()->first();
+            $payload = ['id' => 71, 'occurrence' => $occurrence];
+            $workers = [$this->startWorker('recharge', $payload), $this->startWorker('recharge', $payload)];
+            foreach ($workers as $worker) {
+                $this->assertWaitingForLock($worker, 'clients');
+            }
+
+            return $workers;
+        });
+        $this->assertSame([200, 200], array_map($this->finishWorker(...), $workers));
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => bcadd('20.00', bcmul('5.25', (string) $occurrence, 2), 2)]);
+        $this->assertDatabaseCount('credit', $occurrence);
+        $this->assertSame($occurrence, DB::table('credit')->where('invoice_id', 71)->where('operation_type', 'recharge')->count());
+    }
+
     public static function creditLimitPairs(): iterable
     {
         yield 'admin and home' => ['credit-admin', 'credit-home'];
@@ -256,7 +296,10 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
     {
         $input = json_encode(['connection' => $this->connection, 'operation' => $operation, 'payload' => $payload], JSON_THROW_ON_ERROR);
         $worker = new Process([PHP_BINARY, base_path('tests/Fixtures/admin_invoice_mysql_worker.php')], base_path(), [
-            'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
+            'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'DB_CONNECTION' => 'mysql',
+            'DB_DATABASE' => $this->connection['database'], 'DB_HOST' => $this->connection['host'] ?? '127.0.0.1',
+            'DB_PORT' => (string) ($this->connection['port'] ?? 3306),
+            'DB_USERNAME' => $this->connection['username'], 'DB_PASSWORD' => $this->connection['password'],
             'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'SESSION_SERIALIZATION' => 'php',
             'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'ZJMF_ADMIN_PREFIX' => 'admin',
             'APP_KEY' => 'base64:'.base64_encode(str_repeat('i', 32)),
@@ -270,18 +313,31 @@ class AdminManualInvoiceMysqlConcurrencyTest extends TestCase
     private function assertWaitingForLock(Process $worker, string $table = 'invoices'): void
     {
         $deadline = microtime(true) + 8;
-        $query = $this->mysql->prepare(
+        $query = getenv('ZJMF_TEST_MYSQL') === '1' ? null : $this->mysql->prepare(
             "SELECT trx_query FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ? AND trx_state = 'LOCK WAIT'"
         );
         do {
             $header = json_decode(explode("\n", $worker->getOutput())[0], true);
             if (isset($header['thread'])) {
-                $query->execute([$header['thread']]);
-                $statement = $query->fetchColumn();
-                $query->closeCursor();
-                if (is_string($statement)) {
-                    $this->assertStringContainsString('`shd_'.$table.'`', $statement);
-                    return;
+                $this->assertTrue($header['provenance'], 'Workers must see the migrated ledger columns.');
+                if ($query === null) {
+                    foreach ($this->mysql->query('SHOW FULL PROCESSLIST')->fetchAll(PDO::FETCH_ASSOC) as $process) {
+                        if ((int) $process['Id'] === (int) $header['thread'] && in_array($process['Command'], ['Query', 'Execute'], true)
+                            && str_contains((string) $process['Info'], '`shd_'.$table.'`')
+                            && str_contains(strtolower((string) $process['Info']), 'for update')) {
+                            // The parent holds this exact row; this live locking SELECT cannot finish yet.
+                            $this->assertTrue($worker->isRunning());
+                            return;
+                        }
+                    }
+                } else {
+                    $query->execute([$header['thread']]);
+                    $statement = $query->fetchColumn();
+                    $query->closeCursor();
+                    if (is_string($statement)) {
+                        $this->assertStringContainsString('`shd_'.$table.'`', $statement);
+                        return;
+                    }
                 }
             }
             usleep(100_000);

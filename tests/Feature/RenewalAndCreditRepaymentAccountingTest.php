@@ -26,9 +26,11 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         $this->createTables();
+        if (DB::connection()->getDriverName() === 'mysql') {
+            (require database_path('migrations/2026_12_05_000003_add_credit_operation_provenance.php'))->up();
+        }
         (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
         (require base_path('database/migrations/2026_12_02_000004_create_paid_invoice_effects_table.php'))->up();
         (require base_path('database/migrations/2026_12_02_000005_create_paid_upstream_renewals_table.php'))->up();
@@ -57,7 +59,8 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->debt(75, '99.99', ['delete_time' => 1]);
         $flipped = false;
         DB::listen(function (QueryExecuted $query) use (&$flipped): void {
-            if (!$flipped && str_contains($query->sql, 'order by "id" asc') && str_starts_with($query->sql, 'select "id" from "invoices"')) {
+            $sql = str_replace('`', '"', $query->sql);
+            if (!$flipped && str_contains($sql, 'order by "id" asc') && str_starts_with($sql, 'select "id" from "invoices"')) {
                 $flipped = true;
                 DB::table('invoices')->where('id', 73)->update(['status' => 'Paid', 'use_credit_limit' => 1]);
             }
@@ -91,7 +94,7 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->assertSame(400, $invoices->createRenew(51, 0, true, $due)['status']);
         $this->assertNotNull(DB::table('invoices')->find($old));
         DB::table('host')->where('id', 51)->update(['billingcycle' => 'monthly']);
-        DB::unprepared("CREATE TRIGGER fail_renewal BEFORE INSERT ON renew_cycle BEGIN SELECT RAISE(ABORT, 'synthetic failed renewal'); END");
+        $this->rejectDatabaseWrite('fail_renewal', 'INSERT', 'renew_cycle', 'synthetic failed renewal');
         $this->assertSame(400, $invoices->createRenew(51, 0, true, $due)['status']);
         $this->assertSame($old, DB::table('invoices')->sole()->id);
         $this->assertSame($old, DB::table('invoice_items')->sole()->invoice_id);
@@ -249,10 +252,10 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $old = $this->renewal(['credit' => '1.25', 'total' => '8.75']);
         $item = DB::table('invoice_items')->sole();
         $cycle = DB::table('renew_cycle')->sole();
-        DB::unprepared("CREATE TRIGGER fail_renewal_refund BEFORE INSERT ON credit BEGIN SELECT RAISE(ABORT, 'synthetic renewal refund ledger failure'); END");
+        $this->rejectDatabaseWrite('fail_renewal_refund', 'INSERT', 'credit', 'synthetic renewal refund ledger failure');
         $refundTransactionLevel = null;
         DB::connection()->beforeExecuting(function (string $sql) use (&$refundTransactionLevel): void {
-            if (str_starts_with($sql, 'insert into "credit"')) {
+            if (str_starts_with(str_replace('`', '"', $sql), 'insert into "credit"')) {
                 $refundTransactionLevel = DB::transactionLevel();
             }
         });
@@ -475,7 +478,7 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
     public function test_failed_renewal_payment_rolls_back_balance_ledger_state_and_due_date(): void
     {
         $invoiceId = $this->renewal();
-        DB::unprepared("CREATE TRIGGER fail_due_date BEFORE UPDATE ON host BEGIN SELECT RAISE(ABORT, 'synthetic failed host update'); END");
+        $this->rejectDatabaseWrite('fail_due_date', 'UPDATE', 'host', 'synthetic failed host update');
 
         $this->assertSame(400, (new Invoices())->useCreditPay($invoiceId)['status']);
         $this->assertEquals('30.00', DB::table('clients')->find(7)->credit);

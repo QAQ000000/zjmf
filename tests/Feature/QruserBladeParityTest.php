@@ -747,12 +747,8 @@ final class QruserBladeParityTest extends TestCase
 
     private function seedTemplateLookups(): void
     {
-        config([
-            'database.default' => 'sqlite',
-            'database.connections.sqlite.database' => ':memory:',
-            'database.connections.sqlite.prefix' => '',
-        ]);
-        DB::purge('sqlite');
+        $this->assertIsolatedTestDatabase();
+        DB::connection()->setTablePrefix('');
         $this->createProductEditTables(['configuration', 'product_first_groups', 'product_groups', 'news_type', 'news_menu']);
         DB::table('product_first_groups')->insert(['id' => 1, 'name' => 'Compute']);
         DB::table('product_groups')->insert(['id' => 2, 'gid' => 1, 'name' => 'Cloud Instances', 'tagline' => 'Compute services']);

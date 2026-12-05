@@ -80,7 +80,7 @@ class InvoiceBalance
                     'uid' => $invoice['uid'],
                     'desc' => 'Credit Applied to Invoice #'.$invoice['id'],
                     'amount' => $debit,
-                    'relid' => $invoice['id'],
+                    'relid' => $invoice['id'], 'operation_type' => 'invoice_apply', 'invoice_id' => $invoice['id'],
                 ]);
             }
 
@@ -112,7 +112,7 @@ class InvoiceBalance
                     'uid' => $current['uid'],
                     'desc' => 'Credit Removed from Invoice #'.$current['id'],
                     'amount' => bcsub('0', $credit, 2),
-                    'relid' => $current['id'],
+                    'relid' => $current['id'], 'operation_type' => 'invoice_remove', 'invoice_id' => $current['id'],
                 ]);
             }
 

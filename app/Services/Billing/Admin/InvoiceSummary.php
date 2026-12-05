@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing\Admin;
 
+use Illuminate\Support\Facades\DB;
+
 final class InvoiceSummary
 {
     public function __construct(private readonly InvoiceContext $context) {}
@@ -51,12 +53,30 @@ final class InvoiceSummary
 			}
 		}
 		$gateways = gateway_list("gateways", 0);
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("b.credit as user_credit,b.is_open_credit_limit,b.credit_limit_balance,a.notes,a.uid")->field("a.subtotal as sub,a.use_credit_limit,a.id,a.uid,a.type,b.username,a.create_time,a.due_time,a.paid_time,a.subtotal,a.total,a.status,a.credit,a.payment,a.last_capture_attempt")->leftJoin("clients b ", "a.uid = b.id")->withAttr("payment", function ($value, $data) use($gateways, $id) {
-			$count = \App\Support\ThinkDbBridge::name("accounts")->where("invoice_id", $id)->where("delete_time", 0)->count();
-			if ($data["use_credit_limit"] == 1 && $this->getInterfacePay($id, $data["uid"]) == 0 && $data["credit"] == 0) {
+        $accountRows = DB::table("accounts")->where("invoice_id", $id)
+            ->get(["id", "amount_in", "amount_out", "refund", "delete_time", "gateway",
+                DB::raw("refund = 0 AND gateway <> '' AS refundable")]);
+        $activeAccounts = $accountRows->filter(static fn ($row): bool => $row->delete_time !== null && $row->delete_time == 0);
+        $interfacePay = 0;
+        $netReceipts = 0;
+        foreach ($activeAccounts as $account) {
+            // Keep the legacy per-row addition/subtraction and its numeric coercion.
+            $netReceipts += $account->amount_in;
+            $netReceipts -= $account->amount_out;
+            if (isset($account->amount_in)) {
+                $interfacePay += $account->amount_in;
+                $interfacePay -= $account->amount_out;
+            }
+        }
+        // The latest gateway historically includes deleted records.
+        $latestGateway = $accountRows->filter(static fn ($row): bool => $row->refund !== null && $row->refund == 0)
+            ->sortByDesc("id")->first()?->gateway;
+		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("a")->field("b.credit as user_credit,b.is_open_credit_limit,b.credit_limit_balance,a.notes,a.uid")->field("a.subtotal as sub,a.use_credit_limit,a.id,a.uid,a.type,b.username,a.create_time,a.due_time,a.paid_time,a.subtotal,a.total,a.status,a.credit,a.payment,a.last_capture_attempt")->leftJoin("clients b ", "a.uid = b.id")->withAttr("payment", function ($value, $data) use($gateways, $activeAccounts, $interfacePay, $latestGateway) {
+			$count = $activeAccounts->count();
+			if ($data["use_credit_limit"] == 1 && $interfacePay == 0 && $data["credit"] == 0) {
 				return "信用额支付";
 			}
-			$gateway = \App\Support\ThinkDbBridge::name("accounts")->where("invoice_id", $id)->where("refund", 0)->order("id", "desc")->value("gateway");
+			$gateway = $latestGateway;
 			if ($data["credit"] > 0 && $count > 0) {
 				if (!empty($gateway)) {
 					foreach ($gateways as $v) {
@@ -106,7 +126,7 @@ final class InvoiceSummary
 		$uid = $invoices["uid"];
 		$virtual_credit = $invoices["subtotal"] - $invoices["total"] - $invoices["credit"];
 		$credit_limit_is_pay = 1;
-		if ($invoices["credit"] > 0 || $this->getInterfacePay($id, $uid)) {
+		if ($invoices["credit"] > 0 || $interfacePay) {
 			$credit_limit_is_pay = 0;
 			$invoices["use_credit_limit"] = 0;
 		}
@@ -119,30 +139,33 @@ final class InvoiceSummary
 		$amount = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $id)->where("delete_time", 0)->sum("amount");
 		$invoices["notes"] = htmlspecialchars_decode($invoices["notes"] ?? "");
 		$invoices["subtotal"] = $currency["prefix"] . bcsub($amount, 0, 2) . $currency["suffix"];
-		$invoice_logic = new \app\common\logic\Invoices();
-		$paid = $invoice_logic->refundAndApply($id);
+		$creditRefund = $this->creditRefund($id, $invoices["type"]);
+		$paid = bcadd($netReceipts, $creditRefund, 2);
 		$surplus = bcsub($amount, $paid);
-		$invoices["pay_amount"] = $this->getInterfacePay($id, $uid);
+		$invoices["pay_amount"] = $interfacePay;
 		$invoices["pay_amount"] = $currency["prefix"] . bcsub($invoices["pay_amount"], 0, 2) . $currency["suffix"];
 		$invoices["surplus"] = $surplus;
 		$invoices["credit_zh"] = $currency["prefix"] . bcsub($invoices["credit"], 0, 2) . $currency["suffix"];
 		$invoices["surplus_zh"] = $currency["prefix"] . bcsub($surplus, 0, 2) . $currency["suffix"];
-		$invoice_logic = new \app\common\logic\Invoices();
 		if ($invoices["use_credit_limit"] == 0) {
-			$total = $invoice_logic->refundAndApply($id);
+			$total = $paid;
 			if ($total == $invoices["subtotal"]) {
 				$invoices["status"] = "Paid";
 			}
 		}
 		$invoices["status_zh"] = config("invoice_payment_status")[$invoices["status"]] ?? "";
 		$invoice_items = \App\Support\ThinkDbBridge::name("invoice_items")->field("id,description,amount,taxed,rel_id,type")->where("invoice_id", $id)->where("delete_time", 0)->select()->toArray();
-		$billing_cycle = config("coupon_cycle") ?? [];
+		$hostIds = array_column(array_filter($invoice_items, static fn (array $item): bool => $item["type"] === "host"), "rel_id");
+        $hosts = $hostIds ? \App\Support\ThinkDbBridge::name("host")->field("id,productid,domain,dedicatedip,billingcycle")
+            ->whereIn("id", array_unique($hostIds))->select()->toArray() : [];
+        $hosts = array_column($hosts, null, "id");
+        $billing_cycle = config("coupon_cycle") ?? [];
 		foreach ($invoice_items as &$m) {
 			$m = array_map(function ($v) {
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 			}, $m);
 			if ($m["type"] == "host") {
-				$host_data = \App\Support\ThinkDbBridge::name("host")->field("domain,dedicatedip,billingcycle")->where("id", $m["rel_id"])->find();
+				$host_data = $hosts[$m["rel_id"]] ?? null;
 				$new_des = explode("\n", $m["description"] ?? "");
 				$description_parts = explode("(", $new_des[0]);
 				// Only enrich the legacy generated format. Custom descriptions and
@@ -154,7 +177,6 @@ final class InvoiceSummary
 				}
 			}
 		}
-		$gateways = gateway_list("gateways", 0);
 		$accounts = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->field("a.id,a.pay_time,a.gateway,a.trans_id,a.amount_in,a.amount_in as _amount_in,a.amount_out,a.fees,c.prefix,c.suffix,a.invoice_id")->leftJoin("currencies c", "a.currency = c.code")->withAttr("amount_in", function ($value, $data) use($currency) {
 			if ($value > 0) {
 				if (!$data["prefix"]) {
@@ -180,10 +202,27 @@ final class InvoiceSummary
 			}
 			return $data["prefix"] . $value . $data["suffix"];
 		})->where("a.invoice_id", $id)->where("a.delete_time", 0)->select()->toArray();
-		$refund_accounts = \App\Support\ThinkDbBridge::name("accounts")->field("id,currency,pay_time as create_time,trans_id,amount_in")->where("invoice_id", $id)->where("delete_time", 0)->where("refund", 0)->where("gateway", "<>", "")->column("id");
-		$credit_log_uses = \App\Support\ThinkDbBridge::name("credit")->field("id,create_time as pay_time,amount,amount as amount_in,description as gateway,relid")->withAttr("amount_in", function ($value) use($currency) {
+		$refund_accounts = $activeAccounts->filter(static fn ($row): bool => (bool) $row->refundable)->pluck("id")->all();
+        $refundTotals = $activeAccounts->isEmpty() ? [] : DB::table("accounts")->whereIn("refund", $activeAccounts->pluck("id"))
+            ->where("delete_time", 0)->groupBy("refund")->selectRaw("refund, SUM(amount_out) AS amount_out")->pluck("amount_out", "refund")->all();
+		$ledger = app(\App\Services\Billing\Core\CreditLedger::class);
+        [$creditCondition, $creditBindings] = $ledger->displayCondition($id);
+        $creditColumns = "id,create_time as pay_time,amount,amount as amount_in,description as gateway,relid";
+        if ($ledger->hasProvenance()) {
+            $creditColumns .= ",operation_type";
+        }
+        $credit_log_uses = \App\Support\ThinkDbBridge::name("credit")->field($creditColumns)->withAttr("amount_in", function ($value) use($currency) {
 			return $currency["prefix"] . $value . $currency["suffix"];
-		})->withAttr("gateway", function ($value) use($id) {
+		})->withAttr("gateway", function ($value, $data) use($id) {
+            $operation = $data["operation_type"] ?? "";
+            if ($operation !== "") {
+                return match ($operation) {
+                    \App\Services\Billing\Core\CreditLedger::APPLY => lang("已使用余额"),
+                    \App\Services\Billing\Core\CreditLedger::REMOVE => lang("已移除余额"),
+                    \App\Services\Billing\Core\CreditLedger::RENEW => lang("余额支付续费账单"),
+                    default => $value,
+                };
+            }
 			if ($value == "Credit Applied to Invoice #{$id}") {
 				return lang("已使用余额");
 			}
@@ -194,20 +233,19 @@ final class InvoiceSummary
 				return lang("余额支付续费账单");
 			}
 			return $value;
-		})->where("description", "like", "%Credit Applied to Invoice #{$id}")->whereOr("description", "like", "%Credit Removed from Invoice #{$id}")->whereOr("description", "like", "%Credit Applied to Renew Invoice #{$id}")->whereOr(function (\think\db\Query $query) use($id) {
-			$query->where("description", "Credit Applied")->where("relid", $id);
-		})->select()->toArray();
+		})->whereRaw($creditCondition, $creditBindings)->select()->toArray();
 		if ($accounts) {
 			$accounts = array_column($accounts, null, "id");
 			foreach ($accounts as $key => $val) {
 				$accounts[$key]["type"] = "account";
-				$amount_out = \App\Support\ThinkDbBridge::name("accounts")->where("refund", $val["id"])->where("delete_time", 0)->sum("amount_out");
+				$amount_out = (float) ($refundTotals[$val["id"]] ?? 0);
 				$amount_in = $val["_amount_in"];
 				$diff = bcsub($amount_in, $amount_out, 2);
 				$accounts[$key]["diff_amount"] = $diff;
 			}
 		}
 		foreach ($credit_log_uses as $k => $v) {
+            unset($v["operation_type"]);
 			$v["id"] = "";
 			$v["trans_id"] = "";
 			$v["fees"] = "";
@@ -221,7 +259,7 @@ final class InvoiceSummary
 		foreach ($accounts as $key => $val) {
 			$accounts[$key]["is_refund"] = 0;
 			if ($val["type"] == "credit") {
-				$credit = $invoice_logic->creditRefund($id);
+				$credit = $creditRefund;
 				if ($credit > 0 && ($val["gateway"] == "已使用余额" || $val["gateway"] == "余额支付续费账单")) {
 					$accounts[$key]["is_refund"] = 1;
 				}
@@ -232,27 +270,51 @@ final class InvoiceSummary
 				$accounts[$key]["is_refund"] = 0;
 			}
 		}
-		foreach ($invoice_items as &$invoice_item) {
-			if ($invoice_item["type"] == "host") {
-				$host = \App\Support\ThinkDbBridge::name("host")->find($invoice_item["rel_id"]);
-				if (!$host) {
-					continue;
-				}
-				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray();
-				$tmp_arr = [];
-				if (!empty($customfields[0])) {
-					foreach ($customfields as $v) {
-						if ($v["showorder"]) {
-							$customfieldsvalues = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where([["fieldid", "=", $v["id"]], ["relid", "=", $host["id"]]])->value("value");
-							$tmp_arr[] = "{$v["fieldname"]}={$customfieldsvalues}";
-						}
-					}
-				}
-				$invoice_item["description"] .= "\n" . implode("\n", $tmp_arr);
-			}
-		}
+		$this->appendCustomFields($invoice_items, $hosts);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "invoices" => $invoices, "invoice_items" => $invoice_items, "accounts" => array_values($accounts), "exists_pay" => $exists_pay ?? []]);
 	}
+
+    private function creditRefund(int $invoiceId, string $type): string
+    {
+        return app(\App\Services\Billing\Core\CreditLedger::class)->refundableAmount($invoiceId, $type);
+    }
+
+    private function appendCustomFields(array &$items, array $hosts): void
+    {
+        if (!$hosts) {
+            return;
+        }
+        $fields = \App\Support\ThinkDbBridge::name("customfields")->where("type", "product")
+            ->whereIn("relid", array_unique(array_column($hosts, "productid")))->select()->toArray();
+        $fieldsByProduct = [];
+        $fieldIds = [];
+        foreach ($fields as $field) {
+            if ($field["showorder"]) {
+                $fieldsByProduct[$field["relid"]][] = $field;
+                $fieldIds[] = $field["id"];
+            }
+        }
+        $values = $fieldIds ? \App\Support\ThinkDbBridge::name("customfieldsvalues")
+            ->whereIn("fieldid", $fieldIds)->whereIn("relid", array_keys($hosts))->order("id")->select()->toArray() : [];
+        $valuesByHost = [];
+        foreach ($values as $value) {
+            // value() used the first matching record, including a nullable value.
+            if (!array_key_exists($value["fieldid"], $valuesByHost[$value["relid"]] ?? [])) {
+                $valuesByHost[$value["relid"]][$value["fieldid"]] = $value["value"];
+            }
+        }
+        foreach ($items as &$item) {
+            $host = $item["type"] === "host" ? ($hosts[$item["rel_id"]] ?? null) : null;
+            if ($host === null) {
+                continue;
+            }
+            $lines = [];
+            foreach ($fieldsByProduct[$host["productid"]] ?? [] as $field) {
+                $lines[] = $field["fieldname"] . "=" . ($valuesByHost[$host["id"]][$field["id"]] ?? null);
+            }
+            $item["description"] .= "\n" . implode("\n", $lines);
+        }
+    }
 
 	public function getInterfacePay($id, $uid)
 	{

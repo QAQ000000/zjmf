@@ -61,8 +61,9 @@ class AdminBaseController extends BaseController
 			echo json_encode(["status" => 405, "msg" => "您还没有登录"]);
 			exit;
 		}
-		if (!$this->isAdminBootstrapRequest()) {
-			\App\Support\ThinkDbBridge::name("user")->where("id", $sessionAdminId)->update(["last_act_time" => time()]);
+		if (!$this->isAdminBootstrapRequest() && (int) ($user['last_act_time'] ?? 0) < time() - 60) {
+			\App\Support\ThinkDbBridge::name("user")->where("id", $sessionAdminId)
+				->where('last_act_time', '<', time() - 60)->update(["last_act_time" => time()]);
 		}
 		if ($this->request->get("page") && $this->request->get("page") >= 1) {
 			$this->page = $this->request->get("page");

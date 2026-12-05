@@ -53,5 +53,5 @@ function _credit_log($uid, $description, $amount, $rel_id = 0, $notes = "")
 function credit_log($data)
 {
 	$client_credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $data["uid"])->value("credit");
-	return \App\Support\ThinkDbBridge::name("credit")->insert(["uid" => $data["uid"], "description" => $data["desc"], "amount" => $data["amount"], "relid" => $data["relid"] ?? 0, "notes" => $data["notes"] ?? "", "balance" => $client_credit, "create_time" => time(), "aff_refund" => $data["aff_refund"] ?? 0]);
+	return \App\Support\ThinkDbBridge::name("credit")->insert(["uid" => $data["uid"], "description" => $data["desc"], "amount" => $data["amount"], "relid" => $data["relid"] ?? 0, "notes" => $data["notes"] ?? "", "balance" => $client_credit, "create_time" => time(), "aff_refund" => $data["aff_refund"] ?? 0] + app(\App\Services\Billing\Core\CreditLedger::class)->attributes($data));
 }

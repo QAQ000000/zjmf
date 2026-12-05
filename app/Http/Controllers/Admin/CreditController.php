@@ -38,6 +38,7 @@ class CreditController extends GetUserController
 		$count = db("credit")->where("uid", $uid)->count();
 		$user = \App\Support\ThinkDbBridge::name("clients")->alias("a")->field("username,credit,b.prefix,b.suffix")->leftJoin("currencies b", "a.currency = b.id")->where("a.id", $uid)->find();
 		foreach ($res as $key => &$val) {
+                unset($val["operation_type"], $val["invoice_id"]);
 			$val["detailed"] = $val["balance"];
 			if (strpos($val["description"], "Invoice") && preg_match('/\d+/', $val["description"], $arr) === 1) {
 				$relid = $arr[0];
@@ -108,6 +109,9 @@ class CreditController extends GetUserController
 		if ($res && !$this->mayAccessClientId((int) $res["uid"])) {
 			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
 		}
+        if ($res) {
+            unset($res["operation_type"], $res["invoice_id"]);
+        }
 		return jsonrule(["data" => $res, "status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 	/**

@@ -13,8 +13,9 @@ final class ProductCache
 		if (!is_array($pids)) {
 			$pids = [$pids];
 		}
+		$products = $pids ? $this->context->product->getProducts($pids) : [];
 		foreach ($pids as $pid) {
-			$tmp = $this->context->product->getProducts([$pid]);
+			$tmp = isset($products[$pid]) ? [$pid => $products[$pid]] : [];
 			Cache::forever($this->context->detailKey() . $pid, json_encode($tmp));
 			unset($tmp);
 		}

@@ -2,7 +2,6 @@
 
 namespace App\Services\Settings;
 
-use App\Support\ThinkDbBridge;
 use Closure;
 use app\admin\validate\ConfigGeneralValidate;
 use think\Request;
@@ -30,11 +29,6 @@ final class SettingsContext
 
     public function save(array $values): void
     {
-        ThinkDbBridge::transaction(function () use ($values): void {
-            foreach ($values as $setting => $value) {
-                // updateConfiguration also maintains the existing cache contract.
-                updateConfiguration($setting, $value);
-            }
-        });
+        app(ConfigurationStore::class)->save($values);
     }
 }

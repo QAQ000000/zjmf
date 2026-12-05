@@ -107,7 +107,7 @@ final class RenewalInvoiceReplacement
 		if (DB::table("clients")->where("id", $uid)->increment("credit", $amount) !== 1) {
 			throw new \RuntimeException("Renewal customer balance could not be restored");
 		}
-		if (!$this->context->credit_log(["uid" => $uid, "desc" => $description, "amount" => $amount, "relid" => $invoiceId])) {
+		if (!$this->context->credit_log(["uid" => $uid, "desc" => $description, "amount" => $amount, "relid" => $invoiceId, "operation_type" => "refund_to_credit", "invoice_id" => $invoiceId])) {
 			throw new \RuntimeException("Renewal refund could not be recorded");
 		}
 	}

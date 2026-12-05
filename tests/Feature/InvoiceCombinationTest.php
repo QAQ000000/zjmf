@@ -37,6 +37,9 @@ class InvoiceCombinationTest extends TestCase
             });
         }
         (require database_path('migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
+        if (DB::connection()->getDriverName() === 'mysql') {
+            (require database_path('migrations/2026_12_05_000003_add_credit_operation_provenance.php'))->up();
+        }
         (require database_path('migrations/2026_11_28_000011_add_gateway_receipt_currency_to_accounts.php'))->up();
         (require database_path('migrations/2026_11_28_000012_add_combined_into_to_invoices.php'))->up();
         DB::table('configuration')->insert([
@@ -181,8 +184,7 @@ class InvoiceCombinationTest extends TestCase
     public function test_combined_payment_rolls_back_if_a_source_cannot_be_settled(): void
     {
         $id = $this->postJson('/combine_invoices', ['ids' => [61, 62]])->assertJsonPath('status', 200)->json('data.invoice_id');
-        DB::unprepared("CREATE TRIGGER refuse_second_child BEFORE UPDATE OF status ON invoices
-            WHEN NEW.id = 62 BEGIN SELECT RAISE(ABORT, 'synthetic second child failure'); END");
+        $this->rejectDatabaseWrite('refuse_second_child', 'UPDATE OF status', 'invoices', 'synthetic second child failure', 'NEW.id = 62');
         $this->assertFalse($this->receipt($id, 85, 'retry-parent'));
         $this->assertDatabaseHas('invoices', ['id' => 61, 'status' => 'Unpaid']);
         $this->assertDatabaseHas('invoices', ['id' => $id, 'status' => 'Unpaid']);

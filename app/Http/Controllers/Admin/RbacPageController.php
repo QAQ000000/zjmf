@@ -72,6 +72,7 @@ class RbacPageController extends AdminBaseController
 			$auth = array_filter((array) ($data["auth"] ?? []), function ($x) {
 				return $x > 0 && is_numeric($x);
 			});
+			$auth = AdminAccess::canonicalRuleIds($auth);
 			if (!AdminAccess::mayAssignRules((int) cmf_get_current_admin_id(), $auth)) {
 				return jsonrule(["status" => 403, "msg" => "不能分配超出自身权限范围的规则"], 403);
 			}
@@ -174,6 +175,7 @@ class RbacPageController extends AdminBaseController
 			$auth = array_filter((array) ($data["auth"] ?? []), function ($x) {
 				return $x > 0 && is_numeric($x);
 			});
+			$auth = AdminAccess::canonicalRuleIds($auth);
 			if (!AdminAccess::mayAssignRules((int) cmf_get_current_admin_id(), $auth)) {
 				return jsonrule(["status" => 403, "msg" => "不能分配超出自身权限范围的规则"], 403);
 			}

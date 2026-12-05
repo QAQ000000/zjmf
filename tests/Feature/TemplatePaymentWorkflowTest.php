@@ -25,8 +25,7 @@ class TemplatePaymentWorkflowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         config(['app.key' => 'base64:'.base64_encode(str_repeat('z', 32))]);
         Queue::fake();
         $this->createTables();
@@ -153,7 +152,7 @@ class TemplatePaymentWorkflowTest extends TestCase
     {
         $this->seedInvoice();
         $this->seedMapping();
-        DB::statement("CREATE TRIGGER fail_invoice_move BEFORE UPDATE OF invoiceid ON orders BEGIN SELECT RAISE(ABORT, 'fixture order write failure'); END");
+        $this->rejectDatabaseWrite('fail_invoice_move', 'UPDATE OF invoiceid', 'orders', 'fixture order write failure');
 
         $this->billing(['pay' => 'true', 'use_credit' => 0])->assertOk()->assertSee('ErrorMsg');
         $this->assertDatabaseHas('invoices', ['id' => 71, 'total' => 100, 'suffix' => 0]);
@@ -258,7 +257,7 @@ class TemplatePaymentWorkflowTest extends TestCase
     public function test_recharge_failure_rolls_back_existing_credit_and_returns_before_check_json(): void
     {
         $this->seedInvoice(['type' => 'recharge', 'credit' => 5]);
-        DB::statement("CREATE TRIGGER fail_recharge_item BEFORE INSERT ON invoice_items BEGIN SELECT RAISE(ABORT, 'fixture recharge line failure'); END");
+        $this->rejectDatabaseWrite('fail_recharge_item', 'INSERT', 'invoice_items', 'fixture recharge line failure');
         $this->post('/pay?action=recharge', ['amount' => '10.00', 'payment' => 'Dpayment', 'beforeCheck' => 1])
             ->assertOk()->assertJsonPath('status', 400);
         $this->assertSame(0, DB::transactionLevel());

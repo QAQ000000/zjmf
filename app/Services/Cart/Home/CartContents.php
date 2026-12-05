@@ -52,7 +52,7 @@ final class CartContents
 			$pos = $param["pos"];
 		}
 		$uid = $request->uid;
-		$shop = new \app\common\logic\Shop($uid);
+		$shop = new \app\common\logic\Shop($uid, false);
 		$pagedata = $shop->getShopPageData($currency, $pos);
 		$pagedata["gateway_list"] = gateway_list("gateways");
 		$pagedata["default_gateway"] = getGateway($uid);

@@ -187,7 +187,7 @@ class ClientHostSiblingReadTest extends TestCase
         $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
         $transferred = false;
         DB::listen(function (QueryExecuted $query) use (&$transferred): void {
-            if (!$transferred && str_contains($query->sql, 'from "pricing"')) {
+            if (!$transferred && preg_match('/\bfrom\s+["`]?pricing["`]?(?:\s|$)/i', $query->sql)) {
                 $transferred = true;
                 DB::table('host')->where('id', 41)->update(['uid' => 8]);
             }
@@ -202,11 +202,13 @@ class ClientHostSiblingReadTest extends TestCase
     public function test_local_flow_package_uses_the_owned_product_and_servers_catalogue(): void
     {
         $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
-        DB::connection()->getPdo()->sqliteCreateFunction(
-            'FIND_IN_SET',
-            static fn ($needle, $list) => (int) in_array((string) $needle, explode(',', $list), true),
-            2,
-        );
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction(
+                'FIND_IN_SET',
+                static fn ($needle, $list) => (int) in_array((string) $needle, explode(',', $list), true),
+                2,
+            );
+        }
         DB::table('products')->where('id', 11)->update(['api_type' => 'normal', 'type' => 'dcim', 'config_option1' => 'rent']);
         DB::table('host')->where('id', 41)->update(['bwlimit' => 300, 'bwusage' => 150, 'dcim_area' => 23, 'dcim_os' => 24]);
         DB::table('servers')->insert(['id' => 3]);

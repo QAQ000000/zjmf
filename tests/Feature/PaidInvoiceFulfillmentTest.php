@@ -21,10 +21,12 @@ class PaidInvoiceFulfillmentTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->createTables();
+        if (DB::connection()->getDriverName() === 'mysql') {
+            (require database_path('migrations/2026_12_05_000003_add_credit_operation_provenance.php'))->up();
+        }
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'synthetic-fulfillment-user']);
         DB::table('clients')->insert(['id' => 7, 'username' => 'Client', 'credit' => '10.00']);
         DB::table('invoices')->insert(['id' => 71, 'uid' => 7, 'status' => 'Paid', 'invoice_num' => 'INV71']);
@@ -200,8 +202,8 @@ class PaidInvoiceFulfillmentTest extends TestCase
     {
         config([
             'queue.default' => 'database',
-            'queue.connections.database.connection' => 'sqlite',
-            'queue.failed.database' => 'sqlite',
+            'queue.connections.database.connection' => DB::getDefaultConnection(),
+            'queue.failed.database' => DB::getDefaultConnection(),
         ]);
         $this->app->forgetInstance('queue.failer');
         foreach (['000001_create_failed_jobs_table', '000002_create_laravel_jobs_table'] as $migration) {
@@ -215,7 +217,7 @@ class PaidInvoiceFulfillmentTest extends TestCase
 
     private function denyRechargeLedgerWrites(): void
     {
-        DB::unprepared("CREATE TRIGGER deny_recharge_ledger BEFORE INSERT ON credit BEGIN SELECT RAISE(ABORT, 'synthetic recharge ledger failure'); END");
+        $this->rejectDatabaseWrite('deny_recharge_ledger', 'INSERT', 'credit', 'synthetic recharge ledger failure');
     }
 
     private function workInvoiceQueue(): void

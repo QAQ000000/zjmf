@@ -45,13 +45,7 @@ final class InvoiceRecords
 	public function creditRefund($invoiceid)
 	{
 		$type = \Illuminate\Support\Facades\DB::table("invoices")->where("id", $invoiceid)->value("type");
-		$apply = \Illuminate\Support\Facades\DB::table("credit")->where("description", "like", "%Credit Applied to Invoice #%")->where("relid", $invoiceid)->sum("amount");
-		$renew_apply = 0;
-		if ($type == "renew") {
-			$renew_apply = \Illuminate\Support\Facades\DB::table("credit")->where("description", "Credit Applied to Renew Invoice #{$invoiceid}")->sum("amount");
-		}
-		$remove = \Illuminate\Support\Facades\DB::table("credit")->where("description", "like", "%Credit Removed from Invoice #%")->where("relid", $invoiceid)->sum("amount");
-		return bcadd((string) $apply, bcadd((string) $renew_apply, (string) $remove, 2), 2);
+		return app(CreditLedger::class)->refundableAmount((int) $invoiceid, (string) $type);
 	}
 
 	public function productDivertCancelInvoices($hostid)

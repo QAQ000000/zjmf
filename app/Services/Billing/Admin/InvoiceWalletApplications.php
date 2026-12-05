@@ -103,7 +103,7 @@ final class InvoiceWalletApplications
 					if (\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->where("credit", ">=", $amount)->setDec("credit", $amount) !== 1) {
 						throw new \RuntimeException("Balance changed before applying credit");
 					}
-					$this->context->credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $id, "amount" => $amount, "relid" => $id]);
+					$this->context->credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $id, "amount" => $amount, "relid" => $id, "operation_type" => "invoice_apply", "invoice_id" => $id]);
 				}
 				if ($fullyPaid) {
 					$combination->settle($invoice, $invoiceData["paid_time"], $invoice_logic);
@@ -190,7 +190,7 @@ final class InvoiceWalletApplications
 				]) !== 1 || \App\Support\ThinkDbBridge::name("clients")->where("id", $invoice["uid"])->setInc("credit", $amount) !== 1) {
 					throw new \RuntimeException("Invoice credit could not be returned");
 				}
-				$this->context->credit_log(["uid" => $invoice["uid"], "desc" => "Credit Removed from Invoice #" . $id,
+				$this->context->credit_log(["uid" => $invoice["uid"], "desc" => "Credit Removed from Invoice #" . $id, "operation_type" => "invoice_remove", "invoice_id" => $id,
 					"amount" => bcsub("0", $amount, 2), "relid" => $id]);
 				return (int) $invoice["uid"];
 			});

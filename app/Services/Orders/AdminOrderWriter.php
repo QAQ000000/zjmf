@@ -141,7 +141,7 @@ final class AdminOrderWriter
             if ($debited !== 1) {
                 throw new RuntimeException('支付失败:余额不足');
             }
-            credit_log(['uid' => $uid, 'desc' => 'Credit Applied to Invoice #'.$invoiceId, 'amount' => $credit, 'relid' => $invoiceId]);
+            credit_log(['uid' => $uid, 'desc' => 'Credit Applied to Invoice #'.$invoiceId, 'amount' => $credit, 'relid' => $invoiceId, 'operation_type' => 'invoice_apply', 'invoice_id' => $invoiceId]);
         }
 
         return $invoiceId;

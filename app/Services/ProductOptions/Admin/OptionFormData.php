@@ -25,8 +25,9 @@ final class OptionFormData
             } elseif ($paytype == "free") {
                 $field = [];
             } elseif ($paytype == "recurring") {
+                $productPrices = $this->productPrices($pid, $currencies);
                 foreach ($currencies as $v) {
-                    $product_pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $v["id"])->where("relid", $pid)->find();
+                    $product_pricing = $productPrices[$v["id"]] ?? [];
                     $price_type = config("price_type");
                     foreach ($price_type as $vv) {
                         if ($product_pricing[$vv[0]] >= 0 && $vv[0] != "onetime" && $vv[0] != "free") {
@@ -72,8 +73,9 @@ final class OptionFormData
                 $field .= ",p.osetupfee,p.onetime";
             } elseif ($paytype == "free") {
             } elseif ($paytype == "recurring") {
+                $productPrices = $this->productPrices($pid, $currencies);
                 foreach ($currencies as $v) {
-                    $product_pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $v["id"])->where("relid", $pid)->find();
+                    $product_pricing = $productPrices[$v["id"]] ?? [];
                     foreach ($price_type as $vv) {
                         if ($product_pricing[$vv[0]] >= 0 && $vv[0] != "onetime" && $vv[0] != "free") {
                             $field .= ",p." . $vv[1] . ",p." . $vv[0];
@@ -90,26 +92,28 @@ final class OptionFormData
         }
         $option = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->find();
         $optiontype = $option["option_type"];
+        $suboptionsQuery = \App\Support\ThinkDbBridge::name("product_config_options_sub")
+            ->where("config_id", $cid)->order("sort_order ASC")->order("id ASC");
         if ($optiontype == 3) {
-            $suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->order("sort_order ASC")->order("id ASC")->limit(1)->select();
-            $suboptionsfilter = [];
-            foreach ($suboptions as $key => $suboption) {
-                $subid = $suboption["id"];
-                $pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("p")->field("c.code,p.currency" . $field)->leftJoin("currencies c", "c.id = p.currency")->where("p.type", "configoptions")->where("p.relid", $subid)->select();
-                $suboption["child"] = $pricings;
-                $suboption["cost"] = [];
-                $suboptionsfilter[$key] = $suboption;
+            $suboptionsQuery->limit(1);
+        }
+        $suboptions = $suboptionsQuery->select()->toArray();
+        $pricesBySuboption = [];
+        if ($suboptions) {
+            $prices = \App\Support\ThinkDbBridge::name("pricing")->alias("p")->field("c.code,p.currency" . $field . ",p.relid as export_relid")
+                ->leftJoin("currencies c", "c.id = p.currency")->where("p.type", "configoptions")
+                ->whereIn("p.relid", array_column($suboptions, "id"))->select()->toArray();
+            foreach ($prices as $price) {
+                $subid = $price["export_relid"];
+                unset($price["export_relid"]);
+                $pricesBySuboption[$subid][] = $price;
             }
-        } else {
-            $suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->order("sort_order ASC")->order("id ASC")->select();
-            $suboptionsfilter = [];
-            foreach ($suboptions as $key => $suboption) {
-                $subid = $suboption["id"];
-                $pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("p")->field("c.code,p.currency" . $field)->leftJoin("currencies c", "c.id = p.currency")->where("p.type", "configoptions")->where("p.relid", $subid)->select();
-                $suboption["child"] = $pricings;
-                $suboption["cost"] = [];
-                $suboptionsfilter[$key] = $suboption;
-            }
+        }
+        $suboptionsfilter = [];
+        foreach ($suboptions as $key => $suboption) {
+            $suboption["child"] = new \App\Support\ThinkCollection($pricesBySuboption[$suboption["id"]] ?? []);
+            $suboption["cost"] = [];
+            $suboptionsfilter[$key] = $suboption;
         }
         $is_upstream_percent_product = false;
         if ($option["upstream_id"] > 0) {
@@ -159,5 +163,17 @@ final class OptionFormData
         $linkAgeList = $getLinkAgeList($cid);
         unset($is_upstream_percent_product);
         return ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "currencies" => $currencies, "option" => $option ?? "", "suboptions" => $suboptionsfilter, "products_type" => $products_type, "pay_type" => $paytype, "pay_type_recurring" => $pay_type_recurring, "pay_ontrial_status" => $pay_ontrial_status, "type" => config("configurable_option_type_name"), "product" => $product ?? [], "link_age_list" => $linkAgeList];
+    }
+
+    private function productPrices(int $pid, array $currencies): array
+    {
+        $rows = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $pid)
+            ->whereIn("currency", array_column($currencies, "id"))->select()->toArray();
+        $prices = [];
+        foreach ($rows as $row) {
+            $prices[$row["currency"]] ??= $row;
+        }
+
+        return $prices;
     }
 }

@@ -187,7 +187,7 @@ final class ManualPayments
 			if ($debit !== 1) {
 				throw new \DomainException("余额不足");
 			}
-			$this->context->credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $id, "amount" => $wallet, "relid" => $id, "notes" => $invoice["notes"]]);
+			$this->context->credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $id, "amount" => $wallet, "relid" => $id, "operation_type" => "invoice_apply", "invoice_id" => $id, "notes" => $invoice["notes"]]);
 		}
 
 		$newCredit = bcadd($credit, $wallet, 2);
@@ -213,7 +213,7 @@ final class ManualPayments
 					->update(["refund_credit" => 1]);
 			}
 		} elseif ($invoice["type"] === "recharge") {
-			$this->context->credit_log(["uid" => $uid, "desc" => "Invoice #{$id} Recharge", "amount" => $amount, "relid" => $id]);
+			$this->context->credit_log(["uid" => $uid, "desc" => "Invoice #{$id} Recharge", "amount" => $amount, "relid" => $id, "operation_type" => "recharge", "invoice_id" => $id]);
 		}
 
 		$description = sprintf($this->context->lang()["Invoice_admin_addPay"], $uid, $id);

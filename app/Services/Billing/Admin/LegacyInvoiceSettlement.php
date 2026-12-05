@@ -62,7 +62,7 @@ final class LegacyInvoiceSettlement
 			} elseif ($v["type"] == "recharge") {
 				$res4 = db("clients")->where("id", $invoiceId)->setInc("credit", $invoiceInfo["total"]);
 				$lang = $this->context->get_system_lang();
-				$this->context->credit_log(["uid" => $invoiceInfo["uid"], "desc" => sprintf($lang["recharge_ok"], $invoiceId), "amount" => $invoiceInfo["total"], "relid" => $invoiceId]);
+				$this->context->credit_log(["uid" => $invoiceInfo["uid"], "desc" => sprintf($lang["recharge_ok"], $invoiceId), "amount" => $invoiceInfo["total"], "relid" => $invoiceId, "operation_type" => "recharge", "invoice_id" => $invoiceId]);
 			} elseif ($v["type"] == "upgrade") {
 				$cart = new \app\common\logic\Cart();
 				$cart->doUpgrade($v["rel_id"]);

@@ -11,6 +11,7 @@ class Renew
 	public $uid;
 	private $params = [];
 	private $pay_type;
+	private array $pricingInputs = [];
 	public function __construct()
 	{
 	}
@@ -70,11 +71,13 @@ class Renew
 	/** @see Renewal\BatchRenewal::batchRenew() */
 	public function batchRenew($hids, $billingcycles)
 	{
+		$this->pricingInputs = [];
 		return (new Renewal\BatchRenewal($this->renewalContext()))->batchRenew($hids, $billingcycles);
 	}
 	/** @see Renewal\SingleRenewal::renew() */
 	public function renew($hid, $billingcycle)
 	{
+		$this->pricingInputs = [];
 		return (new Renewal\SingleRenewal($this->renewalContext()))->renew($hid, $billingcycle);
 	}
 	/** @see Renewal\RenewalQuote::renewalEndTime() */
@@ -91,6 +94,15 @@ class Renew
 	public function calculatedPrice($hostid, $compute_cycle = "", $type = 0, $flags = 1)
 	{
 		return (new Renewal\RenewalQuote($this->renewalContext()))->calculatedPrice($hostid, $compute_cycle, $type, $flags);
+	}
+	/** Explicitly reuse immutable inputs while rendering several renewal preview cycles. */
+	public function preparePricingInput(int $hostId, array $known = []): array
+	{
+		return $this->pricingInputs[$hostId] = (new Renewal\RenewalQuote($this->renewalContext()))->preparePricingInput($hostId, $known);
+	}
+	public function pricingInput(int $hostId): ?array
+	{
+		return $this->pricingInputs[$hostId] ?? null;
 	}
 	/** @see Renewal\FreeRenewalFulfillment::renewHandleIn() */
 	protected function renewHandleIn($billingcycle, $hid)

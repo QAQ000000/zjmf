@@ -30,16 +30,7 @@ function configuration($config, $default = [])
 
 function updateConfiguration($setting, $value)
 {
-	$data["value"] = $value ?? "";
-	$result = \App\Support\ThinkDbBridge::name("configuration")->whereRaw("setting = :setting", ["setting" => $setting])->find();
-	if (!empty($result)) {
-		$data["update_time"] = time();
-		\App\Support\ThinkDbBridge::name("configuration")->whereRaw("setting = :setting", ["setting" => $setting])->update($data);
-	} else {
-		$data["create_time"] = time();
-		$data["setting"] = $setting;
-		\App\Support\ThinkDbBridge::name("configuration")->insertGetId($data);
-	}
+	app(\App\Services\Settings\ConfigurationStore::class)->save([$setting => $value]);
 	return true;
 }
 

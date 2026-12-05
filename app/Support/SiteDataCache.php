@@ -16,7 +16,7 @@ final class SiteDataCache
     public const DEBUG_HITS_ATTRIBUTE = 'zjmf.debug.request_cache_hits';
 
     private const TABLE_GROUPS = [
-        'configuration' => ['configuration'],
+        'configuration' => ['configuration', 'configuration_schema'],
         'plugin' => ['menus', 'gateways'],
         'menu_active' => ['menus'],
         'menus' => ['menus'],
@@ -30,11 +30,21 @@ final class SiteDataCache
         'role_user' => ['admin_roles'],
         'auth_rule' => ['admin_rules'],
         'clients' => ['clients'],
+        'credit' => ['ledger_schema'],
         'host' => ['host_binding_columns'],
-        'products' => ['host_binding_columns'],
+        'products' => ['host_binding_columns', 'web_catalogue'],
+        'product_groups' => ['web_catalogue'],
+        'product_first_groups' => ['web_catalogue'],
+        'certifi_person' => ['certification'],
+        'certifi_company' => ['certification'],
+        'customfields' => ['depot'],
+        'customfieldsvalues' => ['depot'],
+        'cancel_reason' => ['cancel_reasons'],
     ];
 
-    private const REQUEST_ONLY = ['clients', 'admin_user', 'admin_web_token', 'admin_roles', 'host_binding_columns'];
+    private const SCHEMA_ONLY = ['ledger_schema', 'configuration_schema', 'host_binding_columns'];
+
+    private const REQUEST_ONLY = ['clients', 'admin_user', 'admin_web_token', 'admin_roles', 'host_binding_columns', 'certification', 'ledger_schema', 'configuration_schema'];
 
     private WeakMap $requestValues;
 
@@ -49,7 +59,7 @@ final class SiteDataCache
         $group = explode(':', $key, 2)[0];
         $namespace = $this->namespace($connection);
         if (in_array($group, self::REQUEST_ONLY, true)) {
-            return $connection->transactionLevel() > 0
+            return $connection->transactionLevel() > 0 && !in_array($group, self::SCHEMA_ONLY, true)
                 ? $load()
                 : $this->rememberForRequest($namespace, $group, $key, $load);
         }
@@ -98,6 +108,9 @@ final class SiteDataCache
             return;
         }
         $groups = self::TABLE_GROUPS[substr($table, strlen($prefix))] ?? [];
+        if (!preg_match('/^\s*(?:create|drop|alter)\b/i', $event->sql)) {
+            $groups = array_values(array_diff($groups, self::SCHEMA_ONLY));
+        }
         if ($groups !== []) {
             $this->invalidate($connection, $groups);
         }
@@ -141,6 +154,9 @@ final class SiteDataCache
     private function rememberForRequest(string $namespace, string $group, string $key, Closure $load): mixed
     {
         $request = $this->request();
+        if ($request === null && in_array($group, self::SCHEMA_ONLY, true) && app()->bound('request')) {
+            $request = request();
+        }
         if ($request === null) {
             return $load();
         }
@@ -160,6 +176,9 @@ final class SiteDataCache
     private function forgetRequestValues(string $namespace, array $groups): void
     {
         $request = $this->request();
+        if ($request === null && array_intersect($groups, self::SCHEMA_ONLY) !== [] && app()->bound('request')) {
+            $request = request();
+        }
         if ($request !== null && isset($this->requestValues[$request])) {
             $values = $this->requestValues[$request];
             foreach ($groups as $group) {

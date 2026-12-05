@@ -53,10 +53,10 @@ class Product extends Model
 		}
 		return $data;
 	}
-	public function getProductCycle($pid, $currency_id, $hid = "", $billingcycle = "", $amount = "", $uid = "", $billingcycle1 = "", $amounts1 = 0, $flag = "", $upgrade = 0)
+	public function getProductCycle($pid, $currency_id, $hid = "", $billingcycle = "", $amount = "", $uid = "", $billingcycle1 = "", $amounts1 = 0, $flag = "", $upgrade = 0, ?array $preloaded = null)
 	{
-		$product_info = (array) DB::table("products")->where("id", $pid)->first();
-		$pricing = (array) DB::table("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->first();
+		$product_info = $preloaded["product"] ?? (array) DB::table("products")->where("id", $pid)->first();
+		$pricing = $preloaded["pricing"] ?? (array) DB::table("pricing")->where("type", "product")->where("currency", $currency_id)->where("relid", $pid)->first();
 		$pay_type = json_decode($product_info["pay_type"] ?? "", true);
 		if (!$product_info || !is_array($pay_type) || !is_string($pay_type["pay_type"] ?? null)
 			|| ($pay_type["pay_type"] !== "recurring" && !array_key_exists($pay_type["pay_type"], (array) config("billing_cycle")))) {
@@ -65,7 +65,14 @@ class Product extends Model
 		$cycle = config("billing_cycle");
 		$price_type = config("price_type");
 		$cycle_filter = [];
-		$renew_logic = new \App\Services\Logic\Renew();
+		$renew_logic = $preloaded["renewal"] ?? new \App\Services\Logic\Renew();
+		$quote = static function ($hostId, $cycle, $type, $flags) use ($renew_logic, $product_info, $pricing, $preloaded) {
+			if ($cycle !== "free" && $renew_logic->pricingInput((int) $hostId) === null) {
+				$renew_logic->preparePricingInput((int) $hostId, ["product" => $product_info, "pricing" => $pricing]
+					+ array_intersect_key($preloaded ?? [], ["currency" => true]));
+			}
+			return $renew_logic->calculatedPrice($hostId, $cycle, $type, $flags);
+		};
 		$currentCycle = $billingcycle1 ?: $billingcycle;
 		if (empty($amounts1)) {
 			$amounts1 = bcsub(0, 0, 2);
@@ -79,81 +86,45 @@ class Product extends Model
 					continue;
 				}
 				$cycle_cmp = [];
-				if ($pay_type["pay_type"] == $v && isset($pricing[$v]) && $pricing[$v] >= 0) {
-					$cycle_cmp["setup_fee"] = $pricing[$price_type[$v][1]];
-					$cycle_cmp["price"] = $pricing[$price_type[$v][0]];
-					$cycle_cmp["billingcycle"] = $v;
-					$cycle_cmp["billingcycle_zh"] = $cycle[$v];
-					if ($hid) {
-						if ($billingcycle != $v) {
-							if (!empty($billingcycle1)) {
-								if ($billingcycle1 == $v) {
-									$cycle_cmp["amount"] = $amounts1;
-									$cycle_cmp["saleproducts"] = 0.0;
-								} else {
-									$amount = $renew_logic->calculatedPrice($hid, $v, 1, $flag);
-									$cycle_cmp["amount"] = $amount["price_cycle"];
-									$cycle_cmp["saleproducts"] = $amount["price_sale_cycle"];
-								}
+				if (!isset($pricing[$v]) || $pricing[$v] < 0
+					|| ($pay_type["pay_type"] != $v && !($pay_type["pay_type"] == "recurring" && $v != "onetime" && $v != "free"))) {
+					continue;
+				}
+				$cycle_cmp["setup_fee"] = $pricing[$price_type[$v][1]];
+				$cycle_cmp["price"] = $pricing[$price_type[$v][0]];
+				$cycle_cmp["billingcycle"] = $v;
+				$cycle_cmp["billingcycle_zh"] = $cycle[$v];
+				if ($hid) {
+					if ($billingcycle != $v) {
+						if (!empty($billingcycle1)) {
+							if ($billingcycle1 == $v) {
+								$cycle_cmp["amount"] = $amounts1;
+								$cycle_cmp["saleproducts"] = 0.0;
 							} else {
-								$amount = $renew_logic->calculatedPrice($hid, $v, 1, $flag);
+								$amount = $quote($hid, $v, 1, $flag);
 								$cycle_cmp["amount"] = $amount["price_cycle"];
 								$cycle_cmp["saleproducts"] = $amount["price_sale_cycle"];
 							}
 						} else {
-							if ($billingcycle != $billingcycle1) {
-								$amount = $renew_logic->calculatedPrice($hid, $v, 1, $flag);
-								$cycle_cmp["amount"] = $amount["price_cycle"];
-								$cycle_cmp["saleproducts"] = $amount["price_sale_cycle"];
-							} else {
-								$cycle_cmp["amount"] = $amounts1;
-								$cycle_cmp["saleproducts"] = 0.0;
-							}
+							$amount = $quote($hid, $v, 1, $flag);
+							$cycle_cmp["amount"] = $amount["price_cycle"];
+							$cycle_cmp["saleproducts"] = $amount["price_sale_cycle"];
 						}
 					} else {
-						$cycle_cmp["amount"] = $amounts1;
-						$cycle_cmp["saleproducts"] = 0.0;
-					}
-					$cycle_filter[] = $cycle_cmp;
-				} else {
-					if ($pay_type["pay_type"] == "recurring" && isset($pricing[$v]) && $pricing[$v] >= 0 && $v != "onetime" && $v != "free") {
-						$cycle_cmp["setup_fee"] = $pricing[$price_type[$v][1]];
-						$cycle_cmp["price"] = $pricing[$price_type[$v][0]];
-						$cycle_cmp["billingcycle"] = $v;
-						$cycle_cmp["billingcycle_zh"] = $cycle[$v];
-						if ($hid) {
-							if ($billingcycle != $v) {
-								if (!empty($billingcycle1)) {
-									if ($billingcycle1 == $v) {
-										$cycle_cmp["amount"] = $amounts1;
-										$cycle_cmp["saleproducts"] = 0.0;
-									} else {
-										$amount = $renew_logic->calculatedPrice($hid, $v, 1, $flag);
-										$cycle_cmp["amount"] = $amount["price_cycle"];
-										$cycle_cmp["saleproducts"] = $amount["price_sale_cycle"];
-									}
-								} else {
-									$amount = $renew_logic->calculatedPrice($hid, $v, 1, $flag);
-									$cycle_cmp["amount"] = $amount["price_cycle"];
-									$cycle_cmp["saleproducts"] = $amount["price_sale_cycle"];
-								}
-							} else {
-								if ($billingcycle != $billingcycle1) {
-									$amount = $renew_logic->calculatedPrice($hid, $v, 1, $flag);
-									$cycle_cmp["amount"] = $amount["price_cycle"];
-									$cycle_cmp["saleproducts"] = $amount["price_sale_cycle"];
-								} else {
-									$cycle_cmp["amount"] = $amounts1;
-									$cycle_cmp["saleproducts"] = 0.0;
-								}
-							}
+						if ($billingcycle != $billingcycle1) {
+							$amount = $quote($hid, $v, 1, $flag);
+							$cycle_cmp["amount"] = $amount["price_cycle"];
+							$cycle_cmp["saleproducts"] = $amount["price_sale_cycle"];
 						} else {
 							$cycle_cmp["amount"] = $amounts1;
 							$cycle_cmp["saleproducts"] = 0.0;
 						}
-						$cycle_filter[] = $cycle_cmp;
 					}
+				} else {
+					$cycle_cmp["amount"] = $amounts1;
+					$cycle_cmp["saleproducts"] = 0.0;
 				}
+				$cycle_filter[] = $cycle_cmp;
 			}
 		}
 		$cycle_cmp = [];
@@ -163,7 +134,7 @@ class Product extends Model
 			$cycle_cmp["billingcycle"] = "free";
 			$cycle_cmp["billingcycle_zh"] = $cycle["free"];
 			if ($hid) {
-				$amount = $renew_logic->calculatedPrice($hid, "free", 1, $flag);
+				$amount = $quote($hid, "free", 1, $flag);
 				$cycle_cmp["amount"] = $amount["price_cycle"];
 				$cycle_cmp["saleproducts"] = $amount["price_sale_cycle"];
 			} else {
@@ -178,7 +149,7 @@ class Product extends Model
 			$cycle_cmp["billingcycle"] = "ontrial";
 			$cycle_cmp["billingcycle_zh"] = $cycle["ontrial"];
 			if ($hid) {
-				$amount = $renew_logic->calculatedPrice($hid, "ontrial", 1, $flag);
+				$amount = $quote($hid, "ontrial", 1, $flag);
 				$cycle_cmp["amount"] = $amount["price_cycle"];
 				$cycle_cmp["saleproducts"] = $amount["price_sale_cycle"];
 			} else {
@@ -189,11 +160,12 @@ class Product extends Model
 		}
 		if ($upgrade && !empty($cycle_filter)) {
 			$currencyid = getDefaultCurrencyId();
+			$cart_logic = new \App\Services\Logic\Cart();
+			$catalogue = $cart_logic->cataloguePricing([["id" => $pid]], $currencyid, $uid);
 			foreach ($cycle_filter as &$v) {
-				$cart_logic = new \App\Services\Logic\Cart();
 				$rebate_total = $setupfee_total = 0;
-				$config_total = $cart_logic->getProductDefaultConfigPrice($pid, $currencyid, $v["billingcycle"], $rebate_total, $setupfee_total);
-				$flag = getSaleProductUser($pid, $uid);
+				$config_total = $cart_logic->catalogueDefaultConfigPrice($catalogue, $pid, $currencyid, $v["billingcycle"], $rebate_total, $setupfee_total);
+				$flag = $catalogue["discounts"][$pid] ?? false;
 				$v["price"] = bcadd($v["price"], $v["setup_fee"], 2);
 				if ($flag) {
 					if ($flag["type"] == 1) {

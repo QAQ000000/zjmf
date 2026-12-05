@@ -32,7 +32,7 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
     {
         parent::setUp();
         defined('VIEW_TEMPLATE_RETURN_ARRAY') || define('VIEW_TEMPLATE_RETURN_ARRAY', true);
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         $this->createProductEditTables([
             'configuration', 'clients', 'currencies', 'user', 'customfields', 'customfieldsvalues',

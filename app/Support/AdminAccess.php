@@ -4,12 +4,30 @@ namespace App\Support;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 final class AdminAccess
 {
     public static function isSuperAdmin(int $adminId): bool
     {
         return $adminId === 1 || ($adminId > 0 && self::activeRoles($adminId)->where('r.id', 1)->exists());
+    }
+
+    public static function canonicalRuleIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($ids === []) {
+            return [];
+        }
+        $existing = DB::table('auth_rule')->whereIn('id', $ids)->pluck('id')->all();
+        $missing = array_diff($ids, $existing);
+        if ($missing === [] || !Schema::hasTable('auth_rule_aliases')) {
+            return $ids;
+        }
+        $aliases = DB::table('auth_rule_aliases as a')->join('auth_rule as r', 'r.id', '=', 'a.canonical_rule_id')
+            ->whereIn('a.old_rule_id', $missing)->pluck('a.canonical_rule_id', 'a.old_rule_id')->all();
+
+        return array_values(array_unique(array_map(static fn (int $id): int => (int) ($aliases[$id] ?? $id), $ids)));
     }
 
     public static function grants(int $adminId): Builder

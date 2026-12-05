@@ -67,7 +67,7 @@ final class RenewalBalancePayment
 						return ["status" => 400, "msg" => lang("INSUFFICIENT_PAYMENT_BALANCE")];
 					}
 					if (!$this->context->credit_log(["uid" => $uid, "desc" => "Credit Applied to Renew Invoice #" . $invoice_id,
-						"amount" => $charge, "relid" => $invoice_id])) {
+						"amount" => $charge, "relid" => $invoice_id, "operation_type" => "renewal_apply", "invoice_id" => $invoice_id])) {
 						throw new \RuntimeException("Renewal credit ledger insert failed");
 					}
 				}

@@ -11,13 +11,19 @@ use Illuminate\Support\Facades\Queue;
 try {
     $input = json_decode((string) fgets(STDIN), true, flags: JSON_THROW_ON_ERROR);
     $connection = $input['connection'];
-    if (!preg_match('/^zjmf_admin_payment_test_[a-f0-9]{16}$/D', $connection['database'])
-        || @filetype($connection['unix_socket']) !== 'socket') {
+    $legacySocket = preg_match('/^zjmf_admin_payment_test_[a-f0-9]{16}$/D', $connection['database'])
+        && @filetype($connection['unix_socket'] ?? '') === 'socket';
+    $managedMysql = getenv('ZJMF_TEST_MYSQL') === '1'
+        && preg_match('/^zjmf_test_[a-f0-9]{24}$/D', $connection['database'])
+        && $connection['host'] === (getenv('ZJMF_TEST_MYSQL_HOST') ?: '127.0.0.1')
+        && (int) $connection['port'] === (int) (getenv('ZJMF_TEST_MYSQL_PORT') ?: 15357);
+    if (!$legacySocket && !$managedMysql) {
         throw new RuntimeException('The worker requires an isolated admin billing database.');
     }
     require dirname(__DIR__, 2).'/vendor/autoload.php';
     $route = match ($input['operation']) {
         'combine' => ['POST', '/combine_invoices'],
+        'recharge' => ['POST', '/recharge-concurrency-fixture'],
         'gateway' => ['POST', '/gateway/fixture/index/notifyHandle'],
         'mark' => ['POST', '/admin/invoice/paid'],
         'post' => ['POST', '/admin/invoice/addpay'],
@@ -43,8 +49,18 @@ try {
         session(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
     }
     DB::statement('SET SESSION innodb_lock_wait_timeout = 20');
-    echo json_encode(['thread' => (int) DB::selectOne('SELECT CONNECTION_ID() AS id')->id], JSON_THROW_ON_ERROR)."\n";
+    echo json_encode(['thread' => (int) DB::selectOne('SELECT CONNECTION_ID() AS id')->id,
+        'provenance' => app(\App\Services\Billing\Core\CreditLedger::class)->hasProvenance()], JSON_THROW_ON_ERROR)."\n";
     flush();
+
+    if ($input['operation'] === 'recharge') {
+        $context = new \App\Services\Billing\Core\InvoiceContext(new \App\Services\Logic\Invoices(),
+            ['credit_log' => static fn (...$arguments) => credit_log(...$arguments)]);
+        (new \App\Services\Billing\Core\PaidInvoiceFulfillment($context))->postRecharge(
+            (int) $input['payload']['id'], 7, '5.25', '', (int) $input['payload']['occurrence']);
+        echo json_encode(['http' => 200, 'status' => 200], JSON_THROW_ON_ERROR)."\n";
+        exit(0);
+    }
 
     if ($input['operation'] === 'gateway') {
         $booked = (new OrderController())->orderPayHandle($input['payload']);

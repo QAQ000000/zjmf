@@ -138,15 +138,22 @@ class ViewBaseController extends CommonController
 	{
 		$data += ["ErrorMsg" => "", "SuccessMsg" => ""];
 		$setting["Setting"] = $this->ViewModel->setting();
-		$User = controller("User");
-		$data["Userinfo"] = request()->uid ? $User->index(new \think\Request(request())) : [];
+			$theme_name = VIEW_TEMPLATE_DIRECTORY === "clientarea"
+				? ThemeSelection::current("clientarea")
+				: ThemeSelection::resolve("clientarea", configuration("clientarea_default_themes"));
+			$native = $theme_name === 'QRuser';
+			$data["Userinfo"] = request()->uid ? app(\App\Services\Clients\ClientProfile::class)->read(
+				new \think\Request(request()), !$native || $tplName === 'details',
+				!$native || in_array($tplName, ['details', 'clientarea'], true),
+				!$native || in_array($tplName, ['apimanage', 'security'], true),
+			) : [];
 		if (\request()->uid) {
 			$saleId = (int) ($data["Userinfo"]["user"]["sale_id"] ?? 0);
 			$sale_info = $saleId ? \App\Support\ThinkDbBridge::name("user")->field("user_nickname")->find($saleId) : null;
 			$data["Userinfo"]["sale_name"] = $sale_info["user_nickname"] ?? "无";
 		}
 		if (!empty($data["Userinfo"]["second_verify_action_home"]) && count($data["Userinfo"]["second_verify_action_home"]) > 0) {
-			$getSecondVerifyPage = $User->getSecondVerifyPage();
+			$getSecondVerifyPage = controller("User")->getSecondVerifyPage();
 			$data["AllowType"] = $getSecondVerifyPage["data"]["allow_type"];
 		} else {
 			$data["AllowType"] = [];

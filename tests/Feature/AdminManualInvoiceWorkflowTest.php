@@ -24,6 +24,9 @@ class AdminManualInvoiceWorkflowTest extends TestCase
             'user', 'user_token',
         ]);
         Schema::create('options', static fn ($table) => $table->id());
+        if (DB::connection()->getDriverName() === 'mysql') {
+            (require database_path('migrations/2026_12_05_000003_add_credit_operation_provenance.php'))->up();
+        }
         (require database_path('migrations/2026_11_28_000006_track_dcim_add_on_delivery.php'))->up();
         (require database_path('migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
         (require database_path('migrations/2026_11_28_000012_add_combined_into_to_invoices.php'))->up();

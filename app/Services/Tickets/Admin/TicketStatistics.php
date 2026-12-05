@@ -2,6 +2,8 @@
 
 namespace App\Services\Tickets\Admin;
 
+use Illuminate\Support\Facades\DB;
+
 /** Admin ticket use cases behind the existing controller and department checks. */
 final class TicketStatistics
 {
@@ -49,59 +51,34 @@ final class TicketStatistics
         $end = intval($params["end"] ?? 0);
         $start = $start > 0 ? $start : strtotime(date("Y-m"));
         $end = $end > 0 ? $end : time();
-        $ticket_department_admin = \App\Support\ThinkDbBridge::name("ticket_department_admin")->field("admin_id")->select()->toArray();
-        $admins_id = array_unique(array_column($ticket_department_admin, "admin_id"));
-        $admins = \App\Support\ThinkDbBridge::name("user")->field("id,user_login,user_nickname")->whereIn("id", $admins_id)->select()->toArray();
-        $tickets = \App\Support\ThinkDbBridge::name("ticket")->where("create_time", ">=", $start)->where("create_time", "<=", $end)->select()->toArray();
-        $ticket_replys = \App\Support\ThinkDbBridge::name("ticket_reply")->where("create_time", ">=", $start)->where("create_time", "<=", $end)->select()->toArray();
-        foreach ($admins as $key => &$value) {
-            $value["ticket_count"] = 0;
-            $value["ticket_close"] = 0;
-            $value["ticket_star_count"] = 0;
-            $value["ticket_star_sum"] = 0;
-            $value["ticket_star_1"] = 0;
-            $value["ticket_star_2"] = 0;
-            $value["ticket_star_3"] = 0;
-            $value["ticket_star_4"] = 0;
-            $value["ticket_star_5"] = 0;
-            foreach ($tickets as $v) {
-                if ($v["handle"] == $value["id"]) {
-                    $value["ticket_count"]++;
-                    if ($v["status"] == 4) {
-                        $value["ticket_close"]++;
-                    }
-                }
-            }
-            foreach ($ticket_replys as $v) {
-                if ($v["admin_id"] == $value["id"]) {
-                    $value["ticket_star_sum"] += $v["star"];
-                    if ($v["star"] == 1) {
-                        $value["ticket_star_1"]++;
-                    }
-                    if ($v["star"] == 2) {
-                        $value["ticket_star_2"]++;
-                    }
-                    if ($v["star"] == 3) {
-                        $value["ticket_star_3"]++;
-                    }
-                    if ($v["star"] == 4) {
-                        $value["ticket_star_4"]++;
-                    }
-                    if ($v["star"] == 5) {
-                        $value["ticket_star_5"]++;
-                    }
-                }
-            }
+        $admins = DB::table("user as u")->whereIn("u.id", DB::table("ticket_department_admin")->select("admin_id"));
+        $count = (clone $admins)->count();
+        $tickets = DB::table("ticket")->whereBetween("create_time", [$start, $end])->groupBy("handle")
+            ->selectRaw("handle, COUNT(*) AS ticket_count, SUM(CASE WHEN status = 4 THEN 1 ELSE 0 END) AS ticket_close");
+        $replies = DB::table("ticket_reply")->whereBetween("create_time", [$start, $end])->groupBy("admin_id")
+            ->selectRaw("admin_id, SUM(star) AS ticket_star_sum");
+        $fields = ["ticket_count" => "t", "ticket_close" => "t", "ticket_star_count" => null, "ticket_star_sum" => "r"];
+        foreach (range(1, 5) as $star) {
+            $field = "ticket_star_".$star;
+            $replies->selectRaw("SUM(CASE WHEN star = ? THEN 1 ELSE 0 END) AS ".$field, [$star]);
+            $fields[$field] = "r";
         }
-        $count = count($admins);
-        $orderBy = array_column($admins, $order);
-        $limitStart = ($page - 1) * $limit;
-        if (strtolower($sort) == "desc") {
-            array_multisort($orderBy, SORT_DESC, $admins);
-        } else {
-            array_multisort($orderBy, SORT_ASC, $admins);
+        $admins->leftJoinSub($tickets, "t", "t.handle", "=", "u.id")
+            ->leftJoinSub($replies, "r", "r.admin_id", "=", "u.id")
+            ->select(["u.id", "u.user_login", "u.user_nickname"]);
+        foreach ($fields as $field => $alias) {
+            $column = $alias === null ? null : DB::connection()->getQueryGrammar()->wrap($alias.".".$field);
+            $admins->selectRaw(($column === null ? "0" : "COALESCE(".$column.", 0)")." AS ".$field);
         }
-        $admins = array_slice($admins, $limitStart, $limit);
+        // Keep the historical zero value and numeric JSON types of the PHP aggregation.
+        $admins = $admins->orderBy($order, strtolower($sort) === "desc" ? "desc" : "asc")
+            ->orderBy("u.id")->forPage($page, $limit)->get()->map(static function ($row) use ($fields): array {
+                $row = (array) $row;
+                foreach (array_keys($fields) as $field) {
+                    $row[$field] = (int) $row[$field];
+                }
+                return $row;
+            })->all();
         $result["status"] = 200;
         $result["msg"] = "工单统计数据获取成功";
         // $limit 可能为 0（参数缺省时 intval(null)=0），ceil($count / 0) 会 DivisionByZeroError

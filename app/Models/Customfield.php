@@ -97,6 +97,7 @@ class Customfield extends Model
 		$data = $this->getCustomValue($relid, $value_relid, $type);
 		if (!empty($update)) {
 			$time = time();
+			$rows = [];
 			foreach ($data as $v) {
 				if (isset($update[$v["id"]])) {
 					if (!empty($v["regexpr"]) && !preg_match("/" . str_replace("/", "\\/", $v["regexpr"]) . "/", $update[$v["id"]])) {
@@ -105,13 +106,15 @@ class Customfield extends Model
 					if ($v["fieldname"] == "select" && !in_array($update[$v["id"]], explode(",", $v["fieldoptions"]))) {
 						continue;
 					}
-					if ($v["vid"] > 0) {
-						DB::table("customfieldsvalues")->where("id", $v["vid"])->update(["value" => $update[$v["id"]], "update_time" => $time]);
-					} else {
-						DB::table("customfieldsvalues")->insert(["fieldid" => $v["id"], "relid" => $value_relid, "value" => $update[$v["id"]], "create_time" => $time, "update_time" => 0]);
-					}
+					$rows[] = ["id" => $v["vid"] ?: null, "fieldid" => $v["id"], "relid" => $value_relid,
+						"value" => $update[$v["id"]], "create_time" => $time, "update_time" => 0];
 				}
 			}
+			DB::transaction(static function () use ($rows, $time): void {
+				foreach (array_chunk($rows, 500) as $batch) {
+					DB::table("customfieldsvalues")->upsert($batch, ['id'], ['value', 'update_time' => DB::raw((string) $time)]);
+				}
+			});
 		}
 		return true;
 	}

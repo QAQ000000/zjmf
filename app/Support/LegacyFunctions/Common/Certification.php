@@ -2,13 +2,7 @@
 
 function checkCertify($uid)
 {
-	$personcertify = \App\Support\ThinkDbBridge::name("certifi_person")->where("auth_user_id", $uid)->where("status", 1)->find();
-	$companycertify = \App\Support\ThinkDbBridge::name("certifi_company")->where("auth_user_id", $uid)->where("status", 1)->find();
-	if (!empty($personcertify) || !empty($companycertify)) {
-		return true;
-	} else {
-		return false;
-	}
+	return app(\App\Services\Clients\ClientProfile::class)->approved((int) $uid);
 }
 
 /**

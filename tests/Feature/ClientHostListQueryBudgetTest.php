@@ -16,6 +16,10 @@ final class ClientHostListQueryBudgetTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        if (DB::connection()->getDriverName() === 'mysql') {
+            // This legacy navigation fixture deliberately uses the reserved zero ID.
+            DB::statement("SET SESSION sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO')");
+        }
 
         $this->createProductEditTables([
             'configuration', 'clients', 'currencies', 'plugin', 'hook_plugin', 'host', 'products', 'product_groups',
@@ -173,7 +177,10 @@ final class ClientHostListQueryBudgetTest extends TestCase
         $this->assertSame('Default 118', $options[19][$valueKey]);
         $this->assertSame(1, $this->countReads($queries, 'customfieldsvalues'));
         $this->assertSame(1, $this->countReads($queries, 'product_config_options_sub'));
-        $this->assertSame(2, $this->countReads($queries, 'pragma_table_xinfo'));
+        $metadata = DB::connection()->getDriverName() === 'mysql'
+            ? array_filter($queries, static fn (array $query): bool => preg_match('/\bfrom\s+information_schema\.columns\b/i', $query['query']) === 1)
+            : array_filter($queries, static fn (array $query): bool => str_contains($query['query'], 'pragma_table_xinfo'));
+        $this->assertCount(2, $metadata);
         $this->assertLessThanOrEqual($budget, $queryCount);
     }
 

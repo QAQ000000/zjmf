@@ -91,6 +91,11 @@ final class SiteViewData
 
     public function getDepot()
     {
+        return app(\App\Support\SiteDataCache::class)->remember('depot', fn (): array => $this->depotValues());
+    }
+
+    private function depotValues(): array
+    {
         $model = \App\Support\ThinkDbBridge::name("customfields")->field("fieldname,id")->where("type", "depot")->order("id", "desc")->select()->toArray();
         if (!$model) {
             return [];
@@ -99,7 +104,7 @@ final class SiteViewData
         $vals_data = \App\Support\ThinkDbBridge::name("customfieldsvalues")->whereIn("fieldid", $ids)->select()->toArray();
         $vals = array_column($vals_data, "value", "fieldid");
         foreach ($model as $key => $val) {
-            $model[$key]["value"] = $vals[$val["id"]];
+            $model[$key]["value"] = $vals[$val["id"]] ?? '';
         }
         return array_column($model, "value", "fieldname");
     }

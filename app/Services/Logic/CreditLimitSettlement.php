@@ -181,7 +181,7 @@ final class CreditLimitSettlement
     {
         $debited = DB::table('clients')->where('id', $uid)->where('credit', '>=', $amount)->decrement('credit', $amount);
         if ($debited !== 1 || !credit_log(['uid' => $uid, 'desc' => 'Credit Applied to Invoice #'.$invoiceId,
-            'amount' => $amount, 'relid' => $invoiceId])) {
+            'amount' => $amount, 'relid' => $invoiceId, 'operation_type' => 'invoice_apply', 'invoice_id' => $invoiceId])) {
             throw new RuntimeException('余额不足');
         }
     }

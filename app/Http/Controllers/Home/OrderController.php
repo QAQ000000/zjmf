@@ -116,11 +116,11 @@ class OrderController extends CommonController
 					$overpayment = bcsub($received, $cashRequired, 2);
 					if (bccomp($overpayment, "0", 2) > 0) {
 						$wallet->setInc("credit", (float) $overpayment);
-						credit_log(["uid" => $uid, "desc" => "Invoice #{$invoiceId} Overpayment", "amount" => $overpayment, "relid" => $invoiceId]);
+						credit_log(["uid" => $uid, "desc" => "Invoice #{$invoiceId} Overpayment", "amount" => $overpayment, "relid" => $invoiceId, "operation_type" => "overpayment", "invoice_id" => $invoiceId]);
 					}
 					if (bccomp($walletCredit, "0", 2) > 0) {
 						$wallet->setDec("credit", (float) $walletCredit);
-						credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #{$invoiceId}", "amount" => $walletCredit, "relid" => $invoiceId]);
+						credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #{$invoiceId}", "amount" => $walletCredit, "relid" => $invoiceId, "operation_type" => "invoice_apply", "invoice_id" => $invoiceId]);
 					}
 				}
 

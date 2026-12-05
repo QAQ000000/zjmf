@@ -4,6 +4,8 @@ namespace App\Services\Products\Catalogue;
 
 use App\Services\Logic\Cart;
 use App\Services\Logic\ProductDisplayCycle;
+use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\DB;
 
 final class ProductCatalogue
 {
@@ -16,40 +18,21 @@ final class ProductCatalogue
 				$query->whereIn("id", $pids);
 			}
 		};
-		$products = \App\Support\ThinkDbBridge::name("products")->where($where)->select()->toArray();
-		$products_filter = [];
-		foreach ($products as $product) {
-			$id = $product["id"];
-			$fields = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname,description,fieldtype,fieldoptions,regexpr,required,showorder,showinvoice,sortorder,showdetail")->where("type", "product")->where("relid", $id)->where("adminonly", 0)->where("showorder", 1)->order("sortorder desc")->select()->toArray();
-			$product_pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("a.*,b.code")->leftJoin("currencies b", "a.currency = b.id")->where("a.type", "product")->where("a.relid", $id)->where("b.default", 1)->select()->toArray();
-			$config_groups = \App\Support\ThinkDbBridge::name("product_config_groups")->alias("a")->leftJoin("product_config_links b", "a.id = b.gid")->field("a.id,a.name,a.description")->where("b.pid", $id)->select()->toArray();
-			$config_links_data = \App\Support\ThinkDbBridge::name("product_config_links")->where("pid", $id)->select()->toArray();
-			$oids_all = [];
-			foreach ($config_groups as $k => $v) {
-				$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $v["id"])->where("hidden", 0)->select()->toArray();
-				foreach ($options as $kk => $vv) {
-					$subs = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $vv["id"])->where("hidden", 0)->select()->toArray();
-					foreach ($subs as $kkk => $vvv) {
-						$pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("a")->field("a.*,b.code")->leftJoin("currencies b", "a.currency = b.id")->where("type", "configoptions")->where("relid", $vvv["id"])->where("b.default", 1)->select()->toArray();
-						$subs[$kkk]["pricings"] = $pricings;
-					}
-					$options[$kk]["sub"] = $subs;
-				}
-				$oids_all = array_merge($oids_all, array_column($options, "id"));
-				$config_groups[$k]["options"] = $options;
-			}
-			$advanced = \App\Support\ThinkDbBridge::name("product_config_options_links")->whereIn("config_id", array_unique($oids_all))->order("id", "asc")->select()->toArray();
-			foreach ($advanced as &$advance) {
-				$advance["sub_id"] = json_decode($advance["sub_id"], true);
-			}
-			$product["customfields"] = $fields;
-			$product["product_pricings"] = $product_pricings;
-			$product["advanced"] = $advanced;
-			$product["config_groups"] = $config_groups;
-			$product["config_links"] = array_column($config_links_data, "gid");
-			$products_filter[$id] = $product;
-		}
-		return $products_filter;
+        $selection = is_array($pids) ? $pids : (is_string($pids) ? explode(',', $pids) : []);
+        if (count($selection) > ProductConfigurationExport::BATCH_SIZE) {
+            $existingIds = [];
+            foreach (array_chunk($selection, ProductConfigurationExport::BATCH_SIZE) as $batch) {
+                // Keep MySQL's original comparison of caller input, then inline only IDs read from the database.
+                foreach (ThinkDbBridge::name('products')->whereIn('id', $batch)->column('id') as $existingId) {
+                    $existingIds[$existingId] = $existingId;
+                }
+            }
+            $products = DB::table('products')->whereIntegerInRaw('id', array_values($existingIds))
+                ->get()->map(static fn ($row): array => (array) $row)->all();
+        } else {
+            $products = ThinkDbBridge::name('products')->where($where)->select()->toArray();
+        }
+		return array_column((new ProductConfigurationExport())->attach($products), null, "id");
 	}
 	public function getList($pids = [])
 	{
@@ -65,6 +48,19 @@ final class ProductCatalogue
 		$currencyid = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("id");
 		$lists = \App\Support\ThinkDbBridge::name("products")->field("id,type,gid,name,description,pay_method,tax,order,pay_type,api_type,
             upstream_version,upstream_price_type,upstream_price_value,stock_control,qty")->where($where)->order("order", "asc")->select()->toArray();
+		$cart_logic = new Cart();
+		$catalogue = $cart_logic->cataloguePricing($lists, $currencyid, 0);
+		$discountsByProduct = [];
+		if ($lists) {
+			$discounts = \App\Support\ThinkDbBridge::name("client_groups")->alias("a")->field("a.id,b.type,b.bates,c.pid")
+				->leftJoin("user_product_bates b", "a.id=b.user")->leftJoin("user_products c", "b.products=c.gid")
+				->whereIn("c.pid", array_column($lists, "id"))->select()->toArray();
+			foreach ($discounts as $discount) {
+				$pid = $discount["pid"];
+				unset($discount["pid"]);
+				$discountsByProduct[$pid][] = $discount;
+			}
+		}
 		$filter = [];
 		foreach ($lists as $v) {
 			$v = array_map(function ($value) {
@@ -72,7 +68,7 @@ final class ProductCatalogue
 			}, $v);
 			$paytype = (array) json_decode($v["pay_type"]);
 			$paytype["pay_type"] ??= "";
-			$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $v["id"])->where("currency", $currencyid)->find();
+			$pricing = $catalogue["products"][$v["id"]] ?? null;
 			if (!empty($paytype["pay_ontrial_status"]) && isset($pricing["ontrial"]) && $pricing["ontrial"] >= 0) {
 				if ($pricing["ontrial"] >= 0) {
 					$v["product_price"] = $pricing["ontrial"];
@@ -137,9 +133,8 @@ final class ProductCatalogue
 				}
 			}
 			$v["product_price"] = bcadd($v["setup_fee"], $v["product_price"], 2);
-			$cart_logic = new Cart();
 			$rebate_total = 0;
-			$config_total = $v["billingcycle"] !== "" ? $cart_logic->getProductDefaultConfigPrice($v["id"], $currencyid, $v["billingcycle"], $rebate_total) : 0;
+			$config_total = $v["billingcycle"] !== "" ? $cart_logic->catalogueDefaultConfigPrice($catalogue, $v["id"], $currencyid, $v["billingcycle"], $rebate_total) : 0;
 			$rebate_total = bcadd($v["product_price"], $rebate_total, 2);
 			$v["product_price"] = bcadd($v["product_price"], $config_total, 2);
 			if ($v["api_type"] == "zjmf_api" && $v["upstream_version"] > 0 && $v["upstream_price_type"] == "percent") {
@@ -150,7 +145,7 @@ final class ProductCatalogue
 				}
 				$rebate_total = bcmul($rebate_total, $v["upstream_price_value"] / 100, 2);
 			}
-			$cgs = \App\Support\ThinkDbBridge::name("client_groups")->alias("a")->field("a.id,b.type,b.bates")->leftJoin("user_product_bates b", "a.id=b.user")->leftJoin("user_products c", "b.products=c.gid")->where("c.pid", $v["id"])->select()->toArray();
+			$cgs = $discountsByProduct[$v["id"]] ?? [];
 			$cg_f = [];
 			foreach ($cgs as $cg) {
 				if ($cg["type"] == 1) {

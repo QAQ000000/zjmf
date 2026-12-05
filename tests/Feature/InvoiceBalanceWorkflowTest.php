@@ -23,8 +23,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('cache.default'));
         config(['app.key' => 'base64:'.base64_encode(str_repeat('i', 32))]);
         Queue::fake();
@@ -48,6 +47,9 @@ class InvoiceBalanceWorkflowTest extends TestCase
         }
 
         $this->createTables();
+        if (DB::connection()->getDriverName() === 'mysql') {
+            (require database_path('migrations/2026_12_05_000003_add_credit_operation_provenance.php'))->up();
+        }
         (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
         DB::table('clients')->insert(['id' => 7, 'credit' => '30.00', 'username' => 'Synthetic client', 'status' => 1]);
         DB::table('invoices')->insert(['id' => 71, 'uid' => 7, 'subtotal' => '10.00', 'total' => '10.00']);
@@ -177,8 +179,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
 
     public function test_admin_wallet_payment_leaves_a_recoverable_dispatch_when_activity_logging_throws(): void
     {
-        DB::unprepared("CREATE TRIGGER fail_activity BEFORE INSERT ON activity_log
-            BEGIN SELECT RAISE(ABORT, 'synthetic activity log write failure'); END");
+        $this->rejectDatabaseWrite('fail_activity', 'INSERT', 'activity_log', 'synthetic activity log write failure');
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/add_pay_invoice', ['id' => 71, 'amount' => '10.00'])
             ->assertInternalServerError();
 
@@ -344,8 +345,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
     {
         $this->enableCreditLimit();
         $this->authenticateCustomer();
-        DB::unprepared("CREATE TRIGGER fail_dispatch BEFORE INSERT ON paid_invoice_dispatches
-            BEGIN SELECT RAISE(ABORT, 'synthetic dispatch write failure'); END");
+        $this->rejectDatabaseWrite('fail_dispatch', 'INSERT', 'paid_invoice_dispatches', 'synthetic dispatch write failure');
 
         $this->postJson($path, $input)->assertOk()->assertJsonPath('status', 400);
 
@@ -419,7 +419,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
             'id' => 71, 'uid' => 8, 'items' => [81], 'split' => 0,
             'description' => [81 => 'Renamed'], 'amount' => [81 => '12.30'], 'taxed' => [81 => 1],
             'add_description' => 'Adjustment', 'add_amount' => '2.25', 'add_taxed' => 1,
-        ])->assertOk()->assertJsonPath('status', 200)->assertJsonPath('total', 14.55)->assertJsonPath('credit', 3);
+        ])->assertOk()->assertJsonPath('status', 200)->assertJsonPath('total', 14.55)->assertJsonPath('credit', DB::connection()->getDriverName() === 'mysql' ? '3.00' : 3);
 
         $this->assertDatabaseHas('invoice_items', ['id' => 81, 'description' => 'Renamed', 'amount' => 12.30, 'taxed' => 1]);
         $this->assertDatabaseHas('invoice_items', ['invoice_id' => 71, 'uid' => 7, 'description' => 'Adjustment', 'amount' => 2.25, 'taxed' => 1]);
@@ -432,7 +432,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
     {
         DB::table('invoices')->where('id', 71)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
         DB::table('invoice_items')->insert(['id' => 81, 'invoice_id' => 71, 'uid' => 7, 'description' => 'Existing item', 'amount' => 10]);
-        DB::unprepared("CREATE TRIGGER reject_invoice_edit BEFORE UPDATE OF subtotal ON invoices BEGIN SELECT RAISE(ABORT, 'synthetic invoice update failure'); END");
+        $this->rejectDatabaseWrite('reject_invoice_edit', 'UPDATE OF subtotal', 'invoices', 'synthetic invoice update failure');
 
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/edit_item', [
             'id' => 71, 'description' => [81 => 'Renamed'], 'amount' => [81 => 12],
@@ -463,7 +463,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
     {
         DB::table('invoices')->where('id', 71)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
         DB::table('accounts')->insert(['id' => 91, 'uid' => 7, 'invoice_id' => 71, 'amount_in' => 10]);
-        DB::unprepared("CREATE TRIGGER reject_invoice_reopen BEFORE UPDATE OF status ON invoices BEGIN SELECT RAISE(ABORT, 'synthetic invoice reopen failure'); END");
+        $this->rejectDatabaseWrite('reject_invoice_reopen', 'UPDATE OF status', 'invoices', 'synthetic invoice reopen failure');
 
         $this->withSession(['ADMIN_ID' => 1])->deleteJson('/admin/invoice/delete_account/91')
             ->assertOk()->assertJsonPath('status', 400);
@@ -499,7 +499,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
     {
         DB::table('invoices')->where('id', 71)->update(['status' => 'Paid']);
         DB::table('accounts')->insert(['id' => 91, 'uid' => 7, 'invoice_id' => 71, 'amount_in' => '10.00']);
-        DB::unprepared("CREATE TRIGGER test_reject_refund BEFORE UPDATE OF credit ON clients BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END");
+        $this->rejectDatabaseWrite('test_reject_refund', 'UPDATE OF credit', 'clients', 'synthetic write failure');
 
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/refund', ['id' => 91, 'amount' => '6.00'])
             ->assertOk()->assertJsonPath('status', 400);

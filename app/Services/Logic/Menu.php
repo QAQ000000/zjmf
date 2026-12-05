@@ -192,83 +192,11 @@ class Menu
 	}
 	private function getProductGroups($data)
 	{
-		$data["custom"] = $data["custom"] ?? "all";
-		if ($data["custom"] == "all") {
-			$data["relid"] = DB::table("product_groups")->orderBy("order", "desc")->pluck("id")->all();
-		}
-		$relid = $data["relid"] ?? "";
-		return $this->getGroupsData(DB::table("product_groups")->whereIn("id", is_array($relid) ? $relid : explode(",", $relid)));
-	}
-	/**
-	 * 获取商品分组
-	 */
-	private function getGroupsData(Builder $query, bool $url = false): array
-	{
-		$groups = $query->orderBy("id")->get(["id", "gid", "name"])
-			->map(static fn ($row): array => (array) $row)->all();
-		if ($groups === []) {
-			return [];
-		}
-
-		$productQuery = DB::table("products")->whereIn("gid", array_column($groups, "id"));
-		if ($url) {
-			$firstProducts = (clone $productQuery)->selectRaw("MIN(id)")->groupBy("gid");
-			$productQuery->whereIn("id", $firstProducts);
-		}
-		$products = $productQuery->orderBy("id")->get(["id", "gid", "name", "type"])
-			->map(static fn ($row): array => (array) $row)->groupBy("gid");
-		$result = [];
-		foreach ($groups as $v) {
-			$result_val = ["id" => $v["id"], "gid" => $v["gid"], "name" => $v["name"], "nav_type_name" => "商品分组", "is_display" => 1];
-			$groupProducts = $products->get($v["id"]);
-			if ($url) {
-				$result_val["url"] = $this->productWebUrl($groupProducts?->first()["type"] ?? "");
-			} else {
-				$result_val["son"] = $this->getProductData($groupProducts?->all() ?? []);
-			}
-			$result[] = $result_val;
-		}
-		return $result;
-	}
-	/**
-	 * 获取商品
-	 */
-	private function getProductData(array $products): array
-	{
-		$arr = [];
-		foreach ($products as $v) {
-			$arr[] = ["id" => $v["id"], "gid" => $v["gid"], "name" => $v["name"], "nav_type_name" => "商品", "is_display" => 1, "son" => [], "url" => $this->productWebUrl($v["type"])];
-		}
-		return $arr;
-	}
-	private function productWebUrl($type): string
-	{
-		$template = config("product_type_web_tpl")[$type] ?? "";
-		return "/" . $template . ($template ? ".html" : "");
+		return app(\App\Services\Theme\WebProductNavigation::class)->groups($data);
 	}
 	private function getTopGroupData($data)
 	{
-		$data["custom"] = $data["custom"] ?? "all";
-		if ($data["custom"] == "all") {
-			$data["relid"] = DB::table("product_first_groups")->orderBy("order", "desc")->pluck("id")->all();
-		}
-		$relid = $data["relid"] ?? "";
-		$first_group = DB::table("product_first_groups")->whereIn("id", is_array($relid) ? $relid : explode(",", $relid))
-			->orderBy("id")->get(["id", "name"])->map(static fn ($row): array => (array) $row)->all();
-		if ($first_group === []) {
-			return [];
-		}
-		$groups = $this->getGroupsData(DB::table("product_groups")->whereIn("gid", array_column($first_group, "id")), true);
-		$groupsByParent = [];
-		foreach ($groups as $group) {
-			$groupsByParent[$group["gid"]][] = $group;
-		}
-		$result = [];
-		foreach ($first_group as $v) {
-			$result_val = ["id" => $v["id"], "name" => $v["name"], "nav_type_name" => "一级分组", "is_display" => 1, "son" => $groupsByParent[$v["id"]] ?? []];
-			$result[] = $result_val;
-		}
-		return $result;
+		return app(\App\Services\Theme\WebProductNavigation::class)->groups($data, true);
 	}
 	public function getOneNavs($type, $id, $p_name = "relid")
 	{

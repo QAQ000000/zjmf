@@ -2,6 +2,8 @@
 
 namespace App\Services\Tickets\Admin;
 
+use Illuminate\Support\Facades\DB;
+
 /** Admin ticket use cases behind the existing controller and department checks. */
 final class TicketDetail
 {
@@ -54,10 +56,6 @@ final class TicketDetail
             $result["msg"] = lang("ID_ERROR");
             return jsonrule($result);
         }
-        $ticket_department = \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $ticket["dptid"])->find();
-        $ticket["dpt_name"] = $ticket_department["name"];
-        $user = \App\Support\ThinkDbBridge::name("user")->where("id", $ticket["handle"])->find();
-        $ticket["handle_name"] = !empty($user["user_login"]) ? $user["user_login"] : "";
         if (!model("TicketDepartmentAdmin")->check($ticket["dptid"])) {
             $result["status"] = 406;
             $result["msg"] = lang("TICKET_VIEW_NO_AUTH");
@@ -66,110 +64,103 @@ final class TicketDetail
         if (request()->isMethod("POST")) {
             \App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["admin_unread" => 0]);
         }
+        $note = DB::table("ticket_note")->where("tid", $id)->get()->map(static fn ($row) => (array) $row)->all();
+        $replies = DB::table("ticket_reply")->where("tid", $id)->orderByDesc("id")->get()->map(static fn ($row) => (array) $row)->all();
+        $merged = DB::table("ticket")->where("merged_ticket_id", $id)->orderByDesc("id")->get()->map(static fn ($row) => (array) $row)->all();
+        $ticket_transfer_log = DB::table("ticket_transfer_log")->where("tid", $id)->get()->map(static fn ($row) => (array) $row)->all();
+        $adminIds = [$ticket["handle"], $ticket["admin_id"], cmf_get_current_admin_id()];
+        $clientIds = [$ticket["uid"]];
+        $departmentIds = [$ticket["dptid"]];
+        foreach ([$replies, $merged] as $entries) {
+            foreach ($entries as $entry) {
+                $adminIds[] = $entry["admin_id"];
+                $clientIds[] = $entry["uid"];
+            }
+        }
+        foreach ($ticket_transfer_log as $entry) {
+            array_push($adminIds, $entry["handle"], $entry["old_handle"]);
+            array_push($departmentIds, $entry["dptid"], $entry["old_dptid"]);
+        }
+        $users = $this->records("user", $adminIds);
+        $clients = $this->records("clients", $clientIds, ["id", "username"]);
+        $departments = $this->records("ticket_department", $departmentIds, ["id", "name"]);
+        $ticket["dpt_name"] = $departments[$ticket["dptid"]]["name"] ?? null;
+        $ticket["handle_name"] = $users[$ticket["handle"]]["user_login"] ?? "";
         $list = [];
         $url = request()->getHttpHost() . config("ticket_url");
         $list[] = ["id" => $id, "uid" => $ticket["uid"], "admin_id" => \intval($ticket["admin_id"]), "type" => "t", "content" => $ticket["content"], "attachment" => isset($ticket["attachment"][0]) ? array_map(function ($v) use($url) {
             return $url . $v;
         }, explode(",", $ticket["attachment"])) : [], "time" => $ticket["create_time"], "format_time" => date("Y-m-d H:i:s", $ticket["create_time"]), "is_deliver" => $ticket["is_deliver"], "is_receive" => $ticket["is_receive"]];
         if (!empty($ticket["uid"])) {
-            $user_info = \App\Support\ThinkDbBridge::name("clients")->field("id,username")->where("id", $ticket["uid"])->find();
-            $list[0]["user"] = $user_info["username"];
+            $list[0]["user"] = $clients[$ticket["uid"]]["username"] ?? null;
             $list[0]["user_type"] = lang("USER");
         } else {
             $list[0]["user"] = $ticket["name"];
             $list[0]["user_type"] = lang("USER");
         }
-        $note = \App\Support\ThinkDbBridge::name("ticket_note")->where("tid", $id)->select()->toArray();
         foreach ($note as $v) {
-            $user = \App\Support\ThinkDbBridge::name("user")->find($ticket["admin_id"]);
+            $user = $users[$ticket["admin_id"]] ?? null;
             $list[0]["user_nickname"] = isset($user["user_nickname"][0]) ?? $ticket["admin"];
             $list[] = ["id" => $v["id"], "type" => "n", "content" => $v["content"], "attachment" => isset($v["attachment"][0]) ? array_map(function ($v1) use($url) {
                 return $url . $v1;
             }, explode(",", $v["attachment"])) : [], "time" => $v["create_time"], "format_time" => date("Y-m-d H:i:s", $v["create_time"]), "user" => $v["admin"], "realname" => isset($user["user_nickname"][0]) ? $user["user_nickname"] : $v["admin"], "user_type" => lang("ADMIN")];
         }
-        $reply = \App\Support\ThinkDbBridge::name("ticket_reply")->order("id", "DESC")->where("tid", $id)->select()->toArray();
-        foreach ($reply as $v) {
-            $v["type"] = "r";
-            $v["attachment"] = isset($v["attachment"][0]) ? array_map(function ($v1) use($url) {
-                return $url . $v1;
-            }, explode(",", $v["attachment"])) : [];
-            $v["time"] = $v["create_time"];
-            $v["format_time"] = date("Y-m-d H:i:s", $v["create_time"]);
-            if (!empty($v["admin_id"])) {
-                $v["user_type"] = lang("ADMIN");
-                $v["user"] = $v["admin"];
-                $v["realname"] = "";
-                $tmp = \App\Support\ThinkDbBridge::name("user")->find($v["admin_id"]);
-                if (isset($tmp["user_nickname"])) {
-                    $v["realname"] = $tmp["user_nickname"];
-                    $v["user"] = $tmp["user_nickname"];
+        foreach (["r" => $replies, "t" => $merged] as $type => $history) {
+            foreach ($history as $v) {
+                $v["type"] = $type;
+                $v["attachment"] = isset($v["attachment"][0]) ? array_map(function ($v1) use($url) {
+                    return $url . $v1;
+                }, explode(",", $v["attachment"])) : [];
+                $v["time"] = $v["create_time"];
+                $v["format_time"] = date("Y-m-d H:i:s", $v["create_time"]);
+                if (!empty($v["admin_id"])) {
+                    $v["user_type"] = lang("ADMIN");
+                    $v["user"] = $v["admin"];
+                    $v["realname"] = "";
+                    $tmp = $users[$v["admin_id"]] ?? null;
+                    if (isset($tmp["user_nickname"])) {
+                        $v["realname"] = $tmp["user_nickname"];
+                        $v["user"] = $tmp["user_nickname"];
+                    }
+                } else {
+                    $v["user"] = $v["name"] ?? "";
+                    $v["user_type"] = lang("USER");
+                    $tmp = $clients[$v["uid"]] ?? null;
+                    if (isset($tmp["username"])) {
+                        $v["user"] = $tmp["username"];
+                    }
                 }
-            } else {
-                $v["user"] = $v["name"];
-                $v["user_type"] = lang("USER");
-                $tmp = \App\Support\ThinkDbBridge::name("clients")->find($v["uid"]);
-                if (isset($tmp["username"])) {
-                    $v["user"] = $tmp["username"];
+                if ($type === "r" && $v["is_receive"] == 1 && $v["source"] == 1) {
+                    $v["deliver_status"] = 2;
+                    $v["deliver_status_title"] = "上游API回复";
+                } elseif ($type === "r" && $v["is_receive"] == 1 && $v["source"] == 0) {
+                    $v["deliver_status"] = 1;
+                    $v["deliver_status_title"] = "下游API提交";
                 }
+                $list[] = $v;
             }
-            if ($v["is_receive"] == 1 && $v["source"] == 1) {
-                $v["deliver_status"] = 2;
-                $v["deliver_status_title"] = "上游API回复";
-            } elseif ($v["is_receive"] == 1 && $v["source"] == 0) {
-                $v["deliver_status"] = 1;
-                $v["deliver_status_title"] = "下游API提交";
-            }
-            $list[] = $v;
         }
-        $reply = \App\Support\ThinkDbBridge::name("ticket")->order("id", "DESC")->where("merged_ticket_id", $id)->select()->toArray();
-        foreach ($reply as $v) {
-            $v["type"] = "t";
-            $v["attachment"] = isset($v["attachment"][0]) ? array_map(function ($v1) use($url) {
-                return $url . $v1;
-            }, explode(",", $v["attachment"])) : [];
-            $v["time"] = $v["create_time"];
-            $v["format_time"] = date("Y-m-d H:i:s", $v["create_time"]);
-            if (!empty($v["admin_id"])) {
-                $v["user_type"] = lang("ADMIN");
-                $v["user"] = $v["admin"];
-                $v["realname"] = "";
-                $tmp = \App\Support\ThinkDbBridge::name("user")->find($v["admin_id"]);
-                if (isset($tmp["user_nickname"])) {
-                    $v["user"] = $tmp["user_nickname"];
-                    $v["realname"] = $tmp["user_nickname"];
-                }
-            } else {
-                $v["user"] = $v["name"];
-                $v["user_type"] = lang("USER");
-                $tmp = \App\Support\ThinkDbBridge::name("clients")->find($v["uid"]);
-                if (isset($tmp["username"])) {
-                    $v["user"] = $tmp["username"];
-                }
-            }
-            $list[] = $v;
-        }
-        $ticket_transfer_log = \App\Support\ThinkDbBridge::name("ticket_transfer_log")->where("tid", $id)->select()->toArray();
         foreach ($ticket_transfer_log as &$v) {
             if ($v["mode"] == 1) {
-                $ticket_department = \App\Support\ThinkDbBridge::name("ticket_department")->find($v["dptid"]);
+                $ticket_department = $departments[$v["dptid"]] ?? ["name" => null];
                 $to = $ticket_department["name"];
                 if ($v["handle"] > 0) {
-                    $user = \App\Support\ThinkDbBridge::name("user")->find($v["handle"]);
+                    $user = $users[$v["handle"]] ?? ["user_login" => null];
                     $to = $ticket_department["name"] . "(" . $user["user_login"] . ")";
                 }
             } else {
-                $user = \App\Support\ThinkDbBridge::name("user")->find($v["handle"]);
+                $user = $users[$v["handle"]] ?? ["user_login" => null];
                 $to = $user["user_login"];
             }
             if ($v["mode"] == 1) {
-                $ticket_department = \App\Support\ThinkDbBridge::name("ticket_department")->find($v["old_dptid"]);
+                $ticket_department = $departments[$v["old_dptid"]] ?? ["name" => null];
                 $from = $ticket_department["name"];
                 if ($v["handle"] > 0) {
-                    $user = \App\Support\ThinkDbBridge::name("user")->find($v["old_handle"]);
+                    $user = $users[$v["old_handle"]] ?? ["user_login" => null];
                     $to = $ticket_department["name"] . "(" . $user["user_login"] . ")";
                 }
             } else {
-                $user = \App\Support\ThinkDbBridge::name("user")->find($v["old_handle"]);
+                $user = $users[$v["old_handle"]] ?? ["user_login" => null];
                 $from = $user["user_login"];
             }
             $list[] = ["id" => $v["id"], "type" => "log", "mode" => $v["mode"], "mode_zh" => config("app.ticket_transfer_mode." . $v["mode"]), "desc" => $v["desc"], "remarks" => $v["remarks"], "time" => $v["create_time"], "format_time" => date("Y-m-d H:i:s", $v["create_time"]), "from" => $from, "to" => $to, "user_type" => "移交"];
@@ -197,24 +188,29 @@ final class TicketDetail
             array_multisort(array_column($list, "time"), SORT_ASC, $list);
         }
         $customfields = (new \app\common\model\CustomfieldsModel())->getCustomValue($ticket["dptid"], $id, "ticket");
+        $ticket_reply = $replies[0] ?? null;
         if ($ticket["status"] == 3 && $ticket["is_receive"] == 1) {
-            $ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $ticket["id"])->order("id", "desc")->find();
             if (($ticket_reply["is_receive"] ?? 0) == 1 && $ticket_reply["source"] == 0) {
                 $ticket["deliver_status"] = 1;
                 $ticket["deliver_status_title"] = "下游已回复";
             }
         } else {
             if ($ticket["status"] == 2 && $ticket["is_deliver"] == 1) {
-                $ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $ticket["id"])->order("id", "desc")->find();
                 if (($ticket_reply["is_receive"] ?? 0) == 1 && $ticket_reply["source"] == 1) {
                     $ticket["deliver_status"] = 2;
                     $ticket["deliver_status_title"] = "上游已回复";
                 }
             }
         }
-        $user = \App\Support\ThinkDbBridge::name("user")->find(cmf_get_current_admin_id());
+        $user = $users[cmf_get_current_admin_id()] ?? null;
         $result["status"] = 200;
         $result["data"] = ["list" => $list, "ticket" => ["dptid" => $ticket["dptid"], "dpt_name" => $ticket["dpt_name"], "handle" => $ticket["handle"], "handle_name" => $ticket["handle_name"], "title" => html_entity_decode($ticket["title"], ENT_QUOTES), "status" => $ticket["status"], "type" => "t", "cc" => $ticket["cc"], "uid" => $ticket["uid"], "flag" => $ticket["flag"], "priority" => $ticket["priority"], "host" => $ticket["host"], "hostid" => $host["id"], "is_deliver" => $ticket["is_deliver"], "is_receive" => $ticket["is_receive"], "deliver_status" => ($ticket["deliver_status"] ?? null), "deliver_status_title" => ($ticket["deliver_status_title"] ?? null)], "user" => $user, "customfields" => $customfields];
         return jsonrule($result);
+    }
+
+    private function records(string $table, array $ids, array $columns = ["*"]): array
+    {
+        return DB::table($table)->whereIn("id", array_values(array_unique(array_map("intval", $ids))))
+            ->get($columns)->map(static fn ($row) => (array) $row)->keyBy("id")->all();
     }
 }

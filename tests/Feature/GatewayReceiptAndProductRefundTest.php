@@ -19,11 +19,13 @@ class GatewayReceiptAndProductRefundTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
         $this->assertSame('array', config('session.driver'));
         $this->assertSame('array', config('cache.default'));
         $this->createLedgerTables();
+        if (DB::connection()->getDriverName() === 'mysql') {
+            (require database_path('migrations/2026_12_05_000003_add_credit_operation_provenance.php'))->up();
+        }
         (require database_path('migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
         (require database_path('migrations/2026_11_28_000011_add_gateway_receipt_currency_to_accounts.php'))->up();
 
@@ -65,7 +67,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
     {
         Queue::fake();
         DB::table('accounts')->insert(['id' => 1, 'uid' => 42, 'invoice_id' => 99, 'trans_id' => 'existing-fixture']);
-        DB::statement("CREATE TRIGGER reject_item_payment BEFORE UPDATE ON invoice_items BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
+        $this->rejectDatabaseWrite('reject_item_payment', 'UPDATE', 'invoice_items', 'fixture failure');
 
         $this->assertFalse($this->recordReceipt('110.00'));
         $this->assertSame(['existing-fixture'], DB::table('accounts')->pluck('trans_id')->all());
@@ -322,7 +324,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
     {
         [$query, $form] = $this->prepareGatewayCallback($plugin, $name);
 
-        DB::statement("CREATE TRIGGER reject_item_payment BEFORE UPDATE ON invoice_items BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
+        $this->rejectDatabaseWrite('reject_item_payment', 'UPDATE', 'invoice_items', 'fixture failure');
         $this->assertCallbackAcknowledgement($this->sendCallback($plugin, $query, $form), $plugin, false);
         if (str_starts_with($plugin, 'epay_')) {
             $this->sendCallback($plugin, $query, $form, 'returnHandle')->assertOk()->assertContent('fail');
@@ -355,7 +357,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
     public function test_callback_acknowledges_committed_payment_when_first_queue_insert_fails(): void
     {
         [$query, $form] = $this->prepareGatewayCallback('epay_alipay', 'EpayAlipay');
-        DB::statement("CREATE TRIGGER reject_first_dispatch BEFORE INSERT ON laravel_jobs BEGIN SELECT RAISE(ABORT, 'queue unavailable'); END");
+        $this->rejectDatabaseWrite('reject_first_dispatch', 'INSERT', 'laravel_jobs', 'queue unavailable');
 
         $this->sendCallback('epay_alipay', $query, $form)->assertOk()->assertContent('success');
         $this->assertSame('Paid', DB::table('invoices')->value('status'));
@@ -373,7 +375,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
     public function test_callback_rejects_payment_when_the_dispatch_record_cannot_be_committed(): void
     {
         [$query, $form] = $this->prepareGatewayCallback('epay_alipay', 'EpayAlipay');
-        DB::statement("CREATE TRIGGER reject_dispatch_record BEFORE INSERT ON paid_invoice_dispatches BEGIN SELECT RAISE(ABORT, 'outbox unavailable'); END");
+        $this->rejectDatabaseWrite('reject_dispatch_record', 'INSERT', 'paid_invoice_dispatches', 'outbox unavailable');
 
         $this->sendCallback('epay_alipay', $query, $form)->assertOk()->assertContent('fail');
         $this->assertSame('Unpaid', DB::table('invoices')->value('status'));
@@ -466,7 +468,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
     public function test_product_refund_failure_rolls_back_the_ledger_marker_and_balance(): void
     {
         $this->markInvoicePaid();
-        DB::statement("CREATE TRIGGER reject_credit_log BEFORE INSERT ON credit BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
+        $this->rejectDatabaseWrite('reject_credit_log', 'INSERT', 'credit', 'fixture failure');
 
         $this->refund('full')->assertOk()->assertJsonPath('status', 400);
         $this->assertSame(0, DB::table('accounts')->count());
@@ -691,7 +693,7 @@ class GatewayReceiptAndProductRefundTest extends TestCase
             $table->string('status')->default('Unpaid');
             $table->string('payment_status')->default('');
             $table->string('payment')->default('');
-            foreach (['create_time', 'due_time', 'paid_time', 'last_capture_attempt', 'delete_time', 'suffix'] as $column) {
+            foreach (['create_time', 'due_time', 'paid_time', 'last_capture_attempt', 'delete_time', 'is_delete', 'suffix'] as $column) {
                 $table->integer($column)->default(0);
             }
         });

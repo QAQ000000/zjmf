@@ -691,7 +691,7 @@ class HostController extends CommonController
 		if (empty($returndata["host_data"]["username"])) {
 			$returndata["host_data"]["username"] = $details->defaultUsername($host_id, $os_config_option_id, $configuration["selections"]);
 		}
-		$userinfo = db("clients")->field("second_verify")->where("id", $uid)->find();
+		$userinfo = \App\Support\ClientRequestRecord::project((int) $uid, "second_verify");
 		$returndata["second"]["second_verify"] = $userinfo["second_verify"];
 		$returndata["second"]["allow_second_verify"] = intval(configuration("second_verify_home"));
 		$returndata["second"]["second_verify_action_home"] = explode(",", configuration("second_verify_action_home"));
@@ -745,7 +745,7 @@ class HostController extends CommonController
 		if (!$host_id || !$host->exists()) {
 			return json(["status" => 406, "msg" => lang("THE_PRODUCT_WAS_NOT_FOUND")]);
 		}
-		$cancelist = \App\Support\ThinkDbBridge::name("cancel_reason")->field("reason")->select()->toArray();
+		$cancelist = app(\App\Support\SiteDataCache::class)->remember("cancel_reasons", static fn () => \App\Support\ThinkDbBridge::name("cancel_reason")->field("reason")->select()->toArray());
 		$returndata["cancelist"] = $cancelist;
 		$host_cancel = DB::table("cancel_requests")->whereIn("relid", $host->select("id"))->where("delete_time", 0)->first(["type", "reason"]);
 		$returndata["host_cancel"] = (array) $host_cancel;
@@ -1215,8 +1215,8 @@ class HostController extends CommonController
 			$domainstatus_config = config("domainstatus");
 		}
 		$currency = getUserCurrency($uid);
-		$upgrade_logic = new \app\common\logic\Upgrade();
-		if ($upgrade_logic->judgeUpgradeConfig($host_id)) {
+		$upgrade_products_data = \App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $host_data["productid"])->select()->toArray();
+		if ($host_data["domainstatus"] === "Active" && $host_data["config_options_upgrade"]) {
 			$this->request->hid = $host_id;
 			$upgradeConfig = (new UpgradeController())->index();
 			if ($upgradeConfig instanceof \Illuminate\Http\JsonResponse) {
@@ -1232,7 +1232,7 @@ class HostController extends CommonController
 		} else {
 			$host_data["allow_upgrade_config"] = 0;
 		}
-		if ($upgrade_logic->judgeUpgradeConfig($host_id, "product")) {
+		if ($host_data["domainstatus"] === "Active" && $upgrade_products_data) {
 			$host_data["allow_upgrade_product"] = 1;
 		} else {
 			$host_data["allow_upgrade_product"] = 0;
@@ -1338,7 +1338,6 @@ class HostController extends CommonController
 			}
 		}
 		$returndata["currency"] = $currency;
-		$upgrade_products_data = \App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $productid)->select()->toArray();
 		if (!empty($upgrade_products_data)) {
 			$system_button["upgrade"] = ["name" => lang("UPGRADE_DOWNGRADE"), "func" => "upgrade"];
 			if ($domainstatus == "Active") {
@@ -1520,13 +1519,13 @@ class HostController extends CommonController
 			$returndata["host_data"]["username"] = $details->defaultUsername($host_id, $os_config_option_id, $configuration["selections"]);
 		}
 		$returndata["system_config"]["company_name"] = configuration("company_name");
-		$cancelist = \App\Support\ThinkDbBridge::name("cancel_reason")->field("reason")->select()->toArray();
+		$cancelist = app(\App\Support\SiteDataCache::class)->remember("cancel_reasons", static fn () => \App\Support\ThinkDbBridge::name("cancel_reason")->field("reason")->select()->toArray());
 		$returndata["cancelist"] = $cancelist;
 		$host_cancel = \App\Support\ThinkDbBridge::name("cancel_requests")->field("type,reason")->where("relid", $host_id)->find();
 		$returndata["host_cancel"] = $host_cancel ?? [];
 		unset($returndata["host_data"]["zjmf_api_id"]);
 		unset($returndata["host_data"]["api_type"]);
-		$userinfo = db("clients")->field("second_verify")->where("id", $uid)->find();
+		$userinfo = \App\Support\ClientRequestRecord::project((int) $uid, "second_verify");
 		$returndata["second"]["second_verify"] = $userinfo["second_verify"];
 		$returndata["second"]["allow_second_verify"] = intval(configuration("second_verify_home"));
 		$returndata["second"]["second_verify_action_home"] = explode(",", configuration("second_verify_action_home"));
@@ -1800,7 +1799,8 @@ class HostController extends CommonController
 		$host["billingcycle_zh"] = config("billing_cycle", [])[$host["billingcycle"]] ?? "";
 		$currency = getUserCurrency($uid);
 		$currency_id = $currency["id"] ?? null;
-		$rawPayType = \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->value("pay_type");
+		$product = \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->find();
+		$rawPayType = $product["pay_type"] ?? null;
 		if ($currency_id === null || $rawPayType === null) {
 			return jsons(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
 		}
@@ -1808,8 +1808,7 @@ class HostController extends CommonController
 		$renew = new \app\common\logic\Renew();
 		$host["pay_type"] = $rawPayType;
 		$data["currency"] = $currency;
-		$product_model = new \app\common\model\ProductModel();
-		$cycle = $product_model->getProductCycle($host["productid"], $currency_id, $hid, $host["billingcycle"], $host["amount"], "", "", "", $host["flag"]);
+		$cycle = (new \app\common\model\ProductModel())->getProductCycle($host["productid"], $currency_id, $hid, $host["billingcycle"], $host["amount"], "", "", "", $host["flag"], 0, ["product" => $product, "currency" => $currency, "renewal" => $renew]);
 		$cycles = [];
 		foreach ($cycle as $k => $v) {
 			if (!in_array($v["billingcycle"], ["free", "ontrial"], true)
@@ -1817,7 +1816,7 @@ class HostController extends CommonController
 				$cycles[] = $v;
 			}
 		}
-		$flag = getSaleProductUser($host["productid"], $host["uid"]);
+		$flag = $renew->pricingInput((int) $hid)["discount"] ?? getSaleProductUser($host["productid"], $host["uid"]);
 		if (!$flag) {
 			if ($renew->unchangePrice($hid, $host["billingcycle"], $currency_id) != -1 && round($renew->calculatedPrice($hid, $host["billingcycle"]), 2) != round($host["amount"], 2) && $host["promoid"] == 0) {
 				$cycles = [];
@@ -1895,7 +1894,8 @@ class HostController extends CommonController
 		$host["flags"] = $host["flag"];
 		$currency = getUserCurrency($uid);
 		$currency_id = $currency["id"] ?? null;
-		$rawPayType = \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->value("pay_type");
+		$product = \App\Support\ThinkDbBridge::name("products")->where("id", $host["productid"])->find();
+		$rawPayType = $product["pay_type"] ?? null;
 		if ($currency_id === null || $rawPayType === null) {
 			return jsons(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
 		}
@@ -1905,15 +1905,14 @@ class HostController extends CommonController
 			return jsons(["status" => 400, "msg" => lang("CYCLE_ERROR")]);
 		}
 		$data["currency"] = $currency;
-		$product_model = new \app\common\model\ProductModel();
-		$cycle = $product_model->getProductCycle($host["productid"], $currency_id, $hid, $host["billingcycle"], $host["amount"], "", "", "", $host["flag"]);
+		$cycle = (new \app\common\model\ProductModel())->getProductCycle($host["productid"], $currency_id, $hid, $host["billingcycle"], $host["amount"], "", "", "", $host["flag"], 0, ["product" => $product, "currency" => $currency, "renewal" => $renew]);
 		$cycles = [];
 		foreach ($cycle as $k => $v) {
 			if (!in_array($v["billingcycle"], ["free", "ontrial"], true) && $renew->renewalEndTime($host, $v["billingcycle"]) !== null) {
 				$cycles[] = $v;
 			}
 		}
-		$flag = getSaleProductUser($host["productid"], $host["uid"]);
+		$flag = $renew->pricingInput((int) $hid)["discount"] ?? getSaleProductUser($host["productid"], $host["uid"]);
 		if (!$flag) {
 			if ($renew->unchangePrice($hid, $host["billingcycle"], $currency_id) != -1 && round($renew->calculatedPrice($hid, $host["billingcycle"]), 2) != round($host["amount"], 2) && $host["promoid"] == 0) {
 				$cycles = [];
@@ -2666,13 +2665,13 @@ class HostController extends CommonController
 		$host_data["group"] = $grou;
 		$domainstatus_config = config("domainstatus");
 		$currency = getUserCurrency($uid);
-		$upgrade_logic = new \app\common\logic\Upgrade();
-		if ($upgrade_logic->judgeUpgradeConfig($host_id)) {
+		$upgrade_products_data = \App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $host_data["productid"])->select()->toArray();
+		if ($host_data["domainstatus"] === "Active" && $host_data["config_options_upgrade"]) {
 			$host_data["allow_upgrade_config"] = 1;
 		} else {
 			$host_data["allow_upgrade_config"] = 0;
 		}
-		if ($upgrade_logic->judgeUpgradeConfig($host_id, "product")) {
+		if ($host_data["domainstatus"] === "Active" && $upgrade_products_data) {
 			$host_data["allow_upgrade_product"] = 1;
 		} else {
 			$host_data["allow_upgrade_product"] = 0;
@@ -2854,7 +2853,7 @@ class HostController extends CommonController
 		}
 		$returndata["system_config"]["company_name"] = configuration("company_name");
 		$returndata["host_data"]["os_config_option_id"] = $os_config_option_id;
-		$cancelist = \App\Support\ThinkDbBridge::name("cancel_reason")->field("reason")->select()->toArray();
+		$cancelist = app(\App\Support\SiteDataCache::class)->remember("cancel_reasons", static fn () => \App\Support\ThinkDbBridge::name("cancel_reason")->field("reason")->select()->toArray());
 		$returndata["cancelist"] = $cancelist;
 		$host_cancel = \App\Support\ThinkDbBridge::name("cancel_requests")->field("type,reason")->where("relid", $host_id)->find();
 		$returndata["host_cancel"] = $host_cancel ?? [];

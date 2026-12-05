@@ -114,7 +114,7 @@ final class InvoiceRefunds
 					if (\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $amount) !== 1) {
 						throw new \RuntimeException("Refund customer not found");
 					}
-					$this->context->credit_log(["uid" => $uid, "desc" => "Credit from Refund of Invoice ID {$invoice_id}", "amount" => $amount]);
+					$this->context->credit_log(["uid" => $uid, "desc" => "Credit from Refund of Invoice ID {$invoice_id}", "amount" => $amount, "operation_type" => "refund_to_credit", "invoice_id" => $invoice_id]);
 				} else {
 					$ledger["gateway"] = "退款至接口";
 					$ledger["trans_id"] = $transId;
