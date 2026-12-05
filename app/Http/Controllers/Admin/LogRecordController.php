@@ -2,10 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Support\AdminLogDescription;
-
-use App\Support\ApiLogUser;
-use App\Support\LogListSort;
+use App\Services\Admin\Logs;
 
 /**
  * @title 日志记录
@@ -90,53 +87,7 @@ class LogRecordController extends AdminBaseController
 
 	private function activityLog(\think\Request $request, bool $cron)
 	{
-		$param = $request->param();
-		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
-		if ($param["search_time"] === null) {
-			return $this->invalidLogTime();
-		}
-		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
-		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "ipaddr", "description", "new_desc", "uid", "user", "port"]);
-		$filter = static function (\think\db\Query $query) use ($param, $cron) {
-			if ($cron) {
-				$query->where("user", "System");
-			} else {
-				$query->where("user", "neq", "System");
-			}
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("create_time", "<=", $end_time);
-				$query->where("create_time", ">=", $start_time);
-			}
-			if (isset($param["search_name"]) && $param["search_name"] !== "") {
-				$search_name = $param["search_name"];
-				$query->where("user", "like", "%{$search_name}%");
-			}
-			if (!empty($param["search_desc"])) {
-				$search_desc = $param["search_desc"];
-				$query->where("description", "like", "%{$search_desc}%");
-			}
-			if (!empty($param["search_ip"])) {
-				$search_ip = $param["search_ip"];
-				$query->where("ipaddr", "like", "%{$search_ip}%");
-			}
-		};
-		$log_list = \App\Support\ThinkDbBridge::name("activity_log")->field("create_time,id,ipaddr,description as new_desc,uid,user,port")->where($filter)->withAttr("ipaddr", function ($value, $data) {
-			if (empty($data["port"])) {
-				return $value;
-			} else {
-				return $value .= ":" . $data["port"];
-			}
-		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
-		$count = \App\Support\ThinkDbBridge::name("activity_log")->where($filter)->count();
-		$user_list = \App\Support\ThinkDbBridge::name("activity_log")->field("user")->group("user")->select()->toArray();
-		$returndata = [];
-		$returndata["count"] = $count;
-		$returndata["user_list"] = array_column($user_list, "user");
-		$returndata["log_list"] = AdminLogDescription::rows($log_list, "new_desc", optionDetails: $cron);
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $returndata]);
+		return app(Logs\ActivityLogReader::class)->read($request, $cron);
 	}
 	/**
 	 * @title 系统管理员登录日志
@@ -162,55 +113,7 @@ class LogRecordController extends AdminBaseController
 	 */
 	public function getAdminLog(\think\Request $request)
 	{
-		$param = $request->param();
-		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
-		if ($param["search_time"] === null) {
-			return $this->invalidLogTime();
-		}
-		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
-		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "admin_username", "logintime", "logouttime", "ipaddress", "lastvisit", "port"]);
-		$count = \App\Support\ThinkDbBridge::name("admin_log")->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("logintime", "<=", $end_time);
-				$query->where("logintime", ">=", $start_time);
-			}
-			if (isset($param["search_name"]) && $param["search_name"] !== "") {
-				$search_name = $param["search_name"];
-				$query->where("admin_username", "like", "%{$search_name}%");
-			}
-			if (!empty($param["search_ip"])) {
-				$search_ip = $param["search_ip"];
-				$query->where("ipaddress", "like", "%{$search_ip}%");
-			}
-		})->count();
-		$log_list = \App\Support\ThinkDbBridge::name("admin_log")->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("logintime", "<=", $end_time);
-				$query->where("logintime", ">=", $start_time);
-			}
-			if (isset($param["search_name"]) && $param["search_name"] !== "") {
-				$search_name = $param["search_name"];
-				$query->where("admin_username", "like", "%{$search_name}%");
-			}
-			if (!empty($param["search_ip"])) {
-				$search_ip = $param["search_ip"];
-				$query->where("ipaddress", "like", "%{$search_ip}%");
-			}
-		})->withAttr("ipaddress", function ($value, $data) {
-			if (empty($data["port"])) {
-				return $value;
-			} else {
-				return $value .= ":" . $data["port"];
-			}
-		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
-		$user_list = \App\Support\ThinkDbBridge::name("admin_log")->field("admin_username")->group("admin_username")->select()->toArray();
-		$user_list = array_column($user_list, "admin_username");
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "data" => $log_list, "user_list" => $user_list]);
+		return app(Logs\AdministratorLogReader::class)->getAdminLog($request);
 	}
 	/**
 	 * @title 通知日志
@@ -237,48 +140,7 @@ class LogRecordController extends AdminBaseController
 	 */
 	public function getNotifyLog(\think\Request $request)
 	{
-		$param = $request->param();
-		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
-		if ($param["search_time"] === null) {
-			return $this->invalidLogTime();
-		}
-		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
-		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		[$orderby, $sorting] = LogListSort::resolve($param, ["id", "create_time", "message", "type", "uid"]);
-		$count = \App\Support\ThinkDbBridge::name("notify_log")->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("create_time", "<=", $end_time);
-				$query->where("create_time", ">=", $start_time);
-			}
-			if (!empty($param["message"])) {
-				$message = $param["message"];
-				$query->where("message", "like", "%{$message}%");
-			}
-			if (!empty($param["type"])) {
-				$type = $param["type"];
-				$query->where("type", "like", "%{$type}%");
-			}
-		})->count();
-		$log_list = \App\Support\ThinkDbBridge::name("notify_log")->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("create_time", "<=", $end_time);
-				$query->where("create_time", ">=", $start_time);
-			}
-			if (!empty($param["message"])) {
-				$message = $param["message"];
-				$query->where("message", "like", "%{$message}%");
-			}
-			if (!empty($param["type"])) {
-				$type = $param["type"];
-				$query->where("type", "like", "%{$type}%");
-			}
-		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
-		$type = ["email", "sms", "wechat"];
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "data" => $log_list, "type" => $type]);
+		return app(Logs\NotificationLogReader::class)->getNotifyLog($request);
 	}
 	/**
 	 * @title 系统邮件日志
@@ -304,65 +166,7 @@ class LogRecordController extends AdminBaseController
 	 */
 	public function getEmailLog()
 	{
-		$param = $this->request->param();
-		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
-		if ($param["search_time"] === null) {
-			return $this->invalidLogTime();
-		}
-		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
-		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "a.id", "uid" => "a.uid", "create_time" => "a.create_time", "to" => "a.to", "subject" => "a.subject", "username" => "b.username", "status" => "a.status", "fail_reason" => "a.fail_reason", "ip" => "a.ip", "port" => "a.port", "a.id", "a.uid", "a.create_time", "a.to", "a.subject", "b.username", "a.status", "a.fail_reason", "a.ip", "a.port"], "a.id");
-		$count = \App\Support\ThinkDbBridge::name("email_log")->alias("a")->field("a.id,a.to,a.create_time,a.subject,b.username,a.status,a.fail_reason,a.ip")->leftJoin("clients b", "b.id = a.uid")->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["uid"])) {
-				$query->where("uid", $param["uid"])->where("a.is_admin", 0);
-			}
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("a.create_time", "<=", $end_time);
-				$query->where("a.create_time", ">=", $start_time);
-			}
-			if (!empty($param["subject"])) {
-				$subject = $param["subject"];
-				$query->where("a.subject", "like", "%{$subject}%");
-			}
-			if (!empty($param["username"])) {
-				$username = $param["username"];
-				$query->where("a.to", "like", "%{$username}%");
-			}
-		})->count();
-		$email_lists = \App\Support\ThinkDbBridge::name("email_log")->alias("a")->field("a.id,a.to,a.create_time,a.subject,b.username,a.status,a.fail_reason,a.ip,a.port")->leftJoin("clients b", "b.id = a.uid")->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["uid"])) {
-				$query->where("uid", $param["uid"])->where("a.is_admin", 0);
-			}
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("a.create_time", "<=", $end_time);
-				$query->where("a.create_time", ">=", $start_time);
-			}
-			if (!empty($param["subject"])) {
-				$subject = $param["subject"];
-				$query->where("a.subject", "like", "%{$subject}%");
-			}
-			if (!empty($param["username"])) {
-				$username = $param["username"];
-				$query->where("a.to", "like", "%{$username}%");
-			}
-		})->withAttr("ip", function ($value, $data) {
-			if (empty($data["port"])) {
-				return $value;
-			} else {
-				return $value .= ":" . $data["port"];
-			}
-		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
-		$email_lists_filter = [];
-		foreach ($email_lists as $key => $email_list) {
-			$email_lists_filter[$key] = $email_list;
-			$email_lists_filter[$key]["username"] = $email_list["to"];
-		}
-		$user_list = \App\Support\ThinkDbBridge::name("clients")->alias("b")->field("b.id,b.username")->select()->toArray();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "data" => $email_lists_filter, "user_list" => $user_list]);
+		return app(Logs\EmailLogReader::class)->getEmailLog($this->request);
 	}
 	/**
 	 * @title 查看邮件信息
@@ -380,22 +184,7 @@ class LogRecordController extends AdminBaseController
 	 */
 	public function getEmailDetail()
 	{
-		$params = $this->request->param();
-		$id = isset($params["id"]) ? intval($params["id"]) : "";
-		if (!$id) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		$detail = \App\Support\ThinkDbBridge::name("email_log")->field("to,subject,message,is_admin,uid")->where("id", $id)->find();
-		if (!$detail) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		if ($detail["is_admin"]) {
-			$detail["username"] = \App\Support\ThinkDbBridge::name("user")->where("id", $detail["uid"])->value("user_nickname");
-		} else {
-			$detail["username"] = \App\Support\ThinkDbBridge::name("clients")->where("id", $detail["uid"])->value("username");
-		}
-		$detail["content"] = htmlspecialchars_decode($detail["message"] ?? "");
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "detail" => $detail]);
+		return app(Logs\EmailLogReader::class)->getEmailDetail($this->request);
 	}
 	public function getWechatLog()
 	{
@@ -427,64 +216,7 @@ class LogRecordController extends AdminBaseController
 	 */
 	public function getSmsLog()
 	{
-		$param = $this->request->param();
-		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
-		if ($param["search_time"] === null) {
-			return $this->invalidLogTime();
-		}
-		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
-		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "a.id", "uid" => "a.uid", "create_time" => "a.create_time", "content" => "a.content", "fail_reason" => "a.fail_reason", "status" => "a.status", "phone" => "a.phone", "phone_code" => "a.phone_code", "username" => "b.username", "ip" => "a.ip", "port" => "a.port", "a.id", "a.uid", "a.create_time", "a.content", "a.fail_reason", "a.status", "a.phone", "a.phone_code", "b.username", "a.ip", "a.port"], "a.id");
-		$count = \App\Support\ThinkDbBridge::name("message_log")->alias("a")->field("a.id,a.uid,a.create_time,a.content,a.fail_reason,a.status,a.phone,a.phone_code,b.username,a.ip,a.port")->leftJoin("clients b", "b.id = a.uid")->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["uid"])) {
-				$query->where("uid", $param["uid"]);
-			}
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("a.create_time", "<=", $end_time);
-				$query->where("a.create_time", ">=", $start_time);
-			}
-			if (!empty($param["phone"])) {
-				$phone = $param["phone"];
-				$query->where("a.phone", "like", "%{$phone}%");
-			}
-			if (!empty($param["username"])) {
-				$username = $param["username"];
-				$query->where("b.username", "like", "%{$username}%");
-			}
-		})->count();
-		$email_lists = \App\Support\ThinkDbBridge::name("message_log")->alias("a")->field("a.id,a.uid,a.create_time,a.content,a.fail_reason,a.status,a.phone,a.phone_code,b.username,a.ip,a.port")->leftJoin("clients b", "b.id = a.uid")->where(function (\think\db\Query $query) use($param) {
-			if (!empty($param["uid"])) {
-				$query->where("uid", $param["uid"]);
-			}
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("a.create_time", "<=", $end_time);
-				$query->where("a.create_time", ">=", $start_time);
-			}
-			if (!empty($param["phone"])) {
-				$phone = $param["phone"];
-				$query->where("a.phone", "like", "%{$phone}%");
-			}
-			if (!empty($param["username"])) {
-				$username = $param["username"];
-				$query->where("b.username", "like", "%{$username}%");
-			}
-		})->withAttr("ip", function ($value, $data) {
-			if (empty($data["port"])) {
-				return $value;
-			} else {
-				return $value .= ":" . $data["port"];
-			}
-		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
-		$email_lists_filter = [];
-		foreach ($email_lists as $key => $email_list) {
-			$email_lists_filter[$key] = $email_list;
-		}
-		$user_list = \App\Support\ThinkDbBridge::name("clients")->alias("b")->field("b.id,b.username")->select()->toArray();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "data" => $email_lists_filter, "user_list" => $user_list]);
+		return app(Logs\SmsLogReader::class)->getSmsLog($this->request);
 	}
 	/**
 	 * @title 系统短信日志
@@ -510,55 +242,7 @@ class LogRecordController extends AdminBaseController
 	 */
 	public function getSmsLogM()
 	{
-		$param = $this->request->param();
-		$param["search_time"] = $this->logTimestamp($param["search_time"] ?? null, acceptMilliseconds: true);
-		if ($param["search_time"] === null) {
-			return $this->invalidLogTime();
-		}
-		$uid = intval($param["uid"]);
-		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
-		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "a.id", "uid" => "a.uid", "create_time" => "a.create_time", "content" => "a.content", "fail_reason" => "a.fail_reason", "status" => "a.status", "phone" => "a.phone", "phone_code" => "a.phone_code", "username" => "b.username", "ip" => "a.ip", "port" => "a.port", "a.id", "a.uid", "a.create_time", "a.content", "a.fail_reason", "a.status", "a.phone", "a.phone_code", "b.username", "a.ip", "a.port"], "a.id");
-		$count = \App\Support\ThinkDbBridge::name("message_log")->alias("a")->field("a.id,a.uid,a.create_time,a.content,a.fail_reason,a.status,a.phone,a.phone_code,b.username,a.ip")->leftJoin("clients b", "b.id = a.uid")->where(function (\think\db\Query $query) use($uid, $param) {
-			$query->where("uid", $uid);
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("a.create_time", "<=", $end_time);
-				$query->where("a.create_time", ">=", $start_time);
-			}
-			if (!empty($param["phone"])) {
-				$phone = $param["phone"];
-				$query->where("a.phone", "like", "%{$phone}%");
-			}
-			if (!empty($param["username"])) {
-				$username = $param["username"];
-				$query->where("b.username", "like", "%{$username}%");
-			}
-		})->count();
-		$email_lists = \App\Support\ThinkDbBridge::name("message_log")->alias("a")->field("a.id,a.uid,a.create_time,a.content,a.fail_reason,a.status,a.phone,a.phone_code,b.username")->leftJoin("clients b", "b.id = a.uid")->where(function (\think\db\Query $query) use($uid, $param) {
-			$query->where("uid", $uid);
-			if (!empty($param["search_time"])) {
-				$start_time = strtotime(date("Y-m-d", $param["search_time"]));
-				$end_time = strtotime(date("Y-m-d", $param["search_time"])) + 86400;
-				$query->where("a.create_time", "<=", $end_time);
-				$query->where("a.create_time", ">=", $start_time);
-			}
-			if (!empty($param["phone"])) {
-				$phone = $param["phone"];
-				$query->where("a.phone", "like", "%{$phone}%");
-			}
-			if (!empty($param["username"])) {
-				$username = $param["username"];
-				$query->where("b.username", "like", "%{$username}%");
-			}
-		})->order($orderby, $sorting)->order("id", "DESC")->page($page)->limit($limit)->select()->toArray();
-		$email_lists_filter = [];
-		foreach ($email_lists as $key => $email_list) {
-			$email_lists_filter[$key] = $email_list;
-		}
-		$user_list = \App\Support\ThinkDbBridge::name("message_log")->alias("a")->leftJoin("clients b", "b.id = a.uid")->field("b.id,b.username")->group("b.username")->select()->toArray();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "count" => $count, "data" => $email_lists_filter, "user_list" => $user_list]);
+		return app(Logs\SmsLogReader::class)->getSmsLogM($this->request);
 	}
 	/**
 	 * @title 站内信日志列表
@@ -577,92 +261,7 @@ class LogRecordController extends AdminBaseController
 	 */
 	public function getSystemMessageLog(\think\Request $request)
 	{
-		$param = $this->request->param();
-		$param["uid"] ??= 0;
-		$param["read_type"] ??= -1;
-		$param["keywords"] ??= "";
-		$param["username"] ??= "";
-		$range = $param["search_time"] ?? [];
-		if ($range === "") {
-			$range = [];
-		}
-		if (!is_array($range) || array_diff(array_keys($range), [0, 1]) !== []) {
-			return $this->invalidLogTime();
-		}
-		$start = $this->logTimestamp($range[0] ?? null, acceptMilliseconds: true);
-		$end = $this->logTimestamp($range[1] ?? null, acceptMilliseconds: true);
-		if ($start === null || $end === null || ($end !== 0 && $start > $end)) {
-			return $this->invalidLogTime();
-		}
-		$param["search_time"] = [$start, $end];
-		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
-		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "sm.id", "uid" => "sm.uid", "create_time" => "sm.create_time", "read_time" => "sm.read_time", "title" => "sm.title", "content" => "sm.content", "type" => "sm.type", "username" => "c.username", "email" => "c.email", "phonenumber" => "c.phonenumber", "sm.id", "sm.uid", "sm.create_time", "sm.read_time", "sm.title", "sm.content", "sm.type", "c.username", "c.email", "c.phonenumber"], "sm.id");
-		$count = \App\Support\ThinkDbBridge::name("system_message")->alias("sm")->join("clients c", "c.id = sm.uid")->where(function (\think\db\Query $query) use($param) {
-			if (intval($param["uid"])) {
-				$query->where("sm.uid", intval($param["uid"]));
-			}
-			if ($param["search_time"][0]) {
-				$query->where("sm.create_time", ">=", $param["search_time"][0]);
-			}
-			if ($param["search_time"][1]) {
-				$query->where("sm.create_time", "<=", $param["search_time"][1]);
-			}
-			if ($param["read_type"] == 0) {
-				$query->where("sm.read_time", 0);
-			}
-			if ($param["read_type"] == 1) {
-				$query->where("sm.read_time", ">", 0);
-			}
-			if (trim($param["keywords"])) {
-				$query->where("sm.title", "like", "%" . trim($param["keywords"]) . "%");
-			}
-			if (trim($param["username"])) {
-				$query->where("c.username", "like", "%" . trim($param["username"]) . "%");
-			}
-		})->count();
-		$list = \App\Support\ThinkDbBridge::name("system_message")->alias("sm")->field("sm.*,c.username,c.phonenumber,c.email")->join("clients c", "c.id = sm.uid")->where(function (\think\db\Query $query) use($param) {
-			if (intval($param["uid"])) {
-				$query->where("sm.uid", intval($param["uid"]));
-			}
-			if ($param["search_time"][0]) {
-				$query->where("sm.create_time", ">=", $param["search_time"][0]);
-			}
-			if ($param["search_time"][1]) {
-				$query->where("sm.create_time", "<=", $param["search_time"][1]);
-			}
-			if ($param["read_type"] == 0) {
-				$query->where("sm.read_time", 0);
-			}
-			if ($param["read_type"] == 1) {
-				$query->where("sm.read_time", ">", 0);
-			}
-			if (trim($param["keywords"])) {
-				$query->where("sm.title", "like", "%" . trim($param["keywords"]) . "%");
-			}
-			if (trim($param["username"])) {
-				$query->where("c.username", "like", "%" . trim($param["username"]) . "%");
-			}
-		})->order($orderby, $sorting)->page($page)->limit($limit)->select()->toArray();
-		if ($list) {
-			foreach ($list as &$item) {
-				$item["content"] = htmlspecialchars_decode($item["content"] ?? "");
-				$item["create_time"] = date("Y-m-d H:i:s", $item["create_time"]);
-				if ($item["attachment"]) {
-					$attachment = explode(",", $item["attachment"]);
-					$attachment_arr = [];
-					foreach ($attachment as $at_item) {
-						$at_info = explode("^", $at_item);
-						$temp = [];
-						$temp["path"] = ($_SERVER["REQUEST_SCHEME"] ?? request()->getScheme()) . "://" . $request->host() . config("system_message_url") . $at_item;
-						$temp["name"] = $at_info[1] ?? null;
-						$attachment_arr[] = $temp;
-					}
-					$item["attachment"] = $attachment_arr;
-				}
-			}
-		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["count" => $count, "list" => $list]]);
+		return app(Logs\SystemMessageLogReader::class)->getSystemMessageLog($request, $this->request);
 	}
 	/**
 	 * @title Api日志列表
@@ -680,44 +279,7 @@ class LogRecordController extends AdminBaseController
 	 */
 	public function getApiLog()
 	{
-		$param = $this->request->param();
-		$keywords = isset($param["keywords"]) ? trim($param["keywords"]) : "";
-		$time = $this->logTimestamp($param["time"] ?? null, acceptMilliseconds: true);
-		if ($time === null) {
-			return $this->invalidLogTime();
-		}
-		$uid = isset($param["uid"]) && $param["uid"] !== "" ? intval($param["uid"]) : null;
-		$page = isset($param["page"]) ? intval($param["page"]) : config("page");
-		$limit = isset($param["limit"]) ? intval($param["limit"]) : (configuration("NumRecordstoDisplay") ?: config("limit"));
-		[$orderby, $sorting] = LogListSort::resolve($param, ["id" => "a.id", "uid" => "a.uid", "create_time" => "a.create_time", "description" => "a.description", "ip" => "a.ip", "port" => "a.port", "username" => "b.username", "a.id", "a.uid", "a.create_time", "a.description", "a.ip", "a.port", "b.username"], "a.id");
-		$where = function (\think\db\Query $query) use($keywords, $time, $uid) {
-			if (!empty($keywords)) {
-				$query->where("a.description|a.ip", "like", "%{$keywords}%");
-			}
-			if ($uid !== null) {
-				$query->where("a.uid", $uid);
-			}
-			if (!empty($time)) {
-				$start_time = strtotime(date("Y-m-d", $time));
-				$end_time = strtotime(date("Y-m-d", $time)) + 86400;
-				$query->where("a.create_time", "<=", $end_time);
-				$query->where("a.create_time", ">=", $start_time);
-			}
-		};
-		$count = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->field("a.id,a.create_time,a.description,a.ip,b.username")->leftJoin("clients b", "a.uid = b.id")->where($where)->count();
-		$list = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->field("a.id,a.create_time,a.description,a.ip,b.username,a.port,a.uid")->leftJoin("clients b", "a.uid = b.id")->where($where)->withAttr("username", static function ($value, $data) {
-			return ApiLogUser::label($data["uid"], $value);
-		})->withAttr("ip", function ($value, $data) {
-			if (empty($data["port"])) {
-				return $value;
-			} else {
-				return $value .= ":" . $data["port"];
-			}
-		})->order($orderby, $sorting)->page($page)->limit($limit)->select()->toArray();
-		$user = \App\Support\ThinkDbBridge::name("api_resource_log")->alias("a")->leftJoin("clients b", "a.uid = b.id")->field("a.uid as id,b.username")->group("a.uid")->withAttr("username", static function ($value, $data) {
-			return ApiLogUser::label($data["id"], $value);
-		})->select()->toArray();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["count" => $count, "list" => AdminLogDescription::rows($list, "description", entities: ["User ID", "Product ID"]), "user" => $user]]);
+		return app(Logs\ApiLogReader::class)->getApiLog($this->request);
 	}
 	/**
 	 * @title 删除日志页面
@@ -732,39 +294,7 @@ class LogRecordController extends AdminBaseController
 	 */
 	public function getDeleteLogPage()
 	{
-		$param = $this->request->param();
-		$type = $param["type"];
-		if (!in_array($type, array_keys(config("log_type")))) {
-			$type = "system_log";
-		}
-		switch ($type) {
-			case "system_log":
-				$count = \App\Support\ThinkDbBridge::name("activity_log")->where("user", "neq", "System")->count();
-				break;
-			case "admin_log":
-				$count = \App\Support\ThinkDbBridge::name("admin_log")->count();
-				break;
-			case "email_log":
-				$count = \App\Support\ThinkDbBridge::name("email_log")->count();
-				break;
-			case "sms_log":
-				$count = \App\Support\ThinkDbBridge::name("message_log")->count();
-				break;
-			case "system_message_log":
-				$count = \App\Support\ThinkDbBridge::name("system_message")->count();
-				break;
-			case "cron_system_log":
-				$count = \App\Support\ThinkDbBridge::name("activity_log")->where("user", "like", "System")->count();
-				break;
-			case "api_log":
-				$count = \App\Support\ThinkDbBridge::name("api_resource_log")->count();
-				break;
-			default:
-				$count = 0;
-				break;
-		}
-		$data = ["count" => $count, "type" => config("log_type")];
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+		return app(Logs\CleanupPreview::class)->getDeleteLogPage($this->request);
 	}
 	/**
 	 * @title 删除日志页面(二次确认)
@@ -778,52 +308,7 @@ class LogRecordController extends AdminBaseController
 	 */
 	public function getAffirmDeleteLogPage()
 	{
-		$param = $this->request->param();
-		$type = $param["type"] ?? "";
-		if (!in_array($type, array_keys(config("log_type")), true)) {
-			return jsonrule(["status" => 400, "msg" => "日志类型错误"]);
-		}
-		$time = $this->logTimestamp($param["time"] ?? null);
-		if ($time === null) {
-			return $this->invalidLogTime();
-		}
-		$where = function (\think\db\Query $query) use($time, $type) {
-			if ($time) {
-				if ($type == "admin_log") {
-					$query->where("logintime", "<=", $time);
-				} else {
-					$query->where("create_time", "<=", $time);
-				}
-			}
-		};
-		switch ($type) {
-			case "system_log":
-				$count = \App\Support\ThinkDbBridge::name("activity_log")->where($where)->where("user", "neq", "System")->count();
-				break;
-			case "admin_log":
-				$count = \App\Support\ThinkDbBridge::name("admin_log")->where($where)->count();
-				break;
-			case "email_log":
-				$count = \App\Support\ThinkDbBridge::name("email_log")->where($where)->count();
-				break;
-			case "sms_log":
-				$count = \App\Support\ThinkDbBridge::name("message_log")->where($where)->count();
-				break;
-			case "system_message_log":
-				$count = \App\Support\ThinkDbBridge::name("system_message")->where($where)->count();
-				break;
-			case "cron_system_log":
-				$count = \App\Support\ThinkDbBridge::name("activity_log")->where($where)->where("user", "like", "System")->count();
-				break;
-			case "api_log":
-				$count = \App\Support\ThinkDbBridge::name("api_resource_log")->where($where)->count();
-				break;
-			default:
-				$count = 0;
-				break;
-		}
-		$data = ["count" => $count, "time" => time()];
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+		return app(Logs\CleanupPreview::class)->getAffirmDeleteLogPage($this->request);
 	}
 	/**
 	 * @title 删除日志
@@ -892,27 +377,10 @@ class LogRecordController extends AdminBaseController
 
 	private function logTimestamp(mixed $value, bool $acceptMilliseconds = false): ?int
 	{
-		if (in_array($value, [null, "", 0, "0"], true)) {
-			return 0;
-		}
-		if (!is_int($value) && !is_string($value)) {
-			return null;
-		}
-
-		$time = filter_var($value, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1, "max_range" => $acceptMilliseconds ? 253402300799999 : 253402300799]]);
-		if ($time === false) {
-			return null;
-		}
-
-		// Element UI sends modern date picker values in milliseconds.
-		if ($acceptMilliseconds && $time >= 1000000000000) {
-			$time = intdiv($time, 1000);
-		}
-		return $time <= 253402300799 ? $time : null;
+		return Logs\LogTimeInput::timestamp($value, $acceptMilliseconds);
 	}
-
 	private function invalidLogTime()
 	{
-		return jsonrule(["status" => 400, "msg" => "日志时间格式错误"]);
+		return Logs\LogTimeInput::invalidResponse();
 	}
 }

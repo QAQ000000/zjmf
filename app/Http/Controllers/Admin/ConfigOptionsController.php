@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
+use App\Services\ProductOptions\Admin\GroupCatalogue;
+use App\Services\ProductOptions\Admin\LinkageQueries;
+use App\Services\ProductOptions\Admin\OptionFormData;
 use App\Support\ThinkDbBridge;
 
 /**
@@ -34,36 +37,11 @@ class ConfigOptionsController extends AdminBaseController
 	*/
 	public function groupsList()
 	{
-		$params = $this->request->param();
-		$order = isset($params["order"][0]) ? trim($params["order"]) : "id";
-		$sort = isset($params["sort"][0]) ? trim($params["sort"]) : "desc";
-		$keywords = isset($params["keywords"]) ? trim($params["keywords"]) : "";
-		$list = \App\Support\ThinkDbBridge::name("product_config_groups")->where("global", 1)->where(function (\think\db\Query $query) use($keywords) {
-			if (!empty($keywords)) {
-				$query->where("name", "like", "%{$keywords}%");
-			}
-		})->order($order, $sort)->field("id,name,description")->select()->toArray();
-		$listFilter = [];
-		foreach ($list as $key => $value) {
-			$products = \App\Support\ThinkDbBridge::name("product_config_links")->alias("a")->field("b.id,b.name,b.type")->leftJoin("products b", "a.pid = b.id")->where("a.gid", $value["id"])->where(function (\think\db\Query $query) use($value) {
-			})->select()->toArray();
-			foreach ($products as $k => $product) {
-				$products[$k]["name"] = "<a class=\"el-link el-link--primary is-underline\" href=\"#/edit-product?id=" . $product["id"] . "\"><span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $product["name"] . "</span></a>";
-			}
-			$value["products"] = implode(",", array_column($products, "name"));
-			$listFilter[] = $value;
-		}
-		$product_type = config("product_type");
-		unset($product_type["dcim"]);
-		unset($product_type["dcimcloud"]);
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "list" => $listFilter, "type" => $product_type]);
+		return jsonrule(app(GroupCatalogue::class)->groupsList($this->request->param()));
 	}
 	public function searchPage()
 	{
-		$product_type = config("product_type");
-		unset($product_type["dcim"]);
-		unset($product_type["dcimcloud"]);
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "type" => $product_type]);
+		return jsonrule(app(GroupCatalogue::class)->searchPage());
 	}
 	/**
 	 * @title 创建可选项配置组页面(本地已测试)
@@ -80,13 +58,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function createGroups()
 	{
-		$param = $this->request->param();
-		$where = [];
-		if (isset($param["type"]) && $param["type"] > 0 && $param["type"] < 4) {
-			$where[] = ["pg.type", "=", \intval($param["type"])];
-		}
-		$result = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pg.name as pg_name,p.name as p_name,p.id as p_id,CONCAT(pg.name,\"：\",p.name) as link,pg.type")->leftJoin("product_groups pg", "p.gid = pg.id")->where($where)->select();
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "products" => $result]);
+		return jsonrule(app(GroupCatalogue::class)->createGroups($this->request->param()));
 	}
 	/**
 	 * @title 创建可选项配置组页面提交(本地已测试)
@@ -169,24 +141,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function editGroups()
 	{
-		$params = $this->request->param();
-		$where = [];
-		if (isset($params["type"]) && $params["type"] > 0 && $params["type"] < 4) {
-			$where[] = ["pg.type", "=", \intval($params["type"])];
-		}
-		$gid = intval($params["gid"]);
-		if ($gid) {
-			$groups = \App\Support\ThinkDbBridge::name("product_config_groups")->where("id", $gid)->find();
-			// find() 查不到时返回 null，PHP 8 下需先兜底
-			$groupsfilter = array_map(function ($v) {
-				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
-			}, $groups ?: []);
-			$pids = \App\Support\ThinkDbBridge::name("product_config_links")->field("pid")->where("gid", $gid)->select();
-			$prolink = \App\Support\ThinkDbBridge::name("products")->alias("p")->field("pg.name as pg_name,p.name as p_name,p.id as p_id,CONCAT(pg.name,\"：\",p.name) as link,pg.type")->leftJoin("product_groups pg", "p.gid = pg.id")->where($where)->select();
-			$options = \App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->where("linkage_pid", 0)->where("linkage_top_pid", 0)->select();
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "group" => $groupsfilter, "pid" => $pids, "product" => $prolink, "options" => $options, "edition" => getEdition()]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		return jsonrule(app(GroupCatalogue::class)->editGroups($this->request->param()));
 	}
 	/**
 	* @title 编辑可配置选项组页面提交(完成)
@@ -389,46 +344,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function addOptionsPage()
 	{
-		$param = $this->request->param();
-		$gid = isset($param["gid"]) ? intval($param["gid"]) : "";
-		if (!$gid) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		$currency = new \app\common\logic\Currencies();
-		$currencies = $currency->getCurrencies("id,code");
-		$pid = isset($param["pid"]) ? intval($param["pid"]) : "";
-		$pay_type_recurring = [];
-		if (!empty($pid)) {
-			$pay_type = \App\Support\ThinkDbBridge::name("products")->where("id", $pid)->value("pay_type");
-			$pay_type = json_decode($pay_type, true);
-			$paytype = $pay_type["pay_type"] ?? "";
-			$pay_ontrial_status = $pay_type["pay_ontrial_status"] ?? 0;
-			if ($paytype == "onetime") {
-				$field = ["osetupfee", "onetime"];
-			} elseif ($paytype == "free") {
-				$field = [];
-			} elseif ($paytype == "recurring") {
-				foreach ($currencies as $v) {
-					$product_pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $v["id"])->where("relid", $pid)->find();
-					$price_type = config("price_type");
-					foreach ($price_type as $vv) {
-						if ($product_pricing[$vv[0]] >= 0 && $vv[0] != "onetime" && $vv[0] != "free") {
-							$field[] = $vv[0];
-							$field[] = $vv[1];
-							$pay_type_recurring[] = $vv[0];
-						}
-					}
-				}
-			}
-			if ($pay_ontrial_status) {
-				$field[] = "ontrialfee";
-				$field[] = "ontrial";
-			}
-			$data = ["paytype" => $paytype, "pay_type_recurring" => $pay_type_recurring, "pay_ontrial_status" => $pay_ontrial_status, "cycle" => $field, "type" => config("configurable_option_type_name")];
-		} else {
-			$data = ["paytype" => "", "pay_type_recurring" => $pay_type_recurring, "pay_ontrial_status" => "", "cycle" => [], "type" => config("configurable_option_type_name")];
-		}
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
+		return jsonrule(app(OptionFormData::class)->addOptionsPage($this->request->param()));
 	}
 	/**
 	 * @title 添加可配置选项Configurable Options页面(完成已测)
@@ -670,11 +586,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function duplicateGroups()
 	{
-		$result = \App\Support\ThinkDbBridge::name("product_config_groups")->alias("pcg")->field("id,name,description,CONCAT(name,\"--\",description) as links")->where("global", 1)->select();
-		if ($result) {
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "groups" => $result]);
-		}
-		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
+		return jsonrule(app(GroupCatalogue::class)->duplicateGroups());
 	}
 	/**
 	 * @title 复制可配置选项组页面提交
@@ -774,9 +686,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function configOptionsCheckOs()
 	{
-		$microtime = microtime(true);
-		$products = \App\Support\ThinkDbBridge::name("products")->alias("a")->leftJoin("servers s", "s.gid=a.server_group")->leftJoin("product_config_links b", "a.id=b.pid")->leftJoin("shd_product_config_options c", "b.gid=c.gid")->field("a.id as pid,a.name,s.server_type as type")->where("(s.server_type='dcimcloud' OR s.server_type='dcim') AND s.gid>0 AND a.server_group>0 AND c.option_type=5 AND (a.api_type='normal' OR a.api_type='')")->order("a.id", "desc")->select()->toArray();
-		return jsonrule(["status" => 200, "products" => $products]);
+		return jsonrule(app(GroupCatalogue::class)->configOptionsCheckOs());
 	}
 	/**
 	 * @title 拉取系统自带接口操作系统并同步
@@ -907,115 +817,7 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function editConfig()
 	{
-		$params = $this->request->param();
-		$linkAgeList = [];
-		$cid = isset($params["cid"]) ? intval($params["cid"]) : "";
-		if (!$cid) {
-			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
-		}
-		$currency = new \app\common\logic\Currencies();
-		$currencies = $currency->getCurrencies("id,code");
-		$price_type = config("price_type");
-		if (isset($params["pid"])) {
-			$pid = intval($params["pid"]);
-			$productstype = \App\Support\ThinkDbBridge::name("products")->field("type,pay_type")->where("id", $pid)->find();
-			$pay_type = json_decode($productstype["pay_type"], true);
-			$paytype = $pay_type["pay_type"] ?? "";
-			$pay_ontrial_status = $pay_type["pay_ontrial_status"] ?? 0;
-			$products_type = $productstype["type"];
-			$field = "";
-			$pay_type_recurring = [];
-			if ($paytype == "onetime") {
-				$field .= ",p.osetupfee,p.onetime";
-			} elseif ($paytype == "free") {
-			} elseif ($paytype == "recurring") {
-				foreach ($currencies as $v) {
-					$product_pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("currency", $v["id"])->where("relid", $pid)->find();
-					foreach ($price_type as $vv) {
-						if ($product_pricing[$vv[0]] >= 0 && $vv[0] != "onetime" && $vv[0] != "free") {
-							$field .= ",p." . $vv[1] . ",p." . $vv[0];
-							$pay_type_recurring[] = $vv[0];
-						}
-					}
-				}
-			}
-			if ($pay_ontrial_status) {
-				$field .= ",p.ontrialfee,p.ontrial";
-			}
-		} else {
-			$field = ",p.*";
-		}
-		$option = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $cid)->find();
-		$optiontype = $option["option_type"];
-		if ($optiontype == 3) {
-			$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->order("sort_order ASC")->order("id ASC")->limit(1)->select();
-			$suboptionsfilter = [];
-			foreach ($suboptions as $key => $suboption) {
-				$subid = $suboption["id"];
-				$pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("p")->field("c.code,p.currency" . $field)->leftJoin("currencies c", "c.id = p.currency")->where("p.type", "configoptions")->where("p.relid", $subid)->select();
-				$suboption["child"] = $pricings;
-				$suboption["cost"] = [];
-				$suboptionsfilter[$key] = $suboption;
-			}
-		} else {
-			$suboptions = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->order("sort_order ASC")->order("id ASC")->select();
-			$suboptionsfilter = [];
-			foreach ($suboptions as $key => $suboption) {
-				$subid = $suboption["id"];
-				$pricings = \App\Support\ThinkDbBridge::name("pricing")->alias("p")->field("c.code,p.currency" . $field)->leftJoin("currencies c", "c.id = p.currency")->where("p.type", "configoptions")->where("p.relid", $subid)->select();
-				$suboption["child"] = $pricings;
-				$suboption["cost"] = [];
-				$suboptionsfilter[$key] = $suboption;
-			}
-		}
-		$is_upstream_percent_product = false;
-		if ($option["upstream_id"] > 0) {
-			$product = \App\Support\ThinkDbBridge::name("products")->alias("a")->field("a.upstream_price_type,a.api_type,a.zjmf_api_id,a.upstream_pid")->leftJoin("product_config_links b", "a.id = b.pid")->leftJoin("product_config_groups c", "b.gid = c.id")->leftJoin("product_config_options d", "d.gid = c.id")->where("d.id", $cid)->find();
-			if (!empty($product)) {
-				$res = getZjmfUpstreamProductConfig($product["zjmf_api_id"], $product["upstream_pid"]);
-				if ($res["status"] == 200) {
-					$upstream_product = $res["data"]["products"];
-					if ($upstream_product["api_type"] == "zjmf_api" && $upstream_product["upstream_pid"] > 0 && $upstream_product["upstream_price_type"] == "percent") {
-						$is_upstream_percent_product = true;
-					}
-					$config_groups = $res["data"]["config_groups"];
-					foreach ($config_groups as $config_group) {
-						$options = $config_group["options"];
-						foreach ($options as $v) {
-							if ($v["id"] == $option["upstream_id"]) {
-								$upstream_option = $v;
-							}
-						}
-					}
-					unset($config_groups);
-				}
-				if ($upstream_option) {
-					$subs = $upstream_option["sub"];
-					foreach ($subs as $kk => $vv) {
-						foreach ($suboptionsfilter as $kkk => $vvv) {
-							if ($vv["id"] == $vvv["upstream_id"]) {
-								$upstream_config_pricings = $vv["pricings"];
-								if ($is_upstream_percent_product) {
-									foreach ($upstream_config_pricings as $k4 => $v4) {
-										foreach ($price_type as $v5) {
-											$upstream_config_pricings[$k4][$v5[0]] = $v4[$v5[0]] * $upstream_product["upstream_price_value"] / 100;
-											$upstream_config_pricings[$k4][$v5[1]] = $v4[$v5[1]] * $upstream_product["upstream_price_value"] / 100;
-										}
-									}
-								}
-								$suboptionsfilter[$kkk]["cost"] = $upstream_config_pricings;
-							}
-						}
-					}
-					unset($subs);
-					unset($upstream_option);
-				}
-			}
-		}
-		$this->request->sub_id = 0;
-		$linkAgeList = $this->getLinkAgeList($cid);
-		unset($is_upstream_percent_product);
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "currencies" => $currencies, "option" => $option ?? "", "suboptions" => $suboptionsfilter, "products_type" => $products_type, "pay_type" => $paytype, "pay_type_recurring" => $pay_type_recurring, "pay_ontrial_status" => $pay_ontrial_status, "type" => config("configurable_option_type_name"), "product" => $product ?? [], "link_age_list" => $linkAgeList]);
+		return jsonrule(app(OptionFormData::class)->editConfig($this->request, fn ($cid) => $this->getLinkAgeList($cid)));
 	}
 	/**
 	 * @title 获取下一级列表
@@ -1027,53 +829,11 @@ class ConfigOptionsController extends AdminBaseController
 	 */
 	public function getNextLinkAgeList()
 	{
-		$param = $this->request->param();
-		$subPid = $param["id"] ?? 0;
-		$id = intval($subPid);
-		if ($id <= 0) {
-			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE"), "data" => ["sub_pid" => $id]]);
-		}
-		try {
-			$config_id = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("linkage_pid", $id)->value("config_id");
-			if (!$config_id) {
-				return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["sub_pid" => $subPid]]);
-			}
-			$option_data = \App\Support\ThinkDbBridge::name("product_config_options")->where("id", $config_id)->find();
-			if (!$option_data) {
-				return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => ["sub_pid" => $subPid]]);
-			}
-			$option_sub = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $config_id)->order("sort_order", "desc")->select()->toArray();
-			$option_sub = array_map(function ($v) {
-				$v["disable"] = false;
-				return $v;
-			}, $option_sub);
-			$option_data["sub_son"] = $option_sub;
-			$option_data["sub_pid"] = $subPid;
-			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $option_data]);
-		} catch (\think\Exception $e) {
-			return jsonrule(["status" => 400, "msg" => $e->getMessage(), "data" => ["sub_pid" => $subPid]]);
-		}
+		return jsonrule(app(LinkageQueries::class)->getNextLinkAgeList($this->request->param()));
 	}
 	protected function getLinkAgeList($cid)
 	{
-		$configOptions = new \app\common\logic\ConfigOptions();
-		$list = $configOptions->getLinkAgeList($this->request);
-		$arr = ["cid" => $cid];
-		if ($this->request->sub_id) {
-			$arr["sub_id"] = $this->request->sub_id;
-		}
-		$list = $configOptions->setLinkAgeListDefaultVal($list, $arr);
-		if ($this->request->get_focus) {
-			$sub_data = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $this->request->sub_id)->value("linkage_level");
-			if (!$sub_data) {
-				return $list;
-			}
-			$level_len = count(explode("-", $sub_data));
-			if (count($list) < $level_len) {
-				$list[] = [];
-			}
-		}
-		return $list;
+		return app(LinkageQueries::class)->getLinkAgeList($cid, $this->request);
 	}
 	/**
 	 * @title 编辑可配置项页面提交
