@@ -392,6 +392,11 @@ class TicketController extends CommonController
 		$department = \App\Support\ThinkDbBridge::name("ticket_department")->field("feedback_request")->where("id", $ticket["dptid"])->find();
 		\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["client_unread" => 0]);
 		$url = $this->request->host() . config("ticket_url");
+		$replies = \App\Support\ThinkDbBridge::name("ticket_reply")->order("create_time", "DESC")->where("tid", $id)->select()->toArray();
+		$mergedTickets = \App\Support\ThinkDbBridge::name("ticket")->order("id", "DESC")->where("merged_ticket_id", $id)->select()->toArray();
+		$authors = array_merge([$ticket], $replies, $mergedTickets);
+		$adminNames = \App\Support\ThinkDbBridge::name("user")->whereIn("id", array_unique(array_column($authors, "admin_id")))->column("user_nickname", "id");
+		$clientNames = \App\Support\ThinkDbBridge::name("clients")->whereIn("id", array_unique(array_column($authors, "uid")))->column("username", "id");
 		$list[] = ["id" => $id, "type" => "t", "star" => $ticket["star"] ?? 0, "uid" => $ticket["uid"], "admin_id" => $ticket["admin_id"], "attachment" => isset($ticket["attachment"][0]) ? array_map(function ($v) use($url) {
 			return $url . $v;
 		}, explode(",", $ticket["attachment"])) : [], "time" => $ticket["create_time"], "format_time" => date("Y-m-d H:i:s", $ticket["create_time"])];
@@ -400,24 +405,21 @@ class TicketController extends CommonController
 			$list[0]["content"] = htmlspecialchars_decode($ticket["content"]);
 			$list[0]["user"] = $ticket["admin"];
 			$list[0]["user_type"] = lang("ADMIN");
-			$tmp = \App\Support\ThinkDbBridge::name("user")->find($list[0]["admin_id"]);
-			if (isset($tmp["user_nickname"])) {
-				$list[0]["user"] = $tmp["user_nickname"];
-				$list[0]["realname"] = $tmp["user_nickname"];
+			if (isset($adminNames[$list[0]["admin_id"]])) {
+				$list[0]["user"] = $adminNames[$list[0]["admin_id"]];
+				$list[0]["realname"] = $adminNames[$list[0]["admin_id"]];
 			}
 		} elseif ($ticket["uid"] > 0) {
 			$list[0]["content"] = ticketContent($ticket["content"]);
 			$list[0]["user"] = $ticket["name"];
 			$list[0]["user_type"] = lang("USER");
-			$tmp = \App\Support\ThinkDbBridge::name("clients")->find($ticket["uid"]);
-			if (isset($tmp["username"])) {
-				$list[0]["user"] = $tmp["username"];
-				$list[0]["realname"] = $tmp["username"];
+			if (isset($clientNames[$ticket["uid"]])) {
+				$list[0]["user"] = $clientNames[$ticket["uid"]];
+				$list[0]["realname"] = $clientNames[$ticket["uid"]];
 			}
 			$list[0]["avatar"] = base64EncodeImage(config("client_avatar") . ($ticket["avatar"] ?? ""));
 		}
-		$reply = \App\Support\ThinkDbBridge::name("ticket_reply")->order("create_time", "DESC")->where("tid", $id)->select()->toArray();
-		foreach ($reply as $v) {
+		foreach ($replies as $v) {
 			$v["type"] = "r";
 			$v["attachment"] = isset($v["attachment"][0]) ? array_map(function ($v1) use($url) {
 				return $url . $v1;
@@ -429,26 +431,23 @@ class TicketController extends CommonController
 				$v["user_type"] = lang("ADMIN");
 				$v["user"] = $v["admin"];
 				$v["realname"] = "";
-				$tmp = \App\Support\ThinkDbBridge::name("user")->find($v["admin_id"]);
-				if (isset($tmp["user_nickname"])) {
-					$v["user"] = $tmp["user_nickname"];
-					$v["realname"] = $tmp["user_nickname"];
+				if (isset($adminNames[$v["admin_id"]])) {
+					$v["user"] = $adminNames[$v["admin_id"]];
+					$v["realname"] = $adminNames[$v["admin_id"]];
 				}
 			} else {
 				$v["content"] = ticketContent($v["content"]);
 				$v["user"] = $v["name"] ?? "";
 				$v["user_type"] = lang("USER");
-				$tmp = \App\Support\ThinkDbBridge::name("clients")->find($v["uid"]);
-				if (isset($tmp["username"])) {
-					$v["user"] = $tmp["username"];
-					$v["realname"] = $tmp["username"];
+				if (isset($clientNames[$v["uid"]])) {
+					$v["user"] = $clientNames[$v["uid"]];
+					$v["realname"] = $clientNames[$v["uid"]];
 				}
 				$v["avatar"] = base64EncodeImage(config("client_avatar") . ($v["avatar"] ?? ""));
 			}
 			$list[] = $v;
 		}
-		$reply = \App\Support\ThinkDbBridge::name("ticket")->order("id", "DESC")->where("merged_ticket_id", $id)->select()->toArray();
-		foreach ($reply as $v) {
+		foreach ($mergedTickets as $v) {
 			$v["type"] = "t";
 			$v["attachment"] = isset($v["attachment"][0]) ? array_map(function ($v1) use($url) {
 				return $url . $v1;
@@ -460,19 +459,17 @@ class TicketController extends CommonController
 				$v["content"] = htmlspecialchars_decode($v["content"]);
 				$v["user_type"] = lang("ADMIN");
 				$v["user"] = $v["admin"];
-				$tmp = \App\Support\ThinkDbBridge::name("user")->find($v["admin_id"]);
-				if (isset($tmp["user_nickname"])) {
-					$v["user"] = $tmp["user_nickname"];
-					$v["realname"] = $tmp["user_nickname"];
+				if (isset($adminNames[$v["admin_id"]])) {
+					$v["user"] = $adminNames[$v["admin_id"]];
+					$v["realname"] = $adminNames[$v["admin_id"]];
 				}
 			} elseif ($v["uid"] > 0) {
 				$v["content"] = ticketContent($v["content"]);
 				$v["user"] = $v["name"] ?? "";
 				$v["user_type"] = lang("USER");
-				$tmp = \App\Support\ThinkDbBridge::name("clients")->find($v["uid"]);
-				if (isset($tmp["username"])) {
-					$v["user"] = $tmp["username"];
-					$v["realname"] = $tmp["username"];
+				if (isset($clientNames[$v["uid"]])) {
+					$v["user"] = $clientNames[$v["uid"]];
+					$v["realname"] = $clientNames[$v["uid"]];
 				}
 				$v["avatar"] = base64EncodeImage(config("client_avatar") . ($v["avatar"] ?? ""));
 			}

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Home;
 
 use App\Support\CreditBillDate;
+use App\Services\Billing\Home\CreditStatementDetails;
 
 /**
  * @title 前台 用户信用额管理
@@ -266,7 +267,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 	 * @url /credit_limit/user_invoice_detail
 	 * @method get
 	 */
-	public function creditLimitInvoice()
+	public function creditLimitInvoice(bool $paginate = true)
 	{
 		$params = $this->request->param();
 		$invoice_id = isset($params["id"]) ? intval($params["id"]) : "";
@@ -305,7 +306,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 		}
 		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
 		$gateways = gateway_list();
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->leftJoin("host h", "t.rel_id = h.id")->leftJoin("products p", "p.id = h.productid")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,p.name")->where("i.invoice_id", $invoice_id)->where("i.is_delete", 0)->withAttr("payment", function ($value, $data) use($gateways) {
+		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->leftJoin("host h", "t.rel_id = h.id")->leftJoin("products p", "p.id = h.productid")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,p.name")->where("i.invoice_id", $invoice_id)->where("i.is_delete", 0)->where("i.uid", $uid)->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
 					return "信用额";
@@ -345,16 +346,25 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 			return $data["prefix"] . $value . $data["suffix"];
 		})->withAttr("type", function ($value) use($type_arr) {
 			return $type_arr[$value] ?? "";
-		})->order("i." . $order, $sort)->group("i.id")->select()->toArray();
+		})->order("i." . $order, $sort)->order("i.id", $sort)->group("i.id");
+		$count = $paginate ? $invoices->count() : 0;
+		if ($paginate) {
+			$invoices->page($page, $limit);
+		}
+		$invoices = $invoices->select()->toArray();
 		$status = config("invoice_payment_status");
 		$gateway = gateway_list();
-		foreach ($invoices as $k => &$v) {
-			$child_detail = $this->getInvoicesDetail($v["id"]);
-			$v["invoice_items"] = $child_detail["invoice_items"];
-			$v["accounts"] = $child_detail["accounts"];
+		$details = app(CreditStatementDetails::class)->read(array_column($invoices, "id"), (int) $uid);
+		foreach ($invoices as &$v) {
+			$v["invoice_items"] = $details[$v["id"]]["invoice_items"];
+			$v["accounts"] = $details[$v["id"]]["accounts"];
 		}
+		unset($v);
 		$client_currency = getUserCurrency($uid);
 		$data = ["payee" => configuration("company_name"), "detail" => $detail, "invoices" => $invoices, "invoice_status" => $status, "currency" => $client_currency];
+		if ($paginate) {
+			$data += ["count" => $count, "page" => $page, "limit" => $limit];
+		}
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -387,12 +397,8 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 	public function creditLimitUsed()
 	{
 		$params = $this->request->param();
-		$page = input("get.page", 1, "intval");
-		$limit = input("get.limit", 10, "intval");
 		$order = input("get.order", "id");
 		$sort = input("get.sort", "DESC");
-		$page = $page >= 1 ? $page : config("page");
-		$limit = $limit >= 1 ? $limit : config("limit");
 		if (!in_array($order, ["id", "create_time", "due_time", "paid_time", "subtotal", "payment", "status"])) {
 			$order = "id";
 		}
@@ -407,7 +413,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 		$invoice_id = array_unique(array_merge($invoices1, $unpaid));
 		$type_arr = ["renew" => "续费", "product" => "产品", "recharge" => "充值", "setup" => "初装费", "upgrade" => "产品升降级", "credit_limit" => "信用额"];
 		$gateways = gateway_list();
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->leftJoin("host h", "t.rel_id = h.id")->leftJoin("products p", "p.id = h.productid")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,p.name")->whereIN("i.invoice_id", $invoice_id)->where("i.is_delete", 0)->withAttr("payment", function ($value, $data) use($gateways) {
+		$invoices = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->leftJoin("invoice_items t", "t.invoice_id = i.id")->leftJoin("host h", "t.rel_id = h.id")->leftJoin("products p", "p.id = h.productid")->field("i.id,i.create_time,i.due_time,i.paid_time,i.subtotal,i.subtotal as sub,i.total,i.credit,i.payment,i.status,cu.prefix,cu.suffix,i.type,i.use_credit_limit,p.name")->whereIN("i.invoice_id", $invoice_id)->where("i.is_delete", 0)->where("i.uid", $uid)->withAttr("payment", function ($value, $data) use($gateways) {
 			if ($data["status"] == "Paid") {
 				if ($data["use_credit_limit"] == 1) {
 					return "信用额";
@@ -447,14 +453,16 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 			return $data["prefix"] . $value . $data["suffix"];
 		})->withAttr("type", function ($value) use($type_arr) {
 			return $type_arr[$value];
-		})->order($order, $sort)->group("i.id")->select()->toArray();
+		})->order("i." . $order, $sort)->order("i.id", $sort)->group("i.id");
+		$invoices = $invoices->select()->toArray();
 		$status = config("invoice_payment_status");
 		$gateway = gateway_list();
-		foreach ($invoices as $k => &$v) {
-			$detail = $this->getInvoicesDetail($v["id"]);
-			$v["invoice_items"] = $detail["invoice_items"];
-			$v["accounts"] = $detail["accounts"];
+		$details = app(CreditStatementDetails::class)->read(array_column($invoices, "id"), (int) $uid);
+		foreach ($invoices as &$v) {
+			$v["invoice_items"] = $details[$v["id"]]["invoice_items"];
+			$v["accounts"] = $details[$v["id"]]["accounts"];
 		}
+		unset($v);
 		$client_currency = getUserCurrency($uid);
 		$data = ["payee" => configuration("company_name"), "invoices" => $invoices, "invoice_status" => $status, "currency" => $client_currency];
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
@@ -498,62 +506,7 @@ class CreditLimitController extends \cmf\controller\HomeBaseController
 	}
 	public function getInvoicesDetail($id)
 	{
-		$items = config("invoice_type");
-		$uid = request()->uid;
-		$invoice_payment_status = config("invoice_payment_status");
-		$gateways = gateway_list();
-		$invoice_items = \App\Support\ThinkDbBridge::name("invoice_items")->field("type,description,description2,amount,type as type_zh,rel_id")->where("invoice_id", $id)->where("uid", $uid)->withAttr("type_zh", function ($value, $data) use($items) {
-			return $items[$data["type"]] ?? "";
-		})->order("rel_id", "desc")->select()->toArray();
-		$accounts = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->field("a.id,a.pay_time,a.gateway,a.trans_id,a.amount_in,a.amount_out,a.fees")->withAttr("gateway", function ($value) use($gateways) {
-			foreach ($gateways as $v) {
-				if ($value == $v["name"]) {
-					return $v["title"];
-				}
-			}
-			return $value;
-		})->where("a.invoice_id", $id)->where("a.delete_time", 0)->select()->toArray();
-		$credit_log_uses = \App\Support\ThinkDbBridge::name("credit")->field("id,create_time as pay_time,amount as amount_in,description as gateway")->withAttr("gateway", function ($value) use($id) {
-			if ($value == "Credit Applied to Invoice #{$id}") {
-				return lang("CREDITLIMIT_CREDIT_APPLIED");
-			}
-			if ($value == "Credit Removed from Invoice #{$id}") {
-				return lang("CREDITLIMIT_CREDIT_REMOVED");
-			}
-			if ($value == "Credit Applied to Renew Invoice #{$id}") {
-				return lang("CREDITLIMIT_CREDIT_APPLIED_RENEW");
-			}
-		})->where("description", "like", "%Credit Applied to Invoice #{$id}")->whereOr("description", "like", "%Credit Removed from Invoice #{$id}")->whereOr("description", "like", "%Credit Applied to Renew Invoice #{$id}")->select()->toArray();
-		foreach ($credit_log_uses as $k => $v) {
-			$v["id"] = "";
-			$v["trans_id"] = "";
-			$v["fees"] = "";
-			array_push($accounts, $v);
-		}
-		foreach ($invoice_items as &$invoice_item) {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.groupid,a.productid")->leftJoin("products b", "a.productid = b.id")->where("a.id", $invoice_item["rel_id"])->find();
-			$invoice_item["groupid"] = ($host["groupid"] ?? 0) ?: 1;
-			$invoice_item["hid"] = $host["id"] ?? 0;
-			if ($invoice_item["type"] == "host" && $host) {
-				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray();
-				$tmp_arr = [];
-				if (!empty($customfields[0])) {
-					foreach ($customfields as $v) {
-						if ($v["showorder"]) {
-							$customfieldsvalues = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where([["fieldid", "=", $v["id"]], ["relid", "=", $host["id"]]])->value("value");
-							$tmp_arr[] = "{$v["fieldname"]}={$customfieldsvalues}";
-						}
-					}
-				}
-				if (!empty($invoice_item["description2"])) {
-					$invoice_item["description"] = $invoice_item["description2"] . "\n" . implode("\n", $tmp_arr);
-				} else {
-					$invoice_item["description"] .= "\n" . implode("\n", $tmp_arr);
-				}
-			}
-		}
-		$data = ["detail" => null, "invoice_items" => $invoice_items, "accounts" => $accounts ?? []];
-		return $data;
+		return app(CreditStatementDetails::class)->read([(int) $id], (int) request()->uid)[(int) $id];
 	}
 	/**
 	 * @title 提前还款

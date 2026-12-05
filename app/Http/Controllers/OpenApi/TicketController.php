@@ -236,11 +236,14 @@ class TicketController extends \cmf\controller\HomeBaseController
 			return json($result);
 		}
 		\App\Support\ThinkDbBridge::name("ticket")->where("id", $id)->update(["client_unread" => 0]);
-		$clients = \App\Support\ThinkDbBridge::name("clients")->field("username")->where("id", $ticket["uid"])->find();
+		$replies = \App\Support\ThinkDbBridge::name("ticket_reply")->field("content,admin,admin_id,attachment,create_time")->order("create_time", "DESC")->where("tid", $id)->select()->toArray();
+		$mergedTickets = \App\Support\ThinkDbBridge::name("ticket")->order("id", "DESC")->where("merged_ticket_id", $id)->select()->toArray();
+		$authors = array_merge([$ticket], $replies, $mergedTickets);
+		$adminNames = \App\Support\ThinkDbBridge::name("user")->whereIn("id", array_unique(array_column($authors, "admin_id")))->column("user_nickname", "id");
+		$clientNames = \App\Support\ThinkDbBridge::name("clients")->whereIn("id", array_unique(array_column($authors, "uid")))->column("username", "id");
 		$url = $this->request->host() . config("ticket_url");
 		$list = [];
-		$reply = \App\Support\ThinkDbBridge::name("ticket_reply")->field("content,admin,admin_id,attachment,create_time")->order("create_time", "DESC")->where("tid", $id)->select()->toArray();
-		foreach ($reply as $v) {
+		foreach ($replies as $v) {
 			$v["type"] = "reply";
 			$v["attachment"] = isset($v["attachment"][0]) ? array_map(function ($v1) use($url) {
 				return $url . $v1;
@@ -249,21 +252,19 @@ class TicketController extends \cmf\controller\HomeBaseController
 				$v["content"] = htmlspecialchars_decode($v["content"]);
 				$v["user_type"] = "admin";
 				$v["user"] = $v["admin"];
-				$tmp = \App\Support\ThinkDbBridge::name("user")->find($v["admin_id"]);
-				if (isset($tmp["user_nickname"])) {
-					$v["user"] = $tmp["user_nickname"];
+				if (isset($adminNames[$v["admin_id"]])) {
+					$v["user"] = $adminNames[$v["admin_id"]];
 				}
 			} else {
 				$v["content"] = ticketContent($v["content"]);
 				$v["user_type"] = "user";
-				$v["user"] = $clients["username"];
+				$v["user"] = $clientNames[$ticket["uid"]] ?? "";
 			}
 			unset($v["admin"]);
 			unset($v["admin_id"]);
 			$list[] = $v;
 		}
-		$reply = \App\Support\ThinkDbBridge::name("ticket")->order("id", "DESC")->where("merged_ticket_id", $id)->select()->toArray();
-		foreach ($reply as $v) {
+		foreach ($mergedTickets as $v) {
 			$v["type"] = "ticket";
 			$v["attachment"] = isset($v["attachment"][0]) ? array_map(function ($v1) use($url) {
 				return $url . $v1;
@@ -275,26 +276,24 @@ class TicketController extends \cmf\controller\HomeBaseController
 				$v["content"] = htmlspecialchars_decode($v["content"]);
 				$v["user_type"] = lang("ADMIN");
 				$v["user"] = $v["admin"];
-				$tmp = \App\Support\ThinkDbBridge::name("user")->find($v["admin_id"]);
-				if (isset($tmp["user_nickname"])) {
-					$v["user"] = $tmp["user_nickname"];
+				if (isset($adminNames[$v["admin_id"]])) {
+					$v["user"] = $adminNames[$v["admin_id"]];
 				}
 			} elseif ($v["uid"] > 0) {
 				$v["content"] = ticketContent($v["content"]);
 				$v["user"] = $v["name"];
 				$v["user_type"] = lang("USER");
-				$tmp = \App\Support\ThinkDbBridge::name("clients")->find($v["uid"]);
-				if (isset($tmp["username"])) {
-					$v["user"] = $tmp["username"];
+				if (isset($clientNames[$v["uid"]])) {
+					$v["user"] = $clientNames[$v["uid"]];
 				}
-				$v["avatar"] = base64EncodeImage(config("client_avatar") . $v["avatar"]);
+				$v["avatar"] = base64EncodeImage(config("client_avatar") . ($v["avatar"] ?? ""));
 			}
 			$list[] = $v;
 		}
 		if (cmf_get_conf("ticket_reply_order", "asc") == "desc") {
-			array_multisort(array_column($list, "time"), SORT_DESC, $list);
+			array_multisort(array_column($list, "create_time"), SORT_DESC, $list);
 		} else {
-			array_multisort(array_column($list, "time"), SORT_ASC, $list);
+			array_multisort(array_column($list, "create_time"), SORT_ASC, $list);
 		}
 		$ticket["status"] = \App\Support\ThinkDbBridge::name("ticket_status")->where("id", $ticket["status"])->value("title");
 		$ticket["host"] = "";

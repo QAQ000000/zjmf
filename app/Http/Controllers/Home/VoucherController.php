@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Services\Billing\Home\VoucherInvoiceReads;
+use Illuminate\Support\Facades\DB;
+
 /**
  * @title 发票管理
  * @description 接口说明：发票管理
@@ -79,11 +82,9 @@ class VoucherController extends CommonController
 			return $voucher_status[$value] ?? "";
 		})->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
 		$total = \App\Support\ThinkDbBridge::name("voucher")->alias("a")->leftJoin("voucher_type b", "a.type_id = b.id")->leftJoin("voucher_post c", "a.post_id = c.id")->leftJoin("express d", "a.express_id = d.id")->where("a.uid", $uid)->count();
+		$subtotals = VoucherInvoiceReads::subtotals($voucher, (int) $uid);
 		foreach ($voucher as &$v) {
-			$invoice_ids = \App\Support\ThinkDbBridge::name("voucher_invoices")->where("voucher_id", $v["id"])->column("invoice_id");
-			$invoice_ids = array_unique($invoice_ids);
-			$invoices_subtotal = \App\Support\ThinkDbBridge::name("invoices")->whereIn("id", $invoice_ids)->where("uid", $uid)->where("delete_time", 0)->sum("subtotal");
-			$v["invoices_subtotal"] = $invoices_subtotal;
+			$v["invoices_subtotal"] = ($subtotals[$v["id"]] ?? 0) + 0;
 		}
 		$data = ["voucher" => $voucher, "total" => $total];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
@@ -148,12 +149,12 @@ class VoucherController extends CommonController
 		})->withAttr("taxed_amount", function ($value, $data) use($taxed) {
 			return $taxed / 100 * $data["subtotal"];
 		})->whereIn("id", $invoice_ids)->where("uid", $uid)->where("delete_time", 0)->select()->toArray();
+		$items = VoucherInvoiceReads::items($invoices, $type);
 		$voucher_amount = 0;
 		foreach ($invoices as &$invoice) {
 			$voucher_amount += $invoice["taxed_amount"];
 			$invoice["taxed_amount"] = round($invoice["taxed_amount"], 2);
-			$items = \App\Support\ThinkDbBridge::name("invoice_items")->field("id,description")->where("invoice_id", $invoice["id"])->whereIn("type", $type)->select()->toArray();
-			$invoice["items"] = $items;
+			$invoice["items"] = $items[$invoice["id"]] ?? [];
 		}
 		$data = ["voucher" => $voucher, "invoices" => $invoices, "voucher_amount" => bcsub($voucher_amount, 0, 2)];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
@@ -187,29 +188,18 @@ class VoucherController extends CommonController
 		$order = !empty($params["order"]) ? trim($params["order"]) : "id";
 		$sort = !empty($params["sort"]) ? trim($params["sort"]) : "DESC";
 		$type = $this->voucherInvoiceTypes();
-		$where = function (\think\db\Query $query) use($uid, $type, $keywords) {
-			$query->where("uid", $uid)->where("delete_time", 0)->where("status", "Paid")->whereIn("type", array_keys($type));
-			if ($keywords) {
-				$query->where("id", $keywords);
-			}
-		};
-		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("id,subtotal,type,type as type_zh,paid_time")->withAttr("type_zh", function ($value, $data) use($type) {
-			return $type[$value];
-		})->where($where)->order($order, $sort)->select()->toArray();
-		$total = \App\Support\ThinkDbBridge::name("invoices")->where($where)->count();
-		$invoice_filter = [];
-		$i = 0;
-		foreach ($invoices as $invoice) {
-			$voucher_ids = \App\Support\ThinkDbBridge::name("voucher_invoices")->where("invoice_id", $invoice["id"])->column("voucher_id");
-			$count = \App\Support\ThinkDbBridge::name("voucher")->whereIn("id", $voucher_ids)->where("status", "<>", "Reject")->find();
-			if (!empty($count)) {
-				$i++;
-			} else {
-				$invoice_filter[] = $invoice;
-			}
+		$claimed = DB::table("voucher_invoices as vi")->join("voucher as v", "v.id", "=", "vi.voucher_id")
+			->where("v.status", "<>", "Reject")->select("vi.invoice_id");
+		$query = \App\Support\ThinkDbBridge::name("invoices")->field("id,subtotal,type,type as type_zh,paid_time")
+			->withAttr("type_zh", static fn ($value) => $type[$value])->where("uid", $uid)->where("delete_time", 0)
+			->where("status", "Paid")->whereIn("type", array_keys($type));
+		$query->getBuilder()->whereNotIn("id", $claimed);
+		if ($keywords) {
+			$query->where("id", $keywords);
 		}
-		$invoice_filter = array_slice($invoice_filter, ($page - 1) * $limit, $limit);
-		$data = ["invoices" => $invoice_filter, "total" => $total - $i];
+		$total = $query->count();
+		$invoices = $query->order($order, $sort)->page($page)->limit(max(1, $limit))->select()->toArray();
+		$data = ["invoices" => $invoices, "total" => $total];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 	/**
@@ -267,14 +257,12 @@ class VoucherController extends CommonController
 		unset($type["voucher"]);
 		unset($type["express"]);
 		$type = array_keys($type);
+		$items = VoucherInvoiceReads::items($invoices, $type, true);
 		$voucher_amount = 0;
 		foreach ($invoices as &$invoice) {
 			$voucher_amount += $invoice["taxed_amount"];
 			$invoice["taxed_amount"] = round($invoice["taxed_amount"], 2);
-			$items = \App\Support\ThinkDbBridge::name("invoice_items")->field("id,description")->where("invoice_id", $invoice["id"])->whereIn("type", $type)->withAttr("description", function ($value) {
-				return str_replace("|", " ", $value);
-			})->select()->toArray();
-			$invoice["items"] = $items;
+			$invoice["items"] = $items[$invoice["id"]] ?? [];
 		}
 		$data = ["type" => $this->type, "express" => $express, "post" => $post, "title" => $title_filter, "invoices" => $invoices, "voucher_amount" => bcsub($voucher_amount, 0, 2)];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);

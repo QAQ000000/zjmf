@@ -1505,7 +1505,7 @@ class ViewClientsController extends ViewBaseController
 			$data["CreditUsedDetail"] = $index["data"] ?? [];
 			$data["Title"] = get_title_lang("title_creditdetail_used");
 		} else {
-			$index = $CreditLimt->creditLimitInvoice();
+			$index = $CreditLimt->creditLimitInvoice(false);
 			$data["CreditDetail"] = $index["data"] ?? [];
 			$prefix = $index["data"]["currency"]["prefix"] ?? "";
 			$suffix = $index["data"]["currency"]["suffix"] ?? "";

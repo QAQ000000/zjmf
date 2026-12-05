@@ -644,6 +644,68 @@ final class ClientSsrQueryBudgetTest extends TestCase
             ->assertContent($message);
     }
 
+    public function test_credit_statement_document_keeps_all_children_and_fixed_queries_without_writes(): void
+    {
+        if (getenv('ZJMF_TEST_MYSQL') !== '1') {
+            $this->markTestSkipped('Run scripts/test-mysql57.sh with the isolated MySQL 5.7 database.');
+        }
+        $this->createProductEditTables(['credit']);
+        \Illuminate\Support\Facades\Queue::fake();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        DB::table('invoices')->insert(['id' => 900, 'uid' => 7, 'status' => 'Paid', 'type' => 'credit_limit',
+            'subtotal' => '100.17', 'total' => '90.03']);
+        $headers = ['Authorization' => 'Bearer '.createJwt(['id' => 7, 'username' => 'Fixture Client'])];
+        $measuring = false;
+        DB::connection()->beforeExecuting(static function (string $sql) use (&$measuring): void {
+            if ($measuring && !preg_match('/^\s*select\b/i', $sql)) {
+                throw new \RuntimeException('Credit document attempted a database write.');
+            }
+        });
+        $counts = [];
+        foreach ([1, 20, 100] as $size) {
+            DB::table('invoices')->where('invoice_id', 900)->delete();
+            DB::table('invoice_items')->where('invoice_id', '>', 100000)->delete();
+            foreach (range(1, $size) as $index) {
+                DB::table('invoices')->insert(['id' => 100000 + $index, 'uid' => 7, 'invoice_id' => 900,
+                    'status' => 'Paid', 'type' => 'product', 'subtotal' => '1.25', 'total' => '1.25']);
+                DB::table('invoice_items')->insert(['invoice_id' => 100000 + $index, 'uid' => 7,
+                    'rel_id' => 11, 'type' => 'host', 'description' => 'Statement line '.$index, 'amount' => '1.25']);
+            }
+            $before = DB::table('invoices')->orderBy('id')->get()->toJson();
+            app(\App\Support\SiteDataCache::class)->clear();
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            $measuring = true;
+            try {
+                // Document/PDF rendering keeps the complete statement even when API pagination is requested.
+                $response = $this->get('/creditdetail?id=900&limit=1&page=99', $headers)->assertOk();
+            } finally {
+                $measuring = false;
+            }
+            $counts[] = count(DB::getQueryLog());
+            DB::disableQueryLog();
+            $this->assertLessThan(35, end($counts));
+            $data = \Tests\Support\RenderedViewData::first();
+            $this->assertCount($size, $data['CreditDetail']['invoices']);
+            $this->assertSame('100.17', $data['CreditDetail']['detail']['subtotal']);
+            $this->assertSame('90.03', $data['CreditDetail']['detail']['total']);
+            $this->assertSame('10.14', $data['CreditDetail']['detail']['credit']);
+            $this->assertSame('Paid', $data['Pay']['PayStatus']);
+            $document = new \DOMDocument();
+            $document->loadHTML('<?xml encoding="UTF-8" ?>'.$response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new \DOMXPath($document);
+            $this->assertCount(1, $xpath->query('//*[@id="pdfCentent"]'));
+            $this->assertCount($size, $xpath->query('//*[@id="pdfCentent"]//h5[contains(@class,"title_h4")]'));
+            $this->assertCount($size, $xpath->query('//*[@id="pdfCentent"]//ul[contains(@class,"order_title")]/li'));
+            $response->assertSee('Statement line '.$size);
+            $this->assertSame($before, DB::table('invoices')->orderBy('id')->get()->toJson());
+            $this->assertSame('12.00', DB::table('clients')->where('id', 7)->value('credit'));
+            $this->assertSame(0, DB::table('credit')->count());
+            \Illuminate\Support\Facades\Queue::assertNothingPushed();
+        }
+        $this->assertCount(1, array_unique($counts));
+    }
+
     public function test_paid_invoice_ssr_batches_1_20_100_and_9999_items_without_payment_or_data_writes(): void
     {
         if (getenv('ZJMF_TEST_MYSQL') !== '1') {
