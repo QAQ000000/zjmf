@@ -28,7 +28,6 @@
         "app/Http/Controllers/Home/CertificationController.php": 734,
         "app/Http/Controllers/Home/ContractController.php": 729,
         "app/Http/Controllers/Home/DcimController.php": 781,
-        "app/Http/Controllers/Home/HooksController.php": 1488,
         "app/Http/Controllers/Home/HostController.php": 2897,
         "app/Http/Controllers/Home/LoginController.php": 745,
         "app/Http/Controllers/Home/RegisterController.php": 699,
@@ -41,12 +40,9 @@
         "app/Http/Controllers/OpenApi/ProductController.php": 915,
         "app/Http/Controllers/OpenApi/UserController.php": 976,
         "app/Models/Product.php": 883,
-        "app/Services/Logic/ConfigOptions.php": 974,
         "app/Services/Logic/Host.php": 1310,
         "app/Services/Logic/Menu.php": 880,
-        "app/Services/Logic/Product.php": 850,
         "app/Services/Logic/Shop.php": 797,
-        "app/Services/Logic/UpperReaches.php": 623,
-        "app/Support/ThinkQueryBuilder.php": 1081
+        "app/Services/Logic/UpperReaches.php": 623
     }
 }
