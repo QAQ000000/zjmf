@@ -5,6 +5,7 @@ namespace App\Services\Billing\Home;
 use App\Services\Http\DownstreamBinding;
 use App\Services\Logic\InvoiceBalance;
 use App\Support\ThinkDbBridge;
+use Illuminate\Support\Facades\Validator;
 
 final class BalancePayment
 {
@@ -24,6 +25,14 @@ final class BalancePayment
 	{
 		$uid = $request->uid;
 		$param = $request->param();
+		$validator = Validator::make($param, [
+			"invoiceid" => ["required", "integer", "min:1"],
+			"use_credit" => ["required", "boolean"],
+			"enough" => ["sometimes", "boolean"],
+		]);
+		if ($validator->fails()) {
+			return jsons(["status" => 406, "msg" => $validator->errors()->first()]);
+		}
 		$invoiceid = intval($param["invoiceid"]);
 		$use_credit = $param["use_credit"];
 		$check_res = $this->context->checkInvoice($uid, $invoiceid);
@@ -82,7 +91,7 @@ final class BalancePayment
 			}
 			return jsons($result);
 		} else {
-			if ($param["enough"] == 1) {
+			if ((int) ($param["enough"] ?? 0) === 1) {
 				return jsons(["status" => 400, "msg" => "余额不足"]);
 			}
 			if (!app(InvoiceBalance::class)->select($invoice_data, $paid_invoice_total)) {

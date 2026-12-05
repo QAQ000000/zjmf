@@ -36,21 +36,21 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 		}
 		$returndata["payment"] = $payment;
 		$returndata["total"] = $total;
-		$returndata["total_desc"] = $total . $currency["suffix"];
+		$returndata["total_desc"] = $total . ($currency["suffix"] ?? "");
 		$credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
 		$returndata["credit"] = $credit;
 		$returndata["invoiceid"] = $invoiceid;
 		if (!$flag) {
-			if ($payment === "") {
-				return json(["status" => 400, "msg" => "Payment interface configuration error! or no available payment method", "data" => $returndata]);
-			}
 			try {
+				$class = cmf_get_plugin_class_shd($payment, "gateways");
+				if ($payment === "" || !class_exists($class)) {
+					return json(["status" => 400, "msg" => "Payment interface configuration error! or no available payment method", "data" => $returndata]);
+				}
 				$pay_html = start_pay($invoiceid, $payment);
-			} catch (\Exception $e) {
+			} catch (\Throwable $e) {
 				return json(["status" => 400, "msg" => $e->getMessage(), "data" => $returndata]);
 			}
 			$pluginName = $payment;
-			$class = cmf_get_plugin_class_shd($payment, "gateways");
 			$methods = get_class_methods($class);
 			if (in_array(lcfirst($pluginName) . "idcsmartauthorize", $methods) || in_array($pluginName . "idcsmartauthorize", $methods)) {
 				$res = pluginIdcsmartauthorize($pluginName);
@@ -59,7 +59,7 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 				}
 			}
 			if (!isset($pay_html["data"][0])) {
-				$error = $pay_html["error"] ?: $pay_html["msg"];
+				$error = ($pay_html["error"] ?? "") ?: ($pay_html["msg"] ?? "");
 				return json(["status" => 400, "msg" => "Payment interface configuration error! or " . $error, "data" => $returndata]);
 			}
 			$returndata["pay_html"] = $pay_html;

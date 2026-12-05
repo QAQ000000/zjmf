@@ -76,6 +76,86 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertEquals(20.00, DB::table('clients')->where('id', 7)->value('credit'));
         $this->assertSame('Paid', DB::table('invoices')->where('id', 71)->value('payment_status'));
         $this->assertEquals(10.00, DB::table('credit')->sole()->amount);
+        Queue::assertPushed(InvoicePaidJob::class, 1);
+    }
+
+    public static function partialBalanceChoices(): array
+    {
+        return [
+            'omitted enough' => [[]],
+            'explicit zero' => [['enough' => 0]],
+            'form zero' => [['enough' => '0']],
+        ];
+    }
+
+    #[DataProvider('partialBalanceChoices')]
+    public function test_partial_balance_selection_without_full_payment_is_repeatable_and_cancellable(array $choice): void
+    {
+        $this->authenticateCustomer();
+        DB::table('clients')->where('id', 7)->update(['credit' => '3.25']);
+        $input = $choice + ['invoiceid' => 71, 'use_credit' => 1];
+
+        $this->postJson('/apply_credit', $input)->assertOk()->assertJsonPath('status', 200)
+            ->assertJsonPath('data.invoiceid', 71);
+        $this->postJson('/apply_credit', $input)->assertOk()->assertJsonPath('status', 200);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'total' => '6.75', 'credit' => 0]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '3.25']);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseCount('accounts', 0);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
+        Queue::assertNothingPushed();
+
+        $this->postJson('/apply_credit', ['invoiceid' => 71, 'use_credit' => 0])->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'total' => '10.00', 'credit' => 0]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '3.25']);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_full_balance_requirement_rejects_an_insufficient_wallet_without_selecting_or_debiting(): void
+    {
+        $this->authenticateCustomer();
+        DB::table('clients')->where('id', 7)->update(['credit' => '3.25']);
+
+        $this->postJson('/apply_credit', ['invoiceid' => 71, 'use_credit' => 1, 'enough' => 1])
+            ->assertOk()->assertJsonPath('status', 400);
+
+        $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'total' => '10.00', 'credit' => 0]);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '3.25']);
+        $this->assertDatabaseCount('credit', 0);
+        $this->assertDatabaseCount('accounts', 0);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public static function incompleteBalanceInputs(): array
+    {
+        return [
+            'missing invoice' => [['use_credit' => 1]],
+            'missing choice' => [['invoiceid' => 71]],
+            'missing both' => [[]],
+        ];
+    }
+
+    #[DataProvider('incompleteBalanceInputs')]
+    public function test_missing_balance_parameters_are_rejected_without_cancelling_posted_credit(array $input): void
+    {
+        $this->authenticateCustomer();
+        DB::table('invoices')->where('id', 71)->update(['credit' => '4.00', 'total' => '4.00']);
+        DB::table('clients')->where('id', 7)->update(['credit' => '26.00']);
+        DB::table('credit')->insert(['uid' => 7, 'relid' => 71, 'description' => 'Credit Applied to Invoice #71', 'amount' => '4.00']);
+        $before = DB::table('invoices')->where('id', 71)->first();
+
+        $this->postJson('/apply_credit', $input)->assertOk()->assertJsonPath('status', 406);
+
+        $this->assertEquals($before, DB::table('invoices')->where('id', 71)->first());
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => '26.00']);
+        $this->assertDatabaseCount('credit', 1);
+        $this->assertEquals('4.00', DB::table('credit')->sole()->amount);
+        $this->assertDatabaseCount('paid_invoice_dispatches', 0);
+        Queue::assertNothingPushed();
     }
 
     #[DataProvider('paymentChannels')]
