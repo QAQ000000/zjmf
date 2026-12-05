@@ -44,8 +44,6 @@ const component = requireModule('4d11').default;
 const tabs = {
     promotion: {method: 'getPromotionList', loading: 'tableLoading', error: 'promotionError',
         rows: 'promotionTableData', total: 'promotionTotal', search: 'promotionSearch', url: 'aff/affiwithdraw_record'},
-    profit: {method: 'getProfitList', loading: 'tableLoading02', error: 'profitError',
-        rows: 'profitTableData', total: 'profitTotal', search: 'profitSearch', url: 'withdraw/withdraw'},
 };
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -53,7 +51,7 @@ function fixture(tab) {
     const errors = [], requests = [], urlUpdates = [];
     const page = {
         $lang: new Proxy({}, {get: (_, key) => String(key)}), $route: {query: {}},
-        $message: {error(message) { errors.push(message); }},
+        $message: {error(message) { errors.push(message); }, success() {}},
         $urlUpdate(...args) { urlUpdates.push(args); },
         $arrangeUrl: () => JSON.stringify({page: 1, limit: 100, order: 'id', sort: 'desc'}),
     };
@@ -75,9 +73,7 @@ function fixture(tab) {
     return f;
 }
 function successful(tab, rows = []) {
-    return tab === 'promotion' ? {status: 200, data: rows, total: rows.length}
-        : {status: 200, data: {logs: rows, count: rows.length,
-            withdraw_status: {Pending: '待审核'}, withdraw_method: [{name: 'bank', name_zh: '银行卡收款'}]}};
+    return {status: 200, data: rows, total: rows.length};
 }
 function emptySlotText(f) {
     const render = component.render.call(f.page);
@@ -113,9 +109,8 @@ for (const tab of Object.keys(tabs)) {
         assert.deepEqual(plain(f.page[f.rows]), [row]);
         assert.equal(f.page[f.total], 1);
         assert.equal(f.requests[0].url, f.url);
-        assert.equal(f.requests[0].method || 'get', tab === 'promotion' ? 'post' : 'get');
+        assert.equal(f.requests[0].method, 'post');
         assert.deepEqual(plain(f.requests[0].data || f.requests[0].params), plain(f.page[f.search]));
-        if (tab === 'profit') assert.deepEqual(plain(f.page.typeOptions), f.response.data.withdraw_method);
     });
 
     test(`${tab}: a successful empty result ends loading and shows no data`, async () => {
@@ -127,7 +122,7 @@ for (const tab of Object.keys(tabs)) {
     });
 
     for (const [name, payload] of [
-        ['unavailable business response', {status: 501, msg: '当前版本暂不支持收益提现'}],
+        ['business response with a message', {status: 400, msg: '推介提现记录加载失败'}],
         ['business failure without a message', {status: 400}],
         ['missing JSON response', undefined],
         ['malformed successful response', {status: 200, data: null}],
@@ -173,13 +168,58 @@ for (const tab of Object.keys(tabs)) {
     test(`${tab}: changing page size resets page and sends limit`, async () => {
         const f = fixture(tab);
         f.page[f.search].page = 8;
-        await f.page[tab === 'promotion' ? 'promotionSizeChange' : 'profitSizeChange'](100);
+        await f.page.promotionSizeChange(100);
         assert.equal(f.page[f.search].page, 1);
         assert.equal(f.page[f.search].limit, 100);
         assert.equal(f.page[f.search].size, undefined);
         assert.equal(f.requests.length, 1);
         assert.equal((f.requests[0].data || f.requests[0].params).page, 1);
         assert.equal((f.requests[0].data || f.requests[0].params).limit, 100);
+    });
+}
+
+test('only the supported promotion tab remains and payout code is absent', () => {
+    const f = fixture('promotion');
+    const panes = [];
+    function visit(node) {
+        if (!node || typeof node !== 'object') return;
+        if (node.tag === 'el-tab-pane') panes.push(node.data.attrs.name);
+        for (const child of (node.children || []).flat(Infinity)) visit(child);
+    }
+    visit(component.render.call(f.page));
+    assert.deepEqual(panes, ['promotion']);
+    for (const key of ['profitSearch', 'profitTableData', 'profitTotal', 'profitError', 'tableLoading02']) {
+        assert.equal(key in f.page, false, key);
+    }
+    for (const key of ['getProfitList', 'profitOperating', 'profitSizeChange', 'profitSortChange', 'tabChange']) {
+        assert.equal(key in component.methods, false, key);
+    }
+    assert.doesNotMatch(readScript(chunk), /withdraw\/withdraw/);
+});
+
+for (const [action, status, type] of [['approve', 2, 1], ['reject', 3, undefined]]) {
+    test(`promotion: ${action} keeps the existing review request and refresh`, async () => {
+        const f = fixture('promotion');
+        f.page.promotionOperating({id: 7}, status === 2 ? 1 : 2);
+        let reset = false, reviewed;
+        const completed = new Promise(resolve => { reviewed = resolve; });
+        f.page.$refs = {elLadderForm: {
+            validate(callback) { callback(true); },
+            resetFields() { reset = true; reviewed(); },
+        }};
+        f.send = request => Promise.resolve({data: request.url === 'aff/affiwithdrawsh'
+            ? {status: 200, msg: '已审核'} : successful('promotion')});
+        f.page.withdrawDepositData.reason = action === 'reject' ? 'Fixture reason' : undefined;
+        f.page.promotionSubmit();
+        await completed;
+        assert.equal(f.requests[0].url, 'aff/affiwithdrawsh');
+        assert.equal(f.requests[0].method, 'post');
+        assert.deepEqual(plain(f.requests[0].data), {id: 7, status, ...(type ? {type} : {}),
+            ...(action === 'reject' ? {reason: 'Fixture reason'} : {})});
+        assert.ok(f.requests.some(request => request.url === 'aff/affiwithdraw_record'));
+        assert.equal(f.page.btnLoading, false);
+        assert.equal(f.page.withdrawDepositVis, false);
+        assert.equal(reset, true);
     });
 }
 

@@ -1,6 +1,6 @@
 <template>
 <div class="sales">
-  <el-tabs @tab-click="tabChange" v-model="activeName">
+  <el-tabs value="promotion">
     <el-tab-pane :label="$lang.introduction_withdrawal" name="promotion">
       <span slot="label">&#32;{{ $lang.introduction_withdrawal }}&#32;<el-popover placement="top-start" title="" width="200" trigger="hover"><el-row><el-col :span="24">{{ $lang.submit_application_review }}</el-col></el-row><i class="el-icon-question blue_qus" slot="reference"></i></el-popover></span>
       <el-row>
@@ -106,68 +106,6 @@
         </div>
       </el-dialog>
     </el-tab-pane>
-    <el-tab-pane :label="$lang.income_withdrawal" name="profit">
-      <el-row>
-        <el-col :span="24">
-          <el-select class="mr-10" size="small" clearable="" :placeholder="$lang.please_choose" v-model="profitSearch.status">
-            <el-option v-for="(t, e) in statusOptions" :key="e" :value="e" :label="t"></el-option>
-          </el-select>
-          <el-select class="mr-10" size="small" clearable="" :placeholder="$lang.please_choose" v-model="profitSearch.type">
-            <el-option v-for="(t, e) in typeOptions" :key="e" :value="t.name" :label="t.name_zh"></el-option>
-          </el-select>
-          <el-button size="small" type="primary" @click="getProfitList">{{ $lang.demand }}</el-button>
-          <el-button size="small" @click="reset">{{ $lang.empty }}</el-button>
-        </el-col>
-      </el-row>
-      <el-table class="mt-10" :data="profitTableData" border="" @sort-change="profitSortChange">
-        <div slot="empty">
-          <span v-if="!profitTableData.length &amp;&amp; tableLoading02"><i class="el-icon-loading"></i>&#32;{{ $lang.load_data }}&#32;</span>
-          <span v-if="!(profitTableData.length || tableLoading02)">{{ profitError || $lang.no_data }}</span>
-        </div>
-        <el-table-column prop="id" label="ID" sortable="" width="70"></el-table-column>
-        <el-table-column prop="person" :label="$lang.nickname">
-          <template slot-scope="{ row: r }">
-            <el-link @click="goUser(r.uid)">{{ r.person }}</el-link>
-          </template>
-        </el-table-column>
-        <el-table-column prop="amount" :label="$lang.sum" sortable="" width="100">
-          <template slot-scope="{ row: r }">
-            <span>{{ r.currency.prefix }}{{ r.amount }}{{ r.currency.suffix }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="type_zh" :label="$lang.payment_method" width="110">
-          <template slot-scope="{ row: a }">&#32;{{ a.account_bank_zh || a.type_zh }}&#32;</template>
-        </el-table-column>
-        <el-table-column prop="person" :label="$lang.payee" sortable="" width="110"></el-table-column>
-        <el-table-column prop="account_num" :label="$lang.payment_account" width="200">
-          <template slot-scope="{ row: r }">
-            <span v-if='"bank" === r.type'>{{ r.account_num }}</span>
-            <span v-if='"alipay" === r.type'>{{ r.alipay }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="create_time" :label="$lang.submit_time" sortable="" width="135" align="center">
-          <template slot-scope="{ row: r }">
-            <span>{{ r.create_time ? $moment(1e3 * r.create_time).format("YYYY-MM-DD HH:mm") : "-" }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="status" :label="$lang.state" width="100" sortable="" align="center">
-          <template slot-scope="{ row: r }">
-            <el-tag v-if='"Pending" == r.status' size="small" type="warning">{{ statusText(r.status_zh) }}</el-tag>
-            <el-tag v-if='"Active" == r.status' size="small" type="success">{{ statusText(r.status_zh) }}</el-tag>
-            <el-tag v-if='"Cancelled" == r.status' size="small" type="danger">{{ r.status_zh }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="user_login" :label="$lang.operator" min-width="110"></el-table-column>
-        <el-table-column prop="cancelled_reason" :label="$lang.refuse_reason" min-width="110"></el-table-column>
-        <el-table-column :label="$lang.operate" width="140">
-          <template slot-scope="{ row: r }" v-if='"Pending" === r.status'>
-            <el-button class="ml-8 span-success" size="small" type="text" icon="el-icon-check" @click="profitOperating(r, 1)">&#32;{{ $lang.pass }}&#32;</el-button>
-            <el-button class="ml-8 span-danger" size="small" type="text" icon="el-icon-close" @click="profitOperating(r, 2)">&#32;{{ $lang.reject }}</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <el-pagination class=" mt-10" :current-page="profitSearch.page" :page-sizes="[10, 15, 20, 25, 50, 100]" :page-size="profitSearch.limit" layout="total, sizes, prev, pager, next, jumper" :total="profitTotal" @size-change="profitSizeChange" @current-change="getProfitList" @update:currentPage='$set(profitSearch, "page", $event)' @update:current-page='$set(profitSearch, "page", $event)' @update:pageSize='$set(profitSearch, "limit", $event)' @update:page-size='$set(profitSearch, "limit", $event)'></el-pagination>
-    </el-tab-pane>
   </el-tabs>
 </div>
 </template>
@@ -182,19 +120,15 @@ export default function (module, exports, requireModule) {
     n = __adminStaticRenderFns0,
     o = (requireModule("b0c0"), requireModule("a9e3"), requireModule("ac1f"), requireModule("1276"), requireModule("96cf"), requireModule("1da1")),
     s = requireModule("2fd6"),
-    i = requireModule("8bd6"),
     l = {
       metaInfo: {
         title: window.zjmf_cw_lang.withdrawal_review
       },
       data: function () {
         return {
-          tableLoading02: !1,
           tableLoading: !1,
           promotionError: "",
-          profitError: "",
           labelWidth: window.document.body.clientWidth > 768 ? "155px" : null,
-          activeName: "promotion",
           paymentOptions: [],
           statusSelectOption: [{
             id: 1,
@@ -261,19 +195,7 @@ export default function (module, exports, requireModule) {
               trigger: "blur"
             }]
           },
-          btnLoading: !1,
-          profitSearch: {
-            page: 1,
-            limit: Number(localStorage.getItem("limit")) || 50,
-            order: "id",
-            sort: "desc",
-            status: void 0,
-            type: void 0
-          },
-          profitTableData: [],
-          profitTotal: 0,
-          statusOptions: [],
-          typeOptions: []
+          btnLoading: !1
         };
       },
       filters: {
@@ -282,17 +204,6 @@ export default function (module, exports, requireModule) {
         }
       },
       methods: {
-        goUser: function (t) {
-          this.$router.push({
-            name: "abstract",
-            query: {
-              id: t
-            }
-          });
-        },
-        tabChange: function (t) {
-          "promotion" === t.name ? this.getPromotionList() : "profit" === t.name && this.getProfitList();
-        },
         getPromotionList: function () {
           var page = this;
           page.tableLoading = true;
@@ -419,102 +330,6 @@ export default function (module, exports, requireModule) {
               return e.apply(this, arguments);
             };
           }());
-        },
-        getProfitList: function () {
-          var page = this;
-          page.tableLoading02 = true;
-          page.profitError = '';
-          return Promise.resolve().then(function () {
-            return Object(i['u'])(page.profitSearch);
-          }).then(function (response) {
-            var payload = response && response.data;
-            if (!payload || payload.status !== 200 || !payload.data || !Array.isArray(payload.data.logs) || payload.data.count == null) {
-              throw new Error(payload && payload.msg || page.$lang.request_failed || '请求失败，请重试');
-            }
-            page.profitTableData = payload.data.logs;
-            page.profitTotal = payload.data.count;
-            page.statusOptions = payload.data.withdraw_status;
-            page.typeOptions = payload.data.withdraw_method;
-          }).catch(function (error) {
-            page.profitError = error && error.message || page.$lang.request_failed || '请求失败，请重试';
-            page.profitTableData = [];
-            page.profitTotal = 0;
-            page.$message.error(page.profitError);
-          }).finally(function () {
-            page.tableLoading02 = false;
-          });
-        },
-        profitSizeChange: function (limit) {
-          this.profitSearch.page = 1;
-          this.profitSearch.limit = limit;
-          return this.getProfitList();
-        },
-        profitSortChange: function (t, e, a) {
-          this.profitSearch.order = t.prop, "ascending" === t.order ? this.profitSearch.sort = "asc" : this.profitSearch.sort = "desc", this.getProfitList();
-        },
-        reset: function () {
-          this.profitSearch = {
-            page: 1,
-            limit: Number(localStorage.getItem("limit")) || 50,
-            order: "id",
-            sort: "desc",
-            status: void 0,
-            type: void 0
-          };
-        },
-        profitOperating: function (t, e) {
-          var a = this;
-          1 === e ? this.$confirm(this.$lang.is_confirm, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel
-          }).then(Object(o["a"])(regeneratorRuntime.mark(function e() {
-            var r, n;
-            return regeneratorRuntime.wrap(function (e) {
-              while (1) switch (e.prev = e.next) {
-                case 0:
-                  return e.next = 2, Object(i["t"])({
-                    id: t.id,
-                    status: "Active"
-                  });
-                case 2:
-                  r = e.sent, n = r.data, 200 !== n.status ? a.$message.error(n.msg) : (a.$message.success(n.msg), a.getProfitList());
-                case 5:
-                case "end":
-                  return e.stop();
-              }
-            }, e);
-          }))).catch(function () {
-            a.$message.info(a.$lang.cancel_input);
-          }) : 2 === e && this.$prompt(this.$lang.enter_reject, this.$lang.hint, {
-            confirmButtonText: this.$lang.confirm,
-            cancelButtonText: this.$lang.cancel,
-            inputPattern: /^[\s\S]*.*[^\s][\s\S]*$/,
-            inputErrorMessage: this.$lang.enter_reason
-          }).then(function () {
-            var e = Object(o["a"])(regeneratorRuntime.mark(function e(r) {
-              var n, o;
-              return regeneratorRuntime.wrap(function (e) {
-                while (1) switch (e.prev = e.next) {
-                  case 0:
-                    return e.next = 2, Object(i["t"])({
-                      id: t.id,
-                      status: "Cancelled",
-                      cancelled_reason: r.value
-                    });
-                  case 2:
-                    n = e.sent, o = n.data, 200 !== o.status ? a.$message.error(o.msg) : (a.$message.success(o.msg), a.getProfitList());
-                  case 5:
-                  case "end":
-                    return e.stop();
-                }
-              }, e);
-            }));
-            return function (t) {
-              return e.apply(this, arguments);
-            };
-          }()).catch(function () {
-            a.$message.info(a.$lang.cancel_input);
-          });
         }
       },
       created: function () {
@@ -533,34 +348,5 @@ export default function (module, exports, requireModule) {
 <style scoped data-scope="data-v-0934b223">
 ::v-deep .el-form-item {
   margin-bottom: 15px !important;
-}
-.unit {
-  display: inline-block;
-  height: 36px;
-  line-height: 36px;
-}
-.title {
-  display: -webkit-box;
-  display: -ms-flexbox;
-  display: flex;
-  -webkit-box-align: center;
-  -ms-flex-align: center;
-  align-items: center;
-  margin-bottom: 30px;
-}
-.limit {
-  position: relative;
-}
-.limit .percentage {
-  position: absolute;
-  right: 15px;
-  top: 50%;
-  -webkit-transform: translateY(-50%);
-  transform: translateY(-50%);
-  -webkit-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
-  user-select: none;
-  cursor: text;
 }
 </style>

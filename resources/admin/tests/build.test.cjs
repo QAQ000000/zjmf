@@ -188,6 +188,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         // CustomerProduct initializes its popover state with plain objects.
         const customerProduct = baselineFactories['2e50'][0];
         customerProduct.require = customerProduct.require.filter(id => id !== 'ade3');
+        // The supported promotion review no longer loads the retired income payout API.
+        baselineFactories['4d11'][0].require = baselineFactories['4d11'][0].require.filter(id => id !== '8bd6');
         const router = baselineFactories.a18c[0];
         router.require = [...router.require, 'admin-alert-contact'].sort();
         router.asyncModule = [...router.asyncModule.filter(id => id !== '62b6'), 'upstream-expiry-monitor'].sort();
@@ -212,6 +214,10 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
                     const rule = '.log_file[data-v-7d93d0fc]{width:400px;';
                     assert.ok(original.toString().includes(rule));
                     assert.deepEqual(content, Buffer.from(original.toString().replace(rule, rule + 'max-width:100%;')));
+                } else if (before === 'css/WithdrawalAudit~f71cff67.850108af.css') {
+                    const supportedRules = '[data-v-0934b223] .el-form-item{margin-bottom:15px!important}';
+                    assert.ok(original.toString().startsWith(supportedRules));
+                    assert.deepEqual(content, Buffer.from(supportedRules));
                 } else {
                     assert.deepEqual(content, original);
                 }

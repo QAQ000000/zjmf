@@ -120,10 +120,6 @@ export default {
     return d;
   }), a.d(e, "l", function () {
     return m;
-  }), a.d(e, "u", function () {
-    return h;
-  }), a.d(e, "t", function () {
-    return f;
   }), a.d(e, "c", function () {
     return g;
   }), a.d(e, "f", function () {
@@ -206,19 +202,6 @@ export default {
     return Object(r["a"])({
       url: "developer/developerdetail",
       params: t
-    });
-  }
-  function h(t) {
-    return Object(r["a"])({
-      url: "withdraw/withdraw",
-      params: t
-    });
-  }
-  function f(t) {
-    return Object(r["a"])({
-      url: "withdraw/withdraw",
-      method: "post",
-      data: t
     });
   }
   function g(t) {

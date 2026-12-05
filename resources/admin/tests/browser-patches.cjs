@@ -9,7 +9,6 @@ const customer = {id: 71, username: 'Fixture DCIM customer', companyname: 'Fixtu
 const host = {id: 83, name: 'Fixture server', domainstatus: {name: 'Active', color: ''}};
 const hostToken = 'fixture a+b/?#&%中';
 const consoleConnection = {password: 'fixture-console-password', url: 'wss://console.invalid/', host_token: hostToken};
-const payoutUnavailable = 'Fixture profit payout unavailable';
 
 const fixtures = {
     'GET report/get_base_module': () => ok([
@@ -25,7 +24,6 @@ const fixtures = {
         status: 200, total: 151,
         data: [{id: 7, username: 'Fixture affiliate', user_nickname: 'Fixture operator', num: '23.50', status: 2}],
     }),
-    'GET withdraw/withdraw': () => ({status: 501, msg: payoutUnavailable}),
     'GET forward_client': ({query}) => {
         const currency = currencies.find(entry => entry.code === query.currency) ?? currencies[0];
         return {
@@ -78,7 +76,7 @@ async function homePage(page, site, stylesheet) {
     return {cards: await cards.count(), style: await stylesheet(ranking, ['height', 'display', 'position'])};
 }
 
-async function withdrawal(page, site, stylesheet) {
+async function withdrawal(page, site, stylesheet, frozen) {
     const previousCalls = site.calls.length;
     await page.goto(site.url + '#/customer-withdrawal?searchObj&page=3&limit=25&order=id&sort=desc');
     const promotion = page.locator('#pane-promotion');
@@ -97,17 +95,15 @@ async function withdrawal(page, site, stylesheet) {
     assert.equal(requests.at(-1).body.page, 1);
     assert.equal(requests.at(-1).body.limit, 50);
 
-    await page.getByRole('tab', {name: '收益提现'}).click();
-    const profitEmpty = page.locator('#pane-profit .el-table__empty-text');
-    await profitEmpty.getByText(payoutUnavailable, {exact: true}).waitFor();
-    assert.equal(await profitEmpty.locator('.el-icon-loading').count(), 0);
-    const profitCalls = site.calls.slice(previousCalls).filter(call => call.endpoint === 'GET withdraw/withdraw');
-    assert.equal(profitCalls.length, 1);
+    if (!frozen) {
+        assert.equal(await page.getByRole('tab', {name: '收益提现'}).count(), 0);
+        assert.equal(await page.locator('#pane-profit').count(), 0);
+    }
+    assert.equal(site.calls.slice(previousCalls).filter(call => call.endpoint.endsWith(' withdraw/withdraw')).length, 0);
     return {
         promotion: requests.filter(({body}) => body.page === 3 || body.limit === 50)
             .map(({body}) => ({page: body.page, limit: body.limit})),
-        profit: {query: profitCalls[0].query, text: await profitEmpty.innerText(),
-            style: await stylesheet(profitEmpty, ['display', 'lineHeight'])},
+        style: await stylesheet(promotion, ['display']),
     };
 }
 

@@ -1,5 +1,7 @@
 # 后台收益提现持续加载排查
 
+> 历史排查记录。2026-12-05 已移除未实现的“收益提现”页签、审核弹窗、前端 API 封装及 501 占位控制器/路由；旧 `GET/POST /admin/withdraw/withdraw` 返回 404。“推介提现”列表、审核及前台佣金申请继续使用原接口。当前回归见 `IncomeWithdrawalRetirementTest` 与 `tests/Frontend/withdrawal-loading.cjs`，下文描述的是移除前的修复。
+
 页面：`/admin/#/customer-withdrawal?searchObj&page=1&limit=100&order=id&sort=desc`。
 
 ## 已确认原因

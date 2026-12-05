@@ -29,10 +29,6 @@ export default {
     return d;
   }), a.d(e, "l", function () {
     return f;
-  }), a.d(e, "u", function () {
-    return m;
-  }), a.d(e, "t", function () {
-    return g;
   }), a.d(e, "c", function () {
     return h;
   }), a.d(e, "f", function () {
@@ -115,19 +111,6 @@ export default {
     return Object(r["a"])({
       url: "developer/developerdetail",
       params: t
-    });
-  }
-  function m(t) {
-    return Object(r["a"])({
-      url: "withdraw/withdraw",
-      params: t
-    });
-  }
-  function g(t) {
-    return Object(r["a"])({
-      url: "withdraw/withdraw",
-      method: "post",
-      data: t
     });
   }
   function h(t) {
