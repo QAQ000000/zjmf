@@ -8,8 +8,14 @@ trait ProductEditDatabase
 {
     protected function createProductEditTables(array $tables): void
     {
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $mysql = DB::connection()->getDriverName() === 'mysql';
+        if ($mysql) {
+            $this->assertSame('1', getenv('ZJMF_TEST_MYSQL'));
+            $this->assertStringStartsWith('zjmf_test_', DB::connection()->getDatabaseName());
+        } else {
+            $this->assertSame('sqlite', DB::connection()->getDriverName());
+            $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        }
 
         $schema = file_get_contents(database_path('legacy/mysql-schema.sql'));
 
@@ -41,6 +47,12 @@ trait ProductEditDatabase
             $fields = [];
             foreach ($columns as $name => $type) {
                 $type = preg_split('/\s+COMMENT\s+/i', $type, 2)[0];
+                if ($mysql) {
+                    $type = preg_replace('/\s+(?:AFTER\s+`\w+`|FIRST)\s*,?\s*$/i', '', $type);
+                    $fields[] = "`{$name}` ".rtrim(trim($type), ',')
+                        .(stripos($type, 'AUTO_INCREMENT') !== false ? ' PRIMARY KEY' : '');
+                    continue;
+                }
                 $affinity = match (true) {
                     preg_match('/^(?:tiny|small|medium|big)?int\b/i', $type) === 1 => 'INTEGER',
                     preg_match('/^(?:decimal|float|double)\b/i', $type) === 1 => 'NUMERIC',
@@ -60,7 +72,8 @@ trait ProductEditDatabase
                 }
                 $fields[] = "`{$name}` {$affinity}{$required}{$default}";
             }
-            DB::statement('CREATE TABLE `'.$table.'` ('.implode(', ', $fields).')');
+            DB::statement('CREATE TABLE `'.($mysql ? DB::connection()->getTablePrefix() : '').$table.'` ('.implode(', ', $fields).')'
+                .($mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : ''));
         }
     }
 }

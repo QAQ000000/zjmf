@@ -1,0 +1,23 @@
+services:
+  mysql:
+    image: mysql:5.7.44
+    ports:
+      - "127.0.0.1:15357:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: zjmf-isolated-tests
+      MYSQL_ROOT_HOST: "%"
+      MYSQL_DATABASE: zjmf_test_bootstrap
+      MYSQL_USER: zjmf_tests
+      MYSQL_PASSWORD: zjmf-isolated-tests
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --sql-mode=NO_ENGINE_SUBSTITUTION
+      - --innodb-buffer-pool-size=256M
+    volumes:
+      - ./mysql57-init.sql:/docker-entrypoint-initdb.d/test-user.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

@@ -23,7 +23,9 @@ trait AdminProductEditFixtures
             'client_groups', 'user_product_bates', 'user_products',
         ]);
         // The edit page uses MySQL CONCAT on configuration group labels.
-        DB::connection()->getPdo()->sqliteCreateFunction('concat', static fn (...$parts) => in_array(null, $parts, true) ? null : implode('', $parts));
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('concat', static fn (...$parts) => in_array(null, $parts, true) ? null : implode('', $parts));
+        }
         if (!Schema::hasColumn('products', 'resource_pid')) {
             Schema::table('products', static fn (Blueprint $table) => $table->unsignedInteger('resource_pid')->default(0));
         }
