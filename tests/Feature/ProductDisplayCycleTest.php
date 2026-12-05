@@ -210,7 +210,7 @@ final class ProductDisplayCycleTest extends TestCase
         $warnings = [];
         $previous = set_error_handler(static function (int $level, string $message, string $file, int $line) use (&$previous, &$warnings): bool {
             // These old entry points omit type and API fields from their SELECT. The first also omits a local uid.
-            if ($level === E_WARNING && $file === app_path('Http/Controllers/Home/CartController.php') && in_array($message, [
+            if ($level === E_WARNING && $file === app_path('Services/Cart/Home/DeveloperCatalogue.php') && in_array($message, [
                 'Undefined array key "type"', 'Undefined array key "api_type"', 'Undefined variable $uid',
             ], true)) {
                 $warnings[] = $message;
