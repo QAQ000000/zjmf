@@ -292,6 +292,84 @@ class TemplatePaymentWorkflowTest extends TestCase
         $this->assertDatabaseHas('invoice_items', ['uid' => 7, 'type' => 'recharge', 'amount' => 10]);
     }
 
+    public function test_payment_overrides_stay_inside_the_transaction_and_gateway_rejection_restores_all_links(): void
+    {
+        $this->seedInvoice();
+        $this->seedMapping();
+        $tables = ['invoices', 'invoice_items', 'orders', 'invoicesid_tmp', 'clients', 'credit', 'accounts'];
+        $before = [];
+        foreach ($tables as $table) {
+            $before[$table] = DB::table($table)->orderBy('id')->get()->toArray();
+        }
+        $http = \Illuminate\Http\Request::create('/payment-override', 'POST', ['payment' => 'Dpayment']);
+        $http->attributes->set('uid', 7);
+        $this->app->instance('request', $http);
+        $request = new \think\Request();
+        $controller = new class extends \App\Http\Controllers\Home\PayController {
+            public array $events = [];
+            public function templateInvoice(int $uid, mixed $invoiceId, bool $lock = false): ?array
+            {
+                $this->events[] = ['invoice', DB::transactionLevel(), $lock];
+                return parent::templateInvoice($uid, $invoiceId, $lock);
+            }
+            public function isTemplateInvoicePayable(array $invoice): bool
+            {
+                $this->events[] = ['payable', DB::transactionLevel()];
+                return parent::isTemplateInvoicePayable($invoice);
+            }
+            public function canUseTemplateInvoice(\think\Request $request): bool
+            {
+                $this->events[] = ['access', DB::transactionLevel()];
+                return parent::canUseTemplateInvoice($request);
+            }
+            public function templatePaymentAmounts(array $invoice, string $wallet, bool $useBalance): array
+            {
+                $this->events[] = ['amounts', DB::transactionLevel()];
+                return parent::templatePaymentAmounts($invoice, $wallet, $useBalance);
+            }
+            public function startPay(\think\Request $request)
+            {
+                $this->events[] = ['gateway', DB::transactionLevel(), (int) $request->invoiceid,
+                    (string) DB::table('invoices')->where('id', $request->invoiceid)->value('total')];
+                return response()->json(['status' => 400, 'msg' => 'Original controller rejected payment']);
+            }
+        };
+
+        $result = $controller->confirmTemplatePayment($request, 71, true);
+
+        $this->assertSame(['status' => 400, 'msg' => 'Original controller rejected payment'], $result);
+        $this->assertSame(['invoice', 'payable', 'access', 'amounts', 'gateway'], array_column($controller->events, 0));
+        $this->assertSame([1, 1, 1, 1, 1], array_column($controller->events, 1));
+        $this->assertTrue($controller->events[0][2]);
+        $this->assertSame(72, $controller->events[4][2]);
+        $this->assertEquals(75, $controller->events[4][3]);
+        $this->assertSame(71, $request->invoiceid);
+        foreach ($tables as $table) {
+            $this->assertEquals($before[$table], DB::table($table)->orderBy('id')->get()->toArray(), $table);
+        }
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertSame([['check_divert_invoice', ['invoice_id' => 71], 1]], $this->paymentHooks);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_template_amounts_preserve_two_decimal_receipts_and_wallet_selection_without_posting(): void
+    {
+        $this->seedInvoice(['subtotal' => '120.05', 'total' => '100.01', 'credit' => '20.04']);
+        DB::table('accounts')->insert(['uid' => 7, 'invoice_id' => 71, 'amount_in' => '0.01']);
+        $invoice = (array) DB::table('invoices')->where('id', 71)->first();
+        $controller = new \App\Http\Controllers\Home\PayController();
+
+        $this->assertSame(['total' => '75.00', 'cash' => '74.99', 'deduction' => '25.01'],
+            $controller->templatePaymentAmounts($invoice, '25.01', true));
+        $this->assertSame(['total' => '120.05', 'cash' => '120.04', 'deduction' => '0.00'],
+            $controller->templatePaymentAmounts($invoice, '25.01', false));
+        $this->assertEquals($invoice, (array) DB::table('invoices')->where('id', 71)->first());
+        $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
+        $this->assertDatabaseCount('accounts', 1);
+        $this->assertDatabaseCount('credit', 0);
+        Queue::assertNothingPushed();
+    }
+
     private function billing(array $parameters = [])
     {
         return $this->post('/pay?action=billing', $parameters + ['invoiceid' => 71, 'payment' => 'Dpayment']);

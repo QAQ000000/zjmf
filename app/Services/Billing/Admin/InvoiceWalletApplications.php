@@ -1,0 +1,208 @@
+<?php
+
+namespace App\Services\Billing\Admin;
+
+final class InvoiceWalletApplications
+{
+    public function __construct(private readonly InvoiceContext $context) {}
+
+	/**
+	 * @title 余额页面
+	 * @author wyh
+	 * @url admin/invoice/add_pay_invoice_page/:id
+	 * @method GET
+	 * @param .name:id type:int require:1  other: desc:账单ID
+	 * @return .surplus:结余(默认放在添加付款金额到账单的输入框中)
+	 */
+	public function addPayInvoicePage()
+	{
+		$params = $this->context->request()->param();
+		$id = isset($params["id"]) ? intval($params["id"]) : "";
+		if (!$id) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$invoices = \App\Support\ThinkDbBridge::name("invoices")->field("uid,subtotal,total")->where("id", $id)->find();
+		if (!$invoices) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->context->mayAccessClientId((int) $invoices["uid"])) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
+		$client = \App\Support\ThinkDbBridge::name("clients")->field("credit,currency")->where("id", $invoices["uid"])->find();
+		if (!$client) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$currency = \App\Support\ThinkDbBridge::name("currencies")->field("prefix,suffix")->where("id", $client["currency"])->find();
+		if (!$currency) {
+			return jsonrule(["status" => 400, "msg" => "货币配置不存在"]);
+		}
+		$prefix = $currency["prefix"];
+		$suffix = $currency["suffix"];
+		$client_credit = $prefix . $client["credit"] . $suffix;
+		$surplus = getSurplus($id);
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "client_credit" => $client_credit, "surplus" => $surplus, "invoice_credit" => $prefix . bcsub($invoices["subtotal"], $invoices["total"], 2) . $suffix]);
+	}
+
+	/**
+	 * @title 添加付款金额到账单
+	 * @author wyh
+	 * @url admin/invoice/add_pay_invoice
+	 * @method POST
+	 * @param .name:id type:int require:1  other: desc:账单ID
+	 * @param .name:amount type:int require:1  other: desc:金额
+	 * @return
+	 */
+	public function addPayInvoice()
+	{
+		$params = \request()->only(["id", "amount"]);
+		$id = isset($params["id"]) ? intval($params["id"]) : "";
+		if (!$id) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$amount = isset($params["amount"]) ? floatval($params["amount"]) : 0;
+		if ($amount < 0) {
+			return jsonrule(["status" => 400, "msg" => "应用余额至少为0"]);
+		}
+		$amount = number_format($amount, 2, ".", "");
+		$invoice_logic = new \app\common\logic\Invoices();
+		$invoice_logic->is_admin = true;
+		try {
+			$result = \App\Support\ThinkDbBridge::transaction(function () use ($id, $amount, $invoice_logic) {
+				$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->lock()->find();
+				$combination = app(\App\Services\Logic\InvoiceCombination::class);
+				if (!$invoice || !in_array($invoice["status"], \App\Services\Logic\InvoiceBalance::PAYABLE_STATUSES, true) || $invoice["payment_status"] === "Paid"
+					|| !$combination->canPay($invoice)) {
+					return ["status" => 400, "msg" => "账单未找到或不可支付"];
+				}
+
+				$uid = $invoice["uid"];
+				$client = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->lock()->find();
+				if (!$client || !$this->context->mayAccessClient($client)) {
+					return ["status" => 400, "msg" => "账单不存在"];
+				}
+				if (bccomp((string) $client["credit"], $amount, 2) < 0) {
+					return ["status" => 400, "msg" => "账户余额不足"];
+				}
+
+				$surplus = app(\App\Services\Logic\InvoiceBalance::class)->unpaidAmount($invoice);
+				if (bccomp($surplus, $amount, 2) < 0) {
+					return ["status" => 400, "msg" => "您不可以使用比总账单的金额(结余)还多的余额"];
+				}
+
+				$credit = bcadd((string) $invoice["credit"], $amount, 2);
+				$invoiceData = ["credit" => $credit, "total" => bcsub((string) $invoice["subtotal"], $credit, 2)];
+				$fullyPaid = bccomp($surplus, $amount, 2) === 0;
+				if ($fullyPaid) {
+					$invoiceData += ["status" => "Paid", "payment_status" => "Paid", "paid_time" => $this->context->time()];
+				}
+
+				if (($fullyPaid || bccomp($amount, "0", 2) > 0) && (new \App\Services\Billing\Admin\InvoiceMutationSupport($this->context))->currentInvoice($invoice)->update($invoiceData) !== 1) {
+					throw new \RuntimeException("Invoice changed before applying credit");
+				}
+				if (bccomp($amount, "0", 2) > 0) {
+					if (\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->where("credit", ">=", $amount)->setDec("credit", $amount) !== 1) {
+						throw new \RuntimeException("Balance changed before applying credit");
+					}
+					$this->context->credit_log(["uid" => $uid, "desc" => "Credit Applied to Invoice #" . $id, "amount" => $amount, "relid" => $id]);
+				}
+				if ($fullyPaid) {
+					$combination->settle($invoice, $invoiceData["paid_time"], $invoice_logic);
+					$invoice_logic->recordPaidInvoiceDispatch($id);
+				}
+				return ["status" => 200, "uid" => $uid, "paid" => $fullyPaid];
+			});
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => lang("ADD FAIL")]);
+		}
+		if ($result["status"] !== 200) {
+			return jsonrule($result);
+		}
+
+		$uid = $result["uid"];
+		$this->context->active_log_final(sprintf($this->context->lang()["Invoice_admin_addPayInvoice"], $uid, $id), $uid, 6, $id);
+		if ($result["paid"]) {
+			$invoice_logic->processPaidInvoice($id);
+		}
+		return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
+	}
+
+	/**
+	 * @title 向账单使用信用额
+	 * @description 接口说明:向账单使用信用额
+	 * @author xj
+	 * @url  admin/invoice/apply_credit_limit
+	 * @method POST
+	 * @param .name:id type:int require:1  other: desc:账单ID
+	 * @param .name:amount type:int require:1  other: desc:金额
+	 */
+	public function applyCreditLimit()
+	{
+		$invoiceid = filter_var(request()->param("id"), FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+		if ($invoiceid === false) {
+			return jsonrule(["status" => 400, "msg" => "未找到支付项目"]);
+		}
+
+		$uid = (int) \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoiceid)->value("uid");
+		$settlement = app(\App\Services\Logic\CreditLimitSettlement::class)->settle($uid, $invoiceid, mayAccessClient: $this->context->mayAccessClient(...));
+		if ($settlement["status"] !== 200) {
+			return jsonrule($settlement);
+		}
+
+		$hostIds = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceid)->where("type", "host")->where("delete_time", 0)->column("rel_id");
+		return jsonrule(["status" => 200, "msg" => "支付成功", "data" => ["hostid" => $hostIds]]);
+	}
+
+	/**
+	 * @title 从账单中删除付款金额
+	 * @author wyh
+	 * @url admin/invoice/delete_pay_invoice
+	 * @method POST
+	 * @param .name:id type:int require:1  other: desc:账单ID
+	 * @param .name:amount type:int require:1  other: desc:金额
+	 * @return
+	 */
+	public function deletePayInvoice()
+	{
+		$params = \request()->only(["id", "amount"]);
+		$id = (int) ($params["id"] ?? 0);
+		if (!$id) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$amount = $params["amount"] ?? null;
+		if (!is_numeric($amount) || !is_finite((float) $amount) || $amount < 0.01) {
+			return jsonrule(["status" => 400, "msg" => "需删除余额至少为0.01"]);
+		}
+		$amount = number_format((float) $amount, 2, ".", "");
+		try {
+			$uid = \App\Support\ThinkDbBridge::transaction(function () use ($id, $amount): int {
+				$current = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0);
+				$invoice = (clone $current)->lock()->find();
+				if (!$invoice || !(new \App\Services\Billing\Admin\InvoiceMutationSupport($this->context))->canEditInvoiceAccounting($invoice)) {
+					throw new \DomainException("账单不存在或不可修改");
+				}
+				if (bccomp((string) $invoice["credit"], $amount, 2) < 0) {
+					throw new \DomainException(lang("账单余额不足"));
+				}
+				if ($current->where("credit", $invoice["credit"])->update([
+					"credit" => bcsub((string) $invoice["credit"], $amount, 2),
+					"total" => bcadd((string) $invoice["total"], $amount, 2), "status" => "Refunded",
+				]) !== 1 || \App\Support\ThinkDbBridge::name("clients")->where("id", $invoice["uid"])->setInc("credit", $amount) !== 1) {
+					throw new \RuntimeException("Invoice credit could not be returned");
+				}
+				$this->context->credit_log(["uid" => $invoice["uid"], "desc" => "Credit Removed from Invoice #" . $id,
+					"amount" => bcsub("0", $amount, 2), "relid" => $id]);
+				return (int) $invoice["uid"];
+			});
+		} catch (\DomainException $e) {
+			return jsonrule(["status" => 400, "msg" => $e->getMessage()]);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => lang("ADD FAIL")]);
+		}
+		(new \App\Services\Billing\Admin\InvoiceRefunds($this->context))->reconcileAffiliateRefunds([$id]);
+		$this->context->active_log_final(sprintf($this->context->lang()["Invoice_admin_deletePayInvoice"], $uid, $id), $uid, 6, $id);
+		return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
+	}
+
+}

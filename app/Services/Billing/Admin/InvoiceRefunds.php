@@ -1,0 +1,231 @@
+<?php
+
+namespace App\Services\Billing\Admin;
+
+final class InvoiceRefunds
+{
+    public function __construct(private readonly InvoiceContext $context) {}
+
+	/**
+	 * @title 账单退款View
+	 * @author wyh
+	 * @url admin/invoice/refund_page
+	 * @method GET
+	 * @param .name:id type:int require:1  other: desc:账单ID
+	 * @return
+	 */
+	public function refundPage()
+	{
+		$params = \request()->only(["id"]);
+		$id = isset($params["id"]) ? intval($params["id"]) : "";
+		if (!$id) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$uid = \App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->where("delete_time", 0)->value("uid");
+		if (!$uid) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		if (!$this->context->mayAccessClientId((int) $uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
+		$credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
+		$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("id,currency,pay_time as create_time,trans_id,amount_in")->where("invoice_id", $id)->where("delete_time", 0)->where("refund", 0)->where("gateway", "<>", "")->select()->toArray();
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "accounts" => array_values($accounts), "credit" => $credit]);
+	}
+
+	/**
+	 * @title 账单退款
+	 * @author wyh
+	 * @url admin/invoice/refund
+	 * @method POST
+	 * @param .name:id type:int require:0  other: desc:明细id
+	 * @param .name:amount type:int require:0  other: desc:金额（不传传表示全部）
+	 * @param .name:type type:int require:0  other: desc:默认addascredit退款至余额,only仅标记为退款,Refunded
+	 * @param .name:trans_id type:int require:0  other: desc:当type=only时，显示此字段
+	 * @param .name:email type:int require:0  other: desc:(1：发送邮件，0：不)
+	 * @return
+	 */
+	public function refund()
+	{
+		$params = $this->context->request()->param();
+		$id = isset($params["id"]) ? intval($params["id"]) : "";
+		if (!$id) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$rawAmount = $params["amount"] ?? "";
+		$amount = $rawAmount === "" ? 0.0 : (is_numeric($rawAmount) ? (float) $rawAmount : NAN);
+		$email = isset($params["email"]) ? intval($params["email"]) : 0;
+		$type = isset($params["type"]) ? strtolower($params["type"]) : "addascredit";
+		if (!is_finite($amount) || $amount < 0 || ($amount > 0 && $amount < 0.01) || !in_array($type, ["addascredit", "only"], true)) {
+			return jsonrule(["status" => 400, "msg" => "退款参数错误"]);
+		}
+
+		$receipt = \Illuminate\Support\Facades\DB::table("accounts")->where("id", $id)->where("delete_time", 0)->first(["invoice_id", "uid"]);
+		if ($receipt === null) {
+			return jsonrule(["status" => 400, "msg" => lang("ID_ERROR")]);
+		}
+		$invoice_id = (int) $receipt->invoice_id;
+		$uid = (int) $receipt->uid;
+		$requestedAmount = number_format($amount, 2, ".", "");
+		try {
+			$result = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $invoice_id, $uid, $type, $requestedAmount, $params) {
+				if ($type === "addascredit" && \Illuminate\Support\Facades\DB::table("clients")->where("id", $uid)->lockForUpdate()->first(["id"]) === null) {
+					throw new \RuntimeException("Refund customer not found");
+				}
+				$invoice = \App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->lock()->find();
+				$account = \App\Support\ThinkDbBridge::name("accounts")->where("id", $id)
+					->where("invoice_id", $invoice_id)->where("uid", $uid)->where("delete_time", 0)->where("refund", 0)->lock()->find();
+				if (!$account || !$this->context->mayAccessClientId($uid)
+					|| ($invoice && (int) $invoice["uid"] !== $uid)
+					|| ($invoice && app(\App\Services\Logic\InvoiceCombination::class)->isReserved($invoice))) {
+					return ["status" => 400, "msg" => lang("ID_ERROR")];
+				}
+				if (($invoice["type"] ?? null) === "credit_limit") {
+					return ["status" => 400, "msg" => lang("信用额还款账单不可退款")];
+				}
+
+				$refunded = "0.00";
+				$refunds = \Illuminate\Support\Facades\DB::table("accounts")->where("invoice_id", $invoice_id)->where("refund", $id)
+					->where("delete_time", 0)->orderBy("id")->lockForUpdate()->pluck("amount_out");
+				foreach ($refunds as $refund) {
+					$refunded = bcadd($refunded, (string) $refund, 2);
+				}
+				$paid = (string) $account["amount_in"];
+				$available = bcsub($paid, $refunded, 2);
+				$amount = bccomp($requestedAmount, "0", 2) === 0 ? $available : $requestedAmount;
+				if (bccomp($amount, "0", 2) <= 0 || bccomp($available, $amount, 2) < 0) {
+					return ["status" => 400, "msg" => lang("退款过多")];
+				}
+
+				$time = $this->context->time();
+				$transId = isset($params["trans_id"]) ? mb_substr($params["trans_id"], 0, 20) : "";
+				$ledger = [
+					"uid" => $uid, "currency" => $account["currency"], "create_time" => $time, "pay_time" => $time,
+					"description" => "产品退款 Transaction ID " . $account["trans_id"], "amount_out" => $amount,
+					"invoice_id" => $invoice_id, "refund" => $id,
+				];
+				if ($type === "addascredit") {
+					$ledger["gateway"] = "退款至余额";
+					$res = \App\Support\ThinkDbBridge::name("accounts")->insertGetId($ledger);
+					\App\Support\ThinkDbBridge::name("accounts")->insertGetId([
+						"uid" => $uid, "currency" => $account["currency"], "create_time" => $time, "pay_time" => $time,
+						"description" => "退款至余额入账 Invoice ID {$invoice_id}", "amount_in" => $amount,
+					]);
+					if (\App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->setInc("credit", $amount) !== 1) {
+						throw new \RuntimeException("Refund customer not found");
+					}
+					$this->context->credit_log(["uid" => $uid, "desc" => "Credit from Refund of Invoice ID {$invoice_id}", "amount" => $amount]);
+				} else {
+					$ledger["gateway"] = "退款至接口";
+					$ledger["trans_id"] = $transId;
+					$res = \App\Support\ThinkDbBridge::name("accounts")->insertGetId($ledger);
+				}
+
+				if (($invoice["type"] ?? null) === "combine" && in_array($invoice["status"], \App\Services\Logic\InvoiceBalance::PAYABLE_STATUSES, true)) {
+					return ["status" => 200, "uid" => $uid, "amount" => $amount, "payment_id" => $res, "invoice_ids" => [$invoice_id]];
+				}
+				\App\Support\ThinkDbBridge::name("invoices")->where("id", $invoice_id)->update(["status" => "Refunded"]);
+				$refundedInvoiceIds = [$invoice_id];
+				if (($invoice["type"] ?? null) === "combine") {
+					$refundedInvoiceIds = array_merge($refundedInvoiceIds,
+						$this->allocateCombinedRefund($ledger, $account["gateway"], $transId));
+				}
+				return ["status" => 200, "uid" => $uid, "amount" => $amount, "payment_id" => $res, "invoice_ids" => $refundedInvoiceIds];
+			}, 3);
+		} catch (\Throwable $e) {
+			report($e);
+			return jsonrule(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
+		}
+		if ($result["status"] !== 200) {
+			return jsonrule($result);
+		}
+		$this->reconcileAffiliateRefunds($result["invoice_ids"]);
+		$uid = $result["uid"];
+		$amount = $result["amount"];
+		$res = $result["payment_id"];
+		$host = \App\Support\ThinkDbBridge::name("orders")->alias("a")->field("b.id,a.uid,a.id as orderid,a.amount")->leftJoin("host b", "a.id = b.orderid")->where("a.invoiceid", $invoice_id)->where("a.delete_time", 0)->find();
+		if ($host && $res && $email) {
+			$email_logic = new \app\common\logic\Email();
+			$email_logic->is_admin = true;
+			$email_logic->sendEmailBase($host["id"], "账单退款提醒", "invoice", true);
+		}
+		$message_template_type = array_column(config("message_template_type"), "id", "name");
+		$sms = new \app\common\logic\Sms();
+		$client = $host ? $this->context->check_type_is_use($message_template_type[strtolower("order_refund")], $host["uid"], $sms) : false;
+		if ($client) {
+			$params = ["order_id" => $host["id"], "order_total_fee" => $host["amount"]];
+			$sms->sendSms($message_template_type[strtolower("order_refund")], $client["phone_code"] . $client["phonenumber"], $params, false, $host["uid"]);
+		}
+		$text = " 交易明细处";
+		$this->context->active_log_final(sprintf($this->context->lang()["Invoice_admin_refund"], $uid, $invoice_id, $amount) . $text, $uid, 6, $invoice_id);
+		$hook_data = ["invoiceid" => $invoice_id, "amount" => $amount];
+		$this->context->hook("invoice_refunded", $hook_data);
+		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
+	}
+
+	public function allocateCombinedRefund(array $ledger, string $gateway, string $transId): array
+	{
+		$parentId = $ledger["invoice_id"];
+		$uid = $ledger["uid"];
+		$links = \Illuminate\Support\Facades\DB::table("invoice_items")->where("invoice_id", $parentId)->where("uid", $uid)
+			->where("type", "combine")->where("delete_time", 0)->orderBy("id")->lockForUpdate()->get(["rel_id", "amount"]);
+		$limits = [];
+		foreach ($links as $link) {
+			$limits[$link->rel_id] = bcadd($limits[$link->rel_id] ?? "0.00", (string) $link->amount, 2);
+		}
+		$children = \Illuminate\Support\Facades\DB::table("invoices")->whereIn("id", array_keys($limits))->where("uid", $uid)
+			->where("id", "<>", $parentId)->where("delete_time", 0)->orderBy("id")->lockForUpdate()->pluck("id");
+		if ($children->isEmpty()) {
+			return [];
+		}
+
+		// Keep legacy allocations against this child even when their original receipt was removed.
+		$prior = \Illuminate\Support\Facades\DB::table("accounts as allocation")->leftJoin("accounts as receipt", "receipt.id", "=", "allocation.refund")
+			->where("allocation.refund", ">", 0)->where(function ($query) use ($parentId, $uid) {
+				$query->whereNull("receipt.id")->orWhere(function ($query) use ($parentId, $uid) {
+					$query->where("receipt.invoice_id", $parentId)->where("receipt.uid", $uid)->where("receipt.refund", 0);
+				});
+			})
+			->whereIn("allocation.invoice_id", $children)->where("allocation.uid", $uid)->where("allocation.delete_time", 1)
+			->orderBy("allocation.id")->lockForUpdate()->get(["allocation.invoice_id", "allocation.amount_out"]);
+		foreach ($prior as $allocation) {
+			$limits[$allocation->invoice_id] = bcsub($limits[$allocation->invoice_id], (string) $allocation->amount_out, 2);
+		}
+
+		$remaining = $ledger["amount_out"];
+		$affected = [];
+		foreach (array_intersect_key($limits, array_fill_keys($children->all(), true)) as $childId => $available) {
+			if (bccomp($available, "0", 2) <= 0) {
+				continue;
+			}
+			$portion = bccomp($remaining, $available, 2) <= 0 ? $remaining : $available;
+			\App\Support\ThinkDbBridge::name("accounts")->insert(array_replace($ledger, [
+				"gateway" => $gateway, "trans_id" => $transId, "amount_out" => $portion,
+				"invoice_id" => $childId, "delete_time" => 1,
+			]));
+			$affected[] = $childId;
+			if (bccomp($portion, $available, 2) === 0) {
+				\Illuminate\Support\Facades\DB::table("invoices")->where("id", $childId)->update(["status" => "Refunded"]);
+			}
+			$remaining = bcsub($remaining, $portion, 2);
+			if (bccomp($remaining, "0", 2) === 0) {
+				break;
+			}
+		}
+		return $affected;
+	}
+
+	public function reconcileAffiliateRefunds(array $invoiceIds): void
+	{
+		$settlement = app(\App\Services\Logic\AffiliateCommissionSettlement::class);
+		foreach (array_unique($invoiceIds) as $invoiceId) {
+			try {
+				$settlement->reconcileRefunds((int) $invoiceId);
+			} catch (\Throwable $e) {
+				// The customer refund has committed. Cron retries the pending commission markers.
+				report($e);
+			}
+		}
+	}
+
+}
