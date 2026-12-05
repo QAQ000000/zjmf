@@ -199,14 +199,14 @@ final class TicketDetail
         $customfields = (new \app\common\model\CustomfieldsModel())->getCustomValue($ticket["dptid"], $id, "ticket");
         if ($ticket["status"] == 3 && $ticket["is_receive"] == 1) {
             $ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $ticket["id"])->order("id", "desc")->find();
-            if ($ticket_reply["is_receive"] == 1 && $ticket_reply["source"] == 0) {
+            if (($ticket_reply["is_receive"] ?? 0) == 1 && $ticket_reply["source"] == 0) {
                 $ticket["deliver_status"] = 1;
                 $ticket["deliver_status_title"] = "下游已回复";
             }
         } else {
             if ($ticket["status"] == 2 && $ticket["is_deliver"] == 1) {
                 $ticket_reply = \App\Support\ThinkDbBridge::name("ticket_reply")->where("tid", $ticket["id"])->order("id", "desc")->find();
-                if ($ticket_reply["is_receive"] == 1 && $ticket_reply["source"] == 1) {
+                if (($ticket_reply["is_receive"] ?? 0) == 1 && $ticket_reply["source"] == 1) {
                     $ticket["deliver_status"] = 2;
                     $ticket["deliver_status_title"] = "上游已回复";
                 }
@@ -214,7 +214,7 @@ final class TicketDetail
         }
         $user = \App\Support\ThinkDbBridge::name("user")->find(cmf_get_current_admin_id());
         $result["status"] = 200;
-        $result["data"] = ["list" => $list, "ticket" => ["dptid" => $ticket["dptid"], "dpt_name" => $ticket["dpt_name"], "handle" => $ticket["handle"], "handle_name" => $ticket["handle_name"], "title" => html_entity_decode($ticket["title"], ENT_QUOTES), "status" => $ticket["status"], "type" => "t", "cc" => $ticket["cc"], "uid" => $ticket["uid"], "flag" => $ticket["flag"], "priority" => $ticket["priority"], "host" => $ticket["host"], "hostid" => $host["id"], "is_deliver" => $ticket["is_deliver"], "is_receive" => $ticket["is_receive"], "deliver_status" => $ticket["deliver_status"], "deliver_status_title" => $ticket["deliver_status_title"]], "user" => $user, "customfields" => $customfields];
+        $result["data"] = ["list" => $list, "ticket" => ["dptid" => $ticket["dptid"], "dpt_name" => $ticket["dpt_name"], "handle" => $ticket["handle"], "handle_name" => $ticket["handle_name"], "title" => html_entity_decode($ticket["title"], ENT_QUOTES), "status" => $ticket["status"], "type" => "t", "cc" => $ticket["cc"], "uid" => $ticket["uid"], "flag" => $ticket["flag"], "priority" => $ticket["priority"], "host" => $ticket["host"], "hostid" => $host["id"], "is_deliver" => $ticket["is_deliver"], "is_receive" => $ticket["is_receive"], "deliver_status" => ($ticket["deliver_status"] ?? null), "deliver_status_title" => ($ticket["deliver_status_title"] ?? null)], "user" => $user, "customfields" => $customfields];
         return jsonrule($result);
     }
 }
