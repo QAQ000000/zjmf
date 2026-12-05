@@ -116,11 +116,12 @@ class OauthController extends AdminBaseController
 		if (!class_exists($class)) {
 			return jsonrule(["msg" => "三方登录{$dirName}不存在", "status" => 400]);
 		}
-		$pluginCount = \App\Support\ThinkDbBridge::name("plugin")->where(["name" => $dirName, "module" => $this->modules])->count();
-		if ($pluginCount > 0) {
-			active_log("三方登录{$meta["name"]}卸载成功");
+		$installed = \App\Support\ThinkDbBridge::name("plugin")->where(["name" => $dirName, "module" => $this->modules])->find();
+		if ($installed) {
+			$title = $installed["title"] ?: $dirName;
+			active_log("三方登录{$title}卸载成功");
 			\App\Support\ThinkDbBridge::name("plugin")->where(["name" => $dirName, "module" => $this->modules])->delete();
-			return jsonrule(["msg" => $meta["name"] . "卸载成功", "status" => 200]);
+			return jsonrule(["msg" => $title . "卸载成功", "status" => 200]);
 		}
 		$plugin = new $class();
 		$methods = get_class_methods($plugin);

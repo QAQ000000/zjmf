@@ -87,7 +87,7 @@ final class CheckoutPage
                     }
                     $settle = $cart->settle($request);
                     if ($settle["status"] == 200) {
-                        if ($param["paymt"] === "credit") {
+                        if (($param["paymt"] ?? "") === "credit") {
                             $request->invoiceid = $settle["data"]["invoiceid"];
                             $request->use_credit = 1;
                             $request->use_credit_limit = 0;
@@ -97,7 +97,7 @@ final class CheckoutPage
                             } else {
                                 $data["ErrorMsg"] = $apply_credit["msg"];
                             }
-                        } elseif ($param["paymt"] === "credit_limit") {
+                        } elseif (($param["paymt"] ?? "") === "credit_limit") {
                             $request->invoiceid = $settle["data"]["invoiceid"];
                             $request->use_credit = 0;
                             $request->use_credit_limit = 1;

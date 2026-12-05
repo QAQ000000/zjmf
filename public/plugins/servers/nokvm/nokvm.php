@@ -141,13 +141,14 @@ function nokvm_TestLink($params){
 	$url = nokvm_GetUrl($params, '/api/area', $sign);
 	
 	$res = nokvm_Curl($url, [], 10, 'GET');
+	$res = is_array($res) ? $res : [];
 	if(isset($res['code']) && $res['code'] == 0){
 		$result['status'] = 200;
 		$result['data']['server_status'] = 1;
 	}else{
 		$result['status'] = 200;
 		$result['data']['server_status'] = 0;
-		$result['data']['msg'] = $res['message'];
+		$result['data']['msg'] = $res['message'] ?? '连接失败，上游返回无效响应';
 	}
 	return $result;
 }

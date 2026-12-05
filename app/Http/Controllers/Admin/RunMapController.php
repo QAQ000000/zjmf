@@ -108,10 +108,15 @@ class RunMapController extends AdminBaseController
 				$result = $dcim->resetFlow($active_type_param[1], $active_type_param[2], $active_type_param[3]);
 				break;
 			case 8:
+				$domainstatus = $active_type_param[4] ?? $active_type_param[0]["domainstatus"]
+					?? \App\Support\ThinkDbBridge::name("host")->where("id", $active_type_param[1])->value("domainstatus");
+				if ($domainstatus === null) {
+					return jsonrule(["status" => 400, "msg" => "未找到有效记录", "data" => []]);
+				}
 				$dcimcloud = new \app\common\logic\DcimCloud();
 				$dcimcloud->is_admin = true;
 				$dcimcloud->setUrlByServer($active_type_param[0]);
-				$result = $dcimcloud->resetFlow($active_type_param[1], $active_type_param[2], $active_type_param[3], $active_type_param[4]);
+				$result = $dcimcloud->resetFlow($active_type_param[1], $active_type_param[2], $active_type_param[3], $domainstatus);
 				break;
 			default:
 				$result = ["status" => 400, "msg" => "无效记录", "data" => []];

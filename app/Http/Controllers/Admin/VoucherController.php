@@ -80,6 +80,7 @@ class VoucherController extends GetUserController
 	public function getExpress()
 	{
 		$param = $this->request->param();
+		$tmp = [];
 		if (isset($param["id"])) {
 			$id = intval($param["id"]);
 			$tmp = \App\Support\ThinkDbBridge::name("express")->field("name,price")->where("id", $id)->find();

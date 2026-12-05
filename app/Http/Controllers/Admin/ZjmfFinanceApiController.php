@@ -474,9 +474,12 @@ class ZjmfFinanceApiController extends GetUserController
 	 */
 	public function summary()
 	{
-		$uid = request()->uid;
+		$uid = $this->request->param("uid/d", (int) request()->uid);
+		if (!$this->mayAccessClientId($uid)) {
+			return jsonrule(["status" => 400, "msg" => lang("NOT_USER_ID")]);
+		}
 		$client = \App\Support\ThinkDbBridge::name("clients")->field("api_password,api_create_time,api_open,lock_reason,api_lock_time")->where("id", $uid)->find();
-		if (configuration("allow_resource_api") == 0 || $client["api_open"] == 0) {
+		if (empty($client) || configuration("allow_resource_api") == 0 || $client["api_open"] == 0) {
 			return jsons(["status" => 400, "msg" => "暂未开通API功能"]);
 		}
 		$client["api_password"] = aesPasswordDecode($client["api_password"]);
@@ -493,17 +496,17 @@ class ZjmfFinanceApiController extends GetUserController
 		$before_yesterday_start = strtotime(date("Y-m-d", strtotime("-1 days")));
 		$before_yesterday_end = $before_yesterday_start + 86400;
 		$api_count2 = \App\Support\ThinkDbBridge::name("api_resource_log")->where("uid", $uid)->whereBetweenTime("create_time", $before_yesterday_start, $before_yesterday_end)->count();
-		$ratio1 = bcdiv($api_count, $api_count2, 2) * 100;
+		$ratio1 = $api_count2 > 0 ? bcdiv($api_count, $api_count2, 2) * 100 : ($api_count > 0 ? 100 : 0);
 		$client["ratio"] = $ratio1 . "%";
 		$before_yesterday_start2 = strtotime(date("Y-m-d", strtotime("-2 days")));
 		$before_yesterday_end2 = $before_yesterday_start2 + 86400;
 		$api_count3 = \App\Support\ThinkDbBridge::name("api_resource_log")->where("uid", $uid)->whereBetweenTime("create_time", $before_yesterday_start2, $before_yesterday_end2)->count();
-		$ratio2 = bcdiv($api_count3, $api_count2, 2) * 100;
+		$ratio2 = $api_count2 > 0 ? bcdiv($api_count3, $api_count2, 2) * 100 : ($api_count3 > 0 ? 100 : 0);
 		$client["up"] = 0;
-		if ($ratio2 <= $ratio1) {
+		if ($api_count2 > 0 ? $ratio2 <= $ratio1 : $api_count >= $api_count3) {
 			$client["up"] = 1;
 		}
-		$form_api = $this->getEveryDayTotal(strtotime(date("Y-m-d", strtotime("-6 days"))));
+		$form_api = $this->getEveryDayTotal(strtotime(date("Y-m-d", strtotime("-6 days"))), $uid);
 		$free_products = \App\Support\ThinkDbBridge::name("api_user_product")->field("a.id,b.name,a.ontrial,a.qty")->alias("a")->leftJoin("products b", "a.pid = b.id")->where("uid", $uid)->select()->toArray();
 		$data = ["client" => $client, "form_api" => $form_api, "free_products" => $free_products];
 		$result = ["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data];
@@ -537,19 +540,14 @@ class ZjmfFinanceApiController extends GetUserController
 			return jsonrule(["status" => 200, "msg" => "关闭成功"]);
 		}
 	}
-	private function getTotal($start, $end)
-	{
-		$total = \App\Support\ThinkDbBridge::name("api_resource_log")->where("uid", request()->uid)->whereBetweenTime("create_time", $start, $end)->count();
-		return intval($total);
-	}
-	private function getEveryDayTotal($month_start)
+	private function getEveryDayTotal($month_start, int $uid)
 	{
 		$days = 7;
 		$month_every_day_total = [];
 		for ($i = 0; $i <= $days - 1; $i++) {
 			${$i + 1 . "_start"} = strtotime("+" . $i . " days", $month_start);
 			${$i + 1 . "_end"} = strtotime("+" . ($i + 1) . " days -1 seconds", $month_start);
-			${$i + 1 . "_total"} = $this->getTotal(${$i + 1 . "_start"}, ${$i + 1 . "_end"});
+			${$i + 1 . "_total"} = \App\Support\ThinkDbBridge::name("api_resource_log")->where("uid", $uid)->whereBetweenTime("create_time", ${$i + 1 . "_start"}, ${$i + 1 . "_end"})->count();
 			array_push($month_every_day_total, ${$i + 1 . "_total"});
 		}
 		return $month_every_day_total;

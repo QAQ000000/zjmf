@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Home\ViewCartController;
+use App\Http\Controllers\Home\PayController;
 use App\Services\Http\LegacyHttpClient;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -152,11 +153,14 @@ final class HomeCartUpstreamContractTest extends TestCase
     public static function webQuotaResponses(): iterable
     {
         yield 'legal empty override' => [['status' => 200, 'data' => ['product' => []]], false];
+        yield 'ordinary payment without optional field' => [['status' => 200, 'data' => ['product' => []]], false, null];
+        yield 'balance payment' => [['status' => 200, 'data' => ['product' => []]], false, 'credit'];
+        yield 'credit limit payment' => [['status' => 200, 'data' => ['product' => []]], false, 'credit_limit'];
         yield 'invalid quota' => [['status' => 200, 'data' => ['product' => ['ontrial' => 1]]], true];
     }
 
     #[DataProvider('webQuotaResponses')]
-    public function test_real_web_checkout_reaches_settlement_and_preserves_failure_atomicity(array $response, bool $failed): void
+    public function test_real_web_checkout_reaches_settlement_and_preserves_failure_atomicity(array $response, bool $failed, ?string $payment = ''): void
     {
         $this->upstream(['status' => 200, 'data' => ['product' => ['hidden' => 0, 'stock_control' => 0]]], $response);
         $this->seedCart();
@@ -166,7 +170,25 @@ final class HomeCartUpstreamContractTest extends TestCase
             public function view($template, $data = [], $config = []) { return compact('template', 'data'); }
         };
         $this->app->instance(ViewCartController::class, $page);
-        $result = $this->post('/cart', ['action' => 'viewcart', 'statuscart' => 'checkout', 'terms' => 1, 'paymt' => '', 'pos' => [0]]);
+        $pay = $this->mock(PayController::class);
+        foreach (['credit' => 'applyCredit', 'credit_limit' => 'applyCreditLimit'] as $mode => $method) {
+            if (!$failed && $payment === $mode) {
+                $pay->shouldReceive($method)->once()->withArgs(function ($request) use ($mode): bool {
+                    $invoice = DB::table('invoices')->sole();
+                    $this->assertSame((int) $invoice->id, (int) $request->invoiceid);
+                    $this->assertSame($mode === 'credit' ? 1 : 0, $request->use_credit);
+                    $this->assertSame($mode === 'credit_limit' ? 1 : 0, $request->use_credit_limit);
+                    return true;
+                })->andReturn(['status' => 1001]);
+            } else {
+                $pay->shouldNotReceive($method);
+            }
+        }
+        $input = ['action' => 'viewcart', 'statuscart' => 'checkout', 'terms' => 1, 'pos' => [0]];
+        if ($payment !== null) {
+            $input['paymt'] = $payment;
+        }
+        $result = $this->post('/cart', $input);
         if ($failed) {
             $result->assertOk()->assertJsonPath('template', 'viewcart')
                 ->assertJsonPath('data.ErrorMsg', '上游购买限制响应异常，请稍后重试');
@@ -180,7 +202,10 @@ final class HomeCartUpstreamContractTest extends TestCase
             $result->assertRedirect('http://localhost/viewbilling?id='.$invoice->id.'&wakeup=1');
             $this->assertEquals('13.55', $invoice->total);
             $this->assertDatabaseCount('orders', 1);
+            $this->assertDatabaseCount('invoices', 1);
             $this->assertDatabaseCount('host', 1);
+            $this->assertSame('Unpaid', $invoice->status);
+            $this->assertSame(['products' => []], $this->cart());
         }
     }
 

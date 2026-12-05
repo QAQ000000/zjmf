@@ -136,8 +136,8 @@ class PromoCodeController extends AdminBaseController
 		$data["only_old_client"] = !empty($params["only_old_client"]) ? 1 : 0;
 		$data["once_per_client"] = !empty($params["once_per_client"]) ? 1 : 0;
 		$data["upgrades"] = !empty($params["upgrades"]) ? 1 : 0;
-		$data["notes"] = $params["notes"] ?: "";
-		$data["is_discount"] = $params["is_discount"] ?: 0;
+		$data["notes"] = ($params["notes"] ?? "") ?: "";
+		$data["is_discount"] = ($params["is_discount"] ?? 0) ?: 0;
 		if (!empty($data["upgrades"])) {
 			$upgrades = ["upgrade_type" => "", "upgrade_value" => 0.0, "upgrade_value_type" => "percent", "upgrade_options" => []];
 			if (!empty($params["upgrade_type"]) && in_array($params["upgrade_type"], ["product", "option"])) {

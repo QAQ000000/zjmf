@@ -23,7 +23,7 @@ final class ProductLifecycle
         $data["order"] = $maxsort;
         $data["create_time"] = time();
         $data["affiliate_pay_type"] = "default";
-        $pay_type = ["pay_type" => "free", "pay_hour_cycle" => 0, "pay_day_cycle" => 0, "pay_ontrial_status" => 0, "pay_ontrial_cycle" => 0, "pay_ontrial_condition" => [], "pay_ontrial_cycle_type" => "day"];
+        $pay_type = ["pay_type" => "free", "pay_hour_cycle" => 0, "pay_day_cycle" => 0, "pay_ontrial_status" => 0, "pay_ontrial_cycle" => 0, "pay_ontrial_condition" => [], "pay_ontrial_cycle_type" => "day", "pay_ontrial_num" => 1, "pay_ontrial_num_rule" => 0, "clientscount_rule" => 0];
         $data["pay_type"] = json_encode($pay_type);
         DB::beginTransaction();
         try {

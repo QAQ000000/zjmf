@@ -199,7 +199,7 @@ final class CloudTraffic
 					$logic_run_map = new \app\common\logic\RunMap();
 					$data_i = [];
 					$data_i["host_id"] = $v["id"];
-					$data_i["active_type_param"] = [$v, $v["id"], $v["dcimid"], $v["nextduedate"]];
+					$data_i["active_type_param"] = [$v, $v["id"], $v["dcimid"], $v["nextduedate"], $v["domainstatus"]];
 					if ($result["status"] == 200) {
 						$data_i["description"] = "魔方云流量 - 自然月重置 Host ID:{$data_i["host_id"]}的产品成功";
 						$logic_run_map->saveMap($data_i, 1, 100, 8);

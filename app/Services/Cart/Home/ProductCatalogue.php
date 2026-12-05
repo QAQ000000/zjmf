@@ -56,14 +56,20 @@ final class ProductCatalogue
 		$currency = isset($params["currencyid"]) ? intval($params["currencyid"]) : "";
 		$uid = !empty(request()->uid) ? request()->uid : "";
 		$currency = $this->context->currencyPriority($currency, $uid);
-		$currencyid = $currency["id"];
+		$currencyid = $currency["id"] ?? 0;
+		if (!$currencyid) {
+			return jsons(["status" => 400, "msg" => lang("NO_THIS_CURRENCY")]);
+		}
 		$keywords = isset($params["keywords"]) ? trim($params["keywords"]) : "";
 		if (empty($keywords)) {
 			return jsons(["status" => 200, "msg" => "请求成功", "count" => 0, "currencies" => $currenciesfilter, "default_currency" => $currency, "products" => []]);
 		}
 		$app_gid = \App\Support\ThinkDbBridge::name("product_groups")->where("order_frm_tpl", "uuid")->value("id");
 		$where = function (\think\db\Query $query) use($app_gid, $keywords) {
-			$query->where("a.gid", "<>", $app_gid)->where("a.hidden", 0)->where("b.hidden", 0)->where("c.hidden", 0)->where("a.retired", 0);
+			if ($app_gid !== null) {
+				$query->where("a.gid", "<>", $app_gid);
+			}
+			$query->where("a.hidden", 0)->where("b.hidden", 0)->where("c.hidden", 0)->where("a.retired", 0);
 			if (!empty($keywords)) {
 				$query->where("a.name", "like", "%{$keywords}%");
 			}
@@ -76,11 +82,13 @@ final class ProductCatalogue
 				return is_string($v) ? htmlspecialchars_decode($v, ENT_QUOTES) : $v;
 			}, $product);
 		}
+		$newfilterproducts = [];
 		foreach ($filterproducts as $key => $v) {
 			if (!empty($v)) {
 				$paytype = (array) json_decode($v["pay_type"]);
+				$paytype["pay_type"] ??= "";
 				$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $v["id"])->where("currency", $currencyid)->find();
-				if (!empty($paytype["pay_ontrial_status"])) {
+				if (!empty($paytype["pay_ontrial_status"]) && isset($pricing["ontrial"])) {
 					if ($pricing["ontrial"] >= 0) {
 						$v["product_price"] = $pricing["ontrial"];
 						$v["setup_fee"] = $pricing["ontrialfee"];
@@ -93,8 +101,8 @@ final class ProductCatalogue
 						$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
 					}
 					$v["ontrial"] = 1;
-					$v["ontrial_cycle"] = $paytype["pay_ontrial_cycle"];
-					$v["ontrial_cycle_type"] = $paytype["pay_ontrial_cycle_type"] ?: "day";
+					$v["ontrial_cycle"] = $paytype["pay_ontrial_cycle"] ?? 0;
+					$v["ontrial_cycle_type"] = ($paytype["pay_ontrial_cycle_type"] ?? "") ?: "day";
 					$v["ontrial_price"] = $pricing["ontrial"];
 					$v["ontrial_setup_fee"] = $pricing["ontrialfee"];
 				} else {
@@ -106,7 +114,7 @@ final class ProductCatalogue
 					$v["billingcycle"] = "free";
 					$v["billingcycle_zh"] = lang("FREE");
 				} elseif ($paytype["pay_type"] == "onetime") {
-					if ($pricing["onetime"] >= 0) {
+					if (isset($pricing["onetime"]) && $pricing["onetime"] >= 0) {
 						$v["product_price"] = $pricing["onetime"];
 						$v["setup_fee"] = $pricing["osetupfee"];
 						$v["billingcycle"] = "onetime";
@@ -136,7 +144,7 @@ final class ProductCatalogue
 					}
 				}
 				if ($paytype["pay_type"] == "recurring" && in_array($v["type"], array_keys(config("developer_app_product_type")))) {
-					if ($pricing["annually"] > 0) {
+					if (($pricing["annually"] ?? -1) > 0) {
 						$v["product_price"] = $pricing["annually"];
 						$v["setup_fee"] = $pricing["asetupfee"];
 						$v["billingcycle"] = "annually";
@@ -146,7 +154,7 @@ final class ProductCatalogue
 				$v["product_price"] = bcadd($v["setup_fee"], $v["product_price"], 2);
 				$cart_logic = new \app\common\logic\Cart();
 				$rebate_total = 0;
-				$config_total = $cart_logic->getProductDefaultConfigPrice($v["id"], $currencyid, $v["billingcycle"], $rebate_total);
+				$config_total = $v["billingcycle"] !== "" ? $cart_logic->getProductDefaultConfigPrice($v["id"], $currencyid, $v["billingcycle"], $rebate_total) : 0;
 				$rebate_total = bcadd($v["product_price"], $rebate_total, 2);
 				$v["product_price"] = bcadd($v["product_price"], $config_total, 2);
 				if ($v["api_type"] == "zjmf_api" && $v["upstream_version"] > 0 && $v["upstream_price_type"] == "percent") {
@@ -286,8 +294,9 @@ final class ProductCatalogue
 		foreach ($filterproducts as $key => $v) {
 			if (!empty($v)) {
 				$paytype = (array) json_decode($v["pay_type"]);
+				$paytype["pay_type"] ??= "";
 				$pricing = $catalogue["products"][$v["id"]] ?? null;
-				if (!empty($paytype["pay_ontrial_status"])) {
+				if (!empty($paytype["pay_ontrial_status"]) && isset($pricing["ontrial"])) {
 					if ($pricing["ontrial"] >= 0) {
 						$v["product_price"] = $pricing["ontrial"];
 						$v["setup_fee"] = $pricing["ontrialfee"];
@@ -300,8 +309,8 @@ final class ProductCatalogue
 						$v["billingcycle_zh"] = lang("PRICE_NO_CONFIG");
 					}
 					$v["ontrial"] = 1;
-					$v["ontrial_cycle"] = $paytype["pay_ontrial_cycle"];
-					$v["ontrial_cycle_type"] = $paytype["pay_ontrial_cycle_type"] ?: "day";
+					$v["ontrial_cycle"] = $paytype["pay_ontrial_cycle"] ?? 0;
+					$v["ontrial_cycle_type"] = ($paytype["pay_ontrial_cycle_type"] ?? "") ?: "day";
 					$v["ontrial_price"] = $pricing["ontrial"];
 					$v["ontrial_setup_fee"] = $pricing["ontrialfee"];
 				} else {
@@ -313,7 +322,7 @@ final class ProductCatalogue
 					$v["billingcycle"] = "free";
 					$v["billingcycle_zh"] = lang("FREE");
 				} elseif ($paytype["pay_type"] == "onetime") {
-					if ($pricing["onetime"] >= 0) {
+					if (isset($pricing["onetime"]) && $pricing["onetime"] >= 0) {
 						$v["product_price"] = $pricing["onetime"];
 						$v["setup_fee"] = $pricing["osetupfee"];
 						$v["billingcycle"] = "onetime";
@@ -343,7 +352,7 @@ final class ProductCatalogue
 					}
 				}
 				if ($paytype["pay_type"] == "recurring" && in_array($v["type"], array_keys(config("developer_app_product_type")))) {
-					if ($pricing["annually"] > 0) {
+					if (($pricing["annually"] ?? -1) > 0) {
 						$v["product_price"] = $pricing["annually"];
 						$v["setup_fee"] = $pricing["asetupfee"];
 						$v["billingcycle"] = "annually";
@@ -352,7 +361,7 @@ final class ProductCatalogue
 				}
 				$v["product_price"] = bcadd($v["setup_fee"], $v["product_price"], 2);
 				$rebate_total = 0;
-				$config_total = $cart_logic->catalogueDefaultConfigPrice($catalogue, $v["id"], $currencyid, $v["billingcycle"], $rebate_total);
+				$config_total = $v["billingcycle"] !== "" ? $cart_logic->catalogueDefaultConfigPrice($catalogue, $v["id"], $currencyid, $v["billingcycle"], $rebate_total) : 0;
 				$rebate_total = bcadd($v["product_price"], $rebate_total, 2);
 				$v["product_price"] = bcadd($v["product_price"], $config_total, 2);
 				if ($v["api_type"] == "zjmf_api" && $v["upstream_version"] > 0 && $v["upstream_price_type"] == "percent") {
