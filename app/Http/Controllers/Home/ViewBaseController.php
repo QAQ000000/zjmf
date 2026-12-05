@@ -37,7 +37,10 @@ class ViewBaseController extends CommonController
 		}
 		if (VIEW_TEMPLATE_DIRECTORY === "clientarea" || VIEW_TEMPLATE_DIRECTORY === "cart") {
 			$action = request()->action();
-			if (request()->isPost() && !request()->isAjax() && $action !== "logout") {
+			// Checkout records its completed destination and allows failed attempts to be retried.
+			$checkout = $this instanceof ViewCartController && $action === "cart"
+				&& ($param["action"] ?? "") === "viewcart" && ($param["statuscart"] ?? "") === "checkout";
+			if (request()->isPost() && !request()->isAjax() && $action !== "logout" && !$checkout) {
 				$param = md5(json_encode($param));
 				if ($param == session("post")) {
 					if (!empty($_SERVER["HTTP_REFERER"])) {

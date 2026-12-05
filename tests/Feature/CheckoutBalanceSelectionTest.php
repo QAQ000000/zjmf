@@ -30,7 +30,7 @@ final class CheckoutBalanceSelectionTest extends TestCase
         $this->assertSame('array', config('cache.default'));
         config(['app.key' => 'base64:'.base64_encode(str_repeat('c', 32))]);
         Queue::fake();
-        $this->createProductEditTables(['configuration', 'clients', 'invoices', 'invoice_items', 'accounts', 'credit']);
+        $this->createProductEditTables(['configuration', 'clients', 'invoices', 'invoice_items', 'accounts', 'credit', 'cart_session']);
         (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
         DB::table('clients')->insert(['id' => 7, 'username' => 'Synthetic checkout client', 'status' => 1, 'credit' => '3.25']);
         DB::table('invoices')->insert([

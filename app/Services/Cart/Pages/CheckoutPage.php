@@ -3,10 +3,29 @@
 namespace App\Services\Cart\Pages;
 
 use App\Services\Captcha\CaptchaManager;
+use App\Support\ThinkDbBridge;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 
 final class CheckoutPage
 {
     public function data($request, $cart, $param, CartPageContext $context)
+    {
+        if ($request->isPost() && ($param["statuscart"] ?? "") === "checkout") {
+            try {
+                return Cache::lock("cart:checkout:" . hash("sha256", session()->getId()), 120)->block(10,
+                    fn () => $this->pageData($request, $cart, $param, $context));
+            } catch (LockTimeoutException) {
+                $data = $this->pageData($request, $cart, array_replace($param, ["statuscart" => ""]), $context);
+                $data["ErrorMsg"] = "订单正在处理中，请稍后重试";
+                return $data;
+            }
+        }
+
+        return $this->pageData($request, $cart, $param, $context);
+    }
+
+    private function pageData($request, $cart, $param, CartPageContext $context)
     {
         $Login = controller("home/Login");
         $url_param = $context->customUrl($param);
@@ -80,6 +99,12 @@ final class CheckoutPage
                     }
                 }
                 if (($result["status"] ?? null) == 200 || request()->uid) {
+                    $uid = (int) $request->uid;
+                    $checkoutKey = "cart:completed:" . hash("sha256", session()->getId() . "|" . $uid . "|" . $request->url() . "|" . json_encode($param));
+                    $completed = Cache::get($checkoutKey);
+                    if ($completed && $completed["cart"] === $this->cartFingerprint($uid)) {
+                        throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($completed["url"]));
+                    }
                     if (request()->uid) {
                         $user = controller("home/user");
                         $request->uid = request()->uid;
@@ -87,6 +112,9 @@ final class CheckoutPage
                     }
                     $settle = $cart->settle($request);
                     if ($settle["status"] == 200) {
+                        $url = $context->viewModel()->domain . "/viewbilling?id=" . $settle["data"]["invoiceid"] . "&wakeup=1";
+                        // Persist the destination before payment: a retry must not create or pay a second order.
+                        $this->rememberCheckout($checkoutKey, $uid, $url);
                         if (($param["paymt"] ?? "") === "credit") {
                             $request->invoiceid = $settle["data"]["invoiceid"];
                             $request->use_credit = 1;
@@ -108,9 +136,11 @@ final class CheckoutPage
                                 $data["ErrorMsg"] = $apply_limit_credit["msg"];
                             }
                         }
-                        throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($context->viewModel()->domain . "/viewbilling?id=" . $settle["data"]["invoiceid"] . "&wakeup=1"));
+                        throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($url));
                     } elseif ($settle["status"] == 1001) {
-                        throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($context->viewModel()->domain . "/servicedetail?id=" . $settle["data"]["hostid"][0]));
+                        $url = $context->viewModel()->domain . "/servicedetail?id=" . $settle["data"]["hostid"][0];
+                        $this->rememberCheckout($checkoutKey, $uid, $url);
+                        throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect($url));
                     } elseif ($settle["status"] == 410) {
                         $notice = e($settle["msg"]) . '<a href="/verified">去认证</a>';
                         if (!empty($settle["msg_phone"])) {
@@ -171,5 +201,15 @@ final class CheckoutPage
         $data["is_open_shd_credit_limit"] = configuration("shd_credit_limit");
         $context->selectTheme();
         return $data;
+    }
+
+    private function cartFingerprint(int $uid): string
+    {
+        return hash("sha256", (string) ThinkDbBridge::name("cart_session")->where("uid", $uid)->value("cart_data"));
+    }
+
+    private function rememberCheckout(string $key, int $uid, string $url): void
+    {
+        Cache::put($key, ["cart" => $this->cartFingerprint($uid), "url" => $url], now()->addMinutes(config("session.lifetime")));
     }
 }
