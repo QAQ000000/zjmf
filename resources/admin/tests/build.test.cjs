@@ -324,7 +324,7 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
 
         await verifyVncConsole(candidate, compiled);
         await verifyTwiceConfirm(candidate, compiled);
-        verifyRetiredAddonMenus(candidate, compiled);
+        await verifyRetiredAddonMenus(candidate, compiled);
         context.diagnostic('Admin VNC token forwarding and secondary verification passed');
 
         const root = path.resolve(__dirname, '../../..');

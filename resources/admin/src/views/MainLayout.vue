@@ -339,7 +339,7 @@ export default function (module, exports, requireModule) {
           deep: !0
         },
         $route: function (t) {
-          if (t.name === "UpstreamExpiryMonitor" && this.activateExpiryMenu(this.menuList)) return;
+          if (t.name === "UpstreamExpiryMonitor" && this.activateMenu(this.menuList)) return;
           var e = this;
           (this.menuList || []).forEach(function (a) {
             "homePage" === t.name && e.$set(a, "active", !1), e.setAsideMenu(a, t);
@@ -349,7 +349,9 @@ export default function (module, exports, requireModule) {
       methods: {
         activeMenus: function (items) {
           var self = this;
-          return (items || []).filter(function (item) {
+          return (items || []).map(function (item) {
+            return Number(item.id) === 1895 ? Object.assign({}, item, {name: "resources", url: "/zjmf-api"}) : item;
+          }).filter(function (item) {
             return item.name !== "plugins" && item.name !== "modulePlugin" &&
               !["appStore","appDetail","appStoreNew","appInner","appLeaderboard","appList","myApp","installProgress","developer","customerDeveloperList","applicationList","applicationDetail","appCheckList","commentList","hotApp","highlyRecommended"].includes(item.name) &&
               !/(?:^|[\/#])(?:app_store|app-store|app-detail|app-inner|app-list|app-leaderboard|my-app|install-progress|customer-developer|application-list|application-detail|appcheck-list|comment-list|hot-app|highly-recommended)(?:[/?#]|$)|(?:^|[\/#])customer-view\/developer(?:[/?#]|$)|^https?:\/\/market\.idcsmart\.com(?:[/?#]|$)/.test(item.url || "") &&
@@ -358,12 +360,31 @@ export default function (module, exports, requireModule) {
             return item.list ? Object.assign({}, item, {list: self.activeMenus(item.list)}) : item;
           });
         },
-        activateExpiryMenu(menu) {
+        refreshResourcesMenu: function () {
+          var self = this,
+            version = "20261205-resources-1";
+          if (localStorage.getItem("resourcesMenuVersion") === version) return Promise.resolve();
+          return Promise.resolve().then(function () {
+            return Object(l["d"])({languagesys: self.zjmf_lang_type});
+          }).then(function (response) {
+            var payload = response && response.data;
+            if (!payload || payload.status !== 200 || !Array.isArray(payload.data)) return;
+            self.menuList = self.activeMenus(payload.data);
+            localStorage.setItem("menuList", JSON.stringify(self.menuList));
+            self.setActiveNav();
+            var resources = self.menuList.find(function (item) { return Number(item.id) === 1895; });
+            if (resources && self.activateMenu([resources], self.$route.path)) {
+              localStorage.setItem("navIndex", self.$route.path);
+            }
+            localStorage.setItem("resourcesMenuVersion", version);
+          }).catch(function () {});
+        },
+        activateMenu(menu, path = "/upstream-expiry-monitor") {
           const find = items => {
             for (const item of items || []) {
-              if (item.url === "/upstream-expiry-monitor") return [item];
               const trail = find(item.list);
               if (trail) return [item, ...trail];
+              if ((item.url || "").split(",").includes(path)) return [item];
             }
           };
           const trail = find(menu);
@@ -541,8 +562,9 @@ export default function (module, exports, requireModule) {
       },
       created: function () {
         this.zjmf_lang_type = localStorage.getItem("zjmf_lang_type"), this.langList = JSON.parse(localStorage.getItem("zjmf_cw_lang_obj")), this.setActiveNav(), this.$valIsNull(localStorage.getItem("zjmf_lang_country_imgUrl")) || (this.showCountryImg = localStorage.getItem("zjmf_lang_country_imgUrl")), this.screenWidth < 1620 && "US" == this.zjmf_lang_type && (this.isPhoneNav = !0);
+        this.refreshResourcesMenu();
         if (this.$route.name === "UpstreamExpiryMonitor") {
-          this.activateExpiryMenu(this.activeMenus(JSON.parse(localStorage.getItem("menuList") || "[]")));
+          this.activateMenu(this.activeMenus(JSON.parse(localStorage.getItem("menuList") || "[]")));
         }
       },
       updated: function () {
@@ -562,7 +584,7 @@ export default function (module, exports, requireModule) {
               e.active = !1, t.subActiveId === e.id && (e.active = !0);
             });
           });
-          if (t.$route.name === "UpstreamExpiryMonitor") t.activateExpiryMenu(t.menuList);
+          if (t.$route.name === "UpstreamExpiryMonitor") t.activateMenu(t.menuList);
         }, 200), this.path = this.$route.path, window.addEventListener("resize", this.resize);
       }
     }),

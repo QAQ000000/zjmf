@@ -38,6 +38,9 @@ async function exercise({site, pageFor, frozen}) {
     await operator.getByRole('row').filter({hasText: '2025-01'}).waitFor();
     await operator.reload();
     await operator.getByRole('row').filter({hasText: '2025-01'}).waitFor();
+    if (!frozen) {
+        assert.equal(await operator.evaluate(() => localStorage.getItem('resourcesMenuVersion')), '20261205-resources-1');
+    }
     const menu = await operator.evaluate(() => JSON.parse(localStorage.getItem('menuList')));
     assert.ok(menu[0].list.some(item => item.url === '/permissions-edit'));
     const languages = [
@@ -57,7 +60,7 @@ async function exercise({site, pageFor, frozen}) {
     assert.equal((await postLogout.json()).status, 405);
     const sessionCalls = site.calls.filter(call => call.flow === 'operator');
     assert.deepEqual(sessionCalls.filter(call => call.endpoint === 'GET system/systemAuthRuleLanguage')
-        .map(call => call.query.languagesys), ['US', 'HK', 'CN']);
+        .map(call => call.query.languagesys), frozen ? ['US', 'HK', 'CN'] : ['CN', 'US', 'HK', 'CN']);
     assert.equal(sessionCalls.filter(call => call.endpoint === (frozen ? 'GET logout' : 'POST logout')).length, 1);
     await operator.close();
 
@@ -78,6 +81,36 @@ async function exercise({site, pageFor, frozen}) {
         assert.deepEqual(body.data.rule, []);
     }
     await limited.close();
+
+    if (!frozen) {
+        const recoveryFlow = 'actions-resource-menu-recovery';
+        const resources = {id: 1895, name: 'resources', type: 'resources', title: '资源与商店', url: '/zjmf-api', list: [
+            {id: 1899, name: 'UpperReaches', type: 'UpperReaches', title: '上下游', url: '/zjmf-api', list: [
+                {id: 2098, name: 'downstream', title: '下游', url: '/downstream'},
+                {id: 2100, name: 'manual', title: '手动资源', url: '/munual-resource'},
+                {id: 2110, name: 'upstream', title: '上游', url: '/zjmf-api'},
+            ]},
+            {id: 1903, name: 'international', type: 'international', title: '国际资源', url: 'https://www.doopre.com/'},
+        ]};
+        const recovery = await pageFor(recoveryFlow, true, {
+            storage: {menuList: JSON.stringify(menu)},
+            fixtures: {'GET system/systemAuthRuleLanguage': () => ({status: 200, data: [...menu, resources]})},
+        });
+        await recovery.goto(site.url + '#/annual-statistics');
+        await recovery.getByRole('row').filter({hasText: '2025-01'}).waitFor();
+        await recovery.waitForFunction(() => localStorage.getItem('resourcesMenuVersion') === '20261205-resources-1');
+        await recovery.locator('.top_navs').getByText('资源与商店', {exact: true}).hover();
+        const upstream = recovery.locator('.menu-sub-nav').getByRole('link', {name: '上下游', exact: true});
+        await upstream.waitFor();
+        assert.match(await upstream.getAttribute('href'), /#\/zjmf-api$/);
+        assert.equal(await recovery.getByRole('link', {name: '应用商店', exact: true}).count(), 0);
+        await recovery.reload();
+        await recovery.getByRole('row').filter({hasText: '2025-01'}).waitFor();
+        await recovery.locator('.top_navs').getByText('资源与商店', {exact: true}).waitFor();
+        assert.equal(site.calls.filter(call => call.flow === recoveryFlow &&
+            call.endpoint === 'GET system/systemAuthRuleLanguage').length, 1);
+        await recovery.close();
+    }
 
     return {
         roles: {

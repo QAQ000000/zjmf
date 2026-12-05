@@ -52,12 +52,20 @@ class AdminUserModel extends \think\Model
 	 */
 	public function get_rule($uid)
 	{
-		$visibleRules = app(SiteDataCache::class)->remember("admin_rules:visible", static fn () =>
-			ThinkDbBridge::name("auth_rule")->where("is_display", 1)->order("order")->order("id", "ASC")->select()->toArray());
+		$resourceGroup = static function (array $rule): array {
+			// Legacy 1895 groups both the store and UpperReaches menus.
+			if ((int) $rule["id"] === 1895 && (int) $rule["pid"] === 0) {
+				$rule["name"] = "resources";
+				$rule["url"] = "";
+			}
+			return $rule;
+		};
+		$visibleRules = array_map($resourceGroup, app(SiteDataCache::class)->remember("admin_rules:visible", static fn () =>
+			ThinkDbBridge::name("auth_rule")->where("is_display", 1)->order("order")->order("id", "ASC")->select()->toArray()));
 		if (!AdminAccess::isSuperAdmin((int) $uid)) {
 			$role = AdminAccess::grants((int) $uid)->where("ar.is_display", 1)
 				->select("ar.*")->orderBy("ar.order")->orderBy("ar.id")->distinct()
-				->get()->map(static fn (object $rule): array => (array) $rule)->all();
+				->get()->map(static fn (object $rule): array => $resourceGroup((array) $rule))->all();
 			$permittedParents = array_fill_keys(array_column($role, "pid"), true);
 			$visibleParents = array_fill_keys(array_column($visibleRules, "pid"), true);
 			$role = array_values(array_filter($role, static fn (array $rule): bool =>
@@ -108,6 +116,9 @@ class AdminUserModel extends \think\Model
 		$result = [];
 		foreach ($_data as $key => $val) {
 			if (isset($_data[$val["pid"]])) {
+				if ((int) $val["pid"] === 1895 && (int) $val["id"] === 1899) {
+					$_data[$val["pid"]]["url"] = $val["url"];
+				}
 				if (!empty($val["url"]) && empty($_data[$val["pid"]]["url"])) {
 					if ($val["url"] == "/dcim-traffic") {
 						$val["url"] = "/product-server";
