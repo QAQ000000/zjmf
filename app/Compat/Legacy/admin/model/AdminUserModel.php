@@ -77,7 +77,7 @@ class AdminUserModel extends \think\Model
 		do {
 			$count = count($retired);
 			foreach ([...$visibleRules, ...$role] as $rule) {
-				if (isset($retired[$rule["pid"]])
+				if ((int) $rule["id"] === 1903 || isset($retired[$rule["pid"]])
 					|| preg_match('~(?:(?:ViewPlugins|AppStore|Developer)Controller|(?:^|[\\\\/])(?:plugins?|addons|behavior|module-plugin|app_store)(?:[\\\\/]|$))~i', (string) ($rule["name"] ?? ""))
 					|| preg_match('~/(?:plugins?|addons|behavior|module-plugin|app_store|app-store|app-detail|app-inner|app-leaderboard|app-list|my-app|install-progress|customer-developer|application-list|application-detail|appcheck-list|comment-list|hot-app|highly-recommended|customer-view/developer)(?:[/?#]|$)~i', (string) ($rule["url"] ?? ""))) {
 					$retired[$rule["id"]] = true;

@@ -115,7 +115,11 @@ async function verifyRetiredAddonMenus(directory, inventory) {
     const options = [];
     const requests = [];
     let menuResponse;
-    const cache = {activeNav: JSON.stringify([{name: 'appStoreNew', url: '/app-store'}, {name: 'servers', url: '/module-management'}])};
+    const cache = {activeNav: JSON.stringify([
+        {name: 'appStoreNew', url: '/app-store'},
+        {id: '1903', name: 'international', url: 'https://www.doopre.com/'},
+        {name: 'servers', url: '/module-management'},
+    ])};
     loadPage(directory, inventory, '7abe', {zjmf_cw_lang: {}}, {
         '2877': {a(component) { options.push(component); return {exports: component}; }},
         '7ded': {d(params) { requests.push(params); return menuResponse(); }},
@@ -146,7 +150,7 @@ async function verifyRetiredAddonMenus(directory, inventory) {
     assert.ok(aside, 'Compiled sidebar reads the same active menu filter');
     const sidebar = aside.computed.menuList.call({$store: {state: {subMenu: []}}});
     assert.deepEqual(JSON.parse(JSON.stringify(sidebar)), [{name: 'servers', url: '/module-management'}]);
-    assert.equal(JSON.parse(cache.activeNav).length, 2, 'Filtering does not mutate cached sidebar data');
+    assert.equal(JSON.parse(cache.activeNav).length, 3, 'Filtering does not mutate cached sidebar data');
 
     const mixed = [{id: 1895, name: 'app-store', title: '资源与商店', url: '/app-store/app-list', list: [
         {id: 1898, name: 'appStore', url: '/app-store'},
@@ -161,8 +165,10 @@ async function verifyRetiredAddonMenus(directory, inventory) {
     assert.equal(resources[0].name, 'resources');
     assert.equal(resources[0].url, '/zjmf-api');
     assert.equal(resources[0].title, '资源与商店');
-    assert.deepEqual(resources[0].list.map(item => item.id), [1899, 1903]);
+    assert.deepEqual(resources[0].list.map(item => item.id), [1899]);
     assert.deepEqual(resources[0].list[0].list.map(item => item.id), [2098, 2100, 2110]);
+    assert.deepEqual(header.methods.activeMenus.call(header.methods, [{id: '1903', url: 'https://www.doopre.com/'}]), [],
+        'Historical string menu IDs cannot restore the retired international resource');
     header.methods.mapMenu.call(header.methods, mixed);
     assert.match(mixed[0].url, /,/);
     assert.equal(header.methods.activeMenus.call(header.methods, mixed)[0].url, '/zjmf-api',

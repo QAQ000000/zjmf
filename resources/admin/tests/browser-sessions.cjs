@@ -104,6 +104,7 @@ async function exercise({site, pageFor, frozen}) {
         await upstream.waitFor();
         assert.match(await upstream.getAttribute('href'), /#\/zjmf-api$/);
         assert.equal(await recovery.getByRole('link', {name: '应用商店', exact: true}).count(), 0);
+        assert.equal(await recovery.getByRole('link', {name: '国际资源', exact: true}).count(), 0);
         await recovery.reload();
         await recovery.getByRole('row').filter({hasText: '2025-01'}).waitFor();
         await recovery.locator('.top_navs').getByText('资源与商店', {exact: true}).waitFor();

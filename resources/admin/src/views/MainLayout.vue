@@ -72,7 +72,7 @@
                     <span class="spanMenu">{{ e.title }}</span>
                   </el-menu-item>
                 </router-link>
-                <a v-else-if="1905 === e.id || 1906 === e.id || 1907 === e.id || 1903 === e.id || 2042 === e.id" href="javascript:void(0);" @click="phoneClick(e)">
+                <a v-else-if="1905 === e.id || 1906 === e.id || 1907 === e.id || 2042 === e.id" href="javascript:void(0);" @click="phoneClick(e)">
                   <el-menu-item :index='e.url ? e.url : ""'>
                     <span style="font-size: 26px">·</span>
                     <el-tooltip effect="light" :content="e.title" placement="right">
@@ -110,7 +110,7 @@
                       </router-link>
                     </el-submenu>
                     <div v-else>
-                      <router-link v-if="1905 !== e.id &amp;&amp; 1906 !== e.id &amp;&amp; 1907 !== e.id &amp;&amp; 1903 !== e.id &amp;&amp; 2042 !== e.id" :to='e.url ? e.url : ""'>
+                      <router-link v-if="1905 !== e.id &amp;&amp; 1906 !== e.id &amp;&amp; 1907 !== e.id &amp;&amp; 2042 !== e.id" :to='e.url ? e.url : ""'>
                         <el-menu-item :index='e.url ? e.url : ""'>
                           <span style="font-size: 26px">·</span>
                           <el-tooltip effect="light" :content="e.title" placement="right">
@@ -144,7 +144,7 @@
             <template slot="title">{{ e.title }}&#32;<span v-if="!(6 !== e.id || $store.state.isFirstVersion)" class="first-version-dot"></span></template>
             <el-menu-item v-for="a in e.list" :key="a.id" :class='a.active ? "sub-active" : ""' :index="a.type">
               <template>
-                <router-link v-if="1905 !== a.id &amp;&amp; 1906 !== a.id &amp;&amp; 1907 !== a.id &amp;&amp; 1903 !== a.id &amp;&amp; 2041 !== a.id" class="firstlevel" style="color: #333; font-weight: 400; width: 100%" :to='a.url || ""' @click.native="linkClick(a, $event, e)">{{ a.title }}&#32;<span v-if="!(1909 !== a.id || $store.state.isFirstVersion)" class="first-version-dot"></span></router-link>
+                <router-link v-if="1905 !== a.id &amp;&amp; 1906 !== a.id &amp;&amp; 1907 !== a.id &amp;&amp; 2041 !== a.id" class="firstlevel" style="color: #333; font-weight: 400; width: 100%" :to='a.url || ""' @click.native="linkClick(a, $event, e)">{{ a.title }}&#32;<span v-if="!(1909 !== a.id || $store.state.isFirstVersion)" class="first-version-dot"></span></router-link>
                 <a v-else class="firstlevel" style="color: #333; font-weight: 400; width: 100%; height: 100%; display: block" href="javascript:void(0);" @click="linkClick(a, $event, e)">{{ a.title }}&#32;<span v-if="!(1909 !== a.id || $store.state.isFirstVersion)" class="first-version-dot"></span></a>
               </template>
             </el-menu-item>
@@ -352,7 +352,7 @@ export default function (module, exports, requireModule) {
           return (items || []).map(function (item) {
             return Number(item.id) === 1895 ? Object.assign({}, item, {name: "resources", url: "/zjmf-api"}) : item;
           }).filter(function (item) {
-            return item.name !== "plugins" && item.name !== "modulePlugin" &&
+            return Number(item.id) !== 1903 && item.name !== "plugins" && item.name !== "modulePlugin" &&
               !["appStore","appDetail","appStoreNew","appInner","appLeaderboard","appList","myApp","installProgress","developer","customerDeveloperList","applicationList","applicationDetail","appCheckList","commentList","hotApp","highlyRecommended"].includes(item.name) &&
               !/(?:^|[\/#])(?:app_store|app-store|app-detail|app-inner|app-list|app-leaderboard|my-app|install-progress|customer-developer|application-list|application-detail|appcheck-list|comment-list|hot-app|highly-recommended)(?:[/?#]|$)|(?:^|[\/#])customer-view\/developer(?:[/?#]|$)|^https?:\/\/market\.idcsmart\.com(?:[/?#]|$)/.test(item.url || "") &&
               !/(?:^|[\/#])(?:plugins|addons|module-plugin)(?:[/?#]|$)/.test(item.url || "");
@@ -406,7 +406,7 @@ export default function (module, exports, requireModule) {
           "/customer-list" === t.url && 1 === e.fullPath.indexOf("customer") && "/customer-product" !== e.fullPath && "/customer-custom" !== e.fullPath && "/customer-cancelreq" !== e.fullPath && "/new-customer" !== e.fullPath && "/customer-withdrawal" !== e.fullPath && "/customer-level" !== e.fullPath && "/customer-group" !== e.fullPath && this.navHandleClick(t, "page"), 1 === t.name.indexOf("Support") && 1 === e.fullPath.indexOf("ticket") && this.navHandleClick(t, "page"), "/business-statement" !== t.url || 1 !== e.fullPath.indexOf("business-statement") && 1 !== e.fullPath.indexOf("bill-management") && 1 !== e.fullPath.indexOf("customer-withdrawal") && 1 !== e.fullPath.indexOf("invoice-audit") && 1 !== e.fullPath.indexOf("contracts_audit") || this.navHandleClick(t, "page"), "/support-ticket" === t.url && 1 === e.fullPath.indexOf("support-ticket") && this.navHandleClick(t, "page"), "/general-settings/general" !== t.url || 1 !== e.fullPath.indexOf("sms-log") && 1 !== e.fullPath.indexOf("station-letter-log") && 1 !== e.fullPath.indexOf("api-log") && 1 !== e.fullPath.indexOf("system-log") && 1 !== e.fullPath.indexOf("system-admin-log") && 1 !== e.fullPath.indexOf("automatic-task-log") || this.navHandleClick(t, "page"), "/order-list" !== t.url || 1 !== e.fullPath.indexOf("customer-product") && 1 !== e.fullPath.indexOf("renewal-order") && 1 !== e.fullPath.indexOf("order-list") && 1 !== e.fullPath.indexOf("dcim-traffic-log") && 1 !== e.fullPath.indexOf("customer-cancelreq") || this.navHandleClick(t, "page"), "/timing-results" !== t.url || 1 !== e.fullPath.indexOf("statistics-taskQueue") && 1 !== e.fullPath.indexOf("revenue-ranking") || this.navHandleClick(t, "page"), "/zjmf-api" !== t.url || 1 !== e.fullPath.indexOf("resourcePool-taskQueue") && 1 !== e.fullPath.indexOf("configure-edit") && 1 !== e.fullPath.indexOf("commodity-product") && 1 !== e.fullPath.indexOf("commodity-taskQueue") && 1 !== e.fullPath.indexOf("munual-resource") && 1 !== e.fullPath.indexOf("supplier-order-list") && 1 !== e.fullPath.indexOf("task-queue") || this.navHandleClick(t, "page");
         },
         phoneClick: function (t) {
-          2041 === t.id ? location.href = t.url + "?languagesys=" + this.zjmf_lang_type : 1905 !== t.id && 1906 !== t.id && 1907 !== t.id && 1903 !== t.id || (location.href = t.url);
+          2041 === t.id ? location.href = t.url + "?languagesys=" + this.zjmf_lang_type : 1905 !== t.id && 1906 !== t.id && 1907 !== t.id || (location.href = t.url);
         },
         linkClick: function (t, e, a) {
           t && t.id ? (this.navHandleClick(t, e, !0, a), t.active = !0) : (this.navHandleClick(e, t, !0, a), e.active = !0);
@@ -500,7 +500,7 @@ export default function (module, exports, requireModule) {
         navHandleClick: function (t, e) {
           var a = arguments.length > 2 && void 0 !== arguments[2] && arguments[2],
             i = arguments.length > 3 ? arguments[3] : void 0;
-          2041 !== t.id ? 1905 !== t.id && 1906 !== t.id && 1907 !== t.id && 1903 !== t.id ? 6 !== t.id && 1897 !== t.id && 1895 !== t.id && 1904 !== t.id && (t.active = !1, (this.menuList || []).forEach(function (e) {
+          2041 !== t.id ? 1905 !== t.id && 1906 !== t.id && 1907 !== t.id ? 6 !== t.id && 1897 !== t.id && 1895 !== t.id && 1904 !== t.id && (t.active = !1, (this.menuList || []).forEach(function (e) {
             a && i.id === e.id ? (e.active = !0, t.active = !0) : e.id === t.id ? e.active = !0 : e.active = !1, 6 !== e.id && 1897 !== e.id && 1895 !== e.id && 1904 !== e.id || e.list.forEach(function (t) {
               t.active = !1;
             });
