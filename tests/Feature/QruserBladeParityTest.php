@@ -375,6 +375,34 @@ final class QruserBladeParityTest extends TestCase
         }
     }
 
+    public function test_api_management_renders_only_the_controls_for_its_current_state(): void
+    {
+        $this->seedTemplateLookups();
+        $this->bindRequest('apimanage');
+        $data = array_replace($this->qruserData(), [
+            'api_open_total' => 1, 'need_bind_phone' => 0, 'need_certify' => 0,
+            'server_clause_url' => '/terms',
+            'API' => ['client' => ['api_password' => 'synthetic-api-key'], 'form_api' => [0, 0, 0, 0, 0, 0, 0]],
+        ]);
+        foreach ([1, 2, 0] as $state) {
+            $html = $this->renderAccountTemplate('apimanage', array_replace($data, ['api_open' => $state]), false);
+            $xpath = $this->htmlXPath($html);
+            $disabled = $state === 0;
+            $this->assertCount($disabled ? 1 : 0, $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " api-apply ")]'), 'API state '.$state);
+            $this->assertCount($disabled ? 1 : 0, $xpath->query('//button[contains(concat(" ", normalize-space(@class), " "), " apiOn ")]'));
+            $this->assertCount($disabled ? 1 : 0, $xpath->query('//script[@data-qruser-config="qruser-api-open"]'));
+            $this->assertCount($disabled ? 0 : 1, $xpath->query('//button[@id="closeApi"]'));
+            $this->assertCount($disabled ? 0 : 1, $xpath->query('//div[@id="api-charts-main"]'));
+            $summary = $xpath->query('//script[@data-qruser-config="qruser-api-summary"]');
+            $this->assertCount($disabled ? 0 : 1, $summary);
+            if (!$disabled) {
+                $config = json_decode($summary->item(0)->textContent, true, flags: JSON_THROW_ON_ERROR);
+                $this->assertSame($state === 2, $config['locked']);
+            }
+            $this->assertStringContainsString('.api-apply {', $html, 'The activation card keeps its styles in every state');
+        }
+    }
+
     private function renderAccountTemplate(string $page, array $data, bool $autoinclude): string
     {
         return app(BladeRenderer::class)->renderBlade(

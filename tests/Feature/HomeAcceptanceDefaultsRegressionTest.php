@@ -9,9 +9,11 @@ use App\Http\Controllers\Home\ViewClientsController;
 use App\Http\Controllers\Home\ViewProductDivertController;
 use App\Http\LegacyRequest as Request;
 use App\Jobs\SendMailJob;
+use App\Services\Theme\BladeRenderer;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -194,6 +196,47 @@ final class HomeAcceptanceDefaultsRegressionTest extends TestCase
         }
         $this->getJson('/zjmf_finance_api/summary', $this->authorization())->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.client.ratio', $ratio)->assertJsonPath('data.client.up', $up);
+    }
+
+    public function test_api_management_page_follows_the_saved_enable_and_disable_state(): void
+    {
+        config(['app.key' => 'base64:'.base64_encode(str_repeat('a', 32))]);
+        DB::table('clients')->where('id', 7)->update(['api_open' => 0]);
+        $this->app->bind(ViewClientsController::class, fn () => new class extends ViewClientsController {
+            public function view($template, $data = [], $config = [])
+            {
+                return app(BladeRenderer::class)->renderBlade('themes.clientarea.QRuser.apimanage', $data + [
+                    'Lang' => ['api_no_open_title' => 'Synthetic API disabled', 'api_no_open_title_total' => 'Synthetic API unavailable'],
+                ], config: ['autoinclude' => false]);
+            }
+        });
+        $headers = $this->authorization();
+
+        $this->assertApiManagementState($headers, false);
+        $this->postJson('/zjmf_finance_api/open', ['api_open' => 1], $headers)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'api_open' => 1]);
+        $this->assertApiManagementState($headers, true);
+
+        $this->postJson('/zjmf_finance_api/open', ['api_open' => 0], $headers)->assertOk()->assertJsonPath('status', 200);
+        $this->assertDatabaseHas('clients', ['id' => 7, 'api_open' => 0]);
+        $this->assertApiManagementState($headers, false);
+    }
+
+    private function assertApiManagementState(array $headers, bool $enabled): void
+    {
+        foreach (Route::getRoutes() as $route) {
+            if ($route->uri() === 'apimanage') {
+                $route->flushController();
+            }
+        }
+        $response = $this->get('/apimanage', $headers)->assertOk();
+        $document = new \DOMDocument();
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $this->assertCount($enabled ? 0 : 1, $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " api-apply ")]'));
+        $this->assertCount($enabled ? 1 : 0, $xpath->query('//*[@id="closeApi"]'));
+        $this->assertCount($enabled ? 0 : 1, $xpath->query('//script[@data-qruser-config="qruser-api-open"]'));
+        $this->assertCount($enabled ? 1 : 0, $xpath->query('//script[@data-qruser-config="qruser-api-summary"]'));
     }
 
     public function test_transfer_list_passes_real_pagination_and_excludes_other_clients(): void
