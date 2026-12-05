@@ -76,16 +76,16 @@ runuser -u www -- env APP_PHP=/www/server/php/84/bin/php \
 
 上述是本轮相关测试范围；整个历史测试目录仍有其他 SQLite 专用夹具，尚未全部移植为 MySQL。未将这些未执行用例算作通过。
 
-## 正式环境执行顺序
+## 当前业务库升级入口
 
-本轮代码和迁移可审阅，业务库尚未执行 DDL、历史清理或维护切换。
+当前业务库使用独立的 [升级脚本](database-upgrade-script.md)，保留原库名和数据，自动完成备份、结构升级、配置/权限整理、资金来源回填和核对，无需运行 `artisan migrate`。
 
-1. 使用配置的应用 PHP，以 Web 用户运行 `artisan zjmf:database-audit --json --duplicates`，保存结构清单；核对实际索引、待执行迁移、配置/业务键冲突。先完成完整备份及恢复演练。
-2. 先在正式数据的隔离副本复现迁移和业务回读。确定支付网关的在途订单、回调重试/持久接收方式后安排停写窗口。当前实现继续在入账成功后确认回调；本次没有新增异步回调收件系统，不能把直接拒绝所有回调当成已验证的接收方案。
-3. 暂停业务写入口、Cron 和队列写入者，再进入 Laravel 维护模式。执行 `zjmf:normalize-configuration` 只读预览；确认重复键处理范围后执行 `zjmf:normalize-configuration --apply`。拼写冲突或超长键必须先明确解决，命令不会猜测。
-4. 执行 `artisan migrate --force`。MySQL DDL 会隐式提交；若失败，按结构审计定位已完成步骤，修复冲突后重跑，不能假定整批 DDL 已回滚。
-5. 执行 `zjmf:normalize-auth-rules --json` 保存映射和指纹；采用已审阅指纹执行 `zjmf:normalize-auth-rules --apply --expect=<fingerprint>`。它会在事务内再次验算并归档原行。详见 [权限维护说明](database-auth-rule-normalization.md)。
-6. 执行 `zjmf:backfill-credit-provenance` 仅查看计数，按核对结果执行其 `--apply`。保留未确认记录及原说明、金额和余额。
-7. 对账客户/币种余额、账单欠款、退款、权限、主机绑定及待履约进度，完成相关回归，再恢复 Web、队列和调度。
+```bash
+runuser -u www -- /www/server/php/84/bin/php \
+  -d opcache.enable_cli=0 -d opcache.jit=0 \
+  scripts/upgrade-database.php --check
+```
 
-代码回退优先保留新增兼容列及归档。权限归档迁移的 down 有意保留映射；资金字段已有有效来源后，不应仅为回退代码而删除它们。恢复写入后的回退需要处理新增业务数据，不能用维护前备份直接覆盖新交易。删除旧结构应安排独立发布。
+执行升级前暂停并排空队列、调度和其他写入者，再使用 `--apply --writers-paused`。默认备份保存在 Web 根目录之外的私有目录；失败保留恢复点和维护状态，支持同库显式恢复。完整操作与失败处理见脚本说明。
+
+底层四个历史迁移保留为安装兼容入口，其 DDL 已统一委托 `RefactorUpgradeSchema`，独立升级脚本不会调用迁移框架或写 `migrations` 表。

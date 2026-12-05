@@ -1,0 +1,68 @@
+# 当前业务库直接升级
+
+入口是 `scripts/upgrade-database.php`。它读取站点当前 Laravel 数据库连接，保留数据库名、表前缀、业务 ID 和业务数据，直接执行本轮数据库重构升级。不会调用 `artisan migrate`、创建迁移记录或导入初始化 SQL。
+
+## 预检
+
+使用站点对应的 PHP，以 Web 用户运行：
+
+```bash
+runuser -u www -- /www/server/php/84/bin/php \
+  -d opcache.enable_cli=0 -d opcache.jit=0 \
+  scripts/upgrade-database.php --check
+```
+
+不传参数也只预检。结果包含实际目标库、表前缀、数据库版本、配置重复组、可归并权限数量和是否已升级；不会创建备份、升级表或改变维护状态。
+
+## 执行
+
+先暂停当前项目的队列 worker、定时任务和其他数据库写入者，等待正在执行的任务完成。维护模式不会停止已经开始的任务或 `--force` worker，因此 `--writers-paused` 是对这个实际前提的声明。MySQL 事件调度或独立对接程序如果会写入同一库，也包含在停写范围内。
+
+```bash
+runuser -u www -- /www/server/php/84/bin/php \
+  -d opcache.enable_cli=0 -d opcache.jit=0 \
+  scripts/upgrade-database.php --apply --writers-paused
+```
+
+脚本会依次完成：
+
+1. 取得同库升级互斥锁和现有业务 Cron 锁，重新执行预检，并临时进入维护模式。
+2. 记录原业务数据指纹；使用原生 mysqldump 完整备份当前库，再确认备份期间关键业务数据没有变化。
+3. 归并重复配置并保存原行，升级配置唯一键、权限映射归档、资金来源列、业务约束与查找索引。
+4. 归并匿名重复权限，验证各角色有效授权保持；回填能够确认的历史资金来源。
+5. 对原客户、实例、订单、账单、收款、余额流水、配置及可见队列/会话数据逐行核对原列指纹，验证升级结构。
+6. 在独立的 `database_upgrade_history` 表记录版本、执行阶段、备份路径和结果。成功时恢复进入前的维护状态；原来已经维护则保留原状态和参数。
+
+成功后再次执行会返回 `already_current`，检查目标结构并跳过重复备份与升级。中断后可修复原因再执行，原备份和归档会保留。
+
+## 备份与失败恢复
+
+默认备份位于 `storage/app/private/database-upgrades/`，每次执行使用独立的 `0700` 目录。SQL 和 `manifest.json` 权限为 `0600`；数据库密码仅放在临时客户端配置文件中，结束后删除，不进入命令行和清单。
+
+可使用 `--backup-dir=/private/path` 指定位置；公开 Web 目录和 Laravel public disk 目录均被拒绝。可使用 `--mysql=/path/to/mysql`、`--mysqldump=/path/to/mysqldump` 或 `ZJMF_MYSQL_BINARY` / `ZJMF_MYSQLDUMP_BINARY` 指定客户端。MySQL 5.7 部署应使用兼容该版本的客户端。
+
+备份包含基础表、视图和触发器；存在可见存储程序、事件时一并导出。权限不足导致导出失败时，升级会中止，不能把省略数据库对象的文件当成完整备份。
+
+首个升级写入前失败会恢复原维护状态。进入数据/DDL 阶段后失败会保留维护状态，输出失败阶段及有效备份清单路径。MySQL DDL 不支持整批事务回滚，脚本不会自动开放写入。
+
+在写入者仍暂停时，可明确恢复到该备份：
+
+```bash
+runuser -u www -- /www/server/php/84/bin/php \
+  -d opcache.enable_cli=0 -d opcache.jit=0 \
+  scripts/upgrade-database.php \
+  --restore=/private/path/database-refactor-YYYYMMDDHHMMSS-random/manifest.json \
+  --writers-paused
+```
+
+恢复会核对当前连接的主机、端口、socket、库名、表前缀、升级版本及 SQL SHA256，然后恢复同一个库，并移除备份后新增的表。恢复本身也包含非原子 DDL；失败时保留维护和备份，修复原因后重新恢复。
+
+恢复成功后仍处于维护模式，便于核对备份时点的账务、权限、数据和待处理任务，再恢复站点、队列和调度。恢复会回到备份时点；已有新业务写入后不能直接覆盖恢复。
+
+## 验证与当前执行状态
+
+升级流程与备份专项共 21 项 Docker MySQL 5.7 测试通过；另有 20 项原结构升级兼容回归通过。升级脚本验证了默认只读、原库升级、业务数据保留、成功重跑、原维护参数、备份失败、DDL 中断、资金指纹异常、同库恢复、备份损坏及错误目标拒绝。备份专项另覆盖视图、触发器、事件、存储程序权限不足、公开目录拒绝和凭据清理。
+
+本轮对站点当前业务库执行了 `--check`，没有执行 `--apply` 或恢复。运行升级前应先暂停并排空当前实际运行的项目 worker。
+
+底层旧迁移文件保留为安装兼容委托，所有结构实现统一在 `RefactorUpgradeSchema`；该脚本直接调用统一实现，不依赖 Laravel 迁移框架。
