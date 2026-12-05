@@ -39,9 +39,6 @@ final class InvoiceStatusTransitions
 			report($e);
 			return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
 		}
-		foreach ($ids as $id) {
-			(new \App\Services\Billing\Admin\InvoiceMutationSupport($this->context))->runAfterInvoiceChange(fn () => $this->context->hook("invoice_mark_unpaid", ["invoiceid" => $id]));
-		}
 		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
 	}
 
@@ -120,10 +117,6 @@ final class InvoiceStatusTransitions
 		} catch (\Throwable $e) {
 			report($e);
 			return jsonrule(["status" => 400, "msg" => lang($delete ? "DELETE FAIL" : "UPDATE FAIL")]);
-		}
-
-		foreach ($changed as $id) {
-			(new \App\Services\Billing\Admin\InvoiceMutationSupport($this->context))->runAfterInvoiceChange(fn () => $this->context->hook($delete ? "invoice_delete" : "invoice_mark_cancelled", ["invoiceid" => $id]));
 		}
 		return jsonrule(["status" => 200, "msg" => lang($delete ? "DELETE SUCCESS" : "UPDATE SUCCESS")]);
 	}

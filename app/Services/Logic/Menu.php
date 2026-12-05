@@ -29,7 +29,6 @@ class Menu
 	 * @var array
 	 */
 	protected $verisonDisplayNav = [["id" => [20, 21, 22, 23]], ["url" => "credit"], ["url" => "contract"]];
-	protected $hook_name = "plugin";
 	protected static $order = 0;
 	public $menu_table = "menus";
 	/**
@@ -133,21 +132,14 @@ class Menu
 	private function navigationRows(array $ids, bool $client): array
 	{
 		$key = ($client ? 'client:' : 'web:url:').hash('sha256', serialize($ids));
-		return app(SiteDataCache::class)->remember('menus:rows:'.$key, function () use ($ids, $client): array {
-			$query = DB::table('nav')->select($client ? ['id', 'url', 'lang'] : ['id', 'url', 'nav_type'])->whereIn('id', $ids);
+		return app(SiteDataCache::class)->remember('menus:core-rows:'.$key, function () use ($ids, $client): array {
+			$query = DB::table('nav')->select($client ? ['id', 'url', 'lang', 'nav_type'] : ['id', 'url', 'nav_type'])->whereIn('id', $ids)->where('plugin', '');
 			if ($client) {
 				$query->selectRaw('CASE WHEN url <> ? THEN 0 ELSE 1 END AS hide_without_credit', ['credit']);
-				$disabled = $this->disabledAddons();
-				if ($disabled !== []) {
-					$query->whereNotIn('plugin', $disabled);
-				}
+				$query->where('nav_type', '<>', 3);
 			}
 			return $query->get()->map(static fn ($row): array => (array) $row)->all();
 		});
-	}
-	private function disabledAddons(): array
-	{
-		return app(SiteDataCache::class)->remember('menus:disabled-addons', static fn () => DB::table('plugin')->where('module', 'addons')->where('status', 0)->pluck('name')->all());
 	}
 	private function clientHasCredit(): bool
 	{
@@ -286,10 +278,10 @@ class Menu
 				return [];
 			}
 			$nav_list = array_column($this->changeTwoArr($this->navigationDefinition($menuid)), null, "id");
+			$rows = array_column($this->navigationRows(array_keys($nav_list), $type === "client"), null, "id");
+			$nav_list = array_intersect_key($nav_list, $rows);
 			$missingTypes = array_filter($nav_list, static fn ($entry) => !isset($entry["nav_type"]) || $entry["nav_type"] === "");
-			$storedIds = array_filter(array_keys($missingTypes));
-			$storedTypes = $storedIds === [] ? []
-				: DB::table("nav")->whereIn("id", $storedIds)->pluck("nav_type", "id")->all();
+			$storedTypes = array_column($rows, "nav_type", "id");
 			foreach (array_keys($missingTypes) as $navId) {
 				$nav_list[$navId]["nav_type"] = $storedTypes[$navId] ?? 0;
 			}
@@ -362,7 +354,7 @@ class Menu
 				return false;
 			});
 			$nav_list_system_ids = array_column($nav_list_system, "id");
-			$system_list = DB::table("nav")->where("menu_type", $menu_type)->where("nav_type", $nav_type)->where("menuid", 1)->orderBy("order")->get()->map(static fn ($row): array => (array) $row)->all();
+			$system_list = DB::table("nav")->where("plugin", "")->where("menu_type", $menu_type)->where("nav_type", $nav_type)->where("menuid", 1)->orderBy("order")->get()->map(static fn ($row): array => (array) $row)->all();
 			if (empty($system_list)) {
 				return [];
 			}
@@ -397,7 +389,7 @@ class Menu
 			if (DB::table($this->menu_table)->where("name", $param["name"])->exists()) {
 				throw new \think\Exception("菜单名称已存在");
 			}
-			$nav_arr = DB::table("nav")->where("menu_type", $menuType);
+			$nav_arr = DB::table("nav")->where("menu_type", $menuType)->where("plugin", "");
 			if ($menuType === 1) {
 				$nav_arr->where("nav_type", 0);
 			}
@@ -490,7 +482,10 @@ class Menu
 	}
 	public function getSystemNav(int $menuType, int $navType): array
 	{
-		$nav = DB::table("nav")
+		if ($menuType === 1 && $navType === 3) {
+			return [];
+		}
+		$nav = DB::table("nav")->where("plugin", "")
 			->where("menu_type", $menuType)
 			->where("nav_type", $navType)
 			->where("menuid", 1)
@@ -583,10 +578,7 @@ class Menu
 			if (!$is_open_credit_limit) {
 				$query->where("url", "<>", "credit");
 			}
-			$addons = $this->disabledAddons();
-			if (!empty($addons)) {
-				$query->whereNotIn("plugin", $addons);
-			}
+			$query->where("plugin", "");
 		};
 		$data = DB::table("nav")
 			->whereIn("pid", $pid)->where("menuid", $menuid)->where($where)
@@ -720,31 +712,6 @@ class Menu
 		$id = DB::table("nav")->insertGetId($params);
 		return $id;
 	}
-	public function addHookNav($data)
-	{
-		try {
-			return DB::transaction(function () use($data) {
-				if (empty($data)) {
-					throw new \think\Exception("插件名称不能为空");
-				}
-				$plugins = is_array($data) ? $data : explode(",", $data);
-				$model = DB::table("nav")->whereIn("plugin", $plugins)->get()->map(static fn ($row): array => (array) $row)->all();
-				if (empty($model)) {
-					return true;
-				}
-				$model = array_map(function ($v) {
-					$v["order"] = $v["id"];
-					$v["muti"] = empty($v["lang"]) ? 0 : 1;
-					return $v;
-				}, $model);
-				$nav_list = $this->getOneNavs("client", null);
-				$menuid = DB::table("menu_active")->where("type", "client")->value("menuid");
-				return DB::table($this->menu_table)->where("id", $menuid)->update(["nav_list" => json_encode($this->getTree(array_merge($nav_list, array_column($model, null, "id"))))]);
-			});
-		} catch (\Throwable $e) {
-			echo json(["code" => 400, "msg" => $e->getMessage()]);
-		}
-	}
 	public function productMenu()
 	{
 		try {
@@ -811,7 +778,7 @@ class Menu
 	public function createMenus()
 	{
 		return DB::transaction(function () {
-			$nav_arr = DB::table("nav")->where("menu_type", 1)->where("nav_type", 0)->where("menuid", 1)->orderBy("order")->get()->map(static fn ($row): array => (array) $row)->all();
+			$nav_arr = DB::table("nav")->where("plugin", "")->where("menu_type", 1)->where("nav_type", 0)->where("menuid", 1)->orderBy("order")->get()->map(static fn ($row): array => (array) $row)->all();
 			foreach ($nav_arr as $key => $val) {
 				$nav_arr[$key]["order"] = $key;
 				$nav_arr[$key]["muti"] = empty($val["lang"]) ? 0 : 1;

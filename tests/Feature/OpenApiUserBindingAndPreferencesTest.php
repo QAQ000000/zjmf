@@ -43,7 +43,6 @@ final class OpenApiUserBindingAndPreferencesTest extends TestCase
     public static function prefixes(): iterable
     {
         yield 'OpenAPI' => ['/openapi'];
-        yield 'v1' => ['/v1'];
     }
 
     #[DataProvider('prefixes')]

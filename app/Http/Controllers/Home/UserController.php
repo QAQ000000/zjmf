@@ -140,7 +140,7 @@ class UserController extends CommonController
 		if (configuration("allow_resource_api") && $userinfo["api_open"] == 1) {
 			$allow_resource_api = 1;
 		}
-		$data = ["allow_resource_api" => judgeApi($id), "allow_second_verify" => intval(configuration("second_verify_home")), "user" => $userinfo, "certifi_open" => configuration("certifi_open") ?? 1, "customs" => $client_customs_value, "gateways" => hook("get_client_only_payment", ["uid" => $id]) ?: gateway_list1(), "client_group" => $group, "developer" => $developer ?? [], "status" => 200, "msg" => lang("SUCCESS MESSAGE"), "second_verify_action_home" => explode(",", configuration("second_verify_action_home")), "voucher_manager" => configuration("voucher_manager") ?? 0, "buy_product_must_bind_phone" => buyProductMustBindPhone($id) ? 0 : 1, "shd_allow_sms_send" => configuration("shd_allow_sms_send"), "shd_allow_email_send" => configuration("shd_allow_email_send")];
+		$data = ["allow_resource_api" => judgeApi($id), "allow_second_verify" => intval(configuration("second_verify_home")), "user" => $userinfo, "certifi_open" => configuration("certifi_open") ?? 1, "customs" => $client_customs_value, "gateways" => gateway_list1(), "client_group" => $group, "developer" => $developer ?? [], "status" => 200, "msg" => lang("SUCCESS MESSAGE"), "second_verify_action_home" => explode(",", configuration("second_verify_action_home")), "voucher_manager" => configuration("voucher_manager") ?? 0, "buy_product_must_bind_phone" => buyProductMustBindPhone($id) ? 0 : 1, "shd_allow_sms_send" => configuration("shd_allow_sms_send"), "shd_allow_email_send" => configuration("shd_allow_email_send")];
 		$allow_resource_api_realname = configuration("allow_resource_api_realname") ?? 0;
 		$allow_resource_api_phone = configuration("allow_resource_api_phone") ?? 0;
 		$phone_verify = $userinfo["phonenumber"] ? 1 : 0;
@@ -654,8 +654,6 @@ class UserController extends CommonController
 			if (!app(CaptchaManager::class)->verifyIfRequired("allow_phone_bind_captcha")) {
 				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
-			if (think_cookie("msfntk") != $data["mk"] || !think_cookie("msfntk")) {
-			}
 			if (!$validate->check($data)) {
 				return jsons(["status" => 400, "msg" => $validate->getError()]);
 			}
@@ -772,8 +770,6 @@ class UserController extends CommonController
 		$data = $this->request->param();
 		if (!app(CaptchaManager::class)->verifyIfRequired("allow_phone_bind_captcha")) {
 			return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
-		}
-		if (think_cookie("msfntk") != $data["mk"] || !think_cookie("msfntk")) {
 		}
 		$id = $request->uid;
 		$client = db("clients")->find($id);
@@ -1513,9 +1509,6 @@ class UserController extends CommonController
 		}
 		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"]);
 		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"], "", 2);
-		if ($hasPassword) {
-			hook("client_reset_password", ["uid" => $account["id"], "password" => html_entity_decode($password, ENT_QUOTES)]);
-		}
 		return json(["status" => 200, "msg" => lang("LOGIN_UPDATE")]);
 	}
 
@@ -1822,9 +1815,6 @@ class UserController extends CommonController
 		}
 		active_logs(sprintf($this->lang["User_home_loginout"], $this->request->uid), $this->request->uid, 1);
 		active_logs(sprintf($this->lang["User_home_loginout"], $this->request->uid), $this->request->uid, 1, 2);
-		if (!empty($this->request->uid)) {
-			hook("client_logout", ["uid" => $this->request->uid]);
-		}
 		return json(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 }

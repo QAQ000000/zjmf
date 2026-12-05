@@ -236,9 +236,6 @@ class UserController extends \cmf\controller\HomeBaseController
 		}
 		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"]);
 		active_logs(sprintf($this->lang["User_home_modifyPassword_success"]), $account["id"], "", 2);
-		if ($hasPassword) {
-			hook("client_reset_password", ["uid" => $account["id"], "password" => html_entity_decode($password, ENT_QUOTES)]);
-		}
 		return json(["status" => 200, "msg" => lang("LOGIN_UPDATE")]);
 	}
 

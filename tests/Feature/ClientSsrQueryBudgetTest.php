@@ -190,6 +190,10 @@ final class ClientSsrQueryBudgetTest extends TestCase
                 if (str_starts_with($route['name'] ?? '', 'generated::')) {
                     $route['name'] = null;
                 }
+                // Serialized closure routes lose their source-location metadata.
+                if (in_array($route['uri'], ['v1/{path?}', 'addons/{path?}', 'plugin/{path?}'], true)) {
+                    $route['path'] = null;
+                }
             }
             return $routes;
         };
@@ -198,7 +202,7 @@ final class ClientSsrQueryBudgetTest extends TestCase
         foreach (['config:cache', 'route:cache', 'event:cache', 'view:cache'] as $command) {
             $run(['artisan', $command]);
         }
-        $this->assertCount(1670, $before);
+        $this->assertCount(1539, $before);
         $this->assertSame($before, $listing($run($list)));
 
         $probe = <<<'PHP'
@@ -633,6 +637,8 @@ final class ClientSsrQueryBudgetTest extends TestCase
             'ClientArea' => 50, 'Service' => 40, 'Detail' => 85, 'Billing' => 33, 'SupportTickets' => 30, 'Cart' => 60,
         ];
         $this->assertLessThanOrEqual($limits[$section], count($queries), implode("\n", array_column($queries, 'query')));
+        $this->assertSame(0, $this->selectsFrom($queries, 'hook_plugin'));
+        $this->assertSame(0, $this->selectsFrom($queries, 'hook'));
         foreach (['configuration', 'system_message', 'menu_active', 'menus', 'friendly_links'] as $table) {
             $this->assertSame(1, $this->selectsFrom($queries, $table), $table);
         }

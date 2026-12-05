@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Services\PluginManager;
 use App\Services\Theme\BladeRenderer;
 use App\Services\Theme\ThemeSelection;
 use App\Services\Theme\ThemeOutput;
@@ -34,12 +33,6 @@ final class QruserBladeParityTest extends TestCase
 
         $this->bindRequest('clientarea');
 
-        $this->app->instance(PluginManager::class, new class('') extends PluginManager {
-            public function hook(string $hookName, mixed $params = null): array
-            {
-                return [e("Hook <$hookName>")];
-            }
-        });
     }
 
     protected function tearDown(): void
@@ -89,18 +82,9 @@ final class QruserBladeParityTest extends TestCase
         $this->assertSame('data:image/png;base64,'.$encoded, $image->getAttribute('src'));
     }
 
-    public function test_plugin_hooks_and_gateway_fragments_render_controls_and_keep_scripts(): void
+    public function test_business_driver_fragments_render_controls_and_keep_scripts_without_addon_hooks(): void
     {
         $this->seedTemplateLookups();
-        $this->app->instance(PluginManager::class, new class('') extends PluginManager {
-            public function hook(string $hookName, mixed $params = null): array
-            {
-                return match ($hookName) {
-                    'client_area_head_output' => ['<meta name="fixture-plugin" content="loaded">'],
-                    default => ['<button type="button" data-fixture-hook="'.e($hookName).'">Control</button>'],
-                };
-            }
-        });
         $renderer = app(BladeRenderer::class);
         $data = array_replace($this->qruserData(), [
             'ErrorMsg' => '',
@@ -113,8 +97,7 @@ final class QruserBladeParityTest extends TestCase
                 'data' => '<form id="fixture-gateway" method="post" action="/fixture/pay"><input name="order" value="8"><button>Pay</button></form><script>window.fixturePaymentReady = true;</script>',
             ]],
         ]);
-        foreach (['header' => '//meta[@name="fixture-plugin"]', 'footer' => '//button[@data-fixture-hook="client_area_footer_output"]',
-            'partials.service-list-filters' => '//button[@data-fixture-hook="template_after_service_domainstatus_selected"]',
+        foreach ([
             'partials.verified.pending-payment' => '//form[@action="/fixture/verify"]/button',
         ] as $page => $selector) {
             $html = $renderer->renderBlade('themes.clientarea.QRuser.'.$page, $data, config: ['autoinclude' => false]);
@@ -521,14 +504,6 @@ final class QruserBladeParityTest extends TestCase
     public function test_service_detail_panels_keep_controls_fields_assets_and_context(): void
     {
         $this->seedTemplateLookups();
-        $this->app->instance(PluginManager::class, new class('') extends PluginManager {
-            public function hook(string $hookName, mixed $params = null): array
-            {
-                return $hookName === 'template_after_servicedetail_suspended'
-                    ? ['<button data-host="'.(int) $params['hostid'].'">Plugin control</button>']
-                    : [];
-            }
-        });
         $renderer = app(BladeRenderer::class);
         $marker = 'Rack & "</script><em data-detail-marker>plain text</em>';
         $this->bindRequest('servicedetail', ['id' => '71']);
@@ -575,9 +550,6 @@ final class QruserBladeParityTest extends TestCase
             $data['Lang']['copy_succeeded'] = $marker;
             $html = $renderer->renderBlade('themes.clientarea.QRuser.servicedetail', $data, config: ['autoinclude' => true]);
             $xpath = $this->htmlXPath($html);
-            if (in_array($type, ['other', 'hostingaccount', 'cdn', 'cloud', 'dcimcloud', 'server', 'dcim', 'software'], true)) {
-                $this->assertCount(1, $xpath->query('//button[@data-host="71" and text()="Plugin control"]'), $type);
-            }
             foreach ($ids as $id) {
                 $this->assertCount(1, $xpath->query('//*[@id="'.$id.'"]'), $type.' #'.$id);
             }

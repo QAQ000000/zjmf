@@ -71,7 +71,6 @@ class Email
 		if (!$this->checkEmailOperator($email_operator)) {
 			return false;
 		}
-		hook("before_email_send", ["email" => $email, "subject" => $subject, "content" => $message]);
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {
@@ -135,7 +134,6 @@ class Email
 		if (!$this->checkEmailOperator($email_operator)) {
 			return false;
 		}
-		hook("before_email_send", ["email" => $email, "subject" => $subject, "content" => $body]);
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {
@@ -223,7 +221,6 @@ class Email
 		if (!$this->checkEmailOperator($email_operator)) {
 			return $this->reportDeliveryStatus ? ["status" => "skipped"] : false;
 		}
-		hook("before_email_send", ["email" => $email, "subject" => $subject, "content" => $body]);
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if (!is_array($result) || !isset($result["status"])) {
 			return false;
@@ -283,7 +280,6 @@ class Email
 		if (!$this->checkEmailOperator($email_operator)) {
 			return false;
 		}
-		hook("before_email_send", ["email" => $email, "subject" => $subject, "content" => $body]);
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {
@@ -306,9 +302,6 @@ class Email
 			return false;
 		}
 		if (!$email) {
-			return false;
-		}
-		if (!$this->emailCodeSendAllowed($email)) {
 			return false;
 		}
 		$system_language = get_system_lang();
@@ -343,7 +336,6 @@ class Email
 		if (!$this->checkEmailOperator($email_operator)) {
 			return false;
 		}
-		hook("before_email_send", ["email" => $email, "subject" => $subject, "content" => $body]);
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {
@@ -374,9 +366,6 @@ class Email
 			return false;
 		}
 		if (!$email) {
-			return false;
-		}
-		if (!$this->emailCodeSendAllowed($email)) {
 			return false;
 		}
 		$system_language = get_system_lang();
@@ -412,7 +401,6 @@ class Email
 		$replace = [$username ?? $email, $action, $code, $company_name, date("Y-m-d H:i:s"), configuration("domain") . configuration("logo_url")];
 		$body = str_replace($str, $replace, $template["message"]);
 		$this->mail->Body = $body;
-		hook("before_email_send", ["email" => $email, "subject" => $subject, "content" => $body]);
 		$result = $this->mail->send();
 		if ($result) {
 			if ($this->is_admin) {
@@ -428,15 +416,6 @@ class Email
 			}
 		}
 		return $result;
-	}
-	private function emailCodeSendAllowed($email)
-	{
-		$params = ["channel" => "email", "email" => (string) $email];
-		$pluginLimit = hook_one("email_code_send_limit", $params);
-		if ($pluginLimit === false) {
-			$pluginLimit = hook_one("sms_send_limit", $params);
-		}
-		return !is_array($pluginLimit) || intval($pluginLimit["status"] ?? 200) === 200;
 	}
 	public function sendEmailBind($email, $action = "bind email", $sync = false)
 	{
@@ -481,7 +460,6 @@ class Email
 		if (!$this->checkEmailOperator($email_operator)) {
 			return false;
 		}
-		hook("before_email_send", ["email" => $email, "subject" => $subject, "content" => $body]);
 		$result = zjmfhook(ucfirst($email_operator), "mail", $_data, "send");
 		if ($result["status"] == "success") {
 			if ($this->is_admin) {

@@ -10,11 +10,10 @@ class MenusController extends AdminBaseController
 {
 	const SERVICE_NAME = "service";
 	const ORDER_FUC = "cart";
-	protected $navType = ["系统页面", "自定义页面", "产品管理", "hook/插件"];
+	protected $navType = ["系统页面", "自定义页面", "产品管理"];
 	protected $webNavType = ["系统页面", "一级-商品分组", "商品分组-商品", "URL", "自定义页面"];
 	protected $menuType = ["client" => ["field" => "client", "name" => "会员中心导航", "desc" => "此处可对会员中心导航进行修改，并放置在会员中心左侧"], "www_top" => ["field" => "www_top", "name" => "官网顶部导航", "desc" => "此处可对官网顶部导菜单航进行修改，并放置在官网页面顶部"], "www_bottom" => ["field" => "www_bottom", "name" => "官网底部导航", "desc" => "此处可对官网底部导菜单航进行修改，并放置在官网页面底部"]];
 	public $menu_table = "menus";
-	protected $hook_name = "plugin";
 	/**
 	 * @title 获取导航以及导航对应的菜单列表
 	 * @description 接口说明:获取导航以及导航对应的菜单列表
@@ -286,7 +285,7 @@ class MenusController extends AdminBaseController
 	 * @title 获取指定的页面
 	 * @description 接口说明:获取指定的页面
 	 * @param .name:menu_type type:int require:1 default: other: desc:menu_type（会员中心的，还是头部的.....）
-	 * @param .name:nav_type type:int require:1 default: other: desc:nav_type（系统页面，还是插件页面。。。）
+	 * @param .name:nav_type type:int require:1 default: other: desc:nav_type（系统页面、自定义页面、产品管理）
 	 * @author xue
 	 * @url /admin/menus/getSystemNav
 	 * @method post
@@ -451,7 +450,7 @@ class MenusController extends AdminBaseController
 			if ($menu_model) {
 				throw new \think\Exception("菜单名称已存在");
 			}
-			$nav_arr = \App\Support\ThinkDbBridge::name("nav")->where("menu_type", intval($param["menu_type"] ?? 0));
+			$nav_arr = \App\Support\ThinkDbBridge::name("nav")->where("plugin", "")->where("menu_type", intval($param["menu_type"] ?? 0));
 			if ($param["menu_type"] == 1) {
 				$nav_arr->where("nav_type", 0);
 			}
@@ -719,28 +718,6 @@ class MenusController extends AdminBaseController
 		}
 		return \App\Support\ThinkDbBridge::name("nav")->whereIn("id", array_unique($param["del_ids"]))->whereIn("nav_type", [1, 2])->delete();
 	}
-	public function addHookMenu($data)
-	{
-		return $this->tryCatch(function () use($data) {
-			if (empty($data["menu_type"])) {
-				throw new \think\Exception("定义菜单归属，参考" . json_encode($this->menuType));
-			}
-			if (empty($data[$this->hook_name])) {
-				throw new \think\Exception("插件名称?");
-			}
-			if (!\App\Support\ThinkDbBridge::name("nav")->where($this->hook_name, $data[$this->hook_name])->find()) {
-				throw new \think\Exception("插件名称已存在");
-			}
-			$arr = ["name" => $data["name"] ?? "", "url" => $data["url"] ?? "", "pid" => 0, "order" => 0, "fa_icon" => $data["fa_icon"] ?? "", "nav_type" => 3, "relid" => "", "lang" => $this->languageForStorage($data["lang"] ?? ""), "menu_type" => $data["menu_type"], $this->hook_name => $data[$this->hook_name]];
-			return \App\Support\ThinkDbBridge::name("nav")->insert($arr);
-		});
-	}
-	public function delHookMenu($name)
-	{
-		return $this->tryCatch(function () use($name) {
-			return \App\Support\ThinkDbBridge::name("nav")->where($this->hook_name, $name)->delete();
-		});
-	}
 	public function getOneNavs($type, $id, $p_name = "relid")
 	{
 		try {
@@ -753,7 +730,8 @@ class MenusController extends AdminBaseController
 				return [];
 			}
 			$tree = $this->decodeArray($model["nav_list"]);
-			$nav_list = array_column($this->changeTwoArr($tree, $this->navigationRows($tree), (int) ($model["type"] ?? 1)), null, "id");
+			$rows = $this->navigationRows($tree);
+			$nav_list = array_intersect_key(array_column($this->changeTwoArr($tree, $rows, (int) ($model["type"] ?? 1)), null, "id"), $rows);
 			return $nav_list[$id][$p_name] ?? "";
 		} catch (\Throwable $e) {
 			return [$e->getMessage(), $e->getLine()];
@@ -943,7 +921,7 @@ class MenusController extends AdminBaseController
 			return [];
 		}
 
-		return array_column(ThinkDbBridge::name("nav")->whereIn("id", $ids)->select()->toArray(), null, "id");
+		return array_column(ThinkDbBridge::name("nav")->where("plugin", "")->whereIn("id", $ids)->select()->toArray(), null, "id");
 	}
 
 	private function changeTwoArr(array $tree, array $rows, int $menuType, array $previous = [], int|string|null $parent = null, int &$order = 0): array

@@ -178,7 +178,6 @@ class ConfigServersController extends AdminBaseController
 			$params["password"] = aesPasswordEncode($params["password"]);
 			$data = array_map("trim", $params);
 			$serverid = \App\Support\ThinkDbBridge::name("servers")->insertGetId($data);
-			hook("server_add", ["serverid" => $serverid]);
 			if ($serverid) {
 				active_log(sprintf($this->lang["Configserver_admin_addServersPost"], $serverid));
 				return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
@@ -284,7 +283,6 @@ class ConfigServersController extends AdminBaseController
 			}
 			$data = array_map("trim", $params);
 			$data["password"] = aesPasswordEncode($data["password"]);
-			hook("server_edit", ["serverid" => $serverid]);
 			$nocall = \App\Support\ThinkDbBridge::name("servers")->where("id", $serverid)->find();
 			if (!empty($data["name"]) && $data["name"] != $nocall["name"]) {
 				$dec .= "名称由“" . $nocall["name"] . "”改为“" . $data["name"] . "”，";
@@ -370,7 +368,6 @@ class ConfigServersController extends AdminBaseController
 			if ($noc !== "" && is_file($this->imageaddress . $noc)) {
 				unlink($this->imageaddress . $noc);
 			}
-			hook("server_delete", ["serverid" => $id]);
 			$result = \App\Support\ThinkDbBridge::name("servers")->where("id", $id)->where("server_type", "normal")->delete();
 			if ($result) {
 				active_log(sprintf($this->lang["Configserver_admin_delete"], $id));

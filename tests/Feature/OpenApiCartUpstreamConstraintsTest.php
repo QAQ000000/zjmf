@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Services\Http\LegacyHttpClient;
-use App\Services\PluginManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -60,7 +59,7 @@ final class OpenApiCartUpstreamConstraintsTest extends TestCase
             'invalid quantity' => [['status' => 200, 'data' => ['product' => ['qty' => 'invalid']]], true],
             'upstream failure' => [['status' => 500, 'msg' => 'Synthetic outage'], true],
         ];
-        foreach (['/openapi', '/v1'] as $prefix) {
+        foreach (['/openapi'] as $prefix) {
             foreach ($cases as $name => [$response, $invalid]) {
                 yield $prefix.' '.$name => [$prefix, $response, $invalid];
             }
@@ -173,13 +172,9 @@ final class OpenApiCartUpstreamConstraintsTest extends TestCase
             ->assertJsonPath('msg', 'Promo code is require');
     }
 
-    public function test_cart_clear_hook_uses_the_actual_quantity_field(): void
+    public function test_cart_clear_removes_items_without_plugin_hooks(): void
     {
         DB::table('cart_session')->insert(['uid' => 7, 'cart_data' => json_encode(['products' => [['pid' => 11, 'billingcycle' => 'monthly', 'qty' => 2]]])]);
-        $plugins = $this->mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->with('user_action_log', null)->andReturn([]);
-        $plugins->shouldReceive('hook')->once()
-            ->with('shopping_cart_clear', ['data' => [['pid' => 11, 'billingcycle' => 'monthly', 'num' => 2]]])->andReturn([]);
         $this->deleteJson('/openapi/cart/clear', [], $this->authorization())->assertOk()->assertJsonPath('status', 200);
         $this->assertSame('', DB::table('cart_session')->where('uid', 7)->value('cart_data'));
     }

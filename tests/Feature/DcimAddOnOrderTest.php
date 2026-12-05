@@ -55,7 +55,6 @@ class DcimAddOnOrderTest extends TestCase
         yield 'OpenAPI flow packet' => ['/openapi/hosts/41/module/flow_packet_buy', 'flow_packet'];
         yield 'Home reinstall times' => ['/dcim/buy_reinstall_times', 'reinstall_times'];
         yield 'OpenAPI reinstall times' => ['/openapi/hosts/41/module/reinstall_buy', 'reinstall_times'];
-        yield 'v1 flow packet alias' => ['/v1/hosts/41/module/flow_packet_buy', 'flow_packet'];
     }
 
     #[DataProvider('purchaseRoutes')]

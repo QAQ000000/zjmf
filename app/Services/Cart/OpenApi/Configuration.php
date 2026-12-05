@@ -82,7 +82,7 @@ final class Configuration
         return json(["status" => 200, "msg" => "Success message", "data" => $data]);
     }
 
-    public function goodsConfig($request, \Closure $linkage, \Closure $tree, \Closure $filterConfig)
+    public function goodsConfig($request, \Closure $linkage, \Closure $tree)
     {
         $param = $request->param();
         $pid = intval($param["pid"] ?? 0);
@@ -107,10 +107,6 @@ final class Configuration
         $fields = $customfields->getCartCustomField($pid);
         $config_logic = new \app\common\logic\ConfigOptions();
         $alloption = $config_logic->getConfigInfo($pid);
-        $hook_filter = $filterConfig("pre_cart_product_config", ["uid" => $uid, "pid" => $pid, "options" => $alloption]);
-        if ($hook_filter) {
-            $alloption = $hook_filter;
-        }
         $alloption = $config_logic->configShow($alloption, $currencyid, $billingcycle);
         $data = ["currency" => $currency, "product" => $product, "option" => $alloption, "custom_fields" => $fields];
         if (getEdition()) {

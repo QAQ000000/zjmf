@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Services\PluginManager;
 use App\Support\AdminAccess;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,7 +32,6 @@ final class AdminTicketDetailCompatibilityTest extends TestCase
             'id' => 11, 'tid' => '100011', 'uid' => 7, 'dptid' => 3, 'title' => 'Fixture ticket',
             'content' => 'Synthetic test content', 'host_id' => 0, 'admin_unread' => 1,
         ]);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->withSession(['ADMIN_ID' => 1]);
         $this->withoutExceptionHandling();
     }

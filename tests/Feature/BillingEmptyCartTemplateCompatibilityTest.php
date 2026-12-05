@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Services\Logic\Shop;
-use App\Services\PluginManager;
 use App\Services\Theme\BladeRenderer;
 use DOMDocument;
 use DOMXPath;
@@ -11,7 +10,6 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -37,9 +35,6 @@ class BillingEmptyCartTemplateCompatibilityTest extends TestCase
         $request = Request::create('/viewbilling', 'GET', ['id' => 71]);
         $request->attributes->set('uid', 7);
         $this->app->instance('request', $request);
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
         Schema::create('configuration', function (Blueprint $table): void {
             $table->string('setting');
             $table->text('value');

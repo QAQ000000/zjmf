@@ -16,9 +16,6 @@
             </div>
         </div>
     </div>
-    @foreach(hook('template_after_service_domainstatus_selected') as $item)
-        {!! \App\Services\Theme\ThemeOutput::installedPluginHtml($item) !!}
-    @endforeach
     <div class="table-search">
         <div class="row justify-content-end">
             <div class="col-sm-6">

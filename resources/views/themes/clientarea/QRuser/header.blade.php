@@ -15,8 +15,6 @@
         var setting_web_url = ''
         var language=null;
         </script>
-@foreach(hook('client_area_head_output') as $item)
-        {!! \App\Services\Theme\ThemeOutput::installedPluginHtml($item) !!}@endforeach
 @if(($CustomDepot['web_css'] ?? null))
     <style>
     {{ $CustomDepot['web_css'] ?? '' }}    </style>
@@ -139,7 +137,6 @@ class="vertical-collpsed"@endif
                         </button>
                         <div class="dropdown-menu dropdown-menu-right">
 
-@if($path=="/addons")
 @foreach(($Language ?? []) as $key=>$list)
                             <a href="?@if($query){{ Theme::url(($query ?? null), false) }}&@endif{{ 'language=' }}{{ $key ?? '' }}" class="dropdown-item notify-item language" data-lang="zh-cn">
                                 <img src="/upload/common/country/{{ $list['display_flag'] ?? '' }}.png" alt="user-image"
@@ -147,15 +144,7 @@ class="vertical-collpsed"@endif
                                 <span class="align-middle">{{ $list['display_name'] ?? '' }}</span>
                             </a>
 @endforeach
-@else
-@foreach(($Language ?? []) as $key=>$list)
-                            <a href="?@if($query){{ Theme::url(($query ?? null), false) }}&@endif{{ 'language=' }}{{ $key ?? '' }}" class="dropdown-item notify-item language" data-lang="zh-cn">
-                                <img src="/upload/common/country/{{ $list['display_flag'] ?? '' }}.png" alt="user-image"
-                                     class="mr-1" height="12">
-                                <span class="align-middle">{{ $list['display_name'] ?? '' }}</span>
-                            </a>
-@endforeach
-@endif
+
                         </div>
                     </div>
 @endif

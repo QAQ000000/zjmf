@@ -106,7 +106,7 @@ final class OptionalHelperDefaultsTest extends TestCase
         $this->app->instance(UserController::class, $this->controller(UserController::class));
         $token = createJwt(['id' => 7, 'username' => 'Optional client']);
 
-        $this->getJson('/v1/security_info', ['Authorization' => 'JWT '.$token])->assertOk()
+        $this->getJson('/openapi/security_info', ['Authorization' => 'JWT '.$token])->assertOk()
             ->assertJsonPath('status', 200)->assertJsonPath('data.oauth', [])
             ->assertJsonPath('data.login_sms_alert', 0)->assertJsonPath('data.login_email_alert', 1)
             ->assertJsonPath('data.sms_country', []);

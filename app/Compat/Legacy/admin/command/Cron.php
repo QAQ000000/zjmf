@@ -30,7 +30,6 @@ class Cron extends \think\console\Command
 			$output->writeln("自动任务开始:" . date("Y-m-d H:i:s"));
 			$config = $this->getCronConfig();
 			updateConfiguration("cron_last_run_time", time());
-			$this->runCronStep("before_cron", fn () => hook("before_cron"));
 			$this->runCronStep("dispatch-paid-invoices", function () {
 				if (!app(PaidInvoiceDispatches::class)->recover()) {
 					throw new \RuntimeException("Paid invoice dispatches remain pending");
@@ -43,7 +42,6 @@ class Cron extends \think\console\Command
 			$this->runCronStep("half-hour", fn () => $this->halfHourCronJob($config, $output));
 			$this->runCronStep("five-minute", fn () => $this->fiveMinuteCronJob($config));
 			$this->runCronStep("only-once", fn () => $this->onlyOnce());
-			$this->runCronStep("after_cron", fn () => hook("after_cron"));
 			$finished = time();
 			updateConfiguration("cron_last_run_time_over", $finished);
 			updateConfiguration("cron_last_run_time_over_in", $finished);
@@ -71,7 +69,6 @@ class Cron extends \think\console\Command
 	public function fiveMinuteCronJob($config)
 	{
 		$this->hostInfo();
-		hook("after_five_minute_cron");
 	}
 	public function halfHourCronJob($config, $output)
 	{
@@ -95,7 +92,6 @@ class Cron extends \think\console\Command
 				$output->writeln($message . ":" . date("Y-m-d H:i:s"));
 			}
 		}
-		$this->runCronStep("half-hour:after_half_hour_minute_cron", fn () => hook("after_half_hour_minute_cron"));
 	}
 	public function hourlyCronJob($config)
 	{
@@ -119,7 +115,6 @@ class Cron extends \think\console\Command
 		// Record the attempt before sending reminders or calling upstream modules.
 		updateConfiguration("last_dailycron_invocation_time", $now->timestamp);
 		$steps = [
-			"before_daily_cron" => fn () => hook("before_daily_cron"),
 			"invoice" => fn () => $this->invoice($config),
 			"ticket" => fn () => $this->ticket($config),
 			"dcimFlowCls" => $this->dcimFlowCls(...),
@@ -133,7 +128,6 @@ class Cron extends \think\console\Command
 			"generateRepaymentBill" => $this->generateRepaymentBill(...),
 			"creditLimitInvoice" => fn () => $this->creditLimitInvoice($config),
 			"creditLimit" => fn () => $this->creditLimit($config),
-			"after_daily_cron" => fn () => hook("after_daily_cron"),
 		];
 		foreach ($steps as $step => $operation) {
 			$this->runCronStep("daily:" . $step, $operation);

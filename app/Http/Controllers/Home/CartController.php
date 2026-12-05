@@ -25,8 +25,6 @@ class CartController extends CommonController
             fn (...$arguments) => $this->handleLinkAgeLevel(...$arguments),
             fn (...$arguments) => $this->handleTreeArr(...$arguments),
             fn (...$arguments) => $this->getProductDetail(...$arguments),
-            fn (...$arguments) => hook(...$arguments),
-            fn (...$arguments) => hook_one(...$arguments),
             fn (...$arguments) => zjmfCurl(...$arguments),
             fn (...$arguments) => apiResourceLog(...$arguments),
             fn (...$arguments) => date(...$arguments),

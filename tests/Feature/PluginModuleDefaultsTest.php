@@ -84,12 +84,9 @@ class PluginModuleDefaultsTest extends TestCase
         $this->assertSame(1, DB::table('plugin')->where('id', 20)->value('status'));
         if ($action === 'pl_toggle') {
             $this->assertSame(0, DB::table('plugin')->where('id', 10)->value('status'));
-            $this->assertSame(0, DB::table('hook_plugin')->where('plugin', 'Codexdefaultsgateway')->value('status'));
             $this->assertSame([], Calls::$uninstalls);
         } else {
             $this->assertFalse(DB::table('plugin')->where('id', 10)->exists());
-            $this->assertFalse(DB::table('hook_plugin')->where('plugin', 'Codexdefaultsgateway')->exists());
-            $this->assertFalse(DB::table('nav')->where('plugin', 'Codexdefaultsgateway')->exists());
             $this->assertSame(['gateways'], Calls::$uninstalls);
         }
     }
@@ -97,7 +94,6 @@ class PluginModuleDefaultsTest extends TestCase
     public static function nonPaymentModules(): array
     {
         return [
-            'addons does not send a replacement default' => ['addons', 'Codexdefaultsaddon', null],
             'SMS replacement is a name' => ['sms', 'Codexdefaultssms', 'CodexDefaultsNextSms'],
             'mail replacement is a name' => ['mail', 'Codexdefaultsmail', 'CodexDefaultsNextMail'],
         ];
@@ -124,7 +120,6 @@ class PluginModuleDefaultsTest extends TestCase
 
         $this->assertSame($before, $this->clientDefaults());
         $this->assertSame(0, DB::table('plugin')->where('id', 10)->value('status'));
-        $this->assertSame(0, DB::table('hook_plugin')->where('plugin', $name)->value('status'));
         $this->assertSame($module === 'sms' ? strtolower($replacement) : 'codexdefaultssms', $this->setting('sms_operator'));
         $this->assertSame($module === 'sms' ? strtolower($replacement) : 'codexdefaultssms', $this->setting('sms_operator_global'));
         $this->assertSame($module === 'mail' ? strtolower($replacement) : 'codexdefaultsmail', $this->setting('email_operator'));
@@ -237,7 +232,6 @@ class PluginModuleDefaultsTest extends TestCase
             'id' => $plugin->id, 'module' => 'mail', 'mail_default_send_name' => 'Smtp',
         ])->assertOk()->assertJsonPath('status', 200);
         $this->assertFalse(DB::table('plugin')->where('id', $plugin->id)->exists());
-        $this->assertFalse(DB::table('hook_plugin')->where('plugin', 'Alimail')->exists());
         $this->assertSame('smtp', $this->setting('email_operator'));
         $this->assertSame(1, DB::table('plugin')->where('id', 20)->value('status'));
         $this->assertSame($before, $this->clientDefaults());
@@ -249,8 +243,6 @@ class PluginModuleDefaultsTest extends TestCase
             'id' => $id, 'module' => $module, 'name' => $name, 'title' => 'Synthetic '.$module.' plugin',
             'config' => json_encode(['synthetic_token' => 'fixture-only']),
         ]);
-        DB::table('hook_plugin')->insert(['plugin' => $name, 'module' => $module, 'hook' => 'synthetic_defaults_hook']);
-        DB::table('nav')->insert(['plugin' => $name]);
     }
 
     private function seedClients(string $source): void
@@ -285,18 +277,6 @@ class PluginModuleDefaultsTest extends TestCase
         Schema::create('hook', function (Blueprint $table) {
             $table->increments('id');
             $table->string('hook');
-        });
-        Schema::create('hook_plugin', function (Blueprint $table) {
-            $table->increments('id');
-            $table->string('hook');
-            $table->string('plugin');
-            $table->string('module')->default('addons');
-            $table->integer('status')->default(1);
-            $table->integer('list_order')->default(10000);
-        });
-        Schema::create('nav', function (Blueprint $table) {
-            $table->increments('id');
-            $table->string('plugin');
         });
         Schema::create('clients', function (Blueprint $table) {
             $table->integer('id')->primary();

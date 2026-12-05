@@ -144,7 +144,6 @@ class WechatController extends CommonController
 			return json(["status" => 400, "msg" => "微信注册失败"]);
 		}
 		$return_userinfo = ["id" => $uid, "username" => $get_user_info["nickname"], "sex" => $get_user_info["sex"]];
-		hook("user_action_log", ["type" => "user", "mid" => $uid]);
 		return json(["jwt" => createJwt($return_userinfo), "status" => 201, "msg" => "微信注册成功"]);
 	}
 	/**

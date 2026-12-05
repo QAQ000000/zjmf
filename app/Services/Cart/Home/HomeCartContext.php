@@ -19,8 +19,6 @@ final class HomeCartContext
         private readonly Closure $linkageLevels,
         private readonly Closure $tree,
         private readonly Closure $productDetails,
-        private readonly Closure $dispatchHook,
-        private readonly Closure $dispatchHookOne,
         private readonly Closure $upstream,
         private readonly Closure $resourceLog,
         private readonly Closure $formatDate,
@@ -49,16 +47,6 @@ final class HomeCartContext
     public function getProductDetail(...$arguments)
     {
         return ($this->productDetails)(...$arguments);
-    }
-
-    public function hook(...$arguments)
-    {
-        return ($this->dispatchHook)(...$arguments);
-    }
-
-    public function hook_one(...$arguments)
-    {
-        return ($this->dispatchHookOne)(...$arguments);
     }
 
     public function zjmfCurl(...$arguments)

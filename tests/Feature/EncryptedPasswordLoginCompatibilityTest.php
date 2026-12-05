@@ -155,12 +155,12 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
         $this->assertFalse(Cache::has('login_'.self::EMAIL));
         $this->assertFalse(captcha_check($captcha, 'allow_login_'.$login.'_captcha'));
         $this->assertSame([
-            'hook_one', 'login_sms_remind', 'active_log_final', 'updateUgp', 'hook',
+            'login_sms_remind', 'active_log_final', 'updateUgp',
         ], array_column(LoginVerificationEffects::$calls, 0));
         $this->assertSame(sprintf(home_system_lang()['User_home_login'],
             $login === 'email' ? '邮件密码' : '手机密码',
             $login === 'email' ? self::EMAIL : self::PHONE, 17),
-            LoginVerificationEffects::$calls[2][1][0]);
+            LoginVerificationEffects::$calls[1][1][0]);
 
         $this->getJson('/openapi/invoices/19/status', ['Authorization' => 'JWT '.$jwt])
             ->assertOk()->assertJsonPath('status', 1000)->assertJsonPath('data.hid', [5]);
@@ -274,7 +274,7 @@ class EncryptedPasswordLoginCompatibilityTest extends TestCase
         $this->assertNull(session('user'));
         $this->assertTrue(Cache::has('login_'.self::EMAIL));
         $this->assertSame(0, DB::table('clients')->find(17)->lastlogin);
-        $this->assertSame(['hook_one'], array_column(LoginVerificationEffects::$calls, 0));
+        $this->assertSame([], LoginVerificationEffects::$calls);
     }
 
     #[DataProvider('loginTypes')]

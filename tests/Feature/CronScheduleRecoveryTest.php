@@ -6,7 +6,6 @@ use app\admin\command\Cron;
 use app\admin\lib\Backup;
 use App\Services\Logic\DatabaseBackupFtp;
 use App\Services\Logic\Email;
-use App\Services\PluginManager;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
@@ -35,7 +34,6 @@ class CronScheduleRecoveryTest extends TestCase
             $table->id();
             $table->integer('bill_generation_date');
         });
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
     }
 

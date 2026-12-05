@@ -17,7 +17,6 @@ final class UpgradeContext
         private readonly Closure $completePaidUpgradeCallback,
         private readonly Closure $allowUpgradeProductsCallback,
         private readonly Closure $getProductUpgradeConfigCallback,
-        private readonly Closure $hookCallback,
         private readonly Closure $timeCallback,
         private readonly Closure $dateCallback,
         private readonly Closure $microtimeCallback,
@@ -66,11 +65,6 @@ final class UpgradeContext
     public function getProductUpgradeConfig(...$arguments)
     {
         return ($this->getProductUpgradeConfigCallback)(...$arguments);
-    }
-
-    public function hook(...$arguments)
-    {
-        return ($this->hookCallback)(...$arguments);
     }
 
     public function time(...$arguments)

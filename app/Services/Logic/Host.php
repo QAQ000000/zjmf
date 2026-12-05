@@ -23,6 +23,7 @@ class Host
 		}
 	}
 
+
 	private function afterHostCommit(callable ...$effects): void
 	{
 		DB::afterCommit(static function () use ($effects): void {
@@ -91,20 +92,6 @@ class Host
 		$binding = HostUpstreamBinding::snapshot($host);
 		$provision = app(Provision::class);
 		$provision->is_admin = $this->is_admin;
-		$hook_data = $provision->getParams($id);
-		$hook_res = hook("before_module_create", ["params" => $hook_data]);
-		if (!empty($hook_res)) {
-			foreach ($hook_res as $v) {
-				if (is_array($v)) {
-					$hook_data = array_merge($hook_data, $v);
-				}
-			}
-			if ($hook_data["exit_module"] ?? false) {
-				$result["status"] = 406;
-				$result["msg"] = "当前操作被HOOK代码中断";
-				return $result;
-			}
-		}
 		$module_res = HostDriverDispatcher::run("create", $host, $this->is_admin, [
 			"downstream" => fn () => $this->prepareZjmfDownstream($id),
 			"remember" => fn (int $remoteId, bool $active) => $this->rememberZjmfHost($id, $host, $binding, $remoteId, $active),
@@ -124,7 +111,6 @@ class Host
 			if ($binding && $host["api_type"] !== "zjmf_api" && !DcimCreationAllocation::tracks($host)) {
 				DB::table("host")->where("id", $id)->where("productid", $host["productid"])->update($binding);
 			}
-			hook("after_module_create", ["params" => $hook_data]);
 			$host1 = (array) DB::table("host as a")->select("a.id", "a.uid", "a.productid", "a.domainstatus", "a.regdate", "b.welcome_email", "b.type", "c.email", "a.billingcycle", "b.pay_type", "b.name", "a.nextduedate", "a.billingcycle", "a.dedicatedip", "a.port", "a.username", "a.password", "a.os", "a.assignedips", "a.create_time")->leftJoin("products as b", "a.productid", "=", "b.id")->leftJoin("clients as c", "a.uid", "=", "c.id")->where("a.id", $id)->first();
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: lang("MODULE_CREATE_SUCCESS");
@@ -172,7 +158,6 @@ class Host
 				pushHostInfo($id, "domainstatus", "create");
 			}
 		} else {
-			hook("after_module_create_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			if (!empty($host["server_group"])) {
 				active_log_final(sprintf("模块命令:开通host - User ID:%d - Host ID:%d - 失败 - 原因：%s", $host["uid"], $id, $module_res["msg"]), $host["uid"], 2, $id);
 			}
@@ -264,20 +249,6 @@ class Host
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		$hook_data = $provision->getParams($id);
-		$hook_res = hook("before_module_suspend", ["params" => $hook_data]);
-		if (!empty($hook_res)) {
-			foreach ($hook_res as $v) {
-				if (is_array($v)) {
-					$hook_data = array_merge($hook_data, $v);
-				}
-			}
-			if ($hook_data["exit_module"]) {
-				$result["status"] = 406;
-				$result["msg"] = "当前操作被HOOK代码中断";
-				return $result;
-			}
-		}
 		$module_res = HostDriverDispatcher::run("suspend", $host, $this->is_admin, ["reason" => $reason ?: "代理商暂停", "reason_type" => $reason_type], $provision);
 		if (HostDriverDispatcher::succeeded($module_res)) {
 			DB::transaction(static function () use ($id, $host, $reason_type, $reason): void {
@@ -289,7 +260,6 @@ class Host
 					$host["uid"], 2, $id, afterCommit: true);
 			});
 			$this->afterHostCommit(
-				fn () => hook("after_module_suspend", ["params" => $hook_data]),
 				fn () => $send ? app(Email::class)->sendEmailBase($id, "Service_Suspension_Notification", "product", true) : null,
 				function () use ($host, $reason): void {
 					$template = array_column(config("message_template_type"), "id", "name")["host_suspend"];
@@ -306,7 +276,6 @@ class Host
 			$result["status"] = 200;
 			$result["msg"] = ($module_res["msg"] ?? "") ?: lang("MODULE_SUSPEND_SUCCESS");
 		} else {
-			hook("after_module_suspend_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			active_log_final(sprintf("模块命令:暂停host - User ID:%d - Host ID:%s - 失败：%s", $host["uid"], $id, $module_res["msg"] . "-" . $reason), $host["uid"], 2, $id);
 			$result["status"] = 406;
 			$result["msg"] = $module_res["msg"];
@@ -358,20 +327,6 @@ class Host
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		$hook_data = $provision->getParams($id);
-		$hook_res = hook("before_module_unsuspend", ["params" => $hook_data]);
-		if (!empty($hook_res)) {
-			foreach ($hook_res as $v) {
-				if (is_array($v)) {
-					$hook_data = array_merge($hook_data, $v);
-				}
-			}
-			if ($hook_data["exit_module"]) {
-				$result["status"] = 406;
-				$result["msg"] = "当前操作被HOOK代码中断";
-				return $result;
-			}
-		}
 		if ($flowSuspension !== null && !$flowSuspension->exists()) {
 			return ["status" => 400, "msg" => "不能解除该暂停"];
 		}
@@ -395,7 +350,6 @@ class Host
 				return ["status" => 409, "msg" => "实例暂停状态已变化，请核对"];
 			}
 			$this->afterHostCommit(
-				fn () => hook("after_module_unsuspend", ["params" => $hook_data]),
 				fn () => $send ? app(Email::class)->sendEmailBase($id, $sms_template, "product", true) : null,
 				function () use ($host, $sms_template): void {
 					$template = array_column(config("message_template_type"), "id", "name")[strtolower($sms_template)];
@@ -413,7 +367,6 @@ class Host
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: "解除暂停成功";
 		} else {
-			hook("after_module_unsuspend_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			active_log_final(sprintf("模块命令:解除暂停失败#Host ID:%d - 原因:%s", $id, $module_res["msg"]), $host["uid"], 2, $id);
 			$result["status"] = 406;
 			$result["msg"] = $module_res["msg"];
@@ -434,20 +387,6 @@ class Host
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		$hook_data = $provision->getParams($id);
-		$hook_res = hook("before_module_terminate", ["params" => $hook_data]);
-		if (!empty($hook_res)) {
-			foreach ($hook_res as $v) {
-				if (is_array($v)) {
-					$hook_data = array_merge($hook_data, $v);
-				}
-			}
-			if ($hook_data["exit_module"]) {
-				$result["status"] = 406;
-				$result["msg"] = "当前操作被HOOK代码中断";
-				return $result;
-			}
-		}
 		$str = "";
 		if ($cron == "cron") {
 			$str = "原因:产品到期后未续费,自动删除";
@@ -480,14 +419,12 @@ class Host
 				return (string) ($row->stream_info ?? "");
 			});
 			$this->afterHostCommit(
-				fn () => hook("after_module_terminate", ["params" => $hook_data]),
 				fn () => $host["auto_terminate_email"] ? app(Email::class)->sendEmail($host["auto_terminate_email"], $id) : null,
 				fn () => $stream !== "" ? pushHostInfo($id, streamOverride: $stream) : null,
 			);
 			$result["status"] = 200;
 			$result["msg"] = ($module_res["msg"] ?? "") ?: "删除成功";
 		} else {
-			hook("after_module_terminate_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			if ($cron == "cron") {
 				active_log_final(sprintf("删除失败#User ID:%d - Host ID:%d - 原因:%s", $host["uid"], $id, $module_res["msg"]), $host["uid"], 2, $id);
 			} else {
@@ -512,20 +449,6 @@ class Host
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		$hook_data = $provision->getParams($id);
-		$hook_res = hook("before_module_sync", ["params" => $hook_data]);
-		if (!empty($hook_res)) {
-			foreach ($hook_res as $v) {
-				if (is_array($v)) {
-					$hook_data = array_merge($hook_data, $v);
-				}
-			}
-			if (!empty($hook_data["exit_module"])) {
-				$result["status"] = 406;
-				$result["msg"] = "当前操作被HOOK代码中断";
-				return $result;
-			}
-		}
 		$module_res = HostDriverDispatcher::run("sync", $host, $this->is_admin, provision: $provision);
 		if (in_array($host["api_type"], ["zjmf_api", "resource", "whmcs"], true)) {
 			if ($host["api_type"] === "whmcs" && is_array($module_res["data"] ?? null)) {
@@ -537,13 +460,11 @@ class Host
 			$module_res = $this->syncUpstreamDetails($host, $module_res);
 		}
 		if (HostDriverDispatcher::succeeded($module_res)) {
-			hook("after_module_sync", ["params" => $hook_data]);
 			active_log_final(sprintf("模块命令:同步成功#Host ID:%d", $id), $host["uid"], 2, $id);
 			$result["status"] = 200;
 			$result["msg"] = ($module_res["msg"] ?? "") ?: "同步成功";
 			pushHostInfo($id);
 		} else {
-			hook("after_module_sync_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			active_log_final(sprintf("模块命令:同步失败#Host ID:%d - 原因:%s", $id, $module_res["msg"]), $host["uid"], 2, $id);
 			$result["status"] = 406;
 			$result["msg"] = $module_res["msg"];
@@ -595,36 +516,36 @@ class Host
 	}
 	public function on($id)
 	{
-		return $this->power($id, "on", "on", "开机");
+		return $this->power($id, "on", "开机");
 	}
 
 	public function off($id)
 	{
-		return $this->power($id, "off", "off", "关机");
+		return $this->power($id, "off", "关机");
 	}
 
 	public function reboot($id)
 	{
-		return $this->power($id, "reboot", "reboot", "重启");
+		return $this->power($id, "reboot", "重启");
 	}
 
 	public function hardOff($id)
 	{
-		return $this->power($id, "hardOff", "hard_off", "硬关机");
+		return $this->power($id, "hardOff", "硬关机");
 	}
 
 	public function hardReboot($id)
 	{
-		return $this->power($id, "hardReboot", "hard_reboot", "硬重启");
+		return $this->power($id, "hardReboot", "硬重启");
 	}
 
-	private function power($id, string $action, string $event, string $label): array
+	private function power($id, string $action, string $label): array
 	{
 		$this->requireManagementPermission();
 		if (is_array($id)) {
 			$result = ["status" => 200];
 			foreach ($id as $value) {
-				$result["data"][$value] = $this->power($value, $action, $event, $label);
+				$result["data"][$value] = $this->power($value, $action, $label);
 			}
 			return $result;
 		}
@@ -640,22 +561,11 @@ class Host
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		$hookData = $provision->getParams($id);
-		foreach (hook("before_module_" . $event, ["params" => $hookData]) ?: [] as $response) {
-			if (is_array($response)) {
-				$hookData = array_merge($hookData, $response);
-			}
-		}
-		if (!empty($hookData["exit_module"])) {
-			return ["status" => 406, "msg" => "当前操作被HOOK代码中断"];
-		}
 		$result = HostDriverDispatcher::run($action, $host, $this->is_admin, provision: $provision);
 		if (HostDriverDispatcher::succeeded($result)) {
-			hook("after_module_" . $event, ["params" => $hookData]);
 			active_log_final(sprintf("模块命令:%s成功#Host ID:%d", $label, $id), $host["uid"], 2, $id);
 			return ["status" => 200, "msg" => $result["msg"] ?: $label . "成功"];
 		}
-		hook("after_module_" . $event . "_failed", ["params" => $hookData, "msg" => $result["msg"]]);
 		active_log_final(sprintf("模块命令:%s失败#Host ID:%d - 原因:%s", $label, $id, $result["msg"]), $host["uid"], 2, $id);
 
 		return ["status" => 406, "msg" => $result["msg"]];
@@ -749,22 +659,6 @@ class Host
 		$os_group = isset($osParts[1]) ? $osParts[0] : "";
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		$hook_data = $provision->getParams($id);
-		$hook_data["reinstall_os"] = $os_id;
-		$hook_data["reinstall_os_name"] = $os_name;
-		try {
-			foreach (hook("before_module_reinstall", ["params" => $hook_data]) as $response) {
-				if (is_array($response)) {
-					$hook_data = array_merge($hook_data, $response);
-				}
-			}
-		} catch (\Throwable $error) {
-			report($error);
-			return ["status" => 406, "msg" => "当前操作被HOOK代码中断"];
-		}
-		if (!empty($hook_data["exit_module"])) {
-			return ["status" => 406, "msg" => "当前操作被HOOK代码中断"];
-		}
 		$options = [
 			"os" => $os_id, "name" => $os_name, "upstream_os" => (int) ($r["upstream_id"] ?? 0),
 			"port" => (int) $port, "confirm" => $confirm ?? (int) input("post.confirm", 0, "intval"),
@@ -787,13 +681,11 @@ class Host
 			$module_res["price"] = round($module_res["price"] * $host["upstream_price_value"] / 100, 2);
 		}
 		if (HostDriverDispatcher::succeeded($module_res)) {
-			HostReinstallState::notify(fn () => hook("after_module_reinstall", ["params" => $hook_data]));
 			HostReinstallState::notify(fn () => active_log_final(sprintf("模块命令:重装系统发起成功,新系统:%s#Host ID:%d", $os_name, $id), $host["uid"], 2, $id));
 			HostReinstallState::notify(fn () => pushHostInfo($id));
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: "重装系统发起成功";
 		} else {
-			HostReinstallState::notify(fn () => hook("after_module_reinstall_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]));
 			HostReinstallState::notify(fn () => active_log_final(sprintf("模块命令:重装系统发起失败#Host ID:%d - 原因:%s", $id, $module_res["msg"]), $host["uid"], 2, $id));
 			$result["status"] = 406;
 			$result["msg"] = $module_res["msg"];
@@ -910,16 +802,6 @@ class Host
 
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		$hookData = $provision->getParams($id);
-		$hookData["old_configoptions"] = $params;
-		foreach (hook("before_module_change_package", ["params" => $hookData]) ?: [] as $value) {
-			if (is_array($value)) {
-				$hookData = array_merge($hookData, $value);
-			}
-		}
-		if (!empty($hookData["exit_module"])) {
-			return ["status" => 406, "msg" => "当前操作被HOOK代码中断"];
-		}
 
 		$options = ["previous" => $params, "dcim_progress" => $dcimProgress];
 		if ($upstream) {
@@ -943,18 +825,12 @@ class Host
 
 		$message = $moduleResult["msg"] ?? "";
 		if (!HostDriverDispatcher::succeeded($moduleResult)) {
-			hook("after_module_change_package_failed", ["params" => $hookData, "msg" => $message]);
 			return ["status" => 406, "msg" => $message] + array_intersect_key($moduleResult, ["upgrade_state" => true]);
 		}
 		if ($acknowledge !== null && !$acknowledge()) {
 			return ["status" => 409, "msg" => "模块已完成，实例绑定已变更，请核对后处理"];
 		}
 
-		try {
-			hook("after_module_change_package", ["params" => $hookData]);
-		} catch (\Throwable $e) {
-			report($e);
-		}
 		if ($resource && (int) $upgrade_id > 0) {
 			try {
 				$this->saveResourceUpgradeCost($route, (int) $upgrade_id, (int) ($moduleResult["supplier_order_id"] ?? 0));
@@ -1065,24 +941,9 @@ class Host
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		$hook_data = $provision->getParams($id);
-		$hook_res = hook("before_module_crack_password", ["params" => $hook_data]);
-		if (!empty($hook_res)) {
-			foreach ($hook_res as $v) {
-				if (is_array($v)) {
-					$hook_data = array_merge($hook_data, $v);
-				}
-			}
-			if ($hook_data["exit_module"]) {
-				$result["status"] = 406;
-				$result["msg"] = "当前操作被HOOK代码中断";
-				return $result;
-			}
-		}
 		$module_res = HostDriverDispatcher::run("crackPass", $host, $this->is_admin,
 			$new_pass === "" ? [] : ["password" => $new_pass], $provision);
 		if (HostDriverDispatcher::succeeded($module_res)) {
-			hook("after_module_crack_password", ["hostid" => $id, "oldpassword" => $hook_data["password"], "newspassword" => $new_pass]);
 			if ($new_pass !== "") {
 				DB::table("host")->where("id", $id)->update(["password" => cmf_encrypt($new_pass)]);
 			}
@@ -1090,7 +951,6 @@ class Host
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: "重置密码成功";
 		} else {
-			hook("after_module_crack_password_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			active_log_final(sprintf("模块命令:重置密码失败#Host ID:%d - 原因:%s", $id, $module_res["msg"]), $host["uid"], 2, $id);
 			$result["status"] = 406;
 			$result["msg"] = $module_res["msg"];
@@ -1129,23 +989,6 @@ class Host
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		$hook_data = $provision->getParams($id);
-		if ($billingCycle !== null) {
-			$hook_data["billingcycle"] = $billingCycle;
-		}
-		$hook_res = hook("before_module_renew", ["params" => $hook_data]);
-		if (!empty($hook_res)) {
-			foreach ($hook_res as $v) {
-				if (is_array($v)) {
-					$hook_data = array_merge($hook_data, $v);
-				}
-			}
-			if ($hook_data["exit_module"]) {
-				$result["status"] = 406;
-				$result["msg"] = "当前操作被HOOK代码中断";
-				return $result;
-			}
-		}
 		$options = [];
 		if ($host["api_type"] === "resource") {
 			if (!function_exists("resourceCurl") || !HostUpstreamBinding::resourceMatchesProduct($host)) {
@@ -1160,11 +1003,9 @@ class Host
 			? app(PaidUpstreamRenewal::class)->complete($paidItemId, $host, $billingCycle ?? $host["billingcycle"], $options)
 			: HostDriverDispatcher::run("renew", $host, $this->is_admin, $options, $provision);
 		if (HostDriverDispatcher::succeeded($module_res)) {
-			$this->afterHostCommit(fn () => hook("after_module_renew", ["params" => $hook_data]));
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: "模块续费后操作执行成功";
 		} else {
-			hook("after_module_renew_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			$result["status"] = ($module_res["status"] ?? null) === 409 ? 409 : 406;
 			$result["msg"] = $module_res["msg"];
 		}
@@ -1272,20 +1113,6 @@ class Host
 		}
 		$provision = new Provision();
 		$provision->is_admin = $this->is_admin;
-		$hook_data = $provision->getParams($id);
-		$hook_res = hook("before_module_rescue_system", ["params" => $hook_data]);
-		if (!empty($hook_res)) {
-			foreach ($hook_res as $v) {
-				if (is_array($v)) {
-					$hook_data = array_merge($hook_data, $v);
-				}
-			}
-			if ($hook_data["exit_module"]) {
-				$result["status"] = 406;
-				$result["msg"] = "当前操作被HOOK代码中断";
-				return $result;
-			}
-		}
 		$module_res = $host["api_type"] === "normal" && $host["type"] === "dcim" && !$this->is_admin
 			? check_dcim_auth($id, $host["uid"], "rescue")
 			: ["status" => 200];
@@ -1295,12 +1122,10 @@ class Host
 			], $provision);
 		}
 		if (HostDriverDispatcher::succeeded($module_res)) {
-			hook("after_module_rescue_system", ["params" => $hook_data]);
 			active_log_final(sprintf("模块命令:救援系统发起成功#Host ID:%d", $id), $host["uid"], 2, $id);
 			$result["status"] = 200;
 			$result["msg"] = $module_res["msg"] ?: "救援系统发起成功";
 		} else {
-			hook("after_module_rescue_system_failed", ["params" => $hook_data, "msg" => $module_res["msg"]]);
 			active_log_final(sprintf("模块命令:救援系统发起失败#Host ID:%d - 原因:%s", $id, $module_res["msg"]), $host["uid"], 2, $id);
 			$result["status"] = 406;
 			$result["msg"] = $module_res["msg"];

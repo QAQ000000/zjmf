@@ -14,7 +14,7 @@ class PluginController extends AdminBaseController
 	 * @author shd
 	 * @url /admin/pl_index/[:moduleName]/
 	 * @method GET
-	 * @param .name:moduleName type:string require:0 default: other: desc:插件模块名:gateways支付网关,addons插件,certification实名认证
+	 * @param .name:moduleName type:string require:0 default: other: desc:插件模块名:gateways支付网关,certification实名认证
 	 * @return .id:id
 	 * @return .status:'状态;1:开启;0:禁用,3:未安装',
 	 * @return .has_admin:是否有后台管理,0:没有;1:有
@@ -37,6 +37,7 @@ class PluginController extends AdminBaseController
 			$lang = "chinese_tw";
 		}
 		$moduleName = $request->moduleName;
+		$this->requireDriverModule($moduleName);
 		$pluginModel = new \app\admin\model\PluginModel();
 		$plugins = $pluginModel->getList($moduleName, $lang);
 		$pluginsFilter = [];
@@ -51,7 +52,7 @@ class PluginController extends AdminBaseController
 	 * @description 接口说明：修改插件排序
 	 * @param .name:id type:int require:1 default: other: desc:插件ID
 	 * @param .name:pre_id type:int require:1 default: other: desc:移动后前一个插件ID
-	 * @param .name:moduleName type:int require:1 default: other: desc:插件模块名:gateways,addons,servers
+	 * @param .name:moduleName type:int require:1 default: other: desc:插件模块名:gateways,sms,mail
 	 * @author wyh
 	 * @url /admin/pl_sort/[:moduleName]/
 	 * @method POST
@@ -59,6 +60,13 @@ class PluginController extends AdminBaseController
 	 */
 	public function plSort()
 	{
+		$this->requireDriverModule($this->request->param("moduleName"));
+		$id = $this->request->param("id/d");
+		$module = \App\Support\ThinkDbBridge::name("plugin")->where("id", $id)->value("module");
+		$this->requireDriverModule($module);
+		if ($previous = $this->request->param("pre_id/d")) {
+			$this->requireDriverModule(\App\Support\ThinkDbBridge::name("plugin")->where("id", $previous)->value("module"));
+		}
 		if (!configuration("pl_custom_sort")) {
 			$pl = new \app\admin\model\PluginModel();
 			$pl->customInit();
@@ -70,7 +78,7 @@ class PluginController extends AdminBaseController
 		$module_name = $params["moduleName"];
 		if ($pre_id) {
 			$pre_order = \App\Support\ThinkDbBridge::name("plugin")->where("id", $pre_id)->value("order");
-			\App\Support\ThinkDbBridge::name("plugin")->where("order", "<=", $pre_order)->setDec("order");
+			\App\Support\ThinkDbBridge::name("plugin")->whereIn("module", \app\admin\model\PluginModel::DRIVER_MODULES)->where("order", "<=", $pre_order)->setDec("order");
 			\App\Support\ThinkDbBridge::name("plugin")->where("id", $id)->update(["order" => $pre_order]);
 		} else {
 			$min_order = \App\Support\ThinkDbBridge::name("plugin")->where("module", $module_name)->min("order");
@@ -153,7 +161,8 @@ class PluginController extends AdminBaseController
 	public function plInstall()
 	{
 		$pluginName = $this->request->param("name", "", "trim");
-		$type_dir = $module = $this->request->param("module", "addons", "trim");
+		$type_dir = $module = $this->request->param("module", "", "trim");
+		$this->requireDriverModule($type_dir);
 		$class = cmf_get_plugin_class_shd($pluginName, $type_dir);
 		if (!class_exists($class)) {
 			return jsonrule(["msg" => "插件不存在", "status" => 400]);
@@ -168,7 +177,7 @@ class PluginController extends AdminBaseController
 		if (!$info || !$plugin->checkInfo()) {
 			return jsonrule(["msg" => "插件信息缺失", "status" => 400]);
 		}
-		$info["module"] = ($info["module"] ?? "") ?: $module;
+		$info["module"] = $module;
 		$installSuccess = $plugin->install();
 		if (!$installSuccess) {
 			return jsonrule(["msg" => "插件预安装失败", "status" => 400]);
@@ -234,9 +243,6 @@ class PluginController extends AdminBaseController
 				}
 			}
 		}
-		$systemHooks = $pluginModel->getHooks(true);
-		$pluginHooks = array_intersect($systemHooks, $methods);
-		$info["hooks"] = implode(",", $pluginHooks);
 		if (!empty($plugin->hasAdmin)) {
 			$info["has_admin"] = 1;
 		} else {
@@ -246,15 +252,6 @@ class PluginController extends AdminBaseController
 		$pluginModel->data($info)->allowField(true)->save();
 		if ($type_dir == "automatic") {
 			$plugin->configInit();
-		}
-		foreach ($pluginHooks as $pluginHook) {
-			\App\Support\ThinkDbBridge::name("hook_plugin")->insert(["hook" => $pluginHook, "plugin" => $pluginName, "status" => 1, "module" => $module]);
-		}
-		\think\facade\Cache::clear("init_hook_plugins");
-		\think\facade\Cache::clear("init_hook_plugins_system_hook_plugins");
-		$menuClientarea = $pluginModel->menuClientarea($pluginName, $module);
-		if (!$menuClientarea) {
-			return jsonrule(["msg" => "前台菜单插入失败,请卸载后重新安装", "status" => 400]);
 		}
 		if ($type_dir == "mail" && $this->request->param("mail_default_send", "", "trim") == 1) {
 			updateConfiguration("email_operator", strtolower($pluginName));
@@ -282,6 +279,7 @@ class PluginController extends AdminBaseController
 		if (empty($plugin)) {
 			return jsonrule(["msg" => "插件不存在", "status" => 400]);
 		}
+		$this->requireDriverModule($plugin["module"]);
 		\App\Support\ThinkDbBridge::startTrans();
 		try {
 			if ($plugin["module"] == "sms") {
@@ -324,8 +322,6 @@ class PluginController extends AdminBaseController
 			\App\Support\ThinkDbBridge::rollback();
 			return jsonrule(["msg" => "卸载失败", "status" => 400]);
 		}
-		\think\facade\Cache::clear("init_hook_plugins");
-		\think\facade\Cache::clear("init_hook_plugins_system_hook_plugins");
 		return jsonrule(["msg" => "卸载成功", "status" => 200]);
 	}
 	/**
@@ -347,6 +343,7 @@ class PluginController extends AdminBaseController
 		if (empty($pluginModel)) {
 			return jsonrule(["msg" => "插件不存在", "status" => 400]);
 		}
+		$this->requireDriverModule($pluginModel->module);
 		$status = 1;
 		$successMessage = "启用成功！";
 		if ($this->request->param("disable")) {
@@ -356,8 +353,6 @@ class PluginController extends AdminBaseController
 		$pluginModel->startTrans();
 		try {
 			$pluginModel->save(["status" => $status], ["id" => $id]);
-			$hookPluginModel = new \app\admin\model\HookPluginModel();
-			$hookPluginModel->save(["status" => $status], ["plugin" => $pluginModel->name]);
 			if (!$status) {
 				if ($pluginModel->module == "sms") {
 					updateConfiguration("sms_operator_global", strtolower($params["default"] ?? ""));
@@ -421,13 +416,19 @@ class PluginController extends AdminBaseController
 	public function plSetting()
 	{
 		$id = $this->request->param("id", 0, "intval");
-		$module = $this->request->param("module", "plugins", "trim");
+		$module = $this->request->param("module", "", "trim");
 		$pluginModel = new \app\admin\model\PluginModel();
 		$plugin = $pluginModel->find($id);
 		if (empty($plugin)) {
 			return jsonrule(["status" => 400, "msg" => lang("插件未安装")]);
 		}
 		$plugin = is_array($plugin) ? $plugin : $plugin->toArray();
+		$module = $module ?: $plugin["module"];
+		$this->requireDriverModule($plugin["module"]);
+		$this->requireDriverModule($module);
+		if ($module !== $plugin["module"]) {
+			abort(404);
+		}
 		$type_dir = $module;
 		$pluginClass = cmf_get_plugin_class_shd($plugin["name"], $type_dir);
 		if (!class_exists($pluginClass)) {
@@ -489,7 +490,13 @@ class PluginController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => lang("插件未安装")]);
 			}
 			$plugin = is_array($plugin) ? $plugin : $plugin->toArray();
-			$module = $this->request->param("module", "plugins", "trim");
+			$module = $this->request->param("module", "", "trim");
+			$module = $module ?: $plugin["module"];
+			$this->requireDriverModule($plugin["module"]);
+			$this->requireDriverModule($module);
+			if ($module !== $plugin["module"]) {
+				abort(404);
+			}
 			$type_dir = $module;
 			$pluginClass = cmf_get_plugin_class_shd($plugin["name"], $type_dir);
 			if (!class_exists($pluginClass)) {
@@ -574,7 +581,7 @@ class PluginController extends AdminBaseController
 	 * @title 插件更新
 	 * @description 接口说明
 	 * @param .name:name type:int require:1 default: other: desc:如GlobalWxpay
-	 * @param .name:module type:int require:1 default:'' other: desc:如gateways支付网关,addons插件
+	 * @param .name:module type:int require:1 default:'' other: desc:如gateways支付网关
 	 * @author wyh
 	 * @url /admin/pl_update
 	 * @method POST
@@ -583,7 +590,8 @@ class PluginController extends AdminBaseController
 	{
 		$pluginName = $this->request->param("name", "", "trim");
 		$appid = $this->request->param("app_id", "0", "trim");
-		$type_dir = $this->request->param("module", "addons", "trim");
+		$type_dir = $this->request->param("module", "", "trim");
+		$this->requireDriverModule($type_dir);
 		try {
 			set_time_limit(0);
 			(new \app\admin\model\PluginModel())->checkPlInstall($appid);
@@ -603,7 +611,7 @@ class PluginController extends AdminBaseController
 		if (!$info || !$plugin->checkInfo()) {
 			return jsonrule(["status" => 400, "msg" => "插件信息缺失!"]);
 		}
-		$info["module"] = $info["module"] ?: $type_dir;
+		$info["module"] = $type_dir;
 		$pluginModel = new \app\admin\model\PluginModel();
 		$methods = get_class_methods($plugin);
 		if (in_array(lcfirst($pluginName) . "idcsmartauthorize", $methods) || in_array($pluginName . "idcsmartauthorize", $methods)) {
@@ -612,29 +620,6 @@ class PluginController extends AdminBaseController
 				return jsonrule($res);
 			}
 		}
-		$flag = true;
-		\App\Support\ThinkDbBridge::startTrans();
-		try {
-			\App\Support\ThinkDbBridge::name("nav")->where("plugin", $pluginName)->delete();
-			$menuClientarea = $pluginModel->menuClientarea($pluginName, $type_dir);
-			if (!$menuClientarea) {
-				\App\Support\ThinkDbBridge::rollback();
-				$flag = false;
-			}
-			\App\Support\ThinkDbBridge::commit();
-		} catch (\Exception $e) {
-			\App\Support\ThinkDbBridge::rollback();
-			$flag = false;
-		}
-		if (!$flag) {
-			return jsonrule(["status" => 400, "msg" => "插件菜单更新失败"]);
-		}
-		$methods = get_class_methods($plugin);
-		foreach ($methods as $methodKey => $method) {
-			$methods[$methodKey] = cmf_parse_name($method);
-		}
-		$systemHooks = $pluginModel->getHooks(true);
-		$pluginHooks = array_intersect($systemHooks, $methods);
 		if (!empty($plugin->hasAdmin)) {
 			$info["has_admin"] = 1;
 		} else {
@@ -646,19 +631,6 @@ class PluginController extends AdminBaseController
 		$config = array_merge($defaultConfig, $config);
 		$info["config"] = json_encode($config);
 		$pluginModel->allowField(true)->save($info, ["name" => $pluginName]);
-		$hookPluginModel = new \app\admin\model\HookPluginModel();
-		$pluginHooksInDb = $hookPluginModel->where("plugin", $pluginName)->column("hook");
-		$samePluginHooks = array_intersect($pluginHooks, $pluginHooksInDb);
-		$shouldDeleteHooks = array_diff($samePluginHooks, $pluginHooksInDb);
-		$newHooks = array_diff($pluginHooks, $samePluginHooks);
-		if (count($shouldDeleteHooks) > 0) {
-			$hookPluginModel->where("hook", "in", $shouldDeleteHooks)->delete();
-		}
-		foreach ($newHooks as $pluginHook) {
-			$hookPluginModel->data(["hook" => $pluginHook, "plugin" => $pluginName])->isUpdate(false)->save();
-		}
-		\think\facade\Cache::clear("init_hook_plugins");
-		\think\facade\Cache::clear("init_hook_plugins_system_hook_plugins");
 		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
 	}
 	public function noDataUpdate()
@@ -683,4 +655,10 @@ class PluginController extends AdminBaseController
 		return jsonrule(["status" => 501, "msg" => "该接口在当前版本中未实现（默认网关设置）"]);
 	}
 
+	private function requireDriverModule(mixed $module): void
+	{
+		if (!in_array($module, \app\admin\model\PluginModel::DRIVER_MODULES, true)) {
+			abort(404);
+		}
+	}
 }

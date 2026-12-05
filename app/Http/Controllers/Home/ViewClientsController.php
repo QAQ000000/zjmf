@@ -246,9 +246,6 @@ class ViewClientsController extends ViewBaseController
 			$uid ??= $headerUid;
 		}
 		session()->forget("user");
-		if ($uid) {
-			hook("client_logout", ["uid" => (int) $uid]);
-		}
 		return $response;
 	}
 	public function clientarea(\think\Request $request)
@@ -1886,8 +1883,6 @@ class ViewClientsController extends ViewBaseController
 		$getCancel = $Host->getCancel($request);
 		$Host->request->hostid = $request->id;
 		$getRenewPage = $Host->getRenewPage($request);
-		if ($getHeader["data"]["host_data"]["type"] == "dcim" && $getHeader["data"]["host_data"]["dcim"]["auth"]["traffic"] == "on") {
-		}
 		if ($getHeader["data"]["second"]["second_verify"] == 1) {
 			$User = controller("User");
 			$getSecondVerifyPage = $User->getSecondVerifyPage();

@@ -118,12 +118,3 @@ if (!function_exists('cmf_version')) {
         return (string) config('zjmf.version', '3.5.8');
     }
 }
-
-if (!function_exists('cmf_plugin_url')) {
-    function cmf_plugin_url(string $url, array $vars = [], bool $domain = false): string
-    {
-        $query = !empty($vars) ? '?' . http_build_query($vars) : '';
-        $path = '/plugin/' . ltrim($url, '/') . $query;
-        return $domain ? cmf_get_domain() . $path : $path;
-    }
-}

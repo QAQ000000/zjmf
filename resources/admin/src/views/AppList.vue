@@ -72,7 +72,7 @@ export default function (t, e, a) {
       },
       filters: {
         realName: function (t) {
-          return "addons" === t ? "插件" : "gateways" === t ? "支付接口" : "servers" === t ? "模块" : "systems" === t ? "官方应用" : "hot" === t ? "热门应用" : "recommend" === t ? "强烈推荐" : "templates" === t ? "模板" : void 0;
+          return "gateways" === t ? "支付接口" : "servers" === t ? "模块" : "systems" === t ? "官方应用" : "hot" === t ? "热门应用" : "recommend" === t ? "强烈推荐" : "templates" === t ? "模板" : void 0;
         }
       },
       created: function () {

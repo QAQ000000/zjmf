@@ -96,11 +96,6 @@ final class CronEffects
         return self::call('getZjmfUpstreamProductConfig', $arguments);
     }
 
-    public static function hook(...$arguments)
-    {
-        return self::call('hook', $arguments);
-    }
-
     public static function lang(...$arguments)
     {
         return self::call('lang', $arguments);

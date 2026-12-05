@@ -862,7 +862,6 @@ class ClientsServicesController extends GetUserController
 			$dcimcloud = new \app\common\logic\DcimCloud();
 			$dcimcloud->updateResetFlowDay($hostid);
 		}
-		hook("after_admin_edit_service", ["adminid" => cmf_get_current_admin_id(), "hostid" => $hostid]);
 		return jsonrule(["status" => 200, "msg" => "更改保存成功！", "info" => $info]);
 	}
 	/**
@@ -919,7 +918,6 @@ class ClientsServicesController extends GetUserController
 		}
 		active_log(sprintf(($this->lang["ClientsServices_admin_postTransfer"] ?? "转移产品#%d，从客户#%d至客户#%d"), $hostid, $uid, $transfer_uid), $uid);
 		active_log(sprintf(($this->lang["ClientsServices_admin_postTransfer_suffer"] ?? "接收产品#%d，从客户#%d至客户#%d"), $hostid, $uid, $transfer_uid), $transfer_uid);
-		\think\facade\Hook::listen("transfer_service", ["hostid" => $hostid, "uid" => $uid, "transfer_uid" => $transfer_uid]);
 		return jsonrule(["status" => 200, "msg" => "转移产品成功"]);
 	}
 	/**
@@ -979,7 +977,6 @@ class ClientsServicesController extends GetUserController
 		foreach ($host_datas as $host_data) {
 			$productid = $host_data["productid"];
 			$uid = $host_data["uid"];
-			\think\facade\Hook::listen("service_delete", ["hostid" => $hostid, "uid" => $uid]);
 			active_log_final(sprintf($this->lang["ClientsServices_admin_deleteHost_success"], $hostid, $uid, $productid), $uid, 2, $hostid);
 		}
 		return jsonrule(["status" => 200, "msg" => "删除成功"]);
@@ -1208,8 +1205,6 @@ class ClientsServicesController extends GetUserController
 		if ($result["status"] !== 1001) {
 			return jsons($result);
 		}
-
-		hook("invoice_paid", ["invoice_id" => $invoiceId]);
 		$invoices->processPaidInvoice($invoiceId);
 		$hostIds = ThinkDbBridge::name("invoice_items")->where("invoice_id", $invoiceId)->where("type", "host")
 			->where("delete_time", 0)->column("rel_id");

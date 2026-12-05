@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Services\PluginManager;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
@@ -33,7 +32,6 @@ final class AdminPromotionSettingsContractTest extends TestCase
         ] as $setting => $value) {
             DB::table('configuration')->insert(compact('setting', 'value'));
         }
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->withoutExceptionHandling();
         $this->withSession(['ADMIN_ID' => 1, 'AUTH_ROLE_IDS_1' => [1]]);
 

@@ -23,7 +23,7 @@ final class ClientPageQueryBudgetTest extends TestCase
         \Tests\Support\RenderedViewData::observe();
 
         $tables = [
-            'configuration', 'clients', 'system_message', 'hook_plugin', 'plugin',
+            'configuration', 'clients', 'system_message', 'hook', 'hook_plugin', 'plugin',
             'certifi_person', 'certifi_company', 'client_groups', 'developer', 'customfields',
             'customfieldsvalues', 'user', 'menu_active', 'menus', 'nav', 'friendly_links', 'cart_session',
         ];
@@ -90,10 +90,8 @@ final class ClientPageQueryBudgetTest extends TestCase
             $queries = $this->selects($table);
             $this->assertCount(1, $queries, implode("\n", array_column($queries, 'query')));
         }
-        $hookQueries = $this->selects('hook_plugin');
-        $this->assertNotEmpty($hookQueries);
-        $this->assertSame(array_unique(array_column($hookQueries, 'bindings'), SORT_REGULAR), array_column($hookQueries, 'bindings'));
-        $this->assertCount(1, array_filter($hookQueries, static fn (array $query): bool => in_array('user_action_log', $query['bindings'], true)));
+        $this->assertEmpty($this->selects('hook_plugin'));
+        $this->assertEmpty($this->selects('hook'));
     }
 
     public function test_current_client_projection_observes_writes_and_does_not_hide_new_status_on_next_request(): void

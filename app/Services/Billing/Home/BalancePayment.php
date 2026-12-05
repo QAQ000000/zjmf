@@ -94,7 +94,6 @@ final class BalancePayment
 	public function finishBalancePayment(array $invoice): array
 	{
 		$invoiceId = $invoice["id"];
-		$this->context->hook("invoice_paid", ["invoice_id" => $invoiceId]);
 		(new \app\common\logic\Invoices())->processPaidInvoice($invoiceId);
 
 		return ["status" => 1001, "msg" => "支付完成", "data" => [

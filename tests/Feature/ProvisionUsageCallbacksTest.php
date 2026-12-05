@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use app\admin\command\Cron;
 use App\Services\Logic\Provision;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -137,7 +136,6 @@ class ProvisionUsageCallbacksTest extends TestCase
                 'domainstatus' => 'Active', 'nextduedate' => 0,
             ]);
         }
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         Log::spy();
         $cron = Mockery::mock(Cron::class)->makePartial();
         foreach ([

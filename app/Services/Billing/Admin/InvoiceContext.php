@@ -48,11 +48,6 @@ final class InvoiceContext
         return ($this->restrictsClientScope)(...$arguments);
     }
 
-    public function hook(...$arguments)
-    {
-        return ($this->effects['hook'])(...$arguments);
-    }
-
     public function credit_log(...$arguments)
     {
         return ($this->effects['credit_log'])(...$arguments);

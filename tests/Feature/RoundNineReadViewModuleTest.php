@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\ViewClientsController;
 use App\Http\Controllers\Admin\ViewSystemController;
 use App\Services\Logic\ClientNotifications;
-use App\Services\PluginManager;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +61,7 @@ final class RoundNineReadViewModuleTest extends TestCase
 
     public static function prefixes(): array
     {
-        return [['v1'], ['openapi']];
+        return [['openapi']];
     }
 
     #[DataProvider('prefixes')]
@@ -148,7 +147,6 @@ final class RoundNineReadViewModuleTest extends TestCase
     {
         // Keep the actual controller, SQL writes and customer middleware; isolate notification delivery only.
         eval('namespace App\\Http\\Controllers\\OpenApi; function asyncCurlMulti($data, $timeout = 5) { return ["status" => 200]; }');
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false);
         DB::table('ticket_department')->insert(['id' => 1, 'name' => 'Fixture', 'hidden' => 0]);
         DB::table('host')->insert([['id' => 71, 'uid' => 7], ['id' => 81, 'uid' => 8]]);

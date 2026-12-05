@@ -27,10 +27,6 @@ class SetController extends AdminBaseController
 	 */
 	public function site()
 	{
-		$content = hook_one("admin_setting_site_view");
-		if (!empty($content)) {
-			return $content;
-		}
 		$noNeedDirs = [".", "..", ".svn", "fonts"];
 		$adminThemesDir = WEB_ROOT . config("template.cmf_admin_theme_path") . config("template.cmf_admin_default_theme") . "/public/assets/themes/";
 		$adminStyles = cmf_scan_dir($adminThemesDir . "*", GLOB_ONLYDIR);

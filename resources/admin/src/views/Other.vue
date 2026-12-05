@@ -43,8 +43,7 @@ export default function (e, t, n) {
             show_cancel: "0",
             aff_report: "0",
             display_errors: "0",
-            sql_error_reporting: "0",
-            hooks_debug_mode: "0"
+            sql_error_reporting: "0"
           },
           generalOtherFormRules: {},
           clients_profoptionalOptions: [],

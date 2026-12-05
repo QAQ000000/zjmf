@@ -11734,29 +11734,6 @@
       "exportKey": "0:e439"
     },
     {
-      "id": "62b6",
-      "source": "views/ModulePlugin.vue",
-      "original": "js/ModulePlugin~f71cff67.77a98e76.js",
-      "registrationIndex": 0,
-      "factorySha256": "ee2678103a8e98f10f270984771d75340eabc52cf884489eec4cf0d96734d4fb",
-      "position": [
-        1,
-        93
-      ],
-      "component": {
-        "views": [
-          {
-            "index": 0,
-            "template": true,
-            "scope": "data-v-d82065bc",
-            "renderOffset": 134,
-            "assets": {},
-            "requireName": "a"
-          }
-        ]
-      }
-    },
-    {
       "id": "7179",
       "source": "views/MunualResource.vue",
       "original": "js/MunualResource~e74b0f58.aacb3a4f.js",
@@ -24922,17 +24899,6 @@
       ]
     },
     {
-      "fullPath": "/module-plugin",
-      "name": "modulePlugin",
-      "moduleId": "62b6",
-      "sources": [
-        "views/ModulePlugin.vue"
-      ],
-      "loadChunk": [
-        "ModulePlugin~f71cff67"
-      ]
-    },
-    {
       "fullPath": "/authentication-setting",
       "name": "authenticationSetting",
       "moduleId": "9afb",
@@ -30146,7 +30112,7 @@
     "routes": 229,
     "routesWithFactory": 228,
     "factories": 1678,
-    "views": 290,
+    "views": 289,
     "templates": 284,
     "renderFallbacks": 6,
     "stylesheets": 171,
@@ -30155,5 +30121,8 @@
     "scopedStyleBlocks": 193,
     "globalStyleBlocks": 16,
     "compiledStyleBlocks": 3
-  }
+  },
+  "retiredChunks": [
+    "ModulePlugin~f71cff67"
+  ]
 }

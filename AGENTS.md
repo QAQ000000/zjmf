@@ -13,7 +13,7 @@ This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, o
   - `Controller.php`: Base controller compatibility (`assign`, `fetch`, `validate`, `redirect` via `HttpResponseException`). Note `App\Http\Controllers\Controller::error()` throws `HttpResponseException` to preserve ThinkPHP's abort-on-error semantics.
   - `Model.php` & `app/Support/ThinkQueryBuilder.php`: Emulates ThinkPHP 5.1 query builder (`alias`, `field`, `where` closures, `leftJoin` with `__TABLE__`, `orderField`, `orderRaw`, `page`/`limit` order-independent pagination, `update(['id' => ...])` PK auto-targeting, `cursor()` yielding arrays, `Model::get()`, `Model::save($data, $where)`).
   - `Validate.php`: Translates ThinkPHP rules (`require`, `number`, `integer`, `length:m,n`, `scene<Name>()`, `only()`, `remove()`, `{%LANG_KEY}`) to Laravel `Validator`.
-  - **Views**: Laravel Blade renders site themes, admin SSR, noVNC, and plugin/module templates. See [the Blade migration summary](docs/theme/native-blade-final.md).
+  - **Views**: Laravel Blade renders site themes, admin SSR, noVNC, and business-driver/module templates. See [the Blade migration summary](docs/theme/native-blade-final.md).
   - `Queue.php`, `queue/Job.php`, `App\Jobs\LegacyThinkJob`: Adapts legacy `fire(\think\queue\Job $job, $data)` jobs for Laravel's queue worker.
   - `console/{Command,Input,Output}.php`: Backs `artisan zjmf:cron` (`app\admin\command\Cron`) and `artisan zjmf:create`.
 - **Helpers & Config**:
@@ -28,7 +28,6 @@ This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, o
 4. **Language Dictionaries**: `lang()` and `\think\facade\Lang::get()` load `app/Compat/Legacy/{common,admin}/lang/zh-cn*.php` and `public/language/chinese.php`. Keep these paths intact.
 5. **PHP 8.4 & Plugin Compatibility**:
    - `app/Providers/ZjmfServiceProvider.php` skips `require_once` on PHP 7.2 ionCube-encoded files under `public/plugins/` (e.g., 4 legacy addons) so `class_exists()` returns `false` instead of triggering a PHP 8.4 fatal error.
-   - Keep `PluginBaseController::$beforeActionList` typed as `array` to match `\think\Controller`.
    - When running PHP CLI commands as `root` in local/server environments, ensure `storage/` and `bootstrap/cache/` remain writable by the web server user (`www:www`).
 6. **Legacy Code Integrity**: Avoid modifying `public/plugins/` vendor SDKs unless fixing a verified PHP 8.4 compatibility issue. Keep refactors minimal and scoped to the reported bug or compatibility layer.
 
@@ -43,3 +42,8 @@ This repository is the Laravel 13 migration of **ZJMF (智简魔方) v3.5.8**, o
 - Run test suite: `php artisan test`
 - Check routes: `php artisan route:list --except-vendor`
 - Run scheduled cron logic: `php artisan zjmf:cron`
+
+## Retired interfaces
+
+- Local mini-program `/v1` API alias, addons extensions and plugin event hooks are retired; do not restore their loaders, registry, UI or dispatch helpers.
+- Preserve OpenAPI, payment/SMS/mail/captcha/OAuth/certification drivers and servers modules. Their shared `pl_*` management, direct driver calls and module lifecycle methods remain in use. Remote supplier URLs containing `/v1` or `/modules/addons/` are separate protocols and must remain.

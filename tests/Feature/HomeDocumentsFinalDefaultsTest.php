@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Home\ContractController;
-use App\Services\PluginManager;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
@@ -39,7 +38,6 @@ final class HomeDocumentsFinalDefaultsTest extends TestCase
             ['id' => 8, 'username' => 'Other customer', 'status' => 1, 'currency' => 1],
         ]);
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->authenticate();
         $this->withoutExceptionHandling();
         // Keep the HTTP authentication middleware, while avoiding the contract

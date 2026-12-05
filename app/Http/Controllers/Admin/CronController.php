@@ -283,7 +283,6 @@ class CronController extends AdminBaseController
 				}
 			}
 		}
-		hook("cron_config_save", ["adminid" => cmf_get_current_admin_id()]);
 		active_log(sprintf($this->lang["Cron_home_editCron"], $dec));
 		unset($dec);
 		unset($company_name);

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Services\Logic\Menu;
-use App\Services\PluginManager;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -170,7 +169,7 @@ class AdminProductEditWorkflowTest extends TestCase
     }
 
     #[DataProvider('productModes')]
-    public function test_edit_writes_real_related_rows_and_refreshes_the_cache_after_the_hook(int $resourcePid): void
+    public function test_edit_writes_real_related_rows_and_refreshes_the_cache_after_commit(int $resourcePid): void
     {
         $this->seedEditProduct(resourcePid: $resourcePid, overrides: [
             'qty' => 8, 'stock_control' => 1, 'pay_method' => 'postpaid', 'server_group' => 31,
@@ -184,15 +183,6 @@ class AdminProductEditWorkflowTest extends TestCase
         Cache::forever('shd_all_products_detail_4', $stale);
         Cache::forever('shd_all_products_info', $stale);
         Cache::forever('shd_all_products_list', $stale);
-        $this->app->make(PluginManager::class)->shouldReceive('hook')->with('product_edit', ['pid' => 4])
-            ->once()->andReturnUsing(function () use ($resourcePid, $stale): array {
-                $this->assertSame($resourcePid > 0 ? 1 : 0, DB::transactionLevel());
-                $this->assertDatabaseHas('products', ['id' => 4, 'name' => 'Edited']);
-                $this->assertDatabaseHas('product_config_links', ['pid' => 4, 'gid' => 12]);
-                $this->assertSame($stale, Cache::get('shd_all_products_detail_4'));
-
-                return [false, ['status' => 400], ['is_resource' => true, 'status' => $resourcePid > 0 ? '200' : 400]];
-            });
 
         $this->asProductEditor()->postJson('/admin/edit_product', $this->editProductPayload($this->relatedRowsPayload([
             'stock_control' => 1, 'server_group' => 32,
@@ -219,67 +209,11 @@ class AdminProductEditWorkflowTest extends TestCase
     }
 
     #[DataProvider('productModes')]
-    public function test_throwing_product_hook_respects_each_commit_boundary(int $resourcePid): void
-    {
-        $this->seedEditProduct(resourcePid: $resourcePid);
-        $this->seedEditProduct(6);
-        DB::table('product_config_groups')->insert(['id' => 12, 'name' => 'Configuration fixture']);
-        $menu = $this->productMenuSnapshot();
-        $this->app->make(PluginManager::class)->shouldReceive('hook')->with('product_edit', ['pid' => 4])
-            ->once()->andReturnUsing(function () use ($resourcePid): never {
-                $this->assertSame($resourcePid > 0 ? 1 : 0, DB::transactionLevel());
-                $this->assertDatabaseHas('customfields', ['type' => 'product', 'relid' => 4, 'fieldname' => 'Asset tag']);
-                throw new \TypeError('Fixture plugin call failed');
-            });
-
-        $this->asProductEditor()->postJson('/admin/edit_product', $this->editProductPayload($this->relatedRowsPayload([
-            'currency' => [1 => $this->productPricePayload(['monthly' => '7.25'])],
-            'upgradepackages' => [6],
-            'configoptionlinks' => [12],
-        ])))->assertOk()->assertJsonPath('status', $resourcePid > 0 ? 400 : 200);
-
-        $this->assertDatabaseHas('products', ['id' => 4, 'name' => $resourcePid > 0 ? 'Original' : 'Edited']);
-        if ($resourcePid > 0) {
-            $this->assertSame($menu, $this->productMenuSnapshot());
-            foreach (['pricing', 'product_upgrade_products', 'product_config_links', 'customfields', 'affiliates_products_setting', 'activity_log'] as $table) {
-                $this->assertDatabaseEmpty($table);
-            }
-            $this->assertNull(Cache::get('shd_all_products_detail_4'));
-        } else {
-            $this->assertNotSame($menu, $this->productMenuSnapshot());
-            $this->assertDatabaseCount('activity_log', 2);
-            $this->assertSame('Edited', json_decode(Cache::get('shd_all_products_detail_4'), true)[4]['name']);
-        }
-        $this->assertSame(0, DB::transactionLevel());
-    }
-
-    public function test_resource_business_rejection_rolls_back_real_navigation_and_related_rows(): void
-    {
-        $this->seedEditProduct(resourcePid: 99);
-        $menu = $this->productMenuSnapshot();
-        $this->app->make(PluginManager::class)->shouldReceive('hook')->with('product_edit', ['pid' => 4])
-            ->once()->andReturn([['is_resource' => true, 'status' => 400, 'msg' => 'Fixture refusal']]);
-
-        $this->asProductEditor()->postJson('/admin/edit_product', $this->editProductPayload($this->relatedRowsPayload([
-            'currency' => [1 => $this->productPricePayload(['monthly' => '7.25'])],
-        ])))->assertOk()->assertJsonPath('status', 400)
-            ->assertJsonPath('msg', '商品同步至资源池失败,失败原因:Fixture refusal');
-
-        $this->assertSame($menu, $this->productMenuSnapshot());
-        $this->assertDatabaseHas('products', ['id' => 4, 'name' => 'Original']);
-        $this->assertDatabaseEmpty('pricing');
-        $this->assertDatabaseEmpty('customfields');
-        $this->assertDatabaseEmpty('activity_log');
-        $this->assertSame(0, DB::transactionLevel());
-    }
-
-    #[DataProvider('productModes')]
     public function test_real_custom_field_write_exception_does_not_leave_partial_product_edit(int $resourcePid): void
     {
         $this->seedEditProduct(resourcePid: $resourcePid);
         $menu = $this->productMenuSnapshot();
         DB::unprepared("CREATE TRIGGER reject_custom_field BEFORE INSERT ON customfields BEGIN SELECT RAISE(ABORT, 'fixture constraint'); END");
-        $this->app->make(PluginManager::class)->shouldNotReceive('hook')->with('product_edit', ['pid' => 4]);
 
         $this->asProductEditor()->postJson('/admin/edit_product', $this->editProductPayload($this->relatedRowsPayload([
             'currency' => [1 => $this->productPricePayload(['monthly' => '7.25'])],
@@ -300,7 +234,6 @@ class AdminProductEditWorkflowTest extends TestCase
         $this->seedEditProduct(resourcePid: $resourcePid);
         $menu = $this->productMenuSnapshot();
         DB::unprepared("CREATE TRIGGER reject_menu_edit BEFORE UPDATE ON menus BEGIN SELECT RAISE(ABORT, 'fixture navigation constraint'); END");
-        $this->app->make(PluginManager::class)->shouldNotReceive('hook')->with('product_edit', ['pid' => 4]);
 
         $this->asProductEditor()->postJson('/admin/edit_product', $this->editProductPayload())
             ->assertOk()->assertJsonPath('status', 400);
@@ -323,7 +256,6 @@ class AdminProductEditWorkflowTest extends TestCase
                 throw new \RuntimeException('Fixture cache refresh query failed');
             }
         });
-        $this->app->make(PluginManager::class)->shouldReceive('hook')->with('product_edit', ['pid' => 4])->once()->andReturn([]);
 
         $this->asProductEditor()->postJson('/admin/edit_product', $this->editProductPayload())
             ->assertOk()->assertJsonPath('status', 200);

@@ -138,7 +138,6 @@ final class ClientProfileWriter
                 if (isset($params["password"])) {
                     \App\Services\Logic\ClientPasswordChange::mark($uid);
                 }
-                hook("client_edit", ["userid" => $uid] + ($this->context->callbacks["clientHookDetails"])($params + $resultuid));
                 $dec = "";
                 if (!empty($params["username"]) && $params["username"] != $resultuid["username"]) {
                     $dec .= "客户名由“" . $resultuid["username"] . "”改为“" . $params["username"] . "”，";

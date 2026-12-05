@@ -7,7 +7,6 @@ use App\Jobs\InvoicePaidJob;
 use App\Services\Logic\Host;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\Upgrade;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\DB;
@@ -33,9 +32,6 @@ class PaidInvoiceFulfillmentTest extends TestCase
         DB::table('host')->insert(['id' => 51, 'uid' => 7, 'productid' => 11, 'nextduedate' => strtotime('2027-01-15 UTC')]);
         DB::table('user')->insert(['id' => 1]);
 
-        $dispatcher = Mockery::mock(PluginManager::class);
-        $dispatcher->shouldReceive('hook')->andReturn([]);
-        $this->app->instance(PluginManager::class, $dispatcher);
         $this->app->instance(RunMapController::class, (new \ReflectionClass(RunMapController::class))->newInstanceWithoutConstructor());
     }
 
@@ -231,31 +227,42 @@ class PaidInvoiceFulfillmentTest extends TestCase
         ])->assertSuccessful();
     }
 
-    public function test_recharge_retries_after_a_later_failure_without_duplicating_any_identical_item(): void
+    public function test_replaying_recharge_does_not_duplicate_identical_items(): void
     {
         DB::table('invoice_items')->insert([
             ['id' => 1, 'invoice_id' => 71, 'uid' => 7, 'type' => 'recharge', 'amount' => '5.25'],
             ['id' => 2, 'invoice_id' => 71, 'uid' => 7, 'type' => 'recharge', 'amount' => '5.25'],
         ]);
-        $hooks = Mockery::mock(PluginManager::class);
-        $hooks->shouldReceive('hook')->with('invoice_paid_before_email', Mockery::any())->andReturn([]);
-        $hooks->shouldReceive('hook')->with('invoice_paid', Mockery::any())
-            ->once()->andThrow(new RuntimeException('synthetic hook failure'));
-        $hooks->shouldReceive('hook')->with('invoice_paid', Mockery::any())->once()->andReturn([]);
-        $this->app->instance(PluginManager::class, $hooks);
         $job = new InvoicePaidJob(['invoiceid' => 71, 'email' => false]);
-        try {
-            $job->handle();
-            $this->fail('Expected the synthetic hook failure after both credits.');
-        } catch (RuntimeException $e) {
-            $this->assertSame('synthetic hook failure', $e->getMessage());
-        }
+        $job->handle();
 
         $job->handle();
 
         $this->assertEquals(20.50, DB::table('clients')->where('id', 7)->value('credit'));
         $this->assertEquals(10.50, DB::table('credit')->sum('amount'));
         $this->assertSame(2, DB::table('credit')->count());
+    }
+
+    public function test_retired_hook_progress_does_not_block_fulfillment_but_real_incomplete_effects_do(): void
+    {
+        $this->useDatabaseQueue();
+        $effects = new \App\Services\Logic\PaidInvoiceEffects(71);
+        DB::table('paid_invoice_effects')->insert([
+            ['dispatch_id' => 71, 'item_id' => 0, 'action' => 'paid_hook', 'status' => 'failed'],
+            ['dispatch_id' => 71, 'item_id' => 0, 'action' => 'before_email_hook', 'status' => 'unknown'],
+        ]);
+        $this->assertFalse($effects->hasIncomplete());
+
+        foreach (['failed', 'unknown'] as $status) {
+            DB::table('paid_invoice_effects')->updateOrInsert(
+                ['dispatch_id' => 71, 'item_id' => 81, 'action' => 'create'], ['status' => $status],
+            );
+            $this->assertTrue($effects->hasIncomplete());
+        }
+        $effects->resumeConfirmed(81, 'create');
+        $this->assertFalse($effects->hasIncomplete());
+        $this->assertDatabaseHas('paid_invoice_effects', ['action' => 'paid_hook', 'status' => 'failed']);
+        $this->assertDatabaseHas('paid_invoice_effects', ['action' => 'before_email_hook', 'status' => 'unknown']);
     }
 
     public function test_historical_recharge_ledger_counts_without_charging_the_same_item_again(): void

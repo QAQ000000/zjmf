@@ -161,7 +161,6 @@ namespace Tests\Feature {
 
         public function test_news_category_save_keeps_optional_alias_id_and_hidden_fields_optional(): void
         {
-            $this->mock(\App\Services\PluginManager::class)->shouldReceive('hook')->andReturn([]);
             DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'batch2_fixture']);
             $this->postJson('/admin/news/editcat', ['title' => 'Minimal category'])->assertOk()->assertJsonPath('status', 200);
             $id = DB::table('news_type')->where('title', 'Minimal category')->value('id');

@@ -28,10 +28,6 @@ final class PluginBladeView
         }
 
         $data = $this->variables($vars, $replace);
-        if (isset($config['clientarea_theme']) && ($config['autoinclude'] ?? true)) {
-            return app(BladeRenderer::class)->renderClientPlugin($path, $data, $config['clientarea_theme']);
-        }
-
         return view()->file($path, $data)->render();
     }
 

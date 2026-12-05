@@ -19,7 +19,6 @@ class TicketController extends GetUserController
             fn () => $this->requestBody(),
             fn (int $uid) => $this->mayAccessClientId($uid),
             fn ($attachments) => $this->deleteAttachments($attachments),
-            fn (...$arguments) => hook(...$arguments),
             fn (...$arguments) => active_log(...$arguments),
             fn (...$arguments) => pushTicketReply(...$arguments),
             fn (...$arguments) => asyncCurlMulti(...$arguments),

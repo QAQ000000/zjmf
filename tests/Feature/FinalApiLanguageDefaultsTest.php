@@ -72,7 +72,6 @@ final class FinalApiLanguageDefaultsTest extends TestCase
         $this->postJson('/api/ticket_reply', $payload)->assertOk()->assertJsonPath('status', 406);
         $this->assertSame(0, DB::table('ticket_reply')->count());
         $this->assertSame([], FinalApiOptionalEffects::$logs);
-        $this->assertSame([], FinalApiOptionalEffects::$hooks);
         $this->assertSame(0, DB::transactionLevel());
     }
 
@@ -96,7 +95,6 @@ final class FinalApiLanguageDefaultsTest extends TestCase
         $template = get_system_langs()['Ticket_admin_reply'];
         $this->assertNotSame('Ticket_admin_reply', $template);
         $this->assertSame([[sprintf($template, 7, 41, 'Fixture ticket'), 7]], FinalApiOptionalEffects::$logs);
-        $this->assertSame(['fixture.txt'], FinalApiOptionalEffects::$hooks['ticket_reply_admin']['attachment']);
         $this->assertCount($sms ? 2 : 1, FinalApiOptionalEffects::$notifications[0]);
         if ($sms) {
             $this->assertSame(['subject' => 'Fixture ticket'], json_decode(FinalApiOptionalEffects::$notifications[0][1]['data']['params'], true));

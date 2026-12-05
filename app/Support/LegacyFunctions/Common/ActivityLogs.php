@@ -123,18 +123,7 @@ function active_log_final($description, $userid = 0, $type = 0, $type_data_id = 
 			\App\Support\ThinkDbBridge::name("admin_log")->where("sessionid", $session_id)->update(["lastvisit" => time()]);
 		}
 	}
-	$activity = ["description" => $description, "user" => $username, "uid" => intval($userid), "ipaddress" => $remote_ip];
-	if ($afterCommit) {
-		\Illuminate\Support\Facades\DB::afterCommit(static function () use ($activity): void {
-			try {
-				hook("log_activity", $activity);
-			} catch (\Throwable $error) {
-				report($error);
-			}
-		});
-	} else {
-		hook("log_activity", $activity);
-	}
+
 }
 
 /**
@@ -227,7 +216,6 @@ function active_loglogin($description, $userid = 0, $type = "", $table = 1)
 			\App\Support\ThinkDbBridge::name("admin_log")->where("sessionid", $session_id)->update(["lastvisit" => time()]);
 		}
 	}
-	hook("log_activity", ["description" => $description, "user" => $username, "uid" => intval($uid), "ipaddress" => $remote_ip]);
 }
 
 function logLink($description, $uid = "", $admin = 0)

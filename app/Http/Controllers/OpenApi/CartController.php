@@ -209,20 +209,7 @@ class CartController extends \cmf\controller\HomeBaseController
 	public function cartClear()
 	{
 		$uid = request()->uid;
-		$cart_data = \App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->value("cart_data");
-		$cart_data = json_decode($cart_data ?? "", true);
-		$cart_data = is_array($cart_data["products"] ?? null) ? $cart_data["products"] : [];
 		\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update(["cart_data" => ""]);
-		if (!empty($cart_data)) {
-			$hook_data = [];
-			foreach ($cart_data as $v) {
-				if (!is_array($v) || !isset($v["pid"], $v["billingcycle"])) {
-					continue;
-				}
-				$hook_data[] = ["pid" => $v["pid"], "billingcycle" => $v["billingcycle"], "num" => $v["qty"] ?? $v["num"] ?? 1];
-			}
-			hook("shopping_cart_clear", ["data" => $hook_data]);
-		}
 		return json(["status" => 200, "msg" => "Success message"]);
 	}
 	public function cartAddPromo()
@@ -274,7 +261,7 @@ class CartController extends \cmf\controller\HomeBaseController
 	}
 	public function goodsConfig()
 	{
-		return app(\App\Services\Cart\OpenApi\Configuration::class)->goodsConfig($this->request, $this->handleLinkAgeLevel(...), $this->handleTreeArr(...), static fn (...$arguments) => hook_one(...$arguments));
+		return app(\App\Services\Cart\OpenApi\Configuration::class)->goodsConfig($this->request, $this->handleLinkAgeLevel(...), $this->handleTreeArr(...));
 	}
 	public function goodsTotal()
 	{

@@ -19,7 +19,6 @@ final readonly class HomePaymentContext
         private Closure $finishBalancePayment,
         private Closure $switchGatewayInvoice,
         private Closure $recordGatewayInvoice,
-        private Closure $hook,
         private Closure $startGateway,
         private Closure $gatewayEnabled,
         private Closure $gatewayClass,
@@ -74,11 +73,6 @@ final readonly class HomePaymentContext
     public function recordGatewayInvoice(...$arguments)
     {
         return ($this->recordGatewayInvoice)(...$arguments);
-    }
-
-    public function hook(...$arguments)
-    {
-        return ($this->hook)(...$arguments);
     }
 
     public function startGateway(...$arguments)

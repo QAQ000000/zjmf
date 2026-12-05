@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use app\admin\command\Cron;
 use App\Services\Logic\ClientNotifications;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -27,7 +26,6 @@ class CronNotificationCompatibilityTest extends TestCase
         $this->services['HostModel'] = Mockery::mock('overload:app\\common\\model\\HostModel');
         parent::setUp();
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         Schema::create('configuration', function (Blueprint $table) {
             $table->string('setting')->primary();
             $table->text('value');

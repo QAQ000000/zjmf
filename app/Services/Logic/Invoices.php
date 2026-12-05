@@ -94,7 +94,6 @@ class Invoices
         return new \App\Services\Billing\Core\InvoiceContext(
             invoices: $this,
             effects: [
-                'hook' => static fn (...$arguments) => hook(...$arguments),
                 'credit_log' => static fn (...$arguments) => credit_log(...$arguments),
                 'active_log_final' => static fn (...$arguments) => active_log_final(...$arguments),
                 'check_type_is_use' => static fn (...$arguments) => check_type_is_use(...$arguments),

@@ -11,7 +11,6 @@ use App\Services\Logic\AdminProductCatalog;
 use App\Services\Logic\AdminProductEditor;
 use App\Services\Logic\AdminProductWriter;
 use App\Services\Logic\Product;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -20,7 +19,6 @@ use Tests\TestCase;
 
 class AdminWriteConsistencyTest extends TestCase
 {
-    private array $events = [];
     private array $originalCookies;
 
     protected function setUp(): void
@@ -61,10 +59,6 @@ class AdminWriteConsistencyTest extends TestCase
             }
             $this->app->instance($class, $controller);
         }
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturnUsing(function ($hook, $data): array {
-            $this->events[] = [$hook, $data, DB::transactionLevel()];
-            return [];
-        });
     }
 
     protected function tearDown(): void
@@ -91,7 +85,6 @@ class AdminWriteConsistencyTest extends TestCase
             ->assertOk()->assertJsonPath('status', 400);
         $this->assertDatabaseEmpty('clients');
         $this->assertDatabaseEmpty('nav_group_user');
-        $this->assertNotContains('client_add', array_column($this->events, 0));
 
         DB::unprepared('DROP TRIGGER reject_custom');
         $this->postJson('/admin/create_client_post', $payload + ['custom' => [21 => 'TEST-7']])
@@ -100,9 +93,6 @@ class AdminWriteConsistencyTest extends TestCase
         $this->assertSame('Fixture', $client->defaultgateway);
         $this->assertDatabaseHas('nav_group_user', ['uid' => $client->id, 'groupid' => 11]);
         $this->assertDatabaseHas('customfieldsvalues', ['fieldid' => 21, 'relid' => $client->id, 'value' => 'TEST-7']);
-        $created = collect($this->events)->firstWhere('0', 'client_add');
-        $this->assertSame($client->id, $created[1]['userid']);
-        $this->assertSame(0, $created[2]);
     }
 
     public function test_admin_theme_settings_and_menu_discovery_use_the_shipped_themes(): void
@@ -177,14 +167,10 @@ class AdminWriteConsistencyTest extends TestCase
         DB::unprepared("CREATE TRIGGER reject_custom BEFORE INSERT ON customfieldsvalues BEGIN SELECT RAISE(ABORT, 'fixture rejection'); END");
         $this->postJson('/admin/profile_post', $payload)->assertOk()->assertJsonPath('status', 400);
         $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'Original', 'password' => 'original-hash']);
-        $this->assertNotContains('client_edit', array_column($this->events, 0));
 
         DB::unprepared('DROP TRIGGER reject_custom');
         $this->postJson('/admin/profile_post', $payload)->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseHas('clients', ['id' => 7, 'username' => 'New customer', 'password' => 'original-hash']);
-        $edited = collect($this->events)->firstWhere('0', 'client_edit');
-        $this->assertSame(7, $edited[1]['userid']);
-        $this->assertSame(0, $edited[2]);
     }
 
     public static function retainedClients(): array
@@ -205,7 +191,6 @@ class AdminWriteConsistencyTest extends TestCase
         $this->assertDatabaseHas('clients', ['id' => 7]);
         $this->assertDatabaseHas('invoices', ['id' => 71]);
         $this->assertDatabaseHas('host', ['id' => 51]);
-        $this->assertNotContains('pre_client_delete', array_column($this->events, 0));
     }
 
     public function test_deleting_an_unused_client_cleans_owned_associations(): void
@@ -227,7 +212,6 @@ class AdminWriteConsistencyTest extends TestCase
         $this->getJson('/admin/delete_client/7')->assertStatus(405);
         $this->assertDatabaseHas('clients', ['id' => 7]);
         $this->assertDatabaseHas('invoice_items', ['id' => 17, 'invoice_id' => 71]);
-        $this->assertNotContains('pre_client_delete', array_column($this->events, 0));
 
         $this->deleteJson('/admin/delete_client/7')->assertOk()->assertJsonPath('status', 200);
         foreach (['clients', 'invoices', 'invoice_items', 'renew_cycle', 'host', 'cancel_requests', 'nav_group_user', 'affiliates_user', 'affiliates_user_temp'] as $table) {
@@ -235,8 +219,6 @@ class AdminWriteConsistencyTest extends TestCase
         }
         $this->assertDatabaseHas('upper_reaches_res', ['hid' => 0]);
         $this->assertDatabaseHas('affiliates', ['id' => 31, 'registcount' => 0]);
-        $deleted = collect($this->events)->firstWhere('0', 'client_delete');
-        $this->assertSame(0, $deleted[2]);
     }
 
     public function test_product_deletion_detaches_shared_configuration_and_removes_its_own_likes(): void

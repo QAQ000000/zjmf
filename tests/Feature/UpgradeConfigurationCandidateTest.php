@@ -71,8 +71,6 @@ class UpgradeConfigurationCandidateTest extends TestCase
             'Home' => ['/upgrade/index/41'],
             'OpenAPI hosts' => ['/openapi/hosts/41/actions/upgradeconfig'],
             'OpenAPI products' => ['/openapi/products/41/actions/upgradeconfig'],
-            'v1 hosts' => ['/v1/hosts/41/actions/upgradeconfig'],
-            'v1 products' => ['/v1/products/41/actions/upgradeconfig'],
         ];
     }
 
@@ -226,7 +224,7 @@ class UpgradeConfigurationCandidateTest extends TestCase
             ['id' => 2, 'config_id' => 11, 'relation' => 'seq', 'sub_id' => '[101]', 'type' => 'result', 'relation_id' => 1],
         ]);
 
-        $path = '/v1/products/41/actions/upgradeconfig?currencyid=1';
+        $path = '/openapi/products/41/actions/upgradeconfig?currencyid=1';
         $homePath = '/upgrade/index/41?currencyid=1';
         $home = $this->getJson($homePath)->assertOk()->assertJsonPath('status', 200)
             ->assertJsonStructure(['is_aff', 'data' => ['host_config_options', 'links']])->json('data');

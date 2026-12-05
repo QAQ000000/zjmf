@@ -9,7 +9,9 @@ use App\Http\Controllers\OpenApi\LoginController;
 use App\Http\Controllers\OpenApi\TicketController;
 use App\Http\Controllers\OpenApi\UserController;
 use Illuminate\Http\Request;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Routing\RouteCollectionInterface;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -32,11 +34,38 @@ class ApiRouteCompatibilityTest extends TestCase
     }
 
     #[DataProvider('routeModes')]
-    public function test_legacy_and_current_openapi_paths_keep_the_same_auth_boundaries(bool $cached): void
+    public function test_retired_paths_return_404_without_dispatching_business_or_theme_actions(bool $cached): void
+    {
+        $routes = $this->routes($cached);
+        Schema::create('options', static function (Blueprint $table): void {
+            $table->id();
+        });
+
+        foreach ($routes as $route) {
+            $prefix = explode('/', $route->uri())[0];
+            if (in_array($prefix, ['v1', 'addons', 'plugin'], true)) {
+                $this->assertSame($prefix.'/{path?}', $route->uri());
+                $this->assertSame('Closure', $route->getActionName());
+                $this->assertSame(['api', 'cross.domain'], $route->middleware());
+            }
+        }
+
+        foreach (['/v1', '/v1/', '/v1/login', '/v1/captcha', '/v1/cart/checkout', '/v1/hosts/41/module/reinstall', '/v1/unknown', '/addons', '/addons/demo_style/index', '/plugin', '/plugin/demo_style/index'] as $path) {
+            foreach (['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
+                $route = $routes->match(Request::create($path, $method));
+                $this->assertSame(explode('/', trim($path, '/'))[0].'/{path?}', $route->uri());
+                $this->json($method, $path, ['uid' => 7], ['Authorization' => 'Bearer retired-token'])
+                    ->assertNotFound();
+            }
+        }
+    }
+
+    #[DataProvider('routeModes')]
+    public function test_openapi_paths_keep_their_auth_boundaries(bool $cached): void
     {
         $routes = $this->routes($cached);
 
-        foreach (['v1', 'openapi'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach (['GET' => 'loginPage', 'POST' => 'login'] as $method => $action) {
                 $route = $routes->match(Request::create('/'.$prefix.'/login', $method));
                 $this->assertSame(LoginController::class.'@'.$action, $route->getActionName());
@@ -69,7 +98,7 @@ class ApiRouteCompatibilityTest extends TestCase
     {
         $routes = $this->routes($cached);
 
-        foreach (['v1', 'openapi'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             $page = $routes->match(Request::create('/'.$prefix.'/tickets/page', 'GET'));
             $this->assertSame(TicketController::class.'@getOpenTicketPage', $page->getActionName());
 
@@ -80,11 +109,11 @@ class ApiRouteCompatibilityTest extends TestCase
     }
 
     #[DataProvider('routeModes')]
-    public function test_cart_goods_edit_routes_match_in_both_openapi_prefixes(bool $cached): void
+    public function test_cart_goods_edit_routes_match_the_openapi_prefix(bool $cached): void
     {
         $routes = $this->routes($cached);
 
-        foreach (['v1', 'openapi'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach (['GET' => 'cartEditPage', 'HEAD' => 'cartEditPage', 'PUT' => 'cartEdit'] as $method => $action) {
                 $route = $routes->match(Request::create('/'.$prefix.'/cart/goods/17', $method));
                 $this->assertSame($prefix.'/cart/goods/{position}', $route->uri());

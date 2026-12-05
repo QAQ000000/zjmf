@@ -76,7 +76,6 @@ class UserAffiliateController extends CommonController
 			active_logs(sprintf($this->lang["Aff_home_activation"], $clients["id"], $clients["username"], $id), $id);
 			active_logs(sprintf($this->lang["Aff_home_activation"], $clients["id"], $clients["username"], $id), $id, "", 2);
 			$url = $affiliate_url . $code;
-			hook("affiliate_activation", ["uid" => $id, "affid" => $aid]);
 			return json(["status" => 200, "url" => $url, "msg" => "激活成功"]);
 		}
 	}

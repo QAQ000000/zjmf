@@ -93,14 +93,6 @@ class ConfigOptionsController extends AdminBaseController
 					\App\Support\ThinkDbBridge::name("product_config_links")->insertAll($insert);
 					\App\Support\ThinkDbBridge::name("products")->whereIn("id", $products)->setInc("location_version");
 					(new \app\common\logic\Product())->updateCache($products);
-					foreach ($products as $pid) {
-						$res_array = hook("product_edit", ["pid" => $pid]);
-						foreach ($res_array as $res) {
-							if ($res["is_resource"] && $res["status"] != 200) {
-								throw new \think\Exception("可选项配置组同步至资源池失败,失败原因:" . $res["msg"]);
-							}
-						}
-					}
 					active_log(sprintf($this->lang["Configoption_admin_createGroupsPost"], $groupid));
 				}
 				\App\Support\ThinkDbBridge::commit();
@@ -316,14 +308,6 @@ class ConfigOptionsController extends AdminBaseController
 					\App\Support\ThinkDbBridge::name("products")->whereIn("id", $pids)->setInc("location_version");
 					(new \app\common\logic\Product())->updateCache($pids);
 				}
-				foreach ($pids as $pid) {
-					$res_array = hook("product_edit", ["pid" => $pid]);
-					foreach ($res_array as $res) {
-						if ($res["is_resource"] && $res["status"] != 200) {
-							throw new \think\Exception("可配置选项组同步至资源池失败,失败原因:" . $res["msg"]);
-						}
-					}
-				}
 				\App\Support\ThinkDbBridge::commit();
 			} catch (\Exception $e) {
 				\App\Support\ThinkDbBridge::rollback();
@@ -418,14 +402,6 @@ class ConfigOptionsController extends AdminBaseController
 					$pricing_logic = new \app\common\logic\Pricing();
 					$pricing_logic::addToConfig($sub_id, "configoptions", $currency["id"]);
 				}
-				foreach ($pids as $pid) {
-					$res_array = hook("product_edit", ["pid" => $pid]);
-					foreach ($res_array as $res) {
-						if ($res["is_resource"] && $res["status"] != 200) {
-							throw new \think\Exception("配置项同步至资源池失败,失败原因:" . $res["msg"]);
-						}
-					}
-				}
 				\App\Support\ThinkDbBridge::commit();
 				active_log(sprintf($this->lang["Configoption_admin_add"], $cid));
 			} catch (\Exception $e) {
@@ -463,14 +439,6 @@ class ConfigOptionsController extends AdminBaseController
 				$sub_ids = $sub_ids ?: [0];
 				\App\Support\ThinkDbBridge::name("product_config_options_sub")->whereIn("id", $sub_ids)->delete();
 				\App\Support\ThinkDbBridge::name("pricing")->where("type", "configoptions")->whereIn("relid", $sub_ids)->delete();
-				foreach ($pids as $pid) {
-					$res_array = hook("product_edit", ["pid" => $pid]);
-					foreach ($res_array as $res) {
-						if ($res["is_resource"] && $res["status"] != 200) {
-							throw new \think\Exception("同步至资源池失败,失败原因:" . $res["msg"]);
-						}
-					}
-				}
 				\App\Support\ThinkDbBridge::commit();
 			} catch (\Exception $e) {
 				\App\Support\ThinkDbBridge::rollback();
@@ -510,14 +478,6 @@ class ConfigOptionsController extends AdminBaseController
 				}
 				\App\Support\ThinkDbBridge::name("product_config_options_sub")->where("config_id", $cid)->delete();
 				active_log(sprintf($this->lang["Configoption_admin_delete"], $cid));
-				foreach ($pids as $pid) {
-					$res_array = hook("product_edit", ["pid" => $pid]);
-					foreach ($res_array as $res) {
-						if ($res["is_resource"] && $res["status"] != 200) {
-							throw new \think\Exception("同步至资源池失败,失败原因:" . $res["msg"]);
-						}
-					}
-				}
 				\App\Support\ThinkDbBridge::commit();
 			} catch (\Exception $e) {
 				\App\Support\ThinkDbBridge::rollback();
@@ -559,14 +519,6 @@ class ConfigOptionsController extends AdminBaseController
 					\App\Support\ThinkDbBridge::name("product_config_options")->where("gid", $gid)->delete();
 				}
 				active_log(sprintf($this->lang["Configoption_admin_delete"], $gid));
-				foreach ($pids as $pid) {
-					$res_array = hook("product_edit", ["pid" => $pid]);
-					foreach ($res_array as $res) {
-						if ($res["is_resource"] && $res["status"] != 200) {
-							throw new \think\Exception("同步至资源池失败,失败原因:" . $res["msg"]);
-						}
-					}
-				}
 				\App\Support\ThinkDbBridge::commit();
 			} catch (\Exception $e) {
 				\App\Support\ThinkDbBridge::rollback();
@@ -1017,14 +969,6 @@ class ConfigOptionsController extends AdminBaseController
 				active_log(sprintf($this->lang["Configoption_admin_editConfigPost"], $cid, $dec));
 				unset($dec);
 				$pids = $this->updateProductVersion($cid, "options");
-				foreach ($pids as $pid) {
-					$res_array = hook("product_edit", ["pid" => $pid]);
-					foreach ($res_array as $res) {
-						if ($res["is_resource"] && $res["status"] != 200) {
-							throw new \think\Exception("配置项同步至资源池失败,失败原因:" . $res["msg"]);
-						}
-					}
-				}
 				\App\Support\ThinkDbBridge::commit();
 			} catch (\Exception $e) {
 				\App\Support\ThinkDbBridge::rollback();

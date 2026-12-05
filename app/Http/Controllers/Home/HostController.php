@@ -428,7 +428,6 @@ class HostController extends CommonController
 	 * @module_button  type:func:函数名
 	 * @module_button  type:name:名称
 	 * @return module_client_area:模块页面输出
-	 * @return hook_output:钩子在本页面的输出，数组，循环显示的html
 	 * @return dcim.flowpacket:当前产品可购买的流量包@
 	 * @dcim.flowpacket  id:流量包ID
 	 * @dcim.flowpacket  name:流量包名称
@@ -476,7 +475,6 @@ class HostController extends CommonController
 		$returndata["server_data"] = "";
 		$modules = new ClientHostModuleDetails();
 		$returndata += $modules->basic($host_id);
-		$returndata["hook_output"] = hook("client_product_details_output", ["host_id" => $host_id], false);
 		$returndata["currency"] = $currency;
 		$configuration = $details->configuration($host_data, $host_id, $currency);
 		$returndata["config_options"] = $configuration["options"];
@@ -1129,7 +1127,6 @@ class HostController extends CommonController
 	 * @return module_client_area:模块页面输出@
 	 * @module_client_area  key:键值用于获取内容
 	 * @module_client_area  name:名称
-	 * @return hook_output:钩子在本页面的输出，数组，循环显示的html
 	 * @return dcim.flowpacket:当前产品可购买的流量包@
 	 * @dcim.flowpacket  id:流量包ID
 	 * @dcim.flowpacket  name:流量包名称
@@ -1340,7 +1337,6 @@ class HostController extends CommonController
 				}
 			}
 		}
-		$returndata["hook_output"] = hook("client_product_details_output", ["host_id" => $host_id], false);
 		$returndata["currency"] = $currency;
 		$upgrade_products_data = \App\Support\ThinkDbBridge::name("product_upgrade_products")->where("product_id", $productid)->select()->toArray();
 		if (!empty($upgrade_products_data)) {
@@ -2433,7 +2429,6 @@ class HostController extends CommonController
 			return json(["status" => 406, "msg" => "已存在该产品的取消请求"]);
 		}
 		$udata = ["relid" => $id, "type" => $type ?? "Immediate", "reason" => $reason, "create_time" => time()];
-		\think\facade\Hook::listen("cancellation_request", ["uid" => $uid, "relid" => $id, "reason" => $reason, "type" => $type]);
 		$cancelid = \App\Support\ThinkDbBridge::name("cancel_requests")->insertGetId($udata);
 		if (!empty($cancelid)) {
 			active_log_final("产品 #Host ID:{$id}进行停用", $uid, 2, $id, 2);
@@ -2619,7 +2614,6 @@ class HostController extends CommonController
 	 * @return module_client_area:模块页面输出@
 	 * @module_client_area  key:键值用于获取内容
 	 * @module_client_area  name:名称
-	 * @return hook_output:钩子在本页面的输出，数组，循环显示的html
 	 * @return dcim.flowpacket:当前产品可购买的流量包@
 	 * @dcim.flowpacket  id:流量包ID
 	 * @dcim.flowpacket  name:流量包名称
@@ -2746,7 +2740,6 @@ class HostController extends CommonController
 				$returndata["host_data"]["show_traffic_usage"] = false;
 			}
 		}
-		$returndata["hook_output"] = hook("client_product_details_output", ["host_id" => $host_id]);
 		$returndata["currency"] = $currency;
 		$configuration = $details->configuration($host_data, $host_id, $currency);
 		$returndata["config_options"] = $configuration["options"];

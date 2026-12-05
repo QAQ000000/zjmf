@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -29,7 +28,6 @@ final class FinancialDataProjectionTest extends TestCase
             ['id' => 2, 'default' => 0, 'code' => 'USD'],
         ]);
         DB::table('clients')->insert(['id' => 7, 'status' => 1, 'currency' => 2, 'username' => 'USD customer']);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->withoutExceptionHandling();
     }
 

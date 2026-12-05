@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Http\Controllers\Home\TicketController as HomeTicketController;
 use App\Http\Controllers\OpenApi\TicketController as OpenApiTicketController;
 use App\Services\Logic\Upload;
-use App\Services\PluginManager;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
@@ -66,9 +65,6 @@ class TicketAttachmentWorkflowTest extends TestCase
         }
         config(['ticket_attachments' => $this->directory.'/']);
         $this->app->instance(Upload::class, new Upload($this->directory));
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
         foreach ([HomeTicketController::class, OpenApiTicketController::class] as $class) {
             $controller = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
             (new \ReflectionProperty(\think\Controller::class, 'request'))->setValue($controller, new ThinkRequest());

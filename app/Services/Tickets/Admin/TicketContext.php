@@ -12,7 +12,6 @@ final class TicketContext
         private readonly Closure $requestBody,
         private readonly Closure $clientAccess,
         private readonly Closure $removeAttachments,
-        private readonly Closure $dispatchHook,
         private readonly Closure $writeActivity,
         private readonly Closure $pushTicketReply,
         private readonly Closure $asyncCurlMulti,
@@ -32,11 +31,6 @@ final class TicketContext
     public function deleteAttachments($attachment = [])
     {
         return ($this->removeAttachments)($attachment);
-    }
-
-    public function hook(...$arguments)
-    {
-        return ($this->dispatchHook)(...$arguments);
     }
 
     public function activeLog(...$arguments)

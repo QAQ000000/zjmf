@@ -60,9 +60,6 @@ final class InvoiceCombination
         if (!$result) {
             return jsons(["status" => 400, "msg" => lang("FAIL MESSAGE")]);
         }
-        if ($result["created"]) {
-            $this->context->hook("invoice_combine", ["invoiceid" => $result["id"], "combined_invoice" => $result["source_ids"]]);
-        }
         $data = ["invoice_id" => $result["id"]];
         if ($result["paid"]) {
             $invoice = new \App\Services\Logic\Invoices();

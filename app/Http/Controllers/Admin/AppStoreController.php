@@ -67,6 +67,10 @@ class AppStoreController extends BaseController
 		$res = commonCurl($this->market_url . "/market/app_version", ["request_time" => time(), "license" => configuration("system_license")], 30, "GET");
 		if (($res["status"] ?? null) == 200 && is_array($res["data"] ?? null)) {
 			foreach ($res["data"] as $key => $value) {
+				if (is_array($value) && in_array(strtolower((string) ($value["app_type"] ?? "")), ["addons", "behavior"], true)) {
+					unset($res["data"][$key]);
+					continue;
+				}
 				if (!is_array($value) || !$this->appPathSegment($value["app_type"] ?? null) || !$this->appPathSegment($value["uuid"] ?? null)) {
 					return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
 				}
@@ -80,6 +84,7 @@ class AppStoreController extends BaseController
 				$res["data"][$key]["old_version"] = !empty($old_version) ? $old_version : "1.0.0";
 				$res["data"][$key]["app_version"] = !empty($value["app_version"]) ? str_replace("V", "", $value["app_version"]) : "1.0.0";
 			}
+			$res["data"] = array_values($res["data"]);
 			$result = $res;
 		} else {
 			$result = ["status" => 400, "msg" => lang("ERROR MESSAGE")];
@@ -105,6 +110,9 @@ class AppStoreController extends BaseController
 		if (!empty($res["data"]["product"]["uuid"])) {
 			$uuid = $res["data"]["product"]["uuid"];
 			$appType = $res["data"]["product"]["app_type"] ?? "";
+			if (is_string($appType) && in_array(strtolower($appType), ["addons", "behavior"], true)) {
+				return jsonrule(["status" => 400, "msg" => "扩展插件已停用"]);
+			}
 			if (!$this->appPathSegment($uuid) || ($appType !== "" && !$this->appPathSegment($appType))) {
 				return jsonrule(["status" => 400, "msg" => "应用目录名称无效"]);
 			}

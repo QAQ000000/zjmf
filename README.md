@@ -28,3 +28,7 @@ php artisan zjmf:cron
 ```
 
 更多开发与迁移约束请参考 [AGENTS.md](AGENTS.md)。
+
+## Retired extensions
+
+The local mini-program `/v1` alias, addons extensions and plugin event hooks were retired on 2026-12-05. OpenAPI, business drivers and servers modules remain available. See [the retirement scope](docs/api/hooks.md).

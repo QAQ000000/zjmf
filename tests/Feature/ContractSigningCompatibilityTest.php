@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ContractController as AdminContractController;
 use App\Http\Controllers\Home\ContractController as HomeContractController;
-use App\Services\PluginManager;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
@@ -79,9 +78,6 @@ class ContractSigningCompatibilityTest extends TestCase
             'contract_get' => '/synthetic-contract/', 'contract_sign_get' => '/synthetic-sign/',
             'zjmf.jwt_key' => str_repeat('synthetic-contract-key', 3),
         ]);
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
         foreach ([HomeContractController::class, AdminContractController::class] as $class) {
             $controller = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
             (new \ReflectionProperty(\think\Controller::class, 'request'))->setValue($controller, new ThinkRequest());

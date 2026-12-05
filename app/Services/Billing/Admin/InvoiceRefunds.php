@@ -158,8 +158,6 @@ final class InvoiceRefunds
 		}
 		$text = " 交易明细处";
 		$this->context->active_log_final(sprintf($this->context->lang()["Invoice_admin_refund"], $uid, $invoice_id, $amount) . $text, $uid, 6, $invoice_id);
-		$hook_data = ["invoiceid" => $invoice_id, "amount" => $amount];
-		$this->context->hook("invoice_refunded", $hook_data);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);
 	}
 

@@ -74,19 +74,19 @@ final class OpenApiContactPermissionsTest extends TestCase
     public function test_exact_permission_applies_to_active_contacts_of_the_current_main_account(): void
     {
         foreach ([43, 44, 45, 100] as $contact) {
-            $this->withToken($this->token($contact))->getJson('/v1/invoices/71/status?contactid=42&uid=8')
+            $this->withToken($this->token($contact))->getJson('/openapi/invoices/71/status?contactid=42&uid=8')
                 ->assertOk()->assertJsonPath('status', 403);
         }
         foreach ([0, 42] as $contact) {
-            $this->withToken($this->token($contact))->getJson('/v1/invoices/71/status')
+            $this->withToken($this->token($contact))->getJson('/openapi/invoices/71/status')
                 ->assertOk()->assertJsonPath('status', 1000);
-            $this->getJson('/v1/tickets/page')->assertOk()->assertJsonPath('status', 200);
+            $this->getJson('/openapi/tickets/page')->assertOk()->assertJsonPath('status', 200);
         }
     }
 
     public function test_affiliate_permission_allows_withdrawal_for_the_linked_account(): void
     {
-        $response = $this->withToken($this->token(42))->postJson('/v1/affiliates/withdraw', ['num' => 5])->assertOk();
+        $response = $this->withToken($this->token(42))->postJson('/openapi/affiliates/withdraw', ['num' => 5])->assertOk();
         $this->assertSame(200, $response->json('status'), (string) $response->json('msg'));
         $this->assertDatabaseHas('affiliates', ['uid' => 7, 'balance' => 20]);
         $this->assertDatabaseHas('affiliates_withdraw', ['uid' => 7, 'num' => 5, 'status' => 1]);

@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\UserManageController;
 use App\Services\Logic\AdminClientService;
-use App\Services\PluginManager;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -45,7 +44,6 @@ final class AdminUserManageMissingDefaultsTest extends TestCase
             ]);
             DB::table('certifi_log')->insert(['id' => $uid * 10 + 1, 'uid' => $uid, 'status' => 1]);
         }
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->bindController($this->app->make(AdminClientService::class));
         $this->withSession(['ADMIN_ID' => 1]);
         $this->withoutExceptionHandling();

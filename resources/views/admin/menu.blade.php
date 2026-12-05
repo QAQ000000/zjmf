@@ -12,32 +12,7 @@
               <div id="sidebar-menu">
                 <!-- Left Menu Start -->
                 <!-- <ul class="metismenu list-unstyled mm-show" id="side-menu"> 以前的js效果-->
-                <ul class="metismenu list-unstyled mm-show" id="side-menu-diy">
-                  @foreach(($PluginsMenu ?? []) as $nv)
-                    <li class="menu">
-                      <a href="{{ !empty($nv['menu']) ? 'javascript: ;' : \App\Services\Theme\ThemeOutput::url($nv['url'] ?? '') }}" aria-expanded="true" class="menu-title-a">
-                        <span class="menu-title">{{ $nv['title'] ?? null }}</span><i class="bi-chevron-down"></i>
-                      </a>
-                      @if(($nv['menu'] ?? null))
-                        <ul class="sub-menu mm-collapse mm-show" aria-expanded="false">
-                          @foreach((($nv['menu'] ?? null) ?? []) as $subnav)
-                            <li class="{{ ($subnav['url'] ?? null) === ($PluginUrl ?? '') ? 'mm-active' : '' }} link">
-                              <a href="{{ !empty($subnav['menu']) ? 'javascript: ;' : \App\Services\Theme\ThemeOutput::url($subnav['url'] ?? '') }}"
-                                 class="{{ !empty($subnav['menu']) ? 'has-arrow' : '' }} waves-effect">
-                                <span>{{ $subnav['name'] ?? null }}</span>
-                              </a>
-                            </li>
-                          @endforeach
-                        </ul>
-                      @endif
-                    </li>
-                  @endforeach
-
-
-                  
-
-
-                    </ul>
+                <ul class="metismenu list-unstyled mm-show" id="side-menu-diy"></ul>
               </div>
               <!-- Sidebar -->
             </div>

@@ -520,10 +520,6 @@ class PublicController extends BaseController
 			return redirect(url("admin/Index/index"));
 		} else {
 			session(["__SP_ADMIN_LOGIN_PAGE_SHOWED_SUCCESS__" => true]);
-			$result = hook_one("admin_login");
-			if (!empty($result)) {
-				return $result;
-			}
 			return "";
 		}
 	}
@@ -532,9 +528,6 @@ class PublicController extends BaseController
 	 */
 	public function doLogin()
 	{
-		if (hook_one("admin_custom_login_open")) {
-			$this->error("您已经通过插件自定义后台登录！");
-		}
 		$loginAllowed = session("__LOGIN_BY_CMF_ADMIN_PW__");
 		if (empty($loginAllowed)) {
 			$this->error("非法登录!", cmf_get_root() . "/");
@@ -727,11 +720,6 @@ class PublicController extends BaseController
 	private function attemptAdminLogin()
 	{
 		$data = ["data" => [], "status" => 400, "msg" => ""];
-		if (hook_one("admin_custom_login_open")) {
-			$data["msg"] = "您已经通过插件自定义后台登录";
-			$data["status"] = 205;
-			return json($data);
-		}
 		$loginAllowed = true;
 		if (empty($loginAllowed)) {
 			$data["msg"] = "非法登录";
@@ -754,12 +742,6 @@ class PublicController extends BaseController
 		if ($this->adminLoginBlocked($name, $ip)) {
 			$data["msg"] = lang("ADMIN_USER_DISABLE");
 			return json($data);
-		}
-		$hook_res = hook("auth_admin_login");
-		foreach ($hook_res as $v) {
-			if ($v["status"] === false) {
-				return json(["status" => 400, "msg" => lang($v["msg"])]);
-			}
 		}
 		if (strpos($name, "@") > 0) {
 			$where["user_email"] = $name;
@@ -808,7 +790,6 @@ class PublicController extends BaseController
 				$curl_multi_data[0] = ["url" => "async", "data" => $arr_admin];
 				asyncCurlMulti($curl_multi_data);
 				session_write_close();
-				hook("admin_login", ["adminid" => $result["id"], "admin" => $result["user_login"], "nickname" => $result["user_nickname"]]);
 				if (in_array($result["language"], ["zh-cn", "zh-hk", "en-us"])) {
 					\App\Support\ThinkDbBridge::name("user")->where("id", $result["id"])->update(["language" => "CN"]);
 				}
@@ -946,7 +927,6 @@ class PublicController extends BaseController
 		}
 		try {
 			admin_log1();
-			hook("admin_logout", ["adminid" => $adminid]);
 		} catch (\Throwable $e) {
 			report($e);
 		} finally {

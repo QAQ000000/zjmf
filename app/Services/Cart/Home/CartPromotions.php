@@ -42,10 +42,6 @@ final class CartPromotions
 				return jsons(["status" => 406, "msg" => $res["msg"]]);
 			}
 			$id = \App\Support\ThinkDbBridge::name("promo_code")->where("code", $promo)->value("id");
-			$hook = $this->context->hook_one("after_shop_add_promo", ["uid" => $uid, "id" => $id]);
-			if (!empty($hook) && $hook["status"] != 200) {
-				return jsons(["status" => 400, "msg" => $hook["msg"] ?: "优惠码不可用"]);
-			}
 			$param = $request->param();
 			$pos = [];
 			if (isset($param["pos"]) && is_array($param["pos"]) && !empty($param["pos"])) {

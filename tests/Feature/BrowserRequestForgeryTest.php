@@ -110,7 +110,7 @@ class BrowserRequestForgeryTest extends TestCase
 
         $_COOKIE['client_fixture_token'] = $token;
         try {
-            foreach (['openapi', 'v1'] as $prefix) {
+            foreach (['openapi'] as $prefix) {
                 $this->putJson('/'.$prefix.'/password', [], ['Origin' => 'https://external.example.test'])
                     ->assertOk()->assertJsonPath('status', 405);
                 $this->putJson('/'.$prefix.'/password', [], ['Authorization' => 'Bearer '.$token])

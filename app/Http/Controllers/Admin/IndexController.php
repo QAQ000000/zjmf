@@ -25,8 +25,6 @@ class IndexController extends AdminBaseController
 	public function initialize()
 	{
 		$adminSettings = cmf_get_option("admin_settings");
-		if (empty($adminSettings["admin_password"]) || $this->request->path() == $adminSettings["admin_password"]) {
-		}
 		$app_lang = app_lang();
 		$this->data2 = [["name" => "Client", "value" => $app_lang["tablelist_client"]], ["name" => "Products", "value" => $app_lang["tablelist_products"]], ["name" => "Tickets", "value" => $app_lang["tablelist_tickets"]], ["name" => "Invoice", "value" => $app_lang["tablelist_invoice"]], ["name" => "Orders", "value" => $app_lang["tablelist_orders"]]];
 		$customfields = \App\Support\ThinkDbBridge::name("customfields")->field("id,fieldname")->where("type", "client")->select()->toArray();
@@ -50,10 +48,6 @@ class IndexController extends AdminBaseController
 		$date = $this->journalDate($this->request->param()["time"] ?? null);
 		if ($date === null) {
 			return jsonrule(["status" => 400, "msg" => "日期格式错误"]);
-		}
-		$content = hook_one("admin_index_index_view");
-		if (!empty($content)) {
-			return $content;
 		}
 		$menus = $this->adminMenuTree();
 		$this->assign("menus", $menus);
@@ -89,10 +83,6 @@ class IndexController extends AdminBaseController
 		$date = $this->journalDate($this->request->param()["time"] ?? null);
 		if ($date === null) {
 			return jsonrule(["status" => 400, "msg" => "日期格式错误"]);
-		}
-		$content = hook_one("admin_index_index_view");
-		if (!empty($content)) {
-			return $content;
 		}
 		$menus = $this->adminMenuTree();
 		[$logs, $num] = $this->readJournal($date);
@@ -153,7 +143,7 @@ class IndexController extends AdminBaseController
 			return $model->menuTree();
 		}
 
-		return $cache->tags("admin_menus")->rememberForever("admin_menus_" . cmf_get_current_admin_id(), $model->menuTree(...));
+		return $cache->tags("admin_menus")->rememberForever("admin_menus_core_" . cmf_get_current_admin_id(), $model->menuTree(...));
 	}
 	/**
 	 * 时间 2020/9/08 16:48

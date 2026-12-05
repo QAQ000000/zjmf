@@ -230,14 +230,7 @@ function emailSmtpInstall()
 	if (!$installSuccess) {
 		return false;
 	}
-	$methods = get_class_methods($plugin);
-	foreach ($methods as $methodKey => $method) {
-		$methods[$methodKey] = cmf_parse_name($method);
-	}
 	updateconfiguration("email_operator", strtolower($pluginName));
-	$systemHooks = $pluginModel->getHooks(true);
-	$pluginHooks = array_intersect($systemHooks, $methods);
-	$info["hooks"] = implode(",", $pluginHooks);
 	if (!empty($plugin->hasAdmin)) {
 		$info["has_admin"] = 1;
 	} else {
@@ -256,15 +249,6 @@ function emailSmtpInstall()
 	$info["status"] = configuration("shd_allow_email_send");
 	$pluginModel->data($info)->allowField(true)->save();
 	updateconfiguration("shd_allow_email_send", 1);
-	foreach ($pluginHooks as $pluginHook) {
-		\App\Support\ThinkDbBridge::name("hook_plugin")->insert(["hook" => $pluginHook, "plugin" => $pluginName, "status" => 1, "module" => $module]);
-	}
-	\think\facade\Cache::clear("init_hook_plugins");
-	\think\facade\Cache::clear("init_hook_plugins_system_hook_plugins");
-	$menuClientarea = $pluginModel->menuClientarea($pluginName, $module);
-	if (!$menuClientarea) {
-		return false;
-	}
 	return true;
 }
 

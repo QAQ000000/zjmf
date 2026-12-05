@@ -29,9 +29,9 @@ final class LegacyHelperBootstrapCompatibilityTest extends TestCase
 
     public static function bootstrapModes(): iterable
     {
-        yield 'standalone defaults' => ['default', 321, null];
-        yield 'extension calls helpers and provides optional functions' => ['extension', 321, 'extension'];
-        yield 'existing optional functions survive loading' => ['existing', 319, 'existing'];
+        yield 'standalone defaults' => ['default', 318, null];
+        yield 'extension calls helpers and provides optional functions' => ['extension', 318, 'extension'];
+        yield 'existing optional functions survive loading' => ['existing', 316, 'existing'];
     }
 
     #[DataProvider('bootstrapModes')]
@@ -100,6 +100,7 @@ final class LegacyHelperBootstrapCompatibilityTest extends TestCase
         $registered = array_values(array_diff(get_defined_functions()['user'], $before));
         echo json_encode([
             'registered' => count($registered),
+            'retired' => array_values(array_intersect(['hook_add', 'shd_addon_url', 'getSystemHook'], $registered)),
             'zjmf_loads' => $GLOBALS['zjmf_loads'],
             'zjmf_calls' => $GLOBALS['zjmf_calls'],
             'extension_loads' => $GLOBALS['extension_loads'] ?? 0,
@@ -122,6 +123,7 @@ final class LegacyHelperBootstrapCompatibilityTest extends TestCase
         $result = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
 
         $this->assertSame($registeredFunctions, $result['registered']);
+        $this->assertSame([], $result['retired']);
         $this->assertSame(1, $result['zjmf_loads']);
         $this->assertSame(['Fixture Cloud', 'fixture-admin', 3, true, true], $result['zjmf_calls']);
         $this->assertSame([

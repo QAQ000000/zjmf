@@ -185,7 +185,6 @@ class UserController extends AdminBaseController
 				return jsonrule(["status" => 400, "msg" => lang("ADD FAIL") . $e->getMessage()]);
 			}
 			active_log_final(sprintf($this->lang["User_admin_create_success"], $aid));
-			hook("add_admin", ["adminid" => $aid]);
 			return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
 		}
 		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
@@ -433,7 +432,6 @@ class UserController extends AdminBaseController
 			}
 			active_log_final(sprintf($this->lang["User_admin_edit_page_success"], $uid, $dec), $uid);
 			unset($dec);
-			hook("edit_admin", ["adminid" => $uid]);
 			return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
 		}
 		return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);
@@ -472,7 +470,6 @@ class UserController extends AdminBaseController
 			return jsonrule(["status" => 400, "msg" => lang("DELETE FAIL")]);
 		}
 		active_log_final(sprintf($this->lang["User_admin_delete_success"], $id));
-		hook("delete_admin", ["adminid" => $id]);
 		return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
 	}
 	/**
@@ -672,7 +669,6 @@ class UserController extends AdminBaseController
 				active_log_final(sprintf($this->lang["User_admin_edit_page_success"], $uid, $dec), $uid);
 			}
 			unset($dec);
-			hook("edit_admin", ["adminid" => $uid]);
 			return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
 		} else {
 			return jsonrule(["status" => 400, "msg" => lang("ERROR MESSAGE")]);

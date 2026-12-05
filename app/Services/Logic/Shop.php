@@ -205,8 +205,6 @@ class Shop
 			$i = count($this->cart_data["products"]) - 1;
 		} else {
 			$i = 0;
-			$hook_data = ["pid" => $pid, "serverid" => $serverid, "currencyid" => $currencyid, "configoption" => $configoption, "customfield" => $customfield, "qty" => $qty, "host" => $host, "password" => $password];
-			hook("shopping_cart_add_product", $hook_data);
 		}
 		return ["status" => "success", "i" => $i];
 	}
@@ -239,9 +237,6 @@ class Shop
 			$this->cart_data = null;
 		} else {
 			$this->cart_data = $cart_data;
-		}
-		if (!empty($remove_data)) {
-			hook("shopping_cart_remove_product", $remove_data);
 		}
 		$this->save();
 		return ["status" => "success"];
@@ -367,7 +362,6 @@ class Shop
 		$cart_data["products"][$i]["qty"] = $qty;
 		$this->cart_data = $cart_data;
 		$this->save();
-		hook("shopping_cart_modify_num", ["pid" => $pid, "num" => $qty]);
 		return ["status" => "success", "msg" => "修改产品数量成功"];
 	}
 	public function addPromo($promo = "")

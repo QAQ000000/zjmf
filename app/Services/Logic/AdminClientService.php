@@ -449,8 +449,6 @@ class AdminClientService
             if (DB::table("affiliates")->where("uid", $uid)->value("id")) {
                 return ["status" => 400, "msg" => "客户存在推广账户，请保留账户档案"];
             }
-
-            hook("pre_client_delete", ["userid" => $uid]);
             $hostIds = array_column($hosts, "id");
             DB::table("customfieldsvalues")->whereIn("relid", $hostIds)
                 ->whereExists(static function (Builder $query): void {

@@ -6,7 +6,6 @@ namespace Tests\Fixtures {
         public static bool $smsEnabled = false;
         public static array $logs = [];
         public static array $notifications = [];
-        public static array $hooks = [];
         public static array $replies = [];
     }
 }
@@ -33,8 +32,4 @@ namespace App\Http\Controllers\Api {
         \Tests\Fixtures\FinalApiOptionalEffects::$logs[] = [$description, $uid];
     }
 
-    function hook($name, $data)
-    {
-        \Tests\Fixtures\FinalApiOptionalEffects::$hooks[$name] = $data;
-    }
 }

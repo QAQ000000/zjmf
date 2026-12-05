@@ -36,8 +36,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
                     Route::get('document', [App\Http\Controllers\OpenApi\DocumentController::class, 'index']);
                     Route::get('openapi/document', [App\Http\Controllers\OpenApi\DocumentController::class, 'index']);
 
-                    foreach (['openapi', 'v1'] as $prefix) {
-                        Route::prefix($prefix)->group(base_path('routes/openapi.php'));
+                    Route::prefix('openapi')->group(base_path('routes/openapi.php'));
+                    foreach (['v1', 'addons', 'plugin'] as $retiredPrefix) {
+                        Route::any($retiredPrefix.'/{path?}', static fn () => abort(404))->where('path', '.*');
                     }
                 });
 

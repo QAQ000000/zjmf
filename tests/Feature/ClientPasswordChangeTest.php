@@ -114,7 +114,7 @@ class ClientPasswordChangeTest extends TestCase
         updateConfiguration('is_captcha', '1');
         updateConfiguration('allow_resetpwd_captcha', '1');
         $this->authorize();
-        $token = $this->getJson('/v1/captcha?name=allow_resetpwd_captcha')
+        $token = $this->getJson('/openapi/captcha?name=allow_resetpwd_captcha')
             ->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
         $this->assertSame('client:7', Cache::get('code_'.$token)['account']);
         tp_cache('modify_password_owner@example.test', '241672');
@@ -136,19 +136,19 @@ class ClientPasswordChangeTest extends TestCase
         ] as $setting => $value) {
             updateConfiguration($setting, $value);
         }
-        $token = $this->getJson('/v1/captcha?name=allow_login_email_captcha')
+        $token = $this->getJson('/openapi/captcha?name=allow_login_email_captcha')
             ->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
         $payload = ['email' => ['email' => 'owner@example.test', 'password' => self::OLD_PASSWORD,
             'idtoken' => $token, 'captcha' => $GLOBALS['code']]];
 
-        $this->postJson('/v1/login', $payload)->assertOk()->assertJsonPath('status', 400)
+        $this->postJson('/openapi/login', $payload)->assertOk()->assertJsonPath('status', 400)
             ->assertJsonStructure(['msg' => ['second_verify']]);
         $this->assertSame('second_verify', Cache::get('code_'.$token)['stage']);
         Cache::put('verification_code_second_emailowner@example.test', '613524', 300);
-        $this->postJson('/v1/second_verify', ['account' => 'owner@example.test', 'code' => '613524'])
+        $this->postJson('/openapi/second_verify', ['account' => 'owner@example.test', 'code' => '613524'])
             ->assertOk()->assertJsonPath('status', 200);
-        $this->postJson('/v1/login', $payload)->assertOk()->assertJsonPath('status', 200);
-        $this->postJson('/v1/login', $payload)->assertOk()->assertJsonPath('require_captcha', true);
+        $this->postJson('/openapi/login', $payload)->assertOk()->assertJsonPath('status', 200);
+        $this->postJson('/openapi/login', $payload)->assertOk()->assertJsonPath('require_captcha', true);
     }
 
     public function test_openapi_phone_password_challenge_matches_the_stored_dialing_code(): void
@@ -159,7 +159,7 @@ class ClientPasswordChangeTest extends TestCase
         updateConfiguration('allow_login_phone', '1');
         updateConfiguration('allow_login_phone_captcha', '1');
         DB::table('clients')->where('id', 7)->update(['phonenumber' => '7012345678', 'phone_code' => '44']);
-        $url = '/v1/captcha?' . http_build_query([
+        $url = '/openapi/captcha?' . http_build_query([
             'name' => 'allow_login_phone_captcha', 'account' => '7012345678', 'phone_code' => '+44',
         ]);
         foreach (['86' => 'wrong phone area code', '' => 'login successful'] as $dialCode => $expected) {
@@ -169,7 +169,7 @@ class ClientPasswordChangeTest extends TestCase
             if ($dialCode !== '') {
                 $phone['phone_code'] = (string) $dialCode;
             }
-            $this->postJson('/v1/login', ['phone' => $phone])->assertOk()->assertJsonPath('msg', $expected);
+            $this->postJson('/openapi/login', ['phone' => $phone])->assertOk()->assertJsonPath('msg', $expected);
         }
     }
 

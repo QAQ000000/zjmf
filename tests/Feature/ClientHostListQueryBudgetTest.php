@@ -19,7 +19,7 @@ final class ClientHostListQueryBudgetTest extends TestCase
 
         $this->createProductEditTables([
             'configuration', 'clients', 'currencies', 'plugin', 'hook_plugin', 'host', 'products', 'product_groups',
-            'orders', 'cancel_requests', 'dcim_servers', 'nav_group', 'menu_active', 'menus', 'certssl_orderinfo',
+            'orders', 'cancel_requests', 'dcim_servers', 'nav_group', 'menu_active', 'menus', 'nav', 'certssl_orderinfo',
             'host_config_options', 'product_config_options', 'product_config_options_sub', 'product_config_links',
             'product_config_groups', 'product_config_options_links', 'pricing', 'customfields', 'customfieldsvalues',
             'downloads', 'product_downloads', 'servers',
@@ -41,6 +41,7 @@ final class ClientHostListQueryBudgetTest extends TestCase
             'id' => 1,
             'nav_list' => json_encode([['id' => 0, 'templatePage' => 'service', 'relid' => '21,22']]),
         ]);
+        DB::table('nav')->insert(['id' => 0, 'url' => 'service', 'nav_type' => 2, 'plugin' => '']);
         DB::table('product_groups')->insert(['id' => 1, 'name' => 'Servers']);
         DB::table('products')->insert([
             ['id' => 21, 'name' => 'Cloud node', 'type' => 'other', 'api_type' => 'normal', 'gid' => 1, 'groupid' => 1, 'pay_type' => '{"pay_type":"recurring"}'],

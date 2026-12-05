@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Services\Logic\Host;
-use App\Services\PluginManager;
 use app\admin\command\Cron;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
@@ -30,9 +29,6 @@ class CronHostExpiryTest extends TestCase
         DB::table('products')->insert(['id' => 3, 'type' => 'cloud']);
         DB::table('host')->insert(['id' => 5, 'uid' => 7, 'productid' => 3, 'nextduedate' => $this->due]);
         DB::table('clients')->insert(['id' => 7, 'username' => 'Customer']);
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
     }
 
     public function test_suspension_rechecks_the_due_date_after_the_candidate_query(): void

@@ -263,7 +263,7 @@ class OpenApiBatchRenewPreviewTest extends TestCase
         $this->assertFalse($product->checkProductPrice(11, 'monthly', 1));
         $this->assertSame([], $product->getProductCycle(11, 1, 41, 'quarterly', '18.25'));
 
-        $route = '/v1/hosts/renew/batch';
+        $route = '/openapi/hosts/renew/batch';
         $payload = ['ids' => [41], 'billingcycles' => [41 => 'monthly']];
         $this->getJson($route.'?'.http_build_query($payload), $this->identity())
             ->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('data');

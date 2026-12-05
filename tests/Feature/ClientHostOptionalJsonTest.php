@@ -18,7 +18,7 @@ final class ClientHostOptionalJsonTest extends TestCase
         parent::setUp();
         $this->createProductEditTables([
             'configuration', 'clients', 'contacts', 'currencies', 'products', 'product_groups',
-            'nav_group', 'menu_active', 'menus', 'host', 'orders', 'invoices', 'promo_code', 'plugin', 'customfields',
+            'nav_group', 'menu_active', 'menus', 'nav', 'host', 'orders', 'invoices', 'promo_code', 'plugin', 'customfields',
             'customfieldsvalues', 'product_upgrade_products', 'product_config_links',
             'product_config_groups', 'product_config_options', 'product_config_options_sub',
             'product_config_options_links', 'host_config_options', 'pricing', 'servers',
@@ -41,6 +41,7 @@ final class ClientHostOptionalJsonTest extends TestCase
         DB::table('nav_group')->insert(['id' => 1, 'groupname' => 'Fixture group']);
         DB::table('menu_active')->insert(['type' => 'client', 'menuid' => 1]);
         DB::table('menus')->insert(['id' => 1, 'nav_list' => '[{"id":0,"templatePage":"service","relid":"21"}]']);
+        DB::table('nav')->insert(['id' => 0, 'url' => 'service', 'nav_type' => 2, 'plugin' => '']);
         DB::table('servers')->insert(['id' => 3, 'server_type' => 'dcim']);
         DB::table('orders')->insert(['id' => 31, 'uid' => 7, 'invoiceid' => 32, 'create_time' => 1700000000]);
         DB::table('invoices')->insert(['id' => 32, 'uid' => 7, 'status' => 'Unpaid']);

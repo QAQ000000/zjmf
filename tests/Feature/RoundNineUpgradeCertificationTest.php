@@ -51,7 +51,7 @@ final class RoundNineUpgradeCertificationTest extends TestCase
 
     public static function invalidCertificationParameters(): iterable
     {
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach (['person', 'company'] as $kind) {
                 foreach ([
                     'missing' => [], 'empty' => ['card_type' => ''], 'boolean' => ['card_type' => true],
@@ -76,7 +76,7 @@ final class RoundNineUpgradeCertificationTest extends TestCase
 
     public static function certificationRoutes(): iterable
     {
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach (['person', 'company'] as $kind) {
                 foreach ([0, '0', 1, '1'] as $cardType) {
                     yield $prefix.' '.$kind.' '.get_debug_type($cardType).' '.$cardType => [
@@ -108,7 +108,7 @@ final class RoundNineUpgradeCertificationTest extends TestCase
 
     public static function missingCertificationFields(): iterable
     {
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach (['person', 'company'] as $kind) {
                 yield "$prefix $kind" => ["/$prefix/real_name_auth/$kind"];
             }
@@ -157,7 +157,6 @@ final class RoundNineUpgradeCertificationTest extends TestCase
     public static function prefixes(): iterable
     {
         yield 'openapi' => ['openapi'];
-        yield 'v1' => ['v1'];
     }
 
     #[DataProvider('prefixes')]
@@ -177,7 +176,7 @@ final class RoundNineUpgradeCertificationTest extends TestCase
 
     public static function invalidUpgradeParameters(): iterable
     {
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach ([
                 'missing product' => ['hosts/11/actions/upgrade', [], 'Please select an item'],
                 'array product' => ['hosts/11/actions/upgrade', ['product_id' => ['21']], 'Please select an item'],
@@ -208,7 +207,7 @@ final class RoundNineUpgradeCertificationTest extends TestCase
 
     public static function upgradeConfigRoutes(): iterable
     {
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach (['hosts', 'products'] as $type) {
                 yield "$prefix $type" => ["/$prefix/$type/11/actions/upgradeconfig"];
             }
@@ -229,7 +228,7 @@ final class RoundNineUpgradeCertificationTest extends TestCase
 
     public static function expiredPromoQuotes(): iterable
     {
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach ([
                 ['PUT', 'hosts/11/actions/upgrade/promo', 'product', 'Please select a new product'],
                 ['DELETE', 'hosts/11/actions/upgrade/promo', 'product', 'Please select a new product'],
@@ -274,7 +273,7 @@ final class RoundNineUpgradeCertificationTest extends TestCase
 
     public static function missingPromoCodes(): iterable
     {
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach ([
                 ['hosts/11/actions/upgrade/promo', 'promo_code', '未检测到优惠码'],
                 ['hosts/11/actions/upgradeconfig/promo', 'pormo_code', 'Invalid offer code'],

@@ -110,4 +110,28 @@ async function verifyTwiceConfirm(directory, inventory) {
     assert.equal(settingsLoads, 3);
 }
 
-module.exports = {verifyTwiceConfirm, verifyVncConsole};
+function verifyRetiredAddonMenus(directory, inventory) {
+    const options = [];
+    loadPage(directory, inventory, '7abe', {zjmf_cw_lang: {}}, {
+        '2877': {a(component) { options.push(component); return {exports: component}; }},
+    });
+    const header = options.find(component => component.methods?.activeMenus);
+    assert.ok(header, 'Compiled admin header contains the menu filter');
+    const saved = [
+        {name: 'plugins', url: '/admin/plugins'},
+        {name: 'settings', list: [
+            {name: 'old-addon', url: '/module-plugin'},
+            {name: 'legacy-addon', url: '/admin/addons?_plugin=old'},
+            {name: 'paymentInterface', url: '/payment-interface'},
+        ]},
+        {name: 'servers', url: '/module-management'},
+    ];
+    const filtered = header.methods.activeMenus.call(header.methods, saved);
+    assert.deepEqual(JSON.parse(JSON.stringify(filtered)), [
+        {name: 'settings', list: [{name: 'paymentInterface', url: '/payment-interface'}]},
+        {name: 'servers', url: '/module-management'},
+    ]);
+    assert.equal(saved[1].list.length, 3, 'Filtering does not mutate the stored menu snapshot');
+}
+
+module.exports = {verifyTwiceConfirm, verifyVncConsole, verifyRetiredAddonMenus};

@@ -576,6 +576,9 @@ namespace Tests\Feature {
             Schema::create('nav', function (Blueprint $table) {
                 $table->id();
                 $table->string('url');
+                $table->string('plugin')->default('');
+                $table->integer('nav_type')->default(2);
+                $table->text('lang')->default('');
             });
             DB::table('menu_active')->insert(['type' => 'client', 'menuid' => 1]);
             DB::table('menus')->insert([

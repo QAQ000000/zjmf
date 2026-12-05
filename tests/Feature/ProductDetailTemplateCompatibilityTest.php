@@ -2,13 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Services\PluginManager;
 use App\Services\Theme\BladeRenderer;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use Illuminate\Http\Request;
-use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -22,9 +20,6 @@ class ProductDetailTemplateCompatibilityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->with('template_after_servicedetail_suspended', ['hostid' => 71])->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
         $this->app->instance('request', Request::create('/servicedetail?id=71'));
     }
 

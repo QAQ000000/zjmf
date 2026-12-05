@@ -43,7 +43,10 @@ abstract class Plugin
 		defined("VIEW_TEMPLATE_DEFAULT") || define("VIEW_TEMPLATE_DEFAULT", "default");
 		$this->name = $this->getName();
 		$nameCStyle = \think\Loader::parseName($this->name);
-		$module = explode("\\", get_class($this))[0] ?: "addons";
+		$module = explode("\\", get_class($this))[0];
+		if (!in_array($module, \app\admin\model\PluginModel::DRIVER_MODULES, true)) {
+			throw new \InvalidArgumentException("Unsupported business driver type.");
+		}
 		$module = $module . "/";
 		$this->pluginPath = plugin_root() . "" . $module . $nameCStyle . "/";
 		if (!is_dir($this->pluginPath)) {

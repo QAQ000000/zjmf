@@ -8,7 +8,6 @@ use App\Jobs\SendActivationMarketingJob;
 use App\Jobs\SendMailJob;
 use App\Jobs\SendSmsJob;
 use App\Services\Logic\HostDriverDispatcher;
-use App\Services\PluginManager;
 use App\Support\SiteDataCache;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
@@ -24,9 +23,6 @@ class ZjmfServiceProvider extends ServiceProvider
         $this->app->singleton(HostDriverDispatcher::class);
         $this->app->singleton(SiteDataCache::class);
         $this->app->scoped(\App\Services\Captcha\CaptchaDriverRegistry::class);
-        $this->app->singleton(PluginManager::class, function () {
-            return new PluginManager(config('zjmf.paths.plugins'));
-        });
 
         $this->registerLegacyAliases();
         $this->registerPluginAutoloader();
@@ -34,7 +30,8 @@ class ZjmfServiceProvider extends ServiceProvider
 
     protected function registerPluginAutoloader(): void
     {
-        $pluginTypes = config('zjmf.plugin_types', ['gateways', 'addons', 'certification', 'sms', 'mail', 'oauth', 'servers', 'behavior']);
+        $supported = ['gateways', 'certification', 'sms', 'mail', 'oauth', 'servers'];
+        $pluginTypes = array_intersect(config('zjmf.plugin_types', $supported), $supported);
         $pluginsRoot = rtrim((string) config('zjmf.paths.plugins', public_path('plugins')), '/\\');
 
         spl_autoload_register(static function (string $class) use ($pluginTypes, $pluginsRoot): void {

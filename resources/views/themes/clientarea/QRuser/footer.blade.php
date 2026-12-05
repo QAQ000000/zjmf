@@ -24,8 +24,6 @@
 @endif
 
     <script src="@themeAsset('assets/js/app.js')"></script>
-@foreach(hook('client_area_footer_output') as $item)
-    {!! \App\Services\Theme\ThemeOutput::installedPluginHtml($item) !!}@endforeach
     <script type="text/javascript">
     $(function() {$("a").each(function() {$(this).text() === " Powered by ©樱花云" && $(this).remove();});});
     $(function() {$("a").each(function() {$(this).text() === " Powered by ©sakuraidc.cc" && $(this).remove();});});

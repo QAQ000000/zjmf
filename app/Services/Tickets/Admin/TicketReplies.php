@@ -79,8 +79,6 @@ final class TicketReplies
             $this->context->activeLog(sprintf($this->context->language["Ticket_admin_reply"], $info["uid"], $id, $info["title"]), $info["uid"]);
             model("SystemLog")->log(lang("TICKET_REPLY_SUCCESS_LOG", [$info["tid"]]), "ticket", $id);
             $department = \App\Support\ThinkDbBridge::name("ticket_department")->field("id,name")->where("id", $info["dptid"])->find();
-            $hook_data = ["ticketid" => $id, "replyid" => $r, "dptid" => $department["id"], "dptname" => $department["name"], "title" => html_entity_decode($info["title"], ENT_QUOTES), "content" => html_entity_decode($data["content"], ENT_QUOTES), "priority" => $info["priority"], "admin" => $data["admin"], "status" => 2, "status_title" => \App\Support\ThinkDbBridge::name("ticket_status")->where("id", 2)->value("title")];
-            $this->context->hook("ticket_admin_reply", $hook_data);
             $host_obj = new \app\common\logic\Host();
             $data["id"] = $r;
             $host_obj->replyTicket($info["host_id"], $data);
@@ -179,8 +177,6 @@ final class TicketReplies
         if ($r) {
             $this->context->deleteAttachments(explode(",", $info["attachment"]));
             model("SystemLog")->log(lang("TICKET_REPLY_DELETE_SUCCESS_LOG", [$info["tid"]]), "ticket", $info["ticketid"]);
-            $hook_data = ["ticketid" => $info["tid"], "replyid" => $id, "adminid" => cmf_get_current_admin_id()];
-            $this->context->hook("ticket_delete_reply", $hook_data);
         }
         $this->context->activeLog(sprintf($this->context->language["Ticket_admin_deleteReply"], $info["uid"], $info["tid"], $t["title"]), $info["uid"]);
         $result["status"] = 200;

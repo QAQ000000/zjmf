@@ -14,7 +14,7 @@ $role = $argv[3] ?? '';
 $prefix = getenv('ADMIN_PATH') ?: 'admin';
 $authenticated = in_array($role, ['admin', 'restricted'], true);
 $routes = array_map(static fn (string $route): string => '/'.$prefix.'/'.$route,
-    ['plugins', 'pl_index/addons', 'common', 'community/configLang', 'community/clientConfigLang']);
+    ['index', 'pl_index/gateways', 'common', 'community/configLang', 'community/clientConfigLang']);
 if (PHP_SAPI !== 'cli' || !is_dir($fixture) || !in_array(parse_url($uri, PHP_URL_PATH), $routes, true)) {
     exit(2);
 }
@@ -25,8 +25,8 @@ if ($admin === false) {
     exit(2);
 }
 $public = $fixture.'/public';
-if (!is_dir($public.'/plugins/addons/browser_fixture')) {
-    mkdir($public.'/plugins/addons/browser_fixture', 0755, true);
+if (!is_dir($public)) {
+    mkdir($public, 0755, true);
 }
 if (!is_link($public.'/admin')) {
     symlink($admin, $public.'/admin');
@@ -76,17 +76,6 @@ $app->instance(LegacyHttpClient::class, new class extends LegacyHttpClient
         return ['status' => 200, 'data' => []];
     }
 });
-
-class AdminBrowserFixtureAddon
-{
-    public array $info = [
-        'name' => 'BrowserFixture', 'title' => 'Fixture browser addon',
-        'description' => 'Isolated addon listing', 'author' => 'Fixture',
-        'version' => '1.0.0', 'type' => 1,
-    ];
-}
-
-class_alias(AdminBrowserFixtureAddon::class, 'addons\\browser_fixture\\BrowserFixturePlugin');
 
 DB::statement('CREATE TABLE shd_options (option_name TEXT, option_value TEXT)');
 DB::statement('CREATE TABLE shd_configuration (setting TEXT, value TEXT)');

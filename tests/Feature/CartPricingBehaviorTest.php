@@ -14,7 +14,6 @@ use App\Jobs\SendSmsJob;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Shop;
 use App\Services\Logic\Sms;
-use App\Services\PluginManager;
 use app\queue\job\AutoCreate;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
@@ -23,7 +22,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
-use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -1056,7 +1054,7 @@ class CartPricingBehaviorTest extends TestCase
     }
 
     #[DataProvider('provisioningCases')]
-    public function test_settlement_hook_observes_committed_order_and_legacy_provisioning_order(
+    public function test_settlement_commits_the_order_before_provisioning_and_paid_invoice_dispatch(
         string $channel, string $autoSetup, string $cycle, bool $zeroTotal
     ): void {
         DB::table('products')->where('id', 11)->update([
@@ -1080,20 +1078,6 @@ class CartPricingBehaviorTest extends TestCase
                 $events[] = [AutoCreate::class, DB::transactionLevel(), DB::table('invoices')->value('status'), $data['data']['hid']];
             }
         });
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturnUsing(function ($name, $payload) use (&$events): array {
-            if ($name === 'log_activity') {
-                $events[] = [$name, DB::transactionLevel(), DB::table('invoices')->value('status')];
-            }
-            if ($name === 'shopping_cart_settle') {
-                $events[] = [$name, DB::transactionLevel(), DB::table('invoices')->value('status'), $payload];
-                $this->assertSame(1, DB::table('orders')->count());
-                $this->assertSame(1, DB::table('host')->count());
-            }
-
-            return [];
-        });
-        $this->app->instance(PluginManager::class, $plugins);
 
         $this->authenticateCustomer();
         $path = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
@@ -1103,23 +1087,20 @@ class CartPricingBehaviorTest extends TestCase
         $invoiceId = (int) DB::table('invoices')->value('id');
         $hostId = DB::table('host')->sole()->id;
         $prePaymentStatus = $cycle === 'free' ? null : 'Unpaid';
-        $expected = [['log_activity', 1, $prePaymentStatus]];
+        $expected = [];
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('host', 1);
+        $this->assertSame(0, DB::transactionLevel());
         if ($autoSetup === 'order') {
             $expected[] = [AutoCreate::class, 0, $prePaymentStatus, $hostId];
         }
-        $expected[] = ['shopping_cart_settle', 0, $prePaymentStatus, [
-            'orderid' => DB::table('orders')->sole()->id,
-            'total' => $zeroTotal ? 0 : 120,
-            'invoiceid' => $invoiceId,
-            'hostid' => [$hostId],
-        ]];
         if ($zeroTotal) {
             $expected[] = $cycle === 'free' ? [AutoCreate::class, 0, null, $hostId] : [InvoicePaidJob::class, 0, 'Paid', $invoiceId];
         }
         $this->assertEquals($expected, $events);
     }
 
-    public static function hookFailureCases(): iterable
+    public static function zeroPriceCases(): iterable
     {
         foreach (['home', 'openapi'] as $channel) {
             yield "$channel, zero invoice" => [$channel, 'monthly'];
@@ -1127,8 +1108,8 @@ class CartPricingBehaviorTest extends TestCase
         }
     }
 
-    #[DataProvider('hookFailureCases')]
-    public function test_failed_settlement_hook_preserves_zero_price_payment_and_fulfillment(string $channel, string $cycle): void
+    #[DataProvider('zeroPriceCases')]
+    public function test_zero_price_settlement_records_payment_and_fulfillment_without_plugins(string $channel, string $cycle): void
     {
         DB::table('products')->where('id', 11)->update([
             'auto_setup' => 'payment',
@@ -1147,24 +1128,11 @@ class CartPricingBehaviorTest extends TestCase
                 $queued[] = [AutoCreate::class, $data['data']['hid']];
             }
         });
-        $hookCalls = 0;
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturnUsing(function (string $name) use (&$hookCalls): array {
-            if ($name === 'shopping_cart_settle') {
-                $this->assertSame(0, DB::transactionLevel());
-                $this->assertDatabaseCount('orders', 1);
-                $hookCalls++;
-                throw new \RuntimeException('synthetic settlement plugin failure');
-            }
-            return [];
-        });
-        $this->app->instance(PluginManager::class, $plugins);
 
         $this->authenticateCustomer();
         $route = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
         $positionKey = $channel === 'home' ? 'pos' : 'position';
         $response = $this->postJson($route, [$positionKey => [0]])->assertOk()->assertJsonPath('status', 1001);
-        $this->assertSame(1, $hookCalls);
         $hostId = DB::table('host')->sole()->id;
         $response->assertJsonPath('data.hostid', [$hostId]);
         if ($cycle === 'free') {
@@ -1197,10 +1165,6 @@ class CartPricingBehaviorTest extends TestCase
                 }
             }
         });
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturn([])->byDefault();
-        $plugins->shouldReceive('hook')->with('shopping_cart_settle', Mockery::type('array'))->once()->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
 
         $this->authenticateCustomer();
         $route = $channel === 'home' ? '/cart/settle' : '/openapi/cart/checkout';
@@ -1551,6 +1515,9 @@ class CartPricingBehaviorTest extends TestCase
         Schema::create('nav', function (Blueprint $table): void {
             $table->integer('id')->primary();
             $table->string('url')->default('');
+            $table->string('plugin')->default('');
+            $table->integer('nav_type')->default(2);
+            $table->text('lang')->default('');
         });
         Schema::create('nav_group', fn (Blueprint $table) => $table->id());
         Schema::create('product_groups', fn (Blueprint $table) => $table->id());

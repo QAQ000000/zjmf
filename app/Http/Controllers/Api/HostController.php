@@ -464,8 +464,6 @@ class HostController
 			$lang = get_system_langs();
 			active_log(sprintf($lang["Ticket_admin_reply"], $info["uid"], $id, $info["title"]), $info["uid"]);
 			model("SystemLog")->log(lang("TICKET_REPLY_SUCCESS_LOG", [$info["tid"]]), "ticket", $id);
-			$hook_data = ["tid" => $id, "content" => $received["content"], "attachment" => $received["attachments"]];
-			hook("ticket_reply_admin", $hook_data);
 		} catch (\Throwable $exception) {
 			report($exception);
 		}
@@ -545,8 +543,6 @@ class HostController
 			asyncCurlMulti($curl_multi_data);
 			active_log(sprintf(get_system_langs()["Ticket_admin_reply"] ?? "回复工单 - User ID:%d - Ticket ID:%d - 标题:%s", $info["uid"], $id, $info["title"]), $info["uid"]);
 			model("SystemLog")->log(lang("TICKET_REPLY_SUCCESS_LOG", [$info["tid"]]), "ticket", $id);
-			$hook_data = ["tid" => $id, "content" => $data["content"], "attachment" => $params["attachment"]];
-			hook("ticket_reply_admin", $hook_data);
 		} else {
 			model("SystemLog")->log(lang("TICKET_REPLY_FAILED_LOG", [$info["tid"]]), "ticket", $id);
 		}

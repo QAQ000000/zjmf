@@ -18,7 +18,6 @@ namespace {
 
 namespace Tests\Feature {
     use App\Services\Http\LegacyHttpClient;
-    use App\Services\PluginManager;
     use Illuminate\Support\Facades\Cache;
     use Illuminate\Support\Facades\DB;
     use PHPUnit\Framework\Attributes\DataProvider;
@@ -66,7 +65,6 @@ namespace Tests\Feature {
             DB::table('ticket_department_admin')->insert(['admin_id' => 1, 'dptid' => 3]);
             DB::table('ticket_status')->insert(['id' => 1, 'title' => 'Pending', 'color' => '#f00']);
             DB::table('ticket')->insert(['id' => 11, 'uid' => 7, 'tid' => '100011', 'host_id' => 51, 'dptid' => 3, 'status' => 1, 'handle' => 1, 'create_time' => time(), 'last_reply_time' => time()]);
-            $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
             $this->withSession(['ADMIN_ID' => 1]);
             $this->withoutExceptionHandling();
         }

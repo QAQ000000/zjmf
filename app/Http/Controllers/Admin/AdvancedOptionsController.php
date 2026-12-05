@@ -303,14 +303,6 @@ class AdvancedOptionsController extends AdminBaseController
 				}
 			}
 			$pids = array_unique($pids);
-			foreach ($pids as $pid) {
-				$res_array = hook("product_edit", ["pid" => $pid]);
-				foreach ($res_array as $res) {
-					if ($res["is_resource"] && $res["status"] != 200) {
-						throw new \think\Exception("高级配置项同步至资源池失败,失败原因:" . $res["msg"]);
-					}
-				}
-			}
 			\App\Support\ThinkDbBridge::commit();
 		} catch (\Exception $e) {
 			\App\Support\ThinkDbBridge::rollback();

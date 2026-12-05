@@ -10,7 +10,6 @@ use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\Host;
 use App\Services\Logic\Provision;
-use App\Services\PluginManager;
 use App\Support\HostSyncSignature;
 use app\admin\command\Cron;
 use Illuminate\Database\Schema\Blueprint;
@@ -39,9 +38,6 @@ class UpstreamProvisioningStateTest extends TestCase
             'stream_info' => json_encode(['token' => 'synthetic-callback-token'], JSON_THROW_ON_ERROR),
         ]);
 
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
         $notifications = Mockery::mock(ClientNotifications::class);
         $notifications->shouldReceive('smsRecipient')->andReturn(false);
         $this->app->instance(ClientNotifications::class, $notifications);

@@ -35,7 +35,7 @@ if (!function_exists('cmf_sub_dirs')) {
 }
 
 if (!function_exists('cmf_get_plugin_class')) {
-    function cmf_get_plugin_class(string $name, string $type = 'addons'): string
+    function cmf_get_plugin_class(string $name, string $type): string
     {
         $studly = str_replace(' ', '', ucwords(str_replace(['_', '-'], ' ', $name)));
         return '\\'.cmf_get_plugin_class_shd($studly, $type);
@@ -47,14 +47,6 @@ if (!function_exists('cmf_get_plugin_config')) {
     {
         $row = ThinkDbBridge::name('plugin')->where('name', $name)->value('config');
         return $row ? (json_decode((string) $row, true) ?: []) : [];
-    }
-}
-
-if (!function_exists('hook_one')) {
-    function hook_one(string $hook, mixed $params = null): mixed
-    {
-        $results = function_exists('hook') ? hook($hook, $params) : [];
-        return $results[0] ?? null;
     }
 }
 

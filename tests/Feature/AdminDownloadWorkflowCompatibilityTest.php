@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\DownloadsController;
-use App\Services\PluginManager;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -36,7 +35,6 @@ final class AdminDownloadWorkflowCompatibilityTest extends TestCase
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'download-workflow-test']);
         DB::table('user')->insert(['id' => 1, 'user_login' => 'Fixture admin']);
         DB::table('clients')->insert(['id' => 9, 'username' => 'Fixture client']);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         session(['ADMIN_ID' => 1]);
         mkdir($this->directory.'support', 0700, true);
         mkdir($this->directory.'clients/9', 0700, true);

@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use app\admin\validate\MenuValidate;
 use app\admin\validate\ZjmfFinanceApiValidate;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -43,7 +42,6 @@ class LegacyValidationRuleCompatibilityTest extends TestCase
     public function test_admin_password_update_checks_confirmation_before_saving(): void
     {
         $this->createProductEditTables(['configuration', 'user', 'user_token', 'auth_rule', 'activity_log', 'admin_log']);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->withoutExceptionHandling();
 
         $existingPassword = cmf_password('OldPassword123!');

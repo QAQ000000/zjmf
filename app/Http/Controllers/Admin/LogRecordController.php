@@ -332,8 +332,6 @@ class LogRecordController extends AdminBaseController
 		}
 		$column = $type === "admin_log" ? "logintime" : "create_time";
 		$where = [[$column, "<=", $time]];
-		$hook_data = ["adminid" => cmf_get_current_admin_id(), "type" => $type];
-		hook("before_delete_log", $hook_data);
 		switch ($type) {
 			case "system_log":
 				$count = \App\Support\ThinkDbBridge::name("activity_log")->where($where)->where("user", "neq", "System")->delete();

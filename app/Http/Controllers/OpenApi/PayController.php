@@ -161,7 +161,6 @@ class PayController extends \App\Http\Controllers\Home\CommonController
 				report($e);
 				return json(["status" => 400, "msg" => "Payment failed:Insufficient balance"]);
 			}
-			hook("invoice_paid", ["invoice_id" => $invoiceid]);
 			$invoice_logic = new \app\common\logic\Invoices();
 			$invoice_logic->processPaidInvoice($invoiceid);
 			$result["status"] = 1001;

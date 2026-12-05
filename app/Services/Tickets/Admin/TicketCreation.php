@@ -132,8 +132,6 @@ final class TicketCreation
             foreach ($data["attachment"] as $k => $v) {
                 $data["attachment"][$k] = config("ticket_attachments") . $v;
             }
-            $hook_data = ["ticketid" => $r, "tid" => $data["tid"], "uid" => \intval($uid), "dptid" => $data["dptid"], "dptname" => \App\Support\ThinkDbBridge::name("ticket_department")->where("id", $data["dptid"])->value("name"), "title" => html_entity_decode($data["title"], ENT_QUOTES), "content" => html_entity_decode($data["content"], ENT_QUOTES), "priority" => $data["priority"], "attachment" => $data["attachment"] ?: []];
-            $this->context->hook("ticket_open_admin", $hook_data);
         }
         $result["status"] = 200;
         $result["msg"] = lang("ADD SUCCESS");

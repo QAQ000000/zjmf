@@ -122,7 +122,6 @@ class Upgrade
             fn (...$arguments) => $this->completePaidUpgrade(...$arguments),
             fn (...$arguments) => $this->allowUpgradeProducts(...$arguments),
             fn (...$arguments) => $this->getProductUpgradeConfig(...$arguments),
-            static fn (...$arguments) => hook(...$arguments),
             static fn (...$arguments) => time(...$arguments),
             static fn (...$arguments) => date(...$arguments),
             static fn (...$arguments) => microtime(...$arguments),

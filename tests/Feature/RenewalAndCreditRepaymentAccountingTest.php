@@ -11,7 +11,6 @@ use App\Services\Logic\InvoiceCombination;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\PaidInvoiceDispatches;
 use App\Services\Logic\Renew;
-use App\Services\PluginManager;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
@@ -23,8 +22,6 @@ use Tests\TestCase;
 class RenewalAndCreditRepaymentAccountingTest extends TestCase
 {
     private const DUE_DATE = '2027-01-15 UTC';
-
-    private array $hooks = [];
 
     protected function setUp(): void
     {
@@ -38,10 +35,6 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
 
         $this->mock(Email::class)->shouldReceive('sendEmailBase')->andReturn(true);
         $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturnUsing(function ($hook, $data) {
-            $this->hooks[] = [$hook, $data, DB::transactionLevel()];
-            return [];
-        });
 
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'synthetic-renewal']);
         DB::table('clients')->insert(['id' => 7, 'credit' => '30.00', 'bill_repayment_period' => 7, 'defaultgateway' => 'fixture']);
@@ -109,7 +102,6 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->assertEquals($due, DB::table('invoices')->find($result['invoice_id'])->due_time);
         $this->assertSame(500, $invoices->createRenew(51, 0, true, $due)['status']);
         $this->assertSame([$result['invoice_id']], DB::table('invoices')->pluck('id')->all());
-        $this->assertContains(['renew_invoice_create', ['invoiceid' => $result['invoice_id'], 'hostid' => 51], 0], $this->hooks);
     }
 
     public function test_historical_early_repayment_does_not_rebind_other_invoices(): void
@@ -352,7 +344,6 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->assertSame($invoiceId, $credit->relid);
         $this->assertSame('Y', DB::table('renew_cycle')->sole()->paid);
         $this->assertSame(strtotime('2027-02-15 UTC'), DB::table('host')->find(51)->nextduedate);
-        $this->assertSame([['invoice_paid', ['invoiceid' => $invoiceId], 0]], $this->hooks);
     }
 
     public function test_balance_renewal_keeps_the_snapshot_supplier_after_product_rebind(): void
@@ -492,7 +483,6 @@ class RenewalAndCreditRepaymentAccountingTest extends TestCase
         $this->assertSame('N', DB::table('renew_cycle')->sole()->paid);
         $this->assertSame(strtotime(self::DUE_DATE), DB::table('host')->find(51)->nextduedate);
         $this->assertSame(0, DB::table('credit')->count());
-        $this->assertSame([], $this->hooks);
     }
 
     public function test_cancellation_only_targets_live_and_unpaid_host_items(): void

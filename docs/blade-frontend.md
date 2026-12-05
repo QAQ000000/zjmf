@@ -9,12 +9,14 @@
 | 用户中心 | `/clientarea`、`/service`、`/servicedetail`、`/billing` 等 | `resources/views/themes/clientarea/QRuser/`、`public/themes/clientarea/QRuser/` |
 | 登录与账号 | `/login`、`/register`、`/pwreset` | QRuser 对应 Blade 模板与主题 JavaScript |
 | 购物车 | `/cart` 及既有配置/结算路径 | `resources/views/themes/cart/qrccart/`、`public/themes/cart/qrccart/` |
-| 业务接口 | 原 Home 接口及 `/v1`、`/openapi` | 原路由与权限中间件 |
+| 业务接口 | 原 Home 接口及 `/openapi` | 原路由与权限中间件 |
 
 `ViewBaseController` 仍通过 `BladeRenderer` 优先渲染已迁移模板。现有 TPL / 插件渲染桥保留，本轮没有重新安装已删除的 default、area、province 主题，也没有改动后台 Vue 工程。
 
 QRuser 与 qrccart 随后的原生 Blade 重构已解除对 TPL 源文件和机器转换产物的运行时依赖；
 当前布局、Composer、上下文编码与回归边界见 [原生 Blade 交付说明](theme/native-blade-result.md)。
+
+2026-12-05 已退役小程序使用的 `/v1` 别名，根路径及子路径统一返回 404；`/openapi` 与模块接口继续保留。下面的 SPA 撤回数量与验证结果是当时的历史记录，当前路由以 [路由清单](frontend-inventory/routes.csv) 为准。
 
 ## 已撤回的 SPA 范围
 
@@ -25,7 +27,7 @@ QRuser 与 qrccart 随后的原生 Blade 重构已解除对 TPL 源文件和机�
 - SPA 专用 PHP 测试、文档、截图与静态发布备份。
 - 公共控制器中的 SPA OAuth 接入、模块显示描述、专用 JSON 投影与辅助函数。
 
-旧 `/v1`、`/openapi` 及 Blade 路由恢复原先的 1,664 条业务路由，并通过历史接口清单逐项比较方法、目标和权限中间件。独立的安全修复继续保留：登录二次验证的国家码键、PHP 8.4 安全初始化、子账户显式清空权限，以及 DCIM 重装参数中的既有错误修复。
+撤回 SPA 时，旧 `/v1`、`/openapi` 及 Blade 路由曾恢复原先的 1,664 条业务路由，并通过历史接口清单逐项比较方法、目标和权限中间件。独立的安全修复继续保留：登录二次验证的国家码键、PHP 8.4 安全初始化、子账户显式清空权限，以及 DCIM 重装参数中的既有错误修复。
 
 ## 回到实际主题脚本的回归
 

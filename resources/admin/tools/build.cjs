@@ -86,7 +86,7 @@ function writeAsset(output, file, content) {
     fs.writeFileSync(destination, content, {mode: 0o644});
 }
 
-function remapRuntime(source, inventory, replacements) {
+function remapRuntime(source, inventory, replacements, retiredChunks) {
     for (const [id, chunk] of Object.entries(inventory.chunks)) {
         if (!chunk.runtimeMapped) continue;
         for (const file of [chunk.file, chunk.css]) {
@@ -98,6 +98,13 @@ function remapRuntime(source, inventory, replacements) {
             source = replaceOnce(source, JSON.stringify(id) + ':"' + previousHash + '"',
                 JSON.stringify(id) + ':"' + nextHash + '"');
         }
+    }
+    for (const chunk of retiredChunks) {
+        const literal = JSON.stringify(chunk);
+        const pattern = new RegExp(literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':"[^"\\n]+",', 'g');
+        const mappings = source.match(pattern) ?? [];
+        if (mappings.length !== 4) throw new Error('Expected the JS/CSS name and hash mappings for retired chunk ' + chunk);
+        source = source.replace(pattern, '');
     }
     return source;
 }
@@ -124,6 +131,11 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     const target = assertOutputDirectory(output, directory);
     const sourceManifest = JSON.parse(fs.readFileSync(path.join(sources, 'restore-manifest.json'), 'utf8'));
     const index = inspectBaseline(directory, revision);
+    const retiredChunks = sourceManifest.retiredChunks ?? [];
+    const retiredFactories = Object.values(index.modules).flat().filter(item => retiredChunks.includes(item.chunk));
+    if (retiredChunks.some(chunk => !index.chunks[chunk] || index.chunks[chunk].initialScript || index.chunks[chunk].css)) {
+        throw new Error('Retired chunks must be standalone application scripts from the frozen baseline');
+    }
     if (index.missing.length || index.missingRequires.length ||
         (revision !== null && revision !== sourceManifest.baseline) ||
         sha256(fs.readFileSync(path.join(directory, 'index.html'))) !== sourceManifest.entrySha256) {
@@ -133,7 +145,8 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     const factoryChanges = new Map();
     const originalFiles = new Map();
     const compiledSources = new Map();
-    const expectedDefinitions = Object.values(index.modules).flat().filter(isApplicationFactory);
+    const expectedDefinitions = Object.values(index.modules).flat().filter(item =>
+        isApplicationFactory(item) && !retiredChunks.includes(item.chunk));
     for (const module of sourceManifest.modules) {
         const definition = index.modules[module.id]?.find(item =>
             item.file === module.original && item.registrationIndex === module.registrationIndex &&
@@ -196,7 +209,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         replacements.set(file, {file: withContentHash(file, content), content});
     }
     const initialRuntime = fs.readFileSync(path.join(directory, runtime), 'utf8');
-    const runtimeContent = remapRuntime(replaceRanges(initialRuntime, factoryChanges.get(runtime) ?? []), index, replacements);
+    const runtimeContent = remapRuntime(replaceRanges(initialRuntime, factoryChanges.get(runtime) ?? []), index, replacements, retiredChunks);
     replacements.set(runtime, {file: withContentHash(runtime, runtimeContent), content: runtimeContent});
 
     fs.mkdirSync(target, {recursive: true, mode: 0o755});
@@ -213,7 +226,8 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     }
     const assets = new Set([
         ...index.initialAssets.map(asset => asset.file),
-        ...Object.values(index.chunks).flatMap(chunk => [chunk.file, chunk.css].filter(Boolean)),
+        ...Object.entries(index.chunks).filter(([name]) => !retiredChunks.includes(name))
+            .flatMap(([, chunk]) => [chunk.file, chunk.css].filter(Boolean)),
     ]);
     for (const file of assets) {
         const replacement = replacements.get(file);
@@ -229,9 +243,13 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
     const candidate = inspectBaseline(target);
     const routes = flattenRoutes(candidate.routes);
     const addedRoutes = extensions.filter(extension => extension.route);
+    const retiredRoutes = flattenRoutes(index.routes).filter(route =>
+        route.loadChunk?.some(chunk => retiredChunks.includes(chunk)));
     if (candidate.missing.length || candidate.missingRequires.length ||
-        candidate.count.routeRecords !== index.count.routeRecords + addedRoutes.length ||
-        candidate.count.factories !== index.count.factories + extensions.length ||
+        candidate.count.routeRecords !== index.count.routeRecords + addedRoutes.length - retiredRoutes.length ||
+        candidate.count.factories !== index.count.factories + extensions.length - retiredFactories.length ||
+        retiredRoutes.some(retired => routes.some(route => route.fullPath === retired.fullPath)) ||
+        retiredChunks.some(chunk => candidate.chunks[chunk]) ||
         extensions.some(({id, chunk}) => candidate.modules[id]?.length !== 1 || candidate.modules[id][0].chunk !== chunk) ||
         addedRoutes.some(({id, chunk, route}) => !routes.some(({fullPath, moduleId, loadChunk}) =>
             fullPath === route && moduleId === id && loadChunk.includes(chunk))) ||
@@ -250,6 +268,7 @@ async function buildAdmin(directory, output, revision, sources = sourceDirectory
         staticAssets: preservedAssets.filter(asset => fs.existsSync(path.join(target, asset))),
         rebuilt: Object.fromEntries([...replacements].map(([old, value]) => [old, value.file])),
         restoredModules: sourceManifest.modules.map(module => module.id),
+        retiredChunks,
         extensions,
     };
     writeAsset(target, 'admin-build.json', JSON.stringify(manifest, null, 2) + '\n');

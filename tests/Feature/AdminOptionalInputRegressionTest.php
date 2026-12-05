@@ -14,7 +14,6 @@ use App\Http\Controllers\Admin\SetController;
 use App\Http\Controllers\Admin\UserLevelController;
 use App\Http\Controllers\Admin\VoucherController;
 use App\Jobs\SendMailJob;
-use App\Services\PluginManager;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -36,7 +35,6 @@ final class AdminOptionalInputRegressionTest extends TestCase
         ]);
         DB::table('user')->insert(['id' => 1, 'user_status' => 1, 'user_login' => 'fixture-admin']);
         DB::table('clients')->insert(['id' => 7, 'username' => 'fixture-client', 'email' => 'client@example.test']);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         Bus::fake([SendMailJob::class]);
         foreach ([ClientsContactsController::class, ConfigGeneralController::class, SendMessageBatchController::class,
             SendMessageController::class, SetController::class, UserLevelController::class, VoucherController::class,

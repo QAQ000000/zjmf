@@ -93,13 +93,6 @@ final class TicketLifecycle
                 $this->context->activeLog(sprintf($this->context->language["Ticket_admin_closeTicket"], $value["uid"], $value["id"], $status["title"]), $value["uid"]);
             }
             model("SystemLog")->log(lang("TICKET_CLOSE_SUCCESS_LOG", [implode(",", array_column($tickets, "tid"))]));
-            if (!empty($change_status_ticket)) {
-                $hook_data = ["ticketid" => $change_status_ticket, "status" => $status["id"], "status_title" => $status["title"], "adminid" => cmf_get_current_admin_id()];
-                $this->context->hook("ticket_status_change", $hook_data);
-            }
-            if ($status["id"] == 4) {
-                $this->context->hook("ticket_close", ["ticketid" => $id]);
-            }
         }
         $result["status"] = 200;
         $result["msg"] = lang("SUCCESS MESSAGE");
@@ -172,7 +165,6 @@ final class TicketLifecycle
         if ($result["status"] == 200) {
             $this->context->deleteAttachments($attachment);
             model("SystemLog")->log(lang("TICKET_DELETE_SUCCESS_LOG", [implode(",", array_column($ticket, "tid"))]));
-            $this->context->hook("ticket_delete", ["ticketid" => $id, "adminid" => cmf_get_current_admin_id()]);
         }
         return jsonrule($result);
     }

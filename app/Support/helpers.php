@@ -1,6 +1,5 @@
 <?php
 
-use App\Services\PluginManager;
 use Illuminate\Support\Facades\Cache;
 
 if (!function_exists('cmf_remove_xss')) {
@@ -27,13 +26,6 @@ if (!function_exists('cmf_compare_password')) {
             return hash_equals($passwordInDb, cmf_password($password));
         }
         return password_verify($password, $passwordInDb);
-    }
-}
-
-if (!function_exists('hook')) {
-    function hook(string $hook, mixed $params = null): array
-    {
-        return app(PluginManager::class)->hook($hook, $params);
     }
 }
 

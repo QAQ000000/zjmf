@@ -70,8 +70,6 @@ final class InvoiceOptions
 					$this->context->active_log_final(sprintf($this->context->lang()["Invoice_admin_notes"], $invoce["uid"], $id, $invoce["notes"], $params["notes"]), $invoce["uid"], 6, $id);
 				}
 				$option_data = ["create_time" => $params["create_time"], "invoice_num" => $params["invoice_num"], "due_time" => $params["due_time"], "payment" => $params["gateway"], "taxrate" => $params["taxrate"], "taxrate2" => $params["taxrate2"], "status" => $status, "notes" => $params["notes"], "update_time" => $this->context->time()];
-				$hook_data = ["invoiceid" => $id, "content" => html_entity_decode($params["notes"], ENT_QUOTES)];
-				$this->context->hook("invoice_notes", $hook_data);
 				\App\Support\ThinkDbBridge::name("invoices")->where("id", $id)->update($option_data);
 				$text = " ";
 				$ctime_old = $this->context->date("Y-m-d", $invoce["create_time"]);

@@ -20,7 +20,13 @@ class DemoController extends CommonController
 			$gatewaysDIR = "gateways\\global_alipay\\globalAliPayPlugin";
 		}
 		$data = $request->post();
-		\think\facade\Hook::exec([$gatewaysDIR, cmf_parse_name($payName, 1)], $data);
+		$method = cmf_parse_name($payName, 1);
+		if (class_exists($gatewaysDIR)) {
+			$gateway = app($gatewaysDIR);
+			if (method_exists($gateway, $method)) {
+				$gateway->{$method}($data);
+			}
+		}
 	}
 	public function dd(\think\Request $request)
 	{
@@ -28,15 +34,10 @@ class DemoController extends CommonController
 		dump($request->param());
 		p($request);
 		p($this->request->param());
-		$res = hook("alipay_handle");
-		$data = $request->post();
-		$res = hook("alipay_handle", $data);
 	}
 	public function demo(\think\Request $request)
 	{
 		return json(start_pay(413, "WxPay"));
-		$res = hook("alipay_handle");
-		p($res);
 		$url = $menuName = request()->path();
 		$str = explode("/", $url);
 		$path = "";

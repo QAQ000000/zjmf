@@ -11,7 +11,6 @@ use App\Services\Logic\HostDriverDispatcher;
 use App\Services\Logic\HostUpstreamBinding;
 use App\Services\Logic\RunMap;
 use App\Services\Logic\Upgrade;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -121,7 +120,7 @@ class HostUpstreamDispatchTest extends TestCase
     }
 
     #[DataProvider('lifecycleActions')]
-    public function test_lifecycle_commit_survives_a_failed_post_hook(
+    public function test_lifecycle_commits_after_the_module_action_and_keeps_real_effects(
         string $action, string $initial, string $final, string $emailMethod
     ): void {
         $this->createProductEditTables(['dcim_buy_record']);
@@ -137,17 +136,13 @@ class HostUpstreamDispatchTest extends TestCase
 
             return ['status' => 200, 'msg' => 'fixture module succeeded'];
         });
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturnUsing(function ($hook) use (&$calls, $action) {
-            if (in_array($hook, ["after_module_{$action}", 'log_activity'], true)) {
-                $calls[] = [$hook, DB::transactionLevel(), DB::table('host')->where('id', 42)->value('domainstatus'),
-                    DB::table('activity_log')->where('type_data_id', 42)->count()];
-                throw new \RuntimeException('fixture post-action hook failure');
-            }
-
-            return [];
-        });
         $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false);
-        $this->mock(Email::class)->shouldReceive($emailMethod)->once();
+        $this->mock(Email::class)->shouldReceive($emailMethod)->once()->andReturnUsing(function () use (&$calls, $final): void {
+            $this->assertSame(0, DB::transactionLevel());
+            $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => $final]);
+            $this->assertSame(1, DB::table('activity_log')->where('type_data_id', 42)->count());
+            $calls[] = ['email', $final];
+        });
         $service = new Host();
         $service->is_admin = true;
 
@@ -160,10 +155,11 @@ class HostUpstreamDispatchTest extends TestCase
         $this->assertSame(200, $result['status']);
         $this->assertSame([
             ['driver', $action, $initial],
-            ['log_activity', 0, $final, 1],
-            ["after_module_{$action}", 0, $final, 1],
+            ['email', $final],
         ], $calls);
         $this->assertDatabaseHas('host', ['id' => 42, 'domainstatus' => $final]);
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertSame(1, DB::table('activity_log')->where('type_data_id', 42)->count());
         if ($action === 'terminate') {
             $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 0, 'stream_info' => '']);
             $this->assertDatabaseHas('products', ['id' => 3, 'qty' => 3]);

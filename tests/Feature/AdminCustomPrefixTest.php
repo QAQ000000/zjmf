@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 class AdminCustomPrefixTest extends TestCase
 {
-    public function test_configured_prefix_serves_language_bootstrap_and_plugin_theme_urls(): void
+    public function test_configured_prefix_serves_language_bootstrap_core_theme_and_driver_routes(): void
     {
         $fixture = sys_get_temp_dir().'/zjmf-admin-prefix-'.bin2hex(random_bytes(8));
         mkdir($fixture, 0700);
@@ -18,8 +18,12 @@ class AdminCustomPrefixTest extends TestCase
             $client = json_decode($this->request($fixture, 'community/clientConfigLang', 'guest'), true);
             $this->assertSame(200, $client['status']);
 
-            $html = $this->request($fixture, 'plugins?languagesys=CN', 'admin');
-            $this->assertStringContainsString('Fixture browser addon', $html);
+            $guest = json_decode($this->request($fixture, 'index', 'guest'), true);
+            $this->assertSame(405, $guest['status']);
+            $restricted = json_decode($this->request($fixture, 'pl_index/gateways', 'restricted'), true);
+            $this->assertSame(401, $restricted['status']);
+            $html = $this->request($fixture, 'index?languagesys=CN', 'admin');
+            $this->assertStringContainsString('首页', $html);
             $this->assertStringContainsString('/backoffice/themes/default/assets/js/jquery.min.js', $html);
             $this->assertStringContainsString('/backoffice/#/edit-person', $html);
             $this->assertStringContainsString("window.directory = 'backoffice'", $html);

@@ -361,12 +361,12 @@ class SecurityHardeningTest extends TestCase
 
         $controller = new OpenApiCartController();
 
-        $this->bindThinkRequest('/v1/cart/settle', 'POST', ['cart_data' => 'not-an-array'], uid: 7);
+        $this->bindThinkRequest('/openapi/cart/settle', 'POST', ['cart_data' => 'not-an-array'], uid: 7);
         $invalidCart = $this->jsonPayload($controller->cartCheckout());
         $this->assertSame(400, $invalidCart['status']);
         $this->assertSame('Cart product data is invalid', $invalidCart['msg']);
 
-        $this->bindThinkRequest('/v1/cart/settle', 'POST', [
+        $this->bindThinkRequest('/openapi/cart/settle', 'POST', [
             'cart_data' => ['pid' => 1, 'configoptions' => 'not-an-array'],
         ], uid: 7);
         $invalidConfig = $this->jsonPayload($controller->cartCheckout());
@@ -405,7 +405,7 @@ class SecurityHardeningTest extends TestCase
         $loginResp = $this->jsonPayload((new HomeLoginController())->resourceLogin());
         $this->assertSame(404, $loginResp['status']);
 
-        $this->bindThinkRequest('/v1/logs/api', 'GET', ['page' => 1, 'limit' => 10], uid: 7);
+        $this->bindThinkRequest('/openapi/logs/api', 'GET', ['page' => 1, 'limit' => 10], uid: 7);
         $openApiLogs = $this->jsonPayload((new OpenApiLogController())->apiLog());
         $this->assertSame(200, (int) $openApiLogs['status']);
         $logRow = $openApiLogs['data']['log'][0];
@@ -442,7 +442,7 @@ class SecurityHardeningTest extends TestCase
         $this->assertSame('raw admin diagnostic', $adminResponse['msg']);
     }
 
-    public function test_client_activity_log_helpers_and_sendmsglimit_hook(): void
+    public function test_client_activity_log_helpers_and_sms_send_limit(): void
     {
         $marked = ClientActivityLog::markInternal('API秘钥错误 token=123', 'supplier');
         $this->assertStringStartsWith('[internal:supplier]', $marked);
@@ -492,7 +492,7 @@ class SecurityHardeningTest extends TestCase
             'email' => 'alice@example.com', 'phonenumber' => '13812345678',
         ]);
 
-        $this->bindThinkRequest('/v1/affiliate/user', 'GET', [
+        $this->bindThinkRequest('/openapi/affiliate/user', 'GET', [
             'order' => 'id, (SELECT 1)',
             'sort' => 'DESC; DROP TABLE clients',
             'limit' => 9999,

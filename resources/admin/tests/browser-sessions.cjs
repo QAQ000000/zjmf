@@ -22,7 +22,7 @@ async function changeLanguage(page, language, name, file) {
     await page.getByRole('row').filter({hasText: '2025-01'}).waitFor();
 }
 
-async function exercise({site, pageFor, stylesheet, frozen}) {
+async function exercise({site, pageFor, frozen}) {
     const config = await pageFor('config', false);
     await config.goto(site.url + '?fixture-config=1#/login');
     await config.locator('.log_form').waitFor();
@@ -79,28 +79,6 @@ async function exercise({site, pageFor, stylesheet, frozen}) {
     }
     await limited.close();
 
-    const plugins = await pageFor('plugins', true);
-    const pluginList = await plugins.request.get(site.url + 'pl_index/addons?languagesys=CN');
-    assert.equal(pluginList.status(), 200);
-    const list = await pluginList.json();
-    assert.equal(list.status, 200);
-    assert.equal(list.data[0].name, 'BrowserFixture');
-    const pluginThemeAssets = Promise.all([
-        '/admin/themes/default/assets/js/jquery.min.js',
-        '/admin/themes/default/assets/css/bootstrap.min.css',
-    ].map(file => plugins.waitForResponse(response => new URL(response.url()).pathname === file)));
-    await plugins.goto(site.url + 'plugins?languagesys=CN');
-    const row = plugins.getByRole('row').filter({hasText: 'Fixture browser addon'});
-    await row.waitFor();
-    for (const response of await pluginThemeAssets) assert.equal(response.status(), 200);
-    const pluginRow = await row.innerText();
-    const pluginStyle = await stylesheet(row, ['display', 'color', 'lineHeight']);
-    await plugins.close();
-
-    const anonymous = await pageFor('plugin-anonymous', false);
-    const blocked = await anonymous.request.get(site.url + 'plugins?languagesys=CN');
-    assert.equal((await blocked.json()).status, 405);
-    await anonymous.close();
     return {
         roles: {
             operator: menu[0].list.map(item => item.url),
@@ -108,7 +86,6 @@ async function exercise({site, pageFor, stylesheet, frozen}) {
         },
         languages: languages.map(([flag]) => flag),
         config: injected.map(call => call.path).sort(),
-        plugin: {name: list.data[0].name, pluginRow, pluginStyle},
     };
 }
 

@@ -138,7 +138,6 @@ final class RenewalInvoiceCreation
 		$invoiceId = $result["invoice_id"];
 		$host = $result["host"];
 		$description = "生成续费账单- Invoice ID:{$invoiceId} 金额:" . $host["amount"] . "成功";
-		$this->context->hook("renew_invoice_create", ["invoiceid" => $invoiceId, "hostid" => $hostid]);
 		app(\App\Services\Logic\Email::class)->sendEmailBase($hostid, "产品到期续费提示(第一次)", "invoice", true);
 		$messageTypes = array_column(config("message_template_type"), "id", "name");
 		$sms = app(\App\Services\Logic\Sms::class);

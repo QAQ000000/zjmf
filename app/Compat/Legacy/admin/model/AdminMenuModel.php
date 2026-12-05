@@ -8,9 +8,7 @@ namespace app\admin\model;
  * 原实现位于 vendor/thinkcmf/cmf-app/src/admin/model/AdminMenuModel.php，
  * 包含 adminMenu()/getTree() 等菜单树构建方法，依赖 CMF 的权限与 URL 生成函数。
  *
- * 本项目的后台菜单已迁移为 auth_rule + 前端路由驱动，不再使用 admin_menu 表构建菜单树，
- * 但插件安装逻辑（App\Services\Logic\PluginLogic）仍会读写该表以登记插件菜单项。
- * 因此这里只保留增删改查所需的模型定义，菜单树相关方法不再提供。
+ * 为旧后台首页提供核心菜单树；已退役的扩展插件菜单不再输出。
  */
 class AdminMenuModel extends \think\Model
 {
@@ -44,6 +42,10 @@ class AdminMenuModel extends \think\Model
         $level++;
         $ret = [];
         foreach ($rows as $row) {
+            if (preg_match('~^(?:plugins?|addons|behavior)(?:/|$)~i', (string) $row['app'])
+                || in_array(strtolower((string) $row['controller']), ['viewplugins', 'viewpluginscontroller'], true)) {
+                continue;
+            }
             $id = $row['id'];
             $app = str_replace('/', '_', (string) $row['app']);
             $key = $id . $app;
@@ -75,11 +77,6 @@ class AdminMenuModel extends \think\Model
         $controller = ucwords((string) $row['controller']);
         $action = (string) $row['action'];
         $params = !empty($row['param']) ? htmlspecialchars_decode((string) $row['param']) : '';
-
-        if (str_starts_with($app, 'plugin/')) {
-            $pluginName = str_replace('plugin/', '', $app);
-            return '/plugin/' . $pluginName . '/' . $controller . '/' . $action . $params;
-        }
 
         return '/' . $app . '/' . $controller . '/' . $action . $params;
     }

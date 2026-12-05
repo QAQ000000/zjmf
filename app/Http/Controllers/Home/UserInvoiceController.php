@@ -18,7 +18,7 @@ class UserInvoiceController extends CommonController
 	/** @see BillingHome\InvoiceCancellation::deleteOrder() */
 	public function deleteOrder()
 	{
-		return (new BillingHome\InvoiceCancellation($this->request , fn () => $this->lang, static fn (...$args) => hook(...$args), static fn (...$args) => active_logs(...$args)))->deleteOrder();
+		return (new BillingHome\InvoiceCancellation($this->request , fn () => $this->lang, static fn (...$args) => active_logs(...$args)))->deleteOrder();
 	}
 	/** @see BillingHome\InvoiceDetails::create() */
 	public function create()

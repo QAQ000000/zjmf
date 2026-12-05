@@ -169,19 +169,11 @@ final class GatewayPayment
 			return $this->context->finishBalancePayment($result["invoice"]);
 		}
 		$newId = (int) $request->invoiceid;
-		if ($result["status"] == 200 && $newId !== $invoiceId) {
-			try {
-				$this->context->hook("product_divert_upgrade", ["id" => $invoiceId, "new_id" => $newId]);
-			} catch (\Throwable $error) {
-				report($error);
-			}
-		}
 		return $result;
 	}
 	public function switchGatewayInvoice(array $invoice, string $total): int
 	{
 		$id = (int) $invoice["id"];
-		$this->context->hook("check_divert_invoice", ["invoice_id" => $id]);
 		$mapping = ThinkDbBridge::name("invoicesid_tmp")->where("new_invoicesid", $id)->find();
 		if (!$mapping || $mapping["total"] == $total
 			|| ThinkDbBridge::name("accounts")->where("invoice_id", $id)->find()

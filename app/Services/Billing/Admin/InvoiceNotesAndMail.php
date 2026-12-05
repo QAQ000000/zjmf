@@ -63,9 +63,6 @@ final class InvoiceNotesAndMail
 			$query->where("uid", $invoice["uid"])->update(["notes" => $notes, "update_time" => $this->context->time()]);
 			return ["status" => 200, "msg" => lang("UPDATE SUCCESS")];
 		});
-		if ($result["status"] === 200) {
-			$this->context->hook("invoice_notes", ["invoiceid" => $id, "content" => html_entity_decode($notes, ENT_QUOTES)]);
-		}
 		return jsonrule($result);
 	}
 

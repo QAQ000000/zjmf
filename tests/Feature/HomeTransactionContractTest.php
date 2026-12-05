@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Services\PluginManager;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
@@ -21,7 +20,6 @@ final class HomeTransactionContractTest extends TestCase
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'transaction-contract-fixture']);
         DB::table('currencies')->insert(['id' => 1, 'default' => 1, 'code' => 'CNY']);
         DB::table('clients')->insert(['id' => 7, 'status' => 1, 'currency' => 1, 'username' => 'Contract fixture']);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->withHeader('Authorization', 'JWT '.createJwt(['id' => 7, 'username' => 'Contract fixture']));
         $this->withoutExceptionHandling();
     }

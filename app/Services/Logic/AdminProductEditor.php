@@ -187,20 +187,7 @@ final class AdminProductEditor
 				$description .= $writer->saveLocalConfiguration($id, $param, $fields["config_option1"], $autoCreateOptions);
 			}
 			active_log(sprintf($lang["Product_admin_edit"], $id, $description ?: "什么都没修改"));
-			$this->syncProductEditHook($id);
 		});
-	}
-
-	private function syncProductEditHook(int $id): void
-	{
-		foreach (hook("product_edit", ["pid" => $id]) as $result) {
-			if (!is_array($result) || empty($result["is_resource"]) || in_array($result["status"] ?? null, [200, "200"], true)) {
-				continue;
-			}
-			$message = $result["msg"] ?? null;
-			$reason = is_string($message) && $message !== "" ? $message : "资源池未返回有效的状态";
-			throw new ProductEditException("商品同步至资源池失败,失败原因:" . $reason, 400);
-		}
 	}
 
 	private function saveEditNavigation(array $param, int $id): void

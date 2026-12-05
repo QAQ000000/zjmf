@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Services\Captcha\CaptchaManager;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -161,14 +160,6 @@ class AdminLoginMenuCompatibilityTest extends TestCase
         $this->createSchema('option');
         $this->seedMenuRules();
         $this->seedOldAdmins();
-        $plugin = Mockery::mock(PluginManager::class);
-        $plugin->shouldReceive('hook')->andReturn([])->byDefault();
-        $plugin->shouldReceive('hook')->with('admin_logout', ['adminid' => 1])->once()->andReturnUsing(function (): array {
-            $this->assertSame(1, session('ADMIN_ID'));
-
-            return [];
-        });
-        $this->app->instance(PluginManager::class, $plugin);
         $login = $this->login('old-admin');
         $cookie = config('session.cookie');
         $this->withCredentials()->withCookie($cookie, $login->getCookie($cookie)->getValue());

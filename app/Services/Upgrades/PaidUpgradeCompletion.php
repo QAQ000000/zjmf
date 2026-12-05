@@ -139,15 +139,7 @@ final class PaidUpgradeCompletion
 			}
 
 			if ($completed) {
-				$event = match ($upgrade["type"]) {
-					"product" => "after_product_upgrade",
-					"configoptions" => "after_config_upgrade",
-					default => null,
-				};
 				try {
-					if ($event !== null) {
-						$this->context->hook($event, ["upgradeId" => $upgradeId]);
-					}
 					$host = UpgradeQueryResults::firstRow(DB::table("host as a")
 						->leftJoin("products as b", "a.productid", "=", "b.id")->select("b.upgrade_email")->where("a.id", $hostId));
 					if (!empty($host["upgrade_email"])) {

@@ -92,8 +92,6 @@ class ClientsModel extends \think\Model
 				return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
 			}
 			$comparePasswordResult = cmf_compare_password($user["password"], $result["password"]);
-			$hookParam = ["user" => $user, "compare_password_result" => $comparePasswordResult];
-			hook_one("user_login_start", $hookParam);
 			$clientIP = get_client_ip(0, true);
 			if ($comparePasswordResult) {
 				$action = "login";
@@ -120,7 +118,6 @@ class ClientsModel extends \think\Model
 				login_sms_remind($result);
 				active_log_final(sprintf($this->lang["User_home_login"], "手机密码", $user["phonenumber"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
-				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo, clientPassword: $result["password"])]);
 				if ($is_market) {
 					return ["jwt" => createJwt($userinfo, 604800, $result["password"]), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 				} else {
@@ -140,8 +137,6 @@ class ClientsModel extends \think\Model
 			$result = \App\Support\ThinkDbBridge::name("contacts")->field("con.id as contactid,con.uid,con.username,con.avatar,con.password,con.status")->alias("con")->leftJoin("clients c", "c.id=con.uid")->where("con.email", $user["phonenumber"])->where("con.status", 1)->where("c.status", 1)->find();
 			if (!empty($result)) {
 				$comparePasswordResult = cmf_compare_password($user["password"], $result["password"]);
-				$hookParam = ["user" => $user, "compare_password_result" => $comparePasswordResult];
-				hook_one("user_login_start", $hookParam);
 				$clientIP = get_client_ip(0, true);
 				if ($comparePasswordResult) {
 					$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
@@ -170,8 +165,6 @@ class ClientsModel extends \think\Model
 				return json(["status" => 400, "msg" => "登录失败"]);
 			}
 		}
-		$hookParam = ["user" => $user, "compare_password_result" => false];
-		hook_one("user_login_start", $hookParam);
 		return json(["status" => 400, "msg" => "用户未注册"]);
 	}
 	public function idVerify($user, $is_market = false)
@@ -182,8 +175,6 @@ class ClientsModel extends \think\Model
 				return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
 			}
 			$comparePasswordResult = cmf_compare_password($user["password"], $result["password"]);
-			$hookParam = ["user" => $user, "compare_password_result" => $comparePasswordResult];
-			hook_one("user_login_start", $hookParam);
 			$clientIP = get_client_ip(0, true);
 			if ($comparePasswordResult) {
 				session_start();
@@ -212,7 +203,6 @@ class ClientsModel extends \think\Model
 				active_log_final(sprintf($this->lang["User_home_login"], "id密码", $user["id"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
 				session_write_close();
-				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo, clientPassword: $result["password"])]);
 				if ($is_market) {
 					return ["jwt" => createJwt($userinfo, 604800, $result["password"]), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 				} else {
@@ -232,8 +222,6 @@ class ClientsModel extends \think\Model
 			$result = \App\Support\ThinkDbBridge::name("contacts")->field("con.id as contactid,con.uid,con.username,con.avatar,con.password,con.status")->alias("con")->leftJoin("clients c", "c.id=con.uid")->where("con.email", $user["email"])->where("con.status", 1)->where("c.status", 1)->find();
 			if (!empty($result)) {
 				$comparePasswordResult = cmf_compare_password($user["password"], $result["password"]);
-				$hookParam = ["user" => $user, "compare_password_result" => $comparePasswordResult];
-				hook_one("user_login_start", $hookParam);
 				$clientIP = get_client_ip(0, true);
 				if ($comparePasswordResult) {
 					$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
@@ -262,8 +250,6 @@ class ClientsModel extends \think\Model
 				return json(["status" => 400, "msg" => "登录失败"]);
 			}
 		}
-		$hookParam = ["user" => $user, "compare_password_result" => false];
-		hook_one("user_login_start", $hookParam);
 		return json(["status" => 400, "msg" => "用户未注册"]);
 	}
 	public function emailVerify($user, $is_market = false)
@@ -275,8 +261,6 @@ class ClientsModel extends \think\Model
 				return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
 			}
 			$comparePasswordResult = cmf_compare_password($user["password"], $result["password"]);
-			$hookParam = ["user" => $user, "compare_password_result" => $comparePasswordResult];
-			hook_one("user_login_start", $hookParam);
 			$clientIP = get_client_ip(0, true);
 			if ($comparePasswordResult) {
 				$action = "login";
@@ -303,7 +287,6 @@ class ClientsModel extends \think\Model
 				login_sms_remind($result);
 				active_log_final(sprintf($this->lang["User_home_login"], "邮件密码", $user["email"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
-				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo, clientPassword: $result["password"])]);
 				if ($is_market) {
 					return ["jwt" => createJwt($userinfo, 604800, $result["password"]), "uid" => $userinfo["id"], "username" => $userinfo["username"], "status" => 200, "msg" => "登录成功"];
 				} else {
@@ -323,8 +306,6 @@ class ClientsModel extends \think\Model
 			$result = \App\Support\ThinkDbBridge::name("contacts")->field("con.id as contactid,con.uid,con.username,con.avatar,con.password,con.status")->alias("con")->leftJoin("clients c", "c.id=con.uid")->where("con.email", $user["email"])->where("con.status", 1)->where("c.status", 1)->find();
 			if (!empty($result)) {
 				$comparePasswordResult = cmf_compare_password($user["password"], $result["password"]);
-				$hookParam = ["user" => $user, "compare_password_result" => $comparePasswordResult];
-				hook_one("user_login_start", $hookParam);
 				$clientIP = get_client_ip(0, true);
 				if ($comparePasswordResult) {
 					$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
@@ -353,8 +334,6 @@ class ClientsModel extends \think\Model
 				return json(["status" => 400, "msg" => "登录失败"]);
 			}
 		}
-		$hookParam = ["user" => $user, "compare_password_result" => false];
-		hook_one("user_login_start", $hookParam);
 		return json(["status" => 400, "msg" => "用户未注册"]);
 	}
 	public function emailOauth($user, $is_market = false)
@@ -365,8 +344,6 @@ class ClientsModel extends \think\Model
 				return json(["status" => 400, "msg" => "该帐号已停用/关闭，请联系管理员处理"]);
 			}
 			$comparePasswordResult = cmf_compare_password($result["password"], $result["password"]);
-			$hookParam = ["user" => $user, "compare_password_result" => $comparePasswordResult];
-			hook_one("user_login_start", $hookParam);
 			$clientIP = get_client_ip(0, true);
 			session(["user" => $result]);
 			$data = ["lastlogin" => time(), "lastloginip" => $clientIP];
@@ -407,7 +384,6 @@ class ClientsModel extends \think\Model
 				login_sms_remind($result);
 				active_log_final(sprintf($this->lang["User_home_login"], "手机短信", $user["phonenumber"], $userinfo["id"]), $userinfo["id"], 1, 0, 2);
 				updateUgp($result["id"]);
-				hook("client_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"], "jwt" => createJwt($userinfo, clientPassword: $result["password"])]);
 				if (file_exists(CMF_ROOT . "app/res/common.php")) {
 					$jwt = createJwt($userinfo, clientPassword: $result["password"]);
 					userSetCookie($jwt);
@@ -436,7 +412,6 @@ class ClientsModel extends \think\Model
 					\App\Support\ThinkDbBridge::name("clients")->where("phonenumber", $user["phonenumber"])->update($data);
 					tp_cache("resettel" . $user["phonenumber"], null);
 					active_log_final(sprintf($this->lang["User_home_reset_pass"], "手机", $user["phonenumber"]), $result["id"], 0, 0, 2);
-					hook("client_reset_password", ["uid" => $result["id"], "password" => html_entity_decode($user["password"], ENT_QUOTES)]);
 					return json(["status" => 200, "msg" => "修改成功"]);
 				}
 				break;
@@ -453,7 +428,6 @@ class ClientsModel extends \think\Model
 					\App\Support\ThinkDbBridge::name("clients")->where("email", $user["email"])->update($data);
 					tp_cache("resetemail" . $user["email"], null);
 					active_log_final(sprintf($this->lang["User_home_reset_pass"], "邮箱", $user["email"]), $result["id"], 0, 0, 2);
-					hook("client_reset_password", ["uid" => $result["id"], "password" => html_entity_decode($user["password"], ENT_QUOTES)]);
 					return json(["status" => 200, "msg" => "修改成功"]);
 				}
 				break;

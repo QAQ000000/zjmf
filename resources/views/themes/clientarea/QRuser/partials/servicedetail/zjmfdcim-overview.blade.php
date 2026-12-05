@@ -197,13 +197,6 @@ data-func="{{ $item['func'] ?? '' }}" data-type="{{ $item['type'] ?? '' }}" data
 
 
 
-  <!--  20210331 增加产品转移hook输出按钮template_after_servicedetail_suspended.4-->
-  @foreach(hook('template_after_servicedetail_suspended',['hostid'=>$Detail['host_data']['id']]) as $item)
-  <div class="btn-group ml-2 mr-2 mt-2">
-<span>
-  {!! \App\Services\Theme\ThemeOutput::installedPluginHtml($item) !!}</span>
-  </div>
-  @endforeach
   <!-- 结束 -->
 </div>
 

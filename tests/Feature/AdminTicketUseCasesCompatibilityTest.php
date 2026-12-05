@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\TicketController;
-use App\Services\PluginManager;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ProductEditDatabase;
@@ -58,7 +57,6 @@ final class AdminTicketUseCasesCompatibilityTest extends TestCase
             }
         };
         $this->app->instance(TicketController::class, $this->controller);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->withSession(['ADMIN_ID' => 1]);
         $this->withoutExceptionHandling();
     }

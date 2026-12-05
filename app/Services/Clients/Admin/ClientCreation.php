@@ -51,13 +51,6 @@ final class ClientCreation
             if (($this->context->callbacks["hasInvalidClientFields"])($params)) {
                 return jsonrule(["status" => 400, "msg" => "客户资料格式错误"]);
             }
-            $hookreturns = hook("client_details_validate", [
-                "username" => $params["username"] ?? "", "marketing_emails_opt_in" => $params["marketing_emails_opt_in"] ?? null,
-            ] + ($this->context->callbacks["clientHookDetails"])($params));
-            if (is_array($hookreturns) && !empty($hookreturns[0])) {
-                active_log(sprintf($this->context->lang["UserManage_user_createClientPost_fail"], implode("\r\n", $hookreturns)));
-                return jsonrule(["status" => 400, "msg" => implode("\r\n", $hookreturns)]);
-            }
             if (($error = $request->validationError()) !== null) {
                 active_log(sprintf($this->context->lang["UserManage_user_createClientPost_fail"], $error));
                 return jsonrule(["status" => 400, "msg" => $error]);
@@ -129,8 +122,6 @@ final class ClientCreation
                 report($e);
                 return jsonrule(["status" => 400, "msg" => $e instanceof \DomainException ? $e->getMessage() : lang("ADD FAIL")]);
             }
-            hook("client_add", ["userid" => $userid, "username" => $params["username"], "password" => $params["password"] ?? "",
-                "initiative_renew" => 0] + ($this->context->callbacks["clientHookDetails"])($params));
             active_log(sprintf($this->context->lang["UserManage_user_createClientPost_success"], $params["username"], $userid), $userid);
             active_log(sprintf($this->context->lang["UserManage_user_createClientPost_success"], $params["username"], $userid), $userid, "", 2);
             return json(["status" => 200, "msg" => lang("ADD SUCCESS")]);
@@ -146,14 +137,6 @@ final class ClientCreation
             }
         }
         return false;
-    }
-
-    public function clientHookDetails(array $params): array
-    {
-        $keys = ["sex", "avatar", "profession", "signature", "companyname", "email", "country", "province", "city", "region",
-            "address1", "postcode", "phone_code", "phonenumber", "notes", "groupid"];
-        $defaults = array_fill_keys($keys, null);
-        return array_replace($defaults, array_intersect_key($params, $defaults));
     }
 
     public function clientCustomError(mixed $values): ?string

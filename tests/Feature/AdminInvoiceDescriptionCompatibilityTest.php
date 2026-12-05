@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\InvoiceController;
-use App\Services\PluginManager;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ProductEditDatabase;
@@ -21,7 +20,6 @@ class AdminInvoiceDescriptionCompatibilityTest extends TestCase
             'configuration', 'user', 'clients', 'currencies', 'plugin', 'invoices',
             'invoice_items', 'host', 'accounts', 'credit', 'customfields', 'customfieldsvalues',
         ]);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         DB::table('user')->insert(['id' => 1, 'user_status' => 1]);
         DB::table('clients')->insert(['id' => 7, 'currency' => 1]);
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'prefix' => '¥', 'suffix' => '元', 'default' => 1]);

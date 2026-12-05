@@ -5,7 +5,11 @@ function shook($name, $data = [])
 	$gatewayInfo = getGatewayInfo($name);
 	$gatewaysDIR = $gatewayInfo["gateways_dir"];
 	$typename = $gatewayInfo["typename"];
-	return \think\facade\Hook::exec([$gatewaysDIR, $typename], $data);
+	if (!is_string($gatewaysDIR) || !class_exists($gatewaysDIR)) {
+		return null;
+	}
+	$gateway = app($gatewaysDIR);
+	return method_exists($gateway, $typename) ? $gateway->{$typename}($data) : null;
 }
 function invoice_user_hide($data)
 {

@@ -47,8 +47,8 @@ final class OpenApiCartOptionalFieldsTest extends TestCase
     public static function cartRoutes(): array
     {
         return [
-            ['/openapi/cart/products', 'product_id'], ['/v1/cart/products', 'product_id'],
-            ['/openapi/cart/goods', 'pid'], ['/v1/cart/goods', 'pid'],
+            ['/openapi/cart/products', 'product_id'],
+            ['/openapi/cart/goods', 'pid'],
         ];
     }
 

@@ -60,7 +60,7 @@ final class ContactRoutePermissionsTest extends TestCase
     public function test_order_permission_authorizes_cancellation_on_home_and_both_api_prefixes(): void
     {
         $payload = ['id' => 5, 'type' => 'Endofbilling', 'reason' => 'Request from authorized contact'];
-        foreach (['/host/cancel', '/openapi/hosts/5/cancel', '/v1/hosts/5/cancel'] as $route) {
+        foreach (['/host/cancel', '/openapi/hosts/5/cancel'] as $route) {
             $this->postJson($route, $payload, $this->authorization(42))->assertOk()->assertJsonPath('status', 403);
             $this->assertDatabaseEmpty('cancel_requests');
 
@@ -87,7 +87,7 @@ final class ContactRoutePermissionsTest extends TestCase
             ->assertOk()->assertJsonPath('status', 403);
         $this->postJson('/host/batchrenewpage', ['host_ids' => [5]], $this->authorization(41))
             ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.total', '18.25');
-        foreach (['openapi/hosts', 'openapi/products', 'v1/hosts', 'v1/products'] as $prefix) {
+        foreach (['openapi/hosts', 'openapi/products'] as $prefix) {
             $path = '/'.$prefix.'/renew/batch?ids[]=5';
             $this->getJson($path, $this->authorization(42))->assertOk()->assertJsonPath('status', 400)->assertJsonMissingPath('data');
             $this->getJson($path, $this->authorization(41))
@@ -129,7 +129,7 @@ final class ContactRoutePermissionsTest extends TestCase
 
         $this->postJson('/upgrade/upgrade_product_post', $homePayload, $this->authorization(42))
             ->assertOk()->assertJsonPath('status', 403);
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             $this->postJson('/'.$prefix.'/hosts/6/actions/upgrade', $apiPayload, $this->authorization(42))
                 ->assertOk()->assertJsonPath('status', 403);
         }
@@ -139,7 +139,7 @@ final class ContactRoutePermissionsTest extends TestCase
         $this->postJson('/upgrade/upgrade_product_post', $homePayload, $this->authorization(43))
             ->assertOk()->assertJsonPath('status', 200);
         $this->assertSame($homePayload, Cache::get($draftKey));
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             $this->postJson('/'.$prefix.'/hosts/6/actions/upgrade', $apiPayload, $this->authorization(43))
                 ->assertOk()->assertJson(['status' => 200])->assertJsonPath('data.amount_total', '100.00');
         }
@@ -160,7 +160,7 @@ final class ContactRoutePermissionsTest extends TestCase
             ['POST', '/host/savecate', ['cate_name' => 'Managed services']],
             ['POST', '/host/autorenew', ['hostid' => 5, 'initiative_renew' => 1]],
             ['PUT', '/openapi/hosts/5/renew', ['initiative_renew' => 0]],
-            ['PUT', '/v1/products/5/renew', ['initiative_renew' => 1]],
+            ['PUT', '/openapi/products/5/renew', ['initiative_renew' => 1]],
         ];
 
         foreach ($actions as [$method, $path, $payload]) {
@@ -189,7 +189,7 @@ final class ContactRoutePermissionsTest extends TestCase
         });
 
         $controls = ['repassword', 'reinstall', 'on', 'off', 'reboot', 'hard_off', 'hard_reboot', 'bmc', 'kvm', 'ikvm', 'vnc', 'rescue'];
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             $module = '/'.$prefix.'/hosts/5/module';
             foreach ($controls as $action) {
                 $this->putJson($module.'/'.$action, [], $this->authorization(41))
@@ -246,7 +246,7 @@ final class ContactRoutePermissionsTest extends TestCase
             $this->assertRoutePermission($method, $path, $permission);
         }
 
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach (['hosts', 'products'] as $type) {
                 $path = '/'.$prefix.'/'.$type;
                 $this->assertRoutePermission('POST', $path.'/renew/batch', 'orders');

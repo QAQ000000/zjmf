@@ -200,7 +200,6 @@ final class InvoiceAccountingItems
 			if ($result["reopened"]) {
 				$this->context->active_log_final("删除了交易明细", $result["uid"], 6, $invoiceId);
 			}
-			$this->context->hook("after_admin_delete_account", ["account_id" => $id]);
 		}
 		return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
 	}

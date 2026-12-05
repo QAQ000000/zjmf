@@ -6,7 +6,6 @@ use App\Http\LegacyRequest;
 use App\Services\Logic\Host;
 use App\Services\Logic\Invoices;
 use App\Services\Logic\Upgrade;
-use App\Services\PluginManager;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -29,9 +28,6 @@ class UpgradeConfigurationCheckoutTest extends TestCase
         $request->attributes->set('uid', 7);
         $this->app->instance('request', $request);
 
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
         $this->createTables();
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'fixture-upgrade-cookie']);
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY']);

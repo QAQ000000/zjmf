@@ -8,7 +8,6 @@ use App\Http\Controllers\Admin\DcimCloudController;
 use App\Http\Controllers\Admin\DcimController;
 use App\Http\Controllers\Admin\ViewFinanceController;
 use App\Http\Controllers\Admin\ViewGoodController;
-use App\Services\PluginManager;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -77,7 +76,6 @@ final class AdminViewNullCollectionTest extends TestCase
     public function test_optional_account_amounts_and_empty_invoice_reference_use_safe_defaults(): void
     {
         $this->account();
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         DB::table('clients')->insert(['id' => 7]);
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY']);
 
@@ -96,7 +94,6 @@ final class AdminViewNullCollectionTest extends TestCase
     public function test_partial_account_update_keeps_omitted_fields_and_handles_unknown_gateway_labels(): void
     {
         $this->account();
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         DB::table('accounts')->insert(['id' => 55, 'uid' => 7, 'gateway' => 'legacygateway', 'invoice_id' => 71]);
 
         $this->putJson('/admin/accounts/55', ['gateway' => 'anothergateway'])

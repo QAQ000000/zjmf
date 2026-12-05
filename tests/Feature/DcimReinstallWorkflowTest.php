@@ -7,7 +7,6 @@ use App\Http\Middleware\RequireContactPermission;
 use App\Services\Logic\Dcim;
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\Host;
-use App\Services\PluginManager;
 use Firebase\JWT\JWT;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -63,7 +62,6 @@ final class DcimReinstallWorkflowTest extends TestCase
         DB::table('product_config_options')->insert(['id' => 34, 'gid' => 24, 'option_type' => 13, 'option_name' => 'system_disk_size|System disk']);
         DB::table('product_config_options_sub')->insert(['id' => 35, 'config_id' => 34, 'option_name' => 'lin:40,win:65,7|Disk']);
         DB::table('host_config_options')->insert(['relid' => 41, 'configid' => 34, 'optionid' => 35]);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([])->byDefault();
     }
 
     public static function clientRoutes(): iterable
@@ -73,20 +71,15 @@ final class DcimReinstallWorkflowTest extends TestCase
     }
 
     #[DataProvider('clientRoutes')]
-    public function test_cloud_request_forwards_format_and_commits_before_after_hook(string $method, string $route, array $payload): void
+    public function test_cloud_request_forwards_format_commits_and_counts_one_allowance(string $method, string $route, array $payload): void
     {
         $this->partialMock(DcimCloud::class)->shouldReceive('curl')->once()->with('/clouds/91/reinstall', [
             'os' => '92', 'port' => 2222, 'format_data_disk' => 1, 'system_disk_size' => [65, 40],
         ], 20, 'PUT')->andReturn(['status' => 'success', 'data' => ['user' => 'fixture-user', 'password' => 'new-fixture-password']]);
-        app(PluginManager::class)->shouldReceive('hook')->once()->with('after_module_reinstall', \Mockery::type('array'))
-            ->andReturnUsing(function (): never {
-                $this->assertSame(0, DB::transactionLevel());
-                $this->assertReinstalled();
-                throw new \RuntimeException('fixture hook failure');
-            });
 
         $this->json($method, $route, $payload + ['port' => 2222, 'format_data_disk' => 1], $this->identity())
             ->assertOk()->assertJsonPath('status', 200);
+        $this->assertSame(0, DB::transactionLevel());
         $this->assertReinstalled();
         $this->json($method, $route, $payload, $this->identity())->assertOk()->assertJsonPath('status', 406);
     }
@@ -108,17 +101,19 @@ final class DcimReinstallWorkflowTest extends TestCase
     }
 
     #[DataProvider('clientRoutes')]
-    public function test_transfer_during_before_hook_rejects_with_zero_module_calls(string $method, string $route, array $payload): void
+    public function test_transfer_before_locked_host_read_rejects_with_zero_module_calls(string $method, string $route, array $payload): void
     {
         $this->partialMock(DcimCloud::class)->shouldNotReceive('curl');
-        app(PluginManager::class)->shouldReceive('hook')->once()->with('before_module_reinstall', \Mockery::type('array'))
-            ->andReturnUsing(static function (): array {
+        $transferred = false;
+        DB::connection()->beforeExecuting(static function (string $sql) use (&$transferred): void {
+            if (!$transferred && DB::transactionLevel() > 0 && str_starts_with($sql, 'select * from "host"')) {
+                $transferred = true;
                 DB::table('host')->where('id', 41)->update(['uid' => 8]);
-
-                return [];
-            });
+            }
+        });
 
         $this->json($method, $route, $payload, $this->identity())->assertOk()->assertJsonPath('status', 406);
+        $this->assertTrue($transferred);
         $this->assertDatabaseHas('host', ['id' => 41, 'uid' => 8, 'os' => 'Previous OS', 'reinstall_info' => '']);
         $this->assertDatabaseMissing('host_config_options', ['relid' => 41, 'configid' => 31]);
     }
@@ -139,7 +134,7 @@ final class DcimReinstallWorkflowTest extends TestCase
         $this->partialMock(Dcim::class)->shouldNotReceive('post');
 
         $openApiPayload = ['os_id' => 32, 'dcim' => ['password' => 'SyntheticPass1!', 'port' => 22]];
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             $this->putJson('/'.$prefix.'/hosts/41/module/reinstall', $openApiPayload, $this->identity(14))
                 ->assertOk()->assertJsonPath('status', 403);
         }
@@ -150,7 +145,7 @@ final class DcimReinstallWorkflowTest extends TestCase
 
     public function test_module_reinstall_options_require_products_permission(): void
     {
-        foreach (['openapi', 'v1'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             $this->getJson('/'.$prefix.'/hosts/41/module/reinstall', $this->identity(14))
                 ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.os.0.os_id', 32);
             $this->getJson('/'.$prefix.'/hosts/41/module/reinstall', $this->identity(15))
@@ -162,7 +157,7 @@ final class DcimReinstallWorkflowTest extends TestCase
     {
         $this->partialMock(DcimCloud::class)->shouldReceive('curl')->once()->andReturn(['status' => 'success']);
 
-        $this->putJson('/v1/hosts/41/module/reinstall', ['os_id' => 32], $this->identity(15))
+        $this->putJson('/openapi/hosts/41/module/reinstall', ['os_id' => 32], $this->identity(15))
             ->assertOk()->assertJsonPath('status', 200);
         $this->assertDatabaseHas('host', ['id' => 41, 'os' => 'Fixture Linux']);
     }
@@ -245,14 +240,13 @@ final class DcimReinstallWorkflowTest extends TestCase
         $this->assertSame($remainingUse, json_decode(DB::table('host')->where('id', 41)->value('reinstall_info'), true)['num']);
     }
 
-    public function test_throwing_before_hook_preserves_the_allowance_and_sends_no_request(): void
+    public function test_rejected_module_request_preserves_the_allowance_and_os(): void
     {
-        $this->partialMock(DcimCloud::class)->shouldNotReceive('curl');
-        app(PluginManager::class)->shouldReceive('hook')->once()->with('before_module_reinstall', \Mockery::type('array'))
-            ->andThrow(new \RuntimeException('fixture before hook failure'));
+        $this->partialMock(DcimCloud::class)->shouldReceive('curl')->once()
+            ->andReturn(['status' => 'error', 'msg' => 'fixture module refusal']);
 
         $this->postJson('/provision/default', ['id' => 41, 'func' => 'reinstall', 'os' => 32], $this->identity())
-            ->assertOk()->assertJsonPath('status', 406)->assertJsonPath('msg', '当前操作被HOOK代码中断');
+            ->assertOk()->assertJsonPath('status', 406)->assertJsonPath('msg', '重装失败,请确认是否有其他任务正在执行');
         $this->assertDatabaseHas('host', ['id' => 41, 'os' => 'Previous OS', 'reinstall_info' => '']);
         $this->assertDatabaseMissing('host_config_options', ['relid' => 41, 'configid' => 31]);
     }

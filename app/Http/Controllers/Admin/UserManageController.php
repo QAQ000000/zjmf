@@ -43,7 +43,6 @@ class UserManageController extends GetUserController
             "check1" => $this->check1(...),
             "checkOtherUsed" => $this->checkOtherUsed(...),
             "clientCustomError" => $this->clientCustomError(...),
-            "clientHookDetails" => $this->clientHookDetails(...),
             "getCerifyPackData" => $this->getCerifyPackData(...),
             "getConfInfo" => $this->getConfInfo(...),
             "getPluginsInfo" => $this->getPluginsInfo(...),
@@ -134,12 +133,6 @@ class UserManageController extends GetUserController
     private function hasInvalidClientFields(array $params): bool
     {
         return (new ClientActions\ClientCreation($this->clientContext()))->hasInvalidClientFields($params);
-    }
-
-    /** @see ClientActions\ClientCreation::clientHookDetails() */
-    private function clientHookDetails(array $params): array
-    {
-        return (new ClientActions\ClientCreation($this->clientContext()))->clientHookDetails($params);
     }
 
     /** @see ClientActions\ClientCreation::clientCustomError() */

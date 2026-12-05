@@ -2,17 +2,10 @@
 
 namespace App\Services\Billing\Core;
 
-use Closure;
-
 /** Keeps the original facade state, overrides and helper resolution. */
 final class InvoiceContext
 {
     public function __construct(public readonly \App\Services\Logic\Invoices $invoices, private readonly array $effects) {}
-
-    public function hook(...$arguments)
-    {
-        return ($this->effects['hook'])(...$arguments);
-    }
 
     public function credit_log(...$arguments)
     {

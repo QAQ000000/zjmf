@@ -10,11 +10,7 @@ namespace Tests\Fixtures {
 namespace app\home\model {
     use Tests\Fixtures\LoginVerificationEffects;
 
-    // Keep notifications, logs and extension hooks outside the synthetic login.
-    function hook_one(...$arguments): void
-    {
-        LoginVerificationEffects::$calls[] = ['hook_one', $arguments];
-    }
+    // Keep notifications and logs outside the synthetic login.
 
     function login_sms_remind(...$arguments): void
     {
@@ -31,9 +27,4 @@ namespace app\home\model {
         LoginVerificationEffects::$calls[] = ['updateUgp', $arguments];
     }
 
-    function hook(...$arguments): array
-    {
-        LoginVerificationEffects::$calls[] = ['hook', $arguments];
-        return [];
-    }
 }

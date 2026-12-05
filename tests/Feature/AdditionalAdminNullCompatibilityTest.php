@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ConfigGeneralController;
 use App\Http\Controllers\Admin\DcimCloudController;
-use App\Http\Controllers\Admin\PluginAdminBaseController;
 use App\Http\Controllers\Admin\SaleController;
 use App\Http\Controllers\Admin\SystemController;
 use Illuminate\Support\Facades\DB;
@@ -67,26 +66,6 @@ final class AdditionalAdminNullCompatibilityTest extends TestCase
         DB::table('servers')->insert(['id' => 1, 'name' => 'Fixture cloud', 'server_type' => 'dcimcloud', 'accesshash' => $hash]);
         $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/dcimcloud/server?orderby=server_num')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.list.0.user_prefix', $prefix)->assertJsonPath('data.list.0.account_type', $type);
-    }
-
-    public static function menuLanguageMaps(): array
-    {
-        return [['', 'Original'], ['{', 'Original'], ['null', 'Original'], ['"scalar"', 'Original'],
-            ['{"english":"Translated"}', 'Original'], ['{"chinese":"已翻译"}', '已翻译']];
-    }
-
-    #[DataProvider('menuLanguageMaps')]
-    public function test_plugin_menus_fall_back_when_the_language_map_is_missing_or_incomplete(string $map, string $title): void
-    {
-        config(['default_lang' => 'chinese']);
-        DB::table('auth_rule')->insert([
-            'id' => 1, 'pid' => 0, 'status' => 1, 'is_display' => 1, 'title' => 'Original', 'language_map' => $map,
-        ]);
-        $controller = $this->controller(PluginAdminBaseController::class);
-        $menu = (new \ReflectionMethod(PluginAdminBaseController::class, 'getTopMenu'))->invoke($controller);
-
-        $this->assertSame($title, $menu[0]['title']);
-        $this->assertSame(0, $menu[0]['is_active']);
     }
 
     public function test_dcim_sync_tolerates_a_server_without_optional_configuration_rows(): void

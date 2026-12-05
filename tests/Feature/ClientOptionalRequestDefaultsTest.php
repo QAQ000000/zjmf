@@ -29,7 +29,7 @@ final class ClientOptionalRequestDefaultsTest extends TestCase
 
     public static function paymentPaths(): array
     {
-        return [['/start_pay', '406'], ['/openapi/pay', 400], ['/v1/pay', 400]];
+        return [['/start_pay', '406'], ['/openapi/pay', 400]];
     }
 
     #[DataProvider('paymentPaths')]

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ClientsServicesController;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -37,12 +36,6 @@ class ActiveHostConfigurationSaveTest extends TestCase
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'configuration_test_cookie']);
         $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->with('log_activity', Mockery::type('array'))->once()->andReturn([]);
-        $plugins->shouldReceive('hook')->with('after_admin_edit_service', [
-            'adminid' => 1, 'hostid' => 41,
-        ])->once()->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
     }
 
     public static function configurationChanges(): array

@@ -44,7 +44,6 @@ final class ProductLifecycle
             DB::rollBack();
             return ["status" => 400, "msg" => lang("ADD FAIL")];
         }
-        hook("product_create", ["pid" => $id]);
         (new \app\common\logic\Product())->updateCache([$id]);
         return ["status" => 200, "msg" => lang("ADD SUCCESS"), "id" => $id];
     }

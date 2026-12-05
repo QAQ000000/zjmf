@@ -93,7 +93,8 @@ class AdminRouteCompatibilityTest extends TestCase
         $this->getJson('/admin/community/clientConfigLang')->assertOk()
             ->assertJsonPath('status', 200)->assertJsonPath('data.languageSystem', 'CN');
         $this->getJson('/admin/common')->assertOk()->assertJsonPath('status', 405);
-        $this->getJson('/admin/plugins')->assertOk()->assertJsonPath('status', 405);
+        $this->getJson('/admin/pl_index/gateways')->assertOk()->assertJsonPath('status', 405);
+        $this->getJson('/admin/plugins')->assertNotFound();
     }
 
     public function test_product_save_returns_the_real_missing_host_business_error(): void

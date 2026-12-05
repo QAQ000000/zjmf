@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\LinkCauseController;
 use App\Http\Controllers\Admin\LinkKnowledgeController;
 use App\Http\Controllers\Admin\RbacPageController;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -268,7 +267,6 @@ final class AdminAcceptanceSchemaRepairTest extends TestCase
             $this->app->instance($class, $controller);
         }
         $this->withSession(['ADMIN_ID' => 1]);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->withoutExceptionHandling();
     }
 

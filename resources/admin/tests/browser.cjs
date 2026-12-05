@@ -159,11 +159,11 @@ async function startSite(root, frozen) {
                 return;
             }
             const actualCommon = !frozen && relative === 'common' && flowLabel === 'restricted';
-            if (request.method === 'GET' && (['plugins', 'pl_index/addons'].includes(relative) || actualCommon)) {
+            if (request.method === 'GET' && actualCommon) {
                 const php = process.env.ZJMF_FRONTEND_PHP ?? 'php';
                 const {stdout} = await runPhp(php, [
                     path.join(__dirname, 'laravel-plugin-fixture.php'), laravelFixture,
-                    url.pathname + url.search, actualCommon ? 'restricted' : (flow.authenticated ? 'admin' : 'anonymous'), root,
+                    url.pathname + url.search, 'restricted', root,
                 ], {timeout: 10000});
                 const result = JSON.parse(stdout);
                 response.writeHead(result.status, {'Content-Type': result.type}).end(result.body);
@@ -261,14 +261,6 @@ async function collect(browser, root, frozen = false, htmlOnly = false, addOrder
         await context.route('**/*', route => {
             const url = new URL(route.request().url());
             if (url.origin === origin) return route.continue();
-            if (label === 'plugins' &&
-                (url.hostname === 'w2.test.idcsmart.com' && url.pathname.startsWith('/upload/common/country/') ||
-                 url.hostname === 'gravatar.loli.net' && url.pathname.startsWith('/avatar/'))) {
-                return route.fulfill({status: 200, contentType: 'image/png', body: pixel});
-            }
-            if (label === 'plugins' && url.href === 'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.4.0/font/bootstrap-icons.css') {
-                return route.fulfill({status: 200, contentType: 'text/css', body: ''});
-            }
             external.push(url.href);
             return route.abort();
         });

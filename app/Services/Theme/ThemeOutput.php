@@ -55,7 +55,7 @@ final class ThemeOutput
         return $purifier->purify($value);
     }
 
-    /** Only for markup supplied by installed PHP plugins through their rendering hooks. */
+    /** Markup rendered by installed payment and certification drivers. */
     public static function installedPluginHtml(mixed $value): string
     {
         return $value instanceof \Illuminate\Contracts\Support\Htmlable

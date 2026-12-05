@@ -88,11 +88,6 @@ final class CreditLimitSettlement
                 $fulfillment->recordPaidInvoiceDispatch($invoiceId);
                 DB::afterCommit(static function () use ($invoiceId, $fulfillment): void {
                     try {
-                        hook('invoice_paid', ['invoice_id' => $invoiceId]);
-                    } catch (Throwable $error) {
-                        report($error);
-                    }
-                    try {
                         $fulfillment->processPaidInvoice($invoiceId);
                     } catch (Throwable $error) {
                         report($error);

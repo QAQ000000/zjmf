@@ -34,10 +34,6 @@ class UserCheck extends Check
                 }
                 return redirect('/login?forceLogout=1');
             }
-
-            if (function_exists('hook')) {
-                hook('user_action_log');
-            }
             return $next($request);
         }
 

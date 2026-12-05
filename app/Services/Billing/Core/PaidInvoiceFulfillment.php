@@ -20,9 +20,6 @@ final class PaidInvoiceFulfillment
 		if (!$host) {
 			throw new \RuntimeException("Paid renewal host missing");
 		}
-		$this->fulfillStep($steps, 0, "paid_hook", function () use ($invoiceId): void {
-			$this->context->hook("invoice_paid", ["invoiceid" => $invoiceId]);
-		});
 		$this->fulfillStep($steps, $hostId, "balance_renewal", static function () use ($host, $item): bool {
 			if (!\App\Services\Logic\PaidUpstreamRenewal::tracks($host)) {
 				return true;
@@ -81,9 +78,6 @@ final class PaidInvoiceFulfillment
 			"invoice_num" => $invoiceData["invoice_num"] ?: $this->context->date("Ymd") . $invoiceData["uid"] . mt_rand(100000, 999999),
 			"is_delete" => 0,
 		]);
-		$this->fulfillStep($steps, 0, "before_email_hook", function () use ($invoiceid): void {
-			$this->context->hook("invoice_paid_before_email", ["invoiceid" => $invoiceid]);
-		});
 		if (($invoiceData["type"] ?? "") === "combine") {
 			foreach (app(\App\Services\Logic\InvoiceCombination::class)->paidChildren($invoiceData, $this->context->invoices) as $childId) {
 				$this->context->invoices->processPaidInvoice($childId, false);
@@ -181,9 +175,6 @@ final class PaidInvoiceFulfillment
 		if ($steps?->hasIncomplete()) {
 			throw new \RuntimeException("Invoice {$invoiceid} has unresolved fulfillment items");
 		}
-		$this->fulfillStep($steps, 0, "paid_hook", function () use ($invoiceid): void {
-			$this->context->hook("invoice_paid", ["invoiceid" => $invoiceid]);
-		});
 		return true;
 	}
 

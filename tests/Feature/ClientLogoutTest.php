@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -59,9 +58,6 @@ class ClientLogoutTest extends TestCase
         $otherJwt = createJwt(['id' => 8, 'username' => 'Another client']);
         $_COOKIE[self::COOKIE] = $cookieJwt;
 
-        $this->mock(PluginManager::class)
-            ->shouldReceive('hook')->with('client_logout', ['uid' => 7])->once()->andReturn([]);
-
         $headers = ['Authorization' => 'JWT '.$headerJwt];
         $this->post('/logout', [], $headers)->assertStatus(419);
         $this->post('/logout', ['_token' => self::CSRF], $headers + ['Origin' => 'https://other.example.test'])
@@ -103,8 +99,6 @@ class ClientLogoutTest extends TestCase
             ->assertSee('name="_token"', false);
         $this->assertSame(7, Cache::get('client_user_login_token_'.$jwt));
 
-        $this->mock(PluginManager::class)
-            ->shouldReceive('hook')->with('client_logout', ['uid' => 7])->once()->andReturn([]);
         $this->post('/logout', ['_token' => self::CSRF])->assertRedirect('/login');
         $this->assertNull(Cache::get('client_user_login_token_'.$jwt));
     }
@@ -134,10 +128,6 @@ class ClientLogoutTest extends TestCase
             default => [],
         };
 
-        $this->mock(PluginManager::class)
-            ->shouldReceive('hook')->with('user_action_log', [])->once()->andReturn([])
-            ->shouldReceive('hook')->with('log_activity', \Mockery::type('array'))->once()->andReturn([])
-            ->shouldReceive('hook')->with('client_logout', ['uid' => 7])->once()->andReturn([]);
         $this->postJson('/logOut', ['_token' => self::CSRF], $headers)->assertOk()->assertJsonPath('status', 200);
         $this->assertNull(Cache::get('client_user_login_token_'.($useCookie ? $cookieJwt : $headerJwt)));
         $this->assertSame(7, Cache::get('client_user_login_token_'.($useCookie ? $headerJwt : $cookieJwt)));

@@ -2,7 +2,7 @@
 
 namespace App\Services\Settings;
 
-/** Legacy configuration presentation, input conversion, and post-update hooks. */
+/** Configuration presentation, input conversion, and post-update actions. */
 final class SettingsOptions
 {
     use \app\admin\common\server\ConfigGeneral;

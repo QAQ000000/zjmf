@@ -107,8 +107,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 			if (!app(CaptchaManager::class)->verifyIfRequired("allow_login_code_captcha")) {
 				return json(["status" => 400, "msg" => "图形验证码有误", "require_captcha" => true]);
 			}
-			if (think_cookie("msfntk") != $data["mk"] || !think_cookie("msfntk")) {
-			}
 			if (!$validate->check($data)) {
 				return jsons(["status" => 400, "msg" => $validate->getError()]);
 			}
@@ -483,7 +481,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 				$userinfo["is_api"] = 1;
 				active_logs(sprintf($this->lang["User_api_login"], "api鉴权登录", $username, $userinfo["id"]), $userinfo["id"], 1);
 				active_logs(sprintf($this->lang["User_api_login"], "api鉴权登录", $username, $userinfo["id"]), $userinfo["id"], 1, 2);
-				hook("client_api_login", ["uid" => $result["id"], "name" => $result["username"], "ip" => $data["lastloginip"]]);
 				$desc = "客户User ID:{$result["id"]}在" . date("Y-m-d H:i:s") . "调取/zjmf_api_login接口,api鉴权登录";
 				return jsons(["jwt" => createJwt($userinfo), "status" => 200, "msg" => "鉴权成功"]);
 			} else {

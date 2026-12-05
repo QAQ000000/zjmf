@@ -24,12 +24,6 @@ final class CheckoutCompletion
         }
 
         $this->provision($order['create_after_order'], $deferred);
-        $this->attempt(static fn () => hook('shopping_cart_settle', [
-            'orderid' => $order['order_id'],
-            'total' => $total,
-            'invoiceid' => (int) $order['invoice_id'],
-            'hostid' => array_column($order['hosts'], 'hid'),
-        ]));
 
         if ($total == 0) {
             $invoiceId = $order['invoice_id'];

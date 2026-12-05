@@ -212,16 +212,7 @@ final class CartContents
 				return json(["status" => 400, "msg" => $error->getMessage()]);
 			}
 		}
-		$cart_data = \App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->value("cart_data");
-		$cart_data = json_decode($cart_data, true)["products"] ?? [];
 		\App\Support\ThinkDbBridge::name("cart_session")->where("uid", $uid)->update(["cart_data" => ""]);
-		if (!empty($cart_data)) {
-			$hook_data = [];
-			foreach ($cart_data as $v) {
-				$hook_data[] = ["pid" => $v["pid"], "billingcycle" => $v["billingcycle"], "num" => $v["num"]];
-			}
-			$this->context->hook("shopping_cart_clear", ["data" => $hook_data]);
-		}
 		if ($downstream !== null) {
 			$downstream_create = findDownstreamHostForUser((int) $uid, $downstream);
 			if (!empty($downstream_create)) {

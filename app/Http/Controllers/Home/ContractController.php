@@ -471,7 +471,6 @@ class ContractController extends CommonController
 
 	private function onContractSigned(int $id, int $uid): void
 	{
-		hook("after_sign_contract", ["id" => $id]);
 		$send = 0;
 		$type = "contract";
 		$host_logic = new \app\common\logic\Host();

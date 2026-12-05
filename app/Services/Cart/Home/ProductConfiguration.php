@@ -69,10 +69,6 @@ final class ProductConfiguration
 		}
 		$config_logic = new \app\common\logic\ConfigOptions();
 		$alloption = $config_logic->getConfigInfo($pid);
-		$hook_filter = $this->context->hook_one("pre_cart_product_config", ["uid" => $uid, "pid" => $pid, "options" => $alloption]);
-		if ($hook_filter) {
-			$alloption = $hook_filter;
-		}
 		$alloption = $config_logic->configShow($alloption, $currencyid, $billingcycle);
 		$alloption = $this->context->handleLinkAgeLevel($alloption);
 		$alloption = $this->context->handleTreeArr($alloption);

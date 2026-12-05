@@ -35,7 +35,6 @@ final class ClientLifecycle
             try {
                 $clients = $this->context->clients->closeClient($uid);
                 active_log(sprintf($this->context->lang["UserManage_user_closeClient_success"], $clients["username"], $uid), $uid);
-                hook("client_close", ["userid" => $uid]);
             } catch (\Exception $e) {
                 return jsonrule(["status" => 400, "msg" => lang("UPDATE FAIL")]);
             }
@@ -86,7 +85,6 @@ final class ClientLifecycle
         }
         active_log(sprintf($this->context->lang["UserManage_user_deleteClient_success"], $client["username"], $uid), $uid);
         active_log(sprintf($this->context->lang["UserManage_user_deleteClient_success"], $client["username"], $uid), $uid, "", 2);
-        hook("client_delete", ["userid" => $uid]);
         return jsonrule(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
     }
 

@@ -783,7 +783,6 @@ class OrderController extends GetUserController
 		}
 		foreach ($invoiceids as $ids1) {
 			active_log(sprintf($this->lang["Order_admin_check_success"], $ids1["uid"], $ids1["id"]), $ids1["uid"]);
-			hook("order_pass_check", ["orderid" => $ids1["id"]]);
 		}
 		return jsonrule(["status" => 200, "msg" => lang("UPDATE SUCCESS")]);
 	}
@@ -927,7 +926,6 @@ class OrderController extends GetUserController
 			$message = sprintf($this->lang[$logKey], $order["uid"], $order["id"]);
 			active_log($message, $order["uid"]);
 			active_log($message, $order["uid"], "", 2);
-			hook($delete ? "order_delete" : "order_cancel", ["orderid" => $order["id"]]);
 		}
 		return jsonrule(["status" => 200, "msg" => lang($delete ? "DELETE SUCCESS" : "取消成功")]);
 	}

@@ -7,7 +7,6 @@ use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Renew;
 use App\Services\Logic\ClientNotifications;
 use App\Services\Logic\HostDriverDispatcher;
-use App\Services\PluginManager;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +32,6 @@ final class RoundNineRenewalDefaultsTest extends TestCase
         ]);
         config(['zjmf.jwt_key' => self::JWT_KEY]);
         $this->mock(LegacyHttpClient::class)->shouldNotReceive('request');
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         DB::table('configuration')->insert(['setting' => 'cookie_clientarea_nmae', 'value' => 'round-nine-renewal-fixture']);
         DB::table('currencies')->insert(['id' => 1, 'code' => 'CNY', 'default' => 1]);
         foreach ([7, 8] as $uid) {
@@ -55,7 +53,7 @@ final class RoundNineRenewalDefaultsTest extends TestCase
     public static function renewalRoutes(): array
     {
         $routes = [];
-        foreach (['v1', 'openapi'] as $prefix) {
+        foreach (['openapi'] as $prefix) {
             foreach (['hosts', 'products'] as $kind) {
                 $routes[$prefix.' '.$kind] = ['/'.$prefix.'/'.$kind];
             }
@@ -170,7 +168,7 @@ final class RoundNineRenewalDefaultsTest extends TestCase
 
     public static function prefixes(): array
     {
-        return [['v1'], ['openapi']];
+        return [['openapi']];
     }
 
     #[DataProvider('prefixes')]
@@ -214,7 +212,7 @@ final class RoundNineRenewalDefaultsTest extends TestCase
     {
         DB::table('products')->where('id', 11)->update(['pay_type' => $configuration]);
         DB::table('host')->where('id', 41)->update(['billingcycle' => $cycle]);
-        $response = $this->postJson('/v1/hosts/41/renew', ['billingcycle' => $cycle], $this->identity())
+        $response = $this->postJson('/openapi/hosts/41/renew', ['billingcycle' => $cycle], $this->identity())
             ->assertOk()->assertJsonPath('status', $success ? 200 : 400);
         if ($success) {
             $this->assertStringContainsString(date('Y/m/d H', self::DUE + $seconds), DB::table('invoice_items')->sole()->description);
@@ -258,7 +256,7 @@ final class RoundNineRenewalDefaultsTest extends TestCase
         DB::table('invoices')->insert(['id' => 61, 'uid' => 7, 'status' => 'Unpaid', 'total' => '18.25']);
         DB::table('invoice_items')->insert(['invoice_id' => 61, 'uid' => 7, 'type' => 'renew', 'rel_id' => 41, 'amount' => '18.25']);
 
-        $this->postJson('/v1/hosts/renew/batch', ['ids' => [41, 43], 'billingcycles' => [41 => 'monthly', 43 => 'hour']], $this->identity())
+        $this->postJson('/openapi/hosts/renew/batch', ['ids' => [41, 43], 'billingcycles' => [41 => 'monthly', 43 => 'hour']], $this->identity())
             ->assertOk()->assertJsonPath('status', 400);
         $this->assertSame(61, DB::table('invoices')->sole()->id);
         $this->assertEquals(61, DB::table('invoice_items')->sole()->invoice_id);
@@ -268,7 +266,7 @@ final class RoundNineRenewalDefaultsTest extends TestCase
 
     public function test_logic_missing_or_foreign_host_returns_error_even_when_invoked_directly(): void
     {
-        $request = LegacyRequest::create('/v1/hosts/999/renew', 'POST');
+        $request = LegacyRequest::create('/openapi/hosts/999/renew', 'POST');
         $request->attributes->set('uid', 7);
         $this->app->instance('request', $request);
         foreach ([999, 42] as $host) {

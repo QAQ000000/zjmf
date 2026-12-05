@@ -13,7 +13,7 @@ Design production By ModulesOcean.com
 <head>@include('themes.shared.csrf')
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-  <title>插件列表 - 魔方财务</title>
+  <title>{{ $Title ?? '管理后台' }} - 魔方财务</title>
   <!-- Styling -->
   <link rel="stylesheet" href="{{ \App\Services\Theme\ThemeOutput::url(($Themes ?? null), false) }}/assets/css/bootstrap.min.css" />
   <!--  <link rel="stylesheet" href="{{ \App\Services\Theme\ThemeOutput::url(($Themes ?? null), false) }}/assets/css/bootstrap-icons.css"> -->

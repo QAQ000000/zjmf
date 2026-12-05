@@ -6,7 +6,6 @@ use App\Http\Controllers\Admin\RbacController;
 use App\Http\Controllers\Admin\RbacPageController;
 use App\Http\Controllers\Admin\SystemController;
 use App\Http\Controllers\Admin\UserController;
-use App\Services\PluginManager;
 use App\Support\AdminAccess;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -87,7 +86,6 @@ final class AdminRuleAssignmentBoundaryTest extends TestCase
             ];
             $this->app->instance($class, $controller);
         }
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->withoutExceptionHandling();
     }
 

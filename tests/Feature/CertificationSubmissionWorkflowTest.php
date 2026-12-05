@@ -258,7 +258,7 @@ class CertificationSubmissionWorkflowTest extends TestCase
     public static function apiRoutes(): iterable
     {
         yield 'personal' => ['/openapi/real_name_auth/person', 'certifi_person', 1];
-        yield 'company' => ['/v1/real_name_auth/company', 'certifi_company', 2];
+        yield 'company' => ['/openapi/real_name_auth/company', 'certifi_company', 2];
     }
 
     private function submission(string $method = 'BillingFixture'): array

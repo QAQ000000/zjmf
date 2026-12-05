@@ -434,8 +434,6 @@ export default function (t, e, a) {
       filters: {
         appTypeFilter: function (t) {
           switch (t) {
-            case "addons":
-              return "插件";
             case "gateways":
               return "支付接口";
             case "servers":

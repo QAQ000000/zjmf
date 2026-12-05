@@ -2,7 +2,6 @@
 
 namespace Tests\Support;
 
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -16,7 +15,7 @@ trait AdminProductEditFixtures
         config(['app.key' => 'base64:'.base64_encode(str_repeat('p', 32))]);
         $this->createProductEditTables([
             'option', 'configuration', 'user', 'role', 'role_user', 'auth_rule', 'auth_access', 'user_token',
-            'activity_log', 'admin_log', 'menu_active', 'menus', 'products', 'product_groups',
+            'activity_log', 'admin_log', 'menu_active', 'menus', 'nav', 'products', 'product_groups',
             'product_upgrade_products', 'customfields', 'product_config_groups',
             'product_config_links', 'product_config_options', 'product_config_options_sub',
             'product_config_options_links', 'affiliates_products_setting', 'pricing', 'currencies',
@@ -42,6 +41,11 @@ trait AdminProductEditFixtures
             ['id' => 1, 'code' => 'CNY', 'default' => 1, 'rate' => 1],
             ['id' => 2, 'code' => 'USD', 'default' => 0, 'rate' => 7],
         ]);
+        DB::table('nav')->insert([
+            ['id' => 3, 'name' => 'Before', 'pid' => 0, 'nav_type' => 2, 'menu_type' => 1, 'menuid' => 1, 'relid' => '4', 'plugin' => ''],
+            ['id' => 5, 'name' => 'After', 'pid' => 0, 'nav_type' => 2, 'menu_type' => 1, 'menuid' => 1, 'relid' => '6', 'plugin' => ''],
+            ['id' => 7, 'name' => 'Page', 'pid' => 0, 'nav_type' => 1, 'menu_type' => 1, 'menuid' => 1, 'relid' => '', 'plugin' => ''],
+        ]);
         DB::table('menus')->insert([
             'id' => 1, 'name' => 'Client menu',
             'nav_list' => json_encode([
@@ -52,7 +56,6 @@ trait AdminProductEditFixtures
         ]);
         DB::table('menu_active')->insert(['type' => 'client', 'menuid' => 1]);
 
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([])->byDefault();
     }
 
     protected function asProductEditor(): static

@@ -54,7 +54,7 @@ class AdminOtherSettingsCompatibilityTest extends TestCase
             'clients_profoptional' => ['username', 'qq', 'unknown-field'],
             'clients_profuneditable' => ['companyname', 'address1'],
             'show_cancel' => '1', 'aff_report' => '0', 'display_errors' => '1',
-            'sql_error_reporting' => '0', 'hooks_debug_mode' => '1',
+            'sql_error_reporting' => '0', 'hooks_debug_mode' => '0',
             'unrelated_setting' => ['must-not-save'],
         ];
         $this->save($format, $payload)->assertOk()->assertJsonPath('status', 200);
@@ -65,6 +65,7 @@ class AdminOtherSettingsCompatibilityTest extends TestCase
         ] as $name => $value) { $this->assertSame($value, $this->stored($name)); }
         $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/config_general/other')->assertOk()
             ->assertJsonPath('status', 200)
+            ->assertJsonMissingPath('data.config_value.hooks_debug_mode')
             ->assertJsonPath('data.config_value.clients_profoptional_checked', ['username', 'qq'])
             ->assertJsonPath('data.config_value.clients_profuneditable_checked', ['companyname', 'address1']);
     }
@@ -76,9 +77,10 @@ class AdminOtherSettingsCompatibilityTest extends TestCase
         if ($format === 'form') { parse_str(http_build_query($payload), $payload); }
         $this->save($format, $payload)->assertOk()->assertJsonPath('status', 200);
         foreach (['clients_profoptional', 'clients_profuneditable'] as $name) { $this->assertSame('', $this->stored($name)); }
-        foreach (['show_cancel', 'aff_report', 'display_errors', 'sql_error_reporting', 'hooks_debug_mode'] as $name) {
+        foreach (['show_cancel', 'aff_report', 'display_errors', 'sql_error_reporting'] as $name) {
             $this->assertSame('0', $this->stored($name));
         }
+        $this->assertSame('1', $this->stored('hooks_debug_mode'));
         $this->assertSame('preserve', $this->stored('unrelated_setting'));
     }
 

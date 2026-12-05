@@ -68,9 +68,6 @@ class ViewAdminBaseController extends BaseController
 		$data["svg_menu"] = svgBase64EncodeImage(public_path("admin/themes/{$theme}/assets/images/arrow.svg"));
 		$data["Admin"] = adminAddress();
 		$data["Weburl"] = request()->domain();
-		$data["PluginsMenu"] = (new \app\admin\model\PluginModel())->getPluginsMeun("addons", $lang);
-		$data["Addons"] = "PluginsList";
-		$data["PluginUrl"] = request()->url();
 		$view = 'admin.'.str_replace('/', '.', $tplName);
 		if (!preg_match('~\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\z~', $tplName) || !view()->exists($view)) {
 			return '';

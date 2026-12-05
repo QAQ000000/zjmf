@@ -102,7 +102,7 @@ class LoginVerificationConsumptionTest extends TestCase
         $this->assertFalse(Cache::has('login_'.self::EMAIL));
         $this->assertFalse(Cache::has('login_'.self::PHONE));
         $this->assertSame([
-            'hook_one', 'login_sms_remind', 'active_log_final', 'updateUgp', 'hook',
+            'login_sms_remind', 'active_log_final', 'updateUgp',
         ], array_column(LoginVerificationEffects::$calls, 0));
 
         session()->forget('user');
@@ -112,7 +112,7 @@ class LoginVerificationConsumptionTest extends TestCase
         $this->assertSame('验证码错误', $replay['msg']);
         $this->assertNull(session('user'));
         $this->assertSame($client->lastlogin, DB::table('clients')->find(17)->lastlogin);
-        $this->assertSame(['hook_one'], array_column(LoginVerificationEffects::$calls, 0));
+        $this->assertSame([], LoginVerificationEffects::$calls);
     }
 
     #[DataProvider('loginChannels')]
@@ -125,7 +125,7 @@ class LoginVerificationConsumptionTest extends TestCase
         $this->assertSame(400, $result['status']);
         $this->assertSame('验证码错误', $result['msg']);
         $this->assertUnchangedChallenges($channel);
-        $this->assertSame(['hook_one'], array_column(LoginVerificationEffects::$calls, 0));
+        $this->assertSame([], LoginVerificationEffects::$calls);
     }
 
     #[DataProvider('loginChannels')]
@@ -138,7 +138,7 @@ class LoginVerificationConsumptionTest extends TestCase
         $this->assertSame(400, $result['status']);
         $this->assertSame('账号或密码错误', $result['msg']);
         $this->assertUnchangedChallenges($channel);
-        $this->assertSame(['hook_one'], array_column(LoginVerificationEffects::$calls, 0));
+        $this->assertSame([], LoginVerificationEffects::$calls);
         $this->assertSame(1, Cache::get('cwxt_home_login_127.0.0.9__1'));
     }
 

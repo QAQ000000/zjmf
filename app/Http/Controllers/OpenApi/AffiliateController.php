@@ -61,7 +61,6 @@ class AffiliateController extends \cmf\controller\HomeBaseController
 			active_logs(sprintf($this->lang["Aff_home_activation"], $clients["id"], $clients["username"], $id), $id);
 			active_logs(sprintf($this->lang["Aff_home_activation"], $clients["id"], $clients["username"], $id), $id, "", 2);
 			$url = $affiliate_url . $code;
-			hook("affiliate_activation", ["uid" => $id, "affid" => $aid]);
 			$data = ["url" => $url];
 			return json(["status" => 200, "data" => $data, "msg" => lang("SUCCESS MESSAGE")]);
 		}

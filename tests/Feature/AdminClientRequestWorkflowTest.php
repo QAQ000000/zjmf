@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Services\PluginManager;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -47,23 +46,15 @@ final class AdminClientRequestWorkflowTest extends TestCase
         DB::table('plugin')->insert(['name' => 'Fixture', 'title' => 'Fixture', 'module' => 'gateways', 'status' => 1]);
     }
 
-    public function test_customer_creation_preserves_localized_validation_errors_and_plugin_order(): void
+    public function test_customer_creation_preserves_localized_validation_errors_without_plugin_hooks(): void
     {
-        $validationMessage = [];
-        $hooks = $this->mock(PluginManager::class);
-        $hooks->shouldReceive('hook')->withArgs(fn (string $name) => $name === 'client_details_validate')
-            ->twice()->andReturnUsing(function () use (&$validationMessage): array {
-                return $validationMessage;
-            });
-        $hooks->shouldReceive('hook')->andReturn([]);
         $url = '/admin/create_client_post';
 
         $this->assertLegacyResponse($this->adminJson('POST', $url, ['status' => 1, 'email' => 'bad']), $url,
             'createClientPost', 400, lang('USERMANGE_USERNAME_REQUIRE'));
 
-        $validationMessage = ['客户资料被插件拒绝'];
         $this->assertLegacyResponse($this->adminJson('POST', $url, ['status' => 1]), $url,
-            'createClientPost', 400, '客户资料被插件拒绝');
+            'createClientPost', 400, lang('USERMANGE_USERNAME_REQUIRE'));
         $this->assertDatabaseEmpty('clients');
     }
 

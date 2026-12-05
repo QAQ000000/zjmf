@@ -6,7 +6,6 @@ use App\Services\Logic\ClientNotifications;
 use App\Services\Logic\Email;
 use App\Services\Logic\Host;
 use App\Services\Logic\PaidInvoiceDispatches;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -82,7 +81,6 @@ $mail->shouldReceive('sendEmailBaseFinal')->andReturnUsing(static function ($id,
 });
 $app->instance(Email::class, $mail);
 $app->instance(ClientNotifications::class, Mockery::mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false)->getMock());
-$app->instance(PluginManager::class, Mockery::mock(PluginManager::class)->shouldReceive('hook')->andReturn([])->getMock());
 $app->instance(Host::class, Mockery::mock(Host::class)->shouldReceive('createFinal')->andReturnUsing(static function () use (&$calls) {
     $calls['create']++;
     DB::table('host')->where('id', 51)->update(['domainstatus' => 'Active']);

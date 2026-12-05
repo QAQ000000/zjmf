@@ -267,11 +267,6 @@ final class DcimAddOnOrders
                 $description = sprintf($lang['Dcim_home_buyReinstallTimes'], $record['hostid'], $record['invoiceid']);
             }
             active_log_final($description, $record['uid'], 2, $record['hostid'], 2);
-
-            if ($record['type'] === 'flow_packet') {
-                hook('flow_packet_invoice_create', array_intersect_key($record, array_flip(['invoiceid', 'hostid', 'price', 'name', 'capacity']))
-                    + ['flowpacketid' => $record['relid']]);
-            }
         } catch (Throwable $error) {
             report($error);
         }

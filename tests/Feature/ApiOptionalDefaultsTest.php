@@ -117,7 +117,7 @@ final class ApiOptionalDefaultsTest extends TestCase
             'module' => 'oauth', 'name' => 'qq', 'title' => 'QQ', 'status' => 1, 'config' => '{"client_id":"fixture"}',
         ]);
 
-        $this->getJson('https://fixture.example/v1/login')->assertOk()->assertJsonPath('status', 200)
+        $this->getJson('https://fixture.example/openapi/login')->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.login_email.captcha', 0)
             ->assertJsonPath('data.Oauth.0.url', 'https://fixture.example/oauth/url/qq');
     }
@@ -126,7 +126,7 @@ final class ApiOptionalDefaultsTest extends TestCase
     {
         DB::table('configuration')->where('setting', 'allow_login_email')->update(['value' => '0']);
 
-        $this->getJson('/v1/login')->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.Oauth', []);
+        $this->getJson('/openapi/login')->assertOk()->assertJsonPath('status', 200)->assertJsonPath('data.Oauth', []);
     }
 
     public function test_tickets_default_pagination_and_keep_customer_scope(): void
@@ -136,14 +136,14 @@ final class ApiOptionalDefaultsTest extends TestCase
             DB::table('ticket')->insert(['id' => $id, 'tid' => $id, 'uid' => $uid, 'dptid' => 1, 'title' => 'Fixture '.$id]);
         }
 
-        $this->getJson('/v1/tickets', $this->authorization())->assertOk()->assertJsonPath('status', 200)
+        $this->getJson('/openapi/tickets', $this->authorization())->assertOk()->assertJsonPath('status', 200)
             ->assertJsonPath('data.total', 1)->assertJsonCount(1, 'data.list')->assertJsonPath('data.list.0.uid', 7);
     }
 
     public function test_public_news_and_knowledgebase_accept_default_list_parameters(): void
     {
         foreach (['news', 'knowledgebase'] as $route) {
-            $this->getJson('/v1/'.$route, $this->authorization())->assertOk()->assertJsonPath('status', 200)
+            $this->getJson('/openapi/'.$route, $this->authorization())->assertOk()->assertJsonPath('status', 200)
                 ->assertJsonPath('data.total', 0)->assertJsonPath('data.'.$route, []);
         }
     }
@@ -152,12 +152,12 @@ final class ApiOptionalDefaultsTest extends TestCase
     {
         DB::table('cart_session')->insert(['uid' => 7, 'cart_data' => '{"products":[{"pid":11}]}']);
         $this->assertSame([], (new Shop(7))->getProductSession(1));
-        $this->getJson('/v1/cart/products/1', $this->authorization())->assertOk()->assertJsonPath('status', 400);
+        $this->getJson('/openapi/cart/products/1', $this->authorization())->assertOk()->assertJsonPath('status', 400);
         DB::table('cart_session')->where('uid', 7)->update(['cart_data' => '']);
         $this->assertSame([], (new Shop(7))->getProductSession(0));
-        $this->getJson('/v1/cart/products/1', $this->authorization())->assertOk()->assertJsonPath('status', 400);
+        $this->getJson('/openapi/cart/products/1', $this->authorization())->assertOk()->assertJsonPath('status', 400);
         $this->assertSame([], (new Shop(0))->getProductSession(1));
-        $this->getJson('/v1/cart/products/1')->assertOk()->assertJsonPath('status', 400);
+        $this->getJson('/openapi/cart/products/1')->assertOk()->assertJsonPath('status', 400);
     }
 
     public static function documentationRoutes(): array

@@ -40,7 +40,6 @@ class Log
 		}
 		$idata = ["create_time" => time(), "description" => $description, "user" => $username, "uid" => $uid, "ipaddr" => $remote_ip];
 		\App\Support\ThinkDbBridge::name("activity_log")->insert($idata);
-		hook("log_activity", ["description" => $description, "user" => $username, "uid" => \intval($uid), "ipaddress" => $remote_ip]);
 	}
 	/**
 	 * @title 管理员登录登出日志

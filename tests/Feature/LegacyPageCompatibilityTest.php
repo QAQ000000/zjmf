@@ -3,8 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Home\CreditLimitController;
-use App\Http\Controllers\Home\PluginHomeBaseController;
-use App\Http\Controllers\Home\UserController;
 use App\Http\Controllers\Home\ViewBaseController;
 use App\Http\Controllers\Home\ViewClientsController;
 use App\Http\Middleware\UserCheck;
@@ -16,7 +14,6 @@ use Illuminate\Support\Facades\Schema;
 use Mockery;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use RuntimeException;
 use Tests\TestCase;
 use think\Request as ThinkRequest;
 
@@ -98,55 +95,6 @@ class LegacyPageCompatibilityTest extends TestCase
             ->assertSee('维护中，请稍后再试')
             ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)
             ->assertDontSee('<script>alert(1)</script>', false);
-    }
-
-    public function test_plugin_page_passes_a_legacy_request_with_the_authenticated_identity(): void
-    {
-        $this->prepareConfiguration();
-        $request = Request::create('/plugin-test', 'GET', ['uid' => 42]);
-        $request->attributes->set('uid', 7);
-        $this->app->instance('request', $request);
-        $model = Mockery::mock('overload:app\\home\\model\\ViewModel');
-        $model->shouldReceive('setting')->once()->andReturn([]);
-        $user = Mockery::mock(UserController::class);
-        $user->shouldReceive('index')->once()->with(Mockery::on(
-            fn ($legacy) => $legacy instanceof ThinkRequest && $legacy->uid === 7
-        ))->andThrow(new RuntimeException('Reached the plugin user action'));
-        $this->app->instance(UserController::class, $user);
-
-        $plugin = new class extends PluginHomeBaseController {
-            public function __construct()
-            {
-            }
-
-            public function renderPage()
-            {
-                return $this->fetch('/test');
-            }
-        };
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Reached the plugin user action');
-        $plugin->renderPage();
-    }
-
-    public function test_plugin_constructor_wraps_the_laravel_request_before_loading_the_plugin(): void
-    {
-        $this->prepareConfiguration();
-        $request = Request::create('/plugin-test', 'GET', ['uid' => 42]);
-        $request->attributes->set('uid', 7);
-        $this->app->instance('request', $request);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Legacy request identity: 7');
-        new class extends PluginHomeBaseController {
-            public function getPlugin()
-            {
-                if (!$this->request instanceof ThinkRequest) {
-                    throw new RuntimeException('Unexpected request type');
-                }
-                throw new RuntimeException('Legacy request identity: ' . $this->request->uid);
-            }
-        };
     }
 
     private function prepareConfiguration(): void

@@ -10,7 +10,6 @@ use App\Services\Logic\ClientNotifications;
 use App\Services\Logic\DcimCloud;
 use App\Services\Logic\Host;
 use App\Services\Logic\Provision;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -172,9 +171,6 @@ class LegacyAutoCreateQueueTest extends TestCase
         $notifications = Mockery::mock(ClientNotifications::class);
         $notifications->shouldReceive('smsRecipient')->andReturn(false);
         $this->app->instance(ClientNotifications::class, $notifications);
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
 
         $model = Mockery::mock(HostModel::class);
         $model->shouldReceive('getProvisionParams')->with(self::HOST_ID)->times(3)->andReturnUsing(function () {
@@ -282,14 +278,13 @@ class LegacyAutoCreateQueueTest extends TestCase
         $attemptsWithGuard = [];
         $guard = 'HOST_DEFAULT_ACTION_CREATE_'.self::HOST_ID;
         DB::connection()->beforeExecuting(function (string $sql) use (&$attemptsWithGuard, $guard): void {
-            if (str_contains($sql, 'host_password')) {
+            if (str_contains($sql, 'from "shd_host" as "shd_a"') && str_contains($sql, '"shd_a"."domainstatus"')) {
                 $attemptsWithGuard[] = !$this->lockCanBeAcquired($guard);
-                throw new RuntimeException('Synthetic provisioning parameter failure');
+                throw new RuntimeException('Synthetic provisioning host read failure');
             }
         });
 
         $this->enqueue();
-        // Provision currently uses a legacy dynamic model property.
         $previousReporting = error_reporting(E_ALL & ~E_DEPRECATED);
         try {
             $this->runWorker();
@@ -304,7 +299,7 @@ class LegacyAutoCreateQueueTest extends TestCase
         $this->assertTrue($this->lockCanBeAcquired($guard));
         $this->assertSame(0, DB::table('laravel_jobs')->count());
         $this->assertSame(0, DB::table('run_maping')->count());
-        $this->assertStringContainsString('Synthetic provisioning parameter failure', DB::table('failed_jobs')->sole()->exception);
+        $this->assertStringContainsString('Synthetic provisioning host read failure', DB::table('failed_jobs')->sole()->exception);
     }
 
     private function lockCanBeAcquired(string $key): bool

@@ -305,8 +305,6 @@ class TicketController extends CommonController
 			foreach ($data["attachment"] as $k => $v) {
 				$data["attachment"][$k] = config("ticket_attachments") . $v;
 			}
-			$hook_data = ["ticketid" => $r, "tid" => $data["tid"], "uid" => $uid, "dptid" => $data["dptid"], "dptname" => $department["name"], "title" => html_entity_decode($data["title"], ENT_QUOTES), "content" => html_entity_decode($data["content"], ENT_QUOTES), "priority" => $data["priority"], "hostid" => $data["host_id"], "attachment" => $data["attachment"] ?: []];
-			hook("ticket_open", $hook_data);
 		}
 		active_logs(sprintf($this->lang["Ticket_home_createTicket"], $data["tid"], $data["title"]), $uid);
 		active_logs(sprintf($this->lang["Ticket_home_createTicket"], $data["tid"], $data["title"]), $uid, "", 2);
@@ -591,8 +589,6 @@ class TicketController extends CommonController
 				}
 			}
 			asyncCurlMulti($curl_multi_data);
-			$hook_data = ["ticketid" => $ticket["id"], "replyid" => $r1, "uid" => $uid, "dptid" => $ticket["dptid"], "dptname" => $ticket["dptname"], "title" => html_entity_decode($ticket["title"], ENT_QUOTES), "content" => html_entity_decode($data["content"], ENT_QUOTES), "priority" => $ticket["priority"], "status" => 3, "status_title" => \App\Support\ThinkDbBridge::name("ticket_status")->where("id", 3)->value("title")];
-			hook("ticket_user_reply", $hook_data);
 			$data["id"] = $r1;
 			$host_obj = new \app\common\logic\Host();
 			$host_obj->replyTicket($ticket["host_id"], $data);
@@ -647,7 +643,6 @@ class TicketController extends CommonController
 		if ($r) {
 			active_logs(sprintf($this->lang["Ticket_home_closeTicket_success"], $ticket["tid"], $ticket["title"]), $uid);
 			active_logs(sprintf($this->lang["Ticket_home_closeTicket_success"], $ticket["tid"], $ticket["title"]), $uid, "", 2);
-			hook("ticket_close", ["ticketid" => $ticket["id"]]);
 			$result["status"] = 200;
 			$result["msg"] = "关闭成功";
 			return json($result);

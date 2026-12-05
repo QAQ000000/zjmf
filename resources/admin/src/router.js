@@ -332,9 +332,6 @@ export default function (module, exports, requireModule) {
     dt = function () {
       return requireModule.e("PromotionPlan~f71cff67").then(requireModule.bind(null, "9902"));
     },
-    at = function () {
-      return requireModule.e("ModulePlugin~f71cff67").then(requireModule.bind(null, "62b6"));
-    },
     rt = function () {
       return Promise.all([requireModule.e("vendors~Class~DCloudProduct~EditConfigurableOption1~Email~PaymentInterface~ProductManagement~Product~647dbc3e"), requireModule.e("authenticationSetting~31ecd969")]).then(requireModule.bind(null, "9afb"));
     },
@@ -1219,10 +1216,6 @@ export default function (module, exports, requireModule) {
         path: "promotion_plan",
         name: "PromotionPlan",
         component: dt
-      }, {
-        path: "module-plugin",
-        name: "modulePlugin",
-        component: at
       }, {
         path: "authentication-setting",
         name: "authenticationSetting",

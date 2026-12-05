@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Http\Controllers\Home\TicketController;
 use App\Http\LegacyRequest;
 use App\Services\Logic\ClientNotifications;
-use App\Services\PluginManager;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -43,7 +42,6 @@ final class HomeTicketInvoiceFinalDefaultsTest extends TestCase
         DB::table('currencies')->insert(['id' => 1, 'default' => 1, 'code' => 'CNY', 'prefix' => '¥', 'suffix' => '元']);
         DB::table('ticket_department')->insert(['id' => 5, 'name' => 'Fixture department', 'hidden' => 0, 'only_reg_client' => 0]);
         DB::table('ticket_status')->insert(['id' => 1, 'title' => 'Open']);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->mock(ClientNotifications::class)->shouldReceive('smsRecipient')->andReturn(false);
         // Isolate only the HTTP notification transport; exercise ticket creation,
         // records, ownership checks and local log writes without an outbound POST.

@@ -10,7 +10,6 @@ final class InvoiceCancellation
     public function __construct(
         private readonly mixed $request,
         private readonly Closure $language,
-        private readonly Closure $hook,
         private readonly Closure $log,
     ) {}
 
@@ -59,7 +58,6 @@ final class InvoiceCancellation
             if (in_array($current["type"], ["zjmf_flow_packet", "zjmf_reinstall_times"], true)) {
                 app(\App\Services\Logic\DcimAddOnCancellation::class)->releasePendingReservation($current);
             }
-			($this->hook)("product_divert_delete", ["id" => $id]);
 			\App\Support\ThinkDbBridge::name("invoices")->where("delete_time", 0)->where("uid", $uid)->where("id", $id)->update(["status" => "Cancelled", "update_time" => time()]);
 			$order = \App\Support\ThinkDbBridge::name("orders")->where("uid", $uid)->where("delete_time", 0)->where("invoiceid", $id)->find();
 			$order_id = $order["id"] ?? 0;
@@ -71,7 +69,6 @@ final class InvoiceCancellation
 			return jsons(["status" => 400, "msg" => lang("DELETE FAIL")]);
 		}
 		($this->log)(sprintf(($this->language)()["UserInvoice_home_deleteOrder_success"], $id, $order_id), $uid);
-		($this->hook)("invoice_mark_cancelled", ["invoiceid" => $id]);
 		return jsons(["status" => 200, "msg" => lang("DELETE SUCCESS")]);
 	}
 }

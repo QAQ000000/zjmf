@@ -20,9 +20,9 @@
 中间件；未替换控制器、升级服务或 Product 模型。验证激活主机、可升级目标商品、实际
 周期和价格、货币省略/覆盖/无效值回退、0/1 flag、缺省 ID、跨客户 uid 输入和筛选空列表。
 
-生产入口为 `/openapi/hosts/{id}/actions/upgrade`、其 `/v1` 别名以及
+当前生产入口为 `/openapi/hosts/{id}/actions/upgrade` 以及
 `/upgrade/upgrade_product/{hid}`。`OpenApi\ProductController::upgradeProductPage()` 当前
-没有生产路由，测试中临时挂载该 action 并应用相同鉴权/权限中间件；没有新增公开 API。
+没有生产路由，测试中临时挂载该 action 并应用相同鉴权/权限中间件；没有新增公开 API。`/v1` 小程序别名已于 2026-12-05 退役；本文下方数量和验证结果保留为原修复记录。
 
 回归先在未修复代码上运行，业务成功分支复现失败；修复后新增 18 项通过（726 条断言），
 相关升级/权限/主机回归合计 47 项通过（1,481 条断言）。

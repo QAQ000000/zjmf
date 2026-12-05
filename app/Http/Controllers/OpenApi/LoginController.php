@@ -317,7 +317,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 			active_log_final(sprintf($this->lang["User_home_login"], $active_log_final, $account, $client["id"]), $client["id"], 1, 0, 2);
 			updateUgp($client["id"]);
 			$jwt = createJwt($userinfo, 7200);
-			hook("client_login", ["uid" => $client["id"], "name" => $client["username"], "ip" => $clientIP, "jwt" => $jwt]);
 			userSetCookie($jwt);
 			return json(["jwt" => $jwt, "status" => 200, "msg" => "login successful"]);
 		}
@@ -603,7 +602,6 @@ class LoginController extends \cmf\controller\HomeBaseController
 		$_data = ["update_time" => time(), "password" => cmf_password($data["password"])];
 		\App\Support\ThinkDbBridge::name("clients")->where("id", $client["id"])->update($_data);
 		active_log_final(sprintf($this->lang["User_home_reset_pass"], $active_log_final, $account), $client["id"], 0, 0, 2);
-		hook("client_reset_password", ["uid" => $client["id"], "password" => html_entity_decode($data["password"], ENT_QUOTES)]);
 		\think\facade\Cache::rm($verification_code_key);
 		return json(["status" => 200, "msg" => "Password reset successful"]);
 	}

@@ -299,8 +299,6 @@ class AccountController extends GetUserController
 					credit_log(["uid" => $param["uid"], "desc" => $param["description"] . "{交易流水编号： {$trans_id}}", "amount" => $credit]);
 				}
 				\App\Support\ThinkDbBridge::commit();
-				$hook_data = ["account_id" => $accont, "amount_in" => $param["amount_in"], "amount_out" => $param["amount_out"], "currency" => $param["currency"], "description" => $param["description"], "trans_id" => $param["trans_id"], "invoice_id" => $param["invoice_id"], "gateway" => $param["gateway"], "refund" => $param["refund"], "uid" => $param["uid"]];
-				hook("after_admin_add_account", $hook_data);
 				return jsonrule(["status" => 200, "msg" => lang("ADD SUCCESS")]);
 			} catch (\Exception $e) {
 				\App\Support\ThinkDbBridge::rollback();
@@ -400,10 +398,6 @@ class AccountController extends GetUserController
 			if (empty($dec)) {
 				$dec .= "什么都没修改";
 			}
-			$hook_data = $data;
-			$hook_data["account_id"] = $id;
-			unset($hook_data["update_time"]);
-			hook("after_admin_edit_account", $hook_data);
 			active_log_final(sprintf($this->lang["Account_admin_update"], $id, $data["uid"], $data["invoice_id"], $dec), $data["uid"]);
 			unset($dec);
 			return jsonrule(["status" => 200, "msg" => \lang("UPDATE SUCCESS")], 200);
@@ -429,7 +423,6 @@ class AccountController extends GetUserController
 		$res = db("accounts")->delete($id);
 		if ($res) {
 			active_log_final(sprintf($this->lang["Account_admin_delete"], $id, $accont["uid"], $accont["invoice_id"], $accont["trans_id"]), $accont["uid"]);
-			hook("after_admin_delete_account", ["account_id" => $id]);
 			return jsonrule(["status" => 200, "msg" => \lang("DELETE SUCCESS")]);
 		} else {
 			return jsonrule(["status" => 400, "msg" => \lang("DELETE FAIL")]);

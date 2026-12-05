@@ -112,9 +112,6 @@ export default function (t, e, a) {
             timer: null
           },
           classifyOptions: [{
-            label: "插件",
-            value: "addons"
-          }, {
             label: "支付接口",
             value: "gateways"
           }, {

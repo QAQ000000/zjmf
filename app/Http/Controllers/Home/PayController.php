@@ -147,7 +147,6 @@ class PayController extends CommonController
             finishBalancePayment: fn (...$arguments) => $this->finishBalancePayment(...$arguments),
             switchGatewayInvoice: fn (...$arguments) => $this->switchGatewayInvoice(...$arguments),
             recordGatewayInvoice: fn (...$arguments) => $this->recordGatewayInvoice(...$arguments),
-            hook: static fn (...$arguments) => hook(...$arguments),
             startGateway: static fn (...$arguments) => start_pay(...$arguments),
             gatewayEnabled: static fn (...$arguments) => get_gateway_status(...$arguments),
             gatewayClass: static fn (...$arguments) => cmf_get_plugin_class_shd(...$arguments),

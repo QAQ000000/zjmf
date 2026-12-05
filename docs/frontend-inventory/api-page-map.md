@@ -5,10 +5,10 @@
 ## 使用约定与鉴权
 
 - 浏览器路由在 `web` 组，`user.check` 接受游客，凭据有效时注入客户身份。`zjmf.check` 要求有效凭据。两个中间件都会检查账号是否停用。需要登录的 SSR 页面还有 `ViewBaseController` 的登录跳转，单看路由的 `user.check` 无法判定它是游客可用的页面。[路由挂载](../../bootstrap/app.php#L27-L43) · [UserCheck](../../app/Http/Middleware/UserCheck.php#L12-L47) · [Check](../../app/Http/Middleware/Check.php#L18-L57) · [SSR 登录检查](../../app/Http/Controllers/Home/ViewBaseController.php#L36-L73)
-- 同源 Web 路由优先使用站点登录 Cookie 中的 JWT，同时支持显式请求头。无 Web 中间件的 `/openapi` 和 `/v1` 从请求头读令牌。令牌还需匹配服务端登录缓存。API 登录凭据与浏览器会话凭据的能力有差别，例如改密要求会话凭据。客户 ID 和联系人 ID 取自可信请求属性。[Check](../../app/Http/Middleware/Check.php#L60-L117) · [OpenAPI 登录](../../app/Http/Controllers/OpenApi/LoginController.php#L29)
+- 同源 Web 路由优先使用站点登录 Cookie 中的 JWT，同时支持显式请求头。无 Web 中间件的 `/openapi` 从请求头读令牌。令牌还需匹配服务端登录缓存。API 登录凭据与浏览器会话凭据的能力有差别，例如改密要求会话凭据。客户 ID 和联系人 ID 取自可信请求属性。[Check](../../app/Http/Middleware/Check.php#L60-L117) · [OpenAPI 登录](../../app/Http/Controllers/OpenApi/LoginController.php#L29)
 - 下表中的联系人权限指路由显式挂载的 `RequireContactPermission`。它查询当前客户下启用的联系人并匹配权限键。未列权限键的路由可能仍在控制器或 Service 中校验客户归属、联系人和业务权限。前端应同时处理 HTTP 状态与响应体 `status`，例如登录失效可能是 JSON `status: 405`，联系人拒绝可能是 JSON `status: 403`。[权限中间件](../../app/Http/Middleware/RequireContactPermission.php#L12-L28) · [鉴权响应](../../app/Http/Middleware/Check.php#L35-L50)
 - 同源 Web 写入保留 Session CSRF 与来源校验。当前 SSR 在页头输出 token，`browser-csrf.js` 向同源 XHR 和表单补齐 token；现有导出路由中没有独立的 `/sanctum/csrf-cookie`。静态入口可以通过同源动态引导获取 token，并让服务端保持原有校验。仅已列出的网关回调路径和现有无 Cookie 的显式 Bearer/JWT peer 机制有各自例外。[CSRF 中间件](../../app/Http/Middleware/PreventBrowserRequestForgery.php#L11-L50) · [浏览器脚本](../../public/browser-csrf.js#L1-L55) · [SSR 注入](../../app/Services/Theme/BladeRenderer.php#L101-L117)
-- 浏览器接口列未加前缀，OpenAPI 列中路径相对于 `/openapi` 或 `/v1`。这两个前缀共用主体路由，实际注册表仍应逐条核对。`ANY` 表示路由接受多种方法，具体分支依赖控制器。涉及 POST 的页面同样可能返回 HTML 或重定向。通用的供应商 `/api/*` 使用独立契约，无法直接替代客户浏览器接口。[Home 路由](../../routes/home.php#L15) · [OpenAPI 路由](../../routes/openapi.php#L6) · [挂载顺序](../../bootstrap/app.php#L27-L43) · [供应商 API](../../routes/api.php#L5)
+- 浏览器接口列未加前缀，OpenAPI 列中路径相对于 `/openapi`。原 `/v1` 小程序别名已于 2026-12-05 退役，统一返回 404，实际注册表仍应逐条核对。`ANY` 表示路由接受多种方法，具体分支依赖控制器。涉及 POST 的页面同样可能返回 HTML 或重定向。通用的供应商 `/api/*` 使用独立契约，无法直接替代客户浏览器接口。[Home 路由](../../routes/home.php#L15) · [OpenAPI 路由](../../routes/openapi.php#L6) · [挂载顺序](../../bootstrap/app.php#L27-L43) · [供应商 API](../../routes/api.php#L5)
 
 ## 页面到接口的支持矩阵
 

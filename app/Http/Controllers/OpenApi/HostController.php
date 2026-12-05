@@ -641,7 +641,6 @@ class HostController extends \cmf\controller\HomeBaseController
 			return json(["status" => 400, "msg" => "A cancellation request for this product already exists"]);
 		}
 		$udata = ["relid" => $id, "type" => $type ?? "Immediate", "reason" => $reason, "create_time" => time()];
-		\think\facade\Hook::listen("cancellation_request", ["uid" => $uid, "relid" => $id, "reason" => $reason, "type" => $type]);
 		$cancelid = \App\Support\ThinkDbBridge::name("cancel_requests")->insertGetId($udata);
 		if (!empty($cancelid)) {
 			active_log_final("产品 #Host ID:{$id}进行停用", $uid, 2, $id, 2);

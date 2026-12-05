@@ -65,6 +65,18 @@ class AdminUserModel extends \think\Model
 		} else {
 			$role = $visibleRules;
 		}
+		$retired = [];
+		do {
+			$count = count($retired);
+			foreach ([...$visibleRules, ...$role] as $rule) {
+				if (isset($retired[$rule["pid"]])
+					|| preg_match('~(?:ViewPluginsController|(?:^|[\\\\/])(?:plugins?|addons|behavior|module-plugin)(?:[\\\\/]|$))~i', (string) ($rule["name"] ?? ""))
+					|| preg_match('~/(?:plugins?|addons|behavior|module-plugin)(?:[/?#]|$)~i', (string) ($rule["url"] ?? ""))) {
+					$retired[$rule["id"]] = true;
+				}
+			}
+		} while (count($retired) !== $count);
+		$role = array_values(array_filter($role, static fn (array $rule): bool => !isset($retired[$rule["id"]])));
 		if (!isset($role[0])) {
 			return [];
 		}

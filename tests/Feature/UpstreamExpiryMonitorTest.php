@@ -6,7 +6,6 @@ use app\admin\command\Cron;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Email;
 use App\Services\Logic\Sms;
-use App\Services\PluginManager;
 use App\Services\Upstream\ExpiryMonitor;
 use App\Services\Upstream\ExpiryMonitorSettings;
 use App\Services\Upstream\ExpiryUpstream;
@@ -46,7 +45,6 @@ final class UpstreamExpiryMonitorTest extends TestCase
                 };
             }
         });
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturn([]);
         $this->withoutExceptionHandling();
     }
 

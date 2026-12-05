@@ -10,7 +10,7 @@ const {inspectBaseline, selectBaseline} = require('../tools/baseline.cjs');
 const {buildAdmin} = require('../tools/build.cjs');
 const {recoverSources} = require('../tools/restore.cjs');
 const {flattenRoutes, sha256} = require('../tools/webpack-inventory.cjs');
-const {verifyTwiceConfirm, verifyVncConsole} = require('./page-patches.cjs');
+const {verifyTwiceConfirm, verifyVncConsole, verifyRetiredAddonMenus} = require('./page-patches.cjs');
 
 function snapshot(directory, webReadable = false) {
     const entries = {};
@@ -92,16 +92,22 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         recoverSources(directory, regenerated, revision);
         const sourceFiles = snapshot(regenerated, true);
         const addedSources = ['admin-extensions.json', ...extensions.map(extension => extension.source)];
-        assert.deepEqual(Object.keys(snapshot(checkedIn)).sort(), [...Object.keys(sourceFiles), ...addedSources].sort(),
-            'checked-in sources contain the frozen restore plus the declared extensions');
+        const retiredSources = ['views/ModulePlugin.vue'];
+        assert.deepEqual(Object.keys(snapshot(checkedIn)).sort(),
+            [...Object.keys(sourceFiles).filter(file => !retiredSources.includes(file)), ...addedSources].sort(),
+            'checked-in sources contain the active frozen restore plus the declared extensions');
 
         const manifest = JSON.parse(fs.readFileSync(path.join(regenerated, 'restore-manifest.json'), 'utf8'));
         const checkedInManifest = JSON.parse(fs.readFileSync(path.join(checkedIn, 'restore-manifest.json'), 'utf8'));
-        assert.deepEqual(manifest, checkedInManifest, 'source provenance matches a fresh restore');
+        manifest.retiredChunks = ['ModulePlugin~f71cff67'];
+        manifest.modules = manifest.modules.filter(module => module.id !== '62b6');
+        manifest.routes = manifest.routes.filter(route => route.fullPath !== '/module-plugin');
+        manifest.coverage.views--;
+        assert.deepEqual(manifest, checkedInManifest, 'active source provenance matches a fresh restore');
         const restoredIds = new Set(manifest.modules.map(module => module.id));
-        assert.equal(manifest.modules.length, 1678);
+        assert.equal(manifest.modules.length, 1677);
         assert.equal(manifest.styles.length, 171);
-        assert.equal(manifest.routes.length, 229);
+        assert.equal(manifest.routes.length, 228);
         for (const entry of [...manifest.modules, ...manifest.styles]) {
             assert.ok(sourceFiles[entry.source], 'Manifest source exists ' + entry.source);
         }
@@ -136,8 +142,12 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         assert.deepEqual(compiled.orphans, []);
         const routes = routeContracts(compiled);
         assert.deepEqual(result.extensions, extensions);
-        assert.equal(routes.length, 230);
-        assert.deepEqual(routes.filter(route => route.fullPath !== '/upstream-expiry-monitor'), routeContracts(baseline));
+        assert.equal(routes.length, 229);
+        assert.deepEqual(routes.filter(route => route.fullPath !== '/upstream-expiry-monitor'),
+            routeContracts(baseline).filter(route => route.fullPath !== '/module-plugin'));
+        assert.equal(compiled.modules['62b6'], undefined);
+        assert.equal(compiled.chunks['ModulePlugin~f71cff67'], undefined);
+        assert.deepEqual(result.retiredChunks, ['ModulePlugin~f71cff67']);
         assert.deepEqual(routes.find(route => route.fullPath === '/upstream-expiry-monitor'), {
             fullPath: '/upstream-expiry-monitor', name: 'UpstreamExpiryMonitor', redirect: undefined, meta: undefined,
             moduleId: 'upstream-expiry-monitor', loadChunk: ['ZjmfApi~31ecd969'],
@@ -155,9 +165,11 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
             result.rebuilt[asset.file] ?? asset.file
         ));
         const registrations = registrationContracts(baseline);
+        delete registrations["ModulePlugin~f71cff67"];
         for (const {id, chunk} of extensions) registrations[chunk].at(-1).modules.push(id);
         assert.deepEqual(registrationContracts(compiled), registrations);
         const baselineFactories = moduleContracts(baseline);
+        delete baselineFactories["62b6"];
         const candidateFactories = moduleContracts(compiled);
         assert.deepEqual(Object.keys(candidateFactories).sort(),
             [...Object.keys(baselineFactories), ...extensions.map(extension => extension.id)].sort());
@@ -178,7 +190,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         customerProduct.require = customerProduct.require.filter(id => id !== 'ade3');
         const router = baselineFactories.a18c[0];
         router.require = [...router.require, 'admin-alert-contact'].sort();
-        router.asyncModule = [...router.asyncModule, 'upstream-expiry-monitor'].sort();
+        router.asyncModule = [...router.asyncModule.filter(id => id !== '62b6'), 'upstream-expiry-monitor'].sort();
+        router.loadChunk = router.loadChunk.filter(chunk => chunk !== 'ModulePlugin~f71cff67');
         // Module 71bc uses the already-loaded admin client to POST the JNLP download.
         const jnlpModule = baselineFactories['71bc'].find(factory => factory.chunk === 'CustomerProductInnerpage~7d49c497');
         jnlpModule.require = [...jnlpModule.require, 'a27e'].sort();
@@ -228,6 +241,7 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
 
         await verifyVncConsole(candidate, compiled);
         await verifyTwiceConfirm(candidate, compiled);
+        verifyRetiredAddonMenus(candidate, compiled);
         context.diagnostic('Admin VNC token forwarding and secondary verification passed');
 
         const root = path.resolve(__dirname, '../../..');

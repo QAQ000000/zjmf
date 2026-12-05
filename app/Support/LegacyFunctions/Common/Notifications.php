@@ -58,10 +58,6 @@ function check_type_is_use($type, $uid, $sms)
 
 function sendmsglimit($phone)
 {
-	$pluginLimit = hook_one("sms_send_limit", ["phone" => (string) $phone]);
-	if (is_array($pluginLimit) && intval($pluginLimit["status"] ?? 200) !== 200) {
-		return $pluginLimit;
-	}
 	\App\Support\ThinkDbBridge::name("sendmsglimit")->where("ip", get_client_ip6())->where("time", "lt", strtotime(date("Y-m-d", time())))->delete();
 	$sendmsgtimes = 30;
 	$sendmsgphone = 5;

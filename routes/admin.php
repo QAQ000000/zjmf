@@ -3,7 +3,6 @@
 use Illuminate\Support\Facades\Route;
 
 Route::get("index", [App\Http\Controllers\Admin\ViewAdminController::class, 'index']);
-Route::get("plugins", [App\Http\Controllers\Admin\ViewPluginsController::class, 'index']);
 Route::get("clients", [App\Http\Controllers\Admin\ViewClientsController::class, 'clients']);
 Route::get("clientsauthentication", [App\Http\Controllers\Admin\ViewClientsController::class, 'clientsauthentication']);
 Route::get("clientsresources", [App\Http\Controllers\Admin\ViewClientsController::class, 'clientsresources']);
@@ -376,7 +375,6 @@ Route::post("client_care/create_care_post", [App\Http\Controllers\Admin\ClientCa
 Route::get("client_care/edit_care/{id}", [App\Http\Controllers\Admin\ClientCareController::class, 'editCare']);
 Route::post("client_care/edit_care_post", [App\Http\Controllers\Admin\ClientCareController::class, 'editCare']);
 Route::delete("client_care/delete_care/{id}", [App\Http\Controllers\Admin\ClientCareController::class, 'deleteCare']);
-Route::get("client_care/test", [App\Http\Controllers\Admin\ClientCareController::class, 'test']);
 Route::get("contract/setting", [App\Http\Controllers\Admin\ContractController::class, 'setting']);
 Route::post("contract/setting", [App\Http\Controllers\Admin\ContractController::class, 'settingPost']);
 Route::get("contract/detail/{id?}", [App\Http\Controllers\Admin\ContractController::class, 'detail']);

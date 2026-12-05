@@ -105,14 +105,6 @@ class Customfield extends Model
 					if ($v["fieldname"] == "select" && !in_array($update[$v["id"]], explode(",", $v["fieldoptions"]))) {
 						continue;
 					}
-					$hook_res = hook("custom_field_save", ["fieldid" => $v["id"], "relid" => $value_relid, "value" => $update[$v["id"]]]);
-					if (!empty($hook_res)) {
-						foreach ($hook_res as $vv) {
-							if (isset($vv["value"])) {
-								$update[$v["id"]] = \strval($vv["value"]);
-							}
-						}
-					}
 					if ($v["vid"] > 0) {
 						DB::table("customfieldsvalues")->where("id", $v["vid"])->update(["value" => $update[$v["id"]], "update_time" => $time]);
 					} else {

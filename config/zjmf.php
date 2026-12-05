@@ -13,7 +13,7 @@ return [
     'fee_type' => 'CNY',
     'default_upload_size' => 2097152,
     'default_upload_ext' => ['jpg', 'jpeg', 'png', 'gif'],
-    'plugin_types' => ['gateways', 'addons', 'certification', 'sms', 'mail', 'oauth', 'servers', 'behavior'],
+    'plugin_types' => ['gateways', 'certification', 'sms', 'mail', 'oauth', 'servers'],
     'paths' => [
         'plugins' => public_path('plugins'),
         'themes' => public_path('themes'),

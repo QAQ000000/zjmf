@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\LegacyRequest;
-use App\Services\PluginManager;
 use ErrorException;
 use Firebase\JWT\JWT;
 use Illuminate\Contracts\Http\Kernel;
@@ -16,7 +15,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
-use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -46,9 +44,6 @@ class RequestIdentityDeprecationCompatibilityTest extends TestCase
             $table->integer('status');
         });
         DB::table('clients')->insert(['id' => 7, 'status' => 1]);
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->with('user_action_log', null)->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
         config(['zjmf.jwt_key' => str_repeat('identity-test-', 3)]);
         Route::match(['GET', 'POST'], '/__identity/compat/check/request', fn (Request $request) => response()->json($this->identity($request)))
             ->middleware(['web', 'zjmf.check']);

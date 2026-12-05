@@ -56,8 +56,6 @@ final class TicketNotes
             foreach ($params["attachment"] as $k => $v) {
                 $params["attachment"][$k] = config("ticket_attachments") . $v;
             }
-            $hook_data = ["ticketid" => $id, "content" => html_entity_decode($data["content"], ENT_QUOTES), "attachment" => $params["attachment"] ?? [], "adminid" => $admin];
-            $this->context->hook("ticket_add_note", $hook_data);
         }
         $this->context->activeLog(sprintf($this->context->language["Ticket_admin_addNote"], $info["uid"], $id, $info["title"]), $info["uid"]);
         $result["status"] = 200;

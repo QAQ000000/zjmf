@@ -1,12 +1,11 @@
 <?php
 
-namespace addons\codex_lifecycle;
+namespace gateways\codex_lifecycle;
 
 class CodexLifecyclePlugin extends \app\admin\lib\Plugin
 {
     public static int $installCalls = 0;
     public static int $uninstallCalls = 0;
-    public static array $hookCalls = [];
     public static string $uninstallBehavior = 'success';
 
     public $hasAdmin = true;
@@ -17,7 +16,7 @@ class CodexLifecyclePlugin extends \app\admin\lib\Plugin
         'status' => 1,
         'author' => 'Synthetic author',
         'version' => '1.0.0',
-        'module' => 'addons',
+        'module' => 'gateways',
         'extra_metadata' => ['must' => 'be filtered by allowField(true)'],
     ];
 
@@ -36,20 +35,4 @@ class CodexLifecyclePlugin extends \app\admin\lib\Plugin
         return self::$uninstallBehavior !== 'false';
     }
 
-    public function afterModuleCreate($params)
-    {
-        return $this->recordHook('after_module_create', $params);
-    }
-
-    public function syntheticPluginEvent($params)
-    {
-        return $this->recordHook('synthetic_plugin_event', $params);
-    }
-
-    private function recordHook(string $hook, $params): array
-    {
-        $result = ['plugin' => 'CodexLifecycle', 'hook' => $hook, 'payload' => $params];
-        self::$hookCalls[] = $result;
-        return $result;
-    }
 }

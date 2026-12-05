@@ -7,7 +7,6 @@ use App\Http\Controllers\Home\PayController;
 use App\Http\Controllers\OpenApi\PayController as OpenApiPayController;
 use App\Jobs\InvoicePaidJob;
 use App\Services\Logic\InvoiceBalance;
-use App\Services\PluginManager;
 use App\Support\ThinkDbBridge;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Schema\Blueprint;
@@ -15,16 +14,11 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
-use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class InvoiceBalanceWorkflowTest extends TestCase
 {
-    private array $paidHooks = [];
-    private array $deletedAccountHooks = [];
-    private bool $failPaidHook = false;
-    private bool $failActivityHook = false;
 
     protected function setUp(): void
     {
@@ -52,24 +46,6 @@ class InvoiceBalanceWorkflowTest extends TestCase
             }
             $this->app->instance($controller, $instance);
         }
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->andReturnUsing(function (string $hook, mixed $data): array {
-            if ($hook === 'invoice_paid') {
-                $this->paidHooks[] = [$data['invoice_id'], DB::transactionLevel(), DB::table('invoices')->where('id', $data['invoice_id'])->value('status')];
-                if ($this->failPaidHook) {
-                    throw new \RuntimeException('synthetic paid hook failure');
-                }
-            }
-            if ($hook === 'after_admin_delete_account') {
-                $this->deletedAccountHooks[] = [$data['account_id'], DB::transactionLevel()];
-            }
-            if ($hook === 'log_activity' && $this->failActivityHook) {
-                throw new \RuntimeException('synthetic activity hook failure');
-            }
-
-            return [];
-        });
-        $this->app->instance(PluginManager::class, $plugins);
 
         $this->createTables();
         (require base_path('database/migrations/2026_11_28_000009_create_paid_invoice_dispatches_table.php'))->up();
@@ -91,7 +67,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
     }
 
     #[DataProvider('paymentChannels')]
-    public function test_successful_balance_payment_commits_before_hook_and_duplicate_is_not_charged(string $path, array $input): void
+    public function test_successful_balance_payment_commits_and_duplicate_is_not_charged(string $path, array $input): void
     {
         $this->authenticateCustomer();
         $this->postJson($path, $input)->assertOk()->assertJsonPath('status', 1001);
@@ -99,29 +75,30 @@ class InvoiceBalanceWorkflowTest extends TestCase
 
         $this->assertEquals(20.00, DB::table('clients')->where('id', 7)->value('credit'));
         $this->assertSame('Paid', DB::table('invoices')->where('id', 71)->value('payment_status'));
-        $this->assertSame([[71, 0, 'Paid']], $this->paidHooks);
         $this->assertEquals(10.00, DB::table('credit')->sole()->amount);
     }
 
     #[DataProvider('paymentChannels')]
-    public function test_balance_payment_leaves_a_recoverable_dispatch_when_the_paid_hook_throws(string $path, array $input): void
+    public function test_balance_payment_leaves_a_recoverable_dispatch_when_the_queue_write_fails(string $path, array $input): void
     {
         $this->authenticateCustomer();
-        $this->failPaidHook = true;
+        $this->failNextInvoicePublication();
 
-        $this->postJson($path, $input)->assertInternalServerError();
+        $this->postJson($path, $input)->assertOk()->assertJsonPath('status', 1001);
 
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid']);
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 20.00]);
         $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'pending']);
         Queue::assertNothingPushed();
+        $this->travel(61)->seconds();
         $this->artisan('zjmf:dispatch-paid-invoices', ['invoice' => 71])->assertSuccessful();
         Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
     public function test_admin_wallet_payment_leaves_a_recoverable_dispatch_when_activity_logging_throws(): void
     {
-        $this->failActivityHook = true;
+        DB::unprepared("CREATE TRIGGER fail_activity BEFORE INSERT ON activity_log
+            BEGIN SELECT RAISE(ABORT, 'synthetic activity log write failure'); END");
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/add_pay_invoice', ['id' => 71, 'amount' => '10.00'])
             ->assertInternalServerError();
 
@@ -188,7 +165,6 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertEquals(10.00, $invoice->total);
         $reversal = DB::table('credit')->where('description', 'Credit Removed from Invoice #71')->sole();
         $this->assertEquals(-4.00, $reversal->amount);
-        $this->assertSame([], $this->paidHooks);
     }
 
     public function test_admin_partial_apply_then_customer_cancel_restores_posted_balance(): void
@@ -223,7 +199,6 @@ class InvoiceBalanceWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'use_credit_limit' => 1, 'total' => 10]);
         $this->assertDatabaseHas('invoices', ['id' => 74, 'status' => 'Unpaid', 'use_credit_limit' => 0]);
-        $this->assertSame([[71, 0, 'Paid']], $this->paidHooks);
         Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
@@ -241,20 +216,22 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
             ->assertOk()->assertJsonPath('status', 400)->assertJsonPath('msg', '信用额账单不可使用信用额支付');
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'use_credit_limit' => 0]);
-        $this->assertSame([], $this->paidHooks);
         Queue::assertNothingPushed();
     }
 
-    public function test_admin_credit_limit_reports_success_and_dispatches_when_the_paid_hook_throws(): void
+    public function test_admin_credit_limit_reports_success_and_recovers_after_a_queue_write_failure(): void
     {
-        $this->failPaidHook = true;
+        $this->failNextInvoicePublication();
         DB::table('clients')->where('id', 7)->update(['is_open_credit_limit' => 1, 'credit_limit' => 10]);
 
         $this->withSession(['ADMIN_ID' => 1])->postJson('/admin/invoice/apply_credit_limit', ['id' => 71])
             ->assertOk()->assertJsonPath('status', 200);
 
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid']);
-        $this->assertSame([[71, 0, 'Paid']], $this->paidHooks);
+        $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'pending']);
+        Queue::assertNothingPushed();
+        $this->travel(61)->seconds();
+        $this->artisan('zjmf:dispatch-paid-invoices', ['invoice' => 71])->assertSuccessful();
         Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
@@ -267,7 +244,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
     }
 
     #[DataProvider('creditLimitChannels')]
-    public function test_customer_credit_limit_records_fulfillment_and_calls_the_hook_after_commit(string $path, array $input): void
+    public function test_customer_credit_limit_records_fulfillment_after_commit(string $path, array $input): void
     {
         $this->enableCreditLimit();
         $this->authenticateCustomer();
@@ -279,7 +256,6 @@ class InvoiceBalanceWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'use_credit_limit' => 1]);
         $this->assertDatabaseHas('paid_invoice_dispatches', ['invoice_id' => 71, 'status' => 'queued']);
-        $this->assertSame([[71, 0, 'Paid']], $this->paidHooks);
         Queue::assertPushed(InvoicePaidJob::class, 1);
     }
 
@@ -295,7 +271,6 @@ class InvoiceBalanceWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'payment_status' => '', 'use_credit_limit' => 0]);
         $this->assertDatabaseCount('paid_invoice_dispatches', 0);
-        $this->assertSame([], $this->paidHooks);
         Queue::assertNothingPushed();
     }
 
@@ -391,7 +366,7 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
-    public function test_admin_account_removal_reopens_both_statuses_and_hooks_only_after_commit(): void
+    public function test_admin_account_removal_reopens_both_statuses_after_commit(): void
     {
         DB::table('invoices')->where('id', 71)->update(['status' => 'Paid', 'payment_status' => 'Paid']);
         DB::table('accounts')->insert(['id' => 91, 'uid' => 7, 'invoice_id' => 71, 'amount_in' => 10]);
@@ -402,7 +377,6 @@ class InvoiceBalanceWorkflowTest extends TestCase
 
         $this->assertDatabaseMissing('accounts', ['id' => 91]);
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'payment_status' => 'Unpaid']);
-        $this->assertSame([[91, 0]], $this->deletedAccountHooks);
     }
 
     public function test_admin_account_removal_rolls_back_if_invoice_cannot_reopen(): void
@@ -416,7 +390,6 @@ class InvoiceBalanceWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('accounts', ['id' => 91]);
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid']);
-        $this->assertSame([], $this->deletedAccountHooks);
         $this->assertSame(0, DB::transactionLevel());
     }
 
@@ -455,6 +428,17 @@ class InvoiceBalanceWorkflowTest extends TestCase
         $this->assertEquals(30.00, DB::table('clients')->where('id', 7)->value('credit'));
         $this->assertSame(1, DB::table('accounts')->count());
         $this->assertSame(0, DB::table('credit')->count());
+    }
+
+    private function failNextInvoicePublication(): void
+    {
+        $failed = false;
+        Queue::beforePushing(static function ($job) use (&$failed): void {
+            if ($job instanceof InvoicePaidJob && !$failed) {
+                $failed = true;
+                throw new \RuntimeException('synthetic queue write failure');
+            }
+        });
     }
 
     private function authenticateCustomer(): void

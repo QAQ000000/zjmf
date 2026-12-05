@@ -24,10 +24,6 @@ class AdminController extends AdminBaseController
 	 */
 	public function index()
 	{
-		$content = hook_one("admin_user_index_view");
-		if (!empty($content)) {
-			return $content;
-		}
 		$data = $this->request->param();
 		$order = isset($data["order"]) ? trim($data["order"]) : "id";
 		$sort = isset($data["sort"]) ? trim($data["sort"]) : "DESC";
@@ -72,10 +68,6 @@ class AdminController extends AdminBaseController
 	 */
 	public function add()
 	{
-		$content = hook_one("admin_user_add_view");
-		if (!empty($content)) {
-			return $content;
-		}
 		$roles = \App\Support\ThinkDbBridge::name("role")->where("status", 1)->order("id DESC")->select();
 		$this->assign("roles", $roles);
 		$description = "进入管理员添加页面";
@@ -162,10 +154,6 @@ class AdminController extends AdminBaseController
 	 */
 	public function edit()
 	{
-		$content = hook_one("admin_user_edit_view");
-		if (!empty($content)) {
-			return $content;
-		}
 		$id = $this->request->param("id", 0, "intval");
 		$roles = \App\Support\ThinkDbBridge::name("role")->where("status", 1)->order("id DESC")->select();
 		$this->assign("roles", $roles);

@@ -96,7 +96,7 @@ class ModularCaptchaTest extends TestCase
         $this->assertTrue(captcha_check($GLOBALS['code'], self::EMAIL));
         $this->assertFalse(cmf_captcha_check($GLOBALS['code'], self::EMAIL));
 
-        $data = $this->getJson('/v1/captcha')->assertOk()->assertJsonPath('status', 200)->json('data');
+        $data = $this->getJson('/openapi/captcha')->assertOk()->assertJsonPath('status', 200)->json('data');
         $this->assertPng($data['img'], 'data:png;base64,');
         $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $data['idtoken']);
         $this->assertSame($GLOBALS['code'], Cache::get('code_' . $data['idtoken'])['code']);
@@ -105,7 +105,7 @@ class ModularCaptchaTest extends TestCase
     public function test_openapi_challenge_is_bound_to_its_normalized_account_and_purpose(): void
     {
         updateConfiguration('allow_register_email_captcha', '1');
-        $idtoken = $this->getJson('/v1/captcha?' . http_build_query([
+        $idtoken = $this->getJson('/openapi/captcha?' . http_build_query([
             'name' => self::EMAIL, 'account' => 'Case@example.test',
         ]))->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
         $proof = ['idtoken' => $idtoken, 'captcha' => $GLOBALS['code']];
@@ -121,7 +121,7 @@ class ModularCaptchaTest extends TestCase
     {
         $purpose = 'allow_login_code_captcha';
         updateConfiguration($purpose, '1');
-        $idtoken = $this->getJson('/v1/captcha')->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
+        $idtoken = $this->getJson('/openapi/captcha')->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
         $proof = ['idtoken' => $idtoken, 'captcha' => $GLOBALS['code'], 'phone_code' => '+44'];
         $captcha = app(CaptchaManager::class);
 
@@ -148,7 +148,7 @@ class ModularCaptchaTest extends TestCase
         ]]);
         $processes = [];
         try {
-            $idtoken = $this->getJson('/v1/captcha')->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
+            $idtoken = $this->getJson('/openapi/captcha')->assertOk()->assertJsonPath('status', 200)->json('data.idtoken');
             foreach (['first', 'second'] as $name) {
                 $processes[] = $process = new Process([
                     PHP_BINARY, base_path('tests/Fixtures/openapi_captcha_parallel.php'),

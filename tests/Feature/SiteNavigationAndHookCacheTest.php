@@ -14,39 +14,10 @@ final class SiteNavigationAndHookCacheTest extends TestCase
 {
     use ProductEditDatabase;
 
-    public function test_hook_lookup_is_reused_but_each_invocation_runs_with_its_own_payload(): void
-    {
-        $this->createPluginTables();
-        $this->createConfigurationTable();
-        require_once base_path('tests/Fixtures/plugins/addons/codex_lifecycle/CodexLifecyclePlugin.php');
-        DB::table('plugin')->insert(['name' => 'CodexLifecycle', 'module' => 'addons', 'status' => 1]);
-        DB::table('hook_plugin')->insert([
-            'hook' => 'synthetic_plugin_event', 'plugin' => 'CodexLifecycle', 'module' => 'addons', 'status' => 1,
-        ]);
-
-        DB::enableQueryLog();
-        $this->startRequest();
-        $this->assertSame('first', hook('synthetic_plugin_event', 'first')[0]['payload']);
-        $this->assertSame('second', hook('synthetic_plugin_event', 'second')[0]['payload']);
-        $this->assertSame(1, $this->selectsFrom('hook_plugin'));
-
-        DB::flushQueryLog();
-        $this->startRequest();
-        $this->assertSame('next request', hook('synthetic_plugin_event', 'next request')[0]['payload']);
-        $this->assertSame(0, $this->selectsFrom('hook_plugin'));
-
-        DB::table('plugin')->where('name', 'CodexLifecycle')->update(['status' => 0]);
-        $this->assertSame([], hook('synthetic_plugin_event', 'disabled'));
-        DB::table('plugin')->where('name', 'CodexLifecycle')->update(['status' => 1]);
-        $this->assertCount(1, hook('synthetic_plugin_event', 'enabled'));
-        DB::table('hook_plugin')->where('hook', 'synthetic_plugin_event')->delete();
-        $this->assertSame([], hook('synthetic_plugin_event', 'removed'));
-    }
-
     public function test_navigation_reuses_public_rows_and_projects_credit_and_language_per_request(): void
     {
         $this->createNavigationTables();
-        DB::table('plugin')->insert(['name' => 'FixtureAddon', 'module' => 'addons', 'status' => 0]);
+        DB::table('plugin')->insert(['name' => 'FixtureAddon', 'module' => 'addons', 'status' => 1]);
         DB::table('clients')->insert([
             ['id' => 1, 'status' => 1, 'is_open_credit_limit' => 1],
             ['id' => 2, 'status' => 1, 'is_open_credit_limit' => 0],
@@ -72,7 +43,8 @@ final class SiteNavigationAndHookCacheTest extends TestCase
         $this->assertSame(['概览', 'Default credit'], array_column((new Menu())->getNavs(language: 'chinese'), 'name'));
         $this->assertSame(1, $this->selectsFrom('menu_active'));
         $this->assertSame(1, $this->selectsFrom('menus'));
-        $this->assertSame(1, $this->selectsFrom('plugin'));
+        $this->assertSame(0, $this->selectsFrom('plugin'));
+        $this->assertFalse(Schema::hasTable('hook_plugin'));
         $this->assertLessThanOrEqual(2, $this->selectsFrom('nav'));
 
         DB::flushQueryLog();
@@ -82,16 +54,17 @@ final class SiteNavigationAndHookCacheTest extends TestCase
             $this->assertSame(0, $this->selectsFrom($table), $table);
         }
 
-        DB::table('plugin')->where('name', 'FixtureAddon')->update(['status' => 1]);
-        $this->assertSame(['概览', 'Addon'], array_column((new Menu())->getNavs(language: 'chinese'), 'name'));
+        DB::table('plugin')->where('name', 'FixtureAddon')->update(['status' => 0]);
+        $this->assertSame(['概览'], array_column((new Menu())->getNavs(language: 'chinese'), 'name'));
         DB::table('nav')->where('id', 11)->update(['url' => 'billing']);
-        $this->assertSame(['billing', 'addon'], array_column((new Menu())->getNavs(), 'url'));
+        $this->assertSame(['billing'], array_column((new Menu())->getNavs(), 'url'));
         DB::table('configuration')->where('setting', 'affiliate_enabled')->update(['value' => '1']);
-        $this->assertSame(['billing', 'addon', 'affiliates'], array_column((new Menu())->getNavs(), 'url'));
+        $this->assertSame(['billing', 'affiliates'], array_column((new Menu())->getNavs(), 'url'));
         DB::table('clients')->where('id', 2)->update(['is_open_credit_limit' => 1]);
-        $this->assertSame(['billing', 'credit', 'addon', 'affiliates'], array_column((new Menu())->getNavs(), 'url'));
+        $this->assertSame(['billing', 'credit', 'affiliates'], array_column((new Menu())->getNavs(), 'url'));
         DB::table('menus')->where('id', 1)->update(['nav_list' => json_encode([$entries[2]])]);
-        $this->assertSame(['Addon'], array_column((new Menu())->getNavs(), 'name'));
+        $this->assertSame([], (new Menu())->getNavs());
+        $this->assertDatabaseHas('nav', ['id' => 13, 'plugin' => 'FixtureAddon']);
         DB::table('menu_active')->where('type', 'client')->update(['menuid' => 0]);
         $this->assertSame([], (new Menu())->getNavs());
     }
@@ -265,13 +238,6 @@ final class SiteNavigationAndHookCacheTest extends TestCase
             $table->string('name');
             $table->string('module');
             $table->integer('status');
-        });
-        Schema::create('hook_plugin', function (Blueprint $table): void {
-            $table->string('hook');
-            $table->string('plugin');
-            $table->string('module');
-            $table->integer('status');
-            $table->integer('list_order')->default(0);
         });
     }
 

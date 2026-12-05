@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Home\ViewClientsController;
-use App\Services\PluginManager;
 use App\Services\Theme\BladeRenderer;
 use Firebase\JWT\JWT;
 use gateways\dpayment\DpaymentPlugin;
@@ -21,7 +20,6 @@ use Tests\TestCase;
 #[PreserveGlobalState(false)]
 class TemplatePaymentWorkflowTest extends TestCase
 {
-    private array $paymentHooks = [];
     private bool $renderShippedTemplate = false;
 
     protected function setUp(): void
@@ -49,12 +47,6 @@ class TemplatePaymentWorkflowTest extends TestCase
         ] as $setting => $value) {
             DB::table('configuration')->insert(compact('setting', 'value'));
         }
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturnUsing(function (string $hook, mixed $data): array {
-            if (in_array($hook, ['check_divert_invoice', 'product_divert_upgrade', 'invoice_paid'], true)) {
-                $this->paymentHooks[] = [$hook, $data, DB::transactionLevel()];
-            }
-            return [];
-        });
         // Keep real controller actions and authorization. Render the template input as HTML for assertions.
         $this->app->bind(ViewClientsController::class, fn () => new class($this->renderShippedTemplate) extends ViewClientsController {
             public function __construct(private bool $renderShippedTemplate)
@@ -115,7 +107,6 @@ class TemplatePaymentWorkflowTest extends TestCase
         $before = DB::table('invoices')->get()->all();
         $this->billing(['pay' => 'true', 'uid' => 8])->assertOk()->assertSee('includes/pay');
         $this->assertEquals($before, DB::table('invoices')->get()->all());
-        $this->assertSame([], $this->paymentHooks);
         $this->assertSame([], DpaymentPlugin::$calls);
         $this->assertDatabaseCount('invoicesid_tmp', 0);
     }
@@ -126,7 +117,6 @@ class TemplatePaymentWorkflowTest extends TestCase
         $this->seedMapping();
         $this->billing()->assertOk()->assertSee('includes/pay')->assertSee('ViewBilling')->assertSee('ReturnUrl');
         $this->assertSame([], DpaymentPlugin::$calls);
-        $this->assertSame([], $this->paymentHooks);
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Unpaid', 'total' => 70, 'suffix' => 0]);
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
         $this->assertDatabaseCount('credit', 0);
@@ -152,7 +142,6 @@ class TemplatePaymentWorkflowTest extends TestCase
         $this->authenticate(17);
         $this->getJson('/use_credit_page?invoiceid=71')->assertOk()->assertJsonPath('status', 406);
         $this->billing(['pay' => 'true'])->assertOk()->assertDontSee('ViewBilling');
-        $this->assertSame([], $this->paymentHooks);
         $this->assertSame([], DpaymentPlugin::$calls);
 
         $this->authenticate(18);
@@ -172,7 +161,6 @@ class TemplatePaymentWorkflowTest extends TestCase
         $this->assertDatabaseHas('orders', ['invoiceid' => 71]);
         $this->assertDatabaseCount('invoicesid_tmp', 2);
         $this->assertSame([], DpaymentPlugin::$calls);
-        $this->assertNotContains('product_divert_upgrade', array_column($this->paymentHooks, 0));
         $this->assertSame(0, DB::transactionLevel());
     }
 
@@ -203,7 +191,6 @@ class TemplatePaymentWorkflowTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => 72, 'total' => 75, 'suffix' => 1]);
         $this->assertDatabaseHas('invoice_items', ['invoice_id' => 72]);
         $this->assertDatabaseHas('orders', ['invoiceid' => 72]);
-        $this->assertSame(['product_divert_upgrade', ['id' => 71, 'new_id' => 72], 0], end($this->paymentHooks));
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
 
         $this->billing(['invoiceid' => 72, 'pay' => 'true', 'use_credit' => 1])->assertOk()->assertSee('Synthetic gateway output');
@@ -251,7 +238,6 @@ class TemplatePaymentWorkflowTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'total' => 0, 'credit' => 10]);
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 15]);
         $this->assertDatabaseCount('credit', 1);
-        $this->assertSame([['invoice_paid', ['invoice_id' => 71], 0]], $this->paymentHooks);
         $this->assertSame([], DpaymentPlugin::$calls);
     }
 
@@ -266,7 +252,6 @@ class TemplatePaymentWorkflowTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => 71, 'status' => 'Paid', 'payment_status' => 'Paid', 'total' => 100, 'credit' => 0]);
         $this->assertDatabaseHas('clients', ['id' => 7, 'credit' => 25]);
         $this->assertDatabaseCount('credit', 0);
-        $this->assertSame([['invoice_paid', ['invoice_id' => 71], 0]], $this->paymentHooks);
         $this->assertSame([], DpaymentPlugin::$calls);
     }
 
@@ -348,7 +333,6 @@ class TemplatePaymentWorkflowTest extends TestCase
             $this->assertEquals($before[$table], DB::table($table)->orderBy('id')->get()->toArray(), $table);
         }
         $this->assertSame(0, DB::transactionLevel());
-        $this->assertSame([['check_divert_invoice', ['invoice_id' => 71], 1]], $this->paymentHooks);
         Queue::assertNothingPushed();
     }
 

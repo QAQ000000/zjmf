@@ -72,11 +72,6 @@
                     <span class="spanMenu">{{ e.title }}</span>
                   </el-menu-item>
                 </router-link>
-                <a v-else-if='"plugins" === e.name' :href='e.url ? e.url + "?languagesys=" + zjmf_lang_type : ""'>
-                  <el-menu-item :index='e.url ? e.url : ""'>
-                    <span class="spanMenu">{{ e.title }}</span>
-                  </el-menu-item>
-                </a>
                 <a v-else-if="1905 === e.id || 1906 === e.id || 1907 === e.id || 1903 === e.id || 2042 === e.id" href="javascript:void(0);" @click="phoneClick(e)">
                   <el-menu-item :index='e.url ? e.url : ""'>
                     <span style="font-size: 26px">·</span>
@@ -156,8 +151,7 @@
           </el-submenu>
         </el-menu>
         <template v-else>
-          <router-link v-if='"plugins" != e.name' class="firstlevel" style="color: #fff; width: 100%; height: 100%; display: block" :to='e.url || ""'>{{ e.title }}&#32;</router-link>
-          <a v-else class="firstlevel" style="color: #fff; width: 100%; height: 100%; display: block" :href='e.url + "?languagesys=" + zjmf_lang_type'>{{ e.title }}</a>
+          <router-link class="firstlevel" style="color: #fff; width: 100%; height: 100%; display: block" :to='e.url || ""'>{{ e.title }}&#32;</router-link>
         </template>
       </li>
     </ul>
@@ -353,6 +347,15 @@ export default function (module, exports, requireModule) {
         }
       },
       methods: {
+        activeMenus: function (items) {
+          var self = this;
+          return (items || []).filter(function (item) {
+            return item.name !== "plugins" && item.name !== "modulePlugin" &&
+              !/(?:^|[\/#])(?:plugins|addons|module-plugin)(?:[/?#]|$)/.test(item.url || "");
+          }).map(function (item) {
+            return item.list ? Object.assign({}, item, {list: self.activeMenus(item.list)}) : item;
+          });
+        },
         activateExpiryMenu(menu) {
           const find = items => {
             for (const item of items || []) {
@@ -380,7 +383,7 @@ export default function (module, exports, requireModule) {
           "/customer-list" === t.url && 1 === e.fullPath.indexOf("customer") && "/customer-product" !== e.fullPath && "/customer-custom" !== e.fullPath && "/customer-cancelreq" !== e.fullPath && "/new-customer" !== e.fullPath && "/customer-withdrawal" !== e.fullPath && "/customer-level" !== e.fullPath && "/customer-group" !== e.fullPath && this.navHandleClick(t, "page"), 1 === t.name.indexOf("Support") && 1 === e.fullPath.indexOf("ticket") && this.navHandleClick(t, "page"), "/business-statement" !== t.url || 1 !== e.fullPath.indexOf("business-statement") && 1 !== e.fullPath.indexOf("bill-management") && 1 !== e.fullPath.indexOf("customer-withdrawal") && 1 !== e.fullPath.indexOf("invoice-audit") && 1 !== e.fullPath.indexOf("contracts_audit") || this.navHandleClick(t, "page"), "/support-ticket" === t.url && 1 === e.fullPath.indexOf("support-ticket") && this.navHandleClick(t, "page"), "/general-settings/general" !== t.url || 1 !== e.fullPath.indexOf("sms-log") && 1 !== e.fullPath.indexOf("station-letter-log") && 1 !== e.fullPath.indexOf("api-log") && 1 !== e.fullPath.indexOf("system-log") && 1 !== e.fullPath.indexOf("system-admin-log") && 1 !== e.fullPath.indexOf("automatic-task-log") || this.navHandleClick(t, "page"), "/order-list" !== t.url || 1 !== e.fullPath.indexOf("customer-product") && 1 !== e.fullPath.indexOf("renewal-order") && 1 !== e.fullPath.indexOf("order-list") && 1 !== e.fullPath.indexOf("dcim-traffic-log") && 1 !== e.fullPath.indexOf("customer-cancelreq") || this.navHandleClick(t, "page"), "/timing-results" !== t.url || 1 !== e.fullPath.indexOf("statistics-taskQueue") && 1 !== e.fullPath.indexOf("revenue-ranking") || this.navHandleClick(t, "page"), "/zjmf-api" !== t.url || 1 !== e.fullPath.indexOf("resourcePool-taskQueue") && 1 !== e.fullPath.indexOf("configure-edit") && 1 !== e.fullPath.indexOf("commodity-product") && 1 !== e.fullPath.indexOf("commodity-taskQueue") && 1 !== e.fullPath.indexOf("munual-resource") && 1 !== e.fullPath.indexOf("supplier-order-list") && 1 !== e.fullPath.indexOf("task-queue") || this.navHandleClick(t, "page");
         },
         phoneClick: function (t) {
-          2041 === t.id || "plugins" === t.name ? location.href = t.url + "?languagesys=" + this.zjmf_lang_type : 1905 !== t.id && 1906 !== t.id && 1907 !== t.id && 1903 !== t.id || (location.href = t.url);
+          2041 === t.id ? location.href = t.url + "?languagesys=" + this.zjmf_lang_type : 1905 !== t.id && 1906 !== t.id && 1907 !== t.id && 1903 !== t.id || (location.href = t.url);
         },
         linkClick: function (t, e, a) {
           t && t.id ? (this.navHandleClick(t, e, !0, a), t.active = !0) : (this.navHandleClick(e, t, !0, a), e.active = !0);
@@ -474,7 +477,7 @@ export default function (module, exports, requireModule) {
         navHandleClick: function (t, e) {
           var a = arguments.length > 2 && void 0 !== arguments[2] && arguments[2],
             i = arguments.length > 3 ? arguments[3] : void 0;
-          2041 !== t.id && "plugins" !== t.name ? 1905 !== t.id && 1906 !== t.id && 1907 !== t.id && 1903 !== t.id ? 6 !== t.id && 1897 !== t.id && 1895 !== t.id && 1904 !== t.id && (t.active = !1, (this.menuList || []).forEach(function (e) {
+          2041 !== t.id ? 1905 !== t.id && 1906 !== t.id && 1907 !== t.id && 1903 !== t.id ? 6 !== t.id && 1897 !== t.id && 1895 !== t.id && 1904 !== t.id && (t.active = !1, (this.menuList || []).forEach(function (e) {
             a && i.id === e.id ? (e.active = !0, t.active = !0) : e.id === t.id ? e.active = !0 : e.active = !1, 6 !== e.id && 1897 !== e.id && 1895 !== e.id && 1904 !== e.id || e.list.forEach(function (t) {
               t.active = !1;
             });
@@ -482,7 +485,7 @@ export default function (module, exports, requireModule) {
         },
         setActiveNav: function () {
           var t = this,
-            e = localStorage.getItem("menuList") ? JSON.parse(localStorage.getItem("menuList")) : [];
+            e = this.activeMenus(localStorage.getItem("menuList") ? JSON.parse(localStorage.getItem("menuList")) : []);
           this.mapMenu(e), this.subActiveId = "", this.createdActive = "", e.forEach(function (e) {
             e.url.includes(t.$route.path) && 6 !== e.id && 1897 !== e.id ? e.list && (localStorage.setItem("activeNav", JSON.stringify(e.list)), t.createdActive = e.id) : e.list && e.list.forEach(function (a) {
               a.url.includes(t.$route.path) ? e.list && 6 !== e.id && 1897 !== e.id ? (localStorage.setItem("activeNav", JSON.stringify(e.list)), t.createdActive = e.id) : 6 !== e.id && 1897 !== e.id || (localStorage.setItem("activeNav", JSON.stringify(a.list)), t.subActiveId = a.id, t.createdActive = e.id) : a.list && a.list.forEach(function (i) {
@@ -510,8 +513,9 @@ export default function (module, exports, requireModule) {
                     languagesys: t.display_flag
                   });
                 case 5:
-                  i = a.sent, s = i.data, 200 == s.status ? (n = e.$route, e.menuList = s.data, JSON.parse(localStorage.getItem("menuList")).map(function (t, a) {
-                    e.menuList[a].active = t.active;
+                  i = a.sent, s = i.data, 200 == s.status ? (n = e.$route, e.menuList = e.activeMenus(s.data), e.menuList.forEach(function (item) {
+                    var previous = (JSON.parse(localStorage.getItem("menuList")) || []).find(function (cached) { return cached.id === item.id; });
+                    item.active = previous ? previous.active : false;
                   }), localStorage.setItem("menuList", JSON.stringify(e.menuList)), e.getActiveNav(e.menuList, n.path, e.menuList), location.reload()) : e.$message.error(s.msg);
                 case 8:
                 case "end":
@@ -536,7 +540,7 @@ export default function (module, exports, requireModule) {
       created: function () {
         this.zjmf_lang_type = localStorage.getItem("zjmf_lang_type"), this.langList = JSON.parse(localStorage.getItem("zjmf_cw_lang_obj")), this.setActiveNav(), this.$valIsNull(localStorage.getItem("zjmf_lang_country_imgUrl")) || (this.showCountryImg = localStorage.getItem("zjmf_lang_country_imgUrl")), this.screenWidth < 1620 && "US" == this.zjmf_lang_type && (this.isPhoneNav = !0);
         if (this.$route.name === "UpstreamExpiryMonitor") {
-          this.activateExpiryMenu(JSON.parse(localStorage.getItem("menuList") || "[]"));
+          this.activateExpiryMenu(this.activeMenus(JSON.parse(localStorage.getItem("menuList") || "[]")));
         }
       },
       updated: function () {
@@ -547,7 +551,7 @@ export default function (module, exports, requireModule) {
         setTimeout(function () {
           var e = localStorage.getItem("menuList"),
             a = localStorage.getItem("userInfo");
-          t.menuList = "undefined" !== e ? JSON.parse(e) : [], "undefined" !== a && (t.user = t.$store.state.managerInfo || JSON.parse(a));
+          t.menuList = t.activeMenus("undefined" !== e ? JSON.parse(e) : []), "undefined" !== a && (t.user = t.$store.state.managerInfo || JSON.parse(a));
           var i = localStorage.getItem("common");
           "undefined" !== i && (t.common = t.$store.state.common || JSON.parse(i)), "homePage" === t.$route.name && t.menuList.map(function (e) {
             t.$set(e, "active", !1);

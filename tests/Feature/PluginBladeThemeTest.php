@@ -3,14 +3,10 @@
 namespace Tests\Feature;
 
 use App\Services\Theme\PluginBladeView;
-use App\Http\Controllers\Home\UserController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\HtmlString;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use Tests\Support\ProductEditDatabase;
 use Tests\TestCase;
 use think\exception\TemplateNotFoundException;
@@ -62,61 +58,6 @@ final class PluginBladeThemeTest extends TestCase
         $this->assertBladeContract($path, $results[0]);
     }
 
-    #[RunInSeparateProcess]
-    #[PreserveGlobalState(false)]
-    public function test_demo_addon_renders_its_admin_fragment_and_explicit_asset_variables(): void
-    {
-        $this->createProductEditTables(['configuration', 'auth_rule', 'plugin']);
-        DB::table('plugin')->insert(['name' => 'DemoStyle', 'module' => 'addons', 'status' => 1]);
-        $this->withSession(['ADMIN_ID' => 1]);
-        $request = Request::create('/admin/addons?_plugin=demo_style&_controller=AdminIndex&_action=addhelp&languagesys=CN');
-        $request->setLaravelSession($this->app['session']->driver());
-        $this->app->instance('request', $request);
-        $_GET['languagesys'] = 'CN';
-
-        $addon = new \addons\demo_style\controller\AdminIndexController();
-        $view = $addon->getPlugin()->getView();
-        $view->assign([
-            'methods' => [['name' => 'email', 'name_zh' => 'Email']],
-            'care' => ['method' => ['email']],
-        ]);
-        $html = $addon->addhelp();
-        $this->assertStringContainsString('Demo样式1', $html);
-        $this->assertStringContainsString('name="method[]"', $html);
-        $this->assertStringContainsString('样式7', $html);
-        $this->assertStringNotContainsString('<!DOCTYPE', $html);
-
-        $asset = $view->display('{{ $__PLUGIN_ADMIN_TMPL__ }}/example.css');
-        $this->assertStringContainsString('/plugins/demo_style/template/admin/example.css', $asset);
-    }
-
-    #[RunInSeparateProcess]
-    #[PreserveGlobalState(false)]
-    public function test_demo_addon_uses_child_theme_language_overrides_and_parent_blade_layout(): void
-    {
-        $this->createProductEditTables(['configuration', 'plugin', 'menu_active', 'menus', 'nav', 'product_groups', 'product_first_groups', 'news_type']);
-        $request = Request::create('/addons?_plugin=demo_style&_controller=Index&_action=addhelp&theme=child-theme-example&language=chinese');
-        $request->setLaravelSession($this->app['session']->driver());
-        $request->attributes->set('uid', 7);
-        $this->app->instance('request', $request);
-        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
-
-        $model = \Mockery::mock('overload:app\\home\\model\\ViewModel');
-        $model->shouldReceive('setting')->once()->andReturn(['web_url' => 'http://localhost', 'company_name' => 'Fixture site']);
-        $model->shouldReceive('verify')->once()->andReturn([]);
-        $model->shouldReceive('getDepot')->once()->andReturn([]);
-        $this->mock(UserController::class)->shouldReceive('index')->once()
-            ->withArgs(fn ($legacy) => $legacy->uid === 7)->andReturn(['second_verify_action_home' => []]);
-
-        $addon = new \addons\demo_style\controller\clientarea\IndexController();
-        $html = $addon->addhelp();
-        $this->assertStringContainsString('Demo样式1', $html);
-        $this->assertStringContainsString('/themes/clientarea/QRuser/', $html);
-        $this->assertStringContainsString('/themes/clientarea/child-theme-example/', $html);
-        $this->assertStringContainsString('child-theme-example 的 语言包', \Tests\Support\RenderedViewData::first()['Lang']['demo']);
-        $this->assertSame(1, substr_count($html, 'name="csrf-token"'));
-    }
-
     public function test_missing_plugin_view_keeps_the_template_exception_and_module_traversal_cannot_fall_through(): void
     {
         $root = public_path('plugins/gateways/user_custom');
@@ -162,7 +103,7 @@ final class PluginBladeThemeTest extends TestCase
                 $files[] = $file;
             }
         }
-        $this->assertCount(26, $files);
+        $this->assertCount(12, $files);
         foreach ($files as $file) {
             $source = $file->getContents();
             $this->assertDoesNotMatchRegularExpression('~<\?php|\\\\think\\\\|\$Think|\{/?(?:if|foreach|volist|php|lang|include)\b|\{\$~', $source, $file->getRelativePathname());

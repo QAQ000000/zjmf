@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Http\LegacyRequest;
 use App\Services\Http\LegacyHttpClient;
 use App\Services\Logic\Host;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -49,17 +48,9 @@ class ZjmfHostCreateWorkflowTest extends TestCase
         $request = LegacyRequest::createFrom(Request::create('https://customer.example.invalid/'));
         $request->attributes->set('uid', 7);
         $this->app->instance('request', $request);
-        $this->mock(PluginManager::class)->shouldReceive('hook')->andReturnUsing(function ($name, $payload): array {
-            if (in_array($name, ['before_module_create', 'after_module_create', 'after_module_create_failed'], true)) {
-                $this->events[] = $name;
-                $this->assertSame(42, $payload['params']['hostid']);
-            }
-
-            return [];
-        });
     }
 
-    public function test_already_active_reply_recovers_the_host_and_runs_the_success_hook(): void
+    public function test_already_active_reply_recovers_the_host_without_another_payment(): void
     {
         $this->mockUpstream([
             '/user_info' => ['status' => 200],
@@ -67,7 +58,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
         ]);
 
         $this->assertSame(200, (new Host())->createFinal(42)['status']);
-        $this->assertSame(['before_module_create', '/user_info', '/cart/clear', 'after_module_create'], $this->events);
+        $this->assertSame(['/user_info', '/cart/clear', ], $this->events);
         $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Active', 'binding_zjmf_api_id' => 5]);
         $this->assertDatabaseEmpty('activity_log');
     }
@@ -87,7 +78,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
         ]);
 
         $this->assertSame(['status' => 200, 'msg' => '支付完成'], (new Host())->createFinal(42));
-        $this->assertSame(['before_module_create', '/user_info', '/cart/clear', '/apply_credit', 'after_module_create'], $this->events);
+        $this->assertSame(['/user_info', '/cart/clear', '/apply_credit', ], $this->events);
         $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Pending']);
     }
 
@@ -143,9 +134,8 @@ class ZjmfHostCreateWorkflowTest extends TestCase
 
         $this->assertSame(['status' => 200, 'msg' => '授信支付完成'], (new Host())->createFinal(42));
         $this->assertSame([
-            'before_module_create', '/user_info', '/cart/clear', '/cart/add_to_shop', '/cart/settle', '/apply_credit',
-            '/apply_credit_limit', 'after_module_create',
-        ], $this->events);
+            '/user_info', '/cart/clear', '/cart/add_to_shop', '/cart/settle', '/apply_credit',
+            '/apply_credit_limit', ], $this->events);
         $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Pending']);
     }
 
@@ -164,8 +154,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
 
         $this->assertSame(['status' => 200, 'msg' => '结算完成'], (new Host())->createFinal(42));
         $this->assertSame([
-            'before_module_create', '/user_info', '/cart/clear', '/cart/add_to_shop', '/cart/settle', 'after_module_create',
-        ], $this->events);
+            '/user_info', '/cart/clear', '/cart/add_to_shop', '/cart/settle', ], $this->events);
         $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Pending']);
     }
 
@@ -180,8 +169,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
 
         $this->assertSame(200, (new Host())->createFinal(42)['status']);
         $this->assertSame([
-            'before_module_create', '/user_info', '/cart/clear', '/cart/add_to_shop', '/cart/settle', 'after_module_create',
-        ], $this->events);
+            '/user_info', '/cart/clear', '/cart/add_to_shop', '/cart/settle', ], $this->events);
         $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 69, 'domainstatus' => 'Active', 'binding_zjmf_api_id' => 5]);
         $this->assertDatabaseEmpty('activity_log');
     }
@@ -198,7 +186,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
         ]);
 
         $this->assertSame(['status' => 406, 'msg' => '实例绑定或状态已变更'], (new Host())->createFinal(42));
-        $this->assertSame(['before_module_create', '/user_info', '/cart/clear', 'after_module_create_failed'], $this->events);
+        $this->assertSame(['/user_info', '/cart/clear', ], $this->events);
         $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 70, 'domainstatus' => 'Suspended']);
     }
 
@@ -223,7 +211,7 @@ class ZjmfHostCreateWorkflowTest extends TestCase
 
         $this->assertSame(406, $result['status']);
         $this->assertStringStartsWith('上游：', $result['msg']);
-        $this->assertSame(['before_module_create', ...array_keys($steps), 'after_module_create_failed'], $this->events);
+        $this->assertSame([...array_keys($steps), ], $this->events);
         $this->assertDatabaseHas('host', ['id' => 42, 'dcimid' => 0, 'domainstatus' => 'Pending']);
         $this->assertDatabaseEmpty('zjmf_pushhost');
     }

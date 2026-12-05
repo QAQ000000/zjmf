@@ -5,12 +5,10 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\TicketStatusController;
 use App\Http\Controllers\Home\HostController;
 use App\Services\Logic\ConfigOptions;
-use App\Services\PluginManager;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use think\Request as ThinkRequest;
@@ -79,9 +77,6 @@ class LegacyConfigAndLookupCompatibilityTest extends TestCase
         DB::table('ticket_status')->insert(['title' => '123']);
         $this->bindRequest(['title' => 'New status', 'color' => '#fff', 'order' => 1]);
         session(['ADMIN_ID' => 1]);
-        $plugins = Mockery::mock(PluginManager::class);
-        $plugins->shouldReceive('hook')->with('log_activity', Mockery::type('array'))->once()->andReturn([]);
-        $this->app->instance(PluginManager::class, $plugins);
 
         $result = $this->ticketController()->add()->getData(true);
 

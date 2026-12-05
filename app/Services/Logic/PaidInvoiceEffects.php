@@ -60,6 +60,7 @@ final class PaidInvoiceEffects
     public function hasIncomplete(): bool
     {
         return DB::table('paid_invoice_effects')->where('dispatch_id', $this->dispatchId)
+            ->whereNotIn('action', ['paid_hook', 'before_email_hook'])
             ->where('status', '<>', 'completed')->exists();
     }
 

@@ -144,7 +144,6 @@ class ProductController extends AdminBaseController
 			return jsonrule($result);
 		}
 		active_log(sprintf($this->lang["Product_admin_delete"], $result["name"], $id));
-		hook("product_delete", ["pid" => $id]);
 		$logic = app(\App\Services\Logic\Product::class);
 		$logic->deleteDetailCache([$id]);
 		$logic->updateInfoCache();
@@ -284,11 +283,6 @@ class ProductController extends AdminBaseController
 		if ($description !== null) {
 			try {
 				active_log(sprintf($this->lang["Product_admin_edit"], $id, $description));
-			} catch (\Throwable $e) {
-				report($e);
-			}
-			try {
-				hook("product_edit", ["pid" => $id]);
 			} catch (\Throwable $e) {
 				report($e);
 			}

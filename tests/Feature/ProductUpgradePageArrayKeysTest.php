@@ -71,7 +71,6 @@ final class ProductUpgradePageArrayKeysTest extends TestCase
     public static function pages(): iterable
     {
         yield 'OpenAPI host' => ['/openapi/hosts/11/actions/upgrade', 'host'];
-        yield 'v1 host' => ['/v1/hosts/11/actions/upgrade', 'host'];
         yield 'unmounted OpenAPI product action via test route' => [self::PRODUCT_PAGE.'/11', 'product'];
         yield 'Home product' => ['/upgrade/upgrade_product/11', 'home'];
     }

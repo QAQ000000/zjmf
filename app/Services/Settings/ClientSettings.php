@@ -22,12 +22,11 @@ final class ClientSettings
      * @return aff_report:每月推介报告
      * @return display_errors:开启显示php错误
      * @return sql_error_reporting:SQL 调试模式
-     * @return hooks_debug_mode:调试模式钩子
      */
     public function getOther()
     {
         $returndata = [];
-        $config_files = ["clients_profoptional", "clients_profuneditable", "show_cancel", "aff_report", "display_errors", "sql_error_reporting", "hooks_debug_mode"];
+        $config_files = ["clients_profoptional", "clients_profuneditable", "show_cancel", "aff_report", "display_errors", "sql_error_reporting"];
         $config_data = \App\Support\ThinkDbBridge::name("configuration")->whereIn("setting", $config_files)->select()->toArray();
         $config_value = [];
         foreach ($config_files as $key => $val) {
@@ -64,7 +63,6 @@ final class ClientSettings
      * @param .name:aff_report type:number require:1 default:0 other: desc: 1,0每月推介报告
      * @param .name:display_errors type:number require:0 default:0 other: desc:1,0开启显示php错误
      * @param .name:sql_error_reporting type:number require:0 default:0 other: desc:1,0SQL 调试模式
-     * @param .name:hooks_debug_mode type:number require:0 default:0 other: desc:1,0调试模式钩子
      */
     public function postOther()
     {
@@ -95,7 +93,7 @@ final class ClientSettings
             $clients_profuneditable = implode(",", $param["clients_profuneditable"]);
             updateConfiguration("clients_profoptional", $clients_profoptional);
             updateConfiguration("clients_profuneditable", $clients_profuneditable);
-            foreach (["show_cancel", "aff_report", "display_errors", "sql_error_reporting", "hooks_debug_mode"] as $key) {
+            foreach (["show_cancel", "aff_report", "display_errors", "sql_error_reporting"] as $key) {
                 updateConfiguration($key, (int) ($param[$key] ?? 0));
             }
             return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE")]);

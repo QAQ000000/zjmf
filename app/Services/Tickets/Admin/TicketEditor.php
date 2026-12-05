@@ -110,21 +110,6 @@ final class TicketEditor
         }
         $this->context->activeLog(sprintf($this->context->language["Ticket_admin_saveTicket"], $uid, $id, $ticket["title"], $dec), $uid);
         unset($dec);
-        if (isset($data["title"]) && $data["title"] != $ticket["title"]) {
-            $hook_data = ["ticketid" => $id, "title" => html_entity_decode($data["title"], ENT_QUOTES)];
-            $this->context->hook("ticket_title_change", $hook_data);
-        }
-        if (isset($data["dptid"]) && $data["dptid"] != $ticket["dptid"]) {
-            $hook_data = ["ticketid" => $id, "dptid" => $data["dptid"], "dptname" => $new_dptname ?? ""];
-            $this->context->hook("ticket_department_change", $hook_data);
-        }
-        if (isset($data["status"]) && $data["status"] != $ticket["status"]) {
-            $hook_data = ["ticketid" => [$id], "status" => $data["status"], "status_title" => $status["title"], "adminid" => cmf_get_current_admin_id()];
-            $this->context->hook("ticket_status_change", $hook_data);
-            if ($data["status"] == 4) {
-                $this->context->hook("ticket_close", ["ticketid" => $id]);
-            }
-        }
         $result["status"] = 200;
         $result["msg"] = lang("UPDATE SUCCESS");
         return jsonrule($result);
