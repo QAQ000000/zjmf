@@ -1,4 +1,4 @@
-// Phase 1 acceptance: compiled admin + required MySQL regressions + real billing UI.
+// Real admin acceptance: billing, plus optional phase 2 orders and host selection.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +6,12 @@ const os = require('node:os');
 const {parseArgs} = require('node:util');
 const {invoke, repo} = require('../tests/E2E/support/application.cjs');
 async function main() {
-    const {values} = parseArgs({options: {output: {type: 'string'}}});
+    const {values} = parseArgs({options: {output: {type: 'string'}, phase: {type: 'string', default: '1'}}});
+    assert.ok(['1', '2'].includes(values.phase), 'Phase must be 1 or 2');
+    const phase2 = values.phase === '2';
+    const mysqlSuites = ['AdminManualInvoiceWorkflowTest', 'AdminManualInvoiceMysqlConcurrencyTest',
+        'AdminClientInvoiceTypeCompatibilityTest', 'AdminInvoiceSummaryQueryBudgetTest'];
+    if (phase2) mysqlSuites.push('AdminHostSelectorTest', 'AdminInvoiceSearchAggregateTest');
     const output = path.resolve(values.output || 'output/playwright/billing-acceptance-' + Date.now());
     fs.mkdirSync(output, {recursive: true});
     assert.equal(fs.readdirSync(output).length, 0, 'Use an empty acceptance output directory');
@@ -17,8 +22,9 @@ async function main() {
     fs.writeFileSync(path.join(scratch, 'cli-ini/e2e.ini'), 'opcache.enable_cli=0\nopcache.jit=0\nopcache.jit_buffer_size=0\nmemory_limit=512M\n');
     env.PHP_INI_SCAN_DIR = (process.env.PHP_INI_SCAN_DIR || '') + ':' + path.join(scratch, 'cli-ini');
     const stages = ['build', 'frontend', 'mysql-core', 'browser-guard', 'billing-browser'].map(name => ({name, required: true, status: 'Not Run'}));
+    if (phase2) stages.push(...['order-payment-browser', 'host-selector-browser'].map(name => ({name, required: true, status: 'Not Run'})));
     stages.push({name: 'legacy-checkout-browser', required: false, status: 'Not Run', reason: 'Explicit candidate runner retained in tests/E2E; SQLite + controller doubles; outside phase 1.'},
-        {name: 'all-project-php', required: false, status: 'Not Run', reason: 'Phase 1 selects billing MySQL suites; no SQLite execution.'});
+        {name: 'all-project-php', required: false, status: 'Not Run', reason: 'Selected MySQL suites only; no SQLite execution.'});
     async function stage(name, command, args, check = () => {}) {
         const row = stages.find(row => row.name === name);
         const start = Date.now();
@@ -37,23 +43,31 @@ async function main() {
             assert.equal(counts.fail, 0);assert.equal(counts.skipped, 0);assert.equal(counts.cancelled, 0);assert.equal(counts.todo, 0);
             stages.find(row => row.name === 'frontend').counts = counts;
         });
-        await stage('mysql-core', 'bash', ['scripts/test-mysql57.sh', '--filter',
-            'AdminManualInvoiceWorkflowTest|AdminManualInvoiceMysqlConcurrencyTest|AdminClientInvoiceTypeCompatibilityTest|AdminInvoiceSummaryQueryBudgetTest',
+        await stage('mysql-core', 'bash', ['scripts/test-mysql57.sh', '--filter', mysqlSuites.join('|'),
             '--fail-on-warning', '--fail-on-deprecation', '--fail-on-phpunit-deprecation', '--fail-on-skipped', '--fail-on-risky',
             '--log-junit', path.join(output, 'mysql.xml')], () => {
             const xml = fs.readFileSync(path.join(output, 'mysql.xml'), 'utf8');
             const suite = xml.match(/<testsuite\s[^>]*tests="(\d+)"[^>]*>/)?.[0];
             assert.ok(suite && Number(suite.match(/tests="(\d+)"/)[1]) > 0, 'Missing PHPUnit test count');
             assert.doesNotMatch(xml, /<(?:failure|error|skipped)(?:\s|>)/, 'Mandatory MySQL tests must all execute and pass');
+            const executed = new Map([...xml.matchAll(/<testsuite\s([^>]*)>/g)].map(match => [
+                match[1].match(/\bname="([^"]+)"/)?.[1], Number(match[1].match(/\btests="(\d+)"/)?.[1] || 0),
+            ]));
+            for (const name of mysqlSuites) assert.ok(executed.get('Tests\\Feature\\' + name) > 0, 'Required MySQL suite did not execute: ' + name);
             stages.find(row => row.name === 'mysql-core').counts = Object.fromEntries(
                 ['tests', 'assertions', 'errors', 'failures', 'skipped'].map(key => [key, Number(suite.match(new RegExp(key + '="(\\d+)"'))[1])]));
+            stages.find(row => row.name === 'mysql-core').suites = mysqlSuites;
         });
         await stage('browser-guard', process.execPath, ['--test', 'tests/E2E/browser-guard.test.cjs']);
         await stage('billing-browser', process.execPath, ['tests/E2E/billing-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'browser')]);
+        if (phase2) {
+            await stage('order-payment-browser', process.execPath, ['tests/E2E/order-payment-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'orders')]);
+            await stage('host-selector-browser', process.execPath, ['tests/E2E/host-selector-browser.cjs', '--candidate', candidate, '--output', path.join(output, 'hosts')]);
+        }
     } finally {
         fs.rmSync(scratch, {recursive: true, force: true});
         const counts = Object.fromEntries(['Pass', 'Fail', 'Skip', 'Not Run'].map(status => [status, stages.filter(row => row.status === status).length]));
-        fs.writeFileSync(path.join(output, 'ledger.json'), JSON.stringify({scope: 'phase-1-admin-billing', counts, stages}, null, 2));
+        fs.writeFileSync(path.join(output, 'ledger.json'), JSON.stringify({scope: phase2 ? 'phase-2-orders-hosts' : 'phase-1-admin-billing', counts, stages}, null, 2));
         console.table(stages.map(({name, status, required}) => ({name, status, required})));
         console.log(JSON.stringify(counts));
     }

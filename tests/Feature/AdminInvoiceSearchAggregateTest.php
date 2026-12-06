@@ -78,7 +78,7 @@ final class AdminInvoiceSearchAggregateTest extends TestCase
             $this->assertSame($before, $actual);
             $this->assertCount($limit, $actual['data']);
             $this->assertSame(100, $actual['count']);
-            $this->assertSame('1300', $actual['totalprice']);
+            $this->assertSame('1318.00', $actual['totalprice']);
             $this->assertCount(3, $this->invoiceReads($oldQueries));
             $this->assertCount(2, $this->invoiceReads($queries));
             $this->assertSame($limit + 101, $this->returnedRows($oldQueries));
@@ -91,7 +91,7 @@ final class AdminInvoiceSearchAggregateTest extends TestCase
         [$actual, $queries] = $this->read(['limit' => 1]);
         $this->assertSame($before, $actual);
         $this->assertSame(10000, $actual['count']);
-        $this->assertSame('130000', $actual['totalprice']);
+        $this->assertSame('131800.00', $actual['totalprice']);
         $this->assertSame(10002, $this->returnedRows($oldQueries));
         $this->assertSame(2, $this->returnedRows($queries));
         fwrite(STDERR, "invoice $engine upgraded=$upgraded history=10000 page=1 SQL ".count($oldQueries).' -> '.count($queries)
@@ -111,8 +111,8 @@ final class AdminInvoiceSearchAggregateTest extends TestCase
         }
         [$actual, $queries] = $this->read(['key' => 'username', 'value' => 'Matched', 'limit' => 1]);
         $this->assertSame(2, $actual['count']);
-        $this->assertSame('13', $actual['price']);
-        $this->assertSame('26', $actual['totalprice']);
+        $this->assertSame('13.18', $actual['price']);
+        $this->assertSame('26.36', $actual['totalprice']);
         $this->assertSame([2], array_column($actual['data'], 'id'));
         $reads = $this->invoiceReads($queries);
         $this->assertCount(2, $reads);
@@ -124,11 +124,11 @@ final class AdminInvoiceSearchAggregateTest extends TestCase
         [$emptyPage] = $this->read(['key' => 'username', 'value' => 'Matched', 'page' => 99]);
         $this->assertSame($before, $emptyPage);
         $this->assertSame(0, $emptyPage['price']);
-        $this->assertSame('26', $emptyPage['totalprice']);
+        $this->assertSame('26.36', $emptyPage['totalprice']);
     }
 
     #[DataProvider('engines')]
-    public function test_per_step_bc_truncation_signed_amounts_zero_and_scales_match_frozen_head(string $engine, bool $upgraded): void
+    public function test_signed_amounts_zero_and_pagination_match_two_decimal_reference_at_every_global_scale(string $engine, bool $upgraded): void
     {
         $this->engine($engine, $upgraded);
         DB::statement('ALTER TABLE shd_invoices MODIFY subtotal DECIMAL(10,2) NOT NULL');
@@ -194,7 +194,7 @@ final class AdminInvoiceSearchAggregateTest extends TestCase
         [$actual] = $this->read([]);
         $this->assertSame($before, $actual);
         $this->assertSame([1], array_column($actual['data'], 'id'));
-        $this->assertSame('13', $actual['totalprice']);
+        $this->assertSame('13.18', $actual['totalprice']);
         foreach (["O'Reilly'); SELECT 1; --", 'Missing'] as $value) {
             [$before] = $this->read(['key' => 'username', 'value' => $value], true);
             [$actual, $queries] = $this->read(['key' => 'username', 'value' => $value]);
@@ -223,8 +223,65 @@ final class AdminInvoiceSearchAggregateTest extends TestCase
             [$before] = $this->read([], true);
             [$actual, $queries] = $this->read([]);
             $this->assertSame($before, $actual, $engine);
-            $this->assertSame('0', $actual['totalprice'], $engine);
-            $this->assertCount(3, $this->invoiceReads($queries));
+            $this->assertSame('0.20', $actual['totalprice'], $engine);
+            $this->assertCount(2, $this->invoiceReads($queries));
+        }
+    }
+
+    public function test_cent_amounts_are_not_truncated_by_request_global_scale(): void
+    {
+        $this->invoice(1, ['subtotal' => '12.34']);
+        $this->invoice(2, ['subtotal' => '8.32']);
+        foreach ([0, 1, 2, 4] as $scale) {
+            bcscale($scale);
+            [$actual] = $this->read(['limit' => 1]);
+            $this->assertSame('8.32', $actual['price']);
+            $this->assertSame('20.66', $actual['totalprice']);
+            $this->assertSame($scale, bcscale(), 'Invoice search must not mutate request-global precision');
+        }
+    }
+
+    public static function unmappedInvoiceTypes(): iterable
+    {
+        yield 'empty manual type' => [1, '', '12.34'];
+        yield 'retired type' => [2, 'legacy_removed_type', '8.32'];
+    }
+
+    #[DataProvider('unmappedInvoiceTypes')]
+    public function test_empty_and_unknown_invoice_types_keep_original_values_and_cent_totals(int $id, string $type, string $amount): void
+    {
+        $this->invoice(1, ['type' => '', 'subtotal' => '12.34']);
+        $this->invoice(2, ['type' => 'legacy_removed_type', 'subtotal' => '8.32']);
+        $this->invoice(3, ['type' => 'product', 'subtotal' => '0.00']);
+        $before = DB::table('invoices')->orderBy('id')->get()->map(static fn ($row) => (array) $row)->all();
+        [$single] = $this->read(['key' => 'ID', 'value' => $id]);
+        $this->assertSame($type, $single['data'][0]['type']);
+        $this->assertSame($amount, $single['totalprice']);
+        [$actual] = $this->read(['limit' => 100]);
+        $this->assertSame([3, 2, 1], array_column($actual['data'], 'id'));
+        $this->assertSame(['产品', 'legacy_removed_type', ''], array_column($actual['data'], 'type'));
+        $this->assertSame('20.66', $actual['price']);
+        $this->assertSame('20.66', $actual['totalprice']);
+        $this->assertSame($before, DB::table('invoices')->orderBy('id')->get()->map(static fn ($row) => (array) $row)->all());
+    }
+
+    public function test_signed_values_with_discarded_subcent_precision_keep_native_cursor_accumulation(): void
+    {
+        DB::statement('ALTER TABLE shd_invoices MODIFY subtotal DECIMAL(10,3) NOT NULL, MODIFY status VARCHAR(20) NOT NULL,
+            ADD KEY invoice_status_subtotal_cover(status,subtotal,uid,delete_time)');
+        foreach (['InnoDB', 'MyISAM'] as $engine) {
+            $this->engine($engine, false);
+            DB::table('invoices')->delete();
+            $this->invoice(1, ['subtotal' => '1.109']);
+            $this->invoice(2, ['subtotal' => '-0.901']);
+            foreach ([0, 1, 2, 4] as $scale) {
+                bcscale($scale);
+                [$before] = $this->read([], true);
+                [$actual, $queries] = $this->read([]);
+                $this->assertSame($before, $actual, $engine);
+                $this->assertCount(3, $this->invoiceReads($queries));
+                $this->assertSame($scale, bcscale());
+            }
         }
     }
 
@@ -269,12 +326,16 @@ final class AdminInvoiceSearchAggregateTest extends TestCase
         DB::flushQueryLog();
         DB::enableQueryLog();
         $this->measuring = true;
+        // Keep the frozen row/filter/order oracle, but evaluate its monetary
+        // accumulation at the corrected two-decimal business precision.
+        $globalScale = $legacy ? bcscale(2) : null;
         try {
             $response = $this->withSession(['ADMIN_ID' => $this->adminId, 'AUTH_ROLE_IDS_'.$this->adminId => [1]])
                 ->postJson($uri, $input + ['table' => 'Invoice', 'key' => 'status', 'value' => ['Paid']])
                 ->assertOk()->assertJsonPath('status', 200);
             return [$response->json(), DB::getQueryLog()];
         } finally {
+            if ($legacy) bcscale($globalScale);
             $this->measuring = false;
             DB::disableQueryLog();
             $route->setAction($original);

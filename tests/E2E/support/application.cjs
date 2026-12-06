@@ -62,6 +62,7 @@ async function createApplication({candidate, output}) {
     let server, fd, installed;
     const run = {
         root, url, env, database, password,
+        async scenario(name, params = {}) {return php('scenario', {name, ...params});},
         async snapshot(invoiceId) {return php('snapshot', {invoice_id: invoiceId});},
         assertRuntimeClean() {
             for (const file of [path.join(root, 'storage/logs/laravel.log'), path.join(output, 'server.log')]) {

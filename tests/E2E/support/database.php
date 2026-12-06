@@ -57,6 +57,14 @@ if ($input['action'] === 'create') {
         'credit' => '0.00', 'is_open_credit_limit' => 0]);
     echo json_encode(['database' => $database, 'mysql' => DB::selectOne('SELECT VERSION() AS version')->version,
         'client_id' => 2, 'admin' => 'codex-e2e-admin', 'schema_source' => 'real zjmf:install and migrations'])."\n";
+} elseif ($input['action'] === 'scenario') {
+    $fixture = match ($input['name'] ?? '') {
+        'hosts' => __DIR__.'/../fixtures/hosts.php',
+        'orders' => __DIR__.'/../fixtures/orders.php',
+        default => throw new RuntimeException('Unknown E2E scenario'),
+    };
+    $scenario = require $fixture;
+    echo json_encode($scenario($input), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)."\n";
 } elseif ($input['action'] === 'snapshot') {
     $id = (int) ($input['invoice_id'] ?? 0);
     $invoice = DB::table('invoices')->where('id', $id)->first();

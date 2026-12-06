@@ -69,7 +69,7 @@ final class InvoiceSearch
         })->withAttr("status", function ($value) use($invoice_payment_status) {
             return $invoice_payment_status[$value];
         })->withAttr("type", function ($value) use($type_arr) {
-            return $type_arr[$value];
+            return $type_arr[$value] ?? $value;
         })->withAttr("sale_id", function ($value) use($sale) {
             return $sale[$value];
         })->where(function (\think\db\Query $query) use($param, $value) {
@@ -93,23 +93,23 @@ final class InvoiceSearch
             $count->whereIn("c.id", $this->context->scope->str);
         }
         $totalsQuery = $count->where("i.delete_time", 0)->where($where)->getBuilder();
-        $scale = bcscale();
+        $scale = 2;
         $totals = (clone $totalsQuery)->selectRaw("COUNT(*) AS matched_count, COUNT(i.subtotal) AS amount_count,
             SUM(TRUNCATE(i.subtotal, ?)) AS subtotal, MIN(i.subtotal) AS minimum, MAX(i.subtotal) AS maximum,
             MAX(i.subtotal <> TRUNCATE(i.subtotal, ?)) AS loses_precision", [$scale, $scale])->first();
         $count = (int) $totals->matched_count;
         $sums1 = 0;
         foreach ($rows as $row) {
-            $sums1 = bcadd($row["sub"], $sums1);
+            $sums1 = bcadd($row["sub"], $sums1, $scale);
         }
         $sums2 = 0;
         // Opposite signs with discarded decimals make repeated BC truncation order-sensitive.
         if ($totals->amount_count != $count || ($totals->minimum < 0 && $totals->maximum > 0 && $totals->loses_precision)) {
             foreach ((clone $totalsQuery)->selectRaw("c.username,i.id,i.uid,i.invoice_num,i.create_time,i.due_time,i.subtotal,cu.prefix,cu.suffix,i.status,i.payment,i.credit,i.type,i.paid_time")->cursor() as $row) {
-                $sums2 = bcadd($row->subtotal, $sums2);
+                $sums2 = bcadd($row->subtotal, $sums2, $scale);
             }
         } elseif ($count > 0) {
-            $sums2 = bcadd($totals->subtotal, "0");
+            $sums2 = bcadd($totals->subtotal, "0", $scale);
         }
         return ["data" => $rows, "price" => $sums1, "totalprice" => $sums2, "count" => $count];
     }

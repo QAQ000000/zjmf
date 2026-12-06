@@ -65,3 +65,5 @@ PHP 日志中的错误、警告、弃用以及原生 PHP 错误使闭环失败�
 浏览器结束时账单 Paid、实收 20.00、未付 0.00、两笔付款流水、四条操作日志、一条 queued 派发和一条未消费 billing 任务；零意外浏览器错误。随机测试库删除凭证存在。PHP/JS 语法与 app 文件长度检查通过，812 个 app PHP 文件，现有超长文件没有增长。
 
 本机证据位于 `output/playwright/billing-acceptance-20261206-final/`（不提交生成产物）。仅验证临时构建，没有发布 public/admin，也没有推送远程。
+
+第二阶段复用同一入口，追加 `--phase 2` 执行订单组合入账与万级主机选择器；覆盖范围与最新实跑结果见[第二阶段验收说明](phase2-orders-hosts-acceptance.md)。
