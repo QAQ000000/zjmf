@@ -63,10 +63,7 @@ final class AccountHistory
 			}
 			return $value;
 		})->order($order, $sort)->order("a.pay_time", "desc")->page($page)->limit($limit)->select()->toArray();
-		foreach ($accounts as &$vv) {
-			$refund = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("refund", $vv["id"])->where("invoice_id", $vv["invoice_id"])->where("delete_time", 0)->where("refund", ">", 0)->select()->toArray();
-			$vv["refund"] = $refund ?: (object) [];
-		}
+		$accounts = self::withAccountRefunds($accounts);
 		$total = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->leftJoin("invoices b", "a.invoice_id = b.id")->where($where)->count();
 		$client_currency = getUserCurrency($uid);
 		$data = ["total" => $total, "accounts" => $accounts, "currency" => $client_currency];
@@ -119,9 +116,26 @@ final class AccountHistory
 			}
 			return $value;
 		})->order($order, $sort)->order("a.create_time", "desc")->page($page)->limit($limit)->select()->toArray();
+		$refunds = $refundFlags = [];
+		if ($accounts !== []) {
+			$rows = \App\Support\ThinkDbBridge::name("credit")->alias("a")->field("a.id,a.amount,a.relid,a.aff_refund")
+				->where("a.uid", $uid)->whereIn("a.relid", array_unique(array_column($accounts, "relid")))
+				->where("a.description", "like", "%Credit Removed from Invoice #%")->select()->toArray();
+			foreach ($rows as $row) {
+				$refunds[$row["relid"]][] = ["id" => $row["id"], "amount" => $row["amount"]];
+				$refundFlags[$row["relid"]][(string) $row["aff_refund"]] = true;
+			}
+			foreach ($refundFlags as $relid => $flags) {
+				if (count($flags) > 1) {
+					// Mixed flags can change legacy index order when queried in a batch.
+					$refunds[$relid] = \App\Support\ThinkDbBridge::name("credit")->alias("a")->field("a.id,a.amount")
+						->where("a.uid", $uid)->where("a.relid", $relid)
+						->where("a.description", "like", "%Credit Removed from Invoice #%")->select()->toArray();
+				}
+			}
+		}
 		foreach ($accounts as &$vv) {
-			$refund = \App\Support\ThinkDbBridge::name("credit")->alias("a")->field("a.id,a.amount")->where("a.uid", $uid)->where("a.relid", $vv["relid"])->where("a.description", "like", "%Credit Removed from Invoice #%")->select()->toArray();
-			$vv["refund"] = $refund ?: (object) [];
+			$vv["refund"] = ($refunds[$vv["relid"]] ?? []) ?: (object) [];
 		}
 		$client_currency = getUserCurrency($uid);
 		$total = \App\Support\ThinkDbBridge::name("credit")->alias("a")->where("a.uid", $uid)->where($where)->count();
@@ -233,10 +247,7 @@ final class AccountHistory
 			}
 			return $value;
 		})->where($where)->order($order, $sort)->order("a.pay_time", "desc")->page($page)->limit($limit)->select()->toArray();
-		foreach ($accounts as &$vv) {
-			$refund = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("refund", $vv["id"])->where("invoice_id", $vv["invoice_id"])->where("delete_time", 0)->where("refund", ">", 0)->select()->toArray();
-			$vv["refund"] = $refund ?: (object) [];
-		}
+		$accounts = self::withAccountRefunds($accounts);
 		$total = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->leftJoin("invoices b", "a.invoice_id = b.id")->where($where)->count();
 		$client_currency = getUserCurrency($uid);
 		$data = ["total" => $total, "accounts" => $accounts, "currency" => $client_currency];
@@ -329,4 +340,26 @@ final class AccountHistory
 		$data = ["total" => $total, "rows" => $rows, "currency" => getUserCurrency($uid)];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
+
+    public static function withAccountRefunds(array $accounts): array
+    {
+        if ($accounts === []) {
+            return [];
+        }
+
+        $refunds = [];
+        $rows = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out,refund,invoice_id")
+            ->whereIn("refund", array_unique(array_column($accounts, "id")))
+            ->whereIn("invoice_id", array_unique(array_column($accounts, "invoice_id")))
+            ->where("delete_time", 0)->where("refund", ">", 0)->select()->toArray();
+        foreach ($rows as $row) {
+            $refunds[$row["refund"]][$row["invoice_id"]][] = ["id" => $row["id"], "amount_out" => $row["amount_out"]];
+        }
+        foreach ($accounts as &$account) {
+            $account["refund"] = $refunds[$account["id"]][$account["invoice_id"]] ?? (object) [];
+        }
+
+        return $accounts;
+    }
+
 }

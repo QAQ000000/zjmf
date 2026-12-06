@@ -28,7 +28,7 @@ class HomeOptionalPageDefaultsTest extends TestCase
         // Match the page controller's legacy array response mode inside each
         // isolated process, including the direct Contract/Ticket service calls.
         defined('VIEW_TEMPLATE_RETURN_ARRAY') || define('VIEW_TEMPLATE_RETURN_ARRAY', true);
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertIsolatedTestDatabase();
         Schema::create('configuration', function (Blueprint $table) {
             $table->string('setting');
             $table->string('value');
@@ -157,6 +157,9 @@ class HomeOptionalPageDefaultsTest extends TestCase
     public function test_unknown_contract_and_host_states_render_empty_labels(): void
     {
         $this->createProductEditTables(['contract_pdf', 'host', 'products', 'contract', 'orders']);
+        Schema::table('contract', function (Blueprint $table) {
+            $table->unsignedTinyInteger('base')->default(0);
+        });
         Schema::table('contract_pdf', function (Blueprint $table) {
             $table->string('express_company')->default('');
             $table->string('express_order')->default('');

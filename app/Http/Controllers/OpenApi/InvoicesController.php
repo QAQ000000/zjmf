@@ -353,12 +353,11 @@ class InvoicesController extends \App\Http\Controllers\Home\CommonController
 			}
 			return $value;
 		})->order($order, $sort)->order("a.pay_time", "desc")->page($page)->limit($limit)->select()->toArray();
+		$accounts = \App\Services\Billing\Home\AccountHistory::withAccountRefunds($accounts);
 		foreach ($accounts as &$vv) {
-			$refund = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("refund", $vv["id"])->where("invoice_id", $vv["invoice_id"])->where("delete_time", 0)->where("refund", ">", 0)->select()->toArray();
 			if (!empty($vv) && is_null($vv["trans_id"])) {
 				$vv["trans_id"] = "";
 			}
-			$vv["refund"] = $refund ?: (object) [];
 		}
 		$total = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->leftJoin("invoices b", "a.invoice_id = b.id")->where($where)->count();
 		$client_currency = getUserCurrency($uid);
