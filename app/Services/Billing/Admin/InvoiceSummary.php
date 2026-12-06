@@ -141,7 +141,7 @@ final class InvoiceSummary
 		$invoices["subtotal"] = $currency["prefix"] . bcsub($amount, 0, 2) . $currency["suffix"];
 		$creditRefund = $this->creditRefund($id, $invoices["type"]);
 		$paid = bcadd($netReceipts, $creditRefund, 2);
-		$surplus = bcsub($amount, $paid);
+		$surplus = bcsub($amount, $paid, 2);
 		$invoices["pay_amount"] = $interfacePay;
 		$invoices["pay_amount"] = $currency["prefix"] . bcsub($invoices["pay_amount"], 0, 2) . $currency["suffix"];
 		$invoices["surplus"] = $surplus;

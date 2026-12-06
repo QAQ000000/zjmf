@@ -973,7 +973,12 @@ export default function (t, e, a) {
         }
       },
       created: function () {
-        this.getBilldSummary(), this.getEmailList(), this.getGetways(), this.optionPage(), this.getLogListData(), document.getElementsByTagName("body")[0].style.overflow = "hidden";
+        document.getElementsByTagName("body")[0].style.overflow = "hidden";
+        return Promise.all([
+          this.getBilldSummary(), this.getEmailList(), this.getGetways(), this.optionPage(), this.getLogListData()
+        ].map(request => request.catch(error => {
+          if (!error?.__CANCEL__) this.$message.error(this.$lang.request_failed);
+        })));
       },
       beforeDestroy: function () {
         document.getElementsByTagName("body")[0].style.overflow = "";

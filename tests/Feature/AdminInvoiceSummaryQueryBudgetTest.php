@@ -114,7 +114,7 @@ final class AdminInvoiceSummaryQueryBudgetTest extends TestCase
         $response = $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/invoice/summary/101')->assertOk()->assertJsonPath('status', 200);
         $response->assertJsonPath('invoices.payment', '部分余额支付+Latest')
             ->assertJsonPath('invoices.pay_amount', '¥57.50元')
-            ->assertJsonPath('invoices.surplus', '34')
+            ->assertJsonPath('invoices.surplus', '34.50')
             ->assertJsonPath('accounts.0.amount_in', '$60.00')
             ->assertJsonPath('accounts.0.diff_amount', '54.25')
             ->assertJsonPath('accounts.0.is_refund', 1)
@@ -139,10 +139,26 @@ final class AdminInvoiceSummaryQueryBudgetTest extends TestCase
             ['uid' => 7, 'relid' => 101, 'description' => 'Credit Removed from Invoice #999', 'amount' => '-0.11'],
         ]);
         $response = $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/invoice/summary/101')->assertOk()->assertJsonPath('status', 200);
-        $response->assertJsonPath('invoices.surplus', '1')->assertJsonPath('accounts.0.gateway', '余额支付续费账单')
+        $response->assertJsonPath('invoices.surplus', '1.00')->assertJsonPath('accounts.0.gateway', '余额支付续费账单')
             ->assertJsonPath('accounts.0.is_refund', 1)->assertJsonPath('accounts.1.gateway', 'Prefix Credit Applied to Renew Invoice #101')
             ->assertJsonPath('accounts.1.is_refund', 0);
         $this->assertCount(2, $response->json('accounts'));
+    }
+
+    public function test_partial_receipt_keeps_cents_in_remaining_amount_independent_of_global_bcscale(): void
+    {
+        DB::table('invoices')->where('id', 101)->update(['type' => '', 'status' => 'Unpaid',
+            'subtotal' => '20.00', 'total' => '20.00', 'credit' => '0.00']);
+        DB::table('invoice_items')->insert(['invoice_id' => 101, 'amount' => '20.00']);
+        DB::table('accounts')->insert(['invoice_id' => 101, 'uid' => 7, 'amount_in' => '12.34', 'gateway' => 'bank']);
+        $scale = bcscale(0);
+        try {
+            $this->withSession(['ADMIN_ID' => 1])->getJson('/admin/invoice/summary/101')
+                ->assertOk()->assertJsonPath('status', 200)->assertJsonPath('invoices.surplus', '7.66')
+                ->assertJsonPath('invoices.surplus_zh', '¥7.66元')->assertJsonPath('invoices.pay_amount', '¥12.34元');
+        } finally {
+            bcscale($scale);
+        }
     }
 
     public static function invoiceKinds(): iterable

@@ -23,6 +23,7 @@ function mount(name, services, props = {}) {
     const factory = vm.runInNewContext('(' + source.replace('export default ', '') + ')', {
         __adminRender0() {}, __adminStaticRenderFns0: [], regeneratorRuntime,
         __adminRender1() {}, __adminStaticRenderFns1: [],
+        document: {getElementsByTagName: () => [{style: {}}]},
         window: {zjmf_cw_lang: {}, document: {body: {clientWidth: 1440}}},
         localStorage: {getItem: () => '10'}, location: {href: '/admin/#/fixture?id=7'}, history,
     });
@@ -243,6 +244,21 @@ test('editing a contract name saves its existing reminder setting', async () => 
     await settled();
     assert.equal(submissions[0].form.notes, 2);
     assert.equal(submissions[0].form.name, 'Edited');
+});
+
+test('leaving a bill during initial reads handles cancellations while other failures remain visible', async () => {
+    const errors = [], started = [];
+    const {page, component} = mount('BillDetail', {}, {$message: {error: message => errors.push(message)}});
+    for (const name of ['getBilldSummary', 'getEmailList', 'getGetways', 'optionPage', 'getLogListData']) {
+        page[name] = async () => {
+            started.push(name);
+            if (name === 'getEmailList') throw new Error('Actual transport failure');
+            throw {__CANCEL__: true, message: '路由跳转取消请求'};
+        };
+    }
+    await component.created.call(page);
+    assert.equal(started.length, 5);
+    assert.deepEqual(errors, ['Request failed']);
 });
 
 test('manual bill payments default to an available gateway and tolerate an empty list', async () => {

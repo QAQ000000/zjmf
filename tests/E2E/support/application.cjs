@@ -1,0 +1,109 @@
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+const {spawn} = require('node:child_process');
+const {randomBytes} = require('node:crypto');
+const repo = path.resolve(__dirname, '../../..');
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+function invoke(command, args, {env, cwd = repo, input, log} = {}) {
+    return new Promise((resolve, reject) => {
+        const child = spawn(command, args, {cwd, env, stdio: ['pipe', 'pipe', 'pipe']});
+        let stdout = '', stderr = '';
+        child.stdout.on('data', chunk => {stdout += chunk; if (log) fs.appendFileSync(log, chunk);});
+        child.stderr.on('data', chunk => {stderr += chunk; if (log) fs.appendFileSync(log, chunk);});
+        child.on('error', reject);
+        child.on('exit', code => code === 0 ? resolve(stdout) : reject(new Error(`${command} exited ${code}: ${stderr || stdout}`)));
+        child.stdin.end(input);
+    });
+}
+async function freePort() {
+    const socket = net.createServer();
+    await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve));
+    const port = socket.address().port;
+    await new Promise(resolve => socket.close(resolve));
+    return port;
+}
+async function createApplication({candidate, output}) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zjmf-e2e-'));
+    fs.chmodSync(root, 0o755);
+    const port = await freePort();
+    const url = `http://127.0.0.1:${port}`;
+    const database = 'zjmf_test_' + randomBytes(12).toString('hex');
+    const password = randomBytes(20).toString('hex');
+    const env = {...process.env};
+    for (const key of Object.keys(env)) if (/^(?:APP_|DB_|SESSION_|CACHE_|QUEUE_|MAIL_|REDIS_|ZJMF_)/.test(key)) delete env[key];
+    Object.assign(env, {
+        APP_ENV: 'e2e', APP_DEBUG: 'false', APP_KEY: 'base64:' + randomBytes(32).toString('base64'), APP_URL: url,
+        APP_PHP: process.env.APP_PHP || '/www/server/php/84/bin/php',
+        PHP_INI_SCAN_DIR: (process.env.PHP_INI_SCAN_DIR || '') + ':' + path.join(root, 'cli-ini'),
+        DB_CONNECTION: 'mysql', DB_HOST: '127.0.0.1', DB_PORT: '15357', DB_DATABASE: database,
+        DB_USERNAME: process.env.ZJMF_TEST_MYSQL_USER || 'zjmf_tests', DB_PASSWORD: process.env.ZJMF_TEST_MYSQL_PASSWORD || 'zjmf-isolated-tests', DB_PREFIX: 'shd_',
+        SESSION_DRIVER: 'file', SESSION_COOKIE: 'e2e_' + randomBytes(6).toString('hex'), SESSION_SECURE_COOKIE: 'false',
+        CACHE_STORE: 'file', QUEUE_CONNECTION: 'database', MAIL_MAILER: 'array', ZJMF_E2E_ROOT: root,
+        LOG_CHANNEL: 'single', LOG_DEPRECATIONS_CHANNEL: 'single', LOG_LEVEL: 'debug',
+    });
+    for (const dir of ['bootstrap/cache', 'storage/logs', 'storage/framework/cache/data', 'storage/framework/sessions',
+        'storage/framework/views', 'data', 'public', 'public/upload/common', 'public/plugins', 'downloads', 'cli-ini']) fs.mkdirSync(path.join(root, dir), {recursive: true, mode: 0o775});
+    fs.writeFileSync(path.join(root, 'cli-ini/e2e.ini'), 'opcache.enable_cli=0\nopcache.jit=0\nopcache.jit_buffer_size=0\nmemory_limit=512M\nerror_reporting=-1\ndisplay_errors=0\nlog_errors=1\n');
+    for (const dir of ['app', 'config', 'database', 'resources', 'routes', 'vendor']) fs.symlinkSync(path.join(repo, dir), path.join(root, dir));
+    fs.symlinkSync(path.join(repo, 'public/language'), path.join(root, 'public/language'));
+    // Install shipped local captcha drivers even when challenges are disabled:
+    // the real login page still requests driver metadata.
+    fs.symlinkSync(path.join(repo, 'public/plugins/captcha'), path.join(root, 'public/plugins/captcha'));
+    fs.cpSync(path.join(repo, 'public/upload/common/country'), path.join(root, 'public/upload/common/country'), {recursive: true});
+    for (const file of ['bootstrap/app.php', 'bootstrap/providers.php', 'artisan', 'composer.json']) fs.copyFileSync(path.join(repo, file), path.join(root, file));
+    fs.writeFileSync(path.join(root, '.env'), '');
+    const php = async (action, params = {}) => invoke(env.APP_PHP, [path.join(__dirname, 'database.php')], {
+        env, cwd: root, input: JSON.stringify({action, ...params}),
+    }).then(text => {
+        try {return JSON.parse(text);} catch {throw new Error(`E2E CLI ${action} returned invalid JSON: ${text}`);}
+    });
+    let server, fd, installed;
+    const run = {
+        root, url, env, database, password,
+        async snapshot(invoiceId) {return php('snapshot', {invoice_id: invoiceId});},
+        assertRuntimeClean() {
+            for (const file of [path.join(root, 'storage/logs/laravel.log'), path.join(output, 'server.log')]) {
+                if (!fs.existsSync(file)) continue;
+                const issues = fs.readFileSync(file, 'utf8').split('\n').filter(line =>
+                    /\.(?:ERROR|WARNING|CRITICAL|ALERT|EMERGENCY)\b|PHP (?:Warning|Deprecated|Fatal error|Parse error)|deprecated/i.test(line));
+                if (issues.length) throw new Error('PHP runtime/log failures: ' + issues.join('\n'));
+            }
+        },
+        async close() {
+            if (server && server.exitCode === null) {
+                server.kill('SIGTERM');
+                await new Promise(resolve => server.once('exit', resolve));
+            }
+            if (fd !== undefined) fs.closeSync(fd);
+            for (const file of ['install.log', 'storage/logs/laravel.log', 'external-notifications.jsonl']) {
+                if (fs.existsSync(path.join(root, file))) fs.copyFileSync(path.join(root, file), path.join(output, path.basename(file)));
+            }
+            if (fs.existsSync(path.join(root, '.e2e-owned.json'))) {
+                await php('drop');
+                fs.writeFileSync(path.join(output, 'database-cleanup.json'), JSON.stringify({database, dropped: true}, null, 2));
+            }
+            fs.rmSync(root, {recursive: true, force: true});
+        },
+    };
+    try {
+        if (candidate) fs.cpSync(path.resolve(candidate), path.join(root, 'public/admin'), {recursive: true});
+        else await invoke(process.execPath, ['resources/admin/tools/build.cjs', '--output', path.join(root, 'public/admin')], {
+            env, log: path.join(output, 'build.log'),
+        });
+        installed = await php('create', {password});
+        fs.writeFileSync(path.join(output, 'environment.json'), JSON.stringify({...installed, root, url, app_env: env.APP_ENV}, null, 2));
+        fd = fs.openSync(path.join(output, 'server.log'), 'w');
+        server = spawn(env.APP_PHP, ['-S', `127.0.0.1:${port}`, '-t', path.join(root, 'public'), path.join(__dirname, 'server.php')], {
+            cwd: root, env, stdio: ['ignore', fd, fd],
+        });
+        for (let attempt = 0; attempt < 100; attempt++) {
+            if (server.exitCode !== null) throw new Error('PHP server exited during startup');
+            try {const response = await fetch(url + '/up'); if (response.ok) return run;} catch {}
+            await wait(100);
+        }
+        throw new Error('PHP server did not become ready');
+    } catch (error) {await run.close(); throw error;}
+}
+module.exports = {createApplication, invoke, repo};

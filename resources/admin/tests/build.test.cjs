@@ -334,6 +334,8 @@ test('the full tag restore rebuilds all routes with the original graph, styles a
         context.diagnostic('Admin VNC token forwarding and secondary verification passed');
 
         const root = path.resolve(__dirname, '../../..');
+        // tests/Frontend contains no-argument assertions. Stateful browser runners
+        // with explicit application/database setup belong in tests/E2E.
         for (const script of fs.readdirSync(path.join(root, 'tests/Frontend')).filter(file => file.endsWith('.cjs')).sort()) {
             const env = {...process.env, ZJMF_ADMIN_FRONTEND_DIR: candidate};
             const output = execFileSync(process.execPath, ['tests/Frontend/' + script], {cwd: root, env, encoding: 'utf8'});
