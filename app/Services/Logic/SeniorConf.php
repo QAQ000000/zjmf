@@ -28,9 +28,22 @@ class SeniorConf
 		if (empty($response)) {
 			return false;
 		}
+		$conditions = [];
+		foreach ($response as $res) {
+			$conditions[] = $res;
+			if (is_array($res["result"][0] ?? null)) {
+				$conditions[] = $res["result"][0];
+			}
+		}
+		$descriptions = (new \app\common\model\SeniorConfModel())->descriptionInputs($conditions);
+		$descriptionIndex = 0;
 		foreach ($response as $k => $res) {
 			$result_value = $conf[$res["config_id"]];
-			$res_condition = $this->checkOne($res, $result_value, $this->relation[$res["relation"]]);
+			$res_condition = $this->checkOne($res, $result_value, $this->relation[$res["relation"]], $descriptions, $descriptionIndex++);
+			$resultIndex = $descriptionIndex;
+			if (is_array($res["result"][0] ?? null)) {
+				$descriptionIndex++;
+			}
 			if ($res_condition["final"]) {
 				$res_r = $res["result"][0];
 				if (is_array($res_r) && count($res_r) > 0 && $res_r["config_id"] > 0) {
@@ -42,7 +55,7 @@ class SeniorConf
 					}
 					if ($sub_id) {
 						$result_value_r = $conf[$res_r["config_id"]];
-						$res_result = $this->checkOne($res_r, $result_value_r, $this->relation[$res_r["relation"]]);
+						$res_result = $this->checkOne($res_r, $result_value_r, $this->relation[$res_r["relation"]], $descriptions, $resultIndex);
 						if (!$res_result["final"]) {
 							return $res_condition["describe"] . $this->relation_text[$res_r["relation"]] . $res_result["describe"];
 						}
@@ -59,7 +72,7 @@ class SeniorConf
 	 * @param $relation 匹配类型
 	 * @return array
 	 */
-	private function checkOne($condition, $result_value, $relation)
+	private function checkOne($condition, $result_value, $relation, array $descriptions, int $index)
 	{
 		$final = false;
 		$condition_info = $condition["sub_id"];
@@ -67,12 +80,10 @@ class SeniorConf
 		$condition_one = array_pop($condition_info_copy);
 		$final_sum = array_sum(array_values($condition_one));
 		$describe = "";
-		$SeniorConfModel = new \app\common\model\SeniorConfModel();
-		$config = $SeniorConfModel->getProductConfOne($condition["config_id"]);
+		$config = $descriptions["configs"][$condition["config_id"]] ?? null;
 		$config_names = explode("|", $config["option_name"]);
 		$config_name = array_pop($config_names);
-		$sub_ids = array_keys($condition_info);
-		$sub_names = $SeniorConfModel->getProductUseConfSubNames($sub_ids);
+		$sub_names = $descriptions["names"][$index] ?? [];
 		array_walk($sub_names, function (&$sub_names_v) {
 			$names = explode("|", $sub_names_v);
 			$sub_names_v = array_pop($names);

@@ -27,7 +27,7 @@
         "app/Http/Controllers/Home/CertificationController.php": 734,
         "app/Http/Controllers/Home/ContractController.php": 728,
         "app/Http/Controllers/Home/DcimController.php": 781,
-        "app/Http/Controllers/Home/HostController.php": 2889,
+        "app/Http/Controllers/Home/HostController.php": 2832,
         "app/Http/Controllers/Home/LoginController.php": 742,
         "app/Http/Controllers/Home/RegisterController.php": 699,
         "app/Http/Controllers/Home/TicketController.php": 954,

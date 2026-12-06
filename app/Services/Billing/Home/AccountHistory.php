@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing\Home;
 
+use Illuminate\Support\Facades\DB;
 
 final class AccountHistory
 {
@@ -340,6 +341,75 @@ final class AccountHistory
 		$data = ["total" => $total, "rows" => $rows, "currency" => getUserCurrency($uid)];
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
+
+    /** Keep gateway receipts before credit entries, with the legacy join multiplicity and native order. */
+    public function hostRecharge(int $hostId, int $uid, int $page, int $limit): array
+    {
+        $types = ['host' => '产品', 'renew' => '续费', 'upgrade' => '升降级'];
+        $accounts = DB::table('accounts as a')->leftJoin('invoice_items as ii', 'a.invoice_id', '=', 'ii.invoice_id')
+            ->where('ii.rel_id', $hostId)->where('a.uid', $uid)->where('a.delete_time', 0)->whereIn('ii.type', array_keys($types));
+        // Keep the original compact ID scan: its first zero disables credit reads, and literal predicates preserve native plans.
+        $ids = DB::table('invoice_items')->distinct()->where('rel_id', $hostId)->whereIn('type', ['host', 'renew'])
+            ->pluck('invoice_id')->all();
+        $credits = null;
+        if (!empty($ids[0])) {
+            $credits = DB::table('credit as f')->leftJoin('invoice_items as ii', 'f.relid', '=', 'ii.invoice_id')
+                ->where('f.uid', $uid)->whereIn('f.relid', $ids)->whereIn('ii.type', array_keys($types))
+                ->where(static function ($query) use ($ids): void {
+                    $query->where('f.description', 'like', '%Credit Applied to Invoice #%');
+                    foreach ($ids as $id) {
+                        $query->orWhere('f.description', 'Credit Removed from Invoice #'.$id)
+                            ->orWhere('f.description', 'Credit Applied to Renew Invoice #'.$id);
+                    }
+                });
+        }
+        $receiptCount = (clone $accounts)->count();
+        $count = $receiptCount + ($credits === null ? 0 : (clone $credits)->count());
+        $offset = ($page - 1) * $limit;
+        $offset = $offset < 0 ? max($count + $offset, 0) : min($offset, $count);
+        $end = $limit < 0 ? max($count + $limit, $offset) : min($offset + $limit, $count);
+        $length = max($end - $offset, 0);
+        $rows = [];
+        $gateways = gateway_list();
+        if ($length > 0 && $offset < $receiptCount) {
+            $take = min($length, $receiptCount - $offset);
+            // A non-mergeable derived query keeps LIMIT from changing the original join order.
+            $receipts = DB::query()->fromSub($accounts->select('a.trans_id', 'a.pay_time', 'a.gateway', 'a.refund', 'a.amount_out', 'ii.type', 'a.amount_in')
+                ->limit(PHP_INT_MAX), 'receipt_rows')->offset($offset)->limit($take)->get();
+            foreach ($receipts as $receipt) {
+                $row = (array) $receipt;
+                $row['type'] = $types[$row['type']] ?? '';
+                $row['gateway'] = null;
+                foreach ($gateways as $gateway) {
+                    if ($gateway['name'] == $receipt->gateway) {
+                        $row['gateway'] = $gateway['title'];
+                        break;
+                    }
+                }
+                $rows[] = $row;
+            }
+            $length -= $take;
+        }
+        if ($length > 0 && $credits !== null) {
+            $entries = DB::query()->fromSub($credits->select('f.id as trans_id', 'f.create_time as pay_time', 'f.amount as amount_in', 'f.description as gateway', 'ii.type')
+                ->limit(PHP_INT_MAX), 'credit_rows')->offset(max($offset - $receiptCount, 0))->limit($length)->get();
+            foreach ($entries as $entry) {
+                $row = (array) $entry;
+                $row['type'] = $types[$row['type']] ?? '';
+                if (preg_match('/Credit Applied to Invoice #/', $row['gateway'])) {
+                    $row['gateway'] = '余额支付';
+                } elseif (preg_match('/Credit Removed from Invoice #/', $row['gateway'])) {
+                    $row['gateway'] = '移除余额';
+                } elseif (preg_match('/Credit Applied to Renew Invoice #/', $row['gateway'])) {
+                    $row['gateway'] = '余额支付';
+                }
+                $row['refund'] = 0;
+                $row['amount_out'] = 0;
+                $rows[] = $row;
+            }
+        }
+        return ['count' => $count, 'invoices' => $rows];
+    }
 
     public static function withAccountRefunds(array $accounts): array
     {

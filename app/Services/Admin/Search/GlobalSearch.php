@@ -109,8 +109,7 @@ final class GlobalSearch
                 $query->whereOr($v, "like", "%{$value}%");
             }
         })->withAttr("url", function ($value, $data) {
-            $host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.uid")->where("a.id", $value)->find();
-            $url = "#/customer-view/product-innerpage?hid=" . $value . "&id=" . $host["uid"];
+            $url = "#/customer-view/product-innerpage?hid=" . $value . "&id=" . $data["id"];
             return $url;
         });
         if ($this->context->scope->user["id"] != 1 && $this->context->scope->user["is_sale"]) {
@@ -203,16 +202,17 @@ final class GlobalSearch
                 $query->whereOr($v, "like", "%{$value}%");
             }
         })->withAttr("url", function ($value, $data) {
-            $t = \App\Support\ThinkDbBridge::name("Ticket")->field("tid")->where("id", $value)->find();
-            $url = "#/support-ticket-detail?id=" . $value . "&tid=" . $t["tid"];
+            $url = "#/support-ticket-detail?id=" . $value . "&tid=" . $data["values2"];
             return $url;
         });
         if ($this->context->scope->user["id"] != 1 && $this->context->scope->user["is_sale"]) {
             $data->whereIn("c.id", $this->context->scope->str);
         }
         $data = $data->where($where)->select()->toArray();
+        $statuses = $data === [] ? [] : array_column(ThinkDbBridge::name("ticket_status")->field("id,title,color")
+            ->whereIn("id", array_unique(array_column($data, "status")))->select()->toArray(), null, "id");
         foreach ($data as $key => $value) {
-            $ts = \App\Support\ThinkDbBridge::name("Ticket_status")->field("title,color")->where("id", $value["status"])->find();
+            $ts = $statuses[$value["status"]] ?? null;
             $data[$key]["values1"] = "工单#";
             $data[$key]["values2"] = $value["values2"] . "-" . $value["title"];
             $data[$key]["status_color"] = $ts["color"];

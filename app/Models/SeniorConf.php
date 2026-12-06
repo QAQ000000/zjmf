@@ -21,9 +21,16 @@ class SeniorConf extends Model
 		$query = DB::table("product_config_options_links")
 			->whereIn("config_id", $this->configurationIds($config_id))->where("type", "condition")->where("relation_id", 0);
 		$res_data = $this->readLinks($query);
+		$results = $res_data ? $this->readLinks(DB::table("product_config_options_links")
+			->whereIn("relation_id", array_column($res_data, "id"))->where("type", "result"), includeRelationId: true) : [];
+		$byCondition = [];
+		foreach ($results as $result) {
+			$id = $result["relation_id"];
+			unset($result["relation_id"]);
+			$byCondition[$id][] = $result;
+		}
 		foreach ($res_data as &$res) {
-			$res["result"] = $this->readLinks(DB::table("product_config_options_links")
-				->where("relation_id", $res["id"])->where("type", "result"));
+			$res["result"] = $byCondition[$res["id"]] ?? [];
 		}
 		return $res_data;
 	}
@@ -36,9 +43,10 @@ class SeniorConf extends Model
 		$query = DB::table("product_config_options_links")
 			->whereIn("config_id", $this->configurationIds($config_id))->where("type", "result");
 		$res_data = $this->readLinks($query, includeRelationId: true);
+		$conditions = $res_data ? array_column($this->readLinks(DB::table("product_config_options_links")
+			->whereIn("id", array_column($res_data, "relation_id"))->where("type", "condition")), null, "id") : [];
 		foreach ($res_data as &$res) {
-			$res["result"] = $this->readLinks(DB::table("product_config_options_links")
-				->where("id", $res["relation_id"])->where("type", "condition"));
+			$res["result"] = isset($conditions[$res["relation_id"]]) ? [$conditions[$res["relation_id"]]] : [];
 		}
 		return $res_data;
 	}
@@ -50,6 +58,35 @@ class SeniorConf extends Model
 	public function getProductUseConfSubNames($sub_ids)
 	{
 		return DB::table("product_config_options_sub")->whereIn("id", $this->configurationIds($sub_ids))->pluck("option_name")->all();
+	}
+	public function descriptionInputs(array $conditions): array
+	{
+		$configs = DB::table("product_config_options")->whereIn("id", array_column($conditions, "config_id"))->get()
+			->keyBy("id")->map(static fn ($row) => (array) $row)->all();
+		$names = $owners = $seen = [];
+		foreach (array_chunk($conditions, 250, true) as $chunk) {
+			$query = null;
+			foreach ($chunk as $index => $condition) {
+				$ids = is_array($condition["sub_id"]) ? array_keys($condition["sub_id"]) : [];
+				$key = serialize($ids);
+				$owners[$index] = $seen[$key] ??= $index;
+				if ($owners[$index] !== $index) {
+					continue;
+				}
+				// Retain each native IN query's row order when MyISAM switches access paths.
+				$selection = DB::table("product_config_options_sub")->whereIn("id", $ids)->select("option_name")
+					->selectRaw("? AS batch_index", [$index]);
+				$query = $query === null ? $selection : $query->unionAll($selection);
+			}
+			foreach ($query?->get() ?? [] as $row) {
+				$names[$row->batch_index][] = $row->option_name;
+			}
+		}
+		foreach ($owners as $index => $owner) {
+			$names[$index] = $names[$owner] ?? [];
+		}
+
+		return ["configs" => $configs, "names" => $names];
 	}
 	private function getVisibleConfigurationIds($productId): array
 	{

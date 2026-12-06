@@ -158,9 +158,13 @@ final class UpgradeConfigCandidates
             return ['links' => []];
         }
 
+        $byCondition = [];
+        foreach (ThinkDbBridge::name('product_config_options_links')->whereIn('relation_id', array_column($links, 'id'))
+            ->withAttr('sub_id', $decodeSubIds)->select() as $result) {
+            $byCondition[$result['relation_id']][] = $result;
+        }
         foreach ($links as $index => $link) {
-            $links[$index]['result'] = ThinkDbBridge::name('product_config_options_links')->where('relation_id', $link['id'])
-                ->withAttr('sub_id', $decodeSubIds)->select()->toArray();
+            $links[$index]['result'] = $byCondition[$link['id']] ?? [];
         }
         $conditions = array_column($links, 'config_id');
         $stored = ThinkDbBridge::name('host_config_options')->alias('hco')->join('host h', 'h.id = hco.relid')
