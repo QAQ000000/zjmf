@@ -27,7 +27,7 @@ class AdminSalesStatisticsLabelTest extends TestCase
             CREATE TABLE host (id INTEGER PRIMARY KEY, productid INTEGER, domain TEXT);
             CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
             CREATE TABLE upgrades (id INTEGER PRIMARY KEY, relid INTEGER);
-            CREATE TABLE accounts (invoice_id INTEGER, currency TEXT, refund INTEGER);
+            CREATE TABLE accounts (invoice_id INTEGER, currency TEXT, refund INTEGER, amount_out NUMERIC(20,8) DEFAULT 0);
             CREATE TABLE currencies (code TEXT, prefix TEXT, suffix TEXT, `default` INTEGER);
             CREATE TABLE sale_ladder (turnover NUMERIC(20,8), bates NUMERIC(20,8));
             CREATE TABLE sales_product_groups (pids TEXT);

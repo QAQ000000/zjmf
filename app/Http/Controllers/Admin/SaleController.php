@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 class SaleController extends GetUserController
 {
 	private $validate;
+	private array $saleRecordInputs = [];
 	public function initialize()
 	{
 		parent::initialize();
@@ -488,311 +489,6 @@ class SaleController extends GetUserController
 	}
 	/**
 	 * @title 销售管理统计页 提现记录 测试id默认传3
-	 * @description 接口说明:销售管理统计页提现记录
-	 * @param .name:name type:int require:0 default:1 other: desc:姓名
-	 * @param .name:pname type:int require:0 default:1 other: desc:商品
-	 * @param .name:type type:int require:0 default:1 other: desc:类型
-	 * @param .name:id type:int require:0 default:1 other: desc:销售id
-	 * @param .name:search_time type:int  require:0  default: other: desc:传入时间戳，返回当月日志
-	 * @param .name:page type:int require:1 default:1 other: desc:第几页
-	 * @param .name:limit type:int require:1 default:10 other: desc:每页多少条
-	 * @param .name:order type:string require:1 default:10 other: desc:排序字段
-	 * @param .name:sort type:int require:1 default:10 other: desc:AESC,DESC
-	 * @return total:销售管理列表总数
-	 * @return record:销售管理列表表数据@
-	 * @list  amount:金额
-	 * @list  batesamount:提成
-	 * @list  name:产品名
-	 * @list  username:用户名
-	 * @list  type:类型
-	 * @url /admin/sale/sale_records
-	 * @method POST
-	 */
-	public function saleRecords()
-	{
-		$params = $data = $this->request->param();
-		$name = !empty($params["name"]) ? trim($params["name"]) : "";
-		$pname = !empty($params["pname"]) ? trim($params["pname"]) : "";
-		$type = !empty($params["type"]) ? trim($params["type"]) : "";
-		$id = !empty($params["id"]) ? intval($params["id"]) : session("ADMIN_ID");
-		$page = !empty($params["page"]) ? intval($params["page"]) : config("page");
-		$limit = !empty($params["limit"]) ? intval($params["limit"]) : config("limit");
-		$order = !empty($params["order"]) ? trim($params["order"]) : "h.id";
-		$sort = !empty($params["sort"]) ? trim($params["sort"]) : "ASC";
-		$where = [];
-		$ladder = $this->getLadderforall($id);
-		if (!empty($name)) {
-			$where[] = ["c.username", "like", "%" . $name . "%"];
-		}
-		if (!empty($pname)) {
-			$where[] = ["p.name", "like", "%" . $pname . "%"];
-		}
-		if (!empty($type)) {
-			$where[] = ["in.type", "=", $type];
-		}
-		if (!empty($param["search_time"])) {
-			$where[] = ["i.paid_time", ">=", strtotime(date("Y-m", $param["search_time"]))];
-			$where[] = ["i.paid_time", "<", strtotime(date("Y-m", $param["search_time"]) . "+1 month")];
-		} else {
-			$where[] = ["i.paid_time", ">=", strtotime(date("Y-m", time()))];
-			$where[] = ["i.paid_time", "<", strtotime(date("Y-m", time()) . "+1 month")];
-		}
-		try {
-			$count = \App\Support\ThinkDbBridge::name("invoice_items")->alias("in")->join("host h", "h.id=in.rel_id")->join("products p", "p.id=h.productid")->leftJoin("sale_products sp", "p.id=sp.pid")->leftJoin("sales_product_groups spg", "spg.id=sp.gid")->join("invoices i", "i.id=in.invoice_id")->join("clients c", "i.uid=c.id")->join("currencies cu", "cu.id = c.currency")->field("i.uid,in.invoice_id")->where("i.status", "=", "Paid")->where("c.sale_id", $id)->where("in.type", "neq", "upgrade")->where($where)->select()->toArray();
-			foreach ($count as $k => $vs) {
-				$fl = false;
-				$ii = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $vs["invoice_id"])->select();
-				foreach ($ii as $vs1) {
-					if ($vs1["type"] == "upgrade") {
-						$fl = true;
-						continue;
-					}
-				}
-				if ($fl) {
-					unset($count[$k]);
-				}
-			}
-			$count1 = \App\Support\ThinkDbBridge::name("invoice_items")->alias("in")->join("upgrades u", "u.id=in.rel_id")->join("host h", "h.id=u.relid")->join("products p", "p.id=h.productid")->leftJoin("sale_products sp", "p.id=sp.pid")->leftJoin("sales_product_groups spg", "spg.id=sp.gid")->join("invoices i", "i.id=in.invoice_id")->join("clients c", "i.uid=c.id")->join("currencies cu", "cu.id = c.currency")->field("i.uid,in.invoice_id")->where("i.status", "=", "Paid")->where("c.sale_id", $id)->where("in.type='upgrade' OR in.type='discount'")->where($where)->select()->toArray();
-			$counts = array_merge($count, $count1);
-			$arrs = [];
-			foreach ($counts as $key => $val) {
-				if (!empty($arrs[$val["invoice_id"]])) {
-					$arrs[$val["invoice_id"]]["child"][] = $val;
-				} else {
-					$arrs[$val["invoice_id"]]["child"][] = $val;
-				}
-			}
-			$total = count($arrs);
-			unset($arrs);
-			unset($counts);
-			unset($count1);
-			unset($count);
-		} catch (\think\Exception $e) {
-			var_dump($e->getMessage());
-		}
-		$list = \App\Support\ThinkDbBridge::name("invoice_items")->alias("in")->join("host h", "h.id=in.rel_id")->join("products p", "p.id=h.productid")->leftJoin("sale_products sp", "p.id=sp.pid")->leftJoin("sales_product_groups spg", "spg.id=sp.gid")->join("invoices i", "i.id=in.invoice_id")->join("clients c", "i.uid=c.id")->join("currencies cu", "cu.id = c.currency")->field("i.uid,h.id as hostid,in.id,in.invoice_id,in.amount,spg.bates,p.name,c.username,c.companyname,in.type,i.type as typess,spg.is_renew,spg.updategrade,spg.renew_bates,spg.upgrade_bates,cu.suffix,h.domain,h.dedicatedip")->where("i.status", "=", "Paid")->where("c.sale_id", $id)->where("in.type", "neq", "upgrade")->where($where)->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
-		foreach ($list as $k => $vs) {
-			$fl = false;
-			$ii = \App\Support\ThinkDbBridge::name("invoice_items")->where("invoice_id", $vs["invoice_id"])->select();
-			foreach ($ii as $vs1) {
-				if ($vs1["type"] == "upgrade") {
-					$fl = true;
-					continue;
-				}
-			}
-			if ($fl) {
-				unset($list[$k]);
-			}
-		}
-		$list1 = \App\Support\ThinkDbBridge::name("invoice_items")->alias("in")->join("upgrades u", "u.id=in.rel_id")->join("host h", "h.id=u.relid")->join("products p", "p.id=h.productid")->leftJoin("sale_products sp", "p.id=sp.pid")->leftJoin("sales_product_groups spg", "spg.id=sp.gid")->join("invoices i", "i.id=in.invoice_id")->join("clients c", "i.uid=c.id")->join("currencies cu", "cu.id = c.currency")->field("i.uid,h.id as hostid,in.id,in.invoice_id,in.amount,spg.bates,p.name,c.username,c.companyname,in.type,i.type as typess,spg.is_renew,spg.updategrade,spg.renew_bates,spg.upgrade_bates,cu.suffix,h.domain,h.dedicatedip")->where("i.status", "=", "Paid")->where("c.sale_id", $id)->where("in.type='upgrade' OR in.type='discount'")->where($where)->order($order, $sort)->page($page)->limit($limit)->select()->toArray();
-		$list = array_merge($list, $list1);
-		$arr = [];
-		foreach ($list as $key => $val) {
-			$str = $list[$key]["username"] . "(" . $list[$key]["companyname"] . ")";
-			$list[$key]["username"] = "<a class=\"el-link el-link--primary is-underline\" 
-            href=\"#/customer-view/abstract?id=" . $val["uid"] . "\">
-            <span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-			$str = $list[$key]["name"] . "(" . $list[$key]["domain"] . ")";
-			$list[$key]["name"] = "<a class=\"el-link el-link--primary is-underline\" 
-                href=\"#/customer-view/product-innerpage?hid=" . $val["hostid"] . "&id=" . $val["uid"] . "\">
-                <span class=\"el-link--inner\" style=\"display: block;height: 24px;line-height: 24px;\">" . $str . "</span></a>";
-			if (!empty($ladder["turnover"]["turnover"])) {
-				if ($val["is_renew"] == 0 && $val["type"] == "renew" || $val["is_renew"] == 0 && $val["typess"] == "renew" && $val["type"] == "discount") {
-					$list[$key]["bates"] = 0;
-					$list[$key]["batesamount"] = "0.00+" . bcmul($ladder["turnover"]["bates"] / 100, $val["amount"], 2);
-					if (bcmul($ladder["turnover"]["bates"] / 100, $val["amount"], 2) == 0) {
-						$list[$key]["batesamount"] = "0.00";
-					}
-				} elseif ($val["updategrade"] == 0 && $val["type"] == "upgrade" || $val["updategrade"] == 0 && $val["typess"] == "upgrade" && $val["type"] == "discount") {
-					$list[$key]["bates"] = 0;
-					$list[$key]["batesamount"] = "0.00+" . bcmul($ladder["turnover"]["bates"] / 100, $val["amount"], 2);
-					if (bcmul($ladder["turnover"]["bates"] / 100, $val["amount"], 2) == 0) {
-						$list[$key]["batesamount"] = "0.00";
-					}
-				} elseif ($val["is_renew"] == 1 && $val["type"] == "renew" || $val["is_renew"] == 1 && $val["typess"] == "renew" && $val["type"] == "discount") {
-					$list[$key]["batesamount"] = round(bcmul($val["amount"], $val["renew_bates"] / 100, 2), 2) . "+" . round(bcmul($ladder["turnover"]["bates"] / 100, $val["amount"], 2), 2);
-					if (round(bcmul($val["amount"], $val["renew_bates"] / 100, 2), 2) == 0 && round(bcmul($ladder["turnover"]["bates"] / 100, $val["amount"], 2), 2) == 0) {
-						$list[$key]["batesamount"] = "0.00";
-					}
-				} elseif ($val["updategrade"] == 1 && $val["type"] == "upgrade" || $val["updategrade"] == 1 && $val["typess"] == "upgrade" && $val["type"] == "discount") {
-					$list[$key]["batesamount"] = round(bcmul($val["amount"], $val["upgrade_bates"] / 100, 2), 2) . "+" . round(bcmul($ladder["turnover"]["bates"] / 100, $val["amount"], 2), 2);
-					if (round(bcmul($val["amount"], $val["upgrade_bates"] / 100, 2), 2) == 0 && round(bcmul($ladder["turnover"]["bates"] / 100, $val["amount"], 2), 2) == 0) {
-						$list[$key]["batesamount"] = "0.00";
-					}
-				} else {
-					$list[$key]["batesamount"] = round(bcmul($val["amount"], $val["bates"] / 100, 2), 2) . "+" . round(bcmul($ladder["turnover"]["bates"] / 100, $val["amount"], 2), 2);
-					if (round(bcmul($val["amount"], $val["bates"] / 100, 2), 2) == 0 && round(bcmul($ladder["turnover"]["bates"] / 100, $val["amount"], 2), 2) == 0) {
-						$list[$key]["batesamount"] = "0.00";
-					}
-				}
-			} elseif ($val["is_renew"] == 0 && $val["type"] == "renew" || $val["is_renew"] == 0 && $val["typess"] == "renew" && $val["type"] == "discount") {
-				$list[$key]["batesamount"] = "0.00";
-				$list[$key]["bates"] = 0;
-			} elseif ($val["updategrade"] == 0 && $val["type"] == "upgrade" || $val["updategrade"] == 0 && $val["typess"] == "upgrade" && $val["type"] == "discount") {
-				$list[$key]["batesamount"] = "0.00";
-				$list[$key]["bates"] = 0;
-			} elseif ($val["is_renew"] == 1 && $val["type"] == "renew" || $val["is_renew"] == 1 && $val["typess"] == "renew" && $val["type"] == "discount") {
-				$list[$key]["batesamount"] = round(bcmul($val["amount"], $val["renew_bates"] / 100, 2), 2);
-			} elseif ($val["updategrade"] == 1 && $val["type"] == "upgrade" || $val["updategrade"] == 1 && $val["typess"] == "upgrade" && $val["type"] == "discount") {
-				$list[$key]["batesamount"] = round(bcmul($val["amount"], $val["upgrade_bates"] / 100, 2), 2);
-			} else {
-				$list[$key]["batesamount"] = round(bcmul($val["amount"], $val["bates"] / 100, 2), 2);
-			}
-			switch ($val["type"]) {
-				case "renew":
-					$list[$key]["type"] = "续费";
-					break;
-				case "discount":
-					$list[$key]["type"] = "客户折扣";
-					break;
-				case "promo":
-					$list[$key]["type"] = "优惠码";
-					break;
-				case "setup":
-					$list[$key]["type"] = "初装";
-					break;
-				case "host":
-					$list[$key]["type"] = "新订购";
-					break;
-				case "custom":
-					$list[$key]["type"] = "新流量包订购";
-					break;
-				case "upgrade":
-					$list[$key]["type"] = "升级";
-					break;
-				case "zjmf_flow_packet":
-					$list[$key]["type"] = "流量包订购";
-					break;
-				case "zjmf_reinstall_times":
-					$list[$key]["type"] = "重装次数";
-					break;
-			}
-		}
-		$list = array_values($list);
-		foreach ($list as $key => $val) {
-			if (!empty($arr[$val["invoice_id"]])) {
-				if ($val["type"] == "新订购") {
-					$val["type"] = $val["name"];
-				}
-				$val["item_id"] = $val["invoice_id"] . "_" . rand(10000, 99999);
-				$val["name"] = $val["type"];
-				$c = explode("+", $val["batesamount"]);
-				$val["batesamount"] = $c[0];
-				$val["batesamount1"] = $c[1];
-				$arr[$val["invoice_id"]]["child"][] = $val;
-			} else {
-				$val["item_id"] = $val["invoice_id"];
-				if ($val["type"] == "初装") {
-					$val["type"] = "新订购 ";
-				}
-				$arr[$val["invoice_id"]] = $val;
-				if ($val["type"] == "新订购 ") {
-					$val["type"] = "初装";
-				}
-				$val["item_id"] = $val["invoice_id"] . "_" . rand(10000, 99999);
-				$c = explode("+", $val["batesamount"]);
-				$val["batesamount"] = $c[0];
-				$val["batesamount1"] = $c[1];
-				$arr[$val["invoice_id"]]["child"][] = $val;
-			}
-		}
-		$arr1 = [];
-		foreach ($arr as $key => $val) {
-			$arr1[] = $val;
-		}
-		foreach ($arr1 as $key => $val) {
-			if ($val["type"] == "客户折扣") {
-				foreach ($val["child"] as $k => $v) {
-					if ($v["type"] != "客户折扣") {
-						$arr1[$key]["type"] = $v["type"];
-						break;
-					}
-				}
-			}
-			$c3 = 0;
-			$c1 = 0;
-			$c2 = 0;
-			foreach ($val["child"] as $key1 => $val1) {
-				$c3 = bcadd($val1["amount"], $c3, 2);
-				$c1 = bcadd($c1, $val1["batesamount"], 2);
-				$c2 = bcadd($c2, $val1["batesamount1"], 2);
-			}
-			$arr1[$key]["amount"] = $c3;
-			if (!empty($ladder["turnover"]["turnover"])) {
-				if ($val["type"] != "续费" && $val["type"] != "升级") {
-					$arr1[$key]["batesamount"] = $c1 . "+" . $c2;
-				}
-			} else {
-				if ($val["type"] != "续费" && $val["type"] != "升级") {
-					$arr1[$key]["batesamount"] = $c1;
-				}
-			}
-		}
-		foreach ($arr1 as $key => $val) {
-			$refund = 0;
-			$refund1 = 0;
-			$refunds = 0;
-			$bates = 0;
-			foreach ($val["child"] as $keys => $vals) {
-				if ($vals["type"] === "discount") {
-					$arr1[$key]["child"][$keys]["type"] = "客户折扣";
-				}
-				if ($vals["is_renew"] == 1 && $vals["type"] == "续费") {
-					if ($vals["renew_bates"] / 100 != 0) {
-						$bates = $vals["renew_bates"] / 100;
-						continue;
-					}
-				} else {
-					if ($vals["updategrade"] == 1 && $vals["type"] == "升级") {
-						if ($vals["upgrade_bates"] / 100 != 0) {
-							$bates = $vals["upgrade_bates"] / 100;
-							continue;
-						}
-					} else {
-						if ($vals["bates"] / 100 != 0) {
-							$bates = $vals["bates"] / 100;
-							continue;
-						}
-					}
-				}
-			}
-			$accounts = \App\Support\ThinkDbBridge::name("accounts")->field("id,amount_out")->where("invoice_id", $val["invoice_id"])->where("refund", ">", 0)->select()->toArray();
-			if (!empty($accounts)) {
-				foreach ($accounts as $val2) {
-					$refund = bcadd($refund, bcmul($bates, $val2["amount_out"], 4), 4);
-					$refunds = bcadd($refunds, $val2["amount_out"], 4);
-					if (!empty($ladder["turnover"]["turnover"])) {
-						$refund1 = bcadd($refund1, bcmul($ladder["turnover"]["bates"] / 100, $val2["amount_out"], 4), 4);
-					}
-				}
-				if (bcadd($refund, $refund1, 4) > 0) {
-					$count = explode("+", $val["batesamount"]);
-					if (bcsub(bcadd($refund, $refund1, 4), bcadd($count[1], $count[0], 2), 2) > 0) {
-						$arr1[$key]["refound"] = "-" . round($refunds, 2) . $val["suffix"] . ",提成-" . round($count[0], 2);
-						$arr1[$key]["batesamount"] = "0.00+0.00";
-					} else {
-						$arr1[$key]["refound"] = "-" . round($refunds, 2) . $val["suffix"] . ",提成-" . round($refund, 2);
-						if (empty($count[1])) {
-							$arr1[$key]["batesamount"] = round(bcsub($count[0], $refund, 2), 2);
-						} else {
-							$arr1[$key]["batesamount"] = round(bcsub($count[0], $refund, 2), 2) . "+" . round(bcsub($count[1], $refund1, 2), 2);
-						}
-					}
-				}
-			}
-		}
-		foreach ($arr1 as $kk => $vv) {
-			$base = 0;
-			foreach ($vv["child"] as $vvv) {
-				$base = bcadd($base, $vvv["batesamount"], 2);
-				$arr1[$kk]["batesamount"] = $base;
-			}
-		}
-		$arrss = [["label" => "续费", "name" => "renew"], ["label" => "新订购", "name" => "host"], ["label" => "升级", "name" => "upgrade"], ["label" => "流量包订购", "name" => "zjmf_flow_packet"], ["label" => "重装次数", "name" => "zjmf_reinstall_times"]];
-		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "total" => $total, "record" => $arr1, "type" => $arrss]);
-	}
-	/**
-	 * @title 销售管理统计页 提现记录 测试id默认传3
 	 * @description 接口说明:销售管理统计页提现记录，zhoufei新版
 	 * @param .name:name type:int require:0 default:1 other: desc:姓名
 	 * @param .name:pname type:int require:0 default:1 other: desc:商品
@@ -825,6 +521,7 @@ class SaleController extends GetUserController
 		$record_list_stat = $records->select()->toArray();
 		$record_list = $records->page((int) (($params["page"] ?? null) ?: config("page")))
 			->limit((int) (($params["limit"] ?? null) ?: config("limit")))->select()->toArray();
+		$this->saleRecordInputs = $this->loadSaleRecordInputs(array_merge($record_list_stat, $record_list));
 		$this_month_sale = $this->get_this_month_sale($record_list_stat);
 		$this_month_commission_total = $this_month_sale["this_month_commission_total"];
 		$this_month_sale_total = $this_month_sale["this_month_sale_total"];
@@ -858,6 +555,66 @@ class SaleController extends GetUserController
 		}
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "record" => $data, "total" => $record_count, "this_month_commission_total" => $this_month_commission_total, "this_month_sale_total" => $this_month_sale_total, "type" => $this->getCommisionInvoice(), "last" => $this->getLastLadder($this_month_sale_total), "now_ladder" => $this->getLastLadder($this_month_sale_total, "now")]);
 	}
+	private function loadSaleRecordInputs(array $records): array
+	{
+		$ids = $settings = $items = $currencies = $refunds = [];
+		foreach ($records as $row) {
+			$ids[$row["type"] == "upgrade" ? "upgrade" : "regular"][$row["invoice_id"]] = $row["invoice_id"];
+		}
+		foreach ($ids as $type => $typeIds) {
+			foreach (array_chunk(array_values($typeIds), 500) as $invoiceIds) {
+				$query = DB::table("invoice_items as im");
+				if ($type === "upgrade") {
+					$query->join("upgrades as ug", "im.rel_id", "=", "ug.id")->join("host as h", "h.id", "=", "ug.relid");
+				} else {
+					$query->join("host as h", "h.id", "=", "im.rel_id");
+				}
+				$rows = $query->join("products as p", "p.id", "=", "h.productid")
+					->leftJoin("accounts as ac", "ac.invoice_id", "=", "im.invoice_id")
+					->leftJoin("currencies as cu", "ac.currency", "=", "cu.code")
+					->whereIn("im.invoice_id", array_values($invoiceIds))->where("im.delete_time", 0)->groupBy("im.id")
+					->get(["h.id as host_id", "h.domain", "p.id as productid", "p.name as product_name",
+						"im.invoice_id", "im.type", "im.amount", "cu.prefix", "cu.suffix"]);
+				foreach ($rows as $row) {
+					$items[$row->invoice_id][] = (array) $row;
+				}
+			}
+		}
+		foreach (array_chunk(array_values(array_unique(array_column($records, "invoice_id"))), 500) as $invoiceIds) {
+			$accounts = DB::table("accounts as a")->leftJoin("currencies as cu", "cu.code", "=", "a.currency")
+				->whereIn("a.invoice_id", $invoiceIds)->get(["a.invoice_id", "cu.suffix", "cu.prefix"]);
+			foreach ($accounts as $row) {
+				$currencies[$row->invoice_id] ??= ["suffix" => $row->suffix, "prefix" => $row->prefix];
+			}
+			// Keep the first refund from the unjoined ledger; currency joins can reorder accounts.
+			foreach (DB::table("accounts")->whereIn("invoice_id", $invoiceIds)->where("refund", ">", 0)
+				->get(["invoice_id", "amount_out"]) as $row) {
+				$refunds[$row->invoice_id] ??= ["amount_out" => $row->amount_out];
+			}
+		}
+		$productIds = array_unique(array_merge(array_column($records, "productid"),
+			array_column(array_merge(...array_values($items)), "productid")));
+		foreach (array_chunk($productIds, 500) as $chunk) {
+			$query = DB::table("sales_product_groups")->select("*");
+			foreach ($chunk as $id) {
+				$query->selectRaw("FIND_IN_SET(?, pids) AS `batch_".(int) $id."`", [(string) $id]);
+			}
+			foreach ($query->get() as $row) {
+				$group = array_diff_key((array) $row, array_fill_keys(array_map(static fn ($id) => "batch_".(int) $id, $chunk), true));
+				foreach ($chunk as $id) {
+					if ($row->{"batch_".(int) $id}) {
+						$settings[$id] ??= $group;
+					}
+				}
+			}
+		}
+		return compact("items", "currencies", "refunds", "settings") + [
+			"ladder_asc" => ThinkDbBridge::name("sale_ladder")->order("turnover", "asc")->select()->toArray(),
+			"ladder_desc" => ThinkDbBridge::name("sale_ladder")->order("turnover", "desc")->select()->toArray(),
+			"suffix" => ThinkDbBridge::name("currencies")->where("default", 1)->value("suffix"),
+		];
+	}
+
 	/**
 	 * 获取阶梯提成信息
 	 * @param int $this_month_sale_total 销售额
@@ -867,7 +624,7 @@ class SaleController extends GetUserController
 	{
 		$ladder["turnover"] = 0;
 		$ladder["bates"] = 0;
-		$sale_ladder = \App\Support\ThinkDbBridge::name("sale_ladder")->order("turnover", $now_or_last == "last" ? "asc" : "desc")->select()->toArray();
+		$sale_ladder = $this->saleRecordInputs[$now_or_last == "last" ? "ladder_asc" : "ladder_desc"];
 		if ($sale_ladder) {
 			foreach ($sale_ladder as $key => $item) {
 				if ($now_or_last == "last") {
@@ -885,7 +642,7 @@ class SaleController extends GetUserController
 				}
 			}
 		}
-		$ladder["suffix"] = \App\Support\ThinkDbBridge::name("currencies")->where("default", 1)->value("suffix");
+		$ladder["suffix"] = $this->saleRecordInputs["suffix"];
 		return $ladder;
 	}
 	/**
@@ -913,7 +670,7 @@ class SaleController extends GetUserController
 	 */
 	private function getInvoicesCurrencyInfo($item)
 	{
-		$info = \App\Support\ThinkDbBridge::name("accounts")->alias("a")->leftJoin("currencies cu", "cu.code = a.currency")->where("a.invoice_id", $item["invoice_id"])->field("suffix,prefix")->find();
+		$info = $this->saleRecordInputs["currencies"][$item["invoice_id"]] ?? null;
 		return $info;
 	}
 	/**
@@ -940,13 +697,7 @@ class SaleController extends GetUserController
 		}
 		$item["name"] = $this->packageNewHostLabel($item, $item);
 		$item["username"] = $this->packageClientLabel($item);
-		if ($item["type"] != "upgrade") {
-			$invoice_item_list = \App\Support\ThinkDbBridge::name("invoice_items")->alias("im")->join("host h", "h.id = im.rel_id")->join("products p", "p.id = h.productid")->leftJoin("accounts ac", "ac.invoice_id = im.invoice_id")->leftJoin("currencies cu", "ac.currency = cu.code")->field("h.id as host_id,h.domain")->field("p.id as productid,p.name as product_name")->field("im.invoice_id,im.type,im.amount")->field("cu.prefix,cu.suffix")->group("im.id")->where("im.invoice_id", $item["invoice_id"])->where("im.delete_time", 0)->select()->toArray();
-		} else {
-			if ($item["type"] == "upgrade") {
-				$invoice_item_list = \App\Support\ThinkDbBridge::name("invoice_items")->alias("im")->join("upgrades ug", "im.rel_id = ug.id")->join("host h", "h.id = ug.relid")->join("products p", "p.id = h.productid")->leftJoin("accounts ac", "ac.invoice_id = im.invoice_id")->leftJoin("currencies cu", "ac.currency = cu.code")->field("h.id as host_id,h.domain")->field("p.id as productid,p.name as product_name")->field("im.invoice_id,im.type,im.amount")->field("cu.prefix,cu.suffix")->group("im.id")->where("im.invoice_id", $item["invoice_id"])->where("im.delete_time", 0)->select()->toArray();
-			}
-		}
+		$invoice_item_list = $this->saleRecordInputs["items"][$item["invoice_id"]] ?? [];
 		$last_suffix = "";
 		if ($invoice_item_list) {
 			foreach ($invoice_item_list as $key => $child_item) {
@@ -964,7 +715,7 @@ class SaleController extends GetUserController
 		}
 		$item["commission_sum"] = round($item["commission_sum"], 2);
 		$product_refund_bates = $this->getProductRefundBates($item["productid"], $item["type"], $item);
-		$refund_info = \App\Support\ThinkDbBridge::name("accounts")->where("invoice_id", $item["invoice_id"])->where("refund", ">", 0)->find();
+		$refund_info = $this->saleRecordInputs["refunds"][$item["invoice_id"]] ?? null;
 		$item["refund_sum"] = 0;
 		if ($refund_info) {
 			$item["refund_sum"] = bcadd($refund_info["amount_out"], $item["refund_sum"], 2);
@@ -992,7 +743,7 @@ class SaleController extends GetUserController
 	{
 		$ladder_commission = 0;
 		$true_sale_amount = $item_amount - $refund_sum;
-		$sale_ladder = \App\Support\ThinkDbBridge::name("sale_ladder")->order("turnover", "desc")->select()->toArray();
+		$sale_ladder = $this->saleRecordInputs["ladder_desc"];
 		if ($sale_ladder) {
 			foreach ($sale_ladder as $item) {
 				if ($item["turnover"] <= $this_month_sale_total) {
@@ -1139,8 +890,7 @@ class SaleController extends GetUserController
 	 */
 	private function getCommissionSet($item, $child_invoice_productid = 0)
 	{
-		$where = "find_in_set('" . $child_invoice_productid . "',pids)";
-		$sales_product_groups = \App\Support\ThinkDbBridge::name("sales_product_groups")->where($where)->find();
+		$sales_product_groups = $this->saleRecordInputs["settings"][$child_invoice_productid] ?? null;
 		if ($sales_product_groups) {
 			if ($sales_product_groups["is_renew"] == 0) {
 				$sales_product_groups["renew_bates"] = 0;

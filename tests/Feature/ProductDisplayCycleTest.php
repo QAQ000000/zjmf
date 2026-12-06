@@ -142,21 +142,21 @@ final class ProductDisplayCycleTest extends TestCase
         $this->assertSame(200, $agent['status']);
         foreach ([$finance['data']['products']['Fixture first']['Plans'], $agent['data']['products']['Fixture first']['Plans'], $list] as $rows) {
             $rows = array_column($rows, null, 'id');
-            $this->assertDisplay($rows[11], 'hour', '2.50', 2.5);
-            $this->assertDisplay($rows[12], 'day', '4.50', 1.5);
+            $this->assertDisplay($rows[11], 'hour', '2.50', '2.50');
+            $this->assertDisplay($rows[12], 'day', '4.50', '1.50');
             $this->assertDisplay($rows[13], '', '0.00', 0, 'PRICE_CONFIG_ERROR');
             $this->assertDisplay($rows[14], '', '0.00', 0, 'PRICE_NO_CONFIG');
-            $this->assertDisplay($rows[15], 'annually', '31.25', 1.25);
+            $this->assertDisplay($rows[15], 'annually', '31.25', '1.25');
         }
         $this->assertSame(200, $cart['status']);
         $cartRows = array_column($cart['products'], null, 'id');
         $this->assertSame([11, 12, 15], array_keys($cartRows));
-        $this->assertDisplay($cartRows[11], 'hour', '2.50', 2.5);
-        $this->assertDisplay($cartRows[12], 'day', '4.50', 1.5);
-        $this->assertDisplay($cartRows[15], 'annually', '31.25', 1.25);
+        $this->assertDisplay($cartRows[11], 'hour', '2.50', '2.50');
+        $this->assertDisplay($cartRows[12], 'day', '4.50', '1.50');
+        $this->assertDisplay($cartRows[15], 'annually', '31.25', '1.25');
         $this->assertSame(200, $search['status']);
         $this->assertSame('USD', $search['default_currency']['code']);
-        $this->assertDisplay($search['products'][0], 'hour', '6.75', 0.5);
+        $this->assertDisplay($search['products'][0], 'hour', '6.75', '0.50');
         $this->assertSame(['2.50', lang('HOUR')], (new Cart())->getProductPriceArea(11));
         $this->assertSame(['31.25', lang('ANNUALLY')], (new Cart())->getProductPriceArea(15));
 
@@ -194,7 +194,7 @@ final class ProductDisplayCycleTest extends TestCase
         return $response->getData(true);
     }
 
-    private function assertDisplay(array $product, string $cycle, string $price, int|float $setupFee, ?string $label = null): void
+    private function assertDisplay(array $product, string $cycle, string $price, int|string $setupFee, ?string $label = null): void
     {
         $this->assertSame($cycle, $product['billingcycle']);
         $this->assertSame($price, $product['product_price']);

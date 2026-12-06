@@ -77,53 +77,7 @@ class InvoicesController extends \App\Http\Controllers\Home\CommonController
 			$credit_limit["pay_time"] = $detail["paid_time"];
 			array_push($accounts, $credit_limit);
 		}
-		foreach ($invoice_items as &$invoice_item) {
-			$host = \App\Support\ThinkDbBridge::name("host")->alias("a")->field("a.id,b.groupid,a.productid")->leftJoin("products b", "a.productid = b.id")->where("a.id", $invoice_item["rel_id"])->find();
-			if ($invoice_item["type"] == "host") {
-				$customfields = \App\Support\ThinkDbBridge::name("customfields")->where(["relid" => $host["productid"], "type" => "product"])->select()->toArray();
-				$tmp_arr = [];
-				if (!empty($customfields[0])) {
-					foreach ($customfields as $v) {
-						if ($v["showorder"]) {
-							$customfieldsvalues = \App\Support\ThinkDbBridge::name("customfieldsvalues")->where([["fieldid", "=", $v["id"]], ["relid", "=", $host["id"]]])->value("value");
-							$tmp_arr[] = "{$v["fieldname"]}={$customfieldsvalues}";
-						}
-					}
-				}
-				if (!empty($invoice_item["description2"])) {
-					$invoice_item["description"] = $invoice_item["description2"] . "\n" . implode("\n", $tmp_arr);
-				} else {
-					$invoice_item["description"] .= "\n" . implode("\n", $tmp_arr);
-				}
-			}
-			unset($invoice_item["description2"]);
-			unset($invoice_item["type_zh"]);
-		}
-		if ($invoice_items) {
-			$host_ids_arr = array_filter($invoice_items, function ($v) {
-				return $v["type"] == "host" ? true : false;
-			});
-			if ($host_ids_arr) {
-				$host_ids = array_filter(array_column($host_ids_arr, "rel_id", "id"));
-				$host_data = \App\Support\ThinkDbBridge::name("host")->whereIn("id", $host_ids)->select()->toArray();
-				if ($host_data) {
-					$host_data = array_column($host_data, null, "id");
-					foreach ($invoice_items as $key => $m) {
-						if ($m["type"] == "host" && isset($host_data[$m["rel_id"]])) {
-							$new_des = explode("\n", $m["description"]);
-							$new_des_0 = explode("(", $new_des[0]);
-							$new_des[0] = $new_des_0[0] . "-" . $host_data[$m["rel_id"]]["domain"];
-							$new_des[0] .= $host_data[$m["rel_id"]]["dedicatedip"] ? "(" . $host_data[$m["rel_id"]]["dedicatedip"] . ")" : "";
-							if (!empty($new_des_0[1])) {
-								$new_des[0] .= "(" . $new_des_0[1];
-							}
-							$new_des = implode("\n", $new_des);
-							$invoice_items[$key]["description"] = $new_des;
-						}
-					}
-				}
-			}
-		}
+		$invoice_items = (new \App\Services\Billing\Home\InvoiceDetails($this->request))->projectOpenApiItems($invoice_items);
 		$client_currency = getUserCurrency($uid);
 		$credit = \App\Support\ThinkDbBridge::name("clients")->where("id", $uid)->value("credit");
 		$data = ["invoices" => ["logo" => configuration("logo_url_bill"), "username" => $detail["username"], "companyname" => configuration("company_name"), "create_time" => $detail["create_time"], "status" => $detail["status"], "total" => $detail["total"], "invoice_items" => $invoice_items], "gateways" => $gateways, "currency" => $client_currency, "client_credit" => $credit];

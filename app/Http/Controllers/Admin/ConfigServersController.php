@@ -58,11 +58,12 @@ class ConfigServersController extends AdminBaseController
 		if (!empty($server_groups)) {
 			$server_groups = array_column($server_groups, "name", "id");
 		}
-		$servers = array_map(function ($v) use($server_groups, $provision) {
+		$counts = $servers === [] ? [] : \Illuminate\Support\Facades\DB::table('host')->whereIn('serverid', array_column($servers, 'id'))
+			->select('serverid')->selectRaw('COUNT(*) AS used')->groupBy('serverid')->pluck('used', 'serverid')->all();
+		$servers = array_map(function ($v) use($server_groups, $provision, $counts) {
 			$v["gname"] = $server_groups[$v["gid"]] ?? "";
 			$v["type"] = $provision[$v["type"]] ?? "";
-			$use_num = \App\Support\ThinkDbBridge::name("host")->where("serverid", $v["id"])->count();
-			$v["open_num"] = $use_num . "/" . $v["max_accounts"];
+			$v["open_num"] = ($counts[$v['id']] ?? 0) . "/" . $v["max_accounts"];
 			return $v;
 		}, $servers);
 		return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $servers, "count" => $count]);
@@ -394,17 +395,16 @@ class ConfigServersController extends AdminBaseController
 			$groups = \App\Support\ThinkDbBridge::name("server_groups")->where("system_type", "normal");
 			$count = $groups->count();
 			$groups = $groups->page(max(1, $data["page"]), min(50, max(1, $data["limit"])))->order("id", "desc")->select()->toArray();
-			foreach ($groups as $k => $v) {
-				$servers_model = \App\Support\ThinkDbBridge::name("servers")->where("gid", $v["id"])->select()->toArray();
-				$num = 0;
-				$servers_ids = [];
-				if (!empty($servers_model)) {
-					$servers_ids = array_column($servers_model, "id");
-					$num = array_sum(array_column($servers_model, "max_accounts"));
-				}
-				$use_num = \App\Support\ThinkDbBridge::name("host")->whereIn("serverid", $servers_ids)->where("serverid", "<>", 0)->count();
-				$groups[$k]["open_num"] = $use_num . "/" . $num;
-				$groups[$k]["mode"] = self::MODE[$groups[$k]["mode"]]["name"];
+			$ids = array_column($groups, 'id');
+			$capacity = $usage = [];
+			if ($ids !== []) {
+				$capacity = \Illuminate\Support\Facades\DB::table('servers')->whereIn('gid', $ids)->select('gid')->selectRaw('SUM(max_accounts) AS capacity')->groupBy('gid')->pluck('capacity', 'gid')->all();
+				$usage = \Illuminate\Support\Facades\DB::table('host as h')->join('servers as s', 's.id', '=', 'h.serverid')->whereIn('s.gid', $ids)
+					->where('h.serverid', '<>', 0)->select('s.gid')->selectRaw('COUNT(*) AS used')->groupBy('s.gid')->pluck('used', 's.gid')->all();
+			}
+			foreach ($groups as &$group) {
+				$group['open_num'] = ($usage[$group['id']] ?? 0).'/'.($capacity[$group['id']] ?? 0);
+				$group['mode'] = self::MODE[$group['mode']]['name'];
 			}
 			return jsonrule(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $groups, "count" => $count]);
 		} catch (\Throwable $e) {

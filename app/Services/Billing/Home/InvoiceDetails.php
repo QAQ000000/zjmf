@@ -176,8 +176,13 @@ final class InvoiceDetails
 		return jsons(["status" => 200, "msg" => lang("SUCCESS MESSAGE"), "data" => $data]);
 	}
 
-    /** Load relations once; preserve the existing invoice description and navigation projection. */
-    private function projectItems(array $items): array
+    public function projectOpenApiItems(array $items): array
+    {
+        return $this->projectItems($items, false);
+    }
+
+    /** Load relations once; preserve each channel's description and navigation projection. */
+    private function projectItems(array $items, bool $withNavigation = true): array
     {
         if ($items === []) {
             return [];
@@ -185,14 +190,14 @@ final class InvoiceDetails
         $ids = array_values(array_unique(array_column($items, 'rel_id')));
         $hosts = DB::table('host')->whereIntegerInRaw('id', $ids)
             ->get(['id', 'productid', 'domain', 'dedicatedip'])->keyBy('id')->all();
-        $navigation = (new Menu())->getOneNavs('client', null);
+        $navigation = $withNavigation ? (new Menu())->getOneNavs('client', null) : [];
         $groups = [];
         $productIds = [];
         $hostIds = [];
         foreach ($items as $item) {
             $host = $hosts[$item['rel_id']] ?? null;
             $pid = $host?->productid;
-            if (!array_key_exists((string) $pid, $groups)) {
+            if ($withNavigation && !array_key_exists((string) $pid, $groups)) {
                 $groups[(string) $pid] = 1;
                 foreach ($navigation as $entry) {
                     // Keep the same first-match and loose comparison as Menu::proGetNavId().
@@ -210,8 +215,11 @@ final class InvoiceDetails
         $fields = [];
         $fieldIds = [];
         if ($productIds !== []) {
-            $rows = DB::table('customfields')->where('type', 'product')
-                ->whereIntegerInRaw('relid', $productIds)->orderBy('id')->get(['id', 'relid', 'fieldname', 'showorder']);
+            $query = DB::table('customfields')->where('type', 'product')->whereIntegerInRaw('relid', $productIds);
+            if ($withNavigation) {
+                $query->orderBy('id');
+            }
+            $rows = $query->get(['id', 'relid', 'fieldname', 'showorder']);
             foreach ($rows as $row) {
                 if ($row->showorder) {
                     $fields[$row->relid][] = $row;
@@ -221,8 +229,11 @@ final class InvoiceDetails
         }
         $values = [];
         if ($fieldIds !== []) {
-            $rows = DB::table('customfieldsvalues')->whereIntegerInRaw('fieldid', $fieldIds)
-                ->whereIntegerInRaw('relid', $hostIds)->orderBy('id')->get(['fieldid', 'relid', 'value']);
+            $query = DB::table('customfieldsvalues')->whereIntegerInRaw('fieldid', $fieldIds)->whereIntegerInRaw('relid', $hostIds);
+            if ($withNavigation) {
+                $query->orderBy('id');
+            }
+            $rows = $query->get(['fieldid', 'relid', 'value']);
             foreach ($rows as $row) {
                 // value() used the first matching legacy value; don't replace it with the last duplicate.
                 if (!array_key_exists($row->fieldid, $values[$row->relid] ?? [])) {
@@ -232,9 +243,16 @@ final class InvoiceDetails
         }
         foreach ($items as &$item) {
             $host = $hosts[$item['rel_id']] ?? null;
-            $item['groupid'] = $groups[(string) $host?->productid] ?? 1;
-            $item['hid'] = $host?->id ?: 0;
+            if ($withNavigation) {
+                $item['groupid'] = $groups[(string) $host?->productid] ?? 1;
+                $item['hid'] = $host?->id ?: 0;
+            } else {
+                unset($item['type_zh']);
+            }
             if ($item['type'] !== 'host') {
+                if (!$withNavigation) {
+                    unset($item['description2']);
+                }
                 continue;
             }
             $details = [];
@@ -243,6 +261,9 @@ final class InvoiceDetails
             }
             $item['description'] = (!empty($item['description2']) ? $item['description2'] : $item['description'])
                 ."\n".implode("\n", $details);
+            if (!$withNavigation) {
+                unset($item['description2']);
+            }
             if ($host && $item['rel_id']) {
                 $lines = explode("\n", $item['description']);
                 $parts = explode('(', $lines[0]);

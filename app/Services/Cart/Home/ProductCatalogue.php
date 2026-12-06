@@ -3,7 +3,6 @@
 namespace App\Services\Cart\Home;
 
 use App\Services\Logic\ProductDisplayCycle;
-use App\Models\Product;
 use App\Services\Logic\Cart;
 
 final class ProductCatalogue
@@ -83,11 +82,13 @@ final class ProductCatalogue
 			}, $product);
 		}
 		$newfilterproducts = [];
+		$cart_logic = new Cart();
+		$catalogue = $cart_logic->cataloguePricing($filterproducts, $currencyid, $uid);
 		foreach ($filterproducts as $key => $v) {
 			if (!empty($v)) {
 				$paytype = (array) json_decode($v["pay_type"]);
 				$paytype["pay_type"] ??= "";
-				$pricing = \App\Support\ThinkDbBridge::name("pricing")->where("type", "product")->where("relid", $v["id"])->where("currency", $currencyid)->find();
+				$pricing = $catalogue["products"][$v["id"]] ?? null;
 				if (!empty($paytype["pay_ontrial_status"]) && isset($pricing["ontrial"])) {
 					if ($pricing["ontrial"] >= 0) {
 						$v["product_price"] = $pricing["ontrial"];
@@ -152,9 +153,8 @@ final class ProductCatalogue
 					}
 				}
 				$v["product_price"] = bcadd($v["setup_fee"], $v["product_price"], 2);
-				$cart_logic = new \app\common\logic\Cart();
 				$rebate_total = 0;
-				$config_total = $v["billingcycle"] !== "" ? $cart_logic->getProductDefaultConfigPrice($v["id"], $currencyid, $v["billingcycle"], $rebate_total) : 0;
+				$config_total = $v["billingcycle"] !== "" ? $cart_logic->catalogueDefaultConfigPrice($catalogue, $v["id"], $currencyid, $v["billingcycle"], $rebate_total) : 0;
 				$rebate_total = bcadd($v["product_price"], $rebate_total, 2);
 				$v["product_price"] = bcadd($v["product_price"], $config_total, 2);
 				if ($v["api_type"] == "zjmf_api" && $v["upstream_version"] > 0 && $v["upstream_price_type"] == "percent") {
@@ -174,7 +174,7 @@ final class ProductCatalogue
 					}
 					$rebate_total = bcmul($rebate_total, $grade / 100, 2);
 				}
-				$flag = getSaleProductUser($v["id"], $uid);
+				$flag = $catalogue["discounts"][$v["id"]] ?? false;
 				$v["sale_price"] = $v["bates"] = 0;
 				if ($flag) {
 					if ($flag["type"] == 1) {
