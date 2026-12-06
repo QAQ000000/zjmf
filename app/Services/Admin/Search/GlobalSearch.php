@@ -3,11 +3,92 @@
 namespace App\Services\Admin\Search;
 
 use App\Support\ThinkDbBridge;
+use App\Support\ThinkQueryBuilder;
+use App\Support\AdminClientScope;
 
 /** Result projections for the legacy global search. */
 final class GlobalSearch
 {
-    public function __construct(private readonly SearchContext $context) {}
+    public const PAGE_SIZE = 20;
+    public const CATEGORIES = ['Client' => '用户', 'Products' => '产品', 'Tickets' => '工单', 'Invoice' => '账单', 'Customfields' => '自定义字段'];
+
+    public function __construct(private readonly SearchContext $context, private readonly ?int $page = null) {}
+
+    public function page(string $value, string $category, int $page): array
+    {
+        $reader = new self($this->context, $page);
+        $rows = match ($category) {
+            'Client' => $reader->searchClients($value, ''),
+            'Customfields' => $reader->searchClients($value, '', 0, 'custom'),
+            'Products' => $reader->searchProducts($value, ''),
+            'Tickets' => $reader->searchTickets($value, ''),
+            'Invoice' => $reader->searchInvoice($value, ''),
+        };
+        $seen = $list = [];
+        foreach ($rows as $row) {
+            // These IDs are integers and these URLs have fixed nonnumeric prefixes: hashing preserves their loose equality.
+            $key = in_array($category, ['Client', 'Customfields'], true) ? 'id:'.(int) $row['id'] : 'url:'.$row['url'];
+            if (!isset($seen[$key])) {
+                $seen[$key] = true;
+                $list[] = $row;
+            }
+        }
+        sort($list);
+        $hasMore = count($list) > self::PAGE_SIZE;
+        return ['name' => self::CATEGORIES[$category], 'list' => array_slice($list, 0, self::PAGE_SIZE),
+            'page' => $page, 'page_size' => self::PAGE_SIZE, 'has_more' => $hasMore,
+            'next_page' => $hasMore ? $page + 1 : null, 'prev_page' => $page > 1 ? $page - 1 : null];
+    }
+
+    private function results(ThinkQueryBuilder $query, ?string $urlId = null, bool $custom = false): array
+    {
+        if ($this->page !== null) {
+            $raw = $query->getBuilder();
+            $offset = ($this->page - 1) * self::PAGE_SIZE;
+            if ($custom) {
+                // Page distinct customers before choosing one matching field, so duplicates cannot consume the page.
+                $ids = (clone $raw)->select([])->selectRaw('c.id')->distinct()->orderByRaw('c.id ASC')->offset($offset)
+                    ->limit(self::PAGE_SIZE + 1)->pluck('id')->all();
+                if ($ids === []) {
+                    return [];
+                }
+                $original = clone $raw;
+                $raw->whereRaw('c.id = ?', [array_shift($ids)])->limit(1);
+                foreach ($ids as $id) {
+                    $raw->unionAll((clone $original)->whereRaw('c.id = ?', [$id])->limit(1));
+                }
+            } else {
+                $raw->orderByRaw('c.id ASC');
+                if ($urlId !== null) {
+                    // PHP sorts the fixed-prefix URL as bytes, so 1/10/2 must not become numeric 1/2/10.
+                    $raw->orderByRaw('BINARY CAST('.$urlId.' AS CHAR) ASC');
+                }
+                $raw->offset($offset)->limit(self::PAGE_SIZE + 1);
+                if ($urlId !== null) {
+                    // Sort only compact keys; TEXT display columns would force the full candidate sort onto disk.
+                    $ids = (clone $raw)->select([])->selectRaw($urlId.' AS search_id')->pluck('search_id')->all();
+                    if ($ids === []) {
+                        return [];
+                    }
+                    $raw->reorder()->offset(0)->limit(self::PAGE_SIZE + 1)
+                        ->whereIn(\Illuminate\Support\Facades\DB::raw($urlId), $ids);
+                }
+            }
+        }
+        return $query->select()->toArray();
+    }
+
+    private function visibleToSales(ThinkQueryBuilder $query): void
+    {
+        if ($this->context->scope->user['id'] != 1 && $this->context->scope->user['is_sale']) {
+            if ($this->page === null) {
+                $query->whereIn('c.id', $this->context->scope->str);
+            } else {
+                // Reuse the same ownership policy without duplicating the entire ID list in each page branch.
+                AdminClientScope::apply($query, $this->context->scope->user, 'c.sale_id');
+            }
+        }
+    }
 
     public function searchClients($value, $key, $flag = 0, $type = "client")
     {
@@ -29,28 +110,29 @@ final class GlobalSearch
                 $url = "#/customer-view/abstract?id=" . $value;
                 return $url;
             });
-            if ($this->context->scope->user["id"] != 1 && $this->context->scope->user["is_sale"]) {
-                $datac->whereIn("c.id", $this->context->scope->str);
-            }
-            $datac = $datac->where($where)->select()->toArray();
+            $this->visibleToSales($datac);
+            $datac = $this->results($datac->where($where), custom: true);
         } else {
             $datac = \App\Support\ThinkDbBridge::name("clients")->field("c.id,c.id as url,c.username as values1,c.companyname as values2,c.email as values3,c.status")->alias("c")->where(function (\think\db\Query $query) use($param, $value) {
-                $certifi_uid = \App\Support\ThinkDbBridge::name("certifi_log")->where("certifi_name", "like", "%" . trim($value) . "%")->where("status", 1)->column("uid");
+                $certifications = \App\Support\ThinkDbBridge::name("certifi_log")->where("certifi_name", "like", "%" . trim($value) . "%")->where("status", 1);
+                $certifi_uid = $this->page === null ? $certifications->column("uid") : null;
                 if (empty($certifi_uid)) {
                     $certifi_uid = [0];
                 }
                 foreach ($param as $v) {
                     $query->whereOr($v, "like", "%{$value}%");
                 }
-                $query->whereOr("c.id", "in", $certifi_uid);
+                if ($this->page === null) {
+                    $query->whereOr("c.id", "in", $certifi_uid);
+                } else {
+                    $query->getBuilder()->orWhereIn(\Illuminate\Support\Facades\DB::raw('c.id'), $certifications->getBuilder()->select('uid'));
+                }
             })->withAttr("url", function ($value, $data) {
                 $url = "#/customer-view/abstract?id=" . $value;
                 return $url;
             });
-            if ($this->context->scope->user["id"] != 1 && $this->context->scope->user["is_sale"]) {
-                $datac->whereIn("c.id", $this->context->scope->str);
-            }
-            $datac = $datac->where($where)->select()->toArray();
+            $this->visibleToSales($datac);
+            $datac = $this->results($datac->where($where));
         }
         foreach ($datac as $key => $value) {
             $datac[$key]["status_color"] = config("client_status1")[$value["status"]]["color"];
@@ -112,10 +194,8 @@ final class GlobalSearch
             $url = "#/customer-view/product-innerpage?hid=" . $value . "&id=" . $data["id"];
             return $url;
         });
-        if ($this->context->scope->user["id"] != 1 && $this->context->scope->user["is_sale"]) {
-            $data->whereIn("c.id", $this->context->scope->str);
-        }
-        $data = $data->where($where)->select()->toArray();
+        $this->visibleToSales($data);
+        $data = $this->results($data->where($where), 'h.id');
         foreach ($data as &$v) {
             $v["status_color"] = config("public.domainstatus")[$v["status"]]["color"];
             $v["status"] = config("public.domainstatus")[$v["status"]]["name"];
@@ -171,10 +251,8 @@ final class GlobalSearch
             $url = "#/bill-detail?id=" . $value;
             return $url;
         });
-        if ($this->context->scope->user["id"] != 1 && $this->context->scope->user["is_sale"]) {
-            $data->whereIn("c.id", $this->context->scope->str);
-        }
-        $data = $data->where($where)->select()->toArray();
+        $this->visibleToSales($data);
+        $data = $this->results($data->where($where), 'i.id');
         foreach ($data as $key => $value) {
             $data[$key]["values1"] = "账单#";
             $data[$key]["status_color"] = config("invoice_payment_status")[$value["status"]]["color"];
@@ -205,10 +283,8 @@ final class GlobalSearch
             $url = "#/support-ticket-detail?id=" . $value . "&tid=" . $data["values2"];
             return $url;
         });
-        if ($this->context->scope->user["id"] != 1 && $this->context->scope->user["is_sale"]) {
-            $data->whereIn("c.id", $this->context->scope->str);
-        }
-        $data = $data->where($where)->select()->toArray();
+        $this->visibleToSales($data);
+        $data = $this->results($data->where($where), 't.id');
         $statuses = $data === [] ? [] : array_column(ThinkDbBridge::name("ticket_status")->field("id,title,color")
             ->whereIn("id", array_unique(array_column($data, "status")))->select()->toArray(), null, "id");
         foreach ($data as $key => $value) {

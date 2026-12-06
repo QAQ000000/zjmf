@@ -54,7 +54,7 @@ final class AdminGlobalSearchBatchQueryTest extends TestCase
         ]);
         DB::connection()->beforeExecuting(function (string $sql): void {
             if ($this->measuring) {
-                $this->assertMatchesRegularExpression('/^\s*select\b/i', $sql);
+                $this->assertMatchesRegularExpression('/^\s*\(*\s*select\b/i', $sql);
             }
         });
         $this->withoutExceptionHandling();
@@ -80,14 +80,14 @@ final class AdminGlobalSearchBatchQueryTest extends TestCase
         [$before, $oldQueries] = $this->read('Matched', true);
         foreach ([true, false] as $cold) {
             [$actual, $queries] = $this->read('Matched', cold: $cold);
-            $this->assertSame($before, $actual);
-            $this->assertCount($size, $actual['data'][0]['Products']['list']);
-            $this->assertCount($size, $actual['data'][0]['Tickets']['list']);
+            $this->assertFirstPage($before, $actual);
+            $this->assertCount(min(20, $size), $actual['data'][0]['Products']['list']);
+            $this->assertCount(min(20, $size), $actual['data'][0]['Tickets']['list']);
             $this->assertCount($size + 1, $this->reads($oldQueries, 'host'));
             $this->assertCount($size + 1, $this->reads($oldQueries, 'ticket'));
             $this->assertCount($size, $this->reads($oldQueries, 'ticket_status'));
             foreach (['host', 'ticket', 'ticket_status'] as $table) {
-                $this->assertCount(1, $this->reads($queries, $table));
+                $this->assertCount($table === 'ticket_status' ? 1 : 2, $this->reads($queries, $table));
             }
             foreach ($actual['data'][0]['Tickets']['list'] as $row) {
                 $this->assertSame(['id', 'url', 'values2', 'status', 'title', 'values3', 'values1', 'status_color'], array_keys($row));
@@ -139,7 +139,7 @@ final class AdminGlobalSearchBatchQueryTest extends TestCase
         foreach (['Matched', 'Same <&>', 'Ticket', '%', '_', "'); SELECT 1; --", 'missing', '', '0'] as $value) {
             [$before] = $this->read($value, true);
             [$actual] = $this->read($value);
-            $this->assertSame($before, $actual);
+            $this->assertFirstPage($before, $actual);
         }
         [$actual] = $this->read('Matched');
         $this->assertSame([8, 8, 9], array_column($actual['data'][0]['Products']['list'], 'id'));
@@ -162,18 +162,49 @@ final class AdminGlobalSearchBatchQueryTest extends TestCase
         $this->adminId = 2;
         [$before] = $this->read('Matched', true);
         [$actual] = $this->read('Matched');
-        $this->assertSame($before, $actual);
+        $this->assertFirstPage($before, $actual);
         $this->assertSame([8], array_column($actual['data'][0]['Products']['list'], 'id'));
         $this->assertSame([8], array_column($actual['data'][0]['Tickets']['list'], 'id'));
         DB::table('clients')->where('id', 8)->update(['sale_id' => 1]);
         [$before] = $this->read('Matched', true);
         [$actual, $queries] = $this->read('Matched');
-        $this->assertSame($before, $actual);
+        $this->assertFirstPage($before, $actual);
         $this->assertSame([], $actual['data'][0]['Products']['list']);
         $this->assertSame([], $actual['data'][0]['Tickets']['list']);
         $this->assertCount(0, $this->reads($queries, 'ticket_status'));
         $this->flushSession();
         $this->getJson('/admin/searchlist?value=Matched&admin_id=1&uid=8')->assertOk()->assertJsonPath('status', 405);
+    }
+
+    public static function salesPolicies(): iterable
+    {
+        foreach ([0, 1] as $onlyMine) {
+            foreach ([0, 1] as $ownerless) {
+                yield "only_mine=$onlyMine ownerless=$ownerless" => [$onlyMine, $ownerless];
+            }
+        }
+    }
+
+    #[DataProvider('salesPolicies')]
+    public function test_paged_sales_policy_matches_the_original_scope_for_all_five_categories(int $onlyMine, int $ownerless): void
+    {
+        DB::table('user')->where('id', 2)->update(['only_mine' => $onlyMine, 'cat_ownerless' => $ownerless]);
+        DB::table('clients')->insert(['id' => 10, 'sale_id' => 0, 'username' => 'Matched unassigned', 'status' => 1]);
+        DB::table('customfields')->insert(['id' => 1, 'type' => 'client', 'fieldname' => 'Reference']);
+        foreach ([8, 9, 10] as $id) {
+            $this->host($id, ['uid' => $id]);
+            $this->ticket($id, ['uid' => $id]);
+            DB::table('invoices')->insert(['id' => $id, 'uid' => $id, 'status' => 'Unpaid']);
+            DB::table('customfieldsvalues')->insert(['fieldid' => 1, 'relid' => $id, 'value' => 'Matched reference']);
+        }
+        $this->adminId = 2;
+        [$before] = $this->read('%', true);
+        [$actual] = $this->read('%');
+        $this->assertFirstPage($before, $actual);
+        foreach (array_keys($before['data'][0]) as $category) {
+            [$page] = $this->read('%', input: ['category' => $category, 'page' => 1]);
+            $this->assertSame($actual['data'][0][$category], $page['data'][0][$category]);
+        }
     }
 
     public function test_each_http_request_observes_current_host_owner_ticket_identifier_and_status(): void
@@ -186,7 +217,7 @@ final class AdminGlobalSearchBatchQueryTest extends TestCase
         DB::table('ticket_status')->where('id', 2)->update(['title' => 'Changed title', 'color' => '#000000']);
         [$before] = $this->read('Matched', true);
         [$second] = $this->read('Matched', cold: false);
-        $this->assertSame($before, $second);
+        $this->assertFirstPage($before, $second);
         $this->assertNotSame($first, $second);
         $this->assertStringEndsWith('&id=9', $second['data'][0]['Products']['list'][0]['url']);
         $this->assertStringEndsWith('&tid=Changed ID', $second['data'][0]['Tickets']['list'][0]['url']);
@@ -204,6 +235,88 @@ final class AdminGlobalSearchBatchQueryTest extends TestCase
                 $this->assertStringContainsString('Trying to access array offset on', $exception->getMessage());
             }
         }
+    }
+
+    #[DataProvider('engines')]
+    public function test_custom_field_pages_keep_the_original_first_match_and_deduplicate_before_paging(string $engine): void
+    {
+        $this->engine($engine);
+        foreach (['customfields', 'customfieldsvalues'] as $table) {
+            DB::statement('ALTER TABLE shd_'.$table.' ENGINE='.$engine);
+        }
+        DB::statement('ALTER TABLE shd_customfields ADD KEY serviceid(relid)');
+        DB::statement('ALTER TABLE shd_customfieldsvalues ADD KEY fieldid_relid(fieldid,relid)');
+        DB::table('customfields')->insert([
+            ['id' => 90, 'type' => 'client', 'fieldname' => 'Third field'],
+            ['id' => 2, 'type' => 'client', 'fieldname' => 'First field'],
+            ['id' => 10, 'type' => 'client', 'fieldname' => 'Second field'],
+        ]);
+        foreach (array_reverse(range(100, 124)) as $id) {
+            DB::table('clients')->insert(['id' => $id, 'username' => 'Owner '.$id, 'status' => 1]);
+            foreach ([90, 2, 10] as $index => $field) {
+                DB::table('customfieldsvalues')->insert(['id' => $id * 10 + $index, 'fieldid' => $field,
+                    'relid' => $id, 'value' => 'Matched value '.$id.' field '.$field]);
+            }
+        }
+        foreach ([false, true] as $indexed) {
+            if ($indexed) {
+                DB::statement('ALTER TABLE shd_customfieldsvalues ADD UNIQUE KEY customfield_subject_unique(fieldid,relid)');
+            }
+            DB::statement('ANALYZE TABLE shd_clients, shd_customfields, shd_customfieldsvalues');
+            [$before] = $this->read('Matched', true);
+            foreach ([1, 2] as $page) {
+                [$actual] = $this->read('Matched', input: ['category' => 'Customfields', 'page' => $page]);
+                $group = $actual['data'][0]['Customfields'];
+                $this->assertSame(['Customfields'], array_keys($actual['data'][0]));
+                $this->assertSame(array_slice($before['data'][0]['Customfields']['list'], ($page - 1) * 20, 20), $group['list']);
+                $this->assertSame($page === 1, $group['has_more']);
+                $this->assertSame($page, $group['page']);
+                $this->assertSame(20, $group['page_size']);
+            }
+        }
+    }
+
+    #[DataProvider('engines')]
+    public function test_all_category_pages_follow_the_old_bytewise_url_order_and_certification_matches(string $engine): void
+    {
+        $this->engine($engine);
+        foreach (array_reverse(range(100, 124)) as $id) {
+            DB::table('clients')->insert(['id' => $id, 'username' => 'Matched owner '.$id, 'status' => 1]);
+            DB::table('invoices')->insert(['id' => $id, 'uid' => $id % 2 ? 8 : 9, 'status' => 'Unpaid']);
+            $this->host($id, ['uid' => $id % 2 ? 8 : 9]);
+            $this->ticket($id, ['uid' => $id % 2 ? 8 : 9]);
+        }
+        DB::table('certifi_log')->insert([
+            ['uid' => 8, 'certifi_name' => 'Matched legal name', 'status' => 1],
+            ['uid' => 9, 'certifi_name' => 'Matched legal name', 'status' => 2],
+        ]);
+        DB::statement('ANALYZE TABLE shd_clients, shd_host, shd_ticket, shd_invoices');
+        [$before] = $this->read('%', true);
+        foreach (['Client', 'Products', 'Tickets', 'Invoice'] as $key) {
+            foreach ([1, 2] as $page) {
+                [$actual] = $this->read('%', input: ['category' => $key, 'page' => $page]);
+                $this->assertSame(array_slice($before['data'][0][$key]['list'], ($page - 1) * 20, 20), $actual['data'][0][$key]['list']);
+            }
+        }
+        [$before] = $this->read('Matched legal name', true);
+        [$actual, $queries] = $this->read('Matched legal name');
+        $this->assertFirstPage($before, $actual);
+        $this->assertSame([8], array_column($actual['data'][0]['Client']['list'], 'id'));
+        $this->assertEmpty(array_filter($queries, static fn ($query) => preg_match('/^select\b.*?from `shd_certifi_log`/i', explode(' in (select ', $query['query'])[0]) === 1));
+    }
+
+    private function assertFirstPage(array $before, array $actual): void
+    {
+        if (($before['status'] ?? null) === 200) {
+            foreach ($before['data'][0] as &$category) {
+                $hasMore = count($category['list']) > 20;
+                $category['list'] = array_slice($category['list'], 0, 20);
+                $category += ['page' => 1, 'page_size' => 20, 'has_more' => $hasMore,
+                    'next_page' => $hasMore ? 2 : null, 'prev_page' => null];
+            }
+            unset($category);
+        }
+        $this->assertSame($before, $actual);
     }
 
     private function engine(string $engine): void
@@ -225,7 +338,7 @@ final class AdminGlobalSearchBatchQueryTest extends TestCase
             'title' => 'Matched Ticket '.$id, 'status' => 1], $overrides));
     }
 
-    private function read(string $value, bool $legacy = false, bool $cold = true): array
+    private function read(string $value, bool $legacy = false, bool $cold = true, array $input = []): array
     {
         $uri = '/admin/searchlist';
         $route = Route::getRoutes()->match(Request::create($uri));
@@ -243,7 +356,7 @@ final class AdminGlobalSearchBatchQueryTest extends TestCase
         $this->measuring = true;
         try {
             $response = $this->withSession(['ADMIN_ID' => $this->adminId, 'AUTH_ROLE_IDS_'.$this->adminId => [1]])
-                ->getJson($uri.'?'.http_build_query(['value' => $value, 'admin_id' => 999, 'uid' => 999]))->assertOk();
+                ->getJson($uri.'?'.http_build_query(['value' => $value, 'admin_id' => 999, 'uid' => 999] + $input))->assertOk();
             return [$response->json(), DB::getQueryLog()];
         } finally {
             $this->measuring = false;

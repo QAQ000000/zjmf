@@ -161,6 +161,10 @@
       <el-autocomplete class="top-search" style="max-width: 220px" :trigger-on-focus="false" prefix-icon="el-icon-search" size="small" :fetch-suggestions="querySearchAsync" :placeholder="$lang.please_search" @select="handleSelect" v-model="topSearch">
         <template slot-scope="e">
           <div v-if="e.item.groupname" class="searchTitle">&#32;{{ e.item.groupname }}&#32;</div>
+          <div v-else-if="e.item.searchControls" class="global-search-pages" style="display: flex; justify-content: space-between; gap: 12px" :data-search-category="e.item.searchControls" @mousedown.prevent @click.stop>
+            <el-button v-if="e.item.prev_page" type="text" size="mini" :disabled="searchPageLoading[e.item.searchControls]" data-search-action="previous" @click.stop="loadSearchPage(e.item.searchControls, e.item.prev_page)">{{ $lang.return_previous_page || "上一页" }}</el-button>
+            <el-button v-if="e.item.next_page" type="text" size="mini" :disabled="searchPageLoading[e.item.searchControls]" data-search-action="more" @click.stop="loadSearchPage(e.item.searchControls, e.item.next_page)">{{ zjmf_lang_type === "US" ? "View more" : "查看更多" }}</el-button>
+          </div>
           <div v-else class="search_inner">
             <el-row>
               <el-col class="colhidden">
@@ -292,11 +296,19 @@ export default function (module, exports, requireModule) {
     o = (requireModule("99af"), requireModule("4160"), requireModule("c975"), requireModule("d81d"), requireModule("2532"), requireModule("466d"), requireModule("159b"), requireModule("96cf"), requireModule("1da1")),
     l = requireModule("7ded"),
     c = requireModule("f6b0"),
+    globalSearchRequest = requireModule("a27e"),
     u = (requireModule("019f3"), {
       data: function () {
         return {
           options: [],
           topSearch: "",
+          searchKeyword: "",
+          searchGroups: {},
+          searchCallback: null,
+          searchRequestId: 0,
+          searchPageRequestId: 0,
+          searchPageRequests: {},
+          searchPageLoading: {},
           mrNone: document.body.clientWidth < 1666,
           menuList: [],
           user: "",
@@ -412,42 +424,77 @@ export default function (module, exports, requireModule) {
           t && t.id ? (this.navHandleClick(t, e, !0, a), t.active = !0) : (this.navHandleClick(e, t, !0, a), e.active = !0);
         },
         handleSelect: function (t) {
+          if (t.searchControls) {
+            this.topSearch = this.searchKeyword;
+            this.loadSearchPage(t.searchControls, t.next_page || t.prev_page);
+            return;
+          }
+          if (t.groupname || t.type === "notFound") {
+            this.topSearch = this.searchKeyword;
+            return;
+          }
           t.groupname || "notFound" !== t.type && (this.$route.fullPath !== t.url.match(/#(\S*)/)[1] ? t.url && this.$router.push({
             path: t.url.split("#")[1]
           }) : this.$message.success(this.$lang.this_page_tips_text));
         },
-        querySearchAsync: function (t, e) {
-          var a = this;
-          return Object(o["a"])(regeneratorRuntime.mark(function i() {
-            var s, n, r, o, l, u, d, h;
-            return regeneratorRuntime.wrap(function (i) {
-              while (1) switch (i.prev = i.next) {
-                case 0:
-                  if (s = [], t || e(s), !(void 0 !== t && t.length > 0)) {
-                    i.next = 14;
-                    break;
-                  }
-                  return i.next = 5, Object(c["D"])(t);
-                case 5:
-                  if (n = i.sent, r = n.data, 200 === r.status) {
-                    i.next = 10;
-                    break;
-                  }
-                  return a.$message.error(r.msg), i.abrupt("return");
-                case 10:
-                  for (u in o = [], l = r.data[0], l) d = l[u], d.list.length && o.push({
-                    groupname: d.name
-                  }), o = o.concat(d.list);
-                  o.length ? e(o) : (h = [{
-                    values1: a.$lang.no_relevant_data_could_be_found,
-                    type: "notFound"
-                  }], e(h));
-                case 14:
-                case "end":
-                  return i.stop();
-              }
-            }, i);
-          }))();
+        searchSuggestions: function () {
+          var self = this, rows = [];
+          ["Client", "Products", "Tickets", "Invoice", "Customfields"].forEach(function (category) {
+            var group = self.searchGroups[category];
+            if (!group || !group.list.length && !group.prev_page && !group.next_page) return;
+            rows.push({groupname: group.name});
+            rows = rows.concat(group.list);
+            if (group.prev_page || group.next_page) rows.push({
+              searchControls: category, prev_page: group.prev_page, next_page: group.next_page
+            });
+          });
+          return rows.length ? rows : [{values1: this.$lang.no_relevant_data_could_be_found, type: "notFound"}];
+        },
+        querySearchAsync: function (value, callback) {
+          var self = this, keyword = String(value || "").trim(), requestId = ++this.searchRequestId;
+          this.searchKeyword = keyword;
+          this.searchGroups = {};
+          this.searchPageLoading = {};
+          this.searchPageRequests = {};
+          this.searchCallback = callback;
+          callback([]);
+          if (!keyword) return Promise.resolve();
+          var current = function () {
+            return self.searchRequestId === requestId && String(self.topSearch || "").trim() === keyword;
+          };
+          return globalSearchRequest.a({url: "searchlist", method: "get", params: {value: keyword}}).then(function (response) {
+            if (!current()) return;
+            var payload = response.data;
+            if (payload.status !== 200) throw new Error(payload.msg || self.$lang.request_failed);
+            self.searchGroups = payload.data[0];
+            callback(self.searchSuggestions());
+          }).catch(function (error) {
+            if (!current()) return;
+            callback([]);
+            self.$message.error(error.message || self.$lang.request_failed);
+          });
+        },
+        loadSearchPage: function (category, page) {
+          var self = this, group = this.searchGroups[category], keyword = this.searchKeyword;
+          if (!group || this.searchPageLoading[category] || ![group.prev_page, group.next_page].includes(page) || !page) return Promise.resolve();
+          var requestId = this.searchRequestId, pageRequestId = ++this.searchPageRequestId;
+          var current = function () {
+            return self.searchRequestId === requestId && self.searchPageRequests[category] === pageRequestId &&
+              String(self.topSearch || "").trim() === keyword;
+          };
+          this.$set(this.searchPageRequests, category, pageRequestId);
+          this.$set(this.searchPageLoading, category, true);
+          return globalSearchRequest.a({url: "searchlist", method: "get", params: {value: keyword, category: category, page: page}}).then(function (response) {
+            if (!current()) return;
+            var payload = response.data;
+            if (payload.status !== 200) throw new Error(payload.msg || self.$lang.request_failed);
+            self.$set(self.searchGroups, category, payload.data[0][category]);
+            self.searchCallback(self.searchSuggestions());
+          }).catch(function (error) {
+            if (current()) self.$message.error(error.message || self.$lang.request_failed);
+          }).finally(function () {
+            if (current()) self.$set(self.searchPageLoading, category, false);
+          });
         },
         goHome: function () {
           this.$router.push({

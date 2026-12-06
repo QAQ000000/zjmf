@@ -150,9 +150,11 @@ class IndexController extends AdminBaseController
 	 * @title 搜索
 	 * @desc void
 	 * @url searchlist
-	 * @param .name:value type:number require:0 default:1 other: desc:全局搜索字段
+	 * @param .name:value type:string require:1 other: desc:全局搜索关键词
+	 * @param .name:category type:string require:0 other: desc:Client/Products/Tickets/Invoice/Customfields，留空返回五类
+	 * @param .name:page type:int require:0 default:1 other: desc:正整数页码，各类固定每页最多20条
 	 * @method  get
-	 * @return  array list - 搜索返回列表
+	 * @return array data - 各类name/list/page/page_size/has_more/next_page/prev_page
 	 * @author lgd
 	 * @version v1
 	 */
@@ -163,9 +165,17 @@ class IndexController extends AdminBaseController
 		if (empty($value) || $value == "") {
 			return jsons(["status" => 400, "data" => []]);
 		}
-		$data = [];
-		$data[] = ["Client" => ["name" => "用户", "list" => $this->getClients($value, "client")], "Products" => ["name" => "产品", "list" => $this->getProducts($value)], "Tickets" => ["name" => "工单", "list" => $this->getTickets($value)], "Invoice" => ["name" => "账单", "list" => $this->getInvoice($value)], "Customfields" => ["name" => "自定义字段", "list" => $this->getClients($value, "custom")]];
-		return jsons(["status" => 200, "data" => $data]);
+		$category = $datas['category'] ?? null;
+		$page = filter_var($datas['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => intdiv(PHP_INT_MAX, GlobalSearch::PAGE_SIZE)]]);
+		if ($page === false || ($category !== null && (!is_string($category) || !isset(GlobalSearch::CATEGORIES[$category])))) {
+			return jsons(['status' => 400, 'msg' => '搜索分类或页码有误', 'data' => []]);
+		}
+		$search = new GlobalSearch($this->searchContext());
+		$groups = [];
+		foreach ($category === null ? array_keys(GlobalSearch::CATEGORIES) : [$category] as $key) {
+			$groups[$key] = $search->page($value, $key, $page);
+		}
+		return jsons(["status" => 200, "data" => [$groups]]);
 	}
 	public function search1()
 	{
@@ -183,28 +193,10 @@ class IndexController extends AdminBaseController
 		$datac = array_merge_recursive($datac, $this->searchClients($value, "", 0, $type));
 		return second_array_unique_bykey($datac, "id");
 	}
-	private function getProducts($value)
-	{
-		$datac = [];
-		$datac = array_merge_recursive($datac, $this->searchProducts($value, ""));
-		return second_array_unique_bykey($datac, "url");
-	}
 	private function getOrders($value)
 	{
 		$datac = [];
 		$datac = array_merge_recursive($datac, $this->searchOrders($value, ""));
-		return second_array_unique_bykey($datac, "url");
-	}
-	private function getInvoice($value)
-	{
-		$datac = [];
-		$datac = array_merge_recursive($datac, $this->searchInvoice($value, ""));
-		return second_array_unique_bykey($datac, "url");
-	}
-	private function getTickets($value)
-	{
-		$datac = [];
-		$datac = array_merge_recursive($datac, $this->searchTickets($value, ""));
 		return second_array_unique_bykey($datac, "url");
 	}
 	private function searchClients($value, $key, $flag = 0, $type = "client")
@@ -215,21 +207,9 @@ class IndexController extends AdminBaseController
 	{
 		return (new GlobalSearch($this->searchContext()))->searchCeriClients($value, $flag);
 	}
-	private function searchProducts($value, $key, $flag = 0)
-	{
-		return (new GlobalSearch($this->searchContext()))->searchProducts($value, $key, $flag);
-	}
 	private function searchOrders($value, $key, $flag = 0)
 	{
 		return (new GlobalSearch($this->searchContext()))->searchOrders($value, $key, $flag);
-	}
-	private function searchInvoice($value, $key, $flag = 0)
-	{
-		return (new GlobalSearch($this->searchContext()))->searchInvoice($value, $key, $flag);
-	}
-	private function searchTickets($value, $key, $flag = 0)
-	{
-		return (new GlobalSearch($this->searchContext()))->searchTickets($value, $key, $flag);
 	}
 	private function searchClients_left($value, $key, $flag = 0, $page = null, $limit = 10)
 	{
