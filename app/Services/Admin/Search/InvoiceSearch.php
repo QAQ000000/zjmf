@@ -84,7 +84,7 @@ final class InvoiceSearch
             $rows->whereIn("c.id", $this->context->scope->str);
         }
         $rows = $rows->where("i.delete_time", 0)->where($where)->order("order1,order2")->order("i.create_time", "desc")->page($page)->limit($limit)->select()->toArray();
-        $count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->field("c.username,i.id,i.id as url,i.uid,i.invoice_num,i.create_time,i.due_time,i.subtotal,i.subtotal as sub,i.total,cu.prefix,cu.suffix,i.status,i.payment,i.credit,i.type,c.sale_id")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->where(function (\think\db\Query $query) use($param, $value) {
+        $count = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->where(function (\think\db\Query $query) use($param, $value) {
             foreach ($param as $v) {
                 $query->where($v, "like", "%{$value}%");
             }
@@ -92,23 +92,24 @@ final class InvoiceSearch
         if ($this->context->scope->user["id"] != 1 && $this->context->scope->user["is_sale"]) {
             $count->whereIn("c.id", $this->context->scope->str);
         }
-        $count = $count->where("i.delete_time", 0)->where($where)->count();
+        $totalsQuery = $count->where("i.delete_time", 0)->where($where)->getBuilder();
+        $scale = bcscale();
+        $totals = (clone $totalsQuery)->selectRaw("COUNT(*) AS matched_count, COUNT(i.subtotal) AS amount_count,
+            SUM(TRUNCATE(i.subtotal, ?)) AS subtotal, MIN(i.subtotal) AS minimum, MAX(i.subtotal) AS maximum,
+            MAX(i.subtotal <> TRUNCATE(i.subtotal, ?)) AS loses_precision", [$scale, $scale])->first();
+        $count = (int) $totals->matched_count;
         $sums1 = 0;
-        foreach ($rows as $key => $value) {
-            $sums1 = bcadd($value["sub"], $sums1);
+        foreach ($rows as $row) {
+            $sums1 = bcadd($row["sub"], $sums1);
         }
-        $rows1 = \App\Support\ThinkDbBridge::name("invoices")->alias("i")->field("c.username,i.id,i.uid,i.invoice_num,i.create_time,i.due_time,i.subtotal,cu.prefix,cu.suffix,i.status,i.payment,i.credit,i.type,i.paid_time")->leftjoin("clients c", "c.id=i.uid")->leftJoin("currencies cu", "cu.id = c.currency")->where(function (\think\db\Query $query) use($param, $value) {
-            foreach ($param as $v) {
-                $query->where($v, "like", "%{$value}%");
-            }
-        });
-        if ($this->context->scope->user["id"] != 1 && $this->context->scope->user["is_sale"]) {
-            $rows1->whereIn("c.id", $this->context->scope->str);
-        }
-        $rows1 = $rows1->where("i.delete_time", 0)->where($where)->select();
         $sums2 = 0;
-        foreach ($rows1 as $key => $value) {
-            $sums2 = bcadd($value["subtotal"], $sums2);
+        // Opposite signs with discarded decimals make repeated BC truncation order-sensitive.
+        if ($totals->amount_count != $count || ($totals->minimum < 0 && $totals->maximum > 0 && $totals->loses_precision)) {
+            foreach ((clone $totalsQuery)->selectRaw("c.username,i.id,i.uid,i.invoice_num,i.create_time,i.due_time,i.subtotal,cu.prefix,cu.suffix,i.status,i.payment,i.credit,i.type,i.paid_time")->cursor() as $row) {
+                $sums2 = bcadd($row->subtotal, $sums2);
+            }
+        } elseif ($count > 0) {
+            $sums2 = bcadd($totals->subtotal, "0");
         }
         return ["data" => $rows, "price" => $sums1, "totalprice" => $sums2, "count" => $count];
     }

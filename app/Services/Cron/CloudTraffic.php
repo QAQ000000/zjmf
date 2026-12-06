@@ -4,6 +4,7 @@ namespace App\Services\Cron;
 
 use App\Services\Logic\Host;
 use App\Services\Logic\HostUpstreamBinding;
+use Illuminate\Support\Facades\DB;
 
 final class CloudTraffic
 {
@@ -155,12 +156,18 @@ final class CloudTraffic
 			}
 			$traffic_bill_type_config_options = [];
 			if (!empty($config_option_ids[$v["productid"]])) {
-				$optionid = \App\Support\ThinkDbBridge::name("host_config_options")->where("relid", $v["id"])->where("configid", $config_option_ids[$v["productid"]])->value("optionid");
+				// Resolve after the preceding supplier action, preserving the original first host selection.
+				$selected = DB::table("host_config_options")->where("relid", $v["id"])
+					->where("configid", $config_option_ids[$v["productid"]])->select("optionid")->limit(1);
+				$choice = DB::query()->fromSub($selected, "selected")->select("selected.optionid")
+					->selectSub(DB::table("product_config_options_sub")->select("option_name")
+						->whereColumn("id", "selected.optionid")->whereNotIn("id", array_keys($options))->limit(1), "option_name")->first();
+				$optionid = $choice->optionid ?? null;
 				if (!empty($optionid)) {
 					if (isset($options[$optionid])) {
 						$traffic_bill_type_config_options = $options[$optionid];
 					} else {
-						$traffic_bill_type_config_options = \App\Support\ThinkDbBridge::name("product_config_options_sub")->where("id", $optionid)->value("option_name");
+						$traffic_bill_type_config_options = $choice->option_name;
 						$traffic_bill_type_config_options = explode("|", $traffic_bill_type_config_options);
 						$traffic_bill_type_config_options = $traffic_bill_type_config_options[0];
 						$options[$optionid] = $traffic_bill_type_config_options;

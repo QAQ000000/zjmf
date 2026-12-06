@@ -115,7 +115,13 @@ final class HostRestrictions
 		$host_logic = new \app\common\logic\Host();
 		$host_logic->is_admin = true;
 		$contracts = \App\Support\ThinkDbBridge::name("contract")->where("status", 1)->where("force", 1)->select()->toArray();
-		$all = \App\Support\ThinkDbBridge::name("clients")->column("id");
+		$all = [];
+		foreach ($contracts as $contract) {
+			if ($contract["suspended_type"] === "suspended" && $contract["base"]) {
+				$all = \App\Support\ThinkDbBridge::name("clients")->column("id");
+				break;
+			}
+		}
 		foreach ($contracts as $contract) {
 			if ($contract["suspended_type"] !== "suspended") {
 				continue;
